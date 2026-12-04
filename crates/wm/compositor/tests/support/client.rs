@@ -9,8 +9,8 @@ use wayland_client::{
     globals::{GlobalListContents, registry_queue_init},
     protocol::{
         wl_buffer, wl_callback, wl_compositor, wl_data_device, wl_data_device_manager,
-        wl_data_offer, wl_data_source, wl_keyboard, wl_registry, wl_seat, wl_shm, wl_shm_pool,
-        wl_subcompositor, wl_subsurface, wl_surface,
+        wl_data_offer, wl_data_source, wl_keyboard, wl_output, wl_registry, wl_seat, wl_shm,
+        wl_shm_pool, wl_subcompositor, wl_subsurface, wl_surface,
     },
 };
 use wayland_protocols::xdg::shell::client::{
@@ -29,6 +29,7 @@ struct Client {
         xdg_surface::XdgSurface,
     )>,
     title: Option<(xdg_toplevel::XdgToplevel, wl_seat::WlSeat)>,
+    fullscreen: Option<xdg_toplevel::XdgToplevel>,
     surface: wl_surface::WlSurface,
     buffer: wl_buffer::WlBuffer,
     data_device: wl_data_device::WlDataDevice,
@@ -73,24 +74,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     std::fs::remove_file(&path)?;
     file.write_all(&vec![color; 320 * 240 * 4])?;
     let pool = shm.create_pool(file.as_fd(), 320 * 240 * 4, q, ());
-    let format = if std::env::args().nth(2).as_deref() == Some("alpha") {
-        use std::os::unix::fs::FileExt;
-        file.write_all_at(&[20, 40, 60, 128], 320 * 4 + 4)?;
-        let mut ramp = [0; 320 * 4];
-        for (x, p) in ramp.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-            let a = x as u8;
-            *p = [a.wrapping_mul(3), a.wrapping_mul(5), 255 - a, a];
-        }
-        file.write_all_at(&ramp, 2 * 320 * 4)?;
-        wl_shm::Format::Argb8888
-    } else if effect_client::alpha(&file)? {
-        wl_shm::Format::Argb8888
-    } else {
-        wl_shm::Format::Xrgb8888
-    };
+    let format = effect_client::buffer_format(&file)?;
     let small = matches!(
         std::env::args().nth(2).as_deref(),
-        Some("float" | "fixed" | "title" | "dialog")
+        Some("float" | "fixed" | "title" | "dialog" | "fullscreen-float")
     );
     let buffer = pool.create_buffer(
         0,
@@ -124,6 +111,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 top.set_max_size(80, 60);
             }
         }
+        if std::env::args().nth(2).as_deref() == Some("fullscreen-initial") {
+            let output = g.bind::<wl_output::WlOutput, _, _>(q, 1..=1, ())?;
+            top.set_fullscreen(Some(&output));
+        }
         role = Some((base, xdg, top));
     }
     surface.frame(q, ());
@@ -137,6 +128,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut s = Client {
         dialog: None,
         title,
+        fullscreen: role
+            .as_ref()
+            .filter(|_| {
+                std::env::args()
+                    .nth(2)
+                    .is_some_and(|mode| mode.starts_with("fullscreen"))
+            })
+            .map(|(_, _, top)| top.clone()),
         surface,
         buffer,
         data_device,

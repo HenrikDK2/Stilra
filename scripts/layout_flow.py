@@ -2,6 +2,7 @@
 
 import tempfile
 from pathlib import Path
+from subprocess import PIPE
 from flow_session import HELPER, line, session
 
 FOCUS = bytes([68, 164, 218])
@@ -11,9 +12,17 @@ BG = bytes([21, 24, 30])
 
 def layout():
     with session("--launcher", f"{HELPER} 255") as s:
-        a, b, c = [s.client(i) for i in [31, 63, 95]]
+        a, b = [s.client(i) for i in [31, 63]]
+        c = s.client(95, "fullscreen")
         s.send("Super+Shift+1")
-        s.pixels((0, 0, FOCUS), (4, 4, 95), (164, 4, 63), (164, 124, 31))
+        tiled = s.pixels((0, 0, FOCUS), (4, 4, 95), (164, 4, 63), (164, 124, 31))
+        for leave in ("2", "Super+f"):
+            s.send("1")
+            line(c.stderr, rb"^configure 320x240 fullscreen=true$")
+            assert s.pixels() == bytes([95]) * len(tiled)
+            s.send(leave)
+            line(c.stderr, rb"^configure 156x236 fullscreen=false$")
+            assert s.pixels() == tiled
         s.send("Super+f", "Super+Right", "Super+Shift+Right")
         s.pixels((0,0,95),(319,239,95))
         s.send("Super+f")
@@ -69,6 +78,8 @@ def layout():
         assert a.wait() == 0
         actions = s.finish()
         assert sum(k == "map" for k, v in actions) == 3
+        assert actions.count(["fullscreen", "3"]) == 2
+        assert ["unfullscreen", "3"] in actions
         assert {v for k, v in actions if k == "action"} >= {
             "focus",
             "swap",
@@ -80,6 +91,15 @@ def layout():
             "exit",
         }
         assert ("focus", "0") in map(tuple, actions)
+    with session() as s:
+        c = s.process([HELPER, "95", "fullscreen-initial"], stderr=PIPE)
+        line(c.stderr, rb"^configure 320x240 fullscreen=true$")
+        line(c.stderr, b"entered")
+        assert s.pixels() == bytes([95]) * (320 * 240 * 3)
+        s.send("2")
+        line(c.stderr, rb"^configure 316x236 fullscreen=false$")
+        s.pixels((0, 0, FOCUS), (4, 4, 95))
+        s.finish()
     print(
         "layout, directional focus and swaps, ten workspaces, fullscreen, layer input and close passed"
     )

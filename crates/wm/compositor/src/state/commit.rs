@@ -45,9 +45,8 @@ impl State {
                 role.configure(self.serial, r.w as u32, r.h as u32);
                 s.configured = Some((r.w, r.h, false, false));
             } else if s.top.is_some() {
-                let r = self.model.next_window().inset();
                 s.prefer_size = s.starts_floating(&self.apps);
-                s.next_configure = Some((r.w.max(1), r.h.max(1), true, false));
+                s.queue_initial_toplevel_configure(&self.model, bounds);
             }
         }
         if let Some(buffer) = s.pending.take() {
@@ -251,6 +250,7 @@ impl Surface {
             .as_deref()
             .and_then(|id| wm_core::config::App::placement(apps, id));
         model.insert_with_geometry(self.id, rule, geometry);
+        self.apply_initial_fullscreen(model);
         if geometry.is_some() {
             self.prefer_size = false;
             self.ever_floated = true;
