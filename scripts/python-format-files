@@ -82,3 +82,4 @@ scripts/panel_drawer_flow.py
 scripts/bench_stats.py
 scripts/frame_pixels.py
 scripts/panel_icons_flow.py
+scripts/picker_flow.py

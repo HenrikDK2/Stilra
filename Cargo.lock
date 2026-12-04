@@ -437,8 +437,12 @@ name = "wm-portal"
 version = "0.1.0"
 dependencies = [
  "shared-dbus",
+ "shared-font",
+ "shared-keymap",
+ "shared-raster",
  "wayland-backend",
  "wayland-client",
+ "wayland-protocols-wlr",
  "wayland-scanner",
  "wayland-server",
  "wm-sys",
