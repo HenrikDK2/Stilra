@@ -1,0 +1,23 @@
+# Desktop usage profile
+
+Estimates for one mixed desktop hour, averaged over an eight-hour day. Frequency counts events unless the basis gives seconds. Overlapping spans cannot be summed as CPU time.
+
+| Operation | Frequency/h | Basis | Owner module |
+| --- | ---: | --- | --- |
+| Client commit/frame | 108000 | 15 min of full-output updates at 120 Hz | compositor/render |
+| Pointer motion | 90000 | 12 min moving at 125 reports/s | compositor/input |
+| Key press | 6000 | 20 min typing at five keys/s | compositor/keyboard |
+| Focus change | 180 | Three switches/min | compositor/focus |
+| Workspace switch | 60 | One switch/min | compositor/actions |
+| Window map | 12 | Twelve windows opened | compositor/surface |
+| Window unmap | 12 | Twelve windows closed | compositor/surface |
+| Layout change | 6 | One change per ten minutes | wm-core/layout |
+| Float drag | 720 | Twelve half-second drags at 120 motions/s | compositor/input |
+| Float resize | 360 | Six half-second resizes at 120 motions/s | compositor/input |
+| Config reload | 0.25 | Two saves per workday | compositor/config |
+| Wallpaper transition frame | 480 | Four one-second transitions at 120 Hz | wallpaper + compositor/render |
+| Autostart | 0.5 | Four app launches per login | compositor/autostart |
+| Startup | 0.125 | One login per workday | compositor/main |
+| Idle wakeups | 900 | Fifteen idle minutes in seconds | compositor/event loop |
+| PSS | 3600 | Compositor resident all hour | compositor |
+| CPU under 120 Hz client | 900 | Fifteen animated minutes in seconds | compositor/render |
