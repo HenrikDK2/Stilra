@@ -1,0 +1,298 @@
+#!/usr/bin/env python3
+"""Independent end-to-end flows. All synchronization uses protocol, pipe or file events."""
+
+import os
+import re
+import signal
+import subprocess as sp
+import sys
+import tempfile
+from contextlib import contextmanager, ExitStack
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+from session_io import dump_frame
+
+BIN = Path(sys.argv[1]).resolve()
+HELPER = BIN / "examples/flow-client"
+FOCUS = bytes([68, 164, 218])
+DIM = bytes([54, 62, 68])
+BG = bytes([21, 24, 30])
+
+
+def line(stream, pattern):
+    for raw in stream:
+        if re.search(pattern, raw):
+            return
+    raise AssertionError(f"EOF waiting for {pattern!r}")
+
+
+class Session:
+    def __init__(self, path, stack, extra):
+        self.path, self.stack = path, stack
+        self.env = dict(
+            os.environ,
+            XDG_RUNTIME_DIR=str(path),
+            WAYLAND_DISPLAY="wm-test",
+            SHELL="/bin/sh",
+            XDG_CONFIG_HOME=str(path / "config"),
+        )
+        for var in ("WAYLAND_SOCKET", "DISPLAY", "WAYLAND_DEBUG"):
+            self.env.pop(var, None)
+        self.wm = self.process(
+            [
+                BIN / "wm",
+                "--backend",
+                "headless",
+                "--socket",
+                "wm-test",
+                "--size",
+                "320x240",
+                "--dump",
+                path / "frame",
+                "--trace",
+                path / "trace",
+                *extra,
+            ],
+            stdout=sp.PIPE,
+            stderr=sp.PIPE,
+        )
+        assert self.wm.stdout.readline() == b"wm-test\n"
+        self.fd = os.pidfd_open(self.wm.pid)
+        stack.callback(os.close, self.fd)
+
+    def process(self, args, **kw):
+        p = sp.Popen(args, env=self.env, start_new_session=True, **kw)
+
+        def stop():
+            try:
+                os.killpg(p.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            p.wait()
+
+        self.stack.callback(stop)
+        return p
+
+    def send(self, *keys):
+        sp.run(
+            [BIN / "wm-bench", "key", *keys],
+            env=self.env,
+            stdout=sp.DEVNULL,
+            check=True,
+        )
+
+    def pixels(self, *samples):
+        ppm = dump_frame(self.fd, self.path / "frame")
+        header, data = ppm.split(b"\n255\n", 1)
+        assert header == b"P6\n320 240"
+        for x, y, color in samples:
+            at = (320 * y + x) * 3
+            expected = bytes([color] * 3) if isinstance(color, int) else color
+            assert data[at : at + 3] == expected, (x, y, data[at : at + 3], expected)
+        return data
+
+    def client(self, color):
+        p = self.process([HELPER, str(color)], stderr=sp.PIPE)
+        line(p.stderr, b"entered")
+        return p
+
+    def finish(self):
+        # The stream sends without a roundtrip after the exit key.
+        p = self.process([BIN / "wm-bench", "stream"], stdin=sp.PIPE, stdout=sp.PIPE)
+        line(p.stdout, b"ready")
+        p.stdin.write(b"Super+Shift+E\n")
+        p.stdin.flush()
+        assert self.wm.wait() == 0
+        assert (
+            not (self.path / "wm-test").exists()
+            and not (self.path / "wm-test.lock").exists()
+        )
+        return [s.split()[1:] for s in (self.path / "trace").read_text().splitlines()]
+
+
+@contextmanager
+def session(*extra):
+    with (
+        tempfile.TemporaryDirectory(prefix="wm-flow-") as directory,
+        ExitStack() as stack,
+    ):
+        yield Session(Path(directory), stack, extra)
+
+
+def layout():
+    with session("--launcher", f"{HELPER} 255") as s:
+        a, b, c = [s.client(i) for i in [31, 63, 95]]
+        s.send("Super+Shift+1")
+        s.pixels((0, 0, FOCUS), (4, 4, 95), (164, 4, 63), (164, 124, 31))
+        for key, x, y in [
+            ("Left", 0, 0),
+            ("Right", 160, 0),
+            ("Down", 160, 120),
+            ("Down", 160, 120),
+            ("Up", 160, 0),
+            ("Left", 0, 0),
+        ]:
+            s.send("Super+" + key)
+            s.pixels((x, y, FOCUS))
+        for key, point in [
+            ("Right", (164, 4)),
+            ("Down", (164, 124)),
+            ("Up", (164, 4)),
+            ("Left", (4, 4)),
+        ]:
+            s.send("Super+Shift+" + key)
+            s.pixels((*point, 95))
+        s.send("Super+Shift+2")
+        s.pixels((4, 4, 63), (164, 4, 31))
+        s.send("Super+2")
+        s.pixels((0, 0, FOCUS), (310, 230, 95))
+        s.send("Super+f")
+        line(c.stderr, b"fullscreen")
+        s.pixels((0, 0, 95), (319, 239, 95))
+        s.send("Super+f")
+        s.pixels((0, 0, FOCUS))
+        for number in "34567890":
+            s.send("Super+Shift+" + number)
+            s.pixels((4, 4, BG))
+            s.send("Super+" + number)
+            s.pixels((4, 4, 95))
+        s.send("b")
+        line(c.stderr, b"key 48")
+        s.send("Super+space")
+        line(s.wm.stderr, b"entered")
+        s.pixels((160, 120, 255), (0, 0, DIM))
+        s.send("a")
+        line(s.wm.stderr, b"key 30")
+        s.send("Escape")
+        line(c.stderr, b"entered")
+        s.pixels((0, 0, FOCUS), (160, 120, 95))
+        s.send("Super+1", "Super+Right", "a")
+        line(a.stderr, b"key 30")
+        s.send("Super+Left", "Super+d")
+        assert b.wait() == 0
+        line(a.stderr, b"entered")
+        s.send("Alt+F4")
+        assert a.wait() == 0
+        actions = s.finish()
+        assert sum(k == "map" for k, v in actions) == 4
+        assert {v for k, v in actions if k == "action"} >= {
+            "focus",
+            "swap",
+            "send",
+            "workspace",
+            "fullscreen",
+            "launcher",
+            "close",
+            "exit",
+        }
+        assert [v for k, v in actions if k == "focus"][-3:] == ["2", "1", "0"]
+    print(
+        "layout, directional focus and swaps, ten workspaces, fullscreen, layer input and close passed"
+    )
+
+
+def terminals():
+    # WAYLAND_DEBUG belongs to each foot only. The shared pipe observes client-side events.
+    with session("--terminal", "env WAYLAND_DEBUG=1 foot -o cursor.blink=no cat") as s:
+        for i in range(2):
+            s.send("Super+Return")
+            line(s.wm.stderr, rb"wl_keyboard#\d+\.enter")
+        s.pixels((0, 0, FOCUS), (160, 0, DIM))
+        s.send("a", "b", "c")
+        line(s.wm.stderr, rb"wl_keyboard#\d+\.key\(\d+, \d+, 46, 1\)")
+        s.send("Super+d")
+        line(s.wm.stderr, rb"xdg_toplevel#\d+\.close")
+        line(s.wm.stderr, rb"xdg_toplevel#\d+\.configure\(316, 236")
+        s.pixels((160, 0, FOCUS))
+        events = s.finish()
+        assert sum(k == "spawn" for k, v in events) == 2
+        assert sum(k == "map" for k, v in events) == 2
+        assert {k for k, v in events} >= {
+            "key_in",
+            "action",
+            "spawn",
+            "map",
+            "focus",
+            "frame",
+        }
+    print("two foot launches, tiling, typed keys, close and socket cleanup passed")
+
+
+def layouts():
+    with tempfile.TemporaryDirectory(prefix="wm-layout-config-") as directory:
+        config = Path(directory) / "layouts"
+        config.write_text("""# widescreen
+layout centered 25 50 25 order=2,1,3 overflow=3 empty=keep
+layout collapse 1 2 1 order=2,1,3
+layout repeats 1 2 1 order=2,2,1 overflow=1 empty=keep
+""")
+        with session("--layouts", str(config)) as s:
+            s.client(31)
+            s.pixels(
+                (0, 0, BG), (80, 0, FOCUS), (82, 2, 31), (239, 239, FOCUS), (240, 0, BG)
+            )
+            s.send("Super+Tab")
+            s.pixels((0, 0, FOCUS), (319, 239, FOCUS))
+            s.send("Super+2")
+            s.client(11)
+            s.pixels((0, 0, BG), (80, 0, FOCUS))
+            s.send("Super+1")
+            s.pixels((0, 0, FOCUS), (319, 239, FOCUS))
+            s.client(63)
+            s.pixels((0, 0, DIM), (105, 0, DIM), (106, 0, FOCUS), (110, 8, 63))
+            s.send("Super+Shift+Tab")
+            s.pixels((0, 0, DIM), (80, 0, FOCUS), (240, 0, BG))
+            s.client(95)
+            s.pixels((4, 4, 63), (84, 4, 95), (244, 4, 31))
+            s.client(127)
+            s.pixels((4, 4, 95), (84, 4, 127), (244, 4, 63), (244, 124, 31))
+            s.send("Super+Right", "Super+Down")
+            s.pixels((240, 120, FOCUS))
+            s.send("Super+Shift+Up")
+            s.pixels((244, 4, 31), (240, 0, FOCUS))
+            s.send("Super+Shift+Tab")
+            s.pixels(
+                (84, 4, 127), (84, 124, 95), (4, 4, 31), (4, 124, 63), (244, 4, BG)
+            )
+            s.send("Super+f", "Super+Tab")
+            s.pixels((0, 0, 31), (319, 239, 31))
+            events = s.finish()
+            assert {"layout_next", "layout_previous"} <= {
+                v for k, v in events if k == "action"
+            }
+    print(
+        "weighted columns, empty columns, repeated and omitted columns, overflow and workspace layouts passed"
+    )
+
+
+def invalid():
+    with tempfile.TemporaryDirectory(prefix="wm-invalid-") as directory:
+        config = Path(directory) / "wm/layouts"
+        config.parent.mkdir()
+        config.write_text(
+            "# valid first line\nlayout ok 1\nlayout broken 1 2 order=3\n"
+        )
+        result = sp.run(
+            [BIN / "wm", "--backend", "headless", "--socket", "invalid"],
+            env=dict(os.environ, XDG_RUNTIME_DIR=directory, XDG_CONFIG_HOME=directory),
+            capture_output=True,
+        )
+        assert (
+            result.returncode != 0
+            and f"{config}:3: invalid column".encode() in result.stderr
+        ), result.stderr
+        assert not (Path(directory) / "invalid").exists()
+    print("invalid layouts file identified before socket creation")
+
+
+if __name__ == "__main__":
+
+    def timeout(*_):
+        raise TimeoutError("interaction flow stalled")
+
+    signal.signal(signal.SIGALRM, timeout)
+    signal.alarm(12)
+    {"layout": layout, "terminals": terminals, "layouts": layouts, "invalid": invalid}[
+        sys.argv[2]
+    ]()

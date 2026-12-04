@@ -1,0 +1,54 @@
+# Build the stripped release binary.
+build:
+    cargo build --locked --release
+
+# Build for development using mold.
+build-dev:
+    cargo rustc --locked -p wm -- -C link-arg=-fuse-ld=mold
+
+# Run workspace tests.
+test: smoke
+    cargo test --locked --workspace
+
+# Check formatting, the dependency policy and lint all targets.
+lint:
+    ./scripts/check-deps.py
+    cargo fmt --all -- --check
+    cargo clippy --locked --workspace --all-targets -- -D warnings
+
+# Verify formatting, lints, tests and release compilation.
+check: lint test build
+
+# Run a nested compositor with Alt shortcuts.
+[positional-arguments]
+run *args:
+    cargo run --locked --release -p wm -- --backend nested --mod alt "$@"
+
+# Start or operate a private headless compositor.
+[positional-arguments]
+session *args:
+    cargo build --locked --release -p wm
+    ./scripts/session "$@"
+
+# Independent, event-driven compositor flows.
+smoke:
+    #!/usr/bin/env bash
+    set -eu
+    cargo build --locked -p wm -p wm-bench --bins --example flow-client
+    pids=()
+    for flow in layout terminals layouts invalid; do
+        ./scripts/session-smoke "${CARGO_TARGET_DIR:-target}/debug" "$flow" &
+        pids+=("$!")
+    done
+    status=0
+    for pid in "${pids[@]}"; do wait "$pid" || status=$?; done
+    exit "$status"
+
+# Measure compositor latency and resource usage.
+bench mode="":
+    ./scripts/bench {{mode}}
+
+# Report stripped bytes and analyze a separate profiling build with symbols.
+size: build
+    wc -c "${CARGO_TARGET_DIR:-target}/release/wm"
+    cargo bloat --profile profiling --crates
