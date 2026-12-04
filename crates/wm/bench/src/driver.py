@@ -82,6 +82,40 @@ def analyze(trace, trials, scenario):
     )
 
 
+def drag_latency(n, load):
+    with session(trace=n+WARMUP) as s:
+        if load:
+            s.workers()
+        s.surface()
+        pointer = s.process([s.bench, "pointer"], stdin=sp.PIPE, stdout=sp.PIPE)
+        receive(pointer, "ready")
+        def command(line):
+            pointer.stdin.write((line+"\n").encode())
+            return int(receive(pointer))
+        w,h=map(int,SIZE.split("x"))
+        command(f"drag left {w//2} {h//2}")
+        cpu_file=Path(f"/proc/{s.wm.pid}/schedstat")
+        sends=[]
+        for i in range(n+WARMUP):
+            if i==WARMUP:
+                before=int(cpu_file.read_text().split()[0])
+            sent=command(f"move {w//2+1+i%2} {h//2}")
+            if i>=WARMUP:
+                sends.append(sent)
+        cpu=(int(cpu_file.read_text().split()[0])-before)/n
+        command("button left up")
+        s.finish()
+        frames=[int(t) for t,event,_ in (line.split() for line in (s.path/"trace").read_text().splitlines()) if event=="frame"]
+        from bisect import bisect_left
+        samples=[]
+        for start,end in zip(sends,sends[1:]+[CLOCK()]):
+            i=bisect_left(frames,start)
+            if i<len(frames) and frames[i]<end:
+                samples.append(frames[i]-start)
+        missing=n-len(samples)
+        return dict(scenario="drag",size=SIZE,requested=n,attempted=n,metrics_ns={"send_frame":stats(samples)},wm_cpu_ns_per_motion=cpu,failures={"missing_frame":missing} if missing else {},malformed_lines=0)
+
+
 def latency(scenario, n, load):
     with session(trace=n+WARMUP) as s:
         if load:
@@ -210,7 +244,7 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
     latency_parser = sub.add_parser("latency")
     latency_parser.add_argument(
-        "--scenario", choices=["focus", "launch"], required=True
+        "--scenario", choices=["focus", "launch", "drag"], required=True
     )
     latency_parser.add_argument("--iterations", type=int, required=True)
     latency_parser.add_argument("--load", action="store_true")
@@ -229,7 +263,7 @@ def main():
     if args.command == "latency":
         if args.iterations < 1:
             parser.error("iterations must be positive")
-        result = latency(args.scenario, args.iterations, args.load)
+        result = drag_latency(args.iterations,args.load) if args.scenario=="drag" else latency(args.scenario, args.iterations, args.load)
     elif args.command == "xwayland":
         if min(args.iterations,args.maps,args.sessions,args.properties,args.windows)<1:
             parser.error("Xwayland counts must be positive")
