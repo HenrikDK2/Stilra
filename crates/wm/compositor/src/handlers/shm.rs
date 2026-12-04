@@ -115,6 +115,9 @@ impl Buffer {
         output_width: i32,
         shadow: &mut [u8],
     ) -> bool {
+        if shadow.len() == image.margin_bytes() {
+            return image.import_margins(self, &self.file, damage, frame, output_width, shadow);
+        }
         let local = Rect::new(
             image.visible.x - image.buffer.x,
             image.visible.y - image.buffer.y,

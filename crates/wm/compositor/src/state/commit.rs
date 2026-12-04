@@ -22,6 +22,9 @@ impl State {
         reason = "quality backlog: surface commit"
     )]
     pub(crate) fn apply_commit(&mut self, index: usize) {
+        if self.first_buffer.is_some() {
+            self.import_first_buffer(false);
+        }
         let bounds = self.bounds();
         let s = &self.surfaces[index];
         let popup_rect = s.popup.as_ref().and_then(|_| self.popup_rect(s.id));

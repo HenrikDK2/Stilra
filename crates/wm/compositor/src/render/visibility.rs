@@ -87,7 +87,7 @@ fn visible(dirty: &mut Damage, rect: Rect, surfaces: &[Surface], depth: usize, b
 pub(super) fn pieces<'a>(
     r: Rect,
     floats: &'a [Surface],
-    previous: &'a [Rect],
+    previous: impl IntoIterator<Item = &'a Rect> + Clone + 'a,
 ) -> impl Iterator<Item = Rect> + 'a {
     let (mut x, mut y) = (r.x, r.y);
     let right = x + r.w;
@@ -124,8 +124,7 @@ pub(super) fn pieces<'a>(
             };
 
             let mut repeated = false;
-
-            for &rect in previous {
+            for &rect in previous.clone() {
                 repeated |= boundary(rect);
             }
 
@@ -180,13 +179,13 @@ pub(super) fn opaque_image(s: &Surface, image: Rect) -> bool {
 /// The visible rectangle lives in the output frame. Clipped margins remain in the shadow.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct FrameImage {
-    id: u32,
+    pub(super) id: u32,
     pub(crate) buffer: Rect,
     pub(crate) visible: Rect,
 }
 
 impl super::State {
-    fn top_frame_image(&self) -> Option<FrameImage> {
+    pub(super) fn top_frame_image(&self) -> Option<FrameImage> {
         if self.gpu.is_some() || self.effects_enabled || self.hdr_active || self.banner.is_some() {
             return None;
         }
@@ -223,10 +222,11 @@ impl super::State {
         let Some(s) = self
             .surfaces
             .iter_mut()
-            .find(|s| s.id == image.id && s.mapped && !s.pixels.is_empty())
+            .find(|s| s.id == image.id && s.mapped)
         else {
             return;
         };
+        image.expand_margins(&mut s.pixels);
         let r = image.visible;
         let src = (r.y as usize * self.w as usize + r.x as usize) * 4;
         let dst = ((r.y - image.buffer.y) as usize * image.buffer.w as usize
@@ -261,7 +261,11 @@ impl super::State {
         if self.frame_image.is_some_and(|image| image.id != s.id) {
             return None;
         }
-
+        // Detaching discards both the visible image and its clipped margins.
+        if s.pending.as_ref().is_some_and(Option::is_none) {
+            self.frame_image = None;
+            return None;
+        }
         use wayland_server::Resource;
         let buffer = s
             .pending
@@ -279,16 +283,9 @@ impl super::State {
         });
 
         if self.frame_image != direct {
-            let alignment = direct.zip(buffer).and_then(|(image, b)| {
-                let r = image.visible;
-                let output_stride = self.w as usize * 4;
-                let src = b.offset
-                    + (r.y - image.buffer.y) as usize * b.stride
-                    + (r.x - image.buffer.x) as usize * 4;
-                let dst = r.y as usize * output_stride + r.x as usize * 4;
-                (r.w as usize * r.h as usize * 4 >= 1024 * 1024 && b.stride == output_stride)
-                    .then_some((dst, src))
-            });
+            let alignment = direct
+                .zip(buffer)
+                .and_then(|(image, b)| image.alignment(self.w, b));
             self.restore_frame_image();
 
             if let Some((dst, src)) = alignment {

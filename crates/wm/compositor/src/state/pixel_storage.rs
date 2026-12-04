@@ -16,6 +16,13 @@ impl PixelStorage {
         }
     }
 
+    pub(crate) fn packed(len: usize) -> Self {
+        Self {
+            bytes: vec![0; len],
+            region: 0..len,
+        }
+    }
+
     /// Match the source page offset at the first visible output pixel.
     pub(crate) fn align_view(&mut self, dst: usize, src: usize) {
         let start = (self.bytes.as_ptr().align_offset(4096) + src.wrapping_sub(dst) % 4096) % 4096;

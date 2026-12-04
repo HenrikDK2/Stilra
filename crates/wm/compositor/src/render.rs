@@ -8,6 +8,8 @@ pub(crate) mod output_color;
 mod parallel;
 pub use damage::Damage;
 mod fill;
+mod first_buffer;
+mod margins;
 pub(crate) use fill::edges;
 use fill::{BACKGROUND, clear_around, fill};
 fn image_rect(s: &Surface) -> Rect {
@@ -157,9 +159,9 @@ impl State {
         hdr_surface::plan(self);
 
         if self.effects_enabled {
-            self.compose_scene::<true>()
+            self.compose_scene::<true>(None)
         } else {
-            self.compose_scene::<false>()
+            self.compose_scene::<false>(None)
         }
     }
 
@@ -171,7 +173,7 @@ impl State {
         clippy::excessive_nesting,
         reason = "quality backlog: flatten nested branches"
     )]
-    fn compose_scene<const EFFECTS: bool>(&mut self) -> bool {
+    fn compose_scene<const EFFECTS: bool>(&mut self, imported: Option<Rect>) -> bool {
         if EFFECTS && self.dirty.is_empty() {
             return false;
         }
@@ -202,7 +204,11 @@ impl State {
             } else {
                 self.dirty.previous(i)
             };
-            visibility::pieces(r.clip(bounds), floats, previous)
+            visibility::pieces(
+                r.clip(bounds),
+                floats,
+                previous.iter().chain(imported.as_ref()),
+            )
         }) {
             if r.w == 0 || r.h == 0 {
                 continue;
