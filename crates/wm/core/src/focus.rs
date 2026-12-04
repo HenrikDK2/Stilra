@@ -123,6 +123,16 @@ impl Desktop {
             .flat_map(|s| &s.windows)
             .any(|w| w.id == id && w.fullscreen)
     }
+    pub fn set_fullscreen(&mut self, id: u32, on: bool) {
+        if let Some(window) = self
+            .spaces
+            .iter_mut()
+            .flat_map(|s| &mut s.windows)
+            .find(|w| w.id == id)
+        {
+            window.fullscreen = on;
+        }
+    }
     pub fn toggle(&mut self) {
         let s = &mut self.spaces[self.active];
         if let Some(w) = s.windows.get_mut(s.index) {
