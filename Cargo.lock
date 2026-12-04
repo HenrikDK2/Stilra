@@ -263,8 +263,7 @@ dependencies = [
  "shared-config",
  "shared-image",
  "shared-os",
- "wayland-client",
- "wayland-protocols-wlr",
+ "shared-wlclient",
  "wm-sys",
 ]
 

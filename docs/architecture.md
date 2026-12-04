@@ -94,7 +94,7 @@ Every file under `docs/` must stay linked from here or `AGENTS.md`; `just lint` 
 - `files` -> `files-core`, `files-ops`, `shared-config`, `shared-keymap`, `shared-raster`, `shared-font`, `shared-image`, `shared-dbus`, `wm-sys`; `files-ops` -> `files-core`, `shared-image`, `wm-sys`; `files-core` depends on nothing. Archives through the external `bsdtar` program. `panel`, `wallpaper`, `wm-calibrate`, `wm-core` -> `shared-config`; `shared-config` -> `shared-os`.
 - `shared-os` depends on nothing. Users: `shared-config`, `wallpaper`, `panel-media`, `shared-font`, `wm-x11` (dev).
 - `shared-test` -> `wm-sys`; dev-dependency of tests, plus optional dependency of `shared-dbus` behind `test-support`.
-- `shared-wlclient` -> `wm-sys` (unsafe stays there).
+- `shared-wlclient` -> `wm-sys` (unsafe stays there); `wallpaper` -> `shared-wlclient`.
 - `shared-keymap` depends on nothing; tests compare against libxkbcommon output checked in as fixtures.
 - Tools and components talk to `wm` over protocols, never by linking it.
 

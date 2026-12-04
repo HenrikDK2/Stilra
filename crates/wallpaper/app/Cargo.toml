@@ -7,9 +7,8 @@ edition.workspace = true
 workspace = true
 
 [dependencies]
-wayland-client = "0.31"
-wayland-protocols-wlr = { version = "0.3", features = ["client"] }
 shared-config = { path = "../../shared/config" }
 shared-image = { path = "../../shared/image" }
 shared-os = { path = "../../shared/os" }
+shared-wlclient = { path = "../../shared/wlclient" }
 wm-sys = { path = "../../wm/sys" }

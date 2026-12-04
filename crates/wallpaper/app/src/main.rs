@@ -5,7 +5,6 @@
 
 #![forbid(unsafe_code)]
 
-mod buffer;
 mod damage;
 mod options;
 mod paint;
@@ -26,17 +25,17 @@ use std::{
     thread::JoinHandle,
 };
 
-use wayland_client::{
-    Connection, QueueHandle,
-    backend::WaylandError,
-    protocol::{wl_compositor::WlCompositor, wl_shm::WlShm},
+use shared_wlclient::{
+    Deadline, OutputId, Outputs, Poll, Source,
+    layer::ZwlrLayerShellV1,
+    monotonic_ns,
+    wayland_client::{
+        QueueHandle,
+        protocol::{wl_compositor::WlCompositor, wl_shm::WlShm},
+    },
 };
 
-use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::ZwlrLayerShellV1;
-use wm_sys::{
-    event::{Poll, Signals, Timer},
-    time::monotonic_ns,
-};
+use wm_sys::event::Signals;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
@@ -57,6 +56,15 @@ const MIN_PREFETCH_LEAD_NS: u64 = 1_000_000_000;
 
 /// Prefetch lead as a multiple of the last preparation time.
 const PREFETCH_LEAD_FACTOR: u64 = 2;
+
+/// Highest wl_compositor version used.
+const MAX_COMPOSITOR_VERSION: u32 = 4;
+
+/// wl_shm version used; later versions add nothing needed here.
+const SHM_VERSION: u32 = 1;
+
+/// Highest layer shell version used.
+const MAX_LAYER_SHELL_VERSION: u32 = 4;
 
 /// Request for the image worker to prepare one screen's next image.
 struct Job {
@@ -79,10 +87,11 @@ struct Ready {
 
 struct State {
     options: Options,
-    compositor: Option<WlCompositor>,
-    shell: Option<ZwlrLayerShellV1>,
-    shm: Option<WlShm>,
-    screens: BTreeMap<u32, Screen>,
+    compositor: WlCompositor,
+    shell: ZwlrLayerShellV1,
+    shm: WlShm,
+    outputs: Outputs,
+    screens: BTreeMap<OutputId, Screen>,
     jobs: Sender<Job>,
 }
 
@@ -119,10 +128,12 @@ impl State {
         let mut earliest: Option<u64> = None;
 
         for (&id, screen) in &mut self.screens {
-            if screen.surface.is_none()
-                && let (Some(compositor), Some(shell)) = (&self.compositor, &self.shell)
-            {
-                screen.create(id, compositor, shell, queue);
+            let Some(output) = self.outputs.get(id) else {
+                continue;
+            };
+
+            if screen.layer.is_none() {
+                screen.create(id, output.wl_output(), &self.compositor, &self.shell, queue);
             }
 
             let Some(size) = screen.size() else {
@@ -130,17 +141,13 @@ impl State {
             };
 
             if screen.settings.is_none() {
-                screen.settings = Some(self.options.settings(&screen.name));
+                screen.settings = Some(self.options.settings(output.name()));
             }
 
             let paint_due = screen.current.is_none() || now >= screen.deadline;
 
-            if screen.next.is_some()
-                && paint_due
-                && screen.frame_ready
-                && let Some(shm) = &self.shm
-            {
-                screen.paint(id, shm, queue, now)?;
+            if screen.next.is_some() && paint_due && screen.clock.ready() {
+                screen.paint(&self.shm, queue, now)?;
             }
 
             let settings = screen.settings.as_ref().unwrap();
@@ -222,21 +229,10 @@ fn spawn_image_worker(
         })
 }
 
-/// Read pending Wayland events. Returns false when the connection failed.
-fn read_wayland_events(guard: wayland_client::backend::ReadEventsGuard) -> bool {
-    match guard.read() {
-        Ok(_) => true,
-        Err(WaylandError::Io(error)) => error.kind() == std::io::ErrorKind::WouldBlock,
-        Err(_) => false,
-    }
-}
-
 fn run(options: Options) -> Result<()> {
     let signals = Signals::new()?;
-    let conn = Connection::connect_to_env()?;
-    let mut queue = conn.new_event_queue();
-    let queue_handle = queue.handle();
-    let _registry = conn.display().get_registry(&queue_handle, ());
+    let (mut source, globals) = Source::<State>::connect()?;
+    let queue = source.handle();
     let (jobs, job_receiver) = mpsc::channel();
     let (result_sender, ready) = mpsc::channel();
     let (mut wake_reader, wake_writer) = UnixStream::pair()?;
@@ -244,65 +240,47 @@ fn run(options: Options) -> Result<()> {
 
     let mut state = State {
         options,
-        compositor: None,
-        shell: None,
-        shm: None,
+        compositor: globals.bind(&queue, MAX_COMPOSITOR_VERSION)?,
+        shell: globals.bind(&queue, MAX_LAYER_SHELL_VERSION)?,
+        shm: globals.bind(&queue, SHM_VERSION)?,
+        outputs: Outputs::new(&globals, &queue),
         screens: BTreeMap::new(),
         jobs,
     };
 
-    queue.roundtrip(&mut state)?;
-
-    if state.compositor.is_none() || state.shell.is_none() || state.shm.is_none() {
-        return Err("compositor lacks layer-shell, wl_compositor or wl_shm".into());
-    }
-
-    let mut timer = Timer::new()?;
+    let mut deadline = Deadline::new()?;
     let poll = Poll::new()?;
-    poll.watch(conn.as_fd(), TOKEN_WAYLAND)?;
+    source.watch(&poll, TOKEN_WAYLAND)?;
     poll.watch(signals.termination.as_fd(), TOKEN_TERMINATION)?;
-    poll.watch(timer.as_fd(), TOKEN_TIMER)?;
+    deadline.watch(&poll, TOKEN_TIMER)?;
     poll.watch(wake_reader.as_fd(), TOKEN_WORKER)?;
 
-    let mut armed = None;
-
     loop {
-        queue.dispatch_pending(&mut state)?;
+        source.dispatch(&mut state)?;
 
-        let deadline = state.update(&queue_handle, monotonic_ns())?;
+        let wake = state.update(&queue, monotonic_ns())?;
+        deadline.set(wake)?;
 
-        if deadline != armed {
-            let delay = deadline.map_or(0, |at| at.saturating_sub(monotonic_ns()).max(1));
-            timer.set(delay)?;
-            armed = deadline;
-        }
-
-        if conn.flush().is_err() {
+        // A failed flush means the compositor is gone: exit quietly.
+        let Ok(armed) = source.prepare(&poll) else {
             break;
-        }
-
-        let Some(guard) = queue.prepare_read() else {
-            continue;
         };
+
+        if !armed {
+            continue;
+        }
 
         let token = poll.wait()?;
 
-        if token == TOKEN_WAYLAND {
-            if !read_wayland_events(guard) {
-                break;
-            }
-
-            continue;
+        match source.ready(token) {
+            Ok(true) => continue,
+            Ok(false) => (),
+            Err(_) => break,
         }
-
-        drop(guard);
 
         match token {
             TOKEN_TERMINATION => break,
-            TOKEN_TIMER => {
-                timer.consume()?;
-                armed = None;
-            }
+            TOKEN_TIMER => deadline.fire()?,
             TOKEN_WORKER => {
                 wake_reader.read_exact(&mut [0])?;
                 state.accept_ready(ready.recv()?)?;
