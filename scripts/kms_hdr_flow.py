@@ -40,10 +40,19 @@ def run(wm):
         # luminances and two ABI pad bytes. MaxCLL and MaxFALL unknown.
         prefix = "HDR_OUTPUT_METADATA id=41 blob=000000000200488a08393421aa9b9619fc08133d4240"
         result = plan()
-        assert prefix + "f7030200000000000000" in result, result
-        assert {"format=XR30", "Colorspace id=42 value=9", "max bpc id=43 value=10",
-                "restore: HDR_OUTPUT_METADATA id=41 value=17",
-                "restore: Colorspace id=42 value=3", "restore: max bpc id=43 value=12"} <= set(result)
+        assert result == [
+            "format=XR30", prefix + "f7030200000000000000",
+            "Colorspace id=42 value=9", "max bpc id=43 value=10",
+            "on HDR rejection: format=XR24",
+            "retry: HDR_OUTPUT_METADATA id=41 value=0", "retry: Colorspace id=42 value=0",
+            "retry: max bpc id=43 value=8",
+            "restore: HDR_OUTPUT_METADATA id=41 value=17",
+            "restore: Colorspace id=42 value=3", "restore: max bpc id=43 value=12",
+        ], result
+
+        snapshot.write_text(props.replace("XR24 XR30", "XR30"))
+        assert "on HDR rejection: format=XR30" in plan()
+        snapshot.write_text(props)
 
         config.write_text("output {\n reference-white = 203\n peak = 800\n min = 0.005\n}\n")
         assert prefix + "20033200000000000000" in plan()

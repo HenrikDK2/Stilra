@@ -7,9 +7,6 @@ use wm_sys::{
 
 impl Plan {
     pub fn discover(opts: &Options) -> Result<Self> {
-        if opts.hdr && !opts.dry {
-            return Err("HDR scanout unavailable until the BT.2020 PQ XR30 renderer is connected; use --dry-run to inspect the plan".into());
-        }
         let policy = opts.vrr.as_deref().unwrap_or("fullscreen");
         if !matches!(policy, "fullscreen" | "always" | "off") {
             return Err("expected --vrr off|fullscreen|always".into());
@@ -235,6 +232,11 @@ impl Plan {
                             _ => println!("{o} {k}={v}"),
                         }
                     }
+                }
+                if opts.dry {
+                    color.print_restore();
+                } else if let Some(reason) = color.fallback_reason() {
+                    eprintln!("SDR fallback: {reason}");
                 }
                 dry_input_check?;
                 return Ok(Self {

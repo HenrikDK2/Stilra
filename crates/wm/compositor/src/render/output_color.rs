@@ -1,11 +1,11 @@
-use crate::{state::State, trace::Event};
+use crate::{backend::kms::Pixels, state::State, trace::Event};
 use wm_color::{ColorDescription, Primaries, SdrPqRows, Transfer, Transform};
 
 pub(crate) struct OutputColor {
     pub(super) description: ColorDescription,
-    rows: SdrPqRows,
-    scratch: Vec<u32>,
-    pub(crate) pixels: Vec<u32>,
+    pub(super) rows: SdrPqRows,
+    pub(super) scratch: Vec<u32>,
+    pub(crate) pixels: Pixels,
 }
 
 fn kernel(white: u16) -> SdrPqRows {
@@ -44,24 +44,28 @@ fn description((white, peak, min): Settings) -> ColorDescription {
     }
 }
 
-pub(crate) fn start(s: &mut State, enabled: bool, settings: Settings) {
-    if enabled {
-        let description = description(settings);
-        let white = description.luminance.reference_white as u16;
-        s.output_color = Some(Box::new(OutputColor {
-            description,
-            rows: kernel(white),
-            scratch: vec![0; s.w as usize],
-            pixels: vec![0; s.frame.len() / 4],
-        }));
-        s.set_output_color(description);
-        s.trace.push(Event::OutputColor(white));
-        s.dirty.add(s.bounds());
-    }
+pub(crate) fn start_with_target(s: &mut State, settings: Settings, pixels: Pixels) {
+    let description = description(settings);
+    let white = description.luminance.reference_white as u16;
+    s.output_color = Some(Box::new(OutputColor {
+        description,
+        rows: kernel(white),
+        scratch: vec![0; s.w as usize],
+        pixels,
+    }));
+    s.set_output_color(description);
+    s.trace.push(Event::OutputColor(white));
+    s.dirty.add(s.bounds());
 }
 
 pub(crate) fn reload(s: &mut State, settings: Settings) {
-    let description = description(settings);
+    let mut description = description(settings);
+    if let Some(output) = &s.output_color
+        && matches!(output.pixels, Pixels::Pending(_))
+    {
+        description.luminance.max = output.description.luminance.max;
+        description.luminance.min = output.description.luminance.min;
+    }
     let white = description.luminance.reference_white as u16;
     if let Some(output) = &mut s.output_color
         && output.description != description
@@ -75,6 +79,12 @@ pub(crate) fn reload(s: &mut State, settings: Settings) {
 }
 
 impl OutputColor {
+    pub(crate) fn cursor_white(&self) -> u32 {
+        let mut white = [0];
+        self.rows.xrgb2101010(&[0x00ff_ffff], &mut white);
+        white[0]
+    }
+
     fn span(&mut self, frame: &[u8], start: usize, len: usize) {
         let input = &mut self.scratch[..len];
         for (word, bytes) in input
@@ -89,6 +99,14 @@ impl OutputColor {
 }
 
 pub(crate) fn convert(s: &mut State) {
+    if let Some(output) = &mut s.output_color
+        && let Pixels::Pending(damage) = &mut output.pixels
+    {
+        for r in s.dirty.iter() {
+            damage.add(r);
+        }
+        return;
+    }
     if s.hdr_active && super::hdr_surface::covers_output(s) {
         super::hdr_surface::paint(s);
         return;
@@ -98,14 +116,16 @@ pub(crate) fn convert(s: &mut State) {
     };
     let mut pixels = 0;
     for r in s.dirty.iter() {
-        if super::parallel::convert(
-            s.pixel_pool.as_ref(),
-            &output.rows,
-            &s.frame,
-            &mut output.pixels,
-            s.w as usize,
-            r,
-        ) {
+        if let Some(words) = output.pixels.packed_mut()
+            && super::parallel::convert(
+                s.pixel_pool.as_ref(),
+                &output.rows,
+                &s.frame,
+                words,
+                s.w as usize,
+                r,
+            )
+        {
             pixels += r.w as u64 * r.h as u64;
             continue;
         }

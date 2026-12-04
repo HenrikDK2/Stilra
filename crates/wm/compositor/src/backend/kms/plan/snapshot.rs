@@ -39,6 +39,8 @@ pub(super) fn print(dir: &Path, opts: &Options) -> Result<()> {
         };
         props.insert(key.into(), p);
     }
-    ConnectorPlan::new(opts.hdr, Some(&mut caps), &props, &formats, &opts.overrides).print();
+    let color = ConnectorPlan::new(opts.hdr, Some(&mut caps), &props, &formats, &opts.overrides);
+    color.print();
+    color.print_restore();
     Ok(())
 }

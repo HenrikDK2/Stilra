@@ -45,12 +45,24 @@ impl Session<'_> {
                 return Ok(());
             }
         }
-        for r in s.dirty.iter() {
-            for b in &mut self.buffers {
-                b.damage.add(r)
+        if s.output_color.is_none() {
+            for r in s.dirty.iter() {
+                for b in &mut self.buffers {
+                    b.damage.add(r)
+                }
             }
         }
         s.compose();
+        if let Some(output) = &mut s.output_color
+            && let super::Pixels::Pending(damage) = &mut output.pixels
+        {
+            for r in damage.iter() {
+                for b in &mut self.buffers {
+                    b.damage.add(r);
+                }
+            }
+            damage.clear();
+        }
         let b = &mut self.buffers[self.next];
         b.paint(s, self.cursor_plane.is_none().then_some(self.cursor))?;
         let mut initial;
@@ -90,19 +102,45 @@ impl Session<'_> {
                 drm::NONBLOCK
             };
         s.seq += 1;
+        let seq = s.seq;
         let commit = |request: &drm::AtomicRequest| {
             if !self.modeset {
-                return request.commit(flags, s.seq);
+                return request.commit(flags, seq);
             }
             // Give the blocking commit and the work following it separate deadlines.
             self.watchdog.restart();
-            let result = request.commit(flags, s.seq);
+            let result = request.commit(flags, seq);
             self.watchdog.restart();
             result
         };
         if let Err(e) = commit(req) {
             if !self.modeset {
                 return Err(e.into());
+            }
+            if s.output_color.take().is_some() {
+                eprintln!("HDR modeset rejected ({e}); using SDR");
+                s.set_output_color(Default::default());
+                s.dirty.add(s.bounds());
+                for p in &self.plan.color.settings {
+                    self.initial.set(
+                        self.plan.connector,
+                        &self.plan.card.scalar_property(p.id)?,
+                        p.sdr,
+                    )?;
+                }
+                if self.plan.color.sdr_format == drm::XR30 {
+                    return self.draw(s);
+                }
+                let sdr = [
+                    super::Buffer::new(self.plan, super::plan::FORMAT)?,
+                    super::Buffer::new(self.plan, super::plan::FORMAT)?,
+                ];
+                let old_buffers = std::mem::replace(&mut self.buffers, sdr);
+                self.draw(s)?;
+                for old in old_buffers {
+                    self.plan.card.remove_fb(old.fb)?;
+                }
+                return Ok(());
             }
             let Some(p) = self.cursor_plane.take() else {
                 return Err(e.into());

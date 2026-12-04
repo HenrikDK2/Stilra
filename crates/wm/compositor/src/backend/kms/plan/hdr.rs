@@ -2,6 +2,8 @@ use wm_display::{Capabilities, Overrides};
 use wm_sys::drm::{self, Properties};
 
 pub struct HdrPlan {
+    pub peak: Option<f64>,
+    pub min: Option<f64>,
     pub metadata: [u8; 32],
     colorspace: u64,
     bpc: u64,
@@ -54,6 +56,8 @@ impl HdrPlan {
             0,
         )?;
         Ok(Self {
+            peak: caps.peak_nits().map(|n| n.value),
+            min: caps.min_nits().map(|n| n.value),
             metadata,
             colorspace,
             bpc: 10,
@@ -68,10 +72,12 @@ pub struct Setting {
     pub id: u32,
     pub value: u64,
     pub previous: u64,
+    pub sdr: u64,
 }
 
 pub struct ConnectorPlan {
     pub hdr: Option<HdrPlan>,
+    pub sdr_format: u32,
     pub settings: Vec<Setting>,
     fallback: Option<String>,
 }
@@ -108,14 +114,23 @@ impl ConnectorPlan {
                 id: p.id,
                 value,
                 previous: p.value,
+                sdr: if key == drm::MAX_BPC { sdr_bpc } else { 0 },
             })
         })
         .collect();
         Self {
+            sdr_format: if hdr.is_some() && !formats.contains(&super::FORMAT) {
+                drm::XR30
+            } else {
+                super::FORMAT
+            },
             hdr,
             settings,
             fallback,
         }
+    }
+    pub fn fallback_reason(&self) -> Option<&str> {
+        self.fallback.as_deref()
     }
     pub fn print(&self) {
         let format = self.hdr.as_ref().map_or(super::FORMAT, |h| h.format);
@@ -135,6 +150,19 @@ impl ConnectorPlan {
             } else {
                 println!("{} id={} value={}", p.key, p.id, p.value);
             }
+        }
+    }
+    pub fn print_restore(&self) {
+        if self.hdr.is_some() {
+            println!(
+                "on HDR rejection: format={}",
+                String::from_utf8_lossy(&self.sdr_format.to_le_bytes())
+            );
+            for p in &self.settings {
+                println!("retry: {} id={} value={}", p.key, p.id, p.sdr);
+            }
+        }
+        for p in &self.settings {
             println!("restore: {} id={} value={}", p.key, p.id, p.previous);
         }
     }
