@@ -11,3 +11,4 @@ shared-raster = { path = "../raster" }
 shared-image = { path = "../image" }
 shared-svg = { path = "../svg" }
 shared-os = { path = "../os" }
+shared-desktop = { path = "../desktop" }

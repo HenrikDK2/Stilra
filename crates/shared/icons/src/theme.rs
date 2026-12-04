@@ -1,6 +1,6 @@
 //! Icon theme `index.theme` files and the inheritance chain.
 
-use super::ini::{self, section};
+use shared_desktop::ini::{self, section};
 use std::{fs, path::PathBuf};
 
 /// Theme every chain ends with.

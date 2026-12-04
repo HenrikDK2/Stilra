@@ -159,6 +159,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "shared-desktop"
+version = "0.1.0"
+dependencies = [
+ "shared-os",
+ "shared-test",
+]
+
+[[package]]
 name = "shared-font"
 version = "0.1.0"
 dependencies = [
@@ -171,6 +179,7 @@ dependencies = [
 name = "shared-icons"
 version = "0.1.0"
 dependencies = [
+ "shared-desktop",
  "shared-image",
  "shared-os",
  "shared-raster",

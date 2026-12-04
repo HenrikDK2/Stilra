@@ -7,9 +7,7 @@
 #![forbid(unsafe_code)]
 
 mod cache;
-mod desktop;
 mod dirs;
-mod ini;
 mod load;
 mod lookup;
 mod resolver;
