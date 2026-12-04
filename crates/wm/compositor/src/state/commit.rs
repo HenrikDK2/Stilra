@@ -151,6 +151,7 @@ impl State {
                         }
                         if !s.mapped {
                             s.settings = self.window.resolve(&self.apps, s.app_id.as_deref());
+                            s.map_generation += 1;
                             s.mapped = true;
                             map_change = true;
                             if s.top.is_some() || (s.xwindow.is_some() && !s.xfloating) {

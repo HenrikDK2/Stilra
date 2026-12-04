@@ -37,6 +37,7 @@ impl GlobalDispatch<wl_output::WlOutput, i32> for State {
             out.done()
         }
         s.outputs.push(out);
+        s.foreign.changed();
     }
 }
 requests!(wl_output::WlOutput);

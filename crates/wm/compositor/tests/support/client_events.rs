@@ -232,6 +232,10 @@ events!(wl_keyboard::WlKeyboard, |s, _o, e, connection, queue| {
             ..
         } => {
             if let Some((top, _)) = &s.title {
+                if key == 19 {
+                    top.set_title("Renamed".into());
+                    top.set_app_id("renamed-app".into());
+                }
                 if key == 2 {
                     top.set_maximized();
                     connection.display().sync(queue, "maximize");

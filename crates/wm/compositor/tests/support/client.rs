@@ -48,15 +48,19 @@ mod client_events;
 mod color_client;
 mod dmabuf_client;
 mod effect_client;
+mod foreign_client;
 mod presentation_client;
+mod subsurface_client;
 #[expect(
     clippy::too_many_lines,
     clippy::similar_names,
-    clippy::items_after_statements,
     reason = "quality backlog: client setup"
 )]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mode = std::env::args().nth(1).unwrap();
+    if mode.starts_with("foreign-") {
+        return foreign_client::run(&mode);
+    }
     if mode.starts_with("color-") {
         return color_client::run(&mode);
     }
@@ -100,8 +104,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let surface = comp.create_surface(q, ());
     effect_client::region(&comp, &surface, q);
     let mut role = None;
+    let mut layer = None;
     if color == 255 || effect_client::patch_mode() {
-        effect_client::setup_layer(&g, &surface, q)?;
+        layer = Some(effect_client::setup_layer(&g, &surface, q)?);
     } else {
         let base = g.bind::<xdg_wm_base::XdgWmBase, _, _>(q, 1..=1, ())?;
         let xdg = base.get_xdg_surface(&surface, q, ());
@@ -189,7 +194,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         s.paste(&conn)?;
     }
     if std::env::args().nth(2).as_deref() == Some("popup") {
-        let (base, parent, _) = role.as_ref().ok_or("missing parent")?;
+        let base = g.bind::<xdg_wm_base::XdgWmBase, _, _>(q, 1..=1, ())?;
+        let parent = role.as_ref().map(|(_, xdg, _)| xdg);
         let pos = base.create_positioner(q, ());
         pos.set_size(8, 8);
         pos.set_anchor_rect(10, 10, 2, 2);
@@ -197,7 +203,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         pos.set_gravity(xdg_positioner::Gravity::BottomRight);
         let child = comp.create_surface(q, ());
         let xdg = base.get_xdg_surface(&child, q, ());
-        let popup = xdg.get_popup(Some(parent), &pos, q, ());
+        let popup = xdg.get_popup(parent, &pos, q, ());
+        if let Some(layer) = layer {
+            layer.get_popup(&popup);
+        }
         popup.grab(&seat, s.serial);
         let mut tile = std::fs::OpenOptions::new()
             .create_new(true)
@@ -221,67 +230,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     if std::env::args().nth(2).as_deref() == Some("sub") {
-        let manager = g.bind::<wl_subcompositor::WlSubcompositor, _, _>(q, 1..=1, ())?;
-        let child = comp.create_surface(q, ());
-        let role = manager.get_subsurface(&child, &s.surface, q, ());
-        role.set_position(10, 10);
-        let mut tile = std::fs::OpenOptions::new()
-            .create_new(true)
-            .read(true)
-            .write(true)
-            .open(&path)?;
-        std::fs::remove_file(&path)?;
-        tile.write_all(&[200; 8 * 8 * 4])?;
-        let pool = shm.create_pool(tile.as_fd(), 256, q, ());
-        let buffer = pool.create_buffer(0, 8, 8, 32, wl_shm::Format::Xrgb8888, q, ());
-        child.attach(Some(&buffer), 0, 0);
-        child.damage(0, 0, 8, 8);
-        child.commit();
-        queue.roundtrip(&mut s)?;
-        eprintln!("cached");
-        s.done = false;
-        while !s.done {
-            queue.blocking_dispatch(&mut s)?;
-        }
-        s.surface.commit();
-        queue.roundtrip(&mut s)?;
-        eprintln!("applied");
-        s.done = false;
-        while !s.done {
-            queue.blocking_dispatch(&mut s)?;
-        }
-        use std::os::unix::fs::FileExt;
-        let alpha = pool.create_buffer(0, 8, 8, 32, wl_shm::Format::Argb8888, q, ());
-        let opaque = [255; 256];
-        let translucent = [128; 256];
-        let dot = [20, 40, 60, 255];
-        let moved = [128, 128, 128, 128, 20, 40, 60, 255];
-        let flat_row = [64; 32];
-        for (name, bytes, offset, x, y, w, h) in [
-            ("opaque", opaque.as_slice(), 0, 0, 0, 8, 8),
-            ("translucent", translucent.as_slice(), 0, 0, 0, 8, 8),
-            ("dot", dot.as_slice(), 36, 1, 1, 1, 1),
-            ("moved", moved.as_slice(), 36, 1, 1, 2, 1),
-            ("flat", flat_row.as_slice(), 32, 0, 1, 8, 1),
-        ] {
-            tile.write_all_at(bytes, offset)?;
-            child.attach(Some(&alpha), 0, 0);
-            child.damage(x, y, w, h);
-            child.commit();
-            s.surface.commit();
-            queue.roundtrip(&mut s)?;
-            eprintln!("alpha update {name}");
-            s.done = false;
-            while !s.done {
-                queue.blocking_dispatch(&mut s)?;
-            }
-        }
-        tile.set_len(0)?;
-        child.attach(Some(&alpha), 0, 0);
-        child.damage(0, 0, 8, 8);
-        child.commit();
-        s.surface.commit();
-        queue.roundtrip(&mut s)?;
+        subsurface_client::exercise(&g, &mut queue, &mut s, &comp, &shm, &path)?;
     }
     if std::env::args().nth(2).as_deref() == Some("reopen") {
         let (base, xdg, top) = role.ok_or("expected toplevel")?;

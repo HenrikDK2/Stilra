@@ -256,7 +256,7 @@ impl Server {
         }
         state.clipboard.writes.clear();
         state.xevents.clear();
-        state.xclose = None;
+        state.xclose.clear();
         let mut changed = false;
         for surf in &mut state.surfaces {
             if surf.xwindow.take().is_some() {

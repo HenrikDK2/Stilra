@@ -42,6 +42,7 @@ struct Window {
     requested_full: Option<bool>,
     accepts_focus: Option<bool>,
     states: Vec<u32>,
+    titles: crate::handlers::foreign_toplevel::XTitles,
     class: Vec<u8>,
     class_changed: bool,
 }
@@ -224,6 +225,12 @@ impl Manager {
                                         window.class_changed = true;
                                         s.xwindows_changed = true;
                                     }
+                                }
+                                value if atom == a.name || atom == a.net_name => {
+                                    window.titles.update(atom == a.net_name, value, s, w);
+                                }
+                                None if atom == a.transient => {
+                                    s.xwindows_changed |= window.parent.take().is_some();
                                 }
                                 Some(Metadata::TransientFor(parent)) => {
                                     s.xwindows_changed |= window.parent != Some(parent);

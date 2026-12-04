@@ -103,6 +103,7 @@ impl Manager {
                 for atom in [
                     a.class,
                     a.net_name,
+                    a.name,
                     a.protocols,
                     a.hints,
                     a.normal_hints,
@@ -123,6 +124,7 @@ impl Manager {
                     && [
                         a.class,
                         a.net_name,
+                        a.name,
                         a.protocols,
                         a.hints,
                         a.normal_hints,

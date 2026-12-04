@@ -12,6 +12,7 @@ impl State {
         self.xwindows_changed |= xclient.is_some();
         self.surfaces.push(Surface {
             dma: Default::default(),
+            map_generation: 0,
             color: None,
             representation: None,
             has_committed_buffer: false,

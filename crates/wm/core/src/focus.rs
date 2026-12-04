@@ -131,6 +131,18 @@ impl Desktop {
             }
         }
     }
+
+    pub fn workspace_of(&self, id: u32) -> Option<usize> {
+        self.spaces
+            .iter()
+            .position(|space| space.windows.iter().any(|w| w.id == id))
+    }
+
+    pub fn tiled(&self, id: u32) -> bool {
+        self.spaces
+            .iter()
+            .any(|space| space.windows[..space.tiled()].iter().any(|w| w.id == id))
+    }
     pub fn current(&self) -> Option<u32> {
         let s = &self.spaces[self.active];
         Some(s.windows.get(s.index)?.id)

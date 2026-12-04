@@ -130,7 +130,7 @@ requests!(
 pub struct Popup {
     pub role: xdg_popup::XdgPopup,
     pub parent: wl_surface::WlSurface,
-    placement: Positioner,
+    pub(super) placement: Positioner,
     pub grabbed: bool,
     pub dismissed: bool,
 }
@@ -216,23 +216,19 @@ requests!(
                 parent,
                 positioner,
             } => {
-                let role = init.init(id, surface.clone());
-                let Some(parent) = parent.and_then(|p| p.data::<wl_surface::WlSurface>().cloned())
-                else {
-                    role.popup_done();
-                    return;
-                };
-                let Some(data) = positioner.data::<Mutex<Positioner>>() else {
-                    return;
-                };
+                let data = positioner.data::<Mutex<Positioner>>().unwrap();
                 let placement = *data
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
+                let role = init.init(id, (surface.clone(), placement));
                 if placement.w <= 0 || placement.h <= 0 {
                     role.post_error(0u32, "incomplete positioner");
                     return;
                 }
-                if let Some(w) = s.prepare(surface) {
+                if let Some(parent) =
+                    parent.and_then(|p| p.data::<wl_surface::WlSurface>().cloned())
+                    && let Some(w) = s.prepare(surface)
+                {
                     w.popup = Some(Popup {
                         role,
                         parent,
@@ -248,8 +244,9 @@ requests!(
 );
 requests!(
     xdg_popup::XdgPopup,
-    wl_surface::WlSurface,
-    |s, role, req, surface, _init| {
+    (wl_surface::WlSurface, Positioner),
+    |s, role, req, data, _init| {
+        let surface = &data.0;
         match req {
             xdg_popup::Request::Grab { serial, .. } => {
                 let allowed = s

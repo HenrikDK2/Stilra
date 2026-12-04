@@ -1,0 +1,177 @@
+use super::*;
+use crate::state::Surface;
+use std::collections::BTreeMap;
+use wayland_protocols::ext::foreign_toplevel_list::v1::server::{
+    ext_foreign_toplevel_handle_v1 as ext_handle, ext_foreign_toplevel_list_v1 as ext_list,
+};
+
+use wayland_protocols_wlr::foreign_toplevel::v1::server::{
+    zwlr_foreign_toplevel_handle_v1 as wlr_handle, zwlr_foreign_toplevel_manager_v1 as wlr_list,
+};
+
+#[path = "foreign_toplevel_events.rs"]
+mod events;
+use events::Entry;
+
+#[path = "foreign_toplevel_x11.rs"]
+mod x11;
+pub use x11::XTitles;
+
+type Key = (u32, u64);
+type ExtHandle = ext_handle::ExtForeignToplevelHandleV1;
+type WlrHandle = wlr_handle::ZwlrForeignToplevelHandleV1;
+
+enum Manager {
+    Ext(ext_list::ExtForeignToplevelListV1),
+    Wlr(wlr_list::ZwlrForeignToplevelManagerV1),
+}
+
+impl Manager {
+    fn announce(&self, display: &DisplayHandle, key: Key) -> Option<Handle> {
+        match self {
+            Self::Ext(list) => {
+                let handle = list
+                    .client()?
+                    .create_resource::<ExtHandle, _, State>(display, 1, key)
+                    .ok()?;
+                list.toplevel(&handle);
+                handle.identifier(format!("{:08x}{:016x}", key.0, key.1));
+                Some(Handle::Ext(handle))
+            }
+            Self::Wlr(list) => {
+                let handle = list
+                    .client()?
+                    .create_resource::<WlrHandle, _, State>(display, list.version(), key)
+                    .ok()?;
+                list.toplevel(&handle);
+                Some(Handle::Wlr(handle))
+            }
+        }
+    }
+
+    fn alive(&self) -> bool {
+        match self {
+            Self::Ext(list) => list.is_alive(),
+            Self::Wlr(list) => list.is_alive(),
+        }
+    }
+}
+
+enum Handle {
+    Ext(ExtHandle),
+    Wlr(WlrHandle),
+}
+
+#[derive(Default)]
+pub struct Lists {
+    subscriptions: Vec<Subscription>,
+    dirty: bool,
+}
+
+impl Lists {
+    pub fn changed(&mut self) {
+        self.dirty = !self.subscriptions.is_empty();
+    }
+}
+
+struct Subscription {
+    manager: Manager,
+    stopped: bool,
+    entries: BTreeMap<Key, Entry>,
+}
+
+fn listed(surface: &Surface) -> bool {
+    surface.mapped && (surface.top.is_some() || surface.xwindow.is_some() && !surface.xoverride)
+}
+
+impl Subscription {
+    fn update(&mut self, state: &State, display: &DisplayHandle) {
+        self.entries.retain(|&(id, generation), entry| {
+            if state
+                .surfaces
+                .iter()
+                .any(|s| s.id == id && s.map_generation == generation && listed(s))
+            {
+                return true;
+            }
+            entry.close();
+            false
+        });
+
+        // Announce every handle before referencing a parent in this subscription.
+        if !self.stopped {
+            for surface in state.surfaces.iter().filter(|s| listed(s)) {
+                let key = (surface.id, surface.map_generation);
+                if let std::collections::btree_map::Entry::Vacant(slot) = self.entries.entry(key)
+                    && let Some(handle) = self.manager.announce(display, key)
+                {
+                    let entry = slot.insert(Entry::new(handle));
+                    if matches!(self.manager, Manager::Ext(_)) {
+                        entry.update(surface, state, None);
+                    }
+                }
+            }
+        }
+
+        for surface in state.surfaces.iter().filter(|s| listed(s)) {
+            let parent = surface
+                .parent_id
+                .and_then(|id| self.entries.range((id, 0)..=(id, u64::MAX)).next())
+                .map(|(key, entry)| (*key, entry.wlr().cloned()));
+            if let Some(entry) = self.entries.get_mut(&(surface.id, surface.map_generation)) {
+                entry.update(surface, state, parent);
+            }
+        }
+    }
+}
+
+impl State {
+    fn subscribe(&mut self, manager: Manager) {
+        let display = match &manager {
+            Manager::Ext(m) => m.handle(),
+            Manager::Wlr(m) => m.handle(),
+        }
+        .upgrade()
+        .unwrap()
+        .into();
+        let mut subscription = Subscription {
+            manager,
+            stopped: false,
+            entries: BTreeMap::new(),
+        };
+        subscription.update(self, &display);
+        self.foreign.subscriptions.push(subscription);
+    }
+
+    pub fn flush_foreign(&mut self, display: &DisplayHandle) {
+        if !std::mem::take(&mut self.foreign.dirty) {
+            return;
+        }
+        let mut subscriptions = std::mem::take(&mut self.foreign.subscriptions);
+        subscriptions.retain_mut(|sub| {
+            // Stopping the manager ends announcements. Its handles have their own lifetime.
+            sub.stopped |= !sub.manager.alive();
+            if sub.stopped && !sub.entries.values().any(Entry::alive) {
+                return false;
+            }
+            sub.update(self, display);
+            !sub.stopped || !sub.entries.is_empty()
+        });
+        self.foreign.subscriptions = subscriptions;
+    }
+}
+
+pub fn register(display: &DisplayHandle) {
+    display.create_global::<State, ext_list::ExtForeignToplevelListV1, _>(1, ());
+    display.create_global::<State, wlr_list::ZwlrForeignToplevelManagerV1, _>(3, ());
+}
+
+global!(ext_list::ExtForeignToplevelListV1, |s, list| {
+    s.subscribe(Manager::Ext(list));
+});
+global!(wlr_list::ZwlrForeignToplevelManagerV1, |s, list| {
+    s.subscribe(Manager::Wlr(list));
+});
+
+#[path = "foreign_toplevel_requests.rs"]
+mod requests;
