@@ -19,174 +19,263 @@ WORKERS = 2
 TIMEOUT = 4
 WARMUP = 4
 
+WM_SOCKET_NAME = "wm-bench"
+# Variables that would make the compositor or its clients leave the private session.
+INHERITED_VARIABLES_TO_DROP = (
+    "WAYLAND_SOCKET",
+    "DISPLAY",
+    "SWAYSOCK",
+    "TERM",
+    "WM_TERMINAL",
+    "WAYLAND_DEBUG",
+)
+XDG_DIRECTORY_VARIABLES = (
+    "XDG_CONFIG_HOME",
+    "XDG_CACHE_HOME",
+    "XDG_DATA_HOME",
+    "XDG_STATE_HOME",
+)
+CORPUS_LINES = 256
+CORPUS_WORDS = "build cache target frame output dispatch layout client image compose duration"
+DEFAULT_CORPUS_SEED = 17
+WALLPAPER_SEED = "29"
+MIN_TRACE_EVENTS = 1 << 18
+TRACE_EVENTS_PER_ITERATION = 64
+LOG_TAIL_CHARS = 2000
+PROC_STAT_UTIME_INDEX = 11  # Fields after the closing ")" of /proc/<pid>/stat.
+PROC_STAT_STIME_INDEX = 12
+WINDOW_SNAPSHOT_KEYS = ("rss_kib", "pss_kib")  # Endpoint values, not deltas.
+
 
 def stats(values):
-    v = sorted(values)
+    """Nearest-rank summary of nanosecond samples; None fields when empty."""
+    ordered = sorted(values)
 
-    def rank(p):
-        return v[(len(v) * p + 99) // 100 - 1] if v else None
+    def rank(percentile):
+        if not ordered:
+            return None
+
+        return ordered[(len(ordered) * percentile + 99) // 100 - 1]
 
     return dict(
-        n=len(v),
-        min=v[0] if v else None,
+        n=len(ordered),
+        min=ordered[0] if ordered else None,
         p50=rank(50),
         p95=rank(95),
         p99=rank(99),
-        max=v[-1] if v else None,
+        max=ordered[-1] if ordered else None,
     )
 
 
 def stop(proc):
+    """Kill the process group of a bench child and reap it."""
     if proc.poll() is not None:
         return
+
     try:
         os.killpg(proc.pid, signal.SIGKILL)
     except ProcessLookupError:
         pass
+
     proc.wait()
 
 
 def receive(proc, expected=None, timeout=TIMEOUT):
+    """Read stdout lines until one equals `expected` (any line when None)."""
     deadline = time.monotonic() + timeout
+
     while True:
-        if not select.select([proc.stdout], [], [], max(0, deadline - time.monotonic()))[0]:
+        remaining = max(0, deadline - time.monotonic())
+
+        if not select.select([proc.stdout], [], [], remaining)[0]:
             raise TimeoutError(f"waiting for {expected or 'send timestamp'} from {proc.args}")
+
         line = proc.stdout.readline()
+
         if not line:
             raise RuntimeError(f"{proc.args} closed output")
+
         value = line.decode().strip()
+
         if expected is None or value == expected:
             return value
 
 
-class Session:
-    def __init__(self, path, stack, trace, messages, hdr, wallpaper):
-        self.path, self.stack = path, stack
-        self.bench = Path(os.environ["WM_BENCH_EXE"])
-        self.env = os.environ.copy()
-        for k in (
-            "WAYLAND_SOCKET",
-            "DISPLAY",
-            "SWAYSOCK",
-            "TERM",
-            "WM_TERMINAL",
-            "WAYLAND_DEBUG",
-        ):
-            self.env.pop(k, None)
-        self.env.update(
-            WM_BENCH_SIZE=SIZE,
-            XDG_RUNTIME_DIR=str(path),
-            WAYLAND_DISPLAY="wm-bench",
-            SHELL="/bin/sh",
-        )
-        for name in (
-            "XDG_CONFIG_HOME",
-            "XDG_CACHE_HOME",
-            "XDG_DATA_HOME",
-            "XDG_STATE_HOME",
-        ):
-            self.env[name] = str(path / name)
-        # No shell profiles, blinking prompt, or long-lived terminal grandchildren.
-        terminal = path / "terminal"
-        corpus = path / "terminal-output"
-        rng = random.Random(int(self.env.get("WM_BENCH_SEED", 17)))
-        words = (
-            "build cache target frame output dispatch layout client image compose duration".split()
-        )
-        with corpus.open("w") as stream:
-            for index in range(256):
-                message = " ".join(rng.choices(words, k=rng.randrange(3, 12)))
-                stream.write(f"{index:04d}  {message}  {rng.randrange(1000)} us\n")
+def private_environment(path):
+    """Environment of a private session: no inherited display, private XDG dirs."""
+    env = os.environ.copy()
 
-        # After the corpus, cat keeps reading the terminal until the window closes.
-        command = "cat"
-        if self.env.get("WM_BENCH_LAUNCH") != "synthetic-blank":
-            command = f"cat {shlex.quote(str(corpus))} -"
-        terminal.write_text(f"#!/bin/sh\nexec foot -o cursor.blink=no {command}\n")
-        terminal.chmod(0o700)
+    for name in INHERITED_VARIABLES_TO_DROP:
+        env.pop(name, None)
+
+    env.update(
+        WM_BENCH_SIZE=SIZE,
+        XDG_RUNTIME_DIR=str(path),
+        WAYLAND_DISPLAY=WM_SOCKET_NAME,
+        SHELL="/bin/sh",
+    )
+
+    for name in XDG_DIRECTORY_VARIABLES:
+        env[name] = str(path / name)
+
+    return env
+
+
+def write_terminal_launcher(path, env):
+    """Write the terminal wrapper script and the corpus it prints; return the script path."""
+    # No shell profiles, blinking prompt, or long-lived terminal grandchildren.
+    terminal = path / "terminal"
+    corpus = path / "terminal-output"
+    rng = random.Random(int(env.get("WM_BENCH_SEED", DEFAULT_CORPUS_SEED)))
+    words = CORPUS_WORDS.split()
+
+    with corpus.open("w") as stream:
+        for index in range(CORPUS_LINES):
+            message = " ".join(rng.choices(words, k=rng.randrange(3, 12)))
+            stream.write(f"{index:04d}  {message}  {rng.randrange(1000)} us\n")
+
+    # After the corpus, cat keeps reading the terminal until the window closes.
+    command = "cat"
+
+    if env.get("WM_BENCH_LAUNCH") != "synthetic-blank":
+        command = f"cat {shlex.quote(str(corpus))} -"
+
+    terminal.write_text(f"#!/bin/sh\nexec foot -o cursor.blink=no {command}\n")
+    terminal.chmod(0o700)
+
+    return terminal
+
+
+class Session:
+    """One private headless compositor plus its input stream and bench children.
+
+    Every spawned process is registered on `stack` and killed on exit.
+    `startup_ns` is the time from spawn to a connectable socket.
+    """
+
+    def __init__(self, path, stack, trace, messages, hdr, wallpaper):
+        self.path = path
+        self.stack = stack
+        self.bench = Path(os.environ["WM_BENCH_EXE"])
+        self.env = private_environment(path)
+        terminal = write_terminal_launcher(path, self.env)
         self.log = stack.enter_context((path / "log").open("w+"))
+        args = self.compositor_arguments(terminal, trace, hdr)
+        start = CLOCK()
+        stderr = sp.STDOUT if messages else self.log
+        self.wm = self.process(args, stdout=sp.PIPE, stderr=stderr)
+        receive(self.wm, WM_SOCKET_NAME)
+
+        with socket.socket(socket.AF_UNIX) as probe:
+            probe.settimeout(TIMEOUT)
+            probe.connect(str(path / WM_SOCKET_NAME))
+
+        self.startup_ns = CLOCK() - start
+
+        if wallpaper and self.env.get("WM_BENCH_WALLPAPER") != "synthetic-none":
+            self.show_wallpaper()
+
+        self.keyboard = self.process([self.bench, "stream"], stdin=sp.PIPE, stdout=sp.PIPE)
+        receive(self.keyboard, "ready")
+
+    def compositor_arguments(self, terminal, trace, hdr):
+        """Command line of the headless compositor under test."""
         args = [
             self.env.get("WM_BENCH_WM", self.bench.with_name("wm")),
             "--backend",
             "headless",
             "--socket",
-            "wm-bench",
+            WM_SOCKET_NAME,
             "--size",
             SIZE,
             "--terminal",
             terminal,
         ]
+
         if renderer := self.env.get("WM_BENCH_RENDERER"):
             args += ["--renderer", renderer]
+
         if hdr:
             args += ["--hdr", "on"]
+
         if config := self.env.get("WM_BENCH_CONFIG"):
             args += ["--config", config]
-        if trace:
-            args += ["--trace", path / "trace", "--trace-events", str(max(1 << 18, trace * 64))]
-        start = CLOCK()
-        self.wm = self.process(args, stdout=sp.PIPE, stderr=sp.STDOUT if messages else self.log)
-        receive(self.wm, "wm-bench")
-        with socket.socket(socket.AF_UNIX) as probe:
-            probe.settimeout(TIMEOUT)
-            probe.connect(str(path / "wm-bench"))
-        self.startup_ns = CLOCK() - start
-        if wallpaper and self.env.get("WM_BENCH_WALLPAPER") != "synthetic-none":
-            image = path / "desktop.ppm"
-            sp.run([self.bench, "wallpaper", SIZE, "29", image], check=True)
-            wall = self.process(
-                ["env", "WAYLAND_DEBUG=client", self.bench.with_name("wallpaper"), "-i", image],
-                stderr=sp.PIPE,
-            )
-            for message in wall.stderr:
-                if b"wl_surface" in message and b".enter" in message:
-                    break
-            else:
-                raise RuntimeError("wallpaper exited before entering the output")
-        self.keyboard = self.process([self.bench, "stream"], stdin=sp.PIPE, stdout=sp.PIPE)
-        receive(self.keyboard, "ready")
 
-    def process(self, args, **kw):
-        kw.setdefault("stdout", self.log)
-        kw.setdefault("stderr", self.log)
-        kw.setdefault("env", self.env)
-        p = sp.Popen(args, start_new_session=True, bufsize=0, **kw)
-        self.stack.callback(stop, p)
-        return p
+        if trace:
+            trace_events = max(MIN_TRACE_EVENTS, trace * TRACE_EVENTS_PER_ITERATION)
+            args += ["--trace", self.path / "trace", "--trace-events", str(trace_events)]
+
+        return args
+
+    def show_wallpaper(self):
+        """Start the wallpaper client and wait until it enters the output."""
+        image = self.path / "desktop.ppm"
+        sp.run([self.bench, "wallpaper", SIZE, WALLPAPER_SEED, image], check=True)
+        wallpaper = self.process(
+            ["env", "WAYLAND_DEBUG=client", self.bench.with_name("wallpaper"), "-i", image],
+            stderr=sp.PIPE,
+        )
+
+        for message in wallpaper.stderr:
+            if b"wl_surface" in message and b".enter" in message:
+                return
+
+        raise RuntimeError("wallpaper exited before entering the output")
+
+    def process(self, args, **kwargs):
+        """Spawn a child in its own session; it is killed when the session ends."""
+        kwargs.setdefault("stdout", self.log)
+        kwargs.setdefault("stderr", self.log)
+        kwargs.setdefault("env", self.env)
+        child = sp.Popen(args, start_new_session=True, bufsize=0, **kwargs)
+        self.stack.callback(stop, child)
+
+        return child
 
     def send(self, key):
+        """Inject a key combo; return the injection timestamp in nanoseconds."""
         self.keyboard.stdin.write((key + "\n").encode())
         return int(receive(self.keyboard))
 
     def surface(self, animate=False, progress=False, content=None, damage="auto"):
+        """Start a bench surface client and wait for its first `enter`."""
         default_content = content or ("video" if animate else "terminal")
         environment = dict(self.env)
         environment.setdefault("WM_BENCH_CONTENT", default_content)
         environment.setdefault("WM_BENCH_DAMAGE", damage)
-        p = self.process(
-            [
-                self.bench,
-                "surface",
-                "gated" if progress else ("animate" if animate else "still"),
-            ],
+
+        if progress:
+            mode = "gated"
+        elif animate:
+            mode = "animate"
+        else:
+            mode = "still"
+
+        client = self.process(
+            [self.bench, "surface", mode],
             env=environment,
             stdout=sp.PIPE,
             stdin=sp.PIPE if progress else sp.DEVNULL,
         )
-        receive(p, "enter")
-        return p
+        receive(client, "enter")
+
+        return client
 
     def workers(self):
+        """Start the busy CPU workers that load the machine."""
         return [self.process([self.bench, "busy"]) for _ in range(WORKERS)]
 
     def finish(self):
+        """Quit the compositor through its keybinding and require a clean exit."""
         self.send("Super+Shift+E")
+
         if self.wm.wait(timeout=TIMEOUT):
             raise RuntimeError("wm exited unsuccessfully")
 
 
 @contextmanager
 def session(trace=False, messages=False, hdr=False, wallpaper=True):
+    """Run a private session; echo `content ` log lines and attach the log tail to errors."""
     with (
         tempfile.TemporaryDirectory(prefix="wm-bench-") as directory,
         ExitStack() as stack,
@@ -194,44 +283,51 @@ def session(trace=False, messages=False, hdr=False, wallpaper=True):
         try:
             current = Session(Path(directory), stack, trace, messages, hdr, wallpaper)
             yield current
-            for line in dict.fromkeys(
-                (Path(directory) / "log").read_text(errors="replace").splitlines()
-            ):
+            log_text = (Path(directory) / "log").read_text(errors="replace")
+
+            for line in dict.fromkeys(log_text.splitlines()):
                 if line.startswith("content "):
                     print(line, file=sys.stderr)
         except Exception as exc:
             log = Path(directory) / "log"
+
             if log.exists():
-                exc.add_note(log.read_text(errors="replace")[-2000:])
+                exc.add_note(log.read_text(errors="replace")[-LOG_TAIL_CHARS:])
+
             raise
 
 
 def cpu_time(pid):
     """Total scheduler runtime of the compositor threads, in nanoseconds."""
-    return sum(
-        int(stat.read_text().split()[0]) for stat in Path(f"/proc/{pid}/task").glob("*/schedstat")
-    )
+    schedstats = Path(f"/proc/{pid}/task").glob("*/schedstat")
+    return sum(int(stat.read_text().split()[0]) for stat in schedstats)
 
 
 def fields(path):
+    """Integer `key: value [unit]` lines of a procfs file."""
+    pairs = (line.split(":", 1) for line in path.read_text().splitlines() if ":" in line)
     return {
-        k: int(v.split()[0])
-        for k, v in (line.split(":", 1) for line in path.read_text().splitlines() if ":" in line)
-        if v.strip() and v.split()[0].isdigit()
+        key: int(value.split()[0])
+        for key, value in pairs
+        if value.strip() and value.split()[0].isdigit()
     }
 
 
 def sample(pid):
+    """CPU ticks, memory, context switches and I/O counters of one process."""
     proc = Path("/proc") / str(pid)
     stat = (proc / "stat").read_text().rsplit(")", 1)[1].split()
     memory = fields(proc / "smaps_rollup")
+
     try:
         io = fields(proc / "io")
     except OSError:
         io = {}
-    switches = [fields(t / "status") for t in (proc / "task").iterdir()]
+
+    switches = [fields(task / "status") for task in (proc / "task").iterdir()]
+
     return dict(
-        cpu_ticks=int(stat[11]) + int(stat[12]),
+        cpu_ticks=int(stat[PROC_STAT_UTIME_INDEX]) + int(stat[PROC_STAT_STIME_INDEX]),
         rss_kib=memory["Rss"],
         pss_kib=memory["Pss"],
         voluntary=sum(s["voluntary_ctxt_switches"] for s in switches),
@@ -242,30 +338,43 @@ def sample(pid):
 
 
 def descendants(pid):
+    """Yield every transitive child pid of `pid`."""
     for task in (Path("/proc") / str(pid) / "task").iterdir():
         for child in map(int, (task / "children").read_text().split()):
             yield child
             yield from descendants(child)
 
 
+def sum_counters(rows):
+    """Sum each counter over process rows; None when any process lacks it."""
+    return {
+        key: sum(row[key] for row in rows) if all(row[key] is not None for row in rows) else None
+        for key in rows[0]
+    }
+
+
 def snapshot(groups):
-    values = {}
-    for name, pids in groups.items():
-        rows = [sample(p) for p in pids]
-        values[name] = {
-            k: sum(r[k] for r in rows) if all(r[k] is not None for r in rows) else None
-            for k in rows[0]
-        }
-    return values
+    """Counters per named group of pids."""
+    return {name: sum_counters([sample(pid) for pid in pids]) for name, pids in groups.items()}
 
 
 def window(groups, wait):
+    """Counter deltas over `wait()`; memory fields are the end-of-window values."""
     before = snapshot(groups)
     start = CLOCK()
     wait()
     after = snapshot(groups)
+
     for name, row in after.items():
-        for k in row:
-            if k not in ("rss_kib", "pss_kib"):
-                row[k] = row[k] - before[name][k] if None not in (row[k], before[name][k]) else None
+        for key in row:
+            if key in WINDOW_SNAPSHOT_KEYS:
+                continue
+
+            earlier = before[name][key]
+
+            if None in (row[key], earlier):
+                row[key] = None
+            else:
+                row[key] = row[key] - earlier
+
     return dict(elapsed_ns=CLOCK() - start, groups=after)

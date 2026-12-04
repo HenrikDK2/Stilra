@@ -12,16 +12,18 @@ pub struct Geometry {
     pub border: u16,
 }
 
-fn geometry(b: &[u8], i: usize) -> Geometry {
+fn geometry(bytes: &[u8], offset: usize) -> Geometry {
     Geometry {
-        x: short(b, i) as i16,
-        y: short(b, i + 2) as i16,
-        width: short(b, i + 4),
-        height: short(b, i + 6),
-        border: short(b, i + 8),
+        x: short(bytes, offset) as i16,
+        y: short(bytes, offset + 2) as i16,
+        width: short(bytes, offset + 4),
+        height: short(bytes, offset + 6),
+        border: short(bytes, offset + 8),
     }
 }
 
+/// Decoded X11 event. `event` is the window the event was selected on,
+/// `window` the window it concerns; they differ for substructure events.
 #[derive(Debug, Clone, Copy)]
 pub enum Event {
     Button {
@@ -129,12 +131,14 @@ pub enum Event {
     Unknown(u8),
 }
 
+/// Reply packet matched to a request by `sequence`. Borrows the receive buffer.
 #[derive(Debug)]
 pub struct Reply<'a> {
     pub sequence: u16,
     bytes: &'a [u8],
 }
 
+/// Decoded GetProperty reply. `remaining` counts bytes beyond the returned `data`.
 #[derive(Debug)]
 pub struct Property<'a> {
     pub kind: u32,
@@ -176,21 +180,25 @@ impl<'a> Reply<'a> {
 
     pub fn property(&self) -> io::Result<Property<'a>> {
         let format = self.bytes[1];
+
         if !matches!(format, 0 | 8 | 16 | 32) {
             return Err(bad());
         }
-        let n = (word(self.bytes, 16) as usize)
+
+        let data_len = (word(self.bytes, 16) as usize)
             .checked_mul(format as usize / 8)
             .ok_or_else(bad)?;
+
         Ok(Property {
             kind: self.id(),
             format,
             remaining: word(self.bytes, 12),
-            data: self.bytes[32..].get(..n).ok_or_else(bad)?,
+            data: self.bytes[32..].get(..data_len).ok_or_else(bad)?,
         })
     }
 }
 
+/// One unit read from the connection.
 #[derive(Debug)]
 pub enum Packet<'a> {
     Ready,

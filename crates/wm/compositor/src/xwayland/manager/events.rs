@@ -52,8 +52,7 @@ impl Manager {
                     self.owner,
                     property,
                     a.utf8,
-                    0,
-                    (crate::xwayland::selection::LIMIT / 4) as u32,
+                    wm_x11::PropertyRange::new(0, (crate::xwayland::selection::LIMIT / 4) as u32),
                     true,
                 )?;
                 self.replies

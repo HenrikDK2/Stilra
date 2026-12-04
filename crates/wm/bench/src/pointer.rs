@@ -1,79 +1,133 @@
+//! Virtual pointer injection: one command per argument line or per stdin line.
 use super::*;
 use wayland_client::protocol::wl_pointer::ButtonState;
 use wayland_protocols_wlr::virtual_pointer::v1::client::{
     zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1,
     zwlr_virtual_pointer_v1::ZwlrVirtualPointerV1,
 };
+
 delegate_noop!(State: ignore ZwlrVirtualPointerManagerV1);
 delegate_noop!(State: ignore ZwlrVirtualPointerV1);
 
-#[expect(
-    clippy::many_single_char_names,
-    reason = "quality backlog: rename local bindings"
-)]
+const COMMAND_USAGE: &str = "pointer move X Y | button left|right down|up | drag left|right X Y";
+
+const BTN_LEFT: u32 = 272;
+const BTN_RIGHT: u32 = 273;
+
+/// Super modifier mask held while a `drag` presses its button.
+const MASK_SUPER: u32 = 64;
+
+/// Extent of the absolute pointer coordinate space.
+#[derive(Clone, Copy)]
+struct Extent {
+    width: u32,
+    height: u32,
+}
+
+/// Parse `WIDTHxHEIGHT` from `WM_BENCH_SIZE` (default `DEFAULT_SIZE`).
+fn pointer_extent() -> Result<Extent> {
+    let size = env::var("WM_BENCH_SIZE").unwrap_or_else(|_| DEFAULT_SIZE.into());
+    let (width, height) = size.split_once('x').ok_or("expected WxH")?;
+
+    Ok(Extent {
+        width: width.parse()?,
+        height: height.parse()?,
+    })
+}
+
+fn button_code(name: &str) -> Result<u32> {
+    match name {
+        "left" => Ok(BTN_LEFT),
+        "right" => Ok(BTN_RIGHT),
+        _ => Err("expected left or right".into()),
+    }
+}
+
+fn button_state(edge: &str) -> Result<ButtonState> {
+    match edge {
+        "down" => Ok(ButtonState::Pressed),
+        "up" => Ok(ButtonState::Released),
+        _ => Err("expected down or up".into()),
+    }
+}
+
+/// Virtual input devices plus the coordinate space commands move in.
+struct Injector {
+    pointer: ZwlrVirtualPointerV1,
+    keyboard: ZwpVirtualKeyboardV1,
+    extent: Extent,
+}
+
+impl Injector {
+    fn move_to(&self, time_ms: u32, x: &str, y: &str) -> Result<()> {
+        let Extent { width, height } = self.extent;
+        self.pointer
+            .motion_absolute(time_ms, x.parse()?, y.parse()?, width, height);
+
+        Ok(())
+    }
+
+    /// Apply one command line to the virtual devices without sending the frame.
+    fn apply(&self, line: &str, time_ms: u32) -> Result<()> {
+        let words: Vec<_> = line.split_whitespace().collect();
+
+        match words.as_slice() {
+            ["move", x, y] => self.move_to(time_ms, x, y)?,
+            ["button", name, edge] => {
+                let button = button_code(name)?;
+                self.pointer.button(time_ms, button, button_state(edge)?);
+            }
+            ["drag", name, x, y] => {
+                let button = button_code(name)?;
+                self.move_to(time_ms, x, y)?;
+                self.keyboard.modifiers(MASK_SUPER, 0, 0, 0);
+                self.pointer.button(time_ms, button, ButtonState::Pressed);
+                self.keyboard.modifiers(0, 0, 0, 0);
+            }
+            _ => return Err(COMMAND_USAGE.into()),
+        }
+
+        Ok(())
+    }
+}
+
+/// Without `args`, print `ready` and run one command per stdin line.
+/// Otherwise run `args` joined as a single command.
 pub fn run(args: &[String]) -> Result<()> {
     let conn = private_connection()?;
     let (globals, mut queue) = registry_queue_init::<State>(&conn)?;
-    let q = queue.handle();
-    let manager = globals.bind::<ZwlrVirtualPointerManagerV1, _, _>(&q, 1..=1, ())?;
-    let pointer = manager.create_virtual_pointer(None, &q, ());
-    let seat = globals.bind::<wl_seat::WlSeat, _, _>(&q, 1..=1, ())?;
-    let keys = globals
-        .bind::<ZwpVirtualKeyboardManagerV1, _, _>(&q, 1..=1, ())?
-        .create_virtual_keyboard(&seat, &q, ());
-    let size = env::var("WM_BENCH_SIZE").unwrap_or_else(|_| "320x240".into());
-    let (w, h) = size.split_once('x').ok_or("expected WxH")?;
-    let (w, h) = (w.parse()?, h.parse()?);
+    let queue_handle = queue.handle();
+    let manager = globals.bind::<ZwlrVirtualPointerManagerV1, _, _>(&queue_handle, 1..=1, ())?;
+    let pointer = manager.create_virtual_pointer(None, &queue_handle, ());
+    let seat = globals.bind::<wl_seat::WlSeat, _, _>(&queue_handle, 1..=1, ())?;
+    let keyboard = globals
+        .bind::<ZwpVirtualKeyboardManagerV1, _, _>(&queue_handle, 1..=1, ())?
+        .create_virtual_keyboard(&seat, &queue_handle, ());
+    let injector = Injector {
+        pointer,
+        keyboard,
+        extent: pointer_extent()?,
+    };
+
     let mut send = |line: &str| -> Result<()> {
-        let words: Vec<_> = line.split_whitespace().collect();
-        let ns = monotonic_ns();
-        let ms = (ns / 1_000_000) as u32;
-        let motion = |x: &str, y: &str| -> Result<()> {
-            pointer.motion_absolute(ms, x.parse()?, y.parse()?, w, h);
-            Ok(())
-        };
-        let button = |name: &str| -> Result<u32> {
-            match name {
-                "left" => Ok(272),
-                "right" => Ok(273),
-                _ => Err("expected left or right".into()),
-            }
-        };
-        match words.as_slice() {
-            ["move", x, y] => motion(x, y)?,
-            ["button", name, edge] => pointer.button(
-                ms,
-                button(name)?,
-                match *edge {
-                    "down" => ButtonState::Pressed,
-                    "up" => ButtonState::Released,
-                    _ => return Err("expected down or up".into()),
-                },
-            ),
-            ["drag", name, x, y] => {
-                motion(x, y)?;
-                keys.modifiers(64, 0, 0, 0);
-                pointer.button(ms, button(name)?, ButtonState::Pressed);
-                keys.modifiers(0, 0, 0, 0);
-            }
-            _ => {
-                return Err(
-                    "pointer move X Y | button left|right down|up | drag left|right X Y".into(),
-                );
-            }
-        }
-        pointer.frame();
+        let sent_at_nanos = monotonic_ns();
+        let protocol_time_ms = (sent_at_nanos / 1_000_000) as u32;
+        injector.apply(line, protocol_time_ms)?;
+        injector.pointer.frame();
         queue.roundtrip(&mut State)?;
-        println!("{ns}");
+        println!("{sent_at_nanos}");
         Ok(())
     };
+
     if args.is_empty() {
         println!("ready");
+
         for line in io::stdin().lock().lines() {
             send(&line?)?;
         }
     } else {
         send(&args.join(" "))?;
     }
+
     Ok(())
 }

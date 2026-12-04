@@ -8,6 +8,7 @@ import sys
 import subprocess as sp
 import tempfile
 import time
+from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "crates/wm/bench/src"))
@@ -15,48 +16,64 @@ import bench_session
 from desktop import commit_frames
 from desktop_resources import active_cpu
 
+OUTPUT_SIZES = ("1920x1080", "5120x1440")
+RUNS_PER_SCENARIO = 3
+SCENARIO_FRAMES = 8
+IDLE_WINDOW_SECONDS = 1
+GPU_DRIVER = "amdgpu"
+KIB = 1024
+GPU_MEMORY_FIELDS = ("drm-total-gtt", "drm-total-vram")
+
 
 def commit_cost(count):
+    """Full-surface client commit latency and compositor CPU per commit."""
     latency, cpu = commit_frames(count, measure_cpu=True)
     return {"Client commit/frame": latency, "CPU ns/commit": [cpu]}
 
 
 def terminal_line(count):
-    from unittest.mock import patch
-
+    """Terminal-style single-line damage commit latency and CPU per commit."""
     with patch.dict(os.environ, WM_BENCH_CONTENT="terminal", WM_BENCH_DAMAGE="line"):
         latency, cpu = commit_frames(count, measure_cpu=True)
+
     return {"Terminal line commit/frame": latency, "Terminal line CPU ns/commit": [cpu]}
 
 
 def driver_bytes(pid):
-    clients = {}
+    """GPU memory in bytes retained by the compositor, summed once per DRM client."""
+    bytes_by_client = {}
+
     for entry in Path(f"/proc/{pid}/fdinfo").iterdir():
         try:
-            fields = dict(
-                line.split(":", 1) for line in entry.read_text().splitlines() if ":" in line
-            )
+            lines = entry.read_text().splitlines()
         except FileNotFoundError:
             continue
-        if fields.get("drm-driver", "").strip() != "amdgpu":
+
+        fields = dict(text.split(":", 1) for text in lines if ":" in text)
+
+        if fields.get("drm-driver", "").strip() != GPU_DRIVER:
             continue
-        key = (fields["drm-pdev"], fields["drm-client-id"])
-        clients[key] = sum(
-            int(fields[name].split()[0]) * 1024 for name in ("drm-total-gtt", "drm-total-vram")
+
+        client = (fields["drm-pdev"], fields["drm-client-id"])
+        bytes_by_client[client] = sum(
+            int(fields[name].split()[0]) * KIB for name in GPU_MEMORY_FIELDS
         )
-    return sum(clients.values())
+
+    return sum(bytes_by_client.values())
 
 
 def footprint(_count):
+    """Idle wakeups, memory and retained GPU bytes with one mapped client."""
     with bench_session.session() as session:
         client = session.process([session.bench, "surface", "ready-keys"], stdout=sp.PIPE)
         bench_session.receive(client, "shown")
         pid = session.wm.pid
-        counters = bench_session.window({"wm": [pid]}, lambda: time.sleep(1))
+        counters = bench_session.window({"wm": [pid]}, lambda: time.sleep(IDLE_WINDOW_SECONDS))
         row = counters["groups"]["wm"]
         peak = bench_session.fields(Path(f"/proc/{pid}/status"))["VmHWM"]
         driver = driver_bytes(pid)
         session.finish()
+
     return {
         "Idle wakeups/s": [row["voluntary"] * 1e9 / counters["elapsed_ns"]],
         "Idle PSS KiB": [row["pss_kib"]],
@@ -65,30 +82,34 @@ def footprint(_count):
     }
 
 
+def print_rows(measurements, size, run):
+    for name, samples in measurements.items():
+        row = dict(
+            operation=name,
+            size=size,
+            effects="off",
+            run=run,
+            **bench_session.stats(samples),
+        )
+        print(json.dumps(row), flush=True)
+
+
 def report(binary, scenarios):
+    """Print one JSON row per scenario metric, run and output size."""
     os.environ["WM_BENCH_EXE"] = str(binary.resolve())
     os.environ["WM_BENCH_COMPOSE"] = "1"
+
     with tempfile.TemporaryDirectory() as directory:
         config = Path(directory) / "config"
         config.touch()
         os.environ["WM_BENCH_CONFIG"] = str(config)
-        for size in ("1920x1080", "5120x1440"):
+
+        for size in OUTPUT_SIZES:
             bench_session.SIZE = size
+
             for scenario in scenarios:
-                for run in range(1, 4):
-                    for name, samples in scenario(8).items():
-                        print(
-                            json.dumps(
-                                dict(
-                                    operation=name,
-                                    size=size,
-                                    effects="off",
-                                    run=run,
-                                    **bench_session.stats(samples),
-                                )
-                            ),
-                            flush=True,
-                        )
+                for run in range(1, RUNS_PER_SCENARIO + 1):
+                    print_rows(scenario(SCENARIO_FRAMES), size, run)
 
 
 if __name__ == "__main__":

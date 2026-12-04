@@ -7,9 +7,9 @@ crates/wm/bench/src/desktop_report.py
 crates/wm/bench/src/desktop_resources.py
 crates/wm/bench/src/driver.py
 crates/wm/compositor/tests/xwayland/split_ready.py
-legacy scripts/bench
+scripts/bench
 scripts/bench-ab
-legacy scripts/bench-competitors
+scripts/bench-competitors
 scripts/bench-effects
 scripts/bench-hdr-surfaces
 scripts/bench-output-color
@@ -45,3 +45,17 @@ scripts/quality_spacing.py
 scripts/bench-direct-text
 scripts/bench-panel
 scripts/panel_app_flow.py
+crates/wm/bench/src/desktop_commit.py
+crates/wm/bench/src/desktop_config.py
+crates/wm/bench/src/desktop_core.py
+crates/wm/bench/src/desktop_wallpaper.py
+crates/wm/bench/src/driver_latency.py
+crates/wm/bench/src/driver_resources.py
+scripts/bench_build.py
+scripts/bench_competitors_measure.py
+scripts/bench_competitors_proc.py
+scripts/bench_competitors_sandbox.py
+scripts/bench_competitors_setup.py
+scripts/bench_latency.py
+scripts/bench_markdown.py
+scripts/bench_report.py

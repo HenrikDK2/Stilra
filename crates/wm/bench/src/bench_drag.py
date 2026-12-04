@@ -1,5 +1,6 @@
 """Measure compositor motion-to-frame latency through a held pointer grab."""
 
+from bisect import bisect_left
 import random
 from pathlib import Path
 import subprocess as sp
@@ -7,82 +8,128 @@ from bench_session import CLOCK, WARMUP, cpu_time, receive, session, stats
 
 
 GRAB_SCENARIOS = ("drag", "drag-over-tile", "resize-visible-edge")
+# Scenarios where a tiled window sits under the dragged floating one.
+LAYERED_SCENARIOS = ("drag-over-tile", "resize-visible-edge")
+SWEEP_SEED = 17
+# The sweep stays within this fraction (1/n) of the output width around its start.
+SWEEP_RANGE_DIVISOR = 5
+MAX_STEP_PIXELS = 12
+# Positions within each 19-step period at which the sweep reverses direction.
+RETRACE_PERIOD = 19
+RETRACE_STEPS = (9, 12)
 
 
 def sweep(start, width, count):
-    rng = random.Random(17)
+    """Yield `count` pointer x positions: a bounded random walk with brief retraces."""
+    rng = random.Random(SWEEP_SEED)
     position = start
     direction = 1
-    lower_bound = max(0, start - width // 5)
-    upper_bound = min(width - 1, start + width // 5)
+    lower_bound = max(0, start - width // SWEEP_RANGE_DIVISOR)
+    upper_bound = min(width - 1, start + width // SWEEP_RANGE_DIVISOR)
+
     for index in range(count):
         # Briefly retrace part of each sweep, as when adjusting a window edge.
-        if index % 19 in (9, 12):
+        if index % RETRACE_PERIOD in RETRACE_STEPS:
             direction *= -1
-        step = rng.randint(1, 12)
+
+        step = rng.randint(1, MAX_STEP_PIXELS)
+
         if not lower_bound <= position + step * direction <= upper_bound:
             direction *= -1
+
         position = max(lower_bound, min(upper_bound, position + step * direction))
         yield position
 
 
 def grab_target(s, size, scenario):
-    layered = scenario in ("drag-over-tile", "resize-visible-edge")
+    """Open the windows a grab scenario needs; return the pointer grab point (x, y)."""
+    layered = scenario in LAYERED_SCENARIOS
+
     if layered:
         s.surface(animate=True, content="terminal", damage="line")
     else:
         s.surface(content="browser")
+
     width, height = map(int, size.split("x"))
+
     if layered:
         s.env["WM_BENCH_SIZE"] = f"{width // 2}x{height // 2}"
         s.surface(content="browser")
         s.env["WM_BENCH_SIZE"] = size
         s.send("Super+t")
+
     return width // 2, height // 2
 
 
-def drag_latency(iterations, load, size, scenario="drag", all_threads=False):
-    from bisect import bisect_left
+class PointerClient:
+    """Line protocol to the bench `pointer` child; every command returns a timestamp."""
 
+    def __init__(self, session_):
+        self.process = session_.process([session_.bench, "pointer"], stdin=sp.PIPE, stdout=sp.PIPE)
+        receive(self.process, "ready")
+
+    def command(self, line):
+        """Send one command; return the injection timestamp in nanoseconds."""
+        self.process.stdin.write((line + "\n").encode())
+        return int(receive(self.process))
+
+
+def frame_stamps(trace_text):
+    """Timestamps of every `frame` event in a compositor trace."""
+    frames = []
+
+    for line in trace_text.splitlines():
+        timestamp, event, _ = line.split()
+
+        if event == "frame":
+            frames.append(int(timestamp))
+
+    return frames
+
+
+def drag_latency(iterations, load, size, scenario="drag", all_threads=False):
+    """Time pointer motion to the next frame while a button grab is held."""
     with session(trace=iterations + WARMUP) as s:
         if load:
             s.workers()
+
         x, y = grab_target(s, size, scenario)
-        pointer = s.process([s.bench, "pointer"], stdin=sp.PIPE, stdout=sp.PIPE)
-        receive(pointer, "ready")
-
-        def command(line):
-            pointer.stdin.write((line + "\n").encode())
-            return int(receive(pointer))
-
+        pointer = PointerClient(s)
         button = "right" if scenario == "resize-visible-edge" else "left"
-        command(f"drag {button} {x} {y}")
+        pointer.command(f"drag {button} {x} {y}")
         cpu_file = Path(f"/proc/{s.wm.pid}/schedstat")
 
         def runtime():
-            return cpu_time(s.wm.pid) if all_threads else int(cpu_file.read_text().split()[0])
+            if all_threads:
+                return cpu_time(s.wm.pid)
+
+            return int(cpu_file.read_text().split()[0])
 
         intervals = []
-        for i, pos in enumerate(sweep(x, int(size.split("x")[0]), iterations + WARMUP)):
-            if i == WARMUP:
+        width = int(size.split("x")[0])
+
+        for index, position in enumerate(sweep(x, width, iterations + WARMUP)):
+            if index == WARMUP:
                 before = runtime()
-            sent = command(f"move {pos} {y}")
-            if i >= WARMUP:
+
+            sent = pointer.command(f"move {position} {y}")
+
+            if index >= WARMUP:
                 intervals.append((sent, CLOCK()))
+
         cpu = runtime() - before
-        command(f"button {button} up")
+        pointer.command(f"button {button} up")
         s.finish()
 
-        frames = []
-        for line in (s.path / "trace").read_text().splitlines():
-            timestamp, event, _ = line.split()
-            if event == "frame":
-                frames.append(int(timestamp))
+        frames = frame_stamps((s.path / "trace").read_text())
         samples = []
+
         for sent, completed in intervals:
             index = bisect_left(frames, sent)
+
             if index < len(frames) and frames[index] <= completed:
                 samples.append(frames[index] - sent)
+
         missing = iterations - len(samples)
         return dict(
             scenario=scenario,

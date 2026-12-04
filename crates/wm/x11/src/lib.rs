@@ -13,107 +13,70 @@ use std::{
 
 mod events;
 mod requests;
+mod setup;
 pub mod wm;
 pub use events::*;
 pub use requests::*;
+pub use setup::*;
+
+/// Auth protocol name sent when a cookie is supplied.
+const AUTH_PROTOCOL_NAME: &[u8] = b"MIT-MAGIC-COOKIE-1";
+
+/// Setup request header: little-endian byte order marker and protocol 11.0.
+const BYTE_ORDER_LITTLE_ENDIAN: u8 = b'l';
+const SETUP_REQUEST_PROTOCOL_MAJOR: u8 = 11;
+const SETUP_REQUEST_HEADER_LEN: usize = 12;
+
+/// Setup reply status byte for success.
+const SETUP_STATUS_SUCCESS: u8 = 1;
+const SETUP_REPLY_PREFIX_LEN: usize = 8;
+
+/// Packet codes whose length field counts extra words: replies and GenericEvent.
+const CODE_REPLY: u8 = 1;
+const CODE_GENERIC_EVENT: u8 = 35;
+const PACKET_BASE_LEN: usize = 32;
+
+/// Largest accepted packet, guarding against corrupt length fields.
+const MAX_PACKET_LEN: usize = 64 * 1024 * 1024;
+
 fn bad() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, "invalid X11 packet or length")
 }
 
-fn short(b: &[u8], i: usize) -> u16 {
-    u16::from_le_bytes([b[i], b[i + 1]])
+fn short(bytes: &[u8], offset: usize) -> u16 {
+    u16::from_le_bytes([bytes[offset], bytes[offset + 1]])
 }
 
-fn word(b: &[u8], i: usize) -> u32 {
-    u32::from_le_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]])
+fn word(bytes: &[u8], offset: usize) -> u32 {
+    u32::from_le_bytes([
+        bytes[offset],
+        bytes[offset + 1],
+        bytes[offset + 2],
+        bytes[offset + 3],
+    ])
 }
 
 fn pad(n: usize) -> usize {
     n.div_ceil(4) * 4
 }
 
-#[derive(Debug)]
-pub struct Visual {
-    pub depth: u8,
-    pub id: u32,
-    pub class: u8,
-    pub rgb_masks: [u32; 3],
-}
-
-#[derive(Debug)]
-pub struct Screen {
-    pub root: u32,
-    pub root_visual: u32,
-    pub depth: u8,
-    pub visuals: Vec<Visual>,
-}
-
-#[derive(Debug)]
-pub struct Setup {
-    pub resource_base: u32,
-    pub resource_mask: u32,
-    pub max_request_words: u16,
-    pub screens: Vec<Screen>,
-}
-
-impl Setup {
-    #[expect(
-        clippy::many_single_char_names,
-        reason = "quality backlog: rename local bindings"
-    )]
-    fn parse(b: &[u8]) -> io::Result<Self> {
-        if b.len() < 40 || short(b, 2) != 11 {
-            return Err(bad());
-        }
-        let mut i = 40 + pad(short(b, 24) as usize) + 8 * b[29] as usize;
-        let mut screens = Vec::new();
-        for _ in 0..b[28] {
-            let s = b.get(i..i + 40).ok_or_else(bad)?;
-            i += 40;
-            let mut visuals = Vec::new();
-            for _ in 0..s[39] {
-                let d = b.get(i..i + 8).ok_or_else(bad)?;
-                i += 8;
-                for _ in 0..short(d, 2) {
-                    let v = b.get(i..i + 24).ok_or_else(bad)?;
-                    i += 24;
-                    visuals.push(Visual {
-                        depth: d[0],
-                        id: word(v, 0),
-                        class: v[4],
-                        rgb_masks: [word(v, 8), word(v, 12), word(v, 16)],
-                    });
-                }
-            }
-            screens.push(Screen {
-                root: word(s, 0),
-                root_visual: word(s, 32),
-                depth: s[38],
-                visuals,
-            });
-        }
-        if i != b.len() || screens.is_empty() {
-            return Err(bad());
-        }
-        Ok(Self {
-            resource_base: word(b, 12),
-            resource_mask: word(b, 16),
-            max_request_words: short(b, 26),
-            screens,
-        })
-    }
-}
-
+/// Nonblocking X11 connection owning the socket and both byte queues.
 pub struct Connection {
     stream: UnixStream,
+    /// Received bytes. Unconsumed data starts at `start`.
     rx: Vec<u8>,
     read_scratch: Box<[u8; 8192]>,
     start: usize,
+    /// Queued requests. Bytes before `sent` are already written.
     tx: Vec<u8>,
     sent: usize,
+    /// Set once the setup reply is parsed.
     setup: Option<Setup>,
+    /// Count of resource ids handed out by `allocate_id`.
     id: u64,
+    /// Sequence of the last queued request, wrapping at 16 bits.
     seq: u16,
+    /// First XFixes event code, once selection input is selected.
     fixes_event: Option<u8>,
 }
 
@@ -127,21 +90,33 @@ impl Connection {
     /// Queues the setup handshake. A cookie of None selects unauthenticated setup.
     pub fn new(stream: UnixStream, cookie: Option<&[u8]>) -> io::Result<Self> {
         stream.set_nonblocking(true)?;
+
         let name = if cookie.is_some() {
-            b"MIT-MAGIC-COOKIE-1".as_slice()
+            AUTH_PROTOCOL_NAME
         } else {
             &[]
         };
         let cookie = cookie.unwrap_or_default();
-        let len = u16::try_from(cookie.len()).map_err(|_| bad())?;
+        let cookie_len = u16::try_from(cookie.len()).map_err(|_| bad())?;
+
         let mut tx = Vec::with_capacity(4096);
-        tx.extend_from_slice(&[b'l', 0, 11, 0, 0, 0, name.len() as u8, 0]);
-        tx.extend(len.to_le_bytes());
+        tx.extend_from_slice(&[
+            BYTE_ORDER_LITTLE_ENDIAN,
+            0,
+            SETUP_REQUEST_PROTOCOL_MAJOR,
+            0,
+            0,
+            0,
+            name.len() as u8,
+            0,
+        ]);
+        tx.extend(cookie_len.to_le_bytes());
         tx.extend([0, 0]);
         tx.extend(name);
-        tx.resize(12 + pad(name.len()), 0);
+        tx.resize(SETUP_REQUEST_HEADER_LEN + pad(name.len()), 0);
         tx.extend(cookie);
         tx.resize(pad(tx.len()), 0);
+
         Ok(Self {
             stream,
             tx,
@@ -161,21 +136,28 @@ impl Connection {
     }
 
     pub fn allocate_id(&mut self) -> Option<u32> {
-        let s = self.setup.as_ref()?;
-        let mut mask = s.resource_mask;
-        let mut n = self.id;
-        if n >= 1u64 << mask.count_ones() {
+        let setup = self.setup.as_ref()?;
+        let mut mask = setup.resource_mask;
+        let mut remaining_bits = self.id;
+
+        if remaining_bits >= 1u64 << mask.count_ones() {
             return None;
         }
-        let mut id = s.resource_base;
+
+        // Spread the counter's bits over the set bits of the resource mask.
+        let mut id = setup.resource_base;
+
         while mask != 0 {
-            if n & 1 != 0 {
+            if remaining_bits & 1 != 0 {
                 id |= mask.isolate_lowest_one()
             }
+
             mask &= mask - 1;
-            n >>= 1;
+            remaining_bits >>= 1;
         }
+
         self.id += 1;
+
         Some(id)
     }
 
@@ -187,18 +169,20 @@ impl Connection {
         while self.wants_write() {
             match self.stream.write(&self.tx[self.sent..]) {
                 Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
-                Ok(n) => self.sent += n,
-                Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                Ok(written) => self.sent += written,
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
                     self.tx.drain(..self.sent);
                     self.sent = 0;
                     return Ok(());
                 }
-                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-                Err(e) => return Err(e),
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                Err(error) => return Err(error),
             }
         }
+
         self.tx.clear();
         self.sent = 0;
+
         Ok(())
     }
 
@@ -208,65 +192,103 @@ impl Connection {
             self.rx.drain(..self.start);
             self.start = 0;
         }
-        let n = self.stream.read(self.read_scratch.as_mut_slice())?;
-        if n == 0 {
+
+        let read_len = self.stream.read(self.read_scratch.as_mut_slice())?;
+
+        if read_len == 0 {
             return Err(io::ErrorKind::UnexpectedEof.into());
         }
-        self.rx.extend_from_slice(&self.read_scratch[..n]);
-        Ok(n)
+
+        self.rx.extend_from_slice(&self.read_scratch[..read_len]);
+
+        Ok(read_len)
     }
 
     pub fn next_packet(&mut self) -> io::Result<Option<Packet<'_>>> {
-        let b = &self.rx[self.start..];
-        if b.len() < 8 {
+        let pending = &self.rx[self.start..];
+
+        if pending.len() < SETUP_REPLY_PREFIX_LEN {
             return Ok(None);
         }
-        let setup = self.setup.is_none();
-        let tag = b[0] & 127;
-        let len = if setup {
-            8 + 4 * short(b, 6) as usize
-        } else if tag == 1 || tag == 35 {
-            32usize
-                .checked_add((word(b, 4) as usize).checked_mul(4).ok_or_else(bad)?)
-                .ok_or_else(bad)?
-        } else {
-            32
-        };
-        if len > 64 * 1024 * 1024 {
+
+        let awaiting_setup = self.setup.is_none();
+        let len = Self::packet_len(pending, awaiting_setup)?;
+
+        if len > MAX_PACKET_LEN {
             return Err(bad());
         }
-        let Some(b) = b.get(..len) else {
+
+        let Some(packet) = pending.get(..len) else {
             return Ok(None);
         };
+
         self.start += len;
-        if setup {
-            if b[0] != 1 {
-                return Err(io::Error::new(
-                    io::ErrorKind::PermissionDenied,
-                    String::from_utf8_lossy(b.get(8..8 + b[1] as usize).unwrap_or_default())
-                        .into_owned(),
-                ));
-            }
-            self.setup = Some(Setup::parse(b)?);
+
+        if awaiting_setup {
+            self.setup = Some(Self::parse_setup_reply(packet)?);
+
             return Ok(Some(Packet::Ready));
         }
-        Ok(Some(decode(b, self.fixes_event)))
+
+        Ok(Some(decode(packet, self.fixes_event)))
     }
 
-    fn request(&mut self, op: u8, arg: u8, words: &[u32], extra: &[u8]) -> io::Result<u16> {
-        let count = 1 + words.len() + extra.len().div_ceil(4);
-        if count > self.setup.as_ref().ok_or_else(bad)?.max_request_words as usize {
+    /// Total length in bytes of the packet starting at `pending`.
+    fn packet_len(pending: &[u8], awaiting_setup: bool) -> io::Result<usize> {
+        if awaiting_setup {
+            return Ok(SETUP_REPLY_PREFIX_LEN + 4 * short(pending, 6) as usize);
+        }
+
+        let code = pending[0] & 127;
+
+        if code != CODE_REPLY && code != CODE_GENERIC_EVENT {
+            return Ok(PACKET_BASE_LEN);
+        }
+
+        let extra_bytes = (word(pending, 4) as usize).checked_mul(4).ok_or_else(bad)?;
+
+        PACKET_BASE_LEN.checked_add(extra_bytes).ok_or_else(bad)
+    }
+
+    /// Parses the setup reply, turning a refusal into PermissionDenied.
+    fn parse_setup_reply(packet: &[u8]) -> io::Result<Setup> {
+        if packet[0] != SETUP_STATUS_SUCCESS {
+            let reason_len = packet[1] as usize;
+            let reason = packet
+                .get(SETUP_REPLY_PREFIX_LEN..SETUP_REPLY_PREFIX_LEN + reason_len)
+                .unwrap_or_default();
+
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                String::from_utf8_lossy(reason).into_owned(),
+            ));
+        }
+
+        Setup::parse(packet)
+    }
+
+    /// Queues one request: opcode, one-byte argument, 32-bit words, then
+    /// padded trailing bytes. Returns its sequence number.
+    fn request(&mut self, opcode: u8, arg: u8, words: &[u32], extra: &[u8]) -> io::Result<u16> {
+        let length_in_words = 1 + words.len() + extra.len().div_ceil(4);
+        let max_words = self.setup.as_ref().ok_or_else(bad)?.max_request_words as usize;
+
+        if length_in_words > max_words {
             return Err(bad());
         }
-        self.tx.extend([op, arg]);
-        self.tx.extend((count as u16).to_le_bytes());
-        for x in words {
-            self.tx.extend(x.to_le_bytes())
+
+        self.tx.extend([opcode, arg]);
+        self.tx.extend((length_in_words as u16).to_le_bytes());
+
+        for word in words {
+            self.tx.extend(word.to_le_bytes())
         }
+
         self.tx.extend(extra);
         self.tx
             .resize(self.tx.len() + pad(extra.len()) - extra.len(), 0);
         self.seq = self.seq.wrapping_add(1);
+
         Ok(self.seq)
     }
 }
