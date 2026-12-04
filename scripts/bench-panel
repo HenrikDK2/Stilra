@@ -77,6 +77,59 @@ def settle_icons(panel, apps):
     raise AssertionError("no icon load")
 
 
+def percentile(samples, fraction):
+    return samples[math.ceil(fraction * len(samples)) - 1]
+
+
+def drawer_step(panel, keys, combo):
+    """Sends one key and blocks until the resulting full repaint is committed.
+
+    Returns the key-to-commit latency and the panel's paint time, both in ns. The wait for
+    the frame callback only synchronizes; it is quantized by the output's frame clock.
+    """
+    start = time.perf_counter_ns()
+    keys.stdin.write(f"{combo}\n".encode())
+    keys.stdin.flush()
+    painted = line(panel.stderr, b"full-redraw ")
+    latency = time.perf_counter_ns() - start
+    line(panel.stderr, b"panel-frame-ready")
+
+    return latency, int(painted.split()[2])
+
+
+def measure_drawer(current, panel, size, smoke):
+    """Opens and closes the clock drawer: latency, paint time and CPU per open."""
+    keys = current.process(
+        [BIN / "wm-bench", "stream"], stdin=subprocess.PIPE, stdout=subprocess.PIPE
+    )
+    line(keys.stdout, b"ready")
+    opens = []
+    paints = []
+    before_cpu, _ = schedstat(panel.pid)
+
+    for _ in range(2 if smoke else 30):
+        latency, paint = drawer_step(panel, keys, "Super+n")
+        opens.append(latency)
+        paints.append(paint)
+        drawer_step(panel, keys, "Escape")
+
+    after_cpu, _ = schedstat(panel.pid)
+    opens.sort()
+    paints.sort()
+
+    if not smoke:
+        # Each open and close repaints once; the CPU covers both.
+        print(
+            f"{size}: drawer open key-to-commit min={opens[0] / 1000:.0f}us "
+            f"p50={percentile(opens, 0.50) / 1000:.0f}us "
+            f"p99={percentile(opens, 0.99) / 1000:.0f}us "
+            f"paint min={paints[0] / 1000:.0f}us p50={percentile(paints, 0.50) / 1000:.0f}us "
+            f"cpu={(after_cpu - before_cpu) / len(opens) / 1000:.0f}us/open+close "
+            f"pss={metric(panel.pid, 'Pss', 'smaps_rollup')}KiB",
+            flush=True,
+        )
+
+
 def measure(size, smoke, services, profile):
     # A quiet interval excludes the clock's intentional minute wakeup.
     remaining = 60 - time.time() % 60
@@ -139,6 +192,8 @@ def measure(size, smoke, services, profile):
         after_cpu, _ = schedstat(panel.pid)
 
         if smoke:
+            measure_drawer(current, panel, size, smoke)
+
             return
 
         samples.sort()
@@ -158,6 +213,7 @@ def measure(size, smoke, services, profile):
             flush=True,
         )
         assert wakes == 0
+        measure_drawer(current, panel, size, smoke)
 
 
 def timeout(*_):
