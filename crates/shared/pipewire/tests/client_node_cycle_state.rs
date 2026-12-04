@@ -5,7 +5,10 @@ mod client_node_support;
 
 use client_node_support::*;
 use shared_pipewire::Error;
+use shared_pipewire::abi::{activation, clock, position};
+use shared_pipewire::activation::Activation;
 use shared_pipewire::protocol::opcode::core_event;
+use shared_pipewire::shm::SharedWords;
 
 #[test]
 fn failed_node_refuses_cycles_and_layouts() {
@@ -19,7 +22,9 @@ fn failed_node_refuses_cycles_and_layouts() {
     assert!(harness.node.is_failed());
 
     let failed = Some(Error::State("client node failed"));
-    let cycle = harness.node.driver_cycle(&mut harness.memory, 1_000, Some(0));
+    let cycle = harness
+        .node
+        .driver_cycle(&mut harness.memory, 1_000, Some(0));
     assert_eq!(cycle.err(), failed);
 
     let complete = harness.node.cycle_complete(&mut harness.memory, 1_000);
@@ -31,4 +36,54 @@ fn failed_node_refuses_cycles_and_layouts() {
 
     let graph = harness.memory.block(GRAPH_MEM);
     assert_eq!(graph[IO_OFFSET..IO_OFFSET + 4], [0; 4], "nothing published");
+}
+
+#[test]
+fn transport_and_position_io_set_active_driver_id() {
+    let mut harness = Harness::transported(&config());
+    let own = harness.memory.block(OWN_MEM);
+    assert_eq!(own.load_u32(activation::ACTIVE_DRIVER_ID), Ok(OWN_ID));
+
+    let mut graph = activation_block(GRAPH_SIZE, 1);
+    graph
+        .store_u32(IO_OFFSET + position::CLOCK + clock::ID, 77)
+        .unwrap();
+    harness.add_mem(GRAPH_MEM, graph);
+    harness
+        .feed(&set_position_io(GRAPH_MEM, IO_OFFSET as u32))
+        .unwrap();
+
+    let own = harness.memory.block(OWN_MEM);
+    assert_eq!(own.load_u32(activation::ACTIVE_DRIVER_ID), Ok(77));
+}
+
+/// The daemon makes the node its own target (`pw_node_peer_ref(this,
+/// this)`); the consumer's trigger then completes the cycle.
+#[test]
+fn own_activation_as_target_completes_cycle() {
+    let mut harness = running();
+    let own = harness.memory.block(OWN_MEM);
+    own.store_i32(activation::STATE0_REQUIRED, 1).unwrap();
+    harness
+        .feed(&set_activation(OWN_ID, OWN_MEM, 0, activation::SIZE as u32))
+        .unwrap();
+
+    let outcome = harness
+        .node
+        .driver_cycle(&mut harness.memory, 1_000, Some(0))
+        .unwrap();
+    assert_eq!(outcome.signals(), [PEER_ID]);
+
+    let own = harness.memory.block(OWN_MEM);
+    assert_eq!(
+        own.load_u32(activation::STATUS),
+        Ok(activation::STATUS_NOT_TRIGGERED)
+    );
+
+    // The consumer finishes and triggers its target, this node.
+    let mut own = Activation::new(own.as_mut_slice(), 0).unwrap();
+    assert_eq!(own.trigger(2_000), Ok(true));
+
+    let complete = harness.node.cycle_complete(&mut harness.memory, 3_000);
+    assert_eq!(complete, Ok(true));
 }

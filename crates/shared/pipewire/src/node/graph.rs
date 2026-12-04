@@ -8,6 +8,7 @@ use super::{ClientNode, Event, Memory, Outbox};
 use crate::abi::{activation, clock, io_buffers, io_type, position};
 use crate::activation::Activation;
 use crate::protocol::ID_INVALID;
+use crate::shm::SharedWords;
 use crate::{Error, Result};
 
 /// Most peer activations (nodes this node drives) tracked at once.
@@ -56,8 +57,9 @@ pub(super) struct Graph {
     mems: Vec<u32>,
     /// Own `pw_node_activation` from Transport.
     pub own: Option<Area>,
-    /// Node IO areas from SetIo; tracked for completeness, the driver
-    /// writes position and clock through the own activation.
+    /// Node IO areas from SetIo. The position names the driver
+    /// ([`ClientNode::is_driving`]); the driver writes position and clock
+    /// through the own activation.
     pub position: Option<Area>,
     pub clock: Option<Area>,
     pub peers: Vec<Peer>,
@@ -138,6 +140,12 @@ impl ClientNode {
         own.check_version()?;
         own.set_client_version()?;
 
+        // The daemon stores the global id as own clock id at register,
+        // before Transport; `client_node_transport` sets the own position
+        // as position IO, which makes this node follow itself.
+        let own_clock_id = own.clock()?.id;
+        own.set_active_driver_id(own_clock_id)?;
+
         self.graph.own = Some(area);
         self.emit(Event::Transport {
             read_fd_index,
@@ -151,8 +159,14 @@ impl ClientNode {
         Ok(())
     }
 
-    /// Node Position and Clock areas; other ids are not used.
-    pub(super) fn on_set_io(&mut self, id: u32, request: AreaRequest) -> Result<()> {
+    /// Node Position and Clock areas; other ids are not used. A new
+    /// position names the driver this node now follows.
+    pub(super) fn on_set_io<M: Memory>(
+        &mut self,
+        id: u32,
+        request: AreaRequest,
+        memory: &mut M,
+    ) -> Result<()> {
         let min_size = match id {
             io_type::POSITION => position::SIZE,
             io_type::CLOCK => clock::SIZE,
@@ -161,13 +175,38 @@ impl ClientNode {
 
         let area = self.optional_area(request, min_size)?;
 
-        if id == io_type::POSITION {
-            self.graph.position = area;
-        } else {
+        if id != io_type::POSITION {
             self.graph.clock = area;
+            return Ok(());
+        }
+
+        self.graph.position = area;
+
+        if let (Some(position_io), Some(own)) = (area, self.graph.own) {
+            self.follow_driver(position_io, own, memory)?;
         }
 
         Ok(())
+    }
+
+    /// Copies the position IO's `clock.id` into the own activation's
+    /// `active_driver_id`.
+    fn follow_driver<M: Memory>(&self, position_io: Area, own: Area, memory: &mut M) -> Result<()> {
+        let clock_id_offset = position_io
+            .offset
+            .checked_add(position::CLOCK + clock::ID)
+            .ok_or(Error::Malformed("position io offset overflows"))?;
+
+        let driver_id = memory
+            .region(position_io.mem_id)
+            .ok_or(Error::State("position io memory not mapped"))?
+            .load_u32(clock_id_offset)?;
+
+        let region = memory
+            .region(own.mem_id)
+            .ok_or(Error::State("activation memory not mapped"))?;
+
+        Activation::new(region, own.offset)?.set_active_driver_id(driver_id)
     }
 
     /// `spa_io_buffers` of the active mix. Areas of extra mixes are never

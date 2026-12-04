@@ -24,7 +24,7 @@ pub use params::*;
 pub use protocol_support::{int, message};
 
 use shared_pipewire::Result;
-use shared_pipewire::abi::activation;
+use shared_pipewire::abi::{activation, clock};
 use shared_pipewire::frame::{self, MessageHeader};
 use shared_pipewire::node::{
     ClientNode, Config, DRM_FORMAT_MOD_LINEAR, Event, Memory, Outbox, VideoFormat,
@@ -169,10 +169,13 @@ impl Harness {
         harness
     }
 
-    /// Created, with own activation mapped and Transport handled.
+    /// Created, with own activation mapped and Transport handled. Like
+    /// the daemon at register, the own clock id is [`OWN_ID`].
     pub fn transported(config: &Config<'_>) -> Self {
         let mut harness = Self::created(config);
-        harness.add_mem(OWN_MEM, activation_block(activation::SIZE, 1));
+        let mut own = activation_block(activation::SIZE, 1);
+        own.store_u32(CLOCK + clock::ID, OWN_ID).unwrap();
+        harness.add_mem(OWN_MEM, own);
         harness.feed(&transport(OWN_MEM, 0)).unwrap();
         harness.take_sent();
         harness.take_events();

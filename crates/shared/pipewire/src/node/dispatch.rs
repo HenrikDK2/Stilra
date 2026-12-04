@@ -101,14 +101,15 @@ impl ClientNode {
                 mem_id,
                 offset,
                 size,
-            } => self.on_set_io(
-                id,
-                AreaRequest {
+            } => {
+                let request = AreaRequest {
                     mem_id,
                     offset,
                     size,
-                },
-            ),
+                };
+
+                self.on_set_io(id, request, memory)
+            }
             ClientNodeEvent::Command(command) => self.on_command(command, outbox),
             // Node params and node events carry nothing a video source
             // uses; remote-node.c forwards them to a node without params.

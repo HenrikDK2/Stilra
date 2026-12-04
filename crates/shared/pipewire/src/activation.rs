@@ -95,6 +95,14 @@ impl<'a, M: SharedWords + ?Sized> Activation<'a, M> {
         self.store_u32(activation::CLIENT_VERSION, abi::NODE_ACTIVATION_VERSION)
     }
 
+    /// Records the driver this node follows, as `pw_impl_node_set_io`
+    /// (`src/pipewire/impl-node.c`) does on the client for a new position
+    /// IO. Drivers only schedule targets whose `active_driver_id` equals
+    /// their own id.
+    pub fn set_active_driver_id(&mut self, driver_id: u32) -> Result<()> {
+        self.store_u32(activation::ACTIVE_DRIVER_ID, driver_id)
+    }
+
     /// `PW_NODE_ACTIVATION_*` status.
     pub fn status(&self) -> Result<u32> {
         self.load_u32(activation::STATUS)

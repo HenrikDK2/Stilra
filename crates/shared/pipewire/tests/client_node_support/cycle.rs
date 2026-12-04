@@ -2,7 +2,7 @@
 //! tests.
 
 use super::*;
-use shared_pipewire::abi::{activation, clock, position};
+use shared_pipewire::abi::{activation, position};
 use shared_pipewire::node::{FdToken, Plane, VideoFormat};
 use shared_pipewire::pod::Rectangle;
 use shared_pipewire::pod::ids::node_command;
@@ -28,7 +28,6 @@ pub fn running() -> Harness {
     let own = harness.memory.block(OWN_MEM);
     own.store_u32(activation::STATUS, activation::STATUS_FINISHED)
         .unwrap();
-    own.store_u32(CLOCK + clock::ID, OWN_ID).unwrap();
     harness
         .feed(&bound_props(NODE_ID, OWN_ID, &[("object.serial", "99")]))
         .unwrap();
