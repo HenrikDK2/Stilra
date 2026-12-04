@@ -81,9 +81,10 @@ impl FrameDamage {
         inside
     }
 
-    pub(crate) fn merge(&mut self, other: &Self) {
+    /// Add `other`'s rectangles, clipped to `bounds`.
+    pub(crate) fn merge(&mut self, other: &Self, bounds: Rect) {
         for rect in other.rects() {
-            self.add(*rect);
+            self.add(rect.clip(bounds));
         }
     }
 }

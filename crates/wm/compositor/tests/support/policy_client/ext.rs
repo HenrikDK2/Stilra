@@ -6,6 +6,7 @@ use wayland_protocols::ext::image_capture_source::v1::client::{
 };
 
 use wayland_protocols::ext::image_copy_capture::v1::client::{
+    ext_image_copy_capture_cursor_session_v1 as cursor_session,
     ext_image_copy_capture_frame_v1 as frame, ext_image_copy_capture_manager_v1 as manager,
     ext_image_copy_capture_session_v1 as session,
 };
@@ -28,6 +29,7 @@ pub(super) fn run() -> Result<(), Box<dyn std::error::Error>> {
     let source = sources.create_source(&output, handle, ());
     let mut state = Ext::default();
     let mut sessions = Vec::new();
+    let mut cursors = Vec::new();
 
     for command in std::io::stdin().lock().lines() {
         let command = command?;
@@ -63,8 +65,15 @@ pub(super) fn run() -> Result<(), Box<dyn std::error::Error>> {
 
                 frame.destroy();
             }
+            ["c"] => {
+                let seat: wl_seat::WlSeat = globals.bind(handle, 1..=5, ())?;
+                let pointer = seat.get_pointer(handle, ());
+                cursors.push(manager.create_pointer_cursor_session(&source, &pointer, handle, ()));
+                queue.roundtrip(&mut state)?;
+            }
             ["p"] => {
                 queue.roundtrip(&mut state)?;
+                eprintln!("synced");
             }
             ["x"] => break,
             _ => return Err(format!("unknown command {command}").into()),
@@ -81,6 +90,25 @@ delegate_noop!(Ext: ignore wl_buffer::WlBuffer);
 delegate_noop!(Ext: ignore source::ExtImageCaptureSourceV1);
 delegate_noop!(Ext: ignore sources::ExtOutputImageCaptureSourceManagerV1);
 delegate_noop!(Ext: ignore manager::ExtImageCopyCaptureManagerV1);
+delegate_noop!(Ext: ignore wl_seat::WlSeat);
+delegate_noop!(Ext: ignore wl_pointer::WlPointer);
+
+impl Dispatch<cursor_session::ExtImageCopyCaptureCursorSessionV1, ()> for Ext {
+    fn event(
+        _: &mut Self,
+        _: &cursor_session::ExtImageCopyCaptureCursorSessionV1,
+        event: cursor_session::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        match event {
+            cursor_session::Event::Enter => eprintln!("cursor enter"),
+            cursor_session::Event::Leave => eprintln!("cursor leave"),
+            _ => {}
+        }
+    }
+}
 
 impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Ext {
     fn event(

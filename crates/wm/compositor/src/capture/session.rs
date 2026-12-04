@@ -1,7 +1,7 @@
 use super::{
     damage::FrameDamage,
     frame::Frame,
-    target::{Kind, Refused, Target},
+    target::{ARGB8888, Kind, Refused, Target, XRGB8888},
 };
 
 use ext::ext_image_copy_capture_session_v1::ExtImageCopyCaptureSessionV1;
@@ -22,14 +22,45 @@ pub(crate) struct Slot {
     pub(crate) damage: FrameDamage,
     /// Part of the output this buffer holds, in output pixels.
     crop: Rect,
+    /// Where the buffer last received the embedded cursor sprite.
+    pub(crate) cursor: Option<Rect>,
     /// Session frame sequence of the last write, for least-recently-used replacement.
     used: u64,
 }
 
-/// An output capture session: an ext-image-copy-capture session, or the damage
-/// state a wlr-screencopy manager keeps across its frames.
+/// What a session's frames show.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Content {
+    /// An image source: the composed output, or a toplevel when `Session.window`
+    /// is set. `cursor` embeds the pointer sprite (`paint_cursors`, `overlay_cursor`).
+    Output { cursor: bool },
+    /// The pointer sprite, for the capture session of a cursor session.
+    Cursor,
+}
+
+impl Content {
+    /// DRM fourcc of the session's buffers.
+    pub(crate) fn fourcc(self) -> [u8; 4] {
+        match self {
+            Self::Output { .. } => XRGB8888,
+            Self::Cursor => ARGB8888,
+        }
+    }
+
+    /// The image a buffer holds: the output at `output`, or the cursor sprite.
+    pub(crate) fn area(self, output: Rect) -> Rect {
+        match self {
+            Self::Output { .. } => output,
+            Self::Cursor => Rect::new(0, 0, super::cursor::WIDTH, super::cursor::HEIGHT),
+        }
+    }
+}
+
+/// A capture session: an ext-image-copy-capture session (output or cursor
+/// sprite), or the damage state a wlr-screencopy manager keeps across its frames.
 pub(crate) struct Session {
     pub(crate) id: u32,
+    pub(crate) content: Content,
     /// Absent for wlr-screencopy, which has no session object.
     pub(crate) object: Option<ExtImageCopyCaptureSessionV1>,
     pub(crate) frame: Option<Frame>,
@@ -49,9 +80,14 @@ pub(crate) struct Session {
 }
 
 impl Session {
-    pub(crate) fn new(id: u32, object: Option<ExtImageCopyCaptureSessionV1>) -> Self {
+    pub(crate) fn new(
+        id: u32,
+        object: Option<ExtImageCopyCaptureSessionV1>,
+        content: Content,
+    ) -> Self {
         Self {
             id,
+            content,
             object,
             frame: None,
             slots: Vec::with_capacity(SLOTS),
@@ -62,6 +98,11 @@ impl Session {
             window: None,
             held: false,
         }
+    }
+
+    /// Whether frames copy the composed output from `State.frame`.
+    pub(crate) fn reads_frame(&self) -> bool {
+        self.content != Content::Cursor && self.window.is_none()
     }
 
     /// Whether `object` is this session's pending wlr-screencopy frame.
@@ -90,9 +131,10 @@ impl Session {
 
         let slot = Slot {
             buffer: buffer.clone(),
-            target: Target::new(buffer, crop)?,
+            target: Target::new(buffer, crop, self.content.fourcc())?,
             damage: FrameDamage::full(crop),
             crop,
+            cursor: None,
             used: self.seq,
         };
 

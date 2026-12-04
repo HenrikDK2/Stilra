@@ -139,6 +139,7 @@ impl State {
         self.model.replace_layouts(config.layouts);
         self.window = config.window;
         self.apps = config.apps;
+        self.capture.exclude.set_rules(config.screenshare.exclude);
 
         for surface in &mut self.surfaces {
             surface.settings = self.window.resolve(&self.apps, surface.app_id.as_deref());

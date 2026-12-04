@@ -1,0 +1,17 @@
+//! Work each main-loop pass does between dispatching events and drawing.
+
+use super::State;
+use wayland_server::DisplayHandle;
+
+impl State {
+    /// Send batched protocol updates, then prepare captures for the coming draw.
+    pub(crate) fn before_draw(&mut self, display: &DisplayHandle) {
+        self.flush_configures();
+        self.flush_foreign(display);
+        self.flush_panel();
+        self.flush_share();
+
+        // Last: exclusions follow the surface state the flushes above settled.
+        self.prepare_capture();
+    }
+}

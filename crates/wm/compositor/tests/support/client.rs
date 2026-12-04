@@ -54,6 +54,8 @@ struct Client {
 
 mod blur_client;
 mod capture_client;
+mod capture_cursor_client;
+mod capture_window;
 mod client_events;
 mod color_client;
 mod dmabuf_client;
@@ -76,6 +78,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     if mode.starts_with("capture-") {
         return capture_client::run(&mode);
+    }
+
+    if mode == "cursor-session" {
+        return capture_cursor_client::run();
     }
 
     if mode.starts_with("screencopy-") {

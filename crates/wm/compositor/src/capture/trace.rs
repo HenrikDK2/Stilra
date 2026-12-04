@@ -1,7 +1,4 @@
-use super::{
-    source::Label,
-    target::{Kind, XRGB8888},
-};
+use super::{source::Label, target::Kind};
 
 use std::fmt;
 
@@ -39,6 +36,7 @@ pub(crate) enum CaptureEvent {
     Format {
         id: u32,
         kind: Kind,
+        fourcc: [u8; 4],
         width: i32,
         height: i32,
     },
@@ -93,10 +91,11 @@ impl fmt::Display for CaptureEvent {
             Self::Format {
                 id,
                 kind,
+                fourcc,
                 width,
                 height,
             } => {
-                let fourcc = std::str::from_utf8(&XRGB8888).unwrap_or("????");
+                let fourcc = std::str::from_utf8(fourcc).unwrap_or("????");
 
                 let modifier = match kind {
                     Kind::Shm => "shm",

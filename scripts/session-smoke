@@ -42,6 +42,7 @@ from config_flow import (
     overrides,
     panel_config,
 )
+from screenshare_config_flow import screenshare_config
 from protocol_flow import (
     clipboard,
     color_management,
@@ -71,6 +72,19 @@ from capture_flow import (
     capture_sealed,
     capture_shm,
 )
+from capture_cursor_flow import (
+    capture_cursor,
+    capture_cursor_session,
+    capture_cursor_session_window,
+    capture_window_cursor,
+)
+from capture_exclude_flow import (
+    capture_exclude_covered,
+    capture_exclude_hidden,
+    capture_exclude_layer,
+    capture_exclude_subsurface,
+    capture_exclude_window,
+)
 from capture_window_flow import (
     capture_window,
     capture_window_gone,
@@ -92,6 +106,7 @@ from policy_flow import (
     policy_deny,
     policy_list,
     policy_no_portal,
+    policy_cursor,
     policy_once,
     policy_portal_lost,
     policy_saved,
@@ -134,6 +149,14 @@ if __name__ == "__main__":
             calibrate,
             capture_busy,
             capture_constraints,
+            capture_cursor,
+            capture_cursor_session,
+            capture_cursor_session_window,
+            capture_exclude_covered,
+            capture_exclude_hidden,
+            capture_exclude_layer,
+            capture_exclude_subsurface,
+            capture_exclude_window,
             capture_direct,
             capture_dmabuf,
             capture_hdr,
@@ -145,6 +168,7 @@ if __name__ == "__main__":
             screencopy_region,
             screencopy_shm,
             capture_window,
+            capture_window_cursor,
             capture_window_gone,
             capture_window_hidden,
             capture_window_shown,
@@ -183,6 +207,7 @@ if __name__ == "__main__":
             policy_deny,
             policy_list,
             policy_no_portal,
+            policy_cursor,
             policy_once,
             policy_portal_lost,
             policy_saved,
@@ -222,6 +247,7 @@ if __name__ == "__main__":
             "nested": lambda: pointer_flows.nested(session, line, BIN, HELPER, BG),
             "layer-zones": panel_flow.zones,
             "panel-config": panel_config,
+            "screenshare-config": screenshare_config,
             "files-config": files_flow.files_config,
             "spawn": files_flow.spawn,
             "wallpaper": lambda: wallpaper_flow.wallpaper(session, BIN / "wallpaper", line),

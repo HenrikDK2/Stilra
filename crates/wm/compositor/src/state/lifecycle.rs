@@ -52,6 +52,7 @@ impl State {
             pass_combos: Vec::new(),
             top: None,
             layer: None,
+            layer_namespace: String::new(),
             initial_layer: 0,
             layer_layout: Default::default(),
             pending_layer: Default::default(),

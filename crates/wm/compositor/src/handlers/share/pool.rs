@@ -92,6 +92,7 @@ impl State {
             self.trace.push(Event::Capture(CaptureEvent::Format {
                 id,
                 kind: crate::capture::Kind::Shm,
+                fourcc: crate::capture::XRGB8888,
                 width: width as i32,
                 height: height as i32,
             }));

@@ -1,12 +1,12 @@
 //! `ext_image_copy_capture_manager_v1`: sessions and frames over `capture/`.
 //!
-//! Behavior: `docs/phase1.md` `## Screen sharing`. Cursor sessions stop at once
-//! until cursor capture lands.
+//! Behavior: `docs/phase1.md` `## Screen sharing`. Cursor sessions report the
+//! pointer position; their capture sessions deliver the cursor sprite.
 
 use super::*;
 use crate::capture::{
-    Frame, FrameData, FrameObject, MAX_SESSIONS, OUTPUT_NAME, Session, Source, StopReason,
-    fail_frame, policy::Verdict,
+    Content, CursorSession, Frame, FrameData, FrameObject, MAX_SESSIONS, OUTPUT_NAME, Session,
+    Source, StopReason, fail_frame, policy::Verdict,
 };
 
 use super::share::{
@@ -28,11 +28,18 @@ use wm_core::layout::Rect;
 
 /// What an `ext_image_copy_capture_session_v1` captures.
 pub(crate) enum SessionData {
-    /// Live session (output or toplevel source) with its capture id.
-    Output(u32),
-    /// Stopped at creation: cursor sessions until cursor capture exists, and
-    /// sessions beyond the session limit.
+    /// Live session (output, toplevel or cursor sprite) with its capture id.
+    Capture(u32),
+    /// Stopped at creation: sessions beyond the session limit.
     Stopped,
+}
+
+/// User data of an `ext_image_copy_capture_cursor_session_v1`.
+pub(crate) struct CursorData {
+    /// Id in `Capture.cursors`; `None` beyond the session limit, which gets no events.
+    id: Option<u32>,
+    /// `get_capture_session` was already sent.
+    created: AtomicBool,
 }
 
 pub fn register(display: &DisplayHandle) {
@@ -62,7 +69,7 @@ impl Dispatch<ExtImageCopyCaptureManagerV1, ()> for State {
                     return;
                 }
 
-                if state.capture.sessions.len() >= MAX_SESSIONS {
+                if state.capture.live() >= MAX_SESSIONS {
                     init.init(session, SessionData::Stopped).stopped();
                     return;
                 }
@@ -75,18 +82,23 @@ impl Dispatch<ExtImageCopyCaptureManagerV1, ()> for State {
                     return;
                 }
 
+                let cursor = options
+                    .into_result()
+                    .is_ok_and(|options| options.contains(manager::Options::PaintCursors));
                 let id = state.capture.allocate_id();
-                let object = init.init(session, SessionData::Output(id));
+                let object = init.init(session, SessionData::Capture(id));
+                let content = Content::Output { cursor };
 
                 match source.data::<Source>() {
                     Some(Source::Toplevel {
                         surface,
                         generation,
-                    }) => state.start_window_capture(id, object, *surface, *generation),
-                    _ => state.start_capture(id, Some(object)),
+                    }) => state.start_window_capture(id, object, (*surface, *generation), content),
+                    _ => state.start_capture(id, Some(object), content),
                 }
 
-                if verdict == Verdict::Ask {
+                // A toplevel gone already stopped the session: nothing to ask about.
+                if verdict == Verdict::Ask && state.capture.session_mut(id).is_some() {
                     let title = state.source_title(source.data::<Source>());
 
                     let subject = match &title {
@@ -103,35 +115,97 @@ impl Dispatch<ExtImageCopyCaptureManagerV1, ()> for State {
                     state.hold(client, handle, Held::Session(id), &subject);
                 }
             }
-            manager::Request::CreatePointerCursorSession { session, .. } => {
-                init.init(session, AtomicBool::new(false));
+            manager::Request::CreatePointerCursorSession {
+                session, source, ..
+            } => {
+                // A denied client gets a cursor session without events; its
+                // capture session stops. `ask` clients get events only while
+                // allowed (`State::report_cursors`).
+                let admitted =
+                    state.capture.live() < MAX_SESSIONS && state.admit(client) != Verdict::Deny;
+                let id = admitted.then(|| state.capture.allocate_id());
+
+                let data = CursorData {
+                    id,
+                    created: AtomicBool::new(false),
+                };
+
+                let object = init.init(session, data);
+
+                if let Some(id) = id {
+                    // A toplevel source reports the pointer relative to the window.
+                    let window = match source.data::<Source>() {
+                        Some(Source::Toplevel {
+                            surface,
+                            generation,
+                        }) => Some((*surface, *generation)),
+                        _ => None,
+                    };
+
+                    let cursor = CursorSession::new(id, object, window);
+                    state.capture.cursors.push(cursor);
+                }
             }
             _ => {}
         }
     }
 }
 
-impl Dispatch<ExtImageCopyCaptureCursorSessionV1, AtomicBool> for State {
+impl Dispatch<ExtImageCopyCaptureCursorSessionV1, CursorData> for State {
     fn request(
-        _: &mut Self,
-        _: &Client,
+        state: &mut Self,
+        client: &Client,
         cursor: &ExtImageCopyCaptureCursorSessionV1,
         request: cursor_session::Request,
-        created: &AtomicBool,
-        _: &DisplayHandle,
+        data: &CursorData,
+        handle: &DisplayHandle,
         init: &mut DataInit<'_, Self>,
     ) {
-        if let cursor_session::Request::GetCaptureSession { session } = request {
-            if created.swap(true, Ordering::Relaxed) {
-                cursor.post_error(
-                    cursor_session::Error::DuplicateSession,
-                    "capture session already created",
-                );
-                return;
-            }
+        let cursor_session::Request::GetCaptureSession { session } = request else {
+            return;
+        };
 
-            init.init(session, SessionData::Stopped).stopped();
+        if data.created.swap(true, Ordering::Relaxed) {
+            cursor.post_error(
+                cursor_session::Error::DuplicateSession,
+                "capture session already created",
+            );
+            return;
         }
+
+        let verdict = state.admit(client);
+        let refused = data.id.is_none() || verdict == Verdict::Deny;
+
+        if refused || state.capture.live() >= MAX_SESSIONS {
+            init.init(session, SessionData::Stopped).stopped();
+            return;
+        }
+
+        let id = state.capture.allocate_id();
+        let object = init.init(session, SessionData::Capture(id));
+        state.start_capture(id, Some(object), Content::Cursor);
+
+        // The sprite waits on the client's consent dialog like any other session.
+        if verdict == Verdict::Ask {
+            let subject = Subject {
+                kind: SourceKind::Output,
+                label: OUTPUT_NAME,
+            };
+
+            state.hold(client, handle, Held::Session(id), &subject);
+        }
+    }
+
+    fn destroyed(
+        state: &mut Self,
+        _: wayland_server::backend::ClientId,
+        _: &ExtImageCopyCaptureCursorSessionV1,
+        data: &CursorData,
+    ) {
+        state
+            .capture
+            .cursors
+            .retain(|cursor| Some(cursor.id) != data.id);
     }
 }
 
@@ -152,7 +226,7 @@ impl Dispatch<ExtImageCopyCaptureSessionV1, SessionData> for State {
         let bounds = state.bounds();
 
         let session = match data {
-            SessionData::Output(id) => state.capture.session_mut(*id),
+            SessionData::Capture(id) => state.capture.session_mut(*id),
             SessionData::Stopped => None,
         };
 
@@ -171,7 +245,7 @@ impl Dispatch<ExtImageCopyCaptureSessionV1, SessionData> for State {
         let crop = session
             .window
             .as_deref()
-            .map_or(bounds, |window| window.bounds());
+            .map_or(session.content.area(bounds), |window| window.bounds());
         let object = init.init(frame, FrameData::new(session.id));
         session.frame = Some(Frame::new(FrameObject::Ext(object), crop));
     }
@@ -182,7 +256,7 @@ impl Dispatch<ExtImageCopyCaptureSessionV1, SessionData> for State {
         _: &ExtImageCopyCaptureSessionV1,
         data: &SessionData,
     ) {
-        if let SessionData::Output(id) = data {
+        if let SessionData::Capture(id) = data {
             state.end_capture(*id, StopReason::Client);
         }
     }

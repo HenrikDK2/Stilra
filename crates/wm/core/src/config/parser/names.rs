@@ -14,6 +14,7 @@ pub(super) const TOP: &[&str] = &[
     "window",
     "output",
     "files",
+    "screenshare",
 ];
 pub(super) const BLOCK_NAMES: &[&str] = &[
     "layout",
@@ -26,8 +27,10 @@ pub(super) const BLOCK_NAMES: &[&str] = &[
     "window",
     "output",
     "files",
+    "screenshare",
 ];
 pub(super) const LAYOUT: &[&str] = &["columns", "fill", "extra", "empty"];
+pub(super) const EXCLUDE: &[&str] = &["app-id", "title", "layer", "mode"];
 pub(super) const WINDOW: &[&str] = &["opacity", "blur", "frost"];
 pub(super) const APP: &[&str] = &[
     "global-keys",

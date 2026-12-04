@@ -14,6 +14,12 @@ impl super::State {
         };
 
         let top = scene.ordered().filter(|s| s.rect.is_some()).last()?;
+
+        // Compose must save the pixels under hidden capture content.
+        if self.capture.exclude.hides(top.id) {
+            return None;
+        }
+
         let visible = super::image_rect(top).clip(scene.bounds);
 
         (top.mapped

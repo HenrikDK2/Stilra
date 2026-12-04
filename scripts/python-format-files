@@ -16,6 +16,8 @@ scripts/bench-hdr-surfaces
 scripts/bench-output-color
 scripts/bench_flow.py
 scripts/calibrate_flow.py
+scripts/capture_cursor_flow.py
+scripts/capture_exclude_flow.py
 scripts/capture_flow.py
 scripts/capture_window_flow.py
 scripts/check-deps.py
@@ -36,6 +38,7 @@ scripts/output_color_flow.py
 scripts/pointer_flows.py
 scripts/policy_flow.py
 scripts/protocol_flow.py
+scripts/screenshare_config_flow.py
 scripts/session
 scripts/session-smoke
 scripts/session_io.py

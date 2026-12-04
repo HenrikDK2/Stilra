@@ -3,7 +3,15 @@ use wm_core::layout::Rect;
 
 /// Only exposed pixels need repainting. Keep the entire surface's
 /// cached pixels so exposing a covered region needs no client round trip.
-pub(crate) fn project(dirty: &mut Damage, surfaces: &[Surface], index: usize, has_floats: bool) {
+/// Surfaces in `hidden` (hidden from captures, which show what lies under
+/// them) cover nothing.
+pub(crate) fn project(
+    dirty: &mut Damage,
+    surfaces: &[Surface],
+    index: usize,
+    has_floats: bool,
+    hidden: &[u32],
+) {
     let source = &surfaces[index];
 
     if source.rect.is_none() {
@@ -23,14 +31,30 @@ pub(crate) fn project(dirty: &mut Damage, surfaces: &[Surface], index: usize, ha
         .clip(content);
 
         if source.stack == -2 || has_floats && source.stack_root.is_none() && source.stack <= 0 {
-            visible(dirty, rect, surfaces, 0, source.stack == -2);
+            let occluders = Occluders { surfaces, hidden };
+            visible(dirty, rect, occluders, 0, source.stack == -2);
         } else {
             dirty.add(rect);
         }
     }
 }
 
-fn visible(dirty: &mut Damage, rect: Rect, surfaces: &[Surface], depth: usize, background: bool) {
+/// Surfaces that may cover damage, minus those hidden from captures.
+#[derive(Clone, Copy)]
+struct Occluders<'a> {
+    surfaces: &'a [Surface],
+    hidden: &'a [u32],
+}
+
+fn visible(
+    dirty: &mut Damage,
+    rect: Rect,
+    occluders: Occluders<'_>,
+    depth: usize,
+    background: bool,
+) {
+    let surfaces = occluders.surfaces;
+
     // Bound stack use for adversarial layer arrangements. Excess fragments
     // fall back to ordinary composition.
     if depth < 16 {
@@ -41,7 +65,7 @@ fn visible(dirty: &mut Damage, rect: Rect, surfaces: &[Surface], depth: usize, b
                 s.stack_root.is_some()
             };
 
-            if !above || !s.mapped || s.rect.is_none() {
+            if !above || !s.mapped || s.rect.is_none() || occluders.hidden.contains(&s.id) {
                 continue;
             }
 
@@ -72,7 +96,12 @@ fn visible(dirty: &mut Damage, rect: Rect, surfaces: &[Surface], depth: usize, b
                 Rect::new(right, cover.y, rect.x + rect.w - right, cover.h),
             ] {
                 if gap.w > 0 && gap.h > 0 {
-                    visible(dirty, gap, &surfaces[i + 1..], depth + 1, background);
+                    let higher = Occluders {
+                        surfaces: &surfaces[i + 1..],
+                        ..occluders
+                    };
+
+                    visible(dirty, gap, higher, depth + 1, background);
                 }
             }
             return;

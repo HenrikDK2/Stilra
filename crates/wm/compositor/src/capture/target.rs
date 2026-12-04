@@ -13,8 +13,11 @@ use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 use wm_core::layout::Rect;
 use wm_sys::{dmabuf, shared_mapping::SharedMapping};
 
-/// DRM fourcc of the only capture format: little-endian B, G, R, X bytes, like `State.frame`.
+/// DRM fourcc of output captures: little-endian B, G, R, X bytes, like `State.frame`.
 pub(crate) const XRGB8888: [u8; 4] = *b"XR24";
+
+/// DRM fourcc of cursor captures: little-endian B, G, R, A bytes.
+pub(crate) const ARGB8888: [u8; 4] = *b"AR24";
 
 const BYTES_PER_PIXEL: usize = 4;
 
@@ -59,13 +62,15 @@ pub(crate) enum Refused {
 }
 
 impl Target {
-    /// Build a target for `buffer` if it matches the XRGB8888 constraints of `crop`.
-    pub(crate) fn new(buffer: &WlBuffer, crop: Rect) -> Result<Self, Refused> {
+    /// Build a target for `buffer` if it matches the constraints of `crop` in
+    /// `fourcc`, [`XRGB8888`] or [`ARGB8888`].
+    pub(crate) fn new(buffer: &WlBuffer, crop: Rect, fourcc: [u8; 4]) -> Result<Self, Refused> {
         let (width, height) = (crop.w, crop.h);
         let origin = (crop.x, crop.y);
+        let alpha = fourcc == ARGB8888;
 
         if let Some(shm) = buffer.data::<crate::handlers::Buffer>() {
-            if shm.w != width || shm.h != height || shm.alpha || shm.ten_bit {
+            if shm.w != width || shm.h != height || shm.alpha != alpha || shm.ten_bit {
                 return Err(Refused::Constraints);
             }
 
@@ -94,7 +99,7 @@ impl Target {
 
         if image.width != width
             || image.height != height
-            || image.format != XRGB8888
+            || image.format != fourcc
             || image.modifier != 0
             || image.inverted
         {
@@ -218,6 +223,14 @@ impl Target {
         }
 
         Ok(())
+    }
+
+    /// Write one row of pixels starting at output pixel (`x`, `y`).
+    pub(crate) fn write_span(&self, x: i32, y: i32, pixels: &[u8]) -> io::Result<()> {
+        let row = (y - self.origin.1) as usize * self.stride;
+        let column = (x - self.origin.0) as usize * BYTES_PER_PIXEL;
+
+        self.write(self.offset + row + column, pixels)
     }
 
     fn write(&self, offset: usize, source: &[u8]) -> io::Result<()> {

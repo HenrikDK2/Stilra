@@ -10,7 +10,8 @@ client buffer kind, at 1920x1080 and 5120x1440, for the output source, the
 window source (output-sized window) and that window on another workspace
 (window time includes the off-screen composite); display compose cost with and
 without a window capture; compose cost of a fullscreen 10-bit HDR surface forced
-onto the fallback path by capture; then idle wakeups and PSS with a static share.
+onto the fallback path by capture; cursor-only frames (pointer motion over
+static content, cursor embedded); then idle wakeups and PSS with a static share.
 """
 
 import os
@@ -158,6 +159,41 @@ def display(size, captured, frames):
     return [n / 1000 for n in nanos]
 
 
+def cursor_only(size, frames):
+    """Copy microseconds of cursor-only frames: pointer motion over a still surface."""
+    width, height = (int(n) for n in size.split("x"))
+    spots = [(width // 4, height // 4), (width // 2, height // 2)]
+
+    with session("--size", size, env={"WM_BENCH_SIZE": size}, config="") as s:
+        surface = s.process(
+            [BIN / "wm-bench", "surface", "still"], stdout=sp.PIPE, stderr=sp.DEVNULL
+        )
+        line(surface.stdout, b"enter")
+        client = capture_client(s, "cursor")
+        request(client)
+        line(client.stderr, b"captured ")
+
+        for frame in range(frames + WARMUP):
+            request(client)
+            x, y = spots[frame % 2]
+            sp.run(
+                [BIN / "wm-bench", "pointer", "move", str(x), str(y)],
+                env=s.env,
+                stdout=sp.DEVNULL,
+                check=True,
+            )
+            line(client.stderr, b"captured ")
+
+        events = s.finish()
+
+    delivered = [row for row in events if row[0] == "capture-frame"][1 + WARMUP :]
+    assert len(delivered) == frames, len(delivered)
+    assert all(row[3] == "rects=2" for row in delivered), delivered[:2]
+    nanos = [int(row[5].removeprefix("copy-ns=")) for row in delivered]
+
+    return [n / 1000 for n in nanos]
+
+
 def idle(size, kind):
     """Wakeups per second and PSS while a capture waits on static content."""
     with session("--size", size, env={"WM_BENCH_SIZE": size}, config="") as s:
@@ -291,6 +327,14 @@ def main():
             signal.alarm(0)
             path = "fallback (captured)" if captured else "copy"
             print(f"| {size} | {path} | {row['p50']:.0f} | {row['p99']:.0f} |", flush=True)
+
+    print("\n| Output | Cursor-only copy p50 µs | p99 µs | max µs |\n| --- | ---: | ---: | ---: |")
+
+    for size in SIZES:
+        signal.alarm(120)
+        row = stats(cursor_only(size, frames))
+        signal.alarm(0)
+        print(f"| {size} | {row['p50']:.1f} | {row['p99']:.1f} | {row['max']:.1f} |", flush=True)
 
     print("\n| Output | Static share | wakeups/s | wm PSS MiB |\n| --- | --- | ---: | ---: |")
 

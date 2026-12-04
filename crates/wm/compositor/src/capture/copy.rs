@@ -25,10 +25,22 @@ pub(crate) struct Source<'a> {
 
 /// Copy every rectangle in `damage` from `source` into `target`.
 pub(crate) fn run(source: &Source<'_>, damage: &[Rect], target: &Target) -> io::Result<()> {
+    run_then(source, damage, target, |_| Ok(()))
+}
+
+/// [`run`], then let `finish` draw over the copy (exclusions, cursor) while
+/// CPU access is open.
+pub(crate) fn run_then(
+    source: &Source<'_>,
+    damage: &[Rect],
+    target: &Target,
+    finish: impl FnOnce(&Target) -> io::Result<()>,
+) -> io::Result<()> {
     target.begin()?;
     let copied = damage
         .iter()
-        .try_for_each(|rect| copy_rect(source, *rect, target));
+        .try_for_each(|rect| copy_rect(source, *rect, target))
+        .and_then(|()| finish(target));
     let ended = target.end();
 
     copied.and(ended)

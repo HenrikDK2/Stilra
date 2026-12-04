@@ -10,10 +10,12 @@ use std::collections::BTreeMap;
 mod app;
 mod combo;
 mod parser;
+mod screenshare;
 
 pub use app::{App, Effects, command_words};
 pub use combo::Combo;
 pub use parser::Diagnostic;
+pub use screenshare::{ExcludeMatch, ExcludeMode, ExcludeRule, Screenshare};
 
 /// Built-in configuration printed by `--default-config`.
 pub const DEFAULT_CONFIG: &str = concat!(
@@ -117,6 +119,7 @@ pub struct Config {
     pub wallpaper: Option<Vec<String>>,
     pub terminal: Option<String>,
     pub launcher: Option<String>,
+    pub screenshare: Screenshare,
 }
 
 /// Converts 1-based workspace text to a workspace index.

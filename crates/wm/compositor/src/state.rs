@@ -5,6 +5,7 @@ mod arrange;
 mod commit;
 pub(crate) mod layers;
 mod lifecycle;
+mod pass;
 mod shm;
 mod window;
 
@@ -85,6 +86,8 @@ pub struct Surface {
     pub pass_combos: Vec<wm_core::config::Combo>,
     pub top: Option<XdgToplevel>,
     pub layer: Option<ZwlrLayerSurfaceV1>,
+    /// Layer-shell namespace; empty for other roles.
+    pub layer_namespace: String,
     pub initial_layer: i8,
     pub layer_layout: layers::LayerLayout,
     pub pending_layer: layers::LayerLayout,

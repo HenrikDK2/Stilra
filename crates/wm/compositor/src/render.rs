@@ -110,6 +110,11 @@ impl State {
             let first = scene
                 .ordered()
                 .filter(|s| {
+                    // Pixels under content hidden from captures must be composed.
+                    if self.capture.exclude.hides(s.id) {
+                        return false;
+                    }
+
                     if !EFFECTS
                         && s.stack_root.is_some()
                         && let Some(tile) = s.rect
@@ -173,6 +178,9 @@ impl State {
                         true
                     };
 
+                    self.capture
+                        .stash(s.id, area, &self.frame, self.w, on_background);
+
                     if EFFECTS && s.blur_limited() {
                         limited::Limited {
                             backdrop: &mut self.backdrop,
@@ -226,6 +234,9 @@ impl State {
             }
 
             if let Some(banner) = &self.banner {
+                let area = banner.rect.clip(r);
+                self.capture
+                    .stash(crate::capture::BANNER, area, &self.frame, self.w, false);
                 banner.paint(&mut self.frame, self.w, r);
             }
         }

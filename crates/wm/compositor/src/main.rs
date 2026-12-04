@@ -168,6 +168,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     s.keys = config.keys;
     s.window = config.window;
     s.apps = config.apps;
+    s.capture.exclude.set_rules(config.screenshare.exclude);
     s.show_errors(&errors)?;
     s.xkeys = xkeys;
     let poll = s.dma_poll.clone();
@@ -299,10 +300,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 x.update(&mut s, &poll, token)?;
             }
 
-            s.flush_configures();
-            s.flush_foreign(&handle);
-            s.flush_panel();
-            s.flush_share();
+            s.before_draw(&handle);
 
             if let Some(k) = &mut kms {
                 k.draw(&mut s)?
