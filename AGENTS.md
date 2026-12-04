@@ -55,7 +55,7 @@ Prefix `nix develop -c`.
 - No sleeps, fixed waits, polling, retries. Block on event (socket ready, protocol event, process exit); timeouts only fail hung tests.
 - No network, builds, `nix` in tests. Private socket + state dir per test (parallel). Small output. Lightest client; real terminal only when it is the subject.
 - Never wait on product timeouts in real time. Use `WM_TEST_TIME_SCALE`.
-- Runner enforces 0.5 s per flow. Loaded machines: `WM_FLOW_BUDGET_SCALE` multiplies budgets (default 1).
+- Runner enforces 0.5 s per flow. Loaded machines: `WM_FLOW_BUDGET_SCALE` multiplies budgets (default 1). Budget overrun only: rerun once at higher scale; investigate only if it repeats at scale 4 or the flow is yours.
 - Iterate with `just flow <name>`; full `just test` before done. Prefer extending existing flows.
 - Bug fix: add or extend flow failing before fix, passing after. Reuse existing flow when it can hit the regression.
 - Assert specified outcome. Event order or exact trace contents only when spec requires.
