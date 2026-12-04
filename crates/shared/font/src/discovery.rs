@@ -5,8 +5,10 @@ use names::{
     NAME_FAMILY, NAME_SUBFAMILY, NAME_TYPOGRAPHIC_FAMILY, NAME_TYPOGRAPHIC_SUBFAMILY, name,
 };
 
-use std::collections::{BTreeMap, HashSet};
+use shared_os::{AtomicWrite, xdg};
 use std::env;
+
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -43,12 +45,8 @@ pub struct FontIndex {
 
 impl FontIndex {
     pub fn discover() -> Self {
-        let home = env::var_os("HOME").map(PathBuf::from);
-        let roots = font_roots(home.as_deref());
-        let cache = env::var_os("XDG_CACHE_HOME")
-            .map(PathBuf::from)
-            .or_else(|| home.map(|home| home.join(".cache")))
-            .map(|cache_home| cache_home.join(CACHE_FILE));
+        let roots = font_roots(xdg::home().as_deref());
+        let cache = xdg::cache_home().map(|cache_home| cache_home.join(CACHE_FILE));
 
         Self::scan(&roots, cache.as_deref())
     }
@@ -111,21 +109,10 @@ impl FontIndex {
             fs::create_dir_all(parent)?;
         }
 
-        let temporary = path.with_extension(format!("tmp-{}", std::process::id()));
-        let mut file = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temporary)?;
-
-        let result = self
-            .write_records(&mut file)
-            .and_then(|()| fs::rename(&temporary, path));
-
-        if result.is_err() {
-            let _ = fs::remove_file(temporary);
-        }
-
-        result
+        // A lost cache only costs a rescan, so skip the fsync.
+        AtomicWrite::new(path)
+            .without_sync()
+            .write_with(|file| self.write_records(file))
     }
 
     /// Write one tab-separated line per record, skipping unrepresentable ones.
@@ -216,16 +203,13 @@ fn font_roots(home: Option<&Path>) -> Vec<PathBuf> {
         roots.push(home.join(".local/state/nix/profiles/profile/share/fonts"));
     }
 
-    if let Some(data_home) = env::var_os("XDG_DATA_HOME") {
-        roots.push(PathBuf::from(data_home).join("fonts"));
+    if let Some(data_home) = xdg::data_home() {
+        roots.push(data_home.join("fonts"));
     }
 
     roots.extend(nixos_store_roots());
 
-    let data_dirs = env::var_os("XDG_DATA_DIRS")
-        .filter(|dirs| !dirs.is_empty())
-        .unwrap_or_else(|| "/usr/local/share:/usr/share".into());
-    roots.extend(env::split_paths(&data_dirs).map(|dir| dir.join("fonts")));
+    roots.extend(xdg::data_dirs().into_iter().map(|dir| dir.join("fonts")));
     roots.extend(SYSTEM_PROFILE_ROOTS.map(PathBuf::from));
 
     if let Some(profiles) = env::var_os("NIX_PROFILES") {

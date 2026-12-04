@@ -79,6 +79,7 @@ name = "panel-media"
 version = "0.1.0"
 dependencies = [
  "shared-dbus",
+ "shared-os",
  "wm-sys",
 ]
 
@@ -153,6 +154,7 @@ version = "0.1.0"
 name = "shared-font"
 version = "0.1.0"
 dependencies = [
+ "shared-os",
  "shared-raster",
 ]
 
@@ -162,6 +164,10 @@ version = "0.1.0"
 
 [[package]]
 name = "shared-keymap"
+version = "0.1.0"
+
+[[package]]
+name = "shared-os"
 version = "0.1.0"
 
 [[package]]
@@ -195,6 +201,7 @@ name = "wallpaper"
 version = "0.1.0"
 dependencies = [
  "shared-image",
+ "shared-os",
  "wayland-client",
  "wayland-protocols-wlr",
  "wm-sys",
@@ -349,6 +356,7 @@ dependencies = [
 name = "wm-calibrate"
 version = "0.1.0"
 dependencies = [
+ "shared-os",
  "wayland-client",
  "wayland-protocols",
  "wm-color",
@@ -389,3 +397,6 @@ version = "0.1.0"
 [[package]]
 name = "wm-x11"
 version = "0.1.0"
+dependencies = [
+ "shared-os",
+]

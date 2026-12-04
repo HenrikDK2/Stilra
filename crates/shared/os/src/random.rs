@@ -1,0 +1,35 @@
+//! Random bytes from the kernel (`/dev/urandom`).
+//!
+//! ```no_run
+//! let seed = u64::from_ne_bytes(shared_os::random::bytes().unwrap());
+//! let id = shared_os::random::hex(16).unwrap();
+//! ```
+
+use std::{
+    fs::File,
+    io::{self, Read},
+};
+
+/// Kernel random source.
+const RANDOM_DEVICE: &str = "/dev/urandom";
+
+/// Fill `buffer` with random bytes.
+pub fn fill(buffer: &mut [u8]) -> io::Result<()> {
+    File::open(RANDOM_DEVICE)?.read_exact(buffer)
+}
+
+/// `N` random bytes.
+pub fn bytes<const N: usize>() -> io::Result<[u8; N]> {
+    let mut buffer = [0; N];
+    fill(&mut buffer)?;
+
+    Ok(buffer)
+}
+
+/// Lowercase hex of `count` random bytes, `2 * count` characters.
+pub fn hex(count: usize) -> io::Result<String> {
+    let mut buffer = vec![0; count];
+    fill(&mut buffer)?;
+
+    Ok(buffer.iter().map(|byte| format!("{byte:02x}")).collect())
+}

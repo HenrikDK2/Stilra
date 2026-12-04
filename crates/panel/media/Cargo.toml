@@ -4,6 +4,7 @@ edition.workspace = true
 version.workspace = true
 
 [dependencies]
+shared-os = { path = "../../shared/os" }
 shared-dbus = { path = "../../shared/dbus" }
 wm-sys = { path = "../../wm/sys" }
 
