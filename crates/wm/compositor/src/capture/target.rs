@@ -116,6 +116,26 @@ impl Target {
         })
     }
 
+    /// Target over a wm-owned sealed memfd mapping (a share ring slot).
+    pub(crate) fn mapped(map: SharedMapping, stride: usize) -> Self {
+        Self {
+            destination: Destination::SealedShm(map),
+            offset: 0,
+            stride,
+            origin: (0, 0),
+        }
+    }
+
+    /// Byte offset where row 0, column 0 of a copy lands; moves a copy inside the buffer.
+    pub(crate) fn set_offset(&mut self, offset: usize) {
+        self.offset = offset;
+    }
+
+    /// Write `source` at absolute byte `offset` of the buffer.
+    pub(crate) fn write_at(&self, offset: usize, source: &[u8]) -> io::Result<()> {
+        self.write(offset, source)
+    }
+
     pub(crate) fn kind(&self) -> Kind {
         match self.destination {
             Destination::File(_) | Destination::SealedShm(_) => Kind::Shm,

@@ -102,15 +102,15 @@ render/        surface painting, staged shm imports, direct presentation and cli
 effects/       surface effects, stack sampling, shared backdrop tiles, opaque image sampling and Gaussian filtering
 effects/cache/ cold wallpaper tile batches
 autostart.rs   schedule configured starts at readiness and reload
-spawn.rs       launch and reap children; spawn/companion.rs supervises wallpaper and panel
+spawn.rs       launch and reap children, session environment; spawn/companion.rs supervises wallpaper and panel; spawn/portal.rs runs wm-portal on a private connection with respawn backoff
 notice.rs      shortcut launches and the program-not-found banner
 xwayland.rs    X display reservation and server lifetime
 xwayland/      window-manager connection, surface arrangement, key routing and text selection
 handlers/xwayland_shell.rs  privileged Xwayland surface role
 handlers/foreign_toplevel*.rs  window lists, handle requests, batched updates and X11 titles
 handlers/image_capture_source.rs, image_copy_capture.rs  ext-image-copy-capture over capture/
-handlers/share.rs  wm_share_v1 and wm_share_launcher_v1 (planned; XML in protocols/)
-capture/       capture sessions, copy, damage, flush, trace; target.rs abstracts software copy and Vulkan blit
+handlers/share.rs  wm_share_v1 (portal connection); share/ owns sources, sessions and pools, picker feed, share actions; share_launcher.rs wm_share_launcher_v1
+capture/       capture sessions, copy, damage, flush, trace; target.rs abstracts software copy and Vulkan blit; source.rs, stream.rs, ring.rs, pace.rs portal streams (sizes, states, slot ring, delivery), scale.rs box-filter downscale
 trace.rs       preallocated event recording
 us.xkb         embedded US keymap
 ```

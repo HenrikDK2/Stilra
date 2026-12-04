@@ -1,6 +1,5 @@
 use std::{
     ffi::OsString,
-    os::unix::fs::PermissionsExt,
     path::PathBuf,
     process::{Child, Command, Stdio},
 };
@@ -33,16 +32,15 @@ impl Companion {
 
     fn start(&mut self, socket: &str, signals: &Signals) -> std::io::Result<()> {
         let sibling = std::env::current_exe()?.with_file_name(self.name);
-        let binary = if sibling
-            .metadata()
-            .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-        {
+
+        let binary = if super::is_executable(&sibling) {
             sibling
         } else {
             PathBuf::from(self.name)
         };
         let mut cmd = Command::new(binary);
         cmd.args(self.args.as_ref().unwrap())
+            .envs(super::SESSION_ENV)
             .env("WAYLAND_DISPLAY", socket)
             .env_remove("WAYLAND_SOCKET")
             .stdin(Stdio::null());

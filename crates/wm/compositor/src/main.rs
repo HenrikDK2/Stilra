@@ -122,14 +122,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         size = (p.mode.hdisplay.into(), p.mode.vdisplay.into())
     }
 
-    handlers::output::register(
-        &handle,
-        match &plan {
-            Some(plan) => plan.refresh_mhz(),
-            None if backend == "headless" => (refresh * 1000) as i32,
-            None => 60_000,
-        },
-    );
+    let refresh_mhz = match &plan {
+        Some(plan) => plan.refresh_mhz(),
+        None if backend == "headless" => (refresh * 1000) as i32,
+        None => 60_000,
+    };
+    handlers::output::register(&handle, refresh_mhz);
     let scale = args::time_scale(&backend)?;
     let signals =
         wm_sys::event::Signals::with_shutdown_deadline(std::time::Duration::from_secs(2) / scale)?;
@@ -149,7 +147,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         xserver
             .as_ref()
             .map(|x| (x.display.as_str(), x.authority())),
-    );
+        scale,
+    )?;
     let mut s = State::new(
         size.0,
         size.1,
@@ -160,6 +159,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     )?;
     s.gpu = renderer.open(&backend, size)?;
     s.pixel_pool = args::pixel_pool(render_threads)?;
+    s.share.refresh_mhz = refresh_mhz as u32;
     s.notice.duration_ns /= u64::from(scale);
     kms_options.start_color(&mut s, plan.as_ref(), &backend, config.reference_white);
     s.allow_tearing = !config.disable_tearing;
@@ -178,6 +178,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     poll.watch(d.as_fd(), 2)?;
     poll.watch(s.programs.signals.as_fd(), 3)?;
     poll.watch(s.programs.signals.termination.as_fd(), 9)?;
+    // The portal connects before any public client is accepted.
+    s.programs.boot_portal(&poll, &mut handle)?;
 
     if let Some(x) = &mut xserver {
         x.listen(&poll)?;
@@ -232,6 +234,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 gpu::COMPLETE => s.gpu_complete(&poll, refresh)?,
                 10 => s.expire_notice()?,
                 autostart::TOKEN => starts.fired(&mut s, name)?,
+                spawn::PORTAL_TOKEN => s.programs.portal_fired(&mut handle),
                 9 => break,
                 8 => {
                     config::saved(
@@ -297,6 +300,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             s.flush_configures();
             s.flush_foreign(&handle);
             s.flush_panel();
+            s.flush_share();
 
             if let Some(k) = &mut kms {
                 k.draw(&mut s)?

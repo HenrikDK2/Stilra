@@ -50,6 +50,8 @@ pub mod output;
 pub mod panel;
 pub mod presentation;
 mod seat;
+pub(crate) mod share;
+mod share_launcher;
 mod shell;
 mod shm;
 mod subcompositor;
@@ -73,6 +75,8 @@ pub fn register(d: &DisplayHandle) -> std::io::Result<()> {
     image_capture_source::register(d);
     image_copy_capture::register(d);
     wlr_screencopy::register(d);
+    share::register(d);
+    share_launcher::register(d);
     macro_rules! add{($($t:ty=>$v:expr),*)=>{$(d.create_global::<State,$t,_>($v,());)*}}
     add!(wl_subcompositor::WlSubcompositor=>1,wl_compositor::WlCompositor=>4,wl_shm::WlShm=>1,wl_seat::WlSeat=>5,wl_data_device_manager::WlDataDeviceManager=>3,xdg_wm_base::XdgWmBase=>3,zxdg_decoration_manager_v1::ZxdgDecorationManagerV1=>1,zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1=>1,zwlr_layer_shell_v1::ZwlrLayerShellV1=>4);
 

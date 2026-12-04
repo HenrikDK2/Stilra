@@ -54,5 +54,7 @@ pub(super) const ACTIONS: &[&str] = &[
     "close",
     "exit",
     "spawn",
+    "share",
+    "screenshot",
     "none",
 ];

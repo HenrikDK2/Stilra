@@ -1,13 +1,41 @@
 mod companion;
+mod portal;
 use companion::Companion;
+pub(crate) use portal::{PortalPeer, TOKEN as PORTAL_TOKEN};
 use std::{
     ffi::OsStr,
     os::unix::fs::PermissionsExt,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Child, Command, Stdio},
 };
 
-use wm_sys::event::Signals;
+use wayland_server::DisplayHandle;
+use wm_sys::event::{Poll, Signals};
+
+/// Session variables every child gets, overriding inherited values (`WAYLAND_DISPLAY` set apart).
+pub(crate) const SESSION_ENV: [(&str, &str); 4] = [
+    ("XDG_SESSION_TYPE", "wayland"),
+    ("XDG_CURRENT_DESKTOP", "wm"),
+    ("NIXOS_OZONE_WL", "1"),
+    ("ELECTRON_OZONE_PLATFORM_HINT", "auto"),
+];
+
+fn is_executable(path: &Path) -> bool {
+    path.metadata()
+        .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+}
+
+/// Resolves a command word like the shell: paths as given, bare names through PATH.
+fn executable(word: &str) -> Option<PathBuf> {
+    if word.contains('/') {
+        return Some(PathBuf::from(word));
+    }
+
+    std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+        .map(|dir| dir.join(word))
+        .find(|path| is_executable(path))
+}
+
 pub struct Programs {
     terminal: Option<Command>,
     launcher: Option<Command>,
@@ -19,6 +47,7 @@ pub struct Programs {
     panel: Companion,
     pub signals: Signals,
     display: Option<(String, PathBuf)>,
+    portal: portal::Portal,
 }
 
 impl Programs {
@@ -28,7 +57,8 @@ impl Programs {
         launcher: String,
         socket: String,
         display: Option<(&str, &std::path::Path)>,
-    ) -> Self {
+        scale: u32,
+    ) -> std::io::Result<Self> {
         let mut programs = Self {
             terminal: None,
             launcher: None,
@@ -39,10 +69,11 @@ impl Programs {
             panel: Companion::new("panel"),
             signals,
             display: display.map(|(name, auth)| (name.to_owned(), auth.to_owned())),
+            portal: portal::Portal::new(scale)?,
         };
 
         programs.configure(&terminal, &launcher, &socket);
-        programs
+        Ok(programs)
     }
 
     pub fn configure(&mut self, terminal: &str, launcher: &str, socket: &str) {
@@ -65,21 +96,24 @@ impl Programs {
         let exe = args.next()?;
 
         // Resolve once: an absent program must never incur a fork or PATH search on a shortcut.
-        let executable = if exe.contains('/') {
-            PathBuf::from(exe)
-        } else {
-            std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
-                .map(|dir| dir.join(exe))
-                .find(|path| {
-                    path.metadata()
-                        .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-                })?
-        };
+        let executable = executable(exe)?;
 
         Some(self.command(executable.as_os_str(), args, socket))
     }
 
     fn command(
+        &self,
+        executable: &OsStr,
+        args: impl IntoIterator<Item = impl AsRef<OsStr>>,
+        socket: &str,
+    ) -> Command {
+        let mut cmd = self.session_command(executable, args, socket);
+        cmd.stdout(Stdio::null());
+        cmd
+    }
+
+    /// A child command with the session environment and default signals; stdout inherited.
+    fn session_command(
         &self,
         executable: &OsStr,
         args: impl IntoIterator<Item = impl AsRef<OsStr>>,
@@ -94,10 +128,10 @@ impl Programs {
         }
 
         cmd.args(args)
+            .envs(SESSION_ENV)
             .env("WAYLAND_DISPLAY", socket)
             .env_remove("WAYLAND_SOCKET")
-            .stdin(Stdio::null())
-            .stdout(Stdio::null());
+            .stdin(Stdio::null());
         self.signals.restore_in_child(&mut cmd);
         cmd
     }
@@ -151,6 +185,51 @@ impl Programs {
         )
     }
 
+    /// Watches the respawn timer and starts the portal; a failed start only logs.
+    pub fn boot_portal(&mut self, poll: &Poll, handle: &mut DisplayHandle) -> std::io::Result<()> {
+        self.portal.watch(poll)?;
+
+        if let Err(e) = self.start_portal(handle) {
+            eprintln!("wm-portal start failed: {e}");
+        }
+
+        Ok(())
+    }
+
+    /// Spawns `wm-portal` now on a private connection; no-op without a portal command.
+    pub fn start_portal(&mut self, handle: &mut DisplayHandle) -> std::io::Result<()> {
+        let Some(words) = self.portal.words() else {
+            return Ok(());
+        };
+
+        let cmd = self.session_command(&words[0], &words[1..], &self.socket);
+
+        self.portal.spawn(cmd, handle)
+    }
+
+    /// Resets the respawn backoff; the portal sent `wm_share_v1.ready`.
+    pub fn portal_ready(&mut self) {
+        self.portal.ready();
+    }
+
+    /// Spawns the portal unless it runs or its respawn is pending.
+    pub fn ensure_portal(&mut self, handle: &mut DisplayHandle) -> std::io::Result<()> {
+        if self.portal.busy() {
+            return Ok(());
+        }
+
+        self.start_portal(handle)
+    }
+
+    /// Respawns the portal when its backoff timer fires; failures log and retry on backoff.
+    pub fn portal_fired(&mut self, handle: &mut DisplayHandle) {
+        let result = self.portal.fired().and_then(|()| self.start_portal(handle));
+
+        if let Err(e) = result {
+            eprintln!("wm-portal respawn failed: {e}");
+        }
+    }
+
     pub fn reap(&mut self) -> [(&'static str, std::io::Result<()>); 2] {
         self.children
             .retain_mut(|c| matches!(c.try_wait(), Ok(None)));
@@ -170,6 +249,10 @@ impl crate::state::State {
             if let Err(e) = result {
                 self.companion_error(name, e);
             }
+        }
+
+        if let Err(e) = self.programs.portal.reap() {
+            eprintln!("wm-portal reap failed: {e}");
         }
     }
 }

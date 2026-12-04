@@ -99,7 +99,7 @@ fn action_error(value: Word, words: &[&str]) -> Diagnostic {
 
     let takes_argument = matches!(
         operation,
-        "focus" | "move" | "layout" | "workspace" | "send"
+        "focus" | "move" | "layout" | "workspace" | "send" | "share"
     );
     let length = 1 + usize::from(takes_argument);
 
@@ -115,6 +115,7 @@ fn action_error(value: Word, words: &[&str]) -> Diagnostic {
         "focus" | "move" => argument.unknown(DIRECTION, &["left", "right", "up", "down"]),
         "layout" => argument.unknown(CYCLE, &["next", "prev"]),
         "workspace" | "send" => argument.problem(WORKSPACE),
+        "share" => argument.unknown(SHARE, &["switch", "private", "stop"]),
         _ => argument.error(NO_ARGS, operation),
     }
 }

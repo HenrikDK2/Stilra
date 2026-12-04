@@ -1,0 +1,192 @@
+//! Portal capture sources (`wm_share_source_v1`): what a stream shows and where it lands.
+//!
+//! Behavior: `docs/phase1.md` `## Screen sharing`. Coordinates from the portal are
+//! logical pixels local to the named output; the single output has scale 1, so
+//! they equal buffer pixels of `State.frame`.
+
+use super::trace::OUTPUT_NAME;
+use std::fmt;
+use wm_core::layout::Rect;
+
+/// Part of a wide output an ultrawide source shows.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Part {
+    Center,
+    Left,
+    Right,
+}
+
+/// A region kept at a fixed offset from a toplevel's top-left corner.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Pin {
+    pub(crate) handle: u32,
+    pub(crate) dx: i32,
+    pub(crate) dy: i32,
+}
+
+/// One `wm_share_source_v1` descriptor. Immutable once created.
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) enum ShareSource {
+    Output {
+        output: String,
+    },
+    Region {
+        output: String,
+        rect: Rect,
+        pin: Option<Pin>,
+    },
+    Ultrawide {
+        output: String,
+        part: Part,
+    },
+    Toplevel {
+        handle: u32,
+    },
+    Switchable(Box<ShareSource>),
+    Thumbnail {
+        inner: Box<ShareSource>,
+        max_width: u32,
+        max_height: u32,
+    },
+    Still(Box<ShareSource>),
+}
+
+/// Where a source's pixels are, resolved against the current desktop.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Resolved {
+    /// Rectangle of `State.frame` in buffer pixels, never empty.
+    Area(Rect),
+    /// Output removed or toplevel gone: the closed card.
+    Gone,
+    /// A toplevel exists, but window capture is not available yet (capture/window.rs, S2).
+    Unsupported,
+}
+
+/// Facts about the desktop a source resolves against.
+pub(crate) struct Desktop<'a> {
+    pub(crate) width: i32,
+    pub(crate) height: i32,
+    pub(crate) surfaces: &'a [crate::state::Surface],
+}
+
+impl Desktop<'_> {
+    /// Rectangle of a mapped toplevel by picker handle (wm window id).
+    pub(crate) fn toplevel(&self, handle: u32) -> Option<Rect> {
+        self.surfaces
+            .iter()
+            .find(|surface| surface.id == handle && surface.mapped)
+            .and_then(|surface| surface.rect)
+    }
+}
+
+impl ShareSource {
+    /// Wrappers (switchable, thumbnail, still) cannot wrap one another.
+    pub(crate) fn is_wrapper(&self) -> bool {
+        matches!(
+            self,
+            Self::Switchable(_) | Self::Thumbnail { .. } | Self::Still(_)
+        )
+    }
+
+    /// A region that follows a toplevel, so it must be re-resolved every frame.
+    pub(crate) fn pinned(&self) -> bool {
+        matches!(self, Self::Region { pin: Some(_), .. })
+    }
+
+    /// The source a wrapper shows; plain sources are their own content.
+    pub(crate) fn content(&self) -> &Self {
+        match self {
+            Self::Switchable(inner) | Self::Still(inner) => inner,
+            Self::Thumbnail { inner, .. } => inner,
+            plain => plain,
+        }
+    }
+
+    pub(crate) fn resolve(&self, desktop: &Desktop<'_>) -> Resolved {
+        let output = Rect::new(0, 0, desktop.width, desktop.height);
+
+        let area = match self.content() {
+            Self::Output { output: name } => named(name, output),
+            Self::Region {
+                output: name,
+                rect,
+                pin,
+            } => {
+                let Some(output) = named(name, output) else {
+                    return Resolved::Gone;
+                };
+
+                let origin = match pin {
+                    None => (rect.x, rect.y),
+                    Some(pin) => match desktop.toplevel(pin.handle) {
+                        Some(top) => (top.x + pin.dx, top.y + pin.dy),
+                        None => return Resolved::Gone,
+                    },
+                };
+
+                Some(Rect::new(origin.0, origin.1, rect.w, rect.h).clip(output))
+            }
+            Self::Ultrawide { output: name, part } => {
+                named(name, output).map(|output| ultrawide(output, *part))
+            }
+            Self::Toplevel { handle } => {
+                return match desktop.toplevel(*handle) {
+                    Some(_) => Resolved::Unsupported,
+                    None => Resolved::Gone,
+                };
+            }
+            Self::Switchable(_) | Self::Thumbnail { .. } | Self::Still(_) => None,
+        };
+
+        match area {
+            Some(area) if area.w > 0 && area.h > 0 => Resolved::Area(area),
+            _ => Resolved::Gone,
+        }
+    }
+
+    /// The `src=` value of the `capture-session` trace row.
+    pub(crate) fn label(&self, desktop: &Desktop<'_>) -> Label {
+        match (self.content(), self.resolve(desktop)) {
+            (Self::Output { output }, _) => Label::Output(output.clone()),
+            (Self::Toplevel { handle }, _) => Label::Toplevel(*handle),
+            (_, Resolved::Area(area)) => Label::Region(area),
+            (Self::Region { rect, .. }, _) => Label::Region(*rect),
+            _ => Label::Region(Rect::default()),
+        }
+    }
+}
+
+fn named(name: &str, output: Rect) -> Option<Rect> {
+    (name == OUTPUT_NAME).then_some(output)
+}
+
+/// The 16:9 middle at full height, or one half, of `output`.
+fn ultrawide(output: Rect, part: Part) -> Rect {
+    let half = output.w / 2;
+
+    match part {
+        Part::Center => {
+            let width = (output.h * 16 / 9).min(output.w);
+            Rect::new(output.x + (output.w - width) / 2, output.y, width, output.h)
+        }
+        Part::Left => Rect::new(output.x, output.y, half, output.h),
+        Part::Right => Rect::new(output.x + half, output.y, output.w - half, output.h),
+    }
+}
+
+/// Source of a `capture-session` trace row.
+pub(crate) enum Label {
+    Output(String),
+    Toplevel(u32),
+    Region(Rect),
+}
+
+impl fmt::Display for Label {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Output(name) => write!(out, "output:{name}"),
+            Self::Toplevel(handle) => write!(out, "toplevel:{handle}"),
+            Self::Region(r) => write!(out, "region:{},{},{},{}", r.x, r.y, r.w, r.h),
+        }
+    }
+}

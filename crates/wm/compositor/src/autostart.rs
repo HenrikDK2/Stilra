@@ -57,7 +57,10 @@ impl Autostart {
 
         for (_, key) in self.pending.drain(..due) {
             match state.programs.start(&key.1, socket) {
-                Ok(pid) => state.trace.push(Event::Number("autostart", pid.into())),
+                Ok(pid) => {
+                    state.trace.push(Event::Number("autostart", pid.into()));
+                    state.share_scope_request(pid, &key.0);
+                }
                 Err(e) => {
                     let message = if e.kind() == io::ErrorKind::NotFound {
                         format!("'{}' was not found", key.1[0])

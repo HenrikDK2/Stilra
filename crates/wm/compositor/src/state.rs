@@ -145,6 +145,7 @@ impl Surface {
 )]
 pub struct State {
     pub(crate) capture: crate::capture::Capture,
+    pub(crate) share: crate::handlers::share::Share,
     pub(crate) copier: crate::handlers::linux_dmabuf::copier::Copier,
     pub(crate) dma_poll: std::rc::Rc<wm_sys::event::Poll>,
     pub(crate) dma_release: crate::handlers::linux_dmabuf::Release,
@@ -226,6 +227,7 @@ impl State {
         dirty.add(Rect::new(0, 0, w, h));
         Ok(Self {
             capture: Default::default(),
+            share: Default::default(),
             copier: Default::default(),
             dma_poll: std::rc::Rc::new(wm_sys::event::Poll::new()?),
             dma_release: Default::default(),

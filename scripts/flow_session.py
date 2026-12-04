@@ -44,6 +44,8 @@ class Session:
             DBUS_SESSION_BUS_ADDRESS=f"unix:path={path}/session-bus",
             DBUS_SYSTEM_BUS_ADDRESS=f"unix:path={path}/system-bus",
             PULSE_SERVER=f"unix:{path}/pulse",
+            # Flows run without wm-portal unless their env names one.
+            WM_PORTAL="",
         )
         self.env.pop("WM_TERMINAL", None)
         self.env.pop("WM_LAUNCHER", None)
