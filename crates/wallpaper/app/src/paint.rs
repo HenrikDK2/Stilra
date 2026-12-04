@@ -93,6 +93,7 @@ fn draw_push(slot: &mut Slot, frame: &Frame, old: &[u32]) -> Damage {
     let edge = frame.progress.edge;
     let previous_edge = frame.previous_edge;
     let slide = frame.effect == Effect::Slide;
+
     let mut damage = if slide {
         Damage::none(width)
     } else {
@@ -136,6 +137,7 @@ fn draw_push(slot: &mut Slot, frame: &Frame, old: &[u32]) -> Damage {
         }
 
         let drawn_from = drawn_edge.unwrap_or(0);
+
         let strip = if slide {
             width - edge..width - drawn_from
         } else {
