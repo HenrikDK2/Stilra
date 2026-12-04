@@ -18,7 +18,7 @@ pub(crate) struct Image {
     fallback: Option<pixels::Output>,
     output: RefCell<Option<pixels::Output>>,
     stale: bool,
-    path: Cell<Option<&'static str>>,
+    pub(super) path: Cell<Option<&'static str>>,
 }
 
 impl Image {

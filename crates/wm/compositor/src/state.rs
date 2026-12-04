@@ -238,7 +238,7 @@ impl State {
             w,
             h,
             first_buffer: None,
-            row_scratch: PixelStorage::new(w as usize * 4 * 16),
+            row_scratch: PixelStorage::default(),
             pixel_pool: None,
             output_color: None,
             hdr_active: false,

@@ -149,6 +149,7 @@ impl State {
         self.outputs.retain(Resource::is_alive);
         self.pointers.retain(Resource::is_alive);
         let mut changed = false;
+        let mut has_alpha = false;
         self.surfaces.retain_mut(|s| {
             if !s.obj.is_alive()
                 || s.dead_sub()

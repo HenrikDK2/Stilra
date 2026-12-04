@@ -108,14 +108,23 @@ impl OutputColor {
 }
 
 pub(crate) fn convert(s: &mut State) {
-    if let Some(output) = &mut s.output_color
-        && let Pixels::Pending(damage) = &mut output.pixels
-    {
-        for r in s.dirty.iter() {
-            damage.add(r);
+    if let Some(output) = &mut s.output_color {
+        let width = s.w as usize;
+        if output.scratch.len() > width
+            && !(s.hdr_active
+                && s.surfaces.iter().any(|w| {
+                    w.rect.is_some() && w.hdr.as_ref().is_some_and(|h| h.path.get() == Some("over"))
+                }))
+        {
+            output.scratch.truncate(width);
+            output.scratch.shrink_to_fit();
         }
-
-        return;
+        if let Pixels::Pending(damage) = &mut output.pixels {
+            for r in s.dirty.iter() {
+                damage.add(r);
+            }
+            return;
+        }
     }
 
     if s.hdr_active && super::hdr_surface::covers_output(s) {
