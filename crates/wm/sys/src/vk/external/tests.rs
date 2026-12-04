@@ -11,8 +11,10 @@ use std::process::Command;
 /// Fails only hung copies.
 const COPY_TIMEOUT_NANOS: u64 = 5_000_000_000;
 
+/// Poll token of the copy completion sync_file.
 const COMPLETION_TOKEN: u64 = 1;
 
+/// Poll token of the hung-copy timer.
 const TIMEOUT_TOKEN: u64 = 2;
 
 /// The device can render AR24 with `modifier` and export it as a dma-buf.
