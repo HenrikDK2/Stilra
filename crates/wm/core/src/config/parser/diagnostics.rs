@@ -197,6 +197,7 @@ pub(super) const UNCLOSED_EOF: (&str, &str) = (
 pub(super) const COMMAND_EXPECTED: &str = "a command with optional arguments";
 pub(super) const EXTRA_ARGS: &str = "Remove the extra words after this action.";
 pub(super) const NO_ARGS: &str = "This action takes no other words.";
+pub(super) const SPAWN_COMMAND: &str = "Write the program to run after spawn.";
 pub(super) const MIDDLE: &str = "'middle' needs exactly three columns.";
 pub(super) const KEY_NAME: &str = "a US key name or code<N> (evdev)";
 pub(super) const KEY: &str = "a key name";

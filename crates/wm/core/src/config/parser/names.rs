@@ -13,6 +13,7 @@ pub(super) const TOP: &[&str] = &[
     "theme",
     "window",
     "output",
+    "files",
 ];
 pub(super) const BLOCK_NAMES: &[&str] = &[
     "layout",
@@ -24,6 +25,7 @@ pub(super) const BLOCK_NAMES: &[&str] = &[
     "theme",
     "window",
     "output",
+    "files",
 ];
 pub(super) const LAYOUT: &[&str] = &["columns", "fill", "extra", "empty"];
 pub(super) const WINDOW: &[&str] = &["opacity", "blur", "frost"];
@@ -51,5 +53,6 @@ pub(super) const ACTIONS: &[&str] = &[
     "send",
     "close",
     "exit",
+    "spawn",
     "none",
 ];

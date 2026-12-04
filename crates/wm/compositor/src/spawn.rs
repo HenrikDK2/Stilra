@@ -11,6 +11,8 @@ use wm_sys::event::Signals;
 pub struct Programs {
     terminal: Option<Command>,
     launcher: Option<Command>,
+    /// Resolved `spawn` binding commands, indexed like `Keys::commands`; `None` when not found.
+    spawns: Vec<Option<Command>>,
     children: Vec<Child>,
     socket: String,
     wallpaper: Companion,
@@ -30,6 +32,7 @@ impl Programs {
         let mut programs = Self {
             terminal: None,
             launcher: None,
+            spawns: Vec::new(),
             children: Vec::new(),
             socket: socket.clone(),
             wallpaper: Companion::new("wallpaper"),
@@ -43,27 +46,37 @@ impl Programs {
     }
 
     pub fn configure(&mut self, terminal: &str, launcher: &str, socket: &str) {
-        let command = |spec: &str| {
-            let words = wm_core::config::command_words(spec).ok()?;
-            let mut args = words.iter();
-            let exe = args.next()?;
+        self.terminal = self.resolve(terminal, socket);
+        self.launcher = self.resolve(launcher, socket);
+    }
 
-            // Resolve once: an absent launcher must never incur a fork or PATH search on a shortcut.
-            let executable = if exe.contains('/') {
-                PathBuf::from(exe)
-            } else {
-                std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
-                    .map(|dir| dir.join(exe))
-                    .find(|path| {
-                        path.metadata()
-                            .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-                    })?
-            };
-            let cmd = self.command(executable.as_os_str(), args, socket);
-            Some(cmd)
+    /// Resolves the command lines of `spawn` bindings, in `Keys::commands` order.
+    pub fn configure_spawns(&mut self, commands: &[String]) {
+        self.spawns = commands
+            .iter()
+            .map(|spec| self.resolve(spec, &self.socket))
+            .collect();
+    }
+
+    /// Builds the command for a configured command line, or `None` when its program is absent.
+    fn resolve(&self, spec: &str, socket: &str) -> Option<Command> {
+        let words = wm_core::config::command_words(spec).ok()?;
+        let mut args = words.iter();
+        let exe = args.next()?;
+
+        // Resolve once: an absent program must never incur a fork or PATH search on a shortcut.
+        let executable = if exe.contains('/') {
+            PathBuf::from(exe)
+        } else {
+            std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+                .map(|dir| dir.join(exe))
+                .find(|path| {
+                    path.metadata()
+                        .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+                })?
         };
 
-        (self.terminal, self.launcher) = (command(terminal), command(launcher));
+        Some(self.command(executable.as_os_str(), args, socket))
     }
 
     fn command(
@@ -106,6 +119,16 @@ impl Programs {
             &mut self.launcher
         };
         let child = cmd.as_mut().ok_or(std::io::ErrorKind::NotFound)?.spawn()?;
+        let pid = child.id();
+        self.children.push(child);
+
+        Ok(pid)
+    }
+
+    /// Starts the `spawn` command at `index` of `Keys::commands`.
+    pub fn spawn(&mut self, index: usize) -> std::io::Result<u32> {
+        let command = self.spawns.get_mut(index).and_then(Option::as_mut);
+        let child = command.ok_or(std::io::ErrorKind::NotFound)?.spawn()?;
         let pid = child.id();
         self.children.push(child);
 

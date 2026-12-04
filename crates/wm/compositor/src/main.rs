@@ -9,6 +9,7 @@ mod effects;
 mod gpu;
 mod handlers;
 mod input;
+mod notice;
 mod overlay;
 mod pointer;
 mod render;
@@ -162,6 +163,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     s.notice.duration_ns /= u64::from(scale);
     kms_options.start_color(&mut s, plan.as_ref(), &backend, config.reference_white);
     s.allow_tearing = !config.disable_tearing;
+    s.programs.configure_spawns(&config.keys.commands);
     s.keys = config.keys;
     s.window = config.window;
     s.apps = config.apps;

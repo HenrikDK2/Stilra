@@ -24,6 +24,7 @@
         packages = with pkgs; [
           rust pkg-config mold foot just hyperfine perf strace bpftrace heaptrack glslang spirv-tools
           dbus wayland-utils wlr-randr grim wtype weston cage cargo-bloat cargo-nextest python3 ruff
+          libarchive  # bsdtar: files archive extract and compress flows
         ];
         DBUS_TEST_SESSION_CONFIG = "${pkgs.dbus}/share/dbus-1/session.conf";
         LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath libraries + ":/run/opengl-driver/lib";

@@ -6,6 +6,7 @@ impl State {
             Action::Terminal | Action::Launcher => {
                 self.launch_program(action == Action::Terminal);
             }
+            Action::Spawn(index) => self.spawn_command(index),
             Action::WorkspaceMode {
                 workspace,
                 floating,

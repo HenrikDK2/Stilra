@@ -55,6 +55,7 @@ Syntax: `name = value` settings; `name [label] { ... }` blocks; `#` comments to 
 
 Top level:
 - `panel { }`, `theme { }`: see Panel. Unknown panel and theme keys warn.
+- `files { }`: see Files. wm accepts the block and skips its body, nested blocks included, without diagnostics.
 - `terminal`, `launcher`: command lines with flags, quoted like `start`. CLI beats environment beats config beats built-in.
 - `output { }`: `reference-white` in whole nits, 80–1000 (default 203). See HDR.
 - `gaps { }`: `inner` and `outer` in px, default 0. `inner` separates neighboring tiled windows (and kept-empty columns); `outer` insets the tiled area from every screen edge. Fullscreen ignores gaps; floating windows are unaffected. A `layout` block may hold its own `gaps { }`, overriding these for that layout.
@@ -71,7 +72,8 @@ Top level:
 - Windows in a column stack vertically, equally split. Each workspace remembers its layout.
 
 `keybinds`:
-- `<combo> = <action>`. Actions: `terminal`, `launcher`, `focus|move left|right|up|down`, `fullscreen`, `float`, `layout next|prev`, `workspace|send 1..10`, `close`, `exit`, `share switch|private|stop`, `screenshot`, `none`.
+- `<combo> = <action>`. Actions: `terminal`, `launcher`, `spawn <command>`, `focus|move left|right|up|down`, `fullscreen`, `float`, `layout next|prev`, `workspace|send 1..10`, `close`, `exit`, `share switch|private|stop`, `screenshot`, `none`.
+- `spawn <command>`: runs the rest of the line as a command with flags, quoted like `start`; no shell. The program is looked up in `PATH` at config load; missing: notice as for `terminal`. Each press starts a new process.
 - Combo: modifiers `Mod`, `Super`, `Alt`, `Ctrl`, `Shift` joined by `+`, then a US key name (including `Print`) or `code<N>` (evdev). `Mod` follows `--mod`.
 
 `app`:
@@ -139,6 +141,7 @@ Tooling:
 | --- | --- |
 | Mod+Return | terminal (`foot`; `--terminal`, `WM_TERMINAL`) |
 | Mod+Space | launcher (`lookapp`; `--launcher`, `WM_LAUNCHER`, e.g. `wofi --show drun`) |
+| Mod+E | spawn files (see Files) |
 | Mod+Arrow | focus in direction |
 | Mod+Shift+Arrow | move window in direction |
 | Mod+F | toggle fullscreen |
@@ -285,6 +288,66 @@ theme {                         # every color in the panel; #rrggbb or #rrggbbaa
 - Rendering: in-house anti-aliased vector rasterizer and icon set (`crates/shared/raster`), in-house TrueType/OpenType text with variable-weight support (`crates/shared/font`). Premultiplied ARGB8888 `wl_shm` buffers, damage per changed widget.
 - Idle: zero wakeups except the minute tick (clock) and service events. Redraw only damaged widgets. No polling of sysfs or services.
 - Keyboard: Super+N opens drawer from clock, Super+S from status group (wm keybind actions `panel clock` and `panel status`, delivered over `wm_panel_v1`); arrows move focus, Enter/Space toggles, Esc closes innermost surface.
+
+## Files
+
+Separate process `files` (`crates/files/app`): file manager, Wayland client, app ID `files`. Design, layout, menus, dialogs: `design/files/README.md`; renders `design/files/*.png`. Threads: `decisions/0005-files-worker-lanes.md`.
+
+- Start: `Mod+E` (`spawn files`), panel dock, or `files [path]`. wm never starts it. A second invocation passes its path to the running process over `org.freedesktop.FileManager1` (`ShowFolders`, `ShowItems`, `ShowItemProperties`) and exits; the running process opens a window.
+- Reads `files`, `theme`, `panel.theme` and top-level `terminal` from the wm config file (same path rules and syntax as `## Config`, `shared-config` reader). Unknown keys or bad values: warning on stderr, default kept. Config change: re-read and redraw, no restart. Colors: `theme` tokens only (design Colors table).
+
+```
+files {
+    theme            = inherit   # inherit (panel's base) | light | dark
+    view             = list      # list | grid
+    sort             = name      # name | size | modified | type; " desc" reverses
+    folders-first    = yes
+    hidden           = no
+    grid-size        = 144       # 96 | 144 | 192
+    single-click     = no
+    thumbnails       = local     # local | all | none
+    thumbnail-max    = 64MB      # larger files keep the type glyph
+    thumbnail-pixels = 50MP
+    thumbnail-cache  = 256MB     # disk cache cap, LRU
+    terminal         = inherit   # inherit: wm terminal resolution; or a command line
+    extract-here     = smart     # smart | flat
+    compress-format  = zip       # zip | tar.gz | tar.xz | tar; last dialog choice written back
+    compress-level {             # unset: bsdtar defaults; no dialog control
+        zip  = 6                 # 0..9
+        gzip = 6                 # 1..9
+        xz   = 6                 # 0..9
+    }
+    archiver         = bsdtar    # libarchive bsdtar: command name or path
+    bookmarks        = gtk       # gtk: $XDG_CONFIG_HOME/gtk-3.0/bookmarks | own: $XDG_STATE_HOME/wm/files-bookmarks
+    translucent      = no
+    devices {
+        hide           = /boot /efi   # mount points or labels
+        show-unmounted = yes          # needs UDisks2
+    }
+    keys {
+        Ctrl+Alt+T = terminal
+        Ctrl+D     = none             # remove a default binding
+    }
+}
+```
+
+- State, not config: `$XDG_STATE_HOME/wm/files` (window size, sidebar width, collapsed sections, per-folder view/sort for 512 folders, LRU).
+- Data sources, all in-house except the archiver (details: design Data sources): `read_dir` + batched `statx` on the loader lane; inotify on the shown folder and Trash; `$XDG_CONFIG_HOME/user-dirs.dirs`; `/proc/self/mountinfo` re-read on `EPOLLPRI`; `/sys/class/block` and `/dev/disk/by-label` for drives; `statvfs` on the loader; UDisks2 on the system bus for unmounted drives, mount, unmount, eject; freedesktop Trash spec; `globs2`, `.desktop` and `mimeapps.list` for Open with; thumbnails via `shared-image` with a disk cache under `$XDG_CACHE_HOME/wm/files`.
+- Archives: external `bsdtar` (`archiver`); RAR retried with `unrar` from `PATH` when bsdtar fails. Extract lists first (`bsdtar -tvf`), extracts into a fresh temp folder inside the destination (`-x -v -C`, never `-P`), removes escaping symlinks, then renames into place without replacing; progress sums listed sizes of completed entries; cancel sends SIGTERM and removes the temp folder. Compress: `bsdtar -a -c` to a temp name beside the items, renamed when complete. Archiver missing: archive menu items disabled, tooltip "Install libarchive (bsdtar)". Details: design Archive extraction.
+- Idle: zero wakeups. Wake sources: Wayland fd, inotify, mountinfo, D-Bus, completion eventfd, signalfd. Timers armed only while needed (key repeat, drag hover-open, tooltip, free-space coalescing, slow-disk notice, second-buffer release). No polling. Main loop file I/O: config, fonts at start, procfs mountinfo only; the rest runs on worker lanes.
+- Keyboard (full table and `keys { }` action names: design Keyboard): Enter open, Shift+Enter extract to folder, Backspace/Alt+Left back, Alt+Up parent, Ctrl+L path, typing filters, Ctrl+1/2 list/grid, Ctrl+H hidden, F2 rename, Del trash, Shift+Del delete (confirm), Ctrl+Z undo, Ctrl+D bookmark, Ctrl+Alt+T terminal here, Alt+Enter properties, Esc closes the innermost.
+
+`WM_FILES_TRACE=1`: trace lines on stderr, one per event.
+
+| Line | When |
+| --- | --- |
+| `files-ready` | first frame presented |
+| `files-listed n=<entries>` | listing of the shown folder complete |
+| `files-update n=<changes>` | coalesced inotify changes applied (at most one per frame) |
+| `files-op-done kind=<copy\|move\|trash\|delete\|extract\|compress> status=<ok\|error\|cancel>` | operation job finished |
+| `files-archiver <ok\|missing>` | archiver looked up (loader lane) at start and on config change |
+| `files-free mount=<path> free=<bytes>` | statvfs result applied |
+| `files-idle timers=<armed>` | main loop blocks |
 
 ## Backends
 
