@@ -172,6 +172,7 @@ name = "shared-icons"
 version = "0.1.0"
 dependencies = [
  "shared-image",
+ "shared-os",
  "shared-raster",
  "shared-svg",
 ]

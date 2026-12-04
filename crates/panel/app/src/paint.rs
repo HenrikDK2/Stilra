@@ -3,9 +3,9 @@ mod detail;
 mod drawer;
 use crate::{
     Content,
+    dock::AppIcon,
     providers::Workspace,
     text::Style,
-    dock::AppIcon,
     widgets::{Colors, FIRST_DOCK_WIDGET, Kind, Rail, Rect, Widget},
 };
 

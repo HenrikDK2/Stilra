@@ -90,9 +90,35 @@ impl Content {
     fn rail(&self, height: i32, desktop: &desktop::Desktop) -> widgets::Rail {
         widgets::Rail::new(height, &self.config, desktop, desktop, &self.services)
     }
+
+    /// Starts an empty icon cache when the configured theme changes.
+    fn use_icon_theme(&mut self, theme: &str) {
+        if theme != self.config.icon_theme {
+            self.icons = shared_icons::Icons::new(theme);
+        }
+    }
 }
 
 impl State {
+    /// Applies a reloaded config: icon theme, fonts, then per-screen damage.
+    fn apply_config(&mut self, content: &mut Content, next: config::Config) {
+        content.use_icon_theme(&next.icon_theme);
+
+        if next == content.config {
+            return;
+        }
+
+        if next.font != content.config.font || next.mono != content.config.mono {
+            content.text = Text::new(&next);
+        }
+
+        for screen in self.screens.values_mut() {
+            screen.reload(&next, &content.config)
+        }
+
+        content.config = next;
+    }
+
     fn apply_commands(&mut self, services: &mut services::Services, poll: &Poll) {
         let mut changed = false;
 
@@ -257,23 +283,7 @@ fn run() -> Result<()> {
                 drop(guard);
 
                 if watch.as_mut().unwrap().changed()? {
-                    let next = config::load(path.as_deref());
-
-                    if next.icon_theme != content.config.icon_theme {
-                        content.icons = shared_icons::Icons::new(&next.icon_theme);
-                    }
-
-                    if next != content.config {
-                        if next.font != content.config.font || next.mono != content.config.mono {
-                            content.text = Text::new(&next);
-                        }
-
-                        for screen in state.screens.values_mut() {
-                            screen.reload(&next, &content.config)
-                        }
-
-                        content.config = next;
-                    }
+                    state.apply_config(&mut content, config::load(path.as_deref()));
                 }
             }
             Some(MINUTE) => {

@@ -85,7 +85,7 @@ Every file under `docs/` must stay linked from here or `AGENTS.md`; `just lint` 
 
 - `wm` -> `wm-core`, `wm-sys`, `wm-color`, `wm-display`, `wm-x11`; `wm-bench` -> `wm-sys`, `wm-x11`. Libraries depend on nothing.
 - `wm-portal` -> `wm-sys`, `shared-dbus`; planned: `shared-pipewire`, `shared-raster`, `shared-font`. `shared-pipewire` depends on nothing and forbids unsafe.
-- `shared-svg` -> `shared-raster`; `shared-icons` -> `shared-image`, `shared-svg`, `shared-raster`; `panel` -> `shared-icons` (themes are installed at runtime, never vendored).
+- `shared-svg` -> `shared-raster`; `shared-icons` -> `shared-image`, `shared-svg`, `shared-raster`, `shared-os`; `panel` -> `shared-icons` (themes are installed at runtime, never vendored).
 - `files` -> `files-core`, `files-ops`, `shared-config`, `shared-keymap`, `shared-raster`, `shared-font`, `shared-image`, `shared-dbus`, `wm-sys`; `files-ops` -> `files-core`, `shared-image`, `wm-sys`; `files-core` depends on nothing. Archives through the external `bsdtar` program. `panel` -> `shared-config` once it exists.
 - `shared-os` depends on nothing. Users: `wm-calibrate`, `wallpaper`, `panel-media`, `shared-font`, `wm-x11` (dev).
 - `shared-test` -> `wm-sys`; dev-dependency of tests, plus optional dependency of `shared-dbus` behind `test-support`.
