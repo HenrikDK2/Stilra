@@ -25,6 +25,7 @@ impl State {
         if self.first_buffer.is_some() {
             self.import_first_buffer(false);
         }
+
         let bounds = self.bounds();
         let s = &self.surfaces[index];
         let popup_rect = s.popup.as_ref().and_then(|_| self.popup_rect(s.id));
@@ -126,96 +127,14 @@ impl State {
                         || s.popup.is_some();
                     let dma = role && buf.data::<crate::handlers::linux_dmabuf::Image>().is_some();
                     let imported = dma && self.import_dma(index, &buf);
-                    if let Some(buffer) = buf.data::<Buffer>().filter(|_| role)
-                        && !self.import_shm(index, &buf, buffer, direct)
+
+                    if let Some(attachment) = lease.as_ref().filter(|_| role)
+                        && !self.import_shm(index, attachment, direct, retain)
                     {
                         return;
                     }
 
                     let s = &mut self.surfaces[index];
-
-                    if let Some(b) = buf.data::<Buffer>().filter(|_| role) {
-                        let w = b.w.min(self.w);
-                        let h = b.h.min(self.h);
-                        let new_image = !s.mapped
-                            || w != s.image_w
-                            || h != s.image_h
-                            || b.alpha != s.alpha
-                            || b.ten_bit != s.ten_bit;
-                        s.ten_bit = b.ten_bit;
-
-                        if new_image {
-                            if let Some(rect) = s.rect {
-                                self.dirty.add(rect)
-                            }
-
-                            s.damage.clear();
-                            s.damage.add(Rect::new(0, 0, w, h))
-                        }
-
-                        if !retain {
-                            let bytes = w as usize * h as usize * 4;
-
-                            if s.pixels.len() != bytes {
-                                s.pixels = PixelStorage::new(bytes)
-                            }
-
-                            s.solid_rows
-                                .resize(if b.alpha { h as usize } else { 0 }, None);
-                        }
-
-                        s.image_w = w;
-                        s.image_h = h;
-                        s.alpha = b.alpha;
-
-                        if retain {
-                            let last = b.offset + (h as usize - 1) * b.stride + w as usize * 4 - 1;
-
-                            if !b.map.copy_rows(last, 1, &mut [0], 1, 1, 1) {
-                                s.obj.post_error(0u32, "unreadable shm buffer");
-                                return;
-                            }
-
-                            let changed_buffer =
-                                s.held.as_ref().is_none_or(|frame| frame.buffer() != &buf);
-                            s.held = lease;
-                            s.hdr = None;
-
-                            if changed_buffer && s.damage.is_empty() {
-                                self.dirty.add(bounds);
-                            }
-                        }
-
-                        for r in s.damage.iter().filter(|_| !retain) {
-                            let r = r.clip(Rect::new(0, 0, w, h));
-
-                            if r.w == 0 || r.h == 0 {
-                                continue;
-                            }
-
-                            if let Some(image) = direct {
-                                if !b.import(image, r, &mut self.frame, self.w, &mut s.pixels) {
-                                    self.dirty.add(image.visible);
-                                    s.obj.post_error(0u32, "unreadable shm buffer");
-                                    return;
-                                }
-
-                                continue;
-                            }
-
-                            if !b.copy_damage(
-                                r,
-                                w as usize,
-                                new_image,
-                                &mut s.pixels,
-                                &mut s.solid_rows,
-                                &mut self.row_scratch,
-                            ) {
-                                s.obj.post_error(0u32, "unreadable shm buffer");
-                                return;
-                            }
-                        }
-                    }
 
                     if imported || (role && buf.data::<Buffer>().is_some()) {
                         let (w, h) = (s.image_w, s.image_h);

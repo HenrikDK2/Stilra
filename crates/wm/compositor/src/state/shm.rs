@@ -1,4 +1,5 @@
-use super::{Buffer, PixelStorage, Rect, State, WlBuffer};
+use super::{PixelStorage, Rect, State};
+use crate::render::direct::DirectPresent;
 use crate::render::visibility::FrameImage;
 use wayland_server::Resource;
 
@@ -6,10 +7,12 @@ impl State {
     pub(super) fn import_shm(
         &mut self,
         index: usize,
-        resource: &WlBuffer,
-        buffer: &Buffer,
+        attachment: &DirectPresent,
         direct: Option<FrameImage>,
+        retain: bool,
     ) -> bool {
+        let output = self.bounds();
+        let buffer = attachment.shm();
         let surface = &mut self.surfaces[index];
         let width = buffer.w.min(self.w);
         let height = buffer.h.min(self.h);
@@ -24,8 +27,36 @@ impl State {
             if let Some(rect) = surface.rect {
                 self.dirty.add(rect);
             }
+
             surface.damage.clear();
             surface.damage.add(bounds);
+        }
+
+        if retain {
+            let last =
+                buffer.offset + (height as usize - 1) * buffer.stride + width as usize * 4 - 1;
+
+            if !buffer.map.copy_rows(last, 1, &mut [0], 1, 1, 1) {
+                surface.obj.post_error(0u32, "unreadable shm buffer");
+                return false;
+            }
+
+            if surface
+                .held
+                .as_ref()
+                .is_none_or(|old| old.buffer() != attachment.buffer())
+                && surface.damage.is_empty()
+            {
+                self.dirty.add(output);
+            }
+
+            surface.held = Some(attachment.clone());
+            surface.hdr = None;
+            surface.image_w = width;
+            surface.image_h = height;
+            surface.alpha = buffer.alpha;
+            surface.ten_bit = buffer.ten_bit;
+            return true;
         }
 
         // Initial layout decides which pixels can go straight into the output frame.
@@ -39,11 +70,14 @@ impl State {
             && !self.hdr_active
             && self.banner.is_none();
         let image_bytes = width as usize * height as usize * 4;
+
         if !defer && direct.is_none() && surface.pixels.len() != image_bytes {
             surface.pixels = PixelStorage::new(image_bytes);
         }
+
         if buffer.alpha {
             let scratch_bytes = width as usize * height.min(16) as usize * 4;
+
             if self.row_scratch.len() < scratch_bytes {
                 self.row_scratch = PixelStorage::new(scratch_bytes);
             }
@@ -58,12 +92,13 @@ impl State {
         surface.ten_bit = buffer.ten_bit;
 
         if defer {
-            self.first_buffer = Some((surface.id, resource.clone()));
+            self.first_buffer = Some((surface.id, attachment.clone()));
             return true;
         }
 
         for damage in surface.damage.iter() {
             let damage = damage.clip(bounds);
+
             if damage.w == 0 || damage.h == 0 {
                 continue;
             }
@@ -80,14 +115,17 @@ impl State {
                     &mut self.row_scratch,
                 )
             };
+
             if !readable {
                 if let Some(image) = direct {
                     self.dirty.add(image.visible);
                 }
+
                 surface.obj.post_error(0u32, "unreadable shm buffer");
                 return false;
             }
         }
+
         true
     }
 }

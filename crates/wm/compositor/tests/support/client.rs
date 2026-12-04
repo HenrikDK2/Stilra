@@ -127,6 +127,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     effect_client::region(&comp, &surface, q);
     let mut role = None;
     let mut layer = None;
+
     if color == 255 || std::env::args().nth(2).as_deref() == Some("patch") {
         layer = Some(effect_client::setup_layer(&g, &surface, q)?);
     } else {

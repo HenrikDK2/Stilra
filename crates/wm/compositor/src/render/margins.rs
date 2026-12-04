@@ -23,10 +23,12 @@ impl FrameImage {
         if pixels.len() != self.margin_bytes() {
             return;
         }
+
         let local = self.local();
         let stride = self.buffer.w as usize * 4;
         let mut dense = PixelStorage::new(stride * self.buffer.h as usize);
         let mut packed = &pixels[..];
+
         for (y, row) in dense.chunks_exact_mut(stride).enumerate() {
             if (local.y..local.y + local.h).contains(&(y as i32)) {
                 let left = local.x as usize * 4;
@@ -37,6 +39,7 @@ impl FrameImage {
                 row.copy_from_slice(packed.split_off(..stride).unwrap());
             }
         }
+
         *pixels = dense;
     }
 
@@ -69,6 +72,7 @@ impl FrameImage {
         let stored_middle = if packed { 0 } else { middle };
 
         let output_stride = output_width as usize * 4;
+
         let output_start = if hit.w > 0 && hit.h > 0 {
             (self.buffer.y + hit.y) as usize * output_stride + (self.buffer.x + hit.x) as usize * 4
         } else {
@@ -85,6 +89,7 @@ impl FrameImage {
             let sides = margins.split_off_mut(..stride - omitted).unwrap();
             let (prefix, rest) = sides[shadow_x..].split_at_mut(before);
             let suffix = &mut rest[stored_middle..stored_middle + after];
+
             let destination = if middle == 0 {
                 &mut [][..]
             } else {

@@ -110,6 +110,7 @@ impl OutputColor {
 pub(crate) fn convert(s: &mut State) {
     if let Some(output) = &mut s.output_color {
         let width = s.w as usize;
+
         if output.scratch.len() > width
             && !(s.hdr_active
                 && s.surfaces.iter().any(|w| {
@@ -119,10 +120,12 @@ pub(crate) fn convert(s: &mut State) {
             output.scratch.truncate(width);
             output.scratch.shrink_to_fit();
         }
+
         if let Pixels::Pending(damage) = &mut output.pixels {
             for r in s.dirty.iter() {
                 damage.add(r);
             }
+
             return;
         }
     }

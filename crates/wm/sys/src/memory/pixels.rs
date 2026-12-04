@@ -29,6 +29,7 @@ impl PixelMemory {
                 0,
             )
         };
+
         if address.is_null() || address as isize == -1 {
             handle_alloc_error(layout);
         }
@@ -45,6 +46,7 @@ impl Deref for PixelMemory {
 
     fn deref(&self) -> &[u8] {
         let Some(map) = &self.0 else { return &[] };
+
         // SAFETY: the initialized mapping stays live for this borrow and is private to this owner.
         unsafe { std::slice::from_raw_parts(map.base as *const u8, map.len) }
     }
@@ -55,6 +57,7 @@ impl DerefMut for PixelMemory {
         let Some(map) = &mut self.0 else {
             return &mut [];
         };
+
         // SAFETY: the exclusive borrow covers this private writable mapping and its full extent.
         unsafe { std::slice::from_raw_parts_mut(map.base as *mut u8, map.len) }
     }

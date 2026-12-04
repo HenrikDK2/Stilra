@@ -33,14 +33,15 @@
 1 single-letter-api crates/wm/compositor/src/handlers/virtual_pointer.rs
 1 single-letter-api crates/wm/compositor/src/handlers/xwayland_shell.rs
 1 single-letter-api crates/wm/compositor/src/input/keymap.rs
-3 single-letter-api crates/wm/compositor/src/render.rs
+1 single-letter-api crates/wm/compositor/src/render.rs
 3 single-letter-api crates/wm/compositor/src/render/damage.rs
 3 single-letter-api crates/wm/compositor/src/render/fill.rs
 2 single-letter-api crates/wm/compositor/src/render/hdr_pixels.rs
-8 single-letter-api crates/wm/compositor/src/render/hdr_surface.rs
+6 single-letter-api crates/wm/compositor/src/render/hdr_surface.rs
 3 single-letter-api crates/wm/compositor/src/render/output_color.rs
 2 single-letter-api crates/wm/compositor/src/render/visibility.rs
 1 long-line crates/wm/compositor/src/spawn.rs
+6 body-spacing crates/wm/compositor/src/trace.rs
 1 long-line crates/wm/compositor/src/trace.rs
 1 single-letter-api crates/wm/compositor/src/xwayland/interactive.rs
 2 single-letter-api crates/wm/compositor/src/xwayland/keys.rs
@@ -144,4 +145,5 @@
 1 long-line scripts/gaps_flow.py
 1 long-line scripts/kms_hdr_flow.py
 2 long-line scripts/layout_flow.py
+41 body-spacing scripts/wallpaper_flow.py
 12 long-line scripts/wallpaper_flow.py

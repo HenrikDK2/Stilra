@@ -171,7 +171,7 @@ pub struct State {
     pub(crate) present_path: Option<crate::render::direct::PresentPath>,
     pub frame: PixelStorage,
     pub(crate) frame_image: Option<crate::render::visibility::FrameImage>,
-    pub(crate) first_buffer: Option<(u32, WlBuffer)>,
+    pub(crate) first_buffer: Option<(u32, crate::render::direct::DirectPresent)>,
     row_scratch: PixelStorage,
     pub dirty: Damage,
     pub notice: crate::notice::Notice,

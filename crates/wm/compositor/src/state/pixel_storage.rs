@@ -23,6 +23,7 @@ impl PixelStorage {
     /// Match the source page offset at the first visible output pixel.
     pub(crate) fn align_view(&mut self, destination: usize, source: usize) {
         let start = source.wrapping_sub(destination) % 4096;
+
         if start != self.region.start {
             let len = self.region.len();
             self.bytes.copy_within(self.region.clone(), start);

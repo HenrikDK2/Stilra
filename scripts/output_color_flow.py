@@ -14,6 +14,7 @@ def clipped_shm():
         client = s.process([HELPER, "0", "tiled-patch"], stdin=sp.PIPE, stderr=sp.PIPE)
         line(client.stderr, b"background ready")
         expected = bytearray(320 * 240 * 3)
+
         # Cross both clipped edges, then write wholly inside each hidden margin.
         for x, y, width, height, color in [
             (314, 234, 6, 6, 32),
@@ -23,6 +24,7 @@ def clipped_shm():
             client.stdin.write(f"{x} {y} {width} {height} {color}\n".encode())
             client.stdin.flush()
             line(client.stderr, b"patch shown")
+
             for row in range(y, y + height):
                 start = (row * 320 + x) * 3
                 expected[start : start + width * 3] = bytes([color]) * (width * 3)
@@ -35,6 +37,7 @@ def clipped_shm():
 
 def output_color():
     clipped_shm()
+
     for hdr in ("off", "on"):
         with session("--hdr", hdr, config="") as s:
             bg = s.process([HELPER, "0", "patch"], stdin=sp.PIPE, stderr=sp.PIPE)

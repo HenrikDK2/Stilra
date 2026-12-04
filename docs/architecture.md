@@ -90,7 +90,7 @@ pointer.rs     pointer focus and button delivery
 overlay.rs     config error panel and embedded overlay/font.rs glyphs
 gpu/           headless Vulkan selection, texture damage, scene batches and sync_file completion
 render.rs      composition, damage (latency-critical)
-render/        direct presentation and client buffer lifetime, frame-backed surface images, damage storage and visible background damage projection, HDR output conversion, surface path selection and pixel transforms
+render/        surface painting, staged shm imports, direct presentation and client buffer lifetime, frame-backed surface images, damage storage and visible background damage projection, HDR output conversion, surface path selection and pixel transforms
 effects/       surface effects, stack sampling, shared backdrop tiles, opaque image sampling and Gaussian filtering
 effects/cache/ cold wallpaper tile batches
 autostart.rs   schedule configured starts at readiness and reload
@@ -109,7 +109,7 @@ us.xkb         embedded US keymap
 
 `wm/sys/src/vk/` owns graphics pipelines, exportable attachments, persistent upload staging and command submission.
 
-`wm/sys/src/memory/scatter.rs` imports shm rows into visible and clipped spans. `memory/pixels.rs` owns anonymous compositor pixel storage.
+`wm/sys/src/memory/scatter.rs` imports shm rows into visible and clipped spans. `memory/blend.rs` blends ARGB rows. `memory/pixels.rs` owns private pixel storage. `memory/pixels.rs` owns anonymous compositor pixel storage.
 
 `wm/sys/src/opacity.rs` blends premultiplied surfaces with sampled backdrop rows (AVX2 and scalar).
 

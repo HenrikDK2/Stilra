@@ -246,6 +246,7 @@ pub(super) fn exercise(
     queue.roundtrip(s)?;
     eprintln!("dma replaced");
     std::io::stdin().read_exact(&mut go)?;
+
     if mode == "dma-pixels" {
         // Switch storage types without changing ARGB format or dimensions.
         let alpha_params = manager.create_params(q, ());
@@ -270,6 +271,7 @@ pub(super) fn exercise(
             s.surface.commit();
             queue.roundtrip(s)?;
         }
+
         eprintln!("shm patch shown");
         std::io::stdin().read_exact(&mut go)?;
     }

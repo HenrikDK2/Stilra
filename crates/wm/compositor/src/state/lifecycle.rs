@@ -207,8 +207,13 @@ impl State {
                 s.stack = 0;
             }
 
+            has_alpha |= s.obj.is_alive() && s.mapped && s.alpha;
             s.obj.is_alive()
         });
+
+        if !has_alpha && !self.row_scratch.is_empty() {
+            self.row_scratch = PixelStorage::default();
+        }
 
         if changed {
             self.arrange()
