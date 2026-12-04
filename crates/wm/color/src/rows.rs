@@ -1,11 +1,11 @@
 //! Row converters borrow a transform and allocate tables once at construction.
 //! Native u32 pixel words use DRM bit layout. X bits are written as zero.
-//! The specialized path folds decode, white scale and matrix coefficients into
-//! nine 256-entry tables. PQ quantization follows the sum in linear light.
-//! One table bin spans at most 1/1024 relative luminance (below 0.12 PQ10
-//! codes across ST 2084); rounding can change the output by one code.
+//! The specialized path combines decoded light with a 3×3 matrix before PQ quantization.
+//! One table bin spans at most 1/128 relative luminance (below one PQ10
+//! code across ST 2084); rounding can change the output by one code.
 //! HLG's OOTF, tone mapping and chroma compression couple RGB components.
 //! Baking those operations into a single lookup requires a 3D LUT.
+use crate::spans::convert_spans;
 use crate::{Rgb, Transfer, Transform, apply};
 
 /// ARGB channels are premultiplied in signal space. The opaque backdrop is
@@ -51,8 +51,13 @@ impl Table {
         self.values[i] + frac * (self.values[i + 1] - self.values[i])
     }
 }
+/// Decode, premultiplied decode, tone-map and encode tables, respectively.
+pub type HdrTables<'a> = (&'a [f32; 256], &'a [f32], &'a [f32], &'a [f32]);
+/// Returns the length of the converted prefix for a shared-primaries PQ transform.
+pub type HdrKernel = fn(&[u32], &mut [u32], HdrTables<'_>, Rgb, f32, Option<Rgb>) -> usize;
 pub struct Rows<'a> {
     t: &'a Transform,
+    kernel: Option<HdrKernel>,
     decode: [f32; 256],
     straight_decode: Vec<f32>,
     encode: Table,
@@ -67,6 +72,7 @@ impl Transform {
         };
         Rows {
             t: self,
+            kernel: None,
             straight_decode: (0..65536)
                 .map(|i| {
                     self.src
@@ -92,26 +98,36 @@ impl Transform {
         {
             return None;
         }
-        let contributions = std::array::from_fn(|c| {
-            std::array::from_fn(|i| {
-                let v = self.src.decode(i as f32 / 255.);
-                self.matrix.map(|r| r[c] * v)
-            })
-        });
-        let last = (self.src.white.to_bits() >> SHIFT).max(BASE) + 2;
-        let codes = (BASE..=last)
+        let decode = std::array::from_fn(|i| self.src.decode(i as f32 / 255.));
+        let last = (self.src.white.to_bits() >> CODE_SHIFT).max(CODE_BASE) + 2;
+        let codes = (CODE_BASE..=last)
             .map(|b| {
-                let midpoint = f32::from_bits((b << SHIFT) + (1 << (SHIFT - 1)));
-                (self.dst.encode(midpoint) * 1023.).round() as u16
+                let midpoint = f32::from_bits((b << CODE_SHIFT) + (1 << (CODE_SHIFT - 1)));
+                (self.dst.encode(midpoint) * 1023.).round() as i32
             })
             .collect();
         Some(SdrPqRows {
-            contributions,
+            contributions: std::array::from_fn(|c| decode.map(|v| self.matrix.map(|r| r[c] * v))),
+            decode,
+            matrix: self.matrix,
+            kernel: None,
             codes,
         })
     }
 }
 impl Rows<'_> {
+    pub fn with_kernel(mut self, kernel: HdrKernel) -> Self {
+        if self.t.src.kind == Transfer::Pq
+            && self.t.dst.kind == Transfer::Pq
+            && self.t.matrix == crate::ID
+            && self.t.tone.is_some()
+            && self.t.dst.y.iter().all(|w| *w >= 0.)
+        {
+            self.kernel = Some(kernel);
+        }
+        self
+    }
+
     fn pixel(&self, pixel: u32, input: Input) -> Rgb {
         let t = self.t;
         let c = channels(pixel);
@@ -150,9 +166,35 @@ impl Rows<'_> {
     }
     pub fn xrgb2101010(&self, src: &[u32], dst: &mut [u32], input: Input) {
         assert_eq!(src.len(), dst.len());
-        for (&p, d) in src.iter().zip(dst) {
-            *d = pack(self.pixel(p, input).map(|v| (v * 1023.).round() as u32));
-        }
+        convert_spans(
+            src,
+            dst,
+            |p| pack(self.pixel(p, input).map(|v| (v * 1023.).round() as u32)),
+            |src, dst| {
+                let done = match (self.kernel, &self.tone) {
+                    (Some(f), Some(tone)) => f(
+                        src,
+                        dst,
+                        (
+                            &self.decode,
+                            &self.straight_decode,
+                            &tone.values,
+                            &self.encode.values,
+                        ),
+                        self.t.dst.y,
+                        self.t.dst.peak,
+                        match input {
+                            Input::Xrgb => None,
+                            Input::ArgbOver(back) => Some(back),
+                        },
+                    ),
+                    _ => 0,
+                };
+                for (&p, d) in src[done..].iter().zip(&mut dst[done..]) {
+                    *d = pack(self.pixel(p, input).map(|v| (v * 1023.).round() as u32));
+                }
+            },
+        );
     }
     pub fn rgb16(&self, src: &[u32], dst: &mut [[u16; 3]], input: Input) {
         assert_eq!(src.len(), dst.len());
@@ -161,45 +203,45 @@ impl Rows<'_> {
         }
     }
 }
+const CODE_SHIFT: u32 = 16;
+const CODE_BASE: u32 = (127 - 32) << 7;
 pub struct SdrPqRows {
     contributions: [[Rgb; 256]; 3],
-    codes: Vec<u16>,
+    decode: [f32; 256],
+    matrix: [Rgb; 3],
+    codes: Vec<i32>,
+    kernel: Option<SdrKernel>,
 }
-/// One packed XRGB2101010 word per RGB888 input (64 MiB).
-pub struct SdrPqLut {
-    pixels: Box<[u32]>,
-}
-impl SdrPqLut {
-    /// Convert opaque SDR pixels, ignoring the high input byte.
-    pub fn xrgb2101010(&self, src: &[u32], dst: &mut [u32]) {
-        assert_eq!(src.len(), dst.len());
-        for (&pixel, out) in src.iter().zip(dst) {
-            *out = self.pixels[(pixel & 0x00ff_ffff) as usize];
-        }
-    }
-}
+/// Returns the length of the converted prefix.
+pub type SdrKernel = fn(&[u32], &mut [u32], &[f32; 256], &[Rgb; 3], &[i32]) -> usize;
 impl SdrPqRows {
-    /// Precompute one lookup per pixel. Cache per output transform, outside the render loop.
-    pub fn packed_lut(&self) -> SdrPqLut {
-        let pixels = (0..1 << 24).map(|p| self.packed(p)).collect();
-        SdrPqLut { pixels }
+    pub fn with_kernel(mut self, kernel: SdrKernel) -> Self {
+        self.kernel = Some(kernel);
+        self
     }
     pub fn xrgb2101010(&self, src: &[u32], dst: &mut [u32]) {
         assert_eq!(src.len(), dst.len());
-        for (&p, d) in src.iter().zip(dst) {
-            *d = self.packed(p);
-        }
+        convert_spans(
+            src,
+            dst,
+            |p| self.packed(p),
+            |src, dst| {
+                let done = self
+                    .kernel
+                    .map_or(0, |f| f(src, dst, &self.decode, &self.matrix, &self.codes));
+                for (&p, d) in src[done..].iter().zip(&mut dst[done..]) {
+                    *d = self.packed(p);
+                }
+            },
+        );
     }
     fn packed(&self, p: u32) -> u32 {
         let [r, g, b] = channels(p);
-        let [rv, gv, bv] = [
-            self.contributions[0][r],
-            self.contributions[1][g],
-            self.contributions[2][b],
-        ];
-        pack(std::array::from_fn(|i| {
-            let v = rv[i] + gv[i] + bv[i];
-            let index = (v.to_bits() >> SHIFT).saturating_sub(BASE);
+        let rgb: Rgb = std::array::from_fn(|c| {
+            self.contributions[0][r][c] + self.contributions[1][g][c] + self.contributions[2][b][c]
+        });
+        pack(rgb.map(|v| {
+            let index = (v.to_bits() >> CODE_SHIFT).saturating_sub(CODE_BASE);
             self.codes[index as usize] as u32
         }))
     }

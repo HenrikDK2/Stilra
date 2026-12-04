@@ -41,8 +41,31 @@ fn display_patches() {
     transform
         .sdr_pq_rows()
         .unwrap()
+        .with_kernel(wm_sys::color::sdr)
         .xrgb2101010(&patches, &mut out);
     assert_eq!(out.map(channels), expected);
+    let mut pixels: Vec<_> = (0u32..8193).map(|i| i.wrapping_mul(2654435761)).collect();
+    pixels[0..256].fill(0xff224466);
+    pixels[512..896].fill(0x80204060);
+    pixels[710] ^= 1;
+    let mut scalar = vec![0; pixels.len()];
+    let mut simd = scalar.clone();
+    transform
+        .sdr_pq_rows()
+        .unwrap()
+        .xrgb2101010(&pixels, &mut scalar);
+    transform
+        .sdr_pq_rows()
+        .unwrap()
+        .with_kernel(wm_sys::color::sdr)
+        .xrgb2101010(&pixels, &mut simd);
+    assert_eq!(scalar, simd);
+    let single = transform.sdr_pq_rows().unwrap();
+    for (p, value) in pixels.iter().zip(&simd) {
+        let mut expected = [0];
+        single.xrgb2101010(std::slice::from_ref(p), &mut expected);
+        assert_eq!(*value, expected[0]);
+    }
     let rows = transform.rows();
     rows.xrgb2101010(&patches, &mut out, Input::ArgbOver([0.; 3]));
     assert_eq!(out.map(channels), expected);
@@ -60,6 +83,22 @@ fn display_patches() {
     assert_eq!(channels(codes[255]), [712; 3]);
     assert!(channels(codes[180])[0] < 712 && channels(codes[180])[0] > 685);
 
+    let fast = tone.rows().with_kernel(wm_sys::color_hdr::hdr);
+    let reference = tone.rows();
+    for input in [Input::Xrgb, Input::ArgbOver([0., 50., 600.])] {
+        fast.xrgb2101010(&pixels, &mut simd, input);
+        reference.xrgb2101010(&pixels, &mut scalar, input);
+        for (&a, &b) in simd.iter().zip(&scalar) {
+            assert!(
+                channels(a)
+                    .into_iter()
+                    .zip(channels(b))
+                    .all(|(x, y)| x.abs_diff(y) <= 1),
+                "{a:x} {b:x}"
+            );
+        }
+    }
+
     let identity = Transform::new(&source, &source, Options::default());
     let signal = [0.101234, 0.423456, 0.745678];
     assert!(identity.is_identity());
@@ -74,20 +113,20 @@ fn frame_cost() {
     let dst = pq(600.);
     let sdr = Transform::new(&ColorDescription::default(), &dst, Options::default());
     let compact = sdr.sdr_pq_rows().unwrap();
-    let lut = compact.packed_lut();
+    let compact = compact.with_kernel(wm_sys::color::sdr);
     let source = hdr();
     let tone = Transform::new(&source, &dst, Options::default());
-    let rows = tone.rows();
-    let frame: Vec<_> = (0u32..5120 * 1440)
+    let rows = tone.rows().with_kernel(wm_sys::color_hdr::hdr);
+    let mut frame: Vec<_> = (0u32..5120 * 1440)
         .map(|i| i.wrapping_mul(2654435761))
         .collect();
     let mut out = vec![0; frame.len()];
     let patches = [0xff00_0000, 0xffff_ffff, 0xffff_0000];
     let mut check = [0; 3];
-    lut.xrgb2101010(&patches, &mut check);
+    compact.xrgb2101010(&patches, &mut check);
     assert_eq!(check.map(channels), [[0; 3], [594; 3], [545, 335, 225]]);
 
-    let mut measure = |label, convert: &dyn Fn(&[u32], &mut [u32])| {
+    let mut measure = |label, frame: &[u32], convert: &dyn Fn(&[u32], &mut [u32])| {
         let mut times = [0.; 5];
         for ms in &mut times {
             let start = Instant::now();
@@ -109,7 +148,30 @@ fn frame_cost() {
             ms * 1e6 / frame.len() as f64
         );
     };
-    measure("SDR packed LUT", &|s, d| lut.xrgb2101010(s, d));
-    measure("SDR factored LUT", &|s, d| compact.xrgb2101010(s, d));
-    measure("HDR tone map", &|s, d| rows.xrgb2101010(s, d, Input::Xrgb));
+    measure("SDR factored LUT", &frame, &|s, d| {
+        compact.xrgb2101010(s, d)
+    });
+    measure("HDR tone map", &frame, &|s, d| {
+        rows.xrgb2101010(s, d, Input::Xrgb)
+    });
+    let alpha = Input::ArgbOver([0., 50., 600.]);
+    for pixel in &mut frame {
+        let a = *pixel >> 24;
+        let [r, g, b] = [16, 8, 0].map(|shift| ((*pixel >> shift) & 255u32) * a / 255);
+        *pixel = (a << 24) | (r << 16) | (g << 8) | b;
+    }
+    let scalar = tone.rows();
+    measure("HDR ARGB-over scalar", &frame, &|s, d| {
+        scalar.xrgb2101010(s, d, alpha)
+    });
+    measure("HDR ARGB-over", &frame, &|s, d| {
+        rows.xrgb2101010(s, d, alpha)
+    });
+    for (i, row) in frame.chunks_mut(5120).enumerate() {
+        row.fill(0x80402000 | (i as u32 & 127));
+    }
+    measure("SDR flat rows", &frame, &|s, d| compact.xrgb2101010(s, d));
+    measure("HDR ARGB-over flat rows", &frame, &|s, d| {
+        rows.xrgb2101010(s, d, alpha)
+    });
 }
