@@ -24,7 +24,7 @@ if __name__ == "__main__":
 
     flows = {f.__name__.replace("_", "-"): f for f in (
         autostart, bench, calibrate, clipboard, color_management, global_keys, invalid, layout, layouts,
-        overrides, hdr_surfaces, output_color, pace, popup, reopen, signals, subsurface, terminals,
+        overrides, hdr_surfaces, output_color, pixel_panic, pixel_pool, pace, popup, reopen, signals, subsurface, terminals,
     )}
     flows.update({
         "kms-hdr": lambda: kms_hdr_flow.run(BIN/"wm"),
