@@ -180,7 +180,7 @@ pub(super) fn opaque_image(s: &Surface, image: Rect) -> bool {
 /// The visible rectangle lives in the output frame. Clipped margins remain in the shadow.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct FrameImage {
-    pub(super) id: u32,
+    pub(crate) id: u32,
     pub(crate) buffer: Rect,
     pub(crate) visible: Rect,
 }

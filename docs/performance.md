@@ -38,6 +38,7 @@ Read before designing or optimizing anything on a hot path: input, protocol disp
 - Write bulk pixels into shared memory through a mapping, not positioned writes to its file (capture full frame, 1080p 1.01 vs 0.10 ms, 5120x1440 13.0 vs 1.0 ms, [S1 capture bench](benchmarks/README.md)).
 - Check paced tail latency as well as transfer time. Batching short pitch gaps improved 5120x1440 video import p99 from 4.16 to 3.48 ms, but paced p99 rose from 8.83 to 9.13 ms (a1e3204). Skipping padding and pinning destination pages gave 8.80 ms against an 8.82 ms baseline across seven alternating pairs.
 - Never read GPU memory with the CPU (ADR 0003).
+- Side consumers (capture, readback) read data where the hot path already put it; never make the hot path write a second copy for them. Disabling frame-image import for a captured window cost display compose 0.2 -> 278 µs at 5120x1440; reading the frame span instead: 0.3 µs (`just bench capture`).
 
 ## Hold less memory
 

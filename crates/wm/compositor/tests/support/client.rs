@@ -63,6 +63,7 @@ mod presentation_client;
 mod screencopy_client;
 mod share_client;
 mod subsurface_client;
+mod window_client;
 #[expect(
     clippy::too_many_lines,
     clippy::similar_names,
@@ -85,6 +86,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     if mode.starts_with("foreign-") {
         return foreign_client::run(&mode);
+    }
+
+    if mode == "shared-window" {
+        return window_client::run();
     }
 
     if mode == "panel" {

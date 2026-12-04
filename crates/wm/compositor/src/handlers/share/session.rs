@@ -188,6 +188,7 @@ fn protocol_reason(reason: StopReason) -> Reason {
         StopReason::Client => Reason::Client,
         StopReason::User => Reason::User,
         StopReason::Version => Reason::Version,
+        StopReason::SourceGone => Reason::SourceGone,
         StopReason::Error => Reason::Error,
     }
 }

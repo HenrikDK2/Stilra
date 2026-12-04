@@ -42,6 +42,8 @@ pub(crate) struct Session {
     pub(crate) format: Option<Kind>,
     /// The owner is gone; the session ends with its pending frame.
     pub(crate) detached: bool,
+    /// Toplevel source state; `None` for output sessions.
+    pub(crate) window: Option<Box<super::window::Window>>,
 }
 
 impl Session {
@@ -55,6 +57,7 @@ impl Session {
             seq: 0,
             format: None,
             detached: false,
+            window: None,
         }
     }
 
