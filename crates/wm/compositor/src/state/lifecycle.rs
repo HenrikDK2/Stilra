@@ -15,6 +15,7 @@ impl State {
             map_generation: 0,
             color: None,
             representation: None,
+            held: None,
             has_committed_buffer: false,
             xclient,
             xwindow: None,
@@ -141,6 +142,7 @@ impl State {
                 s.image_w = 0;
                 s.image_h = 0;
                 s.hdr = None;
+                s.held = None;
                 s.pixels = PixelStorage::default();
                 s.solid_rows = Vec::new();
                 s.popup = None;

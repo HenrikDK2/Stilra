@@ -47,6 +47,7 @@ struct Client {
         wl_surface::WlSurface,
         wl_buffer::WlBuffer,
     )>,
+    busy: Vec<wl_buffer::WlBuffer>,
     done: bool,
     presentation_tag: u8,
 }
@@ -88,7 +89,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let data_device = dm.get_data_device(&seat, q, ());
     let source = dm.create_data_source(q, ());
     source.offer("text/plain".into());
-    let mut file = effect_client::shm_file()?;
+    let mut file = effect_client::pool_file()?;
     file.write_all(&vec![color; 320 * 240 * 4])?;
     let pool = shm.create_pool(file.as_fd(), 320 * 240 * 4, q, ());
     let format = effect_client::buffer_format(&file)?;
@@ -162,6 +163,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         offer: None,
         serial: 0,
         popup: None,
+        busy: Vec::new(),
         done: false,
         presentation_tag: 0,
     };
@@ -186,7 +188,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
     }
     if effect_client::patch_mode() {
-        return effect_client::patches(&mut s, &mut queue, &file);
+        return effect_client::patches(&mut s, &mut queue, &file, &pool);
     }
     if std::env::args().nth(2).as_deref() == Some("dialog") {
         let (base, _, parent) = role.as_ref().unwrap();

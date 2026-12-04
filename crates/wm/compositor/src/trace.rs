@@ -8,6 +8,7 @@ pub enum Event {
     Dmabuf(u32, [u8; 4], u64, std::sync::Arc<str>, bool),
     HdrSurface(u32, &'static str),
     OutputColor(u16),
+    Present(crate::render::direct::PresentPath),
     ColorRepresentation(crate::handlers::color_representation::RepresentationChange),
     Color(crate::handlers::color_management::ColorChange),
     Float(u32, bool),
@@ -57,6 +58,17 @@ impl Trace {
                         std::str::from_utf8(fmt).unwrap(),
                         if *cpu { "cpu" } else { "gpu-needed" }
                     )?,
+                    Event::Present(path) => {
+                        use crate::render::direct::PresentPath::*;
+                        writeln!(
+                            out,
+                            "{ns} present path={}",
+                            match path {
+                                Direct | DirectCopy => "direct",
+                                Compose => "compose",
+                            }
+                        )?
+                    }
                     Event::OutputColor(n) => {
                         writeln!(out, "{ns} output-color hdr=on tf=pq white={n}")?
                     }

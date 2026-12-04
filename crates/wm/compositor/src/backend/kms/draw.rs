@@ -52,7 +52,15 @@ impl Session<'_> {
                 return Ok(());
             }
         }
-        if s.output_color.is_none() {
+        use crate::render::direct::PresentPath;
+        let allow = self.cursor_plane.is_some() && self.buffers[self.next].matches_output(s);
+        s.direct_target = if allow {
+            |_| PresentPath::DirectCopy
+        } else {
+            |_| PresentPath::Compose
+        };
+        s.prepare_present();
+        if s.presented.is_some() || s.output_color.is_none() {
             for r in s.dirty.iter() {
                 for b in &mut self.buffers {
                     b.damage.add(r)
@@ -157,8 +165,13 @@ impl Session<'_> {
             req.set(p.id, &p.crtc, 0)?;
             self.initial.set(p.id, &p.fb, 0)?;
             self.initial.set(p.id, &p.crtc, 0)?;
+            s.direct_target = |_| PresentPath::Compose;
+            s.prepare_present();
+            s.compose();
+            b.damage.add(s.bounds());
             b.paint(s, Some(self.cursor))?;
             commit(req)?;
+            self.buffers[self.next ^ 1].damage.add(s.bounds());
         }
         let previously_enabled = std::mem::replace(&mut self.enabled, enabled);
         if self.modeset {

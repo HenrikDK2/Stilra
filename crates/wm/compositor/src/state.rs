@@ -43,6 +43,7 @@ use wm_core::{
 )]
 pub struct Surface {
     pub(crate) dma: crate::handlers::linux_dmabuf::fence::Pending,
+    pub(crate) held: Option<crate::render::direct::DirectPresent>,
     pub has_committed_buffer: bool,
     pub representation: Option<Box<crate::handlers::color_representation::RepresentationState>>,
     pub color: Option<Box<crate::handlers::color_management::SurfaceColor>>,
@@ -155,6 +156,9 @@ pub struct State {
     pub pixel_pool: Option<wm_sys::pool::Pool>,
     pub output_color: Option<Box<crate::render::output_color::OutputColor>>,
     pub gpu: Option<crate::gpu::Renderer>,
+    pub(crate) presented: Option<crate::render::direct::DirectPresent>,
+    pub(crate) direct_target: fn(&Buffer) -> crate::render::direct::PresentPath,
+    pub(crate) present_path: Option<crate::render::direct::PresentPath>,
     pub frame: PixelStorage,
     pub(crate) frame_image: Option<crate::render::visibility::FrameImage>,
     row_scratch: PixelStorage,
@@ -228,6 +232,9 @@ impl State {
             output_color: None,
             hdr_active: false,
             gpu: None,
+            presented: None,
+            direct_target: |_| crate::render::direct::PresentPath::Direct,
+            present_path: None,
             frame_image: None,
             frame: PixelStorage::new(w as usize * h as usize * 4),
             dirty,

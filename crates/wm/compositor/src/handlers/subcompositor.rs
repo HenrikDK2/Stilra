@@ -12,6 +12,7 @@ pub struct Subsurface {
     cached: bool,
     opaque: Option<crate::effects::Region>,
     buffer: Option<Option<wl_buffer::WlBuffer>>,
+    lease: Option<crate::render::direct::DirectPresent>,
     damage: Damage,
     callbacks: usize,
 }
@@ -52,6 +53,7 @@ requests!(
                     cached: false,
                     opaque: None,
                     buffer: None,
+                    lease: None,
                     damage,
                     callbacks: 0,
                 }));
@@ -114,12 +116,11 @@ impl State {
             return;
         }
         if let Some(sub) = s.sub.as_mut() {
-            if let Some(buffer) = s.pending.take()
-                && let Some(Some(old)) = sub.buffer.replace(buffer.clone())
-                && Some(&old) != buffer.as_ref()
-                && old.is_alive()
-            {
-                old.release()
+            if let Some(buffer) = s.pending.take() {
+                sub.lease = buffer
+                    .as_ref()
+                    .and_then(crate::render::direct::DirectPresent::from_resource);
+                sub.buffer = Some(buffer);
             }
             for r in s.damage.iter() {
                 sub.damage.add(r)
@@ -157,7 +158,9 @@ impl State {
         std::mem::swap(&mut s.pending_opaque, &mut sub.opaque);
         std::mem::swap(&mut s.pending, &mut sub.buffer);
         std::mem::swap(&mut s.damage, &mut sub.damage);
+        let lease = sub.lease.take();
         let applied = self.commit_now(obj, Some(callbacks));
+        drop(lease);
         if let Some(s) = self.surface_mut(obj)
             && let Some(sub) = s.sub.as_mut()
         {

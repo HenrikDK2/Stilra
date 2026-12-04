@@ -164,6 +164,7 @@ pub fn initial_frame(state: &mut State, poll: &Poll) -> Result<()> {
     if state.gpu.is_some() {
         state.headless_compose(poll, false)?;
     } else {
+        state.prepare_present();
         state.compose();
     }
     Ok(())

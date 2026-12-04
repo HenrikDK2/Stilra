@@ -22,6 +22,7 @@ pub struct HostEvents {
     pub position: (f64, f64),
     configured: bool,
     paced: bool,
+    displayed: Option<crate::render::direct::DirectPresent>,
     busy: [bool; 2],
     keyboard: Option<wl_keyboard::WlKeyboard>,
     pointer: Option<wl_pointer::WlPointer>,
@@ -39,10 +40,14 @@ pub struct Nested {
     queue: EventQueue<State>,
     surface: wl_surface::WlSurface,
     slots: [Slot; 2],
+    shm: wl_shm::WlShm,
 }
 
+mod shared;
+use shared::shared_buffer;
 impl Nested {
     pub fn connect(s: &mut State) -> Result<Self> {
+        s.direct_target = shared::present_path;
         let conn = Connection::connect_to_env()?;
         let (g, mut queue) = registry_queue_init::<State>(&conn)?;
         let q = &queue.handle();
@@ -59,7 +64,7 @@ impl Nested {
         top.set_max_size(s.w, s.h);
         surface.commit();
         let slot = |i: usize| -> io::Result<Slot> {
-            let (memory, file) = wm_sys::memory::OutputMemory::new(s.frame.len())?;
+            let (memory, file) = wm_sys::memory::OutputMemory::wayland_pool(s.frame.len())?;
             let pool = shm.create_pool(file.as_fd(), s.frame.len() as i32, q, ());
             let buffer = pool.create_buffer(0, s.w, s.h, s.w * 4, wl_shm::Format::Xrgb8888, q, i);
             pool.destroy();
@@ -80,12 +85,19 @@ impl Nested {
             queue,
             surface,
             slots,
+            shm,
         })
     }
 
     pub fn dispatch(&mut self, s: &mut State) -> Result<()> {
         if let Some(read) = self.queue.prepare_read() {
-            read.read()?;
+            match read.read() {
+                Err(wayland_client::backend::WaylandError::Io(e))
+                    if e.kind() == io::ErrorKind::WouldBlock => {}
+                result => {
+                    result?;
+                }
+            }
         }
         self.queue.dispatch_pending(s)?;
         Ok(())
@@ -98,6 +110,7 @@ impl Nested {
         let Some(i) = s.host.busy.iter().position(|v| !*v) else {
             return Ok(());
         };
+        s.prepare_present();
         for r in s.dirty.iter() {
             self.surface.damage(r.x, r.y, r.w, r.h);
             for slot in &mut self.slots {
@@ -114,28 +127,33 @@ impl Nested {
             }
             return Ok(());
         }
-        let slot = &mut self.slots[i];
-        for r in slot.dirty.iter() {
-            let r = r.clip(s.bounds());
-            if r.w == s.w {
-                let a = (r.y * s.w * 4) as usize;
-                let end = a + (r.h * s.w * 4) as usize;
-                slot.memory.copy(a, &s.frame[a..end])?;
-            } else if r.w > 0 {
-                for y in r.y..r.y + r.h {
-                    let a = ((y * s.w + r.x) * 4) as usize;
-                    slot.memory.copy(a, &s.frame[a..a + r.w as usize * 4])?
+        if let Some(frame) = &s.presented {
+            let buffer = shared_buffer(&self.shm, &self.queue.handle(), frame);
+            self.surface.attach(Some(&buffer), 0, 0);
+        } else {
+            let slot = &mut self.slots[i];
+            for r in slot.dirty.iter() {
+                let r = r.clip(s.bounds());
+                if r.w == s.w {
+                    let a = (r.y * s.w * 4) as usize;
+                    let end = a + (r.h * s.w * 4) as usize;
+                    slot.memory.copy(a, &s.frame[a..end])?;
+                } else if r.w > 0 {
+                    for y in r.y..r.y + r.h {
+                        let a = ((y * s.w + r.x) * 4) as usize;
+                        slot.memory.copy(a, &s.frame[a..a + r.w as usize * 4])?
+                    }
                 }
             }
+            slot.dirty.clear();
+            self.surface.attach(Some(&slot.buffer), 0, 0);
+            s.host.busy[i] = true;
         }
-        slot.dirty.clear();
-        self.surface.attach(Some(&slot.buffer), 0, 0);
         s.seq += 1;
         s.submit_feedback();
         s.dma_release.submit();
         self.surface.frame(&self.queue.handle(), s.seq);
         self.surface.commit();
-        s.host.busy[i] = true;
         s.host.paced = true;
         s.trace.push(Event::Number("frame", s.seq));
         self.conn.flush()?;
@@ -172,6 +190,7 @@ events!(wl_buffer::WlBuffer, usize, |s, _o, _e, i, _q| {
     s.host.busy[*i] = false
 });
 events!(wl_callback::WlCallback, u64, |s, _o, _e, seq, _q| {
+    s.host.displayed = s.presented.clone();
     s.host.paced = false;
     s.finish_dma_release();
     s.callbacks(None);

@@ -45,7 +45,7 @@ def launch(s, binary, line, *args):
             p.kill()
         p.wait()
     s.stack.callback(stop)
-    line(p.stderr, rb"wl_buffer.*release")
+    line(p.stderr, rb"wl_surface.*\.enter")
     return p
 
 
@@ -72,14 +72,14 @@ def configured(session, wm, line):
                 staged.write_text(text)
                 os.replace(staged, path)
                 line(s.wm.stderr, b"config ok$")
-            line(s.wm.stderr, rb"wl_buffer.*release")
+            line(s.wm.stderr, rb"wl_surface.*\.enter")
             pid, = child()
             s.client(40)
             s.pixels((0,0,bytes.fromhex("ff8800")), (160,120,40))
             save(layout+block)
             assert child() == [pid]
             save(layout+block.replace("fill", "center"))
-            line(s.wm.stderr, rb"wl_buffer.*release")
+            line(s.wm.stderr, rb"wl_surface.*\.enter")
             s.pixels((0,0,bytes.fromhex("010203")), (160,120,40))
             s.send("Super+2")
             s.pixels((159,119,bytes.fromhex("ff8800")), (160,120,bytes.fromhex("010203")))
@@ -90,9 +90,9 @@ def configured(session, wm, line):
                 stderr.write(b"[wallpaper]")
             save(layout)
             save(layout+block)
-            line(s.wm.stderr, rb"wl_buffer.*release")
+            line(s.wm.stderr, rb"wl_surface.*\.enter")
             os.kill(int(child()[0]), signal.SIGKILL)
-            line(s.wm.stderr, rb"wl_buffer.*release")
+            line(s.wm.stderr, rb"wl_surface.*\.enter")
             os.kill(int(child()[0]), signal.SIGKILL)
             line(s.wm.stderr, b"Wallpaper failed:")
             assert child() == []
@@ -207,7 +207,7 @@ def formats(session, binary, line):
             for event in proc.stderr:
                 if event.startswith(b"wallpaper:"):
                     errors.append(event)
-                if b"wl_buffer" in event and b"release" in event:
+                if b"wl_surface" in event and b".enter" in event:
                     break
             assert len(errors)==9 and len(set(errors))==9, errors
             s.pixels((0,0,255))

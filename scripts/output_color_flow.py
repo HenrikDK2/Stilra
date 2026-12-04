@@ -14,7 +14,13 @@ def output_color():
         with session("--hdr", hdr, config="") as s:
             bg = s.process([HELPER, "0", "patch"], stdin=sp.PIPE, stderr=sp.PIPE)
             line(bg.stderr, b"background ready")
+            def check_held():
+                bg.stdin.write(b"check-held\n")
+                bg.stdin.flush()
+                line(bg.stderr, b"current held, previous released")
+
             if hdr == "off":
+                check_held()
                 bg.stdin.write(b"0 0 320 240 0\n")
                 bg.stdin.flush()
                 line(bg.stderr, b"patch shown")
@@ -26,6 +32,7 @@ def output_color():
                 return dump_frame(s.fd, s.path / "frame")
 
             if hdr == "off":
+                check_held()
                 pixels = bytearray(320 * 240 * 3)
                 for y in (21, 22):
                     at = (320 * y + 17) * 3
@@ -38,14 +45,11 @@ def output_color():
                     if f"/shm-{bg.pid} " in os.readlink(p)
                 )
                 with open(fd, "r+b", buffering=0) as backing:
-                    backing.write(bytes([127]) * (320 * 240 * 4))
                     cover = s.client(80, "fixed")
                     s.pixels((160, 120, 80))
+                    backing.write(bytes([127]) * (320 * 240 * 4))
                     cover.kill()
                     cover.wait()
-                    bg.stdin.write(b"0 0 1 1 0\n")
-                    bg.stdin.flush()
-                    line(bg.stderr, b"patch shown")
                     assert frame() == b"P6\n320 240\n255\n" + pixels
                 # Re-enter the direct path, truncate, then import a row past EOF.
                 bg.stdin.write(b"0 0 320 240 0\n")
@@ -57,7 +61,10 @@ def output_color():
                 bg.stdin.flush()
                 line(bg.stderr, b"unreadable shm buffer")
                 assert bg.wait() != 0
-                assert all(row[0] != "output-color" for row in s.finish())
+                events = s.finish()
+                paths = [row[1] for row in events if row[0] == "present" and row[1].startswith("path=")]
+                assert ["path=direct", "path=compose", "path=direct"] == paths[1:4], paths
+                assert all(row[0] != "output-color" for row in events)
                 continue
 
             def check(white):

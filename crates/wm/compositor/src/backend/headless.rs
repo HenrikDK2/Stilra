@@ -8,7 +8,34 @@ pub fn dump(path: &Path, s: &mut crate::state::State) -> io::Result<()> {
     let tmp = path.with_added_extension("tmp");
     let mut out = BufWriter::new(File::create(&tmp)?);
     let (w, h) = (s.w, s.h);
-    if let Some(color) = &s.output_color {
+    if let Some(frame) = &s.presented {
+        let b = frame.buffer();
+        let mut row = vec![0; w as usize * 4];
+        writeln!(out, "P6\n{w} {h}\n{}", if b.ten_bit { 1023 } else { 255 })?;
+        let mut readable = true;
+        for y in 0..h as usize {
+            let width = row.len();
+            if readable
+                && !b
+                    .map
+                    .copy_rows(b.offset + y * b.stride, width, &mut row, width, width, 1)
+            {
+                frame.fault();
+                readable = false;
+                row.fill(0);
+            }
+            for p in row.as_chunks::<4>().0 {
+                if b.ten_bit {
+                    let word = u32::from_ne_bytes(*p);
+                    for shift in [20, 10, 0] {
+                        out.write_all(&(((word >> shift) & 1023) as u16).to_be_bytes())?;
+                    }
+                } else {
+                    out.write_all(&[p[2], p[1], p[0]])?;
+                }
+            }
+        }
+    } else if let Some(color) = &s.output_color {
         write!(out, "P6\n{w} {h}\n1023\n")?;
         for &pixel in &color.pixels {
             for shift in [20, 10, 0] {
@@ -50,6 +77,7 @@ pub fn compose(s: &mut crate::state::State, measure: bool) {
     if measure {
         s.backdrop.build_ns = 0;
     }
+    s.prepare_present();
     let changed = s.compose();
     s.dma_release.submit();
     s.finish_dma_release();

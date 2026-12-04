@@ -22,14 +22,21 @@ impl State {
         let bounds = self.bounds();
         let s = &self.surfaces[index];
         let popup_rect = s.popup.as_ref().and_then(|_| self.popup_rect(s.id));
-        let direct = self.commit_frame_image(index);
         let s = &mut self.surfaces[index];
-        crate::render::hdr_surface::begin(s);
         s.apply_representation(&mut self.trace);
         s.apply_color(&mut self.trace);
         if let Some(region) = s.pending_opaque.take() {
             s.opaque = region;
         }
+        let lease = self.surfaces[index]
+            .pending
+            .as_ref()
+            .and_then(Option::as_ref)
+            .and_then(crate::render::direct::DirectPresent::from_resource);
+        let retain = self.retain_candidate(index);
+        let direct = self.prepare_import(index, retain);
+        let s = &mut self.surfaces[index];
+        crate::render::hdr_surface::begin(s);
         s.commit_generation = s.commit_generation.wrapping_add(1);
         if let Some(serial) = s.xpending.take() {
             s.xserial = Some(serial);
@@ -123,7 +130,19 @@ impl State {
                         s.image_w = w;
                         s.image_h = h;
                         s.alpha = b.alpha;
-                        for r in s.damage.iter() {
+                        if retain {
+                            let last = b.offset + (h as usize - 1) * b.stride + w as usize * 4 - 1;
+                            if !b.map.copy_rows(last, 1, &mut [0], 1, 1, 1) {
+                                s.obj.post_error(0u32, "unreadable shm buffer");
+                                return;
+                            }
+                            s.held = lease;
+                            s.hdr = None;
+                            if s.damage.is_empty() {
+                                self.dirty.add(bounds);
+                            }
+                        }
+                        for r in s.damage.iter().filter(|_| !retain) {
                             let r = r.clip(Rect::new(0, 0, w, h));
                             if r.w == 0 || r.h == 0 {
                                 continue;
@@ -187,11 +206,6 @@ impl State {
                             }
                         }
                     }
-                    if buf.is_alive()
-                        && buf.data::<crate::handlers::linux_dmabuf::Image>().is_none()
-                    {
-                        buf.release()
-                    }
                 }
                 None => {
                     if s.mapped {
@@ -225,7 +239,9 @@ impl State {
                 }
             }
         }
-        crate::render::hdr_surface::import(self, index);
+        if self.surfaces[index].held.is_none() {
+            crate::render::hdr_surface::import(self, index);
+        }
         let s = &self.surfaces[index];
         if self.effects_enabled {
             if s.rect.is_some() {

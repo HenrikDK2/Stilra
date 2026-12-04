@@ -183,7 +183,7 @@ impl super::State {
             })
     }
 
-    fn restore_frame_image(&mut self) {
+    pub(crate) fn restore_frame_image(&mut self) {
         let Some(image) = self.frame_image.take() else {
             return;
         };

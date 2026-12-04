@@ -41,6 +41,37 @@ impl Region {
         }
     }
 
+    /// Cache output coverage on the opaque-region snapshot, outside the paint path.
+    pub(crate) fn cache_coverage(&mut self, bounds: Rect) {
+        if self.covers(bounds) {
+            return;
+        }
+        let right = bounds.x + bounds.w;
+        let bottom = bounds.y + bounds.h;
+        let mut y = bounds.y;
+        while y < bottom {
+            let mut next_y = bottom;
+            let mut x = bounds.x;
+            while x < right {
+                let mut next_x = x;
+                for r in &self.0 {
+                    let end_y = r.y.saturating_add(r.h);
+                    if r.y <= y && y < end_y && r.x <= x && x < r.x.saturating_add(r.w) {
+                        next_x = next_x.max(r.x.saturating_add(r.w));
+                        next_y = next_y.min(end_y);
+                    }
+                }
+                if next_x == x {
+                    return;
+                }
+                x = next_x;
+            }
+            // Every interval used above remains covered through this band.
+            y = next_y;
+        }
+        self.add(bounds);
+    }
+
     pub fn covers(&self, r: Rect) -> bool {
         self.0.iter().any(|rect| rect.clip(r) == r)
     }
