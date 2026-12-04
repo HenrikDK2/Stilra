@@ -251,6 +251,7 @@ impl State {
             self.companion_error("Wallpaper", e);
         }
     }
+
     pub fn configure_panel(&mut self, present: bool, path: Option<&Path>) {
         if let Err(e) = self.programs.panel(path.filter(|_| present)) {
             self.companion_error("Panel", e);

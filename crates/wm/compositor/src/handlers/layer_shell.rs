@@ -84,18 +84,19 @@ fn update_pending(
 }
 
 fn adopt_popup(
-    s: &mut State,
+    state: &mut State,
     layer_obj: &zwlr_layer_surface_v1::ZwlrLayerSurfaceV1,
     parent: &wl_surface::WlSurface,
     popup: &xdg_popup::XdgPopup,
 ) {
-    let Some(parent_stack) = s.surface_mut(parent).map(|surf| surf.stack) else {
+    let Some(parent_stack) = state.surface_mut(parent).map(|surf| surf.stack) else {
         return;
     };
     let (child, placement) = popup
         .data::<(wl_surface::WlSurface, super::shell::Positioner)>()
         .unwrap();
-    if s.surface_mut(child)
+    if state
+        .surface_mut(child)
         .is_some_and(|w| w.popup.is_some() || w.mapped)
     {
         layer_obj.post_error(
@@ -104,7 +105,7 @@ fn adopt_popup(
         );
         return;
     }
-    if let Some(w) = s.prepare(child) {
+    if let Some(w) = state.prepare(child) {
         w.stack = parent_stack;
         w.popup = Some(Popup {
             role: popup.clone(),

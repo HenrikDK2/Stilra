@@ -1,4 +1,5 @@
 """Exclusive layer geometry and keyboard focus on a private output."""
+
 import signal
 import subprocess as sp
 
@@ -15,9 +16,19 @@ def zones():
             s.pixels((0, 12, BG), (7, 12, BG), (8, 12, 255), (84, 12, FOCUS), (88, 12, 40))
             s.send("z")
             line(window.stderr, b"key 44")
-            sp.run([BIN / "wm-bench", "pointer", "move", "12", "30"], env=s.env, stdout=sp.DEVNULL, check=True)
+            sp.run(
+                [BIN / "wm-bench", "pointer", "move", "12", "30"],
+                env=s.env,
+                stdout=sp.DEVNULL,
+                check=True,
+            )
             for state in ("down", "up"):
-                sp.run([BIN / "wm-bench", "pointer", "button", "left", state], env=s.env, stdout=sp.DEVNULL, check=True)
+                sp.run(
+                    [BIN / "wm-bench", "pointer", "button", "left", state],
+                    env=s.env,
+                    stdout=sp.DEVNULL,
+                    check=True,
+                )
             line(rail.stderr, b"entered")
             s.send("d")
             line(rail.stderr, b"rail mapped")

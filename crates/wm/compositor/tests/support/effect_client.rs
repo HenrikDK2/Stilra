@@ -19,6 +19,7 @@ pub fn setup_layer(
         role.set_margin(0, 0, 0, 8);
         role.set_exclusive_zone(72);
         role.set_keyboard_interactivity(layer::KeyboardInteractivity::OnDemand);
+        Ok(role)
     } else if patch_mode() {
         let role = shell.get_layer_surface(
             surface,

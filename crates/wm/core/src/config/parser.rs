@@ -5,65 +5,15 @@ use std::collections::{BTreeMap, BTreeSet};
 mod blocks;
 mod diagnostics;
 mod effects;
+mod names;
 mod wallpaper;
 
 mod output;
 mod panel;
 pub use diagnostics::Diagnostic;
 use diagnostics::*;
+use names::*;
 use output::setting as output;
-const TOP: &[&str] = &[
-    "terminal",
-    "launcher",
-    "layout",
-    "keybinds",
-    "app",
-    "gaps",
-    "wallpaper",
-    "panel",
-    "theme",
-    "window",
-    "output",
-];
-const BLOCK_NAMES: &[&str] = &[
-    "layout",
-    "app",
-    "keybinds",
-    "gaps",
-    "wallpaper",
-    "panel",
-    "theme",
-    "window",
-    "output",
-];
-const LAYOUT: &[&str] = &["columns", "fill", "extra", "empty"];
-const WINDOW: &[&str] = &["opacity", "blur", "frost"];
-const APP: &[&str] = &[
-    "global-keys",
-    "exclusive-keys",
-    "start",
-    "delay",
-    "workspace",
-    "silent",
-    "floating",
-    "opacity",
-    "blur",
-    "frost",
-];
-const ACTIONS: &[&str] = &[
-    "terminal",
-    "launcher",
-    "focus",
-    "move",
-    "float",
-    "fullscreen",
-    "layout",
-    "workspace",
-    "send",
-    "close",
-    "exit",
-    "none",
-];
 
 fn combo(word: Word, modifier: u32) -> Result<Combo, Diagnostic> {
     Combo::parse(word.text, modifier).ok_or_else(|| {

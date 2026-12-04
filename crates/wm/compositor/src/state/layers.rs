@@ -26,53 +26,80 @@ impl Default for LayerLayout {
     }
 }
 
-fn axis(
+/// One screen axis of the bounds a layer surface is placed in.
+struct Axis {
     origin: i32,
     extent: i32,
+}
+
+/// How a layer surface is attached along one axis.
+struct Attachment {
     size: i32,
     near: bool,
     far: bool,
-    first: i32,
-    last: i32,
-) -> (i32, i32) {
-    let start = if near {
-        first.clamp(-extent, extent)
-    } else {
-        0
-    };
-    let end = if far { last.clamp(-extent, extent) } else { 0 };
-    let span = extent.saturating_sub(start).saturating_sub(end).max(1);
-    let length = if size == 0 { span } else { size.min(span) };
-    let slack = span - length;
-    let offset = match (near, far) {
-        (true, false) => 0,
-        (false, true) => slack,
-        _ => slack / 2,
-    };
-    (origin.saturating_add(start).saturating_add(offset), length)
+    near_margin: i32,
+    far_margin: i32,
+}
+
+impl Axis {
+    fn place(&self, attachment: Attachment) -> (i32, i32) {
+        let extent = self.extent;
+        let start = if attachment.near {
+            attachment.near_margin.clamp(-extent, extent)
+        } else {
+            0
+        };
+        let end = if attachment.far {
+            attachment.far_margin.clamp(-extent, extent)
+        } else {
+            0
+        };
+        let span = extent.saturating_sub(start).saturating_sub(end).max(1);
+        let length = if attachment.size == 0 {
+            span
+        } else {
+            attachment.size.min(span)
+        };
+        let slack = span - length;
+        let offset = match (attachment.near, attachment.far) {
+            (true, false) => 0,
+            (false, true) => slack,
+            _ => slack / 2,
+        };
+
+        (
+            self.origin.saturating_add(start).saturating_add(offset),
+            length,
+        )
+    }
 }
 
 impl LayerLayout {
     pub fn rect(self, bounds: Rect) -> Rect {
         let [top, right, bottom, left] = self.margin;
-        let (x, w) = axis(
-            bounds.x,
-            bounds.w,
-            self.size.0,
-            self.anchor.contains(Anchor::Left),
-            self.anchor.contains(Anchor::Right),
-            left,
-            right,
-        );
-        let (y, h) = axis(
-            bounds.y,
-            bounds.h,
-            self.size.1,
-            self.anchor.contains(Anchor::Top),
-            self.anchor.contains(Anchor::Bottom),
-            top,
-            bottom,
-        );
+        let (x, w) = Axis {
+            origin: bounds.x,
+            extent: bounds.w,
+        }
+        .place(Attachment {
+            size: self.size.0,
+            near: self.anchor.contains(Anchor::Left),
+            far: self.anchor.contains(Anchor::Right),
+            near_margin: left,
+            far_margin: right,
+        });
+        let (y, h) = Axis {
+            origin: bounds.y,
+            extent: bounds.h,
+        }
+        .place(Attachment {
+            size: self.size.1,
+            near: self.anchor.contains(Anchor::Top),
+            far: self.anchor.contains(Anchor::Bottom),
+            near_margin: top,
+            far_margin: bottom,
+        });
+
         Rect::new(x, y, w, h)
     }
 

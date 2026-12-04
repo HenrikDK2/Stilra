@@ -4,6 +4,7 @@ use std::{
     path::PathBuf,
     process::{Child, Command, Stdio},
 };
+
 use wm_sys::event::Signals;
 
 pub struct Companion {
@@ -12,6 +13,7 @@ pub struct Companion {
     child: Option<Child>,
     retried: bool,
 }
+
 impl Companion {
     pub fn new(name: &'static str) -> Self {
         Self {
@@ -21,12 +23,14 @@ impl Companion {
             retried: false,
         }
     }
+
     fn stop(&mut self) {
         if let Some(mut child) = self.child.take() {
             let _ = child.kill();
             let _ = child.wait();
         }
     }
+
     fn start(&mut self, socket: &str, signals: &Signals) -> std::io::Result<()> {
         let sibling = std::env::current_exe()?.with_file_name(self.name);
         let binary = if sibling
@@ -46,6 +50,7 @@ impl Companion {
         self.child = Some(cmd.spawn()?);
         Ok(())
     }
+
     pub fn configure(
         &mut self,
         args: Option<Vec<OsString>>,
@@ -64,6 +69,7 @@ impl Companion {
         }
         Ok(())
     }
+
     pub fn reap(&mut self, socket: &str, signals: &Signals) -> std::io::Result<()> {
         if let Some(child) = &mut self.child
             && let Some(status) = child.try_wait()?
@@ -78,6 +84,7 @@ impl Companion {
         Ok(())
     }
 }
+
 impl Drop for Companion {
     fn drop(&mut self) {
         self.stop();
