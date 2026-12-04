@@ -30,11 +30,19 @@ def signals():
 
 
 def pace():
-    with session("--refresh", "1000") as s:
+    size = "5120x1440"
+    env = {"WM_TEST_TIME_SCALE": "2", "WM_BENCH_SIZE": size}
+    with session("--size", size, "--refresh", "50", env=env) as s:
         info = sp.check_output(["wayland-info"], env=s.env, text=True)
-        assert re.search(r"refresh: 1000(?:\.0+)? Hz", info), info
-        load = s.process([BIN/"wm-bench", "surface", "progress", "16"], stdout=sp.PIPE)
-        line(load.stdout,b"16 frames")
+        assert re.search(r"refresh: 50(?:\.0+)? Hz", info), info
+        load = s.process([BIN/"wm-bench", "surface", "progress", "12"], stdout=sp.PIPE)
+        line(load.stdout, b"12 frames")
         s.finish()
-        frames = [int(row.split()[0]) for row in (s.path/"trace").read_text().splitlines() if row.split()[1]=="frame"]
-        assert len(frames)>=16 and frames[15]-frames[0]>=14_000_000
+        rows = (s.path/"trace").read_text().splitlines()
+        frames = [int(row.split()[0]) for row in rows if row.split()[1] == "frame"]
+        # Each callback triggers a full-damage commit. Skip map and first import.
+        steady = frames[2:12]
+        assert len(steady) == 10, frames
+        period = 20_000_000
+        for index, stamp in enumerate(steady):
+            assert abs(stamp - steady[0] - index * period) < period / 3, steady

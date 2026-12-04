@@ -49,8 +49,13 @@ def run(flows, names):
 
     ctx = multiprocessing.get_context("fork")
     # Each worker inherits the registry, including local flow callables.
-    with ctx.Pool(len(names), initializer=init_worker, initargs=(flows,)) as pool:
-        timings = pool.map(timed_flow, names)
+    # The pacing flow measures wall-clock deadlines under full-output damage.
+    # Run it apart from flows that saturate the pixel workers.
+    timings = []
+    for group in ([n for n in names if n != "pace"], [n for n in names if n == "pace"]):
+        if group:
+            with ctx.Pool(len(group), initializer=init_worker, initargs=(flows,)) as pool:
+                timings.extend(pool.map(timed_flow, group))
     ok = True
     for name, elapsed, passed in timings:
         budget = next((limit for pattern, limit in BUDGETS.items() if fnmatchcase(name, pattern)), 0.5) * scale

@@ -205,7 +205,7 @@ Save updates `reference-white`, `peak` and `min` in the config’s `output` bloc
 
 ## Performance rules
 
-- One thread, one epoll loop (pixel worker pool: `docs/decisions/0002-pixel-worker-threads.md`). Zero idle wakeups. Compose damage immediately. Pace visible frame callbacks with a one-shot headless timer (`--refresh Hz`, default 120), or a host frame callback when nested.
+- One thread, one epoll loop (pixel worker pool: `docs/decisions/0002-pixel-worker-threads.md`). Zero idle wakeups. Compose damage immediately. Pace visible frame callbacks with a one-shot headless timer on a fixed monotonic refresh grid (`--refresh Hz`, default 120), or a host frame callback when nested.
 - Compose only on damage, only the damaged region. For an exposed opaque SDR top surface with effects off, keep visible committed pixels in the output frame and clipped pixels in the shadow. Restore the shadow before another paint needs those pixels. Release shm buffers after importing damage on commit.
 - Key and commit paths: no blocking I/O, allocation or logging after startup. Generated Wayland events may allocate owned protocol arrays. Resizing a committed image may allocate its shadow. Spawn may block only for `fork`/`exec`.
 - Tracing: preallocated buffer, one branch when disabled.
