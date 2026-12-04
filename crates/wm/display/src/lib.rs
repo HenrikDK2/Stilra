@@ -1,13 +1,21 @@
 //! Pure display capability decoding. Timing dimensions and blanking are per frame.
+//!
+//! [`parse`] decodes an EDID 1.4 base block (VESA E-EDID Release A, Revision 2)
+//! and its CTA-861 and DisplayID extension blocks into [`Capabilities`]. Every
+//! decoded value records the block that reported it.
 #![forbid(unsafe_code)]
+
 mod cta;
 mod displayid;
+mod edid;
 mod metadata;
+mod timings;
+
+pub use cta::{Colorimetry, Hdr, VideoCapability, Vrr, VrrKind};
 pub use displayid::{DynamicRange, Luminance};
 pub use metadata::{Eotf, Mastering, Overrides, VrrPolicy, hdr_output_metadata};
-mod timings;
-pub use cta::{Colorimetry, Hdr, VideoCapability, Vrr, VrrKind};
 
+/// Block that reported a capability, or a user override.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {
     Edid,
@@ -16,6 +24,7 @@ pub enum Source {
     Override,
 }
 
+/// Decoded value tagged with the block that reported it.
 #[derive(Clone, Debug)]
 pub struct Field<T> {
     pub value: T,
@@ -31,6 +40,7 @@ impl Source {
     }
 }
 
+/// One video timing. Interlaced timings store full-frame height and blanking.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Timing {
     pub width: u32,
@@ -43,12 +53,16 @@ pub struct Timing {
 
 impl Timing {
     pub fn refresh_hz(self) -> f64 {
-        f64::from(self.clock_khz) * if self.interlaced { 2000. } else { 1000. }
-            / ((f64::from(self.width) + f64::from(self.hblank))
-                * (f64::from(self.height) + f64::from(self.vblank)))
+        // An interlaced frame scans two fields, so it refreshes twice per frame.
+        let hz_per_khz = if self.interlaced { 2000. } else { 1000. };
+        let pixels_per_frame = (f64::from(self.width) + f64::from(self.hblank))
+            * (f64::from(self.height) + f64::from(self.vblank));
+
+        f64::from(self.clock_khz) * hz_per_khz / pixels_per_frame
     }
 }
 
+/// A timing with every block that listed it and every block that prefers it.
 #[derive(Clone, Debug)]
 pub struct Mode {
     pub timing: Timing,
@@ -57,8 +71,11 @@ pub struct Mode {
 }
 
 pub type Xy = [f64; 2];
+
 /// Red, green, blue and white, in CIE 1931 xy.
 pub type Primaries = [Xy; 4];
+
+/// Display range limits descriptor: inclusive `[min, max]` pairs.
 #[derive(Debug)]
 pub struct RangeLimits {
     pub vertical_hz: [u16; 2],
@@ -66,6 +83,12 @@ pub struct RangeLimits {
     pub max_clock_mhz: u16,
 }
 
+/// Everything decoded from one EDID, merged across its blocks.
+///
+/// Later blocks overwrite single-valued fields reported by earlier ones.
+/// `modes` holds each distinct timing once, sorted by width, height and
+/// refresh rate, largest first. `unsupported` lists descriptor, block and
+/// extension tags the decoder skipped.
 #[derive(Debug, Default)]
 pub struct Capabilities {
     pub manufacturer: Option<Field<String>>,
@@ -92,171 +115,85 @@ pub struct Capabilities {
 }
 
 pub type Error = &'static str;
-fn le(b: &[u8], i: usize) -> u16 {
-    u16::from_le_bytes([b[i], b[i + 1]])
+
+/// Length of every EDID block, base or extension.
+const EDID_BLOCK_LEN: usize = 128;
+
+/// Extension block tag of a CTA-861 extension (CTA-861-H).
+const CTA_EXTENSION_TAG: u8 = 0x02;
+
+/// Extension block tag of a DisplayID extension (DisplayID 2.0).
+const DISPLAYID_EXTENSION_TAG: u8 = 0x70;
+
+/// Little-endian `u16` at `offset`.
+fn le(bytes: &[u8], offset: usize) -> u16 {
+    u16::from_le_bytes([bytes[offset], bytes[offset + 1]])
 }
 
-fn checksum(b: &[u8]) -> bool {
-    b.iter().fold(0u8, |a, b| a.wrapping_add(*b)) == 0
+/// True when the bytes sum to zero modulo 256, the EDID checksum rule.
+fn checksum(bytes: &[u8]) -> bool {
+    let sum = bytes
+        .iter()
+        .fold(0u8, |total, byte| total.wrapping_add(*byte));
+
+    sum == 0
 }
 
 impl Capabilities {
-    fn mode(&mut self, timing: Timing, source: Source, preferred: bool) {
-        if let Some(m) = self.modes.iter_mut().find(|m| m.timing == timing) {
-            if !m.sources.contains(&source) {
-                m.sources.push(source)
-            }
-            if preferred && !m.preferred_by.contains(&source) {
-                m.preferred_by.push(source)
-            }
-        } else {
+    /// Records `timing` from `source`, merging with an identical known timing.
+    fn add_mode(&mut self, timing: Timing, source: Source, preferred: bool) {
+        let Some(mode) = self.modes.iter_mut().find(|mode| mode.timing == timing) else {
             self.modes.push(Mode {
                 timing,
                 sources: vec![source],
                 preferred_by: if preferred { vec![source] } else { vec![] },
-            })
-        }
-    }
+            });
+            return;
+        };
 
-    fn detailed(&mut self, b: &[u8], source: Source, preferred: bool) -> Result<(), Error> {
-        if b.len() != 18 {
-            return Err("invalid detailed timing length");
+        if !mode.sources.contains(&source) {
+            mode.sources.push(source)
         }
-        let pair = |i: usize, high: u8| u32::from(b[i]) + (u32::from(high) << 8);
-        let width = pair(2, b[4] >> 4);
-        let mut height = pair(5, b[7] >> 4);
-        let hblank = pair(3, b[4] & 15);
-        let mut vblank = pair(6, b[7] & 15);
-        if width == 0 || height == 0 {
-            return Err("empty detailed timing");
+
+        if preferred && !mode.preferred_by.contains(&source) {
+            mode.preferred_by.push(source)
         }
-        let interlaced = b[17] & 128 != 0;
-        if interlaced {
-            height *= 2;
-            vblank = vblank * 2 + 1
-        }
-        self.mode(
-            Timing {
-                width,
-                height,
-                hblank,
-                vblank,
-                clock_khz: u32::from(le(b, 0)) * 10,
-                interlaced,
-            },
-            source,
-            preferred,
-        );
-        Ok(())
     }
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "quality backlog: extract named steps"
-)]
 pub fn parse(bytes: &[u8]) -> Result<Capabilities, Error> {
-    let b = bytes.get(..128).ok_or("truncated EDID base")?;
-    if b[..8] != [0, 255, 255, 255, 255, 255, 255, 0] {
-        return Err("invalid EDID header");
-    }
-    if b[18] != 1 || b[19] != 4 {
-        return Err("expected EDID 1.4");
-    }
-    if bytes.len() != (usize::from(b[126]) + 1) * 128 {
-        return Err("EDID block count mismatch");
-    }
-    if !bytes
-        .as_chunks::<128>()
-        .0
-        .iter()
-        .all(|block| checksum(block))
-    {
-        return Err("invalid EDID block checksum");
-    }
-    let s = Source::Edid;
-    let id = u16::from_be_bytes([b[8], b[9]]);
-    let mut name = String::new();
-    for shift in [10, 5, 0] {
-        let letter = ((id >> shift) & 31) as u8;
-        if !(1..=26).contains(&letter) {
-            return Err("invalid manufacturer");
-        }
-        name.push(char::from(64 + letter))
-    }
-    let xy = |i: usize| {
-        let low = (b[25 + i / 4] >> (6 - 2 * (i % 4))) & 3;
-        f64::from(u16::from(b[27 + i]) * 4 + u16::from(low)) / 1024.
-    };
-    let depth = (b[20] >> 4) & 7;
-    let mut c = Capabilities {
-        manufacturer: Some(s.field(name)),
-        product: Some(s.field(le(b, 10))),
-        serial: Some(s.field(u32::from_le_bytes([b[12], b[13], b[14], b[15]]))),
-        size_mm: (b[21] != 0 && b[22] != 0)
-            .then(|| s.field([f64::from(b[21]) * 10., f64::from(b[22]) * 10.])),
-        primaries: Some(s.field(std::array::from_fn(|i| [xy(2 * i), xy(2 * i + 1)]))),
-        max_bpc: (b[20] & 128 != 0 && (1..=6).contains(&depth)).then(|| s.field(4 + depth * 2)),
-        ..Default::default()
-    };
-    for (i, d) in b[54..126].as_chunks::<18>().0.iter().enumerate() {
-        if le(d, 0) != 0 {
-            c.detailed(d, s, i == 0 && b[24] & 2 != 0)?;
-            continue;
-        }
-        let string = || {
-            s.field(
-                String::from_utf8_lossy(&d[5..])
-                    .trim_end_matches([' ', '\n', '\0'])
-                    .to_owned(),
-            )
-        };
-        match d[3] {
-            0xf7 => {
-                for &((byte, bit), row) in timings::ESTABLISHED_III {
-                    if d[byte] & (1 << bit) != 0 {
-                        c.mode(row.into(), s, false)
-                    }
-                }
-            }
-            0xfc => c.name = Some(string()),
-            0xff => c.serial_text = Some(string()),
-            0xfd => {
-                let limit =
-                    |i: usize, bit: u8| u16::from(d[i]) + if d[4] & bit != 0 { 255 } else { 0 };
-                c.limits = Some(s.field(RangeLimits {
-                    vertical_hz: [limit(5, 1), limit(6, 2)],
-                    horizontal_khz: [limit(7, 4), limit(8, 8)],
-                    max_clock_mhz: u16::from(d[9]) * 10,
-                }))
-            }
-            t => c.unsupported.push(s.field(t)),
+    let base = edid::validate(bytes)?;
+    let mut capabilities = edid::parse_base(base)?;
+
+    parse_extensions(&mut capabilities, &bytes[EDID_BLOCK_LEN..])?;
+    sort_modes(&mut capabilities.modes);
+
+    Ok(capabilities)
+}
+
+fn parse_extensions(capabilities: &mut Capabilities, extensions: &[u8]) -> Result<(), Error> {
+    for extension in extensions.as_chunks::<EDID_BLOCK_LEN>().0 {
+        match extension[0] {
+            CTA_EXTENSION_TAG => cta::parse(capabilities, extension)?,
+            DISPLAYID_EXTENSION_TAG => displayid::parse(capabilities, extension)?,
+            tag => capabilities.unsupported.push(Source::Edid.field(tag)),
         }
     }
-    for &((byte, bit), row) in timings::ESTABLISHED {
-        if b[byte] & (1 << bit) != 0 {
-            c.mode(row.into(), s, false)
-        }
-    }
-    for pair in b[38..54].as_chunks::<2>().0 {
-        let code = u16::from_be_bytes(*pair);
-        if let Some((_, row)) = timings::STANDARD.iter().find(|(k, _)| *k == code) {
-            c.mode((*row).into(), s, false)
-        }
-    }
-    for ext in bytes[128..].as_chunks::<128>().0 {
-        match ext[0] {
-            2 => cta::parse(&mut c, ext)?,
-            0x70 => displayid::parse(&mut c, ext)?,
-            t => c.unsupported.push(s.field(t)),
-        }
-    }
-    c.modes.sort_by(|a, b| {
-        b.timing
+
+    Ok(())
+}
+
+/// Largest width first, then largest height, then highest refresh rate.
+/// The sort is stable, so equal modes keep their discovery order.
+fn sort_modes(modes: &mut [Mode]) {
+    modes.sort_by(|first, second| {
+        let first = first.timing;
+        let second = second.timing;
+
+        second
             .width
-            .cmp(&a.timing.width)
-            .then(b.timing.height.cmp(&a.timing.height))
-            .then_with(|| b.timing.refresh_hz().total_cmp(&a.timing.refresh_hz()))
+            .cmp(&first.width)
+            .then(second.height.cmp(&first.height))
+            .then_with(|| second.refresh_hz().total_cmp(&first.refresh_hz()))
     });
-    Ok(c)
 }
