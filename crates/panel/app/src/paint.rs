@@ -1,3 +1,4 @@
+pub(crate) mod drawer;
 use crate::{
     Content,
     providers::Workspace,

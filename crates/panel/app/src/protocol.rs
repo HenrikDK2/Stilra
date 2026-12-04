@@ -106,6 +106,16 @@ impl Dispatch<zwlr_layer_surface_v1::ZwlrLayerSurfaceV1, u32> for State {
             } => {
                 object.ack_configure(serial);
 
+                if width == 72
+                    && screen.drawer.is_none()
+                    && screen.logical.0 > 72
+                    && wayland_client::Proxy::version(object) >= 4
+                {
+                    object.set_keyboard_interactivity(
+                        zwlr_layer_surface_v1::KeyboardInteractivity::OnDemand,
+                    );
+                }
+
                 if screen.logical != (width, height) {
                     screen.logical = (width, height);
                     screen.reset();

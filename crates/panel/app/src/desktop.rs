@@ -195,6 +195,17 @@ impl Dispatch<WmPanelV1, ()> for State {
         _: &QueueHandle<Self>,
     ) {
         match event {
+            panel::Event::Show {
+                origin: wayland_client::WEnum::Value(origin),
+            } => {
+                let output = state
+                    .keyboard_output
+                    .or(state.pointer_output)
+                    .or_else(|| state.screens.keys().next().copied());
+                if let Some(screen) = output.and_then(|id| state.screens.get_mut(&id)) {
+                    screen.set_drawer(Some(origin));
+                }
+            }
             panel::Event::Workspace { workspace, mode } if (1..=10).contains(&workspace) => {
                 state.desktop.pending_modes[workspace as usize - 1] =
                     mode == wayland_client::WEnum::Value(panel::Mode::Floating)

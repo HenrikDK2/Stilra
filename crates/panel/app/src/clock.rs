@@ -1,6 +1,7 @@
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub struct ClockReading {
+    pub local_date: panel_system::Date,
     pub hour24: String,
     pub hour12: String,
     pub minute: String,
@@ -36,6 +37,7 @@ impl ClockSource for panel_system::clock::Clock {
         let until_minute = self.next_minute(seconds) - seconds;
 
         ClockReading {
+            local_date: local.date,
             hour24: format!("{:02}", local.hour),
             hour12: format!("{:02}", (local.hour + 11) % 12 + 1),
             minute: format!("{:02}", local.minute),

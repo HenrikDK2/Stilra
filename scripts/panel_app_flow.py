@@ -131,6 +131,16 @@ def panel_arrangement():
             window = current.client(57)
             # 72 px exclusive zone plus 8 px margin, then 2 px window border.
             current.pixels((80, 120, FOCUS), (82, 120, 57), (319, 120, FOCUS))
+            current.send("Super+n")
+            line(current.wm.stderr, rb"wl_surface.*damage\(0, 0, 312,")
+            line(current.wm.stderr, rb"wl_buffer.*release")
+            pixels = current.pixels()
+            offset = 3 * (320 * 120 + 220)
+            assert pixels[offset : offset + 3] != bytes([57] * 3)
+            current.send("Escape")
+            line(current.wm.stderr, rb"wl_surface.*damage\(0, 0, 72,")
+            line(current.wm.stderr, rb"wl_buffer.*release")
+            current.pixels((220, 120, 57))
             assert window.poll() is None
             current.finish()
 

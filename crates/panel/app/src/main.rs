@@ -166,10 +166,18 @@ fn run() -> Result<()> {
             MINUTE => {
                 drop(guard);
                 timer.consume()?;
+                let old_date = content.clock.local_date;
                 content.clock = content.services.system.clock.arm_minute(&timer)?;
 
                 for screen in state.screens.values_mut() {
                     screen.invalidate_clock();
+
+                    if screen.drawer.is_some()
+                        && old_date != content.clock.local_date
+                        && let Some(calendar) = screen.dirty.last_mut()
+                    {
+                        *calendar = true;
+                    }
                 }
             }
             token => {

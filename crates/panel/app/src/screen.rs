@@ -22,6 +22,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::{
 
 pub struct Screen {
     blur: Option<crate::blur::Effect>,
+    pub drawer: Option<panel_protocol::panel::wm_panel_v1::Origin>,
     output: WlOutput,
     pub surface: Option<WlSurface>,
     role: Option<ZwlrLayerSurfaceV1>,
@@ -38,6 +39,7 @@ impl Screen {
     pub fn new(output: WlOutput) -> Self {
         Self {
             blur: None,
+            drawer: None,
             output,
             surface: None,
             role: None,
@@ -105,6 +107,28 @@ impl Screen {
         }
     }
 
+    pub fn set_drawer(&mut self, origin: Option<panel_protocol::panel::wm_panel_v1::Origin>) {
+        if self.drawer == origin {
+            return;
+        }
+
+        let resize = self.drawer.is_some() != origin.is_some();
+        self.drawer = origin;
+
+        if resize {
+            if origin.is_none()
+                && let Some(role) = &self.role
+                && role.version() >= 4
+            {
+                role.set_keyboard_interactivity(KeyboardInteractivity::None);
+            }
+
+            self.resize(origin.is_some());
+        } else if let Some(calendar) = self.dirty.last_mut() {
+            *calendar = true;
+        }
+    }
+
     pub fn reset(&mut self) {
         self.slots.clear();
         self.shapes = Shapes::default();
@@ -119,6 +143,11 @@ impl Screen {
         }
 
         let Some(rail) = &self.rail else { return };
+
+        if self.drawer.is_some() && (next.iso != old.iso || next.theme != old.theme) {
+            self.dirty[rail.widgets.len() + 1] = true;
+        }
+
         let background = |theme: &crate::theme::Theme| {
             (
                 theme.shadow,
@@ -156,9 +185,8 @@ impl Screen {
     }
 
     pub fn invalidate_clock(&mut self) {
-        // Clock is the last child of the rail.
-        if let Some(clock) = self.dirty.last_mut() {
-            *clock = true;
+        if let Some(rail) = &self.rail {
+            self.dirty[rail.widgets.len()] = true;
         }
     }
 
@@ -209,7 +237,7 @@ impl Screen {
                 desktop,
                 &content.services,
             );
-            self.dirty = vec![false; rail.widgets.len() + 1];
+            self.dirty = vec![false; rail.widgets.len() + 2];
             self.dirty[0] = true;
             self.rail = Some(rail);
             self.pixels.resize(len, 0);
@@ -229,7 +257,20 @@ impl Screen {
         };
         let start = content.measure.then(std::time::Instant::now);
         let rail = self.rail.as_ref().unwrap();
-        let bounds = |index| damage::bounds(index, rail, w as i32, h as i32);
+        let bounds = |index| {
+            if index == rail.widgets.len() + 1 {
+                let top = crate::paint::drawer::calendar_bounds(
+                    h as i32,
+                    panel_protocol::panel::wm_panel_v1::Origin::Clock,
+                )
+                .y
+                .max(0);
+                crate::widgets::Rect::new(80, top, (w as i32 - 80).max(0), h as i32 - top)
+            } else {
+                damage::bounds(index, rail, w as i32, h as i32)
+            }
+        };
+
         let rows = |rect| damage::rows(rect, scale, width);
 
         let surface = self.surface.as_ref().unwrap();
@@ -245,15 +286,20 @@ impl Screen {
                 self.pixels[row].fill(0)
             }
 
-            Painter::new(
+            let mut painter = Painter::new(
                 &mut self.pixels,
                 w as i32,
                 h as i32,
                 self.scale,
                 rect,
                 &mut self.shapes,
-            )
-            .rail(rail, content);
+            );
+            painter.rail(rail, content);
+
+            if let Some(origin) = self.drawer {
+                painter.calendar(content, origin);
+            }
+
             surface.damage(rect.x, rect.y, rect.w, rect.h);
 
             // Each buffer accumulates changes while the compositor owns it.

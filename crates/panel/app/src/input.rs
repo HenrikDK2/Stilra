@@ -142,6 +142,18 @@ impl Dispatch<wl_pointer::WlPointer, ()> for State {
                 surface_y,
                 ..
             } => state.hover(Some((surface_x, surface_y))),
+            Button {
+                button: 0x110,
+                state: WEnum::Value(wl_pointer::ButtonState::Pressed),
+                ..
+            } => {
+                if let Some(screen) = state
+                    .pointer_output
+                    .and_then(|id| state.screens.get_mut(&id))
+                {
+                    activate_drawer(screen, false);
+                }
+            }
             Leave { .. } => {
                 state.hover(None);
                 state.pointer_output = None
@@ -187,6 +199,17 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
                     return;
                 };
                 let Some(rail) = &screen.rail else { return };
+
+                if key == KEY_ESCAPE && screen.drawer.is_some() {
+                    screen.set_drawer(None);
+                    return;
+                }
+
+                if matches!(key, 28 | 57) {
+                    activate_drawer(screen, true);
+                    return;
+                }
+
                 let pos = rail.focus.unwrap_or(0);
 
                 let index = match key {
@@ -220,4 +243,20 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
             _ => (),
         }
     }
+}
+
+fn activate_drawer(screen: &mut crate::Screen, keyboard: bool) {
+    use crate::widgets::Kind;
+    use panel_protocol::panel::wm_panel_v1::Origin;
+    let Some(rail) = &screen.rail else { return };
+    let index = if keyboard { rail.focus } else { rail.hover };
+    let Some(index) = index else { return };
+
+    let origin = match rail.widgets[index].kind {
+        Kind::Clock => Origin::Clock,
+        Kind::Status(_) => Origin::Status,
+        _ => return,
+    };
+
+    screen.set_drawer((screen.drawer != Some(origin)).then_some(origin));
 }
