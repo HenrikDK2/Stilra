@@ -96,3 +96,8 @@ def motion(n):
 @scenario
 def drag(n):
     return {"Float drag": pointer(n, "left")}
+
+
+@scenario
+def resize(n):
+    return {"Float resize": pointer(n, "right")}
