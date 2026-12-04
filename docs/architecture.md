@@ -32,6 +32,10 @@ crates/<component>/<part>/   package `<component>-<part>`; main binary is `<comp
   panel/app/          bin `panel`: layer-shell panel; desktop.rs tracks Wayland snapshots, services.rs dispatches service fds
   panel/media/        lib `panel-media`: notification history, MPRIS players, Pulse native audio controls
   panel/system/       lib `panel-system`: local clock, service state and controls
+  files/             file manager component (planned, design/files/README.md)
+    app/             bin `files`: Wayland client, event loop, views, menus, dialogs, FileManager1 server
+    core/            lib `files-core`: pure model, no I/O (entries, sort, filter, selection, undo, bookmarks/trash/user-dirs/mountinfo formats)
+    ops/             lib `files-ops`: loader and operations lanes (decision 0005), file operations, thumbnails, archiver child
   wallpaper/         wallpaper component
     app/             bin `wallpaper`: layer-shell background client, slideshow, transitions
       src/damage.rs  changed pixel bounds for slide transitions
@@ -44,6 +48,8 @@ crates/<component>/<part>/   package `<component>-<part>`; main binary is `<comp
     raster/          lib `shared-raster`: anti-aliased path fill/stroke, rounded rects, shadows, icon set
     font/            lib `shared-font`: TrueType/OpenType parsing, variable weights, glyph cache, line layout
     dbus/            lib `shared-dbus`: in-house D-Bus wire client and object server
+    keymap/          lib `shared-keymap` (planned): XKB v1 text keymap for clients: keysyms, UTF-8, levels, repeat
+    config/          lib `shared-config` (planned): reader for the `## Config` syntax and `theme` tokens; wm-core keeps its own parser
     pipewire/        lib `shared-pipewire`: pure PipeWire native protocol codec and client-node state machine; no fds, no syscalls
 scripts/             entry points behind `just` recipes; flow_session.py owns headless sessions; flow_runner.py enforces flow budgets
   session-smoke      registers interaction flows from topic modules
@@ -63,6 +69,7 @@ docs/
 
 - `wm` -> `wm-core`, `wm-sys`, `wm-color`, `wm-display`, `wm-x11`; `wm-bench` -> `wm-sys`, `wm-x11`. Libraries depend on nothing.
 - `wm-portal` -> `wm-sys`, `shared-pipewire`, `shared-dbus`, `shared-raster`, `shared-font`. `shared-pipewire` depends on nothing and forbids unsafe.
+- `files` -> `files-core`, `files-ops`, `shared-config`, `shared-keymap`, `shared-raster`, `shared-font`, `shared-image`, `shared-dbus`, `wm-sys`; archives through the external `bsdtar` program. `panel` -> `shared-config` once it exists.
 - Tools and components talk to `wm` over protocols, never by linking it.
 
 ## `wm/compositor/src`
@@ -113,8 +120,8 @@ us.xkb         embedded US keymap
 ## `wm/core/src`
 
 ```
-config.rs      binding overrides and pass rules
-config/        window, output, app, panel, theme and wallpaper settings, shortcut key codes, command quoting, block parser, diagnostics and printable defaults
+config.rs      binding overrides, spawn command table and pass rules
+config/        window, output, app, panel, theme and wallpaper settings, skipped files block, shortcut key codes, command quoting, block parser, diagnostics and printable defaults
 action.rs      everything a binding can trigger
 keymap.rs      default bindings: (modifiers, key) -> action
 layout.rs      layout definitions and window tiles; layout/rect.rs owns Rect geometry

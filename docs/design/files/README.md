@@ -28,8 +28,8 @@ Visual tokens, radii, type, focus ring, glass: `../panel/README.md`. Tooltips in
 ## Features
 
 Required:
-- F1 Extract archives (zip, tar, tar.gz, tar.xz, rar): Extract here, Extract to folder… (context menu, Enter, Shift+Enter).
-- F1b Compress files, folders, multi-selections: Compress… to zip, tar.gz, tar.xz, tar.
+- F1 Extract archives (zip, tar, tar.gz, tar.xz, 7z, rar) through the external `bsdtar` (libarchive): Extract here, Extract to folder… (context menu, Enter, Shift+Enter).
+- F1b Compress files, folders, multi-selections: Compress… to zip, tar.gz, tar.xz, tar (`bsdtar`).
 - F2 Image thumbnails: small in list rows, large in grid tiles. No viewer: Open hands images to the default app.
 - F3 Bookmarks: add by drag, context menu or Ctrl+D; reorder by drag or Alt+Up/Down; rename inline (F2); remove.
 - F4 Open in terminal: on empty space, folder, bookmark, place, device; Ctrl+Alt+T.
@@ -44,7 +44,7 @@ Extras (each small; none adds chrome to the default view):
 - E5 `org.freedesktop.FileManager1` + single instance. Why: browser "Show in folder" and `files <path>` open a window in the running process (shared caches, near-zero startup).
 - E6 Smart Extract here. Archive with one top folder: extract as is. Several top items: into a new folder named after the archive. Why: never sprays 400 files into Downloads. `extract-here = flat` turns it off.
 
-Out of scope (later, if asked): tabs, split view, tree view, details pane, recursive search, network shares, archive browsing/creation, tar/7z/rar, tags.
+Out of scope (later, if asked): tabs, split view, tree view, details pane, recursive search, network shares, archive browsing, archive formats beyond `bsdtar`'s, tags.
 
 ## Layout and screens
 
@@ -61,7 +61,7 @@ Background: `popover` token (near opaque, legible over anything). `translucent =
   - List (default): columns Name, Size, Modified, Type; header 32 px, click to sort, drag edges to resize, right-click header to hide columns. Rows 34 px, 22 px type glyph or 22 px image thumbnail. Folder size column shows item count.
   - Grid: tile per size step 96 / 144 / 192 (Ctrl+plus/minus or Ctrl+wheel); at 144: tile 160x174, thumbnail 144x108 cover-cropped, rounded 8 px; name 2 lines, middle-ellipsis. Selected: `accent-soft` tile + 2 px `accent` thumbnail ring + check badge.
   - Empty folder: centered "Folder is empty" in `text-3`; empty filter: "No match for “x”".
-- Footer, 30 px: item count, selection count and size, image dimensions for a single image, archive file count for a single zip · operation pills · free space of the current filesystem (mini bar + value).
+- Footer, 30 px: item count, selection count and size, image dimensions for a single image · operation pills · free space of the current filesystem (mini bar + value).
 - Extract sheet: 600 px card over a scrim (`shadow` token) on the content area. Title, destination (mono), 6 px progress bar, counts, then the conflict block when needed. The sheet hides itself (pill stays) when the window loses focus.
 
 States follow the panel: hover 8–9 % overlay; keyboard focus 2 px `focus` outline (inset on rows); owner of an open popup: `accent-soft` + 1.5 px inset `accent-text` ring (right-clicked row, device).
@@ -69,7 +69,7 @@ States follow the panel: hover 8–9 % overlay; keyboard focus 2 px `focus` outl
 ## Interactions
 
 - Click selects, double-click or Enter opens (`single-click = yes` opens on click). Ctrl+click toggles, Shift+click ranges, rubber-band drag from empty space selects.
-- Open: folder navigates; zip → Extract here (E6); other (images included) → default app (mimeapps.list), else Open with.
+- Open: folder navigates; archive → Extract here (E6); other (images included) → default app (mimeapps.list), else Open with.
 - Drag files: onto a folder or bookmark moves (same filesystem) or copies (other filesystem); Ctrl forces copy, Shift forces move. Onto the Bookmarks section between rows adds a bookmark at the insertion line (folders only). Onto a device row copies to its main filesystem root. Hovering a folder for 700 ms during a drag opens it. Esc cancels.
 - Filter: with no filter active, a printable key starts it. While active, every printable key including Space goes into the query and Backspace deletes the last character; Backspace on an empty query closes the filter like Esc (never navigates). Matches are case- and accent-insensitive substrings, marked in `accent-soft`. Up/Down move within matches, Enter opens, Esc clears and restores the selection. Navigation clears the filter.
 - Rename (F2): inline field; stem selected, extension not. Enter commits, Esc cancels, Tab renames the next item.
@@ -81,7 +81,7 @@ States follow the panel: hover 8–9 % overlay; keyboard focus 2 px `focus` outl
 
 | Keys | Action name (`keys { }`) | Action |
 | --- | --- | --- |
-| Enter / Shift+Enter | `open` / `extract-to` | open / Extract to folder… on zip |
+| Enter / Shift+Enter | `open` / `extract-to` | open / Extract to folder… on an archive |
 | Backspace (no filter), Alt+Left / Alt+Right | `back` / `forward` | history |
 | Alt+Up | `parent` | parent folder |
 | Alt+Home | `home` | Home |
@@ -118,10 +118,12 @@ Menus show the active binding.
 | File, image | **Open** (default app), Open with ▸ · Cut, Copy, Compress…, Rename · Move to Trash · Properties |
 | Folder | **Open**, Open in terminal, Bookmark · Cut, Copy, Paste into, Compress…, Rename · Move to Trash · Properties |
 | Empty space | New folder, New file, Paste · **Open in terminal**, Bookmark this folder |
-| Archive (zip, tar, tar.gz, tar.xz, rar) | **Extract here**, Extract to folder… · Open with ▸ · Cut, Copy, Compress…, Rename · Move to Trash |
+| Archive (zip, tar, tar.gz, tar.xz, 7z, rar) | **Extract here**, Extract to folder… · Open with ▸ · Cut, Copy, Compress…, Rename · Move to Trash |
 | Bookmark | **Open**, Open in terminal · Rename, Remove from bookmarks |
 | Place | **Open**, Open in terminal · (Trash: Empty Trash, confirm) |
 | Device | **Open** (or **Mount**), Open in terminal · Unmount, Eject (removable) · Properties (lists mount paths) |
+
+Archiver missing (`archiver` not found on `PATH`, checked at start and on config change): Extract here, Extract to folder… and Compress… stay in the menu, disabled, tooltip "Install libarchive (bsdtar)".
 
 Dropped (keyboard, drag or other control covers them): Open in new window (Ctrl+N, middle-click), Copy path (Ctrl+Shift+C), Move up/down (drag, Alt+Up/Down), Select all (Ctrl+A), view toggle and Sort by (header controls), Show hidden files (⋯ menu, Ctrl+H).
 
@@ -132,42 +134,15 @@ Open with ▸: apps registered for the MIME type, default first, then "Other app
 - Conflict (copy, move, extract share one): names the file, compares existing vs incoming (thumbnail for images, size, dimensions, date, NEWER tag), checkbox "Use this answer for the other N conflicts", buttons Skip (S), Keep both (K, `name (2).ext`), Replace (R). Default (focus): Replace when the incoming file is newer, else Skip. Folder vs folder: Merge / Skip / Keep both. Progress pauses while asking (hatched bar).
 - Errors: inline in the sheet or footer pill, with Retry / Skip / Cancel; never a stack of dialogs. Permission denied on a folder: content shows the message and "Open in terminal".
 - Extract to folder…: compact popover: name field prefilled with the archive stem, destination defaults to the archive's folder, "Browse" switches the window into a folder-pick mode (sidebar + folders only, Choose/Cancel in the header).
-- Compress…: in the menu of a file, folder or multi-selection (not empty space). Dialog (440 px card over the scrim): archive name field prefilled with the item name, or the parent folder name for several items (extension shown after the field, follows the format), format picker zip / tar.gz / tar.xz / tar (default `compress-format`, remembers the last choice), Create (Enter) and Cancel (Esc). Name taken: ` (2)` suffix. Runs on the operations lane; same footer progress pill as extract; archive created beside the items, written under a temp name and renamed when complete, removed on cancel or error. Symlinks stored as links.
+- Compress…: in the menu of a file, folder or multi-selection (not empty space). Dialog (440 px card over the scrim): archive name field prefilled with the item name, or the parent folder name for several items (extension shown after the field, follows the format), format picker zip / tar.gz / tar.xz / tar (default `compress-format`, remembers the last choice), Create (Enter) and Cancel (Esc). Name taken: ` (2)` suffix. The operations lane runs `bsdtar -a -c -v -f <temp>` (format from the suffix; temp name `.<name>.part-<n>.<ext>` beside the items, keeping the suffix `-a` reads), renamed into place when bsdtar exits 0, removed on cancel (SIGTERM) or error. Levels from `compress-level`, passed as `--options`; no level control in the dialog. Same footer progress pill as extract (sum of input file sizes as each `a <path>` line arrives). Symlinks stored as links.
 - Delete permanently: one confirm, Delete is not default.
 - Properties: popover with path, size (folders summed on the loader, live), item counts, modified, permissions (read-only rwx), filesystem, mount, drive model; images add dimensions and EXIF date/camera.
 
 ## Config (`## Config` grammar)
 
-```
-files {
-    theme           = inherit    # inherit (panel's base) | light | dark
-    view            = list       # list | grid
-    sort            = name       # name | size | modified | type; append " desc" to reverse
-    folders-first   = yes
-    hidden          = no
-    grid-size       = 144        # 96 | 144 | 192
-    single-click    = no
-    thumbnails      = local      # local | all | none (see Thumbnails)
-    thumbnail-max   = 64MB       # skip larger files
-    thumbnail-pixels = 50MP      # skip larger images (decode memory bound)
-    thumbnail-cache = 256MB      # disk cache cap, least recently used evicted (own index, not atime)
-    terminal        = inherit    # inherit: wm `terminal` resolution; or a command line
-    extract-here    = smart      # smart | flat
-    compress-format = zip        # zip | tar.gz | tar.xz | tar (last dialog choice is written back here)
-    bookmarks       = gtk        # gtk: $XDG_CONFIG_HOME/gtk-3.0/bookmarks (shared with GTK file dialogs) | own
-    translucent     = no
-    devices {
-        hide           = /boot /efi   # mount points or labels
-        show-unmounted = yes          # needs UDisks2
-    }
-    keys {
-        Ctrl+Alt+T = terminal
-        Ctrl+D     = none             # remove a default binding
-    }
-}
-```
+Block, keys and defaults: `phase1.md` `## Files`.
 
-- Same file, path rules and syntax as the wm config (`## Config`: quoting, comments, nested blocks), read through `shared-config`. The app reads `files`, `theme`, `panel.theme` and the top-level `terminal`. Unknown keys or bad values: warning on stderr, default kept (as `panel`). Config change: re-read and redraw, no restart.
+- Same file, path rules and syntax as the wm config (`## Config`: quoting, comments, nested blocks), read through `shared-config`. `archiver` is quoted like `start`; `unrar` (fallback for RAR, see Archive extraction) is looked up on `PATH`, no setting. The app reads `files`, `theme`, `panel.theme` and the top-level `terminal`. Unknown keys or bad values: warning on stderr, default kept (as `panel`). Config change: re-read and redraw, no restart.
 - Colors: shared theme tokens only, see Colors below. No `files`-only color keys.
 - wm accepts the `files` block and skips its body, nested blocks included (no diagnostics); it does not start the app. Dock: `panel { dock = foot firefox files }`.
 - State (not config): `$XDG_STATE_HOME/wm/files` holds window size, sidebar width, collapsed sections, per-folder view/sort overrides (512 folders, LRU). Bookmarks live in the GTK file (default) or `$XDG_STATE_HOME/wm/files-bookmarks`.
@@ -206,22 +181,17 @@ New component group `crates/files/` (own process, talks to wm only over Wayland)
 | `files/app` | bin `files` | Wayland client, event loop, views, menus, dialogs, input, config reload, FileManager1 server |
 | `files/core` | lib `files-core` | pure model, no I/O: entry table, natural sort, filter, selection, history, undo log, bookmarks file format, user-dirs parse, mountinfo parse, trashinfo format, conflict naming |
 | `files/ops` | lib `files-ops` | workers and jobs: listing, stat batches, statvfs, MIME/apps load, thumbnails, copy/move/trash/delete, extract, busy-process scan; job queues + completion eventfd |
-| `shared/zip` | lib `shared-zip` | zip reader: EOCD/zip64, central directory, entry streams (stored, deflate), CRC-32, name decoding, path safety checks |
-| `shared/deflate` | lib `shared-deflate` | inflate moved out of `shared-image`, made resumable: fed input chunks, keeps bit/tree state and the 32 KiB window between calls; raw core with zlib framing (header, Adler-32) outside; output via sink. `shared-image` depends on it |
-| `shared/xz` | lib `shared-xz` | LZMA2 encoder + decoder, xz container |
-| `shared/tar` | lib `shared-tar` | tar reader + writer, path safety |
-| `shared/rar` | lib `shared-rar` | RAR4 + RAR5 reader, extract only |
 | `shared/keymap` | lib `shared-keymap` | XKB v1 text keymap parser for clients: keycode → keysym → UTF-8, modifier levels, repeat |
 | `shared/config` | lib `shared-config` | reader for the documented `## Config` syntax (quoting, comments, nested blocks, diagnostics) and `theme` tokens; replaces the ad-hoc reader in `panel/app` |
 
-Reuses: `shared-raster` (shapes, icons), `shared-font` (text), `shared-image` (PNG/JPEG/PPM decode, scaling, EXIF orientation), `shared-dbus` (UDisks2 on the system bus, FileManager1 on the session bus), `wm-sys` (epoll, eventfd, timers, inotify, signals; new statvfs and beneath-open). Deps stay workspace + `wayland-*`. wm-core keeps its own parser (libraries depend on nothing); `shared-config` is flow-tested against the same config fixtures.
+Reuses: `shared-raster` (shapes, icons), `shared-font` (text), `shared-image` (PNG/JPEG/PPM decode, scaling, EXIF orientation), `shared-dbus` (UDisks2 on the system bus, FileManager1 on the session bus), `wm-sys` (epoll, eventfd, timers, inotify, signals; new statvfs and `renameat2(RENAME_NOREPLACE)`). Deps stay workspace + `wayland-*`; archives go through the external `bsdtar` program (runtime tool, not a crate). wm-core keeps its own parser (libraries depend on nothing); `shared-config` is flow-tested against the same config fixtures.
 
 Threads:
 - Main thread: one epoll loop (Wayland fd, inotify fd, mountinfo fd, D-Bus fds, completion eventfd, signalfd, timerfd). Never does file I/O beyond reading config and fonts at start.
 - Loader lane: listing, stat batches, statvfs, thumbnails, MIME/apps, properties sums. Priority: visible listing > visible thumbnails > metadata/statvfs > prefetch.
-- Operations lane: copy, move, trash, delete, extract, fsync. Kept separate so a slow USB write never delays a listing.
+- Operations lane: copy, move, trash, delete, fsync, and the archiver child (extract, compress: spawned, `-v` output read from a pipe, waited on by this lane). Kept separate so a slow USB write never delays a listing.
 - A loader job blocked > 300 ms on one filesystem (sleeping disk, NFS) moves that filesystem's pending jobs to a lane of its own (max 2 extra, exit when drained); the folder shows "Waiting for disk…".
-- `shared-image` spawns its own scoped threads per call today (scale: up to 8 when output ≥ 1 MPx; JPEG packing: up to 4 at ≥ 4 MPx). S6 adds a worker-count parameter; thumbnails pass 1. Lanes are plain `std::thread`s in a separate app process; ADR 0002 governs compositor pixel threads (open point: record or not).
+- `shared-image` spawns its own scoped threads per call today (scale: up to 8 when output ≥ 1 MPx; JPEG packing: up to 4 at ≥ 4 MPx). S6 adds a worker-count parameter; thumbnails pass 1. Lanes: `decisions/0005-files-worker-lanes.md` (ADR 0002 covers compositor pixel threads only).
 
 ## Data sources (in-house only)
 
@@ -237,24 +207,28 @@ Threads:
 - MIME and apps: extension globs from `$XDG_DATA_DIRS/mime/globs2` plus magic for PNG/JPEG/ZIP/PDF/ELF; apps from `$XDG_DATA_DIRS/applications/*.desktop` and `mimeapps.list`. Loader job prefetched once idle after the first frame; refreshed when those directories' mtimes change (stat checked on the loader at menu open).
 - Terminal: command from `files.terminal`, else wm's resolution order (`WM_TERMINAL`, config `terminal`, `foot`). Spawned with `std::process::Command::current_dir(path)`, `PWD` set to the path, stdin/stdout null, `process_group(0)`; reaped via `SIGCHLD` signalfd. No per-terminal flags: common terminals start in the inherited cwd.
 - Clipboard and drag to other apps: `wl_data_device` with `text/uri-list` and `x-special/gnome-copied-files` (cut vs copy). Needs wm to forward those MIME types (today text only) and to support drag-and-drop: wm-side slice (S15).
+- Archives: external `bsdtar` (`archiver`), `unrar` fallback for RAR; see Archive extraction. Spawned with `std::process::Command`, stdin null, `process_group(0)`, own pid waited on by the operations lane (the main loop's SIGCHLD handler reaps only terminal pids it spawned).
 - FileManager1: session bus `org.freedesktop.FileManager1` `ShowFolders`, `ShowItems`, `ShowItemProperties`. A second `files` invocation calls it and exits.
 
 ## Archive formats
 
-- Extract: zip, tar, tar.gz, tar.xz, rar (format sniffed by magic, not extension). Compress: zip, tar.gz, tar.xz, tar.
-- RAR is extract-only: the RAR encoder is proprietary and its license forbids writing RAR archives, so there is no RAR option in the dialog.
-- In-house codecs, no new dependencies: deflate encoder (zip + gzip; decoder from `shared-deflate`), LZMA2 encode + decode (`shared-xz`), tar reader + writer (`shared-tar`), RAR4 + RAR5 reader (`shared-rar`). Slices S18 to S23.
-- Compression runs chunk-fed on the operations lane with bounded memory (256 KiB buffers, encoder window per format); never on the UI loop.
+- External tool, no in-house codecs: `bsdtar` from libarchive (BSD license), path from `archiver`. Extract: zip, tar, tar.gz, tar.xz, tar.bz2, tar.zst, 7z, rar (RAR4, RAR5). Compress: zip, tar.gz, tar.xz, tar, chosen by suffix with `-a`.
+- Archive detection by magic in the first 512 bytes (zip `PK\3\4`, 7z, `Rar!`, gzip, xz, bzip2, zstd, ustar at 257), read by the MIME job on the loader; extension only as fallback for empty reads.
+- RAR is extract-only: the RAR encoder is proprietary and its license forbids writing RAR archives. A RAR that `bsdtar` fails on is retried with `unrar` when it is on `PATH`.
+- Missing `bsdtar`: archive items disabled with tooltip "Install libarchive (bsdtar)" (see Context menus); nothing else changes.
 
-## Zip extraction
+## Archive extraction
 
-- Reader (`shared-zip`): find EOCD in the last 64 KiB + 22 bytes, zip64 locator/record, read the central directory once into a compact table (name offset, method, flags, sizes, CRC, local header offset, mode, mtime). Methods: 0 stored, 8 deflate. Others (bzip2, LZMA, zstd) and encrypted entries (ZipCrypto, AES): listed as skipped with the reason; the rest continues.
-- Names: UTF-8 when flag bit 11 or the Info-ZIP Unicode Path extra (0x7075) is present, else CP437 table. Separators normalized to `/`.
-- Safety: reject absolute paths, `..` components, drive letters, NUL. Every write resolves beneath a destination directory fd with `openat2(RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS)` (new `wm-sys` wrapper; `mkdirat` for folders), so neither a symlink in the archive nor one already in the destination (`foo -> /etc`) can redirect a write. Symlink entries (mode `S_IFLNK`) are created only if their target resolves inside the destination, else skipped. Bomb guard: an entry that inflates past its declared size stops; total declared size above free space (statvfs) refuses with a message; ratio > 1000:1 and > 1 GiB asks first.
-- Streaming: 256 KiB read buffer → resumable raw inflate (32 KiB window) → 256 KiB write buffer → `write_all`; CRC-32 (slice-by-8 table) checked per entry; partial files removed on error or cancel. Buffers allocated once per job; loader-side peak ≤ 1 MiB regardless of archive or entry size.
-- Output: mode bits from external attrs (Unix host) masked by umask, else 0644/0755; mtime from the extended timestamp extra (0x5455), else DOS time. Destination folder created exclusively; name taken → `name (2)`.
-- Smart Extract here: from the central directory: single top-level folder → extract into the current folder; else into a new `<archive stem>/`. The job is one undo step (removes created files only).
-- Progress: bytes written / total uncompressed, files count, ETA from a 2 s moving window; footer pill and sheet read the same job state.
+- Archiver children run with `LC_ALL=C` (stable listing dates and messages), stdin null, `-v` lines read from stderr.
+- Listing: `bsdtar -tvf <archive>` on the operations lane when Extract is chosen (never on selection). Per line: mode, links, owner, group, size, date, name (symlinks: mode `l…`, name split at the last ` -> `). Gives the top-level entries for smart Extract here, the total size and per-entry sizes. Listing failure: the error line from bsdtar in the sheet; nothing written.
+- Guards before writing: total size above free space of the destination (statvfs) refuses with a message; total / archive size > 1000:1 and total > 1 GiB asks first. Encrypted archives ("passphrase" in bsdtar's error): message "Encrypted archives are not supported"; no passphrase prompt.
+- Extract: `mkdirat` a fresh hidden temp folder `.<stem>.extract-<n>` (mode 0700) inside the destination, then `bsdtar -x -v -f <archive> -C <temp> --no-same-owner`. Never `-P`, so bsdtar's default security stays on: absolute paths and `..` components are refused and nothing is written through a symlink (secure-symlinks default).
+- Verify: walk the temp folder without following links (`symlink_metadata`). Symlinks whose target, resolved lexically from the link's own folder in the final location, leaves the destination are removed and listed as skipped. Devices, FIFOs and sockets are removed and listed. Mode bits keep bsdtar's umask handling.
+- Move into place with `renameat2(RENAME_NOREPLACE)` (new `wm-sys` wrapper): one top folder → that folder moves into the destination; several top items → the temp folder itself becomes `<stem>` (` (2)` when taken); `extract-here = flat` or Extract to folder… into an existing folder → each top item moves. A taken name opens the conflict dialog (Merge walks the folder and moves per file; Skip; Keep both). Merge never follows a destination symlink: a link is a file conflict. Temp folder removed at the end.
+- RAR fallback: bsdtar exit status ≠ 0 on a `Rar!` file and `unrar` on `PATH`: temp folder emptied, then `unrar x -o- -y <archive> <temp>/` (unrar refuses `..` and absolute paths by default); same verify and move. Progress counts files only (no sizes).
+- Progress: each `x <name>` line on bsdtar's stderr marks the previous entry complete; completed bytes = sum of their listed sizes / listed total; file count; ETA from a 2 s moving window. Footer pill and sheet read the same job state.
+- Cancel: SIGTERM to the child's process group, wait on the lane, remove the temp folder; items already moved are removed by Undo only. Errors: bsdtar's last stderr line in the sheet with Retry / Cancel; temp folder removed.
+- Undo: one step per job, removes the moved top items (only those this job created).
 
 ## Thumbnails
 
@@ -270,13 +244,13 @@ Threads:
 ## Performance design
 
 Checklist (`docs/performance.md`):
-- Data flow: directory: getdents → entry table (name arena + 40-byte records) → visible rows drawn into the shm buffer. JPEG thumbnail: file bytes → DCT-scaled decode → box scale → premultiplied tile → blit (file buffer + 2 pixel buffers, all ≤ 1/16 of full size at 1/8 DCT). PNG: file bytes → full decode → scaled tile (3 buffers, one full size). Cached tile: 1 read + blit.
+- Data flow: directory: getdents → entry table (name arena + 40-byte records) → visible rows drawn into the shm buffer. JPEG thumbnail: file bytes → DCT-scaled decode → box scale → premultiplied tile → blit (file buffer + 2 pixel buffers, all ≤ 1/16 of full size at 1/8 DCT). PNG: file bytes → full decode → scaled tile (3 buffers, one full size). Cached tile: 1 read + blit. Archives: bsdtar reads and writes the files itself; the app reads only its listing and `-v` lines through one reused 64 KiB pipe buffer, zero copies of archive data.
 - Ownership: lanes own file I/O and job state; main owns the model; results cross once via a bounded channel + eventfd. Drive free-space values live in the device table only; footer reads them.
 - Change rate: per frame only hover/selection/scroll rows change; per event one entry insert/remove/update (binary search in the sorted index). Theme, fonts, icons rasterized once per scale.
 - Skipping: draw only rows in the viewport; hidden windows (no frame callback) draw nothing; out-of-view thumbnails cancelled; inotify updates coalesced per frame.
 - Scroll: copying the list region between alternating buffers dominates at 5120x1440 (≈ 4880x1320x4 = 25.8 MB, ≈ 1.5 ms per 4d0bdd4 aligned copy, destination aligned like the source). S7 measures copy vs exposed-band-only redraw into a reused buffer vs `wp_viewport` over a taller list buffer, keeps the fastest and records it in `docs/performance.md`. Compositor upload of damaged rows is wm's cost, measured in the same bench.
-- Memory: entry 40 B + name bytes (10k ≈ 0.4 MB + names). Name arena compacted (rebuilt from live entries) when dead bytes exceed live bytes or 1 MiB; a re-list resets it. Two window buffers (1240x780: 7.7 MB; 5120x1440 maximized: 59 MB), second buffer dropped after 1 s idle once released. Tile LRU ≤ 64 MiB (working-set sized). Extract ≤ 1 MiB. Loader transients (freed after each job): JPEG with DCT ≤ file + 2 × full/64 pixels; PNG ≤ file + full ARGB (50 MP cap → ≤ 200 MB, reported separately); viewer at 100 % holds one full decode.
-- Wakeups: idle 0. Wake sources: Wayland fd, inotify (shown folder, Trash, config), mountinfo `EPOLLPRI`, D-Bus system (filtered UDisks2 signals only) and session (FileManager1 calls), completion eventfd, signalfd (SIGCHLD, SIGTERM). Timers armed only while needed: key repeat (key held), drag hover-open (700 ms), tooltip (600 ms), free-space coalescing, slow-disk notice (300 ms), second-buffer release.
+- Memory: entry 40 B + name bytes (10k ≈ 0.4 MB + names). Name arena compacted (rebuilt from live entries) when dead bytes exceed live bytes or 1 MiB; a re-list resets it. Two window buffers (1240x780: 7.7 MB; 5120x1440 maximized: 59 MB), second buffer dropped after 1 s idle once released. Tile LRU ≤ 64 MiB (working-set sized). Archive job in the app: 64 KiB pipe buffer + listing (16 B per entry + name bytes), freed when the job ends; bsdtar's peak RSS reported separately. Loader transients (freed after each job): JPEG with DCT ≤ file + 2 × full/64 pixels; PNG ≤ file + full ARGB (50 MP cap → ≤ 200 MB, reported separately); viewer at 100 % holds one full decode.
+- Wakeups: idle 0. Wake sources: Wayland fd, inotify (shown folder, Trash, config), mountinfo `EPOLLPRI`, D-Bus system (filtered UDisks2 signals only) and session (FileManager1 calls), completion eventfd, signalfd (SIGCHLD, SIGTERM). Archiver output wakes the operations lane, not the main loop; progress reaches the main loop at most once per frame. Timers armed only while needed: key repeat (key held), drag hover-open (700 ms), tooltip (600 ms), free-space coalescing, slow-disk notice (300 ms), second-buffer release.
 - Startup order: first frame waits only for config, keymap, fonts, user-dirs, mountinfo parse and the start folder listing; statvfs, UDisks2, MIME/apps and thumbnails follow.
 - Future paths: views draw into a `&mut [u32]` target; the Wayland buffer kind (shm now, dmabuf later) stays in the buffer module.
 
@@ -298,7 +272,9 @@ Targets (share = % of an 8.33 ms frame for per-frame ops):
 | Idle wakeups | 0/s | 0/s | – |
 | PSS idle, Home, list, incl. buffers | ≤ 14 MB | ≤ 66 MB (≤ 7 MB excl. buffers) | – |
 | PSS 10k folder, grid 192, scrolled, excl. loader transients | ≤ 40 MB | ≤ 130 MB (64 MiB tile cap) | – |
-| Extract throughput (deflate) / peak loader memory | ≥ 250 MB/s / ≤ 1 MiB | same | – |
+| Archiver spawn → first progress line | ≤ 5 ms | same | – |
+| Extract / compress: app CPU while bsdtar runs; app memory | ≤ 2 % of bsdtar's CPU; ≤ 128 KiB + listing | same | – |
+| Extract / compress throughput | bsdtar's (report MB/s per format, child peak RSS) | same | – |
 | Binary size, stripped | ≤ panel binary | same | – |
 
 Miss timings assume `shared-image` with 1 worker; re-measure in S9.
@@ -306,13 +282,15 @@ Miss timings assume `shared-image` with 1 worker; re-measure in S9.
 ## Safety and privacy
 
 - No network. Thumbnail scope: see Thumbnails. Cache holds only downscaled pixels, user-only permissions.
-- Extraction writes only beneath the destination (see Zip extraction). Copy/move of a folder into itself is refused.
+- Extraction writes only beneath the destination (see Archive extraction). Copy/move of a folder into itself is refused.
 - Permanent delete only by Shift+Del with confirm, or Empty Trash with confirm.
 
 ## Spec changes (contract slice)
 
 - `phase1.md`: new `## Files` (process, config block, data sources, idle rule, keyboard summary, trace lines); `## Config` top level lists `files { }` (wm accepts and skips it).
-- `architecture.md`: map entries for `files/*`, `shared/zip`, `shared/deflate`, `shared/keymap`, `shared/config`; `shared-image` → `shared-deflate` dependency.
+- `architecture.md`: map entries for `files/*`, `shared/keymap`, `shared/config` (planned).
+- wm: `spawn <command>` keybind action; default `Mod+E = spawn files`.
+- `decisions/0005-files-worker-lanes.md`: lanes in the files process.
 - `roadmap.md`: Files under features.
 
 ## Test strategy
@@ -322,7 +300,12 @@ Flows only: headless wm, `files` as client, private `$HOME` and `$XDG_*` per tes
 - `files_list_10k`: flow creates 10k files, navigates, waits for `files-listed n=10000`, frame dump of the first rows; creates/deletes one file, asserts one update.
 - `files_list_during_copy`: starts a large copy, navigates, asserts `files-listed` arrives before `files-op-done`.
 - `files_bookmark_drag`: drags a folder to the sidebar, asserts the GTK bookmarks file; rename and reorder by keyboard.
-- `files_extract_conflict`: checked-in fixture zip (stored + deflate entries, one `../` entry, one symlink entry, one entry under a destination symlink `foo -> outside`), Extract here, asserts tree, skipped evil entries, nothing written outside, conflict answer applied to all.
+- Archive fixtures: small, checked in under `crates/files/app/tests/fixtures/` (built once with `bsdtar -P`, never at test time): zip (stored + deflate entries, one `../` entry, one absolute entry, one symlink to `/etc`, one entry under `foo/` where the destination holds `foo -> outside`), the same tree as tar.gz and tar.xz, a two-top-level 7z, and a RAR5 file from libarchive's BSD-licensed test suite. bsdtar comes from the devshell (`libarchive`); flows that need it print `skip: bsdtar not on PATH (devshell package libarchive)` and pass when it is absent.
+- `files_extract_conflict`: Extract here on the zip; asserts tree, skipped evil entries, nothing written outside, no temp folder left, conflict answer applied to all; repeated for tar.gz, tar.xz, 7z (smart folder), RAR5.
+- `files_extract_cancel`: cancel during a large generated tar (bsdtar creates it in the flow's private dir); asserts child gone, temp folder removed, destination unchanged.
+- `files_rar_fallback`: `archiver` set to a stub that exits 1, `unrar` stub on `PATH` records its arguments; asserts the retry and the moved tree.
+- `files_compress`: Compress… to each format, then `bsdtar -tf` on the result lists the inputs; cancel removes the temp archive.
+- `files_archiver_missing`: `archiver = /nonexistent`; archive menu items disabled with the install tooltip (trace line).
 - `files_terminal_here`: `terminal` set to a tiny test client that reports its cwd; asserts the path.
 - `files_devices`: root filesystem row present, free text matches `statvfs`; UDisks2 behavior against an in-test D-Bus stub of `org.freedesktop.UDisks2`, which also emits a `Drive.Ata` `PropertiesChanged` that must not wake the app (no trace line).
 
@@ -335,34 +318,24 @@ Contract first; each slice own worktree and branch. S7 creates the module split 
 | S0 contract: phase1 `## Files`, config grammar, architecture entries; wm-core accepts `files { }` and skips its body including nested blocks, flow proves no banner | `docs/`, `crates/wm/core/src/config/parser*` | none |
 | S1 `shared-config` (documented syntax, nested blocks, diagnostics, theme tokens), panel switched over, no behavior change | `crates/shared/config/`, `crates/panel/app/src/{config,theme}.rs` | S0 |
 | S2 `shared-keymap`: XKB v1 text keymap → keysyms, UTF-8, levels, repeat | `crates/shared/keymap/` | none |
-| S3 `wm-sys`: `statvfs`; inotify with names and multiple watches; `EPOLLPRI` interest; `openat2` beneath-open + `mkdirat` | `crates/wm/sys/` | none |
-| S4 `shared-deflate` (move inflate, resumable chunk-fed core, raw + zlib framing, sink) + `shared-zip` (reader, CRC-32, names, safety checks) | `crates/shared/deflate/`, `crates/shared/zip/`, `crates/shared/image/` (import change) | none |
+| S3 `wm-sys`: `statvfs`; inotify with names and multiple watches; `EPOLLPRI` interest; `renameat2(RENAME_NOREPLACE)` + `mkdirat` | `crates/wm/sys/` | none |
 | S5 `files-core` model | `crates/files/core/` | S0 |
-| S6 `shared-image`: JPEG DCT downscale, EXIF thumbnail + Model + DateTimeOriginal, worker-count parameter | `crates/shared/image/` | S4 |
+| S6 `shared-image`: JPEG DCT downscale, EXIF thumbnail + Model + DateTimeOriginal, worker-count parameter | `crates/shared/image/` | none |
 | S7 app skeleton: window, header, list, navigation, keyboard, filter, path bar, theme + live reload, loader + operations lanes, inotify, sidebar Places + Bookmarks (read-only) + Devices (mounted, statvfs via loader), Open in terminal, menu framework, module split; bench: start, navigate 10k, scroll, filter typing, idle, PSS | `crates/files/app/`, `crates/files/ops/{lanes,listing,statvfs}`, bench | S1, S2, S3, S5 |
 | S8 file operations: copy, move, trash, delete, rename, new folder, conflict dialog, footer queue, undo; bench: navigate during copy | `app/ops_ui*`, `ops/fileops*`, bench | S7 |
 | S9 grid view, thumbnail pipeline (lanes, disk index, LRU, cancel) for PNG + JPEG; bench: thumbnail fill cold/warm | `app/grid*`, `ops/thumb*`, bench | S7, S6 |
 | S17 thumbnail decoders, one slice per format, each decodes into `shared-image`'s pixel buffer and plugs into `ops/thumb*`: WebP (lossy + lossless + alpha), GIF (first frame), BMP + ICO, TIFF (baseline), SVG (static: basic shapes, paths, gradients), AVIF (last, larger decoder) | `crates/shared/image/` (one module per format) | S6, S9 |
-| S10 extract: menu items, smart Extract here, Extract to folder… popover, progress sheet, conflicts via S8; bench: MB/s, peak memory, navigate during extract | `ops/extract*`, `app/ops_ui/extract*`, bench | S3, S4, S8 |
+| S10 extract via `bsdtar` subprocess (Archive extraction): magic sniff, listing, guards, temp folder + verify + move, unrar fallback, smart Extract here for all formats, Extract to folder… popover, progress sheet, cancel, conflicts via S8, archiver-missing state; bench: MB/s per format, app CPU and memory, child peak RSS, navigate during extract | `ops/extract*`, `ops/archiver*`, `app/ops_ui/extract*`, fixtures, bench | S3, S8 |
 | S11 bookmarks editing: drag add, reorder, rename, remove, GTK file sync | `app/sidebar/bookmarks*` | S7 |
 | S12 devices: drive grouping, UDisks2 unmounted rows, mount/unmount/eject, busy-process message | `app/sidebar/devices*`, `ops/devices*` | S7 |
 | S13 Open with (MIME globs, .desktop, mimeapps) and Properties popover | `app/{open_with,properties}*`, `ops/apps*` | S7 |
 | S14 FileManager1 + single instance, multiple windows | `app/instance*` | S7 |
 | S15 clipboard and drag to other apps (`text/uri-list`); wm MIME forwarding + drag-and-drop | `app/clipboard*`; wm `handlers/data_device.rs` (wm owner) | S8 |
 | S16 panel dock default gains `files` | `crates/panel/` config default | S7 |
-| S18 `shared-deflate` encoder: LZ77 + dynamic Huffman, levels, raw + zlib + gzip framing, chunk-fed with bounded memory | `crates/shared/deflate/` | S4 |
-| S19 `shared-xz`: LZMA2 encoder + decoder, xz container (CRC-64 or CRC-32 check, single block, multithread-free) | `crates/shared/xz/` | none |
-| S20 `shared-tar`: reader and writer (ustar, pax, GNU long names; symlinks, modes, mtimes; path safety as zip) | `crates/shared/tar/` | none |
-| S21 `shared-rar`: RAR4 + RAR5 reader, extract only (no encoder: see Archive formats) | `crates/shared/rar/` | none |
-| S22 compress: Compress… menu item, name + format dialog, background job, footer pill, `compress-format` config, undo (removes the created archive); bench: MB/s per format, peak memory | `app/ops_ui/compress*`, `ops/compress*`, bench | S8, S18, S19, S20 |
-| S23 extract tar, tar.gz, tar.xz, rar: format sniff by magic, smart Extract here for all formats, same sheet and conflicts as zip | `ops/extract*` | S10, S19, S20, S21 |
+| S22 compress via `bsdtar -a -c` subprocess: Compress… menu item, name + format dialog, temp name + rename, cancel, footer pill, `compress-format` and `compress-level` config, undo (removes the created archive); bench: MB/s per format, app CPU, child peak RSS | `app/ops_ui/compress*`, `ops/compress*`, bench | S8, S10 (`ops/archiver*`) |
 
-Order: S0, S2, S3, S4 → S1, S5, S6 → S7 → S8, S9, S11, S12, S13, S14, S16 (parallel, disjoint paths) → S10, S15 → optimization agent. First usable: S7 (browse, terminal). Owner's list complete: S9 + S10 + S11 + S12.
+Order: S0, S2, S3 → S1, S5, S6 → S7 → S8, S9, S11, S12, S13, S14, S16 (parallel, disjoint paths) → S10, S15 → S22 → optimization agent. First usable: S7 (browse, terminal). Owner's list complete: S9 + S10 + S11 + S12 + S22.
 
 ## Open points
 
-- Bookmarks in the GTK file (shared with Firefox/GTK file dialogs) by default, or a private file?
-- Default keybind to open Files (e.g. Super+E) needs a wm `spawn <command>` action; today actions are fixed (`terminal`, `launcher`).
-- Worker lanes (2, up to 4 with slow filesystems) in the files process: fine under ADR 0002's spirit, or record a decision?
-- wm-core and `shared-config` both parse the config grammar; merging needs the "libraries depend on nothing" rule relaxed.
-- Compression levels beyond the defaults (zip deflate level, xz preset): expose in the dialog or config only?
+None.
