@@ -161,6 +161,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     let mut timer = wm_sys::event::Timer::new()?;
+    let period = 1_000_000_000 / u64::from(refresh);
     let mut armed = false;
     poll.watch(timer.as_fd(), 5)?;
     let watchdog = args::stall_watchdog(&backend, scale);
@@ -277,7 +278,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let pending = s.pending_callbacks();
                 if pending != armed {
                     timer.set(if pending {
-                        1_000_000_000 / u64::from(refresh)
+                        // Select the next tick on the monotonic refresh grid.
+                        period - wm_sys::time::monotonic_ns() % period
                     } else {
                         0
                     })?;
