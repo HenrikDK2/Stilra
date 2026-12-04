@@ -197,6 +197,12 @@ wallpaper {
 
 Headless `--hdr on` converts damaged spans after 8-bit SDR composition to 10-bit BT.2020 PQ. A reference-white change converts the full frame. Frame dumps use binary PPM with maxval 1023 and two big-endian bytes per RGB sample. Default `--hdr off` dumps 8-bit RGB.
 
+## Calibration
+
+`wm-calibrate` shows paper white (80–400 nits), peak clipping, then near-black steps. Left/Right adjust. Return advances and saves at the last step. Escape discards. On a surface with preferred BT.2020 PQ encoding, the client tags the patterns and encodes absolute luminance with PQ. SDR patterns show “preview, needs HDR output”.
+
+Save updates `reference-white`, `peak` and `min` in the config’s `output` block. Use `--config FILE` to select a config or `--dry-run` to print the block.
+
 ## Performance rules
 
 - One thread, one epoll loop (pixel worker pool: `docs/decisions/0002-pixel-worker-threads.md`). Zero idle wakeups. Compose damage immediately. Pace visible frame callbacks with a one-shot headless timer (`--refresh Hz`, default 120), or a host frame callback when nested.

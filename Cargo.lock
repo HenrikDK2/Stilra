@@ -279,6 +279,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "wm-calibrate"
+version = "0.1.0"
+dependencies = [
+ "wayland-client",
+ "wayland-protocols",
+ "wm-color",
+ "wm-sys",
+]
+
+[[package]]
 name = "wm-color"
 version = "0.1.0"
 dependencies = [
