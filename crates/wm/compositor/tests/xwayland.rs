@@ -255,6 +255,7 @@ exec /proc/self/fd/7 --exact "$2" --nocapture"#;
 }
 
 fn geometry(d: &mut Driver, w: u32, width: u16, height: u16) -> io::Result<()> {
+    eprintln!("waiting for window {w:#x} geometry {width}x{height}");
     loop {
         if matches!(d.event()?,Event::Configure{window,geometry,..} if window==w && geometry.width==width && geometry.height==height)
         {
@@ -271,6 +272,7 @@ fn key(d: &mut Driver, w: u32, expected: u8, down: bool) -> io::Result<()> {
     }
 }
 fn wait_line(reader: &mut impl BufRead, expected: &str) -> io::Result<()> {
+    eprintln!("waiting for client event {expected:?}");
     let mut text = String::new();
     loop {
         text.clear();
