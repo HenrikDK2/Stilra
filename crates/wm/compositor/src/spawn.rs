@@ -1,4 +1,5 @@
 use std::{
+    ffi::OsStr,
     os::unix::fs::PermissionsExt,
     path::PathBuf,
     process::{Child, Command, Stdio},
@@ -53,15 +54,15 @@ impl Programs {
                             .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
                     })?
             };
-            let cmd = self.command(executable, args, socket);
+            let cmd = self.command(executable.as_os_str(), args, socket);
             Some(cmd)
         };
         (self.terminal, self.launcher) = (command(terminal), command(launcher));
     }
     fn command(
         &self,
-        executable: PathBuf,
-        args: impl IntoIterator<Item = impl AsRef<std::ffi::OsStr>>,
+        executable: &OsStr,
+        args: impl IntoIterator<Item = impl AsRef<OsStr>>,
         socket: &str,
     ) -> Command {
         let mut cmd = Command::new(executable);
@@ -80,7 +81,7 @@ impl Programs {
     }
     pub fn start(&mut self, words: &[String], socket: &str) -> std::io::Result<u32> {
         let child = self
-            .command(PathBuf::from(&words[0]), &words[1..], socket)
+            .command(words[0].as_ref(), &words[1..], socket)
             .spawn()?;
         let pid = child.id();
         self.children.push(child);
