@@ -124,3 +124,43 @@ impl Drop for Mapping {
         }
     }
 }
+
+/// Shared output memory. Only the creating process has a writable mapping.
+pub struct OutputMemory(Mapping);
+impl OutputMemory {
+    pub fn new(len: usize) -> io::Result<(Self, File)> {
+        let file = anonymous_file()?;
+        file.set_len(len as u64)?;
+        // SAFETY: fresh memfd, positive length checked by mmap, kernel-selected address.
+        let ptr = unsafe { mmap(std::ptr::null_mut(), len, 3, 1, file.as_raw_fd(), 0) };
+        if ptr as isize == -1 {
+            return Err(io::Error::last_os_error());
+        }
+        let mapping = Self(Mapping {
+            base: ptr as usize,
+            len,
+        });
+        // SAFETY: FUTURE_WRITE protects the existing sole writer, SHRINK and GROW fix the extent.
+        if unsafe { fcntl(file.as_raw_fd(), 1033, 0x17i32) } < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok((mapping, file))
+    }
+    pub fn copy(&mut self, offset: usize, bytes: &[u8]) -> io::Result<()> {
+        if offset
+            .checked_add(bytes.len())
+            .is_none_or(|end| end > self.0.len)
+        {
+            return Err(io::Error::other("output copy out of range"));
+        }
+        // SAFETY: mapping is live, writable and size-sealed. No references into it are exposed.
+        unsafe {
+            std::ptr::copy_nonoverlapping(
+                bytes.as_ptr(),
+                (self.0.base + offset) as *mut u8,
+                bytes.len(),
+            )
+        };
+        Ok(())
+    }
+}

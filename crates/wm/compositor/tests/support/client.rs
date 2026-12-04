@@ -4,8 +4,8 @@ use wayland_client::{
     Connection, Dispatch, QueueHandle, delegate_noop,
     globals::{GlobalListContents, registry_queue_init},
     protocol::{
-        wl_buffer, wl_compositor, wl_keyboard, wl_registry, wl_seat, wl_shm, wl_shm_pool,
-        wl_surface,
+        wl_buffer, wl_callback, wl_compositor, wl_keyboard, wl_registry, wl_seat, wl_shm,
+        wl_shm_pool, wl_surface,
     },
 };
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
@@ -43,6 +43,9 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Client {
     }
 }
 macro_rules! events{($m:ident::$t:ident,|$s:ident,$o:ident,$e:ident|$body:block)=>{impl Dispatch<$m::$t,()> for Client{fn event($s:&mut Self,$o:&$m::$t,$e:$m::Event,_:&(),_:&Connection,_:&QueueHandle<Self>)$body}};}
+events!(wl_callback::WlCallback, |_s, _o, _e| {
+    eprintln!("frame done")
+});
 events!(xdg_wm_base::XdgWmBase, |_s, o, e| {
     if let xdg_wm_base::Event::Ping { serial } = e {
         o.pong(serial)
@@ -125,6 +128,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let top = xdg.get_toplevel(q, ());
         role = Some((base, xdg, top));
     }
+    surface.frame(q, ());
     surface.commit();
     let mut s = Client {
         surface,

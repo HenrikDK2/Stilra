@@ -1,9 +1,5 @@
 use crate::{render::Damage, state::State, trace::Event};
-use std::{
-    fs::File,
-    io,
-    os::{fd::AsFd, unix::fs::FileExt},
-};
+use std::{io, os::fd::AsFd};
 use wayland_client::{
     Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum, delegate_noop,
     globals::{GlobalListContents, registry_queue_init},
@@ -31,7 +27,7 @@ pub struct HostEvents {
 }
 struct Slot {
     buffer: wl_buffer::WlBuffer,
-    file: File,
+    memory: wm_sys::memory::OutputMemory,
     dirty: Damage,
 }
 pub struct Nested {
@@ -58,8 +54,7 @@ impl Nested {
         top.set_max_size(s.w, s.h);
         surface.commit();
         let slot = |i: usize| -> io::Result<Slot> {
-            let file = wm_sys::memory::anonymous_file()?;
-            file.set_len(s.frame.len() as u64)?;
+            let (memory, file) = wm_sys::memory::OutputMemory::new(s.frame.len())?;
             let pool = shm.create_pool(file.as_fd(), s.frame.len() as i32, q, ());
             let buffer = pool.create_buffer(0, s.w, s.h, s.w * 4, wl_shm::Format::Xrgb8888, q, i);
             pool.destroy();
@@ -67,7 +62,7 @@ impl Nested {
             dirty.add(s.bounds());
             Ok(Slot {
                 buffer,
-                file,
+                memory,
                 dirty,
             })
         };
@@ -116,12 +111,11 @@ impl Nested {
             if r.w == s.w {
                 let a = (r.y * s.w * 4) as usize;
                 let end = a + (r.h * s.w * 4) as usize;
-                slot.file.write_all_at(&s.frame[a..end], a as u64)?;
+                slot.memory.copy(a, &s.frame[a..end])?;
             } else if r.w > 0 {
                 for y in r.y..r.y + r.h {
                     let a = ((y * s.w + r.x) * 4) as usize;
-                    slot.file
-                        .write_all_at(&s.frame[a..a + r.w as usize * 4], a as u64)?
+                    slot.memory.copy(a, &s.frame[a..a + r.w as usize * 4])?
                 }
             }
         }

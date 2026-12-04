@@ -295,6 +295,21 @@ def pace():
         assert len(frames)>=512 and frames[511]-frames[0]>=510_000_000
 
 
+def nested():
+    with session() as host:
+        child=host.process([BIN/"wm","--backend","nested","--mod","alt","--socket","inner","--size","200x120","--trace",host.path/"nested.trace"],stdout=sp.PIPE)
+        assert child.stdout.readline()==b"inner\n"
+        window=host.process(["env","WAYLAND_DISPLAY=inner",HELPER,"95"],stderr=sp.PIPE)
+        line(window.stderr,b"frame done")
+        host.pixels((16,16,95))
+        host.send("a")
+        line(window.stderr,b"key 30")
+        host.send("Alt+Shift+E")
+        assert child.wait()==0
+        assert " present " in (host.path/"nested.trace").read_text()
+        host.finish()
+
+
 def invalid():
     with tempfile.TemporaryDirectory(prefix="wm-invalid-") as directory:
         config = Path(directory) / "wm/layouts"
@@ -322,6 +337,6 @@ if __name__ == "__main__":
 
     signal.signal(signal.SIGALRM, timeout)
     signal.alarm(12)
-    {"pace":pace,"signals":signals,"reopen": reopen,"layout": layout, "terminals": terminals, "layouts": layouts, "invalid": invalid}[
+    {"nested":nested,"pace":pace,"signals":signals,"reopen": reopen,"layout": layout, "terminals": terminals, "layouts": layouts, "invalid": invalid}[
         sys.argv[2]
     ]()
