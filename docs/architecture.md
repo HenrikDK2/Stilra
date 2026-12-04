@@ -65,7 +65,7 @@ args.rs        option parsing
 main.rs        startup and event dispatch
 config.rs      startup validation and applying saved configuration
 state.rs       shared state; state/ owns lifecycle, arrangement, window placement and surface commits; state/layers.rs positions layer surfaces and reserves usable space
-backend/       backend entry points; kms/ owns buffers, pitch-aware PQ scanout targets, dispatch, drawing and output planning (including device-free HDR snapshots)
+backend/       backend entry points; nested/ shares client shm with the host; kms/ owns buffers, pitch-aware PQ scanout targets, dispatch, drawing and output planning (including device-free HDR snapshots)
 handlers/      protocol entry points; color_management/ owns parametric descriptions and surface color state; color_representation.rs owns surface buffer metadata; presentation.rs owns commit feedback; linux_dmabuf* owns feedback, params, acquire fences, Vulkan copies and software imports
 handlers/panel.rs, handlers/workspace.rs  workspace previews, controls and notifications
 drag.rs        floating transitions and interactive move/resize
@@ -74,7 +74,7 @@ pointer.rs     pointer focus and button delivery
 overlay.rs     config error panel and embedded overlay/font.rs glyphs
 gpu/           headless Vulkan selection, texture damage, scene batches and sync_file completion
 render.rs      composition, damage (latency-critical)
-render/        frame-backed surface images, damage storage and visible background damage projection, HDR output conversion, surface path selection and pixel transforms
+render/        direct presentation and client buffer lifetime, frame-backed surface images, damage storage and visible background damage projection, HDR output conversion, surface path selection and pixel transforms
 effects/       surface effects, stack sampling, shared backdrop tiles, opaque image sampling and Gaussian filtering
 effects/cache/ cold wallpaper tile batches
 autostart.rs   schedule configured starts at readiness and reload

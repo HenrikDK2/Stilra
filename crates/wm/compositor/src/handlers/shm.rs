@@ -4,7 +4,9 @@ use std::sync::{Arc, Mutex};
 use wm_core::layout::Rect;
 use wm_sys::memory::Mapping;
 pub struct Buffer {
-    file: Arc<File>,
+    pub(crate) file: Arc<File>,
+    pub(crate) host_shareable: std::sync::atomic::AtomicBool,
+    pub(crate) uses: std::sync::atomic::AtomicUsize,
     pub map: Arc<Mapping>,
     pub offset: usize,
     pub stride: usize,
@@ -240,6 +242,8 @@ requests!(
                     id,
                     Buffer {
                         file: p.fd.clone(),
+                        uses: Default::default(),
+                        host_shareable: Default::default(),
                         map: p.map.clone(),
                         offset: offset as usize,
                         stride: stride as usize,

@@ -15,6 +15,7 @@ impl State {
             map_generation: 0,
             color: None,
             representation: None,
+            held: None,
             has_committed_buffer: false,
             xclient,
             xwindow: None,
@@ -100,6 +101,41 @@ impl State {
         Some(surface)
     }
 
+    /// Applies a null buffer commit. Returns whether a mapped surface was unmapped.
+    pub(super) fn unmap_surface(&mut self, index: usize) -> bool {
+        let s = &mut self.surfaces[index];
+        if !s.mapped {
+            return false;
+        }
+
+        crate::input::release_window(
+            &mut self.keyboards,
+            s.id,
+            &mut self.serial,
+            self.mods,
+            self.focused.as_ref(),
+            &mut self.trace,
+        );
+        s.mapped = false;
+        if s.layer.is_some() {
+            s.pending_layer = layers::LayerLayout {
+                stack: s.initial_layer,
+                ..Default::default()
+            };
+            s.layer_layout = s.pending_layer;
+            s.stack = s.initial_layer;
+        }
+        s.pixels = PixelStorage::default();
+        s.solid_rows = Vec::new();
+        self.model.remove(s.id);
+        s.resize_serial = None;
+        s.ever_floated = false;
+        s.prefer_size = false;
+        s.configured = None;
+        s.next_configure = None;
+        true
+    }
+
     pub fn cleanup(&mut self) {
         self.color_protocol.cleanup();
         self.clipboard_cleanup();
@@ -141,6 +177,7 @@ impl State {
                 s.image_w = 0;
                 s.image_h = 0;
                 s.hdr = None;
+                s.held = None;
                 s.pixels = PixelStorage::default();
                 s.solid_rows = Vec::new();
                 s.popup = None;
@@ -174,10 +211,10 @@ impl State {
         let frame =
             crate::handlers::presentation::Frame::software(&mut self.presentation_seq, headless_hz);
         let now = (frame.ns / 1_000_000) as u32;
+        if headless_hz.is_some() {
+            self.submit_feedback();
+        }
         for s in &mut self.surfaces {
-            if headless_hz.is_some() {
-                s.submit_feedback();
-            }
             frame.complete(s, &self.outputs, &mut self.trace);
             if s.rect.is_some() {
                 for cb in s

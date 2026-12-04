@@ -12,9 +12,28 @@ pub struct Subsurface {
     cached: bool,
     opaque: Option<crate::effects::Region>,
     buffer: Option<Option<wl_buffer::WlBuffer>>,
+    lease: Option<crate::render::direct::DirectPresent>,
     damage: Damage,
     callbacks: usize,
 }
+
+impl Subsurface {
+    fn replace_buffer(&mut self, next: Option<wl_buffer::WlBuffer>) {
+        if self.buffer.as_ref() == Some(&next) {
+            return;
+        }
+        self.lease = next
+            .as_ref()
+            .and_then(crate::render::direct::DirectPresent::from_resource);
+        if let Some(Some(old)) = self.buffer.replace(next)
+            && old.data::<linux_dmabuf::Image>().is_some()
+            && old.is_alive()
+        {
+            old.release();
+        }
+    }
+}
+
 global!(wl_subcompositor::WlSubcompositor);
 requests!(
     wl_subcompositor::WlSubcompositor,
@@ -52,6 +71,7 @@ requests!(
                     cached: false,
                     opaque: None,
                     buffer: None,
+                    lease: None,
                     damage,
                     callbacks: 0,
                 }));
@@ -114,12 +134,8 @@ impl State {
             return;
         }
         if let Some(sub) = s.sub.as_mut() {
-            if let Some(buffer) = s.pending.take()
-                && let Some(Some(old)) = sub.buffer.replace(buffer.clone())
-                && Some(&old) != buffer.as_ref()
-                && old.is_alive()
-            {
-                old.release()
+            if let Some(buffer) = s.pending.take() {
+                sub.replace_buffer(buffer);
             }
             for r in s.damage.iter() {
                 sub.damage.add(r)
@@ -157,7 +173,9 @@ impl State {
         std::mem::swap(&mut s.pending_opaque, &mut sub.opaque);
         std::mem::swap(&mut s.pending, &mut sub.buffer);
         std::mem::swap(&mut s.damage, &mut sub.damage);
+        let lease = sub.lease.take();
         let applied = self.commit_now(obj, Some(callbacks));
+        drop(lease);
         if let Some(s) = self.surface_mut(obj)
             && let Some(sub) = s.sub.as_mut()
         {

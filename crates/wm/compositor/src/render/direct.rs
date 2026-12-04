@@ -1,0 +1,210 @@
+//! A client buffer may back both a committed surface and an outstanding frame.
+use super::{State, Surface, image_rect, visibility};
+use crate::{handlers::Buffer, trace::Event};
+use std::sync::atomic::Ordering;
+use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PresentPath {
+    Compose,
+    Direct,
+    /// A shm frame copied into a KMS dumb buffer.
+    DirectCopy,
+}
+
+pub(crate) struct DirectPresent {
+    resource: WlBuffer,
+}
+
+impl DirectPresent {
+    pub(crate) fn from_resource(buffer: &WlBuffer) -> Option<Self> {
+        buffer.data::<Buffer>().map(|_| Self::hold(buffer))
+    }
+
+    fn hold(buffer: &WlBuffer) -> Self {
+        buffer
+            .data::<Buffer>()
+            .unwrap()
+            .uses
+            .fetch_add(1, Ordering::Relaxed);
+        Self {
+            resource: buffer.clone(),
+        }
+    }
+
+    /// Keep the submitted resource available to backends that import native buffers.
+    pub(crate) fn buffer(&self) -> &WlBuffer {
+        &self.resource
+    }
+
+    pub(crate) fn shm(&self) -> &Buffer {
+        self.buffer().data::<Buffer>().unwrap()
+    }
+
+    pub(crate) fn fault(&self) {
+        self.resource.post_error(0u32, "unreadable shm buffer");
+    }
+}
+
+impl Clone for DirectPresent {
+    fn clone(&self) -> Self {
+        Self::hold(&self.resource)
+    }
+}
+
+impl Drop for DirectPresent {
+    fn drop(&mut self) {
+        if self.shm().uses.fetch_sub(1, Ordering::AcqRel) == 1 && self.resource.is_alive() {
+            self.resource.release();
+        }
+    }
+}
+
+impl Surface {
+    pub(crate) fn restore_direct(&mut self) {
+        let Some(frame) = self.held.take() else {
+            return;
+        };
+        let buffer = frame.shm();
+        let stride = buffer.w as usize * 4;
+
+        let bytes = stride * buffer.h as usize;
+        if self.pixels.len() != bytes {
+            self.pixels = crate::state::PixelStorage::new(bytes);
+        }
+        self.solid_rows
+            .resize(if buffer.alpha { buffer.h as usize } else { 0 }, None);
+        if !buffer.map.copy_rows(
+            buffer.offset,
+            buffer.stride,
+            &mut self.pixels,
+            stride,
+            stride,
+            buffer.h as usize,
+        ) {
+            frame.fault();
+        }
+        self.solid_rows.fill(None);
+    }
+}
+
+impl State {
+    pub(crate) fn present_path(&self) -> PresentPath {
+        self.present_path.unwrap_or(PresentPath::Compose)
+    }
+
+    fn top_candidate(&self) -> Option<&Surface> {
+        if self.banner.is_some() {
+            return None;
+        }
+        let bounds = self.bounds();
+        let scene = crate::effects::Scene {
+            surfaces: &self.surfaces,
+            model: &self.model,
+            bounds,
+            pixel_pool: self.pixel_pool.as_ref(),
+        };
+        let surface = scene
+            .ordered()
+            .filter(|surface| surface.rect.is_some())
+            .last()?;
+
+        (surface.mapped
+            && !surface.border
+            && (!self.model.floating(surface.id) || self.model.fullscreen(surface.id))
+            && surface.effects == Default::default()
+            && image_rect(surface) == bounds
+            && surface.buffer_rect() == bounds)
+            .then_some(surface)
+    }
+
+    fn matches_output(&self, surface: &Surface, buffer: &Buffer) -> bool {
+        buffer.ten_bit == self.output_color.is_some()
+            && *self.surface_color(surface)
+                == self
+                    .output_color
+                    .as_ref()
+                    .map(|output| output.description)
+                    .unwrap_or_default()
+    }
+
+    pub(crate) fn retain_candidate(&self, index: usize) -> bool {
+        let surface = &self.surfaces[index];
+        let Some(buffer) = surface
+            .pending
+            .as_ref()
+            .and_then(Option::as_ref)
+            .and_then(|buffer| buffer.data::<Buffer>())
+        else {
+            return false;
+        };
+        buffer.w == self.w
+            && buffer.h == self.h
+            && (!buffer.alpha || surface.opaque.covers(self.bounds()))
+            && self.matches_output(surface, buffer)
+            && (!surface.mapped || self.top_candidate().is_some_and(|top| top.id == surface.id))
+            && (self.direct_target)(buffer) != PresentPath::Compose
+    }
+
+    pub(crate) fn prepare_import(
+        &mut self,
+        index: usize,
+        retain: bool,
+    ) -> Option<visibility::FrameImage> {
+        if retain {
+            self.restore_frame_image();
+            return None;
+        }
+        let surface = &mut self.surfaces[index];
+        if surface.pending.is_some() {
+            surface.restore_direct();
+        }
+        if self.presented.is_some() || surface.held.is_some() {
+            None
+        } else {
+            self.commit_frame_image(index)
+        }
+    }
+
+    fn direct_surface(&self) -> Option<usize> {
+        let surface = self.top_candidate()?;
+        let buffer = surface.held.as_ref()?.shm();
+        (visibility::opaque_image(surface, self.bounds()) && self.matches_output(surface, buffer))
+            .then(|| {
+                self.surfaces
+                    .iter()
+                    .position(|w| w.id == surface.id)
+                    .unwrap()
+            })
+    }
+
+    pub(crate) fn prepare_present(&mut self) {
+        if self.present_path == Some(PresentPath::Compose)
+            && self.surfaces.iter().all(|surface| surface.held.is_none())
+        {
+            return;
+        }
+
+        let candidate = self.direct_surface();
+        let path = candidate
+            .map(|index| (self.direct_target)(self.surfaces[index].held.as_ref().unwrap().shm()))
+            .unwrap_or(PresentPath::Compose);
+        let direct_index = candidate.filter(|_| path != PresentPath::Compose);
+        if self.present_path.is_none() || self.present_path() != path {
+            self.dirty.add(self.bounds());
+            self.trace.push(Event::Present(path));
+            self.present_path = Some(path);
+        }
+        // A composed frame needs the full image, including newly exposed pixels.
+        let bounds = self.bounds();
+        for index in 0..self.surfaces.len() {
+            if Some(index) != direct_index && self.surfaces[index].held.is_some() {
+                self.surfaces[index].restore_direct();
+                self.surfaces[index].damage.add(bounds);
+                super::hdr_surface::import(self, index);
+                self.surfaces[index].damage.clear();
+            }
+        }
+        self.presented = direct_index.and_then(|index| self.surfaces[index].held.clone());
+    }
+}

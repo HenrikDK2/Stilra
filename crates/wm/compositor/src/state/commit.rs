@@ -22,14 +22,21 @@ impl State {
         let bounds = self.bounds();
         let s = &self.surfaces[index];
         let popup_rect = s.popup.as_ref().and_then(|_| self.popup_rect(s.id));
-        let direct = self.commit_frame_image(index);
         let s = &mut self.surfaces[index];
-        crate::render::hdr_surface::begin(s);
         s.apply_representation(&mut self.trace);
         s.apply_color(&mut self.trace);
         if let Some(region) = s.pending_opaque.take() {
             s.opaque = region;
         }
+        let lease = self.surfaces[index]
+            .pending
+            .as_ref()
+            .and_then(Option::as_ref)
+            .and_then(crate::render::direct::DirectPresent::from_resource);
+        let retain = self.retain_candidate(index);
+        let direct = self.prepare_import(index, retain);
+        let s = &mut self.surfaces[index];
+        crate::render::hdr_surface::begin(s);
         s.commit_generation = s.commit_generation.wrapping_add(1);
         if let Some(serial) = s.xpending.take() {
             s.xserial = Some(serial);
@@ -114,16 +121,32 @@ impl State {
                             s.damage.clear();
                             s.damage.add(Rect::new(0, 0, w, h))
                         }
-                        let bytes = w as usize * h as usize * 4;
-                        if s.pixels.len() != bytes {
-                            s.pixels = PixelStorage::new(bytes)
+                        if !retain {
+                            let bytes = w as usize * h as usize * 4;
+                            if s.pixels.len() != bytes {
+                                s.pixels = PixelStorage::new(bytes)
+                            }
+                            s.solid_rows
+                                .resize(if b.alpha { h as usize } else { 0 }, None);
                         }
-                        s.solid_rows
-                            .resize(if b.alpha { h as usize } else { 0 }, None);
                         s.image_w = w;
                         s.image_h = h;
                         s.alpha = b.alpha;
-                        for r in s.damage.iter() {
+                        if retain {
+                            let last = b.offset + (h as usize - 1) * b.stride + w as usize * 4 - 1;
+                            if !b.map.copy_rows(last, 1, &mut [0], 1, 1, 1) {
+                                s.obj.post_error(0u32, "unreadable shm buffer");
+                                return;
+                            }
+                            let changed_buffer =
+                                s.held.as_ref().is_none_or(|frame| frame.buffer() != &buf);
+                            s.held = lease;
+                            s.hdr = None;
+                            if changed_buffer && s.damage.is_empty() {
+                                self.dirty.add(bounds);
+                            }
+                        }
+                        for r in s.damage.iter().filter(|_| !retain) {
                             let r = r.clip(Rect::new(0, 0, w, h));
                             if r.w == 0 || r.h == 0 {
                                 continue;
@@ -187,45 +210,15 @@ impl State {
                             }
                         }
                     }
-                    if buf.is_alive()
-                        && buf.data::<crate::handlers::linux_dmabuf::Image>().is_none()
-                    {
-                        buf.release()
-                    }
                 }
                 None => {
-                    if s.mapped {
-                        crate::input::release_window(
-                            &mut self.keyboards,
-                            s.id,
-                            &mut self.serial,
-                            self.mods,
-                            self.focused.as_ref(),
-                            &mut self.trace,
-                        );
-                        s.mapped = false;
-                        if s.layer.is_some() {
-                            s.pending_layer = layers::LayerLayout {
-                                stack: s.initial_layer,
-                                ..Default::default()
-                            };
-                            s.layer_layout = s.pending_layer;
-                            s.stack = s.initial_layer;
-                        }
-                        s.pixels = PixelStorage::default();
-                        s.solid_rows = Vec::new();
-                        map_change = true;
-                        self.model.remove(s.id);
-                        s.resize_serial = None;
-                        s.ever_floated = false;
-                        s.prefer_size = false;
-                        s.configured = None;
-                        s.next_configure = None;
-                    }
+                    map_change |= self.unmap_surface(index);
                 }
             }
         }
-        crate::render::hdr_surface::import(self, index);
+        if self.surfaces[index].held.is_none() {
+            crate::render::hdr_surface::import(self, index);
+        }
         let s = &self.surfaces[index];
         if self.effects_enabled {
             if s.rect.is_some() {

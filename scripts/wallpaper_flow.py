@@ -9,6 +9,7 @@ from pathlib import Path
 
 def png(kind, depth, interlace):
     """Pack patterned samples in scanline or Adam7 order, including transparency."""
+
     def chunk(tag, data):
         return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
 
@@ -40,12 +41,13 @@ def png(kind, depth, interlace):
 def launch(s, binary, line, *args):
     env = dict(s.env, WAYLAND_DEBUG="1")
     p = sp.Popen([binary, *args], env=env, stderr=sp.PIPE)
+
     def stop():
         if p.poll() is None:
             p.kill()
         p.wait()
     s.stack.callback(stop)
-    line(p.stderr, rb"wl_buffer.*release")
+    line(p.stderr, rb"wl_surface.*\.enter")
     return p
 
 
@@ -65,21 +67,23 @@ def configured(session, wm, line):
         with session(config=layout+block, env={"HOME":home, "WAYLAND_DEBUG":"client"}) as s:
             s.env.pop("WAYLAND_DEBUG")
             path = Path(s.env["XDG_CONFIG_HOME"]) / "wm/config"
+
             def child():
                 return Path(f"/proc/{s.wm.pid}/task/{s.wm.pid}/children").read_text().split()
+
             def save(text):
                 staged = path.with_suffix(".tmp")
                 staged.write_text(text)
                 os.replace(staged, path)
                 line(s.wm.stderr, b"config ok$")
-            line(s.wm.stderr, rb"wl_buffer.*release")
+            line(s.wm.stderr, rb"wl_surface.*\.enter")
             pid, = child()
             s.client(40)
             s.pixels((0,0,bytes.fromhex("ff8800")), (160,120,40))
             save(layout+block)
             assert child() == [pid]
             save(layout+block.replace("fill", "center"))
-            line(s.wm.stderr, rb"wl_buffer.*release")
+            line(s.wm.stderr, rb"wl_surface.*\.enter")
             s.pixels((0,0,bytes.fromhex("010203")), (160,120,40))
             s.send("Super+2")
             s.pixels((159,119,bytes.fromhex("ff8800")), (160,120,bytes.fromhex("010203")))
@@ -90,9 +94,9 @@ def configured(session, wm, line):
                 stderr.write(b"[wallpaper]")
             save(layout)
             save(layout+block)
-            line(s.wm.stderr, rb"wl_buffer.*release")
+            line(s.wm.stderr, rb"wl_surface.*\.enter")
             os.kill(int(child()[0]), signal.SIGKILL)
-            line(s.wm.stderr, rb"wl_buffer.*release")
+            line(s.wm.stderr, rb"wl_surface.*\.enter")
             os.kill(int(child()[0]), signal.SIGKILL)
             line(s.wm.stderr, b"Wallpaper failed:")
             assert child() == []
@@ -121,6 +125,7 @@ def wallpaper(session, binary, line):
             if mode == "solid":
                 s.client(40)
                 s.pixels((0, 0, bg), (160, 120, 40))
+                line(p.stderr, rb"wl_buffer.*\.release")
                 s.send("Super+2")
                 s.pixels((160, 120, bg))
             retire(p)
@@ -194,6 +199,7 @@ def formats(session, binary, line):
         good = png(2,8,0)
         offset = good.index(b"IDAT")
         data = good[offset+4:-16]
+
         def idat(payload):
             return good[:offset-4] + struct.pack(">I",len(payload)) + b"IDAT" + payload + struct.pack(">I",zlib.crc32(b"IDAT"+payload)) + good[-12:]
         for i, bad in enumerate([good[:7],good[:-1],good[:29]+bytes(4)+good[33:],
@@ -207,7 +213,7 @@ def formats(session, binary, line):
             for event in proc.stderr:
                 if event.startswith(b"wallpaper:"):
                     errors.append(event)
-                if b"wl_buffer" in event and b"release" in event:
+                if b"wl_surface" in event and b".enter" in event:
                     break
             assert len(errors)==9 and len(set(errors))==9, errors
             s.pixels((0,0,255))

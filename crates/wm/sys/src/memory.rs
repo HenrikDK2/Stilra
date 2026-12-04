@@ -53,6 +53,30 @@ pub fn seal(file: &File) -> io::Result<()> {
     Ok(())
 }
 
+/// A host may map a wl_shm pool read-write long after the fd was sent.
+pub fn shareable_pool(file: &File, end: usize) -> bool {
+    const F_GETFL: i32 = 3;
+    const F_GET_SEALS: i32 = 1034;
+    const O_ACCMODE: i32 = 3;
+    const O_RDWR: i32 = 2;
+    const STABLE_SIZE: i32 = 0x01 | 0x02; // F_SEAL_SEAL | F_SEAL_SHRINK
+    const WRITE_SEALS: i32 = 0x08 | 0x10; // F_SEAL_WRITE | F_SEAL_FUTURE_WRITE
+
+    // SAFETY: both queries take a live descriptor and no pointer arguments.
+    let (flags, seals) = unsafe {
+        (
+            fcntl(file.as_raw_fd(), F_GETFL),
+            fcntl(file.as_raw_fd(), F_GET_SEALS),
+        )
+    };
+    flags >= 0
+        && flags & O_ACCMODE == O_RDWR
+        && seals >= 0
+        && seals & STABLE_SIZE == STABLE_SIZE
+        && seals & WRITE_SEALS == 0
+        && file.metadata().is_ok_and(|m| m.len() >= end as u64)
+}
+
 /// A read-only mapping. Never expose references into client-writable memory.
 pub struct Mapping {
     base: usize,

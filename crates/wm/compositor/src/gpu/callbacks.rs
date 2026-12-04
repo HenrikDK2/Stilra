@@ -4,7 +4,8 @@ pub(super) fn submit(state: &mut State) {
     for surface in &mut state.surfaces {
         if surface.rect.is_some() {
             surface.submitted_callbacks = surface.committed_callbacks;
-            surface.submit_feedback();
+            // Vulkan composes every submitted frame.
+            surface.submit_feedback(false);
         }
     }
 }

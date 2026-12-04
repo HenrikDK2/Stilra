@@ -172,6 +172,11 @@ pub struct DumbMapping<'a> {
 }
 
 impl DumbMapping<'_> {
+    pub fn bytes_mut(&mut self) -> &mut [u8] {
+        // SAFETY: the live exclusive mapping covers len writable bytes.
+        unsafe { std::slice::from_raw_parts_mut(self.ptr.cast(), self.len) }
+    }
+
     /// Visible scanlines including pitch padding. Prefer sequential writes.
     pub fn words_mut(&mut self) -> &mut [u32] {
         let ptr = self.ptr.cast::<u32>();

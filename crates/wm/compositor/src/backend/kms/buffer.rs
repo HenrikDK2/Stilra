@@ -42,12 +42,37 @@ impl Buffer {
         })
     }
 
+    pub(super) fn matches_output(&self, state: &State) -> bool {
+        (self.format == drm::XR30) == state.output_color.is_some()
+    }
+
     #[expect(
         clippy::excessive_nesting,
         reason = "quality backlog: flatten nested branches"
     )]
     pub(super) fn paint(&mut self, s: &mut State, cursor: Option<Rect>) -> Result<()> {
-        if let Some(output) = &mut s.output_color {
+        if let Some(frame) = &s.presented {
+            let b = frame.shm();
+            let Pixels::Scanout { map, .. } = &mut self.target else {
+                unreachable!()
+            };
+            for r in self.damage.iter() {
+                let x = r.x as usize * 4;
+                let y = r.y as usize;
+                let width = r.w as usize * 4;
+                let rows = map.bytes_mut()[y * self.pitch..]
+                    .chunks_exact_mut(self.pitch)
+                    .take(r.h as usize)
+                    .map(|row| [&mut row[x..x + width], &mut [][..], &mut [][..]]);
+                if !b
+                    .map
+                    .scatter_rows(&*b.file, b.offset + y * b.stride + x, b.stride, width, rows)
+                {
+                    frame.fault();
+                    break;
+                }
+            }
+        } else if let Some(output) = &mut s.output_color {
             std::mem::swap(&mut self.target, &mut output.pixels);
             std::mem::swap(&mut self.damage, &mut s.dirty);
             crate::render::output_color::convert(s);

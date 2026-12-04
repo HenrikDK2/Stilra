@@ -45,16 +45,17 @@ requests!(
 requests!(wl_callback::WlCallback);
 requests!(wl_surface::WlSurface, (), |s, obj, req, _ud, init| {
     use wl_surface::Request::*;
+    let bounds = s.bounds();
     let Some(surf) = s.surface_mut(obj) else {
         return;
     };
     match req {
         SetOpaqueRegion { region } => {
-            surf.pending_opaque = Some(
-                region
-                    .and_then(|r| r.data::<RegionData>().map(|v| v.lock().unwrap().clone()))
-                    .unwrap_or_default(),
-            )
+            let mut region = region
+                .and_then(|r| r.data::<RegionData>().map(|v| v.lock().unwrap().clone()))
+                .unwrap_or_default();
+            region.cache_coverage(bounds);
+            surf.pending_opaque = Some(region);
         }
         Attach { buffer, .. } => surf.pending = Some(buffer),
         Damage {

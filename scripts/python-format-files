@@ -42,3 +42,4 @@ scripts/bench-gpu
 scripts/gpu_flow.py
 scripts/panel_flow.py
 scripts/quality_spacing.py
+scripts/bench-direct-text

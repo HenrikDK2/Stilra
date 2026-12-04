@@ -55,7 +55,7 @@ def quantiles(values):
     return [ordered[math.ceil(q * len(values)) - 1] for q in (.5, .99)]
 
 
-def measure(case, size, exe, root):
+def measure(case, size, exe, root, fullscreen=False):
     w, h = size.split("x")
     args = [exe]
     if case == "wm":
@@ -75,6 +75,7 @@ def measure(case, size, exe, root):
     with contextlib.ExitStack() as stack:
         def spawn(command, **kw):
             p = sp.Popen(command, **kw)
+
             def stop():
                 if p.poll() is None:
                     p.kill()
@@ -94,6 +95,7 @@ def measure(case, size, exe, root):
                 break
             time.sleep(.001)
         env = dict(os.environ, WAYLAND_DISPLAY=sockets[0].name, WM_BENCH_SIZE=size)
+
         def client(*args, **kw):
             return spawn([RELEASE / "wm-bench", *args], env=env, stdout=sp.PIPE,
                          stderr=log, text=True, **kw)
@@ -110,11 +112,18 @@ def measure(case, size, exe, root):
         keyboard = client("stream", stdin=sp.PIPE)
         has_keyboard = keyboard.stdout.readline().strip() == "ready"
         surface = client("surface", "commits")
+
         def stamp():
             return int(line(surface, "commit ").split()[1])
         stamp()
         first = stamp()
         startup = (first - start) / 1e6
+        if fullscreen:
+            if not has_keyboard:
+                raise RuntimeError("fullscreen measurement requires the private keyboard")
+            keyboard.stdin.write("Super+f\n")
+            keyboard.stdin.flush()
+            keyboard.stdout.readline()
         for _ in range(10):
             stamp()
         before, _ = counters(server.pid)
@@ -152,13 +161,16 @@ def measure(case, size, exe, root):
             for fd in Path(f"/proc/{server.pid}/fdinfo").iterdir():
                 graphics += [v for v in fd.read_text().splitlines() if v.startswith(("drm-driver:", "drm-engine-gfx:"))]
             graphics = sorted(set(graphics))
+        status = Path(f"/proc/{server.pid}/status").read_text().splitlines()
+        peak_rss_kib = next(int(row.split()[1]) for row in status if row.startswith("VmHWM:"))
         return dict(graphics=graphics, startup=startup, latency=latency, hz=120e9/duration,
+                    peak_rss_kib=peak_rss_kib,
                     cpu=(after-before)*1000/duration, idle=(b-a)*1000/dt,
                     wake=(z-v)*1e9/dt, empty=empty, mapped=mapped, mapped_wake=mapped_wake,
                     key=quantiles(keys) if keys else None)
 
 
-def run(case, size):
+def run(case, size, fullscreen=False):
     exe = str(RELEASE / "wm") if case == "wm" else binary({"kwin": "kwin_wayland", "hyprland": "Hyprland"}.get(case, "sway"))
     with tempfile.TemporaryDirectory(prefix="wc-") as tmp:
         root = Path(tmp)
@@ -179,14 +191,16 @@ def run(case, size):
         if case == "kwin" and Path("/run/current-system/sw/bin/kwin_wayland").exists():
             exe = str(Path("/run/current-system/sw/bin/kwin_wayland").resolve())
         cmd += [binary("dbus-run-session"), f"--config-file={bus}", "--", str(Path(sys.executable).resolve()), __file__,
-                "--worker", case, size, exe, tmp]
+                "--worker", case, size, exe, tmp, str(int(fullscreen))]
         p = sp.run(cmd, env=env, stdin=sp.DEVNULL, stdout=sp.PIPE, stderr=sp.PIPE, text=True, timeout=40)
         log = (root / "log").read_text(errors="replace") if (root / "log").exists() else ""
         if p.returncode:
             raise RuntimeError((log + p.stderr)[-2500:])
         row = json.loads(p.stdout)
-        row["renderer_log"] = [s for s in log.splitlines() if any(
-            t in s.lower() for t in ("gl renderer", "vulkan device:", "pixman renderer"))][:10]
+        markers = ("gl renderer", "vulkan device:", "pixman renderer", "direct scan-out")
+        row["renderer_log"] = [
+            line for line in log.splitlines() if any(marker in line.lower() for marker in markers)
+        ][:10]
         row["content_hashes"] = sorted({s for s in log.splitlines() if s.startswith("content ")})
         return row
 
@@ -196,8 +210,8 @@ if __name__ == "__main__":
         if os.environ.get("HOST_MOUNT_NS", os.readlink("/proc/self/ns/mnt")) == os.readlink("/proc/self/ns/mnt"):
             sys.exit("worker requires private mount namespace")
         signal.alarm(30)
-        case, size, exe, tmp = sys.argv[2:]
-        print(json.dumps(measure(case, size, exe, Path(tmp))))
+        case, size, exe, tmp, fullscreen = sys.argv[2:]
+        print(json.dumps(measure(case, size, exe, Path(tmp), bool(int(fullscreen)))))
     else:
         parser = argparse.ArgumentParser(description=__doc__)
         parser.add_argument("--case", choices=CASES, action="append")
@@ -205,7 +219,11 @@ if __name__ == "__main__":
         parser.add_argument("--runs", type=int, choices=(1, 2, 3), default=3)
         parser.add_argument("--output", type=Path, default=Path(__file__).resolve().parents[1] /
                             f"docs/benchmarks/{datetime.date.today()}-competitors.json")
+        parser.add_argument("--fullscreen", action="store_true",
+                            help="toggle wm fullscreen before callback sampling")
         opts = parser.parse_args()
+        if opts.fullscreen and opts.case != ["wm"]:
+            parser.error("--fullscreen requires --case wm")
         rows = []
         for case in opts.case or CASES:
             failed = False
@@ -214,7 +232,9 @@ if __name__ == "__main__":
                     with open("/tmp/wm-bench.lock", "a") as lock:
                         fcntl.flock(lock, fcntl.LOCK_EX)
                         try:
-                            result = run(case, size)
+                            result = run(case, size, opts.fullscreen)
+                            if opts.fullscreen:
+                                result["fullscreen"] = True
                         except (OSError, RuntimeError, sp.TimeoutExpired) as err:
                             result = {"error": str(err)}
                             failed = True

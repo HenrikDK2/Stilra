@@ -1,0 +1,55 @@
+use super::*;
+use crate::render::direct::DirectPresent;
+use std::sync::Mutex;
+
+fn pool_size(buffer: &crate::handlers::Buffer) -> usize {
+    buffer.offset + (buffer.h as usize - 1) * buffer.stride + buffer.w as usize * 4
+}
+
+pub(super) fn present_path(buffer: &crate::handlers::Buffer) -> crate::render::direct::PresentPath {
+    use crate::render::direct::PresentPath;
+    use std::sync::atomic::Ordering;
+    if buffer.host_shareable.load(Ordering::Relaxed) {
+        return PresentPath::Direct;
+    }
+    if !buffer.ten_bit && wm_sys::memory::shareable_pool(&buffer.file, pool_size(buffer)) {
+        buffer.host_shareable.store(true, Ordering::Relaxed);
+        PresentPath::Direct
+    } else {
+        PresentPath::Compose
+    }
+}
+
+pub(super) fn shared_buffer(
+    shm: &wl_shm::WlShm,
+    queue: &QueueHandle<State>,
+    frame: &DirectPresent,
+) -> wl_buffer::WlBuffer {
+    let buffer = frame.shm();
+    let pool = shm.create_pool(buffer.file.as_fd(), pool_size(buffer) as i32, queue, ());
+    let host_buffer = pool.create_buffer(
+        buffer.offset as i32,
+        buffer.w,
+        buffer.h,
+        buffer.stride as i32,
+        wl_shm::Format::Xrgb8888,
+        queue,
+        Mutex::new(Some(frame.clone())),
+    );
+    pool.destroy();
+    host_buffer
+}
+
+impl Dispatch<wl_buffer::WlBuffer, Mutex<Option<DirectPresent>>> for State {
+    fn event(
+        _: &mut Self,
+        obj: &wl_buffer::WlBuffer,
+        _: wl_buffer::Event,
+        data: &Mutex<Option<DirectPresent>>,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        obj.destroy();
+        data.lock().unwrap().take();
+    }
+}

@@ -3,6 +3,7 @@ pub(crate) mod visibility;
 use crate::state::{State, Surface};
 use wm_core::layout::Rect;
 mod damage;
+pub(crate) mod direct;
 pub(crate) mod output_color;
 mod parallel;
 pub use damage::Damage;
@@ -126,6 +127,11 @@ fn paint<const EFFECTS: bool>(
 
 impl State {
     pub fn compose(&mut self) -> bool {
+        if self.presented.is_some() {
+            let changed = !self.dirty.is_empty();
+            self.dirty.clear();
+            return changed;
+        }
         if self.compose_frame_image() {
             return true;
         }

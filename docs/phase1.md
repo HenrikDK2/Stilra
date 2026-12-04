@@ -240,7 +240,7 @@ theme {                         # every color in the panel; #rrggbb or #rrggbbaa
 ## Backends
 
 - `--backend headless [--size WxH]`: renders to memory; input via `zwp_virtual_keyboard_v1`. Used by agents, tests, benchmarks.
-- `--renderer software|vulkan|auto` defaults to software. Explicit Vulkan renders headless SDR quads and falls back per frame for blur, frost, HDR and diagnostic overlays. Dumps transfer through staging. `WM_VK_RENDER_NODE` selects a render-node path or `0` for lavapipe. Automatic selection follows ADR 0003.
+- `--renderer software|vulkan|auto` defaults to software. Explicit Vulkan renders headless SDR quads and falls back per frame for direct frames, blur, frost, HDR and diagnostic overlays. Dumps transfer through staging. `WM_VK_RENDER_NODE` selects a render-node path or `0` for lavapipe. Automatic selection follows ADR 0003.
 - Headless reads `WM_TEST_TIME_SCALE` once at startup (positive integer divisor, default 1). Scales shortcut notices, shutdown deadline, stall watchdog and autostart delays. Frame pacing uses real time.
 - `--backend kms`: single text-VT output, atomic flips and physical seat; [options and acceptance](hardware-test.md).
 - KMS HDR scanout (hardware unverified): `--dry-run --hdr on` reports PQ/BT.2020 XR30 properties, previous values and SDR fallback reasons. Live scanout converts directly into XR30 buffers, supports VRR, and retries in SDR if the HDR modeset fails. VT release and exit restore the saved connector values.
@@ -259,7 +259,9 @@ Save updates `reference-white`, `peak` and `min` in the config’s `output` bloc
 ## Performance rules
 
 - One thread, one epoll loop (pixel worker pool: `docs/decisions/0002-pixel-worker-threads.md`). Zero idle wakeups. Compose damage immediately. Pace visible frame callbacks with a one-shot headless timer on a fixed monotonic refresh grid (`--refresh Hz`, default 120), or a host frame callback when nested.
-- Compose only on damage, only the damaged region. For an exposed opaque SDR top surface with effects off, keep visible committed pixels in the output frame and clipped pixels in the shadow. Restore the shadow before another paint needs those pixels. Release shm buffers after importing damage on commit.
+- Compose only on damage, only the damaged region. For an exposed opaque SDR top surface with effects off, keep visible committed pixels in the output frame and clipped pixels in the shadow. Restore the shadow before another paint needs those pixels.
+- Present an opaque output-sized client buffer directly when geometry, overlays, effects and output color permit. Headless reads the mapping, nested shares host-mappable shrink-sealed shm, and KMS copies damage into scanout.
+- Hold direct buffers through frame replacement and host release. Restore committed pixels and repaint the full output when composition resumes.
 - Key and commit paths: no blocking I/O, allocation or logging after startup. Generated Wayland events may allocate owned protocol arrays. Resizing a committed image may allocate its shadow. Spawn may block only for `fork`/`exec`.
 - Tracing: preallocated buffer, one branch when disabled.
 
@@ -277,7 +279,7 @@ Defaults are premultiplied-electrical, identity, full range, and unset chroma lo
 
 ## Presentation feedback
 
-`wp_presentation` reports CLOCK_MONOTONIC time. Headless software uses the frame tick and refresh period. Vulkan reports submitted feedback on render fence completion and paces completed callbacks on the refresh grid. Nested uses host frame completion with unknown refresh. KMS uses the DRM timestamp and vblank sequence, with zero refresh under VRR. KMS sets VSYNC, and page flips also set HW_CLOCK and HW_COMPLETION. Replaced unsubmitted commits, hidden surfaces, and destroyed surfaces discard outstanding commit feedback. Disconnect drops the surface and its feedback.
+`wp_presentation` reports CLOCK_MONOTONIC time on the same readiness signal as frame callbacks. Headless software uses the frame tick and refresh period. Vulkan reports submitted feedback on render fence completion and paces completed callbacks on the refresh grid. Nested uses host frame completion with unknown refresh. KMS uses the DRM timestamp and vblank sequence, with zero refresh under VRR. Headless and nested set ZERO_COPY on feedback for the surface supplying the direct frame. KMS sets VSYNC, and page flips also set HW_CLOCK and HW_COMPLETION. Replaced unsubmitted commits, hidden surfaces, and destroyed surfaces discard outstanding commit feedback. Disconnect drops the surface and its feedback.
 
 ## Trace contract
 

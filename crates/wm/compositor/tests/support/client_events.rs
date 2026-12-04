@@ -13,7 +13,10 @@ impl Client {
         Ok(())
     }
 
-    pub(super) fn draw(&self) {
+    pub(super) fn draw(&mut self) {
+        if effect_client::patch_mode() && !self.busy.contains(&self.buffer) {
+            self.busy.push(self.buffer.clone());
+        }
         self.surface.attach(Some(&self.buffer), 0, 0);
         self.surface.damage(0, 0, 320, 240);
         self.surface.commit()
@@ -102,6 +105,7 @@ events!(wl_buffer::WlBuffer, |s, o, _e| {
     {
         eprintln!("buffer released");
     }
+    s.busy.retain(|b| b != o);
     if std::env::args().nth(2).as_deref() == Some("--app-id") {
         eprintln!("mapped {}", std::process::id());
     } else if std::env::args().nth(2).as_deref() == Some("rail") {

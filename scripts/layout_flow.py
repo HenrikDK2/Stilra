@@ -99,7 +99,13 @@ def layout():
         s.send("2")
         line(c.stderr, rb"^configure 316x236 fullscreen=false$")
         s.pixels((0, 0, FOCUS), (4, 4, 95))
-        s.finish()
+        paths = [r[1] for r in s.finish() if r[0] == "present"]
+        assert paths == ["path=compose", "path=direct", "path=compose"], paths
+    with session() as s:
+        c = s.process([HELPER, "95", "fullscreen-initial", "region-gap"], stderr=PIPE)
+        line(c.stderr, b"entered")
+        assert s.pixels() == bytes([95]) * (320 * 240 * 3)
+        assert ["present", "path=direct"] not in s.finish()
     print(
         "layout, directional focus and swaps, ten workspaces, fullscreen, layer input and close passed"
     )

@@ -30,6 +30,13 @@ def snapshots(renderer, scenario):
             assert tool.wait() == 0
             frames.append(s.pixels())
             assert frames[0] == frames[2] and frames[0] != frames[1]
+        elif scenario == "direct":
+            client = s.process([HELPER, "95", "fullscreen-initial"], stderr=sp.PIPE)
+            line(client.stderr, b"entered")
+            frames.append(s.pixels())
+            s.send("2")
+            line(client.stderr, rb"^configure 316x236 fullscreen=false$")
+            frames.append(s.pixels((4, 4, 95)))
         elif scenario == "popup":
             client = s.client(95, "popup")
             s.send("Escape")
@@ -51,7 +58,10 @@ def snapshots(renderer, scenario):
                 s.send("Escape")
                 line(client.stderr, event)
                 frames.append(s.pixels())
-        s.finish()
+        rows = s.finish()
+        if scenario == "direct":
+            paths = [row[1] for row in rows if row[0] == "present"]
+            assert paths == ["path=compose", "path=direct", "path=compose"], (renderer, paths)
         return frames
 
 
@@ -96,7 +106,7 @@ def auto_without_device():
 
 
 if __name__ == "__main__":
-    scenarios = ("tiles", "popup", "subsurface", "effects")
+    scenarios = ("tiles", "popup", "subsurface", "effects", "direct")
     flows = {name: lambda name=name: compare(name) for name in scenarios}
     flows.update(hdr=hdr, auto=auto_without_device, feedback=feedback)
     sys.exit(run(flows, sys.argv[2:]))

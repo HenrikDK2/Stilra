@@ -1,12 +1,12 @@
 use super::{Session, plan::Result};
-use crate::{state::State, trace::Event};
+use crate::{render::direct::PresentPath, state::State, trace::Event};
 use wm_sys::drm;
 
 impl Session<'_> {
     fn submit_callbacks(s: &mut State) {
         s.dma_release.submit();
+        s.submit_feedback();
         for f in &mut s.surfaces {
-            f.submit_feedback();
             f.submitted_callbacks = if f.rect.is_some() {
                 f.committed_callbacks
             } else {
@@ -52,7 +52,14 @@ impl Session<'_> {
                 return Ok(());
             }
         }
-        if s.output_color.is_none() {
+        let allow = self.cursor_plane.is_some() && self.buffers[self.next].matches_output(s);
+        s.direct_target = if allow {
+            |_| PresentPath::DirectCopy
+        } else {
+            |_| PresentPath::Compose
+        };
+        s.prepare_present();
+        if s.presented.is_some() || s.output_color.is_none() {
             for r in s.dirty.iter() {
                 for b in &mut self.buffers {
                     b.damage.add(r)
@@ -157,8 +164,13 @@ impl Session<'_> {
             req.set(p.id, &p.crtc, 0)?;
             self.initial.set(p.id, &p.fb, 0)?;
             self.initial.set(p.id, &p.crtc, 0)?;
+            s.direct_target = |_| PresentPath::Compose;
+            s.prepare_present();
+            s.compose();
+            b.damage.add(s.bounds());
             b.paint(s, Some(self.cursor))?;
             commit(req)?;
+            self.buffers[self.next ^ 1].damage.add(s.bounds());
         }
         let previously_enabled = std::mem::replace(&mut self.enabled, enabled);
         if self.modeset {
