@@ -54,6 +54,47 @@ def retire(p):
     assert p.wait() == 0
 
 
+def configured(session, wm, line):
+    import os
+    from tempfile import TemporaryDirectory
+
+    with TemporaryDirectory() as home:
+        (Path(home) / "pic.ppm").write_bytes(b"P6 1 1 255 " + bytes.fromhex("ff8800"))
+        layout = "layout center {\n columns = 1 2 1\n fill = middle\n empty = keep\n}\n"
+        block = "wallpaper {\n path = ~/pic.ppm\n mode = fill\n color = #010203 # RGB\n}\n"
+        with session(config=layout+block, env={"HOME":home, "WAYLAND_DEBUG":"client"}) as s:
+            path = Path(s.env["XDG_CONFIG_HOME"]) / "wm/config"
+            def child():
+                return Path(f"/proc/{s.wm.pid}/task/{s.wm.pid}/children").read_text().split()
+            def save(text):
+                staged = path.with_suffix(".tmp")
+                staged.write_text(text)
+                os.replace(staged, path)
+                line(s.wm.stderr, b"^config ok$")
+            line(s.wm.stderr, rb"wl_buffer.*release")
+            pid, = child()
+            s.client(40)
+            s.pixels((0,0,bytes.fromhex("ff8800")), (160,120,40))
+            save(layout+block)
+            assert child() == [pid]
+            save(layout+block.replace("fill", "center"))
+            line(s.wm.stderr, rb"wl_buffer.*release")
+            s.pixels((0,0,bytes.fromhex("010203")), (160,120,40))
+            save(layout)
+            assert child() == []
+            save(layout+block)
+            line(s.wm.stderr, rb"wl_buffer.*release")
+            os.kill(int(child()[0]), signal.SIGKILL)
+            line(s.wm.stderr, rb"wl_buffer.*release")
+            os.kill(int(child()[0]), signal.SIGKILL)
+            line(s.wm.stderr, b"Wallpaper failed:")
+            assert child() == []
+            path.with_suffix(".bad").write_text("wallpaper {\n mode = fil\n color = #abc\n transition = fde\n duration = forever\n order = sortd\n}\n")
+            result = sp.run([wm,"--check-config",path.with_suffix(".bad")],env=s.env,capture_output=True,text=True)
+            assert result.returncode and all(t in result.stderr for t in ("fill","fade","sorted","#rrggbb","600ms","needs a path")), result.stderr
+            s.finish()
+
+
 def wallpaper(session, binary, line):
     with session(config="layout center {\n columns = 1 2 1\n fill = middle\n empty = keep\n}") as s:
         image = s.path / "test.ppm"

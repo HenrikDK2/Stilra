@@ -103,6 +103,10 @@ impl Block<'_> {
         if self.kind == "gaps" {
             c.gaps = self.gaps;
         }
+        if self.kind == "wallpaper" {
+            c.wallpaper = super::wallpaper::parse(self, errors);
+            return;
+        }
         if self.kind != "layout" {
             return;
         }
@@ -206,6 +210,20 @@ impl Block<'_> {
                         "Enter a non-negative whole number of pixels.",
                         "0 or more pixels",
                     ));
+                }
+            }
+            "wallpaper" => {
+                let fields = &[
+                    "path",
+                    "mode",
+                    "color",
+                    "interval",
+                    "order",
+                    "transition",
+                    "duration",
+                ];
+                if !fields.contains(&key.text) {
+                    errors.push(key.unknown(SETTING, fields));
                 }
             }
             "keybinds" => {

@@ -43,12 +43,13 @@ class Session:
         )
         self.env.pop("WM_TERMINAL", None)
         self.env.pop("WM_LAUNCHER", None)
+        self.env.pop("WAYLAND_DEBUG", None)
         self.env.update(env or {})
         if config is not None:
             config_path = path / "config/wm/config"
             config_path.parent.mkdir(parents=True)
             config_path.write_text(config)
-        for var in ("WAYLAND_SOCKET", "DISPLAY", "WAYLAND_DEBUG"):
+        for var in ("WAYLAND_SOCKET", "DISPLAY"):
             self.env.pop(var, None)
         self.wm = self.process(
             [
@@ -798,6 +799,6 @@ if __name__ == "__main__":
 
     signal.signal(signal.SIGALRM, timeout)
     signal.alarm(12)
-    {"gaps":lambda: gaps_flow.run(session,line,BG,FOCUS,DIM),"floating":lambda: pointer_flows.floating(session,line,BIN,BG,FOCUS),"autostart":autostart,"wallpaper-slideshow": lambda: wallpaper_flow.slideshow(session,BIN/"wallpaper",line), "wallpaper": lambda: wallpaper_flow.wallpaper(session,BIN/"wallpaper",line), "wallpaper-formats": lambda: wallpaper_flow.formats(session,BIN/"wallpaper",line), "global-keys":global_keys,"clipboard":clipboard,"popup":popup,"subsurface":subsurface,"bench":bench,"overrides":overrides,"neighbors":lambda: gaps_flow.neighbors(session,FOCUS),"nested":lambda: pointer_flows.nested(session,line,BIN,HELPER,BG),"pace":pace,"signals":signals,"reopen": reopen,"layout": layout, "terminals": terminals, "layouts": layouts, "invalid": invalid}[
+    {"gaps":lambda: gaps_flow.run(session,line,BG,FOCUS,DIM),"floating":lambda: pointer_flows.floating(session,line,BIN,BG,FOCUS),"autostart":autostart,"wallpaper-config":lambda: wallpaper_flow.configured(session,BIN/"wm",line),"wallpaper-slideshow": lambda: wallpaper_flow.slideshow(session,BIN/"wallpaper",line), "wallpaper": lambda: wallpaper_flow.wallpaper(session,BIN/"wallpaper",line), "wallpaper-formats": lambda: wallpaper_flow.formats(session,BIN/"wallpaper",line), "global-keys":global_keys,"clipboard":clipboard,"popup":popup,"subsurface":subsurface,"bench":bench,"overrides":overrides,"neighbors":lambda: gaps_flow.neighbors(session,FOCUS),"nested":lambda: pointer_flows.nested(session,line,BIN,HELPER,BG),"pace":pace,"signals":signals,"reopen": reopen,"layout": layout, "terminals": terminals, "layouts": layouts, "invalid": invalid}[
         sys.argv[2]
     ]()

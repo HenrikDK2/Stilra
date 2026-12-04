@@ -4,9 +4,18 @@ use std::collections::{BTreeMap, BTreeSet};
 
 mod blocks;
 mod diagnostics;
+mod wallpaper;
 pub use diagnostics::Diagnostic;
 use diagnostics::*;
-const TOP: &[&str] = &["terminal", "launcher", "layout", "keybinds", "app", "gaps"];
+const TOP: &[&str] = &[
+    "terminal",
+    "launcher",
+    "layout",
+    "keybinds",
+    "app",
+    "gaps",
+    "wallpaper",
+];
 const LAYOUT: &[&str] = &["columns", "fill", "extra", "empty"];
 const APP: &[&str] = &[
     "global-keys",
@@ -115,7 +124,18 @@ pub(super) fn parse(source: &str, modifier: u32) -> Result<Config, Vec<Diagnosti
     let mut parent: Option<Block> = None;
     let mut seen = BTreeSet::new();
     for (i, source) in source.lines().enumerate() {
-        let text = uncomment(source).trim();
+        let color = block.as_ref().is_some_and(|b| b.kind == "wallpaper")
+            && source
+                .split_once('=')
+                .is_some_and(|(key, _)| key.trim() == "color");
+        let start = if color {
+            let value = source.split_once('=').unwrap().1.trim_start();
+            source.len() - value.len() + usize::from(value.starts_with('#'))
+        } else {
+            0
+        };
+        let end = start + uncomment(&source[start..]).len();
+        let text = source[..end].trim();
         if text.is_empty() {
             continue;
         }
@@ -162,14 +182,14 @@ pub(super) fn parse(source: &str, modifier: u32) -> Result<Config, Vec<Diagnosti
             let name = parts.next();
             let label = word.part(name.unwrap_or(first));
             match (kind, name, parts.next()) {
-                (Some("keybinds" | "gaps"), None, None)
+                (Some("keybinds" | "gaps" | "wallpaper"), None, None)
                 | (Some("layout" | "app"), Some(_), None) => {}
-                (Some("gaps" | "keybinds" | "layout" | "app"), _, _) => {
+                (Some("gaps" | "wallpaper" | "keybinds" | "layout" | "app"), _, _) => {
                     errors.push(word.problem(HEADER))
                 }
                 _ => errors.push(
                     word.part(first)
-                        .unknown(BLOCK, &["layout", "app", "keybinds", "gaps"]),
+                        .unknown(BLOCK, &["layout", "app", "keybinds", "gaps", "wallpaper"]),
                 ),
             }
             if !seen.insert((parent.as_ref().map(|b| b.label.text), first, label.text)) {
@@ -220,7 +240,7 @@ pub(super) fn parse(source: &str, modifier: u32) -> Result<Config, Vec<Diagnosti
                 errors.push(d);
                 continue;
             }
-            if matches!(b.kind, "layout" | "app" | "gaps")
+            if matches!(b.kind, "layout" | "app" | "gaps" | "wallpaper")
                 && b.fields.insert(key.text, value).is_some()
             {
                 errors.push(key.problem(DUP_SETTING));

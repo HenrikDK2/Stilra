@@ -64,13 +64,17 @@ pub fn saved(
 ) -> io::Result<()> {
     if watch.changed()? {
         let status = match read_config(path, s.binding_mod, true) {
-            Ok(c) => {
+            Ok(mut c) => {
+                let args = c.wallpaper.take();
                 let (term, launch) = commands(&c);
                 s.programs.configure(&term, &launch, name);
                 s.notice.configure(term, launch, path);
                 s.reload(c);
                 s.show_errors(&[])?;
                 starts.configure(s)?;
+                if let Err(e) = s.programs.wallpaper(args) {
+                    s.wallpaper_error(e);
+                }
                 "ok"
             }
             Err(errors) => {
@@ -221,6 +225,12 @@ impl State {
             }
             Err(e) => eprintln!("launch: {e}"),
         }
+    }
+    pub fn wallpaper_error(&mut self, error: io::Error) {
+        self.show_notice(&format!(
+            "Wallpaper failed: {error}. Check wallpaper settings in {}.",
+            self.notice.path
+        ));
     }
     pub fn show_notice(&mut self, message: &str) {
         eprintln!("{message}");

@@ -44,7 +44,7 @@ flow-tools:
 smoke: flow-tools
     set -eu
     pids=()
-    for flow in gaps floating layout terminals layouts invalid reopen signals pace nested neighbors overrides bench subsurface popup clipboard global-keys wallpaper wallpaper-formats wallpaper-slideshow autostart; do
+    for flow in gaps floating layout terminals layouts invalid reopen signals pace nested neighbors overrides bench subsurface popup clipboard global-keys wallpaper-config wallpaper wallpaper-formats wallpaper-slideshow autostart; do
         ./scripts/session-smoke "${CARGO_TARGET_DIR:-target}/debug" "$flow" &
         pids+=("$!")
     done

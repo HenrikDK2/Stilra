@@ -65,7 +65,7 @@ us.xkb         embedded US keymap
 
 ```
 config.rs      binding overrides and pass rules
-config/        app settings, command quoting, block parser, diagnostics and printable defaults
+config/        app and wallpaper settings, command quoting, block parser, diagnostics and printable defaults
 action.rs      everything a binding can trigger
 keymap.rs      default bindings: (modifiers, key) -> action
 layout.rs      layout definitions and window rectangles

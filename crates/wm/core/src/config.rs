@@ -121,6 +121,7 @@ pub struct Config {
     pub apps: Vec<App>,
     pub layouts: Vec<Layout>,
     pub keys: Keys,
+    pub wallpaper: Option<Vec<String>>,
     pub terminal: Option<String>,
     pub launcher: Option<String>,
 }

@@ -148,6 +148,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     s.xkeys = xkeys;
     let poll = Poll::new()?;
     s.notice.configure(term, launch, config_path.as_deref());
+    if let Err(e) = s.programs.wallpaper(config.wallpaper) {
+        s.wallpaper_error(e);
+    }
     s.notice.watch(&poll, watch.as_ref())?;
     poll.watch(socket.as_fd(), 1)?;
     poll.watch(d.as_fd(), 2)?;
@@ -246,7 +249,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 3 => match s.programs.signals.read()? {
                     (12, _) if kms.is_none() => s.exit = true,
                     (17, _) => {
-                        s.programs.reap();
+                        if let Err(e) = s.programs.reap() {
+                            s.wallpaper_error(e);
+                        }
                         if let Some(x) = &mut xserver {
                             x.reap(&mut s, &poll)?;
                         }
