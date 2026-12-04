@@ -225,6 +225,9 @@ impl<'a> Block<'a> {
                 errors.push(key.unknown(SETTING, EXCLUDE));
             }
             BlockKind::App => self.app_entry(key, value, config, modifier, errors),
+            BlockKind::Screenshare if key.text == "direct" => {
+                config.screenshare.direct = app::direct(value, errors);
+            }
             _ => {}
         }
     }

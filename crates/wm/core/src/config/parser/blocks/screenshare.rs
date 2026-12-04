@@ -31,7 +31,9 @@ impl Block<'_> {
             errors.push(extra.problem(EXCLUDE_TWO_MATCHES));
         }
 
-        if value.text.trim_matches('*').contains('*') {
+        let pattern = unquote(value.text);
+
+        if pattern.trim_matches('*').contains('*') {
             errors.push(value.problem(MATCH_WILDCARD));
         }
 
@@ -40,15 +42,15 @@ impl Block<'_> {
         }
 
         let matcher = match key {
-            "app-id" => ExcludeMatch::AppId(value.text.into()),
-            "title" => ExcludeMatch::Title(value.text.into()),
-            _ => ExcludeMatch::Layer(value.text.into()),
+            "app-id" => ExcludeMatch::AppId(pattern.clone()),
+            "title" => ExcludeMatch::Title(pattern.clone()),
+            _ => ExcludeMatch::Layer(pattern.clone()),
         };
 
         config.screenshare.exclude.push(ExcludeRule {
             matcher,
             mode: mode.unwrap_or_default(),
-            name: value.text.into(),
+            name: pattern,
         });
     }
 
@@ -87,4 +89,23 @@ impl Block<'_> {
             }
         }
     }
+}
+
+/// Removes the double quotes around a match value; `\"` and `\\` stand for a quote and a backslash.
+/// Quotes let a value hold a `#` that would otherwise start a comment.
+fn unquote(text: &str) -> String {
+    let mut result = String::new();
+    let mut chars = text.chars().peekable();
+
+    while let Some(character) = chars.next() {
+        match character {
+            '"' => {}
+            '\\' if matches!(chars.peek(), Some('"' | '\\')) => {
+                result.extend(chars.next());
+            }
+            other => result.push(other),
+        }
+    }
+
+    result
 }
