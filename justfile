@@ -40,7 +40,7 @@ session *args:
 
 [private]
 flow-tools:
-    cargo build --locked -p wm -p wm-bench -p wallpaper -p wm-calibrate --bins --example flow-client
+    cargo build --locked -p wm -p wm-bench -p wallpaper -p panel -p wm-calibrate --bins --example flow-client
 
 # Independent, event-driven compositor flows.
 smoke: flow-tools
@@ -87,3 +87,7 @@ section file heading:
 [positional-arguments]
 show file name:
     @./scripts/show "$@"
+
+# Measure panel startup, one widget redraw, PSS and idle wakeups.
+bench-panel: build
+    flock /tmp/wm-bench.lock ./scripts/bench-panel "${CARGO_TARGET_DIR:-target}/release"
