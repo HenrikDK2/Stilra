@@ -13,6 +13,14 @@ pub(crate) struct Outline {
 }
 
 impl Font {
+    #[expect(
+        clippy::too_many_lines,
+        reason = "quality backlog: extract named steps"
+    )]
+    #[expect(
+        clippy::cognitive_complexity,
+        reason = "quality backlog: simplify branches"
+    )]
     pub(crate) fn outline(
         &self,
         id: u16,
