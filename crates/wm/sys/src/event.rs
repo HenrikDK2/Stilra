@@ -37,6 +37,8 @@ fn result(n: i32) -> io::Result<i32> {
         Ok(n)
     }
 }
+#[path = "event_interest.rs"]
+mod interest;
 pub struct Poll(OwnedFd);
 impl Poll {
     pub fn new() -> io::Result<Self> {
