@@ -140,3 +140,25 @@ def layout(n):
                 raise RuntimeError("layout injection failed")
         trace = list(events(s))
     return {"Layout change": frames(trace, starts)}
+
+
+@scenario
+def lifecycle(n):
+    with session(trace=True) as s:
+        anchor = s.surface()
+        maps, unmaps = [], []
+        for _ in range(n + WARMUP):
+            client = s.surface()
+            receive(anchor, "leave")
+            unmaps.append(CLOCK())
+            client.terminate()
+            client.wait(timeout=bench.TIMEOUT)
+            receive(anchor, "enter")
+            maps.append(CLOCK())
+        trace = list(events(s))
+    mapped, unmapped = [], []
+    for i in range(WARMUP, len(maps)):
+        begin = next(t for t, event, _ in trace if maps[i-1] <= t < unmaps[i] and event == "map")
+        mapped.append(next(t for t, event, _ in trace if begin <= t < unmaps[i] and event == "frame") - begin)
+        unmapped.append(next(t for t, event, _ in trace if unmaps[i] <= t <= maps[i] and event == "frame") - unmaps[i])
+    return {"Window map": mapped, "Window unmap": unmapped}
