@@ -9,6 +9,7 @@ from pathlib import Path
 
 def png(kind, depth, interlace):
     """Pack patterned samples in scanline or Adam7 order, including transparency."""
+
     def chunk(tag, data):
         return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
 
@@ -40,6 +41,7 @@ def png(kind, depth, interlace):
 def launch(s, binary, line, *args):
     env = dict(s.env, WAYLAND_DEBUG="1")
     p = sp.Popen([binary, *args], env=env, stderr=sp.PIPE)
+
     def stop():
         if p.poll() is None:
             p.kill()
@@ -65,8 +67,10 @@ def configured(session, wm, line):
         with session(config=layout+block, env={"HOME":home, "WAYLAND_DEBUG":"client"}) as s:
             s.env.pop("WAYLAND_DEBUG")
             path = Path(s.env["XDG_CONFIG_HOME"]) / "wm/config"
+
             def child():
                 return Path(f"/proc/{s.wm.pid}/task/{s.wm.pid}/children").read_text().split()
+
             def save(text):
                 staged = path.with_suffix(".tmp")
                 staged.write_text(text)
@@ -195,6 +199,7 @@ def formats(session, binary, line):
         good = png(2,8,0)
         offset = good.index(b"IDAT")
         data = good[offset+4:-16]
+
         def idat(payload):
             return good[:offset-4] + struct.pack(">I",len(payload)) + b"IDAT" + payload + struct.pack(">I",zlib.crc32(b"IDAT"+payload)) + good[-12:]
         for i, bad in enumerate([good[:7],good[:-1],good[:29]+bytes(4)+good[33:],

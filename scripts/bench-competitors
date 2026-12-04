@@ -75,6 +75,7 @@ def measure(case, size, exe, root, fullscreen=False):
     with contextlib.ExitStack() as stack:
         def spawn(command, **kw):
             p = sp.Popen(command, **kw)
+
             def stop():
                 if p.poll() is None:
                     p.kill()
@@ -94,6 +95,7 @@ def measure(case, size, exe, root, fullscreen=False):
                 break
             time.sleep(.001)
         env = dict(os.environ, WAYLAND_DISPLAY=sockets[0].name, WM_BENCH_SIZE=size)
+
         def client(*args, **kw):
             return spawn([RELEASE / "wm-bench", *args], env=env, stdout=sp.PIPE,
                          stderr=log, text=True, **kw)
@@ -110,6 +112,7 @@ def measure(case, size, exe, root, fullscreen=False):
         keyboard = client("stream", stdin=sp.PIPE)
         has_keyboard = keyboard.stdout.readline().strip() == "ready"
         surface = client("surface", "commits")
+
         def stamp():
             return int(line(surface, "commit ").split()[1])
         stamp()

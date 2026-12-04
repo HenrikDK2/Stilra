@@ -151,18 +151,38 @@ def nested(session, line, BIN, HELPER, BG):
         host.finish()
     for pool in ("sealed-pool", "plain-pool"):
         with session() as host:
-            child = host.process([
-                BIN/"wm", "--backend", "nested", "--mod", "alt", "--socket", "inner",
-                "--size", "320x240", "--trace", host.path/"nested.trace",
-            ], stdout=sp.PIPE)
+            child = host.process(
+                [
+                    BIN / "wm",
+                    "--backend",
+                    "nested",
+                    "--mod",
+                    "alt",
+                    "--socket",
+                    "inner",
+                    "--size",
+                    "320x240",
+                    "--trace",
+                    host.path / "nested.trace",
+                ],
+                stdout=sp.PIPE,
+            )
             assert child.stdout.readline() == b"inner\n"
-            window = host.process([
-                "env", "WAYLAND_DISPLAY=inner", HELPER, "95", "fullscreen-initial", pool,
-            ], stderr=sp.PIPE)
+            window = host.process(
+                [
+                    "env",
+                    "WAYLAND_DISPLAY=inner",
+                    HELPER,
+                    "95",
+                    "fullscreen-initial",
+                    pool,
+                ],
+                stderr=sp.PIPE,
+            )
             line(window.stderr, b"frame done")
             host.pixels((160, 120, 95))
             host.send("Alt+Shift+E")
             assert child.wait() == 0
-            direct = "present path=direct" in (host.path/"nested.trace").read_text()
+            direct = "present path=direct" in (host.path / "nested.trace").read_text()
             assert direct == (pool == "sealed-pool"), pool
             host.finish()

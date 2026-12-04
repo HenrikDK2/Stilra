@@ -63,8 +63,9 @@ def output_color():
                 line(bg.stderr, b"unreadable shm buffer")
                 assert bg.wait() != 0
                 events = s.finish()
-                paths = [row[1] for row in events
-                         if row[0] == "present" and row[1].startswith("path=")]
+                paths = [
+                    row[1] for row in events if row[0] == "present" and row[1].startswith("path=")
+                ]
                 assert ["path=direct", "path=compose", "path=direct"] == paths[1:4], paths
                 assert all(row[0] != "output-color" for row in events)
                 continue
