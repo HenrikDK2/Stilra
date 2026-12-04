@@ -1,3 +1,4 @@
+mod batch;
 use super::blur::{Grid, TILE};
 use super::sample::{opaque, sample, translucent};
 use super::tile::Entry;
@@ -117,7 +118,7 @@ impl Cache {
             ));
             self.reduced = true;
         }
-        let mut recomputed = 0u64;
+        let mut recomputed = self.cold_wallpaper(scene, s, area, tiles);
         for ty in area.y / TILE..(area.y + area.h + TILE - 1) / TILE {
             let mut stripe = super::tile::Stripe::default();
             for tx in area.x / TILE..(area.x + area.w + TILE - 1) / TILE {

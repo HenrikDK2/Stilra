@@ -58,6 +58,7 @@ overlay.rs     config error panel and embedded overlay/font.rs glyphs
 render.rs      composition, damage (latency-critical)
 render/        damage storage and visible background damage projection, headless HDR output, surface path selection and pixel transforms
 effects/       surface effects, stack sampling, shared backdrop tiles, opaque image sampling and Gaussian filtering
+effects/cache/ cold wallpaper tile batches
 autostart.rs   schedule configured starts at readiness and reload
 spawn.rs       launch and reap children
 xwayland.rs    X display reservation and server lifetime
