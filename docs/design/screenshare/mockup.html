@@ -1,0 +1,1041 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark" data-state="windows">
+<head>
+<meta charset="utf-8">
+<title>wm screen sharing: final design</title>
+<style>
+/* Tokens copied from docs/design/panel/mockup.html; only capture-specific tokens are new (--hatch, --scrim). */
+:root{
+  --sans:"Inter","Cantarell","Noto Sans",system-ui,sans-serif;
+  --mono:"Noto Sans Mono","DejaVu Sans Mono",monospace;
+  --r-lg:20px; --r-md:14px; --r-sm:10px;
+}
+html[data-theme=dark]{
+  --wall-a:#12161e; --wall-b:#0b0e13;
+  --blob-1:rgba(245,165,36,.20); --blob-2:rgba(46,150,160,.26); --blob-3:rgba(120,96,200,.16);
+  --glass:rgba(20,22,28,.78); --glass-pop:rgba(24,26,33,.92); --glass-border:rgba(255,255,255,.09); --glass-hi:rgba(255,255,255,.05);
+  --shadow:0 18px 50px rgba(0,0,0,.45),0 2px 6px rgba(0,0,0,.3);
+  --shadow-pop:0 14px 36px rgba(0,0,0,.5),0 2px 6px rgba(0,0,0,.35);
+  --card:rgba(255,255,255,.055); --card-border:rgba(255,255,255,.06);
+  --inset:rgba(0,0,0,.24); --hover:rgba(255,255,255,.09); --sep:rgba(255,255,255,.09);
+  --cell-empty:rgba(255,255,255,.035); --cell-occ:rgba(255,255,255,.11);
+  --fg-1:#eceef2; --fg-2:#b6bcc8; --fg-3:#8e95a3;
+  --accent:#f5a524; --on-accent:#1c1200; --accent-text:#f7b54a; --accent-soft:rgba(245,165,36,.16);
+  --track:rgba(255,255,255,.13);
+  --win:#171a21; --win-bar:#1d2129; --win-border:rgba(255,255,255,.07); --win-fg:#d7dbe3; --win-fg-2:#8e95a3;
+  --term:rgba(14,16,21,.86);
+  --code-kw:#e59a5c; --code-ty:#7fc8c0; --code-fn:#9fb4ff; --code-str:#b5d68a; --code-cm:#6c7383;
+  --skel:rgba(255,255,255,.07);
+  --scrim:rgba(6,8,12,.40); --dim:rgba(5,7,10,.55);
+  --rec:#f2555a; --rec-ring:rgba(242,85,90,.82); --on-rec:#fff; --danger:#ff8a80; --danger-soft:rgba(255,138,128,.14);
+  --hatch:repeating-linear-gradient(135deg,rgba(255,255,255,.045) 0 8px,rgba(255,255,255,.015) 8px 16px);
+}
+html[data-theme=light]{
+  --wall-a:#eef0f3; --wall-b:#e2e5ea;
+  --blob-1:rgba(245,165,36,.28); --blob-2:rgba(70,170,180,.24); --blob-3:rgba(150,130,220,.18);
+  --glass:rgba(250,250,252,.80); --glass-pop:rgba(252,252,253,.94); --glass-border:rgba(20,30,50,.10); --glass-hi:rgba(255,255,255,.7);
+  --shadow:0 18px 50px rgba(30,40,60,.18),0 2px 6px rgba(30,40,60,.10);
+  --shadow-pop:0 14px 36px rgba(30,40,60,.22),0 2px 6px rgba(30,40,60,.12);
+  --card:rgba(255,255,255,.66); --card-border:rgba(20,30,50,.08);
+  --inset:rgba(20,30,50,.06); --hover:rgba(20,30,50,.08); --sep:rgba(20,30,50,.10);
+  --cell-empty:rgba(20,30,50,.035); --cell-occ:rgba(20,30,50,.10);
+  --fg-1:#14161b; --fg-2:#424856; --fg-3:#5d6473;
+  --accent:#e8930c; --on-accent:#1c1200; --accent-text:#965000; --accent-soft:rgba(232,147,12,.18);
+  --track:rgba(20,30,50,.13);
+  --win:#fbfbfc; --win-bar:#f1f2f4; --win-border:rgba(20,30,50,.10); --win-fg:#22252c; --win-fg-2:#5d6473;
+  --term:rgba(252,252,253,.88);
+  --code-kw:#b0520f; --code-ty:#11706a; --code-fn:#3b50c4; --code-str:#4f7a12; --code-cm:#7a808c;
+  --skel:rgba(20,30,50,.08);
+  --scrim:rgba(30,36,48,.34); --dim:rgba(20,26,36,.48);
+  --rec:#d23a40; --rec-ring:rgba(210,58,64,.82); --on-rec:#fff; --danger:#b42318; --danger-soft:rgba(180,35,24,.10);
+  --hatch:repeating-linear-gradient(135deg,rgba(20,30,50,.05) 0 8px,rgba(20,30,50,.015) 8px 16px);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+html,body{width:1920px;height:1080px;overflow:hidden}
+body{font-family:var(--sans);color:var(--fg-1);position:relative;-webkit-font-smoothing:antialiased;background:#000}
+svg{display:block}
+.ico{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ico.s14{width:14px;height:14px}.ico.s16{width:16px;height:16px}.ico.s18{width:18px;height:18px}
+.desk{position:absolute;left:0;top:0;width:1920px;height:1080px;overflow:hidden;
+  background:
+    radial-gradient(900px 700px at 78% 18%,var(--blob-1),transparent 62%),
+    radial-gradient(1000px 760px at 22% 88%,var(--blob-2),transparent 62%),
+    radial-gradient(700px 600px at 55% 60%,var(--blob-3),transparent 65%),
+    linear-gradient(160deg,var(--wall-a),var(--wall-b));}
+#offscreen{position:absolute;left:-30000px;top:0;visibility:hidden}
+
+/* ---------- windows ---------- */
+.win{position:absolute;border-radius:12px;background:var(--win);border:1px solid var(--win-border);overflow:hidden;
+  box-shadow:0 10px 30px rgba(0,0,0,.18);color:var(--win-fg);display:flex;flex-direction:column}
+.win .bar{height:34px;flex:none;background:var(--win-bar);display:flex;align-items:center;gap:10px;padding:0 14px;
+  font-size:12.5px;color:var(--win-fg-2);border-bottom:1px solid var(--win-border)}
+.win .bar b{color:var(--win-fg);font-weight:600}
+.win .bar .sp{flex:1}
+.win .bar i{width:10px;height:10px;border-radius:50%;background:var(--skel)}
+.win.term{background:var(--term);backdrop-filter:blur(30px) saturate(1.3)}
+.win.term .bar{background:transparent}
+.tbody{padding:16px 18px;font:13px/1.62 var(--mono);white-space:pre;color:var(--win-fg)}
+.c-acc{color:var(--accent-text)} .c-dim{color:var(--win-fg-2)} .c-ok{color:var(--code-str)} .c-ty{color:var(--code-ty)} .c-fn{color:var(--code-fn)} .c-kw{color:var(--code-kw)} .c-cm{color:var(--code-cm)}
+.ed{display:flex;flex:1;min-height:0}
+.ed .tree{width:190px;border-right:1px solid var(--win-border);padding:12px 10px;font-size:12.5px;color:var(--win-fg-2);line-height:2}
+.ed .tree .on{color:var(--win-fg);background:var(--skel);border-radius:6px;padding:0 6px;margin:0 -6px}
+.ed .code{flex:1;padding:12px 0;font:13px/1.65 var(--mono);white-space:pre;counter-reset:ln}
+.ed .code div{padding-left:54px;position:relative}
+.ed .code div::before{counter-increment:ln;content:counter(ln);position:absolute;left:0;width:38px;text-align:right;color:var(--code-cm)}
+.url{flex:1;max-width:560px;height:24px;border-radius:7px;background:var(--skel);display:flex;align-items:center;gap:8px;padding:0 10px;font-size:12px}
+.page{padding:30px 44px;display:grid;grid-template-columns:1fr 220px;gap:36px}
+.page h1{font-size:26px;font-weight:650;margin-bottom:8px;color:var(--win-fg)}
+.page h2{font-size:15px;font-weight:650;margin:20px 0 6px;color:var(--win-fg)}
+.page p{font-size:13.5px;line-height:1.6;color:var(--win-fg-2)}
+.page pre{font:12.5px/1.6 var(--mono);background:var(--skel);border-radius:8px;padding:10px 12px;margin-top:10px;color:var(--win-fg)}
+.page .toc{font-size:12.5px;line-height:2.1;color:var(--win-fg-2);border-left:1px solid var(--win-border);padding-left:16px}
+.page .toc b{display:block;color:var(--win-fg);font-weight:600;font-size:11px;letter-spacing:.08em;text-transform:uppercase}
+
+/* chat app (Discord-like, neutral colours) */
+.chat{display:flex;flex:1;min-height:0}
+.chat .srv{width:62px;background:var(--win-bar);display:flex;flex-direction:column;align-items:center;gap:8px;padding:10px 0;border-right:1px solid var(--win-border)}
+.chat .srv i{width:40px;height:40px;border-radius:14px;background:var(--skel);display:block}
+.chat .srv i.on{background:#5865f2;border-radius:12px}
+.chat .chn{width:210px;border-right:1px solid var(--win-border);display:flex;flex-direction:column;font-size:12.5px;color:var(--win-fg-2)}
+.chat .chn h5{font-size:13px;font-weight:650;color:var(--win-fg);padding:12px 14px;border-bottom:1px solid var(--win-border)}
+.chat .chn .grp{font-size:10.5px;font-weight:650;letter-spacing:.07em;text-transform:uppercase;padding:12px 14px 4px;color:var(--win-fg-2)}
+.chat .chn .c{padding:4px 14px;margin:0 6px;border-radius:6px}
+.chat .chn .c.on{background:var(--skel);color:var(--win-fg)}
+.chat .chn .m{padding:3px 14px 3px 34px;display:flex;align-items:center;gap:8px;color:var(--win-fg)}
+.chat .chn .m s{width:18px;height:18px;border-radius:50%;display:block;text-decoration:none}
+.live{font:700 9px/1 var(--sans);letter-spacing:.06em;background:#e5484d;color:#fff;border-radius:4px;padding:3px 5px}
+.chat .me{margin-top:auto;border-top:1px solid var(--win-border);padding:10px;display:flex;flex-direction:column;gap:8px;background:var(--win-bar)}
+.chat .vc{font-size:11.5px;color:#3ba55d;font-weight:650}
+.chat .vc small{display:block;color:var(--win-fg-2);font-weight:500}
+.chat .vb{display:flex;gap:6px}
+.chat .vb span{flex:1;height:30px;border-radius:7px;background:var(--skel);display:grid;place-items:center;color:var(--win-fg)}
+.chat .vb span.hot{background:var(--accent-soft);color:var(--accent-text);box-shadow:inset 0 0 0 1.5px var(--accent-text)}
+.chat .msgs{flex:1;padding:14px 18px;display:flex;flex-direction:column;gap:14px;font-size:13px}
+.chat .msg{display:flex;gap:12px}
+.chat .msg s{width:36px;height:36px;border-radius:50%;flex:none;text-decoration:none;display:block}
+.chat .msg b{font-weight:650;color:var(--win-fg);margin-right:8px}
+.chat .msg em{font-style:normal;font-size:11px;color:var(--win-fg-2)}
+.chat .msg p{color:var(--win-fg);opacity:.9;margin-top:2px;line-height:1.45}
+.chat .inp{margin:0 18px 14px;height:40px;border-radius:9px;background:var(--skel);font-size:13px;color:var(--win-fg-2);display:flex;align-items:center;padding:0 14px}
+
+/* OBS-like */
+.obs{flex:1;display:flex;flex-direction:column;background:var(--win)}
+.obs .pv{margin:10px;flex:1;border-radius:6px;background:#0b0d11;position:relative;overflow:hidden}
+.obs .docks{height:210px;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:0 10px 10px}
+.obs .dk{border-radius:6px;background:var(--win-bar);border:1px solid var(--win-border);padding:8px;font-size:11.5px;color:var(--win-fg-2)}
+.obs .dk b{display:block;color:var(--win-fg);font-size:11px;margin-bottom:6px;letter-spacing:.04em}
+.obs .dk div{padding:3px 6px;border-radius:4px}
+.obs .dk div.on{background:var(--skel);color:var(--win-fg)}
+.obs .btnr{background:var(--skel);border-radius:4px;padding:5px 8px;margin-bottom:5px;text-align:center;color:var(--win-fg)}
+/* music */
+.mus{flex:1;display:flex;gap:22px;padding:26px}
+.mus .art{width:220px;height:220px;border-radius:14px;background:linear-gradient(160deg,#1d2a52,#d24a5c 60%,#f5a524);flex:none}
+.mus h3{font-size:24px;font-weight:650}
+.mus p{color:var(--win-fg-2);font-size:13px;margin-top:4px}
+.mus .tr{margin-top:18px;font-size:13px;line-height:2.2;color:var(--win-fg-2)}
+.mus .tr b{color:var(--win-fg);font-weight:600}
+/* password manager (never shown: excluded) */
+.pw{flex:1;padding:16px;display:flex;flex-direction:column;gap:8px}
+.pw div{height:44px;border-radius:8px;background:var(--skel)}
+
+/* ---------- glass ---------- */
+.glass{background:var(--glass);backdrop-filter:blur(28px) saturate(1.5);border:1px solid var(--glass-border);box-shadow:var(--shadow),inset 0 1px 0 var(--glass-hi)}
+.float{position:absolute;background:var(--glass-pop);backdrop-filter:blur(28px) saturate(1.5);
+  border:1px solid var(--glass-border);box-shadow:var(--shadow-pop),inset 0 1px 0 var(--glass-hi);z-index:6}
+.float.notch::before{content:"";position:absolute;left:-7px;top:var(--ny,22px);width:12px;height:12px;background:var(--glass-pop);
+  border-left:1px solid var(--glass-border);border-bottom:1px solid var(--glass-border);transform:rotate(45deg);border-bottom-left-radius:3px}
+.is-open{background:var(--accent-soft)!important;color:var(--accent-text)!important;box-shadow:inset 0 0 0 1.5px var(--accent-text)}
+.kfocus{outline:2px solid var(--accent-text);outline-offset:2px}
+.kbdk{font:600 10.5px/1.4 var(--mono);color:var(--fg-2);border:1px solid var(--sep);border-radius:5px;padding:0 5px;white-space:nowrap}
+
+/* ---------- rail (panel) ---------- */
+.rail{position:absolute;left:8px;top:8px;bottom:8px;width:72px;border-radius:var(--r-lg);display:flex;flex-direction:column;align-items:center;padding:12px 0;z-index:3}
+.mode{width:58px;height:26px;border-radius:9px;background:var(--inset);display:flex;align-items:center;justify-content:center;gap:4px;color:var(--accent-text);margin-bottom:10px}
+.mode span{font:700 9.5px/1 var(--mono);letter-spacing:.06em;color:var(--fg-2)}
+.ws{display:grid;grid-template-columns:repeat(2,26px);gap:6px}
+.ws b{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;font:600 12px/1 var(--mono);color:var(--fg-3);position:relative;background:var(--cell-empty);box-shadow:inset 0 0 0 1px var(--sep)}
+.ws b.occ{color:var(--fg-1);background:var(--cell-occ);box-shadow:none}
+.ws b.occ::after{content:"";position:absolute;top:3px;right:3px;width:4px;height:4px;border-radius:50%;background:var(--fg-2)}
+.ws b.act{background:var(--accent);color:var(--on-accent)}
+.ws b.act::after{background:var(--on-accent);opacity:.6}
+.hr{width:36px;height:1px;background:var(--sep);margin:12px 0}
+.dock{display:flex;flex-direction:column;gap:8px;align-items:center}
+.app{width:44px;height:44px;position:relative;border-radius:12px}
+.app svg{width:44px;height:44px;border-radius:12px;box-shadow:0 1px 2px rgba(0,0,0,.25)}
+.app .run{position:absolute;left:-13px;top:50%;width:3px;height:6px;border-radius:2px;background:var(--fg-2);transform:translateY(-50%)}
+.app .run.fg{height:20px;background:var(--accent)}
+.launch{width:44px;height:32px;border-radius:12px;display:grid;place-items:center;color:var(--fg-3);box-shadow:inset 0 0 0 1px var(--sep)}
+.flex{flex:1}
+.sys{width:54px;border-radius:16px;background:var(--inset);padding:5px 0;display:flex;flex-direction:column;align-items:center;gap:1px}
+.sys .it{width:42px;height:30px;border-radius:10px;display:grid;place-items:center;color:var(--fg-1);position:relative}
+.sys .it.off{color:var(--fg-3)}
+.sys .it.off::after{content:"";position:absolute;width:20px;height:1.8px;background:currentColor;transform:rotate(-45deg);border-radius:1px}
+.sys .badge{position:absolute;top:2px;right:3px;min-width:15px;height:15px;border-radius:8px;background:var(--accent);color:var(--on-accent);font:700 9.5px/15px var(--mono);text-align:center;padding:0 3px}
+.sys .it.cast{background:var(--accent);color:var(--on-accent);margin-bottom:3px}
+.sys .it.cast .badge{background:var(--on-accent);color:var(--accent);top:-4px;right:-4px}
+.sys .bat{height:38px;display:flex;flex-direction:column;gap:1px}
+.sys .bat span{font:600 9.5px/1 var(--mono);color:var(--fg-2)}
+.sys .exp{width:42px;height:20px;margin-top:2px;border-top:1px solid var(--sep);border-radius:0;color:var(--fg-3)}
+.clock{margin-top:8px;width:54px;padding:7px 0 8px;border-radius:14px;text-align:center;font-family:var(--mono)}
+.clock .t{font-size:20px;font-weight:600;line-height:1.05;letter-spacing:-.02em}
+.clock .d{margin-top:5px;font-size:10px;font-weight:600;letter-spacing:.1em;color:var(--fg-2)}
+
+/* ---------- picker (portal layer surface, overlay layer, keyboard exclusive) ---------- */
+.scrim{position:absolute;inset:0;background:var(--scrim);backdrop-filter:blur(4px) saturate(.9);z-index:10}
+.picker{position:absolute;left:452px;top:90px;width:1120px;height:900px;border-radius:var(--r-lg);z-index:11;display:flex;flex-direction:column;
+  background:var(--glass-pop);backdrop-filter:blur(28px) saturate(1.5);border:1px solid var(--glass-border);box-shadow:var(--shadow),inset 0 1px 0 var(--glass-hi)}
+.ph{display:flex;align-items:center;gap:14px;padding:18px 20px 14px}
+.ph .ai{width:40px;height:40px;border-radius:12px;flex:none}
+.ph h2{font-size:16px;font-weight:650}
+.ph h2 em{font-style:normal;color:var(--accent-text)}
+.ph p{font-size:12px;color:var(--fg-2);margin-top:3px;display:flex;gap:8px;align-items:center}
+.ph p code{font:500 11px var(--mono);color:var(--fg-3)}
+.ph .sp{flex:1}
+.ib{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;color:var(--fg-2);background:var(--card);border:1px solid var(--card-border)}
+.tabs{display:flex;align-items:center;gap:10px;padding:0 20px 14px;border-bottom:1px solid var(--sep)}
+.seg{display:flex;gap:2px;padding:3px;border-radius:12px;background:var(--inset)}
+.seg span{white-space:nowrap;height:34px;padding:0 14px;border-radius:9px;display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--fg-2)}
+.seg span .kbdk{border-color:transparent;background:var(--card);color:var(--fg-3);padding:0 4px}
+.seg span.on{background:var(--accent);color:var(--on-accent)}
+.seg span.on .kbdk{background:rgba(0,0,0,.14);color:var(--on-accent)}
+.seg.sm{padding:2px;border-radius:10px}
+.seg.sm span{height:26px;padding:0 10px;font-size:12px;border-radius:8px}
+.seg.sm span.on{background:var(--card);color:var(--fg-1);box-shadow:inset 0 0 0 1.5px var(--accent-text)}
+.search{margin-left:auto;width:300px;height:36px;border-radius:10px;background:var(--inset);display:flex;align-items:center;gap:8px;padding:0 10px;font-size:13px;color:var(--fg-3);box-shadow:inset 0 0 0 1px var(--sep)}
+.search .sp{flex:1}
+.pbody{flex:1;display:flex;min-height:0}
+.pmain{flex:1;padding:16px 20px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.lbl{font-size:11px;font-weight:650;letter-spacing:.08em;text-transform:uppercase;color:var(--fg-3);display:flex;align-items:center;gap:8px}
+.lbl .n{font-family:var(--mono);letter-spacing:0}
+.lbl .sp{flex:1}
+.lbl a{text-transform:none;letter-spacing:0;font-weight:600;color:var(--accent-text);font-size:11.5px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.wc{border-radius:var(--r-md);background:var(--card);border:1px solid var(--card-border);padding:8px;position:relative}
+.wc.sel{background:var(--accent-soft);border-color:transparent;box-shadow:inset 0 0 0 1.5px var(--accent-text)}
+.wc.kf{outline:2px solid var(--accent-text);outline-offset:2px}
+.wc.hov::after{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--hover);pointer-events:none}
+.wc.dis .wm{opacity:.75}
+.th{position:relative;height:128px;border-radius:9px;background:var(--inset);overflow:hidden}
+.th>.clone{position:absolute;transform-origin:0 0;margin:0!important;visibility:visible}
+.th .tag{position:absolute;left:6px;bottom:6px;display:flex;gap:4px}
+.tag span,.chip{height:20px;padding:0 7px;border-radius:7px;font-size:10.5px;font-weight:650;display:inline-flex;align-items:center;gap:4px;background:rgba(10,12,16,.72);color:#e9ebef;backdrop-filter:blur(6px)}
+.chip{background:var(--inset);color:var(--fg-2)}
+.th .num{position:absolute;right:6px;top:6px;font:700 10.5px/20px var(--mono);height:20px;min-width:20px;text-align:center;border-radius:7px;background:rgba(10,12,16,.72);color:#e9ebef}
+.wc.sel .th .num{background:var(--accent);color:var(--on-accent)}
+.dot{width:6px;height:6px;border-radius:50%;background:#46c26e;display:inline-block}
+.th .block{position:absolute;inset:0;background:var(--hatch);display:flex;align-items:center;justify-content:center}
+.th .block .pill{display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 14px;border-radius:12px;background:var(--glass-pop);border:1px solid var(--glass-border);box-shadow:var(--shadow-pop);text-align:center}
+.th .block .pill b{font-size:12.5px;font-weight:650;color:var(--fg-1);display:flex;align-items:center;gap:6px}
+.th .block .pill span{font-size:11.5px;color:var(--fg-2)}
+.wm{display:flex;align-items:center;gap:8px;padding:8px 2px 0}
+.wm svg.ai{width:20px;height:20px;border-radius:6px}
+.wm .tx{flex:1;min-width:0}
+.wm{align-items:flex-start}
+.wm b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:13px;font-weight:600;line-height:1.3;overflow:hidden;min-height:34px}
+.wm small{display:block;font:500 10.5px var(--mono);color:var(--fg-3);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wm small .ws2{font-family:var(--sans);color:var(--fg-3)}
+/* right column */
+.pside{width:340px;border-left:1px solid var(--sep);padding:16px 18px;display:flex;flex-direction:column;gap:12px}
+.pv{position:relative;height:176px;border-radius:12px;background:var(--inset);overflow:hidden}
+.pv>.clone{position:absolute;transform-origin:0 0;visibility:visible}
+.pv .chip{position:absolute;left:8px;top:8px;background:rgba(10,12,16,.72);color:#e9ebef}
+.pv .res{position:absolute;right:8px;bottom:8px;font:600 10.5px var(--mono);background:rgba(10,12,16,.72);color:#e9ebef;border-radius:6px;padding:2px 6px}
+.kv{display:grid;grid-template-columns:86px 1fr;gap:6px 10px;font-size:12px}
+.kv dt{color:var(--fg-3)}
+.kv dd{color:var(--fg-1);font-variant-numeric:tabular-nums}
+.kv dd small{color:var(--fg-3);font-size:11px}
+.opt{display:flex;align-items:center;gap:10px;font-size:12.5px;min-height:30px}
+.opt .tx{flex:1}
+.opt .tx small{display:block;color:var(--fg-3);font-size:11px;margin-top:1px}
+.sw{width:36px;height:20px;border-radius:10px;background:var(--track);position:relative;flex:none}
+.sw::after{content:"";position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3)}
+.sw.on{background:var(--accent)}
+.sw.on::after{left:18px}
+.hrs{height:1px;background:var(--sep)}
+.excl{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;background:var(--card);border:1px solid var(--card-border);font-size:12px}
+.excl .tx{flex:1}
+.excl .tx small{display:block;color:var(--fg-3);font-size:11px}
+.pf{display:flex;align-items:center;gap:12px;padding:12px 20px;border-top:1px solid var(--sep)}
+.pf .keys{display:flex;gap:12px;font-size:11.5px;color:var(--fg-3);align-items:center}
+.pf .keys span{display:flex;gap:5px;align-items:center}
+.pf .sp{flex:1}
+.sel-box{height:30px;border-radius:9px;background:var(--inset);box-shadow:inset 0 0 0 1px var(--sep);display:flex;align-items:center;gap:6px;padding:0 8px 0 10px;font-size:12px;color:var(--fg-1)}
+.btn{white-space:nowrap;height:36px;padding:0 16px;border-radius:10px;display:flex;align-items:center;gap:8px;font-size:13px;font-weight:650;background:var(--card);border:1px solid var(--card-border);color:var(--fg-1)}
+.btn.pri{background:var(--accent);color:var(--on-accent);border-color:transparent}
+.btn.pri .kbdk{border-color:rgba(0,0,0,.2);color:var(--on-accent)}
+.btn.sm{height:30px;padding:0 10px;font-size:12px;border-radius:9px}
+
+/* screens tab */
+.arr{position:relative;height:290px;border-radius:var(--r-md);background:var(--inset);box-shadow:inset 0 0 0 1px var(--sep)}
+.mon{position:absolute;border-radius:8px;overflow:hidden;background:#000;box-shadow:0 0 0 1px var(--sep),0 6px 16px rgba(0,0,0,.3)}
+.mon.sel::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1.5px var(--accent-text),inset 0 0 0 4px var(--accent-soft)}
+.mon .clone{position:absolute;transform-origin:0 0;visibility:visible}
+.mlab{position:absolute;font-size:12px;display:flex;align-items:center;gap:8px}
+.mlab b{font-weight:650}
+.mlab small{color:var(--fg-3);font:500 11px var(--mono)}
+.mlab .num{font:700 10.5px/20px var(--mono);height:20px;min-width:20px;text-align:center;border-radius:7px;background:var(--card);color:var(--fg-2)}
+.mlab.sel .num{background:var(--accent);color:var(--on-accent)}
+.alt{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.ac{border-radius:var(--r-md);background:var(--card);border:1px solid var(--card-border);padding:12px;display:flex;flex-direction:column;gap:8px}
+.ac .hd{display:flex;align-items:center;gap:10px}
+.ac .hd .ic{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent-text)}
+.ac .hd b{font-size:13px;font-weight:650;flex:1}
+.ac p{font-size:11.5px;color:var(--fg-2);line-height:1.45}
+.ac .row{display:flex;gap:6px;flex-wrap:wrap}
+.ac .row .chip.on{background:var(--accent-soft);color:var(--accent-text);box-shadow:inset 0 0 0 1px var(--accent-text)}
+.note{display:flex;gap:10px;padding:10px 12px;border-radius:12px;background:var(--accent-soft);font-size:11.5px;line-height:1.45;color:var(--fg-1)}
+.note svg{color:var(--accent-text);margin-top:1px}
+.note b{font-weight:650}
+
+/* ---------- region overlay (portal layer surface per output) ---------- */
+.rg{position:absolute;left:948px;top:62px;width:896px;height:504px;z-index:12;border:2px solid var(--accent)}
+.rg .third{position:absolute;inset:0;background:
+  linear-gradient(90deg,transparent calc(33.33% - .5px),rgba(255,255,255,.28) calc(33.33% - .5px) calc(33.33% + .5px),transparent 0,transparent calc(66.66% - .5px),rgba(255,255,255,.28) calc(66.66% - .5px) calc(66.66% + .5px),transparent 0),
+  linear-gradient(180deg,transparent calc(33.33% - .5px),rgba(255,255,255,.28) calc(33.33% - .5px) calc(33.33% + .5px),transparent 0,transparent calc(66.66% - .5px),rgba(255,255,255,.28) calc(66.66% - .5px) calc(66.66% + .5px),transparent 0)}
+.hd8{position:absolute;width:12px;height:12px;border-radius:3px;background:#fff;border:2px solid var(--accent);transform:translate(-50%,-50%)}
+.hd8.act{width:16px;height:16px;background:var(--accent);border-color:#fff}
+.rd{position:absolute;left:-2px;top:-36px;height:28px;border-radius:9px;display:flex;align-items:center;gap:10px;padding:0 10px;font:600 12px var(--mono);
+  background:var(--glass-pop);border:1px solid var(--glass-border);box-shadow:var(--shadow-pop);color:var(--fg-1);white-space:nowrap}
+.rd i{font-style:normal;color:var(--fg-3);font-weight:500}
+.rd em{font-style:normal;color:var(--accent-text)}
+.guide{position:absolute;z-index:13;background:repeating-linear-gradient(180deg,var(--accent) 0 6px,transparent 6px 11px)}
+.guide.h{background:repeating-linear-gradient(90deg,var(--accent) 0 6px,transparent 6px 11px)}
+.gl{position:absolute;z-index:13;font:600 10.5px var(--sans);color:var(--on-accent);background:var(--accent);border-radius:6px;padding:2px 6px;white-space:nowrap}
+.loupe{position:absolute;z-index:13;width:132px;height:132px;border-radius:50%;overflow:hidden;border:2px solid var(--accent);box-shadow:var(--shadow-pop);
+  background:
+   linear-gradient(90deg,rgba(0,0,0,.35) 1px,transparent 1px) 0 0/12px 12px,
+   linear-gradient(180deg,rgba(0,0,0,.35) 1px,transparent 1px) 0 0/12px 12px,
+   linear-gradient(90deg,#1d2129 0 50%,#171a21 50%),#171a21}
+.loupe::before{content:"";position:absolute;left:0;right:0;top:0;height:60px;background:var(--win)}
+.loupe::after{content:"";position:absolute;left:60px;top:60px;width:12px;height:12px;box-shadow:0 0 0 2px var(--accent)}
+.loupe i{position:absolute;left:0;top:59px;width:61px;height:2px;background:rgba(255,255,255,.18)}
+.loupe b{position:absolute;left:59px;top:0;width:2px;height:61px;background:rgba(255,255,255,.18)}
+.lr{position:absolute;z-index:13;font:600 11px var(--mono);background:var(--glass-pop);border:1px solid var(--glass-border);border-radius:7px;padding:2px 7px;color:var(--fg-1)}
+.tool{position:absolute;z-index:13;left:50%;transform:translateX(-50%);top:588px;height:52px;border-radius:16px;display:flex;align-items:center;gap:10px;padding:0 8px 0 10px;
+  background:var(--glass-pop);backdrop-filter:blur(28px) saturate(1.5);border:1px solid var(--glass-border);box-shadow:var(--shadow-pop),inset 0 1px 0 var(--glass-hi)}
+.tool .vs{width:1px;height:28px;background:var(--sep)}
+.num-in{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--fg-3)}
+.num-in span{height:30px;min-width:58px;border-radius:8px;background:var(--inset);box-shadow:inset 0 0 0 1px var(--sep);display:flex;align-items:center;justify-content:flex-end;padding:0 8px;font:600 12px var(--mono);color:var(--fg-1)}
+.num-in span.f{box-shadow:inset 0 0 0 1.5px var(--accent-text)}
+.tgl{white-space:nowrap;display:flex;align-items:center;gap:7px;height:30px;padding:0 9px;border-radius:9px;font-size:12px;font-weight:600;color:var(--fg-2)}
+.tgl.on{background:var(--accent-soft);color:var(--accent-text);box-shadow:inset 0 0 0 1.5px var(--accent-text)}
+.hint{position:absolute;z-index:13;left:50%;transform:translateX(-50%);bottom:18px;height:34px;border-radius:12px;display:flex;align-items:center;gap:14px;padding:0 14px;font-size:12px;color:var(--fg-2);
+  background:var(--glass-pop);border:1px solid var(--glass-border);box-shadow:var(--shadow-pop)}
+.hint span{display:flex;align-items:center;gap:5px}
+.hint b{color:var(--fg-1);font-weight:650}
+.cursor{position:absolute;z-index:14;width:22px;height:22px}
+.hovwin{position:absolute;z-index:13;border-radius:12px;box-shadow:inset 0 0 0 2px rgba(255,255,255,.55);background:rgba(255,255,255,.04)}
+.hovlab{position:absolute;z-index:13;font-size:11px;font-weight:600;padding:3px 8px;border-radius:7px;background:rgba(10,12,16,.75);color:#e9ebef}
+
+/* ---------- sharing state ---------- */
+.focusw{position:absolute;z-index:4;border-radius:13px;box-shadow:0 0 0 2px var(--accent);pointer-events:none}
+.capb{position:absolute;z-index:4;border-radius:10px;box-shadow:inset 0 0 0 2px var(--rec-ring),inset 0 0 0 3px rgba(0,0,0,.35),inset 0 0 0 4px var(--rec-ring);pointer-events:none}
+.capl{position:absolute;z-index:5;height:22px;border-radius:7px;background:var(--rec);color:var(--on-rec);font-size:11px;font-weight:650;display:flex;align-items:center;gap:6px;padding:0 8px 0 7px;box-shadow:0 2px 8px rgba(0,0,0,.35);white-space:nowrap}
+.capl .rec{width:7px;height:7px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.3)}
+.capl .kbdk{border-color:rgba(255,255,255,.45);color:#fff;font-size:10px;padding:0 4px}
+.recdot{position:absolute;z-index:5;width:16px;height:16px;border-radius:50%;background:var(--rec);box-shadow:0 0 0 3px rgba(242,85,90,.28)}
+.pop{width:344px;border-radius:18px;padding:8px}
+.pop .hd{display:flex;align-items:center;gap:10px;padding:8px 8px 10px}
+.pop .hd h3{font-size:14px;font-weight:650;flex:1}
+.pop .hd small{font:600 11px var(--mono);color:var(--fg-3)}
+.ss{border-radius:var(--r-md);background:var(--card);border:1px solid var(--card-border);padding:10px;margin-bottom:8px}
+.ss .top{display:flex;gap:10px;align-items:flex-start}
+.ss .mini{width:104px;height:60px;border-radius:7px;background:var(--inset);position:relative;overflow:hidden;flex:none}
+.ss .mini .clone{position:absolute;transform-origin:0 0;visibility:visible}
+.ss .mini .paused{position:absolute;inset:0;background:var(--hatch);display:grid;place-items:center}
+.ss .tx{flex:1;min-width:0}
+.ss .tx b{font-size:13px;font-weight:650;display:flex;align-items:center;gap:6px}
+.ss .tx b svg{width:16px;height:16px;border-radius:5px}
+.ss .tx small{display:block;font-size:11.5px;color:var(--fg-2);margin-top:3px;line-height:1.35}
+.ss .tx code{display:block;font:500 10.5px var(--mono);color:var(--fg-3);margin-top:4px}
+.ss .act{display:flex;gap:6px;margin-top:10px}
+.ss .act .btn{flex:1;justify-content:center}
+.btn.stop{color:#ff8a80}
+html[data-theme=light] .btn.stop{color:#b42318}
+.prow{display:flex;align-items:center;gap:10px;padding:0 8px;height:40px;border-radius:10px;font-size:12.5px}
+.prow .tx{flex:1}
+.prow .tx small{display:block;font-size:11px;color:var(--fg-3)}
+.prow .meta{color:var(--fg-3)}
+.pop .ft{margin-top:4px;border-top:1px solid var(--sep);padding-top:4px}
+.toast{position:absolute;right:16px;top:16px;width:340px;border-radius:16px;padding:12px;display:flex;gap:10px;z-index:6}
+.toast .ic{width:34px;height:34px;border-radius:10px;background:var(--accent-soft);color:var(--accent-text);display:grid;place-items:center;flex:none}
+.toast b{font-size:13px;font-weight:650}
+.toast p{font-size:12px;color:var(--fg-2);margin-top:2px;line-height:1.4}
+
+/* ---------- final: LIVE chip, sharing popover, extra states ---------- */
+.live-tile{width:54px;border-radius:16px;padding:8px 0 7px;margin-bottom:8px;display:flex;flex-direction:column;align-items:center;gap:4px;background:var(--rec);color:var(--on-rec);position:relative}
+.live-tile span{font:800 9.5px/1 var(--mono);letter-spacing:.08em}
+.live-tile .n{position:absolute;top:2px;right:3px;min-width:15px;height:15px;border-radius:8px;background:var(--accent);color:var(--on-accent);font:700 9.5px/15px var(--mono);text-align:center}
+.live-tile.opn{box-shadow:inset 0 0 0 1.5px #fff}
+.chipx{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 7px;border-radius:7px;font:600 10.5px var(--mono);background:var(--inset);color:var(--fg-2);white-space:nowrap}
+.chipx.a{background:var(--accent-soft);color:var(--accent-text)}
+.chipx .dot{width:5px;height:5px}
+.seg span.dis{opacity:.38}
+.ac.dis{opacity:.6}
+.ac.dis .hd .ic{background:var(--inset);color:var(--fg-3)}
+.soon{font:600 10.5px var(--mono);color:var(--fg-3);border:1px dashed var(--sep);border-radius:7px;padding:2px 7px}
+.sp-pop{width:332px;border-radius:18px;padding:8px}
+.sp-pop .hd{display:flex;align-items:center;gap:10px;padding:6px 6px 10px}
+.sp-pop .hd h3{font-size:14px;font-weight:650}
+.sp-pop .hd .n{font:700 10.5px var(--mono);color:var(--accent-text);background:var(--accent-soft);border-radius:6px;padding:2px 6px}
+.sp-pop .hd .sp{flex:1}
+.sp-pop .hd .bk{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;color:var(--fg-2);background:var(--card)}
+.big{height:172px;border-radius:10px;background:#000;position:relative;overflow:hidden;box-shadow:inset 0 0 0 1px var(--sep)}
+.big>.clone{position:absolute;transform-origin:0 0;visibility:visible}
+.big .chip{position:absolute;left:8px;top:8px;background:rgba(10,12,16,.72);color:#e9ebef}
+.big .res{position:absolute;right:8px;bottom:8px;font:600 10.5px var(--mono);background:rgba(10,12,16,.72);color:#e9ebef;border-radius:6px;padding:2px 6px}
+.big .ph0{position:absolute;inset:0;background:var(--hatch),#0d0f13;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:#b6bcc8;font-size:12px}
+.big .ph0 b{color:#eceef2;font-size:13px;font-weight:650}
+.ss .row1{display:flex;align-items:center;gap:8px;margin-top:9px}
+.ss .row1 b{font-size:13px;font-weight:650;display:flex;align-items:center;gap:6px}
+.ss .row1 b svg{width:16px;height:16px;border-radius:5px}
+.ss .row1 small{font-size:11.5px;color:var(--fg-2);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ss .row1 code{font:500 11px var(--mono);color:var(--fg-3)}
+.ss .mt{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}
+.ss.compact{padding:8px 10px}
+.ss.compact .top{align-items:center}
+.ss.compact .mini{width:64px;height:36px}
+.sec{font-size:10.5px;font-weight:650;letter-spacing:.08em;text-transform:uppercase;color:var(--fg-3);padding:8px 8px 4px}
+.grant{display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:10px;font-size:12.5px}
+.grant svg.ai{width:28px;height:28px;border-radius:8px;flex:none}
+.grant .tx{flex:1;min-width:0}
+.grant .tx small{display:block;font-size:11px;color:var(--fg-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.grant .rv{font-size:11.5px;font-weight:650;color:var(--fg-2);height:26px;padding:0 9px;border-radius:8px;display:flex;align-items:center;box-shadow:inset 0 0 0 1px var(--sep)}
+.grant .ri{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent-text);flex:none}
+.toast .btn{height:28px;padding:0 10px;font-size:12px;border-radius:8px}
+.toast .acts{display:flex;gap:6px;margin-top:8px}
+.ntag{position:absolute;z-index:7;height:22px;border-radius:7px;padding:0 8px;display:flex;align-items:center;gap:5px;font-size:11px;font-weight:650;background:var(--glass-pop);color:var(--accent-text);border:1px solid var(--glass-border)}
+.cdlg{position:absolute;left:560px;top:250px;width:800px;border-radius:var(--r-lg);z-index:11;background:var(--glass-pop);backdrop-filter:blur(28px) saturate(1.5);border:1px solid var(--glass-border);box-shadow:var(--shadow),inset 0 1px 0 var(--glass-hi)}
+.cdlg .cb{display:flex;gap:18px;padding:4px 20px 18px}
+.cdlg .pv{width:400px;flex:none;height:auto;aspect-ratio:400/176}
+.cdlg .cs{flex:1;display:flex;flex-direction:column;gap:12px}
+
+/* ---------- review round 2 ---------- */
+.ph p{flex-wrap:nowrap}
+.gwrap{flex:1;min-height:0;position:relative;overflow:hidden;padding:4px;margin:-4px}
+.gwrap .shade-b{position:absolute;left:0;right:0;bottom:0;height:46px;background:linear-gradient(transparent,var(--glass-pop));pointer-events:none}
+.gwrap .shade-t{position:absolute;left:0;right:0;top:0;height:40px;background:linear-gradient(var(--glass-pop),transparent);pointer-events:none;z-index:2}
+.gwrap .grid.up{margin-top:-44px}
+.th .num.none{display:none}
+.tag span.ask{background:rgba(10,12,16,.72);color:#e9ebef}
+.wc.ask{border-style:dashed}
+.lbl .inf{text-transform:none;letter-spacing:0;font-weight:500;font-size:11.5px;color:var(--fg-3);display:flex;align-items:center;gap:5px}
+.search.f{box-shadow:inset 0 0 0 1px var(--sep);outline:2px solid var(--accent-text);outline-offset:2px;color:var(--fg-1)}
+.search .caret{width:1.5px;height:16px;background:var(--fg-1);margin-left:-6px}
+.empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;border-radius:var(--r-md);background:var(--inset);box-shadow:inset 0 0 0 1px var(--sep)}
+.empty .ic{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;background:var(--card);color:var(--fg-3)}
+.empty b{font-size:14px;font-weight:650}
+.empty p{font-size:12.5px;color:var(--fg-2);max-width:380px;line-height:1.45}
+.empty .row{display:flex;gap:8px;margin-top:4px}
+.pvempty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--fg-3);font-size:12px}
+.btn.off{opacity:.42}
+.kbdk+.kbdk{margin-left:-2px}
+.k3{display:inline-flex;gap:3px;align-items:center}
+.ac{position:relative}
+.ac.sel{background:var(--accent-soft);border-color:transparent;box-shadow:inset 0 0 0 1.5px var(--accent-text)}
+.ac .row .chip.on{background:var(--card);color:var(--fg-1);box-shadow:inset 0 0 0 1.5px var(--accent-text)}
+.ac .na{font-size:11px;color:var(--fg-3)}
+.mon .badge{position:absolute;left:8px;top:8px;z-index:2;font:700 11px/22px var(--mono);height:22px;min-width:22px;text-align:center;border-radius:7px;background:rgba(10,12,16,.85);color:#e9ebef;box-shadow:0 0 0 1px rgba(255,255,255,.25)}
+.mon.sel .badge{background:var(--accent);color:var(--on-accent)}
+.mcap{position:absolute;font-size:11.5px;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.mcap b{font-weight:650}
+.mcap small{font:500 10.5px var(--mono);color:var(--fg-3)}
+.mcap .hdr{font:700 9.5px/16px var(--mono);padding:0 5px;border-radius:5px;box-shadow:inset 0 0 0 1px var(--sep);color:var(--fg-2)}
+.ident{position:absolute;z-index:12;width:168px;height:168px;border-radius:28px;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--glass-pop);backdrop-filter:blur(28px);border:1px solid var(--glass-border);box-shadow:var(--shadow-pop)}
+.ident b{font:700 96px/1 var(--mono);color:var(--accent-text)}
+.ident span{font:600 13px var(--mono);color:var(--fg-2);margin-top:4px}
+.info-i{display:inline-grid;place-items:center;width:15px;height:15px;border-radius:50%;box-shadow:inset 0 0 0 1px var(--fg-3);color:var(--fg-3);font:700 9.5px var(--sans);font-style:normal;vertical-align:-2px;margin-left:4px}
+.tip{position:absolute;z-index:20;font-size:11.5px;line-height:1.4;padding:6px 9px;border-radius:8px;background:var(--glass-pop);border:1px solid var(--glass-border);box-shadow:var(--shadow-pop);color:var(--fg-1);white-space:nowrap}
+.ro{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--fg-2);min-height:28px}
+.ro .tx{flex:1}
+.ro a{color:var(--accent-text);font-weight:600;font-size:11.5px}
+.pf .seg.sm span{padding:0 9px}
+/* region round 2 */
+.dimx{position:absolute;inset:0;z-index:11;background:var(--dim)}
+.rg .third{opacity:.5}
+.rd{left:auto;right:-2px;background:var(--glass-pop);backdrop-filter:none}
+.rd.bad{color:var(--danger);border-color:var(--danger)}
+.rd.bad i{color:var(--danger)}
+.rg.bad{border-color:var(--danger);border-style:solid;background:var(--danger-soft)}
+.rg.bad .hd8{border-color:var(--danger)}
+.rg.edge{border-left:3px dashed var(--danger)}
+.edgechip{position:absolute;z-index:13;font-size:11.5px;font-weight:600;padding:5px 9px;border-radius:8px;background:var(--glass-pop);border:1px solid var(--danger);color:var(--fg-1);display:flex;align-items:center;gap:6px;box-shadow:var(--shadow-pop)}
+.edgechip svg{color:var(--danger)}
+.tool{height:auto;flex-direction:column;align-items:stretch;gap:0;padding:8px 8px 0 10px;top:auto}
+.tool .r1{display:flex;align-items:center;gap:10px;height:36px}
+.tool .r2{display:flex;align-items:center;gap:14px;height:30px;font-size:11.5px;color:var(--fg-3);border-top:1px solid var(--sep);margin-top:8px;padding:0 2px}
+.tool .r2 span{display:flex;align-items:center;gap:5px}
+.tool .r2 .kbdk{font-size:11px;padding:0 4px}
+.num-in span.dv{color:var(--fg-3);background:transparent}
+.num-in span.bad{color:var(--danger);box-shadow:inset 0 0 0 1.5px var(--danger)}
+.num-in .lk{color:var(--accent-text);margin:0 -2px}
+.lr{line-height:1.45}
+.lr small{display:block;font:600 10.5px var(--sans);color:var(--fg-2)}
+.lr small b{color:var(--fg-1)}
+.gl{background:var(--glass-pop);color:var(--accent-text);border:1px solid var(--accent-text)}
+/* sharing round 2 */
+.ss .el{font:500 11px var(--mono);color:var(--fg-3);white-space:nowrap}
+.ss .row1 .det{color:var(--fg-3);font-size:11px;display:flex;align-items:center;gap:2px;white-space:nowrap}
+.prow{height:auto;min-height:40px}
+.ss .sum{font-size:11.5px;color:var(--fg-2);margin-top:6px;display:flex;align-items:center;gap:6px}
+.ss .sum .sp{flex:1}
+.ss .sum a{color:var(--fg-3);font-size:11px;display:flex;align-items:center;gap:2px}
+.ss .act .btn.off{opacity:.42}
+.toast .hdr{display:flex;align-items:center;gap:5px;font-size:10.5px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--rec);margin-bottom:4px}
+.toast .thumb{width:96px;height:54px;border-radius:7px;overflow:hidden;position:relative;flex:none;background:#000;box-shadow:inset 0 0 0 1px var(--sep)}
+.btn.dn{color:var(--danger)}
+.grant.hov{background:var(--hover)}
+.grant .rt{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;color:var(--fg-3)}
+.ddl{display:inline-flex;align-items:center;gap:3px;height:24px;padding:0 6px 0 8px;border-radius:7px;font:600 11px var(--sans);background:var(--inset);box-shadow:inset 0 0 0 1px var(--sep);color:var(--fg-1)}
+html[data-state=closed] #w-editor{display:none}
+.snack{position:absolute;z-index:7;display:flex;align-items:center;gap:12px;height:40px;padding:0 6px 0 14px;border-radius:12px;font-size:12.5px}
+.snack .btn{height:28px;padding:0 10px;font-size:12px;border-radius:8px}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+ <defs>
+  <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M2.6 9.2a14 14 0 0 1 18.8 0"/><path d="M5.6 12.6a9.4 9.4 0 0 1 12.8 0"/><path d="M8.7 16a4.9 4.9 0 0 1 6.6 0"/><circle cx="12" cy="19.4" r="1.1" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-wifi2" viewBox="0 0 24 24"><path d="M2.6 9.2a14 14 0 0 1 18.8 0" opacity=".3"/><path d="M5.6 12.6a9.4 9.4 0 0 1 12.8 0"/><path d="M8.7 16a4.9 4.9 0 0 1 6.6 0"/><circle cx="12" cy="19.4" r="1.1" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-wifi1" viewBox="0 0 24 24"><path d="M2.6 9.2a14 14 0 0 1 18.8 0" opacity=".3"/><path d="M5.6 12.6a9.4 9.4 0 0 1 12.8 0" opacity=".3"/><path d="M8.7 16a4.9 4.9 0 0 1 6.6 0"/><circle cx="12" cy="19.4" r="1.1" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-eth" viewBox="0 0 24 24"><rect x="9" y="3.5" width="6" height="5" rx="1.3"/><rect x="3.5" y="15.5" width="6" height="5" rx="1.3"/><rect x="14.5" y="15.5" width="6" height="5" rx="1.3"/><path d="M12 8.5V12M6.5 15.5V12h11v3.5"/></symbol>
+  <symbol id="i-vpn" viewBox="0 0 24 24"><path d="M12 3l7 2.8v5.4c0 4.4-2.9 7.9-7 9.8-4.1-1.9-7-5.4-7-9.8V5.8z"/><path d="M9 11.8l2.2 2.2L15.2 10"/></symbol>
+  <symbol id="i-bt" viewBox="0 0 24 24"><path d="M7 7.5l10 9-5 4.5V3l5 4.5-10 9"/></symbol>
+  <symbol id="i-vol" viewBox="0 0 24 24"><path d="M4 9.5h3.4L12 5.8v12.4l-4.6-3.7H4z"/><path d="M15.6 9.2a4 4 0 0 1 0 5.6"/><path d="M18.2 6.6a7.6 7.6 0 0 1 0 10.8"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.6"/><path d="M12 3v1.8M12 19.2V21M3 12h1.8M19.2 12H21M5.6 5.6l1.3 1.3M17.1 17.1l1.3 1.3M5.6 18.4l1.3-1.3M17.1 6.9l1.3-1.3"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6.2 16.5V11a5.8 5.8 0 0 1 11.6 0v5.5l1.6 2H4.6z"/><path d="M10 20.8a2.1 2.1 0 0 0 4 0"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.5 14.6A7.8 7.8 0 0 1 9.4 4.5a7.8 7.8 0 1 0 10.1 10.1z"/></symbol>
+  <symbol id="i-dnd" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.2"/><path d="M8.2 12h7.6"/></symbol>
+  <symbol id="i-bat" viewBox="0 0 24 24"><rect x="2.8" y="7.5" width="16.4" height="9" rx="2.4"/><path d="M21.6 10.6v2.8"/><rect x="5" y="9.7" width="9.6" height="4.6" rx="1" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-cr" viewBox="0 0 24 24"><path d="M9.5 6.5l5.5 5.5-5.5 5.5"/></symbol>
+  <symbol id="i-cl" viewBox="0 0 24 24"><path d="M14.5 6.5L9 12l5.5 5.5"/></symbol>
+  <symbol id="i-cu" viewBox="0 0 24 24"><path d="M6.5 14.5L12 9l5.5 5.5"/></symbol>
+  <symbol id="i-cd" viewBox="0 0 24 24"><path d="M6.5 9.5L12 15l5.5-5.5"/></symbol>
+  <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3.5v8"/><path d="M7.2 6.6a7.2 7.2 0 1 0 9.6 0"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" stroke-width="3" stroke-dasharray="2.75 2.75" stroke-linecap="butt"/><circle cx="12" cy="12" r="5.6"/><circle cx="12" cy="12" r="2.2"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="6" y="11" width="12" height="9" rx="2"/><path d="M8.8 11V8.4a3.2 3.2 0 0 1 6.4 0V11"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5.5 12.5l4.2 4.2 8.8-9"/></symbol>
+  <symbol id="i-head" viewBox="0 0 24 24"><path d="M4.5 16v-4a7.5 7.5 0 0 1 15 0v4"/><rect x="4" y="14" width="4" height="6" rx="1.6"/><rect x="16" y="14" width="4" height="6" rx="1.6"/></symbol>
+  <symbol id="i-spk" viewBox="0 0 24 24"><rect x="6" y="3.5" width="12" height="17" rx="2.5"/><circle cx="12" cy="14" r="3.2"/><circle cx="12" cy="7.6" r=".9" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-mon" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M9 20h6M12 16.5V20"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><circle cx="6" cy="6" r="1.7"/><circle cx="12" cy="6" r="1.7"/><circle cx="18" cy="6" r="1.7"/><circle cx="6" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18" cy="12" r="1.7"/><circle cx="6" cy="18" r="1.7"/><circle cx="12" cy="18" r="1.7"/><circle cx="18" cy="18" r="1.7"/></g></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M7 6v12" /><path d="M18 6.5v11L9.5 12z" fill="currentColor"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M17 6v12" /><path d="M6 6.5v11l8.5-5.5z" fill="currentColor"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="7" y="5.5" width="3.4" height="13" rx="1" fill="currentColor" stroke="none"/><rect x="13.6" y="5.5" width="3.4" height="13" rx="1" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2"/><path d="M9.5 3.5v3M14.5 3.5v3M9.5 17.5v3M14.5 17.5v3M3.5 9.5h3M3.5 14.5h3M17.5 9.5h3M17.5 14.5h3"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M14 4.5h5.5V10M10 19.5H4.5V14M19.5 4.5L14 10M4.5 19.5L10 14"/></symbol>
+  <symbol id="i-collapse" viewBox="0 0 24 24"><path d="M19.5 10H14V4.5M4.5 14H10v5.5M14 10l5.5-5.5M10 14l-5.5 5.5"/></symbol>
+
+  <!-- app icons, 44x44 -->
+  <symbol id="a-term" viewBox="0 0 44 44"><rect width="44" height="44" rx="12" fill="#232733"/><rect x=".5" y=".5" width="43" height="43" rx="11.5" fill="none" stroke="#fff" stroke-opacity=".1"/><path d="M12 15l7 7-7 7" fill="none" stroke="#f5a524" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M22 30h10" stroke="#e8ebf0" stroke-width="3" stroke-linecap="round"/></symbol>
+  <symbol id="a-web" viewBox="0 0 44 44"><rect width="44" height="44" rx="12" fill="#1d7a8a"/><circle cx="22" cy="22" r="12.5" fill="none" stroke="#fff" stroke-width="2.6"/><path d="M22 12.5l3 9.5-3 9.5-3-9.5z" fill="#fff" opacity=".55"/><path d="M28.5 15.5l-4.8 8.2-3.4-3.4z" fill="#ffb347"/><path d="M15.5 28.5l4.8-8.2 3.4 3.4z" fill="#fff"/></symbol>
+  <symbol id="a-files" viewBox="0 0 44 44"><rect width="44" height="44" rx="12" fill="#e8b23a"/><path d="M10 15.5a2.5 2.5 0 0 1 2.5-2.5h6l3 3h10a2.5 2.5 0 0 1 2.5 2.5V29a2.5 2.5 0 0 1-2.5 2.5h-19A2.5 2.5 0 0 1 10 29z" fill="#8a5a06"/><path d="M10 20.5a2.5 2.5 0 0 1 2.5-2.5h19a2.5 2.5 0 0 1 2.5 2.5V29a2.5 2.5 0 0 1-2.5 2.5h-19A2.5 2.5 0 0 1 10 29z" fill="#fff6dc"/></symbol>
+  <symbol id="a-edit" viewBox="0 0 44 44"><rect width="44" height="44" rx="12" fill="#5b4bc4"/><path d="M17 13.5c-3 0-3.5 1.5-3.5 4v2c0 1.5-1 2.5-2.5 2.5 1.5 0 2.5 1 2.5 2.5v2c0 2.5.5 4 3.5 4M27 13.5c3 0 3.5 1.5 3.5 4v2c0 1.5 1 2.5 2.5 2.5-1.5 0-2.5 1-2.5 2.5v2c0 2.5-.5 4-3.5 4" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="22" cy="22" r="2.2" fill="#c9c1ff"/></symbol>
+  <symbol id="a-chat" viewBox="0 0 44 44"><rect width="44" height="44" rx="12" fill="#2a9466"/><path d="M11 15.5a4 4 0 0 1 4-4h14a4 4 0 0 1 4 4v9a4 4 0 0 1-4 4h-8.5L15 33v-4.5a4 4 0 0 1-4-4z" fill="#fff"/><circle cx="17" cy="20" r="1.8" fill="#2a9466"/><circle cx="22" cy="20" r="1.8" fill="#2a9466"/><circle cx="27" cy="20" r="1.8" fill="#2a9466"/></symbol>
+  <symbol id="a-music" viewBox="0 0 44 44"><rect width="44" height="44" rx="12" fill="#d24a5c"/><path d="M19 28.5V14l12-2.5V26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><ellipse cx="16" cy="29" rx="4" ry="3.2" fill="#fff"/><ellipse cx="28" cy="26.5" rx="4" ry="3.2" fill="#fff"/></symbol>
+  <symbol id="a-set" viewBox="0 0 44 44"><rect width="44" height="44" rx="12" fill="#646b78"/><circle cx="22" cy="22" r="11" fill="none" stroke="#fff" stroke-width="4.4" stroke-dasharray="4.32 4.32"/><circle cx="22" cy="22" r="8.6" fill="#fff"/><circle cx="22" cy="22" r="3.6" fill="#646b78"/></symbol>
+  <symbol id="i-tile" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="9" height="15" rx="2"/><rect x="14.5" y="4.5" width="6" height="6.5" rx="1.6"/><rect x="14.5" y="13" width="6" height="6.5" rx="1.6"/></symbol>
+  <symbol id="i-cast" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M9 20h6M12 16.5V20"/><circle cx="12" cy="10.5" r="2.2" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-win" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.2"/><path d="M3.5 8.5h17"/></symbol>
+  <symbol id="i-region" viewBox="0 0 24 24"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/><rect x="8.5" y="8.5" width="7" height="7" rx="1" stroke-dasharray="2 2"/></symbol>
+  <symbol id="i-virt" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12" rx="2" stroke-dasharray="3 2.4"/><path d="M9 20h6M12 16.5V20M12 8v5M9.5 10.5h5"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 24 24"><path d="M4.5 8.5h13l-3.5-3.5M19.5 15.5h-13l3.5 3.5"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.2"/><path d="M15.6 15.6L20 20"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2.2" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M14.5 3.8l5.7 5.7-2.6 1.1-3.3 3.3.4 4.1-1.6 1.6-3.5-3.5L5 20.7l-.2-.2 4.6-4.6-3.5-3.5 1.6-1.6 4.1.4 3.3-3.3z"/></symbol>
+  <symbol id="i-snap" viewBox="0 0 24 24"><path d="M6 4v8a6 6 0 0 0 12 0V4"/><path d="M6 8h3.5M14.5 8H18"/><path d="M9.5 4v8a2.5 2.5 0 0 0 5 0V4"/></symbol>
+  <symbol id="i-eyeoff" viewBox="0 0 24 24"><path d="M3.5 12s3-6 8.5-6c1.6 0 3 .5 4.2 1.2M20.5 12s-3 6-8.5 6c-1.6 0-3-.5-4.2-1.2"/><circle cx="12" cy="12" r="2.6"/><path d="M4 20L20 4"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 2.8v5.4c0 4.4-2.9 7.9-7 9.8-4.1-1.9-7-5.4-7-9.8V5.8z"/><path d="M9.5 9.5l5 5M14.5 9.5l-5 5"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5"/><circle cx="12" cy="7.8" r="1" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-hdr" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 9.5v5M6 12h3M9 9.5v5M12 9.5v5h1.2a2.5 2.5 0 0 0 0-5zM17 14.5v-5h1.3a1.4 1.4 0 0 1 0 2.8H17M18.4 12.3l1.4 2.2"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.8h5V7M6.5 7l.8 12.2h9.4L17.5 7"/><path d="M10.2 10.5v5.5M13.8 10.5v5.5"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4l9 15.5H3z"/><path d="M12 10v4.2M12 17h.01"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 10.5h.01M10 10.5h.01M13 10.5h.01M16 10.5h.01M8 13.8h8"/></symbol>
+  <symbol id="a-dc" viewBox="0 0 44 44"><rect width="44" height="44" rx="12" fill="#5865f2"/><path d="M13 15.5c2.8-1.6 5.2-2 6.4-2l.6 1.3c1.3-.2 2.7-.2 4 0l.6-1.3c1.2 0 3.6.4 6.4 2 2 3.2 3 6.6 2.8 11.2-2.2 1.7-4.4 2.6-6.2 3l-1.4-2.1c.9-.3 1.7-.7 2.4-1.2-4.4 2-9.6 2-14 0 .7.5 1.5.9 2.4 1.2l-1.4 2.1c-1.8-.4-4-1.3-6.2-3-.2-4.6.8-8 2.6-11.2z" fill="#fff"/><ellipse cx="18.2" cy="22.4" rx="2.1" ry="2.4" fill="#5865f2"/><ellipse cx="25.8" cy="22.4" rx="2.1" ry="2.4" fill="#5865f2"/></symbol>
+  <symbol id="a-ff" viewBox="0 0 44 44"><rect width="44" height="44" rx="12" fill="#2b1f4d"/><circle cx="22" cy="22" r="12.5" fill="#ff7139"/><path d="M22 9.5a12.5 12.5 0 0 1 12.5 12.5c0 3-1 5.6-2.8 7.7 1-4.6-1.3-9.6-6-11.2 1.4 2.6.6 5.6-2 6.6-2.4.9-5-.4-5.6-2.8-1.6 3.4.6 7.6 4.6 8.4-6.2.6-11.4-4.2-11.2-10.4C11.7 14 16.4 9.5 22 9.5z" fill="#ffbd4f"/></symbol>
+  <symbol id="a-obs" viewBox="0 0 44 44"><rect width="44" height="44" rx="12" fill="#1b1d22"/><circle cx="22" cy="22" r="12" fill="#e8e9ec"/><circle cx="22" cy="16" r="3.6" fill="#1b1d22"/><circle cx="16.8" cy="25" r="3.6" fill="#1b1d22"/><circle cx="27.2" cy="25" r="3.6" fill="#1b1d22"/></symbol>
+  <symbol id="a-pw" viewBox="0 0 44 44"><rect width="44" height="44" rx="12" fill="#175ddc"/><path d="M22 10l9 3.6v7c0 5.6-3.7 10-9 12.4-5.3-2.4-9-6.8-9-12.4v-7z" fill="#fff"/><path d="M22 13.2l6 2.4v5c0 3.9-2.4 7-6 8.8z" fill="#175ddc"/></symbol>
+ </defs>
+</svg>
+
+<!-- ======================= live desktop (output DP-1, left 1920 px) ======================= -->
+<div class="desk" id="desk">
+ <nav class="rail glass" aria-label="Panel">
+  <div class="mode"><svg class="ico s16"><use href="#i-tile"/></svg><span>TILE</span></div>
+  <div class="ws"><b class="occ">1</b><b class="occ act">2</b><b class="occ">3</b><b class="occ">4</b><b class="occ">5</b><b>6</b><b>7</b><b>8</b><b>9</b><b>0</b></div>
+  <div class="hr"></div>
+  <div class="dock">
+   <div class="app"><span class="run fg"></span><svg><use href="#a-term"/></svg></div>
+   <div class="app"><span class="run"></span><svg><use href="#a-ff"/></svg></div>
+   <div class="app"><span class="run"></span><svg><use href="#a-edit"/></svg></div>
+   <div class="app"><span class="run"></span><svg><use href="#a-dc"/></svg></div>
+   <div class="app"><span class="run"></span><svg><use href="#a-obs"/></svg></div>
+   <div class="app"><span class="run"></span><svg><use href="#a-music"/></svg></div>
+   <div class="app"><svg><use href="#a-set"/></svg></div>
+   <div class="launch"><svg class="ico s16"><use href="#i-grid"/></svg></div>
+  </div>
+  <div class="flex"></div>
+  <div class="live-tile opn" id="live" data-show="sharing closed privacy" title="2 apps are capturing"><svg class="ico"><use href="#i-cast"/></svg><span>LIVE</span><b class="n">2</b></div>
+  <div class="live-tile" data-show="restored" title="1 app is capturing"><svg class="ico"><use href="#i-cast"/></svg><span>LIVE</span><b class="n">1</b></div>
+  <div class="sys">
+   <div class="it"><svg class="ico"><use href="#i-wifi"/></svg></div>
+   <div class="it off"><svg class="ico"><use href="#i-eth"/></svg></div>
+   <div class="it"><svg class="ico"><use href="#i-vpn"/></svg></div>
+   <div class="it"><svg class="ico"><use href="#i-bt"/></svg></div>
+   <div class="it"><svg class="ico"><use href="#i-vol"/></svg></div>
+   <div class="it"><svg class="ico"><use href="#i-bell"/></svg><span class="badge" data-show="windows many empty screens multi region region-small region-cross consent">3</span></div>
+   <div class="it bat"><svg class="ico"><use href="#i-bat"/></svg><span>82%</span></div>
+   <div class="it exp"><svg class="ico s16"><use href="#i-cr"/></svg></div>
+  </div>
+  <div class="clock"><div class="t">14<br>32</div><div class="d">FRI 04</div></div>
+ </nav>
+
+ <section class="win term" id="w-term" style="left:96px;top:8px;width:844px;height:1064px">
+  <div class="bar"><span class="c-acc">&gt;</span><b>~/src/wm</b><span>— fish</span><span class="sp"></span><i></i><i></i></div>
+<div class="tbody"><span class="c-dim">~/src/wm on</span> <span class="c-acc">capture</span> <span class="c-dim">›</span> just flow capture_window_occluded capture_region_pinned
+<span class="c-ok">    Finished</span> `release` profile [optimized] in 9.84s
+<span class="c-dim">flow</span> capture_window_occluded <span class="c-dim">.........</span> <span class="c-ok">ok</span>  0.21 s
+<span class="c-dim">flow</span> capture_region_pinned <span class="c-dim">...........</span> <span class="c-ok">ok</span>  0.18 s
+<span class="c-dim">flow</span> capture_cursor_metadata <span class="c-dim">.........</span> <span class="c-ok">ok</span>  0.12 s
+<span class="c-dim">flow</span> portal_restore_token <span class="c-dim">............</span> <span class="c-ok">ok</span>  0.24 s
+<span class="c-dim">flow</span> capture_idle_no_wakeups <span class="c-dim">.........</span> <span class="c-ok">ok</span>  0.09 s
+
+5 flows passed
+
+<span class="c-dim">~/src/wm on</span> <span class="c-acc">capture</span> <span class="c-dim">›</span> wm-ctl trace capture
+<span class="c-dim">14:31:02.118</span> <span class="c-ty">capture-session</span> id=3 src=toplevel:41 fmt=BGRx 964x522
+<span class="c-dim">14:31:02.119</span> <span class="c-ty">capture-frame</span>   id=3 seq=88120 rects=1 copy=964x522
+<span class="c-dim">14:31:02.402</span> <span class="c-ty">capture-frame</span>   id=3 seq=88154 rects=2 copy=312x40
+<span class="c-dim">14:31:02.419</span> <span class="c-ty">capture-frame</span>   id=3 seq=88156 rects=1 copy=8x18
+<span class="c-dim">14:31:03.006</span> <span class="c-ty">capture-cursor</span>  id=3 pos=402,188 shape=text
+<span class="c-dim">14:31:04.950</span> <span class="c-ty">capture-frame</span>   id=7 seq=88388 rects=3 copy=1180x96
+<span class="c-dim">14:31:05.002</span> <span class="c-cm">capture-idle    id=3 no damage, no wakeups</span>
+
+<span class="c-dim">~/src/wm on</span> <span class="c-acc">capture</span> <span class="c-dim">›</span> <span class="c-acc">▍</span></div>
+ </section>
+
+ <section class="win" id="w-editor" style="left:948px;top:8px;width:964px;height:556px">
+  <div class="bar"><span class="c-acc">&gt;</span><b>portal/src/cast.rs</b><span>— crates/portal</span><span class="sp"></span><i></i><i></i></div>
+  <div class="ed">
+   <div class="tree">crates/<br>&nbsp;portal/<br>&nbsp;&nbsp;<span class="on">cast.rs</span><br>&nbsp;&nbsp;picker/<br>&nbsp;&nbsp;grants.rs<br>&nbsp;&nbsp;screenshot.rs<br>&nbsp;shared/<br>&nbsp;&nbsp;pipewire/<br>&nbsp;&nbsp;dbus/<br>&nbsp;wm/<br>&nbsp;&nbsp;capture/</div>
+   <div class="code"><div><span class="c-cm">/// One screencast: ext-image-copy-capture session -&gt; PipeWire node.</span></div><div><span class="c-kw">pub struct</span> <span class="c-ty">Cast</span> {</div><div>    session: <span class="c-ty">CaptureSession</span>,</div><div>    node: <span class="c-ty">pw::ClientNode</span>,</div><div>    ring: <span class="c-ty">BufferRing</span>&lt;<span class="c-str">3</span>&gt;,</div><div>    cap: <span class="c-ty">RateCap</span>,</div><div>}</div><div></div><div><span class="c-kw">impl</span> <span class="c-ty">Cast</span> {</div><div>    <span class="c-cm">/// wm sent `ready`: hand the filled buffer to PipeWire.</span></div><div>    <span class="c-kw">pub fn</span> <span class="c-fn">on_ready</span>(&amp;<span class="c-kw">mut</span> self, f: <span class="c-ty">Frame</span>) {</div><div>        <span class="c-kw">let</span> buf = self.ring.<span class="c-fn">take</span>(f.buffer);</div><div>        buf.meta.<span class="c-fn">damage</span>(&amp;f.damage);   <span class="c-cm">// VideoDamage</span></div><div>        buf.meta.<span class="c-fn">header</span>(f.pts, f.seq);</div><div>        self.node.<span class="c-fn">queue</span>(buf);           <span class="c-cm">// io_buffers + eventfd</span></div><div>        self.<span class="c-fn">rearm</span>();                    <span class="c-cm">// one capture in flight</span></div><div>    }</div><div>}</div></div>
+  </div>
+ </section>
+
+ <section class="win" id="w-chat" style="left:948px;top:572px;width:964px;height:500px">
+  <div class="bar"><b>Discord</b><span>— #perf · wm dev</span><span class="sp"></span><i></i><i></i></div>
+  <div class="chat">
+   <div class="srv"><i class="on"></i><i></i><i></i><i></i></div>
+   <div class="chn">
+    <h5>wm dev</h5>
+    <div class="grp">Text</div><div class="c"># general</div><div class="c on"># perf</div><div class="c"># capture</div>
+    <div class="grp">Voice</div><div class="c">Pairing</div>
+    <div class="m"><s style="background:#e8b23a"></s>Henrik <span class="live" data-show="sharing restored closed privacy">LIVE</span></div>
+    <div class="m"><s style="background:#2a9466"></s>Mira</div>
+    <div class="me"><div class="vc">Voice connected<small>Pairing / wm dev</small></div>
+     <div class="vb"><span class="hot" data-show="windows many empty screens multi region region-small region-cross consent" title="Share your screen"><svg class="ico s18"><use href="#i-cast"/></svg></span><span data-show="sharing restored closed privacy" style="background:#3ba55d;color:#fff"><svg class="ico s18"><use href="#i-cast"/></svg></span><span><svg class="ico s18"><use href="#i-vol"/></svg></span><span><svg class="ico s18"><use href="#i-x"/></svg></span></div></div>
+   </div>
+   <div class="msgs">
+    <div class="msg"><s style="background:#2a9466"></s><div><b>Mira</b><em>14:28</em><p>Can you share the cast.rs diff? I want to see how the ring re-arms.</p></div></div>
+    <div class="msg"><s style="background:#e8b23a"></s><div><b>Henrik</b><em>14:29</em><p>Sure, sharing just the editor window. Region pinned to it if I need the terminal.</p></div></div>
+    <div class="msg"><s style="background:#2a9466"></s><div><b>Mira</b><em>14:31</em><p>Crisp. No HDR wash-out this time.</p></div></div>
+   </div>
+  </div>
+ </section>
+</div>
+
+<!-- ======================= windows on other workspaces / outputs (thumbnail sources) ======================= -->
+<div id="offscreen">
+ <div class="desk" id="desk2">
+  <section class="win" id="w-ff" style="left:20px;top:20px;width:1180px;height:1040px">
+   <div class="bar br"><b>Firefox</b><span class="url"><svg class="ico s14"><use href="#i-lock"/></svg>wayland.app/protocols/ext-image-copy-capture-v1</span><span class="sp"></span><i></i><i></i></div>
+   <div class="page"><div><h1>Image copy capture</h1><p>This protocol allows clients to ask the compositor to capture image sources such as outputs and toplevels into user submitted buffers.</p><h2>Sessions</h2><p>Buffer constraints are sent on creation and may change; clients reallocate when they do. A frame is captured into one attached buffer.</p><pre>ext_image_copy_capture_manager_v1.create_session(source, options)</pre><h2>Damage</h2><p>The compositor reports damaged regions so clients copy only what changed.</p><pre>ext_image_copy_capture_frame_v1.damage_buffer(x, y, w, h)</pre></div><div class="toc"><b>On this page</b>Overview<br>Sessions<br>Frames<br>Damage<br>Cursor sessions</div></div>
+  </section>
+  <section class="win" id="w-obs" style="left:1210px;top:20px;width:690px;height:1040px">
+   <div class="bar"><b>OBS Studio</b><span>— Profile: stream</span><span class="sp"></span><i></i><i></i></div>
+   <div class="obs"><div class="pv"><div style="position:absolute;left:8%;top:12%;width:84%;height:60%;border-radius:4px;background:linear-gradient(135deg,#1d2a52,#5b4bc4)"></div><div style="position:absolute;right:6%;bottom:8%;width:26%;height:22%;border-radius:4px;background:#2a9466"></div></div>
+   <div class="docks" style="grid-template-columns:1fr 1fr"><div class="dk"><b>SCENES</b><div class="on">Coding</div><div>Break</div></div><div class="dk"><b>CONTROLS</b><div class="btnr">Start Streaming</div><div class="btnr">Start Recording</div></div></div></div>
+  </section>
+ </div>
+ <div class="desk" id="desk3">
+  <section class="win" id="w-mus" style="left:60px;top:60px;width:900px;height:560px">
+   <div class="bar"><b>Music</b><span>— Halvsalt</span><span class="sp"></span><i></i><i></i></div>
+   <div class="mus"><div class="art"></div><div><h3>Low Orbit</h3><p>Halvsalt · 2026</p><div class="tr"><b>1  Low Orbit</b><br>2  Perigee<br>3  Station Keeping<br>4  Burn</div></div></div>
+  </section>
+  <section class="win" id="w-pw" style="left:1000px;top:60px;width:600px;height:700px">
+   <div class="bar"><b>Bitwarden</b><span class="sp"></span></div><div class="pw"><div></div><div></div><div></div></div>
+  </section>
+ </div>
+</div>
+
+<!-- ======================= picker (?state=windows | many | empty | screens | multi) ======================= -->
+<div class="scrim" data-show="windows many empty screens multi"></div>
+<div class="ident" data-show="multi" style="left:120px;top:90px"><b>1</b><span>DP-1</span></div>
+<div class="picker" role="dialog" aria-label="Share your screen" data-show="windows many empty screens multi">
+ <div class="ph">
+  <svg class="ai"><use href="#a-dc"/></svg>
+  <div><h2><em>Discord</em> wants to share your screen</h2><p><code>com.discordapp.Discord</code><span>·</span><span>It asked for a screen or a window, and it may remember your choice.</span></p></div>
+  <span class="sp"></span>
+  <div class="ib" title="Cancel (Esc)"><svg class="ico s16"><use href="#i-x"/></svg></div>
+ </div>
+ <div class="tabs">
+  <div class="seg" role="tablist">
+   <span class="t-screens"><svg class="ico s18"><use href="#i-mon"/></svg>Screens</span>
+   <span class="t-windows"><svg class="ico s18"><use href="#i-win"/></svg>Windows</span>
+   <span><svg class="ico s18"><use href="#i-region"/></svg>Region</span>
+  </div>
+  <div class="search" data-show="windows many"><svg class="ico s16"><use href="#i-search"/></svg><span>Filter by title or app</span><span class="sp"></span><span class="kbdk">/</span></div>
+  <div class="search f" data-show="empty"><svg class="ico s16"><use href="#i-search"/></svg><span>foo</span><i class="caret"></i><span class="sp"></span><svg class="ico s14" style="color:var(--fg-3)"><use href="#i-x"/></svg></div>
+ </div>
+
+ <div class="pbody">
+  <!-- windows tab -->
+  <div class="pmain" data-show="windows many">
+   <div class="lbl">Open windows <span class="n" data-show="windows">7</span><span class="n" data-show="many">12</span><span class="inf"><svg class="ico s14"><use href="#i-info"/></svg>Shared windows keep streaming when covered, minimized or on another workspace</span><span class="sp"></span><a>Sort: recent ▾</a></div>
+   <div class="gwrap">
+    <div class="grid" data-show="windows">
+     <div class="wc sel"><div class="th" data-src="w-editor"><span class="num">1</span><div class="tag"><span><i class="dot"></i>Visible</span></div></div>
+      <div class="wm"><svg class="ai"><use href="#a-edit"/></svg><div class="tx"><b>portal/src/cast.rs — crates/portal</b><small>dev.zed.Zed <span class="ws2">· WS 2</span></small></div></div></div>
+     <div class="wc hov"><div class="th" data-src="w-term"><span class="num">2</span><div class="tag"><span><i class="dot"></i>Visible</span></div></div>
+      <div class="wm"><svg class="ai"><use href="#a-term"/></svg><div class="tx"><b>~/src/wm — fish</b><small>foot <span class="ws2">· WS 2</span></small></div></div></div>
+     <div class="wc kf"><div class="th" data-src="w-ff"><span class="num">3</span><div class="tag"><span>Other workspace</span></div></div>
+      <div class="wm"><svg class="ai"><use href="#a-ff"/></svg><div class="tx"><b>Image copy capture — wayland.app</b><small>org.mozilla.firefox <span class="ws2">· WS 3</span></small></div></div></div>
+     <div class="wc"><div class="th" data-src="w-obs"><span class="num">4</span><div class="tag"><span>Other workspace</span></div></div>
+      <div class="wm"><svg class="ai"><use href="#a-obs"/></svg><div class="tx"><b>OBS Studio — Profile: stream</b><small>com.obsproject.Studio <span class="ws2">· WS 4</span></small></div></div></div>
+     <div class="wc"><div class="th" data-src="w-mus"><span class="num">5</span><div class="tag"><span>Minimized</span></div></div>
+      <div class="wm"><svg class="ai"><use href="#a-music"/></svg><div class="tx"><b>Low Orbit — Music</b><small>io.halvsalt.Music <span class="ws2">· WS 5</span></small></div></div></div>
+     <div class="wc dis"><div class="th"><div class="block"><div class="pill"><b><svg class="ico s16"><use href="#i-shield"/></svg>Hidden from capture</b><span>Rule: password managers</span></div></div></div>
+      <div class="wm"><svg class="ai"><use href="#a-pw"/></svg><div class="tx"><b>Bitwarden</b><small>com.bitwarden.desktop <span class="ws2">· WS 5</span></small></div></div></div>
+     <div class="wc ask"><div class="th" data-src="w-chat"><span class="num">6</span><div class="tag"><span class="ask">App asking</span></div></div>
+      <div class="wm"><svg class="ai"><use href="#a-dc"/></svg><div class="tx"><b>Discord — #perf · wm dev</b><small>com.discordapp.Discord <span class="ws2">· WS 2</span></small></div></div></div>
+    </div>
+    <div class="grid up" data-show="many">
+     <div class="wc"><div class="th" data-src="w-obs"><span class="num">4</span><div class="tag"><span>Other workspace</span></div></div>
+      <div class="wm"><svg class="ai"><use href="#a-obs"/></svg><div class="tx"><b>OBS Studio — Profile: stream</b><small>com.obsproject.Studio <span class="ws2">· WS 4</span></small></div></div></div>
+     <div class="wc"><div class="th" data-src="w-mus"><span class="num">5</span><div class="tag"><span>Minimized</span></div></div>
+      <div class="wm"><svg class="ai"><use href="#a-music"/></svg><div class="tx"><b>Low Orbit — Music</b><small>io.halvsalt.Music <span class="ws2">· WS 5</span></small></div></div></div>
+     <div class="wc"><div class="th" data-src="w-term"><span class="num">6</span><div class="tag"><span>Other workspace</span></div></div>
+      <div class="wm"><svg class="ai"><use href="#a-term"/></svg><div class="tx"><b>~/notes — fish</b><small>foot <span class="ws2">· WS 6</span></small></div></div></div>
+     <div class="wc"><div class="th" data-src="w-ff"><span class="num">7</span><div class="tag"><span>Other workspace</span></div></div>
+      <div class="wm"><svg class="ai"><use href="#a-ff"/></svg><div class="tx"><b>Pull request #212 — capture border — GitHub</b><small>org.mozilla.firefox <span class="ws2">· WS 3</span></small></div></div></div>
+     <div class="wc"><div class="th" data-src="w-editor"><span class="num">8</span><div class="tag"><span>Other workspace</span></div></div>
+      <div class="wm"><svg class="ai"><use href="#a-edit"/></svg><div class="tx"><b>phase1.md — docs</b><small>dev.zed.Zed <span class="ws2">· WS 4</span></small></div></div></div>
+     <div class="wc sel"><div class="th" data-src="w-mus"><span class="num">9</span><div class="tag"><span>Minimized</span></div></div>
+      <div class="wm"><svg class="ai"><use href="#a-music"/></svg><div class="tx"><b>Queue — Music</b><small>io.halvsalt.Music <span class="ws2">· WS 5</span></small></div></div></div>
+     <div class="wc kf"><div class="th" data-src="w-obs"><div class="tag"><span>Other workspace</span></div></div>
+      <div class="wm"><svg class="ai"><use href="#a-obs"/></svg><div class="tx"><b>Projector — Preview</b><small>com.obsproject.Studio <span class="ws2">· WS 4</span></small></div></div></div>
+     <div class="wc"><div class="th" data-src="w-ff"><div class="tag"><span>Other workspace</span></div></div>
+      <div class="wm"><svg class="ai"><use href="#a-ff"/></svg><div class="tx"><b>Settings — Firefox</b><small>org.mozilla.firefox <span class="ws2">· WS 3</span></small></div></div></div>
+     <div class="wc ask"><div class="th" data-src="w-chat"><div class="tag"><span class="ask">App asking</span></div></div>
+      <div class="wm"><svg class="ai"><use href="#a-dc"/></svg><div class="tx"><b>Discord — #perf · wm dev</b><small>com.discordapp.Discord <span class="ws2">· WS 2</span></small></div></div></div>
+    </div>
+    <div class="shade-t" data-show="many"></div>
+   </div>
+  </div>
+
+  <!-- empty filter result -->
+  <div class="pmain" data-show="empty">
+   <div class="lbl">Open windows <span class="n">0 of 7</span></div>
+   <div class="empty">
+    <span class="ic"><svg class="ico" style="width:26px;height:26px"><use href="#i-search"/></svg></span>
+    <b>No windows match “foo”</b>
+    <p>Search looks at window titles and app ids. Hidden windows (password managers) never match.</p>
+    <div class="row"><div class="btn sm">Clear filter<span class="kbdk">Esc</span></div><div class="btn sm"><svg class="ico s14"><use href="#i-mon"/></svg>Share a screen</div><div class="btn sm"><svg class="ico s14"><use href="#i-region"/></svg>Draw a region</div></div>
+   </div>
+  </div>
+
+  <!-- screens tab -->
+  <div class="pmain" data-show="screens">
+   <div class="lbl">Displays <span class="n">1</span><span class="sp"></span><a>Identify</a></div>
+   <div class="arr">
+    <div class="mon" style="left:26px;top:22px;width:686px;height:193px"><span class="badge">1</span><div class="clone-host"></div></div>
+    <div class="mcap" style="left:26px;top:226px"><b>DP-1 · Odyssey G9</b><small>5120×1440 · 120 Hz</small><span class="hdr">HDR</span></div>
+    <div class="mcap" style="left:26px;top:252px;color:var(--fg-2)">Click a display or press its number. <span class="k3"><span class="kbdk">Ctrl</span><span class="kbdk">3</span></span> draws a region.</div>
+   </div>
+   <div class="lbl">Or share part of a display</div>
+   <div class="alt">
+    <div class="ac sel"><div class="hd"><span class="ic"><svg class="ico s18"><use href="#i-region"/></svg></span><b>Ultrawide center</b><span class="kbdk">U</span></div>
+     <p>The middle 2560×1440 of DP-1, so viewers do not get a thin 32:9 strip.</p><div class="row"><span class="chip on">16:9 center</span><span class="chip">Left half</span><span class="chip">Right half</span></div></div>
+    <div class="ac dis"><div class="hd"><span class="ic"><svg class="ico s18"><use href="#i-virt"/></svg></span><b>Virtual screen</b></div>
+     <p>A new empty display only the stream sees. Move windows onto it to share them.</p><div class="row"><span class="na">Not available yet</span></div></div>
+   </div>
+  </div>
+
+  <!-- screens tab, three displays -->
+  <div class="pmain" data-show="multi">
+   <div class="lbl">Displays <span class="n">3</span><span class="sp"></span><a class="kfocus" style="border-radius:4px">Identify</a></div>
+   <div class="arr" style="height:356px">
+    <div class="mon" style="left:458px;top:22px;width:256px;height:144px"><span class="badge">3</span><div data-mon="desk3" style="position:absolute;inset:0"></div></div>
+    <div class="mcap" style="left:300px;top:26px;flex-direction:column;align-items:flex-end;gap:3px;width:146px"><b>DP-2 · Dell U2723</b><small>2560×1440 · 144 Hz</small></div>
+    <div class="mon" style="left:20px;top:196px;width:178px;height:100px"><span class="badge">2</span><div data-mon="desk2" style="position:absolute;inset:0"></div></div>
+    <div class="mcap" style="left:20px;top:304px;flex-direction:column;align-items:flex-start;gap:3px"><b>HDMI-A-1 · TV</b><small>1920×1080 · 60 Hz</small></div>
+    <div class="mon sel" style="left:204px;top:172px;width:510px;height:144px"><span class="badge">1</span><div class="clone-host"></div></div>
+    <div class="mcap" style="left:204px;top:326px"><b>DP-1 · Odyssey G9</b><small>5120×1440 · 120 Hz</small><span class="hdr">HDR</span></div>
+   </div>
+   <div class="note"><svg class="ico s16"><use href="#i-info"/></svg><div><b>Identify</b> shows each display's number in large type on that display for 2 seconds. This dialog stays on the display you are using; the others dim.</div></div>
+  </div>
+
+  <!-- detail column (shared) -->
+  <aside class="pside">
+   <div class="lbl">What Discord sees</div>
+   <div class="pv" data-show="windows" data-src="w-editor"><span class="chip"><i class="dot"></i>Live preview</span><span class="res">964 × 556</span></div>
+   <div class="pv" data-show="many" data-src="w-mus"><span class="chip"><i class="dot"></i>Live preview</span><span class="res">900 × 560</span></div>
+   <div class="pv" data-show="empty"><div class="pvempty">Nothing selected</div></div>
+   <div class="pv" data-show="screens" data-center="1"><span class="chip"><i class="dot"></i>Live preview</span><span class="res">1280 × 720</span></div>
+   <div class="pv" data-show="multi" data-mon2="1"><span class="chip"><i class="dot"></i>Live preview</span><span class="res">2560 × 720</span></div>
+   <dl class="kv" data-show="windows"><dt>Source</dt><dd>Zed · portal/src/cast.rs — crates/portal</dd><dt>Size</dt><dd>964 × 556 <small>fixed · window fits inside</small></dd></dl>
+   <dl class="kv" data-show="many"><dt>Source</dt><dd>Music · Queue</dd><dt>Size</dt><dd>900 × 560 <small>fixed</small></dd></dl>
+   <dl class="kv" data-show="empty"><dt>Source</dt><dd style="color:var(--fg-3)">none</dd></dl>
+   <dl class="kv" data-show="screens"><dt>Source</dt><dd>DP-1 · middle 16:9</dd><dt>Size</dt><dd>2560 × 1440 → 1280 × 720</dd><dt>Color</dt><dd>Standard (SDR)<i class="info-i" title="DP-1 is in HDR. The stream is converted to SDR so it looks right for viewers.">i</i></dd></dl>
+   <dl class="kv" data-show="multi"><dt>Source</dt><dd>DP-1 · Odyssey G9</dd><dt>Size</dt><dd>5120 × 1440 → 2560 × 720</dd><dt>Color</dt><dd>Standard (SDR)<i class="info-i">i</i></dd></dl>
+   <div class="tip" data-show="screens" style="left:808px;top:428px;padding:4px 8px">DP-1 is HDR; the stream is converted for viewers</div>
+   <div class="hrs"></div>
+   <div class="opt" data-show="screens multi"><div class="tx">Stream size</div><div class="seg sm"><span>Native</span><span class="on">½</span><span>1080p</span></div></div>
+   <div class="opt"><div class="tx">Hide cursor<small>Discord asked to show it</small></div><span class="sw"></span></div>
+   <div class="opt"><div class="tx">Max frame rate<small>Auto: app limit, ≤ 120</small></div><div class="seg sm"><span class="on">Auto</span><span>60</span><span>30</span><span>15</span></div></div>
+   <div class="opt" data-show="windows many empty"><div class="tx">On resize</div><div class="seg sm"><span class="on">Fit, keep size</span><span>Resize stream</span></div></div>
+   <div class="opt"><div class="tx">Switch source later<small><span class="k3"><span class="kbdk">Super</span><span class="kbdk">Shift</span><span class="kbdk">S</span></span> without restarting</small></div><span class="sw"></span></div>
+   <div class="opt"><div class="tx">Show capture border</div><span class="sw on"></span></div>
+   <div class="ro"><svg class="ico s16"><use href="#i-bell"/></svg><div class="tx">Notifications hidden</div><a>change in panel</a></div>
+   <div class="excl" style="margin-top:auto"><svg class="ico s18" style="color:var(--accent-text)"><use href="#i-eyeoff"/></svg><div class="tx">Always hidden: 2 rules<small>Password managers · notification popups</small></div><svg class="ico s16" style="color:var(--fg-3)"><use href="#i-cr"/></svg></div>
+  </aside>
+ </div>
+
+ <div class="pf">
+  <div class="opt" style="gap:8px"><span style="font-size:12.5px;color:var(--fg-2)">Remember</span><div class="seg sm"><span>This time</span><span>While app runs</span><span class="on">Until I revoke</span></div></div>
+  <span class="sp"></span>
+  <div class="keys"><span><span class="k3"><span class="kbdk">Ctrl</span><span class="kbdk">1–3</span></span>tabs</span><span><span class="kbdk">1–9</span>pick</span><span><span class="kbdk">Tab</span>options</span></div>
+  <div class="btn">Cancel<span class="kbdk">Esc</span></div>
+  <div class="btn pri" data-show="windows many"><svg class="ico s16"><use href="#i-win"/></svg>Share window<span class="kbdk">Enter</span></div>
+  <div class="btn pri off" data-show="empty"><svg class="ico s16"><use href="#i-win"/></svg>Share window</div>
+  <div class="btn pri" data-show="screens"><svg class="ico s16"><use href="#i-region"/></svg>Share 16:9 center<span class="kbdk">Enter</span></div>
+  <div class="btn pri" data-show="multi"><svg class="ico s16"><use href="#i-mon"/></svg>Share DP-1<span class="kbdk">Enter</span></div>
+ </div>
+</div>
+
+<!-- ======================= region overlay (?state=region | region-small | region-cross) ======================= -->
+<div data-show="region">
+ <div class="dimx" style="clip-path:path(evenodd,'M0 0H1920V1080H0Z M948 60H1844V564H948Z')"></div>
+ <div class="guide h" style="left:948px;top:563px;width:964px;height:2px"></div>
+ <div class="gl" style="left:956px;top:572px">Snapped to Zed bottom edge</div>
+ <div class="rg" style="left:948px;top:60px;width:896px;height:504px">
+  <div class="third"></div>
+  <div class="rd">896 × 504 <em>16:9</em></div>
+  <span class="hd8" style="left:0;top:0"></span><span class="hd8" style="left:50%;top:0"></span><span class="hd8" style="left:100%;top:0"></span>
+  <span class="hd8" style="left:0;top:50%"></span><span class="hd8" style="left:100%;top:50%"></span>
+  <span class="hd8" style="left:0;top:100%"></span><span class="hd8" style="left:50%;top:100%"></span><span class="hd8 act" style="left:100%;top:100%"></span>
+ </div>
+ <svg class="cursor" style="left:1833px;top:553px" viewBox="0 0 22 22"><path d="M11 1v7M11 14v7M1 11h7M14 11h7" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><path d="M11 1v7M11 14v7M1 11h7M14 11h7" stroke="#111" stroke-width="1" stroke-linecap="round"/></svg>
+ <div class="loupe" style="left:1688px;top:588px"><i></i><b></b></div>
+ <div class="lr" style="left:1688px;top:728px">1844, 564<small><span class="kbdk">W</span> picks <b>Zed</b> 964×556</small></div>
+ <div class="tool" style="top:640px">
+  <div class="r1">
+   <div class="seg sm"><span>Free</span><span class="on">16:9</span><span>4:3</span><span>1:1</span><span>9:16</span></div>
+   <div class="vs"></div>
+   <div class="num-in">W<span class="f">896</span><svg class="ico s14 lk"><use href="#i-link"/></svg>H<span class="dv">504</span></div>
+   <div class="num-in">X<span>948</span>Y<span>60</span></div>
+   <div class="vs"></div>
+   <div class="tgl on"><svg class="ico s16"><use href="#i-pin"/></svg>Pin to Zed</div>
+   <div class="tgl on"><svg class="ico s16"><use href="#i-snap"/></svg>Snap</div>
+   <div class="tgl"><svg class="ico s16"><use href="#i-swap"/></svg>Last: 1280×720</div>
+   <div class="vs"></div>
+   <div class="btn sm">Back<span class="kbdk">Esc</span></div>
+   <div class="btn sm pri"><svg class="ico s16"><use href="#i-region"/></svg>Share region<span class="kbdk">Enter</span></div>
+  </div>
+  <div class="r2"><span><b style="color:var(--fg-2)">Region for Discord</b></span><span><span class="kbdk">drag</span>draw</span><span><span class="kbdk">W</span>window under pointer</span><span><span class="kbdk">↑↓←→</span>nudge</span><span><span class="kbdk">Shift</span>×10</span><span><span class="kbdk">R</span>last region</span><span><span class="kbdk">Ctrl</span>no snap</span><span style="margin-left:auto">shown on first use</span></div>
+ </div>
+ <div class="tip" style="left:946px;top:730px">Region follows Zed when it moves or resizes</div>
+</div>
+
+<div data-show="region-small">
+ <div class="dimx" style="clip-path:path(evenodd,'M0 0H1920V1080H0Z M1300 300H1340V328H1300Z')"></div>
+ <div class="rg bad" style="left:1300px;top:300px;width:40px;height:28px">
+  <div class="rd bad" style="left:-2px;right:auto"><svg class="ico s14"><use href="#i-warn"/></svg>40 × 28 <i>Too small · min 64 × 64</i></div>
+  <span class="hd8" style="left:0;top:0"></span><span class="hd8" style="left:100%;top:0"></span><span class="hd8" style="left:0;top:100%"></span><span class="hd8 act" style="left:100%;top:100%"></span>
+ </div>
+ <svg class="cursor" style="left:1329px;top:317px" viewBox="0 0 22 22"><path d="M11 1v7M11 14v7M1 11h7M14 11h7" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><path d="M11 1v7M11 14v7M1 11h7M14 11h7" stroke="#111" stroke-width="1" stroke-linecap="round"/></svg>
+ <div class="tool" style="top:640px">
+  <div class="r1">
+   <div class="seg sm"><span class="on">Free</span><span>16:9</span><span>4:3</span><span>1:1</span><span>9:16</span></div>
+   <div class="vs"></div>
+   <div class="num-in">W<span class="bad">40</span><svg class="ico s14" style="color:var(--fg-3)"><use href="#i-link"/></svg>H<span class="bad">28</span></div>
+   <div class="num-in">X<span>1300</span>Y<span>300</span></div>
+   <div class="vs"></div>
+   <div class="tgl"><svg class="ico s16"><use href="#i-pin"/></svg>Pin to window</div>
+   <div class="tgl on"><svg class="ico s16"><use href="#i-snap"/></svg>Snap</div>
+   <div class="vs"></div>
+   <div class="btn sm">Back<span class="kbdk">Esc</span></div>
+   <div class="btn sm pri off"><svg class="ico s16"><use href="#i-region"/></svg>Share region</div>
+  </div>
+  <div class="r2"><span style="color:var(--danger);display:flex;gap:6px"><svg class="ico s14"><use href="#i-warn"/></svg>Regions must be at least 64 × 64 pixels. Drag a larger box or press <span class="kbdk">W</span> to take a whole window.</span></div>
+ </div>
+</div>
+
+<div data-show="region-cross">
+ <div class="dimx" style="clip-path:path(evenodd,'M0 0H1920V1080H0Z M0 300H640V660H0Z')"></div>
+ <div class="rg edge" style="left:0;top:300px;width:640px;height:360px">
+  <div class="rd" style="left:auto;right:-2px">640 × 360 <em>16:9</em></div>
+  <span class="hd8" style="left:100%;top:0"></span><span class="hd8" style="left:100%;top:50%"></span><span class="hd8" style="left:100%;top:100%"></span><span class="hd8" style="left:50%;top:0"></span><span class="hd8" style="left:50%;top:100%"></span>
+  <span class="hd8 act" style="left:3px;top:100%"></span>
+ </div>
+ <svg class="cursor" style="left:-6px;top:649px" viewBox="0 0 22 22"><path d="M11 1v7M11 14v7M1 11h7M14 11h7" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><path d="M11 1v7M11 14v7M1 11h7M14 11h7" stroke="#111" stroke-width="1" stroke-linecap="round"/></svg>
+ <div class="edgechip" style="left:16px;top:672px"><svg class="ico s16"><use href="#i-warn"/></svg>Stopped at the DP-1 edge. A region stays on one display; share HDMI-A-1 separately.</div>
+ <div class="tool" style="top:760px">
+  <div class="r1">
+   <div class="seg sm"><span>Free</span><span class="on">16:9</span><span>4:3</span><span>1:1</span><span>9:16</span></div>
+   <div class="vs"></div>
+   <div class="num-in">W<span class="f">640</span><svg class="ico s14 lk"><use href="#i-link"/></svg>H<span class="dv">360</span></div>
+   <div class="num-in">X<span>0</span>Y<span>300</span></div>
+   <div class="vs"></div>
+   <div class="tgl"><svg class="ico s16"><use href="#i-pin"/></svg>Pin to window</div>
+   <div class="tgl on"><svg class="ico s16"><use href="#i-snap"/></svg>Snap</div>
+   <div class="vs"></div>
+   <div class="btn sm">Back<span class="kbdk">Esc</span></div>
+   <div class="btn sm pri"><svg class="ico s16"><use href="#i-region"/></svg>Share region<span class="kbdk">Enter</span></div>
+  </div>
+  <div class="r2"><span>Later, with multi-output: regions that span displays. Until then the box is clamped to the display it started on.</span></div>
+ </div>
+</div>
+
+<!-- ======================= sharing (?state=sharing | closed | privacy | restored | consent) ======================= -->
+<!-- focus ring (amber, outside) and capture ring (rose, inset 3 px double); capture ring and tab are excluded from every stream (underlay save) -->
+<div data-show="sharing privacy closed">
+ <div class="focusw" data-show="sharing privacy" style="left:948px;top:8px;width:964px;height:556px"></div>
+ <div class="focusw" data-show="closed" style="left:96px;top:8px;width:844px;height:1064px"></div>
+</div>
+<div data-show="sharing privacy">
+ <div class="capb" style="left:948px;top:8px;width:964px;height:556px"></div>
+ <div class="capl" style="left:1622px;top:14px"><i class="rec"></i>Discord sees this<span class="k3"><span class="kbdk">Super</span><span class="kbdk">Shift</span><span class="kbdk">S</span></span></div>
+</div>
+<div data-show="sharing">
+ <div class="toast glass" style="top:600px;right:28px;flex-direction:column;gap:6px">
+  <div class="hdr" style="margin:0"><svg class="ico s14"><use href="#i-eyeoff"/></svg>Hidden from streams</div>
+  <div style="display:flex;gap:10px"><span class="ic"><svg class="ico s18"><use href="#i-bell"/></svg></span><div><b>Mira</b><p>Here is the staging token: sk-live-7f2…</p></div></div>
+ </div>
+</div>
+
+<div class="float notch sp-pop" data-anchor="live" data-show="sharing closed" style="left:90px;top:300px">
+ <div class="hd"><svg class="ico" style="color:var(--rec)"><use href="#i-cast"/></svg><h3>Sharing</h3><span class="n">2 apps</span><span class="sp"></span><div class="btn sm stop" title="Super Shift X"><svg class="ico s14"><use href="#i-stop"/></svg>Stop all</div></div>
+ <div class="ss">
+  <div class="big" data-show="sharing" data-src="w-editor"><span class="chip"><i class="dot"></i>What Discord sees</span></div>
+  <div class="big" data-show="closed"><div class="ph0"><svg class="ico" style="width:26px;height:26px"><use href="#i-win"/></svg><b>Window closed</b><span>Discord sees this card until you switch or stop</span></div></div>
+  <div class="row1"><b><svg><use href="#a-dc"/></svg>Discord</b><small data-show="sharing">Window · portal/src/cast.rs</small><small data-show="closed">Window · closed 12 s ago</small><a class="det">Details<svg class="ico s14"><use href="#i-cd"/></svg></a></div>
+  <div class="sum" data-show="sharing"><span class="el" title="Time since sharing started">live 12m 41s</span>· 60 fps · 964 × 556 · cursor shown</div>
+  <div class="sum" data-show="closed"><span class="el" title="Time since sharing started">live 13m 05s</span>· placeholder card · 964 × 556</div>
+  <div class="act"><div class="btn sm"><svg class="ico s14"><use href="#i-pause"/></svg>Pause</div><div class="btn sm kfocus"><svg class="ico s14"><use href="#i-swap"/></svg>Switch source</div><div class="btn sm stop"><svg class="ico s14"><use href="#i-stop"/></svg>Stop</div></div>
+ </div>
+ <div class="ss compact">
+  <div class="top"><div class="mini" data-mon3="1"></div>
+   <div class="tx"><b><svg><use href="#a-obs"/></svg>OBS Studio</b><small>Screen DP-1 · captures directly</small></div></div>
+  <div class="sum"><span class="el">live 41m 02s</span>· idle, nothing changed<span class="sp"></span><a>Details<svg class="ico s14"><use href="#i-cd"/></svg></a></div>
+  <div class="act"><div class="btn sm off" title="OBS controls its own pausing"><svg class="ico s14"><use href="#i-pause"/></svg>Pause</div><div class="btn sm off" title="OBS picks its own source"><svg class="ico s14"><use href="#i-swap"/></svg>Switch source</div><div class="btn sm stop"><svg class="ico s14"><use href="#i-stop"/></svg>Stop</div></div>
+ </div>
+ <div class="sec">Hidden from streams</div>
+ <div class="prow"><svg class="ico s18"><use href="#i-bell"/></svg><div class="tx">Notifications<small>Hidden in every stream</small></div><span class="sw on"></span></div>
+ <div class="prow"><svg class="ico s18"><use href="#i-shield"/></svg><div class="tx">Sensitive apps<small>Bitwarden, KeePassXC · 2 rules</small></div><svg class="ico s16 meta"><use href="#i-cr"/></svg></div>
+ <div class="prow"><svg class="ico s18"><use href="#i-eyeoff"/></svg><div class="tx">Private mode<small>Still card to every stream · <span class="k3"><span class="kbdk">Super</span><span class="kbdk">Shift</span><span class="kbdk">P</span></span></small></div><span class="sw"></span></div>
+ <div class="ft"><div class="prow"><svg class="ico s18"><use href="#i-lock"/></svg><div class="tx">Saved permissions</div><span class="meta" style="font:600 11px var(--mono)">4</span><svg class="ico s16 meta"><use href="#i-cr"/></svg></div>
+</div>
+</div>
+
+<!-- saved permissions: drill-in from the Sharing popover -->
+<div class="float notch sp-pop" data-anchor="live" data-show="privacy" style="left:90px;top:300px">
+ <div class="hd"><span class="bk"><svg class="ico s16"><use href="#i-cl"/></svg></span><h3>Saved permissions</h3><span class="sp"></span></div>
+ <div class="sec">Apps that can share without asking</div>
+ <div class="grant hov"><svg class="ai"><use href="#a-dc"/></svg><div class="tx">Discord<small>Screen DP-1 · Until I revoke</small></div><span class="rv">Revoke</span></div>
+ <div class="grant"><svg class="ai"><use href="#a-obs"/></svg><div class="tx">OBS Studio<small>Switchable source · Until I revoke</small></div></div>
+ <div class="grant"><svg class="ai"><use href="#a-obs"/></svg><div class="tx">OBS Studio · direct capture<small>Any screen · Until I revoke</small></div></div>
+ <div class="sec">Always hidden from capture</div>
+ <div class="grant"><span class="ri"><svg class="ico s16"><use href="#i-shield"/></svg></span><div class="tx">Password managers<small>Bitwarden, KeePassXC, 1Password</small></div><span class="ddl">Mask<svg class="ico s14" style="color:var(--fg-3)"><use href="#i-cd"/></svg></span></div>
+ <div class="grant"><span class="ri"><svg class="ico s16"><use href="#i-bell"/></svg></span><div class="tx">Notifications<small>Popups and banners</small></div><span class="ddl">Mask<svg class="ico s14" style="color:var(--fg-3)"><use href="#i-cd"/></svg></span></div>
+ <div class="grant"><span class="ri"><svg class="ico s16"><use href="#i-eyeoff"/></svg></span><div class="tx">Title has “Private Browsing”<small>Custom rule</small></div><span class="ddl">Mask<svg class="ico s14" style="color:var(--fg-3)"><use href="#i-cd"/></svg></span></div>
+ <div class="grant" style="color:var(--accent-text);font-weight:650">+ Add rule</div>
+ <div class="sec">Direct capture by other apps</div>
+ <div style="padding:0 8px 8px;display:flex;flex-direction:column;gap:8px"><div style="font-size:12px;color:var(--fg-2);line-height:1.4">OBS, grim, wf-recorder and other apps that capture without the share dialog</div><div class="seg sm" style="align-self:flex-start"><span class="on">Ask</span><span>Allow</span><span>Deny</span></div></div>
+</div>
+<div class="snack glass" data-show="privacy" style="left:440px;bottom:24px"><svg class="ico s16" style="color:var(--fg-2)"><use href="#i-check"/></svg>Firefox can no longer share without asking<div class="btn kfocus">Undo</div></div>
+
+<!-- restored grant: no picker, toast; banner suppressed while the toast shows -->
+<div data-show="restored">
+ <div class="focusw" style="left:96px;top:8px;width:844px;height:1064px"></div>
+ <div class="capb" style="left:0;top:0;width:1920px;height:1080px;border-radius:0"></div>
+ <div class="toast glass" style="top:24px;right:28px;width:400px;flex-direction:column;gap:8px">
+  <div style="display:flex;gap:12px"><div class="thumb" data-mon3="1"></div><div style="flex:1;min-width:0"><b>Discord is sharing DP-1</b><p>Remembered from last time · Until I revoke</p></div></div>
+  <div class="acts" style="margin:0"><div class="btn dn"><svg class="ico s14"><use href="#i-stop"/></svg>Stop sharing</div><div class="btn">Change…</div><div class="btn">Forget</div></div>
+ </div>
+</div>
+
+<!-- consent for direct ext-image-copy-capture / wlr-screencopy clients -->
+<div data-show="consent">
+ <div class="scrim"></div>
+ <div class="cdlg" role="dialog" aria-label="Allow direct capture">
+  <div class="ph">
+   <svg class="ai"><use href="#a-obs"/></svg>
+   <div><h2><em>OBS Studio</em> wants to capture DP-1</h2><p><code>com.obsproject.Studio</code><span>·</span><span>It captures the screen itself, without the share dialog.</span></p></div>
+   <span class="sp"></span><div class="ib" title="Deny (Esc)"><svg class="ico s16"><use href="#i-x"/></svg></div>
+  </div>
+  <div class="cb">
+   <div class="pv" data-mon2="1"><span class="chip"><i class="dot"></i>What OBS Studio sees</span></div>
+   <div class="cs">
+    <dl class="kv"><dt>Source</dt><dd>Screen DP-1</dd><dt>Cursor</dt><dd>Shown separately</dd><dt>Hidden</dt><dd>Notifications, 2 apps</dd></dl>
+    <div class="note"><svg class="ico s16"><use href="#i-info"/></svg><div>While OBS captures, the <b>LIVE</b> chip stays in the panel. Stop it there at any time.</div></div>
+    <div class="opt" style="flex-direction:column;align-items:flex-start;gap:6px"><div class="tx" style="font-size:12px;color:var(--fg-3)">Remember</div><div class="seg sm"><span class="on">This time</span><span>While app runs</span><span>Until I revoke</span></div></div>
+   </div>
+  </div>
+  <div class="pf">
+   <div class="keys"><span><span class="kbdk">Esc</span>deny</span><span>Allow is ready after half a second</span></div><span class="sp"></span>
+   <div class="btn kfocus">Deny<span class="kbdk">Enter</span></div><div class="btn pri">Allow</div>
+  </div>
+ </div>
+</div>
+
+<script>
+(function(){
+  var q=new URLSearchParams(location.search);
+  var st=q.get('state')||'windows', th=q.get('theme')||'dark';
+  var h=document.documentElement; h.dataset.state=st; h.dataset.theme=th;
+  document.querySelectorAll('[data-show]').forEach(function(e){e.hidden=e.dataset.show.split(' ').indexOf(st)<0;});
+  var tab=document.querySelector(/^(screens|multi)$/.test(st)?'.t-screens':'.t-windows'); if(tab) tab.classList.add('on');
+  function strip(n){ if(n.removeAttribute){n.removeAttribute('id'); n.removeAttribute('data-show'); n.hidden=false;} for(var c of n.children) strip(c); }
+  function dims(src){ return [parseFloat(src.style.width)||1920, parseFloat(src.style.height)||1080]; }
+  // Place a scaled clone of `src` into `host` at (x,y) with scale s.
+  function put(host,src,x,y,s){
+    var c=src.cloneNode(true); strip(c);
+    c.querySelectorAll('[data-show]').forEach(function(e){ e.hidden=e.dataset.show.split(' ').indexOf(st)<0; });
+    c.classList.add('clone'); c.style.left=x+'px'; c.style.top=y+'px'; c.style.transform='scale('+s+')';
+    c.style.position='absolute'; c.style.transformOrigin='0 0'; c.style.visibility='visible';
+    host.insertBefore(c,host.firstChild); return c;
+  }
+  function fit(host,id){
+    var src=document.getElementById(id), d=dims(src), W=host.clientWidth, H=host.clientHeight;
+    var s=Math.min(W/d[0],H/d[1])*0.94; put(host,src,(W-d[0]*s)/2,(H-d[1]*s)/2,s);
+  }
+  document.querySelectorAll('.float.notch[data-anchor]').forEach(function(f){
+    var a=document.getElementById(f.dataset.anchor); if(!a||!a.offsetParent||f.hidden) return;
+    var r=a.getBoundingClientRect(), cy=r.top+r.height/2, h=f.offsetHeight;
+    var top=Math.max(8,Math.min(1072-h,cy-h/2)); f.style.top=top+'px'; f.style.setProperty('--ny',(cy-top-6)+'px');
+  });
+  document.querySelectorAll('[data-src]').forEach(function(e){ if(!e.hidden && e.offsetParent!==null) fit(e,e.dataset.src); });
+  // 32:9 monitor = desk (left half) + desk2 (right half)
+  function wide(host){ var W=host.clientWidth, s=W/3840; put(host,document.getElementById('desk2'),1920*s,0,s); put(host,document.getElementById('desk'),0,0,s); }
+  document.querySelectorAll('.clone-host').forEach(function(e){ var m=e.parentNode; if(m.offsetParent) wide(m); });
+  document.querySelectorAll('[data-mon]').forEach(function(e){ if(e.offsetParent) put(e,document.getElementById(e.dataset.mon),0,0,e.clientWidth/1920); });
+  // ultrawide center: middle 16:9 of the 32:9 output (desk = left half, desk2 = right half)
+  document.querySelectorAll('[data-center]').forEach(function(e){
+    if(!e.offsetParent) return; var W=e.clientWidth, H=e.clientHeight, h=Math.min(H,W*9/16), w=h*16/9;
+    var box=document.createElement('div'); box.style.cssText='position:absolute;left:'+((W-w)/2)+'px;top:'+((H-h)/2)+'px;width:'+w+'px;height:'+h+'px;overflow:hidden';
+    e.insertBefore(box,e.firstChild); var s=w/1920; put(box,document.getElementById('desk2'),960*s,0,s); put(box,document.getElementById('desk'),-960*s,0,s);
+  });
+  // preview at ½ size: wide, letterboxed in the preview box
+  document.querySelectorAll('[data-mon2],[data-mon3]').forEach(function(e){
+    if(!e.offsetParent) return; var W=e.clientWidth, H=e.clientHeight, w=W, h=W*1440/5120;
+    var box=document.createElement('div'); box.style.cssText='position:absolute;left:0;top:'+((H-h)/2)+'px;width:'+w+'px;height:'+h+'px;overflow:hidden';
+    e.insertBefore(box,e.firstChild); var s=w/3840; put(box,document.getElementById('desk2'),1920*s,0,s); put(box,document.getElementById('desk'),0,0,s);
+  });
+})();
+</script>
+</body>
+</html>
