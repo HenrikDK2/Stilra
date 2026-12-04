@@ -231,7 +231,7 @@ def main():
             parser.error("iterations must be positive")
         result = latency(args.scenario, args.iterations, args.load)
     elif args.command == "xwayland":
-        if min(args.iterations,args.maps,args.sessions,args.properties,args.windows,SIZE)<1:
+        if min(args.iterations,args.maps,args.sessions,args.properties,args.windows)<1:
             parser.error("Xwayland counts must be positive")
         result = xwayland(args.iterations,args.maps,args.sessions,args.properties,args.windows,SIZE)
     else:
