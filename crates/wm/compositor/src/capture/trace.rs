@@ -14,6 +14,8 @@ pub(crate) enum StopReason {
     Client,
     User,
     Version,
+    /// The captured toplevel was unmapped or destroyed.
+    SourceGone,
     Error,
 }
 
@@ -26,6 +28,12 @@ pub(crate) enum CaptureEvent {
     Portal {
         id: u32,
         source: Label,
+    },
+    /// Session on one toplevel, named by its `ext_foreign_toplevel_handle_v1` identifier.
+    ToplevelSession {
+        id: u32,
+        surface: u32,
+        generation: u64,
     },
     Format {
         id: u32,
@@ -65,6 +73,16 @@ impl fmt::Display for CaptureEvent {
             Self::Portal { id, source } => {
                 write!(out, "capture-session id={id} src={source} via=portal")
             }
+            Self::ToplevelSession {
+                id,
+                surface,
+                generation,
+            } => {
+                write!(
+                    out,
+                    "capture-session id={id} src=toplevel:{surface:08x}{generation:016x} via=direct"
+                )
+            }
             Self::Format {
                 id,
                 kind,
@@ -101,6 +119,7 @@ impl fmt::Display for CaptureEvent {
                     StopReason::Client => "client",
                     StopReason::User => "user",
                     StopReason::Version => "version",
+                    StopReason::SourceGone => "source-gone",
                     StopReason::Error => "error",
                 };
 

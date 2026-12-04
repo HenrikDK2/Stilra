@@ -18,6 +18,11 @@ pub struct Subsurface {
 }
 
 impl Subsurface {
+    /// Position relative to the parent surface, as last applied by a parent commit.
+    pub(crate) fn offset(&self) -> (i32, i32) {
+        self.offset
+    }
+
     fn replace_buffer(&mut self, next: Option<wl_buffer::WlBuffer>) {
         if self.buffer.as_ref() == Some(&next) {
             return;

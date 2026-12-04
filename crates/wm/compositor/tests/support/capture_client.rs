@@ -1,7 +1,8 @@
 //! Output capture client over ext-image-copy-capture for the capture flows.
 //!
 //! `capture-shm|capture-sealed|capture-small|capture-dmabuf|capture-dmabuf-fence OUT` opens an
-//! output session, prints `capture ready <w> <h>`, then reads stdin lines:
+//! output session (`capture-window[-sealed|-dmabuf] OUT APP_ID`: toplevel), prints
+//! `capture ready <w> <h>`, then reads stdin lines:
 //! `f` captures one frame, prints `captured <seq> rects=<x,y,w,h;...>` and
 //! writes the buffer as raw RGB to `OUT` (skipped for `-`); `x` exits.
 use super::*;
@@ -20,6 +21,9 @@ use wayland_protocols::wp::linux_dmabuf::zv1::client::{
 };
 
 use wm_sys::{dmabuf::Udmabuf, memory::OutputMemory};
+
+#[path = "capture_window.rs"]
+mod window;
 
 const XR24: u32 = u32::from_le_bytes(*b"XR24");
 
@@ -43,9 +47,14 @@ struct Capture {
     stopped: bool,
     damage: Vec<(i32, i32, i32, i32)>,
     outcome: Option<Outcome>,
+    toplevels: window::Toplevels,
 }
 
-pub fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
+pub fn run(requested: &str) -> Result<(), Box<dyn std::error::Error>> {
+    // `capture-window[-sealed|-dmabuf]` picks a toplevel source; the rest names the buffer.
+    let window = requested.starts_with("capture-window");
+    let buffer_mode = requested.replacen("capture-window", "capture", 1);
+    let mode = buffer_mode.as_str();
     let out = std::env::args().nth(2).ok_or("missing output path")?;
     let conn = Connection::connect_to_env()?;
     let (globals, mut queue) = registry_queue_init::<Capture>(&conn)?;
@@ -53,15 +62,27 @@ pub fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
     let output: wl_output::WlOutput = globals.bind(handle, 1..=4, ())?;
     let sources: sources::ExtOutputImageCaptureSourceManagerV1 = globals.bind(handle, 1..=1, ())?;
     let manager: manager::ExtImageCopyCaptureManagerV1 = globals.bind(handle, 1..=1, ())?;
-    let source = sources.create_source(&output, handle, ());
-    let session = manager.create_session(&source, manager::Options::empty(), handle, ());
     let mut state = Capture::default();
+
+    let source = if window {
+        window::source(&globals, &mut queue, &mut state)?
+    } else {
+        sources.create_source(&output, handle, ())
+    };
+
+    let session = manager.create_session(&source, manager::Options::empty(), handle, ());
 
     while !state.constraints_done {
         queue.blocking_dispatch(&mut state)?;
     }
 
     let (width, height) = state.size.ok_or("no buffer size")?;
+
+    if state.stopped {
+        eprintln!("capture stopped");
+        return Ok(());
+    }
+
     assert!(state.shm_xrgb, "XRGB8888 shm not advertised");
     assert!(state.dmabuf_xr24, "XR24 dma-buf not advertised");
     let len = width as usize * height as usize * 4;
@@ -87,7 +108,10 @@ pub fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
         frame.attach_buffer(&buffer);
 
         // A buffer's first capture must be fully damaged by the client.
-        if seq == 0 {
+        // Window clients hint the largest damage, beyond any window or output.
+        if seq == 0 && window {
+            frame.damage_buffer(0, 0, i32::MAX, i32::MAX);
+        } else if seq == 0 {
             frame.damage_buffer(0, 0, width as i32, height as i32);
         }
 
@@ -125,7 +149,8 @@ pub fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
         eprintln!("captured {seq} rects={}", rects.join(";"));
     }
 
-    assert!(!state.stopped, "session stopped");
+    // A window session stops when its toplevel closes.
+    assert!(!state.stopped || window, "session stopped");
     session.destroy();
     source.destroy();
     queue.roundtrip(&mut state)?;

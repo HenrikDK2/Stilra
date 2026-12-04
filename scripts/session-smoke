@@ -68,6 +68,12 @@ from capture_flow import (
     capture_sealed,
     capture_shm,
 )
+from capture_window_flow import (
+    capture_window,
+    capture_window_gone,
+    capture_window_hidden,
+    capture_window_shown,
+)
 from dmabuf_flow import (
     dmabuf_feedback,
     dmabuf_errors,
@@ -121,6 +127,10 @@ if __name__ == "__main__":
             screencopy_invalid,
             screencopy_region,
             screencopy_shm,
+            capture_window,
+            capture_window_gone,
+            capture_window_hidden,
+            capture_window_shown,
             dmabuf_feedback,
             dmabuf_errors,
             dmabuf_pixels,

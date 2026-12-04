@@ -48,6 +48,10 @@ impl State {
 
         let session = self.capture.sessions.remove(index);
 
+        if session.window.is_some() {
+            self.mark_captured();
+        }
+
         if let Some(frame) = session.frame.as_ref().filter(|frame| frame.captured) {
             frame.object.fail(FailureReason::Stopped);
         }
@@ -59,17 +63,21 @@ impl State {
         self.trace
             .push(Event::Capture(CaptureEvent::Stop { id, reason }));
 
-        // Direct scanout and HDR output paths may resume.
-        self.dirty.add(self.bounds());
+        // Direct scanout and HDR output paths may resume; window sessions never changed them.
+        if session.window.is_none() {
+            self.dirty.add(self.bounds());
+        }
     }
 
     /// Deliver every captured frame whose buffer has damage.
     ///
     /// Runs once per loop pass, after the frame was handed to the backend.
     pub(crate) fn flush_capture(&mut self) {
+        self.flush_window_capture();
+
         // A direct-scanned frame is not in `State.frame`. Pending damage means the
         // frame lacks commits already imported into it, or predates capture mode.
-        if !self.capture.active() || self.presented.is_some() || !self.dirty.is_empty() {
+        if !self.capture.captures_output() || self.presented.is_some() || !self.dirty.is_empty() {
             return;
         }
 
@@ -85,10 +93,15 @@ impl State {
         let mut failed = Vec::new();
 
         for session in &mut self.capture.sessions {
+            if session.window.is_some() {
+                continue;
+            }
+
             let delivery = Delivery {
                 source: &source,
                 bounds,
                 composed_ns: self.capture.composed_ns,
+                prepare_ns: 0,
                 trace: &mut self.trace,
                 poll: &self.dma_poll,
             };
@@ -124,16 +137,18 @@ impl State {
 }
 
 /// Main-loop context one session needs to deliver a frame.
-struct Delivery<'a> {
-    source: &'a Source<'a>,
-    bounds: Rect,
-    composed_ns: u64,
-    trace: &'a mut Trace,
-    poll: &'a Poll,
+pub(super) struct Delivery<'a> {
+    pub(super) source: &'a Source<'a>,
+    pub(super) bounds: Rect,
+    pub(super) composed_ns: u64,
+    /// Time spent preparing the source image (window composite), reported with the copy.
+    pub(super) prepare_ns: u64,
+    pub(super) trace: &'a mut Trace,
+    pub(super) poll: &'a Poll,
 }
 
 /// Fill the session's captured frame if it has damage. `Err` means the session must stop.
-fn deliver(session: &mut Session, delivery: Delivery<'_>) -> Result<(), ()> {
+pub(super) fn deliver(session: &mut Session, delivery: Delivery<'_>) -> Result<(), ()> {
     if session.fence.is_some() {
         return Ok(());
     }
@@ -211,7 +226,7 @@ fn deliver(session: &mut Session, delivery: Delivery<'_>) -> Result<(), ()> {
         return Ok(());
     }
 
-    let copy_ns = wm_sys::time::monotonic_ns() - start;
+    let copy_ns = wm_sys::time::monotonic_ns() - start + delivery.prepare_ns;
     session.seq += 1;
     session.mark_used(index);
 
@@ -267,7 +282,7 @@ fn fail(session: &mut Session, reason: FailureReason) {
     }
 }
 
-fn send_constraints(session: &ExtImageCopyCaptureSessionV1, width: i32, height: i32) {
+pub(super) fn send_constraints(session: &ExtImageCopyCaptureSessionV1, width: i32, height: i32) {
     session.buffer_size(width as u32, height as u32);
     session.shm_format(wl_shm::Format::Xrgb8888);
 

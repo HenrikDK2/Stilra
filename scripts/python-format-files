@@ -17,6 +17,7 @@ scripts/bench-output-color
 scripts/bench_flow.py
 scripts/calibrate_flow.py
 scripts/capture_flow.py
+scripts/capture_window_flow.py
 scripts/check-deps.py
 scripts/check-lines.py
 scripts/check-python.py

@@ -5,7 +5,7 @@
 
 use super::*;
 use crate::capture::{
-    Frame, FrameData, FrameObject, MAX_SESSIONS, Session, StopReason, fail_frame,
+    Frame, FrameData, FrameObject, MAX_SESSIONS, Session, Source, StopReason, fail_frame,
 };
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -22,7 +22,7 @@ use wm_core::layout::Rect;
 
 /// What an `ext_image_copy_capture_session_v1` captures.
 pub(crate) enum SessionData {
-    /// Output session with its capture id.
+    /// Live session (output or toplevel source) with its capture id.
     Output(u32),
     /// Stopped at creation: cursor sessions until cursor capture exists, and
     /// sessions beyond the session limit.
@@ -48,7 +48,7 @@ impl Dispatch<ExtImageCopyCaptureManagerV1, ()> for State {
         match request {
             manager::Request::CreateSession {
                 session,
-                source: _,
+                source,
                 options,
             } => {
                 if !matches!(options, WEnum::Value(_)) {
@@ -63,7 +63,14 @@ impl Dispatch<ExtImageCopyCaptureManagerV1, ()> for State {
 
                 let id = state.capture.allocate_id();
                 let object = init.init(session, SessionData::Output(id));
-                state.start_capture(id, Some(object));
+
+                match source.data::<Source>() {
+                    Some(Source::Toplevel {
+                        surface,
+                        generation,
+                    }) => state.start_window_capture(id, object, *surface, *generation),
+                    _ => state.start_capture(id, Some(object)),
+                }
             }
             manager::Request::CreatePointerCursorSession { session, .. } => {
                 init.init(session, AtomicBool::new(false));
@@ -129,8 +136,13 @@ impl Dispatch<ExtImageCopyCaptureSessionV1, SessionData> for State {
             return;
         }
 
+        // A window session shows its toplevel at the origin, not the output.
+        let crop = session
+            .window
+            .as_deref()
+            .map_or(bounds, |window| window.bounds());
         let object = init.init(frame, FrameData::new(session.id));
-        session.frame = Some(Frame::new(FrameObject::Ext(object), bounds));
+        session.frame = Some(Frame::new(FrameObject::Ext(object), crop));
     }
 
     fn destroyed(
@@ -155,8 +167,6 @@ impl Dispatch<ExtImageCopyCaptureFrameV1, FrameData> for State {
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
-        let bounds = state.bounds();
-
         let Some(frame) = live_frame(state.capture.session_mut(data.session), object) else {
             // Finished frames, and frames of stopped sessions, are not held by a session.
             if matches!(request, frame::Request::Capture) {
@@ -188,9 +198,8 @@ impl Dispatch<ExtImageCopyCaptureFrameV1, FrameData> for State {
                     return;
                 }
 
-                frame
-                    .damage
-                    .add(Rect::new(x, y, width, height).clip(bounds));
+                let crop = frame.crop;
+                frame.damage.add(Rect::new(x, y, width, height).clip(crop));
             }
             frame::Request::Capture => {
                 if frame.buffer.is_none() {

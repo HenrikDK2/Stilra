@@ -68,6 +68,7 @@ impl State {
             submitted_callbacks: 0,
             completed_callbacks: 0,
             committed_callbacks: 0,
+            captured: false,
             damage: Damage::new(self.w, self.h),
             pixels: PixelStorage::default(),
             ten_bit: false,

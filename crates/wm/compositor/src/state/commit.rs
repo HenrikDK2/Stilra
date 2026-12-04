@@ -220,6 +220,7 @@ impl State {
             );
         }
 
+        self.capture_commit(index);
         let s = &mut self.surfaces[index];
         s.commit_feedback(&mut self.trace);
 

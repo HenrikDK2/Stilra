@@ -76,8 +76,18 @@ impl Surface {
         }
     }
 
+    /// Hand ready feedback of a hidden captured surface to the capture frame.
+    pub(crate) fn submit_captured_feedback(&mut self) {
+        if self.presentation.submitted.is_empty() {
+            std::mem::swap(
+                &mut self.presentation.submitted,
+                &mut self.presentation.ready,
+            );
+        }
+    }
+
     pub fn hide_feedback(&mut self, trace: &mut Trace) {
-        if self.rect.is_none() {
+        if self.rect.is_none() && !self.captured {
             discard(&mut self.presentation.ready, self.id, trace);
             discard(&mut self.presentation.submitted, self.id, trace);
         }
@@ -115,6 +125,18 @@ impl Frame {
             ns: wm_sys::time::monotonic_ns(),
             seq: *seq,
             refresh: headless_hz.map_or(0, |hz| (SECOND / u64::from(hz)) as u32),
+            flags: Kind::empty(),
+        }
+    }
+
+    /// A frame outside the display's refresh sequence (hidden captured surfaces).
+    ///
+    /// Reports the last sequence without advancing it, so KMS vblank tracking stays exact.
+    pub(crate) fn offscreen(seq: u64) -> Self {
+        Self {
+            ns: wm_sys::time::monotonic_ns(),
+            seq,
+            refresh: 0,
             flags: Kind::empty(),
         }
     }

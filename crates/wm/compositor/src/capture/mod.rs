@@ -15,6 +15,7 @@ pub(crate) mod source;
 pub(crate) mod stream;
 mod target;
 mod trace;
+mod window;
 
 pub(crate) use frame::{Frame, FrameData, FrameObject, fail_frame};
 pub(crate) use session::Session;
@@ -33,10 +34,13 @@ pub(crate) const MAX_SESSIONS: usize = 16;
 /// Epoll token for write fences of busy dma-buf capture targets.
 pub(crate) const TOKEN: u64 = 12;
 
-/// What a capture source shows. Only the single output exists today.
+/// What a capture source shows.
 #[derive(Clone, Copy)]
 pub(crate) enum Source {
+    /// The single output.
     Output,
+    /// One toplevel's surface tree, named by surface id and map generation.
+    Toplevel { surface: u32, generation: u64 },
 }
 
 /// Every live capture session. Empty means capture costs one length check per frame.
@@ -57,14 +61,20 @@ impl Capture {
         !self.sessions.is_empty() || !self.streams.is_empty()
     }
 
+    /// Whether any session or portal stream reads `State.frame`; window sessions read
+    /// surface pixels.
+    pub(crate) fn captures_output(&self) -> bool {
+        !self.streams.is_empty() || self.sessions.iter().any(|session| session.window.is_none())
+    }
+
     /// Output capture reads `State.frame`, so direct scanout of a client buffer stays off.
     pub(crate) fn blocks_direct(&self) -> bool {
-        self.active()
+        self.captures_output()
     }
 
     /// Whether a capture shows `area`; HDR surfaces there must render into `State.frame`.
     pub(crate) fn covers(&self, area: wm_core::layout::Rect) -> bool {
-        self.active() && area.w > 0 && area.h > 0
+        self.captures_output() && area.w > 0 && area.h > 0
     }
 
     pub(crate) fn allocate_id(&mut self) -> u32 {
@@ -82,7 +92,9 @@ impl Capture {
 
         for rect in dirty.iter() {
             for session in &mut self.sessions {
-                session.damage(rect);
+                if session.window.is_none() {
+                    session.damage(rect);
+                }
             }
 
             for stream in &mut self.streams {

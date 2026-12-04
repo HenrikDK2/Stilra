@@ -1,0 +1,42 @@
+//! Frame callbacks and presentation feedback of hidden surfaces in captured trees.
+//!
+//! Hidden captured surfaces draw at stream rate: their callbacks fire with the
+//! capture frame that holds their commit (`docs/phase1.md` `## Presentation feedback`).
+
+use super::tree::root_of;
+use crate::{handlers::presentation, state::State};
+
+impl State {
+    /// Fire frame callbacks and presented feedback of the hidden surfaces in `root`'s tree.
+    ///
+    /// Visible tree surfaces keep the display path's timing.
+    pub(super) fn present_hidden(&mut self, root: usize) {
+        let frame = presentation::Frame::offscreen(self.presentation_seq);
+        let now = (frame.ns / 1_000_000) as u32;
+
+        for index in 0..self.surfaces.len() {
+            let surface = &self.surfaces[index];
+
+            if surface.rect.is_some() || !surface.captured {
+                continue;
+            }
+
+            if root_of(&self.surfaces, index) != Some(root) {
+                continue;
+            }
+
+            let surface = &mut self.surfaces[index];
+            surface.submit_captured_feedback();
+            frame.complete(surface, &self.outputs, &mut self.trace);
+
+            // Callbacks already submitted to a page flip finish with that flip.
+            if surface.submitted_callbacks == 0 {
+                let committed = std::mem::take(&mut surface.committed_callbacks);
+
+                for callback in surface.callbacks.drain(..committed) {
+                    callback.done(now);
+                }
+            }
+        }
+    }
+}
