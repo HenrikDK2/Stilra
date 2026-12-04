@@ -35,11 +35,13 @@ pub enum Kind {
 pub struct Widget {
     pub rect: Rect,
     pub kind: Kind,
+    pub caption: Option<String>,
 }
 
 pub struct Rail {
     pub widgets: Vec<Widget>,
     pub status: Rect,
+    pub separator: Rect,
     pub hover: Option<usize>,
     pub focus: Option<usize>,
 }
@@ -63,7 +65,23 @@ impl Rail {
             }
         };
         let rect = |x, t, w, height| Rect::new(x, y(t), w, (y(t + height) - y(t)).max(1));
-        let mut add = |rect, kind| widgets.push(Widget { rect, kind });
+        let mut add = |rect, kind| {
+            let caption = match kind {
+                Kind::Status(Indicator {
+                    badge: Some(count), ..
+                }) => Some(count.to_string()),
+                Kind::Status(Indicator {
+                    icon: shared_raster::IconKind::Battery { level, .. },
+                    ..
+                }) => Some(format!("{level}%")),
+                _ => None,
+            };
+            widgets.push(Widget {
+                rect,
+                kind,
+                caption,
+            });
+        };
         add(
             rect(7, 12, 58, 26),
             Kind::Mode {
@@ -98,6 +116,7 @@ impl Rail {
         Self {
             widgets,
             status: group,
+            separator: rect(18, 214, 36, 1),
             hover: None,
             focus: None,
         }
@@ -167,6 +186,11 @@ impl Widget {
                     theme.text3
                 };
                 colors.detail = theme.badge;
+                colors.text = if indicator.badge.is_some() {
+                    theme.ink
+                } else {
+                    theme.text2
+                };
             }
             Kind::Clock => {
                 colors.text = theme.text1;

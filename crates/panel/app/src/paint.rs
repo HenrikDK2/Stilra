@@ -96,6 +96,18 @@ impl<'a> Painter<'a> {
         );
     }
 
+    fn status_rects(rect: Rect, indicator: crate::providers::Indicator) -> (Rect, Rect) {
+        if indicator.badge.is_some() {
+            let size = 15.min(rect.h);
+            return (rect, Rect::new(rect.x + rect.w - size, rect.y, size, size));
+        }
+        let icon_height = rect.h * 2 / 3;
+        (
+            Rect::new(rect.x, rect.y, rect.w, icon_height),
+            Rect::new(rect.x, rect.y + icon_height, rect.w, rect.h - icon_height),
+        )
+    }
+
     fn decoration(&mut self, widget: &Widget, colors: &Colors, radius: i32) {
         let rect = widget.rect;
         if let Kind::Dock(icon, _) = widget.kind {
@@ -149,10 +161,14 @@ impl<'a> Painter<'a> {
                 }
             }
             Kind::Status(indicator) => {
-                self.icon(indicator.icon, rect, 20, colors.icon);
-                let cy = rect.y + rect.h / 2;
-                if indicator.badge {
-                    self.round(Rect::new(43, cy - 8, 6, 6), 3, colors.detail, 0)
+                let (icon, caption) = if widget.caption.is_some() {
+                    Self::status_rects(rect, indicator)
+                } else {
+                    (rect, Rect::default())
+                };
+                self.icon(indicator.icon, icon, 20, colors.icon);
+                if indicator.badge.is_some() {
+                    self.round(caption, 7, colors.detail, 0)
                 }
             }
             _ => {}
@@ -165,6 +181,7 @@ impl<'a> Painter<'a> {
         self.round(glass, 20, theme.glass, 0);
         self.round(glass, 20, theme.border, 1);
         self.round(Rect::new(20, 1, 32, 1), 0, theme.highlight, 0);
+        self.round(rail.separator, 0, theme.separator, 0);
         self.round(rail.status, 16, theme.card, 0);
         for (i, widget) in rail.widgets.iter().enumerate() {
             let colors = widget.colors(theme);
@@ -190,6 +207,15 @@ impl<'a> Painter<'a> {
                 Kind::Cell(_) => {
                     let numbers = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
                     label(numbers[i - 1], Style::Workspace, rect, colors.text);
+                }
+                Kind::Status(indicator) if widget.caption.is_some() => {
+                    let (_, caption) = Self::status_rects(rect, indicator);
+                    label(
+                        widget.caption.as_deref().unwrap(),
+                        Style::Date,
+                        caption,
+                        colors.text,
+                    );
                 }
                 Kind::Clock => {
                     let clock = &content.clock;

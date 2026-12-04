@@ -97,8 +97,15 @@ impl Screen {
             return;
         }
         let Some(rail) = &self.rail else { return };
-        let background =
-            |theme: &crate::theme::Theme| (theme.glass, theme.border, theme.highlight, theme.card);
+        let background = |theme: &crate::theme::Theme| {
+            (
+                theme.glass,
+                theme.border,
+                theme.highlight,
+                theme.card,
+                theme.separator,
+            )
+        };
         if background(&next.theme) != background(&old.theme)
             || next.font != old.font
             || next.mono != old.mono

@@ -26,7 +26,7 @@ pub trait Windows {
 pub struct Indicator {
     pub icon: IconKind,
     pub available: bool,
-    pub badge: bool,
+    pub badge: Option<u16>,
 }
 
 pub trait Status {
@@ -83,7 +83,7 @@ impl Status for Demo {
         .map(|icon| Indicator {
             icon,
             available: icon != EthernetOff,
-            badge: icon == Bell,
+            badge: (icon == Bell).then_some(4),
         })
     }
 }
