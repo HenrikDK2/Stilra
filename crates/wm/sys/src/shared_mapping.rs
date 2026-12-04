@@ -4,6 +4,7 @@ use std::{
     io,
     os::fd::{AsFd, AsRawFd},
     ptr,
+    sync::atomic::{AtomicU32, AtomicU64, Ordering},
 };
 
 const PROT_READ: i32 = 1;
@@ -46,8 +47,9 @@ const _: () = assert!(size_of::<FileStatus>() == 144);
 
 /// `MAP_SHARED` view of the first `len` bytes of a descriptor.
 ///
-/// Another process may change the bytes at any time, so no references into
-/// the mapping are exposed; `read` and `write` copy through bounds checks.
+/// Another process may change the bytes at any time, so no plain references
+/// into the mapping are exposed: `read` and `write` copy through bounds
+/// checks, and word accessors use atomics at checked, aligned offsets.
 pub struct SharedMapping {
     base: *mut c_void,
     len: usize,
@@ -149,6 +151,93 @@ impl SharedMapping {
         }
 
         Ok(())
+    }
+
+    /// Atomically loads the `u32` at `offset` (acquire).
+    pub fn load_u32(&self, offset: usize) -> io::Result<u32> {
+        Ok(self.atomic_u32(offset, false)?.load(Ordering::Acquire))
+    }
+
+    /// Atomically stores `value` at `offset` (release).
+    pub fn store_u32(&self, offset: usize, value: u32) -> io::Result<()> {
+        self.atomic_u32(offset, true)?.store(value, Ordering::Release);
+        Ok(())
+    }
+
+    /// Atomically loads the `u64` at `offset` (acquire).
+    pub fn load_u64(&self, offset: usize) -> io::Result<u64> {
+        Ok(self.atomic_u64(offset, false)?.load(Ordering::Acquire))
+    }
+
+    /// Atomically stores `value` at `offset` (release).
+    pub fn store_u64(&self, offset: usize, value: u64) -> io::Result<()> {
+        self.atomic_u64(offset, true)?.store(value, Ordering::Release);
+        Ok(())
+    }
+
+    /// Replaces the `u32` at `offset` with `new` if it equals `current`;
+    /// returns whether it did.
+    pub fn compare_exchange_u32(&self, offset: usize, current: u32, new: u32) -> io::Result<bool> {
+        let word = self.atomic_u32(offset, true)?;
+        let exchanged = word
+            .compare_exchange(current, new, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok();
+
+        Ok(exchanged)
+    }
+
+    /// Replaces the `u32` at `offset` and returns the old value.
+    pub fn swap_u32(&self, offset: usize, value: u32) -> io::Result<u32> {
+        Ok(self.atomic_u32(offset, true)?.swap(value, Ordering::AcqRel))
+    }
+
+    /// Subtracts `value` (wrapping) from the `u32` at `offset` and returns
+    /// the old value.
+    pub fn fetch_sub_u32(&self, offset: usize, value: u32) -> io::Result<u32> {
+        Ok(self.atomic_u32(offset, true)?.fetch_sub(value, Ordering::AcqRel))
+    }
+
+    fn atomic_u32(&self, offset: usize, write: bool) -> io::Result<&AtomicU32> {
+        let address = self.word_address(offset, size_of::<u32>(), write)?;
+
+        // SAFETY: `word_address` checked that the word lies inside the live
+        // mapping, is 4-byte aligned and (for writes) writable. The mapping
+        // outlives the returned borrow of `self`. Peers only touch these
+        // words with atomic operations of the same size, as the shared
+        // memory protocol requires.
+        Ok(unsafe { AtomicU32::from_ptr(address.cast::<u32>()) })
+    }
+
+    fn atomic_u64(&self, offset: usize, write: bool) -> io::Result<&AtomicU64> {
+        let address = self.word_address(offset, size_of::<u64>(), write)?;
+
+        // SAFETY: as in `atomic_u32`, with 8-byte bounds and alignment.
+        Ok(unsafe { AtomicU64::from_ptr(address.cast::<u64>()) })
+    }
+
+    /// Address of a `size`-byte word at `offset`: inside the mapping,
+    /// aligned to `size`, and writable when `write` is set.
+    fn word_address(&self, offset: usize, size: usize, write: bool) -> io::Result<*mut u8> {
+        if write && !self.writable {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "mapping is read-only",
+            ));
+        }
+
+        self.check_range(offset, size)?;
+
+        // SAFETY: `check_range` keeps `offset` inside the mapping.
+        let address = unsafe { self.base.cast::<u8>().add(offset) };
+
+        if !(address as usize).is_multiple_of(size) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "misaligned shared word",
+            ));
+        }
+
+        Ok(address)
     }
 
     fn check_range(&self, offset: usize, length: usize) -> io::Result<()> {
