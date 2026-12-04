@@ -1,7 +1,8 @@
 //! Flow harness for `wm-portal`: a private dbus-daemon and state directory per
-//! flow, fake D-Bus peers, a fake wm and the real portal binary, all driven by
-//! one epoll loop. Timeouts only fail hung flows.
+//! flow, fake D-Bus peers, a fake wm, a fake PipeWire daemon and the real
+//! portal binary, all driven by one epoll loop. Timeouts only fail hung flows.
 mod flow;
+pub mod pipewire;
 mod portal;
 pub mod screencast;
 mod values;
