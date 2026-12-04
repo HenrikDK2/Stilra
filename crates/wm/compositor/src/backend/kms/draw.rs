@@ -1,5 +1,5 @@
 use super::{Session, plan::Result};
-use crate::{state::State, trace::Event};
+use crate::{render::direct::PresentPath, state::State, trace::Event};
 use wm_sys::drm;
 
 impl Session<'_> {
@@ -52,7 +52,6 @@ impl Session<'_> {
                 return Ok(());
             }
         }
-        use crate::render::direct::PresentPath;
         let allow = self.cursor_plane.is_some() && self.buffers[self.next].matches_output(s);
         s.direct_target = if allow {
             |_| PresentPath::DirectCopy

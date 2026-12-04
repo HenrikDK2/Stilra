@@ -32,8 +32,13 @@ impl DirectPresent {
         }
     }
 
-    pub(crate) fn buffer(&self) -> &Buffer {
-        self.resource.data::<Buffer>().unwrap()
+    /// Keep the submitted resource available to backends that import native buffers.
+    pub(crate) fn buffer(&self) -> &WlBuffer {
+        &self.resource
+    }
+
+    pub(crate) fn shm(&self) -> &Buffer {
+        self.buffer().data::<Buffer>().unwrap()
     }
 
     pub(crate) fn fault(&self) {
@@ -49,7 +54,7 @@ impl Clone for DirectPresent {
 
 impl Drop for DirectPresent {
     fn drop(&mut self) {
-        if self.buffer().uses.fetch_sub(1, Ordering::AcqRel) == 1 && self.resource.is_alive() {
+        if self.shm().uses.fetch_sub(1, Ordering::AcqRel) == 1 && self.resource.is_alive() {
             self.resource.release();
         }
     }
@@ -60,9 +65,15 @@ impl Surface {
         let Some(frame) = self.held.take() else {
             return;
         };
-        let buffer = frame.buffer();
+        let buffer = frame.shm();
         let stride = buffer.w as usize * 4;
 
+        let bytes = stride * buffer.h as usize;
+        if self.pixels.len() != bytes {
+            self.pixels = crate::state::PixelStorage::new(bytes);
+        }
+        self.solid_rows
+            .resize(if buffer.alpha { buffer.h as usize } else { 0 }, None);
         if !buffer.map.copy_rows(
             buffer.offset,
             buffer.stride,
@@ -157,7 +168,7 @@ impl State {
 
     fn direct_surface(&self) -> Option<usize> {
         let surface = self.top_candidate()?;
-        let buffer = surface.held.as_ref()?.buffer();
+        let buffer = surface.held.as_ref()?.shm();
         (visibility::opaque_image(surface, self.bounds()) && self.matches_output(surface, buffer))
             .then(|| {
                 self.surfaces
@@ -168,9 +179,15 @@ impl State {
     }
 
     pub(crate) fn prepare_present(&mut self) {
+        if self.present_path == Some(PresentPath::Compose)
+            && self.surfaces.iter().all(|surface| surface.held.is_none())
+        {
+            return;
+        }
+
         let candidate = self.direct_surface();
         let path = candidate
-            .map(|index| (self.direct_target)(self.surfaces[index].held.as_ref().unwrap().buffer()))
+            .map(|index| (self.direct_target)(self.surfaces[index].held.as_ref().unwrap().shm()))
             .unwrap_or(PresentPath::Compose);
         let direct_index = candidate.filter(|_| path != PresentPath::Compose);
         if self.present_path.is_none() || self.present_path() != path {

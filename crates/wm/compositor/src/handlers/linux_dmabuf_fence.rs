@@ -37,6 +37,8 @@ struct Color {
 }
 
 struct Commit {
+    // Keep any shm attachment busy while an earlier dma-buf fence is pending.
+    shm_lease: Option<crate::render::direct::DirectPresent>,
     presentation:Vec<wayland_protocols::wp::presentation_time::server::wp_presentation_feedback::WpPresentationFeedback>,
     color: Color,
     fence: Option<OwnedFd>,
@@ -151,7 +153,13 @@ impl State {
             }
         }
 
+        let shm_lease = surface
+            .pending
+            .as_ref()
+            .and_then(Option::as_ref)
+            .and_then(crate::render::direct::DirectPresent::from_resource);
         let mut commit = Commit {
+            shm_lease,
             presentation: Vec::new(),
             color: Color::default(),
             fence,
@@ -270,7 +278,8 @@ impl Pending {
                     id.into(),
                 ));
                 releases.orphans.push((copy, buffer.clone()));
-            } else {
+            } else if commit.shm_lease.is_none() {
+                // A dropped shm lease releases its buffer once no frame holds it.
                 releases.retire(buffer);
             }
         }

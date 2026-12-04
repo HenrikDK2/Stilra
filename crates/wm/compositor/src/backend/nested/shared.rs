@@ -25,7 +25,7 @@ pub(super) fn shared_buffer(
     queue: &QueueHandle<State>,
     frame: &DirectPresent,
 ) -> wl_buffer::WlBuffer {
-    let buffer = frame.buffer();
+    let buffer = frame.shm();
     let pool = shm.create_pool(buffer.file.as_fd(), pool_size(buffer) as i32, queue, ());
     let host_buffer = pool.create_buffer(
         buffer.offset as i32,

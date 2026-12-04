@@ -9,7 +9,7 @@ pub fn dump(path: &Path, s: &mut crate::state::State) -> io::Result<()> {
     let mut out = BufWriter::new(File::create(&tmp)?);
     let (w, h) = (s.w, s.h);
     if let Some(frame) = &s.presented {
-        let b = frame.buffer();
+        let b = frame.shm();
         let mut row = vec![0; w as usize * 4];
         writeln!(out, "P6\n{w} {h}\n{}", if b.ten_bit { 1023 } else { 255 })?;
         let mut readable = true;

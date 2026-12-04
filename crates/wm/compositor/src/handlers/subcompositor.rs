@@ -16,6 +16,24 @@ pub struct Subsurface {
     damage: Damage,
     callbacks: usize,
 }
+
+impl Subsurface {
+    fn replace_buffer(&mut self, next: Option<wl_buffer::WlBuffer>) {
+        if self.buffer.as_ref() == Some(&next) {
+            return;
+        }
+        self.lease = next
+            .as_ref()
+            .and_then(crate::render::direct::DirectPresent::from_resource);
+        if let Some(Some(old)) = self.buffer.replace(next)
+            && old.data::<linux_dmabuf::Image>().is_some()
+            && old.is_alive()
+        {
+            old.release();
+        }
+    }
+}
+
 global!(wl_subcompositor::WlSubcompositor);
 requests!(
     wl_subcompositor::WlSubcompositor,
@@ -117,10 +135,7 @@ impl State {
         }
         if let Some(sub) = s.sub.as_mut() {
             if let Some(buffer) = s.pending.take() {
-                sub.lease = buffer
-                    .as_ref()
-                    .and_then(crate::render::direct::DirectPresent::from_resource);
-                sub.buffer = Some(buffer);
+                sub.replace_buffer(buffer);
             }
             for r in s.damage.iter() {
                 sub.damage.add(r)

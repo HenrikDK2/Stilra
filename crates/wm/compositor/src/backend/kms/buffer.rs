@@ -42,8 +42,8 @@ impl Buffer {
         })
     }
 
-    pub(super) fn matches_output(&self, s: &State) -> bool {
-        (self.format == drm::XR30) == s.output_color.is_some()
+    pub(super) fn matches_output(&self, state: &State) -> bool {
+        (self.format == drm::XR30) == state.output_color.is_some()
     }
 
     #[expect(
@@ -52,7 +52,7 @@ impl Buffer {
     )]
     pub(super) fn paint(&mut self, s: &mut State, cursor: Option<Rect>) -> Result<()> {
         if let Some(frame) = &s.presented {
-            let b = frame.buffer();
+            let b = frame.shm();
             let Pixels::Scanout { map, .. } = &mut self.target else {
                 unreachable!()
             };

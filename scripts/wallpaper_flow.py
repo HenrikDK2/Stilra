@@ -121,6 +121,7 @@ def wallpaper(session, binary, line):
             if mode == "solid":
                 s.client(40)
                 s.pixels((0, 0, bg), (160, 120, 40))
+                line(p.stderr, rb"wl_buffer.*\.release")
                 s.send("Super+2")
                 s.pixels((160, 120, bg))
             retire(p)

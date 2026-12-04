@@ -121,12 +121,14 @@ impl State {
                             s.damage.clear();
                             s.damage.add(Rect::new(0, 0, w, h))
                         }
-                        let bytes = w as usize * h as usize * 4;
-                        if s.pixels.len() != bytes {
-                            s.pixels = PixelStorage::new(bytes)
+                        if !retain {
+                            let bytes = w as usize * h as usize * 4;
+                            if s.pixels.len() != bytes {
+                                s.pixels = PixelStorage::new(bytes)
+                            }
+                            s.solid_rows
+                                .resize(if b.alpha { h as usize } else { 0 }, None);
                         }
-                        s.solid_rows
-                            .resize(if b.alpha { h as usize } else { 0 }, None);
                         s.image_w = w;
                         s.image_h = h;
                         s.alpha = b.alpha;
@@ -136,9 +138,11 @@ impl State {
                                 s.obj.post_error(0u32, "unreadable shm buffer");
                                 return;
                             }
+                            let changed_buffer =
+                                s.held.as_ref().is_none_or(|frame| frame.buffer() != &buf);
                             s.held = lease;
                             s.hdr = None;
-                            if s.damage.is_empty() {
+                            if changed_buffer && s.damage.is_empty() {
                                 self.dirty.add(bounds);
                             }
                         }
