@@ -660,7 +660,12 @@ if __name__ == "__main__":
         overrides, pace, popup, reopen, signals, subsurface, terminals,
     )}
     flows.update({
-        "effects": lambda: effects_flow.run(session, BIN/"wallpaper", line),
+        "effects": lambda: effects_flow.opacity_flow(session, BIN/"wallpaper", line),
+        "effects-cache": lambda: effects_flow.cache_flow(session, BIN/"wallpaper", line),
+        "effects-alpha": lambda: effects_flow.alpha_flow(session, BIN/"wallpaper", line),
+        "effects-frost": lambda: effects_flow.frost_flow(session, BIN/"wallpaper", line),
+        "effects-subsurface": lambda: effects_flow.child_flow(session, "sub", line),
+        "effects-popup": lambda: effects_flow.child_flow(session, "popup", line),
         "gaps": lambda: gaps_flow.run(session, line, BG, FOCUS, DIM),
         "neighbors": lambda: gaps_flow.neighbors(session, FOCUS),
         "floating": lambda: pointer_flows.floating(session, line, BIN, BG, FOCUS),
