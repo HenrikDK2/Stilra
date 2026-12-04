@@ -204,12 +204,17 @@ Headless `--hdr on` converts damaged spans after 8-bit SDR composition to 10-bit
 - Key and commit paths: no blocking I/O, allocation or logging after startup. Generated Wayland events may allocate owned protocol arrays. Resizing a committed image may allocate its shadow. Spawn may block only for `fork`/`exec`.
 - Tracing: preallocated buffer, one branch when disabled.
 
+## Color management
+
+`wp_color_manager_v1` version 1 accepts named parametric descriptions with perceptual intent. Surface commits apply color state, including synchronized subsurface commits. Unset and XWayland surfaces use SDR sRGB. Preferred descriptions follow the output, initially SDR sRGB.
+
 ## Trace contract
 
 `wm --trace <file>` buffers events and writes them on exit: `<CLOCK_MONOTONIC ns> <event> <arg>` per line.
 
 | Event | Arg | When |
 | --- | --- | --- |
+| `color` | `surface=<id> primaries=<p> tf=<tf> max=<nits>` | commit changes effective color description |
 | `key_in` | `<evdev keycode>:<0\|1>` | key read from backend |
 | `config` | `ok` or `error` | saved configuration applied or rejected |
 | `pass` | window id | key forwarded to an unfocused keyboard |

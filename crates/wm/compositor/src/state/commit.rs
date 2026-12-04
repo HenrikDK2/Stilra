@@ -12,6 +12,7 @@ impl State {
             return;
         };
         let s = &mut self.surfaces[index];
+        s.apply_color(&mut self.trace);
         if let Some(region) = s.pending_opaque.take() {
             s.opaque = region;
         }

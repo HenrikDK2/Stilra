@@ -57,6 +57,7 @@ impl std::ops::DerefMut for PixelStorage {
 }
 
 pub struct Surface {
+    pub color: Option<Box<crate::handlers::color_management::SurfaceColor>>,
     pub xclient: Option<wayland_server::backend::ClientId>,
     pub xwindow: Option<u32>,
     pub xserial: Option<u64>,
@@ -134,6 +135,7 @@ impl Surface {
     }
 }
 pub struct State {
+    pub color_protocol: crate::handlers::color_management::OutputColor,
     pub xclose: Option<u32>,
     pub xwindows_changed: bool,
     pub xfocus: crate::xwayland::FocusDelivery,
@@ -209,6 +211,7 @@ impl State {
             frame: vec![0; w as usize * h as usize * 4],
             dirty,
             child_queue: Vec::new(),
+            color_protocol: Default::default(),
             surfaces: Vec::new(),
             model: Desktop::new(layouts, w, h),
             trace,

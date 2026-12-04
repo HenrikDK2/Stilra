@@ -11,6 +11,7 @@ impl State {
             .map(|c| c.id());
         self.xwindows_changed |= xclient.is_some();
         self.surfaces.push(Surface {
+            color: None,
             xclient,
             xwindow: None,
             xserial: None,
@@ -89,6 +90,7 @@ impl State {
         Some(surface)
     }
     pub fn cleanup(&mut self) {
+        self.color_protocol.cleanup();
         self.clipboard_cleanup();
         self.keyboards.retain(|k| k.object.is_alive());
         self.outputs.retain(Resource::is_alive);
