@@ -10,7 +10,7 @@ pub use description::{
     ColorDescription, Luminance, MasteringDisplay, Options, Primaries, Transfer,
 };
 use matrix::{ID, Matrix, apply, basis, conversion, dot};
-pub use rows::{Input, Rows, SdrKernel, SdrPqRows, dither8};
+pub use rows::{HdrKernel, HdrTables, Input, Rows, SdrKernel, SdrPqRows, dither8};
 pub type Rgb = [f32; 3];
 const M1: f32 = 2610. / 16384.;
 const M2: f32 = 2523. / 32.;

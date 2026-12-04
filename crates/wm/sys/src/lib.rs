@@ -5,6 +5,7 @@
 )))]
 compile_error!("wm-sys implements the Linux x86_64 LP64 ABI");
 pub mod color;
+pub mod color_hdr;
 pub mod device;
 pub mod drm;
 pub mod evdev;

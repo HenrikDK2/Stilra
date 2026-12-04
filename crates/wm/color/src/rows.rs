@@ -50,8 +50,13 @@ impl Table {
         self.values[i] + frac * (self.values[i + 1] - self.values[i])
     }
 }
+/// Decode, premultiplied decode, tone-map and encode tables, respectively.
+pub type HdrTables<'a> = (&'a [f32; 256], &'a [f32], &'a [f32], &'a [f32]);
+/// Returns the length of the converted prefix for a shared-primaries PQ transform.
+pub type HdrKernel = fn(&[u32], &mut [u32], HdrTables<'_>, Rgb, f32, Option<Rgb>) -> usize;
 pub struct Rows<'a> {
     t: &'a Transform,
+    kernel: Option<HdrKernel>,
     decode: [f32; 256],
     straight_decode: Vec<f32>,
     encode: Table,
@@ -66,6 +71,7 @@ impl Transform {
         };
         Rows {
             t: self,
+            kernel: None,
             straight_decode: (0..65536)
                 .map(|i| {
                     self.src
@@ -109,6 +115,18 @@ impl Transform {
     }
 }
 impl Rows<'_> {
+    pub fn with_kernel(mut self, kernel: HdrKernel) -> Self {
+        if self.t.src.kind == Transfer::Pq
+            && self.t.dst.kind == Transfer::Pq
+            && self.t.matrix == crate::ID
+            && self.t.tone.is_some()
+            && self.t.dst.y.iter().all(|w| *w >= 0.)
+        {
+            self.kernel = Some(kernel);
+        }
+        self
+    }
+
     fn pixel(&self, pixel: u32, input: Input) -> Rgb {
         let t = self.t;
         let c = channels(pixel);
@@ -147,7 +165,26 @@ impl Rows<'_> {
     }
     pub fn xrgb2101010(&self, src: &[u32], dst: &mut [u32], input: Input) {
         assert_eq!(src.len(), dst.len());
-        for (&p, d) in src.iter().zip(dst) {
+        let done = match (self.kernel, &self.tone) {
+            (Some(f), Some(tone)) => f(
+                src,
+                dst,
+                (
+                    &self.decode,
+                    &self.straight_decode,
+                    &tone.values,
+                    &self.encode.values,
+                ),
+                self.t.dst.y,
+                self.t.dst.peak,
+                match input {
+                    Input::Xrgb => None,
+                    Input::ArgbOver(back) => Some(back),
+                },
+            ),
+            _ => 0,
+        };
+        for (&p, d) in src[done..].iter().zip(&mut dst[done..]) {
             *d = pack(self.pixel(p, input).map(|v| (v * 1023.).round() as u32));
         }
     }

@@ -74,6 +74,22 @@ fn display_patches() {
     assert_eq!(channels(codes[255]), [712; 3]);
     assert!(channels(codes[180])[0] < 712 && channels(codes[180])[0] > 685);
 
+    let fast = tone.rows().with_kernel(wm_sys::color_hdr::hdr);
+    let reference = tone.rows();
+    for input in [Input::Xrgb, Input::ArgbOver([0., 50., 600.])] {
+        fast.xrgb2101010(&pixels, &mut simd, input);
+        reference.xrgb2101010(&pixels, &mut scalar, input);
+        for (&a, &b) in simd.iter().zip(&scalar) {
+            assert!(
+                channels(a)
+                    .into_iter()
+                    .zip(channels(b))
+                    .all(|(x, y)| x.abs_diff(y) <= 1),
+                "{a:x} {b:x}"
+            );
+        }
+    }
+
     let identity = Transform::new(&source, &source, Options::default());
     let signal = [0.101234, 0.423456, 0.745678];
     assert!(identity.is_identity());
@@ -91,7 +107,7 @@ fn frame_cost() {
     let compact = compact.with_kernel(wm_sys::color::sdr);
     let source = hdr();
     let tone = Transform::new(&source, &dst, Options::default());
-    let rows = tone.rows();
+    let rows = tone.rows().with_kernel(wm_sys::color_hdr::hdr);
     let frame: Vec<_> = (0u32..5120 * 1440)
         .map(|i| i.wrapping_mul(2654435761))
         .collect();
@@ -125,4 +141,10 @@ fn frame_cost() {
     };
     measure("SDR factored LUT", &|s, d| compact.xrgb2101010(s, d));
     measure("HDR tone map", &|s, d| rows.xrgb2101010(s, d, Input::Xrgb));
+    let alpha = Input::ArgbOver([0., 50., 600.]);
+    let scalar = tone.rows();
+    measure("HDR ARGB-over scalar", &|s, d| {
+        scalar.xrgb2101010(s, d, alpha)
+    });
+    measure("HDR ARGB-over", &|s, d| rows.xrgb2101010(s, d, alpha));
 }
