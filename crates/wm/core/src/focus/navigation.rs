@@ -1,69 +1,130 @@
-use super::Desktop;
+//! Directional focus and swap actions.
+
+use super::{Desktop, Window};
 use crate::action::Direction;
+use crate::layout::Rect;
+
+/// A floating swap nudges by this fraction of the usable area per press.
+const NUDGE_FRACTION: i32 = 20;
+
+/// Ranking of a navigation target; the smallest candidate wins.
+///
+/// Field order is the comparison order of the derived `Ord`.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+struct Candidate {
+    /// Windows sharing rows (left/right) or columns (up/down) with the
+    /// focused window come first.
+    misaligned: bool,
+    /// Edge gap to an aligned window; zero for misaligned ones.
+    gap: i32,
+    /// Squared distance between doubled window centers.
+    distance: i128,
+    index: usize,
+}
+
 impl Desktop {
-    pub fn navigate(&mut self, d: Direction, swap: bool) {
-        let s = &mut self.spaces[self.active];
-        if s.windows.get(s.index).is_some_and(|w| w.fullscreen) {
+    /// Moves focus, or with `swap` the focused window, toward `direction`.
+    ///
+    /// Fullscreen windows block navigation. Swapping a floating window
+    /// nudges it instead; floating windows never swap with others.
+    pub fn navigate(&mut self, direction: Direction, swap: bool) {
+        let space = &mut self.spaces[self.active];
+        if space.windows.get(space.index).is_some_and(|w| w.fullscreen) {
             return;
         }
-        let n = s.windows.len();
-        let Some(origin) = s.windows.get(s.index).map(|w| w.rect) else {
+
+        let Some(focused) = space.windows.get(space.index).copied() else {
             if !swap {
-                s.index = 0;
+                space.index = 0;
             }
             return;
         };
-        if swap && s.windows[s.index].floating {
-            let mut r = origin;
-            match d {
-                Direction::Left => r.x -= self.area.w / 20,
-                Direction::Right => r.x += self.area.w / 20,
-                Direction::Up => r.y -= self.area.h / 20,
-                Direction::Down => r.y += self.area.h / 20,
-            }
-            let id = s.windows[s.index].id;
-            self.place(id, r);
+
+        if swap && focused.floating {
+            let nudged = nudge(focused.rect, direction, self.area);
+            self.place(focused.id, nudged);
             return;
         }
-        let next = (0..n)
-            .filter_map(|i| {
-                let r = s.windows[i].rect;
-                let aligned_x = r.x < origin.x + origin.w && origin.x < r.x + r.w;
-                let aligned_y = r.y < origin.y + origin.h && origin.y < r.y + r.h;
-                let (gap, overlap) = match d {
-                    Direction::Left => (origin.x - (r.x + r.w), aligned_y),
-                    Direction::Right => (r.x - (origin.x + origin.w), aligned_y),
-                    Direction::Up => (origin.y - (r.y + r.h), aligned_x),
-                    Direction::Down => (r.y - (origin.y + origin.h), aligned_x),
-                };
-                let dx = 2 * i64::from(r.x - origin.x) + i64::from(r.w - origin.w);
-                let dy = 2 * i64::from(r.y - origin.y) + i64::from(r.h - origin.h);
-                let ahead = match d {
-                    Direction::Left => dx < 0,
-                    Direction::Right => dx > 0,
-                    Direction::Up => dy < 0,
-                    Direction::Down => dy > 0,
-                };
-                let floating = s.windows[i].floating || s.windows[s.index].floating;
-                ((gap >= 0 || floating && ahead) && !(swap && floating) && i != s.index).then_some(
-                    (
-                        !overlap,
-                        if overlap { gap.max(0) } else { 0 },
-                        dx as i128 * i128::from(dx) + dy as i128 * i128::from(dy),
-                        i,
-                    ),
-                )
-            })
+
+        let best = space
+            .windows
+            .iter()
+            .enumerate()
+            .filter(|&(index, _)| index != space.index)
+            .filter_map(|(index, other)| candidate(&focused, other, index, direction, swap))
             .min();
-        if let Some((_, _, _, i)) = next {
-            if swap {
-                let destination = s.windows[i].rect;
-                s.windows.swap(s.index, i);
-                s.windows[i].rect = destination;
-                s.windows[s.index].rect = origin;
-            }
-            let id = s.windows[i].id;
-            self.focus(id)
+        let Some(Candidate { index: target, .. }) = best else {
+            return;
+        };
+
+        // Swapped windows trade stacking positions and rectangles.
+        if swap {
+            let destination = space.windows[target].rect;
+            space.windows.swap(space.index, target);
+            space.windows[target].rect = destination;
+            space.windows[space.index].rect = focused.rect;
         }
+
+        let id = space.windows[target].id;
+        self.focus(id)
     }
+}
+
+/// Moves a floating window one nudge step toward `direction`.
+fn nudge(rect: Rect, direction: Direction, area: Rect) -> Rect {
+    let mut nudged = rect;
+    match direction {
+        Direction::Left => nudged.x -= area.w / NUDGE_FRACTION,
+        Direction::Right => nudged.x += area.w / NUDGE_FRACTION,
+        Direction::Up => nudged.y -= area.h / NUDGE_FRACTION,
+        Direction::Down => nudged.y += area.h / NUDGE_FRACTION,
+    }
+    nudged
+}
+
+/// Ranks `other` as a target from `focused`, or `None` when it is not
+/// reachable in `direction`.
+///
+/// Tiled windows must lie past the focused window's edge. When either window
+/// floats, a center ahead in `direction` is enough, but swaps skip it.
+fn candidate(
+    focused: &Window,
+    other: &Window,
+    index: usize,
+    direction: Direction,
+    swap: bool,
+) -> Option<Candidate> {
+    let origin = focused.rect;
+    let rect = other.rect;
+    let aligned_x = rect.x < origin.x + origin.w && origin.x < rect.x + rect.w;
+    let aligned_y = rect.y < origin.y + origin.h && origin.y < rect.y + rect.h;
+    let (gap, overlap) = match direction {
+        Direction::Left => (origin.x - (rect.x + rect.w), aligned_y),
+        Direction::Right => (rect.x - (origin.x + origin.w), aligned_y),
+        Direction::Up => (origin.y - (rect.y + rect.h), aligned_x),
+        Direction::Down => (rect.y - (origin.y + origin.h), aligned_x),
+    };
+
+    // Doubled center offsets stay integral.
+    let dx = 2 * i64::from(rect.x - origin.x) + i64::from(rect.w - origin.w);
+    let dy = 2 * i64::from(rect.y - origin.y) + i64::from(rect.h - origin.h);
+    let ahead = match direction {
+        Direction::Left => dx < 0,
+        Direction::Right => dx > 0,
+        Direction::Up => dy < 0,
+        Direction::Down => dy > 0,
+    };
+
+    let floating = other.floating || focused.floating;
+    let reachable = gap >= 0 || floating && ahead;
+    if !reachable || swap && floating {
+        return None;
+    }
+
+    Some(Candidate {
+        misaligned: !overlap,
+        gap: if overlap { gap.max(0) } else { 0 },
+        distance: i128::from(dx) * i128::from(dx) + i128::from(dy) * i128::from(dy),
+        index,
+    })
 }
