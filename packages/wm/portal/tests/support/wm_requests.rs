@@ -226,7 +226,9 @@ impl Dispatch<WmShareSourceV1, SourceSpec> for WmState {
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
-        let wm_share_source_v1::Request::Destroy = request;
+        let wm_share_source_v1::Request::Destroy = request else {
+            return;
+        };
     }
 }
 
@@ -240,6 +242,8 @@ impl Dispatch<WmSharePickerV1, ()> for WmState {
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
-        let wm_share_picker_v1::Request::Destroy = request;
+        let wm_share_picker_v1::Request::Destroy = request else {
+            return;
+        };
     }
 }

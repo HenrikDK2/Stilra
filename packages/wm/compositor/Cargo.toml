@@ -22,6 +22,7 @@ wayland-client = "0.31"
 wayland-protocols-wlr = { version = "0.3", features = ["server","client"] }
 
 [dev-dependencies]
+share-protocol = { path = "../../../shared/share-protocol", features = ["client"] }
 panel-protocol = { path = "../../../shared/panel-protocol" }
 wm-sys = { path = "../../../shared/sys", features = ["flow-client"] }
 

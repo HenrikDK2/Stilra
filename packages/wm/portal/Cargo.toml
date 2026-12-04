@@ -17,10 +17,12 @@ wm-sys = { path = "../../../shared/sys" }
 shared-raster = { path = "../../../shared/raster" }
 shared-font = { path = "../../../shared/font" }
 shared-keymap = { path = "../../../shared/keymap" }
+share-protocol = { path = "../../../shared/share-protocol", features = ["client"] }
 wayland-client = "0.31"
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }
 wayland-backend = "0.3"
 wayland-scanner = "0.31"
 
 [dev-dependencies]
+share-protocol = { path = "../../../shared/share-protocol", features = ["server"] }
 wayland-server = "0.31"

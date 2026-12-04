@@ -98,6 +98,8 @@ impl Dispatch<WmSharePickerV1, ()> for State {
                 feed.changed = true;
                 feed.seen = true;
             }
+            // Events from a newer protocol revision.
+            _ => {}
         }
     }
 }

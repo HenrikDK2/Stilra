@@ -47,6 +47,7 @@ packages/<package>/<part>/   cargo package `<package>-<part>`; shared/<part>/: c
       src/vk/external.rs     asynchronous dma-buf copy to private host pages; external/ owns import, transfer, and mapping
       src/pool/              fixed workers for disjoint pixel rows
     panel-protocol/  client bindings for wm_panel_v1; protocols/ holds its XML (compositor builds the server side)
+    share-protocol/  wm_share_v1 bindings, `client` and `server` features; protocols/ holds its XML (compositor still generates its own server side)
     image/           lib `shared-image`: in-house PNG/JPEG/PPM decoding and scaling
       src/jpeg/exif.rs  JPEG orientation metadata
       src/png/       PNG row filtering and sample conversion

@@ -199,6 +199,8 @@ impl Dispatch<WmSharePoolV1, PoolData> for State {
                     reason: enum_value(reason),
                 }
             }
+            // Events from a newer protocol revision.
+            _ => return,
         };
 
         state.events.push(WmEvent::Capture {

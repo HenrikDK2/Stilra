@@ -244,7 +244,9 @@ impl Dispatch<WmShareConsentV1, ()> for State {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        let wm_share_consent_v1::Event::Cancelled = event;
+        let wm_share_consent_v1::Event::Cancelled = event else {
+            return;
+        };
 
         state
             .events

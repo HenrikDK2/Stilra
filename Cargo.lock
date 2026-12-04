@@ -152,6 +152,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "share-protocol"
+version = "0.1.0"
+dependencies = [
+ "wayland-backend",
+ "wayland-client",
+ "wayland-scanner",
+ "wayland-server",
+]
+
+[[package]]
 name = "shared-color"
 version = "0.1.0"
 dependencies = [
@@ -393,6 +403,7 @@ name = "wm"
 version = "0.1.0"
 dependencies = [
  "panel-protocol",
+ "share-protocol",
  "shared-color",
  "shared-keymap",
  "wayland-backend",
@@ -447,6 +458,7 @@ version = "0.1.0"
 name = "wm-portal"
 version = "0.1.0"
 dependencies = [
+ "share-protocol",
  "shared-dbus",
  "shared-font",
  "shared-keymap",
