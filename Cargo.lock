@@ -153,6 +153,9 @@ dependencies = [
 [[package]]
 name = "shared-config"
 version = "0.1.0"
+dependencies = [
+ "shared-os",
+]
 
 [[package]]
 name = "shared-dbus"
@@ -403,7 +406,7 @@ dependencies = [
 name = "wm-calibrate"
 version = "0.1.0"
 dependencies = [
- "shared-os",
+ "shared-config",
  "wayland-client",
  "wayland-protocols",
  "wm-color",

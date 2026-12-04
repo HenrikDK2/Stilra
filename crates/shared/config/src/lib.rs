@@ -18,11 +18,15 @@ mod choice;
 mod color;
 mod diagnostic;
 mod duration;
+mod edit;
+mod file;
 mod lexer;
 mod word;
 
 pub use color::{Alpha, Color};
 pub use diagnostic::Diagnostic;
 pub use duration::{DurationError, DurationRule, Units, parse_nanos};
+pub use edit::{EditError, set_block_settings};
+pub use file::{default_path, edit_file};
 pub use lexer::{block_header, first_word, uncomment};
 pub use word::{Line, Word};
