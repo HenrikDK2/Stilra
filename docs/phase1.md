@@ -69,7 +69,9 @@ Top level:
 Tooling:
 - Errors: `file:line:column`, the source line with the word underlined, what was expected, and the nearest valid name when one is close. All errors in the file are reported, not only the first.
 - `wm --check-config [file]`: validate and exit 0/1; starts nothing.
-- Reload on save (inotify, no polling): a valid file applies immediately; an invalid one is reported on stderr and the running config stays.
+- Reload on save (inotify, no polling): a valid file applies at once, no restart or command.
+- Invalid file: the running config stays; wm shows an on-screen banner (in-house bitmap font) and prints the same text to stderr. The banner lists each error in plain words: line number, the offending line with the word marked, what is wrong, and the fix or nearest valid name. It updates on every save and disappears when the file is valid.
+- Wording: say what the user should type, not parser terms (`'colums' is not a setting here. Did you mean 'columns'?`, not `unexpected identifier`).
 
 ## Keybindings
 
