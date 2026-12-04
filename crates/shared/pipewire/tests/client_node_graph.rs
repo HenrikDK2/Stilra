@@ -5,7 +5,7 @@ mod client_node_support;
 use client_node_support::*;
 use shared_pipewire::Error;
 use shared_pipewire::abi::data_type;
-use shared_pipewire::node::Event;
+use shared_pipewire::node::{Event, MAX_EXTRA_VIEWERS};
 use shared_pipewire::protocol::ID_INVALID;
 use shared_pipewire::protocol::opcode::{client_node_event, client_node_method};
 
@@ -159,4 +159,22 @@ fn second_mix_is_refused_and_reported() {
     harness.feed(&mix_info(5, ID_INVALID)).unwrap();
     harness.feed(&mix_info(7, 62)).unwrap();
     assert!(harness.take_events().is_empty());
+}
+
+/// Every reported extra viewer can later be reported gone; one more than
+/// the table holds fails closed instead of going untracked.
+#[test]
+fn extra_viewers_beyond_table_fail_closed() {
+    let mut harness = negotiated(None);
+    let extras = MAX_EXTRA_VIEWERS as u32;
+
+    for mix_id in 10..10 + extras {
+        harness.feed(&mix_info(mix_id, mix_id + 100)).unwrap();
+    }
+
+    assert_eq!(harness.take_events().len(), MAX_EXTRA_VIEWERS);
+
+    let overflow = harness.feed(&mix_info(10 + extras, 999));
+    assert_eq!(overflow, Err(Error::TooLarge));
+    assert!(harness.node.is_failed());
 }

@@ -54,7 +54,7 @@ pub use buffers::{BufferLayout, MAX_BUFFERS, MAX_PLANES, MetaArea};
 pub use config::{Config, DRM_FORMAT_MOD_LINEAR, MAX_DIMENSION, MAX_MODIFIERS, VideoFormat};
 pub use cycle::CycleOutcome;
 pub use event::{BufferRequest, Event, MemoryKind, NegotiatedFormat};
-pub use graph::MAX_PEERS;
+pub use graph::{MAX_EXTRA_VIEWERS, MAX_PEERS};
 pub use io::{FdToken, Memory, Outbox, Plane};
 
 use crate::activation::Driver;

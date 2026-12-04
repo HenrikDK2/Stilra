@@ -17,8 +17,8 @@ pub const MAX_PEERS: usize = 32;
 /// Most memory blocks the daemon may share at once.
 const MAX_MEMS: usize = 256;
 
-/// Most extra consumers remembered for [`Event::ExtraViewerGone`].
-const MAX_EXTRA_VIEWERS: usize = 8;
+/// Most extra consumers tracked at once.
+pub const MAX_EXTRA_VIEWERS: usize = 8;
 
 /// A struct inside a mapped memory block.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -285,8 +285,10 @@ impl ClientNode {
         Ok(())
     }
 
-    /// First mix gets frames; later ones are refused and reported.
-    pub(super) fn on_mix_info(&mut self, mix_id: u32, peer_id: u32) {
+    /// First mix gets frames; later ones are refused and reported. More
+    /// extras than can be tracked fail closed: an untracked viewer could
+    /// never be reported gone.
+    pub(super) fn on_mix_info(&mut self, mix_id: u32, peer_id: u32) -> Result<()> {
         let is_active = self.graph.mix.is_some_and(|mix| mix.mix_id == mix_id);
         let extra = self.graph.extras.iter().position(|id| *id == mix_id);
 
@@ -298,23 +300,26 @@ impl ClientNode {
                 self.emit(Event::ExtraViewerGone { mix_id });
             }
 
-            return;
+            return Ok(());
         }
 
         if self.graph.mix.is_none() {
             self.graph.mix = Some(Mix { mix_id, io: None });
-            return;
+            return Ok(());
         }
 
         if is_active || extra.is_some() {
-            return;
+            return Ok(());
         }
 
-        if self.graph.extras.len() < MAX_EXTRA_VIEWERS {
-            self.graph.extras.push(mix_id);
+        if self.graph.extras.len() >= MAX_EXTRA_VIEWERS {
+            return Err(Error::TooLarge);
         }
 
+        self.graph.extras.push(mix_id);
         self.emit(Event::ExtraViewer { mix_id, peer_id });
+
+        Ok(())
     }
 
     /// `None` for mem id [`ID_INVALID`] (area cleared), else a checked area.

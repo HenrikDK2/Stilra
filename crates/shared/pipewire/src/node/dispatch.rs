@@ -183,8 +183,7 @@ impl ClientNode {
                 ..
             } => {
                 check_port(direction, port_id)?;
-                self.on_mix_info(mix_id, peer_id);
-                Ok(())
+                self.on_mix_info(mix_id, peer_id)
             }
         }
     }
