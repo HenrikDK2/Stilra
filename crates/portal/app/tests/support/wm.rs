@@ -43,6 +43,8 @@ pub struct WmState {
     pub removed: Vec<String>,
     /// Raw `wm_share_consent_v1.answer` values.
     pub answers: Vec<u32>,
+    /// Sends config `remember = never` in answer to the bind.
+    pub never_remember: bool,
 }
 
 pub struct FakeWm {
@@ -146,7 +148,16 @@ impl GlobalDispatch<WmShareV1, ()> for WmState {
         _: &(),
         data_init: &mut DataInit<'_, Self>,
     ) {
-        state.share = Some(data_init.init(resource, ()));
+        let share = data_init.init(resource, ());
+
+        if state.never_remember {
+            let size = wm_share_v1::StreamSize::Native;
+            let mode = wm_share_v1::SizeMode::Fit;
+
+            share.config(0, size, mode, wm_share_v1::Remember::Never, 0, 0, 1);
+        }
+
+        state.share = Some(share);
     }
 }
 

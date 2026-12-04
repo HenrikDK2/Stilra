@@ -24,6 +24,25 @@ impl Portal {
             return Ok(false);
         }
 
+        self.handle_wm_events(events)?;
+
+        Ok(true)
+    }
+
+    /// Handles events wm sent before the loop started (config on bind).
+    pub(super) fn wm_queued(&mut self) -> io::Result<()> {
+        let Some(wm) = &mut self.wm else {
+            return Ok(());
+        };
+
+        let mut events = Vec::new();
+
+        wm.take_events(&mut events);
+
+        self.handle_wm_events(events)
+    }
+
+    fn handle_wm_events(&mut self, events: Vec<WmEvent>) -> io::Result<()> {
         for event in events {
             match event {
                 WmEvent::Scope { pid, desktop_id } => {
@@ -34,7 +53,7 @@ impl Portal {
             }
         }
 
-        Ok(true)
+        Ok(())
     }
 
     /// Revoke or Forget: delete the entry, then its PermissionStore tokens.

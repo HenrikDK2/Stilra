@@ -52,6 +52,29 @@ fn wm_link_environment_scopes_grants_and_revoke() {
     assert!(flow.wait_exit(portal).success(), "{}", flow.log(portal));
 }
 
+/// Config sent on bind applies before the first call: no grant, persist 0.
+#[test]
+fn remember_never_from_bind_applies_at_startup() {
+    let mut flow = Flow::new();
+    let frontend = flow.frontend();
+
+    flow.attach_wm();
+    flow.wm().state.never_remember = true;
+    flow.start_portal(
+        frontend,
+        &[
+            ("WM_TEST_PORTAL_PICK", PICK_OUTPUT),
+            ("WM_TEST_PORTAL_STREAMS", "1"),
+        ],
+    );
+
+    let started = Session::new(frontend, "s1", APP).share(&mut flow, 2, None);
+
+    assert_eq!(started.code, 0);
+    assert_eq!(started.results.get("persist_mode"), Some(&Value::U32(0)));
+    assert!(!started.results.contains_key("restore_data"));
+}
+
 fn environment_push(flow: &mut Flow, systemd: PeerId) {
     let set = flow.incoming(systemd, "SetEnvironment");
 

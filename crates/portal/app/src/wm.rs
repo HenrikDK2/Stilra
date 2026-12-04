@@ -54,6 +54,9 @@ impl WmLink {
         queue.roundtrip(&mut state).ok()?;
         state.share.as_ref()?;
 
+        // wm answers the bind with its config; know it before serving calls.
+        queue.roundtrip(&mut state).ok()?;
+
         Some(Self {
             connection,
             queue,
@@ -106,9 +109,14 @@ impl WmLink {
             .map_err(io::Error::other)?;
 
         self.flush();
-        events.append(&mut self.state.events);
+        self.take_events(events);
 
         Ok(())
+    }
+
+    /// Moves events already parsed (by connect or dispatch) into `events`.
+    pub fn take_events(&mut self, events: &mut Vec<WmEvent>) {
+        events.append(&mut self.state.events);
     }
 }
 

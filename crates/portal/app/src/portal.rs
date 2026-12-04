@@ -109,6 +109,8 @@ impl Portal {
             poll.watch(wm.as_fd(), WM_TOKEN)?;
         }
 
+        self.wm_queued()?;
+
         loop {
             // Change write interest only when it flips; most batches need none.
             if self.bus.wants_write() != writing {
