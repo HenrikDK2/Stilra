@@ -1,0 +1,59 @@
+use super::Renderer;
+use std::io::{Error, Result};
+use std::os::unix::{fs::MetadataExt, process::CommandExt};
+use std::process::Command;
+use std::rc::Rc;
+use wm_sys::vk::{Canvas, Device, QuadPipelines};
+
+#[derive(Default, PartialEq, Eq)]
+pub enum Selection {
+    #[default]
+    Software,
+    Auto,
+    Vulkan,
+}
+
+impl std::str::FromStr for Selection {
+    type Err = &'static str;
+    fn from_str(value: &str) -> std::result::Result<Self, Self::Err> {
+        match value {
+            "software" => Ok(Self::Software),
+            "auto" => Ok(Self::Auto),
+            "vulkan" => Ok(Self::Vulkan),
+            _ => Err("expected --renderer software|vulkan|auto"),
+        }
+    }
+}
+
+impl Selection {
+    pub fn prepare(&self) -> Result<()> {
+        if *self != Self::Software
+            && std::env::var_os("VK_LOADER_LAYERS_DISABLE").as_deref() != Some("*".as_ref())
+        {
+            return Err(Command::new(std::env::current_exe()?)
+                .args(std::env::args_os().skip(1))
+                .env("VK_LOADER_LAYERS_DISABLE", "*")
+                .exec());
+        }
+        Ok(())
+    }
+
+    pub fn open(&self, backend: &str, size: (i32, i32)) -> Result<Option<Renderer>> {
+        // ADR 0003 keeps automatic selection on software until every benchmark wins.
+        if *self != Self::Vulkan {
+            return Ok(None);
+        }
+        if backend != "headless" {
+            return Err(Error::other("Vulkan output requires --backend headless"));
+        }
+        let node = match std::env::var_os("WM_VK_RENDER_NODE") {
+            Some(value) if value == "0" => 0, // lavapipe
+            Some(path) => std::fs::metadata(path)?.rdev(),
+            None => std::fs::metadata("/dev/dri/renderD128")?.rdev(),
+        };
+        let device = Rc::new(Device::open(node)?);
+        let graphics = Rc::new(QuadPipelines::new(device)?);
+        let canvas = Canvas::new(graphics, size.0 as u32, size.1 as u32)?;
+        Ok(Some(Renderer::new(canvas)))
+    }
+}

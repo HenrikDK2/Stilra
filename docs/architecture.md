@@ -67,6 +67,7 @@ drag.rs        floating transitions and interactive move/resize
 input.rs       keyboard routing; commands.rs applies wm-core actions
 pointer.rs     pointer focus and button delivery
 overlay.rs     config error panel and embedded overlay/font.rs glyphs
+gpu/           headless Vulkan selection, texture damage, scene batches and sync_file completion
 render.rs      composition, damage (latency-critical)
 render/        frame-backed surface images, damage storage and visible background damage projection, HDR output conversion, surface path selection and pixel transforms
 effects/       surface effects, stack sampling, shared backdrop tiles, opaque image sampling and Gaussian filtering
@@ -79,6 +80,8 @@ handlers/xwayland_shell.rs  privileged Xwayland surface role
 trace.rs       preallocated event recording
 us.xkb         embedded US keymap
 ```
+
+`wm/sys/src/vk/` owns graphics pipelines, exportable attachments, persistent upload staging and command submission.
 
 `wm/sys/src/memory/scatter.rs` imports shm rows into visible and clipped spans.
 

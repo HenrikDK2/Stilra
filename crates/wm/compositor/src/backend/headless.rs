@@ -3,7 +3,7 @@ use std::{
     io::{self, BufWriter, Write},
     path::Path,
 };
-pub fn dump(path: &Path, s: &crate::state::State) -> io::Result<()> {
+pub fn dump(path: &Path, s: &mut crate::state::State) -> io::Result<()> {
     let tmp = path.with_added_extension("tmp");
     let mut out = BufWriter::new(File::create(&tmp)?);
     let (w, h) = (s.w, s.h);
@@ -16,7 +16,9 @@ pub fn dump(path: &Path, s: &crate::state::State) -> io::Result<()> {
         }
     } else {
         write!(out, "P6\n{w} {h}\n255\n")?;
-        for p in s.frame.as_chunks::<4>().0 {
+        let gpu = s.dump_gpu()?;
+        let pixels = gpu.as_deref().unwrap_or(&s.frame);
+        for p in pixels.as_chunks::<4>().0 {
             out.write_all(&[p[2], p[1], p[0]])?
         }
     }
@@ -72,5 +74,67 @@ pub fn compose(s: &mut crate::state::State, measure: bool) {
     if changed {
         s.seq += 1;
         s.trace.push(crate::trace::Event::Number("frame", s.seq));
+    }
+}
+
+pub struct Events {
+    timer: wm_sys::event::Timer,
+    tick: u64,
+    period: u64,
+    dump: Option<std::path::PathBuf>,
+    requested: bool,
+}
+
+impl Events {
+    pub fn new(
+        poll: &wm_sys::event::Poll,
+        refresh: u32,
+        dump: Option<std::path::PathBuf>,
+    ) -> io::Result<Self> {
+        use std::os::fd::AsFd;
+        let timer = wm_sys::event::Timer::new()?;
+        poll.watch(timer.as_fd(), 5)?;
+        Ok(Self {
+            timer,
+            tick: 0,
+            period: 1_000_000_000 / u64::from(refresh),
+            dump,
+            requested: false,
+        })
+    }
+
+    pub fn tick(&mut self, state: &mut crate::State, refresh: u32) -> io::Result<()> {
+        self.timer.consume()?;
+        state
+            .trace
+            .push(crate::trace::Event::Number("callback-tick", self.tick));
+        self.tick = 0;
+        if !state.gpu_busy() && (state.gpu.is_none() || state.dirty.is_empty()) {
+            state.callbacks(Some(refresh));
+        }
+        Ok(())
+    }
+
+    pub fn arm(&mut self, state: &crate::State) -> io::Result<()> {
+        arm_callbacks(
+            &self.timer,
+            &mut self.tick,
+            self.period,
+            !state.gpu_busy() && state.pending_callbacks(),
+        )
+    }
+
+    pub fn request_dump(&mut self) {
+        self.requested = self.dump.is_some();
+    }
+
+    pub fn finish_dump(&mut self, state: &mut crate::State) -> io::Result<()> {
+        if self.requested && !state.gpu_busy() {
+            if let Some(path) = &self.dump {
+                dump(path, state)?;
+            }
+            self.requested = false;
+        }
+        Ok(())
     }
 }

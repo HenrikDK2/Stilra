@@ -51,6 +51,10 @@ smoke: flow-tools
 flow +names: flow-tools
     ./scripts/session-smoke "${CARGO_TARGET_DIR:-target}/debug" "$@"
 
+# Compare complete headless Vulkan frames to software on lavapipe.
+gpu-flow: flow-tools
+    python3 scripts/gpu_flow.py "${CARGO_TARGET_DIR:-target}/debug"
+
 # Measure compositor latency and resource usage.
 bench mode="":
     flock /tmp/wm-bench.lock ./scripts/bench {{mode}}

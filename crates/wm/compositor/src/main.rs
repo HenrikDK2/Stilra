@@ -5,6 +5,7 @@ mod commands;
 mod config;
 mod drag;
 mod effects;
+mod gpu;
 mod handlers;
 mod input;
 mod overlay;
@@ -46,11 +47,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         modifier,
         mut kms_options,
         render_threads,
+        renderer,
         check,
     }) = args::parse()?
     else {
         return Ok(());
     };
+    renderer.prepare()?;
     let required = check && config.is_some();
     let config_path = config.or_else(|| {
         std::env::var_os("XDG_CONFIG_HOME")
@@ -141,6 +144,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         modifier,
         config.layouts,
     )?;
+    s.gpu = renderer.open(&backend, size)?;
     s.pixel_pool = args::pixel_pool(render_threads)?;
     s.notice.duration_ns /= u64::from(scale);
     kms_options.start_color(&mut s, plan.as_ref(), &backend, config.reference_white);
@@ -163,10 +167,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             x.start(&poll, &s.programs.signals, &mut handle)?;
         }
     }
-    let mut timer = wm_sys::event::Timer::new()?;
-    let period = 1_000_000_000 / u64::from(refresh);
-    let mut callback_tick = 0;
-    poll.watch(timer.as_fd(), 5)?;
+    let mut headless = backend::headless::Events::new(&poll, refresh, dump)?;
     let watchdog = args::stall_watchdog(&backend, scale);
     let tty = plan
         .as_ref()
@@ -187,7 +188,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if let Some(k) = &mut kms {
             k.draw(&mut s)?
         } else {
-            s.compose();
+            gpu::initial_frame(&mut s, &poll)?;
         }
         None
     };
@@ -204,6 +205,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             };
             match token {
                 handlers::linux_dmabuf::fence::TOKEN => s.ready_dma(),
+                gpu::COMPLETE => s.gpu_complete(&poll)?,
                 10 => s.expire_notice()?,
                 autostart::TOKEN => starts.fired(&mut s, name)?,
                 9 => break,
@@ -230,13 +232,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
                 xwayland::READY => xserver.as_mut().unwrap().ready(&mut s, &poll)?,
-                5 => {
-                    timer.consume()?;
-                    s.trace
-                        .push(crate::trace::Event::Number("callback-tick", callback_tick));
-                    callback_tick = 0;
-                    s.callbacks(Some(refresh))
-                }
+                5 => headless.tick(&mut s, refresh)?,
                 1 => {
                     while let Some(client) = socket.accept()? {
                         handle.insert_client(client, Arc::new(()))?;
@@ -261,9 +257,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         kms.as_mut().unwrap().switch(n == 10, &mut s)?
                     }
                     (10, _) if kms.is_none() => {
-                        if let Some(p) = &dump {
-                            backend::headless::dump(p, &s)?
-                        }
+                        headless.request_dump();
                     }
                     _ => {}
                 },
@@ -280,14 +274,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 n.draw(&mut s)?;
                 n.conn.flush()?;
             } else {
-                backend::headless::compose(&mut s, measure_compose);
-                backend::headless::arm_callbacks(
-                    &timer,
-                    &mut callback_tick,
-                    period,
-                    s.pending_callbacks(),
-                )?;
+                s.headless_compose(&poll, measure_compose)?;
+                headless.arm(&s)?;
             }
+            headless.finish_dump(&mut s)?;
             d.flush_clients()?;
         }
         Ok(())
