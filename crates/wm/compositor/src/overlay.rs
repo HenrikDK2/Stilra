@@ -2,7 +2,7 @@ mod font;
 use wm_core::layout::Rect;
 pub struct Banner {
     pub rect: Rect,
-    pixels: Vec<u8>,
+    pixels: Vec<[u8; 4]>,
 }
 impl Banner {
     pub fn new(w: i32, h: i32, errors: &[String]) -> Self {
@@ -84,7 +84,7 @@ impl Banner {
             width,
             (rows.len() as i32 * 10 * scale + 2 * pad).min(h - pad.min(h / 4)),
         );
-        let mut pixels = [40, 33, 30, 255].repeat((rect.w * rect.h) as usize);
+        let mut pixels = vec![[40, 33, 30, 255]; (rect.w * rect.h) as usize];
         for (row, cells) in rows.into_iter().enumerate() {
             for (col, (ch, color)) in cells.into_iter().enumerate() {
                 let ch = if ch.is_ascii_graphic() || ch == ' ' {
@@ -101,8 +101,7 @@ impl Banner {
                         let top = (8 + (row * 10 + y) as i32) * scale;
                         for py in top..(top + scale).min(rect.h) {
                             for px in left..(left + scale).min(rect.w) {
-                                let i = ((py * rect.w + px) * 4) as usize;
-                                pixels[i..i + 4].copy_from_slice(&color);
+                                pixels[(py * rect.w + px) as usize] = color;
                             }
                         }
                     }
@@ -118,7 +117,7 @@ impl Banner {
             let dst = ((y * w + r.x) * 4) as usize;
             let len = r.w as usize * 4;
             if len > 0 {
-                frame[dst..dst + len].copy_from_slice(&self.pixels[src..src + len])
+                frame[dst..dst + len].copy_from_slice(&self.pixels.as_flattened()[src..src + len])
             }
         }
     }
