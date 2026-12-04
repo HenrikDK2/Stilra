@@ -611,6 +611,15 @@ app *chat {
 
 
 def invalid():
+    with session(config="terminal = missing-term-test\nlauncher = missing-launch-test") as s:
+        for key, setting, exe in [("Super+Return", "terminal", "missing-term-test"), ("Super+Space", "launcher", "missing-launch-test")]:
+            s.send(key)
+            path = Path(s.env["XDG_CONFIG_HOME"]) / "wm/config"
+            line(s.wm.stderr, re.escape(f"'{exe}' was not found. Set {setting} = <program> in {path}.".encode()))
+            banner(s)
+        line(s.wm.stderr, b"shortcut notice expired")
+        s.pixels((160,16,BG))
+        s.finish()
     with tempfile.TemporaryDirectory(prefix="wm-invalid-") as directory:
         config = Path(directory) / "wm/config"
         config.parent.mkdir()

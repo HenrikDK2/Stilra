@@ -60,13 +60,14 @@ pub fn saved(
             Ok(c) => {
                 let (term, launch) = commands(&c);
                 s.programs.configure(&term, &launch, name);
+                s.notice.configure(term, launch, path);
                 s.reload(c);
-                s.show_errors(&[]);
+                s.show_errors(&[])?;
                 "ok"
             }
             Err(errors) => {
                 eprintln!("{}", errors.join("\n"));
-                s.show_errors(&errors);
+                s.show_errors(&errors)?;
                 "error"
             }
         };
@@ -118,7 +119,10 @@ impl State {
         }
         self.arrange();
     }
-    pub fn show_errors(&mut self, errors: &[String]) {
+    pub fn show_errors(&mut self, errors: &[String]) -> io::Result<()> {
+        if self.notice.previous.take().is_some() {
+            self.notice.timer.set(0)?;
+        }
         if let Some(old) = self.banner.take() {
             self.dirty.add(old.rect)
         }
@@ -127,6 +131,7 @@ impl State {
             self.dirty.add(banner.rect);
             self.banner = Some(banner);
         }
+        Ok(())
     }
 }
 
@@ -147,4 +152,87 @@ pub fn commands(
             .cloned()
             .unwrap_or_else(|| "lookapp".into()),
     )
+}
+
+pub struct Notice {
+    timer: wm_sys::event::Timer,
+    programs: [String; 2],
+    path: String,
+    previous: Option<Option<crate::overlay::Banner>>,
+}
+impl Notice {
+    pub fn new() -> io::Result<Self> {
+        Ok(Self {
+            timer: wm_sys::event::Timer::new()?,
+            programs: Default::default(),
+            path: String::new(),
+            previous: None,
+        })
+    }
+    pub fn watch(
+        &self,
+        poll: &wm_sys::event::Poll,
+        config: Option<&wm_sys::inotify::Watch>,
+    ) -> io::Result<()> {
+        use std::os::fd::AsFd;
+        poll.watch(self.timer.as_fd(), 10)?;
+        if let Some(w) = config {
+            poll.watch(w.as_fd(), 8)?;
+        }
+        Ok(())
+    }
+    pub fn configure(&mut self, terminal: String, launcher: String, path: Option<&Path>) {
+        self.programs = [launcher, terminal];
+        self.path = path.map_or_else(
+            || "$XDG_CONFIG_HOME/wm/config".into(),
+            |p| p.display().to_string(),
+        );
+    }
+}
+impl State {
+    pub fn launch_program(&mut self, terminal: bool) {
+        match self.programs.launch(terminal) {
+            Ok(pid) => self
+                .trace
+                .push(crate::trace::Event::Number("spawn", pid.into())),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                let setting = if terminal { "terminal" } else { "launcher" };
+                let program = self.notice.programs[usize::from(terminal)]
+                    .split_whitespace()
+                    .next()
+                    .unwrap_or("");
+                let message = format!(
+                    "'{program}' was not found. Set {setting} = <program> in {}.",
+                    self.notice.path
+                );
+                eprintln!("{message}");
+                if let Err(e) = self.notice.timer.set(3_000_000_000) {
+                    eprintln!("shortcut notice timer: {e}");
+                    return;
+                }
+                let banner = crate::overlay::Banner::message(self.w, self.h, &message);
+                self.dirty.add(banner.rect);
+                let old = self.banner.replace(banner);
+                if let Some(b) = &old {
+                    self.dirty.add(b.rect);
+                }
+                self.notice.previous.get_or_insert(old);
+            }
+            Err(e) => eprintln!("launch: {e}"),
+        }
+    }
+    pub fn expire_notice(&mut self) -> io::Result<()> {
+        self.notice.timer.consume()?;
+        if let Some(previous) = self.notice.previous.take() {
+            if let Some(b) = self.banner.take() {
+                self.dirty.add(b.rect);
+            }
+            if let Some(b) = &previous {
+                self.dirty.add(b.rect);
+            }
+            self.banner = previous;
+            eprintln!("shortcut notice expired");
+        }
+        Ok(())
+    }
 }

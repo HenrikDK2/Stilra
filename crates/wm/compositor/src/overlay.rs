@@ -6,6 +6,12 @@ pub struct Banner {
 }
 impl Banner {
     pub fn new(w: i32, h: i32, errors: &[String]) -> Self {
+        Self::build(w, h, errors, None)
+    }
+    pub fn message(w: i32, h: i32, text: &str) -> Self {
+        Self::build(w, h, &[], Some(text))
+    }
+    fn build(w: i32, h: i32, errors: &[String], message: Option<&str>) -> Self {
         let scale = if w > 2560 { 3 } else { 2 };
         let pad = 8 * scale;
         let cols = ((w * 7 / 10 - 2 * pad) / (6 * scale)).max(1) as usize;
@@ -34,9 +40,9 @@ impl Banner {
         let plural = if n == 1 { "" } else { "s" };
         wrap(
             &mut rows,
-            &format!(
+            message.unwrap_or(&format!(
                 "Config has {n} problem{plural}. wm keeps the last working config. Fix and save."
-            ),
+            )),
             bright,
             0..0,
         );

@@ -49,16 +49,16 @@ impl Programs {
         self.terminal = command(terminal);
         self.launcher = command(launcher);
     }
-    pub fn launch(&mut self, terminal: bool) -> Option<u32> {
+    pub fn launch(&mut self, terminal: bool) -> std::io::Result<u32> {
         let cmd = if terminal {
             &mut self.terminal
         } else {
             &mut self.launcher
         };
-        let child = cmd.as_mut()?.spawn().ok()?;
+        let child = cmd.as_mut().ok_or(std::io::ErrorKind::NotFound)?.spawn()?;
         let pid = child.id();
         self.children.push(child);
-        Some(pid)
+        Ok(pid)
     }
     pub fn reap(&mut self) {
         self.children
