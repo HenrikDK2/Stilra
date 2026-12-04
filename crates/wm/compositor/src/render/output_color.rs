@@ -21,6 +21,7 @@ fn kernel(white: u16) -> SdrPqRows {
     Transform::new(&src, &dst, Default::default())
         .sdr_pq_rows()
         .expect("SDR fits the BT.2020 PQ output")
+        .with_kernel(wm_sys::color::sdr)
 }
 
 type Settings = (Option<u16>, Option<f64>, Option<f64>);
