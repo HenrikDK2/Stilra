@@ -7,6 +7,7 @@ use client_node_support::*;
 use shared_pipewire::Error;
 use shared_pipewire::abi::{activation, clock, position};
 use shared_pipewire::activation::Activation;
+use shared_pipewire::pod::ids::node_command;
 use shared_pipewire::protocol::opcode::core_event;
 use shared_pipewire::shm::SharedWords;
 
@@ -86,4 +87,32 @@ fn own_activation_as_target_completes_cycle() {
 
     let complete = harness.node.cycle_complete(&mut harness.memory, 3_000);
     assert_eq!(complete, Ok(true));
+}
+
+/// The daemon leaves a client node's activation `INACTIVE` (and resets
+/// it on every Pause); Start marks it `FINISHED` so the first cycle does
+/// not recover a phantom previous cycle.
+#[test]
+fn start_marks_own_activation_finished() {
+    let mut harness = running();
+    let own = harness.memory.block(OWN_MEM);
+    assert_eq!(
+        own.load_u32(activation::STATUS),
+        Ok(activation::STATUS_FINISHED)
+    );
+
+    harness.feed(&command(node_command::PAUSE)).unwrap();
+    let own = harness.memory.block(OWN_MEM);
+    own.store_u32(activation::STATUS, activation::STATUS_INACTIVE)
+        .unwrap();
+    harness.feed(&command(node_command::START)).unwrap();
+
+    harness
+        .node
+        .driver_cycle(&mut harness.memory, 1_000, None)
+        .unwrap();
+
+    let own = harness.memory.block(OWN_MEM);
+    assert_eq!(own.load_u64(activation::AWAKE_TIME), Ok(0), "no recovery");
+    assert_eq!(own.load_u64(activation::FINISH_TIME), Ok(0), "no recovery");
 }

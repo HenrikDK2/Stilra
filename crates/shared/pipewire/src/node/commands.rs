@@ -2,7 +2,8 @@
 //! `src/modules/module-client-node/remote-node.c`) and lifecycle
 //! commands from the caller.
 
-use super::{ClientNode, Event, NODE_ID, Outbox, Phase, StreamState};
+use super::{ClientNode, Event, Memory, NODE_ID, Outbox, Phase, StreamState};
+use crate::activation::Activation;
 use crate::pod::Object;
 use crate::pod::ids::{node_command, object_type};
 use crate::protocol::ClientMessage;
@@ -12,13 +13,23 @@ impl ClientNode {
     /// Start, Pause and Suspend change the stream state; other commands
     /// (Flush, Drain, ...) do not apply to a video source and are
     /// ignored.
-    pub(super) fn on_command(&mut self, command: Object<'_>, outbox: &mut Outbox) -> Result<()> {
+    pub(super) fn on_command<M: Memory>(
+        &mut self,
+        command: Object<'_>,
+        memory: &mut M,
+        outbox: &mut Outbox,
+    ) -> Result<()> {
         if command.object_type() != object_type::COMMAND_NODE {
             return Err(Error::Malformed("not a node command"));
         }
 
         match command.id() {
             node_command::START => {
+                // A repeated Start must not reset a cycle in flight.
+                if self.stream != StreamState::Running {
+                    self.activate_own(memory)?;
+                }
+
                 self.stream = StreamState::Running;
                 self.emit(Event::Started);
             }
@@ -39,6 +50,22 @@ impl ClientNode {
         }
 
         Ok(())
+    }
+
+    /// `do_node_prepare` (`src/pipewire/impl-node.c`) on the client:
+    /// marks the own activation `FINISHED`, which the daemon leaves
+    /// `INACTIVE` for client nodes, so the first cycle after Start does
+    /// not recover a phantom previous cycle. No-op before Transport.
+    fn activate_own<M: Memory>(&self, memory: &mut M) -> Result<()> {
+        let Some(own) = self.graph.own else {
+            return Ok(());
+        };
+
+        let region = memory
+            .region(own.mem_id)
+            .ok_or(Error::State("activation memory not mapped"))?;
+
+        Activation::new(region, own.offset)?.activate()
     }
 
     /// Asks the daemon to schedule (`true`, the default) or stop

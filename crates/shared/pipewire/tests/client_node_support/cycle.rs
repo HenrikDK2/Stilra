@@ -25,9 +25,6 @@ pub const SECOND_IO: usize = IO_OFFSET + 64;
 /// consumer's IO area at [`IO_OFFSET`] of [`GRAPH_MEM`].
 pub fn running() -> Harness {
     let mut harness = Harness::transported(&config());
-    let own = harness.memory.block(OWN_MEM);
-    own.store_u32(activation::STATUS, activation::STATUS_FINISHED)
-        .unwrap();
     harness
         .feed(&bound_props(NODE_ID, OWN_ID, &[("object.serial", "99")]))
         .unwrap();

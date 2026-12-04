@@ -110,7 +110,7 @@ impl ClientNode {
 
                 self.on_set_io(id, request, memory)
             }
-            ClientNodeEvent::Command(command) => self.on_command(command, outbox),
+            ClientNodeEvent::Command(command) => self.on_command(command, memory, outbox),
             // Node params and node events carry nothing a video source
             // uses; remote-node.c forwards them to a node without params.
             ClientNodeEvent::SetParam { .. } | ClientNodeEvent::Event(_) => Ok(()),

@@ -117,8 +117,9 @@ pub enum Event {
     /// The graph dropped its buffers. The caller's slots stay with the
     /// node and are offered again on the next buffer negotiation.
     BuffersCleared,
-    /// Start producing frames: call [`super::ClientNode::driver_cycle`]
-    /// each frame.
+    /// Start producing frames: drain the own eventfd (Transport read
+    /// fd), then call [`super::ClientNode::driver_cycle`] each frame. The
+    /// own activation is already marked schedulable (`FINISHED`).
     Started,
     /// Stop producing frames; buffers stay.
     Paused,
