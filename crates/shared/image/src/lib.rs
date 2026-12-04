@@ -4,6 +4,7 @@ mod inflate;
 
 pub type Error = &'static str;
 
+mod jpeg;
 mod png;
 mod pnm;
 
@@ -23,6 +24,8 @@ fn dimensions(w: usize, h: usize) -> Result<usize, Error> {
 pub fn decode(bytes: &[u8]) -> Result<Image, Error> {
     if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         png::decode(&bytes[8..])
+    } else if bytes.starts_with(&[0xff, 0xd8]) {
+        jpeg::decode(bytes)
     } else {
         pnm::decode(bytes)
     }
