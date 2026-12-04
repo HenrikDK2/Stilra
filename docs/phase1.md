@@ -214,12 +214,16 @@ Save updates `reference-white`, `peak` and `min` in the config’s `output` bloc
 
 `wp_color_manager_v1` version 1 accepts named parametric descriptions with perceptual intent. Surface commits apply color state, including synchronized subsurface commits. Unset and XWayland surfaces use SDR sRGB. Preferred descriptions follow the output, initially SDR sRGB.
 
+`wp_color_representation_manager_v1` tracks alpha, coefficients, range, and chroma location on surface commits, including synchronized subsurfaces.
+Defaults are premultiplied-electrical, identity, full range, and unset chroma location. YCbCr buffers and rendering support follow with dmabuf.
+
 ## Trace contract
 
 `wm --trace <file>` buffers events and writes them on exit: `<CLOCK_MONOTONIC ns> <event> <arg>` per line.
 
 | Event | Arg | When |
 | --- | --- | --- |
+| `color-repr` | `surface=<id> alpha=<m> coeffs=<c> range=<r>` | commit changes effective color representation |
 | `color` | `surface=<id> primaries=<p> tf=<tf> max=<nits>` | commit changes effective color description |
 | `key_in` | `<evdev keycode>:<0\|1>` | key read from backend |
 | `config` | `ok` or `error` | saved configuration applied or rejected |

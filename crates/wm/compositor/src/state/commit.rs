@@ -13,6 +13,7 @@ impl State {
         };
         let s = &mut self.surfaces[index];
         crate::render::hdr_surface::begin(s);
+        s.apply_representation(&mut self.trace);
         s.apply_color(&mut self.trace);
         if let Some(region) = s.pending_opaque.take() {
             s.opaque = region;
@@ -50,6 +51,7 @@ impl State {
             }
         }
         if let Some(buffer) = s.pending.take() {
+            s.has_committed_buffer = buffer.is_some();
             match buffer {
                 Some(buf) => {
                     if let Some(b) = buf.data::<Buffer>()
