@@ -212,34 +212,7 @@ impl State {
                     }
                 }
                 None => {
-                    if s.mapped {
-                        crate::input::release_window(
-                            &mut self.keyboards,
-                            s.id,
-                            &mut self.serial,
-                            self.mods,
-                            self.focused.as_ref(),
-                            &mut self.trace,
-                        );
-                        s.mapped = false;
-                        if s.layer.is_some() {
-                            s.pending_layer = layers::LayerLayout {
-                                stack: s.initial_layer,
-                                ..Default::default()
-                            };
-                            s.layer_layout = s.pending_layer;
-                            s.stack = s.initial_layer;
-                        }
-                        s.pixels = PixelStorage::default();
-                        s.solid_rows = Vec::new();
-                        map_change = true;
-                        self.model.remove(s.id);
-                        s.resize_serial = None;
-                        s.ever_floated = false;
-                        s.prefer_size = false;
-                        s.configured = None;
-                        s.next_configure = None;
-                    }
+                    map_change |= self.unmap_surface(index);
                 }
             }
         }

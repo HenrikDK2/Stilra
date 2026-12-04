@@ -101,6 +101,41 @@ impl State {
         Some(surface)
     }
 
+    /// Applies a null buffer commit. Returns whether a mapped surface was unmapped.
+    pub(super) fn unmap_surface(&mut self, index: usize) -> bool {
+        let s = &mut self.surfaces[index];
+        if !s.mapped {
+            return false;
+        }
+
+        crate::input::release_window(
+            &mut self.keyboards,
+            s.id,
+            &mut self.serial,
+            self.mods,
+            self.focused.as_ref(),
+            &mut self.trace,
+        );
+        s.mapped = false;
+        if s.layer.is_some() {
+            s.pending_layer = layers::LayerLayout {
+                stack: s.initial_layer,
+                ..Default::default()
+            };
+            s.layer_layout = s.pending_layer;
+            s.stack = s.initial_layer;
+        }
+        s.pixels = PixelStorage::default();
+        s.solid_rows = Vec::new();
+        self.model.remove(s.id);
+        s.resize_serial = None;
+        s.ever_floated = false;
+        s.prefer_size = false;
+        s.configured = None;
+        s.next_configure = None;
+        true
+    }
+
     pub fn cleanup(&mut self) {
         self.color_protocol.cleanup();
         self.clipboard_cleanup();
