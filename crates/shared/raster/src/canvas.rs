@@ -1,4 +1,6 @@
 use crate::Mask;
+
+/// Integer pixel rectangle with origin at its top-left corner.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Rect {
     pub x: i32,
@@ -17,17 +19,18 @@ impl Rect {
         }
     }
 
-    pub(crate) fn intersect(self, b: Self) -> Self {
-        let x = self.x.max(b.x);
-        let y = self.y.max(b.y);
+    /// Overlap of both rectangles; empty rectangles keep a zero width or height.
+    pub(crate) fn intersect(self, other: Self) -> Self {
+        let x = self.x.max(other.x);
+        let y = self.y.max(other.y);
         let right = self
             .x
             .saturating_add_unsigned(self.width)
-            .min(b.x.saturating_add_unsigned(b.width));
+            .min(other.x.saturating_add_unsigned(other.width));
         let bottom = self
             .y
             .saturating_add_unsigned(self.height)
-            .min(b.y.saturating_add_unsigned(b.height));
+            .min(other.y.saturating_add_unsigned(other.height));
         Self::new(
             x,
             y,
@@ -37,33 +40,45 @@ impl Rect {
     }
 }
 
+/// Premultiplied ARGB color, alpha in the top byte.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Color(pub u32);
+
 impl Color {
+    /// Converts straight-alpha `0xRRGGBBAA` into premultiplied ARGB.
     pub fn from_rgba(rgba: u32) -> Self {
-        let a = rgba & 255;
-        let channel = |shift: u32| (((rgba >> shift) & 255) * a + 127) / 255;
-        Self(a << 24 | channel(24) << 16 | channel(16) << 8 | channel(8))
+        let alpha = rgba & 255;
+        let channel = |shift: u32| (((rgba >> shift) & 255) * alpha + 127) / 255;
+        Self(alpha << 24 | channel(24) << 16 | channel(16) << 8 | channel(8))
     }
 
+    /// Source-over blend of this color scaled by `coverage` onto `dst`.
     pub(crate) fn over(self, dst: &mut u32, coverage: u8) {
-        let scale = |v: u32, a: u32| (v * a + 127) / 255;
-        let src = self.0;
-        let c = u32::from(coverage);
-        let inv = 255 - scale(src >> 24, c);
-        let mut out = 0;
+        let scale = |value: u32, factor: u32| (value * factor + 127) / 255;
+        let source = self.0;
+        let coverage = u32::from(coverage);
+        let inverse_alpha = 255 - scale(source >> 24, coverage);
+        let mut blended = 0;
         for shift in [0, 8, 16, 24] {
-            out |= (scale((src >> shift) & 255, c) + scale((*dst >> shift) & 255, inv)).min(255)
-                << shift;
+            let source_channel = scale((source >> shift) & 255, coverage);
+            let dst_channel = scale((*dst >> shift) & 255, inverse_alpha);
+            blended |= (source_channel + dst_channel).min(255) << shift;
         }
-        *dst = out;
+        *dst = blended;
     }
 }
 
+/// Coverage rows are compared in blocks of this many pixels to find uniform runs.
+const UNIFORM_BLOCK: usize = 32;
+
+/// Drawing target over a borrowed premultiplied ARGB surface, with a clip rectangle.
 pub struct Canvas<'a> {
+    /// Cached icon masks.
     pub(crate) icons: crate::Icon,
     pub(crate) pixels: &'a mut [u32],
+    /// Row pitch in pixels.
     pub(crate) stride: usize,
+    /// Whole surface; the clip never extends past it.
     bounds: Rect,
     pub(crate) clip: Rect,
 }
@@ -71,7 +86,7 @@ pub struct Canvas<'a> {
 impl<'a> Canvas<'a> {
     pub fn new(pixels: &'a mut [u32], width: u32, height: u32, stride: usize) -> Self {
         assert!(
-            stride >= width as usize && pixels.len() / stride.max(1) >= height as usize
+            (stride >= width as usize && pixels.len() / stride.max(1) >= height as usize)
                 || width == 0
         );
         let bounds = Rect::new(0, 0, width, height);
@@ -88,6 +103,7 @@ impl<'a> Canvas<'a> {
         self.clip = self.bounds.intersect(clip);
     }
 
+    /// Blends `color` through `mask` placed with its top-left corner at `(x, y)`.
     pub fn composite(&mut self, mask: &Mask, x: i32, y: i32, color: Color) {
         let area = self
             .clip
@@ -102,15 +118,20 @@ impl<'a> Canvas<'a> {
             let dst = &mut self.pixels[start..start + width];
             let coverage = &mask.pixels[source..source + width];
             // Long uniform rows are common through the center of panel masks.
-            let (blocks, tail) = coverage.as_chunks::<32>();
-            if blocks.iter().all(|block| *block == [coverage[0]; 32])
+            let (blocks, tail) = coverage.as_chunks::<UNIFORM_BLOCK>();
+            if blocks
+                .iter()
+                .all(|block| *block == [coverage[0]; UNIFORM_BLOCK])
                 && tail.iter().all(|&value| value == coverage[0])
             {
                 blend_run(dst, color, coverage[0]);
                 continue;
             }
-            for (dst, coverage) in dst.chunks_mut(32).zip(coverage.chunks(32)) {
-                if coverage == &[coverage[0]; 32][..coverage.len()] {
+            let chunks = dst
+                .chunks_mut(UNIFORM_BLOCK)
+                .zip(coverage.chunks(UNIFORM_BLOCK));
+            for (dst, coverage) in chunks {
+                if coverage == &[coverage[0]; UNIFORM_BLOCK][..coverage.len()] {
                     blend_run(dst, color, coverage[0]);
                     continue;
                 }
@@ -124,6 +145,7 @@ impl<'a> Canvas<'a> {
     }
 }
 
+/// Blends `color` scaled by one uniform `coverage` over a run of pixels.
 fn blend_run(dst: &mut [u32], color: Color, coverage: u8) {
     if coverage == 0 {
         return;
@@ -144,6 +166,7 @@ fn blend_run(dst: &mut [u32], color: Color, coverage: u8) {
 // round(product / 255) exactly without division.
 fn blend_solid(dst: &mut [u32], color: Color) {
     const LANES: u32 = 0x00ff00ff;
+    const ROUNDING_BIAS: u32 = 0x00800080;
 
     let inverse = 255 - (color.0 >> 24);
     if inverse == 0 {
@@ -152,9 +175,11 @@ fn blend_solid(dst: &mut [u32], color: Color) {
     }
 
     let scale = |pair: u32| {
-        let product = (pair & LANES) * inverse + 0x00800080;
+        let product = (pair & LANES) * inverse + ROUNDING_BIAS;
         ((product + ((product >> 8) & LANES)) >> 8) & LANES
     };
+
+    // Packed lanes cannot overflow when every color channel is at most its alpha.
     if color.0.to_be_bytes()[1..]
         .iter()
         .all(|&channel| u32::from(channel) <= 255 - inverse)
