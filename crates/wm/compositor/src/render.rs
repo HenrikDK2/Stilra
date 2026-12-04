@@ -168,27 +168,25 @@ impl State {
             changed = true;
             let stride = self.w as usize;
             let mut painted: Option<Rect> = None;
-            // A cached backdrop supplies all lower pixels in the covered area.
-            let first = if EFFECTS {
-                scene
-                    .ordered()
-                    .filter(|s| {
-                        (s.effects.blur != 0 || s.effects.frost != 0)
-                            && (image_rect(s).clip(r) == r
-                                || s.border
-                                    && s.rect.is_some_and(|t| {
-                                        t.clip(r) == r && image_rect(s) == t.inset()
-                                    }))
-                    })
-                    .last()
-                    .map(|s| s.id)
-            } else {
-                None
-            };
+            // Start at the highest surface that supplies every damaged pixel.
+            let first = scene
+                .ordered()
+                .filter(|s| {
+                    let opaque = !s.alpha && (!EFFECTS || s.effects.opacity == 100);
+                    let cached = EFFECTS && (s.effects.blur != 0 || s.effects.frost != 0);
+                    (opaque || cached)
+                        && s.rect.is_some_and(|tile| {
+                            let image = image_rect(s);
+                            image.clip(r) == r
+                                || s.border && tile.clip(r) == r && image == tile.inset()
+                        })
+                })
+                .last()
+                .map(|s| s.id);
             let mut covered = first.is_some();
             for layer in -2..=2 {
                 for s in scene.layer(layer) {
-                    if EFFECTS && covered {
+                    if covered {
                         covered = first != Some(s.id);
                         if covered {
                             continue;
