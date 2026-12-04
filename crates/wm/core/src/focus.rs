@@ -148,18 +148,23 @@ impl Desktop {
                 let r = s.windows[i].rect;
                 let aligned_x = r.x < origin.x + origin.w && origin.x < r.x + r.w;
                 let aligned_y = r.y < origin.y + origin.h && origin.y < r.y + r.h;
-                let eligible = match d {
-                    Direction::Left => aligned_y && r.x + r.w <= origin.x,
-                    Direction::Right => aligned_y && origin.x + origin.w <= r.x,
-                    Direction::Up => aligned_x && r.y + r.h <= origin.y,
-                    Direction::Down => aligned_x && origin.y + origin.h <= r.y,
+                let (gap, overlap) = match d {
+                    Direction::Left => (origin.x - (r.x + r.w), aligned_y),
+                    Direction::Right => (r.x - (origin.x + origin.w), aligned_y),
+                    Direction::Up => (origin.y - (r.y + r.h), aligned_x),
+                    Direction::Down => (r.y - (origin.y + origin.h), aligned_x),
                 };
                 let dx = 2 * i64::from(r.x - origin.x) + i64::from(r.w - origin.w);
                 let dy = 2 * i64::from(r.y - origin.y) + i64::from(r.h - origin.h);
-                eligible.then_some((dx as i128 * i128::from(dx) + dy as i128 * i128::from(dy), i))
+                (gap >= 0 && i != s.index).then_some((
+                    !overlap,
+                    if overlap { gap } else { 0 },
+                    dx as i128 * i128::from(dx) + dy as i128 * i128::from(dy),
+                    i,
+                ))
             })
             .min();
-        if let Some((_, i)) = next {
+        if let Some((_, _, _, i)) = next {
             if swap {
                 let destination = s.windows[i].rect;
                 s.windows.swap(s.index, i);

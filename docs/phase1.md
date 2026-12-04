@@ -7,7 +7,7 @@ Minimal tiling Wayland compositor. Deferred: panels, widgets, themes, animations
 - Tiling per workspace using the workspace's current layout (see Layouts). No floating.
 - New window: focused, takes slot 1. Close: focus the next.
 - Border 2 px: distinct color when focused, dim otherwise.
-- Focus: nearest window in the arrow's direction, no wraparound.
+- Focus: prefer perpendicular overlap and nearest facing edge in the arrow's direction; otherwise nearest center. No wraparound.
 - Move: swap with that neighbor, focus follows the window.
 - Fullscreen: per-window toggle, covers output, no border, sets xdg_toplevel `fullscreen`. Directional focus and swap do nothing while fullscreen.
 - Ten workspaces, one visible. Keys 1-9 -> 1-9, key 0 -> 10. Send does not follow.
