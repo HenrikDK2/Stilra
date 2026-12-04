@@ -172,3 +172,17 @@ app *chat {
         line(editor.stderr,b"release 20")
         s.finish()
     print("binding overrides, pass recipients, paired releases and focus isolation passed")
+
+
+def color_management():
+    with session() as s:
+        for mode in ("color-valid", "color-invalid", "color-valid"):
+            assert s.process([HELPER, mode]).wait() == 0, mode
+        events = [row for row in s.finish() if row[0] == "color"]
+        assert len(events) == 6, events
+        assert events[0][1] != events[3][1], events
+        for group in (events[:3], events[3:]):
+            surface = group[0][1]
+            hdr = ["color", surface, "primaries=bt2020", "tf=pq", "max=10000"]
+            sdr = ["color", surface, "primaries=srgb", "tf=gamma22", "max=203"]
+            assert group == [hdr, sdr, hdr], group

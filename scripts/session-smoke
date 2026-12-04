@@ -12,7 +12,7 @@ import pointer_flows
 from flow_session import BIN, HELPER, line, session
 from layout_flow import BG, DIM, FOCUS, layout, layouts, terminals
 from config_flow import autostart, invalid, overrides
-from protocol_flow import clipboard, global_keys, popup, reopen, subsurface
+from protocol_flow import clipboard, color_management, global_keys, popup, reopen, subsurface
 from bench_flow import bench
 from output_color_flow import output_color
 from timing_flows import pace, signals
@@ -22,7 +22,7 @@ if __name__ == "__main__":
     from flow_runner import run
 
     flows = {f.__name__.replace("_", "-"): f for f in (
-        autostart, bench, clipboard, global_keys, invalid, layout, layouts,
+        autostart, bench, clipboard, color_management, global_keys, invalid, layout, layouts,
         overrides, output_color, pace, popup, reopen, signals, subsurface, terminals,
     )}
     flows.update({

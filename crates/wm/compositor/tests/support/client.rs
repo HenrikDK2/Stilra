@@ -43,10 +43,14 @@ struct Client {
     done: bool,
 }
 mod client_events;
+mod color_client;
 mod effect_client;
-
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let color: u8 = std::env::args().nth(1).unwrap().parse()?;
+    let mode = std::env::args().nth(1).unwrap();
+    if mode.starts_with("color-") {
+        return color_client::run(&mode);
+    }
+    let color: u8 = mode.parse()?;
     let conn = Connection::connect_to_env()?;
     let (g, mut queue) = registry_queue_init::<Client>(&conn)?;
     let q = &queue.handle();
@@ -143,12 +147,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         done: false,
     };
     if std::env::args().nth(2).as_deref() == Some("pointer") {
-        let manager = g
-            .bind::<zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1, _, _>(
-                q,
-                1..=1,
-                (),
-            )?;
+        use zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1;
+        let manager = g.bind::<ZwlrVirtualPointerManagerV1, _, _>(q, 1..=1, ())?;
         let p = manager.create_virtual_pointer(None, q, ());
         p.motion_absolute(1, 74, 74, 320, 240);
         p.motion_absolute(2, 78, 78, 320, 240);

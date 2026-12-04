@@ -116,6 +116,7 @@ impl State {
             if s.pending_opaque.is_some() {
                 sub.opaque = s.pending_opaque.take();
             }
+            super::color_management::cache(&mut s.color);
             sub.cached = true;
             sub.callbacks = s.callbacks.len() - s.committed_callbacks;
             if self.synchronized(obj) {
