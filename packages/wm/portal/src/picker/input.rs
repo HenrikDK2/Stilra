@@ -19,7 +19,7 @@ use wayland_client::{
 
 /// wm's own US layout, used when the compositor's keymap text cannot be
 /// compiled (for example `include`-based keymaps sent by test keyboards).
-const FALLBACK_KEYMAP: &str = include_str!("../../../../wm/compositor/src/us.xkb");
+const FALLBACK_KEYMAP: &str = shared_keymap::US_XKB;
 
 /// Devices and the keyboard/pointer focus bookkeeping of one seat.
 #[derive(Default)]
