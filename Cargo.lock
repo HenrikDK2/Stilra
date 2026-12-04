@@ -67,20 +67,20 @@ dependencies = [
 ]
 
 [[package]]
-name = "panel-system"
-version = "0.1.0"
-dependencies = [
- "shared-dbus",
- "wm-sys",
-]
-
-[[package]]
 name = "panel-protocol"
 version = "0.1.0"
 dependencies = [
  "wayland-backend",
  "wayland-client",
  "wayland-scanner",
+]
+
+[[package]]
+name = "panel-system"
+version = "0.1.0"
+dependencies = [
+ "shared-dbus",
+ "wm-sys",
 ]
 
 [[package]]

@@ -1,3 +1,4 @@
+mod area;
 mod navigation;
 use crate::floating::bounded;
 use crate::layout::{Layout, Rect};
@@ -98,29 +99,6 @@ impl Desktop {
             self.retile(i)
         }
     }
-    pub fn usable_area(&self) -> Rect {
-        self.area
-    }
-
-    pub fn set_usable_area(&mut self, area: Rect) {
-        if area == self.area {
-            return;
-        }
-        let old = self.area;
-        self.area = area;
-        for i in 0..self.spaces.len() {
-            for window in &mut self.spaces[i].windows {
-                if window.floating {
-                    window.rect = relocate(window.rect, old, area);
-                }
-                if let Some(saved) = &mut window.saved {
-                    *saved = relocate(*saved, old, area);
-                }
-            }
-            self.retile(i);
-        }
-    }
-
     fn retile(&mut self, workspace: usize) {
         let s = &mut self.spaces[workspace];
         self.layouts[s.layout].arrange(self.area.w, self.area.h, s.tiled(), |i, mut r| {
@@ -315,17 +293,4 @@ impl Desktop {
             self.retile(self.active)
         }
     }
-}
-
-// Keep fully visible floating windows inside the new work area where they fit.
-// Preserve deliberate off-screen placement relative to the old usable origin.
-fn relocate(rect: Rect, old: Rect, area: Rect) -> Rect {
-    let mut moved = rect;
-    moved.x += area.x - old.x;
-    moved.y += area.y - old.y;
-    if rect.clip(old) == rect {
-        moved.x = moved.x.min(area.x + (area.w - rect.w).max(0));
-        moved.y = moved.y.min(area.y + (area.h - rect.h).max(0));
-    }
-    bounded(moved, area)
 }
