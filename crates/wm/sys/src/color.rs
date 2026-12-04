@@ -27,7 +27,6 @@ fn sdr_avx(
     matrix: &Matrix,
     codes: &[i32],
 ) -> usize {
-    let mask = _mm256_set1_epi32(255);
     let last = _mm256_set1_epi32(i32::try_from(codes.len() - 1).unwrap());
     for (p, out) in src
         .as_chunks::<8>()
@@ -38,9 +37,10 @@ fn sdr_avx(
         // SAFETY: chunk accesses cover eight words. Decode indices are masked
         // to eight bits and code indices clamped to the supplied slice.
         unsafe {
-            let p = _mm256_loadu_si256(p.as_ptr().cast());
-            let [r, g, b] = [_mm256_srli_epi32::<16>(p), _mm256_srli_epi32::<8>(p), p]
-                .map(|c| _mm256_i32gather_ps::<4>(decode.as_ptr(), _mm256_and_si256(c, mask)));
+            let [r, g, b] = [16, 8, 0].map(|shift| {
+                let lanes = p.map(|x| decode[((x >> shift) & 255u32) as usize]);
+                _mm256_loadu_ps(lanes.as_ptr())
+            });
             let [r, g, b] = matrix.map(|[x, y, z]| {
                 let v = _mm256_add_ps(
                     _mm256_add_ps(
@@ -53,10 +53,11 @@ fn sdr_avx(
                     _mm256_srli_epi32::<16>(_mm256_castps_si256(v)),
                     _mm256_set1_epi32(BASE),
                 );
-                _mm256_i32gather_epi32::<4>(
-                    codes.as_ptr(),
-                    _mm256_min_epi32(last, _mm256_max_epi32(bin, _mm256_setzero_si256())),
-                )
+                let idx = _mm256_min_epi32(last, _mm256_max_epi32(bin, _mm256_setzero_si256()));
+                let mut lanes = [0i32; 8];
+                _mm256_storeu_si256(lanes.as_mut_ptr().cast(), idx);
+                let out = lanes.map(|idx| *codes.get_unchecked(idx as usize));
+                _mm256_loadu_si256(out.as_ptr().cast())
             });
             let packed = _mm256_or_si256(
                 _mm256_slli_epi32::<20>(r),
