@@ -1,4 +1,5 @@
 //! Linux DRM/KMS primary-node interface (x86_64).
+use crate::syscall::ioctl;
 use std::{
     fs::{File, OpenOptions},
     io,
@@ -6,9 +7,6 @@ use std::{
     os::unix::fs::OpenOptionsExt,
     path::Path,
 };
-unsafe extern "C" {
-    fn ioctl(fd: i32, request: usize, ...) -> i32;
-}
 
 /// drm/drm.h, struct drm_set_client_cap.
 #[repr(C)]

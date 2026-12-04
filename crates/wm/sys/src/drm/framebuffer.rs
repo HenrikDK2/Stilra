@@ -1,16 +1,6 @@
 use super::{Card, invalid};
+use crate::syscall::{MAP_FAILED, MAP_SHARED, PROT_READ, PROT_WRITE, mmap, munmap};
 use std::{ffi::c_void, io, os::fd::AsRawFd};
-unsafe extern "C" {
-    fn mmap(
-        addr: *mut c_void,
-        len: usize,
-        prot: i32,
-        flags: i32,
-        fd: i32,
-        offset: i64,
-    ) -> *mut c_void;
-    fn munmap(addr: *mut c_void, len: usize) -> i32;
-}
 
 /// drm/drm_mode.h, struct drm_mode_create_dumb.
 #[repr(C)]
@@ -121,13 +111,13 @@ impl Dumb<'_> {
             mmap(
                 std::ptr::null_mut(),
                 len,
-                3,
-                1,
+                PROT_READ | PROT_WRITE,
+                MAP_SHARED,
                 self.card.0.as_raw_fd(),
                 q.offset as i64,
             )
         };
-        if ptr as isize == -1 {
+        if ptr.addr() == MAP_FAILED {
             Err(io::Error::last_os_error())
         } else {
             Ok(DumbMapping {

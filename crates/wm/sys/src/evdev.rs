@@ -1,4 +1,5 @@
 //! Linux evdev input records and capability discovery.
+use crate::syscall::ioctl;
 use std::{
     fs::{File, OpenOptions},
     io::{self, Read},
@@ -8,9 +9,6 @@ use std::{
     },
     path::Path,
 };
-unsafe extern "C" {
-    fn ioctl(fd: i32, request: usize, ...) -> i32;
-}
 
 /// linux/input.h, struct input_event (LP64 timeval).
 #[repr(C)]

@@ -1,3 +1,8 @@
+use crate::syscall::{
+    F_ADD_SEALS, F_SEAL_FUTURE_WRITE, F_SEAL_GROW, F_SEAL_SEAL, F_SEAL_SHRINK, F_SEAL_WRITE, IoVec,
+    MAP_FAILED, MAP_SHARED, PROT_READ, PROT_WRITE, fcntl, mmap, munmap,
+};
+
 use std::{
     ffi::c_void,
     fs::File,
@@ -6,18 +11,8 @@ use std::{
 };
 
 unsafe extern "C" {
-    fn fcntl(fd: i32, cmd: i32, ...) -> i32;
     fn memfd_create(name: *const i8, flags: u32) -> i32;
-    fn mmap(
-        addr: *mut c_void,
-        len: usize,
-        prot: i32,
-        flags: i32,
-        fd: i32,
-        offset: i64,
-    ) -> *mut c_void;
     fn madvise(addr: *mut c_void, len: usize, advice: i32) -> i32;
-    fn munmap(addr: *mut c_void, len: usize) -> i32;
     fn process_vm_writev(
         pid: i32,
         local: *const IoVec,
@@ -26,13 +21,6 @@ unsafe extern "C" {
         m: usize,
         flags: usize,
     ) -> isize;
-}
-
-#[repr(C)]
-#[derive(Copy, Clone, Default)]
-struct IoVec {
-    ptr: *mut c_void,
-    len: usize,
 }
 
 pub fn anonymous_file() -> io::Result<File> {
@@ -48,9 +36,12 @@ pub fn anonymous_file() -> io::Result<File> {
     }
 }
 
+/// Seals that freeze both the size and the contents of a memfd.
+const IMMUTABLE_SEALS: i32 = F_SEAL_SEAL | F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_WRITE;
+
 pub fn seal(file: &File) -> io::Result<()> {
     // SAFETY: F_ADD_SEALS takes an integer mask; the file descriptor remains live.
-    if unsafe { fcntl(file.as_raw_fd(), 1033, 15i32) } < 0 {
+    if unsafe { fcntl(file.as_raw_fd(), F_ADD_SEALS, IMMUTABLE_SEALS) } < 0 {
         return Err(io::Error::last_os_error());
     }
 
@@ -106,9 +97,17 @@ pub struct Mapping {
 impl Mapping {
     pub fn new(fd: impl AsFd, len: usize) -> io::Result<Self> {
         // SAFETY: kernel chooses address, verifies fd and length. No Rust references are formed.
-        let ptr = unsafe { mmap(std::ptr::null_mut(), len, 1, 1, fd.as_fd().as_raw_fd(), 0) };
-
-        if ptr as isize == -1 {
+        let ptr = unsafe {
+            mmap(
+                std::ptr::null_mut(),
+                len,
+                PROT_READ,
+                MAP_SHARED,
+                fd.as_fd().as_raw_fd(),
+                0,
+            )
+        };
+        if ptr.addr() == MAP_FAILED {
             return Err(io::Error::last_os_error());
         }
 
@@ -211,21 +210,32 @@ impl Drop for Mapping {
 pub struct OutputMemory(Mapping);
 impl OutputMemory {
     pub fn new(len: usize) -> io::Result<(Self, File)> {
-        Self::create(len, 0x17)
+        Self::create(
+            len,
+            F_SEAL_SEAL | F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_FUTURE_WRITE,
+        )
     }
 
     /// libwayland-server maps wl_shm pools read-write, even for XRGB backgrounds.
     pub fn wayland_pool(len: usize) -> io::Result<(Self, File)> {
-        Self::create(len, 0x07)
+        Self::create(len, F_SEAL_SEAL | F_SEAL_SHRINK | F_SEAL_GROW)
     }
 
     fn create(len: usize, seals: i32) -> io::Result<(Self, File)> {
         let file = anonymous_file()?;
         file.set_len(len as u64)?;
         // SAFETY: fresh memfd, positive length checked by mmap, kernel-selected address.
-        let ptr = unsafe { mmap(std::ptr::null_mut(), len, 3, 1, file.as_raw_fd(), 0) };
-
-        if ptr as isize == -1 {
+        let ptr = unsafe {
+            mmap(
+                std::ptr::null_mut(),
+                len,
+                PROT_READ | PROT_WRITE,
+                MAP_SHARED,
+                file.as_raw_fd(),
+                0,
+            )
+        };
+        if ptr.addr() == MAP_FAILED {
             return Err(io::Error::last_os_error());
         }
 
@@ -235,7 +245,7 @@ impl OutputMemory {
         });
 
         // SAFETY: valid descriptor; SHRINK and GROW seal the extent before publication.
-        if unsafe { fcntl(file.as_raw_fd(), 1033, seals) } < 0 {
+        if unsafe { fcntl(file.as_raw_fd(), F_ADD_SEALS, seals) } < 0 {
             return Err(io::Error::last_os_error());
         }
 

@@ -2,9 +2,9 @@ use super::*;
 use std::ffi::c_void;
 use std::ptr::from_mut;
 
+use crate::syscall::{MAP_ANONYMOUS, MAP_FAILED, MAP_PRIVATE, PROT_READ, PROT_WRITE, mmap, munmap};
+
 unsafe extern "C" {
-    fn mmap(addr: Handle, len: usize, prot: i32, flags: i32, fd: i32, offset: i64) -> Handle;
-    fn munmap(addr: Handle, len: usize) -> i32;
     fn getpagesize() -> i32;
 }
 
@@ -21,8 +21,17 @@ impl Mapping {
             .filter(|n| *n <= isize::MAX as usize)
             .ok_or_else(|| Error::other("host mapping too large"))?;
         // SAFETY: request fresh private anonymous read/write pages; fd and offset are unused.
-        let base = unsafe { mmap(null_mut(), len, 3, 0x22, -1, 0) };
-        if base.addr() == usize::MAX {
+        let base = unsafe {
+            mmap(
+                null_mut(),
+                len,
+                PROT_READ | PROT_WRITE,
+                MAP_PRIVATE | MAP_ANONYMOUS,
+                -1,
+                0,
+            )
+        };
+        if base.addr() == MAP_FAILED {
             return Err(Error::last_os_error());
         }
         let pixels = base.map_addr(|addr| addr.next_multiple_of(alignment));

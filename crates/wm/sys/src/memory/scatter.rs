@@ -1,4 +1,5 @@
-use super::{IoVec, Mapping, process_vm_writev};
+use super::{Mapping, process_vm_writev};
+use crate::syscall::IoVec;
 use std::os::fd::{AsFd, AsRawFd};
 
 unsafe extern "C" {

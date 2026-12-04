@@ -6,8 +6,9 @@ use std::{
     os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd},
 };
 
+use crate::syscall::ioctl;
+
 unsafe extern "C" {
-    fn ioctl(fd: i32, request: usize, ...) -> i32;
     fn poll(fds: *mut PollFd, count: usize, timeout: i32) -> i32;
 }
 

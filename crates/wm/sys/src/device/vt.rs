@@ -12,8 +12,9 @@ use std::{
     },
 };
 
+use crate::syscall::{check, ioctl};
+
 unsafe extern "C" {
-    fn ioctl(fd: i32, request: usize, ...) -> i32;
     fn tcgetpgrp(fd: i32) -> i32;
     fn getpid() -> i32;
     fn getpgrp() -> i32;
@@ -27,14 +28,6 @@ struct Mode {
     release: i16,
     acquire: i16,
     free: i16,
-}
-
-fn check(n: i32) -> io::Result<()> {
-    if n < 0 {
-        Err(io::Error::last_os_error())
-    } else {
-        Ok(())
-    }
 }
 
 fn get<T: Default>(file: &File, req: usize) -> io::Result<T> {
@@ -56,12 +49,12 @@ struct Saved {
 impl Saved {
     fn scalar(&self, req: usize, v: i32) -> io::Result<()> {
         // SAFETY: these console ioctls take a scalar argument.
-        check(unsafe { ioctl(self.file.as_raw_fd(), req, v) })
+        check(unsafe { ioctl(self.file.as_raw_fd(), req, v) }).map(drop)
     }
 
     fn mode(&self, m: &Mode) -> io::Result<()> {
         // SAFETY: VT_SETMODE copies sizeof(struct vt_mode) from the supplied storage.
-        check(unsafe { ioctl(self.file.as_raw_fd(), 0x5602, m) })
+        check(unsafe { ioctl(self.file.as_raw_fd(), 0x5602, m) }).map(drop)
     }
 
     fn restore(&self) {
