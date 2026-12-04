@@ -76,9 +76,11 @@ def pointer(n, button=None, scenario=None):
 
         if button:
             command(f"drag {button} {x} {y}")
+        # Bring the stock resize edge (including borders) inside the output.
+        offset = -8 if button == "right" and scenario is None else 1
         spans = []
         for i in range(n + WARMUP):
-            start = command(f"move {x + 1 + i % 2} {y}")
+            start = command(f"move {x + offset + i % 2} {y}")
             spans.append((start, CLOCK()))
         if button:
             command(f"button {button} up")
