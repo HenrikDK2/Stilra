@@ -30,9 +30,9 @@ fn header(bytes: &[u8]) -> io::Result<[usize; 6]> {
     let mut counts = [0; 6];
     for (count, field) in counts
         .iter_mut()
-        .zip(bytes.get(20..44).ok_or_else(invalid)?.chunks_exact(4))
+        .zip(bytes.get(20..44).ok_or_else(invalid)?.as_chunks::<4>().0)
     {
-        *count = u32::from_be_bytes(field.try_into().unwrap()) as usize;
+        *count = u32::from_be_bytes(*field) as usize;
     }
     Ok(counts)
 }
@@ -95,8 +95,8 @@ impl Clock {
             i32::from_be_bytes(offsets[index * 6..index * 6 + 4].try_into().unwrap())
         };
         let mut transitions = Vec::with_capacity(times);
-        for (timestamp, &index) in block.chunks_exact(8).zip(indices) {
-            let time = i64::from_be_bytes(timestamp.try_into().unwrap());
+        for (timestamp, &index) in block.as_chunks::<8>().0.iter().zip(indices) {
+            let time = i64::from_be_bytes(*timestamp);
             if usize::from(index) >= types
                 || transitions.last().is_some_and(|&(last, _)| last >= time)
             {
