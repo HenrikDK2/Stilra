@@ -9,6 +9,8 @@ impl Desktop {
         self.area
     }
 
+    /// Retiles every workspace for a new usable area and moves floating
+    /// windows, including saved floating rectangles, along with it.
     pub fn set_usable_area(&mut self, area: Rect) {
         if area == self.area {
             return;
