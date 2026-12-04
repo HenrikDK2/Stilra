@@ -28,7 +28,6 @@ BUS_CONFIG = """<busconfig><type>session</type><listen>unix:path={socket}</liste
 <allow eavesdrop="true"/><allow own="*"/></policy></busconfig>"""
 
 
-
 @contextmanager
 def bus():
     """A private session bus; yields its address."""
