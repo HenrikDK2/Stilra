@@ -22,6 +22,7 @@ Read before designing or optimizing anything on a hot path: input, protocol disp
 - Cache derived results keyed on every input that affects them, nothing else (378c07e 1305 -> 1.7 µs; shadow cache 13072 -> 0.02 µs). Transient state (focus, hover) stays out of expensive keys (279a406).
 - Build lookup tables, indexes and match rules once at load; keep them across unchanged reloads (d361c64, 10ecadd).
 - Reconcile only objects that changed per event (73074b9).
+- Limit an effect's input to the area it fills: clamp filter samples to the client region's bounds so its dependency rect excludes neighbours, and compute only the cache-unit columns the region covers (rail blur region, 72 of 128 tile columns, terminal updating one line per frame beside it: 335 -> 4.6 µs/frame at 1080p and 345 -> 10.0 µs at 5120×1440, `scripts/bench-panel-blur`; fading wallpaper behind it, 12 tiles rebuilt per frame: blur build 3.10 -> 1.04 ms at 5120×1440; clamp and columns measured together).
 - Fast paths for special content (uniform runs, flat rows) need a size threshold and ~0 cost when they miss (24d8186; 2b2c9e3).
 - Resampling: exact integer ratios get their own loop beside the general footprint path (share half-size stream box filter 2093 -> 628 µs at 5120x1440, 514 -> 199 µs at 1080p, `just bench capture` smoke).
 
@@ -71,6 +72,7 @@ Read before designing or optimizing anything on a hot path: input, protocol disp
 
 - Measure in the same slice as the change: timing plus an identical-output check (frame dump or reference).
 - Measure subscription updates with a controlled peer, then leave it connected and quiet for the idle sample. Panel volume changes used 90.28 / 108.81 µs CPU per update at 1080p / 5120×1440; idle stayed at 0 wakeups/10 s at both sizes (`just bench-panel`, demo baseline 72e686f).
+- Give an always-on surface effect a neighbour scenario (an active window beside it, a changing background), not only its own redraws: the first rail blur passed hover redraws (+1.2 µs) yet cost 335 µs/frame with a terminal beside the rail.
 - Bench row with the feature, not later (3f87bff, aca6e7f came after): p50/p99, CPU per frame/event, PSS, idle wakeups, retained bytes, at 1080p and 5120x1440.
 - Realistic content (`WM_BENCH_CONTENT` text/ui/photo, partial damage); synthetic results only as labelled extras.
 - No benchmark-only tricks; each optimization names the real workload it serves (b33492c revert).

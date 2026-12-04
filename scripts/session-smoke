@@ -4,6 +4,7 @@
 import sys
 
 sys.dont_write_bytecode = True
+import background_effect_flow
 import wallpaper_flow
 import effects_flow
 import effects_reference
@@ -178,6 +179,7 @@ if __name__ == "__main__":
         {
             "kms-hdr": lambda: kms_hdr_flow.run(BIN / "wm"),
             "effects": lambda: effects_flow.opacity_flow(session, BIN / "wallpaper", line),
+            "background-blur": background_effect_flow.background_blur,
             "effects-cache": lambda: effects_flow.cache_flow(session, BIN / "wallpaper", line),
             "effects-focus": lambda: effects_flow.focus_flow(session, BIN / "wm-bench", line),
             "effects-alpha": lambda: effects_flow.alpha_flow(session, BIN / "wallpaper", line),

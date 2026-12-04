@@ -42,6 +42,12 @@ impl State {
             s.opaque = region;
         }
 
+        let blur_changed = s
+            .blur
+            .commit_slot(s.sub.is_some())
+            .take()
+            .is_some_and(|region| s.blur.apply(&region));
+
         let lease = self.surfaces[index]
             .pending
             .as_ref()
@@ -231,6 +237,7 @@ impl State {
         s.committed_callbacks = s.callbacks.len();
         s.damage.clear();
         let effect_change = old_format.0 != s.alpha
+            || blur_changed
             || s.force_opaque && (old_format.1, old_format.2) != (s.image_w, s.image_h);
         let id = s.id;
         let limits = s.limits;
@@ -253,6 +260,12 @@ impl State {
 
         if effect_change && !map_change {
             self.resolve_effects();
+        }
+
+        if blur_changed && let Some(rect) = self.surfaces[index].rect {
+            // A new region changes what lies under it and what blurs above it.
+            self.dirty.add(rect);
+            self.backdrop.damage(id, rect, &mut self.dirty);
         }
 
         if map_change {

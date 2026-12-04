@@ -9,8 +9,9 @@
 3 single-letter-api crates/wm/compositor/src/backend/nested.rs
 1 unformatted-macro crates/wm/compositor/src/backend/nested.rs
 2 single-letter-api crates/wm/compositor/src/config.rs
-5 single-letter-api crates/wm/compositor/src/effects/cache.rs
+3 single-letter-api crates/wm/compositor/src/effects/cache.rs
 1 single-letter-api crates/wm/compositor/src/effects/cache/batch.rs
+2 single-letter-api crates/wm/compositor/src/effects/cache/build.rs
 1 single-letter-api crates/wm/compositor/src/effects/geometry.rs
 1 single-letter-api crates/wm/compositor/src/effects/mod.rs
 2 single-letter-api crates/wm/compositor/src/effects/region.rs

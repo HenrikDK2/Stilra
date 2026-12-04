@@ -175,6 +175,10 @@ impl State {
                 s.tearing.cached = Some(hint);
             }
 
+            if let Some(region) = s.blur.pending.take() {
+                s.blur.cached = Some(region);
+            }
+
             sub.cached = true;
             sub.callbacks = s.callbacks.len() - s.committed_callbacks;
             s.cache_feedback(&mut self.trace);

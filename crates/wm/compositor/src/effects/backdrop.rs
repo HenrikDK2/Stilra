@@ -54,6 +54,7 @@ impl<'a> Image<'a> {
         grid: &super::blur::Grid,
         row_step: i32,
         repeated: bool,
+        columns: std::ops::Range<i32>,
         frost: u8,
         above: Option<&super::tile::Entry>,
     ) -> Vec<[u8; 4]> {
@@ -62,15 +63,15 @@ impl<'a> Image<'a> {
             return entry.pixels.clone();
         }
 
-        let pixels = grid.tile(origin.0, origin.1, row_step, repeated, |x, y| {
+        let pixels = grid.tile(origin, row_step, repeated, columns, |x, y| {
             self.sample(x, y)
         });
         super::frost::finish(pixels, frost)
     }
 
     pub fn sample(&self, x: i32, y: i32) -> [u8; 4] {
-        let x = x.clamp(0, self.bounds.w - 1) - self.rect.x;
-        let y = y.clamp(0, self.bounds.h - 1) - self.rect.y;
+        let x = x.clamp(self.bounds.x, self.bounds.x + self.bounds.w - 1) - self.rect.x;
+        let y = y.clamp(self.bounds.y, self.bounds.y + self.bounds.h - 1) - self.rect.y;
 
         self.pixels[y as usize * self.width + x as usize]
     }
@@ -101,7 +102,11 @@ impl super::Scene<'_> {
             .ordered()
             .skip_while(|s| s.id != source.id)
             .skip(1)
-            .filter(|s| s.rect.is_some() && (s.effects.blur != 0 || s.effects.frost != 0))
+            .filter(|s| {
+                s.rect.is_some()
+                    && !s.blur_limited()
+                    && (s.effects.blur != 0 || s.effects.frost != 0)
+            })
             .map(|s| area.clip(s.content()).clip(s.buffer_rect()))
             .find(|r| {
                 r.w > 0

@@ -10,8 +10,8 @@ use wayland_client::{
     globals::{GlobalListContents, registry_queue_init},
     protocol::{
         wl_buffer, wl_callback, wl_compositor, wl_data_device, wl_data_device_manager,
-        wl_data_offer, wl_data_source, wl_keyboard, wl_output, wl_registry, wl_seat, wl_shm,
-        wl_shm_pool, wl_subcompositor, wl_subsurface, wl_surface,
+        wl_data_offer, wl_data_source, wl_keyboard, wl_output, wl_region, wl_registry, wl_seat,
+        wl_shm, wl_shm_pool, wl_subcompositor, wl_subsurface, wl_surface,
     },
 };
 
@@ -52,6 +52,7 @@ struct Client {
     presentation_tag: u8,
 }
 
+mod blur_client;
 mod capture_client;
 mod client_events;
 mod color_client;
@@ -90,6 +91,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     if mode == "shared-window" {
         return window_client::run();
+    }
+
+    if mode == "blur" {
+        return blur_client::run();
     }
 
     if mode == "panel" {

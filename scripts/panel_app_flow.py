@@ -84,6 +84,7 @@ def panel_rail():
         wait_paint(cell)
         check_cell("e8930c")
         assert any(b"invalid setting" in record and b"ws-active" in record for record in log)
+        assert any(b"set_blur_region" in record for record in log)
 
         pointer = current.process(
             [BIN / "wm-bench", "pointer", "move", "24", "62"],

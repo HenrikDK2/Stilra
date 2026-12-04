@@ -21,6 +21,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::{
 };
 
 pub struct Screen {
+    blur: Option<crate::blur::Effect>,
     output: WlOutput,
     pub surface: Option<WlSurface>,
     role: Option<ZwlrLayerSurfaceV1>,
@@ -36,6 +37,7 @@ pub struct Screen {
 impl Screen {
     pub fn new(output: WlOutput) -> Self {
         Self {
+            blur: None,
             output,
             surface: None,
             role: None,
@@ -83,6 +85,23 @@ impl Screen {
         if let (Some(surface), Some(role)) = (&self.surface, &self.role) {
             role.set_size(if drawer { 412 } else { 72 }, 0);
             surface.commit()
+        }
+    }
+
+    /// Keeps the blur region on the glass; the next paint commits it.
+    pub fn sync_blur(
+        &mut self,
+        blur: &crate::blur::Blur,
+        compositor: &WlCompositor,
+        queue: &QueueHandle<State>,
+    ) {
+        let Some(surface) = &self.surface else { return };
+
+        if self.logical.1 != 0
+            && blur.sync(&mut self.blur, surface, compositor, self.logical.1, queue)
+            && let Some(dirty) = self.dirty.first_mut()
+        {
+            *dirty = true;
         }
     }
 

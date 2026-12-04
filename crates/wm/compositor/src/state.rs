@@ -59,6 +59,7 @@ pub struct Surface {
     pub xoverride: bool,
     pub xowner: u32,
     pub xpressed: [u64; 4],
+    pub blur: crate::effects::BackgroundBlur,
     pub opaque: crate::effects::Region,
     pub pending_opaque: Option<crate::effects::Region>,
     pub settings: wm_core::config::Effects,

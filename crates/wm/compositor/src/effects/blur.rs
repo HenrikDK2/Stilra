@@ -45,10 +45,10 @@ impl Grid {
     )]
     pub fn tile(
         &self,
-        x: i32,
-        y: i32,
+        (x, y): (i32, i32),
         row_step: i32,
         repeated: bool,
+        columns: std::ops::Range<i32>,
         mut sample: impl FnMut(i32, i32) -> Pixel,
     ) -> Vec<Pixel> {
         let rows = if repeated {
@@ -64,9 +64,10 @@ impl Grid {
         }
 
         let scale = self.scale;
-        let base_x = x.div_euclid(scale) * scale;
+        // Only `columns` of the tile are filled; the rest stays zero.
+        let base_x = (x + columns.start).div_euclid(scale) * scale;
         let base_y = y.div_euclid(scale) * scale;
-        let cols = (x + TILE - 1 - base_x) / scale + 2;
+        let cols = (x + columns.end - 1 - base_x) / scale + 2;
         let height = (y + (rows - 1) * row_step - base_y) / scale + 2;
         let n = self.reach;
         let mut kernel: Vec<_> = (-n..=n)
@@ -141,7 +142,12 @@ impl Grid {
             let start = row as usize * cols;
             let grid_row = &grid[start..start + cols];
 
-            for (i, dst) in dst.iter_mut().enumerate() {
+            for (i, dst) in dst
+                .iter_mut()
+                .enumerate()
+                .take(columns.end as usize)
+                .skip(columns.start as usize)
+            {
                 let px = x - base_x + i as i32;
                 let [a, b] = grid_row[(px / scale) as usize..]
                     .first_chunk::<2>()
@@ -176,11 +182,12 @@ impl Grid {
 
             let fy = ((((py % scale) as f32 + center) / scale as f32) * 256.0) as u16;
 
-            for ((d, &a), &b) in dest
-                .as_flattened_mut()
+            let bytes = columns.start as usize * 4..columns.end as usize * 4;
+
+            for ((d, &a), &b) in dest.as_flattened_mut()[bytes.clone()]
                 .iter_mut()
-                .zip(top.as_flattened())
-                .zip(bottom.as_flattened())
+                .zip(&top.as_flattened()[bytes.clone()])
+                .zip(&bottom.as_flattened()[bytes])
             {
                 *d = ((u16::from(a) * (256 - fy) + u16::from(b) * fy + 128) >> 8) as u8;
             }

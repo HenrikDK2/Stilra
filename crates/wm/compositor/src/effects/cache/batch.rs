@@ -13,6 +13,7 @@ impl Cache {
         if invalidated != 0
             || !self.tiles.is_empty()
             || s.stack_root.is_some()
+            || s.blur_limited()
             || s.effects.opacity == 100
         {
             return 0;
@@ -67,7 +68,7 @@ impl Cache {
             .collect();
         let build = |_: usize, tiles: &mut [(i32, i32, Vec<Pixel>)]| {
             for (x, y, pixels) in tiles {
-                *pixels = image.tile((*x, *y), &grid, step, false, frost, None);
+                *pixels = image.tile((*x, *y), &grid, step, false, 0..TILE, frost, None);
             }
         };
 
@@ -90,6 +91,7 @@ impl Cache {
                 frost,
                 scene: signature,
                 sole: false,
+                limit: [0; 4],
             };
 
             let entry = Entry {
