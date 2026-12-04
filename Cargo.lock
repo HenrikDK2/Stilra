@@ -370,6 +370,7 @@ dependencies = [
  "wayland-backend",
  "wayland-client",
  "wayland-scanner",
+ "wayland-server",
  "wm-sys",
 ]
 
