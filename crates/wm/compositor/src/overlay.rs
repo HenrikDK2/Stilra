@@ -11,6 +11,10 @@ impl Banner {
     pub fn message(w: i32, h: i32, text: &str) -> Self {
         Self::build(w, h, &[], Some(text))
     }
+    #[expect(
+        clippy::excessive_nesting,
+        reason = "quality backlog: flatten nested branches"
+    )]
     fn build(w: i32, h: i32, errors: &[String], message: Option<&str>) -> Self {
         let scale = if w > 2560 { 3 } else { 2 };
         let pad = 8 * scale;

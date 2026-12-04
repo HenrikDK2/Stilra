@@ -152,6 +152,10 @@ fn orientation(b: &[u8]) -> Option<u8> {
     None
 }
 impl Decoder {
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "quality backlog: JPEG symbols"
+    )]
     fn frame(&mut self, mut s: &[u8]) -> R<()> {
         if !self.comps.is_empty() || byte(&mut s)? != 8 {
             return Err("unsupported JPEG frame");
@@ -211,6 +215,10 @@ impl Decoder {
         Ok(())
     }
 }
+#[expect(
+    clippy::many_single_char_names,
+    reason = "quality backlog: JPEG symbols"
+)]
 pub fn decode(mut s: &[u8]) -> R<Image> {
     if marker(&mut s)? != 0xd8 {
         return Err("missing JPEG SOI");

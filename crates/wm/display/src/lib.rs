@@ -140,6 +140,10 @@ impl Capabilities {
         Ok(())
     }
 }
+#[expect(
+    clippy::too_many_lines,
+    reason = "quality backlog: extract named steps"
+)]
 pub fn parse(bytes: &[u8]) -> Result<Capabilities, Error> {
     let b = bytes.get(..128).ok_or("truncated EDID base")?;
     if b[..8] != [0, 255, 255, 255, 255, 255, 255, 0] {

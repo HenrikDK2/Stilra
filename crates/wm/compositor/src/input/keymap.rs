@@ -2,6 +2,10 @@ use super::*;
 use std::{fs::File, os::fd::AsFd};
 use wayland_server::protocol::wl_keyboard::KeymapFormat;
 impl State {
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "quality backlog: rename local bindings"
+    )]
     pub fn modifiers(&mut self, mods: [u32; 4]) {
         if self.mods == mods {
             return;
@@ -21,6 +25,10 @@ impl State {
         }
     }
 
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "quality backlog: rename local bindings"
+    )]
     pub fn init_keyboard(&self, k: &WlKeyboard) {
         k.keymap(KeymapFormat::XkbV1, self.keymap.as_fd(), self.keymap_size);
         if k.version() >= 4 {

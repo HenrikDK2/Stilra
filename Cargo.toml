@@ -10,7 +10,18 @@ edition = "2024"
 unsafe_code = "deny"
 
 [workspace.lints.clippy]
-all = "warn"
+all = { level = "warn", priority = -1 }
+too_many_lines = "deny"
+cognitive_complexity = "deny"
+excessive_nesting = "deny"
+many_single_char_names = "deny"
+similar_names = "deny"
+too_many_arguments = "deny"
+struct_excessive_bools = "deny"
+items_after_statements = "deny"
+undocumented_unsafe_blocks = "deny"
+allow_attributes_without_reason = "deny"
+allow_attributes = "deny"
 
 [profile.release]
 opt-level = 3

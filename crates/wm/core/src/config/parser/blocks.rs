@@ -41,6 +41,14 @@ fn column_names(count: usize) -> Vec<String> {
     names
 }
 impl Block<'_> {
+    #[expect(
+        clippy::too_many_lines,
+        reason = "quality backlog: extract named steps"
+    )]
+    #[expect(
+        clippy::excessive_nesting,
+        reason = "quality backlog: flatten nested branches"
+    )]
     pub(super) fn finish(self, c: &mut Config, errors: &mut Vec<Diagnostic>) {
         if self.kind == "app" && self.entries == 0 {
             errors.push(self.label.problem(EMPTY_APP));

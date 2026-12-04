@@ -26,6 +26,14 @@ impl Path {
     pub fn quad_to(&mut self, cx: f32, cy: f32, x: f32, y: f32) {
         self.commands.push(Command::Quad(cx, cy, x, y));
     }
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "quality backlog: group related parameters"
+    )]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "quality backlog: rename local bindings"
+    )]
     pub fn cubic_to(&mut self, a: f32, b: f32, c: f32, d: f32, x: f32, y: f32) {
         self.commands.push(Command::Cubic(a, b, c, d, x, y));
     }

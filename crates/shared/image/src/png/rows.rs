@@ -52,6 +52,10 @@ pub(super) fn unfilter(
     Ok(())
 }
 impl Header {
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "quality backlog: rename local bindings"
+    )]
     pub(super) fn write_row(
         &self,
         pixels: &mut [u32],

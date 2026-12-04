@@ -117,6 +117,10 @@ fn finish(s: &mut Surface, src: ColorDescription, active: &mut bool) {
     *active |= src != ColorDescription::default();
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "quality backlog: group related parameters"
+)]
 fn mirror(
     image: &mut Image,
     pixels: &mut PixelStorage,

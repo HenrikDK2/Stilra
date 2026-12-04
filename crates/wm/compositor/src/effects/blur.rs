@@ -32,6 +32,14 @@ impl Grid {
         (self.reach + 2) * self.scale
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "quality backlog: extract named steps"
+    )]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "quality backlog: rename local bindings"
+    )]
     pub fn tile(
         &self,
         x: i32,

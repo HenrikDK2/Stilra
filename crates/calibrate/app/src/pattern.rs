@@ -49,6 +49,10 @@ fn signal(nits: f32, white: f32, pq: bool) -> u8 {
     (v * 255.).round() as u8
 }
 
+#[expect(
+    clippy::many_single_char_names,
+    reason = "quality backlog: rename local bindings"
+)]
 pub fn paint(pixels: &mut [u32], w: usize, h: usize, step: usize, values: [i32; 3], pq: bool) {
     pixels.fill(0);
     let mut c = Canvas { pixels, w, h };

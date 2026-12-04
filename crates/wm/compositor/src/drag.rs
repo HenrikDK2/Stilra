@@ -128,6 +128,10 @@ impl State {
         false
     }
 
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "quality backlog: rename local bindings"
+    )]
     pub fn drag_motion(&mut self, x: i32, y: i32) -> bool {
         let Some(d) = self.drag else { return false };
         let Some(s) = self

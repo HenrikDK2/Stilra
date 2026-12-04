@@ -25,6 +25,14 @@ fn timed(frame: &[u32], out: &mut [u32], convert: impl Fn(&[u32], &mut [u32])) -
     times.sort_by(f64::total_cmp);
     (times[9] + times[10]) / 2.
 }
+#[expect(
+    clippy::too_many_lines,
+    reason = "quality backlog: extract named steps"
+)]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "quality backlog: rename local bindings"
+)]
 fn main() -> ExitCode {
     let s = ColorDescription::default();
     let pq = ColorDescription {

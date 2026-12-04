@@ -1,6 +1,10 @@
 use super::*;
 use wayland_client::protocol::wl_shm;
 
+#[expect(
+    clippy::items_after_statements,
+    reason = "quality backlog: move local items"
+)]
 pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
     use repr::{AlphaMode::*, Coefficients::*, Range::*};
     use std::os::fd::AsFd;

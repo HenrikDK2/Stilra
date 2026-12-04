@@ -3,6 +3,10 @@ use std::io;
 use std::os::unix::net::UnixStream;
 use wm_x11::Event;
 
+#[expect(
+    clippy::items_after_statements,
+    reason = "quality backlog: move local items"
+)]
 pub(crate) fn run(server: &Server) -> io::Result<()> {
     let mut observer = server.connect()?;
     let stream = UnixStream::connect(&server.socket)?;

@@ -192,6 +192,10 @@ fn backdrop(
     }
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "quality backlog: group related parameters"
+)]
 pub(super) fn paint_rect(
     surface: &Surface,
     h: &super::Image,

@@ -1,6 +1,18 @@
 use super::*;
 
 impl Decoder {
+    #[expect(
+        clippy::too_many_lines,
+        reason = "quality backlog: extract named steps"
+    )]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "quality backlog: rename local bindings"
+    )]
+    #[expect(
+        clippy::excessive_nesting,
+        reason = "quality backlog: flatten nested branches"
+    )]
     pub(super) fn scan(&mut self, mut s: &[u8], source: &mut &[u8]) -> R<()> {
         let n = usize::from(byte(&mut s)?);
         if n == 0 || n > self.comps.len() {
@@ -122,7 +134,10 @@ impl Decoder {
         Ok(())
     }
 }
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "quality backlog: group decoder parameters"
+)]
 fn ac_block(
     bits: &mut Bits<'_>,
     tree: &Huff,

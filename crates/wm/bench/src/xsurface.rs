@@ -16,6 +16,10 @@ fn event(c: &mut Connection) -> io::Result<Event> {
     }
 }
 
+#[expect(
+    clippy::excessive_nesting,
+    reason = "quality backlog: flatten nested branches"
+)]
 pub(super) fn run(args: &[String]) -> super::Result<()> {
     let [pid, workload, count] = args else {
         return Err("expected wm PID, workload and iteration count".into());

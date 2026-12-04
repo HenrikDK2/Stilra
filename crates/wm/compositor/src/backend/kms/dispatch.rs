@@ -8,6 +8,18 @@ use wayland_server::{
 use wm_sys::evdev;
 
 impl Session<'_> {
+    #[expect(
+        clippy::too_many_lines,
+        reason = "quality backlog: extract named steps"
+    )]
+    #[expect(
+        clippy::excessive_nesting,
+        reason = "quality backlog: flatten nested branches"
+    )]
+    #[expect(
+        clippy::cognitive_complexity,
+        reason = "quality backlog: simplify branches"
+    )]
     pub fn dispatch(&mut self, token: u64, s: &mut State) -> Result<()> {
         if token == 6 {
             for e in self.plan.card.read_events(&mut [0; 4096])? {

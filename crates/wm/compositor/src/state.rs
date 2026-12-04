@@ -65,6 +65,10 @@ impl std::ops::DerefMut for PixelStorage {
     }
 }
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "quality backlog: surface state"
+)]
 pub struct Surface {
     pub(crate) dma: crate::handlers::linux_dmabuf::fence::Pending,
     pub has_committed_buffer: bool,
@@ -149,6 +153,10 @@ impl Surface {
         if self.border { r.inset() } else { r }
     }
 }
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "quality backlog: surface state"
+)]
 pub struct State {
     pub(crate) dma_poll: std::rc::Rc<wm_sys::event::Poll>,
     pub(crate) dma_release: crate::handlers::linux_dmabuf::Release,
@@ -278,6 +286,10 @@ impl State {
     }
 }
 
+#[expect(
+    clippy::many_single_char_names,
+    reason = "quality backlog: surface state"
+)]
 fn layer_rect(b: Rect, s: &Surface) -> Rect {
     let (w, h) = s.requested;
     let w = if w == 0 { b.w } else { w.min(b.w) };

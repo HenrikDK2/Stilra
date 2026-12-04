@@ -67,6 +67,10 @@ impl Mapping {
         })
     }
     /// Kernel-mediated copy also handles pools truncated by another process without SIGBUS.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "quality backlog: group related parameters"
+    )]
     pub fn copy_rows(
         &self,
         offset: usize,

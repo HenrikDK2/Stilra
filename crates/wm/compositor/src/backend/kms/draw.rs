@@ -14,6 +14,10 @@ impl Session<'_> {
             };
         }
     }
+    #[expect(
+        clippy::too_many_lines,
+        reason = "quality backlog: extract named steps"
+    )]
     pub fn draw(&mut self, s: &mut State) -> Result<()> {
         if !self.active || self.pending.is_some() || s.exit {
             return Ok(());

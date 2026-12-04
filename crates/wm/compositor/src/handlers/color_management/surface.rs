@@ -21,7 +21,6 @@ pub fn cache(color: &mut Option<Box<SurfaceColor>>) {
     }
 }
 impl State {
-    #[allow(dead_code)] // Render slice entry point.
     pub fn surface_color<'a>(&self, surface: &'a Surface) -> &'a ColorDescription {
         surface
             .color

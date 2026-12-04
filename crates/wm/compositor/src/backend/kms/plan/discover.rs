@@ -6,6 +6,18 @@ use wm_sys::{
 };
 
 impl Plan {
+    #[expect(
+        clippy::too_many_lines,
+        reason = "quality backlog: extract named steps"
+    )]
+    #[expect(
+        clippy::excessive_nesting,
+        reason = "quality backlog: flatten nested branches"
+    )]
+    #[expect(
+        clippy::cognitive_complexity,
+        reason = "quality backlog: simplify branches"
+    )]
     pub fn discover(opts: &Options) -> Result<Self> {
         let policy = opts.vrr.as_deref().unwrap_or("fullscreen");
         if !matches!(policy, "fullscreen" | "always" | "off") {

@@ -73,6 +73,10 @@ impl Manager {
         self.flush(poll)
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "quality backlog: extract named steps"
+    )]
     fn reconcile(&mut self, s: &mut State) -> io::Result<u32> {
         let a = self.atoms.as_ref().unwrap();
         let mut mapped = false;

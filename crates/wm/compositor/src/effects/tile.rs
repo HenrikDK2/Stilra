@@ -33,6 +33,14 @@ impl Entry {
         ((y / self.row_step) * TILE + x) as usize
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "quality backlog: group related parameters"
+    )]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "quality backlog: rename local bindings"
+    )]
     pub fn blend(&self, s: &Surface, r: Rect, x: i32, y: i32, frame: &mut [u8], stride: usize) {
         let c = s.buffer_rect();
         for sy in r.y..r.y + r.h {

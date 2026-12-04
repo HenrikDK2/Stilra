@@ -36,6 +36,10 @@ impl Keyboard {
     pub fn enable_routing(&mut self) {
         self.recipients.get_or_insert_with(|| Box::new([0; 768]));
     }
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "quality backlog: group related parameters"
+    )]
     fn deliver(
         &self,
         id: u32,
@@ -84,6 +88,10 @@ pub fn release_window(
     }
 }
 impl State {
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "quality backlog: rename local bindings"
+    )]
     pub fn change_focus(&mut self, id: Option<u32>) {
         let target = id.and_then(|id| self.surfaces.iter().find(|s| s.id == id));
         let next = target.map(|s| s.obj.clone());

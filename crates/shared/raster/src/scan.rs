@@ -3,12 +3,20 @@ pub(crate) type Point = (f64, f64);
 pub(crate) fn mid(a: Point, b: Point) -> Point {
     ((a.0 + b.0) * 0.5, (a.1 + b.1) * 0.5)
 }
+#[expect(
+    clippy::many_single_char_names,
+    reason = "quality backlog: rename local bindings"
+)]
 fn flat(p: Point, a: Point, b: Point) -> bool {
     let (x, y) = (b.0 - a.0, b.1 - a.1);
     let t = (((p.0 - a.0) * x + (p.1 - a.1) * y) / (x * x + y * y)).clamp(0., 1.);
     let t = if t.is_nan() { 0. } else { t };
     (p.0 - a.0 - t * x).hypot(p.1 - a.1 - t * y) < 0.008
 }
+#[expect(
+    clippy::many_single_char_names,
+    reason = "quality backlog: rename local bindings"
+)]
 fn curve(a: Point, b: Point, c: Point, d: Point, n: u8, line: &mut impl FnMut(Point)) {
     if n == 16 || flat(b, a, d) && flat(c, a, d) {
         line(d);
@@ -23,6 +31,10 @@ fn curve(a: Point, b: Point, c: Point, d: Point, n: u8, line: &mut impl FnMut(Po
     curve(a, ab, l, m, n + 1, line);
     curve(m, r, cd, d, n + 1, line);
 }
+#[expect(
+    clippy::many_single_char_names,
+    reason = "quality backlog: rename local bindings"
+)]
 pub(crate) fn contours(path: &Path, buf: &mut Vec<Point>, mut visit: impl FnMut(&[Point], bool)) {
     buf.clear();
     let mut last = (0., 0.);
@@ -90,6 +102,10 @@ pub(crate) struct Scan {
     row: Vec<f64>,
 }
 // Integral of the fraction of a column to the left of a linear edge.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "quality backlog: rename local bindings"
+)]
 fn integral(a: f64, b: f64) -> f64 {
     let l = a.min(b);
     let r = a.max(b);
@@ -107,6 +123,14 @@ fn integral(a: f64, b: f64) -> f64 {
     ((v - u) * (v + u) * 0.5 + (r - l.max(1.)).max(0.)) / (r - l)
 }
 impl Scan {
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "quality backlog: rename local bindings"
+    )]
+    #[expect(
+        clippy::excessive_nesting,
+        reason = "quality backlog: flatten nested branches"
+    )]
     pub(crate) fn fill(&mut self, path: &Path, rule: FillRule, w: usize, h: usize, out: &mut [u8]) {
         out.fill(0);
         self.edges.clear();

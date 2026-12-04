@@ -51,6 +51,10 @@ pub(super) fn rect(d: &mut Driver, w: u32) -> io::Result<(i16, i16, u16, u16)> {
     }
 }
 
+#[expect(
+    clippy::many_single_char_names,
+    reason = "quality backlog: rename local bindings"
+)]
 pub(super) fn run(dir: &Path, pid: u32, d: &mut Driver, w: u32, a: &Atoms) -> io::Result<()> {
     message(d, w, a.state, [0, a.fullscreen, 0, 1, 0])?;
     geometry(d, w, 316, 236)?;

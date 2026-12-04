@@ -23,6 +23,10 @@ enum Reply {
     Property(u32, u32),
 }
 #[derive(Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "quality backlog: group state flags"
+)]
 struct Window {
     serial: Option<u64>,
     legacy: Option<u32>,
@@ -97,6 +101,14 @@ impl Manager {
         }
         Ok(())
     }
+    #[expect(
+        clippy::too_many_lines,
+        reason = "quality backlog: extract named steps"
+    )]
+    #[expect(
+        clippy::excessive_nesting,
+        reason = "quality backlog: flatten nested branches"
+    )]
     pub fn dispatch(&mut self, s: &mut State, poll: &Poll) -> io::Result<()> {
         match self.conn.read() {
             Err(e) if e.kind() == io::ErrorKind::WouldBlock => return Ok(()),

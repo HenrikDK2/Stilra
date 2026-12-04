@@ -186,6 +186,14 @@ impl Raster<'_> {
             | (rgb[1].round() as u32) << 8
             | rgb[0].round() as u32
     }
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "quality backlog: group related parameters"
+    )]
+    #[expect(
+        clippy::excessive_nesting,
+        reason = "quality backlog: flatten nested branches"
+    )]
     fn rows(
         &self,
         dst: &mut [u32],

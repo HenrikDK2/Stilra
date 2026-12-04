@@ -43,6 +43,14 @@ fn all_keys() -> io::Result<()> {
 fn no_keys() -> io::Result<()> {
     private("no_keys", "none")
 }
+#[expect(
+    clippy::too_many_lines,
+    reason = "quality backlog: extract named steps"
+)]
+#[expect(
+    clippy::cognitive_complexity,
+    reason = "quality backlog: simplify branches"
+)]
 fn private(name: &str, mode: &str) -> io::Result<()> {
     if !env::split_paths(&env::var_os("PATH").unwrap_or_default())
         .any(|p| p.join("Xwayland").is_file())

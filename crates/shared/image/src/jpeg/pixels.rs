@@ -50,6 +50,10 @@ impl Decoder {
             pixels,
         })
     }
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "quality backlog: rename local bindings"
+    )]
     fn pack_rows(&self, pixels: &mut [u32], start: usize, end: usize, width: usize) {
         let (w, h) = (self.w, self.h);
         let mut rows: Vec<_> = self.comps.iter().map(|_| vec![0u8; w]).collect();

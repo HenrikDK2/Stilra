@@ -14,6 +14,14 @@ fn image_rect(s: &Surface) -> Rect {
     s.buffer_rect().clip(c)
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "quality backlog: group related parameters"
+)]
+#[expect(
+    clippy::similar_names,
+    reason = "quality backlog: distinguish local bindings"
+)]
 fn paint<const EFFECTS: bool>(
     frame: &mut [u8],
     stride: usize,
@@ -127,6 +135,14 @@ impl State {
             self.compose_scene::<false>()
         }
     }
+    #[expect(
+        clippy::too_many_lines,
+        reason = "quality backlog: extract named steps"
+    )]
+    #[expect(
+        clippy::excessive_nesting,
+        reason = "quality backlog: flatten nested branches"
+    )]
     fn compose_scene<const EFFECTS: bool>(&mut self) -> bool {
         if EFFECTS && self.dirty.is_empty() {
             return false;

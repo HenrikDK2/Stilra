@@ -107,6 +107,22 @@ fn trees(bits: &mut Bits<'_>) -> Result<(Tree, Tree), Error> {
 }
 
 // Decode exactly the number of filtered scanline bytes required by the PNG header.
+#[expect(
+    clippy::too_many_lines,
+    reason = "quality backlog: extract named steps"
+)]
+#[expect(
+    clippy::similar_names,
+    reason = "quality backlog: distinguish local bindings"
+)]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "quality backlog: rename local bindings"
+)]
+#[expect(
+    clippy::excessive_nesting,
+    reason = "quality backlog: flatten nested branches"
+)]
 pub fn decode(
     bytes: &[u8],
     size: usize,

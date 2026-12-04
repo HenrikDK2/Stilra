@@ -18,6 +18,10 @@ pub(super) fn opaque(s: &Surface, r: Rect) -> bool {
     })
 }
 
+#[expect(
+    clippy::many_single_char_names,
+    reason = "quality backlog: rename local bindings"
+)]
 pub(super) fn sample(s: &Surface, x: i32, y: i32, out: &mut Pixel) {
     let tile = s.rect.unwrap();
     if x < tile.x || y < tile.y || x >= tile.x + tile.w || y >= tile.y + tile.h {

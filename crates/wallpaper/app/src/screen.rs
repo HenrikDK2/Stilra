@@ -115,6 +115,18 @@ impl Screen {
         }
         self.slots.retain(|slot| slot.busy || slot.memory.is_some());
     }
+    #[expect(
+        clippy::too_many_lines,
+        reason = "quality backlog: extract named steps"
+    )]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "quality backlog: rename local bindings"
+    )]
+    #[expect(
+        clippy::excessive_nesting,
+        reason = "quality backlog: flatten nested branches"
+    )]
     pub fn paint(&mut self, id: u32, shm: &WlShm, q: &QueueHandle<State>, now: u64) -> Result<()> {
         let (w, h) = self.size().ok_or("missing output dimensions")?;
         let i = if let Some(i) = self.slots.iter().position(|s| !s.busy) {

@@ -25,6 +25,10 @@ use wayland_server::{Display, ListeningSocket};
 
 use config::read_config;
 use wm_core::config::Config;
+#[expect(
+    clippy::too_many_lines,
+    reason = "quality backlog: extract named steps"
+)]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let Some(args::Options {
         trace_events,

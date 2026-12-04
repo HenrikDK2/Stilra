@@ -93,6 +93,12 @@ impl Cache {
         });
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        clippy::many_single_char_names,
+        clippy::excessive_nesting,
+        reason = "quality backlog: tile painting"
+    )]
     pub fn paint(
         &mut self,
         scene: super::Scene,
@@ -170,6 +176,7 @@ impl Cache {
         }
         built
     }
+    #[expect(clippy::too_many_lines, reason = "quality backlog: tile painting")]
     fn tile(
         &mut self,
         scene: super::Scene,

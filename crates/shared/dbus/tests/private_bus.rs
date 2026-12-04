@@ -30,6 +30,10 @@ fn exchange(
 }
 
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "quality backlog: extract named steps"
+)]
 fn private_bus() {
     let Some(daemon) = Bus::start() else { return };
     let mut service = Peer::new(&daemon.address);

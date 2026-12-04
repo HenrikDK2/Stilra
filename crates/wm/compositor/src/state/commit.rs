@@ -11,6 +11,12 @@ impl State {
         self.apply_commit(i);
         true
     }
+    #[expect(
+        clippy::too_many_lines,
+        clippy::excessive_nesting,
+        clippy::cognitive_complexity,
+        reason = "quality backlog: surface commit"
+    )]
     pub(crate) fn apply_commit(&mut self, index: usize) {
         let bounds = self.bounds();
         let s = &self.surfaces[index];

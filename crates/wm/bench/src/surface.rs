@@ -15,6 +15,10 @@ use wayland_client::{
     },
 };
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "quality backlog: group state flags"
+)]
 struct Surface {
     surface: wl_surface::WlSurface,
     buffer: wl_buffer::WlBuffer,

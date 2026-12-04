@@ -21,6 +21,10 @@ fn half(b: u16) -> Option<f64> {
         _ => None,
     }
 }
+#[expect(
+    clippy::many_single_char_names,
+    reason = "quality backlog: rename local bindings"
+)]
 fn xy(b: &[u8], i: usize, uv: bool) -> Xy {
     let x = f64::from(le(b, i) & 4095) / 4096.;
     let y = f64::from(le(b, i + 1) >> 4) / 4096.;

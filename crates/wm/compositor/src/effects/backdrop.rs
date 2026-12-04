@@ -40,6 +40,10 @@ impl<'a> Image<'a> {
         yes
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "quality backlog: group related parameters"
+    )]
     pub fn tile(
         &self,
         origin: (i32, i32),

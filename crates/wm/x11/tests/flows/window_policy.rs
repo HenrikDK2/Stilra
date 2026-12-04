@@ -2,6 +2,10 @@ use crate::support::{Server, set_words, sync, wait_for, window};
 use std::io;
 use wm_x11::{Event, ROOT_EVENTS};
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "quality backlog: extract named steps"
+)]
 pub(crate) fn run(server: &Server) -> io::Result<()> {
     let mut wm = server.connect()?;
     let mut client = server.connect()?;

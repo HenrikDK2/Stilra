@@ -81,6 +81,10 @@ pub(crate) fn emergency_restore() {
 }
 pub struct Console(&'static Saved);
 impl Console {
+    #[expect(
+        clippy::undocumented_unsafe_blocks,
+        reason = "quality backlog: document terminal query invariants"
+    )]
     fn foreground() -> io::Result<File> {
         let file = OpenOptions::new()
             .read(true)

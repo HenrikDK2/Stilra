@@ -10,6 +10,10 @@ pub struct Playlist {
     sorted: bool,
 }
 impl Playlist {
+    #[expect(
+        clippy::excessive_nesting,
+        reason = "quality backlog: flatten nested branches"
+    )]
     pub fn new(s: &Settings) -> Self {
         let mut files = Vec::new();
         if let Some(root) = &s.path
@@ -57,6 +61,10 @@ impl Playlist {
     pub fn multiple(&self) -> bool {
         self.files.len() > 1
     }
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "quality backlog: rename local bindings"
+    )]
     pub fn next(
         &mut self,
         s: &Settings,

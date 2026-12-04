@@ -134,6 +134,10 @@ fn check_info(events: &[info::Event]) {
     }
     assert_eq!(mask, 127);
 }
+#[expect(
+    clippy::similar_names,
+    reason = "quality backlog: distinguish local bindings"
+)]
 pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
     if mode.starts_with("color-repr-") {
         return representation::run(mode);

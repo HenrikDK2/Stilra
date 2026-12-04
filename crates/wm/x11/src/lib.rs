@@ -49,6 +49,10 @@ pub struct Setup {
     pub screens: Vec<Screen>,
 }
 impl Setup {
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "quality backlog: rename local bindings"
+    )]
     fn parse(b: &[u8]) -> io::Result<Self> {
         if b.len() < 40 || short(b, 2) != 11 {
             return Err(bad());
