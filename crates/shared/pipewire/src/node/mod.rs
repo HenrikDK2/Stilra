@@ -44,6 +44,7 @@ mod format;
 mod graph;
 mod handshake;
 mod io;
+mod mix;
 mod params;
 mod send;
 mod serials;
@@ -54,8 +55,9 @@ pub use buffers::{BufferLayout, MAX_BUFFERS, MAX_PLANES, MetaArea};
 pub use config::{Config, DRM_FORMAT_MOD_LINEAR, MAX_DIMENSION, MAX_MODIFIERS, VideoFormat};
 pub use cycle::CycleOutcome;
 pub use event::{BufferRequest, Event, MemoryKind, NegotiatedFormat};
-pub use graph::{MAX_EXTRA_VIEWERS, MAX_PEERS};
+pub use graph::MAX_PEERS;
 pub use io::{FdToken, Memory, Outbox, Plane};
+pub use mix::MAX_EXTRA_VIEWERS;
 
 use crate::activation::Driver;
 use crate::protocol::Encoder;
