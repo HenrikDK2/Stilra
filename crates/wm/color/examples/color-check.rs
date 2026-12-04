@@ -28,6 +28,7 @@ fn timed(frame: &[u32], out: &mut [u32], convert: impl Fn(&[u32], &mut [u32])) -
 fn main() -> ExitCode {
     let s = ColorDescription::default();
     let pq = ColorDescription {
+        mastering: None,
         primaries: Primaries::Bt2020,
         transfer: Transfer::Pq,
         luminance: Luminance {

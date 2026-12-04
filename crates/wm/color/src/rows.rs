@@ -13,6 +13,7 @@ use crate::{Rgb, Transfer, Transform, apply};
 #[derive(Clone, Copy)]
 pub enum Input {
     Xrgb,
+    /// Blend mixed SDR/HDR layers by coverage in destination-linear light before encoding.
     ArgbOver(Rgb),
 }
 

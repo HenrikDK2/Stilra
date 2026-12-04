@@ -6,7 +6,9 @@
 mod description;
 mod matrix;
 mod rows;
-pub use description::{ColorDescription, Luminance, Options, Primaries, Transfer};
+pub use description::{
+    ColorDescription, Luminance, MasteringDisplay, Options, Primaries, Transfer,
+};
 use matrix::{ID, Matrix, apply, basis, conversion, dot};
 pub use rows::{Input, Rows, SdrPqRows, dither8};
 pub type Rgb = [f32; 3];
@@ -177,14 +179,18 @@ impl Transform {
         }
         let s = Curve::new(src);
         let d = Curve::new(dst);
+        let mastering = src
+            .mastering
+            .filter(|m| m.max.is_finite() && m.min >= 0. && m.min < m.max && m.max <= 10000.);
+        let source_black = mastering.map_or(src.luminance.min, |m| m.min);
         let peak = src
             .luminance
             .max_cll
-            .filter(|v| v.is_finite() && *v > src.luminance.min)
-            .unwrap_or(s.peak)
+            .filter(|v| v.is_finite() && *v > source_black)
+            .unwrap_or_else(|| mastering.map_or(s.peak, |m| m.max))
             .min(10000.);
-        let tone = (peak > d.peak).then(|| {
-            let black = pq_encode(src.luminance.min);
+        let tone = (src != dst && peak > d.peak).then(|| {
+            let black = pq_encode(source_black.min(d.peak));
             let span = pq_encode(peak) - black;
             let maximum = (pq_encode(d.peak) - black) / span;
             Eetf {
