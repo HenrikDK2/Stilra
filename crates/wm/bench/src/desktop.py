@@ -26,7 +26,6 @@ def events(s):
 def measure(binary, quick):
     os.environ["WM_BENCH_EXE"] = str(binary)
     os.environ["WM_BENCH_COMPOSE"] = "1"
-    result = []
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "config"
         os.environ["WM_BENCH_CONFIG"] = str(path)
@@ -40,9 +39,8 @@ def measure(binary, quick):
                         for operation, samples in values.items():
                             if not samples or min(samples) < 0:
                                 raise ValueError(f"invalid samples: {operation}")
-                            result.append(dict(operation=operation, size=size, effects=effects,
-                                               run=run, **stats(samples)))
-    return result
+                            yield dict(operation=operation, size=size, effects=effects,
+                                       run=run, **stats(samples))
 
 
 @scenario

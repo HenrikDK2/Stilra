@@ -34,7 +34,7 @@ def report(quick, out):
     release = Path(metadata["target_directory"]) / "release"
     snapshot = out / "release"
     snapshot.mkdir()
-    for name in ("wm", "wm-bench"):
+    for name in ("wm", "wm-bench", "wallpaper"):
         shutil.copy2(release / name, snapshot / name)
     exe = snapshot / "wm-bench"
 
@@ -64,6 +64,12 @@ def report(quick, out):
                 )
     for geometry in ("1920x1080","5120x1440"):
         runs.append((f"drag {geometry}",run("latency","--scenario","drag","--size",geometry,"--iterations",str(32 if quick else 1000))))
+    desktop_tools = Path("crates/wm/bench/src")
+    with (out / "desktop.jsonl").open("w+") as stream:
+        sp.run([sys.executable, desktop_tools / "desktop_report.py", exe,
+                *(["--quick"] if quick else [])], stdout=stream, check=True)
+        stream.seek(0)
+        desktop = [json.loads(line) for line in stream]
     today = datetime.date.today()
     host = hashlib.sha256(socket.gethostname().encode()).hexdigest()[:8]
     try:
@@ -169,17 +175,20 @@ def report(quick, out):
     dest.parent.mkdir(exist_ok=True)
     binaries = {
         name: hashlib.sha256((snapshot / name).read_bytes()).hexdigest()
-        for name in ("wm", "wm-bench")
+        for name in ("wm", "wm-bench", "wallpaper")
     }
     machine = dest.with_suffix(".json")
     tmp = dest.with_suffix(".tmp")
     tmp.write_text(
         json.dumps(
-            dict(binaries_sha256=binaries, resources=res, latency=dict(runs)), indent=2
+            dict(binaries_sha256=binaries, resources=res, latency=dict(runs), desktop=desktop), indent=2
         )
         + "\n"
     )
     tmp.replace(machine)
+    ranking = dest.with_name(dest.stem + "-ranking.md")
+    sp.run([sys.executable, desktop_tools / "cost_ranking.py", machine, "--output", ranking], check=True)
+    sections.append(f"[Desktop operation percentiles, weighted costs and p99 spread]({ranking.name})")
     sections.append(
         f"[Machine-readable results and measured binary hashes]({machine.name})"
     )
