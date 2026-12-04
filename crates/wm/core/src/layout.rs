@@ -2,7 +2,7 @@
 
 mod rect;
 
-pub use rect::{BORDER, Rect};
+pub use rect::{BORDER, Rect, Remainder};
 
 /// Smallest tile size in pixels that gaps may not squeeze below.
 const MIN_TILE: i32 = 5;
