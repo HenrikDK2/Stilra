@@ -18,6 +18,7 @@ use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_ba
 struct Surface {
     surface: wl_surface::WlSurface,
     buffer: wl_buffer::WlBuffer,
+    size: (i32, i32),
     started: bool,
     animate: bool,
     until_progress: Option<u32>,
@@ -26,7 +27,7 @@ struct Surface {
 impl Surface {
     fn frame(&self, q: &QueueHandle<Self>) {
         self.surface.attach(Some(&self.buffer), 0, 0);
-        self.surface.damage(0, 0, 320, 240);
+        self.surface.damage(0, 0, self.size.0, self.size.1);
         if self.animate {
             self.surface.frame(q, ());
         }
@@ -143,19 +144,25 @@ pub(super) fn run() -> Result<()> {
         .write(true)
         .open(&path)?;
     fs::remove_file(path)?;
-    file.set_len(320 * 240 * 4)?;
-    let pool = shm.create_pool(file.as_fd(), 320 * 240 * 4, q, ());
-    let buffer = pool.create_buffer(0, 320, 240, 320 * 4, wl_shm::Format::Xrgb8888, q, ());
+    let size = env::var("WM_BENCH_SIZE").unwrap_or_else(|_| "320x240".into());
+    let (w, h) = size.split_once('x').ok_or("invalid size")?;
+    let (w, h) = (w.parse::<i32>()?, h.parse::<i32>()?);
+    if !(1..=8192).contains(&w) || !(1..=8192).contains(&h) {
+        return Err("invalid size".into());
+    }
+    let bytes = w * h * 4;
+    file.set_len(bytes as u64)?;
+    let pool = shm.create_pool(file.as_fd(), bytes, q, ());
+    let buffer = pool.create_buffer(0, w, h, w * 4, wl_shm::Format::Xrgb8888, q, ());
     let surface = comp.create_surface(q, ());
     let x = base.get_xdg_surface(&surface, q, ());
-    let top = x.get_toplevel(q, ());
-    top.set_min_size(320, 240);
-    top.set_max_size(320, 240);
+    x.get_toplevel(q, ());
     surface.commit();
     io::stdout().flush()?;
     let mut state = Surface {
         surface,
         buffer,
+        size: (w, h),
         started: false,
         animate: matches!(
             env::args().nth(2).as_deref(),

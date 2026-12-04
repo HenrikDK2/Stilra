@@ -149,7 +149,7 @@ class Session:
         ):
             self.env.pop(k, None)
         self.env.update(
-            XDG_RUNTIME_DIR=str(path), WAYLAND_DISPLAY="wm-bench", SHELL="/bin/sh"
+            WM_BENCH_SIZE=SIZE,XDG_RUNTIME_DIR=str(path), WAYLAND_DISPLAY="wm-bench", SHELL="/bin/sh"
         )
         for name in (
             "XDG_CONFIG_HOME",
@@ -423,6 +423,7 @@ def table(result):
 
 
 def main():
+    global SIZE
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="command", required=True)
     latency_parser = sub.add_parser("latency")
@@ -433,7 +434,10 @@ def main():
     latency_parser.add_argument("--load", action="store_true")
     for p in (sub.add_parser("resources"), latency_parser):
         p.add_argument("--output", type=Path)
+        p.add_argument("--size",default=SIZE)
     args = parser.parse_args()
+    SIZE=args.size
+    if not re.fullmatch(r"[1-9]\d*x[1-9]\d*", SIZE) or not all(5<=int(v)<=8192 for v in SIZE.split("x")):parser.error("invalid output size")
     if args.command == "latency":
         if args.iterations < 1:
             parser.error("iterations must be positive")

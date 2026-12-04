@@ -10,11 +10,13 @@ Tool: [wm-bench](../../crates/wm/bench/).
 - Output: Markdown report + JSON (all timed runs, resource counters, SHA-256 of measured binaries). Same mode, host and day overwrites.
 - Needs Linux procfs, Python 3, foot (dev shell). Each command uses a fresh 0700 runtime dir and private socket, removed at exit.
 
+Default output: 1920x1080. Override with `WM_BENCH_SIZE=5120x1440 just bench` or `wm-bench latency --size 5120x1440 ...`. Load uses two spin workers and one immutable output-sized shm buffer damaged in full on each 120 Hz callback.
+
 ## Scenarios
 
 - Focus: alternate Super+Right / Super+Left between two shm windows; paced by focus acknowledgements.
 - Launch: Super+Return from one shm window; wait for its keyboard leave; Super+D closes foot before the next iteration.
-- Load: two CPU spin processes + one 320x240 shm window committing full damage every frame callback; starts before four warm-up iterations.
+- Load: two CPU spin processes + one output-sized shm window committing full damage every frame callback; starts before four warm-up iterations.
 - Latency comes from wm's trace `frame` events.
 
 ## Method

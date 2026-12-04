@@ -26,6 +26,7 @@ def grid(columns, rows):
 
 
 def report(quick, out):
+    size=os.environ.get("WM_BENCH_SIZE","1920x1080")
     sp.run(["cargo", "build", "--locked", "--release"], check=True)
     metadata = json.loads(
         command("cargo", "metadata", "--format-version", "1", "--no-deps")
@@ -42,7 +43,7 @@ def report(quick, out):
         sp.run(
             [exe, *args, "--output", path],
             check=True,
-            env=dict(os.environ, WM_BENCH_SIZE="800x600"),
+            env=dict(os.environ, WM_BENCH_SIZE=size),
         )
         return json.loads(path.read_text())
 
@@ -85,9 +86,9 @@ def report(quick, out):
     sections = [
         f"# wm Phase 1 {'quick check' if quick else 'baseline'} · {today} · {host}",
         "**SOFTWARE TIMING PROXIES exclude keyboard hardware, the kernel input path, scanout and panel response.**",
-        f"{field('/proc/cpuinfo', 'model name')} · {len(topology)} physical cores · {len(os.sched_getaffinity(0))} available logical CPUs · {field('/proc/meminfo', 'MemTotal')} RAM  \nLinux {platform.release()} · governor {gov.read_text().strip() if gov.exists() else 'unavailable'} · headless software renderer, 800×600 · refresh N/A  \n{rev} · {command('rustc', '--version')}",
+        f"{field('/proc/cpuinfo', 'model name')} · {len(topology)} physical cores · {len(os.sched_getaffinity(0))} available logical CPUs · {field('/proc/meminfo', 'MemTotal')} RAM  \nLinux {platform.release()} · governor {gov.read_text().strip() if gov.exists() else 'unavailable'} · headless software renderer, {size} · 120 Hz callback pacing  \n{rev} · {command('rustc', '--version')}",
         "## Latency",
-        "Nearest-rank percentiles. All times in µs. Four warm-up iterations. Keyboard enter/leave events pace injections. Load adds two CPU spin workers and one immutable 320×240 XRGB8888 shm surface damaged in full on each frame callback. No disk writer. Launch uses foot with an idle cat child. Intervals end before cleanup shortcuts.",
+        "Nearest-rank percentiles. All times in µs. Four warm-up iterations. Keyboard enter/leave events pace injections. Load adds two CPU spin workers and one immutable output-sized XRGB8888 shm surface damaged in full on each frame callback. No disk writer. Launch uses foot with an idle cat child. Intervals end before cleanup shortcuts.",
         grid(
             ["Run", "Metric", "n", "min", "p50", "p95", "p99", "max"],
             [
@@ -161,7 +162,7 @@ def report(quick, out):
         ),
         grid(["Release artifact", "Bytes"], res["artifact_bytes"].items()),
     ]
-    dest = Path("docs/benchmarks") / f"{today}-{host}{'-quick' if quick else ''}.md"
+    dest = Path("docs/benchmarks") / f"{today}-{host}-{size}{'-quick' if quick else ''}.md"
     dest.parent.mkdir(exist_ok=True)
     binaries = {
         name: hashlib.sha256((snapshot / name).read_bytes()).hexdigest()
