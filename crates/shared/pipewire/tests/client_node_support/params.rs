@@ -36,7 +36,12 @@ pub fn port_update(sent: &[Sent]) -> (Vec<Object<'_>>, Vec<(u32, u32)>) {
 
     let mut info = fields.next_struct().unwrap();
     info.next_long().unwrap();
-    assert_eq!(info.next_long(), Ok(port_flag::CAN_ALLOC_BUFFERS as i64));
+    let port_flags = port_flag::CAN_ALLOC_BUFFERS | port_flag::LIVE;
+    assert_eq!(
+        port_flags, 0b10_0100,
+        "SPA_PORT_FLAG_CAN_ALLOC_BUFFERS | LIVE"
+    );
+    assert_eq!(info.next_long(), Ok(port_flags as i64));
     info.next_int().unwrap();
     info.next_int().unwrap();
     info.next_dict().unwrap();
