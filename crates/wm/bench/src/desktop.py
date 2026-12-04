@@ -222,34 +222,39 @@ def autostart(n):
     return {"Autostart": samples[WARMUP:]}
 
 
-def commit_frames(n, hdr=False, pq=False):
+def commit_frames(n, hdr=False, pq=False, measure_cpu=False):
     with session(trace=n + WARMUP, hdr=hdr) as s:
-        command = [s.bench.parent / "examples/flow-client", "color-patch-bench"] if pq else [
-            s.bench, "surface", "commits",
-        ]
+        if pq:
+            helper = os.environ.get("WM_BENCH_FLOW_CLIENT", s.bench.parent / "examples/flow-client")
+            command = [helper, "color-patch-bench"]
+        else:
+            command = [s.bench, "surface", "commits"]
         client = s.process(command, stdout=sp.PIPE)
         starts = []
         while len(starts) < n + WARMUP + 1:
             line = receive(client)
             if line.startswith("commit "):
                 starts.append(int(line.split()[1]))
+                if measure_cpu and len(starts) == WARMUP + 1:
+                    before = bench.cpu_time(s.wm.pid)
+        cpu = (bench.cpu_time(s.wm.pid) - before) / n if measure_cpu else None
         trace = list(events(s))
-    return frames(trace, starts[:-1], end=starts[-1])
+    return frames(trace, starts[:-1], end=starts[-1]), cpu
 
 
 @scenario
 def client_frames(n):
-    return {"Client commit/frame": commit_frames(n)}
+    return {"Client commit/frame": commit_frames(n)[0]}
 
 
 @hdr_scenario
 def client_frames_hdr_sdr(n):
-    return {"Client commit/frame": commit_frames(n, hdr=True)}
+    return {"Client commit/frame": commit_frames(n, hdr=True)[0]}
 
 
 @hdr_scenario
 def client_frames_hdr_pq(n):
-    return {"Client commit/frame (PQ)": commit_frames(n, hdr=True, pq=True)}
+    return {"Client commit/frame (PQ)": commit_frames(n, hdr=True, pq=True)[0]}
 
 
 @scenario

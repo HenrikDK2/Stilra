@@ -20,6 +20,10 @@ Default output: 1920x1080. Override with `WM_BENCH_SIZE=5120x1440 just bench` or
 - Held pointer grabs move an output-sized stock window, drag a half-sized floating client over a tiled client, or resize that floating client with its right edge inside the output.
 - Latency comes from wm's trace `frame` events.
 
+- A/B: `nix develop -c scripts/bench-ab REV_A REV_B client-commit -n 5 --size 5120x1440`. Accepts release directories or `wm` paths too. Both sides share `--helper`, the `wm-bench` beside A, or a fresh helper build.
+- Scenarios: `client-commit`, `client-commit-hdr-sdr`, `client-commit-hdr-pq`, `focus`, `launch`, `drag`, `drag-over-tile` and `resize-visible-edge`. Use `--help` for options.
+- Pairs alternate A/B and B/A. The report shows medians of run p50, run p99 and run CPU/frame, plus the range of run p99 values.
+
 ## Method
 
 - Join: half-open send-to-cutoff intervals; setup, warm-up, cleanup excluded.

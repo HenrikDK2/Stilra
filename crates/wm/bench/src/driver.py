@@ -83,7 +83,7 @@ def analyze(trace, trials, scenario):
     )
 
 
-def latency(scenario, n, load):
+def latency(scenario, n, load, measure_cpu=False):
     with session(trace=n+WARMUP) as s:
         if load:
             s.workers()
@@ -92,6 +92,7 @@ def latency(scenario, n, load):
         if other:
             receive(anchor, "leave")
         trials = []
+        cpu = 0
         for i in range(n + WARMUP):
             if other:
                 right = i % 2 == 0
@@ -99,6 +100,9 @@ def latency(scenario, n, load):
                 target, event = (anchor if right else other), "enter"
             else:
                 combo, key, target, event = "Super+Return", 28, anchor, "leave"
+            record_cpu = measure_cpu and i >= WARMUP
+            if record_cpu:
+                before = bench_session.cpu_time(s.wm.pid)
             sent = s.send(combo)
             try:
                 receive(target, event)
@@ -106,6 +110,8 @@ def latency(scenario, n, load):
             except TimeoutError:
                 timed_out = True
             end = CLOCK()
+            if record_cpu:
+                cpu += bench_session.cpu_time(s.wm.pid) - before
             if i >= WARMUP:
                 trials.append((sent, end, key, timed_out))
             if timed_out:
@@ -125,6 +131,7 @@ def latency(scenario, n, load):
             animated_surfaces=int(load),
             pacing="keyboard focus events",
             warmup=WARMUP,
+            **({"wm_cpu_ns_per_frame": cpu / n} if measure_cpu else {}),
             **result,
         )
 

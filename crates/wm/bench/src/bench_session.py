@@ -88,7 +88,7 @@ class Session:
         terminal.chmod(0o700)
         self.log = stack.enter_context((path / "log").open("w+"))
         args = [
-            self.bench.with_name("wm"),
+            self.env.get("WM_BENCH_WM", self.bench.with_name("wm")),
             "--backend",
             "headless",
             "--socket",
