@@ -8,7 +8,7 @@ build-dev:
 
 # Run workspace tests.
 [parallel]
-test: smoke workspace-tests
+test: smoke workspace-tests gpu-flow
 
 [private]
 workspace-tests: flow-tools
