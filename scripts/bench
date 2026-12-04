@@ -171,7 +171,7 @@ def report(quick, out):
         ),
         grid(["Release artifact", "Bytes"], res["artifact_bytes"].items()),
     ]
-    dest = Path("docs/benchmarks") / f"{today}-{host}-{size}{'-quick' if quick else ''}.md"
+    dest = Path("docs/benchmarks") / f"{today}-{host}-{size}-desktop{'-quick' if quick else ''}.md"
     dest.parent.mkdir(exist_ok=True)
     binaries = {
         name: hashlib.sha256((snapshot / name).read_bytes()).hexdigest()
@@ -186,8 +186,9 @@ def report(quick, out):
         + "\n"
     )
     tmp.replace(machine)
-    ranking = dest.with_name(dest.stem + "-ranking.md")
-    sp.run([sys.executable, desktop_tools / "cost_ranking.py", machine, "--output", ranking], check=True)
+    ranking = dest.with_name(dest.stem + "-ranking.md" if quick else "cost-ranking.md")
+    sp.run([sys.executable, desktop_tools / "cost_ranking.py", machine, "--output", ranking,
+            "--label", os.environ.get("WM_BENCH_LABEL", "Desktop benchmark")], check=True)
     sections.append(f"[Desktop operation percentiles, weighted costs and p99 spread]({ranking.name})")
     sections.append(
         f"[Machine-readable results and measured binary hashes]({machine.name})"
