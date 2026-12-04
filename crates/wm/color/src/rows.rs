@@ -5,6 +5,7 @@
 //! codes across ST 2084); rounding can change the output by one code.
 //! HLG's OOTF, tone mapping and chroma compression couple RGB components.
 //! Baking those operations into a single lookup requires a 3D LUT.
+use crate::spans::convert_spans;
 use crate::{Rgb, Transfer, Transform, apply};
 
 /// ARGB channels are premultiplied in signal space. The opaque backdrop is
@@ -165,28 +166,35 @@ impl Rows<'_> {
     }
     pub fn xrgb2101010(&self, src: &[u32], dst: &mut [u32], input: Input) {
         assert_eq!(src.len(), dst.len());
-        let done = match (self.kernel, &self.tone) {
-            (Some(f), Some(tone)) => f(
-                src,
-                dst,
-                (
-                    &self.decode,
-                    &self.straight_decode,
-                    &tone.values,
-                    &self.encode.values,
-                ),
-                self.t.dst.y,
-                self.t.dst.peak,
-                match input {
-                    Input::Xrgb => None,
-                    Input::ArgbOver(back) => Some(back),
-                },
-            ),
-            _ => 0,
-        };
-        for (&p, d) in src[done..].iter().zip(&mut dst[done..]) {
-            *d = pack(self.pixel(p, input).map(|v| (v * 1023.).round() as u32));
-        }
+        convert_spans(
+            src,
+            dst,
+            |p| pack(self.pixel(p, input).map(|v| (v * 1023.).round() as u32)),
+            |src, dst| {
+                let done = match (self.kernel, &self.tone) {
+                    (Some(f), Some(tone)) => f(
+                        src,
+                        dst,
+                        (
+                            &self.decode,
+                            &self.straight_decode,
+                            &tone.values,
+                            &self.encode.values,
+                        ),
+                        self.t.dst.y,
+                        self.t.dst.peak,
+                        match input {
+                            Input::Xrgb => None,
+                            Input::ArgbOver(back) => Some(back),
+                        },
+                    ),
+                    _ => 0,
+                };
+                for (&p, d) in src[done..].iter().zip(&mut dst[done..]) {
+                    *d = pack(self.pixel(p, input).map(|v| (v * 1023.).round() as u32));
+                }
+            },
+        );
     }
     pub fn rgb16(&self, src: &[u32], dst: &mut [[u16; 3]], input: Input) {
         assert_eq!(src.len(), dst.len());
@@ -211,12 +219,19 @@ impl SdrPqRows {
     }
     pub fn xrgb2101010(&self, src: &[u32], dst: &mut [u32]) {
         assert_eq!(src.len(), dst.len());
-        let done = self
-            .kernel
-            .map_or(0, |f| f(src, dst, &self.decode, &self.matrix, &self.codes));
-        for (&p, d) in src[done..].iter().zip(&mut dst[done..]) {
-            *d = self.packed(p);
-        }
+        convert_spans(
+            src,
+            dst,
+            |p| self.packed(p),
+            |src, dst| {
+                let done = self
+                    .kernel
+                    .map_or(0, |f| f(src, dst, &self.decode, &self.matrix, &self.codes));
+                for (&p, d) in src[done..].iter().zip(&mut dst[done..]) {
+                    *d = self.packed(p);
+                }
+            },
+        );
     }
     fn packed(&self, p: u32) -> u32 {
         let [r, g, b] = channels(p);

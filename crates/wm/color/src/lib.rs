@@ -6,6 +6,7 @@
 mod description;
 mod matrix;
 mod rows;
+mod spans;
 pub use description::{
     ColorDescription, Luminance, MasteringDisplay, Options, Primaries, Transfer,
 };
