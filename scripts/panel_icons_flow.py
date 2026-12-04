@@ -11,9 +11,9 @@ from session_io import dump_frame
 
 SIZE = "320x1000"
 WIDTH = 320
-RED, GREEN, BLUE, YELLOW = "ff0000", "00ff00", "0000ff", "ffff00"
+RED, GREEN, BLUE, YELLOW, CYAN = "ff0000", "00ff00", "0000ff", "ffff00", "00ffff"
 # Dock order: icon-less app first, so the last queued load always changes pixels.
-DOCK = ("missing-app", "svg-app", "inherited-app", "desktop-app")
+DOCK = ("missing-app", "svg-app", "inherited-app", "desktop-app", "wmclass-app")
 # Widget centers: rail margin 8, tile 44 px at 227 + 52 per entry.
 CENTER_X = 8 + 14 + 22
 
@@ -72,10 +72,16 @@ def fixture(root):
     (base / "48x48/apps/shared-icon.png").write_bytes(png(GREEN, 48))
     plain = theme(root, "Plain", {"32x32/apps": ("Fixed", 32)})
     (plain / "32x32/apps/svg-app.png").write_bytes(png(YELLOW, 32))
+    (base / "48x48/apps/class-icon.png").write_bytes(png(CYAN, 48))
     applications = root / "applications"
     applications.mkdir()
     (applications / "desktop-app.desktop").write_text(
         "[Desktop Entry]\nName=Desktop\nName[de]=Anwendung\nIcon=shared-icon\nType=Application\n"
+    )
+    # File name does not match the app ID; StartupWMClass does.
+    (applications / "org.example.Unrelated.desktop").write_text(
+        "[Desktop Entry]\nName=Class\nIcon=class-icon\n"
+        "StartupWMClass=wmclass-app\nType=Application\n"
     )
 
 
@@ -130,8 +136,10 @@ def panel_icons():
         assert sample(frame, 2) == BLUE, sample(frame, 2)
         # desktop file Icon=, found only in hicolor at another size.
         assert sample(frame, 3) == GREEN, sample(frame, 3)
+        # Desktop file found through StartupWMClass, not its file name.
+        assert sample(frame, 4) == CYAN, sample(frame, 4)
         # No icon anywhere: the generic glyph, not a theme color.
-        assert sample(frame, 0) not in (RED, GREEN, BLUE, YELLOW)
+        assert sample(frame, 0) not in (RED, GREEN, BLUE, YELLOW, CYAN)
 
         # Config override switches theme and redraws without restarting the panel.
         path.write_text(config("    icon-theme = Plain\n", font))

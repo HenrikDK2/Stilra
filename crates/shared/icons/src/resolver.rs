@@ -1,13 +1,13 @@
 //! Application ID to raster: desktop entry, theme chain, file search, decode.
 
 use super::{
-    desktop::Applications,
     dirs, load,
     load::Raster,
     lookup,
     theme::{self, Theme},
 };
 
+use shared_desktop::Applications;
 use std::path::{Path, PathBuf};
 
 /// Everything read from disk once, when the first icon is wanted.
@@ -24,7 +24,7 @@ impl Resolver {
 
         Self {
             chain: theme::chain(requested, &icon_dirs),
-            applications: Applications::scan(&dirs::application_dirs()),
+            applications: Applications::installed(),
             pixmaps: dirs::pixmap_dirs(),
         }
     }
