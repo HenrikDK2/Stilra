@@ -15,42 +15,53 @@ use std::{
 use wayland_server::{Display, ListeningSocket};
 use wm_sys::event::Poll;
 
-fn read_layouts(explicit: Option<PathBuf>) -> Result<Vec<wm_core::layout::Layout>, String> {
+fn read_config(
+    explicit: Option<PathBuf>,
+    modifier: u32,
+) -> Result<wm_core::config::Config, String> {
     let required = explicit.is_some();
     let path = explicit.or_else(|| {
         std::env::var_os("XDG_CONFIG_HOME")
             .filter(|p| !p.is_empty())
-            .map(|dir| PathBuf::from(dir).join("wm/layouts"))
+            .map(|dir| PathBuf::from(dir).join("wm/config"))
     });
     if let Some(path) = path {
-        match std::fs::read_to_string(&path) {
-            Ok(text) => {
-                return wm_core::layout::Layout::parse(&text)
+        match std::fs::read(&path) {
+            Ok(bytes) => {
+                let text = std::str::from_utf8(&bytes).map_err(|err| {
+                    let line = bytes[..err.valid_up_to()]
+                        .iter()
+                        .filter(|&&b| b == b'\n')
+                        .count()
+                        + 1;
+                    format!("{}:{line}: invalid UTF-8", path.display())
+                })?;
+                return wm_core::config::Config::parse(text, modifier)
                     .map_err(|why| format!("{}:{why}", path.display()));
             }
             Err(err) if !required && err.kind() == io::ErrorKind::NotFound => {}
             Err(err) => return Err(format!("{}: {err}", path.display())),
         }
     }
-    wm_core::layout::Layout::parse(wm_core::layout::BUILT_INS)
+    wm_core::config::Config::parse("", modifier)
 }
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut trace_events = 1 << 18;
     let mut refresh = 120u32;
     let mut name = None;
-    let mut layouts = None;
+    let mut config = None;
     let mut size = (1920, 1080);
     let mut path = None;
     let mut dump = None;
     let mut backend = "headless".to_string();
-    let mut terminal = std::env::var("WM_TERMINAL").unwrap_or_else(|_| "foot".into());
-    let mut launcher = std::env::var("WM_LAUNCHER").unwrap_or_else(|_| "lookapp".into());
+    let mut terminal = std::env::var("WM_TERMINAL").ok();
+    let mut launcher = std::env::var("WM_LAUNCHER").ok();
     let mut modifier = wm_core::keymap::SUPER;
     let mut args = std::env::args().skip(1);
     while let Some(k) = args.next() {
         let v = args.next().ok_or("missing option value")?;
         match k.as_str() {
-            "--layouts" => layouts = Some(PathBuf::from(v)),
+            "--config" => config = Some(PathBuf::from(v)),
             "--trace-events" => trace_events = v.parse()?,
             "--refresh" => {
                 refresh = v.parse()?;
@@ -73,8 +84,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             "--trace" => path = Some(PathBuf::from(v)),
             "--dump" => dump = Some(PathBuf::from(v)),
-            "--terminal" => terminal = v,
-            "--launcher" => launcher = v,
+            "--terminal" => terminal = Some(v),
+            "--launcher" => launcher = Some(v),
             "--mod" => {
                 modifier = match v.as_str() {
                     "alt" => wm_core::keymap::ALT,
@@ -89,7 +100,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if backend != "headless" && backend != "nested" {
         return Err("backend unavailable".into());
     }
-    let layouts = read_layouts(layouts)?;
+    let config = read_config(config, modifier)?;
     let socket = if let Some(n) = name {
         ListeningSocket::bind(n)?
     } else {
@@ -111,6 +122,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if backend == "headless" {
         handlers::virtual_pointer::register(&handle);
     }
+    let terminal = terminal
+        .or(config.terminal)
+        .unwrap_or_else(|| "foot".into());
+    let launcher = launcher
+        .or(config.launcher)
+        .unwrap_or_else(|| "lookapp".into());
     let programs = spawn::Programs::new(terminal, launcher, name.to_owned())?;
     let mut s = State::new(
         size.0,
@@ -118,8 +135,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         programs,
         trace::Trace::new(path, trace_events)?,
         modifier,
-        layouts,
+        config.layouts,
     )?;
+    s.keys = config.keys;
     let poll = Poll::new()?;
     poll.watch(socket.as_fd(), 1)?;
     poll.watch(d.as_fd(), 2)?;

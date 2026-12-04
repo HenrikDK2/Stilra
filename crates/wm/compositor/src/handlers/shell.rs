@@ -205,8 +205,11 @@ requests!(
     |s, _obj, req, surface, init| {
         match req {
             xdg_surface::Request::GetToplevel { id } => {
-                let top = init.init(id, ());
+                let top = init.init(id, surface.clone());
                 if let Some(surf) = s.prepare(surface) {
+                    surf.app_id = None;
+                    surf.title.clear();
+                    surf.pass_combos.clear();
                     surf.top = Some(top)
                 } else {
                     top.post_error(0u32, "missing surface")
@@ -296,4 +299,33 @@ requests!(
         }
     }
 );
-requests!(xdg_toplevel::XdgToplevel);
+requests!(
+    xdg_toplevel::XdgToplevel,
+    wl_surface::WlSurface,
+    |s, _obj, req, surface, _init| {
+        let Some(top) = s
+            .surfaces
+            .iter_mut()
+            .find(|w| w.obj == *surface && w.top.as_ref() == Some(_obj))
+        else {
+            return;
+        };
+        match req {
+            xdg_toplevel::Request::SetAppId { app_id } => {
+                top.pass_combos.clear();
+                top.pass_combos.extend(
+                    s.keys
+                        .pass
+                        .iter()
+                        .filter(|r| r.matches(&app_id))
+                        .map(|r| r.combo),
+                );
+                top.pass_combos.sort_unstable();
+                top.pass_combos.dedup();
+                top.app_id = Some(app_id);
+            }
+            xdg_toplevel::Request::SetTitle { title } => top.title = title,
+            _ => {}
+        }
+    }
+);

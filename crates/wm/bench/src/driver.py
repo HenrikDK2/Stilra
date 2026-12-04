@@ -174,6 +174,8 @@ class Session:
             "--terminal",
             terminal,
         ]
+        if config := self.env.get("WM_BENCH_CONFIG"):
+            args += ["--config", config]
         if trace:
             args += ["--trace", path / "trace","--trace-events",str(max(1<<18,trace*64))]
         start = CLOCK()

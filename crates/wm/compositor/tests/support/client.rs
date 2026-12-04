@@ -168,6 +168,12 @@ events!(wl_keyboard::WlKeyboard, |s, _o, e| {
                 eprintln!("entered")
             }
         }
+        wl_keyboard::Event::Modifiers { mods_depressed, .. } => eprintln!("mods {mods_depressed}"),
+        wl_keyboard::Event::Key {
+            key,
+            state: wayland_client::WEnum::Value(wl_keyboard::KeyState::Released),
+            ..
+        } => eprintln!("release {key}"),
         wl_keyboard::Event::Key {
             key,
             serial,
@@ -223,6 +229,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let base = g.bind::<xdg_wm_base::XdgWmBase, _, _>(q, 1..=1, ())?;
         let xdg = base.get_xdg_surface(&surface, q, ());
         let top = xdg.get_toplevel(q, ());
+        if let Some(app_id) = std::env::args().nth(3) {
+            top.set_app_id(app_id);
+        }
         role = Some((base, xdg, top));
     }
     surface.frame(q, ());

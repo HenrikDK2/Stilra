@@ -4,7 +4,7 @@ Minimal tiling Wayland compositor. Deferred: panels, widgets, themes, animations
 
 ## Behavior
 
-- Tiling per workspace using the workspace's current layout (see Layouts). No floating.
+- Tiling per workspace using the workspace's current layout (see Config). No floating.
 - New window: focused, takes slot 1. Close: focus the next.
 - Border 2 px: distinct color when focused, dim otherwise.
 - Focus: prefer perpendicular overlap and nearest facing edge in the arrow's direction; otherwise nearest center. No wraparound.
@@ -13,11 +13,28 @@ Minimal tiling Wayland compositor. Deferred: panels, widgets, themes, animations
 - Ten workspaces, one visible. Keys 1-9 -> 1-9, key 0 -> 10. Send does not follow.
 - Launcher is external and needs `zwlr_layer_shell_v1` (keyboard-interactive overlay), which wm implements.
 
-## Layouts
+## Config
 
 A layout is a row of columns with relative widths; windows stack vertically, equally split, inside a column. Layouts are data, never code.
 
-File: `--layouts <file>`, else `$XDG_CONFIG_HOME/wm/layouts`, else the built-ins below. One layout per line; `#` starts a comment. Parsed at startup in `wm/core`; an invalid line exits non-zero with file and line number.
+Read `--config <file>`, else `$XDG_CONFIG_HOME/wm/config`, else use built-in defaults. One directive per line. `#` starts a comment. Invalid directives report file, line and reason before socket creation.
+
+```
+bind <combo> <action> [args]
+unbind <combo>
+terminal <command...>
+launcher <command...>
+pass <combo> to <app-id-pattern> [exclusive]
+```
+
+- Bindings start with the defaults below. The last bind or unbind for a combo wins. Actions are `terminal`, `launcher`, `focus|move left|right|up|down`, `fullscreen`, `layout next|prev`, `workspace|send 1..10`, `close`, and `exit`.
+- Combos use case-insensitive US key names or `code<N>` (evdev 0..767), optionally prefixed by `Mod+`, `Super+`, `Alt+`, `Ctrl+`, or `Shift+`.
+- Command arguments split on whitespace. CLI overrides environment, then config, then built-in commands.
+- Pass rules match mapped toplevel app IDs on every workspace. Matching is case-sensitive, with optional `*` at either end. Each matching client's keyboards receive the press and release once.
+- A binding wins unless any rule for the combo is exclusive. Exclusive routing suppresses ordinary focused delivery even with no target. Other pass rules preserve focused delivery. Releases follow the press recipients through modifier and focus changes. Unmap releases held keys.
+- Deliberate protocol stretch: unfocused keyboards receive modifiers and key without enter or leave. Without a pass rule, only the focused client receives keys.
+
+Custom layouts replace the built-ins. With no layout directives, both built-ins apply.
 
 ```
 layout <name> <width>... [order=<col>,...] [overflow=<col>] [empty=collapse|keep]
@@ -35,7 +52,7 @@ Each workspace remembers its layout; the first layout in the file is the default
 
 ## Keybindings
 
-`Mod` = Super; `--mod alt` makes it Alt. Alt+F4 is fixed. Matching uses evdev keycodes and tracked modifiers.
+`Mod` = Super; `--mod alt` makes it Alt. The table lists defaults. Matching uses evdev keycodes and tracked modifiers.
 
 | Keys | Action |
 | --- | --- |
@@ -71,6 +88,7 @@ X11-only launchers (dmenu) need XWayland: deferred.
 | Event | Arg | When |
 | --- | --- | --- |
 | `key_in` | `<evdev keycode>:<0\|1>` | key read from backend |
+| `pass` | window id | key forwarded to an unfocused keyboard |
 | `action` | action name | dispatch finished (spawn: `exec` requested) |
 | `spawn` | child pid | child created |
 | `map` | window id | first buffer commit of a new toplevel |

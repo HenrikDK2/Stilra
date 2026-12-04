@@ -1,13 +1,83 @@
 use crate::{state::State, trace::Event};
 use std::{fs::File, os::fd::AsFd};
+use wayland_server::protocol::wl_surface::WlSurface;
 use wayland_server::{
     Resource,
     protocol::wl_keyboard::{KeyState, KeymapFormat, WlKeyboard},
 };
 use wm_core::{
     action::Action,
-    keymap::{self, ALT, SHIFT, SUPER},
+    config::Combo,
+    keymap::{ALT, SHIFT, SUPER},
 };
+
+#[derive(Copy, Clone, Default, PartialEq, Eq)]
+pub enum KeyRoute {
+    #[default]
+    Focus,
+    Binding,
+    Pass,
+}
+
+pub struct Keyboard {
+    pub object: WlKeyboard,
+    // Surface receiving each routed press. Allocated only for configured seats.
+    recipients: Option<Box<[u32; 768]>>,
+}
+impl Keyboard {
+    pub fn new(object: WlKeyboard, routing: bool) -> Self {
+        Self {
+            object,
+            recipients: routing.then(|| Box::new([0; 768])),
+        }
+    }
+    fn deliver(
+        &self,
+        id: u32,
+        focused: Option<&WlSurface>,
+        mods: [u32; 4],
+        serial: u32,
+        event: (u32, u32, KeyState),
+        trace: &mut crate::trace::Trace,
+    ) {
+        let (time, key, state) = event;
+        if !focused.is_some_and(|s| self.object.id().same_client_as(&s.id())) {
+            let [d, l, b, g] = mods;
+            self.object.modifiers(serial, d, l, b, g);
+            trace.push(Event::Number("pass", id.into()));
+        }
+        self.object.key(serial, time, key, state);
+    }
+}
+pub fn release_window(
+    keyboards: &mut [Keyboard],
+    id: u32,
+    serial: &mut u32,
+    mods: [u32; 4],
+    focused: Option<&WlSurface>,
+    trace: &mut crate::trace::Trace,
+) {
+    for k in keyboards {
+        if k.recipients.is_none() {
+            continue;
+        }
+        for key in 0..768 {
+            let slot = &mut k.recipients.as_mut().unwrap()[key];
+            if *slot == id {
+                *slot = 0;
+                *serial = serial.wrapping_add(1);
+                k.deliver(
+                    id,
+                    focused,
+                    mods,
+                    *serial,
+                    (0, key as u32, KeyState::Released),
+                    trace,
+                );
+            }
+        }
+    }
+}
 impl State {
     pub fn init_keyboard(&self, k: &WlKeyboard) {
         k.keymap(KeymapFormat::XkbV1, self.keymap.as_fd(), self.keymap_size);
@@ -30,7 +100,8 @@ impl State {
             return;
         }
         self.serial = self.serial.wrapping_add(1);
-        for k in &self.keyboards {
+        for keyboard in &self.keyboards {
+            let k = &keyboard.object;
             if let Some(old) = &self.focused
                 && old.is_alive()
                 && k.id().same_client_as(&old.id())
@@ -53,7 +124,8 @@ impl State {
     pub fn set_keymap(&mut self, file: File, size: u32) {
         self.keymap = file;
         self.keymap_size = size;
-        for k in &self.keyboards {
+        for keyboard in &self.keyboards {
+            let k = &keyboard.object;
             k.keymap(KeymapFormat::XkbV1, self.keymap.as_fd(), size)
         }
     }
@@ -64,7 +136,8 @@ impl State {
         self.mods = mods;
         self.serial = self.serial.wrapping_add(1);
         let [d, l, b, g] = mods;
-        for k in &self.keyboards {
+        for keyboard in &self.keyboards {
+            let k = &keyboard.object;
             if self
                 .focused
                 .as_ref()
@@ -75,9 +148,79 @@ impl State {
         }
     }
     pub fn reset_input(&mut self) {
+        if !self.keys.pass.is_empty() {
+            for i in 0..self.pressed.len() {
+                if self.routes[i] == KeyRoute::Pass {
+                    self.release_pass(0, i as u32);
+                }
+            }
+        }
         self.pressed.fill(false);
-        self.consumed.fill(false);
+        self.routes.fill(KeyRoute::Focus);
         self.modifiers([0; 4])
+    }
+    fn release_pass(&mut self, time: u32, key: u32) {
+        self.serial = self.serial.wrapping_add(1);
+        for k in &mut self.keyboards {
+            let id = std::mem::take(&mut k.recipients.as_mut().unwrap()[key as usize]);
+            if id != 0 {
+                k.deliver(
+                    id,
+                    self.focused.as_ref(),
+                    self.mods,
+                    self.serial,
+                    (time, key, KeyState::Released),
+                    &mut self.trace,
+                );
+            }
+        }
+    }
+    fn pass_press(&mut self, time: u32, combo: Combo, bound: bool) -> bool {
+        let mut matched = false;
+        let mut exclusive = false;
+        for rule in &self.keys.pass {
+            if rule.combo == combo {
+                matched = true;
+                exclusive |= rule.exclusive;
+            }
+        }
+        if !matched || (bound && !exclusive) {
+            return false;
+        }
+        self.serial = self.serial.wrapping_add(1);
+        for k in &mut self.keyboards {
+            let focused = self
+                .focused
+                .as_ref()
+                .filter(|s| k.object.id().same_client_as(&s.id()));
+            let target = self.surfaces.iter().find(|s| {
+                s.mapped
+                    && s.pass_combos.binary_search(&combo).is_ok()
+                    && k.object.id().same_client_as(&s.obj.id())
+            });
+            let id = target.map(|s| s.id).or_else(|| {
+                if exclusive {
+                    return None;
+                }
+                let f = focused?;
+                self.surfaces.iter().find(|s| s.obj == *f).map(|s| s.id)
+            });
+            if let Some(id) = id {
+                if focused.is_some() {
+                    self.grab_serial = Some(self.serial)
+                }
+                k.recipients.as_mut().unwrap()[combo.key as usize] = id;
+                k.deliver(
+                    id,
+                    self.focused.as_ref(),
+                    self.mods,
+                    self.serial,
+                    (time, combo.key, KeyState::Pressed),
+                    &mut self.trace,
+                );
+            }
+        }
+        true
     }
     pub fn key(&mut self, time: u32, key: u32, down: bool) {
         self.trace.push(Event::Key(key, down));
@@ -101,15 +244,36 @@ impl State {
             }
             self.modifiers(mods)
         }
-        if !down && std::mem::take(&mut self.consumed[i]) {
+        if !down {
+            match std::mem::take(&mut self.routes[i]) {
+                KeyRoute::Binding => return,
+                KeyRoute::Pass => {
+                    self.release_pass(time, key);
+                    return;
+                }
+                KeyRoute::Focus => {}
+            }
+        }
+        let combo = Combo {
+            modifiers: self.mods[0],
+            key,
+        };
+        let action = down
+            .then(|| self.keys.action(self.binding_mod, combo))
+            .flatten();
+        if down
+            && !self.keys.pass.is_empty()
+            && (self.routes[i] == KeyRoute::Pass || self.pass_press(time, combo, action.is_some()))
+        {
+            self.routes[i] = KeyRoute::Pass;
             return;
         }
         if down && key == 1 && self.dismiss_popup() {
-            self.consumed[i] = true;
+            self.routes[i] = KeyRoute::Binding;
             return;
         }
-        if down && let Some(action) = keymap::lookup(self.binding_mod, self.mods[0], key) {
-            self.consumed[i] = true;
+        if let Some(action) = action {
+            self.routes[i] = KeyRoute::Binding;
             match action {
                 Action::Terminal | Action::Launcher => {
                     if let Some(pid) = self.programs.launch(action == Action::Terminal) {
@@ -158,7 +322,8 @@ impl State {
         if down {
             self.grab_serial = Some(self.serial)
         }
-        for k in &self.keyboards {
+        for keyboard in &self.keyboards {
+            let k = &keyboard.object;
             if self
                 .focused
                 .as_ref()

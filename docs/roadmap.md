@@ -26,10 +26,8 @@ Phases 2-4 are in progress in parallel with 1: pure parts (`wm/color`, `wm/displ
 
 ## Phase 3: XWayland and global key pass-through
 
-- Wayland apps first (no XWayland needed):
-  - Config rules: `pass <combo> to <app-id>`; matching keys are delivered to that client without focus and are not consumed from the focused client unless `exclusive`.
-  - No rule, no delivery: unfocused clients never see keys by default.
-  - Then `xdg-desktop-portal` GlobalShortcuts over in-house D-Bus.
+- Implemented Wayland global keys: per-app pass rules, exclusive routing and default focus isolation (see [Config](phase1.md#config)).
+- Planned: `xdg-desktop-portal` GlobalShortcuts over in-house D-Bus.
 - XWayland:
   - Spawn `Xwayland` rootless on demand; in-house X11 wire client for the window-manager role (no `x11rb`): map/configure/focus, ICCCM/EWMH subset, clipboard bridge.
   - Same `pass` rules match X11 windows by class; option `xwayland-keys none | rules | all` (KDE-style legacy key visibility).

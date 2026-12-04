@@ -67,7 +67,7 @@ impl Layout {
         }
         Ok(layouts)
     }
-    fn parse_line(line: &str) -> Result<Self, String> {
+    pub(crate) fn parse_line(line: &str) -> Result<Self, String> {
         let mut words = line.split_whitespace();
         if words.next() != Some("layout") {
             return Err("expected 'layout'".into());
