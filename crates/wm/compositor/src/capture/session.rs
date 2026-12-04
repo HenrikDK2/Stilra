@@ -1,17 +1,11 @@
 use super::{
     damage::FrameDamage,
+    frame::Frame,
     target::{Kind, Refused, Target},
 };
 
-use std::{
-    os::fd::OwnedFd,
-    sync::atomic::{AtomicBool, Ordering},
-};
-
-use wayland_protocols::ext::image_copy_capture::v1::server::{
-    ext_image_copy_capture_frame_v1::{ExtImageCopyCaptureFrameV1, FailureReason},
-    ext_image_copy_capture_session_v1::ExtImageCopyCaptureSessionV1,
-};
+use std::os::fd::OwnedFd;
+use wayland_protocols::ext::image_copy_capture::v1::server::ext_image_copy_capture_session_v1::ExtImageCopyCaptureSessionV1;
 
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 use wm_core::layout::Rect;
@@ -24,25 +18,18 @@ pub(crate) struct Slot {
     pub(crate) buffer: WlBuffer,
     pub(crate) target: Target,
     pub(crate) damage: FrameDamage,
+    /// Part of the output this buffer holds, in output pixels.
+    crop: Rect,
     /// Session frame sequence of the last write, for least-recently-used replacement.
     used: u64,
 }
 
-/// The session's single live `ext_image_copy_capture_frame_v1`.
-pub(crate) struct Frame {
-    pub(crate) object: ExtImageCopyCaptureFrameV1,
-    pub(crate) buffer: Option<WlBuffer>,
-    /// Client `damage_buffer` regions, copied in addition to compositor damage.
-    pub(crate) damage: FrameDamage,
-    pub(crate) captured: bool,
-    /// `capture-idle` already traced for this frame.
-    pub(crate) idle_traced: bool,
-}
-
-/// An output capture session over ext-image-copy-capture.
+/// An output capture session: an ext-image-copy-capture session, or the damage
+/// state a wlr-screencopy manager keeps across its frames.
 pub(crate) struct Session {
     pub(crate) id: u32,
-    pub(crate) object: ExtImageCopyCaptureSessionV1,
+    /// Absent for wlr-screencopy, which has no session object.
+    pub(crate) object: Option<ExtImageCopyCaptureSessionV1>,
     pub(crate) frame: Option<Frame>,
     pub(crate) slots: Vec<Slot>,
     /// Write fence of a busy dma-buf, watched on the main poll until it signals.
@@ -51,10 +38,12 @@ pub(crate) struct Session {
     pub(crate) seq: u64,
     /// Buffer kind last reported by `capture-format`.
     pub(crate) format: Option<Kind>,
+    /// The owner is gone; the session ends with its pending frame.
+    pub(crate) detached: bool,
 }
 
 impl Session {
-    pub(crate) fn new(id: u32, object: ExtImageCopyCaptureSessionV1) -> Self {
+    pub(crate) fn new(id: u32, object: Option<ExtImageCopyCaptureSessionV1>) -> Self {
         Self {
             id,
             object,
@@ -63,6 +52,7 @@ impl Session {
             fence: None,
             seq: 0,
             format: None,
+            detached: false,
         }
     }
 
@@ -73,20 +63,28 @@ impl Session {
         }
     }
 
-    /// Index of the slot for `buffer`, creating it with full damage on first use.
-    pub(crate) fn slot(&mut self, buffer: &WlBuffer, bounds: Rect) -> Result<usize, Refused> {
+    /// Index of the slot for `buffer` showing `crop`, creating it with full damage
+    /// on first use or when the crop changed.
+    pub(crate) fn slot(&mut self, buffer: &WlBuffer, crop: Rect) -> Result<usize, Refused> {
         self.slots.retain(|slot| slot.buffer.is_alive());
+        let held = self.slots.iter().position(|slot| slot.buffer == *buffer);
 
-        if let Some(index) = self.slots.iter().position(|slot| slot.buffer == *buffer) {
+        if let Some(index) = held.filter(|index| self.slots[*index].crop == crop) {
             return Ok(index);
         }
 
         let slot = Slot {
             buffer: buffer.clone(),
-            target: Target::new(buffer, bounds.w, bounds.h)?,
-            damage: FrameDamage::full(bounds),
+            target: Target::new(buffer, crop)?,
+            damage: FrameDamage::full(crop),
+            crop,
             used: self.seq,
         };
+
+        if let Some(index) = held {
+            self.slots[index] = slot;
+            return Ok(index);
+        }
 
         if self.slots.len() < SLOTS {
             self.slots.push(slot);
@@ -104,41 +102,5 @@ impl Session {
     pub(crate) fn mark_used(&mut self, index: usize) {
         self.slots[index].used = self.seq;
         self.slots[index].damage.clear();
-    }
-}
-
-/// User data of a frame object: its session and whether `ready` or `failed` was sent.
-pub(crate) struct FrameData {
-    pub(crate) session: u32,
-    finished: AtomicBool,
-    captured: AtomicBool,
-}
-
-impl FrameData {
-    pub(crate) fn new(session: u32) -> Self {
-        Self {
-            session,
-            finished: AtomicBool::new(false),
-            captured: AtomicBool::new(false),
-        }
-    }
-
-    /// Record a `capture` request; `true` if one was already sent.
-    pub(crate) fn mark_captured(&self) -> bool {
-        self.captured.swap(true, Ordering::Relaxed)
-    }
-}
-
-/// Mark the frame finished; `false` if `ready` or `failed` was already sent.
-pub(crate) fn mark_finished(frame: &ExtImageCopyCaptureFrameV1) -> bool {
-    frame
-        .data::<FrameData>()
-        .is_some_and(|data| !data.finished.swap(true, Ordering::Relaxed))
-}
-
-/// Send `failed` once; a frame gets exactly one `ready` or `failed`.
-pub(crate) fn fail_frame(frame: &ExtImageCopyCaptureFrameV1, reason: FailureReason) {
-    if mark_finished(frame) {
-        frame.failed(reason);
     }
 }

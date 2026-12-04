@@ -6,12 +6,14 @@
 mod copy;
 mod damage;
 mod flush;
+mod frame;
 mod session;
 mod target;
 mod trace;
 
 pub(crate) use damage::FrameDamage;
-pub(crate) use session::{Frame, FrameData, Session, fail_frame};
+pub(crate) use frame::{Frame, FrameData, FrameObject, fail_frame};
+pub(crate) use session::Session;
 pub(crate) use trace::{CaptureEvent, StopReason};
 
 use crate::render::Damage;
