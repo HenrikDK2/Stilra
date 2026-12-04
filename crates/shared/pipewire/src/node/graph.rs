@@ -1,0 +1,290 @@
+//! Memory blocks, activations, IO areas and port mixes
+//! (`client_node_transport`, `client_node_set_io`,
+//! `client_node_port_set_io`, `client_node_set_activation` and
+//! `client_node_port_set_mix_info` in
+//! `src/modules/module-client-node/remote-node.c`).
+
+use super::{ClientNode, Event, Memory, Outbox};
+use crate::abi::{activation, clock, io_buffers, io_type, position};
+use crate::activation::Activation;
+use crate::protocol::ID_INVALID;
+use crate::{Error, Result};
+
+/// Most peer activations (nodes this node drives) tracked at once.
+pub const MAX_PEERS: usize = 32;
+
+/// Most memory blocks the daemon may share at once.
+const MAX_MEMS: usize = 256;
+
+/// Most extra consumers remembered for [`Event::ExtraViewerGone`].
+const MAX_EXTRA_VIEWERS: usize = 8;
+
+/// A struct inside a mapped memory block.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Area {
+    pub mem_id: u32,
+    pub offset: usize,
+}
+
+/// An area as the daemon names it: block, offset and size.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct AreaRequest {
+    pub mem_id: u32,
+    pub offset: u32,
+    pub size: u32,
+}
+
+/// A node woken by this driver each cycle.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Peer {
+    pub node_id: u32,
+    pub activation: Area,
+}
+
+/// The one port mix that receives frames.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Mix {
+    pub mix_id: u32,
+    /// Its `spa_io_buffers`, once PortSetIo mapped it.
+    pub io: Option<Area>,
+}
+
+/// Shared-memory topology the daemon announced.
+#[derive(Clone, Debug, Default)]
+pub(super) struct Graph {
+    /// Mem ids from AddMem not yet removed.
+    mems: Vec<u32>,
+    /// Own `pw_node_activation` from Transport.
+    pub own: Option<Area>,
+    /// Node IO areas from SetIo; tracked for completeness, the driver
+    /// writes position and clock through the own activation.
+    pub position: Option<Area>,
+    pub clock: Option<Area>,
+    pub peers: Vec<Peer>,
+    pub mix: Option<Mix>,
+    /// Mix ids of refused extra consumers.
+    extras: Vec<u32>,
+}
+
+impl ClientNode {
+    /// Area of at least `min_size` bytes in a known block.
+    pub(super) fn checked_area(&self, request: AreaRequest, min_size: usize) -> Result<Area> {
+        if !self.graph.mems.contains(&request.mem_id) {
+            return Err(Error::Malformed("unknown mem id"));
+        }
+
+        if (request.size as usize) < min_size {
+            return Err(Error::Malformed("shared area too small"));
+        }
+
+        Ok(Area {
+            mem_id: request.mem_id,
+            offset: request.offset as usize,
+        })
+    }
+
+    pub(super) fn on_add_mem(
+        &mut self,
+        mem_id: u32,
+        mem_type: u32,
+        fd_index: usize,
+        flags: u32,
+    ) -> Result<()> {
+        if self.graph.mems.contains(&mem_id) {
+            return Err(Error::Malformed("duplicate mem id"));
+        }
+
+        if self.graph.mems.len() >= MAX_MEMS {
+            return Err(Error::TooLarge);
+        }
+
+        self.graph.mems.push(mem_id);
+        self.emit(Event::MapMemory {
+            mem_id,
+            mem_type,
+            fd_index,
+            flags,
+        });
+
+        Ok(())
+    }
+
+    pub(super) fn on_remove_mem(&mut self, mem_id: u32) {
+        let Some(index) = self.graph.mems.iter().position(|id| *id == mem_id) else {
+            return;
+        };
+
+        self.graph.mems.swap_remove(index);
+        self.emit(Event::UnmapMemory { mem_id });
+    }
+
+    /// Gates the own activation, announces the client version and
+    /// activates the node, as `client_node_transport` does.
+    pub(super) fn on_transport<M: Memory>(
+        &mut self,
+        read_fd_index: usize,
+        write_fd_index: usize,
+        area: Area,
+        memory: &mut M,
+        outbox: &mut Outbox,
+    ) -> Result<()> {
+        let region = memory
+            .region(area.mem_id)
+            .ok_or(Error::State("activation memory not mapped"))?;
+
+        let mut own = Activation::new(region, area.offset)?;
+        own.check_version()?;
+        own.set_client_version()?;
+
+        self.graph.own = Some(area);
+        self.emit(Event::Transport {
+            read_fd_index,
+            write_fd_index,
+        });
+
+        if self.want_active {
+            self.send_active(outbox)?;
+        }
+
+        Ok(())
+    }
+
+    /// Node Position and Clock areas; other ids are not used.
+    pub(super) fn on_set_io(&mut self, id: u32, request: AreaRequest) -> Result<()> {
+        let min_size = match id {
+            io_type::POSITION => position::SIZE,
+            io_type::CLOCK => clock::SIZE,
+            _ => return Ok(()),
+        };
+
+        let area = self.optional_area(request, min_size)?;
+
+        if id == io_type::POSITION {
+            self.graph.position = area;
+        } else {
+            self.graph.clock = area;
+        }
+
+        Ok(())
+    }
+
+    /// `spa_io_buffers` of the active mix. Areas of extra mixes are never
+    /// written, which is how they get no frames.
+    pub(super) fn on_port_set_io(
+        &mut self,
+        mix_id: u32,
+        id: u32,
+        request: AreaRequest,
+    ) -> Result<()> {
+        let active = self.graph.mix.is_some_and(|mix| mix.mix_id == mix_id);
+
+        if id != io_type::BUFFERS || !active {
+            return Ok(());
+        }
+
+        let area = self.optional_area(request, io_buffers::SIZE)?;
+
+        if let Some(mix) = &mut self.graph.mix {
+            mix.io = area;
+        }
+
+        Ok(())
+    }
+
+    /// Adds, replaces or (mem id [`ID_INVALID`]) removes a peer.
+    pub(super) fn on_set_activation<M: Memory>(
+        &mut self,
+        node_id: u32,
+        signal_fd_index: Option<usize>,
+        request: AreaRequest,
+        memory: &mut M,
+    ) -> Result<()> {
+        let existing = self
+            .graph
+            .peers
+            .iter()
+            .position(|peer| peer.node_id == node_id);
+
+        if request.mem_id == ID_INVALID {
+            if let Some(index) = existing {
+                self.graph.peers.swap_remove(index);
+                self.emit(Event::PeerRemoved { node_id });
+            }
+
+            return Ok(());
+        }
+
+        let signal_fd_index =
+            signal_fd_index.ok_or(Error::Malformed("peer activation without eventfd"))?;
+        let area = self.checked_area(request, activation::SIZE)?;
+
+        let region = memory
+            .region(area.mem_id)
+            .ok_or(Error::State("peer activation memory not mapped"))?;
+        Activation::new(region, area.offset)?.check_version()?;
+
+        let peer = Peer {
+            node_id,
+            activation: area,
+        };
+
+        match existing {
+            Some(index) => self.graph.peers[index] = peer,
+            None if self.graph.peers.len() >= MAX_PEERS => return Err(Error::TooLarge),
+            None => self.graph.peers.push(peer),
+        }
+
+        self.emit(Event::PeerAdded {
+            node_id,
+            signal_fd_index,
+        });
+
+        Ok(())
+    }
+
+    /// First mix gets frames; later ones are refused and reported.
+    pub(super) fn on_mix_info(&mut self, mix_id: u32, peer_id: u32) {
+        let is_active = self.graph.mix.is_some_and(|mix| mix.mix_id == mix_id);
+        let extra = self.graph.extras.iter().position(|id| *id == mix_id);
+
+        if peer_id == ID_INVALID {
+            if is_active {
+                self.graph.mix = None;
+            } else if let Some(index) = extra {
+                self.graph.extras.swap_remove(index);
+                self.emit(Event::ExtraViewerGone { mix_id });
+            }
+
+            return;
+        }
+
+        if self.graph.mix.is_none() {
+            self.graph.mix = Some(Mix { mix_id, io: None });
+            return;
+        }
+
+        if is_active || extra.is_some() {
+            return;
+        }
+
+        if self.graph.extras.len() < MAX_EXTRA_VIEWERS {
+            self.graph.extras.push(mix_id);
+        }
+
+        self.emit(Event::ExtraViewer { mix_id, peer_id });
+    }
+
+    /// `None` for mem id [`ID_INVALID`] (area cleared), else a checked area.
+    fn optional_area(&self, request: AreaRequest, min_size: usize) -> Result<Option<Area>> {
+        if request.mem_id == ID_INVALID {
+            return Ok(None);
+        }
+
+        self.checked_area(request, min_size).map(Some)
+    }
+
+    /// Mem ids announced and not removed.
+    pub(super) fn knows_mem(&self, mem_id: u32) -> bool {
+        self.graph.mems.contains(&mem_id)
+    }
+}

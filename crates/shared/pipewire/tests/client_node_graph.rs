@@ -1,0 +1,128 @@
+//! Transport, memory, peer activations and port mixes.
+
+mod client_node_support;
+
+use client_node_support::*;
+use shared_pipewire::Error;
+use shared_pipewire::abi::data_type;
+use shared_pipewire::node::Event;
+use shared_pipewire::protocol::ID_INVALID;
+use shared_pipewire::protocol::opcode::client_node_method;
+
+#[test]
+fn transport_gates_activation_and_sets_active() {
+    let mut harness = Harness::created(&config());
+    harness.feed(&add_mem(OWN_MEM)).unwrap();
+
+    let map = Event::MapMemory {
+        mem_id: OWN_MEM,
+        mem_type: data_type::MEM_FD,
+        fd_index: 0,
+        flags: 0b1011,
+    };
+
+    assert_eq!(harness.take_events(), [map]);
+    harness.memory.map(OWN_MEM, activation_block(4096, 1));
+    harness.feed(&transport(OWN_MEM, 0)).unwrap();
+
+    let transport_event = Event::Transport {
+        read_fd_index: 0,
+        write_fd_index: 1,
+    };
+
+    assert_eq!(harness.take_events(), [transport_event]);
+
+    let block = harness.memory.block(OWN_MEM);
+    assert_eq!(block[540..544], 1u32.to_le_bytes(), "client_version");
+
+    let sent = harness.take_sent();
+    assert_eq!(sent[0].header.opcode, client_node_method::SET_ACTIVE);
+    assert_eq!(sent[0].fields().next_bool(), Ok(true));
+
+    harness.node.set_active(false, &mut harness.outbox).unwrap();
+    assert_eq!(harness.take_sent()[0].fields().next_bool(), Ok(false));
+}
+
+#[test]
+fn activation_version_mismatch_fails_closed() {
+    let mut harness = Harness::created(&config());
+    harness.add_mem(OWN_MEM, activation_block(4096, 0));
+    let error = harness.feed(&transport(OWN_MEM, 0)).unwrap_err();
+
+    assert!(matches!(error, Error::VersionMismatch { found: 0, .. }));
+    assert!(harness.take_events().contains(&Event::Failed(error)));
+
+    let mut harness = Harness::transported(&config());
+    harness.add_mem(GRAPH_MEM, activation_block(GRAPH_SIZE, 2));
+    let peer = set_activation(50, GRAPH_MEM, 0, 2312);
+
+    assert!(matches!(
+        harness.feed(&peer),
+        Err(Error::VersionMismatch { found: 2, .. })
+    ));
+    assert!(harness.node.is_failed());
+}
+
+#[test]
+fn unmapped_or_unknown_memory_fails_closed() {
+    let mut harness = Harness::created(&config());
+    harness.feed(&add_mem(OWN_MEM)).unwrap();
+    assert!(matches!(
+        harness.feed(&transport(OWN_MEM, 0)),
+        Err(Error::State(_))
+    ));
+
+    let mut harness = Harness::created(&config());
+    assert_eq!(
+        harness.feed(&transport(9, 0)),
+        Err(Error::Malformed("unknown mem id"))
+    );
+}
+
+#[test]
+fn set_activation_adds_replaces_and_removes_peers() {
+    let mut harness = Harness::transported(&config());
+    harness.add_mem(GRAPH_MEM, activation_block(GRAPH_SIZE, 1));
+    harness.take_events();
+
+    harness
+        .feed(&set_activation(50, GRAPH_MEM, 0, 2312))
+        .unwrap();
+    let added = Event::PeerAdded {
+        node_id: 50,
+        signal_fd_index: 0,
+    };
+
+    assert_eq!(harness.take_events(), [added]);
+
+    harness.feed(&set_activation(50, ID_INVALID, 0, 0)).unwrap();
+    harness.feed(&set_activation(51, ID_INVALID, 0, 0)).unwrap();
+    assert_eq!(harness.take_events(), [Event::PeerRemoved { node_id: 50 }]);
+
+    // A short area fails closed.
+    assert!(harness.feed(&set_activation(52, GRAPH_MEM, 0, 64)).is_err());
+}
+
+#[test]
+fn second_mix_is_refused_and_reported() {
+    let mut harness = negotiated(None);
+
+    harness.feed(&mix_info(6, 61)).unwrap();
+    let extra = Event::ExtraViewer {
+        mix_id: 6,
+        peer_id: 61,
+    };
+
+    assert_eq!(harness.take_events(), [extra]);
+
+    harness.feed(&mix_info(6, ID_INVALID)).unwrap();
+    assert_eq!(
+        harness.take_events(),
+        [Event::ExtraViewerGone { mix_id: 6 }]
+    );
+
+    // Removing the active mix frees the slot for the next consumer.
+    harness.feed(&mix_info(5, ID_INVALID)).unwrap();
+    harness.feed(&mix_info(7, 62)).unwrap();
+    assert!(harness.take_events().is_empty());
+}

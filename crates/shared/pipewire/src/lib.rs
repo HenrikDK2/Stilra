@@ -12,6 +12,7 @@ pub mod activation;
 mod error;
 pub mod frame;
 pub mod meta;
+pub mod node;
 pub mod pod;
 pub mod protocol;
 pub mod shm;

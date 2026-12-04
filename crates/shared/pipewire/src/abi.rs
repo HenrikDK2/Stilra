@@ -254,6 +254,16 @@ pub mod data_type {
     pub const MEM_ID: u32 = 4;
 }
 
+/// `SPA_DATA_FLAG_*` for `spa_data.flags`
+/// (`spa/include/spa/buffer/buffer.h`).
+pub mod data_flag {
+    pub const READABLE: u32 = 1 << 0;
+    pub const WRITABLE: u32 = 1 << 1;
+    pub const DYNAMIC: u32 = 1 << 2;
+    pub const READWRITE: u32 = READABLE | WRITABLE;
+    pub const MAPPABLE: u32 = 1 << 3;
+}
+
 /// `struct spa_chunk` layout and `SPA_CHUNK_FLAG_*`.
 pub mod chunk {
     pub const SIZE: usize = 16;
