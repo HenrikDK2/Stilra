@@ -123,3 +123,44 @@ impl Drop for Signals {
         }
     }
 }
+
+/// A one-shot CLOCK_MONOTONIC timer; zero disarms it.
+pub struct Timer(File);
+unsafe extern "C" {
+    fn timerfd_create(clock: i32, flags: i32) -> i32;
+    fn timerfd_settime(fd: i32, flags: i32, new: *const [i64; 4], old: *mut [i64; 4]) -> i32;
+}
+impl Timer {
+    pub fn new() -> io::Result<Self> {
+        // SAFETY: successful timerfd_create returns a fresh descriptor.
+        Ok(Self(unsafe {
+            File::from_raw_fd(result(timerfd_create(1, 0x80800))?)
+        }))
+    }
+    pub fn set(&self, ns: u64) -> io::Result<()> {
+        let spec = [
+            0,
+            0,
+            (ns / 1_000_000_000) as i64,
+            (ns % 1_000_000_000) as i64,
+        ];
+        // SAFETY: Linux LP64 itimerspec contains two pairs of time_t and long.
+        unsafe {
+            result(timerfd_settime(
+                self.0.as_raw_fd(),
+                0,
+                &spec,
+                std::ptr::null_mut(),
+            ))?
+        };
+        Ok(())
+    }
+    pub fn consume(&mut self) -> io::Result<()> {
+        self.0.read_exact(&mut [0; 8])
+    }
+}
+impl AsFd for Timer {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.0.as_fd()
+    }
+}

@@ -348,6 +348,11 @@ impl State {
             self.arrange()
         }
     }
+    pub fn pending_callbacks(&self) -> bool {
+        self.surfaces
+            .iter()
+            .any(|s| s.rect.is_some() && s.committed_callbacks > 0)
+    }
     pub fn callbacks(&mut self) {
         let now = (wm_sys::time::monotonic_ns() / 1_000_000) as u32;
         for s in &mut self.surfaces {

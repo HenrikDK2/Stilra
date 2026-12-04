@@ -59,7 +59,7 @@ X11-only launchers (dmenu) need XWayland: deferred.
 
 ## Performance rules
 
-- One thread, one epoll loop. Zero idle wakeups: no timers, no polling.
+- One thread, one epoll loop. Zero idle wakeups. Compose damage immediately. Pace visible frame callbacks with a one-shot headless timer (`--refresh Hz`, default 120), or a host frame callback when nested.
 - Compose only on damage, only the damaged region.
 - Key and commit paths: no blocking I/O, allocation or logging after startup. Spawn may block only for `fork`/`exec`.
 - Tracing: preallocated buffer, one branch when disabled.

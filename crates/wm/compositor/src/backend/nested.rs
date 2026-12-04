@@ -103,7 +103,11 @@ impl Nested {
             }
         }
         if !s.compose() {
-            s.callbacks();
+            if s.pending_callbacks() {
+                self.surface.frame(&self.queue.handle(), 0u64);
+                self.surface.commit();
+                s.host.paced = true;
+            }
             return Ok(());
         }
         let slot = &mut self.slots[i];
@@ -129,7 +133,6 @@ impl Nested {
         s.host.busy[i] = true;
         s.host.paced = true;
         s.trace.push(Event::Number("frame", s.seq));
-        s.callbacks();
         self.conn.flush()?;
         Ok(())
     }
@@ -165,7 +168,10 @@ events!(wl_buffer::WlBuffer, usize, |s, _o, _e, i, _q| {
 });
 events!(wl_callback::WlCallback, u64, |s, _o, _e, seq, _q| {
     s.host.paced = false;
-    s.trace.push(Event::Number("present", *seq))
+    s.callbacks();
+    if *seq != 0 {
+        s.trace.push(Event::Number("present", *seq))
+    }
 });
 events!(wl_seat::WlSeat, (), |s, o, e, _d, q| {
     if let wl_seat::Event::Capabilities {

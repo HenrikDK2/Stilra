@@ -286,6 +286,15 @@ def signals():
             assert " map " in (s.path/"trace").read_text()
 
 
+def pace():
+    with session("--refresh", "1000") as s:
+        load = s.process([BIN/"wm-bench", "surface", "progress"], stdout=sp.PIPE)
+        line(load.stdout,b"512 frames")
+        s.finish()
+        frames = [int(row.split()[0]) for row in (s.path/"trace").read_text().splitlines() if row.split()[1]=="frame"]
+        assert len(frames)>=512 and frames[511]-frames[0]>=510_000_000
+
+
 def invalid():
     with tempfile.TemporaryDirectory(prefix="wm-invalid-") as directory:
         config = Path(directory) / "wm/layouts"
@@ -313,6 +322,6 @@ if __name__ == "__main__":
 
     signal.signal(signal.SIGALRM, timeout)
     signal.alarm(12)
-    {"signals":signals,"reopen": reopen,"layout": layout, "terminals": terminals, "layouts": layouts, "invalid": invalid}[
+    {"pace":pace,"signals":signals,"reopen": reopen,"layout": layout, "terminals": terminals, "layouts": layouts, "invalid": invalid}[
         sys.argv[2]
     ]()

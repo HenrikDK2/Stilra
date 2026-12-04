@@ -35,6 +35,7 @@ fn read_layouts(explicit: Option<PathBuf>) -> Result<Vec<wm_core::layout::Layout
     wm_core::layout::Layout::parse(wm_core::layout::BUILT_INS)
 }
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let mut refresh = 120u32;
     let mut name = None;
     let mut layouts = None;
     let mut size = (1920, 1080);
@@ -49,6 +50,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let v = args.next().ok_or("missing option value")?;
         match k.as_str() {
             "--layouts" => layouts = Some(PathBuf::from(v)),
+            "--refresh" => {
+                refresh = v.parse()?;
+                if !(1..=1000).contains(&refresh) {
+                    return Err("refresh must be 1..1000 Hz".into());
+                }
+            }
             "--socket" => {
                 if std::path::Path::new(&v).file_name() != Some(v.as_ref()) || v.is_empty() {
                     return Err("expected socket basename".into());
@@ -105,6 +112,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     poll.watch(socket.as_fd(), 1)?;
     poll.watch(d.as_fd(), 2)?;
     poll.watch(s.programs.signals.as_fd(), 3)?;
+    let mut timer = wm_sys::event::Timer::new()?;
+    let mut armed = false;
+    poll.watch(timer.as_fd(), 5)?;
     let mut nested = if backend == "nested" {
         let mut n = backend::nested::Nested::connect(&mut s)?;
         poll.watch(n.conn.as_fd(), 4)?;
@@ -119,6 +129,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let result = (|| -> Result<(), Box<dyn std::error::Error>> {
         while !s.exit {
             match poll.wait()? {
+                5 => {
+                    timer.consume()?;
+                    armed = false;
+                    s.callbacks()
+                }
                 1 => {
                     while let Some(client) = socket.accept()? {
                         handle.insert_client(client, Arc::new(()))?;
@@ -150,7 +165,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     s.seq += 1;
                     s.trace.push(trace::Event::Number("frame", s.seq))
                 }
-                s.callbacks();
+                let pending = s.pending_callbacks();
+                if pending != armed {
+                    timer.set(if pending {
+                        1_000_000_000 / u64::from(refresh)
+                    } else {
+                        0
+                    })?;
+                    armed = pending;
+                }
             }
             d.flush_clients()?;
         }
