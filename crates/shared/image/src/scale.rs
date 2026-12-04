@@ -142,10 +142,7 @@ pub fn render(
             };
             for (i, (band, scratch)) in bands.enumerate() {
                 let y = (i + 1) * rows_per_band;
-                if std::thread::Builder::new()
-                    .spawn_scoped(scope, move || paint(band, y, scratch))
-                    .is_err()
-                {
+                if crate::spawn_worker(scope, Box::new(move || paint(band, y, scratch))).is_err() {
                     return false;
                 }
             }

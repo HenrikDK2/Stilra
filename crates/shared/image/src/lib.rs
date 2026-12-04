@@ -15,6 +15,13 @@ pub struct Image {
     pub pixels: Vec<u32>,
 }
 
+fn spawn_worker<'scope>(
+    scope: &'scope std::thread::Scope<'scope, '_>,
+    work: Box<dyn FnOnce() + Send + 'scope>,
+) -> std::io::Result<std::thread::ScopedJoinHandle<'scope, ()>> {
+    std::thread::Builder::new().spawn_scoped(scope, work)
+}
+
 fn dimensions(w: usize, h: usize) -> Result<usize, Error> {
     w.checked_mul(h)
         .filter(|&n| n != 0 && n <= 64 * 1024 * 1024)

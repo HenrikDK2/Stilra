@@ -32,11 +32,13 @@ impl Decoder {
                 let (first, rest) = pixels.split_at_mut((w * band).min(w * h));
                 for (i, dst) in rest.chunks_mut(w * band).enumerate() {
                     let start = (i + 1) * band;
-                    std::thread::Builder::new()
-                        .spawn_scoped(scope, move || {
+                    crate::spawn_worker(
+                        scope,
+                        Box::new(move || {
                             decoder.pack_rows(dst, start, (start + band).min(h), width)
-                        })
-                        .map_err(|_| "cannot start JPEG row worker")?;
+                        }),
+                    )
+                    .map_err(|_| "cannot start JPEG row worker")?;
                 }
                 decoder.pack_rows(first, 0, band, width);
                 Ok(())
