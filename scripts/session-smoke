@@ -401,7 +401,7 @@ def subsurface():
         rgb = bytes([60, 40, 20])
         for name, base, left, right in [
             ("opaque", 255, 255, 255), ("translucent", 175, 175, 175),
-            ("dot", 175, rgb, 175), ("moved", 175, 175, rgb),
+            ("dot", 175, rgb, 175), ("moved", 175, 175, rgb), ("flat", 135, 135, 135),
         ]:
             s.send("Escape")
             line(p.stderr, f"alpha update {name}".encode())

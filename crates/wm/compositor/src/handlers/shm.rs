@@ -15,6 +15,7 @@ impl Buffer {
         &self,
         rect: wm_core::layout::Rect,
         image_width: usize,
+        new_image: bool,
         pixels: &mut [u8],
         solid_rows: &mut [Option<[u8; 4]>],
         scratch: &mut [u8],
@@ -26,10 +27,22 @@ impl Buffer {
         let stride = image_width * 4;
         let src = self.offset + y * self.stride + x;
         let dst = y * stride + x;
-        if !self.alpha {
-            return self
+        if !self.alpha || (!new_image && solid_rows[y..y + rows].iter().all(Option::is_none)) {
+            if !self
                 .map
-                .copy_rows(src, self.stride, &mut pixels[dst..], stride, width, rows);
+                .copy_rows(src, self.stride, &mut pixels[dst..], stride, width, rows)
+            {
+                return false;
+            }
+            if self.alpha && width == stride {
+                for (row, solid) in pixels[dst..dst + rows * width]
+                    .chunks_exact(width)
+                    .zip(&mut solid_rows[y..y + rows])
+                {
+                    *solid = solid_color(row);
+                }
+            }
+            return true;
         }
         let batch = scratch.len() / width;
         for first in (0..rows).step_by(batch) {
@@ -48,9 +61,9 @@ impl Buffer {
             for (i, row) in block.chunks_exact(width).enumerate() {
                 let index = y + first + i;
                 let solid = &mut solid_rows[index];
-                let color = *row.first_chunk::<4>().unwrap();
-                // Comparing adjacent pixels also detects a constant row of length one.
-                if (width == stride || *solid == Some(color)) && row[4..] == row[..width - 4] {
+                if let Some(color) = solid_color(row)
+                    && (width == stride || *solid == Some(color))
+                {
                     *solid = Some(color);
                     continue;
                 }
@@ -65,6 +78,9 @@ impl Buffer {
         }
         true
     }
+}
+fn solid_color(row: &[u8]) -> Option<[u8; 4]> {
+    (row[4..] == row[..row.len() - 4]).then(|| *row.first_chunk::<4>().unwrap())
 }
 struct Pool {
     fd: File,

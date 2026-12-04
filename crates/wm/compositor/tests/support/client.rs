@@ -358,11 +358,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let translucent = [128; 256];
         let dot = [20, 40, 60, 255];
         let moved = [128, 128, 128, 128, 20, 40, 60, 255];
+        let flat_row = [64; 32];
         for (name, bytes, offset, x, y, w, h) in [
             ("opaque", opaque.as_slice(), 0, 0, 0, 8, 8),
             ("translucent", translucent.as_slice(), 0, 0, 0, 8, 8),
             ("dot", dot.as_slice(), 36, 1, 1, 1, 1),
             ("moved", moved.as_slice(), 36, 1, 1, 2, 1),
+            ("flat", flat_row.as_slice(), 32, 0, 1, 8, 1),
         ] {
             tile.write_all_at(bytes, offset)?;
             child.attach(Some(&alpha), 0, 0);

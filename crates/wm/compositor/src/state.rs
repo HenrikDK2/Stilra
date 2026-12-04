@@ -376,7 +376,9 @@ impl State {
                     {
                         let w = b.w.min(self.w);
                         let h = b.h.min(self.h);
-                        if !s.mapped || w != s.image_w || h != s.image_h || b.alpha != s.alpha {
+                        let new_image =
+                            !s.mapped || w != s.image_w || h != s.image_h || b.alpha != s.alpha;
+                        if new_image {
                             if let Some(rect) = s.rect {
                                 self.dirty.add(rect)
                             }
@@ -400,6 +402,7 @@ impl State {
                             if !b.copy_damage(
                                 r,
                                 w as usize,
+                                new_image,
                                 &mut s.pixels,
                                 &mut s.solid_rows,
                                 &mut self.row_scratch,
