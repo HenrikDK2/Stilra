@@ -50,7 +50,7 @@ flow +names: flow-tools
 
 # Measure compositor latency and resource usage.
 bench mode="":
-    ./scripts/bench {{mode}}
+    flock /tmp/wm-bench.lock ./scripts/bench {{mode}}
 
 # Report stripped bytes and analyze a separate profiling build with symbols.
 size: build
