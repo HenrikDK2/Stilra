@@ -56,9 +56,14 @@ def wait_redraw(panel, expected=1, profile=None):
 
 
 def settle_icons(panel, apps):
-    """Blocks until every dock icon is cached and its repaint reached the compositor."""
+    """Blocks until every dock icon is cached and its repaint reached the compositor.
+
+    Returns the longest main-loop stall and the total time of the icon loads, in ns.
+    """
     redraws = frames = 0
     loaded = repaint = False
+    steps = []
+    loads = []
 
     for message in panel.stderr:
         if message.startswith(b"widget-redraw "):
@@ -66,13 +71,19 @@ def settle_icons(panel, apps):
             repaint = False
         elif message.startswith(b"panel-frame-ready"):
             frames += 1
+        elif message.startswith(b"icon-step "):
+            steps.append(int(message.split()[1]))
         elif message.startswith(b"icon-cache "):
-            _, entries, _, repaints, _ = message.split()
+            _, entries, _, repaints, nanoseconds = message.split()
+            loads.append(int(nanoseconds))
             loaded = int(entries) == apps
             repaint = loaded and repaints == b"1"
 
         if loaded and not repaint and frames >= redraws:
-            return
+            # Panels without bounded steps report one block per icon.
+            stalls = steps or loads
+
+            return max(stalls), sum(stalls)
 
     raise AssertionError("no icon load")
 
@@ -149,7 +160,7 @@ def measure(size, smoke, services, profile):
         panel = current.process([BIN / "panel"], stderr=subprocess.PIPE)
         line(panel.stderr, b"panel-frame-ready")
         startup = time.perf_counter_ns() - start
-        settle_icons(panel, DOCK_APPS)
+        stall, icon_total = settle_icons(panel, DOCK_APPS)
 
         if listener is not None:
             peer = stack.enter_context(connected(listener))
@@ -209,7 +220,8 @@ def measure(size, smoke, services, profile):
             f"p50={samples[math.ceil(0.50 * len(samples)) - 1] / 1000:.2f}us "
             f"p99={samples[math.ceil(0.99 * len(samples)) - 1] / 1000:.2f}us "
             f"cpu={cpu_us:.2f}us/event pss={pss}KiB peak_rss={peak_rss}KiB "
-            f"pixel_buffers={backing_bytes}B idle_wakes={wakes}/10s",
+            f"pixel_buffers={backing_bytes}B idle_wakes={wakes}/10s "
+            f"icon_stall={stall / 1e6:.2f}ms icon_total={icon_total / 1e6:.2f}ms",
             flush=True,
         )
         assert wakes == 0

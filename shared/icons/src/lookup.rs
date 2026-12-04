@@ -2,9 +2,16 @@
 //!
 //! Misses are expensive (one `stat` per directory), so each theme is searched in two
 //! passes: every `Applications` directory ranked by size, then directories of other
-//! contexts only at the exact size.
+//! contexts only at the exact size. Roots with an `icon-theme.cache` name the directories
+//! that hold the icon, so only those are ranked and probed; the other roots skip
+//! directories they do not have. A search runs in steps of bounded cost, so the caller's
+//! event loop is never blocked for the whole search.
 
-use super::theme::{Directory, Theme};
+use super::{
+    theme::{Directory, Theme},
+    theme_cache::Formats,
+};
+
 use std::{
     cmp::Reverse,
     path::{Path, PathBuf},
@@ -13,48 +20,153 @@ use std::{
 /// Extensions tried in each directory; `xpm` is not supported.
 const EXTENSIONS: [&str; 2] = ["png", "svg"];
 
-/// Finds `name` for a logical `size` at `scale`: the closest directory of the first
-/// theme that has the icon, then loose files in the pixmap directories.
-pub fn find(
-    chain: &[Theme],
-    pixmaps: &[PathBuf],
-    name: &str,
-    size: u32,
-    scale: u32,
-) -> Option<PathBuf> {
-    if name.is_empty() || name.contains('/') {
-        return None;
-    }
+/// Budget cost of reading one root's cache for an icon (a handful of small reads).
+const LISTING_COST: u32 = 4;
 
-    let mut probe = Probe::new(name);
+/// What one root's cache says about an icon: directory positions in the theme, with formats.
+type Listing = Vec<(usize, Formats)>;
 
-    chain
-        .iter()
-        .find_map(|theme| in_theme(theme, &mut probe, size, scale))
-        .or_else(|| pixmaps.iter().find_map(|dir| probe.file_in(dir)))
+/// Outcome of one bounded step of a search.
+pub enum Step {
+    Found(PathBuf),
+    Missing,
+    /// The budget ran out; call `step` again.
+    Pending,
 }
 
-/// Builds candidate paths in reused buffers.
-struct Probe<'a> {
-    name: &'a str,
+/// Search for one icon name at a logical size and scale: the closest directory of the
+/// first theme that has the icon, then loose files in the pixmap directories.
+pub struct Search {
+    name: String,
+    size: u32,
+    scale: u32,
+    /// Position in the theme chain, or the pixmap directory list once the chain is done.
+    theme: usize,
+    current: Option<ThemeSearch>,
+    pixmap: usize,
     path: PathBuf,
     file_name: String,
 }
 
-impl<'a> Probe<'a> {
-    fn new(name: &'a str) -> Self {
+/// Progress through one theme: candidate directories in preference order, and where to resume.
+struct ThemeSearch {
+    listings: Vec<Option<Listing>>,
+    order: Vec<usize>,
+    directory: usize,
+    root: usize,
+}
+
+impl Search {
+    pub fn new(name: &str, size: u32, scale: u32) -> Self {
         Self {
-            name,
+            name: name.to_owned(),
+            size,
+            scale,
+            theme: 0,
+            current: None,
+            pixmap: 0,
             path: PathBuf::new(),
             file_name: String::new(),
         }
     }
 
-    /// The first existing `<dir>/<name>.<extension>`.
-    fn file_in(&mut self, dir: &Path) -> Option<PathBuf> {
-        for extension in EXTENSIONS {
+    /// Continues until the icon is found, every location is exhausted or `budget` (roughly
+    /// one unit per `stat`) runs out.
+    pub fn step(&mut self, chain: &mut [Theme], pixmaps: &[PathBuf], budget: &mut u32) -> Step {
+        if self.name.is_empty() || self.name.contains('/') {
+            return Step::Missing;
+        }
+
+        while self.theme < chain.len() {
+            if *budget == 0 {
+                return Step::Pending;
+            }
+
+            let theme = &mut chain[self.theme];
+
+            let mut search = match self.current.take() {
+                Some(search) => search,
+                None => ThemeSearch::new(theme, &self.name, self.size, self.scale, budget),
+            };
+
+            match self.advance(theme, &mut search, budget) {
+                Some(path) => return Step::Found(path),
+                None if search.finished() => self.theme += 1,
+                None => {
+                    self.current = Some(search);
+
+                    return Step::Pending;
+                }
+            }
+        }
+
+        while let Some(dir) = pixmaps.get(self.pixmap) {
+            if *budget == 0 {
+                return Step::Pending;
+            }
+
+            *budget = budget.saturating_sub(EXTENSIONS.len() as u32);
+            self.pixmap += 1;
+
+            if let Some(path) = self.file_in(dir, Formats::ALL) {
+                return Step::Found(path);
+            }
+        }
+
+        Step::Missing
+    }
+
+    /// Probes the candidate directories of `theme` until one has the icon or the budget ends.
+    fn advance(
+        &mut self,
+        theme: &mut Theme,
+        search: &mut ThemeSearch,
+        budget: &mut u32,
+    ) -> Option<PathBuf> {
+        while let Some(&position) = search.order.get(search.directory) {
+            while search.root < theme.roots.len() {
+                if *budget == 0 {
+                    return None;
+                }
+
+                let directory = &theme.directories[position];
+                let root = &mut theme.roots[search.root];
+                let listing = &search.listings[search.root];
+                search.root += 1;
+                *budget = budget.saturating_sub(1);
+
+                let formats = match listing {
+                    Some(listing) => match listing.iter().find(|entry| entry.0 == position) {
+                        Some(entry) => entry.1,
+                        None => continue,
+                    },
+                    None if root.has_directory(&directory.path) => Formats::ALL,
+                    None => continue,
+                };
+
+                *budget = budget.saturating_sub(1);
+
+                if let Some(path) = self.file_in(&root.path().join(&directory.path), formats) {
+                    return Some(path);
+                }
+            }
+
+            search.directory += 1;
+            search.root = 0;
+        }
+
+        None
+    }
+
+    /// The first existing `<dir>/<name>.<extension>` among the `formats`.
+    fn file_in(&mut self, dir: &Path, formats: Formats) -> Option<PathBuf> {
+        for (extension, wanted) in EXTENSIONS.into_iter().zip([formats.png, formats.svg]) {
+            if !wanted {
+                continue;
+            }
+
             self.file_name.clear();
-            self.file_name.push_str(self.name);
+            self.file_name.push_str(&self.name);
             self.file_name.push('.');
             self.file_name.push_str(extension);
             self.path.clear();
@@ -68,36 +180,79 @@ impl<'a> Probe<'a> {
 
         None
     }
+}
 
-    fn directory(&mut self, theme: &Theme, directory: &Directory) -> Option<PathBuf> {
-        theme
-            .roots()
+impl ThemeSearch {
+    fn new(theme: &mut Theme, name: &str, size: u32, scale: u32, budget: &mut u32) -> Self {
+        let listings: Vec<Option<Listing>> = (0..theme.roots.len())
+            .map(|root| listing(theme, root, name))
+            .collect();
+        *budget = budget.saturating_sub(LISTING_COST * theme.roots.len() as u32);
+
+        // Without a complete cache answer every directory is a candidate.
+        let mut ranked: Vec<usize> = if listings.iter().all(Option::is_some) {
+            let mut listed: Vec<usize> = listings
+                .iter()
+                .flatten()
+                .flatten()
+                .map(|entry| entry.0)
+                .collect();
+            listed.sort_unstable();
+            listed.dedup();
+
+            listed
+        } else {
+            (0..theme.directories.len()).collect()
+        };
+        let directories = &theme.directories;
+        let distance = |directory: &Directory| directory.distance(size, scale);
+
+        // Best match first: exact directories, then nearest sizes, larger preferred on ties.
+        ranked.sort_by_key(|&position| {
+            let directory = &directories[position];
+
+            (
+                distance(directory),
+                directory.scale_penalty(scale),
+                Reverse(directory.size),
+            )
+        });
+
+        let applications = ranked
             .iter()
-            .find_map(|root| self.file_in(&root.join(&directory.path)))
+            .filter(|&&position| directories[position].holds_applications());
+        let others = ranked.iter().filter(|&&position| {
+            !directories[position].holds_applications() && distance(&directories[position]) == 0
+        });
+        let order = applications.chain(others).copied().collect();
+
+        Self {
+            listings,
+            order,
+            directory: 0,
+            root: 0,
+        }
+    }
+
+    fn finished(&self) -> bool {
+        self.directory >= self.order.len()
     }
 }
 
-fn in_theme(theme: &Theme, probe: &mut Probe, size: u32, scale: u32) -> Option<PathBuf> {
-    let distance = |directory: &Directory| directory.distance(size, scale);
-    let mut ranked: Vec<&Directory> = theme.directories.iter().collect();
+/// The directories of `theme` that root `root`'s cache lists for `name`; `None` without a
+/// readable cache.
+fn listing(theme: &mut Theme, root: usize, name: &str) -> Option<Listing> {
+    let cache = theme.roots[root].cache.as_mut()?;
+    let holdings = cache.find(name)?;
+    let mut listing = Listing::new();
 
-    // Best match first: exact directories, then nearest sizes, larger preferred on ties.
-    ranked.sort_by_key(|directory| {
-        (
-            distance(directory),
-            directory.scale_penalty(scale),
-            Reverse(directory.size),
-        )
-    });
+    for holding in holdings {
+        let path = cache.directory_name(holding.directory)?;
 
-    let applications = ranked
-        .iter()
-        .filter(|directory| directory.holds_applications());
-    let others = ranked
-        .iter()
-        .filter(|directory| !directory.holds_applications() && distance(directory) == 0);
+        if let Some(&position) = theme.directory_positions.get(path) {
+            listing.push((position, holding.formats));
+        }
+    }
 
-    applications
-        .chain(others)
-        .find_map(|directory| probe.directory(theme, directory))
+    Some(listing)
 }

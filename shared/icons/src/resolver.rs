@@ -3,7 +3,7 @@
 use super::{
     dirs, load,
     load::Raster,
-    lookup,
+    lookup::{Search, Step},
     theme::{self, Theme},
 };
 
@@ -29,15 +29,50 @@ impl Resolver {
         }
     }
 
-    /// Loads the icon for `app_id` at logical `size` and `scale`.
-    pub fn raster(&self, app_id: &str, size: u32, scale: u32) -> Option<Raster> {
-        let edge = size * scale;
+    /// Starts loading the icon for `app_id` at logical `size` and `scale`.
+    pub fn start(&self, app_id: &str, size: u32, scale: u32) -> Load {
+        Load {
+            names: self.names(app_id),
+            name: 0,
+            size,
+            scale,
+            search: None,
+        }
+    }
 
-        self.names(app_id).iter().find_map(|name| {
-            let path = self.find(name, size, scale)?;
+    /// Continues `load` within `budget`; `Some` once the icon is decoded or known missing.
+    pub fn advance(&mut self, load: &mut Load, budget: &mut u32) -> Option<Option<Raster>> {
+        while let Some(name) = load.names.get(load.name) {
+            let search = load
+                .search
+                .get_or_insert_with(|| Search::new(strip_extension(name), load.size, load.scale));
 
-            load::load(&path, edge)
-        })
+            let path = match self.absolute(name) {
+                Some(found) => found,
+                None => match search.step(&mut self.chain, &self.pixmaps, budget) {
+                    Step::Found(path) => Some(path),
+                    Step::Pending => return None,
+                    Step::Missing => None,
+                },
+            };
+
+            if let Some(raster) = path.and_then(|path| load::load(&path, load.size * load.scale)) {
+                return Some(Some(raster));
+            }
+
+            load.name += 1;
+            load.search = None;
+        }
+
+        Some(None)
+    }
+
+    /// For an absolute icon name: `Some` with whether the file exists; otherwise `None`.
+    fn absolute(&self, name: &str) -> Option<Option<PathBuf>> {
+        let path = Path::new(name);
+
+        path.is_absolute()
+            .then(|| path.is_file().then(|| path.to_path_buf()))
     }
 
     /// Icon names to try: the desktop entry's, then the app ID itself.
@@ -49,20 +84,20 @@ impl Resolver {
 
         names
     }
+}
 
-    fn find(&self, name: &str, size: u32, scale: u32) -> Option<PathBuf> {
-        let absolute = Path::new(name);
+/// An icon being loaded: the names still to try and the search for the current one.
+pub struct Load {
+    names: Vec<String>,
+    name: usize,
+    size: u32,
+    scale: u32,
+    search: Option<Search>,
+}
 
-        if absolute.is_absolute() {
-            return absolute.is_file().then(|| absolute.to_path_buf());
-        }
-
-        // Some entries name a file with its extension.
-        let name = name
-            .strip_suffix(".png")
-            .or_else(|| name.strip_suffix(".svg"))
-            .unwrap_or(name);
-
-        lookup::find(&self.chain, &self.pixmaps, name, size, scale)
-    }
+/// Some entries name a file with its extension.
+fn strip_extension(name: &str) -> &str {
+    name.strip_suffix(".png")
+        .or_else(|| name.strip_suffix(".svg"))
+        .unwrap_or(name)
 }

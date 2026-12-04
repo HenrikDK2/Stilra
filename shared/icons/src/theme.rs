@@ -1,7 +1,13 @@
 //! Icon theme `index.theme` files and the inheritance chain.
 
+use super::root::Root;
 use shared_desktop::ini::{self, section};
-use std::{fs, path::PathBuf};
+use std::{
+    collections::{HashMap, HashSet},
+    fs,
+    os::unix::fs::MetadataExt,
+    path::PathBuf,
+};
 
 /// Theme every chain ends with.
 const FALLBACK_THEME: &str = "hicolor";
@@ -64,24 +70,32 @@ impl Directory {
 
 pub struct Theme {
     pub name: String,
-    /// `<icon dir>/<name>` for every icon directory that has this theme.
-    roots: Vec<PathBuf>,
+    /// `<icon dir>/<name>` for every icon directory that has this theme, highest priority first.
+    pub roots: Vec<Root>,
     pub directories: Vec<Directory>,
+    /// Position in `directories` by directory path.
+    pub directory_positions: HashMap<String, usize>,
     inherits: Vec<String>,
 }
 
 impl Theme {
     /// Reads the theme's `index.theme` from the first icon directory that has one.
     pub fn load(name: &str, icon_dirs: &[PathBuf]) -> Option<Self> {
-        let roots: Vec<PathBuf> = icon_dirs
+        // The same directory often appears under several data dirs (profile symlinks).
+        let mut seen = HashSet::new();
+        let roots: Vec<Root> = icon_dirs
             .iter()
             .map(|dir| dir.join(name))
-            .filter(|root| root.is_dir())
+            .filter(|root| {
+                root.metadata()
+                    .is_ok_and(|info| info.is_dir() && seen.insert((info.dev(), info.ino())))
+            })
+            .map(Root::open)
             .collect();
 
         let text = roots
             .iter()
-            .find_map(|root| fs::read_to_string(root.join("index.theme")).ok())?;
+            .find_map(|root| fs::read_to_string(root.path().join("index.theme")).ok())?;
         let sections = ini::parse(&text);
         let header = section(&sections, "Icon Theme")?;
         let listed = ["Directories", "ScaledDirectories"]
@@ -89,8 +103,13 @@ impl Theme {
             .filter_map(|key| header.get(key))
             .flat_map(ini::list);
 
-        let directories = listed
+        let directories: Vec<Directory> = listed
             .filter_map(|path| section(&sections, path).map(|entry| directory(path, entry)))
+            .collect();
+        let directory_positions = directories
+            .iter()
+            .enumerate()
+            .map(|(position, directory)| (directory.path.clone(), position))
             .collect();
         let inherits = header
             .get("Inherits")
@@ -101,12 +120,9 @@ impl Theme {
             name: name.to_owned(),
             roots,
             directories,
+            directory_positions,
             inherits,
         })
-    }
-
-    pub fn roots(&self) -> &[PathBuf] {
-        &self.roots
     }
 }
 
