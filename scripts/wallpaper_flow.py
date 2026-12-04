@@ -81,6 +81,8 @@ def configured(session, wm, line):
             save(layout+block.replace("fill", "center"))
             line(s.wm.stderr, rb"wl_buffer.*release")
             s.pixels((0,0,bytes.fromhex("010203")), (160,120,40))
+            s.send("Super+2")
+            s.pixels((159,119,bytes.fromhex("ff8800")), (160,120,bytes.fromhex("010203")))
             save(layout)
             assert child() == []
             save(layout+block)

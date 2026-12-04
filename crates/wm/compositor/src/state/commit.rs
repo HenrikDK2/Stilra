@@ -8,9 +8,10 @@ impl State {
             .iter()
             .find(|s| s.obj == *obj && s.popup.is_some())
             .and_then(|s| self.popup_rect(s.id));
-        let Some(s) = self.surfaces.iter_mut().find(|s| s.obj == *obj) else {
+        let Some(index) = self.surfaces.iter().position(|s| s.obj == *obj) else {
             return;
         };
+        let s = &mut self.surfaces[index];
         s.commit_generation = s.commit_generation.wrapping_add(1);
         if let Some(serial) = s.xpending.take() {
             s.xserial = Some(serial);
@@ -152,21 +153,8 @@ impl State {
                 }
             }
         }
-        if s.rect.is_some() {
-            let buffer = s.buffer_rect();
-            let content = s.content();
-            for r in s.damage.iter() {
-                self.dirty.add(
-                    Rect::new(
-                        buffer.x.saturating_add(r.x),
-                        buffer.y.saturating_add(r.y),
-                        r.w,
-                        r.h,
-                    )
-                    .clip(content),
-                );
-            }
-        }
+        crate::render::visibility::project(&mut self.dirty, &self.surfaces, index);
+        let s = &mut self.surfaces[index];
         s.committed_callbacks = s.callbacks.len();
         s.damage.clear();
         let id = s.id;

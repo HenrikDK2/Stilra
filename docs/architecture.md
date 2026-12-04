@@ -51,6 +51,7 @@ input.rs       keyboard routing; commands.rs applies wm-core actions
 pointer.rs     pointer focus and button delivery
 overlay.rs     config error panel and embedded overlay/font.rs glyphs
 render.rs      composition, damage (latency-critical)
+render/visibility.rs  project visible background damage
 autostart.rs   schedule configured starts at readiness and reload
 spawn.rs       launch and reap children
 xwayland.rs    X display reservation and server lifetime
