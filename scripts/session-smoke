@@ -660,6 +660,7 @@ if __name__ == "__main__":
         overrides, pace, popup, reopen, signals, subsurface, terminals,
     )}
     flows.update({
+        "effects": lambda: effects_flow.run(session, BIN/"wallpaper", line),
         "gaps": lambda: gaps_flow.run(session, line, BG, FOCUS, DIM),
         "neighbors": lambda: gaps_flow.neighbors(session, FOCUS),
         "floating": lambda: pointer_flows.floating(session, line, BIN, BG, FOCUS),
