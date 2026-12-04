@@ -56,7 +56,13 @@ fn panel_draws() {
     // App icon draws: a cached premultiplied raster against resampling a straight one.
     for side in [32usize, 64] {
         let icon: Vec<u32> = (0..side * side)
-            .map(|index| if index % 7 == 0 { 0x80404040 } else { 0xff3060c0 })
+            .map(|index| {
+                if index % 7 == 0 {
+                    0x80404040
+                } else {
+                    0xff3060c0
+                }
+            })
             .collect();
         let mut pixels = vec![0; side * side];
         let mut canvas = Canvas::new(&mut pixels, side as u32, side as u32, side);
