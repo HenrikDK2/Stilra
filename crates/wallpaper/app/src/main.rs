@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+mod buffer;
 mod options;
 mod playlist;
 mod protocol;

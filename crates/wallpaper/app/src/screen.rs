@@ -1,17 +1,14 @@
+use crate::buffer::Slot;
 use crate::{
     Result, State,
     options::{Effect, Settings},
     playlist::Playlist,
 };
-use std::os::fd::AsFd;
-use std::{fs::File, os::unix::fs::FileExt};
+use std::os::unix::fs::FileExt;
 use wayland_client::{
     Proxy, QueueHandle,
     protocol::{
-        wl_buffer::WlBuffer,
-        wl_compositor::WlCompositor,
-        wl_output::WlOutput,
-        wl_shm::{Format, WlShm},
+        wl_buffer::WlBuffer, wl_compositor::WlCompositor, wl_output::WlOutput, wl_shm::WlShm,
         wl_surface::WlSurface,
     },
 };
@@ -19,18 +16,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::{
     zwlr_layer_shell_v1::{Layer, ZwlrLayerShellV1},
     zwlr_layer_surface_v1::{Anchor, KeyboardInteractivity, ZwlrLayerSurfaceV1},
 };
-use wm_sys::memory::anonymous_file;
 
-struct Slot {
-    buffer: WlBuffer,
-    memory: File,
-    busy: bool,
-}
-impl Drop for Slot {
-    fn drop(&mut self) {
-        self.buffer.destroy();
-    }
-}
 pub struct Screen {
     pub output: WlOutput,
     pub surface: Option<WlSurface>,
@@ -138,29 +124,7 @@ impl Screen {
         let i = if let Some(i) = self.slots.iter().position(|s| !s.busy) {
             i
         } else if self.slots.len() < 2 {
-            let bytes = w
-                .checked_mul(h)
-                .and_then(|n| n.checked_mul(4))
-                .filter(|&n| n <= i32::MAX as usize)
-                .ok_or("output too large")?;
-            let memory = anonymous_file()?;
-            memory.set_len(bytes as u64)?;
-            let pool = shm.create_pool(memory.as_fd(), bytes as i32, q, ());
-            let buffer = pool.create_buffer(
-                0,
-                w as i32,
-                h as i32,
-                (w * 4) as i32,
-                Format::Xrgb8888,
-                q,
-                id,
-            );
-            pool.destroy();
-            self.slots.push(Slot {
-                memory,
-                buffer,
-                busy: false,
-            });
+            self.slots.push(Slot::new(w, h, id, shm, q)?);
             self.slots.len() - 1
         } else {
             return Ok(());
@@ -186,6 +150,10 @@ impl Screen {
         } else {
             (u128::from(elapsed) * 256 / u128::from(settings.duration)) as u32
         };
+        let previous_edge = self.started.map_or(0, |_| self.edge);
+        let compare_slide = settings.effect == Effect::Slide && old.is_some();
+        let mut changed_left = w;
+        let mut changed_right = 0;
         self.row.resize(w * 4, 0);
         for y in 0..h {
             let base = y * w;
@@ -214,6 +182,17 @@ impl Screen {
                 } else {
                     new[base + x]
                 };
+                if compare_slide && (x < changed_left || x >= changed_right) {
+                    let before = if x + previous_edge < w {
+                        old.unwrap()[base + x + previous_edge]
+                    } else {
+                        new[base + x + previous_edge - w]
+                    };
+                    if before != p {
+                        changed_left = changed_left.min(x);
+                        changed_right = changed_right.max(x + 1);
+                    }
+                }
                 dst.copy_from_slice(&p.to_ne_bytes());
             }
             slot.memory.write_all_at(&self.row, (base * 4) as u64)?;
@@ -232,10 +211,23 @@ impl Screen {
         } else {
             w
         };
-        if s.version() >= 4 {
-            s.damage_buffer(left as i32, 0, (right - left) as i32, h as i32);
+        let (left, right) = if compare_slide {
+            (changed_left, changed_right)
         } else {
-            s.damage(0, 0, i32::MAX, i32::MAX);
+            (left, right)
+        };
+        if left < right {
+            if s.version() >= 4 {
+                s.damage_buffer(left as i32, 0, (right - left) as i32, h as i32);
+            } else {
+                let scale = self.scale as usize;
+                s.damage(
+                    (left / scale) as i32,
+                    0,
+                    (right.div_ceil(scale) - left / scale) as i32,
+                    self.logical.1 as i32,
+                );
+            }
         }
         self.edge = edge;
         if finished {

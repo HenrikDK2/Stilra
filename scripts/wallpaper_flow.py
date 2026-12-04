@@ -164,9 +164,13 @@ def slideshow(session, binary, line):
             p = launch(s, binary, line, "-i", folder, "--order", "sorted", "--interval",
                        "200ms", "--duration", "240ms", "--transition", effect)
             s.pixels((0, 0, 0))
+            partial_damage = False
             animated = False
             requested_frame = False
             for event in p.stderr:
+                if b".damage_buffer(" in event:
+                    damage = event.split(b".damage_buffer(")[1].split(b")")[0].split(b",")
+                    partial_damage |= 0 < int(damage[2]) < 320
                 if b"wl_surface" in event and b".frame(" in event:
                     requested_frame = True
                 if b"wl_buffer" not in event or b"release" not in event:
@@ -185,5 +189,7 @@ def slideshow(session, binary, line):
             else:
                 raise AssertionError("slideshow exited")
             assert animated == (effect != "none"), effect
+            if effect in ("slide","wipe"):
+                assert partial_damage, effect
             retire(p)
         s.finish()
