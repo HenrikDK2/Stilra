@@ -38,6 +38,10 @@ keybinds {
 app discord {
     global-keys    = F13, Ctrl+Shift+M
     exclusive-keys = F14
+    start          = discord        # run at wm start
+    delay          = 5s
+    workspace      = 3
+    silent         = yes            # stay on the current workspace
 }
 ```
 
@@ -64,6 +68,10 @@ Top level:
 - `global-keys`: combos the app receives without focus, on any workspace; the focused client still receives them; a wm binding on the same combo wins.
 - `exclusive-keys`: as above, but hidden from the focused client and winning over wm bindings.
 - `floating = yes`: the app's windows start floating.
+- `start = <command...>`: run the command when wm starts. Absent: not started.
+- `delay = <duration>` (`500ms`, `5s`, `2m`): wait that long after wm is ready before `start`. Default: none.
+- `workspace = 1..10`: the app's windows open on that workspace. Default: the current workspace.
+- `silent = yes`: do not switch to that workspace when the window opens. Default `no`: wm switches to it.
 - Press and release reach each matching client's keyboards once; releases follow the press recipients through focus and modifier changes; unmap releases held keys.
 - Deliberate protocol stretch: unfocused keyboards receive modifiers and key without enter or leave. Without an `app` rule, only the focused client receives keys.
 
