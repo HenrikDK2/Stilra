@@ -8,23 +8,29 @@ from bench_session import CLOCK, WARMUP, cpu_time, receive, session, stats
 GRAB_SCENARIOS = ("drag", "drag-over-tile", "resize-visible-edge")
 
 
-def sweep(start, width, n):
+def sweep(start, width, count):
     rng = random.Random(17)
-    pos, direction = start, 1
-    low, high = max(0, start-width//5), min(width-1, start+width//5)
-    for i in range(n):
-        if i % 19 in (9, 12):
+    position = start
+    direction = 1
+    lower_bound = max(0, start - width // 5)
+    upper_bound = min(width - 1, start + width // 5)
+    for index in range(count):
+        # Briefly retrace part of each sweep, as when adjusting a window edge.
+        if index % 19 in (9, 12):
             direction *= -1
         step = rng.randint(1, 12)
-        if not low <= pos + step*direction <= high:
+        if not lower_bound <= position + step * direction <= upper_bound:
             direction *= -1
-        pos = max(low, min(high, pos + step*direction))
-        yield pos
+        position = max(lower_bound, min(upper_bound, position + step * direction))
+        yield position
 
 
 def grab_target(s, size, scenario):
     layered = scenario in ("drag-over-tile", "resize-visible-edge")
-    s.surface(animate=layered, content="terminal" if layered else "browser", damage="line" if layered else "auto")
+    if layered:
+        s.surface(animate=True, content="terminal", damage="line")
+    else:
+        s.surface(content="browser")
     width, height = map(int, size.split("x"))
     if layered:
         s.env["WM_BENCH_SIZE"] = f"{width // 2}x{height // 2}"

@@ -1,4 +1,5 @@
 //! Immutable scene textures shared by benchmark clients. Frames select overlapping SHM views.
+use std::hash::Hasher;
 use std::io::{self, Write};
 
 pub fn seed() -> Result<u32, std::num::ParseIntError> {
@@ -111,9 +112,35 @@ pub fn offsets(kind: &str, animate: bool) -> Vec<usize> {
     match canonical(kind) {
         "terminal" => (0..32).map(|i| i * 16).collect(),
         "browser" => (0..128).map(|i| i * 3).collect(),
+        // A coprime step traverses every offset before repeating.
         "video" => (0..127).map(|i| i * 47 % 127).collect(),
         _ => vec![0],
     }
+}
+
+fn pq_pixel(
+    rgb: [u8; 3],
+    x: usize,
+    y: usize,
+    width: usize,
+    seed: u32,
+    translucent: bool,
+) -> [u8; 4] {
+    // Preserve both ends of the PQ range and add texture in the midtones.
+    let ramp = (1023 * x / (width - 1).max(1)) as i32;
+    let amplitude = ramp.min(1023 - ramp);
+    let dither = (lattice(x, y, seed) & 3) as i32;
+    let [red, green, blue] = rgb.map(|channel| {
+        let detail = (i32::from(channel) - 128) * amplitude / 256;
+        (ramp + detail + dither).clamp(0, 1023) as u32
+    });
+    let word = if translucent {
+        // ARGB2101010 alpha code 1 means one-third opacity; premultiply RGB.
+        (1 << 30) | ((red / 3) << 20) | ((green / 3) << 10) | (blue / 3)
+    } else {
+        red << 20 | green << 10 | blue
+    };
+    word.to_le_bytes()
 }
 
 pub fn draw(
@@ -127,9 +154,13 @@ pub fn draw(
     let kind = canonical(kind);
     let mut row = vec![[0u8; 3]; w];
     let mut digest = std::collections::hash_map::DefaultHasher::new();
-    use std::hash::Hasher;
     let mut packed = vec![0; w * 4];
     for y in 0..h {
+        if kind == "synthetic-solid" && format == "rgb" {
+            digest.write(&packed);
+            out.write_all(&packed)?;
+            continue;
+        }
         match kind {
             "video" | "wallpaper" => photo(&mut row, y, h, seed),
             "terminal" => {
@@ -181,28 +212,13 @@ pub fn draw(
             out.write_all(row.as_flattened())?;
             continue;
         }
-        for (x, ([r, g, b], p)) in row
-            .iter()
-            .copied()
-            .zip(packed.as_chunks_mut::<4>().0.iter_mut())
-            .enumerate()
-        {
+        let pixels = packed.as_chunks_mut::<4>().0;
+        for (x, (&rgb, pixel)) in row.iter().zip(pixels).enumerate() {
             if matches!(format, "pq" | "pq-alpha") {
-                let ramp = (1023 * x / (w - 1).max(1)) as i32;
-                let code = |v: u8| {
-                    (ramp
-                        + (i32::from(v) - 128) * ramp.min(1023 - ramp) / 256
-                        + (lattice(x, y, seed) & 3) as i32)
-                        .clamp(0, 1023) as u32
-                };
-                let word = if format == "pq-alpha" {
-                    (1 << 30) | ((code(r) / 3) << 20) | ((code(g) / 3) << 10) | (code(b) / 3)
-                } else {
-                    code(r) << 20 | code(g) << 10 | code(b)
-                };
-                p.copy_from_slice(&word.to_le_bytes());
+                *pixel = pq_pixel(rgb, x, y, w, seed, format == "pq-alpha");
             } else {
-                p.copy_from_slice(&[b, g, r, 255]);
+                let [red, green, blue] = rgb;
+                *pixel = [blue, green, red, 255];
             }
         }
         digest.write(&packed);

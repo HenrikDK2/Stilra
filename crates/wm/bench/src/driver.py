@@ -247,9 +247,11 @@ def main():
         result = xwayland(args.iterations,args.maps,args.sessions,args.properties,args.windows,SIZE)
     else:
         result = resources()
-    result["content_overrides"] = {key: value for key, value in os.environ.items()
-                                   if key in ("WM_BENCH_CONTENT", "WM_BENCH_SEED", "WM_BENCH_DAMAGE",
-                                              "WM_BENCH_WALLPAPER", "WM_BENCH_LAUNCH", "WM_BENCH_SHADOW")}
+    workload_settings = (
+        "WM_BENCH_CONTENT", "WM_BENCH_SEED", "WM_BENCH_DAMAGE",
+        "WM_BENCH_WALLPAPER", "WM_BENCH_LAUNCH", "WM_BENCH_SHADOW",
+    )
+    result["content_overrides"] = {key: os.environ[key] for key in workload_settings if key in os.environ}
     (args.output or Path(args.command + ".json")).write_text(
         json.dumps(result, indent=2) + "\n"
     )

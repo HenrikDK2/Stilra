@@ -35,11 +35,17 @@ def competitors(path):
     for row in json.loads(path.read_text())["runs"]:
         if row["case"] == "wm" or "error" in row:
             continue
-        for op, value in (("Key press", row["key"][0] if row["key"] else None),
-                          ("PSS", row["mapped"] / 1024), ("Idle wakeups", row.get("mapped_wake")),
-                          ("CPU under 120 Hz client", row["cpu"] if row["case"].startswith("sway-") else None)):
-            if value is not None:
-                samples[op, row["size"], row["case"]].append(value)
+        metrics = {"PSS": row["mapped"] / 1024}
+        if row.get("mapped_wake") is not None:
+            metrics["Idle wakeups"] = row["mapped_wake"]
+        if row["key"]:
+            metrics["Key press"] = row["key"][0]
+        # Sway requests the same 120 Hz output mode as the desktop CPU workload.
+        if row["case"].startswith("sway-"):
+            metrics["CPU under 120 Hz client"] = row["cpu"]
+        for operation, value in metrics.items():
+            samples[operation, row["size"], row["case"]].append(value)
+
     best = {}
     for (op, size, case), values in samples.items():
         candidate = median(values), case
@@ -103,10 +109,14 @@ def generate(data, usage, label, source, competitor_path=None):
         color = " · HDR on" if hdr == "on" else ""
         cells = [f"{op} · {size} · {mode}{color}{suffix}", f"{values[0]} {unit}", values[1], values[2],
                  f"{freq:g}", f"{weight:.5f} {impact_unit}", ", ".join(flags) or "—", owner, values[3], cold]
-        comparison = best.get((op, size)) if (mode, hdr) == ("off", "off") and not data.get("content") else None
+        comparison = None
+        if (mode, hdr) == ("off", "off") and not data.get("content"):
+            comparison = best.get((op, size))
         if comparison:
             value, case = comparison
-            flag = ("yes" if p50 * factor < value else "no") if "content" in data else "n/a"
+            flag = "n/a"
+            if "content" in data:
+                flag = "yes" if p50 * factor < value else "no"
             cells.extend([f"{case} {value:.4f} {unit}", flag])
         else:
             cells.extend(["n/a", "n/a"])

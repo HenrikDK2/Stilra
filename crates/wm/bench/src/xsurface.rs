@@ -17,7 +17,7 @@ fn event(c: &mut Connection) -> io::Result<Event> {
     }
 }
 
-// Core X11 CreateGC and ZPixmap PutImage. The bench consumes events only.
+// Encode core PutImage with ZPixmap format for the private 64-pixel-wide window.
 fn paint(
     stream: &mut UnixStream,
     window: u32,
@@ -32,8 +32,8 @@ fn paint(
     for id in [window, gc] {
         request.extend(id.to_le_bytes());
     }
-    for v in [64, rows as u16, 0, y] {
-        request.extend(v.to_le_bytes());
+    for coordinate in [64, rows as u16, 0, y] {
+        request.extend(coordinate.to_le_bytes());
     }
     request.extend([0, depth, 0, 0]);
     request.extend(pixels);
@@ -91,6 +91,7 @@ pub(super) fn run(args: &[String]) -> super::Result<()> {
     let mut pixels = Vec::new();
     crate::content::draw(&mut pixels, &kind, 64, 96, crate::content::seed()?, "rgb")?;
     c.flush()?;
+    // CreateGC with an empty value mask uses the server defaults.
     let mut request = vec![55, 0, 4, 0];
     for v in [gc, window, 0] {
         request.extend(v.to_le_bytes());

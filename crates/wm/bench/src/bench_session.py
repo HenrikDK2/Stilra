@@ -3,6 +3,7 @@ from contextlib import contextmanager, ExitStack
 import os
 from pathlib import Path
 import select
+import shlex
 import signal
 import socket
 import subprocess as sp
@@ -89,11 +90,16 @@ class Session:
         corpus = path / "terminal-output"
         rng = random.Random(int(self.env.get("WM_BENCH_SEED", 17)))
         words = "build cache target frame output dispatch layout client image compose duration".split()
-        corpus.write_text("".join(f"{i:04d}  " + " ".join(rng.choices(words, k=rng.randrange(3, 12))) +
-                                  f"  {rng.randrange(1000)} us\n" for i in range(256)))
-        blank = self.env.get("WM_BENCH_LAUNCH") == "synthetic-blank"
-        terminal.write_text("#!/bin/sh\nexec foot -o cursor.blink=no " +
-                            ("cat" if blank else f"sh -c 'cat {corpus}; exec cat'") + "\n")
+        with corpus.open("w") as stream:
+            for index in range(256):
+                message = " ".join(rng.choices(words, k=rng.randrange(3, 12)))
+                stream.write(f"{index:04d}  {message}  {rng.randrange(1000)} us\n")
+
+        # After the corpus, cat keeps reading the terminal until the window closes.
+        command = "cat"
+        if self.env.get("WM_BENCH_LAUNCH") != "synthetic-blank":
+            command = f"cat {shlex.quote(str(corpus))} -"
+        terminal.write_text(f"#!/bin/sh\nexec foot -o cursor.blink=no {command}\n")
         terminal.chmod(0o700)
         self.log = stack.enter_context((path / "log").open("w+"))
         args = [
@@ -148,14 +154,17 @@ class Session:
         return int(receive(self.keyboard))
 
     def surface(self, animate=False, progress=False, content=None, damage="auto"):
+        default_content = content or ("video" if animate else "terminal")
+        environment = dict(self.env)
+        environment.setdefault("WM_BENCH_CONTENT", default_content)
+        environment.setdefault("WM_BENCH_DAMAGE", damage)
         p = self.process(
             [
                 self.bench,
                 "surface",
                 "gated" if progress else ("animate" if animate else "still"),
             ],
-            env=dict(self.env, WM_BENCH_DAMAGE=self.env.get("WM_BENCH_DAMAGE", damage),
-                     WM_BENCH_CONTENT=self.env.get("WM_BENCH_CONTENT", content or ("video" if animate else "terminal"))),
+            env=environment,
             stdout=sp.PIPE,
             stdin=sp.PIPE if progress else sp.DEVNULL,
         )

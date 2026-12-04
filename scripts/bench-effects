@@ -43,16 +43,18 @@ def wallpaper(session, animate, size):
     folder = session.path / "slides"
     folder.mkdir()
     image = folder / "a.ppm"
-    if os.environ.get("WM_BENCH_WALLPAPER") != "synthetic-gradient":
-        sp.run([binary/"wm-bench", "wallpaper", size, "29", image], check=True)
-    else:
-        image.write_bytes(b"P6\n2 1\n255\n" + bytes([0,31,96,230,127,81]))
+    slides = [(image, 29, [0, 31, 96, 230, 127, 81])]
+    if animate:
+        slides.append((folder / "b.ppm", 30, [70, 20, 190, 115, 217, 67]))
+
+    for path, seed, gradient in slides:
+        if os.environ.get("WM_BENCH_WALLPAPER") == "synthetic-gradient":
+            path.write_bytes(b"P6\n2 1\n255\n" + bytes(gradient))
+        else:
+            sp.run([binary / "wm-bench", "wallpaper", size, str(seed), path], check=True)
+
     options = ["-i", str(image), "-m", "stretch"]
     if animate:
-        if os.environ.get("WM_BENCH_WALLPAPER") != "synthetic-gradient":
-            sp.run([binary/"wm-bench", "wallpaper", size, "30", folder/"b.ppm"], check=True)
-        else:
-            (folder / "b.ppm").write_bytes(b"P6\n2 1\n255\n" + bytes([70,20,190,115,217,67]))
         options = ["-i", str(folder), "-m", "stretch", "--order", "sorted",
                    "--interval", "100ms", "--duration", "1200ms", "--transition", "fade"]
     wall = launch(session, binary/"wallpaper", line, *options)
@@ -74,7 +76,11 @@ def measure(size, mode, run):
     if args.ranking:
         config = FIXED
     latency = None if mode == "animate" or args.ranking else focus(size, config)
-    env = {"WM_BENCH_CONTENT": os.environ.get("WM_BENCH_CONTENT", "terminal"), "WM_BENCH_SIZE": size, "WM_BENCH_COMPOSE": "1"}
+    env = {
+        "WM_BENCH_CONTENT": os.environ.get("WM_BENCH_CONTENT", "terminal"),
+        "WM_BENCH_SIZE": size,
+        "WM_BENCH_COMPOSE": "1",
+    }
     with session("--size", size, config=config, env=env) as s:
         wallpaper(s, mode == "animate", size)
         terminal = s.process([binary/"wm-bench", "surface", "gated", str(args.frames)], stdin=sp.PIPE, stdout=sp.PIPE)

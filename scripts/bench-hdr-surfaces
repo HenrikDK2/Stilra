@@ -14,8 +14,13 @@ from wallpaper_flow import launch
 def measure(path, frames=36):
     hdr = "off" if path == "fallback" else "on"
     synthetic = path == "synthetic-dense"
-    mode = "dense" if synthetic else path if path in ("copy", "dense") else "direct"
-    with session("--size", "5120x1440", "--hdr", hdr, env={"WM_BENCH_COMPOSE": "1", **({"WM_BENCH_CONTENT": "synthetic-patch"} if synthetic else {})},
+    mode = path if path in ("copy", "dense") else "direct"
+    environment = {"WM_BENCH_COMPOSE": "1"}
+    if synthetic:
+        mode = "dense"
+        environment["WM_BENCH_CONTENT"] = "synthetic-patch"
+
+    with session("--size", "5120x1440", "--hdr", hdr, env=environment,
                  config="output {\n peak = 600\n}\n") as s:
         if mode == "dense":
             image = s.path / "texture.ppm"
