@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 mod buffer;
+mod clock;
 mod config;
 mod dock;
 mod input;
@@ -7,11 +8,15 @@ mod paint;
 mod protocol;
 mod providers;
 mod screen;
+mod text;
 mod theme;
 mod widgets;
 
+use clock::{ClockReading, ClockSource, UtcClock};
 use screen::Screen;
+use std::time::SystemTime;
 use std::{collections::BTreeMap, error::Error, os::fd::AsFd};
+use text::Text;
 use wayland_client::{
     Connection,
     protocol::{
@@ -21,14 +26,13 @@ use wayland_client::{
 };
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::ZwlrLayerShellV1;
 use wm_sys::{
-    event::{Poll, Signals},
+    event::{Poll, Signals, Timer},
     inotify::Watch,
 };
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 #[derive(Default)]
 struct State {
-    measure: bool,
     compositor: Option<WlCompositor>,
     shell: Option<ZwlrLayerShellV1>,
     shm: Option<WlShm>,
@@ -41,24 +45,38 @@ struct State {
     keyboard_output: Option<u32>,
 }
 
+struct Content {
+    config: config::Config,
+    clock: ClockReading,
+    text: Text,
+    measure: bool,
+}
+
 fn run() -> Result<()> {
     let path = config::path()?;
     let mut watch = path.as_deref().map(Watch::new).transpose()?;
-    let mut config = config::load(path.as_deref());
+    let config = config::load(path.as_deref());
+    let mut timer = Timer::new()?;
+    let clock_source = UtcClock;
+    let mut content = Content {
+        text: Text::new(&config),
+        config,
+        clock: clock_source.read(SystemTime::now()),
+        measure: std::env::var_os("WM_PANEL_MEASURE").is_some(),
+    };
+    timer.set(content.clock.next_tick.as_nanos() as u64)?;
     let signals = Signals::new()?;
     let conn = Connection::connect_to_env()?;
     let mut queue = conn.new_event_queue();
     let q = queue.handle();
     let _registry = conn.display().get_registry(&q, ());
-    let mut state = State {
-        measure: std::env::var_os("WM_PANEL_MEASURE").is_some(),
-        ..State::default()
-    };
+    let mut state = State::default();
     queue.roundtrip(&mut state)?;
     let compositor = state.compositor.clone().ok_or("missing wl_compositor")?;
     let shell = state.shell.clone().ok_or("missing layer shell")?;
     let shm = state.shm.clone().ok_or("missing wl_shm")?;
     let poll = Poll::new()?;
+    poll.watch(timer.as_fd(), 4)?;
     poll.watch(conn.as_fd(), 1)?;
     poll.watch(signals.termination.as_fd(), 2)?;
     if let Some(w) = &watch {
@@ -70,7 +88,7 @@ fn run() -> Result<()> {
             if screen.surface.is_none() {
                 screen.create(id, &compositor, &shell, &q)
             }
-            screen.paint(id, &shm, &q, &config, state.measure)?;
+            screen.paint(id, &shm, &q, &mut content)?;
         }
         conn.flush()?;
         let Some(guard) = queue.prepare_read() else {
@@ -88,12 +106,24 @@ fn run() -> Result<()> {
                 drop(guard);
                 if watch.as_mut().unwrap().changed()? {
                     let next = config::load(path.as_deref());
-                    if next != config {
-                        for screen in state.screens.values_mut() {
-                            screen.reload(&next, &config)
+                    if next != content.config {
+                        if next.font != content.config.font || next.mono != content.config.mono {
+                            content.text = Text::new(&next);
                         }
-                        config = next;
+                        for screen in state.screens.values_mut() {
+                            screen.reload(&next, &content.config)
+                        }
+                        content.config = next;
                     }
+                }
+            }
+            4 => {
+                drop(guard);
+                timer.consume()?;
+                content.clock = clock_source.read(SystemTime::now());
+                timer.set(content.clock.next_tick.as_nanos() as u64)?;
+                for screen in state.screens.values_mut() {
+                    screen.invalidate_clock();
                 }
             }
             _ => unreachable!(),

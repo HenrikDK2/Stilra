@@ -1,5 +1,5 @@
 use crate::{
-    Result, State,
+    Content, Result, State,
     buffer::Slot,
     config::Config,
     paint::{Painter, Shapes},
@@ -87,6 +87,13 @@ impl Screen {
             slot.busy = false
         }
     }
+    pub fn invalidate_clock(&mut self) {
+        // Clock is the last child of the rail.
+        if let Some(clock) = self.dirty.last_mut() {
+            *clock = true;
+        }
+    }
+
     pub fn interaction(&mut self, focus: bool, index: Option<usize>) {
         let Some(rail) = &mut self.rail else { return };
         let field = if focus {
@@ -106,8 +113,7 @@ impl Screen {
         id: u32,
         shm: &WlShm,
         q: &QueueHandle<State>,
-        cfg: &Config,
-        measure: bool,
+        content: &mut Content,
     ) -> Result<()> {
         let (w, h) = self.logical;
         if w == 0 || h == 0 {
@@ -121,7 +127,7 @@ impl Screen {
             .filter(|n| *n <= i32::MAX as usize / 4)
             .ok_or("panel too large")?;
         if self.rail.is_none() {
-            let rail = Rail::new(h as i32, cfg, &Demo, &Demo, &Demo);
+            let rail = Rail::new(h as i32, &content.config, &Demo, &Demo, &Demo);
             self.dirty = vec![false; rail.widgets.len() + 1];
             self.dirty[0] = true;
             self.rail = Some(rail);
@@ -138,7 +144,7 @@ impl Screen {
         } else {
             return Ok(());
         };
-        let start = measure.then(std::time::Instant::now);
+        let start = content.measure.then(std::time::Instant::now);
         let rail = self.rail.as_ref().unwrap();
         let bounds = |i: usize| {
             if i == 0 {
@@ -176,7 +182,7 @@ impl Screen {
                 r,
                 &mut self.shapes,
             )
-            .rail(rail, &cfg.theme);
+            .rail(rail, content);
             s.damage(r.x, r.y, r.w, r.h);
             for slot in &mut self.slots {
                 if slot.stale.is_empty() {

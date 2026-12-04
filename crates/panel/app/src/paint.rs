@@ -1,6 +1,7 @@
 use crate::{
+    Content,
     providers::Workspace,
-    theme::Theme,
+    text::Style,
     widgets::{Kind, Rail, Rect},
 };
 use shared_raster::{Canvas, Color, FillRule, Icon, IconKind, Mask, Path, Rect as Clip};
@@ -94,7 +95,8 @@ impl<'a> Painter<'a> {
         );
     }
 
-    pub fn rail(&mut self, rail: &Rail, t: &Theme) {
+    pub fn rail(&mut self, rail: &Rail, content: &mut Content) {
+        let t = &content.config.theme;
         let glass = Rect::new(0, 0, 72, self.height);
         self.round(glass, 20, t.glass, 0);
         self.round(glass, 20, t.border, 1);
@@ -160,6 +162,43 @@ impl<'a> Painter<'a> {
                     if indicator.badge {
                         self.round(Rect::new(43, cy - 8, 6, 6), 3, t.badge, 0)
                     }
+                }
+                _ => {}
+            }
+            let mut label = |text, style, rect, color| {
+                content
+                    .text
+                    .draw(&mut self.canvas, text, style, rect, color, self.scale)
+            };
+            match w.kind {
+                Kind::Mode { floating } => label(
+                    if floating { "FLOAT" } else { "TILE" },
+                    Style::Mode,
+                    Rect::new(r.x + 22, r.y, r.w - 24, r.h),
+                    t.text2,
+                ),
+                Kind::Cell(state) => {
+                    let numbers = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
+                    let color = match state {
+                        Workspace::Active => t.ink,
+                        Workspace::Occupied => t.text1,
+                        Workspace::Empty => t.text3,
+                    };
+                    label(numbers[i - 1], Style::Workspace, r, color);
+                }
+                Kind::Clock => {
+                    let clock = &content.clock;
+                    let hour = if content.config.clock12 {
+                        &clock.hour12
+                    } else {
+                        &clock.hour24
+                    };
+                    let band = |top: i32, height: i32| {
+                        Rect::new(r.x, r.y + r.h * top / 70, r.w, (r.h * height / 70).max(1))
+                    };
+                    label(hour, Style::Time, band(0, 22), t.text1);
+                    label(&clock.minute, Style::Time, band(22, 22), t.text1);
+                    label(&clock.date, Style::Date, band(49, 16), t.text2);
                 }
                 _ => {}
             }
