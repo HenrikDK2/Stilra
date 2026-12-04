@@ -62,7 +62,7 @@ trace.rs       preallocated event recording
 us.xkb         embedded US keymap
 ```
 
-`wm/sys/src/inherit.rs` passes descriptors across exec and configures nonblocking transfers. `event_interest.rs` changes epoll subscriptions.
+`wm/sys/src/inherit.rs` passes descriptors across exec and configures nonblocking transfers. `event_interest.rs` changes epoll subscriptions. `watchdog.rs` guards dispatch stalls.
 
 ## `wm/core/src`
 
