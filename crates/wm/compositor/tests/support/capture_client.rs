@@ -25,6 +25,9 @@ use wm_sys::{dmabuf::Udmabuf, memory::OutputMemory};
 #[path = "capture_window.rs"]
 mod window;
 
+/// udmabuf granularity.
+const PAGE_SIZE: usize = 4096;
+
 const XR24: u32 = u32::from_le_bytes(*b"XR24");
 
 /// What the frame reported before `ready` or `failed`.
@@ -170,8 +173,10 @@ fn allocate(
     let stride = width as i32 * 4;
 
     if mode.starts_with("capture-dmabuf") {
-        let (_, memory) = OutputMemory::wayland_pool(len)?;
-        let fd = Udmabuf::open()?.create(memory.as_fd(), 0, len as u64)?;
+        // udmabuf takes whole pages; window sizes need not fill the last one.
+        let pages = len.next_multiple_of(PAGE_SIZE);
+        let (_, memory) = OutputMemory::wayland_pool(pages)?;
+        let fd = Udmabuf::open()?.create(memory.as_fd(), 0, pages as u64)?;
 
         // A held write fence from the flow (on stdout) keeps the buffer busy.
         if mode == "capture-dmabuf-fence" {
