@@ -5,7 +5,9 @@ mod arrange;
 mod commit;
 pub(crate) mod layers;
 mod lifecycle;
+mod shm;
 mod window;
+
 use crate::{
     handlers::Buffer,
     render::Damage,

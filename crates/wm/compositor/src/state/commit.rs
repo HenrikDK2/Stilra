@@ -126,6 +126,12 @@ impl State {
                         || s.popup.is_some();
                     let dma = role && buf.data::<crate::handlers::linux_dmabuf::Image>().is_some();
                     let imported = dma && self.import_dma(index, &buf);
+                    if let Some(buffer) = buf.data::<Buffer>().filter(|_| role)
+                        && !self.import_shm(index, &buf, buffer, direct)
+                    {
+                        return;
+                    }
+
                     let s = &mut self.surfaces[index];
 
                     if let Some(b) = buf.data::<Buffer>().filter(|_| role) {
