@@ -37,3 +37,5 @@ scripts/session_io.py
 legacy scripts/timing_flows.py
 legacy scripts/wallpaper_flow.py
 scripts/quality_sources.py
+scripts/bench-gpu
+scripts/gpu_flow.py

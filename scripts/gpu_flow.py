@@ -1,4 +1,5 @@
 """Full-frame comparisons against software, including committed partial damage."""
+
 from flow_session import line, session
 from flow_runner import run
 import sys
@@ -37,9 +38,14 @@ def snapshots(renderer, scenario):
             frames.append(s.pixels((14, 14, 95)))
         else:
             client = s.client(95, "sub")
-            for event in (b"cached", b"applied", b"alpha update opaque",
-                          b"alpha update translucent", b"alpha update dot",
-                          b"alpha update moved"):
+            for event in (
+                b"cached",
+                b"applied",
+                b"alpha update opaque",
+                b"alpha update translucent",
+                b"alpha update dot",
+                b"alpha update moved",
+            ):
                 s.send("Escape")
                 line(client.stderr, event)
                 frames.append(s.pixels())

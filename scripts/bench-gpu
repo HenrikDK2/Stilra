@@ -1,4 +1,6 @@
+#!/usr/bin/env python3
 """Run the effects-off rows from the quick report with an explicit renderer."""
+
 import json
 import os
 from pathlib import Path
@@ -22,5 +24,15 @@ with tempfile.TemporaryDirectory() as directory:
         for scenario in (client_frames, active_cpu):
             for run in range(1, 4):
                 for name, samples in scenario(8).items():
-                    print(json.dumps(dict(operation=name, size=size, effects="off", run=run,
-                                          **bench_session.stats(samples))), flush=True)
+                    print(
+                        json.dumps(
+                            dict(
+                                operation=name,
+                                size=size,
+                                effects="off",
+                                run=run,
+                                **bench_session.stats(samples),
+                            )
+                        ),
+                        flush=True,
+                    )
