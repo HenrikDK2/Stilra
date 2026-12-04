@@ -222,7 +222,7 @@ impl Cache {
         let mut nested = HashMap::new();
         let direct = super::backdrop::Image::from_sources(&sources, input, scene.bounds);
         let mut pixels = if let Some((id, image)) = direct {
-            let repeated = s.effects.frost == 0 && image.repeated_rows(id, &mut self.repeated);
+            let repeated = image.repeated_rows(id, &mut self.repeated);
             grid.tile(x, y, row_step, repeated, |x, y| image.sample(x, y))
         } else {
             grid.tile(x, y, row_step, false, |sx, sy| {

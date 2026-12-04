@@ -20,6 +20,9 @@ impl Entry {
         if self.pixels.len() == TILE as usize {
             return x as usize;
         }
+        if self.row_step == 1 && self.pixels.len() == (16 * TILE) as usize {
+            return ((y % 16) * TILE + x) as usize;
+        }
         ((y / self.row_step) * TILE + x) as usize
     }
 
