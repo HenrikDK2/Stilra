@@ -22,6 +22,7 @@ use wm_sys::{
 };
 
 mod manager;
+mod ready;
 mod selection;
 pub use manager::WIRE;
 pub use selection::FIRST as TRANSFER;
@@ -47,7 +48,7 @@ pub struct Server {
 }
 struct Running {
     child: Child,
-    ready: Option<UnixStream>,
+    ready: Option<ready::Notice>,
     announced: bool,
     manager: manager::Manager,
 }
@@ -172,9 +173,10 @@ impl Server {
         let peer = handle.insert_client(client, Arc::new(Peer))?;
         let manager = manager::Manager::new(wm, poll, peer.id(), &self.cookie)?;
         poll.watch(ready.as_fd(), READY)?;
+        let notice = ready::Notice::new(ready)?;
         let running = Running {
             child: cmd.spawn()?,
-            ready: Some(ready),
+            ready: Some(notice),
             announced: false,
             manager,
         };
@@ -215,14 +217,18 @@ impl Server {
             server.manager.rematch_classes();
         }
     }
-    pub fn ready(&mut self) -> io::Result<()> {
+    pub fn ready(&mut self, state: &mut crate::State, poll: &Poll) -> io::Result<()> {
         if let Some(server) = self.running.as_mut()
-            && let Some(mut fd) = server.ready.take()
+            && let Some(notice) = server.ready.as_mut()
         {
-            let mut line = [0; 16];
-            let n = fd.read(&mut line)?;
-            server.announced =
-                n > 0 && line[..n].strip_suffix(b"\n") == Some(&self.display.as_bytes()[1..]);
+            match notice.complete(&self.display.as_bytes()[1..]) {
+                Ok(false) => {}
+                Ok(true) => {
+                    server.announced = true;
+                    server.ready.take();
+                }
+                Err(_) => self.reset(state, poll)?,
+            }
         }
         Ok(())
     }

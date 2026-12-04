@@ -1,5 +1,7 @@
 #[path = "xwayland/mixed.rs"]
 mod mixed;
+#[path = "xwayland/readiness.rs"]
+mod readiness;
 #[path = "../../x11/examples/support/mod.rs"]
 mod support;
 use std::{
@@ -96,8 +98,12 @@ exec /proc/self/fd/7 --exact "$2" --nocapture"#;
         dir.join("config"),
         "app Probe {\n global-keys = b\n exclusive-keys = e\n}\n",
     )?;
+    let mut command = Command::new(dir.join("bin/wm"));
+    let barrier = (mode == "all")
+        .then(|| readiness::bind(dir, &mut command))
+        .transpose()?;
     let mut wm = Session(
-        Command::new(dir.join("bin/wm"))
+        command
             .args([
                 "--xwayland",
                 if mode == "all" { "on" } else { "lazy" },
@@ -127,6 +133,9 @@ exec /proc/self/fd/7 --exact "$2" --nocapture"#;
         fs::read_to_string(&children)?.trim().is_empty(),
         mode != "all"
     );
+    let mut ready = barrier
+        .map(|listener| listener.accept().map(|(fd, _)| fd))
+        .transpose()?;
     let path = fs::read_dir(dir.join(".X11-unix"))?.next().unwrap()?.path();
     let file = fs::read_dir(dir)?
         .filter_map(Result::ok)
@@ -192,6 +201,13 @@ exec /proc/self/fd/7 --exact "$2" --nocapture"#;
             {
                 break;
             }
+        }
+        if let Some(fd) = ready.as_mut() {
+            use std::io::{Read, Write};
+            fd.write_all(b"!")?;
+            let mut ack = [0];
+            fd.read_exact(&mut ack)?;
+            assert_eq!(ack, [b'!']);
         }
         if generation == 1 {
             mixed::interactions(dir, pid, &mut d, root, w, &atoms, mode)?;

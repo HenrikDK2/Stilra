@@ -214,7 +214,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         x.reject_pending()?;
                     }
                 }
-                xwayland::READY => xserver.as_mut().unwrap().ready()?,
+                xwayland::READY => xserver.as_mut().unwrap().ready(&mut s, &poll)?,
                 5 => {
                     timer.consume()?;
                     armed = false;
