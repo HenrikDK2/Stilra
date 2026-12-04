@@ -3,11 +3,12 @@ use crate::{
     providers::Workspace,
     widgets::{Kind, Rail, Rect},
 };
-use shared_raster::{Canvas, Color, FillRule, Mask, Path, Rect as Clip};
+use shared_raster::{Canvas, Color, FillRule, Icon, IconKind, Mask, Path, Rect as Clip};
 use std::collections::BTreeMap;
 
 #[derive(Default)]
 pub struct Shapes {
+    icons: Icon,
     masks: BTreeMap<(i32, i32, i32, i32), Mask>,
 }
 
@@ -79,6 +80,20 @@ impl<'a> Painter<'a> {
             Color::from_rgba(rgba),
         );
     }
+
+    fn icon(&mut self, kind: IconKind, rect: Rect, size: i32, color: u32) {
+        let size = size.min(rect.w).min(rect.h);
+        let x = rect.x + (rect.w - size) / 2;
+        let y = rect.y + (rect.h - size) / 2;
+        let extent = (size * self.scale) as u32;
+        self.shapes.icons.paint(
+            &mut self.canvas,
+            kind,
+            Clip::new(x * self.scale, y * self.scale, extent, extent),
+            Color::from_rgba(color),
+        );
+    }
+
     pub fn rail(&mut self, rail: &Rail, t: &Theme) {
         let glass = Rect::new(0, 0, 72, self.height);
         self.round(glass, 20, t.glass, 0);
@@ -104,12 +119,20 @@ impl<'a> Painter<'a> {
                 );
             }
             match w.kind {
+                Kind::Mode => self.icon(
+                    IconKind::Tile,
+                    Rect::new(r.x + 5, r.y, 16, r.h),
+                    16,
+                    t.accent_text,
+                ),
+                Kind::Launcher => {
+                    self.round(r, radius, t.separator, 1);
+                    self.icon(IconKind::GridLauncher, r, 20, t.text3);
+                }
                 Kind::Cell(Workspace::Occupied) => {
                     self.round(Rect::new(r.x + r.w - 7, r.y + 3, 4, 4), 2, t.text2, 0)
                 }
-                Kind::Cell(Workspace::Empty) | Kind::Launcher => {
-                    self.round(r, radius, t.separator, 1)
-                }
+                Kind::Cell(Workspace::Empty) => self.round(r, radius, t.separator, 1),
                 Kind::Dock(_, focused, count) if count > 0 => {
                     let h = if focused { 20 } else { 6 };
                     self.round(
@@ -123,13 +146,23 @@ impl<'a> Painter<'a> {
                     }
                 }
                 Kind::Status(available, index) => {
+                    let icon = match index {
+                        0 => IconKind::Wifi(3),
+                        1 if !available => IconKind::EthernetOff,
+                        1 => IconKind::Ethernet,
+                        2 => IconKind::Vpn,
+                        3 => IconKind::Bluetooth,
+                        4 => IconKind::VolumeHigh,
+                        5 => IconKind::Brightness,
+                        6 => IconKind::Bell,
+                        7 => IconKind::Battery {
+                            level: 82,
+                            charging: false,
+                        },
+                        _ => IconKind::ChevronRight,
+                    };
+                    self.icon(icon, r, 20, if available { t.text1 } else { t.text3 });
                     let cy = r.y + r.h / 2;
-                    self.round(
-                        Rect::new(29, cy - 4, 14, 8),
-                        3,
-                        if available { t.text2 } else { t.text3 },
-                        2,
-                    );
                     if index == 6 {
                         self.round(Rect::new(43, cy - 8, 6, 6), 3, t.badge, 0)
                     }
