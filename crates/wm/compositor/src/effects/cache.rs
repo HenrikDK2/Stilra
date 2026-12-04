@@ -30,6 +30,7 @@ pub struct Cache {
     access: u64,
     warmed: HashSet<(u32, u16, u8)>,
     reduced: bool,
+    clients: super::tile::PeriodicClients,
     repeated: Option<(u32, bool)>,
     invalidated_ns: u64,
     invalidated_tiles: usize,
@@ -47,6 +48,7 @@ impl Cache {
     }
 
     pub fn geometry(&mut self, scene: super::Scene, dirty: &mut Damage) {
+        self.clients.prune(scene);
         self.repeated = None;
         self.warmed.retain(|&(id, radius, frost)| {
             scene.surfaces.iter().any(|s| {
@@ -56,9 +58,8 @@ impl Cache {
                     && (s.effects.blur, s.effects.frost) == (radius, frost)
             })
         });
-        let tiles = &mut self.tiles;
         self.history.update(scene, dirty, |id, area, dirty| {
-            tiles.retain(|key, entry| {
+            self.tiles.retain(|key, entry| {
                 if entry.sources.contains(&id) && overlaps(entry.input, area) {
                     dirty.add(Rect::new(key.x, key.y, TILE, TILE));
                     self.retained -= entry.bytes();
@@ -107,10 +108,6 @@ impl Cache {
             self.reduced = true;
         }
         let mut recomputed = 0u64;
-        // Bound the scan for a periodic client by the amount of damage.
-        let mut repeated_client = (i64::from(area.w) * i64::from(area.h) * 2
-            < i64::from(c.w) * i64::from(c.h))
-        .then_some(false);
         for ty in area.y / TILE..(area.y + area.h + TILE - 1) / TILE {
             let mut stripe = super::tile::Stripe::default();
             for tx in area.x / TILE..(area.x + area.w + TILE - 1) / TILE {
@@ -141,7 +138,8 @@ impl Cache {
                 }
                 let (entry, fresh) = self.tile(scene, s, x, y);
                 recomputed += u64::from(fresh);
-                let r = stripe.unique_rows(&entry, s, r, &mut repeated_client, frame, stride);
+                let repeated = || self.clients.repeated(s, area);
+                let r = stripe.unique_rows(&entry, s, r, repeated, frame, stride);
                 entry.blend(s, r, x, y, frame, stride);
             }
             stripe.finish(frame, stride);
@@ -228,7 +226,9 @@ impl Cache {
         };
         let mut nested = HashMap::new();
         let direct = super::backdrop::Image::from_sources(&sources, input, scene.bounds);
-        let pixels = if let Some((id, image)) = direct {
+        let pixels = if sources.is_empty() {
+            super::frost::finish(vec![BACKGROUND; TILE as usize], s.effects.frost)
+        } else if let Some((id, image)) = direct {
             let repeated = image.repeated_rows(id, &mut self.repeated);
             let above = self
                 .tiles
