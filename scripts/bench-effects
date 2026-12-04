@@ -2,6 +2,7 @@
 """Measure a full-output redraw over wallpaper using private headless sessions."""
 
 import argparse
+from dataclasses import dataclass, field
 import json
 import os
 from pathlib import Path
@@ -13,30 +14,68 @@ import tempfile
 import threading
 
 sys.dont_write_bytecode = True
-parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("binaries", type=Path)
-parser.add_argument("--frost", type=int, default=0, help="frost percentage in effects scenarios")
-parser.add_argument(
-    "--ranking", action="store_true", help="measure fixed effects for the cost ranking"
-)
-parser.add_argument("--baseline", action="store_true")
-parser.add_argument("--animate", action="store_true", help="run transitions only")
-parser.add_argument("--size", help="run a single output size")
-parser.add_argument("--frames", type=int, default=512)
-args = parser.parse_args()
-if args.frames <= 5:
-    parser.error("need more than five frames")
-import flow_session
-
-flow_session.BIN = args.binaries.resolve()
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "crates/wm/bench/src"))
+from bench_session import stats
 from flow_session import line, session
 from wallpaper_flow import launch
 
-binary = args.binaries.resolve()
-FIXED = "window {\n opacity = 75%\n blur = 24\n frost = 20%\n}\n"
-if args.ranking:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "crates/wm/bench/src"))
-    from bench_session import stats
+OUTPUT_SIZES = ("1920x1080", "5120x1440")
+MODE_OFF = "off"
+MODE_REDRAW = "redraw"
+MODE_ANIMATE = "animate"
+RANKING_MODES = (MODE_REDRAW, MODE_ANIMATE)
+FIXED_EFFECTS_CONFIG = "window {\n opacity = 75%\n blur = 24\n frost = 20%\n}\n"
+FIXED_EFFECTS_LABEL = "75%/24/20%"
+RANKING_OPERATIONS = {MODE_REDRAW: "Effects redraw", MODE_ANIMATE: "Effects wallpaper fade"}
+WARMUP_FRAMES = 5
+FOCUS_ITERATIONS = 32
+RANKING_RUNS = 3
+SCENARIO_ALARM_SECONDS = 120
+SYNTHETIC_GRADIENT = "synthetic-gradient"
+
+# Wallpaper seeds and gradients: the second slide only exists for the fade transition.
+FIRST_SLIDE = ("a.ppm", 29, [0, 31, 96, 230, 127, 81])
+SECOND_SLIDE = ("b.ppm", 30, [70, 20, 190, 115, 217, 67])
+FADE_OPTIONS = [
+    "--order",
+    "sorted",
+    "--interval",
+    "100ms",
+    "--duration",
+    "1200ms",
+    "--transition",
+    "fade",
+]
+
+
+@dataclass
+class TraceSamples:
+    """Compose and blur measurements extracted from a finished session trace."""
+
+    compose_ns: list = field(default_factory=list)
+    blur_ms: list = field(default_factory=list)
+    blur_events: int = 0
+    idle_compose_ns: list = field(default_factory=list)
+    blur_cache_bytes: list = field(default_factory=list)
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binaries", type=Path)
+    parser.add_argument(
+        "--frost", type=int, default=0, help="frost percentage in effects scenarios"
+    )
+    parser.add_argument(
+        "--ranking", action="store_true", help="measure fixed effects for the cost ranking"
+    )
+    parser.add_argument("--baseline", action="store_true")
+    parser.add_argument("--animate", action="store_true", help="run transitions only")
+    parser.add_argument("--size", help="run a single output size")
+    parser.add_argument("--frames", type=int, default=512)
+    args = parser.parse_args()
+    if args.frames <= WARMUP_FRAMES:
+        parser.error("need more than five frames")
+    return args
 
 
 def drain(stream):
@@ -44,82 +83,73 @@ def drain(stream):
         pass
 
 
-def wallpaper(session, animate, size):
-    folder = session.path / "slides"
+def write_slides(binary, folder, size, animate):
+    """Write the wallpaper images; return the first slide path."""
     folder.mkdir()
-    image = folder / "a.ppm"
-    slides = [(image, 29, [0, 31, 96, 230, 127, 81])]
-    if animate:
-        slides.append((folder / "b.ppm", 30, [70, 20, 190, 115, 217, 67]))
-
-    for path, seed, gradient in slides:
-        if os.environ.get("WM_BENCH_WALLPAPER") == "synthetic-gradient":
+    slides = [FIRST_SLIDE, SECOND_SLIDE] if animate else [FIRST_SLIDE]
+    for name, seed, gradient in slides:
+        path = folder / name
+        if os.environ.get("WM_BENCH_WALLPAPER") == SYNTHETIC_GRADIENT:
             path.write_bytes(b"P6\n2 1\n255\n" + bytes(gradient))
         else:
             sp.run([binary / "wm-bench", "wallpaper", size, str(seed), path], check=True)
+    return folder / FIRST_SLIDE[0]
 
-    options = ["-i", str(image), "-m", "stretch"]
+
+def start_wallpaper(binary, session, animate, size):
+    """Launch the wallpaper client, a static image or a fading slideshow."""
+    folder = session.path / "slides"
+    image = write_slides(binary, folder, size, animate)
     if animate:
-        options = [
-            "-i",
-            str(folder),
-            "-m",
-            "stretch",
-            "--order",
-            "sorted",
-            "--interval",
-            "100ms",
-            "--duration",
-            "1200ms",
-            "--transition",
-            "fade",
-        ]
-    wall = launch(session, binary / "wallpaper", line, *options)
-    threading.Thread(target=drain, args=(wall.stderr,), daemon=True).start()
+        options = ["-i", str(folder), "-m", "stretch", *FADE_OPTIONS]
+    else:
+        options = ["-i", str(image), "-m", "stretch"]
+    wallpaper = launch(session, binary / "wallpaper", line, *options)
+    threading.Thread(target=drain, args=(wallpaper.stderr,), daemon=True).start()
 
 
-def focus(size, config):
+def focus_latency_us(binary, size, config):
+    """Median send-to-frame focus latency in µs with the given compositor config."""
     with tempfile.TemporaryDirectory(prefix="wm-effects-focus-") as directory:
         path = Path(directory)
         (path / "config").write_text(config)
         env = dict(os.environ, WM_BENCH_SIZE=size, WM_BENCH_CONFIG=str(path / "config"))
-        sp.run(
-            [
-                binary / "wm-bench",
-                "latency",
-                "--scenario",
-                "focus",
-                "--iterations",
-                "32",
-                "--output",
-                path / "focus.json",
-            ],
-            env=env,
-            stdout=sp.DEVNULL,
-            check=True,
-        )
-        return (
-            json.loads((path / "focus.json").read_text())["metrics_ns"]["send_frame"]["p50"] / 1000
-        )
+        command = [
+            binary / "wm-bench",
+            "latency",
+            "--scenario",
+            "focus",
+            "--iterations",
+            str(FOCUS_ITERATIONS),
+            "--output",
+            path / "focus.json",
+        ]
+        sp.run(command, env=env, stdout=sp.DEVNULL, check=True)
+        result = json.loads((path / "focus.json").read_text())
+        return result["metrics_ns"]["send_frame"]["p50"] / 1000
 
 
-def measure(size, mode, run):
-    config = (
-        ""
-        if mode == "off"
-        else f"window {{\n opacity = 80%\n blur = 20\n frost = {args.frost}%\n}}\n"
-    )
+def effects_config(args, mode):
     if args.ranking:
-        config = FIXED
-    latency = None if mode == "animate" or args.ranking else focus(size, config)
+        return FIXED_EFFECTS_CONFIG
+    if mode == MODE_OFF:
+        return ""
+    return f"window {{\n opacity = 80%\n blur = 20\n frost = {args.frost}%\n}}\n"
+
+
+def run_frames(args, binary, size, mode, config):
+    """Drive the gated terminal client for the requested frames.
+
+    Returns the compositor VmRSS in KiB and the session trace events.
+    """
     env = {
         "WM_BENCH_CONTENT": os.environ.get("WM_BENCH_CONTENT", "terminal"),
         "WM_BENCH_SIZE": size,
         "WM_BENCH_COMPOSE": "1",
     }
-    with session("--size", size, config=config, env=env) as s:
-        wallpaper(s, mode == "animate", size)
-        terminal = s.process(
+    with session("--size", size, config=config, env=env) as current:
+        start_wallpaper(binary, current, mode == MODE_ANIMATE, size)
+        terminal = current.process(
             [binary / "wm-bench", "surface", "gated", str(args.frames)],
             stdin=sp.PIPE,
             stdout=sp.PIPE,
@@ -128,73 +158,112 @@ def measure(size, mode, run):
         terminal.stdin.write(b"start\n")
         terminal.stdin.flush()
         line(terminal.stdout, f"{args.frames} frames".encode())
-        status = Path(f"/proc/{s.wm.pid}/status").read_text().splitlines()
-        rss = next(int(l.split()[1]) for l in status if l.startswith("VmRSS:"))
-        events = s.finish()
-    samples, costs = [], []
+        status = Path(f"/proc/{current.wm.pid}/status").read_text().splitlines()
+        rss_kib = next(int(text.split()[1]) for text in status if text.startswith("VmRSS:"))
+        events = current.finish()
+    return rss_kib, events
+
+
+def collect_samples(events, mode, ranking):
+    """Pick the qualifying compose frames out of the trace.
+
+    Frames count once the surface is mapped; in animate mode only frames that blurred.
+    """
+    samples = TraceSamples()
     blurred = False
-    mapped = not args.ranking
-    for event, val in events:
+    mapped = not ranking
+    for event, value, *_ in events:
         if event == "map":
             mapped = True
-        if event == "blur":
+        elif event == "blur":
             blurred = True
-        if event == "blur-ns":
-            costs.append(int(val) / 1e6)
-        if event == "compose-ns":
-            if mapped and (mode != "animate" or blurred):
-                samples.append(int(val))
+            samples.blur_events += 1
+        elif event == "blur-ns":
+            samples.blur_ms.append(int(value) / 1e6)
+        elif event == "blur-bytes":
+            samples.blur_cache_bytes.append(int(value))
+        elif event == "compose-idle-ns":
+            samples.idle_compose_ns.append(int(value))
+        elif event == "compose-ns":
+            if mapped and (mode != MODE_ANIMATE or blurred):
+                samples.compose_ns.append(int(value))
             blurred = False
-    if args.ranking:
-        if len(samples) <= 5:
-            raise ValueError(f"{size} {mode}: too few effect frames ({len(samples)})")
-        operation = "Effects redraw" if mode == "redraw" else "Effects wallpaper fade"
-        print(
-            json.dumps(
-                dict(
-                    operation=operation,
-                    size=size,
-                    effects="75%/24/20%",
-                    run=run,
-                    cold_max=max(samples[:5]),
-                    **stats(samples[5:]),
-                )
-            ),
-            flush=True,
-        )
-        return
-    times = sorted(ns / 1e6 for ns in samples[5:])
-    w, h = map(int, size.split("x"))
+    return samples
+
+
+def print_ranking_row(size, mode, run, compose_ns):
+    if len(compose_ns) <= WARMUP_FRAMES:
+        raise ValueError(f"{size} {mode}: too few effect frames ({len(compose_ns)})")
+    row = dict(
+        operation=RANKING_OPERATIONS[mode],
+        size=size,
+        effects=FIXED_EFFECTS_LABEL,
+        run=run,
+        cold_max=max(compose_ns[:WARMUP_FRAMES]),
+        **stats(compose_ns[WARMUP_FRAMES:]),
+    )
+    print(json.dumps(row), flush=True)
+
+
+def print_summary_row(size, mode, focus_us, rss_kib, samples):
+    times = sorted(ns / 1e6 for ns in samples.compose_ns[WARMUP_FRAMES:])
+    width, height = map(int, size.split("x"))
     result = dict(
         size=size,
         mode=mode,
         p50_ms=round(statistics.median(times), 3),
         p95_ms=round(times[int(len(times) * 0.95)], 3),
-        focus_us=latency,
-        rss_KiB=rss,
-        blur_events=sum(e == "blur" for e, _ in events),
+        focus_us=focus_us,
+        rss_KiB=rss_kib,
+        blur_events=samples.blur_events,
     )
-    idle = [int(n) for e, n in events if e == "compose-idle-ns"]
-    if idle:
-        result["static_ns"] = statistics.median(idle)
-    if costs:
-        result["blur_ms_per_MP"] = round(statistics.median(costs) / (w * h / 1e6), 3)
-    if costs:
-        result["cache_bytes"] = max(int(n) for e, n in events if e == "blur-bytes")
+    if samples.idle_compose_ns:
+        result["static_ns"] = statistics.median(samples.idle_compose_ns)
+    if samples.blur_ms:
+        megapixels = width * height / 1e6
+        result["blur_ms_per_MP"] = round(statistics.median(samples.blur_ms) / megapixels, 3)
+        result["cache_bytes"] = max(samples.blur_cache_bytes)
     print(json.dumps(result), flush=True)
 
 
-def timeout(*_):
+def measure(args, size, mode, run):
+    binary = args.binaries.resolve()
+    config = effects_config(args, mode)
+    measure_focus = mode != MODE_ANIMATE and not args.ranking
+    focus_us = focus_latency_us(binary, size, config) if measure_focus else None
+    rss_kib, events = run_frames(args, binary, size, mode, config)
+    samples = collect_samples(events, mode, args.ranking)
+    if args.ranking:
+        print_ranking_row(size, mode, run, samples.compose_ns)
+    else:
+        print_summary_row(size, mode, focus_us, rss_kib, samples)
+
+
+def modes_to_run(args):
+    if args.ranking:
+        return RANKING_MODES
+    if args.baseline:
+        return [MODE_OFF]
+    if args.animate:
+        return [MODE_ANIMATE]
+    return [MODE_OFF, MODE_REDRAW, MODE_ANIMATE]
+
+
+def stalled(*_):
     raise TimeoutError("headless benchmark stalled")
 
 
-signal.signal(signal.SIGALRM, timeout)
-for size in [args.size] if args.size else ("1920x1080", "5120x1440"):
-    modes = (
-        ["off"] if args.baseline else ["animate"] if args.animate else ["off", "redraw", "animate"]
-    )
-    for mode in ("redraw", "animate") if args.ranking else modes:
-        for run in range(1, 4 if args.ranking else 2):
-            signal.alarm(120)
-            measure(size, mode, run)
-            signal.alarm(0)
+def main():
+    args = parse_args()
+    signal.signal(signal.SIGALRM, stalled)
+    run_count = RANKING_RUNS if args.ranking else 1
+    for size in [args.size] if args.size else OUTPUT_SIZES:
+        for mode in modes_to_run(args):
+            for run in range(1, run_count + 1):
+                signal.alarm(SCENARIO_ALARM_SECONDS)
+                measure(args, size, mode, run)
+                signal.alarm(0)
+
+
+if __name__ == "__main__":
+    main()
