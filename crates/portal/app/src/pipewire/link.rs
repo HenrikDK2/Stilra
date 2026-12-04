@@ -163,7 +163,8 @@ impl NodeLink {
     }
 
     /// Removes the node (Core Destroy) and sends it best-effort; drop the
-    /// link afterwards to close the connection.
+    /// link afterwards to close the connection. The wake fd stays open
+    /// until then, so the caller can take it out of its epoll set first.
     pub(crate) fn destroy(&mut self) {
         if self.node.destroy(&mut self.outbox).is_ok() {
             // The connection closes right after; a failed send changes
@@ -171,7 +172,6 @@ impl NodeLink {
             let _ = self.flush();
         }
 
-        self.transport = None;
         self.peers.clear();
     }
 

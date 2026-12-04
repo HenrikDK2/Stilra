@@ -23,7 +23,7 @@ use crate::{
     streams::{StreamEvent, StreamRequest, Streams},
 };
 
-use session::Stream;
+use session::{Retired, Stream};
 use std::{collections::HashMap, io, os::fd::AsFd};
 use wm_sys::event::{Poll, Timer};
 
@@ -40,6 +40,9 @@ const CYCLE_OFFSET: u64 = 1;
 
 pub struct Producer {
     streams: HashMap<Key, Stream>,
+    /// Nodes of ended streams; their fds leave the epoll set in the next
+    /// [`watch`](Streams::watch).
+    retired: Vec<Retired>,
     events: Vec<StreamEvent>,
     requests: Vec<WmRequest>,
     timer: Timer,
@@ -57,6 +60,7 @@ impl Producer {
     pub fn new() -> io::Result<Self> {
         Ok(Self {
             streams: HashMap::new(),
+            retired: Vec::new(),
             events: Vec::new(),
             requests: Vec::new(),
             timer: Timer::new()?,
@@ -98,6 +102,7 @@ impl Producer {
         for key in ended {
             if let Some(mut stream) = self.streams.remove(&key) {
                 stream.finish(&mut self.events, &mut self.requests);
+                self.retired.extend(stream.retired.take());
             }
         }
 
@@ -135,6 +140,7 @@ impl Streams for Producer {
     fn stop(&mut self, ticket: u64) {
         if let Some(mut stream) = self.streams.remove(&ticket) {
             stream.abandon(&mut self.requests);
+            self.retired.extend(stream.retired.take());
         }
     }
 
@@ -164,6 +170,10 @@ impl Streams for Producer {
         if !self.timer_watched {
             poll.watch(self.timer.as_fd(), TIMER_TOKEN)?;
             self.timer_watched = true;
+        }
+
+        for retired in self.retired.drain(..) {
+            retired.unwatch(poll);
         }
 
         for (key, stream) in &mut self.streams {

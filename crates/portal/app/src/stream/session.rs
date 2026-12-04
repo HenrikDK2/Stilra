@@ -99,6 +99,32 @@ pub(super) struct Stream {
     pub retry_at: Option<u64>,
     /// Epoll registration of the node's fds.
     pub watching: Watching,
+    /// The node removed by [`end`](Self::end), for the producer to
+    /// collect.
+    pub retired: Option<Retired>,
+}
+
+/// A removed node whose fds still have to leave the epoll set. The
+/// daemon holds the same Transport eventfd, so closing it alone would
+/// leave it registered.
+pub(super) struct Retired {
+    node: NodeLink,
+    watching: Watching,
+}
+
+impl Retired {
+    /// Removes the fds from `poll`; they close when `self` drops.
+    pub fn unwatch(self, poll: &Poll) {
+        if self.watching.socket {
+            let _ = poll.unwatch(self.node.socket());
+        }
+
+        if self.watching.cycle
+            && let Some(cycle_fd) = self.node.cycle_fd()
+        {
+            let _ = poll.unwatch(cycle_fd);
+        }
+    }
 }
 
 #[derive(Debug, Default)]
@@ -138,6 +164,7 @@ impl Stream {
             last_published: None,
             retry_at: None,
             watching: Watching::default(),
+            retired: None,
         }
     }
 
@@ -161,11 +188,14 @@ impl Stream {
             });
         }
 
-        if let Some(node) = &mut self.node {
+        if let Some(mut node) = self.node.take() {
             node.destroy();
+            self.retired = Some(Retired {
+                node,
+                watching: std::mem::take(&mut self.watching),
+            });
         }
 
-        self.node = None;
         self.phase = Phase::Over {
             started: self.phase == Phase::Live,
         };
