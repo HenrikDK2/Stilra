@@ -1,11 +1,12 @@
 mod cards;
 mod detail;
+mod dock_icon;
 mod drawer;
 use crate::{
     Content,
     providers::Workspace,
     text::Style,
-    widgets::{Colors, Kind, Rail, Rect, Widget},
+    widgets::{Colors, FIRST_DOCK_WIDGET, Kind, Rail, Rect, Widget},
 };
 
 use shared_raster::{Canvas, Color, FillRule, Icon, IconKind, Mask, Path, Rect as Clip};
@@ -135,18 +136,6 @@ impl<'a> Painter<'a> {
     fn decoration(&mut self, index: usize, widget: &Widget, colors: &Colors, radius: i32) {
         let rect = widget.rect;
 
-        if let Kind::Dock(icon, _) = widget.kind {
-            icon.draw(
-                &mut self.canvas,
-                Clip::new(
-                    rect.x * self.scale,
-                    rect.y * self.scale,
-                    (rect.w * self.scale) as u32,
-                    (rect.h * self.scale) as u32,
-                ),
-            );
-        }
-
         match widget.kind {
             Kind::Mode { floating } => self.icon(
                 index,
@@ -250,6 +239,12 @@ impl<'a> Painter<'a> {
             };
 
             self.round(rect, radius, colors.fill, 0);
+
+            if let Kind::Dock(art, _) = widget.kind {
+                let app_id = &content.config.dock[i - FIRST_DOCK_WIDGET];
+                self.dock_icon(i, rect, (art, app_id), &mut content.icons, colors.icon);
+            }
+
             self.decoration(i, widget, &colors, radius);
             let mut label = |text, style, rect: Rect, color| {
                 if let Some(label) = content.text.label(text, style, rect.h, self.scale) {

@@ -79,6 +79,11 @@ impl Poll {
             .expect("infinite epoll wait cannot time out"))
     }
 
+    /// Return a ready token without blocking, or `None` when nothing is ready.
+    pub fn try_wait(&self) -> io::Result<Option<u64>> {
+        self.next(0)
+    }
+
     /// Wait up to `timeout_ms` for one ready token, retrying on `EINTR`.
     /// Returns `None` when the timeout expires first.
     fn next(&self, timeout_ms: i32) -> io::Result<Option<u64>> {

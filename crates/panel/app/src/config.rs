@@ -28,6 +28,7 @@ pub fn path() -> Result<Option<PathBuf>, &'static str> {
 pub struct Config {
     pub theme: Theme,
     pub dock: Vec<String>,
+    pub icon_theme: String,
     pub font: String,
     pub mono: String,
     pub clock12: bool,
@@ -70,6 +71,7 @@ pub fn load(path: Option<&Path>) -> Config {
             .split_whitespace()
             .map(str::to_owned)
             .collect(),
+        icon_theme: shared_icons::DEFAULT_THEME.into(),
         font: "Noto Sans".into(),
         mono: "Noto Sans Mono".into(),
         clock12: false,
@@ -122,6 +124,7 @@ pub fn load(path: Option<&Path>) -> Config {
             ("mono", v) if !v.is_empty() => config.mono = v.into(),
             ("clock", "12h" | "24h") => config.clock12 = v == "12h",
             ("week", "iso" | "none") => config.iso = v == "iso",
+            ("icon-theme", v) if !v.is_empty() => config.icon_theme = v.into(),
             ("dock", v) if !v.is_empty() => {
                 config.dock = v.split_whitespace().map(str::to_owned).collect()
             }

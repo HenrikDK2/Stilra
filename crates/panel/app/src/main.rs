@@ -65,6 +65,7 @@ struct Content {
     config: config::Config,
     clock: ClockReading,
     text: Text,
+    icons: shared_icons::Icons,
     measure: bool,
     profile: bool,
 }
@@ -89,9 +90,35 @@ impl Content {
     fn rail(&self, height: i32, desktop: &desktop::Desktop) -> widgets::Rail {
         widgets::Rail::new(height, &self.config, desktop, desktop, &self.services)
     }
+
+    /// Starts an empty icon cache when the configured theme changes.
+    fn use_icon_theme(&mut self, theme: &str) {
+        if theme != self.config.icon_theme {
+            self.icons = shared_icons::Icons::new(theme);
+        }
+    }
 }
 
 impl State {
+    /// Applies a reloaded config: icon theme, fonts, then per-screen damage.
+    fn apply_config(&mut self, content: &mut Content, next: config::Config) {
+        content.use_icon_theme(&next.icon_theme);
+
+        if next == content.config {
+            return;
+        }
+
+        if next.font != content.config.font || next.mono != content.config.mono {
+            content.text = Text::new(&next);
+        }
+
+        for screen in self.screens.values_mut() {
+            screen.reload(&next, &content.config)
+        }
+
+        content.config = next;
+    }
+
     fn apply_commands(&mut self, services: &mut services::Services, poll: &Poll) {
         let mut changed = false;
 
@@ -115,6 +142,30 @@ impl State {
         }
 
         Ok(())
+    }
+
+    /// Loads one queued icon on an idle turn and repaints the dock widgets showing it.
+    fn load_icon(&mut self, content: &mut Content) {
+        let start = std::time::Instant::now();
+        let loaded = content.icons.load_next();
+        let elapsed = start.elapsed();
+
+        if let Some(app_id) = &loaded {
+            for screen in self.screens.values_mut() {
+                screen.invalidate_dock(&content.config.dock, app_id);
+            }
+        }
+
+        // Entries, retained bytes, whether a repaint follows, and the load time in ns.
+        if content.measure {
+            eprintln!(
+                "icon-cache {} {} {} {}",
+                content.icons.entries(),
+                content.icons.retained_bytes(),
+                u8::from(loaded.is_some()),
+                elapsed.as_nanos()
+            );
+        }
     }
 
     fn update_status(&mut self, services: &services::Services) {
@@ -146,6 +197,7 @@ fn run() -> Result<()> {
     let services = services::Services::new(&poll)?;
     let mut content = Content {
         text: Text::new(&config),
+        icons: shared_icons::Icons::new(&config.icon_theme),
         config,
         clock: services.system.clock.arm_minute(&timer)?,
         services,
@@ -208,34 +260,33 @@ fn run() -> Result<()> {
             continue;
         };
 
-        match poll.wait()? {
-            WAYLAND => match guard.read() {
+        // Queued icon loads run when nothing else is ready; otherwise sleep until woken.
+        let ready = if content.icons.has_pending() {
+            poll.try_wait()?
+        } else {
+            Some(poll.wait()?)
+        };
+
+        match ready {
+            None => {
+                drop(guard);
+                state.load_icon(&mut content);
+            }
+            Some(WAYLAND) => match guard.read() {
                 Ok(_) => (),
                 Err(wayland_client::backend::WaylandError::Io(e))
                     if e.kind() == std::io::ErrorKind::WouldBlock => {}
                 Err(e) => return Err(e.into()),
             },
-            TERMINATE => break,
-            CONFIG => {
+            Some(TERMINATE) => break,
+            Some(CONFIG) => {
                 drop(guard);
 
                 if watch.as_mut().unwrap().changed()? {
-                    let next = config::load(path.as_deref());
-
-                    if next != content.config {
-                        if next.font != content.config.font || next.mono != content.config.mono {
-                            content.text = Text::new(&next);
-                        }
-
-                        for screen in state.screens.values_mut() {
-                            screen.reload(&next, &content.config)
-                        }
-
-                        content.config = next;
-                    }
+                    state.apply_config(&mut content, config::load(path.as_deref()));
                 }
             }
-            MINUTE => {
+            Some(MINUTE) => {
                 drop(guard);
                 timer.consume()?;
                 let old_date = content.clock.local_date;
@@ -245,7 +296,7 @@ fn run() -> Result<()> {
                     screen.invalidate_clock(old_date != content.clock.local_date);
                 }
             }
-            token => {
+            Some(token) => {
                 drop(guard);
 
                 state.service_event(&mut content, &poll, token)?;

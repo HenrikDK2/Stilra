@@ -191,3 +191,29 @@ fn rounded_surface_shadow() {
     // The sharp top-left corner keeps more coverage than the rounder bottom-left.
     assert!(alpha_at(24, 24) > alpha_at(24, 87));
 }
+
+#[test]
+fn draw_premultiplied_blends_and_clips_without_resampling() {
+    let mut pixels = vec![0xff000000u32; 4 * 2];
+    let mut canvas = Canvas::new(&mut pixels, 4, 2, 4);
+    canvas.set_clip(Rect::new(1, 0, 2, 2));
+    // Opaque red, transparent, half-alpha white (premultiplied), opaque blue.
+    let source = [0xffff0000, 0x00000000, 0x80808080, 0xff0000ff];
+    canvas.draw_premultiplied(&source, 2, 2, 0, 0);
+
+    // Column 0 is clipped away; column 1 shows the second source column.
+    assert_eq!(pixels[0], 0xff000000);
+    assert_eq!(pixels[1], 0xff000000);
+    assert_eq!(pixels[4], 0xff000000);
+    assert_eq!(pixels[5], 0xff0000ff);
+    assert_eq!(pixels[2], 0xff000000);
+}
+
+#[test]
+fn draw_premultiplied_source_over_partial_alpha() {
+    let mut pixels = vec![0xff000000u32];
+    let mut canvas = Canvas::new(&mut pixels, 1, 1, 1);
+    canvas.draw_premultiplied(&[0x80808080], 1, 1, 0, 0);
+    assert_eq!(pixels[0] >> 24, 255);
+    assert!((0x7f..=0x81).contains(&(pixels[0] & 255)));
+}

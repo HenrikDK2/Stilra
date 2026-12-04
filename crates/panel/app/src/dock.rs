@@ -32,13 +32,16 @@ impl AppIcon {
         }
     }
 
-    pub fn draw(self, canvas: &mut Canvas<'_>, rect: Rect) {
+    /// Draws the built-in symbol; `false` when this app has none.
+    pub fn draw(self, canvas: &mut Canvas<'_>, rect: Rect) -> bool {
         if matches!(self, Self::Unknown) {
-            return;
+            return false;
         }
 
         let size = ICONS.width;
         let start = self as usize * size * size;
         canvas.blit(&ICONS.pixels[start..], size, size, rect);
+
+        true
     }
 }

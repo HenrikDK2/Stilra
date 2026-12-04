@@ -1,0 +1,13 @@
+[package]
+name = "shared-icons"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+shared-raster = { path = "../raster" }
+shared-image = { path = "../image" }
+shared-svg = { path = "../svg" }
+shared-os = { path = "../os" }
