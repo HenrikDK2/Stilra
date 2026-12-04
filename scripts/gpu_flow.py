@@ -6,7 +6,9 @@ import sys
 
 def snapshots(renderer, scenario):
     env = {"WM_VK_RENDER_NODE": "0"}
-    config = "app tool {\n opacity = 50%\n blur = 12\n frost = 10%\n}\n" if scenario == "effects" else None
+    config = None
+    if scenario == "effects":
+        config = "app tool {\n opacity = 50%\n blur = 12\n frost = 10%\n}\n"
     with session("--renderer", renderer, env=env, config=config) as s:
         frames = []
         if scenario == "tiles":
@@ -55,5 +57,6 @@ def compare(scenario):
 
 
 if __name__ == "__main__":
-    flows = {name: lambda name=name: compare(name) for name in ("tiles", "popup", "subsurface", "effects")}
+    scenarios = ("tiles", "popup", "subsurface", "effects")
+    flows = {name: lambda name=name: compare(name) for name in scenarios}
     sys.exit(run(flows, sys.argv[2:]))

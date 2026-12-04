@@ -190,7 +190,7 @@ impl QuadPipelines {
             ..Default::default()
         };
         let mut memory = null_mut();
-        // SAFETY: private callers supply a live chain for the resource; type and size match requirements.
+        // SAFETY: callers supply a live allocation chain. Size and type match the resource.
         unsafe {
             check(
                 (self.functions.allocate_memory)(dev.device, &info, null(), &mut memory),
@@ -205,7 +205,7 @@ impl Drop for OutputTarget {
     fn drop(&mut self) {
         let dev = self.graphics.device.device;
         let f = &self.graphics.functions;
-        // SAFETY: release dependents before attachment storage. Null handles cover partial creation.
+        // SAFETY: release dependents before storage. Missing resources have null handles.
         unsafe {
             (f.destroy_framebuffer)(dev, self.framebuffer, null());
             (f.destroy_view)(dev, self.view, null());

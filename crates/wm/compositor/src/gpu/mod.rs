@@ -5,6 +5,7 @@ use crate::{
     state::{State, Surface},
     trace::Event,
 };
+
 pub use options::Selection;
 use std::collections::HashMap;
 use std::io::Result;
@@ -31,29 +32,34 @@ impl Renderer {
         }
     }
 
-    pub fn damage(&mut self, s: &Surface) {
-        if s.image_w <= 0 || s.image_h <= 0 || s.damage.is_empty() {
+    pub fn damage(&mut self, surface: &Surface) {
+        if surface.image_w <= 0 || surface.image_h <= 0 || surface.damage.is_empty() {
             return;
         }
-        let size = (s.image_w, s.image_h);
+        let size = (surface.image_w, surface.image_h);
         let entry = self
             .damage
-            .entry(s.id)
+            .entry(surface.id)
             .or_insert_with(|| (size, Damage::new(size.0, size.1)));
         if entry.0 != size {
             *entry = (size, Damage::new(size.0, size.1));
         }
-        for r in s.damage.iter() {
+        for r in surface.damage.iter() {
             entry.1.add(r);
         }
     }
 
-    fn draw(&mut self, s: &State) -> Result<OwnedFd> {
+    fn draw(&mut self, state: &State) -> Result<OwnedFd> {
         let mut uploads = self.canvas.uploads()?;
-        let mapped = |id| s.surfaces.iter().any(|surf| surf.id == id && surf.mapped);
+        let mapped = |id| {
+            state
+                .surfaces
+                .iter()
+                .any(|surf| surf.id == id && surf.mapped)
+        };
         uploads.retain(mapped);
         self.damage.retain(|id, _| mapped(*id));
-        for surf in &s.surfaces {
+        for surf in &state.surfaces {
             if surf.rect.is_none() || surf.image_w <= 0 || surf.image_h <= 0 {
                 continue;
             }
@@ -62,7 +68,7 @@ impl Renderer {
                 surf.id,
                 surf.image_w as u32,
                 surf.image_h as u32,
-                surf.alpha && !(s.effects_enabled && surf.force_opaque),
+                surf.alpha && !(state.effects_enabled && surf.force_opaque),
             )?;
             if fresh {
                 uploads.write(surf.id, scene::area(bounds), &surf.pixels, &surf.solid_rows)?;
@@ -79,7 +85,7 @@ impl Renderer {
             }
         }
         let mut paint = uploads.paint();
-        scene::paint(s, &mut paint)?;
+        scene::paint(state, &mut paint)?;
         paint.submit()
     }
 }
@@ -144,11 +150,11 @@ impl State {
     }
 }
 
-pub fn initial_frame(s: &mut State, poll: &Poll) -> Result<()> {
-    if s.gpu.is_some() {
-        s.headless_compose(poll, false)?;
+pub fn initial_frame(state: &mut State, poll: &Poll) -> Result<()> {
+    if state.gpu.is_some() {
+        state.headless_compose(poll, false)?;
     } else {
-        s.compose();
+        state.compose();
     }
     Ok(())
 }

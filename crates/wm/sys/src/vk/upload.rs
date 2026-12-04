@@ -44,7 +44,7 @@ impl Uploads<'_> {
             return Ok(false);
         }
         if c.textures.contains_key(&id) {
-            // Callers prepare each texture once per frame. Keep replaced objects alive through submission.
+            // Recorded commands may still reference the replaced texture.
             c.retired.push(c.textures.remove(&id).unwrap());
         }
         let texture = Texture::new(c.target.graphics.clone(), width, height, alpha)?;
@@ -123,7 +123,7 @@ impl Uploads<'_> {
             ..Default::default()
         };
         texture.barrier(c.slot.command, false, false);
-        // SAFETY: source span and destination image region validated above. Slot retains both objects.
+        // SAFETY: both regions are in bounds. Slot retains source and destination.
         unsafe {
             (c.target.graphics.functions.upload)(
                 c.slot.command,

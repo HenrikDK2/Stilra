@@ -98,7 +98,7 @@ impl Texture {
             p_pool_sizes: &size,
             ..Default::default()
         };
-        // SAFETY: pool and layout both specify one combined image sampler; allocation lives with texture.
+        // SAFETY: pool and layout specify one combined sampler. Texture owns the set.
         unsafe {
             check(
                 (f.create_descriptors)(dev, &pool, null(), &mut self.pool),

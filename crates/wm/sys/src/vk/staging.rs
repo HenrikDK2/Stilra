@@ -45,7 +45,8 @@ impl Staging {
             )?;
             (f.buffer_requirements)(dev, self.buffer, &mut requirements);
         }
-        self.memory = self.graphics.allocate_memory(requirements, 6, null())?; // HOST_VISIBLE | HOST_COHERENT
+        // HOST_VISIBLE | HOST_COHERENT
+        self.memory = self.graphics.allocate_memory(requirements, 6, null())?;
         let mut ptr = null_mut();
         // SAFETY: selected memory supports host mapping and meets buffer requirements.
         unsafe {
@@ -92,7 +93,7 @@ impl Drop for Staging {
     fn drop(&mut self) {
         let dev = self.graphics.device.device;
         let f = &self.graphics.functions;
-        // SAFETY: owner drains submitted commands before drop; partial allocations use null handles.
+        // SAFETY: owner drains commands before drop. Missing allocations have null handles.
         unsafe {
             if !self.address.is_null() {
                 (f.unmap_memory)(dev, self.memory);

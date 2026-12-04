@@ -3,40 +3,41 @@ use std::io::Result;
 use wm_core::layout::Rect;
 use wm_sys::vk::{Area, Paint};
 
-pub(super) fn area(r: Rect) -> Area {
+pub(super) fn area(rect: Rect) -> Area {
     Area {
-        x: r.x,
-        y: r.y,
-        width: r.w as u32,
-        height: r.h as u32,
+        x: rect.x,
+        y: rect.y,
+        width: rect.w as u32,
+        height: rect.h as u32,
     }
 }
-pub(super) fn visible(r: Rect) -> bool {
-    r.w > 0 && r.h > 0
+
+pub(super) fn visible(rect: Rect) -> bool {
+    rect.w > 0 && rect.h > 0
 }
 
-pub(super) fn software(s: &State) -> bool {
-    s.hdr_active
-        || s.output_color.is_some()
-        || s.banner.is_some()
-        || s.surfaces.iter().any(|surface| {
+pub(super) fn software(state: &State) -> bool {
+    state.hdr_active
+        || state.output_color.is_some()
+        || state.banner.is_some()
+        || state.surfaces.iter().any(|surface| {
             surface.rect.is_some()
                 && (surface.hdr.is_some()
                     || surface.ten_bit
                     || surface.color.is_some()
-                    || s.effects_enabled
+                    || state.effects_enabled
                         && (surface.effects.blur != 0 || surface.effects.frost != 0))
         })
 }
 
-pub(super) fn paint(s: &State, frame: &mut Paint<'_>) -> Result<()> {
+pub(super) fn paint(state: &State, frame: &mut Paint<'_>) -> Result<()> {
     let scene = Scene {
-        surfaces: &s.surfaces,
-        model: &s.model,
-        bounds: s.bounds(),
+        surfaces: &state.surfaces,
+        model: &state.model,
+        bounds: state.bounds(),
         pixel_pool: None,
     };
-    for damage in s.dirty.iter() {
+    for damage in state.dirty.iter() {
         let damage = damage.clip(scene.bounds);
         if !visible(damage) {
             continue;
@@ -59,20 +60,20 @@ pub(super) fn paint(s: &State, frame: &mut Paint<'_>) -> Result<()> {
                 };
                 let [red, green, blue] = rgb.map(|n| n as f32 / 255.0);
                 for edge in crate::render::edges(tile) {
-                    let r = edge.clip(clip);
-                    if visible(r) {
-                        frame.fill(area(r), [red, green, blue, 1.0])?;
+                    let rect = edge.clip(clip);
+                    if visible(rect) {
+                        frame.fill(area(rect), [red, green, blue, 1.0])?;
                     }
                 }
             }
             let content = surface.content().clip(clip);
-            if s.effects_enabled && surface.force_opaque && visible(content) {
+            if state.effects_enabled && surface.force_opaque && visible(content) {
                 frame.fill(area(content), [0.0, 0.0, 0.0, 1.0])?;
             }
             let image = surface.buffer_rect();
             let scissor = image.clip(content);
             if visible(scissor) {
-                let opacity = if s.effects_enabled {
+                let opacity = if state.effects_enabled {
                     f32::from(surface.effects.opacity) / 100.0
                 } else {
                     1.0
