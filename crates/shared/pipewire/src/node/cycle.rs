@@ -41,7 +41,17 @@ impl CycleOutcome {
         self.signals.get(..self.signal_count).unwrap_or_default()
     }
 
-    fn push_signal(&mut self, node_id: u32) {
+    /// Nothing published, released or signalled yet.
+    pub(super) fn empty() -> Self {
+        Self {
+            published: false,
+            released: None,
+            signals: [0; MAX_PEERS],
+            signal_count: 0,
+        }
+    }
+
+    pub(super) fn push_signal(&mut self, node_id: u32) {
         if let Some(slot) = self.signals.get_mut(self.signal_count) {
             *slot = node_id;
             self.signal_count += 1;
@@ -55,7 +65,8 @@ impl ClientNode {
     /// (`pending = required`), publishes `buffer_id` (when given) in the
     /// active mix's `spa_io_buffers`, then triggers the peers (status,
     /// `signal_time`). Only while started and driving
-    /// ([`ClientNode::is_driving`]).
+    /// ([`ClientNode::is_driving`]); a follower uses
+    /// [`ClientNode::follower_cycle`].
     ///
     /// The buffer is published only if the consumer took the previous
     /// one; otherwise [`CycleOutcome::published`] is false and the caller
@@ -99,12 +110,7 @@ impl ClientNode {
 
         self.driver.commit(&mut activation(memory, own)?)?;
 
-        let mut outcome = CycleOutcome {
-            published: false,
-            released: None,
-            signals: [0; MAX_PEERS],
-            signal_count: 0,
-        };
+        let mut outcome = CycleOutcome::empty();
 
         if let Some(buffer_id) = buffer_id {
             self.publish(memory, buffer_id, &mut outcome)?;
@@ -175,7 +181,7 @@ impl ClientNode {
 
     /// Writes `buffer_id` + `HAVE_DATA` unless the consumer still holds
     /// the previous buffer.
-    fn publish<M: Memory>(
+    pub(super) fn publish<M: Memory>(
         &self,
         memory: &mut M,
         buffer_id: u32,
@@ -204,12 +210,15 @@ impl ClientNode {
     }
 }
 
-fn mapped<M: Memory>(memory: &mut M, area: Area) -> Result<&mut M::Region> {
+pub(super) fn mapped<M: Memory>(memory: &mut M, area: Area) -> Result<&mut M::Region> {
     memory
         .region(area.mem_id)
         .ok_or(Error::State("memory not mapped"))
 }
 
-fn activation<M: Memory>(memory: &mut M, area: Area) -> Result<Activation<'_, M::Region>> {
+pub(super) fn activation<M: Memory>(
+    memory: &mut M,
+    area: Area,
+) -> Result<Activation<'_, M::Region>> {
     Activation::new(mapped(memory, area)?, area.offset)
 }

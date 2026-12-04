@@ -1,4 +1,5 @@
-//! Client-node v6 state machine of a video source that drives its graph.
+//! Client-node v6 state machine of a video source that drives or
+//! follows its graph.
 //!
 //! [`ClientNode`] turns framed daemon messages into replies, encoded into
 //! a caller-owned [`Outbox`], and [`Event`]s for the caller; it runs the
@@ -23,7 +24,9 @@
 //!    PortUseBuffers and PortSetMixInfo; see [`Event`].
 //! 5. While started and driving ([`ClientNode::is_driving`]):
 //!    [`ClientNode::driver_cycle`] per frame and
-//!    [`ClientNode::cycle_complete`] when the own eventfd fires.
+//!    [`ClientNode::cycle_complete`] when the own eventfd fires. While
+//!    started and following: [`ClientNode::follower_cycle`] when the own
+//!    eventfd fires, with the newest ready frame.
 //! 6. [`ClientNode::destroy`] writes Core Destroy; then close the socket.
 //!
 //! Fail closed: a malformed message, a message for an unknown object, a
@@ -40,6 +43,7 @@ mod config;
 mod cycle;
 mod dispatch;
 mod event;
+mod follower;
 mod format;
 mod graph;
 mod handshake;

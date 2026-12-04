@@ -1,5 +1,5 @@
 //! Scheduling transitions of a single activation: `do_node_prepare`,
-//! `do_node_unprepare` (`src/pipewire/impl-node.c`) and
+//! `do_node_unprepare`, `process_node` (`src/pipewire/impl-node.c`) and
 //! `trigger_target_v1` (`src/pipewire/private.h`).
 
 use super::Activation;
@@ -20,6 +20,45 @@ impl<M: SharedWords + ?Sized> Activation<'_, M> {
     pub fn deactivate(&mut self) -> Result<bool> {
         let old_status = self.swap_u32(activation::STATUS, activation::STATUS_INACTIVE)?;
         Ok(old_status <= activation::STATUS_AWAKE)
+    }
+
+    /// First half of `process_node` on a follower: `TRIGGERED -> AWAKE`
+    /// and `awake_time`. Returns `false` for a spurious wakeup; then do
+    /// nothing else this wakeup.
+    pub fn wake(&mut self, nsec: u64) -> Result<bool> {
+        let woke = self.compare_exchange_u32(
+            activation::STATUS,
+            activation::STATUS_TRIGGERED,
+            activation::STATUS_AWAKE,
+        )?;
+
+        if !woke {
+            return Ok(false);
+        }
+
+        self.store_u64(activation::AWAKE_TIME, nsec)?;
+
+        // Without `node.transport.sync` libpipewire clears pending_sync.
+        let bits = self.load_u32(activation::BITS)?;
+        self.store_u32(activation::BITS, bits & !activation::BIT_PENDING_SYNC)?;
+
+        Ok(true)
+    }
+
+    /// Second half of `process_node` on a follower: records the node's
+    /// `SPA_STATUS_*` result, `AWAKE -> FINISHED` and `finish_time`.
+    /// Returns `true` when the node was awake; then trigger every target.
+    pub fn finish(&mut self, nsec: u64, process_status: i32) -> Result<bool> {
+        self.store_i32(activation::STATE0_STATUS, process_status)?;
+
+        let was_awake = self.compare_exchange_u32(
+            activation::STATUS,
+            activation::STATUS_AWAKE,
+            activation::STATUS_FINISHED,
+        )?;
+        self.store_u64(activation::FINISH_TIME, nsec)?;
+
+        Ok(was_awake)
     }
 
     /// `trigger_target_v1`: decrements `pending`; when it reaches zero,

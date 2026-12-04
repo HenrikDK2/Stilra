@@ -192,29 +192,11 @@ impl Driver {
         finish_nsec: u64,
         process_status: i32,
     ) -> Result<bool> {
-        let woke = own.compare_exchange_u32(
-            activation::STATUS,
-            activation::STATUS_TRIGGERED,
-            activation::STATUS_AWAKE,
-        )?;
-
-        if !woke {
+        if !own.wake(awake_nsec)? {
             return Ok(false);
         }
 
-        own.store_u64(activation::AWAKE_TIME, awake_nsec)?;
-
-        // Without `node.transport.sync` libpipewire clears pending_sync.
-        let bits = own.load_u32(activation::BITS)?;
-        own.store_u32(activation::BITS, bits & !activation::BIT_PENDING_SYNC)?;
-
-        own.store_i32(activation::STATE0_STATUS, process_status)?;
-        own.compare_exchange_u32(
-            activation::STATUS,
-            activation::STATUS_AWAKE,
-            activation::STATUS_FINISHED,
-        )?;
-        own.store_u64(activation::FINISH_TIME, finish_nsec)?;
+        own.finish(finish_nsec, process_status)?;
         own.store_u64(activation::SIGNAL_TIME, self.start_nsec)?;
 
         update_cpu_load(own)?;
