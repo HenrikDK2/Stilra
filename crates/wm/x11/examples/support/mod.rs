@@ -1,40 +1,50 @@
 //! Blocking driver for the standalone probe and its private-server flow.
 use std::{collections::VecDeque, io, os::unix::net::UnixStream};
 use wm_x11::{Connection, Event, Packet, Reply, wm::Atoms};
+
+/// A connection that blocks for replies and queues events seen meanwhile.
 pub struct Driver {
     pub c: Connection,
+    /// Events that arrived while waiting for a reply, oldest first.
     events: VecDeque<Event>,
 }
 
 impl Driver {
+    /// Completes the setup handshake with blocking I/O, then switches to
+    /// the nonblocking connection state machine.
     pub fn new(stream: UnixStream, cookie: Option<&[u8]>) -> io::Result<Self> {
-        let mode = stream.try_clone()?;
-        let mut c = Connection::new(stream, cookie)?;
-        mode.set_nonblocking(false)?;
-        c.flush()?;
+        let blocking_mode = stream.try_clone()?;
+        let mut connection = Connection::new(stream, cookie)?;
+        blocking_mode.set_nonblocking(false)?;
+        connection.flush()?;
+
         loop {
-            c.read()?;
-            if matches!(c.next_packet()?, Some(Packet::Ready)) {
+            connection.read()?;
+
+            if matches!(connection.next_packet()?, Some(Packet::Ready)) {
                 break;
             }
         }
+
         Ok(Self {
-            c,
+            c: connection,
             events: VecDeque::new(),
         })
     }
 
+    /// Flushes, then waits for the reply to `sequence`, queueing events.
     pub fn reply<T>(
         &mut self,
-        seq: u16,
+        sequence: u16,
         parse: impl FnOnce(Reply<'_>) -> io::Result<T>,
     ) -> io::Result<T> {
         self.c.flush()?;
+
         loop {
             match self.c.next_packet()? {
-                Some(Packet::Reply(r)) if r.sequence == seq => return parse(r),
-                Some(Packet::Event(e)) => self.events.push_back(e),
-                Some(p) => return Err(io::Error::other(format!("{p:?}"))),
+                Some(Packet::Reply(reply)) if reply.sequence == sequence => return parse(reply),
+                Some(Packet::Event(event)) => self.events.push_back(event),
+                Some(packet) => return Err(io::Error::other(format!("{packet:?}"))),
                 None => {
                     self.c.read()?;
                 }
@@ -42,15 +52,18 @@ impl Driver {
         }
     }
 
+    /// Flushes, then returns the next event, queued ones first.
     pub fn event(&mut self) -> io::Result<Event> {
         self.c.flush()?;
-        if let Some(e) = self.events.pop_front() {
-            return Ok(e);
+
+        if let Some(event) = self.events.pop_front() {
+            return Ok(event);
         }
+
         loop {
             match self.c.next_packet()? {
-                Some(Packet::Event(e)) => return Ok(e),
-                Some(p) => return Err(io::Error::other(format!("{p:?}"))),
+                Some(Packet::Event(event)) => return Ok(event),
+                Some(packet) => return Err(io::Error::other(format!("{packet:?}"))),
                 None => {
                     self.c.read()?;
                 }
@@ -58,12 +71,15 @@ impl Driver {
         }
     }
 
+    /// Interns every name in `Atoms::NAMES`.
     pub fn atoms(&mut self) -> io::Result<Atoms> {
         let mut ids = Vec::new();
+
         for name in Atoms::NAMES {
-            let seq = self.c.intern_atom(name.as_bytes(), false)?;
-            ids.push(self.reply(seq, |r| Ok(r.id()))?)
+            let sequence = self.c.intern_atom(name.as_bytes(), false)?;
+            ids.push(self.reply(sequence, |reply| Ok(reply.id()))?)
         }
+
         Atoms::from_ids(&ids).ok_or_else(|| io::Error::other("missing atom"))
     }
 }
