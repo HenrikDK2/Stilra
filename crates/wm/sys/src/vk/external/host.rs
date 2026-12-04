@@ -47,11 +47,13 @@ impl Mapping {
                 0,
             )
         };
+
         if base.addr() == MAP_FAILED {
             return Err(Error::last_os_error());
         }
 
         let pixels = base.map_addr(|addr| addr.next_multiple_of(alignment));
+
         Ok(Self { base, len, pixels })
     }
 }
@@ -100,12 +102,14 @@ impl Work {
             buffer: self.buffer,
             ..Default::default()
         };
+
         let import = ImportMemoryHostPointerInfoEXT {
             p_next: from_ref(&dedicated).cast(),
             handle_type: HOST_ALLOCATION,
             p_host_pointer: mapping.pixels,
             ..Default::default()
         };
+
         req.memory_type_bits &= types.memory_type_bits;
         req.size = size as u64;
         self.host = Some(mapping);
@@ -129,6 +133,7 @@ impl Work {
             handle_type: HOST_ALLOCATION,
             ..Default::default()
         };
+
         let mut caps = ExternalBufferProperties::default();
         let mut host = PhysicalDeviceExternalMemoryHostPropertiesEXT::default();
         let mut props = PhysicalDeviceProperties2 {
@@ -143,9 +148,11 @@ impl Work {
         }
 
         let features = caps.external_memory_properties.external_memory_features;
+
         if features & VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT == 0 {
             return Err(Error::other("host buffer import unsupported"));
         }
+
         Ok(host.min_imported_host_pointer_alignment as usize)
     }
 
@@ -155,12 +162,14 @@ impl Work {
             handle_types: HOST_ALLOCATION,
             ..Default::default()
         };
+
         let info = BufferCreateInfo {
             p_next: from_ref(&ext).cast(),
             size: len as u64,
             usage,
             ..Default::default()
         };
+
         let mut req = MemoryRequirements::default();
 
         // SAFETY: host import is supported for this usage; query requirements before binding.
@@ -171,6 +180,7 @@ impl Work {
             )?;
             (self.functions.buffer_req)(self.dev.device, self.buffer, &mut req);
         }
+
         Ok(req)
     }
 }

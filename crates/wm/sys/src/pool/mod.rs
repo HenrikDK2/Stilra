@@ -54,6 +54,7 @@ impl Slot {
     fn take(&self, ready: impl Fn(&Message) -> bool) -> Message {
         let state = self.state.lock().unwrap();
         let mut state = self.changed.wait_while(state, |s| !ready(s)).unwrap();
+
         std::mem::replace(&mut *state, Message::Idle)
     }
 
@@ -91,6 +92,7 @@ impl Pool {
             workers: Vec::new(),
             single_caller: PhantomData,
         };
+
         for index in 1..count {
             let slot = Arc::new(Slot {
                 state: Mutex::new(Message::Idle),
@@ -102,6 +104,7 @@ impl Pool {
                 .spawn(move || worker.work())?;
             pool.workers.push((slot, handle));
         }
+
         Ok(pool)
     }
 
@@ -120,6 +123,7 @@ impl Pool {
         }
 
         let jobs = (rows / min_rows_per_job.max(1)).clamp(1, self.workers.len() + 1);
+
         if jobs == 1 {
             band_job(0..rows);
             return;
@@ -132,10 +136,13 @@ impl Pool {
         let distribute = |mut i: usize| {
             loop {
                 band_job(boundary(i)..boundary(i + 1));
+
                 if bands == jobs {
                     break;
                 }
+
                 i = next.fetch_add(1, Ordering::Relaxed);
+
                 if i >= bands {
                     break;
                 }
@@ -146,11 +153,14 @@ impl Pool {
         // SAFETY: every dispatched invocation finishes before we return or resume
         // unwinding. Only this caller can dispatch. Range arithmetic fits in rows.
         let scoped = unsafe { std::mem::transmute::<&Job<'_>, &'static Job<'static>>(&distribute) };
+
         for (i, (slot, _)) in workers.iter().enumerate() {
             slot.send(Message::Run(scoped, i + 1));
         }
+
         let mut result = catch_unwind(AssertUnwindSafe(|| distribute(0)));
         let mut secondary = Vec::new();
+
         for (slot, _) in workers {
             if let Message::Done(Err(payload)) = slot.take(|s| matches!(s, Message::Done(_))) {
                 if result.is_ok() {
@@ -161,7 +171,9 @@ impl Pool {
                 }
             }
         }
+
         drop(secondary);
+
         if let Err(payload) = result {
             resume_unwind(payload);
         }
@@ -189,6 +201,7 @@ impl Pool {
                     range.len() * stride,
                 )
             };
+
             job(range.start, slice);
         });
     }

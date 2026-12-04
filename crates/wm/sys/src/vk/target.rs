@@ -51,8 +51,10 @@ impl OutputTarget {
             framebuffer: null_mut(),
             extent: Extent2D { width, height },
         };
+
         target.create_image()?;
         target.attach()?;
+
         Ok(target)
     }
 
@@ -61,11 +63,13 @@ impl OutputTarget {
     fn exportable_modifiers(&self, format: u32) -> Result<Vec<u64>> {
         let device = &self.graphics.device;
         let mut modifiers = Vec::new();
+
         for candidate in device.modifier_properties(format) {
             let modifier = candidate.drm_format_modifier;
             let (features, limit) = device.image_support(format, modifier, OUTPUT_USAGE)?;
             let exportable = features & VK_EXTERNAL_MEMORY_FEATURE_EXPORTABLE_BIT != 0;
             let fits = self.extent.width <= limit.width && self.extent.height <= limit.height;
+
             if exportable && fits {
                 modifiers.push(modifier);
             }
@@ -74,6 +78,7 @@ impl OutputTarget {
         if modifiers.is_empty() {
             return Err(Error::other("no exportable BGRA8 output modifier"));
         }
+
         Ok(modifiers)
     }
 
@@ -90,11 +95,13 @@ impl OutputTarget {
             p_drm_format_modifiers: modifiers.as_ptr(),
             ..Default::default()
         };
+
         let external = ExternalMemoryImageCreateInfo {
             p_next: from_ref(&list).cast(),
             handle_types: VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT,
             ..Default::default()
         };
+
         let info = ImageCreateInfo {
             p_next: from_ref(&external).cast(),
             image_type: VK_IMAGE_TYPE_2D,
@@ -111,7 +118,9 @@ impl OutputTarget {
             usage: OUTPUT_USAGE,
             ..Default::default()
         };
+
         let mut requirements = MemoryRequirements::default();
+
         // SAFETY: the modifier list contains only supported choices, and the
         // whole `p_next` chain lives through image creation.
         unsafe {
@@ -131,11 +140,13 @@ impl OutputTarget {
             handle_types: VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT,
             ..Default::default()
         };
+
         let dedicated = MemoryDedicatedAllocateInfo {
             p_next: from_ref(&export).cast(),
             image: self.image,
             ..Default::default()
         };
+
         let chain = from_ref(&dedicated).cast();
         self.memory = self.graphics.allocate_memory(requirements, 0, chain)?;
 
@@ -166,6 +177,7 @@ impl OutputTarget {
             subresource_range: color_range(),
             ..Default::default()
         };
+
         // SAFETY: the bound image has one color mip and array layer.
         unsafe {
             check(
@@ -183,6 +195,7 @@ impl OutputTarget {
             layers: 1,
             ..Default::default()
         };
+
         // SAFETY: attachment format, samples, size and usage match the render pass.
         unsafe {
             check(
@@ -198,7 +211,9 @@ impl OutputTarget {
             handle_type: VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT,
             ..Default::default()
         };
+
         let mut fd = -1;
+
         // SAFETY: memory was allocated for DMA_BUF export. Success transfers
         // ownership of a fresh fd to the caller.
         unsafe {
@@ -222,6 +237,7 @@ impl QuadPipelines {
     ) -> Result<Handle> {
         let device = &self.device;
         let mut properties = PhysicalDeviceMemoryProperties::default();
+
         // SAFETY: the physical device belongs to this instance, and `properties`
         // has the Vulkan layout.
         unsafe { (device.instance.functions.memory)(device.physical, &mut properties) };
@@ -231,6 +247,7 @@ impl QuadPipelines {
             let type_flags = properties.memory_types[index as usize].property_flags;
             allowed && type_flags & flags == flags
         };
+
         let index = (0..properties.memory_type_count)
             .find(|index| is_compatible(*index))
             .ok_or_else(|| Error::other("no compatible Vulkan graphics memory type"))?;
@@ -241,7 +258,9 @@ impl QuadPipelines {
             memory_type_index: index,
             ..Default::default()
         };
+
         let mut memory = null_mut();
+
         // SAFETY: callers supply a live allocation chain. Size and type match the resource.
         unsafe {
             check(
@@ -257,6 +276,7 @@ impl Drop for OutputTarget {
     fn drop(&mut self) {
         let device = self.graphics.device.device;
         let functions = &self.graphics.functions;
+
         // SAFETY: release dependents before storage. Missing resources have
         // null handles, which destroy calls accept.
         unsafe {

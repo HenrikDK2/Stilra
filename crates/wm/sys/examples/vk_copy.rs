@@ -38,17 +38,21 @@ fn cpu_ms() -> Result<f64> {
         seconds: i64,
         nanos: i64,
     }
+
     unsafe extern "C" {
         fn clock_gettime(clock: i32, time: *mut Timespec) -> i32;
     }
+
     let mut time = Timespec {
         seconds: 0,
         nanos: 0,
     };
+
     // SAFETY: Linux CLOCK_PROCESS_CPUTIME_ID writes one timespec to live aligned storage.
     if unsafe { clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &mut time) } != 0 {
         return Err(Error::last_os_error());
     }
+
     Ok(time.seconds as f64 * 1000. + time.nanos as f64 / 1e6)
 }
 
@@ -83,9 +87,11 @@ fn main() -> Result<()> {
     let start = Instant::now();
     let copy = dev.copy_dmabuf(width, height, Format::AR24, 0, &[plane])?;
     poll.watch(copy.completion(), COPY_TOKEN)?;
+
     if poll.wait()? != COPY_TOKEN {
         return Err(Error::other("copy timeout"));
     }
+
     let elapsed = start.elapsed().as_secs_f64() * 1000.;
     let used = cpu_ms()? - cpu;
 
@@ -98,5 +104,6 @@ fn main() -> Result<()> {
         "{} 5120x1440 AR24 copy {elapsed:.3} ms, process CPU {used:.3} ms",
         dev.name()
     );
+
     Ok(())
 }

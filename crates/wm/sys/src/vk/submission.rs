@@ -36,7 +36,9 @@ impl Submission {
             semaphore: null_mut(),
             pending: false,
         };
+
         slot.allocate()?;
+
         Ok(slot)
     }
 
@@ -48,14 +50,17 @@ impl Submission {
             queue_family_index: dev.family,
             ..Default::default()
         };
+
         let export = ExportSemaphoreCreateInfo {
             handle_types: SEMAPHORE_HANDLE_SYNC_FD,
             ..Default::default()
         };
+
         let semaphore = SemaphoreCreateInfo {
             p_next: from_ref(&export).cast(),
             ..Default::default()
         };
+
         // SAFETY: all children belong to this graphics queue family and are retained by the slot.
         unsafe {
             check(
@@ -67,6 +72,7 @@ impl Submission {
                 command_buffer_count: 1,
                 ..Default::default()
             };
+
             check(
                 (dev.functions.allocate)(dev.device, &buffer, &mut self.command),
                 "vkAllocateCommandBuffers",
@@ -85,12 +91,14 @@ impl Submission {
                 "vkCreateSemaphore",
             )?;
         }
+
         Ok(())
     }
 
     /// Starts recording. Fails while the previous submission is still running.
     pub fn begin(&mut self) -> Result<()> {
         let dev = &self.graphics.device;
+
         // SAFETY: reset pool and fence only after the previous submission completes.
         unsafe {
             if self.pending {
@@ -104,6 +112,7 @@ impl Submission {
                 )?;
                 self.pending = false;
             }
+
             check(
                 (self.graphics.functions.reset_pool)(dev.device, self.pool, 0),
                 "vkResetCommandPool",
@@ -112,6 +121,7 @@ impl Submission {
                 flags: USAGE_ONE_TIME_SUBMIT,
                 ..Default::default()
             };
+
             check(
                 (dev.functions.begin)(self.command, &begin),
                 "vkBeginCommandBuffer",
@@ -129,12 +139,15 @@ impl Submission {
             p_signal_semaphores: &self.semaphore,
             ..Default::default()
         };
+
         let export = SemaphoreGetFdInfoKHR {
             semaphore: self.semaphore,
             handle_type: SEMAPHORE_HANDLE_SYNC_FD,
             ..Default::default()
         };
+
         let mut fd = -1;
+
         // SAFETY: callers end active render passes before submit. Slot owns all sync objects.
         unsafe {
             check((dev.functions.end)(self.command), "vkEndCommandBuffer")?;
@@ -148,11 +161,13 @@ impl Submission {
                 "vkGetSemaphoreFdKHR",
             )?;
         }
+
         if fd < 0 {
             return Err(Error::other(
                 "graphics sync_file export returned no descriptor",
             ));
         }
+
         // SAFETY: successful export transferred this descriptor to the caller.
         Ok(unsafe { OwnedFd::from_raw_fd(fd) })
     }
@@ -161,6 +176,7 @@ impl Submission {
     pub fn wait(&self) -> Result<()> {
         if self.pending {
             let dev = &self.graphics.device;
+
             // SAFETY: wait only for a fence attached to a successful submission.
             unsafe {
                 check(
@@ -169,6 +185,7 @@ impl Submission {
                 )?
             };
         }
+
         Ok(())
     }
 }
@@ -177,6 +194,7 @@ impl Drop for Submission {
     fn drop(&mut self) {
         let _ = self.wait();
         let dev = &self.graphics.device;
+
         // SAFETY: slot has drained or device was lost. Pool owns its command buffer.
         unsafe {
             (dev.functions.drop_semaphore)(dev.device, self.semaphore, null());

@@ -47,6 +47,7 @@ pub fn sdr(
     }
 
     assert_eq!(src.len(), dst.len());
+
     // SAFETY: runtime detection establishes AVX2 support.
     unsafe { sdr_avx(src, dst, decode, matrix, codes) }
 }
@@ -63,6 +64,7 @@ fn sdr_avx(
 
     let source_blocks = src.as_chunks::<8>().0.iter();
     let destination_blocks = dst.as_chunks_mut::<8>().0;
+
     for (source, destination) in source_blocks.zip(destination_blocks) {
         let light = CHANNEL_SHIFTS_8.map(|shift| decode_channel(source, shift, decode));
         let [red, green, blue] = matrix.map(|row| codes.lookup(mix(light, row)));
@@ -125,6 +127,7 @@ impl<'a> CodeTable<'a> {
         let index = _mm256_min_epi32(self.last, _mm256_max_epi32(bin, _mm256_setzero_si256()));
 
         let mut indices = [0i32; 8];
+
         // SAFETY: the unaligned store writes the eight lanes of `indices`.
         unsafe { _mm256_storeu_si256(indices.as_mut_ptr().cast(), index) };
 

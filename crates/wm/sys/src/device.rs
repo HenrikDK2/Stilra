@@ -41,12 +41,15 @@ fn numbered(name: &str, prefix: &str) -> bool {
 /// Sorted UTF-8 entry names of directory `path`.
 fn entries(path: &str) -> io::Result<Vec<String>> {
     let mut names = Vec::new();
+
     for entry in fs::read_dir(path)? {
         if let Ok(name) = entry?.file_name().into_string() {
             names.push(name);
         }
     }
+
     names.sort();
+
     Ok(names)
 }
 
@@ -73,6 +76,7 @@ pub fn cards() -> io::Result<Vec<Card>> {
 /// devices are logged and skipped.
 pub fn inputs() -> io::Result<Vec<Input>> {
     let mut inputs = Vec::new();
+
     for event_name in entries(SYSFS_INPUT)?
         .into_iter()
         .filter(|name| numbered(name, "event"))
@@ -82,6 +86,7 @@ pub fn inputs() -> io::Result<Vec<Input>> {
             Err(error) => eprintln!("skipping /dev/input/{event_name}: {error}"),
         }
     }
+
     Ok(inputs)
 }
 
@@ -107,6 +112,7 @@ fn read_input(event_name: &str) -> io::Result<Input> {
 fn lowest_capability_word(capabilities: &Path, kind: &str) -> io::Result<u64> {
     let text = fs::read_to_string(capabilities.join(kind))?;
     let lowest = text.split_whitespace().next_back().unwrap_or("0");
+
     u64::from_str_radix(lowest, 16).map_err(io::Error::other)
 }
 
@@ -120,6 +126,7 @@ pub(crate) fn check_node(file: &fs::File, major: u64) -> io::Result<()> {
     use std::os::unix::fs::{FileTypeExt, MetadataExt};
 
     let metadata = file.metadata()?;
+
     if metadata.file_type().is_char_device() && device_major(metadata.rdev()) == major {
         Ok(())
     } else {

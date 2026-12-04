@@ -54,6 +54,7 @@ impl Paint<'_> {
         let graphics = &canvas.target.graphics;
         let functions = &graphics.functions;
         let cmd = canvas.slot.command;
+
         let (index, len, ptr) = match &style {
             Some(style) => (ROUNDED_PIPELINE, size_of_val(style), from_ref(style).cast()),
             None => (
@@ -67,6 +68,7 @@ impl Paint<'_> {
         let layout = graphics.layout;
         let first_set = 0;
         let set_count = 1;
+
         // SAFETY: view, set, sampler, push range and pipeline share the canvas layout.
         // Shader payload lives through recording, texture lives through completion.
         unsafe {
@@ -84,6 +86,7 @@ impl Paint<'_> {
             (functions.push)(cmd, layout, STAGE_FRAGMENT, 0, len as u32, ptr);
             (functions.draw)(cmd, QUAD_VERTICES, 1, 0, 0);
         }
+
         Ok(())
     }
 }

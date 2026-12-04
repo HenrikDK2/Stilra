@@ -61,7 +61,9 @@ impl Card {
             bpp,
             ..Default::default()
         };
+
         self.rw(DRM_IOCTL_MODE_CREATE_DUMB_NR, &mut info)?;
+
         Ok(Dumb { card: self, info })
     }
 
@@ -109,10 +111,12 @@ impl Dumb<'_> {
             handle: self.info.handle,
             ..Default::default()
         };
+
         self.card.rw(DRM_IOCTL_MODE_MAP_DUMB_NR, &mut request)?;
 
         let len = usize::try_from(self.info.size).map_err(|_| invalid())?;
         let visible_bytes = u64::from(self.info.pitch) * u64::from(self.info.height);
+
         if visible_bytes > self.info.size || len > isize::MAX as usize {
             return Err(invalid());
         }
@@ -130,6 +134,7 @@ impl Dumb<'_> {
                 request.offset as i64,
             )
         };
+
         if ptr.addr() == MAP_FAILED {
             Err(io::Error::last_os_error())
         } else {
@@ -145,6 +150,7 @@ impl Dumb<'_> {
     pub fn destroy(mut self) -> io::Result<()> {
         self.destroy_handle()?;
         self.info.handle = 0;
+
         Ok(())
     }
 
@@ -189,6 +195,7 @@ impl DumbMapping<'_> {
     pub fn words_mut(&mut self) -> &mut [u32] {
         let ptr = self.ptr.cast::<u32>();
         assert!(!ptr.is_null() && ptr.is_aligned());
+
         // SAFETY: this exclusive borrow owns the aligned writable VMA. The
         // checked pitch times height fits its length; all u32 bit patterns are valid.
         unsafe { std::slice::from_raw_parts_mut(ptr, self.words) }
@@ -198,6 +205,7 @@ impl DumbMapping<'_> {
         if offset.checked_add(bytes.len()).is_none_or(|n| n > self.len) {
             return Err(invalid());
         }
+
         // SAFETY: the check above keeps `offset..offset + bytes.len()` within this live,
         // writable mapping. The source is Rust-owned memory, disjoint from the VMA.
         unsafe {
@@ -207,6 +215,7 @@ impl DumbMapping<'_> {
                 bytes.len(),
             )
         };
+
         Ok(())
     }
 }

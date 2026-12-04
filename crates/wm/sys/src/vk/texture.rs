@@ -79,8 +79,10 @@ impl Texture {
             set: null_mut(),
             dimensions: (width, height, alpha),
         };
+
         texture.allocate()?;
         texture.bind()?;
+
         Ok(texture)
     }
 
@@ -104,7 +106,9 @@ impl Texture {
             usage: VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
             ..Default::default()
         };
+
         let mut requirements = MemoryRequirements::default();
+
         // SAFETY: `info` describes a nonempty BGRA8 2D image with one level and
         // one layer and lives through the call; `self.image` receives the handle.
         unsafe {
@@ -134,6 +138,7 @@ impl Texture {
             subresource_range: color_range(),
             ..Default::default()
         };
+
         // SAFETY: memory was allocated from the image's own requirements and is
         // unbound; the view covers the image's single color level and layer.
         unsafe {
@@ -157,12 +162,14 @@ impl Texture {
             descriptor_type: VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
             descriptor_count: 1,
         };
+
         let pool = DescriptorPoolCreateInfo {
             max_sets: 1,
             pool_size_count: 1,
             p_pool_sizes: &size,
             ..Default::default()
         };
+
         // SAFETY: pool and set layout both describe one combined image sampler,
         // so allocation of one set fits. Texture owns pool and set. The view and
         // sampler outlive the set, and the image stays in GENERAL layout.
@@ -178,6 +185,7 @@ impl Texture {
                 p_set_layouts: &self.graphics.set_layout,
                 ..Default::default()
             };
+
             check(
                 (functions.allocate_set)(device, &set, &mut self.set),
                 "vkAllocateDescriptorSets",
@@ -188,6 +196,7 @@ impl Texture {
                 image_view: self.view,
                 image_layout: VK_IMAGE_LAYOUT_GENERAL,
             };
+
             let write = WriteDescriptorSet {
                 dst_set: self.set,
                 descriptor_count: 1,
@@ -195,8 +204,10 @@ impl Texture {
                 p_image_info: &image,
                 ..Default::default()
             };
+
             (functions.update_set)(device, 1, &write, 0, null());
         }
+
         Ok(())
     }
 
@@ -214,11 +225,13 @@ impl Texture {
         } else {
             VK_ACCESS_TRANSFER_WRITE_BIT | VK_ACCESS_SHADER_READ_BIT
         };
+
         let dst_access_mask = if sampled {
             VK_ACCESS_SHADER_READ_BIT
         } else {
             VK_ACCESS_TRANSFER_WRITE_BIT
         };
+
         let old_layout = if initial {
             VK_IMAGE_LAYOUT_UNDEFINED
         } else {
@@ -236,6 +249,7 @@ impl Texture {
             subresource_range: color_range(),
             ..Default::default()
         };
+
         // SAFETY: callers record outside a render pass, and this texture is in
         // `old_layout` (UNDEFINED before its first barrier, GENERAL after).
         unsafe { record_image_barrier(&self.graphics, command, &barrier) };
@@ -286,6 +300,7 @@ impl Drop for Texture {
     fn drop(&mut self) {
         let device = self.graphics.device.device;
         let functions = &self.graphics.functions;
+
         // SAFETY: canvas retains the texture until its last command completes,
         // or construction failed before use. Destroy calls accept null handles,
         // and dependents (pool, view) go before the image and its memory.

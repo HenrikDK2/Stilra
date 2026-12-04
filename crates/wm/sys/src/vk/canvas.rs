@@ -75,11 +75,14 @@ impl Canvas {
 
     pub fn uploads(&mut self) -> Result<Uploads<'_>> {
         self.slot.begin()?;
+
         for id in self.created.drain(..) {
             self.textures.remove(&id);
         }
+
         self.retired.clear();
         self.uploads.rewind();
+
         Ok(Uploads { canvas: self })
     }
 
@@ -101,6 +104,7 @@ impl Canvas {
             },
             ..Default::default()
         };
+
         // SAFETY: render area lies within framebuffer; render pass uses LOAD and no clears.
         unsafe {
             (self.target.graphics.functions.begin_pass)(
@@ -109,12 +113,14 @@ impl Canvas {
                 VK_SUBPASS_CONTENTS_INLINE,
             )
         };
+
         Paint { canvas: self }
     }
 
     /// Records a full memory barrier moving the attachment between layouts.
     fn transition(&self, old_layout: u32, new_layout: u32) {
         let memory_access = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
+
         let src_access_mask = if old_layout == VK_IMAGE_LAYOUT_UNDEFINED {
             0
         } else {
@@ -132,6 +138,7 @@ impl Canvas {
             subresource_range: color_range(),
             ..Default::default()
         };
+
         // SAFETY: barriers occur outside render passes on the owning graphics
         // queue, and callers pass the attachment's current layout.
         unsafe { record_image_barrier(&self.target.graphics, self.slot.command, &barrier) };
@@ -142,6 +149,7 @@ impl Canvas {
         if !self.initialized {
             return Err(Error::other("output has no submitted frame"));
         }
+
         self.slot.wait()?;
 
         let extent = self.target.extent;
@@ -167,6 +175,7 @@ impl Canvas {
         let submission = self.slot.submit();
         self.slot.wait()?;
         drop(submission?);
+
         Ok(staging.dump_bytes().to_vec())
     }
 
@@ -187,6 +196,7 @@ impl Canvas {
             },
             ..Default::default()
         };
+
         // SAFETY: staging has exactly enough space for tightly packed BGRA8, mip zero.
         unsafe {
             (self.target.graphics.functions.download)(
@@ -207,6 +217,7 @@ impl Canvas {
             dst_access_mask: VK_ACCESS_HOST_READ_BIT,
             ..Default::default()
         };
+
         // SAFETY: transfer writes become visible to host reads after fence
         // completion. One memory barrier, no buffer or image barriers.
         unsafe {
@@ -240,6 +251,7 @@ impl Paint<'_> {
         let functions = &graphics.functions;
         let command = self.canvas.slot.command;
         let push_size = size_of::<[f32; 4]>() as u32;
+
         // SAFETY: pass is active, push matches FILL's fragment-stage vec4.
         unsafe {
             (functions.bind_pipeline)(
@@ -257,6 +269,7 @@ impl Paint<'_> {
             );
             (functions.draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);
         }
+
         Ok(())
     }
 
@@ -266,6 +279,7 @@ impl Paint<'_> {
         let target = &self.canvas.target;
         let clip_right = u64::from(clip.x as u32) + u64::from(clip.width);
         let clip_bottom = u64::from(clip.y as u32) + u64::from(clip.height);
+
         if clip.x < 0
             || clip.y < 0
             || clip_right > u64::from(target.extent.width)
@@ -284,6 +298,7 @@ impl Paint<'_> {
             max_depth: 1.0,
             ..Default::default()
         };
+
         let scissor = Rect2D {
             offset: Offset2D {
                 x: clip.x,
@@ -294,22 +309,27 @@ impl Paint<'_> {
                 height: clip.height,
             },
         };
+
         let functions = &target.graphics.functions;
+
         // SAFETY: positive viewport and output-clipped scissor; both states are dynamic.
         unsafe {
             (functions.viewport)(self.canvas.slot.command, 0, 1, &viewport);
             (functions.scissor)(self.canvas.slot.command, 0, 1, &scissor);
         }
+
         Ok(())
     }
 
     pub fn submit(self) -> Result<OwnedFd> {
         let canvas = self.canvas;
+
         // SAFETY: begin entered exactly one inline subpass.
         unsafe { (canvas.target.graphics.functions.end_pass)(canvas.slot.command) };
         let fd = canvas.slot.submit()?;
         canvas.created.clear();
         canvas.initialized = true;
+
         Ok(fd)
     }
 }

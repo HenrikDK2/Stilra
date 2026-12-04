@@ -93,6 +93,7 @@ pub fn words(bytes: &[u8]) -> &[u32] {
     // input lifetime, and align_to checks alignment and partitions the slice.
     let (prefix, words, suffix) = unsafe { bytes.align_to::<u32>() };
     assert!(prefix.is_empty() && suffix.is_empty());
+
     words
 }
 
@@ -102,6 +103,7 @@ pub fn words_mut(bytes: &mut [u8]) -> &mut [u32] {
     // alignment partition come from the original mutable slice.
     let (prefix, words, suffix) = unsafe { bytes.align_to_mut::<u32>() };
     assert!(prefix.is_empty() && suffix.is_empty());
+
     words
 }
 
@@ -136,6 +138,7 @@ pub fn hdr_over(
     backdrop_pixels: Option<&[u32]>,
 ) -> usize {
     assert_eq!(backdrop_decode.len(), DECODE_LEN_10);
+
     if let Some(row) = backdrop_pixels {
         assert_eq!(row.len(), dst.len());
     }
@@ -144,6 +147,7 @@ pub fn hdr_over(
         decode: backdrop_decode,
         pixels: backdrop_pixels,
     };
+
     dispatch(src, dst, tables.into(), luminance_weights, peak, backdrop)
 }
 
@@ -163,6 +167,7 @@ fn dispatch(
     assert_eq!(src.len(), dst.len());
     let ten_bit = tables.decode.len() == DECODE_LEN_10;
     assert!(ten_bit || tables.decode.len() == DECODE_LEN_8);
+
     let straight_len = if ten_bit {
         STRAIGHT_LEN_10
     } else {
@@ -205,12 +210,14 @@ fn hdr_avx<const BITS: i32>(
 
     let source_blocks = src.as_chunks::<LANES>().0.iter();
     let destination_blocks = dst.as_chunks_mut::<LANES>().0;
+
     for (block, (source, destination)) in source_blocks.zip(destination_blocks).enumerate() {
         // SAFETY: the unaligned load reads the eight words of `source`.
         let pixels = unsafe { _mm256_loadu_si256(source.as_ptr().cast()) };
         let alpha = alpha_codes::<BITS>(pixels);
 
         let light = decode_light::<BITS>(pixels, alpha, tables, backdrop.blends());
+
         let light = if tables.tone.is_empty() {
             light
         } else {
@@ -221,9 +228,11 @@ fn hdr_avx<const BITS: i32>(
         let background = backdrop_light(backdrop, block, destination);
         let [red, green, blue] = std::array::from_fn(|channel| {
             let mut value = light[channel];
+
             if let Some(background) = background {
                 value = blend_over(value, coverage, background[channel]);
             }
+
             encode_code(tables.encode, value)
         });
 

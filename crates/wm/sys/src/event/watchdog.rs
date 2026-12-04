@@ -72,6 +72,7 @@ impl StallWatchdog {
         unsafe {
             setitimer(ITIMER_REAL, &self.timeout, std::ptr::null_mut());
         }
+
         self.last_arm.set(now);
     }
 
@@ -90,15 +91,18 @@ impl StallWatchdog {
         if let Some(token) = poll.next(0)? {
             let now = crate::time::monotonic_ns();
             let last_arm = self.last_arm.get();
+
             if last_arm == 0 || now - last_arm >= self.refresh_ns {
                 self.arm(now);
             }
+
             return Ok(token);
         }
 
         self.disarm();
         let token = poll.wait()?;
         self.restart();
+
         Ok(token)
     }
 }

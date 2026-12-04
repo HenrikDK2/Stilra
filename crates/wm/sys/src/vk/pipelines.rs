@@ -78,12 +78,14 @@ impl QuadPipelines {
             layout: null_mut(),
             pipelines: [null_mut(); 3],
         };
+
         state.create_pass()?;
         state.create_layout()?;
         state.create_sampler()?;
 
         let vertex = state.module(shaders::QUAD)?;
         let result = state.create_pipelines(vertex);
+
         // SAFETY: `vertex` is a live module of this device, and pipeline creation
         // has returned; it consumes shader code synchronously.
         unsafe { (state.functions.destroy_shader)(state.device.device, vertex, null()) };
@@ -100,15 +102,18 @@ impl QuadPipelines {
             final_layout: VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
             ..Default::default()
         };
+
         let color = AttachmentReference {
             attachment: 0,
             layout: VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
         };
+
         let subpass = SubpassDescription {
             color_attachment_count: 1,
             p_color_attachments: &color,
             ..Default::default()
         };
+
         let info = RenderPassCreateInfo {
             attachment_count: 1,
             p_attachments: &attachment,
@@ -116,6 +121,7 @@ impl QuadPipelines {
             p_subpasses: &subpass,
             ..Default::default()
         };
+
         // SAFETY: all pointers describe live arrays of one element.
         unsafe {
             check(
@@ -132,11 +138,13 @@ impl QuadPipelines {
             stage_flags: VK_SHADER_STAGE_FRAGMENT_BIT,
             ..Default::default()
         };
+
         let set = DescriptorSetLayoutCreateInfo {
             binding_count: 1,
             p_bindings: &binding,
             ..Default::default()
         };
+
         // SAFETY: one live binding, no immutable samplers.
         unsafe {
             check(
@@ -155,6 +163,7 @@ impl QuadPipelines {
             offset: 0,
             size: size_of::<shaders::Rounded>() as u32,
         };
+
         let info = PipelineLayoutCreateInfo {
             set_layout_count: 1,
             p_set_layouts: &self.set_layout,
@@ -162,6 +171,7 @@ impl QuadPipelines {
             p_push_constant_ranges: &range,
             ..Default::default()
         };
+
         // SAFETY: descriptor layout belongs to device. All shader pushes fit range.
         unsafe {
             check(
@@ -179,6 +189,7 @@ impl QuadPipelines {
             address_mode_w: VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
             ..Default::default()
         };
+
         // SAFETY: single-level normalized-coordinate sampler requires no optional
         // device features; `sampler` lives through the call.
         unsafe {
@@ -200,7 +211,9 @@ impl QuadPipelines {
             p_code: words.as_ptr(),
             ..Default::default()
         };
+
         let mut module = null_mut();
+
         // SAFETY: callers supply only checked-in, word-aligned SPIR-V.
         unsafe {
             check(
@@ -208,18 +221,22 @@ impl QuadPipelines {
                 "vkCreateShaderModule",
             )?
         };
+
         Ok(module)
     }
 
     fn create_pipelines(&mut self, vertex: Handle) -> Result<()> {
         let fragment_shaders = [shaders::FILL, shaders::BLIT, shaders::ROUNDED];
+
         for (index, code) in fragment_shaders.into_iter().enumerate() {
             let fragment = self.module(code)?;
             let result = self.pipeline(vertex, fragment);
+
             // SAFETY: module creation succeeded; pipeline creation has returned.
             unsafe { (self.functions.destroy_shader)(self.device.device, fragment, null()) };
             self.pipelines[index] = result?;
         }
+
         Ok(())
     }
 
@@ -241,15 +258,18 @@ impl QuadPipelines {
             topology: VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP,
             ..Default::default()
         };
+
         let viewport = PipelineViewportStateCreateInfo {
             viewport_count: 1,
             scissor_count: 1,
             ..Default::default()
         };
+
         let raster = PipelineRasterizationStateCreateInfo {
             line_width: 1.0,
             ..Default::default()
         };
+
         let samples = PipelineMultisampleStateCreateInfo {
             rasterization_samples: VK_SAMPLE_COUNT_1_BIT,
             ..Default::default()
@@ -265,11 +285,13 @@ impl QuadPipelines {
             color_write_mask: VK_COLOR_COMPONENT_RGBA,
             ..Default::default()
         };
+
         let blend = PipelineColorBlendStateCreateInfo {
             attachment_count: 1,
             p_attachments: &attachment,
             ..Default::default()
         };
+
         let dynamic_states = [VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR];
         let dynamic = PipelineDynamicStateCreateInfo {
             dynamic_state_count: dynamic_states.len() as u32,
@@ -291,7 +313,9 @@ impl QuadPipelines {
             render_pass: self.pass,
             ..Default::default()
         };
+
         let mut handle = null_mut();
+
         // SAFETY: all create structures and code modules live through this call.
         // A null pipeline cache is allowed.
         unsafe {
@@ -307,6 +331,7 @@ impl QuadPipelines {
                 "vkCreateGraphicsPipelines",
             )?
         };
+
         Ok(handle)
     }
 }
@@ -314,13 +339,16 @@ impl QuadPipelines {
 impl Drop for QuadPipelines {
     fn drop(&mut self) {
         let device = self.device.device;
+
         // SAFETY: state owns every handle, including during partial construction.
         // Destroy functions accept null handles.
         unsafe {
             (self.functions.destroy_sampler)(device, self.sampler, null());
+
             for pipeline in self.pipelines {
                 (self.functions.destroy_pipeline)(device, pipeline, null());
             }
+
             (self.functions.destroy_layout)(device, self.layout, null());
             (self.functions.destroy_set_layout)(device, self.set_layout, null());
             (self.functions.destroy_pass)(device, self.pass, null());

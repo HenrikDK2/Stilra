@@ -23,6 +23,7 @@ impl Device {
             queue_family_index: family,
             ..Default::default()
         };
+
         // SAFETY: queue zero was requested; record once, allow simultaneous pending submissions.
         unsafe {
             (self.functions.queue)(self.device, family, 0, &mut self.queue);
@@ -37,6 +38,7 @@ impl Device {
                 command_buffer_count: 1,
                 ..Default::default()
             };
+
             check(
                 (self.functions.allocate)(self.device, &info, &mut self.buffer),
                 "vkAllocateCommandBuffers",
@@ -45,6 +47,7 @@ impl Device {
                 flags: USAGE_SIMULTANEOUS_USE,
                 ..Default::default()
             };
+
             check(
                 (self.functions.begin)(self.buffer, &begin),
                 "vkBeginCommandBuffer",
@@ -59,6 +62,7 @@ impl Device {
         unsafe {
             for (index, slot) in self.slots.iter().enumerate() {
                 let status = (self.functions.status)(self.device, slot.fence);
+
                 if status == VK_NOT_READY {
                     continue;
                 }
@@ -75,10 +79,12 @@ impl Device {
                 handle_types: SEMAPHORE_HANDLE_SYNC_FD,
                 ..Default::default()
             };
+
             let info = SemaphoreCreateInfo {
                 p_next: from_ref(&export).cast(),
                 ..Default::default()
             };
+
             let mut semaphore = null_mut();
             check(
                 (self.functions.semaphore)(self.device, &info, null(), &mut semaphore),
@@ -113,12 +119,15 @@ impl Device {
             p_signal_semaphores: &slot.semaphore,
             ..Default::default()
         };
+
         let export = SemaphoreGetFdInfoKHR {
             semaphore: slot.semaphore,
             handle_type: SEMAPHORE_HANDLE_SYNC_FD,
             ..Default::default()
         };
+
         let mut fd = -1;
+
         // SAFETY: unsignaled fence and binary semaphore, recorded simultaneous-use buffer.
         // The device retains all objects until fence completion, including on export error.
         unsafe {
@@ -133,9 +142,11 @@ impl Device {
         }
 
         self.submission_failed = false;
+
         if fd < 0 {
             return Err(Error::other("SYNC_FD export returned no descriptor"));
         }
+
         // SAFETY: successful SYNC_FD export transfers ownership of this new descriptor.
         Ok(unsafe { OwnedFd::from_raw_fd(fd) })
     }

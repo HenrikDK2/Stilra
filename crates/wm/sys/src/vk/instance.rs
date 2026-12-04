@@ -89,11 +89,13 @@ fn list<T: Default + Clone>(mut get: impl FnMut(*mut u32, *mut T) -> i32) -> Res
         let mut count = 0;
         check(get(&mut count, null_mut()), "Vulkan enumeration count")?;
         let mut items = vec![T::default(); count as usize];
+
         if count == 0 {
             return Ok(items);
         }
 
         let result = get(&mut count, items.as_mut_ptr());
+
         if result == VK_INCOMPLETE {
             continue;
         }
@@ -127,6 +129,7 @@ fn matches_render_node(properties: &CandidateProperties, render_node: DevT) -> b
     }
 
     let drm = &properties.drm;
+
     drm.has_render != 0
         && drm.render_major == dev_major(render_node) as i64
         && drm.render_minor == dev_minor(render_node) as i64
@@ -140,11 +143,14 @@ impl Instance {
             api_version: VK_API_VERSION_1_2,
             ..Default::default()
         };
+
         let info = InstanceCreateInfo {
             p_application_info: &app,
             ..Default::default()
         };
+
         let mut handle = null_mut();
+
         // SAFETY: Vulkan 1.2, valid creation chain, no layers or WSI, default allocator.
         unsafe {
             check(
@@ -158,6 +164,7 @@ impl Instance {
             // SAFETY: live instance with no logical devices.
             unsafe { (destructor.destroy)(handle, null()) }
         })?;
+
         Ok(Self {
             _lib: lib,
             handle,
@@ -176,8 +183,10 @@ impl Instance {
         let devices = list(|count, handles| unsafe {
             (self.functions.enumerate)(self.handle, count, handles)
         })?;
+
         for physical in devices {
             let extensions = self.device_extensions(physical)?;
+
             if !extensions.supports_all(&REQUIRED) {
                 continue;
             }
@@ -186,11 +195,13 @@ impl Instance {
             else {
                 continue;
             };
+
             if !matches_render_node(&properties, render_node) {
                 continue;
             }
 
             let semaphore_features = self.sync_fd_semaphore_features(physical);
+
             if semaphore_features & SEMAPHORE_FEATURE_EXPORTABLE == 0 {
                 return Err(Error::other("SYNC_FD semaphore export unsupported"));
             }
@@ -232,10 +243,12 @@ impl Instance {
         let mut drm = PhysicalDeviceDrmPropertiesEXT::default();
         let mut driver = PhysicalDeviceDriverProperties::default();
         let mut props = PhysicalDeviceProperties2::default();
+
         // SAFETY: first query has no extension chain; physical belongs to instance.
         unsafe {
             (self.functions.properties)(physical, &mut props);
         }
+
         if props.properties.api_version < VK_API_VERSION_1_2 {
             return None;
         }
@@ -244,9 +257,12 @@ impl Instance {
             if !extensions.supports(DRM_PROPERTIES_EXTENSION) {
                 return None;
             }
+
             driver.p_next = from_mut(&mut drm).cast();
         }
+
         props.p_next = from_mut(&mut driver).cast();
+
         // SAFETY: Vulkan 1.2 guarantees driver properties; the DRM struct is chained only
         // when its extension exists. Every chained struct lives on this stack frame.
         unsafe {
@@ -267,11 +283,14 @@ impl Instance {
             handle_type: SEMAPHORE_HANDLE_SYNC_FD,
             ..Default::default()
         };
+
         let mut capabilities = ExternalSemaphoreProperties::default();
+
         // SAFETY: initialized input/output for core 1.1 external semaphore query.
         unsafe {
             (self.functions.external_sem)(physical, &info, &mut capabilities);
         }
+
         capabilities.external_semaphore_features
     }
 
@@ -294,6 +313,7 @@ impl Instance {
                     && family.queue_flags & QUEUE_GRAPHICS_AND_COMPUTE == QUEUE_GRAPHICS_AND_COMPUTE
             })
             .ok_or_else(|| Error::other("no graphics + compute queue"))?;
+
         Ok(index as u32)
     }
 }

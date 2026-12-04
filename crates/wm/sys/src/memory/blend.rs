@@ -18,9 +18,11 @@ pub fn blend_argb(dst: &mut [Pixel], src: &[Pixel], background: Option<Pixel>) {
     assert_eq!(src.len(), dst.len());
 
     let mut processed = 0;
+
     if src.len() >= 8 && std::is_x86_feature_detected!("avx2") {
         let (source, _) = src.as_chunks::<8>();
         let (target, _) = dst.as_chunks_mut::<8>();
+
         // SAFETY: runtime detection establishes AVX2 support.
         unsafe { blend_avx2(target, source, background) };
         processed = source.len() * 8;
@@ -30,10 +32,12 @@ pub fn blend_argb(dst: &mut [Pixel], src: &[Pixel], background: Option<Pixel>) {
     for (target, source) in dst[processed..].iter_mut().zip(&src[processed..]) {
         let under = background.unwrap_or(*target);
         let transparency = 255 - u16::from(source[ALPHA]);
+
         for channel in 0..3 {
             let covered = (u16::from(under[channel]) * transparency / 255) as u8;
             target[channel] = source[channel].saturating_add(covered);
         }
+
         target[ALPHA] = under[ALPHA];
     }
 }

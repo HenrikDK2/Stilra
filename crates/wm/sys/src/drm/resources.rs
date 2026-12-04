@@ -194,6 +194,7 @@ impl Card {
             count_connectors => connector_id_ptr: connectors,
             count_encoders => encoder_id_ptr: encoders
         );
+
         Ok(Resources {
             framebuffers,
             crtcs,
@@ -209,7 +210,9 @@ impl Card {
             encoder_id: id,
             ..Default::default()
         };
+
         self.rw(DRM_IOCTL_MODE_GETENCODER_NR, &mut encoder)?;
+
         Ok(encoder)
     }
 
@@ -218,7 +221,9 @@ impl Card {
             crtc_id: id,
             ..Default::default()
         };
+
         self.rw(DRM_IOCTL_MODE_GETCRTC_NR, &mut crtc)?;
+
         Ok(crtc)
     }
 
@@ -227,6 +232,7 @@ impl Card {
             connector_id: id,
             ..Default::default()
         };
+
         let mut modes = vec![Mode::default()];
         let mut encoders = Vec::<u32>::new();
 
@@ -243,6 +249,7 @@ impl Card {
 
             let modes_fit = query.count_modes as usize <= modes.len();
             let encoders_fit = query.count_encoders as usize <= encoders.len();
+
             if modes_fit && encoders_fit {
                 modes.truncate(query.count_modes as usize);
                 encoders.truncate(query.count_encoders as usize);
@@ -255,6 +262,7 @@ impl Card {
 
         let properties = self.properties(id, CONNECTOR)?;
         let edid = self.property_blob(&properties, EDID)?;
+
         Ok(Connector {
             id,
             kind: query.connector_type,
@@ -274,6 +282,7 @@ impl Card {
         snapshot!(self, DRM_IOCTL_MODE_GETPLANERESOURCES_NR, query;
             count_planes => plane_id_ptr: ids
         );
+
         Ok(ids)
     }
 
@@ -282,6 +291,7 @@ impl Card {
             plane_id: id,
             ..Default::default()
         };
+
         let mut formats = vec![];
         snapshot!(self, DRM_IOCTL_MODE_GETPLANE_NR, query;
             count_format_types => format_type_ptr: formats
@@ -294,6 +304,7 @@ impl Card {
             .map(parse_modifiers)
             .transpose()?
             .unwrap_or_default();
+
         Ok(Plane {
             id,
             crtc: query.crtc_id,
@@ -329,6 +340,7 @@ fn parse_modifiers(blob: &[u8]) -> io::Result<Vec<(u32, u64)>> {
         .ok_or_else(invalid)?;
 
     let mut pairs = Vec::new();
+
     for record in records.as_chunks::<MODIFIER_RECORD_SIZE>().0 {
         let mut format_mask = u64::from_ne_bytes(field(record, MODIFIER_FORMATS)?);
         let first_format = word(record, MODIFIER_OFFSET)? as usize;
@@ -341,5 +353,6 @@ fn parse_modifiers(blob: &[u8]) -> io::Result<Vec<(u32, u64)>> {
             format_mask &= format_mask - 1;
         }
     }
+
     Ok(pairs)
 }

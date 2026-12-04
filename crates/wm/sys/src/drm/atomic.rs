@@ -43,6 +43,7 @@ impl Card {
     /// Validate that property `id` is one the compositor sets as a plain scalar value.
     pub fn scalar_property(&self, id: u32) -> io::Result<ScalarProperty<'_>> {
         let (key, _) = self.property(id, 0)?;
+
         if !matches!(
             key.as_str(),
             "ACTIVE"
@@ -118,8 +119,10 @@ impl AtomicRequest {
 
         // Find the object's group; update its entry or append one at the group end.
         let mut start = 0;
+
         for (i, &id) in self.objects.iter().enumerate() {
             let end = start + self.counts[i] as usize;
+
             if id == object {
                 if let Some(j) = self.properties[start..end]
                     .iter()
@@ -131,8 +134,10 @@ impl AtomicRequest {
                     self.properties.insert(end, property.id);
                     self.values.insert(end, value);
                 }
+
                 return Ok(());
             }
+
             start = end;
         }
 
@@ -154,6 +159,7 @@ impl AtomicRequest {
             user_data,
             reserved: 0,
         };
+
         self.card.rw(DRM_IOCTL_MODE_ATOMIC_NR, &mut request)
     }
 }

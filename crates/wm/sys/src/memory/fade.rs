@@ -22,8 +22,10 @@ impl OutputMemory {
         assert!(weight <= FULL_WEIGHT && old.len() == new.len() && old.len() <= self.0.len / 4);
 
         let dst = self.0.base as *mut u32;
+
         for (y, (old_row, new_row)) in old.chunks(width).zip(new.chunks(width)).enumerate() {
             let color = mix_opaque(old_row[0], new_row[0], weight);
+
             for x in 0..old_row.len() {
                 // SAFETY: row and column index lies within the checked output extent.
                 unsafe { dst.add(y * width + x).write(color) };
@@ -37,8 +39,10 @@ impl OutputMemory {
 
         let dst = self.0.base as *mut u32;
         let mut processed = 0;
+
         if std::is_x86_feature_detected!("avx2") {
             let chunks = old.as_chunks::<8>().0;
+
             // SAFETY: AVX2 is present; equal-length inputs and size seals cover all stores.
             unsafe { fade_avx2(dst, chunks, new.as_chunks().0, weight) };
             processed = chunks.len() * 8;
@@ -46,6 +50,7 @@ impl OutputMemory {
 
         // Scalar tail for the last pixels that do not fill a group of eight.
         let tail = old[processed..].iter().zip(&new[processed..]);
+
         for (i, (&old_pixel, &new_pixel)) in tail.enumerate() {
             // SAFETY: page-aligned mapping, checked extent, no destination references.
             unsafe {
@@ -61,6 +66,7 @@ fn mix_opaque(old: u32, new: u32, weight: u32) -> u32 {
     let old_weight = FULL_WEIGHT - weight;
     let red_blue = ((old & RED_BLUE) * old_weight + (new & RED_BLUE) * weight) >> 8 & RED_BLUE;
     let green = ((old & GREEN) * old_weight + (new & GREEN) * weight) >> 8 & GREEN;
+
     OPAQUE_ALPHA | red_blue | green
 }
 

@@ -120,11 +120,13 @@ fn call<T>(fd: BorrowedFd<'_>, request: usize, payload: &mut T) -> io::Result<i3
         // SAFETY: `fd` is borrowed live for the call. Private callers pair each request
         // with the UAPI struct its size encodes, and `payload` is a live exclusive borrow.
         let result = unsafe { ioctl(fd.as_raw_fd(), request, payload as *mut T) };
+
         if result >= 0 {
             return Ok(result);
         }
 
         let error = io::Error::last_os_error();
+
         if error.kind() != io::ErrorKind::Interrupted {
             return Err(error);
         }
@@ -152,6 +154,7 @@ pub fn export_sync_file(fd: BorrowedFd<'_>, access: Access) -> io::Result<OwnedF
         flags: access as u32,
         fd: -1,
     };
+
     call(fd, DMA_BUF_IOCTL_EXPORT_SYNC_FILE, &mut fence)?;
 
     // SAFETY: on success EXPORT_SYNC_FILE installed a new fd that nothing else owns.
@@ -182,6 +185,7 @@ pub fn sync_file_ready(fd: BorrowedFd<'_>) -> io::Result<bool> {
         events: POLLIN,
         revents: 0,
     };
+
     loop {
         // SAFETY: the count of 1 matches the single exclusive `poll_entry`, which stays
         // live and writable for the whole call; a zero timeout never blocks.
@@ -189,10 +193,12 @@ pub fn sync_file_ready(fd: BorrowedFd<'_>) -> io::Result<bool> {
             if poll_entry.revents & (POLLERR | POLLHUP | POLLNVAL) != 0 {
                 return Err(io::Error::other("sync_file poll error"));
             }
+
             return Ok(poll_entry.revents & POLLIN != 0);
         }
 
         let error = io::Error::last_os_error();
+
         if error.kind() != io::ErrorKind::Interrupted {
             return Err(error);
         }
@@ -216,6 +222,7 @@ pub fn map_system_memory(fd: BorrowedFd<'_>, len: usize) -> io::Result<Mapping> 
             "unverified system-memory exporter",
         ));
     }
+
     Mapping::new(fd, len)
 }
 
@@ -260,6 +267,7 @@ impl Udmabuf {
             .try_reserve_exact(1 + regions.len() * words_per_item)
             .map_err(io::Error::other)?;
         words.push(u64::from(UDMABUF_FLAGS_CLOEXEC) | (u64::from(count) << 32));
+
         for &(fd, offset, size) in regions {
             words.extend([fd.as_raw_fd() as u64, offset, size]);
         }
@@ -268,6 +276,7 @@ impl Udmabuf {
         // and holds the 8-byte header plus `count` contiguous 24-byte items that the
         // kernel reads; it never writes through the pointer.
         let fd = unsafe { ioctl(self.0.as_raw_fd(), UDMABUF_CREATE_LIST, words.as_ptr()) };
+
         if fd < 0 {
             return Err(io::Error::last_os_error());
         }

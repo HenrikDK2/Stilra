@@ -58,12 +58,14 @@ impl Events<'_> {
         let bytes = std::mem::take(&mut self.remaining);
         let kind = word(bytes, EVENT_TYPE)?;
         let length = word(bytes, EVENT_LENGTH)? as usize;
+
         if length < EVENT_HEADER_SIZE {
             return Err(invalid());
         }
 
         let (record, tail) = bytes.split_at_checked(length).ok_or_else(invalid)?;
         self.remaining = tail;
+
         if kind != DRM_EVENT_VBLANK && kind != DRM_EVENT_FLIP_COMPLETE {
             return Ok(None);
         }
@@ -88,6 +90,7 @@ impl Iterator for Events<'_> {
                 return Some(event);
             }
         }
+
         None
     }
 }

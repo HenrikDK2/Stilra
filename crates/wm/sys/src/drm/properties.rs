@@ -143,6 +143,7 @@ impl Card {
             obj_type: kind,
             ..Default::default()
         };
+
         let mut ids = Vec::<u32>::new();
         let mut values = Vec::<u64>::new();
         snapshot!(self, DRM_IOCTL_MODE_OBJ_GETPROPERTIES_NR, query;
@@ -151,10 +152,12 @@ impl Card {
         );
 
         let mut result = Properties::new();
+
         for (id, value) in ids.into_iter().zip(values) {
             let (name, property) = self.property(id, value)?;
             result.insert(name, property);
         }
+
         Ok(result)
     }
 
@@ -163,6 +166,7 @@ impl Card {
             prop_id: id,
             ..Default::default()
         };
+
         let mut values = vec![];
         let mut entries = Vec::<EnumEntry>::new();
         snapshot!(self, DRM_IOCTL_MODE_GETPROPERTY_NR, query;
@@ -174,6 +178,7 @@ impl Card {
             .iter()
             .map(|entry| (entry.value, name(&entry.name)))
             .collect();
+
         Ok((
             name(&query.name),
             Property {
@@ -199,10 +204,12 @@ impl Card {
             blob_id: id,
             ..Default::default()
         };
+
         let mut bytes = vec![];
         snapshot!(self, DRM_IOCTL_MODE_GETPROPBLOB_NR, query;
             length => data: bytes
         );
+
         Ok(bytes)
     }
 
@@ -212,7 +219,9 @@ impl Card {
             data: data.as_ptr() as u64,
             blob_id: 0,
         };
+
         self.rw(DRM_IOCTL_MODE_CREATEPROPBLOB_NR, &mut request)?;
+
         Ok(request.blob_id)
     }
 

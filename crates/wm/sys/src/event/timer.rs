@@ -68,6 +68,7 @@ impl Timer {
         // SAFETY: the timer descriptor is live, `spec` is an initialized
         // itimerspec the kernel only reads, and no old value is requested.
         check(unsafe { timerfd_settime(self.0.as_raw_fd(), flags, &spec, std::ptr::null_mut()) })?;
+
         Ok(())
     }
 

@@ -77,6 +77,7 @@ impl Device {
             p_next: from_mut(&mut list).cast(),
             ..Default::default()
         };
+
         // SAFETY: count query; output chain lives through both calls.
         unsafe {
             (self.instance.functions.formats)(self.physical, format, &mut props);
@@ -88,11 +89,14 @@ impl Device {
         ];
         list.p_drm_format_modifier_properties = items.as_mut_ptr();
         props.p_next = from_mut(&mut list).cast();
+
         // SAFETY: list points to count entries. Driver writes at most that many.
         unsafe {
             (self.instance.functions.formats)(self.physical, format, &mut props);
         }
+
         items.truncate(list.drm_format_modifier_count as usize);
+
         items
     }
 
@@ -103,11 +107,14 @@ impl Device {
         }
 
         let mut modifiers = self.modifiers(format)?;
+
         for modifier in &mut modifiers {
             let features = self.features(format.raw(), modifier.value, USAGE_TRANSFER_SRC)?;
             modifier.importable = features & MEMORY_FEATURE_IMPORTABLE != 0;
         }
+
         modifiers.retain(|modifier| modifier.importable && (1..=4).contains(&modifier.planes));
+
         Ok(modifiers)
     }
 
@@ -147,11 +154,13 @@ impl Device {
             drm_format_modifier: modifier,
             ..Default::default()
         };
+
         let ext = PhysicalDeviceExternalImageFormatInfo {
             p_next: from_ref(&drm).cast(),
             handle_type: MEMORY_HANDLE_DMA_BUF,
             ..Default::default()
         };
+
         let info = PhysicalDeviceImageFormatInfo2 {
             p_next: from_ref(&ext).cast(),
             format,
@@ -160,13 +169,16 @@ impl Device {
             usage,
             ..Default::default()
         };
+
         let mut external = ExternalImageFormatProperties::default();
         let mut props = ImageFormatProperties2 {
             p_next: from_mut(&mut external).cast(),
             ..Default::default()
         };
+
         // SAFETY: valid single-plane color format, 2D image query, live input and output chains.
         let result = unsafe { (self.instance.functions.image)(self.physical, &info, &mut props) };
+
         if result == VK_ERROR_FORMAT_NOT_SUPPORTED {
             return Ok((0, Extent3D::default()));
         }

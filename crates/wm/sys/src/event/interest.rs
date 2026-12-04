@@ -8,15 +8,19 @@ use super::{
 /// Readiness kinds requested for one descriptor.
 fn readiness_flags(read: bool, write: bool, priority: bool) -> u32 {
     let mut flags = 0;
+
     if read {
         flags |= EPOLLIN;
     }
+
     if priority {
         flags |= EPOLLPRI;
     }
+
     if write {
         flags |= EPOLLOUT;
     }
+
     flags
 }
 
@@ -55,6 +59,7 @@ impl Poll {
             flags: readiness_flags(read, write, false),
             token,
         };
+
         self.control(EPOLL_CTL_MOD, fd, Some(&mut event))
     }
 }

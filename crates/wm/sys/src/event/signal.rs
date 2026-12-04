@@ -133,6 +133,7 @@ fn change_mask(how: i32, set: &SignalSet, previous: Option<&mut SignalSet>) -> i
     // SAFETY: `set` is a readable sigset_t and `previous` is null or a
     // writable sigset_t, both live for the call.
     let error = unsafe { pthread_sigmask(how, set, previous) };
+
     if error == 0 {
         Ok(())
     } else {
@@ -159,11 +160,13 @@ pub(crate) fn install_fault_handlers() -> io::Result<()> {
         flags: SA_ONSTACK | SA_RESETHAND,
         restorer: 0,
     };
+
     for signal in FAULT_SIGNALS {
         // SAFETY: `action` is an initialized glibc sigaction that sigaction
         // copies; no old action is requested.
         check(unsafe { sigaction(signal, &action, std::ptr::null_mut()) })?;
     }
+
     Ok(())
 }
 
@@ -203,6 +206,7 @@ impl Signals {
         let mut termination_set = SignalSet::default();
 
         blocked.clear();
+
         for signal in EVENT_LOOP_SIGNALS {
             blocked.add(signal);
         }
@@ -233,9 +237,11 @@ impl Signals {
             previous_mask,
             _thread_bound: Default::default(),
         };
+
         std::thread::Builder::new()
             .name("wm-shutdown".into())
             .spawn(move || shutdown_thread(&termination_set, notify, deadline))?;
+
         Ok(signals)
     }
 
@@ -246,6 +252,7 @@ impl Signals {
 
         let signal = u32::from_ne_bytes(record[SIGINFO_SIGNO].try_into().unwrap());
         let code = i32::from_ne_bytes(record[SIGINFO_CODE].try_into().unwrap());
+
         Ok((signal, code))
     }
 

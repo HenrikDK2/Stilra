@@ -14,6 +14,7 @@ use crate::syscall::{F_GETFL, F_SETFD, F_SETFL, O_NONBLOCK, check, fcntl};
 pub fn descriptor(command: &mut Command, fd: impl AsFd) -> io::Result<i32> {
     let owned = fd.as_fd().try_clone_to_owned()?;
     let number = owned.as_raw_fd();
+
     // SAFETY: the closure owns the duplicate and only calls async-signal-safe
     // fcntl in the child. F_SETFD changes flags on that child's descriptor.
     unsafe {
@@ -22,17 +23,20 @@ pub fn descriptor(command: &mut Command, fd: impl AsFd) -> io::Result<i32> {
             check(fcntl(owned.as_raw_fd(), F_SETFD, 0)).map(drop)
         });
     }
+
     Ok(number)
 }
 
 /// Configure a received clipboard destination for event-driven writes.
 pub fn nonblocking(fd: impl AsFd) -> io::Result<()> {
     let fd = fd.as_fd().as_raw_fd();
+
     // SAFETY: fd is borrowed throughout. F_GETFL takes no argument and
     // F_SETFL takes the original flags with Linux O_NONBLOCK added.
     unsafe {
         let flags = check(fcntl(fd, F_GETFL))?;
         check(fcntl(fd, F_SETFL, flags | O_NONBLOCK))?;
     }
+
     Ok(())
 }

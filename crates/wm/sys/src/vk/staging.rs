@@ -23,6 +23,7 @@ impl Staging {
         if size == 0 || size > isize::MAX as usize {
             return Err(Error::other("invalid staging length"));
         }
+
         let mut staging = Self {
             graphics,
             buffer: null_mut(),
@@ -30,7 +31,9 @@ impl Staging {
             address: null_mut(),
             size,
         };
+
         staging.allocate(usage)?;
+
         Ok(staging)
     }
 
@@ -44,7 +47,9 @@ impl Staging {
             usage,
             ..Default::default()
         };
+
         let mut requirements = MemoryRequirements::default();
+
         // SAFETY: buffer size is nonzero and private callers specify valid transfer usage.
         unsafe {
             check(
@@ -59,6 +64,7 @@ impl Staging {
             .allocate_memory(requirements, HOST_VISIBLE_COHERENT, null())?;
 
         let mut ptr = null_mut();
+
         // SAFETY: selected memory supports host mapping and meets buffer requirements.
         unsafe {
             check(
@@ -72,6 +78,7 @@ impl Staging {
         }
 
         self.address = ptr.cast();
+
         Ok(())
     }
 
@@ -89,6 +96,7 @@ impl Staging {
         let row: &mut [std::mem::MaybeUninit<u8>] = unsafe {
             std::slice::from_raw_parts_mut(self.address.add(offset).cast(), source.len())
         };
+
         if let Some(color) = solid {
             row.as_chunks_mut::<4>()
                 .0
@@ -109,11 +117,13 @@ impl Drop for Staging {
     fn drop(&mut self) {
         let dev = self.graphics.device.device;
         let functions = &self.graphics.functions;
+
         // SAFETY: owner drains commands before drop. Missing allocations have null handles.
         unsafe {
             if !self.address.is_null() {
                 (functions.unmap_memory)(dev, self.memory);
             }
+
             (functions.destroy_buffer)(dev, self.buffer, null());
             (functions.free_memory)(dev, self.memory, null());
         }

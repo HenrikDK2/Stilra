@@ -40,6 +40,7 @@ impl Work {
         }
 
         let waits_for_producer = wait.is_some();
+
         if let Some(fd) = wait {
             self.import_wait_semaphore(fd)?;
         }
@@ -53,6 +54,7 @@ impl Work {
             p_signal_semaphores: &self.outgoing,
             ..Default::default()
         };
+
         if waits_for_producer {
             info.wait_semaphore_count = 1;
             info.p_wait_semaphores = &self.incoming;
@@ -69,6 +71,7 @@ impl Work {
                 "vkQueueSubmit",
             )?;
         }
+
         self.pending = true;
 
         self.export_completion()
@@ -109,6 +112,7 @@ impl Work {
         }
 
         let _ = fd.into_raw_fd();
+
         Ok(())
     }
 
@@ -119,6 +123,7 @@ impl Work {
             handle_types: VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT,
             ..Default::default()
         };
+
         let signal = SemaphoreCreateInfo {
             p_next: from_ref(&export).cast(),
             ..Default::default()
@@ -151,6 +156,7 @@ impl Work {
             handle_type: VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT,
             ..Default::default()
         };
+
         let mut fd = -1;
 
         // SAFETY: `outgoing` has a pending signal operation, as SYNC_FD export requires.
@@ -160,6 +166,7 @@ impl Work {
                 "vkGetSemaphoreFdKHR",
             )?;
         }
+
         if fd < 0 {
             return Err(Error::other("missing sync_file"));
         }
@@ -180,17 +187,20 @@ impl Drop for Work {
             if self.pending {
                 (self.functions.wait)(dev.device, 1, &self.fence, VK_TRUE, u64::MAX);
             }
+
             if !self.cmd.is_null() {
                 (self.functions.free_cmd)(dev.device, dev.pool, 1, &self.cmd);
             }
 
             (dev.functions.drop_fence)(dev.device, self.fence, null());
+
             for semaphore in [self.incoming, self.outgoing] {
                 (dev.functions.drop_semaphore)(dev.device, semaphore, null());
             }
 
             (self.functions.destroy_image)(dev.device, self.image, null());
             (self.functions.destroy_buffer)(dev.device, self.buffer, null());
+
             for memory in [self.image_mem, self.buffer_mem] {
                 (self.functions.free)(dev.device, memory, null());
             }

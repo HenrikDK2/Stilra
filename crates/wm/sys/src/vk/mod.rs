@@ -90,10 +90,13 @@ impl Device {
             p_queue_priorities: &priority,
             ..Default::default()
         };
+
         let mut extensions = instance::REQUIRED.map(|name| name.as_ptr()).to_vec();
+
         if selected.copy_supported {
             extensions.extend(instance::COPY_EXTENSIONS.map(|name| name.as_ptr()));
         }
+
         let info = DeviceCreateInfo {
             queue_create_info_count: 1,
             p_queue_create_infos: &queue,
@@ -103,6 +106,7 @@ impl Device {
         };
 
         let mut device = null_mut();
+
         // SAFETY: select_device verified family and extensions. All creation inputs
         // live through the call.
         unsafe {
@@ -111,6 +115,7 @@ impl Device {
                 "vkCreateDevice",
             )?;
         }
+
         let functions =
             DeviceFns::load(instance.functions.device_proc, device).inspect_err(|_| {
                 // SAFETY: device creation succeeded, no child objects exist.
@@ -132,7 +137,9 @@ impl Device {
             name: selected.name,
             driver: selected.driver,
         };
+
         result.init_commands(selected.family)?;
+
         Ok(result)
     }
 
@@ -152,10 +159,12 @@ impl Drop for Device {
         // SAFETY: sole owner; drain pending work before releasing children, then device.
         unsafe {
             (self.functions.idle)(self.device);
+
             for slot in &self.slots {
                 (self.functions.drop_semaphore)(self.device, slot.semaphore, null());
                 (self.functions.drop_fence)(self.device, slot.fence, null());
             }
+
             (self.functions.drop_pool)(self.device, self.pool, null());
             (self.instance.functions.destroy_device)(self.device, null());
         }

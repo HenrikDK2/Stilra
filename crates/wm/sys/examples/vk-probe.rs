@@ -32,6 +32,7 @@ fn main() -> Result<()> {
     }
 
     let arg = std::env::args().nth(1);
+
     let node = if arg.as_deref() == Some("--lavapipe") {
         0
     } else {
@@ -49,15 +50,19 @@ fn main() -> Result<()> {
         device.driver(),
         init.as_secs_f64() * 1000.
     );
+
     for format in [Format::XR24, Format::AR24, Format::XR30, Format::AR30] {
         print!("{format:?}:");
+
         for modifier in device.modifiers(format)? {
             print!(
                 " {:#x}(planes={},import={},export={})",
                 modifier.value, modifier.planes, modifier.importable, modifier.exportable
             );
         }
+
         println!();
     }
+
     Ok(())
 }

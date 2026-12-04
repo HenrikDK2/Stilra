@@ -29,6 +29,7 @@ pub fn export_image(
     let mut work = Work::new(dev)?;
     let functions = ProducerFns::load(dev.instance.functions.device_proc, dev.device)?;
     work.create_exportable_image(modifier, width, height)?;
+
     if let Content::Pixels(pixels) = &content {
         work.stage_pixels(width, height, pixels)?;
     }
@@ -65,6 +66,7 @@ fn check_export_support(dev: &Device, modifier: Modifier, width: u32, height: u3
     {
         return Err(Error::other("unsupported export image"));
     }
+
     Ok(())
 }
 
@@ -81,6 +83,7 @@ impl Work {
             p_drm_format_modifiers: &modifier.value,
             ..Default::default()
         };
+
         self.create_image(
             width,
             height,
@@ -100,6 +103,7 @@ impl Work {
             handle_types: VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT,
             ..Default::default()
         };
+
         self.image_memory(req, from_ref(&export).cast())
     }
 
@@ -123,6 +127,7 @@ impl Work {
                 pixels.len(),
             );
         }
+
         Ok(())
     }
 
@@ -146,6 +151,7 @@ impl Work {
             subresource_range: range,
             ..Default::default()
         };
+
         let release = ImageMemoryBarrier {
             src_queue_family_index: self.dev.family,
             dst_queue_family_index: VK_QUEUE_FAMILY_FOREIGN_EXT,
@@ -168,6 +174,7 @@ impl Work {
                 source: VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
                 destination: VK_PIPELINE_STAGE_TRANSFER_BIT,
             };
+
             self.pipeline_barrier(init_stages, None, &init);
 
             match content {
@@ -184,8 +191,10 @@ impl Work {
                 source: VK_PIPELINE_STAGE_TRANSFER_BIT,
                 destination: VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
             };
+
             self.pipeline_barrier(release_stages, None, &release);
         }
+
         Ok(())
     }
 }
@@ -204,6 +213,7 @@ fn export_planes(
         handle_type: VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT,
         ..Default::default()
     };
+
     let mut raw = -1;
 
     // SAFETY: the allocation requested dma-buf export; success transfers a new fd.
@@ -214,14 +224,17 @@ fn export_planes(
         )?;
         OwnedFd::from_raw_fd(raw)
     };
+
     import_sync_file(fd.as_fd(), Access::Write, written.as_fd())?;
 
     let mut planes = Vec::new();
+
     for index in 0..modifier.planes {
         let subresource = ImageSubresource {
             aspect_mask: VK_IMAGE_ASPECT_MEMORY_PLANE_0_BIT_EXT << index,
             ..Default::default()
         };
+
         let mut layout = SubresourceLayout::default();
 
         // SAFETY: query a modifier memory plane within the advertised count.
@@ -232,5 +245,6 @@ fn export_planes(
         let stride = layout.row_pitch.try_into().map_err(Error::other)?;
         planes.push((layout.offset, stride));
     }
+
     Ok((fd, planes))
 }

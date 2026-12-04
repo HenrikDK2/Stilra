@@ -61,8 +61,10 @@ pub fn pq_metadata(
         max_fall,
     ];
     let fields = &mut blob[INFOFRAME_PRIMARIES_START..INFOFRAME_FIELDS_END];
+
     for (destination, word) in fields.as_chunks_mut::<2>().0.iter_mut().zip(words) {
         *destination = word.to_ne_bytes();
     }
+
     Ok(blob)
 }

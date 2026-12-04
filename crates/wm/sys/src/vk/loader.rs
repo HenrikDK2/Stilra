@@ -29,12 +29,14 @@ impl Library {
 
         // SAFETY: static nul-terminated soname, RTLD_NOW, handle retained through all calls.
         let lib = Self(unsafe { dlopen(c"libvulkan.so.1".as_ptr(), RTLD_NOW) });
+
         if lib.0.is_null() {
             return Err(Error::other("dlopen libvulkan.so.1 failed"));
         }
 
         // SAFETY: live loader, static Vulkan ABI symbol.
         let ptr = unsafe { dlsym(lib.0, c"vkGetInstanceProcAddr".as_ptr()) };
+
         if ptr.is_null() {
             return Err(Error::other("missing vkGetInstanceProcAddr"));
         }

@@ -68,6 +68,7 @@ impl Poll {
             flags: EPOLLIN,
             token,
         };
+
         self.control(EPOLL_CTL_ADD, fd, Some(&mut event))
     }
 
@@ -82,18 +83,22 @@ impl Poll {
     /// Returns `None` when the timeout expires first.
     fn next(&self, timeout_ms: i32) -> io::Result<Option<u64>> {
         let mut event = EpollEvent::default();
+
         loop {
             // SAFETY: the epoll descriptor is live and `event` is writable
             // storage for the single result that max_events = 1 allows.
             let ready_count = unsafe { epoll_wait(self.0.as_raw_fd(), &mut event, 1, timeout_ms) };
+
             if ready_count == 1 {
                 return Ok(Some(event.token));
             }
+
             if ready_count == 0 {
                 return Ok(None);
             }
 
             let error = io::Error::last_os_error();
+
             if error.kind() != io::ErrorKind::Interrupted {
                 return Err(error);
             }

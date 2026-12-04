@@ -83,6 +83,7 @@ impl Work {
             subresource_range: color_subresource_range(),
             ..Default::default()
         };
+
         let release = ImageMemoryBarrier {
             src_queue_family_index: self.dev.family,
             dst_queue_family_index: VK_QUEUE_FAMILY_FOREIGN_EXT,
@@ -92,6 +93,7 @@ impl Work {
             dst_access_mask: VK_ACCESS_NONE,
             ..acquire
         };
+
         let region = full_image_region(width, height);
         let host_visibility = MemoryBarrier {
             src_access_mask: VK_ACCESS_TRANSFER_WRITE_BIT,
@@ -107,6 +109,7 @@ impl Work {
                 source: VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
                 destination: VK_PIPELINE_STAGE_TRANSFER_BIT,
             };
+
             self.pipeline_barrier(acquire_stages, None, &acquire);
 
             (self.functions.copy)(
@@ -122,6 +125,7 @@ impl Work {
                 source: VK_PIPELINE_STAGE_TRANSFER_BIT,
                 destination: VK_PIPELINE_STAGE_HOST_BIT,
             };
+
             self.pipeline_barrier(release_stages, Some(&host_visibility), &release);
         }
     }

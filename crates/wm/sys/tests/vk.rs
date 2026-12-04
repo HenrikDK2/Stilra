@@ -33,19 +33,23 @@ fn manifest(driver: &str) -> Result<PathBuf> {
             }
         }
     }
+
     let roots = [
         "/run/opengl-driver/share/vulkan/icd.d",
         "/usr/share/vulkan/icd.d",
         "/etc/vulkan/icd.d",
     ];
+
     for dir in roots {
         for suffix in [".x86_64.json", ".json"] {
             let path = Path::new(dir).join(format!("{driver}_icd{suffix}"));
+
             if path.exists() {
                 return Ok(path);
             }
         }
     }
+
     Err(Error::other(format!("missing {driver} ICD manifest")))
 }
 
@@ -61,6 +65,7 @@ fn run(driver: &str, node: u64) -> Result<()> {
     if !status.success() {
         return Err(Error::other(format!("{driver} child failed")));
     }
+
     Ok(())
 }
 
@@ -79,6 +84,7 @@ fn check_output(device: Device, poll: &Poll) -> Result<()> {
         width: 16,
         height: 16,
     };
+
     assert!(uploads.texture(1, 16, 16, false)?);
     let pixels = [0; 16 * 16 * 4];
     uploads.write(1, image, &pixels, &[Some([255, 0, 0, 255]); 16])?;
@@ -113,6 +119,7 @@ fn check_output(device: Device, poll: &Poll) -> Result<()> {
     assert_eq!(pixels[64 + 8], [0, 255, 0, 255], "border");
     assert_eq!(pixels[8 * 64 + 8], [255, 0, 0, 255], "texture");
     assert_eq!(pixels[31 * 64 + 63], [0, 0, 255, 255], "background");
+
     poll.unwatch(fd.as_fd())
 }
 
@@ -125,8 +132,10 @@ fn device_flow_child(node: u64) -> Result<()> {
     deadline.set(DEADLINE_NS)?;
 
     let baseline = std::fs::read_dir("/proc/self/fd")?.count();
+
     for _ in 0..2 {
         let mut dev = Device::open(node)?;
+
         for format in [Format::XR24, Format::AR24, Format::XR30, Format::AR30] {
             dev.modifiers(format)?;
         }
@@ -145,6 +154,7 @@ fn device_flow_child(node: u64) -> Result<()> {
             "fd leak"
         );
     }
+
     Ok(())
 }
 
@@ -158,9 +168,11 @@ fn device_flow() -> Result<()> {
 
     run("lvp", 0)?;
     let dri = Path::new("/sys/class/drm");
+
     if dri.exists() {
         for entry in std::fs::read_dir(dri)? {
             let entry = entry?;
+
             if !entry.file_name().to_string_lossy().starts_with("renderD") {
                 continue;
             }
@@ -169,11 +181,13 @@ fn device_flow() -> Result<()> {
                 .is_ok_and(|driver| driver.ends_with("amdgpu"))
             {
                 let node = Path::new("/dev/dri").join(entry.file_name());
+
                 if node.exists() {
                     run("radeon", std::fs::metadata(node)?.rdev())?;
                 }
             }
         }
     }
+
     Ok(())
 }

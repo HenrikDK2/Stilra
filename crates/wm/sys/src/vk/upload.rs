@@ -42,6 +42,7 @@ impl UploadRing {
         for chunk in &mut self.chunks {
             chunk.used = 0;
         }
+
         self.index = 0;
     }
 
@@ -56,6 +57,7 @@ impl UploadRing {
             if chunk.staging.len() - chunk.used >= size {
                 break;
             }
+
             self.index += 1;
         }
 
@@ -127,6 +129,7 @@ impl Uploads<'_> {
     /// Returns true if the caller must upload the entire surface.
     pub fn texture(&mut self, id: u32, width: u32, height: u32, alpha: bool) -> Result<bool> {
         let canvas = &mut self.canvas;
+
         if canvas
             .textures
             .get(&id)
@@ -144,6 +147,7 @@ impl Uploads<'_> {
         texture.barrier(canvas.slot.command, true, false);
         canvas.created.push(id);
         canvas.textures.insert(id, texture);
+
         Ok(true)
     }
 
@@ -162,6 +166,7 @@ impl Uploads<'_> {
             .get(&id)
             .ok_or_else(|| Error::other("unknown texture"))?;
         let (width, height, _) = texture.dimensions;
+
         if !upload_region_valid(rect, width, height, pixels) {
             return Err(Error::other("invalid texture upload region"));
         }
@@ -171,6 +176,7 @@ impl Uploads<'_> {
         let (chunk, offset) = canvas.uploads.reserve(&canvas.target.graphics, size)?;
 
         let start = (rect.y as usize * width as usize + rect.x as usize) * BYTES_PER_PIXEL;
+
         for (row_index, source_row) in pixels[start..]
             .chunks(width as usize * BYTES_PER_PIXEL)
             .take(rect.height as usize)
@@ -185,6 +191,7 @@ impl Uploads<'_> {
 
         let copy = region_copy(offset, rect);
         texture.barrier(canvas.slot.command, false, false);
+
         // SAFETY: both regions are in bounds. Slot retains source and destination.
         unsafe {
             (canvas.target.graphics.functions.upload)(

@@ -19,6 +19,7 @@ fn optional_device<T>(path: &str, result: io::Result<T>) -> io::Result<Option<T>
             eprintln!("SKIP {path}: {err}");
             Ok(None)
         }
+
         other => other.map(Some),
     }
 }
@@ -55,6 +56,7 @@ fn udmabuf_round_trip() -> io::Result<()> {
         if reversed {
             bytes.rotate_left(4096);
         }
+
         assert_eq!(bytes, pattern);
     }
 
@@ -72,5 +74,6 @@ fn udmabuf_round_trip() -> io::Result<()> {
     drop(second);
     let again = card.import_dmabuf(exported.as_fd())?;
     assert_eq!(exporter_name(again.export()?.as_fd())?, "udmabuf");
+
     Ok(())
 }

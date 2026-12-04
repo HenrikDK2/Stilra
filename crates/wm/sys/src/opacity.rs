@@ -31,6 +31,7 @@ pub enum Backdrop<'a> {
 /// own alpha; otherwise the surface is treated as opaque.
 pub fn blend(dst: &mut [Pixel], src: &[Pixel], backdrop: Backdrop<'_>, opacity: u8, alpha: bool) {
     assert_eq!(dst.len(), src.len());
+
     if let Backdrop::Rows(first, next, _) = backdrop {
         assert_eq!(dst.len(), first.len());
         assert_eq!(dst.len(), next.len());
@@ -38,12 +39,15 @@ pub fn blend(dst: &mut [Pixel], src: &[Pixel], backdrop: Backdrop<'_>, opacity: 
 
     let strength = opacity_strength(opacity);
     let mut done = 0;
+
     if src.len() >= 8 && std::is_x86_feature_detected!("avx2") {
         let (target, _) = dst.as_chunks_mut::<8>();
+
         // SAFETY: detection establishes AVX2 support.
         unsafe {
             blend_avx2(target, src.as_chunks::<8>().0, backdrop, strength, alpha);
         }
+
         done = target.len() * 8;
     }
 
@@ -56,15 +60,18 @@ pub fn blend(dst: &mut [Pixel], src: &[Pixel], backdrop: Backdrop<'_>, opacity: 
                 (first[done + index], next[done + index], weight)
             }
         };
+
         let inverse = if alpha {
             FULL_WEIGHT - (u32::from(source[ALPHA]) * u32::from(strength) / 255) as u16
         } else {
             FULL_WEIGHT - strength
         };
+
         for channel in 0..3 {
             let under = lerp_channel(first[channel], next[channel], weight);
             target[channel] = mix_channel(source[channel], under, strength, inverse);
         }
+
         target[ALPHA] = 255;
     }
 }
@@ -156,6 +163,7 @@ unsafe fn load_backdrop(backdrop: Backdrop<'_>, target: &[Pixel; 8], chunk: usiz
             Backdrop::Solid(color) => _mm256_set1_epi32(i32::from_ne_bytes(color)),
             Backdrop::Rows(first, next, weight) => {
                 let first = _mm256_loadu_si256(first.as_chunks::<8>().0[chunk].as_ptr().cast());
+
                 if weight == 0 {
                     first
                 } else {

@@ -66,6 +66,7 @@ impl Watch {
     pub fn new(path: &Path) -> io::Result<Self> {
         // SAFETY: inotify_init1 takes only flags.
         let fd = unsafe { inotify_init1(IN_NONBLOCK | IN_CLOEXEC) };
+
         if fd < 0 {
             return Err(io::Error::last_os_error());
         }
@@ -79,13 +80,16 @@ impl Watch {
             ancestor: false,
             descriptor: NO_WATCH,
         };
+
         watch.arm()?;
+
         Ok(watch)
     }
 
     fn arm(&mut self) -> io::Result<()> {
         // Watch the nearest existing parent and descend when the next component appears.
         let mut target = self.path.as_path();
+
         loop {
             let parent = target.parent().ok_or(io::ErrorKind::InvalidInput)?;
             let directory = CString::new(parent.as_os_str().as_bytes())?;
@@ -95,11 +99,13 @@ impl Watch {
             let watch = unsafe {
                 inotify_add_watch(self.file.as_raw_fd(), directory.as_ptr(), DIRECTORY_EVENTS)
             };
+
             if watch >= 0 {
                 if self.descriptor >= 0 && self.descriptor != watch {
                     // SAFETY: both integers belong to this live inotify instance.
                     unsafe { inotify_rm_watch(self.file.as_raw_fd(), self.descriptor) };
                 }
+
                 self.descriptor = watch;
                 self.name = target
                     .file_name()
@@ -113,13 +119,16 @@ impl Watch {
                     target = &self.path;
                     continue;
                 }
+
                 return Ok(());
             }
 
             let error = io::Error::last_os_error();
+
             if error.kind() != io::ErrorKind::NotFound {
                 return Err(error);
             }
+
             target = parent;
         }
     }
@@ -128,6 +137,7 @@ impl Watch {
     pub fn changed(&mut self) -> io::Result<bool> {
         let mut buffer = [0u8; READ_BUFFER_SIZE];
         let mut hit = false;
+
         loop {
             let read = match self.file.read(&mut buffer) {
                 Ok(read) => read,
@@ -135,6 +145,7 @@ impl Watch {
                 Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
                 Err(error) => return Err(error),
             };
+
             hit |= self.records_hit(&buffer[..read]);
         }
 
@@ -142,6 +153,7 @@ impl Watch {
             self.arm()?;
             return Ok(!self.ancestor && self.path.exists());
         }
+
         Ok(hit && !self.ancestor)
     }
 
@@ -149,6 +161,7 @@ impl Watch {
     /// watched component.
     fn records_hit(&self, mut records: &[u8]) -> bool {
         let mut hit = false;
+
         while records.len() >= EVENT_HEADER_SIZE {
             let watch = i32::from_ne_bytes(records[EVENT_WATCH].try_into().unwrap());
             let mask = u32::from_ne_bytes(records[EVENT_MASK].try_into().unwrap());
@@ -163,6 +176,7 @@ impl Watch {
             hit |= mask & IN_Q_OVERFLOW != 0 || watch == self.descriptor && names_target();
             records = &records[name_end..];
         }
+
         hit
     }
 }

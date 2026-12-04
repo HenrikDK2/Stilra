@@ -82,6 +82,7 @@ pub(super) fn encode_code(table: &[f32], light: __m256) -> __m256i {
 
     // SAFETY: index is clamped to the nonempty encode table.
     let encoded = unsafe { _mm256_i32gather_ps::<GATHER_SCALE>(table.as_ptr(), index) };
+
     _mm256_cvttps_epi32(_mm256_add_ps(
         _mm256_mul_ps(encoded, _mm256_set1_ps(CODE_MAX_10)),
         _mm256_set1_ps(0.5),

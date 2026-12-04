@@ -86,6 +86,7 @@ impl Device {
             .custom_flags(O_NONBLOCK)
             .open(path)?;
         super::device::check_node(&file, INPUT_MAJOR)?;
+
         Ok(Self(file))
     }
 
@@ -97,6 +98,7 @@ impl Device {
         // request encodes the length of `buffer`, so the kernel writes at
         // most that many bytes into this live, writable slice.
         let written = check(unsafe { ioctl(self.0.as_raw_fd(), request, buffer.as_mut_ptr()) })?;
+
         Ok(written as usize)
     }
 
@@ -105,6 +107,7 @@ impl Device {
         self.query(EVIOCGID_NUMBER, &mut bytes)?;
 
         let field = |offset: usize| u16::from_ne_bytes([bytes[offset], bytes[offset + 1]]);
+
         Ok(InputId {
             bustype: field(0),
             vendor: field(2),
@@ -121,6 +124,7 @@ impl Device {
             .iter()
             .position(|&byte| byte == 0)
             .unwrap_or(bytes.len());
+
         Ok(String::from_utf8_lossy(&bytes[..length]).into_owned())
     }
 
@@ -130,9 +134,11 @@ impl Device {
             relative: [0; RELATIVE_BITMAP_BYTES],
             absolute: [0; ABSOLUTE_BITMAP_BYTES],
         };
+
         self.query(EVIOCGBIT_NUMBER_BASE + EV_KEY, &mut capabilities.keys)?;
         self.query(EVIOCGBIT_NUMBER_BASE + EV_REL, &mut capabilities.relative)?;
         self.query(EVIOCGBIT_NUMBER_BASE + EV_ABS, &mut capabilities.absolute)?;
+
         Ok(capabilities)
     }
 
@@ -140,6 +146,7 @@ impl Device {
     pub fn key_state(&self) -> io::Result<[u8; KEY_BITMAP_BYTES]> {
         let mut keys = [0; KEY_BITMAP_BYTES];
         self.query(EVIOCGKEY_NUMBER, &mut keys)?;
+
         Ok(keys)
     }
 
@@ -154,10 +161,13 @@ impl Device {
                 std::mem::size_of_val(events),
             )
         };
+
         let read = (&self.0).read(bytes)?;
+
         if !read.is_multiple_of(size_of::<InputEvent>()) {
             return Err(io::Error::other("partial input_event"));
         }
+
         Ok(read / size_of::<InputEvent>())
     }
 
@@ -193,6 +203,7 @@ impl Capabilities {
         let absolute = has_code(&self.absolute, ABS_X) && has_code(&self.absolute, ABS_Y);
         let multitouch = has_code(&self.absolute, ABS_MT_POSITION_X)
             && has_code(&self.absolute, ABS_MT_POSITION_Y);
+
         relative || absolute || multitouch
     }
 }

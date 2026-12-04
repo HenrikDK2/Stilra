@@ -91,6 +91,7 @@ fn read_value<T: Default>(file: &File, request: usize) -> io::Result<T> {
     // SAFETY: private callers pair each read request with writable storage
     // of the UAPI type the kernel fills.
     check(unsafe { ioctl(file.as_raw_fd(), request, &mut value) })?;
+
     Ok(value)
 }
 
@@ -142,6 +143,7 @@ impl Saved {
             if getpid() != self.pid {
                 return;
             }
+
             ioctl(console, KDSKBMODE, self.keyboard);
             ioctl(console, KDSETMODE, self.display);
             ioctl(console, VT_SETMODE, &self.mode);
@@ -184,6 +186,7 @@ impl Console {
                 "start wm in the foreground on an active text VT",
             ));
         }
+
         Ok(file)
     }
 
@@ -204,6 +207,7 @@ impl Console {
             display: read_value(&file, KDGETMODE)?,
             file,
         };
+
         if saved.mode.mode != VT_AUTO || saved.display != KD_TEXT {
             return Err(io::Error::other("VT is already owned"));
         }
@@ -220,6 +224,7 @@ impl Console {
             previous(info);
         }));
         ARMED.store(true, Ordering::Release);
+
         if crate::event::terminating() {
             return Err(io::Error::other("shutdown during console entry"));
         }
@@ -232,9 +237,11 @@ impl Console {
         })?;
         console.0.set_scalar(KDSKBMODE, K_OFF)?;
         console.0.set_scalar(KDSETMODE, KD_GRAPHICS)?;
+
         if crate::event::terminating() {
             return Err(io::Error::other("shutdown during console entry"));
         }
+
         Ok(console)
     }
 

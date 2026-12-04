@@ -152,6 +152,7 @@ impl Work {
         std::mem::swap(&mut self.buffer, &mut old.buffer);
         std::mem::swap(&mut self.buffer_mem, &mut old.memory);
         self.host = old.mapping.take();
+
         Ok(())
     }
 }
@@ -169,6 +170,7 @@ impl HostLayout {
             .checked_mul(size.height as usize)
             .filter(|n| *n > 0 && *n <= isize::MAX as usize)
             .ok_or_else(|| Error::other("invalid copy dimensions"))?;
+
         Ok(Self { stride, len })
     }
 }

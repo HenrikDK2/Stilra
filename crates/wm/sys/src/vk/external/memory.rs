@@ -26,6 +26,7 @@ impl Work {
             handle_types: VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT,
             ..Default::default()
         };
+
         let info = ImageCreateInfo {
             p_next: from_ref(&ext).cast(),
             image_type: VK_IMAGE_TYPE_2D,
@@ -70,6 +71,7 @@ impl Work {
         let file = File::from(fd.try_clone_to_owned()?);
         let meta = file.metadata()?;
         let layouts = plane_layouts(planes, &meta)?;
+
         if modifier == DRM_FORMAT_MOD_LINEAR {
             check_linear_bounds(width, height, &planes[0], meta.len())?;
         }
@@ -80,6 +82,7 @@ impl Work {
             p_plane_layouts: layouts.as_ptr(),
             ..Default::default()
         };
+
         self.create_image(
             width,
             height,
@@ -119,6 +122,7 @@ impl Work {
         {
             return Err(Error::other("unsupported copy modifier or plane count"));
         }
+
         Ok(())
     }
 
@@ -141,6 +145,7 @@ impl Work {
             )?;
             (self.functions.image_req)(self.dev.device, self.image, &mut req);
         }
+
         if req.size > file_len {
             return Err(Error::other("image exceeds dma-buf size"));
         }
@@ -150,6 +155,7 @@ impl Work {
             fd: file.as_raw_fd(),
             ..Default::default()
         };
+
         req.memory_type_bits &= props.memory_type_bits;
         self.image_memory(req, from_ref(&import).cast())?;
         let _ = file.into_raw_fd();
@@ -175,6 +181,7 @@ impl Work {
             p_next: chain,
             ..Default::default()
         };
+
         self.image_mem = self.allocate(req, ANY_MEMORY_PROPERTIES, from_ref(&dedicated).cast())?;
         Ok(())
     }
@@ -205,6 +212,7 @@ impl Work {
             memory_type_index: index,
             ..Default::default()
         };
+
         let mut memory = null_mut();
 
         // SAFETY: compatible type, size from requirements, live extension chain.
@@ -214,6 +222,7 @@ impl Work {
                 "vkAllocateMemory",
             )?;
         }
+
         Ok(memory)
     }
 }
@@ -221,9 +230,11 @@ impl Work {
 /// Validate that every plane lies in the same dma-buf as `meta` and describe its layout.
 fn plane_layouts(planes: &[Plane<'_>], meta: &Metadata) -> Result<Vec<SubresourceLayout>> {
     let mut layouts = Vec::with_capacity(planes.len());
+
     for plane in planes {
         let other = File::from(plane.fd.try_clone_to_owned()?).metadata()?;
         let same_file = (other.dev(), other.ino()) == (meta.dev(), meta.ino());
+
         if !same_file || plane.offset >= meta.len() || plane.stride == 0 {
             return Err(Error::other("invalid packed RGB modifier plane"));
         }
@@ -234,6 +245,7 @@ fn plane_layouts(planes: &[Plane<'_>], meta: &Metadata) -> Result<Vec<Subresourc
             ..Default::default()
         });
     }
+
     Ok(layouts)
 }
 
@@ -251,5 +263,6 @@ fn check_linear_bounds(width: u32, height: u32, plane: &Plane<'_>, file_len: u64
     if u64::from(plane.stride) < row || last_row_end().is_none_or(|end| end > file_len) {
         return Err(Error::other("linear plane exceeds allocation"));
     }
+
     Ok(())
 }

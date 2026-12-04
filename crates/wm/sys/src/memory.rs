@@ -48,6 +48,7 @@ pub fn anonymous_file() -> io::Result<File> {
     // SAFETY: name is NUL terminated; successful call returns a fresh fd.
     unsafe {
         let fd = memfd_create(c"wm".as_ptr(), MFD_CLOEXEC | MFD_ALLOW_SEALING);
+
         if fd < 0 {
             Err(io::Error::last_os_error())
         } else {
@@ -162,6 +163,7 @@ impl Mapping {
         }
 
         let target_span = rectangle_span(rows, dst_stride, width);
+
         if target_span.is_none_or(|span| span > dst.len()) {
             return false;
         }
@@ -217,9 +219,11 @@ fn rectangle_span(rows: usize, stride: usize, width: usize) -> Option<usize> {
 fn map_shared(fd: RawFd, len: usize, protection: i32) -> io::Result<Mapping> {
     // SAFETY: kernel chooses address, verifies fd and length. No Rust references are formed.
     let ptr = unsafe { mmap(std::ptr::null_mut(), len, protection, MAP_SHARED, fd, 0) };
+
     if ptr.addr() == MAP_FAILED {
         return Err(io::Error::last_os_error());
     }
+
     Ok(Mapping {
         base: ptr as usize,
         len,
@@ -261,6 +265,7 @@ impl OutputMemory {
 
         // SHRINK and GROW seal the extent before publication.
         add_seals(&file, seals)?;
+
         Ok((mapping, file))
     }
 

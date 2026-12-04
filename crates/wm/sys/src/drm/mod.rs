@@ -65,6 +65,7 @@ fn invalid() -> io::Error {
 /// Allocate `n` default elements for a KMS count/fill query, rejecting absurd counts.
 fn array<T: Default + Clone>(n: u32) -> io::Result<Vec<T>> {
     let n = n as usize;
+
     if n * size_of::<T>() > MAX_ARRAY_BYTES {
         return Err(invalid());
     }
@@ -72,6 +73,7 @@ fn array<T: Default + Clone>(n: u32) -> io::Result<Vec<T>> {
     let mut buffer = Vec::new();
     buffer.try_reserve_exact(n).map_err(io::Error::other)?;
     buffer.resize(n, T::default());
+
     Ok(buffer)
 }
 
@@ -186,6 +188,7 @@ impl Card {
         // next to them, which outlive this call.
         let result = unsafe { ioctl(self.file.as_raw_fd(), request, payload as *mut T) };
         check(result)?;
+
         Ok(())
     }
 
@@ -223,6 +226,7 @@ impl Card {
             cookie,
             0,
         ];
+
         self.rw(DRM_IOCTL_WAIT_VBLANK_NR, &mut request)
     }
 
@@ -231,7 +235,9 @@ impl Card {
             capability: DRM_CAP_TIMESTAMP_MONOTONIC,
             value: 0,
         };
+
         self.rw(DRM_IOCTL_GET_CAP_NR, &mut cap)?;
+
         Ok(cap.value != 0)
     }
 

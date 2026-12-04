@@ -69,11 +69,13 @@ fn refresh_hz(mode: &drm::Mode) -> f64 {
     } else {
         1.0
     };
+
     let double_scan_factor = if mode.flags & DRM_MODE_FLAG_DBLSCAN != 0 {
         2.0
     } else {
         1.0
     };
+
     f64::from(mode.clock) * 1000.0 * interlace_factor
         / f64::from(mode.htotal)
         / f64::from(mode.vtotal)
@@ -85,6 +87,7 @@ fn refresh_hz(mode: &drm::Mode) -> f64 {
 fn format_label(format: u32) -> String {
     let bytes = format.to_le_bytes();
     let fourcc = String::from_utf8_lossy(&bytes);
+
     match &bytes {
         b"XR30" | b"AR30" | b"XB30" | b"AB30" => format!("{fourcc}(10-bit)"),
         b"XR4H" | b"AR4H" | b"XB4H" | b"AB4H" => format!("{fourcc}(FP16)"),
@@ -118,6 +121,7 @@ fn probe_connector(card: &drm::Card, id: u32) -> io::Result<()> {
             drm::MAX_BPC,
         ],
     );
+
     Ok(())
 }
 
@@ -137,6 +141,7 @@ fn probe_plane(card: &drm::Card, id: u32) -> io::Result<()> {
         &plane.properties,
         &[drm::COLOR_PIPELINE, drm::COLOR_ENCODING, drm::COLOR_RANGE],
     );
+
     Ok(())
 }
 
@@ -152,6 +157,7 @@ fn probe(path: &Path) -> io::Result<()> {
     );
 
     let resources = card.resources()?;
+
     for id in resources.connectors {
         probe_connector(&card, id)?;
     }
@@ -165,6 +171,7 @@ fn probe(path: &Path) -> io::Result<()> {
     for id in card.plane_ids()? {
         probe_plane(&card, id)?;
     }
+
     Ok(())
 }
 
@@ -172,6 +179,7 @@ fn probe_input(input: &device::Input) {
     print!("{} {}", input.node.display(), input.name);
     let probed = evdev::Device::open(&input.node)
         .and_then(|device| Ok((device.identity()?, device.capabilities()?)));
+
     match probed {
         Ok((identity, capabilities)) => println!(
             " {:04x}:{:04x} keyboard={} pointer={}",
@@ -191,6 +199,7 @@ fn main() -> io::Result<()> {
             card.node.display(),
             card.connectors.join(" ")
         );
+
         if let Err(error) = probe(&card.node) {
             println!("  {} probe failed: {error}", card.node.display());
         }
@@ -199,5 +208,6 @@ fn main() -> io::Result<()> {
     for input in device::inputs()? {
         probe_input(&input);
     }
+
     Ok(())
 }

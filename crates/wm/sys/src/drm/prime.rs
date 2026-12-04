@@ -85,9 +85,11 @@ impl Card {
             flags: 0,
             fd: fd.as_raw_fd(),
         };
+
         self.rw(DRM_IOCTL_PRIME_FD_TO_HANDLE_NR, &mut request)?;
 
         *refs.entry(request.handle).or_default() += 1;
+
         Ok(GemHandle {
             card: self.clone(),
             id: request.handle,
@@ -111,6 +113,7 @@ impl GemHandle {
             flags: DRM_CLOEXEC | DRM_RDWR,
             fd: -1,
         };
+
         self.card
             .rw(DRM_IOCTL_PRIME_HANDLE_TO_FD_NR, &mut request)?;
 
@@ -125,6 +128,7 @@ impl Drop for GemHandle {
         let mut refs = self.card.gem_handles.lock().unwrap();
         let count = refs.get_mut(&self.id).unwrap();
         *count -= 1;
+
         if *count == 0 {
             refs.remove(&self.id);
             let _ = self.card.call(
