@@ -94,6 +94,9 @@ impl Cache {
     ) -> bool {
         let c = s.buffer_rect();
         let area = c.clip(s.content()).clip(area);
+        if area.w == 0 || area.h == 0 {
+            return true;
+        }
         let tiles = std::mem::take(&mut self.invalidated_tiles);
         let cost = std::mem::take(&mut self.invalidated_ns);
         if !self.reduced && tiles >= 8 && cost > 3_000_000 {
@@ -188,10 +191,6 @@ impl Cache {
                 b.w as u32,
                 b.h as u32,
                 p.border as u32,
-                (p.active
-                    && p.border
-                    && crate::render::edges(r).iter().any(|e| overlaps(*e, input)))
-                    as u32,
                 p.force_opaque as u32,
                 p.effects.opacity as u32,
                 p.effects.blur as u32,

@@ -662,6 +662,7 @@ if __name__ == "__main__":
     flows.update({
         "effects": lambda: effects_flow.opacity_flow(session, BIN/"wallpaper", line),
         "effects-cache": lambda: effects_flow.cache_flow(session, BIN/"wallpaper", line),
+        "effects-focus": lambda: effects_flow.focus_flow(session, BIN/"wm-bench", line),
         "effects-alpha": lambda: effects_flow.alpha_flow(session, BIN/"wallpaper", line),
         "effects-frost": lambda: effects_flow.frost_flow(session, BIN/"wallpaper", line),
         "effects-subsurface": lambda: effects_flow.child_flow(session, "sub", line),

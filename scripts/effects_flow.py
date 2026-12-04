@@ -143,3 +143,21 @@ def child_flow(session, mode, line):
         for value,background in zip(pixel,(21,24,30)):
             assert abs(value - (200+(95+background)/2)/2) <= 1
         s.finish()
+
+
+def focus_flow(session, binary, line):
+    with session(config="window {\n opacity = 75%\n blur = 24\n}\n") as s:
+        for _ in range(2):
+            client = s.process([binary, "surface", "still"], stdout=sp.PIPE)
+            line(client.stdout, b"enter")
+        before = s.pixels()
+        s.send("Super+Right")
+        after = s.pixels()
+        assert before[:3] != after[:3]
+        for y in range(2,238):
+            for left,right in ((2,158),(162,318)):
+                span = slice((320*y+left)*3,(320*y+right)*3)
+                assert before[span] == after[span]
+        events = s.finish()
+        focus = max(i for i,(name,_) in enumerate(events) if name == "focus")
+        assert all(name != "blur-tiles" for name,_ in events[focus:]), events[focus:]

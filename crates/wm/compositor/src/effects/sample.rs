@@ -27,11 +27,8 @@ pub(super) fn sample(s: &Surface, x: i32, y: i32, out: &mut Pixel) {
 
     if x < c.x || y < c.y || x >= c.x + c.w || y >= c.y + c.h {
         if s.border {
-            *out = if s.active {
-                [218, 164, 68, 255]
-            } else {
-                [68, 62, 54, 255]
-            };
+            // The focus highlight belongs to the final border paint.
+            *out = [68, 62, 54, 255];
         }
         return;
     }
