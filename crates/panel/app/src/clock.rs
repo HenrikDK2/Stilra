@@ -10,13 +10,15 @@ pub struct ClockReading {
 
 pub trait ClockSource {
     fn read(&self, now: SystemTime) -> ClockReading;
-}
 
-pub fn system_clock() -> panel_system::clock::Clock {
-    panel_system::clock::Clock::load().unwrap_or_else(|error| {
-        eprintln!("panel: cannot read local time zone: {error}; using UTC");
-        panel_system::clock::Clock::utc()
-    })
+    fn arm_minute(&self, timer: &wm_sys::event::Timer) -> std::io::Result<ClockReading> {
+        let now = SystemTime::now();
+        let start = wm_sys::time::monotonic_ns();
+        let clock = self.read(now);
+        timer.set_at(start + clock.next_tick.as_nanos() as u64)?;
+
+        Ok(clock)
+    }
 }
 
 impl ClockSource for panel_system::clock::Clock {

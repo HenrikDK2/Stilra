@@ -45,6 +45,7 @@ scripts/quality_spacing.py
 scripts/bench-direct-text
 scripts/bench-panel
 scripts/panel_app_flow.py
+scripts/panel_audio_fixture.py
 crates/wm/bench/src/desktop_commit.py
 crates/wm/bench/src/desktop_config.py
 crates/wm/bench/src/desktop_core.py

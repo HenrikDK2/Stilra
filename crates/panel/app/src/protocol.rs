@@ -45,7 +45,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for State {
                 "zwlr_layer_shell_v1" => {
                     state.shell = Some(object.bind(name, version.min(4), queue, ()))
                 }
-                _ => (),
+                _ => crate::desktop::bind(object, name, &interface, version, queue),
             },
             wl_registry::Event::GlobalRemove { name } => {
                 state.screens.remove(&name);

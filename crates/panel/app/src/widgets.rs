@@ -36,6 +36,7 @@ pub enum Kind {
     Dock(AppIcon, AppWindows),
     Launcher,
     Status(Indicator),
+    Hidden,
     Clock,
 }
 
@@ -74,21 +75,10 @@ impl Rail {
 
         let rect = |x, t, w, height| Rect::new(x, y(t), w, (y(t + height) - y(t)).max(1));
         let mut add = |rect, kind| {
-            let caption = match kind {
-                Kind::Status(Indicator {
-                    badge: Some(count), ..
-                }) => Some(count.to_string()),
-                Kind::Status(Indicator {
-                    icon: shared_raster::IconKind::Battery { level, .. },
-                    ..
-                }) => Some(format!("{level}%")),
-                _ => None,
-            };
-
             widgets.push(Widget {
                 rect,
                 kind,
-                caption,
+                caption: None,
             });
         };
 
@@ -120,25 +110,126 @@ impl Rail {
         let base = h.max(minimum_height) - 377;
         let group = rect(9, base, 54, 287);
 
-        for (i, indicator) in status.indicators().into_iter().enumerate() {
-            add(
-                rect(15, base + 5 + i as i32 * 31, 42, 30),
-                Kind::Status(indicator),
-            )
+        for i in 0..10 {
+            add(rect(15, base + 3 + i * 28, 42, 28), Kind::Hidden)
         }
 
         add(rect(9, h.max(minimum_height) - 82, 54, 70), Kind::Clock);
-        Self {
+        let mut rail = Self {
             widgets,
             status: group,
             separator: rect(18, 214, 36, 1),
             hover: None,
             focus: None,
+        };
+
+        rail.update_status(status.indicators(), status.track_title(), |_| {});
+
+        rail
+    }
+
+    pub fn update_status(
+        &mut self,
+        values: [Option<Indicator>; 10],
+        title: &str,
+        mut dirty: impl FnMut(usize),
+    ) {
+        let end = self.widgets.len() - 1;
+        let start = end - values.len();
+        let first = end - values.iter().flatten().count();
+        // The chevron is always present. Changing the first visible row also
+        // moves the rounded top of the shared status background.
+        let top = self.widgets[first].rect.y - 3;
+
+        if self.status.y != top {
+            for (index, widget) in self.widgets[start..end].iter().enumerate() {
+                if widget.rect.y == self.status.y + 3 || start + index == first {
+                    dirty(start + index + 1);
+                }
+            }
+
+            self.status.h += self.status.y - top;
+            self.status.y = top;
+        }
+
+        let mut visible = values.into_iter().flatten().rev();
+
+        for index in (start..end).rev() {
+            let widget = &mut self.widgets[index];
+            let value = visible.next();
+            let media = value.is_some_and(|item| {
+                matches!(
+                    item.icon,
+                    shared_raster::IconKind::Play | shared_raster::IconKind::Pause
+                )
+            });
+
+            match (widget.kind, value) {
+                (Kind::Hidden, None) => continue,
+                (Kind::Status(old), Some(new))
+                    if old == new
+                        && (!media || widget.caption.as_deref().unwrap_or("") == title) =>
+                {
+                    continue;
+                }
+
+                _ => {}
+            }
+
+            widget.kind = value.map_or(Kind::Hidden, Kind::Status);
+            widget.caption = value.and_then(|indicator| match indicator.icon {
+                _ if media && !title.is_empty() => Some(title.to_owned()),
+                _ if indicator.percent.is_some() => {
+                    indicator.percent.map(|level| format!("{level}%"))
+                }
+                shared_raster::IconKind::Battery { level, .. } => Some(format!("{level}%")),
+                _ => indicator.badge.map(|count| count.to_string()),
+            });
+
+            if value.is_none() {
+                self.hover = self.hover.filter(|hover| *hover != index);
+                self.focus = self.focus.filter(|focus| *focus != index);
+            }
+
+            dirty(index + 1);
+        }
+    }
+
+    pub fn update_desktop(
+        &mut self,
+        config: &Config,
+        desktop: &crate::desktop::Desktop,
+        dirty: &mut [bool],
+    ) {
+        for (index, widget) in self.widgets.iter_mut().enumerate() {
+            let next = match widget.kind {
+                Kind::Mode { floating } if floating != desktop.floating() => Kind::Mode {
+                    floating: !floating,
+                },
+                Kind::Cell(old) if old != desktop.workspace(index - 1) => {
+                    Kind::Cell(desktop.workspace(index - 1))
+                }
+                Kind::Dock(icon, old) => {
+                    let new = desktop.windows(&config.dock[index - 11]);
+
+                    if old == new {
+                        continue;
+                    }
+
+                    Kind::Dock(icon, new)
+                }
+                _ => continue,
+            };
+
+            widget.kind = next;
+            dirty[index + 1] = true;
         }
     }
 
     pub fn hit(&self, x: i32, y: i32) -> Option<usize> {
-        self.widgets.iter().position(|w| w.rect.contains(x, y))
+        self.widgets
+            .iter()
+            .position(|w| !matches!(w.kind, Kind::Hidden) && w.rect.contains(x, y))
     }
 }
 
@@ -153,6 +244,10 @@ pub struct Colors {
 
 impl Widget {
     pub fn paint_bounds(&self) -> Rect {
+        if matches!(self.kind, Kind::Status(_) | Kind::Hidden) {
+            return self.rect.inset(-7);
+        }
+
         let mut bounds = self.rect.inset(-4);
 
         if matches!(self.kind, Kind::Dock(..)) {
@@ -168,6 +263,7 @@ impl Widget {
         let mut colors = Colors::default();
 
         match self.kind {
+            Kind::Hidden => {}
             Kind::Mode { .. } => {
                 colors.fill = theme.card;
                 colors.icon = theme.accent_text;

@@ -3,20 +3,22 @@ mod buffer;
 mod clock;
 mod config;
 mod damage;
+mod desktop;
 mod dock;
 mod input;
 mod paint;
 mod protocol;
 mod providers;
 mod screen;
+mod services;
 mod shadow;
 mod text;
 mod theme;
 mod widgets;
 
-use clock::{ClockReading, ClockSource, system_clock};
+use clock::{ClockReading, ClockSource};
+use providers::Status;
 use screen::Screen;
-use std::time::SystemTime;
 use std::{collections::BTreeMap, error::Error, os::fd::AsFd};
 use text::Text;
 use wayland_client::{
@@ -36,6 +38,7 @@ use wm_sys::{
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 #[derive(Default)]
 struct State {
+    desktop: desktop::Desktop,
     compositor: Option<WlCompositor>,
     shell: Option<ZwlrLayerShellV1>,
     shm: Option<WlShm>,
@@ -49,6 +52,7 @@ struct State {
 }
 
 struct Content {
+    services: services::Services,
     config: config::Config,
     clock: ClockReading,
     text: Text,
@@ -60,20 +64,34 @@ const TERMINATE: u64 = 2;
 const CONFIG: u64 = 3;
 const MINUTE: u64 = 4;
 
+impl State {
+    fn update_status(&mut self, services: &services::Services) {
+        let indicators = services.indicators();
+        let title = services.track_title();
+
+        for screen in self.screens.values_mut() {
+            if let Some(rail) = &mut screen.rail {
+                rail.update_status(indicators, title, |index| screen.dirty[index] = true);
+            }
+        }
+    }
+}
+
 fn run() -> Result<()> {
     let path = config::path()?;
     let mut watch = path.as_deref().map(Watch::new).transpose()?;
     let config = config::load(path.as_deref());
     let mut timer = Timer::new()?;
-    let clock_source = system_clock();
+    let poll = Poll::new()?;
+    let services = services::Services::new(&poll)?;
     let mut content = Content {
         text: Text::new(&config),
         config,
-        clock: clock_source.read(SystemTime::now()),
+        clock: services.system.clock.arm_minute(&timer)?,
+        services,
         measure: std::env::var_os("WM_PANEL_MEASURE").is_some(),
     };
 
-    timer.set(content.clock.next_tick.as_nanos() as u64)?;
     let signals = Signals::new()?;
     let connection = Connection::connect_to_env()?;
     let mut queue = connection.new_event_queue();
@@ -84,7 +102,6 @@ fn run() -> Result<()> {
     let compositor = state.compositor.clone().ok_or("missing wl_compositor")?;
     let shell = state.shell.clone().ok_or("missing layer shell")?;
     let shm = state.shm.clone().ok_or("missing wl_shm")?;
-    let poll = Poll::new()?;
     poll.watch(timer.as_fd(), MINUTE)?;
     poll.watch(connection.as_fd(), WAYLAND)?;
     poll.watch(signals.termination.as_fd(), TERMINATE)?;
@@ -101,9 +118,16 @@ fn run() -> Result<()> {
                 screen.create(id, &compositor, &shell, &handle)
             }
 
-            screen.paint(id, &shm, &handle, &mut content)?;
+            if state.desktop.changed
+                && let Some(rail) = &mut screen.rail
+            {
+                rail.update_desktop(&content.config, &state.desktop, &mut screen.dirty);
+            }
+
+            screen.paint(id, &shm, &handle, &mut content, &state.desktop)?;
         }
 
+        state.desktop.changed = false;
         connection.flush()?;
         let Some(guard) = queue.prepare_read() else {
             continue;
@@ -139,14 +163,19 @@ fn run() -> Result<()> {
             MINUTE => {
                 drop(guard);
                 timer.consume()?;
-                content.clock = clock_source.read(SystemTime::now());
-                timer.set(content.clock.next_tick.as_nanos() as u64)?;
+                content.clock = content.services.system.clock.arm_minute(&timer)?;
 
                 for screen in state.screens.values_mut() {
                     screen.invalidate_clock();
                 }
             }
-            _ => unreachable!(),
+            token => {
+                drop(guard);
+
+                if content.services.dispatch(&poll, token)? {
+                    state.update_status(&content.services);
+                }
+            }
         }
     }
 

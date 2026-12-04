@@ -11,7 +11,12 @@ import gaps_flow
 import kms_hdr_flow
 import panel_flow
 import pointer_flows
-from panel_app_flow import panel_rail, panel_arrangement
+from panel_app_flow import (
+    panel_rail,
+    panel_arrangement,
+    panel_service_pixels,
+    panel_notification_pixels,
+)
 
 from flow_session import (
     BIN,
@@ -100,6 +105,8 @@ if __name__ == "__main__":
             layer_popup,
             panel,
             panel_rail,
+            panel_service_pixels,
+            panel_notification_pixels,
             panel_arrangement,
             popup,
             reopen,

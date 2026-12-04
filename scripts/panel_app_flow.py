@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 
 from flow_session import BIN, line, session
 from layout_flow import FOCUS
+from panel_audio_fixture import connected, endpoint
 from session_io import dump_frame
 
 
@@ -53,22 +54,28 @@ def panel_rail():
 
             raise AssertionError(b"".join(log[-10:]))
 
-        def check_cell(color):
+        def check_cell(color, x=24):
             frame = dump_frame(current.fd, current.path / "frame")
             pixels = frame.split(b"\n255\n", 1)[1]
             # Inside the active cell with either compositor margin policy.
-            offset = 3 * (320 * 62 + 24)
+            offset = 3 * (320 * 62 + x)
             actual = pixels[offset : offset + 3]
             assert actual == bytes.fromhex(color), (color, actual.hex())
 
         full = re.compile(rb"wl_surface.*\.damage\(0, 0, 72,")
         wait_paint(full)
         check_cell("2367ba")
+        cell = re.compile(rb"wl_surface.*\.damage\(3, 44, 34, 34\)")
+        current.send("Super+2")
+        wait_paint(cell)
+        check_cell("2367ba", x=56)
+        current.send("Super+1")
+        wait_paint(cell)
+        check_cell("2367ba")
 
         replacement = path.with_suffix(".new")
         replacement.write_text(config("e86735"))
         replacement.replace(path)
-        cell = re.compile(rb"wl_surface.*\.damage\(3, 44, 34, 34\)")
         wait_paint(cell)
         check_cell("e86735")
 
@@ -107,7 +114,7 @@ def panel_rail():
         wire = b"".join(log) + tail
         damage = re.findall(rb"\.damage\((\d+), (\d+),", wire)
         # Only the minute clock may submit another buffer between barriers.
-        assert sum(int(top) < 600 for _, top in damage) == 5, damage
+        assert sum(int(top) < 600 for _, top in damage) == 9, damage
         assert all(b".damage(" in batch for batch in wire.split(b".attach(")[:-1])
         assert b".frame(" not in wire
         current.finish()
@@ -125,3 +132,108 @@ def panel_arrangement():
             current.pixels((80, 120, FOCUS), (82, 120, 57), (319, 120, FOCUS))
             assert window.poll() is None
             current.finish()
+
+
+def status_frame(current, panel):
+    line(panel.stderr, b"panel-frame-ready")
+    pixels = dump_frame(current.fd, current.path / "frame").split(b"\n255\n", 1)[1]
+
+    return b"".join(pixels[3 * (320 * y + 8) : 3 * (320 * y + 80)] for y in range(420, 618))
+
+
+def panel_service_pixels():
+    size = "320x720"
+    env = {"WM_PANEL_MEASURE": "1", "WM_BENCH_SIZE": size}
+
+    with session("--size", size, env=env) as current, endpoint(current) as listener:
+        path = current.path / "panel-config"
+        path.write_text(config("2367ba"))
+        panel = current.process([BIN / "panel", "--config", path], stderr=subprocess.PIPE)
+
+        empty = status_frame(current, panel)
+
+        with connected(listener) as pulse:
+            loud = status_frame(current, panel)
+            pulse.update(16384)
+            quiet = status_frame(current, panel)
+            pulse.update(65536)
+            restored = status_frame(current, panel)
+
+        assert status_frame(current, panel) == empty
+        assert loud == restored
+        assert len({empty, loud, quiet}) == 3
+        current.finish()
+
+
+def panel_notification_pixels():
+    size = "320x720"
+    env = {"WM_PANEL_MEASURE": "1", "WM_BENCH_SIZE": size}
+
+    with session("--size", size, env=env) as current:
+        address = current.env["DBUS_SESSION_BUS_ADDRESS"]
+        config_file = current.env.get("DBUS_TEST_SESSION_CONFIG")
+        broker = current.process(
+            [
+                "dbus-daemon",
+                f"--config-file={config_file}" if config_file else "--session",
+                "--nofork",
+                "--print-address=1",
+                f"--address={address}",
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+        )
+        line(broker.stdout, b"unix:path=")
+        name = "org.freedesktop.Notifications"
+        monitor = current.process(
+            [
+                "dbus-monitor",
+                "--address",
+                address,
+                f"type='signal',member='NameOwnerChanged',arg0='{name}'",
+            ],
+            stdout=subprocess.PIPE,
+        )
+        line(monitor.stdout, b"NameAcquired")
+        path = current.path / "panel-config"
+        path.write_text(config("2367ba"))
+        panel = current.process(
+            ["env", "WAYLAND_DEBUG=1", BIN / "panel", "--config", path],
+            stderr=subprocess.PIPE,
+        )
+        line(monitor.stdout, name.encode())
+
+        def call(*args):
+            client = current.process(
+                [
+                    "busctl",
+                    f"--address={address}",
+                    "call",
+                    name,
+                    "/org/freedesktop/Notifications",
+                    name,
+                    *args,
+                ],
+                stdout=subprocess.PIPE,
+            )
+            reply, _ = client.communicate()
+            assert client.returncode == 0
+
+            return reply.split()
+
+        call("GetServerInformation")
+        line(panel.stderr, b"panel-frame-ready")
+        pointer = current.process(
+            [BIN / "wm-bench", "pointer", "move", "24", "62"], stdout=subprocess.DEVNULL
+        )
+        assert pointer.wait() == 0
+        line(panel.stderr, rb"\.damage\(3, 44, 34, 34\)")
+
+        empty = status_frame(current, panel)
+        _, identifier = call(
+            "Notify", "susssasa{sv}i", "test", "0", "", "Subject", "", "0", "0", "0"
+        )
+        badge = status_frame(current, panel)
+        call("CloseNotification", "u", identifier)
+        assert status_frame(current, panel) == empty != badge
+        current.finish()

@@ -12,7 +12,7 @@ pub trait Workspaces {
     fn floating(&self) -> bool;
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default, PartialEq)]
 pub struct AppWindows {
     pub focused: bool,
     pub count: usize,
@@ -22,19 +22,26 @@ pub trait Windows {
     fn windows(&self, app_id: &str) -> AppWindows;
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub struct Indicator {
     pub icon: IconKind,
     pub available: bool,
     pub badge: Option<u16>,
+    pub percent: Option<u16>,
 }
 
 pub trait Status {
-    fn indicators(&self) -> [Indicator; 9];
+    fn indicators(&self) -> [Option<Indicator>; 10];
+    fn track_title(&self) -> &str {
+        ""
+    }
 }
 
+#[cfg(test)]
+#[expect(dead_code, reason = "optional demo fixture for rail tests")]
 pub struct Demo;
 
+#[cfg(test)]
 impl Workspaces for Demo {
     fn workspace(&self, index: usize) -> Workspace {
         match index {
@@ -49,6 +56,7 @@ impl Workspaces for Demo {
     }
 }
 
+#[cfg(test)]
 impl Windows for Demo {
     fn windows(&self, app_id: &str) -> AppWindows {
         let count = match app_id {
@@ -64,8 +72,9 @@ impl Windows for Demo {
     }
 }
 
+#[cfg(test)]
 impl Status for Demo {
-    fn indicators(&self) -> [Indicator; 9] {
+    fn indicators(&self) -> [Option<Indicator>; 10] {
         use IconKind::*;
         [
             Wifi(3),
@@ -79,12 +88,16 @@ impl Status for Demo {
                 level: 82,
                 charging: false,
             },
+            Play,
             ChevronRight,
         ]
-        .map(|icon| Indicator {
-            icon,
-            available: icon != EthernetOff,
-            badge: (icon == Bell).then_some(4),
+        .map(|icon| {
+            Some(Indicator {
+                icon,
+                available: icon != EthernetOff,
+                badge: (icon == Bell).then_some(4),
+                percent: None,
+            })
         })
     }
 }
