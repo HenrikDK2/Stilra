@@ -21,6 +21,11 @@ File: `--config <file>`, else `$XDG_CONFIG_HOME/wm/config`, else built-in defaul
 terminal = foot
 launcher = wofi --show drun
 
+gaps {
+    inner = 8     # px between windows
+    outer = 12    # px between windows and the screen edge
+}
+
 layout centered {
     columns = 25% 50% 25%
     fill    = middle, left, right   # where windows 1, 2, 3 go
@@ -49,6 +54,7 @@ Syntax: `name = value` settings; `name [label] { ... }` blocks; `#` comments to 
 
 Top level:
 - `terminal`, `launcher`: command lines with flags, quoted like `start`. CLI beats environment beats config beats built-in.
+- `gaps { }`: `inner` and `outer` in px, default 0. `inner` separates neighboring tiled windows (and kept-empty columns); `outer` insets the tiled area from every screen edge. Fullscreen ignores gaps; floating windows are unaffected. A `layout` block may hold its own `gaps { }`, overriding these for that layout.
 - `layout <name> { }`: any number; the first is the default. Defining any layout replaces the built-ins (`master-stack`, `centered`).
 - `keybinds { }`: one block; entries override the default table below.
 - `app <app-id> { }`: one per application; `*` allowed at either end of the id; case-sensitive. X11 windows match by class.
