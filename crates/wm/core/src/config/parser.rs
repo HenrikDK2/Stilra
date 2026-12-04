@@ -79,6 +79,7 @@ struct Block<'a> {
     fields: BTreeMap<&'a str, Word<'a>>,
     seen_keys: BTreeSet<Combo>,
     entries: usize,
+    suggested_columns: bool,
 }
 pub(super) fn parse(source: &str, modifier: u32) -> Result<Config, Vec<Diagnostic>> {
     let mut c = Config::default();
@@ -142,6 +143,7 @@ pub(super) fn parse(source: &str, modifier: u32) -> Result<Config, Vec<Diagnosti
                 fields: Default::default(),
                 seen_keys: Default::default(),
                 entries: 0,
+                suggested_columns: false,
             };
             if text.ends_with('}') {
                 b.finish(&mut c, &mut errors)
@@ -169,7 +171,9 @@ pub(super) fn parse(source: &str, modifier: u32) -> Result<Config, Vec<Diagnosti
         }
         if let Some(b) = block.as_mut() {
             if b.kind == "layout" && !LAYOUT.contains(&key.text) {
-                errors.push(key.unknown(SETTING, LAYOUT));
+                let d = key.unknown(SETTING, LAYOUT);
+                b.suggested_columns |= d.suggestion.as_deref() == Some("columns");
+                errors.push(d);
                 continue;
             }
             if matches!(b.kind, "layout" | "app") && b.fields.insert(key.text, value).is_some() {

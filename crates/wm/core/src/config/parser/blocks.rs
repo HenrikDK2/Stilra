@@ -49,7 +49,9 @@ impl Block<'_> {
             return;
         }
         let Some(weights) = self.fields.get("columns") else {
-            errors.push(self.label.problem(MISSING_COLUMNS));
+            if !self.suggested_columns {
+                errors.push(self.label.problem(MISSING_COLUMNS));
+            }
             return;
         };
         let mut widths = Vec::new();
