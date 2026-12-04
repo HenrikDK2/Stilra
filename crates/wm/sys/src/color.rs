@@ -1,4 +1,5 @@
-//! Optional eight-pixel kernels for wm-color row converters.
+//! Optional eight-pixel kernels for wm-color row converters, plus the
+//! A2R10G10B10 packing shared with [`crate::color_hdr`].
 //!
 //! Kernels convert the longest prefix that is a multiple of eight pixels and
 //! return its length; wm-color converts the rest in scalar code.
@@ -13,6 +14,12 @@ const CODE_MASK_8: u32 = 255;
 /// Bit position of red and green in XRGB2101010 words; blue is at zero.
 const RED_SHIFT_10: i32 = 20;
 const GREEN_SHIFT_10: i32 = 10;
+
+/// Mask of one 10-bit channel code.
+pub(crate) const CODE_MASK_10: i32 = 1023;
+
+/// Largest 10-bit channel code, as `f32`.
+pub(crate) const CODE_MAX_10: f32 = 1023.;
 
 /// Float bits dropped to form an SDR code-table bin: 23 mantissa bits minus
 /// the seven mantissa bits each bin keeps.
@@ -131,9 +138,20 @@ impl<'a> CodeTable<'a> {
 
 /// Pack 10-bit red, green and blue codes into XRGB2101010 words.
 #[target_feature(enable = "avx2")]
-fn pack_rgb10(red: __m256i, green: __m256i, blue: __m256i) -> __m256i {
+pub(crate) fn pack_rgb10(red: __m256i, green: __m256i, blue: __m256i) -> __m256i {
     _mm256_or_si256(
         _mm256_slli_epi32::<RED_SHIFT_10>(red),
         _mm256_or_si256(_mm256_slli_epi32::<GREEN_SHIFT_10>(green), blue),
     )
+}
+
+/// Split eight XRGB2101010 words into red, green and blue codes.
+#[target_feature(enable = "avx2")]
+pub(crate) fn rgb10_codes(words: __m256i) -> [__m256i; 3] {
+    [
+        _mm256_srli_epi32::<RED_SHIFT_10>(words),
+        _mm256_srli_epi32::<GREEN_SHIFT_10>(words),
+        words,
+    ]
+    .map(|channel| _mm256_and_si256(channel, _mm256_set1_epi32(CODE_MASK_10)))
 }
