@@ -44,11 +44,13 @@ No new features in this stream. Work follows one ranked list, weighted by how of
 
 Goal: fastest compositor on the market, every feature on. Frame budget is an alarm, never a target. Benchmark against KWin, sway, Hyprland, niri on this machine; beat each on every comparable row. Architecture changes (zero-copy, direct scanout, planes, GPU composition) are in scope when measured faster.
 
+Latency is top priority, games first: minimal client-GPU-frame-done to photon for fullscreen and windowed games, with zero fps cost (throughput regressions rejected). Measure per stage: client commit -> fence signaled -> compositor latch -> KMS commit -> vblank/scanout, p50/p99, at 120 Hz with VRR on and off.
+
 ### Method
 
 1. Measure every cost at 5120x1440@120 and 1920x1080, idle and under load: per-stage latency (input -> dispatch -> state -> compose -> present), CPU per frame and per event, memory per process/window/output, wakeups, startup, disk I/O, binary size. Include wallpaper, panel, XWayland, config reload, effects, floating drags.
 2. Weight each cost by frequency from `benchmarks/usage-profile.md`.
-3. Rank by cost x frequency. Overrides: missed frame budget or visible stall ranks first; continuous costs (memory, idle wakeups) weighted by time held.
+3. Rank by cost x frequency. Overrides: missed frame budget or visible stall ranks first, then game frame-to-photon latency; continuous costs (memory, idle wakeups) weighted by time held.
 4. `benchmarks/cost-ranking.md`: rank, cost, value, best competitor value, frequency, weighted impact, floor, where, cause, owner.
 5. Take the top unowned row; profile, fix, measure; keep only wins beyond noise with no regression; one commit per change with before/after.
 6. A pass = list top to bottom once, then re-measure and re-rank; record per-pass gains.
@@ -63,7 +65,8 @@ First gate: every comparable row beats the best competitor (`scripts/bench-compe
 - Known losing rows (last quiet run): CPU per callback vs sway pixman, PSS with one client, key p50/p99 at 1920x1080.
 - Physical key-to-photon rig; record gap to software proxies.
 - Tail-capable baselines (p99 noise under 5 %); regression gate in `just check`.
-- Candidates (rank by measurement): KMS evdev-to-commit, repaint before vblank, overlay planes, VRR fullscreen; remaining copy for nonuniform translucent surfaces; wayland-rs dispatch allocations and flush batching; wallpaper decode/scale/transition peaks; XWayland first start (57 ms) and key delivery (27 µs vs 15 µs native); memory per window/output; binary size; hostile/slow clients, memory pressure, realtime priority.
+- Game latency path: direct scanout of the fullscreen game buffer (S8) and overlay planes for windowed games; latch the newest ready buffer at the last moment (fence-aware, non-blocking, drop superseded frames, mailbox semantics); repaint scheduling from measured compose time to just before vblank; tearing/async flips (in flight) and VRR fullscreen; explicit sync (`linux-drm-syncobj-v1`); no compositor copy or extra queued frame on the game path; input-to-photon rig.
+- Candidates (rank by measurement): KMS evdev-to-commit; remaining copy for nonuniform translucent surfaces; wayland-rs dispatch allocations and flush batching; wallpaper decode/scale/transition peaks; XWayland first start (57 ms) and key delivery (27 µs vs 15 µs native); memory per window/output; binary size; hostile/slow clients, memory pressure, realtime priority.
 
 ## 3. Structure and maintainability review
 
