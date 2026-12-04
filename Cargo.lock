@@ -262,6 +262,7 @@ dependencies = [
  "wm-core",
  "wm-display",
  "wm-sys",
+ "wm-x11",
 ]
 
 [[package]]
@@ -272,6 +273,7 @@ dependencies = [
  "wayland-protocols",
  "wayland-protocols-misc",
  "wm-sys",
+ "wm-x11",
 ]
 
 [[package]]

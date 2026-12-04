@@ -18,6 +18,20 @@ fn geometry(b: &[u8], i: usize) -> Geometry {
 }
 #[derive(Debug, Clone, Copy)]
 pub enum Event {
+    Button {
+        window: u32,
+        button: u8,
+        pressed: bool,
+    },
+    Focus {
+        window: u32,
+        entered: bool,
+    },
+    Key {
+        window: u32,
+        code: u8,
+        pressed: bool,
+    },
     Create {
         parent: u32,
         window: u32,
@@ -51,6 +65,7 @@ pub enum Event {
         override_redirect: bool,
     },
     Configure {
+        synthetic: bool,
         event: u32,
         window: u32,
         sibling: u32,
@@ -190,6 +205,20 @@ pub(super) fn decode(b: &[u8], fixes: Option<u8>) -> Packet<'_> {
             };
         }
         1 => return Packet::Reply(Reply { sequence, bytes: b }),
+        2 | 3 => Event::Key {
+            window: w(12),
+            code: b[1],
+            pressed: tag == 2,
+        },
+        4 | 5 => Event::Button {
+            window: w(12),
+            button: b[1],
+            pressed: tag == 4,
+        },
+        9 | 10 => Event::Focus {
+            window: event,
+            entered: tag == 9,
+        },
         16 => Event::Create {
             parent: event,
             window,
@@ -220,6 +249,7 @@ pub(super) fn decode(b: &[u8], fixes: Option<u8>) -> Packet<'_> {
             override_redirect: b[20] != 0,
         },
         22 => Event::Configure {
+            synthetic: b[0] & 128 != 0,
             event,
             window,
             sibling: w(12),

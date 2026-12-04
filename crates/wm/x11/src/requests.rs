@@ -8,6 +8,24 @@ pub struct Extension {
     pub first_error: u8,
 }
 impl Connection {
+    pub fn grab_key(&mut self, window: u32, key: u8, modifiers: u16) -> Sequence {
+        self.request(
+            33,
+            0,
+            &[
+                window,
+                u32::from(modifiers) | (u32::from(key) << 16) | (1 << 24),
+                1,
+            ],
+            &[],
+        )
+    }
+    pub fn background_pixel(&mut self, window: u32, pixel: u32) -> Sequence {
+        self.request(2, 0, &[window, 1 << 1, pixel], &[])
+    }
+    pub fn clear_window(&mut self, window: u32) -> Sequence {
+        self.request(61, 0, &[window, 0, 0], &[])
+    }
     pub fn select_input(&mut self, window: u32, mask: u32) -> Sequence {
         self.request(2, 0, &[window, 1 << 11, mask], &[])
     }

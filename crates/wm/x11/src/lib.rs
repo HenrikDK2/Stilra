@@ -94,6 +94,7 @@ impl Setup {
 pub struct Connection {
     stream: UnixStream,
     rx: Vec<u8>,
+    read_scratch: Box<[u8; 8192]>,
     start: usize,
     tx: Vec<u8>,
     sent: usize,
@@ -131,6 +132,7 @@ impl Connection {
             tx,
             sent: 0,
             rx: Vec::with_capacity(8192),
+            read_scratch: Box::new([0; 8192]),
             start: 0,
             setup: None,
             id: 0,
@@ -186,12 +188,11 @@ impl Connection {
             self.rx.drain(..self.start);
             self.start = 0;
         }
-        let mut buf = [0; 8192];
-        let n = self.stream.read(&mut buf)?;
+        let n = self.stream.read(self.read_scratch.as_mut_slice())?;
         if n == 0 {
             return Err(io::ErrorKind::UnexpectedEof.into());
         }
-        self.rx.extend(&buf[..n]);
+        self.rx.extend_from_slice(&self.read_scratch[..n]);
         Ok(n)
     }
     pub fn next_packet(&mut self) -> io::Result<Option<Packet<'_>>> {

@@ -9,18 +9,25 @@ pub struct Programs {
     launcher: Option<Command>,
     children: Vec<Child>,
     pub signals: Signals,
+    display: Option<(String, PathBuf)>,
 }
 impl Programs {
-    pub fn new(terminal: String, launcher: String, socket: String) -> std::io::Result<Self> {
-        let signals = Signals::new()?;
+    pub fn new(
+        signals: Signals,
+        terminal: String,
+        launcher: String,
+        socket: String,
+        display: Option<(&str, &std::path::Path)>,
+    ) -> Self {
         let mut programs = Self {
             terminal: None,
             launcher: None,
             children: Vec::new(),
             signals,
+            display: display.map(|(name, auth)| (name.to_owned(), auth.to_owned())),
         };
         programs.configure(&terminal, &launcher, &socket);
-        Ok(programs)
+        programs
     }
     pub fn configure(&mut self, terminal: &str, launcher: &str, socket: &str) {
         let command = |spec: &str| {
@@ -38,30 +45,35 @@ impl Programs {
                             .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
                     })?
             };
-            let cmd = Self::command(&self.signals, executable, args, socket);
+            let cmd = self.command(executable, args, socket);
             Some(cmd)
         };
-        self.terminal = command(terminal);
-        self.launcher = command(launcher);
+        (self.terminal, self.launcher) = (command(terminal), command(launcher));
     }
     fn command(
-        signals: &Signals,
+        &self,
         executable: PathBuf,
         args: impl IntoIterator<Item = impl AsRef<std::ffi::OsStr>>,
         socket: &str,
     ) -> Command {
         let mut cmd = Command::new(executable);
+        if let Some((display, auth)) = &self.display {
+            cmd.env("DISPLAY", display).env("XAUTHORITY", auth);
+        } else {
+            cmd.env_remove("DISPLAY");
+        }
         cmd.args(args)
             .env("WAYLAND_DISPLAY", socket)
             .env_remove("WAYLAND_SOCKET")
             .stdin(Stdio::null())
             .stdout(Stdio::null());
-        signals.restore_in_child(&mut cmd);
+        self.signals.restore_in_child(&mut cmd);
         cmd
     }
     pub fn start(&mut self, words: &[String], socket: &str) -> std::io::Result<u32> {
-        let child =
-            Self::command(&self.signals, PathBuf::from(&words[0]), &words[1..], socket).spawn()?;
+        let child = self
+            .command(PathBuf::from(&words[0]), &words[1..], socket)
+            .spawn()?;
         let pid = child.id();
         self.children.push(child);
         Ok(pid)

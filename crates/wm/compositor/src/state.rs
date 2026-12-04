@@ -54,6 +54,15 @@ impl std::ops::DerefMut for PixelStorage {
 }
 
 pub struct Surface {
+    pub xclient: Option<wayland_server::backend::ClientId>,
+    pub xwindow: Option<u32>,
+    pub xserial: Option<u64>,
+    pub xpending: Option<u64>,
+    pub xrole: bool,
+    pub xfloating: bool,
+    pub xoverride: bool,
+    pub xowner: u32,
+    pub xpressed: [u64; 4],
     pub popup: Option<crate::handlers::Popup>,
     pub sub: Option<Box<crate::handlers::Subsurface>>,
     pub obj: WlSurface,
@@ -94,6 +103,11 @@ impl Surface {
     }
 }
 pub struct State {
+    pub xclose: Option<u32>,
+    pub xwindows_changed: bool,
+    pub xfocus: crate::xwayland::FocusDelivery,
+    pub xevents: Vec<crate::xwayland::RoutedKey>,
+    pub xkeys: crate::xwayland::Keys,
     pub clipboard: crate::handlers::Clipboard,
     pub host: crate::backend::nested::HostEvents,
     pub w: i32,
@@ -143,6 +157,11 @@ impl State {
         let mut dirty = Damage::new(w, h);
         dirty.add(Rect::new(0, 0, w, h));
         Ok(Self {
+            xkeys: Default::default(),
+            xclose: None,
+            xwindows_changed: false,
+            xfocus: Default::default(),
+            xevents: Vec::new(),
             host: Default::default(),
             clipboard: Default::default(),
             w,
@@ -183,7 +202,21 @@ impl State {
         let id = self.next_id;
         self.next_id += 1;
         self.child_queue.reserve(self.surfaces.len() + 1);
+        let xclient = obj
+            .client()
+            .filter(|c| c.get_data::<crate::xwayland::Peer>().is_some())
+            .map(|c| c.id());
+        self.xwindows_changed |= xclient.is_some();
         self.surfaces.push(Surface {
+            xclient,
+            xwindow: None,
+            xserial: None,
+            xpending: None,
+            xrole: false,
+            xfloating: false,
+            xoverride: false,
+            xowner: 0,
+            xpressed: [0; 4],
             popup: None,
             sub: None,
             obj,
@@ -283,6 +316,7 @@ impl State {
         }
     }
     pub fn arrange(&mut self) {
+        self.xwindows_changed = true;
         let current = self.model.current();
         let full = current.filter(|&id| self.model.fullscreen(id));
         let overlay = self
@@ -294,7 +328,7 @@ impl State {
         let focus = overlay.or(current);
         let bounds = self.bounds();
         for s in &mut self.surfaces {
-            if s.sub.is_some() || s.popup.is_some() {
+            if s.sub.is_some() || s.popup.is_some() || s.xfloating {
                 continue;
             }
             let rect = if !s.mapped {
@@ -360,6 +394,10 @@ impl State {
             return;
         };
         s.commit_generation = s.commit_generation.wrapping_add(1);
+        if let Some(serial) = s.xpending.take() {
+            s.xserial = Some(serial);
+            self.xwindows_changed = true;
+        }
         let mut map_change = false;
         if s.configured.is_none() {
             if let (Some(p), Some(x), Some((parent, r))) = (&s.popup, &s.xdg, popup_rect) {
@@ -387,6 +425,7 @@ impl State {
                 Some(buf) => {
                     if let Some(b) = buf.data::<Buffer>()
                         && (s.top.is_some()
+                            || s.xclient.is_some()
                             || s.layer.is_some()
                             || s.sub.is_some()
                             || s.popup.is_some())
@@ -431,17 +470,19 @@ impl State {
                         if !s.mapped {
                             s.mapped = true;
                             map_change = true;
-                            if s.top.is_some() {
+                            if s.top.is_some() || (s.xwindow.is_some() && !s.xfloating) {
                                 self.model.insert(
                                     s.id,
                                     s.app_id.as_deref().and_then(|id| {
                                         wm_core::config::App::placement(&self.apps, id)
                                     }),
                                 );
-                                if !s.traced_map {
-                                    self.trace.push(Event::Number("map", s.id.into()));
-                                    s.traced_map = true;
-                                }
+                            }
+                            if (s.top.is_some() || (s.xwindow.is_some() && !s.xoverride))
+                                && !s.traced_map
+                            {
+                                self.trace.push(Event::Number("map", s.id.into()));
+                                s.traced_map = true;
                             }
                             for out in &self.outputs {
                                 if out.id().same_client_as(&s.obj.id()) {
