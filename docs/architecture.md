@@ -17,6 +17,7 @@ crates/<component>/<part>/   package `<component>-<part>`; main binary is `<comp
       src/events/     X11 wire packet decoding
       tests/flows/    private X11 flows; tests/support/ runs isolated Xvfb servers
     bench/           bin `wm-bench`: key and pointer injection, latency/resource measurement; bench_drag.py measures held grabs
+  calibrate/app/      bin `wm-calibrate`: fullscreen output calibration client
   wallpaper/         wallpaper component
     app/             bin `wallpaper`: layer-shell background client, slideshow, transitions
   shared/            code used by several components
