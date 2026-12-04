@@ -1,6 +1,9 @@
 //! Release-paced SHM buffers backed by a deterministic scrolling scene.
+use crate::damage::{
+    BROWSER_TOOLBAR_HEIGHT, DAMAGED_LINE_ROWS, DamageMode, SHADOW_WIDTH, TEXT_LINE_HEIGHT,
+};
 use crate::surface::Surface;
-use crate::{Result, content};
+use crate::{MAX_DIMENSION, Result, content};
 use std::{
     env, fs,
     os::{fd::AsFd, unix::fs::FileExt},
@@ -10,9 +13,10 @@ use std::{
 
 use wayland_client::{
     QueueHandle,
-    protocol::{wl_buffer, wl_shm},
+    protocol::{wl_buffer, wl_shm, wl_surface},
 };
 
+/// Pre-rendered scene taller than the surface; frames scroll through its rows.
 pub(crate) struct Atlas {
     pixels: Vec<u8>,
     width: usize,
@@ -33,10 +37,23 @@ impl Atlas {
         }
 
         // Grow geometrically so a continuous resize can keep using the same pixels.
-        let width = previous.map_or(width, |atlas| (atlas.width * 2).min(8192).max(width));
-        let rows = previous.map_or(rows, |atlas| (atlas.rows * 2).min(8192 + scroll).max(rows));
+        let width = previous.map_or(width, |atlas| {
+            (atlas.width * 2).min(MAX_DIMENSION as usize).max(width)
+        });
+        let rows = previous.map_or(rows, |atlas| {
+            (atlas.rows * 2)
+                .min(MAX_DIMENSION as usize + scroll)
+                .max(rows)
+        });
         let mut pixels = Vec::with_capacity(width * rows * 4);
-        content::draw(&mut pixels, kind, width, rows, content::seed()?, "rgb")?;
+        content::draw(
+            &mut pixels,
+            kind,
+            width,
+            rows,
+            content::seed()?,
+            content::PixelFormat::Rgb,
+        )?;
         Ok(Rc::new(Self {
             pixels,
             width,
@@ -76,30 +93,44 @@ fn draw_shadow(frame: &mut [u8], stride_pixels: usize, (width, height): (i32, i3
     }
 }
 
+/// One of the two shared-memory buffers.
 struct Slot {
     buffer: wl_buffer::WlBuffer,
+    /// Committed and not yet released by the compositor.
     busy: bool,
 }
 
+/// Two release-paced buffers plus the atlas that scrolls through them.
 pub struct Buffers {
     file: fs::File,
     slots: Vec<Slot>,
     pub(crate) atlas: Rc<Atlas>,
+    /// Atlas row offsets, one per animation frame.
     offsets: Vec<usize>,
     stride: usize,
     shadow: bool,
     browser: bool,
+    /// Frames committed so far.
     frame: usize,
+    /// Slot to try first on the next commit.
     next: usize,
     pub size: (i32, i32),
-    mode: String,
+    damage_mode: DamageMode,
     terminal: bool,
+}
+
+/// Pixel rectangle `[left, right) x [top, bottom)` updated each animated frame.
+struct Patch {
+    left: i32,
+    right: i32,
+    top: i32,
+    bottom: i32,
 }
 
 impl Buffers {
     pub fn new(
         shm: &wl_shm::WlShm,
-        q: &QueueHandle<Surface>,
+        queue_handle: &QueueHandle<Surface>,
         size: (i32, i32),
         animate: bool,
         previous: Option<&Rc<Atlas>>,
@@ -113,22 +144,19 @@ impl Buffers {
             .open(&path)?;
         fs::remove_file(path)?;
 
-        let (w, h) = size;
+        let (width, height) = size;
         let kind = env::var("WM_BENCH_CONTENT")
             .unwrap_or_else(|_| if animate { "video" } else { "terminal" }.into());
         let kind = content::canonical(&kind);
         let offsets = content::offsets(kind, animate);
         let scroll = offsets.iter().copied().max().unwrap_or(0);
-        let atlas = Atlas::fit(previous, kind, w as usize, h as usize, scroll)?;
+        let atlas = Atlas::fit(previous, kind, width as usize, height as usize, scroll)?;
         let stride = atlas.width * 4;
-        let mode = env::var("WM_BENCH_DAMAGE").unwrap_or_else(|_| "auto".into());
-        if !matches!(mode.as_str(), "auto" | "full" | "cell" | "line" | "25%") {
-            return Err("invalid WM_BENCH_DAMAGE".into());
-        }
+        let damage_mode = DamageMode::from_env()?;
 
-        let bytes = stride as i32 * h;
-        file.set_len((bytes * 2) as u64)?;
-        let pool = shm.create_pool(file.as_fd(), bytes * 2, q, ());
+        let buffer_bytes = stride as i32 * height;
+        file.set_len((buffer_bytes * 2) as u64)?;
+        let pool = shm.create_pool(file.as_fd(), buffer_bytes * 2, queue_handle, ());
         let shadow = env::var("WM_BENCH_SHADOW").as_deref() == Ok("1");
         let format = if shadow {
             wl_shm::Format::Argb8888
@@ -136,29 +164,38 @@ impl Buffers {
             wl_shm::Format::Xrgb8888
         };
 
-        let mut slots = Vec::new();
         // Newly extended SHM is zero-filled, which already represents black XRGB.
         let mut initial = if kind == "synthetic-solid" && !shadow {
             Vec::new()
         } else {
-            atlas.pixels[..bytes as usize].to_vec()
+            atlas.pixels[..buffer_bytes as usize].to_vec()
         };
         if kind == "terminal" {
-            draw_prompt(&mut initial, stride, h as usize);
+            draw_prompt(&mut initial, stride, height as usize);
         }
         if shadow {
             draw_shadow(&mut initial, atlas.width, size);
         }
 
-        for i in 0..2 {
-            file.write_all_at(&initial, (i * bytes) as u64)?;
-            let buffer = pool.create_buffer(i * bytes, w, h, stride as i32, format, q, ());
+        let mut slots = Vec::new();
+        for slot_index in 0..2 {
+            file.write_all_at(&initial, (slot_index * buffer_bytes) as u64)?;
+            let buffer = pool.create_buffer(
+                slot_index * buffer_bytes,
+                width,
+                height,
+                stride as i32,
+                format,
+                queue_handle,
+                (),
+            );
             slots.push(Slot {
                 buffer,
                 busy: false,
             });
         }
         pool.destroy();
+
         Ok(Self {
             file,
             slots,
@@ -170,78 +207,117 @@ impl Buffers {
             frame: 0,
             next: 0,
             size,
-            mode,
+            damage_mode,
             terminal: kind == "terminal",
         })
     }
 
-    pub fn release(&mut self, buf: &wl_buffer::WlBuffer) {
-        if let Some(slot) = self.slots.iter_mut().find(|slot| &slot.buffer == buf) {
+    pub fn release(&mut self, released: &wl_buffer::WlBuffer) {
+        if let Some(slot) = self.slots.iter_mut().find(|slot| &slot.buffer == released) {
             slot.busy = false;
         }
     }
 
-    pub fn attach(&mut self, surface: &wayland_client::protocol::wl_surface::WlSurface) -> bool {
-        let Some(i) = (0..2)
-            .map(|d| (d + self.next) % 2)
-            .find(|&i| !self.slots[i].busy)
+    /// Update and attach the next free slot. Returns false when both are busy.
+    pub fn attach(&mut self, surface: &wl_surface::WlSurface) -> bool {
+        let Some(slot_index) = (0..2)
+            .map(|distance| (distance + self.next) % 2)
+            .find(|&index| !self.slots[index].busy)
         else {
             return false;
         };
-        let (w, h) = self.size;
-        let (dw, dh) = match self.mode.as_str() {
-            "cell" => (w.min(8), h.min(16)),
-            "line" => (w, h.min(16)),
-            "25%" => (1.max(w / 2), 1.max(h / 2)),
-            _ => (w, h),
-        };
-        let bytes = self.stride * h as usize;
-        let base = i * bytes;
-        let src = self.offsets[self.frame % self.offsets.len()] * self.stride;
-        let margin = if self.shadow { 8 } else { 0 };
-        let top = margin.max(if self.browser { 36 } else { 0 });
-        let right = (margin + dw).min(w - margin);
-        let bottom = (top + dh)
-            .min(if self.terminal { (h - 16).max(0) } else { h })
-            .min(h - margin);
-        if self.offsets.len() > 1 && self.frame != 0 && right > margin && bottom > top {
-            if right == w {
-                let start = top as usize * self.stride;
-                let end = bottom as usize * self.stride;
-                self.file
-                    .write_all_at(
-                        &self.atlas.pixels[src + start..src + end],
-                        (base + start) as u64,
-                    )
-                    .expect("write benchmark frame");
-            } else {
-                for y in top..bottom {
-                    let row = y as usize * self.stride;
-                    let start = row + margin as usize * 4;
-                    let end = row + right as usize * 4;
-                    self.file
-                        .write_all_at(
-                            &self.atlas.pixels[src + start..src + end],
-                            (base + start) as u64,
-                        )
-                        .expect("write benchmark patch");
-                }
-            }
+
+        let patch = self.patch();
+        let scrolls = self.offsets.len() > 1
+            && self.frame != 0
+            && patch.right > patch.left
+            && patch.bottom > patch.top;
+        if scrolls {
+            self.write_patch(slot_index, &patch);
         }
-        surface.attach(Some(&self.slots[i].buffer), 0, 0);
-        if self.frame == 0 || self.mode == "full" {
-            surface.damage(0, 0, w, h);
-        } else if self.terminal && self.mode == "auto" {
-            for y in (0..h).step_by(16) {
-                surface.damage(0, y, w, 13.min(h - y));
+
+        surface.attach(Some(&self.slots[slot_index].buffer), 0, 0);
+        self.damage(surface, &patch);
+        self.frame = self.frame.wrapping_add(1);
+        self.slots[slot_index].busy = true;
+        self.next = (slot_index + 1) % 2;
+        true
+    }
+
+    /// Rectangle that changes between animated frames.
+    fn patch(&self) -> Patch {
+        let (width, height) = self.size;
+        let (damage_width, damage_height) = self.damage_mode.extent(self.size);
+        let margin = if self.shadow { SHADOW_WIDTH } else { 0 };
+        let top = margin.max(if self.browser {
+            BROWSER_TOOLBAR_HEIGHT
+        } else {
+            0
+        });
+        let terminal_bottom = if self.terminal {
+            (height - TEXT_LINE_HEIGHT).max(0)
+        } else {
+            height
+        };
+
+        Patch {
+            left: margin,
+            right: (margin + damage_width).min(width - margin),
+            top,
+            bottom: (top + damage_height)
+                .min(terminal_bottom)
+                .min(height - margin),
+        }
+    }
+
+    /// Copy the current scroll offset's pixels for `patch` into slot `slot_index`.
+    fn write_patch(&self, slot_index: usize, patch: &Patch) {
+        let width = self.size.0;
+        let slot_base = slot_index * self.stride * self.size.1 as usize;
+        let source = self.offsets[self.frame % self.offsets.len()] * self.stride;
+
+        // A full-width patch is contiguous: copy it with one write.
+        if patch.right == width {
+            let start = patch.top as usize * self.stride;
+            let end = patch.bottom as usize * self.stride;
+            self.file
+                .write_all_at(
+                    &self.atlas.pixels[source + start..source + end],
+                    (slot_base + start) as u64,
+                )
+                .expect("write benchmark frame");
+            return;
+        }
+
+        for y in patch.top..patch.bottom {
+            let row = y as usize * self.stride;
+            let start = row + patch.left as usize * 4;
+            let end = row + patch.right as usize * 4;
+            self.file
+                .write_all_at(
+                    &self.atlas.pixels[source + start..source + end],
+                    (slot_base + start) as u64,
+                )
+                .expect("write benchmark patch");
+        }
+    }
+
+    fn damage(&self, surface: &wl_surface::WlSurface, patch: &Patch) {
+        let (width, height) = self.size;
+        if self.frame == 0 || self.damage_mode == DamageMode::Full {
+            surface.damage(0, 0, width, height);
+        } else if self.terminal && self.damage_mode == DamageMode::Auto {
+            for y in (0..height).step_by(TEXT_LINE_HEIGHT as usize) {
+                surface.damage(0, y, width, DAMAGED_LINE_ROWS.min(height - y));
             }
         } else {
-            surface.damage(margin, top, (right - margin).max(0), (bottom - top).max(0));
+            surface.damage(
+                patch.left,
+                patch.top,
+                (patch.right - patch.left).max(0),
+                (patch.bottom - patch.top).max(0),
+            );
         }
-        self.frame = self.frame.wrapping_add(1);
-        self.slots[i].busy = true;
-        self.next = (i + 1) % 2;
-        true
     }
 }
 
