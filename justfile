@@ -99,3 +99,7 @@ show file name:
 # Measure panel startup, one widget redraw, PSS and idle wakeups.
 bench-panel: build
     flock /tmp/wm-bench.lock ./scripts/bench-panel "${CARGO_TARGET_DIR:-target}/release" --services
+
+# Measure rail blur: cold build, hover redraws, fading wallpaper behind it, neighbour window.
+bench-panel-blur: build
+    flock /tmp/wm-bench.lock ./scripts/bench-panel-blur "${CARGO_TARGET_DIR:-target}/release"

@@ -1,0 +1,213 @@
+#!/usr/bin/env python3
+"""Measure rail blur (ext_background_effect_v1) over a photo wallpaper in private headless sessions.
+
+Rows per output size: cold compose (every region tile built), hover redraws over a
+static background (blur must recompute nothing), a fading wallpaper behind the rail (tiles
+rebuild per frame), a terminal beside the rail, idle wakeups and compositor PSS. Run the same
+script on a build without the feature for the plain-glass baseline.
+"""
+
+import argparse
+import json
+import signal
+import subprocess as sp
+import sys
+import time
+from contextlib import ExitStack
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "crates/wm/bench/src"))
+from bench_session import stats
+from flow_session import BIN, line, session
+from wallpaper_flow import launch
+
+OUTPUT_SIZES = ("1920x1080", "5120x1440")
+HOVERS = 100
+ANIMATED_FRAMES = 144
+WARMUP_FRAMES = 5
+SCENARIO_ALARM_SECONDS = 120
+FADE_OPTIONS = ["--order", "sorted", "--interval", "100ms", "--duration", "1200ms"]
+FADE_OPTIONS += ["--transition", "fade"]
+
+
+def metric(pid, name, filename):
+    records = Path(f"/proc/{pid}/{filename}").read_text().splitlines()
+
+    return int(next(record.split()[1] for record in records if record.startswith(name + ":")))
+
+
+def schedules(pid):
+    return int(Path(f"/proc/{pid}/schedstat").read_text().split()[2])
+
+
+def compose_frames(events):
+    """Changed compose frames as (compose ns, blur tiles built, blur build ns, mapped)."""
+    tiles = build_ns = 0
+    mapped = False
+    frames = []
+
+    for event, value, *_ in events:
+        if event == "map":
+            mapped = True
+        elif event == "blur-tiles":
+            tiles += int(value)
+        elif event == "blur-ns":
+            build_ns += int(value)
+        elif event == "compose-ns":
+            frames.append((int(value), tiles, build_ns, mapped))
+
+        if event in ("compose-ns", "compose-idle-ns"):
+            tiles = build_ns = 0
+
+    return frames
+
+
+def start_wallpaper(size, session_, folder, slides, options):
+    folder.mkdir()
+
+    for name, seed in slides:
+        sp.run([BIN / "wm-bench", "wallpaper", size, str(seed), folder / name], check=True)
+
+    launch(session_, BIN / "wallpaper", line, "-i", str(folder), "-m", "stretch", *options)
+
+
+def start_panel(current):
+    current.env["XDG_CACHE_HOME"] = str(current.path / "cache")
+    current.env["WM_PANEL_MEASURE"] = "1"
+    panel = current.process([BIN / "panel"], stderr=sp.PIPE)
+    line(panel.stderr, b"panel-frame-ready")
+
+    return panel
+
+
+def hover(current, count):
+    """Move the pointer over a rail cell and off it; one panel redraw per move."""
+    pointer = current.process([BIN / "wm-bench", "pointer"], stdin=sp.PIPE, stdout=sp.PIPE)
+    line(pointer.stdout, b"ready")
+
+    for index in range(count):
+        pointer.stdin.write(f"move {24 if index % 2 == 0 else 96} 62\n".encode())
+        pointer.stdin.flush()
+        assert pointer.stdout.readline().strip().isdigit()
+
+
+def static_background(size, smoke):
+    env = {"WM_BENCH_SIZE": size, "WM_BENCH_COMPOSE": "1"}
+
+    with session("--size", size, env=env) as current:
+        start_wallpaper(size, current, current.path / "slides", [("a.ppm", 29)], [])
+        panel = start_panel(current)
+        hover(current, 2 if smoke else HOVERS)
+        before = schedules(current.wm.pid)
+        time.sleep(1 if smoke else 10)
+        wakes = schedules(current.wm.pid) - before
+        pss = metric(current.wm.pid, "Pss", "smaps_rollup")
+        events = current.finish()
+        assert panel.poll() is None or smoke
+
+    frames = compose_frames(events)
+    built = [i for i, frame in enumerate(frames) if frame[1] > 0]
+    cold = frames[built[0] : built[-1] + 1] if built else []
+    hovers = frames[built[-1] + 1 :] if built else frames
+
+    return dict(
+        size=size,
+        scenario="static background",
+        cold_frames=len(cold),
+        cold_compose_ms=round(sum(f[0] for f in cold) / 1e6, 3),
+        cold_blur_ms=round(sum(f[2] for f in cold) / 1e6, 3),
+        cold_tiles=sum(f[1] for f in cold),
+        hover_tiles=sum(f[1] for f in hovers),
+        hover_compose_ns=stats([f[0] for f in hovers]),
+        idle_wakes_per_10s=wakes,
+        wm_pss_KiB=pss,
+    )
+
+
+def animated_background(size, smoke):
+    env = {"WM_BENCH_CONTENT": "terminal", "WM_BENCH_SIZE": size, "WM_BENCH_COMPOSE": "1"}
+    count = 12 if smoke else ANIMATED_FRAMES
+
+    with session("--size", size, env=env) as current:
+        slides = [("a.ppm", 29), ("b.ppm", 30)]
+        start_wallpaper(size, current, current.path / "slides", slides, FADE_OPTIONS)
+        start_panel(current)
+        hover(current, 2)
+        client = current.process(
+            [BIN / "wm-bench", "surface", "gated", str(count)], stdin=sp.PIPE, stdout=sp.PIPE
+        )
+        line(client.stdout, b"enter")
+        client.stdin.write(b"start\n")
+        client.stdin.flush()
+        line(client.stdout, f"{count} frames".encode())
+        events = current.finish()
+
+    frames = [f for f in compose_frames(events) if f[3]][WARMUP_FRAMES:]
+    blurred = [f for f in frames if f[1] > 0]
+
+    return dict(
+        size=size,
+        scenario="fading wallpaper",
+        frames=len(frames),
+        blurred_frames=len(blurred),
+        compose_ns=stats([f[0] for f in frames]),
+        blur_tiles_per_blurred_frame=sum(f[1] for f in blurred) / max(len(blurred), 1),
+        blur_build_ns=stats([f[2] for f in blurred]),
+    )
+
+
+def window_beside_panel(size, smoke):
+    """A terminal updating one line per frame next to the rail: blur must not slow it."""
+    env = {
+        "WM_BENCH_CONTENT": "terminal",
+        "WM_BENCH_DAMAGE": "line",
+        "WM_BENCH_SIZE": size,
+        "WM_BENCH_COMPOSE": "1",
+    }
+    count = 12 if smoke else ANIMATED_FRAMES
+
+    with session("--size", size, env=env) as current:
+        start_wallpaper(size, current, current.path / "slides", [("a.ppm", 29)], [])
+        start_panel(current)
+        hover(current, 2)
+        client = current.process(
+            [BIN / "wm-bench", "surface", "gated", str(count)], stdin=sp.PIPE, stdout=sp.PIPE
+        )
+        line(client.stdout, b"enter")
+        client.stdin.write(b"start\n")
+        client.stdin.flush()
+        line(client.stdout, f"{count} frames".encode())
+        events = current.finish()
+
+    frames = [f for f in compose_frames(events) if f[3]][WARMUP_FRAMES:]
+
+    return dict(
+        size=size,
+        scenario="window beside rail",
+        frames=len(frames),
+        compose_ns=stats([f[0] for f in frames]),
+        blur_tiles=sum(f[1] for f in frames),
+    )
+
+
+def stalled(*_):
+    raise TimeoutError("panel blur benchmark stalled")
+
+
+arguments = argparse.ArgumentParser(description=__doc__)
+arguments.add_argument("binaries", type=Path)
+arguments.add_argument("--smoke", action="store_true", help="few samples; check synchronization")
+arguments.add_argument("--size", help="run a single output size")
+arguments.add_argument("--scenario", help="run one scenario by function name")
+options = arguments.parse_args()
+signal.signal(signal.SIGALRM, stalled)
+
+for output in [options.size] if options.size else OUTPUT_SIZES:
+    for scenario in (static_background, animated_background, window_beside_panel):
+        if options.scenario and scenario.__name__ != options.scenario:
+            continue
+
+        signal.alarm(SCENARIO_ALARM_SECONDS)
+        print(json.dumps(scenario(output, options.smoke)), flush=True)
+        signal.alarm(0)

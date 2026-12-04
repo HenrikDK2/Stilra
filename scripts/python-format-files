@@ -73,3 +73,4 @@ scripts/screencopy_flow.py
 scripts/share_flow.py
 scripts/share_portal.py
 scripts/background_effect_flow.py
+scripts/bench-panel-blur
