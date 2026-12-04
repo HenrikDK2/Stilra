@@ -8,6 +8,7 @@ mod desktop;
 mod dock;
 mod input;
 mod paint;
+mod popup;
 mod protocol;
 mod providers;
 mod screen;
@@ -43,6 +44,7 @@ struct State {
     desktop: desktop::Desktop,
     compositor: Option<WlCompositor>,
     shell: Option<ZwlrLayerShellV1>,
+    xdg: Option<wayland_protocols::xdg::shell::client::xdg_wm_base::XdgWmBase>,
     shm: Option<WlShm>,
     screens: BTreeMap<u32, Screen>,
     seat: Option<WlSeat>,
@@ -66,12 +68,22 @@ const TERMINATE: u64 = 2;
 const CONFIG: u64 = 3;
 const MINUTE: u64 = 4;
 
+impl Content {
+    fn rail(&self, height: i32, desktop: &desktop::Desktop) -> widgets::Rail {
+        widgets::Rail::new(height, &self.config, desktop, desktop, &self.services)
+    }
+}
+
 impl State {
     fn update_status(&mut self, services: &services::Services) {
         let indicators = services.indicators();
         let title = services.track_title();
 
         for screen in self.screens.values_mut() {
+            if let Some(popup) = &mut screen.popup {
+                popup.update_status(services);
+            }
+
             if let Some(rail) = &mut screen.rail {
                 rail.update_status(indicators, title, |index| screen.dirty[index] = true);
             }
@@ -128,6 +140,11 @@ fn run() -> Result<()> {
 
             screen.sync_blur(&state.blur, &compositor, &handle);
             screen.paint(id, &shm, &handle, &mut content, &state.desktop)?;
+            screen.update_popup(id, &state.xdg, &compositor, &handle);
+
+            if let Some(popup) = &mut screen.popup {
+                popup.paint(&shm, &handle, &mut content, &state.desktop, screen.scale)?;
+            }
         }
 
         state.desktop.changed = false;
@@ -170,14 +187,7 @@ fn run() -> Result<()> {
                 content.clock = content.services.system.clock.arm_minute(&timer)?;
 
                 for screen in state.screens.values_mut() {
-                    screen.invalidate_clock();
-
-                    if screen.drawer.is_some()
-                        && old_date != content.clock.local_date
-                        && let Some(calendar) = screen.dirty.last_mut()
-                    {
-                        *calendar = true;
-                    }
+                    screen.invalidate_clock(old_date != content.clock.local_date);
                 }
             }
             token => {

@@ -24,6 +24,7 @@ theme {{
     ws-active = #{color}
     hover = #6fc512
     focus = #ef148b
+    popover = #493366
 }}
 """
 
@@ -93,6 +94,10 @@ def panel_rail():
         assert pointer.wait() == 0
         wait_paint(cell)
         check_cell("6fc512")
+        wait_paint(re.compile(rb"wl_surface.*\.damage\(0, 0, 230, 136\)"))
+        preview = dump_frame(current.fd, current.path / "frame").split(b"\n255\n", 1)[1]
+        offset = 3 * (320 * 60 + 110)
+        assert preview[offset : offset + 3] == bytes.fromhex("493366")
 
         for action in ("down", "up"):
             clicked = current.process(
@@ -115,7 +120,7 @@ def panel_rail():
         wire = b"".join(log) + tail
         damage = re.findall(rb"\.damage\((\d+), (\d+),", wire)
         # Only the minute clock may submit another buffer between barriers.
-        assert sum(int(top) < 600 for _, top in damage) == 9, damage
+        assert sum(int(top) < 600 for _, top in damage) == 10, damage
         assert all(b".damage(" in batch for batch in wire.split(b".attach(")[:-1])
         assert b".frame(" not in wire
         current.finish()

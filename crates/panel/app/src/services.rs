@@ -17,7 +17,7 @@ const EXPIRY: u64 = 3 << 32;
 /// Service sockets own their snapshots and disappear from epoll on close.
 pub struct Services {
     pub system: System,
-    media: Media,
+    pub(crate) media: Media,
     expiry: Timer,
     deadline: Option<Instant>,
     system_changes: Vec<panel_system::Change>,

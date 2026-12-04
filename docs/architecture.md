@@ -31,6 +31,8 @@ crates/<component>/<part>/   package `<component>-<part>`; main binary is `<comp
   portal/data/        portal registration files (`wm.portal`, `wm-portals.conf`, D-Bus service, NixOS snippet)
   panel/app/          bin `panel`: layer-shell panel; desktop.rs tracks Wayland snapshots, services.rs dispatches service fds; blur.rs sets the glass blur region
                       paint/drawer.rs paints the drawer calendar
+                      popup.rs owns layer-parented detail surfaces; popup/events.rs dispatches their protocol
+                      screen/paint.rs submits damaged buffers; paint/drawer.rs paints calendar and details
   panel/media/        lib `panel-media`: notification history, MPRIS players, Pulse native audio controls with inotify reconnect
   panel/system/       lib `panel-system`: local clock, service state and controls
   files/             file manager component (planned, design/files/README.md)

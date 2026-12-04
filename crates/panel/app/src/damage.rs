@@ -7,6 +7,16 @@ pub fn bounds(index: usize, rail: &Rail, width: i32, height: i32) -> Rect {
         return Rect::new(0, 0, width, height);
     }
 
+    if index == rail.widgets.len() + 1 {
+        let month = crate::paint::drawer::calendar_bounds(
+            height,
+            panel_protocol::panel::wm_panel_v1::Origin::Clock,
+        );
+        let left = month.x.min(width);
+        let top = month.y.max(0);
+        return Rect::new(left, top, width - left, height - top);
+    }
+
     let rect = rail.widgets[index - 1].paint_bounds();
     let left = rect.x.clamp(0, width);
     let top = rect.y.clamp(0, height);

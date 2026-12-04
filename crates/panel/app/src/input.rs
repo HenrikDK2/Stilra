@@ -49,7 +49,13 @@ impl State {
     fn output(&self, surface: &WlSurface) -> Option<u32> {
         self.screens
             .iter()
-            .find(|(_, screen)| screen.surface.as_ref() == Some(surface))
+            .find(|(_, screen)| {
+                screen.surface.as_ref() == Some(surface)
+                    || screen
+                        .popup
+                        .as_ref()
+                        .is_some_and(|popup| popup.surface == *surface)
+            })
             .map(|(&id, _)| id)
     }
 
@@ -62,6 +68,13 @@ impl State {
                     .hit(x.floor() as i32, y.floor() as i32)
             });
             screen.interaction(false, index);
+            let workspace = index.filter(|i| (1..=10).contains(i));
+
+            if workspace.is_some()
+                || matches!(screen.detail, Some(crate::popup::Detail::Workspace(_)))
+            {
+                screen.detail = workspace.map(crate::popup::Detail::Workspace);
+            }
         }
     }
 }
@@ -200,6 +213,10 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
                 };
                 let Some(rail) = &screen.rail else { return };
 
+                if key == KEY_ESCAPE && screen.detail.take().is_some() {
+                    return;
+                }
+
                 if key == KEY_ESCAPE && screen.drawer.is_some() {
                     screen.set_drawer(None);
                     return;
@@ -254,6 +271,15 @@ fn activate_drawer(screen: &mut crate::Screen, keyboard: bool) {
 
     let origin = match rail.widgets[index].kind {
         Kind::Clock => Origin::Clock,
+        Kind::Status(indicator) if indicator.icon != shared_raster::IconKind::ChevronRight => {
+            let Some(control) = crate::popup::Control::from_icon(indicator.icon) else {
+                return;
+            };
+
+            let detail = crate::popup::Detail::Status(control);
+            screen.detail = (screen.detail != Some(detail)).then_some(detail);
+            return;
+        }
         Kind::Status(_) => Origin::Status,
         _ => return,
     };
