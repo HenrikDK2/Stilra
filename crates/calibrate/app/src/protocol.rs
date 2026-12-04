@@ -41,7 +41,7 @@ impl Dispatch<xdg_wm_base::XdgWmBase, ()> for State {
 
 impl Dispatch<xdg_surface::XdgSurface, ()> for State {
     fn event(
-        s: &mut Self,
+        state: &mut Self,
         surface: &xdg_surface::XdgSurface,
         event: xdg_surface::Event,
         _: &(),
@@ -50,15 +50,15 @@ impl Dispatch<xdg_surface::XdgSurface, ()> for State {
     ) {
         if let xdg_surface::Event::Configure { serial } = event {
             surface.ack_configure(serial);
-            s.configured = true;
-            s.dirty = true;
+            state.configured = true;
+            state.dirty = true;
         }
     }
 }
 
 impl Dispatch<xdg_toplevel::XdgToplevel, ()> for State {
     fn event(
-        s: &mut Self,
+        state: &mut Self,
         _: &xdg_toplevel::XdgToplevel,
         event: xdg_toplevel::Event,
         _: &(),
@@ -68,13 +68,13 @@ impl Dispatch<xdg_toplevel::XdgToplevel, ()> for State {
         match event {
             xdg_toplevel::Event::Configure { width, height, .. } => {
                 if width > 0 {
-                    s.size.0 = width as usize;
+                    state.size.0 = width as usize;
                 }
                 if height > 0 {
-                    s.size.1 = height as usize;
+                    state.size.1 = height as usize;
                 }
             }
-            xdg_toplevel::Event::Close => s.done = Some(false),
+            xdg_toplevel::Event::Close => state.done = Some(false),
             _ => {}
         }
     }
@@ -82,21 +82,23 @@ impl Dispatch<xdg_toplevel::XdgToplevel, ()> for State {
 
 impl Dispatch<wl_seat::WlSeat, ()> for State {
     fn event(
-        s: &mut Self,
+        state: &mut Self,
         seat: &wl_seat::WlSeat,
         event: wl_seat::Event,
         _: &(),
         _: &Connection,
-        q: &QueueHandle<Self>,
+        queue: &QueueHandle<Self>,
     ) {
         if let wl_seat::Event::Capabilities {
             capabilities: WEnum::Value(cap),
         } = event
         {
             if cap.contains(wl_seat::Capability::Keyboard) {
-                s.keyboard.get_or_insert_with(|| seat.get_keyboard(q, ()));
-            } else if let Some(k) = s.keyboard.take() {
-                k.release();
+                state
+                    .keyboard
+                    .get_or_insert_with(|| seat.get_keyboard(queue, ()));
+            } else if let Some(keyboard) = state.keyboard.take() {
+                keyboard.release();
             }
         }
     }
@@ -104,7 +106,7 @@ impl Dispatch<wl_seat::WlSeat, ()> for State {
 
 impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
     fn event(
-        s: &mut Self,
+        state: &mut Self,
         _: &wl_keyboard::WlKeyboard,
         event: wl_keyboard::Event,
         _: &(),
@@ -117,21 +119,21 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
             ..
         } = event
         {
-            s.key(key);
+            state.key(key);
         }
     }
 }
 
 impl Dispatch<wl_buffer::WlBuffer, ()> for State {
     fn event(
-        s: &mut Self,
-        b: &wl_buffer::WlBuffer,
+        state: &mut Self,
+        buffer: &wl_buffer::WlBuffer,
         _: wl_buffer::Event,
         _: &(),
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        if let Some(slot) = s.slots.iter_mut().find(|slot| slot.buffer == *b) {
+        if let Some(slot) = state.slots.iter_mut().find(|slot| slot.buffer == *buffer) {
             slot.busy = false;
         }
     }
