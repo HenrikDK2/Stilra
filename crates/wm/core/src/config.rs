@@ -76,7 +76,7 @@ impl Combo {
 }
 
 mod app;
-pub use app::{App, command_words};
+pub use app::{App, Effects, command_words};
 #[derive(PartialEq, Eq)]
 pub struct PassRule {
     pub combo: Combo,
@@ -118,6 +118,7 @@ impl Keys {
 #[derive(Default)]
 pub struct Config {
     gaps: Gaps,
+    pub window: Effects,
     pub apps: Vec<App>,
     pub layouts: Vec<Layout>,
     pub keys: Keys,

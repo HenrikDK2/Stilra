@@ -1,7 +1,51 @@
 use std::time::Duration;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Effects {
+    pub opacity: u8,
+    pub blur: u16,
+    pub frost: u8,
+}
+
+impl Default for Effects {
+    fn default() -> Self {
+        Self {
+            opacity: 100,
+            blur: 0,
+            frost: 0,
+        }
+    }
+}
+
+impl Effects {
+    pub fn resolve(mut self, apps: &[App], id: Option<&str>) -> Self {
+        if let Some(id) = id {
+            for app in apps.iter().filter(|app| matches(&app.pattern, id)) {
+                app.effects.apply(&mut self);
+            }
+        }
+        self
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Overrides {
+    pub opacity: Option<u8>,
+    pub blur: Option<u16>,
+    pub frost: Option<u8>,
+}
+
+impl Overrides {
+    pub fn apply(&self, effects: &mut Effects) {
+        effects.opacity = self.opacity.unwrap_or(effects.opacity);
+        effects.blur = self.blur.unwrap_or(effects.blur);
+        effects.frost = self.frost.unwrap_or(effects.frost);
+    }
+}
+
 #[derive(Default)]
 pub struct App {
+    pub(super) effects: Overrides,
     pub pattern: String,
     pub start: Option<Vec<String>>,
     pub delay: Duration,

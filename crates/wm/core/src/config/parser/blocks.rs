@@ -45,8 +45,37 @@ impl Block<'_> {
         if self.kind == "app" && self.entries == 0 {
             errors.push(self.label.problem(EMPTY_APP));
         }
+        let mut effects = super::super::app::Overrides::default();
+        if matches!(self.kind, "window" | "app") {
+            for (&key, &value) in &self.fields {
+                match key {
+                    "opacity" | "frost" => match value
+                        .text
+                        .strip_suffix('%')
+                        .and_then(|v| v.parse::<u8>().ok())
+                    {
+                        Some(n @ 0..=100) if key == "opacity" => effects.opacity = Some(n),
+                        Some(n @ 0..=100) => effects.frost = Some(n),
+                        _ => errors.push(value.error("Enter a percentage.", "0% through 100%")),
+                    },
+                    "blur" => match value.text.parse() {
+                        Ok(n) => effects.blur = Some(n),
+                        Err(_) => {
+                            errors.push(value.error("Enter a blur radius.", "0 through 65535"))
+                        }
+                    },
+
+                    _ => {}
+                }
+            }
+        }
+        if self.kind == "window" {
+            effects.apply(&mut c.window);
+            return;
+        }
         if self.kind == "app" {
             let mut app = App {
+                effects,
                 pattern: self.label.text.into(),
                 ..Default::default()
             };
@@ -267,6 +296,7 @@ impl Block<'_> {
                     Err(d) => errors.push(d),
                 }
             }
+            "window" if !WINDOW.contains(&key.text) => errors.push(key.unknown(SETTING, WINDOW)),
             "app" => {
                 if !APP.contains(&key.text) {
                     errors.push(key.unknown(SETTING, APP));
