@@ -1,58 +1,61 @@
 # wm
 
-Structure and where features go: `docs/architecture.md` (read before adding a file; update it when structure changes). Behavior spec: `docs/phase1.md`.
+Structure, where features go: `docs/architecture.md` (read before adding file; update when structure changes). Behavior spec: `docs/phase1.md`.
 
 ## Commands
 
-Prefix with `nix develop -c`.
-- `just check`: lint + test + release build
-- `just lint`, `just test`, `just build`, `just build-dev`, `just size`
-- `just bench [quick]`: latency/resource report from private headless sessions
-- `just session [start|launch|dump|stop]`: private headless wm
-- `just run`: nested wm on the live desktop, Alt shortcuts; humans only
-- `just outline <files>`: declarations with line numbers. `just show <file> <name>`: one fn/struct/impl. `just section <doc> <heading>`: one doc section.
+Prefix `nix develop -c`.
+- `just check`: lint + test + release build. Also `just lint|test|build|build-dev|size`.
+- `just bench [quick]`: latency/resource report, private headless sessions.
+- `just session [start|launch|dump|stop]`: private headless wm.
+- `just run`: nested wm on live desktop. Humans only.
+- `just outline <files>`: declarations + line numbers. `just show <file> <name>`: one fn/struct/impl. `just section <doc> <heading>`: one doc section.
+
+## Talk
+
+- Caveman-terse in replies, reports, notes between tool calls: drop articles, filler, pleasantries, restated context. Fragments fine. Small words. No narration.
+- Outcome first. Keep exact: numbers, paths, symbols, commands, error text. Keep failures, skipped steps, tradeoffs, measurements.
+- Normal English for: code, comments, commit messages, docs, strings users see.
 
 ## Rules
 
-- Work in your own git worktree and branch; never edit the main checkout or another agent's worktree. The lead merges.
-- Stay in the paths your task names; one owner per module at a time. Need a change elsewhere: report it, do not make it. Exceptions, no need to ask: flow tests and their support code; one-line hooks that call into your module.
-- New feature: gets an optimization phase after it works and is committed, run by a fresh agent the lead starts: profile, measure (latency, CPU, memory, wakeups, binary size), remove waste. Each kept change is its own commit with before/after numbers; report the table and what was rejected.
-- Feature report ends with a handoff for that agent, max 15 lines: files and entry points, how to run and measure it, known slow spots.
-- Rebase on `main` before reporting done; `just check` must pass on your branch alone.
-- Never test against or send input to the live session. Use headless; stop every process you start.
-- Dependencies: workspace crates and `wayland-*` only, never `libc`/`rustix`/others even if transitive. `just lint` enforces.
-- Unsafe: only in `crates/wm/sys/`, behind safe wrappers, each block with `// SAFETY:` invariants.
-- Follow repo conventions. Smallest complete change. Preserve behavior outside scope.
-- Source files stay under 300 lines, one concern each; split a file you are growing past that (own commit, no behavior change).
-- Behavior changes: read the relevant `docs/phase1.md` section; update it when specified behavior changes.
-- Keep existing state ownership and event ordering. Lifecycle changes handle partial initialization, disconnect and teardown.
-- Input, window-event and render paths: reuse existing readiness signals and buffers. New blocking operations, per-event allocations or wakeups need before/after measurements.
-- Before reporting done: `just lint` and `just test`. Changes to input, window-event, render or other latency/resource paths: before/after `just bench quick`.
-- Keep `Cargo.lock` and `flake.lock` tracked.
+- Own git worktree + branch. Never edit main checkout or another agent's worktree. Lead merges.
+- Stay in task's paths; one owner per module. Change needed elsewhere: report, don't make. No need to ask for: flow tests + support code; one-line hooks calling your module.
+- Rebase on `main` before reporting done; `just check` passes on your branch alone.
+- Never test against or send input to live session. Headless only; stop every process you start.
+- Dependencies: workspace crates + `wayland-*` only. Never `libc`/`rustix`/others, even transitive. `just lint` enforces.
+- Unsafe: only `crates/wm/sys/`, behind safe wrappers, each block `// SAFETY:` invariants.
+- Repo conventions. Smallest complete change. Behavior outside scope unchanged.
+- Source files under 300 lines, one concern. Growing past: split (own commit, no behavior change).
+- Behavior change: read relevant `docs/phase1.md` section; update it when specified behavior changes.
+- Keep state ownership and event ordering. Lifecycle changes handle partial init, disconnect, teardown.
+- Input, window-event, render paths: reuse existing readiness signals and buffers. New blocking op, per-event allocation or wakeup needs before/after numbers.
+- Before done: `just lint`, `just test`. Latency/resource paths touched: before/after `just bench quick`.
+- New feature: optimization phase after it works and is committed, by fresh agent lead starts: profile, measure (latency, CPU, memory, wakeups, binary size), cut waste. Each kept change own commit with before/after numbers; report table + rejected tries.
+- Feature report ends with handoff for that agent, max 15 lines: files, entry points, how to run and measure, known slow spots.
+- Keep `Cargo.lock`, `flake.lock` tracked.
 
 ## Commits
 
-- Commit by default: each logical change as soon as it is complete and its relevant checks pass. Task-specific commit instructions win.
-- Small and focused: every commit independently reviewable and revertible. Separate a preparatory refactor from the fix it enables; keep a fix and its regression test together.
-- Before committing: `git status --short`; review `git diff HEAD -- <paths>` and read each new file in full. Only intended changes.
-- Commit by explicit path (`git commit -- <paths>`), never `git add -A` or `git commit -a`. Leave out paths with unrelated edits; report if that blocks the commit.
-- Message: clear, describes what changed.
+- Commit by default: each logical change once complete and checks pass. Task-specific commit instructions win.
+- Small, focused, independently reviewable and revertible. Prep refactor separate from fix; fix with its regression test.
+- Before commit: `git status --short`; review `git diff HEAD -- <paths>`; read each new file in full. Only intended changes.
+- Explicit paths (`git commit -- <paths>`). Never `git add -A`, `git commit -a`. Leave out paths with unrelated edits; report if blocked.
+- Message: clear, says what changed.
 
 ## Tests
 
-- Whole interaction flows only, never per-function: start headless `wm`, drive it like a user, assert on trace events, frame dumps, exit status.
-- No sleeps, fixed waits, polling or retries. Block on the event (socket ready, protocol event, process exit); timeouts only fail hung tests.
-- No network, builds or `nix` calls in tests. Private socket and state dir per test (parallel). Small output. Lightest client; a real terminal only when it is the subject.
+- Whole interaction flows only, never per-function: start headless `wm`, drive like user, assert trace events, frame dumps, exit status.
+- No sleeps, fixed waits, polling, retries. Block on event (socket ready, protocol event, process exit); timeouts only fail hung tests.
+- No network, builds, `nix` in tests. Private socket + state dir per test (parallel). Small output. Lightest client; real terminal only when it is the subject.
+- Bug fix: add or extend flow failing before fix, passing after. Reuse existing flow when it can hit the regression.
+- Assert specified outcome. Event order or exact trace contents only when spec requires.
 
-- Bug fixes: add or extend a flow that fails before the fix and passes after; reuse an existing flow when it can exercise the regression.
-- Assert the specified outcome; event order or exact trace contents only when the spec requires them.
+## Tokens
 
-## Working style
-
-- Reply: outcome first, brief, no filler or narration. Keep failures, skipped steps, tradeoffs, measurements.
-- Tokens: search narrowly, read relevant sections first, trim tool output (log tails). Expand for dependencies, constraints, failures.
-- Files over 150 lines: `just outline`, then `just show` for the item or `sed -n 'A,Bp'` for the range; no whole-file `cat` and no ranges that add up to the whole file. Docs: only the sections your task names (`just section`).
-- Do not re-read what you already read; after edits or a rebase, `git diff` the file instead.
-- Long output: redirect to `/tmp/<name>.log`, print the tail or a `grep`. Batch independent commands in one call.
+- Search narrow. Read relevant parts first. Expand for dependencies, constraints, failures.
+- Files over 150 lines: `just outline`, then `just show` or `sed -n 'A,Bp'`. No whole-file `cat`, no ranges summing to whole file. Docs: only sections task names (`just section`).
+- No re-reads. After edit or rebase: `git diff` the file.
+- Long output: redirect to `/tmp/<name>.log`, print tail or `grep`. Batch independent commands in one call.
 - Correctness and verification outrank token savings.
-- Docs agents read (this file and `docs/` except `research/` and dated reports): terse, one fact once, no rationale prose, link instead of repeating.
+- Agent-read docs (this file, `docs/` except `research/` and dated reports): terse, one fact once, no rationale, link not repeat.
