@@ -99,6 +99,30 @@ fn display_patches() {
         }
     }
 
+    for rows in [
+        tone.rows10(),
+        tone.rows10().with_kernel(wm_sys::color_hdr::hdr),
+    ] {
+        let back = [0., 50., 600.];
+        for input in [Input::Xrgb, Input::ArgbOver(back)] {
+            rows.xrgb2101010(&pixels, &mut simd, input);
+            for (&p, &out) in pixels.iter().zip(&simd) {
+                let a = match input {
+                    Input::Xrgb => 1.,
+                    Input::ArgbOver(_) => (p >> 30) as f32 / 3.,
+                };
+                let signal =
+                    channels(p).map(|c| (c as f32 / 1023. / a.max(f32::MIN_POSITIVE)).min(1.));
+                let mapped = tone.pixel(signal);
+                for (i, code) in channels(out).into_iter().enumerate() {
+                    let light = a * wm_color::pq_decode(mapped[i]) + (1. - a) * back[i];
+                    let expected = (wm_color::pq_encode(light) * 1023.).round() as u32;
+                    assert!(code.abs_diff(expected) <= 1, "{p:x} {code} {expected}");
+                }
+            }
+        }
+    }
+
     let identity = Transform::new(&source, &source, Options::default());
     let signal = [0.101234, 0.423456, 0.745678];
     assert!(identity.is_identity());
@@ -154,7 +178,14 @@ fn frame_cost() {
     measure("HDR tone map", &frame, &|s, d| {
         rows.xrgb2101010(s, d, Input::Xrgb)
     });
+    let ten = tone.rows10().with_kernel(wm_sys::color_hdr::hdr);
+    measure("HDR10 tone map", &frame, &|s, d| {
+        ten.xrgb2101010(s, d, Input::Xrgb)
+    });
     let alpha = Input::ArgbOver([0., 50., 600.]);
+    measure("HDR10 ARGB-over", &frame, &|s, d| {
+        ten.xrgb2101010(s, d, alpha)
+    });
     for pixel in &mut frame {
         let a = *pixel >> 24;
         let [r, g, b] = [16, 8, 0].map(|shift| ((*pixel >> shift) & 255u32) * a / 255);

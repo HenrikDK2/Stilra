@@ -1,4 +1,4 @@
-use wm_color::{ColorDescription, Transform};
+use wm_color::{ColorDescription, Input, Rows, Transform};
 
 pub(super) fn transform(src: ColorDescription, dst: ColorDescription) -> Transform {
     Transform::new(&src, &dst, Default::default())
@@ -47,38 +47,72 @@ pub(super) fn sdr(t: &Transform, p: [u8; 4], ten: bool, alpha: bool) -> [u8; 4] 
     [b, g, r, (a * 255.).round() as u8]
 }
 
-fn pq(t: &Transform, p: [u8; 4], ten: bool) -> u32 {
-    let [r, g, b] = t
-        .pixel(unpack(p, ten, false).0)
-        .map(|v| (v * 1023.).round() as u32);
-    r << 20 | g << 10 | b
+pub(super) struct Output {
+    dst: ColorDescription,
+    ten: bool,
+    rows: Rows,
+}
+
+impl Output {
+    pub(super) fn get(
+        cache: &mut Option<Self>,
+        src: ColorDescription,
+        dst: ColorDescription,
+        ten: bool,
+    ) -> &Rows {
+        if cache.as_ref().is_none_or(|o| o.dst != dst || o.ten != ten) {
+            let t = transform(src, dst);
+            let rows =
+                (if ten { t.rows10() } else { t.rows() }).with_kernel(wm_sys::color_hdr::hdr);
+            *cache = Some(Self { dst, ten, rows });
+        }
+        &cache.as_ref().unwrap().rows
+    }
 }
 
 pub(super) fn output_row(
     row: &[u8],
     dst: &mut [u32],
     solid: Option<[u8; 4]>,
-    transform: Option<&Transform>,
-    ten_bit: bool,
+    rows: Option<&Rows>,
+    over: bool,
 ) {
-    if let Some(p) = solid {
-        dst.fill(transform.map_or_else(|| u32::from_le_bytes(p), |t| pq(t, p, ten_bit)));
-        return;
-    }
-    let src = row.as_chunks::<4>().0;
-    let Some(t) = transform else {
-        for (&p, d) in src.iter().zip(dst) {
-            *d = u32::from_le_bytes(p);
+    let src = wm_sys::color_hdr::words(row);
+    let solid = solid.map(u32::from_le_bytes);
+    let Some(rows) = rows else {
+        if let Some(p) = solid {
+            dst.fill(p);
+        } else {
+            dst.copy_from_slice(src);
         }
         return;
     };
-    let mut last = None;
-    for (&p, d) in src.iter().zip(dst) {
-        let (key, v) = last.get_or_insert_with(|| (p, pq(t, p, ten_bit)));
-        if *key != p {
-            *key = p;
-            *v = pq(t, p, ten_bit);
+    let convert = |src: &[u32], dst: &mut [u32], input| {
+        if let Some(p) = solid {
+            let mut out = [0];
+            rows.xrgb2101010(&[p], &mut out, input);
+            dst.fill(out[0]);
+        } else {
+            rows.xrgb2101010(src, dst, input);
         }
-        *d = *v;
+    };
+    if over {
+        let mut start = 0;
+        while start < dst.len() {
+            let back = dst[start];
+            let end = start
+                + dst[start..]
+                    .iter()
+                    .position(|&p| p != back)
+                    .unwrap_or(dst.len() - start);
+            convert(
+                &src[start..end],
+                &mut dst[start..end],
+                Input::ArgbOver(rows.backdrop(back)),
+            );
+            start = end;
+        }
+    } else {
+        convert(src, dst, Input::Xrgb);
     }
 }

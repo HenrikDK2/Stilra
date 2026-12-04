@@ -1,4 +1,4 @@
-//! Row converters borrow a transform and allocate tables once at construction.
+//! Row converters own a transform and allocate tables once at construction.
 //! Native u32 pixel words use DRM bit layout. X bits are written as zero.
 //! The specialized path combines decoded light with a 3×3 matrix before PQ quantization.
 //! One table bin spans at most 1/128 relative luminance (below one PQ10
@@ -52,34 +52,52 @@ impl Table {
     }
 }
 /// Decode, premultiplied decode, tone-map and encode tables, respectively.
-pub type HdrTables<'a> = (&'a [f32; 256], &'a [f32], &'a [f32], &'a [f32]);
+pub type HdrTables<'a> = (&'a [f32], &'a [f32], &'a [f32], &'a [f32]);
 /// Returns the length of the converted prefix for a shared-primaries PQ transform.
 pub type HdrKernel = fn(&[u32], &mut [u32], HdrTables<'_>, Rgb, f32, Option<Rgb>) -> usize;
-pub struct Rows<'a> {
-    t: &'a Transform,
+pub struct Rows {
+    t: Transform,
     kernel: Option<HdrKernel>,
-    decode: [f32; 256],
+    decode: Vec<f32>,
+    backdrop: Vec<f32>,
     straight_decode: Vec<f32>,
     encode: Table,
     tone: Option<Table>,
 }
 impl Transform {
-    pub fn rows(&self) -> Rows<'_> {
+    pub fn rows(&self) -> Rows {
+        self.input_rows(256, 255)
+    }
+    /// Read native XRGB2101010 or premultiplied ARGB2101010 words.
+    pub fn rows10(&self) -> Rows {
+        self.input_rows(1024, 3)
+    }
+    fn input_rows(&self, levels: usize, alpha_max: usize) -> Rows {
         let max = if self.dst.kind == Transfer::Hlg {
             1.
+        } else if self.dst.kind == Transfer::Pq {
+            10000.
         } else {
             self.dst.peak
         };
         Rows {
-            t: self,
+            t: self.clone(),
             kernel: None,
-            straight_decode: (0..65536)
+            straight_decode: (0..levels * (alpha_max + 1))
                 .map(|i| {
-                    self.src
-                        .decode(((i % 256) as f32 / ((i / 256) as u32).max(1) as f32).min(1.))
+                    self.src.decode(
+                        ((i % levels) as f32 * alpha_max as f32
+                            / ((levels - 1) * (i / levels).max(1)) as f32)
+                            .min(1.),
+                    )
                 })
                 .collect(),
-            decode: std::array::from_fn(|i| self.src.decode(i as f32 / 255.)),
+            decode: (0..levels)
+                .map(|i| self.src.decode(i as f32 / (levels - 1) as f32))
+                .collect(),
+            backdrop: (0..1024)
+                .map(|i| self.dst.decode(i as f32 / 1023.))
+                .collect(),
             encode: Table::new(max, |x| self.dst.encode(x)),
             tone: self.tone.as_ref().map(|t| Table::new(10000., |v| t.map(v))),
         }
@@ -115,12 +133,15 @@ impl Transform {
         })
     }
 }
-impl Rows<'_> {
+impl Rows {
+    /// Decode a PQ output pixel for linear-light composition.
+    pub fn backdrop(&self, p: u32) -> Rgb {
+        [20, 10, 0].map(|s| self.backdrop[((p >> s) & 1023u32) as usize])
+    }
     pub fn with_kernel(mut self, kernel: HdrKernel) -> Self {
         if self.t.src.kind == Transfer::Pq
             && self.t.dst.kind == Transfer::Pq
             && self.t.matrix == crate::ID
-            && self.t.tone.is_some()
             && self.t.dst.y.iter().all(|w| *w >= 0.)
         {
             self.kernel = Some(kernel);
@@ -129,33 +150,46 @@ impl Rows<'_> {
     }
 
     fn pixel(&self, pixel: u32, input: Input) -> Rgb {
-        let t = self.t;
-        let c = channels(pixel);
-        let (alpha, back) = match input {
-            Input::Xrgb => (255, [0.; 3]),
-            Input::ArgbOver(back) => (pixel >> 24, back),
+        let t = &self.t;
+        let levels = self.decode.len();
+        let (c, coverage, max) = if levels == 1024 {
+            (
+                [20, 10, 0].map(|s| ((pixel >> s) & 1023u32) as usize),
+                pixel >> 30,
+                3,
+            )
+        } else {
+            (channels(pixel), pixel >> 24, 255)
         };
-        if t.identity && alpha == 255 {
-            return c.map(|i| i as f32 / 255.);
+        let (alpha, back) = match input {
+            Input::Xrgb => (max, [0.; 3]),
+            Input::ArgbOver(back) => (coverage, back),
+        };
+        if t.identity && alpha == max {
+            return c.map(|i| i as f32 / (levels - 1) as f32);
         }
-        let a = alpha as f32 / 255.;
+        let a = alpha as f32 / max as f32;
         let mut light = if alpha == 0 {
             back
         } else {
-            let decoded = if alpha == 255 {
+            let decoded = if alpha == max {
                 c.map(|i| self.decode[i])
             } else {
                 // Coverage selects a predecoded straight-signal table.
-                c.map(|i| self.straight_decode[alpha as usize * 256 + i])
+                c.map(|i| self.straight_decode[alpha as usize * levels + i])
             };
             let rgb = apply(t.matrix, t.src.display_light(decoded));
-            let mapped = t.map_light_with(
-                rgb,
-                self.tone
-                    .as_ref()
-                    .map(|lut| lut.get(crate::dot(t.dst.y, rgb))),
-            );
-            if alpha == 255 {
+            let mapped = if t.identity {
+                rgb
+            } else {
+                t.map_light_with(
+                    rgb,
+                    self.tone
+                        .as_ref()
+                        .map(|lut| lut.get(crate::dot(t.dst.y, rgb))),
+                )
+            };
+            if alpha == max {
                 mapped
             } else {
                 std::array::from_fn(|i| a * mapped[i] + (1. - a) * back[i])
@@ -171,14 +205,14 @@ impl Rows<'_> {
             dst,
             |p| pack(self.pixel(p, input).map(|v| (v * 1023.).round() as u32)),
             |src, dst| {
-                let done = match (self.kernel, &self.tone) {
-                    (Some(f), Some(tone)) => f(
+                let done = match self.kernel {
+                    Some(f) => f(
                         src,
                         dst,
                         (
                             &self.decode,
                             &self.straight_decode,
-                            &tone.values,
+                            self.tone.as_ref().map_or(&[], |t| t.values.as_slice()),
                             &self.encode.values,
                         ),
                         self.t.dst.y,

@@ -132,6 +132,7 @@ impl Curve {
     }
 }
 
+#[derive(Clone)]
 struct Eetf {
     black: f32,
     span: f32,
@@ -153,6 +154,7 @@ impl Eetf {
         pq_decode(self.black + self.span * (roll + self.lift * (1. - roll).powi(4)))
     }
 }
+#[derive(Clone)]
 pub struct Transform {
     src: Curve,
     dst: Curve,
