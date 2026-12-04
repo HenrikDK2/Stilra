@@ -2,7 +2,11 @@
 //! keeps implicit layers out before any threads start, without mutating the
 //! process environment from safe, potentially multithreaded Rust callers.
 //! No display, surface, or swapchain extensions are enabled.
+mod canvas;
 mod command;
+mod staging;
+mod submission;
+pub use canvas::{Area, Canvas, Paint};
 pub mod external;
 mod ffi;
 mod format;

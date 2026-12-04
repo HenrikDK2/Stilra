@@ -69,9 +69,33 @@ fn device_flow() -> Result<()> {
                 poll.unwatch(fd.as_fd())?;
             }
             {
-                let graphics = wm_sys::vk::QuadPipelines::new(std::rc::Rc::new(dev))?;
-                let output = wm_sys::vk::OutputTarget::new(std::rc::Rc::new(graphics), 64, 32)?;
+                let graphics =
+                    std::rc::Rc::new(wm_sys::vk::QuadPipelines::new(std::rc::Rc::new(dev))?);
+                let output = wm_sys::vk::OutputTarget::new(graphics.clone(), 64, 32)?;
                 drop(output.export_dmabuf()?);
+                let mut canvas = wm_sys::vk::Canvas::new(graphics, 64, 32)?;
+                let mut paint = canvas.begin()?;
+                paint.fill(
+                    wm_sys::vk::Area {
+                        x: 0,
+                        y: 0,
+                        width: 64,
+                        height: 32,
+                    },
+                    [1.0, 0.0, 0.0, 1.0],
+                )?;
+                let fd = paint.submit()?;
+                poll.watch(fd.as_fd(), 1)?;
+                assert_eq!(poll.wait()?, 1);
+                assert!(
+                    canvas
+                        .dump()?
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .all(|p| *p == [0, 0, 255, 255])
+                );
+                poll.unwatch(fd.as_fd())?;
             }
             assert_eq!(
                 std::fs::read_dir("/proc/self/fd")?.count(),

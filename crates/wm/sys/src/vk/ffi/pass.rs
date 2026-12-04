@@ -68,3 +68,12 @@ layout! { FramebufferCreateInfo, 64, 8, tag 37;
     height: u32 = 52,
     layers: u32 = 56,
 }
+layout! { RenderPassBeginInfo, 64, 8, tag 43;
+    s_type: u32 = 0,
+    p_next: *const std::ffi::c_void = 8,
+    render_pass: Handle = 16,
+    framebuffer: Handle = 24,
+    render_area: Rect2D = 32,
+    clear_value_count: u32 = 48,
+    p_clear_values: *const std::ffi::c_void = 56,
+}
