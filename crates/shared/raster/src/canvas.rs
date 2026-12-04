@@ -85,12 +85,55 @@ impl<'a> Canvas<'a> {
             .clip
             .intersect(Rect::new(x, y, mask.width as u32, mask.height as u32));
         for dy in area.y..area.y + area.height as i32 {
-            for dx in area.x..area.x + area.width as i32 {
-                color.over(
-                    &mut self.pixels[dy as usize * self.stride + dx as usize],
-                    mask.pixels[(dy - y) as usize * mask.width + (dx - x) as usize],
-                );
+            let width = area.width as usize;
+            if width == 0 {
+                return;
+            }
+            let start = dy as usize * self.stride + area.x as usize;
+            let source = (dy - y) as usize * mask.width + (area.x - x) as usize;
+            let dst = &mut self.pixels[start..start + width];
+            let coverage = &mask.pixels[source..source + width];
+            for (dst, coverage) in dst.chunks_mut(32).zip(coverage.chunks(32)) {
+                if coverage == &[0; 32][..coverage.len()] {
+                    continue;
+                }
+                if coverage == &[255; 32][..coverage.len()] {
+                    blend_solid(dst, color);
+                } else {
+                    for (pixel, &alpha) in dst.iter_mut().zip(coverage) {
+                        if alpha != 0 {
+                            color.over(pixel, alpha);
+                        }
+                    }
+                }
             }
         }
+    }
+}
+
+// Each 16-bit lane holds one channel product. Bias and fold implement
+// round(product / 255) exactly without division.
+fn blend_solid(dst: &mut [u32], color: Color) {
+    let inverse = 255 - (color.0 >> 24);
+    if inverse == 0 {
+        dst.fill(color.0);
+        return;
+    }
+    const LANES: u32 = 0x00ff00ff;
+    let scale = |pair: u32| {
+        let product = (pair & LANES) * inverse + 0x00800080;
+        ((product + ((product >> 8) & LANES)) >> 8) & LANES
+    };
+    if color.0.to_be_bytes()[1..]
+        .iter()
+        .all(|&channel| u32::from(channel) <= 255 - inverse)
+    {
+        for pixel in dst {
+            *pixel = color.0 + (scale(*pixel) | (scale(*pixel >> 8) << 8));
+        }
+        return;
+    }
+    for pixel in dst {
+        color.over(pixel, 255);
     }
 }
