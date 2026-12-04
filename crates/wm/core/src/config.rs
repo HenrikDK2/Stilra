@@ -97,8 +97,21 @@ impl PassRule {
 pub struct Keys {
     overrides: BTreeMap<Combo, Option<Action>>,
     pub pass: Vec<PassRule>,
+    pass_modes: Vec<(Combo, bool)>,
 }
 impl Keys {
+    pub fn pass_mode(&self, combo: Combo) -> Option<bool> {
+        self.pass_modes
+            .binary_search_by_key(&combo, |&(key, _)| key)
+            .ok()
+            .map(|i| self.pass_modes[i].1)
+    }
+    fn index_pass_rules(&mut self) {
+        self.pass_modes = self.pass.iter().map(|r| (r.combo, r.exclusive)).collect();
+        self.pass_modes
+            .sort_unstable_by_key(|&(key, exclusive)| (key, !exclusive));
+        self.pass_modes.dedup_by_key(|r| r.0);
+    }
     pub fn action(&self, binding_mod: u32, combo: Combo) -> Option<Action> {
         self.overrides
             .get(&combo)
@@ -163,6 +176,7 @@ impl Config {
         }
         config.terminal.get_or_insert_with(|| "foot".into());
         config.launcher.get_or_insert_with(|| "lookapp".into());
+        config.keys.index_pass_rules();
         Ok(config)
     }
 }

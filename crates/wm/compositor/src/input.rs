@@ -185,15 +185,10 @@ impl State {
         }
     }
     fn pass_press(&mut self, time: u32, combo: Combo, bound: bool) -> bool {
-        let mut matched = false;
-        let mut exclusive = false;
-        for rule in &self.keys.pass {
-            if rule.combo == combo {
-                matched = true;
-                exclusive |= rule.exclusive;
-            }
-        }
-        if !matched || (bound && !exclusive) {
+        let Some(exclusive) = self.keys.pass_mode(combo) else {
+            return false;
+        };
+        if bound && !exclusive {
             return false;
         }
         self.serial = self.serial.wrapping_add(1);
