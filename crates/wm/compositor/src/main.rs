@@ -189,6 +189,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut starts = autostart::Autostart::new(&poll, scale)?;
     println!("{name}");
     io::stdout().flush()?;
+    let measure_compose = std::env::var_os("WM_BENCH_COMPOSE").is_some();
     let result = (|| -> Result<(), Box<dyn std::error::Error>> {
         starts.configure(&s)?;
         while !s.exit {
@@ -271,7 +272,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 n.draw(&mut s)?;
                 n.conn.flush()?;
             } else {
-                if s.compose() {
+                if backend::headless::compose(&mut s, measure_compose) {
                     s.seq += 1;
                     s.trace.push(trace::Event::Number("frame", s.seq))
                 }

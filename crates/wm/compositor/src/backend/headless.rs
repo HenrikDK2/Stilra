@@ -13,3 +13,15 @@ pub fn dump(path: &Path, w: i32, h: i32, pixels: &[u8]) -> io::Result<()> {
     out.flush()?;
     std::fs::rename(tmp, path)
 }
+
+pub fn compose(s: &mut crate::state::State, measure: bool) -> bool {
+    let start = measure.then(wm_sys::time::monotonic_ns);
+    let changed = s.compose();
+    if changed && let Some(start) = start {
+        s.trace.push(crate::trace::Event::Number(
+            "compose-ns",
+            wm_sys::time::monotonic_ns() - start,
+        ));
+    }
+    changed
+}

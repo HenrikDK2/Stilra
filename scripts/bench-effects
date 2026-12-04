@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""Measure a full-output redraw over wallpaper using a private headless wm."""
+import runpy
+import statistics
+import subprocess as sp
+import sys
+import threading
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+flow = runpy.run_path(str(Path(__file__).with_name("session-smoke")))
+def list_drain(stream):
+    for _ in stream:
+        pass
+
+for size in ("1920x1080","5120x1440"):
+    for mode in (["off"] if "--baseline" in sys.argv else ["animate"] if "--animate" in sys.argv else ["off","redraw"]):
+        enabled = mode != "off"
+        config = "window {\n opacity = 80%\n blur = 20\n}\n" if enabled else ""
+        with flow["session"]("--size",size,config=config,env={"WM_BENCH_SIZE":size,"WM_BENCH_COMPOSE":"1"}) as s:
+            binary = flow["BIN"]
+            ppm = s.path/"wall.ppm"
+            ppm.write_bytes(b"P6\n2 1\n255\n"+bytes([0,31,96,230,127,81]))
+            args = ["-i",str(ppm),"-m","stretch"]
+            if mode == "animate":
+                folder = s.path/"slides"
+                folder.mkdir()
+                ppm.rename(folder/"a.ppm")
+                (folder/"b.ppm").write_bytes(b"P6\n2 1\n255\n"+bytes([70,20,190,115,217,67]))
+                args = ["-i",str(folder),"-m","stretch","--order","sorted","--interval","100ms","--duration","1200ms","--transition","fade"]
+            wall = flow["wallpaper_flow"].launch(s,binary/"wallpaper",flow["line"],*args)
+            threading.Thread(target=lambda: list_drain(wall.stderr),daemon=True).start()
+            p=s.process([binary/"wm-bench","surface","gated"],stdin=sp.PIPE,stdout=sp.PIPE)
+            flow["line"](p.stdout,b"enter")
+            p.stdin.write(b"start\n")
+            p.stdin.flush()
+            flow["line"](p.stdout,b"512 frames")
+            rss=next(int(l.split()[1]) for l in Path(f"/proc/{s.wm.pid}/status").read_text().splitlines() if l.startswith("VmRSS:"))
+            events=s.finish()
+            times=[int(n)/1e6 for e,n in events if e=="compose-ns"]
+            if mode == "animate":
+                samples = []
+                blurred = False
+                for event, val in events:
+                    if event == "blur": blurred=True
+                    if event == "compose-ns":
+                        if blurred: samples.append(int(val)/1e6)
+                        blurred=False
+                times=samples
+            print(size,mode,"redraw p50/p95 ms",round(statistics.median(times[5:]),3),round(sorted(times[5:])[int(len(times[5:])*.95)],3),"RSS KiB",rss,"blur events",sum(e=="blur" for e,_ in events),flush=True)
