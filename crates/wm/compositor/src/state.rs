@@ -16,8 +16,8 @@ use wayland_protocols_wlr::layer_shell::v1::server::zwlr_layer_surface_v1::ZwlrL
 use wayland_server::{
     Resource,
     protocol::{
-        wl_buffer::WlBuffer, wl_callback::WlCallback, wl_keyboard::WlKeyboard, wl_output::WlOutput,
-        wl_pointer::WlPointer, wl_surface::WlSurface,
+        wl_buffer::WlBuffer, wl_callback::WlCallback, wl_output::WlOutput, wl_pointer::WlPointer,
+        wl_surface::WlSurface,
     },
 };
 use wm_core::{
@@ -31,6 +31,9 @@ pub struct Surface {
     pub obj: WlSurface,
     pub id: u32,
     pub xdg: Option<XdgSurface>,
+    pub app_id: Option<String>,
+    pub title: String,
+    pub pass_combos: Vec<wm_core::config::Combo>,
     pub top: Option<XdgToplevel>,
     pub layer: Option<ZwlrLayerSurfaceV1>,
     pub anchor: u32,
@@ -73,7 +76,7 @@ pub struct State {
     pub grab_serial: Option<u32>,
     pub serial: u32,
     pub next_id: u32,
-    pub keyboards: Vec<WlKeyboard>,
+    pub keyboards: Vec<crate::input::Keyboard>,
     pub pointers: Vec<WlPointer>,
     pub outputs: Vec<WlOutput>,
     pub focused: Option<WlSurface>,
@@ -81,7 +84,8 @@ pub struct State {
     pub keymap_size: u32,
     pub mods: [u32; 4],
     pub pressed: [bool; 768],
-    pub consumed: [bool; 768],
+    pub routes: [crate::input::KeyRoute; 768],
+    pub keys: wm_core::config::Keys,
     pub binding_mod: u32,
     pub exit: bool,
     pub seq: u64,
@@ -125,7 +129,8 @@ impl State {
             keymap_size: us.len() as u32 + 1,
             mods: [0; 4],
             pressed: [false; 768],
-            consumed: [false; 768],
+            routes: [crate::input::KeyRoute::Focus; 768],
+            keys: Default::default(),
             binding_mod,
             exit: false,
             seq: 0,
@@ -144,6 +149,9 @@ impl State {
             obj,
             id,
             xdg: None,
+            app_id: None,
+            title: String::new(),
+            pass_combos: Vec::new(),
             top: None,
             layer: None,
             anchor: 0,
@@ -181,7 +189,7 @@ impl State {
     }
     pub fn cleanup(&mut self) {
         self.clipboard_cleanup();
-        self.keyboards.retain(Resource::is_alive);
+        self.keyboards.retain(|k| k.object.is_alive());
         self.outputs.retain(Resource::is_alive);
         self.pointers.retain(Resource::is_alive);
         let mut changed = false;
@@ -198,6 +206,14 @@ impl State {
                         self.dirty.add(r)
                     }
                     changed = true;
+                    crate::input::release_window(
+                        &mut self.keyboards,
+                        s.id,
+                        &mut self.serial,
+                        self.mods,
+                        self.focused.as_ref(),
+                        &mut self.trace,
+                    );
                     s.mapped = false;
                 }
                 s.configured = None;
@@ -207,6 +223,9 @@ impl State {
                 s.pixels = Vec::new();
                 s.popup = None;
                 s.sub = None;
+                s.pass_combos.clear();
+                s.app_id = None;
+                s.title.clear();
                 s.top = None;
                 s.layer = None;
             }
@@ -373,6 +392,14 @@ impl State {
                 }
                 None => {
                     if s.mapped {
+                        crate::input::release_window(
+                            &mut self.keyboards,
+                            s.id,
+                            &mut self.serial,
+                            self.mods,
+                            self.focused.as_ref(),
+                            &mut self.trace,
+                        );
                         s.mapped = false;
                         s.pixels = Vec::new();
                         map_change = true;

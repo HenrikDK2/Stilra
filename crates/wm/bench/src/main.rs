@@ -126,12 +126,20 @@ fn keyboard(args: &[String], stream: bool) -> Result<()> {
     vk.keymap(1, file.as_fd(), KEYMAP.len() as u32);
     queue.roundtrip(&mut State)?;
     let send = |arg: &str| -> Result<()> {
-        let (key, mask) = combo(arg)?;
+        let (edge, combo_text) = arg.split_once(':').unwrap_or(("tap", arg));
+        if !matches!(edge, "tap" | "down" | "up") {
+            return Err("expected down: or up:".into());
+        }
+        let (key, mask) = combo(combo_text)?;
         vk.modifiers(mask, 0, 0, 0);
         let ns = monotonic_ns();
         let ms = (ns / 1_000_000) as u32;
-        vk.key(ms, key, 1);
-        vk.key(ms, key, 0);
+        if edge != "up" {
+            vk.key(ms, key, 1)
+        }
+        if edge != "down" {
+            vk.key(ms, key, 0)
+        }
         vk.modifiers(0, 0, 0, 0);
         conn.flush()?;
         println!("{ns}");
