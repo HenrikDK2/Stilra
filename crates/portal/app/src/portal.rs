@@ -55,8 +55,10 @@ pub fn serve() -> io::Result<()> {
         ],
     );
 
-    bus.call(request_name, Awaiting::NameRequest)?;
+    // The bus answers one connection's calls in order: the frontend owner is
+    // known before the name appears, so the first frontend call passes.
     Frontend::watch(&mut bus)?;
+    bus.call(request_name, Awaiting::NameRequest)?;
 
     let mut portal = Portal {
         bus,
