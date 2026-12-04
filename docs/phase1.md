@@ -9,7 +9,7 @@ Minimal tiling Wayland compositor. Deferred: panels, widgets, themes, animations
 - Border 2 px: distinct color when focused, dim otherwise.
 - Focus: nearest window in the arrow's direction, no wraparound.
 - Move: swap with that neighbor, focus follows the window.
-- Fullscreen: per-window toggle, covers output, no border, sets xdg_toplevel `fullscreen`.
+- Fullscreen: per-window toggle, covers output, no border, sets xdg_toplevel `fullscreen`. Directional focus and swap do nothing while fullscreen.
 - Ten workspaces, one visible. Keys 1-9 -> 1-9, key 0 -> 10. Send does not follow.
 - Launcher is external and needs `zwlr_layer_shell_v1` (keyboard-interactive overlay), which wm implements.
 

@@ -125,6 +125,10 @@ def layout():
         a, b, c = [s.client(i) for i in [31, 63, 95]]
         s.send("Super+Shift+1")
         s.pixels((0, 0, FOCUS), (4, 4, 95), (164, 4, 63), (164, 124, 31))
+        s.send("Super+f", "Super+Right", "Super+Shift+Right")
+        s.pixels((0,0,95),(319,239,95))
+        s.send("Super+f")
+        s.pixels((0,0,FOCUS),(4,4,95))
         for key, x, y in [
             ("Left", 0, 0),
             ("Right", 160, 0),

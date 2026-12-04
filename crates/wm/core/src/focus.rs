@@ -136,6 +136,9 @@ impl Desktop {
     }
     pub fn navigate(&mut self, d: Direction, swap: bool) {
         let s = &mut self.spaces[self.active];
+        if s.windows.get(s.index).is_some_and(|w| w.fullscreen) {
+            return;
+        }
         let n = s.windows.len();
         let Some(origin) = s.windows.get(s.index).map(|w| w.rect) else {
             return;
