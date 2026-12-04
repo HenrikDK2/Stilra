@@ -7,9 +7,12 @@ from statistics import median
 
 FRAME_NS = 1e9 / 120
 STALL_NS = 50_000_000
+STOCK_DRAG = "Output-sized stock drag"
+# Loaded baseline in cde3900, 1000 motions at 5120x1440.
+STOCK_DRAG_BASELINE_P99_NS = 16_722_576
 FRAME_ROWS = {"Client commit/frame", "Workspace switch", "Window map", "Window unmap",
               "Focus change", "Layout change", "Float drag", "Float resize",
-              "Float drag over tile", "Float resize at visible edge", "Wallpaper transition frame"}
+              STOCK_DRAG, "Float drag over tile", "Float resize at visible edge", "Wallpaper transition frame"}
 CONTINUOUS = {"Idle wakeups", "PSS", "CPU under 120 Hz client"}
 
 
@@ -31,7 +34,8 @@ def generate(data, usage, label, source):
             raise ValueError(f"duplicate or empty run: {row}")
         runs[row["run"]] = row
     expected = {(op, size, mode) for op in usage for size in ("1920x1080", "5120x1440")
-                for mode in ("on", "off")}
+                for mode in ("on", "off") if op != STOCK_DRAG}
+    expected.add((STOCK_DRAG, "5120x1440", "off"))
     if groups.keys() != expected:
         raise ValueError(f"incomplete matrix: {groups.keys() ^ expected}")
     rows = []
@@ -44,6 +48,8 @@ def generate(data, usage, label, source):
         flags = []
         if op in FRAME_ROWS and p99 > FRAME_NS:
             flags.append("120 Hz miss")
+        elif op == STOCK_DRAG and STOCK_DRAG_BASELINE_P99_NS > FRAME_NS:
+            flags.append("120 Hz miss (loaded baseline)")
         if op not in CONTINUOUS and p99 > STALL_NS:
             flags.append("stall")
         priority = 0 if flags else 1
@@ -69,6 +75,9 @@ def generate(data, usage, label, source):
              "", "Frame-budget and stall overrides lead. Within each group, sort by p50 × frequency. "
              "Stall threshold 50 ms. Switches and PSS have separate units and follow timed costs. "
              "Configurations are alternatives. Latency spans overlap.", "",
+             f"The stock drag keeps its loaded-baseline override (p99 "
+             f"{STOCK_DRAG_BASELINE_P99_NS / 1e6:.3f} ms, cde3900) when fresh runs meet the budget. "
+             "The row's costs come from the fresh runs.", "",
              "| Operation · output · effects | Cost p50 | p95 | p99 | Frequency/h | Weighted impact | Override flag | Owner module | p99 spread |",
              "| --- | ---: | ---: | ---: | ---: | ---: | --- | --- | ---: |"]
     return "\n".join(lines + ["| " + " | ".join(cells) + " |" for _, _, cells in sorted(rows)]) + "\n"
