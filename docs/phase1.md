@@ -199,7 +199,7 @@ Headless `--hdr on` converts damaged spans after 8-bit SDR composition to 10-bit
 
 ## Performance rules
 
-- One thread, one epoll loop. Zero idle wakeups. Compose damage immediately. Pace visible frame callbacks with a one-shot headless timer (`--refresh Hz`, default 120), or a host frame callback when nested.
+- One thread, one epoll loop (pixel worker pool: `docs/decisions/0002-pixel-worker-threads.md`). Zero idle wakeups. Compose damage immediately. Pace visible frame callbacks with a one-shot headless timer (`--refresh Hz`, default 120), or a host frame callback when nested.
 - Compose only on damage, only the damaged region.
 - Key and commit paths: no blocking I/O, allocation or logging after startup. Generated Wayland events may allocate owned protocol arrays. Resizing a committed image may allocate its shadow. Spawn may block only for `fork`/`exec`.
 - Tracing: preallocated buffer, one branch when disabled.
