@@ -6,16 +6,18 @@ pub const TOKEN: u64 = 11;
 type Start = (String, Vec<String>);
 
 pub struct Autostart {
+    scale: u32,
     timer: Timer,
     attempted: BTreeSet<Start>,
     pending: Vec<(Instant, Start)>,
 }
 
 impl Autostart {
-    pub fn new(poll: &Poll) -> io::Result<Self> {
+    pub fn new(poll: &Poll, scale: u32) -> io::Result<Self> {
         let timer = Timer::new()?;
         poll.watch(timer.as_fd(), TOKEN)?;
         Ok(Self {
+            scale,
             timer,
             attempted: Default::default(),
             pending: Vec::new(),
@@ -33,7 +35,7 @@ impl Autostart {
                     .pending
                     .iter()
                     .find(|(_, old)| *old == key)
-                    .map_or(now + app.delay, |(time, _)| *time);
+                    .map_or(now + app.delay / self.scale, |(time, _)| *time);
                 pending.push((deadline, key));
             }
         }

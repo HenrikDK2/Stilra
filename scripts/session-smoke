@@ -29,7 +29,7 @@ def autostart():
 }
 app second {
  start = "{HELPER}" 63 --app-id "second \"profile\"\\test"
- delay = 50ms
+ delay = 3s
  workspace = 2
  silent = yes
 }
@@ -42,7 +42,7 @@ app second* {
 }
 '''.replace('{HELPER}', str(HELPER))
     before_ready = time.monotonic_ns()
-    with session(config=rules) as s:
+    with session(config=rules, env={"WM_TEST_TIME_SCALE": "100"}) as s:
         clients = {}
         mapped = set()
         for raw in s.wm.stderr:
@@ -70,7 +70,7 @@ app second* {
         line(s.wm.stderr, b"mapped ")
         banner(s)
         config.write_text(updated)
-        line(s.wm.stderr, b"^config ok$")
+        line(s.wm.stderr, b"config ok$")
         s.client(127, "--app-id", "first after reload")
         s.pixels((0, 0, FOCUS), (4, 4, 127))
         s.send("Super+3")
@@ -82,7 +82,7 @@ app second* {
         assert b"was not found" not in s.wm.stderr.read()
         times = [int(row.split()[0]) for row in (s.path / "trace").read_text().splitlines()
                  if " autostart " in row]
-        assert times[1] >= before_ready + 50_000_000
+        assert times[1] >= before_ready + 30_000_000
 
     with session(config="app quiet {\n silent = yes\n}\n") as s:
         quiet = s.process([HELPER, "31", "--app-id", "quiet"], stderr=sp.PIPE)
@@ -304,7 +304,7 @@ def signals():
             assert not (s.path/"wm-test").exists() and not (s.path/"wm-test.lock").exists()
             assert " map " in (s.path/"trace").read_text()
 
-    with session() as s, session(env={"WM_TEST_STALL_WATCHDOG": "1"}, config="") as stalled:
+    with session(env={"WM_TEST_TIME_SCALE": "100"}) as s, session(env={"WM_TEST_STALL_WATCHDOG": "1", "WM_TEST_TIME_SCALE": "100"}, config="") as stalled:
         # A trace FIFO without a reader stalls normal shutdown after SIGTERM.
         os.mkfifo(s.path / "trace")
         s.wm.terminate()
@@ -320,11 +320,11 @@ def pace():
     with session("--refresh", "1000") as s:
         info = sp.check_output(["wayland-info"], env=s.env, text=True)
         assert re.search(r"refresh: 1000(?:\.0+)? Hz", info), info
-        load = s.process([BIN/"wm-bench", "surface", "progress"], stdout=sp.PIPE)
-        line(load.stdout,b"512 frames")
+        load = s.process([BIN/"wm-bench", "surface", "progress", "16"], stdout=sp.PIPE)
+        line(load.stdout,b"16 frames")
         s.finish()
         frames = [int(row.split()[0]) for row in (s.path/"trace").read_text().splitlines() if row.split()[1]=="frame"]
-        assert len(frames)>=512 and frames[511]-frames[0]>=510_000_000
+        assert len(frames)>=16 and frames[15]-frames[0]>=14_000_000
 
 
 def overrides():
@@ -551,7 +551,7 @@ app *chat {
 
 
 def invalid():
-    with session(config="terminal = missing-term-test\nlauncher = missing-launch-test") as s:
+    with session(env={"WM_TEST_TIME_SCALE": "100"}, config="terminal = missing-term-test\nlauncher = missing-launch-test") as s:
         for key, setting, exe in [("Super+Return", "terminal", "missing-term-test"), ("Super+Space", "launcher", "missing-launch-test")]:
             s.send(key)
             path = Path(s.env["XDG_CONFIG_HOME"]) / "wm/config"

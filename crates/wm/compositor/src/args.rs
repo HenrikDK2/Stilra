@@ -20,6 +20,29 @@ pub struct Options {
     pub check: bool,
 }
 
+pub fn stall_watchdog(backend: &str, scale: u32) -> Option<wm_sys::event::StallWatchdog> {
+    let micros = match backend {
+        "kms" => 10_000_000,
+        "headless" if std::env::var_os("WM_TEST_STALL_WATCHDOG").is_some() => 1_000_000,
+        _ => return None,
+    };
+    Some(wm_sys::event::StallWatchdog::start(micros / scale))
+}
+
+pub fn time_scale(backend: &str) -> Result<u32, Box<dyn std::error::Error>> {
+    if backend != "headless" {
+        return Ok(1);
+    }
+    let Some(value) = std::env::var_os("WM_TEST_TIME_SCALE") else {
+        return Ok(1);
+    };
+    Ok(value
+        .to_str()
+        .and_then(|s| s.parse::<std::num::NonZeroU32>().ok())
+        .ok_or("WM_TEST_TIME_SCALE must be a positive integer")?
+        .get())
+}
+
 pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
     let mut trace_events = 1 << 18;
     let mut xkeys = xwayland::Keys::default();

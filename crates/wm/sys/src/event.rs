@@ -118,6 +118,9 @@ pub struct Signals {
 }
 impl Signals {
     pub fn new() -> io::Result<Self> {
+        Self::with_shutdown_deadline(std::time::Duration::from_secs(2))
+    }
+    pub fn with_shutdown_deadline(deadline: std::time::Duration) -> io::Result<Self> {
         let mut set = SignalSet::default();
         let mut old = SignalSet::default();
         let mut terminating = SignalSet::default();
@@ -163,7 +166,7 @@ impl Signals {
                 let received = unsafe { sigwait(&terminating, &mut signal) } == 0;
                 TERMINATING.store(true, Ordering::Release);
                 if received && notify.write_all(&1u64.to_ne_bytes()).is_ok() {
-                    std::thread::sleep(std::time::Duration::from_secs(2));
+                    std::thread::sleep(deadline);
                 }
                 crate::device::vt::emergency_restore();
                 // Console entry may have completed an ioctl during the first restore.

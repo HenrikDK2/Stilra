@@ -72,7 +72,7 @@ pub fn saved(
     name: &str,
 ) -> io::Result<()> {
     if watch.changed()? {
-        let status = match read_config(path, s.binding_mod, true) {
+        let (status, message) = match read_config(path, s.binding_mod, true) {
             Ok(mut c) => {
                 let args = c.wallpaper.take();
                 let (term, launch) = commands(&c);
@@ -82,16 +82,17 @@ pub fn saved(
                 s.show_errors(&[])?;
                 starts.configure(s)?;
                 s.configure_wallpaper(args);
-                "ok"
+                ("ok", "config ok\n")
             }
             Err(errors) => {
                 eprintln!("{}", errors.join("\n"));
                 s.show_errors(&errors)?;
-                "error"
+                ("error", "config error\n")
             }
         };
         s.trace.push(crate::trace::Event::Config(status));
-        eprintln!("config {status}");
+        // Child processes share stderr. Emit the complete record in one write.
+        eprint!("{message}");
     }
     Ok(())
 }
@@ -178,6 +179,7 @@ pub fn commands(
 }
 
 pub struct Notice {
+    pub duration_ns: u64,
     timer: wm_sys::event::Timer,
     programs: [String; 2],
     path: String,
@@ -186,6 +188,7 @@ pub struct Notice {
 impl Notice {
     pub fn new() -> io::Result<Self> {
         Ok(Self {
+            duration_ns: 3_000_000_000,
             timer: wm_sys::event::Timer::new()?,
             programs: Default::default(),
             path: String::new(),
@@ -246,7 +249,7 @@ impl State {
     }
     pub fn show_notice(&mut self, message: &str) {
         eprintln!("{message}");
-        if let Err(e) = self.notice.timer.set(3_000_000_000) {
+        if let Err(e) = self.notice.timer.set(self.notice.duration_ns.max(1)) {
             eprintln!("shortcut notice timer: {e}");
             return;
         }
