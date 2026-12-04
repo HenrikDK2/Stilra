@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gate readability regressions by file and rule. Use --fix to separate packed items."""
+"""Gate readability regressions by file and rule. Use --fix to insert missing blank lines."""
 
 import argparse
 import ast
@@ -11,8 +11,10 @@ import subprocess
 import sys
 
 from quality_sources import source_files
+from quality_spacing import python_spacing, rust_spacing
 
 BASELINE = Path("scripts/quality-baseline")
+BLANK_LINE_RULES = {"packed-items", "body-spacing"}
 ITEM = re.compile(
     r"(?:pub(?:\([^)]*\))?\s+)?(?:async\s+|unsafe\s+|const\s+|extern\s+)*"
     r"(?:fn|struct|enum|trait|impl|mod|type|use|const|static|union|macro_rules)\b|#\[|///"
@@ -33,9 +35,11 @@ def rust_issues(source):
     previous = ""
     macro_depth = 0
     source_lines = source.splitlines()
+
     for number, line in enumerate(masked.splitlines(), 1):
         content = line.lstrip()
         item_line = source_lines[number - 1] if not content else line
+
         if previous in {"}", "};"} and ITEM.match(item_line):
             yield "packed-items", number
         elif previous == "    }" and item_line.startswith("    ") and ITEM.match(item_line[4:]):
@@ -43,14 +47,21 @@ def rust_issues(source):
 
         if statement_count(content) >= 2:
             yield "multi-statement", number
+
         declaration = re.search(r"\bmacro_rules!\s*\w+\s*([({\[])", content)
+
         if declaration or macro_depth:
             body = content[declaration.start(1) :] if declaration else content
             macro_depth += sum(body.count(char) for char in "({[")
             macro_depth -= sum(body.count(char) for char in ")}]")
+
             if (declaration and macro_depth == 0) or "=>{" in body:
                 yield "unformatted-macro", number
+
         previous = line.rstrip()
+
+    for number in rust_spacing(source, masked):
+        yield "body-spacing", number
 
     yield from api_names(masked)
 
@@ -59,8 +70,10 @@ def statement_count(line):
     """Ignore array lengths and repeats, including nested array types."""
     if line.count(";") < 2:
         return line.count(";")
+
     brackets = 0
     statements = 0
+
     for char in line:
         if char == "[":
             brackets += 1
@@ -68,6 +81,7 @@ def statement_count(line):
             brackets = max(0, brackets - 1)
         elif char == ";" and brackets == 0:
             statements += 1
+
     return statements
 
 
@@ -77,11 +91,14 @@ def api_names(masked):
         closing = ")" if opening == "(" else "}"
         depth = 1
         end = item.end()
+
         while end < len(masked) and depth:
             char = masked[end]
             depth += (char == opening) - (char == closing)
             end += 1
+
         parameters = masked[item.end() : end]
+
         for name in API_NAME.finditer(parameters):
             if name[1] not in ALLOWED_NAMES:
                 yield "single-letter-api", masked.count("\n", 0, item.end() + name.start(1)) + 1
@@ -89,22 +106,30 @@ def api_names(masked):
 
 def python_issues(source):
     lines = source.splitlines()
+
     for node in ast.walk(ast.parse(source)):
         for _, siblings in ast.iter_fields(node):
             if not isinstance(siblings, list):
                 continue
+
             for index, item in enumerate(siblings):
                 if not isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                     continue
+
                 first = min([item.lineno, *(entry.lineno for entry in item.decorator_list)])
+
                 if (index or item.col_offset == 0) and first > 1 and lines[first - 2].strip():
                     yield "packed-items", first
+
+    for number in python_spacing(source):
+        yield "body-spacing", number
 
 
 def python_statements(paths):
     """Count even legacy violations ignored by the normal Ruff check."""
     files = [str(path) for path in paths if path.suffix != ".rs"]
     found = defaultdict(list)
+
     if files:
         output = subprocess.check_output(
             [
@@ -120,38 +145,46 @@ def python_statements(paths):
             ],
             text=True,
         )
+
         for issue in json.loads(output):
             path = Path(issue["filename"]).relative_to(Path.cwd())
             found[path].append(("multi-statement", issue["location"]["row"]))
+
     return found
 
 
 def inspect(path, fix):
     with path.open(newline="") as stream:
         source = stream.read()
+
     scan = rust_issues if path.suffix == ".rs" else python_issues
     issues = list(scan(source))
     lines = source.splitlines(keepends=True)
+
     for number, line in enumerate(lines, 1):
         if len(line.rstrip("\r\n")) > 100:
             issues.append(("long-line", number))
 
-    if fix:
-        for rule, number in sorted(issues, reverse=True):
-            if rule == "packed-items":
-                newline = "\r\n" if lines[number - 1].endswith("\r\n") else "\n"
-                lines.insert(number - 1, newline)
-        if any(rule == "packed-items" for rule, _ in issues):
-            path.write_bytes("".join(lines).encode())
-            return inspect(path, False)
+    gaps = {number for rule, number in issues if rule in BLANK_LINE_RULES}
+
+    if fix and gaps:
+        for number in sorted(gaps, reverse=True):
+            newline = "\r\n" if lines[number - 1].endswith("\r\n") else "\n"
+            lines.insert(number - 1, newline)
+
+        path.write_bytes("".join(lines).encode())
+        return inspect(path, False)
+
     return issues
 
 
 def read_baseline():
     limits = {}
+
     for line in BASELINE.read_text().splitlines():
         count, rule, path = line.split(maxsplit=2)
         limits[path, rule] = int(count)
+
     return limits
 
 
@@ -171,6 +204,7 @@ def main():
     counts = Counter()
     locations = defaultdict(list)
     paths = list(source_files())
+
     for path in paths:
         for rule, number in sorted(inspect(path, args.fix)):
             key = str(path), rule
@@ -186,17 +220,23 @@ def main():
     if args.baseline:
         write_baseline(counts)
         return 0
+
     limits = read_baseline()
+
     if args.update:
         write_baseline(
             {key: min(count, limits[key]) for key, count in counts.items() if key in limits}
         )
+
     failed = False
+
     for (path, rule), count in sorted(counts.items()):
         cap = limits.get((path, rule), 0)
+
         if count > cap:
             print(f"{path}: {rule} {count} > {cap} (lines {', '.join(locations[path, rule])})")
             failed = True
+
     return int(failed)
 
 

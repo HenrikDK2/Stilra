@@ -70,6 +70,8 @@ Prefix `nix develop -c`.
 - Search narrow. Read relevant parts first. Expand for dependencies, constraints, failures.
 - Files over 150 lines: `just outline`, then `just show` or `sed -n 'A,Bp'`. No whole-file `cat`, no ranges summing to whole file. Docs: only sections task names (`just section`).
 - No re-reads. After edit or rebase: `git diff` the file.
+- Read-only command with unchanged state: never rerun. Images: view once per change, ≤1000 px wide.
+- Patches: Edit tool. No heredoc rewrite scripts; never repeat a failed patch unchanged.
 - Long output: redirect to `/tmp/<name>.log`, print tail or `grep`. Batch independent commands in one call.
 - Long job: `cmd >/tmp/x.log 2>&1; echo EXIT=$? >>/tmp/x.log`; wait with long yield (60 s); no status-only calls; read log once after exit with `rg 'EXIT|error|FAILED|panicked'`.
 - AGENTS.md already in context: never cat it.
