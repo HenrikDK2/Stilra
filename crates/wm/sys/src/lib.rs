@@ -1,0 +1,9 @@
+#[cfg(not(all(
+    target_os = "linux",
+    target_arch = "x86_64",
+    target_pointer_width = "64"
+)))]
+compile_error!("wm-sys implements the Linux x86_64 LP64 ABI");
+pub mod event;
+pub mod memory;
+pub mod time;

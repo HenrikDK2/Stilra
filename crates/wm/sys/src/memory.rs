@@ -1,0 +1,118 @@
+use std::{
+    ffi::c_void,
+    fs::File,
+    io,
+    os::fd::{AsFd, AsRawFd, FromRawFd},
+};
+unsafe extern "C" {
+    fn memfd_create(name: *const i8, flags: u32) -> i32;
+    fn mmap(
+        addr: *mut c_void,
+        len: usize,
+        prot: i32,
+        flags: i32,
+        fd: i32,
+        offset: i64,
+    ) -> *mut c_void;
+    fn munmap(addr: *mut c_void, len: usize) -> i32;
+    fn process_vm_readv(
+        pid: i32,
+        local: *const IoVec,
+        n: usize,
+        remote: *const IoVec,
+        m: usize,
+        flags: usize,
+    ) -> isize;
+}
+#[repr(C)]
+#[derive(Copy, Clone, Default)]
+struct IoVec {
+    ptr: *mut c_void,
+    len: usize,
+}
+pub fn anonymous_file() -> io::Result<File> {
+    // SAFETY: name is NUL terminated; successful call returns a fresh fd.
+    unsafe {
+        let fd = memfd_create(c"wm".as_ptr(), 1);
+        if fd < 0 {
+            Err(io::Error::last_os_error())
+        } else {
+            Ok(File::from_raw_fd(fd))
+        }
+    }
+}
+/// A read-only mapping. Never expose references into client-writable memory.
+pub struct Mapping {
+    base: usize,
+    len: usize,
+}
+impl Mapping {
+    pub fn new(fd: impl AsFd, len: usize) -> io::Result<Self> {
+        // SAFETY: kernel chooses address, verifies fd and length. No Rust references are formed.
+        let ptr = unsafe { mmap(std::ptr::null_mut(), len, 1, 1, fd.as_fd().as_raw_fd(), 0) };
+        if ptr as isize == -1 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(Self {
+            base: ptr as usize,
+            len,
+        })
+    }
+    /// Kernel-mediated copy also handles pools truncated by another process without SIGBUS.
+    pub fn copy_rows(
+        &self,
+        offset: usize,
+        src_stride: usize,
+        dst: &mut [u8],
+        dst_stride: usize,
+        width: usize,
+        rows: usize,
+    ) -> bool {
+        if rows == 0 || width == 0 {
+            return true;
+        }
+        let span = |stride: usize| (rows - 1).checked_mul(stride)?.checked_add(width);
+        if span(src_stride)
+            .and_then(|n| offset.checked_add(n))
+            .is_none_or(|n| n > self.len)
+            || span(dst_stride).is_none_or(|n| n > dst.len())
+        {
+            return false;
+        }
+        let mut local = [IoVec::default(); 32];
+        let mut remote = local;
+        let pid = std::process::id() as i32;
+        for first in (0..rows).step_by(local.len()) {
+            let count = local.len().min(rows - first);
+            for j in 0..count {
+                local[j] = IoVec {
+                    ptr: dst
+                        .as_mut_ptr()
+                        .wrapping_add((first + j) * dst_stride)
+                        .cast(),
+                    len: width,
+                };
+                remote[j] = IoVec {
+                    ptr: (self.base + offset + (first + j) * src_stride) as *mut _,
+                    len: width,
+                };
+            }
+            // SAFETY: checked spans cover all iovecs. Only the kernel accesses the foreign bytes.
+            // dst remains exclusively borrowed and both arrays live until the call returns.
+            let copied =
+                unsafe { process_vm_readv(pid, local.as_ptr(), count, remote.as_ptr(), count, 0) };
+            if copied < 0 || Some(copied as usize) != width.checked_mul(count) {
+                return false;
+            }
+        }
+        true
+    }
+}
+impl Drop for Mapping {
+    fn drop(&mut self) {
+        // SAFETY: this object uniquely owns this entire mmap range.
+        unsafe {
+            munmap(self.base as *mut _, self.len);
+        }
+    }
+}

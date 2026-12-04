@@ -1,0 +1,7 @@
+[package]
+name = "wm-sys"
+version.workspace = true
+edition.workspace = true
+
+[lints.rust]
+unsafe_code = "allow"
