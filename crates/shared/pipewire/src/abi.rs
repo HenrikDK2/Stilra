@@ -1,6 +1,7 @@
 //! Shared-memory ABI pinned to PipeWire 1.6.11.
 //!
-//! Source: nixpkgs `pipewire.src`, tag `refs/tags/1.6.11`
+//! Source: nixpkgs `pipewire.src`, tag `refs/tags/1.6.11`, tag commit
+//! `4287f31510771fc999f8a58a024c81ca10b8d55f`
 //! (`https://gitlab.freedesktop.org/pipewire/pipewire`, tarball hash
 //! `sha256-QNEU3nPvn//TOoN984TlH6zT59HYTS4UDyzZW9/SgCQ=`). Offsets were
 //! taken with `offsetof`/`sizeof` on x86_64 (LP64) against:
@@ -13,7 +14,12 @@
 //! `pw_node_activation` is private (not in installed headers). Re-check
 //! every value here after each nixpkgs PipeWire bump.
 
-/// `PW_VERSION_NODE_ACTIVATION`: written to and expected in
+/// PipeWire release this ABI is pinned to; Core Info `version` must
+/// equal it exactly.
+pub const PIPEWIRE_VERSION: &str = "1.6.11";
+
+/// `PW_VERSION_NODE_ACTIVATION` (`src/pipewire/private.h` at the pinned
+/// commit): written to and expected in
 /// `client_version` / `server_version`.
 pub const NODE_ACTIVATION_VERSION: u32 = 1;
 
