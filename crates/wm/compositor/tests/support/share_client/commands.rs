@@ -89,6 +89,7 @@ impl Driver {
                     .destroy();
                 self.acknowledge()
             }
+            ["await-consent"] => self.await_consent(),
             ["consent", answer] => self.consent(answer),
             ["picker"] => self.picker(),
             ["unpicker"] => {
@@ -101,6 +102,15 @@ impl Driver {
             }
             _ => Ok(format!("error {}", words.first().unwrap_or(&""))),
         }
+    }
+
+    /// Block until a consent dialog is open, for clients that ask while starting up.
+    fn await_consent(&mut self) -> Outcome<String> {
+        while self.state.consents.is_empty() {
+            self.queue.blocking_dispatch(&mut self.state)?;
+        }
+
+        Ok("ok".to_owned())
     }
 
     /// Answer the oldest open consent dialog: once, session, always or deny.

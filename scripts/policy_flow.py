@@ -7,6 +7,7 @@ import subprocess as sp
 import tempfile
 from pathlib import Path
 
+from capture_window_flow import SharedWindow
 from flow_session import HELPER, line, session
 from share_portal import portal_session
 
@@ -295,3 +296,30 @@ def policy_cancelled():
         # The second poll's roundtrip delivers events sent during the first.
         assert "consent-cancelled" in portal.poll() + portal.poll()
         s.finish()
+
+
+def policy_window():
+    """A toplevel source asks as a window after the list; deny stops its session."""
+    with portal_session(env=ASK) as (s, portal):
+        portal.ok("ready")
+        SharedWindow(s, 60)
+        out = s.path / "captured"
+        args = [HELPER, "capture-window", str(out), "shared"]
+        capture = s.process(args, stdin=sp.PIPE, stderr=sp.PIPE)
+
+        # The client binds the toplevel list first: one dialog for it, one for the session.
+        portal.ok("await-consent")
+        assert consents(portal) == [TOPLEVELS]
+        portal.ok("consent once")
+        line(capture.stderr, b"capture ready")
+        capture.stdin.write(b"f\n")
+        capture.stdin.flush()
+        line(capture.stderr, b"capture requested")
+
+        asked = consents(portal)
+        assert len(asked) == 1 and asked[0].startswith(TOPLEVELS), asked
+        portal.ok("consent deny")
+        line(capture.stderr, b"capture failed")
+        trace = s.finish()
+
+    assert ["capture-stop", "id=1", "reason=denied"] in capture_rows(trace), trace

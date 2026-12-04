@@ -94,6 +94,7 @@ from policy_flow import (
     policy_portal_lost,
     policy_saved,
     policy_session,
+    policy_window,
     policy_wlr,
 )
 from share_flow import (
@@ -183,6 +184,7 @@ if __name__ == "__main__":
             policy_portal_lost,
             policy_saved,
             policy_session,
+            policy_window,
             policy_wlr,
             popup,
             reopen,
