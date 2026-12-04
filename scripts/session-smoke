@@ -129,6 +129,77 @@ def session(*extra, env=None, config=None):
         yield Session(Path(directory), stack, extra,env,config)
 
 
+def autostart():
+    rules = r'''app first {
+ start = "{HELPER}" 31 --app-id "first #profile"
+}
+app second {
+ start = "{HELPER}" 63 --app-id "second \"profile\"\\test"
+ delay = 50ms
+ workspace = 2
+ silent = yes
+}
+app first* {
+ workspace = 3
+}
+app second* {
+ workspace = 2
+ silent = yes
+}
+'''.replace('{HELPER}', str(HELPER))
+    before_ready = time.monotonic_ns()
+    with session(config=rules) as s:
+        clients = {}
+        mapped = set()
+        for raw in s.wm.stderr:
+            words = raw.decode().strip().split(" ", 2)
+            if words[0] == "app":
+                clients[words[2]] = words[1]
+            elif words[0] == "mapped":
+                mapped.add(words[1])
+            if len(mapped) == 2:
+                break
+        first, second = clients["first #profile"], clients['second "profile"\\test']
+        s.pixels((0, 0, FOCUS), (4, 4, 31))
+        s.send("Super+1")
+        s.pixels((4, 4, BG))
+        s.send("Super+2")
+        s.pixels((4, 4, 63))
+        s.client(95, "--app-id", "first manual")
+        s.pixels((0, 0, FOCUS), (4, 4, 95))
+        config = s.path / "config/wm/config"
+        extra = f'app third {{\n start = "{HELPER}" 111 --app-id third\n}}\n'
+        missing = 'app missing {\n start = /missing/wm-autostart-test\n}\n'
+        updated = rules.replace("workspace = 3", "workspace = 4") + extra + missing
+        config.write_text(updated)
+        line(s.wm.stderr, b"'/missing/wm-autostart-test' was not found")
+        line(s.wm.stderr, b"mapped ")
+        banner(s)
+        config.write_text(updated)
+        line(s.wm.stderr, b"^config ok$")
+        s.client(127, "--app-id", "first after reload")
+        s.pixels((0, 0, FOCUS), (4, 4, 127))
+        s.send("Super+3")
+        s.pixels((4, 4, 111))
+        trace = s.finish()
+        starts = [pid for event, pid in trace if event == "autostart"]
+        assert len(starts) == 3 and starts[:2] == [first, second], starts
+        assert trace.count(["config", "ok"]) == 2
+        assert b"was not found" not in s.wm.stderr.read()
+        times = [int(row.split()[0]) for row in (s.path / "trace").read_text().splitlines()
+                 if " autostart " in row]
+        assert times[1] >= before_ready + 50_000_000
+
+    with session(config="app quiet {\n silent = yes\n}\n") as s:
+        quiet = s.process([HELPER, "31", "--app-id", "quiet"], stderr=sp.PIPE)
+        line(quiet.stderr, b"mapped ")
+        s.pixels((0, 0, DIM), (4, 4, 31))
+        s.send("Super+Right")
+        line(quiet.stderr, b"entered")
+        s.pixels((0, 0, FOCUS))
+        s.finish()
+
+
 def layout():
     with session("--launcher", f"{HELPER} 255") as s:
         a, b, c = [s.client(i) for i in [31, 63, 95]]
@@ -751,6 +822,6 @@ if __name__ == "__main__":
 
     signal.signal(signal.SIGALRM, timeout)
     signal.alarm(12)
-    {"wallpaper-slideshow": lambda: wallpaper_flow.slideshow(session,BIN/"wallpaper",line), "wallpaper": lambda: wallpaper_flow.wallpaper(session,BIN/"wallpaper",line), "wallpaper-formats": lambda: wallpaper_flow.formats(session,BIN/"wallpaper",line), "global-keys":global_keys,"clipboard":clipboard,"popup":popup,"subsurface":subsurface,"bench":bench,"overrides":overrides,"neighbors":neighbors,"nested":nested,"pace":pace,"signals":signals,"reopen": reopen,"layout": layout, "terminals": terminals, "layouts": layouts, "invalid": invalid}[
+    {"autostart":autostart,"wallpaper-slideshow": lambda: wallpaper_flow.slideshow(session,BIN/"wallpaper",line), "wallpaper": lambda: wallpaper_flow.wallpaper(session,BIN/"wallpaper",line), "wallpaper-formats": lambda: wallpaper_flow.formats(session,BIN/"wallpaper",line), "global-keys":global_keys,"clipboard":clipboard,"popup":popup,"subsurface":subsurface,"bench":bench,"overrides":overrides,"neighbors":neighbors,"nested":nested,"pace":pace,"signals":signals,"reopen": reopen,"layout": layout, "terminals": terminals, "layouts": layouts, "invalid": invalid}[
         sys.argv[2]
     ]()

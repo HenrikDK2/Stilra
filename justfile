@@ -36,7 +36,7 @@ smoke:
     set -eu
     cargo build --locked -p wm -p wm-bench -p wallpaper --bins --example flow-client
     pids=()
-    for flow in layout terminals layouts invalid reopen signals pace nested neighbors overrides bench subsurface popup clipboard global-keys wallpaper wallpaper-formats wallpaper-slideshow; do
+    for flow in layout terminals layouts invalid reopen signals pace nested neighbors overrides bench subsurface popup clipboard global-keys wallpaper wallpaper-formats wallpaper-slideshow autostart; do
         ./scripts/session-smoke "${CARGO_TARGET_DIR:-target}/debug" "$flow" &
         pids+=("$!")
     done

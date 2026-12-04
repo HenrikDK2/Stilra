@@ -24,7 +24,8 @@ impl Programs {
     }
     pub fn configure(&mut self, terminal: &str, launcher: &str, socket: &str) {
         let command = |spec: &str| {
-            let mut args = spec.split_whitespace();
+            let words = wm_core::config::command_words(spec).ok()?;
+            let mut args = words.iter();
             let exe = args.next()?;
             // Resolve once: an absent launcher must never incur a fork or PATH search on a shortcut.
             let executable = if exe.contains('/') {
@@ -37,17 +38,33 @@ impl Programs {
                             .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
                     })?
             };
-            let mut cmd = Command::new(executable);
-            cmd.args(args)
-                .env("WAYLAND_DISPLAY", socket)
-                .env_remove("WAYLAND_SOCKET")
-                .stdin(Stdio::null())
-                .stdout(Stdio::null());
-            self.signals.restore_in_child(&mut cmd);
+            let cmd = Self::command(&self.signals, executable, args, socket);
             Some(cmd)
         };
         self.terminal = command(terminal);
         self.launcher = command(launcher);
+    }
+    fn command(
+        signals: &Signals,
+        executable: PathBuf,
+        args: impl IntoIterator<Item = impl AsRef<std::ffi::OsStr>>,
+        socket: &str,
+    ) -> Command {
+        let mut cmd = Command::new(executable);
+        cmd.args(args)
+            .env("WAYLAND_DISPLAY", socket)
+            .env_remove("WAYLAND_SOCKET")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null());
+        signals.restore_in_child(&mut cmd);
+        cmd
+    }
+    pub fn start(&mut self, words: &[String], socket: &str) -> std::io::Result<u32> {
+        let child =
+            Self::command(&self.signals, PathBuf::from(&words[0]), &words[1..], socket).spawn()?;
+        let pid = child.id();
+        self.children.push(child);
+        Ok(pid)
     }
     pub fn launch(&mut self, terminal: bool) -> std::io::Result<u32> {
         let cmd = if terminal {

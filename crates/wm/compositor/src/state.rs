@@ -120,6 +120,7 @@ pub struct State {
     pub mods: [u32; 4],
     pub pressed: [bool; 768],
     pub routes: [crate::input::KeyRoute; 768],
+    pub apps: Vec<wm_core::config::App>,
     pub keys: wm_core::config::Keys,
     pub binding_mod: u32,
     pub exit: bool,
@@ -168,6 +169,7 @@ impl State {
             mods: [0; 4],
             pressed: [false; 768],
             routes: [crate::input::KeyRoute::Focus; 768],
+            apps: Vec::new(),
             keys: Default::default(),
             binding_mod,
             exit: false,
@@ -430,7 +432,12 @@ impl State {
                             s.mapped = true;
                             map_change = true;
                             if s.top.is_some() {
-                                self.model.insert(s.id);
+                                self.model.insert(
+                                    s.id,
+                                    s.app_id.as_deref().and_then(|id| {
+                                        wm_core::config::App::placement(&self.apps, id)
+                                    }),
+                                );
                                 if !s.traced_map {
                                     self.trace.push(Event::Number("map", s.id.into()));
                                     s.traced_map = true;

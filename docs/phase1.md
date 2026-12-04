@@ -68,17 +68,17 @@ Top level:
 - `global-keys`: combos the app receives without focus, on any workspace; the focused client still receives them; a wm binding on the same combo wins.
 - `exclusive-keys`: as above, but hidden from the focused client and winning over wm bindings.
 - `floating = yes`: the app's windows start floating.
-- `start = <command> [flags...]`: run the command with its flags when wm starts, e.g. `start = discord --start-minimized --profile "My Profile"`. Words split on spaces; double quotes keep spaces; `\"` and `\\` escape. No shell. Absent: not started.
-- `delay = <duration>` (`500ms`, `5s`, `2m`): wait that long after wm is ready before `start`. Default: none.
-- `workspace = 1..10`: the app's windows open on that workspace. Default: the current workspace.
-- `silent = yes`: do not switch to that workspace when the window opens. Default `no`: wm switches to it.
+- `start = <command> [flags...]`: run the command with its flags when wm starts, e.g. `start = discord --start-minimized --profile "My Profile"`. Words split on spaces; double quotes keep spaces; `\"` and `\\` escape. No shell. Absent: not started. Starts with equal deadlines run in config order. Reload schedules new app/command pairs once, cancels removed pending starts and leaves running children alone.
+- `delay = <duration>` (`500ms`, `5s`, `2m`): wait that long after wm is ready before `start`. Newly added starts count from the valid reload. Default: none.
+- `workspace = 1..10`: the app's windows open on that workspace. Reloaded rules apply at the next map. Default: the workspace current at map time.
+- `silent = yes`: do not switch to that workspace when the window opens. Keep existing focus. Default `no`: wm switches to the destination and focuses the window at map time.
 - Press and release reach each matching client's keyboards once; releases follow the press recipients through focus and modifier changes; unmap releases held keys.
 - Deliberate protocol stretch: unfocused keyboards receive modifiers and key without enter or leave. Without an `app` rule, only the focused client receives keys.
 
 Tooling:
 - Errors: `file:line:column`, the source line with the word underlined, what was expected, and the nearest valid name when one is close. All errors in the file are reported, not only the first.
 - `wm --check-config [file]`: validate and exit 0/1; starts nothing.
-- Reload on save (inotify, no polling): a valid file applies at once, no restart or command. Workspaces keep their layout by name; a removed layout falls back to the first.
+- Reload on save (inotify, no polling): a valid save applies at once. Workspaces keep their layout by name; a removed layout falls back to the first.
 - Invalid file at startup: wm starts with built-ins. Only `--check-config` exits with a validation failure.
 - Invalid file on save: the running config stays; wm shows an on-screen banner (in-house bitmap font) and prints the same text to stderr. The banner lists each error in plain words: line number, the offending line with the word marked, what is wrong, and the fix or nearest valid name. It shows up to eight errors and a remaining count. Every save updates it; a valid file clears it.
 - Banner: centered at the top, at most 70% of output width. Glyph scale 2 through 2560 px, 3 above. Headline gives the count; wrapped error groups have one blank line between them. Source is dimmed; the offending word uses the accent color.
@@ -171,6 +171,7 @@ wallpaper {
 | `pass` | window id | key forwarded to an unfocused keyboard |
 | `action` | action name | dispatch finished (spawn: `exec` requested) |
 | `spawn` | child pid | child created |
+| `autostart` | child pid | configured start command spawned |
 | `map` | window id | first buffer commit of a new toplevel |
 | `focus` | surface id, or 0 for no focus | keyboard focus changed |
 | `frame` | frame seq | composed frame handed to backend |

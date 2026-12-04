@@ -66,7 +66,7 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for Client {
     wayland_client::event_created_child!(Client,wl_data_device::WlDataDevice,[0=>(wl_data_offer::WlDataOffer,())]);
 }
 delegate_noop!(Client: ignore wl_surface::WlSurface);
-delegate_noop!(Client: ignore wl_buffer::WlBuffer);
+
 delegate_noop!(Client: ignore wl_compositor::WlCompositor);
 delegate_noop!(Client: ignore wl_shm::WlShm);
 delegate_noop!(Client: ignore wl_shm_pool::WlShmPool);
@@ -86,6 +86,11 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Client {
 macro_rules! events{($m:ident::$t:ident,|$s:ident,$o:ident,$e:ident|$body:block)=>{impl Dispatch<$m::$t,()> for Client{fn event($s:&mut Self,$o:&$m::$t,$e:$m::Event,_:&(),_:&Connection,_:&QueueHandle<Self>)$body}};}
 delegate_noop!(Client: ignore zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1);
 delegate_noop!(Client: ignore zwlr_virtual_pointer_v1::ZwlrVirtualPointerV1);
+events!(wl_buffer::WlBuffer, |_s, _o, _e| {
+    if std::env::args().nth(2).as_deref() == Some("--app-id") {
+        eprintln!("mapped {}", std::process::id());
+    }
+});
 events!(wl_pointer::WlPointer, |_s, _o, e| {
     match e {
         wl_pointer::Event::Motion {
@@ -243,6 +248,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let xdg = base.get_xdg_surface(&surface, q, ());
         let top = xdg.get_toplevel(q, ());
         if let Some(app_id) = std::env::args().nth(3) {
+            if std::env::args().nth(2).as_deref() == Some("--app-id") {
+                eprintln!("app {} {app_id}", std::process::id());
+            }
             top.set_app_id(app_id);
         }
         role = Some((base, xdg, top));

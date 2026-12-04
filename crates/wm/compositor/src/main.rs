@@ -1,3 +1,4 @@
+mod autostart;
 mod backend;
 mod config;
 mod handlers;
@@ -108,14 +109,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .filter(|p| !p.is_empty())
             .map(|d| PathBuf::from(d).join("wm/config"))
     });
-    let mut watch = if check || kms_options.dry {
-        None
-    } else {
-        config_path
-            .as_deref()
-            .map(wm_sys::inotify::Watch::new)
-            .transpose()?
-    };
+    let mut watch = config::watch(config_path.as_deref(), !check && !kms_options.dry)?;
     let loaded = read_config(config_path.as_deref(), modifier, required);
     if let Err(errors) = &loaded {
         eprintln!("{}", errors.join("\n"));
@@ -189,6 +183,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         config.layouts,
     )?;
     s.keys = config.keys;
+    s.apps = config.apps;
     s.show_errors(&errors)?;
     let poll = Poll::new()?;
     s.notice.configure(term, launch, config_path.as_deref());
@@ -222,17 +217,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         None
     };
+    let mut starts = autostart::Autostart::new(&poll)?;
     println!("{name}");
     io::stdout().flush()?;
     let result = (|| -> Result<(), Box<dyn std::error::Error>> {
+        starts.configure(&s)?;
         while !s.exit {
             match poll.wait()? {
                 10 => s.expire_notice()?,
+                autostart::TOKEN => starts.fired(&mut s, name)?,
                 8 => config::saved(
                     watch.as_mut().unwrap(),
                     config_path.as_deref(),
                     &mut s,
                     &commands,
+                    &mut starts,
                     name,
                 )?,
                 9 => break,
