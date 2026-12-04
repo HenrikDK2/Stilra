@@ -60,6 +60,7 @@ Top level:
 - `layout <name> { }`: any number; the first is the default. Defining any layout replaces the built-ins (`master-stack`, `centered`).
 - `keybinds { }`: one block; entries override the default table below.
 - `app <app-id> { }`: one per application; `*` allowed at either end of the id; case-sensitive. X11 windows match by class.
+- `screenshare { }`: one block; see `screenshare` below and Screen sharing.
 
 `layout`:
 - `columns`: widths left to right, as percentages or bare weights; normalized to the output width.
@@ -69,8 +70,8 @@ Top level:
 - Windows in a column stack vertically, equally split. Each workspace remembers its layout.
 
 `keybinds`:
-- `<combo> = <action>`. Actions: `terminal`, `launcher`, `focus|move left|right|up|down`, `fullscreen`, `float`, `layout next|prev`, `workspace|send 1..10`, `close`, `exit`, `none`.
-- Combo: modifiers `Mod`, `Super`, `Alt`, `Ctrl`, `Shift` joined by `+`, then a US key name or `code<N>` (evdev). `Mod` follows `--mod`.
+- `<combo> = <action>`. Actions: `terminal`, `launcher`, `focus|move left|right|up|down`, `fullscreen`, `float`, `layout next|prev`, `workspace|send 1..10`, `close`, `exit`, `share switch|private|stop`, `screenshot`, `none`.
+- Combo: modifiers `Mod`, `Super`, `Alt`, `Ctrl`, `Shift` joined by `+`, then a US key name (including `Print`) or `code<N>` (evdev). `Mod` follows `--mod`.
 
 `app`:
 - `global-keys`: combos the app receives without focus, on any workspace; the focused client still receives them; a wm binding on the same combo wins.
@@ -83,6 +84,41 @@ Top level:
 - `silent = yes`: do not switch to that workspace when the window opens. Keep existing focus. Default `no`: wm switches to the destination and focuses the window at map time.
 - Press and release reach each matching client's keyboards once; releases follow the press recipients through focus and modifier changes; unmap releases held keys.
 - Deliberate protocol stretch: unfocused keyboards receive modifiers and key without enter or leave. Without an `app` rule, only the focused client receives keys.
+- `share-direct = ask|allow|deny`: overrides `screenshare.direct` for direct capture clients. For this key the label matches the client's executable basename (`/proc/<pid>/exe`, e.g. `app obs`), not its app id. Precedence: `share-direct`, then a saved `always` answer, then `screenshare.direct`.
+- `share-dmabuf = yes`: portal sessions of this frontend app id are also offered DmaBuf (udmabuf) buffers. Default `no`: MemFd only.
+- `keepalive = off|<duration>`: overrides `screenshare.keepalive` for this frontend app id.
+
+`screenshare` (see Screen sharing):
+```
+screenshare {
+    direct             = ask    # ask | allow | deny
+    max-fps            = auto   # auto | 15..240
+    resize             = fit    # fit | resize
+    stream-size        = auto   # auto | native | half | 1080p
+    border             = yes
+    hide-notifications = yes
+    remember           = ask    # ask | never
+    keepalive          = off    # off | <duration>
+    exclude password-managers { }
+    exclude notifications { }
+    exclude {
+        app-id = org.keepassxc.*
+        mode   = blur
+    }
+    exclude {
+        title = *Private Browsing*
+    }
+}
+```
+- `direct`: policy for ext-image-copy-capture and wlr-screencopy clients. Default `ask`.
+- `max-fps`: upper frame rate for every stream. `auto`: no user cap.
+- `resize`: default window stream size mode. `fit`: fixed stream size, content scaled down and letterboxed. `resize`: stream follows the window up to its pool maximum.
+- `stream-size`: default size of output, region and ultrawide streams. `auto`: `half` for sources wider than 3840 buffer px, else `native`. `1080p`: fit inside 1920x1080. Downscaling is a box filter in wm.
+- `border`: capture ring and tab around shared content.
+- `hide-notifications`: notification toasts are not shown on screen while any session exists; held until the last session ends.
+- `remember`: `never` hides the picker's Remember control; persist_mode is always 0.
+- `keepalive`: the portal resends the last buffer after this long without a frame. Default `off`.
+- `exclude [preset] { }`: any number. Exactly one match key: `app-id`, `title` or `layer` (layer-shell namespace); `*` at either end; case-sensitive. `mode = mask` (default, solid fill) or `blur` (cosmetic frost; `app-id` rules only, else an error). Presets take no match key and only `mode = mask`: `password-managers` (app ids `org.keepassxc.KeePassXC`, `com.bitwarden.desktop`, `Bitwarden`, `1Password`, `org.gnome.World.Secrets`), `notifications` (layer namespace `notifications` and panel toasts). The rule name shown in the picker is the preset name or the match value.
 
 Tooling:
 - Errors: `file:line:column`, the source line with the word underlined, what was expected, and the nearest valid name when one is close. All errors in the file are reported, not only the first.
@@ -114,6 +150,10 @@ Tooling:
 | Mod+Shift+1..9, Mod+Shift+0 | send window to workspace 1..9, 10 |
 | Mod+D, Alt+F4 | close focused window |
 | Mod+Shift+E | exit wm |
+| Mod+Shift+S | share switch: picker in switch mode for the newest switchable session |
+| Mod+Shift+P | share private: toggle private mode |
+| Mod+Shift+X | share stop: stop every capture session |
+| Print | screenshot: picker in screenshot mode |
 
 ## XWayland
 
@@ -122,6 +162,13 @@ Tooling:
 - X11 toplevels share layout, borders, focus, close, fullscreen, workspaces and trace events with native windows. Transient, dialog and utility windows use their requested size. Override-redirect windows use X root coordinates.
 - Text clipboard transfers support `UTF8_STRING` and Wayland `text/plain` with optional UTF-8 charset, up to 240 KiB.
 - `--xwayland-keys rules` (default) matches the class component of `WM_CLASS` against pass rules. Matching unfocused windows receive targeted core X key events. `none` disables unfocused delivery. `all` sends every unfocused press and release through Xwayland's seat, including compositor shortcuts.
+
+## Session environment
+
+- wm sets for every child (spawned commands, autostart, companions, `wm-portal`), overriding inherited values: `XDG_SESSION_TYPE=wayland`, `XDG_CURRENT_DESKTOP=wm`, `WAYLAND_DISPLAY`, `NIXOS_OZONE_WL=1`, `ELECTRON_OZONE_PLATFORM_HINT=auto`. `DISPLAY`, `XAUTHORITY`: see XWayland.
+- `wm-portal` at startup, after claiming its bus name: pushes the same variables with D-Bus `UpdateActivationEnvironment` and systemd user `SetEnvironment`, then `TryRestartUnit xdg-desktop-portal.service` once if the service is active and `/proc/<MainPID>/environ` lacks `XDG_CURRENT_DESKTOP=wm`.
+- App scopes: after spawning a `start` command, wm sends `scope_request(pid, desktop_id)` to the portal, which calls systemd `StartTransientUnit` for `app-wm-<desktop_id>-<n>.scope` with `PIDs`. `desktop_id`: the `app` label, escaped per systemd unit-name rules (`-` becomes `\x2d`). The frontend derives the app id from this scope. `terminal` and `launcher` are not scoped (children inherit scopes); apps started from them or elsewhere have app id "": no Remember.
+- Portal not ready (crashed, respawn pending): scope requests are dropped.
 
 ## Floating
 
@@ -241,7 +288,7 @@ theme {                         # every color in the panel; #rrggbb or #rrggbbaa
 
 - `--backend headless [--size WxH]`: renders to memory; input via `zwp_virtual_keyboard_v1`. Used by agents, tests, benchmarks.
 - `--renderer software|vulkan|auto` defaults to software. Explicit Vulkan renders headless SDR quads and falls back per frame for direct frames, blur, frost, HDR and diagnostic overlays. Dumps transfer through staging. `WM_VK_RENDER_NODE` selects a render-node path or `0` for lavapipe. Automatic selection follows ADR 0003.
-- Headless reads `WM_TEST_TIME_SCALE` once at startup (positive integer divisor, default 1). Scales shortcut notices, shutdown deadline, stall watchdog and autostart delays. Frame pacing uses real time.
+- Headless reads `WM_TEST_TIME_SCALE` once at startup (positive integer divisor, default 1). Scales shortcut notices, shutdown deadline, stall watchdog, autostart delays and screen sharing timeouts (see Screen sharing). Frame pacing uses real time.
 - `--backend kms`: single text-VT output, atomic flips and physical seat; [options and acceptance](hardware-test.md).
 - KMS HDR scanout (hardware unverified): `--dry-run --hdr on` reports PQ/BT.2020 XR30 properties, previous values and SDR fallback reasons. Live scanout converts directly into XR30 buffers, supports VRR, and retries in SDR if the HDR modeset fails. VT release and exit restore the saved connector values.
 - `--backend nested`: window on a host compositor via `wayland-client` + `wl_shm`; input from the host seat.
@@ -277,9 +324,46 @@ The software renderer waits for the writer’s sync_file on epoll and brackets m
 `wp_color_representation_manager_v1` tracks alpha, coefficients, range, and chroma location on surface commits, including synchronized subsurfaces.
 Defaults are premultiplied-electrical, identity, full range, and unset chroma location. YCbCr buffers and rendering support follow with dmabuf.
 
+## Screen sharing
+
+Design: `docs/design/screenshare/README.md`. Decision: `docs/decisions/0004-screen-sharing.md`. Config: `screenshare` under Config.
+
+- Processes: wm does all capture pixel work. wm spawns `wm-portal` before accepting clients, on a private `WAYLAND_SOCKET`; respawn backoff 1, 2, 4 … 30 s, reset when the portal sends `ready`. `wm-portal` owns `org.freedesktop.impl.portal.desktop.wm` (ScreenCast v6, Screenshot v3), PipeWire nodes, picker, consent dialog and grants.
+- Protocols: private `wm_share_v1` (`crates/wm/compositor/protocols/wm-share-v1.xml`), portal connection only. Public `wm_share_launcher_v1` (`wm-share-launcher-v1.xml`): `ensure_portal` for `wm-portal --ensure`, grants nothing. Public direct capture: `ext_image_capture_source_v1` (output and foreign-toplevel managers), `ext_image_copy_capture_manager_v1` with cursor sessions (shm, linux-dmabuf; damage, presentation time), `ext_foreign_toplevel_list_v1`, `zwlr_screencopy_manager_v1` v3. ext and wlr track damage per client buffer.
+- Sources: output; toplevel (its surface tree rendered off screen: covered and other-workspace windows stay live, no other window appears); region (logical px, output-local, picker minimum 64x64, optionally pinned to a toplevel); ultrawide `center` (16:9 at full height), `left`, `right` half; switchable (always fit, retarget keeps size); thumbnail (picker only, ≤ 320x200, 2-4 fps); still (Screenshot, Print, PickColor; one frame). Thumbnail and still: no ring, no LIVE entry, no trace. Retarget works on any portal session and switches it to fit at the kept size.
+- Buffers: wm allocates each session's ring once at the source's maximum size; never per frame. Content below the maximum: VideoCrop, no realloc. MemFd for every consumer; DmaBuf only per `share-dmabuf`. A slot is reused only when no consumer read is pending on it; busy: skip, never block.
+- Frames: an armed slot with damage is filled at once from the current composed frame, else after the next compose that damages the source (or moves the embedded cursor). The portal paces by arming no faster than min(`max-fps`, consumer maxFramerate, output refresh), with a one-shot timer only while throttling; wm adds no timers. Damage accumulates per slot. ≤ 16 damage rects per frame, more: one bounding box. Full damage after start (PipeWire Start: `refresh`), new pool, retarget or state change. Static content: 0 frames, 0 wakeups in wm and portal. No session: no per-frame work beyond one empty-list check.
+- Streams are SDR sRGB, BGRx. While an output or region capture covers an HDR output, HDR surfaces intersecting the source use the tone-mapped fallback path. While an output or region capture is active on an output, that output does not use direct scanout.
+- Cursor: the app's `cursor_mode` is honored (hidden, embedded; metadata later). Picker offers "Hide cursor" only.
+- States: pause (per session) and private mode (every session, portal and direct; `share private`) stream one card frame and keep sessions. A shared toplevel closing or its output being removed streams the closed card; the session waits for Switch source or Stop (a returning output resumes it). Precedence: private, closed, paused. `share stop` ends every session.
+- Exclusions: apply to every capture path, including thumbnails and screenshots. Topmost excluded surfaces are removed (pixels underneath restored); covered ones are masked or blurred. Never captured: capture ring and tab, wm overlays, portal surfaces (picker, region overlay, consent dialog), the panel LIVE popover.
+- Capture ring (`border`): 2 px rose ring, 1 px gap, 1 px rose ring, inset on the shared window, region or output; tab "<App> sees this" plus the current `share switch` binding as keycaps (none when unbound). Output shares collapse the tab into the LIVE chip after 3 s.
+- Panel: LIVE chip visible while any session exists (portal or direct), not hideable; every session and every extra PipeWire viewer listed in the popover. Data over `wm_panel_v1` (panel spec); the portal reports viewers, transport and grants to wm over `wm_share_v1`, and wm relays panel Stop viewer, Switch source and Revoke back.
+- Portal access: impl.portal calls only from the current owner of `org.freedesktop.portal.Desktop`; others get `org.freedesktop.DBus.Error.AccessDenied`. Start replies after core BoundProps for the node (global id, `object.serial`). Start always returns `persist_mode` = min(requested, user choice), 0 when Remember is hidden; `restore_data` only when `persist_mode` > 0.
+- Direct clients: identity is the executable from `SO_PEERCRED` (`/proc/<pid>/exe`); toplevel app id shown only. Usability gate, not a sandbox. `deny`: session stopped, `ext_foreign_toplevel_list_v1` not advertised. `ask`: session inactive, list empty until allowed, consent dialog (Deny focused, Allow arms after 500 ms, never autofocused while typing). Answers: once, session (until the client disconnects), always (exe path appended to `$XDG_STATE_HOME/wm/share-direct`, one per line), deny (`stopped`). No portal ready, or portal lost while asking: deny. Excluded toplevels are never listed.
+- Product timeouts (respawn backoff, Allow arming, toasts, keepalive) follow `WM_TEST_TIME_SCALE`; `wm-portal` reads the inherited variable at startup.
+
+### Restore data
+
+- Format: `("wm", 2, v)`, `v` is `a{sv}`:
+  - `grant` `s`, required: 32 lowercase hex digits (128 random bits).
+  - `label` `s`, optional: source name for the restored toast before the grant is read.
+  - Other keys ignored.
+- The source always comes from the grant entry, never from the blob.
+- Restore (no picker, restored toast) only when SelectSources carries restore_data, vendor is `wm`, version is 2, `grant` is well formed, and a live entry with that id has the same app key. Anything else: picker.
+- App key: frontend app id only (scope or Flatpak). Empty: Remember hidden, persist_mode 0, restore_data ignored.
+- persist_mode 1: entry in portal memory only; portal restart forgets it. persist_mode 2: entry also in the grants file. The frontend owns tokens and app lifetime.
+- Grants file `$XDG_STATE_HOME/wm/share-grants`, mode 0600, replaced atomically (temp file + rename). First line `wm-share-grants 1`; other header: file ignored (fail closed). Then one grant per line, tab-separated: `<id>`, `<app key>`, `<source>`, `<options>`, `<last used, unix s>`. Tab, newline and backslash in fields escape as `\t`, `\n`, `\\`. Malformed lines are skipped.
+  - `<source>`: `output:<name>`, `region:<output>:<x>,<y>,<w>,<h>[:pin=<app id>]`, `ultrawide:<output>:center|left|right`, `toplevel:<app id>:<title glob>` (restores the match with the highest picker `focus_serial`; none: picker).
+  - `<options>`: comma list of `cursor=hidden|embedded|metadata`, `resize=fit|resize`, `size=native|half|1080p|<w>x<h>`, `fps=<n>`, `switch=yes` (restore as switchable); missing: config default.
+- Revoke and Forget (portal toast or panel via `revoke_grant`) delete the entry, then PermissionStore: `List("screencast")`, `Lookup` each id, and `DeletePermission("screencast", id, <app key>)` where the data is `(suv)` with vendor `wm` and `grant` equal to the id. Old tokens then fall back to the picker.
+- Last choice per app key preselects in the picker; it never skips it.
+
 ## Presentation feedback
 
 `wp_presentation` reports CLOCK_MONOTONIC time on the same readiness signal as frame callbacks. Headless software uses the frame tick and refresh period. Vulkan reports submitted feedback on render fence completion and paces completed callbacks on the refresh grid. Nested uses host frame completion with unknown refresh. KMS uses the DRM timestamp and vblank sequence, with zero refresh under VRR. Headless and nested set ZERO_COPY on feedback for the surface supplying the direct frame. KMS sets VSYNC, and page flips also set HW_CLOCK and HW_COMPLETION. Replaced unsubmitted commits, hidden surfaces, and destroyed surfaces discard outstanding commit feedback. Disconnect drops the surface and its feedback.
+
+Exception: surfaces in a captured toplevel's tree that are hidden (covered, other workspace) get frame callbacks and presented feedback at stream rate, timed by the capture frame that contains the commit; they are never sent `suspended`.
 
 ## Trace contract
 
@@ -310,6 +394,13 @@ Defaults are premultiplied-electrical, identity, full range, and unset chroma lo
 | `present` | frame seq | host presentation/frame done or KMS flip completion |
 | `presentation-presented` | surface id | a feedback object reports presentation |
 | `presentation-discarded` | surface id | a feedback object reports discard |
+| `capture-session` | `id=<n> src=output:<name>\|toplevel:<id>\|region:<x,y,w,h> via=portal\|direct` | session created (ultrawide traces as its region; switchable as its current source; thumbnail and still not traced) |
+| `capture-format` | `id=<n> fmt=<fourcc> max=<w>x<h> mod=<hex>\|shm` | buffers pooled or renegotiated; `shm` for memfd and shm buffers, `<hex>` for dma-buf |
+| `capture-frame` | `id=<n> seq=<seq> rects=<k> crop=<w>x<h> copy-ns=<ns>` | `ready` (or direct-protocol equivalent) sent |
+| `capture-idle` | `id=<n>` | capture pending, no damage, nothing scheduled |
+| `capture-skip` | `id=<n> reason=busy` | frame skipped: no free slot (rate caps are the portal's) |
+| `capture-stop` | `id=<n> reason=client\|user\|denied\|source-gone\|version\|error` | session ended |
+| `capture-consent` | `id=<n> exe=<path> answer=once\|session\|always\|deny` | consent answered (`id`: the direct session) |
 
 KMS records `present_kernel_ns` immediately after `present`, with the DRM event timestamp in monotonic nanoseconds.
 

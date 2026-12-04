@@ -9,7 +9,8 @@ crates/<component>/<part>/   package `<component>-<part>`; main binary is `<comp
   wm/                everything belonging to the window manager
     compositor/      bin `wm`: compositor process (I/O, protocols, wiring)
       src/state/pixel_storage.rs  page-aligned shared-memory pixel storage
-      protocols/     private panel protocol XML
+      src/capture/   screen capture core: sessions, sources, buffer ring, copy, pacing, cursor, exclusions, direct-capture policy
+      protocols/     private protocol XML: panel, share (portal), share launcher
     core/            lib `wm-core`: pure WM model (no I/O, no deps, no unsafe)
       src/config/parser/blocks/columns.rs  layout column names and indices
     sys/             lib `wm-sys`: syscall wrappers; only crate with unsafe
@@ -25,6 +26,8 @@ crates/<component>/<part>/   package `<component>-<part>`; main binary is `<comp
     bench/           bin `wm-bench`: key and pointer injection, latency/resource measurement; bench_drag.py measures held grabs
   calibrate/app/      bin `wm-calibrate`: fullscreen output calibration client
     src/step.rs      calibration step order, value ranges and increments
+  portal/app/         bin `wm-portal`: xdg-desktop-portal backend (ScreenCast, Screenshot), PipeWire producer I/O, picker, grants; decision 0004
+  portal/data/        portal registration files (`wm.portal`, `wm-portals.conf`, D-Bus service, NixOS snippet)
   panel/app/          bin `panel`: layer-shell side panel (rail, drawer, popovers); spec phase1 `## Panel`
   panel/media/        lib `panel-media`: notification history, MPRIS players, Pulse native audio controls
   panel/system/       lib `panel-system`: local clock, service state and controls
@@ -40,6 +43,7 @@ crates/<component>/<part>/   package `<component>-<part>`; main binary is `<comp
     raster/          lib `shared-raster`: anti-aliased path fill/stroke, rounded rects, shadows, icon set
     font/            lib `shared-font`: TrueType/OpenType parsing, variable weights, glyph cache, line layout
     dbus/            lib `shared-dbus`: in-house D-Bus wire client and object server
+    pipewire/        lib `shared-pipewire`: pure PipeWire native protocol codec and client-node state machine; no fds, no syscalls
 scripts/             entry points behind `just` recipes; flow_session.py owns headless sessions; flow_runner.py enforces flow budgets
   session-smoke      registers interaction flows from topic modules
 docs/
@@ -57,6 +61,7 @@ docs/
 ## Dependencies
 
 - `wm` -> `wm-core`, `wm-sys`, `wm-color`, `wm-display`, `wm-x11`; `wm-bench` -> `wm-sys`, `wm-x11`. Libraries depend on nothing.
+- `wm-portal` -> `wm-sys`, `shared-pipewire`, `shared-dbus`, `shared-raster`, `shared-font`. `shared-pipewire` depends on nothing and forbids unsafe.
 - Tools and components talk to `wm` over protocols, never by linking it.
 
 ## `wm/compositor/src`
@@ -86,6 +91,9 @@ xwayland.rs    X display reservation and server lifetime
 xwayland/      window-manager connection, surface arrangement, key routing and text selection
 handlers/xwayland_shell.rs  privileged Xwayland surface role
 handlers/foreign_toplevel*.rs  window lists, handle requests, batched updates and X11 titles
+handlers/image_capture_source.rs, image_copy_capture.rs, foreign_toplevel_list.rs, wlr_screencopy.rs  direct capture protocols over capture/
+handlers/share.rs  wm_share_v1 and wm_share_launcher_v1 (portal connection)
+capture/       capture sessions, sources, ring, copy, window composite, cursor, exclusions, underlay save, pacing, policy; target.rs abstracts software copy and Vulkan blit
 trace.rs       preallocated event recording
 us.xkb         embedded US keymap
 ```

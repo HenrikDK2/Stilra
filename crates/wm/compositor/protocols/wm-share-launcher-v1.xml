@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="wm_share_launcher">
+  <copyright>
+    Private protocol of wm. Spec: docs/phase1.md "Screen sharing".
+  </copyright>
+
+  <interface name="wm_share_launcher_v1" version="1">
+    <description summary="start wm-portal on D-Bus activation">
+      Public global, used by wm-portal --ensure (the D-Bus activation fallback).
+      Grants nothing: the portal process wm spawns gets wm_share_v1 on its own
+      private connection.
+    </description>
+
+    <request name="destroy" type="destructor"/>
+
+    <request name="ensure_portal">
+      <description summary="spawn wm-portal unless it runs">
+        Idempotent: no effect while the wm-spawned portal is alive or its respawn
+        backoff is pending. No reply; the caller waits for the D-Bus name.
+      </description>
+    </request>
+  </interface>
+</protocol>
