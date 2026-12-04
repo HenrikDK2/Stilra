@@ -4,6 +4,19 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// Character device major of evdev nodes (linux/major.h `INPUT_MAJOR`).
+pub(crate) const INPUT_MAJOR: u64 = 13;
+
+const SYSFS_DRM: &str = "/sys/class/drm";
+const SYSFS_INPUT: &str = "/sys/class/input";
+const DEV_DRI: &str = "/dev/dri";
+const DEV_INPUT: &str = "/dev/input";
+
+// linux/input-event-codes.h bits in the lowest capability word.
+const KEY_A_BIT: u64 = 1 << 30;
+const REL_X_BIT: u64 = 1 << 0;
+const REL_Y_BIT: u64 = 1 << 1;
+
 #[derive(Debug)]
 pub struct Card {
     pub node: PathBuf,
@@ -18,11 +31,14 @@ pub struct Input {
     pub name: String,
 }
 
+/// Whether `name` is `prefix` followed by one or more decimal digits.
 fn numbered(name: &str, prefix: &str) -> bool {
-    name.strip_prefix(prefix)
-        .is_some_and(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
+    name.strip_prefix(prefix).is_some_and(|suffix| {
+        !suffix.is_empty() && suffix.bytes().all(|byte| byte.is_ascii_digit())
+    })
 }
 
+/// Sorted UTF-8 entry names of directory `path`.
 fn entries(path: &str) -> io::Result<Vec<String>> {
     let mut names = Vec::new();
     for entry in fs::read_dir(path)? {
@@ -34,62 +50,77 @@ fn entries(path: &str) -> io::Result<Vec<String>> {
     Ok(names)
 }
 
+/// DRM cards with their connector names, such as `DP-1` for `card0-DP-1`.
 pub fn cards() -> io::Result<Vec<Card>> {
-    let names = entries("/sys/class/drm")?;
+    let names = entries(SYSFS_DRM)?;
     Ok(names
         .iter()
-        .filter(|n| numbered(n, "card"))
-        .map(|n| {
-            let prefix = format!("{n}-");
+        .filter(|name| numbered(name, "card"))
+        .map(|card| {
+            let prefix = format!("{card}-");
             Card {
-                node: Path::new("/dev/dri").join(n),
+                node: Path::new(DEV_DRI).join(card),
                 connectors: names
                     .iter()
-                    .filter_map(|s| s.strip_prefix(&prefix).map(str::to_owned))
+                    .filter_map(|name| name.strip_prefix(&prefix).map(str::to_owned))
                     .collect(),
             }
         })
         .collect())
 }
 
+/// Evdev nodes with their names and coarse capabilities. Unreadable
+/// devices are logged and skipped.
 pub fn inputs() -> io::Result<Vec<Input>> {
     let mut inputs = Vec::new();
-    for n in entries("/sys/class/input")?
+    for event_name in entries(SYSFS_INPUT)?
         .into_iter()
-        .filter(|n| numbered(n, "event"))
+        .filter(|name| numbered(name, "event"))
     {
-        let read = || -> io::Result<Input> {
-            let name =
-                fs::read_to_string(Path::new("/sys/class/input").join(&n).join("device/name"))?;
-            let caps = Path::new("/sys/class/input")
-                .join(&n)
-                .join("device/capabilities");
-            let low_word = |name: &str| -> io::Result<u64> {
-                let text = fs::read_to_string(caps.join(name))?;
-                u64::from_str_radix(text.split_whitespace().next_back().unwrap_or("0"), 16)
-                    .map_err(io::Error::other)
-            };
-            Ok(Input {
-                keyboard: low_word("key")? & (1 << 30) != 0,
-                relative_pointer: low_word("rel")? & 3 == 3,
-                node: Path::new("/dev/input").join(&n),
-                name: name.trim_end().into(),
-            })
-        };
-        match read() {
+        match read_input(&event_name) {
             Ok(input) => inputs.push(input),
-            Err(e) => eprintln!("skipping /dev/input/{n}: {e}"),
+            Err(error) => eprintln!("skipping /dev/input/{event_name}: {error}"),
         }
     }
     Ok(inputs)
 }
 
+/// Describe `/dev/input/<event_name>` from its sysfs attributes.
+fn read_input(event_name: &str) -> io::Result<Input> {
+    let device = Path::new(SYSFS_INPUT).join(event_name).join("device");
+    let name = fs::read_to_string(device.join("name"))?;
+
+    let capabilities = device.join("capabilities");
+    let keys = lowest_capability_word(&capabilities, "key")?;
+    let relative = lowest_capability_word(&capabilities, "rel")?;
+
+    Ok(Input {
+        keyboard: keys & KEY_A_BIT != 0,
+        relative_pointer: relative & (REL_X_BIT | REL_Y_BIT) == REL_X_BIT | REL_Y_BIT,
+        node: Path::new(DEV_INPUT).join(event_name),
+        name: name.trim_end().into(),
+    })
+}
+
+/// Lowest 64 codes of a sysfs capability bitmap. The file lists hex words
+/// from the highest to the lowest.
+fn lowest_capability_word(capabilities: &Path, kind: &str) -> io::Result<u64> {
+    let text = fs::read_to_string(capabilities.join(kind))?;
+    let lowest = text.split_whitespace().next_back().unwrap_or("0");
+    u64::from_str_radix(lowest, 16).map_err(io::Error::other)
+}
+
+/// Major number of a `dev_t`, as glibc `gnu_dev_major` decodes it.
+fn device_major(device: u64) -> u64 {
+    ((device >> 8) & 0xfff) | ((device >> 32) & 0xffff_f000)
+}
+
+/// Fail unless `file` is a character device with major number `major`.
 pub(crate) fn check_node(file: &fs::File, major: u64) -> io::Result<()> {
     use std::os::unix::fs::{FileTypeExt, MetadataExt};
-    let meta = file.metadata()?;
-    let dev = meta.rdev();
-    let actual = ((dev >> 8) & 0xfff) | ((dev >> 32) & 0xfffff000);
-    if meta.file_type().is_char_device() && actual == major {
+
+    let metadata = file.metadata()?;
+    if metadata.file_type().is_char_device() && device_major(metadata.rdev()) == major {
         Ok(())
     } else {
         Err(io::Error::other("unexpected device type"))

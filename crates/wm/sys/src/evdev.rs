@@ -1,5 +1,9 @@
 //! Linux evdev input records and capability discovery.
-use crate::syscall::ioctl;
+use crate::{
+    device::INPUT_MAJOR,
+    syscall::{O_NONBLOCK, check, io_read, io_write, ioctl},
+};
+
 use std::{
     fs::{File, OpenOptions},
     io::{self, Read},
@@ -9,6 +13,41 @@ use std::{
     },
     path::Path,
 };
+
+// linux/input.h ioctl type and request numbers. Read requests encode the
+// caller's buffer length, so they are built per call with `io_read`.
+const EVDEV_IOCTL_TYPE: u8 = b'E';
+const EVIOCGID_NUMBER: usize = 0x02;
+const EVIOCGNAME_NUMBER: usize = 0x06;
+const EVIOCGKEY_NUMBER: usize = 0x18;
+/// `EVIOCGBIT(ev, len)` uses request number `0x20 + ev`.
+const EVIOCGBIT_NUMBER_BASE: usize = 0x20;
+/// `EVIOCGRAB = _IOW('E', 0x90, int)`.
+const EVIOCGRAB: usize = io_write(EVDEV_IOCTL_TYPE, 0x90, size_of::<i32>());
+const _: () = assert!(EVIOCGRAB == 0x4004_4590);
+// EVIOCGBIT(EV_KEY, 96) as built by `Device::query`.
+const _: () = assert!(io_read(EVDEV_IOCTL_TYPE, EVIOCGBIT_NUMBER_BASE + EV_KEY, 96) == 0x8060_4521);
+
+// linux/input-event-codes.h event types, key and axis codes.
+const EV_KEY: usize = 0x01;
+const EV_REL: usize = 0x02;
+const EV_ABS: usize = 0x03;
+const KEY_A: usize = 30;
+const REL_X: usize = 0x00;
+const REL_Y: usize = 0x01;
+const ABS_X: usize = 0x00;
+const ABS_Y: usize = 0x01;
+const ABS_MT_POSITION_X: usize = 0x35;
+const ABS_MT_POSITION_Y: usize = 0x36;
+
+/// `KEY_CNT / 8`: one bit per key code.
+const KEY_BITMAP_BYTES: usize = 96;
+/// One 64-bit word, enough for every relative axis.
+const RELATIVE_BITMAP_BYTES: usize = 8;
+/// `ABS_CNT / 8`: one bit per absolute axis.
+const ABSOLUTE_BITMAP_BYTES: usize = 8;
+/// Device name buffer, including the NUL terminator.
+const NAME_BUFFER_BYTES: usize = 256;
 
 /// linux/input.h, struct input_event (LP64 timeval).
 #[repr(C)]
@@ -31,7 +70,9 @@ pub struct InputId {
     pub version: u16,
 }
 
+/// An open, nonblocking `/dev/input/event*` character device.
 pub struct Device(File);
+
 impl AsFd for Device {
     fn as_fd(&self) -> BorrowedFd<'_> {
         self.0.as_fd()
@@ -42,100 +83,116 @@ impl Device {
     pub fn open(path: impl AsRef<Path>) -> io::Result<Self> {
         let file = OpenOptions::new()
             .read(true)
-            .custom_flags(0o4000)
+            .custom_flags(O_NONBLOCK)
             .open(path)?;
-        super::device::check_node(&file, 13)?;
+        super::device::check_node(&file, INPUT_MAJOR)?;
         Ok(Self(file))
     }
 
-    fn query(&self, nr: usize, buf: &mut [u8]) -> io::Result<usize> {
-        let request = 0x80004500 | nr | (buf.len() << 16);
-        // SAFETY: private callers supply fixed evdev read commands and initialized writable storage of encoded size.
-        let n = unsafe { ioctl(self.0.as_raw_fd(), request, buf.as_mut_ptr()) };
-        if n < 0 {
-            Err(io::Error::last_os_error())
-        } else {
-            Ok(n as usize)
-        }
+    /// Run the evdev read request `number`, which fills `buffer`.
+    fn query(&self, number: usize, buffer: &mut [u8]) -> io::Result<usize> {
+        let request = io_read(EVDEV_IOCTL_TYPE, number, buffer.len());
+
+        // SAFETY: private callers pass evdev read request numbers, and the
+        // request encodes the length of `buffer`, so the kernel writes at
+        // most that many bytes into this live, writable slice.
+        let written = check(unsafe { ioctl(self.0.as_raw_fd(), request, buffer.as_mut_ptr()) })?;
+        Ok(written as usize)
     }
 
     pub fn identity(&self) -> io::Result<InputId> {
-        let mut b = [0; 8];
-        self.query(2, &mut b)?;
-        let word = |i: usize| u16::from_ne_bytes([b[i], b[i + 1]]);
+        let mut bytes = [0; size_of::<InputId>()];
+        self.query(EVIOCGID_NUMBER, &mut bytes)?;
+
+        let field = |offset: usize| u16::from_ne_bytes([bytes[offset], bytes[offset + 1]]);
         Ok(InputId {
-            bustype: word(0),
-            vendor: word(2),
-            product: word(4),
-            version: word(6),
+            bustype: field(0),
+            vendor: field(2),
+            product: field(4),
+            version: field(6),
         })
     }
 
     pub fn name(&self) -> io::Result<String> {
-        let mut b = [0; 256];
-        self.query(6, &mut b)?;
-        Ok(
-            String::from_utf8_lossy(&b[..b.iter().position(|v| *v == 0).unwrap_or(b.len())])
-                .into_owned(),
-        )
+        let mut bytes = [0; NAME_BUFFER_BYTES];
+        self.query(EVIOCGNAME_NUMBER, &mut bytes)?;
+
+        let length = bytes
+            .iter()
+            .position(|&byte| byte == 0)
+            .unwrap_or(bytes.len());
+        Ok(String::from_utf8_lossy(&bytes[..length]).into_owned())
     }
 
     pub fn capabilities(&self) -> io::Result<Capabilities> {
-        let mut c = Capabilities {
-            keys: [0; 96],
-            relative: [0; 8],
-            absolute: [0; 8],
+        let mut capabilities = Capabilities {
+            keys: [0; KEY_BITMAP_BYTES],
+            relative: [0; RELATIVE_BITMAP_BYTES],
+            absolute: [0; ABSOLUTE_BITMAP_BYTES],
         };
-        self.query(0x21, &mut c.keys)?;
-        self.query(0x22, &mut c.relative)?;
-        self.query(0x23, &mut c.absolute)?;
-        Ok(c)
+        self.query(EVIOCGBIT_NUMBER_BASE + EV_KEY, &mut capabilities.keys)?;
+        self.query(EVIOCGBIT_NUMBER_BASE + EV_REL, &mut capabilities.relative)?;
+        self.query(EVIOCGBIT_NUMBER_BASE + EV_ABS, &mut capabilities.absolute)?;
+        Ok(capabilities)
     }
 
-    pub fn key_state(&self) -> io::Result<[u8; 96]> {
-        let mut keys = [0; 96];
-        self.query(0x18, &mut keys)?;
+    /// Bitmap of keys currently held down, indexed by key code.
+    pub fn key_state(&self) -> io::Result<[u8; KEY_BITMAP_BYTES]> {
+        let mut keys = [0; KEY_BITMAP_BYTES];
+        self.query(EVIOCGKEY_NUMBER, &mut keys)?;
         Ok(keys)
     }
 
+    /// Fill `events` with whole records and return how many were read.
     pub fn read_events(&self, events: &mut [InputEvent]) -> io::Result<usize> {
-        // SAFETY: input_event has no padding and consists entirely of integers. Borrow ends before interpreting records.
+        // SAFETY: input_event consists only of integers with no padding, so
+        // any bytes are a valid value. The byte view covers exactly `events`
+        // and ends before the records are interpreted.
         let bytes = unsafe {
             std::slice::from_raw_parts_mut(
                 events.as_mut_ptr().cast(),
                 std::mem::size_of_val(events),
             )
         };
-        let n = (&self.0).read(bytes)?;
-        if !n.is_multiple_of(size_of::<InputEvent>()) {
+        let read = (&self.0).read(bytes)?;
+        if !read.is_multiple_of(size_of::<InputEvent>()) {
             return Err(io::Error::other("partial input_event"));
         }
-        Ok(n / size_of::<InputEvent>())
+        Ok(read / size_of::<InputEvent>())
     }
 
-    /// Exclusively routes events to this fd until released or closed. Only use on a dedicated seat.
+    /// Exclusively routes events to this fd until released or closed.
+    /// Only use on a dedicated seat.
     pub fn grab(&self, enable: bool) -> io::Result<()> {
-        // SAFETY: EVIOCGRAB takes an integer value directly.
-        if unsafe { ioctl(self.0.as_raw_fd(), 0x40044590, usize::from(enable)) } < 0 {
-            Err(io::Error::last_os_error())
-        } else {
-            Ok(())
-        }
+        // SAFETY: EVIOCGRAB takes its integer argument by value, not a pointer.
+        check(unsafe { ioctl(self.0.as_raw_fd(), EVIOCGRAB, usize::from(enable)) })?;
+        Ok(())
     }
 }
 
+/// Supported event codes as kernel bitmaps: bit `code % 8` of byte `code / 8`.
 pub struct Capabilities {
-    pub keys: [u8; 96],
-    pub relative: [u8; 8],
-    pub absolute: [u8; 8],
+    pub keys: [u8; KEY_BITMAP_BYTES],
+    pub relative: [u8; RELATIVE_BITMAP_BYTES],
+    pub absolute: [u8; ABSOLUTE_BITMAP_BYTES],
+}
+
+fn has_code(bitmap: &[u8], code: usize) -> bool {
+    bitmap[code / 8] & (1 << (code % 8)) != 0
 }
 
 impl Capabilities {
+    /// A device with `KEY_A` counts as a keyboard.
     pub fn keyboard(&self) -> bool {
-        self.keys[30 / 8] & (1 << (30 % 8)) != 0
-    } // KEY_A
+        has_code(&self.keys, KEY_A)
+    }
 
+    /// Relative X/Y, absolute X/Y or multitouch X/Y positions.
     pub fn pointer(&self) -> bool {
-        self.relative[0] & 3 == 3 || self.absolute[0] & 3 == 3 || self.absolute[6] & 0x60 == 0x60
+        let relative = has_code(&self.relative, REL_X) && has_code(&self.relative, REL_Y);
+        let absolute = has_code(&self.absolute, ABS_X) && has_code(&self.absolute, ABS_Y);
+        let multitouch = has_code(&self.absolute, ABS_MT_POSITION_X)
+            && has_code(&self.absolute, ABS_MT_POSITION_Y);
+        relative || absolute || multitouch
     }
 }
