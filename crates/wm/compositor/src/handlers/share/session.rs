@@ -123,7 +123,11 @@ impl State {
     }
 
     /// Stop every stream of `client` that `filter` selects.
-    pub(crate) fn stop_client_streams(&mut self, client: &ClientId, filter: impl Fn(&Stream) -> bool) {
+    pub(crate) fn stop_client_streams(
+        &mut self,
+        client: &ClientId,
+        filter: impl Fn(&Stream) -> bool,
+    ) {
         while let Some(id) = self
             .capture
             .streams
@@ -256,7 +260,10 @@ impl State {
         };
 
         if matches!(new, ShareSource::Thumbnail { .. } | ShareSource::Still(_)) {
-            object.post_error(session::Error::BadSource, "retarget to a thumbnail or still");
+            object.post_error(
+                session::Error::BadSource,
+                "retarget to a thumbnail or still",
+            );
             return;
         }
 
@@ -280,7 +287,6 @@ impl State {
         stream.retarget(source, resolved);
     }
 }
-
 
 impl State {
     /// What sources resolve against: the output and mapped toplevel rectangles.

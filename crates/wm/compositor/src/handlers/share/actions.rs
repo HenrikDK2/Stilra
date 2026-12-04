@@ -41,7 +41,10 @@ impl State {
             .find(|stream| {
                 Some(&stream.owner) == client.as_ref()
                     && stream.purpose == Purpose::Stream
-                    && matches!(stream.source, crate::capture::source::ShareSource::Switchable(_))
+                    && matches!(
+                        stream.source,
+                        crate::capture::source::ShareSource::Switchable(_)
+                    )
             })
             .map(|stream| &stream.object);
 

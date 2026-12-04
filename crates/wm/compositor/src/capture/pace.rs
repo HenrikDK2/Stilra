@@ -13,7 +13,10 @@ use super::{
     stream::{Placement, Stream},
 };
 
-use crate::{handlers::share::protocol::wm_share_session_v1::State as Shown, state::State, trace::Event};
+use crate::{
+    handlers::share::protocol::wm_share_session_v1::State as Shown, state::State, trace::Event,
+};
+
 use wm_core::layout::Rect;
 
 const BYTES_PER_PIXEL: usize = 4;
@@ -214,7 +217,12 @@ fn copy_content(
 
     // Content-local rectangle; the frame slice starts at the source origin and the
     // target offset at the content origin, so both sides index from (0, 0).
-    let local = Rect::new(inside.x - content.x, inside.y - content.y, inside.w, inside.h);
+    let local = Rect::new(
+        inside.x - content.x,
+        inside.y - content.y,
+        inside.w,
+        inside.h,
+    );
     let frame_start = source.y as usize * delivery.stride + source.x as usize * BYTES_PER_PIXEL;
     let frame = &delivery.frame[frame_start..];
     let offset = content.y as usize * stride + content.x as usize * BYTES_PER_PIXEL;
@@ -255,8 +263,18 @@ fn outside(rect: Rect, content: Rect) -> impl Iterator<Item = Rect> {
 
     [
         Rect::new(rect.x, rect.y, rect.w, content.y.min(bottom) - rect.y),
-        Rect::new(rect.x, content_bottom.max(rect.y), rect.w, bottom - content_bottom.max(rect.y)),
-        Rect::new(rect.x, middle_top, content.x.min(right) - rect.x, middle_bottom - middle_top),
+        Rect::new(
+            rect.x,
+            content_bottom.max(rect.y),
+            rect.w,
+            bottom - content_bottom.max(rect.y),
+        ),
+        Rect::new(
+            rect.x,
+            middle_top,
+            content.x.min(right) - rect.x,
+            middle_bottom - middle_top,
+        ),
         Rect::new(
             content_right.max(rect.x),
             middle_top,

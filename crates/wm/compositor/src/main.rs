@@ -127,6 +127,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         None if backend == "headless" => (refresh * 1000) as i32,
         None => 60_000,
     };
+
     handlers::output::register(&handle, refresh_mhz);
     let scale = args::time_scale(&backend)?;
     let signals =

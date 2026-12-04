@@ -78,9 +78,10 @@ pub(crate) fn stream_size(source: &ShareSource, area: Rect, requested: (u32, u32
             (fitted.0.max(1), fitted.1.max(1))
         }
         ShareSource::Still(_) => (area.w, area.h),
-        _ if requested.0 > 0 && requested.1 > 0 => {
-            (requested.0.min(i32::MAX as u32) as i32, requested.1.min(i32::MAX as u32) as i32)
-        }
+        _ if requested.0 > 0 && requested.1 > 0 => (
+            requested.0.min(i32::MAX as u32) as i32,
+            requested.1.min(i32::MAX as u32) as i32,
+        ),
         _ if area.w > AUTO_HALF_ABOVE => ((area.w / 2).max(1), (area.h / 2).max(1)),
         _ => (area.w, area.h),
     }
@@ -104,6 +105,7 @@ fn fit(content: (i32, i32), bounds: (i32, i32)) -> (i32, i32) {
     }
 
     let width_bound = ((height * max_width + width / 2) / width).min(max_height);
+
     (max_width as i32, width_bound.max(1) as i32)
 }
 
@@ -225,7 +227,12 @@ impl Stream {
 
         let content = if self.fit {
             let (width, height) = fit((source.w, source.h), self.size);
-            Rect::new((self.size.0 - width) / 2, (self.size.1 - height) / 2, width, height)
+            Rect::new(
+                (self.size.0 - width) / 2,
+                (self.size.1 - height) / 2,
+                width,
+                height,
+            )
         } else {
             let ((num_w, num_h), (den_w, den_h)) = self.scale;
             let width = i64::from(source.w) * i64::from(num_w) / i64::from(den_w.max(1));
@@ -270,8 +277,20 @@ impl Stream {
 
         let left = scale(visible.x - source.x, content.x, source.w, content.w, false);
         let top = scale(visible.y - source.y, content.y, source.h, content.h, false);
-        let right = scale(visible.x + visible.w - source.x, content.x, source.w, content.w, true);
-        let bottom = scale(visible.y + visible.h - source.y, content.y, source.h, content.h, true);
+        let right = scale(
+            visible.x + visible.w - source.x,
+            content.x,
+            source.w,
+            content.w,
+            true,
+        );
+        let bottom = scale(
+            visible.y + visible.h - source.y,
+            content.y,
+            source.h,
+            content.h,
+            true,
+        );
 
         Some(Rect::new(left, top, right - left, bottom - top))
     }

@@ -127,7 +127,10 @@ fn average(frame: &[u8], stride: usize, columns: Range<u32>, rows: Range<u32>) -
     for row in rows.clone() {
         let start = row as usize * stride;
 
-        for pixel in frame[start + first..start + last].as_chunks::<BYTES_PER_PIXEL>().0 {
+        for pixel in frame[start + first..start + last]
+            .as_chunks::<BYTES_PER_PIXEL>()
+            .0
+        {
             sums[0] += u32::from(pixel[0]);
             sums[1] += u32::from(pixel[1]);
             sums[2] += u32::from(pixel[2]);
@@ -137,7 +140,8 @@ fn average(frame: &[u8], stride: usize, columns: Range<u32>, rows: Range<u32>) -
     let count = (columns.len() * rows.len()) as u32;
     let reciprocal = ((1 << RECIPROCAL_SHIFT) + count / 2) / count;
     let round = 1 << (RECIPROCAL_SHIFT - 1);
-    let channel = |sum: u32| ((u64::from(sum) * u64::from(reciprocal) + round) >> RECIPROCAL_SHIFT) as u8;
+    let channel =
+        |sum: u32| ((u64::from(sum) * u64::from(reciprocal) + round) >> RECIPROCAL_SHIFT) as u8;
 
     [channel(sums[0]), channel(sums[1]), channel(sums[2]), 0xFF]
 }

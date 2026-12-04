@@ -3,9 +3,7 @@
 //! Data flows only while a picker object exists. Each loop pass with a picker
 //! compares the toplevels with what was sent and sends only the changes.
 
-use super::protocol::{
-    wm_share_picker_v1::{self as picker, ToplevelState, WmSharePickerV1},
-};
+use super::protocol::wm_share_picker_v1::{self as picker, ToplevelState, WmSharePickerV1};
 
 use super::super::*;
 use crate::{
@@ -79,7 +77,13 @@ impl State {
         }
 
         let region = self.share.picker.last_region.unwrap_or_default();
-        object.last_region(output.into(), region.x, region.y, region.w as u32, region.h as u32);
+        object.last_region(
+            output.into(),
+            region.x,
+            region.y,
+            region.w as u32,
+            region.h as u32,
+        );
         object.done();
         self.share.picker.objects.push(object);
     }
@@ -180,12 +184,20 @@ impl State {
             title: surface.title.clone(),
             workspace: workspace.map_or(0, |w| w as u32 + 1),
             visible,
-            rect: if visible { surface.rect.unwrap_or_default() } else { Rect::default() },
+            rect: if visible {
+                surface.rect.unwrap_or_default()
+            } else {
+                Rect::default()
+            },
         }
     }
 
     /// Thumbnails end with the picker: stop them once the client has none left.
-    pub(super) fn close_picker(&mut self, client: &wayland_server::backend::ClientId, object: &WmSharePickerV1) {
+    pub(super) fn close_picker(
+        &mut self,
+        client: &wayland_server::backend::ClientId,
+        object: &WmSharePickerV1,
+    ) {
         self.share.picker.objects.retain(|held| held != object);
 
         let open = self

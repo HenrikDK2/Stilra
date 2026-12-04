@@ -96,7 +96,6 @@ impl State {
             }));
         }
     }
-
 }
 
 impl Dispatch<WmSharePoolV1, PoolData> for State {

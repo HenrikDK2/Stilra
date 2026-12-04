@@ -1,10 +1,8 @@
 //! `wm_share_source_v1` creation: source descriptors and their validation.
 
-use super::{
-    protocol::{
-        wm_share_source_v1::WmShareSourceV1,
-        wm_share_v1::{self as manager, WmShareV1},
-    },
+use super::protocol::{
+    wm_share_source_v1::WmShareSourceV1,
+    wm_share_v1::{self as manager, WmShareV1},
 };
 
 use super::super::*;
@@ -45,7 +43,12 @@ impl State {
                     return None;
                 }
 
-                let rect = Rect::new(x, y, width.min(i32::MAX as u32) as i32, height.min(i32::MAX as u32) as i32);
+                let rect = Rect::new(
+                    x,
+                    y,
+                    width.min(i32::MAX as u32) as i32,
+                    height.min(i32::MAX as u32) as i32,
+                );
                 let pin = (pin_toplevel != 0).then(|| state.pin(pin_toplevel, rect));
                 init.init(id, ShareSource::Region { output, rect, pin });
             }
@@ -114,7 +117,6 @@ impl State {
             dy: rect.y - top.y,
         }
     }
-
 }
 
 /// The descriptor of `source` when it may be wrapped; wrapper sources are a protocol error.
@@ -128,4 +130,3 @@ fn plain(bind: &WmShareV1, source: &WmShareSourceV1) -> Option<ShareSource> {
 
     Some(inner)
 }
-
