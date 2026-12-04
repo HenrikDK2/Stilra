@@ -1,8 +1,8 @@
 //! Anonymous memory files, read-only client mappings and sealed output buffers.
 
 use crate::syscall::{
-    F_ADD_SEALS, F_SEAL_FUTURE_WRITE, F_SEAL_GROW, F_SEAL_SEAL, F_SEAL_SHRINK, F_SEAL_WRITE, IoVec,
-    MAP_FAILED, MAP_SHARED, PROT_READ, PROT_WRITE, fcntl, mmap, munmap,
+    F_ADD_SEALS, F_GETFL, F_SEAL_FUTURE_WRITE, F_SEAL_GROW, F_SEAL_SEAL, F_SEAL_SHRINK,
+    F_SEAL_WRITE, IoVec, MAP_FAILED, MAP_SHARED, PROT_READ, PROT_WRITE, fcntl, mmap, munmap,
 };
 
 use std::{
@@ -76,25 +76,26 @@ fn add_seals(file: &File, seals: i32) -> io::Result<()> {
 /// Peers that receive the descriptor can map it without risking SIGBUS, and
 /// cannot add a write seal that would stop the owner's writes.
 pub fn seal_size(file: &File) -> io::Result<()> {
-    const SIZE_SEALS: i32 = 0x01 | 0x02 | 0x04; // F_SEAL_SEAL | F_SEAL_SHRINK | F_SEAL_GROW
-
-    // SAFETY: F_ADD_SEALS takes an integer mask; the file descriptor remains live.
-    if unsafe { fcntl(file.as_raw_fd(), 1033, SIZE_SEALS) } < 0 {
-        return Err(io::Error::last_os_error());
-    }
-
-    Ok(())
+    add_seals(file, FIXED_SIZE_SEALS)
 }
+
+/// `F_GET_SEALS` from `<linux/fcntl.h>`.
+const F_GET_SEALS: i32 = 1034;
+
+/// `O_ACCMODE` from `<asm-generic/fcntl.h>`: mask of the access mode bits.
+const O_ACCMODE: i32 = 3;
+
+/// `O_RDWR` from `<asm-generic/fcntl.h>`.
+const O_RDWR: i32 = 2;
+
+/// Seals that keep a pool from shrinking under a peer's mapping.
+const STABLE_SIZE_SEALS: i32 = F_SEAL_SEAL | F_SEAL_SHRINK;
+
+/// Seals that would stop the owner from writing the pool.
+const WRITE_SEALS: i32 = F_SEAL_WRITE | F_SEAL_FUTURE_WRITE;
 
 /// A host may map a wl_shm pool read-write long after the fd was sent.
 pub fn shareable_pool(file: &File, end: usize) -> bool {
-    const F_GETFL: i32 = 3;
-    const F_GET_SEALS: i32 = 1034;
-    const O_ACCMODE: i32 = 3;
-    const O_RDWR: i32 = 2;
-    const STABLE_SIZE: i32 = 0x01 | 0x02; // F_SEAL_SEAL | F_SEAL_SHRINK
-    const WRITE_SEALS: i32 = 0x08 | 0x10; // F_SEAL_WRITE | F_SEAL_FUTURE_WRITE
-
     // SAFETY: both queries take a live descriptor and no pointer arguments.
     let (flags, seals) = unsafe {
         (
@@ -106,7 +107,7 @@ pub fn shareable_pool(file: &File, end: usize) -> bool {
     flags >= 0
         && flags & O_ACCMODE == O_RDWR
         && seals >= 0
-        && seals & STABLE_SIZE == STABLE_SIZE
+        && seals & STABLE_SIZE_SEALS == STABLE_SIZE_SEALS
         && seals & WRITE_SEALS == 0
         && file.metadata().is_ok_and(|m| m.len() >= end as u64)
 }
