@@ -112,7 +112,7 @@ def wait_icons(current, panel, count):
 
 
 def panel_icons():
-    font = Path(__file__).resolve().parents[1] / "crates/shared/font/tests/fixtures/NotoSans.ttf"
+    font = Path(__file__).resolve().parents[1] / "shared/font/tests/fixtures/NotoSans.ttf"
     env = {"WM_PANEL_MEASURE": "1", "WM_BENCH_SIZE": SIZE}
 
     with TemporaryDirectory() as directory, session("--size", SIZE, env=env) as current:

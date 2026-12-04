@@ -18,15 +18,15 @@ No files were edited. Clippy counts come from `nix develop -c cargo clippy --wor
 - History scan: no commit removed 10 or more blank lines. Blank lines were never written in the first place rather than stripped later. The terse, token-saving culture produces dense code from the start, and the 300-line cap rewards it.
 - The repo as a whole is blank-starved: the median file is 1.5% blank lines. Of the 100 files over 150 lines, 64 have under 2% blank lines. 136 files have at least one place where an item follows the previous one with no blank line.
 - Worst examples:
-  - `crates/wm/compositor/src/handlers/mod.rs:29,57`: the `requests!` macro is written without spaces (about 140 chars per line). The `add!(...)` call is about 350 chars on one line.
-  - `crates/wm/compositor/src/main.rs:29`: `main` runs 270 lines in a file of 298 of 300. Poll tokens are bare `10 =>`, `9 => break`, `8 =>`.
-  - `crates/wm/core/src/config/parser/blocks.rs:44`: `finish()` is about 150 lines. The file is exactly 300 lines with 0 blank lines.
-  - `crates/wm/compositor/src/state/commit.rs:4`: `commit_now` is 226 lines, nested about 8 deep, with early returns that are easy to miss.
-  - `crates/wm/compositor/tests/support/client_events.rs:64`: the `events!` macro is 215 chars on one line.
-  - `crates/wm/compositor/src/backend/kms/dispatch.rs:100`: `held(29, 97) && held(56, 100)` and `code == 14` encode the emergency-exit chord with raw evdev codes.
-  - `crates/wm/compositor/src/render/hdr_surface.rs:218`: the HDR path state machine is `&'static str`, compared against literals in 10 places.
+  - `packages/wm/compositor/src/handlers/mod.rs:29,57`: the `requests!` macro is written without spaces (about 140 chars per line). The `add!(...)` call is about 350 chars on one line.
+  - `packages/wm/compositor/src/main.rs:29`: `main` runs 270 lines in a file of 298 of 300. Poll tokens are bare `10 =>`, `9 => break`, `8 =>`.
+  - `packages/wm/core/src/config/parser/blocks.rs:44`: `finish()` is about 150 lines. The file is exactly 300 lines with 0 blank lines.
+  - `packages/wm/compositor/src/state/commit.rs:4`: `commit_now` is 226 lines, nested about 8 deep, with early returns that are easy to miss.
+  - `packages/wm/compositor/tests/support/client_events.rs:64`: the `events!` macro is 215 chars on one line.
+  - `packages/wm/compositor/src/backend/kms/dispatch.rs:100`: `held(29, 97) && held(56, 100)` and `code == 14` encode the emergency-exit chord with raw evdev codes.
+  - `packages/wm/compositor/src/render/hdr_surface.rs:218`: the HDR path state machine is `&'static str`, compared against literals in 10 places.
   - `scripts/config_flow.py:86`: one 237-char line holds flags, env and a 7-line config written with `\n` escapes.
-  - `crates/wm/sys/src/memory.rs:47`: seal masks `15`, `0x17`, `0x07` and `fcntl(...,1033,...)` are bare numbers at a security boundary.
+  - `shared/sys/src/memory.rs:47`: seal masks `15`, `0x17`, `0x07` and `fcntl(...,1033,...)` are bare numbers at a security boundary.
 
 ## 2. AGENTS.md rule changes
 
@@ -77,7 +77,7 @@ Checks marked "fail" break the build. Each has a `--fix` where the fix is mechan
 
 1. **packed-items** (fail). In Rust: a line that is `}` or `};` at column 0, followed by an item start (`fn`, `struct`, `impl`, `#[`, ...). Also an impl-level `    }` followed by `    fn`. In Python: `def`/`class` preceded by a non-blank line that is not a decorator. Today: 136 files trip; 90 have 3 or more, 64 have 5 or more. Worst: x11/requests.rs 32, core/focus.rs 24, sys/event.rs 20, x11/lib.rs 17. `--fix` inserts the blank lines. Only 5 files would go over 300 physical lines afterwards, and none if rule 4 lands.
 2. **long-line** (fail). Lines over 100 chars in .rs are lines rustfmt gave up on (macro bodies, giant string literals). Python uses the same limit. Today: 55 lines in 29 .rs files (worst: vk/ffi/functions.rs 12) and 62 lines in 18 .py files. Allow raw-string data lines only through a named exempt list.
-3. **python-format** (fail). Add `ruff` to the flake devShell; it is a dev tool, not a crate dependency. Run `ruff format --check scripts crates/wm/bench/src`. Rough proxy measured today: 549 commas without a following space in 10 files (pointer_flows 159, effects_flow 122, protocol_flow 64). Run one reformat commit first.
+3. **python-format** (fail). Add `ruff` to the flake devShell; it is a dev tool, not a crate dependency. Run `ruff format --check scripts packages/wm/bench/src`. Rough proxy measured today: 549 commas without a following space in 10 files (pointer_flows 159, effects_flow 122, protocol_flow 64). Run one reformat commit first.
 4. **multi-statement** (fail). Rust: 2 or more `;` on a line outside strings, `for`, and `[T; N]`. Python: `;` or `if/for/with ...: body` on one line. Today: 4 .rs and 3 .py files.
 5. **single-letter API names** (ratchet). Single-letter fn params or struct fields other than `x/y/z/w/h/i/j/n/_`. Today (rough regex): 318 params in 83 files, 186 field-like lines. Store per-file counts in `scripts/quality-baseline` and fail if any count rises.
 6. **unformatted macro_rules** (fail). A `macro_rules!` body on one line, or `=>{` with no space. Hits: handlers/mod.rs, nested.rs, client_events.rs, vk/ffi/functions.rs.

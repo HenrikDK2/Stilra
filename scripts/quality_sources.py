@@ -7,7 +7,17 @@ import subprocess
 def source_files():
     """Use the same working tree as lint, including new, untracked source."""
     output = subprocess.check_output(
-        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "scripts", "crates"]
+        [
+            "git",
+            "ls-files",
+            "-z",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+            "scripts",
+            "packages",
+            "shared",
+        ]
     )
 
     for name in sorted(set(output.decode().split("\0")) - {""}):

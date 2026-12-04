@@ -17,5 +17,5 @@ Use `just build-dev` and run `./target/debug/wm` to see the stub's version.
 Use `nix build` to produce the release executable at `result/bin/wm`.
 Nested runs, isolated graphical sessions and benchmarks are still pending.
 
-The window manager lives in [crates/wm/compositor](crates/wm/compositor/); [docs/architecture.md](docs/architecture.md) maps the repository.
+The window manager lives in [packages/wm/compositor](packages/wm/compositor/); [docs/architecture.md](docs/architecture.md) maps the repository.
 See [docs](docs/) for project research and [AGENTS.md](AGENTS.md) for workspace instructions.

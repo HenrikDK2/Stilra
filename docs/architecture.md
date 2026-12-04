@@ -5,49 +5,48 @@
 ## Map
 
 ```
-crates/<component>/<part>/   package `<component>-<part>`; main binary is `<component>`
-  wm/                everything belonging to the window manager
+packages/<package>/<part>/   cargo package `<package>-<part>`; shared/<part>/: code several packages use
+  wm/                the window manager package: compositor and the programs it ships
     compositor/      bin `wm`: compositor process (I/O, protocols, wiring)
       src/state/pixel_storage.rs  page-aligned shared-memory pixel storage
       src/capture/   capture core: sessions (lifecycle), frames (ext and wlr), copy, damage, flush, target, trace; window sources, cursor, exclusions (exclude, overlay, underlay); ring, sources, pacing (decision 0004)
-      protocols/     private protocol XML: panel, share (portal), share launcher
+      protocols/     private protocol XML: share (portal), share launcher
     core/            lib `wm-core`: pure WM model (no I/O, no deps, no unsafe)
       src/config/parser/blocks/columns.rs  layout column names and indices
-    sys/             lib `wm-sys`: syscall wrappers; only crate with unsafe
-      shaders/              GPU compositor GLSL, checked-in SPIR-V, Rust shader ABI
-      src/memory/fade.rs     scalar and AVX2 wallpaper blend
-      src/vk/external.rs     asynchronous dma-buf copy to private host pages; external/ owns import, transfer, and mapping
-      src/pool/              fixed workers for disjoint pixel rows
-    color/           lib `wm-color`: pure color model and transforms (HDR/SDR)
     display/         lib `wm-display`: pure EDID/DisplayID parsing, output capabilities
     x11/             lib `wm-x11`: in-house X11 wire client for the XWayland WM role
       src/events/     X11 wire packet decoding
       src/wm/         atoms, EWMH messages, decoded window metadata
       tests/flows/    private X11 flows; tests/support/ runs isolated Xvfb servers
     bench/           bin `wm-bench`: key and pointer injection, latency/resource measurement; bench_drag.py measures held grabs
-  calibrate/app/      bin `wm-calibrate`: fullscreen output calibration client
-    src/step.rs      calibration step order, value ranges and increments
-  portal/app/         bin `wm-portal`: xdg-desktop-portal backend (ScreenCast, Screenshot), grants, PipeWire stream producer, picker; decision 0004
-    src/picker.rs      picker seam (`Picker` trait, test hook); picker/ holds the UI: host*.rs lifecycle, events, paint, outcome; session.rs and input.rs Wayland state; feed.rs, thumbs.rs wm_share_v1 data and live thumbnails; model, layout, hit, keys, pointer, paint*.rs the dialog; consent.rs, region_ui.rs the other overlays
-    src/picker/ui/     generic GUI parts without portal state, for extraction into a shared UI crate: theme, text, brush, painter, widgets, dialog, grid, region tool, input
-  portal/data/        portal registration files (`wm.portal`, `wm-portals.conf`, D-Bus service, NixOS snippet)
-  panel/app/          bin `panel`: layer-shell panel; desktop.rs tracks Wayland snapshots, services.rs dispatches service fds; blur.rs sets the glass blur region
+    calibrate/       bin `wm-calibrate`: fullscreen output calibration client
+      src/step.rs    calibration step order, value ranges and increments
+    portal/          bin `wm-portal`: xdg-desktop-portal backend (ScreenCast, Screenshot), grants, PipeWire stream producer, picker; decision 0004
+      src/picker.rs  picker seam (`Picker` trait, test hook); picker/ holds the UI: host*.rs lifecycle, events, paint, outcome; session.rs and input.rs Wayland state; feed.rs, thumbs.rs wm_share_v1 data and live thumbnails
+      src/picker/ui/ generic GUI parts without portal state, for extraction into a shared UI crate: theme, text, brush, painter, widgets, dialog, grid, region tool, input
+      data/          portal registration files (`wm.portal`, `wm-portals.conf`, D-Bus service, NixOS snippet)
+    wallpaper/       bin `wallpaper`: layer-shell background client, slideshow, transitions
+      src/damage.rs  changed pixel bounds for slide transitions
+      src/paint.rs   transition progress and frame drawing
+  panel/             the panel package
+    app/             bin `panel`: layer-shell panel; desktop.rs tracks Wayland snapshots, services.rs dispatches service fds; blur.rs sets the glass blur region
                       popup.rs owns layer-parented detail surfaces; popup/events.rs dispatches their protocol
                       popup/control.rs maps service controls to icons and descriptions; paint/cards.rs draws notification cards
                       details.rs selects service actions; input/keyboard.rs handles focus and replies
                       screen/paint.rs submits damaged buffers; drawer.rs lays out controls; paint/drawer.rs paints them
-  panel/media/        lib `panel-media`: notification history, MPRIS players, Pulse native audio controls with inotify reconnect
-  panel/system/       lib `panel-system`: local clock, service state and controls
-  files/             file manager component (planned, design/files/README.md)
+    media/           lib `panel-media`: notification history, MPRIS players, Pulse native audio controls with inotify reconnect
+    system/          lib `panel-system`: local clock, service state and controls
+  files/             the file manager package (planned, design/files/README.md)
     app/             bin `files`: Wayland client, event loop, views, menus, dialogs, FileManager1 server
     core/            lib `files-core`: pure model, no I/O (entries, sort, filter, selection, undo, bookmarks/trash/user-dirs/mountinfo formats)
     ops/             lib `files-ops`: loader and operations lanes (decision 0005), file operations, thumbnails, archiver child
-  wallpaper/         wallpaper component
-    app/             bin `wallpaper`: layer-shell background client, slideshow, transitions
-      src/damage.rs  changed pixel bounds for slide transitions
-      src/paint.rs   transition progress and frame drawing
-  shared/            code used by several components
-    panel-protocol/  client bindings for wm_panel_v1
+  shared/            code used by several packages
+    sys/             lib `wm-sys`: syscall wrappers; only crate with unsafe
+      shaders/              GPU compositor GLSL, checked-in SPIR-V, Rust shader ABI
+      src/memory/fade.rs     scalar and AVX2 wallpaper blend
+      src/vk/external.rs     asynchronous dma-buf copy to private host pages; external/ owns import, transfer, and mapping
+      src/pool/              fixed workers for disjoint pixel rows
+    panel-protocol/  client bindings for wm_panel_v1; protocols/ holds its XML (compositor builds the server side)
     image/           lib `shared-image`: in-house PNG/JPEG/PPM decoding and scaling
       src/jpeg/exif.rs  JPEG orientation metadata
       src/png/       PNG row filtering and sample conversion
@@ -65,12 +64,28 @@ crates/<component>/<part>/   package `<component>-<part>`; main binary is `<comp
       src/node/      client-node v6 video-source state machine and driver cycle
     wlclient/        lib `shared-wlclient`: Wayland client parts; app owns the loop (Source fd + prepare/dispatch, Deadline timerfd)
       src/           globals (version caps), output tracker, shm SlotRing, layer and xdg window/popup surfaces, frame clock, delegate macros
-    keymap/          lib `shared-keymap`: XKB v1 text keymap (wl_keyboard.keymap) -> keysym + char per evdev key and modifier state; repeat flags
+    color/           lib `shared-color`: pure color model and transforms (HDR/SDR)
+    keymap/          lib `shared-keymap`: XKB v1 text keymap (wl_keyboard.keymap; `US_XKB` is the keymap wm sends) -> keysym + char per evdev key and modifier state; repeat flags
       src/parse/     sections -> definitions; src/compile/ -> flat tables; src/keysyms.txt name/Unicode table
       generate.py    offline: keysym table + fixtures and expected lookups from libxkbcommon
 scripts/             entry points behind `just` recipes; flow_session.py owns headless sessions (spawn, scratch dirs, private dbus env); frame_pixels.py parses/builds PPM frames; bench_stats.py reads procfs and summarizes samples; flow_runner.py enforces flow budgets
   session-smoke      registers interaction flows from topic modules
 ```
+
+## Packages
+
+Flake outputs (`nix build .#<name>`); each builds only its crates with `cargo -p`:
+
+- `wm`: `wm`, `wallpaper`, `wm-calibrate`, `wm-portal` and the portal/D-Bus data of `packages/wm/portal/data`; wallpaper and `wm-portal` are optional at runtime.
+- `panel`: `panel`, wrapped with the Papirus icon theme on `XDG_DATA_DIRS`.
+- `files`: planned, commented stub in `flake.nix` until `packages/files/*` exists.
+- `desktop` (default): `symlinkJoin` of all of them.
+
+wm runs with any other package or optional program absent: wallpaper, panel and `wm-portal` stay off with one stderr line; missing `files`, terminal, launcher and `spawn` programs show a notice on use (flow `missing-components`).
+
+## Crate graph
+
+`scripts/check-crates.py` (in `just lint`) enforces: a package crate (`packages/<package>/*`) depends only on crates of its own package and `shared/*` (incl. `wm-sys`); shared crates depend only on shared crates. Dev-dependencies, file includes and wayland-scanner XML paths count; test-only exceptions are listed in the script's `TEST_ONLY` with a reason. Packages talk through protocols and D-Bus.
 
 ## Docs
 
@@ -88,7 +103,7 @@ Every file under `docs/` must stay linked from here or `AGENTS.md`; `just lint` 
 
 ## Dependencies
 
-- `wm` -> `wm-core`, `wm-sys`, `wm-color`, `wm-display`, `wm-x11`; `wm-bench` -> `wm-sys`, `wm-x11`. Libraries depend on nothing.
+- `wm` -> `wm-core`, `wm-sys`, `shared-color`, `wm-display`, `wm-x11`; `wm-bench` -> `wm-sys`, `wm-x11`. Libraries depend on nothing.
 - `wm-portal` -> `wm-sys`, `shared-dbus`, `shared-raster`, `shared-font`, `shared-keymap`, `shared-pipewire`. `shared-pipewire` depends on nothing and forbids unsafe.
 - `shared-svg` -> `shared-raster`; `shared-desktop` -> `shared-os`; `shared-icons` -> `shared-image`, `shared-svg`, `shared-raster`, `shared-os`, `shared-desktop`; `panel` -> `shared-icons` (themes are installed at runtime, never vendored).
 - `files` -> `files-core`, `files-ops`, `shared-config`, `shared-keymap`, `shared-raster`, `shared-font`, `shared-image`, `shared-dbus`, `wm-sys`; `files-ops` -> `files-core`, `shared-image`, `wm-sys`; `files-core` depends on nothing. Archives through the external `bsdtar` program. `panel`, `wallpaper`, `wm-calibrate`, `wm-core` -> `shared-config`; `shared-config` -> `shared-os`.
@@ -131,7 +146,6 @@ handlers/image_capture_source.rs, image_copy_capture.rs  ext-image-copy-capture 
 handlers/share.rs  wm_share_v1 (portal connection); share/ owns sources, sessions and pools, picker feed, share actions, direct-capture consent; share_launcher.rs wm_share_launcher_v1
 capture/       capture sessions (lifecycle.rs start/stop, constraints), copy, damage, flush, trace; cursor.rs sprite and cursor sessions; exclude.rs, overlay.rs, underlay.rs exclusions; policy.rs direct-client rules, identity, saved answers; target.rs abstracts software copy and Vulkan blit; source.rs, stream.rs, ring.rs, pace.rs portal streams (sizes, states, slot ring, delivery), scale.rs box-filter downscale; window*.rs toplevel sources (tree, off-screen composite, commit damage, hidden frame pacing)
 trace.rs       preallocated event recording
-us.xkb         embedded US keymap
 ```
 
 `wm/sys/src/vk/` owns graphics pipelines, exportable attachments, persistent upload staging and command submission.
@@ -191,10 +205,10 @@ protocol.rs    client bindings for the share protocols
 | Layout or focus behavior | module in `wm/core` |
 | Protocol | one file in `wm/compositor/src/handlers/` |
 | Backend (e.g. DRM/KMS) | one file in `wm/compositor/src/backend/` |
-| Desktop component (panel, launcher, daemon) | new group `crates/<name>/`, own process |
+| Desktop program (panel, launcher, daemon) | new package `packages/<name>/`, own process |
 | Syscall or kernel interface | safe wrapper in `wm/sys` |
-| Code shared across components | `crates/shared/<part>/` |
-| GUI widget, popup, menu, dialog | `crates/shared/<part>/`; apps only compose |
+| Code shared across components | `shared/<part>/` |
+| GUI widget, popup, menu, dialog | `shared/<part>/`; apps only compose |
 | Test | interaction flow against headless `wm` |
 | Measurement | `wm/bench`, via `just bench`; `wm-bench xwayland` for mixed-client latency, map time and event CPU |
 | Architectural change | record in `docs/decisions/`, with measurements |

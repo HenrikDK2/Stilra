@@ -152,6 +152,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "shared-color"
+version = "0.1.0"
+dependencies = [
+ "wm-sys",
+]
+
+[[package]]
 name = "shared-config"
 version = "0.1.0"
 dependencies = [
@@ -386,6 +393,8 @@ name = "wm"
 version = "0.1.0"
 dependencies = [
  "panel-protocol",
+ "shared-color",
+ "shared-keymap",
  "wayland-backend",
  "wayland-client",
  "wayland-protocols",
@@ -393,7 +402,6 @@ dependencies = [
  "wayland-protocols-wlr",
  "wayland-scanner",
  "wayland-server",
- "wm-color",
  "wm-core",
  "wm-display",
  "wm-sys",
@@ -404,6 +412,7 @@ dependencies = [
 name = "wm-bench"
 version = "0.1.0"
 dependencies = [
+ "shared-keymap",
  "wayland-client",
  "wayland-protocols",
  "wayland-protocols-misc",
@@ -416,18 +425,11 @@ dependencies = [
 name = "wm-calibrate"
 version = "0.1.0"
 dependencies = [
+ "shared-color",
  "shared-config",
  "shared-wlclient",
  "wayland-client",
  "wayland-protocols",
- "wm-color",
-]
-
-[[package]]
-name = "wm-color"
-version = "0.1.0"
-dependencies = [
- "wm-sys",
 ]
 
 [[package]]

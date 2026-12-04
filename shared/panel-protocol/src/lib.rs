@@ -1,0 +1,10 @@
+//! Client bindings for the compositor's private panel protocol.
+pub mod panel {
+    use ::wayland_client;
+    mod __interfaces {
+        wayland_scanner::generate_interfaces!("protocols/wm-panel-v1.xml");
+    }
+
+    use __interfaces::*;
+    wayland_scanner::generate_client_code!("protocols/wm-panel-v1.xml");
+}

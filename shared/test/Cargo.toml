@@ -1,0 +1,10 @@
+[package]
+name = "shared-test"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+wm-sys = { path = "../sys" }
+
+[lints]
+workspace = true

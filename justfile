@@ -18,6 +18,7 @@ workspace-tests: flow-tools
 lint:
     ./scripts/shaders
     ./scripts/check-deps.py
+    ./scripts/check-crates.py
     ./scripts/check-lines.py
     python3 scripts/check-quality.py
     python3 scripts/check-perf-doc.py

@@ -16,5 +16,5 @@ Measured 5120x1440 dense SDR-to-PQ conversion: 14.6 ms single thread with AVX2, 
 
 ## Consequences
 
-- Pool unsafe and sync primitives live in `crates/wm/sys`.
+- Pool unsafe and sync primitives live in `shared/sys`.
 - Benchmarks report CPU time as well as latency; thread use must not raise idle CPU or wakeups.

@@ -1,0 +1,11 @@
+[package]
+name = "wm-x11"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+shared-os = { path = "../../../shared/os" }
+shared-test = { path = "../../../shared/test" }

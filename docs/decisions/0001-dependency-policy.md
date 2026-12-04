@@ -7,7 +7,7 @@
 - `wm` is a Wayland compositor: window management and compositing in one process.
 - Direct dependencies: workspace crates and `wayland-*` only. Transitive crates are never used directly.
 - In-house: event loop, input, keymap delivery, rendering, backends, syscall wrappers.
-- Unsafe only in `crates/wm/sys`, behind safe wrappers.
+- Unsafe only in `shared/sys`, behind safe wrappers.
 - Enforced by `scripts/check-deps.py` in `just lint`.
 
 ## Why

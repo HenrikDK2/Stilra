@@ -11,7 +11,7 @@ import time
 from unittest.mock import patch
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "crates/wm/bench/src"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "packages/wm/bench/src"))
 import bench_session
 from desktop import commit_frames
 from desktop_resources import active_cpu

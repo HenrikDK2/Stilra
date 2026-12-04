@@ -4,7 +4,7 @@ Goal: apps write less code for the same behavior; shared APIs friendly (AGENTS.m
 
 ## Crates
 
-- `shared-os` (`crates/shared/os`): xdg dirs (empty-var filter, HOME fallback), `fs::write_atomic` (unique temp + fsync + rename + mode), random bytes/hex. std only.
+- `shared-os` (`shared/os`): xdg dirs (empty-var filter, HOME fallback), `fs::write_atomic` (unique temp + fsync + rename + mode), random bytes/hex. std only.
 - `shared-config`: lexer + diagnostics lifted from wm-core parser (Line, Word, uncomment, block_header, Diagnostic); wm-core uses it. Values: color, bool, int, duration, enum. Layout-preserving edit API (calibrate). Depends on `shared-os`.
 - `shared-wlclient`: C1 globals, output tracker, shm SlotRing, readiness source (flush/prepare_read/WouldBlock), deadline timerfd. C2 layer surface, xdg toplevel/popup, frame clock. C3 seat input on `shared-keymap` (repeat via deadline), cursor shape. Depends on `wm-sys` (first shared -> wm edge; allowed, unsafe stays in wm-sys).
 - `shared-ui`: pure layer (Rect merged with raster's, saturating inset; rect-list damage; theme; Painter + shadow; Label cache; Icon facade over `shared-icons` + raster glyphs; interact/focus; widgets; scroll/layout; text edit) + window layer (window, popup, menu, tooltip, dialog, toast) over `shared-wlclient`. App owns the loop: toolkit gives fd + prepare/dispatch. Static widget structs, no per-frame dyn or allocation.
