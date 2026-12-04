@@ -11,7 +11,9 @@ fn flat(p: Point, a: Point, b: Point) -> bool {
     let (x, y) = (b.0 - a.0, b.1 - a.1);
     let t = (((p.0 - a.0) * x + (p.1 - a.1) * y) / (x * x + y * y)).clamp(0., 1.);
     let t = if t.is_nan() { 0. } else { t };
-    (p.0 - a.0 - t * x).hypot(p.1 - a.1 - t * y) < 0.008
+    let dx = p.0 - a.0 - t * x;
+    let dy = p.1 - a.1 - t * y;
+    dx * dx + dy * dy < 0.008 * 0.008
 }
 #[expect(
     clippy::many_single_char_names,
@@ -246,7 +248,7 @@ impl Scan {
                 }
             }
             for (dst, &v) in out[y * w..][..w].iter_mut().zip(&self.row) {
-                *dst = (v.clamp(0., 1.) * 255.).round() as u8;
+                *dst = (v.clamp(0., 1.) * 255. + 0.5) as u8;
             }
             // Vertical boundaries produce identical rows up to the next vertex.
             while next_row < repeat_until {

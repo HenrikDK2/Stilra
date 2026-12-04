@@ -26,7 +26,7 @@ impl Segment {
     fn new(a: Point, b: Point) -> Self {
         let dx = b.0 - a.0;
         let dy = b.1 - a.1;
-        let length = dx.hypot(dy);
+        let length = (dx * dx + dy * dy).sqrt();
         Self {
             normal: (dy / length, -dx / length),
             length,
