@@ -92,7 +92,12 @@ impl Manager {
                 s.xevents.reserve(16);
                 s.xfocus.reserve();
                 if surf.mapped && !surf.xfloating {
-                    s.model.insert(surf.id, surf.app_id.as_deref().and_then(|id| wm_core::config::App::placement(&s.apps, id)));
+                    s.model.insert(
+                        surf.id,
+                        surf.app_id
+                            .as_deref()
+                            .and_then(|id| wm_core::config::App::placement(&s.apps, id)),
+                    );
                     mapped = true;
                 }
                 if surf.mapped && !surf.xoverride {

@@ -45,11 +45,10 @@ impl Programs {
                             .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
                     })?
             };
-            let cmd = self.command( executable, args, socket);
+            let cmd = self.command(executable, args, socket);
             Some(cmd)
         };
-        self.terminal = command(terminal);
-        self.launcher = command(launcher);
+        (self.terminal, self.launcher) = (command(terminal), command(launcher));
     }
     fn command(
         &self,
@@ -72,8 +71,9 @@ impl Programs {
         cmd
     }
     pub fn start(&mut self, words: &[String], socket: &str) -> std::io::Result<u32> {
-        let child =
-            self.command( PathBuf::from(&words[0]), &words[1..], socket).spawn()?;
+        let child = self
+            .command(PathBuf::from(&words[0]), &words[1..], socket)
+            .spawn()?;
         let pid = child.id();
         self.children.push(child);
         Ok(pid)
