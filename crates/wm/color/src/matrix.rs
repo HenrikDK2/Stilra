@@ -1,81 +1,105 @@
 use crate::{Primaries, Rgb};
 
+/// Row-major 3×3 matrix; each row is dotted with a column vector.
 pub(crate) type Matrix = [Rgb; 3];
+
 pub(crate) const ID: Matrix = [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]];
-pub(crate) fn dot(a: Rgb, b: Rgb) -> f32 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+/// CIE 1931 xy chromaticity of the D65 white point.
+const D65: [f32; 2] = [0.3127, 0.3290];
+
+/// Bradford cone response matrix, mapping XYZ to sharpened LMS.
+const BRADFORD: Matrix = [
+    [0.8951, 0.2664, -0.1614],
+    [-0.7502, 1.7135, 0.0367],
+    [0.0389, -0.0685, 1.0296],
+];
+
+/// Smallest determinant accepted before primaries count as singular.
+const MIN_DETERMINANT: f32 = 1e-10;
+
+pub(crate) fn dot(lhs: Rgb, rhs: Rgb) -> f32 {
+    lhs[0] * rhs[0] + lhs[1] * rhs[1] + lhs[2] * rhs[2]
 }
 
-pub(crate) fn apply(m: Matrix, v: Rgb) -> Rgb {
-    m.map(|r| dot(r, v))
+pub(crate) fn apply(matrix: Matrix, vector: Rgb) -> Rgb {
+    matrix.map(|row| dot(row, vector))
 }
 
-fn transpose(m: Matrix) -> Matrix {
-    std::array::from_fn(|i| m.map(|row| row[i]))
+fn transpose(matrix: Matrix) -> Matrix {
+    std::array::from_fn(|column| matrix.map(|row| row[column]))
 }
 
-fn mul(a: Matrix, b: Matrix) -> Matrix {
-    a.map(|r| transpose(b).map(|c| dot(r, c)))
+fn mul(lhs: Matrix, rhs: Matrix) -> Matrix {
+    let rhs_columns = transpose(rhs);
+    lhs.map(|row| rhs_columns.map(|column| dot(row, column)))
 }
 
-fn cross(a: Rgb, b: Rgb) -> Rgb {
+fn cross(lhs: Rgb, rhs: Rgb) -> Rgb {
     [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
+        lhs[1] * rhs[2] - lhs[2] * rhs[1],
+        lhs[2] * rhs[0] - lhs[0] * rhs[2],
+        lhs[0] * rhs[1] - lhs[1] * rhs[0],
     ]
 }
 
-fn inverse(m: Matrix) -> Matrix {
-    let cof = [cross(m[1], m[2]), cross(m[2], m[0]), cross(m[0], m[1])];
-    let det = dot(m[0], cof[0]);
-    assert!(det.is_finite() && det.abs() > 1e-10, "singular primaries");
-    transpose(cof).map(|r| r.map(|x| x / det))
+/// Inverts through the adjugate: the cofactor rows are cross products of the other two rows.
+fn inverse(matrix: Matrix) -> Matrix {
+    let cofactors = [
+        cross(matrix[1], matrix[2]),
+        cross(matrix[2], matrix[0]),
+        cross(matrix[0], matrix[1]),
+    ];
+    let determinant = dot(matrix[0], cofactors[0]);
+    assert!(
+        determinant.is_finite() && determinant.abs() > MIN_DETERMINANT,
+        "singular primaries"
+    );
+    transpose(cofactors).map(|row| row.map(|value| value / determinant))
 }
 
+/// XYZ of an xy chromaticity at unit luminance.
 fn xyz([x, y]: [f32; 2]) -> Rgb {
     [x / y, 1., (1. - x - y) / y]
 }
 
-#[expect(
-    clippy::many_single_char_names,
-    reason = "quality backlog: rename local bindings"
-)]
-pub(crate) fn basis(p: Primaries) -> (Matrix, Rgb) {
-    let d65 = [0.3127, 0.3290];
-    let [r, g, b, w] = match p {
-        Primaries::Srgb => [[0.64, 0.33], [0.30, 0.60], [0.15, 0.06], d65],
-        Primaries::DisplayP3 => [[0.68, 0.32], [0.265, 0.690], [0.150, 0.060], d65],
-        Primaries::Bt2020 => [[0.708, 0.292], [0.170, 0.797], [0.131, 0.046], d65],
-        Primaries::Custom(v) => v,
+/// Returns the RGB-to-XYZ matrix and the XYZ white of `primaries`.
+/// The matrix maps RGB white (1, 1, 1) to that white.
+pub(crate) fn basis(primaries: Primaries) -> (Matrix, Rgb) {
+    let [red, green, blue, white_point] = match primaries {
+        Primaries::Srgb => [[0.64, 0.33], [0.30, 0.60], [0.15, 0.06], D65],
+        Primaries::DisplayP3 => [[0.68, 0.32], [0.265, 0.690], [0.150, 0.060], D65],
+        Primaries::Bt2020 => [[0.708, 0.292], [0.170, 0.797], [0.131, 0.046], D65],
+        Primaries::Custom(chromaticities) => chromaticities,
     };
-    let m = transpose([r, g, b].map(xyz));
-    let white = xyz(w);
-    let scale = apply(inverse(m), white);
-    (
-        m.map(|row| std::array::from_fn(|i| row[i] * scale[i])),
-        white,
-    )
+    let unscaled = transpose([red, green, blue].map(xyz));
+    let white = xyz(white_point);
+
+    // Scale each primary column so the columns sum to the white point.
+    let column_scale = apply(inverse(unscaled), white);
+    let rgb_to_xyz =
+        unscaled.map(|row| std::array::from_fn(|column| row[column] * column_scale[column]));
+    (rgb_to_xyz, white)
 }
 
-pub(crate) fn conversion(s: Primaries, d: Primaries) -> Matrix {
-    if s == d {
+/// Linear RGB conversion between primaries, Bradford-adapting differing whites.
+pub(crate) fn conversion(source: Primaries, destination: Primaries) -> Matrix {
+    if source == destination {
         return ID;
     }
-    let (mut src, sw) = basis(s);
-    let (dst, dw) = basis(d);
-    if sw != dw {
-        let br = [
-            [0.8951, 0.2664, -0.1614],
-            [-0.7502, 1.7135, 0.0367],
-            [0.0389, -0.0685, 1.0296],
-        ];
-        let a = apply(br, sw);
-        let b = apply(br, dw);
-        let scaled = std::array::from_fn(|i| br[i].map(|x| x * b[i] / a[i]));
-        src = mul(mul(inverse(br), scaled), src);
+    let (mut source_to_xyz, source_white) = basis(source);
+    let (destination_to_xyz, destination_white) = basis(destination);
+
+    if source_white != destination_white {
+        let source_cones = apply(BRADFORD, source_white);
+        let destination_cones = apply(BRADFORD, destination_white);
+        let scaled = std::array::from_fn(|cone| {
+            BRADFORD[cone].map(|value| value * destination_cones[cone] / source_cones[cone])
+        });
+        source_to_xyz = mul(mul(inverse(BRADFORD), scaled), source_to_xyz);
     }
-    mul(inverse(dst), src)
+
+    mul(inverse(destination_to_xyz), source_to_xyz)
 }
 
 #[derive(Clone, Copy)]
@@ -106,6 +130,8 @@ pub fn ycbcr_to_rgb(
         YCbCrCoefficients::Bt2020 => (0.2627, 0.0593),
     };
     let kg = 1. - kr - kb;
+
+    // H.273 defines limited ranges on 8-bit codes, scaled by 2^(bit_depth - 8).
     let max = ((1u32 << bit_depth) - 1) as f32;
     let step = (1u32 << (bit_depth - 8)) as f32;
     let (y_offset, y_scale, c_scale) = match range {
@@ -113,6 +139,7 @@ pub fn ycbcr_to_rgb(
         YCbCrRange::Limited => (16. * step / max, max / (219. * step), max / (224. * step)),
     };
     let c_offset = 128. * step / max;
+
     let cb = 2. * (1. - kb) * c_scale;
     let cr = 2. * (1. - kr) * c_scale;
     (
