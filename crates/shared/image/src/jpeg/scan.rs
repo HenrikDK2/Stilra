@@ -1,210 +1,276 @@
-use super::*;
+//! Start-of-scan header parsing and the MCU walk over a scan's entropy-coded data.
+
+mod coefficients;
+
+use super::bits::{Bits, byte};
+use super::{AC_TABLE_BASE, Component, Decoder, RST0, TABLE_SLOTS, pixels};
+use crate::Error;
+use coefficients::{AcScan, decode_dc};
+
+/// Highest successive-approximation bit position accepted in a scan header.
+const MAX_APPROXIMATION_BIT: u8 = 13;
+
+/// Restart markers cycle through `RST0..=RST7`.
+const RESTART_MARKER_COUNT: u8 = 8;
+
+/// One component taking part in a scan.
+struct ScanComponent {
+    /// Index into `Decoder::components`.
+    index: usize,
+    /// Index into `Decoder::huffman`.
+    dc_table: usize,
+    /// Index into `Decoder::huffman`.
+    ac_table: usize,
+}
+
+/// Parsed start-of-scan header.
+struct Scan {
+    components: Vec<ScanComponent>,
+    /// First coefficient of the spectral band, in zigzag order.
+    start: usize,
+    /// Last coefficient of the spectral band, in zigzag order.
+    end: usize,
+    /// Bit position of the previous scan of this band; 0 for a first scan.
+    high: u8,
+    /// Bit position this scan decodes.
+    low: u8,
+}
+
+impl Scan {
+    /// Interleaved scans code each component's full sampling area per MCU.
+    fn interleaved(&self) -> bool {
+        self.components.len() != 1
+    }
+
+    fn has_valid_parameters(&self, progressive: bool) -> bool {
+        if self.start > self.end
+            || self.end >= 64
+            || self.high > MAX_APPROXIMATION_BIT
+            || self.low > MAX_APPROXIMATION_BIT
+        {
+            return false;
+        }
+
+        if !progressive {
+            return self.start == 0 && self.end == 63 && self.high == 0 && self.low == 0;
+        }
+
+        let dc_mixed_with_ac = self.start == 0 && self.end != 0;
+        let interleaved_ac = self.start != 0 && self.interleaved();
+        let skipped_refinement = self.high != 0 && self.high != self.low + 1;
+
+        !(dc_mixed_with_ac || interleaved_ac || skipped_refinement)
+    }
+}
+
+/// Entropy decoding state carried across the MCUs of one scan.
+struct ScanState<'a> {
+    bits: Bits<'a>,
+    /// DC predictor per frame component.
+    predictors: [i32; 3],
+    /// Blocks remaining in the current end-of-band run.
+    eob_run: u32,
+    /// Restart marker number expected next.
+    next_restart: u8,
+}
 
 impl Decoder {
-    #[expect(
-        clippy::too_many_lines,
-        reason = "quality backlog: extract named steps"
-    )]
-    #[expect(
-        clippy::many_single_char_names,
-        reason = "quality backlog: rename local bindings"
-    )]
-    #[expect(
-        clippy::excessive_nesting,
-        reason = "quality backlog: flatten nested branches"
-    )]
-    pub(super) fn scan(&mut self, mut s: &[u8], source: &mut &[u8]) -> R<()> {
-        let n = usize::from(byte(&mut s)?);
-        if n == 0 || n > self.comps.len() {
-            return Err("invalid JPEG scan");
-        }
-        let mut parts = Vec::new();
-        for _ in 0..n {
-            let id = byte(&mut s)?;
-            let i = self
-                .comps
-                .iter()
-                .position(|c| c.id == id)
-                .ok_or("unknown scan component")?;
-            let tables = byte(&mut s)?;
-            let (dc, ac) = (usize::from(tables >> 4), usize::from(tables & 15));
-            if dc >= 4 || ac >= 4 || parts.iter().any(|&(j, _, _)| i == j) {
-                return Err("invalid scan selectors");
-            }
-            parts.push((i, dc, 4 + ac));
-        }
-        let start = usize::from(byte(&mut s)?);
-        let end = usize::from(byte(&mut s)?);
-        let approx = byte(&mut s)?;
-        let (hi, lo) = (approx >> 4, approx & 15);
-        if start > end
-            || end >= 64
-            || hi > 13
-            || lo > 13
-            || if self.progressive {
-                (start == 0 && end != 0) || (start != 0 && n != 1) || (hi != 0 && hi != lo + 1)
-            } else {
-                start != 0 || end != 63 || approx != 0
-            }
-        {
-            return Err("unsupported JPEG scan parameters");
-        }
-        for &(i, _, _) in &parts {
-            if !self.progressive && self.quant[self.comps[i].q].contains(&0) {
+    /// Decodes one scan whose entropy-coded data starts at `source`; advances `source` past it.
+    pub(super) fn scan(&mut self, mut header: &[u8], source: &mut &[u8]) -> Result<(), Error> {
+        let scan = self.read_scan_header(&mut header)?;
+
+        for part in &scan.components {
+            let component = &mut self.components[part.index];
+
+            if !self.progressive && self.quant[component.quant_table].contains(&0) {
                 return Err("missing JPEG quantization table");
             }
-            for bit in &mut self.comps[i].last[start..=end] {
-                if *bit != if hi == 0 { -1 } else { hi as i8 } {
-                    return Err("invalid JPEG scan order");
-                }
-                *bit = lo as i8;
-            }
+
+            component.record_approximation(&scan)?;
         }
-        let mut bits = Bits {
-            s: source,
-            v: 0,
-            n: 0,
-        };
-        let mut predictors = [0i32; 3];
-        let mut eob = 0;
-        let mut restart = 0;
-        let (cols, rows) = if n == 1 {
-            let c = &self.comps[parts[0].0];
-            (c.cols, c.rows)
-        } else {
-            (self.nx, self.ny)
-        };
-        for m in 0..cols * rows {
-            if m != 0 && self.restart != 0 && m % self.restart == 0 {
-                bits.n = 0;
-                if marker(&mut bits.s)? != 0xd0 + restart {
-                    return Err("missing JPEG restart");
-                }
-                restart = (restart + 1) % 8;
-                predictors.fill(0);
-                eob = 0;
+
+        *source = self.decode_mcus(&scan, source)?;
+
+        Ok(())
+    }
+
+    fn read_scan_header(&self, header: &mut &[u8]) -> Result<Scan, Error> {
+        let component_count = usize::from(byte(header)?);
+
+        if component_count == 0 || component_count > self.components.len() {
+            return Err("invalid JPEG scan");
+        }
+
+        let mut components: Vec<ScanComponent> = Vec::new();
+
+        for _ in 0..component_count {
+            let id = byte(header)?;
+            let index = self
+                .components
+                .iter()
+                .position(|component| component.id == id)
+                .ok_or("unknown scan component")?;
+
+            let tables = byte(header)?;
+            let dc_table = usize::from(tables >> 4);
+            let ac_table = usize::from(tables & 15);
+            let repeated = components.iter().any(|part| part.index == index);
+
+            if dc_table >= TABLE_SLOTS || ac_table >= TABLE_SLOTS || repeated {
+                return Err("invalid scan selectors");
             }
-            for &(i, dc, ac) in &parts {
-                let c = &mut self.comps[i];
-                let (w, h) = if n == 1 { (1, 1) } else { (c.h, c.v) };
-                for y in 0..h {
-                    for x in 0..w {
-                        let index = (m / cols * h + y) * c.stride + m % cols * w + x;
-                        let mut local = [0; 64];
-                        let b = if self.progressive {
-                            &mut c.blocks[index]
-                        } else {
-                            &mut local
-                        };
-                        if start == 0 {
-                            if hi == 0 {
-                                let sym = bits.symbol(&self.huff[dc])?;
-                                if sym > 11 {
-                                    return Err("invalid DC magnitude");
-                                }
-                                predictors[i] = predictors[i]
-                                    .checked_add(bits.signed(sym)?)
-                                    .filter(|v| v.unsigned_abs() <= 32767)
-                                    .ok_or("invalid DC prediction")?;
-                                b[0] = predictors[i] << lo;
-                            } else {
-                                b[0] |= bits.bits(1)? << lo;
-                            }
-                        }
-                        if end != 0 {
-                            ac_block(
-                                &mut bits,
-                                &self.huff[ac],
-                                b,
-                                start.max(1)..=end,
-                                lo,
-                                hi != 0,
-                                &mut eob,
-                                self.progressive,
-                            )?;
-                        }
-                        if !self.progressive {
-                            c.samples[index] = pixels::idct(b, &self.quant[c.q], &self.matrix);
-                        }
+
+            components.push(ScanComponent {
+                index,
+                dc_table,
+                ac_table: AC_TABLE_BASE + ac_table,
+            });
+        }
+
+        let start = usize::from(byte(header)?);
+        let end = usize::from(byte(header)?);
+        let approximation = byte(header)?;
+        let scan = Scan {
+            components,
+            start,
+            end,
+            high: approximation >> 4,
+            low: approximation & 15,
+        };
+
+        if !scan.has_valid_parameters(self.progressive) {
+            return Err("unsupported JPEG scan parameters");
+        }
+
+        Ok(scan)
+    }
+
+    /// Decodes the entropy-coded data of a scan and returns the input following it.
+    #[inline]
+    fn decode_mcus<'a>(&mut self, scan: &Scan, source: &'a [u8]) -> Result<&'a [u8], Error> {
+        let mut state = ScanState {
+            bits: Bits::new(source),
+            predictors: [0; 3],
+            eob_run: 0,
+            next_restart: 0,
+        };
+
+        // A non-interleaved scan walks the component's own blocks, one block per MCU.
+        let (columns, rows) = if scan.interleaved() {
+            (self.mcu_columns, self.mcu_rows)
+        } else {
+            let component = &self.components[scan.components[0].index];
+            (component.block_columns, component.block_rows)
+        };
+
+        for mcu in 0..columns * rows {
+            if mcu != 0 && self.restart_interval != 0 && mcu % self.restart_interval == 0 {
+                state.restart()?;
+            }
+
+            for part in &scan.components {
+                let component = &self.components[part.index];
+
+                let (blocks_wide, blocks_high) = if scan.interleaved() {
+                    (component.horizontal, component.vertical)
+                } else {
+                    (1, 1)
+                };
+                let stride = component.stride;
+
+                for y in 0..blocks_high {
+                    for x in 0..blocks_wide {
+                        let row = mcu / columns * blocks_high + y;
+                        let column = mcu % columns * blocks_wide + x;
+                        self.decode_block(scan, part, &mut state, row * stride + column)?;
                     }
                 }
             }
         }
-        *source = bits.s;
+
+        Ok(state.bits.rest())
+    }
+
+    /// Decodes the block at `index` of one component and, for baseline frames,
+    /// converts it to samples right away.
+    #[inline]
+    fn decode_block(
+        &mut self,
+        scan: &Scan,
+        part: &ScanComponent,
+        state: &mut ScanState<'_>,
+        index: usize,
+    ) -> Result<(), Error> {
+        let component = &mut self.components[part.index];
+        let mut local = [0; 64];
+
+        let block = if self.progressive {
+            &mut component.blocks[index]
+        } else {
+            &mut local
+        };
+
+        if scan.start == 0 {
+            let predictor = &mut state.predictors[part.index];
+            decode_dc(
+                &mut state.bits,
+                &self.huffman[part.dc_table],
+                block,
+                predictor,
+                scan,
+            )?;
+        }
+
+        if scan.end != 0 {
+            let ac_scan = AcScan {
+                table: &self.huffman[part.ac_table],
+                band: scan.start.max(1)..=scan.end,
+                low: scan.low,
+                refine: scan.high != 0,
+                progressive: self.progressive,
+            };
+
+            ac_scan.decode(&mut state.bits, block, &mut state.eob_run)?;
+        }
+
+        if !self.progressive {
+            let quant = &self.quant[component.quant_table];
+            component.samples[index] = pixels::idct(block, quant, &self.matrix);
+        }
+
         Ok(())
     }
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "quality backlog: group decoder parameters"
-)]
-fn ac_block(
-    bits: &mut Bits<'_>,
-    tree: &Huff,
-    b: &mut [i32; 64],
-    range: std::ops::RangeInclusive<usize>,
-    lo: u8,
-    refine: bool,
-    eob: &mut u32,
-    progressive: bool,
-) -> R<()> {
-    let mut k = *range.start();
-    let end = *range.end();
-    let delta = 1 << lo;
-    let correct = |bits: &mut Bits<'_>, v: &mut i32| -> R<()> {
-        if refine && bits.bits(1)? != 0 && *v & delta == 0 {
-            *v += if *v < 0 { -delta } else { delta };
+impl Component {
+    /// Checks that the scan continues this component's successive approximation
+    /// for every coefficient of its band, then records the newly decoded bit.
+    fn record_approximation(&mut self, scan: &Scan) -> Result<(), Error> {
+        let expected = if scan.high == 0 { -1 } else { scan.high as i8 };
+
+        for bit in &mut self.lowest_bit[scan.start..=scan.end] {
+            if *bit != expected {
+                return Err("invalid JPEG scan order");
+            }
+
+            *bit = scan.low as i8;
         }
+
         Ok(())
-    };
-    while k <= end && *eob == 0 {
-        let sym = bits.symbol(tree)?;
-        let mut zeros = sym >> 4;
-        let mag = sym & 15;
-        if mag == 0 && zeros != 15 {
-            if !progressive && zeros != 0 {
-                return Err("invalid baseline EOB");
-            }
-            *eob = (1 << zeros) + bits.bits(zeros)? as u32;
-            break;
-        }
-        let value = if mag == 0 {
-            0
-        } else if refine {
-            if mag != 1 {
-                return Err("invalid refinement");
-            }
-            if bits.bits(1)? != 0 { delta } else { -delta }
-        } else {
-            bits.signed(mag)? << lo
-        };
-        while k <= end {
-            let v = &mut b[Z[k]];
-            if *v != 0 {
-                correct(bits, v)?;
-            } else if zeros != 0 {
-                zeros -= 1;
-            } else {
-                break;
-            }
-            k += 1;
-        }
-        if k > end {
-            return Err("AC run exceeds block");
-        }
-        b[Z[k]] = value;
-        k += 1;
     }
-    if *eob != 0 {
-        if refine {
-            for &z in &Z[k..=end] {
-                if b[z] != 0 {
-                    correct(bits, &mut b[z])?;
-                }
-            }
+}
+
+impl ScanState<'_> {
+    /// Consumes the next restart marker and resets prediction state.
+    fn restart(&mut self) -> Result<(), Error> {
+        if self.bits.restart_marker()? != RST0 + self.next_restart {
+            return Err("missing JPEG restart");
         }
-        *eob -= 1;
+
+        self.next_restart = (self.next_restart + 1) % RESTART_MARKER_COUNT;
+        self.predictors.fill(0);
+        self.eob_run = 0;
+
+        Ok(())
     }
-    Ok(())
 }

@@ -1,120 +1,231 @@
-use super::*;
+//! Inverse DCT and conversion of component samples to oriented ARGB pixels.
+
+use super::{Component, Decoder};
+use crate::{Error, Image};
+
+/// EXIF orientation of an image stored upright.
+const ORIENTATION_UPRIGHT: u8 = 1;
+
+/// EXIF orientations from this value up swap rows and columns.
+const FIRST_TRANSPOSED_ORIENTATION: u8 = 5;
+
+/// Upright images with at least this many pixels pack rows on several threads.
+const PARALLEL_PIXEL_THRESHOLD: usize = 4 * 1024 * 1024;
+
+/// Most threads used to pack rows.
+const MAX_ROW_WORKERS: usize = 4;
+
+const OPAQUE_ALPHA: u8 = 255;
+
+/// Chroma samples are stored offset by half the sample range.
+const CHROMA_OFFSET: i32 = 128;
+
+// YCbCr to RGB coefficients (JFIF, full range) in 16.16 fixed point.
+const CR_TO_RED: i32 = 91881;
+const CB_TO_GREEN: i32 = 22554;
+const CR_TO_GREEN: i32 = 46802;
+const CB_TO_BLUE: i32 = 116130;
+
+/// Rounding term added before dropping the 16 fraction bits.
+const FIXED_POINT_HALF: i32 = 32768;
 
 impl Decoder {
-    pub(super) fn finish(mut self) -> R<Image> {
-        if self.comps.is_empty() {
-            return Err("missing JPEG frame");
-        }
-        for c in &mut self.comps {
-            if c.last[0] < 0 || self.quant[c.q].contains(&0) {
-                return Err("missing JPEG component data");
-            }
-            for block in &mut c.blocks {
-                c.samples.push(idct(block, &self.quant[c.q], &self.matrix));
-            }
-            c.blocks = Vec::new();
-        }
-        let (w, h) = (self.w, self.h);
-        let mut pixels = vec![0; w * h];
-        let rotated = self.orientation >= 5;
-        let width = if rotated { h } else { w };
-        let workers = if self.orientation == 1 && pixels.len() >= 4 * 1024 * 1024 {
-            std::thread::available_parallelism().map_or(1, |n| n.get().min(4))
-        } else {
-            1
-        };
+    /// Converts all decoded components into the final, oriented image.
+    pub(super) fn finish(mut self) -> Result<Image, Error> {
+        self.finish_components()?;
+
+        let (width, height) = (self.width, self.height);
+        let mut pixels = vec![0; width * height];
+        let transposed = self.orientation >= FIRST_TRANSPOSED_ORIENTATION;
+        let output_width = if transposed { height } else { width };
+
+        let workers = self.row_workers(pixels.len());
+
         if workers == 1 {
-            self.pack_rows(&mut pixels, 0, h, width);
+            self.pack_rows(&mut pixels, 0, height, output_width);
         } else {
-            let band = h.div_ceil(workers);
-            let decoder = &self;
-            std::thread::scope(|scope| {
-                let (first, rest) = pixels.split_at_mut((w * band).min(w * h));
-                for (i, dst) in rest.chunks_mut(w * band).enumerate() {
-                    let start = (i + 1) * band;
-                    crate::spawn_worker(
-                        scope,
-                        Box::new(move || {
-                            decoder.pack_rows(dst, start, (start + band).min(h), width)
-                        }),
-                    )
-                    .map_err(|_| "cannot start JPEG row worker")?;
-                }
-                decoder.pack_rows(first, 0, band, width);
-                Ok(())
-            })?;
+            self.pack_rows_parallel(&mut pixels, workers, output_width)?;
         }
+
         Ok(Image {
-            width,
-            height: if rotated { w } else { h },
+            width: output_width,
+            height: if transposed { width } else { height },
             pixels,
         })
     }
 
-    #[expect(
-        clippy::many_single_char_names,
-        reason = "quality backlog: rename local bindings"
-    )]
-    fn pack_rows(&self, pixels: &mut [u32], start: usize, end: usize, width: usize) {
-        let (w, h) = (self.w, self.h);
-        let mut rows: Vec<_> = self.comps.iter().map(|_| vec![0u8; w]).collect();
-        let mut scratch = vec![0; if self.orientation == 1 { 0 } else { w }];
-        for y in start..end {
-            for (c, row) in self.comps.iter().zip(&mut rows) {
-                let v = y * c.v / self.my;
-                if y == start || v != (y - 1) * c.v / self.my {
-                    c.expand_row(row, self.mx, v);
-                }
+    /// Checks every component received data and converts the coefficients
+    /// of progressive frames to samples.
+    fn finish_components(&mut self) -> Result<(), Error> {
+        if self.components.is_empty() {
+            return Err("missing JPEG frame");
+        }
+
+        for component in &mut self.components {
+            let quant = &self.quant[component.quant_table];
+
+            if component.lowest_bit[0] < 0 || quant.contains(&0) {
+                return Err("missing JPEG component data");
             }
-            let out = if self.orientation == 1 {
-                &mut pixels[(y - start) * w..(y - start + 1) * w]
+
+            for block in &component.blocks {
+                component.samples.push(idct(block, quant, &self.matrix));
+            }
+
+            component.blocks = Vec::new();
+        }
+
+        Ok(())
+    }
+
+    /// Threads used to pack rows; rotated or mirrored output is packed on one thread.
+    fn row_workers(&self, pixel_count: usize) -> usize {
+        if self.orientation == ORIENTATION_UPRIGHT && pixel_count >= PARALLEL_PIXEL_THRESHOLD {
+            std::thread::available_parallelism().map_or(1, |n| n.get().min(MAX_ROW_WORKERS))
+        } else {
+            1
+        }
+    }
+
+    /// Packs equal bands of rows on `workers` threads; the calling thread packs the first band.
+    fn pack_rows_parallel(
+        &self,
+        pixels: &mut [u32],
+        workers: usize,
+        output_width: usize,
+    ) -> Result<(), Error> {
+        let (width, height) = (self.width, self.height);
+        let band = height.div_ceil(workers);
+
+        std::thread::scope(|scope| {
+            let (first, rest) = pixels.split_at_mut((width * band).min(width * height));
+
+            for (i, band_pixels) in rest.chunks_mut(width * band).enumerate() {
+                let start = (i + 1) * band;
+                let end = (start + band).min(height);
+                crate::spawn_worker(
+                    scope,
+                    Box::new(move || self.pack_rows(band_pixels, start, end, output_width)),
+                )
+                .map_err(|_| "cannot start JPEG row worker")?;
+            }
+
+            self.pack_rows(first, 0, band, output_width);
+            Ok(())
+        })
+    }
+
+    /// Converts image rows `start..end` into ARGB pixels, placed according to the orientation.
+    /// `pixels` starts at row `start` when upright and holds the whole image otherwise.
+    fn pack_rows(&self, pixels: &mut [u32], start: usize, end: usize, output_width: usize) {
+        let width = self.width;
+        let upright = self.orientation == ORIENTATION_UPRIGHT;
+        let mut rows: Vec<_> = self.components.iter().map(|_| vec![0u8; width]).collect();
+        let mut scratch = vec![0; if upright { 0 } else { width }];
+
+        for y in start..end {
+            self.expand_rows(&mut rows, y, y == start);
+
+            let out = if upright {
+                &mut pixels[(y - start) * width..(y - start + 1) * width]
             } else {
                 scratch.as_mut_slice()
             };
-            match rows.as_slice() {
-                [luma] => {
-                    for (dst, &l) in out.iter_mut().zip(luma) {
-                        *dst = u32::from_be_bytes([255, l, l, l]);
-                    }
-                }
-                [rs, gs, bs] if self.rgb => {
-                    for (((dst, &r), &g), &b) in out.iter_mut().zip(rs).zip(gs).zip(bs) {
-                        *dst = u32::from_be_bytes([255, r, g, b]);
-                    }
-                }
-                [ls, us, vs] => {
-                    for (((dst, &l), &u), &v) in out.iter_mut().zip(ls).zip(us).zip(vs) {
-                        let (l, u, v) = (i32::from(l), i32::from(u) - 128, i32::from(v) - 128);
-                        let r = l + ((91881 * v + 32768) >> 16);
-                        let g = l - ((22554 * u + 46802 * v + 32768) >> 16);
-                        let b = l + ((116130 * u + 32768) >> 16);
-                        *dst = u32::from_be_bytes([
-                            255,
-                            r.clamp(0, 255) as u8,
-                            g.clamp(0, 255) as u8,
-                            b.clamp(0, 255) as u8,
-                        ]);
-                    }
-                }
-                _ => unreachable!("JPEG frame validates component count"),
-            }
+            self.convert_row(&rows, out);
+
             for (x, &pixel) in scratch.iter().enumerate() {
-                let (dx, dy) = match self.orientation {
-                    2 => (w - 1 - x, y),
-                    3 => (w - 1 - x, h - 1 - y),
-                    4 => (x, h - 1 - y),
-                    5 => (y, x),
-                    6 => (h - 1 - y, x),
-                    7 => (h - 1 - y, w - 1 - x),
-                    8 => (y, w - 1 - x),
-                    _ => (x, y),
-                };
-                pixels[dy * width + dx] = pixel;
+                pixels[self.oriented_index(x, y, output_width)] = pixel;
             }
         }
     }
+
+    /// Upsamples each component's samples for image row `y` into `rows`,
+    /// skipping components whose sample row did not change.
+    #[inline]
+    fn expand_rows(&self, rows: &mut [Vec<u8>], y: usize, first_row: bool) {
+        for (component, row) in self.components.iter().zip(rows) {
+            let sample_row = y * component.vertical / self.max_vertical;
+
+            if first_row || sample_row != (y - 1) * component.vertical / self.max_vertical {
+                component.expand_row(row, self.max_horizontal, sample_row);
+            }
+        }
+    }
+
+    /// Converts one row of full-resolution component samples to ARGB.
+    #[inline]
+    fn convert_row(&self, rows: &[Vec<u8>], out: &mut [u32]) {
+        match rows {
+            [luma] => {
+                for (dst, &gray) in out.iter_mut().zip(luma) {
+                    *dst = u32::from_be_bytes([OPAQUE_ALPHA, gray, gray, gray]);
+                }
+            }
+            [reds, greens, blues] if self.rgb => {
+                for (((dst, &red), &green), &blue) in
+                    out.iter_mut().zip(reds).zip(greens).zip(blues)
+                {
+                    *dst = u32::from_be_bytes([OPAQUE_ALPHA, red, green, blue]);
+                }
+            }
+            [lumas, blue_chromas, red_chromas] => {
+                let samples = lumas.iter().zip(blue_chromas).zip(red_chromas);
+
+                for (dst, ((&luma, &cb), &cr)) in out.iter_mut().zip(samples) {
+                    *dst = ycbcr_to_argb(luma, cb, cr);
+                }
+            }
+            _ => unreachable!("JPEG frame validates component count"),
+        }
+    }
+
+    /// Index in the output image of source pixel (`x`, `y`) after applying the EXIF orientation.
+    #[inline]
+    fn oriented_index(&self, x: usize, y: usize, output_width: usize) -> usize {
+        let (width, height) = (self.width, self.height);
+
+        let (column, row) = match self.orientation {
+            // Mirrored horizontally.
+            2 => (width - 1 - x, y),
+            // Rotated 180 degrees.
+            3 => (width - 1 - x, height - 1 - y),
+            // Mirrored vertically.
+            4 => (x, height - 1 - y),
+            // Transposed.
+            5 => (y, x),
+            // Rotated 90 degrees clockwise.
+            6 => (height - 1 - y, x),
+            // Transversed.
+            7 => (height - 1 - y, width - 1 - x),
+            // Rotated 90 degrees counterclockwise.
+            8 => (y, width - 1 - x),
+            _ => (x, y),
+        };
+
+        row * output_width + column
+    }
 }
 
+#[inline]
+fn ycbcr_to_argb(luma: u8, cb: u8, cr: u8) -> u32 {
+    let luma = i32::from(luma);
+    let cb = i32::from(cb) - CHROMA_OFFSET;
+    let cr = i32::from(cr) - CHROMA_OFFSET;
+
+    let red = luma + ((CR_TO_RED * cr + FIXED_POINT_HALF) >> 16);
+    let green = luma - ((CB_TO_GREEN * cb + CR_TO_GREEN * cr + FIXED_POINT_HALF) >> 16);
+    let blue = luma + ((CB_TO_BLUE * cb + FIXED_POINT_HALF) >> 16);
+
+    u32::from_be_bytes([
+        OPAQUE_ALPHA,
+        red.clamp(0, 255) as u8,
+        green.clamp(0, 255) as u8,
+        blue.clamp(0, 255) as u8,
+    ])
+}
+
+/// DCT basis: `matrix[x][u]` is the weight of frequency `u` at sample position `x`,
+/// including the 1/2 and 1/sqrt(2) normalization of the 8-point IDCT.
 pub(super) fn matrix() -> [[f64; 8]; 8] {
     std::array::from_fn(|x| {
         std::array::from_fn(|u| {
@@ -128,67 +239,82 @@ pub(super) fn matrix() -> [[f64; 8]; 8] {
     })
 }
 
+/// Level-shifts an IDCT output by 128 and rounds it half up to a clamped sample.
 fn sample(value: f64) -> u8 {
     let shifted = (128. + value).clamp(0., 255.);
     let whole = shifted as u8;
+
     whole + u8::from(shifted - f64::from(whole) >= 0.5)
 }
 
+/// Dequantizes a block of natural-order coefficients and transforms it to samples.
+///
+/// Rows and the whole block skip the full transform when their AC terms are zero.
 pub(super) fn idct(block: &[i32; 64], quant: &[u16; 64], matrix: &[[f64; 8]; 8]) -> [u8; 64] {
     if block[1..].iter().all(|&v| v == 0) {
         let dc = matrix[0][0] * f64::from(block[0]) * f64::from(quant[0]);
         return [sample(matrix[0][0] * dc); 64];
     }
+
     let mut out = [0; 64];
     let mut temp = [[0.; 8]; 8];
     let mut constant_rows = true;
+
     for (v, row) in temp.iter_mut().enumerate() {
         if block[v * 8 + 1..v * 8 + 8].iter().all(|&n| n == 0) {
             row.fill(matrix[0][0] * f64::from(block[v * 8]) * f64::from(quant[v * 8]));
             continue;
         }
+
         constant_rows = false;
-        for (x, m) in matrix.iter().enumerate() {
-            row[x] = m
+
+        for (x, basis) in matrix.iter().enumerate() {
+            row[x] = basis
                 .iter()
                 .enumerate()
                 .map(|(u, &f)| f * f64::from(block[v * 8 + u]) * f64::from(quant[v * 8 + u]))
                 .sum();
         }
     }
-    for (y, m) in matrix.iter().enumerate() {
+
+    for (y, basis) in matrix.iter().enumerate() {
         if constant_rows {
-            let val: f64 = m.iter().enumerate().map(|(v, f)| f * temp[v][0]).sum();
-            out[y * 8..y * 8 + 8].fill(sample(val));
+            let value: f64 = basis.iter().enumerate().map(|(v, f)| f * temp[v][0]).sum();
+            out[y * 8..y * 8 + 8].fill(sample(value));
             continue;
         }
+
         for x in 0..8 {
-            let val: f64 = m.iter().enumerate().map(|(v, f)| f * temp[v][x]).sum();
-            out[y * 8 + x] = sample(val);
+            let value: f64 = basis.iter().enumerate().map(|(v, f)| f * temp[v][x]).sum();
+            out[y * 8 + x] = sample(value);
         }
     }
+
     out
 }
 
 impl Component {
-    fn expand_row(&self, out: &mut [u8], mx: usize, v: usize) {
-        let start = v / 8 * self.stride;
-        let blocks = &self.samples[start..start + self.stride];
-        let offset = v % 8 * 8;
-        if self.h == mx {
+    /// Copies sample row `sample_row` of this component into `out`, replicating samples
+    /// horizontally when the component is subsampled relative to `max_horizontal`.
+    fn expand_row(&self, out: &mut [u8], max_horizontal: usize, sample_row: usize) {
+        let first_block = sample_row / 8 * self.stride;
+        let blocks = &self.samples[first_block..first_block + self.stride];
+        let row_offset = sample_row % 8 * 8;
+
+        if self.horizontal == max_horizontal {
             for (chunk, block) in out.chunks_mut(8).zip(blocks) {
-                chunk.copy_from_slice(&block[offset..offset + chunk.len()]);
+                chunk.copy_from_slice(&block[row_offset..row_offset + chunk.len()]);
             }
-        } else if self.h * 2 == mx {
+        } else if self.horizontal * 2 == max_horizontal {
             for (chunk, block) in out.chunks_mut(16).zip(blocks) {
-                for (pair, &sample) in chunk.chunks_mut(2).zip(&block[offset..offset + 8]) {
+                for (pair, &sample) in chunk.chunks_mut(2).zip(&block[row_offset..row_offset + 8]) {
                     pair.fill(sample);
                 }
             }
         } else {
             for (x, dst) in out.iter_mut().enumerate() {
-                let u = x * self.h / mx;
-                *dst = blocks[u / 8][offset + u % 8];
+                let source_column = x * self.horizontal / max_horizontal;
+                *dst = blocks[source_column / 8][row_offset + source_column % 8];
             }
         }
     }

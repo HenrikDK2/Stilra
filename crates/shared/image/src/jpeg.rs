@@ -1,281 +1,358 @@
-mod exif;
-use exif::orientation;
+//! Baseline and progressive JPEG decoder (8-bit, Huffman coded, 1 or 3 components).
 
+mod bits;
+mod exif;
 mod pixels;
 mod scan;
-use crate::{Error, Image, dimensions};
 
-const Z: [usize; 64] = [
+use crate::{Error, Image, dimensions};
+use bits::{byte, marker, take, word};
+use exif::orientation;
+
+/// Start of image.
+const SOI: u8 = 0xd8;
+/// End of image.
+const EOI: u8 = 0xd9;
+/// Start of frame, baseline DCT.
+const SOF0: u8 = 0xc0;
+/// Start of frame, progressive DCT.
+const SOF2: u8 = 0xc2;
+/// Define Huffman tables.
+const DHT: u8 = 0xc4;
+/// Define quantization tables.
+const DQT: u8 = 0xdb;
+/// Start of scan.
+const SOS: u8 = 0xda;
+/// Define restart interval.
+const DRI: u8 = 0xdd;
+/// First restart marker; the eight markers `RST0..=RST7` cycle in order.
+const RST0: u8 = 0xd0;
+/// First application segment (JFIF).
+const APP0: u8 = 0xe0;
+/// Application segment carrying EXIF metadata.
+const APP1: u8 = 0xe1;
+/// Application segment carrying the Adobe color transform flag.
+const APP14: u8 = 0xee;
+/// Last application segment.
+const APP15: u8 = 0xef;
+/// Comment segment.
+const COM: u8 = 0xfe;
+
+/// Only 8-bit sample precision is supported.
+const SAMPLE_PRECISION: u8 = 8;
+
+/// Quantization tables and Huffman tables of each class have four slots.
+const TABLE_SLOTS: usize = 4;
+
+/// `Decoder::huffman` holds DC tables at `0..4` and AC tables at `4..8`.
+const AC_TABLE_BASE: usize = TABLE_SLOTS;
+
+/// Largest supported sampling factor in either direction.
+const MAX_SAMPLING_FACTOR: usize = 4;
+
+/// Upper bound on 8x8 blocks allocated for all components of one frame.
+const COEFFICIENT_BLOCK_LIMIT: usize = 2_097_152;
+
+/// Offset of the color transform byte inside an Adobe APP14 segment;
+/// transform 0 means the components are stored as RGB.
+const ADOBE_TRANSFORM_OFFSET: usize = 11;
+
+/// Coefficient index in natural (row-major) order for each zigzag position.
+const ZIGZAG: [usize; 64] = [
     0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20,
     13, 6, 7, 14, 21, 28, 35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51, 58, 59,
     52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63,
 ];
-type R<T> = Result<T, Error>;
-fn take<'a>(s: &mut &'a [u8], n: usize) -> R<&'a [u8]> {
-    let (a, b) = s.split_at_checked(n).ok_or("truncated JPEG")?;
-    *s = b;
-    Ok(a)
-}
 
-fn byte(s: &mut &[u8]) -> R<u8> {
-    Ok(take(s, 1)?[0])
-}
-
-fn word(s: &mut &[u8]) -> R<usize> {
-    let b = take(s, 2)?;
-    Ok(usize::from(u16::from_be_bytes([b[0], b[1]])))
-}
-
-fn marker(s: &mut &[u8]) -> R<u8> {
-    if byte(s)? != 255 {
-        return Err("missing JPEG marker");
-    }
-    loop {
-        let v = byte(s)?;
-        if v != 255 {
-            return Ok(v);
-        }
-    }
-}
-
+/// Canonical Huffman table as stored in a DHT segment.
 #[derive(Default)]
-struct Huff {
+struct HuffmanTable {
+    /// Number of codes of each length, 1 to 16 bits.
     counts: [u8; 16],
+    /// Symbols ordered by code length, then by code.
     values: Vec<u8>,
 }
 
-struct Bits<'a> {
-    s: &'a [u8],
-    v: u8,
-    n: u8,
-}
+impl HuffmanTable {
+    /// Reads code length counts and symbols for one table from a DHT segment.
+    fn read(&mut self, segment: &mut &[u8]) -> Result<(), Error> {
+        self.counts.copy_from_slice(take(segment, 16)?);
 
-impl Bits<'_> {
-    fn bits(&mut self, n: u8) -> R<i32> {
-        let mut v = 0;
-        for _ in 0..n {
-            if self.n == 0 {
-                self.v = byte(&mut self.s)?;
-                if self.v == 255 && byte(&mut self.s)? != 0 {
-                    return Err("unexpected entropy marker");
-                }
-                self.n = 8;
-            }
-            self.n -= 1;
-            v = v * 2 + i32::from((self.v >> self.n) & 1);
-        }
-        Ok(v)
-    }
+        // Every code length must leave at least one code free for longer lengths.
+        let mut free_codes = 1;
 
-    fn signed(&mut self, n: u8) -> R<i32> {
-        if n > 15 {
-            return Err("excess JPEG magnitude");
-        }
-        let v = self.bits(n)?;
-        Ok(if n != 0 && v < 1 << (n - 1) {
-            v + 1 - (1 << n)
-        } else {
-            v
-        })
-    }
+        for &count in &self.counts {
+            free_codes = 2 * free_codes - i32::from(count);
 
-    fn symbol(&mut self, t: &Huff) -> R<u8> {
-        let (mut idx, mut pos) = (0, 0usize);
-        for &n in &t.counts {
-            idx = idx * 2 + self.bits(1)?;
-            if idx < i32::from(n) {
-                return t
-                    .values
-                    .get(pos + idx as usize)
-                    .copied()
-                    .ok_or("missing Huffman code");
-            }
-            idx -= i32::from(n);
-            pos += usize::from(n);
-        }
-        Err("invalid JPEG Huffman code")
-    }
-}
-
-struct Component {
-    id: u8,
-    h: usize,
-    v: usize,
-    q: usize,
-    stride: usize,
-    cols: usize,
-    rows: usize,
-    samples: Vec<[u8; 64]>,
-    blocks: Vec<[i32; 64]>,
-    last: [i8; 64],
-}
-
-struct Decoder {
-    comps: Vec<Component>,
-    w: usize,
-    h: usize,
-    mx: usize,
-    my: usize,
-    nx: usize,
-    ny: usize,
-    progressive: bool,
-    matrix: [[f64; 8]; 8],
-    quant: [[u16; 64]; 4],
-    huff: [Huff; 8],
-    restart: usize,
-    orientation: u8,
-    rgb: bool,
-}
-
-impl Decoder {
-    #[expect(
-        clippy::many_single_char_names,
-        reason = "quality backlog: JPEG symbols"
-    )]
-    fn frame(&mut self, mut s: &[u8]) -> R<()> {
-        if !self.comps.is_empty() || byte(&mut s)? != 8 {
-            return Err("unsupported JPEG frame");
-        }
-        self.h = word(&mut s)?;
-        self.w = word(&mut s)?;
-        dimensions(self.w, self.h)?;
-        let n = byte(&mut s)?;
-        if n != 1 && n != 3 {
-            return Err("unsupported JPEG components");
-        }
-        for _ in 0..n {
-            let id = byte(&mut s)?;
-            let hv = byte(&mut s)?;
-            let (h, v) = (usize::from(hv >> 4), usize::from(hv & 15));
-            let q = usize::from(byte(&mut s)?);
-            if !(1..=4).contains(&h)
-                || !(1..=4).contains(&v)
-                || q >= 4
-                || self.comps.iter().any(|c| c.id == id)
-            {
-                return Err("invalid JPEG component");
-            }
-            self.mx = self.mx.max(h);
-            self.my = self.my.max(v);
-            self.comps.push(Component {
-                id,
-                h,
-                v,
-                q,
-                stride: 0,
-                cols: 0,
-                rows: 0,
-                samples: Vec::new(),
-                blocks: Vec::new(),
-                last: [-1; 64],
-            });
-        }
-        self.nx = self.w.div_ceil(self.mx * 8);
-        self.ny = self.h.div_ceil(self.my * 8);
-        let mut total = 0;
-        for c in &mut self.comps {
-            c.stride = self.nx * c.h;
-            c.cols = (self.w * c.h).div_ceil(self.mx * 8);
-            c.rows = (self.h * c.v).div_ceil(self.my * 8);
-            let count = c.stride * self.ny * c.v;
-            total += count;
-            if total > 2_097_152 {
-                return Err("JPEG coefficient storage limit");
-            }
-            if self.progressive {
-                c.blocks.resize(count, [0; 64]);
-            } else {
-                c.samples.resize(count, [0; 64]);
+            if free_codes <= 0 {
+                return Err("invalid Huffman lengths");
             }
         }
+
+        let symbol_count = self.counts.iter().map(|&count| usize::from(count)).sum();
+
+        if symbol_count > 256 {
+            return Err("excess Huffman symbols");
+        }
+
+        self.values = take(segment, symbol_count)?.to_vec();
+
         Ok(())
     }
 }
 
-#[expect(
-    clippy::many_single_char_names,
-    reason = "quality backlog: JPEG symbols"
-)]
-pub fn decode(mut s: &[u8]) -> R<Image> {
-    if marker(&mut s)? != 0xd8 {
+/// One color component of the frame and its decoded data.
+struct Component {
+    id: u8,
+    /// Horizontal sampling factor, 1 to 4.
+    horizontal: usize,
+    /// Vertical sampling factor, 1 to 4.
+    vertical: usize,
+    /// Quantization table slot.
+    quant_table: usize,
+    /// Blocks per padded block row (MCU columns times horizontal factor).
+    stride: usize,
+    /// Blocks per row covering the image, without MCU padding.
+    block_columns: usize,
+    /// Block rows covering the image, without MCU padding.
+    block_rows: usize,
+    /// Pixel samples per block; baseline scans fill these directly.
+    samples: Vec<[u8; 64]>,
+    /// Coefficients per block; only used by progressive frames until `finish`.
+    blocks: Vec<[i32; 64]>,
+    /// Lowest successive-approximation bit decoded so far per coefficient;
+    /// -1 means no scan has covered the coefficient yet.
+    lowest_bit: [i8; 64],
+}
+
+/// Decoder state collected from the segments seen so far.
+struct Decoder {
+    components: Vec<Component>,
+    width: usize,
+    height: usize,
+    /// Largest horizontal sampling factor among components.
+    max_horizontal: usize,
+    /// Largest vertical sampling factor among components.
+    max_vertical: usize,
+    /// Minimum coded units per row.
+    mcu_columns: usize,
+    /// Minimum coded unit rows.
+    mcu_rows: usize,
+    progressive: bool,
+    /// Scaled DCT basis, see `pixels::matrix`.
+    matrix: [[f64; 8]; 8],
+    /// Quantization tables in natural order; an all-zero table is undefined.
+    quant: [[u16; 64]; TABLE_SLOTS],
+    /// DC tables followed by AC tables, see `AC_TABLE_BASE`.
+    huffman: [HuffmanTable; 2 * TABLE_SLOTS],
+    /// MCUs between restart markers; 0 disables restarts.
+    restart_interval: usize,
+    /// EXIF orientation, 1 to 8.
+    orientation: u8,
+    /// Components hold RGB instead of YCbCr.
+    rgb: bool,
+}
+
+impl Decoder {
+    fn new() -> Self {
+        Self {
+            components: Vec::new(),
+            width: 0,
+            height: 0,
+            max_horizontal: 0,
+            max_vertical: 0,
+            mcu_columns: 0,
+            mcu_rows: 0,
+            progressive: false,
+            matrix: pixels::matrix(),
+            quant: [[0; 64]; TABLE_SLOTS],
+            huffman: Default::default(),
+            restart_interval: 0,
+            orientation: 1,
+            rgb: false,
+        }
+    }
+
+    /// Handles one marker segment; `source` is the data following it, which scans consume.
+    fn read_segment(
+        &mut self,
+        tag: u8,
+        mut segment: &[u8],
+        source: &mut &[u8],
+    ) -> Result<(), Error> {
+        match tag {
+            SOF0 | SOF2 => {
+                self.progressive = tag == SOF2;
+                self.start_frame(segment)
+            }
+            SOS => self.scan(segment, source),
+            DQT => self.define_quant_tables(segment),
+            DHT => self.define_huffman_tables(segment),
+            DRI => {
+                self.restart_interval = word(&mut segment)?;
+                Ok(())
+            }
+            APP1 => {
+                if let Some(value) = orientation(segment) {
+                    self.orientation = value;
+                }
+
+                Ok(())
+            }
+            APP14 if segment.starts_with(b"Adobe") => {
+                self.rgb = segment.get(ADOBE_TRANSFORM_OFFSET) == Some(&0);
+                Ok(())
+            }
+            APP0..=APP15 | COM => Ok(()),
+            _ => Err("unsupported JPEG marker"),
+        }
+    }
+
+    fn define_quant_tables(&mut self, mut segment: &[u8]) -> Result<(), Error> {
+        while !segment.is_empty() {
+            let spec = byte(&mut segment)?;
+            let precision = spec >> 4;
+            let table = self
+                .quant
+                .get_mut(usize::from(spec & 15))
+                .ok_or("invalid quantization table")?;
+
+            for position in ZIGZAG {
+                table[position] = match precision {
+                    0 => u16::from(byte(&mut segment)?),
+                    1 => word(&mut segment)? as u16,
+                    _ => return Err("invalid DQT precision"),
+                };
+            }
+        }
+
+        Ok(())
+    }
+
+    fn define_huffman_tables(&mut self, mut segment: &[u8]) -> Result<(), Error> {
+        while !segment.is_empty() {
+            let spec = byte(&mut segment)?;
+            let class = usize::from(spec >> 4);
+            let slot = usize::from(spec & 15);
+
+            if class > 1 || slot >= TABLE_SLOTS {
+                return Err("invalid Huffman selector");
+            }
+
+            self.huffman[class * AC_TABLE_BASE + slot].read(&mut segment)?;
+        }
+
+        Ok(())
+    }
+
+    /// Reads the frame header and allocates block storage for each component.
+    fn start_frame(&mut self, mut header: &[u8]) -> Result<(), Error> {
+        if !self.components.is_empty() || byte(&mut header)? != SAMPLE_PRECISION {
+            return Err("unsupported JPEG frame");
+        }
+
+        self.height = word(&mut header)?;
+        self.width = word(&mut header)?;
+        dimensions(self.width, self.height)?;
+
+        let component_count = byte(&mut header)?;
+
+        if component_count != 1 && component_count != 3 {
+            return Err("unsupported JPEG components");
+        }
+
+        for _ in 0..component_count {
+            self.read_component(&mut header)?;
+        }
+
+        self.mcu_columns = self.width.div_ceil(self.max_horizontal * 8);
+        self.mcu_rows = self.height.div_ceil(self.max_vertical * 8);
+
+        self.allocate_blocks()
+    }
+
+    fn read_component(&mut self, header: &mut &[u8]) -> Result<(), Error> {
+        let id = byte(header)?;
+        let sampling = byte(header)?;
+        let horizontal = usize::from(sampling >> 4);
+        let vertical = usize::from(sampling & 15);
+        let quant_table = usize::from(byte(header)?);
+
+        let factors = 1..=MAX_SAMPLING_FACTOR;
+
+        if !factors.contains(&horizontal)
+            || !factors.contains(&vertical)
+            || quant_table >= TABLE_SLOTS
+            || self.components.iter().any(|component| component.id == id)
+        {
+            return Err("invalid JPEG component");
+        }
+
+        self.max_horizontal = self.max_horizontal.max(horizontal);
+        self.max_vertical = self.max_vertical.max(vertical);
+        self.components.push(Component {
+            id,
+            horizontal,
+            vertical,
+            quant_table,
+            stride: 0,
+            block_columns: 0,
+            block_rows: 0,
+            samples: Vec::new(),
+            blocks: Vec::new(),
+            lowest_bit: [-1; 64],
+        });
+
+        Ok(())
+    }
+
+    fn allocate_blocks(&mut self) -> Result<(), Error> {
+        let mut total_blocks = 0;
+
+        for component in &mut self.components {
+            component.stride = self.mcu_columns * component.horizontal;
+            component.block_columns =
+                (self.width * component.horizontal).div_ceil(self.max_horizontal * 8);
+            component.block_rows =
+                (self.height * component.vertical).div_ceil(self.max_vertical * 8);
+
+            let block_count = component.stride * self.mcu_rows * component.vertical;
+            total_blocks += block_count;
+
+            if total_blocks > COEFFICIENT_BLOCK_LIMIT {
+                return Err("JPEG coefficient storage limit");
+            }
+
+            if self.progressive {
+                component.blocks.resize(block_count, [0; 64]);
+            } else {
+                component.samples.resize(block_count, [0; 64]);
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// Decodes a complete JPEG file, applying its EXIF orientation.
+pub fn decode(mut source: &[u8]) -> Result<Image, Error> {
+    if marker(&mut source)? != SOI {
         return Err("missing JPEG SOI");
     }
-    let mut d = Decoder {
-        w: 0,
-        h: 0,
-        mx: 0,
-        my: 0,
-        nx: 0,
-        ny: 0,
-        progressive: false,
-        matrix: pixels::matrix(),
-        quant: [[0; 64]; 4],
-        huff: Default::default(),
-        restart: 0,
-        orientation: 1,
-        rgb: false,
-        comps: vec![],
-    };
+
+    let mut decoder = Decoder::new();
+
     loop {
-        let tag = marker(&mut s)?;
-        if tag == 0xd9 {
-            return d.finish();
+        let tag = marker(&mut source)?;
+
+        if tag == EOI {
+            return decoder.finish();
         }
-        let n = word(&mut s)?.checked_sub(2).ok_or("short JPEG segment")?;
-        let mut b = take(&mut s, n)?;
-        match tag {
-            0xc0 | 0xc2 => {
-                d.progressive = tag == 0xc2;
-                d.frame(b)?;
-            }
-            0xda => d.scan(b, &mut s)?,
-            0xdb => {
-                while !b.is_empty() {
-                    let spec = byte(&mut b)?;
-                    let q = d
-                        .quant
-                        .get_mut(usize::from(spec & 15))
-                        .ok_or("invalid quantization table")?;
-                    for z in Z {
-                        q[z] = match spec >> 4 {
-                            0 => u16::from(byte(&mut b)?),
-                            1 => word(&mut b)? as u16,
-                            _ => return Err("invalid DQT precision"),
-                        };
-                    }
-                }
-            }
-            0xc4 => {
-                while !b.is_empty() {
-                    let spec = byte(&mut b)?;
-                    if spec >> 4 > 1 || spec & 15 > 3 {
-                        return Err("invalid Huffman selector");
-                    }
-                    let t = &mut d.huff[usize::from((spec >> 4) * 4 + (spec & 15))];
-                    t.counts.copy_from_slice(take(&mut b, 16)?);
-                    let mut free = 1;
-                    for &count in &t.counts {
-                        free = 2 * free - i32::from(count);
-                        if free <= 0 {
-                            return Err("invalid Huffman lengths");
-                        }
-                    }
-                    let n = t.counts.iter().map(|&v| usize::from(v)).sum();
-                    if n > 256 {
-                        return Err("excess Huffman symbols");
-                    }
-                    t.values = take(&mut b, n)?.to_vec();
-                }
-            }
-            0xdd => d.restart = word(&mut b)?,
-            0xe1 => {
-                if let Some(v) = orientation(b) {
-                    d.orientation = v;
-                }
-            }
-            0xee if b.starts_with(b"Adobe") => d.rgb = b.get(11) == Some(&0),
-            0xe0..=0xef | 0xfe => (),
-            _ => return Err("unsupported JPEG marker"),
-        }
+
+        let segment_length = word(&mut source)?
+            .checked_sub(2)
+            .ok_or("short JPEG segment")?;
+        let segment = take(&mut source, segment_length)?;
+        decoder.read_segment(tag, segment, &mut source)?;
     }
 }

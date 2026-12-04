@@ -1,13 +1,26 @@
+//! Still image decoding (PNG, JPEG, PNM) and wallpaper scaling.
+
 #![forbid(unsafe_code)]
 
 mod inflate;
-
-pub type Error = &'static str;
-
 mod jpeg;
 mod png;
 mod pnm;
+mod scale;
 
+pub use scale::{Mode, render};
+
+/// Static description of why decoding or rendering failed.
+pub type Error = &'static str;
+
+/// Largest accepted pixel count for decoded and rendered images.
+const MAX_PIXELS: usize = 64 * 1024 * 1024;
+
+const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
+/// JPEG start-of-image marker.
+const JPEG_SOI: &[u8] = &[0xff, 0xd8];
+
+/// Decoded raster, row-major.
 pub struct Image {
     pub width: usize,
     pub height: usize,
@@ -15,6 +28,7 @@ pub struct Image {
     pub pixels: Vec<u32>,
 }
 
+/// Spawns a scoped thread, returning an error instead of panicking when it cannot start.
 fn spawn_worker<'scope>(
     scope: &'scope std::thread::Scope<'scope, '_>,
     work: Box<dyn FnOnce() + Send + 'scope>,
@@ -22,21 +36,20 @@ fn spawn_worker<'scope>(
     std::thread::Builder::new().spawn_scoped(scope, work)
 }
 
+/// Returns the pixel count of a `w` by `h` image if it is non-empty and within `MAX_PIXELS`.
 fn dimensions(w: usize, h: usize) -> Result<usize, Error> {
     w.checked_mul(h)
-        .filter(|&n| n != 0 && n <= 64 * 1024 * 1024)
+        .filter(|&count| count != 0 && count <= MAX_PIXELS)
         .ok_or("unsupported image dimensions")
 }
 
+/// Decodes a PNG, JPEG or PNM file, chosen by its leading bytes.
 pub fn decode(bytes: &[u8]) -> Result<Image, Error> {
-    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-        png::decode(&bytes[8..])
-    } else if bytes.starts_with(&[0xff, 0xd8]) {
+    if let Some(chunks) = bytes.strip_prefix(PNG_SIGNATURE) {
+        png::decode(chunks)
+    } else if bytes.starts_with(JPEG_SOI) {
         jpeg::decode(bytes)
     } else {
         pnm::decode(bytes)
     }
 }
-
-mod scale;
-pub use scale::{Mode, render};

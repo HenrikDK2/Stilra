@@ -1,56 +1,64 @@
-use crate::{Error, Image, dimensions};
+//! Wallpaper placement: solid fill, unscaled center/tile, and filtered scaling.
 
+mod raster;
+
+use crate::{Error, Image, dimensions};
+use raster::{Axis, Raster, TapTable};
+
+const OPAQUE: u32 = 0xff00_0000;
+
+/// Above this source or destination width, every pixel is computed directly
+/// instead of with the separable tap table.
+const SEPARABLE_MAX_WIDTH: usize = 65536;
+/// Scaled outputs at least this large are painted by several threads.
+const PARALLEL_MIN_PIXELS: usize = 1024 * 1024;
+/// Most threads used to paint one scaled output.
+const MAX_WORKERS: usize = 8;
+
+/// How the wallpaper image is placed on the output.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
+    /// Scale to cover the output, cropping the overflow evenly.
     Fill,
+    /// Scale to fit inside the output, leaving background bars.
     Fit,
+    /// Scale each axis independently to the output size.
     Stretch,
+    /// Unscaled, centered and cropped to the output.
     Center,
+    /// Unscaled, repeated from the top-left corner.
     Tile,
+    /// Background color only; no image.
     Solid,
 }
 
-struct Axis {
-    input: usize,
-    ratio: f64,
-    offset: f64,
-}
+/// Blends a straight-alpha pixel over an opaque background color.
+#[inline]
+fn composite(pixel: u32, background: u32) -> u32 {
+    let alpha = pixel >> 24;
 
-impl Axis {
-    // Each tap's weight is its share of a box for reduction, or a linear tent for enlargement.
-    fn taps(&self, out: usize) -> impl Iterator<Item = (usize, f64)> {
-        let start = out as f64 * self.ratio + self.offset;
-        let reducing = self.ratio >= 1.;
-        let left = if reducing {
-            start
-        } else {
-            start + (self.ratio - 1.) * 0.5
-        };
-        let end = if reducing {
-            (left + self.ratio).ceil() as i64
-        } else {
-            left.floor() as i64 + 2
-        };
-        (left.floor() as i64..end).map(move |i| {
-            let weight = if reducing {
-                ((left + self.ratio).min(i as f64 + 1.) - left.max(i as f64)) / self.ratio
-            } else {
-                1. - (left - i as f64).abs()
-            };
-            (i.clamp(0, self.input as i64 - 1) as usize, weight)
-        })
+    if alpha == 255 {
+        return pixel;
     }
+
+    let blend = |shift: u32| {
+        let foreground = (pixel >> shift & 255) * alpha;
+        let behind = (background >> shift & 255) * (255 - alpha);
+        ((foreground + behind + 127) / 255) << shift
+    };
+
+    OPAQUE | blend(16) | blend(8) | blend(0)
 }
 
-fn composite(p: u32, bg: u32) -> u32 {
-    let a = p >> 24;
-    if a == 255 {
-        return p;
-    }
-    let c = |s: u32| (((p >> s & 255) * a + (bg >> s & 255) * (255 - a) + 127) / 255) << s;
-    0xff000000 | c(16) | c(8) | c(0)
+/// Destination raster: `width * height` opaque pixels, row-major.
+struct Canvas {
+    pixels: Vec<u32>,
+    width: usize,
+    height: usize,
+    background: u32,
 }
 
+/// Renders `image` into a `w` by `h` raster according to `mode`, over `color`.
 pub fn render(
     image: Option<&Image>,
     w: usize,
@@ -58,45 +66,97 @@ pub fn render(
     mode: Mode,
     color: u32,
 ) -> Result<Vec<u32>, Error> {
-    let mut dst = vec![color | 0xff000000; dimensions(w, h)?];
+    let mut canvas = Canvas {
+        pixels: vec![color | OPAQUE; dimensions(w, h)?],
+        width: w,
+        height: h,
+        background: color,
+    };
+
     if mode == Mode::Solid {
-        return Ok(dst);
+        return Ok(canvas.pixels);
     }
-    let im = image.ok_or("missing source image")?;
-    let (sw, sh) = (im.width, im.height);
-    if dimensions(sw, sh)? != im.pixels.len() {
+
+    let source = image.ok_or("missing source image")?;
+
+    if dimensions(source.width, source.height)? != source.pixels.len() {
         return Err("invalid source raster");
     }
-    if mode == Mode::Tile || mode == Mode::Center {
-        let center = mode == Mode::Center;
-        let (dw, dh) = if center {
-            (w.min(sw), h.min(sh))
-        } else {
-            (w, h)
-        };
-        for y in 0..dh {
-            let sy = if center { y + (sh - dh) / 2 } else { y % sh };
-            for x in 0..dw {
-                let sx = if center { x + (sw - dw) / 2 } else { x % sw };
-                dst[(y + (h - dh) / 2) * w + x + (w - dw) / 2] =
-                    composite(im.pixels[sy * sw + sx], color);
-            }
-        }
-        return Ok(dst);
+
+    match mode {
+        Mode::Center => place_unscaled(&mut canvas, source, Placement::Center),
+        Mode::Tile => place_unscaled(&mut canvas, source, Placement::Tile),
+        _ => place_scaled(&mut canvas, source, mode),
     }
-    let (rx, ry) = (sw as f64 / w as f64, sh as f64 / h as f64);
-    let (dw, dh) = if mode == Mode::Fit {
-        let r = rx.max(ry);
+
+    Ok(canvas.pixels)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Placement {
+    /// One copy in the middle, cropped to the canvas.
+    Center,
+    /// Repeated from the top-left corner.
+    Tile,
+}
+
+/// Copies source pixels one to one, composited over the background.
+fn place_unscaled(canvas: &mut Canvas, source: &Image, placement: Placement) {
+    let (source_width, source_height) = (source.width, source.height);
+    let (width, height) = (canvas.width, canvas.height);
+
+    let (covered_width, covered_height) = match placement {
+        Placement::Center => (width.min(source_width), height.min(source_height)),
+        Placement::Tile => (width, height),
+    };
+
+    let left = (width - covered_width) / 2;
+    let top = (height - covered_height) / 2;
+
+    for y in 0..covered_height {
+        let source_y = match placement {
+            Placement::Center => y + (source_height - covered_height) / 2,
+            Placement::Tile => y % source_height,
+        };
+
+        let row = &mut canvas.pixels[(y + top) * width + left..][..covered_width];
+
+        for (x, pixel) in row.iter_mut().enumerate() {
+            let source_x = match placement {
+                Placement::Center => x + (source_width - covered_width) / 2,
+                Placement::Tile => x % source_width,
+            };
+
+            *pixel = composite(
+                source.pixels[source_y * source_width + source_x],
+                canvas.background,
+            );
+        }
+    }
+}
+
+/// Resamples the source to cover (`Fill`), fit inside (`Fit`) or exactly
+/// match (`Stretch`) the canvas.
+fn place_scaled(canvas: &mut Canvas, source: &Image, mode: Mode) {
+    let (width, height) = (canvas.width, canvas.height);
+    let x_ratio = source.width as f64 / width as f64;
+    let y_ratio = source.height as f64 / height as f64;
+
+    // Fit keeps the aspect ratio and leaves background bars around the image.
+    let (scaled_width, scaled_height) = if mode == Mode::Fit {
+        let ratio = x_ratio.max(y_ratio);
         (
-            ((sw as f64 / r).round() as usize).clamp(1, w),
-            ((sh as f64 / r).round() as usize).clamp(1, h),
+            ((source.width as f64 / ratio).round() as usize).clamp(1, width),
+            ((source.height as f64 / ratio).round() as usize).clamp(1, height),
         )
     } else {
-        (w, h)
+        (width, height)
     };
+
+    // Fill uses one ratio on both axes and centers the crop.
     let axis = |input: usize, output: usize| {
         let ratio = if mode == Mode::Fill {
-            rx.min(ry)
+            x_ratio.min(y_ratio)
         } else {
             input as f64 / output as f64
         };
@@ -106,150 +166,73 @@ pub fn render(
             offset: (input as f64 - output as f64 * ratio) * 0.5,
         }
     };
-    let ax = axis(sw, dw);
-    let ay = axis(sh, dh);
-    let raster = Raster { im, color, ax, ay };
-    let top = (h - dh) / 2;
-    let sub = &mut dst[top * w..(top + dh) * w];
-    if dw > 65536 || sw > 65536 {
-        for (y, row) in sub.chunks_exact_mut(w).enumerate() {
-            for (x, pixel) in row[(w - dw) / 2..][..dw].iter_mut().enumerate() {
-                *pixel = raster.exact(x, y);
-            }
-        }
+
+    let raster = Raster {
+        source,
+        background: canvas.background,
+        x_axis: axis(source.width, scaled_width),
+        y_axis: axis(source.height, scaled_height),
+        stride: width,
+        scaled_width,
+    };
+
+    let top = (height - scaled_height) / 2;
+    let band = &mut canvas.pixels[top * width..(top + scaled_height) * width];
+
+    if scaled_width > SEPARABLE_MAX_WIDTH || source.width > SEPARABLE_MAX_WIDTH {
+        raster.paint_exact(band);
     } else {
-        let mut offsets = Vec::with_capacity(dw + 1);
-        let mut taps = Vec::new();
-        for x in 0..dw {
-            offsets.push(taps.len());
-            taps.extend(raster.ax.taps(x));
-        }
-        offsets.push(taps.len());
-        let workers = if dw * dh >= 1024 * 1024 {
-            std::thread::available_parallelism().map_or(1, |n| n.get().min(8))
-        } else {
-            1
+        paint_separable(&raster, band, scaled_height);
+    }
+}
+
+/// Threads used to paint `pixels` scaled pixels.
+fn worker_count(pixels: usize) -> usize {
+    if pixels >= PARALLEL_MIN_PIXELS {
+        std::thread::available_parallelism().map_or(1, |count| count.get().min(MAX_WORKERS))
+    } else {
+        1
+    }
+}
+
+/// Paints `rows` scaled rows into `band`, splitting them across worker threads.
+fn paint_separable(raster: &Raster<'_>, band: &mut [u32], rows: usize) {
+    let width = raster.scaled_width;
+    let stride = raster.stride;
+    let taps = TapTable::new(&raster.x_axis, width);
+
+    let workers = worker_count(width * rows);
+    let rows_per_part = rows.div_ceil(workers);
+    let part_count = rows.div_ceil(rows_per_part);
+
+    // Each part needs one horizontal pass row and one row of vertical sums.
+    let scratch_per_part = 2 * width;
+    let mut scratch = vec![[0.; 3]; part_count * scratch_per_part];
+    let mut parts = band
+        .chunks_mut(rows_per_part * stride)
+        .zip(scratch.chunks_exact_mut(scratch_per_part));
+    let (first, first_scratch) = parts.next().unwrap();
+
+    let complete = std::thread::scope(|scope| {
+        let paint = |part: &mut [u32], first_y, scratch: &mut [[f64; 3]]| {
+            raster.rows(part, first_y, &taps, scratch);
         };
-        let rows_per_band = dh.div_ceil(workers);
-        let band_count = dh.div_ceil(rows_per_band);
-        let mut scratch = vec![[0.; 3]; band_count * 2 * dw];
-        let mut bands = sub
-            .chunks_mut(rows_per_band * w)
-            .zip(scratch.chunks_exact_mut(2 * dw));
-        let (first, first_scratch) = bands.next().unwrap();
-        let complete = std::thread::scope(|scope| {
-            let paint = |band: &mut [u32], y, scratch: &mut [[f64; 3]]| {
-                raster.rows(band, w, y, &offsets, &taps, scratch)
-            };
-            for (i, (band, scratch)) in bands.enumerate() {
-                let y = (i + 1) * rows_per_band;
-                if crate::spawn_worker(scope, Box::new(move || paint(band, y, scratch))).is_err() {
-                    return false;
-                }
-            }
-            paint(first, 0, first_scratch);
-            true
-        });
-        if !complete {
-            raster.rows(sub, w, 0, &offsets, &taps, &mut scratch[..2 * dw]);
-        }
-    }
-    Ok(dst)
-}
 
-struct Raster<'a> {
-    im: &'a Image,
-    color: u32,
-    ax: Axis,
-    ay: Axis,
-}
+        for (index, (part, scratch)) in parts.enumerate() {
+            let first_y = (index + 1) * rows_per_part;
+            let work = Box::new(move || paint(part, first_y, scratch));
 
-fn pack(rgb: [f64; 3]) -> u32 {
-    0xff000000
-        | ((rgb[2] + 0.5) as u32) << 16
-        | ((rgb[1] + 0.5) as u32) << 8
-        | (rgb[0] + 0.5) as u32
-}
-
-impl Raster<'_> {
-    fn exact(&self, x: usize, y: usize) -> u32 {
-        let mut rgb = [0.; 3];
-        for (sy, wy) in self.ay.taps(y) {
-            for (sx, wx) in self.ax.taps(x) {
-                let p = composite(self.im.pixels[sy * self.im.width + sx], self.color);
-                for (ch, acc) in rgb.iter_mut().enumerate() {
-                    *acc += f64::from(p >> (ch * 8) & 255) * wy * wx;
-                }
+            if crate::spawn_worker(scope, work).is_err() {
+                return false;
             }
         }
-        0xff000000
-            | (rgb[2].round() as u32) << 16
-            | (rgb[1].round() as u32) << 8
-            | rgb[0].round() as u32
-    }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "quality backlog: group related parameters"
-    )]
-    #[expect(
-        clippy::excessive_nesting,
-        reason = "quality backlog: flatten nested branches"
-    )]
-    fn rows(
-        &self,
-        dst: &mut [u32],
-        stride: usize,
-        first_y: usize,
-        offsets: &[usize],
-        taps: &[(usize, f64)],
-        scratch: &mut [[f64; 3]],
-    ) {
-        let width = offsets.len() - 1;
-        let (horizontal, sums) = scratch.split_at_mut(width);
-        let mut previous = None;
-        // A different addition order can affect rounding only near half a unit.
-        // Each nonnegative channel sum is bounded by 255; allow for all multiplies and adds.
-        let error =
-            4096. * f64::EPSILON * (self.ax.ratio.ceil() + 2.) * (self.ay.ratio.ceil() + 2.);
-        for (i, dest) in dst.chunks_exact_mut(stride).enumerate() {
-            let y = first_y + i;
-            sums.fill([0.; 3]);
-            for (sy, wy) in self.ay.taps(y) {
-                if previous != Some(sy) {
-                    let row = &self.im.pixels[sy * self.im.width..][..self.im.width];
-                    for (x, sample) in horizontal.iter_mut().enumerate() {
-                        let mut rgb = [0.; 3];
-                        for &(sx, wx) in &taps[offsets[x]..offsets[x + 1]] {
-                            let p = composite(row[sx], self.color);
-                            for (ch, acc) in rgb.iter_mut().enumerate() {
-                                *acc += f64::from(p >> (ch * 8) & 255) * wx;
-                            }
-                        }
-                        *sample = rgb;
-                    }
-                    previous = Some(sy);
-                }
-                for (sum, sample) in sums.iter_mut().zip(horizontal.iter()) {
-                    for ch in 0..3 {
-                        sum[ch] += sample[ch] * wy;
-                    }
-                }
-            }
-            for (x, (&rgb, pixel)) in sums
-                .iter()
-                .zip(&mut dest[(stride - width) / 2..])
-                .enumerate()
-            {
-                *pixel = if rgb
-                    .into_iter()
-                    .any(|v| ((v - v as u32 as f64) - 0.5).abs() <= error)
-                {
-                    self.exact(x, y)
-                } else {
-                    pack(rgb)
-                };
-            }
-        }
+        paint(first, 0, first_scratch);
+        true
+    });
+
+    // Thread creation failed: paint everything on this thread.
+    if !complete {
+        raster.rows(band, 0, &taps, &mut scratch[..scratch_per_part]);
     }
 }
