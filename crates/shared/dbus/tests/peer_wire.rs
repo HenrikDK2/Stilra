@@ -1,12 +1,16 @@
 use shared_dbus::{Connection, Kind, Value};
+use shared_test::Watchdog;
 use std::io::{BufRead, BufReader, ErrorKind, Write};
 use std::os::linux::net::SocketAddrExt;
 use std::os::unix::net::{SocketAddr, UnixListener};
+use std::time::Duration;
 
 // A scripted peer controls write boundaries and byte order, which dbus-daemon
 // normally chooses itself. No scheduler timing is needed on a local socket.
 #[test]
 fn fragmented_big_endian_reply_then_invalid_boolean() {
+    // `accept` and the reads below block; a stuck peer must fail the test.
+    let _watchdog = Watchdog::start("peer wire flow", Duration::from_secs(10));
     let name = format!("shared-dbus-wire-{}", std::process::id());
     let address = SocketAddr::from_abstract_name(name.as_bytes()).unwrap();
     let listener = UnixListener::bind_addr(&address).unwrap();

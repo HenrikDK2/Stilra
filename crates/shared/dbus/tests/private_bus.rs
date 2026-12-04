@@ -1,7 +1,5 @@
-mod support;
-
+use shared_dbus::testing::{ScriptedPeer, TestBus};
 use shared_dbus::{Interface, Kind, Message, ObjectServer, Type, Value};
-use support::{Bus, Peer};
 
 const NAME: &str = "org.example.Device";
 const PATH: &str = "/device";
@@ -10,8 +8,8 @@ const INTROSPECTABLE: &str = "org.freedesktop.DBus.Introspectable";
 
 /// Client and service connections on one private bus, plus the service's objects.
 struct Fixture {
-    client: Peer,
-    service: Peer,
+    client: ScriptedPeer,
+    service: ScriptedPeer,
     objects: ObjectServer,
 }
 
@@ -41,8 +39,8 @@ fn string(text: &str) -> Value {
 
 #[test]
 fn private_bus() {
-    let Some(daemon) = Bus::start() else { return };
-    let mut fixture = connect_peers(&daemon.address);
+    let Some(bus) = TestBus::start() else { return };
+    let mut fixture = connect_peers(&bus);
 
     echo_round_trips_every_type(&mut fixture);
     properties_get_set_and_signal(&mut fixture);
@@ -53,9 +51,9 @@ fn private_bus() {
 
 /// Claim the service name, subscribe the client to property signals, and
 /// export one object with a writable property and an echo method.
-fn connect_peers(address: &str) -> Fixture {
-    let mut service = Peer::new(address);
-    let mut client = Peer::new(address);
+fn connect_peers(bus: &TestBus) -> Fixture {
+    let mut service = bus.peer();
+    let mut client = bus.peer();
 
     let serial = service.bus.request_name(NAME, 0).unwrap();
     assert_eq!(service.reply(serial).body, [Value::U32(1)]);
@@ -146,7 +144,7 @@ fn introspection_lists_members(fixture: &mut Fixture) {
 
 // Exceed the normal socket send buffer. The readiness driver must flush
 // the whole request before the daemon can reject its argument signature.
-fn large_request_flushes_fully(client: &mut Peer) {
+fn large_request_flushes_fully(client: &mut ScriptedPeer) {
     let large_argument = Value::String("x".repeat(2 * 1024 * 1024));
     let serial = client
         .bus
@@ -161,7 +159,7 @@ fn large_request_flushes_fully(client: &mut Peer) {
 }
 
 /// Opt-in latency report, enabled by `DBUS_MEASURE_RTT`.
-fn measure_round_trip(client: &mut Peer) {
+fn measure_round_trip(client: &mut ScriptedPeer) {
     const CALLS: u32 = 100;
 
     if std::env::var_os("DBUS_MEASURE_RTT").is_none() {

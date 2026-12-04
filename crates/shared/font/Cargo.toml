@@ -9,3 +9,6 @@ workspace = true
 [dependencies]
 shared-os = { path = "../os" }
 shared-raster = { path = "../raster" }
+
+[dev-dependencies]
+shared-test = { path = "../test" }

@@ -80,6 +80,7 @@ version = "0.1.0"
 dependencies = [
  "shared-dbus",
  "shared-os",
+ "shared-test",
  "wm-sys",
 ]
 
@@ -149,6 +150,10 @@ dependencies = [
 [[package]]
 name = "shared-dbus"
 version = "0.1.0"
+dependencies = [
+ "shared-dbus",
+ "shared-test",
+]
 
 [[package]]
 name = "shared-font"
@@ -156,6 +161,7 @@ version = "0.1.0"
 dependencies = [
  "shared-os",
  "shared-raster",
+ "shared-test",
 ]
 
 [[package]]
@@ -177,6 +183,13 @@ version = "0.1.0"
 [[package]]
 name = "shared-raster"
 version = "0.1.0"
+
+[[package]]
+name = "shared-test"
+version = "0.1.0"
+dependencies = [
+ "wm-sys",
+]
 
 [[package]]
 name = "shlex"
@@ -399,4 +412,5 @@ name = "wm-x11"
 version = "0.1.0"
 dependencies = [
  "shared-os",
+ "shared-test",
 ]

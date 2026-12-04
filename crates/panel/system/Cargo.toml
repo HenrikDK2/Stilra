@@ -10,4 +10,5 @@ shared-dbus = { path = "../../shared/dbus" }
 workspace = true
 
 [dev-dependencies]
+shared-dbus = { path = "../../shared/dbus", features = ["test-support"] }
 wm-sys = { path = "../../wm/sys" }

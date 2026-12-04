@@ -12,6 +12,9 @@ mod names;
 mod server;
 mod types;
 
+#[cfg(feature = "test-support")]
+pub mod testing;
+
 pub use connection::Connection;
 pub use message::{Kind, Message};
 pub use server::{Interface, MethodError, ObjectServer};

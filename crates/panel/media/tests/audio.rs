@@ -1,4 +1,5 @@
 use panel_media::{AudioCommand, Change, Media};
+use shared_test::Sandbox;
 use std::io::{Read, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -148,12 +149,13 @@ fn handshake(media: &mut Media, pulse: &mut Script, fd: i32, default: &str, outp
 
 #[test]
 fn pulse_session() {
-    let path = std::env::temp_dir().join(format!("panel-media-pulse-{}", std::process::id()));
+    let sandbox = Sandbox::new("panel-media-pulse");
+    let path = sandbox.join("native");
     let listener = UnixListener::bind(&path).unwrap();
     let mut media = Media::connect(None, Some(&path));
     let fd = media.fds().next().unwrap().fd.as_raw_fd();
     let mut pulse = Script(listener.accept().unwrap().0);
-    std::fs::remove_file(path).unwrap();
+    std::fs::remove_file(&path).unwrap();
     pulse
         .0
         .set_read_timeout(Some(Duration::from_secs(2)))
@@ -237,11 +239,9 @@ fn pulse_session() {
 /// The socket directory is missing at start, as when PipeWire starts after the panel.
 #[test]
 fn pulse_reconnect() {
-    let name = format!("panel-media-reconnect-{}", std::process::id());
-    let runtime = std::env::temp_dir().join(name);
+    let sandbox = Sandbox::new("panel-media-reconnect");
+    let runtime = sandbox.path();
     let socket = runtime.join("pulse/native");
-    let _ = std::fs::remove_dir_all(&runtime);
-    std::fs::create_dir_all(&runtime).unwrap();
 
     let mut media = Media::connect(None, Some(&socket));
     assert!(!media.audio().available);
@@ -297,6 +297,4 @@ fn pulse_reconnect() {
     assert_eq!(media.audio().default_sink().unwrap().index, 4);
     assert_eq!(media.audio().default_sink().unwrap().volume, [21000, 21000]);
     assert_eq!(media.fds().count(), 2, "client socket plus watch");
-
-    std::fs::remove_dir_all(&runtime).unwrap();
 }
