@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 
 #[derive(Default)]
 pub struct Shapes {
-    icons: BTreeMap<usize, Icon>,
+    icons: BTreeMap<(usize, u8), Icon>,
     shadow: crate::shadow::RailShadow,
     masks: BTreeMap<(i32, i32, i32, i32), Mask>,
 }
@@ -95,12 +95,25 @@ impl<'a> Painter<'a> {
         let x = rect.x + (rect.w - size) / 2;
         let y = rect.y + (rect.h - size) / 2;
         let extent = (size * self.scale) as u32;
-        self.shapes.icons.entry(index).or_default().paint(
-            &mut self.canvas,
-            kind,
-            Clip::new(x * self.scale, y * self.scale, extent, extent),
-            Color::from_rgba(color),
-        );
+
+        // Keep each speaker shape across level changes. The rasterizer also
+        // checks its pixel extent, so output-scale changes remain correct.
+        let variant = match kind {
+            IconKind::VolumeLow => 1,
+            IconKind::VolumeHigh => 2,
+            _ => 0,
+        };
+
+        self.shapes
+            .icons
+            .entry((index, variant))
+            .or_default()
+            .paint(
+                &mut self.canvas,
+                kind,
+                Clip::new(x * self.scale, y * self.scale, extent, extent),
+                Color::from_rgba(color),
+            );
     }
 
     fn status_rects(rect: Rect, indicator: crate::providers::Indicator) -> (Rect, Rect) {
