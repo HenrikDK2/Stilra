@@ -172,7 +172,7 @@ environment.rs session environment push and frontend restart
 scope.rs       app scope unit names and StartTransientUnit
 wm.rs          wm_share_v1 control: ready, scopes, grant mirror, revoke, config; wm/capture.rs applies capture requests (sources, sessions, pools), wm/topology.rs short-lived picker feed
 capture.rs     messages between the stream producer and wm (WmRequest, CaptureEvent)
-stream/        stream producer: selection -> wm session -> client node (session.rs, resolve.rs), negotiation against the wm pool (negotiate.rs), node events (graph.rs), metas and capture pacing (frames.rs, slots.rs, damage.rs), graph cycles: publication, buffer returns, retries, keepalive (cycles.rs)
+stream/        stream producer: selection -> wm session -> client node (session.rs, resolve.rs), wm session events (wm_events.rs), negotiation against the wm pool (negotiate.rs), node events (graph.rs), metas and capture pacing (frames.rs, slots.rs, damage.rs), graph cycles: publication, buffer returns, retries, keepalive (cycles.rs)
 pipewire/      PipeWire socket I/O for one client node: framing, fd passing, mapped blocks over SharedMapping atomics, eventfds, metas
 ensure.rs      `--ensure` activation helper over wm_share_launcher_v1
 picker.rs      seam to the picker UI; streams.rs seam to the stream producer (and the flow fake)

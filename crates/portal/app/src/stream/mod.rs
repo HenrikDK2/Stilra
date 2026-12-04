@@ -16,6 +16,7 @@ mod negotiate;
 pub mod resolve;
 mod session;
 pub mod slots;
+mod wm_events;
 
 use crate::{
     capture::{CaptureEvent, Key, WmRequest},
