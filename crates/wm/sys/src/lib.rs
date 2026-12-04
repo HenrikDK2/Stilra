@@ -17,3 +17,4 @@ pub mod memory;
 pub mod opacity;
 pub mod pool;
 pub mod time;
+pub mod vk;
