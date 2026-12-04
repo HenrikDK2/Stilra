@@ -275,4 +275,30 @@ def panel_notification_pixels():
         call("Notify", "susssasa{sv}i", "test", "0", "", "Expiry", "", "0", "0", "60000")
         assert status_frame(current, panel) == badge
         assert status_frame(current, panel) == empty
+        media_title_pages(current, panel)
         current.finish()
+
+
+def media_title_pages(current, panel):
+    title = "Long mixed-width title · " * 12 + "Final movement"
+    current.process([BIN / "examples/panel-player", title])
+    line(panel.stderr, b"widget-redraw")
+    line(panel.stderr, b"panel-frame-ready")
+
+    for action in (["move", "35", "576"], ["button", "left", "down"], ["button", "left", "up"]):
+        pointer = current.process([BIN / "wm-bench", "pointer", *action], stdout=subprocess.DEVNULL)
+        assert pointer.wait() == 0
+
+    damage = rb"wl_surface.*damage\(0, 0, 230, 104\)"
+    line(panel.stderr, damage)
+    line(panel.stderr, rb"wl_buffer.*release")
+    first = dump_frame(current.fd, current.path / "frame").split(b"\n255\n", 1)[1]
+    current.send("Down")
+    line(panel.stderr, damage)
+    line(panel.stderr, rb"wl_buffer.*release")
+    second = dump_frame(current.fd, current.path / "frame").split(b"\n255\n", 1)[1]
+    assert first != second
+
+    for y in range(558, 593):
+        start = 3 * (320 * y + 10)
+        assert first[start : start + 192] == second[start : start + 192]

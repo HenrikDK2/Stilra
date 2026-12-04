@@ -135,6 +135,10 @@ impl Rail {
         mut dirty: impl FnMut(usize),
     ) {
         let end = self.widgets.len() - 1;
+        // Bound the rail label independently of the complete MPRIS metadata.
+        let short = title.char_indices().nth(6).map(|(end, _)| &title[..end]);
+        let prefix = short.unwrap_or(title);
+        let suffix = if short.is_some() { "…" } else { "" };
         let start = end - values.len();
         let first = end - values.iter().flatten().count();
         // The chevron is always present. Changing the first visible row also
@@ -168,7 +172,9 @@ impl Rail {
                 (Kind::Hidden, None) => continue,
                 (Kind::Status(old), Some(new))
                     if old == new
-                        && (!media || widget.caption.as_deref().unwrap_or("") == title) =>
+                        && (!media
+                            || widget.caption.as_deref().unwrap_or("").strip_suffix(suffix)
+                                == Some(prefix)) =>
                 {
                     continue;
                 }
@@ -178,7 +184,7 @@ impl Rail {
 
             widget.kind = value.map_or(Kind::Hidden, Kind::Status);
             widget.caption = value.and_then(|indicator| match indicator.icon {
-                _ if media && !title.is_empty() => Some(title.to_owned()),
+                _ if media && !prefix.is_empty() => Some(format!("{prefix}{suffix}")),
                 _ if indicator.percent.is_some() => {
                     indicator.percent.map(|level| format!("{level}%"))
                 }

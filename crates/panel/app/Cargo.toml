@@ -17,3 +17,6 @@ panel-system = { path = "../system" }
 panel-media = { path = "../media" }
 panel-protocol = { path = "../../shared/panel-protocol" }
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+
+[dev-dependencies]
+shared-dbus = { path = "../../shared/dbus" }

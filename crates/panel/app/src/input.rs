@@ -220,6 +220,14 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
                 };
                 let Some(rail) = &screen.rail else { return };
 
+                if matches!(key, KEY_DOWN | KEY_UP)
+                    && let Some(popup) = &mut screen.popup
+                    && popup.detail == crate::popup::Detail::Status(crate::popup::Control::Media)
+                {
+                    popup.page(key == KEY_DOWN);
+                    return;
+                }
+
                 if key == KEY_ESCAPE && screen.detail.take().is_some() {
                     if screen.drawer.is_some() {
                         screen.dirty[rail.widgets.len() + 3] = true;

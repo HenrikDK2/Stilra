@@ -27,6 +27,10 @@ pub struct Label {
 }
 
 impl Label {
+    pub fn width(&self) -> i32 {
+        self.mask.width as i32
+    }
+
     fn shape(text: &str, fonts: &[Font], pixels: i32, glyphs: &mut GlyphCache) -> Option<Self> {
         let faces = fonts
             .iter()
@@ -120,6 +124,53 @@ pub struct Text {
 }
 
 impl Text {
+    /// Return a UTF-8 boundary that fits the line without shaping the unbounded title.
+    pub fn line_end(&mut self, text: &str, style: Style, rect: Rect, scale: i32) -> usize {
+        let mut boundaries = [0; 97];
+        let mut count = 0;
+
+        for (start, ch) in text.char_indices().take(96) {
+            count += 1;
+            boundaries[count] = start + ch.len_utf8();
+        }
+
+        let fits = |end: &usize| {
+            self.label(&text[..*end], style, rect.h, scale)
+                .is_none_or(|label| label.width() <= rect.w * scale)
+        };
+
+        let first_wide = boundaries[1..=count].partition_point(fits);
+
+        boundaries[first_wide.max(usize::from(count > 0))]
+    }
+
+    pub fn shortened(
+        &mut self,
+        text: &str,
+        style: Style,
+        rect: Rect,
+        scale: i32,
+    ) -> Option<&Label> {
+        let end = self.line_end(text, style, rect, scale);
+
+        if end == text.len() {
+            return self.label(text, style, rect.h, scale);
+        }
+
+        let ellipsis = (self.label("…", style, rect.h, scale)?.width() + scale - 1) / scale;
+        let available = Rect::new(rect.x, rect.y, rect.w - ellipsis, rect.h);
+        let end = self.line_end(&text[..end], style, available, scale);
+        let mut bytes = [0; 96 * 4 + 3];
+        bytes[..end].copy_from_slice(&text.as_bytes()[..end]);
+        bytes[end..end + 3].copy_from_slice("…".as_bytes());
+        self.label(
+            std::str::from_utf8(&bytes[..end + 3]).unwrap(),
+            style,
+            rect.h,
+            scale,
+        )
+    }
+
     pub fn new(config: &Config) -> Self {
         Self {
             body: Family::new(&config.font, false),

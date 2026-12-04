@@ -107,7 +107,7 @@ impl Painter<'_> {
                     && let Some(label) =
                         content
                             .text
-                            .label(title, Style::Workspace, area.h, self.scale)
+                            .shortened(title, Style::Workspace, area, self.scale)
                 {
                     label.draw(
                         &mut self.canvas,

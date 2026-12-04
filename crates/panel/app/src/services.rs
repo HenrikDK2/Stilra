@@ -147,16 +147,10 @@ impl Services {
 
 impl Status for Services {
     fn track_title(&self) -> &str {
-        let title = self
-            .media
+        self.media
             .players()
             .active()
-            .map_or("", |player| player.title.as_str());
-        // The narrow rail has room for four glyphs below the playback icon.
-        title
-            .char_indices()
-            .nth(4)
-            .map_or(title, |(end, _)| &title[..end])
+            .map_or("", |player| player.title.as_str())
     }
 
     fn indicators(&self) -> [Option<Indicator>; 10] {

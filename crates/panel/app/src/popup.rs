@@ -134,6 +134,8 @@ pub struct Popup {
     configured: bool,
     pub dirty: bool,
     description: String,
+    pages: Vec<usize>,
+    next_page: Option<usize>,
     pub slot: Option<Slot>,
     pixels: Vec<u32>,
     shapes: Shapes,
@@ -220,6 +222,8 @@ impl Screen {
             configured: false,
             dirty: true,
             description: String::new(),
+            pages: vec![0],
+            next_page: None,
             slot: None,
             pixels: Vec::new(),
             shapes: Shapes::default(),
@@ -228,6 +232,20 @@ impl Screen {
 }
 
 impl Popup {
+    pub fn page(&mut self, forward: bool) {
+        if self.detail != Detail::Status(Control::Media) {
+            return;
+        }
+
+        if forward && let Some(offset) = self.next_page.take() {
+            self.pages.push(offset);
+            self.dirty = true;
+        } else if !forward && self.pages.len() > 1 {
+            self.pages.pop();
+            self.dirty = true;
+        }
+    }
+
     pub fn update_status(&mut self, services: &crate::services::Services) {
         if let Detail::Status(control) = self.detail {
             let (_, description) = control.description(services);
@@ -235,6 +253,7 @@ impl Popup {
             if self.description != description {
                 self.description.clear();
                 self.description.push_str(description);
+                self.pages.truncate(1);
                 self.dirty = true;
             }
         }
@@ -265,15 +284,22 @@ impl Popup {
 
         let rect = Rect::new(0, 0, width, height);
         self.pixels.fill(0);
-        Painter::new(
+        let mut painter = Painter::new(
             &mut self.pixels,
             width,
             height,
             scale,
             rect,
             &mut self.shapes,
-        )
-        .detail(rect, self.detail, content, desktop);
+        );
+
+        if self.detail == Detail::Status(Control::Media) {
+            let offset = *self.pages.last().unwrap();
+            self.next_page = painter.media_title(rect, content, offset);
+        } else {
+            painter.detail(rect, self.detail, content, desktop);
+        }
+
         let slot = self.slot.as_mut().unwrap();
         slot.memory.copy_pixels(0, &self.pixels);
         slot.busy = true;

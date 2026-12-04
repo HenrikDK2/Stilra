@@ -2,6 +2,57 @@ use super::{Painter, Rect, Style};
 use crate::Content;
 
 impl Painter<'_> {
+    pub fn media_title(
+        &mut self,
+        rect: Rect,
+        content: &mut Content,
+        offset: usize,
+    ) -> Option<usize> {
+        use crate::providers::Status;
+        let theme = &content.config.theme;
+        self.round(rect, 18, theme.popover, 0);
+        self.round(rect, 18, theme.border, 1);
+        let title = content.services.track_title();
+        let mut start = offset;
+
+        for row in 0..3 {
+            let line = title.get(start..)?;
+
+            if line.is_empty() {
+                return None;
+            }
+
+            let area = Rect::new(14, 14 + row * 22, rect.w - 28, 22);
+            let end = content
+                .text
+                .line_end(line, Style::Workspace, area, self.scale);
+            if let Some(label) =
+                content
+                    .text
+                    .label(&line[..end], Style::Workspace, area.h, self.scale)
+            {
+                label.draw(&mut self.canvas, area, theme.text1, self.scale);
+            }
+
+            start += end;
+        }
+
+        if start < title.len() {
+            let area = Rect::new(14, rect.h - 23, rect.w - 28, 18);
+
+            if let Some(label) = content
+                .text
+                .label("↓ More", Style::Date, area.h, self.scale)
+            {
+                label.draw(&mut self.canvas, area, theme.accent_text, self.scale);
+            }
+
+            Some(start)
+        } else {
+            None
+        }
+    }
+
     pub fn inline_detail(
         &mut self,
         area: Rect,

@@ -255,12 +255,19 @@ impl<'a> Painter<'a> {
                 }
                 Kind::Status(indicator) if widget.caption.is_some() => {
                     let (_, caption) = Self::status_rects(rect, indicator);
-                    label(
-                        widget.caption.as_deref().unwrap(),
-                        Style::Date,
-                        caption,
-                        colors.text,
-                    );
+                    let value = widget.caption.as_deref().unwrap();
+
+                    if matches!(indicator.icon, IconKind::Play | IconKind::Pause) {
+                        if let Some(label) =
+                            content
+                                .text
+                                .shortened(value, Style::Date, caption, self.scale)
+                        {
+                            label.draw(&mut self.canvas, caption, colors.text, self.scale);
+                        }
+                    } else {
+                        label(value, Style::Date, caption, colors.text);
+                    }
                 }
                 Kind::Clock => {
                     let clock = &content.clock;
