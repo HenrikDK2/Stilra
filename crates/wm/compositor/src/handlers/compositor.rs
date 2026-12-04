@@ -21,8 +21,11 @@ requests!(wl_region::WlRegion);
 requests!(wl_callback::WlCallback);
 requests!(wl_surface::WlSurface, (), |s, obj, req, _ud, init| {
     use wl_surface::Request::*;
+    let Some(surf) = s.surface_mut(obj) else {
+        return;
+    };
     match req {
-        Attach { buffer, .. } => s.surface_mut(obj).pending = Some(buffer),
+        Attach { buffer, .. } => surf.pending = Some(buffer),
         Damage {
             x,
             y,
@@ -34,11 +37,8 @@ requests!(wl_surface::WlSurface, (), |s, obj, req, _ud, init| {
             y,
             width,
             height,
-        } => s
-            .surface_mut(obj)
-            .damage
-            .add(Rect::new(x, y, width, height)),
-        Frame { callback } => s.surface_mut(obj).callbacks.push(init.init(callback, ())),
+        } => surf.damage.add(Rect::new(x, y, width, height)),
+        Frame { callback } => surf.callbacks.push(init.init(callback, ())),
         Commit => s.commit(obj),
         _ => {}
     }

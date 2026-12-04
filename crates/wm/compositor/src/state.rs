@@ -153,13 +153,15 @@ impl State {
             next_configure: None,
         });
     }
-    pub fn surface_mut(&mut self, obj: &WlSurface) -> &mut Surface {
-        self.surfaces.iter_mut().find(|s| s.obj == *obj).unwrap()
+    pub fn surface_mut(&mut self, obj: &WlSurface) -> Option<&mut Surface> {
+        self.surfaces.iter_mut().find(|s| s.obj == *obj)
     }
-    pub fn prepare(&mut self, obj: &WlSurface) {
+    pub fn prepare(&mut self, obj: &WlSurface) -> Option<&mut Surface> {
         let len = self.frame.len();
-        self.surface_mut(obj).pixels = vec![0; len];
         self.model.reserve(self.surfaces.len());
+        let surface = self.surface_mut(obj)?;
+        surface.pixels = vec![0; len];
+        Some(surface)
     }
     pub fn cleanup(&mut self) {
         self.keyboards.retain(Resource::is_alive);
@@ -235,9 +237,10 @@ impl State {
         self.change_focus(focus);
     }
     pub fn commit(&mut self, obj: &WlSurface) {
-        let idx = self.surfaces.iter().position(|s| s.obj == *obj).unwrap();
         let bounds = self.bounds();
-        let s = &mut self.surfaces[idx];
+        let Some(s) = self.surfaces.iter_mut().find(|s| s.obj == *obj) else {
+            return;
+        };
         let mut map_change = false;
         if s.configured.is_none() {
             if let Some(role) = &s.layer {

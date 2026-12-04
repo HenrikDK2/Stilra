@@ -4,7 +4,11 @@ requests!(xdg_wm_base::XdgWmBase, (), |_s, _obj, req, _ud, init| {
     match req {
         xdg_wm_base::Request::GetXdgSurface { id, surface } => {
             let role = init.init(id, surface.clone());
-            _s.surface_mut(&surface).xdg = Some(role);
+            if let Some(surf) = _s.surface_mut(&surface) {
+                surf.xdg = Some(role);
+            } else {
+                role.post_error(0u32, "missing surface")
+            }
         }
         xdg_wm_base::Request::CreatePositioner { id } => {
             init.init(id, ());
@@ -20,8 +24,11 @@ requests!(
         match req {
             xdg_surface::Request::GetToplevel { id } => {
                 let top = init.init(id, ());
-                s.prepare(surface);
-                s.surface_mut(surface).top = Some(top);
+                if let Some(surf) = s.prepare(surface) {
+                    surf.top = Some(top)
+                } else {
+                    top.post_error(0u32, "missing surface")
+                }
             }
             xdg_surface::Request::GetPopup { id, .. } => {
                 init.init(id, ()).popup_done();

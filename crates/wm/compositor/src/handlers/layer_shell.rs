@@ -6,8 +6,11 @@ requests!(
     |s, _obj, req, _ud, init| {
         if let zwlr_layer_shell_v1::Request::GetLayerSurface { id, surface, .. } = req {
             let role = init.init(id, surface.clone());
-            s.prepare(&surface);
-            s.surface_mut(&surface).layer = Some(role);
+            if let Some(surf) = s.prepare(&surface) {
+                surf.layer = Some(role)
+            } else {
+                role.post_error(0u32, "missing surface")
+            }
         }
     }
 );
@@ -16,7 +19,9 @@ requests!(
     wl_surface::WlSurface,
     |s, _obj, req, surface, _init| {
         use zwlr_layer_surface_v1::Request::*;
-        let surf = s.surface_mut(surface);
+        let Some(surf) = s.surface_mut(surface) else {
+            return;
+        };
         match req {
             SetSize { width, height } => {
                 surf.requested = (

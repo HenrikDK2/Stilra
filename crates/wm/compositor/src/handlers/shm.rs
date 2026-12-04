@@ -48,7 +48,7 @@ requests!(
     wl_shm_pool::WlShmPool,
     Mutex<Pool>,
     |_s, obj, req, ud, init| {
-        let mut p = ud.lock().unwrap();
+        let mut p = ud.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         match req {
             wl_shm_pool::Request::Resize { size } => {
                 if size <= 0 || size as usize <= p.len {
