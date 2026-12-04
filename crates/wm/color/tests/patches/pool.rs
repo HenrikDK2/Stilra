@@ -4,12 +4,13 @@ use std::{fs, hint::black_box, time::Instant};
 /// Converts one source row into one destination row.
 type Kernel<'a> = &'a (dyn Fn(&[u32], &mut [u32]) + Sync);
 
-const WIDTH: usize = 5120;
-const FULL_HEIGHT: usize = 1440;
-
 /// Untimed runs before measuring, to warm caches and worker threads.
 const WARMUP_RUNS: usize = 4;
 const TIMED_RUNS: usize = 100;
+
+/// Indices of the 50th and 99th percentile in sorted `TIMED_RUNS` samples.
+const P50_INDEX: usize = TIMED_RUNS / 2 - 1;
+const P99_INDEX: usize = TIMED_RUNS * 99 / 100 - 1;
 
 /// Process-wide user plus system CPU time in milliseconds.
 fn cpu_ms(ticks_per_sec: f64) -> f64 {
@@ -38,12 +39,12 @@ struct PoolCase<'a> {
 /// Prints p50 and p99 wall time and mean CPU time per frame as a Markdown row.
 fn measure(case: &PoolCase<'_>, frame: &[u32], out: &mut [u32], ticks_per_sec: f64) {
     let pool = wm_sys::pool::Pool::new(case.threads).unwrap();
-    let rows = &mut out[..WIDTH * case.height];
+    let rows = &mut out[..FRAME_WIDTH * case.height];
     let mut run = || {
-        pool.run_rows_mut(rows, WIDTH, 1, |first, band| {
-            for (i, dst) in band.as_chunks_mut::<WIDTH>().0.iter_mut().enumerate() {
-                let at = (first + i) * WIDTH;
-                (case.kernel)(black_box(&frame[at..at + WIDTH]), dst);
+        pool.run_rows_mut(rows, FRAME_WIDTH, 1, |first, band| {
+            for (i, dst) in band.as_chunks_mut::<FRAME_WIDTH>().0.iter_mut().enumerate() {
+                let at = (first + i) * FRAME_WIDTH;
+                (case.kernel)(black_box(&frame[at..at + FRAME_WIDTH]), dst);
             }
         });
     };
@@ -62,7 +63,7 @@ fn measure(case: &PoolCase<'_>, frame: &[u32], out: &mut [u32], ticks_per_sec: f
     times.sort_by(f64::total_cmp);
     println!(
         "| {} | {} | {} | {:.3} | {:.3} | {used:.2} |",
-        case.name, case.height, case.threads, times[49], times[98]
+        case.name, case.height, case.threads, times[P50_INDEX], times[P99_INDEX]
     );
 }
 
@@ -75,7 +76,7 @@ fn pool_cost() {
         .unwrap()
         .with_kernel(wm_sys::color::sdr);
     let hdr = hdr_to_pq().rows().with_kernel(wm_sys::color_hdr::hdr);
-    let frame: Vec<_> = (0..WIDTH * FULL_HEIGHT)
+    let frame: Vec<_> = (0..FRAME_WIDTH * FRAME_HEIGHT)
         .map(|i| (i as u32).wrapping_mul(PIXEL_HASH))
         .collect();
     let mut out = vec![0; frame.len()];
@@ -85,10 +86,10 @@ fn pool_cost() {
         ("dense HDR", &|s, d| hdr.xrgb2101010(s, d, Input::Xrgb)),
     ];
     for (name, kernel) in kernels {
-        for height in [2, 4, 8, 16, FULL_HEIGHT] {
+        for height in [2, 4, 8, 16, FRAME_HEIGHT] {
             for threads in [1, 2, 4, 8] {
                 // Short bands only matter for SDR on one or two workers.
-                if height != FULL_HEIGHT && (name == "dense HDR" || threads > 2) {
+                if height != FRAME_HEIGHT && (name == "dense HDR" || threads > 2) {
                     continue;
                 }
                 let case = PoolCase {

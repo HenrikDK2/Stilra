@@ -44,6 +44,13 @@ const BACKDROP_NITS: [f32; 3] = [0., 50., 600.];
 const PIXEL_HASH: u32 = 2654435761;
 const BACKDROP_HASH: u32 = 2246822519;
 
+/// Benchmark frame size (5120x1440).
+const FRAME_WIDTH: usize = 5120;
+const FRAME_HEIGHT: usize = 1440;
+
+/// Frame benchmark repetitions; the reported time is their median.
+const FRAME_RUNS: usize = 5;
+
 fn sdr_to_pq() -> Transform {
     Transform::new(&ColorDescription::default(), &pq(600.), Options::default())
 }
@@ -223,18 +230,47 @@ fn identity_transform_passes_signal_through() {
     assert_eq!(identity.pixel(signal), signal);
 }
 
+/// Prints the median per-pixel and per-frame time of converting `frame` row by row.
+fn measure_frame(
+    out: &mut [u32],
+    label: &str,
+    frame: &[u32],
+    convert: &dyn Fn(&[u32], &mut [u32]),
+) {
+    use std::{hint::black_box, time::Instant};
+
+    let mut times = [0.; FRAME_RUNS];
+    for ms in &mut times {
+        let start = Instant::now();
+        for (src, dst) in frame
+            .as_chunks::<FRAME_WIDTH>()
+            .0
+            .iter()
+            .zip(out.as_chunks_mut::<FRAME_WIDTH>().0)
+        {
+            convert(black_box(src), dst);
+        }
+        black_box(&*out);
+        *ms = start.elapsed().as_secs_f64() * 1000.;
+    }
+    times.sort_by(f64::total_cmp);
+    let ms = times[FRAME_RUNS / 2];
+    println!(
+        "{label}: {:.2} ns/pixel, {ms:.2} ms/frame",
+        ms * 1e6 / frame.len() as f64
+    );
+}
+
 #[test]
 #[ignore = "release-mode frame benchmark"]
 fn frame_cost() {
-    use std::{hint::black_box, time::Instant};
-
     let compact = sdr_to_pq()
         .sdr_pq_rows()
         .unwrap()
         .with_kernel(wm_sys::color::sdr);
     let tone = hdr_to_pq();
     let rows = tone.rows().with_kernel(wm_sys::color_hdr::hdr);
-    let mut frame: Vec<_> = (0u32..5120 * 1440)
+    let mut frame: Vec<_> = (0u32..(FRAME_WIDTH * FRAME_HEIGHT) as u32)
         .map(|i| i.wrapping_mul(PIXEL_HASH))
         .collect();
     let mut out = vec![0; frame.len()];
@@ -242,40 +278,18 @@ fn frame_cost() {
     compact.xrgb2101010(&SDR_PATCHES, &mut check);
     assert_eq!(check.map(channels), SDR_PATCH_CODES);
 
-    let mut measure = |label, frame: &[u32], convert: &dyn Fn(&[u32], &mut [u32])| {
-        let mut times = [0.; 5];
-        for ms in &mut times {
-            let start = Instant::now();
-            for (src, dst) in frame
-                .as_chunks::<5120>()
-                .0
-                .iter()
-                .zip(out.as_chunks_mut::<5120>().0)
-            {
-                convert(black_box(src), dst);
-            }
-            black_box(&out);
-            *ms = start.elapsed().as_secs_f64() * 1000.;
-        }
-        times.sort_by(f64::total_cmp);
-        let ms = times[2];
-        println!(
-            "{label}: {:.2} ns/pixel, {ms:.2} ms/frame",
-            ms * 1e6 / frame.len() as f64
-        );
-    };
-    measure("SDR factored LUT", &frame, &|s, d| {
+    measure_frame(&mut out, "SDR factored LUT", &frame, &|s, d| {
         compact.xrgb2101010(s, d)
     });
-    measure("HDR tone map", &frame, &|s, d| {
+    measure_frame(&mut out, "HDR tone map", &frame, &|s, d| {
         rows.xrgb2101010(s, d, Input::Xrgb)
     });
     let ten = tone.rows10().with_kernel(wm_sys::color_hdr::hdr);
-    measure("HDR10 tone map", &frame, &|s, d| {
+    measure_frame(&mut out, "HDR10 tone map", &frame, &|s, d| {
         ten.xrgb2101010(s, d, Input::Xrgb)
     });
     let alpha = Input::ArgbOver(BACKDROP_NITS);
-    measure("HDR10 ARGB-over", &frame, &|s, d| {
+    measure_frame(&mut out, "HDR10 ARGB-over", &frame, &|s, d| {
         ten.xrgb2101010(s, d, alpha)
     });
     for pixel in &mut frame {
@@ -284,27 +298,29 @@ fn frame_cost() {
         let [red, green, blue] = [16, 8, 0].map(|shift| ((*pixel >> shift) & 255u32) * alpha / 255);
         *pixel = (alpha << 24) | (red << 16) | (green << 8) | blue;
     }
-    let backdrop: Vec<_> = (0u32..5120)
+    let backdrop: Vec<_> = (0u32..FRAME_WIDTH as u32)
         .map(|i| i.wrapping_mul(BACKDROP_HASH))
         .collect();
     let dense = tone
         .rows()
         .with_kernels(wm_sys::color_hdr::hdr, wm_sys::color_hdr::hdr_over);
-    measure("HDR ARGB-over dense backdrop", &frame, &|s, d| {
+    measure_frame(&mut out, "HDR ARGB-over dense backdrop", &frame, &|s, d| {
         dense.over_row(s, d, Some(&backdrop))
     });
     let scalar = tone.rows();
-    measure("HDR ARGB-over scalar", &frame, &|s, d| {
+    measure_frame(&mut out, "HDR ARGB-over scalar", &frame, &|s, d| {
         scalar.xrgb2101010(s, d, alpha)
     });
-    measure("HDR ARGB-over", &frame, &|s, d| {
+    measure_frame(&mut out, "HDR ARGB-over", &frame, &|s, d| {
         rows.xrgb2101010(s, d, alpha)
     });
-    for (i, row) in frame.chunks_mut(5120).enumerate() {
+    for (i, row) in frame.chunks_mut(FRAME_WIDTH).enumerate() {
         row.fill(0x80402000 | (i as u32 & 127));
     }
-    measure("SDR flat rows", &frame, &|s, d| compact.xrgb2101010(s, d));
-    measure("HDR ARGB-over flat rows", &frame, &|s, d| {
+    measure_frame(&mut out, "SDR flat rows", &frame, &|s, d| {
+        compact.xrgb2101010(s, d)
+    });
+    measure_frame(&mut out, "HDR ARGB-over flat rows", &frame, &|s, d| {
         rows.xrgb2101010(s, d, alpha)
     });
 }
