@@ -2,7 +2,15 @@
 
 use super::{BlockKind, Diagnostic, Word};
 
-const PANEL: &[&str] = &["theme", "font", "mono", "clock", "week", "dock", "icon-theme"];
+const PANEL: &[&str] = &[
+    "theme",
+    "font",
+    "mono",
+    "clock",
+    "week",
+    "dock",
+    "icon-theme",
+];
 const THEME: &[&str] = &[
     "accent",
     "accent-ink",
