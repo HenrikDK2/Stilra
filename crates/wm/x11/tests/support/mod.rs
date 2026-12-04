@@ -4,7 +4,7 @@ pub(crate) use driver::Driver;
 use std::os::linux::net::SocketAddrExt;
 use std::{
     env, fs,
-    io::{self, BufRead, BufReader, Read},
+    io::{self, BufRead, BufReader},
     os::unix::{
         fs::DirBuilderExt,
         net::{SocketAddr, UnixListener, UnixStream},
@@ -207,8 +207,7 @@ fn run_with_xvfb(
     authenticated: bool,
     flow: impl FnOnce(&Server) -> io::Result<()>,
 ) -> io::Result<()> {
-    let mut cookie = [0; COOKIE_LEN];
-    fs::File::open("/dev/urandom")?.read_exact(&mut cookie)?;
+    let cookie = shared_os::random::bytes::<COOKIE_LEN>()?;
 
     let authority_path = dir.join("auth");
     write_authority(&authority_path, &cookie)?;

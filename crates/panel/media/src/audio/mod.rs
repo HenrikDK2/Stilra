@@ -2,6 +2,7 @@ mod link;
 mod snapshot;
 mod wire;
 pub(crate) use link::Link;
+use shared_os::xdg;
 pub use snapshot::{Audio, Endpoint};
 use std::{
     collections::HashMap,
@@ -80,19 +81,14 @@ pub(crate) fn path() -> Option<PathBuf> {
         ));
     }
 
-    Some(PathBuf::from(env::var_os("XDG_RUNTIME_DIR")?).join("pulse/native"))
+    Some(xdg::runtime_dir()?.join("pulse/native"))
 }
 
 /// Reads the auth cookie, falling back to an all-zero cookie.
 fn load_cookie() -> Vec<u8> {
     let explicit_path = env::var_os("PULSE_COOKIE").map(PathBuf::from);
 
-    let config_path = || {
-        env::var_os("XDG_CONFIG_HOME")
-            .map(PathBuf::from)
-            .or_else(|| env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
-            .map(|config| config.join("pulse/cookie"))
-    };
+    let config_path = || xdg::config_home().map(|config| config.join("pulse/cookie"));
 
     explicit_path
         .or_else(config_path)

@@ -2,13 +2,11 @@
 
 use crate::options::Settings;
 use shared_image::Mode;
-use std::{collections::HashSet, io::Read, path::PathBuf};
+use shared_os::random;
+use std::{collections::HashSet, path::PathBuf};
 
 /// File extensions the image decoder understands, compared case-insensitively.
 const IMAGE_EXTENSIONS: [&str; 6] = ["png", "jpg", "jpeg", "pgm", "ppm", "pnm"];
-
-/// Source of random seed bytes.
-const RANDOM_DEVICE: &str = "/dev/urandom";
 
 /// Images of one output and the position in them.
 pub struct Playlist {
@@ -67,8 +65,7 @@ fn scan_directory(root: &std::path::Path) -> Vec<PathBuf> {
 }
 
 fn random_seed() -> u64 {
-    let mut seed = [0; 8];
-    let _ = std::fs::File::open(RANDOM_DEVICE).and_then(|mut device| device.read_exact(&mut seed));
+    let seed = random::bytes().unwrap_or([0; 8]);
 
     u64::from_ne_bytes(seed).max(1)
 }

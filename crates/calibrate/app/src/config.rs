@@ -1,8 +1,7 @@
 use super::Result;
+use shared_os::{AtomicWrite, xdg};
 use std::{
-    env, fs,
-    io::{self, Write},
-    os::unix::fs::OpenOptionsExt,
+    env, fs, io,
     path::{Path, PathBuf},
 };
 
@@ -44,13 +43,7 @@ impl Options {
 
         let path = self
             .path
-            .or_else(|| {
-                env::var_os("XDG_CONFIG_HOME")
-                    .filter(|p| !p.is_empty())
-                    .map(PathBuf::from)
-                    .or_else(|| env::var_os("HOME").map(|p| PathBuf::from(p).join(".config")))
-                    .map(|p| p.join("wm/config"))
-            })
+            .or_else(|| xdg::config_home().map(|dir| dir.join("wm/config")))
             .ok_or("no config directory")?;
         let path = match fs::canonicalize(&path) {
             Ok(p) => p,
@@ -75,29 +68,7 @@ impl Options {
 }
 
 fn replace(path: &Path, text: &str) -> io::Result<()> {
-    let parent = path.parent().unwrap_or(Path::new("."));
-    fs::create_dir_all(parent)?;
-    let temp = parent.join(format!(".wm-calibrate-{}", std::process::id()));
-    let mut file = fs::OpenOptions::new()
-        .create_new(true)
-        .write(true)
-        .mode(0o600)
-        .open(&temp)?;
-    let result = (|| {
-        if let Ok(meta) = path.metadata() {
-            file.set_permissions(meta.permissions())?;
-        }
-
-        file.write_all(text.as_bytes())?;
-        file.sync_all()?;
-        fs::rename(&temp, path)
-    })();
-
-    if result.is_err() {
-        let _ = fs::remove_file(temp);
-    }
-
-    result
+    AtomicWrite::new(path).mode(0o600).write(text.as_bytes())
 }
 
 fn edit(src: &str, fields: &[(&str, String); 3]) -> Result<String> {
