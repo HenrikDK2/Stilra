@@ -14,6 +14,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 from session_io import dump_frame
 import wallpaper_flow
+import gaps_flow
 import pointer_flows
 
 BIN = Path(sys.argv[1]).resolve()
@@ -696,6 +697,12 @@ def invalid():
         for fix in ("terminal", "Return"):
             assert f"did you mean '{fix}'?" in result.stderr
         assert "termnal = foot\n^^^^^^^" in result.stderr
+        config.write_text("gaps {\n inner = -1\n outer = 2.5\n inmer = 3\n}")
+        result = sp.run(check, env=env, capture_output=True, text=True)
+        assert result.returncode == 1
+        for location in ("2:10", "3:10", "4:2"):
+            assert f"{config}:{location}:" in result.stderr, result.stderr
+        assert "did you mean 'inner'?" in result.stderr
         sample = "audit = " + "".join(chr(i) for i in range(32, 127))
         with session("--size", "1920x1080", config=sample) as s:
             frame = dump_frame(s.fd, s.path / "frame").split(b"\n255\n", 1)[1]
@@ -812,6 +819,6 @@ if __name__ == "__main__":
 
     signal.signal(signal.SIGALRM, timeout)
     signal.alarm(12)
-    {"floating":lambda: pointer_flows.floating(session,line,BIN,BG,FOCUS),"autostart":autostart,"wallpaper-slideshow": lambda: wallpaper_flow.slideshow(session,BIN/"wallpaper",line), "wallpaper": lambda: wallpaper_flow.wallpaper(session,BIN/"wallpaper",line), "wallpaper-formats": lambda: wallpaper_flow.formats(session,BIN/"wallpaper",line), "global-keys":global_keys,"clipboard":clipboard,"popup":popup,"subsurface":subsurface,"bench":bench,"overrides":overrides,"neighbors":neighbors,"nested":lambda: pointer_flows.nested(session,line,BIN,HELPER,BG),"pace":pace,"signals":signals,"reopen": reopen,"layout": layout, "terminals": terminals, "layouts": layouts, "invalid": invalid}[
+    {"gaps":lambda: gaps_flow.run(session,line,BG,FOCUS,DIM),"floating":lambda: pointer_flows.floating(session,line,BIN,BG,FOCUS),"autostart":autostart,"wallpaper-slideshow": lambda: wallpaper_flow.slideshow(session,BIN/"wallpaper",line), "wallpaper": lambda: wallpaper_flow.wallpaper(session,BIN/"wallpaper",line), "wallpaper-formats": lambda: wallpaper_flow.formats(session,BIN/"wallpaper",line), "global-keys":global_keys,"clipboard":clipboard,"popup":popup,"subsurface":subsurface,"bench":bench,"overrides":overrides,"neighbors":neighbors,"nested":lambda: pointer_flows.nested(session,line,BIN,HELPER,BG),"pace":pace,"signals":signals,"reopen": reopen,"layout": layout, "terminals": terminals, "layouts": layouts, "invalid": invalid}[
         sys.argv[2]
     ]()
