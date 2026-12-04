@@ -1,5 +1,8 @@
 //! Pure display capability decoding. Timing dimensions and blanking are per frame.
 #![forbid(unsafe_code)]
+mod cta;
+mod timings;
+pub use cta::{Colorimetry, Hdr, VideoCapability, Vrr, VrrKind};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {
@@ -64,6 +67,12 @@ pub struct Capabilities {
     pub primaries: Option<Field<Primaries>>,
     pub max_bpc: Option<Field<u8>>,
     pub limits: Option<Field<RangeLimits>>,
+    pub hdr: Hdr,
+    pub vrr: Option<Field<Vrr>>,
+    pub allm: Option<Field<bool>>,
+    pub colorimetry: Option<Field<Colorimetry>>,
+    pub video_capability: Option<Field<VideoCapability>>,
+    pub vics: Vec<Field<u8>>,
     pub modes: Vec<Mode>,
     pub unsupported: Vec<Field<u8>>,
 }
@@ -194,8 +203,22 @@ pub fn parse(bytes: &[u8]) -> Result<Capabilities, Error> {
             t => c.unsupported.push(s.field(t)),
         }
     }
+    for &((byte, bit), row) in timings::ESTABLISHED {
+        if b[byte] & (1 << bit) != 0 {
+            c.mode(row.into(), s, false)
+        }
+    }
+    for pair in b[38..54].as_chunks::<2>().0 {
+        let code = u16::from_be_bytes(*pair);
+        if let Some((_, row)) = timings::STANDARD.iter().find(|(k, _)| *k == code) {
+            c.mode((*row).into(), s, false)
+        }
+    }
     for ext in bytes[128..].as_chunks::<128>().0 {
-        c.unsupported.push(s.field(ext[0]))
+        match ext[0] {
+            2 => cta::parse(&mut c, ext)?,
+            t => c.unsupported.push(s.field(t)),
+        }
     }
     c.modes.sort_by(|a, b| {
         b.timing
