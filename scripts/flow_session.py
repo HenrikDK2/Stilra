@@ -10,6 +10,7 @@ from collections import deque
 from contextlib import contextmanager, ExitStack
 from pathlib import Path
 
+from frame_pixels import Frame
 from session_io import dump_frame
 
 BIN = Path(sys.argv[1]).resolve()
@@ -85,8 +86,9 @@ class Session:
         self.fd = os.pidfd_open(self.wm.pid)
         stack.callback(os.close, self.fd)
 
-    def process(self, args, **kw):
-        p = sp.Popen(args, env=self.env, start_new_session=True, **kw)
+    def process(self, args, env=None, **kw):
+        """Run `args` in the session environment plus `env`; it is killed when the session ends."""
+        p = sp.Popen(args, env=dict(self.env, **(env or {})), start_new_session=True, **kw)
 
         def stop():
             try:
@@ -108,17 +110,25 @@ class Session:
             check=True,
         )
 
-    def pixels(self, *samples):
-        ppm = dump_frame(self.fd, self.path / "frame")
-        header, data = ppm.split(b"\n255\n", 1)
-        assert header == b"P6\n320 240"
+    def frame(self, *samples):
+        """Ask wm for a frame dump and return it as a Frame; each `(x, y, color)` is asserted.
+
+        `color` is a gray level or an RGB `bytes`.
+        """
+        frame = Frame.parse(dump_frame(self.fd, self.path / "frame"))
 
         for x, y, color in samples:
-            at = (320 * y + x) * 3
-            expected = bytes([color] * 3) if isinstance(color, int) else color
-            assert data[at : at + 3] == expected, (x, y, data[at : at + 3], expected)
+            expected = (color,) * 3 if isinstance(color, int) else tuple(color)
+            assert frame.pixel(x, y) == expected, (x, y, frame.pixel(x, y), expected)
 
-        return data
+        return frame
+
+    def pixels(self, *samples):
+        """Raw RGB bytes of a fresh 320x240 SDR frame; see `frame` for `samples`."""
+        frame = self.frame(*samples)
+        assert (frame.width, frame.height, frame.maxval) == (320, 240, 255), frame
+
+        return bytes(frame.data)
 
     def client(self, color, *args):
         p = self.process([HELPER, str(color), *args], stderr=sp.PIPE)
@@ -139,12 +149,16 @@ class Session:
 
 
 @contextmanager
+def scratch(prefix="wm-flow-"):
+    """A temporary directory (Path) for files a flow must create before its session starts."""
+    with tempfile.TemporaryDirectory(prefix=prefix) as directory:
+        yield Path(directory)
+
+
+@contextmanager
 def session(*extra, env=None, config=None, wm=BIN / "wm"):
-    with (
-        tempfile.TemporaryDirectory(prefix="wm-flow-") as directory,
-        ExitStack() as stack,
-    ):
-        current = Session(Path(directory), stack, extra, env, config, wm)
+    with scratch() as directory, ExitStack() as stack:
+        current = Session(directory, stack, extra, env, config, wm)
 
         try:
             yield current

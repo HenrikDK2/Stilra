@@ -7,7 +7,8 @@ from pathlib import Path
 import subprocess as sp
 import time
 
-from bench_competitors_proc import CLOCK, counters, line, pss, quantiles
+from bench_competitors_proc import line
+from bench_stats import CLOCK, counters, fdinfo_lines, peak_rss_kib, pss, quantiles
 from bench_competitors_setup import (
     CASE_KWIN,
     compositor_args,
@@ -153,24 +154,6 @@ def toggle_fullscreen(keyboard, has_keyboard):
     keyboard.stdout.readline()
 
 
-def peak_rss_kib(server_pid):
-    """Peak resident set size (VmHWM) of the compositor in KiB."""
-    status = Path(f"/proc/{server_pid}/status").read_text().splitlines()
-    return next(int(row.split()[1]) for row in status if row.startswith("VmHWM:"))
-
-
-def graphics_counters(server_pid):
-    """KWin's DRM fdinfo lines identifying the driver and graphics engine usage."""
-    lines = []
-
-    for descriptor in Path(f"/proc/{server_pid}/fdinfo").iterdir():
-        for text in descriptor.read_text().splitlines():
-            if text.startswith(GRAPHICS_FDINFO_PREFIXES):
-                lines.append(text)
-
-    return sorted(set(lines))
-
-
 def measure(case, size, exe, root, fullscreen=False):
     """Start `case`, drive the benchmark clients and return the measurements."""
     args = compositor_args(case, size, exe, root)
@@ -212,7 +195,7 @@ def measure(case, size, exe, root, fullscreen=False):
         mapped_wakeups = measure_mapped_wakeups(server.pid)
         mapped = pss(server.pid)
         keys = measure_key_latency(keyboard, static) if has_keyboard else []
-        graphics = graphics_counters(server.pid) if case == CASE_KWIN else []
+        graphics = fdinfo_lines(server.pid, GRAPHICS_FDINFO_PREFIXES) if case == CASE_KWIN else []
         return asdict(
             Measurement(
                 graphics=graphics,

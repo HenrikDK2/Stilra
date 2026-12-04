@@ -61,7 +61,7 @@ crates/<component>/<part>/   package `<component>-<part>`; main binary is `<comp
     keymap/          lib `shared-keymap`: XKB v1 text keymap (wl_keyboard.keymap) -> keysym + char per evdev key and modifier state; repeat flags
       src/parse/     sections -> definitions; src/compile/ -> flat tables; src/keysyms.txt name/Unicode table
       generate.py    offline: keysym table + fixtures and expected lookups from libxkbcommon
-scripts/             entry points behind `just` recipes; flow_session.py owns headless sessions; flow_runner.py enforces flow budgets
+scripts/             entry points behind `just` recipes; flow_session.py owns headless sessions (spawn, scratch dirs, private dbus env); frame_pixels.py parses/builds PPM frames; bench_stats.py reads procfs and summarizes samples; flow_runner.py enforces flow budgets
   session-smoke      registers interaction flows from topic modules
 ```
 

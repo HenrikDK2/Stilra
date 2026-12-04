@@ -3,7 +3,6 @@
 import subprocess as sp
 from flow_session import HELPER, line, session
 from flow_runner import run
-from session_io import dump_frame
 import sys
 
 
@@ -20,34 +19,34 @@ def snapshots(renderer, scenario):
         if scenario == "tiles":
             s.client(31)
             s.client(95)
-            frames.append(s.pixels())
+            frames.append(s.frame())
             s.send("Super+Right")
-            frames.append(s.pixels())
+            frames.append(s.frame())
             assert frames[0] != frames[1], "focus did not change"
         elif scenario == "effects":
             s.client(95)
-            frames.append(s.pixels())
+            frames.append(s.frame())
             tool = s.client(120, "float", "tool")
-            frames.append(s.pixels())
+            frames.append(s.frame())
             s.send("Alt+F4")
             assert tool.wait() == 0
-            frames.append(s.pixels())
+            frames.append(s.frame())
             assert frames[0] == frames[2] and frames[0] != frames[1]
         elif scenario == "direct":
             client = s.process([HELPER, "95", "fullscreen-initial"], stderr=sp.PIPE)
             line(client.stderr, b"entered")
-            frames.append(s.pixels())
+            frames.append(s.frame())
             s.send("2")
             line(client.stderr, rb"^configure 316x236 fullscreen=false$")
-            frames.append(s.pixels((4, 4, 95)))
+            frames.append(s.frame((4, 4, 95)))
         elif scenario == "popup":
             client = s.client(95, "popup")
             s.send("Escape")
             line(client.stderr, b"menu entered")
-            frames.append(s.pixels((14, 14, 200)))
+            frames.append(s.frame((14, 14, 200)))
             s.send("a", "Escape")
             line(client.stderr, b"dismissed")
-            frames.append(s.pixels((14, 14, 95)))
+            frames.append(s.frame((14, 14, 95)))
         else:
             client = s.client(95, "sub")
 
@@ -61,7 +60,7 @@ def snapshots(renderer, scenario):
             ):
                 s.send("Escape")
                 line(client.stderr, event)
-                frames.append(s.pixels())
+                frames.append(s.frame())
 
         rows = s.finish()
 
@@ -77,9 +76,7 @@ def compare(scenario):
     actual = snapshots("vulkan", scenario)
 
     for index, (a, b) in enumerate(zip(reference, actual, strict=True)):
-        if a != b:
-            for offset, (expected, value) in enumerate(zip(a, b, strict=True)):
-                assert abs(expected - value) <= 1, (scenario, index, offset, expected, value)
+        assert a.max_difference(b) <= 1, (scenario, index, a.max_difference(b))
 
 
 def hdr():
@@ -88,8 +85,8 @@ def hdr():
     for renderer in ("software", "vulkan"):
         with session("--renderer", renderer, "--hdr", "on", env={"WM_VK_RENDER_NODE": "0"}) as s:
             s.client(95)
-            image = dump_frame(s.fd, s.path / "frame")
-            assert image.startswith(b"P6\n320 240\n1023\n")
+            image = s.frame()
+            assert (image.width, image.height, image.maxval) == (320, 240, 1023), image
             frames.append(image)
             s.finish()
 

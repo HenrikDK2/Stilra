@@ -1,13 +1,14 @@
 """Frame checks for tiled spacing on a 320 by 240 headless output."""
 
 import subprocess as sp
-import tempfile
-from pathlib import Path
+
+from flow_session import scratch
+from frame_pixels import Frame
 
 
 def neighbors(session, focus):
-    with tempfile.TemporaryDirectory() as d:
-        path = Path(d) / "layouts"
+    with scratch() as directory:
+        path = directory / "layouts"
         path.write_text(
             "layout thin {\n columns = 1 1 1 17\n fill = 1st,2nd,3rd,1,3,1,3\n extra = 4th\n empty = keep\n}"
         )
@@ -25,22 +26,16 @@ def run(session, line, bg, focus, dim):
     gaps = "gaps {\n inner = 7\n outer = 9\n}\n"
 
     def check(s, rects):
-        frame = s.pixels()
+        frame = s.frame()
+        expected = Frame.solid(320, 240, bg)
+
+        for x, top, right, bottom, color in rects:
+            border = focus if color == max(r[-1] for r in rects) else dim
+            expected.fill(x, top, right - x, bottom - top, border)
+            expected.fill(x + 2, top + 2, right - x - 4, bottom - top - 4, color)
 
         for y in range(240):
-            expected = bytearray(bg * 320)
-
-            for x, top, right, bottom, color in rects:
-                if top <= y < bottom:
-                    border = focus if color == max(r[-1] for r in rects) else dim
-                    expected[3 * x : 3 * right] = border * (right - x)
-
-                    if top + 2 <= y < bottom - 2:
-                        expected[3 * (x + 2) : 3 * (right - 2)] = bytes([color]) * (
-                            3 * (right - x - 4)
-                        )
-
-            assert frame[y * 960 : (y + 1) * 960] == expected, (y, rects)
+            assert frame.row(y) == expected.row(y), (y, rects)
 
     with session(config="") as s:
         path = s.path / "config/wm/config"

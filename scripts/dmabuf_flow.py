@@ -70,12 +70,11 @@ def pixels(s, fence=None, signal=None):
         signal()
 
     line(p.stderr, b"dma frame")
-    frame = s.pixels()
+    frame = s.frame()
 
     for y in range(236):
-        start = ((y + 2) * 320 + 2) * 3
         expected = b"".join(bytes((95, y, (320 * y + x) % 256)) for x in range(316))
-        assert frame[start : start + len(expected)] == expected, y
+        assert frame.crop(2, y + 2, 316, 1).data == expected, y
 
     p.stdin.write(b"r")
     p.stdin.flush()
