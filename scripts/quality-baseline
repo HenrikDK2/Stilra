@@ -100,7 +100,6 @@
 10 body-spacing crates/wm/sys/src/memory/fade.rs
 6 single-letter-api crates/wm/sys/src/memory/fade.rs
 6 body-spacing crates/wm/sys/src/memory/opaque.rs
-1 single-letter-api crates/wm/sys/src/memory/scatter.rs
 15 body-spacing crates/wm/sys/src/opacity.rs
 16 body-spacing crates/wm/sys/src/pool/mod.rs
 2 single-letter-api crates/wm/sys/src/pool/mod.rs

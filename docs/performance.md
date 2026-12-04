@@ -32,16 +32,19 @@ Read before designing or optimizing anything on a hot path: input, protocol disp
 - Write into the final destination; no staging buffer plus full copy (5396d0d client CPU 19.8 -> 5.7 ms/frame; 55960aa, caf8eaf).
 - Stream large inputs in rows or chunks; no whole-input intermediates (f523004, bd76d0c).
 - Align bulk-copy destinations like the source (4d0bdd4 29 MiB copy 10.11 vs 1.70 ms).
-- Batch bulk transfers (84e343b). When wide input rows have small pitch gaps, consume the padding separately in the same read (de5b614, 5120x1440 video p50 2.34 -> 1.96 ms, p99 4.16 -> 3.48 ms).
+- Batch writes and syscalls; one call per bulk transfer (84e343b).
+- Batch only while it does not multiply bytes: widening narrow damage to whole rows to save syscalls lost (9cb8e8e capture typing at 5120x1440, p99 3210 -> 20 µs after reverting).
+- Write bulk pixels into shared memory through a mapping, not positioned writes to its file (capture full frame, 1080p 1.01 vs 0.10 ms, 5120x1440 13.0 vs 1.0 ms, [S1 capture bench](benchmarks/README.md)).
+- Check paced tail latency as well as transfer time. Batching short pitch gaps improved 5120x1440 video import p99 from 4.16 to 3.48 ms, but paced p99 rose from 8.83 to 9.13 ms (a1e3204). Skipping padding and pinning destination pages gave 8.80 ms against an 8.82 ms baseline across seven alternating pairs.
 - Never read GPU memory with the CPU (ADR 0003).
 
 ## Hold less memory
 
-- Reuse scratch while active and size it to the remaining work when a consumer leaves (87b775a; ba5aaf6, idle alpha scratch 0.31 -> 0 MiB and retired HDR overlay scratch 28.13 -> 0.02 MiB).
+- Reuse scratch while active and size it to the remaining work when a consumer leaves (87b775a; fb40dde, idle alpha scratch 0.31 -> 0 MiB and retired HDR overlay scratch 28.13 -> 0.02 MiB).
 - Bound every cache; report retained bytes (33b57b7 31.5 -> 4.0 MB).
-- Free large data when its last consumer is done (44933b5 PSS 29 -> 0.8 MiB). Measure resident pages after teardown: dropping heap buffers can retain pages that dropping dedicated mappings returns (f5b26d9, anonymous PSS 28.67 -> 28.57 MiB).
+- Free large data when its last consumer is done (44933b5 PSS 29 -> 0.8 MiB). Measure resident pages after teardown: dropping heap buffers can retain pages that dropping dedicated mappings returns (778d105, anonymous PSS 28.67 -> 28.57 MiB).
 - Prepare large data just before it is needed; no preloading (a5e8134 PSS 57 -> 1 MiB).
-- When output preserves input pixels exactly, retain only missing regions and reclaim the shadow after exposure. Drop the compositor's cold source pages after a complete import (104170a, photo wallpaper and tiled terminal at 5120x1440, 114.9 -> 58.7 MiB PSS).
+- When output preserves input pixels exactly, retain only missing regions and reclaim the shadow after exposure. Drop the compositor's cold source pages after a complete import (3d25804, photo wallpaper and tiled terminal at 5120x1440, 114.9 -> 58.7 MiB PSS).
 - Store uniform data compactly; no eager full-size buffers (a662585 PSS 73 -> 47 MiB).
 - Size tables by measured bytes and cache fit (d0ef9dd dropped 64 MiB cube; 3cb3c97 172 -> 30 KB).
 
