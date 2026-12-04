@@ -83,6 +83,19 @@ from dmabuf_flow import (
     dmabuf_fence,
 )
 from calibrate_flow import calibrate
+from policy_flow import (
+    policy_allow,
+    policy_always,
+    policy_cancelled,
+    policy_deny,
+    policy_list,
+    policy_no_portal,
+    policy_once,
+    policy_portal_lost,
+    policy_saved,
+    policy_session,
+    policy_wlr,
+)
 from share_flow import (
     share_actions,
     share_launch,
@@ -160,6 +173,17 @@ if __name__ == "__main__":
             panel_service_pixels,
             panel_notification_pixels,
             panel_arrangement,
+            policy_allow,
+            policy_always,
+            policy_cancelled,
+            policy_deny,
+            policy_list,
+            policy_no_portal,
+            policy_once,
+            policy_portal_lost,
+            policy_saved,
+            policy_session,
+            policy_wlr,
             popup,
             reopen,
             share_actions,

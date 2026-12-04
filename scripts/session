@@ -21,7 +21,13 @@ root = Path(os.environ.get("WM_SESSION_DIR", target / "wm-session")).resolve()
 root.mkdir(mode=0o700, parents=True, exist_ok=True)
 state = root / "process.json"
 # WM_PORTAL="": a private session never starts wm-portal on the user's bus.
-env = dict(os.environ, XDG_RUNTIME_DIR=str(root), WAYLAND_DISPLAY="wm-session", WM_PORTAL="")
+env = dict(
+    os.environ,
+    XDG_RUNTIME_DIR=str(root),
+    WAYLAND_DISPLAY="wm-session",
+    WM_PORTAL="",
+    WM_TEST_SHARE_DIRECT="allow",
+)
 for key in ("WAYLAND_SOCKET", "DISPLAY"):
     env.pop(key, None)
 

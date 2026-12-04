@@ -5,7 +5,13 @@
 
 use super::*;
 use crate::capture::{
-    Frame, FrameData, FrameObject, MAX_SESSIONS, Session, Source, StopReason, fail_frame,
+    Frame, FrameData, FrameObject, MAX_SESSIONS, OUTPUT_NAME, Session, Source, StopReason,
+    fail_frame, policy::Verdict,
+};
+
+use super::share::{
+    consent::{Held, Subject},
+    protocol::wm_share_v1::SourceKind,
 };
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -38,11 +44,11 @@ global!(ExtImageCopyCaptureManagerV1);
 impl Dispatch<ExtImageCopyCaptureManagerV1, ()> for State {
     fn request(
         state: &mut Self,
-        _: &Client,
+        client: &Client,
         manager: &ExtImageCopyCaptureManagerV1,
         request: manager::Request,
         _: &(),
-        _: &DisplayHandle,
+        handle: &DisplayHandle,
         init: &mut DataInit<'_, Self>,
     ) {
         match request {
@@ -61,6 +67,14 @@ impl Dispatch<ExtImageCopyCaptureManagerV1, ()> for State {
                     return;
                 }
 
+                let verdict = state.admit(client);
+
+                if verdict == Verdict::Deny {
+                    state.refuse_direct();
+                    init.init(session, SessionData::Stopped).stopped();
+                    return;
+                }
+
                 let id = state.capture.allocate_id();
                 let object = init.init(session, SessionData::Output(id));
 
@@ -70,6 +84,23 @@ impl Dispatch<ExtImageCopyCaptureManagerV1, ()> for State {
                         generation,
                     }) => state.start_window_capture(id, object, *surface, *generation),
                     _ => state.start_capture(id, Some(object)),
+                }
+
+                if verdict == Verdict::Ask {
+                    let title = state.source_title(source.data::<Source>());
+
+                    let subject = match &title {
+                        Some(title) => Subject {
+                            kind: SourceKind::Toplevel,
+                            label: title,
+                        },
+                        None => Subject {
+                            kind: SourceKind::Output,
+                            label: OUTPUT_NAME,
+                        },
+                    };
+
+                    state.hold(client, handle, Held::Session(id), &subject);
                 }
             }
             manager::Request::CreatePointerCursorSession { session, .. } => {

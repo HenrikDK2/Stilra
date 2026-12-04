@@ -60,6 +60,7 @@ mod dmabuf_client;
 mod effect_client;
 mod foreign_client;
 mod panel_client;
+mod policy_client;
 mod presentation_client;
 mod screencopy_client;
 mod share_client;
@@ -83,6 +84,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     if mode.starts_with("share-") {
         return share_client::run(&mode);
+    }
+
+    if mode.starts_with("policy-") {
+        return policy_client::run(&mode);
     }
 
     if mode.starts_with("foreign-") {

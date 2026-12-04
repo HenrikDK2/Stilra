@@ -146,6 +146,7 @@ impl State {
 
     pub fn cleanup(&mut self) {
         self.color_protocol.cleanup();
+        self.forget_dead_consents();
         self.clipboard_cleanup();
         self.keyboards.retain(|k| k.object.is_alive());
         self.outputs.retain(Resource::is_alive);

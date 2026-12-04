@@ -13,6 +13,7 @@ pub(crate) const OUTPUT_NAME: &str = "WM-1";
 pub(crate) enum StopReason {
     Client,
     User,
+    Denied,
     Version,
     /// The captured toplevel was unmapped or destroyed.
     SourceGone,
@@ -58,6 +59,12 @@ pub(crate) enum CaptureEvent {
     Stop {
         id: u32,
         reason: StopReason,
+    },
+    /// The portal answered a direct client's consent dialog.
+    Consent {
+        id: u32,
+        exe: String,
+        answer: &'static str,
     },
 }
 
@@ -114,10 +121,14 @@ impl fmt::Display for CaptureEvent {
             }
             Self::Idle { id } => write!(out, "capture-idle id={id}"),
             Self::Busy { id } => write!(out, "capture-skip id={id} reason=busy"),
+            Self::Consent { id, exe, answer } => {
+                write!(out, "capture-consent id={id} exe={exe} answer={answer}")
+            }
             Self::Stop { id, reason } => {
                 let reason = match reason {
                     StopReason::Client => "client",
                     StopReason::User => "user",
+                    StopReason::Denied => "denied",
                     StopReason::Version => "version",
                     StopReason::SourceGone => "source-gone",
                     StopReason::Error => "error",
