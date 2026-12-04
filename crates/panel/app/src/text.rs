@@ -21,9 +21,9 @@ impl Style {
     }
 }
 
-struct Label {
+pub struct Label {
     mask: Mask,
-    baseline: i32,
+    pixels: i32,
 }
 
 impl Label {
@@ -58,10 +58,7 @@ impl Label {
             }
         }
 
-        Some(Self {
-            mask,
-            baseline: pixels,
-        })
+        Some(Self { mask, pixels })
     }
 }
 
@@ -126,18 +123,10 @@ impl Text {
         }
     }
 
-    pub fn draw(
-        &mut self,
-        canvas: &mut Canvas<'_>,
-        text: &str,
-        style: Style,
-        rect: Rect,
-        color: u32,
-        scale: i32,
-    ) {
-        let pixels = (style.size() * scale).min(rect.h * scale);
+    pub fn label(&mut self, text: &str, style: Style, height: i32, scale: i32) -> Option<&Label> {
+        let pixels = (style.size() * scale).min(height * scale);
         if pixels <= 0 {
-            return;
+            return None;
         }
         let labels = self.labels.entry((style, pixels)).or_default();
         if !labels.contains_key(text) {
@@ -156,15 +145,19 @@ impl Text {
                 ),
             );
         }
-        if let Some(label) = &labels[text] {
-            let x = rect.x * scale + (rect.w * scale - label.mask.width as i32) / 2;
-            let baseline = rect.y * scale + (rect.h * scale + pixels * 3 / 4) / 2;
-            canvas.composite(
-                &label.mask,
-                x,
-                baseline - label.baseline,
-                Color::from_rgba(color),
-            );
-        }
+        labels[text].as_ref()
+    }
+}
+
+impl Label {
+    pub fn draw(&self, canvas: &mut Canvas<'_>, rect: Rect, color: u32, scale: i32) {
+        let left = rect.x * scale + (rect.w * scale - self.mask.width as i32) / 2;
+        let baseline = rect.y * scale + (rect.h * scale + self.pixels * 3 / 4) / 2;
+        canvas.composite(
+            &self.mask,
+            left,
+            baseline - self.pixels,
+            Color::from_rgba(color),
+        );
     }
 }

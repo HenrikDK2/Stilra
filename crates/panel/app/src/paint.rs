@@ -2,7 +2,7 @@ use crate::{
     Content,
     providers::Workspace,
     text::Style,
-    widgets::{Kind, Rail, Rect},
+    widgets::{Colors, Kind, Rail, Rect, Widget},
 };
 
 use shared_raster::{Canvas, Color, FillRule, Icon, IconKind, Mask, Path, Rect as Clip};
@@ -96,6 +96,69 @@ impl<'a> Painter<'a> {
         );
     }
 
+    fn decoration(&mut self, widget: &Widget, colors: &Colors, radius: i32) {
+        let rect = widget.rect;
+        if let Kind::Dock(icon, _) = widget.kind {
+            icon.draw(
+                &mut self.canvas,
+                Clip::new(
+                    rect.x * self.scale,
+                    rect.y * self.scale,
+                    (rect.w * self.scale) as u32,
+                    (rect.h * self.scale) as u32,
+                ),
+            );
+        }
+        match widget.kind {
+            Kind::Mode { floating } => self.icon(
+                if floating {
+                    IconKind::Floating
+                } else {
+                    IconKind::Tile
+                },
+                Rect::new(rect.x + 5, rect.y, 16, rect.h),
+                16,
+                colors.icon,
+            ),
+            Kind::Launcher => {
+                self.round(rect, radius, colors.outline, 1);
+                self.icon(IconKind::GridLauncher, rect, 20, colors.icon);
+            }
+            Kind::Cell(Workspace::Occupied) => self.round(
+                Rect::new(rect.x + rect.w - 7, rect.y + 3, 4, 4),
+                2,
+                colors.detail,
+                0,
+            ),
+            Kind::Cell(Workspace::Empty) => self.round(rect, radius, colors.outline, 1),
+            Kind::Dock(_, windows) if windows.count > 0 => {
+                let h = if windows.focused { 20 } else { 6 };
+                self.round(
+                    Rect::new(1, rect.y + (rect.h - h) / 2, 3, h),
+                    2,
+                    colors.icon,
+                    0,
+                );
+                if windows.count > 1 {
+                    self.round(
+                        Rect::new(1, rect.y + rect.h / 2 - 9, 3, 4),
+                        2,
+                        colors.detail,
+                        0,
+                    )
+                }
+            }
+            Kind::Status(indicator) => {
+                self.icon(indicator.icon, rect, 20, colors.icon);
+                let cy = rect.y + rect.h / 2;
+                if indicator.badge {
+                    self.round(Rect::new(43, cy - 8, 6, 6), 3, colors.detail, 0)
+                }
+            }
+            _ => {}
+        }
+    }
+
     pub fn rail(&mut self, rail: &Rail, content: &mut Content) {
         let theme = &content.config.theme;
         let glass = Rect::new(0, 0, 72, self.height);
@@ -111,69 +174,11 @@ impl<'a> Painter<'a> {
                 _ => 8,
             };
             self.round(rect, radius, colors.fill, 0);
-            if let Kind::Dock(icon, _) = widget.kind {
-                icon.draw(
-                    &mut self.canvas,
-                    Clip::new(
-                        rect.x * self.scale,
-                        rect.y * self.scale,
-                        (rect.w * self.scale) as u32,
-                        (rect.h * self.scale) as u32,
-                    ),
-                );
-            }
-            match widget.kind {
-                Kind::Mode { floating } => self.icon(
-                    if floating {
-                        IconKind::Floating
-                    } else {
-                        IconKind::Tile
-                    },
-                    Rect::new(rect.x + 5, rect.y, 16, rect.h),
-                    16,
-                    colors.icon,
-                ),
-                Kind::Launcher => {
-                    self.round(rect, radius, colors.outline, 1);
-                    self.icon(IconKind::GridLauncher, rect, 20, colors.icon);
+            self.decoration(widget, &colors, radius);
+            let mut label = |text, style, rect: Rect, color| {
+                if let Some(label) = content.text.label(text, style, rect.h, self.scale) {
+                    label.draw(&mut self.canvas, rect, color, self.scale);
                 }
-                Kind::Cell(Workspace::Occupied) => self.round(
-                    Rect::new(rect.x + rect.w - 7, rect.y + 3, 4, 4),
-                    2,
-                    colors.detail,
-                    0,
-                ),
-                Kind::Cell(Workspace::Empty) => self.round(rect, radius, colors.outline, 1),
-                Kind::Dock(_, windows) if windows.count > 0 => {
-                    let h = if windows.focused { 20 } else { 6 };
-                    self.round(
-                        Rect::new(1, rect.y + (rect.h - h) / 2, 3, h),
-                        2,
-                        colors.icon,
-                        0,
-                    );
-                    if windows.count > 1 {
-                        self.round(
-                            Rect::new(1, rect.y + rect.h / 2 - 9, 3, 4),
-                            2,
-                            colors.detail,
-                            0,
-                        )
-                    }
-                }
-                Kind::Status(indicator) => {
-                    self.icon(indicator.icon, rect, 20, colors.icon);
-                    let cy = rect.y + rect.h / 2;
-                    if indicator.badge {
-                        self.round(Rect::new(43, cy - 8, 6, 6), 3, colors.detail, 0)
-                    }
-                }
-                _ => {}
-            }
-            let mut label = |text, style, rect, color| {
-                content
-                    .text
-                    .draw(&mut self.canvas, text, style, rect, color, self.scale)
             };
             match widget.kind {
                 Kind::Mode { floating } => label(
