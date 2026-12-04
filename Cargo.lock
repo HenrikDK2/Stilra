@@ -161,6 +161,10 @@ name = "shared-image"
 version = "0.1.0"
 
 [[package]]
+name = "shared-keymap"
+version = "0.1.0"
+
+[[package]]
 name = "shared-raster"
 version = "0.1.0"
 
