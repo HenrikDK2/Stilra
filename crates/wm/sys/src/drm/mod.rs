@@ -49,12 +49,14 @@ macro_rules! snapshot {
 mod atomic;
 mod events;
 mod framebuffer;
+mod hdr;
 mod properties;
 mod resources;
 
 pub use atomic::*;
 pub use events::*;
 pub use framebuffer::*;
+pub use hdr::*;
 pub use properties::*;
 pub use resources::*;
 #[derive(Clone)]
