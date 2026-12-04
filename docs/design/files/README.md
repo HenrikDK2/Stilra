@@ -1,0 +1,327 @@
+# Files: design
+
+Mockup: `mockup.html?state=<s>&theme=dark|light`. Rendered with headless Chromium at 1920x1080 (`chromium --headless --hide-scrollbars --window-size=1920,1080 --screenshot=<s>.png "file://$PWD/mockup.html?state=<s>"`). Renders:
+
+| State | File | Shows |
+| --- | --- | --- |
+| `main` | `main.png` | list view of Downloads; sidebar Places, Bookmarks, Devices; selected row with keyboard focus, hovered row; free space in footer |
+| `grid` | `grid.png` | grid view of a bookmarked photo folder: thumbnails, 2 selected, 1 hovered, last row still decoding (placeholders), background copy in footer |
+| `preview` | `preview.png` | image viewer over the window (pointer hovering, so arrows show): metadata, Fit/100%, 4 / 28 |
+| `menu-archive` | `menu-archive.png` | right-click on a zip: Extract here (default), Extract to folder…, explainer tooltip |
+| `menu-empty` | `menu-empty.png` | right-click on empty space: Open in terminal highlighted |
+| `extract` | `extract.png` | extract sheet: progress paused on a name conflict, side-by-side compare, apply-to-all |
+| `light` | `light.png` | `main` in the light theme |
+| `bookmark` | `bookmark.png` | dragging a folder into Bookmarks: insertion line, drop hint |
+| `menu-device` | `menu-device.png` | right-click on a USB drive: Unmount, Eject (popup flipped up) |
+| `filter` | `filter.png` | typing filters the folder: path bar becomes the filter field, matches marked |
+
+Visual tokens, radii, type, focus ring, glass: `../panel/README.md`. Tooltips in the renders explain behavior; they are not part of the UI.
+
+## Goals
+
+- Opens instantly, stays out of the way: one window, one sidebar, one view. No ribbon, no tabs, no side panes, no permanent search box.
+- Every action reachable three ways: context menu, keyboard, drag.
+- Never blocks: listing, statvfs, thumbnails, copies and extraction run off the UI loop; the window keeps painting at frame rate.
+- Never loses data silently: Trash and Undo instead of confirm dialogs; conflicts always ask.
+
+## Features
+
+Required:
+- F1 Extract zip archives: Extract here, Extract to folder… (context menu, Enter, Shift+Enter).
+- F2 Image preview: thumbnails in both views, full viewer on Space or double-click.
+- F3 Bookmarks: add by drag, context menu or Ctrl+D; reorder by drag or Alt+Up/Down; rename inline (F2); remove.
+- F4 Open in terminal: on empty space, folder, bookmark, place, device; Ctrl+Alt+T.
+- F5 Places: Home, Desktop, Documents, Downloads, Music, Pictures, Videos, Trash.
+- F6 Devices: one row per drive (mounted, or unmounted as reported by UDisks2) with a used/free bar and text.
+
+Extras (each small; none adds chrome to the default view):
+- E1 Type-to-filter. Typing in the view turns the path bar into a filter field; Esc restores. Why: fastest way to find a file in a 10k folder without a permanent search box.
+- E2 Trash + Undo (Ctrl+Z for trash, move, rename, new folder, extract). Why: removes every "Are you sure?" dialog. Shift+Del (permanent) is the only confirm.
+- E3 Background operations in the footer. Copy, move, extract run as one queue shown as a footer pill; the sheet opens only for conflicts or on click. Why: no modal progress windows.
+- E4 Mount, unmount, eject via UDisks2. Why: a Devices list that cannot mount or safely remove a USB stick is half a feature.
+- E5 `org.freedesktop.FileManager1` + single instance. Why: browser "Show in folder" and `files <path>` open a window in the running process (shared caches, near-zero startup).
+- E6 Smart Extract here. Archive with one top folder: extract as is. Several top items: into a new folder named after the archive. Why: never sprays 400 files into Downloads. `extract-here = flat` turns it off.
+
+Out of scope (later, if asked): tabs, split view, tree view, details pane, recursive search, network shares, archive browsing/creation, tar/7z/rar, tags.
+
+## Layout and screens
+
+Window: one `xdg_toplevel`, app ID `files`, min 640x420, default 1240x780 (floating) or the tile. wm configures server-side decoration mode and draws no title bar, so the header row is the drag handle (`xdg_toplevel.move` on empty header, double-click toggles maximized).
+
+Background: `popover` token (near opaque, legible over anything). `translucent = yes` uses `glass` plus a blur region (`ext_background_effect_v1`). Corners 14 px, hairline `border`, `highlight`, `shadow` as panel surfaces.
+
+- Header, 52 px: Back, Forward, Up (32 px buttons, 9 px radius) · path bar (breadcrumb, last segment 650 weight; click a segment to go there; click empty path bar or Ctrl+L: editable text path with completion) · Filter (search icon button; the path bar becomes the filter field, see `filter.png`) · List/Grid segmented toggle · ⋯ menu (New window, Show hidden, Sort, Keyboard shortcuts).
+- Sidebar, 240 px, resizable 180–360 by dragging its edge. Section labels 10.5 px caps `text-3`; rows 32 px, 18 px icon `text-2`, 13 px label. Current location: `accent-soft` fill, icon `accent-text`. Sections collapse on label click; collapsed state persists.
+  - Places: XDG user dirs that exist. Trash shows item count, hidden at 0.
+  - Bookmarks: user folders; `+` on the label adds the current folder. Missing target: row in `text-3` with a strike-through icon; click offers Remove.
+  - Devices: rows 50 px: icon (drive, USB), name, eject button (removable only), 4 px bar (`slider-track`, fill `accent`; ≥ 90 % used: `danger`), "412 GB free of 1 TB" (free value in mono). Values sum all mounted filesystems of the drive; the tooltip and Properties list each partition. Unmounted drive: outlined empty bar, "Not mounted · 4 TB"; click mounts. Until the first statvfs reply: bar and text in `text-3` placeholder.
+- Content:
+  - List (default): columns Name, Size, Modified, Kind; header 32 px, click to sort, drag edges to resize, right-click header to hide columns. Rows 34 px, 22 px kind glyph or 22 px image thumbnail. Folder size column shows item count.
+  - Grid: tile per size step 96 / 144 / 192 (Ctrl+plus/minus or Ctrl+wheel); at 144: tile 160x174, thumbnail 144x108 cover-cropped, rounded 8 px; name 2 lines, middle-ellipsis. Selected: `accent-soft` tile + 2 px `accent` thumbnail ring + check badge.
+  - Empty folder: centered "Folder is empty" in `text-3`; empty filter: "No match for “x”".
+- Footer, 30 px: item count, selection count and size, image dimensions for a single image, archive file count for a single zip · operation pills · free space of the current filesystem (mini bar + value).
+- Image viewer: covers the window below the header; backdrop near-black regardless of theme (photos judged on neutral dark). Top bar: name, dimensions, size, date, camera (EXIF `Model`, `DateTimeOriginal`), Open with, Close. Prev/next arrow buttons at the sides appear only while the pointer moves over the image and fade after 1.5 s. Bottom: Fit/100 % chip, index, hint.
+- Extract sheet: 600 px card over a scrim (`shadow` token) on the content area. Title, destination (mono), 6 px progress bar, counts, then the conflict block when needed. The sheet hides itself (pill stays) when the window loses focus.
+
+States follow the panel: hover 8–9 % overlay; keyboard focus 2 px `focus` outline (inset on rows); owner of an open popup: `accent-soft` + 1.5 px inset `accent-text` ring (right-clicked row, device).
+
+## Interactions
+
+- Click selects, double-click or Enter opens (`single-click = yes` opens on click). Ctrl+click toggles, Shift+click ranges, rubber-band drag from empty space selects.
+- Open: folder navigates; zip → Extract here (E6); image → viewer; other → default app (mimeapps.list), else Open with.
+- Drag files: onto a folder or bookmark moves (same filesystem) or copies (other filesystem); Ctrl forces copy, Shift forces move. Onto the Bookmarks section between rows adds a bookmark at the insertion line (folders only). Onto a device row copies to its main filesystem root. Hovering a folder for 700 ms during a drag opens it. Esc cancels.
+- Filter: with no filter active, a printable key other than Space starts it. While active, every printable key including Space goes into the query and Backspace deletes the last character; Backspace on an empty query closes the filter like Esc (never navigates). Matches are case- and accent-insensitive substrings, marked in `accent-soft`. Up/Down move within matches, Enter opens, Esc clears and restores the selection. Navigation clears the filter.
+- Rename (F2): inline field; stem selected, extension not. Enter commits, Esc cancels, Tab renames the next item.
+- Path bar: Ctrl+L or click empty area; Tab completes; Enter goes; `~` expands; unknown path shakes and stays.
+- Viewer: Left/Right or wheel browse images of the folder in view order, Space/Esc close, double-click or 1 toggles Fit/100 %, plus/minus zoom around the pointer, drag pans when zoomed, Del trashes and shows the next.
+- Bookmarks: drag a bookmark to reorder; F2 renames (label only, target unchanged); Del or menu removes (Undo restores).
+- Devices: click opens the drive's main filesystem (largest mounted; mounts first if needed). Eject button unmounts all filesystems of the drive and powers it off. Busy: inline error under the row names the blocking process (`/proc/*/fd`, `cwd` scan on the loader) and offers Open in terminal.
+
+### Keyboard
+
+| Keys | Action name (`keys { }`) | Action |
+| --- | --- | --- |
+| Enter / Shift+Enter | `open` / `extract-to` | open / Extract to folder… on zip |
+| Space (no filter) | `preview` | viewer |
+| Backspace (no filter), Alt+Left / Alt+Right | `back` / `forward` | history |
+| Alt+Up | `parent` | parent folder |
+| Alt+Home | `home` | Home |
+| Ctrl+L | `edit-path` | edit path |
+| Ctrl+F or typing | `filter` | filter |
+| Ctrl+1 / Ctrl+2 | `view-list` / `view-grid` | view |
+| Ctrl+plus / Ctrl+minus | `zoom-in` / `zoom-out` | grid size |
+| Ctrl+H | `hidden` | show hidden |
+| Ctrl+A, Ctrl+I | `select-all`, `invert` | selection |
+| Ctrl+C / Ctrl+X / Ctrl+V | `copy` / `cut` / `paste` | clipboard |
+| Ctrl+Shift+C | `copy-path` | copy path as text |
+| F2 | `rename` | rename |
+| Ctrl+Shift+N | `new-folder` | new folder |
+| Del / Shift+Del | `trash` / `delete` | trash / delete permanently (confirm) |
+| Ctrl+Z / Ctrl+Shift+Z | `undo` / `redo` | undo / redo |
+| Ctrl+D | `bookmark` | bookmark selected folder, else current |
+| Alt+Up/Down in sidebar | `bookmark-up` / `bookmark-down` | move bookmark |
+| Ctrl+Alt+T | `terminal` | terminal at selected folder, else current |
+| Alt+Enter | `properties` | properties popover |
+| F5 | `reload` | re-list |
+| F6 / Tab | `focus-next` | sidebar ↔ view ↔ path bar |
+| Ctrl+N / Ctrl+W | `new-window` / `close-window` | windows |
+| Esc | (fixed) | close innermost: menu, viewer, filter, rename, selection |
+
+Menus show the active binding.
+
+## Context menus
+
+`xdg_popup` with `popover` glass, 14 px radius, 272 px wide, 30 px items (16 px icon, 13 px label, mono shortcut right). Header line names the target when it is a single item. Default item in 650 weight. Hover/keyboard item: solid `accent` with `accent-ink`. Disabled: `text-3`. Positioner flips when constrained (device menu flips up). Multi-selection menus show "3 items" and only actions valid for all.
+
+| Target | Items |
+| --- | --- |
+| File | **Open**, Open with ▸ · Cut, Copy, Rename, Copy path · Move to Trash · Properties |
+| Image | **Open** (viewer), Open with ▸ · Cut, Copy, Rename, Copy path · Move to Trash · Properties |
+| Folder | **Open**, Open in new window, Open in terminal, Bookmark · Cut, Copy, Paste into, Rename, Copy path · Move to Trash · Properties |
+| Empty space | New folder, Paste · **Open in terminal**, Bookmark this folder · Select all, Sort by ▸, View as grid/list, Show hidden files |
+| Zip archive | **Extract here**, Extract to folder… · Open with ▸ · Cut, Copy, Rename, Copy path · Move to Trash |
+| Bookmark | **Open**, Open in new window, Open in terminal · Rename, Remove from bookmarks · Move up, Move down |
+| Place | **Open**, Open in new window, Open in terminal · (Trash: Empty Trash, confirm) |
+| Device | **Open** (or **Mount**), Open in terminal · Unmount, Eject (removable) · Copy mount path, Properties |
+
+Open with ▸: apps registered for the MIME type, default first, then "Other application…" (filterable list of all `.desktop` apps; choice can be made default). Until the app list has loaded (loader job), the submenu shows one disabled "Loading…" row.
+
+## Dialogs
+
+- Conflict (copy, move, extract share one): names the file, compares existing vs incoming (thumbnail for images, size, dimensions, date, NEWER tag), checkbox "Use this answer for the other N conflicts", buttons Skip (S), Keep both (K, `name (2).ext`), Replace (R). Default (focus): Replace when the incoming file is newer, else Skip. Folder vs folder: Merge / Skip / Keep both. Progress pauses while asking (hatched bar).
+- Errors: inline in the sheet or footer pill, with Retry / Skip / Cancel; never a stack of dialogs. Permission denied on a folder: content shows the message and "Open in terminal".
+- Extract to folder…: compact popover: name field prefilled with the archive stem, destination defaults to the archive's folder, "Browse" switches the window into a folder-pick mode (sidebar + folders only, Choose/Cancel in the header).
+- Delete permanently: one confirm, Delete is not default.
+- Properties: popover with path, size (folders summed on the loader, live), item counts, modified, permissions (read-only rwx), filesystem, mount, drive model; images add dimensions and EXIF date/camera.
+
+## Config (`## Config` grammar)
+
+```
+files {
+    theme           = inherit    # inherit (panel's base) | light | dark
+    view            = list       # list | grid
+    sort            = name       # name | size | modified | kind; append " desc" to reverse
+    folders-first   = yes
+    hidden          = no
+    grid-size       = 144        # 96 | 144 | 192
+    single-click    = no
+    thumbnails      = local      # local | all | none (see Thumbnails)
+    thumbnail-max   = 64MB       # skip larger files
+    thumbnail-pixels = 50MP      # skip larger images (decode memory bound)
+    thumbnail-cache = 256MB      # disk cache cap, least recently used evicted (own index, not atime)
+    terminal        = inherit    # inherit: wm `terminal` resolution; or a command line
+    extract-here    = smart      # smart | flat
+    bookmarks       = gtk        # gtk: $XDG_CONFIG_HOME/gtk-3.0/bookmarks (shared with GTK file dialogs) | own
+    translucent     = no
+    devices {
+        hide           = /boot /efi   # mount points or labels
+        show-unmounted = yes          # needs UDisks2
+    }
+    keys {
+        Ctrl+Alt+T = terminal
+        Ctrl+D     = none             # remove a default binding
+    }
+}
+```
+
+- Same file, path rules and syntax as the wm config (`## Config`: quoting, comments, nested blocks), read through `shared-config`. The app reads `files`, `theme`, `panel.theme` and the top-level `terminal`. Unknown keys or bad values: warning on stderr, default kept (as `panel`). Config change: re-read and redraw, no restart.
+- Colors come only from the panel `theme { }` block, same tokens and base. Mapping: window `popover` (or `glass` when translucent), menus `popover`, text `text-1..3`, selection `accent-soft`, focus `focus`, hover `hover`, separators `separator`, edges `border`/`highlight`/`shadow`, active buttons `accent-soft` + `accent-text`, default button `accent` + `accent-ink`, device bar `slider-track`/`accent`/`danger`, success toasts `success`, scrim `shadow`. Viewer backdrop is fixed `#08090cf0`. No new tokens.
+- wm accepts the `files` block and skips its body, nested blocks included (no diagnostics); it does not start the app. Dock: `panel { dock = foot firefox files }`.
+- State (not config): `$XDG_STATE_HOME/wm/files` holds window size, sidebar width, collapsed sections, per-folder view/sort overrides (512 folders, LRU). Bookmarks live in the GTK file (default) or `$XDG_STATE_HOME/wm/files-bookmarks`.
+
+## Architecture
+
+New component group `crates/files/` (own process, talks to wm only over Wayland):
+
+| Crate | Kind | Holds |
+| --- | --- | --- |
+| `files/app` | bin `files` | Wayland client, event loop, views, menus, dialogs, viewer, input, config reload, FileManager1 server |
+| `files/core` | lib `files-core` | pure model, no I/O: entry table, natural sort, filter, selection, history, undo log, bookmarks file format, user-dirs parse, mountinfo parse, trashinfo format, conflict naming |
+| `files/ops` | lib `files-ops` | workers and jobs: listing, stat batches, statvfs, MIME/apps load, thumbnails, copy/move/trash/delete, extract, busy-process scan; job queues + completion eventfd |
+| `shared/zip` | lib `shared-zip` | zip reader: EOCD/zip64, central directory, entry streams (stored, deflate), CRC-32, name decoding, path safety checks |
+| `shared/deflate` | lib `shared-deflate` | inflate moved out of `shared-image`, made resumable: fed input chunks, keeps bit/tree state and the 32 KiB window between calls; raw core with zlib framing (header, Adler-32) outside; output via sink. `shared-image` depends on it |
+| `shared/keymap` | lib `shared-keymap` | XKB v1 text keymap parser for clients: keycode → keysym → UTF-8, modifier levels, repeat |
+| `shared/config` | lib `shared-config` | reader for the documented `## Config` syntax (quoting, comments, nested blocks, diagnostics) and `theme` tokens; replaces the ad-hoc reader in `panel/app` |
+
+Reuses: `shared-raster` (shapes, icons), `shared-font` (text), `shared-image` (PNG/JPEG/PPM decode, scaling, EXIF orientation), `shared-dbus` (UDisks2 on the system bus, FileManager1 on the session bus), `wm-sys` (epoll, eventfd, timers, inotify, signals; new statvfs and beneath-open). Deps stay workspace + `wayland-*`. wm-core keeps its own parser (libraries depend on nothing); `shared-config` is flow-tested against the same config fixtures.
+
+Threads:
+- Main thread: one epoll loop (Wayland fd, inotify fd, mountinfo fd, D-Bus fds, completion eventfd, signalfd, timerfd). Never does file I/O beyond reading config and fonts at start.
+- Loader lane: listing, stat batches, statvfs, thumbnails, MIME/apps, properties sums. Priority: visible listing > visible thumbnails > metadata/statvfs > prefetch.
+- Operations lane: copy, move, trash, delete, extract, fsync. Kept separate so a slow USB write never delays a listing.
+- A loader job blocked > 300 ms on one filesystem (sleeping disk, NFS) moves that filesystem's pending jobs to a lane of its own (max 2 extra, exit when drained); the folder shows "Waiting for disk…".
+- `shared-image` spawns its own scoped threads per call today (scale: up to 8 when output ≥ 1 MPx; JPEG packing: up to 4 at ≥ 4 MPx). S6 adds a worker-count parameter; thumbnails pass 1, the viewer keeps the default. Lanes are plain `std::thread`s in a separate app process; ADR 0002 governs compositor pixel threads (open point: record or not).
+
+## Data sources (in-house only)
+
+- Listing: `std::fs::read_dir` (getdents64), `DirEntry::file_type` from `d_type` (no stat). `symlink_metadata` (statx) per entry in batches on the loader. Hidden = leading dot.
+- Changes: `inotify` on the shown folder (`IN_CREATE|IN_DELETE|IN_MOVED_FROM|IN_MOVED_TO|IN_CLOSE_WRITE|IN_ATTRIB|IN_DELETE_SELF|IN_MOVE_SELF`), events coalesced to one model update per frame. `IN_Q_OVERFLOW` → re-list. One watch per window; Trash `files/` watched for its count.
+- User dirs: `$XDG_CONFIG_HOME/user-dirs.dirs` (`XDG_*_DIR="$HOME/…"`), defaults when absent.
+- Mounts: `/proc/self/mountinfo` parsed at start (main thread, procfs never blocks); re-read on `EPOLLPRI` from the open fd (kernel signals mount table changes; no polling). Kept: sources under `/dev/` (not `loop` unless under `/run/media`), plus mounts under `/run/media/$USER`, `/media`, `/mnt`. Filesystems collapse by `major:minor` (btrfs subvolumes `/`, `/home`, `/nix` → one); hidden: `devices.hide`, pseudo filesystems, `/boot`, `/efi`.
+- Drives: each filesystem's block device maps to its disk via `/sys/class/block/<part>/..` (partition → parent; device-mapper/LUKS via `/sys/class/block/dm-N/slaves/`), or UDisks2 `Block.Drive`. One row per disk; mount point for Open = largest mounted filesystem. Name: label of that filesystem from `/dev/disk/by-label/*` (`read_link`), else UDisks2 `Drive.Model`, else "System" when it holds `/`. Removable: `/sys/class/block/<disk>/removable` or UDisks2 `Drive.Removable`; model from `/sys/class/block/<disk>/device/model`.
+- Free space: `statvfs(mount point)` via new `wm-sys::fs::statvfs` (safe wrapper): free `f_bavail * f_frsize`, total `f_blocks * f_frsize`, summed per drive. Runs as a loader job (never on the main loop; a hung network mount blocks only its lane). Triggered on: first frame done, mountinfo change, navigation into the filesystem, completion of an operation touching it, coalesced inotify writes in the shown folder (at most once per second, deadline armed only while events arrive), keyboard focus gain. No periodic timer.
+- Unmounted drives, mount/unmount/eject: UDisks2 over `shared-dbus` (system bus, async on epoll) after the first frame: `ObjectManager.GetManagedObjects` once; then `AddMatch` rules with `sender=org.freedesktop.UDisks2,path_namespace=/org/freedesktop/UDisks2` for `InterfacesAdded`/`InterfacesRemoved` and for `PropertiesChanged` with `arg0` = `org.freedesktop.UDisks2.Filesystem`, `.Block`, `.Drive` only (not `Drive.Ata`, `Drive.Nvme`, `Job`, which refresh on timers). Calls: `Filesystem.Mount/Unmount`, `Drive.PowerOff`; polkit prompts come from the user's agent. UDisks2 absent: Devices shows mounted drives only; Unmount/Eject hidden.
+- Trash (freedesktop Trash spec): home filesystem → `$XDG_DATA_HOME/Trash`. Other filesystem → `$topdir/.Trash/$uid` if `$topdir/.Trash` exists, has the sticky bit and is not a symlink; else `$topdir/.Trash-$uid` (mode 0700). Steps: create `info/<name>.trashinfo` with `create_new` (suffix on exists), then `rename(2)` into `files/<name>`; on rename failure unlink the info file. `Path=` relative to `$topdir` for topdir trashes, absolute for home. Never copies across filesystems into home Trash. uid from the `Uid:` line of `/proc/self/status`.
+- Copy: `std::io::copy` on `File::take(chunk)` per chunk (kernel `copy_file_range`, reflink on btrfs/xfs): 8 MiB chunks, 1 MiB on removable targets; progress per chunk; `fsync` at the end on removable targets; mode and mtime preserved (`File::set_times`).
+- MIME and apps: extension globs from `$XDG_DATA_DIRS/mime/globs2` plus magic for PNG/JPEG/ZIP/PDF/ELF; apps from `$XDG_DATA_DIRS/applications/*.desktop` and `mimeapps.list`. Loader job prefetched once idle after the first frame; refreshed when those directories' mtimes change (stat checked on the loader at menu open).
+- Terminal: command from `files.terminal`, else wm's resolution order (`WM_TERMINAL`, config `terminal`, `foot`). Spawned with `std::process::Command::current_dir(path)`, `PWD` set to the path, stdin/stdout null, `process_group(0)`; reaped via `SIGCHLD` signalfd. No per-terminal flags: common terminals start in the inherited cwd.
+- Clipboard and drag to other apps: `wl_data_device` with `text/uri-list` and `x-special/gnome-copied-files` (cut vs copy). Needs wm to forward those MIME types (today text only) and to support drag-and-drop: wm-side slice (S15).
+- FileManager1: session bus `org.freedesktop.FileManager1` `ShowFolders`, `ShowItems`, `ShowItemProperties`. A second `files` invocation calls it and exits.
+
+## Zip extraction
+
+- Reader (`shared-zip`): find EOCD in the last 64 KiB + 22 bytes, zip64 locator/record, read the central directory once into a compact table (name offset, method, flags, sizes, CRC, local header offset, mode, mtime). Methods: 0 stored, 8 deflate. Others (bzip2, LZMA, zstd) and encrypted entries (ZipCrypto, AES): listed as skipped with the reason; the rest continues.
+- Names: UTF-8 when flag bit 11 or the Info-ZIP Unicode Path extra (0x7075) is present, else CP437 table. Separators normalized to `/`.
+- Safety: reject absolute paths, `..` components, drive letters, NUL. Every write resolves beneath a destination directory fd with `openat2(RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS)` (new `wm-sys` wrapper; `mkdirat` for folders), so neither a symlink in the archive nor one already in the destination (`foo -> /etc`) can redirect a write. Symlink entries (mode `S_IFLNK`) are created only if their target resolves inside the destination, else skipped. Bomb guard: an entry that inflates past its declared size stops; total declared size above free space (statvfs) refuses with a message; ratio > 1000:1 and > 1 GiB asks first.
+- Streaming: 256 KiB read buffer → resumable raw inflate (32 KiB window) → 256 KiB write buffer → `write_all`; CRC-32 (slice-by-8 table) checked per entry; partial files removed on error or cancel. Buffers allocated once per job; loader-side peak ≤ 1 MiB regardless of archive or entry size.
+- Output: mode bits from external attrs (Unix host) masked by umask, else 0644/0755; mtime from the extended timestamp extra (0x5455), else DOS time. Destination folder created exclusively; name taken → `name (2)`.
+- Smart Extract here: from the central directory: single top-level folder → extract into the current folder; else into a new `<archive stem>/`. The job is one undo step (removes created files only).
+- Progress: bytes written / total uncompressed, files count, ETA from a 2 s moving window; footer pill and sheet read the same job state.
+
+## Thumbnails and viewer
+
+- Scope (`thumbnails`): `local` = filesystems that are neither removable (`/sys/class/block/<disk>/removable`) nor network (nfs, cifs, smb3, sshfs, `fuse.*`); `all` adds those; `none` disables. Never inside `$XDG_CACHE_HOME` or Trash.
+- Requested only for rows/tiles in view plus one screen ahead in scroll direction; cancelled when scrolled out (job generation counter).
+- Target sizes (4:3, cover-cropped): list 22x22 → 24x24 tile; grid 96 → 96x72, 144 → 144x108, 192 → 192x144; all doubled at output scale 2. Largest tile 384x288 = 432 KiB.
+- Per image: cache hit → one `read` of the raw premultiplied tile (≤ 61 KiB at 144/scale 1, ≤ 432 KiB at 192/scale 2) → blit. Miss: JPEG EXIF thumbnail when it is at least the target (160x120 typical: list and grid 96/144 at scale 1 only), else decode, EXIF orientation, box-filter scale, premultiply, write cache. Images over `thumbnail-pixels` or `thumbnail-max` keep the kind glyph.
+- `shared-image` additions (S6, required by S9): JPEG DCT-domain downscale (1/2, 1/4, 1/8), EXIF thumbnail, `Model` and `DateTimeOriginal`, worker-count parameter.
+- Disk cache: `$XDG_CACHE_HOME/wm/files/thumbs/<aa>/<hash>` (dir 0700), hash = 64-bit FNV-1a of (st_dev, st_ino, mtime_ns, size, tile size). Header: magic, w, h. Index file (key, bytes, last-use tick) loaded lazily on the loader, ticks updated in memory on hits, written back when idle or at exit, rebuilt by one directory scan if missing or corrupt. When the running total passes `thumbnail-cache`, evict LRU in a batch down to 90 %; no scan per write.
+- Memory cache: LRU of decoded tiles sized from the working set: 2 × (visible + prefetch tiles) × tile bytes for the current grid step and scale, recomputed on resize, grid-size or scale change, capped at 64 MiB.
+- Formats: PNG, JPEG, PPM (what `shared-image` decodes). Others show the kind glyph; WebP/GIF/AVIF/SVG are an open point.
+- Viewer: JPEG decodes at fit size for the window's output scale via DCT downscale; PNG decodes full then scales. Prefetch: next image only. 100 % zoom decodes full size on demand and frees it on leave.
+
+## Performance design
+
+Checklist (`docs/performance.md`):
+- Data flow: directory: getdents → entry table (name arena + 40-byte records) → visible rows drawn into the shm buffer. JPEG thumbnail/viewer: file bytes → DCT-scaled decode → box scale → premultiplied tile → blit (file buffer + 2 pixel buffers, all ≤ 1/16 of full size at 1/8 DCT). PNG: file bytes → full decode → scaled tile (3 buffers, one full size). Cached tile: 1 read + blit.
+- Ownership: lanes own file I/O and job state; main owns the model; results cross once via a bounded channel + eventfd. Drive free-space values live in the device table only; footer reads them.
+- Change rate: per frame only hover/selection/scroll rows change; per event one entry insert/remove/update (binary search in the sorted index). Theme, fonts, icons rasterized once per scale.
+- Skipping: draw only rows in the viewport; hidden windows (no frame callback) draw nothing; out-of-view thumbnails cancelled; inotify updates coalesced per frame.
+- Scroll: copying the list region between alternating buffers dominates at 5120x1440 (≈ 4880x1320x4 = 25.8 MB, ≈ 1.5 ms per 4d0bdd4 aligned copy, destination aligned like the source). S7 measures copy vs exposed-band-only redraw into a reused buffer vs `wp_viewport` over a taller list buffer, keeps the fastest and records it in `docs/performance.md`. Compositor upload of damaged rows is wm's cost, measured in the same bench.
+- Memory: entry 40 B + name bytes (10k ≈ 0.4 MB + names). Name arena compacted (rebuilt from live entries) when dead bytes exceed live bytes or 1 MiB; a re-list resets it. Two window buffers (1240x780: 7.7 MB; 5120x1440 maximized: 59 MB), second buffer dropped after 1 s idle once released. Tile LRU ≤ 64 MiB (working-set sized). Extract ≤ 1 MiB. Loader transients (freed after each job): JPEG with DCT ≤ file + 2 × full/64 pixels; PNG ≤ file + full ARGB (50 MP cap → ≤ 200 MB, reported separately); viewer at 100 % holds one full decode.
+- Wakeups: idle 0. Wake sources: Wayland fd, inotify (shown folder, Trash, config), mountinfo `EPOLLPRI`, D-Bus system (filtered UDisks2 signals only) and session (FileManager1 calls), completion eventfd, signalfd (SIGCHLD, SIGTERM). Timers armed only while needed: key repeat (key held), drag hover-open (700 ms), tooltip (600 ms), viewer arrow fade (1.5 s), free-space coalescing, slow-disk notice (300 ms), second-buffer release.
+- Startup order: first frame waits only for config, keymap, fonts, user-dirs, mountinfo parse and the start folder listing; statvfs, UDisks2, MIME/apps and thumbnails follow.
+- Future paths: views draw into a `&mut [u32]` target; the Wayland buffer kind (shm now, dmabuf later) stays in the buffer module.
+
+Targets (share = % of an 8.33 ms frame for per-frame ops):
+
+| Op | 1920x1080 (window 1240x780) | 5120x1440 (maximized) | Share 1080p / 5120 |
+| --- | --- | --- | --- |
+| Cold start (exec → first frame, Home ≤ 200 entries, warm page cache) | ≤ 25 ms | ≤ 35 ms | – |
+| Second window via FileManager1 | ≤ 8 ms | ≤ 12 ms | – |
+| Navigate 10k entries: first frame with names | ≤ 12 ms | ≤ 14 ms | – |
+| Same while a 1 GB copy or extract runs | ≤ 12 ms | ≤ 14 ms | – |
+| 10k entries: all sizes/dates filled (warm) | ≤ 40 ms | ≤ 40 ms | – |
+| Key/hover/selection → frame (damage only) | ≤ 0.3 ms CPU | ≤ 0.6 ms CPU | 4 % / 7 % |
+| Scroll one notch in 10k list | ≤ 0.8 ms CPU | ≤ 2 ms CPU | 10 % / 24 % |
+| Filter keystroke over 10k names | ≤ 1.5 ms | ≤ 1.5 ms | 18 % |
+| Thumbnail, cache hit (read + blit) | ≤ 0.15 ms | ≤ 0.3 ms (2x tile) | – |
+| Thumbnail miss, 24 MP JPEG, scale 1 (EXIF / DCT 1/8 / PNG-like full) | 2 / 25 / 110 ms on the loader, 0 on the UI loop | – | – |
+| Thumbnail miss, 24 MP JPEG, scale 2 (DCT 1/4 / full) | – | 35 / 110 ms on the loader | – |
+| Viewer open, 24 MP JPEG (DCT) | ≤ 60 ms | ≤ 90 ms | – |
+| Idle wakeups | 0/s | 0/s | – |
+| PSS idle, Home, list, incl. buffers | ≤ 14 MB | ≤ 66 MB (≤ 7 MB excl. buffers) | – |
+| PSS 10k folder, grid 192, scrolled, excl. loader transients | ≤ 40 MB | ≤ 130 MB (64 MiB tile cap) | – |
+| Extract throughput (deflate) / peak loader memory | ≥ 250 MB/s / ≤ 1 MiB | same | – |
+| Binary size, stripped | ≤ panel binary | same | – |
+
+Miss timings assume `shared-image` with 1 worker; re-measure in S9.
+
+## Safety and privacy
+
+- No network. Thumbnail scope: see Thumbnails. Cache holds only downscaled pixels, user-only permissions.
+- Extraction writes only beneath the destination (see Zip extraction). Copy/move of a folder into itself is refused.
+- Permanent delete only by Shift+Del with confirm, or Empty Trash with confirm.
+
+## Spec changes (contract slice)
+
+- `phase1.md`: new `## Files` (process, config block, data sources, idle rule, keyboard summary, trace lines); `## Config` top level lists `files { }` (wm accepts and skips it).
+- `architecture.md`: map entries for `files/*`, `shared/zip`, `shared/deflate`, `shared/keymap`, `shared/config`; `shared-image` → `shared-deflate` dependency.
+- `roadmap.md`: Files under features.
+
+## Test strategy
+
+Flows only: headless wm, `files` as client, private `$HOME` and `$XDG_*` per test. `WM_FILES_TRACE=1` makes the app print trace lines on stderr (pattern of the panel's `WM_PANEL_MEASURE`), including `files-idle timers=0` each time the loop blocks with no timer armed.
+- `files_start_home`: first frame dump shows sidebar + list; `files-ready`.
+- `files_list_10k`: flow creates 10k files, navigates, waits for `files-listed n=10000`, frame dump of the first rows; creates/deletes one file, asserts one update.
+- `files_list_during_copy`: starts a large copy, navigates, asserts `files-listed` arrives before `files-op-done`.
+- `files_bookmark_drag`: drags a folder to the sidebar, asserts the GTK bookmarks file; rename and reorder by keyboard.
+- `files_extract_conflict`: checked-in fixture zip (stored + deflate entries, one `../` entry, one symlink entry, one entry under a destination symlink `foo -> outside`), Extract here, asserts tree, skipped evil entries, nothing written outside, conflict answer applied to all.
+- `files_terminal_here`: `terminal` set to a tiny test client that reports its cwd; asserts the path.
+- `files_devices`: root filesystem row present, free text matches `statvfs`; UDisks2 behavior against an in-test D-Bus stub of `org.freedesktop.UDisks2`, which also emits a `Drive.Ata` `PropertiesChanged` that must not wake the app (no trace line).
+- `files_viewer`: Space on a PNG, frame dump matches the reference, then waits for `files-idle timers=0` after the arrow fade.
+
+## Implementation slices
+
+Contract first; each slice own worktree and branch. S7 creates the module split so later slices own disjoint paths: `app/{window,list,filter,pathbar,menu,input,theme}`, `app/sidebar/{places,bookmarks,devices}`, `app/{ops_ui,grid,viewer,open_with,properties,instance,clipboard}`, `ops/{lanes,listing,statvfs,fileops,thumb,extract,devices,apps}`. Shared files take one-line hooks only. Each slice that touches a latency/resource path adds its bench rows (`crates/wm/bench/`, `scripts/`).
+
+| Slice | Paths | Depends on |
+| --- | --- | --- |
+| S0 contract: phase1 `## Files`, config grammar, architecture entries; wm-core accepts `files { }` and skips its body including nested blocks, flow proves no banner | `docs/`, `crates/wm/core/src/config/parser*` | none |
+| S1 `shared-config` (documented syntax, nested blocks, diagnostics, theme tokens), panel switched over, no behavior change | `crates/shared/config/`, `crates/panel/app/src/{config,theme}.rs` | S0 |
+| S2 `shared-keymap`: XKB v1 text keymap → keysyms, UTF-8, levels, repeat | `crates/shared/keymap/` | none |
+| S3 `wm-sys`: `statvfs`; inotify with names and multiple watches; `EPOLLPRI` interest; `openat2` beneath-open + `mkdirat` | `crates/wm/sys/` | none |
+| S4 `shared-deflate` (move inflate, resumable chunk-fed core, raw + zlib framing, sink) + `shared-zip` (reader, CRC-32, names, safety checks) | `crates/shared/deflate/`, `crates/shared/zip/`, `crates/shared/image/` (import change) | none |
+| S5 `files-core` model | `crates/files/core/` | S0 |
+| S6 `shared-image`: JPEG DCT downscale, EXIF thumbnail + Model + DateTimeOriginal, worker-count parameter | `crates/shared/image/` | S4 |
+| S7 app skeleton: window, header, list, navigation, keyboard, filter, path bar, theme + live reload, loader + operations lanes, inotify, sidebar Places + Bookmarks (read-only) + Devices (mounted, statvfs via loader), Open in terminal, menu framework, module split; bench: start, navigate 10k, scroll, filter typing, idle, PSS | `crates/files/app/`, `crates/files/ops/{lanes,listing,statvfs}`, bench | S1, S2, S3, S5 |
+| S8 file operations: copy, move, trash, delete, rename, new folder, conflict dialog, footer queue, undo; bench: navigate during copy | `app/ops_ui*`, `ops/fileops*`, bench | S7 |
+| S9 grid, thumbnails (lanes, disk index, LRU, cancel), viewer; bench: thumbnail fill cold/warm, viewer open | `app/{grid,viewer}*`, `ops/thumb*`, bench | S7, S6 |
+| S10 extract: menu items, smart Extract here, Extract to folder… popover, progress sheet, conflicts via S8; bench: MB/s, peak memory, navigate during extract | `ops/extract*`, `app/ops_ui/extract*`, bench | S3, S4, S8 |
+| S11 bookmarks editing: drag add, reorder, rename, remove, GTK file sync | `app/sidebar/bookmarks*` | S7 |
+| S12 devices: drive grouping, UDisks2 unmounted rows, mount/unmount/eject, busy-process message | `app/sidebar/devices*`, `ops/devices*` | S7 |
+| S13 Open with (MIME globs, .desktop, mimeapps) and Properties popover | `app/{open_with,properties}*`, `ops/apps*` | S7 |
+| S14 FileManager1 + single instance, multiple windows | `app/instance*` | S7 |
+| S15 clipboard and drag to other apps (`text/uri-list`); wm MIME forwarding + drag-and-drop | `app/clipboard*`; wm `handlers/data_device.rs` (wm owner) | S8 |
+| S16 panel dock default gains `files` | `crates/panel/` config default | S7 |
+
+Order: S0, S2, S3, S4 → S1, S5, S6 → S7 → S8, S9, S11, S12, S13, S14, S16 (parallel, disjoint paths) → S10, S15 → optimization agent. First usable: S7 (browse, terminal). Owner's list complete: S9 + S10 + S11 + S12.
+
+## Open points
+
+- Bookmarks in the GTK file (shared with Firefox/GTK file dialogs) by default, or a private file?
+- Default keybind to open Files (e.g. Super+E) needs a wm `spawn <command>` action; today actions are fixed (`terminal`, `launcher`).
+- Worker lanes (2, up to 4 with slow filesystems) in the files process: fine under ADR 0002's spirit, or record a decision?
+- wm-core and `shared-config` both parse the config grammar; merging needs the "libraries depend on nothing" rule relaxed.
+- tar.gz/tar.xz extraction (common on Linux): gzip reuses `shared-deflate`, xz is new. Add later?
+- Preview formats beyond PNG/JPEG/PPM (WebP, GIF, AVIF, SVG) belong to `shared-image`; priority?
