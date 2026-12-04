@@ -1,7 +1,9 @@
-use super::Result;
+use super::{DEFAULT_SIZE, MAX_DIMENSION, Result};
+use crate::surface_mode::{FirstCallback, Mode};
 use std::{
     env,
     io::{self, Write},
+    num::NonZeroU32,
 };
 
 use wayland_client::{
@@ -14,77 +16,106 @@ use wayland_client::{
 };
 
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "quality backlog: group state flags"
-)]
+
+/// Frame count reported by `progress` and `gated` modes when none is given.
+const DEFAULT_PROGRESS_FRAMES: u32 = 512;
+
+/// Benchmark client state: one surface, its buffers and the mode driving commits.
 pub(crate) struct Surface {
     surface: wl_surface::WlSurface,
     buffers: crate::buffers::Buffers,
     shm: wl_shm::WlShm,
+    mode: Mode,
+    first_callback: FirstCallback,
+    /// Size from the latest toplevel configure, applied on the next surface configure.
     pending_size: Option<(i32, i32)>,
-    waiting: bool,
+    /// Every buffer is still held by the compositor; commit resumes on release.
+    waiting_for_release: bool,
+    /// The first frame was committed.
     started: bool,
-    stamp_keys: bool,
-    stamp_commits: bool,
-    animate: bool,
-    until_progress: Option<u32>,
+    /// Frame callbacks left before `progress_frames` is printed.
+    callbacks_until_progress: Option<u32>,
     progress_frames: u32,
-    gated: bool,
-    step: bool,
-    ready_keys: bool,
 }
 
 impl Surface {
-    fn frame(&mut self, q: &QueueHandle<Self>) {
-        self.waiting = !self.buffers.attach(&self.surface);
-        if self.waiting {
+    /// Attach the next free buffer and commit, or wait for a release.
+    fn frame(&mut self, queue_handle: &QueueHandle<Self>) {
+        self.waiting_for_release = !self.buffers.attach(&self.surface);
+        if self.waiting_for_release {
             return;
         }
-        if self.animate || self.ready_keys {
-            self.surface.frame(q, ());
+
+        let wants_callback =
+            self.mode.animates() || self.first_callback == FirstCallback::ReportShown;
+        if wants_callback {
+            self.surface.frame(queue_handle, ());
         }
-        let sent = self.stamp_commits.then(wm_sys::time::monotonic_ns);
+
+        let commit_stamp = (self.mode == Mode::Commits).then(wm_sys::time::monotonic_ns);
         self.surface.commit();
-        if let Some(sent) = sent {
-            println!("commit {sent}");
+        if let Some(commit_stamp) = commit_stamp {
+            println!("commit {commit_stamp}");
+        }
+    }
+
+    /// Count a callback toward the `progress_frames` report.
+    fn count_progress(&mut self) {
+        let Some(left) = self.callbacks_until_progress.as_mut() else {
+            return;
+        };
+
+        *left -= 1;
+        if *left == 0 {
+            println!("{} frames", self.progress_frames);
+            self.callbacks_until_progress = None;
         }
     }
 }
+
+/// Read one stdin line and report whether it equals `expected`.
+/// Read errors count as a mismatch.
+fn stdin_line_is(expected: &str) -> bool {
+    let mut line = String::new();
+    io::stdin().read_line(&mut line).is_ok() && line.trim() == expected
+}
+
 delegate_noop!(Surface: ignore wl_compositor::WlCompositor);
 delegate_noop!(Surface: ignore wl_surface::WlSurface);
 delegate_noop!(Surface: ignore wl_shm::WlShm);
 delegate_noop!(Surface: ignore wl_shm_pool::WlShmPool);
+delegate_noop!(Surface: ignore wl_seat::WlSeat);
+
 impl Dispatch<wl_buffer::WlBuffer, ()> for Surface {
     fn event(
-        s: &mut Self,
-        b: &wl_buffer::WlBuffer,
+        state: &mut Self,
+        buffer: &wl_buffer::WlBuffer,
         _: wl_buffer::Event,
         _: &(),
         _: &Connection,
-        q: &QueueHandle<Self>,
+        queue_handle: &QueueHandle<Self>,
     ) {
-        s.buffers.release(b);
-        if s.waiting {
-            s.frame(q);
+        state.buffers.release(buffer);
+        if state.waiting_for_release {
+            state.frame(queue_handle);
         }
     }
 }
-delegate_noop!(Surface: ignore wl_seat::WlSeat);
+
 impl Dispatch<xdg_toplevel::XdgToplevel, ()> for Surface {
     fn event(
-        s: &mut Self,
+        state: &mut Self,
         _: &xdg_toplevel::XdgToplevel,
-        e: xdg_toplevel::Event,
+        event: xdg_toplevel::Event,
         _: &(),
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        if let xdg_toplevel::Event::Configure { width, height, .. } = e
-            && (1..=8192).contains(&width)
-            && (1..=8192).contains(&height)
+        if let xdg_toplevel::Event::Configure { width, height, .. } = event
+            && (1..=MAX_DIMENSION).contains(&width)
+            && (1..=MAX_DIMENSION).contains(&height)
         {
-            s.pending_size = Some((width, height));
+            state.pending_size = Some((width, height));
         }
     }
 }
@@ -103,169 +134,171 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Surface {
 
 impl Dispatch<wl_callback::WlCallback, ()> for Surface {
     fn event(
-        s: &mut Self,
+        state: &mut Self,
         _: &wl_callback::WlCallback,
         _: wl_callback::Event,
         _: &(),
         _: &Connection,
-        q: &QueueHandle<Self>,
+        queue_handle: &QueueHandle<Self>,
     ) {
-        if std::mem::take(&mut s.ready_keys) {
-            println!("shown");
-            return;
-        }
-        if s.step {
-            println!("shown");
-            let mut command = String::new();
-            if io::stdin().read_line(&mut command).is_ok() && command.trim() == "next" {
-                s.frame(q);
-            }
-            return;
-        }
-        if std::mem::take(&mut s.gated) {
-            let mut start = String::new();
-            if io::stdin().read_line(&mut start).is_err() || start.trim() != "start" {
+        let first_callback = std::mem::replace(&mut state.first_callback, FirstCallback::Commit);
+        match first_callback {
+            FirstCallback::ReportShown => {
+                println!("shown");
                 return;
             }
-            s.frame(q);
+            FirstCallback::WaitForStart => {
+                if stdin_line_is("start") {
+                    state.frame(queue_handle);
+                }
+                return;
+            }
+            FirstCallback::Commit => {}
+        }
+
+        if state.mode == Mode::Step {
+            println!("shown");
+            if stdin_line_is("next") {
+                state.frame(queue_handle);
+            }
             return;
         }
-        if let Some(left) = s.until_progress.as_mut() {
-            *left -= 1;
-            if *left == 0 {
-                println!("{} frames", s.progress_frames);
-                s.until_progress = None;
-            }
-        }
-        s.frame(q);
+
+        state.count_progress();
+        state.frame(queue_handle);
     }
 }
 
 impl Dispatch<xdg_wm_base::XdgWmBase, ()> for Surface {
     fn event(
         _: &mut Self,
-        b: &xdg_wm_base::XdgWmBase,
-        e: xdg_wm_base::Event,
+        base: &xdg_wm_base::XdgWmBase,
+        event: xdg_wm_base::Event,
         _: &(),
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        if let xdg_wm_base::Event::Ping { serial } = e {
-            b.pong(serial);
+        if let xdg_wm_base::Event::Ping { serial } = event {
+            base.pong(serial);
         }
     }
 }
 
 impl Dispatch<xdg_surface::XdgSurface, ()> for Surface {
     fn event(
-        s: &mut Self,
-        x: &xdg_surface::XdgSurface,
-        e: xdg_surface::Event,
+        state: &mut Self,
+        xdg_surface: &xdg_surface::XdgSurface,
+        event: xdg_surface::Event,
         _: &(),
         _: &Connection,
-        q: &QueueHandle<Self>,
+        queue_handle: &QueueHandle<Self>,
     ) {
-        if let xdg_surface::Event::Configure { serial } = e {
-            x.ack_configure(serial);
-            let resize = s.pending_size.take().filter(|size| *size != s.buffers.size);
-            if let Some(size) = resize {
-                s.buffers = crate::buffers::Buffers::new(
-                    &s.shm,
-                    q,
-                    size,
-                    s.animate,
-                    Some(&s.buffers.atlas),
-                )
-                .expect("resize benchmark buffers");
-            }
-            if !s.started || (resize.is_some() && !s.animate) {
-                s.started = true;
-                s.frame(q);
-            }
+        let xdg_surface::Event::Configure { serial } = event else {
+            return;
+        };
+        xdg_surface.ack_configure(serial);
+
+        let new_size = state
+            .pending_size
+            .take()
+            .filter(|size| *size != state.buffers.size);
+        if let Some(size) = new_size {
+            state.buffers = crate::buffers::Buffers::new(
+                &state.shm,
+                queue_handle,
+                size,
+                state.mode.animates(),
+                Some(&state.buffers.atlas),
+            )
+            .expect("resize benchmark buffers");
+        }
+
+        let resized_still = new_size.is_some() && !state.mode.animates();
+        if !state.started || resized_still {
+            state.started = true;
+            state.frame(queue_handle);
         }
     }
 }
 
 impl Dispatch<wl_keyboard::WlKeyboard, ()> for Surface {
     fn event(
-        s: &mut Self,
+        state: &mut Self,
         _: &wl_keyboard::WlKeyboard,
-        e: wl_keyboard::Event,
+        event: wl_keyboard::Event,
         _: &(),
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        if s.stamp_keys
-            && matches!(
-                e,
-                wl_keyboard::Event::Key {
-                    state: wayland_client::WEnum::Value(wl_keyboard::KeyState::Pressed),
-                    ..
-                }
-            )
-        {
-            println!("key {}", wm_sys::time::monotonic_ns());
-        }
-        if matches!(e, wl_keyboard::Event::Leave { .. }) {
-            println!("leave");
-        }
-        if matches!(e, wl_keyboard::Event::Enter { .. }) {
-            println!("enter");
+        match event {
+            wl_keyboard::Event::Key {
+                state: wayland_client::WEnum::Value(wl_keyboard::KeyState::Pressed),
+                ..
+            } if state.mode.stamps_keys() => {
+                println!("key {}", wm_sys::time::monotonic_ns());
+            }
+            wl_keyboard::Event::Leave { .. } => println!("leave"),
+            wl_keyboard::Event::Enter { .. } => println!("enter"),
+            _ => {}
         }
     }
 }
 
-pub(super) fn run() -> Result<()> {
-    let conn = super::private_connection()?;
-    let (globals, mut queue) = registry_queue_init::<Surface>(&conn)?;
-    let q = &queue.handle();
-    let comp = globals.bind::<wl_compositor::WlCompositor, _, _>(q, 1..=1, ())?;
-    let shm = globals.bind::<wl_shm::WlShm, _, _>(q, 1..=1, ())?;
-    let base = globals.bind::<xdg_wm_base::XdgWmBase, _, _>(q, 1..=1, ())?;
-    let seat = globals.bind::<wl_seat::WlSeat, _, _>(q, 1..=1, ())?;
-    seat.get_keyboard(q, ());
-    let size = env::var("WM_BENCH_SIZE").unwrap_or_else(|_| "320x240".into());
-    let (w, h) = size.split_once('x').ok_or("invalid size")?;
-    let (w, h) = (w.parse::<i32>()?, h.parse::<i32>()?);
-    if !(1..=8192).contains(&w) || !(1..=8192).contains(&h) {
+/// Parse `WIDTHxHEIGHT` from `WM_BENCH_SIZE` (default `DEFAULT_SIZE`).
+fn requested_size() -> Result<(i32, i32)> {
+    let size = env::var("WM_BENCH_SIZE").unwrap_or_else(|_| DEFAULT_SIZE.into());
+    let (width, height) = size.split_once('x').ok_or("invalid size")?;
+    let (width, height) = (width.parse::<i32>()?, height.parse::<i32>()?);
+    if !(1..=MAX_DIMENSION).contains(&width) || !(1..=MAX_DIMENSION).contains(&height) {
         return Err("invalid size".into());
     }
-    let animate = matches!(
-        env::args().nth(2).as_deref(),
-        Some("animate" | "progress" | "gated" | "commits" | "step")
-    );
-    let buffers = crate::buffers::Buffers::new(&shm, q, (w, h), animate, None)?;
-    let surface = comp.create_surface(q, ());
-    let x = base.get_xdg_surface(&surface, q, ());
-    x.get_toplevel(q, ());
+
+    Ok((width, height))
+}
+
+/// Frame count after which `progress` and `gated` modes print their report.
+fn requested_progress_frames(mode: Mode, argument: Option<&String>) -> Result<u32> {
+    if !mode.counts_progress() {
+        return Ok(DEFAULT_PROGRESS_FRAMES);
+    }
+
+    let text = argument.map_or("512", String::as_str);
+    Ok(text.parse::<NonZeroU32>()?.get())
+}
+
+/// Run the surface client. `args` are the arguments after `surface`: mode, then
+/// the progress frame count.
+pub(super) fn run(args: &[String]) -> Result<()> {
+    let conn = super::private_connection()?;
+    let (globals, mut queue) = registry_queue_init::<Surface>(&conn)?;
+    let queue_handle = &queue.handle();
+    let compositor = globals.bind::<wl_compositor::WlCompositor, _, _>(queue_handle, 1..=1, ())?;
+    let shm = globals.bind::<wl_shm::WlShm, _, _>(queue_handle, 1..=1, ())?;
+    let wm_base = globals.bind::<xdg_wm_base::XdgWmBase, _, _>(queue_handle, 1..=1, ())?;
+    let seat = globals.bind::<wl_seat::WlSeat, _, _>(queue_handle, 1..=1, ())?;
+    seat.get_keyboard(queue_handle, ());
+
+    let size = requested_size()?;
+    let mode = Mode::parse(args.first().map(String::as_str));
+    let buffers = crate::buffers::Buffers::new(&shm, queue_handle, size, mode.animates(), None)?;
+    let surface = compositor.create_surface(queue_handle, ());
+    let xdg_surface = wm_base.get_xdg_surface(&surface, queue_handle, ());
+    xdg_surface.get_toplevel(queue_handle, ());
     surface.commit();
     io::stdout().flush()?;
-    let progress_frames = if matches!(env::args().nth(2).as_deref(), Some("progress" | "gated")) {
-        env::args()
-            .nth(3)
-            .as_deref()
-            .unwrap_or("512")
-            .parse::<std::num::NonZeroU32>()?
-            .get()
-    } else {
-        512
-    };
+
+    let progress_frames = requested_progress_frames(mode, args.get(1))?;
     let mut state = Surface {
-        progress_frames,
         surface,
         buffers,
-        pending_size: None,
         shm,
-        waiting: false,
+        mode,
+        first_callback: mode.first_callback_action(),
+        pending_size: None,
+        waiting_for_release: false,
         started: false,
-        stamp_commits: env::args().nth(2).as_deref() == Some("commits"),
-        stamp_keys: matches!(env::args().nth(2).as_deref(), Some("keys" | "ready-keys")),
-        ready_keys: env::args().nth(2).as_deref() == Some("ready-keys"),
-        animate,
-        until_progress: matches!(env::args().nth(2).as_deref(), Some("progress" | "gated"))
-            .then_some(progress_frames),
-        step: env::args().nth(2).as_deref() == Some("step"),
-        gated: env::args().nth(2).as_deref() == Some("gated"),
+        callbacks_until_progress: mode.counts_progress().then_some(progress_frames),
+        progress_frames,
     };
     loop {
         queue.blocking_dispatch(&mut state)?;
