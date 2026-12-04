@@ -173,6 +173,10 @@ impl FocusDelivery {
     }
 }
 impl crate::State {
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "quality backlog: rename local bindings"
+    )]
     pub fn finish_xfocus(&mut self, window: u32) {
         use wayland_server::{Resource, protocol::wl_keyboard::KeyState};
         if self.xfocus.window != Some(window) {

@@ -31,6 +31,14 @@ fn hdr() -> ColorDescription {
 }
 
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "quality backlog: extract named steps"
+)]
+#[expect(
+    clippy::cognitive_complexity,
+    reason = "quality backlog: simplify branches"
+)]
 fn display_patches() {
     let sdr = ColorDescription::default();
     let dst = pq(600.);

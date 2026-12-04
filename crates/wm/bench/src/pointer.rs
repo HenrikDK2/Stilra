@@ -7,6 +7,10 @@ use wayland_protocols_wlr::virtual_pointer::v1::client::{
 delegate_noop!(State: ignore ZwlrVirtualPointerManagerV1);
 delegate_noop!(State: ignore ZwlrVirtualPointerV1);
 
+#[expect(
+    clippy::many_single_char_names,
+    reason = "quality backlog: rename local bindings"
+)]
 pub fn run(args: &[String]) -> Result<()> {
     let conn = private_connection()?;
     let (globals, mut queue) = registry_queue_init::<State>(&conn)?;

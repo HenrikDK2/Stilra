@@ -40,6 +40,10 @@ fn paint(
     stream.write_all(&request)
 }
 
+#[expect(
+    clippy::excessive_nesting,
+    reason = "quality backlog: flatten nested branches"
+)]
 pub(super) fn run(args: &[String]) -> super::Result<()> {
     let [pid, workload, count] = args else {
         return Err("expected wm PID, workload and iteration count".into());

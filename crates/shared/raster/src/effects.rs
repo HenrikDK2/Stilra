@@ -72,6 +72,10 @@ impl Mask {
 }
 impl Canvas<'_> {
     /// Bilinear source-over from tightly packed straight ARGB (shared-image).
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "quality backlog: rename local bindings"
+    )]
     pub fn blit(&mut self, src: &[u32], w: usize, h: usize, dst: Rect) {
         if w == 0 || h == 0 {
             return;

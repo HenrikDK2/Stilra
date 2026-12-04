@@ -1,5 +1,9 @@
 use super::*;
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "quality backlog: extract named steps"
+)]
 pub(crate) fn decode(b: &[u8], fixes: Option<u8>) -> Packet<'_> {
     let tag = b[0] & 127;
     let w = |i| word(b, i);

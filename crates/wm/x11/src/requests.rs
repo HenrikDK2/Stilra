@@ -75,6 +75,10 @@ impl Connection {
     pub fn get_atom_name(&mut self, id: u32) -> Sequence {
         self.request(17, 0, &[id], &[])
     }
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "quality backlog: group related parameters"
+    )]
     pub fn get_property(
         &mut self,
         window: u32,

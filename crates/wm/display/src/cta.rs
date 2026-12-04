@@ -101,6 +101,10 @@ fn forum(c: &mut Capabilities, b: &[u8]) -> Result<(), Error> {
     }
     Ok(())
 }
+#[expect(
+    clippy::many_single_char_names,
+    reason = "quality backlog: rename local bindings"
+)]
 fn block(c: &mut Capabilities, tag: u8, b: &[u8]) -> Result<(), Error> {
     match (tag, b) {
         (2, vics) => {

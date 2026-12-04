@@ -2,6 +2,10 @@ use crate::support::{Server, sync, wait_for, window};
 use std::io;
 use wm_x11::Event;
 
+#[expect(
+    clippy::many_single_char_names,
+    reason = "quality backlog: rename local bindings"
+)]
 pub(crate) fn run(server: &Server) -> io::Result<()> {
     let mut wm = server.connect()?;
     let mut client = server.connect()?;

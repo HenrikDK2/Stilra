@@ -110,6 +110,18 @@ fn interpolate(points: &[Point], delta: &mut [f32], ends: &[usize], x: bool) {
 }
 
 impl Font {
+    #[expect(
+        clippy::too_many_lines,
+        reason = "quality backlog: extract named steps"
+    )]
+    #[expect(
+        clippy::excessive_nesting,
+        reason = "quality backlog: flatten nested branches"
+    )]
+    #[expect(
+        clippy::cognitive_complexity,
+        reason = "quality backlog: simplify branches"
+    )]
     pub(crate) fn vary(
         &self,
         id: u16,

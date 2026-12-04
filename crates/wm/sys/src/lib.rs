@@ -1,3 +1,8 @@
+#![expect(
+    unsafe_code,
+    reason = "This crate owns the safe wrappers for system interfaces."
+)]
+
 #[cfg(not(all(
     target_os = "linux",
     target_arch = "x86_64",

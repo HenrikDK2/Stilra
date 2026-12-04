@@ -30,6 +30,10 @@ fn inverse(m: Matrix) -> Matrix {
 fn xyz([x, y]: [f32; 2]) -> Rgb {
     [x / y, 1., (1. - x - y) / y]
 }
+#[expect(
+    clippy::many_single_char_names,
+    reason = "quality backlog: rename local bindings"
+)]
 pub(crate) fn basis(p: Primaries) -> (Matrix, Rgb) {
     let d65 = [0.3127, 0.3290];
     let [r, g, b, w] = match p {

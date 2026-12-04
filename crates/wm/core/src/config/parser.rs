@@ -136,6 +136,14 @@ fn uncomment(line: &str) -> &str {
     line
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "quality backlog: extract named steps"
+)]
+#[expect(
+    clippy::cognitive_complexity,
+    reason = "quality backlog: simplify branches"
+)]
 pub(super) fn parse(source: &str, modifier: u32) -> Result<Config, Vec<Diagnostic>> {
     let mut c = Config::default();
     let mut errors = Vec::new();

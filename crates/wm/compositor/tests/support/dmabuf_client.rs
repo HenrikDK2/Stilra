@@ -80,6 +80,10 @@ impl Dispatch<feedback::ZwpLinuxDmabufFeedbackV1, ()> for Client {
         }
     }
 }
+#[expect(
+    clippy::too_many_lines,
+    reason = "quality backlog: extract named steps"
+)]
 pub(super) fn exercise(
     mode: &str,
     s: &mut Client,

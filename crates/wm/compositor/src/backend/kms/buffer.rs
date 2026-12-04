@@ -40,6 +40,10 @@ impl Buffer {
             damage,
         })
     }
+    #[expect(
+        clippy::excessive_nesting,
+        reason = "quality backlog: flatten nested branches"
+    )]
     pub(super) fn paint(&mut self, s: &mut State, cursor: Option<Rect>) -> Result<()> {
         if let Some(output) = &mut s.output_color {
             std::mem::swap(&mut self.target, &mut output.pixels);

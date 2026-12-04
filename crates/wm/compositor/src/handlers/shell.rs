@@ -86,38 +86,44 @@ requests!(
     xdg_positioner::XdgPositioner,
     Mutex<Positioner>,
     |_s, obj, req, data, _init| {
-        let mut p = data
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        use xdg_positioner::Request::*;
-        match req {
-            SetSize { width, height } if width > 0 && height > 0 => {
-                p.w = width;
-                p.h = height
+        #[expect(
+            clippy::items_after_statements,
+            reason = "quality backlog: move local items"
+        )]
+        {
+            let mut p = data
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            use xdg_positioner::Request::*;
+            match req {
+                SetSize { width, height } if width > 0 && height > 0 => {
+                    p.w = width;
+                    p.h = height
+                }
+                SetAnchorRect {
+                    x,
+                    y,
+                    width,
+                    height,
+                } if width >= 0 && height >= 0 => p.anchor = Rect::new(x, y, width, height),
+                SetSize { .. } | SetAnchorRect { .. } => {
+                    obj.post_error(0u32, "invalid positioner dimensions")
+                }
+                SetAnchor {
+                    anchor: WEnum::Value(v),
+                } => p.edge = v as u32,
+                SetGravity {
+                    gravity: WEnum::Value(v),
+                } => p.gravity = v as u32,
+                SetOffset { x, y } => {
+                    p.dx = x;
+                    p.dy = y
+                }
+                SetConstraintAdjustment {
+                    constraint_adjustment: WEnum::Value(v),
+                } => p.adjust = v.bits(),
+                _ => {}
             }
-            SetAnchorRect {
-                x,
-                y,
-                width,
-                height,
-            } if width >= 0 && height >= 0 => p.anchor = Rect::new(x, y, width, height),
-            SetSize { .. } | SetAnchorRect { .. } => {
-                obj.post_error(0u32, "invalid positioner dimensions")
-            }
-            SetAnchor {
-                anchor: WEnum::Value(v),
-            } => p.edge = v as u32,
-            SetGravity {
-                gravity: WEnum::Value(v),
-            } => p.gravity = v as u32,
-            SetOffset { x, y } => {
-                p.dx = x;
-                p.dy = y
-            }
-            SetConstraintAdjustment {
-                constraint_adjustment: WEnum::Value(v),
-            } => p.adjust = v.bits(),
-            _ => {}
         }
     }
 );

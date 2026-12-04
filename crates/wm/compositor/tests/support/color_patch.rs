@@ -57,6 +57,18 @@ impl Dispatch<wl_callback::WlCallback, ()> for Probe {
         s.shown = true;
     }
 }
+#[expect(
+    clippy::too_many_lines,
+    reason = "quality backlog: extract named steps"
+)]
+#[expect(
+    clippy::similar_names,
+    reason = "quality backlog: distinguish local bindings"
+)]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "quality backlog: rename local bindings"
+)]
 pub(super) fn run(
     mode: &str,
     g: GlobalList,

@@ -44,6 +44,10 @@ fn round_join(outline: &mut Path, before: Point, center: Point, after: Point, ra
 
 impl Mask {
     /// Centered stroke with round joins. Closed contours ignore cap style.
+    #[expect(
+        clippy::excessive_nesting,
+        reason = "quality backlog: flatten nested branches"
+    )]
     pub fn stroke(&mut self, path: &Path, width: f32, cap: Cap) {
         let Stroke { points, outline } = &mut self.stroke;
         outline.clear();

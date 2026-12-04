@@ -1,6 +1,12 @@
 use super::*;
 
 impl Manager {
+    #[expect(
+        clippy::too_many_lines,
+        clippy::excessive_nesting,
+        clippy::cognitive_complexity,
+        reason = "quality backlog: X11 dispatch"
+    )]
     pub(super) fn event(&mut self, event: Event, s: &mut State, poll: &Poll) -> io::Result<()> {
         let Some(a) = &self.atoms else { return Ok(()) };
         match event {

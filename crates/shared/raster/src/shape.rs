@@ -1,6 +1,10 @@
 use crate::{Canvas, Color, Path, Rect};
 impl Path {
     /// Append clockwise outline. Radii start at top left and run clockwise.
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "quality backlog: rename local bindings"
+    )]
     pub fn rounded_rect(&mut self, x: f32, y: f32, w: f32, h: f32, r: [f32; 4]) {
         if w <= 0. || h <= 0. {
             return;
@@ -32,6 +36,10 @@ impl Path {
 }
 impl Canvas<'_> {
     /// One-pixel horizontal or vertical line, starting on the pixel grid.
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "quality backlog: rename local bindings"
+    )]
     pub fn hairline(&mut self, x: i32, y: i32, length: u32, vertical: bool, color: Color) {
         let (w, h) = if vertical { (1, length) } else { (length, 1) };
         let r = self.clip.intersect(Rect::new(x, y, w, h));

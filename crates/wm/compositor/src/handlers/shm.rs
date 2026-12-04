@@ -14,6 +14,14 @@ pub struct Buffer {
     pub ten_bit: bool,
 }
 impl Buffer {
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "quality backlog: group related parameters"
+    )]
+    #[expect(
+        clippy::similar_names,
+        reason = "quality backlog: distinguish local bindings"
+    )]
     pub fn copy_damage(
         &self,
         rect: wm_core::layout::Rect,

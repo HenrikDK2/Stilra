@@ -209,6 +209,10 @@ impl super::State {
         );
     }
 
+    #[expect(
+        clippy::items_after_statements,
+        reason = "quality backlog: move local items"
+    )]
     pub(crate) fn commit_frame_image(&mut self, index: usize) -> Option<FrameImage> {
         let s = &self.surfaces[index];
         if s.pending.is_none() {

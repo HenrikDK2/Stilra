@@ -8,7 +8,9 @@
 crates/<component>/<part>/   package `<component>-<part>`; main binary is `<component>`
   wm/                everything belonging to the window manager
     compositor/      bin `wm`: compositor process (I/O, protocols, wiring)
+      src/state/pixel_storage.rs  page-aligned shared-memory pixel storage
     core/            lib `wm-core`: pure WM model (no I/O, no deps, no unsafe)
+      src/config/parser/blocks/columns.rs  layout column names and indices
     sys/             lib `wm-sys`: syscall wrappers; only crate with unsafe
       shaders/              GPU compositor GLSL, checked-in SPIR-V, Rust shader ABI
       src/memory/fade.rs     scalar and AVX2 wallpaper blend
@@ -27,6 +29,7 @@ crates/<component>/<part>/   package `<component>-<part>`; main binary is `<comp
     app/             bin `wallpaper`: layer-shell background client, slideshow, transitions
   shared/            code used by several components
     image/           lib `shared-image`: in-house PNG/JPEG/PPM decoding and scaling
+      src/jpeg/exif.rs  JPEG orientation metadata
       src/png/       PNG row filtering and sample conversion
     raster/          lib `shared-raster`: anti-aliased path fill/stroke, rounded rects, shadows, icon set
     font/            lib `shared-font`: TrueType/OpenType parsing, variable weights, glyph cache, line layout
@@ -35,6 +38,7 @@ scripts/             entry points behind `just` recipes; flow_session.py owns he
   session-smoke      registers interaction flows from topic modules
 docs/
   architecture.md    structure, extension rules
+  code-style.md      source readability rules
   hardware-test.md   owner-run KMS acceptance
   phase1.md          behavior, keybindings, performance rules, trace contract
   roadmap.md         later phases: hardware/VRR, XWayland/global keys, HDR

@@ -2,6 +2,14 @@ use super::*;
 
 #[test]
 #[ignore = "release-mode worker benchmark"]
+#[expect(
+    clippy::items_after_statements,
+    reason = "quality backlog: move local items"
+)]
+#[expect(
+    clippy::excessive_nesting,
+    reason = "quality backlog: flatten nested branches"
+)]
 fn pool_cost() {
     use std::{fs, hint::black_box, time::Instant};
 

@@ -1,5 +1,17 @@
 use super::*;
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "quality backlog: extract named steps"
+)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "quality backlog: group related parameters"
+)]
+#[expect(
+    clippy::cognitive_complexity,
+    reason = "quality backlog: simplify branches"
+)]
 pub(super) fn interactions(
     dir: &Path,
     pid: u32,

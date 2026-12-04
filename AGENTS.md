@@ -30,8 +30,9 @@ Prefix `nix develop -c`.
 - Dependencies: workspace crates + `wayland-*` only. Never `libc`/`rustix`/others, even transitive. `just lint` enforces.
 - Unsafe: only `crates/wm/sys/`, behind safe wrappers, each block `// SAFETY:` invariants.
 - Repo conventions. Smallest complete change. Behavior outside scope unchanged.
+- Code style: `docs/code-style.md`; `Talk`/`Tokens` terseness applies to prose only, never code.
 - Code quality outranks every size limit and token saving. Human-readable: descriptive names, one statement per line, blank lines between logical blocks, comments where intent is not obvious.
-- Source files under 300 lines, one concern; `just lint` enforces. Growing past: split by concern in this session (own commit, no behavior change). Never compress to fit: no joined statements, cramming, shortened names, removed blank lines or comments. `scripts/line-limit-exempt` files may shrink, never grow.
+- Source file limit counts 300 code lines only (blank and comment lines excluded), one concern; `just lint` enforces. Growing past: split by concern in this session (own commit, no behavior change). Never compress to fit: no joined statements, cramming, shortened names, removed blank lines or comments. `scripts/line-limit-exempt` files may shrink, never grow.
 - Behavior change: read relevant `docs/phase1.md` section; update it when specified behavior changes.
 - Keep state ownership and event ordering. Lifecycle changes handle partial init, disconnect, teardown.
 - Input, window-event, render paths: reuse existing readiness signals and buffers. New blocking op, per-event allocation or wakeup needs before/after numbers.

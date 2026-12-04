@@ -41,6 +41,10 @@ enum Backdrop<'a> {
     },
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "quality backlog: group related parameters"
+)]
 pub fn hdr_over(
     src: &[u32],
     dst: &mut [u32],
@@ -139,6 +143,14 @@ fn encode_code(table: &[f32], v: __m256) -> __m256i {
 }
 
 #[target_feature(enable = "avx2")]
+#[expect(
+    clippy::too_many_lines,
+    reason = "quality backlog: extract named steps"
+)]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "quality backlog: rename local bindings"
+)]
 fn hdr_avx<const BITS: i32>(
     src: &[u32],
     dst: &mut [u32],

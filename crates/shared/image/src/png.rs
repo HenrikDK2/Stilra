@@ -62,6 +62,14 @@ impl Header {
     }
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "quality backlog: extract named steps"
+)]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "quality backlog: rename local bindings"
+)]
 pub fn decode(mut data: &[u8]) -> Result<Image, Error> {
     let mut header = None;
     let (mut plte, mut trns) = (&[][..], &[][..]);

@@ -1,3 +1,8 @@
+#![expect(
+    unsafe_code,
+    reason = "The example reads the system clock through its C ABI."
+)]
+
 //! Run with VK_LOADER_LAYERS_DISABLE=*; pass "cpu" for lavapipe or a render node.
 use std::io::{Error, Result};
 use std::os::fd::AsFd;

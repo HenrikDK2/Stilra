@@ -100,7 +100,6 @@ impl OutputColor {
     }
 }
 impl State {
-    #[allow(dead_code)] // Called by the output configuration slice.
     pub fn set_output_color(&mut self, description: ColorDescription) {
         let c = &mut self.color_protocol;
         if c.description == description {

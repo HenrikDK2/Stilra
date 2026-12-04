@@ -55,6 +55,10 @@ pub fn time_scale(backend: &str) -> Result<u32, Box<dyn std::error::Error>> {
         .get())
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "quality backlog: extract named steps"
+)]
 pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
     let mut trace_events = 1 << 18;
     let mut xkeys = xwayland::Keys::default();

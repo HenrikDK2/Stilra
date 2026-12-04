@@ -18,6 +18,10 @@ pub struct Color {
     pub pq: bool,
 }
 
+#[expect(
+    clippy::similar_names,
+    reason = "quality backlog: distinguish local bindings"
+)]
 pub fn configure_color(globals: &GlobalList, surface: &WlSurface, q: &QueueHandle<State>) -> Color {
     // TODO(HDR output): verify PQ patches on-panel once wm publishes the
     // active BT.2020/PQ output description through surface feedback.

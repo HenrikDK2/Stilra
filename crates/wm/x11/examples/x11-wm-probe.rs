@@ -3,6 +3,10 @@ mod support;
 use std::{env, io, os::unix::net::UnixStream, process::Command};
 use support::Driver;
 use wm_x11::{Event, ROOT_EVENTS};
+#[expect(
+    clippy::too_many_lines,
+    reason = "quality backlog: extract named steps"
+)]
 fn main() -> io::Result<()> {
     let mut args = env::args().skip(1);
     let mut live = false;

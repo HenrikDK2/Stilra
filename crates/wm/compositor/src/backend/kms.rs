@@ -29,6 +29,10 @@ struct KeyboardPointer {
     pressed: [bool; 280],
     dropped: bool,
 }
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "quality backlog: group state flags"
+)]
 pub struct Session<'a> {
     plan: &'a Plan,
     tty: &'a Console,

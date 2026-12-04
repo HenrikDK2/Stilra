@@ -49,6 +49,12 @@ mod color_client;
 mod dmabuf_client;
 mod effect_client;
 mod presentation_client;
+#[expect(
+    clippy::too_many_lines,
+    clippy::similar_names,
+    clippy::items_after_statements,
+    reason = "quality backlog: client setup"
+)]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mode = std::env::args().nth(1).unwrap();
     if mode.starts_with("color-") {

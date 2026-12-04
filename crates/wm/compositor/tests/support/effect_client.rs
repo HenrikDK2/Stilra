@@ -31,6 +31,10 @@ pub fn setup_layer(
     Ok(())
 }
 
+#[expect(
+    clippy::many_single_char_names,
+    reason = "quality backlog: rename local bindings"
+)]
 pub fn patches(
     s: &mut Client,
     queue: &mut wayland_client::EventQueue<Client>,
