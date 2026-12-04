@@ -1,0 +1,206 @@
+//! Screen cast grants: random ids that let an app skip the picker.
+//!
+//! The frontend owns tokens and app lifetime; this store only maps a grant id
+//! and app key to a selection. Permanent grants also live in the grants file;
+//! session grants live in memory, so a portal restart forgets them.
+mod file;
+pub mod source;
+
+use shared_dbus::Value;
+use source::Selection;
+use std::{
+    collections::BTreeMap,
+    io::{self, Read},
+    path::PathBuf,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+/// restore_data vendor and version this portal writes and accepts.
+const VENDOR: &str = "wm";
+const VERSION: u32 = 2;
+const ID_BYTES: usize = 16;
+
+/// ScreenCast persist_mode values above 0.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Persist {
+    /// persist_mode 1: while the app runs; portal memory only.
+    Session = 1,
+    /// persist_mode 2: until revoked; also written to the grants file.
+    Permanent = 2,
+}
+
+impl Persist {
+    pub fn from_mode(mode: u32) -> Option<Self> {
+        match mode {
+            1 => Some(Self::Session),
+            2.. => Some(Self::Permanent),
+            0 => None,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Grant {
+    pub app_key: String,
+    pub selection: Selection,
+    pub persist: Persist,
+    /// Unix seconds of the last restore or creation.
+    pub last_used: u64,
+}
+
+/// All live grants keyed by id.
+pub struct Grants {
+    entries: BTreeMap<String, Grant>,
+    path: Option<PathBuf>,
+}
+
+impl Grants {
+    pub fn load() -> Self {
+        let path = file::default_path();
+        let entries = path.as_deref().map(file::load).unwrap_or_default();
+
+        Self {
+            entries: entries.into_iter().collect(),
+            path,
+        }
+    }
+
+    /// The live grant for `id`, only when it belongs to `app_key`.
+    pub fn find(&self, id: &str, app_key: &str) -> Option<&Grant> {
+        self.entries
+            .get(id)
+            .filter(|grant| !app_key.is_empty() && grant.app_key == app_key)
+    }
+
+    /// Stores a new grant under a fresh random id and returns the id.
+    pub fn add(&mut self, grant: Grant) -> io::Result<String> {
+        let mut id = random_id()?;
+
+        while self.entries.contains_key(&id) {
+            id = random_id()?;
+        }
+
+        let permanent = grant.persist == Persist::Permanent;
+
+        self.entries.insert(id.clone(), grant);
+
+        if permanent {
+            self.save()?;
+        }
+
+        Ok(id)
+    }
+
+    /// Refreshes last-used time and persist mode after a restore.
+    pub fn touch(&mut self, id: &str, persist: Persist) -> io::Result<()> {
+        let Some(grant) = self.entries.get_mut(id) else {
+            return Ok(());
+        };
+
+        let was_permanent = grant.persist == Persist::Permanent;
+
+        grant.persist = persist;
+        grant.last_used = now();
+
+        if was_permanent || persist == Persist::Permanent {
+            self.save()?;
+        }
+
+        Ok(())
+    }
+
+    /// Deletes a grant; returns it so the caller can clean PermissionStore.
+    pub fn remove(&mut self, id: &str) -> io::Result<Option<Grant>> {
+        let removed = self.entries.remove(id);
+
+        if removed
+            .as_ref()
+            .is_some_and(|grant| grant.persist == Persist::Permanent)
+        {
+            self.save()?;
+        }
+
+        Ok(removed)
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&String, &Grant)> {
+        self.entries.iter()
+    }
+
+    fn save(&self) -> io::Result<()> {
+        match &self.path {
+            Some(path) => file::save(path, self.entries.iter()),
+            None => Ok(()),
+        }
+    }
+}
+
+pub fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs())
+}
+
+/// 32 lowercase hex digits from 128 kernel random bits.
+fn random_id() -> io::Result<String> {
+    random_hex(ID_BYTES)
+}
+
+/// `count` kernel random bytes as lowercase hex.
+pub fn random_hex(count: usize) -> io::Result<String> {
+    let mut bytes = vec![0; count];
+
+    std::fs::File::open("/dev/urandom")?.read_exact(&mut bytes)?;
+
+    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
+pub fn valid_id(id: &str) -> bool {
+    id.len() == ID_BYTES * 2
+        && id
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
+/// `("wm", 2, {grant, label})` for the Start results.
+pub fn restore_data(id: &str, label: &str) -> Value {
+    let hints = Value::dict_sv([
+        ("grant".into(), Value::String(id.into())),
+        ("label".into(), Value::String(label.into())),
+    ]);
+
+    Value::Struct(vec![
+        Value::String(VENDOR.into()),
+        Value::U32(VERSION),
+        Value::Variant(Box::new(hints)),
+    ])
+}
+
+/// The grant id inside SelectSources restore_data, when vendor, version and
+/// id format match. Anything else means: show the picker.
+pub fn restore_id(restore_data: &Value) -> Option<String> {
+    let Value::Struct(fields) = restore_data else {
+        return None;
+    };
+
+    let [
+        Value::String(vendor),
+        Value::U32(version),
+        Value::Variant(data),
+    ] = &fields[..]
+    else {
+        return None;
+    };
+
+    if vendor != VENDOR || *version != VERSION {
+        return None;
+    }
+
+    let hints = data.as_dict_sv().ok()?;
+
+    let Some(Value::String(id)) = hints.get("grant") else {
+        return None;
+    };
+
+    valid_id(id).then(|| id.clone())
+}

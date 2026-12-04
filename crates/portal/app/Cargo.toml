@@ -1,0 +1,18 @@
+[package]
+name = "wm-portal"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "wm-portal"
+path = "src/main.rs"
+
+[dependencies]
+shared-dbus = { path = "../../shared/dbus" }
+wm-sys = { path = "../../wm/sys" }
+wayland-client = "0.31"
+wayland-backend = "0.3"
+wayland-scanner = "0.31"

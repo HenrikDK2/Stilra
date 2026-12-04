@@ -121,6 +121,25 @@ focus.rs       per-workspace focus, slots, stack and fullscreen; focus/navigatio
 floating.rs    preferred geometry, size constraints and drag anchors
 ```
 
+## `portal/app/src`
+
+```
+main.rs        `wm-portal [--ensure]`
+portal.rs      epoll loop, bus name, caller routing; portal/events.rs handles wm requests and seam completions
+bus.rs         session bus connection with reply bookkeeping
+frontend.rs    caller check: unique owner of org.freedesktop.portal.Desktop
+screencast.rs  impl ScreenCast v6 with Request and Session objects; screencast/ holds session state and Start completion
+screenshot.rs  impl Screenshot v3 (stub until S14)
+grants.rs      grant ids and restore_data; grants/ owns the grants file and source/option syntax
+revoke.rs      PermissionStore cleanup after Revoke or Forget
+environment.rs session environment push and frontend restart
+scope.rs       app scope unit names and StartTransientUnit
+wm.rs          wm_share_v1 control: ready, scopes, grant mirror, revoke, config
+ensure.rs      `--ensure` activation helper over wm_share_launcher_v1
+picker.rs      seam to the picker UI (S11); streams.rs seam to PipeWire streams (S10)
+protocol.rs    client bindings for the share protocols
+```
+
 ## Where a feature goes
 
 | Feature | Location |
