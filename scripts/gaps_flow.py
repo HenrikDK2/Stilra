@@ -74,10 +74,8 @@ def run(session, line, bg, focus, dim):
                 rects.append((9, 122, 81, 231, 31))
             check(s, rects)
         path = s.path / "config/wm/config"
-        path.write_text(gaps.replace("7", "9999999999999999").replace("9\n", "9999\n"))
+        path.write_text("gaps {\n inner = 9999999999999999\n outer = 9999\n}\n")
         line(s.wm.stderr, b"^config ok$")
-        # Four windows retain one content pixel inside each two-pixel border.
-        frame = s.pixels()
-        for color in range(31, 35):
-            assert bytes([color])*3 in frame
+        check(s, [(155, 112, 160, 128, 34), (160, 112, 165, 117, 33),
+                  (160, 117, 165, 122, 32), (160, 122, 165, 128, 31)])
         s.finish()
