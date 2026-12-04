@@ -18,7 +18,10 @@ impl Block<'_> {
         let combo = combo(key, modifier)
             .map_err(|diagnostic| errors.push(diagnostic))
             .ok();
-        let action = binding_action(value);
+        let action = match spawn_command(value.text) {
+            Some(command) => spawn_action(value, command, &mut config.keys),
+            None => binding_action(value),
+        };
 
         if let Some(combo) = combo
             && !self.seen_keys.insert(combo)
@@ -36,6 +39,27 @@ impl Block<'_> {
             }
             Err(diagnostic) => errors.push(diagnostic),
         }
+    }
+}
+
+/// Returns the command line of a `spawn <command>` value.
+fn spawn_command(text: &str) -> Option<&str> {
+    let rest = text.strip_prefix("spawn")?;
+    let ends_word = rest.is_empty() || rest.starts_with(char::is_whitespace);
+
+    ends_word.then(|| rest.trim())
+}
+
+/// Checks a spawn command line and returns the action running it.
+fn spawn_action(
+    value: Word,
+    command: &str,
+    keys: &mut crate::config::Keys,
+) -> Result<Option<Action>, Diagnostic> {
+    match command_words(command) {
+        Ok(words) if !words.is_empty() => Ok(Some(Action::Spawn(keys.spawn_index(command)))),
+        Ok(_) => Err(value.error(SPAWN_COMMAND, COMMAND_EXPECTED)),
+        Err(message) => Err(value.error(message, COMMAND_EXPECTED)),
     }
 }
 

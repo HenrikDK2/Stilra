@@ -24,6 +24,8 @@ pub const DEFAULT_CONFIG: &str = concat!(
 const DEFAULT_LAYOUTS: &str = include_str!("config/default-layouts.conf");
 const DEFAULT_TERMINAL: &str = "foot";
 const DEFAULT_LAUNCHER: &str = "lookapp";
+/// Command of the default `Mod+E` binding, at `keymap::FILES_COMMAND`.
+const DEFAULT_FILES: &str = "files";
 
 /// A shortcut passed to apps matching `pattern`.
 /// `exclusive` marks entries from `exclusive-keys`; `global-keys` entries are shared.
@@ -41,17 +43,41 @@ impl PassRule {
 }
 
 /// Key bindings: configured changes to the default keymap and app pass rules.
-#[derive(Default)]
 pub struct Keys {
     /// Bindings that differ from `keymap::lookup`; `None` removes a default binding.
     overrides: BTreeMap<Combo, Option<Action>>,
+    /// Command lines of `spawn` actions, indexed by `Action::Spawn`; no duplicates.
+    /// The default `files` command is always first.
+    pub commands: Vec<String>,
     pub pass: Vec<PassRule>,
     /// `pass` indexed by combo, sorted for binary search; `true` marks exclusive.
     /// An exclusive rule wins over a shared rule for the same combo.
     pass_modes: Vec<(Combo, bool)>,
 }
 
+impl Default for Keys {
+    fn default() -> Self {
+        Self {
+            overrides: BTreeMap::new(),
+            commands: vec![DEFAULT_FILES.into()],
+            pass: Vec::new(),
+            pass_modes: Vec::new(),
+        }
+    }
+}
+
 impl Keys {
+    /// Returns the `Action::Spawn` index of `command`, adding it when new.
+    fn spawn_index(&mut self, command: &str) -> usize {
+        if let Some(index) = self.commands.iter().position(|known| known == command) {
+            return index;
+        }
+
+        self.commands.push(command.into());
+
+        self.commands.len() - 1
+    }
+
     pub fn pass_mode(&self, combo: Combo) -> Option<bool> {
         self.pass_modes
             .binary_search_by_key(&combo, |&(key, _)| key)

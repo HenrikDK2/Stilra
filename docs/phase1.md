@@ -71,7 +71,8 @@ Top level:
 - Windows in a column stack vertically, equally split. Each workspace remembers its layout.
 
 `keybinds`:
-- `<combo> = <action>`. Actions: `terminal`, `launcher`, `focus|move left|right|up|down`, `fullscreen`, `float`, `layout next|prev`, `workspace|send 1..10`, `close`, `exit`, `share switch|private|stop`, `screenshot`, `none`.
+- `<combo> = <action>`. Actions: `terminal`, `launcher`, `spawn <command>`, `focus|move left|right|up|down`, `fullscreen`, `float`, `layout next|prev`, `workspace|send 1..10`, `close`, `exit`, `share switch|private|stop`, `screenshot`, `none`.
+- `spawn <command>`: runs the rest of the line as a command with flags, quoted like `start`; no shell. The program is looked up in `PATH` at config load; missing: notice as for `terminal`. Each press starts a new process.
 - Combo: modifiers `Mod`, `Super`, `Alt`, `Ctrl`, `Shift` joined by `+`, then a US key name (including `Print`) or `code<N>` (evdev). `Mod` follows `--mod`.
 
 `app`:
@@ -139,6 +140,7 @@ Tooling:
 | --- | --- |
 | Mod+Return | terminal (`foot`; `--terminal`, `WM_TERMINAL`) |
 | Mod+Space | launcher (`lookapp`; `--launcher`, `WM_LAUNCHER`, e.g. `wofi --show drun`) |
+| Mod+E | spawn files (see Files) |
 | Mod+Arrow | focus in direction |
 | Mod+Shift+Arrow | move window in direction |
 | Mod+F | toggle fullscreen |

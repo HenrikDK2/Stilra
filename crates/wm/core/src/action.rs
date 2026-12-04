@@ -14,14 +14,21 @@ pub enum Direction {
 pub enum Action {
     Terminal,
     Launcher,
+    /// Runs the command line at this index of `Keys::commands`.
+    Spawn(usize),
     PanelClock,
     PanelStatus,
-    WorkspaceMode { workspace: usize, floating: bool },
+    WorkspaceMode {
+        workspace: usize,
+        floating: bool,
+    },
     Focus(Direction),
     Swap(Direction),
     Float,
     Fullscreen,
-    CycleLayout { forward: bool },
+    CycleLayout {
+        forward: bool,
+    },
     Workspace(usize),
     Send(usize),
     Close,
@@ -37,6 +44,7 @@ impl Action {
             Self::PanelStatus => "panel status",
             Self::WorkspaceMode { .. } => "workspace_mode",
             Self::Launcher => "launcher",
+            Self::Spawn(_) => "spawn",
             Self::Focus(_) => "focus",
             Self::Swap(_) => "swap",
             Self::CycleLayout { forward: true } => "layout_next",

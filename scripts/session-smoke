@@ -151,6 +151,7 @@ if __name__ == "__main__":
             "layer-zones": panel_flow.zones,
             "panel-config": panel_config,
             "files-config": files_flow.files_config,
+            "spawn": files_flow.spawn,
             "wallpaper": lambda: wallpaper_flow.wallpaper(session, BIN / "wallpaper", line),
             "wallpaper-config": lambda: wallpaper_flow.configured(session, BIN / "wm", line),
             "wallpaper-formats": lambda: wallpaper_flow.formats(session, BIN / "wallpaper", line),

@@ -8,6 +8,9 @@ pub const CTRL: u32 = 4;
 pub const ALT: u32 = 8;
 pub const SUPER: u32 = 64;
 
+/// Index of the built-in `files` command in `Keys::commands`.
+pub const FILES_COMMAND: usize = 0;
+
 // Linux evdev key codes (`linux/input-event-codes.h`).
 const KEY_1: u32 = 2;
 const KEY_0: u32 = 11;
@@ -70,6 +73,7 @@ pub fn lookup(binding_mod: u32, modifiers: u32, key: u32) -> Option<Action> {
         (false, KEY_T) => Some(Float),
         (false, KEY_F) => Some(Fullscreen),
         (false, KEY_D) => Some(Close),
+        (false, KEY_E) => Some(Spawn(FILES_COMMAND)),
         (true, KEY_E) => Some(Exit),
         _ => None,
     }

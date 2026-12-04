@@ -84,6 +84,7 @@ pub fn saved(
                 let panel = c.panel;
                 let (term, launch) = commands(&c);
                 s.programs.configure(&term, &launch, name);
+                s.programs.configure_spawns(&c.keys.commands);
                 s.notice.configure(term, launch, path);
                 s.reload(c);
                 s.show_errors(&[])?;
