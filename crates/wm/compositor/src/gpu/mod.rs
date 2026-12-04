@@ -43,6 +43,7 @@ impl Renderer {
         if surface.image_w <= 0 || surface.image_h <= 0 || surface.damage.is_empty() {
             return;
         }
+
         let size = (surface.image_w, surface.image_h);
         let entry = self
             .damage
@@ -51,6 +52,7 @@ impl Renderer {
         if entry.0 != size {
             *entry = (size, Damage::new(size.0, size.1));
         }
+
         for r in surface.damage.iter() {
             entry.1.add(r);
         }
@@ -64,12 +66,15 @@ impl Renderer {
                 .iter()
                 .any(|surf| surf.id == id && surf.mapped)
         };
+
         uploads.retain(mapped);
         self.damage.retain(|id, _| mapped(*id));
+
         for surf in &state.surfaces {
             if surf.rect.is_none() || surf.image_w <= 0 || surf.image_h <= 0 {
                 continue;
             }
+
             let bounds = Rect::new(0, 0, surf.image_w, surf.image_h);
             let fresh = uploads.texture(
                 surf.id,
@@ -77,22 +82,27 @@ impl Renderer {
                 surf.image_h as u32,
                 surf.alpha && !(state.effects_enabled && surf.force_opaque),
             )?;
+
             if fresh {
                 uploads.write(surf.id, scene::area(bounds), &surf.pixels, &surf.solid_rows)?;
             } else if let Some((_, damage)) = self.damage.get(&surf.id) {
                 for r in damage.iter() {
                     let r = r.clip(bounds);
+
                     if scene::visible(r) {
                         uploads.write(surf.id, scene::area(r), &surf.pixels, &surf.solid_rows)?;
                     }
                 }
             }
+
             if let Some((_, damage)) = self.damage.get_mut(&surf.id) {
                 damage.clear();
             }
         }
+
         let mut paint = uploads.paint();
         scene::paint(state, &mut paint)?;
+
         paint.submit()
     }
 }
@@ -111,6 +121,7 @@ impl State {
             self.seq += 1;
             self.trace.push(Event::Number("frame", self.seq));
         }
+
         Ok(())
     }
 
@@ -119,16 +130,19 @@ impl State {
             crate::backend::headless::compose(self, measure);
             return Ok(());
         };
+
         if gpu.pending.is_none() && !self.dirty.is_empty() {
             // Held client buffers have no texture contents until restored. A
             // direct frame skips composition on the software path; returning
             // to Vulkan repaints the whole target through the mode switch.
             self.prepare_present();
             let software = self.presented.is_some() || scene::software(self);
+
             if gpu.software != software {
                 self.dirty.add(self.bounds());
                 gpu.software = software;
             }
+
             if software {
                 crate::backend::headless::compose(self, measure);
             } else {
@@ -139,6 +153,7 @@ impl State {
                 self.dma_release.submit();
                 gpu.pending = Some(fd);
                 self.dirty.clear();
+
                 if let Some(start) = start {
                     self.trace.push(Event::Number(
                         "compose-ns",
@@ -147,11 +162,14 @@ impl State {
                 }
             }
         }
+
         if gpu.pending.is_none() && self.dma_release.pending() {
             self.dma_release.submit();
             self.finish_dma_release();
         }
+
         self.gpu = Some(gpu);
+
         Ok(())
     }
 
@@ -171,5 +189,6 @@ pub fn initial_frame(state: &mut State, poll: &Poll) -> Result<()> {
         state.prepare_present();
         state.compose();
     }
+
     Ok(())
 }

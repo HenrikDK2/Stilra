@@ -41,6 +41,7 @@ impl Buffer {
         let stride = image_width * 4;
         let src = self.offset + y * self.stride + x;
         let dst = y * stride + x;
+
         if !self.alpha || (!new_image && solid_rows[y..y + rows].iter().all(Option::is_none)) {
             if !self
                 .map
@@ -48,6 +49,7 @@ impl Buffer {
             {
                 return false;
             }
+
             if self.alpha && width == stride {
                 for (row, solid) in pixels[dst..dst + rows * width]
                     .chunks_exact(width)
@@ -56,12 +58,16 @@ impl Buffer {
                     *solid = solid_color(row);
                 }
             }
+
             return true;
         }
+
         let batch = scratch.len() / width;
+
         for first in (0..rows).step_by(batch) {
             let count = batch.min(rows - first);
             let block = &mut scratch[..count * width];
+
             if !self.map.copy_rows(
                 src + first * self.stride,
                 self.stride,
@@ -72,24 +78,30 @@ impl Buffer {
             ) {
                 return false;
             }
+
             for (i, row) in block.chunks_exact(width).enumerate() {
                 let index = y + first + i;
                 let solid = &mut solid_rows[index];
+
                 if let Some(color) = solid_color(row)
                     && (width == stride || *solid == Some(color))
                 {
                     *solid = Some(color);
                     continue;
                 }
+
                 let dest = &mut pixels[index * stride..(index + 1) * stride];
+
                 if let Some(old) = solid.take()
                     && width < stride
                 {
                     dest.as_chunks_mut::<4>().0.fill(old);
                 }
+
                 dest[x..x + width].copy_from_slice(row);
             }
         }
+
         true
     }
 }
@@ -115,11 +127,13 @@ impl Buffer {
         let src = self.offset + damage.y as usize * self.stride + damage.x as usize * 4;
         let cache_start = damage.y as usize * stride + damage.x as usize * 4;
         let shadow = &mut shadow[cache_start..];
+
         if hit.w == 0 || hit.h == 0 {
             return self
                 .map
                 .copy_rows(src, self.stride, shadow, stride, width, damage.h as usize);
         }
+
         let output_stride = output_width as usize * 4;
         let dst = (image.buffer.y + hit.y) as usize * output_stride
             + (image.buffer.x + hit.x) as usize * 4;
@@ -133,9 +147,11 @@ impl Buffer {
             .map(|(i, cache)| {
                 let y = damage.y + i as i32;
                 let cache = &mut cache[..width];
+
                 if y < hit.y || y >= hit.y + hit.h {
                     return [cache, &mut [], &mut []];
                 }
+
                 let (left, rest) = cache.split_at_mut(prefix);
                 [
                     left,
@@ -166,10 +182,12 @@ global!(wl_shm::WlShm, |_s, obj| {
 requests!(wl_shm::WlShm, (), |_s, obj, req, _ud, init| {
     if let wl_shm::Request::CreatePool { id, fd, size } = req {
         let fd = Arc::new(File::from(fd));
+
         if size <= 0 {
             init.post_error(id, wl_shm::Error::InvalidFd, "invalid pool size");
             return;
         }
+
         match Mapping::new(&fd, size as usize) {
             Ok(map) => {
                 init.init(
@@ -186,6 +204,7 @@ requests!(wl_shm::WlShm, (), |_s, obj, req, _ud, init| {
             }
         }
     }
+
     let _ = obj;
 });
 requests!(
@@ -193,12 +212,14 @@ requests!(
     Mutex<Pool>,
     |_s, obj, req, ud, init| {
         let mut p = ud.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+
         match req {
             wl_shm_pool::Request::Resize { size } => {
                 if size <= 0 || size as usize <= p.len {
                     obj.post_error(wl_shm::Error::InvalidFd, "invalid pool resize");
                     return;
                 }
+
                 if let Ok(map) = Mapping::new(&p.fd, size as usize) {
                     p.map = Arc::new(map);
                     p.len = size as usize
@@ -226,6 +247,7 @@ requests!(
                     init.post_error(id, wl_shm::Error::InvalidFormat, "unsupported format");
                     return;
                 }
+
                 if offset < 0
                     || width <= 0
                     || height <= 0
@@ -238,6 +260,7 @@ requests!(
                     init.post_error(id, wl_shm::Error::InvalidStride, "invalid buffer bounds");
                     return;
                 }
+
                 init.init(
                     id,
                     Buffer {

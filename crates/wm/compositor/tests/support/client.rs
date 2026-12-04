@@ -67,15 +67,19 @@ mod subsurface_client;
 )]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mode = std::env::args().nth(1).unwrap();
+
     if mode.starts_with("foreign-") {
         return foreign_client::run(&mode);
     }
+
     if mode == "panel" {
         return panel_client::run();
     }
+
     if mode.starts_with("color-") {
         return color_client::run(&mode);
     }
+
     let color: u8 = mode.parse()?;
     let conn = Connection::connect_to_env()?;
     let (g, mut queue) = registry_queue_init::<Client>(&conn)?;
@@ -110,36 +114,46 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     effect_client::region(&comp, &surface, q);
     let mut role = None;
     let mut layer = None;
+
     if color == 255 || effect_client::patch_mode() {
         layer = Some(effect_client::setup_layer(&g, &surface, q)?);
     } else {
         let base = g.bind::<xdg_wm_base::XdgWmBase, _, _>(q, 1..=1, ())?;
         let xdg = base.get_xdg_surface(&surface, q, ());
         let top = xdg.get_toplevel(q, ());
+
         if let Some(app_id) = std::env::args().nth(3) {
             if std::env::args().nth(2).as_deref() == Some("--app-id") {
                 eprintln!("app {} {app_id}", std::process::id());
             }
+
             top.set_app_id(app_id);
         }
+
         if small {
             top.set_min_size(40, 30);
             top.set_max_size(120, 90);
+
             if std::env::args().nth(2).as_deref() == Some("fixed") {
                 top.set_min_size(80, 60);
                 top.set_max_size(80, 60);
             }
         }
+
         if std::env::args().nth(2).as_deref() == Some("fullscreen-initial") {
             let output = g.bind::<wl_output::WlOutput, _, _>(q, 1..=1, ())?;
             top.set_fullscreen(Some(&output));
         }
+
         role = Some((base, xdg, top));
     }
+
     surface.frame(q, ());
+
     if std::env::args().nth(2).as_deref() != Some("pointer") {
         surface.commit();
     }
+
     let title = role
         .as_ref()
         .filter(|_| std::env::args().nth(2).as_deref() == Some("title"))
@@ -167,16 +181,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         done: false,
         presentation_tag: 0,
     };
+
     if std::env::args().nth(2).as_deref() == Some("pointer") {
         client_events::point(&g, q, &mut queue, &mut s)?;
         return Ok(());
     }
+
     if std::env::args().nth(2).as_deref() == Some("presentation") {
         return presentation_client::run(&g, &mut queue, &mut s, role.unwrap());
     }
+
     while !s.done {
         queue.blocking_dispatch(&mut s)?;
     }
+
     if let Some(mode) = std::env::args().nth(2).filter(|m| m.starts_with("dma-")) {
         return dmabuf_client::exercise(
             &mode,
@@ -187,9 +205,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             role.as_ref().map(|(_, _, top)| top),
         );
     }
+
     if effect_client::patch_mode() {
         return effect_client::patches(&mut s, &mut queue, &file, &pool);
     }
+
     if std::env::args().nth(2).as_deref() == Some("dialog") {
         let (base, _, parent) = role.as_ref().unwrap();
         let child = comp.create_surface(q, ());
@@ -200,13 +220,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         s.dialog = Some((child.clone(), buf, xdg));
         child.commit();
         s.done = false;
+
         while !s.done {
             queue.blocking_dispatch(&mut s)?;
         }
     }
+
     if std::env::args().nth(2).as_deref() == Some("paste") {
         s.paste(&conn)?;
     }
+
     if std::env::args().nth(2).as_deref() == Some("popup") {
         let base = g.bind::<xdg_wm_base::XdgWmBase, _, _>(q, 1..=1, ())?;
         let parent = role.as_ref().map(|(_, xdg, _)| xdg);
@@ -218,9 +241,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let child = comp.create_surface(q, ());
         let xdg = base.get_xdg_surface(&child, q, ());
         let popup = xdg.get_popup(parent, &pos, q, ());
+
         if let Some(layer) = layer {
             layer.get_popup(&popup);
         }
+
         popup.grab(&seat, s.serial);
         let mut tile = effect_client::shm_file()?;
         tile.write_all(&[200; 256])?;
@@ -229,18 +254,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         child.commit();
         s.popup = Some((xdg, child, buf));
         s.done = false;
+
         while !s.done {
             queue.blocking_dispatch(&mut s)?;
         }
+
         popup.destroy();
         s.done = false;
+
         while !s.done {
             queue.blocking_dispatch(&mut s)?;
         }
     }
+
     if std::env::args().nth(2).as_deref() == Some("sub") {
         subsurface_client::exercise(&g, &mut queue, &mut s, &comp, &shm)?;
     }
+
     if std::env::args().nth(2).as_deref() == Some("reopen") {
         let (base, xdg, top) = role.ok_or("expected toplevel")?;
         top.destroy();
@@ -249,9 +279,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         base.get_xdg_surface(&s.surface, q, ()).get_toplevel(q, ());
         s.surface.commit();
         s.done = false;
+
         while !s.done {
             queue.blocking_dispatch(&mut s)?;
         }
     }
+
     Ok(())
 }

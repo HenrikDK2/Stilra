@@ -49,6 +49,7 @@ requests!(wl_surface::WlSurface, (), |s, obj, req, _ud, init| {
     let Some(surf) = s.surface_mut(obj) else {
         return;
     };
+
     match req {
         SetOpaqueRegion { region } => {
             let mut region = region

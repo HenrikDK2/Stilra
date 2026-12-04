@@ -18,23 +18,30 @@ def png(kind, depth, interlace):
     passes = [(0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8), (2, 0, 4, 4),
               (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2)] if interlace else [(0, 0, 1, 1)]
     raw = bytearray()
+
     for x, y, dx, dy in passes:
         cols = len(range(x, w, dx))
+
         if cols:
             for sy in range(y, h, dy):
                 raw.append(0)
                 bits = []
+
                 for sx in range(x, w, dx):
                     for ch in range(channels):
                         level = (sx + sy + ch + (sx >> (ch % 3))) % 2
                         value = level * (1 if kind == 3 else (1 << depth) - 1)
                         bits.extend((value >> n) & 1 for n in reversed(range(depth)))
+
                 bits.extend([0] * (-len(bits) % 8))
                 raw.extend(sum(bits[i+j] << (7-j) for j in range(8)) for i in range(0,len(bits),8))
+
     hdr = struct.pack(">IIBBBBB", w, h, depth, kind, 0, 0, interlace)
     palette = chunk(b"PLTE", bytes.fromhex("ff8800ccaa22")) if kind == 3 else b""
+
     if kind in (0, 2, 3):
         palette += chunk(b"tRNS", {0: bytes(2), 2: bytes(6), 3: bytes([255,0])}[kind])
+
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", hdr) + palette + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
 
 
@@ -45,9 +52,11 @@ def launch(s, binary, line, *args):
     def stop():
         if p.poll() is None:
             p.kill()
+
         p.wait()
     s.stack.callback(stop)
     line(p.stderr, rb"wl_surface.*\.enter")
+
     return p
 
 
@@ -64,6 +73,7 @@ def configured(session, wm, line):
         (Path(home) / "pic.ppm").write_bytes(b"P6 1 1 255 " + bytes.fromhex("ff8800"))
         layout = "layout center {\n columns = 1 2 1\n fill = middle\n empty = keep\n}\n"
         block = "wallpaper {\n path = ~/pic.ppm\n mode = fill\n color = #010203 # RGB\n}\n"
+
         with session(config=layout+block, env={"HOME":home, "WAYLAND_DEBUG":"client"}) as s:
             s.env.pop("WAYLAND_DEBUG")
             path = Path(s.env["XDG_CONFIG_HOME"]) / "wm/config"
@@ -89,9 +99,11 @@ def configured(session, wm, line):
             s.pixels((159,119,bytes.fromhex("ff8800")), (160,120,bytes.fromhex("010203")))
             save(layout)
             assert child() == []
+
             # A child can leave a partial debug line on the shared stderr pipe.
             with open(f"/proc/{s.wm.pid}/fd/2", "wb", buffering=0) as stderr:
                 stderr.write(b"[wallpaper]")
+
             save(layout)
             save(layout+block)
             line(s.wm.stderr, rb"wl_surface.*\.enter")
@@ -119,30 +131,39 @@ def wallpaper(session, binary, line):
             "stretch": [(0, 0, red), (319, 239, blue)],
             "solid": [(0, 0, bg), (319, 239, bg)],
         }
+
         for mode, points in samples.items():
             p = launch(s, binary, line, "-i", image, "-m", mode, "-c", "#010203")
             s.pixels(*points)
+
             if mode == "solid":
                 s.client(40)
                 s.pixels((0, 0, bg), (160, 120, 40))
                 line(p.stderr, rb"wl_buffer.*\.release")
                 s.send("Super+2")
                 s.pixels((160, 120, bg))
+
             retire(p)
+
         twins = s.path / "twins"
         twins.mkdir()
+
         for name in ("a.pgm", "b.pgm"):
             (twins / name).write_bytes(b"P5 1 1 255 " + bytes([90]))
+
         p = launch(s, binary, line, "-i", twins, "--interval", "1ms",
                    "--duration", "1ms", "--transition", "slide")
         line(p.stderr, rb"wl_surface.*\.frame\(")
         line(p.stderr, rb"wl_buffer.*release")
+
         for event in p.stderr:
             assert b".damage_buffer(" not in event, event
+
             if b"wl_buffer" in event and b"release" in event:
                 break
         else:
             raise AssertionError("wallpaper exited during slide")
+
         s.pixels((0,0,90))
         retire(p)
         scoped = ["-m","solid","-c","#ffffff","-o","WM-1","-c","#123456","-o","missing","-c","#00ff00"]
@@ -163,6 +184,7 @@ PNG_HASH = {0: '759d750a4eb096f1118f9538831c343c21086dd1be718a914c2b65183370a667
 def formats(session, binary, line):
     with session() as s:
         f = s.path / "test.png"
+
         for kind, depths in [(0, [1, 2, 4, 8, 16]), (2, [8, 16]), (3, [1, 2, 4, 8]), (4, [8, 16]), (6, [8, 16])]:
             for depth in depths:
                 for interlace in (0, 1):
@@ -172,7 +194,9 @@ def formats(session, binary, line):
                     raster = b"".join(data[(320*y+155)*3:(320*y+164)*3] for y in range(116,123))
                     assert hashlib.sha256(raster).hexdigest() == PNG_HASH[kind], (kind, depth, interlace)
                     retire(p)
+
         fixtures = Path(__file__).resolve().parents[1] / "crates/wallpaper/app/tests/images"
+
         for f in sorted(fixtures.glob("*.jpg")):
             p = launch(s, binary, line, "-i", f, "-m", "center")
             data = s.pixels()
@@ -186,6 +210,7 @@ def formats(session, binary, line):
             }[f.stem.split("-")[0]]
             assert hashlib.sha256(b"P6\n33 17\n255\n"+raster).hexdigest() == expected, f
             retire(p)
+
         # Insert a little-endian EXIF IFD with orientation 6 (90 degrees clockwise).
         original = (fixtures / "gray.jpg").read_bytes()
         exif = b"Exif\0\0II" + struct.pack("<HIHHHII",42,8,1,274,3,1,6) + bytes(4)
@@ -206,19 +231,25 @@ def formats(session, binary, line):
                                  idat(data[:-6]),idat(data[:-1]+bytes([data[-1]^1])),
                                  original[:10],original[:-2],b"P6 99999999 99999999 255 ", b"P5 2 2 255 X"]):
             (broken / f"{i}.png").write_bytes(bad)
+
         (broken / "z.pgm").write_bytes(b"P2 1 1 1 1")
         proc = sp.Popen([binary,"-i",broken,"--order","sorted"],env=dict(s.env,WAYLAND_DEBUG="1"),stderr=sp.PIPE)
+
         try:
             errors = []
+
             for event in proc.stderr:
                 if event.startswith(b"wallpaper:"):
                     errors.append(event)
+
                 if b"wl_surface" in event and b".enter" in event:
                     break
+
             assert len(errors)==9 and len(set(errors))==9, errors
             s.pixels((0,0,255))
         finally:
             retire(proc)
+
         s.finish()
 
 
@@ -236,19 +267,26 @@ def slideshow(session, binary, line, effect):
         partial_damage = False
         animated = False
         requested_frame = False
+
         for event in p.stderr:
             if b".damage_buffer(" in event:
                 damage = event.split(b".damage_buffer(")[1].split(b")")[0].split(b",")
                 partial_damage |= 0 < int(damage[2]) < 320
+
             if b"wl_surface" in event and b".frame(" in event:
                 requested_frame = True
+
             if b"wl_buffer" not in event or b"release" not in event:
                 continue
+
             data = s.pixels()
+
             if not requested_frame:
                 assert data == bytes([255]) * len(data)
                 break
+
             requested_frame = False
+
             if effect == "fade":
                 animated |= 0 < data[0] < 255
             elif effect == "slide":
@@ -257,8 +295,11 @@ def slideshow(session, binary, line, effect):
                 animated |= data[0] == 255 and data[319*3] == 0
         else:
             raise AssertionError("slideshow exited")
+
         assert animated == (effect != "none"), effect
+
         if effect in ("slide","wipe"):
             assert partial_damage, effect
+
         retire(p)
         s.finish()

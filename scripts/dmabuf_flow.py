@@ -12,7 +12,9 @@ from flow_session import HELPER, line, session
 def available():
     if os.access("/dev/udmabuf", os.R_OK | os.W_OK):
         return True
+
     print("SKIP dma-buf import: /dev/udmabuf unavailable", flush=True)
+
     return False
 
 
@@ -20,6 +22,7 @@ def feedback(s):
     p = s.process([HELPER, "95", "dma-feedback"], stderr=sp.PIPE)
     events = p.communicate()[1].splitlines()
     assert p.returncode == 0, events
+
     for event in (b"table", b"main", b"target", b"formats", b"tranche", b"done"):
         assert events.count(event) == 2, events
 
@@ -33,6 +36,7 @@ def dmabuf_feedback():
 def dmabuf_errors():
     if not available():
         return
+
     with session() as s:
         for case in (
             "index",
@@ -50,6 +54,7 @@ def dmabuf_errors():
             p = s.process([HELPER, "95", f"dma-{case}"], stderr=sp.PIPE)
             events = p.communicate()[1]
             assert p.returncode == 0, (case, events)
+
         s.finish()
 
 
@@ -57,17 +62,21 @@ def pixels(s, fence=None, signal=None):
     mode = "dma-fence" if fence is not None else "dma-pixels"
     p = s.process([HELPER, "95", mode], stdin=sp.PIPE, stdout=fence, stderr=sp.PIPE)
     line(p.stderr, b"dma commit")
+
     if signal:
         # A registry bind and two feedback sequences finish behind the held fence.
         feedback(s)
         s.pixels((16, 16, 95))
         signal()
+
     line(p.stderr, b"dma frame")
     frame = s.pixels()
+
     for y in range(236):
         start = ((y + 2) * 320 + 2) * 3
         expected = b"".join(bytes((95, y, (320 * y + x) % 256)) for x in range(316))
         assert frame[start : start + len(expected)] == expected, y
+
     p.stdin.write(b"r")
     p.stdin.flush()
     line(p.stderr, b"buffer released")
@@ -92,6 +101,7 @@ def dmabuf_pixels():
 def dmabuf_disconnect():
     if not available():
         return
+
     with session() as s:
         observer = s.client(61)
         client = s.process([HELPER, "95", "dma-disconnect"], stdin=sp.PIPE, stderr=sp.PIPE)
@@ -115,6 +125,7 @@ def dmabuf_disconnect():
 def dmabuf_fence():
     if not available():
         return
+
     path = next(
         (
             p
@@ -123,13 +134,16 @@ def dmabuf_fence():
         ),
         None,
     )
+
     if path is None:
         print("SKIP unsignaled sync_file: sw_sync unavailable", flush=True)
         return
+
     with path.open("r+b", buffering=0) as timeline, session() as s:
         request = bytearray(struct.pack("I32si", 1, b"wm-flow", -1))
         fcntl.ioctl(timeline, 0xC0285700, request)
         fd = struct.unpack_from("i", request, 36)[0]
+
         try:
             pixels(s, fd, lambda: fcntl.ioctl(timeline, 0x40045701, struct.pack("I", 1)))
         finally:

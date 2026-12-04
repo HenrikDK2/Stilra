@@ -25,6 +25,7 @@ impl Session<'_> {
         if token == 6 {
             for e in self.plan.card.read_events(&mut [0; 4096])? {
                 let e = e?;
+
                 if self.pending == Some(e.user_data) {
                     self.pending = None;
                     s.finish_dma_release();
@@ -36,6 +37,7 @@ impl Session<'_> {
                         s.trace.push(Event::Number("present", e.user_data));
                         s.trace.push(Event::Number("present_kernel_ns", ns));
                     }
+
                     let frame = crate::handlers::presentation::Frame::kms(
                         ns,
                         e.sequence,
@@ -47,10 +49,12 @@ impl Session<'_> {
                         },
                         e.page_flip,
                     );
+
                     for f in &mut s.surfaces {
                         frame.complete(f, &s.outputs, &mut s.trace);
                         let n = std::mem::take(&mut f.submitted_callbacks);
                         f.committed_callbacks -= n;
+
                         for cb in f.callbacks.drain(..n) {
                             cb.done((ns / 1_000_000) as u32)
                         }
@@ -68,19 +72,24 @@ impl Session<'_> {
                     }
                 }
             }
+
             return Ok(());
         }
+
         if token == 7 {
             self.timer.consume()?;
             self.due = true;
             return Ok(());
         }
+
         let slot = (token - 16) as usize;
         let mut batch = [evdev::InputEvent::default(); 32];
+
         loop {
             let Some(d) = self.inputs.get_mut(slot).and_then(Option::as_mut) else {
                 return Ok(());
             };
+
             let count = match d.device.read_events(&mut batch) {
                 Err(e) if e.kind() == io::ErrorKind::WouldBlock => return Ok(()),
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
@@ -89,6 +98,7 @@ impl Session<'_> {
                     eprintln!("input disconnected: {result:?}");
                     self.release_pressed(slot, s);
                     self.inputs[slot] = None;
+
                     if !self
                         .inputs
                         .iter()
@@ -98,37 +108,47 @@ impl Session<'_> {
                         eprintln!("last keyboard disconnected; ending KMS session");
                         s.exit = true;
                     }
+
                     return Ok(());
                 }
             };
+
             for e in &batch[..count] {
                 let time = (wm_sys::time::monotonic_ns() / 1_000_000) as u32;
                 let down = e.value == 1;
                 let device = self.inputs[slot].as_mut().unwrap();
+
                 if device.dropped {
                     if (e.kind, e.code) == (0, 0) {
                         device.dropped = false;
                         self.release_pressed(slot, s);
                     }
+
                     continue;
                 }
+
                 match (e.kind, e.code) {
                     (0, 3) => device.dropped = true,
                     (1, code) if matches!(code, 0..=255 | 272..=279) && (down || e.value == 0) => {
                         let i = usize::from(code);
                         let pressed = &mut device.pressed[i];
+
                         if std::mem::replace(pressed, down) == down {
                             continue;
                         }
+
                         let count = &mut self.held[i];
+
                         if down {
                             *count += 1
                         } else {
                             *count -= 1
                         }
+
                         if *count != u32::from(down) {
                             continue;
                         }
+
                         if code >= 272 {
                             s.pointer_button(
                                 time,
@@ -141,15 +161,19 @@ impl Session<'_> {
                             );
                             continue;
                         }
+
                         let held = |left: usize, right: usize| {
                             self.held[left] != 0 || self.held[right] != 0
                         };
+
                         let ctrl_alt = held(29, 97) && held(56, 100);
+
                         let binding = if s.binding_mod == wm_core::keymap::ALT {
                             held(56, 100)
                         } else {
                             held(125, 126)
                         };
+
                         if down
                             && ((ctrl_alt && code == 14) || (code == 18 && binding && held(42, 54)))
                         {
@@ -158,21 +182,25 @@ impl Session<'_> {
                             s.exit = true;
                             return Ok(());
                         }
+
                         if matches!(code,59..=68|87..=88) {
                             let vt = if code <= 68 { code - 58 } else { code - 76 };
                             let bit = 1 << (vt - 1);
+
                             if down && ctrl_alt {
                                 s.trace.push(Event::Key(code.into(), true));
                                 self.vt_keys |= bit;
                                 self.tty.switch(vt)?;
                                 continue;
                             }
+
                             if !down && self.vt_keys & bit != 0 {
                                 s.trace.push(Event::Key(code.into(), false));
                                 self.vt_keys &= !bit;
                                 continue;
                             }
                         }
+
                         if down || s.pressed[i] {
                             s.key(time, code.into(), down)
                         }
@@ -180,6 +208,7 @@ impl Session<'_> {
                     (2, code @ 0..=1) => {
                         let (ox, oy) = s.host.position;
                         let delta = f64::from(e.value);
+
                         let (x, y) = if code == 0 {
                             ((ox + delta).clamp(0., f64::from(s.w - 1)), oy)
                         } else {
@@ -201,6 +230,7 @@ impl Session<'_> {
                                 },
                                 f64::from(e.value) * if code == 8 { -10.0 } else { 10.0 },
                             );
+
                             if p.version() >= 5 {
                                 p.frame()
                             }
@@ -214,6 +244,7 @@ impl Session<'_> {
 
     pub(super) fn release_pressed(&mut self, slot: usize, s: &mut State) {
         let time = (wm_sys::time::monotonic_ns() / 1_000_000) as u32;
+
         for (code, down) in self.inputs[slot]
             .as_mut()
             .unwrap()
@@ -224,20 +255,25 @@ impl Session<'_> {
             if !std::mem::take(down) {
                 continue;
             }
+
             self.held[code] -= 1;
+
             if self.held[code] != 0 {
                 continue;
             }
+
             match code {
                 272..=279 => s.pointer_button(time, code as u32, ButtonState::Released),
                 59..=68 => {
                     self.vt_keys &= !(1 << (code - 59));
+
                     if s.pressed[code] {
                         s.key(time, code as u32, false);
                     }
                 }
                 87..=88 => {
                     self.vt_keys &= !(1 << (code - 77));
+
                     if s.pressed[code] {
                         s.key(time, code as u32, false);
                     }

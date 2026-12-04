@@ -25,6 +25,7 @@ def output_color():
                 bg.stdin.write(b"0 0 320 240 0\n")
                 bg.stdin.flush()
                 line(bg.stderr, b"patch shown")
+
             bg.stdin.write(b"17 21 3 2 255\n")
             bg.stdin.flush()
             line(bg.stderr, b"patch shown")
@@ -35,9 +36,11 @@ def output_color():
             if hdr == "off":
                 check_held()
                 pixels = bytearray(320 * 240 * 3)
+
                 for y in (21, 22):
                     at = (320 * y + 17) * 3
                     pixels[at : at + 9] = bytes([255]) * 9
+
                 assert frame() == b"P6\n320 240\n255\n" + pixels
                 # Change released shm without damage, then cover and expose it.
                 fd = next(
@@ -45,6 +48,7 @@ def output_color():
                     for p in Path(f"/proc/{bg.pid}/fd").iterdir()
                     if f"/shm-{bg.pid} " in os.readlink(p)
                 )
+
                 with open(fd, "r+b", buffering=0) as backing:
                     cover = s.client(80, "fixed")
                     s.pixels((160, 120, 80))
@@ -52,12 +56,15 @@ def output_color():
                     cover.kill()
                     cover.wait()
                     assert frame() == b"P6\n320 240\n255\n" + pixels
+
                 # Re-enter the direct path, truncate, then import a row past EOF.
                 bg.stdin.write(b"0 0 320 240 0\n")
                 bg.stdin.flush()
                 line(bg.stderr, b"patch shown")
+
                 with open(fd, "r+b", buffering=0) as backing:
                     backing.truncate(0)
+
                 bg.stdin.write(b"recommit\n")
                 bg.stdin.flush()
                 line(bg.stderr, b"unreadable shm buffer")
@@ -73,6 +80,7 @@ def output_color():
             def check(white):
                 header, data = frame().split(b"\n1023\n", 1)
                 assert header == b"P6\n320 240" and len(data) == 320 * 240 * 6
+
                 for x, y, expected in ((17, 21, white), (19, 22, white), (20, 21, 0)):
                     rgb = struct.unpack_from(">3H", data, (320 * y + x) * 6)
                     assert all(abs(n - expected) <= (1 if expected else 0) for n in rgb), rgb
@@ -90,6 +98,7 @@ def output_color():
 
 def hdr_blur():
     config = "app tool {\n floating = yes\n opacity = 0%\n blur = 12\n}\n"
+
     for mode in ("uniform", "uniform-argb"):
         with session("--hdr", "off", config=config) as s:
             lower = s.process([HELPER, f"color-patch-{mode}"], stdin=sp.PIPE, stderr=sp.PIPE)
@@ -102,10 +111,12 @@ def hdr_blur():
             blurred = s.pixels((160, 100, white), (160, 140, 0))
             edge = blurred[at(120) : at(120) + 3]
             assert all(0 < c < limit for c, limit in zip(edge, white)), edge
+
             if mode == "uniform":
                 expected = blurred
             else:
                 assert blurred == expected
+
             assert any(row[0] == "blur-tiles" for row in s.finish())
 
 
@@ -113,9 +124,11 @@ def hdr_surfaces():
     for hdr, mode in (("on", "copy"), ("on", "direct"), ("off", "alpha"), ("on", "alpha")):
         peak = 600 if mode == "direct" else 1000
         config = f"output {{\n peak = {peak}\n}}\n"
+
         with session("--hdr", hdr, "--render-threads", "1", config=config) as s:
             client = s.process([HELPER, f"color-patch-{mode}"], stdin=sp.PIPE, stderr=sp.PIPE)
             line(client.stderr, b"patch shown")
+
             if mode == "copy":
                 data = dump_frame(s.fd, s.path / "frame").split(b"\n1023\n", 1)[1]
                 assert all(
@@ -137,6 +150,7 @@ def hdr_surfaces():
                     return struct.unpack_from(">3H", data, (320 * 10 + x) * 6)
 
                 assert rgb(10) == (594, 594, 594), rgb(10)
+
                 # One-third reference white over two-thirds of the desktop background.
                 for bg, mixed in zip(rgb(60), rgb(100)):
 
@@ -163,6 +177,7 @@ def hdr_surfaces():
                 assert data[at : at + 3] == bytes((21, 24, 30))
                 white, highlight = (data[(320 * 10 + x) * 3] for x in (10, 220))
                 assert 0 < white < highlight <= 255, (white, highlight)
+
             paths = [r[2] for r in s.finish() if r[0] == "hdr-surface"]
             assert paths == (
                 ["path=direct", "path=copy"]
@@ -173,18 +188,22 @@ def hdr_surfaces():
                 if hdr == "on"
                 else ["path=fallback"]
             ), paths
+
         if hdr == "on":
             with session("--hdr", hdr, "--render-threads", "8", config=config) as s:
                 client = s.process([HELPER, f"color-patch-{mode}"], stdin=sp.PIPE, stderr=sp.PIPE)
                 line(client.stderr, b"patch shown")
+
                 if mode == "copy":
                     s.send("Super+f")
+
                 assert serial == dump_frame(s.fd, s.path / "frame"), mode
                 s.finish()
 
 
 def pixel_pool():
     dumps = []
+
     for threads in ("1", "4"):
         with session("--hdr", "on", "--render-threads", threads) as s:
             bg = s.process([HELPER, "0", "patch"], stdin=sp.PIPE, stderr=sp.PIPE)
@@ -194,6 +213,7 @@ def pixel_pool():
             line(bg.stderr, b"patch shown")
             dumps.append(dump_frame(s.fd, s.path / "frame"))
             s.finish()
+
     assert dumps[0] == dumps[1]
 
 

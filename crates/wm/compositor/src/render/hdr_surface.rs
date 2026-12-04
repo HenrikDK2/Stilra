@@ -51,9 +51,11 @@ pub(crate) fn visibility(s: &mut State) {
 
 pub(crate) fn import(s: &mut State, index: usize) {
     let w = &s.surfaces[index];
+
     if w.hdr.is_none() && !w.ten_bit && w.color.is_none() {
         return;
     }
+
     let src = if w.xclient.is_some() {
         ColorDescription::default()
     } else {
@@ -74,33 +76,43 @@ fn finish(s: &mut Surface, src: ColorDescription, active: &mut bool) {
         s.hdr = None;
         return;
     }
+
     let full = Rect::new(0, 0, s.image_w, s.image_h);
+
     if !s.ten_bit && src == ColorDescription::default() {
         if s.hdr.take().is_some() {
             s.damage.add(full);
         }
+
         return;
     }
+
     let image = s.hdr.get_or_insert_with(|| {
         s.damage.add(full);
         Box::new(Image::new(src))
     });
+
     if image.source != src {
         if src == ColorDescription::default() {
             image.path.set(None);
         }
+
         image.source = src;
         image.fallback = None;
         *image.output.get_mut() = None;
         s.damage.add(full);
     }
+
     image.swap(&mut s.pixels, &mut s.solid_rows);
     let stride = s.image_w as usize;
+
     if s.pixels.len() != image.raw.len() {
         s.pixels = PixelStorage::new(image.raw.len());
         s.damage.add(full);
     }
+
     s.solid_rows.resize(image.raw_rows.len(), None);
+
     if src == ColorDescription::default() || image.path.get() == Some("fallback") {
         for area in s.damage.iter() {
             mirror(
@@ -116,6 +128,7 @@ fn finish(s: &mut Surface, src: ColorDescription, active: &mut bool) {
     } else if !s.damage.is_empty() {
         image.stale = true;
     }
+
     *active |= src != ColorDescription::default();
 }
 
@@ -142,8 +155,10 @@ fn mirror(
         ColorDescription::default(),
         ten_bit,
     );
+
     for y in r.y as usize..(r.y + r.h) as usize {
         let at = y * stride + r.x as usize;
+
         if let Some(color) = image.raw_rows.get(y).copied().flatten() {
             let mut out = [0];
             rows.argb8888(&[u32::from_le_bytes(color)], &mut out, alpha);
@@ -152,9 +167,11 @@ fn mirror(
             solid_rows[y] = Some(color);
             continue;
         }
+
         if let Some(solid) = solid_rows.get_mut(y) {
             *solid = None;
         }
+
         let bytes = at * 4..(at + r.w as usize) * 4;
         rows.argb8888(
             wm_sys::color_hdr::words(&image.raw[bytes.clone()]),
@@ -168,26 +185,32 @@ pub(crate) fn plan(s: &mut State) {
     if !s.hdr_active || s.dirty.is_empty() {
         return;
     }
+
     let scene = Scene {
         surfaces: &s.surfaces,
         model: &s.model,
         bounds: s.bounds(),
         pixel_pool: s.pixel_pool.as_ref(),
     };
+
     let mut active = false;
+
     // Resolve upper paths first so lower HDR images can feed HDR overlays.
     for i in (0..scene.ordered().count()).rev() {
         let surface = scene.ordered().nth(i).unwrap();
         let Some(h) = &surface.hdr else { continue };
+
         if surface.rect.is_none() || h.source == ColorDescription::default() {
             continue;
         }
+
         active = true;
         let area = image_rect(surface).clip(scene.bounds);
         let intersects = |r: Rect| {
             let a = area.clip(r);
             a.w > 0 && a.h > 0
         };
+
         let covered = scene
             .ordered()
             .skip_while(|w| w.id != surface.id)
@@ -230,17 +253,20 @@ pub(crate) fn plan(s: &mut State) {
         } else {
             "fallback"
         };
+
         if h.path.replace(Some(path)) != Some(path) {
             s.dirty.add(area);
             s.trace.push(Event::HdrSurface(surface.id, path));
         }
     }
+
     for w in &mut s.surfaces {
         if w.hdr.as_ref().is_some_and(|h| h.path.get() == Some("over")) {
             // The SDR pass paints only the backdrop of a linear-light overlay.
             w.solid_rows.fill(Some([0; 4]));
             w.hdr.as_mut().unwrap().stale = true;
         }
+
         if let Some(h) = &mut w.hdr
             && w.rect.is_some()
             && h.stale
@@ -258,6 +284,7 @@ pub(crate) fn plan(s: &mut State) {
             h.stale = false;
         }
     }
+
     s.hdr_active = active;
 }
 
@@ -275,17 +302,21 @@ pub(crate) fn paint(s: &mut State) {
     if !s.hdr_active {
         return;
     }
+
     let scene = Scene {
         surfaces: &s.surfaces,
         model: &s.model,
         bounds: s.bounds(),
         pixel_pool: s.pixel_pool.as_ref(),
     };
+
     for surface in scene.ordered() {
         let Some(h) = &surface.hdr else { continue };
+
         if surface.rect.is_none() || !matches!(h.path.get(), Some("direct" | "copy" | "over")) {
             continue;
         }
+
         let area = image_rect(surface);
         let copy = h.path.get() == Some("copy");
         let out = s.output_color.as_mut().unwrap();

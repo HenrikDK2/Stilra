@@ -65,6 +65,7 @@ impl Commit {
 
         if surface.color.is_some() || self.color.description.is_some() {
             let color = surface.color.get_or_insert_with(Default::default);
+
             let slot = if surface.sub.is_some() {
                 &mut color.cached
             } else {
@@ -72,24 +73,29 @@ impl Commit {
             };
             std::mem::swap(slot, &mut self.color.description);
         }
+
         if surface.representation.is_some()
             || self.color.pending.is_some()
             || self.color.cached.is_some()
         {
             let repr = surface.representation.get_or_insert_with(Default::default);
+
             if surface.sub.is_some() {
                 std::mem::swap(&mut repr.cached, &mut self.color.cached)
             } else {
                 std::mem::swap(&mut repr.pending, &mut self.color.pending)
             }
         }
+
         std::mem::swap(&mut self.buffer, &mut surface.pending);
         let damage = std::mem::take(&mut self.damage);
         self.damage.extend(surface.damage.iter());
         surface.damage.clear();
+
         for rect in damage {
             surface.damage.add(rect)
         }
+
         std::mem::swap(&mut self.opaque, &mut surface.pending_opaque);
         std::mem::swap(&mut self.limits, &mut surface.pending_limits);
         std::mem::swap(&mut self.layer, &mut surface.pending_layer);
@@ -109,13 +115,17 @@ impl State {
             let Some(image) = image.filter(|image| image.map.is_some()) else {
                 return Ok(None);
             };
+
             let fd = export_sync_file(image.fd.as_fd(), Access::Read)?;
+
             if sync_file_ready(fd.as_fd())? {
                 return Ok(None);
             }
+
             self.dma_poll.watch(fd.as_fd(), TOKEN)?;
             Ok(Some(fd))
         };
+
         let fence = match acquire() {
             Ok(fence) => fence,
             Err(_) => {
@@ -125,12 +135,15 @@ impl State {
                 return true;
             }
         };
+
         if surface.dma.queue.len() >= 64 {
             surface.obj.post_error(0u32, "too many deferred commits");
             return true;
         }
+
         let gpu_image = image.filter(|image| image.map.is_none());
         let needs_copy = gpu_image.is_some() && !surface.dma.queue.is_empty();
+
         if surface.dma.queue.is_empty() {
             if let Some(image) = gpu_image {
                 surface.dma.retain_pixels = surface.mapped
@@ -148,6 +161,7 @@ impl State {
                     self.copier
                         .start(image, surface.dma.spare.take(), &self.dma_poll);
             }
+
             if fence.is_none() && surface.dma.active_copy.is_none() {
                 return false;
             }
@@ -175,15 +189,19 @@ impl State {
                 .drain(surface.committed_callbacks..callbacks.unwrap_or(surface.callbacks.len()))
                 .collect(),
         };
+
         commit.swap(surface);
         surface.dma.queue.push_back(commit);
+
         true
     }
 
     pub(crate) fn ready_dma(&mut self) {
         self.dma_release.reap_copies();
+
         for index in 0..self.surfaces.len() {
             let surface = &mut self.surfaces[index];
+
             // A later fence may wake epoll before the head of the queue. Drop
             // every signaled fd now, then apply only the ready prefix in order.
             for commit in &mut surface.dma.queue {
@@ -198,14 +216,17 @@ impl State {
                     }
                 }
             }
+
             loop {
                 let surface = &mut self.surfaces[index];
                 let Some(head) = surface.dma.queue.front_mut() else {
                     break;
                 };
+
                 if head.fence.is_some() {
                     break;
                 }
+
                 if std::mem::take(&mut head.needs_copy) {
                     let image = head
                         .buffer
@@ -217,6 +238,7 @@ impl State {
                         self.copier
                             .start(image, surface.dma.spare.take(), &self.dma_poll);
                 }
+
                 if let Some(copy) = &surface.dma.active_copy {
                     match sync_file_ready(copy.completion()) {
                         Ok(false) => break,
@@ -229,6 +251,7 @@ impl State {
                         }
                     }
                 }
+
                 let mut commit = surface.dma.queue.pop_front().unwrap();
                 commit.swap(surface);
                 let mut pending_callbacks =
@@ -236,9 +259,11 @@ impl State {
                 surface.callbacks.append(&mut commit.callbacks);
                 self.apply_commit(index);
                 let surface = &mut self.surfaces[index];
+
                 if surface.dma.active_copy.is_some() {
                     surface.dma.spare = surface.dma.active_copy.take().and_then(Copy::recycle);
                 }
+
                 surface.callbacks.append(&mut pending_callbacks);
                 commit.swap(surface);
             }
@@ -268,9 +293,11 @@ impl Pending {
         trace: &mut crate::trace::Trace,
     ) {
         releases.retire(self.current.take());
+
         for mut commit in self.queue.drain(..) {
             crate::handlers::presentation::discard(&mut commit.presentation, id, trace);
             let buffer = commit.buffer.take().flatten();
+
             // Only the queue head can own an in-flight host destination.
             if let (Some(copy), Some(buffer)) = (self.active_copy.take(), buffer.as_ref()) {
                 trace.push(crate::trace::Event::Number(

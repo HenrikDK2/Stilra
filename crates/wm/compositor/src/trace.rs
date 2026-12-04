@@ -27,9 +27,11 @@ pub struct Trace {
 impl Trace {
     pub fn new(path: Option<PathBuf>, capacity: usize) -> io::Result<Self> {
         let mut buf = Vec::new();
+
         if path.is_some() {
             buf.try_reserve_exact(capacity).map_err(io::Error::other)?;
         }
+
         Ok(Self {
             buf: path.as_ref().map(|_| buf),
             path,
@@ -50,6 +52,7 @@ impl Trace {
     pub fn write(&self) -> io::Result<()> {
         if let (Some(path), Some(buf)) = (&self.path, &self.buf) {
             let mut out = BufWriter::new(File::create(path)?);
+
             for (ns, event) in buf {
                 match event {
                     Event::Dmabuf(id, fmt, modifier, exporter, cpu) => writeln!(
@@ -84,11 +87,14 @@ impl Trace {
                     Event::Number(k, n) => writeln!(out, "{ns} {k} {n}")?,
                 }
             }
+
             out.flush()?;
+
             if self.lost {
                 return Err(io::Error::other("trace capacity exceeded"));
             }
         }
+
         Ok(())
     }
 }

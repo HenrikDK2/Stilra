@@ -53,6 +53,7 @@ impl Dispatch<feedback::ZwpLinuxDmabufFeedbackV1, ()> for Client {
                 assert_eq!(size, 64);
                 let mut bytes = [0; 64];
                 File::from(fd).read_exact_at(&mut bytes, 0).unwrap();
+
                 for (entry, format) in bytes
                     .as_chunks::<16>()
                     .0
@@ -62,6 +63,7 @@ impl Dispatch<feedback::ZwpLinuxDmabufFeedbackV1, ()> for Client {
                     assert_eq!(&entry[..4], &u32::from_le_bytes(*format).to_ne_bytes());
                     assert_eq!(&entry[8..], &[0; 8]);
                 }
+
                 eprintln!("table");
             }
             feedback::Event::MainDevice { device: d } => {
@@ -100,9 +102,11 @@ pub(super) fn exercise(
 ) -> Result<()> {
     let q = &queue.handle();
     let manager: manager::ZwpLinuxDmabufV1 = g.bind(q, 4..=4, ())?;
+
     if mode.starts_with("dma-gpu") {
         return gpu::exercise(mode, s, &manager, queue, role);
     }
+
     if mode == "dma-feedback" {
         let default = manager.get_default_feedback(q, ());
         let surface = manager.get_surface_feedback(&s.surface, q, ());
@@ -111,6 +115,7 @@ pub(super) fn exercise(
         surface.destroy();
         return Ok(());
     }
+
     let size = 320 * 240 * 4;
     let (mut backing, mem) = OutputMemory::wayland_pool(size)?;
     let fd = Udmabuf::open()?.create(mem.as_fd(), 0, size as u64)?;
@@ -118,6 +123,7 @@ pub(super) fn exercise(
     let add = |idx, offset, stride, modifier| p.add(fd.as_fd(), idx, offset, stride, 0, modifier);
     let stride = 1280;
     let flags = params::Flags::empty();
+
     let error = match mode {
         "dma-index" => {
             add(4, 0, stride, 0);
@@ -176,6 +182,7 @@ pub(super) fn exercise(
         "dma-pixels" | "dma-fence" | "dma-disconnect" => None,
         _ => return Err("unknown dma test".into()),
     };
+
     if let Some(code) = error {
         assert!(queue.roundtrip(s).is_err());
         let error = conn.protocol_error().unwrap();
@@ -185,15 +192,18 @@ pub(super) fn exercise(
         );
         return Ok(());
     }
+
     let pixels = (0..size / 4)
         .flat_map(|i| [i as u8, (i / 320) as u8, 95, 255])
         .collect::<Vec<_>>();
     backing.copy(0, &pixels)?;
     let acquire = export_sync_file(fd.as_fd(), Access::Read)?;
     import_sync_file(fd.as_fd(), Access::Write, acquire.as_fd())?;
+
     if mode == "dma-fence" {
         import_sync_file(fd.as_fd(), Access::Write, std::io::stdout().as_fd())?;
     }
+
     add(0, 0, stride, 0);
     p.create(320, 240, XR24, flags);
     queue.roundtrip(s)?;
@@ -205,10 +215,13 @@ pub(super) fn exercise(
     s.surface.commit();
     queue.roundtrip(s)?;
     eprintln!("dma commit");
+
     while !s.done {
         queue.blocking_dispatch(s)?;
     }
+
     eprintln!("dma frame");
+
     if mode == "dma-disconnect" {
         // Leave both live params and a committed buffer for disconnect cleanup.
         let abandoned = manager.create_params(q, ());
@@ -218,6 +231,7 @@ pub(super) fn exercise(
         std::io::stdin().read_exact(&mut [0])?;
         return Ok(());
     }
+
     let mut go = [0];
     std::io::stdin().read_exact(&mut go)?;
     let second = manager.create_params(q, ());

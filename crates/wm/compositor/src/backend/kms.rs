@@ -89,6 +89,7 @@ impl<'a> Session<'a> {
         let mut vrr = None;
         let image = plan.cursor.and_then(|_| cursor_image(card).ok());
         let mut cursor_plane = None;
+
         if let (Some(id), Some(_)) = (plan.cursor, image) {
             let prop = |key: &str| -> Result<_> {
                 let p = plan
@@ -98,6 +99,7 @@ impl<'a> Session<'a> {
                     .ok_or("missing cursor property")?;
                 Ok(card.scalar_property(p.2)?)
             };
+
             cursor_plane = Some(CursorPlane {
                 id,
                 fb: prop("FB_ID")?,
@@ -106,27 +108,35 @@ impl<'a> Session<'a> {
                 y: prop("CRTC_Y")?,
             });
         }
+
         for (obj, key, id, value) in &plan.props {
             let prop = card.scalar_property(*id)?;
+
             if Some(*obj) == plan.cursor {
                 let value = match key.as_str() {
                     "FB_ID" => image.unwrap_or(0).into(),
                     "CRTC_ID" if image.is_none() => 0,
                     _ => *value,
                 };
+
                 initial.set(*obj, &prop, value)?;
+
                 if image.is_some() && matches!(key.as_str(), "CRTC_X" | "CRTC_Y") {
                     flip.set(*obj, &prop, value)?
                 }
+
                 continue;
             }
+
             let value = match key.as_str() {
                 "MODE_ID" => blob.into(),
                 "HDR_OUTPUT_METADATA" => hdr.unwrap_or(0).into(),
                 "FB_ID" => buffers[0].fb.into(),
                 _ => *value,
             };
+
             initial.set(*obj, &prop, value)?;
+
             match key.as_str() {
                 "FB_ID" => {
                     flip.set(*obj, &prop, value)?;
@@ -139,6 +149,7 @@ impl<'a> Session<'a> {
                 _ => {}
             }
         }
+
         let timer = Timer::new()?;
         poll.watch(timer.as_fd(), 7)?;
         poll.watch(card.as_fd(), 6)?;
@@ -174,11 +185,13 @@ impl<'a> Session<'a> {
 
     fn open_inputs(&mut self) -> Result<()> {
         let mut keyboard = false;
+
         for (path, d, is_keyboard) in plan::readable_inputs(false)? {
             if let Err(e) = d.grab(true) {
                 eprintln!("skipping {}: {e}", path.display());
                 continue;
             }
+
             let keys = match d.key_state() {
                 Ok(keys) => keys,
                 Err(e) => {
@@ -186,11 +199,14 @@ impl<'a> Session<'a> {
                     continue;
                 }
             };
+
             let mut pressed = [false; 280];
+
             for i in [29, 97, 56, 100, 42, 54, 125, 126] {
                 pressed[i] = keys[i / 8] & (1 << (i % 8)) != 0;
                 self.held[i] += u32::from(pressed[i]);
             }
+
             self.poll.watch(d.as_fd(), 16 + self.inputs.len() as u64)?;
             keyboard |= is_keyboard;
             self.inputs.push(Some(KeyboardPointer {
@@ -200,9 +216,11 @@ impl<'a> Session<'a> {
                 dropped: false,
             }))
         }
+
         if !keyboard {
             return Err("no accessible evdev keyboard for emergency exit".into());
         }
+
         Ok(())
     }
 
@@ -215,12 +233,14 @@ impl<'a> Session<'a> {
                 .set(self.plan.crtc, vrr, 0)
                 .and_then(|()| request.commit(0, 0));
         }
+
         let restore = if self.modeset {
             Ok(())
         } else {
             self.plan.restore_color()
         };
         self.plan.card.drop_master()?;
+
         restore
     }
 
@@ -229,6 +249,7 @@ impl<'a> Session<'a> {
         self.tty.release()?;
         self.active = false;
         self.releasing = false;
+
         Ok(())
     }
 
@@ -236,33 +257,39 @@ impl<'a> Session<'a> {
         if self.active != release || self.releasing || !self.tty.active()? {
             return Ok(());
         }
+
         if release {
             for slot in 0..self.inputs.len() {
                 if self.inputs[slot].is_some() {
                     self.release_pressed(slot, s);
                 }
             }
+
             self.inputs.clear();
             self.held.fill(0);
             self.vt_keys = 0;
             s.reset_input();
             self.timer.set(0)?;
             self.releasing = true;
+
             if self.pending.is_none() {
                 self.finish_release()?
             }
         } else {
             self.tty.acquire()?;
+
             // A second switch can be pending by the time VT_RELDISP consumes the ack.
             if !self.tty.active()? {
                 return Ok(());
             }
+
             self.plan.card.set_master()?;
             self.active = true;
             self.modeset = true;
             self.due = false;
             s.dirty.add(s.bounds())
         }
+
         Ok(())
     }
 }
