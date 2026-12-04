@@ -1,0 +1,350 @@
+{
+  "binaries_sha256": {
+    "wm": "5ef83320e07b6b9dfc68986dae9fdd7f9907c59d22637e78515de9cdadf94173",
+    "wm-bench": "647557cc186b7d107bffbc2a58dfaf138cc503142a4c7b5dc1bb7231ea9bcf77"
+  },
+  "resources": {
+    "startup_ns": {
+      "n": 20,
+      "min": 2107685,
+      "p50": 2553273,
+      "p95": 2773392,
+      "p99": 2783962,
+      "max": 2783962
+    },
+    "first_start_ns": 2616485,
+    "idle": {
+      "elapsed_ns": 30003175738,
+      "groups": {
+        "wm": {
+          "cpu_ticks": 0,
+          "rss_kib": 27436,
+          "pss_kib": 21554,
+          "voluntary": 1,
+          "involuntary": 0,
+          "read_bytes": 0,
+          "write_bytes": 0
+        },
+        "foot+child (337238)": {
+          "cpu_ticks": 0,
+          "rss_kib": 36396,
+          "pss_kib": 17248,
+          "voluntary": 1,
+          "involuntary": 0,
+          "read_bytes": 0,
+          "write_bytes": 0
+        },
+        "bench clients": {
+          "cpu_ticks": 0,
+          "rss_kib": 25136,
+          "pss_kib": 14909,
+          "voluntary": 1,
+          "involuntary": 0,
+          "read_bytes": 0,
+          "write_bytes": 0
+        }
+      }
+    },
+    "active": {
+      "elapsed_ns": 5906763758,
+      "groups": {
+        "wm": {
+          "cpu_ticks": 161,
+          "rss_kib": 35580,
+          "pss_kib": 31716,
+          "voluntary": 1024,
+          "involuntary": 237,
+          "read_bytes": 0,
+          "write_bytes": 0
+        },
+        "foot+child (337238)": {
+          "cpu_ticks": 1,
+          "rss_kib": 32364,
+          "pss_kib": 15232,
+          "voluntary": 40,
+          "involuntary": 0,
+          "read_bytes": 0,
+          "write_bytes": 0
+        },
+        "bench clients": {
+          "cpu_ticks": 1178,
+          "rss_kib": 32420,
+          "pss_kib": 15520,
+          "voluntary": 1027,
+          "involuntary": 46,
+          "read_bytes": 0,
+          "write_bytes": 0
+        }
+      }
+    },
+    "clock_ticks_per_second": 100,
+    "workers": 2,
+    "animated_surfaces": 1,
+    "artifact_bytes": {
+      "wm": 1181224,
+      "wm-bench": 634144
+    }
+  },
+  "latency": {
+    "focus idle 1": {
+      "scenario": "focus",
+      "requested": 1000,
+      "load": false,
+      "workers": 0,
+      "animated_surfaces": 0,
+      "pacing": "keyboard focus events",
+      "warmup": 4,
+      "metrics_ns": {
+        "dispatch": {
+          "n": 1000,
+          "min": 580,
+          "p50": 640,
+          "p95": 800,
+          "p99": 1070,
+          "max": 80184
+        },
+        "send_frame": {
+          "n": 1000,
+          "min": 23031,
+          "p50": 26351,
+          "p95": 32051,
+          "p99": 33612,
+          "max": 111264
+        },
+        "key_frame": {
+          "n": 1000,
+          "min": 19701,
+          "p50": 20441,
+          "p95": 25281,
+          "p99": 26532,
+          "max": 100934
+        }
+      },
+      "failures": {},
+      "malformed_lines": 0,
+      "attempted": 1000
+    },
+    "focus idle 2": {
+      "scenario": "focus",
+      "requested": 1000,
+      "load": false,
+      "workers": 0,
+      "animated_surfaces": 0,
+      "pacing": "keyboard focus events",
+      "warmup": 4,
+      "metrics_ns": {
+        "dispatch": {
+          "n": 1000,
+          "min": 600,
+          "p50": 630,
+          "p95": 1120,
+          "p99": 1910,
+          "max": 79943
+        },
+        "send_frame": {
+          "n": 1000,
+          "min": 23861,
+          "p50": 26231,
+          "p95": 36371,
+          "p99": 43751,
+          "max": 106354
+        },
+        "key_frame": {
+          "n": 1000,
+          "min": 19500,
+          "p50": 20281,
+          "p95": 29281,
+          "p99": 34452,
+          "max": 100134
+        }
+      },
+      "failures": {},
+      "malformed_lines": 0,
+      "attempted": 1000
+    },
+    "focus idle 3": {
+      "scenario": "focus",
+      "requested": 1000,
+      "load": false,
+      "workers": 0,
+      "animated_surfaces": 0,
+      "pacing": "keyboard focus events",
+      "warmup": 4,
+      "metrics_ns": {
+        "dispatch": {
+          "n": 1000,
+          "min": 590,
+          "p50": 640,
+          "p95": 820,
+          "p99": 1900,
+          "max": 83273
+        },
+        "send_frame": {
+          "n": 1000,
+          "min": 24241,
+          "p50": 26771,
+          "p95": 32981,
+          "p99": 42202,
+          "max": 109315
+        },
+        "key_frame": {
+          "n": 1000,
+          "min": 19590,
+          "p50": 20401,
+          "p95": 25471,
+          "p99": 31191,
+          "max": 103144
+        }
+      },
+      "failures": {},
+      "malformed_lines": 0,
+      "attempted": 1000
+    },
+    "launch idle 1": {
+      "scenario": "launch",
+      "requested": 100,
+      "load": false,
+      "workers": 0,
+      "animated_surfaces": 0,
+      "pacing": "keyboard focus events",
+      "warmup": 4,
+      "metrics_ns": {
+        "dispatch": {
+          "n": 100,
+          "min": 495550,
+          "p50": 583024,
+          "p95": 688438,
+          "p99": 850074,
+          "max": 861135
+        },
+        "send_frame": {
+          "n": 100,
+          "min": 35031187,
+          "p50": 36187504,
+          "p95": 39074692,
+          "p99": 41429597,
+          "max": 42035762
+        },
+        "key_spawn": {
+          "n": 100,
+          "min": 493420,
+          "p50": 580984,
+          "p95": 686788,
+          "p99": 847454,
+          "max": 858565
+        },
+        "spawn_map": {
+          "n": 100,
+          "min": 30206452,
+          "p50": 31340238,
+          "p95": 33711525,
+          "p99": 35576960,
+          "max": 35936095
+        },
+        "map_frame": {
+          "n": 100,
+          "min": 4217840,
+          "p50": 4313024,
+          "p95": 4918089,
+          "p99": 5172569,
+          "max": 6136149
+        }
+      },
+      "failures": {},
+      "malformed_lines": 0,
+      "attempted": 100
+    },
+    "focus load 1": {
+      "scenario": "focus",
+      "requested": 1000,
+      "load": true,
+      "workers": 2,
+      "animated_surfaces": 1,
+      "pacing": "keyboard focus events",
+      "warmup": 4,
+      "metrics_ns": {
+        "dispatch": {
+          "n": 1000,
+          "min": 590,
+          "p50": 640,
+          "p95": 910,
+          "p99": 1870,
+          "max": 94964
+        },
+        "send_frame": {
+          "n": 1000,
+          "min": 24231,
+          "p50": 26272,
+          "p95": 32131,
+          "p99": 47332,
+          "max": 3020312
+        },
+        "key_frame": {
+          "n": 1000,
+          "min": 19651,
+          "p50": 20410,
+          "p95": 24721,
+          "p99": 32842,
+          "max": 206069
+        }
+      },
+      "failures": {},
+      "malformed_lines": 0,
+      "attempted": 1000
+    },
+    "launch load 1": {
+      "scenario": "launch",
+      "requested": 100,
+      "load": true,
+      "workers": 2,
+      "animated_surfaces": 1,
+      "pacing": "keyboard focus events",
+      "warmup": 4,
+      "metrics_ns": {
+        "dispatch": {
+          "n": 100,
+          "min": 509501,
+          "p50": 583394,
+          "p95": 703878,
+          "p99": 771592,
+          "max": 788862
+        },
+        "send_frame": {
+          "n": 100,
+          "min": 36373832,
+          "p50": 37614083,
+          "p95": 41132216,
+          "p99": 43843046,
+          "max": 45030033
+        },
+        "key_spawn": {
+          "n": 100,
+          "min": 507891,
+          "p50": 581343,
+          "p95": 701628,
+          "p99": 768841,
+          "max": 787062
+        },
+        "spawn_map": {
+          "n": 100,
+          "min": 32042527,
+          "p50": 33275777,
+          "p95": 36719956,
+          "p99": 39370314,
+          "max": 40525451
+        },
+        "map_frame": {
+          "n": 100,
+          "min": 3547264,
+          "p50": 3648458,
+          "p95": 4024573,
+          "p99": 4088255,
+          "max": 4166769
+        }
+      },
+      "failures": {},
+      "malformed_lines": 0,
+      "attempted": 100
+    }
+  }
+}
