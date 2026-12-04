@@ -222,6 +222,13 @@ impl<'a> Parser<'a> {
         }
 
         match key.text {
+            "allow-tearing" => match value.text {
+                "on" => self.config.disable_tearing = false,
+                "off" => self.config.disable_tearing = true,
+                _ => self
+                    .errors
+                    .push(value.error("invalid tearing policy", "on or off")),
+            },
             "terminal" => self.config.terminal = Some(value.text.into()),
             "launcher" => self.config.launcher = Some(value.text.into()),
             _ => self.errors.push(key.unknown(SETTING, TOP)),

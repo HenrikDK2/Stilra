@@ -64,6 +64,7 @@ from output_color_flow import (
 from timing_flows import (
     pace,
     presentation,
+    tearing_control,
     signals,
 )
 
@@ -97,6 +98,7 @@ if __name__ == "__main__":
             pixel_pool,
             pace,
             presentation,
+            tearing_control,
             layer_popup,
             panel,
             panel_rail,

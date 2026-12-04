@@ -8,6 +8,7 @@ pub enum Event {
     Dmabuf(u32, [u8; 4], u64, std::sync::Arc<str>, bool),
     HdrSurface(u32, &'static str),
     OutputColor(u16),
+    Flip(bool),
     Present(crate::render::direct::PresentPath),
     ColorRepresentation(crate::handlers::color_representation::RepresentationChange),
     Color(crate::handlers::color_management::ColorChange),
@@ -78,6 +79,11 @@ impl Trace {
                     Event::HdrSurface(id, path) => {
                         writeln!(out, "{ns} hdr-surface id={id} path={path}")?
                     }
+                    Event::Flip(enabled) => writeln!(
+                        out,
+                        "{ns} flip {}",
+                        if *enabled { "async" } else { "vsync" }
+                    )?,
                     Event::ColorRepresentation(change) => writeln!(out, "{ns} {change}")?,
                     Event::Color(change) => writeln!(out, "{ns} {change}")?,
                     Event::Config(status) => writeln!(out, "{ns} config {status}")?,

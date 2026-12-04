@@ -20,6 +20,7 @@ File: `--config <file>`, else `$XDG_CONFIG_HOME/wm/config`, else built-in defaul
 ```
 terminal = foot
 launcher = wofi --show drun
+allow-tearing = on    # honor fullscreen presentation hints (on by default)
 
 gaps {
     inner = 8     # px between windows
@@ -359,9 +360,13 @@ Design: `docs/design/screenshare/README.md`. Decision: `docs/decisions/0004-scre
 - Revoke and Forget (portal toast or panel via `revoke_grant`) delete the entry, then PermissionStore: `List("screencast")`, `Lookup` each id, and `DeletePermission("screencast", id, <app key>)` where the data is `(suv)` with vendor `wm` and `grant` equal to the id. Old tokens then fall back to the picker.
 - Last choice per app key preselects in the picker; it never skips it.
 
+## Tearing control
+
+`wp_tearing_control_v1` defaults to vsync. A hint change or control destruction (reset to vsync) takes effect on surface commit. With `allow-tearing = on`, only the fullscreen surface supplying a direct frame can request an async flip. Headless and nested trace the chosen policy. KMS uses synchronized modesets and retries a rejected async page flip synchronously. A successful retry disables async for that output session.
+
 ## Presentation feedback
 
-`wp_presentation` reports CLOCK_MONOTONIC time on the same readiness signal as frame callbacks. Headless software uses the frame tick and refresh period. Vulkan reports submitted feedback on render fence completion and paces completed callbacks on the refresh grid. Nested uses host frame completion with unknown refresh. KMS uses the DRM timestamp and vblank sequence, with zero refresh under VRR. Headless and nested set ZERO_COPY on feedback for the surface supplying the direct frame. KMS sets VSYNC, and page flips also set HW_CLOCK and HW_COMPLETION. Replaced unsubmitted commits, hidden surfaces, and destroyed surfaces discard outstanding commit feedback. Disconnect drops the surface and its feedback.
+`wp_presentation` reports CLOCK_MONOTONIC time on the same readiness signal as frame callbacks. Headless software uses the frame tick and refresh period. Vulkan reports submitted feedback on render fence completion and paces completed callbacks on the refresh grid. Nested uses host frame completion with unknown refresh. KMS uses the DRM timestamp and vblank sequence, with zero refresh under VRR. Headless and nested set ZERO_COPY on feedback for the surface supplying the direct frame. Synchronized KMS presentation sets VSYNC, and page flips also set HW_CLOCK and HW_COMPLETION. Replaced unsubmitted commits, hidden surfaces, and destroyed surfaces discard outstanding commit feedback. Disconnect drops the surface and its feedback.
 
 Exception: surfaces in a captured toplevel's tree that are hidden (covered, other workspace) get frame callbacks and presented feedback at stream rate, timed by the capture frame that contains the commit; they are never sent `suspended`.
 
@@ -372,6 +377,7 @@ Exception: surfaces in a captured toplevel's tree that are hidden (covered, othe
 | Event | Arg | When |
 | --- | --- | --- |
 | `dmabuf` | `surface=<id> fmt=<fourcc> mod=<hex> exporter=<name> path=cpu\|gpu-needed` | surface imports a DMA-BUF |
+| `flip` | `vsync\|async` | direct presentation policy changes or first frame |
 | `color-repr` | `surface=<id> alpha=<m> coeffs=<c> range=<r>` | commit changes effective color representation |
 | `color` | `surface=<id> primaries=<p> tf=<tf> max=<nits>` | commit changes effective color description |
 | `key_in` | `<evdev keycode>:<0\|1>` | key read from backend |

@@ -1,7 +1,33 @@
 use super::*;
 use wayland_client::{EventQueue, globals::GlobalList};
 use wayland_protocols::wp::presentation_time::client::{wp_presentation, wp_presentation_feedback};
+use wayland_protocols::wp::tearing_control::v1::client::{
+    wp_tearing_control_manager_v1::WpTearingControlManagerV1,
+    wp_tearing_control_v1::{PresentationHint, WpTearingControlV1},
+};
+
 use wp_presentation_feedback::Event;
+
+delegate_noop!(Client: ignore WpTearingControlManagerV1);
+delegate_noop!(Client: ignore WpTearingControlV1);
+
+pub(super) fn set_hint(
+    globals: &GlobalList,
+    surface: &wl_surface::WlSurface,
+    queue: &QueueHandle<Client>,
+    hint: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let manager = globals.bind::<WpTearingControlManagerV1, _, _>(queue, 1..=1, ())?;
+    let control = manager.get_tearing_control(surface, queue, ());
+    manager.destroy();
+    control.set_presentation_hint(if hint == "async" {
+        PresentationHint::Async
+    } else {
+        PresentationHint::Vsync
+    });
+
+    Ok(())
+}
 
 impl Dispatch<wp_presentation::WpPresentation, ()> for Client {
     fn event(

@@ -67,7 +67,7 @@ docs/
 
 ## `wm/compositor/src`
 
-One concern per file, named after what it handles.
+One concern per file, named after what it handles. `handlers/tearing_control.rs` owns surface hint state, `render/direct.rs` selects flip policy, and `backend/kms/draw.rs` handles driver fallback.
 
 ```
 args.rs        option parsing

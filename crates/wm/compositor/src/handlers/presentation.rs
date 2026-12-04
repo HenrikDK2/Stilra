@@ -119,9 +119,21 @@ impl Frame {
         }
     }
 
-    pub fn kms(ns: u64, vblank: u32, seq: &mut u64, refresh_mhz: i32, flip: bool) -> Self {
+    pub fn kms(
+        ns: u64,
+        vblank: u32,
+        seq: &mut u64,
+        refresh_mhz: i32,
+        flip: bool,
+        asynchronous: bool,
+    ) -> Self {
         *seq += u64::from(vblank.wrapping_sub(*seq as u32));
-        let mut flags = Kind::Vsync;
+
+        let mut flags = if asynchronous {
+            Kind::empty()
+        } else {
+            Kind::Vsync
+        };
 
         if flip {
             flags |= Kind::HwClock | Kind::HwCompletion;

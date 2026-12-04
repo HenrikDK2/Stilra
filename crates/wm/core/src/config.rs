@@ -86,6 +86,7 @@ pub struct Config {
     pub apps: Vec<App>,
     pub layouts: Vec<Layout>,
     pub keys: Keys,
+    pub disable_tearing: bool,
     pub panel: bool,
     pub wallpaper: Option<Vec<String>>,
     pub terminal: Option<String>,

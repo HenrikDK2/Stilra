@@ -2,6 +2,35 @@ use super::{Session, plan::Result};
 use crate::{render::direct::PresentPath, state::State, trace::Event};
 use wm_sys::drm;
 
+impl super::FlipMode {
+    fn submit(
+        &mut self,
+        request: &drm::AtomicRequest,
+        flags: u32,
+        seq: u64,
+        asynchronous: bool,
+    ) -> std::io::Result<()> {
+        if *self == Self::AsyncRejected {
+            return request.commit(flags, seq);
+        }
+
+        if asynchronous {
+            if request.commit(flags | drm::PAGE_FLIP_ASYNC, seq).is_ok() {
+                *self = Self::Async;
+                return Ok(());
+            }
+
+            request.commit(flags, seq)?;
+            *self = Self::AsyncRejected;
+        } else {
+            request.commit(flags, seq)?;
+            *self = Self::Vsync;
+        }
+
+        Ok(())
+    }
+}
+
 impl Session<'_> {
     fn submit_callbacks(s: &mut State) {
         s.dma_release.submit();
@@ -137,18 +166,24 @@ impl Session<'_> {
         s.seq += 1;
         let seq = s.seq;
         let commit = |request: &drm::AtomicRequest| {
-            if !self.modeset {
-                return request.commit(flags, seq);
-            }
-
-            // Give the blocking commit and the work following it separate deadlines.
+            // Give the blocking modeset and the work following it separate deadlines.
             self.watchdog.restart();
             let result = request.commit(flags, seq);
             self.watchdog.restart();
             result
         };
 
-        if let Err(e) = commit(req) {
+        let result = if self.modeset {
+            if self.flip_mode == super::FlipMode::Async {
+                self.flip_mode = super::FlipMode::Vsync;
+            }
+
+            commit(req)
+        } else {
+            self.flip_mode.submit(req, flags, seq, s.async_flip)
+        };
+
+        if let Err(e) = result {
             if !self.modeset {
                 return Err(e.into());
             }
