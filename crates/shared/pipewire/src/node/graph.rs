@@ -193,7 +193,8 @@ impl ClientNode {
         Ok(())
     }
 
-    /// Adds, replaces or (mem id [`ID_INVALID`]) removes a peer.
+    /// Adds, replaces or (signalfd -1 or mem id [`ID_INVALID`]) removes a
+    /// peer.
     pub(super) fn on_set_activation<M: Memory>(
         &mut self,
         node_id: u32,
@@ -207,17 +208,18 @@ impl ClientNode {
             .iter()
             .position(|peer| peer.node_id == node_id);
 
-        if request.mem_id == ID_INVALID {
+        // client-node.c `node_peer_removed` sends signalfd -1 with mem id
+        // SPA_ID_INVALID; remote-node.c keys on the mem id, decision 0004
+        // on the signalfd. Either one removes the peer.
+        let Some(signal_fd_index) = signal_fd_index.filter(|_| request.mem_id != ID_INVALID) else {
             if let Some(index) = existing {
                 self.graph.peers.swap_remove(index);
                 self.emit(Event::PeerRemoved { node_id });
             }
 
             return Ok(());
-        }
+        };
 
-        let signal_fd_index =
-            signal_fd_index.ok_or(Error::Malformed("peer activation without eventfd"))?;
         let area = self.checked_area(request, activation::SIZE)?;
 
         let region = memory

@@ -7,7 +7,7 @@ use shared_pipewire::Error;
 use shared_pipewire::abi::data_type;
 use shared_pipewire::node::Event;
 use shared_pipewire::protocol::ID_INVALID;
-use shared_pipewire::protocol::opcode::client_node_method;
+use shared_pipewire::protocol::opcode::{client_node_event, client_node_method};
 
 #[test]
 fn transport_gates_activation_and_sets_active() {
@@ -97,6 +97,40 @@ fn set_activation_adds_replaces_and_removes_peers() {
 
     harness.feed(&set_activation(50, ID_INVALID, 0, 0)).unwrap();
     harness.feed(&set_activation(51, ID_INVALID, 0, 0)).unwrap();
+    assert_eq!(harness.take_events(), [Event::PeerRemoved { node_id: 50 }]);
+
+    // Signalfd -1 removes the peer even with a mem id, and so does
+    // mem id SPA_ID_INVALID with an fd.
+    harness
+        .feed(&set_activation(50, GRAPH_MEM, 0, 2312))
+        .unwrap();
+    harness.take_events();
+
+    let without_fd = message(NODE_ID, client_node_event::SET_ACTIVATION, 0, |builder| {
+        int(builder, 50);
+        builder.fd(-1);
+        int(builder, GRAPH_MEM);
+        int(builder, 0);
+        int(builder, 2312);
+    });
+
+    harness.feed(&without_fd).unwrap();
+    assert_eq!(harness.take_events(), [Event::PeerRemoved { node_id: 50 }]);
+
+    harness
+        .feed(&set_activation(50, GRAPH_MEM, 0, 2312))
+        .unwrap();
+    harness.take_events();
+
+    let invalid_mem = message(NODE_ID, client_node_event::SET_ACTIVATION, 1, |builder| {
+        int(builder, 50);
+        builder.fd(0);
+        int(builder, ID_INVALID);
+        int(builder, 0);
+        int(builder, 0);
+    });
+
+    harness.feed(&invalid_mem).unwrap();
     assert_eq!(harness.take_events(), [Event::PeerRemoved { node_id: 50 }]);
 
     // A short area fails closed.
