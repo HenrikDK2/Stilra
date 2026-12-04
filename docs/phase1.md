@@ -139,7 +139,7 @@ Tooling:
 
 ```
 window {
-    opacity = 90%     # whole-window opacity; 100% = opaque
+    opacity = 90%     # multiplier on client alpha
     blur    = 12      # px blur radius of whatever is behind translucent pixels; 0 = off
     frost   = 15%     # frosted glass: tint plus fine noise over the blur; 0% = plain blur
 }
@@ -152,9 +152,11 @@ app foot {
 ```
 
 - `window { }` sets defaults for every window; the same three settings in an `app` block override them. Defaults: `opacity = 100%`, `blur = 0`, `frost = 0%`.
+- Percentages are whole numbers from 0 to 100. Blur radius is 0–65535 output pixels, with target Gaussian σ = radius/2. Later matching app rules win per setting. Subsurfaces and popups inherit their window’s effects.
+- Frost mixes the backdrop toward neutral gray 192/255 with fixed fine noise (−8 to +7 levels before mixing). Radius 0 frosts the unblurred backdrop.
 - Translucent pixels come from `opacity` below 100 % or from the client's own alpha (ARGB buffers). Blur and frost apply behind exactly those pixels; opaque pixels cost nothing extra.
 - Behind a window: wallpaper, lower layers and any windows beneath it (tiled under floating).
-- Fullscreen windows are always opaque, unblurred.
+- Fullscreen windows are always opaque, unblurred. Transparent client pixels composite over black.
 - Borders stay opaque.
 - Cost rules: blurred backdrop is cached per window and recomputed only where the content behind it changes; a static desktop composes with zero blur work. Frame budget at 5120x1440@120 holds while a blurred window moves or its backdrop animates; if it cannot in software, blur quality drops (smaller internal resolution) before frames are missed.
 
@@ -211,6 +213,11 @@ wallpaper {
 | `map` | window id | first buffer commit of a new toplevel |
 | `focus` | surface id, or 0 for no focus | keyboard focus changed |
 | `float` | window id:0 or 1 | returned to tiling or became floating |
+| `blur` | surface id | backdrop recomputed for the surface |
+| `blur-tiles` | count | output-aligned 128 × 128 tiles built for that paint |
+| `blur-quality` | downsampling limit | damage cost triggers reduced resolution (32) |
+| `compose-ns`, `compose-idle-ns` | ns | measured headless composition with damage or idle, respectively (`WM_BENCH_COMPOSE=1`) |
+| `blur-ns`, `blur-bytes` | ns, bytes | tile construction time and retained tile storage on measured rebuilds |
 | `frame` | frame seq | composed frame handed to backend |
 | `present` | frame seq | host presentation/frame done or KMS flip completion |
 
