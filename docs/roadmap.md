@@ -9,6 +9,7 @@ Each phase ends with flow tests and a `just bench` baseline. Latency and footpri
 | 3 | XWayland and global key pass-through | 1 (Wayland part), 2 (daily use) |
 | 4 | HDR and color management | 2 |
 | 5 | Performance: lowest latency and footprint across the whole stack | 1-4 |
+| 6 | Structure and maintainability review | 5 |
 
 Phases 2-4 are in progress in parallel with 1: pure parts (`wm/color`, `wm/display`) first, integration after Phase 1 lands.
 
@@ -118,3 +119,33 @@ Keep running passes until three consecutive passes each gain less than 5 % (on t
 - Worst case: many clients, hostile and slow clients, memory pressure, CPU saturation; realtime priority and CPU affinity for the compositor thread.
 
 Exit: the stop rule is met; final before/after report in `docs/benchmarks/`.
+
+## Phase 6: structure and maintainability review
+
+Starts when Phase 5 meets its stop rule. Goal: future changes easier, fewer regressions, consistent with existing conventions. No features, no performance work.
+
+### 1. Examine
+
+Repository structure, module boundaries, crate and module dependencies, build and test setup.
+
+Look for: tight coupling; unclear responsibility or ownership; duplicated logic; circular dependencies; oversized or hard-to-navigate modules (`scripts/line-limit-exempt`); inconsistent organization or conventions; gaps in tests or docs.
+
+Weigh language, scale and established patterns. No new abstraction or tool without clear benefit.
+
+### 2. Report and plan (owner approval gate)
+
+Findings summary plus prioritized plan. Per proposed change: problem, expected benefit, scope, risks. Nothing is implemented before the owner approves; unapproved items are dropped or deferred.
+
+### 3. Implement
+
+- Approved changes only, incrementally, one reviewable commit each.
+- Behavior and public interfaces preserved unless a change is necessary and justified.
+- Flows added or updated where they protect a boundary or prevent a regression.
+- Docs and configuration updated with the change.
+- Too broad or risky to do confidently: state the concern, recommend a smaller next step.
+
+### 4. Verify and conclude
+
+`just check` (lint, dependency policy, line limit, tests, release build), `nix flake check`, `just bench` against the Phase 5 baseline (no regression beyond noise).
+
+Final summary: what changed and why it helps, checks run and results, remaining structural issues and risks.
