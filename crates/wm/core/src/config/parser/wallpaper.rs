@@ -1,5 +1,20 @@
 use super::*;
 
+pub(super) fn setting(key: Word, errors: &mut Vec<Diagnostic>) {
+    let fields = &[
+        "path",
+        "mode",
+        "color",
+        "interval",
+        "order",
+        "transition",
+        "duration",
+    ];
+    if !fields.contains(&key.text) {
+        errors.push(key.unknown(SETTING, fields));
+    }
+}
+
 pub(super) fn parse(block: Block<'_>, errors: &mut Vec<Diagnostic>) -> Option<Vec<String>> {
     let mut args = Vec::new();
     if !block.fields.contains_key("path") {

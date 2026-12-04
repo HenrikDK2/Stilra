@@ -212,20 +212,7 @@ impl Block<'_> {
                     ));
                 }
             }
-            "wallpaper" => {
-                let fields = &[
-                    "path",
-                    "mode",
-                    "color",
-                    "interval",
-                    "order",
-                    "transition",
-                    "duration",
-                ];
-                if !fields.contains(&key.text) {
-                    errors.push(key.unknown(SETTING, fields));
-                }
-            }
+            "wallpaper" => super::wallpaper::setting(key, errors),
             "keybinds" => {
                 let k = combo(key, modifier);
                 // All actions take at most two words. Retain the third for diagnostics.
