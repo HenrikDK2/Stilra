@@ -162,3 +162,33 @@ def lifecycle(n):
         mapped.append(next(t for t, event, _ in trace if begin <= t < unmaps[i] and event == "frame") - begin)
         unmapped.append(next(t for t, event, _ in trace if unmaps[i] <= t <= maps[i] and event == "frame") - unmaps[i])
     return {"Window map": mapped, "Window unmap": unmapped}
+
+
+def saves(n, autostart=False):
+    path = Path(os.environ["WM_BENCH_CONFIG"])
+    base = path.read_text()
+    with session(trace=True, messages=True) as s:
+        s.surface()
+        starts = []
+        for i in range(n + WARMUP):
+            text = base + f"gaps {{\n outer = {i % 2}\n}}\n"
+            if autostart:
+                text += f'app bench{i} {{\n start = /bin/sh -c "echo started >&2"\n}}\n'
+            staged = path.with_suffix(".new")
+            staged.write_text(text)
+            starts.append(CLOCK())
+            staged.replace(path)
+            receive(s.wm, "config ok")
+            if autostart:
+                receive(s.wm, "started")
+        trace = list(events(s))
+    applied = [t for t, name, arg in trace if (name, arg) == ("config", "ok")]
+    if len(applied) != len(starts):
+        raise ValueError("config acknowledgement count")
+    return [b-a for a, b in zip(starts, applied)][WARMUP:], trace, applied
+
+
+@scenario
+def reload_config(n):
+    samples, _, _ = saves(n)
+    return {"Config reload": samples}
