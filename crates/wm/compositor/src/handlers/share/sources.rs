@@ -9,6 +9,9 @@ use super::super::*;
 use crate::capture::source::{Part, Pin, ShareSource};
 use wm_core::layout::Rect;
 
+/// Largest region coordinate or side accepted; the output clamps it further.
+const REGION_LIMIT: i32 = 1 << 20;
+
 /// Largest thumbnail the picker may ask for.
 const THUMBNAIL_MAX: (u32, u32) = (320, 200);
 
@@ -43,11 +46,12 @@ impl State {
                     return None;
                 }
 
+                // Far beyond any output; keeps rectangle edges free of overflow.
                 let rect = Rect::new(
-                    x,
-                    y,
-                    width.min(i32::MAX as u32) as i32,
-                    height.min(i32::MAX as u32) as i32,
+                    x.clamp(-REGION_LIMIT, REGION_LIMIT),
+                    y.clamp(-REGION_LIMIT, REGION_LIMIT),
+                    width.min(REGION_LIMIT as u32) as i32,
+                    height.min(REGION_LIMIT as u32) as i32,
                 );
                 let pin = (pin_toplevel != 0).then(|| state.pin(pin_toplevel, rect));
                 init.init(id, ShareSource::Region { output, rect, pin });
@@ -113,8 +117,8 @@ impl State {
 
         Pin {
             handle,
-            dx: rect.x - top.x,
-            dy: rect.y - top.y,
+            dx: rect.x.saturating_sub(top.x),
+            dy: rect.y.saturating_sub(top.y),
         }
     }
 }

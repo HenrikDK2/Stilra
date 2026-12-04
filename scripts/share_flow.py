@@ -320,12 +320,14 @@ def share_launch():
         line(client.stderr, rb"globals share=0 launcher=1")
         assert client.wait() == 0
 
-        # A start command added by reload after ready gets an app scope.
-        portal.ok("ready")
+        # A start command spawned before the portal is ready waits for ready, then
+        # gets an app scope with its label escaped like a systemd unit name.
         config = s.path / "config/wm/config"
-        config.write_text(f'app foo {{\n start = "{HELPER}" 31 --app-id foo\n}}\n')
+        config.write_text(f'app foo-bar {{\n start = "{HELPER}" 31 --app-id foo\n}}\n')
         pid = line(s.wm.stderr, rb"^app \d+ foo$").split()[1].decode()
-        assert f"scope:{pid}:foo" in portal.poll()
+        assert not [token for token in portal.poll() if token.startswith("scope:")]
+        portal.ok("ready")
+        assert f"scope:{pid}:foo\\x2dbar" in portal.poll()
 
         # A portal that exits is respawned after the scaled 1 s backoff.
         portal.exit()

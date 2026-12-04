@@ -75,8 +75,18 @@ impl Portal {
     /// Spawns `cmd` on a fresh private connection.
     /// Failures other than a missing binary retry on backoff.
     pub fn spawn(&mut self, mut cmd: Command, handle: &mut DisplayHandle) -> io::Result<()> {
-        let (server, client) = UnixStream::pair()?;
-        let number = descriptor(&mut cmd, client)?;
+        // Descriptor exhaustion is transient: retry on backoff like a failed exec.
+        let connection = UnixStream::pair()
+            .and_then(|(server, client)| Ok((server, descriptor(&mut cmd, client)?)));
+
+        let (server, number) = match connection {
+            Ok(connection) => connection,
+            Err(error) => {
+                self.schedule()?;
+                return Err(error);
+            }
+        };
+
         cmd.env("WAYLAND_SOCKET", number.to_string());
 
         let child = match cmd.spawn() {

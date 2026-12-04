@@ -13,6 +13,8 @@ mod actions;
 mod picker;
 mod pool;
 mod session;
+
+pub(crate) use session::negotiate;
 mod sources;
 
 /// Server code generated from `protocols/wm-share-v1.xml`.
@@ -43,6 +45,8 @@ pub(crate) const MEMORY: u32 = manager::Memory::Memfd as u32;
 pub(crate) struct Share {
     binds: Vec<WmShareV1>,
     pub(crate) picker: picker::Pickers,
+    /// Scope requests of start commands spawned before the portal sent `ready`.
+    pending_scopes: Vec<(u32, String)>,
     /// Output refresh in mHz, for picker output events.
     pub(crate) refresh_mhz: u32,
 }
@@ -134,6 +138,7 @@ impl Dispatch<WmShareV1, Bind> for State {
             manager::Request::Ready => {
                 data.ready.store(true, Ordering::Relaxed);
                 state.programs.portal_ready();
+                state.flush_scope_requests();
             }
             // Grants and viewers feed the panel's Saved permissions and LIVE popover (S12).
             manager::Request::Grant { .. } | manager::Request::GrantRemoved { .. } => {}
@@ -148,6 +153,7 @@ impl Dispatch<WmShareV1, Bind> for State {
         _: &Bind,
     ) {
         state.share.binds.retain(|held| held != bind);
+        state.share.pending_scopes.clear();
         state.stop_client_streams(&client, |_| true);
     }
 }

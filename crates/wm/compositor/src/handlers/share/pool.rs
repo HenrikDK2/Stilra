@@ -85,6 +85,7 @@ impl State {
         pool.done(XRGB8888, 0, 0, width, height);
         ring.damage_all();
         stream.ring = Some(ring);
+        stream.renegotiated = false;
         stream.pool = Some(pool);
 
         if stream.traced() {

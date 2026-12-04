@@ -119,7 +119,7 @@ impl ShareSource {
                 let origin = match pin {
                     None => (rect.x, rect.y),
                     Some(pin) => match desktop.toplevel(pin.handle) {
-                        Some(top) => (top.x + pin.dx, top.y + pin.dy),
+                        Some(top) => (top.x.saturating_add(pin.dx), top.y.saturating_add(pin.dy)),
                         None => return Resolved::Gone,
                     },
                 };

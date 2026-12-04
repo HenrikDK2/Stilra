@@ -221,6 +221,11 @@ impl Programs {
         self.start_portal(handle)
     }
 
+    /// Whether a portal process runs (it may not have sent `ready` yet).
+    pub fn portal_running(&self) -> bool {
+        self.portal.running()
+    }
+
     /// Respawns the portal when its backoff timer fires; failures log and retry on backoff.
     pub fn portal_fired(&mut self, handle: &mut DisplayHandle) {
         let result = self.portal.fired().and_then(|()| self.start_portal(handle));

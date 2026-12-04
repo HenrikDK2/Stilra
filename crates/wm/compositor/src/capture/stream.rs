@@ -17,6 +17,9 @@ use crate::handlers::share::protocol::{
 use wayland_server::backend::ClientId;
 use wm_core::layout::Rect;
 
+/// Largest stream side a portal may request; keeps every slot size within `u32`.
+const MAX_STREAM_SIDE: u32 = 8192;
+
 /// Sources wider than this stream at half size under `stream-size = auto`.
 const AUTO_HALF_ABOVE: i32 = 3840;
 
@@ -37,6 +40,10 @@ pub(crate) struct Placement {
     pub(crate) content: Rect,
 }
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent stream flags: size mode, pause, renegotiation, idle trace"
+)]
 pub(crate) struct Stream {
     pub(crate) id: u32,
     pub(crate) object: WmShareSessionV1,
@@ -60,6 +67,8 @@ pub(crate) struct Stream {
     pub(crate) shown: Shown,
     pub(crate) ring: Option<Ring>,
     pub(crate) pool: Option<WmSharePoolV1>,
+    /// Renegotiation sent for the current pool after resize content outgrew it.
+    pub(crate) renegotiated: bool,
     /// Frames delivered (`ready` seq).
     pub(crate) seq: u32,
     /// `capture-idle` traced for the pending capture.
@@ -79,8 +88,8 @@ pub(crate) fn stream_size(source: &ShareSource, area: Rect, requested: (u32, u32
         }
         ShareSource::Still(_) => (area.w, area.h),
         _ if requested.0 > 0 && requested.1 > 0 => (
-            requested.0.min(i32::MAX as u32) as i32,
-            requested.1.min(i32::MAX as u32) as i32,
+            requested.0.min(MAX_STREAM_SIDE) as i32,
+            requested.1.min(MAX_STREAM_SIDE) as i32,
         ),
         _ if area.w > AUTO_HALF_ABOVE => ((area.w / 2).max(1), (area.h / 2).max(1)),
         _ => (area.w, area.h),
@@ -148,6 +157,7 @@ impl Stream {
             shown: Shown::Live,
             ring: None,
             pool: None,
+            renegotiated: false,
             seq: 0,
             idle_traced: false,
         };
@@ -177,7 +187,20 @@ impl Stream {
 
         self.resolved = resolved;
         self.place();
-        self.damage_all();
+
+        // Paused, private and closed streams already showed their one card frame.
+        if self.shown == Shown::Live {
+            self.damage_all();
+        }
+    }
+
+    /// Resize-mode content no longer fits the pool, so the portal needs a bigger one.
+    pub(crate) fn outgrown(&self) -> bool {
+        let (Some(placement), Some(ring)) = (self.placement, &self.ring) else {
+            return false;
+        };
+
+        !self.fit && (placement.content.w > ring.width || placement.content.h > ring.height)
     }
 
     /// Add composed damage of `State.frame` to every slot, while live.
@@ -211,10 +234,18 @@ impl Stream {
     }
 
     /// Content rectangle reported as crop (VideoCrop).
+    ///
+    /// Never larger than the pool: a smaller pool than the stream size, or resize
+    /// content that outgrew the pool until the portal replaces it, stays cropped.
     pub(crate) fn crop(&self) -> Rect {
-        match self.placement {
+        let crop = match self.placement {
             Some(placement) if !self.fit => placement.content,
             _ => Rect::new(0, 0, self.size.0, self.size.1),
+        };
+
+        match &self.ring {
+            Some(ring) => crop.clip(ring.bounds()),
+            None => crop,
         }
     }
 

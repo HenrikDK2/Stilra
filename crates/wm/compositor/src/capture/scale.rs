@@ -44,12 +44,20 @@ impl Scaler {
 
         self.source = source;
         self.destination = destination;
-        self.columns = spans(source.0, destination.0);
-        self.rows = spans(source.1, destination.1);
+        fill_spans(&mut self.columns, source.0, destination.0);
+        fill_spans(&mut self.rows, source.1, destination.1);
     }
 }
 
 impl Scaler {
+    /// Source pixels one destination pixel reads, rounded up.
+    fn footprint(&self) -> usize {
+        let across = (self.source.0.max(1) as usize).div_ceil(self.destination.0.max(1) as usize);
+        let down = (self.source.1.max(1) as usize).div_ceil(self.destination.1.max(1) as usize);
+
+        across * down
+    }
+
     /// Whether the destination is exactly half the source in both dimensions.
     fn halves(&self) -> bool {
         self.source.0 == 2 * self.destination.0 && self.source.1 == 2 * self.destination.1
@@ -57,18 +65,20 @@ impl Scaler {
 }
 
 /// Footprints of `destination` cells over `source` cells, each at least one cell wide.
-fn spans(source: i32, destination: i32) -> Vec<Range<u32>> {
+///
+/// Refills `spans` in place: a pinned region clipped at an output edge changes
+/// size every frame while dragged, and must not allocate each time.
+fn fill_spans(spans: &mut Vec<Range<u32>>, source: i32, destination: i32) {
     let source = source.max(1) as u64;
     let destination = destination.max(1) as u64;
 
-    (0..destination)
-        .map(|cell| {
-            let start = (cell * source / destination) as u32;
-            let end = ((cell + 1) * source / destination) as u32;
+    spans.clear();
+    spans.extend((0..destination).map(|cell| {
+        let start = (cell * source / destination) as u32;
+        let end = ((cell + 1) * source / destination) as u32;
 
-            start..end.max(start + 1)
-        })
-        .collect()
+        start..end.max(start + 1)
+    }));
 }
 
 /// The composed image a scaled copy reads, already offset to the source origin.
@@ -123,7 +133,9 @@ pub(crate) fn run(
         Ok(())
     };
 
-    in_bands(source.pool, rect, band)
+    // Jobs are sized by source pixels read, so heavy thumbnail footprints still split.
+    let footprint = scaler.footprint();
+    in_bands(source.pool, rect, footprint, band)
 }
 
 /// Exact half size fast path: each pixel is the rounded mean of a 2x2 block.
@@ -178,8 +190,12 @@ fn average(frame: &[u8], stride: usize, columns: Range<u32>, rows: Range<u32>) -
     let count = (columns.len() * rows.len()) as u32;
     let reciprocal = ((1 << RECIPROCAL_SHIFT) + count / 2) / count;
     let round = 1 << (RECIPROCAL_SHIFT - 1);
-    let channel =
-        |sum: u32| ((u64::from(sum) * u64::from(reciprocal) + round) >> RECIPROCAL_SHIFT) as u8;
+
+    // The rounded reciprocal can lift a full-white mean just past 255: clamp.
+    let channel = |sum: u32| {
+        let mean = (u64::from(sum) * u64::from(reciprocal) + round) >> RECIPROCAL_SHIFT;
+        mean.min(255) as u8
+    };
 
     [channel(sums[0]), channel(sums[1]), channel(sums[2]), 0xFF]
 }
@@ -211,6 +227,7 @@ pub(crate) fn fill(target: &Target, stride: usize, rect: Rect, color: [u8; 4]) -
 fn in_bands(
     pool: Option<&Pool>,
     rect: Rect,
+    footprint: usize,
     band: impl Fn(Range<usize>) -> io::Result<()> + Sync,
 ) -> io::Result<()> {
     let rows = rect.h as usize;
@@ -220,7 +237,8 @@ fn in_bands(
     };
 
     let failed = AtomicBool::new(false);
-    let min_rows = MIN_PIXELS_PER_JOB.div_ceil(rect.w.max(1) as usize).max(1);
+    let pixels_per_row = rect.w.max(1) as usize * footprint.max(1);
+    let min_rows = MIN_PIXELS_PER_JOB.div_ceil(pixels_per_row).max(1);
 
     pool.run_rows(rows, min_rows, &|rows| {
         if band(rows).is_err() {

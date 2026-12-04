@@ -17,7 +17,6 @@ use wm_core::layout::Rect;
 const SCALE_120: u32 = 120;
 
 /// One toplevel as last sent to the pickers.
-#[derive(Clone, PartialEq, Eq)]
 struct Toplevel {
     handle: u32,
     focus_serial: u32,
@@ -28,10 +27,58 @@ struct Toplevel {
     rect: Rect,
 }
 
+/// A toplevel's current picker data, borrowed: comparing it allocates nothing.
+#[derive(Clone, Copy)]
+struct View<'a> {
+    handle: u32,
+    focus_serial: u32,
+    app_id: &'a str,
+    title: &'a str,
+    workspace: u32,
+    visible: bool,
+    rect: Rect,
+}
+
+impl Toplevel {
+    fn matches(&self, view: &View<'_>) -> bool {
+        self.handle == view.handle
+            && self.focus_serial == view.focus_serial
+            && self.app_id == view.app_id
+            && self.title == view.title
+            && self.workspace == view.workspace
+            && self.visible == view.visible
+            && self.rect == view.rect
+    }
+}
+
+impl From<View<'_>> for Toplevel {
+    fn from(view: View<'_>) -> Self {
+        Self {
+            handle: view.handle,
+            focus_serial: view.focus_serial,
+            app_id: view.app_id.to_owned(),
+            title: view.title.to_owned(),
+            workspace: view.workspace,
+            visible: view.visible,
+            rect: view.rect,
+        }
+    }
+}
+
+/// Output facts a picker shows; resent when they change.
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+struct Output {
+    width: i32,
+    height: i32,
+    hdr: bool,
+}
+
 #[derive(Default)]
 pub(crate) struct Pickers {
     objects: Vec<WmSharePickerV1>,
     sent: Vec<Toplevel>,
+    sent_output: Output,
+    sent_region: Option<Rect>,
     /// Region of the newest region session, output-local logical pixels.
     pub(crate) last_region: Option<Rect>,
     /// Keyboard focus as last seen, and the wm-wide focus counter.
@@ -48,44 +95,40 @@ fn listed(surface: &Surface) -> bool {
 
 impl State {
     pub(super) fn open_picker(&mut self, object: WmSharePickerV1) {
-        let output = OUTPUT_NAME;
-        object.output(
-            output.into(),
-            0,
-            0,
-            self.w as u32,
-            self.h as u32,
-            SCALE_120,
-            self.share.refresh_mhz,
-            self.hdr_active.into(),
-        );
+        let output = self.picker_output();
+        let region = self.share.picker.last_region;
+        send_output(&object, output, self.share.refresh_mhz);
 
-        let current: Vec<Toplevel> = self
-            .surfaces
-            .iter()
-            .filter(|s| listed(s))
-            .map(|surface| self.toplevel(surface))
-            .collect();
-
-        for toplevel in &current {
-            send_toplevel(&object, toplevel);
+        for surface in self.surfaces.iter().filter(|s| listed(s)) {
+            send_toplevel(&object, &self.view(surface));
         }
+
+        send_region(&object, region);
+        object.done();
 
         // The first picker starts the change baseline; later ones may see a change twice.
         if self.share.picker.objects.is_empty() {
+            let current = self
+                .surfaces
+                .iter()
+                .filter(|s| listed(s))
+                .map(|surface| Toplevel::from(self.view(surface)))
+                .collect();
+
             self.share.picker.sent = current;
+            self.share.picker.sent_output = output;
+            self.share.picker.sent_region = region;
         }
 
-        let region = self.share.picker.last_region.unwrap_or_default();
-        object.last_region(
-            output.into(),
-            region.x,
-            region.y,
-            region.w as u32,
-            region.h as u32,
-        );
-        object.done();
         self.share.picker.objects.push(object);
+    }
+
+    fn picker_output(&self) -> Output {
+        Output {
+            width: self.w,
+            height: self.h,
+            hdr: self.hdr_active,
+        }
     }
 
     /// Track focus serials and send picker changes. Runs once per loop pass.
@@ -99,7 +142,18 @@ impl State {
         }
 
         let mut sent = std::mem::take(&mut self.share.picker.sent);
+        let objects = &self.share.picker.objects;
         let mut changed = false;
+
+        let output = self.picker_output();
+
+        if output != self.share.picker.sent_output {
+            changed = true;
+
+            for object in objects {
+                send_output(object, output, self.share.refresh_mhz);
+            }
+        }
 
         sent.retain(|held| {
             let alive = self
@@ -110,7 +164,7 @@ impl State {
             if !alive {
                 changed = true;
 
-                for object in &self.share.picker.objects {
+                for object in objects {
                     object.toplevel_removed(held.handle);
                 }
             }
@@ -119,28 +173,40 @@ impl State {
         });
 
         for surface in self.surfaces.iter().filter(|s| listed(s)) {
-            let current = self.toplevel(surface);
+            let view = self.view(surface);
 
-            match sent.iter_mut().find(|held| held.handle == current.handle) {
-                Some(held) if *held == current => continue,
-                Some(held) => *held = current.clone(),
-                None => sent.push(current.clone()),
+            match sent.iter_mut().find(|held| held.handle == view.handle) {
+                Some(held) if held.matches(&view) => continue,
+                Some(held) => *held = Toplevel::from(view),
+                None => sent.push(Toplevel::from(view)),
             }
 
             changed = true;
 
-            for object in &self.share.picker.objects {
-                send_toplevel(object, &current);
+            for object in objects {
+                send_toplevel(object, &view);
+            }
+        }
+
+        let region = self.share.picker.last_region;
+
+        if region != self.share.picker.sent_region {
+            changed = true;
+
+            for object in objects {
+                send_region(object, region);
             }
         }
 
         if changed {
-            for object in &self.share.picker.objects {
+            for object in objects {
                 object.done();
             }
         }
 
         self.share.picker.sent = sent;
+        self.share.picker.sent_output = output;
+        self.share.picker.sent_region = region;
     }
 
     fn track_focus(&mut self) {
@@ -165,7 +231,7 @@ impl State {
         pickers.focus_serials.push((id, serial));
     }
 
-    fn toplevel(&self, surface: &Surface) -> Toplevel {
+    fn view<'a>(&'a self, surface: &'a Surface) -> View<'a> {
         let workspace = self.model.workspace_of(surface.id);
         let visible = workspace.is_none_or(|w| w == self.model.active_workspace());
 
@@ -177,11 +243,11 @@ impl State {
             .find(|(id, _)| *id == surface.id)
             .map_or(0, |(_, serial)| *serial);
 
-        Toplevel {
+        View {
             handle: surface.id,
             focus_serial,
-            app_id: surface.app_id.clone().unwrap_or_default(),
-            title: surface.title.clone(),
+            app_id: surface.app_id.as_deref().unwrap_or_default(),
+            title: &surface.title,
             workspace: workspace.map_or(0, |w| w as u32 + 1),
             visible,
             rect: if visible {
@@ -220,7 +286,31 @@ impl State {
     }
 }
 
-fn send_toplevel(object: &WmSharePickerV1, toplevel: &Toplevel) {
+fn send_output(object: &WmSharePickerV1, output: Output, refresh_mhz: u32) {
+    object.output(
+        OUTPUT_NAME.into(),
+        0,
+        0,
+        output.width as u32,
+        output.height as u32,
+        SCALE_120,
+        refresh_mhz,
+        output.hdr.into(),
+    );
+}
+
+fn send_region(object: &WmSharePickerV1, region: Option<Rect>) {
+    let region = region.unwrap_or_default();
+    object.last_region(
+        OUTPUT_NAME.into(),
+        region.x,
+        region.y,
+        region.w as u32,
+        region.h as u32,
+    );
+}
+
+fn send_toplevel(object: &WmSharePickerV1, toplevel: &View<'_>) {
     let state = if toplevel.visible {
         ToplevelState::Visible
     } else {
@@ -230,8 +320,8 @@ fn send_toplevel(object: &WmSharePickerV1, toplevel: &Toplevel) {
     object.toplevel(
         toplevel.handle,
         toplevel.focus_serial,
-        toplevel.app_id.clone(),
-        toplevel.title.clone(),
+        toplevel.app_id.to_owned(),
+        toplevel.title.to_owned(),
         toplevel.workspace,
         state,
         OUTPUT_NAME.into(),

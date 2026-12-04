@@ -9,6 +9,9 @@ use crate::{
 use wayland_server::Resource;
 use wm_core::action::Action;
 
+/// Scope requests held while the portal starts; autostart bursts stay far below.
+const MAX_PENDING_SCOPES: usize = 64;
+
 impl State {
     /// Apply `share switch|private|stop` and `screenshot`.
     pub(crate) fn share_action(&mut self, action: Action) {
@@ -81,11 +84,30 @@ impl State {
 
     /// Ask the portal to move a just-started `start` command into an app scope.
     ///
-    /// Dropped while no portal is ready. `label` is the `app` label, escaped per
-    /// systemd unit-name rules.
+    /// `label` is the `app` label, escaped per systemd unit-name rules. While a
+    /// started portal has not sent `ready` yet (startup), requests wait for it;
+    /// with no portal running they are dropped.
     pub(crate) fn share_scope_request(&mut self, pid: u32, label: &str) {
         if let Some(bind) = self.ready_bind() {
             bind.scope_request(pid, unit_escape(label));
+            return;
+        }
+
+        let queue = &mut self.share.pending_scopes;
+
+        if self.programs.portal_running() && queue.len() < MAX_PENDING_SCOPES {
+            queue.push((pid, unit_escape(label)));
+        }
+    }
+
+    /// The portal owns its bus name: send the scope requests that waited for it.
+    pub(crate) fn flush_scope_requests(&mut self) {
+        let Some(bind) = self.ready_bind().cloned() else {
+            return;
+        };
+
+        for (pid, desktop_id) in std::mem::take(&mut self.share.pending_scopes) {
+            bind.scope_request(pid, desktop_id);
         }
     }
 }

@@ -158,7 +158,7 @@ impl State {
 }
 
 /// Send constraints, format, policy and done with the next serial.
-fn negotiate(stream: &mut Stream) {
+pub(crate) fn negotiate(stream: &mut Stream) {
     let object = &stream.object;
     object.constraints(
         stream.size.0 as u32,

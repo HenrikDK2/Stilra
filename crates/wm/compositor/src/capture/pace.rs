@@ -14,7 +14,8 @@ use super::{
 };
 
 use crate::{
-    handlers::share::protocol::wm_share_session_v1::State as Shown, state::State, trace::Event,
+    handlers::share::negotiate, handlers::share::protocol::wm_share_session_v1::State as Shown,
+    state::State, trace::Event,
 };
 
 use wm_core::layout::Rect;
@@ -40,7 +41,7 @@ impl State {
         self.sync_stream_states();
 
         let stride = self.w as usize * BYTES_PER_PIXEL;
-        let mut failed = None;
+        let mut failed = Vec::new();
 
         for stream in &mut self.capture.streams {
             let delivery = Delivery {
@@ -53,11 +54,11 @@ impl State {
             match deliver(stream, &delivery) {
                 Ok(Some(event)) => self.trace.push(Event::Capture(event)),
                 Ok(None) => {}
-                Err(()) => failed = Some(stream.id),
+                Err(()) => failed.push(stream.id),
             }
         }
 
-        if let Some(id) = failed {
+        for id in failed {
             self.stop_stream(id, StopReason::Error);
         }
     }
@@ -74,6 +75,12 @@ impl State {
             if stream.source.content().pinned() {
                 let resolved = stream.source.resolve(&desktop);
                 stream.update(resolved);
+            }
+
+            // The old pool keeps working, cropped, until the portal replaces it.
+            if stream.outgrown() && !stream.renegotiated {
+                stream.renegotiated = true;
+                negotiate(stream);
             }
         }
     }
