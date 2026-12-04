@@ -40,3 +40,4 @@ scripts/quality_sources.py
 scripts/dmabuf-gpu
 scripts/bench-gpu
 scripts/gpu_flow.py
+scripts/panel_flow.py

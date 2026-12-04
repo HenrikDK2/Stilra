@@ -102,6 +102,8 @@ events!(wl_buffer::WlBuffer, |s, o, _e| {
     }
     if std::env::args().nth(2).as_deref() == Some("--app-id") {
         eprintln!("mapped {}", std::process::id());
+    } else if std::env::args().nth(2).as_deref() == Some("rail") {
+        eprintln!("rail mapped");
     }
 });
 events!(wl_pointer::WlPointer, |s, _o, e, connection, queue| {
@@ -204,6 +206,7 @@ events!(xdg_toplevel::XdgToplevel, |s, _o, e| {
 events!(layer::ZwlrLayerSurfaceV1, |s, o, e| {
     if let layer::Event::Configure { serial, .. } = e {
         o.ack_configure(serial);
+        s.layer = Some(o.clone());
         s.draw()
     }
 });
@@ -251,6 +254,16 @@ events!(wl_keyboard::WlKeyboard, |s, _o, e, connection, queue| {
                     3 => top.unset_fullscreen(),
                     _ => {}
                 }
+            }
+            if key == 32
+                && let Some(role) = &s.layer
+            {
+                role.set_size(76, 0);
+                s.surface.commit();
+            }
+            if key == 22 && std::env::args().nth(2).as_deref() == Some("rail") {
+                s.surface.attach(None, 0, 0);
+                s.surface.commit();
             }
             if key == 46 {
                 s.data_device.set_selection(Some(&s.source), serial);

@@ -1,3 +1,5 @@
+mod companion;
+use companion::Companion;
 use std::{
     ffi::OsStr,
     os::unix::fs::PermissionsExt,
@@ -10,9 +12,8 @@ pub struct Programs {
     launcher: Option<Command>,
     children: Vec<Child>,
     socket: String,
-    wallpaper_args: Option<Vec<String>>,
-    wallpaper_child: Option<Child>,
-    retried: bool,
+    wallpaper: Companion,
+    panel: Companion,
     pub signals: Signals,
     display: Option<(String, PathBuf)>,
 }
@@ -29,9 +30,8 @@ impl Programs {
             launcher: None,
             children: Vec::new(),
             socket: socket.clone(),
-            wallpaper_args: None,
-            wallpaper_child: None,
-            retried: false,
+            wallpaper: Companion::new("wallpaper"),
+            panel: Companion::new("panel"),
             signals,
             display: display.map(|(name, auth)| (name.to_owned(), auth.to_owned())),
         };
@@ -98,62 +98,39 @@ impl Programs {
         self.children.push(child);
         Ok(pid)
     }
-    fn stop_wallpaper(&mut self) {
-        if let Some(mut child) = self.wallpaper_child.take() {
-            let _ = child.kill();
-            let _ = child.wait();
-        }
-    }
-    fn start_wallpaper(&mut self) -> std::io::Result<()> {
-        let sibling = std::env::current_exe()?.with_file_name("wallpaper");
-        let binary = if sibling
-            .metadata()
-            .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-        {
-            sibling
-        } else {
-            PathBuf::from("wallpaper")
-        };
-        let mut cmd = Command::new(binary);
-        cmd.args(self.wallpaper_args.as_ref().unwrap())
-            .env("WAYLAND_DISPLAY", &self.socket)
-            .env_remove("WAYLAND_SOCKET")
-            .stdin(Stdio::null());
-        self.signals.restore_in_child(&mut cmd);
-        self.wallpaper_child = Some(cmd.spawn()?);
-        Ok(())
-    }
     pub fn wallpaper(&mut self, args: Option<Vec<String>>) -> std::io::Result<()> {
-        if args == self.wallpaper_args {
-            return Ok(());
-        }
-        self.stop_wallpaper();
-        self.wallpaper_args = args;
-        self.retried = false;
-        if self.wallpaper_args.is_some() && self.start_wallpaper().is_err() {
-            self.retried = true;
-            self.start_wallpaper()?;
-        }
-        Ok(())
+        self.wallpaper.configure(
+            args.map(|words| words.into_iter().map(Into::into).collect()),
+            &self.socket,
+            &self.signals,
+        )
     }
-    pub fn reap(&mut self) -> std::io::Result<()> {
+    pub fn panel(&mut self, path: Option<&std::path::Path>) -> std::io::Result<()> {
+        self.panel.configure(
+            path.map(|p| vec!["--config".into(), p.into()]),
+            &self.socket,
+            &self.signals,
+        )
+    }
+    pub fn reap(&mut self) -> [(&'static str, std::io::Result<()>); 2] {
         self.children
             .retain_mut(|c| matches!(c.try_wait(), Ok(None)));
-        if let Some(child) = &mut self.wallpaper_child
-            && let Some(status) = child.try_wait()?
-        {
-            self.wallpaper_child = None;
-            if self.retried {
-                return Err(std::io::Error::other(format!("exited with {status}")));
-            }
-            self.retried = true;
-            self.start_wallpaper()?;
-        }
-        Ok(())
+        [
+            (
+                "Wallpaper",
+                self.wallpaper.reap(&self.socket, &self.signals),
+            ),
+            ("Panel", self.panel.reap(&self.socket, &self.signals)),
+        ]
     }
 }
-impl Drop for Programs {
-    fn drop(&mut self) {
-        self.stop_wallpaper();
+
+impl crate::state::State {
+    pub fn reap_programs(&mut self) {
+        for (name, result) in self.programs.reap() {
+            if let Err(e) = result {
+                self.companion_error(name, e);
+            }
+        }
     }
 }

@@ -3,6 +3,7 @@ pub use pixel_storage::PixelStorage;
 
 mod arrange;
 mod commit;
+pub(crate) mod layers;
 mod lifecycle;
 mod window;
 use crate::{
@@ -75,10 +76,11 @@ pub struct Surface {
     pub pass_combos: Vec<wm_core::config::Combo>,
     pub top: Option<XdgToplevel>,
     pub layer: Option<ZwlrLayerSurfaceV1>,
-    pub anchor: u32,
-    pub requested: (i32, i32),
+    pub initial_layer: i8,
+    pub layer_layout: layers::LayerLayout,
+    pub pending_layer: layers::LayerLayout,
+    pub layer_bounds: Rect,
     pub stack: i8, // background -2, bottom -1, windows 0, top 1, overlay 2
-    pub interactive: bool,
     pub mapped: bool,
     pub commit_generation: u64,
     traced_map: bool,
@@ -166,6 +168,7 @@ pub struct State {
     pub keyboards: Vec<crate::input::Keyboard>,
     pub pointers: Vec<WlPointer>,
     pub outputs: Vec<WlOutput>,
+    pub demand_focus: Option<u32>,
     pub focused: Option<WlSurface>,
     pub keymap: File,
     pub keymap_size: u32,
@@ -238,6 +241,7 @@ impl State {
             pointers: vec![],
             foreign: Default::default(),
             outputs: vec![],
+            demand_focus: None,
             focused: None,
             keymap,
             keymap_size: us.len() as u32 + 1,
@@ -261,25 +265,4 @@ impl State {
     pub fn surface_mut(&mut self, obj: &WlSurface) -> Option<&mut Surface> {
         self.surfaces.iter_mut().find(|s| s.obj == *obj)
     }
-}
-
-#[expect(
-    clippy::many_single_char_names,
-    reason = "quality backlog: surface state"
-)]
-fn layer_rect(b: Rect, s: &Surface) -> Rect {
-    let (w, h) = s.requested;
-    let w = if w == 0 { b.w } else { w.min(b.w) };
-    let h = if h == 0 { b.h } else { h.min(b.h) };
-    let pos = |mask, first, last, gap| match mask {
-        m if m == first => 0,
-        m if m == last => gap,
-        _ => gap / 2,
-    };
-    Rect::new(
-        pos(s.anchor & 12, 4, 8, b.w - w),
-        pos(s.anchor & 3, 1, 2, b.h - h),
-        w,
-        h,
-    )
 }

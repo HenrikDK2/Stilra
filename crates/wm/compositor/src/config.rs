@@ -75,6 +75,7 @@ pub fn saved(
         let (status, message) = match read_config(path, s.binding_mod, true) {
             Ok(mut c) => {
                 let args = c.wallpaper.take();
+                let panel = c.panel;
                 let (term, launch) = commands(&c);
                 s.programs.configure(&term, &launch, name);
                 s.notice.configure(term, launch, path);
@@ -82,6 +83,7 @@ pub fn saved(
                 s.show_errors(&[])?;
                 starts.configure(s)?;
                 s.configure_wallpaper(args);
+                s.configure_panel(panel, path);
                 ("ok", "config ok\n")
             }
             Err(errors) => {
@@ -246,12 +248,19 @@ impl State {
     }
     pub fn configure_wallpaper(&mut self, args: Option<Vec<String>>) {
         if let Err(e) = self.programs.wallpaper(args) {
-            self.wallpaper_error(e);
+            self.companion_error("Wallpaper", e);
         }
     }
-    pub fn wallpaper_error(&mut self, error: io::Error) {
+
+    pub fn configure_panel(&mut self, present: bool, path: Option<&Path>) {
+        if let Err(e) = self.programs.panel(path.filter(|_| present)) {
+            self.companion_error("Panel", e);
+        }
+    }
+    pub fn companion_error(&mut self, name: &str, error: io::Error) {
         self.show_notice(&format!(
-            "Wallpaper failed: {error}. Check wallpaper settings in {}.",
+            "{name} failed: {error}. Check {} settings in {}.",
+            name.to_ascii_lowercase(),
             self.notice.path
         ));
     }

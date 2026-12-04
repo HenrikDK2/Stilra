@@ -16,10 +16,10 @@ impl Desktop {
         if swap && s.windows[s.index].floating {
             let mut r = origin;
             match d {
-                Direction::Left => r.x -= self.w / 20,
-                Direction::Right => r.x += self.w / 20,
-                Direction::Up => r.y -= self.h / 20,
-                Direction::Down => r.y += self.h / 20,
+                Direction::Left => r.x -= self.area.w / 20,
+                Direction::Right => r.x += self.area.w / 20,
+                Direction::Up => r.y -= self.area.h / 20,
+                Direction::Down => r.y += self.area.h / 20,
             }
             let id = s.windows[s.index].id;
             self.place(id, r);

@@ -1,3 +1,4 @@
+mod area;
 mod navigation;
 use crate::floating::bounded;
 use crate::layout::{Layout, Rect};
@@ -37,8 +38,7 @@ pub struct Desktop {
     spaces: [Workspace; 10],
     active: usize,
     layouts: Vec<Layout>,
-    w: i32,
-    h: i32,
+    area: Rect,
 }
 impl Desktop {
     pub fn new(layouts: Vec<Layout>, w: i32, h: i32) -> Self {
@@ -47,8 +47,7 @@ impl Desktop {
             spaces: Default::default(),
             active: 0,
             layouts,
-            w,
-            h,
+            area: Rect::new(0, 0, w, h),
         }
     }
 
@@ -102,16 +101,22 @@ impl Desktop {
     }
     fn retile(&mut self, workspace: usize) {
         let s = &mut self.spaces[workspace];
-        self.layouts[s.layout].arrange(self.w, self.h, s.tiled(), |i, r| s.windows[i].rect = r);
+        self.layouts[s.layout].arrange(self.area.w, self.area.h, s.tiled(), |i, mut r| {
+            r.x += self.area.x;
+            r.y += self.area.y;
+            s.windows[i].rect = r;
+        });
     }
     pub fn next_window(&self) -> Rect {
         let s = &self.spaces[self.active];
         let mut rect = Rect::default();
-        self.layouts[s.layout].arrange(self.w, self.h, s.tiled() + 1, |i, r| {
+        self.layouts[s.layout].arrange(self.area.w, self.area.h, s.tiled() + 1, |i, r| {
             if i == 0 {
                 rect = r
             }
         });
+        rect.x += self.area.x;
+        rect.y += self.area.y;
         rect
     }
     pub fn cycle_layout(&mut self, forward: bool) {
@@ -155,9 +160,7 @@ impl Desktop {
                 floating: geometry.is_some(),
                 slot: 0,
                 saved: None,
-                rect: geometry
-                    .map(|r| bounded(r, self.w, self.h))
-                    .unwrap_or_default(),
+                rect: geometry.map(|r| bounded(r, self.area)).unwrap_or_default(),
             },
         );
         s.index = index;
@@ -265,7 +268,7 @@ impl Desktop {
         else {
             return;
         };
-        w.rect = bounded(r, self.w, self.h);
+        w.rect = bounded(r, self.area);
     }
     pub fn switch(&mut self, i: usize) {
         if i < 10 {

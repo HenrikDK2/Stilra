@@ -85,12 +85,17 @@ impl Grab {
     }
 }
 
-pub(crate) fn bounded(mut r: Rect, width: i32, height: i32) -> Rect {
+pub(crate) fn bounded(mut r: Rect, area: Rect) -> Rect {
+    let (width, height) = (area.w, area.h);
+    r.x -= area.x;
+    r.y -= area.y;
     r.x =
         r.x.clamp(32.min(r.w).min(width) - r.w, width - 32.min(r.w).min(width));
     r.y = r.y.clamp(
         32.min(r.h).min(height) - r.h,
         height - 32.min(r.h).min(height),
     );
+    r.x += area.x;
+    r.y += area.y;
     r
 }

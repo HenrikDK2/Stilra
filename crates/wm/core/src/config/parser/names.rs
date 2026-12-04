@@ -1,0 +1,54 @@
+//! Names accepted in configuration: blocks, settings, and actions.
+
+pub(super) const TOP: &[&str] = &[
+    "terminal",
+    "launcher",
+    "layout",
+    "keybinds",
+    "app",
+    "gaps",
+    "wallpaper",
+    "panel",
+    "theme",
+    "window",
+    "output",
+];
+pub(super) const BLOCK_NAMES: &[&str] = &[
+    "layout",
+    "app",
+    "keybinds",
+    "gaps",
+    "wallpaper",
+    "panel",
+    "theme",
+    "window",
+    "output",
+];
+pub(super) const LAYOUT: &[&str] = &["columns", "fill", "extra", "empty"];
+pub(super) const WINDOW: &[&str] = &["opacity", "blur", "frost"];
+pub(super) const APP: &[&str] = &[
+    "global-keys",
+    "exclusive-keys",
+    "start",
+    "delay",
+    "workspace",
+    "silent",
+    "floating",
+    "opacity",
+    "blur",
+    "frost",
+];
+pub(super) const ACTIONS: &[&str] = &[
+    "terminal",
+    "launcher",
+    "focus",
+    "move",
+    "float",
+    "fullscreen",
+    "layout",
+    "workspace",
+    "send",
+    "close",
+    "exit",
+    "none",
+];

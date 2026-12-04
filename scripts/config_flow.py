@@ -2,6 +2,7 @@
 
 import os
 import re
+import shutil
 import subprocess as sp
 import tempfile
 import time
@@ -143,9 +144,15 @@ def invalid():
         config = Path(directory) / "wm/config"
         config.parent.mkdir()
         bad = "termnal = foot\nkeybinds {\n Mod+Retun = termnal\n Mod+T fullscreen\n}\n}"
-        config.write_text(bad)
         check = [BIN / "wm", "--check-config", config]
         env = dict(os.environ, XDG_RUNTIME_DIR=directory)
+        config.write_text("panel {}\ntheme {\n accent = #12345678 # rgba\n extra = #fff\n}\n")
+        valid = sp.run(check, env=env, capture_output=True, text=True)
+        assert valid.returncode == 0 and "extra" in valid.stderr, valid.stderr
+        config.write_text("theme {\n accent = #12345g\n}\n")
+        invalid_color = sp.run(check, env=env, capture_output=True, text=True)
+        assert invalid_color.returncode == 1 and "#rrggbb" in invalid_color.stderr
+        config.write_text(bad)
         result = sp.run(check, env=env, capture_output=True, text=True)
         assert result.returncode == 1
         for location in ("1:1", "3:6", "3:14", "4:2", "6:1"):
@@ -259,3 +266,27 @@ keybinds {
 def banner(s):
     data = s.pixels((160,16,bytes([30,33,40])))
     assert bytes([240,237,231]) in data
+
+
+def panel_config():
+    config = "panel {\n font = Noto Sans\n}\ntheme {\n accent = #12345678 # accent\n}\n"
+    with tempfile.TemporaryDirectory() as directory:
+        wm = Path(directory) / "wm"
+        shutil.copyfile(BIN / "wm", wm)
+        wm.chmod(0o755)
+        stub = wm.with_name("panel")
+        hold = wm.with_name("hold")
+        os.mkfifo(hold)
+        stub.write_text('#!/bin/sh\necho "panel $$ $*" >&2\nexec cat "$PANEL_TEST_FIFO"\n')
+        stub.chmod(0o755)
+        with session(wm=wm, config=config, env={"PANEL_TEST_FIFO": str(hold)}) as s:
+            path = s.path / "config/wm/config"
+            pattern = rb"panel (\d+) --config " + re.escape(os.fsencode(path)) + b"$"
+            pid = next(int(match[1]) for row in s.wm.stderr if (match := re.search(pattern, row)))
+            path.write_text(config.replace("Noto Sans", "Sans"))
+            line(s.wm.stderr, b"config ok$")
+            os.kill(pid, 0)
+            path.write_text("")
+            line(s.wm.stderr, b"config ok$")
+            assert not Path(f"/proc/{pid}").exists()
+            s.finish()

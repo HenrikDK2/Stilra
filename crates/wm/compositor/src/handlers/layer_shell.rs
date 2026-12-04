@@ -22,6 +22,10 @@ requests!(
         {
             let role = init.init(id, surface.clone());
             if let Some(surf) = s.prepare(&surface) {
+                surf.initial_layer = stack(layer);
+                surf.pending_layer = Default::default();
+                surf.pending_layer.stack = stack(layer);
+                surf.layer_layout = surf.pending_layer;
                 surf.stack = stack(layer);
                 surf.layer = Some(role)
             } else {
@@ -34,57 +38,81 @@ requests!(
     zwlr_layer_surface_v1::ZwlrLayerSurfaceV1,
     wl_surface::WlSurface,
     |s, _obj, req, surface, _init| {
-        use zwlr_layer_surface_v1::Request::*;
-        let Some(surf) = s.surface_mut(surface) else {
-            return;
-        };
-        match req {
-            GetPopup { popup } => {
-                let stack = surf.stack;
-                let (child, placement) = popup
-                    .data::<(wl_surface::WlSurface, super::shell::Positioner)>()
-                    .unwrap();
-                if s.surface_mut(child)
-                    .is_some_and(|w| w.popup.is_some() || w.mapped)
-                {
-                    _obj.post_error(
-                        zwlr_layer_surface_v1::Error::InvalidSurfaceState,
-                        "popup already parented",
-                    );
-                    return;
-                }
-                if let Some(w) = s.prepare(child) {
-                    w.stack = stack;
-                    w.popup = Some(Popup {
-                        role: popup.clone(),
-                        parent: surface.clone(),
-                        placement: *placement,
-                        grabbed: false,
-                        dismissed: false,
-                    });
-                }
-            }
-            SetLayer {
-                layer: WEnum::Value(layer),
-            } => {
-                surf.stack = stack(layer);
-                if let Some(rect) = surf.rect {
-                    s.dirty.add(rect);
-                }
-            }
-            SetSize { width, height } => {
-                surf.requested = (
-                    width.min(i32::MAX as u32) as i32,
-                    height.min(i32::MAX as u32) as i32,
-                )
-            }
-            SetAnchor {
-                anchor: WEnum::Value(anchor),
-            } => surf.anchor = anchor.bits(),
-            SetKeyboardInteractivity {
-                keyboard_interactivity: WEnum::Value(mode),
-            } => surf.interactive = mode != zwlr_layer_surface_v1::KeyboardInteractivity::None,
-            _ => {}
+        use zwlr_layer_surface_v1::Request::GetPopup;
+        if let GetPopup { popup } = req {
+            adopt_popup(s, _obj, surface, &popup);
+        } else if let Some(surf) = s.surface_mut(surface) {
+            update_pending(&mut surf.pending_layer, req);
         }
     }
 );
+
+fn update_pending(
+    layout: &mut crate::state::layers::LayerLayout,
+    req: zwlr_layer_surface_v1::Request,
+) {
+    use zwlr_layer_surface_v1::Request::*;
+    match req {
+        SetLayer {
+            layer: WEnum::Value(layer),
+        } => {
+            layout.stack = stack(layer);
+        }
+        SetMargin {
+            top,
+            right,
+            bottom,
+            left,
+        } => {
+            layout.margin = [top, right, bottom, left];
+        }
+        SetExclusiveZone { zone } => layout.zone = zone,
+        SetSize { width, height } => {
+            layout.size = (
+                width.min(i32::MAX as u32) as i32,
+                height.min(i32::MAX as u32) as i32,
+            )
+        }
+        SetAnchor {
+            anchor: WEnum::Value(anchor),
+        } => layout.anchor = anchor,
+        SetKeyboardInteractivity {
+            keyboard_interactivity: WEnum::Value(mode),
+        } => layout.keyboard = mode,
+        _ => {}
+    }
+}
+
+fn adopt_popup(
+    state: &mut State,
+    layer_obj: &zwlr_layer_surface_v1::ZwlrLayerSurfaceV1,
+    parent: &wl_surface::WlSurface,
+    popup: &xdg_popup::XdgPopup,
+) {
+    let Some(parent_stack) = state.surface_mut(parent).map(|surf| surf.stack) else {
+        return;
+    };
+    let (child, placement) = popup
+        .data::<(wl_surface::WlSurface, super::shell::Positioner)>()
+        .unwrap();
+    if state
+        .surface_mut(child)
+        .is_some_and(|w| w.popup.is_some() || w.mapped)
+    {
+        layer_obj.post_error(
+            zwlr_layer_surface_v1::Error::InvalidSurfaceState,
+            "popup already parented",
+        );
+        return;
+    }
+    if let Some(w) = state.prepare(child) {
+        w.stack = parent_stack;
+        w.popup = Some(Popup {
+            role: popup.clone(),
+            parent: parent.clone(),
+            placement: *placement,
+            grabbed: false,
+            dismissed: false,
+        });
+    }
+}
