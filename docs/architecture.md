@@ -42,7 +42,8 @@ docs/
   code-style.md      source readability rules
   hardware-test.md   owner-run KMS acceptance
   phase1.md          behavior, keybindings, performance rules, trace contract
-  roadmap.md         later phases: hardware/VRR, XWayland/global keys, HDR
+  performance.md     perf design rules; read before hot-path features
+  roadmap.md         current and missing work, in stage order
   decisions/         numbered architectural decisions
   research/          evidence behind decisions
   benchmarks/        recorded baselines, one per run

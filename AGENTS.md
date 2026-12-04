@@ -37,10 +37,12 @@ Prefix `nix develop -c`.
 - Keep state ownership and event ordering. Lifecycle changes handle partial init, disconnect, teardown.
 - Input, window-event, render paths: reuse existing readiness signals and buffers. New blocking op, per-event allocation or wakeup needs before/after numbers.
 - Before done: `just lint`, `just test`.
-- Bench scope: brief decides; none stated and no latency/resource path touched: no bench. Else before/after once, serial, on fixed base (note SHA); after rebase re-measure only if main changed measured paths. Never overlap bench with bench or `just check`. Bench fails on known bug: report, no rerun. Smoke-test edited bench scenario before full `just bench`.
+- Bench scope: brief decides; none stated and no latency/resource path touched: no bench; path touched: bench row in feature slice, realistic content. Else before/after once, serial, on fixed base (note SHA); after rebase re-measure only if main changed measured paths. Never overlap bench with bench or `just check`. Bench fails on known bug: report, no rerun. Smoke-test edited bench scenario before full `just bench`.
+- Feature on input/commit/render/effects/event/decode path: read `docs/performance.md` first; apply it in first version.
+- Feature report: checklist answers + per-op target vs measured (µs, CPU/frame, PSS, idle wakeups) at 1080p and 5120x1440.
 - New feature: optimization phase after it works and is committed, by fresh agent lead starts: profile, measure (latency, CPU, memory, wakeups, binary size), cut waste. Each kept change own commit with before/after numbers; report table + rejected tries.
 - Feature report ends with handoff for that agent, max 15 lines: files, entry points, how to run and measure (repo commands, not /tmp scripts), known slow spots.
-- Scope is the brief. Done = brief met, checks pass. No extra polish or optimization; list leftovers in the report for other agents.
+- Scope is the brief. Done = brief met, `docs/performance.md` applied, targets reported, checks pass. No extra polish; list leftovers in the report for other agents.
 - Session cap: 300k tokens context, lead enforces. Commit each complete step as you go. Late in session: no new tries. On lead stop: commit, report done + leftovers. Lead re-cuts the rest for fresh agents.
 - Keep `Cargo.lock`, `flake.lock` tracked.
 
