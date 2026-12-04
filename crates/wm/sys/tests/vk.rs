@@ -68,7 +68,7 @@ fn device_flow() -> Result<()> {
                 assert_eq!(poll.wait()?, 1, "sync_file timeout");
                 poll.unwatch(fd.as_fd())?;
             }
-            drop(dev);
+            drop(wm_sys::vk::QuadPipelines::new(std::rc::Rc::new(dev))?);
             assert_eq!(
                 std::fs::read_dir("/proc/self/fd")?.count(),
                 baseline,

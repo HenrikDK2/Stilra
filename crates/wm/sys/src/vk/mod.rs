@@ -8,9 +8,11 @@ mod ffi;
 mod format;
 mod instance;
 mod loader;
+mod pipelines;
 use ffi::*;
 pub use format::{Format, Modifier};
 use instance::Instance;
+pub use pipelines::QuadPipelines;
 use std::io::{Error, Result};
 use std::ptr::{null, null_mut};
 
