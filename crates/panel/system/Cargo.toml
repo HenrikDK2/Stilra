@@ -8,3 +8,6 @@ shared-dbus = { path = "../../shared/dbus" }
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+wm-sys = { path = "../../wm/sys" }

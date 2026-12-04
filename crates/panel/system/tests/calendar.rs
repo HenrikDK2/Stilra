@@ -19,6 +19,22 @@ fn calendar_crosses_dst_and_week_year() {
             1730613600,
             1,
         ),
+        (
+            include_bytes!("zones/Copenhagen").as_slice(),
+            2531955600,
+            1,
+            3,
+            2550704400,
+            2,
+        ),
+        (
+            include_bytes!("zones/New_York").as_slice(),
+            2530767600,
+            1,
+            3,
+            2551327200,
+            1,
+        ),
     ] {
         let clock = Clock::parse(bytes).unwrap();
         assert_eq!(clock.local(spring - 1).hour, before);
