@@ -1,7 +1,0 @@
-wayland-server 0.31.14 2026-07-22T20:36:02Z
-wayland-client 0.31.15 2026-07-22T20:35:54Z
-wayland-backend 0.3.17 2026-08-14T21:50:33Z
-wayland-protocols 0.32.13 2026-06-19T15:32:40Z
-wayland-protocols-misc 0.3.12 2026-03-31T02:22:31Z
-wayland-scanner 0.31.11 2026-07-22T20:35:37Z
-wayland-sys 0.31.11 2026-03-31T02:20:48Z

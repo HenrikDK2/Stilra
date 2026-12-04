@@ -108,34 +108,19 @@ Renderers are never switched per frame. The design that alternated per frame nee
 - **Lifecycle** (VT switch, buffer destroyed in flight): framebuffers and imports are freed only after the last fence.
 - **Line limit:** keep hooks to one line and put logic in new files.
 
-## 6 Slices (dependency order; ★ = can start now)
+## 6 Slices (dependency order)
 
-1. ★ **S0 docs (lead):**
-   - ADR 0003;
-   - phase1 batch: dmabuf, release order, fence policy, `--scanout` and `--renderer`, trace events;
-   - hardware-test checklist.
-2. ★ **S1 sys-dmabuf** (`sys/dmabuf.rs`, `sys/drm/prime.rs`). Publish an API stub on day 1. Acceptance: udmabuf round-trip flow.
-3. ★ **S2 vk-core** (`sys/vk/{loader,ffi/*,device,cmd,sync}`). Acceptance:
-   - layers off;
-   - device picked by dev_t;
-   - the example reports init time and PSS.
-4. ★ **S3 wp_presentation** (`handlers/presentation.rs`). Flow: presented and discarded events.
-5. ★ **S4 bench** (`crates/wm/bench`):
+Merged: S0 docs, S1 sys-dmabuf, S2 vk-core, S3 wp_presentation, S5 shaders, S6 linux-dmabuf + software import, S9 copier. Status: `docs/roadmap.md`.
+
+1. S4 bench (`crates/wm/bench`), partly done:
    - udmabuf client mode;
    - output-write-inclusive row;
-   - memcpy destinations labelled;
-   - baselines before any renderer lands.
-6. ★ **S5 shaders** (`sys/shaders`, freshness lint).
-7. **S6 linux-dmabuf protocol + software import** (after S1):
-   - `handlers/linux_dmabuf*`;
-   - exporter classification;
-   - flows for validation errors, release and partial damage.
-8. **S7 planner + headless** (after S6): `render/planes.rs`, `--planes`. Flows: scanout, a popup forcing composite, HDR match, disconnect.
-9. **S8 KMS scanout** (after S1, S7): `backend/kms/scanout.rs`, IN_FENCE_FD, blacklist. Sandbox: compile and headless only.
-10. **S9 copier** (after S2): `sys/vk/external.rs`, foreign ownership transfer, sys-owned host buffer. This enables GPU modifiers and the XWayland `-shm` drop.
-11. **S10 GPU renderer core** (after S5, S9): `gpu/*`, `--renderer`, lavapipe parity flows.
-12. **S11 effects, S12 HDR, S13 KMS GPU targets** (after S10).
-13. **S14 device-lost fallback** (after S10).
+   - memcpy destinations labelled.
+2. S7 planner + headless: `render/planes.rs`, `--planes`. Flows: scanout, a popup forcing composite, HDR match, disconnect.
+3. S8 KMS scanout (after S7): `backend/kms/scanout.rs`, IN_FENCE_FD, blacklist. Sandbox: compile and headless only.
+4. S10 GPU renderer core: `gpu/*`, `--renderer`, lavapipe parity flows (in flight).
+5. S11 effects, S12 HDR, S13 KMS GPU targets (after S10).
+6. S14 device-lost fallback (after S10).
 
 Bench scope for every slice: the rows it touches, before and after `just bench quick`.
 

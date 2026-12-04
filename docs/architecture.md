@@ -9,7 +9,7 @@ crates/<component>/<part>/   package `<component>-<part>`; main binary is `<comp
   wm/                everything belonging to the window manager
     compositor/      bin `wm`: compositor process (I/O, protocols, wiring)
       src/state/pixel_storage.rs  page-aligned shared-memory pixel storage
-      src/capture/   screen capture core: sessions, sources, buffer ring, copy, pacing, cursor, exclusions, direct-capture policy
+      src/capture/   output capture core: sessions, copy, damage, flush, target, trace; ring, sources, cursor, exclusions, pacing planned (decision 0004)
       protocols/     private protocol XML: panel, share (portal), share launcher
     core/            lib `wm-core`: pure WM model (no I/O, no deps, no unsafe)
       src/config/parser/blocks/columns.rs  layout column names and indices
@@ -27,7 +27,7 @@ crates/<component>/<part>/   package `<component>-<part>`; main binary is `<comp
     bench/           bin `wm-bench`: key and pointer injection, latency/resource measurement; bench_drag.py measures held grabs
   calibrate/app/      bin `wm-calibrate`: fullscreen output calibration client
     src/step.rs      calibration step order, value ranges and increments
-  portal/app/         bin `wm-portal`: xdg-desktop-portal backend (ScreenCast, Screenshot), PipeWire producer I/O, picker, grants; decision 0004
+  portal/app/         bin `wm-portal`: xdg-desktop-portal backend (ScreenCast, Screenshot), grants; PipeWire I/O and picker planned; decision 0004
   portal/data/        portal registration files (`wm.portal`, `wm-portals.conf`, D-Bus service, NixOS snippet)
   panel/app/          bin `panel`: layer-shell panel; desktop.rs tracks Wayland snapshots, services.rs dispatches service fds
   panel/media/        lib `panel-media`: notification history, MPRIS players, Pulse native audio controls
@@ -50,25 +50,29 @@ crates/<component>/<part>/   package `<component>-<part>`; main binary is `<comp
     dbus/            lib `shared-dbus`: in-house D-Bus wire client and object server
     keymap/          lib `shared-keymap` (planned): XKB v1 text keymap for clients: keysyms, UTF-8, levels, repeat
     config/          lib `shared-config` (planned): reader for the `## Config` syntax and `theme` tokens; wm-core keeps its own parser
-    pipewire/        lib `shared-pipewire`: pure PipeWire native protocol codec and client-node state machine; no fds, no syscalls
+    pipewire/        lib `shared-pipewire` (planned): pure PipeWire native protocol codec and client-node state machine; no fds, no syscalls
 scripts/             entry points behind `just` recipes; flow_session.py owns headless sessions; flow_runner.py enforces flow budgets
   session-smoke      registers interaction flows from topic modules
-docs/
-  architecture.md    structure, extension rules
-  code-style.md      source readability rules
-  hardware-test.md   owner-run KMS acceptance
-  phase1.md          behavior, keybindings, performance rules, trace contract
-  performance.md     perf design rules; read before hot-path features
-  roadmap.md         current and missing work, in stage order
-  decisions/         numbered architectural decisions
-  research/          evidence behind decisions
-  benchmarks/        recorded baselines, one per run
 ```
+
+## Docs
+
+- [code-style.md](code-style.md): source readability rules
+- [hardware-test.md](hardware-test.md): owner-run KMS acceptance
+- [phase1.md](phase1.md): behavior, keybindings, performance rules, trace contract
+- [performance.md](performance.md): perf design rules; read before hot-path features
+- [roadmap.md](roadmap.md): current and missing work, in stage order
+- decisions: [0001](decisions/0001-dependency-policy.md), [0002](decisions/0002-pixel-worker-threads.md), [0003](decisions/0003-zero-copy-and-gpu-renderer.md), [0004](decisions/0004-screen-sharing.md), [0005](decisions/0005-files-worker-lanes.md)
+- designs and mockups: [files](design/files/README.md), [panel](design/panel/README.md), [screenshare](design/screenshare/README.md)
+- research: [stack-evaluation](research/stack-evaluation.md), [code-quality audit](research/2026-12-04-code-quality-audit.md), [bench-overfit audit](research/2026-12-04-bench-overfit-audit.md), [XDP portal contract](research/2026-12-04-xdp-portal-contract.md), [zero-copy GPU plan](research/2026-12-04-zero-copy-gpu-plan.md)
+- [benchmarks/README.md](benchmarks/README.md): bench tool, scenarios, method; [usage profile](benchmarks/usage-profile.md), [cost ranking](benchmarks/cost-ranking.md)
+
+Every file under `docs/` must stay linked from here or `AGENTS.md`; `just lint` enforces.
 
 ## Dependencies
 
 - `wm` -> `wm-core`, `wm-sys`, `wm-color`, `wm-display`, `wm-x11`; `wm-bench` -> `wm-sys`, `wm-x11`. Libraries depend on nothing.
-- `wm-portal` -> `wm-sys`, `shared-pipewire`, `shared-dbus`, `shared-raster`, `shared-font`. `shared-pipewire` depends on nothing and forbids unsafe.
+- `wm-portal` -> `wm-sys`, `shared-dbus`; planned: `shared-pipewire`, `shared-raster`, `shared-font`. `shared-pipewire` depends on nothing and forbids unsafe.
 - `files` -> `files-core`, `files-ops`, `shared-config`, `shared-keymap`, `shared-raster`, `shared-font`, `shared-image`, `shared-dbus`, `wm-sys`; `files-ops` -> `files-core`, `shared-image`, `wm-sys`; `files-core` depends on nothing. Archives through the external `bsdtar` program. `panel` -> `shared-config` once it exists.
 - Tools and components talk to `wm` over protocols, never by linking it.
 
@@ -100,9 +104,9 @@ xwayland.rs    X display reservation and server lifetime
 xwayland/      window-manager connection, surface arrangement, key routing and text selection
 handlers/xwayland_shell.rs  privileged Xwayland surface role
 handlers/foreign_toplevel*.rs  window lists, handle requests, batched updates and X11 titles
-handlers/image_capture_source.rs, image_copy_capture.rs, foreign_toplevel_list.rs, wlr_screencopy.rs  direct capture protocols over capture/
-handlers/share.rs  wm_share_v1 and wm_share_launcher_v1 (portal connection)
-capture/       capture sessions, sources, ring, copy, window composite, cursor, exclusions, underlay save, pacing, policy; target.rs abstracts software copy and Vulkan blit
+handlers/image_capture_source.rs, image_copy_capture.rs  ext-image-copy-capture over capture/
+handlers/share.rs  wm_share_v1 and wm_share_launcher_v1 (planned; XML in protocols/)
+capture/       capture sessions, copy, damage, flush, trace; target.rs abstracts software copy and Vulkan blit
 trace.rs       preallocated event recording
 us.xkb         embedded US keymap
 ```
@@ -144,7 +148,7 @@ environment.rs session environment push and frontend restart
 scope.rs       app scope unit names and StartTransientUnit
 wm.rs          wm_share_v1 control: ready, scopes, grant mirror, revoke, config
 ensure.rs      `--ensure` activation helper over wm_share_launcher_v1
-picker.rs      seam to the picker UI (S11); streams.rs seam to PipeWire streams (S10)
+picker.rs      seam to the picker UI; streams.rs seam to PipeWire streams
 protocol.rs    client bindings for the share protocols
 ```
 

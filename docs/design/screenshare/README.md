@@ -323,7 +323,7 @@ Live only (`docs/hardware-test.md`): real PipeWire 1.6.11 daemon; Discord/Veskto
 
 ## Implementation slices
 
-Contract first; each slice own worktree and branch.
+Contract first; each slice own worktree and branch. Done (merged): S0, S1, S5, S9 (D-Bus side only).
 
 | Slice | Paths | Depends on |
 | --- | --- | --- |

@@ -1,5 +1,0 @@
-00:00:00.000 [INFO] [util/env.c:25] Loading WLR_RENDERER option: pixman
-00:00:00.000 [INFO] [backend/headless/backend.c:60] Creating headless backend
-00:00:00.000 [INFO] [render/pixman/renderer.c:328] Creating pixman renderer
-2026-12-04T15:25:31.590700Z  INFO backend_winit{window=94595196525824}:egl{platform="PLATFORM_WAYLAND_KHR" version=(1, 5)}:egl_context{ptr=94595197379488}:renderer_gles2: smithay::backend::renderer::gles: GL Renderer: "llvmpipe (LLVM 21.1.8, 256 bits)"
-2026-12-04T15:25:31.557547Z  INFO backend_winit{window=94595196525824}: smithay::backend::egl::display: EGL Version: (1, 5)

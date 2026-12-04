@@ -1,4 +1,0 @@
-/nix/store/mp9krn4yrm1hwh657y1aa2jv0x97fbin-libxkbcommon-1.13.2/bin/xkbcli compile-keymap --layout us > keymap.xkb
-1.13.2
-71249 keymap.xkb
-7f40cb5f5ff8e300d02b1e08c86142b04bfe714335488a40369b15692fd6f813  keymap.xkb
