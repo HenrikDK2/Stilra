@@ -5,11 +5,16 @@ use crate::{
     Content,
     providers::Workspace,
     text::Style,
-    widgets::{Colors, Kind, Rail, Rect, Widget},
+    dock::AppIcon,
+    widgets::{Colors, FIRST_DOCK_WIDGET, Kind, Rail, Rect, Widget},
 };
 
+use shared_icons::Icons;
 use shared_raster::{Canvas, Color, FillRule, Icon, IconKind, Mask, Path, Rect as Clip};
 use std::collections::BTreeMap;
+
+/// Logical size of an app icon inside its 44 px dock tile.
+const DOCK_ICON_SIZE: i32 = 32;
 
 #[derive(Default)]
 pub struct Shapes {
@@ -118,6 +123,40 @@ impl<'a> Painter<'a> {
             );
     }
 
+    /// Theme icon when cached, else the built-in symbol, else a generic glyph.
+    fn dock_icon(
+        &mut self,
+        index: usize,
+        rect: Rect,
+        app: (AppIcon, &str),
+        icons: &mut Icons,
+        glyph: u32,
+    ) {
+        let (art, app_id) = app;
+        let scale = self.scale;
+        let x = rect.x + (rect.w - DOCK_ICON_SIZE) / 2;
+        let y = rect.y + (rect.h - DOCK_ICON_SIZE) / 2;
+
+        if let Some(raster) = icons.get(app_id, DOCK_ICON_SIZE as u32, scale as u32) {
+            let side = raster.side as usize;
+            self.canvas
+                .draw_premultiplied(&raster.pixels, side, side, x * scale, y * scale);
+
+            return;
+        }
+
+        let tile = Clip::new(
+            rect.x * scale,
+            rect.y * scale,
+            (rect.w * scale) as u32,
+            (rect.h * scale) as u32,
+        );
+
+        if !art.draw(&mut self.canvas, tile) {
+            self.icon(index, IconKind::GridLauncher, rect, 20, glyph);
+        }
+    }
+
     fn status_rects(rect: Rect, indicator: crate::providers::Indicator) -> (Rect, Rect) {
         if indicator.badge.is_some() {
             let size = 15.min(rect.h);
@@ -134,18 +173,6 @@ impl<'a> Painter<'a> {
 
     fn decoration(&mut self, index: usize, widget: &Widget, colors: &Colors, radius: i32) {
         let rect = widget.rect;
-
-        if let Kind::Dock(icon, _) = widget.kind {
-            icon.draw(
-                &mut self.canvas,
-                Clip::new(
-                    rect.x * self.scale,
-                    rect.y * self.scale,
-                    (rect.w * self.scale) as u32,
-                    (rect.h * self.scale) as u32,
-                ),
-            );
-        }
 
         match widget.kind {
             Kind::Mode { floating } => self.icon(
@@ -250,6 +277,12 @@ impl<'a> Painter<'a> {
             };
 
             self.round(rect, radius, colors.fill, 0);
+
+            if let Kind::Dock(art, _) = widget.kind {
+                let app_id = &content.config.dock[i - FIRST_DOCK_WIDGET];
+                self.dock_icon(i, rect, (art, app_id), &mut content.icons, colors.icon);
+            }
+
             self.decoration(i, widget, &colors, radius);
             let mut label = |text, style, rect: Rect, color| {
                 if let Some(label) = content.text.label(text, style, rect.h, self.scale) {

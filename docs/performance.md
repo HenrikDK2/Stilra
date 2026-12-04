@@ -21,6 +21,8 @@ Read before designing or optimizing anything on a hot path: input, protocol disp
 - Retain results and redraw only the changed part (panel per-widget damage; cached icons 1306 -> 0.9 µs).
 - Keep distinct masks for a control's small set of recurring shapes. A one-entry cache rerasterized the speaker on each volume threshold crossing. Retaining the three variants reduced panel CPU from 125.79 to 58.77 µs/update at 1080p and from 99.19 to 61.48 µs/update at 5120×1440 (`just bench-panel`, base 4a44a14).
 - Cache derived results keyed on every input that affects them, nothing else (378c07e 1305 -> 1.7 µs; shadow cache 13072 -> 0.02 µs). Transient state (focus, hover) stays out of expensive keys (279a406).
+- Optional heavy resources (icon themes, fonts): no startup IO, no IO while drawing. Drawing queues a miss and shows a fallback; the main loop loads one item per idle turn (`Poll::try_wait`, no thread) and repaints only its dependents (panel icons: first frame 96.2 -> 100.3 ms within run noise, idle wakeups 0).
+- Bound the cost of negative lookups: one `stat` per candidate directory adds up. Search the likely directories (Applications context) fully and the rest only at the exact size; remember misses (icon miss 50 -> 9 ms, panel icon lookup).
 - Build lookup tables, indexes and match rules once at load; keep them across unchanged reloads (d361c64, 10ecadd).
 - Reconcile only objects that changed per event (73074b9).
 - Limit an effect's input to the area it fills: clamp filter samples to the client region's bounds so its dependency rect excludes neighbours, and compute only the cache-unit columns the region covers (rail blur region, 72 of 128 tile columns, terminal updating one line per frame beside it: 335 -> 4.6 µs/frame at 1080p and 345 -> 10.0 µs at 5120×1440, `scripts/bench-panel-blur`; fading wallpaper behind it, 12 tiles rebuilt per frame: blur build 3.10 -> 1.04 ms at 5120×1440; clamp and columns measured together).
@@ -31,6 +33,7 @@ Read before designing or optimizing anything on a hot path: input, protocol disp
 
 ## Move less data
 
+- Cache pixels already scaled to the final size and premultiplied, and draw them 1:1; resampling per draw is the cost to avoid (32 px icon 33.10 -> 1.03 µs, 64 px 131.37 -> 4.40 µs, `shared-raster` timings test).
 - Reuse matching input storage as the output. Hold it through replacement and rebuild derived pixels only when the output needs them (d707a86, fullscreen video 482 → 26 µs at 1080p and 2366 → 34 µs at 5120×1440, [measurements](benchmarks/2026-12-04-direct-present.json)).
 - Write into the final destination; no staging buffer plus full copy (5396d0d client CPU 19.8 -> 5.7 ms/frame; 55960aa, caf8eaf).
 - Stream large inputs in rows or chunks; no whole-input intermediates (f523004, bd76d0c).
@@ -45,7 +48,7 @@ Read before designing or optimizing anything on a hot path: input, protocol disp
 ## Hold less memory
 
 - Reuse scratch while active and size it to the remaining work when a consumer leaves (87b775a; fb40dde, idle alpha scratch 0.31 -> 0 MiB and retired HDR overlay scratch 28.13 -> 0.02 MiB).
-- Bound every cache; report retained bytes (33b57b7 31.5 -> 4.0 MB).
+- Bound every cache; report retained bytes (33b57b7 31.5 -> 4.0 MB). Count entries as well as bytes when entries can be empty (icon cache: 128 entries, 4 MiB, least recently used leaves first, misses stored as empty entries; panel PSS 11509 -> 12155 KiB with seven dock icons and the theme index).
 - Free large data when its last consumer is done (44933b5 PSS 29 -> 0.8 MiB). Measure resident pages after teardown: dropping heap buffers can retain pages that dropping dedicated mappings returns (778d105, anonymous PSS 28.67 -> 28.57 MiB).
 - Prepare large data just before it is needed; no preloading (a5e8134 PSS 57 -> 1 MiB).
 - When output preserves input pixels exactly, retain only missing regions and reclaim the shadow after exposure. Drop the compositor's cold source pages after a complete import (3d25804, photo wallpaper and tiled terminal at 5120x1440, 114.9 -> 58.7 MiB PSS).
@@ -65,6 +68,7 @@ Read before designing or optimizing anything on a hot path: input, protocol disp
 - Pick the algorithm's complexity first (sweep with live edge list: 2aa4c4a 228 -> 58 µs; the naive version in 85c7c71 needed a fix series).
 - Reuse existing kernels, pools and caches before writing new ones (5375da2).
 - Precompute per row, span or table, not per element per frame (2b2c9e3, c2a1bc3).
+- Rasterize vector art once per (source, size, scale) at the target size, never per draw, and never from a larger intermediate (SVG icon at 48 px: 145 µs per file including read, 8509 Papirus icons mean 163 µs, `shared-svg`).
 - Kernels over full frames: SIMD with scalar tail and identical output in the first version (1820b42 16.6 -> 1.35 ms). Shared crates: autovectorizable loops (no unsafe).
 - Split SIMD kernels into `#[target_feature]` helpers (rustc rejects `#[inline(always)]` there) and check release asm for leftover calls (f551c3ab identical asm; b167ceb1 6.76 -> 6.72 ns/px).
 - Pass hot-kernel inputs as separate arguments; packing them into one struct was rejected (b167ceb1 try: HDR over10 row +5% ns/px).

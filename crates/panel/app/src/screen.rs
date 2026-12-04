@@ -5,7 +5,7 @@ use crate::{
     config::Config,
     damage,
     paint::{Painter, Shapes},
-    widgets::Rail,
+    widgets::{FIRST_DOCK_WIDGET, Rail},
 };
 
 use wayland_client::{
@@ -175,7 +175,7 @@ impl Screen {
                 next.theme != old.theme || next.font != old.font || next.mono != old.mono;
         }
 
-        if next.dock != old.dock {
+        if next.dock != old.dock || next.icon_theme != old.icon_theme {
             self.reset();
             return;
         }
@@ -226,6 +226,17 @@ impl Screen {
 
         if let Some(slot) = self.slots.iter_mut().find(|slot| slot.buffer == *buffer) {
             slot.busy = false
+        }
+    }
+
+    /// Repaints the dock widgets that show `app_id`.
+    pub fn invalidate_dock(&mut self, dock: &[String], app_id: &str) {
+        for (position, id) in dock.iter().enumerate() {
+            if id == app_id
+                && let Some(dirty) = self.dirty.get_mut(FIRST_DOCK_WIDGET + position + 1)
+            {
+                *dirty = true;
+            }
         }
     }
 

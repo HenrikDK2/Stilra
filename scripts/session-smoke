@@ -13,6 +13,7 @@ import gaps_flow
 import kms_hdr_flow
 import panel_flow
 import pointer_flows
+from panel_icons_flow import panel_icons
 from panel_app_flow import (
     panel_rail,
     panel_arrangement,
@@ -188,6 +189,7 @@ if __name__ == "__main__":
             policy_session,
             policy_window,
             policy_wlr,
+            panel_icons,
             popup,
             reopen,
             share_actions,

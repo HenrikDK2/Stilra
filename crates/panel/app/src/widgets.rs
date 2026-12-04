@@ -29,6 +29,9 @@ impl Rect {
     }
 }
 
+/// Index of the first dock widget: dock widget `n` shows `config.dock[n - FIRST_DOCK_WIDGET]`.
+pub const FIRST_DOCK_WIDGET: usize = 11;
+
 #[derive(Clone, Copy)]
 pub enum Kind {
     Mode { floating: bool },
