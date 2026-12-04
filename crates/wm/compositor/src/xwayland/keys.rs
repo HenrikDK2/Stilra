@@ -135,3 +135,79 @@ impl crate::State {
         }
     }
 }
+
+/// X focus and seat input travel over independent sockets. Hold early keys
+/// until Xwayland has processed the focus request for the entered surface.
+#[derive(Default)]
+pub struct FocusDelivery {
+    pub window: Option<u32>,
+    keys: Vec<SeatKey>,
+}
+struct SeatKey {
+    serial: u32,
+    time: u32,
+    key: u32,
+    down: bool,
+    mods: [u32; 4],
+}
+impl FocusDelivery {
+    pub fn reserve(&mut self) {
+        self.keys.reserve(16);
+    }
+    pub fn change(&mut self, window: Option<u32>) {
+        self.window = window;
+        self.keys.clear();
+    }
+    pub fn hold(&mut self, serial: u32, time: u32, key: u32, down: bool, mods: [u32; 4]) -> bool {
+        if self.window.is_none() {
+            return false;
+        }
+        self.keys.push(SeatKey {
+            serial,
+            time,
+            key,
+            down,
+            mods,
+        });
+        true
+    }
+}
+impl crate::State {
+    pub fn finish_xfocus(&mut self, window: u32) {
+        use wayland_server::{Resource, protocol::wl_keyboard::KeyState};
+        if self.xfocus.window != Some(window) {
+            return;
+        }
+        self.xfocus.window = None;
+        if self.xfocus.keys.is_empty() {
+            return;
+        }
+        for keyboard in &self.keyboards {
+            let k = &keyboard.object;
+            if !self
+                .focused
+                .as_ref()
+                .is_some_and(|s| k.id().same_client_as(&s.id()))
+            {
+                continue;
+            }
+            for event in &self.xfocus.keys {
+                let [d, l, b, g] = event.mods;
+                k.modifiers(event.serial, d, l, b, g);
+                k.key(
+                    event.serial,
+                    event.time,
+                    event.key,
+                    if event.down {
+                        KeyState::Pressed
+                    } else {
+                        KeyState::Released
+                    },
+                );
+            }
+            let [d, l, b, g] = self.mods;
+            k.modifiers(self.serial, d, l, b, g);
+        }
+        self.xfocus.keys.clear();
+    }
+}

@@ -19,6 +19,7 @@ enum Reply {
     Fixes,
     Text(u32, u32),
     Owner,
+    Focus(u32),
     Property(u32, u32),
 }
 #[derive(Default)]
@@ -49,6 +50,7 @@ pub struct Manager {
     root: u32,
     owner: u32,
     focused: u32,
+    focus_reply: Option<(u16, u32)>,
     windows: HashMap<u32, Window>,
     writable: bool,
     early_events: Vec<Event>,
@@ -70,6 +72,7 @@ impl Manager {
             root: 0,
             owner: 0,
             focused: 0,
+            focus_reply: None,
             atoms: None,
             windows: HashMap::new(),
             replies: HashMap::new(),
@@ -164,6 +167,12 @@ impl Manager {
                         self.conn.extension_version(ext, 0, 4)?;
                         self.conn
                             .composite_redirect_subwindows(ext, self.root, true)?;
+                    }
+                    Some(Reply::Focus(window)) => {
+                        if self.focus_reply == Some((r.sequence, window)) {
+                            self.focus_reply = None;
+                            s.finish_xfocus(window);
+                        }
                     }
                     Some(Reply::Owner) => {
                         if r.id() != self.owner {

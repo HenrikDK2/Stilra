@@ -430,9 +430,7 @@ fn interactions(
     d.c.flush()?;
     assert_eq!(pixel(0, 0), [68, 164, 218]);
     assert_eq!(pixel(160, 0), [54, 62, 68]);
-    send(&["Super+Right"])?;
-    focused(d,w)?;
-    send(&["a"])?;
+    send(&["Super+Right", "a"])?;
     key(d, w, 38, true)?;
     key(d, w, 38, false)?;
     send(&["Super+Shift+2"])?;

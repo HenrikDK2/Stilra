@@ -35,6 +35,7 @@ impl Manager {
                 surf.xfloating = w.override_redirect || w.parent.is_some() || w.dialog;
                 self.windows.get_mut(&id).unwrap().class_changed = true;
                 s.xevents.reserve(16);
+                s.xfocus.reserve();
                 if surf.mapped && !surf.xfloating {
                     s.model.insert(surf.id, surf.app_id.as_deref().and_then(|id| wm_core::config::App::placement(&s.apps, id)));
                     mapped = true;
@@ -185,6 +186,11 @@ impl Manager {
                 a.take_focus(&mut self.conn, focus, 0)?;
             }
             a.set_active(&mut self.conn, self.root, focus)?;
+        }
+        if s.xfocus.window == Some(focus) && self.focus_reply.is_none_or(|(_, w)| w != focus) {
+            let seq = self.conn.get_input_focus()?;
+            self.focus_reply = Some((seq, focus));
+            self.replies.insert(seq, Reply::Focus(focus));
         }
         if let Some(id) = s.xclose.take()
             && let Some(w) = self.windows.get(&id)

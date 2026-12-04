@@ -99,12 +99,12 @@ impl State {
         }
     }
     pub fn change_focus(&mut self, id: Option<u32>) {
-        let next = id
-            .and_then(|id| self.surfaces.iter().find(|s| s.id == id))
-            .map(|s| s.obj.clone());
+        let target = id.and_then(|id| self.surfaces.iter().find(|s| s.id == id));
+        let next = target.map(|s| s.obj.clone());
         if next == self.focused {
             return;
         }
+        self.xfocus.change(target.and_then(|s| s.xwindow));
         self.serial = self.serial.wrapping_add(1);
         for keyboard in &self.keyboards {
             let k = &keyboard.object;
@@ -339,6 +339,7 @@ impl State {
         if down {
             self.grab_serial = Some(self.serial)
         }
+        let held=self.xfocus.hold(self.serial,time,key,down,self.mods);
         for keyboard in &mut self.keyboards {
             let k = &keyboard.object;
             let mask = 1u64 << (i % 64);
@@ -351,6 +352,7 @@ impl State {
                 if down {
                     keyboard.focused_presses[i / 64] |= mask;
                 }
+                if held {continue;}
                 k.key(
                     self.serial,
                     time,

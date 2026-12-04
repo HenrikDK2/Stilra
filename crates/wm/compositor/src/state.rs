@@ -104,6 +104,7 @@ impl Surface {
 }
 pub struct State {
     pub xclose: Option<u32>,
+    pub xfocus: crate::xwayland::FocusDelivery,
     pub xevents: Vec<crate::xwayland::RoutedKey>,
     pub xkeys: crate::xwayland::Keys,
     pub clipboard: crate::handlers::Clipboard,
@@ -157,6 +158,7 @@ impl State {
         Ok(Self {
             xkeys: Default::default(),
             xclose: None,
+            xfocus: Default::default(),
             xevents: Vec::new(),
             host: Default::default(),
             clipboard: Default::default(),

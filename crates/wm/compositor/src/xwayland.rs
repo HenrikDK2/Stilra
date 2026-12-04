@@ -272,4 +272,4 @@ impl Server {
 }
 
 mod keys;
-pub use keys::{Keys, Mode, RoutedKey};
+pub use keys::{FocusDelivery, Keys, Mode, RoutedKey};
