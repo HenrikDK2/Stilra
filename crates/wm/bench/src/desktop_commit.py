@@ -17,16 +17,22 @@ def commit_frames(n, hdr=False, pq=False, measure_cpu=False):
             command = [helper, "color-patch-bench"]
         else:
             command = [s.bench, "surface", "commits"]
+
         client = s.process(command, stdout=sp.PIPE)
         starts = []
+
         while len(starts) < n + WARMUP + 1:
             line = receive(client)
+
             if line.startswith("commit "):
                 starts.append(int(line.split()[1]))
+
                 if measure_cpu and len(starts) == WARMUP + 1:
                     before = bench.cpu_time(s.wm.pid)
+
         cpu = (bench.cpu_time(s.wm.pid) - before) / n if measure_cpu else None
         trace = list(events(s))
+
     return frames(trace, starts[:-1], end=starts[-1]), cpu
 
 

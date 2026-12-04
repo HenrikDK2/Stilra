@@ -23,8 +23,10 @@ def run_desktop_report(exe, out, quick):
     """Run the desktop operations report and return its JSON lines."""
     with (out / "desktop.jsonl").open("w+") as stream:
         report_args = [sys.executable, DESKTOP_TOOLS / "desktop_report.py", exe]
+
         if quick:
             report_args.append("--quick")
+
         sp.run(report_args, stdout=stream, check=True)
         stream.seek(0)
         return [json.loads(line) for line in stream]
@@ -39,9 +41,11 @@ def run_effects_report(snapshot):
 def workload_tag(workload):
     """Name the content overrides, for example `launch-synthetic-blank`."""
     labels = []
+
     for key, value in sorted(workload.items()):
         name = key.removeprefix("WM_BENCH_").lower()
         labels.append(f"{name}-{value}")
+
     return "-".join(labels)
 
 
@@ -54,6 +58,7 @@ def collect_sections(quick, size, revision, runs, resources, desktop):
     today = datetime.date.today()
     title = f"# wm Phase 1 {'quick check' if quick else 'baseline'} · {today} · {hostname_hash()}"
     effect_rows = [row for row in desktop if "cold_max" in row]
+
     return [
         title,
         markdown.TIMING_WARNING,
@@ -68,8 +73,10 @@ def collect_sections(quick, size, revision, runs, resources, desktop):
 
 def destination(quick, size, workload):
     name = f"{datetime.date.today()}-{hostname_hash()}-{size}-desktop{'-quick' if quick else ''}"
+
     if workload:
         name += "-" + workload_tag(workload)
+
     return BENCHMARK_DIRECTORY / f"{name}.md"
 
 
@@ -94,8 +101,10 @@ def publish(quick, size, snapshot, runs, resources, desktop, sections):
     workload = resources["content_overrides"]
     dest = destination(quick, size, workload)
     dest.parent.mkdir(exist_ok=True)
+
     if workload:
         sections.insert(1, f"Workload: {workload_tag(workload)}")
+
     machine = dest.with_suffix(".json")
     scratch = dest.with_suffix(".tmp")
     machine_data = dict(
@@ -108,10 +117,12 @@ def publish(quick, size, snapshot, runs, resources, desktop, sections):
     )
     scratch.write_text(json.dumps(machine_data, indent=2) + "\n")
     scratch.replace(machine)
+
     if quick or workload:
         ranking = dest.with_name(dest.stem + "-ranking.md")
     else:
         ranking = dest.with_name("cost-ranking.md")
+
     write_cost_ranking(machine, ranking)
     sections.append(
         f"[Desktop operation percentiles, weighted costs and p99 spread]({ranking.name})"
@@ -126,14 +137,17 @@ def report(quick, out, snapshot):
     """Run every benchmark and publish the report."""
     size = os.environ.get("WM_BENCH_SIZE", DEFAULT_SIZE)
     revision = git_revision()
+
     if quick and os.environ.get("WM_BENCH_RENDERER"):
         sp.run([sys.executable, SIBLING_SCRIPTS / "bench-gpu", snapshot.wm_bench], check=True)
         return
 
     runner = BenchRunner(snapshot.wm_bench, out, size)
+
     if quick:
         idle_script = SIBLING_SCRIPTS / "bench-output-color"
         sp.run([idle_script, snapshot.directory, "idle"], check=True)
+
     resources = runner.run("resources")
     runs = idle_and_load_runs(runner, quick, resources["content_overrides"])
     grab_runs, stock_drag_rows = drag_runs(runner, quick)

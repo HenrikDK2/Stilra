@@ -73,8 +73,10 @@ def parse_args():
     parser.add_argument("--size", help="run a single output size")
     parser.add_argument("--frames", type=int, default=512)
     args = parser.parse_args()
+
     if args.frames <= WARMUP_FRAMES:
         parser.error("need more than five frames")
+
     return args
 
 
@@ -87,12 +89,15 @@ def write_slides(binary, folder, size, animate):
     """Write the wallpaper images; return the first slide path."""
     folder.mkdir()
     slides = [FIRST_SLIDE, SECOND_SLIDE] if animate else [FIRST_SLIDE]
+
     for name, seed, gradient in slides:
         path = folder / name
+
         if os.environ.get("WM_BENCH_WALLPAPER") == SYNTHETIC_GRADIENT:
             path.write_bytes(b"P6\n2 1\n255\n" + bytes(gradient))
         else:
             sp.run([binary / "wm-bench", "wallpaper", size, str(seed), path], check=True)
+
     return folder / FIRST_SLIDE[0]
 
 
@@ -100,10 +105,12 @@ def start_wallpaper(binary, session, animate, size):
     """Launch the wallpaper client, a static image or a fading slideshow."""
     folder = session.path / "slides"
     image = write_slides(binary, folder, size, animate)
+
     if animate:
         options = ["-i", str(folder), "-m", "stretch", *FADE_OPTIONS]
     else:
         options = ["-i", str(image), "-m", "stretch"]
+
     wallpaper = launch(session, binary / "wallpaper", line, *options)
     threading.Thread(target=drain, args=(wallpaper.stderr,), daemon=True).start()
 
@@ -132,8 +139,10 @@ def focus_latency_us(binary, size, config):
 def effects_config(args, mode):
     if args.ranking:
         return FIXED_EFFECTS_CONFIG
+
     if mode == MODE_OFF:
         return ""
+
     return f"window {{\n opacity = 80%\n blur = 20\n frost = {args.frost}%\n}}\n"
 
 
@@ -147,6 +156,7 @@ def run_frames(args, binary, size, mode, config):
         "WM_BENCH_SIZE": size,
         "WM_BENCH_COMPOSE": "1",
     }
+
     with session("--size", size, config=config, env=env) as current:
         start_wallpaper(binary, current, mode == MODE_ANIMATE, size)
         terminal = current.process(
@@ -161,6 +171,7 @@ def run_frames(args, binary, size, mode, config):
         status = Path(f"/proc/{current.wm.pid}/status").read_text().splitlines()
         rss_kib = next(int(text.split()[1]) for text in status if text.startswith("VmRSS:"))
         events = current.finish()
+
     return rss_kib, events
 
 
@@ -172,6 +183,7 @@ def collect_samples(events, mode, ranking):
     samples = TraceSamples()
     blurred = False
     mapped = not ranking
+
     for event, value, *_ in events:
         if event == "map":
             mapped = True
@@ -187,13 +199,16 @@ def collect_samples(events, mode, ranking):
         elif event == "compose-ns":
             if mapped and (mode != MODE_ANIMATE or blurred):
                 samples.compose_ns.append(int(value))
+
             blurred = False
+
     return samples
 
 
 def print_ranking_row(size, mode, run, compose_ns):
     if len(compose_ns) <= WARMUP_FRAMES:
         raise ValueError(f"{size} {mode}: too few effect frames ({len(compose_ns)})")
+
     row = dict(
         operation=RANKING_OPERATIONS[mode],
         size=size,
@@ -217,12 +232,15 @@ def print_summary_row(size, mode, focus_us, rss_kib, samples):
         rss_KiB=rss_kib,
         blur_events=samples.blur_events,
     )
+
     if samples.idle_compose_ns:
         result["static_ns"] = statistics.median(samples.idle_compose_ns)
+
     if samples.blur_ms:
         megapixels = width * height / 1e6
         result["blur_ms_per_MP"] = round(statistics.median(samples.blur_ms) / megapixels, 3)
         result["cache_bytes"] = max(samples.blur_cache_bytes)
+
     print(json.dumps(result), flush=True)
 
 
@@ -233,6 +251,7 @@ def measure(args, size, mode, run):
     focus_us = focus_latency_us(binary, size, config) if measure_focus else None
     rss_kib, events = run_frames(args, binary, size, mode, config)
     samples = collect_samples(events, mode, args.ranking)
+
     if args.ranking:
         print_ranking_row(size, mode, run, samples.compose_ns)
     else:
@@ -242,10 +261,13 @@ def measure(args, size, mode, run):
 def modes_to_run(args):
     if args.ranking:
         return RANKING_MODES
+
     if args.baseline:
         return [MODE_OFF]
+
     if args.animate:
         return [MODE_ANIMATE]
+
     return [MODE_OFF, MODE_REDRAW, MODE_ANIMATE]
 
 
@@ -257,6 +279,7 @@ def main():
     args = parse_args()
     signal.signal(signal.SIGALRM, stalled)
     run_count = RANKING_RUNS if args.ranking else 1
+
     for size in [args.size] if args.size else OUTPUT_SIZES:
         for mode in modes_to_run(args):
             for run in range(1, run_count + 1):

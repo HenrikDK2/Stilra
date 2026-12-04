@@ -90,6 +90,7 @@ impl Connection {
     /// Queues the setup handshake. A cookie of None selects unauthenticated setup.
     pub fn new(stream: UnixStream, cookie: Option<&[u8]>) -> io::Result<Self> {
         stream.set_nonblocking(true)?;
+
         let name = if cookie.is_some() {
             AUTH_PROTOCOL_NAME
         } else {
@@ -115,6 +116,7 @@ impl Connection {
         tx.resize(SETUP_REQUEST_HEADER_LEN + pad(name.len()), 0);
         tx.extend(cookie);
         tx.resize(pad(tx.len()), 0);
+
         Ok(Self {
             stream,
             tx,
@@ -149,10 +151,13 @@ impl Connection {
             if remaining_bits & 1 != 0 {
                 id |= mask.isolate_lowest_one()
             }
+
             mask &= mask - 1;
             remaining_bits >>= 1;
         }
+
         self.id += 1;
+
         Some(id)
     }
 
@@ -174,8 +179,10 @@ impl Connection {
                 Err(error) => return Err(error),
             }
         }
+
         self.tx.clear();
         self.sent = 0;
+
         Ok(())
     }
 
@@ -185,6 +192,7 @@ impl Connection {
             self.rx.drain(..self.start);
             self.start = 0;
         }
+
         let read_len = self.stream.read(self.read_scratch.as_mut_slice())?;
 
         if read_len == 0 {
@@ -213,6 +221,7 @@ impl Connection {
         let Some(packet) = pending.get(..len) else {
             return Ok(None);
         };
+
         self.start += len;
 
         if awaiting_setup {
@@ -274,10 +283,12 @@ impl Connection {
         for word in words {
             self.tx.extend(word.to_le_bytes())
         }
+
         self.tx.extend(extra);
         self.tx
             .resize(self.tx.len() + pad(extra.len()) - extra.len(), 0);
         self.seq = self.seq.wrapping_add(1);
+
         Ok(self.seq)
     }
 }

@@ -17,11 +17,14 @@ FRAME_REQUEST_PATTERN = r"\.frame\(new id wl_callback[#@](\d+)"
 def wait_for_first_presentation(client):
     """Block until the terminal client receives its first frame-callback `done`."""
     callback = None
+
     while True:
         message = receive(client)
         requested = re.search(FRAME_REQUEST_PATTERN, message)
+
         if requested and callback is None:
             callback = requested[1]
+
         if callback and re.search(rf"wl_callback[#@]{callback}\.done", message):
             return
 
@@ -29,10 +32,12 @@ def wait_for_first_presentation(client):
 def resources():
     """Startup times, idle and active counter windows, and artifact sizes."""
     starts = []
+
     for _ in range(STARTUP_SAMPLES):
         with session() as s:
             starts.append(s.startup_ns)
             s.finish()
+
     with session() as s:
         # No anchor or resize: wait for foot to receive its first presentation callback.
         client = s.process(

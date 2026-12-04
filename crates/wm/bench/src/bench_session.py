@@ -54,6 +54,7 @@ def stats(values):
     def rank(percentile):
         if not ordered:
             return None
+
         return ordered[(len(ordered) * percentile + 99) // 100 - 1]
 
     return dict(
@@ -70,24 +71,32 @@ def stop(proc):
     """Kill the process group of a bench child and reap it."""
     if proc.poll() is not None:
         return
+
     try:
         os.killpg(proc.pid, signal.SIGKILL)
     except ProcessLookupError:
         pass
+
     proc.wait()
 
 
 def receive(proc, expected=None, timeout=TIMEOUT):
     """Read stdout lines until one equals `expected` (any line when None)."""
     deadline = time.monotonic() + timeout
+
     while True:
         remaining = max(0, deadline - time.monotonic())
+
         if not select.select([proc.stdout], [], [], remaining)[0]:
             raise TimeoutError(f"waiting for {expected or 'send timestamp'} from {proc.args}")
+
         line = proc.stdout.readline()
+
         if not line:
             raise RuntimeError(f"{proc.args} closed output")
+
         value = line.decode().strip()
+
         if expected is None or value == expected:
             return value
 
@@ -95,16 +104,20 @@ def receive(proc, expected=None, timeout=TIMEOUT):
 def private_environment(path):
     """Environment of a private session: no inherited display, private XDG dirs."""
     env = os.environ.copy()
+
     for name in INHERITED_VARIABLES_TO_DROP:
         env.pop(name, None)
+
     env.update(
         WM_BENCH_SIZE=SIZE,
         XDG_RUNTIME_DIR=str(path),
         WAYLAND_DISPLAY=WM_SOCKET_NAME,
         SHELL="/bin/sh",
     )
+
     for name in XDG_DIRECTORY_VARIABLES:
         env[name] = str(path / name)
+
     return env
 
 
@@ -115,6 +128,7 @@ def write_terminal_launcher(path, env):
     corpus = path / "terminal-output"
     rng = random.Random(int(env.get("WM_BENCH_SEED", DEFAULT_CORPUS_SEED)))
     words = CORPUS_WORDS.split()
+
     with corpus.open("w") as stream:
         for index in range(CORPUS_LINES):
             message = " ".join(rng.choices(words, k=rng.randrange(3, 12)))
@@ -122,10 +136,13 @@ def write_terminal_launcher(path, env):
 
     # After the corpus, cat keeps reading the terminal until the window closes.
     command = "cat"
+
     if env.get("WM_BENCH_LAUNCH") != "synthetic-blank":
         command = f"cat {shlex.quote(str(corpus))} -"
+
     terminal.write_text(f"#!/bin/sh\nexec foot -o cursor.blink=no {command}\n")
     terminal.chmod(0o700)
+
     return terminal
 
 
@@ -148,12 +165,16 @@ class Session:
         stderr = sp.STDOUT if messages else self.log
         self.wm = self.process(args, stdout=sp.PIPE, stderr=stderr)
         receive(self.wm, WM_SOCKET_NAME)
+
         with socket.socket(socket.AF_UNIX) as probe:
             probe.settimeout(TIMEOUT)
             probe.connect(str(path / WM_SOCKET_NAME))
+
         self.startup_ns = CLOCK() - start
+
         if wallpaper and self.env.get("WM_BENCH_WALLPAPER") != "synthetic-none":
             self.show_wallpaper()
+
         self.keyboard = self.process([self.bench, "stream"], stdin=sp.PIPE, stdout=sp.PIPE)
         receive(self.keyboard, "ready")
 
@@ -170,15 +191,20 @@ class Session:
             "--terminal",
             terminal,
         ]
+
         if renderer := self.env.get("WM_BENCH_RENDERER"):
             args += ["--renderer", renderer]
+
         if hdr:
             args += ["--hdr", "on"]
+
         if config := self.env.get("WM_BENCH_CONFIG"):
             args += ["--config", config]
+
         if trace:
             trace_events = max(MIN_TRACE_EVENTS, trace * TRACE_EVENTS_PER_ITERATION)
             args += ["--trace", self.path / "trace", "--trace-events", str(trace_events)]
+
         return args
 
     def show_wallpaper(self):
@@ -189,9 +215,11 @@ class Session:
             ["env", "WAYLAND_DEBUG=client", self.bench.with_name("wallpaper"), "-i", image],
             stderr=sp.PIPE,
         )
+
         for message in wallpaper.stderr:
             if b"wl_surface" in message and b".enter" in message:
                 return
+
         raise RuntimeError("wallpaper exited before entering the output")
 
     def process(self, args, **kwargs):
@@ -201,6 +229,7 @@ class Session:
         kwargs.setdefault("env", self.env)
         child = sp.Popen(args, start_new_session=True, bufsize=0, **kwargs)
         self.stack.callback(stop, child)
+
         return child
 
     def send(self, key):
@@ -214,12 +243,14 @@ class Session:
         environment = dict(self.env)
         environment.setdefault("WM_BENCH_CONTENT", default_content)
         environment.setdefault("WM_BENCH_DAMAGE", damage)
+
         if progress:
             mode = "gated"
         elif animate:
             mode = "animate"
         else:
             mode = "still"
+
         client = self.process(
             [self.bench, "surface", mode],
             env=environment,
@@ -227,6 +258,7 @@ class Session:
             stdin=sp.PIPE if progress else sp.DEVNULL,
         )
         receive(client, "enter")
+
         return client
 
     def workers(self):
@@ -236,6 +268,7 @@ class Session:
     def finish(self):
         """Quit the compositor through its keybinding and require a clean exit."""
         self.send("Super+Shift+E")
+
         if self.wm.wait(timeout=TIMEOUT):
             raise RuntimeError("wm exited unsuccessfully")
 
@@ -251,13 +284,16 @@ def session(trace=False, messages=False, hdr=False, wallpaper=True):
             current = Session(Path(directory), stack, trace, messages, hdr, wallpaper)
             yield current
             log_text = (Path(directory) / "log").read_text(errors="replace")
+
             for line in dict.fromkeys(log_text.splitlines()):
                 if line.startswith("content "):
                     print(line, file=sys.stderr)
         except Exception as exc:
             log = Path(directory) / "log"
+
             if log.exists():
                 exc.add_note(log.read_text(errors="replace")[-LOG_TAIL_CHARS:])
+
             raise
 
 
@@ -282,11 +318,14 @@ def sample(pid):
     proc = Path("/proc") / str(pid)
     stat = (proc / "stat").read_text().rsplit(")", 1)[1].split()
     memory = fields(proc / "smaps_rollup")
+
     try:
         io = fields(proc / "io")
     except OSError:
         io = {}
+
     switches = [fields(task / "status") for task in (proc / "task").iterdir()]
+
     return dict(
         cpu_ticks=int(stat[PROC_STAT_UTIME_INDEX]) + int(stat[PROC_STAT_STIME_INDEX]),
         rss_kib=memory["Rss"],
@@ -325,13 +364,17 @@ def window(groups, wait):
     start = CLOCK()
     wait()
     after = snapshot(groups)
+
     for name, row in after.items():
         for key in row:
             if key in WINDOW_SNAPSHOT_KEYS:
                 continue
+
             earlier = before[name][key]
+
             if None in (row[key], earlier):
                 row[key] = None
             else:
                 row[key] = row[key] - earlier
+
     return dict(elapsed_ns=CLOCK() - start, groups=after)

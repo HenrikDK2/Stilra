@@ -20,25 +20,35 @@ def saves(n, autostart=False):
     """Replace the config file n + WARMUP times; time each until the compositor acknowledges."""
     path = Path(os.environ["WM_BENCH_CONFIG"])
     base = path.read_text()
+
     with session(trace=True, messages=True) as s:
         s.surface()
         starts = []
+
         for index in range(n + WARMUP):
             text = base + f"gaps {{\n outer = {index % 2}\n}}\n"
+
             if autostart:
                 text += f'app bench{index} {{\n start = /bin/sh -c "echo started >&2"\n}}\n'
+
             staged = path.with_suffix(".new")
             staged.write_text(text)
             starts.append(CLOCK())
             staged.replace(path)
             receive(s.wm, "config ok")
+
             if autostart:
                 receive(s.wm, "started")
+
         trace = list(events(s))
+
     applied = [stamp for stamp, name, arg in trace if (name, arg) == ("config", "ok")]
+
     if len(applied) != len(starts):
         raise ValueError("config acknowledgement count")
+
     samples = [end - start for start, end in zip(starts, applied)][WARMUP:]
+
     return ConfigSaves(samples, trace, applied)
 
 
@@ -52,4 +62,5 @@ def autostart(n):
     run = saves(n, autostart=True)
     launched = [stamp for stamp, name, _ in run.trace if name == "autostart"]
     samples = [end - start for start, end in zip(run.applied, launched, strict=True)]
+
     return {"Autostart": samples[WARMUP:]}

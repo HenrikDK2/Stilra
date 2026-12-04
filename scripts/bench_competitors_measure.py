@@ -59,9 +59,11 @@ class ProcessGroup:
         def stop():
             if process.poll() is None:
                 process.kill()
+
             process.wait()
 
         self.stack.callback(stop)
+
         return process
 
 
@@ -81,9 +83,11 @@ def start_wallpaper(processes, env, log, root, size):
         stderr=sp.PIPE,
         text=True,
     )
+
     for message in wallpaper.stderr:
         if ".attach(wl_buffer" in message:
             return
+
     raise RuntimeError("wallpaper exited before attaching its buffer")
 
 
@@ -91,6 +95,7 @@ def measure_commit_pacing(surface, server_pid):
     """Return (frame rate, CPU ms per second, commit interval p50/p99 in ms)."""
     for _ in range(WARMUP_COMMITS):
         commit_timestamp(surface)
+
     cpu_before = counters(server_pid).cpu_ns
     stamps = [commit_timestamp(surface) for _ in range(MEASURED_COMMITS)]
     cpu_after = counters(server_pid).cpu_ns
@@ -98,6 +103,7 @@ def measure_commit_pacing(surface, server_pid):
     intervals_ms = [(later - earlier) / 1e6 for earlier, later in zip(stamps, stamps[1:])]
     frame_rate = (MEASURED_COMMITS - 1) * 1e9 / duration
     cpu_ms_per_second = (cpu_after - cpu_before) * 1000 / duration
+
     return frame_rate, cpu_ms_per_second, quantiles(intervals_ms)
 
 
@@ -110,6 +116,7 @@ def measure_wakeups_and_cpu(server_pid):
     elapsed = CLOCK() - start
     cpu = (after.cpu_ns - before.cpu_ns) * 1000 / elapsed
     wakeups = (after.voluntary_switches - before.voluntary_switches) * 1e9 / elapsed
+
     return cpu, wakeups
 
 
@@ -118,18 +125,21 @@ def measure_mapped_wakeups(server_pid):
     start = CLOCK()
     time.sleep(IDLE_WINDOW_SECONDS)
     after = counters(server_pid).voluntary_switches
+
     return (after - before) * 1e9 / (CLOCK() - start)
 
 
 def measure_key_latency(keyboard, static):
     """Round-trip latency in ms for key events typed into the keyboard client."""
     latencies = []
+
     for _ in range(KEY_SAMPLES):
         keyboard.stdin.write("a\n")
         keyboard.stdin.flush()
         sent = int(keyboard.stdout.readline())
         received = int(line(static, "key ").split()[1])
         latencies.append((received - sent) / 1e6)
+
     return latencies
 
 
@@ -137,6 +147,7 @@ def toggle_fullscreen(keyboard, has_keyboard):
     """Send the fullscreen shortcut through the private keyboard and wait for its ack."""
     if not has_keyboard:
         raise RuntimeError("fullscreen measurement requires the private keyboard")
+
     keyboard.stdin.write(FULLSCREEN_KEY)
     keyboard.stdin.flush()
     keyboard.stdout.readline()
@@ -151,10 +162,12 @@ def peak_rss_kib(server_pid):
 def graphics_counters(server_pid):
     """KWin's DRM fdinfo lines identifying the driver and graphics engine usage."""
     lines = []
+
     for descriptor in Path(f"/proc/{server_pid}/fdinfo").iterdir():
         for text in descriptor.read_text().splitlines():
             if text.startswith(GRAPHICS_FDINFO_PREFIXES):
                 lines.append(text)
+
     return sorted(set(lines))
 
 
@@ -162,6 +175,7 @@ def measure(case, size, exe, root, fullscreen=False):
     """Start `case`, drive the benchmark clients and return the measurements."""
     args = compositor_args(case, size, exe, root)
     select_sway_renderer(case)
+
     with ExitStack() as stack:
         processes = ProcessGroup(stack)
         log = stack.enter_context((root / "log").open("w"))
@@ -183,8 +197,10 @@ def measure(case, size, exe, root, fullscreen=False):
         commit_timestamp(surface)
         first_commit = commit_timestamp(surface)
         startup = (first_commit - start) / 1e6
+
         if fullscreen:
             toggle_fullscreen(keyboard, has_keyboard)
+
         frame_rate, commit_cpu, latency = measure_commit_pacing(surface, server.pid)
         surface.kill()
         surface.wait()

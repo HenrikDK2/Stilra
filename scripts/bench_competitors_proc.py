@@ -13,8 +13,10 @@ MEDIAN_AND_P99 = (0.5, 0.99)
 def binary(name):
     """Resolve an executable on PATH or fail with a clear message."""
     found = shutil.which(name)
+
     if not found:
         raise RuntimeError(f"missing executable {name}")
+
     return str(Path(found).resolve())
 
 
@@ -29,6 +31,7 @@ class Counters:
 def counters(pid):
     cpu_ns = 0
     voluntary_switches = 0
+
     for task in Path(f"/proc/{pid}/task").iterdir():
         try:
             cpu_ns += int((task / "schedstat").read_text().split()[0])
@@ -37,6 +40,7 @@ def counters(pid):
         except FileNotFoundError:
             # The thread exited between listing and reading.
             pass
+
     return Counters(cpu_ns, voluntary_switches)
 
 
@@ -51,6 +55,7 @@ def line(process, prefix):
     for raw in process.stdout:
         if raw.startswith(prefix):
             return raw.strip()
+
     raise RuntimeError(f"client exited waiting for {prefix!r}")
 
 

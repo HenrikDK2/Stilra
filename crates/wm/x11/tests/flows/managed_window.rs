@@ -140,6 +140,7 @@ fn map_with_granted_geometry(manager: &mut Driver, window: u32) -> io::Result<()
     )?;
 
     let sequence = manager.c.get_geometry(window)?;
+
     manager.reply(sequence, |reply| {
         let geometry = reply.geometry();
         let actual = [

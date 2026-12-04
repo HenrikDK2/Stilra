@@ -55,6 +55,7 @@ pub(crate) fn run(server: &Server) -> io::Result<()> {
     check_take_focus_and_active(&mut scene)?;
     check_fullscreen_message(&mut scene)?;
     check_surface_messages(&mut scene)?;
+
     check_reparent_and_kill(&mut scene, popup)
 }
 

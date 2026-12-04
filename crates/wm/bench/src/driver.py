@@ -33,11 +33,14 @@ def table(result):
     if "metrics_ns" not in result:
         print(json.dumps(result, indent=2))
         return
+
     print("nearest-rank, nanoseconds")
     columns = "".join(f"{name:>12}" for name in PERCENTILE_COLUMNS)
     print(f"{'metric':<15}" + columns)
+
     for name, summary in result["metrics_ns"].items():
         print(f"{name:<15}" + "".join(f"{str(value):>12}" for value in summary.values()))
+
     print(
         "requested",
         result["requested"],
@@ -66,9 +69,11 @@ def build_parser():
     xwayland_parser.add_argument("--sessions", type=int, default=3)
     xwayland_parser.add_argument("--properties", type=int, default=5000)
     xwayland_parser.add_argument("--windows", type=int, default=8)
+
     for subparser in (commands.add_parser("resources"), latency_parser, xwayland_parser):
         subparser.add_argument("--output", type=Path)
         subparser.add_argument("--size", default=bench_session.SIZE)
+
     return parser
 
 
@@ -76,23 +81,31 @@ def output_size_is_valid(size):
     """True for WIDTHxHEIGHT with each edge in the supported range."""
     if not re.fullmatch(OUTPUT_SIZE_PATTERN, size):
         return False
+
     return all(MIN_OUTPUT_EDGE <= int(edge) <= MAX_OUTPUT_EDGE for edge in size.split("x"))
 
 
 def run_command(args, parser):
     """Run the selected workload and return its result dictionary."""
     size = bench_session.SIZE
+
     if args.command == "latency":
         if args.iterations < 1:
             parser.error("iterations must be positive")
+
         if args.scenario in GRAB_SCENARIOS:
             return drag_latency(args.iterations, args.load, size, args.scenario)
+
         return latency(args.scenario, args.iterations, args.load)
+
     if args.command == "xwayland":
         counts = (args.iterations, args.maps, args.sessions, args.properties, args.windows)
+
         if min(counts) < 1:
             parser.error("Xwayland counts must be positive")
+
         return xwayland(*counts, size)
+
     return resources()
 
 
@@ -100,8 +113,10 @@ def main():
     parser = build_parser()
     args = parser.parse_args()
     bench_session.SIZE = args.size
+
     if not output_size_is_valid(args.size):
         parser.error("invalid output size")
+
     result = run_command(args, parser)
     result["content_overrides"] = {
         name: os.environ[name] for name in WORKLOAD_SETTINGS if name in os.environ
@@ -109,6 +124,7 @@ def main():
     output = args.output or Path(args.command + ".json")
     output.write_text(json.dumps(result, indent=2) + "\n")
     table(result)
+
     if result.get("failures") or result.get("malformed_lines"):
         raise SystemExit(1)
 

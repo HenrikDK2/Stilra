@@ -110,9 +110,11 @@ fn make_wallpaper(args: &[String]) -> Result<()> {
     let [size, seed, path] = args else {
         return Err("expected size, seed and output path".into());
     };
+
     let (width, height) = size.split_once('x').ok_or("invalid wallpaper size")?;
     let (width, height) = (width.parse::<usize>()?, height.parse::<usize>()?);
     let valid_range = 1..=MAX_DIMENSION as usize;
+
     if !valid_range.contains(&width) || !valid_range.contains(&height) {
         return Err("invalid wallpaper size".into());
     }
@@ -128,6 +130,7 @@ fn make_wallpaper(args: &[String]) -> Result<()> {
         content::PixelFormat::Ppm,
     )?;
     out.flush()?;
+
     Ok(())
 }
 
@@ -151,6 +154,7 @@ fn exec_python_driver(args: &[String]) -> Result<()> {
 fn main() -> Result<()> {
     let args: Vec<_> = env::args().skip(1).collect();
     let command_args = args.get(1..).unwrap_or_default();
+
     match args.first().map(String::as_str) {
         Some("wallpaper") => make_wallpaper(command_args),
         Some("pointer") => pointer::run(command_args),

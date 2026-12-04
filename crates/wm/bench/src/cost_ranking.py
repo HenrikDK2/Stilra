@@ -97,55 +97,72 @@ class RankedRow(NamedTuple):
 def profile(path):
     """Parse the usage profile table into operation -> UsageEntry."""
     result = {}
+
     for line in path.read_text().splitlines():
         if not line.startswith("|"):
             continue
+
         operation, rate, _, owner = [cell.strip() for cell in line.strip("|").split("|")]
+
         if operation not in ("Operation", "---"):
             result[operation] = UsageEntry(float(rate), owner)
+
     return result
 
 
 def competitor_metrics(row):
     """Metrics one competitor run reports, keyed by operation name."""
     metrics = {PSS_OPERATION: row["mapped"] / 1024}
+
     if row.get("mapped_wake") is not None:
         metrics[WAKEUP_OPERATION] = row["mapped_wake"]
+
     if row["key"]:
         metrics["Key press"] = row["key"][0]
+
     # Sway requests the same 120 Hz output mode as the desktop CPU workload.
     if row["case"].startswith("sway-"):
         metrics[CPU_OPERATION] = row["cpu"]
+
     return metrics
 
 
 def competitors(path):
     """Best competitor median per (operation, size) as (median, case)."""
     samples = defaultdict(list)
+
     for row in json.loads(path.read_text())["runs"]:
         if row["case"] == "wm" or "error" in row:
             continue
+
         for operation, value in competitor_metrics(row).items():
             samples[operation, row["size"], row["case"]].append(value)
 
     best = {}
+
     for (operation, size, case), values in samples.items():
         candidate = median(values), case
         key = (operation, size)
+
         if key not in best or candidate < best[key]:
             best[key] = candidate
+
     return best
 
 
 def group_runs(desktop_rows):
     """Group desktop rows by matrix cell, then by run number."""
     groups = defaultdict(dict)
+
     for row in desktop_rows:
         key = RunKey(row["operation"], row["size"], row["effects"], row.get("hdr", "off"))
         runs = groups[key]
+
         if row["run"] in runs or row["n"] < 1:
             raise ValueError(f"duplicate or empty run: {row}")
+
         runs[row["run"]] = row
+
     return groups
 
 
@@ -163,30 +180,37 @@ def expected_matrix(data, usage, groups):
         for operation in EFFECT_ROWS
         for size in SIZES
     )
+
     if "content" in data:
         expected.update(
             RunKey(LAYOUT_NEW_CONTENT, size, mode, "off")
             for size in SIZES
             for mode in ("on", "off")
         )
+
     expected.add(RunKey(STOCK_DRAG, "5120x1440", "off", "off"))
+
     # Historical reports predate the optional HDR matrix.
     if data.get("desktop_hdr") or any(key.hdr == "on" for key in groups):
         expected.update(
             RunKey(operation, size, "off", "on") for operation in HDR_ROWS for size in SIZES
         )
+
     return expected
 
 
 def override_flags(operation, base_operation, p99):
     """Frame-budget and stall flags for one row."""
     flags = []
+
     if base_operation in FRAME_ROWS and p99 > FRAME_NS:
         flags.append("120 Hz miss")
     elif operation == STOCK_DRAG and STOCK_DRAG_BASELINE_P99_NS > FRAME_NS:
         flags.append("120 Hz miss (loaded baseline)")
+
     if operation not in CONTINUOUS and p99 > STALL_NS:
         flags.append("stall")
+
     return flags
 
 
@@ -195,6 +219,7 @@ def cost_unit(operation, p50, rate, has_flags):
     priority = PRIORITY_OVERRIDE if has_flags else PRIORITY_TIMED
     factor, unit = NS_TO_MS, "ms"
     weight, impact_unit = p50 * rate / 1e9, "s/h"
+
     if operation == CPU_OPERATION:
         unit = "ms CPU/s"
     elif operation == WAKEUP_OPERATION:
@@ -203,28 +228,36 @@ def cost_unit(operation, p50, rate, has_flags):
     elif operation == PSS_OPERATION:
         priority, factor, unit = PRIORITY_MEMORY, 1 / KIB_PER_MIB, "MiB"
         weight, impact_unit = p50 * factor * rate / SECONDS_PER_HOUR, "MiB·h/h"
+
     return CostUnit(priority, factor, unit, weight, impact_unit)
 
 
 def competitor_cells(data, best, key, p50, unit):
     """Best-competitor and beats-best cells; only plain rows compare."""
     comparison = None
+
     if (key.effects, key.hdr) == ("off", "off") and not data.get("content"):
         comparison = best.get((key.operation, key.size))
+
     if not comparison:
         return ["n/a", "n/a"]
+
     value, case = comparison
     beats = "n/a"
+
     if "content" in data:
         beats = "yes" if p50 * unit.factor < value else "no"
+
     return [f"{case} {value:.4f} {unit.unit}", beats]
 
 
 def ranked_row(data, best, usage, key, runs, suffix):
     """Build the table row of one matrix cell from its three runs."""
     operation, size, mode, hdr = key
+
     if runs.keys() != RUNS_PER_ROW:
         raise ValueError(f"incomplete runs: {operation}, {size}, {mode}, HDR {hdr}")
+
     base_operation = USAGE_ALIASES.get(operation, operation)
     rate, owner = usage[base_operation]
     p50, p95, p99 = (
@@ -233,12 +266,16 @@ def ranked_row(data, best, usage, key, runs, suffix):
     tails = [run["p99"] for run in runs.values()]
     flags = override_flags(operation, base_operation, p99)
     unit = cost_unit(operation, p50, rate, bool(flags))
+
     if operation in CONTINUOUS:
         flags.append("continuous")
+
     values = [f"{x * unit.factor:.4f}" for x in (p50, p95, p99, max(tails) - min(tails))]
     cold = NO_VALUE
+
     if operation in EFFECT_ROWS:
         cold = f"{max(run['cold_max'] for run in runs.values()) * unit.factor:.4f}"
+
     color = " · HDR on" if hdr == "on" else ""
     cells = [
         f"{operation} · {size} · {mode}{color}{suffix}",
@@ -253,6 +290,7 @@ def ranked_row(data, best, usage, key, runs, suffix):
         cold,
     ]
     cells.extend(competitor_cells(data, best, key, p50, unit))
+
     return RankedRow(unit.priority, -unit.weight, cells)
 
 
@@ -267,6 +305,7 @@ def report_header(label, source, competitor_path):
         )
     else:
         competitor_note = "No competitor data."
+
     return [
         "# Desktop cost ranking",
         "",
@@ -299,12 +338,15 @@ def generate(data, usage, label, source, competitor_path=None):
     best = competitors(competitor_path) if competitor_path else {}
     groups = group_runs(data["desktop"])
     expected = expected_matrix(data, usage, groups)
+
     if groups.keys() != expected:
         raise ValueError(f"incomplete matrix: {groups.keys() ^ expected}")
+
     tags = sorted(v for v in data.get("content", {}).values() if v.startswith("synthetic-"))
     suffix = " · " + ", ".join(tags) if tags else ""
     rows = [ranked_row(data, best, usage, key, runs, suffix) for key, runs in groups.items()]
     table = ["| " + " | ".join(row.cells) + " |" for row in sorted(rows)]
+
     return "\n".join(report_header(label, source, competitor_path) + table) + "\n"
 
 

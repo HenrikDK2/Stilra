@@ -12,6 +12,7 @@ fn hash(mut x: u32) -> u32 {
     x ^= x >> 16;
     x = x.wrapping_mul(0x7feb352d);
     x ^= x >> 15;
+
     x.wrapping_mul(0x846ca68b) ^ (x >> 16)
 }
 
@@ -30,6 +31,7 @@ fn smooth(t: usize, scale: usize) -> u32 {
 
 fn photo(row: &mut [[u8; 3]], y: usize, height: usize, seed: u32) {
     let width = row.len();
+
     for (x, pixel) in row.iter_mut().enumerate() {
         *pixel = [
             (10 + 22 * x / width) as u8,
@@ -37,6 +39,7 @@ fn photo(row: &mut [[u8; 3]], y: usize, height: usize, seed: u32) {
             (60 - 40 * y / height) as u8,
         ];
     }
+
     for (scale, shift) in [(256, 1), (64, 2), (16, 3), (4, 5)] {
         let t = smooth(y % scale, scale);
         let edge = |x| {
@@ -44,16 +47,21 @@ fn photo(row: &mut [[u8; 3]], y: usize, height: usize, seed: u32) {
             let b = lattice(x, y / scale + 1, seed);
             [0, 8, 16].map(|s| blend((a >> s) & 255u32, (b >> s) & 255u32, t))
         };
+
         let mut left = edge(0);
+
         for (i, chunk) in row.chunks_mut(scale).enumerate() {
             let right = edge(i + 1);
+
             for (x, pixel) in chunk.iter_mut().enumerate() {
                 let t = smooth(x, scale);
+
                 for channel in 0..3 {
                     let texture = blend(left[channel], right[channel], t) >> shift;
                     pixel[channel] = pixel[channel].saturating_add(texture as u8);
                 }
             }
+
             left = right;
         }
     }
@@ -67,8 +75,10 @@ fn text(row: &mut [[u8; 3]], y: usize, seed: u32, terminal: bool) {
         .len()
         .saturating_sub(margin + (bits as usize % (row.len() / 4 + 1)));
     let mut x = margin;
+
     while x < end {
         bits = hash(bits);
+
         let color = if terminal {
             [
                 [195, 205, 213],
@@ -79,19 +89,24 @@ fn text(row: &mut [[u8; 3]], y: usize, seed: u32, terminal: bool) {
         } else {
             [49, 53, 61]
         };
+
         for i in 0..2 + (bits % 10) {
             let glyph = hash(bits.wrapping_add(i));
             let width = 3 + glyph as usize % 4;
+
             if (3..12).contains(&(y % 16)) {
                 let mask = hash(glyph % 62 + (y as u32 % 16 / 2) * 64) | 1;
+
                 for dx in 0..width {
                     if x + dx < end && mask & (1 << dx) != 0 {
                         row[x + dx] = color;
                     }
                 }
             }
+
             x += width + 2;
         }
+
         x += 5;
     }
 }
@@ -109,6 +124,7 @@ pub fn offsets(kind: &str, animate: bool) -> Vec<usize> {
     if !animate {
         return vec![0];
     }
+
     match canonical(kind) {
         "terminal" => (0..32).map(|i| i * 16).collect(),
         "browser" => (0..128).map(|i| i * 3).collect(),
@@ -140,6 +156,7 @@ const BROWSER_PHOTO_TOP: usize = 96;
 fn browser_row(row: &mut [[u8; 3]], y: usize, height: usize, seed: u32) {
     let width = row.len();
     row.fill(BROWSER_BACKGROUND);
+
     if y < TOOLBAR_HEIGHT {
         row.fill(match y {
             15 | 35 => BROWSER_BORDER,
@@ -169,6 +186,7 @@ fn scene_row(
         "video" | "wallpaper" => photo(row, y, height, seed),
         "terminal" => {
             row.fill(TERMINAL_BACKGROUND);
+
             if lattice(0, y / TEXT_LINE_HEIGHT, seed) % 5 != 1 {
                 text(row, y, seed, true);
             }
@@ -200,6 +218,7 @@ fn scene_row(
 /// Convert one RGB scanline to XRGB8888 pixels.
 fn pack_row(row: &[[u8; 3]], packed: &mut [u8]) {
     let pixels = packed.as_chunks_mut::<4>().0;
+
     for (&[red, green, blue], pixel) in row.iter().zip(pixels) {
         *pixel = [blue, green, red, 255];
     }
@@ -218,6 +237,7 @@ pub fn draw(
     let mut row = vec![[0u8; 3]; width];
     let mut digest = std::collections::hash_map::DefaultHasher::new();
     let mut packed = vec![0; width * 4];
+
     for y in 0..height {
         // Solid black XRGB rows are already all zero in `packed`.
         if kind == "synthetic-solid" && format == PixelFormat::Rgb {
@@ -227,6 +247,7 @@ pub fn draw(
         }
 
         scene_row(kind, &mut row, y, height, seed)?;
+
         if format == PixelFormat::Ppm {
             digest.write(row.as_flattened());
             out.write_all(row.as_flattened())?;

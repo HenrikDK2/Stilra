@@ -163,6 +163,7 @@ impl Atoms {
                     gravity: (word_count >= NORMAL_HINTS_WITH_GRAVITY_WORDS).then(|| value_at(17)),
                 }
             }
+
             atom if atom == self.motif
                 && kind == self.motif
                 && word_count >= MOTIF_HINTS_MIN_WORDS =>
@@ -175,6 +176,7 @@ impl Atoms {
                     status: value_at(4),
                 }
             }
+
             _ => return None,
         })
     }

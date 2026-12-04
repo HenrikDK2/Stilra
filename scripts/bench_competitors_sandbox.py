@@ -36,8 +36,10 @@ def worker_files():
 def compositor_executable(case):
     if case == CASE_WM:
         return str(RELEASE / "wm")
+
     if case == CASE_KWIN and KWIN_SYSTEM_BINARY.exists():
         return str(KWIN_SYSTEM_BINARY.resolve())
+
     return binary(EXTERNAL_COMPOSITORS.get(case, "sway"))
 
 
@@ -70,10 +72,13 @@ def sandbox_command(case, tmp):
         RELEASE,
         RELEASE,
     ]
+
     for path in (*worker_files(), *SYSTEM_PATHS):
         command += ["--ro-bind", path, path]
+
     if case in RENDER_NODE_CASES:
         command += ["--dev-bind", RENDER_NODE, RENDER_NODE]
+
     return command
 
 
@@ -101,6 +106,7 @@ def renderer_log_lines(log):
 def run(case, size, fullscreen=False):
     """Run the worker for `case` in the sandbox and return its result row."""
     exe = compositor_executable(case)
+
     with tempfile.TemporaryDirectory(prefix="wc-") as tmp:
         root = Path(tmp)
         bus = root / "bus.conf"
@@ -131,8 +137,10 @@ def run(case, size, fullscreen=False):
         )
         log_path = root / "log"
         log = log_path.read_text(errors="replace") if log_path.exists() else ""
+
         if completed.returncode:
             raise RuntimeError((log + completed.stderr)[-ERROR_TAIL_CHARS:])
+
         row = json.loads(completed.stdout)
         row["renderer_log"] = renderer_log_lines(log)
         row["content_hashes"] = sorted({s for s in log.splitlines() if s.startswith("content ")})

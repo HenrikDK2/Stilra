@@ -35,6 +35,7 @@ PEAK_NITS_CONFIG = "output {\n peak = 600\n}\n"
 def write_dense_texture(current, synthetic):
     """Write the wallpaper that the dense path composites a client patch over."""
     image = current.path / "texture.ppm"
+
     if synthetic:
         row = bytes(
             (x * SYNTHETIC_PRIME_X + channel * SYNTHETIC_PRIME_CHANNEL) % 256
@@ -45,6 +46,7 @@ def write_dense_texture(current, synthetic):
     else:
         command = [BIN / "wm-bench", "wallpaper", OUTPUT_SIZE, "29", image]
         sp.run(command, check=True)
+
     launch(current, BIN / "wallpaper", line, "-i", str(image), "-m", "stretch")
 
 
@@ -71,6 +73,7 @@ def measure(path, frames=DEFAULT_FRAMES):
     synthetic = path == PATH_SYNTHETIC_DENSE
     mode = path if path in ("copy", "dense") else "direct"
     environment = {"WM_BENCH_COMPOSE": "1"}
+
     if synthetic:
         mode = "dense"
         environment["WM_BENCH_CONTENT"] = "synthetic-patch"
@@ -80,12 +83,15 @@ def measure(path, frames=DEFAULT_FRAMES):
     ) as current:
         if mode == "dense":
             write_dense_texture(current, synthetic)
+
         client = current.process([HELPER, f"color-patch-{mode}"], stdin=sp.PIPE, stderr=sp.PIPE)
         line(client.stderr, b"patch shown")
+
         if mode != "dense":
             current.send("Super+f")
         elif synthetic:
             assert_wallpaper_colors_distinct(current)
+
         drive_frames(client, frames)
         events = current.finish()
 
@@ -94,8 +100,10 @@ def measure(path, frames=DEFAULT_FRAMES):
     assert surface_paths[-1] == f"path={expected}"
     samples = [int(event[1]) / 1e6 for event in events if event[0] == "compose-ns"]
     samples = samples[-REPORTED_SAMPLES:]
+
     if frames == SMOKE_FRAMES:
         return
+
     assert len(samples) == REPORTED_SAMPLES
     median = statistics.median(samples)
     p95 = sorted(samples)[P95_INDEX]
@@ -110,6 +118,7 @@ def main():
     signal.signal(signal.SIGALRM, stalled)
     print("| Path | Compose p50 ms | p95 ms |\n| --- | ---: | ---: |")
     frames = SMOKE_FRAMES if "--smoke" in sys.argv else DEFAULT_FRAMES
+
     for path in sys.argv[2:3] or PATHS:
         signal.alarm(SCENARIO_ALARM_SECONDS)
         measure(path, frames)

@@ -19,6 +19,7 @@ pub(crate) enum DamageMode {
 impl DamageMode {
     pub(crate) fn from_env() -> Result<Self> {
         let name = env::var("WM_BENCH_DAMAGE").unwrap_or_else(|_| "auto".into());
+
         match name.as_str() {
             "auto" => Ok(Self::Auto),
             "full" => Ok(Self::Full),

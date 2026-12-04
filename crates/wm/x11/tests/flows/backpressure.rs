@@ -31,6 +31,7 @@ pub(crate) fn run(server: &Server) -> io::Result<()> {
     observer.c.ungrab_server()?;
 
     drain_while_server_consumes(&mut observer, &mut writer, target)?;
+
     verify_payloads(&mut observer, target)
 }
 

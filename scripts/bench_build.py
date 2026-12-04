@@ -27,10 +27,12 @@ def git_revision():
     """Return the HEAD revision, marked when the tree has uncommitted changes."""
     try:
         revision = command("git", "rev-parse", "--verify", "--quiet", "HEAD")
+
         if command("git", "status", "--porcelain"):
             revision += " (uncommitted)"
     except sp.CalledProcessError:
         revision = "uncommitted"
+
     return revision
 
 
@@ -70,8 +72,11 @@ def build_snapshot(out):
     release = cargo_target_directory() / "release"
     snapshot = Snapshot(out / "release")
     snapshot.directory.mkdir()
+
     for name in SNAPSHOT_BINARIES:
         shutil.copy2(release / name, snapshot.directory / name)
+
     (snapshot.directory / "examples").mkdir()
     shutil.copy2(release / FLOW_CLIENT, snapshot.directory / FLOW_CLIENT)
+
     return snapshot

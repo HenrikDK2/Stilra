@@ -47,16 +47,20 @@ def cpuinfo_field(path, key):
     """Read one `key: value` field from a /proc style file."""
     for line in Path(path).read_text().splitlines():
         name, _, value = line.partition(":")
+
         if name.strip() == key:
             return value.strip()
+
     raise KeyError(key)
 
 
 def physical_core_count():
     cores = set()
+
     for core_id in CPU_DIRECTORY.glob("cpu*/topology/core_id"):
         package = core_id.with_name("physical_package_id")
         cores.add((core_id.read_text().strip(), package.read_text().strip()))
+
     return len(cores)
 
 
@@ -66,6 +70,7 @@ def machine_summary(size, revision):
     model = cpuinfo_field("/proc/cpuinfo", "model name")
     memory = cpuinfo_field("/proc/meminfo", "MemTotal")
     logical = len(os.sched_getaffinity(0))
+
     return (
         f"{model} · {physical_core_count()} physical cores · "
         f"{logical} available logical CPUs · {memory} RAM  \n"
@@ -77,10 +82,12 @@ def machine_summary(size, revision):
 
 def latency_section(runs):
     rows = []
+
     for run in runs:
         for metric, stats in run.result["metrics_ns"].items():
             microseconds = [f"{stats[column] / 1000:.3f}" for column in PERCENTILES]
             rows.append([run.name, metric, stats["n"], *microseconds])
+
     return [
         "## Latency",
         LATENCY_DESCRIPTION,
@@ -92,6 +99,7 @@ def latency_section(runs):
 def noise_section(runs):
     """Spread of send-to-frame percentiles across the first three idle focus runs."""
     rows = []
+
     for rank in NOISE_RANKS:
         values = [run.result["metrics_ns"]["send_frame"][rank] / 1000 for run in runs[:3]]
         spread = max(values) - min(values)
@@ -99,7 +107,9 @@ def noise_section(runs):
         rows.append(
             [rank, *[f"{value:.3f}" for value in values], f"{spread:.3f}", f"{relative:.1f}%"]
         )
+
     columns = ["Rank", "Run 1 µs", "Run 2 µs", "Run 3 µs", "Range µs", "Range %"]
+
     return [
         "## Back-to-back idle focus noise",
         "Spread across three runs for send to frame, relative to the smallest run estimate.",
@@ -118,14 +128,17 @@ def motion_cpu_lines(runs):
 def resources_section(resources):
     clock = resources["clock_ticks_per_second"]
     rows = []
+
     for phase in ("idle", "active"):
         elapsed = resources[phase]["elapsed_ns"] / 1e9
+
         for group, counters in resources[phase]["groups"].items():
             cpu_ms = 1000 * counters["cpu_ticks"] / clock
             values = [
                 counters[key] if counters[key] is not None else "N/A" for key in RESOURCE_COUNTERS
             ]
             rows.append([f"{phase} {elapsed:.2f}s", group, f"{cpu_ms:.1f}", *values])
+
     columns = [
         "Window",
         "Process",
@@ -139,6 +152,7 @@ def resources_section(resources):
     ]
     startup = resources["startup_ns"]["p50"] / 1e6
     first_start = resources["first_start_ns"] / 1e6
+
     return [
         "## Resources",
         f"Startup (20 fresh processes, warm filesystem cache allowed): "
@@ -152,10 +166,13 @@ def resources_section(resources):
 
 def effects_section(effect_rows):
     rows = []
+
     for row in effect_rows:
         milliseconds = [f"{row[key] / 1e6:.3f}" for key in ("p50", "p95", "p99", "cold_max")]
         rows.append([row["operation"], row["size"], row["run"], row["n"], *milliseconds])
+
     columns = ["Operation", "Output", "Run", "Frames", "p50", "p95", "p99", "Cold max"]
+
     return [
         "## Fixed effects (75% opacity, blur 24, 20% frost)",
         "Compositor frame costs in ms. Cold max is the largest of the first five qualifying "

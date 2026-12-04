@@ -39,17 +39,21 @@ class BenchRunner:
         `stock` drops the benchmark config so the run measures the default setup.
         """
         env = dict(os.environ, WM_BENCH_SIZE=self.size)
+
         if stock:
             env.pop("WM_BENCH_CONFIG", None)
+
         data_index = len(list(self.out.iterdir()))
         path = self.out / f"data{data_index}.json"
         sp.run([self.exe, *args, "--output", path], check=True, env=env)
+
         return json.loads(path.read_text())
 
 
 def launch_label(workload):
     if workload.get("WM_BENCH_LAUNCH") == SYNTHETIC_BLANK_LAUNCH:
         return "synthetic-blank launch"
+
     return "terminal output launch"
 
 
@@ -57,20 +61,25 @@ def idle_and_load_runs(runner, quick, workload):
     """Focus and launch latency, first on an idle desktop and then under load."""
     mode = int(not quick)
     runs = []
+
     for load in (False, True):
         focus_repeats = LOAD_FOCUS_REPEATS if load else IDLE_FOCUS_REPEATS
         plan = (
             ("focus", FOCUS_ITERATIONS[mode], focus_repeats, "focus"),
             ("launch", LAUNCH_ITERATIONS[mode], 1, launch_label(workload)),
         )
+
         for scenario, iterations, repeats, label in plan:
             for repeat in range(repeats):
                 args = ["latency", "--scenario", scenario, "--iterations", str(iterations)]
+
                 if load:
                     args.append("--load")
+
                 state = "load" if load else "idle"
                 name = f"{label} {state} {repeat + 1}"
                 runs.append(LatencyRun(name, runner.run(*args)))
+
     return runs
 
 
@@ -82,10 +91,12 @@ def drag_runs(runner, quick):
     iterations = DRAG_ITERATIONS[int(not quick)]
     runs = []
     stock_drag_rows = []
+
     for geometry in DRAG_GEOMETRIES:
         for scenario in DRAG_SCENARIOS:
             ranked = (scenario, geometry) == RANKED_DRAG
             repeats = RANKED_DRAG_REPEATS if ranked else 1
+
             for repeat in range(1, repeats + 1):
                 result = runner.run(
                     "latency",
@@ -98,9 +109,12 @@ def drag_runs(runner, quick):
                     stock=scenario == "drag",
                 )
                 name = f"{scenario} {geometry}"
+
                 if ranked:
                     name += f" #{repeat}"
+
                 runs.append(LatencyRun(name, result))
+
                 if ranked:
                     stock_drag_rows.append(
                         dict(
@@ -111,4 +125,5 @@ def drag_runs(runner, quick):
                             **result["metrics_ns"]["send_frame"],
                         )
                     )
+
     return runs, stock_drag_rows

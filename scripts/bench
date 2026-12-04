@@ -73,10 +73,13 @@ def run_report(quick):
 def main(arguments):
     if arguments == ["output-color"]:
         run_output_color()
+
     if arguments == ["effects"]:
         run_effects()
+
     if arguments not in ([], ["quick"]):
         sys.exit(USAGE)
+
     run_report(quick=bool(arguments))
 
 

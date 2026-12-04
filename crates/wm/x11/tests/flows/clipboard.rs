@@ -50,6 +50,7 @@ pub(crate) fn run(server: &Server) -> io::Result<()> {
 
     request_conversion(&mut manager, &mut client, transfer)?;
     read_transferred_text(&mut manager, transfer)?;
+
     take_ownership_and_expect_clear(&mut manager, &mut client, transfer)
 }
 
@@ -168,6 +169,7 @@ fn request_conversion(
         target,
         property,
     };
+
     assert_eq!(received, transfer);
 
     client
@@ -199,6 +201,7 @@ fn read_transferred_text(manager: &mut Driver, transfer: Transfer) -> io::Result
         offset: 0,
         length: READ_WORDS,
     };
+
     let sequence = manager.c.get_property(
         transfer.requestor,
         transfer.property,

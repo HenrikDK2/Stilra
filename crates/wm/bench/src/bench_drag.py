@@ -26,13 +26,17 @@ def sweep(start, width, count):
     direction = 1
     lower_bound = max(0, start - width // SWEEP_RANGE_DIVISOR)
     upper_bound = min(width - 1, start + width // SWEEP_RANGE_DIVISOR)
+
     for index in range(count):
         # Briefly retrace part of each sweep, as when adjusting a window edge.
         if index % RETRACE_PERIOD in RETRACE_STEPS:
             direction *= -1
+
         step = rng.randint(1, MAX_STEP_PIXELS)
+
         if not lower_bound <= position + step * direction <= upper_bound:
             direction *= -1
+
         position = max(lower_bound, min(upper_bound, position + step * direction))
         yield position
 
@@ -40,16 +44,20 @@ def sweep(start, width, count):
 def grab_target(s, size, scenario):
     """Open the windows a grab scenario needs; return the pointer grab point (x, y)."""
     layered = scenario in LAYERED_SCENARIOS
+
     if layered:
         s.surface(animate=True, content="terminal", damage="line")
     else:
         s.surface(content="browser")
+
     width, height = map(int, size.split("x"))
+
     if layered:
         s.env["WM_BENCH_SIZE"] = f"{width // 2}x{height // 2}"
         s.surface(content="browser")
         s.env["WM_BENCH_SIZE"] = size
         s.send("Super+t")
+
     return width // 2, height // 2
 
 
@@ -69,10 +77,13 @@ class PointerClient:
 def frame_stamps(trace_text):
     """Timestamps of every `frame` event in a compositor trace."""
     frames = []
+
     for line in trace_text.splitlines():
         timestamp, event, _ = line.split()
+
         if event == "frame":
             frames.append(int(timestamp))
+
     return frames
 
 
@@ -81,6 +92,7 @@ def drag_latency(iterations, load, size, scenario="drag", all_threads=False):
     with session(trace=iterations + WARMUP) as s:
         if load:
             s.workers()
+
         x, y = grab_target(s, size, scenario)
         pointer = PointerClient(s)
         button = "right" if scenario == "resize-visible-edge" else "left"
@@ -90,26 +102,34 @@ def drag_latency(iterations, load, size, scenario="drag", all_threads=False):
         def runtime():
             if all_threads:
                 return cpu_time(s.wm.pid)
+
             return int(cpu_file.read_text().split()[0])
 
         intervals = []
         width = int(size.split("x")[0])
+
         for index, position in enumerate(sweep(x, width, iterations + WARMUP)):
             if index == WARMUP:
                 before = runtime()
+
             sent = pointer.command(f"move {position} {y}")
+
             if index >= WARMUP:
                 intervals.append((sent, CLOCK()))
+
         cpu = runtime() - before
         pointer.command(f"button {button} up")
         s.finish()
 
         frames = frame_stamps((s.path / "trace").read_text())
         samples = []
+
         for sent, completed in intervals:
             index = bisect_left(frames, sent)
+
             if index < len(frames) and frames[index] <= completed:
                 samples.append(frames[index] - sent)
+
         missing = iterations - len(samples)
         return dict(
             scenario=scenario,

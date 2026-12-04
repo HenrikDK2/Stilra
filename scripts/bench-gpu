@@ -35,24 +35,30 @@ def terminal_line(count):
     """Terminal-style single-line damage commit latency and CPU per commit."""
     with patch.dict(os.environ, WM_BENCH_CONTENT="terminal", WM_BENCH_DAMAGE="line"):
         latency, cpu = commit_frames(count, measure_cpu=True)
+
     return {"Terminal line commit/frame": latency, "Terminal line CPU ns/commit": [cpu]}
 
 
 def driver_bytes(pid):
     """GPU memory in bytes retained by the compositor, summed once per DRM client."""
     bytes_by_client = {}
+
     for entry in Path(f"/proc/{pid}/fdinfo").iterdir():
         try:
             lines = entry.read_text().splitlines()
         except FileNotFoundError:
             continue
+
         fields = dict(text.split(":", 1) for text in lines if ":" in text)
+
         if fields.get("drm-driver", "").strip() != GPU_DRIVER:
             continue
+
         client = (fields["drm-pdev"], fields["drm-client-id"])
         bytes_by_client[client] = sum(
             int(fields[name].split()[0]) * KIB for name in GPU_MEMORY_FIELDS
         )
+
     return sum(bytes_by_client.values())
 
 
@@ -67,6 +73,7 @@ def footprint(_count):
         peak = bench_session.fields(Path(f"/proc/{pid}/status"))["VmHWM"]
         driver = driver_bytes(pid)
         session.finish()
+
     return {
         "Idle wakeups/s": [row["voluntary"] * 1e9 / counters["elapsed_ns"]],
         "Idle PSS KiB": [row["pss_kib"]],
@@ -91,12 +98,15 @@ def report(binary, scenarios):
     """Print one JSON row per scenario metric, run and output size."""
     os.environ["WM_BENCH_EXE"] = str(binary.resolve())
     os.environ["WM_BENCH_COMPOSE"] = "1"
+
     with tempfile.TemporaryDirectory() as directory:
         config = Path(directory) / "config"
         config.touch()
         os.environ["WM_BENCH_CONFIG"] = str(config)
+
         for size in OUTPUT_SIZES:
             bench_session.SIZE = size
+
             for scenario in scenarios:
                 for run in range(1, RUNS_PER_SCENARIO + 1):
                     print_rows(scenario(SCENARIO_FRAMES), size, run)

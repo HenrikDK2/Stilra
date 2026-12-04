@@ -104,11 +104,13 @@ fn combo(text: &str) -> Result<(u32, u32)> {
     let mut parts = text.rsplit('+');
     let key = parts.next().unwrap();
     let mut mask = 0;
+
     for modifier in parts {
         mask |= modifier_mask(modifier)?;
     }
 
     let lowercase_key = key.to_ascii_lowercase();
+
     if let Some(code) = character_key(&lowercase_key) {
         return Ok((code, mask));
     }
@@ -129,12 +131,15 @@ fn send_command(
     virtual_keyboard.modifiers(mask, 0, 0, 0);
     let sent_at_nanos = monotonic_ns();
     let protocol_time_ms = (sent_at_nanos / 1_000_000) as u32;
+
     if edge != Edge::Up {
         virtual_keyboard.key(protocol_time_ms, key, 1)
     }
+
     if edge != Edge::Down {
         virtual_keyboard.key(protocol_time_ms, key, 0)
     }
+
     virtual_keyboard.modifiers(0, 0, 0, 0);
     conn.flush()?;
 
@@ -156,6 +161,7 @@ fn upload_keymap(virtual_keyboard: &ZwpVirtualKeyboardV1) -> Result<()> {
     fs::remove_file(path)?;
     file.write_all(KEYMAP)?;
     virtual_keyboard.keymap(KEYMAP_FORMAT_XKB_V1, file.as_fd(), KEYMAP.len() as u32);
+
     Ok(())
 }
 
@@ -173,18 +179,23 @@ pub(super) fn run(args: &[String], stream: bool) -> Result<()> {
 
     if stream {
         println!("ready");
+
         for line in io::stdin().lock().lines() {
             send_command(&virtual_keyboard, &conn, &line?)?;
         }
+
         return Ok(());
     }
 
     if args.is_empty() {
         return Err("key needs a combo".into());
     }
+
     for arg in args {
         send_command(&virtual_keyboard, &conn, arg)?;
     }
+
     queue.roundtrip(&mut State)?;
+
     Ok(())
 }

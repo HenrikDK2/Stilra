@@ -18,6 +18,7 @@ def compositor_args(case, size, exe, root):
     """Command line that starts `case` headless at `size`, writing configs below `root`."""
     width, height = size.split("x")
     args = [exe]
+
     if case == CASE_WM:
         args += ["--backend", "headless", "--socket", SOCKET_NAME, "--size", size]
     elif case == CASE_KWIN:
@@ -37,6 +38,7 @@ def compositor_args(case, size, exe, root):
             "seat seat0 fallback true\n"
         )
         args += ["-d", "-c", config]
+
     return args
 
 
@@ -55,8 +57,11 @@ def wait_for_socket(server, root):
     while True:
         if server.poll() is not None:
             raise RuntimeError("compositor exited before socket")
+
         for entry in root.iterdir():
             is_wayland_socket = entry.name == SOCKET_NAME or entry.name.startswith("wayland-")
+
             if entry.is_socket() and is_wayland_socket:
                 return entry.name
+
         time.sleep(SOCKET_POLL_SECONDS)

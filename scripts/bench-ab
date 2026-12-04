@@ -40,10 +40,13 @@ def release(spec, directory, stack):
     A revision is built in a temporary worktree that the stack removes on exit.
     """
     path = Path(spec).absolute()
+
     if path.is_dir():
         return path / "wm", str(path)
+
     if path.is_file():
         return path, str(path)
+
     rev = sp.check_output(
         ["git", "-C", ROOT, "rev-parse", "--verify", "--end-of-options", spec + "^{commit}"],
         text=True,
@@ -68,6 +71,7 @@ def release(spec, directory, stack):
         cwd=source,
         check=True,
     )
+
     return target / "release/wm", rev
 
 
@@ -75,6 +79,7 @@ def executable(path):
     """Return the path as a string after checking it is an executable file."""
     if not path.is_file() or not os.access(path, os.X_OK):
         raise SystemExit(f"missing executable: {path}")
+
     return str(path)
 
 
@@ -83,20 +88,25 @@ def run(wm, args, helper):
     os.environ.update(WM_BENCH_WM=executable(wm), WM_BENCH_EXE=helper)
     name = args.scenario
     iterations = args.iterations
+
     if name in COMMIT:
         samples, cpu = commit_frames(
             iterations, hdr=name != COMMIT_SDR, pq=name == COMMIT_PQ, measure_cpu=True
         )
         return bench.stats(samples), cpu
+
     if name in GRAB_SCENARIOS:
         result = drag_latency(iterations, args.load, args.size, name, all_threads=True)
         cpu = result["wm_cpu_ns_per_motion"]
     else:
         result = latency(name, iterations, args.load, measure_cpu=True)
         cpu = result["wm_cpu_ns_per_frame"]
+
     stats = result["metrics_ns"]["send_frame"]
+
     if result["failures"] or result["malformed_lines"] or stats["n"] != iterations:
         raise RuntimeError(f"{name} lost samples for {wm}: {result}")
+
     return stats, cpu
 
 
@@ -108,14 +118,17 @@ def build_shared_helpers(args):
     helper = args.helper
     build_helper = args.helper is None
     build_pq = args.scenario == COMMIT_PQ and args.flow_client is None
+
     if not (build_helper or build_pq):
         return helper
+
     metadata = sp.check_output(
         ["cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"],
         cwd=ROOT,
         text=True,
     )
     release_dir = Path(json.loads(metadata)["target_directory"]) / "release"
+
     if build_helper:
         sp.run(
             ["cargo", "build", "--locked", "--release", "-p", "wm-bench", "-p", "wallpaper"],
@@ -123,6 +136,7 @@ def build_shared_helpers(args):
             check=True,
         )
         helper = release_dir / "wm-bench"
+
     if build_pq:
         sp.run(
             ["cargo", "build", "--locked", "--release", "-p", "wm", "--example", "flow-client"],
@@ -130,6 +144,7 @@ def build_shared_helpers(args):
             check=True,
         )
         args.flow_client = release_dir / "examples/flow-client"
+
     return helper
 
 
@@ -143,6 +158,7 @@ def print_comparison(args, sides, pairs):
     )
     print("| Side | Source | Median ms | p99 ms | p99 spread ms | wm CPU ms/frame |")
     print("| --- | --- | ---: | ---: | ---: | ---: |")
+
     for letter, (_, label), runs in zip(SIDE_LETTERS, sides, pairs):
         tails = [stats["p99"] for stats, _ in runs]
         values = (
@@ -160,8 +176,10 @@ def compare(args, directory, stack):
     sides = [release(spec, directory / side, stack) for side, spec in zip(SIDE_LETTERS, specs)]
     # Use the same input clients on both sides.
     helper = executable(build_shared_helpers(args))
+
     if args.scenario == COMMIT_PQ:
         os.environ["WM_BENCH_FLOW_CLIENT"] = executable(args.flow_client)
+
     config = directory / "config"
     config.write_text(EFFECTS if args.effects else "")
     os.environ.update(WM_BENCH_CONFIG=str(config), WM_BENCH_COMPOSE="1")
@@ -169,17 +187,22 @@ def compare(args, directory, stack):
 
     # Alternate which side runs first in each pair to cancel drift.
     pairs = [[], []]
+
     for pair in range(args.pairs):
         order = (0, 1) if pair % 2 == 0 else (1, 0)
+
         for index in order:
             pairs[index].append(run(sides[index][0], args, helper))
+
     print_comparison(args, sides, pairs)
 
 
 def valid_output_size(size):
     if not re.fullmatch(OUTPUT_SIZE_PATTERN, size):
         return False
+
     dimensions = (int(dimension) for dimension in size.split("x"))
+
     return all(
         MIN_OUTPUT_DIMENSION <= dimension <= MAX_OUTPUT_DIMENSION for dimension in dimensions
     )
@@ -206,17 +229,22 @@ def parse_args():
         "--flow-client", type=Path, help="shared PQ flow client (default: build current)"
     )
     args = parser.parse_args()
+
     if min(args.pairs, args.iterations) < 1:
         parser.error("pairs and iterations must be positive")
+
     if not valid_output_size(args.size):
         parser.error("invalid output size")
+
     if args.load and args.scenario in COMMIT:
         parser.error("--load requires focus, launch or a grab scenario")
+
     return args
 
 
 def main():
     args = parse_args()
+
     with ExitStack() as stack:
         lock = stack.enter_context(open(LOCK_PATH, "a"))
         fcntl.flock(lock, fcntl.LOCK_EX)

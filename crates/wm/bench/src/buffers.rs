@@ -2,6 +2,7 @@
 use crate::damage::{
     BROWSER_TOOLBAR_HEIGHT, DAMAGED_LINE_ROWS, DamageMode, SHADOW_WIDTH, TEXT_LINE_HEIGHT,
 };
+
 use crate::surface::Surface;
 use crate::{MAX_DIMENSION, Result, content};
 use std::{
@@ -32,6 +33,7 @@ impl Atlas {
         scroll: usize,
     ) -> Result<Rc<Self>> {
         let rows = height + scroll;
+
         if let Some(atlas) = previous.filter(|atlas| atlas.width >= width && atlas.rows >= rows) {
             return Ok(Rc::clone(atlas));
         }
@@ -65,6 +67,7 @@ impl Atlas {
 fn draw_prompt(frame: &mut [u8], stride: usize, height: usize) {
     // Keep the command prompt in place while the scrollback moves.
     let first_row = height.saturating_sub(16);
+
     for (row_index, row) in frame[first_row * stride..]
         .chunks_exact_mut(stride)
         .enumerate()
@@ -84,8 +87,10 @@ fn draw_shadow(frame: &mut [u8], stride_pixels: usize, (width, height): (i32, i3
     for (index, pixel) in frame.as_chunks_mut::<4>().0.iter_mut().enumerate() {
         let x = (index % stride_pixels) as i32;
         let y = (index / stride_pixels) as i32;
+
         if x < width {
             let edge = x.min(width - 1 - x).min(y.min(height - 1 - y));
+
             if edge < 8 {
                 *pixel = [0, 0, 0, (edge * 16) as u8];
             }
@@ -158,6 +163,7 @@ impl Buffers {
         file.set_len((buffer_bytes * 2) as u64)?;
         let pool = shm.create_pool(file.as_fd(), buffer_bytes * 2, queue_handle, ());
         let shadow = env::var("WM_BENCH_SHADOW").as_deref() == Ok("1");
+
         let format = if shadow {
             wl_shm::Format::Argb8888
         } else {
@@ -170,14 +176,17 @@ impl Buffers {
         } else {
             atlas.pixels[..buffer_bytes as usize].to_vec()
         };
+
         if kind == "terminal" {
             draw_prompt(&mut initial, stride, height as usize);
         }
+
         if shadow {
             draw_shadow(&mut initial, atlas.width, size);
         }
 
         let mut slots = Vec::new();
+
         for slot_index in 0..2 {
             file.write_all_at(&initial, (slot_index * buffer_bytes) as u64)?;
             let buffer = pool.create_buffer(
@@ -194,6 +203,7 @@ impl Buffers {
                 busy: false,
             });
         }
+
         pool.destroy();
 
         Ok(Self {
@@ -241,6 +251,7 @@ impl Buffers {
         self.frame = self.frame.wrapping_add(1);
         self.slots[slot_index].busy = true;
         self.next = (slot_index + 1) % 2;
+
         true
     }
 
@@ -254,6 +265,7 @@ impl Buffers {
         } else {
             0
         });
+
         let terminal_bottom = if self.terminal {
             (height - TEXT_LINE_HEIGHT).max(0)
         } else {
@@ -304,6 +316,7 @@ impl Buffers {
 
     fn damage(&self, surface: &wl_surface::WlSurface, patch: &Patch) {
         let (width, height) = self.size;
+
         if self.frame == 0 || self.damage_mode == DamageMode::Full {
             surface.damage(0, 0, width, height);
         } else if self.terminal && self.damage_mode == DamageMode::Auto {

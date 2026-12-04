@@ -61,6 +61,7 @@ impl Workload {
 /// Block until the next event; any other packet kind is an error.
 fn next_event(conn: &mut Connection) -> io::Result<Event> {
     conn.flush()?;
+
     loop {
         match conn.next_packet()? {
             Some(Packet::Event(event)) => return Ok(event),
@@ -91,6 +92,7 @@ impl Canvas {
         for id in [self.window, self.gc] {
             request.extend(id.to_le_bytes());
         }
+
         for coordinate in [WINDOW_WIDTH as u16, rows as u16, 0, y] {
             request.extend(coordinate.to_le_bytes());
         }
@@ -98,15 +100,18 @@ impl Canvas {
         // Left pad, depth and two padding bytes.
         request.extend([0, self.depth, 0, 0]);
         request.extend(pixels);
+
         self.stream.write_all(&request)
     }
 
     /// CreateGC with an empty value mask uses the server defaults.
     fn create_gc(&mut self) -> io::Result<()> {
         let mut request = vec![OPCODE_CREATE_GC, 0, 4, 0];
+
         for word in [self.gc, self.window, 0] {
             request.extend(word.to_le_bytes());
         }
+
         self.stream.write_all(&request)
     }
 }
@@ -127,6 +132,7 @@ fn private_display(runtime: &str, pid: u32) -> super::Result<u16> {
         .ok_or("no private X authority")?;
 
     let lock_owner = fs::read_to_string(format!("/tmp/.X{display}-lock"))?;
+
     if display == 0 || lock_owner.trim() != pid.to_string() {
         return Err("display does not belong to this wm".into());
     }
@@ -141,6 +147,7 @@ fn read_cookie(runtime: &str, display: u16, pid: u32) -> super::Result<Vec<u8>> 
         .checked_sub(COOKIE_LENGTH)
         .ok_or("invalid authority")?;
     let cookie = authority.get(cookie_start..).ok_or("invalid cookie")?;
+
     Ok(cookie.to_vec())
 }
 
@@ -154,6 +161,7 @@ fn connect(display: u16, cookie: &[u8]) -> super::Result<(Connection, UnixStream
 
     loop {
         conn.read()?;
+
         if matches!(conn.next_packet()?, Some(Packet::Ready)) {
             return Ok((conn, raw_stream));
         }
@@ -213,6 +221,7 @@ impl Client {
             gc,
             depth,
         };
+
         canvas.create_gc()?;
         conn.map_window(window)?;
 
@@ -229,6 +238,7 @@ impl Client {
 
     fn handle(&mut self, event: Event) -> super::Result<()> {
         let window = self.canvas.window;
+
         match event {
             Event::Map { window: mapped, .. } if mapped == window => {
                 let mapped_bytes = WINDOW_WIDTH * MAPPED_HEIGHT * BYTES_PER_PIXEL;
@@ -250,6 +260,7 @@ impl Client {
 
     fn handle_focus_in(&mut self) -> super::Result<()> {
         println!("enter");
+
         if self.workload == Workload::Properties && !self.properties_measured {
             self.properties_measured = true;
             self.run_property_updates()?;
@@ -265,6 +276,7 @@ impl Client {
         let end_byte = (self.key_paint_row + KEY_PAINT_ROWS) * ROW_BYTES;
         self.canvas
             .paint(KEY_PAINT_Y, &self.pixels[first_byte..end_byte])?;
+
         Ok(())
     }
 
@@ -272,11 +284,13 @@ impl Client {
     fn run_property_updates(&mut self) -> super::Result<()> {
         let mut line = String::new();
         io::stdin().read_line(&mut line)?;
+
         if line.trim() != "start" {
             return Err("expected start".into());
         }
 
         let window = self.canvas.window;
+
         for update in 0..self.property_updates {
             let class = WM_CLASS_VALUES[update % WM_CLASS_VALUES.len()];
 
@@ -294,13 +308,16 @@ impl Client {
         }
 
         println!("done");
+
         Ok(())
     }
 
     fn wait_for_configure_response(&mut self) -> super::Result<()> {
         let window = self.canvas.window;
+
         loop {
             let event = next_event(&mut self.conn)?;
+
             if matches!(event, Event::Configure { window: configured, synthetic: true, .. } if configured == window)
             {
                 return Ok(());
@@ -314,6 +331,7 @@ pub(super) fn run(args: &[String]) -> super::Result<()> {
     let [pid, workload, count] = args else {
         return Err("expected wm PID, workload and iteration count".into());
     };
+
     let pid = pid.parse::<u32>()?;
     let property_updates = count.parse::<usize>()?;
     let runtime = env::var("XDG_RUNTIME_DIR")?;

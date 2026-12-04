@@ -180,12 +180,15 @@ impl<'a> Reply<'a> {
 
     pub fn property(&self) -> io::Result<Property<'a>> {
         let format = self.bytes[1];
+
         if !matches!(format, 0 | 8 | 16 | 32) {
             return Err(bad());
         }
+
         let data_len = (word(self.bytes, 16) as usize)
             .checked_mul(format as usize / 8)
             .ok_or_else(bad)?;
+
         Ok(Property {
             kind: self.id(),
             format,

@@ -35,8 +35,10 @@ class XWaylandRun:
         # named for the compositor that created this private Wayland socket.
         (authority,) = self.s.path.glob("wm-X*-*.auth")
         pid = int(authority.stem.rsplit("-", 1)[1])
+
         if pid != self.s.wm.pid and pid not in descendants(self.s.wm.pid):
             raise RuntimeError("foreign X authority")
+
         return pid
 
     def x_client(self, work="keys", count=0):
@@ -49,6 +51,7 @@ class XWaylandRun:
         tag, connected_at = receive(process).split()
         assert tag == "connect"
         receive(process, "enter")
+
         return process, int(connected_at)
 
     def measure_keys(self, client, sample_name):
@@ -57,18 +60,22 @@ class XWaylandRun:
             sent = self.s.send("a")
             tag, received = receive(client).split()
             assert tag == "key"
+
             if index >= WARMUP:
                 self.samples[sample_name].append(int(received) - sent)
 
     def alternate_focus(self, native, anchor):
         """Switch focus between the native and X client; return post-warm-up send times."""
         sends = []
+
         for index in range(self.iterations + WARMUP):
             to_native = index % 2 == 0
             sent = self.s.send("Super+Left" if to_native else "Super+Right")
             receive(native if to_native else anchor, "enter")
+
             if index >= WARMUP:
                 sends.append(sent)
+
         return sends
 
     def measure_property_cpu(self, properties, windows):
@@ -76,6 +83,7 @@ class XWaylandRun:
         # Each update is paced by the WM's ConfigureNotify, including the final update.
         for _ in range(windows - 1):
             self.x_client()
+
         client, _ = self.x_client("properties", properties)
         schedstat = Path(f"/proc/{self.compositor_pid}/schedstat")
         start = int(schedstat.read_text().split()[0])
@@ -101,14 +109,18 @@ def following(times, name, stamp):
 def record_trace_samples(run, times, sends, cold_connect_ns, maps, windows):
     """Derive map, cold-connect and mixed-focus frame latencies from the trace."""
     requests = times["x_map_request"]
+
     if len(requests) != 1 + maps + windows:
         raise RuntimeError("missing X MapRequest trace")
+
     for index, request in enumerate(requests[: maps + 1]):
         frame = following(times, "frame", following(times, "map", request))
+
         if index == 0:
             run.samples["cold_connect_frame"].append(frame - cold_connect_ns)
         else:
             run.samples["map_frame"].append(frame - request)
+
     for sent in sends:
         frame = following(times, "frame", following(times, "focus", sent))
         run.samples["mixed_focus_frame"].append(frame - sent)
@@ -117,14 +129,17 @@ def record_trace_samples(run, times, sends, cold_connect_ns, maps, windows):
 def xwayland(n, maps, repeats, properties, windows, size):
     """Client receipt timestamps, compositor trace spans, private wm scheduler CPU."""
     samples = {name: [] for name in SAMPLE_NAMES}
+
     for _ in range(repeats):
         with session(trace=n + maps + windows + TRACE_SLACK_EVENTS) as s:
             run = XWaylandRun(s, n, samples)
             anchor, cold_connect_ns = run.x_client()
+
             for _ in range(maps):
                 client, _ = run.x_client()
                 stop(client)
                 receive(anchor, "enter")
+
             native = s.process([s.bench, "surface", "keys"], stdout=sp.PIPE)
             receive(native, "enter")
             run.measure_keys(native, "native_key")
@@ -136,6 +151,7 @@ def xwayland(n, maps, repeats, properties, windows, size):
             s.finish()
             times = run.trace_times()
             record_trace_samples(run, times, sends, cold_connect_ns, maps, windows)
+
     return dict(
         iterations=n,
         sessions=repeats,

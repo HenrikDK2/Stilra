@@ -42,6 +42,7 @@ impl Surface {
     /// Attach the next free buffer and commit, or wait for a release.
     fn frame(&mut self, queue_handle: &QueueHandle<Self>) {
         self.waiting_for_release = !self.buffers.attach(&self.surface);
+
         if self.waiting_for_release {
             return;
         }
@@ -54,6 +55,7 @@ impl Surface {
 
         let commit_stamp = (self.mode == Mode::Commits).then(wm_sys::time::monotonic_ns);
         self.surface.commit();
+
         if let Some(commit_stamp) = commit_stamp {
             println!("commit {commit_stamp}");
         }
@@ -66,6 +68,7 @@ impl Surface {
         };
 
         *left -= 1;
+
         if *left == 0 {
             println!("{} frames", self.progress_frames);
             self.callbacks_until_progress = None;
@@ -96,6 +99,7 @@ impl Dispatch<wl_buffer::WlBuffer, ()> for Surface {
         queue_handle: &QueueHandle<Self>,
     ) {
         state.buffers.release(buffer);
+
         if state.waiting_for_release {
             state.frame(queue_handle);
         }
@@ -142,6 +146,7 @@ impl Dispatch<wl_callback::WlCallback, ()> for Surface {
         queue_handle: &QueueHandle<Self>,
     ) {
         let first_callback = std::mem::replace(&mut state.first_callback, FirstCallback::Commit);
+
         match first_callback {
             FirstCallback::ReportShown => {
                 println!("shown");
@@ -151,6 +156,7 @@ impl Dispatch<wl_callback::WlCallback, ()> for Surface {
                 if stdin_line_is("start") {
                     state.frame(queue_handle);
                 }
+
                 return;
             }
             FirstCallback::Commit => {}
@@ -158,9 +164,11 @@ impl Dispatch<wl_callback::WlCallback, ()> for Surface {
 
         if state.mode == Mode::Step {
             println!("shown");
+
             if stdin_line_is("next") {
                 state.frame(queue_handle);
             }
+
             return;
         }
 
@@ -196,6 +204,7 @@ impl Dispatch<xdg_surface::XdgSurface, ()> for Surface {
         let xdg_surface::Event::Configure { serial } = event else {
             return;
         };
+
         xdg_surface.ack_configure(serial);
 
         let new_size = state
@@ -214,6 +223,7 @@ impl Dispatch<xdg_surface::XdgSurface, ()> for Surface {
         }
 
         let resized_still = new_size.is_some() && !state.mode.animates();
+
         if !state.started || resized_still {
             state.started = true;
             state.frame(queue_handle);
@@ -249,6 +259,7 @@ fn requested_size() -> Result<(i32, i32)> {
     let size = env::var("WM_BENCH_SIZE").unwrap_or_else(|_| DEFAULT_SIZE.into());
     let (width, height) = size.split_once('x').ok_or("invalid size")?;
     let (width, height) = (width.parse::<i32>()?, height.parse::<i32>()?);
+
     if !(1..=MAX_DIMENSION).contains(&width) || !(1..=MAX_DIMENSION).contains(&height) {
         return Err("invalid size".into());
     }
@@ -263,6 +274,7 @@ fn requested_progress_frames(mode: Mode, argument: Option<&String>) -> Result<u3
     }
 
     let text = argument.map_or("512", String::as_str);
+
     Ok(text.parse::<NonZeroU32>()?.get())
 }
 
@@ -300,6 +312,7 @@ pub(super) fn run(args: &[String]) -> Result<()> {
         callbacks_until_progress: mode.counts_progress().then_some(progress_frames),
         progress_frames,
     };
+
     loop {
         queue.blocking_dispatch(&mut state)?;
     }

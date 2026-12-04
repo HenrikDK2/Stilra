@@ -21,35 +21,44 @@ def focus(n):
         right = s.surface()
         receive(left, "leave")
         starts = []
+
         for index in range(n + WARMUP):
             client, key = (right, "Super+Left") if index % 2 else (left, "Super+Right")
             starts.append(s.send(key))
             receive(client, "enter")
+
         trace = list(events(s))
+
     return {"Focus change": frames(trace, starts)}
 
 
 @scenario
 def startup(n):
     samples = []
+
     for _ in range(n):
         with session() as s:
             samples.append(s.startup_ns)
             s.finish()
+
     return {"Startup": samples}
 
 
 @scenario
 def idle(n):
     wakeups, pss = [], []
+
     with session() as s:
         s.surface()
+
         for _ in range(min(n, MAX_RESOURCE_SAMPLES)):
             counters = bench.window({"wm": [s.wm.pid]}, lambda: time.sleep(IDLE_WINDOW_SECONDS))
             row = counters["groups"]["wm"]
             wakeups.append(row["voluntary"] * NS_PER_SECOND / counters["elapsed_ns"])
             pss.append(row["pss_kib"])
+
         s.finish()
+
     return {"Idle wakeups": wakeups, "PSS": pss}
 
 
@@ -57,6 +66,7 @@ def idle(n):
 def active_cpu(n, hdr=False):
     """Compositor CPU ns per second while a client commits at 120 Hz."""
     samples = []
+
     with session(hdr=hdr) as s:
         for _ in range(min(n, MAX_RESOURCE_SAMPLES)):
             client = s.process(
@@ -71,7 +81,9 @@ def active_cpu(n, hdr=False):
             used = bench.cpu_time(s.wm.pid) - before
             samples.append(used * NS_PER_SECOND / elapsed)
             bench.stop(client)
+
         s.finish()
+
     return {"CPU under 120 Hz client": samples}
 
 
@@ -95,15 +107,20 @@ def layout_frames(n, cold):
         receive(background, "shown")
         s.surface(content="browser")
         starts = []
+
         for _ in range(n + WARMUP):
             if cold:
                 background.stdin.write(b"next\n")
                 receive(background, "shown")
+
             key = s.process([s.bench, "key", "Super+Tab"], stdout=sp.PIPE)
             starts.append(int(receive(key)))
+
             if key.wait(timeout=bench.TIMEOUT):
                 raise RuntimeError("layout injection failed")
+
         trace = list(events(s))
+
     return frames(trace, starts)
 
 

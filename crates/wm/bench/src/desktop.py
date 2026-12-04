@@ -22,13 +22,18 @@ def keys(n):
         client = s.process([s.bench, "surface", "keys"], stdout=sp.PIPE)
         receive(client, "enter")
         samples = []
+
         for _ in range(n + WARMUP):
             sent = s.send("a")
             event, timestamp = receive(client).split()
+
             if event != "key":
                 raise ValueError(event)
+
             samples.append(int(timestamp) - sent)
+
         s.finish()
+
     return {"Key press": samples[WARMUP:]}
 
 
@@ -37,23 +42,30 @@ def pointer(n, button=None, grab_scenario=None):
     with session(trace=True) as s:
         x, y = grab_target(s, bench.SIZE, grab_scenario)
         client = PointerClient(s)
+
         if button:
             client.command(f"drag {button} {x} {y}")
+
         # Bring the stock resize edge (including borders) inside the output.
         offset = -8 if button == "right" and grab_scenario is None else 1
         spans = []
         width = int(bench.SIZE.split("x")[0])
+
         for position in sweep(x + offset, width, n + WARMUP):
             start = client.command(f"move {position} {y}")
             spans.append((start, CLOCK()))
+
         if button:
             client.command(f"button {button} up")
+
         trace = list(events(s))
+
     if button:
         return [
             first_event_stamp(trace, "frame", start, end, include_high=True) - start
             for start, end in spans[WARMUP:]
         ]
+
     return [end - start for start, end in spans[WARMUP:]]
 
 
@@ -90,12 +102,15 @@ def workspace(n):
         receive(first, "leave")
         second = s.surface()
         starts = []
+
         for index in range(n + WARMUP):
             client, key = (second, "Super+2") if index % 2 else (first, "Super+1")
             start = s.send(key)
             receive(client, "enter")
             starts.append(start)
+
         trace = list(events(s))
+
     return {"Workspace switch": frames(trace, starts)}
 
 
@@ -104,6 +119,7 @@ def lifecycle(n):
     with session(trace=True) as s:
         anchor = s.surface()
         map_done, unmap_starts = [], []
+
         for _ in range(n + WARMUP):
             client = s.surface()
             receive(anchor, "leave")
@@ -112,8 +128,11 @@ def lifecycle(n):
             client.wait(timeout=bench.TIMEOUT)
             receive(anchor, "enter")
             map_done.append(CLOCK())
+
         trace = list(events(s))
+
     mapped, unmapped = [], []
+
     for index in range(WARMUP, len(map_done)):
         unmap_start = unmap_starts[index]
         map_begin = first_event_stamp(trace, "map", map_done[index - 1], unmap_start)
@@ -123,6 +142,7 @@ def lifecycle(n):
         )
         mapped.append(map_frame - map_begin)
         unmapped.append(unmap_frame - unmap_start)
+
     return {"Window map": mapped, "Window unmap": unmapped}
 
 

@@ -28,6 +28,7 @@ struct Extent {
 fn pointer_extent() -> Result<Extent> {
     let size = env::var("WM_BENCH_SIZE").unwrap_or_else(|_| DEFAULT_SIZE.into());
     let (width, height) = size.split_once('x').ok_or("expected WxH")?;
+
     Ok(Extent {
         width: width.parse()?,
         height: height.parse()?,
@@ -62,12 +63,14 @@ impl Injector {
         let Extent { width, height } = self.extent;
         self.pointer
             .motion_absolute(time_ms, x.parse()?, y.parse()?, width, height);
+
         Ok(())
     }
 
     /// Apply one command line to the virtual devices without sending the frame.
     fn apply(&self, line: &str, time_ms: u32) -> Result<()> {
         let words: Vec<_> = line.split_whitespace().collect();
+
         match words.as_slice() {
             ["move", x, y] => self.move_to(time_ms, x, y)?,
             ["button", name, edge] => {
@@ -118,6 +121,7 @@ pub fn run(args: &[String]) -> Result<()> {
 
     if args.is_empty() {
         println!("ready");
+
         for line in io::stdin().lock().lines() {
             send(&line?)?;
         }
