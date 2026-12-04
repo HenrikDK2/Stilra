@@ -72,9 +72,7 @@ pub fn saved(
                 s.reload(c);
                 s.show_errors(&[])?;
                 starts.configure(s)?;
-                if let Err(e) = s.programs.wallpaper(args) {
-                    s.wallpaper_error(e);
-                }
+                s.configure_wallpaper(args);
                 "ok"
             }
             Err(errors) => {
@@ -224,6 +222,11 @@ impl State {
                 self.show_notice(&message);
             }
             Err(e) => eprintln!("launch: {e}"),
+        }
+    }
+    pub fn configure_wallpaper(&mut self, args: Option<Vec<String>>) {
+        if let Err(e) = self.programs.wallpaper(args) {
+            self.wallpaper_error(e);
         }
     }
     pub fn wallpaper_error(&mut self, error: io::Error) {

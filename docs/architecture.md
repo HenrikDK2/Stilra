@@ -18,7 +18,7 @@ crates/<component>/<part>/   package `<component>-<part>`; main binary is `<comp
     app/             bin `wallpaper`: layer-shell background client, slideshow, transitions
   shared/            code used by several components
     image/           lib `shared-image`: in-house PNG/JPEG/PPM decoding and scaling
-scripts/             entry points behind `just` recipes
+scripts/             entry points behind `just` recipes; flow_session.py owns private headless flow sessions
 docs/
   architecture.md    structure, extension rules
   hardware-test.md   owner-run KMS acceptance

@@ -148,9 +148,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     s.xkeys = xkeys;
     let poll = Poll::new()?;
     s.notice.configure(term, launch, config_path.as_deref());
-    if let Err(e) = s.programs.wallpaper(config.wallpaper) {
-        s.wallpaper_error(e);
-    }
+    s.configure_wallpaper(config.wallpaper);
     s.notice.watch(&poll, watch.as_ref())?;
     poll.watch(socket.as_fd(), 1)?;
     poll.watch(d.as_fd(), 2)?;
