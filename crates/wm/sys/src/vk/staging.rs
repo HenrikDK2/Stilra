@@ -62,9 +62,29 @@ impl Staging {
         Ok(())
     }
 
-    pub fn bytes_mut(&mut self) -> &mut [u8] {
-        // SAFETY: private callers ensure all GPU use has completed before borrowing.
-        unsafe { std::slice::from_raw_parts_mut(self.address, self.size) }
+    pub fn len(&self) -> usize {
+        self.size
+    }
+
+    pub fn write_row(&mut self, offset: usize, source: &[u8], solid: Option<[u8; 4]>) {
+        assert!(offset <= self.size && source.len() <= self.size - offset);
+        // SAFETY: mapped span is in bounds. Ring grants exclusive access before submit.
+        // MaybeUninit accepts previously unwritten staging bytes.
+        let row: &mut [std::mem::MaybeUninit<u8>] = unsafe {
+            std::slice::from_raw_parts_mut(self.address.add(offset).cast(), source.len())
+        };
+        if let Some(color) = solid {
+            row.as_chunks_mut::<4>()
+                .0
+                .fill(color.map(std::mem::MaybeUninit::new));
+        } else {
+            row.write_copy_of_slice(source);
+        }
+    }
+
+    pub fn dump_bytes(&self) -> &[u8] {
+        // SAFETY: only dump calls this after its full image transfer and host barrier complete.
+        unsafe { std::slice::from_raw_parts(self.address, self.size) }
     }
 }
 

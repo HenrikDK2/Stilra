@@ -5,6 +5,9 @@
 mod canvas;
 mod command;
 mod staging;
+mod texture;
+mod upload;
+pub use upload::Uploads;
 mod submission;
 pub use canvas::{Area, Canvas, Paint};
 pub mod external;
@@ -13,6 +16,7 @@ mod format;
 mod instance;
 mod loader;
 mod pipelines;
+mod quad;
 mod target;
 use ffi::*;
 pub use format::{Format, Modifier};

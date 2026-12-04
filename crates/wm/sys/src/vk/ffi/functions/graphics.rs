@@ -41,4 +41,13 @@ dispatch!(GraphicsFns {
     map_memory: "vkMapMemory"(Handle,Handle,u64,u64,u32,*mut Handle)->i32,
     unmap_memory: "vkUnmapMemory"(Handle,Handle)->(),
     download: "vkCmdCopyImageToBuffer"(Handle,Handle,u32,Handle,u32,*const BufferImageCopy)->(),
+
+    upload: "vkCmdCopyBufferToImage"(Handle,Handle,Handle,u32,u32,*const BufferImageCopy)->(),
+    create_sampler: "vkCreateSampler"(Handle,*const SamplerCreateInfo,Alloc,*mut Handle)->i32,
+    destroy_sampler: "vkDestroySampler"(Handle,Handle,Alloc)->(),
+    create_descriptors: "vkCreateDescriptorPool"(Handle,*const DescriptorPoolCreateInfo,Alloc,*mut Handle)->i32,
+    destroy_descriptors: "vkDestroyDescriptorPool"(Handle,Handle,Alloc)->(),
+    allocate_set: "vkAllocateDescriptorSets"(Handle,*const DescriptorSetAllocateInfo,*mut Handle)->i32,
+    update_set: "vkUpdateDescriptorSets"(Handle,u32,*const WriteDescriptorSet,u32,Alloc)->(),
+    bind_set: "vkCmdBindDescriptorSets"(Handle,u32,Handle,u32,u32,*const Handle,u32,*const u32)->(),
 });

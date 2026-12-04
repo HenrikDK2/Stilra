@@ -11,6 +11,7 @@ pub struct QuadPipelines {
     pub(super) functions: GraphicsFns,
     pub(super) pass: Handle,
     pub(super) set_layout: Handle,
+    pub(super) sampler: Handle,
     pub(super) layout: Handle,
     pub(super) pipelines: [Handle; 3],
 }
@@ -23,11 +24,30 @@ impl QuadPipelines {
             functions,
             pass: null_mut(),
             set_layout: null_mut(),
+            sampler: null_mut(),
             layout: null_mut(),
             pipelines: [null_mut(); 3],
         };
         state.create_pass()?;
         state.create_layout()?;
+        let sampler = SamplerCreateInfo {
+            address_mode_u: 2, // CLAMP_TO_EDGE; all filters NEAREST.
+            address_mode_v: 2,
+            address_mode_w: 2,
+            ..Default::default()
+        };
+        // SAFETY: single-level normalized-coordinate sampler requires no optional device features.
+        unsafe {
+            check(
+                (state.functions.create_sampler)(
+                    state.device.device,
+                    &sampler,
+                    null(),
+                    &mut state.sampler,
+                ),
+                "vkCreateSampler",
+            )?
+        };
         let vertex = state.module(shaders::QUAD)?;
         let result = state.create_pipelines(vertex);
         // SAFETY: pipeline creation consumes shader code synchronously.
@@ -230,6 +250,7 @@ impl Drop for QuadPipelines {
         // SAFETY: state owns every handle, including during partial construction.
         // Destroy functions accept null handles.
         unsafe {
+            (self.functions.destroy_sampler)(device, self.sampler, null());
             for pipeline in self.pipelines {
                 (self.functions.destroy_pipeline)(device, pipeline, null());
             }

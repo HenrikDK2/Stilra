@@ -1,7 +1,10 @@
 use super::ffi::*;
 use super::staging::Staging;
 use super::submission::Submission;
+use super::texture::Texture;
+use super::upload::{UploadRing, Uploads};
 use super::{OutputTarget, QuadPipelines};
+use std::collections::HashMap;
 use std::io::{Error, Result};
 use std::os::fd::OwnedFd;
 use std::ptr::null;
@@ -21,6 +24,10 @@ pub struct Canvas {
     pub(super) slot: Submission,
     pub(super) target: OutputTarget,
     initialized: bool,
+    pub(super) textures: HashMap<u32, Texture>,
+    pub(super) retired: Vec<Texture>,
+    pub(super) uploads: UploadRing,
+    pub(super) created: Vec<u32>,
 }
 
 impl Canvas {
@@ -29,11 +36,28 @@ impl Canvas {
             slot: Submission::new(graphics.clone())?,
             target: OutputTarget::new(graphics, width, height)?,
             initialized: false,
+            textures: HashMap::new(),
+            retired: Vec::new(),
+            uploads: UploadRing::default(),
+            created: Vec::new(),
         })
     }
 
     pub fn begin(&mut self) -> Result<Paint<'_>> {
+        Ok(self.uploads()?.paint())
+    }
+
+    pub fn uploads(&mut self) -> Result<Uploads<'_>> {
         self.slot.begin()?;
+        for id in self.created.drain(..) {
+            self.textures.remove(&id);
+        }
+        self.retired.clear();
+        self.uploads.rewind();
+        Ok(Uploads { canvas: self })
+    }
+
+    pub(super) fn begin_pass(&mut self) -> Paint<'_> {
         // Serialize preserved attachment data with prior rendering.
         self.transition(if self.initialized { 2 } else { 0 }, 2);
         let pass = RenderPassBeginInfo {
@@ -47,7 +71,7 @@ impl Canvas {
         };
         // SAFETY: render area lies within framebuffer; render pass uses LOAD and no clears.
         unsafe { (self.target.graphics.functions.begin_pass)(self.slot.command, &pass, 0) };
-        Ok(Paint { canvas: self })
+        Paint { canvas: self }
     }
 
     fn transition(&self, old_layout: u32, new_layout: u32) {
@@ -92,7 +116,7 @@ impl Canvas {
         self.slot.wait()?;
         let extent = self.target.extent;
         let size = extent.width as usize * extent.height as usize * 4;
-        let mut staging = Staging::new(self.target.graphics.clone(), size, 2)?;
+        let staging = Staging::new(self.target.graphics.clone(), size, 2)?;
         self.slot.begin()?;
         self.transition(2, 6);
         let copy = BufferImageCopy {
@@ -144,12 +168,12 @@ impl Canvas {
         let submission = self.slot.submit();
         self.slot.wait()?;
         drop(submission?);
-        Ok(staging.bytes_mut().to_vec())
+        Ok(staging.dump_bytes().to_vec())
     }
 }
 
 pub struct Paint<'a> {
-    canvas: &'a mut Canvas,
+    pub(super) canvas: &'a mut Canvas,
 }
 
 impl Paint<'_> {
@@ -167,7 +191,7 @@ impl Paint<'_> {
         Ok(())
     }
 
-    fn set_area(&mut self, area: Area, clip: Area) -> Result<()> {
+    pub(super) fn set_area(&mut self, area: Area, clip: Area) -> Result<()> {
         let target = &self.canvas.target;
         if clip.x < 0
             || clip.y < 0
@@ -210,6 +234,7 @@ impl Paint<'_> {
         // SAFETY: begin entered exactly one inline subpass.
         unsafe { (canvas.target.graphics.functions.end_pass)(canvas.slot.command) };
         let fd = canvas.slot.submit()?;
+        canvas.created.clear();
         canvas.initialized = true;
         Ok(fd)
     }
