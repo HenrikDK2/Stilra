@@ -69,7 +69,7 @@ config/        app settings, command quoting, block parser, diagnostics and prin
 action.rs      everything a binding can trigger
 keymap.rs      default bindings: (modifiers, key) -> action
 layout.rs      layout definitions and window rectangles
-focus.rs       per-workspace focus, slots, stack and fullscreen
+focus.rs       per-workspace focus, slots, stack and fullscreen; focus/navigation.rs handles directional actions
 floating.rs    preferred geometry, size constraints and drag anchors
 ```
 

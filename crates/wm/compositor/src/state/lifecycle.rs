@@ -1,6 +1,69 @@
 use super::*;
 
 impl State {
+    pub fn new_surface(&mut self, obj: WlSurface) {
+        let id = self.next_id;
+        self.next_id += 1;
+        self.child_queue.reserve(self.surfaces.len() + 1);
+        let xclient = obj
+            .client()
+            .filter(|c| c.get_data::<crate::xwayland::Peer>().is_some())
+            .map(|c| c.id());
+        self.xwindows_changed |= xclient.is_some();
+        self.surfaces.push(Surface {
+            xclient,
+            xwindow: None,
+            xserial: None,
+            xpending: None,
+            xrole: false,
+            xfloating: false,
+            xoverride: false,
+            xowner: 0,
+            xpressed: [0; 4],
+            popup: None,
+            sub: None,
+            obj,
+            id,
+            xdg: None,
+            limits: Default::default(),
+            pending_limits: Default::default(),
+            initial_float: None,
+            anchor_buffer: (false, false),
+            stack_root: None,
+            parent_id: None,
+            ever_floated: false,
+            resize_serial: None,
+            prefer_size: false,
+            app_id: None,
+            title: String::new(),
+            pass_combos: Vec::new(),
+            top: None,
+            layer: None,
+            anchor: 0,
+            requested: (0, 0),
+            stack: 0,
+            interactive: false,
+            mapped: false,
+            commit_generation: 0,
+            traced_map: false,
+            rect: None,
+            active: false,
+            border: false,
+            pending: None,
+            callbacks: Vec::with_capacity(4),
+            submitted_callbacks: 0,
+            committed_callbacks: 0,
+            damage: Damage::new(self.w, self.h),
+            pixels: PixelStorage::default(),
+            solid_rows: vec![],
+            image_w: 0,
+            image_h: 0,
+            alpha: false,
+            configured: None,
+            next_configure: None,
+        });
+    }
+
     pub fn prepare(&mut self, obj: &WlSurface) -> Option<&mut Surface> {
         self.cleanup();
         self.model.reserve(self.surfaces.len());

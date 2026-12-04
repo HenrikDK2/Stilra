@@ -2,6 +2,25 @@ use super::*;
 use std::{fs::File, os::fd::AsFd};
 use wayland_server::protocol::wl_keyboard::KeymapFormat;
 impl State {
+    pub fn modifiers(&mut self, mods: [u32; 4]) {
+        if self.mods == mods {
+            return;
+        }
+        self.mods = mods;
+        self.serial = self.serial.wrapping_add(1);
+        let [d, l, b, g] = mods;
+        for keyboard in &self.keyboards {
+            let k = &keyboard.object;
+            if self
+                .focused
+                .as_ref()
+                .is_some_and(|s| k.id().same_client_as(&s.id()))
+            {
+                k.modifiers(self.serial, d, l, b, g)
+            }
+        }
+    }
+
     pub fn init_keyboard(&self, k: &WlKeyboard) {
         k.keymap(KeymapFormat::XkbV1, self.keymap.as_fd(), self.keymap_size);
         if k.version() >= 4 {
