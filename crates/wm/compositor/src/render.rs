@@ -183,7 +183,16 @@ impl State {
                 continue;
             }
             changed = true;
-            fill(&mut self.frame, self.w as usize, r, [30, 24, 21, 255]);
+            let covered = self.surfaces.iter().any(|s| {
+                if s.alpha || s.rect.is_none() {
+                    return false;
+                }
+                let c = s.content();
+                r.clip(Rect::new(c.x, c.y, c.w.min(s.image_w), c.h.min(s.image_h))) == r
+            });
+            if !covered {
+                fill(&mut self.frame, self.w as usize, r, [30, 24, 21, 255])
+            }
             for layer in [false, true] {
                 for s in &self.surfaces {
                     if s.layer.is_some() == layer {
