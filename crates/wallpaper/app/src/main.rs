@@ -35,6 +35,7 @@ struct Job {
     resume: Option<std::path::PathBuf>,
 }
 struct Ready {
+    preparation_ns: u64,
     id: u32,
     generation: u64,
     playlist: Playlist,
@@ -71,10 +72,12 @@ impl State {
                 s.paint(id, shm, q, now)?;
             }
             let settings = s.settings.as_ref().unwrap();
+            let prefetch = s.deadline.saturating_sub(s.prefetch_lead);
             if !s.working
                 && s.next.is_none()
                 && (s.current.is_none()
                     || (s.started.is_none()
+                        && now >= prefetch
                         && settings.interval > 0
                         && s.playlist.as_ref().is_some_and(Playlist::multiple)))
             {
@@ -92,12 +95,18 @@ impl State {
                 })?;
                 s.working = true;
             }
+            let wake = if s.next.is_none() && !s.working {
+                prefetch
+            } else {
+                s.deadline
+            };
             if s.current.is_some()
                 && s.started.is_none()
-                && s.deadline > now
-                && (s.next.is_some() || s.working)
+                && wake > now
+                && settings.interval > 0
+                && (s.working || s.playlist.as_ref().is_some_and(Playlist::multiple))
             {
-                next = Some(next.map_or(s.deadline, |n: u64| n.min(s.deadline)));
+                next = Some(next.map_or(wake, |n: u64| n.min(wake)));
             }
         }
         Ok(next)
@@ -116,10 +125,12 @@ fn run(options: Options) -> Result<()> {
         .name("wallpaper-image".into())
         .spawn(move || {
             for j in rx {
+                let start = monotonic_ns();
                 let mut playlist = j.playlist.unwrap_or_else(|| Playlist::new(&j.settings));
                 let pixels = playlist.next(&j.settings, j.size.0, j.size.1, j.resume);
                 if tx
                     .send(Ready {
+                        preparation_ns: monotonic_ns() - start,
                         id: j.id,
                         generation: j.generation,
                         playlist,
@@ -188,6 +199,7 @@ fn run(options: Options) -> Result<()> {
                 if let Some(s) = state.screens.get_mut(&r.id)
                     && s.generation == r.generation
                 {
+                    s.prefetch_lead = r.preparation_ns.saturating_mul(2).max(1_000_000_000);
                     s.working = false;
                     s.playlist = Some(r.playlist);
                     s.next = Some(r.pixels?);

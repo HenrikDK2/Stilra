@@ -33,6 +33,7 @@ pub struct Screen {
     pub shown: Option<std::path::PathBuf>,
     pub frame_ready: bool,
     pub deadline: u64,
+    pub prefetch_lead: u64,
     pub started: Option<u64>,
     slots: Vec<Slot>,
     row: Vec<u8>,
@@ -56,6 +57,7 @@ impl Screen {
             shown: None,
             frame_ready: true,
             deadline: 0,
+            prefetch_lead: 0,
             started: None,
             slots: vec![],
             row: vec![],
@@ -235,7 +237,10 @@ impl Screen {
             self.current = self.next.take();
             self.started = None;
             self.deadline = now.saturating_add(settings.interval);
-            if settings.interval == 0 || !self.playlist.as_ref().is_some_and(Playlist::multiple) {
+            if settings.effect == Effect::None
+                || settings.interval == 0
+                || !self.playlist.as_ref().is_some_and(Playlist::multiple)
+            {
                 self.current = Some(Vec::new());
             }
         } else {
