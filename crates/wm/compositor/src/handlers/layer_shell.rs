@@ -1,12 +1,28 @@
 use super::*;
+fn stack(layer: zwlr_layer_shell_v1::Layer) -> i8 {
+    use zwlr_layer_shell_v1::Layer::*;
+    match layer {
+        Background => -2,
+        Bottom => -1,
+        Overlay => 2,
+        _ => 1,
+    }
+}
 global!(zwlr_layer_shell_v1::ZwlrLayerShellV1);
 requests!(
     zwlr_layer_shell_v1::ZwlrLayerShellV1,
     (),
     |s, _obj, req, _ud, init| {
-        if let zwlr_layer_shell_v1::Request::GetLayerSurface { id, surface, .. } = req {
+        if let zwlr_layer_shell_v1::Request::GetLayerSurface {
+            id,
+            surface,
+            layer: WEnum::Value(layer),
+            ..
+        } = req
+        {
             let role = init.init(id, surface.clone());
             if let Some(surf) = s.prepare(&surface) {
+                surf.stack = stack(layer);
                 surf.layer = Some(role)
             } else {
                 role.post_error(0u32, "missing surface")
@@ -23,6 +39,14 @@ requests!(
             return;
         };
         match req {
+            SetLayer {
+                layer: WEnum::Value(layer),
+            } => {
+                surf.stack = stack(layer);
+                if let Some(rect) = surf.rect {
+                    s.dirty.add(rect);
+                }
+            }
             SetSize { width, height } => {
                 surf.requested = (
                     width.min(i32::MAX as u32) as i32,
