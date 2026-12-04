@@ -29,6 +29,42 @@ pub fn hdr(
     peak: f32,
     back: Option<[f32; 3]>,
 ) -> usize {
+    dispatch(src, dst, tables, y, peak, Backdrop::Constant(back))
+}
+
+#[derive(Clone, Copy)]
+enum Backdrop<'a> {
+    Constant(Option<[f32; 3]>),
+    Row {
+        decode: &'a [f32],
+        pixels: Option<&'a [u32]>,
+    },
+}
+
+pub fn hdr_over(
+    src: &[u32],
+    dst: &mut [u32],
+    tables: Tables<'_>,
+    y: [f32; 3],
+    peak: f32,
+    decode: &[f32],
+    pixels: Option<&[u32]>,
+) -> usize {
+    assert_eq!(decode.len(), 1024);
+    if let Some(row) = pixels {
+        assert_eq!(row.len(), dst.len());
+    }
+    dispatch(src, dst, tables, y, peak, Backdrop::Row { decode, pixels })
+}
+
+fn dispatch(
+    src: &[u32],
+    dst: &mut [u32],
+    tables: Tables<'_>,
+    y: [f32; 3],
+    peak: f32,
+    back: Backdrop<'_>,
+) -> usize {
     if !std::is_x86_feature_detected!("avx2") {
         return 0;
     }
@@ -109,17 +145,18 @@ fn hdr_avx<const BITS: i32>(
     tables: Tables<'_>,
     weights: [f32; 3],
     peak: f32,
-    back: Option<[f32; 3]>,
+    back: Backdrop<'_>,
 ) -> usize {
     let (decode, straight, tone, encode) = tables;
     let zero = _mm256_setzero_ps();
     let one = _mm256_set1_ps(1.);
     let peak = _mm256_set1_ps(peak);
-    for (p, d) in src
+    for (block, (p, d)) in src
         .as_chunks::<8>()
         .0
         .iter()
         .zip(dst.as_chunks_mut::<8>().0)
+        .enumerate()
     {
         // SAFETY: chunk accesses cover eight words. Table lengths match the channel and alpha bit widths.
         unsafe {
@@ -136,7 +173,7 @@ fn hdr_avx<const BITS: i32>(
             ]
             .map(|v| {
                 let c = _mm256_and_si256(v, _mm256_set1_epi32((1 << BITS) - 1));
-                if back.is_some() {
+                if !matches!(back, Backdrop::Constant(None)) {
                     _mm256_i32gather_ps::<4>(
                         straight.as_ptr(),
                         _mm256_or_si256(c, _mm256_slli_epi32::<BITS>(alpha)),
@@ -182,12 +219,33 @@ fn hdr_avx<const BITS: i32>(
                 _mm256_cvtepi32_ps(alpha),
                 _mm256_set1_ps(if BITS == 10 { 3. } else { 255. }),
             );
+            let background = match back {
+                Backdrop::Constant(value) => value.map(|rgb| rgb.map(|c| _mm256_set1_ps(c))),
+                Backdrop::Row { decode, pixels } => {
+                    let ptr = pixels.map_or_else(|| d.as_ptr(), |row| row[block * 8..].as_ptr());
+                    // SAFETY: the source row has dst.len() words and each masked index fits decode.
+                    let word = _mm256_loadu_si256(ptr.cast());
+                    Some(
+                        [
+                            _mm256_srli_epi32::<20>(word),
+                            _mm256_srli_epi32::<10>(word),
+                            word,
+                        ]
+                        .map(|v| {
+                            _mm256_i32gather_ps::<4>(
+                                decode.as_ptr(),
+                                _mm256_and_si256(v, _mm256_set1_epi32(1023)),
+                            )
+                        }),
+                    )
+                }
+            };
             let [r, g, b] = std::array::from_fn(|i| {
                 let mut v = rgb[i];
-                if let Some(bg) = back {
+                if let Some(bg) = background {
                     v = _mm256_add_ps(
                         _mm256_mul_ps(a, v),
-                        _mm256_mul_ps(_mm256_sub_ps(one, a), _mm256_set1_ps(bg[i])),
+                        _mm256_mul_ps(_mm256_sub_ps(one, a), bg[i]),
                     );
                 }
                 encode_code(encode, v)

@@ -99,6 +99,34 @@ fn display_patches() {
         }
     }
 
+    let backdrop: Vec<_> = (0..pixels.len())
+        .map(|i| (i as u32).wrapping_mul(2246822519))
+        .collect();
+    for reference in [tone.rows(), tone.rows10()] {
+        for ((p, back), d) in pixels.iter().zip(&backdrop).zip(&mut scalar) {
+            reference.xrgb2101010(
+                std::slice::from_ref(p),
+                std::slice::from_mut(d),
+                Input::ArgbOver(reference.backdrop(*back)),
+            );
+        }
+        let fast = reference.with_kernels(wm_sys::color_hdr::hdr, wm_sys::color_hdr::hdr_over);
+        for external in [true, false] {
+            if external {
+                simd.fill(0);
+            } else {
+                simd.copy_from_slice(&backdrop);
+            }
+            fast.over_row(&pixels, &mut simd, external.then_some(&backdrop[..]));
+            assert!(simd.iter().zip(&scalar).all(|(&a, &b)| {
+                channels(a)
+                    .into_iter()
+                    .zip(channels(b))
+                    .all(|(x, y)| x.abs_diff(y) <= 1)
+            }));
+        }
+    }
+
     for rows in [
         tone.rows10(),
         tone.rows10().with_kernel(wm_sys::color_hdr::hdr),
@@ -191,6 +219,13 @@ fn frame_cost() {
         let [r, g, b] = [16, 8, 0].map(|shift| ((*pixel >> shift) & 255u32) * a / 255);
         *pixel = (a << 24) | (r << 16) | (g << 8) | b;
     }
+    let backdrop: Vec<_> = (0u32..5120).map(|p| p.wrapping_mul(2246822519)).collect();
+    let dense = tone
+        .rows()
+        .with_kernels(wm_sys::color_hdr::hdr, wm_sys::color_hdr::hdr_over);
+    measure("HDR ARGB-over dense backdrop", &frame, &|s, d| {
+        dense.over_row(s, d, Some(&backdrop))
+    });
     let scalar = tone.rows();
     measure("HDR ARGB-over scalar", &frame, &|s, d| {
         scalar.xrgb2101010(s, d, alpha)

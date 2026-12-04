@@ -56,9 +56,12 @@ impl Table {
 pub type HdrTables<'a> = (&'a [f32], &'a [f32], &'a [f32], &'a [f32]);
 /// Returns the length of the converted prefix for a shared-primaries PQ transform.
 pub type HdrKernel = fn(&[u32], &mut [u32], HdrTables<'_>, Rgb, f32, Option<Rgb>) -> usize;
+pub type HdrOverKernel =
+    fn(&[u32], &mut [u32], HdrTables<'_>, Rgb, f32, &[f32], Option<&[u32]>) -> usize;
 pub struct Rows {
     t: Transform,
     kernel: Option<HdrKernel>,
+    over_kernel: Option<HdrOverKernel>,
     decode: Vec<f32>,
     backdrop: Vec<f32>,
     straight_decode: Vec<f32>,
@@ -84,6 +87,7 @@ impl Transform {
         Rows {
             t: self.clone(),
             kernel: None,
+            over_kernel: None,
             straight_decode: (0..levels * (alpha_max + 1))
                 .map(|i| {
                     self.src.decode(
@@ -198,46 +202,6 @@ impl Rows {
         };
         light = t.dst.encode_input(light);
         light.map(|v| self.encode.get(v))
-    }
-    pub fn xrgb2101010(&self, src: &[u32], dst: &mut [u32], input: Input) {
-        assert_eq!(src.len(), dst.len());
-        convert_spans(
-            src,
-            dst,
-            |p| {
-                pack(
-                    self.pixel(p, input, false)
-                        .map(|v| (v * 1023.).round() as u32),
-                )
-            },
-            |src, dst| {
-                let done = match self.kernel {
-                    Some(f) => f(
-                        src,
-                        dst,
-                        (
-                            &self.decode,
-                            &self.straight_decode,
-                            self.tone.as_ref().map_or(&[], |t| t.values.as_slice()),
-                            &self.encode.values,
-                        ),
-                        self.t.dst.y,
-                        self.t.dst.peak,
-                        match input {
-                            Input::Xrgb => None,
-                            Input::ArgbOver(back) => Some(back),
-                        },
-                    ),
-                    _ => 0,
-                };
-                for (&p, d) in src[done..].iter().zip(&mut dst[done..]) {
-                    *d = pack(
-                        self.pixel(p, input, false)
-                            .map(|v| (v * 1023.).round() as u32),
-                    );
-                }
-            },
-        );
     }
     pub fn rgb16(&self, src: &[u32], dst: &mut [[u16; 3]], input: Input) {
         assert_eq!(src.len(), dst.len());

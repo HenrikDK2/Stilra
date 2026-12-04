@@ -113,7 +113,10 @@ pub(super) fn run(
         } else {
             code << 20 | code << 10 | code
         };
-        let word = if mode == "color-patch-alpha" {
+        let word = if mode == "color-patch-dense" {
+            let c = 100 + (x as u32 & 127);
+            (1 << 30) | (c << 20) | (c << 10) | c
+        } else if mode == "color-patch-alpha" {
             if (40..80).contains(&x) {
                 0
             } else if (80..120).contains(&x) {
@@ -136,7 +139,10 @@ pub(super) fn run(
         file.write_all(&row)?;
     }
     let pool = shm.create_pool(file.as_fd(), w * h * 4, q, ());
-    let format = if matches!(mode, "color-patch-alpha" | "color-patch-uniform-argb") {
+    let format = if matches!(
+        mode,
+        "color-patch-alpha" | "color-patch-dense" | "color-patch-uniform-argb"
+    ) {
         wl_shm::Format::Argb2101010
     } else {
         wl_shm::Format::Xrgb2101010

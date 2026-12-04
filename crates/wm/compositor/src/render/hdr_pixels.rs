@@ -19,11 +19,48 @@ impl Output {
     ) -> &Rows {
         if cache.as_ref().is_none_or(|o| o.dst != dst || o.ten != ten) {
             let t = Transform::new(&src, &dst, Default::default());
-            let rows =
-                (if ten { t.rows10() } else { t.rows() }).with_kernel(wm_sys::color_hdr::hdr);
+            let rows = (if ten { t.rows10() } else { t.rows() })
+                .with_kernels(wm_sys::color_hdr::hdr, wm_sys::color_hdr::hdr_over);
             *cache = Some(Self { dst, ten, rows });
         }
         &cache.as_ref().unwrap().rows
+    }
+}
+
+// Every run of 64 words contains a probe. Skip the short runs between probes.
+fn next_flat(row: &[u32]) -> Option<(usize, usize)> {
+    let mut start = 0;
+    while start + 64 <= row.len() {
+        let probe = start + 63;
+        let color = row[probe];
+        let end = probe + 1 + row[probe + 1..].iter().take_while(|&&p| p == color).count();
+        let begin = probe
+            - row[start..probe]
+                .iter()
+                .rev()
+                .take_while(|&&p| p == color)
+                .count();
+        if end - begin >= 64 {
+            return Some((begin, end));
+        }
+        start = end;
+    }
+    None
+}
+
+fn dense_over(rows: &Rows, src: &[u32], solid: Option<u32>, dst: &mut [u32], back: Option<&[u32]>) {
+    let Some(p) = solid else {
+        rows.over_row(src, dst, back);
+        return;
+    };
+    let source = [p; 128];
+    for (i, chunk) in dst.chunks_mut(source.len()).enumerate() {
+        let offset = i * source.len();
+        rows.over_row(
+            &source[..chunk.len()],
+            chunk,
+            back.map(|b| &b[offset..offset + chunk.len()]),
+        );
     }
 }
 
@@ -54,25 +91,33 @@ fn output_row(
             rows.xrgb2101010(src, dst, input);
         }
     };
-    if over {
-        let mut start = 0;
-        while start < dst.len() {
-            let background = backdrop.unwrap_or(dst);
-            let back = background[start];
-            let end = start
-                + background[start..]
-                    .iter()
-                    .position(|&p| p != back)
-                    .unwrap_or(dst.len() - start);
-            convert(
-                &src[start..end],
-                &mut dst[start..end],
-                Input::ArgbOver(rows.backdrop(back)),
-            );
-            start = end;
-        }
-    } else {
+    if !over {
         convert(src, dst, Input::Xrgb);
+        return;
+    }
+    let mut start = 0;
+    while start < dst.len() {
+        let background = &backdrop.unwrap_or(dst)[start..];
+        let flat = next_flat(background);
+        let dense_end = start + flat.map_or(background.len(), |(begin, _)| begin);
+        let flat = flat.map(|(begin, end)| (start + end, rows.backdrop(background[begin])));
+        if start < dense_end {
+            let span = start..dense_end;
+            dense_over(
+                rows,
+                &src[span.clone()],
+                solid,
+                &mut dst[span.clone()],
+                backdrop.map(|b| &b[span]),
+            );
+        }
+        let Some((end, color)) = flat else { break };
+        convert(
+            &src[dense_end..end],
+            &mut dst[dense_end..end],
+            Input::ArgbOver(color),
+        );
+        start = end;
     }
 }
 
