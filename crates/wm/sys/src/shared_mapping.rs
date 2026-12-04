@@ -4,7 +4,7 @@ use std::{
     io,
     os::fd::{AsFd, AsRawFd},
     ptr,
-    sync::atomic::{AtomicU32, AtomicU64, Ordering},
+    sync::atomic::{AtomicU32, AtomicU64, Ordering, fence},
 };
 
 const PROT_READ: i32 = 1;
@@ -153,9 +153,15 @@ impl SharedMapping {
         Ok(())
     }
 
-    /// Atomically loads the `u32` at `offset` (acquire).
+    /// Atomically loads the `u32` at `offset` (acquire). A relaxed load
+    /// plus an acquire fence: std allows only relaxed loads on read-only
+    /// memory, and the fence keeps acquire ordering.
     pub fn load_u32(&self, offset: usize) -> io::Result<u32> {
-        Ok(self.atomic_u32(offset, false)?.load(Ordering::Acquire))
+        let value = self.atomic_u32(offset, false)?.load(Ordering::Relaxed);
+
+        fence(Ordering::Acquire);
+
+        Ok(value)
     }
 
     /// Atomically stores `value` at `offset` (release).
@@ -164,9 +170,14 @@ impl SharedMapping {
         Ok(())
     }
 
-    /// Atomically loads the `u64` at `offset` (acquire).
+    /// Atomically loads the `u64` at `offset` (acquire), as
+    /// [`load_u32`](Self::load_u32).
     pub fn load_u64(&self, offset: usize) -> io::Result<u64> {
-        Ok(self.atomic_u64(offset, false)?.load(Ordering::Acquire))
+        let value = self.atomic_u64(offset, false)?.load(Ordering::Relaxed);
+
+        fence(Ordering::Acquire);
+
+        Ok(value)
     }
 
     /// Atomically stores `value` at `offset` (release).
@@ -201,10 +212,12 @@ impl SharedMapping {
         let address = self.word_address(offset, size_of::<u32>(), write)?;
 
         // SAFETY: `word_address` checked that the word lies inside the live
-        // mapping, is 4-byte aligned and (for writes) writable. The mapping
-        // outlives the returned borrow of `self`. Peers only touch these
-        // words with atomic operations of the same size, as the shared
-        // memory protocol requires.
+        // mapping, is 4-byte aligned and (for writes) writable. Without
+        // `write` the word may be read-only: callers then only do relaxed
+        // word-sized loads, which std permits on read-only memory. The
+        // mapping outlives the returned borrow of `self`. Peers only touch
+        // these words with atomic operations of the same size, as the
+        // shared memory protocol requires.
         Ok(unsafe { AtomicU32::from_ptr(address.cast::<u32>()) })
     }
 
