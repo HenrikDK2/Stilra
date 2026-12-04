@@ -178,14 +178,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     if std::env::args().nth(2).as_deref() == Some("paste") {
-        let offer = s.offer.as_ref().ok_or("no clipboard offer")?;
-        let (mut input, output) = std::os::unix::net::UnixStream::pair()?;
-        offer.receive("text/plain".into(), output.as_fd());
-        conn.flush()?;
-        drop(output);
-        let mut text = String::new();
-        input.read_to_string(&mut text)?;
-        eprintln!("pasted {text}");
+        s.paste(&conn)?;
     }
     if std::env::args().nth(2).as_deref() == Some("popup") {
         let (base, parent, _) = role.as_ref().ok_or("missing parent")?;
