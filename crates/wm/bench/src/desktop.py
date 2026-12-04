@@ -192,3 +192,11 @@ def saves(n, autostart=False):
 def reload_config(n):
     samples, _, _ = saves(n)
     return {"Config reload": samples}
+
+
+@scenario
+def autostart(n):
+    _, trace, applied = saves(n, autostart=True)
+    launched = [t for t, name, _ in trace if name == "autostart"]
+    samples = [b-a for a, b in zip(applied, launched, strict=True)]
+    return {"Autostart": samples[WARMUP:]}
