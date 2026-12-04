@@ -100,8 +100,7 @@ pub(crate) struct Scan {
     points: Vec<Point>,
     edges: Vec<Edge>,
     active: Vec<Edge>,
-    live: Vec<Edge>,
-    cuts: Vec<f64>,
+    strips: Vec<(f64, f64)>,
     row: Vec<f64>,
 }
 // Integral of the fraction of a column to the left of a linear edge.
@@ -154,107 +153,121 @@ impl Scan {
             }
         });
         self.edges.sort_unstable_by(|a, b| a.y.total_cmp(&b.y));
-        let mut first = 0;
-        let mut next_row = 0;
-        while next_row < h {
-            let y = next_row;
-            next_row += 1;
-            let mut repeat_until = h;
-            let lo = y as f64;
-            let hi = lo + 1.;
-            self.active.clear();
-            self.cuts.clear();
-            self.cuts.extend([lo, hi]);
-            while first < self.edges.len() && self.edges[first].end <= lo {
-                first += 1;
-            }
-            for &e in &self.edges[first..] {
-                if e.y >= hi {
-                    repeat_until = repeat_until.min(e.y as usize);
-                    break;
-                }
-                if e.end <= lo {
-                    continue;
-                }
-                if e.slope == 0. && e.y <= lo {
-                    repeat_until = repeat_until.min(e.end as usize);
-                } else {
-                    repeat_until = next_row;
-                }
-                self.cuts.extend([e.y.max(lo), e.end.min(hi)]);
-                // Edge crossings split the strip wherever winding order changes.
-                for &f in &self.active {
-                    if f.end <= e.y {
-                        continue;
-                    }
-                    let t = lo + (f.at(lo) - e.at(lo)) / (e.slope - f.slope);
-                    if t > lo.max(e.y).max(f.y) && t < hi.min(e.end).min(f.end) {
-                        self.cuts.push(t);
-                    }
-                }
-                self.active.push(e);
-            }
-            if self.active.is_empty() {
-                next_row = repeat_until.max(next_row);
-                continue;
-            }
+        let mut edges = self.edges.as_slice();
+        self.active.clear();
+        let mut first_row = 0;
+        while first_row < h {
+            let y = first_row;
+            let mut a = y as f64;
+            let row_end = a + 1.;
+            first_row += 1;
             self.row.fill(0.);
-            self.cuts.sort_unstable_by(f64::total_cmp);
-            self.cuts.dedup();
-            self.live.clear();
-            let mut upcoming = self.active.as_slice();
-            for pair in self.cuts.windows(2) {
-                let (a, b) = (pair[0], pair[1]);
-                let m = (a + b) * 0.5;
-                self.live.retain(|e| e.end > a);
-                while let Some((&e, rest)) = upcoming.split_first() {
-                    if e.y >= b {
+            loop {
+                self.active.retain(|e| e.end > a);
+                while let Some((&edge, rest)) = edges.split_first() {
+                    if edge.y > a {
                         break;
                     }
-                    self.live.push(e);
-                    upcoming = rest;
-                }
-                self.live
-                    .sort_unstable_by(|e, f| e.at(m).total_cmp(&f.at(m)));
-                let mut winding = 0;
-                let mut left = (0., 0.);
-                for &e in &self.live {
-                    let inside = |n: i32| match rule {
-                        FillRule::NonZero => n != 0,
-                        FillRule::EvenOdd => n % 2 != 0,
-                    };
-                    let old = inside(winding);
-                    winding += e.sign;
-                    if !old && inside(winding) {
-                        left = (e.at(a), e.at(b));
+                    if edge.end > a {
+                        self.active.push(edge);
                     }
-                    if old && !inside(winding) {
-                        let right = (e.at(a), e.at(b));
-                        let start = (left.0.min(left.1).floor() as usize).min(w);
-                        let end = (right.0.max(right.1).ceil() as usize).min(w);
-                        let interior_start = (left.0.max(left.1).ceil() as usize).clamp(start, end);
-                        let interior_end =
-                            (right.0.min(right.1).floor() as usize).clamp(interior_start, end);
-                        for coverage in &mut self.row[interior_start..interior_end] {
-                            *coverage += b - a;
+                    edges = rest;
+                }
+                let next_vertex = self
+                    .active
+                    .iter()
+                    .map(|e| e.end)
+                    .fold(edges.first().map_or(h as f64, |e| e.y), f64::min);
+                if a == y as f64 && self.active.iter().all(|e| e.slope == 0.) {
+                    first_row = first_row.max(next_vertex as usize).min(h);
+                }
+                let b = row_end.min(next_vertex);
+                self.strips.push((a, b));
+                while let Some((a, b)) = self.strips.pop() {
+                    let middle = (a + b) * 0.5;
+                    self.active
+                        .sort_unstable_by(|e, f| e.at(middle).total_cmp(&f.at(middle)));
+                    let crossing = self.active.windows(2).find_map(|edges| {
+                        let (left, right) = (edges[0], edges[1]);
+                        let gap = right.at(a) - left.at(a);
+                        if gap >= 0. && right.at(b) >= left.at(b) {
+                            return None;
                         }
-                        for column in (start..interior_start).chain(interior_end..end) {
-                            let t = column as f64;
-                            self.row[column] += (b - a)
-                                * (integral(right.0 - t, right.1 - t)
-                                    - integral(left.0 - t, left.1 - t));
+                        let y = a + gap / (left.slope - right.slope);
+                        (a < y && y < b).then_some(y)
+                    });
+                    if let Some(y) = crossing {
+                        self.strips.push((y, b));
+                        self.strips.push((a, y));
+                        continue;
+                    }
+                    let mut winding = 0;
+                    let mut left = (0., 0.);
+                    for &e in &self.active {
+                        let inside = |n: i32| match rule {
+                            FillRule::NonZero => n != 0,
+                            FillRule::EvenOdd => n % 2 != 0,
+                        };
+                        let old = inside(winding);
+                        winding += e.sign;
+                        if !old && inside(winding) {
+                            left = (e.at(a), e.at(b));
+                        }
+                        if old && !inside(winding) {
+                            let right = (e.at(a), e.at(b));
+                            accumulate_span(&mut self.row, left, right, b - a);
                         }
                     }
                 }
+                if b >= row_end {
+                    break;
+                }
+                a = b;
             }
             for (dst, &v) in out[y * w..][..w].iter_mut().zip(&self.row) {
                 *dst = (v.clamp(0., 1.) * 255. + 0.5) as u8;
             }
             // Vertical boundaries produce identical rows up to the next vertex.
-            while next_row < repeat_until {
-                out.copy_within(y * w..(y + 1) * w, next_row * w);
-                next_row += 1;
+            for repeated in y + 1..first_row {
+                out.copy_within(y * w..(y + 1) * w, repeated * w);
             }
         }
+    }
+}
+
+// Integrate the trapezoid between two linear edges over one horizontal strip.
+fn accumulate_span(row: &mut [f64], left: Point, right: Point, height: f64) {
+    let w = row.len();
+    let left_column = left.0 as usize;
+    let right_column = right.0 as usize;
+    if left.0.min(left.1) >= 0.
+        && right_column < w
+        && left_column == left.1 as usize
+        && right_column == right.1 as usize
+    {
+        let l = (left.0 + left.1) * 0.5;
+        let r = (right.0 + right.1) * 0.5;
+        if left_column == right_column {
+            row[left_column] += height * (r - l);
+        } else {
+            row[left_column] += height * (left_column as f64 + 1. - l);
+            row[right_column] += height * (r - right_column as f64);
+            for coverage in &mut row[left_column + 1..right_column] {
+                *coverage += height;
+            }
+        }
+        return;
+    }
+    let start = (left.0.min(left.1).floor() as usize).min(w);
+    let end = (right.0.max(right.1).ceil() as usize).min(w);
+    let interior_start = (left.0.max(left.1).ceil() as usize).clamp(start, end);
+    let interior_end = (right.0.min(right.1).floor() as usize).clamp(interior_start, end);
+    for coverage in &mut row[interior_start..interior_end] {
+        *coverage += height;
+    }
+    for column in (start..interior_start).chain(interior_end..end) {
+        let t = column as f64;
+        row[column] +=
+            (height) * (integral(right.0 - t, right.1 - t) - integral(left.0 - t, left.1 - t));
     }
 }
