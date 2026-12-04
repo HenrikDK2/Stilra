@@ -1,6 +1,6 @@
 # Desktop cost ranking
 
-loaded machine, indicative
+quiet machine, no agents running, 367d63a
 
 Source [2026-12-04-6ed332bc-1920x1080-desktop.json](2026-12-04-6ed332bc-1920x1080-desktop.json). Three independent runs per row. Costs are medians of run percentiles. Spread is maximum minus minimum run p99, in the cost unit. Cold max is the worst of the first five qualifying frames across the three fixed-effects runs.
 
@@ -10,84 +10,84 @@ The stock drag keeps its loaded-baseline override (p99 16.723 ms, cde3900) when 
 
 | Operation · output · effects | Cost p50 | p95 | p99 | Frequency/h | Weighted impact | Override flag | Owner module | p99 spread | Cold max (ms) |
 | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | ---: | ---: |
-| Client commit/frame · 5120x1440 · off | 31.5533 ms | 44.7461 | 48.5621 | 108000 | 3407.75780 s/h | 120 Hz miss | compositor/render | 11.0360 | — |
-| Client commit/frame · 5120x1440 · on | 27.1832 ms | 34.3612 | 36.6910 | 108000 | 2935.78225 s/h | 120 Hz miss | compositor/render | 5.7451 | — |
-| Client commit/frame · 1920x1080 · on | 12.7322 ms | 21.9250 | 25.1651 | 108000 | 1375.08278 s/h | 120 Hz miss | compositor/render | 7.0737 | — |
-| Client commit/frame · 1920x1080 · off | 3.9002 ms | 6.9979 | 10.2190 | 108000 | 421.22290 s/h | 120 Hz miss | compositor/render | 4.5350 | — |
-| Float drag · 5120x1440 · off | 13.4994 ms | 19.8566 | 21.2645 | 720 | 9.71953 s/h | 120 Hz miss | compositor/drag | 2.0117 | — |
-| Float drag · 5120x1440 · on | 5.4023 ms | 8.3667 | 10.2534 | 720 | 3.88965 s/h | 120 Hz miss | compositor/drag | 10.4614 | — |
-| Wallpaper transition frame · 5120x1440 · off | 7.6830 ms | 14.9830 | 16.7550 | 480 | 3.68784 s/h | 120 Hz miss | wallpaper + compositor/render | 7.4300 | — |
-| Float resize · 5120x1440 · on | 8.1491 ms | 15.9697 | 21.8275 | 360 | 2.93368 s/h | 120 Hz miss | compositor/drag | 25.8567 | — |
-| Wallpaper transition frame · 5120x1440 · on | 5.0770 ms | 7.6830 | 9.6670 | 480 | 2.43696 s/h | 120 Hz miss | wallpaper + compositor/render | 4.9130 | — |
-| Float drag over tile · 5120x1440 · on | 2.9146 ms | 8.0731 | 12.8680 | 720 | 2.09852 s/h | 120 Hz miss | compositor/drag | 5.8024 | — |
-| Output-sized stock drag · 5120x1440 · off | 2.6558 ms | 4.0513 | 4.9740 | 720 | 1.91216 s/h | 120 Hz miss (loaded baseline) | compositor/drag | 4.5042 | — |
-| Workspace switch · 5120x1440 · off | 15.3397 ms | 22.1848 | 24.3721 | 60 | 0.92038 s/h | 120 Hz miss | compositor/commands | 1.4419 | — |
-| Workspace switch · 5120x1440 · on | 7.9140 ms | 12.3217 | 14.5509 | 60 | 0.47484 s/h | 120 Hz miss | compositor/commands | 2.3568 | — |
-| Window map · 5120x1440 · off | 26.9296 ms | 34.7645 | 37.5607 | 12 | 0.32315 s/h | 120 Hz miss | compositor/state/commit | 24.1012 | — |
-| Window map · 5120x1440 · on | 22.0424 ms | 30.2718 | 32.6276 | 12 | 0.26451 s/h | 120 Hz miss | compositor/state/commit | 27.1705 | — |
-| Layout change · 5120x1440 · off | 33.1140 ms | 49.5753 | 64.3039 | 6 | 0.19868 s/h | 120 Hz miss, stall | wm-core/layout | 46.0145 | — |
-| Window unmap · 5120x1440 · off | 16.0220 ms | 22.1272 | 24.0980 | 12 | 0.19226 s/h | 120 Hz miss | compositor/state/lifecycle | 12.8779 | — |
-| Window unmap · 5120x1440 · on | 10.0668 ms | 15.5401 | 19.2234 | 12 | 0.12080 s/h | 120 Hz miss | compositor/state/lifecycle | 6.1628 | — |
-| Layout change · 5120x1440 · on | 19.3282 ms | 25.7711 | 26.8063 | 6 | 0.11597 s/h | 120 Hz miss | wm-core/layout | 8.0187 | — |
-| Window map · 1920x1080 · on | 6.0742 ms | 9.3450 | 11.6498 | 12 | 0.07289 s/h | 120 Hz miss | compositor/state/commit | 1.5352 | — |
-| Layout change · 1920x1080 · on | 9.2009 ms | 14.8196 | 17.1435 | 6 | 0.05521 s/h | 120 Hz miss | wm-core/layout | 0.5451 | — |
-| Layout change · 1920x1080 · off | 4.0682 ms | 8.9224 | 11.1231 | 6 | 0.02441 s/h | 120 Hz miss | wm-core/layout | 3.1963 | — |
-| CPU under 120 Hz client · 1920x1080 · on | 559.1937 ms CPU/s | 578.7114 | 578.7114 | 900 | 503.27431 s/h | continuous | compositor/render | 10.4128 | — |
-| CPU under 120 Hz client · 5120x1440 · off | 533.7345 ms CPU/s | 553.6402 | 553.6402 | 900 | 480.36101 s/h | continuous | compositor/render | 76.3309 | — |
-| CPU under 120 Hz client · 1920x1080 · off | 385.5938 ms CPU/s | 406.5252 | 406.5252 | 900 | 347.03445 s/h | continuous | compositor/render | 95.4183 | — |
-| CPU under 120 Hz client · 5120x1440 · on | 336.6787 ms CPU/s | 472.5649 | 472.5649 | 900 | 303.01081 s/h | continuous | compositor/render | 193.5313 | — |
-| Effects redraw · 5120x1440 · 75%/24/20% | 2.2597 ms | 2.8552 | 3.1886 | 108000 | 244.05106 s/h | — | compositor/render | 2.8789 | 9.3858 |
-| Effects redraw · 1920x1080 · 75%/24/20% | 0.4766 ms | 0.8359 | 1.1559 | 108000 | 51.47723 s/h | — | compositor/render | 0.4651 | 1.6712 |
-| Pointer motion · 5120x1440 · off | 0.0984 ms | 0.3757 | 0.4498 | 90000 | 8.85258 s/h | — | compositor/pointer | 0.8526 | — |
-| Pointer motion · 1920x1080 · on | 0.0554 ms | 0.1942 | 0.2621 | 90000 | 4.98699 s/h | — | compositor/pointer | 0.3844 | — |
-| Pointer motion · 1920x1080 · off | 0.0453 ms | 0.0801 | 0.3785 | 90000 | 4.08069 s/h | — | compositor/pointer | 1.5764 | — |
-| Pointer motion · 5120x1440 · on | 0.0343 ms | 0.0549 | 0.0655 | 90000 | 3.09069 s/h | — | compositor/pointer | 0.0185 | — |
-| Effects wallpaper fade · 5120x1440 · 75%/24/20% | 4.2415 ms | 6.0744 | 7.0096 | 480 | 2.03592 s/h | — | wallpaper + compositor/render | 5.2644 | 11.8825 |
-| Wallpaper transition frame · 1920x1080 · on | 2.8210 ms | 4.5660 | 5.3600 | 480 | 1.35408 s/h | — | wallpaper + compositor/render | 1.0630 | — |
-| Float drag over tile · 5120x1440 · off | 1.7100 ms | 2.8151 | 3.2690 | 720 | 1.23123 s/h | — | compositor/drag | 3.3337 | — |
-| Float drag over tile · 1920x1080 · on | 1.1252 ms | 2.6129 | 4.1426 | 720 | 0.81018 s/h | — | compositor/drag | 3.3844 | — |
-| Float resize at visible edge · 5120x1440 · on | 2.0846 ms | 3.8110 | 4.9068 | 360 | 0.75045 s/h | — | compositor/drag | 19.0552 | — |
-| Float drag · 1920x1080 · off | 0.8145 ms | 1.3748 | 1.6874 | 720 | 0.58645 s/h | — | compositor/drag | 0.3915 | — |
-| Wallpaper transition frame · 1920x1080 · off | 0.9210 ms | 1.2810 | 1.8430 | 480 | 0.44208 s/h | — | wallpaper + compositor/render | 1.5940 | — |
-| Float drag · 1920x1080 · on | 0.5476 ms | 2.5620 | 4.3883 | 720 | 0.39430 s/h | — | compositor/drag | 1.0135 | — |
-| Key press · 1920x1080 · off | 0.0504 ms | 0.5535 | 1.6868 | 6000 | 0.30253 s/h | — | compositor/input | 0.6502 | — |
-| Key press · 5120x1440 · off | 0.0503 ms | 0.1690 | 0.3692 | 6000 | 0.30157 s/h | — | compositor/input | 0.3897 | — |
-| Effects wallpaper fade · 1920x1080 · 75%/24/20% | 0.6122 ms | 0.9489 | 1.3596 | 480 | 0.29384 s/h | — | wallpaper + compositor/render | 0.0311 | 2.5368 |
-| Float resize at visible edge · 1920x1080 · on | 0.7872 ms | 2.9143 | 4.5743 | 360 | 0.28339 s/h | — | compositor/drag | 2.6434 | — |
-| Key press · 1920x1080 · on | 0.0379 ms | 0.1432 | 0.5057 | 6000 | 0.22741 s/h | — | compositor/input | 0.2527 | — |
-| Float resize · 1920x1080 · on | 0.5343 ms | 1.4084 | 2.0539 | 360 | 0.19235 s/h | — | compositor/drag | 1.4262 | — |
-| Key press · 5120x1440 · on | 0.0266 ms | 0.0829 | 0.1774 | 6000 | 0.15979 s/h | — | compositor/input | 0.2456 | — |
-| Float drag over tile · 1920x1080 · off | 0.1707 ms | 0.3642 | 0.4415 | 720 | 0.12291 s/h | — | compositor/drag | 0.1974 | — |
-| Float resize at visible edge · 5120x1440 · off | 0.1480 ms | 0.4910 | 0.8001 | 360 | 0.05327 s/h | — | compositor/drag | 3.4911 | — |
-| Workspace switch · 1920x1080 · off | 0.7902 ms | 1.3642 | 1.7502 | 60 | 0.04741 s/h | — | compositor/commands | 1.4427 | — |
-| Window map · 1920x1080 · off | 3.5052 ms | 6.4311 | 8.3255 | 12 | 0.04206 s/h | — | compositor/state/commit | 2.7339 | — |
-| Window unmap · 1920x1080 · on | 2.7194 ms | 5.2064 | 7.3742 | 12 | 0.03263 s/h | — | compositor/state/lifecycle | 2.1217 | — |
-| Window unmap · 1920x1080 · off | 2.1343 ms | 3.7005 | 4.5632 | 12 | 0.02561 s/h | — | compositor/state/lifecycle | 0.4210 | — |
-| Workspace switch · 1920x1080 · on | 0.4180 ms | 2.0195 | 2.6641 | 60 | 0.02508 s/h | — | compositor/commands | 0.9042 | — |
-| Float resize · 5120x1440 · off | 0.0342 ms | 0.1094 | 0.1315 | 360 | 0.01232 s/h | — | compositor/drag | 0.6334 | — |
-| Focus change · 1920x1080 · on | 0.0556 ms | 0.1532 | 0.2563 | 180 | 0.01001 s/h | — | compositor/input | 0.1629 | — |
-| Focus change · 5120x1440 · on | 0.0478 ms | 0.1330 | 0.1822 | 180 | 0.00860 s/h | — | compositor/input | 0.4162 | — |
-| Focus change · 5120x1440 · off | 0.0430 ms | 0.0513 | 0.0995 | 180 | 0.00774 s/h | — | compositor/input | 0.0925 | — |
-| Autostart · 5120x1440 · on | 15.0661 ms | 22.7467 | 24.1797 | 0.5 | 0.00753 s/h | — | compositor/autostart | 4.2076 | — |
-| Autostart · 5120x1440 · off | 13.6734 ms | 20.2931 | 24.9679 | 0.5 | 0.00684 s/h | — | compositor/autostart | 16.4530 | — |
-| Float resize · 1920x1080 · off | 0.0155 ms | 0.0278 | 0.0317 | 360 | 0.00559 s/h | — | compositor/drag | 0.0228 | — |
-| Float resize at visible edge · 1920x1080 · off | 0.0144 ms | 0.0324 | 0.0376 | 360 | 0.00519 s/h | — | compositor/drag | 0.0644 | — |
-| Focus change · 1920x1080 · off | 0.0187 ms | 0.0304 | 0.0420 | 180 | 0.00337 s/h | — | compositor/input | 0.0127 | — |
-| Config reload · 5120x1440 · off | 12.6669 ms | 18.1655 | 21.0582 | 0.25 | 0.00317 s/h | — | compositor/config | 2.1313 | — |
-| Autostart · 1920x1080 · on | 5.6768 ms | 11.9125 | 13.6744 | 0.5 | 0.00284 s/h | — | compositor/autostart | 0.5993 | — |
-| Autostart · 1920x1080 · off | 5.4633 ms | 9.8517 | 12.4073 | 0.5 | 0.00273 s/h | — | compositor/autostart | 4.7027 | — |
-| Startup · 1920x1080 · on | 19.1332 ms | 40.1111 | 43.6379 | 0.125 | 0.00239 s/h | — | compositor/main | 239.1133 | — |
-| Startup · 5120x1440 · off | 18.4610 ms | 23.1172 | 25.7997 | 0.125 | 0.00231 s/h | — | compositor/main | 1.0150 | — |
-| Config reload · 5120x1440 · on | 7.7616 ms | 10.5720 | 11.6425 | 0.25 | 0.00194 s/h | — | compositor/config | 2.5739 | — |
-| Startup · 5120x1440 · on | 14.4555 ms | 20.1525 | 24.0199 | 0.125 | 0.00181 s/h | — | compositor/main | 5.7134 | — |
-| Startup · 1920x1080 · off | 8.0586 ms | 9.3615 | 9.8579 | 0.125 | 0.00101 s/h | — | compositor/main | 1.7688 | — |
-| Config reload · 1920x1080 · off | 0.6863 ms | 1.0559 | 1.9151 | 0.25 | 0.00017 s/h | — | compositor/config | 5.5423 | — |
-| Config reload · 1920x1080 · on | 0.4063 ms | 1.0332 | 1.8031 | 0.25 | 0.00010 s/h | — | compositor/config | 2.7641 | — |
+| Output-sized stock drag · 5120x1440 · off | 1.0914 ms | 1.1162 | 1.1795 | 720 | 0.78581 s/h | 120 Hz miss (loaded baseline) | compositor/drag | 0.0747 | — |
+| Client commit/frame · 5120x1440 · on | 2.7417 ms | 3.1206 | 4.1952 | 108000 | 296.10824 s/h | — | compositor/render | 3.4700 | — |
+| CPU under 120 Hz client · 5120x1440 · on | 240.6355 ms CPU/s | 241.7092 | 241.7092 | 900 | 216.57192 s/h | continuous | compositor/render | 5.7773 | — |
+| Effects redraw · 5120x1440 · 75%/24/20% | 1.7057 ms | 2.1186 | 2.4708 | 108000 | 184.21463 s/h | — | compositor/render | 1.3282 | 5.8675 |
+| Client commit/frame · 5120x1440 · off | 1.0298 ms | 1.0973 | 1.1536 | 108000 | 111.21775 s/h | — | compositor/render | 0.0579 | — |
+| CPU under 120 Hz client · 5120x1440 · off | 112.3475 ms CPU/s | 113.7624 | 113.7624 | 900 | 101.11279 s/h | continuous | compositor/render | 2.0352 | — |
+| Client commit/frame · 1920x1080 · on | 0.7988 ms | 0.8311 | 0.8661 | 108000 | 86.27018 s/h | — | compositor/render | 0.0321 | — |
+| CPU under 120 Hz client · 1920x1080 · on | 86.0230 ms CPU/s | 86.7989 | 86.7989 | 900 | 77.42069 s/h | continuous | compositor/render | 0.6792 | — |
+| Effects redraw · 1920x1080 · 75%/24/20% | 0.4361 ms | 0.4508 | 0.4629 | 108000 | 47.10074 s/h | — | compositor/render | 0.1582 | 1.3285 |
+| Client commit/frame · 1920x1080 · off | 0.3742 ms | 0.4405 | 0.4869 | 108000 | 40.41349 s/h | — | compositor/render | 0.0869 | — |
+| CPU under 120 Hz client · 1920x1080 · off | 42.7426 ms CPU/s | 43.0393 | 43.0393 | 900 | 38.46836 s/h | continuous | compositor/render | 0.6020 | — |
+| Pointer motion · 5120x1440 · off | 0.0282 ms | 0.0315 | 0.0358 | 90000 | 2.53530 s/h | — | compositor/pointer | 0.0048 | — |
+| Pointer motion · 1920x1080 · on | 0.0280 ms | 0.0296 | 0.0338 | 90000 | 2.52369 s/h | — | compositor/pointer | 0.0031 | — |
+| Pointer motion · 1920x1080 · off | 0.0263 ms | 0.0299 | 0.0423 | 90000 | 2.36700 s/h | — | compositor/pointer | 0.0106 | — |
+| Pointer motion · 5120x1440 · on | 0.0262 ms | 0.0323 | 0.0401 | 90000 | 2.35980 s/h | — | compositor/pointer | 0.0052 | — |
+| Float drag over tile · 5120x1440 · on | 1.8039 ms | 1.8309 | 1.8704 | 720 | 1.29882 s/h | — | compositor/drag | 0.0454 | — |
+| Effects wallpaper fade · 5120x1440 · 75%/24/20% | 2.4254 ms | 2.7140 | 3.2597 | 480 | 1.16419 s/h | — | wallpaper + compositor/render | 0.3440 | 6.7324 |
+| Float drag · 5120x1440 · off | 1.0872 ms | 1.1148 | 1.1686 | 720 | 0.78275 s/h | — | compositor/drag | 0.0329 | — |
+| Float drag · 5120x1440 · on | 0.8226 ms | 0.8704 | 0.9967 | 720 | 0.59224 s/h | — | compositor/drag | 0.0971 | — |
+| Float drag over tile · 1920x1080 · on | 0.5597 ms | 0.5893 | 0.6857 | 720 | 0.40301 s/h | — | compositor/drag | 0.1023 | — |
+| Float resize at visible edge · 5120x1440 · on | 1.0542 ms | 1.9778 | 2.0874 | 360 | 0.37952 s/h | — | compositor/drag | 0.1998 | — |
+| Float resize · 5120x1440 · on | 1.0336 ms | 1.6548 | 1.7220 | 360 | 0.37211 s/h | — | compositor/drag | 0.0895 | — |
+| Wallpaper transition frame · 5120x1440 · off | 0.6730 ms | 1.0070 | 1.0390 | 480 | 0.32304 s/h | — | wallpaper + compositor/render | 0.0290 | — |
+| Wallpaper transition frame · 5120x1440 · on | 0.6530 ms | 1.0020 | 1.0300 | 480 | 0.31344 s/h | — | wallpaper + compositor/render | 0.0140 | — |
+| Float drag · 1920x1080 · off | 0.3564 ms | 0.3706 | 0.3786 | 720 | 0.25659 s/h | — | compositor/drag | 0.0194 | — |
+| Effects wallpaper fade · 1920x1080 · 75%/24/20% | 0.5132 ms | 0.7559 | 0.8187 | 480 | 0.24634 s/h | — | wallpaper + compositor/render | 0.2669 | 1.3968 |
+| Float drag over tile · 5120x1440 · off | 0.2833 ms | 0.2977 | 0.3022 | 720 | 0.20399 s/h | — | compositor/drag | 0.0261 | — |
+| Float drag · 1920x1080 · on | 0.2338 ms | 0.2574 | 0.2930 | 720 | 0.16832 s/h | — | compositor/drag | 0.0049 | — |
+| Float resize at visible edge · 1920x1080 · on | 0.3782 ms | 0.6194 | 0.7206 | 360 | 0.13616 s/h | — | compositor/drag | 0.0391 | — |
+| Wallpaper transition frame · 1920x1080 · off | 0.2350 ms | 0.3420 | 0.3530 | 480 | 0.11280 s/h | — | wallpaper + compositor/render | 0.0050 | — |
+| Wallpaper transition frame · 1920x1080 · on | 0.2350 ms | 0.3390 | 0.3510 | 480 | 0.11280 s/h | — | wallpaper + compositor/render | 0.0270 | — |
+| Float resize · 1920x1080 · on | 0.3010 ms | 0.4709 | 0.5072 | 360 | 0.10835 s/h | — | compositor/drag | 0.1101 | — |
+| Key press · 5120x1440 · on | 0.0135 ms | 0.0183 | 0.0204 | 6000 | 0.08124 s/h | — | compositor/input | 0.0052 | — |
+| Key press · 1920x1080 · off | 0.0132 ms | 0.0175 | 0.0244 | 6000 | 0.07945 s/h | — | compositor/input | 0.0090 | — |
+| Key press · 1920x1080 · on | 0.0131 ms | 0.0150 | 0.0201 | 6000 | 0.07872 s/h | — | compositor/input | 0.0041 | — |
+| Key press · 5120x1440 · off | 0.0130 ms | 0.0152 | 0.0182 | 6000 | 0.07783 s/h | — | compositor/input | 0.0062 | — |
+| Float drag over tile · 1920x1080 · off | 0.0904 ms | 0.0960 | 0.0994 | 720 | 0.06510 s/h | — | compositor/drag | 0.0077 | — |
+| Workspace switch · 5120x1440 · off | 1.0846 ms | 1.1568 | 1.2047 | 60 | 0.06508 s/h | — | compositor/commands | 0.0600 | — |
+| Workspace switch · 5120x1440 · on | 0.8327 ms | 0.8411 | 0.8533 | 60 | 0.04996 s/h | — | compositor/commands | 0.1131 | — |
+| Window map · 5120x1440 · off | 2.2260 ms | 2.4389 | 2.4774 | 12 | 0.02671 s/h | — | compositor/state/commit | 0.2313 | — |
+| Window map · 5120x1440 · on | 2.1408 ms | 2.4144 | 2.5279 | 12 | 0.02569 s/h | — | compositor/state/commit | 0.2403 | — |
+| Window unmap · 5120x1440 · off | 1.5557 ms | 1.6531 | 1.7142 | 12 | 0.01867 s/h | — | compositor/state/lifecycle | 0.1007 | — |
+| Workspace switch · 1920x1080 · off | 0.3041 ms | 0.3151 | 0.3333 | 60 | 0.01825 s/h | — | compositor/commands | 0.0114 | — |
+| Window unmap · 5120x1440 · on | 1.2347 ms | 1.3474 | 1.3935 | 12 | 0.01482 s/h | — | compositor/state/lifecycle | 0.0458 | — |
+| Workspace switch · 1920x1080 · on | 0.2392 ms | 0.2732 | 0.3075 | 60 | 0.01435 s/h | — | compositor/commands | 0.0124 | — |
+| Layout change · 5120x1440 · off | 2.3909 ms | 2.5368 | 2.5975 | 6 | 0.01435 s/h | — | wm-core/layout | 0.0275 | — |
+| Layout change · 5120x1440 · on | 1.8832 ms | 2.0114 | 2.0609 | 6 | 0.01130 s/h | — | wm-core/layout | 0.0456 | — |
+| Float resize · 5120x1440 · off | 0.0272 ms | 0.0345 | 0.0451 | 360 | 0.00978 s/h | — | compositor/drag | 0.0702 | — |
+| Float resize at visible edge · 5120x1440 · off | 0.0222 ms | 0.0246 | 0.0321 | 360 | 0.00798 s/h | — | compositor/drag | 0.0084 | — |
+| Focus change · 5120x1440 · on | 0.0439 ms | 0.0547 | 0.0638 | 180 | 0.00790 s/h | — | compositor/input | 0.0188 | — |
+| Focus change · 5120x1440 · off | 0.0434 ms | 0.0516 | 0.0703 | 180 | 0.00782 s/h | — | compositor/input | 0.0095 | — |
+| Window map · 1920x1080 · off | 0.5671 ms | 0.5959 | 0.6114 | 12 | 0.00681 s/h | — | compositor/state/commit | 0.0178 | — |
+| Window map · 1920x1080 · on | 0.5028 ms | 0.5812 | 0.6111 | 12 | 0.00603 s/h | — | compositor/state/commit | 0.0381 | — |
+| Window unmap · 1920x1080 · off | 0.4383 ms | 0.4616 | 0.4781 | 12 | 0.00526 s/h | — | compositor/state/lifecycle | 0.0219 | — |
+| Float resize · 1920x1080 · off | 0.0135 ms | 0.0162 | 0.0196 | 360 | 0.00485 s/h | — | compositor/drag | 0.0087 | — |
+| Float resize at visible edge · 1920x1080 · off | 0.0128 ms | 0.0148 | 0.0224 | 360 | 0.00462 s/h | — | compositor/drag | 0.0175 | — |
+| Window unmap · 1920x1080 · on | 0.3744 ms | 0.4454 | 0.4605 | 12 | 0.00449 s/h | — | compositor/state/lifecycle | 0.0142 | — |
+| Layout change · 1920x1080 · off | 0.7430 ms | 0.7954 | 0.8220 | 6 | 0.00446 s/h | — | wm-core/layout | 0.0117 | — |
+| Layout change · 1920x1080 · on | 0.6935 ms | 0.7886 | 0.8090 | 6 | 0.00416 s/h | — | wm-core/layout | 0.0083 | — |
+| Focus change · 1920x1080 · on | 0.0198 ms | 0.0291 | 0.0346 | 180 | 0.00356 s/h | — | compositor/input | 0.0026 | — |
+| Focus change · 1920x1080 · off | 0.0179 ms | 0.0193 | 0.0282 | 180 | 0.00322 s/h | — | compositor/input | 0.0147 | — |
+| Autostart · 5120x1440 · off | 2.1193 ms | 2.1857 | 2.2366 | 0.5 | 0.00106 s/h | — | compositor/autostart | 0.0948 | — |
+| Startup · 5120x1440 · off | 8.0666 ms | 8.4611 | 8.5888 | 0.125 | 0.00101 s/h | — | compositor/main | 0.0858 | — |
+| Startup · 5120x1440 · on | 7.8811 ms | 8.3404 | 8.4944 | 0.125 | 0.00099 s/h | — | compositor/main | 0.1951 | — |
+| Autostart · 5120x1440 · on | 1.9254 ms | 2.0602 | 2.1090 | 0.5 | 0.00096 s/h | — | compositor/autostart | 0.1056 | — |
+| Startup · 1920x1080 · on | 5.9205 ms | 6.2208 | 6.3259 | 0.125 | 0.00074 s/h | — | compositor/main | 0.0647 | — |
+| Startup · 1920x1080 · off | 5.8883 ms | 6.2193 | 6.2972 | 0.125 | 0.00074 s/h | — | compositor/main | 0.0771 | — |
+| Autostart · 1920x1080 · off | 1.2546 ms | 1.3208 | 1.3980 | 0.5 | 0.00063 s/h | — | compositor/autostart | 0.1094 | — |
+| Autostart · 1920x1080 · on | 1.2304 ms | 1.3181 | 1.3329 | 0.5 | 0.00062 s/h | — | compositor/autostart | 0.0067 | — |
+| Config reload · 5120x1440 · off | 1.1184 ms | 1.1740 | 1.2044 | 0.25 | 0.00028 s/h | — | compositor/config | 0.0319 | — |
+| Config reload · 5120x1440 · on | 0.8641 ms | 0.8936 | 0.9604 | 0.25 | 0.00022 s/h | — | compositor/config | 0.0885 | — |
+| Config reload · 1920x1080 · off | 0.3043 ms | 0.3260 | 0.3684 | 0.25 | 0.00008 s/h | — | compositor/config | 0.0298 | — |
+| Config reload · 1920x1080 · on | 0.2693 ms | 0.2775 | 0.3253 | 0.25 | 0.00007 s/h | — | compositor/config | 0.0558 | — |
 | Idle wakeups · 1920x1080 · off | 0.0000 switch/s | 0.0000 | 0.0000 | 900 | 0.00000 switch/h | continuous | compositor/main | 0.0000 | — |
 | Idle wakeups · 1920x1080 · on | 0.0000 switch/s | 0.0000 | 0.0000 | 900 | 0.00000 switch/h | continuous | compositor/main | 0.0000 | — |
 | Idle wakeups · 5120x1440 · off | 0.0000 switch/s | 0.0000 | 0.0000 | 900 | 0.00000 switch/h | continuous | compositor/main | 0.0000 | — |
 | Idle wakeups · 5120x1440 · on | 0.0000 switch/s | 0.0000 | 0.0000 | 900 | 0.00000 switch/h | continuous | compositor/main | 0.0000 | — |
-| PSS · 5120x1440 · on | 86.7930 MiB | 86.7930 | 86.7930 | 3600 | 86.79297 MiB·h/h | continuous | compositor | 0.0000 | — |
-| PSS · 5120x1440 · off | 86.5166 MiB | 86.5176 | 86.5176 | 3600 | 86.51660 MiB·h/h | continuous | compositor | 0.0000 | — |
-| PSS · 1920x1080 · on | 26.0088 MiB | 26.0098 | 26.0098 | 3600 | 26.00879 MiB·h/h | continuous | compositor | 0.0010 | — |
-| PSS · 1920x1080 · off | 25.9824 MiB | 25.9824 | 25.9824 | 3600 | 25.98242 MiB·h/h | continuous | compositor | 0.0010 | — |
+| PSS · 5120x1440 · on | 86.9023 MiB | 86.9023 | 86.9023 | 3600 | 86.90234 MiB·h/h | continuous | compositor | 0.0000 | — |
+| PSS · 5120x1440 · off | 86.5713 MiB | 86.5713 | 86.5713 | 3600 | 86.57129 MiB·h/h | continuous | compositor | 0.0000 | — |
+| PSS · 1920x1080 · on | 26.1338 MiB | 26.1338 | 26.1338 | 3600 | 26.13379 MiB·h/h | continuous | compositor | 0.0000 | — |
+| PSS · 1920x1080 · off | 26.0400 MiB | 26.0400 | 26.0400 | 3600 | 26.04004 MiB·h/h | continuous | compositor | 0.0000 | — |
