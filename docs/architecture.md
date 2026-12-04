@@ -35,6 +35,7 @@ scripts/             entry points behind `just` recipes; flow_session.py owns he
   session-smoke      registers interaction flows from topic modules
 docs/
   architecture.md    structure, extension rules
+  code-style.md      source readability rules
   hardware-test.md   owner-run KMS acceptance
   phase1.md          behavior, keybindings, performance rules, trace contract
   roadmap.md         later phases: hardware/VRR, XWayland/global keys, HDR
