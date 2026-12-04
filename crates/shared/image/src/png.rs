@@ -175,22 +175,46 @@ pub fn decode(mut data: &[u8]) -> Result<Image, Error> {
             let filter = raw[0];
             line.copy_from_slice(&raw[1..=row]);
             raw = &raw[row + 1..];
-            for i in 0..row {
-                let (a, c) = if i >= stride {
-                    (line[i - stride], prev[i - stride])
-                } else {
-                    (0, 0)
-                };
-                let b = prev[i];
-                let p = match filter {
-                    0 => 0,
-                    1 => a,
-                    2 => b,
-                    3 => a.midpoint(b),
-                    4 => paeth(a, b, c),
-                    _ => return Err("invalid PNG filter"),
-                };
-                line[i] = line[i].wrapping_add(p);
+            match filter {
+                0 => (),
+                1 => {
+                    for i in stride..row {
+                        line[i] = line[i].wrapping_add(line[i - stride]);
+                    }
+                }
+                2 => {
+                    for (dst, above) in line.iter_mut().zip(&prev) {
+                        *dst = dst.wrapping_add(*above);
+                    }
+                }
+                3 | 4 => {
+                    for i in 0..row {
+                        let (a, c) = if i >= stride {
+                            (line[i - stride], prev[i - stride])
+                        } else {
+                            (0, 0)
+                        };
+                        let b = prev[i];
+                        let predictor = if filter == 3 {
+                            a.midpoint(b)
+                        } else {
+                            paeth(a, b, c)
+                        };
+                        line[i] = line[i].wrapping_add(predictor);
+                    }
+                }
+                _ => return Err("invalid PNG filter"),
+            }
+            if h.kind == 2 && h.depth == 8 && trns.is_empty() && dx == 1 {
+                let base = (y + j * dy) * h.w + x;
+                for (dst, &[r, g, b]) in pixels[base..base + w]
+                    .iter_mut()
+                    .zip(line.as_chunks::<3>().0)
+                {
+                    *dst = u32::from_be_bytes([255, r, g, b]);
+                }
+                std::mem::swap(&mut prev, &mut line);
+                continue;
             }
             for i in 0..w {
                 let sample = |ch: usize| {
