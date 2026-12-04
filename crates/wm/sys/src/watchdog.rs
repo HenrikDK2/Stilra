@@ -12,9 +12,9 @@ pub struct StallWatchdog {
     refresh_ns: u64,
 }
 impl StallWatchdog {
-    pub fn start(micros: u32) -> Self {
+    pub fn new(micros: u32) -> Self {
         let micros = micros.max(1);
-        let watchdog = Self {
+        Self {
             last_arm: std::cell::Cell::new(0),
             // Linux x86_64 itimerval: interval and one-shot value, each (sec, usec).
             timer: [
@@ -24,9 +24,7 @@ impl StallWatchdog {
                 (micros % 1_000_000).into(),
             ],
             refresh_ns: u64::from(micros) * 100,
-        };
-        watchdog.restart();
-        watchdog
+        }
     }
     pub fn restart(&self) {
         self.arm(crate::time::monotonic_ns());
@@ -48,7 +46,8 @@ impl StallWatchdog {
         // Keep the timer across ready events. Disarm only at the idle boundary.
         if let Some(token) = poll.next(0)? {
             let now = crate::time::monotonic_ns();
-            if now - self.last_arm.get() >= self.refresh_ns {
+            let last_arm = self.last_arm.get();
+            if last_arm == 0 || now - last_arm >= self.refresh_ns {
                 self.arm(now);
             }
             return Ok(token);

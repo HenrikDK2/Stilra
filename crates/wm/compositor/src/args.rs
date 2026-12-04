@@ -33,7 +33,12 @@ pub fn stall_watchdog(backend: &str, scale: u32) -> Option<wm_sys::event::StallW
         "headless" if std::env::var_os("WM_TEST_STALL_WATCHDOG").is_some() => 1_000_000,
         _ => return None,
     };
-    Some(wm_sys::event::StallWatchdog::start(micros / scale))
+    let watchdog = wm_sys::event::StallWatchdog::new(micros / scale);
+    // Cover VT acquisition on KMS. Headless starts timing at the first event.
+    if backend == "kms" {
+        watchdog.restart();
+    }
+    Some(watchdog)
 }
 
 pub fn time_scale(backend: &str) -> Result<u32, Box<dyn std::error::Error>> {

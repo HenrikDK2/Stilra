@@ -61,7 +61,35 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Client {
     ) {
     }
 }
-macro_rules! events{($m:ident::$t:ident,|$s:ident,$o:ident,$e:ident|$body:block)=>{impl Dispatch<$m::$t,()> for Client{fn event($s:&mut Self,$o:&$m::$t,$e:$m::Event,_:&(),_:&Connection,_:&QueueHandle<Self>)$body}};}
+macro_rules! events {
+    ($m:ident::$t:ident, |$s:ident, $o:ident, $e:ident| $body:block) => {
+        events!($m::$t, |$s, $o, $e, _connection, _queue| $body);
+    };
+    ($m:ident::$t:ident, |$s:ident, $o:ident, $e:ident, $connection:ident, $queue:ident| $body:block) => {
+        impl Dispatch<$m::$t, ()> for Client {
+            fn event(
+                $s: &mut Self,
+                $o: &$m::$t,
+                $e: $m::Event,
+                _: &(),
+                $connection: &Connection,
+                $queue: &QueueHandle<Self>,
+            ) $body
+        }
+    };
+}
+impl Dispatch<wl_callback::WlCallback, &'static str> for Client {
+    fn event(
+        _: &mut Self,
+        _: &wl_callback::WlCallback,
+        _: wl_callback::Event,
+        request: &&'static str,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        eprintln!("{request} applied");
+    }
+}
 delegate_noop!(Client: ignore zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1);
 delegate_noop!(Client: ignore zwlr_virtual_pointer_v1::ZwlrVirtualPointerV1);
 events!(wl_buffer::WlBuffer, |s, o, _e| {
@@ -76,7 +104,7 @@ events!(wl_buffer::WlBuffer, |s, o, _e| {
         eprintln!("mapped {}", std::process::id());
     }
 });
-events!(wl_pointer::WlPointer, |s, _o, e| {
+events!(wl_pointer::WlPointer, |s, _o, e, connection, queue| {
     match e {
         wl_pointer::Event::Motion {
             surface_x,
@@ -95,6 +123,7 @@ events!(wl_pointer::WlPointer, |s, _o, e| {
                 } else {
                     top.resize(seat, serial, xdg_toplevel::ResizeEdge::BottomRight)
                 }
+                connection.display().sync(queue, "title drag");
             }
             eprintln!("button {button}");
         }
@@ -178,7 +207,7 @@ events!(layer::ZwlrLayerSurfaceV1, |s, o, e| {
         s.draw()
     }
 });
-events!(wl_keyboard::WlKeyboard, |s, _o, e| {
+events!(wl_keyboard::WlKeyboard, |s, _o, e, connection, queue| {
     match e {
         wl_keyboard::Event::Enter { surface, .. } => {
             if s.popup
@@ -205,9 +234,11 @@ events!(wl_keyboard::WlKeyboard, |s, _o, e| {
             if let Some((top, _)) = &s.title {
                 if key == 2 {
                     top.set_maximized();
+                    connection.display().sync(queue, "maximize");
                 }
                 if key == 3 {
                     top.unset_maximized();
+                    connection.display().sync(queue, "unmaximize");
                 }
             }
             if let Some(top) = &s.fullscreen {
