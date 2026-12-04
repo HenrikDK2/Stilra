@@ -1,83 +1,34 @@
 use crate::{
     action::{Action, Direction},
-    keymap::{self, ALT, SHIFT, SUPER},
+    keymap::{self, ALT},
     layout::{Gaps, Layout},
 };
 
 use std::collections::BTreeMap;
 
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Combo {
-    pub modifiers: u32,
-    pub key: u32,
-}
-
-impl Combo {
-    fn parse(text: &str, binding_mod: u32) -> Option<Self> {
-        let lowercase;
-        let lower = if text.bytes().any(|c| c.is_ascii_uppercase()) {
-            lowercase = text.to_ascii_lowercase();
-            &lowercase
-        } else {
-            text
-        };
-        let mut parts = lower.rsplit('+');
-        let name = parts.next().unwrap();
-        let mut modifiers = 0;
-        for part in parts {
-            let bit = match part {
-                "mod" => binding_mod,
-                "super" => SUPER,
-                "alt" => ALT,
-                "shift" => SHIFT,
-                "ctrl" => 4,
-                _ => return None,
-            };
-            if modifiers & bit != 0 {
-                return None;
-            }
-            modifiers |= bit;
-        }
-        let key = match name {
-            "return" | "enter" => 28,
-            "space" => 57,
-            "tab" => 15,
-            "escape" | "esc" => 1,
-            "backspace" => 14,
-            "up" => 103,
-            "down" => 108,
-            "left" => 105,
-            "right" => 106,
-            "f13" | "f14" | "f15" | "f16" | "f17" | "f18" | "f19" | "f20" | "f21" | "f22"
-            | "f23" | "f24" => 170 + name[1..].parse::<u32>().unwrap(),
-            "f11" => 87,
-            "f12" => 88,
-            _ if name.len() == 1 => [
-                ("1234567890-=", 2),
-                ("qwertyuiop[]", 16),
-                ("asdfghjkl;'`", 30),
-                ("zxcvbnm,./", 44),
-                ("\\", 43),
-            ]
-            .iter()
-            .find_map(|(row, start)| row.find(name).map(|i| start + i as u32))?,
-            _ => name
-                .strip_prefix('f')
-                .and_then(|n| n.parse::<u32>().ok())
-                .filter(|n| (1..=10).contains(n))
-                .map(|n| n + 58)
-                .or_else(|| {
-                    name.strip_prefix("code")
-                        .and_then(|n| n.parse().ok())
-                        .filter(|n| *n < 768)
-                })?,
-        };
-        Some(Self { modifiers, key })
-    }
-}
-
 mod app;
+mod combo;
+mod parser;
+
 pub use app::{App, Effects, command_words};
+pub use combo::Combo;
+pub use parser::Diagnostic;
+
+/// Built-in configuration printed by `--default-config`.
+pub const DEFAULT_CONFIG: &str = concat!(
+    include_str!("config/default-layouts.conf"),
+    include_str!("config/default.conf")
+);
+
+const DEFAULT_LAYOUTS: &str = include_str!("config/default-layouts.conf");
+const DEFAULT_TERMINAL: &str = "foot";
+const DEFAULT_LAUNCHER: &str = "lookapp";
+
+/// Workspaces are numbered 1 to this count in configuration text.
+const WORKSPACE_COUNT: usize = 10;
+
+/// A shortcut passed to apps matching `pattern`.
+/// `exclusive` marks entries from `exclusive-keys`; `global-keys` entries are shared.
 #[derive(PartialEq, Eq)]
 pub struct PassRule {
     pub combo: Combo,
@@ -91,10 +42,14 @@ impl PassRule {
     }
 }
 
+/// Key bindings: configured changes to the default keymap and app pass rules.
 #[derive(Default)]
 pub struct Keys {
+    /// Bindings that differ from `keymap::lookup`; `None` removes a default binding.
     overrides: BTreeMap<Combo, Option<Action>>,
     pub pass: Vec<PassRule>,
+    /// `pass` indexed by combo, sorted for binary search; `true` marks exclusive.
+    /// An exclusive rule wins over a shared rule for the same combo.
     pass_modes: Vec<(Combo, bool)>,
 }
 
@@ -121,11 +76,13 @@ impl Keys {
     }
 }
 
+/// Parsed configuration file with defaults applied by `Config::parse`.
 #[derive(Default)]
 pub struct Config {
     pub peak_nits: Option<f64>,
     pub min_nits: Option<f64>,
     pub reference_white: Option<u16>,
+    /// Top-level gaps; layouts without their own gaps inherit them.
     gaps: Gaps,
     pub window: Effects,
     pub apps: Vec<App>,
@@ -137,6 +94,13 @@ pub struct Config {
     pub launcher: Option<String>,
 }
 
+/// Converts 1-based workspace text to a workspace index.
+fn workspace_index(text: &str) -> Option<usize> {
+    let number = text.parse::<usize>().ok()?;
+    (1..=WORKSPACE_COUNT).contains(&number).then(|| number - 1)
+}
+
+/// Converts the words of a binding value to its action.
 fn action(args: &[&str]) -> Option<Action> {
     Some(match args {
         ["terminal"] => Action::Terminal,
@@ -151,7 +115,7 @@ fn action(args: &[&str]) -> Option<Action> {
             forward: *dir == "next",
         },
         [op @ ("focus" | "move"), dir] => {
-            let d = match *dir {
+            let direction = match *dir {
                 "left" => Direction::Left,
                 "right" => Direction::Right,
                 "up" => Direction::Up,
@@ -159,42 +123,42 @@ fn action(args: &[&str]) -> Option<Action> {
                 _ => return None,
             };
             if *op == "focus" {
-                Action::Focus(d)
+                Action::Focus(direction)
             } else {
-                Action::Swap(d)
+                Action::Swap(direction)
             }
         }
-        [op @ ("workspace" | "send"), n] => {
-            let i = n.parse::<usize>().ok().filter(|n| (1..=10).contains(n))? - 1;
+        [op @ ("workspace" | "send"), number] => {
+            let index = workspace_index(number)?;
             if *op == "send" {
-                Action::Send(i)
+                Action::Send(index)
             } else {
-                Action::Workspace(i)
+                Action::Workspace(index)
             }
         }
         _ => return None,
     })
 }
 
-mod parser;
-pub use parser::Diagnostic;
-pub const DEFAULT_CONFIG: &str = concat!(
-    include_str!("config/default-layouts.conf"),
-    include_str!("config/default.conf")
-);
 impl Config {
+    /// Parses configuration text; `modifier` is the modifier bit `Mod` stands for.
     pub fn parse(source: &str, modifier: u32) -> Result<Self, Vec<Diagnostic>> {
         let mut config = parser::parse(source, modifier)?;
         if config.layouts.is_empty() {
-            config.layouts =
-                parser::parse(include_str!("config/default-layouts.conf"), modifier)?.layouts;
+            config.layouts = parser::parse(DEFAULT_LAYOUTS, modifier)?.layouts;
         }
+
         for layout in &mut config.layouts {
             layout.gaps.inner = layout.gaps.inner.or(config.gaps.inner);
             layout.gaps.outer = layout.gaps.outer.or(config.gaps.outer);
         }
-        config.terminal.get_or_insert_with(|| "foot".into());
-        config.launcher.get_or_insert_with(|| "lookapp".into());
+
+        config
+            .terminal
+            .get_or_insert_with(|| DEFAULT_TERMINAL.into());
+        config
+            .launcher
+            .get_or_insert_with(|| DEFAULT_LAUNCHER.into());
         config.keys.index_pass_rules();
         Ok(config)
     }

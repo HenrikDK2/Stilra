@@ -1,5 +1,8 @@
+//! Per-app rules: wildcard matching, placement, autostart, and window effects.
+
 use std::time::Duration;
 
+/// Window effects: opacity and frost in percent, blur radius in pixels.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Effects {
     pub opacity: u8,
@@ -18,6 +21,7 @@ impl Default for Effects {
 }
 
 impl Effects {
+    /// Applies every app rule matching `id` in configuration order; later rules win.
     pub fn resolve(mut self, apps: &[App], id: Option<&str>) -> Self {
         if let Some(id) = id {
             for app in apps.iter().filter(|app| matches(&app.pattern, id)) {
@@ -28,6 +32,7 @@ impl Effects {
     }
 }
 
+/// Effects set by one block; `None` keeps the value underneath.
 #[derive(Default)]
 pub(super) struct Overrides {
     pub opacity: Option<u8>,
@@ -43,6 +48,7 @@ impl Overrides {
     }
 }
 
+/// Rules from one `app <pattern>` block.
 #[derive(Default)]
 pub struct App {
     pub(super) effects: Overrides,
@@ -67,6 +73,7 @@ impl App {
     }
 }
 
+/// Matches an app id against a pattern with an optional `*` at either end.
 pub(super) fn matches(pattern: &str, id: &str) -> bool {
     let literal = pattern.trim_matches('*');
     match (pattern.starts_with('*'), pattern.ends_with('*')) {
@@ -77,25 +84,29 @@ pub(super) fn matches(pattern: &str, id: &str) -> bool {
     }
 }
 
+/// Splits a command line into words. Double quotes group words; `\"` and `\\`
+/// escape a quote or backslash.
 pub fn command_words(line: &str) -> Result<Vec<String>, &'static str> {
     let mut words = Vec::new();
     let mut word = String::new();
     let mut quoted = false;
     let mut started = false;
     let mut chars = line.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
+    while let Some(character) = chars.next() {
+        match character {
             '"' => quoted = !quoted,
             '\\' if matches!(chars.peek(), Some('"' | '\\')) => word.push(chars.next().unwrap()),
-            c if c.is_whitespace() && !quoted => {
+            whitespace if whitespace.is_whitespace() && !quoted => {
                 if started {
                     words.push(std::mem::take(&mut word));
                     started = false;
                 }
                 continue;
             }
-            c => word.push(c),
+            other => word.push(other),
         }
+
+        // A quote alone also starts a word, so `""` yields an empty word.
         started = true;
     }
     if quoted {
