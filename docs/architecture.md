@@ -48,7 +48,7 @@ args.rs        option parsing
 main.rs        startup and event dispatch
 config.rs      startup validation and applying saved configuration
 state.rs       shared state; state/ owns lifecycle, arrangement and surface commits
-backend/       backend entry points; kms/ owns buffers, dispatch, drawing and output planning
+backend/       backend entry points; kms/ owns buffers, dispatch, drawing and output planning (including device-free HDR snapshots)
 handlers/      one file per protocol
 drag.rs        floating transitions and interactive move/resize
 input.rs       keyboard routing; commands.rs applies wm-core actions
@@ -74,7 +74,7 @@ us.xkb         embedded US keymap
 
 ```
 config.rs      binding overrides and pass rules
-config/        window, app and wallpaper settings, command quoting, block parser, diagnostics and printable defaults
+config/        window, output, app and wallpaper settings, command quoting, block parser, diagnostics and printable defaults
 action.rs      everything a binding can trigger
 keymap.rs      default bindings: (modifiers, key) -> action
 layout.rs      layout definitions and window rectangles

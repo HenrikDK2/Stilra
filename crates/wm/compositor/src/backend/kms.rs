@@ -67,9 +67,10 @@ impl<'a> Session<'a> {
         let buffers = [Buffer::new(plan)?, Buffer::new(plan)?];
         let blob = card.mode_blob(&plan.mode)?;
         let hdr = plan
-            .hdr_metadata
+            .color
+            .hdr
             .as_ref()
-            .map(|bytes| card.create_blob(bytes))
+            .map(|hdr| card.create_blob(&hdr.metadata))
             .transpose()?;
         let mut initial = card.atomic_request();
         let mut flip = card.atomic_request();
@@ -200,7 +201,13 @@ impl<'a> Session<'a> {
                 .set(self.plan.crtc, vrr, 0)
                 .and_then(|()| request.commit(0, 0));
         }
-        self.plan.card.drop_master()
+        let restore = if self.modeset {
+            Ok(())
+        } else {
+            self.plan.restore_color()
+        };
+        self.plan.card.drop_master()?;
+        restore
     }
     fn finish_release(&mut self) -> Result<()> {
         self.drop_master()?;

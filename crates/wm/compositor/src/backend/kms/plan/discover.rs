@@ -7,6 +7,9 @@ use wm_sys::{
 
 impl Plan {
     pub fn discover(opts: &Options) -> Result<Self> {
+        if opts.hdr && !opts.dry {
+            return Err("HDR scanout unavailable until the BT.2020 PQ XR30 renderer is connected; use --dry-run to inspect the plan".into());
+        }
         let policy = opts.vrr.as_deref().unwrap_or("fullscreen");
         if !matches!(policy, "fullscreen" | "always" | "off") {
             return Err("expected --vrr off|fullscreen|always".into());
@@ -50,7 +53,7 @@ impl Plan {
                 if opts.output.as_ref().is_some_and(|n| n != &name) {
                     continue;
                 }
-                let caps = c.edid.as_deref().map(wm_display::parse).transpose()?;
+                let mut caps = c.edid.as_deref().map(wm_display::parse).transpose()?;
                 let mode = select(&c.modes, caps.as_ref(), opts.mode.as_deref())?;
                 if !(5..=8192).contains(&mode.hdisplay) || !(5..=8192).contains(&mode.vdisplay) {
                     return Err("mode exceeds compositor output size range".into());
@@ -82,7 +85,7 @@ impl Plan {
                     .position(|v| *v == crtc)
                     .ok_or("invalid CRTC")? as u32;
                 let bit = 1 << pipe;
-                let mut plane = None;
+                let mut plane: Option<(drm::Plane, super::hdr::ConnectorPlan)> = None;
                 let mut cursor = None;
                 for id in card.plane_ids()? {
                     let p = card.plane(id)?;
@@ -96,13 +99,26 @@ impl Plan {
                     }
                     if p.possible_crtcs & bit != 0
                         && (p.crtc == 0 || p.crtc == crtc)
-                        && p.formats.contains(&FORMAT)
                         && p.properties.get("type").is_some_and(|v| v.value == 1)
                     {
-                        plane = Some(p);
+                        let color = super::hdr::ConnectorPlan::new(
+                            opts.hdr,
+                            caps.as_mut(),
+                            &c.properties,
+                            &p.formats,
+                            &opts.overrides,
+                        );
+                        if color.hdr.is_some()
+                            || p.formats.contains(&FORMAT)
+                                && plane.as_ref().is_none_or(|(_, plan)| plan.hdr.is_none())
+                        {
+                            plane = Some((p, color));
+                        }
                     }
                 }
-                let plane = plane.ok_or("no XRGB8888 primary plane")?;
+                let (plane, color) = plane.ok_or("no usable primary plane format")?;
+                let previous_metadata =
+                    card.property_blob(&c.properties, drm::HDR_OUTPUT_METADATA)?;
                 let cp = card.properties(crtc, drm::CRTC)?;
                 let floor = if c
                     .properties
@@ -121,7 +137,7 @@ impl Plan {
                     0
                 };
                 println!(
-                    "{} {name} {}x{}@{:.2} XR24; VRR {policy}, floor {floor} Hz, initially off",
+                    "{} {name} {}x{}@{:.2}; VRR {policy}, floor {floor} Hz, initially off",
                     node.node.display(),
                     mode.hdisplay,
                     mode.vdisplay,
@@ -136,35 +152,8 @@ impl Plan {
                     Ok(())
                 };
                 add(id, &c.properties, "CRTC_ID", crtc.into())?;
-                let hdr_metadata = if opts.hdr {
-                    let caps = caps
-                        .as_ref()
-                        .ok_or("HDR requires EDID and a PQ 10-bit pixel pipeline")?;
-                    Some(wm_display::hdr_output_metadata(
-                        caps,
-                        wm_display::Eotf::Pq,
-                        &Default::default(),
-                    )?)
-                } else {
-                    None
-                };
-                let colorspace = if opts.hdr {
-                    c.properties
-                        .get("Colorspace")
-                        .and_then(|p| p.enums.iter().find(|(_, n)| n == "BT2020_RGB"))
-                        .ok_or("connector lacks BT2020_RGB")?
-                        .0
-                } else {
-                    0
-                };
-                for (key, v) in [
-                    ("HDR_OUTPUT_METADATA", 0),
-                    ("Colorspace", colorspace),
-                    ("max bpc", if opts.hdr { 10 } else { 8 }),
-                ] {
-                    if opts.hdr || c.properties.contains_key(key) {
-                        add(id, &c.properties, key, v)?
-                    }
+                for p in &color.settings {
+                    add(id, &c.properties, p.key, p.value)?;
                 }
                 add(crtc, &cp, "ACTIVE", 1)?;
                 add(crtc, &cp, "MODE_ID", 0)?;
@@ -229,12 +218,11 @@ impl Plan {
                     }
                 }
                 if opts.dry {
+                    color.print();
                     for (o, k, id, v) in &props {
                         card.scalar_property(*id)?;
                         match k.as_str() {
-                            "HDR_OUTPUT_METADATA" if hdr_metadata.is_some() => {
-                                println!("{o} HDR_OUTPUT_METADATA=<PQ metadata blob>")
-                            }
+                            "HDR_OUTPUT_METADATA" | "Colorspace" | "max bpc" => {}
                             "MODE_ID" => println!("{o} MODE_ID=<mode blob>"),
                             "FB_ID" => println!(
                                 "{o} FB_ID=<{}>",
@@ -249,16 +237,12 @@ impl Plan {
                     }
                 }
                 dry_input_check?;
-                if opts.hdr && FORMAT == u32::from_le_bytes(*b"XR24") {
-                    return Err(
-                        "HDR requires a BT.2020 PQ 10-bit pixel pipeline; XR24 renderer is SDR"
-                            .into(),
-                    );
-                }
                 return Ok(Self {
                     card,
                     pipe,
-                    hdr_metadata,
+                    connector: id,
+                    color,
+                    previous_metadata,
                     crtc,
                     plane: plane.id,
                     cursor: cursor.map(|p| p.id),

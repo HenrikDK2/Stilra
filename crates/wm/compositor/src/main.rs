@@ -41,7 +41,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         terminal,
         launcher,
         modifier,
-        kms_options,
+        mut kms_options,
         check,
     }) = args::parse()?
     else {
@@ -65,11 +65,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
     let (config, errors) = config::startup(loaded, modifier);
+    kms_options.configure(&backend, &config)?;
     if kms_options.dry {
-        if backend != "kms" {
-            return Err("--dry-run requires --backend kms".into());
-        }
-        backend::kms::Plan::discover(&kms_options)?;
+        backend::kms::Plan::dry_run(&kms_options)?;
         return Ok(());
     }
     let socket = if let Some(n) = name {

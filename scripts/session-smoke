@@ -6,6 +6,7 @@ import sys
 sys.dont_write_bytecode = True
 import wallpaper_flow, effects_flow, effects_reference
 import gaps_flow
+import kms_hdr_flow
 import pointer_flows
 
 from flow_session import BIN, HELPER, line, session
@@ -25,6 +26,7 @@ if __name__ == "__main__":
         overrides, output_color, pace, popup, reopen, signals, subsurface, terminals,
     )}
     flows.update({
+        "kms-hdr": lambda: kms_hdr_flow.run(BIN/"wm"),
         "effects": lambda: effects_flow.opacity_flow(session, BIN/"wallpaper", line),
         "effects-cache": lambda: effects_flow.cache_flow(session, BIN/"wallpaper", line),
         "effects-focus": lambda: effects_flow.focus_flow(session, BIN/"wm-bench", line),

@@ -117,6 +117,7 @@ impl Session<'_> {
         }
         let previously_enabled = std::mem::replace(&mut self.enabled, enabled);
         if self.modeset {
+            self.modeset = false;
             self.open_inputs()?;
         }
         self.cursor_moved = false;
@@ -125,7 +126,6 @@ impl Session<'_> {
         self.pending = Some(s.seq);
         self.next ^= 1;
         self.driver = driver;
-        self.modeset = false;
         self.due = false;
         if previously_enabled {
             self.timer.set(0)?
