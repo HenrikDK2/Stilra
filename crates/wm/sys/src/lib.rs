@@ -6,7 +6,7 @@
 compile_error!("wm-sys implements the Linux x86_64 LP64 ABI");
 pub mod device;
 pub mod drm;
-pub mod event;
 pub mod evdev;
+pub mod event;
 pub mod memory;
 pub mod time;
