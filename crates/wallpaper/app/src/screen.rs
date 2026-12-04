@@ -113,9 +113,7 @@ impl Screen {
         if let Some(slot) = self.slots.iter_mut().find(|s| s.buffer == *buf) {
             slot.busy = false;
         }
-        if self.started.is_none() {
-            self.slots.retain(|slot| slot.busy);
-        }
+        self.slots.retain(|slot| slot.busy || slot.memory.is_some());
     }
     pub fn paint(&mut self, id: u32, shm: &WlShm, q: &QueueHandle<State>, now: u64) -> Result<()> {
         let (w, h) = self.size().ok_or("missing output dimensions")?;
@@ -149,7 +147,7 @@ impl Screen {
             (u128::from(elapsed) * 256 / u128::from(settings.duration)) as u32
         };
         let previous_edge = self.started.map_or(0, |_| self.edge);
-        let dst = &mut slot.memory;
+        let dst = slot.memory.as_mut().expect("released slot has a mapping");
         let mut damage = (0, w);
         if let Some(old) = old
             && matches!(settings.effect, Effect::Slide | Effect::Fade)
@@ -221,12 +219,11 @@ impl Screen {
         self.edge = edge;
         slot.busy = true;
         if finished {
-            slot.edge = Some(0);
-            for (index, other) in self.slots.iter_mut().enumerate() {
-                if index != i {
-                    other.edge = None;
-                }
-            }
+            // Peers may retain the final wl_buffer until the next image arrives.
+            self.slots.retain_mut(|slot| {
+                slot.memory = None;
+                slot.busy
+            });
             self.shown = self.playlist.as_ref().and_then(|list| list.last.clone());
             self.current = self.next.take();
             self.started = None;

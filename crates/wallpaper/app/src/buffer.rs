@@ -11,7 +11,7 @@ use wm_sys::memory::OutputMemory;
 
 pub struct Slot {
     pub buffer: WlBuffer,
-    pub memory: OutputMemory,
+    pub memory: Option<OutputMemory>,
     pub edge: Option<usize>,
     pub busy: bool,
 }
@@ -41,7 +41,7 @@ impl Slot {
         );
         pool.destroy();
         Ok(Self {
-            memory,
+            memory: Some(memory),
             edge: None,
             buffer,
             busy: false,
