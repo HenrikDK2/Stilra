@@ -195,8 +195,11 @@ impl Manager {
                                     window.take_focus = list.iter().any(|id| id == a.take_focus);
                                 }
                                 Some(Metadata::Class { class, .. }) => {
-                                    window.class = class.to_vec();
-                                    window.class_changed = true;
+                                    if window.class != class {
+                                        window.class.clear();
+                                        window.class.extend_from_slice(class);
+                                        window.class_changed = true;
+                                    }
                                 }
                                 Some(Metadata::TransientFor(parent)) => {
                                     window.parent = Some(parent)
