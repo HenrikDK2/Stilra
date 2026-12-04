@@ -138,6 +138,8 @@ impl State {
             return true;
         };
         let r = d.geometry.motion(d.edge.point(x, y), d.resize, s.limits);
+        let old_buffer = s.buffer_rect();
+        let old_content = s.content();
         if d.resize {
             s.anchor_buffer = (d.geometry.left, d.geometry.top);
             s.prefer_size = false;
@@ -146,9 +148,20 @@ impl State {
         let new = self.model.rect(d.id);
         if s.rect != new {
             self.xwindows_changed |= s.xwindow.is_some();
-            self.dirty.add(s.rect.unwrap());
+            let old = s.rect.unwrap();
+            let rect = new.unwrap();
+            if self.effects_enabled {
+                self.dirty.add(old);
+            } else {
+                self.dirty.outside(old, rect);
+            }
             s.rect = new;
-            self.dirty.add(new.unwrap());
+            if d.resize && !self.effects_enabled && old_buffer == s.buffer_rect() {
+                // Buffer and backdrop stay fixed in the shared content area.
+                self.dirty.outside(rect, old_content.clip(s.content()));
+            } else {
+                self.dirty.add(rect);
+            }
             if d.resize {
                 self.arrange()
             } else {
