@@ -213,3 +213,39 @@ def client_frames(n):
     if len(samples) < n + WARMUP:
         raise ValueError("missing damaged client frames")
     return {"Client commit/frame": samples[WARMUP:WARMUP+n]}
+
+
+@scenario
+def wallpaper(n):
+    import re
+    import signal
+
+    with session() as s:
+        folder = s.path / "slides"
+        folder.mkdir()
+        for i in range(2):
+            (folder / f"{i}.ppm").write_bytes(b"P6\n1 1\n255\n" + bytes([i*140, 50, 80]))
+        p = s.process(["env", "WAYLAND_DEBUG=client", s.bench.with_name("wallpaper"),
+                       "-i", folder, "--order", "sorted", "--interval", "10ms",
+                       "--duration", "60s", "--transition", "fade"], stderr=sp.STDOUT, stdout=sp.PIPE)
+        samples = []
+        callback = None
+        start = None
+        while len(samples) < n + WARMUP:
+            line = receive(p)
+            match = re.match(r"\[\s*([\d.]+)\]", line)
+            if not match:
+                continue
+            stamp = float(match[1])
+            request = re.search(r"\.frame\((?:new id )?wl_callback[#@](\d+)", line)
+            if request:
+                callback = request[1]
+            if callback and re.search(rf"wl_callback[#@]{callback}\.done", line):
+                start = stamp
+            if start is not None and ".commit()" in line:
+                samples.append(round((stamp - start) * 1e6))
+                start = None
+        p.send_signal(signal.SIGTERM)
+        p.wait(timeout=bench.TIMEOUT)
+        s.finish()
+    return {"Wallpaper transition frame": samples[WARMUP:]}
