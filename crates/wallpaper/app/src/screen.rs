@@ -35,7 +35,7 @@ pub struct Screen {
     pub prefetch_lead: u64,
     pub started: Option<u64>,
     slots: Vec<Slot>,
-    flat_slide: bool,
+    flat_rows: bool,
     edge: usize,
 }
 impl Screen {
@@ -59,7 +59,7 @@ impl Screen {
             prefetch_lead: 0,
             started: None,
             slots: vec![],
-            flat_slide: false,
+            flat_rows: false,
             edge: 0,
         }
     }
@@ -151,20 +151,23 @@ impl Screen {
         let previous_edge = self.started.map_or(0, |_| self.edge);
         let dst = &mut slot.memory;
         let mut damage = (0, w);
+        if let Some(old) = old
+            && matches!(settings.effect, Effect::Slide | Effect::Fade)
+            && self.started.is_none()
+        {
+            self.flat_rows = [old, new]
+                .iter()
+                .all(|image| image.chunks_exact(w).all(|row| row[1..] == row[..w - 1]));
+        }
         match (settings.effect, old) {
             (Effect::Wipe | Effect::Slide, Some(old)) => {
-                if settings.effect == Effect::Slide && self.started.is_none() {
-                    self.flat_slide = [old, new]
-                        .iter()
-                        .all(|image| image.chunks_exact(w).all(|row| row[1..] == row[..w - 1]));
-                }
                 let slide = settings.effect == Effect::Slide;
                 damage = if slide { (w, 0) } else { (previous_edge, edge) };
-                if slide && self.flat_slide {
+                if slide && self.flat_rows {
                     damage = (w - edge, w - previous_edge);
                 }
                 for (y, (old, new)) in old.chunks_exact(w).zip(new.chunks_exact(w)).enumerate() {
-                    if slide && !self.flat_slide {
+                    if slide && !self.flat_rows {
                         dst.copy_pixels(y * w, &old[edge..]);
                         dst.copy_pixels(y * w + w - edge, &new[..edge]);
                         if damage != (0, w) {
@@ -186,7 +189,11 @@ impl Screen {
                 slot.edge = Some(edge);
             }
             (Effect::Fade, Some(old)) if !finished => {
-                dst.fade(old, new, alpha);
+                if self.flat_rows {
+                    dst.fade_stripes(old, new, alpha, w);
+                } else {
+                    dst.fade(old, new, alpha);
+                }
             }
             _ => dst.copy_pixels(0, new),
         }

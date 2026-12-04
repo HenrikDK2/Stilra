@@ -1,6 +1,17 @@
 use super::OutputMemory;
 
 impl OutputMemory {
+    pub fn fade_stripes(&mut self, old: &[u32], new: &[u32], t: u32, width: usize) {
+        assert!(t <= 256 && old.len() == new.len() && old.len() <= self.0.len / 4);
+        let dst = self.0.base as *mut u32;
+        for (y, (a, b)) in old.chunks(width).zip(new.chunks(width)).enumerate() {
+            let color = blend(a[0], b[0], t);
+            for x in 0..a.len() {
+                // SAFETY: row and column index lies within the checked output extent.
+                unsafe { dst.add(y * width + x).write(color) };
+            }
+        }
+    }
     /// Interpolate opaque RGB pixels with an eight-bit fractional weight.
     pub fn fade(&mut self, old: &[u32], new: &[u32], t: u32) {
         assert!(t <= 256 && old.len() == new.len() && old.len() <= self.0.len / 4);
@@ -13,12 +24,16 @@ impl OutputMemory {
             processed = chunks.len() * 8;
         }
         for (i, (&a, &b)) in old[processed..].iter().zip(&new[processed..]).enumerate() {
-            let rb = ((a & 0xff00ff) * (256 - t) + (b & 0xff00ff) * t) >> 8 & 0xff00ff;
-            let g = ((a & 0xff00) * (256 - t) + (b & 0xff00) * t) >> 8 & 0xff00;
             // SAFETY: page-aligned mapping, checked extent, no destination references.
-            unsafe { dst.add(processed + i).write(0xff000000 | rb | g) };
+            unsafe { dst.add(processed + i).write(blend(a, b, t)) };
         }
     }
+}
+
+fn blend(a: u32, b: u32, t: u32) -> u32 {
+    let rb = ((a & 0xff00ff) * (256 - t) + (b & 0xff00ff) * t) >> 8 & 0xff00ff;
+    let g = ((a & 0xff00) * (256 - t) + (b & 0xff00) * t) >> 8 & 0xff00;
+    0xff000000 | rb | g
 }
 
 #[target_feature(enable = "avx2")]
