@@ -80,7 +80,14 @@ impl State {
     }
 
     pub fn drag_button(&mut self, button: u32, down: bool) -> bool {
+        let mask = match button {
+            272 => 1,
+            273 => 2,
+            _ => 0,
+        };
         if !down {
+            let consumed = self.consumed_buttons & mask != 0;
+            self.consumed_buttons &= !mask;
             if self.pressed_button.is_some_and(|(_, b, _)| b == button) {
                 self.pressed_button = None;
             }
@@ -91,7 +98,7 @@ impl State {
                 }
                 return d.consumed;
             }
-            return false;
+            return consumed;
         }
         let Some(s) = self
             .surfaces
@@ -103,7 +110,10 @@ impl State {
         let id = s.id;
         self.serial = self.serial.wrapping_add(1);
         if self.mods[0] == self.binding_mod && matches!(button, 272 | 273) {
-            self.start_interactive(id, button, button == 273, true);
+            self.consumed_buttons |= mask;
+            if self.drag.is_none() {
+                self.start_interactive(id, button, button == 273, true);
+            }
             return true;
         }
         if self.model.floating(id) {

@@ -16,17 +16,20 @@ impl State {
             s.xserial = Some(serial);
             self.xwindows_changed = true;
         }
+        let limits_changed =
+            s.limits.min != s.pending_limits.min || s.limits.max != s.pending_limits.max;
         let became_fixed = !s.limits.fixed() && s.pending_limits.fixed();
         s.limits = s.pending_limits;
         let auto = s.initial_float.unwrap_or(
-            s.parent_id.is_some()
-                || s.limits.fixed()
-                || s.app_id
+            s.limits.starts_floating(
+                s.parent_id.is_some(),
+                s.app_id
                     .as_deref()
                     .is_some_and(|id| wm_core::config::App::floats(&self.apps, id)),
+            ),
         );
         let mut map_change = false;
-        if s.configured.is_none() {
+        if !s.mapped && s.configured.is_none() {
             if let (Some(p), Some(x), Some((parent, r))) = (&s.popup, &s.xdg, popup_rect) {
                 p.role.configure(
                     r.x.saturating_sub(parent.x),
@@ -95,7 +98,7 @@ impl State {
                                 return;
                             }
                         }
-                        if s.prefer_size && self.model.floating(s.id) {
+                        if s.prefer_size && s.resize_serial.is_none() && self.model.floating(s.id) {
                             if let Some(r) = self.model.rect(s.id) {
                                 let rect =
                                     s.limits.centered((r.x + r.w / 2, r.y + r.h / 2), (w, h));
@@ -176,24 +179,37 @@ impl State {
                 }
             }
         }
-        if let Some(rect) = s.rect {
-            let c = s.content();
+        if s.rect.is_some() {
+            let buffer = s.buffer_rect();
+            let content = s.content();
             for r in s.damage.iter() {
-                let r = r.clip(Rect::new(0, 0, c.w, c.h));
-                if r.w == 0 || r.h == 0 {
-                    continue;
-                }
                 self.dirty.add(
-                    Rect::new(c.x.saturating_add(r.x), c.y.saturating_add(r.y), r.w, r.h)
-                        .clip(rect),
-                )
+                    Rect::new(
+                        buffer.x.saturating_add(r.x),
+                        buffer.y.saturating_add(r.y),
+                        r.w,
+                        r.h,
+                    )
+                    .clip(content),
+                );
             }
         }
         s.committed_callbacks = s.callbacks.len();
         s.damage.clear();
         let id = s.id;
+        let limits = s.limits;
         if became_fixed && s.mapped && !self.model.floating(id) {
             self.set_floating(id, true, None);
+        }
+        if limits_changed
+            && self.model.floating(id)
+            && let Some(r) = self.model.rect(id)
+        {
+            let rect = limits.centered((r.x + r.w / 2, r.y + r.h / 2), (r.w - 4, r.h - 4));
+            if rect != r {
+                self.model.place(id, rect);
+                map_change = true;
+            }
         }
         if map_change {
             self.arrange()

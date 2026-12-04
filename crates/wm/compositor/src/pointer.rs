@@ -60,12 +60,11 @@ impl State {
         let target = self
             .surfaces
             .iter()
-            .filter(|s| s.rect.is_some() && s.content().clip(point) == point)
+            .filter(|s| s.rect.is_some_and(|r| r.clip(point) == point))
             .max_by_key(|s| {
                 (
                     s.stack,
                     self.model.stack().position(|id| Some(id) == s.stack_root),
-                    s.id,
                 )
             })
             .map(|s| (s.obj.clone(), s.content()));

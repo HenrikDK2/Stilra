@@ -6,6 +6,9 @@ pub struct Limits {
     pub max: (i32, i32),
 }
 impl Limits {
+    pub fn starts_floating(self, parent: bool, app: bool) -> bool {
+        parent || app || self.fixed()
+    }
     pub fn fixed(self) -> bool {
         self.min == self.max && self.min.0 > 0 && self.min.1 > 0
     }

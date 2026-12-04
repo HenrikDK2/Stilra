@@ -143,26 +143,6 @@ fn clear_around(frame: &mut [u8], stride: usize, r: Rect, cover: Rect) {
     }
 }
 
-fn image_rect(s: &Surface) -> Rect {
-    let c = s.content();
-    let w = c.w.min(s.image_w);
-    let h = c.h.min(s.image_h);
-    Rect::new(
-        if s.anchor_buffer.0 {
-            c.x + c.w - w
-        } else {
-            c.x
-        },
-        if s.anchor_buffer.1 {
-            c.y + c.h - h
-        } else {
-            c.y
-        },
-        w,
-        h,
-    )
-}
-
 fn paint(frame: &mut [u8], stride: usize, s: &Surface, tile: Rect, r: Rect, on_background: bool) {
     if s.border {
         for edge in edges(tile) {
@@ -178,8 +158,8 @@ fn paint(frame: &mut [u8], stride: usize, s: &Surface, tile: Rect, r: Rect, on_b
             )
         }
     }
-    let content = image_rect(s);
-    let r = content.clip(r);
+    let content = s.buffer_rect();
+    let r = content.clip(r).clip(s.content());
     if r.w == 0 {
         return;
     }
@@ -262,7 +242,7 @@ impl State {
                         let cover = if content.w <= s.image_w && content.h <= s.image_h {
                             area
                         } else {
-                            image_rect(s).clip(area)
+                            s.buffer_rect().clip(content).clip(area)
                         };
                         clear_around(&mut self.frame, stride, r, cover);
                         true

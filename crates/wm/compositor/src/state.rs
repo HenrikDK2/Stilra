@@ -109,6 +109,20 @@ pub struct Surface {
     pub(crate) configured: Option<(i32, i32, bool, bool)>,
 }
 impl Surface {
+    pub fn buffer_rect(&self) -> Rect {
+        let c = self.content();
+        let x = if self.border && self.anchor_buffer.0 {
+            c.x + c.w - self.image_w
+        } else {
+            c.x
+        };
+        let y = if self.border && self.anchor_buffer.1 {
+            c.y + c.h - self.image_h
+        } else {
+            c.y
+        };
+        Rect::new(x, y, self.image_w, self.image_h)
+    }
     pub fn content(&self) -> Rect {
         let r = self.rect.unwrap_or_default();
         if self.border { r.inset() } else { r }
@@ -134,6 +148,7 @@ pub struct State {
     pub model: Desktop,
     pub trace: Trace,
     pub programs: Programs,
+    pub consumed_buttons: u8,
     pub drag: Option<crate::drag::Drag>,
     pub pressed_button: Option<(u32, u32, u32)>,
     pub grab_serial: Option<u32>,
@@ -190,6 +205,7 @@ impl State {
             programs,
             notice: crate::config::Notice::new()?,
             banner: None,
+            consumed_buttons: 0,
             drag: None,
             pressed_button: None,
             grab_serial: None,
