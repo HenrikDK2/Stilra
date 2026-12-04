@@ -10,6 +10,7 @@ Prefix with `nix develop -c`.
 - `just bench [quick]`: latency/resource report from private headless sessions
 - `just session [start|launch|dump|stop]`: private headless wm
 - `just run`: nested wm on the live desktop, Alt shortcuts; humans only
+- `just outline <files>`: declarations with line numbers. `just section <doc> <heading>`: one doc section.
 
 ## Rules
 
@@ -47,5 +48,8 @@ Prefix with `nix develop -c`.
 
 - Reply: outcome first, brief, no filler or narration. Keep failures, skipped steps, tradeoffs, measurements.
 - Tokens: search narrowly, read relevant sections first, trim tool output (log tails). Expand for dependencies, constraints, failures.
+- Files over 150 lines: `just outline`, then `sed -n 'A,Bp'` for the range; no whole-file `cat`. Docs: only the sections your task names (`just section`).
+- Do not re-read what you already read; after edits or a rebase, `git diff` the file instead.
+- Long output: redirect to `/tmp/<name>.log`, print the tail or a `grep`. Batch independent commands in one call.
 - Correctness and verification outrank token savings.
 - Docs agents read (this file and `docs/` except `research/` and dated reports): terse, one fact once, no rationale prose, link instead of repeating.
