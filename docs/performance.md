@@ -64,6 +64,8 @@ Read before designing or optimizing anything on a hot path: input, protocol disp
 - Reuse existing kernels, pools and caches before writing new ones (5375da2).
 - Precompute per row, span or table, not per element per frame (2b2c9e3, c2a1bc3).
 - Kernels over full frames: SIMD with scalar tail and identical output in the first version (1820b42 16.6 -> 1.35 ms). Shared crates: autovectorizable loops (no unsafe).
+- Split SIMD kernels into `#[target_feature]` helpers (rustc rejects `#[inline(always)]` there) and check release asm for leftover calls (f551c3ab identical asm; b167ceb1 6.76 -> 6.72 ns/px).
+- Pass hot-kernel inputs as separate arguments; packing them into one struct was rejected (b167ceb1 try: HDR over10 row +5% ns/px).
 - Threads only through the wm-sys pool, only when single-thread SIMD misses budget by measurement, min 16384 px per job (f15899e; 027db3a -> 5f336cf).
 - Readability refactors of inner loops: re-time them. Read loop-invariant fields into locals before the loop; do not hide per-element work behind a helper that re-reads them (bbf277e: a progressive JPEG coefficient helper cost 3.5–5 %, so it was folded back inline).
 
