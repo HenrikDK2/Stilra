@@ -417,10 +417,10 @@ name = "wm-calibrate"
 version = "0.1.0"
 dependencies = [
  "shared-config",
+ "shared-wlclient",
  "wayland-client",
  "wayland-protocols",
  "wm-color",
- "wm-sys",
 ]
 
 [[package]]

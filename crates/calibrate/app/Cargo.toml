@@ -10,5 +10,5 @@ workspace = true
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 shared-config = { path = "../../shared/config" }
-wm-sys = { path = "../../wm/sys" }
+shared-wlclient = { path = "../../shared/wlclient" }
 wm-color = { path = "../../wm/color" }
