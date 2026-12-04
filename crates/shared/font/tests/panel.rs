@@ -12,6 +12,7 @@ fn panel_text() {
     let glyph = font.glyph('é').unwrap();
     let mut cache = GlyphCache::new(1);
     let mut masses = Vec::new();
+
     for (weight, advance_units) in [(300, 608.), (400, 639.), (600, 672.), (650, 682.)] {
         let metrics = Layout::new(vec![Face::new(&font, 13., weight, false).unwrap()]).unwrap();
         assert!((metrics.measure("A") * 1000. / 13. - advance_units).abs() <= 0.51);
@@ -21,6 +22,7 @@ fn panel_text() {
         assert!(mask.pixels.iter().any(|&v| v > 0 && v < 255));
         masses.push(mask.pixels.iter().map(|&v| v as u32).sum::<u32>());
     }
+
     assert!(
         masses.windows(2).all(|pair| pair[0] < pair[1]),
         "{masses:?}"
@@ -42,6 +44,7 @@ fn panel_text() {
 fn discovery_from_names_and_paths() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
     let cache = std::env::temp_dir().join(format!("wm-font-index-{}", std::process::id()));
+
     for _ in 0..2 {
         let index = FontIndex::scan(std::slice::from_ref(&root), Some(&cache));
         assert!(index.load("Noto Sans", "Regular").is_some());
@@ -51,6 +54,7 @@ fn discovery_from_names_and_paths() {
                 .is_some()
         );
     }
+
     std::fs::remove_file(cache).unwrap();
 }
 
@@ -68,10 +72,12 @@ fn fallback_across_unicode_maps() {
     let offset = u32::from_be_bytes(cmap_record[8..12].try_into().unwrap()) as usize;
     let cmap = &mut bmp[offset..];
     let count = u16::from_be_bytes([cmap[2], cmap[3]]) as usize;
+
     for index in 0..count {
         let record = 4 + 8 * index;
         let subtable =
             u32::from_be_bytes(cmap[record + 4..record + 8].try_into().unwrap()) as usize;
+
         if cmap[subtable..subtable + 2] == 12u16.to_be_bytes() {
             cmap[record..record + 2].copy_from_slice(&0xffffu16.to_be_bytes());
         }

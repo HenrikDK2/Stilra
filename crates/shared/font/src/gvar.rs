@@ -1,127 +1,145 @@
+mod packed;
+
 use crate::{
     Font, Read,
-    outline::Point,
+    outline::{Axis, Point},
     variation::{fixed, region},
 };
 
-fn byte(data: &mut &[u8]) -> Option<u8> {
-    let (first, rest) = data.split_first()?;
-    *data = rest;
-    Some(*first)
+use packed::{deltas, indices, take, word};
+
+/// Trailing phantom points that carry metrics and have no contour edges.
+const PHANTOM_POINTS: usize = 4;
+
+/// `gvar` flag: glyph data offsets are 32-bit instead of halved 16-bit.
+const LONG_OFFSETS: u16 = 0x0001;
+
+// Tuple variation count flags.
+const SHARED_POINT_NUMBERS: u16 = 0x8000;
+const TUPLE_COUNT_MASK: u16 = 0x0fff;
+
+// Tuple index flags.
+const EMBEDDED_PEAK_TUPLE: u16 = 0x8000;
+const INTERMEDIATE_REGION: u16 = 0x4000;
+const PRIVATE_POINT_NUMBERS: u16 = 0x2000;
+const TUPLE_INDEX_MASK: u16 = 0x0fff;
+
+/// Inclusive point index range of one closed contour.
+struct Contour {
+    start: usize,
+    end: usize,
 }
 
-fn word(data: &mut &[u8]) -> Option<u16> {
-    let value = data.u16(0)?;
-    *data = data.get(2..)?;
-    Some(value)
-}
-
-fn indices(data: &mut &[u8], limit: usize) -> Option<Vec<usize>> {
-    let first = byte(data)?;
-    let count = if first & 128 != 0 {
-        ((first as usize & 127) << 8) | byte(data)? as usize
-    } else {
-        first as usize
-    };
-    let mut out = Vec::with_capacity(count);
-    let mut point_index = 0;
-    while out.len() < count {
-        let control = byte(data)?;
-        let len = (control & 127) as usize + 1;
-        if out.len() + len > count {
-            return None;
-        }
-        for _ in 0..len {
-            point_index += if control & 128 != 0 {
-                word(data)? as usize
-            } else {
-                byte(data)? as usize
-            };
-            if point_index >= limit {
-                return None;
-            }
-            out.push(point_index)
+impl Contour {
+    /// The point after `index`, wrapping from the last point to the first.
+    #[inline]
+    fn next(&self, index: usize) -> usize {
+        if index == self.end {
+            self.start
+        } else {
+            index + 1
         }
     }
-    Some(out)
 }
 
-fn deltas(data: &mut &[u8], count: usize) -> Option<Vec<f32>> {
-    let mut out = Vec::with_capacity(count);
-    while out.len() < count {
-        let control = byte(data)?;
-        let len = (control & 63) as usize + 1;
-        if out.len() + len > count {
-            return None;
-        }
-        for _ in 0..len {
-            out.push(match control >> 6 {
-                2 => 0.,
-                1 => word(data)? as i16 as f32,
-                0 => byte(data)? as i8 as f32,
-                _ => {
-                    let v = data.u32(0)? as i32;
-                    *data = data.get(4..)?;
-                    v as f32
-                }
-            })
-        }
-    }
-    Some(out)
-}
-// Infer missing deltas on each closed contour from adjacent explicitly varied points.
-fn interpolate(points: &[Point], delta: &mut [f32], ends: &[usize], x: bool) {
-    let coord = |i: usize| if x { points[i].x } else { points[i].y };
+/// Infer missing deltas on each closed contour from adjacent explicitly varied points.
+///
+/// Missing deltas are NaN on input.
+fn interpolate(points: &[Point], delta: &mut [f32], ends: &[usize], axis: Axis) {
     let mut start = 0;
+
     for &end in ends {
-        if let Some(first) = (start..=end).find(|&i| delta[i].is_finite()) {
-            let mut previous = first;
-            for step in 1..=end - start + 1 {
-                let next = start + (first - start + step) % (end - start + 1);
-                if !delta[next].is_finite() {
-                    continue;
-                }
-                let (mut a, mut b) = (previous, next);
-                if coord(a) > coord(b) {
-                    std::mem::swap(&mut a, &mut b)
-                }
-                let mut i = previous;
-                loop {
-                    i = if i == end { start } else { i + 1 };
-                    if i == next {
-                        break;
-                    }
-                    delta[i] = if coord(a) == coord(b) && delta[a] != delta[b] {
-                        0.
-                    } else if coord(i) <= coord(a) {
-                        delta[a]
-                    } else if coord(i) >= coord(b) {
-                        delta[b]
-                    } else {
-                        delta[a]
-                            + (coord(i) - coord(a)) / (coord(b) - coord(a)) * (delta[b] - delta[a])
-                    };
-                }
-                previous = next;
-            }
-        }
+        interpolate_contour(points, delta, &Contour { start, end }, axis);
         start = end + 1;
     }
 }
 
+fn interpolate_contour(points: &[Point], delta: &mut [f32], contour: &Contour, axis: Axis) {
+    let start = contour.start;
+    let Some(first) = (start..=contour.end).find(|&index| delta[index].is_finite()) else {
+        return;
+    };
+
+    // Walk once around the contour from the first varied point, filling the
+    // gap before each following varied point.
+    let length = contour.end - start + 1;
+    let mut previous = first;
+
+    for step in 1..=length {
+        let next = start + (first - start + step) % length;
+
+        if !delta[next].is_finite() {
+            continue;
+        }
+
+        interpolate_gap(points, delta, contour, previous, next, axis);
+        previous = next;
+    }
+}
+
+/// Fill the points strictly between the varied points `from` and `to`.
+///
+/// Points outside the two reference coordinates take the nearer delta; points
+/// between them interpolate linearly.
+#[inline]
+fn interpolate_gap(
+    points: &[Point],
+    delta: &mut [f32],
+    contour: &Contour,
+    from: usize,
+    to: usize,
+    axis: Axis,
+) {
+    let coord = |index: usize| axis.coordinate(&points[index]);
+    let (mut low, mut high) = (from, to);
+
+    if coord(low) > coord(high) {
+        std::mem::swap(&mut low, &mut high)
+    }
+
+    let mut index = contour.next(from);
+
+    while index != to {
+        delta[index] = if coord(low) == coord(high) && delta[low] != delta[high] {
+            0.
+        } else if coord(index) <= coord(low) {
+            delta[low]
+        } else if coord(index) >= coord(high) {
+            delta[high]
+        } else {
+            delta[low]
+                + (coord(index) - coord(low)) / (coord(high) - coord(low))
+                    * (delta[high] - delta[low])
+        };
+        index = contour.next(index);
+    }
+}
+
+/// Header of one tuple variation within a glyph's variation data.
+struct TupleHeader<'a> {
+    /// Size of the tuple's serialized point numbers and deltas.
+    data_size: usize,
+    flags: u16,
+    /// Peak coordinates, one F2Dot14 per axis.
+    peak: &'a [u8],
+    /// Start coordinates then end coordinates, when the region is intermediate.
+    intermediate: Option<&'a [u8]>,
+}
+
+/// The glyph's points before variation and the point numbering its tuples share.
+struct GlyphContext<'a> {
+    original: &'a [Point],
+    ends: &'a [usize],
+    /// Shared point numbers; empty means all points.
+    shared: &'a [usize],
+    /// Point count including phantom points.
+    total: usize,
+}
+
 impl Font {
-    #[expect(
-        clippy::too_many_lines,
-        reason = "quality backlog: extract named steps"
-    )]
-    #[expect(
-        clippy::excessive_nesting,
-        reason = "quality backlog: flatten nested branches"
-    )]
-    #[expect(
-        clippy::cognitive_complexity,
-        reason = "quality backlog: simplify branches"
-    )]
+    /// Apply `gvar` deltas for the given coordinates to a glyph's points.
+    ///
+    /// Composite glyphs pass component offsets as points and no contour ends.
     pub(crate) fn vary(
         &self,
         id: u16,
@@ -129,109 +147,185 @@ impl Font {
         points: &mut [Point],
         ends: &[usize],
     ) -> Option<()> {
-        if coords.iter().all(|v| *v == 0.) {
+        if coords.iter().all(|value| *value == 0.) {
             return Some(());
         }
+
         let Some(gvar) = self.table(b"gvar") else {
             return Some(());
         };
+
         let axes = gvar.u16(4)? as usize;
+
         if axes != coords.len() {
             return None;
         }
-        let glyph_offset = |i| {
-            if gvar.u16(14)? & 1 == 0 {
-                Some(gvar.u16(20 + 2 * i)? as usize * 2)
-            } else {
-                Some(gvar.u32(20 + 4 * i)? as usize)
-            }
-        };
-        let glyph_data = gvar
-            .get(gvar.u32(16)? as usize..)?
-            .get(glyph_offset(id as usize)?..glyph_offset(id as usize + 1)?)?;
+
+        let glyph_data = glyph_variation_data(gvar, id)?;
+
         if glyph_data.is_empty() {
             return Some(());
         }
-        let count = glyph_data.u16(0)?;
-        let mut data = glyph_data.offset(2)?;
-        let mut tuple_headers = glyph_data.get(4..)?;
-        // Four trailing phantom points carry metrics and have no contour edges.
-        let total = points.len() + 4;
-        let shared = if count & 0x8000 != 0 {
-            indices(&mut data, total)?
+
+        let tuple_count = glyph_data.u16(0)?;
+        let mut serialized = glyph_data.offset(2)?;
+        let mut headers = glyph_data.get(4..)?;
+        let total = points.len() + PHANTOM_POINTS;
+
+        let shared = if tuple_count & SHARED_POINT_NUMBERS != 0 {
+            indices(&mut serialized, total)?
         } else {
             Vec::new()
         };
+
         let original = points.to_vec();
-        for _ in 0..(count & 0xfff) {
-            let bytes = word(&mut tuple_headers)? as usize;
-            let flags = word(&mut tuple_headers)?;
-            let (mut payload, rest) = data.split_at_checked(bytes)?;
-            data = rest;
-            let peak = if flags & 0x8000 != 0 {
-                let (p, r) = tuple_headers.split_at_checked(2 * axes)?;
-                tuple_headers = r;
-                p
-            } else {
-                gvar.get(gvar.u32(8)? as usize + 2 * axes * (flags & 0xfff) as usize..)?
-            };
-            let intermediate = flags & 0x4000 != 0;
-            let ranges = if intermediate {
-                let (p, r) = tuple_headers.split_at_checked(4 * axes)?;
-                tuple_headers = r;
-                p
-            } else {
-                &[]
-            };
-            let mut gain = 1.;
-            for (i, &v) in coords.iter().enumerate() {
-                let p = fixed(peak, 2 * i)?;
-                gain *= if intermediate {
-                    region(v, fixed(ranges, 2 * i)?, p, fixed(ranges, 2 * (axes + i))?)
-                } else if p == 0. {
-                    1.
-                } else if v * p <= 0. || v.abs() > p.abs() {
-                    0.
-                } else {
-                    v / p
-                };
-            }
+        let context = GlyphContext {
+            original: &original,
+            ends,
+            shared: &shared,
+            total,
+        };
+
+        for _ in 0..(tuple_count & TUPLE_COUNT_MASK) {
+            let header = read_tuple_header(&mut headers, gvar, axes)?;
+            let payload = take(&mut serialized, header.data_size)?;
+            let gain = tuple_scalar(&header, coords)?;
+
             if gain == 0. {
                 continue;
             }
-            let private;
-            let list = if flags & 0x2000 != 0 {
-                private = indices(&mut payload, total)?;
-                &private
-            } else {
-                &shared
-            };
-            let count = if list.is_empty() { total } else { list.len() };
-            for x in [true, false] {
-                let packed = deltas(&mut payload, count)?;
-                let changes = if list.is_empty() {
-                    packed
-                } else {
-                    let mut full = vec![f32::NAN; points.len()];
-                    for (&index, delta_value) in list.iter().zip(packed) {
-                        if let Some(v) = full.get_mut(index) {
-                            *v = delta_value
-                        }
-                    }
-                    interpolate(&original, &mut full, ends, x);
-                    full
-                };
-                for (p, delta_value) in points.iter_mut().zip(changes) {
-                    if delta_value.is_finite() {
-                        if x {
-                            p.x += gain * delta_value
-                        } else {
-                            p.y += gain * delta_value
-                        }
-                    }
-                }
-            }
+
+            apply_tuple(&context, payload, header.flags, gain, points)?;
         }
+
         Some(())
     }
+}
+
+/// The serialized variation data of one glyph.
+fn glyph_variation_data(gvar: &[u8], id: u16) -> Option<&[u8]> {
+    let long_offsets = gvar.u16(14)? & LONG_OFFSETS != 0;
+    let glyph_offset = |index: usize| {
+        if long_offsets {
+            Some(gvar.u32(20 + 4 * index)? as usize)
+        } else {
+            Some(gvar.u16(20 + 2 * index)? as usize * 2)
+        }
+    };
+
+    let start = glyph_offset(id as usize)?;
+    let end = glyph_offset(id as usize + 1)?;
+
+    gvar.get(gvar.u32(16)? as usize..)?.get(start..end)
+}
+
+fn read_tuple_header<'a>(
+    headers: &mut &'a [u8],
+    gvar: &'a [u8],
+    axes: usize,
+) -> Option<TupleHeader<'a>> {
+    let data_size = word(headers)? as usize;
+    let flags = word(headers)?;
+
+    let peak = if flags & EMBEDDED_PEAK_TUPLE != 0 {
+        take(headers, 2 * axes)?
+    } else {
+        let shared_tuples = gvar.u32(8)? as usize;
+        let tuple_index = (flags & TUPLE_INDEX_MASK) as usize;
+        gvar.get(shared_tuples + 2 * axes * tuple_index..)?
+    };
+
+    let intermediate = if flags & INTERMEDIATE_REGION != 0 {
+        Some(take(headers, 4 * axes)?)
+    } else {
+        None
+    };
+
+    Some(TupleHeader {
+        data_size,
+        flags,
+        peak,
+        intermediate,
+    })
+}
+
+/// How strongly a tuple applies at the given coordinates, from 0 to 1.
+fn tuple_scalar(header: &TupleHeader, coords: &[f32]) -> Option<f32> {
+    let axes = coords.len();
+    let mut gain = 1.;
+
+    for (axis, &value) in coords.iter().enumerate() {
+        let peak = fixed(header.peak, 2 * axis)?;
+        gain *= if let Some(ranges) = header.intermediate {
+            let start = fixed(ranges, 2 * axis)?;
+            let end = fixed(ranges, 2 * (axes + axis))?;
+            region(value, start, peak, end)
+        } else if peak == 0. {
+            1.
+        } else if value * peak <= 0. || value.abs() > peak.abs() {
+            0.
+        } else {
+            value / peak
+        };
+    }
+
+    Some(gain)
+}
+
+/// Add one tuple's scaled deltas to `points`, inferring deltas for points
+/// the tuple does not list.
+fn apply_tuple(
+    context: &GlyphContext,
+    mut payload: &[u8],
+    flags: u16,
+    gain: f32,
+    points: &mut [Point],
+) -> Option<()> {
+    let private;
+
+    let list = if flags & PRIVATE_POINT_NUMBERS != 0 {
+        private = indices(&mut payload, context.total)?;
+        &private
+    } else {
+        context.shared
+    };
+
+    let count = if list.is_empty() {
+        context.total
+    } else {
+        list.len()
+    };
+
+    for axis in [Axis::X, Axis::Y] {
+        let packed = deltas(&mut payload, count)?;
+
+        let changes = if list.is_empty() {
+            packed
+        } else {
+            expand_deltas(context, list, packed, axis)
+        };
+
+        for (point, delta) in points.iter_mut().zip(changes) {
+            if delta.is_finite() {
+                *axis.coordinate_mut(point) += gain * delta
+            }
+        }
+    }
+
+    Some(())
+}
+
+/// Spread deltas for listed points over every point, inferring the rest.
+fn expand_deltas(context: &GlyphContext, list: &[usize], packed: Vec<f32>, axis: Axis) -> Vec<f32> {
+    let mut full = vec![f32::NAN; context.original.len()];
+
+    for (&index, delta) in list.iter().zip(packed) {
+        if let Some(slot) = full.get_mut(index) {
+            *slot = delta
+        }
+    }
+
+    interpolate(context.original, &mut full, context.ends, axis);
+
+    full
 }
