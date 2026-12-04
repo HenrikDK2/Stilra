@@ -69,3 +69,5 @@ scripts/check-attribution.py
 scripts/check-docs.py
 crates/shared/keymap/generate.py
 scripts/screencopy_flow.py
+scripts/share_flow.py
+scripts/share_portal.py

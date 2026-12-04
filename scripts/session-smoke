@@ -76,6 +76,16 @@ from dmabuf_flow import (
     dmabuf_fence,
 )
 from calibrate_flow import calibrate
+from share_flow import (
+    share_actions,
+    share_launch,
+    share_pacing,
+    share_pool,
+    share_region,
+    share_sources,
+    share_switch,
+    share_thumbnail,
+)
 from output_color_flow import (
     hdr_blur,
     hdr_surfaces,
@@ -141,6 +151,14 @@ if __name__ == "__main__":
             panel_arrangement,
             popup,
             reopen,
+            share_actions,
+            share_launch,
+            share_pacing,
+            share_pool,
+            share_region,
+            share_sources,
+            share_switch,
+            share_thumbnail,
             signals,
             subsurface,
             terminals,
