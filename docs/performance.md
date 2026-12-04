@@ -43,7 +43,7 @@ Read before designing or optimizing anything on a hot path: input, protocol disp
 - Bound every cache; report retained bytes (33b57b7 31.5 -> 4.0 MB).
 - Free large data when its last consumer is done (44933b5 PSS 29 -> 0.8 MiB).
 - Prepare large data just before it is needed; no preloading (a5e8134 PSS 57 -> 1 MiB).
-- When output preserves part of an input exactly, retain only the missing regions until reconstruction is needed (2f6a01a and e5da5db reduced one-client PSS from 86.6 to 30.5 MiB at 5120x1440).
+- When output preserves input pixels exactly, retain only the missing regions and reclaim the shadow after exposure (3ddfb00: photo wallpaper and terminal at 5120x1440, 114.8 -> 58.7 MiB PSS).
 - Store uniform data compactly; no eager full-size buffers (a662585 PSS 73 -> 47 MiB).
 - Size tables by measured bytes and cache fit (d0ef9dd dropped 64 MiB cube; 3cb3c97 172 -> 30 KB).
 
