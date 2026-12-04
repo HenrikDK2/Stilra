@@ -81,6 +81,7 @@ impl Playlist {
             Some(root) => vec![root.clone()],
             None => Vec::new(),
         };
+
         files.sort();
 
         Self {

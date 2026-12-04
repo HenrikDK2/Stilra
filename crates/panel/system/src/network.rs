@@ -58,9 +58,11 @@ impl<'a> Network<'a> {
         let Value::Array(_, ssid) = props.get("Ssid")? else {
             return None;
         };
+
         let Value::Byte(strength) = props.get("Strength")? else {
             return None;
         };
+
         Some(AccessPoint {
             path,
             ssid,
@@ -121,6 +123,7 @@ impl System {
         let ethernet_connected = wired
             .next()
             .map(|first| first || wired.any(|connected| connected));
+
         Some(Network {
             wifi_enabled: props.flag("WirelessEnabled")?,
             ethernet_connected,
@@ -147,6 +150,7 @@ impl System {
             "RequestScan",
             vec![Value::dict_sv([])],
         );
+
         self.send(Change::Network, msg, Pending::Command)
     }
 
@@ -169,6 +173,7 @@ impl System {
             let Type::Array(entry) = settings else {
                 unreachable!()
             };
+
             ("AddAndActivateConnection", Value::Array(*entry, vec![]))
         } else {
             return Err(io::Error::other(
@@ -186,6 +191,7 @@ impl System {
                 Value::Path(access_point.into()),
             ],
         );
+
         self.send(Change::Network, msg, Pending::Command)
     }
 
@@ -208,6 +214,7 @@ impl System {
             )
         };
         let msg = Message::call(self.owner(Change::Network)?, ROOT, NM, member, body);
+
         self.send(Change::Network, msg, Pending::Command)
     }
 }

@@ -70,6 +70,7 @@ impl Dispatch<xdg_toplevel::XdgToplevel, ()> for State {
                 if width > 0 {
                     state.size.0 = width as usize;
                 }
+
                 if height > 0 {
                     state.size.1 = height as usize;
                 }

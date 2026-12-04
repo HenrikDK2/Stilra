@@ -120,6 +120,7 @@ impl Clock {
         let Ok(zone) = env::var("TZ") else {
             return "/etc/localtime".into();
         };
+
         let zone = zone.trim_start_matches(':');
         let dir = env::var_os("TZDIR").unwrap_or_else(|| "/usr/share/zoneinfo".into());
         let zone_file = if zone.is_empty() { "UTC" } else { zone };
@@ -195,6 +196,7 @@ impl Clock {
         {
             offset = rule.offset(unix_seconds);
         }
+
         let seconds = unix_seconds.saturating_add(i64::from(offset));
 
         LocalTime {

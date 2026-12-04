@@ -125,10 +125,12 @@ impl System {
             clock: clock::Clock::load().unwrap_or_else(|_| clock::Clock::utc()),
             last_error: None,
         };
+
         for service in SERVICES {
             let Some(bus) = system.bus.as_mut() else {
                 break;
             };
+
             let name = service.name();
 
             bus.add_match(&format!(
@@ -141,6 +143,7 @@ impl System {
 
             system.send(service, lookup, Pending::Owner)?;
         }
+
         Ok(system)
     }
 
@@ -166,12 +169,14 @@ impl System {
                 writable: false,
                 priority: true,
             });
+
         bus.chain(hardware)
     }
 
     pub fn dispatch(&mut self, ready_fd: RawFd) -> Vec<Change> {
         let mut changes = Vec::new();
         self.dispatch_into(ready_fd, &mut changes);
+
         changes
     }
 
@@ -213,8 +218,10 @@ impl System {
                         changes.push(change);
                     }
                 }
+
                 Ok(())
             });
+
         if let Err(error) = result {
             self.disconnect(error, changes);
         }
@@ -248,6 +255,7 @@ impl System {
 
     fn owner(&self, service: Change) -> io::Result<&str> {
         let owner = &self.services[service as usize].owner;
+
         if owner.is_empty() {
             Err(unavailable())
         } else {
@@ -258,6 +266,7 @@ impl System {
     fn send(&mut self, service: Change, msg: Message, pending: Pending) -> io::Result<()> {
         let serial = self.bus.as_mut().ok_or_else(unavailable)?.send(msg)?;
         self.pending.insert(serial, (service, pending));
+
         Ok(())
     }
 

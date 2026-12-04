@@ -90,6 +90,7 @@ impl Notifications {
         let item = self.history.iter_mut().find(|n| n.id == id && n.open)?;
         item.deadline = None;
         item.open = false;
+
         Some(signal(
             item,
             "NotificationClosed",
@@ -121,6 +122,7 @@ impl Notifications {
         {
             messages.push(closed);
         }
+
         messages
     }
 
@@ -304,6 +306,7 @@ fn parse_actions(values: &[Value]) -> Vec<Action> {
 fn signal(item: &Notification, member: &str, arg: Value) -> Message {
     let mut msg = Message::signal(PATH, NAME, member, vec![Value::U32(item.id), arg]);
     msg.destination = Some(item.owner.clone());
+
     msg
 }
 

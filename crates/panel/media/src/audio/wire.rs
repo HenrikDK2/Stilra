@@ -43,12 +43,14 @@ pub(super) fn number(out: &mut Vec<u8>, value: u32) {
 pub(super) fn string(out: &mut Vec<u8>, value: &str) {
     out.push(TAG_STRING);
     out.extend(value.bytes());
+
     out.push(0)
 }
 
 pub(super) fn blob(out: &mut Vec<u8>, value: &[u8]) {
     out.push(TAG_BLOB);
     out.extend((value.len() as u32).to_be_bytes());
+
     out.extend(value)
 }
 
@@ -58,6 +60,7 @@ impl<'a> Fields<'a> {
     fn take(&mut self, length: usize) -> io::Result<&'a [u8]> {
         let (item, rest) = self.0.split_at_checked(length).ok_or_else(invalid)?;
         self.0 = rest;
+
         Ok(item)
     }
 
@@ -70,6 +73,7 @@ impl<'a> Fields<'a> {
         if self.byte()? != expected {
             return Err(invalid());
         }
+
         Ok(())
     }
 
@@ -99,6 +103,7 @@ impl<'a> Fields<'a> {
     pub fn fixed(&mut self, expected: u8, len: usize) -> io::Result<()> {
         self.tag(expected)?;
         self.take(len)?;
+
         Ok(())
     }
 
@@ -106,15 +111,18 @@ impl<'a> Fields<'a> {
         self.tag(TAG_CHANNEL_MAP)?;
         let count = self.byte()?;
         self.take(count.into())?;
+
         Ok(())
     }
 
     pub fn volume(&mut self) -> io::Result<Vec<u32>> {
         self.tag(TAG_VOLUME)?;
         let count = self.byte()?;
+
         if !(1..=MAX_VOLUME_CHANNELS).contains(&count) {
             return Err(invalid());
         }
+
         (0..count).map(|_| self.raw()).collect()
     }
 
@@ -130,13 +138,17 @@ impl<'a> Fields<'a> {
     pub fn app_name(&mut self) -> io::Result<Option<String>> {
         self.tag(TAG_PROPLIST)?;
         let mut app = None;
+
         while let Some(key) = self.text()? {
             let size = self.num()?;
             self.tag(TAG_BLOB)?;
+
             if self.raw()? != size {
                 return Err(invalid());
             }
+
             let data = self.take(size as usize)?;
+
             if key == super::APPLICATION_NAME_KEY
                 && let Some(text) = data
                     .strip_suffix(&[0])
@@ -145,6 +157,7 @@ impl<'a> Fields<'a> {
                 app = Some(text.into())
             }
         }
+
         Ok(app)
     }
 }
@@ -183,6 +196,7 @@ impl Wire {
         number(&mut self.output, tag);
         self.output.extend(args);
         self.flush()?;
+
         Ok(tag)
     }
 
@@ -198,6 +212,7 @@ impl Wire {
                 Err(e) => return Err(e),
             }
         }
+
         Ok(())
     }
 
@@ -206,6 +221,7 @@ impl Wire {
         self.flush()?;
         let mut packets = vec![];
         let mut buf = [0; READ_CHUNK_LEN];
+
         loop {
             match self.socket.read(&mut buf) {
                 Ok(0) if !packets.is_empty() => break,
@@ -215,7 +231,9 @@ impl Wire {
                 Err(e) if e.kind() == ErrorKind::Interrupted => continue,
                 Err(e) => return Err(e),
             }
+
             let mut used = 0;
+
             while self.input.len() - used >= FRAME_HEADER_LEN {
                 let frame = &self.input[used..];
                 let payload_len = u32::from_be_bytes(frame[..4].try_into().unwrap()) as usize;
@@ -235,8 +253,10 @@ impl Wire {
                 packets.push(frame[FRAME_HEADER_LEN..frame_len].to_vec());
                 used += frame_len;
             }
+
             self.input.drain(..used);
         }
+
         Ok(packets)
     }
 }

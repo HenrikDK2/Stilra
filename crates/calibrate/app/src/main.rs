@@ -143,6 +143,7 @@ impl State {
         let Some(slot_index) = self.free_slot(queue)? else {
             return Ok(());
         };
+
         let (width, height) = self.size;
 
         self.pixels.resize(width * height, 0);
@@ -199,14 +200,18 @@ fn run() -> Result<()> {
         values: INITIAL_VALUES,
         color,
     };
+
     loop {
         queue.blocking_dispatch(&mut state)?;
+
         if let Some(save) = state.done {
             if save {
                 options.finish(state.values)?;
             }
+
             return Ok(());
         }
+
         state.draw(&queue_handle)?;
     }
 }

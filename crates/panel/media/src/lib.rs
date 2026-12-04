@@ -80,6 +80,7 @@ impl Media {
             Some((bus, name_request))
         });
         let (bus, name_request) = session.unzip();
+
         Self {
             bus,
             name_request,
@@ -236,6 +237,7 @@ impl Media {
                 .ok_or(io::ErrorKind::NotConnected)?
                 .send(message)?;
         }
+
         Ok(())
     }
 

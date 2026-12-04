@@ -10,13 +10,16 @@ pub(crate) fn entries(value: Value) -> impl Iterator<Item = (String, Value)> {
         Value::Array(_, values) => values,
         _ => Vec::new(),
     };
+
     values.into_iter().filter_map(|entry| {
         let Value::Entry(key, value) = entry else {
             return None;
         };
+
         let (Value::Path(key) | Value::String(key)) = *key else {
             return None;
         };
+
         Some((key, *value))
     })
 }
@@ -42,6 +45,7 @@ impl Objects {
 
     pub fn added(&mut self, path: String, interfaces: Value) {
         let object = self.0.entry(path).or_default();
+
         for (interface, values) in entries(interfaces) {
             let mut properties = Properties::default();
 

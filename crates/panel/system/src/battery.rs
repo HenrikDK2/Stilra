@@ -28,16 +28,20 @@ pub struct Battery {
 impl System {
     pub fn battery(&self) -> Option<Battery> {
         let props = self.objects(Change::Battery).get(DISPLAY, DEVICE)?;
+
         if props.flag("IsPresent") == Some(false) {
             return None;
         }
+
         let Value::Double(percent) = props.get("Percentage")? else {
             return None;
         };
+
         let positive_seconds = |key| match props.get(key) {
             Some(Value::I64(seconds)) if *seconds > 0 => Some(*seconds),
             _ => None,
         };
+
         let state = props.number("State");
         let warning_level = props.number("WarningLevel");
 

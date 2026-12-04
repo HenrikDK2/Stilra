@@ -183,7 +183,9 @@ pub fn paint(
         width,
         height,
     };
+
     let scale = (width / 260).min(height / 130).clamp(1, 5);
+
     let ink = if pq {
         signal(values[0] as f32, PAPER_WHITE_REFERENCE_NITS, true)
     } else {
@@ -204,6 +206,7 @@ pub fn paint(
             Step::Peak => peak_patch(index, pattern_width, values),
             Step::BlackLevel => black_level_patch(index, pattern_width, values),
         };
+
         let gray = signal(patch.nits, patch.white_nits, pq);
 
         canvas.rect(

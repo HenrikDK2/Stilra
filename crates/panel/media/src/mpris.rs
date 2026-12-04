@@ -92,13 +92,16 @@ impl Players {
 
     pub(crate) fn command(&self, bus: &mut Connection, command: Transport) -> io::Result<()> {
         let player = self.active().ok_or(io::ErrorKind::NotConnected)?;
+
         let member = match command {
             Transport::PlayPause => "PlayPause",
             Transport::Next => "Next",
             Transport::Previous => "Previous",
         };
+
         let call = Message::call(&player.owner, PATH, INTERFACE, member, vec![]);
         bus.send(call)?;
+
         Ok(())
     }
 
@@ -125,7 +128,9 @@ impl Players {
             name: name.into(),
             owner: owner.into(),
         };
+
         self.pending.insert(serial, request);
+
         Ok(())
     }
 
@@ -140,6 +145,7 @@ impl Players {
             self.players.insert(name.into(), player);
             self.refresh(bus, name, owner)?;
         }
+
         Ok(())
     }
 
@@ -198,6 +204,7 @@ impl Players {
             {
                 return Ok(self.apply_snapshot(name, owner, props));
             }
+
             _ => {}
         }
 

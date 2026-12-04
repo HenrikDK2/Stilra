@@ -28,6 +28,7 @@ impl System {
     pub fn bluetooth(&self) -> Option<Bluetooth<'_>> {
         let objects = self.objects(Change::Bluetooth);
         let (adapter, props) = objects.all(ADAPTER).next()?;
+
         Some(Bluetooth {
             adapter,
             powered: props.flag("Powered")?,
@@ -39,6 +40,7 @@ impl System {
         let state = self.bluetooth().ok_or_else(crate::unavailable)?;
         let path = state.adapter.to_owned();
         let powered = !state.powered;
+
         self.set_bool(Change::Bluetooth, &path, ADAPTER, "Powered", powered)
     }
 }

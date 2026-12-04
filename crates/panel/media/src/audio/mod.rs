@@ -127,6 +127,7 @@ impl Client {
     fn request(&mut self, cmd: u32, args: &[u8]) -> io::Result<()> {
         let tag = self.wire.send(cmd, args)?;
         self.pending.insert(tag, cmd);
+
         Ok(())
     }
 

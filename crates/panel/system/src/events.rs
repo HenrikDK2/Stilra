@@ -36,16 +36,20 @@ impl System {
             owner,
             objects: Default::default(),
         };
+
         if service == Change::Network {
             self.profiles = Default::default();
         }
+
         if service == Change::Brightness {
             self.session_path = None;
             self.backlight = None;
         }
+
         if self.owner(service).is_err() {
             return Ok(());
         }
+
         match service {
             Change::Network | Change::Bluetooth => {
                 let path = if service == Change::Network {
@@ -92,14 +96,17 @@ impl System {
     /// Record a new object, and fetch the settings of new network profiles.
     fn added(&mut self, service: Change, path: String, interfaces: Value) -> io::Result<()> {
         let objects = &mut self.services[service as usize].objects;
+
         if service == Change::Network {
             objects.added(path.clone(), interfaces);
+
             if objects.get(&path, network::PROFILE).is_some() {
                 self.profile(path)?;
             }
         } else {
             objects.added(path, interfaces);
         }
+
         Ok(())
     }
 
@@ -126,6 +133,7 @@ impl System {
         let Some(serial) = msg.reply_serial else {
             return Ok(None);
         };
+
         let Some((service, pending)) = self.pending.get(&serial) else {
             return Ok(None);
         };
@@ -140,6 +148,7 @@ impl System {
             if !matches!(pending, Pending::Owner) {
                 self.last_error = msg.error_name;
             }
+
             return Ok(Some(service));
         }
 
@@ -150,6 +159,7 @@ impl System {
         }
 
         self.apply_reply(service, pending, value)?;
+
         Ok(Some(service))
     }
 
@@ -210,6 +220,7 @@ impl System {
         let Some(path) = msg.path else {
             return Ok(None);
         };
+
         let Some(service) = SERVICES
             .into_iter()
             .find(|&candidate| self.owner(candidate).ok() == Some(sender))

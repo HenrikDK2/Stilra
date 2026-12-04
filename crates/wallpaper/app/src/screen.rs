@@ -182,6 +182,7 @@ impl Screen {
         let Some(slot_index) = self.free_slot(width, height, id, shm, queue)? else {
             return Ok(());
         };
+
         let surface = self.surface.clone().unwrap();
         let settings = self.settings.as_ref().unwrap();
         let (effect, duration, interval) = (settings.effect, settings.duration, settings.interval);
@@ -192,6 +193,7 @@ impl Screen {
             Some(_) if effect != Effect::None => now - self.started.unwrap_or(now),
             _ => duration,
         };
+
         let progress = Progress::new(elapsed, duration, width);
 
         if let Some(old) = old_pixels
@@ -210,6 +212,7 @@ impl Screen {
             previous_edge: self.started.map_or(0, |_| self.edge),
             flat_rows: self.flat_rows,
         };
+
         let slot = &mut self.slots[slot_index];
         let damage = paint::draw(slot, &frame);
 

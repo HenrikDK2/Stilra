@@ -191,6 +191,7 @@ impl Rule {
         let year = date(standard_local.div_euclid(SECONDS_PER_DAY)).year;
         let start = self.start.instant(year, self.standard);
         let end = self.end.instant(year, self.summer);
+
         // Southern hemisphere rules start in one year and end in the next.
         let in_summer = if start < end {
             (start..end).contains(&time)

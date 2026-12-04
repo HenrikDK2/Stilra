@@ -60,6 +60,7 @@ impl Backlight {
         };
 
         light.refresh().ok()?;
+
         Some(light)
     }
 
@@ -78,6 +79,7 @@ impl Backlight {
             .map_err(io::Error::other)?
             .min(self.maximum);
         self.percent = (u64::from(value) * 100).div_ceil(u64::from(self.maximum)) as u8;
+
         Ok(())
     }
 }
@@ -97,6 +99,7 @@ impl System {
         if external {
             return Brightness::Unsupported;
         }
+
         match (&self.backlight, &self.session_path) {
             (Some(light), Some(_)) => Brightness::Percent(light.percent),
             _ => Brightness::Unavailable,
@@ -123,6 +126,7 @@ impl System {
                 Value::U32(raw),
             ],
         );
+
         self.send(Change::Brightness, msg, Pending::SetBrightness)
     }
 }

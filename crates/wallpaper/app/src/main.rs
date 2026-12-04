@@ -250,6 +250,7 @@ fn run(options: Options) -> Result<()> {
         screens: BTreeMap::new(),
         jobs,
     };
+
     queue.roundtrip(&mut state)?;
 
     if state.compositor.is_none() || state.shell.is_none() || state.shm.is_none() {
@@ -283,6 +284,7 @@ fn run(options: Options) -> Result<()> {
         let Some(guard) = queue.prepare_read() else {
             continue;
         };
+
         let token = poll.wait()?;
 
         if token == TOKEN_WAYLAND {
