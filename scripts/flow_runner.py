@@ -11,6 +11,7 @@ import traceback
 BUDGETS = {
     "wallpaper-slideshow-*": 2.5,  # pending wallpaper-opt
     "wallpaper-formats": 1.0,  # pending wallpaper-opt
+    "picker-*": 1.5,  # pending picker-opt: wm, wm-portal and dbus-daemon start per flow
 }
 
 

@@ -5,6 +5,7 @@ the overlay's own wl_buffer release events are the only synchronization.
 """
 
 import os
+import re
 import subprocess as sp
 import tempfile
 import zlib
@@ -12,7 +13,7 @@ from contextlib import contextmanager
 from pathlib import Path
 import struct
 
-from flow_session import BIN, line, session
+from flow_session import BIN, HELPER, line, session
 from session_io import dump_frame
 
 SIZE = (1280, 1024)
@@ -66,6 +67,14 @@ def picker_session(config=None, env=None):
 def released(s):
     """Block until wm consumed the overlay's latest buffer."""
     line(s.wm.stderr, rb"<- wl_buffer@\d+\.release")
+
+
+def first_release_of_new_buffer(s):
+    """Block until wm consumed the next buffer the portal creates (a new overlay's first paint)."""
+    created = line(s.wm.stderr, rb"-> wl_shm_pool@\d+\.create_buffer\(wl_buffer@(\d+)")
+    buffer = re.search(rb"create_buffer\(wl_buffer@(\d+)", created).group(1)
+
+    line(s.wm.stderr, rb"<- wl_buffer@" + buffer + rb"\.release")
 
 
 def frame(s, name=None):
@@ -153,5 +162,49 @@ def picker_windows():
         assert pixel(frame(s, "windows-selected"), *CARD_RING) == ACCENT
 
         s.send("Escape")
+        line(s.wm.stderr, rb"<- zwlr_layer_surface_v1@\d+\.destroy")
+        s.finish()
+
+
+def pointer(s, *commands):
+    """Virtual pointer commands in output coordinates."""
+    environment = {**s.env, "WM_BENCH_SIZE": f"{SIZE[0]}x{SIZE[1]}"}
+
+    script = "".join(f"{command}\n" for command in commands).encode()
+
+    sp.run(
+        [BIN / "wm-bench", "pointer"],
+        input=script,
+        env=environment,
+        stdout=sp.DEVNULL,
+        check=True,
+    )
+
+
+def picker_region():
+    """Region tab, Enter draws: the overlay scrims outside the dragged rectangle."""
+    with picker_session() as s:
+        before = frame(s)
+        open_picker(s)
+        s.send("ctrl+3")
+        released(s)
+        s.send("Return")
+        line(s.wm.stderr, rb"<- zwlr_layer_surface_v1@\d+\.destroy")
+        first_release_of_new_buffer(s)
+
+        pointer(s, "move 100 100", "button left down", "move 400 300", "button left up")
+        line(s.wm.stderr, rb"<- wl_pointer@\d+\.button, \(\d+, \d+, 272, 0\)")
+
+        # Coalesced repaints follow each other; each release is one more frame.
+        drawn = frame(s)
+
+        while pixel(drawn, 250, 200) != pixel(before, 250, 200):
+            released(s)
+            drawn = frame(s, "region")
+
+        # Inside the rectangle stays undimmed; outside carries the scrim.
+        assert pixel(drawn, 700, 700) != pixel(before, 700, 700)
+
+        s.send("Return")
         line(s.wm.stderr, rb"<- zwlr_layer_surface_v1@\d+\.destroy")
         s.finish()

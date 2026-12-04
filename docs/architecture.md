@@ -28,6 +28,8 @@ crates/<component>/<part>/   package `<component>-<part>`; main binary is `<comp
   calibrate/app/      bin `wm-calibrate`: fullscreen output calibration client
     src/step.rs      calibration step order, value ranges and increments
   portal/app/         bin `wm-portal`: xdg-desktop-portal backend (ScreenCast, Screenshot), grants; PipeWire I/O and picker planned; decision 0004
+    src/picker.rs      picker seam (`Picker` trait, test hook); picker/ holds the UI: host*.rs lifecycle, events, paint, outcome; session.rs and input.rs Wayland state; feed.rs, thumbs.rs wm_share_v1 data and live thumbnails; model, layout, hit, keys, pointer, paint*.rs the dialog; consent.rs, region_ui.rs the other overlays
+    src/picker/ui/     generic GUI parts without portal state, for extraction into a shared UI crate: theme, text, brush, painter, widgets, dialog, grid, region tool, input
   portal/data/        portal registration files (`wm.portal`, `wm-portals.conf`, D-Bus service, NixOS snippet)
   panel/app/          bin `panel`: layer-shell panel; desktop.rs tracks Wayland snapshots, services.rs dispatches service fds; blur.rs sets the glass blur region
                       popup.rs owns layer-parented detail surfaces; popup/events.rs dispatches their protocol
@@ -84,7 +86,7 @@ Every file under `docs/` must stay linked from here or `AGENTS.md`; `just lint` 
 ## Dependencies
 
 - `wm` -> `wm-core`, `wm-sys`, `wm-color`, `wm-display`, `wm-x11`; `wm-bench` -> `wm-sys`, `wm-x11`. Libraries depend on nothing.
-- `wm-portal` -> `wm-sys`, `shared-dbus`; planned: `shared-pipewire`, `shared-raster`, `shared-font`. `shared-pipewire` depends on nothing and forbids unsafe.
+- `wm-portal` -> `wm-sys`, `shared-dbus`, `shared-raster`, `shared-font`, `shared-keymap`; planned: `shared-pipewire`. `shared-pipewire` depends on nothing and forbids unsafe.
 - `shared-svg` -> `shared-raster`; `shared-icons` -> `shared-image`, `shared-svg`, `shared-raster`, `shared-os`; `panel` -> `shared-icons` (themes are installed at runtime, never vendored).
 - `files` -> `files-core`, `files-ops`, `shared-config`, `shared-keymap`, `shared-raster`, `shared-font`, `shared-image`, `shared-dbus`, `wm-sys`; `files-ops` -> `files-core`, `shared-image`, `wm-sys`; `files-core` depends on nothing. Archives through the external `bsdtar` program. `panel` -> `shared-config` once it exists.
 - `shared-os` depends on nothing. Users: `wm-calibrate`, `wallpaper`, `panel-media`, `shared-font`, `wm-x11` (dev).

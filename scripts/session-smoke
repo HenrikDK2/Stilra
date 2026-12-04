@@ -126,6 +126,7 @@ from share_flow import (
 )
 from picker_flow import (
     picker_open_close,
+    picker_region,
     picker_windows,
 )
 from output_color_flow import (
@@ -194,6 +195,7 @@ if __name__ == "__main__":
             hdr_surfaces,
             output_color,
             picker_open_close,
+            picker_region,
             picker_windows,
             pixel_panic,
             pixel_pool,
