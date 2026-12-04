@@ -1,0 +1,71 @@
+# Architecture
+
+`wm`: Wayland compositor on `wayland-*` crates only (`decisions/0001-dependency-policy.md`).
+
+## Map
+
+```
+crates/<component>/<part>/   package `<component>-<part>`; main binary is `<component>`
+  wm/                everything belonging to the window manager
+    compositor/      bin `wm`: compositor process (I/O, protocols, wiring)
+    core/            lib `wm-core`: pure WM model (no I/O, no deps, no unsafe)
+    sys/             lib `wm-sys`: syscall wrappers; only crate with unsafe
+    color/           lib `wm-color`: pure color model and transforms (HDR/SDR)
+    display/         lib `wm-display`: pure EDID/DisplayID parsing, output capabilities
+    bench/           bin `wm-bench`: key injection, latency/resource measurement
+scripts/             entry points behind `just` recipes
+docs/
+  architecture.md    structure, extension rules
+  phase1.md          behavior, keybindings, performance rules, trace contract
+  roadmap.md         later phases: hardware/VRR, XWayland/global keys, HDR
+  decisions/         numbered architectural decisions
+  research/          evidence behind decisions
+  benchmarks/        recorded baselines, one per run
+```
+
+## Dependencies
+
+- `wm` -> `wm-core`, `wm-sys`, `wm-color`, `wm-display`; `wm-bench` -> `wm-sys`. Libraries depend on nothing.
+- Tools and components talk to `wm` over protocols, never by linking it.
+
+## `wm/compositor/src`
+
+One concern per file, named after what it handles.
+
+```
+main.rs        args, startup
+state.rs       the state struct shared by handlers
+backend/       one file per backend
+handlers/      one file per protocol
+input.rs       key -> wm-core action (latency-critical)
+render.rs      composition, damage (latency-critical)
+spawn.rs       launch and reap children
+trace.rs       preallocated event recording
+us.xkb         embedded US keymap
+```
+
+## `wm/core/src`
+
+```
+action.rs      everything a binding can trigger
+keymap.rs      default bindings: (modifiers, key) -> action
+layout.rs      layout definitions, parsing, window rectangles
+focus.rs       per-workspace focus, directional swaps, fullscreen
+```
+
+## Where a feature goes
+
+| Feature | Location |
+| --- | --- |
+| Shortcut or command | variant in `wm/core` `action.rs`, entry in `keymap.rs`, match arm in `wm/compositor` `input.rs` |
+| Layout or focus behavior | module in `wm/core` |
+| Protocol | one file in `wm/compositor/src/handlers/` |
+| Backend (e.g. DRM/KMS) | one file in `wm/compositor/src/backend/` |
+| Desktop component (panel, launcher, daemon) | new group `crates/<name>/`, own process |
+| Syscall or kernel interface | safe wrapper in `wm/sys` |
+| Code shared across components | `crates/shared/<part>/` |
+| Test | interaction flow against headless `wm` |
+| Measurement | `wm/bench`, via `just bench` |
+| Architectural change | record in `docs/decisions/`, with measurements |
+
+No empty placeholder directories.
