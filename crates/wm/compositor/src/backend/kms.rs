@@ -98,6 +98,7 @@ struct CursorPlane<'a> {
     y: drm::ScalarProperty<'a>,
 }
 struct KeyboardPointer {
+    is_keyboard: bool,
     device: evdev::Device,
     pressed: [bool; 280],
     dropped: bool,
@@ -248,6 +249,7 @@ impl<'a> Session<'a> {
             self.poll.watch(d.as_fd(), 16 + self.inputs.len() as u64)?;
             keyboard |= is_keyboard;
             self.inputs.push(Some(KeyboardPointer {
+                is_keyboard,
                 device: d,
                 pressed,
                 dropped: false,
@@ -352,6 +354,15 @@ impl<'a> Session<'a> {
                     eprintln!("input disconnected: {result:?}");
                     self.release_pressed(slot, s);
                     self.inputs[slot] = None;
+                    if !self
+                        .inputs
+                        .iter()
+                        .flatten()
+                        .any(|device| device.is_keyboard)
+                    {
+                        eprintln!("last keyboard disconnected; ending KMS session");
+                        s.exit = true;
+                    }
                     return Ok(());
                 }
             };
