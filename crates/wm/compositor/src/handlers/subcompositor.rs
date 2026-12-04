@@ -100,13 +100,12 @@ impl State {
         if let Some(s) = self.surface_mut(obj)
             && let Some(sub) = s.sub.as_mut()
         {
-            if let Some(buffer) = s.pending.take() {
-                if let Some(Some(old)) = sub.buffer.replace(buffer.clone())
-                    && Some(&old) != buffer.as_ref()
-                    && old.is_alive()
-                {
-                    old.release()
-                }
+            if let Some(buffer) = s.pending.take()
+                && let Some(Some(old)) = sub.buffer.replace(buffer.clone())
+                && Some(&old) != buffer.as_ref()
+                && old.is_alive()
+            {
+                old.release()
             }
             for r in s.damage.iter() {
                 sub.damage.add(r)
