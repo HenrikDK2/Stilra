@@ -1,16 +1,20 @@
 use super::*;
 
 impl State {
-    pub fn commit_now(&mut self, obj: &WlSurface) {
-        let bounds = self.bounds();
-        let popup_rect = self
-            .surfaces
-            .iter()
-            .find(|s| s.obj == *obj && s.popup.is_some())
-            .and_then(|s| self.popup_rect(s.id));
-        let Some(index) = self.surfaces.iter().position(|s| s.obj == *obj) else {
-            return;
+    pub fn commit_now(&mut self, obj: &WlSurface, callbacks: Option<usize>) -> bool {
+        let Some(i) = self.surfaces.iter().position(|s| s.obj == *obj) else {
+            return false;
         };
+        if self.defer_dma(i, callbacks) {
+            return false;
+        }
+        self.apply_commit(i);
+        true
+    }
+    pub(crate) fn apply_commit(&mut self, index: usize) {
+        let bounds = self.bounds();
+        let s = &self.surfaces[index];
+        let popup_rect = s.popup.as_ref().and_then(|_| self.popup_rect(s.id));
         let direct = self.commit_frame_image(index);
         let s = &mut self.surfaces[index];
         crate::render::hdr_surface::begin(s);
@@ -53,15 +57,25 @@ impl State {
         }
         if let Some(buffer) = s.pending.take() {
             s.has_committed_buffer = buffer.is_some();
+            let next = buffer
+                .as_ref()
+                .filter(|b| b.data::<crate::handlers::linux_dmabuf::Image>().is_some())
+                .cloned();
+            if s.dma.current != next {
+                self.dma_release
+                    .retire(std::mem::replace(&mut s.dma.current, next));
+            }
             match buffer {
                 Some(buf) => {
-                    if let Some(b) = buf.data::<Buffer>()
-                        && (s.top.is_some()
-                            || s.xclient.is_some()
-                            || s.layer.is_some()
-                            || s.sub.is_some()
-                            || s.popup.is_some())
-                    {
+                    let role = s.top.is_some()
+                        || s.xclient.is_some()
+                        || s.layer.is_some()
+                        || s.sub.is_some()
+                        || s.popup.is_some();
+                    let dma = role && buf.data::<crate::handlers::linux_dmabuf::Image>().is_some();
+                    let imported = dma && self.import_dma(index, &buf);
+                    let s = &mut self.surfaces[index];
+                    if let Some(b) = buf.data::<Buffer>().filter(|_| role) {
                         let w = b.w.min(self.w);
                         let h = b.h.min(self.h);
                         let new_image = !s.mapped
@@ -94,7 +108,7 @@ impl State {
                             if let Some(image) = direct {
                                 if !b.import(image, r, &mut self.frame, self.w, &mut s.pixels) {
                                     self.dirty.add(image.visible);
-                                    obj.post_error(0u32, "unreadable shm buffer");
+                                    s.obj.post_error(0u32, "unreadable shm buffer");
                                     return;
                                 }
                                 continue;
@@ -107,10 +121,13 @@ impl State {
                                 &mut s.solid_rows,
                                 &mut self.row_scratch,
                             ) {
-                                obj.post_error(0u32, "unreadable shm buffer");
+                                s.obj.post_error(0u32, "unreadable shm buffer");
                                 return;
                             }
                         }
+                    }
+                    if imported || (role && buf.data::<Buffer>().is_some()) {
+                        let (w, h) = (s.image_w, s.image_h);
                         if s.prefer_size && s.resize_serial.is_none() && self.model.floating(s.id) {
                             if let Some(r) = self.model.rect(s.id) {
                                 let rect =
@@ -146,7 +163,9 @@ impl State {
                             }
                         }
                     }
-                    if buf.is_alive() {
+                    if buf.is_alive()
+                        && buf.data::<crate::handlers::linux_dmabuf::Image>().is_none()
+                    {
                         buf.release()
                     }
                 }

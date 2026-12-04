@@ -57,7 +57,7 @@ main.rs        startup and event dispatch
 config.rs      startup validation and applying saved configuration
 state.rs       shared state; state/ owns lifecycle, arrangement and surface commits
 backend/       backend entry points; kms/ owns buffers, pitch-aware PQ scanout targets, dispatch, drawing and output planning (including device-free HDR snapshots)
-handlers/      protocol entry points; color_management/ owns parametric descriptions and surface color state; color_representation.rs owns surface buffer metadata; presentation.rs owns commit feedback
+handlers/      protocol entry points; color_management/ owns parametric descriptions and surface color state; color_representation.rs owns surface buffer metadata; presentation.rs owns commit feedback; linux_dmabuf* owns feedback, params, fences and software imports
 drag.rs        floating transitions and interactive move/resize
 input.rs       keyboard routing; commands.rs applies wm-core actions
 pointer.rs     pointer focus and button delivery

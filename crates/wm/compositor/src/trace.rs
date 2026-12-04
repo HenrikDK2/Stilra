@@ -4,6 +4,7 @@ use std::{
     path::PathBuf,
 };
 pub enum Event {
+    Dmabuf(u32, [u8; 4], u64, std::sync::Arc<str>, bool),
     HdrSurface(u32, &'static str),
     OutputColor(u16),
     ColorRepresentation(crate::handlers::color_representation::RepresentationChange),
@@ -45,6 +46,12 @@ impl Trace {
             let mut out = BufWriter::new(File::create(path)?);
             for (ns, event) in buf {
                 match event {
+                    Event::Dmabuf(id, fmt, modifier, exporter, cpu) => writeln!(
+                        out,
+                        "{ns} dmabuf surface={id} fmt={} mod={modifier:#x} exporter={exporter} path={}",
+                        std::str::from_utf8(fmt).unwrap(),
+                        if *cpu { "cpu" } else { "gpu-needed" }
+                    )?,
                     Event::OutputColor(n) => {
                         writeln!(out, "{ns} output-color hdr=on tf=pq white={n}")?
                     }

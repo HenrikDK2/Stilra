@@ -139,7 +139,7 @@ impl State {
             }
             self.apply_cache(obj);
         } else {
-            self.commit_now(obj)
+            self.commit_now(obj, None);
         }
         self.children(obj);
     }
@@ -155,11 +155,13 @@ impl State {
         std::mem::swap(&mut s.pending_opaque, &mut sub.opaque);
         std::mem::swap(&mut s.pending, &mut sub.buffer);
         std::mem::swap(&mut s.damage, &mut sub.damage);
-        self.commit_now(obj);
+        let applied = self.commit_now(obj, Some(callbacks));
         if let Some(s) = self.surface_mut(obj)
             && let Some(sub) = s.sub.as_mut()
         {
-            s.committed_callbacks = callbacks;
+            if applied {
+                s.committed_callbacks = callbacks;
+            }
             std::mem::swap(&mut s.pending_opaque, &mut sub.opaque);
             std::mem::swap(&mut s.pending, &mut sub.buffer);
             std::mem::swap(&mut s.damage, &mut sub.damage);

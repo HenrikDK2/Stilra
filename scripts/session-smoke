@@ -40,6 +40,7 @@ from protocol_flow import (
     subsurface,
 )
 from bench_flow import bench
+from dmabuf_flow import dmabuf_feedback, dmabuf_errors, dmabuf_pixels, dmabuf_disconnect, dmabuf_fence
 from calibrate_flow import calibrate
 from output_color_flow import (
     hdr_blur,
@@ -62,6 +63,7 @@ if __name__ == "__main__":
         autostart,
         bench,
         calibrate,
+        dmabuf_feedback, dmabuf_errors, dmabuf_pixels, dmabuf_disconnect, dmabuf_fence,
         clipboard,
         color_management,
         color_representation,

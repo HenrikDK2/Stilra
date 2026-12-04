@@ -9,8 +9,8 @@ static SDR: LazyLock<ColorDescription> = LazyLock::new(ColorDescription::default
 #[derive(Default)]
 pub struct SurfaceColor {
     pub(super) managed: bool,
-    pending: Option<Option<ColorDescription>>,
-    cached: Option<Option<ColorDescription>>,
+    pub(crate) pending: Option<Option<ColorDescription>>,
+    pub(crate) cached: Option<Option<ColorDescription>>,
     current: Option<ColorDescription>,
 }
 pub fn cache(color: &mut Option<Box<SurfaceColor>>) {

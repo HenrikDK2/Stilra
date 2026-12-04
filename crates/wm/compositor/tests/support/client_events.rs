@@ -64,7 +64,14 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Client {
 macro_rules! events{($m:ident::$t:ident,|$s:ident,$o:ident,$e:ident|$body:block)=>{impl Dispatch<$m::$t,()> for Client{fn event($s:&mut Self,$o:&$m::$t,$e:$m::Event,_:&(),_:&Connection,_:&QueueHandle<Self>)$body}};}
 delegate_noop!(Client: ignore zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1);
 delegate_noop!(Client: ignore zwlr_virtual_pointer_v1::ZwlrVirtualPointerV1);
-events!(wl_buffer::WlBuffer, |_s, _o, _e| {
+events!(wl_buffer::WlBuffer, |s, o, _e| {
+    if o == &s.buffer
+        && std::env::args()
+            .nth(2)
+            .is_some_and(|m| m.starts_with("dma-"))
+    {
+        eprintln!("buffer released");
+    }
     if std::env::args().nth(2).as_deref() == Some("--app-id") {
         eprintln!("mapped {}", std::process::id());
     }
@@ -101,7 +108,11 @@ events!(wl_data_source::WlDataSource, |_s, _o, e| {
     }
 });
 events!(wl_callback::WlCallback, |s, _o, _e| {
-    if effect_client::patch_mode() {
+    if effect_client::patch_mode()
+        || std::env::args()
+            .nth(2)
+            .is_some_and(|m| m.starts_with("dma-"))
+    {
         s.done = true;
     }
     eprintln!("frame done")
@@ -218,3 +229,21 @@ events!(wl_keyboard::WlKeyboard, |s, _o, e| {
         _ => {}
     }
 });
+
+pub(super) fn point(
+    g: &wayland_client::globals::GlobalList,
+    q: &QueueHandle<Client>,
+    queue: &mut wayland_client::EventQueue<Client>,
+    s: &mut Client,
+) -> Result<(), Box<dyn std::error::Error>> {
+    use zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1;
+    let manager = g.bind::<ZwlrVirtualPointerManagerV1, _, _>(q, 1..=1, ())?;
+    let p = manager.create_virtual_pointer(None, q, ());
+    p.motion_absolute(1, 74, 74, 320, 240);
+    p.motion_absolute(2, 78, 78, 320, 240);
+    p.button(3, 272, wl_pointer::ButtonState::Pressed);
+    p.button(4, 272, wl_pointer::ButtonState::Released);
+    p.frame();
+    queue.roundtrip(s)?;
+    Ok(())
+}

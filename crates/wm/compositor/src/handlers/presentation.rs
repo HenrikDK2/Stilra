@@ -33,8 +33,8 @@ requests!(
 
 #[derive(Default)]
 pub struct Feedback {
-    pending: Vec<WpPresentationFeedback>,
-    cached: Vec<WpPresentationFeedback>,
+    pub(crate) pending: Vec<WpPresentationFeedback>,
+    pub(crate) cached: Vec<WpPresentationFeedback>,
     ready: Vec<WpPresentationFeedback>,
     submitted: Vec<WpPresentationFeedback>,
 }
@@ -87,7 +87,7 @@ impl Surface {
     }
 }
 
-fn discard(feedback: &mut Vec<WpPresentationFeedback>, id: u32, trace: &mut Trace) {
+pub(crate) fn discard(feedback: &mut Vec<WpPresentationFeedback>, id: u32, trace: &mut Trace) {
     for f in feedback.drain(..) {
         if f.is_alive() {
             f.discarded();

@@ -14,6 +14,7 @@ impl Session<'_> {
                 let e = e?;
                 if self.pending == Some(e.user_data) {
                     self.pending = None;
+                    s.finish_dma_release();
 
                     let ns =
                         u64::from(e.seconds) * 1_000_000_000 + u64::from(e.microseconds) * 1000;

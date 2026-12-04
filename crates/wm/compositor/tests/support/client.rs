@@ -46,6 +46,7 @@ struct Client {
 }
 mod client_events;
 mod color_client;
+mod dmabuf_client;
 mod effect_client;
 mod presentation_client;
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -149,15 +150,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         presentation_tag: 0,
     };
     if std::env::args().nth(2).as_deref() == Some("pointer") {
-        use zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1;
-        let manager = g.bind::<ZwlrVirtualPointerManagerV1, _, _>(q, 1..=1, ())?;
-        let p = manager.create_virtual_pointer(None, q, ());
-        p.motion_absolute(1, 74, 74, 320, 240);
-        p.motion_absolute(2, 78, 78, 320, 240);
-        p.button(3, 272, wl_pointer::ButtonState::Pressed);
-        p.button(4, 272, wl_pointer::ButtonState::Released);
-        p.frame();
-        queue.roundtrip(&mut s)?;
+        client_events::point(&g, q, &mut queue, &mut s)?;
         return Ok(());
     }
     if std::env::args().nth(2).as_deref() == Some("presentation") {
@@ -165,6 +158,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     while !s.done {
         queue.blocking_dispatch(&mut s)?;
+    }
+    if let Some(mode) = std::env::args().nth(2).filter(|m| m.starts_with("dma-")) {
+        return dmabuf_client::exercise(&mode, &mut s, &g, &mut queue, &conn);
     }
     if effect_client::patch_mode() {
         return effect_client::patches(&mut s, &mut queue, &file);

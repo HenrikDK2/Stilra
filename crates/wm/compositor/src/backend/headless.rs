@@ -30,6 +30,8 @@ pub fn compose(s: &mut crate::state::State, measure: bool) {
         s.backdrop.build_ns = 0;
     }
     let changed = s.compose();
+    s.dma_release.submit();
+    s.finish_dma_release();
     if let Some(start) = start {
         let elapsed = wm_sys::time::monotonic_ns() - start;
         if s.backdrop.build_ns > 0 {

@@ -11,6 +11,7 @@ impl State {
             .map(|c| c.id());
         self.xwindows_changed |= xclient.is_some();
         self.surfaces.push(Surface {
+            dma: Default::default(),
             color: None,
             representation: None,
             has_committed_buffer: false,
@@ -110,6 +111,7 @@ impl State {
                 || s.layer.as_ref().is_some_and(|o| !o.is_alive())
             {
                 s.destroy_feedback(&mut self.trace);
+                s.dma.retire(&mut self.dma_release, s.id, &mut self.trace);
                 if s.mapped {
                     self.model.remove(s.id);
                     if let Some(r) = s.rect.take() {
@@ -153,9 +155,11 @@ impl State {
         }
     }
     pub fn pending_callbacks(&self) -> bool {
-        self.surfaces
-            .iter()
-            .any(|s| s.rect.is_some() && (s.committed_callbacks > 0 || s.ready_feedback()))
+        self.dma_release.pending()
+            || self
+                .surfaces
+                .iter()
+                .any(|s| s.rect.is_some() && (s.committed_callbacks > 0 || s.ready_feedback()))
     }
     pub fn callbacks(&mut self, headless_hz: Option<u32>) {
         let frame =
