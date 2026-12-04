@@ -65,7 +65,7 @@ def picker_session(config=None, env=None):
 
 def released(s):
     """Block until wm consumed the overlay's latest buffer."""
-    line(s.wm.stderr, rb"wl_buffer@\d+\.release")
+    line(s.wm.stderr, rb"<- wl_buffer@\d+\.release")
 
 
 def frame(s, name=None):
@@ -128,4 +128,30 @@ def picker_open_close():
         s.send("Escape")
         line(s.wm.stderr, rb"<- zwlr_layer_surface_v1@\d+\.destroy")
         assert pixel(frame(s), 4, 4) == pixel(before, 4, 4), "overlay left behind"
+        s.finish()
+
+
+# Accent ring pixel of a selected card, from the default dark theme.
+ACCENT = (0xF5, 0xA5, 0x24)
+
+# First card of the Windows grid: its thumbnail center and left ring edge.
+CARD_THUMB_CENTER = (218, 289)
+CARD_RING = (101, 330)
+
+
+def picker_windows():
+    with picker_session() as s:
+        s.client(200)
+        s.client(90)
+        open_picker(s)
+        shown = frame(s, "windows-cards")
+        assert pixel(shown, *CARD_RING) != ACCENT
+
+        # Pick key 1 selects the first card: accent ring.
+        s.send("1")
+        released(s)
+        assert pixel(frame(s, "windows-selected"), *CARD_RING) == ACCENT
+
+        s.send("Escape")
+        line(s.wm.stderr, rb"<- zwlr_layer_surface_v1@\d+\.destroy")
         s.finish()

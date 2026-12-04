@@ -218,6 +218,7 @@ impl Host {
             }
 
             link.state.feed.catalog = Default::default();
+            link.state.feed.seen = false;
             link.state.entered.clear();
             let _ = link.connection.flush();
         }

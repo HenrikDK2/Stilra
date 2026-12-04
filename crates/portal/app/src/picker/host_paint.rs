@@ -35,7 +35,7 @@ impl Host {
             return;
         };
 
-        if !surface.mapped() {
+        if !surface.mapped() || !link.state.feed.seen {
             return;
         }
 

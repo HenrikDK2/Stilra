@@ -13,6 +13,8 @@ pub struct Feed {
     pub catalog: Catalog,
     /// A batch ended (`done`) since the host last looked.
     pub changed: bool,
+    /// The first batch arrived: painting before it would show an empty picker.
+    pub seen: bool,
 }
 
 impl Dispatch<WmSharePickerV1, ()> for State {
@@ -92,7 +94,10 @@ impl Dispatch<WmSharePickerV1, ()> for State {
                     height,
                 })
             }
-            wm_share_picker_v1::Event::Done => feed.changed = true,
+            wm_share_picker_v1::Event::Done => {
+                feed.changed = true;
+                feed.seen = true;
+            }
         }
     }
 }
