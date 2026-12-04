@@ -1,3 +1,6 @@
+//! Column names in layout settings: `left`, `middle`, `right`, and 1-based numbers.
+
+/// English ordinal suffix for a 1-based column number, such as `st` in `1st`.
 fn suffix(index: usize) -> &'static str {
     match (index % 100, index % 10) {
         (11..=13, _) => "th",
@@ -8,6 +11,9 @@ fn suffix(index: usize) -> &'static str {
     }
 }
 
+/// Converts a column name to its 0-based index in a layout with `count` columns.
+/// `left` and `right` need two or three columns and `middle` exactly three; numbers
+/// such as `2` or `2nd` must lie in `1..=count` and have no leading zero.
 pub(super) fn column_index(name: &str, count: usize) -> Option<usize> {
     match (name, count) {
         ("left", 2 | 3) => Some(0),
@@ -28,6 +34,7 @@ pub(super) fn column_index(name: &str, count: usize) -> Option<usize> {
     }
 }
 
+/// Lists every name `column_index` accepts for `count` columns, for suggestions.
 pub(super) fn column_names(count: usize) -> Vec<String> {
     let mut names = Vec::new();
     if (2..=3).contains(&count) {

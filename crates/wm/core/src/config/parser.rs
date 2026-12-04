@@ -25,8 +25,15 @@ const NANOS_PER_SECOND: u64 = 1_000_000_000;
 const NANOS_PER_MINUTE: u64 = 60 * NANOS_PER_SECOND;
 const NANOS_PER_HOUR: u64 = 60 * NANOS_PER_MINUTE;
 
-/// Identifies a block for duplicate detection: enclosing block label, kind word, and label.
-type BlockIdentity<'a> = (Option<&'a str>, &'a str, &'a str);
+/// Identifies a block for duplicate detection.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+struct BlockIdentity<'a> {
+    /// Label of the enclosing layout for a nested `gaps` block.
+    parent_label: Option<&'a str>,
+    /// First word of the header, also for unknown kinds.
+    kind_word: &'a str,
+    label: &'a str,
+}
 
 /// Parser state while reading configuration lines in order.
 struct Parser<'a> {
@@ -153,8 +160,12 @@ impl<'a> Parser<'a> {
     }
 
     fn check_unique(&mut self, first: &'a str, label: Word<'a>) {
-        let parent_label = self.parent.as_ref().map(|parent| parent.label.text);
-        if !self.seen_blocks.insert((parent_label, first, label.text)) {
+        let identity = BlockIdentity {
+            parent_label: self.parent.as_ref().map(|parent| parent.label.text),
+            kind_word: first,
+            label: label.text,
+        };
+        if !self.seen_blocks.insert(identity) {
             self.errors.push(label.duplicate_block());
         }
     }
