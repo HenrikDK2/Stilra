@@ -22,12 +22,14 @@ pub struct EventFd(File);
 impl EventFd {
     pub fn new(initial: u32, semaphore: bool) -> io::Result<Self> {
         let mut flags = EFD_NONBLOCK | EFD_CLOEXEC;
+
         if semaphore {
             flags |= EFD_SEMAPHORE;
         }
 
         // SAFETY: eventfd takes plain integers and returns a fresh descriptor.
         let raw = unsafe { eventfd(initial, flags) };
+
         if raw < 0 {
             return Err(io::Error::last_os_error());
         }
@@ -58,6 +60,7 @@ impl EventFd {
     /// Consume the counter. `None` when it is zero.
     pub fn read(&self) -> io::Result<Option<u64>> {
         let mut bytes = [0; 8];
+
         match (&self.0).read_exact(&mut bytes) {
             Ok(()) => Ok(Some(u64::from_ne_bytes(bytes))),
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => Ok(None),

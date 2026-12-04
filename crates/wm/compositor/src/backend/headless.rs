@@ -8,13 +8,16 @@ pub fn dump(path: &Path, s: &mut crate::state::State) -> io::Result<()> {
     let tmp = path.with_added_extension("tmp");
     let mut out = BufWriter::new(File::create(&tmp)?);
     let (w, h) = (s.w, s.h);
+
     if let Some(frame) = &s.presented {
         let b = frame.shm();
         let mut row = vec![0; w as usize * 4];
         writeln!(out, "P6\n{w} {h}\n{}", if b.ten_bit { 1023 } else { 255 })?;
         let mut readable = true;
+
         for y in 0..h as usize {
             let width = row.len();
+
             if readable
                 && !b
                     .map
@@ -24,9 +27,11 @@ pub fn dump(path: &Path, s: &mut crate::state::State) -> io::Result<()> {
                 readable = false;
                 row.fill(0);
             }
+
             for p in row.as_chunks::<4>().0 {
                 if b.ten_bit {
                     let word = u32::from_ne_bytes(*p);
+
                     for shift in [20, 10, 0] {
                         out.write_all(&(((word >> shift) & 1023) as u16).to_be_bytes())?;
                     }
@@ -37,6 +42,7 @@ pub fn dump(path: &Path, s: &mut crate::state::State) -> io::Result<()> {
         }
     } else if let Some(color) = &s.output_color {
         write!(out, "P6\n{w} {h}\n1023\n")?;
+
         for &pixel in &color.pixels {
             for shift in [20, 10, 0] {
                 out.write_all(&(((pixel >> shift) & 1023) as u16).to_be_bytes())?;
@@ -46,11 +52,14 @@ pub fn dump(path: &Path, s: &mut crate::state::State) -> io::Result<()> {
         write!(out, "P6\n{w} {h}\n255\n")?;
         let gpu = s.dump_gpu()?;
         let pixels = gpu.as_deref().unwrap_or(&s.frame);
+
         for p in pixels.as_chunks::<4>().0 {
             out.write_all(&[p[2], p[1], p[0]])?
         }
     }
+
     out.flush()?;
+
     std::fs::rename(tmp, path)
 }
 
@@ -69,20 +78,25 @@ pub fn arm_callbacks(
         };
         timer.set_at(*tick)?;
     }
+
     Ok(())
 }
 
 pub fn compose(s: &mut crate::state::State, measure: bool) {
     let start = measure.then(wm_sys::time::monotonic_ns);
+
     if measure {
         s.backdrop.build_ns = 0;
     }
+
     s.prepare_present();
     let changed = s.compose();
     s.dma_release.submit();
     s.finish_dma_release();
+
     if let Some(start) = start {
         let elapsed = wm_sys::time::monotonic_ns() - start;
+
         if s.backdrop.build_ns > 0 {
             s.trace.push(crate::trace::Event::Number(
                 "blur-bytes",
@@ -91,6 +105,7 @@ pub fn compose(s: &mut crate::state::State, measure: bool) {
             s.trace
                 .push(crate::trace::Event::Number("blur-ns", s.backdrop.build_ns));
         }
+
         s.trace.push(crate::trace::Event::Number(
             if changed {
                 "compose-ns"
@@ -100,6 +115,7 @@ pub fn compose(s: &mut crate::state::State, measure: bool) {
             elapsed,
         ));
     }
+
     if changed {
         s.seq += 1;
         s.trace.push(crate::trace::Event::Number("frame", s.seq));
@@ -139,6 +155,7 @@ impl Events {
             .push(crate::trace::Event::Number("callback-tick", self.tick));
         self.tick = 0;
         state.headless_tick(refresh);
+
         Ok(())
     }
 
@@ -160,8 +177,10 @@ impl Events {
             if let Some(path) = &self.dump {
                 dump(path, state)?;
             }
+
             self.requested = false;
         }
+
         Ok(())
     }
 }

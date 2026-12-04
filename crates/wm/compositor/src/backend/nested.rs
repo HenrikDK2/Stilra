@@ -76,10 +76,13 @@ impl Nested {
                 dirty,
             })
         };
+
         let slots = [slot(0)?, slot(1)?];
+
         while !s.host.configured {
             queue.blocking_dispatch(s)?;
         }
+
         Ok(Self {
             conn,
             queue,
@@ -99,7 +102,9 @@ impl Nested {
                 }
             }
         }
+
         self.queue.dispatch_pending(s)?;
+
         Ok(())
     }
 
@@ -107,16 +112,21 @@ impl Nested {
         if s.host.paced {
             return Ok(());
         }
+
         let Some(i) = s.host.busy.iter().position(|v| !*v) else {
             return Ok(());
         };
+
         s.prepare_present();
+
         for r in s.dirty.iter() {
             self.surface.damage(r.x, r.y, r.w, r.h);
+
             for slot in &mut self.slots {
                 slot.dirty.add(r)
             }
         }
+
         if !s.compose() {
             if s.pending_callbacks() {
                 s.submit_feedback();
@@ -125,15 +135,19 @@ impl Nested {
                 self.surface.commit();
                 s.host.paced = true;
             }
+
             return Ok(());
         }
+
         if let Some(frame) = &s.presented {
             let buffer = shared_buffer(&self.shm, &self.queue.handle(), frame);
             self.surface.attach(Some(&buffer), 0, 0);
         } else {
             let slot = &mut self.slots[i];
+
             for r in slot.dirty.iter() {
                 let r = r.clip(s.bounds());
+
                 if r.w == s.w {
                     let a = (r.y * s.w * 4) as usize;
                     let end = a + (r.h * s.w * 4) as usize;
@@ -145,10 +159,12 @@ impl Nested {
                     }
                 }
             }
+
             slot.dirty.clear();
             self.surface.attach(Some(&slot.buffer), 0, 0);
             s.host.busy[i] = true;
         }
+
         s.seq += 1;
         s.submit_feedback();
         s.dma_release.submit();
@@ -157,6 +173,7 @@ impl Nested {
         s.host.paced = true;
         s.trace.push(Event::Number("frame", s.seq));
         self.conn.flush()?;
+
         Ok(())
     }
 }
@@ -194,6 +211,7 @@ events!(wl_callback::WlCallback, u64, |s, _o, _e, seq, _q| {
     s.host.paced = false;
     s.finish_dma_release();
     s.callbacks(None);
+
     if *seq != 0 {
         s.trace.push(Event::Number("present", *seq))
     }
@@ -212,6 +230,7 @@ events!(wl_seat::WlSeat, (), |s, o, e, _d, q| {
         {
             k.release()
         }
+
         if c.contains(wl_seat::Capability::Pointer) {
             if s.host.pointer.is_none() {
                 s.host.pointer = Some(o.get_pointer(q, ()))
@@ -225,6 +244,7 @@ events!(wl_seat::WlSeat, (), |s, o, e, _d, q| {
 });
 events!(wl_keyboard::WlKeyboard, (), |s, _o, e, _d, _q| {
     use wl_keyboard::Event::*;
+
     match e {
         Keymap {
             format: WEnum::Value(wl_keyboard::KeymapFormat::XkbV1),
@@ -251,6 +271,7 @@ events!(wl_keyboard::WlKeyboard, (), |s, _o, e, _d, _q| {
 events!(wl_pointer::WlPointer, (), |s, _o, e, _d, _q| {
     use wl_pointer::Event::*;
     s.serial = s.serial.wrapping_add(1);
+
     match e {
         Enter {
             surface_x,
@@ -292,6 +313,7 @@ events!(wl_pointer::WlPointer, (), |s, _o, e, _d, _q| {
                     },
                     value,
                 );
+
                 if p.version() >= 5 {
                     p.frame()
                 }

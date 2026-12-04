@@ -16,6 +16,7 @@ def layout():
         c = s.client(95, "fullscreen")
         s.send("Super+Shift+1")
         tiled = s.pixels((0, 0, FOCUS), (4, 4, 95), (164, 4, 63), (164, 124, 31))
+
         for leave in ("2", "Super+f"):
             s.send("1")
             line(c.stderr, rb"^configure 320x240 fullscreen=true$")
@@ -23,10 +24,12 @@ def layout():
             s.send(leave)
             line(c.stderr, rb"^configure 156x236 fullscreen=false$")
             assert s.pixels() == tiled
+
         s.send("Super+f", "Super+Right", "Super+Shift+Right")
         s.pixels((0, 0, 95), (319, 239, 95))
         s.send("Super+f")
         s.pixels((0, 0, FOCUS), (4, 4, 95))
+
         for key, x, y in [
             ("Left", 0, 0),
             ("Right", 160, 0),
@@ -37,6 +40,7 @@ def layout():
         ]:
             s.send("Super+" + key)
             s.pixels((x, y, FOCUS))
+
         for key, point in [
             ("Right", (164, 4)),
             ("Down", (164, 124)),
@@ -45,6 +49,7 @@ def layout():
         ]:
             s.send("Super+Shift+" + key)
             s.pixels((*point, 95))
+
         s.send("Super+Shift+2")
         s.pixels((4, 4, 63), (164, 4, 31))
         s.send("Super+2")
@@ -54,11 +59,13 @@ def layout():
         s.pixels((0, 0, 95), (319, 239, 95))
         s.send("Super+f")
         s.pixels((0, 0, FOCUS))
+
         for number in "34567890":
             s.send("Super+Shift+" + number)
             s.pixels((4, 4, BG))
             s.send("Super+" + number)
             s.pixels((4, 4, 95))
+
         s.send("b")
         line(c.stderr, b"key 48")
         s.send("Super+space")
@@ -91,6 +98,7 @@ def layout():
             "exit",
         }
         assert ("focus", "0") in map(tuple, actions)
+
     with session() as s:
         c = s.process([HELPER, "95", "fullscreen-initial"], stderr=PIPE)
         line(c.stderr, rb"^configure 320x240 fullscreen=true$")
@@ -101,11 +109,13 @@ def layout():
         s.pixels((0, 0, FOCUS), (4, 4, 95))
         paths = [r[1] for r in s.finish() if r[0] == "present"]
         assert paths == ["path=compose", "path=direct", "path=compose"], paths
+
     with session() as s:
         c = s.process([HELPER, "95", "fullscreen-initial", "region-gap"], stderr=PIPE)
         line(c.stderr, b"entered")
         assert s.pixels() == bytes([95]) * (320 * 240 * 3)
         assert ["present", "path=direct"] not in s.finish()
+
     print(
         "layout, directional focus and swaps, ten workspaces, fullscreen, layer input and close passed"
     )
@@ -132,6 +142,7 @@ layout repeats {
  empty = keep
 }
 """)
+
         with session("--config", str(config)) as s:
             s.client(31)
             s.pixels((0, 0, BG), (80, 0, FOCUS), (82, 2, 31), (239, 239, FOCUS), (240, 0, BG))
@@ -160,6 +171,7 @@ layout repeats {
             s.pixels((0, 0, 31), (319, 239, 31))
             events = s.finish()
             assert {"layout_next", "layout_previous"} <= {v for k, v in events if k == "action"}
+
     with session(config="") as s:
         path = Path(s.env["XDG_CONFIG_HOME"]) / "wm/config"
         s.client(31)
@@ -181,13 +193,16 @@ layout master-stack {
         s.pixels((0, 0, FOCUS), (160, 0, BG))
         s.send("Super+1")
         s.pixels((0, 0, BG), (160, 0, FOCUS))
+
         for _ in range(2):
             path.write_text(replacement)
             line(s.wm.stderr, b"^config ok$")
+
         events = s.finish()
         saves = [i for i, event in enumerate(events) if event == ["config", "ok"]]
         assert len(saves) == 3
         assert all(event[0] != "frame" for event in events[saves[-2] : saves[-1]])
+
     print(
         "weighted columns, empty columns, repeated and omitted columns, overflow and workspace layouts passed"
     )
@@ -199,6 +214,7 @@ def terminals():
         for i in range(2):
             s.send("Super+Return")
             line(s.wm.stderr, rb"wl_keyboard#\d+\.enter")
+
         s.pixels((0, 0, FOCUS), (160, 0, DIM))
         s.send("a", "b", "c")
         line(s.wm.stderr, rb"wl_keyboard#\d+\.key\(\d+, \d+, 46, 1\)")
@@ -217,4 +233,5 @@ def terminals():
             "focus",
             "frame",
         }
+
     print("two foot launches, tiling, typed keys, close and socket cleanup passed")

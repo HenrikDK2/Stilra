@@ -72,6 +72,7 @@ fn run() -> Result<()> {
         clock: clock_source.read(SystemTime::now()),
         measure: std::env::var_os("WM_PANEL_MEASURE").is_some(),
     };
+
     timer.set(content.clock.next_tick.as_nanos() as u64)?;
     let signals = Signals::new()?;
     let connection = Connection::connect_to_env()?;
@@ -87,21 +88,27 @@ fn run() -> Result<()> {
     poll.watch(timer.as_fd(), MINUTE)?;
     poll.watch(connection.as_fd(), WAYLAND)?;
     poll.watch(signals.termination.as_fd(), TERMINATE)?;
+
     if let Some(w) = &watch {
         poll.watch(w.as_fd(), CONFIG)?
     }
+
     loop {
         queue.dispatch_pending(&mut state)?;
+
         for (&id, screen) in &mut state.screens {
             if screen.surface.is_none() {
                 screen.create(id, &compositor, &shell, &handle)
             }
+
             screen.paint(id, &shm, &handle, &mut content)?;
         }
+
         connection.flush()?;
         let Some(guard) = queue.prepare_read() else {
             continue;
         };
+
         match poll.wait()? {
             WAYLAND => match guard.read() {
                 Ok(_) => (),
@@ -112,15 +119,19 @@ fn run() -> Result<()> {
             TERMINATE => break,
             CONFIG => {
                 drop(guard);
+
                 if watch.as_mut().unwrap().changed()? {
                     let next = config::load(path.as_deref());
+
                     if next != content.config {
                         if next.font != content.config.font || next.mono != content.config.mono {
                             content.text = Text::new(&next);
                         }
+
                         for screen in state.screens.values_mut() {
                             screen.reload(&next, &content.config)
                         }
+
                         content.config = next;
                     }
                 }
@@ -130,6 +141,7 @@ fn run() -> Result<()> {
                 timer.consume()?;
                 content.clock = clock_source.read(SystemTime::now());
                 timer.set(content.clock.next_tick.as_nanos() as u64)?;
+
                 for screen in state.screens.values_mut() {
                     screen.invalidate_clock();
                 }
@@ -137,6 +149,7 @@ fn run() -> Result<()> {
             _ => unreachable!(),
         }
     }
+
     Ok(())
 }
 

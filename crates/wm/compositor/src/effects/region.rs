@@ -12,12 +12,15 @@ impl Region {
 
     pub fn subtract(&mut self, cut: Rect) {
         let old = std::mem::take(&mut self.0);
+
         for r in old {
             let i = r.clip(cut);
+
             if i.w == 0 || i.h == 0 {
                 self.add(r);
                 continue;
             }
+
             for piece in [
                 Rect::new(r.x, r.y, r.w, i.y - r.y),
                 Rect::new(
@@ -46,29 +49,38 @@ impl Region {
         if self.covers(bounds) {
             return;
         }
+
         let right = bounds.x + bounds.w;
         let bottom = bounds.y + bounds.h;
         let mut y = bounds.y;
+
         while y < bottom {
             let mut next_y = bottom;
             let mut x = bounds.x;
+
             while x < right {
                 let mut next_x = x;
+
                 for r in &self.0 {
                     let end_y = r.y.saturating_add(r.h);
+
                     if r.y <= y && y < end_y && r.x <= x && x < r.x.saturating_add(r.w) {
                         next_x = next_x.max(r.x.saturating_add(r.w));
                         next_y = next_y.min(end_y);
                     }
                 }
+
                 if next_x == x {
                     return;
                 }
+
                 x = next_x;
             }
+
             // Every interval used above remains covered through this band.
             y = next_y;
         }
+
         self.add(bounds);
     }
 

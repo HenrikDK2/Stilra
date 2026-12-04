@@ -13,6 +13,7 @@ impl RailShadow {
         if color & 255 == 0 {
             return;
         }
+
         let coverage = self.outside.get_or_insert_with(|| {
             let width = 72 * scale;
             let height = height * scale;
@@ -38,13 +39,16 @@ impl RailShadow {
 
             let mut cutout = Mask::new(width as usize, height as usize);
             cutout.fill(&outline, FillRule::NonZero);
+
             for (row, pixels) in cutout.pixels.chunks_exact_mut(width as usize).enumerate() {
                 let source_y = row + (padding - 18 * scale) as usize;
                 let start = source_y * blurred.width + padding as usize;
+
                 for (pixel, &shadow) in pixels.iter_mut().zip(&blurred.pixels[start..]) {
                     *pixel = ((u16::from(255 - *pixel) * u16::from(shadow) + 127) / 255) as u8;
                 }
             }
+
             cutout
         });
         canvas.composite(coverage, 0, 0, Color::from_rgba(color));

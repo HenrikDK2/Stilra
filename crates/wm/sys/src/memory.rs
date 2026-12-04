@@ -4,6 +4,7 @@ use std::{
     io,
     os::fd::{AsFd, AsRawFd, FromRawFd},
 };
+
 unsafe extern "C" {
     fn fcntl(fd: i32, cmd: i32, ...) -> i32;
     fn memfd_create(name: *const i8, flags: u32) -> i32;
@@ -37,6 +38,7 @@ pub fn anonymous_file() -> io::Result<File> {
     // SAFETY: name is NUL terminated; successful call returns a fresh fd.
     unsafe {
         let fd = memfd_create(c"wm".as_ptr(), 3);
+
         if fd < 0 {
             Err(io::Error::last_os_error())
         } else {
@@ -50,6 +52,7 @@ pub fn seal(file: &File) -> io::Result<()> {
     if unsafe { fcntl(file.as_raw_fd(), 1033, 15i32) } < 0 {
         return Err(io::Error::last_os_error());
     }
+
     Ok(())
 }
 
@@ -69,6 +72,7 @@ pub fn shareable_pool(file: &File, end: usize) -> bool {
             fcntl(file.as_raw_fd(), F_GET_SEALS),
         )
     };
+
     flags >= 0
         && flags & O_ACCMODE == O_RDWR
         && seals >= 0
@@ -87,9 +91,11 @@ impl Mapping {
     pub fn new(fd: impl AsFd, len: usize) -> io::Result<Self> {
         // SAFETY: kernel chooses address, verifies fd and length. No Rust references are formed.
         let ptr = unsafe { mmap(std::ptr::null_mut(), len, 1, 1, fd.as_fd().as_raw_fd(), 0) };
+
         if ptr as isize == -1 {
             return Err(io::Error::last_os_error());
         }
+
         Ok(Self {
             base: ptr as usize,
             len,
@@ -113,7 +119,9 @@ impl Mapping {
         if rows == 0 || width == 0 {
             return true;
         }
+
         let span = |stride: usize| (rows - 1).checked_mul(stride)?.checked_add(width);
+
         if span(src_stride)
             .and_then(|n| offset.checked_add(n))
             .is_none_or(|n| n > self.len)
@@ -121,6 +129,7 @@ impl Mapping {
         {
             return false;
         }
+
         // A packed rectangle is one vector. Pin our writable destination pages;
         // the kernel's ordinary user copy reads the potentially truncated source.
         let (width, rows) = if src_stride == width && dst_stride == width {
@@ -131,8 +140,10 @@ impl Mapping {
         let mut target = [IoVec::default(); 32];
         let mut source = target;
         let pid = std::process::id() as i32;
+
         for first in (0..rows).step_by(target.len()) {
             let count = target.len().min(rows - first);
+
             for j in 0..count {
                 target[j] = IoVec {
                     ptr: dst
@@ -146,15 +157,18 @@ impl Mapping {
                     len: width,
                 };
             }
+
             // SAFETY: checked spans cover all iovecs. Only the kernel accesses the foreign bytes.
             // dst remains exclusively borrowed and both arrays live until the call returns.
             let copied = unsafe {
                 process_vm_writev(pid, source.as_ptr(), count, target.as_ptr(), count, 0)
             };
+
             if copied < 0 || Some(copied as usize) != width.checked_mul(count) {
                 return false;
             }
         }
+
         true
     }
 }
@@ -185,17 +199,21 @@ impl OutputMemory {
         file.set_len(len as u64)?;
         // SAFETY: fresh memfd, positive length checked by mmap, kernel-selected address.
         let ptr = unsafe { mmap(std::ptr::null_mut(), len, 3, 1, file.as_raw_fd(), 0) };
+
         if ptr as isize == -1 {
             return Err(io::Error::last_os_error());
         }
+
         let mapping = Self(Mapping {
             base: ptr as usize,
             len,
         });
+
         // SAFETY: valid descriptor; SHRINK and GROW seal the extent before publication.
         if unsafe { fcntl(file.as_raw_fd(), 1033, seals) } < 0 {
             return Err(io::Error::last_os_error());
         }
+
         Ok((mapping, file))
     }
 
@@ -205,6 +223,7 @@ impl OutputMemory {
                 .checked_add(pixels.len())
                 .is_some_and(|end| end <= self.0.len / 4)
         );
+
         // SAFETY: bounds were checked against the sealed extent. The source cannot alias
         // this mapping through this API. No Rust references to peer-writable memory exist.
         unsafe {
@@ -223,6 +242,7 @@ impl OutputMemory {
         {
             return Err(io::Error::other("output copy out of range"));
         }
+
         // SAFETY: mapping is live, writable and size-sealed. No references into it are exposed.
         unsafe {
             std::ptr::copy_nonoverlapping(
@@ -231,6 +251,7 @@ impl OutputMemory {
                 bytes.len(),
             )
         };
+
         Ok(())
     }
 }
@@ -243,19 +264,24 @@ pub use opaque::copy_opaque;
 pub fn blend_argb(dst: &mut [[u8; 4]], src: &[[u8; 4]], background: Option<[u8; 4]>) {
     assert_eq!(src.len(), dst.len());
     let mut processed = 0;
+
     if src.len() >= 8 && std::is_x86_feature_detected!("avx2") {
         let (source, _) = src.as_chunks::<8>();
         let (target, _) = dst.as_chunks_mut::<8>();
+
         // SAFETY: runtime detection establishes AVX2 support.
         unsafe { blend_eight(target, source, background) };
         processed = source.len() * 8;
     }
+
     for (d, p) in dst[processed..].iter_mut().zip(&src[processed..]) {
         let under = background.unwrap_or(*d);
         let a = 255 - u16::from(p[3]);
+
         for i in 0..3 {
             d[i] = p[i].saturating_add((u16::from(under[i]) * a / 255) as u8);
         }
+
         d[3] = under[3];
     }
 }
@@ -278,6 +304,7 @@ fn blend_eight(dst: &mut [[[u8; 4]; 8]], src: &[[[u8; 4]; 8]], background: Optio
             _mm256_srli_epi16::<8>(product),
         ))
     };
+
     for (target, source) in dst.iter_mut().zip(src) {
         // SAFETY: each array covers exactly 32 bytes. Unaligned loads and stores
         // accept any array address, and target is exclusively borrowed.

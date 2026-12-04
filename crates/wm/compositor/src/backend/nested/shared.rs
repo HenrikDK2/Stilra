@@ -9,9 +9,11 @@ fn pool_size(buffer: &crate::handlers::Buffer) -> usize {
 pub(super) fn present_path(buffer: &crate::handlers::Buffer) -> crate::render::direct::PresentPath {
     use crate::render::direct::PresentPath;
     use std::sync::atomic::Ordering;
+
     if buffer.host_shareable.load(Ordering::Relaxed) {
         return PresentPath::Direct;
     }
+
     if !buffer.ten_bit && wm_sys::memory::shareable_pool(&buffer.file, pool_size(buffer)) {
         buffer.host_shareable.store(true, Ordering::Relaxed);
         PresentPath::Direct

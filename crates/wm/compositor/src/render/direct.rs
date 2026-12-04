@@ -65,13 +65,16 @@ impl Surface {
         let Some(frame) = self.held.take() else {
             return;
         };
+
         let buffer = frame.shm();
         let stride = buffer.w as usize * 4;
 
         let bytes = stride * buffer.h as usize;
+
         if self.pixels.len() != bytes {
             self.pixels = crate::state::PixelStorage::new(bytes);
         }
+
         self.solid_rows
             .resize(if buffer.alpha { buffer.h as usize } else { 0 }, None);
         if !buffer.map.copy_rows(
@@ -97,6 +100,7 @@ impl State {
         if self.banner.is_some() {
             return None;
         }
+
         let bounds = self.bounds();
         let scene = crate::effects::Scene {
             surfaces: &self.surfaces,
@@ -104,6 +108,7 @@ impl State {
             bounds,
             pixel_pool: self.pixel_pool.as_ref(),
         };
+
         let surface = scene
             .ordered()
             .filter(|surface| surface.rect.is_some())
@@ -138,6 +143,7 @@ impl State {
         else {
             return false;
         };
+
         buffer.w == self.w
             && buffer.h == self.h
             && (!buffer.alpha || surface.opaque.covers(self.bounds()))
@@ -155,10 +161,13 @@ impl State {
             self.restore_frame_image();
             return None;
         }
+
         let surface = &mut self.surfaces[index];
+
         if surface.pending.is_some() {
             surface.restore_direct();
         }
+
         if self.presented.is_some() || surface.held.is_some() {
             None
         } else {
@@ -169,6 +178,7 @@ impl State {
     fn direct_surface(&self) -> Option<usize> {
         let surface = self.top_candidate()?;
         let buffer = surface.held.as_ref()?.shm();
+
         (visibility::opaque_image(surface, self.bounds()) && self.matches_output(surface, buffer))
             .then(|| {
                 self.surfaces
@@ -190,13 +200,16 @@ impl State {
             .map(|index| (self.direct_target)(self.surfaces[index].held.as_ref().unwrap().shm()))
             .unwrap_or(PresentPath::Compose);
         let direct_index = candidate.filter(|_| path != PresentPath::Compose);
+
         if self.present_path.is_none() || self.present_path() != path {
             self.dirty.add(self.bounds());
             self.trace.push(Event::Present(path));
             self.present_path = Some(path);
         }
+
         // A composed frame needs the full image, including newly exposed pixels.
         let bounds = self.bounds();
+
         for index in 0..self.surfaces.len() {
             if Some(index) != direct_index && self.surfaces[index].held.is_some() {
                 self.surfaces[index].restore_direct();
@@ -205,6 +218,7 @@ impl State {
                 self.surfaces[index].damage.clear();
             }
         }
+
         self.presented = direct_index.and_then(|index| self.surfaces[index].held.clone());
     }
 }

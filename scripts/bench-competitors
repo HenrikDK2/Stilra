@@ -23,19 +23,23 @@ RELEASE = Path(__file__).resolve().parents[1] / "target/release"
 
 def binary(name):
     found = shutil.which(name)
+
     if not found:
         raise RuntimeError(f"missing executable {name}")
+
     return str(Path(found).resolve())
 
 
 def counters(pid):
     cpu = switches = 0
+
     for task in Path(f"/proc/{pid}/task").iterdir():
         try:
             cpu += int((task / "schedstat").read_text().split()[0])
             switches += int((task / "status").read_text().split("\nvoluntary_ctxt_switches:")[1].split()[0])
         except FileNotFoundError:
             pass
+
     return cpu, switches
 
 
@@ -47,6 +51,7 @@ def line(proc, prefix):
     for raw in proc.stdout:
         if raw.startswith(prefix):
             return raw.strip()
+
     raise RuntimeError(f"client exited waiting for {prefix!r}")
 
 
@@ -58,6 +63,7 @@ def quantiles(values):
 def measure(case, size, exe, root, fullscreen=False):
     w, h = size.split("x")
     args = [exe]
+
     if case == "wm":
         args += ["--backend", "headless", "--socket", "bench", "--size", size]
     elif case == "kwin":
@@ -72,6 +78,7 @@ def measure(case, size, exe, root, fullscreen=False):
         args += ["-d", "-c", config]
         os.environ.update(WLR_BACKENDS="headless", WLR_RENDERER=case.split("-")[1],
                           WLR_RENDER_DRM_DEVICE="/dev/dri/renderD128")
+
     with contextlib.ExitStack() as stack:
         def spawn(command, **kw):
             p = sp.Popen(command, **kw)
@@ -79,21 +86,28 @@ def measure(case, size, exe, root, fullscreen=False):
             def stop():
                 if p.poll() is None:
                     p.kill()
+
                 p.wait()
             stack.callback(stop)
+
             return p
 
         log = stack.enter_context((root / "log").open("w"))
         start = CLOCK()
         server = spawn(args, stdout=log, stderr=log)
+
         while True:
             if server.poll() is not None:
                 raise RuntimeError("compositor exited before socket")
+
             sockets = [s for s in root.iterdir() if s.is_socket() and
                        (s.name == "bench" or s.name.startswith("wayland-"))]
+
             if sockets:
                 break
+
             time.sleep(.001)
+
         env = dict(os.environ, WAYLAND_DISPLAY=sockets[0].name, WM_BENCH_SIZE=size)
 
         def client(*args, **kw):
@@ -104,11 +118,13 @@ def measure(case, size, exe, root, fullscreen=False):
         sp.run([RELEASE / "wm-bench", "wallpaper", size, "29", image], check=True, stderr=log)
         wall = spawn([RELEASE / "wallpaper", "-i", image], env=dict(env, WAYLAND_DEBUG="client"),
                      stdout=log, stderr=sp.PIPE, text=True)
+
         for message in wall.stderr:
             if ".attach(wl_buffer" in message:
                 break
         else:
             raise RuntimeError("wallpaper exited before attaching its buffer")
+
         keyboard = client("stream", stdin=sp.PIPE)
         has_keyboard = keyboard.stdout.readline().strip() == "ready"
         surface = client("surface", "commits")
@@ -118,14 +134,18 @@ def measure(case, size, exe, root, fullscreen=False):
         stamp()
         first = stamp()
         startup = (first - start) / 1e6
+
         if fullscreen:
             if not has_keyboard:
                 raise RuntimeError("fullscreen measurement requires the private keyboard")
+
             keyboard.stdin.write("Super+f\n")
             keyboard.stdin.flush()
             keyboard.stdout.readline()
+
         for _ in range(10):
             stamp()
+
         before, _ = counters(server.pid)
         stamps = [stamp() for _ in range(121)]
         after, _ = counters(server.pid)
@@ -149,6 +169,7 @@ def measure(case, size, exe, root, fullscreen=False):
         mapped_wake = (end_switches-start_switches)*1e9/(CLOCK()-start_idle)
         mapped = pss(server.pid)
         keys = []
+
         if has_keyboard:
             for _ in range(100):
                 keyboard.stdin.write("a\n")
@@ -156,11 +177,15 @@ def measure(case, size, exe, root, fullscreen=False):
                 sent = int(keyboard.stdout.readline())
                 received = int(line(static, "key ").split()[1])
                 keys.append((received - sent)/1e6)
+
         graphics = []
+
         if case == "kwin":
             for fd in Path(f"/proc/{server.pid}/fdinfo").iterdir():
                 graphics += [v for v in fd.read_text().splitlines() if v.startswith(("drm-driver:", "drm-engine-gfx:"))]
+
             graphics = sorted(set(graphics))
+
         status = Path(f"/proc/{server.pid}/status").read_text().splitlines()
         peak_rss_kib = next(int(row.split()[1]) for row in status if row.startswith("VmHWM:"))
         return dict(graphics=graphics, startup=startup, latency=latency, hz=120e9/duration,
@@ -172,6 +197,7 @@ def measure(case, size, exe, root, fullscreen=False):
 
 def run(case, size, fullscreen=False):
     exe = str(RELEASE / "wm") if case == "wm" else binary({"kwin": "kwin_wayland", "hyprland": "Hyprland"}.get(case, "sway"))
+
     with tempfile.TemporaryDirectory(prefix="wc-") as tmp:
         root = Path(tmp)
         # Bind only required system files. Hide host buses, home, X sockets and devices.
@@ -180,22 +206,29 @@ def run(case, size, fullscreen=False):
                "--ro-bind", "/sys", "/sys", "--dev", "/dev", "--proc", "/proc",
                "--tmpfs", "/tmp", "--bind", tmp, tmp, "--ro-bind", RELEASE, RELEASE,
                "--ro-bind", __file__, __file__]
+
         for path in ("/run/opengl-driver", "/run/current-system/sw", "/bin/sh"):
             cmd += ["--ro-bind", path, path]
+
         if case in ("sway-gles2", "sway-vulkan", "kwin", "hyprland"):
             cmd += ["--dev-bind", "/dev/dri/renderD128", "/dev/dri/renderD128"]
+
         env = dict(PATH=os.environ["PATH"], HOME=tmp, XDG_RUNTIME_DIR=tmp,
                    HOST_MOUNT_NS=os.readlink("/proc/self/ns/mnt"), QT_QPA_PLATFORM="offscreen", LANG="C", XDG_CONFIG_HOME=tmp)
         bus = root / "bus.conf"
         bus.write_text('<busconfig><type>session</type><listen>unix:tmpdir=/tmp</listen><policy context="default"><allow send_destination="*"/><allow own="*"/><allow receive_sender="*"/></policy></busconfig>')
+
         if case == "kwin" and Path("/run/current-system/sw/bin/kwin_wayland").exists():
             exe = str(Path("/run/current-system/sw/bin/kwin_wayland").resolve())
+
         cmd += [binary("dbus-run-session"), f"--config-file={bus}", "--", str(Path(sys.executable).resolve()), __file__,
                 "--worker", case, size, exe, tmp, str(int(fullscreen))]
         p = sp.run(cmd, env=env, stdin=sp.DEVNULL, stdout=sp.PIPE, stderr=sp.PIPE, text=True, timeout=40)
         log = (root / "log").read_text(errors="replace") if (root / "log").exists() else ""
+
         if p.returncode:
             raise RuntimeError((log + p.stderr)[-2500:])
+
         row = json.loads(p.stdout)
         markers = ("gl renderer", "vulkan device:", "pixman renderer", "direct scan-out")
         row["renderer_log"] = [

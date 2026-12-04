@@ -22,6 +22,7 @@ fn temp_file_with(contents: &[u8]) -> io::Result<File> {
     let file = anonymous_file()?;
     file.set_len(contents.len() as u64)?;
     (&file).write_all(contents)?;
+
     Ok(file)
 }
 
@@ -31,6 +32,7 @@ const O_CLOEXEC: u32 = 0o2000000;
 fn read_all_from_start(fd: &OwnedFd) -> io::Result<Vec<u8>> {
     let mut contents = Vec::new();
     File::open(format!("/proc/self/fd/{}", fd.as_raw_fd()))?.read_to_end(&mut contents)?;
+
     Ok(contents)
 }
 
@@ -41,6 +43,7 @@ fn is_cloexec(fd: &OwnedFd) -> io::Result<bool> {
         .find_map(|line| line.strip_prefix("flags:"))
         .ok_or_else(|| io::Error::other("fdinfo has no flags"))?;
     let flags = u32::from_str_radix(flags_line.trim(), 8).map_err(io::Error::other)?;
+
     Ok(flags & O_CLOEXEC != 0)
 }
 
@@ -69,6 +72,7 @@ fn socketpair_passes_three_fds_with_data() -> io::Result<()> {
         assert!(is_cloexec(fd)?, "report descriptor must be CLOEXEC");
         assert_eq!(read_all_from_start(fd)?, expected);
     }
+
     Ok(())
 }
 
@@ -88,6 +92,7 @@ fn reused_fd_vector_keeps_capacity() -> io::Result<()> {
     }
 
     assert_eq!(fds.capacity(), capacity);
+
     Ok(())
 }
 
@@ -105,6 +110,7 @@ fn data_without_fds_and_closed_stream() -> io::Result<()> {
     drop(sender);
     let closed = ancillary::recv(&receiver, &mut buffer, &mut fds)?;
     assert_eq!(closed.bytes, 0);
+
     Ok(())
 }
 
@@ -124,6 +130,7 @@ fn fd_count_limit_is_enforced() -> io::Result<()> {
     assert_eq!(report.bytes, 1);
     assert_eq!(fds.len(), MAX_FDS);
     assert!(!report.fds_truncated);
+
     Ok(())
 }
 
@@ -138,6 +145,7 @@ fn datagram_data_truncation_is_flagged() -> io::Result<()> {
 
     assert_eq!(report.bytes, 2);
     assert!(report.data_truncated);
+
     Ok(())
 }
 
@@ -152,6 +160,7 @@ fn send_on_bad_socket_fails_and_nonblocking_recv_would_block() -> io::Result<()>
     let mut buffer = [0u8; 4];
     let error = ancillary::recv(&receiver, &mut buffer, &mut Vec::new()).unwrap_err();
     assert_eq!(error.kind(), io::ErrorKind::WouldBlock);
+
     Ok(())
 }
 
@@ -168,6 +177,7 @@ fn eventfd_is_readable_in_poll() -> io::Result<()> {
     assert_eq!(poll.wait()?, 77);
     assert_eq!(counter.read()?, Some(5));
     assert_eq!(counter.read()?, None);
+
     Ok(())
 }
 
@@ -182,6 +192,7 @@ fn eventfd_semaphore_counts_down_and_clone_shares() -> io::Result<()> {
 
     sibling.signal(1)?;
     assert_eq!(semaphore.read()?, Some(1));
+
     Ok(())
 }
 
@@ -203,6 +214,7 @@ fn eventfd_overflow_would_block_and_fd_passes_between_peers() -> io::Result<()> 
 
     remote.signal(9)?;
     assert_eq!(counter.read()?, Some(9));
+
     Ok(())
 }
 
@@ -216,6 +228,7 @@ fn peer_credentials_report_own_process() -> io::Result<()> {
 
     let file = temp_file_with(b"x")?;
     assert!(peer_credentials(&file).is_err());
+
     Ok(())
 }
 
@@ -235,6 +248,7 @@ fn mappings_of_one_memfd_share_bytes() -> io::Result<()> {
     let mut head = [1u8; 4];
     reader.read(0, &mut head)?;
     assert_eq!(head, [0; 4]);
+
     Ok(())
 }
 
@@ -258,6 +272,7 @@ fn received_memfd_maps_to_sender_writes() -> io::Result<()> {
     remote.write(200, b"pong")?;
     local.read(200, &mut bytes)?;
     assert_eq!(&bytes, b"pong");
+
     Ok(())
 }
 
@@ -290,5 +305,6 @@ fn mapping_errors() -> io::Result<()> {
 
     let (socket, _peer) = UnixStream::pair()?;
     assert!(SharedMapping::read_write(&socket, 4096).is_err());
+
     Ok(())
 }

@@ -57,6 +57,7 @@ pub struct SharedMapping {
 // SAFETY: the mapping is an owned address range; every access copies bytes
 // through raw pointers and forms no references.
 unsafe impl Send for SharedMapping {}
+
 // SAFETY: as above; concurrent copies race only on bytes the peer may also write.
 unsafe impl Sync for SharedMapping {}
 
@@ -71,12 +72,14 @@ impl SharedMapping {
 
     fn map(fd: impl AsFd, len: usize, writable: bool) -> io::Result<Self> {
         let raw_fd = fd.as_fd().as_raw_fd();
+
         if len == 0 || len > isize::MAX as usize {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "mapping length must be nonzero",
             ));
         }
+
         require_backing(raw_fd, len)?;
 
         let protection = if writable {
@@ -87,6 +90,7 @@ impl SharedMapping {
         // SAFETY: kernel picks the address; descriptor and length are
         // validated by the call and the backing size check above.
         let base = unsafe { mmap(ptr::null_mut(), len, protection, MAP_SHARED, raw_fd, 0) };
+
         if base as isize == -1 {
             return Err(io::Error::last_os_error());
         }
@@ -119,6 +123,7 @@ impl SharedMapping {
                 destination.len(),
             );
         }
+
         Ok(())
     }
 
@@ -130,6 +135,7 @@ impl SharedMapping {
                 "mapping is read-only",
             ));
         }
+
         self.check_range(offset, source.len())?;
 
         // SAFETY: the range is inside the live writable mapping and the
@@ -141,6 +147,7 @@ impl SharedMapping {
                 source.len(),
             );
         }
+
         Ok(())
     }
 
@@ -170,6 +177,7 @@ fn require_backing(raw_fd: i32, len: usize) -> io::Result<()> {
             "mapping longer than backing file",
         ));
     }
+
     Ok(())
 }
 

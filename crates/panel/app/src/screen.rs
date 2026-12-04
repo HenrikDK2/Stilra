@@ -70,9 +70,11 @@ impl Screen {
         role.set_margin(8, 8, 8, 8);
         // The compositor adds the anchored margin to the exclusive distance.
         role.set_exclusive_zone(72);
+
         if role.version() >= 4 {
             role.set_keyboard_interactivity(KeyboardInteractivity::OnDemand)
         }
+
         self.surface = Some(surface);
         self.role = Some(role);
         self.resize(false);
@@ -88,6 +90,7 @@ impl Screen {
     pub fn reset(&mut self) {
         self.slots.clear();
         self.shapes = Shapes::default();
+
         self.rail = None
     }
 
@@ -96,6 +99,7 @@ impl Screen {
             self.reset();
             return;
         }
+
         let Some(rail) = &self.rail else { return };
         let background = |theme: &crate::theme::Theme| {
             (
@@ -107,6 +111,7 @@ impl Screen {
                 theme.separator,
             )
         };
+
         if background(&next.theme) != background(&old.theme)
             || next.font != old.font
             || next.mono != old.mono
@@ -120,6 +125,7 @@ impl Screen {
                 || rail.hover == Some(index) && old.theme.hover != next.theme.hover
                 || rail.focus == Some(index) && old.theme.focus != next.theme.focus;
         }
+
         if old.clock12 != next.clock12 {
             self.invalidate_clock();
         }
@@ -140,15 +146,18 @@ impl Screen {
 
     pub fn interaction(&mut self, focus: bool, index: Option<usize>) {
         let Some(rail) = &mut self.rail else { return };
+
         let field = if focus {
             &mut rail.focus
         } else {
             &mut rail.hover
         };
+
         if *field != index {
             for i in [*field, index].into_iter().flatten() {
                 self.dirty[i + 1] = true
             }
+
             *field = index
         }
     }
@@ -161,9 +170,11 @@ impl Screen {
         content: &mut Content,
     ) -> Result<()> {
         let (w, h) = self.logical;
+
         if w == 0 || h == 0 {
             return Ok(());
         }
+
         let scale = self.scale as usize;
         let width = (w as usize).checked_mul(scale).ok_or("panel too wide")?;
         let height = (h as usize).checked_mul(scale).ok_or("panel too tall")?;
@@ -178,9 +189,11 @@ impl Screen {
             self.rail = Some(rail);
             self.pixels.resize(len, 0);
         }
+
         if !self.dirty.iter().any(|d| *d) {
             return Ok(());
         }
+
         let i = if let Some(i) = self.slots.iter().position(|slot| !slot.busy) {
             i
         } else if self.slots.len() < 2 {
@@ -195,14 +208,18 @@ impl Screen {
         let rows = |rect| damage::rows(rect, scale, width);
 
         let surface = self.surface.as_ref().unwrap();
+
         for (index, dirty) in self.dirty.iter().enumerate() {
             if !dirty {
                 continue;
             }
+
             let rect = bounds(index);
+
             for row in rows(rect) {
                 self.pixels[row].fill(0)
             }
+
             Painter::new(
                 &mut self.pixels,
                 w as i32,
@@ -213,33 +230,42 @@ impl Screen {
             )
             .rail(rail, content);
             surface.damage(rect.x, rect.y, rect.w, rect.h);
+
             // Each buffer accumulates changes while the compositor owns it.
             for slot in &mut self.slots {
                 if slot.stale.is_empty() {
                     slot.stale = vec![false; self.dirty.len()];
                     slot.stale[0] = true
                 }
+
                 slot.stale[index] = true
             }
+
             if index == 0 {
                 break;
             }
         }
+
         let backing_bytes = (self.pixels.capacity() + len * self.slots.len()) * size_of::<u32>();
         let slot = &mut self.slots[i];
+
         for (j, stale) in slot.stale.iter().enumerate() {
             if *stale {
                 for row in rows(bounds(j)) {
                     slot.memory.copy_pixels(row.start, &self.pixels[row])
                 }
+
                 if j == 0 {
                     break;
                 }
             }
         }
+
         slot.stale.fill(false);
+
         if let Some(start) = start {
             surface.frame(queue, ());
+
             if !self.dirty[0] {
                 eprintln!(
                     "widget-redraw {} {} {backing_bytes}",
@@ -248,11 +274,14 @@ impl Screen {
                 );
             }
         }
+
         self.dirty.fill(false);
         slot.busy = true;
+
         if surface.version() >= 3 {
             surface.set_buffer_scale(self.scale)
         }
+
         surface.attach(Some(&slot.buffer), 0, 0);
         surface.commit();
         Ok(())
@@ -264,9 +293,11 @@ impl Drop for Screen {
         if let Some(role) = self.role.take() {
             role.destroy();
         }
+
         if let Some(surface) = self.surface.take() {
             surface.destroy();
         }
+
         if self.output.version() >= 3 {
             self.output.release();
         }

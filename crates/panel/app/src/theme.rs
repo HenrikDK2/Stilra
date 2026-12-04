@@ -18,6 +18,7 @@ macro_rules! palette {
                     $($key => self.$field = value,)*
                     _ => return false,
                 }
+
                 true
             }
         }

@@ -71,6 +71,7 @@ impl Rail {
                 v
             }
         };
+
         let rect = |x, t, w, height| Rect::new(x, y(t), w, (y(t + height) - y(t)).max(1));
         let mut add = |rect, kind| {
             let caption = match kind {
@@ -83,42 +84,49 @@ impl Rail {
                 }) => Some(format!("{level}%")),
                 _ => None,
             };
+
             widgets.push(Widget {
                 rect,
                 kind,
                 caption,
             });
         };
+
         add(
             rect(7, 12, 58, 26),
             Kind::Mode {
                 floating: workspaces.floating(),
             },
         );
+
         for i in 0..10 {
             add(
                 rect(7 + (i % 2) * 32, 48 + (i / 2) * 32, 26, 26),
                 Kind::Cell(workspaces.workspace(i as usize)),
             )
         }
+
         for (i, id) in config.dock.iter().enumerate() {
             add(
                 rect(14, 227 + i as i32 * 52, 44, 44),
                 Kind::Dock(AppIcon::from_id(id), windows.windows(id)),
             )
         }
+
         add(
             rect(14, 227 + config.dock.len() as i32 * 52, 44, 32),
             Kind::Launcher,
         );
         let base = h.max(minimum_height) - 377;
         let group = rect(9, base, 54, 287);
+
         for (i, indicator) in status.indicators().into_iter().enumerate() {
             add(
                 rect(15, base + 5 + i as i32 * 31, 42, 30),
                 Kind::Status(indicator),
             )
         }
+
         add(rect(9, h.max(minimum_height) - 82, 54, 70), Kind::Clock);
         Self {
             widgets,
@@ -146,16 +154,19 @@ pub struct Colors {
 impl Widget {
     pub fn paint_bounds(&self) -> Rect {
         let mut bounds = self.rect.inset(-4);
+
         if matches!(self.kind, Kind::Dock(..)) {
             // Running indicators sit at the rail edge, outside the app tile.
             bounds.w += bounds.x;
             bounds.x = 0;
         }
+
         bounds
     }
 
     pub fn colors(&self, theme: &Theme) -> Colors {
         let mut colors = Colors::default();
+
         match self.kind {
             Kind::Mode { .. } => {
                 colors.fill = theme.card;
@@ -214,6 +225,7 @@ impl Widget {
                 colors.detail = theme.text2;
             }
         }
+
         colors
     }
 }

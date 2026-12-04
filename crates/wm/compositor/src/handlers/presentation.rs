@@ -23,6 +23,7 @@ requests!(
     |s, _obj, req, _ud, init| {
         if let wp_presentation::Request::Feedback { surface, callback } = req {
             let feedback = init.init(callback, ());
+
             if let Some(surface) = s.surface_mut(&surface) {
                 surface.presentation.pending.push(feedback);
             } else {
@@ -51,6 +52,7 @@ impl Surface {
     pub fn commit_feedback(&mut self, trace: &mut Trace) {
         let f = &mut self.presentation;
         discard(&mut f.ready, self.id, trace);
+
         let source = if self.sub.is_some() {
             &mut f.cached
         } else {
@@ -120,9 +122,11 @@ impl Frame {
     pub fn kms(ns: u64, vblank: u32, seq: &mut u64, refresh_mhz: i32, flip: bool) -> Self {
         *seq += u64::from(vblank.wrapping_sub(*seq as u32));
         let mut flags = Kind::Vsync;
+
         if flip {
             flags |= Kind::HwClock | Kind::HwCompletion;
         }
+
         Self {
             ns,
             seq: *seq,
@@ -143,18 +147,22 @@ impl Frame {
     ) {
         let sec = self.ns / SECOND;
         let mut flags = self.flags;
+
         if surface.presentation.submitted_zero_copy {
             flags |= Kind::ZeroCopy;
         }
+
         for f in surface.presentation.submitted.drain(..) {
             if !f.is_alive() {
                 continue;
             }
+
             for output in outputs {
                 if output.is_alive() && output.id().same_client_as(&f.id()) {
                     f.sync_output(output);
                 }
             }
+
             f.presented(
                 (sec >> 32) as u32,
                 sec as u32,
@@ -172,6 +180,7 @@ impl Frame {
 impl State {
     pub fn submit_feedback(&mut self) {
         let direct = self.present_path() == crate::render::direct::PresentPath::Direct;
+
         for surface in &mut self.surfaces {
             // prepare_present retains only the client image backing this output.
             surface.submit_feedback(direct && surface.held.is_some());

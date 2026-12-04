@@ -49,6 +49,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for State {
             },
             wl_registry::Event::GlobalRemove { name } => {
                 state.screens.remove(&name);
+
                 if state.seat_name == Some(name) {
                     state.remove_seat();
                 }
@@ -70,6 +71,7 @@ impl Dispatch<wl_output::WlOutput, u32> for State {
         let Some(screen) = state.screens.get_mut(id) else {
             return;
         };
+
         if let wl_output::Event::Scale { factor } = event
             && factor > 0
             && screen.scale != factor
@@ -92,6 +94,7 @@ impl Dispatch<zwlr_layer_surface_v1::ZwlrLayerSurfaceV1, u32> for State {
         let Some(screen) = state.screens.get_mut(id) else {
             return;
         };
+
         match event {
             zwlr_layer_surface_v1::Event::Configure {
                 serial,
@@ -99,6 +102,7 @@ impl Dispatch<zwlr_layer_surface_v1::ZwlrLayerSurfaceV1, u32> for State {
                 height,
             } => {
                 object.ack_configure(serial);
+
                 if screen.logical != (width, height) {
                     screen.logical = (width, height);
                     screen.reset();

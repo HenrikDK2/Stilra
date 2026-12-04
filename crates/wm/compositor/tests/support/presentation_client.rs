@@ -42,6 +42,7 @@ impl Dispatch<wp_presentation_feedback::WpPresentationFeedback, u8> for Client {
                 let sec = (u64::from(tv_sec_hi) << 32) | u64::from(tv_sec_lo);
                 let seq = (u64::from(seq_hi) << 32) | u64::from(seq_lo);
                 assert!(tv_nsec < 1_000_000_000);
+
                 let expected_flags = if *tag == 3 {
                     wp_presentation_feedback::Kind::ZeroCopy
                 } else {
@@ -78,6 +79,7 @@ pub(super) fn run(
     queue.roundtrip(s)?;
 
     let request = |surface: &wl_surface::WlSurface, tag| manager.feedback(surface, &q, tag);
+
     if std::env::args().nth(3).as_deref() == Some("disconnect") {
         request(&s.surface, 9);
         queue.roundtrip(s)?;
@@ -91,14 +93,18 @@ pub(super) fn run(
             queue.roundtrip(s)?;
             queue.roundtrip(s)?;
         }
+
         for tag in tags {
             request(&s.surface, *tag);
         }
+
         s.surface.commit();
+
         while s.presentation_tag != *tags.last().unwrap() {
             queue.blocking_dispatch(s)?;
         }
     }
+
     top.unset_fullscreen();
     queue.roundtrip(s)?;
     queue.roundtrip(s)?;
@@ -106,6 +112,7 @@ pub(super) fn run(
     s.surface.commit();
     request(&s.surface, 5);
     s.surface.commit();
+
     while s.presentation_tag != 5 {
         queue.blocking_dispatch(s)?;
     }

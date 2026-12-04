@@ -10,10 +10,13 @@ import sys
 def snapshots(renderer, scenario):
     env = {"WM_VK_RENDER_NODE": "0"}
     config = None
+
     if scenario == "effects":
         config = "app tool {\n opacity = 50%\n blur = 12\n frost = 10%\n}\n"
+
     with session("--renderer", renderer, env=env, config=config) as s:
         frames = []
+
         if scenario == "tiles":
             s.client(31)
             s.client(95)
@@ -47,6 +50,7 @@ def snapshots(renderer, scenario):
             frames.append(s.pixels((14, 14, 95)))
         else:
             client = s.client(95, "sub")
+
             for event in (
                 b"cached",
                 b"applied",
@@ -58,16 +62,20 @@ def snapshots(renderer, scenario):
                 s.send("Escape")
                 line(client.stderr, event)
                 frames.append(s.pixels())
+
         rows = s.finish()
+
         if scenario == "direct":
             paths = [row[1] for row in rows if row[0] == "present"]
             assert paths == ["path=compose", "path=direct", "path=compose"], (renderer, paths)
+
         return frames
 
 
 def compare(scenario):
     reference = snapshots("software", scenario)
     actual = snapshots("vulkan", scenario)
+
     for index, (a, b) in enumerate(zip(reference, actual, strict=True)):
         if a != b:
             for offset, (expected, value) in enumerate(zip(a, b, strict=True)):
@@ -76,6 +84,7 @@ def compare(scenario):
 
 def hdr():
     frames = []
+
     for renderer in ("software", "vulkan"):
         with session("--renderer", renderer, "--hdr", "on", env={"WM_VK_RENDER_NODE": "0"}) as s:
             s.client(95)
@@ -83,6 +92,7 @@ def hdr():
             assert image.startswith(b"P6\n320 240\n1023\n")
             frames.append(image)
             s.finish()
+
     assert frames[0] == frames[1]
 
 

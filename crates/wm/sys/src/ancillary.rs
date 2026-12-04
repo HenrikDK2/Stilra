@@ -74,11 +74,13 @@ const fn align(length: usize) -> usize {
 fn retry_interrupted(mut call: impl FnMut() -> isize) -> io::Result<usize> {
     loop {
         let result = call();
+
         if result >= 0 {
             return Ok(result as usize);
         }
 
         let error = io::Error::last_os_error();
+
         if error.kind() != io::ErrorKind::Interrupted {
             return Err(error);
         }
@@ -103,6 +105,7 @@ pub fn send(socket: impl AsFd, data: &[u8], fds: &[BorrowedFd<'_>]) -> io::Resul
         base: data.as_ptr() as *mut c_void,
         len: data.len(),
     };
+
     let header = MessageHeader {
         name: ptr::null_mut(),
         name_len: 0,
@@ -116,6 +119,7 @@ pub fn send(socket: impl AsFd, data: &[u8], fds: &[BorrowedFd<'_>]) -> io::Resul
         control_len,
         flags: 0,
     };
+
     let raw_socket = socket.as_fd().as_raw_fd();
 
     retry_interrupted(|| {
@@ -135,6 +139,7 @@ pub fn recv(socket: impl AsFd, buffer: &mut [u8], fds: &mut Vec<OwnedFd>) -> io:
         base: buffer.as_mut_ptr().cast(),
         len: buffer.len(),
     };
+
     let mut header = MessageHeader {
         name: ptr::null_mut(),
         name_len: 0,
@@ -144,6 +149,7 @@ pub fn recv(socket: impl AsFd, buffer: &mut [u8], fds: &mut Vec<OwnedFd>) -> io:
         control_len: CONTROL_SIZE,
         flags: 0,
     };
+
     let raw_socket = socket.as_fd().as_raw_fd();
 
     let bytes = retry_interrupted(|| {
@@ -187,15 +193,18 @@ fn decode_rights(control: &[u8], fds: &mut Vec<OwnedFd>) {
 
     while offset + CONTROL_HEADER_SIZE <= control.len() {
         let message_len = usize::from_ne_bytes(control[offset..offset + 8].try_into().unwrap());
+
         if message_len < CONTROL_HEADER_SIZE || offset + message_len > control.len() {
             break;
         }
 
         let level = i32::from_ne_bytes(control[offset + 8..offset + 12].try_into().unwrap());
         let kind = i32::from_ne_bytes(control[offset + 12..offset + 16].try_into().unwrap());
+
         if level == SOL_SOCKET && kind == SCM_RIGHTS {
             let payload = &control[offset + CONTROL_HEADER_SIZE..offset + message_len];
             let (raw_fds, _) = payload.as_chunks::<FD_SIZE>();
+
             for raw in raw_fds {
                 let raw_fd = RawFd::from_ne_bytes(*raw);
                 // SAFETY: the kernel installed this descriptor in our table

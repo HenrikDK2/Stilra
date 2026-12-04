@@ -42,13 +42,17 @@ impl Label {
             let bitmap = glyphs.get(face, glyph.id, 0, true)?;
             let left = 1 + glyph.x.round() as i32 + bitmap.left;
             let top = pixels + bitmap.top;
+
             for row in 0..bitmap.mask.height {
                 let y = top + row as i32;
+
                 if !(0..height as i32).contains(&y) {
                     continue;
                 }
+
                 for column in 0..bitmap.mask.width {
                     let x = left + column as i32;
+
                     if (0..width as i32).contains(&x) {
                         let source = bitmap.mask.pixels[row * bitmap.mask.width + column];
                         let dest = &mut mask.pixels[y as usize * width + x as usize];
@@ -94,12 +98,15 @@ impl Family {
                 .all(|ch| self.fonts.iter().any(|font| font.glyph(ch).is_some()))
         {
             let index = index.get_or_insert_with(FontIndex::discover);
+
             if index.resolve(&self.name, "Regular").is_none() {
                 eprintln!("panel: font '{}' unavailable; using fallback", self.name);
             }
+
             self.fonts = index.panel_fonts(&self.name, self.mono);
             self.has_fallbacks = true;
         }
+
         &self.fonts
     }
 }
@@ -125,19 +132,24 @@ impl Text {
 
     pub fn label(&mut self, text: &str, style: Style, height: i32, scale: i32) -> Option<&Label> {
         let pixels = (style.size() * scale).min(height * scale);
+
         if pixels <= 0 {
             return None;
         }
+
         // A succession of output scales or status values must not grow the label
         // cache for the lifetime of the panel. Every entry can be reshaped.
         if self.labels.len() >= 32 && !self.labels.contains_key(&(style, pixels)) {
             self.labels.clear();
         }
+
         let labels = self.labels.entry((style, pixels)).or_default();
+
         if !labels.contains_key(text) {
             if labels.len() >= 256 {
                 labels.clear();
             }
+
             let fonts = if style == Style::Mode {
                 &mut self.body
             } else {
@@ -153,6 +165,7 @@ impl Text {
                 ),
             );
         }
+
         labels[text].as_ref()
     }
 }

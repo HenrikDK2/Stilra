@@ -14,12 +14,16 @@ from flow_session import session
 
 def wait_for_frame(stream):
     callback = None
+
     for msg in stream:
         request = re.search(rb"\.frame\(new id wl_callback[#@](\d+)", msg)
+
         if request and callback is None:
             callback = request[1]
+
         if callback and re.search(rb"wl_callback[#@]" + callback + rb"\.done", msg):
             return
+
     raise RuntimeError("foot exited before frame callback")
 
 
@@ -31,9 +35,11 @@ def compositor_cpu_ns(pid):
 def measure():
     source = Path(__file__).resolve().parents[1] / "crates/wm/core/src/layout.rs"
     lines = itertools.cycle(source.read_bytes().splitlines(keepends=True))
+
     with session("--size", "1920x1080", config="") as s:
         fifo = s.path / "text"
         os.mkfifo(fifo)
+
         with open(fifo, "r+b", buffering=0) as writer:
             terminal = s.process(
                 [
@@ -49,12 +55,16 @@ def measure():
                 stderr=sp.PIPE,
             )
             wait_for_frame(terminal.stderr)
+
             for frame_index in range(128):
                 if frame_index == 8:
                     start = compositor_cpu_ns(s.wm.pid)
+
                 writer.write(b"".join(itertools.islice(lines, 8)))
                 wait_for_frame(terminal.stderr)
+
             elapsed = compositor_cpu_ns(s.wm.pid) - start
+
         paths = [r[1] for r in s.finish() if r[0] == "present" and r[1].startswith("path=")]
         cost = elapsed / 120e6
         print(f"foot 1920x1080, 120 eight-line scrolls: {cost:.4f} ms CPU/frame; {paths}")

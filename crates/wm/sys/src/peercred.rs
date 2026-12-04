@@ -50,6 +50,7 @@ pub fn peer_credentials(socket: impl AsFd) -> io::Result<PeerCredentials> {
             &mut length,
         )
     };
+
     if status < 0 {
         return Err(io::Error::last_os_error());
     }

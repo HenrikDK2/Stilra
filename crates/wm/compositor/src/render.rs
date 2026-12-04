@@ -38,6 +38,7 @@ fn paint<const EFFECTS: bool>(
         } else {
             [68, 62, 54, 255]
         };
+
         if EFFECTS {
             for edge in edges(tile) {
                 fill(frame, stride, edge.clip(r), color)
@@ -46,18 +47,23 @@ fn paint<const EFFECTS: bool>(
             clear_around(frame, stride, r, r.clip(s.content()), color);
         }
     }
+
     if EFFECTS && prepared {
         return;
     }
+
     let content = s.buffer_rect();
     let area = r.clip(s.content());
     let r = content.clip(area);
+
     if EFFECTS && s.force_opaque && area != r {
         clear_around(frame, stride, area, r, [0, 0, 0, 255]);
     }
+
     if r.w == 0 || r.h == 0 {
         return;
     }
+
     let src_stride = s.image_w as usize * 4;
     let dst_stride = stride * 4;
     let src = (r.y - content.y) as usize * src_stride + (r.x - content.x) as usize * 4;
@@ -65,19 +71,23 @@ fn paint<const EFFECTS: bool>(
     let width = r.w as usize * 4;
     let source = &s.pixels[src..];
     let target = &mut frame[dst..];
+
     if !EFFECTS && !s.alpha {
         wm_sys::memory::copy_opaque(target, dst_stride, source, src_stride, width, r.h as usize);
         return;
     }
+
     for dy in 0..r.h as usize {
         let y = r.y + dy as i32;
         let row = &source[dy * src_stride..dy * src_stride + width];
         let dest = &mut target[dy * dst_stride..dy * dst_stride + width];
+
         if EFFECTS
             && crate::effects::solid_effect_row(s, (y - content.y) as usize, dest, on_background)
         {
             continue;
         }
+
         if EFFECTS && s.effects.opacity < 100 {
             let backdrop = if on_background {
                 wm_sys::opacity::Backdrop::Solid(BACKGROUND)
@@ -97,19 +107,25 @@ fn paint<const EFFECTS: bool>(
             if on_background {
                 let mut out = BACKGROUND;
                 let a = 255 - u16::from(color[3]);
+
                 for i in 0..3 {
                     out[i] = color[i].saturating_add((u16::from(out[i]) * a / 255) as u8);
                 }
+
                 dest.as_chunks_mut::<4>().0.fill(out);
                 continue;
             }
+
             if color[3] == 255 {
                 for pixel in dest.as_chunks_mut::<4>().0 {
                     pixel[..3].copy_from_slice(&color[..3]);
                 }
+
                 continue;
             }
+
             let a = 255 - u16::from(color[3]);
+
             for pixel in dest.as_chunks_mut::<4>().0 {
                 for i in 0..3 {
                     pixel[i] = color[i].saturating_add((u16::from(pixel[i]) * a / 255) as u8);
@@ -132,10 +148,13 @@ impl State {
             self.dirty.clear();
             return changed;
         }
+
         if self.compose_frame_image() {
             return true;
         }
+
         hdr_surface::plan(self);
+
         if self.effects_enabled {
             self.compose_scene::<true>()
         } else {
@@ -155,6 +174,7 @@ impl State {
         if EFFECTS && self.dirty.is_empty() {
             return false;
         }
+
         let bounds = self.bounds();
         let scene = crate::effects::Scene {
             surfaces: &self.surfaces,
@@ -162,15 +182,19 @@ impl State {
             bounds,
             pixel_pool: self.pixel_pool.as_ref(),
         };
+
         if EFFECTS {
             self.backdrop.geometry(scene, &mut self.dirty);
         }
+
         let mut changed = false;
+
         let floats = if !EFFECTS && self.model.stack().next().is_some() {
             &self.surfaces[..]
         } else {
             &[]
         };
+
         for r in self.dirty.iter().enumerate().flat_map(|(i, r)| {
             let previous = if floats.is_empty() {
                 &[]
@@ -182,6 +206,7 @@ impl State {
             if r.w == 0 || r.h == 0 {
                 continue;
             }
+
             changed = true;
             let stride = self.w as usize;
             let mut painted: Option<Rect> = None;
@@ -200,6 +225,7 @@ impl State {
                                 || image_rect(s).clip(inside) == inside
                                     && visibility::opaque_image(s, inside));
                     }
+
                     let opaque = !s.alpha && (!EFFECTS || s.effects.opacity == 100);
                     let cached = EFFECTS && (s.effects.blur != 0 || s.effects.frost != 0);
                     (opaque || cached)
@@ -212,32 +238,40 @@ impl State {
                 .last()
                 .map(|s| s.id);
             let mut covered = first.is_some();
+
             for layer in -2..=2 {
                 for s in scene.layer(layer) {
                     if covered {
                         covered = first != Some(s.id);
+
                         if covered {
                             continue;
                         }
                     }
+
                     let Some(tile) = s.rect else { continue };
                     let area = tile.clip(r);
+
                     if area.w == 0 || area.h == 0 {
                         continue;
                     }
+
                     let on_background = if let Some(prev) = painted {
                         let overlap = prev.clip(area);
                         overlap.w == 0 || overlap.h == 0
                     } else {
                         let content = s.content();
+
                         let cover = if content.w <= s.image_w && content.h <= s.image_h {
                             area
                         } else {
                             s.buffer_rect().clip(content).clip(area)
                         };
+
                         if EFFECTS || first.is_none() {
                             clear_around(&mut self.frame, stride, r, cover, BACKGROUND);
                         }
+
                         true
                     };
                     let prepared = EFFECTS
@@ -275,15 +309,18 @@ impl State {
                     });
                 }
             }
+
             if painted.is_none() {
                 fill(&mut self.frame, stride, r, BACKGROUND);
             }
+
             if let Some(banner) = &self.banner {
                 banner.paint(&mut self.frame, self.w, r);
             }
         }
         output_color::convert(self);
         self.dirty.clear();
+
         changed
     }
 }

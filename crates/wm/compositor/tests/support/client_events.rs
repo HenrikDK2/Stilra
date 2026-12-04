@@ -10,6 +10,7 @@ impl Client {
         let mut text = String::new();
         input.read_to_string(&mut text)?;
         eprintln!("pasted {text}");
+
         Ok(())
     }
 
@@ -17,8 +18,10 @@ impl Client {
         if effect_client::patch_mode() && !self.busy.contains(&self.buffer) {
             self.busy.push(self.buffer.clone());
         }
+
         self.surface.attach(Some(&self.buffer), 0, 0);
         self.surface.damage(0, 0, 320, 240);
+
         self.surface.commit()
     }
 }
@@ -38,6 +41,7 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for Client {
     ) {
         if let wl_data_device::Event::Selection { id } = e {
             s.offer = id;
+
             if s.offer.is_some() {
                 eprintln!("selection")
             }
@@ -105,7 +109,9 @@ events!(wl_buffer::WlBuffer, |s, o, _e| {
     {
         eprintln!("buffer released");
     }
+
     s.busy.retain(|b| b != o);
+
     if std::env::args().nth(2).as_deref() == Some("--app-id") {
         eprintln!("mapped {}", std::process::id());
     } else if std::env::args().nth(2).as_deref() == Some("rail") {
@@ -131,8 +137,10 @@ events!(wl_pointer::WlPointer, |s, _o, e, connection, queue| {
                 } else {
                     top.resize(seat, serial, xdg_toplevel::ResizeEdge::BottomRight)
                 }
+
                 connection.display().sync(queue, "title drag");
             }
+
             eprintln!("button {button}");
         }
         wl_pointer::Event::Button { button, .. } => eprintln!("button up {button}"),
@@ -152,6 +160,7 @@ events!(wl_callback::WlCallback, |s, _o, _e| {
     {
         s.done = true;
     }
+
     eprintln!("frame done")
 });
 delegate_noop!(Client: ignore xdg_positioner::XdgPositioner);
@@ -169,6 +178,7 @@ events!(xdg_wm_base::XdgWmBase, |_s, o, e| {
 events!(xdg_surface::XdgSurface, |s, o, e| {
     if let xdg_surface::Event::Configure { serial } = e {
         o.ack_configure(serial);
+
         if let Some((surface, buf, xdg)) = &s.dialog
             && xdg == o
         {
@@ -202,6 +212,7 @@ events!(xdg_toplevel::XdgToplevel, |s, _o, e| {
             if full {
                 eprintln!("fullscreen");
             }
+
             if s.fullscreen.as_ref() == Some(_o) {
                 eprintln!("configure {width}x{height} fullscreen={full}");
             }
@@ -245,15 +256,18 @@ events!(wl_keyboard::WlKeyboard, |s, _o, e, connection, queue| {
                     top.set_title("Renamed".into());
                     top.set_app_id("renamed-app".into());
                 }
+
                 if key == 2 {
                     top.set_maximized();
                     connection.display().sync(queue, "maximize");
                 }
+
                 if key == 3 {
                     top.unset_maximized();
                     connection.display().sync(queue, "unmaximize");
                 }
             }
+
             if let Some(top) = &s.fullscreen {
                 match key {
                     2 => top.set_fullscreen(None),
@@ -261,21 +275,26 @@ events!(wl_keyboard::WlKeyboard, |s, _o, e, connection, queue| {
                     _ => {}
                 }
             }
+
             if key == 32
                 && let Some(role) = &s.layer
             {
                 role.set_size(76, 0);
                 s.surface.commit();
             }
+
             if key == 22 && std::env::args().nth(2).as_deref() == Some("rail") {
                 s.surface.attach(None, 0, 0);
                 s.surface.commit();
             }
+
             if key == 46 {
                 s.data_device.set_selection(Some(&s.source), serial);
             }
+
             s.serial = serial;
             eprintln!("key {key}");
+
             if key == 1 {
                 s.done = true
             }

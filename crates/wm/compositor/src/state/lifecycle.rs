@@ -98,12 +98,14 @@ impl State {
         surface.hdr = None;
         surface.pixels = PixelStorage::default();
         surface.solid_rows = Vec::new();
+
         Some(surface)
     }
 
     /// Applies a null buffer commit. Returns whether a mapped surface was unmapped.
     pub(super) fn unmap_surface(&mut self, index: usize) -> bool {
         let s = &mut self.surfaces[index];
+
         if !s.mapped {
             return false;
         }
@@ -117,6 +119,7 @@ impl State {
             &mut self.trace,
         );
         s.mapped = false;
+
         if s.layer.is_some() {
             s.pending_layer = layers::LayerLayout {
                 stack: s.initial_layer,
@@ -125,6 +128,7 @@ impl State {
             s.layer_layout = s.pending_layer;
             s.stack = s.initial_layer;
         }
+
         s.pixels = PixelStorage::default();
         s.solid_rows = Vec::new();
         self.model.remove(s.id);
@@ -133,6 +137,7 @@ impl State {
         s.prefer_size = false;
         s.configured = None;
         s.next_configure = None;
+
         true
     }
 
@@ -153,13 +158,17 @@ impl State {
                 if let Some(gpu) = &mut self.gpu {
                     gpu.forget(s.id);
                 }
+
                 s.destroy_feedback(&mut self.trace);
                 s.dma.retire(&mut self.dma_release, s.id, &mut self.trace);
+
                 if s.mapped {
                     self.model.remove(s.id);
+
                     if let Some(r) = s.rect.take() {
                         self.dirty.add(r)
                     }
+
                     changed = true;
                     crate::input::release_window(
                         &mut self.keyboards,
@@ -171,6 +180,7 @@ impl State {
                     );
                     s.mapped = false;
                 }
+
                 s.configured = None;
                 s.next_configure = None;
                 s.has_committed_buffer = false;
@@ -182,9 +192,11 @@ impl State {
                 s.solid_rows = Vec::new();
                 s.popup = None;
                 s.sub = None;
+
                 if let Some(r) = &mut s.representation {
                     r.discard_cache();
                 }
+
                 s.pass_combos.clear();
                 s.app_id = None;
                 s.title.clear();
@@ -192,8 +204,10 @@ impl State {
                 s.layer = None;
                 s.stack = 0;
             }
+
             s.obj.is_alive()
         });
+
         if changed {
             self.arrange()
         }
@@ -211,11 +225,14 @@ impl State {
         let frame =
             crate::handlers::presentation::Frame::software(&mut self.presentation_seq, headless_hz);
         let now = (frame.ns / 1_000_000) as u32;
+
         if headless_hz.is_some() {
             self.submit_feedback();
         }
+
         for s in &mut self.surfaces {
             frame.complete(s, &self.outputs, &mut self.trace);
+
             if s.rect.is_some() {
                 for cb in s
                     .callbacks

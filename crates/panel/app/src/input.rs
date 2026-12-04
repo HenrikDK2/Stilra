@@ -16,6 +16,7 @@ impl State {
     pub fn remove_seat(&mut self) {
         self.hover(None);
         self.pointer_output = None;
+
         if let Some(screen) = self
             .keyboard_output
             .take()
@@ -23,21 +24,25 @@ impl State {
         {
             screen.interaction(true, None);
         }
+
         if let Some(pointer) = self.pointer.take()
             && pointer.version() >= 3
         {
             pointer.release();
         }
+
         if let Some(keyboard) = self.keyboard.take()
             && keyboard.version() >= 3
         {
             keyboard.release();
         }
+
         if let Some(seat) = self.seat.take()
             && seat.version() >= 5
         {
             seat.release();
         }
+
         self.seat_name = None;
     }
 
@@ -71,6 +76,7 @@ impl Dispatch<wl_seat::WlSeat, ()> for State {
         queue: &QueueHandle<Self>,
     ) {
         use wl_seat::Capability;
+
         if let wl_seat::Event::Capabilities {
             capabilities: WEnum::Value(caps),
         } = event
@@ -82,10 +88,12 @@ impl Dispatch<wl_seat::WlSeat, ()> for State {
             } else if let Some(pointer) = state.pointer.take() {
                 state.hover(None);
                 state.pointer_output = None;
+
                 if pointer.version() >= 3 {
                     pointer.release()
                 }
             }
+
             if caps.contains(Capability::Keyboard) {
                 state
                     .keyboard
@@ -98,6 +106,7 @@ impl Dispatch<wl_seat::WlSeat, ()> for State {
                 {
                     screen.interaction(true, None)
                 }
+
                 if keyboard.version() >= 3 {
                     keyboard.release()
                 }
@@ -116,6 +125,7 @@ impl Dispatch<wl_pointer::WlPointer, ()> for State {
         _: &QueueHandle<Self>,
     ) {
         use wl_pointer::Event::*;
+
         match event {
             Enter {
                 surface,
@@ -151,6 +161,7 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
         _: &QueueHandle<Self>,
     ) {
         use wl_keyboard::Event::*;
+
         match event {
             Enter { surface, .. } => {
                 state.keyboard_output = state.output(&surface);
@@ -177,6 +188,7 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
                 };
                 let Some(rail) = &screen.rail else { return };
                 let pos = rail.focus.unwrap_or(0);
+
                 let index = match key {
                     KEY_UP | KEY_DOWN | KEY_LEFT | KEY_RIGHT | KEY_TAB if rail.focus.is_none() => {
                         Some(0)
@@ -191,6 +203,7 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
                     KEY_ESCAPE => None,
                     _ => return,
                 };
+
                 screen.interaction(true, index)
             }
             _ => (),

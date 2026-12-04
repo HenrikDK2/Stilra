@@ -41,12 +41,16 @@ def panel_rail():
 
         def wait_paint(expected):
             matching = False
+
             for record in process.stderr:
                 log.append(record)
+
                 if expected.search(record):
                     matching = True
+
                 if matching and b"wl_buffer" in record and b".release" in record:
                     return
+
             raise AssertionError(b"".join(log[-10:]))
 
         def check_cell(color):
@@ -88,6 +92,7 @@ def panel_rail():
                 stdout=subprocess.DEVNULL,
             )
             assert clicked.wait() == 0
+
         current.send("Tab")
         wait_paint(re.compile(rb"wl_surface.*\.damage\(3, 8, 66, 34\)"))
         pixels = dump_frame(current.fd, current.path / "frame").split(b"\n255\n", 1)[1]
@@ -111,6 +116,7 @@ def panel_rail():
 def panel_arrangement():
     with TemporaryDirectory() as cache:
         env = {"WAYLAND_DEBUG": "client", "XDG_CACHE_HOME": cache}
+
         with session(config=config("2367ba"), env=env) as current:
             line(current.wm.stderr, rb"wl_buffer.*release")
             current.env.pop("WAYLAND_DEBUG")

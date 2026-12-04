@@ -30,8 +30,10 @@ def floating(session, line, BIN, BG, FOCUS):
         pointer("button", "left", "up")
         s.pixels((190, 150, 63), (140, 110, 31))
         s.send("z")
+
         while (event := b.stderr.readline()).strip() != b"key 44":
             assert event and not event.startswith(b"button"), event
+
         s.send("Super+Left")
         s.pixels((0, 0, FOCUS))
         s.send("Super+Right")
@@ -69,6 +71,7 @@ def floating(session, line, BIN, BG, FOCUS):
         s.pixels((160, 120, 95))
         trace = s.finish()
         assert sum(event == ["float", "2:1"] for event in trace) == 2 and ["float", "2:0"] in trace
+
     with session() as s:
         pointer = pointer_stream(s)
         client = s.client(31, "title")
@@ -149,6 +152,7 @@ def nested(session, line, BIN, HELPER, BG):
         assert child.wait() == 0
         assert " present " in (host.path / "nested.trace").read_text()
         host.finish()
+
     for pool in ("sealed-pool", "plain-pool"):
         with session() as host:
             child = host.process(

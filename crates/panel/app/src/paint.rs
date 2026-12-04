@@ -65,6 +65,7 @@ impl<'a> Painter<'a> {
             .or_insert_with(|| {
                 let mut path = Path::new();
                 path.rounded_rect(0., 0., width as f32, height as f32, [radius as f32; 4]);
+
                 if stroke > 0 {
                     path.rounded_rect(
                         stroke as f32,
@@ -74,6 +75,7 @@ impl<'a> Painter<'a> {
                         [(radius - stroke).max(0) as f32; 4],
                     );
                 }
+
                 let mut mask = Mask::new(width as usize, height as usize);
                 mask.fill(&path, FillRule::EvenOdd);
                 mask
@@ -104,7 +106,9 @@ impl<'a> Painter<'a> {
             let size = 15.min(rect.h);
             return (rect, Rect::new(rect.x + rect.w - size, rect.y, size, size));
         }
+
         let icon_height = rect.h * 2 / 3;
+
         (
             Rect::new(rect.x, rect.y, rect.w, icon_height),
             Rect::new(rect.x, rect.y + icon_height, rect.w, rect.h - icon_height),
@@ -113,6 +117,7 @@ impl<'a> Painter<'a> {
 
     fn decoration(&mut self, index: usize, widget: &Widget, colors: &Colors, radius: i32) {
         let rect = widget.rect;
+
         if let Kind::Dock(icon, _) = widget.kind {
             icon.draw(
                 &mut self.canvas,
@@ -124,6 +129,7 @@ impl<'a> Painter<'a> {
                 ),
             );
         }
+
         match widget.kind {
             Kind::Mode { floating } => self.icon(
                 index,
@@ -155,6 +161,7 @@ impl<'a> Painter<'a> {
                     colors.icon,
                     0,
                 );
+
                 if windows.count > 1 {
                     self.round(
                         Rect::new(1, rect.y + rect.h / 2 - 9, 3, 4),
@@ -171,6 +178,7 @@ impl<'a> Painter<'a> {
                     (rect, Rect::default())
                 };
                 self.icon(index, indicator.icon, icon, 20, colors.icon);
+
                 if indicator.badge.is_some() {
                     self.round(caption, 7, colors.detail, 0)
                 }
@@ -190,16 +198,20 @@ impl<'a> Painter<'a> {
         self.round(Rect::new(20, 1, 32, 1), 0, theme.highlight, 0);
         self.round(rail.separator, 0, theme.separator, 0);
         self.round(rail.status, 16, theme.card, 0);
+
         for (i, widget) in rail.widgets.iter().enumerate() {
             if !self.clip.intersects(widget.paint_bounds()) {
                 continue;
             }
+
             let colors = widget.colors(theme);
             let rect = widget.rect;
+
             let radius = match widget.kind {
                 Kind::Dock(..) | Kind::Clock => 14,
                 _ => 8,
             };
+
             self.round(rect, radius, colors.fill, 0);
             self.decoration(i, widget, &colors, radius);
             let mut label = |text, style, rect: Rect, color| {
@@ -207,6 +219,7 @@ impl<'a> Painter<'a> {
                     label.draw(&mut self.canvas, rect, color, self.scale);
                 }
             };
+
             match widget.kind {
                 Kind::Mode { floating } => label(
                     if floating { "FLOAT" } else { "TILE" },
@@ -229,6 +242,7 @@ impl<'a> Painter<'a> {
                 }
                 Kind::Clock => {
                     let clock = &content.clock;
+
                     let hour = if content.config.clock12 {
                         &clock.hour12
                     } else {
@@ -242,15 +256,18 @@ impl<'a> Painter<'a> {
                             (rect.h * height / 70).max(1),
                         )
                     };
+
                     label(hour, Style::Time, band(0, 22), colors.text);
                     label(&clock.minute, Style::Time, band(22, 22), colors.text);
                     label(&clock.date, Style::Date, band(49, 16), colors.detail);
                 }
                 _ => {}
             }
+
             if rail.hover == Some(i) {
                 self.round(rect, radius, theme.hover, 0)
             }
+
             if rail.focus == Some(i) {
                 self.round(rect.inset(-4), radius + 4, theme.focus, 2)
             }

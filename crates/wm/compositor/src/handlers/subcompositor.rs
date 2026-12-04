@@ -22,6 +22,7 @@ impl Subsurface {
         if self.buffer.as_ref() == Some(&next) {
             return;
         }
+
         self.lease = next
             .as_ref()
             .and_then(crate::render::direct::DirectPresent::from_resource);
@@ -46,11 +47,13 @@ requests!(
         } = req
         {
             let mut ancestor = Some(&parent);
+
             while let Some(p) = ancestor {
                 if p == &surface {
                     init.post_error(id, 0u32, "cyclic subsurface");
                     return;
                 }
+
                 ancestor = s
                     .surfaces
                     .iter()
@@ -58,8 +61,10 @@ requests!(
                     .and_then(|w| w.sub.as_ref())
                     .map(|r| &r.parent);
             }
+
             let role = init.init(id, surface.clone());
             let damage = Damage::new(s.w, s.h);
+
             if let Some(w) = s.surface_mut(&surface) {
                 w.sub = Some(Box::new(Subsurface {
                     role,
@@ -86,11 +91,13 @@ requests!(
         let Some(sub) = s.surface_mut(surface).and_then(|w| w.sub.as_mut()) else {
             return;
         };
+
         match req {
             wl_subsurface::Request::SetPosition { x, y } => sub.next_offset = (x, y),
             wl_subsurface::Request::SetSync => sub.sync = true,
             wl_subsurface::Request::SetDesync => {
                 sub.sync = false;
+
                 if !s.synchronized(surface) {
                     s.apply_cache(surface);
                     s.children(surface);
@@ -105,6 +112,7 @@ requests!(
 impl State {
     fn synchronized(&self, obj: &WlSurface) -> bool {
         let mut current = obj;
+
         while let Some(sub) = self
             .surfaces
             .iter()
@@ -114,8 +122,10 @@ impl State {
             if sub.sync {
                 return true;
             }
+
             current = &sub.parent;
         }
+
         false
     }
 
@@ -123,6 +133,7 @@ impl State {
         let Some(s) = self.surfaces.iter_mut().find(|s| s.obj == *obj) else {
             return;
         };
+
         if s.representation.is_some()
             && !s.validate_representation(
                 s.pending
@@ -133,31 +144,41 @@ impl State {
         {
             return;
         }
+
         if let Some(sub) = s.sub.as_mut() {
             if let Some(buffer) = s.pending.take() {
                 sub.replace_buffer(buffer);
             }
+
             for r in s.damage.iter() {
                 sub.damage.add(r)
             }
+
             s.damage.clear();
+
             if s.pending_opaque.is_some() {
                 sub.opaque = s.pending_opaque.take();
             }
+
             super::color_management::cache(&mut s.color);
+
             if let Some(r) = &mut s.representation {
                 r.cache();
             }
+
             sub.cached = true;
             sub.callbacks = s.callbacks.len() - s.committed_callbacks;
             s.cache_feedback(&mut self.trace);
+
             if self.synchronized(obj) {
                 return;
             }
+
             self.apply_cache(obj);
         } else {
             self.commit_now(obj, None);
         }
+
         self.children(obj);
     }
 
@@ -165,10 +186,13 @@ impl State {
         let Some(s) = self.surface_mut(obj) else {
             return;
         };
+
         let Some(sub) = s.sub.as_mut() else { return };
+
         if !std::mem::take(&mut sub.cached) {
             return;
         }
+
         let callbacks = s.committed_callbacks + std::mem::take(&mut sub.callbacks);
         std::mem::swap(&mut s.pending_opaque, &mut sub.opaque);
         std::mem::swap(&mut s.pending, &mut sub.buffer);
@@ -176,12 +200,14 @@ impl State {
         let lease = sub.lease.take();
         let applied = self.commit_now(obj, Some(callbacks));
         drop(lease);
+
         if let Some(s) = self.surface_mut(obj)
             && let Some(sub) = s.sub.as_mut()
         {
             if applied {
                 s.committed_callbacks = callbacks;
             }
+
             std::mem::swap(&mut s.pending_opaque, &mut sub.opaque);
             std::mem::swap(&mut s.pending, &mut sub.buffer);
             std::mem::swap(&mut s.damage, &mut sub.damage);
@@ -191,24 +217,30 @@ impl State {
     fn children(&mut self, parent: &WlSurface) {
         let mut pending = std::mem::take(&mut self.child_queue);
         pending.push((parent.clone(), false));
+
         while let Some((parent, force)) = pending.pop() {
             for i in 0..self.surfaces.len() {
                 let Some(s) = self.surfaces.get_mut(i) else {
                     continue;
                 };
+
                 let Some(sub) = s.sub.as_mut().filter(|sub| sub.parent == parent) else {
                     continue;
                 };
+
                 sub.offset = sub.next_offset;
                 let sync = force || sub.sync;
                 let child = s.obj.clone();
+
                 if sync {
                     self.apply_cache(&child);
                     pending.push((child, true))
                 }
             }
         }
+
         self.child_queue = pending;
+
         // Apply sibling order after traversal so indices used above stay stable.
         for i in 0..self.surfaces.len() {
             let Some((other, above)) = self
@@ -220,27 +252,33 @@ impl State {
             else {
                 continue;
             };
+
             if let Some(j) = self.surfaces.iter().position(|w| w.obj == other)
                 && j != i
             {
                 let target = j + usize::from(above) - usize::from(i < j);
+
                 if let Some(r) = self.surfaces.get(i).and_then(|w| w.rect) {
                     self.dirty.add(r)
                 }
+
                 let w = self.surfaces.remove(i);
                 self.surfaces.insert(target, w);
             }
         }
+
         self.position_children();
     }
 
     pub fn position_children(&mut self) {
         for _ in 0..self.surfaces.len() {
             let mut changed = false;
+
             for i in 0..self.surfaces.len() {
                 let Some(s) = self.surfaces.get(i) else {
                     continue;
                 };
+
                 let Some(sub) = &s.sub else { continue };
                 let rect = self
                     .surfaces
@@ -260,15 +298,19 @@ impl State {
                     if let Some(r) = s.rect {
                         self.dirty.add(r)
                     }
+
                     if let Some(r) = rect {
                         self.dirty.add(r)
                     }
+
                     if let Some(s) = self.surfaces.get_mut(i) {
                         s.rect = rect
                     }
+
                     changed = true;
                 }
             }
+
             if !changed {
                 break;
             }

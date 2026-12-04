@@ -56,6 +56,7 @@ impl Windows for Demo {
             "foot" | "editor" | "chat" => 1,
             _ => 0,
         };
+
         AppWindows {
             focused: app_id == "foot",
             count,

@@ -27,6 +27,7 @@ def redraw(panel, pointer, position):
     pointer.stdin.write(f"move {position} 62\n".encode())
     pointer.stdin.flush()
     assert pointer.stdout.readline().strip().isdigit()
+
     for message in panel.stderr:
         if message.startswith(b"widget-redraw "):
             _, count, cost, buffers = message.split()
@@ -34,16 +35,21 @@ def redraw(panel, pointer, position):
             break
     else:
         raise AssertionError("no pointer redraw")
+
     line(panel.stderr, b"panel-frame-ready")
+
     return int(cost), int(buffers)
 
 
 def measure(size, smoke):
     # A quiet interval excludes the clock's intentional minute wakeup.
     remaining = 60 - time.time() % 60
+
     if not smoke and remaining < 20:
         time.sleep(remaining)
+
     env = {"WM_PANEL_MEASURE": "1", "WM_BENCH_SIZE": size}
+
     with session("--size", size, env=env) as current:
         current.env["XDG_CACHE_HOME"] = str(current.path / "cache")
         start = time.perf_counter_ns()
@@ -57,10 +63,13 @@ def measure(size, smoke):
 
         samples = []
         before_cpu, _ = schedstat(panel.pid)
+
         for index in range(2 if smoke else 100):
             cost, backing_bytes = redraw(panel, pointer, 24 if index % 2 == 0 else 96)
             samples.append(cost)
+
         after_cpu, _ = schedstat(panel.pid)
+
         if smoke:
             return
 
