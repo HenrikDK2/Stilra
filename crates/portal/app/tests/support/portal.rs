@@ -123,6 +123,11 @@ impl Flow {
         assert_eq!(owner, "", "portal name still owned");
     }
 
+    /// Process id, for benches reading `/proc/<pid>`.
+    pub fn pid(&self, child: ChildId) -> u32 {
+        self.children[child.0].process.id()
+    }
+
     pub fn log(&self, child: ChildId) -> String {
         self.children[child.0].log()
     }

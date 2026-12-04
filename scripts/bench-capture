@@ -11,7 +11,9 @@ window source (output-sized window) and that window on another workspace
 (window time includes the off-screen composite); display compose cost with and
 without a window capture; compose cost of a fullscreen 10-bit HDR surface forced
 onto the fallback path by capture; cursor-only frames (pointer motion over
-static content, cursor embedded); then idle wakeups and PSS with a static share.
+static content, cursor embedded); then idle wakeups and PSS with a static share;
+then the wm-portal PipeWire stream path (ready-to-signal hop, portal CPU per
+frame, idle wakeups, PSS).
 """
 
 import os
@@ -268,6 +270,29 @@ def hdr(size, captured, frames):
     return [n / 1000 for n in nanos]
 
 
+def portal_stream_cost():
+    """Run the wm-portal PipeWire stream bench; it prints its own table."""
+    print(flush=True)
+    sp.run(
+        [
+            "cargo",
+            "test",
+            "--locked",
+            "--release",
+            "-p",
+            "wm-portal",
+            "--test",
+            "portal",
+            "stream_cost",
+            "--",
+            "--ignored",
+            "--nocapture",
+        ],
+        check=True,
+        cwd=Path(__file__).resolve().parents[1],
+    )
+
+
 def timeout(*_):
     raise TimeoutError("capture benchmark stalled")
 
@@ -347,6 +372,8 @@ def main():
             wakeups, pss = measure()
             signal.alarm(0)
             print(f"| {size} | {path} | {wakeups} | {pss / 1024:.1f} |", flush=True)
+
+    portal_stream_cost()
 
 
 main()

@@ -4,5 +4,6 @@ mod grants;
 mod lifecycle;
 mod restore;
 mod screencast;
+mod stream_bench;
 mod streams;
 mod wm;
