@@ -4,13 +4,7 @@ use wayland_client::{
     protocol::{wl_keyboard, wl_pointer, wl_seat, wl_surface::WlSurface},
 };
 
-// wl_keyboard.key uses Linux evdev keycodes.
-const KEY_ESCAPE: u32 = 1;
-const KEY_TAB: u32 = 15;
-const KEY_UP: u32 = 103;
-const KEY_LEFT: u32 = 105;
-const KEY_RIGHT: u32 = 106;
-const KEY_DOWN: u32 = 108;
+mod keyboard;
 
 impl State {
     pub fn remove_seat(&mut self) {
@@ -61,6 +55,31 @@ impl State {
 
     fn hover(&mut self, position: Option<(f64, f64)>) {
         if let Some(screen) = self.pointer_output.and_then(|id| self.screens.get_mut(&id)) {
+            if self.pointer_popup || screen.inline_detail() {
+                let area = if self.pointer_popup {
+                    screen.popup.as_ref().map(crate::popup::Popup::bounds)
+                } else {
+                    screen.drawer.map(|origin| {
+                        crate::drawer::Layout::new(screen.logical.1 as i32, origin).calendar
+                    })
+                };
+                screen.option_hover = area.zip(position).and_then(|(area, (x, y))| {
+                    (0..3)
+                        .find(|row| {
+                            crate::details::Options::row_rect(area, *row)
+                                .contains(x as i32, y as i32)
+                        })
+                        .map(|row| screen.options.first() + row)
+                        .filter(|row| *row < screen.options.rows.len())
+                });
+
+                if self.pointer_popup || screen.option_hover.is_some() {
+                    return;
+                }
+            } else {
+                screen.option_hover = None;
+            }
+
             screen.drawer_click = position.and_then(|(x, y)| {
                 let layout = crate::drawer::Layout::new(screen.logical.1 as i32, screen.drawer?);
                 let index = layout.hit(x as i32, y as i32)?;
@@ -155,6 +174,11 @@ impl Dispatch<wl_pointer::WlPointer, ()> for State {
             } => {
                 state.hover(None);
                 state.pointer_output = state.output(&surface);
+                state.pointer_popup = state
+                    .pointer_output
+                    .and_then(|id| state.screens.get(&id))
+                    .and_then(|screen| screen.popup.as_ref())
+                    .is_some_and(|popup| popup.surface == surface);
                 state.hover(Some((surface_x, surface_y)))
             }
             Motion {
@@ -171,132 +195,17 @@ impl Dispatch<wl_pointer::WlPointer, ()> for State {
                     .pointer_output
                     .and_then(|id| state.screens.get_mut(&id))
                 {
-                    activate_drawer(screen, false);
+                    if let Some(row) = screen.option_hover {
+                        screen.options.selected = row;
+                        screen.choose();
+                    } else if !state.pointer_popup {
+                        activate_drawer(screen, false);
+                    }
                 }
             }
             Leave { .. } => {
                 state.hover(None);
                 state.pointer_output = None
-            }
-            _ => (),
-        }
-    }
-}
-
-impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
-    fn event(
-        state: &mut Self,
-        _: &wl_keyboard::WlKeyboard,
-        event: wl_keyboard::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        use wl_keyboard::Event::*;
-
-        match event {
-            Enter { surface, .. } => {
-                state.keyboard_output = state.output(&surface);
-            }
-            Leave { .. } => {
-                if let Some(screen) = state
-                    .keyboard_output
-                    .take()
-                    .and_then(|id| state.screens.get_mut(&id))
-                {
-                    screen.interaction(true, None)
-                }
-            }
-            Key {
-                key,
-                state: WEnum::Value(wl_keyboard::KeyState::Pressed),
-                ..
-            } => {
-                let Some(screen) = state
-                    .keyboard_output
-                    .and_then(|id| state.screens.get_mut(&id))
-                else {
-                    return;
-                };
-                let Some(rail) = &screen.rail else { return };
-
-                if matches!(key, KEY_DOWN | KEY_UP)
-                    && let Some(popup) = &mut screen.popup
-                    && popup.detail == crate::popup::Detail::Status(crate::popup::Control::Media)
-                {
-                    popup.page(key == KEY_DOWN);
-                    return;
-                }
-
-                if key == KEY_ESCAPE && screen.detail.take().is_some() {
-                    if screen.drawer.is_some() {
-                        screen.dirty[rail.widgets.len() + 3] = true;
-                    }
-
-                    return;
-                }
-
-                if key == KEY_ESCAPE && screen.drawer.is_some() {
-                    screen.set_drawer(None);
-                    return;
-                }
-
-                if screen.drawer.is_some() {
-                    let index = screen.drawer_focus.unwrap_or(0);
-
-                    let next = match key {
-                        KEY_UP | KEY_LEFT => index.saturating_sub(1),
-                        KEY_RIGHT => {
-                            screen.drawer_detail(index);
-                            return;
-                        }
-                        KEY_DOWN | KEY_TAB if screen.drawer_focus.is_none() => 0,
-                        KEY_DOWN | KEY_TAB => (index + 1) % crate::drawer::CONTROLS.len(),
-                        28 | 57 => {
-                            screen.activate_control(index, None);
-                            return;
-                        }
-                        _ => return,
-                    };
-
-                    screen.drawer_interaction(true, Some(next));
-                    return;
-                }
-
-                if matches!(key, 28 | 57) {
-                    activate_drawer(screen, true);
-                    return;
-                }
-
-                let pos = rail.focus.unwrap_or(0);
-
-                let index = match key {
-                    KEY_UP | KEY_DOWN | KEY_LEFT | KEY_RIGHT | KEY_TAB if rail.focus.is_none() => {
-                        Some(0)
-                    }
-                    KEY_UP => Some(pos.saturating_sub(if (3..=10).contains(&pos) { 2 } else { 1 })),
-                    KEY_DOWN => Some(
-                        (pos + if (1..=8).contains(&pos) { 2 } else { 1 })
-                            .min(rail.widgets.len() - 1),
-                    ),
-                    KEY_LEFT => Some(pos.saturating_sub(1)),
-                    KEY_RIGHT | KEY_TAB => Some((pos + 1).min(rail.widgets.len() - 1)),
-                    KEY_ESCAPE => None,
-                    _ => return,
-                };
-
-                let index = index.map(|mut index| {
-                    while matches!(rail.widgets[index].kind, crate::widgets::Kind::Hidden) {
-                        if index < pos {
-                            index -= 1;
-                        } else {
-                            index += 1;
-                        }
-                    }
-
-                    index
-                });
-                screen.interaction(true, index)
             }
             _ => (),
         }

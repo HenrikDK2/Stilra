@@ -33,6 +33,7 @@ crates/<component>/<part>/   package `<component>-<part>`; main binary is `<comp
                       paint/drawer.rs paints the drawer calendar
                       popup.rs owns layer-parented detail surfaces; popup/events.rs dispatches their protocol
                       screen/paint.rs submits damaged buffers; paint/drawer.rs paints calendar and details
+                      details.rs selects service actions; input/keyboard.rs handles focus and replies
                       screen/paint.rs submits damaged buffers; drawer.rs lays out controls; paint/drawer.rs paints them
   panel/media/        lib `panel-media`: notification history, MPRIS players, Pulse native audio controls with inotify reconnect
   panel/system/       lib `panel-system`: local clock, service state and controls

@@ -108,7 +108,7 @@ impl Screen {
                     && rect.intersects(layout.calendar)
                     && let Some(detail) = self.detail
                 {
-                    painter.inline_detail(layout.calendar, detail, content);
+                    painter.inline_detail(layout.calendar, detail, &self.options, content);
                 }
             }
 

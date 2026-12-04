@@ -68,6 +68,7 @@ dependencies = [
  "shared-dbus",
  "shared-font",
  "shared-image",
+ "shared-keymap",
  "shared-raster",
  "wayland-client",
  "wayland-protocols",

@@ -275,8 +275,50 @@ def panel_notification_pixels():
         call("Notify", "susssasa{sv}i", "test", "0", "", "Expiry", "", "0", "0", "60000")
         assert status_frame(current, panel) == badge
         assert status_frame(current, panel) == empty
+        call(
+            "Notify",
+            "susssasa{sv}i",
+            "test",
+            "0",
+            "",
+            "Message",
+            "",
+            "2",
+            "inline-reply",
+            "Reply",
+            "0",
+            "0",
+        )
+        status_frame(current, panel)
+        notification_reply(current, panel)
         media_title_pages(current, panel)
         current.finish()
+
+
+def notification_reply(current, panel):
+    for action in (["move", "35", "576"], ["button", "left", "down"], ["button", "left", "up"]):
+        pointer = current.process([BIN / "wm-bench", "pointer", *action], stdout=subprocess.DEVNULL)
+        assert pointer.wait() == 0
+
+    damage = rb"wl_surface.*damage\(0, 0, 230, 104\)"
+    line(panel.stderr, damage)
+    line(panel.stderr, rb"wl_buffer.*release")
+
+    for key in ("Down", "Return"):
+        current.send(key)
+        line(panel.stderr, damage)
+        line(panel.stderr, rb"wl_buffer.*release")
+
+    empty = dump_frame(current.fd, current.path / "frame")
+    current.send("a")
+    line(panel.stderr, damage)
+    line(panel.stderr, rb"wl_buffer.*release")
+    assert dump_frame(current.fd, current.path / "frame") != empty
+    current.send("Return")
+    line(panel.stderr, rb"\.damage\(8,")
+    line(panel.stderr, rb"wl_buffer.*release")
+    current.send("Escape")
+    line(panel.stderr, rb"xdg_popup.*\.destroy")
 
 
 def media_title_pages(current, panel):

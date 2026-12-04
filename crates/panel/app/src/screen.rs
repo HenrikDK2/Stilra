@@ -23,6 +23,8 @@ use wayland_protocols_wlr::layer_shell::v1::client::{
 
 pub struct Screen {
     blur: Option<crate::blur::Effect>,
+    pub option_hover: Option<usize>,
+    pub options: crate::details::Options,
     pub drawer_click: Option<(usize, i32)>,
     pub commands: Vec<crate::drawer::Command>,
     pub control_values: [crate::drawer::Value; 9],
@@ -48,6 +50,8 @@ impl Screen {
     pub fn new(output: WlOutput) -> Self {
         Self {
             blur: None,
+            option_hover: None,
+            options: Default::default(),
             drawer_click: None,
             commands: Vec::new(),
             control_values: Default::default(),

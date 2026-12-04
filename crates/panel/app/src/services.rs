@@ -29,6 +29,22 @@ impl Services {
         use panel_media::{AudioCommand, Transport};
 
         match command {
+            Command::Choose(action) => {
+                use crate::details::Action;
+
+                match action {
+                    Action::Output(name) => {
+                        self.media.audio_command(AudioCommand::Default(&name))?
+                    }
+                    Action::Network(path) => self.system.connect(&path)?,
+                    Action::Vpn(path) => self.system.toggle_vpn(&path)?,
+                    Action::Dismiss(id) => self.media.dismiss(id)?,
+                    Action::Notify(id, key) => self.media.invoke(id, &key)?,
+                    Action::Dnd(enabled) => self.media.set_dnd(enabled),
+                    Action::Reply(_) => {}
+                }
+            }
+            Command::Reply(id, text) => self.media.reply(id, &text)?,
             Command::Activate(Control::Wifi) => self.system.toggle_wifi()?,
             Command::Activate(Control::Bluetooth) => self.system.toggle_bluetooth()?,
             Command::Activate(Control::Media) => self.media.transport(Transport::PlayPause)?,

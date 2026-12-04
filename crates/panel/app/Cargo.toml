@@ -13,6 +13,7 @@ wm-sys = { path = "../../wm/sys" }
 shared-raster = { path = "../../shared/raster" }
 shared-image = { path = "../../shared/image" }
 shared-font = { path = "../../shared/font" }
+shared-keymap = { path = "../../shared/keymap" }
 panel-system = { path = "../system" }
 panel-media = { path = "../media" }
 panel-protocol = { path = "../../shared/panel-protocol" }

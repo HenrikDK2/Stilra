@@ -2,6 +2,68 @@ use super::{Painter, Rect, Style};
 use crate::Content;
 
 impl Painter<'_> {
+    pub fn options(
+        &mut self,
+        area: Rect,
+        options: &crate::details::Options,
+        content: &mut Content,
+    ) {
+        let theme = &content.config.theme;
+        self.round(area, 18, theme.popover, 0);
+        self.round(area, 18, theme.border, 1);
+        let Some(control) = options.control else {
+            return;
+        };
+
+        let (title, _) = control.description(&content.services);
+        let heading = Rect::new(area.x + 12, area.y + 2, area.w - 24, 22);
+
+        if let Some(label) = content
+            .text
+            .label(title, Style::Workspace, heading.h, self.scale)
+        {
+            label.draw(&mut self.canvas, heading, theme.text1, self.scale);
+        }
+
+        for (index, row) in options
+            .rows
+            .iter()
+            .enumerate()
+            .skip(options.first())
+            .take(3)
+        {
+            let rect = crate::details::Options::row_rect(area, index - options.first());
+
+            if row.active {
+                self.round(rect, 8, theme.soft, 0);
+            }
+
+            if index == options.selected {
+                self.round(rect, 8, theme.focus, 1);
+            }
+
+            let text = if index == options.selected
+                && let Some((_, entry)) = &options.reply
+            {
+                if entry.is_empty() {
+                    "Type reply…"
+                } else {
+                    entry
+                }
+            } else {
+                &row.label
+            };
+
+            if let Some(label) =
+                content
+                    .text
+                    .shortened(text, Style::Workspace, rect.inset(2), self.scale)
+            {
+                label.draw(&mut self.canvas, rect, theme.text1, self.scale);
+            }
+        }
+    }
+
     pub fn media_title(
         &mut self,
         rect: Rect,
@@ -57,8 +119,14 @@ impl Painter<'_> {
         &mut self,
         area: Rect,
         detail: crate::popup::Detail,
+        options: &crate::details::Options,
         content: &mut Content,
     ) {
+        if !options.rows.is_empty() {
+            self.options(area, options, content);
+            return;
+        }
+
         let crate::popup::Detail::Status(control) = detail else {
             return;
         };

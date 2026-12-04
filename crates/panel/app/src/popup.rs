@@ -1,7 +1,6 @@
 use crate::{
     Content, Result, Screen, State,
     buffer::Slot,
-    desktop::Desktop,
     paint::{Painter, Shapes},
     widgets::Rect,
 };
@@ -232,6 +231,10 @@ impl Screen {
 }
 
 impl Popup {
+    pub fn bounds(&self) -> Rect {
+        Rect::new(0, 0, self.size.0, self.size.1)
+    }
+
     pub fn page(&mut self, forward: bool) {
         if self.detail != Detail::Status(Control::Media) {
             return;
@@ -264,7 +267,7 @@ impl Popup {
         shm: &WlShm,
         queue: &QueueHandle<State>,
         content: &mut Content,
-        desktop: &Desktop,
+        data: crate::details::DetailData<'_>,
         scale: i32,
     ) -> Result<()> {
         if !self.configured || !self.dirty || self.slot.as_ref().is_some_and(|slot| slot.busy) {
@@ -296,8 +299,10 @@ impl Popup {
         if self.detail == Detail::Status(Control::Media) {
             let offset = *self.pages.last().unwrap();
             self.next_page = painter.media_title(rect, content, offset);
+        } else if !data.options.rows.is_empty() {
+            painter.options(rect, data.options, content);
         } else {
-            painter.detail(rect, self.detail, content, desktop);
+            painter.detail(rect, self.detail, content, data.desktop);
         }
 
         let slot = self.slot.as_mut().unwrap();

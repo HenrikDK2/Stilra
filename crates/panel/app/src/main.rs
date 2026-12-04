@@ -5,6 +5,7 @@ mod clock;
 mod config;
 mod damage;
 mod desktop;
+mod details;
 mod dock;
 mod drawer;
 mod input;
@@ -54,6 +55,9 @@ struct State {
     keyboard: Option<WlKeyboard>,
     pointer_output: Option<u32>,
     keyboard_output: Option<u32>,
+    keymap: Option<shared_keymap::Keymap>,
+    modifiers: shared_keymap::ModifierState,
+    pointer_popup: bool,
 }
 
 struct Content {
@@ -88,6 +92,23 @@ impl Content {
 }
 
 impl State {
+    fn apply_commands(&mut self, services: &mut services::Services, poll: &Poll) {
+        let mut changed = false;
+
+        for screen in self.screens.values_mut() {
+            for command in screen.commands.drain(..) {
+                match services.command(poll, command) {
+                    Ok(()) => changed = true,
+                    Err(error) => eprintln!("panel control: {error}"),
+                }
+            }
+        }
+
+        if changed {
+            self.update_status(services);
+        }
+    }
+
     fn service_event(&mut self, content: &mut Content, poll: &Poll, token: u64) -> Result<()> {
         if content.timed("dispatch", |content| content.services.dispatch(poll, token))? {
             self.update_status(&content.services);
@@ -101,6 +122,8 @@ impl State {
         let title = services.track_title();
 
         for screen in self.screens.values_mut() {
+            screen.refresh_details(services, true);
+
             if let Some(popup) = &mut screen.popup {
                 popup.update_status(services);
             }
@@ -150,13 +173,10 @@ fn run() -> Result<()> {
 
     loop {
         queue.dispatch_pending(&mut state)?;
+        state.apply_commands(&mut content.services, &poll);
 
         for (&id, screen) in &mut state.screens {
-            for command in screen.commands.drain(..) {
-                if let Err(error) = content.services.command(&poll, command) {
-                    eprintln!("panel control: {error}");
-                }
-            }
+            screen.refresh_details(&content.services, false);
 
             if screen.surface.is_none() {
                 screen.create(id, &compositor, &shell, &handle)
@@ -173,7 +193,12 @@ fn run() -> Result<()> {
             screen.update_popup(id, &state.xdg, &compositor, &handle);
 
             if let Some(popup) = &mut screen.popup {
-                popup.paint(&shm, &handle, &mut content, &state.desktop, screen.scale)?;
+                let data = details::DetailData {
+                    desktop: &state.desktop,
+                    options: &screen.options,
+                };
+
+                popup.paint(&shm, &handle, &mut content, data, screen.scale)?;
             }
         }
 

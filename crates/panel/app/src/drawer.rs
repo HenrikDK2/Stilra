@@ -2,6 +2,8 @@ use crate::{popup::Control, widgets::Rect};
 use panel_protocol::panel::wm_panel_v1::Origin;
 
 pub enum Command {
+    Choose(crate::details::Action),
+    Reply(u32, String),
     Activate(Control),
     Level(Control, u8),
 }
