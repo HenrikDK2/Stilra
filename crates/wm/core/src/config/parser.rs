@@ -8,6 +8,7 @@ mod effects;
 mod wallpaper;
 
 mod output;
+mod panel;
 pub use diagnostics::Diagnostic;
 use diagnostics::*;
 use output::setting as output;
@@ -19,6 +20,8 @@ const TOP: &[&str] = &[
     "app",
     "gaps",
     "wallpaper",
+    "panel",
+    "theme",
     "window",
     "output",
 ];
@@ -28,6 +31,8 @@ const BLOCK_NAMES: &[&str] = &[
     "keybinds",
     "gaps",
     "wallpaper",
+    "panel",
+    "theme",
     "window",
     "output",
 ];
@@ -151,16 +156,7 @@ pub(super) fn parse(source: &str, modifier: u32) -> Result<Config, Vec<Diagnosti
     let mut parent: Option<Block> = None;
     let mut seen = BTreeSet::new();
     for (i, source) in source.lines().enumerate() {
-        let color = block.as_ref().is_some_and(|b| b.kind == "wallpaper")
-            && source
-                .split_once('=')
-                .is_some_and(|(key, _)| key.trim() == "color");
-        let start = if color {
-            let value = source.split_once('=').unwrap().1.trim_start();
-            source.len() - value.len() + usize::from(value.starts_with('#'))
-        } else {
-            0
-        };
+        let start = panel::comment_start(source, block.as_ref().map(|b| b.kind));
         let end = start + uncomment(&source[start..]).len();
         let text = source[..end].trim();
         if text.is_empty() {
@@ -209,7 +205,13 @@ pub(super) fn parse(source: &str, modifier: u32) -> Result<Config, Vec<Diagnosti
             let name = parts.next();
             let label = word.part(name.unwrap_or(first));
             match (kind, name, parts.next()) {
-                (Some("keybinds" | "gaps" | "wallpaper" | "window" | "output"), None, None)
+                (
+                    Some(
+                        "keybinds" | "gaps" | "panel" | "theme" | "wallpaper" | "window" | "output",
+                    ),
+                    None,
+                    None,
+                )
                 | (Some("layout" | "app"), Some(_), None) => {}
                 (Some(kind), _, _) if BLOCK_NAMES.contains(&kind) => {
                     errors.push(word.problem(HEADER))
@@ -222,6 +224,7 @@ pub(super) fn parse(source: &str, modifier: u32) -> Result<Config, Vec<Diagnosti
             if first == "app" && label.text.trim_matches('*').contains('*') {
                 errors.push(label.problem(WILDCARD));
             }
+            c.panel |= first == "panel";
             let b = Block {
                 gaps: Gaps::default(),
                 kind: first,
@@ -266,12 +269,16 @@ pub(super) fn parse(source: &str, modifier: u32) -> Result<Config, Vec<Diagnosti
             }
             if matches!(
                 b.kind,
-                "layout" | "app" | "gaps" | "wallpaper" | "window" | "output"
+                "layout" | "app" | "gaps" | "panel" | "theme" | "wallpaper" | "window" | "output"
             ) && b.fields.insert(key.text, value).is_some()
             {
                 errors.push(key.problem(DUP_SETTING));
             }
-            b.entry(key, value, &mut c, modifier, &mut errors);
+            if matches!(b.kind, "panel" | "theme") {
+                panel::setting(b.kind, key, value, &mut errors);
+            } else {
+                b.entry(key, value, &mut c, modifier, &mut errors);
+            }
         } else {
             if matches!(key.text, "terminal" | "launcher")
                 && let Err(msg) = command_words(value.text)

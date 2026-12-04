@@ -143,9 +143,15 @@ def invalid():
         config = Path(directory) / "wm/config"
         config.parent.mkdir()
         bad = "termnal = foot\nkeybinds {\n Mod+Retun = termnal\n Mod+T fullscreen\n}\n}"
-        config.write_text(bad)
         check = [BIN / "wm", "--check-config", config]
         env = dict(os.environ, XDG_RUNTIME_DIR=directory)
+        config.write_text("panel {}\ntheme {\n accent = #12345678 # rgba\n extra = #fff\n}\n")
+        valid = sp.run(check, env=env, capture_output=True, text=True)
+        assert valid.returncode == 0 and "extra" in valid.stderr, valid.stderr
+        config.write_text("theme {\n accent = #12345g\n}\n")
+        invalid_color = sp.run(check, env=env, capture_output=True, text=True)
+        assert invalid_color.returncode == 1 and "#rrggbb" in invalid_color.stderr
+        config.write_text(bad)
         result = sp.run(check, env=env, capture_output=True, text=True)
         assert result.returncode == 1
         for location in ("1:1", "3:6", "3:14", "4:2", "6:1"):
