@@ -77,7 +77,7 @@ dispatch!(CopyFns {
  wait: "vkWaitForFences"(Handle,u32,*const Handle,u32,u64)->i32,
  free_cmd: "vkFreeCommandBuffers"(Handle,Handle,u32,*const Handle)->(),
 });
-#[cfg(test)]
+#[cfg(any(test, feature = "flow-client"))]
 dispatch!(ProducerFns {
  memory_fd: "vkGetMemoryFdKHR"(Handle,*const MemoryGetFdInfoKHR,*mut i32)->i32,
  layout: "vkGetImageSubresourceLayout"(Handle,Handle,*const ImageSubresource,*mut SubresourceLayout)->(),

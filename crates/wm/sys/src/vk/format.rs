@@ -50,6 +50,18 @@ impl Device {
         items.truncate(list.drm_format_modifier_count as usize);
         items
     }
+    /// Transfer-source modifiers supported by the external host copier.
+    pub fn copy_modifiers(&self, format: Format) -> Result<Vec<Modifier>> {
+        if !self.copy_supported {
+            return Ok(Vec::new());
+        }
+        let mut mods = self.modifiers(format)?;
+        for m in &mut mods {
+            m.importable = self.features(format.raw(), m.value, 1)? & 4 != 0;
+        }
+        mods.retain(|m| m.importable && (1..=4).contains(&m.planes));
+        Ok(mods)
+    }
     pub fn modifiers(&self, format: Format) -> Result<Vec<Modifier>> {
         let format = format.raw();
         self.modifier_properties(format)

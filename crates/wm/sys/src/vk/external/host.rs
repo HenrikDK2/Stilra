@@ -116,3 +116,25 @@ impl Work {
         }
     }
 }
+
+/// Completed host allocation with no references to the imported image.
+pub struct HostBuffer {
+    pub(super) device: Rc<Device>,
+    pub(super) buffer: Handle,
+    pub(super) memory: Handle,
+    pub(super) mapping: Option<Mapping>,
+    pub(super) destroy: unsafe extern "system" fn(Handle, Handle, *const c_void),
+    pub(super) free: unsafe extern "system" fn(Handle, Handle, *const c_void),
+    pub(super) len: usize,
+}
+
+impl Drop for HostBuffer {
+    fn drop(&mut self) {
+        // SAFETY: only completed submissions enter the cache. The device is
+        // live and each transferred handle has exactly one owner.
+        unsafe {
+            (self.destroy)(self.device.device, self.buffer, null());
+            (self.free)(self.device.device, self.memory, null());
+        }
+    }
+}
