@@ -176,10 +176,10 @@ impl State {
         let frame =
             crate::handlers::presentation::Frame::software(&mut self.presentation_seq, headless_hz);
         let now = (frame.ns / 1_000_000) as u32;
+        if headless_hz.is_some() {
+            self.submit_feedback();
+        }
         for s in &mut self.surfaces {
-            if headless_hz.is_some() {
-                s.submit_feedback();
-            }
             frame.complete(s, &self.outputs, &mut self.trace);
             if s.rect.is_some() {
                 for cb in s

@@ -42,10 +42,12 @@ impl Dispatch<wp_presentation_feedback::WpPresentationFeedback, u8> for Client {
                 let sec = (u64::from(tv_sec_hi) << 32) | u64::from(tv_sec_lo);
                 let seq = (u64::from(seq_hi) << 32) | u64::from(seq_lo);
                 assert!(tv_nsec < 1_000_000_000);
-                assert_eq!(
-                    flags,
-                    wayland_client::WEnum::Value(wp_presentation_feedback::Kind::empty())
-                );
+                let expected_flags = if *tag == 3 {
+                    wp_presentation_feedback::Kind::ZeroCopy
+                } else {
+                    wp_presentation_feedback::Kind::empty()
+                };
+                assert_eq!(flags, wayland_client::WEnum::Value(expected_flags));
                 client.presentation_tag = *tag;
                 eprintln!(
                     "presented {tag} {} {refresh} {seq}",
@@ -84,6 +86,11 @@ pub(super) fn run(
 
     // Use feedback alone to drive ticks and wait for each commit to present.
     for tags in [&[1, 2][..], &[3][..]] {
+        if tags == [3] {
+            top.set_fullscreen(None);
+            queue.roundtrip(s)?;
+            queue.roundtrip(s)?;
+        }
         for tag in tags {
             request(&s.surface, *tag);
         }
@@ -92,6 +99,9 @@ pub(super) fn run(
             queue.blocking_dispatch(s)?;
         }
     }
+    top.unset_fullscreen();
+    queue.roundtrip(s)?;
+    queue.roundtrip(s)?;
     request(&s.surface, 4);
     s.surface.commit();
     request(&s.surface, 5);

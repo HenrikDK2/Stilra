@@ -38,6 +38,7 @@ pub struct Feedback {
     pub(crate) cached: Vec<WpPresentationFeedback>,
     ready: Vec<WpPresentationFeedback>,
     submitted: Vec<WpPresentationFeedback>,
+    submitted_zero_copy: bool,
 }
 
 impl Surface {
@@ -62,9 +63,10 @@ impl Surface {
         !self.presentation.ready.is_empty()
     }
 
-    pub fn submit_feedback(&mut self) {
+    pub(crate) fn submit_feedback(&mut self, zero_copy: bool) {
         if self.rect.is_some() && self.ready_feedback() {
             debug_assert!(self.presentation.submitted.is_empty());
+            self.presentation.submitted_zero_copy = zero_copy;
             std::mem::swap(
                 &mut self.presentation.submitted,
                 &mut self.presentation.ready,
@@ -140,7 +142,10 @@ impl Frame {
         trace: &mut Trace,
     ) {
         let sec = self.ns / SECOND;
-        // TODO: Add ZERO_COPY for the surface submitted through the direct present path.
+        let mut flags = self.flags;
+        if surface.presentation.submitted_zero_copy {
+            flags |= Kind::ZeroCopy;
+        }
         for f in surface.presentation.submitted.drain(..) {
             if !f.is_alive() {
                 continue;
@@ -157,7 +162,7 @@ impl Frame {
                 self.refresh,
                 (self.seq >> 32) as u32,
                 self.seq as u32,
-                self.flags,
+                flags,
             );
             trace.push(Event::Number("presentation-presented", surface.id.into()));
         }
@@ -166,8 +171,10 @@ impl Frame {
 
 impl State {
     pub fn submit_feedback(&mut self) {
+        let direct = self.present_path() == crate::render::direct::PresentPath::Direct;
         for surface in &mut self.surfaces {
-            surface.submit_feedback();
+            // prepare_present retains only the client image backing this output.
+            surface.submit_feedback(direct && surface.held.is_some());
         }
     }
 }
