@@ -13,6 +13,7 @@ Estimates for one mixed desktop hour, averaged over an eight-hour day. Frequency
 | Window unmap | 12 | Twelve windows closed | compositor/state/lifecycle |
 | Layout change | 6 | One change per ten minutes | wm-core/layout |
 | Float drag | 720 | Twelve half-second drags at 120 motions/s | compositor/drag |
+| Float drag over tile | 720 | Same drag frequency, with a tiled client underneath | compositor/drag |
 | Float resize | 360 | Six half-second resizes at 120 motions/s | compositor/drag |
 | Config reload | 0.25 | Two saves per workday | compositor/config |
 | Wallpaper transition frame | 480 | Four one-second transitions at 120 Hz | wallpaper + compositor/render |

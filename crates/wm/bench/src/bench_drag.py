@@ -4,13 +4,24 @@ import subprocess as sp
 from bench_session import CLOCK, WARMUP, receive, session, stats
 
 
-def drag_latency(iterations, load, size):
+def grab_target(s, size, scenario):
+    s.surface()
+    width, height = map(int, size.split("x"))
+    if scenario == "drag-over-tile":
+        s.env["WM_BENCH_SIZE"] = f"{width // 2}x{height // 2}"
+        s.surface()
+        s.env["WM_BENCH_SIZE"] = size
+        s.send("Super+t")
+    return width // 2, height // 2
+
+
+def drag_latency(iterations, load, size, scenario="drag"):
     from bisect import bisect_left
 
     with session(trace=iterations + WARMUP) as s:
         if load:
             s.workers()
-        s.surface()
+        x, y = grab_target(s, size, scenario)
         pointer = s.process([s.bench, "pointer"], stdin=sp.PIPE, stdout=sp.PIPE)
         receive(pointer, "ready")
 
@@ -18,8 +29,6 @@ def drag_latency(iterations, load, size):
             pointer.stdin.write((line + "\n").encode())
             return int(receive(pointer))
 
-        width, height = map(int, size.split("x"))
-        x, y = width // 2, height // 2
         command(f"drag left {x} {y}")
         cpu_file = Path(f"/proc/{s.wm.pid}/schedstat")
         intervals = []
@@ -45,7 +54,7 @@ def drag_latency(iterations, load, size):
                 samples.append(frames[index] - sent)
         missing = iterations - len(samples)
         return dict(
-            scenario="drag",
+            scenario=scenario,
             size=size,
             requested=iterations,
             attempted=len(intervals),

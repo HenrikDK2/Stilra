@@ -211,7 +211,7 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
     latency_parser = sub.add_parser("latency")
     latency_parser.add_argument(
-        "--scenario", choices=["focus", "launch", "drag"], required=True
+        "--scenario", choices=["focus", "launch", "drag", "drag-over-tile"], required=True
     )
     latency_parser.add_argument("--iterations", type=int, required=True)
     latency_parser.add_argument("--load", action="store_true")
@@ -230,8 +230,8 @@ def main():
     if args.command == "latency":
         if args.iterations < 1:
             parser.error("iterations must be positive")
-        if args.scenario == "drag":
-            result = drag_latency(args.iterations, args.load, SIZE)
+        if args.scenario in ("drag", "drag-over-tile"):
+            result = drag_latency(args.iterations, args.load, SIZE, args.scenario)
         else:
             result = latency(args.scenario, args.iterations, args.load)
     elif args.command == "xwayland":

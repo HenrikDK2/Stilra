@@ -9,7 +9,7 @@ FRAME_NS = 1e9 / 120
 STALL_NS = 50_000_000
 FRAME_ROWS = {"Client commit/frame", "Workspace switch", "Window map", "Window unmap",
               "Focus change", "Layout change", "Float drag", "Float resize",
-              "Wallpaper transition frame"}
+              "Float drag over tile", "Wallpaper transition frame"}
 CONTINUOUS = {"Idle wakeups", "PSS", "CPU under 120 Hz client"}
 
 
