@@ -1,4 +1,5 @@
 use super::blur::{Grid, TILE};
+use super::sample::{opaque, sample, translucent};
 use crate::{
     render::Damage,
     state::Surface,
@@ -7,7 +8,7 @@ use crate::{
 use std::collections::HashMap;
 use wm_core::layout::Rect;
 
-type Pixel = [u8; 4];
+pub(super) type Pixel = [u8; 4];
 const BACKGROUND: Pixel = [30, 24, 21, 255];
 const CAPACITY: usize = 1024; // 64 MiB of finished tiles.
 
@@ -33,7 +34,7 @@ pub struct Cache {
     quality: i32,
     tiles: HashMap<Key, std::rc::Rc<Entry>>,
 }
-fn overlaps(a: Rect, b: Rect) -> bool {
+pub(super) fn overlaps(a: Rect, b: Rect) -> bool {
     let r = a.clip(b);
     r.w > 0 && r.h > 0
 }
@@ -230,63 +231,4 @@ impl Cache {
         self.tiles.insert(key, entry.clone());
         (entry, true)
     }
-}
-
-fn opaque(s: &Surface, r: Rect) -> bool {
-    let c = s.buffer_rect();
-    if s.opaque.covers(Rect::new(r.x - c.x, r.y - c.y, r.w, r.h)) {
-        return true;
-    }
-    (r.y..r.y + r.h).all(|y| {
-        let row = (y - c.y) as usize;
-        if let Some(pixel) = s.solid_rows[row] {
-            return pixel[3] == 255;
-        }
-        let start = row * s.image_w as usize + (r.x - c.x) as usize;
-        s.pixels.as_chunks::<4>().0[start..start + r.w as usize]
-            .iter()
-            .all(|p| p[3] == 255)
-    })
-}
-
-fn sample(s: &Surface, x: i32, y: i32, out: &mut Pixel) {
-    let tile = s.rect.unwrap();
-    if x < tile.x || y < tile.y || x >= tile.x + tile.w || y >= tile.y + tile.h {
-        return;
-    }
-    let c = s.content();
-
-    if x < c.x || y < c.y || x >= c.x + c.w || y >= c.y + c.h {
-        if s.border {
-            *out = if s.active {
-                [218, 164, 68, 255]
-            } else {
-                [68, 62, 54, 255]
-            };
-        }
-        return;
-    }
-    let b = s.buffer_rect();
-    let (u, v) = (x - b.x, y - b.y);
-    if u < 0 || v < 0 || u >= s.image_w || v >= s.image_h {
-        return;
-    }
-    let pixel = s.pixels.as_chunks::<4>().0[v as usize * s.image_w as usize + u as usize];
-    if !s.alpha && s.effects.opacity == 100 {
-        *out = pixel;
-        out[3] = 255;
-        return;
-    }
-    super::blend(
-        std::slice::from_mut(out),
-        std::slice::from_ref(&pixel),
-        s.effects.opacity,
-        s.alpha && !s.force_opaque,
-    );
-}
-
-fn translucent(s: &Surface, x: i32, y: i32) -> bool {
-    let point = Rect::new(x, y, 1, 1);
-    overlaps(s.buffer_rect().clip(s.content()), point)
-        && (s.effects.opacity < 100 || s.alpha && !opaque(s, point))
 }

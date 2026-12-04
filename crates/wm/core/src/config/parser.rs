@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 mod blocks;
 mod diagnostics;
+mod effects;
 mod wallpaper;
 pub use diagnostics::Diagnostic;
 use diagnostics::*;

@@ -1,4 +1,5 @@
 mod geometry;
+mod sample;
 mod scene;
 pub use scene::Scene;
 mod region;
