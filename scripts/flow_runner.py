@@ -9,6 +9,7 @@ import time
 import traceback
 
 BUDGETS = {
+    "wallpaper-slideshow-*": 2.5,  # pending wallpaper-opt
     "wallpaper-formats": 1.0,  # pending wallpaper-opt
 }
 
