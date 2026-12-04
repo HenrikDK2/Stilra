@@ -13,7 +13,11 @@ import sys
 ATTRIBUTION = re.compile(r"(?im)^\s*co-authored-by:|generated with \[?claude code\]?")
 
 # Files that must name the pattern in order to enforce it.
-ALLOWED_FILES = {"scripts/check-attribution.py", "scripts/git-hooks/commit-msg"}
+ALLOWED_FILES = {
+    "scripts/check-attribution.py",
+    "scripts/git-hooks/commit-msg",
+    "scripts/git-hooks/strip-attribution",
+}
 
 
 def git(*arguments):
