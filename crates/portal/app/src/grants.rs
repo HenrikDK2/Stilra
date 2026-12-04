@@ -72,29 +72,45 @@ impl Grants {
             .filter(|grant| !app_key.is_empty() && grant.app_key == app_key)
     }
 
-    /// Stores a new grant under a fresh random id and returns the id.
-    pub fn add(&mut self, grant: Grant) -> io::Result<String> {
+    /// Stores a new grant under a fresh random id and returns the id. `None`
+    /// (logged) when no id can be drawn or a permanent grant cannot be saved:
+    /// the caller answers persist_mode 0.
+    pub fn add(&mut self, grant: Grant) -> Option<String> {
+        let id = match self.unused_id() {
+            Ok(id) => id,
+            Err(error) => {
+                eprintln!("wm-portal: no grant id: {error}");
+                return None;
+            }
+        };
+
+        let permanent = grant.persist == Persist::Permanent;
+
+        self.entries.insert(id.clone(), grant);
+
+        if permanent && !self.save() {
+            self.entries.remove(&id);
+            return None;
+        }
+
+        Some(id)
+    }
+
+    fn unused_id(&self) -> io::Result<String> {
         let mut id = random_id()?;
 
         while self.entries.contains_key(&id) {
             id = random_id()?;
         }
 
-        let permanent = grant.persist == Persist::Permanent;
-
-        self.entries.insert(id.clone(), grant);
-
-        if permanent {
-            self.save()?;
-        }
-
         Ok(id)
     }
 
-    /// Refreshes last-used time and persist mode after a restore.
-    pub fn touch(&mut self, id: &str, persist: Persist) -> io::Result<()> {
+    /// Refreshes last-used time and persist mode after a restore. A failed
+    /// save is logged; the grant stays live in memory.
+    pub fn touch(&mut self, id: &str, persist: Persist) {
         let Some(grant) = self.entries.get_mut(id) else {
-            return Ok(());
+            return;
         };
 
         let was_permanent = grant.persist == Persist::Permanent;
@@ -103,35 +119,42 @@ impl Grants {
         grant.last_used = now();
 
         if was_permanent || persist == Persist::Permanent {
-            self.save()?;
+            self.save();
         }
-
-        Ok(())
     }
 
     /// Deletes a grant; returns it so the caller can clean PermissionStore.
-    pub fn remove(&mut self, id: &str) -> io::Result<Option<Grant>> {
+    /// A failed save is logged; the grant is gone from memory regardless.
+    pub fn remove(&mut self, id: &str) -> Option<Grant> {
         let removed = self.entries.remove(id);
 
         if removed
             .as_ref()
             .is_some_and(|grant| grant.persist == Persist::Permanent)
         {
-            self.save()?;
+            self.save();
         }
 
-        Ok(removed)
+        removed
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (&String, &Grant)> {
         self.entries.iter()
     }
 
-    fn save(&self) -> io::Result<()> {
-        match &self.path {
-            Some(path) => file::save(path, self.entries.iter()),
-            None => Ok(()),
+    /// Writes the grants file; false (logged) when that failed.
+    fn save(&self) -> bool {
+        let Some(path) = &self.path else {
+            return true;
+        };
+
+        let saved = file::save(path, self.entries.iter());
+
+        if let Err(error) = &saved {
+            eprintln!("wm-portal: cannot save {}: {error}", path.display());
         }
+
+        saved.is_ok()
     }
 }
 

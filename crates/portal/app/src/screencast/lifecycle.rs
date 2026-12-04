@@ -5,7 +5,7 @@ use super::{
 };
 
 use crate::{
-    grants::{self, Grant},
+    grants::{self, Grant, Persist, source::Selection},
     picker::PickOutcome,
     streams::{StreamEvent, StreamInfo, StreamRequest},
 };
@@ -175,24 +175,17 @@ fn finish_start(
     let label = selection.source.label();
     let mut results = vec![("streams".to_owned(), streams_value(streams))];
 
-    let persist_mode = pending.persist.map_or(0, |persist| persist as u32);
+    let grant = pending.persist.and_then(|persist| {
+        let id = store_grant(pending.grant, &app_key, selection, persist, services)?;
+
+        Some((id, persist))
+    });
+
+    let persist_mode = grant.as_ref().map_or(0, |(_, persist)| *persist as u32);
 
     results.push(("persist_mode".into(), Value::U32(persist_mode)));
 
-    if let Some(persist) = pending.persist {
-        let id = match pending.grant {
-            Some(id) => {
-                services.grants.touch(&id, persist)?;
-                id
-            }
-            None => services.grants.add(Grant {
-                app_key: app_key.clone(),
-                selection,
-                persist,
-                last_used: grants::now(),
-            })?,
-        };
-
+    if let Some((id, persist)) = grant {
         results.push(("restore_data".into(), grants::restore_data(&id, &label)));
 
         services.notices.push(GrantNotice::Added {
@@ -206,6 +199,28 @@ fn finish_start(
     services
         .bus
         .send(response(&pending.call, RESPONSE_SUCCESS, results))
+}
+
+/// Refreshes the restored grant or adds a new one. `None`: persist_mode 0.
+fn store_grant(
+    restored: Option<String>,
+    app_key: &str,
+    selection: Selection,
+    persist: Persist,
+    services: &mut Services,
+) -> Option<String> {
+    if let Some(id) = restored {
+        services.grants.touch(&id, persist);
+
+        return Some(id);
+    }
+
+    services.grants.add(Grant {
+        app_key: app_key.into(),
+        selection,
+        persist,
+        last_used: grants::now(),
+    })
 }
 
 /// `a(ua{sv})`: node id with position, size, source_type, pipewire-serial.

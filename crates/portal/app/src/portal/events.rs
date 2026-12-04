@@ -58,7 +58,7 @@ impl Portal {
 
     /// Revoke or Forget: delete the entry, then its PermissionStore tokens.
     fn revoke(&mut self, id: &str) -> io::Result<()> {
-        if let Some(grant) = self.grants.remove(id)? {
+        if let Some(grant) = self.grants.remove(id) {
             let revoked = Revoked {
                 id: id.into(),
                 app_key: grant.app_key,
