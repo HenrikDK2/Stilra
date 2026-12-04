@@ -6,6 +6,19 @@ use std::process::Command;
 use wm_sys::event::{Poll, Timer};
 use wm_sys::vk::{Device, Format};
 
+/// Poll token of submission sync_files.
+const SYNC_FILE_TOKEN: u64 = 1;
+
+/// Poll token of the timeout timer.
+const DEADLINE_TOKEN: u64 = 2;
+
+/// Whole-flow timeout: 5 s in nanoseconds.
+const DEADLINE_NS: u64 = 5_000_000_000;
+
+/// Child-process variable carrying the render node `dev_t` to test.
+const NODE_VARIABLE: &str = "WM_VK_FLOW_NODE";
+
+/// ICD manifest of `driver` from the loader variables or the standard directories.
 fn manifest(driver: &str) -> Result<PathBuf> {
     for key in ["VK_DRIVER_FILES", "VK_ICD_FILENAMES"] {
         if let Some(paths) = std::env::var_os(key) {
@@ -36,13 +49,14 @@ fn manifest(driver: &str) -> Result<PathBuf> {
     Err(Error::other(format!("missing {driver} ICD manifest")))
 }
 
+/// Reruns `device_flow` in a child restricted to `driver`, testing render node `node`.
 fn run(driver: &str, node: u64) -> Result<()> {
     let status = Command::new(std::env::current_exe()?)
         .args(["--exact", "device_flow", "--nocapture"])
         .env("VK_DRIVER_FILES", manifest(driver)?)
         .env_remove("VK_ICD_FILENAMES")
         .env("VK_LOADER_LAYERS_DISABLE", "*")
-        .env("WM_VK_FLOW_NODE", node.to_string())
+        .env(NODE_VARIABLE, node.to_string())
         .status()?;
     if !status.success() {
         return Err(Error::other(format!("{driver} child failed")));
@@ -50,6 +64,7 @@ fn run(driver: &str, node: u64) -> Result<()> {
     Ok(())
 }
 
+/// Draws a fill and a rounded texture into a 64x32 canvas and checks sampled pixels.
 fn check_output(device: Device, poll: &Poll) -> Result<()> {
     use std::rc::Rc;
     use wm_sys::vk::{Area, Canvas, OutputTarget, QuadPipelines};
@@ -88,9 +103,10 @@ fn check_output(device: Device, poll: &Poll) -> Result<()> {
             opacity: 1.0,
         },
     )?;
+
     let fd = paint.submit()?;
-    poll.watch(fd.as_fd(), 1)?;
-    assert_eq!(poll.wait()?, 1);
+    poll.watch(fd.as_fd(), SYNC_FILE_TOKEN)?;
+    assert_eq!(poll.wait()?, SYNC_FILE_TOKEN);
     let dump = canvas.dump()?;
     let pixels = dump.as_chunks::<4>().0;
     assert_eq!(pixels[0], [0, 0, 255, 255], "transparent corner");
@@ -100,47 +116,59 @@ fn check_output(device: Device, poll: &Poll) -> Result<()> {
     poll.unwatch(fd.as_fd())
 }
 
+/// Child side of `device_flow`: opens the device twice, submitting and drawing each
+/// time, and checks that no descriptors leak.
+fn device_flow_child(node: u64) -> Result<()> {
+    let poll = Poll::new()?;
+    let deadline = Timer::new()?;
+    poll.watch(deadline.as_fd(), DEADLINE_TOKEN)?;
+    deadline.set(DEADLINE_NS)?;
+
+    let baseline = std::fs::read_dir("/proc/self/fd")?.count();
+    for _ in 0..2 {
+        let mut dev = Device::open(node)?;
+        for format in [Format::XR24, Format::AR24, Format::XR30, Format::AR30] {
+            dev.modifiers(format)?;
+        }
+
+        for _ in 0..2 {
+            let fd = dev.submit()?;
+            poll.watch(fd.as_fd(), SYNC_FILE_TOKEN)?;
+            assert_eq!(poll.wait()?, SYNC_FILE_TOKEN, "sync_file timeout");
+            poll.unwatch(fd.as_fd())?;
+        }
+
+        check_output(dev, &poll)?;
+        assert_eq!(
+            std::fs::read_dir("/proc/self/fd")?.count(),
+            baseline,
+            "fd leak"
+        );
+    }
+    Ok(())
+}
+
+/// Runs the flow on lavapipe, then on every amdgpu render node.
 #[test]
 fn device_flow() -> Result<()> {
-    if let Some(node) = std::env::var_os("WM_VK_FLOW_NODE") {
+    if let Some(node) = std::env::var_os(NODE_VARIABLE) {
         let node = node.to_str().unwrap().parse().unwrap();
-        let poll = Poll::new()?;
-        let deadline = Timer::new()?;
-        poll.watch(deadline.as_fd(), 2)?;
-        deadline.set(5_000_000_000)?;
-        let baseline = std::fs::read_dir("/proc/self/fd")?.count();
-        for _ in 0..2 {
-            let mut dev = Device::open(node)?;
-            for f in [Format::XR24, Format::AR24, Format::XR30, Format::AR30] {
-                dev.modifiers(f)?;
-            }
-            for _ in 0..2 {
-                let fd = dev.submit()?;
-                poll.watch(fd.as_fd(), 1)?;
-                assert_eq!(poll.wait()?, 1, "sync_file timeout");
-                poll.unwatch(fd.as_fd())?;
-            }
-            check_output(dev, &poll)?;
-            assert_eq!(
-                std::fs::read_dir("/proc/self/fd")?.count(),
-                baseline,
-                "fd leak"
-            );
-        }
-        return Ok(());
+        return device_flow_child(node);
     }
+
     run("lvp", 0)?;
     let dri = Path::new("/sys/class/drm");
     if dri.exists() {
-        for e in std::fs::read_dir(dri)? {
-            let e = e?;
-            if !e.file_name().to_string_lossy().starts_with("renderD") {
+        for entry in std::fs::read_dir(dri)? {
+            let entry = entry?;
+            if !entry.file_name().to_string_lossy().starts_with("renderD") {
                 continue;
             }
-            if std::fs::read_link(e.path().join("device/driver"))
-                .is_ok_and(|p| p.ends_with("amdgpu"))
+
+            if std::fs::read_link(entry.path().join("device/driver"))
+                .is_ok_and(|driver| driver.ends_with("amdgpu"))
             {
-                let node = Path::new("/dev/dri").join(e.file_name());
+                let node = Path::new("/dev/dri").join(entry.file_name());
                 if node.exists() {
                     run("radeon", std::fs::metadata(node)?.rdev())?;
                 }
