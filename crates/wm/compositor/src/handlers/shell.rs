@@ -140,7 +140,7 @@ requests!(
 );
 pub struct Popup {
     pub role: xdg_popup::XdgPopup,
-    parent: wl_surface::WlSurface,
+    pub parent: wl_surface::WlSurface,
     placement: Positioner,
     pub grabbed: bool,
     pub dismissed: bool,
@@ -204,6 +204,13 @@ requests!(
     wl_surface::WlSurface,
     |s, _obj, req, surface, init| {
         match req {
+            xdg_surface::Request::AckConfigure { serial } => {
+                if let Some(top) = s.surface_mut(surface)
+                    && top.resize_serial == Some(serial)
+                {
+                    top.resize_serial = None;
+                }
+            }
             xdg_surface::Request::GetToplevel { id } => {
                 let top = init.init(id, surface.clone());
                 if let Some(surf) = s.prepare(surface) {
@@ -323,6 +330,50 @@ requests!(
                 top.pass_combos.sort_unstable();
                 top.pass_combos.dedup();
                 top.app_id = Some(app_id);
+            }
+            xdg_toplevel::Request::SetParent { parent } => {
+                let id = top.id;
+                let parent = parent.and_then(|p| {
+                    s.surfaces
+                        .iter()
+                        .find(|w| w.top.as_ref() == Some(&p))
+                        .map(|w| w.id)
+                });
+                s.surface_mut(surface).unwrap().parent_id = parent;
+                if parent.is_some() {
+                    s.set_floating(id, true, None);
+                }
+            }
+            xdg_toplevel::Request::SetMinSize { width, height } => {
+                top.pending_limits.min = (width, height)
+            }
+            xdg_toplevel::Request::SetMaxSize { width, height } => {
+                top.pending_limits.max = (width, height)
+            }
+            xdg_toplevel::Request::SetMaximized => {
+                top.initial_float = Some(false);
+                let id = top.id;
+                s.set_floating(id, false, None);
+            }
+            xdg_toplevel::Request::UnsetMaximized => {
+                top.initial_float = Some(true);
+                let id = top.id;
+                s.set_floating(id, true, None);
+            }
+            xdg_toplevel::Request::Move { serial, .. }
+            | xdg_toplevel::Request::Resize { serial, .. } => {
+                let id = top.id;
+                if let Some((owner, button, press)) = s.pressed_button
+                    && owner == id
+                    && press == serial
+                {
+                    s.start_interactive(
+                        id,
+                        button,
+                        matches!(req, xdg_toplevel::Request::Resize { .. }),
+                        false,
+                    );
+                }
             }
             xdg_toplevel::Request::SetTitle { title } => top.title = title,
             _ => {}

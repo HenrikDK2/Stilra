@@ -86,27 +86,29 @@ impl Desktop {
             s.windows.reserve(total.saturating_sub(s.windows.len()))
         }
     }
-    pub fn insert(&mut self, id: u32, rule: Option<&crate::config::App>) {
+    pub fn insert(&mut self,id:u32,rule:Option<&crate::config::App>) {
+        self.insert_with_geometry(id,rule,None);
+    }
+    pub fn insert_with_geometry(&mut self, id: u32, rule: Option<&crate::config::App>,geometry:Option<Rect>) {
         let target = rule.and_then(|r| r.workspace).unwrap_or(self.active);
         let silent = rule.is_some_and(|r| r.silent);
         if !silent {
             self.active = target;
         }
         let s = &mut self.spaces[target];
-        let index = if silent && (target == self.active || !s.windows.is_empty()) {
-            s.index + 1
-        } else {
-            0
-        };
+        let slot=if geometry.is_some(){if silent {s.tiled()} else {s.windows.len()}} else {0};
+        let index=if silent && (target==self.active || !s.windows.is_empty()) {
+            s.index+usize::from(slot<=s.index)
+        } else {slot};
         s.windows.insert(
-            0,
+            slot,
             Window {
                 id,
                 fullscreen: false,
-                floating: false,
+                floating: geometry.is_some(),
                 slot: 0,
                 saved: None,
-                rect: Rect::default(),
+                rect: geometry.map(|r|bounded(r,self.w,self.h)).unwrap_or_default(),
             },
         );
         s.index = index;
@@ -194,7 +196,7 @@ impl Desktop {
         self.retile(self.active);
         true
     }
-    pub fn place(&mut self, id: u32, mut r: Rect) {
+    pub fn place(&mut self, id: u32, r: Rect) {
         let Some(w) = self.spaces[self.active]
             .windows
             .iter_mut()
@@ -202,15 +204,7 @@ impl Desktop {
         else {
             return;
         };
-        r.x = r.x.clamp(
-            32.min(r.w).min(self.w) - r.w,
-            self.w - 32.min(r.w).min(self.w),
-        );
-        r.y = r.y.clamp(
-            32.min(r.h).min(self.h) - r.h,
-            self.h - 32.min(r.h).min(self.h),
-        );
-        w.rect = r;
+        w.rect=bounded(r,self.w,self.h);
     }
     pub fn switch(&mut self, i: usize) {
         if i < 10 {
@@ -299,4 +293,16 @@ impl Desktop {
             self.focus(id)
         }
     }
+}
+
+fn bounded(mut r:Rect,width:i32,height:i32)->Rect {
+        r.x = r.x.clamp(
+            32.min(r.w).min(width) - r.w,
+            width - 32.min(r.w).min(width),
+        );
+        r.y = r.y.clamp(
+            32.min(r.h).min(height) - r.h,
+            height - 32.min(r.h).min(height),
+        );
+    r
 }

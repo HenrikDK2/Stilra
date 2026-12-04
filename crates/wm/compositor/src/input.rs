@@ -314,11 +314,22 @@ impl State {
                 }
                 Action::Focus(d) | Action::Swap(d) => {
                     self.model.navigate(d, matches!(action, Action::Swap(_)));
+                    if let Some(id) = self.model.current()
+                        && self.model.floating(id)
+                        && let Some(r) = self.model.rect(id)
+                    {
+                        self.dirty.add(r);
+                    }
                     self.arrange()
                 }
                 Action::CycleLayout { forward } => {
                     self.model.cycle_layout(forward);
                     self.arrange()
+                }
+                Action::Float => {
+                    if let Some(id) = self.model.current() {
+                        self.set_floating(id, !self.model.floating(id), None);
+                    }
                 }
                 Action::Fullscreen => {
                     self.model.toggle();

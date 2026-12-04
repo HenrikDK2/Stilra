@@ -1,0 +1,149 @@
+use crate::{state::State, trace::Event};
+use wm_core::floating::Grab;
+
+#[derive(Clone, Copy)]
+pub struct Drag {
+    pub id: u32,
+    button: u32,
+    consumed: bool,
+    resize: bool,
+    pub geometry: Grab,
+}
+
+impl State {
+    pub fn update_stack_roots(&mut self) {
+        for i in 0..self.surfaces.len() {
+            let mut s = &self.surfaces[i];
+            for _ in 0..self.surfaces.len() {
+                let parent = s
+                    .sub
+                    .as_ref()
+                    .map(|sub| &sub.parent)
+                    .or_else(|| s.popup.as_ref().map(|p| &p.parent));
+                let Some(parent) =
+                    parent.and_then(|obj| self.surfaces.iter().find(|p| p.obj == *obj))
+                else {
+                    break;
+                };
+                s = parent;
+            }
+            self.surfaces[i].stack_root = self.model.floating(s.id).then_some(s.id);
+        }
+    }
+    pub fn set_floating(&mut self, id: u32, on: bool, center: Option<(i32, i32)>) {
+        let Some(s) = self.surfaces.iter_mut().find(|s| s.id == id) else {
+            return;
+        };
+        let (cx, cy) = center
+            .or_else(|| {
+                s.parent_id
+                    .and_then(|id| self.model.rect(id))
+                    .map(|r| (r.x + r.w / 2, r.y + r.h / 2))
+            })
+            .unwrap_or((self.w / 2, self.h / 2));
+        let r = s.limits.centered((cx, cy), (s.image_w, s.image_h));
+        let first = on && !s.ever_floated;
+        if self.model.set_float(id, on, r) {
+            s.prefer_size = first;
+            s.configured = None;
+            s.anchor_buffer = (false, false);
+            s.ever_floated |= on;
+            s.resize_serial = None;
+            if let Some(rect) = self.model.rect(id) {
+                self.model.place(id, rect);
+            }
+            self.trace.push(Event::Float(id, on));
+            self.arrange();
+        }
+    }
+
+    pub fn start_interactive(&mut self, id: u32, button: u32, resize: bool, consumed: bool) {
+        let Some(old) = self.model.rect(id) else {
+            return;
+        };
+        let (x, y) = (self.host.position.0 as i32, self.host.position.1 as i32);
+        self.set_floating(id, true, Some((x, y)));
+        self.model.focus(id);
+        if self.model.fullscreen(id) {
+            self.model.toggle();
+        }
+        self.dirty.add(old);
+        self.arrange();
+        let rect = self.model.rect(id).unwrap();
+        self.drag = Some(Drag {
+            id,
+            button,
+            consumed,
+            resize,
+            geometry: Grab::new((x, y), old, rect),
+        });
+    }
+
+    pub fn drag_button(&mut self, button: u32, down: bool) -> bool {
+        if !down {
+            if self.pressed_button.is_some_and(|(_, b, _)| b == button) {
+                self.pressed_button = None;
+            }
+            if self.drag.is_some_and(|d| d.button == button) {
+                let d = self.drag.take().unwrap();
+                if d.consumed {
+                    self.motion(0, self.host.position.0, self.host.position.1);
+                }
+                return d.consumed;
+            }
+            return false;
+        }
+        let Some(s) = self
+            .surfaces
+            .iter()
+            .find(|s| Some(&s.obj) == self.host.over.as_ref() && s.top.is_some())
+        else {
+            return false;
+        };
+        let id = s.id;
+        self.serial = self.serial.wrapping_add(1);
+        if self.mods[0] == self.binding_mod && matches!(button, 272 | 273) {
+            self.start_interactive(id, button, button == 273, true);
+            return true;
+        }
+        if self.model.floating(id) {
+            if let Some(r) = s.rect {
+                self.dirty.add(r);
+            }
+            self.model.focus(id);
+            self.arrange();
+        }
+        self.pressed_button = Some((id, button, self.serial));
+        false
+    }
+
+    pub fn drag_motion(&mut self, x: i32, y: i32) -> bool {
+        let Some(d) = self.drag else { return false };
+        let Some(s) = self
+            .surfaces
+            .iter_mut()
+            .find(|s| s.id == d.id && s.rect.is_some())
+        else {
+            return true;
+        };
+        let r = d.geometry.motion((x, y), d.resize, s.limits);
+        if d.resize {
+            s.anchor_buffer = (d.geometry.left, d.geometry.top);
+            s.prefer_size = false;
+        }
+        self.model.place(d.id, r);
+        let new = self.model.rect(d.id);
+        if s.rect != new {
+            self.dirty.add(s.rect.unwrap());
+            s.rect = new;
+            self.dirty.add(new.unwrap());
+            if d.resize {
+                self.arrange()
+            } else {
+                self.position_children();
+                self.position_popups();
+            }
+        }
+        true
+    }
+}

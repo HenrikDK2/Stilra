@@ -29,6 +29,7 @@ pub fn lookup(binding_mod: u32, modifiers: u32, key: u32) -> Option<Action> {
         (_, 15) => Some(CycleLayout { forward: !shifted }),
         (false, 28) => Some(Terminal),
         (false, 57) => Some(Launcher),
+        (false, 20) => Some(Float),
         (false, 33) => Some(Fullscreen),
         (false, 32) => Some(Close),
         (true, 18) => Some(Exit),

@@ -2,6 +2,7 @@ mod args;
 mod autostart;
 mod backend;
 mod config;
+mod drag;
 mod handlers;
 mod input;
 mod overlay;

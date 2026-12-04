@@ -68,6 +68,15 @@ pub struct Surface {
     pub obj: WlSurface,
     pub id: u32,
     pub xdg: Option<XdgSurface>,
+    pub limits: wm_core::floating::Limits,
+    pub pending_limits: wm_core::floating::Limits,
+    pub initial_float: Option<bool>,
+    pub anchor_buffer: (bool, bool),
+    pub stack_root: Option<u32>,
+    pub parent_id: Option<u32>,
+    pub resize_serial: Option<u32>,
+    pub ever_floated: bool,
+    pub prefer_size: bool,
     pub app_id: Option<String>,
     pub title: String,
     pub pass_combos: Vec<wm_core::config::Combo>,
@@ -94,7 +103,7 @@ pub struct Surface {
     pub image_h: i32,
     pub alpha: bool,
     next_configure: Option<(i32, i32, bool, bool)>,
-    configured: Option<(i32, i32, bool, bool)>,
+    pub(crate) configured: Option<(i32, i32, bool, bool)>,
 }
 impl Surface {
     pub fn content(&self) -> Rect {
@@ -122,6 +131,8 @@ pub struct State {
     pub model: Desktop,
     pub trace: Trace,
     pub programs: Programs,
+    pub drag: Option<crate::drag::Drag>,
+    pub pressed_button: Option<(u32, u32, u32)>,
     pub grab_serial: Option<u32>,
     pub serial: u32,
     pub next_id: u32,
@@ -176,6 +187,8 @@ impl State {
             programs,
             notice: crate::config::Notice::new()?,
             banner: None,
+            drag: None,
+            pressed_button: None,
             grab_serial: None,
             serial: 1,
             next_id: 1,
@@ -222,6 +235,15 @@ impl State {
             obj,
             id,
             xdg: None,
+            limits: Default::default(),
+            pending_limits: Default::default(),
+            initial_float: None,
+            anchor_buffer: (false, false),
+            stack_root: None,
+            parent_id: None,
+            ever_floated: false,
+            resize_serial: None,
+            prefer_size: false,
             app_id: None,
             title: String::new(),
             pass_combos: Vec::new(),
@@ -258,6 +280,14 @@ impl State {
         self.cleanup();
         self.model.reserve(self.surfaces.len());
         let surface = self.surface_mut(obj)?;
+        surface.limits = Default::default();
+        surface.pending_limits = Default::default();
+        surface.initial_float = None;
+        surface.anchor_buffer = (false, false);
+        surface.resize_serial = None;
+        surface.parent_id = None;
+        surface.ever_floated = false;
+        surface.prefer_size = false;
         surface.traced_map = false;
         surface.configured = None;
         surface.next_configure = None;
@@ -371,6 +401,7 @@ impl State {
                 s.next_configure = Some((r.w.max(1), r.h.max(1), active, full == Some(s.id)))
             }
         }
+        self.update_stack_roots();
         self.position_children();
         self.position_popups();
         let popup = self
@@ -398,6 +429,13 @@ impl State {
             s.xserial = Some(serial);
             self.xwindows_changed = true;
         }
+        let became_fixed = !s.limits.fixed() && s.pending_limits.fixed();
+        s.limits = s.pending_limits;
+        let auto = s.initial_float.unwrap_or(
+            s.parent_id.is_some()
+                || s.limits.fixed()
+                || s.app_id.as_deref().is_some_and(|id| wm_core::config::App::floats(&self.apps,id)),
+        );
         let mut map_change = false;
         if s.configured.is_none() {
             if let (Some(p), Some(x), Some((parent, r))) = (&s.popup, &s.xdg, popup_rect) {
@@ -417,6 +455,7 @@ impl State {
                 s.configured = Some((r.w, r.h, false, false));
             } else if s.top.is_some() {
                 let r = self.model.next_window().inset();
+                s.prefer_size = auto;
                 s.next_configure = Some((r.w.max(1), r.h.max(1), true, false));
             }
         }
@@ -467,16 +506,34 @@ impl State {
                                 return;
                             }
                         }
+                        if s.prefer_size && self.model.floating(s.id) {
+                            if let Some(r) = self.model.rect(s.id) {
+                                let rect =
+                                    s.limits.centered((r.x + r.w / 2, r.y + r.h / 2), (w, h));
+                                self.model.place(s.id, rect);
+                                if let Some(d) = self.drag.as_mut().filter(|d| d.id == s.id) {
+                                    d.geometry.rebase(
+                                        (self.host.position.0 as i32, self.host.position.1 as i32),
+                                        self.model.rect(s.id).unwrap(),
+                                    );
+                                }
+                                map_change = true;
+                            }
+                            s.prefer_size = false;
+                        }
                         if !s.mapped {
                             s.mapped = true;
                             map_change = true;
                             if s.top.is_some() || (s.xwindow.is_some() && !s.xfloating) {
-                                self.model.insert(
-                                    s.id,
-                                    s.app_id.as_deref().and_then(|id| {
-                                        wm_core::config::App::placement(&self.apps, id)
-                                    }),
-                                );
+                                let center=s.parent_id.and_then(|id|self.model.rect(id)).unwrap_or(bounds);
+                                let geometry=auto.then(||s.limits.centered((center.x+center.w/2,center.y+center.h/2),(w,h)));
+                                let rule=s.app_id.as_deref().and_then(|id|wm_core::config::App::placement(&self.apps,id));
+                                self.model.insert_with_geometry(s.id,rule,geometry);
+                                if auto {
+                                    s.prefer_size=false;
+                                    s.ever_floated=true;
+                                    self.trace.push(Event::Float(s.id,true));
+                                }
                             }
                             if (s.top.is_some() || (s.xwindow.is_some() && !s.xoverride))
                                 && !s.traced_map
@@ -510,6 +567,9 @@ impl State {
                         s.solid_rows = Vec::new();
                         map_change = true;
                         self.model.remove(s.id);
+                        s.resize_serial = None;
+                        s.ever_floated = false;
+                        s.prefer_size = false;
                         s.configured = None;
                         s.next_configure = None;
                     }
@@ -531,6 +591,10 @@ impl State {
         }
         s.committed_callbacks = s.callbacks.len();
         s.damage.clear();
+        let id = s.id;
+        if became_fixed && s.mapped && !self.model.floating(id) {
+            self.set_floating(id, true, None);
+        }
         if map_change {
             self.arrange()
         }
@@ -557,29 +621,41 @@ impl State {
     /// after dispatch, coalescing changes to the same toplevel within a batch.
     pub fn flush_configures(&mut self) {
         for s in &mut self.surfaces {
+            if s.resize_serial.is_some() && self.model.floating(s.id) {
+                continue;
+            }
             let Some(cfg) = s.next_configure.take() else {
                 continue;
             };
+            let (w, h, active, full) = cfg;
+            let (w, h) = if s.prefer_size { (0, 0) } else { (w, h) };
+            let cfg = (w, h, active, full);
             if Some(cfg) == s.configured {
                 continue;
             }
             let (Some(top), Some(xdg)) = (&s.top, &s.xdg) else {
                 continue;
             };
-            let (w, h, active, full) = cfg;
+
             let mut states = Vec::with_capacity(8);
             let mode = if full {
                 xdg_toplevel::State::Fullscreen
             } else {
                 xdg_toplevel::State::Maximized
             };
-            states.extend((mode as u32).to_ne_bytes());
+            if full || (!s.prefer_size && !self.model.floating(s.id)) {
+                states.extend((mode as u32).to_ne_bytes());
+            }
             if active {
                 states.extend((xdg_toplevel::State::Activated as u32).to_ne_bytes())
             }
+
             top.configure(w, h, states);
             self.serial = self.serial.wrapping_add(1);
             xdg.configure(self.serial);
+            if self.model.floating(s.id) {
+                s.resize_serial = Some(self.serial);
+            }
             s.configured = Some(cfg);
         }
     }

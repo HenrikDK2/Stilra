@@ -4,6 +4,7 @@ use std::{
     path::PathBuf,
 };
 pub enum Event {
+    Float(u32, bool),
     Key(u32, bool),
     Config(&'static str),
     Action(&'static str),
@@ -41,6 +42,7 @@ impl Trace {
             for (ns, event) in buf {
                 match event {
                     Event::Config(status) => writeln!(out, "{ns} config {status}")?,
+                    Event::Float(id, on) => writeln!(out, "{ns} float {id}:{}", u8::from(*on))?,
                     Event::Key(k, p) => writeln!(out, "{ns} key_in {k}:{}", u8::from(*p))?,
                     Event::Action(name) => writeln!(out, "{ns} action {name}")?,
                     Event::Number(k, n) => writeln!(out, "{ns} {k} {n}")?,

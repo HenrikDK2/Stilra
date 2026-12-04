@@ -127,6 +127,7 @@ fn action(args: &[&str]) -> Option<Action> {
     Some(match args {
         ["terminal"] => Action::Terminal,
         ["launcher"] => Action::Launcher,
+        ["float"] => Action::Float,
         ["fullscreen"] => Action::Fullscreen,
         ["exit"] => Action::Exit,
         ["close"] => Action::Close,

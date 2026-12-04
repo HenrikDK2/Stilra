@@ -21,6 +21,7 @@ const ACTIONS: &[&str] = &[
     "launcher",
     "focus",
     "move",
+    "float",
     "fullscreen",
     "layout",
     "workspace",
