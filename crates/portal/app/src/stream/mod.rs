@@ -112,13 +112,25 @@ impl Producer {
             .filter_map(|stream| stream.deadline(now_ns))
             .min();
 
-        if deadline != self.timer_deadline {
-            // Zero disarms; a deadline already past fires at once.
-            let result = self.timer.set_at(deadline.unwrap_or(0));
+        self.rearm(deadline);
+    }
 
-            if result.is_ok() {
-                self.timer_deadline = deadline;
-            }
+    /// Sets the timer only when `deadline` is earlier than the armed one
+    /// or nothing is armed, so a deadline that moves with every frame
+    /// costs no syscall. An early fire finds nothing due and re-arms at
+    /// the real deadline ([`ready`](Streams::ready) clears the armed one).
+    fn rearm(&mut self, deadline: Option<u64>) {
+        let target = match (deadline, self.timer_deadline) {
+            // Zero disarms once no stream is left.
+            (None, Some(_)) if self.streams.is_empty() => 0,
+            (Some(new), Some(armed)) if new < armed => new,
+            (Some(new), None) => new,
+            _ => return,
+        };
+
+        // A deadline already past fires at once.
+        if self.timer.set_at(target).is_ok() {
+            self.timer_deadline = deadline;
         }
     }
 }

@@ -60,6 +60,8 @@ Read before designing or optimizing anything on a hot path: input, protocol disp
 - Use readiness fds and completion fds in the existing event loop; no polling, no blocking waits on the main thread, no own threads (5ade0c6: GPU copy flow, 0 idle voluntary switches/s at both sizes).
 - Timers: absolute deadlines on a fixed monotonic grid, armed only while work is pending (f8ad845, 7c2dd2d).
 - Skip redundant syscalls: same timer value, empty flush (c62e835, f512228). Disarm watchdogs when idle (ee9748c).
+- Deadline that moves later on every event (keepalive after each frame): re-arm only when it moves earlier; an early fire re-checks and re-arms (S10 portal timer, one settime per keepalive interval, not per frame).
+- Retry work a peer refused on a paced deadline, never on the peer's completion or a deadline already past: either loops at 100% CPU (S10: async PipeWire consumer, follower keepalive).
 - Accumulate partial reads; reuse receive buffers across wakes (ccff6cd, 4551290).
 - Product timeouts honour `WM_TEST_TIME_SCALE` from the first commit (07f7484 retrofit touched 9 files).
 
