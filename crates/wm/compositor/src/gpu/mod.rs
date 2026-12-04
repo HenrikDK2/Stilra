@@ -1,0 +1,170 @@
+mod callbacks;
+mod options;
+mod scene;
+use crate::{
+    render::Damage,
+    state::{State, Surface},
+    trace::Event,
+};
+
+pub use options::Selection;
+use std::collections::HashMap;
+use std::io::Result;
+use std::os::fd::{AsFd, OwnedFd};
+use wm_core::layout::Rect;
+use wm_sys::{event::Poll, vk::Canvas};
+
+pub const COMPLETE: u64 = 1 << 60;
+
+pub struct Renderer {
+    canvas: Canvas,
+    damage: HashMap<u32, ((i32, i32), Damage)>,
+    pending: Option<OwnedFd>,
+    software: bool,
+    completed_callbacks: bool,
+}
+
+impl Renderer {
+    fn new(canvas: Canvas) -> Self {
+        Self {
+            canvas,
+            damage: HashMap::new(),
+            pending: None,
+            software: true,
+            completed_callbacks: false,
+        }
+    }
+
+    pub fn forget(&mut self, id: u32) {
+        self.damage.remove(&id);
+    }
+
+    pub fn damage(&mut self, surface: &Surface) {
+        if surface.image_w <= 0 || surface.image_h <= 0 || surface.damage.is_empty() {
+            return;
+        }
+        let size = (surface.image_w, surface.image_h);
+        let entry = self
+            .damage
+            .entry(surface.id)
+            .or_insert_with(|| (size, Damage::new(size.0, size.1)));
+        if entry.0 != size {
+            *entry = (size, Damage::new(size.0, size.1));
+        }
+        for r in surface.damage.iter() {
+            entry.1.add(r);
+        }
+    }
+
+    fn draw(&mut self, state: &State) -> Result<OwnedFd> {
+        let mut uploads = self.canvas.uploads()?;
+        let mapped = |id| {
+            state
+                .surfaces
+                .iter()
+                .any(|surf| surf.id == id && surf.mapped)
+        };
+        uploads.retain(mapped);
+        self.damage.retain(|id, _| mapped(*id));
+        for surf in &state.surfaces {
+            if surf.rect.is_none() || surf.image_w <= 0 || surf.image_h <= 0 {
+                continue;
+            }
+            let bounds = Rect::new(0, 0, surf.image_w, surf.image_h);
+            let fresh = uploads.texture(
+                surf.id,
+                surf.image_w as u32,
+                surf.image_h as u32,
+                surf.alpha && !(state.effects_enabled && surf.force_opaque),
+            )?;
+            if fresh {
+                uploads.write(surf.id, scene::area(bounds), &surf.pixels, &surf.solid_rows)?;
+            } else if let Some((_, damage)) = self.damage.get(&surf.id) {
+                for r in damage.iter() {
+                    let r = r.clip(bounds);
+                    if scene::visible(r) {
+                        uploads.write(surf.id, scene::area(r), &surf.pixels, &surf.solid_rows)?;
+                    }
+                }
+            }
+            if let Some((_, damage)) = self.damage.get_mut(&surf.id) {
+                damage.clear();
+            }
+        }
+        let mut paint = uploads.paint();
+        scene::paint(state, &mut paint)?;
+        paint.submit()
+    }
+}
+
+impl State {
+    pub fn gpu_busy(&self) -> bool {
+        self.gpu.as_ref().is_some_and(|gpu| gpu.pending.is_some())
+    }
+
+    pub fn gpu_complete(&mut self, poll: &Poll, refresh: u32) -> Result<()> {
+        if let Some(fd) = self.gpu.as_mut().and_then(|gpu| gpu.pending.take()) {
+            poll.unwatch(fd.as_fd())?;
+            self.finish_dma_release();
+            let ready = callbacks::complete(self, refresh);
+            self.gpu.as_mut().unwrap().completed_callbacks = ready;
+            self.seq += 1;
+            self.trace.push(Event::Number("frame", self.seq));
+        }
+        Ok(())
+    }
+
+    pub fn headless_compose(&mut self, poll: &Poll, measure: bool) -> Result<()> {
+        let Some(mut gpu) = self.gpu.take() else {
+            crate::backend::headless::compose(self, measure);
+            return Ok(());
+        };
+        if gpu.pending.is_none() && !self.dirty.is_empty() {
+            let software = scene::software(self);
+            if gpu.software != software {
+                self.dirty.add(self.bounds());
+                gpu.software = software;
+            }
+            if software {
+                crate::backend::headless::compose(self, measure);
+            } else {
+                let start = measure.then(wm_sys::time::monotonic_ns);
+                let fd = gpu.draw(self)?;
+                poll.watch(fd.as_fd(), COMPLETE)?;
+                callbacks::submit(self);
+                self.dma_release.submit();
+                gpu.pending = Some(fd);
+                self.dirty.clear();
+                if let Some(start) = start {
+                    self.trace.push(Event::Number(
+                        "compose-ns",
+                        wm_sys::time::monotonic_ns() - start,
+                    ));
+                }
+            }
+        }
+        if gpu.pending.is_none() && self.dma_release.pending() {
+            self.dma_release.submit();
+            self.finish_dma_release();
+        }
+        self.gpu = Some(gpu);
+        Ok(())
+    }
+
+    pub fn dump_gpu(&mut self) -> Result<Option<Vec<u8>>> {
+        self.gpu
+            .as_mut()
+            .filter(|gpu| !gpu.software)
+            .map(|gpu| gpu.canvas.dump())
+            .transpose()
+    }
+}
+
+pub fn initial_frame(state: &mut State, poll: &Poll) -> Result<()> {
+    if state.gpu.is_some() {
+        state.headless_compose(poll, false)?;
+    } else {
+        state.compose();
+    }
+    Ok(())
+}

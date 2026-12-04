@@ -158,7 +158,7 @@ pub(crate) struct FrameImage {
 
 impl super::State {
     fn top_frame_image(&self) -> Option<FrameImage> {
-        if self.effects_enabled || self.hdr_active || self.banner.is_some() {
+        if self.gpu.is_some() || self.effects_enabled || self.hdr_active || self.banner.is_some() {
             return None;
         }
         let scene = crate::effects::Scene {

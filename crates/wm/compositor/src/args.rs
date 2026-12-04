@@ -17,6 +17,7 @@ pub struct Options {
     pub launcher: Option<String>,
     pub modifier: u32,
     pub kms_options: backend::kms::Options,
+    pub renderer: crate::gpu::Selection,
     pub render_threads: usize,
     pub check: bool,
 }
@@ -65,6 +66,7 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
     let mut xmode = xwayland::Mode::default();
     let cores = std::thread::available_parallelism().map_or(1, usize::from);
     let mut render_threads = (cores / 2).clamp(1, 8);
+    let mut renderer = crate::gpu::Selection::default();
     let mut refresh = 120u32;
     let mut name = None;
     let mut config = None;
@@ -112,6 +114,7 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
             "--xwayland-keys" => xkeys = v.parse()?,
             "--xwayland" => xmode = v.parse()?,
             "--trace-events" => trace_events = v.parse()?,
+            "--renderer" => renderer = v.parse()?,
             "--render-threads" => render_threads = v.parse::<std::num::NonZeroUsize>()?.get(),
             "--refresh" => {
                 refresh = v.parse()?;
@@ -165,6 +168,7 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
         launcher,
         modifier,
         kms_options,
+        renderer,
         render_threads,
         check,
     }))

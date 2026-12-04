@@ -48,6 +48,56 @@ fn run(driver: &str, node: u64) -> Result<()> {
     }
     Ok(())
 }
+fn check_output(device: Device, poll: &Poll) -> Result<()> {
+    use std::rc::Rc;
+    use wm_sys::vk::{Area, Canvas, OutputTarget, QuadPipelines};
+    let graphics = Rc::new(QuadPipelines::new(Rc::new(device))?);
+    let output = OutputTarget::new(graphics.clone(), 64, 32)?;
+    drop(output.export_dmabuf()?);
+    let mut canvas = Canvas::new(graphics, 64, 32)?;
+    let mut uploads = canvas.uploads()?;
+    let image = Area {
+        x: 0,
+        y: 0,
+        width: 16,
+        height: 16,
+    };
+    assert!(uploads.texture(1, 16, 16, false)?);
+    let pixels = [0; 16 * 16 * 4];
+    uploads.write(1, image, &pixels, &[Some([255, 0, 0, 255]); 16])?;
+    let mut paint = uploads.paint();
+    paint.fill(
+        Area {
+            width: 64,
+            height: 32,
+            ..image
+        },
+        [1.0, 0.0, 0.0, 1.0],
+    )?;
+    paint.rounded(
+        1,
+        image,
+        image,
+        wm_sys::shaders::Rounded {
+            border: [0.0, 1.0, 0.0, 1.0],
+            size: [16.0, 16.0],
+            radius: 8.0,
+            width: 2.0,
+            opacity: 1.0,
+        },
+    )?;
+    let fd = paint.submit()?;
+    poll.watch(fd.as_fd(), 1)?;
+    assert_eq!(poll.wait()?, 1);
+    let dump = canvas.dump()?;
+    let pixels = dump.as_chunks::<4>().0;
+    assert_eq!(pixels[0], [0, 0, 255, 255], "transparent corner");
+    assert_eq!(pixels[64 + 8], [0, 255, 0, 255], "border");
+    assert_eq!(pixels[8 * 64 + 8], [255, 0, 0, 255], "texture");
+    assert_eq!(pixels[31 * 64 + 63], [0, 0, 255, 255], "background");
+    poll.unwatch(fd.as_fd())
+}
+
 #[test]
 fn device_flow() -> Result<()> {
     if let Some(node) = std::env::var_os("WM_VK_FLOW_NODE") {
@@ -68,7 +118,7 @@ fn device_flow() -> Result<()> {
                 assert_eq!(poll.wait()?, 1, "sync_file timeout");
                 poll.unwatch(fd.as_fd())?;
             }
-            drop(dev);
+            check_output(dev, &poll)?;
             assert_eq!(
                 std::fs::read_dir("/proc/self/fd")?.count(),
                 baseline,

@@ -230,6 +230,9 @@ impl State {
         }
         let s = &mut self.surfaces[index];
         s.commit_feedback(&mut self.trace);
+        if let Some(gpu) = &mut self.gpu {
+            gpu.damage(s);
+        }
         s.committed_callbacks = s.callbacks.len();
         s.damage.clear();
         let effect_change = old_format.0 != s.alpha

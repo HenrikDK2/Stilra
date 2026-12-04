@@ -84,3 +84,6 @@ dispatch!(ProducerFns {
  layout: "vkGetImageSubresourceLayout"(Handle,Handle,*const ImageSubresource,*mut SubresourceLayout)->(),
  clear: "vkCmdClearColorImage"(Handle,Handle,u32,*const [f32;4],u32,*const ImageSubresourceRange)->()
 });
+
+mod graphics;
+pub(in crate::vk) use graphics::GraphicsFns;

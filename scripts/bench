@@ -47,6 +47,9 @@ def report(quick, out):
     (snapshot / "examples").mkdir()
     shutil.copy2(release / "examples/flow-client", snapshot / "examples/flow-client")
     exe = snapshot / "wm-bench"
+    if quick and os.environ.get("WM_BENCH_RENDERER"):
+        sp.run([sys.executable, Path(__file__).with_name("bench-gpu"), exe], check=True)
+        return
 
     def run(*args, stock=False):
         env = dict(os.environ, WM_BENCH_SIZE=size)
