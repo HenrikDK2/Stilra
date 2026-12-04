@@ -1,0 +1,43 @@
+{
+  description = "Rust desktop environment workspace";
+
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    rust-overlay.url = "github:oxalica/rust-overlay";
+    rust-overlay.inputs.nixpkgs.follows = "nixpkgs";
+  };
+
+  outputs = { nixpkgs, rust-overlay, ... }:
+    let
+      system = "x86_64-linux";
+      pkgs = import nixpkgs { inherit system; overlays = [ rust-overlay.overlays.default ]; };
+      rust = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
+      platform = pkgs.makeRustPlatform { cargo = rust; rustc = rust; };
+      # Keep the provisional Smithay backend dependencies together.
+      libraries = with pkgs; [
+        wayland libxkbcommon libinput seatd systemd libgbm mesa libdrm pixman libGL
+      ];
+      buildInputs = libraries ++ [ pkgs.wayland-protocols ];
+    in {
+      devShells.${system}.default = pkgs.mkShell {
+        inherit buildInputs;
+        packages = with pkgs; [
+          rust pkg-config mold foot just hyperfine perf strace bpftrace heaptrack
+          wayland-utils wlr-randr grim wtype weston cage cargo-bloat cargo-nextest python3
+        ];
+        LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath libraries + ":/run/opengl-driver/lib";
+      };
+
+      packages.${system}.default = platform.buildRustPackage {
+        pname = "wm";
+        version = (builtins.fromTOML (builtins.readFile ./Cargo.toml)).workspace.package.version;
+        src = pkgs.lib.fileset.toSource {
+          root = ./.;
+          fileset = pkgs.lib.fileset.unions [ ./Cargo.toml ./Cargo.lock ./crates ];
+        };
+        cargoLock.lockFile = ./Cargo.lock;
+        nativeBuildInputs = [ pkgs.pkg-config ];
+        inherit buildInputs;
+      };
+    };
+}
