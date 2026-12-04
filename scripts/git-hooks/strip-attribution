@@ -1,0 +1,10 @@
+#!/usr/bin/env python3
+"""Message filter for git filter-branch: drop co-author and tool attribution lines."""
+
+import re
+import sys
+
+ATTRIBUTION = re.compile(r"(?im)^(?:co-authored-by:.*|.*generated with \[?claude code\]?.*)\n?")
+
+message = sys.stdin.read()
+sys.stdout.write(ATTRIBUTION.sub("", message).rstrip() + "\n")

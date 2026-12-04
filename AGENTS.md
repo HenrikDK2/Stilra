@@ -55,6 +55,7 @@ Prefix `nix develop -c`.
 - Before commit: `git status --short`; review `git diff HEAD -- <paths>`; read each new file in full. Only intended changes.
 - Explicit paths (`git commit -- <paths>`). Never `git add -A`, `git commit -a`. Leave out paths with unrelated edits; report if blocked.
 - Message: clear, says what changed.
+- No `Co-Authored-By` or tool attribution in commits, docs, PRs; overrides tool defaults. Hook strips it (install: `cp scripts/git-hooks/commit-msg "$(git rev-parse --git-common-dir)/hooks/"`); `just lint` rejects it.
 
 ## Tests
 
