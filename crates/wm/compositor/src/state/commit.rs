@@ -168,7 +168,7 @@ impl State {
                             s.mapped = true;
                             map_change = true;
                             if s.top.is_some() || (s.xwindow.is_some() && !s.xfloating) {
-                                s.map_window(&mut self.model, &self.apps, &mut self.trace);
+                                s.map_window(&mut self.model, &self.apps, bounds, &mut self.trace);
                             }
                             if (s.top.is_some() || (s.xwindow.is_some() && !s.xoverride))
                                 && !s.traced_map
