@@ -22,8 +22,8 @@ pub enum KeyRoute {
 
 pub struct Keyboard {
     pub object: WlKeyboard,
+    pub(crate) focused_presses: [u64; 12],
     // Surface receiving each routed press. Allocated only for configured seats.
-    focused_presses: [u64; 12],
     recipients: Option<Box<[u32; 768]>>,
 }
 impl Keyboard {
@@ -255,18 +255,7 @@ impl State {
                     self.release_pass(time, key);
                     return;
                 }
-                KeyRoute::ReloadedFocus => {
-                    self.serial = self.serial.wrapping_add(1);
-                    for k in &mut self.keyboards {
-                        let mask = 1u64 << (i % 64);
-                        let bits = &mut k.focused_presses[i / 64];
-                        if *bits & mask != 0 {
-                            k.object.key(self.serial, time, key, KeyState::Released);
-                            *bits &= !mask;
-                        }
-                    }
-                    return;
-                }
+                KeyRoute::ReloadedFocus => return self.release_reloaded_focus(time, key),
                 KeyRoute::Focus => {}
             }
         }

@@ -171,45 +171,6 @@ impl State {
             seq: 0,
         })
     }
-    pub fn reload(&mut self, config: wm_core::config::Config) {
-        for (&pressed, route) in self.pressed.iter().zip(&mut self.routes) {
-            if pressed && *route == crate::input::KeyRoute::Focus {
-                *route = crate::input::KeyRoute::ReloadedFocus
-            }
-        }
-        self.model.replace_layouts(config.layouts);
-        self.keys = config.keys;
-        for surface in &mut self.surfaces {
-            surface.pass_combos.clear();
-            if let Some(id) = &surface.app_id {
-                surface.pass_combos.extend(
-                    self.keys
-                        .pass
-                        .iter()
-                        .filter(|r| r.matches(id))
-                        .map(|r| r.combo),
-                );
-                surface.pass_combos.sort_unstable();
-                surface.pass_combos.dedup();
-            }
-        }
-        if !self.keys.pass.is_empty() {
-            for k in &mut self.keyboards {
-                k.enable_routing()
-            }
-        }
-        self.arrange();
-    }
-    pub fn show_errors(&mut self, errors: &[String]) {
-        if let Some(old) = self.banner.take() {
-            self.dirty.add(old.rect)
-        }
-        if !errors.is_empty() {
-            let banner = crate::overlay::Banner::new(self.w, self.h, errors);
-            self.dirty.add(banner.rect);
-            self.banner = Some(banner);
-        }
-    }
     pub fn bounds(&self) -> Rect {
         Rect::new(0, 0, self.w, self.h)
     }

@@ -1,4 +1,5 @@
 mod backend;
+mod config;
 mod handlers;
 mod input;
 mod overlay;
@@ -16,24 +17,8 @@ use std::{
 use wayland_server::{Display, ListeningSocket};
 use wm_sys::event::Poll;
 
-use std::path::Path;
+use config::read_config;
 use wm_core::config::{Config, DEFAULT_CONFIG};
-
-fn read_config(path: Option<&Path>, modifier: u32, required: bool) -> Result<Config, Vec<String>> {
-    let source = if let Some(path) = path {
-        match std::fs::read_to_string(path) {
-            Ok(source) => source,
-            Err(e) if !required && e.kind() == io::ErrorKind::NotFound => String::new(),
-            Err(e) => return Err(vec![format!("{}: {e}", path.display())]),
-        }
-    } else {
-        String::new()
-    };
-    Config::parse(&source, modifier).map_err(|errors| {
-        let file = path.unwrap_or(Path::new("config")).to_string_lossy();
-        errors.iter().map(|d| d.format(&file)).collect()
-    })
-}
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut trace_events = 1 << 18;
     let mut refresh = 120u32;
@@ -176,20 +161,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if backend == "headless" {
         handlers::virtual_pointer::register(&handle);
     }
-    let commands = |c: &Config| {
-        (
-            terminal
-                .as_ref()
-                .or(c.terminal.as_ref())
-                .cloned()
-                .unwrap_or_else(|| "foot".into()),
-            launcher
-                .as_ref()
-                .or(c.launcher.as_ref())
-                .cloned()
-                .unwrap_or_else(|| "lookapp".into()),
-        )
-    };
+    let commands = |c: &Config| config::commands(c, &terminal, &launcher);
     let (term, launch) = commands(&config);
     let programs = spawn::Programs::new(term, launch, name.to_owned())?;
     let plan = if backend == "kms" {
@@ -248,26 +220,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let result = (|| -> Result<(), Box<dyn std::error::Error>> {
         while !s.exit {
             match poll.wait()? {
-                8 => {
-                    if watch.as_mut().unwrap().changed()? {
-                        let status = match read_config(config_path.as_deref(), modifier, true) {
-                            Ok(c) => {
-                                let (term, launch) = commands(&c);
-                                s.programs.configure(&term, &launch, name);
-                                s.reload(c);
-                                s.show_errors(&[]);
-                                "ok"
-                            }
-                            Err(errors) => {
-                                eprintln!("{}", errors.join("\n"));
-                                s.show_errors(&errors);
-                                "error"
-                            }
-                        };
-                        s.trace.push(trace::Event::Config(status));
-                        eprintln!("config {status}");
-                    }
-                }
+                8 => config::saved(
+                    watch.as_mut().unwrap(),
+                    config_path.as_deref(),
+                    &mut s,
+                    &commands,
+                    name,
+                )?,
                 5 => {
                     timer.consume()?;
                     armed = false;

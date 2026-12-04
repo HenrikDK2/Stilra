@@ -40,6 +40,7 @@ One concern per file, named after what it handles.
 
 ```
 main.rs        args, startup
+config.rs      startup validation and applying saved configuration
 state.rs       the state struct shared by handlers
 backend/       backend entry points; kms/plan.rs resolves output capabilities and atomic properties
 handlers/      one file per protocol
