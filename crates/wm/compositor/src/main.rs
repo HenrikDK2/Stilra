@@ -163,11 +163,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut armed = false;
     poll.watch(timer.as_fd(), 5)?;
     let watch_dispatch = plan.is_some();
-    // The smoke flow exercises the same timer against a blocked headless config read.
     #[cfg(debug_assertions)]
     let watch_dispatch = watch_dispatch
         || (backend == "headless" && std::env::var_os("WM_TEST_STALL_WATCHDOG").is_some());
-    let watchdog = watch_dispatch.then(wm_sys::event::StallWatchdog::start);
+    let watchdog = watch_dispatch
+        .then(|| wm_sys::event::StallWatchdog::start(if plan.is_some() { 10 } else { 1 }));
     let tty = plan
         .as_ref()
         .map(|p| wm_sys::device::vt::Console::enter(&p.card))

@@ -100,6 +100,9 @@ impl Block<'_> {
             c.apps.push(app);
             return;
         }
+        if self.kind == "gaps" {
+            c.gaps = self.gaps;
+        }
         if self.kind != "layout" {
             return;
         }
@@ -172,13 +175,9 @@ impl Block<'_> {
             && widths.len() == count
             && !order.is_empty()
         {
-            c.layouts.push(Layout::new(
-                self.label.text.into(),
-                widths,
-                order,
-                extra,
-                keep,
-            ));
+            let mut layout = Layout::new(self.label.text.into(), widths, order, extra, keep);
+            layout.gaps = self.gaps;
+            c.layouts.push(layout);
         }
     }
     pub(super) fn entry(
@@ -191,6 +190,24 @@ impl Block<'_> {
     ) {
         self.entries += 1;
         match self.kind {
+            "gaps" => {
+                let setting = match key.text {
+                    "inner" => &mut self.gaps.inner,
+                    "outer" => &mut self.gaps.outer,
+                    _ => {
+                        errors.push(key.unknown(SETTING, &["inner", "outer"]));
+                        return;
+                    }
+                };
+                if value.text.bytes().all(|b| b.is_ascii_digit()) {
+                    *setting = Some(value.text.parse().unwrap_or(i32::MAX));
+                } else {
+                    errors.push(value.error(
+                        "Enter a non-negative whole number of pixels.",
+                        "0 or more pixels",
+                    ));
+                }
+            }
             "keybinds" => {
                 let k = combo(key, modifier);
                 // All actions take at most two words. Retain the third for diagnostics.

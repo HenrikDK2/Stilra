@@ -77,10 +77,16 @@ impl Poll {
     }
 }
 /// Process-wide ITIMER_REAL. The shutdown thread consumes its SIGALRM.
-pub struct StallWatchdog(std::cell::Cell<u64>);
+pub struct StallWatchdog {
+    last_arm: std::cell::Cell<u64>,
+    seconds: u32,
+}
 impl StallWatchdog {
-    pub fn start() -> Self {
-        let watchdog = Self(std::cell::Cell::new(0));
+    pub fn start(seconds: u32) -> Self {
+        let watchdog = Self {
+            last_arm: std::cell::Cell::new(0),
+            seconds,
+        };
         watchdog.restart();
         watchdog
     }
@@ -90,9 +96,9 @@ impl StallWatchdog {
     fn arm(&self, now: u64) {
         // SAFETY: alarm sets this process's one-shot timer and takes no pointers.
         unsafe {
-            alarm(10);
+            alarm(self.seconds);
         }
-        self.0.set(now);
+        self.last_arm.set(now);
     }
     fn disarm(&self) {
         // SAFETY: zero cancels the process timer.
@@ -104,7 +110,7 @@ impl StallWatchdog {
         // Keep the timer across ready events. Disarm only at the idle boundary.
         if let Some(token) = poll.next(0)? {
             let now = crate::time::monotonic_ns();
-            if now - self.0.get() >= 1_000_000_000 {
+            if now - self.last_arm.get() >= 1_000_000_000 {
                 self.arm(now);
             }
             return Ok(token);

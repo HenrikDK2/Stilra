@@ -1,7 +1,7 @@
 use crate::{
     action::{Action, Direction},
     keymap::{self, ALT, SHIFT, SUPER},
-    layout::Layout,
+    layout::{Gaps, Layout},
 };
 use std::collections::BTreeMap;
 
@@ -117,6 +117,7 @@ impl Keys {
 }
 #[derive(Default)]
 pub struct Config {
+    gaps: Gaps,
     pub apps: Vec<App>,
     pub layouts: Vec<Layout>,
     pub keys: Keys,
@@ -171,6 +172,10 @@ impl Config {
         if config.layouts.is_empty() {
             config.layouts =
                 parser::parse(include_str!("config/default-layouts.conf"), modifier)?.layouts;
+        }
+        for layout in &mut config.layouts {
+            layout.gaps.inner = layout.gaps.inner.or(config.gaps.inner);
+            layout.gaps.outer = layout.gaps.outer.or(config.gaps.outer);
         }
         config.terminal.get_or_insert_with(|| "foot".into());
         config.launcher.get_or_insert_with(|| "lookapp".into());

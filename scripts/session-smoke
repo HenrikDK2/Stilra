@@ -14,6 +14,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 from session_io import dump_frame
 import wallpaper_flow
+import gaps_flow
 import pointer_flows
 
 BIN = Path(sys.argv[1]).resolve()
@@ -392,18 +393,6 @@ layout master-stack {
     )
 
 
-def neighbors():
-    with tempfile.TemporaryDirectory() as d:
-        path=Path(d)/"layouts"
-        path.write_text("layout thin {\n columns = 1 1 1 17\n fill = 1st,2nd,3rd,1,3,1,3\n extra = 4th\n empty = keep\n}")
-        with session("--config",str(path)) as s:
-            for i in range(7):
-                s.client(40+i)
-            s.send("Super+Right")
-            s.pixels((16,0,FOCUS))
-            s.finish()
-
-
 def reopen():
     with session() as s:
         p = s.process([HELPER, "95", "reopen"], stderr=sp.PIPE)
@@ -415,7 +404,6 @@ def reopen():
 
 
 def signals():
-    signal.alarm(25)  # Covers both the two-second and ten-second shutdown deadlines.
     for sig in (signal.SIGHUP, signal.SIGQUIT, signal.SIGTERM, signal.SIGALRM):
         with session() as s:
             s.client(95)
@@ -424,18 +412,16 @@ def signals():
             assert not (s.path/"wm-test").exists() and not (s.path/"wm-test.lock").exists()
             assert " map " in (s.path/"trace").read_text()
 
-    with session() as s:
+    with session() as s, session(env={"WM_TEST_STALL_WATCHDOG": "1"}, config="") as stalled:
         # A trace FIFO without a reader stalls normal shutdown after SIGTERM.
         os.mkfifo(s.path / "trace")
         s.wm.terminate()
-        assert s.wm.wait(timeout=8) == 128 + signal.SIGTERM
-
-    with session(env={"WM_TEST_STALL_WATCHDOG": "1"}, config="") as s:
         # Atomic config replacement wakes epoll and blocks dispatch opening the FIFO.
-        fifo = s.path / "stalled-config"
+        fifo = stalled.path / "stalled-config"
         os.mkfifo(fifo)
-        fifo.replace(s.path / "config/wm/config")
-        assert s.wm.wait(timeout=18) == 128 + signal.SIGALRM
+        fifo.replace(stalled.path / "config/wm/config")
+        assert s.wm.wait() == 128 + signal.SIGTERM
+        assert stalled.wm.wait() == 128 + signal.SIGALRM
 
 
 def pace():
@@ -812,6 +798,6 @@ if __name__ == "__main__":
 
     signal.signal(signal.SIGALRM, timeout)
     signal.alarm(12)
-    {"floating":lambda: pointer_flows.floating(session,line,BIN,BG,FOCUS),"autostart":autostart,"wallpaper-slideshow": lambda: wallpaper_flow.slideshow(session,BIN/"wallpaper",line), "wallpaper": lambda: wallpaper_flow.wallpaper(session,BIN/"wallpaper",line), "wallpaper-formats": lambda: wallpaper_flow.formats(session,BIN/"wallpaper",line), "global-keys":global_keys,"clipboard":clipboard,"popup":popup,"subsurface":subsurface,"bench":bench,"overrides":overrides,"neighbors":neighbors,"nested":lambda: pointer_flows.nested(session,line,BIN,HELPER,BG),"pace":pace,"signals":signals,"reopen": reopen,"layout": layout, "terminals": terminals, "layouts": layouts, "invalid": invalid}[
+    {"gaps":lambda: gaps_flow.run(session,line,BG,FOCUS,DIM),"floating":lambda: pointer_flows.floating(session,line,BIN,BG,FOCUS),"autostart":autostart,"wallpaper-slideshow": lambda: wallpaper_flow.slideshow(session,BIN/"wallpaper",line), "wallpaper": lambda: wallpaper_flow.wallpaper(session,BIN/"wallpaper",line), "wallpaper-formats": lambda: wallpaper_flow.formats(session,BIN/"wallpaper",line), "global-keys":global_keys,"clipboard":clipboard,"popup":popup,"subsurface":subsurface,"bench":bench,"overrides":overrides,"neighbors":lambda: gaps_flow.neighbors(session,FOCUS),"nested":lambda: pointer_flows.nested(session,line,BIN,HELPER,BG),"pace":pace,"signals":signals,"reopen": reopen,"layout": layout, "terminals": terminals, "layouts": layouts, "invalid": invalid}[
         sys.argv[2]
     ]()

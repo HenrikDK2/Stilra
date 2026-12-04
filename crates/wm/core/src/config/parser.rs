@@ -1,11 +1,12 @@
 use super::{App, Combo, Config, Layout, PassRule, action, command_words};
+use crate::layout::Gaps;
 use std::collections::{BTreeMap, BTreeSet};
 
 mod blocks;
 mod diagnostics;
 pub use diagnostics::Diagnostic;
 use diagnostics::*;
-const TOP: &[&str] = &["terminal", "launcher", "layout", "keybinds", "app"];
+const TOP: &[&str] = &["terminal", "launcher", "layout", "keybinds", "app", "gaps"];
 const LAYOUT: &[&str] = &["columns", "fill", "extra", "empty"];
 const APP: &[&str] = &[
     "global-keys",
@@ -83,6 +84,7 @@ fn combo(word: Word, modifier: u32) -> Result<Combo, Diagnostic> {
     })
 }
 struct Block<'a> {
+    gaps: Gaps,
     kind: &'a str,
     label: Word<'a>,
     fields: BTreeMap<&'a str, Word<'a>>,
@@ -110,6 +112,7 @@ pub(super) fn parse(source: &str, modifier: u32) -> Result<Config, Vec<Diagnosti
     let mut c = Config::default();
     let mut errors = Vec::new();
     let mut block: Option<Block> = None;
+    let mut parent: Option<Block> = None;
     let mut seen = BTreeSet::new();
     for (i, source) in source.lines().enumerate() {
         let text = uncomment(source).trim();
@@ -125,7 +128,12 @@ pub(super) fn parse(source: &str, modifier: u32) -> Result<Config, Vec<Diagnosti
         };
         if text == "}" {
             if let Some(b) = block.take() {
-                b.finish(&mut c, &mut errors)
+                if let Some(mut layout) = parent.take() {
+                    layout.gaps = b.gaps;
+                    block = Some(layout);
+                } else {
+                    b.finish(&mut c, &mut errors)
+                }
             } else {
                 errors.push(word.problem(STRAY_CLOSE));
             }
@@ -142,7 +150,10 @@ pub(super) fn parse(source: &str, modifier: u32) -> Result<Config, Vec<Diagnosti
                 .trim_end()
                 .strip_suffix('{')
         {
-            if let Some(b) = block.take() {
+            if first == "gaps" && block.as_ref().is_some_and(|b| b.kind == "layout") {
+                parent = block.take();
+            } else if let Some(b) = block.take() {
+                parent = None;
                 errors.push(b.label.problem(UNCLOSED_BLOCK));
                 b.finish(&mut c, &mut errors)
             }
@@ -151,20 +162,24 @@ pub(super) fn parse(source: &str, modifier: u32) -> Result<Config, Vec<Diagnosti
             let name = parts.next();
             let label = word.part(name.unwrap_or(first));
             match (kind, name, parts.next()) {
-                (Some("keybinds"), None, None) | (Some("layout" | "app"), Some(_), None) => {}
-                (Some("keybinds" | "layout" | "app"), _, _) => errors.push(word.problem(HEADER)),
+                (Some("keybinds" | "gaps"), None, None)
+                | (Some("layout" | "app"), Some(_), None) => {}
+                (Some("gaps" | "keybinds" | "layout" | "app"), _, _) => {
+                    errors.push(word.problem(HEADER))
+                }
                 _ => errors.push(
                     word.part(first)
-                        .unknown(BLOCK, &["layout", "app", "keybinds"]),
+                        .unknown(BLOCK, &["layout", "app", "keybinds", "gaps"]),
                 ),
             }
-            if !seen.insert((first, label.text)) {
+            if !seen.insert((parent.as_ref().map(|b| b.label.text), first, label.text)) {
                 errors.push(label.duplicate_block());
             }
             if first == "app" && label.text.trim_matches('*').contains('*') {
                 errors.push(label.problem(WILDCARD));
             }
             let b = Block {
+                gaps: Gaps::default(),
                 kind: first,
                 label,
                 fields: Default::default(),
@@ -172,7 +187,9 @@ pub(super) fn parse(source: &str, modifier: u32) -> Result<Config, Vec<Diagnosti
                 entries: 0,
                 suggested_columns: false,
             };
-            if text.ends_with('}') {
+            if text.ends_with('}') && parent.is_some() {
+                block = parent.take();
+            } else if text.ends_with('}') {
                 b.finish(&mut c, &mut errors)
             } else {
                 block = Some(b)
@@ -203,7 +220,9 @@ pub(super) fn parse(source: &str, modifier: u32) -> Result<Config, Vec<Diagnosti
                 errors.push(d);
                 continue;
             }
-            if matches!(b.kind, "layout" | "app") && b.fields.insert(key.text, value).is_some() {
+            if matches!(b.kind, "layout" | "app" | "gaps")
+                && b.fields.insert(key.text, value).is_some()
+            {
                 errors.push(key.problem(DUP_SETTING));
             }
             b.entry(key, value, &mut c, modifier, &mut errors);
