@@ -1,0 +1,10 @@
+[package]
+name = "panel-system"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+shared-dbus = { path = "../../shared/dbus" }
+
+[lints]
+workspace = true

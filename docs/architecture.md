@@ -22,6 +22,7 @@ crates/<component>/<part>/   package `<component>-<part>`; main binary is `<comp
     bench/           bin `wm-bench`: key and pointer injection, latency/resource measurement; bench_drag.py measures held grabs
   calibrate/app/      bin `wm-calibrate`: fullscreen output calibration client
   panel/app/          bin `panel`: layer-shell side panel (rail, drawer, popovers); spec phase1 `## Panel`
+  panel/system/       lib `panel-system`: local clock, service state and controls
   wallpaper/         wallpaper component
     app/             bin `wallpaper`: layer-shell background client, slideshow, transitions
   shared/            code used by several components
