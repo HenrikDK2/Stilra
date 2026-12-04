@@ -59,7 +59,7 @@ def receive(proc, expected=None, timeout=TIMEOUT):
 
 
 class Session:
-    def __init__(self, path, stack, trace):
+    def __init__(self, path, stack, trace, messages):
         self.path, self.stack = path, stack
         self.bench = Path(os.environ["WM_BENCH_EXE"])
         self.env = os.environ.copy()
@@ -103,7 +103,7 @@ class Session:
         if trace:
             args += ["--trace", path / "trace","--trace-events",str(max(1<<18,trace*64))]
         start = CLOCK()
-        self.wm = self.process(args, stdout=sp.PIPE)
+        self.wm = self.process(args, stdout=sp.PIPE, stderr=sp.STDOUT if messages else self.log)
         receive(self.wm, "wm-bench")
         with socket.socket(socket.AF_UNIX) as probe:
             probe.settimeout(TIMEOUT)
@@ -148,13 +148,13 @@ class Session:
 
 
 @contextmanager
-def session(trace=False):
+def session(trace=False, messages=False):
     with (
         tempfile.TemporaryDirectory(prefix="wm-bench-") as directory,
         ExitStack() as stack,
     ):
         try:
-            yield Session(Path(directory), stack, trace)
+            yield Session(Path(directory), stack, trace, messages)
         except Exception as exc:
             log = Path(directory) / "log"
             if log.exists():

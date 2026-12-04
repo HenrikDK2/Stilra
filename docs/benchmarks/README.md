@@ -34,3 +34,15 @@ Default output: 1920x1080. Override with `WM_BENCH_SIZE=5120x1440 just bench` or
 - A frame is a compositor submission; headless has no refresh rate.
 - CPU resolves to kernel ticks; context switches approximate wakeups.
 - Storage bytes can be zero on cache hits; PSS depends on other users of shared pages.
+
+## Desktop ranking
+
+Full and quick runs also measure the [usage profile](usage-profile.md) in three fresh runs per operation at 1920×1080 and 5120×1440. Effects on sets window opacity to 80% and blur radius to 20. The headless callback target is 120 Hz. Slow frames can lower the delivered rate.
+
+- Full runs use 100 samples per run. Quick uses eight. Continuous metrics use five windows per run. Small samples give coarse tails.
+- Input uses private virtual devices. Key press ends at the client's pressed event. Free pointer motion ends when the driver reads the pointer helper's sync acknowledgement and includes its pipe and scheduling overhead. Grab motions, focus, layout and workspace shortcuts end at frame submission.
+- Client commit/frame spans full-damage shm commit to submission. Window map starts at the compositor map event. Unmap starts at the driver's termination signal and includes client teardown.
+- Config reload spans atomic rename to successful apply. Autostart spans valid config application to spawning a newly due shell command. Startup spans process creation to readiness plus a socket connect.
+- Wallpaper runs an actual two-image fade. Client protocol timestamps span frame callback delivery to the next commit, including protocol logging overhead. This excludes compositor time.
+- Idle wakeups use voluntary context switches per second with one static client. PSS uses endpoint snapshots from those windows. Active CPU uses compositor scheduler time divided by wall time over 120 callbacks with one full-output client.
+- The full run refreshes [cost-ranking.md](cost-ranking.md). Quick runs write a separate dated ranking. Set `WM_BENCH_LABEL` to record machine conditions. Regenerate from a saved report with `python3 crates/wm/bench/src/cost_ranking.py REPORT.json --label "loaded machine, indicative"`.
