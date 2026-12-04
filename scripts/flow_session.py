@@ -54,7 +54,13 @@ class Session:
         self.env.pop("WM_TERMINAL", None)
         self.env.pop("WM_LAUNCHER", None)
         self.env.pop("WAYLAND_DEBUG", None)
-        self.env.update(env or {})
+
+        for name, value in (env or {}).items():
+            # A `None` value unsets the variable.
+            if value is None:
+                self.env.pop(name, None)
+            else:
+                self.env[name] = value
 
         if config is not None:
             config_path = path / "config/wm/config"

@@ -160,8 +160,11 @@ fn command() -> Option<Vec<OsString>> {
 
         let binary = if super::is_executable(&sibling) {
             sibling
+        } else if let Some(found) = super::executable(NAME) {
+            found
         } else {
-            super::executable(NAME)?
+            eprintln!("{NAME} not found: screen sharing and screenshots stay off");
+            return None;
         };
 
         return Some(vec![binary.into_os_string()]);

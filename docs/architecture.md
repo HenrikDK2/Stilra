@@ -18,7 +18,6 @@ packages/<package>/<part>/, shared/<part>/   package `<component>-<part>`; main 
       src/memory/fade.rs     scalar and AVX2 wallpaper blend
       src/vk/external.rs     asynchronous dma-buf copy to private host pages; external/ owns import, transfer, and mapping
       src/pool/              fixed workers for disjoint pixel rows
-    color/           lib `shared-color`: pure color model and transforms (HDR/SDR)
     display/         lib `wm-display`: pure EDID/DisplayID parsing, output capabilities
     x11/             lib `wm-x11`: in-house X11 wire client for the XWayland WM role
       src/events/     X11 wire packet decoding
@@ -65,12 +64,28 @@ packages/<package>/<part>/, shared/<part>/   package `<component>-<part>`; main 
       src/node/      client-node v6 video-source state machine and driver cycle
     wlclient/        lib `shared-wlclient`: Wayland client parts; app owns the loop (Source fd + prepare/dispatch, Deadline timerfd)
       src/           globals (version caps), output tracker, shm SlotRing, layer and xdg window/popup surfaces, frame clock, delegate macros
-    keymap/          lib `shared-keymap`: XKB v1 text keymap (wl_keyboard.keymap) -> keysym + char per evdev key and modifier state; repeat flags
+    color/           lib `shared-color`: pure color model and transforms (HDR/SDR)
+    keymap/          lib `shared-keymap`: XKB v1 text keymap (wl_keyboard.keymap; `US_XKB` is the keymap wm sends) -> keysym + char per evdev key and modifier state; repeat flags
       src/parse/     sections -> definitions; src/compile/ -> flat tables; src/keysyms.txt name/Unicode table
       generate.py    offline: keysym table + fixtures and expected lookups from libxkbcommon
 scripts/             entry points behind `just` recipes; flow_session.py owns headless sessions (spawn, scratch dirs, private dbus env); frame_pixels.py parses/builds PPM frames; bench_stats.py reads procfs and summarizes samples; flow_runner.py enforces flow budgets
   session-smoke      registers interaction flows from topic modules
 ```
+
+## Packages
+
+Flake outputs (`nix build .#<name>`); each builds only its crates with `cargo -p`:
+
+- `wm`: `wm`, `wallpaper`, `wm-calibrate`, `wm-portal` and the portal/D-Bus data of `packages/wm/portal/data`.
+- `panel`: `panel`, wrapped with the Papirus icon theme on `XDG_DATA_DIRS`.
+- `files`: planned, commented stub in `flake.nix` until `packages/files/*` exists.
+- `desktop` (default): `symlinkJoin` of all of them.
+
+wm runs with any companion binary absent: wallpaper, panel and `wm-portal` stay off with one stderr line; missing `files`, terminal, launcher and `spawn` programs show a notice on use (flow `missing-components`).
+
+## Crate graph
+
+`scripts/check-crates.py` (in `just lint`) enforces: a component crate (`crates/<group>/*`, group not `shared`) depends only on its own group, `shared/*` and `wm-sys`; shared crates depend only on shared crates and `wm-sys`. Dev-dependencies count; test-only exceptions are listed in the script's `TEST_ONLY` with a reason. Components talk through protocols and D-Bus.
 
 ## Docs
 

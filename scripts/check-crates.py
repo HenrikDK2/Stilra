@@ -23,7 +23,10 @@ SYS_CRATE = "wm-sys"
 # Dev-dependency edges allowed for tests only: (crate, dependency) -> reason.
 TEST_ONLY = {}
 
-INCLUDE = re.compile(r'(?:include_str|include_bytes|include)!\(\s*"([^"]+)"|#\[path\s*=\s*"([^"]+)"\]')
+INCLUDE = re.compile(
+    r'(?:include_str|include_bytes|include)!\(\s*"([^"]+)"'
+    r'|#\[path\s*=\s*"([^"]+)"\]'
+)
 
 root = Path(__file__).resolve().parent.parent
 meta = json.loads(

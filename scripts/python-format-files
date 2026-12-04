@@ -83,3 +83,5 @@ scripts/bench_stats.py
 scripts/frame_pixels.py
 scripts/panel_icons_flow.py
 scripts/picker_flow.py
+scripts/check-crates.py
+scripts/missing_flow.py
