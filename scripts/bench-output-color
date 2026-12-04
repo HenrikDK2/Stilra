@@ -5,6 +5,7 @@ import signal
 import statistics
 import subprocess as sp
 import sys
+import time
 
 sys.dont_write_bytecode = True
 from flow_session import BIN, line, session
@@ -48,7 +49,34 @@ def timeout(*_):
     raise TimeoutError("headless benchmark stalled")
 
 
+def idle_counters(pid):
+    tasks = Path(f"/proc/{pid}/task")
+    switches = workers = 0
+    for task in tasks.iterdir():
+        workers += (task / "comm").read_text().startswith("wm-pixel-")
+        for field in (task / "status").read_text().splitlines():
+            if field.startswith(("voluntary_ctxt_switches:", "nonvoluntary_ctxt_switches:")):
+                switches += int(field.split()[1])
+    return cpu_ns(pid), switches, workers
+
+
+def idle():
+    with session("--hdr", "on", "--render-threads", "4", config="") as s:
+        before, switches, workers = idle_counters(s.wm.pid)
+        time.sleep(2)
+        after, end_switches, end_workers = idle_counters(s.wm.pid)
+        assert workers == end_workers == 3
+        print(f"idle HDR pool, 2 s: {(after-before)/1e6:.3f} CPU ms, "
+              f"{end_switches-switches} switches across all wm threads", flush=True)
+        s.finish()
+
+
 signal.signal(signal.SIGALRM, timeout)
+if sys.argv[2:] == ["idle"]:
+    signal.alarm(15)
+    idle()
+    sys.exit(0)
+
 print("| HDR | Damage | Threads | p50 ms | p99 ms | CPU ms/frame |\n| --- | --- | ---: | ---: | ---: | ---: |")
 for mode in ("off", "on"):
     for threads in ((1,) if mode == "off" else (1, 2, 4, 8)):

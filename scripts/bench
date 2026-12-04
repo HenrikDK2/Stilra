@@ -57,12 +57,9 @@ def report(quick, out):
         )
         return json.loads(path.read_text())
 
-    res = run("resources")
     if quick:
-        idle = res["idle"]["groups"]["wm"]
-        ms = 1000 * idle["cpu_ticks"] / res["clock_ticks_per_second"]
-        print(f"idle wm: {ms:.1f} CPU ms, {idle['voluntary']} voluntary, "
-              f"{idle['involuntary']} involuntary switches", flush=True)
+        sp.run([Path(__file__).with_name("bench-output-color"), snapshot, "idle"], check=True)
+    res = run("resources")
     runs = []
     for load in (False, True):
         for scenario, n, count in [
