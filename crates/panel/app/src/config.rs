@@ -104,7 +104,9 @@ pub fn load(path: Option<&Path>) -> Config {
             ("mono", v) if !v.is_empty() => config.mono = v.into(),
             ("clock", "12h" | "24h") => config.clock12 = v == "12h",
             ("week", "iso" | "none") => config.iso = v == "iso",
-            ("dock", v) => config.dock = v.split_whitespace().map(str::to_owned).collect(),
+            ("dock", v) if !v.is_empty() => {
+                config.dock = v.split_whitespace().map(str::to_owned).collect()
+            }
             _ => warn(),
         }
     }

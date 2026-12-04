@@ -54,6 +54,11 @@ struct Content {
     measure: bool,
 }
 
+const WAYLAND: u64 = 1;
+const TERMINATE: u64 = 2;
+const CONFIG: u64 = 3;
+const MINUTE: u64 = 4;
+
 fn run() -> Result<()> {
     let path = config::path()?;
     let mut watch = path.as_deref().map(Watch::new).transpose()?;
@@ -78,11 +83,11 @@ fn run() -> Result<()> {
     let shell = state.shell.clone().ok_or("missing layer shell")?;
     let shm = state.shm.clone().ok_or("missing wl_shm")?;
     let poll = Poll::new()?;
-    poll.watch(timer.as_fd(), 4)?;
-    poll.watch(connection.as_fd(), 1)?;
-    poll.watch(signals.termination.as_fd(), 2)?;
+    poll.watch(timer.as_fd(), MINUTE)?;
+    poll.watch(connection.as_fd(), WAYLAND)?;
+    poll.watch(signals.termination.as_fd(), TERMINATE)?;
     if let Some(w) = &watch {
-        poll.watch(w.as_fd(), 3)?
+        poll.watch(w.as_fd(), CONFIG)?
     }
     loop {
         queue.dispatch_pending(&mut state)?;
@@ -97,14 +102,14 @@ fn run() -> Result<()> {
             continue;
         };
         match poll.wait()? {
-            1 => match guard.read() {
+            WAYLAND => match guard.read() {
                 Ok(_) => (),
                 Err(wayland_client::backend::WaylandError::Io(e))
                     if e.kind() == std::io::ErrorKind::WouldBlock => {}
                 Err(e) => return Err(e.into()),
             },
-            2 => break,
-            3 => {
+            TERMINATE => break,
+            CONFIG => {
                 drop(guard);
                 if watch.as_mut().unwrap().changed()? {
                     let next = config::load(path.as_deref());
@@ -119,7 +124,7 @@ fn run() -> Result<()> {
                     }
                 }
             }
-            4 => {
+            MINUTE => {
                 drop(guard);
                 timer.consume()?;
                 content.clock = clock_source.read(SystemTime::now());
