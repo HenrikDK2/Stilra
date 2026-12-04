@@ -134,7 +134,11 @@ def panel_arrangement():
             current.finish()
 
 
-def status_frame(current, panel):
+def status_frame(current, panel, changed=True):
+    if changed:
+        # A concurrent minute tick can also request a frame callback.
+        line(panel.stderr, rb"wl_surface.*\.damage\(8,")
+
     line(panel.stderr, b"panel-frame-ready")
     pixels = dump_frame(current.fd, current.path / "frame").split(b"\n255\n", 1)[1]
 
@@ -148,9 +152,11 @@ def panel_service_pixels():
     with session("--size", size, env=env) as current, endpoint(current) as listener:
         path = current.path / "panel-config"
         path.write_text(config("2367ba"))
-        panel = current.process([BIN / "panel", "--config", path], stderr=subprocess.PIPE)
+        panel = current.process(
+            ["env", "WAYLAND_DEBUG=1", BIN / "panel", "--config", path], stderr=subprocess.PIPE
+        )
 
-        empty = status_frame(current, panel)
+        empty = status_frame(current, panel, changed=False)
 
         with connected(listener) as pulse:
             loud = status_frame(current, panel)
@@ -167,7 +173,7 @@ def panel_service_pixels():
 
 def panel_notification_pixels():
     size = "320x720"
-    env = {"WM_PANEL_MEASURE": "1", "WM_BENCH_SIZE": size}
+    env = {"WM_PANEL_MEASURE": "1", "WM_BENCH_SIZE": size, "WM_TEST_TIME_SCALE": "1000"}
 
     with session("--size", size, env=env) as current:
         address = current.env["DBUS_SESSION_BUS_ADDRESS"]
@@ -229,11 +235,14 @@ def panel_notification_pixels():
         assert pointer.wait() == 0
         line(panel.stderr, rb"\.damage\(3, 44, 34, 34\)")
 
-        empty = status_frame(current, panel)
+        empty = status_frame(current, panel, changed=False)
         _, identifier = call(
             "Notify", "susssasa{sv}i", "test", "0", "", "Subject", "", "0", "0", "0"
         )
         badge = status_frame(current, panel)
         call("CloseNotification", "u", identifier)
         assert status_frame(current, panel) == empty != badge
+        call("Notify", "susssasa{sv}i", "test", "0", "", "Expiry", "", "0", "0", "60000")
+        assert status_frame(current, panel) == badge
+        assert status_frame(current, panel) == empty
         current.finish()
