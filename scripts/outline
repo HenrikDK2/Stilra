@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Print line-numbered declarations (Rust, Python, shell, Markdown headings) for the given files.
+exec grep -nHE '^\s*((pub(\([a-z]+\))? )?(unsafe )?(async )?(fn|struct|enum|trait|impl|mod|const|static|type|macro_rules!) |(async )?def |class |[a-z_]+\(\) *\{|#{1,4} )' "$@"

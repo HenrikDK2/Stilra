@@ -1,6 +1,6 @@
 # Build the stripped release binary.
 build:
-    cargo build --locked --release
+    cargo build --quiet --locked --release
 
 # Build for development using mold.
 build-dev:
@@ -8,13 +8,13 @@ build-dev:
 
 # Run workspace tests.
 test: smoke
-    cargo test --locked --workspace
+    cargo test --quiet --locked --workspace
 
 # Check formatting, the dependency policy and lint all targets.
 lint:
     ./scripts/check-deps.py
     cargo fmt --all -- --check
-    cargo clippy --locked --workspace --all-targets -- -D warnings
+    cargo clippy --quiet --locked --workspace --all-targets -- -D warnings
 
 # Verify formatting, lints, tests and release compilation.
 check: lint test build
@@ -52,3 +52,13 @@ bench mode="":
 size: build
     wc -c "${CARGO_TARGET_DIR:-target}/release/wm"
     cargo bloat --profile profiling --crates
+
+# List declarations with line numbers; read ranges with `sed -n` instead of whole files.
+[positional-arguments]
+outline *files:
+    @./scripts/outline "$@"
+
+# Print one section of a Markdown doc by heading text.
+[positional-arguments]
+section file heading:
+    @./scripts/section "$@"
