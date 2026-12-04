@@ -138,6 +138,8 @@ exec /proc/self/fd/7 --exact "$2" --nocapture"#;
             .arg("--config")
             .arg(dir.join("config"))
             .env("XDG_RUNTIME_DIR", dir)
+            // No wm-portal: the flow counts wm's children.
+            .env("WM_PORTAL", "")
             .stdout(Stdio::piped())
             .spawn()?,
     );
