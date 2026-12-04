@@ -12,7 +12,9 @@ impl State {
             return;
         };
         let s = &mut self.surfaces[index];
-        if let Some(region)=s.pending_opaque.take() {s.opaque=region;}
+        if let Some(region) = s.pending_opaque.take() {
+            s.opaque = region;
+        }
         s.commit_generation = s.commit_generation.wrapping_add(1);
         if let Some(serial) = s.xpending.take() {
             s.xserial = Some(serial);
@@ -158,17 +160,23 @@ impl State {
         }
         if self.effects_enabled {
             if s.rect.is_some() {
-                let buffer=s.buffer_rect();
+                let buffer = s.buffer_rect();
                 for r in s.damage.iter() {
-                    let area=Rect::new(buffer.x.saturating_add(r.x),buffer.y.saturating_add(r.y),r.w,r.h).clip(s.content());
+                    let area = Rect::new(
+                        buffer.x.saturating_add(r.x),
+                        buffer.y.saturating_add(r.y),
+                        r.w,
+                        r.h,
+                    )
+                    .clip(s.content());
                     self.dirty.add(area);
-                    self.backdrop.damage(s.id,area,&mut self.dirty);
+                    self.backdrop.damage(s.id, area, &mut self.dirty);
                 }
             }
         } else {
-            crate::render::visibility::project(&mut self.dirty,&self.surfaces,index);
+            crate::render::visibility::project(&mut self.dirty, &self.surfaces, index);
         }
-        let s=&mut self.surfaces[index];
+        let s = &mut self.surfaces[index];
         s.committed_callbacks = s.callbacks.len();
         s.damage.clear();
         let alpha_changed = old_alpha != s.alpha;

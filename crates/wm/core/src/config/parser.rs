@@ -193,10 +193,10 @@ pub(super) fn parse(source: &str, modifier: u32) -> Result<Config, Vec<Diagnosti
                 (Some("window" | "gaps" | "wallpaper" | "keybinds" | "layout" | "app"), _, _) => {
                     errors.push(word.problem(HEADER))
                 }
-                _ => errors.push(
-                    word.part(first)
-                        .unknown(BLOCK, &["layout", "app", "keybinds", "gaps", "wallpaper", "window"]),
-                ),
+                _ => errors.push(word.part(first).unknown(
+                    BLOCK,
+                    &["layout", "app", "keybinds", "gaps", "wallpaper", "window"],
+                )),
             }
             if !seen.insert((parent.as_ref().map(|b| b.label.text), first, label.text)) {
                 errors.push(label.duplicate_block());
