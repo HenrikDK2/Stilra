@@ -1,0 +1,233 @@
+//! Shared-memory ABI pinned to PipeWire 1.6.11.
+//!
+//! Source: nixpkgs `pipewire.src`, tag `refs/tags/1.6.11`
+//! (`https://gitlab.freedesktop.org/pipewire/pipewire`, tarball hash
+//! `sha256-QNEU3nPvn//TOoN984TlH6zT59HYTS4UDyzZW9/SgCQ=`). Offsets were
+//! taken with `offsetof`/`sizeof` on x86_64 (LP64) against:
+//! - `src/pipewire/private.h`: `struct pw_node_activation`,
+//!   `struct pw_node_activation_state`, `PW_VERSION_NODE_ACTIVATION`
+//! - `spa/include/spa/node/io.h`: `spa_io_buffers`, `spa_io_clock`,
+//!   `spa_io_position`, `enum spa_io_type`, `SPA_STATUS_*`
+//! - `spa/include/spa/buffer/meta.h`, `buffer.h`: meta structs, data types
+//!
+//! `pw_node_activation` is private (not in installed headers). Re-check
+//! every value here after each nixpkgs PipeWire bump.
+
+/// `PW_VERSION_NODE_ACTIVATION`: written to and expected in
+/// `client_version` / `server_version`.
+pub const NODE_ACTIVATION_VERSION: u32 = 1;
+
+/// Byte layout of `struct pw_node_activation`.
+pub mod activation {
+    /// `sizeof(struct pw_node_activation)`.
+    pub const SIZE: usize = 2312;
+
+    /// `uint32_t status`: one of the `STATUS_*` values below.
+    pub const STATUS: usize = 0;
+
+    /// `struct pw_node_activation_state state[2]`; `state[0]` is current.
+    pub const STATE: usize = 8;
+
+    /// `sizeof(struct pw_node_activation_state)`.
+    pub const STATE_SIZE: usize = 12;
+
+    /// `state[0].status` (int).
+    pub const STATE0_STATUS: usize = STATE;
+
+    /// `state[0].required` (int32): signals needed before the node runs.
+    pub const STATE0_REQUIRED: usize = STATE + 4;
+
+    /// `state[0].pending` (int32): signals still outstanding this cycle.
+    pub const STATE0_PENDING: usize = STATE + 8;
+
+    pub const SIGNAL_TIME: usize = 32;
+    pub const AWAKE_TIME: usize = 40;
+    pub const FINISH_TIME: usize = 48;
+    pub const PREV_SIGNAL_TIME: usize = 56;
+    pub const REPOSITION: usize = 64;
+    pub const SEGMENT: usize = 248;
+    pub const SEGMENT_OWNER: usize = 432;
+    pub const PREV_AWAKE_TIME: usize = 496;
+    pub const PADDING: usize = 512;
+    pub const CLIENT_VERSION: usize = 540;
+    pub const SERVER_VERSION: usize = 544;
+    pub const ACTIVE_DRIVER_ID: usize = 548;
+    pub const DRIVER_ID: usize = 552;
+    pub const FLAGS: usize = 556;
+
+    /// Embedded `struct spa_io_position`; see [`super::position`].
+    pub const POSITION: usize = 560;
+
+    pub const SYNC_TIMEOUT: usize = 2248;
+    pub const XRUN_COUNT: usize = 2276;
+    pub const COMMAND: usize = 2304;
+    pub const REPOSITION_OWNER: usize = 2308;
+
+    pub const STATUS_NOT_TRIGGERED: u32 = 0;
+    pub const STATUS_TRIGGERED: u32 = 1;
+    pub const STATUS_AWAKE: u32 = 2;
+    pub const STATUS_FINISHED: u32 = 3;
+    pub const STATUS_INACTIVE: u32 = 4;
+
+    pub const COMMAND_NONE: u32 = 0;
+    pub const COMMAND_START: u32 = 1;
+    pub const COMMAND_STOP: u32 = 2;
+}
+
+/// Byte layout of `struct spa_io_position` (relative to its start).
+pub mod position {
+    /// `sizeof(struct spa_io_position)`.
+    pub const SIZE: usize = 1688;
+
+    /// Embedded `struct spa_io_clock`; see [`super::clock`].
+    pub const CLOCK: usize = 0;
+
+    /// Embedded `struct spa_io_video_size` (40 bytes).
+    pub const VIDEO: usize = 160;
+
+    /// `int64_t offset`.
+    pub const OFFSET: usize = 200;
+
+    /// `uint32_t state`: one of the `STATE_*` values below.
+    pub const STATE: usize = 208;
+
+    pub const N_SEGMENTS: usize = 212;
+    pub const SEGMENTS: usize = 216;
+
+    /// `sizeof(struct spa_io_segment)`.
+    pub const SEGMENT_SIZE: usize = 184;
+
+    pub const STATE_STOPPED: u32 = 0;
+    pub const STATE_STARTING: u32 = 1;
+    pub const STATE_RUNNING: u32 = 2;
+}
+
+/// Byte layout of `struct spa_io_clock` (relative to its start).
+pub mod clock {
+    /// `sizeof(struct spa_io_clock)`.
+    pub const SIZE: usize = 160;
+
+    pub const FLAGS: usize = 0;
+    pub const ID: usize = 4;
+
+    /// `char name[64]`.
+    pub const NAME: usize = 8;
+    pub const NAME_SIZE: usize = 64;
+
+    pub const NSEC: usize = 72;
+
+    /// `struct spa_fraction rate` (num u32, denom u32).
+    pub const RATE: usize = 80;
+
+    pub const POSITION: usize = 88;
+    pub const DURATION: usize = 96;
+    pub const DELAY: usize = 104;
+
+    /// `double rate_diff`.
+    pub const RATE_DIFF: usize = 112;
+
+    pub const NEXT_NSEC: usize = 120;
+
+    /// `struct spa_fraction target_rate`.
+    pub const TARGET_RATE: usize = 128;
+
+    pub const TARGET_DURATION: usize = 136;
+    pub const TARGET_SEQ: usize = 144;
+    pub const CYCLE: usize = 148;
+    pub const XRUN: usize = 152;
+}
+
+/// Byte layout of `struct spa_io_buffers`.
+pub mod io_buffers {
+    pub const SIZE: usize = 8;
+
+    /// `int32_t status`: `SPA_STATUS_*` bits.
+    pub const STATUS: usize = 0;
+
+    /// `uint32_t buffer_id`.
+    pub const BUFFER_ID: usize = 4;
+}
+
+/// `SPA_STATUS_*` values for `spa_io_buffers.status`.
+pub mod status {
+    pub const OK: u32 = 0;
+    pub const NEED_DATA: u32 = 1 << 0;
+    pub const HAVE_DATA: u32 = 1 << 1;
+    pub const STOPPED: u32 = 1 << 2;
+    pub const DRAINED: u32 = 1 << 3;
+}
+
+/// `enum spa_io_type`.
+pub mod io_type {
+    pub const INVALID: u32 = 0;
+    pub const BUFFERS: u32 = 1;
+    pub const RANGE: u32 = 2;
+    pub const CLOCK: u32 = 3;
+    pub const LATENCY: u32 = 4;
+    pub const CONTROL: u32 = 5;
+    pub const NOTIFY: u32 = 6;
+    pub const POSITION: u32 = 7;
+    pub const RATE_MATCH: u32 = 8;
+    pub const MEMORY: u32 = 9;
+    pub const ASYNC_BUFFERS: u32 = 10;
+}
+
+/// `enum spa_meta_type` and meta struct sizes.
+pub mod meta {
+    pub const HEADER: u32 = 1;
+    pub const VIDEO_CROP: u32 = 2;
+    pub const VIDEO_DAMAGE: u32 = 3;
+    pub const BITMAP: u32 = 4;
+    pub const CURSOR: u32 = 5;
+
+    /// `sizeof(struct spa_meta_header)`: flags u32, offset u32, pts i64,
+    /// dts_offset i64, seq u64.
+    pub const HEADER_SIZE: usize = 32;
+    pub const HEADER_FLAGS: usize = 0;
+    pub const HEADER_OFFSET: usize = 4;
+    pub const HEADER_PTS: usize = 8;
+    pub const HEADER_DTS_OFFSET: usize = 16;
+    pub const HEADER_SEQ: usize = 24;
+
+    /// `SPA_META_HEADER_FLAG_CORRUPTED`.
+    pub const HEADER_FLAG_CORRUPTED: u32 = 1 << 1;
+
+    /// `sizeof(struct spa_meta_region)`: x i32, y i32, w u32, h u32.
+    pub const REGION_SIZE: usize = 16;
+
+    /// `sizeof(struct spa_meta_cursor)`: id, flags, position (x, y),
+    /// hotspot (x, y), bitmap_offset.
+    pub const CURSOR_SIZE: usize = 28;
+    pub const CURSOR_ID: usize = 0;
+    pub const CURSOR_FLAGS: usize = 4;
+    pub const CURSOR_POSITION: usize = 8;
+    pub const CURSOR_HOTSPOT: usize = 16;
+    pub const CURSOR_BITMAP_OFFSET: usize = 24;
+
+    /// `sizeof(struct spa_meta_bitmap)`: format, size (w, h), stride,
+    /// offset.
+    pub const BITMAP_SIZE: usize = 20;
+    pub const BITMAP_FORMAT: usize = 0;
+    pub const BITMAP_SIZE_FIELD: usize = 4;
+    pub const BITMAP_STRIDE: usize = 12;
+    pub const BITMAP_OFFSET: usize = 16;
+}
+
+/// `enum spa_data_type`.
+pub mod data_type {
+    pub const INVALID: u32 = 0;
+    pub const MEM_PTR: u32 = 1;
+    pub const MEM_FD: u32 = 2;
+    pub const DMA_BUF: u32 = 3;
+    pub const MEM_ID: u32 = 4;
+}
+
+/// `struct spa_chunk` layout and `SPA_CHUNK_FLAG_*`.
+pub mod chunk {
+    pub const SIZE: usize = 16;
+    pub const OFFSET: usize = 0;
+    pub const BYTES: usize = 4;
+    pub const STRIDE: usize = 8;
+    pub const FLAGS: usize = 12;
+    pub const FLAG_CORRUPTED: u32 = 1 << 0;
+}
