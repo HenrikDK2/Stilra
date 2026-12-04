@@ -21,30 +21,13 @@ use wayland_server::{
     backend::{ClientData, ClientId, DisconnectReason},
 };
 
+use wm_core::config::{App, Direct};
+
 /// A toplevel list global resource.
 pub(crate) type ExtList = foreign::ext_foreign_toplevel_list_v1::ExtForeignToplevelListV1;
 
-/// Test hook until the `screenshare` config block lands: `ask`, `allow` or `deny`.
+/// Test override: `ask`, `allow` or `deny` replaces `screenshare.direct` when the config omits it.
 const DEFAULT_ENV: &str = "WM_TEST_SHARE_DIRECT";
-
-/// `screenshare.direct`, and the value of an exe-basename `share-direct` rule.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Direct {
-    Ask,
-    Allow,
-    Deny,
-}
-
-impl Direct {
-    fn parse(word: &str) -> Option<Self> {
-        match word {
-            "ask" => Some(Self::Ask),
-            "allow" => Some(Self::Allow),
-            "deny" => Some(Self::Deny),
-            _ => None,
-        }
-    }
-}
 
 /// What a new direct capture request needs.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -112,8 +95,10 @@ pub(crate) fn offers_list(client: &Client) -> bool {
 
 /// Rules, saved answers and the consent state of direct clients.
 pub(crate) struct Policy {
-    /// `screenshare.direct`.
+    /// `screenshare.direct`, else the test override, else `ask`.
     pub(crate) default: Direct,
+    /// Used while the config sets no `screenshare.direct`.
+    fallback: Direct,
     /// `share-direct` app rules: executable basename and mode. Set by config reload.
     pub(crate) rules: Vec<(String, Direct)>,
     /// Executables answered `always`, from `$XDG_STATE_HOME/wm/share-direct`.
@@ -126,7 +111,7 @@ pub(crate) struct Policy {
 
 impl Policy {
     pub(crate) fn load() -> Self {
-        let default = std::env::var(DEFAULT_ENV)
+        let fallback = std::env::var(DEFAULT_ENV)
             .ok()
             .and_then(|word| Direct::parse(&word))
             .unwrap_or(Direct::Ask);
@@ -145,13 +130,24 @@ impl Policy {
             .unwrap_or_default();
 
         Self {
-            default,
+            default: fallback,
+            fallback,
             rules: Vec::new(),
             saved,
             file,
             pending: Vec::new(),
             gated: Vec::new(),
         }
+    }
+
+    /// Applies `screenshare.direct` and the apps' `share-direct` rules; startup and every reload.
+    pub(crate) fn configure(&mut self, direct: Option<Direct>, apps: &[App]) {
+        self.default = direct.unwrap_or(self.fallback);
+
+        self.rules = apps
+            .iter()
+            .filter_map(|app| Some((app.pattern.clone(), app.share_direct?)))
+            .collect();
     }
 
     /// Precedence: exe-basename rule, saved `always`, then `screenshare.direct`.

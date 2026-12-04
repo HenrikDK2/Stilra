@@ -138,6 +138,8 @@ impl State {
         );
         self.model.replace_layouts(config.layouts);
         self.window = config.window;
+        self.policy
+            .configure(config.screenshare.direct, &config.apps);
         self.apps = config.apps;
         self.capture.exclude.set_rules(config.screenshare.exclude);
 

@@ -15,7 +15,7 @@ mod screenshare;
 pub use app::{App, Effects, command_words};
 pub use combo::Combo;
 pub use parser::Diagnostic;
-pub use screenshare::{ExcludeMatch, ExcludeMode, ExcludeRule, Screenshare};
+pub use screenshare::{Direct, ExcludeMatch, ExcludeMode, ExcludeRule, Screenshare};
 
 /// Built-in configuration printed by `--default-config`.
 pub const DEFAULT_CONFIG: &str = concat!(

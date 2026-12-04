@@ -145,14 +145,15 @@ def capture_exclude_window():
     """A window capture whose toplevel starts matching a rule is masked whole."""
     rule = "screenshare {{\n    exclude {{\n        app-id = {}\n    }}\n}}\n"
 
-    with session(config=rule.format("other")) as s:
+    with session(config=rule.format('"other#1"')) as s:
         window = SharedWindow(s, 60)
         capture = WindowCapture(s)
         capture.request()
         _, pixels = capture.frame()
         assert pixels == bytes(window.image.data)
 
-        (s.path / "config/wm/config").write_text(rule.format("shared"))
+        # A quoted value matches without its quotes; a `#` after it is a comment.
+        (s.path / "config/wm/config").write_text(rule.format('"shared" # note'))
         line(s.wm.stderr, b"^config ok$")
         capture.request()
         rects, pixels = capture.frame()

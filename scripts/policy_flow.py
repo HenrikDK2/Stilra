@@ -88,6 +88,39 @@ def policy_deny():
     ], trace
 
 
+def share_direct_config(default, rule=None):
+    """A config with `screenshare.direct` and, optionally, a `share-direct` rule for the helper."""
+    text = f"screenshare {{\n    direct = {default}\n}}\n"
+
+    if rule:
+        text += f"app {os.path.basename(EXE)} {{\n    share-direct = {rule}\n}}\n"
+
+    return text
+
+
+def policy_rule():
+    """`share-direct` beats `screenshare.direct`; a reload applies both."""
+    with session(config=share_direct_config("deny", rule="allow")) as s:
+        ext = Client(s, "policy-ext")
+        deliver(ext)
+        ext.exit()
+
+        (s.path / "config/wm/config").write_text(share_direct_config("allow", rule="deny"))
+        line(s.wm.stderr, b"^config ok$")
+        ext = Client(s, "policy-ext")
+        ext.send("s")
+        ext.expect("session 0 stopped")
+        ext.exit()
+
+        (s.path / "config/wm/config").write_text(share_direct_config("deny"))
+        line(s.wm.stderr, b"^config ok$")
+        ext = Client(s, "policy-ext")
+        ext.send("s")
+        ext.expect("session 0 stopped")
+        ext.exit()
+        s.finish()
+
+
 def policy_no_portal():
     """`ask` without a ready portal denies; the list stays empty."""
     with session(env=ASK) as s:

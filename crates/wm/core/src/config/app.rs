@@ -59,6 +59,8 @@ pub struct App {
     pub workspace: Option<usize>,
     pub silent: bool,
     pub floating: bool,
+    /// `share-direct`: the mode for direct capture clients whose executable basename is `pattern`.
+    pub share_direct: Option<super::Direct>,
 }
 
 impl App {

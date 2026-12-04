@@ -20,8 +20,30 @@ const NOTIFICATIONS_LAYER: &str = "notifications";
 /// Settings from the `screenshare { }` block.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Screenshare {
+    /// `direct`; `None` when the config does not set it.
+    pub direct: Option<Direct>,
     /// Rules in configuration order, presets expanded.
     pub exclude: Vec<ExcludeRule>,
+}
+
+/// What direct capture clients may do: `screenshare.direct` and the `share-direct` app key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Direct {
+    Ask,
+    Allow,
+    Deny,
+}
+
+impl Direct {
+    /// The mode a config word names.
+    pub fn parse(word: &str) -> Option<Self> {
+        match word {
+            "ask" => Some(Self::Ask),
+            "allow" => Some(Self::Allow),
+            "deny" => Some(Self::Deny),
+            _ => None,
+        }
+    }
 }
 
 /// One rule from an `exclude` block; a preset expands to several.

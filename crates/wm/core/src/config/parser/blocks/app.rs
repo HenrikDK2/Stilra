@@ -1,6 +1,6 @@
 //! App blocks: per-app placement, autostart, effects, and passed shortcuts.
 
-use super::super::super::app::Overrides;
+use super::super::super::{Direct, app::Overrides};
 use super::*;
 use std::time::Duration;
 
@@ -78,8 +78,20 @@ fn apply_app_setting(app: &mut App, key: &str, value: Word, errors: &mut Vec<Dia
         },
         "floating" => app.floating |= is_yes(value, "a floating setting", errors),
         "silent" => app.silent |= is_yes(value, "a silent setting", errors),
+        "share-direct" => app.share_direct = direct(value, errors),
         _ => {}
     }
+}
+
+/// Reads `ask`, `allow` or `deny`; anything else is reported.
+pub(super) fn direct(value: Word, errors: &mut Vec<Diagnostic>) -> Option<Direct> {
+    let mode = Direct::parse(value.text);
+
+    if mode.is_none() {
+        errors.push(value.unknown("a direct capture mode", SCREENSHARE_DIRECT));
+    }
+
+    mode
 }
 
 /// Reads a `yes` or `no` value; anything else is reported and treated as `no`.
