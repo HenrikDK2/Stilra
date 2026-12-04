@@ -54,7 +54,7 @@ impl std::ops::DerefMut for PixelStorage {
 }
 
 pub struct Surface {
-    pub xclient: bool,
+    pub xclient: Option<wayland_server::backend::ClientId>,
     pub xwindow: Option<u32>,
     pub xserial: Option<u64>,
     pub xpending: Option<u64>,
@@ -104,6 +104,7 @@ impl Surface {
 }
 pub struct State {
     pub xclose: Option<u32>,
+    pub xlayout_changed: bool,
     pub xfocus: crate::xwayland::FocusDelivery,
     pub xevents: Vec<crate::xwayland::RoutedKey>,
     pub xkeys: crate::xwayland::Keys,
@@ -158,6 +159,7 @@ impl State {
         Ok(Self {
             xkeys: Default::default(),
             xclose: None,
+            xlayout_changed: false,
             xfocus: Default::default(),
             xevents: Vec::new(),
             host: Default::default(),
@@ -203,7 +205,8 @@ impl State {
         self.surfaces.push(Surface {
             xclient: obj
                 .client()
-                .is_some_and(|c| c.get_data::<crate::xwayland::Peer>().is_some()),
+                .filter(|c| c.get_data::<crate::xwayland::Peer>().is_some())
+                .map(|c| c.id()),
             xwindow: None,
             xserial: None,
             xpending: None,
@@ -311,6 +314,7 @@ impl State {
         }
     }
     pub fn arrange(&mut self) {
+        self.xlayout_changed = true;
         let current = self.model.current();
         let full = current.filter(|&id| self.model.fullscreen(id));
         let overlay = self
@@ -418,7 +422,7 @@ impl State {
                 Some(buf) => {
                     if let Some(b) = buf.data::<Buffer>()
                         && (s.top.is_some()
-                            || s.xclient
+                            || s.xclient.is_some()
                             || s.layer.is_some()
                             || s.sub.is_some()
                             || s.popup.is_some())

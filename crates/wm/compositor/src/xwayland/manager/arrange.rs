@@ -18,22 +18,19 @@ impl Manager {
         }
         let mut mapped = false;
         for surf in &mut s.surfaces {
-            if !surf.xclient
-                || surf.xwindow.is_some()
-                || !surf.obj.client().is_some_and(|c| c.id() == self.peer)
+            if surf.xwindow.is_none()
+                && surf.xclient.as_ref() == Some(&self.peer)
+                && let Some((&id, w)) = self.windows.iter_mut().find(|(_, w)| {
+                    (w.serial.is_some() && w.serial == surf.xserial)
+                        || w.legacy == Some(surf.obj.id().protocol_id())
+                })
             {
-                continue;
-            }
-            if let Some((&id, _)) = self.windows.iter().find(|(_, w)| {
-                (w.serial.is_some() && w.serial == surf.xserial)
-                    || w.legacy == Some(surf.obj.id().protocol_id())
-            }) {
+                s.xlayout_changed = true;
                 surf.xwindow = Some(id);
                 surf.xowner = id & !self.conn.setup().unwrap().resource_mask;
-                let w = &self.windows[&id];
                 surf.xoverride = w.override_redirect;
                 surf.xfloating = w.override_redirect || w.parent.is_some() || w.dialog;
-                self.windows.get_mut(&id).unwrap().class_changed = true;
+                w.class_changed = true;
                 s.xevents.reserve(16);
                 s.xfocus.reserve();
                 if surf.mapped && !surf.xfloating {
@@ -46,8 +43,6 @@ impl Manager {
                     mapped = true;
                 }
             }
-        }
-        for surf in &s.surfaces {
             if surf.mapped
                 && let Some(w) = surf.xwindow.and_then(|id| self.windows.get_mut(&id))
                 && let Some(on) = w.requested_full.take()
@@ -109,6 +104,7 @@ impl Manager {
         if transient_focus.is_some() {
             s.change_focus(transient_focus);
         }
+        let layout_changed = std::mem::take(&mut s.xlayout_changed);
         let mut focus = 0;
         for surf in &mut s.surfaces {
             let Some(id) = surf.xwindow else { continue };
@@ -149,8 +145,8 @@ impl Manager {
                     ],
                 )?;
             }
-            let full = s.model.fullscreen(surf.id);
-            if full != w.fullscreen {
+            if layout_changed && w.fullscreen != s.model.fullscreen(surf.id) {
+                let full = !w.fullscreen;
                 w.fullscreen = full;
                 a.set_fullscreen(&mut self.conn, id, &w.states, full, &mut self.scratch)?;
             }
