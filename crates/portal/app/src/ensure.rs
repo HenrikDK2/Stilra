@@ -3,15 +3,20 @@
 //! has an owner (exit 0) or 5 s pass (exit 1). Activation never sees this
 //! process exit before the name exists.
 use crate::{
-    frontend::owner_changed_rule, portal::NAME,
-    protocol::launcher::wm_share_launcher_v1::WmShareLauncherV1,
+    frontend::owner_changed_rule,
+    portal::NAME,
+    protocol::launcher::wm_share_launcher_v1::{self, WmShareLauncherV1},
 };
 
 use shared_dbus::{Connection, Kind, Message, Value};
-use std::{io, os::fd::AsFd};
+use std::{error::Error, io, os::fd::AsFd};
 use wayland_client::{
-    Dispatch, QueueHandle,
-    protocol::wl_registry::{self, WlRegistry},
+    Dispatch, EventQueue, QueueHandle,
+    backend::WaylandError,
+    protocol::{
+        wl_callback::{self, WlCallback},
+        wl_registry::{self, WlRegistry},
+    },
 };
 
 use wm_sys::event::{Poll, Timer};
@@ -19,6 +24,9 @@ use wm_sys::event::{Poll, Timer};
 const TIMEOUT_NS: u64 = 5_000_000_000;
 const BUS_TOKEN: u64 = 1;
 const TIMER_TOKEN: u64 = 2;
+const WAYLAND_TOKEN: u64 = 3;
+
+const BUS_NAME: &str = "org.freedesktop.DBus";
 
 /// Serial of the GetNameOwner call: Hello is 1, AddMatch 2.
 const OWNER_SERIAL: u32 = 3;
@@ -38,10 +46,7 @@ pub fn ensure() -> io::Result<bool> {
 
     debug_assert_eq!(serial, OWNER_SERIAL);
 
-    if let Err(error) = request_spawn() {
-        eprintln!("wm-portal --ensure: cannot ask wm to start the portal: {error}");
-    }
-
+    // Armed first: a stuck compositor cannot stretch the 5 s bound.
     let timer = Timer::new()?;
     let poll = Poll::new()?;
 
@@ -49,11 +54,33 @@ pub fn ensure() -> io::Result<bool> {
     poll.watch(bus.as_fd(), BUS_TOKEN)?;
     poll.watch(timer.as_fd(), TIMER_TOKEN)?;
 
+    // Kept alive until exit; only its fd leaves the poll set once done.
+    let mut spawn = match Spawn::connect() {
+        Ok(spawn) => {
+            poll.watch(spawn.connection.as_fd(), WAYLAND_TOKEN)?;
+            Some(spawn)
+        }
+        Err(error) => {
+            spawn_failed(error.as_ref());
+            None
+        }
+    };
+
     loop {
         poll.interest(bus.as_fd(), BUS_TOKEN, true, bus.wants_write())?;
 
-        if poll.wait()? == TIMER_TOKEN {
-            return Ok(false);
+        match poll.wait()? {
+            TIMER_TOKEN => return Ok(false),
+            WAYLAND_TOKEN => {
+                if let Some(request) = spawn.as_mut()
+                    && !request.advance()
+                {
+                    poll.unwatch(request.connection.as_fd())?;
+                }
+
+                continue;
+            }
+            _ => {}
         }
 
         bus.flush()?;
@@ -69,7 +96,12 @@ pub fn ensure() -> io::Result<bool> {
 }
 
 /// GetNameOwner success, or NameOwnerChanged giving the name a new owner.
+/// Only the bus itself may say so.
 fn names_owner(message: &Message, owner_serial: u32) -> bool {
+    if message.sender.as_deref() != Some(BUS_NAME) {
+        return false;
+    }
+
     match (message.kind, message.body.as_slice()) {
         (Kind::Return, _) => message.reply_serial == Some(owner_serial),
         (Kind::Signal, [Value::String(name), _, Value::String(owner)]) => {
@@ -90,25 +122,79 @@ fn time_scale() -> u64 {
         .unwrap_or(1)
 }
 
+fn spawn_failed(error: &dyn Error) {
+    eprintln!("wm-portal --ensure: cannot ask wm to start the portal: {error}");
+}
+
 #[derive(Default)]
-struct Launcher(Option<WmShareLauncherV1>);
+struct Launcher {
+    global: Option<WmShareLauncherV1>,
+    /// The sync after the registry request answered: all globals are known.
+    registry_done: bool,
+}
 
-/// Sends `ensure_portal` on the public Wayland display.
-fn request_spawn() -> Result<(), Box<dyn std::error::Error>> {
-    let connection = wayland_client::Connection::connect_to_env()?;
-    let mut queue = connection.new_event_queue();
-    let mut launcher = Launcher::default();
+/// `ensure_portal` on the public Wayland display, driven by readiness in the
+/// ensure loop so it never blocks past the timeout.
+struct Spawn {
+    connection: wayland_client::Connection,
+    queue: EventQueue<Launcher>,
+    launcher: Launcher,
+}
 
-    connection.display().get_registry(&queue.handle(), ());
-    queue.roundtrip(&mut launcher)?;
+impl Spawn {
+    fn connect() -> Result<Self, Box<dyn Error>> {
+        let connection = wayland_client::Connection::connect_to_env()?;
+        let queue = connection.new_event_queue();
+        let display = connection.display();
 
-    let global = launcher.0.as_ref().ok_or("wm_share_launcher_v1 missing")?;
+        display.get_registry(&queue.handle(), ());
+        display.sync(&queue.handle(), ());
+        connection.flush()?;
 
-    global.ensure_portal();
-    global.destroy();
-    queue.roundtrip(&mut launcher)?;
+        Ok(Self {
+            connection,
+            queue,
+            launcher: Launcher::default(),
+        })
+    }
 
-    Ok(())
+    /// Reads and dispatches on readiness; false once the request went out or
+    /// failed (logged).
+    fn advance(&mut self) -> bool {
+        match self.step() {
+            Ok(waiting) => waiting,
+            Err(error) => {
+                spawn_failed(error.as_ref());
+                false
+            }
+        }
+    }
+
+    fn step(&mut self) -> Result<bool, Box<dyn Error>> {
+        if let Some(guard) = self.queue.prepare_read() {
+            match guard.read() {
+                Ok(_) => {}
+                Err(WaylandError::Io(error)) if error.kind() == io::ErrorKind::WouldBlock => {}
+                Err(error) => return Err(error.into()),
+            }
+        }
+
+        self.queue.dispatch_pending(&mut self.launcher)?;
+
+        if let Some(global) = self.launcher.global.take() {
+            global.ensure_portal();
+            global.destroy();
+            self.connection.flush()?;
+
+            return Ok(false);
+        }
+
+        if self.launcher.registry_done {
+            return Err("wm_share_launcher_v1 missing".into());
+        }
+
+        Ok(true)
+    }
 }
 
 impl Dispatch<WlRegistry, ()> for Launcher {
@@ -125,7 +211,22 @@ impl Dispatch<WlRegistry, ()> for Launcher {
         } = event
             && interface == "wm_share_launcher_v1"
         {
-            launcher.0 = Some(registry.bind(name, 1, queue, ()));
+            launcher.global = Some(registry.bind(name, 1, queue, ()));
+        }
+    }
+}
+
+impl Dispatch<WlCallback, ()> for Launcher {
+    fn event(
+        launcher: &mut Self,
+        _: &WlCallback,
+        event: wl_callback::Event,
+        _: &(),
+        _: &wayland_client::Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let wl_callback::Event::Done { .. } = event {
+            launcher.registry_done = true;
         }
     }
 }
@@ -134,7 +235,7 @@ impl Dispatch<WmShareLauncherV1, ()> for Launcher {
     fn event(
         _: &mut Self,
         _: &WmShareLauncherV1,
-        _: crate::protocol::launcher::wm_share_launcher_v1::Event,
+        _: wm_share_launcher_v1::Event,
         _: &(),
         _: &wayland_client::Connection,
         _: &QueueHandle<Self>,
