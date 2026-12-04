@@ -1,3 +1,1 @@
 # <max lines> <path>: files over 300 lines before the rule. May shrink, never grow.
-647 crates/wm/x11/tests/private.rs
-309 crates/wm/x11/src/events.rs
