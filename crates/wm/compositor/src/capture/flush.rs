@@ -166,7 +166,7 @@ fn deliver(session: &mut Session, delivery: Delivery<'_>) -> Result<(), ()> {
 
     trace_format(session, index, delivery.bounds, delivery.trace);
 
-    let mut damage = if wait_for_damage {
+    let damage = if wait_for_damage {
         let mut damage = session.slots[index].damage;
 
         if let Some(frame) = &session.frame {

@@ -1,0 +1,247 @@
+//! `zwlr_screencopy_manager_v1` v3: output and region capture over `capture/`.
+//!
+//! Behavior: `docs/phase1.md` `## Screen sharing`. Each manager owns hidden
+//! capture sessions that keep the damage of the client's buffers across
+//! frames, so `copy_with_damage` reports damage per buffer. Frames that
+//! overlap on one manager use separate sessions. `overlay_cursor` is accepted
+//! and ignored until cursor capture lands, like the ext `paint_cursors` option.
+
+use super::*;
+use crate::capture::Refused;
+use crate::capture::{Frame, FrameData, FrameObject, MAX_SESSIONS, StopReason, XRGB8888};
+
+use ext::ext_image_copy_capture_frame_v1::FailureReason;
+use std::sync::{Mutex, MutexGuard, OnceLock};
+use wayland_protocols::ext::image_copy_capture::v1::server as ext;
+use wayland_protocols_wlr::screencopy::v1::server::{
+    zwlr_screencopy_frame_v1::{self as frame, ZwlrScreencopyFrameV1},
+    zwlr_screencopy_manager_v1::{self as manager, ZwlrScreencopyManagerV1},
+};
+
+use wm_core::layout::Rect;
+
+/// Highest frame version a request that needs `copy_with_damage` or dma-buf events can use.
+const VERSION: u32 = 3;
+
+/// Sessions of one manager object.
+#[derive(Default)]
+pub(crate) struct Sessions(Mutex<Vec<u32>>);
+
+pub fn register(display: &DisplayHandle) {
+    display.create_global::<State, ZwlrScreencopyManagerV1, _>(VERSION, ());
+}
+
+impl GlobalDispatch<ZwlrScreencopyManagerV1, ()> for State {
+    fn bind(
+        _: &mut Self,
+        _: &DisplayHandle,
+        _: &Client,
+        new: New<ZwlrScreencopyManagerV1>,
+        _: &(),
+        init: &mut DataInit<'_, Self>,
+    ) {
+        init.init(new, Sessions::default());
+    }
+}
+
+impl Dispatch<ZwlrScreencopyManagerV1, Sessions> for State {
+    fn request(
+        state: &mut Self,
+        _: &Client,
+        _: &ZwlrScreencopyManagerV1,
+        request: manager::Request,
+        sessions: &Sessions,
+        _: &DisplayHandle,
+        init: &mut DataInit<'_, Self>,
+    ) {
+        // Every wl_output names the single output; logical and pixel coordinates agree.
+        let bounds = state.bounds();
+
+        let (frame, crop) = match request {
+            manager::Request::CaptureOutput { frame, .. } => (frame, bounds),
+            manager::Request::CaptureOutputRegion {
+                frame,
+                x,
+                y,
+                width,
+                height,
+                ..
+            } => (frame, Rect::new(x, y, width, height).clip(bounds)),
+            _ => return,
+        };
+
+        let session = if crop.is_empty() {
+            None
+        } else {
+            state.frame_session(sessions)
+        };
+
+        let object = init.init(frame, FrameData::new(session.unwrap_or(0)));
+        state.start_frame(session, object, crop);
+    }
+
+    fn destroyed(
+        state: &mut Self,
+        _: wayland_server::backend::ClientId,
+        _: &ZwlrScreencopyManagerV1,
+        sessions: &Sessions,
+    ) {
+        let ids = std::mem::take(&mut *sessions.ids());
+
+        for id in ids {
+            let Some(session) = state.capture.session_mut(id) else {
+                continue;
+            };
+
+            // A pending frame still needs its session; it ends with that frame.
+            session.detached = session.frame.is_some();
+
+            if !session.detached {
+                state.end_capture(id, StopReason::Client);
+            }
+        }
+    }
+}
+
+impl Sessions {
+    fn ids(&self) -> MutexGuard<'_, Vec<u32>> {
+        self.0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+}
+
+impl State {
+    /// Announce the buffers a new frame accepts and make it the pending frame of `session`.
+    fn start_frame(&mut self, session: Option<u32>, object: ZwlrScreencopyFrameV1, crop: Rect) {
+        let Some(session) = session.and_then(|id| self.capture.session_mut(id)) else {
+            FrameObject::Wlr(object).fail(FailureReason::Stopped);
+            return;
+        };
+
+        let (width, height) = (crop.w as u32, crop.h as u32);
+        object.buffer(wl_shm::Format::Xrgb8888, width, height, width * 4);
+
+        if object.version() >= VERSION {
+            if dmabuf_supported() {
+                object.linux_dmabuf(u32::from_le_bytes(XRGB8888), width, height);
+            }
+
+            object.buffer_done();
+        }
+
+        session.frame = Some(Frame::new(FrameObject::Wlr(object), crop));
+    }
+
+    /// A session of this manager without a pending frame, else a new one.
+    fn frame_session(&mut self, sessions: &Sessions) -> Option<u32> {
+        let mut ids = sessions.ids();
+        ids.retain(|id| self.capture.session_mut(*id).is_some());
+
+        let idle = ids.iter().copied().find(|id| {
+            self.capture
+                .session_mut(*id)
+                .is_some_and(|session| session.frame.is_none())
+        });
+
+        if idle.is_some() || self.capture.sessions.len() >= MAX_SESSIONS {
+            return idle;
+        }
+
+        let id = self.capture.allocate_id();
+        self.start_capture(id, None);
+        ids.push(id);
+
+        Some(id)
+    }
+}
+
+/// Whether frames also accept linux-dmabuf buffers; decided once, not per frame.
+fn dmabuf_supported() -> bool {
+    static SUPPORTED: OnceLock<bool> = OnceLock::new();
+
+    *SUPPORTED.get_or_init(|| {
+        crate::handlers::linux_dmabuf::device_number().is_ok_and(|device| device != 0)
+    })
+}
+
+impl Dispatch<ZwlrScreencopyFrameV1, FrameData> for State {
+    fn request(
+        state: &mut Self,
+        _: &Client,
+        object: &ZwlrScreencopyFrameV1,
+        request: frame::Request,
+        data: &FrameData,
+        _: &DisplayHandle,
+        _: &mut DataInit<'_, Self>,
+    ) {
+        let (buffer, wait_for_damage) = match request {
+            frame::Request::Copy { buffer } => (buffer, false),
+            frame::Request::CopyWithDamage { buffer } => (buffer, true),
+            _ => return,
+        };
+
+        // A second copy on any frame, delivered or not, is a protocol error.
+        if data.mark_captured() {
+            object.post_error(frame::Error::AlreadyUsed, "frame already copied");
+            return;
+        }
+
+        let pending = state
+            .capture
+            .session_mut(data.session)
+            .filter(|session| session.frame_is(object));
+
+        let Some(session) = pending else {
+            // Failed at creation, or its session stopped.
+            FrameObject::Wlr(object.clone()).fail(FailureReason::Stopped);
+            return;
+        };
+
+        let Some(pending) = session.frame.as_mut() else {
+            return;
+        };
+
+        // Check the buffer now: a mismatch is a protocol error, not a failed frame.
+        let crop = pending.crop;
+
+        match session.slot(&buffer, crop) {
+            Ok(_) => {}
+            Err(Refused::Constraints) => {
+                object.post_error(frame::Error::InvalidBuffer, "buffer does not fit the frame");
+                return;
+            }
+            Err(Refused::Unusable) => {
+                FrameObject::Wlr(object.clone()).fail(FailureReason::Unknown);
+                session.frame = None;
+                return;
+            }
+        }
+
+        if let Some(pending) = session.frame.as_mut() {
+            pending.buffer = Some(buffer);
+            pending.wait_for_damage = wait_for_damage;
+            pending.captured = true;
+        }
+    }
+
+    fn destroyed(
+        state: &mut Self,
+        _: wayland_server::backend::ClientId,
+        object: &ZwlrScreencopyFrameV1,
+        data: &FrameData,
+    ) {
+        let Some(session) = state.capture.session_mut(data.session) else {
+            return;
+        };
+
+        if session.frame_is(object) {
+            session.frame = None;
+        }
+
+        // The manager is gone: the session ends with its last frame.
+        if session.detached && session.frame.is_none() {
+            state.end_capture(data.session, StopReason::Client);
+        }
+    }
+}

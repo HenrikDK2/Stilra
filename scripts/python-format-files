@@ -68,3 +68,4 @@ scripts/check-perf-doc.py
 scripts/check-attribution.py
 scripts/check-docs.py
 crates/shared/keymap/generate.py
+scripts/screencopy_flow.py

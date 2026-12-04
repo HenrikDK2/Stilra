@@ -4,9 +4,11 @@ use super::{
     target::{Kind, Refused, Target},
 };
 
+use ext::ext_image_copy_capture_session_v1::ExtImageCopyCaptureSessionV1;
 use std::os::fd::OwnedFd;
-use wayland_protocols::ext::image_copy_capture::v1::server::ext_image_copy_capture_session_v1::ExtImageCopyCaptureSessionV1;
+use wayland_protocols::ext::image_copy_capture::v1::server as ext;
 
+use wayland_protocols_wlr::screencopy::v1::server::zwlr_screencopy_frame_v1::ZwlrScreencopyFrameV1;
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 use wm_core::layout::Rect;
 
@@ -54,6 +56,13 @@ impl Session {
             format: None,
             detached: false,
         }
+    }
+
+    /// Whether `object` is this session's pending wlr-screencopy frame.
+    pub(crate) fn frame_is(&self, object: &ZwlrScreencopyFrameV1) -> bool {
+        self.frame
+            .as_ref()
+            .is_some_and(|frame| frame.object.is_wlr(object))
     }
 
     /// Add composed damage to every tracked buffer.

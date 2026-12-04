@@ -215,7 +215,11 @@ impl Dispatch<ExtImageCopyCaptureFrameV1, FrameData> for State {
             return;
         };
 
-        if session.frame.as_ref().is_some_and(|f| f.object.is_ext(object)) {
+        if session
+            .frame
+            .as_ref()
+            .is_some_and(|f| f.object.is_ext(object))
+        {
             session.frame = None;
         }
     }

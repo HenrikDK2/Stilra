@@ -11,9 +11,9 @@ mod session;
 mod target;
 mod trace;
 
-pub(crate) use damage::FrameDamage;
 pub(crate) use frame::{Frame, FrameData, FrameObject, fail_frame};
 pub(crate) use session::Session;
+pub(crate) use target::{Refused, XRGB8888};
 pub(crate) use trace::{CaptureEvent, StopReason};
 
 use crate::render::Damage;
