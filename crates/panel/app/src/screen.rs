@@ -99,6 +99,7 @@ impl Screen {
         let Some(rail) = &self.rail else { return };
         let background = |theme: &crate::theme::Theme| {
             (
+                theme.shadow,
                 theme.glass,
                 theme.border,
                 theme.highlight,

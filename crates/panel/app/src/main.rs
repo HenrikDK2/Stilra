@@ -9,6 +9,7 @@ mod paint;
 mod protocol;
 mod providers;
 mod screen;
+mod shadow;
 mod text;
 mod theme;
 mod widgets;

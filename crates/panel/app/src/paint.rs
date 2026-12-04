@@ -10,7 +10,8 @@ use std::collections::BTreeMap;
 
 #[derive(Default)]
 pub struct Shapes {
-    icons: Icon,
+    icons: BTreeMap<usize, Icon>,
+    shadow: crate::shadow::RailShadow,
     masks: BTreeMap<(i32, i32, i32, i32), Mask>,
 }
 
@@ -83,12 +84,12 @@ impl<'a> Painter<'a> {
         );
     }
 
-    fn icon(&mut self, kind: IconKind, rect: Rect, size: i32, color: u32) {
+    fn icon(&mut self, index: usize, kind: IconKind, rect: Rect, size: i32, color: u32) {
         let size = size.min(rect.w).min(rect.h);
         let x = rect.x + (rect.w - size) / 2;
         let y = rect.y + (rect.h - size) / 2;
         let extent = (size * self.scale) as u32;
-        self.shapes.icons.paint(
+        self.shapes.icons.entry(index).or_default().paint(
             &mut self.canvas,
             kind,
             Clip::new(x * self.scale, y * self.scale, extent, extent),
@@ -108,7 +109,7 @@ impl<'a> Painter<'a> {
         )
     }
 
-    fn decoration(&mut self, widget: &Widget, colors: &Colors, radius: i32) {
+    fn decoration(&mut self, index: usize, widget: &Widget, colors: &Colors, radius: i32) {
         let rect = widget.rect;
         if let Kind::Dock(icon, _) = widget.kind {
             icon.draw(
@@ -123,6 +124,7 @@ impl<'a> Painter<'a> {
         }
         match widget.kind {
             Kind::Mode { floating } => self.icon(
+                index,
                 if floating {
                     IconKind::Floating
                 } else {
@@ -134,7 +136,7 @@ impl<'a> Painter<'a> {
             ),
             Kind::Launcher => {
                 self.round(rect, radius, colors.outline, 1);
-                self.icon(IconKind::GridLauncher, rect, 20, colors.icon);
+                self.icon(index, IconKind::GridLauncher, rect, 20, colors.icon);
             }
             Kind::Cell(Workspace::Occupied) => self.round(
                 Rect::new(rect.x + rect.w - 7, rect.y + 3, 4, 4),
@@ -166,7 +168,7 @@ impl<'a> Painter<'a> {
                 } else {
                     (rect, Rect::default())
                 };
-                self.icon(indicator.icon, icon, 20, colors.icon);
+                self.icon(index, indicator.icon, icon, 20, colors.icon);
                 if indicator.badge.is_some() {
                     self.round(caption, 7, colors.detail, 0)
                 }
@@ -178,6 +180,9 @@ impl<'a> Painter<'a> {
     pub fn rail(&mut self, rail: &Rail, content: &mut Content) {
         let theme = &content.config.theme;
         let glass = Rect::new(0, 0, 72, self.height);
+        self.shapes
+            .shadow
+            .draw(&mut self.canvas, self.height, self.scale, theme.shadow);
         self.round(glass, 20, theme.glass, 0);
         self.round(glass, 20, theme.border, 1);
         self.round(Rect::new(20, 1, 32, 1), 0, theme.highlight, 0);
@@ -191,7 +196,7 @@ impl<'a> Painter<'a> {
                 _ => 8,
             };
             self.round(rect, radius, colors.fill, 0);
-            self.decoration(widget, &colors, radius);
+            self.decoration(i, widget, &colors, radius);
             let mut label = |text, style, rect: Rect, color| {
                 if let Some(label) = content.text.label(text, style, rect.h, self.scale) {
                     label.draw(&mut self.canvas, rect, color, self.scale);
