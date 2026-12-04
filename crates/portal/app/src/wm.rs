@@ -1,10 +1,13 @@
 //! Control part of the private `wm_share_v1` connection: ready, scope
-//! requests, grant mirroring, revoke, config. Sources, sessions and pools
-//! belong to the stream handoff (slice S10).
+//! requests, grant mirroring, revoke, config. Sources, sessions, pools and
+//! topology feeds of the stream handoff (slice S10) live in [`capture`].
 //!
 //! wm hands the portal this connection through `WAYLAND_SOCKET`. Started any
 //! other way (by hand, in flows), the global is absent and the portal runs
 //! without wm: no scope requests, no grant mirror.
+mod capture;
+mod topology;
+
 use crate::{
     picker::{ConsentRequest, PickKind},
     protocol::share::{
@@ -36,12 +39,18 @@ pub enum WmEvent {
     ConsentCancelled(WmShareConsentV1),
     /// wm opens the picker itself (switch or screenshot action).
     Picker(PickKind),
+    Capture {
+        key: crate::capture::Key,
+        event: crate::capture::CaptureEvent,
+    },
 }
 
 #[derive(Default)]
 struct State {
     share: Option<WmShareV1>,
     events: Vec<WmEvent>,
+    /// Sessions, pools and topology feeds by capture key.
+    captures: capture::Captures,
 }
 
 pub struct WmLink {

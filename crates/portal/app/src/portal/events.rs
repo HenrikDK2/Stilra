@@ -1,6 +1,7 @@
 //! Portal reactions to wm requests and to finished picker and stream work.
 use super::Portal;
 use crate::{
+    capture::{CaptureEvent, Key},
     grants::Persist,
     revoke::{self, Revoked},
     scope,
@@ -58,11 +59,16 @@ impl Portal {
                 WmEvent::Consent(request) => self.picker.consent(request),
                 WmEvent::ConsentCancelled(object) => self.picker.consent_cancelled(&object),
                 WmEvent::Picker(kind) => self.picker.direct(kind),
+                WmEvent::Capture { key, event } => self.capture_event(key, event),
             }
         }
 
         Ok(())
     }
+
+    /// Capture events for the stream producer; routed by the integration
+    /// step of slice S10. Dropping them closes their fds.
+    fn capture_event(&mut self, _key: Key, _event: CaptureEvent) {}
 
     /// Revoke or Forget: delete the entry, then its PermissionStore tokens.
     fn revoke(&mut self, id: &str) -> io::Result<()> {
