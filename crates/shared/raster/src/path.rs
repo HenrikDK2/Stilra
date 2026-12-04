@@ -2,7 +2,7 @@
 pub struct Path {
     pub(crate) commands: Vec<Command>,
 }
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Command {
     Move(f32, f32),
     Line(f32, f32),

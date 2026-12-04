@@ -2,44 +2,89 @@ use crate::{
     FillRule, Mask, Path,
     scan::{Point, contours},
 };
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Cap {
     Round,
     Butt,
 }
+
 #[derive(Default)]
 pub(crate) struct Stroke {
     points: Vec<Point>,
     outline: Path,
+    segments: Vec<Segment>,
 }
-// Both the strip and its outer join have positive winding. Their union
-// stays filled through acute turns and self-intersections.
-fn round_join(outline: &mut Path, before: Point, center: Point, after: Point, radius: f32) {
-    let direction = |from: Point, to: Point| (to.1 - from.1).atan2(to.0 - from.0);
-    let incoming = direction(before, center);
-    let outgoing = direction(center, after);
-    let turn = (outgoing - incoming + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU)
-        - std::f64::consts::PI;
-    if turn.abs() < 1e-10 {
-        return;
+
+#[derive(Clone, Copy)]
+struct Segment {
+    normal: Point,
+    length: f64,
+}
+
+impl Segment {
+    fn new(start: Point, end: Point) -> Self {
+        let dx = end.0 - start.0;
+        let dy = end.1 - start.1;
+        let length = (dx * dx + dy * dy).sqrt();
+        Self {
+            normal: (dy / length, -dx / length),
+            length,
+        }
     }
-    let start = if turn > 0. {
-        incoming - std::f64::consts::FRAC_PI_2
-    } else {
-        outgoing + std::f64::consts::FRAC_PI_2
-    };
-    let max_angle = 2. * (1. - 0.008 / f64::from(radius)).clamp(-1., 1.).acos();
-    let steps = (turn.abs() / max_angle).ceil().clamp(1., 65536.) as usize;
-    outline.move_to(center.0 as f32, center.1 as f32);
-    for step in 0..=steps {
-        let angle = start + turn.abs() * step as f64 / steps as f64;
-        let (sin, cos) = angle.sin_cos();
-        outline.line_to(
-            center.0 as f32 + radius * cos as f32,
-            center.1 as f32 + radius * sin as f32,
-        );
+
+    fn reversed(self) -> Self {
+        Self {
+            normal: (-self.normal.0, -self.normal.1),
+            ..self
+        }
     }
-    outline.close();
+}
+
+fn offset(center: Point, normal: Point, radius: f64) -> (f32, f32) {
+    (
+        (center.0 + normal.0 * radius) as f32,
+        (center.1 + normal.1 * radius) as f32,
+    )
+}
+
+fn join(
+    outline: &mut Path,
+    center: Point,
+    before: Segment,
+    after: Segment,
+    radius: f64,
+    max_angle: f64,
+) {
+    let (a, b) = (before.normal, after.normal);
+    let cross = a.0 * b.1 - a.1 * b.0;
+    let dot = a.0 * b.0 + a.1 * b.1;
+    if cross < 0. && 1. + dot > 0. {
+        let distance = radius / (1. + dot);
+        // Keep short segments from being consumed by the two adjacent joins.
+        if -cross * distance < 0.5 * before.length.min(after.length) {
+            let (x, y) = offset(center, (a.0 + b.0, a.1 + b.1), distance);
+            outline.line_to(x, y);
+            return;
+        }
+    }
+    let (x, y) = offset(center, a, radius);
+    outline.line_to(x, y);
+    if cross < 0. {
+        // An inner fold preserves the union at sharp turns and short segments.
+        outline.line_to(center.0 as f32, center.1 as f32);
+    } else if dot < max_angle.cos() {
+        let turn = cross.atan2(dot);
+        let steps = (turn / max_angle).ceil().clamp(1., 65536.) as usize;
+        let start = a.1.atan2(a.0);
+        for step in 1..steps {
+            let (sin, cos) = (start + turn * step as f64 / steps as f64).sin_cos();
+            let (x, y) = offset(center, (cos, sin), radius);
+            outline.line_to(x, y);
+        }
+    }
+    let (x, y) = offset(center, b, radius);
+    outline.line_to(x, y);
 }
 
 impl Mask {
@@ -49,40 +94,68 @@ impl Mask {
         reason = "quality backlog: flatten nested branches"
     )]
     pub fn stroke(&mut self, path: &Path, width: f32, cap: Cap) {
-        let Stroke { points, outline } = &mut self.stroke;
+        let Stroke {
+            points,
+            outline,
+            segments,
+        } = &mut self.stroke;
         outline.clear();
-        let r = width * 0.5;
-        if r > 0. {
+        let radius = f64::from(width) * 0.5;
+        if radius > 0. {
+            let max_angle = 2. * (1. - 0.008 / radius).clamp(-1., 1.).acos();
             contours(path, points, |pts, closed| {
                 if pts.len() < 2 {
                     return;
                 }
-                let count = pts.len() - usize::from(!closed);
-                for (i, &(x, y)) in pts.iter().enumerate() {
-                    if closed || (i > 0 && i < count) {
-                        let previous = pts[(i + pts.len() - 1) % pts.len()];
-                        let next = pts[(i + 1) % pts.len()];
-                        if previous != (x, y) && next != (x, y) {
-                            round_join(outline, previous, (x, y), next, r);
+                segments.clear();
+                segments.extend(pts.windows(2).map(|p| Segment::new(p[0], p[1])));
+                let last = pts.len() - 1;
+                if closed {
+                    segments.push(Segment::new(pts[last], pts[0]));
+                }
+                for reverse in [false, true] {
+                    let index = |i| if reverse { last - i } else { i };
+                    let segment = |i: usize| {
+                        if reverse {
+                            segments[(index(i) + segments.len() - 1) % segments.len()].reversed()
+                        } else {
+                            segments[i]
                         }
-                    } else if cap == Cap::Round {
-                        outline.circle(x as f32, y as f32, r);
+                    };
+                    let first = pts[index(0)];
+                    let (x, y) = offset(first, segment(0).normal, radius);
+                    if !reverse || closed {
+                        outline.move_to(x, y);
+                    } else {
+                        outline.line_to(x, y);
                     }
-                    if i >= count {
-                        continue;
+                    for i in 1..pts.len() {
+                        if !closed && i == last {
+                            let (x, y) = offset(pts[index(i)], segment(i - 1).normal, radius);
+                            outline.line_to(x, y);
+                        } else {
+                            join(
+                                outline,
+                                pts[index(i)],
+                                segment(i - 1),
+                                segment(i),
+                                radius,
+                                max_angle,
+                            );
+                        }
                     }
-                    let (u, v) = pts[(i + 1) % pts.len()];
-                    let (dx, dy) = (u - x, v - y);
-                    let len = dx.hypot(dy);
-                    if len == 0. {
-                        continue;
+                    if closed {
+                        join(outline, first, segment(last), segment(0), radius, max_angle);
+                        outline.close();
                     }
-                    let (nx, ny) = (-dy / len * r as f64, dx / len * r as f64);
-                    outline.move_to((x - nx) as f32, (y - ny) as f32);
-                    for (a, b) in [(u - nx, v - ny), (u + nx, v + ny), (x + nx, y + ny)] {
-                        outline.line_to(a as f32, b as f32);
-                    }
+                }
+                if !closed {
                     outline.close();
+                    if cap == Cap::Round {
+                        for center in [pts[0], pts[last]] {
+                            outline.circle(center.0 as f32, center.1 as f32, radius as f32);
+                        }
+                    }
                 }
             });
         }

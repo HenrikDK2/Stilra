@@ -1,4 +1,4 @@
-use shared_raster::{Canvas, Color, FillRule, Icon, IconKind, Mask, Path, Rect};
+use shared_raster::{Canvas, Color, FillRule, Icon, IconKind, Mask, Path, Rect, Shadow};
 use std::hint::black_box;
 use std::time::Instant;
 
@@ -27,6 +27,11 @@ fn panel_draws() {
                 Color(0xffffffff),
             );
         });
+        let mut level = 3;
+        measure(&format!("Wi-Fi {size}px raster + blit"), 100, || {
+            level = 7 - level;
+            Icon::draw(&mut canvas, IconKind::Wifi(level), rect, Color(0xffffffff));
+        });
         black_box(&pixels);
     }
 
@@ -44,9 +49,26 @@ fn panel_draws() {
     let mut shadow_path = Path::new();
     shadow_path.rounded_rect(padding as f32, padding as f32 + 18., 412., 1424., [24.; 4]);
 
-    measure("412x1424 glass + shadow", 10, || {
+    measure("glass mask fill", 100, || {
+        glass.fill(&glass_path, FillRule::NonZero);
+        black_box(&glass.pixels);
+    });
+    measure("glass composite", 100, || {
+        canvas.composite(&glass, 80, 80, Color::from_rgba(0x14161cc7));
+        black_box(&canvas);
+    });
+    measure("shadow build", 10, || {
         shadow.shadow(&shadow_path, 25.);
-        canvas.composite(&shadow, 0, 0, Color::from_rgba(0x00000073));
+        black_box(&shadow.pixels);
+    });
+
+    let mut cached = Shadow::default();
+    measure("shadow cache hit", 1000, || {
+        black_box(cached.get(width, height, &shadow_path, 25.));
+    });
+    measure("412x1424 glass + shadow", 10, || {
+        let shadow = cached.get(width, height, &shadow_path, 25.);
+        canvas.composite(shadow, 0, 0, Color::from_rgba(0x00000073));
         glass.fill(&glass_path, FillRule::NonZero);
         canvas.composite(
             &glass,
