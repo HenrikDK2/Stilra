@@ -1,8 +1,10 @@
 use super::*;
 use std::fs::File;
 use std::sync::{Arc, Mutex};
+use wm_core::layout::Rect;
 use wm_sys::memory::Mapping;
 pub struct Buffer {
+    file: Arc<File>,
     pub map: Arc<Mapping>,
     pub offset: usize,
     pub stride: usize,
@@ -80,11 +82,65 @@ impl Buffer {
         true
     }
 }
+impl Buffer {
+    pub(crate) fn import(
+        &self,
+        image: crate::render::visibility::FrameImage,
+        damage: Rect,
+        frame: &mut [u8],
+        output_width: i32,
+        shadow: &mut [u8],
+    ) -> bool {
+        let local = Rect::new(
+            image.visible.x - image.buffer.x,
+            image.visible.y - image.buffer.y,
+            image.visible.w,
+            image.visible.h,
+        );
+        let hit = damage.clip(local);
+        let stride = image.buffer.w as usize * 4;
+        let width = damage.w as usize * 4;
+        let src = self.offset + damage.y as usize * self.stride + damage.x as usize * 4;
+        let cache_start = damage.y as usize * stride + damage.x as usize * 4;
+        let shadow = &mut shadow[cache_start..];
+        if hit.w == 0 || hit.h == 0 {
+            return self
+                .map
+                .copy_rows(src, self.stride, shadow, stride, width, damage.h as usize);
+        }
+        let output_stride = output_width as usize * 4;
+        let dst = (image.buffer.y + hit.y) as usize * output_stride
+            + (image.buffer.x + hit.x) as usize * 4;
+        let mut output = frame[dst..].chunks_mut(output_stride);
+        let prefix = (hit.x - damage.x) as usize * 4;
+        let visible = hit.w as usize * 4;
+        let rows = shadow
+            .chunks_mut(stride)
+            .take(damage.h as usize)
+            .enumerate()
+            .map(|(i, cache)| {
+                let y = damage.y + i as i32;
+                let cache = &mut cache[..width];
+                if y < hit.y || y >= hit.y + hit.h {
+                    return [cache, &mut [], &mut []];
+                }
+                let (left, rest) = cache.split_at_mut(prefix);
+                [
+                    left,
+                    &mut output.next().unwrap()[..visible],
+                    &mut rest[visible..],
+                ]
+            });
+        self.map
+            .scatter_rows(&self.file, src, self.stride, width, rows)
+    }
+}
+
 fn solid_color(row: &[u8]) -> Option<[u8; 4]> {
     (row[4..] == row[..row.len() - 4]).then(|| *row.first_chunk::<4>().unwrap())
 }
 struct Pool {
-    fd: File,
+    fd: Arc<File>,
     map: Arc<Mapping>,
     len: usize,
 }
@@ -96,7 +152,7 @@ global!(wl_shm::WlShm, |_s, obj| {
 });
 requests!(wl_shm::WlShm, (), |_s, obj, req, _ud, init| {
     if let wl_shm::Request::CreatePool { id, fd, size } = req {
-        let fd = File::from(fd);
+        let fd = Arc::new(File::from(fd));
         if size <= 0 {
             init.post_error(id, wl_shm::Error::InvalidFd, "invalid pool size");
             return;
@@ -172,6 +228,7 @@ requests!(
                 init.init(
                     id,
                     Buffer {
+                        file: p.fd.clone(),
                         map: p.map.clone(),
                         offset: offset as usize,
                         stride: stride as usize,

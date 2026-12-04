@@ -11,6 +11,7 @@ impl State {
         let Some(index) = self.surfaces.iter().position(|s| s.obj == *obj) else {
             return;
         };
+        let direct = self.commit_frame_image(index);
         let s = &mut self.surfaces[index];
         crate::render::hdr_surface::begin(s);
         s.apply_representation(&mut self.trace);
@@ -88,6 +89,14 @@ impl State {
                         for r in s.damage.iter() {
                             let r = r.clip(Rect::new(0, 0, w, h));
                             if r.w == 0 || r.h == 0 {
+                                continue;
+                            }
+                            if let Some(image) = direct {
+                                if !b.import(image, r, &mut self.frame, self.w, &mut s.pixels) {
+                                    self.dirty.add(image.visible);
+                                    obj.post_error(0u32, "unreadable shm buffer");
+                                    return;
+                                }
                                 continue;
                             }
                             if !b.copy_damage(

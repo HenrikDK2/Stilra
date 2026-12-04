@@ -39,17 +39,23 @@ pub fn patches(
     eprintln!("background ready");
     for line in std::io::stdin().lock().lines() {
         let line = line?;
-        let fields: Vec<i32> = line
-            .split_whitespace()
-            .map(str::parse)
-            .collect::<Result<_, _>>()?;
-        let [x, y, w, h, color] = fields[..] else {
-            return Err("expected x y width height color".into());
+        let recommit = line == "recommit";
+        let (x, y, w, h) = if recommit {
+            (0, 0, 320, 240)
+        } else {
+            let fields: Vec<i32> = line
+                .split_whitespace()
+                .map(str::parse)
+                .collect::<Result<_, _>>()?;
+            let [x, y, w, h, color] = fields[..] else {
+                return Err("expected x y width height color".into());
+            };
+            let row = vec![color as u8; w as usize * 4];
+            for v in y..y + h {
+                file.write_all_at(&row, ((v * 320 + x) * 4) as u64)?;
+            }
+            (x, y, w, h)
         };
-        let row = vec![color as u8; w as usize * 4];
-        for v in y..y + h {
-            file.write_all_at(&row, ((v * 320 + x) * 4) as u64)?;
-        }
         s.surface.attach(Some(&s.buffer), 0, 0);
         s.surface.damage(x, y, w, h);
         s.surface.frame(&queue.handle(), ());

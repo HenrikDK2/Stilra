@@ -57,7 +57,7 @@ input.rs       keyboard routing; commands.rs applies wm-core actions
 pointer.rs     pointer focus and button delivery
 overlay.rs     config error panel and embedded overlay/font.rs glyphs
 render.rs      composition, damage (latency-critical)
-render/        damage storage and visible background damage projection, headless HDR output, surface path selection and pixel transforms
+render/        frame-backed surface images, damage storage and visible background damage projection, headless HDR output, surface path selection and pixel transforms
 effects/       surface effects, stack sampling, shared backdrop tiles, opaque image sampling and Gaussian filtering
 effects/cache/ cold wallpaper tile batches
 autostart.rs   schedule configured starts at readiness and reload
@@ -68,6 +68,8 @@ handlers/xwayland_shell.rs  privileged Xwayland surface role
 trace.rs       preallocated event recording
 us.xkb         embedded US keymap
 ```
+
+`wm/sys/src/memory/scatter.rs` imports shm rows into visible and clipped spans.
 
 `wm/sys/src/opacity.rs` blends premultiplied surfaces with sampled backdrop rows (AVX2 and scalar).
 

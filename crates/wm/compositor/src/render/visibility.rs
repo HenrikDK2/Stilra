@@ -147,3 +147,115 @@ pub(super) fn opaque_image(s: &Surface, image: Rect) -> bool {
     s.opaque
         .covers(Rect::new(image.x - b.x, image.y - b.y, image.w, image.h))
 }
+
+/// The visible rectangle lives in the output frame. Clipped margins remain in the shadow.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct FrameImage {
+    id: u32,
+    pub(crate) buffer: Rect,
+    pub(crate) visible: Rect,
+}
+
+impl super::State {
+    fn top_frame_image(&self) -> Option<FrameImage> {
+        if self.effects_enabled || self.hdr_active || self.banner.is_some() {
+            return None;
+        }
+        let scene = crate::effects::Scene {
+            surfaces: &self.surfaces,
+            model: &self.model,
+            bounds: self.bounds(),
+        };
+        let top = scene.ordered().filter(|s| s.rect.is_some()).last()?;
+        let visible = super::image_rect(top).clip(scene.bounds);
+        (top.mapped
+            && !top.alpha
+            && !top.ten_bit
+            && top.color.is_none()
+            && top.hdr.is_none()
+            && visible.w > 0
+            && visible.h > 0)
+            .then(|| FrameImage {
+                id: top.id,
+                buffer: top.buffer_rect(),
+                visible,
+            })
+    }
+
+    fn restore_frame_image(&mut self) {
+        let Some(image) = self.frame_image.take() else {
+            return;
+        };
+        let Some(s) = self
+            .surfaces
+            .iter_mut()
+            .find(|s| s.id == image.id && s.mapped && !s.pixels.is_empty())
+        else {
+            return;
+        };
+        let r = image.visible;
+        let src = (r.y as usize * self.w as usize + r.x as usize) * 4;
+        let dst = ((r.y - image.buffer.y) as usize * image.buffer.w as usize
+            + (r.x - image.buffer.x) as usize)
+            * 4;
+        wm_sys::memory::copy_opaque(
+            &mut s.pixels[dst..],
+            image.buffer.w as usize * 4,
+            &self.frame[src..],
+            self.w as usize * 4,
+            r.w as usize * 4,
+            r.h as usize,
+        );
+    }
+
+    pub(crate) fn commit_frame_image(&mut self, index: usize) -> Option<FrameImage> {
+        let s = &self.surfaces[index];
+        if s.pending.is_none() {
+            if self.frame_image.is_some_and(|image| image.id == s.id) && s.color.is_some() {
+                self.restore_frame_image();
+            }
+            return None;
+        }
+        // Changing another surface cannot overwrite this one until compose.
+        if self.frame_image.is_some_and(|image| image.id != s.id) {
+            return None;
+        }
+        use wayland_server::Resource;
+        let direct = self.top_frame_image().filter(|image| {
+            image.id == s.id
+                && s.pending
+                    .as_ref()
+                    .and_then(Option::as_ref)
+                    .and_then(|b| b.data::<crate::handlers::Buffer>())
+                    .is_some_and(|b| {
+                        !b.alpha
+                            && !b.ten_bit
+                            && b.w.min(self.w) == s.image_w
+                            && b.h.min(self.h) == s.image_h
+                    })
+                // A clean output already holds every undamaged visible pixel.
+                && (self.frame_image == Some(*image) || self.dirty.is_empty())
+        });
+        if self.frame_image != direct {
+            self.restore_frame_image();
+            self.frame_image = direct;
+        }
+        direct
+    }
+
+    pub(super) fn compose_frame_image(&mut self) -> bool {
+        let Some(image) = self.frame_image else {
+            return false;
+        };
+        if self.top_frame_image() != Some(image)
+            || !self.dirty.iter().all(|r| r.clip(image.visible) == r)
+        {
+            self.restore_frame_image();
+            return false;
+        }
+        let changed = !self.dirty.is_empty();
+        super::output_color::convert(self);
+        self.dirty.clear();
+        changed
+    }
+}
