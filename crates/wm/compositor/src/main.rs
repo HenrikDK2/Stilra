@@ -140,6 +140,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         config.layouts,
     )?;
     s.notice.duration_ns /= u64::from(scale);
+    render::output_color::start(
+        &mut s,
+        backend == "headless" && kms_options.hdr,
+        config.reference_white,
+    );
     s.keys = config.keys;
     s.window = config.window;
     s.apps = config.apps;
@@ -254,7 +259,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                     (10, _) if kms.is_none() => {
                         if let Some(p) = &dump {
-                            backend::headless::dump(p, s.w, s.h, &s.frame)?
+                            backend::headless::dump(p, &s)?
                         }
                     }
                     _ => {}

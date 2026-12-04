@@ -7,6 +7,7 @@ edition.workspace = true
 workspace = true
 
 [dependencies]
+wm-color = { path = "../color" }
 wm-x11 = { path = "../x11" }
 wm-core = { path = "../core" }
 wm-display = { path = "../display" }

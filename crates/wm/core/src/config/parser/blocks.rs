@@ -218,6 +218,7 @@ impl Block<'_> {
                     ));
                 }
             }
+            "output" => super::output(key, value, c, errors),
             "wallpaper" => super::wallpaper::setting(key, errors),
             "keybinds" => {
                 let k = combo(key, modifier);
