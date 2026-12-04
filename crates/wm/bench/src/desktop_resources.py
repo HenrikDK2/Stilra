@@ -45,3 +45,23 @@ def idle(n):
             pss.append(row["pss_kib"])
         s.finish()
     return {"Idle wakeups": wakeups, "PSS": pss}
+
+
+@scenario
+def active_cpu(n):
+    samples = []
+    with session() as s:
+        sched = Path(f"/proc/{s.wm.pid}/schedstat")
+        for _ in range(min(n, 5)):
+            client = s.process([s.bench, "surface", "gated", "120"], stdin=sp.PIPE, stdout=sp.PIPE)
+            receive(client, "enter")
+            before = int(sched.read_text().split()[0])
+            start = CLOCK()
+            client.stdin.write(b"start\n")
+            receive(client, "120 frames", timeout=60)
+            elapsed = CLOCK() - start
+            used = int(sched.read_text().split()[0]) - before
+            samples.append(used * 1e9 / elapsed)
+            bench.stop(client)
+        s.finish()
+    return {"CPU under 120 Hz client": samples}

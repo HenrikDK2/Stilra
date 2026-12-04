@@ -172,7 +172,7 @@ pub(super) fn run() -> Result<()> {
     x.get_toplevel(q, ());
     surface.commit();
     io::stdout().flush()?;
-    let progress_frames = if env::args().nth(2).as_deref() == Some("progress") {
+    let progress_frames = if matches!(env::args().nth(2).as_deref(), Some("progress" | "gated")) {
         env::args()
             .nth(3)
             .as_deref()
