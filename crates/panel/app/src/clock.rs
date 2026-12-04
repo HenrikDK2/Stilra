@@ -12,30 +12,33 @@ pub trait ClockSource {
     fn read(&self, now: SystemTime) -> ClockReading;
 }
 
-// Temporary provider until panel-system supplies local civil time.
-pub struct UtcClock;
+pub fn system_clock() -> panel_system::clock::Clock {
+    panel_system::clock::Clock::load().unwrap_or_else(|error| {
+        eprintln!("panel: cannot read local time zone: {error}; using UTC");
+        panel_system::clock::Clock::utc()
+    })
+}
 
-impl ClockSource for UtcClock {
+impl ClockSource for panel_system::clock::Clock {
     fn read(&self, now: SystemTime) -> ClockReading {
         let elapsed = now.duration_since(UNIX_EPOCH).unwrap_or_default();
-        let seconds = elapsed.as_secs();
-        let hour = seconds / 3600 % 24;
-        let day = seconds / 86400;
-        let weekday = ["THU", "FRI", "SAT", "SUN", "MON", "TUE", "WED"][(day % 7) as usize];
-
-        // March-based Gregorian day of month (civil_from_days).
-        let era_day = (day + 719468) % 146097;
-        let year = (era_day - era_day / 1460 + era_day / 36524 - era_day / 146096) / 365;
-        let year_day = era_day - (365 * year + year / 4 - year / 100);
-        let month = (5 * year_day + 2) / 153;
-        let month_day = year_day - (153 * month + 2) / 5 + 1;
+        let seconds = elapsed.as_secs() as i64;
+        let local = self.local(seconds);
+        let weekdays = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
+        let column = local
+            .date
+            .month_grid()
+            .into_iter()
+            .find_map(|week| week.iter().position(|date| *date == local.date))
+            .expect("current date is in its month grid");
+        let until_minute = self.next_minute(seconds) - seconds;
 
         ClockReading {
-            hour24: format!("{hour:02}"),
-            hour12: format!("{:02}", (hour + 11) % 12 + 1),
-            minute: format!("{:02}", seconds / 60 % 60),
-            date: format!("{weekday} {month_day:02}"),
-            next_tick: Duration::from_secs(60 - seconds % 60)
+            hour24: format!("{:02}", local.hour),
+            hour12: format!("{:02}", (local.hour + 11) % 12 + 1),
+            minute: format!("{:02}", local.minute),
+            date: format!("{} {:02}", weekdays[column], local.date.day),
+            next_tick: Duration::from_secs(until_minute as u64)
                 - Duration::from_nanos(u64::from(elapsed.subsec_nanos())),
         }
     }

@@ -56,7 +56,8 @@ impl Screen {
             shell.get_layer_surface(&s, Some(&self.output), Layer::Top, "panel".into(), q, id);
         role.set_anchor(Anchor::Left | Anchor::Top | Anchor::Bottom);
         role.set_margin(8, 8, 8, 8);
-        role.set_exclusive_zone(80);
+        // The compositor adds the anchored margin to the exclusive distance.
+        role.set_exclusive_zone(72);
         if role.version() >= 4 {
             role.set_keyboard_interactivity(KeyboardInteractivity::OnDemand)
         }

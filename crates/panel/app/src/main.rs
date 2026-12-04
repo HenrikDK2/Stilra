@@ -12,7 +12,7 @@ mod text;
 mod theme;
 mod widgets;
 
-use clock::{ClockReading, ClockSource, UtcClock};
+use clock::{ClockReading, ClockSource, system_clock};
 use screen::Screen;
 use std::time::SystemTime;
 use std::{collections::BTreeMap, error::Error, os::fd::AsFd};
@@ -57,7 +57,7 @@ fn run() -> Result<()> {
     let mut watch = path.as_deref().map(Watch::new).transpose()?;
     let config = config::load(path.as_deref());
     let mut timer = Timer::new()?;
-    let clock_source = UtcClock;
+    let clock_source = system_clock();
     let mut content = Content {
         text: Text::new(&config),
         config,
