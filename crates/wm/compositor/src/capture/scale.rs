@@ -49,6 +49,13 @@ impl Scaler {
     }
 }
 
+impl Scaler {
+    /// Whether the destination is exactly half the source in both dimensions.
+    fn halves(&self) -> bool {
+        self.source.0 == 2 * self.destination.0 && self.source.1 == 2 * self.destination.1
+    }
+}
+
 /// Footprints of `destination` cells over `source` cells, each at least one cell wide.
 fn spans(source: i32, destination: i32) -> Vec<Range<u32>> {
     let source = source.max(1) as u64;
@@ -96,14 +103,15 @@ pub(crate) fn run(
             while x < end {
                 let count = (end - x).min(CHUNK_PIXELS);
 
-                for (index, pixel) in chunk[..count * BYTES_PER_PIXEL]
-                    .as_chunks_mut::<BYTES_PER_PIXEL>()
-                    .0
-                    .iter_mut()
-                    .enumerate()
-                {
-                    let span_columns = scaler.columns[x + index].clone();
-                    *pixel = average(frame, frame_stride, span_columns, span_rows.clone());
+                let pixels = &mut chunk.as_chunks_mut::<BYTES_PER_PIXEL>().0[..count];
+
+                if scaler.halves() {
+                    halve_row(frame, frame_stride, span_rows.start as usize, x, pixels);
+                } else {
+                    for (index, pixel) in pixels.iter_mut().enumerate() {
+                        let span_columns = scaler.columns[x + index].clone();
+                        *pixel = average(frame, frame_stride, span_columns, span_rows.clone());
+                    }
                 }
 
                 let offset = target_offset + row * target_stride + x * BYTES_PER_PIXEL;
@@ -116,6 +124,36 @@ pub(crate) fn run(
     };
 
     in_bands(source.pool, rect, band)
+}
+
+/// Exact half size fast path: each pixel is the rounded mean of a 2x2 block.
+///
+/// `row` is the first of the two source rows, `x` the first destination column.
+/// Plain loops over fixed-size pixels, so the compiler vectorizes them.
+fn halve_row(frame: &[u8], stride: usize, row: usize, x: usize, pixels: &mut [[u8; 4]]) {
+    let top_start = row * stride + x * 2 * BYTES_PER_PIXEL;
+    let bottom_start = top_start + stride;
+    let width = pixels.len() * 2;
+    let top = frame[top_start..][..width * BYTES_PER_PIXEL]
+        .as_chunks::<BYTES_PER_PIXEL>()
+        .0;
+    let bottom = frame[bottom_start..][..width * BYTES_PER_PIXEL]
+        .as_chunks::<BYTES_PER_PIXEL>()
+        .0;
+
+    for (index, pixel) in pixels.iter_mut().enumerate() {
+        let (left, right) = (2 * index, 2 * index + 1);
+
+        for channel in 0..3 {
+            let sum = u16::from(top[left][channel])
+                + u16::from(top[right][channel])
+                + u16::from(bottom[left][channel])
+                + u16::from(bottom[right][channel]);
+            pixel[channel] = ((sum + 2) >> 2) as u8;
+        }
+
+        pixel[3] = 0xFF;
+    }
 }
 
 /// Mean of the source pixels in `columns` x `rows`, rounded; alpha stays opaque.

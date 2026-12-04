@@ -20,6 +20,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 from flow_session import BIN, HELPER, line, session
+from share_portal import portal_session
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "crates/wm/bench/src"))
 from bench_session import sample, stats
@@ -89,6 +90,36 @@ def copies(size, content, kind, frames):
     return [n / 1000 for n in nanos]
 
 
+def portal_copies(size, content, stream, frames):
+    """Main-thread copy microseconds per wm_share_v1 frame at `stream` size (native or half)."""
+    environment = {"WM_BENCH_SIZE": size, **CONTENT[content]}
+    width, height = (int(n) for n in size.split("x"))
+
+    if stream == "half":
+        width, height = width // 2, height // 2
+
+    with portal_session("--size", size, env=environment, config="") as (s, portal):
+        surface = s.process(
+            [BIN / "wm-bench", "surface", "animate"], stdout=sp.PIPE, stderr=sp.DEVNULL
+        )
+        line(surface.stdout, b"enter")
+        portal.ok("source out output WM-1")
+        offer = portal.negotiate(f"session bench out 1 0 {width} {height}")
+        assert offer["stream"] == f"{width}x{height}", offer
+        portal.cmd("pool bench 4")
+
+        for index in range(frames + WARMUP):
+            portal.ok(f"arm bench {index % 4}")
+            portal.frame("bench")
+
+        events = s.finish()
+
+    delivered = [row for row in events if row[0] == "capture-frame"][WARMUP:]
+    assert len(delivered) == frames, len(delivered)
+
+    return [int(row[5].removeprefix("copy-ns=")) / 1000 for row in delivered]
+
+
 def idle(size, kind):
     """Wakeups per second and PSS while a capture waits on static content."""
     with session("--size", size, env={"WM_BENCH_SIZE": size}, config="") as s:
@@ -106,6 +137,29 @@ def idle(size, kind):
         events = s.finish()
 
     assert ["capture-idle", "id=1"] in events
+
+    return after["voluntary"] - before["voluntary"], after["pss_kib"]
+
+
+def portal_idle(size):
+    """Wakeups per second and PSS while a portal capture is armed on static content."""
+    with portal_session("--size", size, env={"WM_BENCH_SIZE": size}, config="") as (s, portal):
+        surface = s.process(
+            [BIN / "wm-bench", "surface", "still"], stdout=sp.PIPE, stderr=sp.DEVNULL
+        )
+        line(surface.stdout, b"enter")
+        portal.ok("source out output WM-1")
+        portal.negotiate("session idle out 1 0 0 0")
+        portal.cmd("pool idle 4")
+        portal.ok("arm idle 0")
+        portal.frame("idle")
+        portal.ok("arm idle 0")
+        before = sample(s.wm.pid)
+        time.sleep(1)
+        after = sample(s.wm.pid)
+        events = s.finish()
+
+    assert any(row[0] == "capture-idle" for row in events), events
 
     return after["voluntary"] - before["voluntary"], after["pss_kib"]
 
@@ -163,6 +217,21 @@ def main():
                     flush=True,
                 )
 
+    print("\n| Output | Content | Portal stream | Copy p50 µs | p99 µs | max µs |")
+    print("| --- | --- | --- | ---: | ---: | ---: |")
+
+    for size in SIZES:
+        for content in ("full", "typing"):
+            for stream in ("native", "half"):
+                signal.alarm(120)
+                row = stats(portal_copies(size, content, stream, frames))
+                signal.alarm(0)
+                print(
+                    f"| {size} | {content} | {stream} | {row['p50']:.0f} | {row['p99']:.0f} "
+                    f"| {row['max']:.0f} |",
+                    flush=True,
+                )
+
     print("\n| Output | HDR surface path | Compose p50 µs | p99 µs |\n| --- | --- | ---: | ---: |")
 
     for size in SIZES:
@@ -173,13 +242,17 @@ def main():
             path = "fallback (captured)" if captured else "copy"
             print(f"| {size} | {path} | {row['p50']:.0f} | {row['p99']:.0f} |", flush=True)
 
-    print("\n| Output | Static share wakeups/s | wm PSS MiB |\n| --- | ---: | ---: |")
+    print("\n| Output | Static share | wakeups/s | wm PSS MiB |\n| --- | --- | ---: | ---: |")
 
     for size in SIZES:
-        signal.alarm(30)
-        wakeups, pss = idle(size, "shm")
-        signal.alarm(0)
-        print(f"| {size} | {wakeups} | {pss / 1024:.1f} |", flush=True)
+        for path, measure in (
+            ("direct shm", lambda: idle(size, "shm")),
+            ("portal", lambda: portal_idle(size)),
+        ):
+            signal.alarm(30)
+            wakeups, pss = measure()
+            signal.alarm(0)
+            print(f"| {size} | {path} | {wakeups} | {pss / 1024:.1f} |", flush=True)
 
 
 main()
