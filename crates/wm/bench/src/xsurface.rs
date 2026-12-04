@@ -44,6 +44,10 @@ fn paint(
     clippy::excessive_nesting,
     reason = "quality backlog: flatten nested branches"
 )]
+#[expect(
+    clippy::too_many_lines,
+    reason = "quality backlog: split X11 workload setup from the event loop"
+)]
 pub(super) fn run(args: &[String]) -> super::Result<()> {
     let [pid, workload, count] = args else {
         return Err("expected wm PID, workload and iteration count".into());

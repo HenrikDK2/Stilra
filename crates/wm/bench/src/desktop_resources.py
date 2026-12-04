@@ -78,7 +78,12 @@ def layout(n):
             env = dict(s.env)
             env.setdefault("WM_BENCH_CONTENT", "terminal")
             env.setdefault("WM_BENCH_DAMAGE", "line")
-            background = s.process([s.bench, "surface", "step"], stdin=sp.PIPE, stdout=sp.PIPE, env=env)
+            background = s.process(
+                [s.bench, "surface", "step"],
+                stdin=sp.PIPE,
+                stdout=sp.PIPE,
+                env=env,
+            )
             receive(background, "shown")
             s.surface(content="browser")
             starts = []
