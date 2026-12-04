@@ -184,6 +184,11 @@ fn pipewire_version_mismatch_fails_start_and_stops_wm_session() {
     let (mut flow, _, _, started) = shared(options, PICK_OUTPUT, &[]);
 
     assert_eq!(started.code, 2);
+    flow.until(|flow| {
+        flow.wm.as_ref().unwrap().state.capture.sessions[0]
+            .stopped
+            .is_some()
+    });
     assert_eq!(flow.wm().session(0).stopped, Some(REASON_VERSION));
 }
 
