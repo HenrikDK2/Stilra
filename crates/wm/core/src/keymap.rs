@@ -28,6 +28,8 @@ pub fn lookup(binding_mod: u32, modifiers: u32, key: u32) -> Option<Action> {
     match (shifted, key) {
         (_, 15) => Some(CycleLayout { forward: !shifted }),
         (false, 28) => Some(Terminal),
+        (false, 49) => Some(PanelClock),
+        (false, 31) => Some(PanelStatus),
         (false, 57) => Some(Launcher),
         (false, 20) => Some(Float),
         (false, 33) => Some(Fullscreen),

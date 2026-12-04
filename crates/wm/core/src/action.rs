@@ -9,6 +9,9 @@ pub enum Direction {
 pub enum Action {
     Terminal,
     Launcher,
+    PanelClock,
+    PanelStatus,
+    WorkspaceMode { workspace: usize, floating: bool },
     Focus(Direction),
     Swap(Direction),
     Float,
@@ -23,6 +26,9 @@ impl Action {
     pub fn name(self) -> &'static str {
         match self {
             Self::Terminal => "terminal",
+            Self::PanelClock => "panel clock",
+            Self::PanelStatus => "panel status",
+            Self::WorkspaceMode { .. } => "workspace_mode",
             Self::Launcher => "launcher",
             Self::Focus(_) => "focus",
             Self::Swap(_) => "swap",

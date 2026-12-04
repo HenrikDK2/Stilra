@@ -148,6 +148,7 @@ requests!(
                 top.app_id = Some(app_id);
                 s.foreign.changed();
                 if top.mapped {
+                    s.panel.dirty = true;
                     s.resolve_effects();
                 }
             }

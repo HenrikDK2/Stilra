@@ -15,6 +15,7 @@ struct Workspace {
     windows: Vec<Window>,
     index: usize,
     layout: usize,
+    floating_mode: bool,
 }
 impl Workspace {
     fn tiled(&self) -> usize {
@@ -50,6 +51,45 @@ impl Desktop {
             h,
         }
     }
+
+    pub fn active_workspace(&self) -> usize {
+        self.active
+    }
+
+    pub fn floating_mode(&self, workspace: usize) -> bool {
+        self.spaces[workspace].floating_mode
+    }
+
+    pub fn workspace_windows(
+        &self,
+        workspace: usize,
+    ) -> impl ExactSizeIterator<Item = (u32, Rect)> + '_ {
+        self.spaces[workspace]
+            .windows
+            .iter()
+            .map(|w| (w.id, w.rect))
+    }
+
+    pub fn set_workspace_mode(&mut self, workspace: usize, floating: bool) {
+        let s = &mut self.spaces[workspace];
+        if s.floating_mode == floating {
+            return;
+        }
+        s.floating_mode = floating;
+        for (i, w) in s.windows.iter_mut().enumerate() {
+            if w.floating != floating {
+                if floating {
+                    w.slot = i;
+                    w.rect = w.saved.unwrap_or(w.rect);
+                } else {
+                    w.saved = Some(w.rect);
+                }
+                w.floating = floating;
+            }
+        }
+        self.retile(workspace);
+    }
+
     pub fn replace_layouts(&mut self, layouts: Vec<Layout>) {
         for space in &mut self.spaces {
             let name = &self.layouts[space.layout].name;
@@ -241,8 +281,9 @@ impl Desktop {
             return;
         }
         if let Some(id) = self.current() {
-            let w = self.spaces[self.active].remove(id).unwrap();
+            let mut w = self.spaces[self.active].remove(id).unwrap();
             let dest = &mut self.spaces[i];
+            w.floating |= dest.floating_mode;
             dest.index = if w.floating { dest.windows.len() } else { 0 };
             dest.windows.insert(dest.index, w);
             self.retile(i);

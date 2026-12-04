@@ -49,6 +49,7 @@ mod color_client;
 mod dmabuf_client;
 mod effect_client;
 mod foreign_client;
+mod panel_client;
 mod presentation_client;
 mod subsurface_client;
 #[expect(
@@ -60,6 +61,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mode = std::env::args().nth(1).unwrap();
     if mode.starts_with("foreign-") {
         return foreign_client::run(&mode);
+    }
+    if mode == "panel" {
+        return panel_client::run();
     }
     if mode.starts_with("color-") {
         return color_client::run(&mode);
@@ -77,14 +81,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let data_device = dm.get_data_device(&seat, q, ());
     let source = dm.create_data_source(q, ());
     source.offer("text/plain".into());
-    let path = std::path::Path::new(&std::env::var("XDG_RUNTIME_DIR")?)
-        .join(format!("shm-{}", std::process::id()));
-    let mut file = std::fs::OpenOptions::new()
-        .create_new(true)
-        .read(true)
-        .write(true)
-        .open(&path)?;
-    std::fs::remove_file(&path)?;
+    let mut file = effect_client::shm_file()?;
     file.write_all(&vec![color; 320 * 240 * 4])?;
     let pool = shm.create_pool(file.as_fd(), 320 * 240 * 4, q, ());
     let format = effect_client::buffer_format(&file)?;
@@ -208,12 +205,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             layer.get_popup(&popup);
         }
         popup.grab(&seat, s.serial);
-        let mut tile = std::fs::OpenOptions::new()
-            .create_new(true)
-            .read(true)
-            .write(true)
-            .open(&path)?;
-        std::fs::remove_file(&path)?;
+        let mut tile = effect_client::shm_file()?;
         tile.write_all(&[200; 256])?;
         let pool = shm.create_pool(tile.as_fd(), 256, q, ());
         let buf = pool.create_buffer(0, 8, 8, 32, wl_shm::Format::Xrgb8888, q, ());
@@ -230,7 +222,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     if std::env::args().nth(2).as_deref() == Some("sub") {
-        subsurface_client::exercise(&g, &mut queue, &mut s, &comp, &shm, &path)?;
+        subsurface_client::exercise(&g, &mut queue, &mut s, &comp, &shm)?;
     }
     if std::env::args().nth(2).as_deref() == Some("reopen") {
         let (base, xdg, top) = role.ok_or("expected toplevel")?;

@@ -99,6 +99,7 @@ impl State {
             return;
         }
         self.foreign.changed();
+        self.panel.dirty = true;
         self.xfocus.change(target.and_then(|s| s.xwindow));
         self.serial = self.serial.wrapping_add(1);
         for keyboard in &self.keyboards {

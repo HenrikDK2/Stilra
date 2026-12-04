@@ -75,6 +75,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "panel-protocol"
+version = "0.1.0"
+dependencies = [
+ "wayland-backend",
+ "wayland-client",
+ "wayland-scanner",
+]
+
+[[package]]
 name = "pkg-config"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -285,10 +294,13 @@ dependencies = [
 name = "wm"
 version = "0.1.0"
 dependencies = [
+ "panel-protocol",
+ "wayland-backend",
  "wayland-client",
  "wayland-protocols",
  "wayland-protocols-misc",
  "wayland-protocols-wlr",
+ "wayland-scanner",
  "wayland-server",
  "wm-color",
  "wm-core",

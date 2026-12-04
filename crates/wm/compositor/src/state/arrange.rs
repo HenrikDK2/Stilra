@@ -3,6 +3,7 @@ use super::*;
 impl State {
     pub fn arrange(&mut self) {
         self.foreign.changed();
+        self.panel.dirty = true;
         self.xwindows_changed = true;
         let current = self.model.current();
         let full = current.filter(|&id| self.model.fullscreen(id));

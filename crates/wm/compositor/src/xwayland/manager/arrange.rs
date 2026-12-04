@@ -187,6 +187,7 @@ impl Manager {
                 continue;
             };
             if std::mem::take(&mut w.class_changed) {
+                s.panel.dirty = true;
                 surf.app_id = std::str::from_utf8(&w.class).ok().map(str::to_owned);
                 surf.settings = s.window.resolve(&s.apps, surf.app_id.as_deref());
                 surf.pass_combos.clear();

@@ -231,3 +231,25 @@ def color_representation():
             assert parent[2:] == ["alpha=straight", "coeffs=identity", "range=full"]
             assert limited[2:] == ["alpha=premultiplied-electrical", "coeffs=bt709", "range=limited"]
             assert reset[2:] == ["alpha=premultiplied-electrical", "coeffs=identity", "range=full"]
+
+
+def panel():
+    with session() as s:
+        monitor = s.process([HELPER, "panel"], stderr=sp.PIPE)
+        events = monitor.stderr
+        line(events, b"active 2")
+        line(events, rb"sketch \[\] \[\] mode 1")
+        window = s.client(95, "normal", "panel-test")
+        line(events, rb'sketch \[\("panel-test", 1\)\] \[\] mode 0')
+        s.send("Super+Shift+3")
+        line(events, rb'sketch \[\] \[\("panel-test", 0\)\]')
+        s.send("Super+3")
+        line(events, b"active 3")
+        line(events, rb'sketch \[\] \[\("panel-test", 1\)\]')
+        window.terminate()
+        window.wait()
+        line(events, rb"sketch \[\] \[\]")
+        s.send("Super+n", "Super+s")
+        line(events, b"show 0")
+        line(events, b"show 1")
+        s.finish()

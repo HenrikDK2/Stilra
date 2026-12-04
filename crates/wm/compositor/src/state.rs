@@ -4,6 +4,7 @@ pub use pixel_storage::PixelStorage;
 mod arrange;
 mod commit;
 mod lifecycle;
+mod window;
 use crate::{
     handlers::Buffer,
     render::Damage,
@@ -128,6 +129,7 @@ pub struct State {
     pub(crate) dma_poll: std::rc::Rc<wm_sys::event::Poll>,
     pub(crate) dma_release: crate::handlers::linux_dmabuf::Release,
     pub foreign: crate::handlers::foreign_toplevel::Lists,
+    pub panel: crate::handlers::panel::Panel,
     pub color_protocol: crate::handlers::color_management::OutputColor,
     pub xclose: Vec<u32>,
     pub xwindows_changed: bool,
@@ -196,6 +198,7 @@ impl State {
         Ok(Self {
             dma_poll: std::rc::Rc::new(wm_sys::event::Poll::new()?),
             dma_release: Default::default(),
+            panel: Default::default(),
             xkeys: Default::default(),
             xclose: Vec::new(),
             xwindows_changed: false,

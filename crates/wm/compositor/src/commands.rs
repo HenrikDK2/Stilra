@@ -6,6 +6,25 @@ impl State {
             Action::Terminal | Action::Launcher => {
                 self.launch_program(action == Action::Terminal);
             }
+            Action::WorkspaceMode {
+                workspace,
+                floating,
+            } => {
+                if self.model.floating_mode(workspace) == floating {
+                    return;
+                }
+                for (id, _) in self.model.workspace_windows(workspace) {
+                    if let Some(surface) = self.surfaces.iter_mut().find(|surface| surface.id == id)
+                    {
+                        surface.configured = None;
+                        surface.resize_serial = None;
+                        surface.prefer_size = false;
+                    }
+                }
+                self.model.set_workspace_mode(workspace, floating);
+                self.arrange()
+            }
+            Action::PanelClock | Action::PanelStatus => self.panel.show(action),
             Action::Exit => self.exit = true,
             Action::Close => {
                 if let Some(s) = self

@@ -132,6 +132,8 @@ pub struct Config {
 fn action(args: &[&str]) -> Option<Action> {
     Some(match args {
         ["terminal"] => Action::Terminal,
+        ["panel", "clock"] => Action::PanelClock,
+        ["panel", "status"] => Action::PanelStatus,
         ["launcher"] => Action::Launcher,
         ["float"] => Action::Float,
         ["fullscreen"] => Action::Fullscreen,

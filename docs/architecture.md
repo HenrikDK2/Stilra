@@ -9,6 +9,7 @@ crates/<component>/<part>/   package `<component>-<part>`; main binary is `<comp
   wm/                everything belonging to the window manager
     compositor/      bin `wm`: compositor process (I/O, protocols, wiring)
       src/state/pixel_storage.rs  page-aligned shared-memory pixel storage
+      protocols/     private panel protocol XML
     core/            lib `wm-core`: pure WM model (no I/O, no deps, no unsafe)
       src/config/parser/blocks/columns.rs  layout column names and indices
     sys/             lib `wm-sys`: syscall wrappers; only crate with unsafe
@@ -29,6 +30,7 @@ crates/<component>/<part>/   package `<component>-<part>`; main binary is `<comp
   wallpaper/         wallpaper component
     app/             bin `wallpaper`: layer-shell background client, slideshow, transitions
   shared/            code used by several components
+    panel-protocol/  client bindings for wm_panel_v1
     image/           lib `shared-image`: in-house PNG/JPEG/PPM decoding and scaling
       src/jpeg/exif.rs  JPEG orientation metadata
       src/png/       PNG row filtering and sample conversion
@@ -62,9 +64,10 @@ One concern per file, named after what it handles.
 args.rs        option parsing
 main.rs        startup and event dispatch
 config.rs      startup validation and applying saved configuration
-state.rs       shared state; state/ owns lifecycle, arrangement and surface commits
+state.rs       shared state; state/ owns lifecycle, arrangement, window placement and surface commits
 backend/       backend entry points; kms/ owns buffers, pitch-aware PQ scanout targets, dispatch, drawing and output planning (including device-free HDR snapshots)
 handlers/      protocol entry points; color_management/ owns parametric descriptions and surface color state; color_representation.rs owns surface buffer metadata; presentation.rs owns commit feedback; linux_dmabuf* owns feedback, params, fences and software imports
+handlers/panel.rs, handlers/workspace.rs  workspace previews, controls and notifications
 drag.rs        floating transitions and interactive move/resize
 input.rs       keyboard routing; commands.rs applies wm-core actions
 pointer.rs     pointer focus and button delivery
