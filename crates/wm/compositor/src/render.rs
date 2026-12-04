@@ -3,7 +3,7 @@ use crate::state::{State, Surface};
 use wm_core::layout::Rect;
 mod damage;
 pub use damage::Damage;
-fn edges(r: Rect) -> [Rect; 4] {
+pub(crate) fn edges(r: Rect) -> [Rect; 4] {
     [
         Rect::new(r.x, r.y, r.w, 2),
         Rect::new(r.x, r.y + r.h - 2, r.w, 2),

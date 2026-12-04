@@ -197,7 +197,10 @@ impl Cache {
                 b.w as u32,
                 b.h as u32,
                 p.border as u32,
-                p.active as u32,
+                (p.active
+                    && p.border
+                    && crate::render::edges(r).iter().any(|e| overlaps(*e, input)))
+                    as u32,
                 p.force_opaque as u32,
                 p.effects.opacity as u32,
                 p.effects.blur as u32,

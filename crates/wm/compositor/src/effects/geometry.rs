@@ -45,24 +45,46 @@ impl History {
         if self.old == self.next {
             return;
         }
-        for (stack, other) in [(&self.old, &self.next), (&self.next, &self.old)] {
+        for (stack, other, current) in [
+            (&self.old, &self.next, false),
+            (&self.next, &self.old, true),
+        ] {
             for (i, s) in stack.iter().enumerate() {
                 if other.get(i) == Some(s) {
                     continue;
                 }
-                invalidate(s.id, s.tile, dirty);
-                for above in &stack[i + 1..] {
-                    if above.effects.blur == 0 {
-                        continue;
+                let focus_only = other.get(i).is_some_and(|p| {
+                    Geometry {
+                        active: s.active,
+                        ..*p
+                    } == *s
+                });
+                let mut changed = |area: Rect| {
+                    if !focus_only {
+                        invalidate(s.id, area, dirty);
                     }
-                    let pad = Grid::new(above.effects.blur, 4).halo();
-                    let expanded = Rect::new(
-                        s.tile.x.saturating_sub(pad),
-                        s.tile.y.saturating_sub(pad),
-                        s.tile.w.saturating_add(2 * pad),
-                        s.tile.h.saturating_add(2 * pad),
-                    );
-                    dirty.add(expanded.clip(above.tile));
+                    for above in &stack[i + 1..] {
+                        if above.effects.blur == 0 {
+                            continue;
+                        }
+                        let pad = Grid::new(above.effects.blur, 4).halo();
+                        let expanded = Rect::new(
+                            area.x.saturating_sub(pad),
+                            area.y.saturating_sub(pad),
+                            area.w.saturating_add(2 * pad),
+                            area.h.saturating_add(2 * pad),
+                        );
+                        dirty.add(expanded.clip(above.tile));
+                    }
+                };
+                if focus_only {
+                    if current {
+                        for edge in crate::render::edges(s.tile) {
+                            changed(edge);
+                        }
+                    }
+                } else {
+                    changed(s.tile);
                 }
             }
         }
