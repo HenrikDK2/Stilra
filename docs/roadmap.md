@@ -88,12 +88,14 @@ Goal: HDR outputs stay in HDR permanently; SDR content looks exactly as it does 
 
 Starts when the features in flight are merged. No new features. Work is driven by one ranked list, weighted by how often each cost occurs, top to bottom.
 
+Goal: fastest compositor on the market, with every feature on. Frame budget is an alarm, never a target: fitting 8.33 ms is not done. Target per row: lowest achievable cost; benchmark against KWin, sway, Hyprland, niri on the same machine and beat each on every row where comparable. Architecture changes that cut cost (zero-copy dmabuf, direct scanout, overlay planes, GPU composition) are in scope when measured faster.
+
 ### Method
 
 1. Measure every cost in the stack at 5120x1440@120 and 1920x1080, idle and under load: per-stage latency (input -> dispatch -> state -> compose -> present), CPU per frame and per event, memory per process/window/output, wakeups, startup, disk I/O, binary size by crate. Include wallpaper, XWayland, config reload, effects, floating drags.
 2. Give each cost a frequency from a documented usage profile (`docs/benchmarks/usage-profile.md`): how often it occurs in a typical day of use. Examples: frame composition up to 120/s while content changes; key and pointer events hundreds to thousands per minute; focus change, window open/close, workspace switch a few per minute; wallpaper change per interval; config reload and startup a few per day; memory and idle wakeups continuous.
 3. Rank by weighted impact = cost x frequency, with two overrides: anything that misses a frame budget or produces a visible stall ranks above everything else regardless of frequency; continuous costs (memory, idle wakeups) are weighted by time held.
-4. Write `docs/benchmarks/cost-ranking.md`: one row per cost, sorted high to low. Columns: rank, cost, measured value, frequency, weighted impact, budget or floor, where (file/function), suspected cause, owner.
+4. Write `docs/benchmarks/cost-ranking.md`: one row per cost, sorted high to low. Columns: rank, cost, measured value, best competitor value, frequency, weighted impact, budget or floor, where (file/function), suspected cause, owner.
 5. Take the top unowned row. Profile, fix, measure. Keep the change only if it wins beyond noise and regresses nothing. One commit per kept change, before/after in the message. Several agents may take different rows in separate modules.
 6. A pass = work the list top to bottom once, then re-measure everything and re-rank. Record per pass in `cost-ranking.md`: the gain on each row and on the total weighted impact.
 
