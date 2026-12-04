@@ -1,40 +1,85 @@
+//! Default bindings: (modifiers, evdev key code) -> action.
+
 use crate::action::{Action, Direction};
+
+// Modifier masks, matching the xkb modifier state bits.
 pub const SHIFT: u32 = 1;
+pub const CTRL: u32 = 4;
 pub const ALT: u32 = 8;
 pub const SUPER: u32 = 64;
+
+// Linux evdev key codes (`linux/input-event-codes.h`).
+const KEY_1: u32 = 2;
+const KEY_0: u32 = 11;
+const KEY_TAB: u32 = 15;
+const KEY_E: u32 = 18;
+const KEY_T: u32 = 20;
+const KEY_ENTER: u32 = 28;
+const KEY_S: u32 = 31;
+const KEY_D: u32 = 32;
+const KEY_F: u32 = 33;
+const KEY_N: u32 = 49;
+const KEY_SPACE: u32 = 57;
+const KEY_F4: u32 = 62;
+const KEY_UP: u32 = 103;
+const KEY_LEFT: u32 = 105;
+const KEY_RIGHT: u32 = 106;
+const KEY_DOWN: u32 = 108;
+
+/// Returns the default action for a key press.
+///
+/// `binding_mod` is the configured main modifier. Bindings fire on exactly
+/// `binding_mod` or `binding_mod | SHIFT`; Alt+F4 always closes.
 pub fn lookup(binding_mod: u32, modifiers: u32, key: u32) -> Option<Action> {
     use Action::*;
-    if modifiers == ALT && key == 62 {
+
+    if modifiers == ALT && key == KEY_F4 {
         return Some(Close);
     }
+
     let shifted = modifiers == binding_mod | SHIFT;
     if !shifted && modifiers != binding_mod {
         return None;
     }
-    let direction = match key {
-        105 => Some(Direction::Left),
-        106 => Some(Direction::Right),
-        103 => Some(Direction::Up),
-        108 => Some(Direction::Down),
-        _ => None,
-    };
-    if let Some(d) = direction {
-        return Some(if shifted { Swap(d) } else { Focus(d) });
+
+    if let Some(direction) = arrow_direction(key) {
+        return Some(if shifted {
+            Swap(direction)
+        } else {
+            Focus(direction)
+        });
     }
-    if (2..=11).contains(&key) {
-        let i = (key - 2) as usize;
-        return Some(if shifted { Send(i) } else { Workspace(i) });
+
+    // Number row 1..9, 0 selects workspaces 0..9.
+    if (KEY_1..=KEY_0).contains(&key) {
+        let workspace = (key - KEY_1) as usize;
+        return Some(if shifted {
+            Send(workspace)
+        } else {
+            Workspace(workspace)
+        });
     }
+
     match (shifted, key) {
-        (_, 15) => Some(CycleLayout { forward: !shifted }),
-        (false, 28) => Some(Terminal),
-        (false, 49) => Some(PanelClock),
-        (false, 31) => Some(PanelStatus),
-        (false, 57) => Some(Launcher),
-        (false, 20) => Some(Float),
-        (false, 33) => Some(Fullscreen),
-        (false, 32) => Some(Close),
-        (true, 18) => Some(Exit),
+        (_, KEY_TAB) => Some(CycleLayout { forward: !shifted }),
+        (false, KEY_ENTER) => Some(Terminal),
+        (false, KEY_N) => Some(PanelClock),
+        (false, KEY_S) => Some(PanelStatus),
+        (false, KEY_SPACE) => Some(Launcher),
+        (false, KEY_T) => Some(Float),
+        (false, KEY_F) => Some(Fullscreen),
+        (false, KEY_D) => Some(Close),
+        (true, KEY_E) => Some(Exit),
+        _ => None,
+    }
+}
+
+fn arrow_direction(key: u32) -> Option<Direction> {
+    match key {
+        KEY_LEFT => Some(Direction::Left),
+        KEY_RIGHT => Some(Direction::Right),
+        KEY_UP => Some(Direction::Up),
+        KEY_DOWN => Some(Direction::Down),
         _ => None,
     }
 }
