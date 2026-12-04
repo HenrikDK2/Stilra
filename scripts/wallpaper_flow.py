@@ -223,7 +223,7 @@ def formats(session, binary, line):
 
 
 def slideshow(session, binary, line, effect):
-    with session("--refresh", "60") as s:
+    with session("--refresh", "120") as s:
         folder = s.path / "slides"
         nested = folder / "nested"
         nested.mkdir(parents=True)
@@ -231,7 +231,7 @@ def slideshow(session, binary, line, effect):
         (folder / "a.ppm").write_bytes(b"P6\n1 1\n255\n" + bytes(3))
         (nested / "b.pgm").write_bytes(b"P5\n1 1\n255\n\xff")
         p = launch(s, binary, line, "-i", folder, "--order", "sorted", "--interval",
-                   "200ms", "--duration", "240ms", "--transition", effect)
+                   "40ms", "--duration", "80ms", "--transition", effect)
         s.pixels((0, 0, 0))
         partial_damage = False
         animated = False

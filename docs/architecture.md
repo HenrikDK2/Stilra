@@ -24,11 +24,14 @@ crates/<component>/<part>/   package `<component>-<part>`; main binary is `<comp
       tests/flows/    private X11 flows; tests/support/ runs isolated Xvfb servers
     bench/           bin `wm-bench`: key and pointer injection, latency/resource measurement; bench_drag.py measures held grabs
   calibrate/app/      bin `wm-calibrate`: fullscreen output calibration client
+    src/step.rs      calibration step order, value ranges and increments
   panel/app/          bin `panel`: layer-shell side panel (rail, drawer, popovers); spec phase1 `## Panel`
   panel/media/        lib `panel-media`: notification history, MPRIS players, Pulse native audio controls
   panel/system/       lib `panel-system`: local clock, service state and controls
   wallpaper/         wallpaper component
     app/             bin `wallpaper`: layer-shell background client, slideshow, transitions
+      src/damage.rs  changed pixel bounds for slide transitions
+      src/paint.rs   transition progress and frame drawing
   shared/            code used by several components
     panel-protocol/  client bindings for wm_panel_v1
     image/           lib `shared-image`: in-house PNG/JPEG/PPM decoding and scaling
