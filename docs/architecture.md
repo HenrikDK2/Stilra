@@ -12,6 +12,7 @@ crates/<component>/<part>/   package `<component>-<part>`; main binary is `<comp
     sys/             lib `wm-sys`: syscall wrappers; only crate with unsafe
     color/           lib `wm-color`: pure color model and transforms (HDR/SDR)
     display/         lib `wm-display`: pure EDID/DisplayID parsing, output capabilities
+    x11/             lib `wm-x11`: in-house X11 wire client for the XWayland WM role
     bench/           bin `wm-bench`: key injection, latency/resource measurement
 scripts/             entry points behind `just` recipes
 docs/
@@ -25,7 +26,7 @@ docs/
 
 ## Dependencies
 
-- `wm` -> `wm-core`, `wm-sys`, `wm-color`, `wm-display`; `wm-bench` -> `wm-sys`. Libraries depend on nothing.
+- `wm` -> `wm-core`, `wm-sys`, `wm-color`, `wm-display`, `wm-x11`; `wm-bench` -> `wm-sys`. Libraries depend on nothing.
 - Tools and components talk to `wm` over protocols, never by linking it.
 
 ## `wm/compositor/src`
