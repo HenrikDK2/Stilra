@@ -1,4 +1,4 @@
-use shared_raster::{Canvas, Color, FillRule, Icon, IconKind, Mask, Path, Rect};
+use shared_raster::{Canvas, Color, FillRule, Icon, IconKind, Mask, Path, Rect, Shadow};
 use std::hint::black_box;
 use std::time::Instant;
 
@@ -62,9 +62,13 @@ fn panel_draws() {
         black_box(&shadow.pixels);
     });
 
+    let mut cached = Shadow::default();
+    measure("shadow cache hit", 1000, || {
+        black_box(cached.get(width, height, &shadow_path, 25.));
+    });
     measure("412x1424 glass + shadow", 10, || {
-        shadow.shadow(&shadow_path, 25.);
-        canvas.composite(&shadow, 0, 0, Color::from_rgba(0x00000073));
+        let shadow = cached.get(width, height, &shadow_path, 25.);
+        canvas.composite(shadow, 0, 0, Color::from_rgba(0x00000073));
         glass.fill(&glass_path, FillRule::NonZero);
         canvas.composite(
             &glass,

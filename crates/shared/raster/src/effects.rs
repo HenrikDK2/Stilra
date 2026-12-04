@@ -1,4 +1,29 @@
-use crate::{Canvas, Color, Mask, Rect};
+use crate::{Canvas, Color, Mask, Path, Rect, path::Command};
+
+/// Retained shadow for one panel surface. Placement and tint belong to the canvas.
+#[derive(Default)]
+pub struct Shadow {
+    mask: Mask,
+    commands: Vec<Command>,
+    sigma: Option<f32>,
+}
+
+impl Shadow {
+    pub fn get(&mut self, width: usize, height: usize, outline: &Path, sigma: f32) -> &Mask {
+        if self.mask.width != width
+            || self.mask.height != height
+            || self.sigma != Some(sigma)
+            || self.commands != outline.commands
+        {
+            self.mask.resize(width, height);
+            self.mask.shadow(outline, sigma);
+            self.commands.clone_from(&outline.commands);
+            self.sigma = Some(sigma);
+        }
+        &self.mask
+    }
+}
+
 impl Mask {
     /// Build a shadow for an outline in mask-local coordinates. Leave padding
     /// for the blur, then offset the cached mask when compositing.
