@@ -41,6 +41,8 @@ pub struct WmLink {
     connection: Connection,
     queue: EventQueue<State>,
     state: State,
+    /// The last flush hit a full socket buffer; flush again on writable.
+    wants_write: bool,
 }
 
 impl WmLink {
@@ -61,6 +63,7 @@ impl WmLink {
             connection,
             queue,
             state,
+            wants_write: false,
         })
     }
 
@@ -89,9 +92,18 @@ impl WmLink {
         self.flush();
     }
 
-    /// Small control requests; a full socket buffer only delays them.
+    /// Small control requests; a full socket buffer only delays them until
+    /// the loop sees the fd writable and dispatches again.
     fn flush(&mut self) {
-        let _ = self.connection.flush();
+        self.wants_write = match self.connection.flush() {
+            Err(WaylandError::Io(error)) => error.kind() == io::ErrorKind::WouldBlock,
+            // Success, or wm is gone: the next read reports that.
+            _ => false,
+        };
+    }
+
+    pub fn wants_write(&self) -> bool {
+        self.wants_write
     }
 
     /// Reads and dispatches on readiness. An error means wm is gone.

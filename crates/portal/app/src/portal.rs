@@ -102,6 +102,7 @@ impl Portal {
     fn run(&mut self) -> io::Result<()> {
         let poll = Poll::new()?;
         let mut writing = false;
+        let mut wm_writing = false;
 
         poll.watch(self.bus.as_fd(), BUS_TOKEN)?;
 
@@ -116,6 +117,13 @@ impl Portal {
             if self.bus.wants_write() != writing {
                 writing = !writing;
                 poll.interest(self.bus.as_fd(), BUS_TOKEN, true, writing)?;
+            }
+
+            if let Some(wm) = &self.wm
+                && wm.wants_write() != wm_writing
+            {
+                wm_writing = !wm_writing;
+                poll.interest(wm.as_fd(), WM_TOKEN, true, wm_writing)?;
             }
 
             match poll.wait()? {
