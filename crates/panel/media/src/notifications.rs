@@ -1,3 +1,4 @@
+use crate::image::Image;
 use crate::{Change, strings};
 use shared_dbus::{Message, Value};
 use std::collections::VecDeque;
@@ -5,58 +6,32 @@ use std::time::{Duration, Instant};
 
 pub(crate) const NAME: &str = "org.freedesktop.Notifications";
 pub(crate) const PATH: &str = "/org/freedesktop/Notifications";
+/// D-Bus message flag: the caller does not want a reply.
+pub(crate) const NO_REPLY_EXPECTED_FLAG: u8 = 1;
 pub const HISTORY_LIMIT: usize = 100;
 
-#[derive(Debug)]
-pub struct Image {
-    pub width: u32,
-    pub height: u32,
-    pub stride: usize,
-    pub alpha: bool,
-    pub pixels: Vec<u8>,
-}
+const ERROR_INVALID_ARGS: &str = "org.freedesktop.DBus.Error.InvalidArgs";
+const ERROR_UNKNOWN_METHOD: &str = "org.freedesktop.DBus.Error.UnknownMethod";
 
-impl Image {
-    fn parse(value: &Value) -> Option<Self> {
-        let Value::Struct(fields) = value else {
-            return None;
-        };
-        let [
-            Value::I32(w),
-            Value::I32(h),
-            Value::I32(stride),
-            Value::Bool(alpha),
-            Value::I32(8),
-            Value::I32(channels),
-            Value::Array(_, bytes),
-        ] = fields.as_slice()
-        else {
-            return None;
-        };
-        if *w <= 0 || *h <= 0 || *channels != if *alpha { 4 } else { 3 } {
-            return None;
-        }
-        let row = (*w as usize).checked_mul(*channels as usize)?;
-        let stride = usize::try_from(*stride).ok()?;
-        let size = stride.checked_mul(*h as usize - 1)?.checked_add(row)?;
-        if stride < row || size > bytes.len() || bytes.len() > 4 * 1024 * 1024 {
-            return None;
-        }
-        let pixels = bytes
-            .iter()
-            .map(|v| match v {
-                Value::Byte(b) => Some(*b),
-                _ => None,
-            })
-            .collect::<Option<_>>()?;
-        Some(Self {
-            width: *w as u32,
-            height: *h as u32,
-            stride,
-            alpha: *alpha,
-            pixels,
-        })
-    }
+const URGENCY_NORMAL: u8 = 1;
+const URGENCY_CRITICAL: u8 = 2;
+
+/// Timeout value that asks the server to choose.
+const TIMEOUT_SERVER_DEFAULT: i32 = -1;
+const DEFAULT_TIMEOUT_MS: i32 = 5000;
+
+const CAPABILITIES: [&str; 4] = ["actions", "body", "inline-reply", "icon-static"];
+const SERVER_NAME: &str = "panel";
+const SERVER_VENDOR: &str = "wm";
+const SPEC_VERSION: &str = "1.2";
+
+/// `NotificationClosed` reason codes from the notification spec.
+#[derive(Clone, Copy)]
+pub(crate) enum CloseReason {
+    Expired = 1,
+    Dismissed = 2,
+    ClosedByCall = 3,
+    Undefined = 4,
 }
 
 #[derive(Debug)]
@@ -65,6 +40,7 @@ pub struct Action {
     pub label: String,
 }
 
+/// One notification. `owner` is the sender's unique name and receives its signals.
 #[derive(Debug)]
 pub struct Notification {
     pub id: u32,
@@ -73,11 +49,14 @@ pub struct Notification {
     pub summary: String,
     pub body: String,
     pub actions: Vec<Action>,
+    /// 0 low, 1 normal, 2 critical.
     pub urgency: u8,
     pub image: Option<Image>,
+    /// When the popup expires; none for sticky or closed entries.
     pub deadline: Option<Instant>,
     pub open: bool,
     owner: String,
+    /// Resident notifications stay open after an action is invoked.
     resident: bool,
 }
 
@@ -107,53 +86,72 @@ impl Notifications {
         self.history.iter().filter_map(|n| n.deadline).min()
     }
 
-    pub(crate) fn close(&mut self, id: u32, reason: u32) -> Option<Message> {
+    pub(crate) fn close(&mut self, id: u32, reason: CloseReason) -> Option<Message> {
         let item = self.history.iter_mut().find(|n| n.id == id && n.open)?;
         item.deadline = None;
         item.open = false;
-        Some(signal(item, "NotificationClosed", Value::U32(reason)))
+        Some(signal(
+            item,
+            "NotificationClosed",
+            Value::U32(reason as u32),
+        ))
     }
 
     pub(crate) fn action(&mut self, id: u32, key: &str, reply: Option<&str>) -> Vec<Message> {
-        let Some(n) = self
-            .history
-            .iter()
-            .find(|n| n.id == id && n.open && n.actions.iter().any(|action| action.key == key))
-        else {
+        let Some(notification) = self.history.iter().find(|notification| {
+            notification.id == id
+                && notification.open
+                && notification.actions.iter().any(|action| action.key == key)
+        }) else {
             return vec![];
         };
+
         let mut messages = vec![];
+
         if let Some(text) = reply {
-            messages.push(signal(n, "NotificationReplied", Value::String(text.into())));
+            let arg = Value::String(text.into());
+            messages.push(signal(notification, "NotificationReplied", arg));
         } else {
-            messages.push(signal(n, "ActionInvoked", Value::String(key.into())));
+            let arg = Value::String(key.into());
+            messages.push(signal(notification, "ActionInvoked", arg));
         }
-        if !n.resident
-            && let Some(closed) = self.close(id, 2)
+
+        if !notification.resident
+            && let Some(closed) = self.close(id, CloseReason::Dismissed)
         {
-            messages.push(closed)
+            messages.push(closed);
         }
         messages
     }
 
+    /// Reuses the id of an open notification the sender replaces, else allocates one.
+    /// A full history evicts its oldest entry and appends the close signal to `signals`.
     fn reserve_id(&mut self, replaces: u32, owner: &str, signals: &mut Vec<Message>) -> u32 {
-        if let Some(index) = self
+        let replaced_index = self
             .history
             .iter()
-            .position(|n| n.id == replaces && n.open && n.owner == owner)
-        {
-            self.history.remove(index).unwrap().id
-        } else {
-            if self.history.len() == HISTORY_LIMIT {
-                let oldest = self.history.back().unwrap().id;
-                signals.extend(self.close(oldest, 4));
-                self.history.pop_back();
-            }
-            loop {
-                self.next_id = self.next_id.wrapping_add(1).max(1);
-                if !self.history.iter().any(|n| n.id == self.next_id) {
-                    break self.next_id;
-                }
+            .position(|n| n.id == replaces && n.open && n.owner == owner);
+
+        if let Some(index) = replaced_index {
+            return self.history.remove(index).unwrap().id;
+        }
+
+        if self.history.len() == HISTORY_LIMIT {
+            let oldest = self.history.back().unwrap().id;
+            signals.extend(self.close(oldest, CloseReason::Undefined));
+            self.history.pop_back();
+        }
+
+        self.allocate_id()
+    }
+
+    /// Next non-zero id not used by any history entry.
+    fn allocate_id(&mut self) -> u32 {
+        loop {
+            self.next_id = self.next_id.wrapping_add(1).max(1);
+
+            if !self.history.iter().any(|n| n.id == self.next_id) {
+                return self.next_id;
             }
         }
     }
@@ -177,99 +175,130 @@ impl Notifications {
         else {
             return invalid(call);
         };
-        let Value::Array(ty, actions) = actions else {
+
+        let Value::Array(actions_type, actions) = actions else {
             return invalid(call);
         };
+
         let Ok(hints) = hints.as_dict_sv() else {
             return invalid(call);
         };
-        if ty.signature() != "s" || actions.len() % 2 != 0 || *timeout < -1 {
+
+        let has_odd_actions = actions.len() % 2 != 0;
+
+        if actions_type.signature() != "s" || has_odd_actions || *timeout < TIMEOUT_SERVER_DEFAULT {
             return invalid(call);
         }
-        let actions = actions
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .filter_map(|pair| match pair {
-                [Value::String(k), Value::String(v)] => Some(Action {
-                    key: k.clone(),
-                    label: v.clone(),
-                }),
-                _ => None,
-            })
-            .collect();
-        let owner = call.sender.as_deref().unwrap_or_default();
-        let id = self.reserve_id(*replaces, owner, signals);
+
+        let owner = call.sender.clone().unwrap_or_default();
+        let id = self.reserve_id(*replaces, &owner, signals);
+
         let urgency = match hints.get("urgency") {
-            Some(Value::Byte(v @ 0..=2)) => *v,
-            _ => 1,
+            Some(Value::Byte(level @ 0..=URGENCY_CRITICAL)) => *level,
+            _ => URGENCY_NORMAL,
         };
-        let delay = match timeout {
-            -1 if urgency == 2 => 0,
-            -1 => 5000,
-            n => *n,
+
+        let delay_ms = match *timeout {
+            TIMEOUT_SERVER_DEFAULT if urgency == URGENCY_CRITICAL => 0,
+            TIMEOUT_SERVER_DEFAULT => DEFAULT_TIMEOUT_MS,
+            explicit => explicit,
         };
+
+        let deadline =
+            (delay_ms > 0).then(|| Instant::now() + Duration::from_millis(delay_ms as u64));
+
         self.history.push_front(Notification {
             id,
             app: app.clone(),
             icon: icon.clone(),
             summary: summary.clone(),
             body: body.clone(),
-            actions,
+            actions: parse_actions(actions),
             urgency,
-            image: hints.get("image-data").and_then(|v| Image::parse(v)),
+            image: hints.get("image-data").and_then(|hint| Image::parse(hint)),
             resident: matches!(hints.get("resident"), Some(Value::Bool(true))),
-            owner: call.sender.clone().unwrap_or_default(),
+            owner,
             open: true,
-            deadline: (delay > 0).then(|| Instant::now() + Duration::from_millis(delay as u64)),
+            deadline,
         });
+
         changes.push(Change::Notifications);
+
         if !self.dnd {
-            changes.push(Change::Popup(id))
+            changes.push(Change::Popup(id));
         }
+
         call.reply(vec![Value::U32(id)])
     }
 
+    /// Answers one call on the notification object. Returns the reply (unless the
+    /// caller asked for none) followed by any signals.
     pub(crate) fn handle(&mut self, call: &Message, changes: &mut Vec<Change>) -> Vec<Message> {
         let mut signals = vec![];
+
         let reply = match (call.member.as_deref(), call.body.as_slice()) {
-            (Some("GetCapabilities"), []) => call.reply(vec![strings(&[
-                "actions",
-                "body",
-                "inline-reply",
-                "icon-static",
-            ])]),
+            (Some("GetCapabilities"), []) => call.reply(vec![strings(&CAPABILITIES)]),
             (Some("GetServerInformation"), []) => call.reply(
-                ["panel", "wm", env!("CARGO_PKG_VERSION"), "1.2"]
-                    .map(|s| Value::String(s.into()))
-                    .into(),
+                [
+                    SERVER_NAME,
+                    SERVER_VENDOR,
+                    env!("CARGO_PKG_VERSION"),
+                    SPEC_VERSION,
+                ]
+                .map(|text| Value::String(text.into()))
+                .into(),
             ),
             (Some("CloseNotification"), [Value::U32(id)]) => {
-                if let Some(closed) = self.close(*id, 3) {
-                    signals.push(closed);
-                    changes.push(Change::Notifications);
-                    call.reply(vec![])
-                } else {
-                    call.error(
-                        "org.freedesktop.DBus.Error.InvalidArgs",
-                        "Unknown notification ID",
-                    )
-                }
+                self.close_by_call(call, *id, changes, &mut signals)
             }
             (Some("Notify"), _) => self.notify(call, changes, &mut signals),
             (Some("GetCapabilities" | "GetServerInformation" | "CloseNotification"), _) => {
                 invalid(call)
             }
-            _ => call.error(
-                "org.freedesktop.DBus.Error.UnknownMethod",
-                "Unknown notification method",
-            ),
+            _ => call.error(ERROR_UNKNOWN_METHOD, "Unknown notification method"),
         };
-        if call.flags & 1 == 0 {
-            signals.insert(0, reply)
+
+        let wants_reply = call.flags & NO_REPLY_EXPECTED_FLAG == 0;
+
+        if wants_reply {
+            signals.insert(0, reply);
         }
+
         signals
     }
+
+    fn close_by_call(
+        &mut self,
+        call: &Message,
+        id: u32,
+        changes: &mut Vec<Change>,
+        signals: &mut Vec<Message>,
+    ) -> Message {
+        let Some(closed) = self.close(id, CloseReason::ClosedByCall) else {
+            return call.error(ERROR_INVALID_ARGS, "Unknown notification ID");
+        };
+
+        signals.push(closed);
+        changes.push(Change::Notifications);
+
+        call.reply(vec![])
+    }
+}
+
+/// Pairs the flat key, label list; ignores non-string entries.
+fn parse_actions(values: &[Value]) -> Vec<Action> {
+    values
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .filter_map(|pair| match pair {
+            [Value::String(key), Value::String(label)] => Some(Action {
+                key: key.clone(),
+                label: label.clone(),
+            }),
+            _ => None,
+        })
+        .collect()
 }
 
 fn signal(item: &Notification, member: &str, arg: Value) -> Message {
@@ -279,8 +308,5 @@ fn signal(item: &Notification, member: &str, arg: Value) -> Message {
 }
 
 fn invalid(call: &Message) -> Message {
-    call.error(
-        "org.freedesktop.DBus.Error.InvalidArgs",
-        "Invalid notification arguments",
-    )
+    call.error(ERROR_INVALID_ARGS, "Invalid notification arguments")
 }
