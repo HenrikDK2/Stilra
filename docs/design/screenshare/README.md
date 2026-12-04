@@ -342,5 +342,5 @@ Order: S0, S5 → S1, S8, S9 → S2, S3, S4, S6 → S7, S10, S11 → S12, S13, S
 
 ## Open points
 
-- Interim before S10: run nixpkgs `xdg-desktop-portal-wlr` over S4. External binary; needs owner OK.
+- No external portal, not even as a stopgap (owner decision); discord and browsers wait for S10.
 - Apps not launched by wm (terminal, autostart outside wm) get no Remember. Option: `wm-run <app>` wrapper that requests a scope.
