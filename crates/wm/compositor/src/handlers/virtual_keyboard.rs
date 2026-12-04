@@ -9,10 +9,24 @@ requests!(
         }
     }
 );
-requests!(
-    zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1,
-    (),
-    |s, _obj, req, _ud, _init| {
+impl Dispatch<zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1, ()> for State {
+    fn destroyed(
+        s: &mut Self,
+        _: wayland_server::backend::ClientId,
+        _: &zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1,
+        _: &(),
+    ) {
+        s.reset_input()
+    }
+    fn request(
+        s: &mut Self,
+        _: &Client,
+        _: &zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1,
+        req: zwp_virtual_keyboard_v1::Request,
+        _: &(),
+        _: &DisplayHandle,
+        _: &mut DataInit<'_, Self>,
+    ) {
         use zwp_virtual_keyboard_v1::Request::*;
         match req {
             Keymap {
@@ -27,8 +41,7 @@ requests!(
                 mods_locked,
                 group,
             } => s.modifiers([mods_depressed, mods_latched, mods_locked, group]),
-            Destroy => s.reset_input(),
             _ => {}
         }
     }
-);
+}
