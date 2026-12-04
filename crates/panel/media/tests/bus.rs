@@ -45,6 +45,7 @@ fn start() -> (Daemon, String) {
         .read_line(&mut ready)
         .unwrap();
     assert!(ready.starts_with(&address));
+
     (daemon, address)
 }
 
@@ -67,6 +68,7 @@ impl Flow {
         poll.watch(timeout.as_fd(), 3).unwrap();
         poll.watch(peer.as_fd(), 1).unwrap();
         poll.watch(media.fds().next().unwrap().fd, 2).unwrap();
+
         Self {
             media,
             peer,
@@ -111,6 +113,7 @@ impl Flow {
             .unwrap();
         let reply = self.message(|m| m.reply_serial == Some(serial));
         assert_eq!(reply.kind, Kind::Return);
+
         reply.body
     }
 
@@ -128,6 +131,7 @@ impl Flow {
             Value::dict_sv([("urgency".into(), Value::Byte(2))]),
             Value::I32(timeout),
         ];
+
         match self.call("Notify", fields).as_slice() {
             [Value::U32(id)] => *id,
             _ => panic!("missing id"),
@@ -149,6 +153,7 @@ fn notification_and_player_session() {
     let [Value::Array(_, caps)] = capabilities.as_slice() else {
         panic!("missing capabilities");
     };
+
     assert!(caps.contains(&s("inline-reply")));
     let id = flow.notify(0, 0);
     assert!(flow.changes.contains(&Change::Popup(id)));

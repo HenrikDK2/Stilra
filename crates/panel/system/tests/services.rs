@@ -51,9 +51,11 @@ impl Flow {
             calls: Vec::new(),
             dispatch_time: Duration::ZERO,
         };
+
         for i in 0..4 {
             flow.appear(i);
         }
+
         flow
     }
 
@@ -72,6 +74,7 @@ impl Flow {
             .interest(fd, 4, interest.readable, interest.writable)
             .unwrap();
         let fd = fd.as_raw_fd();
+
         for (i, p) in self.peers.iter().enumerate() {
             if let Some(peer) = p {
                 self.poll
@@ -79,6 +82,7 @@ impl Flow {
                     .unwrap();
             }
         }
+
         match self.poll.wait().unwrap() {
             4 => {
                 let start = Instant::now();
@@ -90,10 +94,12 @@ impl Flow {
             i => {
                 let peer = self.peers[i as usize].as_mut().unwrap();
                 peer.flush().unwrap();
+
                 for msg in peer.poll_read().unwrap() {
                     if msg.kind == shared_dbus::Kind::Call {
                         self.calls.push(msg.member.clone().unwrap());
                     }
+
                     for reply in fake::respond(i as usize, msg, &self.backlight) {
                         peer.send(reply).unwrap();
                     }
@@ -149,6 +155,7 @@ fn service_controls_and_recovery() {
             && !f.system.bluetooth().unwrap().powered
             && f.system.brightness(false) == Brightness::Percent(75)
     });
+
     for command in [
         "RequestScan",
         "AddAndActivateConnection",
@@ -183,9 +190,11 @@ fn service_controls_and_recovery() {
             && f.system.bluetooth().is_none()
             && f.system.brightness(false) == Brightness::Unavailable
     });
+
     for i in 0..4 {
         flow.appear(i);
     }
+
     flow.until(|f| {
         f.system.network().is_some_and(|n| n.vpns().count() == 1)
             && f.system.battery().is_some()
@@ -193,6 +202,7 @@ fn service_controls_and_recovery() {
             && f.system.brightness(false) == Brightness::Percent(75)
     });
     flow.dispatch_time = Duration::ZERO;
+
     for percent in 1..=100 {
         flow.peers[2]
             .as_mut()
@@ -201,10 +211,12 @@ fn service_controls_and_recovery() {
             .unwrap();
         flow.until(|f| f.system.battery().unwrap().percent == f64::from(percent));
     }
+
     eprintln!(
         "dispatch {:.3} us/signal",
         flow.dispatch_time.as_secs_f64() * 10_000.
     );
+
     if std::env::var_os("PANEL_MEASURE_IDLE").is_some() {
         flow.timer.set(1_000_000_000).unwrap();
         assert_eq!(flow.poll.wait().unwrap(), 9);

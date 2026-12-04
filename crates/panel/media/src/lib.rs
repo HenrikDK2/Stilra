@@ -4,12 +4,15 @@
 //! `Media::expire`. Player progress can be sampled at render time with `Player::position_us`.
 #![forbid(unsafe_code)]
 mod audio;
+mod image;
 mod mpris;
 mod notifications;
 mod player;
 pub use audio::{Audio, AudioCommand, Endpoint};
+pub use image::Image;
 pub use mpris::{Players, Transport};
-pub use notifications::{Action, HISTORY_LIMIT, Image, Notification, Notifications};
+pub use notifications::{Action, HISTORY_LIMIT, Notification, Notifications};
+use notifications::{CloseReason, NO_REPLY_EXPECTED_FLAG};
 pub use player::{Playback, Player};
 use shared_dbus::{Connection, Kind, Message, Type, Value};
 use std::io;
@@ -17,6 +20,13 @@ use std::os::fd::{AsFd, AsRawFd, BorrowedFd, RawFd};
 use std::path::Path;
 use std::time::Instant;
 
+const BUS_NAME: &str = "org.freedesktop.DBus";
+const ERROR_UNKNOWN_INTERFACE: &str = "org.freedesktop.DBus.Error.UnknownInterface";
+
+/// `RequestName` replies that mean this process owns the name: primary owner, already owner.
+const REQUEST_NAME_OWNER_REPLIES: [u32; 2] = [1, 4];
+
+/// What changed during dispatch; re-read the matching snapshot.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Change {
     Notifications,
@@ -35,13 +45,16 @@ pub struct Interest<'a> {
 /// Panel-owned service sockets and their snapshots. Dispatch from the panel event loop.
 pub struct Media {
     bus: Option<Connection>,
+    /// Serial of the pending `RequestName` call for the notification name.
     name_request: Option<u32>,
     notifications: Notifications,
     players: Players,
     pulse: Option<audio::Client>,
+    /// Empty snapshot served while the Pulse socket is down.
     unavailable: Audio,
 }
 
+/// Builds a D-Bus `as` array.
 fn strings(values: &[&str]) -> Value {
     Value::Array(
         Type::Basic('s'),
@@ -60,19 +73,20 @@ impl Media {
     /// Omit either endpoint to disable that service.
     pub fn connect(address: Option<&str>, pulse_path: Option<&Path>) -> Self {
         let mut players = Players::default();
-        let connection = address.and_then(|address| {
+        let session = address.and_then(|address| {
             let mut bus = Connection::connect(address).ok()?;
-            let serial = bus.request_name(notifications::NAME, 0).ok()?;
+            let name_request = bus.request_name(notifications::NAME, 0).ok()?;
             players.start(&mut bus).ok()?;
-            Some((bus, serial))
+            Some((bus, name_request))
         });
-        let (bus, name_request) = connection.unzip();
+        let (bus, name_request) = session.unzip();
+
         Self {
             bus,
             name_request,
             notifications: Notifications::default(),
             players,
-            pulse: pulse_path.and_then(|p| audio::Client::connect(p).ok()),
+            pulse: pulse_path.and_then(|path| audio::Client::connect(path).ok()),
             unavailable: Audio::default(),
         }
     }
@@ -84,9 +98,9 @@ impl Media {
                 fd: bus.as_fd(),
                 writable_interest: bus.wants_write(),
             })
-            .chain(self.pulse.iter().map(|p| Interest {
-                fd: p.fd(),
-                writable_interest: p.wants_write(),
+            .chain(self.pulse.iter().map(|pulse| Interest {
+                fd: pulse.fd(),
+                writable_interest: pulse.wants_write(),
             }))
     }
 
@@ -101,29 +115,20 @@ impl Media {
     pub fn audio(&self) -> &Audio {
         self.pulse
             .as_ref()
-            .map(|p| &p.snapshot)
+            .map(|pulse| &pulse.snapshot)
             .unwrap_or(&self.unavailable)
     }
 
+    /// Handles the ready descriptor. Drops a failed connection and reports its change.
     pub fn dispatch(&mut self, fd: RawFd) -> Vec<Change> {
         let mut changes = vec![];
-        if let Some(bus) = &mut self.bus
+
+        if let Some(bus) = &self.bus
             && bus.as_fd().as_raw_fd() == fd
         {
             if self.dispatch_bus(&mut changes).is_err() {
-                self.bus = None;
-                self.players = Players::default();
-                self.notifications.available = false;
-                for item in self
-                    .notifications
-                    .history()
-                    .iter()
-                    .map(|n| n.id)
-                    .collect::<Vec<_>>()
-                {
-                    self.notifications.close(item, 4);
-                }
-                changes.extend([Change::Notifications, Change::Players])
+                self.drop_bus();
+                changes.extend([Change::Notifications, Change::Players]);
             }
         } else if let Some(pulse) = &mut self.pulse
             && pulse.fd().as_raw_fd() == fd
@@ -133,27 +138,49 @@ impl Media {
                 Ok(true) => changes.push(Change::Audio),
                 Err(_) => {
                     self.pulse = None;
-                    changes.push(Change::Audio)
+                    changes.push(Change::Audio);
                 }
             }
         }
+
         changes
+    }
+
+    /// Forgets the bus, its players, and closes every notification.
+    fn drop_bus(&mut self) {
+        self.bus = None;
+        self.players = Players::default();
+        self.notifications.available = false;
+
+        let ids: Vec<u32> = self
+            .notifications
+            .history()
+            .iter()
+            .map(|notification| notification.id)
+            .collect();
+
+        for id in ids {
+            self.notifications.close(id, CloseReason::Undefined);
+        }
     }
 
     fn dispatch_bus(&mut self, changes: &mut Vec<Change>) -> io::Result<()> {
         let bus = self.bus.as_mut().unwrap();
         bus.flush()?;
+
         for msg in bus.poll_read()? {
-            if self.name_request.is_some()
-                && self.name_request == msg.reply_serial
-                && msg.sender.as_deref() == Some("org.freedesktop.DBus")
-            {
+            let from_bus = msg.sender.as_deref() == Some(BUS_NAME);
+
+            if self.name_request.is_some() && self.name_request == msg.reply_serial && from_bus {
                 self.name_request = None;
-                self.notifications.available = matches!(msg.body.as_slice(), [Value::U32(1 | 4)]);
+                self.notifications.available = matches!(
+                    msg.body.as_slice(),
+                    [Value::U32(reply)] if REQUEST_NAME_OWNER_REPLIES.contains(reply)
+                );
                 changes.push(Change::Notifications);
             } else if msg.kind == Kind::Signal
-                && msg.sender.as_deref() == Some("org.freedesktop.DBus")
-                && msg.interface.as_deref() == Some("org.freedesktop.DBus")
+                && from_bus
+                && msg.interface.as_deref() == Some(BUS_NAME)
                 && let [Value::String(name)] = msg.body.as_slice()
                 && name == notifications::NAME
                 && matches!(msg.member.as_deref(), Some("NameAcquired" | "NameLost"))
@@ -164,41 +191,43 @@ impl Media {
                 && msg.kind == Kind::Call
                 && msg.path.as_deref() == Some(notifications::PATH)
             {
-                if msg
+                let targets_notifications = msg
                     .interface
                     .as_deref()
-                    .is_none_or(|i| i == notifications::NAME)
-                {
+                    .is_none_or(|interface| interface == notifications::NAME);
+
+                if targets_notifications {
                     for response in self.notifications.handle(&msg, changes) {
                         bus.send(response)?;
                     }
-                } else if msg.flags & 1 == 0 {
-                    bus.send(msg.error(
-                        "org.freedesktop.DBus.Error.UnknownInterface",
-                        "Unknown interface",
-                    ))?;
+                } else if msg.flags & NO_REPLY_EXPECTED_FLAG == 0 {
+                    let error = msg.error(ERROR_UNKNOWN_INTERFACE, "Unknown interface");
+                    bus.send(error)?;
                 }
             } else if self.players.handle(bus, &msg)? {
-                changes.push(Change::Players)
+                changes.push(Change::Players);
             }
         }
+
         Ok(())
     }
 
     pub fn set_dnd(&mut self, enabled: bool) {
-        self.notifications.dnd = enabled
+        self.notifications.dnd = enabled;
     }
 
-    pub fn transport(&mut self, cmd: Transport) -> io::Result<()> {
-        self.players
-            .command(self.bus.as_mut().ok_or(io::ErrorKind::NotConnected)?, cmd)
+    pub fn transport(&mut self, command: Transport) -> io::Result<()> {
+        self.players.command(
+            self.bus.as_mut().ok_or(io::ErrorKind::NotConnected)?,
+            command,
+        )
     }
 
-    pub fn audio_command(&mut self, cmd: AudioCommand) -> io::Result<()> {
+    pub fn audio_command(&mut self, command: AudioCommand) -> io::Result<()> {
         self.pulse
             .as_mut()
             .ok_or(io::ErrorKind::NotConnected)?
-            .command(cmd)
+            .command(command)
     }
 
     fn send(&mut self, messages: impl IntoIterator<Item = Message>) -> io::Result<()> {
@@ -208,6 +237,7 @@ impl Media {
                 .ok_or(io::ErrorKind::NotConnected)?
                 .send(message)?;
         }
+
         Ok(())
     }
 
@@ -222,26 +252,35 @@ impl Media {
     }
 
     pub fn dismiss(&mut self, id: u32) -> io::Result<()> {
-        let message = self.notifications.close(id, 2);
+        let message = self.notifications.close(id, CloseReason::Dismissed);
         self.send(message)
     }
 
+    /// Closes notifications whose deadline passed and returns the resulting changes.
     pub fn expire(&mut self, now: Instant) -> io::Result<Vec<Change>> {
-        let ids = self
+        let expired_ids = self
             .notifications
             .history()
             .iter()
-            .filter(|n| n.deadline.is_some_and(|d| d <= now))
-            .map(|n| n.id)
+            .filter(|notification| {
+                notification
+                    .deadline
+                    .is_some_and(|deadline| deadline <= now)
+            })
+            .map(|notification| notification.id)
             .collect::<Vec<_>>();
+
         let mut changes = vec![];
-        if !ids.is_empty() {
-            changes.push(Change::Notifications)
+
+        if !expired_ids.is_empty() {
+            changes.push(Change::Notifications);
         }
-        for id in ids {
-            let message = self.notifications.close(id, 1);
+
+        for id in expired_ids {
+            let message = self.notifications.close(id, CloseReason::Expired);
             self.send(message)?;
         }
+
         Ok(changes)
     }
 }

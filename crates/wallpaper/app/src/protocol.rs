@@ -1,3 +1,5 @@
+//! Wayland event handlers. Each updates `State` and the affected `Screen`.
+
 use crate::{State, screen::Screen};
 use wayland_client::{
     Connection, Dispatch, QueueHandle, delegate_noop,
@@ -8,38 +10,58 @@ use wayland_client::{
 };
 
 use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_layer_surface_v1};
+
+/// Highest wl_output version used (name and release events).
+const MAX_OUTPUT_VERSION: u32 = 4;
+
+/// Highest wl_compositor version used.
+const MAX_COMPOSITOR_VERSION: u32 = 4;
+
+/// wl_shm version used; later versions add nothing needed here.
+const SHM_VERSION: u32 = 1;
+
+/// Highest layer shell version used.
+const MAX_LAYER_SHELL_VERSION: u32 = 4;
+
 delegate_noop!(State: ignore wl_compositor::WlCompositor);
 delegate_noop!(State: ignore wl_shm::WlShm);
 delegate_noop!(State: ignore wl_surface::WlSurface);
 delegate_noop!(State: ignore wl_region::WlRegion);
 delegate_noop!(State: ignore wl_shm_pool::WlShmPool);
 delegate_noop!(State: ignore zwlr_layer_shell_v1::ZwlrLayerShellV1);
+
 impl Dispatch<wl_registry::WlRegistry, ()> for State {
     fn event(
-        s: &mut Self,
-        r: &wl_registry::WlRegistry,
-        e: wl_registry::Event,
+        state: &mut Self,
+        registry: &wl_registry::WlRegistry,
+        event: wl_registry::Event,
         _: &(),
         _: &Connection,
-        q: &QueueHandle<Self>,
+        queue: &QueueHandle<Self>,
     ) {
-        match e {
+        match event {
             wl_registry::Event::Global {
                 name,
                 interface,
                 version,
             } => match interface.as_str() {
                 "wl_output" => {
-                    let out = r.bind(name, version.min(4), q, name);
-                    s.screens.insert(name, Screen::new(out));
+                    let output = registry.bind(name, version.min(MAX_OUTPUT_VERSION), queue, name);
+                    state.screens.insert(name, Screen::new(output));
                 }
-                "wl_compositor" => s.compositor = Some(r.bind(name, version.min(4), q, ())),
-                "wl_shm" => s.shm = Some(r.bind(name, 1, q, ())),
-                "zwlr_layer_shell_v1" => s.shell = Some(r.bind(name, version.min(4), q, ())),
+                "wl_compositor" => {
+                    let version = version.min(MAX_COMPOSITOR_VERSION);
+                    state.compositor = Some(registry.bind(name, version, queue, ()));
+                }
+                "wl_shm" => state.shm = Some(registry.bind(name, SHM_VERSION, queue, ())),
+                "zwlr_layer_shell_v1" => {
+                    let version = version.min(MAX_LAYER_SHELL_VERSION);
+                    state.shell = Some(registry.bind(name, version, queue, ()));
+                }
                 _ => (),
             },
             wl_registry::Event::GlobalRemove { name } => {
-                s.screens.remove(&name);
+                state.screens.remove(&name);
             }
             _ => (),
         }
@@ -48,24 +70,25 @@ impl Dispatch<wl_registry::WlRegistry, ()> for State {
 
 impl Dispatch<wl_output::WlOutput, u32> for State {
     fn event(
-        s: &mut Self,
+        state: &mut Self,
         _: &wl_output::WlOutput,
-        e: wl_output::Event,
+        event: wl_output::Event,
         id: &u32,
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        let Some(o) = s.screens.get_mut(id) else {
+        let Some(screen) = state.screens.get_mut(id) else {
             return;
         };
-        match e {
-            wl_output::Event::Name { name } if o.name != name => {
-                o.name = name;
-                o.reset();
+
+        match event {
+            wl_output::Event::Name { name } if screen.name != name => {
+                screen.name = name;
+                screen.reset();
             }
-            wl_output::Event::Scale { factor } if factor > 0 && o.scale != factor => {
-                o.scale = factor;
-                o.reset();
+            wl_output::Event::Scale { factor } if factor > 0 && screen.scale != factor => {
+                screen.scale = factor;
+                screen.reset();
             }
             _ => (),
         }
@@ -74,30 +97,32 @@ impl Dispatch<wl_output::WlOutput, u32> for State {
 
 impl Dispatch<zwlr_layer_surface_v1::ZwlrLayerSurfaceV1, u32> for State {
     fn event(
-        s: &mut Self,
-        r: &zwlr_layer_surface_v1::ZwlrLayerSurfaceV1,
-        e: zwlr_layer_surface_v1::Event,
+        state: &mut Self,
+        role: &zwlr_layer_surface_v1::ZwlrLayerSurfaceV1,
+        event: zwlr_layer_surface_v1::Event,
         id: &u32,
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        let Some(o) = s.screens.get_mut(id) else {
+        let Some(screen) = state.screens.get_mut(id) else {
             return;
         };
-        match e {
+
+        match event {
             zwlr_layer_surface_v1::Event::Configure {
                 serial,
                 width,
                 height,
             } => {
-                r.ack_configure(serial);
-                if o.logical != (width, height) {
-                    o.logical = (width, height);
-                    o.reset();
+                role.ack_configure(serial);
+
+                if screen.logical != (width, height) {
+                    screen.logical = (width, height);
+                    screen.reset();
                 }
             }
             zwlr_layer_surface_v1::Event::Closed => {
-                s.screens.remove(id);
+                state.screens.remove(id);
             }
             _ => (),
         }
@@ -106,32 +131,33 @@ impl Dispatch<zwlr_layer_surface_v1::ZwlrLayerSurfaceV1, u32> for State {
 
 impl Dispatch<wl_buffer::WlBuffer, u32> for State {
     fn event(
-        s: &mut Self,
-        b: &wl_buffer::WlBuffer,
+        state: &mut Self,
+        buffer: &wl_buffer::WlBuffer,
         _: wl_buffer::Event,
         id: &u32,
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        if let Some(o) = s.screens.get_mut(id) {
-            o.release(b);
+        if let Some(screen) = state.screens.get_mut(id) {
+            screen.release(buffer);
         }
     }
 }
 
+/// Frame callbacks are keyed by output id and the generation that requested them.
 impl Dispatch<wl_callback::WlCallback, (u32, u64)> for State {
     fn event(
-        s: &mut Self,
+        state: &mut Self,
         _: &wl_callback::WlCallback,
         _: wl_callback::Event,
-        key: &(u32, u64),
+        (id, generation): &(u32, u64),
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        if let Some(o) = s.screens.get_mut(&key.0)
-            && o.generation == key.1
+        if let Some(screen) = state.screens.get_mut(id)
+            && screen.generation == *generation
         {
-            o.frame_ready = true;
+            screen.frame_ready = true;
         }
     }
 }

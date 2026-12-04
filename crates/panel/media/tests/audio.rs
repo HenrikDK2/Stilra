@@ -101,6 +101,7 @@ impl Script {
         self.0.read_exact(&mut payload).unwrap();
         assert_eq!(payload[..5], num(expected));
         assert_eq!(payload[5], b'L');
+
         (
             u32::from_be_bytes(payload[6..10].try_into().unwrap()),
             payload.split_off(10),
@@ -165,6 +166,7 @@ fn pulse_session() {
     assert_eq!(media.audio().default_sink().unwrap().index, 1);
     assert_eq!(media.audio().outputs.len(), 2);
     assert_eq!(media.audio().streams[0].label, "Browser");
+
     for (command, code, data) in [
         (
             AudioCommand::Volume(45000),
@@ -200,6 +202,7 @@ fn pulse_session() {
     assert!(media.fds().all(|i| !i.writable_interest));
 
     let start = Instant::now();
+
     for _ in 0..100 {
         pulse.send(66, u32::MAX, &[num(0x10), num(2)].concat());
         media.dispatch(fd);
@@ -207,6 +210,7 @@ fn pulse_session() {
         pulse.send(2, tag, &output(2, "hdmi", 17000, false));
         assert_eq!(media.dispatch(fd), [Change::Audio]);
     }
+
     eprintln!(
         "Pulse output change, scripted socket round trip: {:.2} us/event",
         start.elapsed().as_secs_f64() * 10_000.0

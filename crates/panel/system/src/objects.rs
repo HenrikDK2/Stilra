@@ -4,25 +4,31 @@ use std::collections::BTreeMap;
 pub(crate) const MANAGER: &str = "org.freedesktop.DBus.ObjectManager";
 pub(crate) const PROPS: &str = "org.freedesktop.DBus.Properties";
 
+/// Dictionary or array-of-entry entries with path or string keys.
 pub(crate) fn entries(value: Value) -> impl Iterator<Item = (String, Value)> {
     let values = match value {
         Value::Array(_, values) => values,
         _ => Vec::new(),
     };
+
     values.into_iter().filter_map(|entry| {
         let Value::Entry(key, value) = entry else {
             return None;
         };
+
         let (Value::Path(key) | Value::String(key)) = *key else {
             return None;
         };
+
         Some((key, *value))
     })
 }
 
+/// Object path to interface name to properties, as ObjectManager reports.
 #[derive(Default)]
 pub(crate) struct Objects(BTreeMap<String, BTreeMap<String, Properties>>);
 
+/// Property name to unwrapped value for one interface.
 #[derive(Default)]
 pub(crate) struct Properties(BTreeMap<String, Value>);
 
@@ -39,10 +45,12 @@ impl Objects {
 
     pub fn added(&mut self, path: String, interfaces: Value) {
         let object = self.0.entry(path).or_default();
+
         for (interface, values) in entries(interfaces) {
-            let mut props = Properties::default();
-            props.update(values);
-            object.insert(interface, props);
+            let mut properties = Properties::default();
+
+            properties.update(values);
+            object.insert(interface, properties);
         }
     }
 
@@ -59,6 +67,7 @@ impl Objects {
                     object.remove(&name);
                 }
             }
+
             if object.is_empty() {
                 self.0.remove(path);
             }
@@ -97,32 +106,33 @@ impl Properties {
 
     pub fn string(&self, key: &str) -> Option<&str> {
         match self.get(key)? {
-            Value::String(s) | Value::Path(s) => Some(s),
+            Value::String(text) | Value::Path(text) => Some(text),
             _ => None,
         }
     }
 
     pub fn flag(&self, key: &str) -> Option<bool> {
         match self.get(key)? {
-            Value::Bool(v) => Some(*v),
+            Value::Bool(flag) => Some(*flag),
             _ => None,
         }
     }
 
     pub fn number(&self, key: &str) -> Option<u32> {
         match self.get(key)? {
-            Value::U32(v) => Some(*v),
+            Value::U32(number) => Some(*number),
             _ => None,
         }
     }
 
     pub fn paths(&self, key: &str) -> impl Iterator<Item = &str> {
         let values = match self.get(key) {
-            Some(Value::Array(_, v)) => v.as_slice(),
+            Some(Value::Array(_, elements)) => elements.as_slice(),
             _ => &[],
         };
-        values.iter().filter_map(|v| match v {
-            Value::Path(s) => Some(s.as_str()),
+
+        values.iter().filter_map(|element| match element {
+            Value::Path(path) => Some(path.as_str()),
             _ => None,
         })
     }

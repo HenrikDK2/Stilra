@@ -28,6 +28,7 @@ fn dictionary(signature: &str, items: Vec<(Value, Value)>) -> Value {
     let Type::Array(entry) = Type::parse(signature).unwrap().remove(0) else {
         unreachable!()
     };
+
     Value::Array(
         *entry,
         items
@@ -144,7 +145,9 @@ pub fn respond(index: usize, msg: Message, backlight: &std::path::Path) -> Vec<M
     if msg.kind != Kind::Call {
         return vec![];
     }
+
     let mut signals = Vec::new();
+
     let body = match (index, msg.member.as_deref().unwrap()) {
         (0, "GetManagedObjects") => vec![network()],
         (1, "GetManagedObjects") => vec![bluetooth()],
@@ -227,6 +230,8 @@ pub fn respond(index: usize, msg: Message, backlight: &std::path::Path) -> Vec<M
         }
         call => panic!("unexpected call {call:?}"),
     };
+
     signals.push(msg.reply(body));
+
     signals
 }

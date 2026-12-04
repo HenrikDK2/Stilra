@@ -1,6 +1,7 @@
-use super::wire::Fields;
+use super::wire::{Fields, SAMPLE_SPEC_LEN, TAG_SAMPLE_SPEC, TAG_USEC, USEC_LEN};
 use std::io;
 
+/// Latest Pulse state. Empty and unavailable until all three initial queries answer.
 #[derive(Default, Debug)]
 pub struct Audio {
     pub outputs: Vec<Endpoint>,
@@ -10,6 +11,7 @@ pub struct Audio {
 }
 
 impl Audio {
+    /// The output whose name matches the server's default sink name.
     pub fn default_sink(&self) -> Option<&Endpoint> {
         self.outputs
             .iter()
@@ -17,6 +19,7 @@ impl Audio {
     }
 }
 
+/// One sink (output) or sink input (stream).
 #[derive(Debug)]
 pub struct Endpoint {
     pub index: u32,
@@ -27,53 +30,88 @@ pub struct Endpoint {
     pub volume: Vec<u32>,
 }
 
-pub(super) fn endpoints(fields: &mut Fields, streams: bool) -> io::Result<Vec<Endpoint>> {
+/// Decodes a sink list reply into endpoints.
+pub(super) fn sinks(fields: &mut Fields) -> io::Result<Vec<Endpoint>> {
     let mut list = vec![];
+
     while !fields.0.is_empty() {
-        let index = fields.num()?;
-        let name = fields.text()?.unwrap_or_default().to_owned();
-        let mut label = if streams {
-            fields.num()?;
-            fields.num()?;
-            fields.num()?;
-            name.clone()
-        } else {
-            fields.text()?.unwrap_or(&name).to_owned()
-        };
-        fields.fixed(b'a', 6)?;
-        fields.channels()?;
-        if !streams {
-            fields.num()?;
-        }
-        let volume = fields.volume()?;
-        let muted = if streams {
-            fields.fixed(b'U', 8)?;
-            fields.fixed(b'U', 8)?;
-            fields.text()?;
-            fields.text()?;
-            let muted = fields.boolean()?;
-            if let Some(app) = fields.app_name()? {
-                label = app
-            }
-            muted
-        } else {
-            let muted = fields.boolean()?;
-            fields.num()?;
-            fields.text()?;
-            fields.fixed(b'U', 8)?;
-            fields.text()?;
-            fields.num()?;
-            fields.app_name()?;
-            fields.fixed(b'U', 8)?;
-            muted
-        };
-        list.push(Endpoint {
-            index,
-            name,
-            label,
-            volume,
-            muted,
-        });
+        list.push(sink(fields)?);
     }
+
     Ok(list)
+}
+
+/// Decodes a sink input list reply into endpoints.
+pub(super) fn sink_inputs(fields: &mut Fields) -> io::Result<Vec<Endpoint>> {
+    let mut list = vec![];
+
+    while !fields.0.is_empty() {
+        list.push(sink_input(fields)?);
+    }
+
+    Ok(list)
+}
+
+fn sink(fields: &mut Fields) -> io::Result<Endpoint> {
+    let index = fields.num()?;
+    let name = fields.text()?.unwrap_or_default().to_owned();
+    let label = fields.text()?.unwrap_or(&name).to_owned();
+
+    fields.fixed(TAG_SAMPLE_SPEC, SAMPLE_SPEC_LEN)?;
+    fields.channels()?;
+    // Owner module index.
+    fields.num()?;
+    let volume = fields.volume()?;
+    let muted = fields.boolean()?;
+
+    // Monitor source index and name.
+    fields.num()?;
+    fields.text()?;
+    // Latency.
+    fields.fixed(TAG_USEC, USEC_LEN)?;
+    // Driver.
+    fields.text()?;
+    // Flags.
+    fields.num()?;
+    fields.app_name()?;
+    // Configured latency.
+    fields.fixed(TAG_USEC, USEC_LEN)?;
+
+    Ok(Endpoint {
+        index,
+        name,
+        label,
+        volume,
+        muted,
+    })
+}
+
+fn sink_input(fields: &mut Fields) -> io::Result<Endpoint> {
+    let index = fields.num()?;
+    let name = fields.text()?.unwrap_or_default().to_owned();
+
+    // Owner module, client and sink indices.
+    fields.num()?;
+    fields.num()?;
+    fields.num()?;
+    fields.fixed(TAG_SAMPLE_SPEC, SAMPLE_SPEC_LEN)?;
+    fields.channels()?;
+    let volume = fields.volume()?;
+
+    // Buffer and sink latencies.
+    fields.fixed(TAG_USEC, USEC_LEN)?;
+    fields.fixed(TAG_USEC, USEC_LEN)?;
+    // Resample method and driver.
+    fields.text()?;
+    fields.text()?;
+    let muted = fields.boolean()?;
+    let label = fields.app_name()?.unwrap_or_else(|| name.clone());
+
+    Ok(Endpoint {
+        index,
+        name,
+        label,
+        volume,
+        muted,
+    })
 }
