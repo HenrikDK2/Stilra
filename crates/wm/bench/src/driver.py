@@ -6,6 +6,7 @@ from collections import Counter
 from contextlib import contextmanager, ExitStack
 import json
 import os
+import re
 from pathlib import Path
 import select
 import signal
@@ -189,9 +190,8 @@ class Session:
 
     def process(self, args, **kw):
         kw.setdefault("stdout", self.log)
-        p = sp.Popen(
-            args, env=self.env, stderr=self.log, start_new_session=True, bufsize=0, **kw
-        )
+        kw.setdefault("stderr", self.log)
+        p = sp.Popen(args, env=self.env, start_new_session=True, bufsize=0, **kw)
         self.stack.callback(stop, p)
         return p
 
@@ -204,9 +204,10 @@ class Session:
             [
                 self.bench,
                 "surface",
-                "progress" if progress else ("animate" if animate else "still"),
+                "gated" if progress else ("animate" if animate else "still"),
             ],
             stdout=sp.PIPE,
+            stdin=sp.PIPE if progress else sp.DEVNULL,
         )
         receive(p, "enter")
         return p
@@ -352,19 +353,21 @@ def resources():
             starts.append(s.startup_ns)
             s.finish()
     with session() as s:
-        anchor = s.surface()
-        s.send("Super+Return")
-        receive(anchor, "leave")
-        stop(anchor)
-        children = list(descendants(s.wm.pid))
-        terminals = [
-            p
-            for p in children
-            if (Path("/proc") / str(p) / "comm").read_text().strip() == "foot"
-        ]
-        if len(terminals) != 1:
-            raise RuntimeError(f"expected one foot process, found {terminals}")
-        foot = terminals[0]
+        # No anchor or resize: wait for foot to receive its first presentation callback.
+        client = s.process(
+            ["env", "WAYLAND_DEBUG=client", "foot", "-o", "cursor.blink=no", "cat"],
+            stdout=sp.PIPE,
+            stderr=sp.STDOUT,
+        )
+        callback = None
+        while True:
+            msg = receive(client)
+            requested = re.search(r"\.frame\(new id wl_callback[#@](\d+)", msg)
+            if requested and callback is None:
+                callback = requested[1]
+            if callback and re.search(rf"wl_callback[#@]{callback}\.done", msg):
+                break
+        foot = client.pid
         groups = {
             "wm": [s.wm.pid],
             f"foot+child ({foot})": [foot, *descendants(foot)],
@@ -374,7 +377,12 @@ def resources():
         workers = s.workers()
         load = s.surface(True, progress=True)
         groups["bench clients"] += [p.pid for p in [load, *workers]]
-        active = window(groups, lambda: receive(load, "512 frames"))
+
+        def animate():
+            load.stdin.write(b"start\n")
+            receive(load, "512 frames", timeout=12)
+
+        active = window(groups, animate)
         s.finish()
         return dict(
             startup_ns=stats(starts),

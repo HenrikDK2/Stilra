@@ -21,6 +21,7 @@ struct Surface {
     started: bool,
     animate: bool,
     until_progress: Option<u32>,
+    gated: bool,
 }
 impl Surface {
     fn frame(&self, q: &QueueHandle<Self>) {
@@ -59,6 +60,14 @@ impl Dispatch<wl_callback::WlCallback, ()> for Surface {
         _: &Connection,
         q: &QueueHandle<Self>,
     ) {
+        if std::mem::take(&mut s.gated) {
+            let mut start = String::new();
+            if io::stdin().read_line(&mut start).is_err() || start.trim() != "start" {
+                return;
+            }
+            s.frame(q);
+            return;
+        }
         if let Some(left) = s.until_progress.as_mut() {
             *left -= 1;
             if *left == 0 {
@@ -148,8 +157,13 @@ pub(super) fn run() -> Result<()> {
         surface,
         buffer,
         started: false,
-        animate: matches!(env::args().nth(2).as_deref(), Some("animate" | "progress")),
-        until_progress: (env::args().nth(2).as_deref() == Some("progress")).then_some(512),
+        animate: matches!(
+            env::args().nth(2).as_deref(),
+            Some("animate" | "progress" | "gated")
+        ),
+        until_progress: matches!(env::args().nth(2).as_deref(), Some("progress" | "gated"))
+            .then_some(512),
+        gated: env::args().nth(2).as_deref() == Some("gated"),
     };
     loop {
         queue.blocking_dispatch(&mut state)?;
