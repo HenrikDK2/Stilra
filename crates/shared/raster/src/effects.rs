@@ -1,14 +1,27 @@
 use crate::{Canvas, Color, Mask, Path, Rect, path::Command};
 
+/// Number of box blur passes that together approximate one Gaussian blur.
+const BOX_PASSES: usize = 3;
+
+/// Largest box width averaged with the fixed-point reciprocal. Wider boxes
+/// fall back to integer division.
+const RECIPROCAL_MAX_WIDTH: u64 = 511;
+
+/// Fixed-point shift of `BoxFilter::reciprocal`.
+const RECIPROCAL_SHIFT: u32 = 32;
+
 /// Retained shadow for one panel surface. Placement and tint belong to the canvas.
 #[derive(Default)]
 pub struct Shadow {
     mask: Mask,
+    /// Outline the cached mask was built from.
     commands: Vec<Command>,
+    /// Blur sigma the cached mask was built with; `None` before the first build.
     sigma: Option<f32>,
 }
 
 impl Shadow {
+    /// Return the shadow mask, rebuilding it only when size, outline, or sigma changed.
     pub fn get(&mut self, width: usize, height: usize, outline: &Path, sigma: f32) -> &Mask {
         if self.mask.width != width
             || self.mask.height != height
@@ -20,7 +33,72 @@ impl Shadow {
             self.commands.clone_from(&outline.commands);
             self.sigma = Some(sigma);
         }
+
         &self.mask
+    }
+}
+
+/// One box blur pass: a rounded mean over `2 * radius + 1` samples.
+#[derive(Clone, Copy)]
+struct BoxFilter {
+    radius: usize,
+    /// Number of samples in the box.
+    width: u64,
+    /// `2^RECIPROCAL_SHIFT / width`, rounded up.
+    reciprocal: u64,
+}
+
+impl BoxFilter {
+    fn new(radius: usize) -> Self {
+        let width = (2 * radius + 1) as u64;
+
+        Self {
+            radius,
+            width,
+            reciprocal: (1u64 << RECIPROCAL_SHIFT).div_ceil(width),
+        }
+    }
+
+    /// Rounded mean of `sum` over the box width.
+    #[inline]
+    fn average(self, sum: u64) -> u8 {
+        let biased = sum + self.width / 2;
+
+        // For short boxes, rounding the reciprocal up cannot change the
+        // quotient: the product error stays below one remainder unit.
+        if self.width <= RECIPROCAL_MAX_WIDTH {
+            ((biased * self.reciprocal) >> RECIPROCAL_SHIFT) as u8
+        } else {
+            (biased / self.width) as u8
+        }
+    }
+}
+
+/// Radii of three odd box widths chosen so their combined variance matches a
+/// Gaussian of `sigma`. Earlier passes use the smaller radius.
+fn box_radii(sigma: f32) -> [usize; BOX_PASSES] {
+    let ideal_width = (4. * sigma * sigma + 1.).sqrt();
+    let lower_radius = ((ideal_width as usize).saturating_sub(1) / 2).min(i32::MAX as usize / 4);
+    let lower_width = (2 * lower_radius + 1) as f32;
+    let variance_term = 3. * (lower_width + 2.).powi(2) - 3. - 12. * sigma * sigma;
+    let lower_passes = (variance_term / (4. * lower_width + 4.)).round() as usize;
+
+    std::array::from_fn(|pass| lower_radius + usize::from(pass >= lower_passes))
+}
+
+/// Add each sample of `row` to the matching column sum.
+#[inline]
+fn add_row(sums: &mut [u64], row: &[u8]) {
+    for (sum, &value) in sums.iter_mut().zip(row) {
+        *sum += value as u64;
+    }
+}
+
+/// Subtract each sample of `row` from the matching column sum.
+#[inline]
+fn subtract_row(sums: &mut [u64], row: &[u8]) {
+    for (sum, &value) in sums.iter_mut().zip(row) {
+        *sum -= value as u64;
     }
 }
 
@@ -38,119 +116,185 @@ impl Mask {
         if self.width == 0 || self.height == 0 || sigma <= 0. {
             return;
         }
+
         self.temp.resize(self.pixels.len(), 0);
         self.sums.resize(self.width, 0u64);
-        // Three odd box widths chosen to match Gaussian variance.
-        let ideal = (4. * sigma * sigma + 1.).sqrt();
-        let lower = ((ideal as usize).saturating_sub(1) / 2).min(i32::MAX as usize / 4);
-        let width = (2 * lower + 1) as f32;
-        let small = ((3. * (width + 2.).powi(2) - 3. - 12. * sigma * sigma) / (4. * width + 4.))
-            .round() as usize;
-        for pass in 0..3 {
-            let r = lower + usize::from(pass >= small);
-            if r == 0 {
+
+        for radius in box_radii(sigma) {
+            if radius == 0 {
                 continue;
             }
-            let n = (2 * r + 1) as u64;
-            // For short boxes, rounding the reciprocal up cannot change the
-            // quotient: the product error stays below one remainder unit.
-            let reciprocal = (1u64 << 32).div_ceil(n);
-            let average = |sum: u64| {
-                let biased = sum + n / 2;
-                if n <= 511 {
-                    ((biased * reciprocal) >> 32) as u8
-                } else {
-                    (biased / n) as u8
+
+            let filter = BoxFilter::new(radius);
+            self.box_blur_rows(filter);
+            self.box_blur_columns(filter);
+        }
+    }
+
+    /// Horizontal pass from `pixels` into `temp`. Samples outside the row count as zero.
+    fn box_blur_rows(&mut self, filter: BoxFilter) {
+        let width = self.width;
+        let radius = filter.radius;
+
+        for y in 0..self.height {
+            let start = y * width;
+            let row = &self.pixels[start..start + width];
+
+            // Identical source rows blur to identical output rows.
+            if y > 0 && row == &self.pixels[start - width..start] {
+                self.temp.copy_within(start - width..start, start);
+                continue;
+            }
+
+            // Sliding sum over samples x - radius ..= x + radius.
+            let blurred = &mut self.temp[start..start + width];
+            let mut sum: u64 = row.iter().take(radius).map(|&value| value as u64).sum();
+
+            for (x, output) in blurred.iter_mut().enumerate() {
+                if let Some(&entering) = row.get(x + radius) {
+                    sum += entering as u64;
                 }
-            };
-            for y in 0..self.height {
-                let start = y * self.width;
-                let row = &self.pixels[start..start + self.width];
-                if y > 0 && row == &self.pixels[start - self.width..start] {
-                    self.temp.copy_within(start - self.width..start, start);
+
+                *output = filter.average(sum);
+
+                if x >= radius {
+                    sum -= row[x - radius] as u64;
+                }
+            }
+        }
+    }
+
+    /// Vertical pass from `temp` back into `pixels`, keeping one running sum
+    /// per column in `sums`. Rows outside the mask count as zero.
+    fn box_blur_columns(&mut self, filter: BoxFilter) {
+        let width = self.width;
+        let height = self.height;
+        let radius = filter.radius;
+
+        // Prime the sums with the rows below the first output row.
+        self.sums.fill(0);
+
+        for row in self.temp.chunks_exact(width).take(radius) {
+            add_row(&mut self.sums, row);
+        }
+
+        for y in 0..height {
+            let start = y * width;
+
+            // When the entering and leaving rows match, the sums and therefore
+            // the output row stay the same as the previous row.
+            if y > radius && y + radius < height {
+                let entering = (y + radius) * width;
+                let leaving = (y - radius - 1) * width;
+
+                if self.temp[entering..entering + width] == self.temp[leaving..leaving + width] {
+                    self.pixels.copy_within(start - width..start, start);
                     continue;
                 }
-                let dst = &mut self.temp[start..start + self.width];
-                let mut sum: u64 = row.iter().take(r).map(|&v| v as u64).sum();
-                for (x, p) in dst.iter_mut().enumerate() {
-                    if let Some(&v) = row.get(x + r) {
-                        sum += v as u64;
-                    }
-                    *p = average(sum);
-                    if x >= r {
-                        sum -= row[x - r] as u64;
-                    }
-                }
             }
-            self.sums.fill(0);
-            for row in self.temp.chunks_exact(self.width).take(r) {
-                for (s, &v) in self.sums.iter_mut().zip(row) {
-                    *s += v as u64;
-                }
+
+            if y > radius {
+                let leaving = (y - radius - 1) * width;
+                subtract_row(&mut self.sums, &self.temp[leaving..]);
             }
-            for y in 0..self.height {
-                let start = y * self.width;
-                if y > r && y + r < self.height {
-                    let entering = (y + r) * self.width;
-                    let leaving = (y - r - 1) * self.width;
-                    if self.temp[entering..entering + self.width]
-                        == self.temp[leaving..leaving + self.width]
-                    {
-                        self.pixels.copy_within(start - self.width..start, start);
-                        continue;
-                    }
-                }
-                if y > r {
-                    let leaving = (y - r - 1) * self.width;
-                    for (s, &v) in self.sums.iter_mut().zip(&self.temp[leaving..]) {
-                        *s -= v as u64;
-                    }
-                }
-                if y + r < self.height {
-                    let start = (y + r) * self.width;
-                    for (s, &v) in self.sums.iter_mut().zip(&self.temp[start..]) {
-                        *s += v as u64;
-                    }
-                }
-                let start = y * self.width;
-                for (p, &s) in self.pixels[start..].iter_mut().zip(&self.sums) {
-                    *p = average(s);
-                }
+
+            if y + radius < height {
+                let entering = (y + radius) * width;
+                add_row(&mut self.sums, &self.temp[entering..]);
+            }
+
+            for (output, &sum) in self.pixels[start..].iter_mut().zip(&self.sums) {
+                *output = filter.average(sum);
             }
         }
     }
 }
 
+/// Source samples for one destination pixel along one axis.
+struct AxisSample {
+    /// Source index at or before the sample position.
+    near: usize,
+    /// Next source index, clamped to the last sample.
+    far: usize,
+    /// Weight of `far`, from 0 to 1.
+    far_weight: f64,
+}
+
+/// Map destination `position` inside the span `start..start + length` to the
+/// source axis of `source_length` samples, aligning pixel centers.
+#[inline]
+fn sample_axis(position: i32, start: i32, length: u32, source_length: usize) -> AxisSample {
+    let source_position =
+        (((position as f64 - start as f64 + 0.5) * source_length as f64 / length as f64) - 0.5)
+            .clamp(0., source_length as f64 - 1.);
+    let near = source_position as usize;
+
+    AxisSample {
+        near,
+        far: (near + 1).min(source_length - 1),
+        far_weight: source_position.fract(),
+    }
+}
+
+/// Four premultiplied source colors around one sample position.
+struct Neighborhood {
+    top_left: u32,
+    top_right: u32,
+    bottom_left: u32,
+    bottom_right: u32,
+}
+
+/// Interpolate each 8-bit channel of the neighborhood and round.
+#[inline]
+fn bilinear(colors: &Neighborhood, x_weight: f64, y_weight: f64) -> u32 {
+    let mut pixel = 0;
+
+    for shift in [0, 8, 16, 24] {
+        let channel = |color: u32| ((color >> shift) & 255u32) as f64;
+        let top_left = channel(colors.top_left);
+        let bottom_left = channel(colors.bottom_left);
+
+        let top = top_left + (channel(colors.top_right) - top_left) * x_weight;
+        let bottom = bottom_left + (channel(colors.bottom_right) - bottom_left) * x_weight;
+        pixel |= ((top + (bottom - top) * y_weight).round() as u32) << shift;
+    }
+
+    pixel
+}
+
 impl Canvas<'_> {
     /// Bilinear source-over from tightly packed straight ARGB (shared-image).
-    #[expect(
-        clippy::many_single_char_names,
-        reason = "quality backlog: rename local bindings"
-    )]
-    pub fn blit(&mut self, src: &[u32], w: usize, h: usize, dst: Rect) {
-        if w == 0 || h == 0 {
+    pub fn blit(
+        &mut self,
+        source: &[u32],
+        source_width: usize,
+        source_height: usize,
+        destination: Rect,
+    ) {
+        if source_width == 0 || source_height == 0 {
             return;
         }
-        assert!(src.len() / w >= h);
-        let clip = self.clip.intersect(dst);
-        let axis = |p: i32, start: i32, len: u32, source: usize| {
-            let f = (((p as f64 - start as f64 + 0.5) * source as f64 / len as f64) - 0.5)
-                .clamp(0., source as f64 - 1.);
-            (f as usize, (f as usize + 1).min(source - 1), f.fract())
-        };
+
+        assert!(source.len() / source_width >= source_height);
+        let clip = self.clip.intersect(destination);
+
+        // Straight ARGB to the canvas's premultiplied color.
+        let premultiplied =
+            |x: usize, y: usize| Color::from_rgba(source[y * source_width + x].rotate_left(8)).0;
+
         for y in clip.y..clip.y + clip.height as i32 {
-            let (y0, y1, fy) = axis(y, dst.y, dst.height, h);
+            let row = sample_axis(y, destination.y, destination.height, source_height);
+
             for x in clip.x..clip.x + clip.width as i32 {
-                let (x0, x1, fx) = axis(x, dst.x, dst.width, w);
-                let samples = [(x0, y0), (x1, y0), (x0, y1), (x1, y1)]
-                    .map(|(x, y)| Color::from_rgba(src[y * w + x].rotate_left(8)).0);
-                let mut pixel = 0;
-                for shift in [0, 8, 16, 24] {
-                    let [a, b, c, d] = samples.map(|v| ((v >> shift) & 255u32) as f64);
-                    let top = a + (b - a) * fx;
-                    let bottom = c + (d - c) * fx;
-                    pixel |= ((top + (bottom - top) * fy).round() as u32) << shift;
-                }
+                let column = sample_axis(x, destination.x, destination.width, source_width);
+                let colors = Neighborhood {
+                    top_left: premultiplied(column.near, row.near),
+                    top_right: premultiplied(column.far, row.near),
+                    bottom_left: premultiplied(column.near, row.far),
+                    bottom_right: premultiplied(column.far, row.far),
+                };
+
+                let pixel = bilinear(&colors, column.far_weight, row.far_weight);
                 Color(pixel).over(&mut self.pixels[y as usize * self.stride + x as usize], 255);
             }
         }

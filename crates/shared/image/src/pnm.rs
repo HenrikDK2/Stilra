@@ -1,88 +1,170 @@
+//! Netpbm decoder for ASCII and binary graymaps and pixmaps (P2, P3, P5, P6).
+
 use crate::{Error, Image, dimensions};
 
+/// Largest sample maximum the format allows.
+const MAX_SAMPLE_LIMIT: usize = 65535;
+/// Binary samples above this maximum take two big-endian bytes.
+const ONE_BYTE_MAX: usize = 255;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Encoding {
+    /// Whitespace-separated decimal samples.
+    Ascii,
+    /// Raw samples after one whitespace byte.
+    Binary,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Color {
+    Gray,
+    Rgb,
+}
+
+impl Color {
+    fn channels(self) -> usize {
+        match self {
+            Self::Gray => 1,
+            Self::Rgb => 3,
+        }
+    }
+}
+
+/// Splits off the next whitespace-delimited token, skipping `#` comments.
 fn token<'a>(input: &mut &'a [u8]) -> Result<&'a [u8], Error> {
     loop {
         *input = input.trim_ascii_start();
+
         if input.first() != Some(&b'#') {
             break;
         }
-        let n = input
+
+        let comment_len = input
             .iter()
-            .position(|&b| b == b'\n' || b == b'\r')
+            .position(|&byte| byte == b'\n' || byte == b'\r')
             .ok_or("unterminated comment")?;
-        *input = &input[n..];
+        *input = &input[comment_len..];
     }
-    let n = input
+
+    let len = input
         .iter()
-        .position(|b| b.is_ascii_whitespace() || *b == b'#')
+        .position(|byte| byte.is_ascii_whitespace() || *byte == b'#')
         .unwrap_or(input.len());
-    if n == 0 {
+    if len == 0 {
         return Err("missing PNM token");
     }
-    let (v, rest) = input.split_at(n);
+
+    let (token, rest) = input.split_at(len);
     *input = rest;
-    Ok(v)
+
+    Ok(token)
 }
 
 fn number(input: &mut &[u8]) -> Result<usize, Error> {
     std::str::from_utf8(token(input)?)
         .ok()
-        .and_then(|s| s.parse().ok())
+        .and_then(|text| text.parse().ok())
         .ok_or("invalid PNM number")
 }
 
-pub fn decode(mut input: &[u8]) -> Result<Image, Error> {
-    let (gray, binary) = match token(&mut input)? {
-        b"P2" => (true, false),
-        b"P3" => (false, false),
-        b"P5" => (true, true),
-        b"P6" => (false, true),
-        _ => return Err("unsupported image format"),
-    };
-    let width = number(&mut input)?;
-    let height = number(&mut input)?;
-    let n = dimensions(width, height)?;
-    let max = number(&mut input)?;
-    if !(1..=65535).contains(&max) {
-        return Err("invalid PNM maximum");
-    }
-    if binary {
-        if !input.first().is_some_and(u8::is_ascii_whitespace) {
-            return Err("missing PNM separator");
-        }
-        input = if input.starts_with(b"\r\n") {
-            &input[2..]
-        } else {
-            &input[1..]
+/// Reader for the raster samples after the header.
+struct Samples<'a> {
+    input: &'a [u8],
+    encoding: Encoding,
+    /// Sample value that maps to 255.
+    max: usize,
+}
+
+impl Samples<'_> {
+    /// Reads the next sample, scaled to 0..=255 with rounding.
+    #[inline]
+    fn read(&mut self) -> Result<u32, Error> {
+        let value = match self.encoding {
+            Encoding::Ascii => number(&mut self.input)?,
+            Encoding::Binary if self.max > ONE_BYTE_MAX => {
+                let value = u16::from_be_bytes([self.input[0], self.input[1]]);
+                self.input = &self.input[2..];
+                usize::from(value)
+            }
+            Encoding::Binary => {
+                let value = self.input[0];
+                self.input = &self.input[1..];
+                usize::from(value)
+            }
         };
-        let bytes = n * (if gray { 1 } else { 3 }) * (if max > 255 { 2 } else { 1 });
-        if input.len() < bytes {
-            return Err("short PNM raster");
-        }
-    }
-    let mut sample = || {
-        let value = if !binary {
-            number(&mut input)?
-        } else if max > 255 {
-            let v = u16::from_be_bytes([input[0], input[1]]);
-            input = &input[2..];
-            usize::from(v)
-        } else {
-            let v = input[0];
-            input = &input[1..];
-            usize::from(v)
-        };
-        if value > max {
+
+        if value > self.max {
             return Err("PNM sample exceeds maximum");
         }
-        Ok(((value * 255 + max / 2) / max) as u32)
-    };
-    let mut pixels = Vec::new();
-    for _ in 0..n {
-        let r = sample()?;
-        let (g, b) = if gray { (r, r) } else { (sample()?, sample()?) };
-        pixels.push(0xff000000 | (r << 16) | (g << 8) | b);
+
+        Ok(((value * 255 + self.max / 2) / self.max) as u32)
     }
+}
+
+/// Skips the single separator byte (or CRLF) before a binary raster and
+/// checks that the raster is complete.
+fn binary_raster(input: &[u8], sample_count: usize, max: usize) -> Result<&[u8], Error> {
+    if !input.first().is_some_and(u8::is_ascii_whitespace) {
+        return Err("missing PNM separator");
+    }
+
+    let raster = if input.starts_with(b"\r\n") {
+        &input[2..]
+    } else {
+        &input[1..]
+    };
+
+    let bytes_per_sample = if max > ONE_BYTE_MAX { 2 } else { 1 };
+
+    if raster.len() < sample_count * bytes_per_sample {
+        return Err("short PNM raster");
+    }
+
+    Ok(raster)
+}
+
+/// Decodes a complete PNM file.
+pub fn decode(mut input: &[u8]) -> Result<Image, Error> {
+    let (color, encoding) = match token(&mut input)? {
+        b"P2" => (Color::Gray, Encoding::Ascii),
+        b"P3" => (Color::Rgb, Encoding::Ascii),
+        b"P5" => (Color::Gray, Encoding::Binary),
+        b"P6" => (Color::Rgb, Encoding::Binary),
+        _ => return Err("unsupported image format"),
+    };
+
+    let width = number(&mut input)?;
+    let height = number(&mut input)?;
+    let pixel_count = dimensions(width, height)?;
+    let max = number(&mut input)?;
+
+    if !(1..=MAX_SAMPLE_LIMIT).contains(&max) {
+        return Err("invalid PNM maximum");
+    }
+
+    if encoding == Encoding::Binary {
+        input = binary_raster(input, pixel_count * color.channels(), max)?;
+    }
+
+    let mut samples = Samples {
+        input,
+        encoding,
+        max,
+    };
+
+    let mut pixels = Vec::new();
+
+    for _ in 0..pixel_count {
+        let red = samples.read()?;
+
+        let (green, blue) = match color {
+            Color::Gray => (red, red),
+            Color::Rgb => (samples.read()?, samples.read()?),
+        };
+
+        pixels.push(0xff00_0000 | (red << 16) | (green << 8) | blue);
+    }
+
     Ok(Image {
         width,
         height,

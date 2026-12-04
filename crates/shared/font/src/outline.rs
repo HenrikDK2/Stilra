@@ -1,26 +1,82 @@
-use crate::{Font, Read, variation::fixed};
+mod composite;
+
+use crate::{Font, Read};
+
+/// Deepest composite nesting followed before a glyph is rejected.
+const MAX_COMPONENT_DEPTH: u8 = 20;
+
+/// Byte offset of `indexToLocFormat` in the `head` table.
+const HEAD_INDEX_TO_LOC_FORMAT: usize = 50;
+
+// Simple glyph flags.
+const ON_CURVE: u8 = 0x01;
+const X_SHORT: u8 = 0x02;
+const Y_SHORT: u8 = 0x04;
+const REPEAT: u8 = 0x08;
+const X_SAME_OR_POSITIVE: u8 = 0x10;
+const Y_SAME_OR_POSITIVE: u8 = 0x20;
+
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Point {
     pub x: f32,
     pub y: f32,
+    /// On-curve point; off-curve points are quadratic control points.
     pub on: bool,
 }
 
+/// Glyph points in font units with the index of each contour's last point.
+///
+/// `ends` is strictly increasing and every end indexes into `points`.
 #[derive(Default)]
 pub(crate) struct Outline {
     pub points: Vec<Point>,
     pub ends: Vec<usize>,
 }
 
+/// One coordinate axis of a point.
+#[derive(Clone, Copy)]
+pub(crate) enum Axis {
+    X,
+    Y,
+}
+
+impl Axis {
+    #[inline]
+    pub(crate) fn coordinate(self, point: &Point) -> f32 {
+        match self {
+            Self::X => point.x,
+            Self::Y => point.y,
+        }
+    }
+
+    #[inline]
+    pub(crate) fn coordinate_mut(self, point: &mut Point) -> &mut f32 {
+        match self {
+            Self::X => &mut point.x,
+            Self::Y => &mut point.y,
+        }
+    }
+
+    #[inline]
+    fn short_flag(self) -> u8 {
+        match self {
+            Self::X => X_SHORT,
+            Self::Y => Y_SHORT,
+        }
+    }
+
+    #[inline]
+    fn same_or_positive_flag(self) -> u8 {
+        match self {
+            Self::X => X_SAME_OR_POSITIVE,
+            Self::Y => Y_SAME_OR_POSITIVE,
+        }
+    }
+}
+
 impl Font {
-    #[expect(
-        clippy::too_many_lines,
-        reason = "quality backlog: extract named steps"
-    )]
-    #[expect(
-        clippy::cognitive_complexity,
-        reason = "quality backlog: simplify branches"
-    )]
+    /// Outline of a glyph at the given variation coordinates, with composites
+    /// resolved. `budget` limits the total glyph records visited.
     pub(crate) fn outline(
         &self,
         id: u16,
@@ -28,164 +84,139 @@ impl Font {
         depth: u8,
         budget: &mut usize,
     ) -> Option<Outline> {
-        if depth > 20 || *budget == 0 || id >= self.count {
+        if depth > MAX_COMPONENT_DEPTH || *budget == 0 || id >= self.count {
             return None;
         }
+
         *budget -= 1;
-        let loca = self.table(b"loca")?;
-        let long = self.table(b"head")?.i16(50)? != 0;
-        let offset = |i: usize| {
-            if long {
-                loca.u32(i * 4).map(|value| value as usize)
-            } else {
-                loca.u16(i * 2).map(|value| value as usize * 2)
-            }
-        };
-        let data = self
-            .table(b"glyf")?
-            .get(offset(id as usize)?..offset(id as usize + 1)?)?;
+
+        let data = self.glyph_data(id)?;
+
         if data.is_empty() {
             return Some(Outline::default());
         }
+
         let contours = data.i16(0)?;
+
         if contours >= 0 {
             let mut shape = simple(data, contours as usize)?;
             self.vary(id, coords, &mut shape.points, &shape.ends)?;
             return Some(shape);
         }
-        let mut at = 10;
-        let mut parts = Vec::new();
-        let mut shifts = Vec::new();
-        loop {
-            let flags = data.u16(at)?;
-            let child = data.u16(at + 2)?;
-            at += 4;
-            let offset_args = flags & 2 != 0;
-            let arguments = if flags & 1 != 0 {
-                at += 4;
-                (data.u16(at - 4)?, data.u16(at - 2)?)
+
+        self.composite(id, data, coords, depth, budget)
+    }
+
+    /// The `glyf` record of a glyph, located through `loca`.
+    fn glyph_data(&self, id: u16) -> Option<&[u8]> {
+        let loca = self.table(b"loca")?;
+        let long = self.table(b"head")?.i16(HEAD_INDEX_TO_LOC_FORMAT)? != 0;
+        let offset = |index: usize| {
+            if long {
+                loca.u32(index * 4).map(|value| value as usize)
             } else {
-                at += 2;
-                (*data.get(at - 2)? as u16, *data.get(at - 1)? as u16)
-            };
-            let signed = |value: u16| {
-                if flags & 1 != 0 {
-                    value as i16 as f32
-                } else {
-                    value as i8 as f32
-                }
-            };
-            let (mut xx, mut xy_scale, mut yx_scale, mut yy) = (1., 0., 0., 1.);
-            if flags & 8 != 0 {
-                xx = fixed(data, at)?;
-                yy = xx;
-                at += 2
-            } else if flags & 64 != 0 {
-                xx = fixed(data, at)?;
-                yy = fixed(data, at + 2)?;
-                at += 4
-            } else if flags & 128 != 0 {
-                xx = fixed(data, at)?;
-                xy_scale = fixed(data, at + 2)?;
-                yx_scale = fixed(data, at + 4)?;
-                yy = fixed(data, at + 6)?;
-                at += 8
+                loca.u16(index * 2).map(|value| value as usize * 2)
             }
-            let (mut x, mut y) = if offset_args {
-                (signed(arguments.0), signed(arguments.1))
-            } else {
-                (0., 0.)
-            };
-            if flags & 0x800 != 0 {
-                (x, y) = (xx * x + yx_scale * y, xy_scale * x + yy * y)
-            }
-            shifts.push(Point { x, y, on: true });
-            parts.push((
-                child,
-                xx,
-                xy_scale,
-                yx_scale,
-                yy,
-                (!offset_args).then_some(arguments),
-            ));
-            if flags & 32 == 0 {
-                break;
-            }
-        }
-        // Composite tuples vary component translations before child outlines are joined.
-        self.vary(id, coords, &mut shifts, &[])?;
-        let mut out = Outline::default();
-        for ((child, xx, xy_scale, yx_scale, yy, anchor), shift) in parts.into_iter().zip(shifts) {
-            let sub = self.outline(child, coords, depth + 1, budget)?;
-            let (mut dx, mut dy) = (shift.x, shift.y);
-            if let Some((parent, child)) = anchor {
-                let point = out.points.get(parent as usize)?;
-                let anchor_point = sub.points.get(child as usize)?;
-                dx += point.x - (xx * anchor_point.x + yx_scale * anchor_point.y);
-                dy += point.y - (xy_scale * anchor_point.x + yy * anchor_point.y);
-            }
-            let base = out.points.len();
-            if base + sub.points.len() > 131072 {
-                return None;
-            }
-            out.ends.extend(sub.ends.iter().map(|end| base + end));
-            out.points.extend(sub.points.iter().map(|point| Point {
-                x: xx * point.x + yx_scale * point.y + dx,
-                y: xy_scale * point.x + yy * point.y + dy,
-                on: point.on,
-            }));
-        }
-        Some(out)
+        };
+
+        let start = offset(id as usize)?;
+        let end = offset(id as usize + 1)?;
+
+        self.table(b"glyf")?.get(start..end)
     }
 }
 
+/// Parse a simple glyph with `contours` contours.
 fn simple(data: &[u8], contours: usize) -> Option<Outline> {
     let ends = (0..contours)
-        .map(|i| Some(data.u16(10 + i * 2)? as usize))
+        .map(|index| Some(data.u16(10 + index * 2)? as usize))
         .collect::<Option<Vec<_>>>()?;
-    if ends.windows(2).any(|point| point[0] >= point[1]) {
+
+    if ends.windows(2).any(|pair| pair[0] >= pair[1]) {
         return None;
     }
-    let count = ends.last().map_or(0, |value| value + 1);
-    let mut at = 12 + contours * 2 + data.u16(10 + contours * 2)? as usize;
+
+    // Flags follow the end points and the instruction bytes.
+    let count = ends.last().map_or(0, |last| last + 1);
+    let instruction_length = data.u16(10 + contours * 2)? as usize;
+    let mut at = 12 + contours * 2 + instruction_length;
+    let flags = read_flags(data, &mut at, count)?;
+
+    let mut points = vec![Point::default(); count];
+
+    for axis in [Axis::X, Axis::Y] {
+        read_coordinates(data, &mut at, &flags, &mut points, axis)?;
+    }
+
+    Some(Outline { points, ends })
+}
+
+/// Expand `count` run-length encoded point flags.
+fn read_flags(data: &[u8], at: &mut usize, count: usize) -> Option<Vec<u8>> {
     let mut flags = Vec::with_capacity(count);
+
     while flags.len() < count {
-        let flag = *data.get(at)?;
-        at += 1;
-        let repeat = if flag & 8 != 0 {
-            at += 1;
-            *data.get(at - 1)? as usize
+        let flag = *data.get(*at)?;
+        *at += 1;
+
+        let repeat = if flag & REPEAT != 0 {
+            *at += 1;
+            *data.get(*at - 1)? as usize
         } else {
             0
         };
+
         if flags.len() + repeat + 1 > count {
             return None;
         }
+
         flags.extend(std::iter::repeat_n(flag, repeat + 1));
     }
-    let mut points = vec![Point::default(); count];
-    for axis in 0..2 {
-        let mut value = 0i32;
-        for (&flag, point) in flags.iter().zip(&mut points) {
-            let same = flag & (16 << axis) != 0;
-            let step = if flag & (2 << axis) != 0 {
-                let magnitude = *data.get(at)? as i32;
-                at += 1;
-                if same { magnitude } else { -magnitude }
-            } else if same {
-                0
-            } else {
-                at += 2;
-                data.i16(at - 2)? as i32
-            };
-            value = value.checked_add(step)?;
-            if axis == 0 {
-                point.x = value as f32
-            } else {
-                point.y = value as f32
-            }
-            point.on = flag & 1 != 0;
-        }
+
+    Some(flags)
+}
+
+/// Decode one axis of delta-encoded coordinates into `points`.
+fn read_coordinates(
+    data: &[u8],
+    at: &mut usize,
+    flags: &[u8],
+    points: &mut [Point],
+    axis: Axis,
+) -> Option<()> {
+    let mut value = 0i32;
+
+    for (&flag, point) in flags.iter().zip(points) {
+        let step = read_coordinate_step(data, at, flag, axis)?;
+        value = value.checked_add(step)?;
+        *axis.coordinate_mut(point) = value as f32;
+        point.on = flag & ON_CURVE != 0;
     }
-    Some(Outline { points, ends })
+
+    Some(())
+}
+
+/// One coordinate delta: a signed byte, zero for a repeated value, or a word.
+#[inline]
+fn read_coordinate_step(data: &[u8], at: &mut usize, flag: u8, axis: Axis) -> Option<i32> {
+    let same_or_positive = flag & axis.same_or_positive_flag() != 0;
+
+    if flag & axis.short_flag() != 0 {
+        let magnitude = *data.get(*at)? as i32;
+        *at += 1;
+        return Some(if same_or_positive {
+            magnitude
+        } else {
+            -magnitude
+        });
+    }
+
+    if same_or_positive {
+        return Some(0);
+    }
+
+    let delta = data.i16(*at)? as i32;
+    *at += 2;
+
+    Some(delta)
 }

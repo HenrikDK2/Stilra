@@ -1,256 +1,322 @@
+//! Streaming zlib decoder (RFC 1950 framing around RFC 1951 deflate).
+
+mod huffman;
+
 use crate::Error;
+use huffman::{Bits, END_OF_BLOCK, Trees};
 
-struct Bits<'a> {
-    bytes: &'a [u8],
-    pending: u32,
-    count: u8,
+/// Two header bytes, at least one block-header byte, and the Adler-32 trailer.
+const MIN_ZLIB_LEN: usize = 6;
+const ZLIB_HEADER_LEN: usize = 2;
+const ADLER_LEN: usize = 4;
+
+/// Compression method value for deflate in the low nibble of the first header byte.
+const DEFLATE_METHOD: u8 = 8;
+/// Largest window size field: 2^(7 + 8) = 32 KiB.
+const MAX_WINDOW_FIELD: u8 = 7;
+/// Header flag for a preset dictionary, which PNG forbids.
+const PRESET_DICTIONARY: u8 = 0x20;
+
+/// Deflate block types.
+const STORED_BLOCK: u32 = 0;
+const FIXED_BLOCK: u32 = 1;
+const DYNAMIC_BLOCK: u32 = 2;
+
+/// Output kept beyond the history window before it is handed to the sink.
+/// Covers one maximal stored block.
+const FLUSH_SLACK: usize = 65536;
+const MAX_MATCH_LEN: usize = 258;
+
+/// First literal/length symbol that encodes a match length.
+const FIRST_LENGTH_SYMBOL: u16 = 257;
+const LAST_LENGTH_SYMBOL: u16 = 285;
+/// Length code without extra bits that encodes the maximum match length.
+const MAX_LENGTH_CODE: u32 = 28;
+/// Distance codes 30 and 31 are reserved.
+const DISTANCE_CODES: u32 = 30;
+
+const ADLER_MODULUS: u32 = 65521;
+/// Most bytes summed before the Adler-32 sums can overflow `u32`.
+const ADLER_CHUNK: usize = 5552;
+
+/// Running Adler-32 checksum.
+struct Adler32 {
+    sum: u32,
+    sum_of_sums: u32,
 }
 
-impl Bits<'_> {
-    fn read(&mut self, n: u8) -> Result<u32, Error> {
-        while self.count < n {
-            let (byte, rest) = self.bytes.split_first().ok_or("truncated deflate")?;
-            self.pending |= u32::from(*byte) << self.count;
-            self.count += 8;
-            self.bytes = rest;
+impl Adler32 {
+    fn new() -> Self {
+        Self {
+            sum: 1,
+            sum_of_sums: 0,
         }
-        let value = self.pending & ((1 << n) - 1);
-        self.pending >>= n;
-        self.count -= n;
-        Ok(value)
     }
-}
 
-struct Tree {
-    counts: [u16; 16],
-    symbols: Vec<u16>,
-}
-
-impl Tree {
-    fn new(lengths: &[u8], allow_single: bool) -> Result<Self, Error> {
-        let mut counts = [0; 16];
-        for &n in lengths.iter().filter(|&&n| n != 0) {
-            counts[n as usize] += 1;
-        }
-        let mut left = 1i32;
-        for &count in &counts[1..] {
-            left = left * 2 - i32::from(count);
-            if left < 0 {
-                return Err("oversubscribed deflate tree");
+    fn update(&mut self, bytes: &[u8]) {
+        for chunk in bytes.chunks(ADLER_CHUNK) {
+            for &byte in chunk {
+                self.sum += u32::from(byte);
+                self.sum_of_sums += self.sum;
             }
+
+            self.sum %= ADLER_MODULUS;
+            self.sum_of_sums %= ADLER_MODULUS;
         }
-        let mut symbols: Vec<_> = (0..lengths.len() as u16)
-            .filter(|&i| lengths[i as usize] != 0)
-            .collect();
-        symbols.sort_by_key(|&i| lengths[i as usize]);
-        if left != 0
-            && !(allow_single && (symbols.is_empty() || (symbols.len() == 1 && counts[1] == 1)))
-        {
-            return Err("incomplete deflate tree");
-        }
-        Ok(Self { counts, symbols })
     }
 
-    fn symbol(&self, bits: &mut Bits<'_>) -> Result<u16, Error> {
-        let (mut code, mut first, mut offset) = (0u32, 0u32, 0usize);
-        for &count in &self.counts[1..] {
-            code = code * 2 + bits.read(1)?;
-            if code < first + u32::from(count) {
-                return Ok(self.symbols[offset + (code - first) as usize]);
-            }
-            first = (first + u32::from(count)) * 2;
-            offset += usize::from(count);
-        }
-        Err("invalid deflate code")
+    fn value(&self) -> u32 {
+        (self.sum_of_sums << 16) | self.sum
     }
 }
 
-fn trees(bits: &mut Bits<'_>) -> Result<(Tree, Tree), Error> {
-    let lits = bits.read(5)? as usize + 257;
-    let dist = bits.read(5)? as usize + 1;
-    let n = bits.read(4)? as usize + 4;
-    if lits > 286 {
-        return Err("invalid literal count");
+/// Decoded bytes not yet discarded, plus the sink that receives them.
+///
+/// `buffer[..sent]` was already passed to `send`; after a flush `buffer`
+/// keeps only the last `window` bytes as match history.
+struct Output<F> {
+    buffer: Vec<u8>,
+    /// Bytes dropped from the front of `buffer` so far.
+    consumed: usize,
+    sent: usize,
+    /// History size from the zlib header.
+    window: usize,
+    /// Exact number of bytes the stream must produce.
+    size: usize,
+    checksum: Adler32,
+    send: F,
+}
+
+impl<F: FnMut(&[u8]) -> Result<(), Error>> Output<F> {
+    fn new(size: usize, window: usize, send: F) -> Self {
+        Self {
+            buffer: Vec::with_capacity(size.min(window + FLUSH_SLACK + MAX_MATCH_LEN)),
+            consumed: 0,
+            sent: 0,
+            window,
+            size,
+            checksum: Adler32::new(),
+            send,
+        }
     }
-    let mut codes = [0; 19];
-    for &i in &[
-        16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15,
-    ][..n]
+
+    /// Total bytes decoded so far.
+    #[inline]
+    fn produced(&self) -> usize {
+        self.consumed + self.buffer.len()
+    }
+
+    /// Bytes the stream may still produce.
+    #[inline]
+    fn remaining(&self) -> usize {
+        self.size - self.produced()
+    }
+
+    /// Sends new bytes, then drops all but the history window.
+    fn flush(&mut self) -> Result<(), Error> {
+        let fresh = &self.buffer[self.sent..];
+        (self.send)(fresh)?;
+        self.checksum.update(fresh);
+
+        let discard = self.buffer.len().saturating_sub(self.window);
+        self.buffer.copy_within(discard.., 0);
+        self.buffer.truncate(self.buffer.len() - discard);
+        self.sent = self.buffer.len();
+        self.consumed += discard;
+
+        Ok(())
+    }
+
+    #[inline]
+    fn flush_if_full(&mut self) -> Result<(), Error> {
+        if self.buffer.len() >= self.window + FLUSH_SLACK {
+            self.flush()?;
+        }
+
+        Ok(())
+    }
+
+    /// Appends `length` bytes copied from `distance` bytes back.
+    #[inline]
+    fn copy_match(&mut self, length: usize, distance: usize) -> Result<(), Error> {
+        if distance > self.window || distance > self.buffer.len() || length > self.remaining() {
+            return Err("invalid backreference");
+        }
+
+        let start = self.buffer.len() - distance;
+
+        if distance == 1 {
+            self.buffer
+                .resize(self.buffer.len() + length, self.buffer[start]);
+            return Ok(());
+        }
+
+        // Copy in pieces so overlapping matches repeat the bytes just written.
+        let mut remaining = length;
+
+        while remaining > 0 {
+            let count = remaining.min(self.buffer.len() - start);
+            self.buffer.extend_from_within(start..start + count);
+            remaining -= count;
+        }
+
+        Ok(())
+    }
+}
+
+/// Validates the zlib header and returns the history window size.
+fn window_size(bytes: &[u8]) -> Result<usize, Error> {
+    if bytes.len() < MIN_ZLIB_LEN {
+        return Err("short zlib stream");
+    }
+
+    let method_and_window = bytes[0];
+    let flags = bytes[1];
+    let window_field = method_and_window >> 4;
+    let header = u16::from_be_bytes([method_and_window, flags]);
+
+    if method_and_window & 15 != DEFLATE_METHOD
+        || window_field > MAX_WINDOW_FIELD
+        || flags & PRESET_DICTIONARY != 0
+        || !header.is_multiple_of(31)
     {
-        codes[i] = bits.read(3)? as u8;
+        return Err("invalid zlib header");
     }
-    let tree = Tree::new(&codes, false)?;
-    let mut lengths = Vec::with_capacity(lits + dist);
-    while lengths.len() < lits + dist {
-        let (value, repeat) = match tree.symbol(bits)? {
-            v @ 0..=15 => (v as u8, 1),
-            16 => (
-                *lengths.last().ok_or("missing previous length")?,
-                3 + bits.read(2)?,
-            ),
-            17 => (0, 3 + bits.read(3)?),
-            _ => (0, 11 + bits.read(7)?),
-        };
-        let end = lengths.len() + repeat as usize;
-        if end > lits + dist {
-            return Err("excess code lengths");
-        }
-        lengths.resize(end, value);
-    }
-    if lengths[256] == 0 {
-        return Err("missing end code");
-    }
-    Ok((
-        Tree::new(&lengths[..lits], true)?,
-        Tree::new(&lengths[lits..], true)?,
-    ))
+
+    // The window is 2^(8 + field) bytes.
+    Ok(256usize << window_field)
 }
 
-// Decode exactly the number of filtered scanline bytes required by the PNG header.
-#[expect(
-    clippy::too_many_lines,
-    reason = "quality backlog: extract named steps"
-)]
-#[expect(
-    clippy::similar_names,
-    reason = "quality backlog: distinguish local bindings"
-)]
-#[expect(
-    clippy::many_single_char_names,
-    reason = "quality backlog: rename local bindings"
-)]
-#[expect(
-    clippy::excessive_nesting,
-    reason = "quality backlog: flatten nested branches"
-)]
+/// Decodes a stored block: byte-aligned length, its complement, raw bytes.
+fn stored_block<F>(bits: &mut Bits<'_>, output: &mut Output<F>) -> Result<(), Error>
+where
+    F: FnMut(&[u8]) -> Result<(), Error>,
+{
+    bits.align_to_byte();
+    let length = bits.read(16)?;
+    let complement = bits.read(16)?;
+
+    if complement != length ^ 0xffff || length as usize > output.remaining() {
+        return Err("bad stored block");
+    }
+
+    let length = length as usize;
+    let block = bits.bytes.get(..length).ok_or("short stored block")?;
+    output.buffer.extend_from_slice(block);
+    bits.bytes = &bits.bytes[length..];
+    output.flush_if_full()
+}
+
+/// Reads the match length for a length symbol, including its extra bits.
+#[inline]
+fn match_length(bits: &mut Bits<'_>, symbol: u16) -> Result<usize, Error> {
+    let code = u32::from(symbol - FIRST_LENGTH_SYMBOL);
+
+    let length = match code {
+        0..=7 => code + 3,
+        MAX_LENGTH_CODE => MAX_MATCH_LEN as u32,
+        _ => {
+            let extra_bits = (code / 4 - 1) as u8;
+            3 + ((4 + code % 4) << extra_bits) + bits.read(extra_bits)?
+        }
+    };
+
+    Ok(length as usize)
+}
+
+/// Reads a distance symbol and its extra bits.
+#[inline]
+fn match_distance(bits: &mut Bits<'_>, trees: &Trees) -> Result<usize, Error> {
+    let code = u32::from(trees.distances.symbol(bits)?);
+
+    if code >= DISTANCE_CODES {
+        return Err("reserved distance");
+    }
+
+    let distance = if code < 4 {
+        code + 1
+    } else {
+        let extra_bits = (code / 2 - 1) as u8;
+        1 + ((2 + code % 2) << extra_bits) + bits.read(extra_bits)?
+    };
+
+    Ok(distance as usize)
+}
+
+/// Decodes symbols of a fixed or dynamic block up to its end code.
+///
+/// Keep a single call site: inlined into `decode`, the bit reader state
+/// stays in registers instead of being stored after every bit.
+#[inline]
+fn compressed_block<F>(
+    bits: &mut Bits<'_>,
+    trees: &Trees,
+    output: &mut Output<F>,
+) -> Result<(), Error>
+where
+    F: FnMut(&[u8]) -> Result<(), Error>,
+{
+    loop {
+        output.flush_if_full()?;
+
+        match trees.literals.symbol(bits)? {
+            literal @ 0..=255 if output.produced() < output.size => {
+                output.buffer.push(literal as u8)
+            }
+            END_OF_BLOCK => return Ok(()),
+            symbol @ FIRST_LENGTH_SYMBOL..=LAST_LENGTH_SYMBOL => {
+                let length = match_length(bits, symbol)?;
+                let distance = match_distance(bits, trees)?;
+                output.copy_match(length, distance)?;
+            }
+            _ => return Err("invalid literal or excess output"),
+        }
+    }
+}
+
+/// Decodes exactly `size` bytes (the PNG filtered scanlines) and passes them
+/// to `send` in order, in pieces of any length.
 pub fn decode(
     bytes: &[u8],
     size: usize,
-    mut send: impl FnMut(&[u8]) -> Result<(), Error>,
+    send: impl FnMut(&[u8]) -> Result<(), Error>,
 ) -> Result<(), Error> {
-    if bytes.len() < 6 {
-        return Err("short zlib stream");
-    }
-    let header = u16::from_be_bytes([bytes[0], bytes[1]]);
-    if bytes[0] & 15 != 8 || bytes[0] >> 4 > 7 || bytes[1] & 32 != 0 || !header.is_multiple_of(31) {
-        return Err("invalid zlib header");
-    }
-    let window = 256usize << (bytes[0] >> 4);
-    let (body, checksum) = bytes.split_at(bytes.len() - 4);
-    let mut bits = Bits {
-        bytes: &body[2..],
-        pending: 0,
-        count: 0,
-    };
-    let mut out = Vec::with_capacity(size.min(window + 65536 + 258));
-    let mut consumed = 0;
-    let mut sent = 0;
-    let mut checksum_state = (1u32, 0u32);
-    let mut flush = |out: &mut Vec<u8>| -> Result<usize, Error> {
-        let fresh = &out[sent..];
-        send(fresh)?;
-        let (mut a, mut b) = checksum_state;
-        for chunk in fresh.chunks(5552) {
-            for &v in chunk {
-                a += u32::from(v);
-                b += a;
-            }
-            a %= 65521;
-            b %= 65521;
-        }
-        checksum_state = (a, b);
-        let discard = out.len().saturating_sub(window);
-        out.copy_within(discard.., 0);
-        out.truncate(out.len() - discard);
-        sent = out.len();
-        Ok(discard)
-    };
+    let window = window_size(bytes)?;
+    let (body, checksum) = bytes.split_at(bytes.len() - ADLER_LEN);
+    let mut bits = Bits::new(&body[ZLIB_HEADER_LEN..]);
+    let mut output = Output::new(size, window, send);
+
     loop {
-        let last = bits.read(1)?;
-        match bits.read(2)? {
-            0 => {
-                bits.count = 0;
-                bits.pending = 0;
-                let n = bits.read(16)?;
-                if bits.read(16)? != n ^ 65535 || n as usize > size - consumed - out.len() {
-                    return Err("bad stored block");
-                }
-                let block = bits.bytes.get(..n as usize).ok_or("short stored block")?;
-                out.extend_from_slice(block);
-                bits.bytes = &bits.bytes[n as usize..];
-                if out.len() >= window + 65536 {
-                    consumed += flush(&mut out)?;
-                }
-            }
-            ty @ 1..=2 => {
-                let (lit, dist) = if ty == 1 {
-                    let mut lengths = [8; 288];
-                    lengths[144..256].fill(9);
-                    lengths[256..280].fill(7);
-                    (Tree::new(&lengths, true)?, Tree::new(&[5; 32], true)?)
+        let is_final = bits.read(1)? != 0;
+        let block_type = bits.read(2)?;
+
+        match block_type {
+            STORED_BLOCK => stored_block(&mut bits, &mut output)?,
+            FIXED_BLOCK | DYNAMIC_BLOCK => {
+                let trees = if block_type == FIXED_BLOCK {
+                    Trees::fixed()?
                 } else {
-                    trees(&mut bits)?
+                    Trees::dynamic(&mut bits)?
                 };
-                loop {
-                    if out.len() >= window + 65536 {
-                        consumed += flush(&mut out)?;
-                    }
-                    match lit.symbol(&mut bits)? {
-                        b @ 0..=255 if consumed + out.len() < size => out.push(b as u8),
-                        256 => break,
-                        s @ 257..=285 => {
-                            let i = u32::from(s - 257);
-                            let n = match i {
-                                0..=7 => i + 3,
-                                28 => 258,
-                                _ => {
-                                    let e = (i / 4 - 1) as u8;
-                                    3 + ((4 + i % 4) << e) + bits.read(e)?
-                                }
-                            } as usize;
-                            let d = u32::from(dist.symbol(&mut bits)?);
-                            if d >= 30 {
-                                return Err("reserved distance");
-                            }
-                            let back = if d < 4 {
-                                d + 1
-                            } else {
-                                let e = (d / 2 - 1) as u8;
-                                1 + ((2 + d % 2) << e) + bits.read(e)?
-                            } as usize;
-                            if back > window || back > out.len() || n > size - consumed - out.len()
-                            {
-                                return Err("invalid backreference");
-                            }
-                            let start = out.len() - back;
-                            if back == 1 {
-                                out.resize(out.len() + n, out[start]);
-                            } else {
-                                let mut remaining = n;
-                                while remaining > 0 {
-                                    let count = remaining.min(out.len() - start);
-                                    out.extend_from_within(start..start + count);
-                                    remaining -= count;
-                                }
-                            }
-                        }
-                        _ => return Err("invalid literal or excess output"),
-                    }
-                }
+                compressed_block(&mut bits, &trees, &mut output)?;
             }
             _ => return Err("reserved deflate block"),
         }
-        if last != 0 {
+
+        if is_final {
             break;
         }
     }
-    if !bits.bytes.is_empty() || consumed + out.len() != size {
+
+    if !bits.bytes.is_empty() || output.produced() != size {
         return Err("unexpected zlib length");
     }
-    flush(&mut out)?;
-    let (a, b) = checksum_state;
-    if ((b << 16) | a).to_be_bytes() != checksum {
+
+    output.flush()?;
+
+    if output.checksum.value().to_be_bytes() != checksum {
         return Err("bad Adler-32");
     }
+
     Ok(())
 }

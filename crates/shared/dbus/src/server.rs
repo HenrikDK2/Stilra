@@ -1,35 +1,79 @@
-use crate::{Kind, Message, Type, Value, message::signature};
+use crate::{Kind, Message, Type, Value, message::signature, types::code};
 use std::collections::BTreeMap;
+
 pub(crate) const PROPS: &str = "org.freedesktop.DBus.Properties";
 pub(crate) const INTRO: &str = "org.freedesktop.DBus.Introspectable";
+
+/// Message flag: the caller does not want a method return or error.
+const NO_REPLY_EXPECTED: u8 = 1;
+
 pub struct MethodError {
     pub name: String,
     pub message: String,
 }
 
-impl MethodError {
-    fn standard(name: &str) -> Self {
+/// Errors from the `org.freedesktop.DBus.Error` namespace that dispatch raises.
+#[derive(Clone, Copy, Debug)]
+enum StandardError {
+    InvalidArgs,
+    UnknownObject,
+    UnknownInterface,
+    UnknownMethod,
+    UnknownProperty,
+    PropertyReadOnly,
+    Failed,
+}
+
+impl StandardError {
+    /// Name suffix after `org.freedesktop.DBus.Error.`.
+    fn short_name(self) -> &'static str {
+        match self {
+            Self::InvalidArgs => "InvalidArgs",
+            Self::UnknownObject => "UnknownObject",
+            Self::UnknownInterface => "UnknownInterface",
+            Self::UnknownMethod => "UnknownMethod",
+            Self::UnknownProperty => "UnknownProperty",
+            Self::PropertyReadOnly => "PropertyReadOnly",
+            Self::Failed => "Failed",
+        }
+    }
+}
+
+impl From<StandardError> for MethodError {
+    /// Use the short error name as both the name suffix and the message text.
+    fn from(error: StandardError) -> Self {
+        let short_name = error.short_name();
         Self {
-            name: format!("org.freedesktop.DBus.Error.{name}"),
-            message: name.into(),
+            name: format!("org.freedesktop.DBus.Error.{short_name}"),
+            message: short_name.into(),
         }
     }
 }
 
 type Handler = Box<dyn FnMut(&Message) -> Result<Vec<Value>, MethodError>>;
+
 pub(crate) struct Method {
+    /// Signature the call body must match exactly.
     pub input: String,
+    /// Signature the handler result must match exactly.
     pub output: String,
     handler: Handler,
+}
+
+pub(crate) struct Property {
+    pub value: Value,
+    /// Remote `Set` calls may change the value.
+    pub writable: bool,
 }
 
 #[derive(Default)]
 pub struct Interface {
     pub(crate) methods: BTreeMap<String, Method>,
-    pub(crate) properties: BTreeMap<String, (Value, bool)>,
+    pub(crate) properties: BTreeMap<String, Property>,
 }
 
 impl Interface {
+    /// Register a method. Fails when either signature is malformed.
     pub fn method(
         &mut self,
         name: &str,
@@ -39,22 +83,24 @@ impl Interface {
     ) -> std::io::Result<()> {
         Type::parse(input)?;
         Type::parse(output)?;
-        self.methods.insert(
-            name.into(),
-            Method {
-                input: input.into(),
-                output: output.into(),
-                handler: Box::new(handler),
-            },
-        );
+
+        let method = Method {
+            input: input.into(),
+            output: output.into(),
+            handler: Box::new(handler),
+        };
+
+        self.methods.insert(name.into(), method);
         Ok(())
     }
 
     pub fn property(&mut self, name: &str, value: Value, writable: bool) {
-        self.properties.insert(name.into(), (value, writable));
+        self.properties
+            .insert(name.into(), Property { value, writable });
     }
 }
 
+/// Exported objects: object path, then interface name, then interface.
 #[derive(Default)]
 pub struct ObjectServer {
     pub(crate) objects: BTreeMap<String, BTreeMap<String, Interface>>,
@@ -73,14 +119,18 @@ impl ObjectServer {
         if call.kind != Kind::Call {
             return vec![];
         }
+
         let mut signals = Vec::new();
+
         let reply = match self.handle(call, &mut signals) {
             Ok(body) => call.reply(body),
             Err(error) => call.error(&error.name, &error.message),
         };
-        if call.flags & 1 == 0 {
+
+        if call.flags & NO_REPLY_EXPECTED == 0 {
             signals.insert(0, reply)
         }
+
         signals
     }
 
@@ -92,100 +142,158 @@ impl ObjectServer {
         let path = call.path.as_deref().unwrap_or("");
         let member = call.member.as_deref().unwrap_or("");
         let interface_name = call.interface.as_deref();
+
         if interface_name == Some(INTRO) && member == "Introspect" {
-            if !call.body.is_empty() {
-                return Err(MethodError::standard("InvalidArgs"));
-            }
-            return self
-                .xml(path)
-                .map(|xml| vec![Value::String(xml)])
-                .ok_or_else(|| MethodError::standard("UnknownObject"));
+            return self.introspect(path, &call.body);
         }
+
         let interfaces = self
             .objects
             .get_mut(path)
-            .ok_or_else(|| MethodError::standard("UnknownObject"))?;
+            .ok_or(StandardError::UnknownObject)?;
         if interface_name == Some(PROPS) {
-            return dispatch_property(interfaces, path, member, &call.body, signals);
+            let request = PropertyRequest {
+                path,
+                member,
+                body: &call.body,
+            };
+
+            return dispatch_property(interfaces, request, signals);
         }
 
-        let method = if let Some(name) = interface_name {
-            interfaces
-                .get_mut(name)
-                .ok_or_else(|| MethodError::standard("UnknownInterface"))?
-                .methods
-                .get_mut(member)
-        } else {
-            interfaces
-                .values_mut()
-                .find_map(|interface| interface.methods.get_mut(member))
-        }
-        .ok_or_else(|| MethodError::standard("UnknownMethod"))?;
+        let method = find_method(interfaces, interface_name, member)?;
+
         if signature(&call.body) != method.input {
-            return Err(MethodError::standard("InvalidArgs"));
+            return Err(StandardError::InvalidArgs.into());
         }
+
         let out = (method.handler)(call)?;
+
         if signature(&out) != method.output {
-            return Err(MethodError::standard("Failed"));
+            return Err(StandardError::Failed.into());
         }
+
         Ok(out)
     }
+
+    fn introspect(&self, path: &str, body: &[Value]) -> Result<Vec<Value>, MethodError> {
+        if !body.is_empty() {
+            return Err(StandardError::InvalidArgs.into());
+        }
+
+        let xml = self.xml(path).ok_or(StandardError::UnknownObject)?;
+
+        Ok(vec![Value::String(xml)])
+    }
+}
+
+/// Look a method up on the named interface, or on any interface of the
+/// object when the call names none.
+fn find_method<'a>(
+    interfaces: &'a mut BTreeMap<String, Interface>,
+    interface_name: Option<&str>,
+    member: &str,
+) -> Result<&'a mut Method, MethodError> {
+    let method = match interface_name {
+        Some(name) => interfaces
+            .get_mut(name)
+            .ok_or(StandardError::UnknownInterface)?
+            .methods
+            .get_mut(member),
+        None => interfaces
+            .values_mut()
+            .find_map(|interface| interface.methods.get_mut(member)),
+    };
+
+    method.ok_or_else(|| StandardError::UnknownMethod.into())
+}
+
+/// A call on `org.freedesktop.DBus.Properties` for one object.
+struct PropertyRequest<'a> {
+    path: &'a str,
+    member: &'a str,
+    body: &'a [Value],
 }
 
 fn dispatch_property(
     interfaces: &mut BTreeMap<String, Interface>,
-    path: &str,
-    member: &str,
-    body: &[Value],
+    request: PropertyRequest,
     signals: &mut Vec<Message>,
 ) -> Result<Vec<Value>, MethodError> {
-    let Some((Value::String(name), args)) = body.split_first() else {
-        return Err(MethodError::standard("InvalidArgs"));
+    let Some((Value::String(interface_name), args)) = request.body.split_first() else {
+        return Err(StandardError::InvalidArgs.into());
     };
+
     let interface = interfaces
-        .get_mut(name)
-        .ok_or_else(|| MethodError::standard("UnknownInterface"))?;
-    match (member, args) {
-        ("GetAll", []) => Ok(vec![Value::dict_sv(
-            interface
-                .properties
-                .iter()
-                .map(|(key, (value, _))| (key.clone(), value.clone())),
-        )]),
+        .get_mut(interface_name)
+        .ok_or(StandardError::UnknownInterface)?;
+
+    match (request.member, args) {
+        ("GetAll", []) => Ok(vec![get_all(interface)]),
         ("Get", [Value::String(key)]) => {
-            let (value, _) = interface
+            let property = interface
                 .properties
                 .get(key)
-                .ok_or_else(|| MethodError::standard("UnknownProperty"))?;
-            Ok(vec![Value::Variant(Box::new(value.clone()))])
+                .ok_or(StandardError::UnknownProperty)?;
+            Ok(vec![Value::Variant(Box::new(property.value.clone()))])
         }
-        ("Set", [Value::String(key), Value::Variant(new)]) => {
-            let (old, write) = interface
+        ("Set", [Value::String(key), Value::Variant(new_value)]) => {
+            let property = interface
                 .properties
                 .get_mut(key)
-                .ok_or_else(|| MethodError::standard("UnknownProperty"))?;
-            if !*write {
-                return Err(MethodError::standard("PropertyReadOnly"));
+                .ok_or(StandardError::UnknownProperty)?;
+            if set_property(property, new_value)? {
+                let changed = properties_changed(request.path, interface_name, key, property);
+                signals.push(changed)
             }
-            if old.ty() != new.ty() {
-                return Err(MethodError::standard("InvalidArgs"));
-            }
-            if old != new.as_ref() {
-                *old = *new.clone();
-                signals.push(Message::signal(
-                    path,
-                    PROPS,
-                    "PropertiesChanged",
-                    vec![
-                        Value::String(name.clone()),
-                        Value::dict_sv([(key.clone(), old.clone())]),
-                        Value::Array(Type::Basic('s'), vec![]),
-                    ],
-                ))
-            }
+
             Ok(vec![])
         }
-        ("Set" | "Get" | "GetAll", _) => Err(MethodError::standard("InvalidArgs")),
-        _ => Err(MethodError::standard("UnknownMethod")),
+        ("Set" | "Get" | "GetAll", _) => Err(StandardError::InvalidArgs.into()),
+        _ => Err(StandardError::UnknownMethod.into()),
     }
+}
+
+fn get_all(interface: &Interface) -> Value {
+    Value::dict_sv(
+        interface
+            .properties
+            .iter()
+            .map(|(key, property)| (key.clone(), property.value.clone())),
+    )
+}
+
+/// Store `new_value` if the property is writable and the type matches.
+/// Returns whether the stored value changed.
+fn set_property(property: &mut Property, new_value: &Value) -> Result<bool, MethodError> {
+    if !property.writable {
+        return Err(StandardError::PropertyReadOnly.into());
+    }
+
+    if property.value.ty() != new_value.ty() {
+        return Err(StandardError::InvalidArgs.into());
+    }
+
+    if property.value == *new_value {
+        return Ok(false);
+    }
+
+    property.value = new_value.clone();
+
+    Ok(true)
+}
+
+/// `PropertiesChanged` signal carrying the new value and no invalidations.
+fn properties_changed(path: &str, interface_name: &str, key: &str, property: &Property) -> Message {
+    let invalidated = Value::Array(Type::Basic(code::STRING), vec![]);
+    Message::signal(
+        path,
+        PROPS,
+        "PropertiesChanged",
+        vec![
+            Value::String(interface_name.into()),
+            Value::dict_sv([(key.into(), property.value.clone())]),
+            invalidated,
+        ],
+    )
 }

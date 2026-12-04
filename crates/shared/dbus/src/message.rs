@@ -1,11 +1,32 @@
+//! D-Bus messages: header fields, body, and their wire framing.
+
 use crate::{
-    Type, Value,
+    MAX_ARRAY_SIZE, MAX_MESSAGE_SIZE, Type, Value,
     decode::Reader,
     encode::{pad, put},
     invalid,
 };
 
 use std::io::Result;
+
+mod header;
+
+const LITTLE_ENDIAN: u8 = b'l';
+const BIG_ENDIAN: u8 = b'B';
+const PROTOCOL_VERSION: u8 = 1;
+
+/// Fixed header: endianness, kind, flags, version, body length, serial,
+/// header field array length.
+pub(crate) const FIXED_HEADER_SIZE: usize = 16;
+const BODY_LENGTH_OFFSET: usize = 4;
+const SERIAL_OFFSET: usize = 8;
+const FIELDS_LENGTH_OFFSET: usize = 12;
+
+/// Header fields and the body both start on an 8-byte boundary.
+const HEADER_ALIGNMENT: usize = 8;
+
+const BUS_NAME: &str = "org.freedesktop.DBus";
+const BUS_PATH: &str = "/org/freedesktop/DBus";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
@@ -14,6 +35,18 @@ pub enum Kind {
     Return = 2,
     Error = 3,
     Signal = 4,
+}
+
+impl Kind {
+    fn from_byte(byte: u8) -> Option<Self> {
+        match byte {
+            1 => Some(Self::Call),
+            2 => Some(Self::Return),
+            3 => Some(Self::Error),
+            4 => Some(Self::Signal),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -29,6 +62,14 @@ pub struct Message {
     pub destination: Option<String>,
     pub sender: Option<String>,
     pub body: Vec<Value>,
+}
+
+/// Byte layout of one framed message, read from its fixed header.
+pub(crate) struct Frame {
+    /// Offset of the body, after the padded header fields.
+    pub body_start: usize,
+    /// Length of the whole message including the body.
+    pub total_size: usize,
 }
 
 impl Message {
@@ -48,10 +89,16 @@ impl Message {
         }
     }
 
-    pub fn call(dest: &str, path: &str, interface: &str, member: &str, body: Vec<Value>) -> Self {
+    pub fn call(
+        destination: &str,
+        path: &str,
+        interface: &str,
+        member: &str,
+        body: Vec<Value>,
+    ) -> Self {
         let mut message = Self::signal(path, interface, member, body);
         message.kind = Kind::Call;
-        message.destination = Some(dest.into());
+        message.destination = Some(destination.into());
         message
     }
 
@@ -60,6 +107,7 @@ impl Message {
         message.path = Some(path.into());
         message.interface = Some(interface.into());
         message.member = Some(member.into());
+
         message
     }
 
@@ -67,6 +115,7 @@ impl Message {
         let mut message = Self::new(Kind::Return, body);
         message.reply_serial = Some(self.serial);
         message.destination = self.sender.clone();
+
         message
     }
 
@@ -74,19 +123,16 @@ impl Message {
         let mut message = self.reply(vec![Value::String(text.into())]);
         message.kind = Kind::Error;
         message.error_name = Some(name.into());
+
         message
     }
 
+    /// Call a method on the message bus itself.
     pub fn bus(member: &str, body: Vec<Value>) -> Self {
-        Self::call(
-            "org.freedesktop.DBus",
-            "/org/freedesktop/DBus",
-            "org.freedesktop.DBus",
-            member,
-            body,
-        )
+        Self::call(BUS_NAME, BUS_PATH, BUS_NAME, member, body)
     }
 
+    /// Check required header fields per kind, name syntax, and nonzero serials.
     fn validate(&self) -> Result<()> {
         let has_required_fields = match self.kind {
             Kind::Call => self.path.is_some() && self.member.is_some(),
@@ -96,165 +142,162 @@ impl Message {
             Kind::Return => self.reply_serial.is_some(),
             Kind::Error => self.reply_serial.is_some() && self.error_name.is_some(),
         };
-        let valid_names = self.member.as_deref().is_none_or(crate::names::member)
-            && self
-                .interface
-                .as_deref()
-                .is_none_or(crate::names::interface)
-            && self
-                .error_name
-                .as_deref()
-                .is_none_or(crate::names::interface)
-            && self.sender.as_deref().is_none_or(crate::names::bus)
-            && self.destination.as_deref().is_none_or(crate::names::bus);
 
-        if !valid_names || !has_required_fields || self.serial == 0 || self.reply_serial == Some(0)
+        if !self.has_valid_names()
+            || !has_required_fields
+            || self.serial == 0
+            || self.reply_serial == Some(0)
         {
             return Err(invalid());
         }
+
         Ok(())
     }
 
+    fn has_valid_names(&self) -> bool {
+        use crate::names::{bus, interface, member};
+
+        self.member.as_deref().is_none_or(member)
+            && self.interface.as_deref().is_none_or(interface)
+            && self.error_name.as_deref().is_none_or(interface)
+            && self.sender.as_deref().is_none_or(bus)
+            && self.destination.as_deref().is_none_or(bus)
+    }
+
+    /// Encode as a little-endian message. File descriptors are rejected.
     pub fn encode(&self) -> Result<Vec<u8>> {
         self.validate()?;
-        let mut out = vec![b'l', self.kind as u8, self.flags, 1];
+
+        let mut out = vec![LITTLE_ENDIAN, self.kind as u8, self.flags, PROTOCOL_VERSION];
         out.extend([0; 4]);
         out.extend(self.serial.to_le_bytes());
         out.extend([0; 4]);
-        let signature_text = signature(&self.body);
-        Type::parse(&signature_text)?;
-        let fields = [
-            self.path.clone().map(Value::Path),
-            self.interface.clone().map(Value::String),
-            self.member.clone().map(Value::String),
-            self.error_name.clone().map(Value::String),
-            self.reply_serial.map(Value::U32),
-            self.destination.clone().map(Value::String),
-            self.sender.clone().map(Value::String),
-            (!signature_text.is_empty()).then_some(Value::Signature(signature_text)),
-        ];
-        for (i, value) in fields.into_iter().enumerate() {
-            if let Some(value) = value {
-                pad(&mut out, 8);
-                out.push(i as u8 + 1);
-                put(&mut out, &Value::Variant(Box::new(value)), 0)?
-            }
-        }
-        let header = out.len() - 16;
-        if header > 1 << 26 {
+
+        self.put_header_fields(&mut out)?;
+        let fields_length = out.len() - FIXED_HEADER_SIZE;
+
+        if fields_length > MAX_ARRAY_SIZE {
             return Err(invalid());
         }
-        out[12..16].copy_from_slice(&(header as u32).to_le_bytes());
-        pad(&mut out, 8);
-        let start = out.len();
+
+        write_u32(&mut out, FIELDS_LENGTH_OFFSET, fields_length);
+
+        pad(&mut out, HEADER_ALIGNMENT);
+        let body_start = out.len();
+
         for value in &self.body {
             reject_file_descriptors(value)?;
             put(&mut out, value, 0)?
         }
-        if out.len() > 1 << 27 {
+
+        if out.len() > MAX_MESSAGE_SIZE {
             return Err(invalid());
         }
-        let size = out.len() - start;
-        out[4..8].copy_from_slice(&(size as u32).to_le_bytes());
+
+        let body_size = out.len() - body_start;
+        write_u32(&mut out, BODY_LENGTH_OFFSET, body_size);
+
         Ok(out)
     }
 
+    /// Decode exactly one complete message in either byte order.
     pub fn decode(bytes: &[u8]) -> Result<Self> {
-        let (start, total) = frame(bytes)?;
-        if total != bytes.len() {
+        let layout = frame(bytes)?;
+
+        if layout.total_size != bytes.len() {
             return Err(invalid());
         }
-        let mut reader = Reader {
-            bytes,
-            pos: 8,
-            little: bytes[0] == b'l',
-        };
-        let kind = match bytes[1] {
-            1 => Kind::Call,
-            2 => Kind::Return,
-            3 => Kind::Error,
-            4 => Kind::Signal,
-            _ => return Err(invalid()),
-        };
+
+        let kind = Kind::from_byte(bytes[1]).ok_or_else(invalid)?;
         let mut message = Self::new(kind, Vec::new());
         message.flags = bytes[2];
+
+        let mut reader = Reader {
+            bytes,
+            pos: SERIAL_OFFSET,
+            little: bytes[0] == LITTLE_ENDIAN,
+        };
+
         message.serial = reader.word(4)? as u32;
-        let end = 16 + reader.word(4)? as usize;
-        reader.bytes = &bytes[..end];
-        let mut seen = [false; 256];
-        let mut signature_text = String::new();
-        while reader.pos < end {
-            reader.align(8)?;
-            let id = reader.word(1)? as usize;
-            if id == 0 || std::mem::replace(&mut seen[id], true) {
-                return Err(invalid());
-            }
-            let Value::Variant(value) = reader.value(&Type::Basic('v'), 0)? else {
-                unreachable!()
-            };
-            match (id, *value) {
-                (1, Value::Path(s)) => message.path = Some(s),
-                (2, Value::String(s)) => message.interface = Some(s),
-                (3, Value::String(s)) => message.member = Some(s),
-                (4, Value::String(s)) => message.error_name = Some(s),
-                (5, Value::U32(n)) => message.reply_serial = Some(n),
-                (6, Value::String(s)) => message.destination = Some(s),
-                (7, Value::String(s)) => message.sender = Some(s),
-                (8, Value::Signature(s)) => signature_text = s,
-                (9, Value::U32(0)) => {}
-                (1..=9, _) => return Err(invalid()),
-                _ => {}
-            }
-        }
+        let fields_end = FIXED_HEADER_SIZE + reader.word(4)? as usize;
+
+        reader.bytes = &bytes[..fields_end];
+        let signature_text = message.read_header_fields(&mut reader, fields_end)?;
         reader.bytes = bytes;
-        reader.align(8)?;
-        debug_assert_eq!(reader.pos, start);
-        for t in Type::parse(&signature_text)? {
-            let value = reader.value(&t, 0)?;
+        reader.align(HEADER_ALIGNMENT)?;
+        debug_assert_eq!(reader.pos, layout.body_start);
+
+        for body_type in Type::parse(&signature_text)? {
+            let value = reader.value(&body_type, 0)?;
             reject_file_descriptors(&value)?;
             message.body.push(value)
         }
-        if reader.pos != total {
+
+        if reader.pos != layout.total_size {
             return Err(invalid());
         }
+
         message.validate()?;
+
         Ok(message)
     }
 }
 
+/// Overwrite a little-endian `u32` placeholder at `offset`.
+fn write_u32(out: &mut [u8], offset: usize, value: usize) {
+    out[offset..offset + 4].copy_from_slice(&(value as u32).to_le_bytes());
+}
+
+/// Concatenated signature of every body value.
 pub(crate) fn signature(body: &[Value]) -> String {
     body.iter().map(|value| value.ty().signature()).collect()
 }
 
+/// File descriptor passing (`SCM_RIGHTS`) is not supported.
 fn reject_file_descriptors(value: &Value) -> Result<()> {
     match value {
         Value::Fd(_) => Err(std::io::Error::other("SCM_RIGHTS unavailable")),
-        Value::Array(_, vs) | Value::Struct(vs) => vs.iter().try_for_each(reject_file_descriptors),
-        Value::Entry(k, value) => {
-            reject_file_descriptors(k)?;
-            reject_file_descriptors(value)
+        Value::Array(_, items) | Value::Struct(items) => {
+            items.iter().try_for_each(reject_file_descriptors)
         }
-        Value::Variant(value) => reject_file_descriptors(value),
+        Value::Entry(key, entry_value) => {
+            reject_file_descriptors(key)?;
+            reject_file_descriptors(entry_value)
+        }
+        Value::Variant(inner) => reject_file_descriptors(inner),
         _ => Ok(()),
     }
 }
 
-pub(crate) fn frame(bytes: &[u8]) -> Result<(usize, usize)> {
-    if bytes.len() < 16 || !matches!(bytes[0], b'l' | b'B') || bytes[3] != 1 {
+/// Validate the fixed header of a possibly incomplete message and compute its
+/// layout. Needs at least `FIXED_HEADER_SIZE` bytes.
+pub(crate) fn frame(bytes: &[u8]) -> Result<Frame> {
+    let has_valid_prefix = bytes.len() >= FIXED_HEADER_SIZE
+        && matches!(bytes[0], LITTLE_ENDIAN | BIG_ENDIAN)
+        && bytes[3] == PROTOCOL_VERSION;
+    if !has_valid_prefix {
         return Err(invalid());
     }
+
     let mut reader = Reader {
         bytes,
-        pos: 4,
-        little: bytes[0] == b'l',
+        pos: BODY_LENGTH_OFFSET,
+        little: bytes[0] == LITTLE_ENDIAN,
     };
-    let body = reader.word(4)? as usize;
-    reader.pos = 12;
-    let header = reader.word(4)? as usize;
-    let start = (16 + header).next_multiple_of(8);
-    let total = start.checked_add(body).ok_or_else(invalid)?;
-    if header > 1 << 26 || total > 1 << 27 {
+
+    let body_size = reader.word(4)? as usize;
+    reader.pos = FIELDS_LENGTH_OFFSET;
+    let fields_length = reader.word(4)? as usize;
+
+    let body_start = (FIXED_HEADER_SIZE + fields_length).next_multiple_of(HEADER_ALIGNMENT);
+    let total_size = body_start.checked_add(body_size).ok_or_else(invalid)?;
+
+    if fields_length > MAX_ARRAY_SIZE || total_size > MAX_MESSAGE_SIZE {
         return Err(invalid());
     }
-    Ok((start, total))
+
+    Ok(Frame {
+        body_start,
+        total_size,
+    })
 }

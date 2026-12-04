@@ -1,4 +1,7 @@
+//! Minimal D-Bus client and object server over nonblocking Unix sockets.
+
 #![forbid(unsafe_code)]
+
 mod address;
 mod connection;
 mod decode;
@@ -8,11 +11,26 @@ mod message;
 mod names;
 mod server;
 mod types;
+
 pub use connection::Connection;
 pub use message::{Kind, Message};
 pub use server::{Interface, MethodError, ObjectServer};
-use std::io::{Error, ErrorKind};
 pub use types::{Type, Value};
+
+use std::io::{Error, ErrorKind};
+
+/// Upper bound on container nesting while encoding or decoding a value.
+const MAX_VALUE_DEPTH: usize = 64;
+
+/// Largest array payload in bytes the D-Bus specification allows (64 MiB).
+const MAX_ARRAY_SIZE: usize = 1 << 26;
+
+/// Largest whole message in bytes the D-Bus specification allows (128 MiB).
+const MAX_MESSAGE_SIZE: usize = 1 << 27;
+
+/// Longest bus name, interface, member, or signature in bytes.
+const MAX_NAME_LENGTH: usize = 255;
+
 fn invalid() -> Error {
     Error::new(ErrorKind::InvalidData, "invalid D-Bus message")
 }

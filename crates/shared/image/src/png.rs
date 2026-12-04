@@ -1,207 +1,290 @@
+//! PNG decoder: all standard color types and bit depths, with Adam7 interlacing.
+
+mod chunks;
 mod rows;
+
 use crate::{Error, Image, dimensions, inflate};
+use chunks::be_u32;
 
-const fn crc_table() -> [u32; 256] {
-    let mut table = [0; 256];
-    let mut i = 0;
-    while i < 256 {
-        let mut v = i as u32;
-        let mut n = 0;
-        while n < 8 {
-            v = (v >> 1) ^ (0xedb88320 & 0u32.wrapping_sub(v & 1));
-            n += 1;
-        }
-        table[i] = v;
-        i += 1;
+const IHDR_LEN: usize = 13;
+
+/// Color type field of IHDR.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ColorType {
+    Grayscale,
+    Rgb,
+    Indexed,
+    GrayscaleAlpha,
+    Rgba,
+}
+
+impl ColorType {
+    /// Validates a color type and bit depth pair from IHDR.
+    fn parse(value: u8, depth: usize) -> Result<Self, Error> {
+        let color = match (value, depth) {
+            (0, 1 | 2 | 4 | 8 | 16) => Self::Grayscale,
+            (3, 1 | 2 | 4 | 8) => Self::Indexed,
+            (2, 8 | 16) => Self::Rgb,
+            (4, 8 | 16) => Self::GrayscaleAlpha,
+            (6, 8 | 16) => Self::Rgba,
+            _ => return Err("invalid PNG sample format"),
+        };
+
+        Ok(color)
     }
-    table
+
+    fn channels(self) -> usize {
+        match self {
+            Self::Grayscale | Self::Indexed => 1,
+            Self::GrayscaleAlpha => 2,
+            Self::Rgb => 3,
+            Self::Rgba => 4,
+        }
+    }
 }
 
-const CRC: [u32; 256] = crc_table();
-fn word(b: &[u8]) -> Result<u32, Error> {
-    Ok(u32::from_be_bytes(
-        b.try_into().map_err(|_| "invalid PNG integer")?,
-    ))
-}
-
+/// Parsed IHDR chunk.
 struct Header {
-    w: usize,
-    h: usize,
+    width: usize,
+    height: usize,
+    /// Bits per sample: 1, 2, 4, 8 or 16.
     depth: usize,
-    kind: u8,
+    color: ColorType,
+    /// Samples per pixel, derived from `color`.
     channels: usize,
-    interlace: bool,
+    interlaced: bool,
 }
 
 impl Header {
-    fn parse(b: &[u8]) -> Result<Self, Error> {
-        if b.len() != 13 {
+    fn parse(data: &[u8]) -> Result<Self, Error> {
+        if data.len() != IHDR_LEN {
             return Err("invalid IHDR size");
         }
-        let w = word(&b[..4])? as usize;
-        let h = word(&b[4..8])? as usize;
-        dimensions(w, h)?;
-        let depth = b[8] as usize;
-        let kind = b[9];
-        let channels = match (kind, depth) {
-            (0, 1 | 2 | 4 | 8 | 16) | (3, 1 | 2 | 4 | 8) => 1,
-            (2, 8 | 16) => 3,
-            (4, 8 | 16) => 2,
-            (6, 8 | 16) => 4,
-            _ => return Err("invalid PNG sample format"),
-        };
-        if b[10] != 0 || b[11] != 0 || b[12] > 1 {
+
+        let width = be_u32(&data[..4])? as usize;
+        let height = be_u32(&data[4..8])? as usize;
+        dimensions(width, height)?;
+
+        let depth = data[8] as usize;
+        let color = ColorType::parse(data[9], depth)?;
+
+        // Compression and filter methods must be 0; interlace 0 (none) or 1 (Adam7).
+        let compression = data[10];
+        let filter_method = data[11];
+        let interlace = data[12];
+
+        if compression != 0 || filter_method != 0 || interlace > 1 {
             return Err("unsupported PNG encoding");
         }
+
         Ok(Self {
-            w,
-            h,
+            width,
+            height,
             depth,
-            kind,
-            channels,
-            interlace: b[12] == 1,
+            color,
+            channels: color.channels(),
+            interlaced: interlace == 1,
+        })
+    }
+
+    /// Bytes per complete pixel, at least 1; the filter byte distance.
+    fn filter_stride(&self) -> usize {
+        (self.channels * self.depth).div_ceil(8)
+    }
+
+    /// Non-empty passes in stream order: seven for Adam7, else one.
+    fn passes(&self) -> impl Iterator<Item = Pass> + Clone + '_ {
+        let grids = if self.interlaced {
+            &ADAM7[..]
+        } else {
+            &[FULL_GRID][..]
+        };
+
+        grids.iter().filter_map(|&grid| {
+            let columns = self.width.saturating_sub(grid.x).div_ceil(grid.x_step);
+            let rows = self.height.saturating_sub(grid.y).div_ceil(grid.y_step);
+            let row_bytes = (columns * self.channels * self.depth).div_ceil(8);
+            (columns > 0 && rows > 0).then_some(Pass {
+                grid,
+                columns,
+                rows,
+                row_bytes,
+            })
         })
     }
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "quality backlog: extract named steps"
-)]
-#[expect(
-    clippy::many_single_char_names,
-    reason = "quality backlog: rename local bindings"
-)]
-pub fn decode(mut data: &[u8]) -> Result<Image, Error> {
-    let mut header = None;
-    let (mut plte, mut trns) = (&[][..], &[][..]);
-    let mut compressed = Vec::new();
-    let mut ended = false;
-    let mut idat = false;
-    let mut after_idat = false;
-    while !data.is_empty() {
-        let len = word(data.get(..4).ok_or("short chunk")?)? as usize;
-        let payload = data
-            .get(4..)
-            .and_then(|d| d.get(..len.checked_add(4)?))
-            .ok_or("truncated chunk")?;
-        let crc = payload
-            .iter()
-            .fold(!0u32, |v, b| (v >> 8) ^ CRC[((v as u8) ^ b) as usize]);
-        data = &data[4 + payload.len()..];
-        if word(data.get(..4).ok_or("missing CRC")?)? != !crc {
-            return Err("bad PNG CRC");
-        }
-        data = &data[4..];
-        let b = &payload[4..];
-        if header.is_none() && &payload[..4] != b"IHDR" {
-            return Err("missing IHDR");
-        }
-        if idat && &payload[..4] != b"IDAT" {
-            after_idat = true;
-        }
-        match &payload[..4] {
-            b"IHDR" if header.is_none() => header = Some(Header::parse(b)?),
-            b"PLTE"
-                if !idat
-                    && plte.is_empty()
-                    && !b.is_empty()
-                    && b.len() <= 768
-                    && b.len().is_multiple_of(3) =>
-            {
-                plte = b
-            }
-            b"tRNS" if !idat && trns.is_empty() && !b.is_empty() => trns = b,
-            b"IDAT" if !after_idat => {
-                idat = true;
-                compressed.extend_from_slice(b);
-            }
-            b"IEND" if idat && b.is_empty() && data.is_empty() => {
-                ended = true;
-                break;
-            }
-            t if t[0] & 32 != 0 && t != b"tRNS" => (),
-            _ => return Err("unexpected PNG chunk"),
-        }
+/// Pixels of one pass: every `x_step`th column from `x`, every `y_step`th row from `y`.
+#[derive(Clone, Copy)]
+struct Grid {
+    x: usize,
+    y: usize,
+    x_step: usize,
+    y_step: usize,
+}
+
+const fn grid(x: usize, y: usize, x_step: usize, y_step: usize) -> Grid {
+    Grid {
+        x,
+        y,
+        x_step,
+        y_step,
     }
-    if !ended {
-        return Err("missing IEND");
+}
+
+const FULL_GRID: Grid = grid(0, 0, 1, 1);
+
+const ADAM7: [Grid; 7] = [
+    grid(0, 0, 8, 8),
+    grid(4, 0, 8, 8),
+    grid(0, 4, 4, 8),
+    grid(2, 0, 4, 4),
+    grid(0, 2, 2, 4),
+    grid(1, 0, 2, 2),
+    grid(0, 1, 1, 2),
+];
+
+/// Geometry of one non-empty pass (Adam7 pass or the whole image).
+#[derive(Clone, Copy)]
+struct Pass {
+    grid: Grid,
+    columns: usize,
+    rows: usize,
+    /// Unfiltered bytes per row, excluding the filter type byte.
+    row_bytes: usize,
+}
+
+impl Pass {
+    /// Bytes this pass occupies in the inflated stream.
+    fn stream_len(&self) -> usize {
+        self.rows * (self.row_bytes + 1)
     }
-    let h = header.ok_or("missing IHDR")?;
-    let colors = plte.len() / 3;
-    if (h.kind == 3 && (colors == 0 || colors > 1 << h.depth))
-        || (!trns.is_empty()
-            && !match h.kind {
-                0 => trns.len() == 2,
-                2 => trns.len() == 6,
-                3 => trns.len() <= colors,
-                _ => false,
-            })
-    {
+}
+
+/// Collects inflated bytes into scanlines, unfilters them and writes pixels.
+struct Scanlines<'a, P> {
+    header: &'a Header,
+    colors: rows::ColorChunks<'a>,
+    pixels: Vec<u32>,
+    passes: P,
+    /// Pass being filled; `None` after the last pass.
+    pass: Option<Pass>,
+    /// Row index within the current pass.
+    row_number: usize,
+    /// Filter byte and data of the row being collected.
+    pending: Vec<u8>,
+    /// Previous unfiltered row of this pass, or empty at a pass start.
+    previous: Vec<u8>,
+}
+
+impl<P: Iterator<Item = Pass>> Scanlines<'_, P> {
+    /// Consumes the next piece of inflated data, finishing every row it completes.
+    fn push(&mut self, mut data: &[u8]) -> Result<(), Error> {
+        while !data.is_empty() {
+            let pass = self.pass.ok_or("excess PNG rows")?;
+            let line_len = pass.row_bytes + 1;
+            let count = (line_len - self.pending.len()).min(data.len());
+            self.pending.extend_from_slice(&data[..count]);
+            data = &data[count..];
+
+            if self.pending.len() == line_len {
+                self.finish_row(pass)?;
+            }
+        }
+
+        Ok(())
+    }
+
+    /// Unfilters the complete row in `pending`, writes its pixels and advances
+    /// to the next row or pass.
+    fn finish_row(&mut self, pass: Pass) -> Result<(), Error> {
+        let line_len = pass.row_bytes + 1;
+        self.previous.resize(line_len, 0);
+
+        let filter = self.pending[0];
+        let stride = self.header.filter_stride();
+        rows::unfilter(&mut self.pending[1..], &self.previous[1..], stride, filter)?;
+
+        let grid = pass.grid;
+        let width = self.header.width;
+        let start = (grid.y + self.row_number * grid.y_step) * width + grid.x;
+        let end = start + (pass.columns - 1) * grid.x_step + 1;
+        self.header.write_row(
+            &mut self.pixels[start..end],
+            &self.pending[1..],
+            grid.x_step,
+            self.colors,
+        )?;
+
+        std::mem::swap(&mut self.previous, &mut self.pending);
+        self.pending.clear();
+        self.row_number += 1;
+
+        if self.row_number == pass.rows {
+            self.pass = self.passes.next();
+            self.row_number = 0;
+            self.previous.clear();
+        }
+
+        Ok(())
+    }
+}
+
+/// Checks PLTE and tRNS against the color type.
+fn check_color_chunks(header: &Header, colors: rows::ColorChunks<'_>) -> Result<(), Error> {
+    let palette_entries = colors.palette.len() / 3;
+    let bad_palette = header.color == ColorType::Indexed
+        && (palette_entries == 0 || palette_entries > 1 << header.depth);
+
+    let transparency_len = colors.transparency.len();
+
+    let transparency_fits = match header.color {
+        ColorType::Grayscale => transparency_len == 2,
+        ColorType::Rgb => transparency_len == 6,
+        ColorType::Indexed => transparency_len <= palette_entries,
+        ColorType::GrayscaleAlpha | ColorType::Rgba => false,
+    };
+
+    let bad_transparency = transparency_len != 0 && !transparency_fits;
+
+    if bad_palette || bad_transparency {
         return Err("invalid PNG palette or transparency");
     }
-    let passes = if h.interlace {
-        &[
-            (0, 0, 8, 8),
-            (4, 0, 8, 8),
-            (0, 4, 4, 8),
-            (2, 0, 4, 4),
-            (0, 2, 2, 4),
-            (1, 0, 2, 2),
-            (0, 1, 1, 2),
-        ][..]
-    } else {
-        &[(0, 0, 1, 1)][..]
+
+    Ok(())
+}
+
+/// Decodes the chunk stream that follows the PNG signature.
+pub fn decode(data: &[u8]) -> Result<Image, Error> {
+    let chunks = chunks::read(data)?;
+    let header = &chunks.header;
+    let colors = rows::ColorChunks {
+        palette: chunks.palette,
+        transparency: chunks.transparency,
     };
-    let rows = passes.iter().filter_map(|&(x, y, dx, dy)| {
-        let w = h.w.saturating_sub(x).div_ceil(dx);
-        let n = h.h.saturating_sub(y).div_ceil(dy);
-        (w > 0 && n > 0).then_some((x, y, dx, dy, w, n, (w * h.channels * h.depth).div_ceil(8)))
-    });
-    let size = rows
-        .clone()
-        .map(|(_, _, _, _, _, n, row)| n * (row + 1))
-        .sum();
-    let mut pixels = vec![0; h.w * h.h];
-    let stride = (h.channels * h.depth).div_ceil(8);
-    let mut passes = rows;
-    let mut pass = passes.next();
-    let mut row_number = 0;
-    let mut pending = Vec::new();
-    let mut previous = Vec::new();
-    inflate::decode(&compressed, size, |mut data| {
-        while !data.is_empty() {
-            let (x, y, dx, dy, w, n, row) = pass.ok_or("excess PNG rows")?;
-            let count = (row + 1 - pending.len()).min(data.len());
-            pending.extend_from_slice(&data[..count]);
-            data = &data[count..];
-            if pending.len() == row + 1 {
-                previous.resize(row + 1, 0);
-                let filter = pending[0];
-                rows::unfilter(&mut pending[1..], &previous[1..], stride, filter)?;
-                let base = (y + row_number * dy) * h.w + x;
-                h.write_row(
-                    &mut pixels[base..base + (w - 1) * dx + 1],
-                    &pending[1..],
-                    dx,
-                    plte,
-                    trns,
-                )?;
-                std::mem::swap(&mut previous, &mut pending);
-                pending.clear();
-                row_number += 1;
-                if row_number == n {
-                    pass = passes.next();
-                    row_number = 0;
-                    previous.clear();
-                }
-            }
-        }
-        Ok(())
+
+    check_color_chunks(header, colors)?;
+
+    let inflated_len = header.passes().map(|pass| pass.stream_len()).sum();
+    let mut passes = header.passes();
+    let mut scanlines = Scanlines {
+        header,
+        colors,
+        pixels: vec![0; header.width * header.height],
+        pass: passes.next(),
+        passes,
+        row_number: 0,
+        pending: Vec::new(),
+        previous: Vec::new(),
+    };
+
+    inflate::decode(&chunks.compressed, inflated_len, |data| {
+        scanlines.push(data)
     })?;
+
     Ok(Image {
-        width: h.w,
-        height: h.h,
-        pixels,
+        width: header.width,
+        height: header.height,
+        pixels: scanlines.pixels,
     })
 }

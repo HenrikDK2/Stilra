@@ -1,280 +1,298 @@
-use crate::{FillRule, Path, path::Command};
-pub(crate) type Point = (f64, f64);
-pub(crate) fn mid(a: Point, b: Point) -> Point {
-    ((a.0 + b.0) * 0.5, (a.1 + b.1) * 0.5)
-}
+//! Scanline conversion of paths into anti-aliased coverage masks.
+//!
+//! Each pixel row is cut into horizontal strips at edge vertices and edge crossings.
+//! Inside a strip the active edges are ordered and linear, so coverage is integrated
+//! exactly per column.
 
-#[expect(
-    clippy::many_single_char_names,
-    reason = "quality backlog: rename local bindings"
-)]
-fn flat(p: Point, a: Point, b: Point) -> bool {
-    let (x, y) = (b.0 - a.0, b.1 - a.1);
-    let t = (((p.0 - a.0) * x + (p.1 - a.1) * y) / (x * x + y * y)).clamp(0., 1.);
-    let t = if t.is_nan() { 0. } else { t };
-    let dx = p.0 - a.0 - t * x;
-    let dy = p.1 - a.1 - t * y;
-    dx * dx + dy * dy < 0.008 * 0.008
-}
+mod coverage;
+mod flatten;
 
-#[expect(
-    clippy::many_single_char_names,
-    reason = "quality backlog: rename local bindings"
-)]
-fn curve(a: Point, b: Point, c: Point, d: Point, n: u8, line: &mut impl FnMut(Point)) {
-    if n == 16 || flat(b, a, d) && flat(c, a, d) {
-        line(d);
-        return;
-    }
-    let ab = mid(a, b);
-    let bc = mid(b, c);
-    let cd = mid(c, d);
-    let l = mid(ab, bc);
-    let r = mid(bc, cd);
-    let m = mid(l, r);
-    curve(a, ab, l, m, n + 1, line);
-    curve(m, r, cd, d, n + 1, line);
-}
+use coverage::{StripEdge, accumulate_span};
+pub(crate) use flatten::{Point, contours};
 
-#[expect(
-    clippy::many_single_char_names,
-    reason = "quality backlog: rename local bindings"
-)]
-pub(crate) fn contours(path: &Path, buf: &mut Vec<Point>, mut visit: impl FnMut(&[Point], bool)) {
-    buf.clear();
-    let mut last = (0., 0.);
-    for &cmd in &path.commands {
-        if buf.is_empty() {
-            buf.push(last);
-        }
-        match cmd {
-            Command::Move(x, y) => {
-                buf.dedup();
-                visit(buf, false);
-                buf.clear();
-                buf.push((x.into(), y.into()));
-            }
-            Command::Line(x, y) => buf.push((x.into(), y.into())),
-            Command::Quad(x, y, u, v) => {
-                let b = (x as f64, y as f64);
-                let d = (u as f64, v as f64);
-                let control = |p: Point| ((p.0 + 2. * b.0) / 3., (p.1 + 2. * b.1) / 3.);
-                curve(last, control(last), control(d), d, 0, &mut |p| buf.push(p));
-            }
-            Command::Cubic(x, y, u, v, s, t) => curve(
-                last,
-                (x.into(), y.into()),
-                (u.into(), v.into()),
-                (s.into(), t.into()),
-                0,
-                &mut |p| buf.push(p),
-            ),
-            Command::Close => {
-                last = buf[0];
-                buf.dedup();
-                if buf.len() > 1 && buf.last() == buf.first() {
-                    buf.pop();
-                }
-                visit(buf, true);
-                buf.clear();
-                continue;
-            }
-        }
-        last = *buf.last().unwrap();
-    }
-    buf.dedup();
-    visit(buf, false);
-}
+use crate::{FillRule, Path};
 
+/// A non-horizontal polygon edge, oriented from top to bottom.
 #[derive(Clone, Copy)]
 struct Edge {
+    /// X coordinate at `top`.
     x: f64,
-    y: f64,
-    end: f64,
+    top: f64,
+    bottom: f64,
+    /// Horizontal change per unit of vertical movement.
     slope: f64,
-    sign: i32,
+    /// Winding contribution: +1 for edges drawn downward, -1 for edges drawn upward.
+    winding: i32,
 }
 
 impl Edge {
-    fn at(self, y: f64) -> f64 {
-        self.x + (y - self.y) * self.slope
+    /// Edge from `start` to `end`, or `None` when the segment is horizontal.
+    #[inline]
+    fn between(start: Point, end: Point) -> Option<Self> {
+        if start.1 == end.1 {
+            return None;
+        }
+
+        let (upper, lower, winding) = if start.1 < end.1 {
+            (start, end, 1)
+        } else {
+            (end, start, -1)
+        };
+
+        Some(Self {
+            x: upper.0,
+            top: upper.1,
+            bottom: lower.1,
+            slope: (lower.0 - upper.0) / (lower.1 - upper.1),
+            winding,
+        })
+    }
+
+    #[inline]
+    fn x_at(self, y: f64) -> f64 {
+        self.x + (y - self.top) * self.slope
+    }
+
+    #[inline]
+    fn in_strip(self, strip: Strip) -> StripEdge {
+        StripEdge {
+            top_x: self.x_at(strip.top),
+            bottom_x: self.x_at(strip.bottom),
+        }
     }
 }
 
+/// Horizontal band `top..bottom` inside one pixel row.
+#[derive(Clone, Copy)]
+struct Strip {
+    top: f64,
+    bottom: f64,
+}
+
+/// Scratch buffers for filling paths, reused across fills to avoid allocation.
 #[derive(Default)]
 pub(crate) struct Scan {
+    /// Flattened points of the contour being visited.
     points: Vec<Point>,
+    /// All edges of the current path, sorted by `top`.
     edges: Vec<Edge>,
+    /// Edges overlapping the current strip.
     active: Vec<Edge>,
-    strips: Vec<(f64, f64)>,
+    /// Strips of the current row still to rasterize, split at edge crossings.
+    strips: Vec<Strip>,
+    /// Coverage of the current pixel row, one value per column.
     row: Vec<f64>,
-}
-// Integral of the fraction of a column to the left of a linear edge.
-#[expect(
-    clippy::many_single_char_names,
-    reason = "quality backlog: rename local bindings"
-)]
-fn integral(a: f64, b: f64) -> f64 {
-    let l = a.min(b);
-    let r = a.max(b);
-    if l >= 1. {
-        return 1.;
-    }
-    if r <= 0. {
-        return 0.;
-    }
-    if r == l {
-        return l;
-    }
-    let u = l.clamp(0., 1.);
-    let v = r.clamp(0., 1.);
-    ((v - u) * (v + u) * 0.5 + (r - l.max(1.)).max(0.)) / (r - l)
 }
 
 impl Scan {
-    #[expect(
-        clippy::many_single_char_names,
-        reason = "quality backlog: rename local bindings"
-    )]
-    #[expect(
-        clippy::excessive_nesting,
-        reason = "quality backlog: flatten nested branches"
-    )]
-    pub(crate) fn fill(&mut self, path: &Path, rule: FillRule, w: usize, h: usize, out: &mut [u8]) {
+    /// Writes the coverage of `path` under `rule` into `out`, a `width * height` mask.
+    pub(crate) fn fill(
+        &mut self,
+        path: &Path,
+        rule: FillRule,
+        width: usize,
+        height: usize,
+        out: &mut [u8],
+    ) {
         out.fill(0);
+        self.row.resize(width, 0.);
+        self.collect_edges(path);
+        self.active.clear();
+
+        let mut rasterizer = Rasterizer {
+            pending: &self.edges,
+            active: &mut self.active,
+            strips: &mut self.strips,
+            row: &mut self.row,
+            rule,
+            height,
+        };
+
+        let mut y = 0;
+
+        while y < height {
+            let identical_rows_end = rasterizer.rasterize_row(y);
+            store_coverage(rasterizer.row, &mut out[y * width..][..width]);
+
+            // Vertical boundaries produce identical rows up to the next vertex.
+            for repeated in y + 1..identical_rows_end {
+                out.copy_within(y * width..(y + 1) * width, repeated * width);
+            }
+
+            y = identical_rows_end;
+        }
+    }
+
+    /// Flattens `path` into `edges`, sorted by top.
+    fn collect_edges(&mut self, path: &Path) {
         self.edges.clear();
-        self.row.resize(w, 0.);
-        contours(path, &mut self.points, |pts, _| {
-            for (&a, &b) in pts.iter().zip(pts.iter().cycle().skip(1)) {
-                if a.1 == b.1 {
-                    continue;
+        contours(path, &mut self.points, |points, _closed| {
+            let ends = points.iter().cycle().skip(1);
+
+            for (&start, &end) in points.iter().zip(ends) {
+                if let Some(edge) = Edge::between(start, end) {
+                    self.edges.push(edge);
                 }
-                let (l, r, sign) = if a.1 < b.1 { (a, b, 1) } else { (b, a, -1) };
-                self.edges.push(Edge {
-                    x: l.0,
-                    y: l.1,
-                    end: r.1,
-                    slope: (r.0 - l.0) / (r.1 - l.1),
-                    sign,
-                });
             }
         });
-        self.edges.sort_unstable_by(|a, b| a.y.total_cmp(&b.y));
-        let mut edges = self.edges.as_slice();
-        self.active.clear();
-        let mut first_row = 0;
-        while first_row < h {
-            let y = first_row;
-            let mut a = y as f64;
-            let row_end = a + 1.;
-            first_row += 1;
-            self.row.fill(0.);
-            loop {
-                self.active.retain(|e| e.end > a);
-                while let Some((&edge, rest)) = edges.split_first() {
-                    if edge.y > a {
-                        break;
-                    }
-                    if edge.end > a {
-                        self.active.push(edge);
-                    }
-                    edges = rest;
-                }
-                let next_vertex = self
-                    .active
-                    .iter()
-                    .map(|e| e.end)
-                    .fold(edges.first().map_or(h as f64, |e| e.y), f64::min);
-                if a == y as f64 && self.active.iter().all(|e| e.slope == 0.) {
-                    first_row = first_row.max(next_vertex as usize).min(h);
-                }
-                let b = row_end.min(next_vertex);
-                self.strips.push((a, b));
-                while let Some((a, b)) = self.strips.pop() {
-                    let middle = (a + b) * 0.5;
-                    self.active
-                        .sort_unstable_by(|e, f| e.at(middle).total_cmp(&f.at(middle)));
-                    let crossing = self.active.windows(2).find_map(|edges| {
-                        let (left, right) = (edges[0], edges[1]);
-                        let gap = right.at(a) - left.at(a);
-                        if gap >= 0. && right.at(b) >= left.at(b) {
-                            return None;
-                        }
-                        let y = a + gap / (left.slope - right.slope);
-                        (a < y && y < b).then_some(y)
-                    });
-                    if let Some(y) = crossing {
-                        self.strips.push((y, b));
-                        self.strips.push((a, y));
-                        continue;
-                    }
-                    let mut winding = 0;
-                    let mut left = (0., 0.);
-                    for &e in &self.active {
-                        let inside = |n: i32| match rule {
-                            FillRule::NonZero => n != 0,
-                            FillRule::EvenOdd => n % 2 != 0,
-                        };
-                        let old = inside(winding);
-                        winding += e.sign;
-                        if !old && inside(winding) {
-                            left = (e.at(a), e.at(b));
-                        }
-                        if old && !inside(winding) {
-                            let right = (e.at(a), e.at(b));
-                            accumulate_span(&mut self.row, left, right, b - a);
-                        }
-                    }
-                }
-                if b >= row_end {
-                    break;
-                }
-                a = b;
-            }
-            for (dst, &v) in out[y * w..][..w].iter_mut().zip(&self.row) {
-                *dst = (v.clamp(0., 1.) * 255. + 0.5) as u8;
-            }
-            // Vertical boundaries produce identical rows up to the next vertex.
-            for repeated in y + 1..first_row {
-                out.copy_within(y * w..(y + 1) * w, repeated * w);
-            }
-        }
+        self.edges
+            .sort_unstable_by(|first, second| first.top.total_cmp(&second.top));
     }
 }
 
-// Integrate the trapezoid between two linear edges over one horizontal strip.
-fn accumulate_span(row: &mut [f64], left: Point, right: Point, height: f64) {
-    let w = row.len();
-    let left_column = left.0 as usize;
-    let right_column = right.0 as usize;
-    if left.0.min(left.1) >= 0.
-        && right_column < w
-        && left_column == left.1 as usize
-        && right_column == right.1 as usize
-    {
-        let l = (left.0 + left.1) * 0.5;
-        let r = (right.0 + right.1) * 0.5;
-        if left_column == right_column {
-            row[left_column] += height * (r - l);
-        } else {
-            row[left_column] += height * (left_column as f64 + 1. - l);
-            row[right_column] += height * (r - right_column as f64);
-            for coverage in &mut row[left_column + 1..right_column] {
-                *coverage += height;
+/// Converts accumulated coverage to mask bytes, rounding to nearest.
+#[inline]
+fn store_coverage(coverage: &[f64], pixels: &mut [u8]) {
+    for (pixel, &value) in pixels.iter_mut().zip(coverage) {
+        *pixel = (value.clamp(0., 1.) * 255. + 0.5) as u8;
+    }
+}
+
+/// Borrowed `Scan` state while one fill walks down the mask.
+struct Rasterizer<'a> {
+    /// Edges not yet activated, sorted by `top`.
+    pending: &'a [Edge],
+    active: &'a mut Vec<Edge>,
+    strips: &'a mut Vec<Strip>,
+    row: &'a mut [f64],
+    rule: FillRule,
+    height: usize,
+}
+
+impl Rasterizer<'_> {
+    /// Accumulates coverage of pixel row `y` into `row`.
+    ///
+    /// Returns the end of the run of rows that are identical to row `y`, at least `y + 1`.
+    #[inline]
+    fn rasterize_row(&mut self, y: usize) -> usize {
+        let row_top = y as f64;
+        let row_bottom = row_top + 1.;
+        let mut identical_rows_end = y + 1;
+        let mut strip_top = row_top;
+        self.row.fill(0.);
+
+        loop {
+            self.activate_edges(strip_top);
+            let next_vertex = self.next_vertex();
+
+            // With only vertical edges, rows repeat until the next vertex.
+            if strip_top == row_top && self.active.iter().all(|edge| edge.slope == 0.) {
+                identical_rows_end = identical_rows_end
+                    .max(next_vertex as usize)
+                    .min(self.height);
+            }
+
+            let strip_bottom = row_bottom.min(next_vertex);
+            self.rasterize_strip(Strip {
+                top: strip_top,
+                bottom: strip_bottom,
+            });
+
+            if strip_bottom >= row_bottom {
+                return identical_rows_end;
+            }
+
+            strip_top = strip_bottom;
+        }
+    }
+
+    /// Drops active edges ending at or above `top` and activates pending edges reaching it.
+    #[inline]
+    fn activate_edges(&mut self, top: f64) {
+        self.active.retain(|edge| edge.bottom > top);
+
+        while let Some((&edge, rest)) = self.pending.split_first() {
+            if edge.top > top {
+                break;
+            }
+
+            if edge.bottom > top {
+                self.active.push(edge);
+            }
+
+            self.pending = rest;
+        }
+    }
+
+    /// Nearest height where an active edge ends or a pending edge starts, else the mask height.
+    #[inline]
+    fn next_vertex(&self) -> f64 {
+        let next_start = self
+            .pending
+            .first()
+            .map_or(self.height as f64, |edge| edge.top);
+        self.active
+            .iter()
+            .map(|edge| edge.bottom)
+            .fold(next_start, f64::min)
+    }
+
+    /// Splits `strip` at edge crossings and accumulates coverage of each crossing-free piece.
+    #[inline]
+    fn rasterize_strip(&mut self, strip: Strip) {
+        self.strips.push(strip);
+
+        while let Some(strip) = self.strips.pop() {
+            let middle = (strip.top + strip.bottom) * 0.5;
+            self.active.sort_unstable_by(|first, second| {
+                first.x_at(middle).total_cmp(&second.x_at(middle))
+            });
+
+            if let Some(crossing) = self.first_crossing(strip) {
+                self.strips.push(Strip {
+                    top: crossing,
+                    bottom: strip.bottom,
+                });
+                self.strips.push(Strip {
+                    top: strip.top,
+                    bottom: crossing,
+                });
+                continue;
+            }
+
+            self.accumulate_strip(strip);
+        }
+    }
+
+    /// Height strictly inside `strip` where two neighbouring active edges swap order.
+    #[inline]
+    fn first_crossing(&self, strip: Strip) -> Option<f64> {
+        self.active.windows(2).find_map(|pair| {
+            let left = pair[0];
+            let right = pair[1];
+            let gap = right.x_at(strip.top) - left.x_at(strip.top);
+
+            if gap >= 0. && right.x_at(strip.bottom) >= left.x_at(strip.bottom) {
+                return None;
+            }
+
+            let crossing = strip.top + gap / (left.slope - right.slope);
+            (strip.top < crossing && crossing < strip.bottom).then_some(crossing)
+        })
+    }
+
+    /// Adds coverage of every inside span of a crossing-free strip to `row`.
+    #[inline]
+    fn accumulate_strip(&mut self, strip: Strip) {
+        let strip_height = strip.bottom - strip.top;
+        let mut winding = 0;
+        let mut span_start = StripEdge {
+            top_x: 0.,
+            bottom_x: 0.,
+        };
+
+        for &edge in self.active.iter() {
+            let was_inside = self.rule.is_inside(winding);
+            winding += edge.winding;
+            let is_inside = self.rule.is_inside(winding);
+
+            if !was_inside && is_inside {
+                span_start = edge.in_strip(strip);
+            }
+
+            if was_inside && !is_inside {
+                accumulate_span(self.row, span_start, edge.in_strip(strip), strip_height);
             }
         }
-        return;
-    }
-    let start = (left.0.min(left.1).floor() as usize).min(w);
-    let end = (right.0.max(right.1).ceil() as usize).min(w);
-    let interior_start = (left.0.max(left.1).ceil() as usize).clamp(start, end);
-    let interior_end = (right.0.min(right.1).floor() as usize).clamp(interior_start, end);
-    for coverage in &mut row[interior_start..interior_end] {
-        *coverage += height;
-    }
-    for column in (start..interior_start).chain(interior_end..end) {
-        let t = column as f64;
-        row[column] +=
-            (height) * (integral(right.0 - t, right.1 - t) - integral(left.0 - t, left.1 - t));
     }
 }

@@ -3,42 +3,72 @@ use shared_raster::{FillRule, Mask, Path};
 use std::collections::VecDeque;
 use std::sync::Arc;
 
+/// Most glyph records one outline may expand to, including composite parts.
+const OUTLINE_GLYPH_BUDGET: usize = 4096;
+
+/// Byte offset of `sxHeight` in the `OS/2` table.
+const OS2_X_HEIGHT: usize = 86;
+
+/// Largest mask, in pixels, a single glyph may rasterize to.
+const MAX_MASK_PIXELS: usize = 4_194_304;
+
+/// Largest pixel size that receives coverage darkening.
+const DARKEN_MAX_PX: f32 = 16.;
+
+/// Subpixel offsets per pixel.
+const SUBPIXEL_STEPS: u8 = 4;
+
+/// A rasterized glyph coverage mask and its position relative to the pen.
 pub struct Bitmap {
     pub mask: Mask,
     pub left: i32,
     pub top: i32,
 }
 
+/// Pixel-space bounding box of a scaled outline.
+struct Bounds {
+    min_x: f32,
+    min_y: f32,
+    max_x: f32,
+    max_y: f32,
+}
+
+impl Bounds {
+    const EMPTY: Self = Self {
+        min_x: f32::INFINITY,
+        min_y: f32::INFINITY,
+        max_x: f32::NEG_INFINITY,
+        max_y: f32::NEG_INFINITY,
+    };
+
+    #[inline]
+    fn include(&mut self, point: Point) {
+        self.min_x = self.min_x.min(point.x);
+        self.min_y = self.min_y.min(point.y);
+        self.max_x = self.max_x.max(point.x);
+        self.max_y = self.max_y.max(point.y);
+    }
+}
+
 impl Face<'_> {
     /// Offset is in quarters of a pixel. Place the bitmap at the rounded baseline.
     pub fn raster(&self, id: u16, quarter: u8, darken: bool) -> Option<Bitmap> {
-        let mut outline = self.font.outline(id, &self.coords, 0, &mut 4096)?;
-        let scale = self.px / self.font.units as f32;
-        let x_height = self
-            .font
-            .table(b"OS/2")
-            .and_then(|t| t.i16(86))
-            .unwrap_or(0) as f32
-            * scale;
-        let snap = if x_height >= 1. {
-            x_height.round() / x_height
-        } else {
-            1.
-        };
-        let (mut min_x, mut min_y, mut max_x, mut max_y) = (
-            f32::INFINITY,
-            f32::INFINITY,
-            f32::NEG_INFINITY,
-            f32::NEG_INFINITY,
-        );
-        for p in &mut outline.points {
-            p.x = p.x * scale + (quarter % 4) as f32 * 0.25;
-            p.y *= -scale * snap;
-            min_x = min_x.min(p.x);
-            min_y = min_y.min(p.y);
-            max_x = max_x.max(p.x);
-            max_y = max_y.max(p.y);
+        let mut budget = OUTLINE_GLYPH_BUDGET;
+        let mut outline = self.font.outline(id, &self.coords, 0, &mut budget)?;
+        let scale = self.scale();
+        let snap = self.x_height_snap(scale);
+
+        // Scale to pixels with y pointing down, shift by the subpixel offset,
+        // and stretch vertically so the x-height lands on a whole pixel.
+        let mut bounds = Bounds::EMPTY;
+        let subpixel = (quarter % SUBPIXEL_STEPS) as f32 * 0.25;
+
+        for point in &mut outline.points {
+            point.x = point.x * scale + subpixel;
+            point.y *= -scale * snap;
+            bounds.include(*point);
         }
+
         if outline.points.is_empty() {
             return Some(Bitmap {
                 mask: Mask::default(),
@@ -46,50 +76,90 @@ impl Face<'_> {
                 top: 0,
             });
         }
-        let left = min_x.floor();
-        let top = min_y.floor();
-        let width = (max_x.ceil() - left) as usize;
-        let height = (max_y.ceil() - top) as usize;
-        if width.checked_mul(height)? > 4_194_304 {
+
+        let left = bounds.min_x.floor();
+        let top = bounds.min_y.floor();
+        let width = (bounds.max_x.ceil() - left) as usize;
+        let height = (bounds.max_y.ceil() - top) as usize;
+
+        if width.checked_mul(height)? > MAX_MASK_PIXELS {
             return None;
         }
-        for p in &mut outline.points {
-            p.x -= left;
-            p.y -= top
+
+        for point in &mut outline.points {
+            point.x -= left;
+            point.y -= top
         }
+
         let mut path = Path::new();
         let mut start = 0;
+
         for end in outline.ends {
             contour(&mut path, &outline.points[start..=end]);
             start = end + 1;
         }
+
         let mut mask = Mask::new(width, height);
         mask.fill(&path, FillRule::NonZero);
-        if darken && self.px <= 16. {
-            for coverage in &mut mask.pixels {
-                let value = *coverage as u32;
-                *coverage = (value + value * (255 - value) / 1530) as u8;
-            }
+
+        if darken && self.px <= DARKEN_MAX_PX {
+            darken_coverage(&mut mask);
         }
+
         Some(Bitmap {
             mask,
             left: left as i32,
             top: top as i32,
         })
     }
+
+    /// Vertical stretch that rounds the scaled x-height to whole pixels.
+    #[inline]
+    fn x_height_snap(&self, scale: f32) -> f32 {
+        let x_height = self
+            .font
+            .table(b"OS/2")
+            .and_then(|os2| os2.i16(OS2_X_HEIGHT))
+            .unwrap_or(0) as f32
+            * scale;
+
+        if x_height >= 1. {
+            x_height.round() / x_height
+        } else {
+            1.
+        }
+    }
 }
 
-fn midpoint(a: Point, b: Point) -> Point {
+/// Boost partial coverage so thin stems at small sizes stay legible.
+///
+/// Adds `coverage / 255` of one sixth of the missing coverage
+/// (`1530 = 6 * 255`), so empty and full pixels stay unchanged.
+#[inline]
+fn darken_coverage(mask: &mut Mask) {
+    for coverage in &mut mask.pixels {
+        let value = *coverage as u32;
+        *coverage = (value + value * (255 - value) / 1530) as u8;
+    }
+}
+
+/// The on-curve point halfway between two points.
+#[inline]
+fn midpoint(first: Point, second: Point) -> Point {
     Point {
-        x: (a.x + b.x) * 0.5,
-        y: (a.y + b.y) * 0.5,
+        x: (first.x + second.x) * 0.5,
+        y: (first.y + second.y) * 0.5,
         on: true,
     }
 }
 
+/// Append one closed TrueType contour of quadratic curves to `path`.
+///
+/// Consecutive off-curve points imply an on-curve point at their midpoint.
 fn contour(path: &mut Path, points: &[Point]) {
     let first = points[0];
     let last = points[points.len() - 1];
+
     let start = if first.on {
         first
     } else if last.on {
@@ -98,27 +168,47 @@ fn contour(path: &mut Path, points: &[Point]) {
         midpoint(first, last)
     };
     path.move_to(start.x, start.y);
+
     let mut control = None;
-    for &p in &points[usize::from(first.on)..] {
-        if let Some(prev) = control.take() {
-            let end = if p.on { p } else { midpoint(prev, p) };
-            path.quad_to(prev.x, prev.y, end.x, end.y);
-        } else if p.on {
-            path.line_to(p.x, p.y)
+
+    for &point in &points[usize::from(first.on)..] {
+        if let Some(previous) = control.take() {
+            let end = if point.on {
+                point
+            } else {
+                midpoint(previous, point)
+            };
+            path.quad_to(previous.x, previous.y, end.x, end.y);
+        } else if point.on {
+            path.line_to(point.x, point.y)
         }
-        if !p.on {
-            control = Some(p)
+
+        if !point.on {
+            control = Some(point)
         }
     }
-    if let Some(p) = control {
-        path.quad_to(p.x, p.y, start.x, start.y)
+
+    if let Some(last_control) = control {
+        path.quad_to(last_control.x, last_control.y, start.x, start.y)
     }
+
     path.close();
+}
+
+/// Everything that changes a rasterized glyph, apart from the font itself.
+#[derive(Clone, Copy, PartialEq)]
+struct CacheKey {
+    id: u16,
+    /// Bit pattern of the pixel size, so equal sizes compare equal.
+    px_bits: u32,
+    weight: u16,
+    quarter: u8,
+    darken: bool,
 }
 
 struct Entry {
     font: Arc<[u8]>,
-    key: (u16, u32, u16, u8, bool),
+    key: CacheKey,
     bitmap: Bitmap,
 }
 
@@ -140,25 +230,37 @@ impl GlyphCache {
         if self.capacity == 0 {
             return None;
         }
-        let key = (id, face.px.to_bits(), face.weight, quarter % 4, darken);
-        if let Some(i) = self
+
+        let key = CacheKey {
+            id,
+            px_bits: face.px.to_bits(),
+            weight: face.weight,
+            quarter: quarter % SUBPIXEL_STEPS,
+            darken,
+        };
+
+        let hit = self
             .entries
             .iter()
-            .position(|e| e.key == key && Arc::ptr_eq(&e.font, &face.font.data))
-        {
-            let entry = self.entries.remove(i)?;
+            .position(|entry| entry.key == key && Arc::ptr_eq(&entry.font, &face.font.data));
+
+        if let Some(index) = hit {
+            let entry = self.entries.remove(index)?;
             self.entries.push_front(entry);
         } else {
             let bitmap = face.raster(id, quarter, darken)?;
+
             if self.entries.len() == self.capacity {
                 self.entries.pop_back();
             }
+
             self.entries.push_front(Entry {
                 font: face.font.data.clone(),
                 key,
                 bitmap,
             });
         }
+
         Some(&self.entries.front()?.bitmap)
     }
 }

@@ -57,6 +57,7 @@ Read before designing or optimizing anything on a hot path: input, protocol disp
 - Precompute per row, span or table, not per element per frame (2b2c9e3, c2a1bc3).
 - Kernels over full frames: SIMD with scalar tail and identical output in the first version (1820b42 16.6 -> 1.35 ms). Shared crates: autovectorizable loops (no unsafe).
 - Threads only through the wm-sys pool, only when single-thread SIMD misses budget by measurement, min 16384 px per job (f15899e; 027db3a -> 5f336cf).
+- Readability refactors of inner loops: re-time them. Read loop-invariant fields into locals before the loop; do not hide per-element work behind a helper that re-reads them (bbf277e: a progressive JPEG coefficient helper cost 3.5–5 %, so it was folded back inline).
 
 ## Measure honestly
 
@@ -65,6 +66,7 @@ Read before designing or optimizing anything on a hot path: input, protocol disp
 - Realistic content (`WM_BENCH_CONTENT` text/ui/photo, partial damage); synthetic results only as labelled extras.
 - No benchmark-only tricks; each optimization names the real workload it serves (b33492c revert).
 - Quote the general case, not the best case (c2a1bc3 is flat-only).
+- On a loaded machine, alternate old and new binaries ≥8 times and compare the minimums; a single run misleads (8d6cf10: one run showed +8 % for glass + shadow, but the new code won 7 of 8 alternated runs).
 - Report cost vs target; a miss becomes a leftover with a profile hint.
 
 ## Keeping this file current

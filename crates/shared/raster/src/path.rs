@@ -1,14 +1,21 @@
+/// Vector outline built from move, line, curve and close commands in device pixels.
 #[derive(Default, Debug)]
 pub struct Path {
     pub(crate) commands: Vec<Command>,
 }
 
+/// One path command. Coordinates are listed as control points first, end point last.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Command {
+    /// Start a new contour at `(x, y)`.
     Move(f32, f32),
+    /// Straight line to `(x, y)`.
     Line(f32, f32),
+    /// Quadratic Bézier: control point, then end point.
     Quad(f32, f32, f32, f32),
+    /// Cubic Bézier: first control point, second control point, then end point.
     Cubic(f32, f32, f32, f32, f32, f32),
+    /// Close the current contour back to its start.
     Close,
 }
 
@@ -29,20 +36,27 @@ impl Path {
         self.commands.push(Command::Line(x, y));
     }
 
-    pub fn quad_to(&mut self, cx: f32, cy: f32, x: f32, y: f32) {
-        self.commands.push(Command::Quad(cx, cy, x, y));
+    pub fn quad_to(&mut self, control_x: f32, control_y: f32, x: f32, y: f32) {
+        self.commands
+            .push(Command::Quad(control_x, control_y, x, y));
     }
 
     #[expect(
         clippy::too_many_arguments,
-        reason = "quality backlog: group related parameters"
+        reason = "public API mirrors the six cubic coordinates; grouping would change callers"
     )]
-    #[expect(
-        clippy::many_single_char_names,
-        reason = "quality backlog: rename local bindings"
-    )]
-    pub fn cubic_to(&mut self, a: f32, b: f32, c: f32, d: f32, x: f32, y: f32) {
-        self.commands.push(Command::Cubic(a, b, c, d, x, y));
+    pub fn cubic_to(
+        &mut self,
+        control1_x: f32,
+        control1_y: f32,
+        control2_x: f32,
+        control2_y: f32,
+        x: f32,
+        y: f32,
+    ) {
+        self.commands.push(Command::Cubic(
+            control1_x, control1_y, control2_x, control2_y, x, y,
+        ));
     }
 
     pub fn close(&mut self) {
@@ -50,20 +64,36 @@ impl Path {
     }
 }
 
+/// Rule deciding which winding numbers count as inside a path.
 #[derive(Clone, Copy)]
 pub enum FillRule {
     NonZero,
     EvenOdd,
 }
 
+impl FillRule {
+    /// Whether a point with winding number `winding` is inside the filled area.
+    #[inline]
+    pub(crate) fn is_inside(self, winding: i32) -> bool {
+        match self {
+            FillRule::NonZero => winding != 0,
+            FillRule::EvenOdd => winding % 2 != 0,
+        }
+    }
+}
+
+/// 8-bit coverage mask with the scratch state needed to fill and stroke paths into it.
 #[derive(Default)]
 pub struct Mask {
+    /// Scratch mask for multi-pass effects.
     pub(crate) temp: Vec<u8>,
+    /// Scratch running column sums for blur effects.
     pub(crate) sums: Vec<u64>,
     pub(crate) stroke: crate::stroke::Stroke,
     pub(crate) scan: crate::scan::Scan,
     pub width: usize,
     pub height: usize,
+    /// Row-major coverage, `width * height` bytes, 255 is fully covered.
     pub pixels: Vec<u8>,
 }
 

@@ -3,12 +3,14 @@ use crate::{
     scan::{Point, contours},
 };
 
+/// Shape added at both ends of an open stroked contour.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Cap {
     Round,
     Butt,
 }
 
+/// Scratch buffers reused across `Mask::stroke` calls.
 #[derive(Default)]
 pub(crate) struct Stroke {
     points: Vec<Point>,
@@ -16,8 +18,11 @@ pub(crate) struct Stroke {
     segments: Vec<Segment>,
 }
 
+/// One straight piece of a flattened contour.
 #[derive(Clone, Copy)]
 struct Segment {
+    /// Unit normal perpendicular to the travel direction; the forward side of
+    /// the stroke is offset along it.
     normal: Point,
     length: f64,
 }
@@ -27,6 +32,7 @@ impl Segment {
         let dx = end.0 - start.0;
         let dy = end.1 - start.1;
         let length = (dx * dx + dy * dy).sqrt();
+
         Self {
             normal: (dy / length, -dx / length),
             length,
@@ -41,6 +47,69 @@ impl Segment {
     }
 }
 
+/// Largest distance, in pixels, between a flattened round join and the true arc.
+const JOIN_TOLERANCE: f64 = 0.008;
+
+/// Upper bound on line segments per round join, guarding against huge radii.
+const MAX_JOIN_STEPS: f64 = 65536.;
+
+/// Settings shared by every contour of one `Mask::stroke` call.
+#[derive(Clone, Copy)]
+struct StrokeStyle {
+    /// Half the stroke width, in pixels.
+    radius: f64,
+    /// Largest angle one line segment of a round join may span.
+    max_angle: f64,
+    cap: Cap,
+}
+
+/// Order in which one side of a contour's outline is traced.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Direction {
+    /// From the first point to the last, offset along the segment normals.
+    Forward,
+    /// From the last point back to the first, offset along reversed normals.
+    Backward,
+}
+
+/// One flattened contour with its precomputed segments.
+struct Contour<'a> {
+    points: &'a [Point],
+    /// `segments[i]` runs from `points[i]` to the next point. A closed contour
+    /// has one extra segment from the last point back to the first.
+    segments: &'a [Segment],
+    closed: bool,
+}
+
+impl Contour<'_> {
+    fn last(&self) -> usize {
+        self.points.len() - 1
+    }
+
+    /// The `step`th point when walking in `direction`.
+    #[inline]
+    fn point(&self, step: usize, direction: Direction) -> Point {
+        match direction {
+            Direction::Forward => self.points[step],
+            Direction::Backward => self.points[self.last() - step],
+        }
+    }
+
+    /// The segment leaving the `step`th point when walking in `direction`.
+    #[inline]
+    fn segment(&self, step: usize, direction: Direction) -> Segment {
+        match direction {
+            Direction::Forward => self.segments[step],
+            Direction::Backward => {
+                let count = self.segments.len();
+                let index = (self.last() - step + count - 1) % count;
+                self.segments[index].reversed()
+            }
+        }
+    }
+}
+
+/// Point `radius` away from `center` along `normal`.
 fn offset(center: Point, normal: Point, radius: f64) -> (f32, f32) {
     (
         (center.0 + normal.0 * radius) as f32,
@@ -48,51 +117,148 @@ fn offset(center: Point, normal: Point, radius: f64) -> (f32, f32) {
     )
 }
 
-fn join(
-    outline: &mut Path,
-    center: Point,
-    before: Segment,
-    after: Segment,
-    radius: f64,
-    max_angle: f64,
-) {
-    let (a, b) = (before.normal, after.normal);
-    let cross = a.0 * b.1 - a.1 * b.0;
-    let dot = a.0 * b.0 + a.1 * b.1;
+/// Connect the offset end of `before` to the offset start of `after` around
+/// `center`: a miter on the inner side, a flattened round join on the outer.
+fn join(outline: &mut Path, center: Point, before: Segment, after: Segment, style: StrokeStyle) {
+    let radius = style.radius;
+    let before_normal = before.normal;
+    let after_normal = after.normal;
+    let cross = before_normal.0 * after_normal.1 - before_normal.1 * after_normal.0;
+    let dot = before_normal.0 * after_normal.0 + before_normal.1 * after_normal.1;
+
     if cross < 0. && 1. + dot > 0. {
         let distance = radius / (1. + dot);
+
         // Keep short segments from being consumed by the two adjacent joins.
         if -cross * distance < 0.5 * before.length.min(after.length) {
-            let (x, y) = offset(center, (a.0 + b.0, a.1 + b.1), distance);
+            let miter_direction = (
+                before_normal.0 + after_normal.0,
+                before_normal.1 + after_normal.1,
+            );
+            let (x, y) = offset(center, miter_direction, distance);
             outline.line_to(x, y);
             return;
         }
     }
-    let (x, y) = offset(center, a, radius);
+
+    let (x, y) = offset(center, before_normal, radius);
     outline.line_to(x, y);
+
     if cross < 0. {
         // An inner fold preserves the union at sharp turns and short segments.
         outline.line_to(center.0 as f32, center.1 as f32);
-    } else if dot < max_angle.cos() {
-        let turn = cross.atan2(dot);
-        let steps = (turn / max_angle).ceil().clamp(1., 65536.) as usize;
-        let start = a.1.atan2(a.0);
-        for step in 1..steps {
-            let (sin, cos) = (start + turn * step as f64 / steps as f64).sin_cos();
-            let (x, y) = offset(center, (cos, sin), radius);
+    } else if dot < style.max_angle.cos() {
+        round_join_arc(outline, center, before_normal, cross.atan2(dot), style);
+    }
+
+    let (x, y) = offset(center, after_normal, radius);
+    outline.line_to(x, y);
+}
+
+/// Interior points of the arc turning `turn` radians from `start_normal`.
+/// The caller emits both end points.
+fn round_join_arc(
+    outline: &mut Path,
+    center: Point,
+    start_normal: Point,
+    turn: f64,
+    style: StrokeStyle,
+) {
+    let steps = (turn / style.max_angle).ceil().clamp(1., MAX_JOIN_STEPS) as usize;
+    let start_angle = start_normal.1.atan2(start_normal.0);
+
+    for step in 1..steps {
+        let angle = start_angle + turn * step as f64 / steps as f64;
+        let (sin, cos) = angle.sin_cos();
+        let (x, y) = offset(center, (cos, sin), style.radius);
+        outline.line_to(x, y);
+    }
+}
+
+/// Trace one side of the stroke outline along `contour` in `direction`.
+fn trace_side(outline: &mut Path, contour: &Contour<'_>, direction: Direction, style: StrokeStyle) {
+    let first = contour.point(0, direction);
+    let (x, y) = offset(first, contour.segment(0, direction).normal, style.radius);
+
+    // The backward side of an open contour continues the forward subpath.
+    if direction == Direction::Backward && !contour.closed {
+        outline.line_to(x, y);
+    } else {
+        outline.move_to(x, y);
+    }
+
+    let last = contour.last();
+
+    for step in 1..contour.points.len() {
+        let center = contour.point(step, direction);
+        let before = contour.segment(step - 1, direction);
+
+        if !contour.closed && step == last {
+            // Open end: stop square; a round cap is added separately.
+            let (x, y) = offset(center, before.normal, style.radius);
             outline.line_to(x, y);
+        } else {
+            let after = contour.segment(step, direction);
+            join(outline, center, before, after, style);
         }
     }
-    let (x, y) = offset(center, b, radius);
-    outline.line_to(x, y);
+
+    if contour.closed {
+        let before = contour.segment(last, direction);
+        let after = contour.segment(0, direction);
+        join(outline, first, before, after, style);
+        outline.close();
+    }
+}
+
+/// Append the stroke outline of one flattened contour to `outline`.
+fn stroke_contour(
+    outline: &mut Path,
+    segments: &mut Vec<Segment>,
+    points: &[Point],
+    closed: bool,
+    style: StrokeStyle,
+) {
+    if points.len() < 2 {
+        return;
+    }
+
+    let last = points.len() - 1;
+    segments.clear();
+    segments.extend(points.windows(2).map(|pair| Segment::new(pair[0], pair[1])));
+
+    if closed {
+        segments.push(Segment::new(points[last], points[0]));
+    }
+
+    let contour = Contour {
+        points,
+        segments,
+        closed,
+    };
+
+    trace_side(outline, &contour, Direction::Forward, style);
+    trace_side(outline, &contour, Direction::Backward, style);
+
+    if !closed {
+        outline.close();
+
+        if style.cap == Cap::Round {
+            for center in [points[0], points[last]] {
+                outline.circle(center.0 as f32, center.1 as f32, style.radius as f32);
+            }
+        }
+    }
+}
+
+/// Largest angle a round-join step may span so that its chord stays within
+/// `JOIN_TOLERANCE` of the arc of `radius`.
+fn max_join_angle(radius: f64) -> f64 {
+    2. * (1. - JOIN_TOLERANCE / radius).clamp(-1., 1.).acos()
 }
 
 impl Mask {
     /// Centered stroke with round joins. Closed contours ignore cap style.
-    #[expect(
-        clippy::excessive_nesting,
-        reason = "quality backlog: flatten nested branches"
-    )]
     pub fn stroke(&mut self, path: &Path, width: f32, cap: Cap) {
         let Stroke {
             points,
@@ -100,65 +266,21 @@ impl Mask {
             segments,
         } = &mut self.stroke;
         outline.clear();
+
         let radius = f64::from(width) * 0.5;
+
         if radius > 0. {
-            let max_angle = 2. * (1. - 0.008 / radius).clamp(-1., 1.).acos();
-            contours(path, points, |pts, closed| {
-                if pts.len() < 2 {
-                    return;
-                }
-                segments.clear();
-                segments.extend(pts.windows(2).map(|p| Segment::new(p[0], p[1])));
-                let last = pts.len() - 1;
-                if closed {
-                    segments.push(Segment::new(pts[last], pts[0]));
-                }
-                for reverse in [false, true] {
-                    let index = |i| if reverse { last - i } else { i };
-                    let segment = |i: usize| {
-                        if reverse {
-                            segments[(index(i) + segments.len() - 1) % segments.len()].reversed()
-                        } else {
-                            segments[i]
-                        }
-                    };
-                    let first = pts[index(0)];
-                    let (x, y) = offset(first, segment(0).normal, radius);
-                    if !reverse || closed {
-                        outline.move_to(x, y);
-                    } else {
-                        outline.line_to(x, y);
-                    }
-                    for i in 1..pts.len() {
-                        if !closed && i == last {
-                            let (x, y) = offset(pts[index(i)], segment(i - 1).normal, radius);
-                            outline.line_to(x, y);
-                        } else {
-                            join(
-                                outline,
-                                pts[index(i)],
-                                segment(i - 1),
-                                segment(i),
-                                radius,
-                                max_angle,
-                            );
-                        }
-                    }
-                    if closed {
-                        join(outline, first, segment(last), segment(0), radius, max_angle);
-                        outline.close();
-                    }
-                }
-                if !closed {
-                    outline.close();
-                    if cap == Cap::Round {
-                        for center in [pts[0], pts[last]] {
-                            outline.circle(center.0 as f32, center.1 as f32, radius as f32);
-                        }
-                    }
-                }
+            let style = StrokeStyle {
+                radius,
+                max_angle: max_join_angle(radius),
+                cap,
+            };
+
+            contours(path, points, |contour_points, closed| {
+                stroke_contour(outline, segments, contour_points, closed, style);
             });
         }
+
         self.scan.fill(
             outline,
             FillRule::NonZero,
