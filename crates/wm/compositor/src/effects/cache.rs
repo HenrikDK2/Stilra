@@ -11,7 +11,8 @@ use wm_core::layout::Rect;
 
 pub(super) type Pixel = [u8; 4];
 const BACKGROUND: Pixel = [30, 24, 21, 255];
-const CAPACITY: usize = 1024; // 64 MiB of finished tiles.
+const BYTE_LIMIT: usize = 64 * 1024 * 1024;
+const TILE_BYTES: usize = (TILE * TILE * 4) as usize;
 
 #[derive(Hash, Eq, PartialEq, Clone, Copy)]
 struct Key {
@@ -25,6 +26,8 @@ struct Key {
 #[derive(Default)]
 pub struct Cache {
     history: super::geometry::History,
+    retained: usize,
+    access: u64,
     warmed: HashSet<(u32, u16, u8)>,
     reduced: bool,
     invalidated_ns: u64,
@@ -38,6 +41,10 @@ pub(super) fn overlaps(a: Rect, b: Rect) -> bool {
 }
 
 impl Cache {
+    pub fn bytes(&self) -> usize {
+        self.retained
+    }
+
     pub fn geometry(&mut self, scene: super::Scene, dirty: &mut Damage) {
         self.warmed.retain(|&(id, radius, frost)| {
             scene.surfaces.iter().any(|s| {
@@ -52,6 +59,7 @@ impl Cache {
             tiles.retain(|key, entry| {
                 if entry.sources.contains(&id) && overlaps(entry.input, area) {
                     dirty.add(Rect::new(key.x, key.y, TILE, TILE));
+                    self.retained -= entry.bytes();
                     false
                 } else {
                     true
@@ -62,6 +70,7 @@ impl Cache {
     pub fn damage(&mut self, source: u32, area: Rect, dirty: &mut Damage) {
         self.tiles.retain(|key, entry| {
             if overlaps(entry.input, area) && entry.sources.contains(&source) {
+                self.retained -= entry.bytes();
                 self.invalidated_tiles += 1;
                 self.invalidated_ns = self.invalidated_ns.saturating_add(entry.build_ns);
                 dirty.add(Rect::new(key.x, key.y, TILE, TILE));
@@ -127,7 +136,7 @@ impl Cache {
         // Output coordinates keep this snapshot stationary while its owner moves.
         let cols = (scene.bounds.w + TILE - 1) / TILE;
         let rows = (scene.bounds.h + TILE - 1) / TILE;
-        if i64::from(cols) * i64::from(rows) > CAPACITY as i64 {
+        if i64::from(cols) * i64::from(rows) > (BYTE_LIMIT / TILE_BYTES) as i64 {
             return 0;
         }
         let mut built = 0;
@@ -189,12 +198,14 @@ impl Cache {
             frost: s.effects.frost,
             scene: signature,
         };
+        self.access = self.access.wrapping_add(1);
         if let Some(entry) = self.tiles.get(&key) {
+            entry.used.set(self.access);
             return (entry.clone(), false);
         }
         let start = wm_sys::time::monotonic_ns();
         let sources: Vec<_> = lower().collect();
-        let row_step = if (scale > 4 || s.stack_root.is_some()) && s.effects.frost == 0 {
+        let row_step = if self.reduced || s.stack_root.is_some() && s.effects.frost == 0 {
             grid.scale.min(TILE)
         } else {
             1
@@ -216,8 +227,13 @@ impl Cache {
             }
             out
         });
+        let phases = if s.effects.frost > 0 && row_step > 1 {
+            2
+        } else {
+            1
+        };
         if s.effects.frost > 0 {
-            super::frost::apply(&mut pixels, s.effects.frost);
+            super::frost::apply(&mut pixels, s.effects.frost, phases);
         }
         let mut dependencies: Vec<_> = sources.iter().map(|p| p.id).collect();
         let mut input = input;
@@ -239,16 +255,28 @@ impl Cache {
         let build_ns = wm_sys::time::monotonic_ns() - start;
         self.build_ns = self.build_ns.saturating_add(build_ns);
         let entry = std::rc::Rc::new(Entry {
+            used: std::cell::Cell::new(self.access),
             build_ns,
             row_step,
+            phases,
             pixels,
             sources: dependencies,
             input,
         });
-        if self.tiles.len() >= CAPACITY {
-            self.tiles.clear();
+        let bytes = entry.bytes();
+        if bytes <= BYTE_LIMIT {
+            while self.retained + bytes > BYTE_LIMIT {
+                let oldest = self
+                    .tiles
+                    .iter()
+                    .min_by_key(|(_, e)| e.used.get())
+                    .map(|(k, _)| *k)
+                    .unwrap();
+                self.retained -= self.tiles.remove(&oldest).unwrap().bytes();
+            }
+            self.retained += bytes;
+            self.tiles.insert(key, entry.clone());
         }
-        self.tiles.insert(key, entry.clone());
         (entry, true)
     }
 }

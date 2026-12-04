@@ -68,8 +68,8 @@ impl Grid {
             for i in 0..side {
                 let sx = base_x + (i as i32 - pad as i32) * self.scale;
                 let sy = base_y + (j as i32 - pad as i32) * self.scale;
-                let mut p = sample(sx, sy);
-                if self.scale > 1 && antialias {
+                let pixel = if self.scale > 1 && antialias {
+                    let mut p = [255; 4];
                     let delta = (self.scale / 4).max(1);
                     let corners = [
                         sample(sx - delta, sy - delta),
@@ -81,8 +81,11 @@ impl Grid {
                         p[c] =
                             ((corners.iter().map(|q| u16::from(q[c])).sum::<u16>() + 2) / 4) as u8;
                     }
-                }
-                grid.push(p);
+                    p
+                } else {
+                    sample(sx, sy)
+                };
+                grid.push(pixel);
             }
         }
         if self.boxes[0] != 0 {
