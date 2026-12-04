@@ -15,14 +15,17 @@ def clipped_shm():
         line(client.stderr, b"background ready")
         expected = bytearray(320 * 240 * 3)
         # Cross both clipped edges, then write wholly inside each hidden margin.
-        for x, y, width, height, color in [(314, 234, 6, 6, 32), (317, 0, 3, 5, 64),
-                                          (0, 238, 8, 2, 96)]:
+        for x, y, width, height, color in [
+            (314, 234, 6, 6, 32),
+            (317, 0, 3, 5, 64),
+            (0, 238, 8, 2, 96),
+        ]:
             client.stdin.write(f"{x} {y} {width} {height} {color}\n".encode())
             client.stdin.flush()
             line(client.stderr, b"patch shown")
             for row in range(y, y + height):
                 start = (row * 320 + x) * 3
-                expected[start:start + width * 3] = bytes([color]) * (width * 3)
+                expected[start : start + width * 3] = bytes([color]) * (width * 3)
 
         # The client is blocked on stdin. Fullscreen exposes the saved margins
         # without another attach or damage request.
