@@ -2,7 +2,6 @@ use super::{
     CaptureEvent, Session, StopReason, TOKEN,
     copy::{self, Source},
     damage::FrameDamage,
-    session::{fail_frame, mark_finished},
     target::{Refused, XRGB8888},
 };
 
@@ -13,27 +12,27 @@ use crate::{
 
 use std::os::fd::AsFd;
 use wayland_protocols::ext::image_copy_capture::v1::server::{
-    ext_image_copy_capture_frame_v1::{ExtImageCopyCaptureFrameV1, FailureReason},
+    ext_image_copy_capture_frame_v1::FailureReason,
     ext_image_copy_capture_session_v1::ExtImageCopyCaptureSessionV1,
 };
 
-use wayland_server::{
-    Resource,
-    protocol::{wl_output::Transform, wl_shm},
-};
+use wayland_server::{Resource, protocol::wl_shm};
 
 use wm_core::layout::Rect;
 use wm_sys::event::Poll;
-
-const NANOS_PER_SECOND: u64 = 1_000_000_000;
 
 /// DRM_FORMAT_MOD_LINEAR, the only dma-buf layout the CPU copy writes.
 const LINEAR: u64 = 0;
 
 impl State {
     /// Start an output capture session and advertise its buffer constraints.
-    pub(crate) fn start_capture(&mut self, id: u32, object: ExtImageCopyCaptureSessionV1) {
-        send_constraints(&object, self.w, self.h);
+    ///
+    /// A wlr-screencopy session has no session object: its frames announce their own buffers.
+    pub(crate) fn start_capture(&mut self, id: u32, object: Option<ExtImageCopyCaptureSessionV1>) {
+        if let Some(object) = &object {
+            send_constraints(object, self.w, self.h);
+        }
+
         self.capture.sessions.push(Session::new(id, object));
         self.trace
             .push(Event::Capture(CaptureEvent::Session { id }));
@@ -50,7 +49,7 @@ impl State {
         let session = self.capture.sessions.remove(index);
 
         if let Some(frame) = session.frame.as_ref().filter(|frame| frame.captured) {
-            fail_frame(&frame.object, FailureReason::Stopped);
+            frame.object.fail(FailureReason::Stopped);
         }
 
         if let Some(fence) = &session.fence {
@@ -98,8 +97,10 @@ impl State {
         }
 
         for id in failed {
-            if let Some(session) = self.capture.session_mut(id) {
-                session.object.stopped();
+            if let Some(session) = self.capture.session_mut(id)
+                && let Some(object) = &session.object
+            {
+                object.stopped();
             }
 
             self.end_capture(id, StopReason::Error);
@@ -148,7 +149,10 @@ fn deliver(session: &mut Session, delivery: Delivery<'_>) -> Result<(), ()> {
         return Ok(());
     };
 
-    let index = match session.slot(&buffer, delivery.bounds) {
+    let crop = frame.crop;
+    let wait_for_damage = frame.wait_for_damage;
+
+    let index = match session.slot(&buffer, crop) {
         Ok(index) => index,
         Err(Refused::Constraints) => {
             fail(session, FailureReason::BufferConstraints);
@@ -161,11 +165,18 @@ fn deliver(session: &mut Session, delivery: Delivery<'_>) -> Result<(), ()> {
     };
 
     trace_format(session, index, delivery.bounds, delivery.trace);
-    let mut damage = session.slots[index].damage;
 
-    if let Some(frame) = &session.frame {
-        damage.merge(&frame.damage);
-    }
+    let damage = if wait_for_damage {
+        let mut damage = session.slots[index].damage;
+
+        if let Some(frame) = &session.frame {
+            damage.merge(&frame.damage);
+        }
+
+        damage.within(crop)
+    } else {
+        FrameDamage::full(crop)
+    };
 
     if damage.is_empty() {
         trace_idle(session, delivery.trace);
@@ -203,15 +214,19 @@ fn deliver(session: &mut Session, delivery: Delivery<'_>) -> Result<(), ()> {
     session.mark_used(index);
 
     if let Some(frame) = session.frame.take() {
-        send_ready(&frame.object, &damage, delivery.composed_ns);
+        let origin = Rect::new(crop.x, crop.y, 0, 0);
+        let report = frame.wait_for_damage;
+        frame
+            .object
+            .ready(&damage, origin, report, delivery.composed_ns);
     }
 
     delivery.trace.push(Event::Capture(CaptureEvent::Frame {
         id: session.id,
         seq: session.seq,
         rects: damage.rects().len(),
-        width: delivery.bounds.w,
-        height: delivery.bounds.h,
+        width: crop.w,
+        height: crop.h,
         copy_ns,
     }));
 
@@ -246,28 +261,8 @@ fn trace_idle(session: &mut Session, trace: &mut Trace) {
 
 fn fail(session: &mut Session, reason: FailureReason) {
     if let Some(frame) = session.frame.take() {
-        fail_frame(&frame.object, reason);
+        frame.object.fail(reason);
     }
-}
-
-fn send_ready(frame: &ExtImageCopyCaptureFrameV1, damage: &FrameDamage, composed_ns: u64) {
-    if !mark_finished(frame) {
-        return;
-    }
-
-    frame.transform(Transform::Normal);
-
-    for rect in damage.rects() {
-        frame.damage(rect.x, rect.y, rect.w, rect.h);
-    }
-
-    let seconds = composed_ns / NANOS_PER_SECOND;
-    frame.presentation_time(
-        (seconds >> 32) as u32,
-        seconds as u32,
-        (composed_ns % NANOS_PER_SECOND) as u32,
-    );
-    frame.ready();
 }
 
 fn send_constraints(session: &ExtImageCopyCaptureSessionV1, width: i32, height: i32) {

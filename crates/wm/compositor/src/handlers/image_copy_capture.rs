@@ -5,7 +5,7 @@
 
 use super::*;
 use crate::capture::{
-    Frame, FrameDamage, FrameData, MAX_SESSIONS, Session, StopReason, fail_frame,
+    Frame, FrameData, FrameObject, MAX_SESSIONS, Session, StopReason, fail_frame,
 };
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -63,7 +63,7 @@ impl Dispatch<ExtImageCopyCaptureManagerV1, ()> for State {
 
                 let id = state.capture.allocate_id();
                 let object = init.init(session, SessionData::Output(id));
-                state.start_capture(id, object);
+                state.start_capture(id, Some(object));
             }
             manager::Request::CreatePointerCursorSession { session, .. } => {
                 init.init(session, AtomicBool::new(false));
@@ -111,6 +111,8 @@ impl Dispatch<ExtImageCopyCaptureSessionV1, SessionData> for State {
             return;
         };
 
+        let bounds = state.bounds();
+
         let session = match data {
             SessionData::Output(id) => state.capture.session_mut(*id),
             SessionData::Stopped => None,
@@ -128,13 +130,7 @@ impl Dispatch<ExtImageCopyCaptureSessionV1, SessionData> for State {
         }
 
         let object = init.init(frame, FrameData::new(session.id));
-        session.frame = Some(Frame {
-            object,
-            buffer: None,
-            damage: FrameDamage::default(),
-            captured: false,
-            idle_traced: false,
-        });
+        session.frame = Some(Frame::new(FrameObject::Ext(object), bounds));
     }
 
     fn destroyed(
@@ -219,7 +215,11 @@ impl Dispatch<ExtImageCopyCaptureFrameV1, FrameData> for State {
             return;
         };
 
-        if session.frame.as_ref().is_some_and(|f| f.object == *object) {
+        if session
+            .frame
+            .as_ref()
+            .is_some_and(|f| f.object.is_ext(object))
+        {
             session.frame = None;
         }
     }
@@ -232,5 +232,5 @@ fn live_frame<'a>(
     session?
         .frame
         .as_mut()
-        .filter(|frame| frame.object == *object)
+        .filter(|frame| frame.object.is_ext(object))
 }

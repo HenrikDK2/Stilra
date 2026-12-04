@@ -9,7 +9,7 @@ crates/<component>/<part>/   package `<component>-<part>`; main binary is `<comp
   wm/                everything belonging to the window manager
     compositor/      bin `wm`: compositor process (I/O, protocols, wiring)
       src/state/pixel_storage.rs  page-aligned shared-memory pixel storage
-      src/capture/   output capture core: sessions, copy, damage, flush, target, trace; ring, sources, cursor, exclusions, pacing planned (decision 0004)
+      src/capture/   output capture core: sessions, frames (ext and wlr), copy, damage, flush, target, trace; ring, sources, cursor, exclusions, pacing planned (decision 0004)
       protocols/     private protocol XML: panel, share (portal), share launcher
     core/            lib `wm-core`: pure WM model (no I/O, no deps, no unsafe)
       src/config/parser/blocks/columns.rs  layout column names and indices

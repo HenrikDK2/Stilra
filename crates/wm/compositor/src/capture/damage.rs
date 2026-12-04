@@ -70,6 +70,17 @@ impl FrameDamage {
         self.len += 1;
     }
 
+    /// The part of this damage inside `area`.
+    pub(crate) fn within(&self, area: Rect) -> Self {
+        let mut inside = Self::default();
+
+        for rect in self.rects() {
+            inside.add(rect.clip(area));
+        }
+
+        inside
+    }
+
     pub(crate) fn merge(&mut self, other: &Self) {
         for rect in other.rects() {
             self.add(*rect);

@@ -52,6 +52,13 @@ from protocol_flow import (
     subsurface,
 )
 from bench_flow import bench
+from screencopy_flow import (
+    screencopy_damage,
+    screencopy_dmabuf,
+    screencopy_invalid,
+    screencopy_region,
+    screencopy_shm,
+)
 from capture_flow import (
     capture_busy,
     capture_constraints,
@@ -99,6 +106,11 @@ if __name__ == "__main__":
             capture_hdr,
             capture_sealed,
             capture_shm,
+            screencopy_damage,
+            screencopy_dmabuf,
+            screencopy_invalid,
+            screencopy_region,
+            screencopy_shm,
             dmabuf_feedback,
             dmabuf_errors,
             dmabuf_pixels,

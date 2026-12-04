@@ -26,6 +26,8 @@ pub(crate) struct Target {
     destination: Destination,
     offset: usize,
     stride: usize,
+    /// Output pixel shown at the buffer's top-left corner.
+    origin: (i32, i32),
 }
 
 enum Destination {
@@ -57,8 +59,11 @@ pub(crate) enum Refused {
 }
 
 impl Target {
-    /// Build a target for `buffer` if it matches the `width` x `height` XRGB8888 constraints.
-    pub(crate) fn new(buffer: &WlBuffer, width: i32, height: i32) -> Result<Self, Refused> {
+    /// Build a target for `buffer` if it matches the XRGB8888 constraints of `crop`.
+    pub(crate) fn new(buffer: &WlBuffer, crop: Rect) -> Result<Self, Refused> {
+        let (width, height) = (crop.w, crop.h);
+        let origin = (crop.x, crop.y);
+
         if let Some(shm) = buffer.data::<crate::handlers::Buffer>() {
             if shm.w != width || shm.h != height || shm.alpha || shm.ten_bit {
                 return Err(Refused::Constraints);
@@ -79,6 +84,7 @@ impl Target {
                 destination,
                 offset: shm.offset,
                 stride: shm.stride,
+                origin,
             });
         }
 
@@ -106,6 +112,7 @@ impl Target {
             },
             offset: image.offset,
             stride: image.stride,
+            origin,
         })
     }
 
@@ -162,6 +169,8 @@ impl Target {
     }
 
     /// Write `rows` (relative to `rect.y`) of `rect` from `frame` into the buffer.
+    ///
+    /// `rect` is in output pixels; the buffer shows the output from `origin`.
     pub(crate) fn write_rows(
         &self,
         frame: &[u8],
@@ -173,16 +182,19 @@ impl Target {
         let column = rect.x as usize * BYTES_PER_PIXEL;
         let first = rect.y as usize + rows.start;
         let count = rows.len();
+        let to_column = (rect.x - self.origin.0) as usize * BYTES_PER_PIXEL;
+        let to_first = first - self.origin.1 as usize;
 
         // Full-width bands with matching strides are one contiguous run on both sides.
         if column == 0 && width == frame_stride && self.stride == frame_stride {
             let source = &frame[first * frame_stride..(first + count) * frame_stride];
-            return self.write(self.offset + first * self.stride, source);
+            return self.write(self.offset + to_first * self.stride, source);
         }
 
-        for y in first..first + count {
-            let source = &frame[y * frame_stride + column..y * frame_stride + column + width];
-            self.write(self.offset + y * self.stride + column, source)?;
+        for y in 0..count {
+            let from = (first + y) * frame_stride + column;
+            let to = self.offset + (to_first + y) * self.stride + to_column;
+            self.write(to, &frame[from..from + width])?;
         }
 
         Ok(())

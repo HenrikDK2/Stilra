@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Measure output capture copy cost on private headless outputs.
 
-Usage: bench-capture RELEASE_DIR [--smoke] [shm|sealed|dmabuf ...]. Reports
+Usage: bench-capture RELEASE_DIR [--smoke] [KIND ...] with KIND one of shm, sealed, dmabuf
+(ext-image-copy-capture) or wlr-shm, wlr-sealed, wlr-dmabuf (wlr-screencopy
+copy_with_damage). Reports
 main-thread copy time per delivered frame (p50/p99 µs) for full-damage photo
 content, a quarter-output terminal window and cell-damage terminal typing, per
 client buffer kind, at 1920x1080 and 5120x1440; compose cost of a fullscreen
@@ -32,10 +34,10 @@ WARMUP = 8
 
 
 def buffers():
-    kinds = ["shm", "sealed"]
+    kinds = ["shm", "sealed", "wlr-shm", "wlr-sealed"]
 
     if os.access("/dev/udmabuf", os.R_OK | os.W_OK):
-        kinds.append("dmabuf")
+        kinds += ["dmabuf", "wlr-dmabuf"]
 
     selected = [arg for arg in sys.argv[2:] if not arg.startswith("--")]
 
@@ -46,7 +48,12 @@ def buffers():
 
 
 def capture_client(s, kind):
-    client = s.process([HELPER, f"capture-{kind}", "-"], stdin=sp.PIPE, stderr=sp.PIPE)
+    if kind.startswith("wlr-"):
+        mode = "screencopy-" + kind.removeprefix("wlr-")
+    else:
+        mode = "capture-" + kind
+
+    client = s.process([HELPER, mode, "-"], stdin=sp.PIPE, stderr=sp.PIPE)
     line(client.stderr, b"capture ready")
 
     return client

@@ -60,6 +60,7 @@ mod effect_client;
 mod foreign_client;
 mod panel_client;
 mod presentation_client;
+mod screencopy_client;
 mod subsurface_client;
 #[expect(
     clippy::too_many_lines,
@@ -71,6 +72,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     if mode.starts_with("capture-") {
         return capture_client::run(&mode);
+    }
+
+    if mode.starts_with("screencopy-") {
+        return screencopy_client::run(&mode);
     }
 
     if mode.starts_with("foreign-") {
