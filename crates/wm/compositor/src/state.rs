@@ -25,6 +25,34 @@ use wm_core::{
     layout::{Layout, Rect},
 };
 
+/// Keep the kernel's destination page-aligned for packed shm copies.
+#[derive(Default)]
+pub struct PixelStorage {
+    bytes: Vec<u8>,
+    region: std::ops::Range<usize>,
+}
+impl PixelStorage {
+    fn new(len: usize) -> Self {
+        let bytes = vec![0; len + 4095];
+        let start = bytes.as_ptr().align_offset(4096);
+        Self {
+            bytes,
+            region: start..start + len,
+        }
+    }
+}
+impl std::ops::Deref for PixelStorage {
+    type Target = [u8];
+    fn deref(&self) -> &[u8] {
+        &self.bytes[self.region.clone()]
+    }
+}
+impl std::ops::DerefMut for PixelStorage {
+    fn deref_mut(&mut self) -> &mut [u8] {
+        &mut self.bytes[self.region.clone()]
+    }
+}
+
 pub struct Surface {
     pub popup: Option<crate::handlers::Popup>,
     pub sub: Option<Box<crate::handlers::Subsurface>>,
@@ -50,7 +78,7 @@ pub struct Surface {
     pub submitted_callbacks: usize,
     pub committed_callbacks: usize,
     pub damage: Damage,
-    pub pixels: Vec<u8>,
+    pub pixels: PixelStorage,
     pub image_w: i32,
     pub image_h: i32,
     pub alpha: bool,
@@ -170,7 +198,7 @@ impl State {
             submitted_callbacks: 0,
             committed_callbacks: 0,
             damage: Damage::new(self.w, self.h),
-            pixels: vec![],
+            pixels: PixelStorage::default(),
             image_w: 0,
             image_h: 0,
             alpha: false,
@@ -188,7 +216,7 @@ impl State {
         surface.traced_map = false;
         surface.configured = None;
         surface.next_configure = None;
-        surface.pixels = Vec::new();
+        surface.pixels = PixelStorage::default();
         Some(surface)
     }
     pub fn cleanup(&mut self) {
@@ -224,7 +252,7 @@ impl State {
                 s.next_configure = None;
                 s.image_w = 0;
                 s.image_h = 0;
-                s.pixels = Vec::new();
+                s.pixels = PixelStorage::default();
                 s.popup = None;
                 s.sub = None;
                 s.pass_combos.clear();
@@ -350,7 +378,7 @@ impl State {
                         }
                         let bytes = w as usize * h as usize * 4;
                         if s.pixels.len() != bytes {
-                            s.pixels = vec![0; bytes]
+                            s.pixels = PixelStorage::new(bytes)
                         }
                         s.image_w = w;
                         s.image_h = h;
@@ -406,7 +434,7 @@ impl State {
                             &mut self.trace,
                         );
                         s.mapped = false;
-                        s.pixels = Vec::new();
+                        s.pixels = PixelStorage::default();
                         map_change = true;
                         self.model.remove(s.id);
                         s.configured = None;
