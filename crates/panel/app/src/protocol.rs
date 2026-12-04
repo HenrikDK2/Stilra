@@ -42,6 +42,9 @@ impl Dispatch<wl_registry::WlRegistry, ()> for State {
                         Some(object.bind::<wl_seat::WlSeat, _, _>(name, version.min(5), queue, ()))
                 }
                 "wl_shm" => state.shm = Some(object.bind(name, 1, queue, ())),
+                "ext_background_effect_manager_v1" => {
+                    state.blur.manager = Some(object.bind(name, 1, queue, ()))
+                }
                 "zwlr_layer_shell_v1" => {
                     state.shell = Some(object.bind(name, version.min(4), queue, ()))
                 }

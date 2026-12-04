@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+mod blur;
 mod buffer;
 mod clock;
 mod config;
@@ -38,6 +39,7 @@ use wm_sys::{
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 #[derive(Default)]
 struct State {
+    blur: blur::Blur,
     desktop: desktop::Desktop,
     compositor: Option<WlCompositor>,
     shell: Option<ZwlrLayerShellV1>,
@@ -124,6 +126,7 @@ fn run() -> Result<()> {
                 rail.update_desktop(&content.config, &state.desktop, &mut screen.dirty);
             }
 
+            screen.sync_blur(&state.blur, &compositor, &handle);
             screen.paint(id, &shm, &handle, &mut content, &state.desktop)?;
         }
 
