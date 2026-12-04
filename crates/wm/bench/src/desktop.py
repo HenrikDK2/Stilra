@@ -125,3 +125,18 @@ def frames(trace, starts):
     for a, b in zip(starts, starts[1:] + [trace[-1][0] + 1]):
         samples.append(next(t for t, event, _ in trace if a <= t < b and event == "frame") - a)
     return samples[WARMUP:]
+
+
+@scenario
+def layout(n):
+    with session(trace=True) as s:
+        s.surface()
+        s.surface()
+        starts = []
+        for _ in range(n + WARMUP):
+            p = s.process([s.bench, "key", "Super+Tab"], stdout=sp.PIPE)
+            starts.append(int(receive(p)))
+            if p.wait(timeout=bench.TIMEOUT):
+                raise RuntimeError("layout injection failed")
+        trace = list(events(s))
+    return {"Layout change": frames(trace, starts)}
