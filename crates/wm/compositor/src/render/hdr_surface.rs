@@ -163,11 +163,11 @@ pub(crate) fn plan(s: &mut State) {
     if !s.hdr_active || s.dirty.is_empty() {
         return;
     }
-    let bounds = s.bounds();
     let scene = Scene {
         surfaces: &s.surfaces,
         model: &s.model,
-        bounds,
+        bounds: s.bounds(),
+        pixel_pool: s.pixel_pool.as_ref(),
     };
     let mut active = false;
     // Resolve upper paths first so lower HDR images can feed HDR overlays.
@@ -178,7 +178,7 @@ pub(crate) fn plan(s: &mut State) {
             continue;
         }
         active = true;
-        let area = image_rect(surface).clip(bounds);
+        let area = image_rect(surface).clip(scene.bounds);
         let intersects = |r: Rect| {
             let a = area.clip(r);
             a.w > 0 && a.h > 0
@@ -274,6 +274,7 @@ pub(crate) fn paint(s: &mut State) {
         surfaces: &s.surfaces,
         model: &s.model,
         bounds: s.bounds(),
+        pixel_pool: s.pixel_pool.as_ref(),
     };
     for surface in scene.ordered() {
         let Some(h) = &surface.hdr else { continue };

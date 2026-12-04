@@ -136,6 +136,7 @@ impl State {
             surfaces: &self.surfaces,
             model: &self.model,
             bounds,
+            pixel_pool: self.pixel_pool.as_ref(),
         };
         if EFFECTS {
             self.backdrop.geometry(scene, &mut self.dirty);

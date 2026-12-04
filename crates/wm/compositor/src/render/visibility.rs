@@ -165,6 +165,7 @@ impl super::State {
             surfaces: &self.surfaces,
             model: &self.model,
             bounds: self.bounds(),
+            pixel_pool: self.pixel_pool.as_ref(),
         };
         let top = scene.ordered().filter(|s| s.rect.is_some()).last()?;
         let visible = super::image_rect(top).clip(scene.bounds);
