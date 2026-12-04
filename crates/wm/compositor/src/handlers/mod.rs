@@ -51,4 +51,5 @@ pub use shm::Buffer;
 
 pub use subcompositor::Subsurface;
 
+pub use data_device::Clipboard;
 pub use shell::Popup;

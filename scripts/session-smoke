@@ -387,6 +387,18 @@ def popup():
         s.finish()
 
 
+def clipboard():
+    with session() as s:
+        source=s.client(95)
+        s.send("c")
+        line(source.stderr,b"selection")
+        dest=s.process([HELPER,"50","paste"],stderr=sp.PIPE)
+        line(dest.stderr,b"selection")
+        s.send("Escape")
+        line(dest.stderr,b"pasted selected text")
+        s.finish()
+
+
 def invalid():
     with tempfile.TemporaryDirectory(prefix="wm-invalid-") as directory:
         config = Path(directory) / "wm/layouts"
@@ -414,6 +426,6 @@ if __name__ == "__main__":
 
     signal.signal(signal.SIGALRM, timeout)
     signal.alarm(12)
-    {"popup":popup,"subsurface":subsurface,"bench":bench,"overrides":overrides,"neighbors":neighbors,"nested":nested,"pace":pace,"signals":signals,"reopen": reopen,"layout": layout, "terminals": terminals, "layouts": layouts, "invalid": invalid}[
+    {"clipboard":clipboard,"popup":popup,"subsurface":subsurface,"bench":bench,"overrides":overrides,"neighbors":neighbors,"nested":nested,"pace":pace,"signals":signals,"reopen": reopen,"layout": layout, "terminals": terminals, "layouts": layouts, "invalid": invalid}[
         sys.argv[2]
     ]()

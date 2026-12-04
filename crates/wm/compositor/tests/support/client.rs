@@ -1,11 +1,15 @@
 //! A solid-color surface with protocol events on stderr for the interaction flows.
-use std::{io::Write, os::fd::AsFd};
+use std::{
+    io::{Read, Write},
+    os::fd::AsFd,
+};
 use wayland_client::{
     Connection, Dispatch, QueueHandle, delegate_noop,
     globals::{GlobalListContents, registry_queue_init},
     protocol::{
-        wl_buffer, wl_callback, wl_compositor, wl_keyboard, wl_registry, wl_seat, wl_shm,
-        wl_shm_pool, wl_subcompositor, wl_subsurface, wl_surface,
+        wl_buffer, wl_callback, wl_compositor, wl_data_device, wl_data_device_manager,
+        wl_data_offer, wl_data_source, wl_keyboard, wl_registry, wl_seat, wl_shm, wl_shm_pool,
+        wl_subcompositor, wl_subsurface, wl_surface,
     },
 };
 use wayland_protocols::xdg::shell::client::{
@@ -17,6 +21,9 @@ use wayland_protocols_wlr::layer_shell::v1::client::{
 struct Client {
     surface: wl_surface::WlSurface,
     buffer: wl_buffer::WlBuffer,
+    data_device: wl_data_device::WlDataDevice,
+    source: wl_data_source::WlDataSource,
+    offer: Option<wl_data_offer::WlDataOffer>,
     serial: u32,
     popup: Option<(
         xdg_surface::XdgSurface,
@@ -34,6 +41,26 @@ impl Client {
 }
 delegate_noop!(Client: ignore wl_subcompositor::WlSubcompositor);
 delegate_noop!(Client: ignore wl_subsurface::WlSubsurface);
+delegate_noop!(Client: ignore wl_data_offer::WlDataOffer);
+delegate_noop!(Client: ignore wl_data_device_manager::WlDataDeviceManager);
+impl Dispatch<wl_data_device::WlDataDevice, ()> for Client {
+    fn event(
+        s: &mut Self,
+        _: &wl_data_device::WlDataDevice,
+        e: wl_data_device::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let wl_data_device::Event::Selection { id } = e {
+            s.offer = id;
+            if s.offer.is_some() {
+                eprintln!("selection")
+            }
+        }
+    }
+    wayland_client::event_created_child!(Client,wl_data_device::WlDataDevice,[0=>(wl_data_offer::WlDataOffer,())]);
+}
 delegate_noop!(Client: ignore wl_surface::WlSurface);
 delegate_noop!(Client: ignore wl_buffer::WlBuffer);
 delegate_noop!(Client: ignore wl_compositor::WlCompositor);
@@ -53,6 +80,11 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Client {
     }
 }
 macro_rules! events{($m:ident::$t:ident,|$s:ident,$o:ident,$e:ident|$body:block)=>{impl Dispatch<$m::$t,()> for Client{fn event($s:&mut Self,$o:&$m::$t,$e:$m::Event,_:&(),_:&Connection,_:&QueueHandle<Self>)$body}};}
+events!(wl_data_source::WlDataSource, |_s, _o, e| {
+    if let wl_data_source::Event::Send { fd, .. } = e {
+        std::fs::File::from(fd).write_all(b"selected text").unwrap();
+    }
+});
 events!(wl_callback::WlCallback, |_s, _o, _e| {
     eprintln!("frame done")
 });
@@ -121,6 +153,9 @@ events!(wl_keyboard::WlKeyboard, |s, _o, e| {
             state: wayland_client::WEnum::Value(wl_keyboard::KeyState::Pressed),
             ..
         } => {
+            if key == 46 {
+                s.data_device.set_selection(Some(&s.source), serial);
+            }
             s.serial = serial;
             eprintln!("key {key}");
             if key == 1 {
@@ -139,6 +174,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let shm = g.bind::<wl_shm::WlShm, _, _>(q, 1..=1, ())?;
     let seat = g.bind::<wl_seat::WlSeat, _, _>(q, 1..=5, ())?;
     seat.get_keyboard(q, ());
+    let dm = g.bind::<wl_data_device_manager::WlDataDeviceManager, _, _>(q, 1..=3, ())?;
+    let data_device = dm.get_data_device(&seat, q, ());
+    let source = dm.create_data_source(q, ());
+    source.offer("text/plain".into());
     let path = std::path::Path::new(&std::env::var("XDG_RUNTIME_DIR")?)
         .join(format!("shm-{}", std::process::id()));
     let mut file = std::fs::OpenOptions::new()
@@ -169,12 +208,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut s = Client {
         surface,
         buffer,
+        data_device,
+        source,
+        offer: None,
         serial: 0,
         popup: None,
         done: false,
     };
     while !s.done {
         queue.blocking_dispatch(&mut s)?;
+    }
+    if std::env::args().nth(2).as_deref() == Some("paste") {
+        let offer = s.offer.as_ref().ok_or("no clipboard offer")?;
+        let (mut input, output) = std::os::unix::net::UnixStream::pair()?;
+        offer.receive("text/plain".into(), output.as_fd());
+        conn.flush()?;
+        drop(output);
+        let mut text = String::new();
+        input.read_to_string(&mut text)?;
+        eprintln!("pasted {text}");
     }
     if std::env::args().nth(2).as_deref() == Some("popup") {
         let (base, parent, _) = role.as_ref().ok_or("missing parent")?;

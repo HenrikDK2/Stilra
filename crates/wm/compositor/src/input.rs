@@ -46,6 +46,7 @@ impl State {
             }
         }
         self.focused = next;
+        self.clipboard_focus();
         self.trace
             .push(Event::Number("focus", id.unwrap_or(0).into()));
     }

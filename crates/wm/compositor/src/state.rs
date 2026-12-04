@@ -59,6 +59,7 @@ impl Surface {
     }
 }
 pub struct State {
+    pub clipboard: crate::handlers::Clipboard,
     pub host: crate::backend::nested::HostEvents,
     pub w: i32,
     pub h: i32,
@@ -103,6 +104,7 @@ impl State {
         dirty.add(Rect::new(0, 0, w, h));
         Ok(Self {
             host: Default::default(),
+            clipboard: Default::default(),
             w,
             h,
             frame: vec![0; w as usize * h as usize * 4],
@@ -178,6 +180,7 @@ impl State {
         Some(surface)
     }
     pub fn cleanup(&mut self) {
+        self.clipboard_cleanup();
         self.keyboards.retain(Resource::is_alive);
         self.outputs.retain(Resource::is_alive);
         self.pointers.retain(Resource::is_alive);
