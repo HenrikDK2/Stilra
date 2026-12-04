@@ -7,6 +7,7 @@ use client_node_support::*;
 use shared_pipewire::Error;
 use shared_pipewire::abi::{activation, clock, position};
 use shared_pipewire::activation::Activation;
+use shared_pipewire::node::Event;
 use shared_pipewire::pod::ids::node_command;
 use shared_pipewire::protocol::ID_INVALID;
 use shared_pipewire::protocol::opcode::core_event;
@@ -141,4 +142,50 @@ fn next_mix_takes_over_after_active_mix_removed() {
     let graph = harness.memory.block(GRAPH_MEM);
     assert_eq!(graph[next_io..next_io + 8], [2, 0, 0, 0, 1, 0, 0, 0]);
     assert_eq!(graph[IO_OFFSET..IO_OFFSET + 4], [0; 4], "old mix untouched");
+}
+
+/// A removed block takes its peers, IO areas and buffers along, so a
+/// reused mem id never receives activation or frame writes.
+#[test]
+fn removed_block_drops_everything_in_it() {
+    let mut harness = running();
+    harness.feed(&remove_mem(GRAPH_MEM)).unwrap();
+
+    let events = harness.take_events();
+    assert!(events.contains(&Event::PeerRemoved { node_id: PEER_ID }));
+    assert_eq!(
+        events.last(),
+        Some(&Event::UnmapMemory { mem_id: GRAPH_MEM })
+    );
+
+    // The daemon reuses the id for an unrelated block.
+    harness.memory.block(GRAPH_MEM).fill(0xaa);
+    harness.feed(&add_mem(GRAPH_MEM)).unwrap();
+
+    let outcome = harness
+        .node
+        .driver_cycle(&mut harness.memory, 1_000, Some(0))
+        .unwrap();
+    assert!(outcome.signals().is_empty());
+    assert!(!outcome.published());
+    assert!(
+        harness
+            .memory
+            .block(GRAPH_MEM)
+            .iter()
+            .all(|byte| *byte == 0xaa)
+    );
+
+    harness.feed(&remove_mem(BUFFER_MEM)).unwrap();
+    assert!(harness.take_events().contains(&Event::BuffersCleared));
+    assert_eq!(harness.node.buffer_layout(0), None);
+}
+
+#[test]
+fn removing_own_activation_block_fails_closed() {
+    let mut harness = running();
+
+    let result = harness.feed(&remove_mem(OWN_MEM));
+    assert_eq!(result, Err(Error::State("own activation memory removed")));
+    assert!(harness.node.is_failed());
 }

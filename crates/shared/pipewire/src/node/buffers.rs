@@ -208,6 +208,13 @@ impl ClientNode {
             .map_or(0, |set| set.layouts.len())
     }
 
+    /// Whether a graph buffer lives in block `mem_id`.
+    pub(super) fn buffers_use_mem(&self, mem_id: u32) -> bool {
+        self.buffers
+            .as_ref()
+            .is_some_and(|set| set.layouts.iter().any(|layout| layout.mem_id == mem_id))
+    }
+
     /// Drops the graph buffers; the caller's slots stay.
     pub(super) fn clear_buffers(&mut self) {
         if self.buffers.take().is_some() {

@@ -123,13 +123,54 @@ impl ClientNode {
         Ok(())
     }
 
-    pub(super) fn on_remove_mem(&mut self, mem_id: u32) {
+    /// Forgets a block. Removing the own activation's block fails
+    /// closed; peers, IO areas and graph buffers in it are dropped, so a
+    /// reused mem id never redirects writes. (libpipewire keeps such
+    /// mappings alive by refcount; a conforming daemon never removes a
+    /// block in use.)
+    pub(super) fn on_remove_mem(&mut self, mem_id: u32) -> Result<()> {
         let Some(index) = self.graph.mems.iter().position(|id| *id == mem_id) else {
-            return;
+            return Ok(());
         };
 
+        if self.graph.own.is_some_and(|own| own.mem_id == mem_id) {
+            return Err(Error::State("own activation memory removed"));
+        }
+
         self.graph.mems.swap_remove(index);
+        self.drop_areas_in(mem_id);
+
+        if self.buffers_use_mem(mem_id) {
+            self.clear_buffers();
+        }
+
         self.emit(Event::UnmapMemory { mem_id });
+
+        Ok(())
+    }
+
+    /// Drops the peers and IO areas that live in block `mem_id`.
+    fn drop_areas_in(&mut self, mem_id: u32) {
+        let outside = |area: Option<Area>| area.filter(|area| area.mem_id != mem_id);
+
+        self.graph.position = outside(self.graph.position);
+        self.graph.clock = outside(self.graph.clock);
+
+        if let Some(mix) = &mut self.graph.mix {
+            mix.io = outside(mix.io);
+        }
+
+        while let Some(index) = self
+            .graph
+            .peers
+            .iter()
+            .position(|peer| peer.activation.mem_id == mem_id)
+        {
+            let peer = self.graph.peers.swap_remove(index);
+            self.emit(Event::PeerRemoved {
+                node_id: peer.node_id,
+            });
+        }
     }
 
     /// Gates the own activation, announces the client version and

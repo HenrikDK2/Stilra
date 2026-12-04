@@ -74,10 +74,7 @@ impl ClientNode {
                 fd_index,
                 flags,
             } => self.on_add_mem(id, mem_type, fd_index, flags),
-            CoreEvent::RemoveMem { id } => {
-                self.on_remove_mem(id);
-                Ok(())
-            }
+            CoreEvent::RemoveMem { id } => self.on_remove_mem(id),
         }
     }
 

@@ -48,6 +48,12 @@ pub fn add_mem(mem_id: u32) -> Vec<u8> {
     })
 }
 
+pub fn remove_mem(mem_id: u32) -> Vec<u8> {
+    message(0, core_event::REMOVE_MEM, 0, |builder| {
+        int(builder, mem_id);
+    })
+}
+
 pub fn transport(mem_id: u32, offset: u32) -> Vec<u8> {
     message(NODE_ID, client_node_event::TRANSPORT, 2, |builder| {
         builder.fd(0);
