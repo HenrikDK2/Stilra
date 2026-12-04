@@ -109,6 +109,9 @@ fn edges(r: Rect) -> [Rect; 4] {
     ]
 }
 fn fill(frame: &mut [u8], stride: usize, r: Rect, color: [u8; 4]) {
+    if r.w == 0 {
+        return;
+    }
     for y in r.y..r.y + r.h {
         let start = (y as usize * stride + r.x as usize) * 4;
         for p in frame[start..start + r.w as usize * 4]
@@ -119,13 +122,33 @@ fn fill(frame: &mut [u8], stride: usize, r: Rect, color: [u8; 4]) {
         }
     }
 }
-fn paint(frame: &mut [u8], stride: usize, s: &Surface, damage: Rect) {
-    let Some(tile) = s.rect else { return };
-    let r = tile.clip(damage);
-    if r.w == 0 || r.h == 0 {
+const BACKGROUND: [u8; 4] = [30, 24, 21, 255];
+
+fn clear_around(frame: &mut [u8], stride: usize, r: Rect, cover: Rect) {
+    if cover.w == 0 || cover.h == 0 {
+        fill(frame, stride, r, BACKGROUND);
         return;
     }
-    let content = s.content();
+    let right = cover.x + cover.w;
+    let bottom = cover.y + cover.h;
+    for gap in [
+        Rect::new(r.x, r.y, r.w, cover.y - r.y),
+        Rect::new(r.x, bottom, r.w, r.y + r.h - bottom),
+        Rect::new(r.x, cover.y, cover.x - r.x, cover.h),
+        Rect::new(right, cover.y, r.x + r.w - right, cover.h),
+    ] {
+        if gap.w > 0 && gap.h > 0 {
+            fill(frame, stride, gap, BACKGROUND);
+        }
+    }
+}
+
+fn image_rect(s: &Surface) -> Rect {
+    let c = s.content();
+    Rect::new(c.x, c.y, c.w.min(s.image_w), c.h.min(s.image_h))
+}
+
+fn paint(frame: &mut [u8], stride: usize, s: &Surface, tile: Rect, r: Rect, on_background: bool) {
     if s.border {
         for edge in edges(tile) {
             fill(
@@ -140,36 +163,47 @@ fn paint(frame: &mut [u8], stride: usize, s: &Surface, damage: Rect) {
             )
         }
     }
-    let content = Rect::new(
-        content.x,
-        content.y,
-        content.w.min(s.image_w),
-        content.h.min(s.image_h),
-    );
+    let content = image_rect(s);
     let r = content.clip(r);
+    if r.w == 0 {
+        return;
+    }
     for y in r.y..r.y + r.h {
         let src = ((y - content.y) as usize * s.image_w as usize + (r.x - content.x) as usize) * 4;
         let dst = (y as usize * stride + r.x as usize) * 4;
         let len = r.w as usize * 4;
-        if len == 0 {
-            continue;
-        }
         let row = &s.pixels[src..src + len];
         let dest = &mut frame[dst..dst + len];
-        if s.alpha {
-            for (d, p) in dest
-                .as_chunks_mut::<4>()
-                .0
-                .iter_mut()
-                .zip(row.as_chunks::<4>().0)
-            {
-                let a = 255 - u16::from(p[3]);
+        if !s.alpha {
+            dest.copy_from_slice(row)
+        } else if let Some(color) = s.solid_rows[(y - content.y) as usize] {
+            if on_background {
+                let mut out = BACKGROUND;
+                let a = 255 - u16::from(color[3]);
                 for i in 0..3 {
-                    d[i] = p[i].saturating_add((u16::from(d[i]) * a / 255) as u8)
+                    out[i] = color[i].saturating_add((u16::from(out[i]) * a / 255) as u8);
+                }
+                dest.as_chunks_mut::<4>().0.fill(out);
+                continue;
+            }
+            if color[3] == 255 {
+                for pixel in dest.as_chunks_mut::<4>().0 {
+                    pixel[..3].copy_from_slice(&color[..3]);
+                }
+                continue;
+            }
+            let a = 255 - u16::from(color[3]);
+            for pixel in dest.as_chunks_mut::<4>().0 {
+                for i in 0..3 {
+                    pixel[i] = color[i].saturating_add((u16::from(pixel[i]) * a / 255) as u8);
                 }
             }
         } else {
-            dest.copy_from_slice(row)
+            wm_sys::memory::blend_argb(
+                dest.as_chunks_mut::<4>().0,
+                row.as_chunks::<4>().0,
+                on_background.then_some(BACKGROUND),
+            );
         }
     }
 }
@@ -183,13 +217,49 @@ impl State {
                 continue;
             }
             changed = true;
-            fill(&mut self.frame, self.w as usize, r, [30, 24, 21, 255]);
+            let stride = self.w as usize;
+            let mut painted: Option<Rect> = None;
             for layer in [false, true] {
                 for s in &self.surfaces {
-                    if s.layer.is_some() == layer {
-                        paint(&mut self.frame, self.w as usize, s, r)
+                    if s.layer.is_some() != layer {
+                        continue;
                     }
+                    let Some(tile) = s.rect else { continue };
+                    let area = tile.clip(r);
+                    if area.w == 0 || area.h == 0 {
+                        continue;
+                    }
+                    let on_background = if let Some(prev) = painted {
+                        let overlap = prev.clip(area);
+                        overlap.w == 0 || overlap.h == 0
+                    } else {
+                        let content = s.content();
+                        let cover = if content.w <= s.image_w && content.h <= s.image_h {
+                            area
+                        } else {
+                            image_rect(s).clip(area)
+                        };
+                        clear_around(&mut self.frame, stride, r, cover);
+                        true
+                    };
+                    paint(&mut self.frame, stride, s, tile, area, on_background);
+                    painted = Some(match painted {
+                        None => area,
+                        Some(prev) => {
+                            let x = area.x.min(prev.x);
+                            let y = area.y.min(prev.y);
+                            Rect::new(
+                                x,
+                                y,
+                                (area.x + area.w).max(prev.x + prev.w) - x,
+                                (area.y + area.h).max(prev.y + prev.h) - y,
+                            )
+                        }
+                    });
                 }
+            }
+            if painted.is_none() {
+                fill(&mut self.frame, stride, r, BACKGROUND);
             }
         }
         self.dirty.clear();

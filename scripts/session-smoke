@@ -398,6 +398,28 @@ def subsurface():
         s.send("Escape")
         line(p.stderr,b"applied")
         s.pixels((13,13,200),(21,13,95))
+        rgb = bytes([60, 40, 20])
+        for name, base, left, right in [
+            ("opaque", 255, 255, 255), ("translucent", 175, 175, 175),
+            ("dot", 175, rgb, 175), ("moved", 175, 175, rgb), ("flat", 135, 135, 135),
+        ]:
+            s.send("Escape")
+            line(p.stderr, f"alpha update {name}".encode())
+            s.pixels((12,13,base),(13,13,left),(14,13,right),(21,13,95))
+        s.send("Escape")
+        assert p.wait() != 0
+        s.pixels((13,13,BG))
+        window = s.process([HELPER, "128", "alpha"], stderr=sp.PIPE)
+        line(window.stderr, b"entered")
+        over_background = bytes([138, 139, 142])
+        frame = s.pixels((2,2,over_background),(2,3,over_background),(3,3,bytes([70,51,34])))
+        expected = bytearray()
+        for x in range(316):
+            a = x % 256
+            for src, under in zip((255 - a, (5 * a) % 256, (3 * a) % 256), BG):
+                expected.append(min(255, src + under * (255 - a) // 255))
+        start = (4 * 320 + 2) * 3
+        assert frame[start:start + len(expected)] == expected
         s.finish()
 
 

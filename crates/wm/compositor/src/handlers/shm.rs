@@ -10,6 +10,78 @@ pub struct Buffer {
     pub h: i32,
     pub alpha: bool,
 }
+impl Buffer {
+    pub fn copy_damage(
+        &self,
+        rect: wm_core::layout::Rect,
+        image_width: usize,
+        new_image: bool,
+        pixels: &mut [u8],
+        solid_rows: &mut [Option<[u8; 4]>],
+        scratch: &mut [u8],
+    ) -> bool {
+        let x = rect.x as usize * 4;
+        let y = rect.y as usize;
+        let width = rect.w as usize * 4;
+        let rows = rect.h as usize;
+        let stride = image_width * 4;
+        let src = self.offset + y * self.stride + x;
+        let dst = y * stride + x;
+        if !self.alpha || (!new_image && solid_rows[y..y + rows].iter().all(Option::is_none)) {
+            if !self
+                .map
+                .copy_rows(src, self.stride, &mut pixels[dst..], stride, width, rows)
+            {
+                return false;
+            }
+            if self.alpha && width == stride {
+                for (row, solid) in pixels[dst..dst + rows * width]
+                    .chunks_exact(width)
+                    .zip(&mut solid_rows[y..y + rows])
+                {
+                    *solid = solid_color(row);
+                }
+            }
+            return true;
+        }
+        let batch = scratch.len() / width;
+        for first in (0..rows).step_by(batch) {
+            let count = batch.min(rows - first);
+            let block = &mut scratch[..count * width];
+            if !self.map.copy_rows(
+                src + first * self.stride,
+                self.stride,
+                block,
+                width,
+                width,
+                count,
+            ) {
+                return false;
+            }
+            for (i, row) in block.chunks_exact(width).enumerate() {
+                let index = y + first + i;
+                let solid = &mut solid_rows[index];
+                if let Some(color) = solid_color(row)
+                    && (width == stride || *solid == Some(color))
+                {
+                    *solid = Some(color);
+                    continue;
+                }
+                let dest = &mut pixels[index * stride..(index + 1) * stride];
+                if let Some(old) = solid.take()
+                    && width < stride
+                {
+                    dest.as_chunks_mut::<4>().0.fill(old);
+                }
+                dest[x..x + width].copy_from_slice(row);
+            }
+        }
+        true
+    }
+}
+fn solid_color(row: &[u8]) -> Option<[u8; 4]> {
+    (row[4..] == row[..row.len() - 4]).then(|| *row.first_chunk::<4>().unwrap())
+}
 struct Pool {
     fd: File,
     map: Arc<Mapping>,

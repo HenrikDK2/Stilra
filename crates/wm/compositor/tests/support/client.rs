@@ -216,7 +216,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     std::fs::remove_file(&path)?;
     file.write_all(&vec![color; 320 * 240 * 4])?;
     let pool = shm.create_pool(file.as_fd(), 320 * 240 * 4, q, ());
-    let buffer = pool.create_buffer(0, 320, 240, 1280, wl_shm::Format::Xrgb8888, q, ());
+    let format = if std::env::args().nth(2).as_deref() == Some("alpha") {
+        use std::os::unix::fs::FileExt;
+        file.write_all_at(&[20, 40, 60, 128], 320 * 4 + 4)?;
+        let mut ramp = [0; 320 * 4];
+        for (x, p) in ramp.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            let a = x as u8;
+            *p = [a.wrapping_mul(3), a.wrapping_mul(5), 255 - a, a];
+        }
+        file.write_all_at(&ramp, 2 * 320 * 4)?;
+        wl_shm::Format::Argb8888
+    } else {
+        wl_shm::Format::Xrgb8888
+    };
+    let buffer = pool.create_buffer(0, 320, 240, 1280, format, q, ());
     let surface = comp.create_surface(q, ());
     let mut role = None;
     if color == 255 {
@@ -339,6 +352,38 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         while !s.done {
             queue.blocking_dispatch(&mut s)?;
         }
+        use std::os::unix::fs::FileExt;
+        let alpha = pool.create_buffer(0, 8, 8, 32, wl_shm::Format::Argb8888, q, ());
+        let opaque = [255; 256];
+        let translucent = [128; 256];
+        let dot = [20, 40, 60, 255];
+        let moved = [128, 128, 128, 128, 20, 40, 60, 255];
+        let flat_row = [64; 32];
+        for (name, bytes, offset, x, y, w, h) in [
+            ("opaque", opaque.as_slice(), 0, 0, 0, 8, 8),
+            ("translucent", translucent.as_slice(), 0, 0, 0, 8, 8),
+            ("dot", dot.as_slice(), 36, 1, 1, 1, 1),
+            ("moved", moved.as_slice(), 36, 1, 1, 2, 1),
+            ("flat", flat_row.as_slice(), 32, 0, 1, 8, 1),
+        ] {
+            tile.write_all_at(bytes, offset)?;
+            child.attach(Some(&alpha), 0, 0);
+            child.damage(x, y, w, h);
+            child.commit();
+            s.surface.commit();
+            queue.roundtrip(&mut s)?;
+            eprintln!("alpha update {name}");
+            s.done = false;
+            while !s.done {
+                queue.blocking_dispatch(&mut s)?;
+            }
+        }
+        tile.set_len(0)?;
+        child.attach(Some(&alpha), 0, 0);
+        child.damage(0, 0, 8, 8);
+        child.commit();
+        s.surface.commit();
+        queue.roundtrip(&mut s)?;
     }
     if std::env::args().nth(2).as_deref() == Some("reopen") {
         let (base, xdg, top) = role.ok_or("expected toplevel")?;
