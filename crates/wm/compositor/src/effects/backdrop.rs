@@ -40,6 +40,25 @@ impl<'a> Image<'a> {
         yes
     }
 
+    pub fn tile(
+        &self,
+        origin: (i32, i32),
+        grid: &super::blur::Grid,
+        row_step: i32,
+        repeated: bool,
+        frost: u8,
+        above: Option<&super::tile::Entry>,
+    ) -> Vec<[u8; 4]> {
+        // A periodic tile in the same scene column has the same noise phase.
+        if repeated && let Some(entry) = above.filter(|entry| entry.periodic()) {
+            return entry.pixels.clone();
+        }
+        let pixels = grid.tile(origin.0, origin.1, row_step, repeated, |x, y| {
+            self.sample(x, y)
+        });
+        super::frost::finish(pixels, frost)
+    }
+
     pub fn sample(&self, x: i32, y: i32) -> [u8; 4] {
         let x = x.clamp(0, self.bounds.w - 1) - self.rect.x;
         let y = y.clamp(0, self.bounds.h - 1) - self.rect.y;

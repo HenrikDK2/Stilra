@@ -107,7 +107,12 @@ impl Cache {
             self.reduced = true;
         }
         let mut recomputed = 0u64;
+        // Bound the scan for a periodic client by the amount of damage.
+        let mut repeated_client = (i64::from(area.w) * i64::from(area.h) * 2
+            < i64::from(c.w) * i64::from(c.h))
+        .then_some(false);
         for ty in area.y / TILE..(area.y + area.h + TILE - 1) / TILE {
+            let mut stripe = super::tile::Stripe::default();
             for tx in area.x / TILE..(area.x + area.w + TILE - 1) / TILE {
                 let (x, y) = (tx * TILE, ty * TILE);
                 let r = Rect::new(x, y, TILE, TILE).clip(area);
@@ -136,8 +141,10 @@ impl Cache {
                 }
                 let (entry, fresh) = self.tile(scene, s, x, y);
                 recomputed += u64::from(fresh);
+                let r = stripe.unique_rows(&entry, s, r, &mut repeated_client, frame, stride);
                 entry.blend(s, r, x, y, frame, stride);
             }
+            stripe.finish(frame, stride);
         }
         if recomputed != 0 {
             trace.push(Event::Number("blur-tiles", recomputed));
@@ -221,11 +228,15 @@ impl Cache {
         };
         let mut nested = HashMap::new();
         let direct = super::backdrop::Image::from_sources(&sources, input, scene.bounds);
-        let mut pixels = if let Some((id, image)) = direct {
-            let repeated = s.effects.frost == 0 && image.repeated_rows(id, &mut self.repeated);
-            grid.tile(x, y, row_step, repeated, |x, y| image.sample(x, y))
+        let pixels = if let Some((id, image)) = direct {
+            let repeated = image.repeated_rows(id, &mut self.repeated);
+            let above = self
+                .tiles
+                .get(&Key { y: y - TILE, ..key })
+                .map(AsRef::as_ref);
+            image.tile((x, y), &grid, row_step, repeated, s.effects.frost, above)
         } else {
-            grid.tile(x, y, row_step, false, |sx, sy| {
+            let pixels = grid.tile(x, y, row_step, false, |sx, sy| {
                 let sx = sx.clamp(0, scene.bounds.w - 1);
                 let sy = sy.clamp(0, scene.bounds.h - 1);
                 let mut out = BACKGROUND;
@@ -240,11 +251,9 @@ impl Cache {
                     sample(p, sx, sy, &mut out);
                 }
                 out
-            })
+            });
+            super::frost::finish(pixels, s.effects.frost)
         };
-        if s.effects.frost > 0 {
-            super::frost::apply(&mut pixels, s.effects.frost);
-        }
         let mut dependencies: Vec<_> = sources.iter().map(|p| p.id).collect();
         let mut input = input;
         for tile in nested.values() {

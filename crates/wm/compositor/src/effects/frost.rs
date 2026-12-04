@@ -13,8 +13,17 @@ const fn noise() -> [i16; 256] {
 }
 const NOISE: [i16; 256] = noise();
 
-pub fn apply(pixels: &mut [[u8; 4]], strength: u8) {
+pub fn finish(mut pixels: Vec<[u8; 4]>, strength: u8) -> Vec<[u8; 4]> {
+    if strength == 0 {
+        return pixels;
+    }
     let width = super::blur::TILE as usize;
+    if pixels.len() == width {
+        pixels.reserve_exact(15 * width);
+        for _ in 1..16 {
+            pixels.extend_from_within(..width);
+        }
+    }
     for (i, pixel) in pixels.iter_mut().enumerate() {
         let row = i / width;
         let y = row % 16;
@@ -26,4 +35,5 @@ pub fn apply(pixels: &mut [[u8; 4]], strength: u8) {
                 / 100) as u8;
         }
     }
+    pixels
 }
