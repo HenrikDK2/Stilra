@@ -139,10 +139,10 @@ class Session:
                 stderr=sp.PIPE,
             )
             for message in wall.stderr:
-                if b"wl_buffer" in message and b"release" in message:
+                if b"wl_surface" in message and b".enter" in message:
                     break
             else:
-                raise RuntimeError("wallpaper exited before first release")
+                raise RuntimeError("wallpaper exited before entering the output")
         self.keyboard = self.process([self.bench, "stream"], stdin=sp.PIPE, stdout=sp.PIPE)
         receive(self.keyboard, "ready")
 
