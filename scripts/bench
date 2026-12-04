@@ -1,265 +1,84 @@
 #!/usr/bin/env python3
 """Build once, run serially, and publish the completed report atomically."""
 
-import datetime
-import hashlib
 import json
 import os
 from pathlib import Path
-import platform
-import shutil
-import socket
 import subprocess as sp
 import sys
 import tempfile
 
+sys.dont_write_bytecode = True
+from bench_build import build_snapshot, cargo_target_directory
+from bench_report import report
 
-def command(*args):
-    return sp.check_output(args, text=True).strip()
+USAGE = "usage: just bench [quick|effects|output-color]"
+SCRIPTS = Path(__file__).parent
 
 
-def grid(columns, rows):
-    return "\n".join(
-        "| " + " | ".join(map(str, row)) + " |"
-        for row in [columns, ["---"] * len(columns), *rows]
+def run_output_color():
+    """Run the pool cost test, then the output color script on fresh release builds."""
+    print("| Kernel | Rows | Threads | p50 ms | p99 ms | CPU ms/frame |", flush=True)
+    clock_ticks = str(os.sysconf("SC_CLK_TCK"))
+    sp.run(
+        [
+            "cargo",
+            "test",
+            "--locked",
+            "--release",
+            "-p",
+            "wm-color",
+            "--test",
+            "patches",
+            "pool_cost",
+            "--",
+            "--ignored",
+            "--nocapture",
+        ],
+        check=True,
+        env=dict(os.environ, WM_BENCH_CLK_TCK=clock_ticks),
     )
+    sp.run(["cargo", "build", "--locked", "--release", "-p", "wm", "-p", "wm-bench"], check=True)
+    script = SCRIPTS / "bench-output-color"
+    os.execv(script, [str(script), str(cargo_target_directory() / "release")])
 
 
-def report(quick, out):
-    size=os.environ.get("WM_BENCH_SIZE","1920x1080")
-    try:
-        rev = command("git", "rev-parse", "--verify", "--quiet", "HEAD")
-        if command("git", "status", "--porcelain"):
-            rev += " (uncommitted)"
-    except sp.CalledProcessError:
-        rev = "uncommitted"
-
-    sp.run(["cargo", "build", "--locked", "--release", "--workspace", "--bins",
-            "--example", "flow-client"], check=True)
-    metadata = json.loads(
-        command("cargo", "metadata", "--format-version", "1", "--no-deps")
+def run_effects():
+    """Build the effects benchmark binaries and replace this process with bench-effects."""
+    sp.run(
+        [
+            "cargo",
+            "build",
+            "--locked",
+            "--release",
+            "-p",
+            "wm",
+            "-p",
+            "wm-bench",
+            "-p",
+            "wallpaper",
+        ],
+        check=True,
     )
-    release = Path(metadata["target_directory"]) / "release"
-    snapshot = out / "release"
-    snapshot.mkdir()
-    for name in ("wm", "wm-bench", "wallpaper"):
-        shutil.copy2(release / name, snapshot / name)
-    (snapshot / "examples").mkdir()
-    shutil.copy2(release / "examples/flow-client", snapshot / "examples/flow-client")
-    exe = snapshot / "wm-bench"
-    if quick and os.environ.get("WM_BENCH_RENDERER"):
-        sp.run([sys.executable, Path(__file__).with_name("bench-gpu"), exe], check=True)
-        return
+    script = SCRIPTS / "bench-effects"
+    os.execv(script, ["bench-effects", str(cargo_target_directory() / "release")])
 
-    def run(*args, stock=False):
-        env = dict(os.environ, WM_BENCH_SIZE=size)
-        if stock:
-            env.pop("WM_BENCH_CONFIG", None)
-        path = out / ("data" + str(len(list(out.iterdir()))) + ".json")
-        sp.run(
-            [exe, *args, "--output", path],
-            check=True,
-            env=env,
-        )
-        return json.loads(path.read_text())
 
-    if quick:
-        sp.run([Path(__file__).with_name("bench-output-color"), snapshot, "idle"], check=True)
-    res = run("resources")
-    workload = res["content_overrides"]
-    runs = []
-    for load in (False, True):
-        for scenario, n, count in [
-            ("focus", 12 if quick else 1000, 3 if not load else 1),
-            ("launch", 4 if quick else 100, 1),
-        ]:
-            for i in range(count):
-                args = ["latency", "--scenario", scenario, "--iterations", str(n)]
-                label = "terminal output launch" if scenario == "launch" else scenario
-                if scenario == "launch" and workload.get("WM_BENCH_LAUNCH") == "synthetic-blank":
-                    label = "synthetic-blank launch"
-                runs.append(
-                    (
-                        f"{label} {'load' if load else 'idle'} {i + 1}",
-                        run(*args, *(["--load"] if load else [])),
-                    )
-                )
-    stock_drag = []
-    for geometry in ("1920x1080", "5120x1440"):
-        for scenario in ("drag", "drag-over-tile", "resize-visible-edge"):
-            ranked = (scenario, geometry) == ("drag", "5120x1440")
-            for rep in range(1, 4 if ranked else 2):
-                result = run("latency", "--scenario", scenario, "--size", geometry,
-                             "--iterations", str(32 if quick else 1000), stock=scenario == "drag")
-                name = f"{scenario} {geometry}" + (f" #{rep}" if ranked else "")
-                runs.append((name, result))
-                if ranked:
-                    stock_drag.append(dict(operation="Output-sized stock drag", size=geometry,
-                                           effects="off", run=rep, **result["metrics_ns"]["send_frame"]))
-    desktop_tools = Path("crates/wm/bench/src")
-    with (out / "desktop.jsonl").open("w+") as stream:
-        sp.run([sys.executable, desktop_tools / "desktop_report.py", exe,
-                *(["--quick"] if quick else [])], stdout=stream, check=True)
-        stream.seek(0)
-        desktop = [json.loads(line) for line in stream] + stock_drag
-    effects = command(Path(__file__).with_name("bench-effects"), snapshot, "--ranking")
-    desktop.extend(json.loads(line) for line in effects.splitlines())
-    today = datetime.date.today()
-    host = hashlib.sha256(socket.gethostname().encode()).hexdigest()[:8]
+def run_report(quick):
+    with tempfile.TemporaryDirectory() as directory:
+        out = Path(directory)
+        report(quick, out, build_snapshot(out))
 
-    def field(path, key):
-        return next(
-            line.split(":", 1)[1].strip()
-            for line in Path(path).read_text().splitlines()
-            if line.split(":", 1)[0].strip() == key
-        )
 
-    gov = Path("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor")
-    topology = {
-        (p.read_text().strip(), p.with_name("physical_package_id").read_text().strip())
-        for p in Path("/sys/devices/system/cpu").glob("cpu*/topology/core_id")
-    }
-    sections = [
-        f"# wm Phase 1 {'quick check' if quick else 'baseline'} · {today} · {host}",
-        "**SOFTWARE TIMING PROXIES exclude keyboard hardware, the kernel input path, scanout and panel response.**",
-        f"{field('/proc/cpuinfo', 'model name')} · {len(topology)} physical cores · {len(os.sched_getaffinity(0))} available logical CPUs · {field('/proc/meminfo', 'MemTotal')} RAM  \nLinux {platform.release()} · governor {gov.read_text().strip() if gov.exists() else 'unavailable'} · headless software renderer, {size} · 120 Hz callback pacing  \n{rev} · {command('rustc', '--version')}",
-        "## Latency",
-        "Nearest-rank percentiles. All times in µs. Four warm-up iterations. Keyboard enter/leave events pace injections. Load adds two CPU spin workers and one scrolling photo-like XRGB8888 shm surface damaged in full on each frame callback. No disk writer. Launch uses foot printing a seeded corpus. Intervals end before cleanup shortcuts.",
-        grid(
-            ["Run", "Metric", "n", "min", "p50", "p95", "p99", "max"],
-            [
-                [
-                    name,
-                    k,
-                    v["n"],
-                    *[
-                        f"{v[c] / 1000:.3f}"
-                        for c in ("min", "p50", "p95", "p99", "max")
-                    ],
-                ]
-                for name, r in runs
-                for k, v in r["metrics_ns"].items()
-            ],
-        ),
-        "All requested iterations joined. Zero timeouts, missing events or malformed trace lines.",
-        "## Back-to-back idle focus noise",
-        "Spread across three runs for send to frame, relative to the smallest run estimate.",
-    ]
-    rows = []
-    for p in ("p50", "p95", "p99"):
-        v = [r["metrics_ns"]["send_frame"][p] / 1000 for _, r in runs[:3]]
-        rows.append(
-            [
-                p,
-                *[f"{x:.3f}" for x in v],
-                f"{max(v) - min(v):.3f}",
-                f"{100 * (max(v) / min(v) - 1):.1f}%",
-            ]
-        )
-    sections.append(
-        grid(["Rank", "Run 1 µs", "Run 2 µs", "Run 3 µs", "Range µs", "Range %"], rows)
-    )
-    sections += [
-        *[f"{name} compositor CPU per motion: {r['wm_cpu_ns_per_motion']/1000:.3f} µs." for name,r in runs if "wm_cpu_ns_per_motion" in r],
-        "## Resources",
-        f"Startup (20 fresh processes, warm filesystem cache allowed): first {res['first_start_ns'] / 1e6:.3f} ms, median {res['startup_ns']['p50'] / 1e6:.3f} ms. Parent connects upon receiving the compositor readiness line.",
-        "RSS/PSS are endpoint snapshots. CPU is summed user and system ticks converted to ms. Context switches approximate wakeups. I/O counts kernel-attributed storage bytes, with N/A for inaccessible counters. Bench clients include the measurement driver. Foot includes its child.",
-        grid(
-            [
-                "Window",
-                "Process",
-                "CPU ms",
-                "Voluntary",
-                "Involuntary",
-                "RSS KiB",
-                "PSS KiB",
-                "Read B",
-                "Write B",
-            ],
-            [
-                [
-                    f"{phase} {res[phase]['elapsed_ns'] / 1e9:.2f}s",
-                    group,
-                    f"{1000 * r['cpu_ticks'] / res['clock_ticks_per_second']:.1f}",
-                    *[
-                        r[k] if r[k] is not None else "N/A"
-                        for k in (
-                            "voluntary",
-                            "involuntary",
-                            "rss_kib",
-                            "pss_kib",
-                            "read_bytes",
-                            "write_bytes",
-                        )
-                    ],
-                ]
-                for phase in ("idle", "active")
-                for group, r in res[phase]["groups"].items()
-            ],
-        ),
-        grid(["Release artifact", "Bytes"], res["artifact_bytes"].items()),
-    ]
-    dest = Path("docs/benchmarks") / f"{today}-{host}-{size}-desktop{'-quick' if quick else ''}.md"
-    dest.parent.mkdir(exist_ok=True)
-    binaries = {
-        name: hashlib.sha256((snapshot / name).read_bytes()).hexdigest()
-        for name in ("wm", "wm-bench", "wallpaper", "examples/flow-client")
-    }
-    effect_rows = [row for row in desktop if "cold_max" in row]
-    sections += [
-        "## Fixed effects (75% opacity, blur 24, 20% frost)",
-        "Compositor frame costs in ms. Cold max is the largest of the first five qualifying frames.",
-        grid(["Operation", "Output", "Run", "Frames", "p50", "p95", "p99", "Cold max"], [
-            [r["operation"], r["size"], r["run"], r["n"],
-             *[f"{r[key] / 1e6:.3f}" for key in ("p50", "p95", "p99", "cold_max")]]
-            for r in effect_rows
-        ]),
-    ]
-    if workload:
-        labels = []
-        for key, value in sorted(workload.items()):
-            name = key.removeprefix("WM_BENCH_").lower()
-            labels.append(f"{name}-{value}")
-        tag = "-".join(labels)
-        dest = dest.with_stem(dest.stem + "-" + tag)
-        sections.insert(1, f"Workload: {tag}")
-    machine = dest.with_suffix(".json")
-    tmp = dest.with_suffix(".tmp")
-    tmp.write_text(
-        json.dumps(
-            dict(binaries_sha256=binaries, resources=res, latency=dict(runs), desktop=desktop,
-                 desktop_hdr=True, content=workload), indent=2
-        )
-        + "\n"
-    )
-    tmp.replace(machine)
-    ranking = dest.with_name(dest.stem + "-ranking.md" if quick or workload else "cost-ranking.md")
-    sp.run([sys.executable, desktop_tools / "cost_ranking.py", machine, "--output", ranking,
-            "--label", os.environ.get("WM_BENCH_LABEL", "Desktop benchmark")], check=True)
-    sections.append(f"[Desktop operation percentiles, weighted costs and p99 spread]({ranking.name})")
-    sections.append(
-        f"[Machine-readable results and measured binary hashes]({machine.name})"
-    )
-    tmp.write_text("\n\n".join(sections) + "\n")
-    tmp.replace(dest)
-    print(dest)
+def main(arguments):
+    if arguments == ["output-color"]:
+        run_output_color()
+    if arguments == ["effects"]:
+        run_effects()
+    if arguments not in ([], ["quick"]):
+        sys.exit(USAGE)
+    run_report(quick=bool(arguments))
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["output-color"]:
-        print("| Kernel | Rows | Threads | p50 ms | p99 ms | CPU ms/frame |", flush=True)
-        sp.run(["cargo", "test", "--locked", "--release", "-p", "wm-color", "--test",
-                "patches", "pool_cost", "--", "--ignored", "--nocapture"], check=True,
-               env=dict(os.environ, WM_BENCH_CLK_TCK=str(os.sysconf("SC_CLK_TCK"))))
-        sp.run(["cargo", "build", "--locked", "--release", "-p", "wm", "-p", "wm-bench"], check=True)
-        target = json.loads(command("cargo", "metadata", "--format-version", "1", "--no-deps"))["target_directory"]
-        script = Path(__file__).with_name("bench-output-color")
-        os.execv(script, [str(script), str(Path(target)/"release")])
-    if sys.argv[1:] == ["effects"]:
-        sp.run(["cargo","build","--locked","--release","-p","wm","-p","wm-bench","-p","wallpaper"],check=True)
-        target = json.loads(command("cargo","metadata","--format-version","1","--no-deps"))["target_directory"]
-        os.execv(Path(__file__).with_name("bench-effects"), ["bench-effects",str(Path(target)/"release")])
-    if sys.argv[1:] not in ([], ["quick"]):
-        sys.exit("usage: just bench [quick|effects|output-color]")
-    with tempfile.TemporaryDirectory() as tmp:
-        report(bool(sys.argv[1:]), Path(tmp))
+    main(sys.argv[1:])
