@@ -196,6 +196,9 @@ impl OutputMemory {
     }
 }
 
+mod opaque;
+pub use opaque::copy_opaque;
+
 /// Blend premultiplied ARGB pixels, preserving the destination's fourth byte.
 pub fn blend_argb(dst: &mut [[u8; 4]], src: &[[u8; 4]], background: Option<[u8; 4]>) {
     assert_eq!(src.len(), dst.len());

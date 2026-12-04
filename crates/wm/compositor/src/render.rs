@@ -84,15 +84,24 @@ fn paint<const EFFECTS: bool>(
     if EFFECTS && s.force_opaque && area != r {
         clear_around(frame, stride, area, r, [0, 0, 0, 255]);
     }
-    if r.w == 0 {
+    if r.w == 0 || r.h == 0 {
         return;
     }
-    for y in r.y..r.y + r.h {
-        let src = ((y - content.y) as usize * s.image_w as usize + (r.x - content.x) as usize) * 4;
-        let dst = (y as usize * stride + r.x as usize) * 4;
-        let len = r.w as usize * 4;
-        let row = &s.pixels[src..src + len];
-        let dest = &mut frame[dst..dst + len];
+    let src_stride = s.image_w as usize * 4;
+    let dst_stride = stride * 4;
+    let src = (r.y - content.y) as usize * src_stride + (r.x - content.x) as usize * 4;
+    let dst = r.y as usize * dst_stride + r.x as usize * 4;
+    let width = r.w as usize * 4;
+    let source = &s.pixels[src..];
+    let target = &mut frame[dst..];
+    if !EFFECTS && !s.alpha {
+        wm_sys::memory::copy_opaque(target, dst_stride, source, src_stride, width, r.h as usize);
+        return;
+    }
+    for dy in 0..r.h as usize {
+        let y = r.y + dy as i32;
+        let row = &source[dy * src_stride..dy * src_stride + width];
+        let dest = &mut target[dy * dst_stride..dy * dst_stride + width];
         if EFFECTS
             && crate::effects::solid_effect_row(s, (y - content.y) as usize, dest, on_background)
         {
