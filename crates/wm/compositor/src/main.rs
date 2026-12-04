@@ -9,6 +9,7 @@ mod effects;
 mod gpu;
 mod handlers;
 mod input;
+mod notice;
 mod overlay;
 mod pointer;
 mod render;

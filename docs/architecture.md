@@ -88,6 +88,7 @@ effects/       surface effects, stack sampling, shared backdrop tiles, opaque im
 effects/cache/ cold wallpaper tile batches
 autostart.rs   schedule configured starts at readiness and reload
 spawn.rs       launch and reap children; spawn/companion.rs supervises wallpaper and panel
+notice.rs      shortcut launches and the program-not-found banner
 xwayland.rs    X display reservation and server lifetime
 xwayland/      window-manager connection, surface arrangement, key routing and text selection
 handlers/xwayland_shell.rs  privileged Xwayland surface role
