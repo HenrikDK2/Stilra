@@ -76,6 +76,20 @@ def run(session, line, bg, focus, dim):
             assert f"{path}:{location}:" in result.stderr, result.stderr
         assert "did you mean 'inner'?" in result.stderr
 
+    with session(config=gaps) as s:
+        s.client(31)
+        s.client(63, "float")
+        s.send("Super+t")
+        s.pixels((0, 0, bg), (9, 9, dim), (118, 88, focus), (120, 90, 63))
+        path = s.path / "config/wm/config"
+        path.write_text("gaps {\n inner = 11\n outer = 20\n}")
+        line(s.wm.stderr, b"^config ok$")
+        s.pixels((9, 9, bg), (20, 20, dim), (118, 88, focus), (120, 90, 63))
+        s.send("Super+t")
+        s.pixels((19, 20, bg), (20, 20, focus), (22, 22, 63), (153, 20, focus),
+                 (154, 20, bg), (164, 20, bg), (165, 20, dim), (167, 22, 31))
+        s.finish()
+
     custom = """layout four {
  columns = 1 1 1 1
  fill = 4,2,1
