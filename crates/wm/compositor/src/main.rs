@@ -42,6 +42,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         launcher,
         modifier,
         mut kms_options,
+        render_threads,
         check,
     }) = args::parse()?
     else {
@@ -137,6 +138,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         modifier,
         config.layouts,
     )?;
+    s.pixel_pool = args::pixel_pool(render_threads)?;
     s.notice.duration_ns /= u64::from(scale);
     render::output_color::start(
         &mut s,

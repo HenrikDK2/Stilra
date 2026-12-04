@@ -15,7 +15,7 @@ from config_flow import autostart, invalid, overrides
 from protocol_flow import clipboard, color_management, global_keys, popup, reopen, subsurface
 from bench_flow import bench
 from calibrate_flow import calibrate
-from output_color_flow import hdr_surfaces, output_color
+from output_color_flow import hdr_surfaces, output_color, pixel_panic, pixel_pool
 from timing_flows import pace, signals
 
 if __name__ == "__main__":
@@ -24,7 +24,7 @@ if __name__ == "__main__":
 
     flows = {f.__name__.replace("_", "-"): f for f in (
         autostart, bench, calibrate, clipboard, color_management, global_keys, invalid, layout, layouts,
-        overrides, hdr_surfaces, output_color, pace, popup, reopen, signals, subsurface, terminals,
+        overrides, hdr_surfaces, output_color, pixel_panic, pixel_pool, pace, popup, reopen, signals, subsurface, terminals,
     )}
     flows.update({
         "kms-hdr": lambda: kms_hdr_flow.run(BIN/"wm"),

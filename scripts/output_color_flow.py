@@ -76,3 +76,28 @@ def hdr_surfaces():
             paths = [r[2] for r in s.finish() if r[0] == "hdr-surface"]
             assert paths == (["path=direct", "path=copy"] if mode == "copy" else
                              ["path=direct", "path=fallback"] if hdr == "on" else ["path=fallback"]), paths
+
+
+def pixel_pool():
+    dumps = []
+    for threads in ("1", "4"):
+        with session("--hdr", "on", "--render-threads", threads) as s:
+            bg = s.process([HELPER, "0", "patch"], stdin=sp.PIPE, stderr=sp.PIPE)
+            line(bg.stderr, b"background ready")
+            bg.stdin.write(b"9 7 297 221 143\n")
+            bg.stdin.flush()
+            line(bg.stderr, b"patch shown")
+            dumps.append(dump_frame(s.fd, s.path / "frame"))
+            s.finish()
+    assert dumps[0] == dumps[1]
+
+
+def pixel_panic():
+    with session("--hdr", "on", "--render-threads", "4", env={"WM_TEST_PIXEL_PANIC": "1"}) as s:
+        bg = s.process([HELPER, "0", "patch"], stdin=sp.PIPE, stderr=sp.PIPE)
+        line(bg.stderr, b"background ready")
+        bg.stdin.write(b"9 7 297 221 143\n")
+        bg.stdin.flush()
+        assert s.wm.wait() == 101
+        err = s.wm.stderr.read()
+        assert b"wm-pixel-" in err and b"test pixel worker panic" in err

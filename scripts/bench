@@ -57,6 +57,8 @@ def report(quick, out):
         )
         return json.loads(path.read_text())
 
+    if quick:
+        sp.run([Path(__file__).with_name("bench-output-color"), snapshot, "idle"], check=True)
     res = run("resources")
     runs = []
     for load in (False, True):
@@ -226,6 +228,10 @@ def report(quick, out):
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["output-color"]:
+        print("| Kernel | Rows | Threads | p50 ms | p99 ms | CPU ms/frame |", flush=True)
+        sp.run(["cargo", "test", "--locked", "--release", "-p", "wm-color", "--test",
+                "patches", "pool_cost", "--", "--ignored", "--nocapture"], check=True,
+               env=dict(os.environ, WM_BENCH_CLK_TCK=str(os.sysconf("SC_CLK_TCK"))))
         sp.run(["cargo", "build", "--locked", "--release", "-p", "wm", "-p", "wm-bench"], check=True)
         target = json.loads(command("cargo", "metadata", "--format-version", "1", "--no-deps"))["target_directory"]
         script = Path(__file__).with_name("bench-output-color")

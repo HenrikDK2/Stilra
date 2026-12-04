@@ -4,6 +4,7 @@ use crate::state::{State, Surface};
 use wm_core::layout::Rect;
 mod damage;
 pub(crate) mod output_color;
+mod parallel;
 pub use damage::Damage;
 pub(crate) fn edges(r: Rect) -> [Rect; 4] {
     [
