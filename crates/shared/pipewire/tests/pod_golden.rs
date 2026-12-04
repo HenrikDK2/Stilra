@@ -86,6 +86,33 @@ fn choice_range_rectangle_golden() {
     assert_eq!(bytes, expected);
 }
 
+/// `enum spa_type` object block in `spa/include/spa/utils/type.h`.
+#[test]
+fn object_type_ids_follow_spa_enum() {
+    let enum_order = [
+        object_type::PROP_INFO,
+        object_type::PROPS,
+        object_type::FORMAT,
+        object_type::PARAM_BUFFERS,
+        object_type::PARAM_META,
+        object_type::PARAM_IO,
+        object_type::PARAM_PROFILE,
+        object_type::PARAM_PORT_CONFIG,
+        object_type::PARAM_ROUTE,
+        object_type::PROFILER,
+        object_type::PARAM_LATENCY,
+        object_type::PARAM_PROCESS_LATENCY,
+        object_type::PARAM_TAG,
+    ];
+
+    for (index, id) in enum_order.into_iter().enumerate() {
+        assert_eq!(id, 0x40001 + index as u32);
+    }
+
+    assert_eq!(object_type::PARAM_LATENCY, 0x4000b);
+    assert_eq!(object_type::PARAM_TAG, 0x4000d);
+}
+
 #[test]
 fn object_golden() {
     let expected = hex("20000000 0f000000 03000400 03000000

@@ -22,12 +22,20 @@ pub mod object_type {
     pub const PARAM_META: u32 = 0x40005;
     /// `SPA_TYPE_OBJECT_ParamIO`.
     pub const PARAM_IO: u32 = 0x40006;
+    /// `SPA_TYPE_OBJECT_ParamProfile`.
+    pub const PARAM_PROFILE: u32 = 0x40007;
+    /// `SPA_TYPE_OBJECT_ParamPortConfig`.
+    pub const PARAM_PORT_CONFIG: u32 = 0x40008;
+    /// `SPA_TYPE_OBJECT_ParamRoute`.
+    pub const PARAM_ROUTE: u32 = 0x40009;
+    /// `SPA_TYPE_OBJECT_Profiler`.
+    pub const PROFILER: u32 = 0x4000a;
     /// `SPA_TYPE_OBJECT_ParamLatency`.
-    pub const PARAM_LATENCY: u32 = 0x4000a;
+    pub const PARAM_LATENCY: u32 = 0x4000b;
     /// `SPA_TYPE_OBJECT_ParamProcessLatency`.
-    pub const PARAM_PROCESS_LATENCY: u32 = 0x4000b;
+    pub const PARAM_PROCESS_LATENCY: u32 = 0x4000c;
     /// `SPA_TYPE_OBJECT_ParamTag`.
-    pub const PARAM_TAG: u32 = 0x4000c;
+    pub const PARAM_TAG: u32 = 0x4000d;
 }
 
 /// Param ids, the object id of param objects
