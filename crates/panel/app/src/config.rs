@@ -1,5 +1,5 @@
 use crate::theme::Theme;
-use shared_config::{Alpha, Color, block_header, uncomment, uncomment_color_value};
+use shared_config::{Alpha, Color, block_header, default_path, uncomment, uncomment_color_value};
 use std::{
     env, fs,
     path::{Path, PathBuf},
@@ -9,9 +9,7 @@ pub fn path() -> Result<Option<PathBuf>, &'static str> {
     let mut args = env::args_os().skip(1);
 
     match args.next() {
-        None => Ok(env::var_os("XDG_CONFIG_HOME")
-            .filter(|p| !p.is_empty())
-            .map(|p| PathBuf::from(p).join("wm/config"))),
+        None => Ok(default_path()),
         Some(flag) if flag == "--config" => {
             let path = args.next().ok_or("missing config file")?;
 
