@@ -93,7 +93,7 @@ impl Screen {
                 rect,
                 &mut self.shapes,
             );
-            painter.rail(rail, content, self.drawer);
+            content.timed("rail", |content| painter.rail(rail, content, self.drawer));
 
             if let (Some(origin), Some(layout)) = (self.drawer, drawer) {
                 painter.drawer(

@@ -62,6 +62,7 @@ struct Content {
     clock: ClockReading,
     text: Text,
     measure: bool,
+    profile: bool,
 }
 
 const WAYLAND: u64 = 1;
@@ -70,12 +71,31 @@ const CONFIG: u64 = 3;
 const MINUTE: u64 = 4;
 
 impl Content {
+    fn timed<T>(&mut self, stage: &str, operation: impl FnOnce(&mut Self) -> T) -> T {
+        let start = self.profile.then(std::time::Instant::now);
+        let result = operation(self);
+
+        if let Some(start) = start {
+            eprintln!("profile {stage} {}", start.elapsed().as_nanos());
+        }
+
+        result
+    }
+
     fn rail(&self, height: i32, desktop: &desktop::Desktop) -> widgets::Rail {
         widgets::Rail::new(height, &self.config, desktop, desktop, &self.services)
     }
 }
 
 impl State {
+    fn service_event(&mut self, content: &mut Content, poll: &Poll, token: u64) -> Result<()> {
+        if content.timed("dispatch", |content| content.services.dispatch(poll, token))? {
+            self.update_status(&content.services);
+        }
+
+        Ok(())
+    }
+
     fn update_status(&mut self, services: &services::Services) {
         let indicators = services.indicators();
         let title = services.track_title();
@@ -107,6 +127,7 @@ fn run() -> Result<()> {
         clock: services.system.clock.arm_minute(&timer)?,
         services,
         measure: std::env::var_os("WM_PANEL_MEASURE").is_some(),
+        profile: std::env::var_os("WM_PANEL_PROFILE").is_some(),
     };
 
     let signals = Signals::new()?;
@@ -202,9 +223,7 @@ fn run() -> Result<()> {
             token => {
                 drop(guard);
 
-                if content.services.dispatch(&poll, token)? {
-                    state.update_status(&content.services);
-                }
+                state.service_event(&mut content, &poll, token)?;
             }
         }
     }
