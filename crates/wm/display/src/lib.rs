@@ -2,7 +2,9 @@
 #![forbid(unsafe_code)]
 mod cta;
 mod displayid;
+mod metadata;
 pub use displayid::{DynamicRange, Luminance};
+pub use metadata::{Eotf, Mastering, Overrides, VrrPolicy, hdr_output_metadata};
 mod timings;
 pub use cta::{Colorimetry, Hdr, VideoCapability, Vrr, VrrKind};
 
@@ -70,6 +72,8 @@ pub struct Capabilities {
     pub max_bpc: Option<Field<u8>>,
     pub limits: Option<Field<RangeLimits>>,
     pub hdr: Hdr,
+    pub reference_white_nits: Option<Field<f64>>,
+    pub vrr_policy: Option<Field<VrrPolicy>>,
     pub vrr: Option<Field<Vrr>>,
     pub allm: Option<Field<bool>>,
     pub colorimetry: Option<Field<Colorimetry>>,
