@@ -373,6 +373,20 @@ def subsurface():
         s.finish()
 
 
+def popup():
+    with session() as s:
+        window=s.process([HELPER,"95","popup"],stderr=sp.PIPE)
+        line(window.stderr,b"entered")
+        s.send("Escape")
+        line(window.stderr,b"menu entered")
+        s.pixels((13,13,95),(14,14,200),(22,22,95))
+        s.send("a","Escape")
+        line(window.stderr,b"key 30")
+        line(window.stderr,b"dismissed")
+        s.pixels((14,14,95))
+        s.finish()
+
+
 def invalid():
     with tempfile.TemporaryDirectory(prefix="wm-invalid-") as directory:
         config = Path(directory) / "wm/layouts"
@@ -400,6 +414,6 @@ if __name__ == "__main__":
 
     signal.signal(signal.SIGALRM, timeout)
     signal.alarm(12)
-    {"subsurface":subsurface,"bench":bench,"overrides":overrides,"neighbors":neighbors,"nested":nested,"pace":pace,"signals":signals,"reopen": reopen,"layout": layout, "terminals": terminals, "layouts": layouts, "invalid": invalid}[
+    {"popup":popup,"subsurface":subsurface,"bench":bench,"overrides":overrides,"neighbors":neighbors,"nested":nested,"pace":pace,"signals":signals,"reopen": reopen,"layout": layout, "terminals": terminals, "layouts": layouts, "invalid": invalid}[
         sys.argv[2]
     ]()

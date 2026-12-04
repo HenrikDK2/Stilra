@@ -26,6 +26,7 @@ use wm_core::{
 };
 
 pub struct Surface {
+    pub popup: Option<crate::handlers::Popup>,
     pub sub: Option<Box<crate::handlers::Subsurface>>,
     pub obj: WlSurface,
     pub id: u32,
@@ -68,6 +69,7 @@ pub struct State {
     pub model: Desktop,
     pub trace: Trace,
     pub programs: Programs,
+    pub grab_serial: Option<u32>,
     pub serial: u32,
     pub next_id: u32,
     pub keyboards: Vec<WlKeyboard>,
@@ -110,6 +112,7 @@ impl State {
             model: Desktop::new(layouts, w, h),
             trace,
             programs,
+            grab_serial: None,
             serial: 1,
             next_id: 1,
             keyboards: vec![],
@@ -134,6 +137,7 @@ impl State {
         self.next_id += 1;
         self.child_queue.reserve(self.surfaces.len() + 1);
         self.surfaces.push(Surface {
+            popup: None,
             sub: None,
             obj,
             id,
@@ -181,6 +185,7 @@ impl State {
         self.surfaces.retain_mut(|s| {
             if !s.obj.is_alive()
                 || s.dead_sub()
+                || s.popup.as_ref().is_some_and(|p| !p.role.is_alive())
                 || s.top.as_ref().is_some_and(|o| !o.is_alive())
                 || s.layer.as_ref().is_some_and(|o| !o.is_alive())
             {
@@ -197,6 +202,7 @@ impl State {
                 s.image_w = 0;
                 s.image_h = 0;
                 s.pixels = Vec::new();
+                s.popup = None;
                 s.sub = None;
                 s.top = None;
                 s.layer = None;
@@ -219,7 +225,7 @@ impl State {
         let focus = overlay.or(current);
         let bounds = self.bounds();
         for s in &mut self.surfaces {
-            if s.sub.is_some() {
+            if s.sub.is_some() || s.popup.is_some() {
                 continue;
             }
             let rect = if !s.mapped {
@@ -255,16 +261,40 @@ impl State {
             }
         }
         self.position_children();
-        self.change_focus(focus);
+        self.position_popups();
+        let popup = self
+            .surfaces
+            .iter()
+            .rev()
+            .find(|s| {
+                s.rect.is_some() && s.popup.as_ref().is_some_and(|p| p.grabbed && !p.dismissed)
+            })
+            .map(|s| s.id);
+        self.change_focus(popup.or(focus));
     }
     pub fn commit_now(&mut self, obj: &WlSurface) {
         let bounds = self.bounds();
+        let popup_rect = self
+            .surfaces
+            .iter()
+            .find(|s| s.obj == *obj && s.popup.is_some())
+            .and_then(|s| self.popup_rect(s.id));
         let Some(s) = self.surfaces.iter_mut().find(|s| s.obj == *obj) else {
             return;
         };
         let mut map_change = false;
         if s.configured.is_none() {
-            if let Some(role) = &s.layer {
+            if let (Some(p), Some(x), Some((parent, r))) = (&s.popup, &s.xdg, popup_rect) {
+                p.role.configure(
+                    r.x.saturating_sub(parent.x),
+                    r.y.saturating_sub(parent.y),
+                    r.w,
+                    r.h,
+                );
+                self.serial = self.serial.wrapping_add(1);
+                x.configure(self.serial);
+                s.configured = Some((r.w, r.h, false, false));
+            } else if let Some(role) = &s.layer {
                 let r = layer_rect(bounds, s);
                 self.serial = self.serial.wrapping_add(1);
                 role.configure(self.serial, r.w as u32, r.h as u32);
@@ -278,7 +308,10 @@ impl State {
             match buffer {
                 Some(buf) => {
                     if let Some(b) = buf.data::<Buffer>()
-                        && (s.top.is_some() || s.layer.is_some() || s.sub.is_some())
+                        && (s.top.is_some()
+                            || s.layer.is_some()
+                            || s.sub.is_some()
+                            || s.popup.is_some())
                     {
                         let w = b.w.min(self.w);
                         let h = b.h.min(self.h);

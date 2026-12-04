@@ -50,3 +50,5 @@ pub fn register(d: &DisplayHandle) {
 pub use shm::Buffer;
 
 pub use subcompositor::Subsurface;
+
+pub use shell::Popup;

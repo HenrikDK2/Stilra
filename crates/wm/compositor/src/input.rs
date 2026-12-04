@@ -103,6 +103,10 @@ impl State {
         if !down && std::mem::take(&mut self.consumed[i]) {
             return;
         }
+        if down && key == 1 && self.dismiss_popup() {
+            self.consumed[i] = true;
+            return;
+        }
         if down && let Some(action) = keymap::lookup(self.binding_mod, self.mods[0], key) {
             self.consumed[i] = true;
             match action {
@@ -150,6 +154,9 @@ impl State {
             return;
         }
         self.serial = self.serial.wrapping_add(1);
+        if down {
+            self.grab_serial = Some(self.serial)
+        }
         for k in &self.keyboards {
             if self
                 .focused

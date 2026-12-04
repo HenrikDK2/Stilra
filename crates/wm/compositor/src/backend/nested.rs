@@ -238,6 +238,12 @@ events!(wl_pointer::WlPointer, (), |s, _o, e, _d, _q| {
             state: WEnum::Value(value),
             ..
         } => {
+            if value == wl_pointer::ButtonState::Pressed {
+                s.grab_serial = Some(s.serial);
+                if s.focused != s.host.over && s.dismiss_popup() {
+                    return;
+                }
+            }
             for p in s.pointer_targets() {
                 p.button(
                     s.serial,

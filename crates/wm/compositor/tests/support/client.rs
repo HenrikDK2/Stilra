@@ -8,13 +8,21 @@ use wayland_client::{
         wl_shm_pool, wl_subcompositor, wl_subsurface, wl_surface,
     },
 };
-use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
+use wayland_protocols::xdg::shell::client::{
+    xdg_popup, xdg_positioner, xdg_surface, xdg_toplevel, xdg_wm_base,
+};
 use wayland_protocols_wlr::layer_shell::v1::client::{
     zwlr_layer_shell_v1 as shell, zwlr_layer_surface_v1 as layer,
 };
 struct Client {
     surface: wl_surface::WlSurface,
     buffer: wl_buffer::WlBuffer,
+    serial: u32,
+    popup: Option<(
+        xdg_surface::XdgSurface,
+        wl_surface::WlSurface,
+        wl_buffer::WlBuffer,
+    )>,
     done: bool,
 }
 impl Client {
@@ -48,6 +56,13 @@ macro_rules! events{($m:ident::$t:ident,|$s:ident,$o:ident,$e:ident|$body:block)
 events!(wl_callback::WlCallback, |_s, _o, _e| {
     eprintln!("frame done")
 });
+delegate_noop!(Client: ignore xdg_positioner::XdgPositioner);
+events!(xdg_popup::XdgPopup, |s, _o, e| {
+    if let xdg_popup::Event::PopupDone = e {
+        s.done = true;
+        eprintln!("dismissed")
+    }
+});
 events!(xdg_wm_base::XdgWmBase, |_s, o, e| {
     if let xdg_wm_base::Event::Ping { serial } = e {
         o.pong(serial)
@@ -56,7 +71,15 @@ events!(xdg_wm_base::XdgWmBase, |_s, o, e| {
 events!(xdg_surface::XdgSurface, |s, o, e| {
     if let xdg_surface::Event::Configure { serial } = e {
         o.ack_configure(serial);
-        s.draw()
+        if let Some((xdg, child, buf)) = &s.popup
+            && xdg == o
+        {
+            child.attach(Some(buf), 0, 0);
+            child.damage(0, 0, 8, 8);
+            child.commit()
+        } else {
+            s.draw()
+        }
     }
 });
 events!(xdg_toplevel::XdgToplevel, |s, _o, e| {
@@ -82,12 +105,23 @@ events!(layer::ZwlrLayerSurfaceV1, |s, o, e| {
 });
 events!(wl_keyboard::WlKeyboard, |s, _o, e| {
     match e {
-        wl_keyboard::Event::Enter { .. } => eprintln!("entered"),
+        wl_keyboard::Event::Enter { surface, .. } => {
+            if s.popup
+                .as_ref()
+                .is_some_and(|(_, child, _)| child == &surface)
+            {
+                eprintln!("menu entered")
+            } else {
+                eprintln!("entered")
+            }
+        }
         wl_keyboard::Event::Key {
             key,
+            serial,
             state: wayland_client::WEnum::Value(wl_keyboard::KeyState::Pressed),
             ..
         } => {
+            s.serial = serial;
             eprintln!("key {key}");
             if key == 1 {
                 s.done = true
@@ -103,8 +137,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let q = &queue.handle();
     let comp = g.bind::<wl_compositor::WlCompositor, _, _>(q, 1..=4, ())?;
     let shm = g.bind::<wl_shm::WlShm, _, _>(q, 1..=1, ())?;
-    g.bind::<wl_seat::WlSeat, _, _>(q, 1..=5, ())?
-        .get_keyboard(q, ());
+    let seat = g.bind::<wl_seat::WlSeat, _, _>(q, 1..=5, ())?;
+    seat.get_keyboard(q, ());
     let path = std::path::Path::new(&std::env::var("XDG_RUNTIME_DIR")?)
         .join(format!("shm-{}", std::process::id()));
     let mut file = std::fs::OpenOptions::new()
@@ -135,10 +169,44 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut s = Client {
         surface,
         buffer,
+        serial: 0,
+        popup: None,
         done: false,
     };
     while !s.done {
         queue.blocking_dispatch(&mut s)?;
+    }
+    if std::env::args().nth(2).as_deref() == Some("popup") {
+        let (base, parent, _) = role.as_ref().ok_or("missing parent")?;
+        let pos = base.create_positioner(q, ());
+        pos.set_size(8, 8);
+        pos.set_anchor_rect(10, 10, 2, 2);
+        pos.set_anchor(xdg_positioner::Anchor::BottomRight);
+        pos.set_gravity(xdg_positioner::Gravity::BottomRight);
+        let child = comp.create_surface(q, ());
+        let xdg = base.get_xdg_surface(&child, q, ());
+        let popup = xdg.get_popup(Some(parent), &pos, q, ());
+        popup.grab(&seat, s.serial);
+        let mut tile = std::fs::OpenOptions::new()
+            .create_new(true)
+            .read(true)
+            .write(true)
+            .open(&path)?;
+        std::fs::remove_file(&path)?;
+        tile.write_all(&[200; 256])?;
+        let pool = shm.create_pool(tile.as_fd(), 256, q, ());
+        let buf = pool.create_buffer(0, 8, 8, 32, wl_shm::Format::Xrgb8888, q, ());
+        child.commit();
+        s.popup = Some((xdg, child, buf));
+        s.done = false;
+        while !s.done {
+            queue.blocking_dispatch(&mut s)?;
+        }
+        popup.destroy();
+        s.done = false;
+        while !s.done {
+            queue.blocking_dispatch(&mut s)?;
+        }
     }
     if std::env::args().nth(2).as_deref() == Some("sub") {
         let manager = g.bind::<wl_subcompositor::WlSubcompositor, _, _>(q, 1..=1, ())?;
