@@ -26,6 +26,9 @@ def grid(columns, rows):
 
 
 def report(quick, out):
+    workload = {k: os.environ[k] for k in ("WM_BENCH_CONTENT", "WM_BENCH_DAMAGE", "WM_BENCH_SEED",
+                                            "WM_BENCH_WALLPAPER", "WM_BENCH_LAUNCH", "WM_BENCH_SHADOW")
+                if k in os.environ}
     size=os.environ.get("WM_BENCH_SIZE","1920x1080")
     try:
         rev = command("git", "rev-parse", "--verify", "--quiet", "HEAD")
@@ -73,7 +76,7 @@ def report(quick, out):
                 args = ["latency", "--scenario", scenario, "--iterations", str(n)]
                 runs.append(
                     (
-                        f"{scenario} {'load' if load else 'idle'} {i + 1}",
+                        f"{'terminal output launch' if scenario == 'launch' else scenario} {'load' if load else 'idle'} {i + 1}",
                         run(*args, *(["--load"] if load else [])),
                     )
                 )
@@ -117,7 +120,7 @@ def report(quick, out):
         "**SOFTWARE TIMING PROXIES exclude keyboard hardware, the kernel input path, scanout and panel response.**",
         f"{field('/proc/cpuinfo', 'model name')} · {len(topology)} physical cores · {len(os.sched_getaffinity(0))} available logical CPUs · {field('/proc/meminfo', 'MemTotal')} RAM  \nLinux {platform.release()} · governor {gov.read_text().strip() if gov.exists() else 'unavailable'} · headless software renderer, {size} · 120 Hz callback pacing  \n{rev} · {command('rustc', '--version')}",
         "## Latency",
-        "Nearest-rank percentiles. All times in µs. Four warm-up iterations. Keyboard enter/leave events pace injections. Load adds two CPU spin workers and one immutable output-sized XRGB8888 shm surface damaged in full on each frame callback. No disk writer. Launch uses foot with an idle cat child. Intervals end before cleanup shortcuts.",
+        "Nearest-rank percentiles. All times in µs. Four warm-up iterations. Keyboard enter/leave events pace injections. Load adds two CPU spin workers and one scrolling photo-like XRGB8888 shm surface damaged in full on each frame callback. No disk writer. Launch uses foot printing a seeded corpus. Intervals end before cleanup shortcuts.",
         grid(
             ["Run", "Metric", "n", "min", "p50", "p95", "p99", "max"],
             [
@@ -208,17 +211,21 @@ def report(quick, out):
             for r in effect_rows
         ]),
     ]
+    if workload:
+        tag = "-".join(f"{key.removeprefix('WM_BENCH_').lower()}-{value}" for key,value in sorted(workload.items()))
+        dest = dest.with_stem(dest.stem + "-" + tag)
+        sections.insert(1, f"Workload: {tag}")
     machine = dest.with_suffix(".json")
     tmp = dest.with_suffix(".tmp")
     tmp.write_text(
         json.dumps(
             dict(binaries_sha256=binaries, resources=res, latency=dict(runs), desktop=desktop,
-                 desktop_hdr=True), indent=2
+                 desktop_hdr=True, content=workload), indent=2
         )
         + "\n"
     )
     tmp.replace(machine)
-    ranking = dest.with_name(dest.stem + "-ranking.md" if quick else "cost-ranking.md")
+    ranking = dest.with_name(dest.stem + "-ranking.md" if quick or workload else "cost-ranking.md")
     sp.run([sys.executable, desktop_tools / "cost_ranking.py", machine, "--output", ranking,
             "--label", os.environ.get("WM_BENCH_LABEL", "Desktop benchmark")], check=True)
     sections.append(f"[Desktop operation percentiles, weighted costs and p99 spread]({ranking.name})")

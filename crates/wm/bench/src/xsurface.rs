@@ -1,4 +1,5 @@
-//! Solid X11 surface with receive-side timestamps on the private benchmark display.
+//! X11 surface with receive-side timestamps on the private benchmark display.
+use std::io::Write;
 use std::{env, fs, io, os::unix::net::UnixStream, path::Path};
 use wm_sys::time::monotonic_ns;
 use wm_x11::{Connection, Event, Packet};
@@ -14,6 +15,29 @@ fn event(c: &mut Connection) -> io::Result<Event> {
             }
         }
     }
+}
+
+// Core X11 CreateGC and ZPixmap PutImage. The bench consumes events only.
+fn paint(
+    stream: &mut UnixStream,
+    window: u32,
+    gc: u32,
+    depth: u8,
+    y: u16,
+    pixels: &[u8],
+) -> io::Result<()> {
+    let rows = pixels.len() / (64 * 4);
+    let mut request = vec![72, 2];
+    request.extend(((24 + pixels.len()) as u16 / 4).to_le_bytes());
+    for id in [window, gc] {
+        request.extend(id.to_le_bytes());
+    }
+    for v in [64, rows as u16, 0, y] {
+        request.extend(v.to_le_bytes());
+    }
+    request.extend([0, depth, 0, 0]);
+    request.extend(pixels);
+    stream.write_all(&request)
 }
 
 pub(super) fn run(args: &[String]) -> super::Result<()> {
@@ -46,7 +70,7 @@ pub(super) fn run(args: &[String]) -> super::Result<()> {
         .ok_or("invalid cookie")?;
     let start = monotonic_ns();
     let socket = UnixStream::connect(format!("/tmp/.X11-unix/X{display}"))?;
-    let mode = socket.try_clone()?;
+    let mut mode = socket.try_clone()?;
     let mut c = Connection::new(socket, Some(cookie))?;
     mode.set_nonblocking(false)?;
     c.flush()?;
@@ -61,14 +85,25 @@ pub(super) fn run(args: &[String]) -> super::Result<()> {
     c.create_window(window, root)?;
     c.select_input(window, (1 << 17) | (1 << 21) | 1)?;
     c.configure_window(window, 12, &[64, 48])?;
-    c.background_pixel(window, 0x557799)?;
+    let gc = c.allocate_id().ok_or("XID exhausted")?;
+    let depth = c.setup().unwrap().screens[0].depth;
+    let kind = env::var("WM_BENCH_CONTENT").unwrap_or_else(|_| "terminal".into());
+    let mut pixels = Vec::new();
+    crate::content::draw(&mut pixels, &kind, 64, 96, crate::content::seed()?, "rgb")?;
+    c.flush()?;
+    let mut request = vec![55, 0, 4, 0];
+    for v in [gc, window, 0] {
+        request.extend(v.to_le_bytes());
+    }
+    mode.write_all(&request)?;
+    let mut offset = 0;
     c.map_window(window)?;
     println!("connect {start}");
     let mut measured = false;
     loop {
         match event(&mut c)? {
             Event::Map { window: w, .. } if window == w => {
-                c.clear_window(w)?;
+                paint(&mut mode, w, gc, depth, 0, &pixels[..64 * 48 * 4])?;
             }
             Event::Focus {
                 window: w,
@@ -102,7 +137,18 @@ pub(super) fn run(args: &[String]) -> super::Result<()> {
                     println!("done");
                 }
             }
-            Event::Key { pressed: true, .. } => println!("key {}", monotonic_ns()),
+            Event::Key { pressed: true, .. } => {
+                println!("key {}", monotonic_ns());
+                offset = (offset + 16) % 80;
+                paint(
+                    &mut mode,
+                    window,
+                    gc,
+                    depth,
+                    16,
+                    &pixels[offset * 256..(offset + 16) * 256],
+                )?;
+            }
             _ => {}
         }
     }

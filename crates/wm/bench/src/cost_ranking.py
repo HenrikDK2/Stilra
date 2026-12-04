@@ -14,7 +14,7 @@ FRAME_ROWS = {"Client commit/frame", "Workspace switch", "Window map", "Window u
               "Focus change", "Layout change", "Float drag", "Float resize",
               "Effects redraw", "Effects wallpaper fade", STOCK_DRAG, "Float drag over tile", "Float resize at visible edge", "Wallpaper transition frame"}
 HDR_ROWS = {"Client commit/frame", "Client commit/frame (PQ)", "CPU under 120 Hz client"}
-USAGE_ALIASES = {"Client commit/frame (PQ)": "Client commit/frame"}
+USAGE_ALIASES = {"Layout change (new content)": "Layout change", "Client commit/frame (PQ)": "Client commit/frame"}
 SIZES = ("1920x1080", "5120x1440")
 EFFECT_ROWS = {"Effects redraw", "Effects wallpaper fade"}
 CONTINUOUS = {"Idle wakeups", "PSS", "CPU under 120 Hz client"}
@@ -30,7 +30,26 @@ def profile(path):
     return result
 
 
-def generate(data, usage, label, source):
+def competitors(path):
+    samples = defaultdict(list)
+    for row in json.loads(path.read_text())["runs"]:
+        if row["case"] == "wm" or "error" in row:
+            continue
+        for op, value in (("Key press", row["key"][0] if row["key"] else None),
+                          ("PSS", row["mapped"] / 1024), ("Idle wakeups", row.get("mapped_wake")),
+                          ("CPU under 120 Hz client", row["cpu"] if row["case"].startswith("sway-") else None)):
+            if value is not None:
+                samples[op, row["size"], row["case"]].append(value)
+    best = {}
+    for (op, size, case), values in samples.items():
+        candidate = median(values), case
+        if (op, size) not in best or candidate < best[op, size]:
+            best[op, size] = candidate
+    return best
+
+
+def generate(data, usage, label, source, competitor_path=None):
+    best = competitors(competitor_path) if competitor_path else {}
     groups = defaultdict(dict)
     for row in data["desktop"]:
         runs = groups[row["operation"], row["size"], row["effects"], row.get("hdr", "off")]
@@ -41,12 +60,16 @@ def generate(data, usage, label, source):
     expected = {(op, size, mode, "off") for op in standard for size in SIZES
                 for mode in ("on", "off")}
     expected.update((op, size, "75%/24/20%", "off") for op in EFFECT_ROWS for size in SIZES)
+    if "content" in data:
+        expected.update(("Layout change (new content)", size, mode, "off") for size in SIZES for mode in ("on","off"))
     expected.add((STOCK_DRAG, "5120x1440", "off", "off"))
     # Historical reports predate the optional HDR matrix.
     if data.get("desktop_hdr") or any(hdr == "on" for _, _, _, hdr in groups):
         expected.update((op, size, "off", "on") for op in HDR_ROWS for size in SIZES)
     if groups.keys() != expected:
         raise ValueError(f"incomplete matrix: {groups.keys() ^ expected}")
+    tags = sorted(v for v in data.get("content", {}).values() if v.startswith("synthetic-"))
+    suffix = " · " + ", ".join(tags) if tags else ""
     rows = []
     for (op, size, mode, hdr), runs in groups.items():
         if runs.keys() != {1, 2, 3}:
@@ -78,8 +101,15 @@ def generate(data, usage, label, source):
         values = [f"{x*factor:.4f}" for x in (p50, p95, p99, max(tails)-min(tails))]
         cold = f"{max(r['cold_max'] for r in runs.values()) * factor:.4f}" if op in EFFECT_ROWS else "—"
         color = " · HDR on" if hdr == "on" else ""
-        cells = [f"{op} · {size} · {mode}{color}", f"{values[0]} {unit}", values[1], values[2],
+        cells = [f"{op} · {size} · {mode}{color}{suffix}", f"{values[0]} {unit}", values[1], values[2],
                  f"{freq:g}", f"{weight:.5f} {impact_unit}", ", ".join(flags) or "—", owner, values[3], cold]
+        comparison = best.get((op, size)) if (mode, hdr) == ("off", "off") and not data.get("content") else None
+        if comparison:
+            value, case = comparison
+            flag = ("yes" if p50 * factor < value else "no") if "content" in data else "n/a"
+            cells.extend([f"{case} {value:.4f} {unit}", flag])
+        else:
+            cells.extend(["n/a", "n/a"])
         rows.append((priority, -weight, cells))
     lines = ["# Desktop cost ranking", "", label, "",
              f"Source [{source}]({source}). Three independent runs per row. "
@@ -91,8 +121,11 @@ def generate(data, usage, label, source):
              f"The stock drag keeps its loaded-baseline override (p99 "
              f"{STOCK_DRAG_BASELINE_P99_NS / 1e6:.3f} ms, cde3900) when fresh runs meet the budget. "
              "The row's costs come from the fresh runs.", "",
-             "| Operation · output · effects · HDR | Cost p50 | p95 | p99 | Frequency/h | Weighted impact | Override flag | Owner module | p99 spread | Cold max (ms) |",
-             "| --- | ---: | ---: | ---: | ---: | ---: | --- | --- | ---: | ---: |"]
+             (f"Competitor source [{competitor_path.name}]({competitor_path.name}). "
+              "Compare median key p50, static-client PSS and wakeups, and active CPU at a requested 120 Hz. "
+              "Historical synthetic desktop runs lack a beats-best flag." if competitor_path else "No competitor data."), "",
+             "| Operation · output · effects · HDR | Cost p50 | p95 | p99 | Frequency/h | Weighted impact | Override flag | Owner module | p99 spread | Cold max (ms) | Best competitor | Beats best? |",
+             "| --- | ---: | ---: | ---: | ---: | ---: | --- | --- | ---: | ---: | --- | --- |"]
     return "\n".join(lines + ["| " + " | ".join(cells) + " |" for _, _, cells in sorted(rows)]) + "\n"
 
 
@@ -104,7 +137,9 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, default=Path("docs/benchmarks/cost-ranking.md"))
     args = parser.parse_args()
     usage = profile(args.profile)
-    result = generate(json.loads(args.json.read_text()), usage, args.label, args.json.name)
+    directory = Path(__file__).resolve().parents[4] / "docs/benchmarks"
+    latest = max(directory.glob("????-??-??-competitors.json"), default=None)
+    result = generate(json.loads(args.json.read_text()), usage, args.label, args.json.name, latest)
     tmp = args.output.with_suffix(".tmp")
     tmp.write_text(result)
     tmp.replace(args.output)

@@ -13,19 +13,23 @@ from wallpaper_flow import launch
 
 def measure(path, frames=36):
     hdr = "off" if path == "fallback" else "on"
-    mode = path if path in ("copy", "dense") else "direct"
-    with session("--size", "5120x1440", "--hdr", hdr, env={"WM_BENCH_COMPOSE": "1"},
+    synthetic = path == "synthetic-dense"
+    mode = "dense" if synthetic else path if path in ("copy", "dense") else "direct"
+    with session("--size", "5120x1440", "--hdr", hdr, env={"WM_BENCH_COMPOSE": "1", **({"WM_BENCH_CONTENT": "synthetic-patch"} if synthetic else {})},
                  config="output {\n peak = 600\n}\n") as s:
-        if path == "dense":
+        if mode == "dense":
             image = s.path / "texture.ppm"
-            row = bytes((x * 73 + c * 31) % 256 for x in range(5120) for c in range(3))
-            image.write_bytes(b"P6\n5120 1\n255\n" + row)
+            if synthetic:
+                row = bytes((x * 73 + c * 31) % 256 for x in range(5120) for c in range(3))
+                image.write_bytes(b"P6\n5120 1\n255\n" + row)
+            else:
+                sp.run([BIN/"wm-bench", "wallpaper", "5120x1440", "29", image], check=True)
             launch(s, BIN/"wallpaper", line, "-i", str(image), "-m", "stretch")
         client = s.process([HELPER, f"color-patch-{mode}"], stdin=sp.PIPE, stderr=sp.PIPE)
         line(client.stderr, b"patch shown")
-        if path != "dense":
+        if mode != "dense":
             s.send("Super+f")
-        else:
+        elif synthetic:
             # Equal foreground words 128 pixels apart cover distinct wallpaper colors.
             data = dump_frame(s.fd, s.path / "frame").split(b"\n1023\n", 1)[1]
             at = (5120 * 720 + 2048) * 6
@@ -35,7 +39,7 @@ def measure(path, frames=36):
             client.stdin.flush()
             line(client.stderr, b"patch shown")
         events = s.finish()
-    expected = "over" if path == "dense" else path
+    expected = "over" if mode == "dense" else path
     assert [r[2] for r in events if r[0] == "hdr-surface"][-1] == f"path={expected}"
     samples = [int(r[1])/1e6 for r in events if r[0] == "compose-ns"][-32:]
     if frames == 1:

@@ -1,4 +1,5 @@
 """Measure compositor motion-to-frame latency through a held pointer grab."""
+import random
 from pathlib import Path
 import subprocess as sp
 from bench_session import CLOCK, WARMUP, cpu_time, receive, session, stats
@@ -7,12 +8,27 @@ from bench_session import CLOCK, WARMUP, cpu_time, receive, session, stats
 GRAB_SCENARIOS = ("drag", "drag-over-tile", "resize-visible-edge")
 
 
+def sweep(start, width, n):
+    rng = random.Random(17)
+    pos, direction = start, 1
+    low, high = max(0, start-width//5), min(width-1, start+width//5)
+    for i in range(n):
+        if i % 19 in (9, 12):
+            direction *= -1
+        step = rng.randint(1, 12)
+        if not low <= pos + step*direction <= high:
+            direction *= -1
+        pos = max(low, min(high, pos + step*direction))
+        yield pos
+
+
 def grab_target(s, size, scenario):
-    s.surface()
+    layered = scenario in ("drag-over-tile", "resize-visible-edge")
+    s.surface(animate=layered, content="terminal" if layered else "browser", damage="line" if layered else "auto")
     width, height = map(int, size.split("x"))
-    if scenario in ("drag-over-tile", "resize-visible-edge"):
+    if layered:
         s.env["WM_BENCH_SIZE"] = f"{width // 2}x{height // 2}"
-        s.surface()
+        s.surface(content="browser")
         s.env["WM_BENCH_SIZE"] = size
         s.send("Super+t")
     return width // 2, height // 2
@@ -40,10 +56,10 @@ def drag_latency(iterations, load, size, scenario="drag", all_threads=False):
             return cpu_time(s.wm.pid) if all_threads else int(cpu_file.read_text().split()[0])
 
         intervals = []
-        for i in range(iterations + WARMUP):
+        for i, pos in enumerate(sweep(x, int(size.split("x")[0]), iterations + WARMUP)):
             if i == WARMUP:
                 before = runtime()
-            sent = command(f"move {x + 1 + i % 2} {y}")
+            sent = command(f"move {pos} {y}")
             if i >= WARMUP:
                 intervals.append((sent, CLOCK()))
         cpu = runtime() - before
