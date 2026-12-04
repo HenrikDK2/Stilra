@@ -70,7 +70,7 @@ def report(quick, out):
                     )
                 )
     for geometry in ("1920x1080","5120x1440"):
-        for scenario in ("drag", "drag-over-tile"):
+        for scenario in ("drag", "drag-over-tile", "resize-visible-edge"):
             runs.append((f"{scenario} {geometry}", run(
                 "latency", "--scenario", scenario, "--size", geometry,
                 "--iterations", str(32 if quick else 1000))))

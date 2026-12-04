@@ -17,6 +17,7 @@ Default output: 1920x1080. Override with `WM_BENCH_SIZE=5120x1440 just bench` or
 - Focus: alternate Super+Right / Super+Left between two shm windows; paced by focus acknowledgements.
 - Launch: Super+Return from one shm window; wait for its keyboard leave; Super+D closes foot before the next iteration.
 - Load: two CPU spin processes + one output-sized shm window committing full damage every frame callback; starts before four warm-up iterations.
+- Held pointer grabs move an output-sized stock window, drag a half-sized floating client over a tiled client, or resize that floating client with its right edge inside the output.
 - Latency comes from wm's trace `frame` events.
 
 ## Method

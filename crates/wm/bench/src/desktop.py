@@ -110,6 +110,11 @@ def resize(n):
 
 
 @scenario
+def resize_visible_edge(n):
+    return {"Float resize at visible edge": pointer(n, "right", "resize-visible-edge")}
+
+
+@scenario
 def workspace(n):
     with session(trace=True) as s:
         first = s.surface()

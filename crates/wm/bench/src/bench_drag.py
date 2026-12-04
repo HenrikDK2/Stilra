@@ -4,10 +4,13 @@ import subprocess as sp
 from bench_session import CLOCK, WARMUP, receive, session, stats
 
 
+GRAB_SCENARIOS = ("drag", "drag-over-tile", "resize-visible-edge")
+
+
 def grab_target(s, size, scenario):
     s.surface()
     width, height = map(int, size.split("x"))
-    if scenario == "drag-over-tile":
+    if scenario in ("drag-over-tile", "resize-visible-edge"):
         s.env["WM_BENCH_SIZE"] = f"{width // 2}x{height // 2}"
         s.surface()
         s.env["WM_BENCH_SIZE"] = size
@@ -29,7 +32,8 @@ def drag_latency(iterations, load, size, scenario="drag"):
             pointer.stdin.write((line + "\n").encode())
             return int(receive(pointer))
 
-        command(f"drag left {x} {y}")
+        button = "right" if scenario == "resize-visible-edge" else "left"
+        command(f"drag {button} {x} {y}")
         cpu_file = Path(f"/proc/{s.wm.pid}/schedstat")
         intervals = []
         for i in range(iterations + WARMUP):
@@ -39,7 +43,7 @@ def drag_latency(iterations, load, size, scenario="drag"):
             if i >= WARMUP:
                 intervals.append((sent, CLOCK()))
         cpu = int(cpu_file.read_text().split()[0]) - before
-        command("button left up")
+        command(f"button {button} up")
         s.finish()
 
         frames = []

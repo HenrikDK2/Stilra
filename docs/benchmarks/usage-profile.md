@@ -15,6 +15,7 @@ Estimates for one mixed desktop hour, averaged over an eight-hour day. Frequency
 | Float drag | 720 | Twelve half-second drags at 120 motions/s | compositor/drag |
 | Float drag over tile | 720 | Same drag frequency, with a tiled client underneath | compositor/drag |
 | Float resize | 360 | Six half-second resizes at 120 motions/s | compositor/drag |
+| Float resize at visible edge | 360 | Same resize frequency, with the resized edge inside the output | compositor/drag |
 | Config reload | 0.25 | Two saves per workday | compositor/config |
 | Wallpaper transition frame | 480 | Four one-second transitions at 120 Hz | wallpaper + compositor/render |
 | Autostart | 0.5 | Four app launches per login | compositor/autostart |
