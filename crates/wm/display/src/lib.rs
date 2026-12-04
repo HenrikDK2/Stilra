@@ -1,6 +1,8 @@
 //! Pure display capability decoding. Timing dimensions and blanking are per frame.
 #![forbid(unsafe_code)]
 mod cta;
+mod displayid;
+pub use displayid::{DynamicRange, Luminance};
 mod timings;
 pub use cta::{Colorimetry, Hdr, VideoCapability, Vrr, VrrKind};
 
@@ -73,6 +75,8 @@ pub struct Capabilities {
     pub colorimetry: Option<Field<Colorimetry>>,
     pub video_capability: Option<Field<VideoCapability>>,
     pub vics: Vec<Field<u8>>,
+    pub displayid_luminance: Option<Field<displayid::Luminance>>,
+    pub dynamic_range: Option<Field<displayid::DynamicRange>>,
     pub modes: Vec<Mode>,
     pub unsupported: Vec<Field<u8>>,
 }
@@ -217,6 +221,7 @@ pub fn parse(bytes: &[u8]) -> Result<Capabilities, Error> {
     for ext in bytes[128..].as_chunks::<128>().0 {
         match ext[0] {
             2 => cta::parse(&mut c, ext)?,
+            0x70 => displayid::parse(&mut c, ext)?,
             t => c.unsupported.push(s.field(t)),
         }
     }
