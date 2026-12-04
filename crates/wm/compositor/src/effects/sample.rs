@@ -27,11 +27,8 @@ pub(super) fn sample(s: &Surface, x: i32, y: i32, out: &mut Pixel) {
 
     if x < c.x || y < c.y || x >= c.x + c.w || y >= c.y + c.h {
         if s.border {
-            *out = if s.active {
-                [218, 164, 68, 255]
-            } else {
-                [68, 62, 54, 255]
-            };
+            // The focus highlight belongs to the final border paint.
+            *out = [68, 62, 54, 255];
         }
         return;
     }
@@ -43,7 +40,14 @@ pub(super) fn sample(s: &Surface, x: i32, y: i32, out: &mut Pixel) {
         }
         return;
     }
-    let pixel = s.pixels.as_chunks::<4>().0[v as usize * s.image_w as usize + u as usize];
+    let pixel = s
+        .solid_rows
+        .get(v as usize)
+        .copied()
+        .flatten()
+        .unwrap_or_else(|| {
+            s.pixels.as_chunks::<4>().0[v as usize * s.image_w as usize + u as usize]
+        });
     if !s.alpha && s.effects.opacity == 100 {
         *out = pixel;
         out[3] = 255;

@@ -30,6 +30,7 @@ pub struct Cache {
     access: u64,
     warmed: HashSet<(u32, u16, u8)>,
     reduced: bool,
+    repeated: Option<(u32, bool)>,
     invalidated_ns: u64,
     invalidated_tiles: usize,
     pub build_ns: u64,
@@ -46,6 +47,7 @@ impl Cache {
     }
 
     pub fn geometry(&mut self, scene: super::Scene, dirty: &mut Damage) {
+        self.repeated = None;
         self.warmed.retain(|&(id, radius, frost)| {
             scene.surfaces.iter().any(|s| {
                 s.id == id
@@ -92,10 +94,16 @@ impl Cache {
     ) -> bool {
         let c = s.buffer_rect();
         let area = c.clip(s.content()).clip(area);
+        if area.w == 0 || area.h == 0 {
+            return true;
+        }
         let tiles = std::mem::take(&mut self.invalidated_tiles);
         let cost = std::mem::take(&mut self.invalidated_ns);
         if !self.reduced && tiles >= 8 && cost > 3_000_000 {
-            trace.push(Event::Number("blur-quality", 32));
+            trace.push(Event::Number(
+                "blur-quality",
+                Grid::new(s.effects.blur).scale as u64,
+            ));
             self.reduced = true;
         }
         let mut recomputed = 0u64;
@@ -111,8 +119,13 @@ impl Cache {
                         let dst = y as usize * stride + r.x as usize;
                         let source = ((y - c.y) * s.image_w + r.x - c.x) as usize;
                         let len = r.w as usize;
-                        frame.as_chunks_mut::<4>().0[dst..dst + len]
-                            .copy_from_slice(&s.pixels.as_chunks::<4>().0[source..source + len]);
+                        let row = &mut frame.as_chunks_mut::<4>().0[dst..dst + len];
+                        if let Some(color) = s.solid_rows.get((y - c.y) as usize).copied().flatten()
+                        {
+                            row.fill(color);
+                        } else {
+                            row.copy_from_slice(&s.pixels.as_chunks::<4>().0[source..source + len]);
+                        }
                     }
                     continue;
                 }
@@ -154,8 +167,7 @@ impl Cache {
         x: i32,
         y: i32,
     ) -> (std::rc::Rc<Entry>, bool) {
-        let scale = if self.reduced { 32 } else { 4 };
-        let grid = Grid::new(s.effects.blur, scale);
+        let grid = Grid::new(s.effects.blur);
         let halo = grid.halo();
         let input = Rect::new(x - halo, y - halo, TILE + 2 * halo, TILE + 2 * halo);
         let lower = || {
@@ -179,10 +191,6 @@ impl Cache {
                 b.w as u32,
                 b.h as u32,
                 p.border as u32,
-                (p.active
-                    && p.border
-                    && crate::render::edges(r).iter().any(|e| overlaps(*e, input)))
-                    as u32,
                 p.force_opaque as u32,
                 p.effects.opacity as u32,
                 p.effects.blur as u32,
@@ -206,35 +214,36 @@ impl Cache {
         let previous = self.build_ns;
         let start = wm_sys::time::monotonic_ns();
         let sources: Vec<_> = lower().collect();
-        let row_step = if self.reduced || s.stack_root.is_some() && s.effects.frost == 0 {
+        let row_step = if (self.reduced || s.stack_root.is_some()) && s.effects.frost == 0 {
             grid.scale.min(TILE)
         } else {
             1
         };
         let mut nested = HashMap::new();
-        let mut pixels = grid.tile(x, y, row_step, !self.reduced, |sx, sy| {
-            let sx = sx.clamp(0, scene.bounds.w - 1);
-            let sy = sy.clamp(0, scene.bounds.h - 1);
-            let mut out = BACKGROUND;
-            for p in &sources {
-                if (p.effects.blur > 0 || p.effects.frost > 0) && translucent(p, sx, sy) {
-                    let (tx, ty) = (sx / TILE * TILE, sy / TILE * TILE);
-                    let entry = nested
-                        .entry((p.id, tx, ty))
-                        .or_insert_with(|| self.tile(scene, p, tx, ty).0);
-                    out = entry.pixel(sx - tx, sy - ty);
-                }
-                sample(p, sx, sy, &mut out);
-            }
-            out
-        });
-        let phases = if s.effects.frost > 0 && row_step > 1 {
-            2
+        let direct = super::backdrop::Image::from_sources(&sources, input, scene.bounds);
+        let mut pixels = if let Some((id, image)) = direct {
+            let repeated = s.effects.frost == 0 && image.repeated_rows(id, &mut self.repeated);
+            grid.tile(x, y, row_step, repeated, |x, y| image.sample(x, y))
         } else {
-            1
+            grid.tile(x, y, row_step, false, |sx, sy| {
+                let sx = sx.clamp(0, scene.bounds.w - 1);
+                let sy = sy.clamp(0, scene.bounds.h - 1);
+                let mut out = BACKGROUND;
+                for p in &sources {
+                    if (p.effects.blur > 0 || p.effects.frost > 0) && translucent(p, sx, sy) {
+                        let (tx, ty) = (sx / TILE * TILE, sy / TILE * TILE);
+                        let entry = nested
+                            .entry((p.id, tx, ty))
+                            .or_insert_with(|| self.tile(scene, p, tx, ty).0);
+                        out = entry.pixel(sx - tx, sy - ty);
+                    }
+                    sample(p, sx, sy, &mut out);
+                }
+                out
+            })
         };
         if s.effects.frost > 0 {
-            super::frost::apply(&mut pixels, s.effects.frost, phases);
+            super::frost::apply(&mut pixels, s.effects.frost);
         }
         let mut dependencies: Vec<_> = sources.iter().map(|p| p.id).collect();
         let mut input = input;
@@ -259,7 +268,6 @@ impl Cache {
             used: std::cell::Cell::new(self.access),
             build_ns,
             row_step,
-            phases,
             pixels,
             sources: dependencies,
             input,
