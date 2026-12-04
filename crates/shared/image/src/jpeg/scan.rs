@@ -38,6 +38,9 @@ impl Decoder {
             return Err("unsupported JPEG scan parameters");
         }
         for &(i, _, _) in &parts {
+            if !self.progressive && self.quant[self.comps[i].q].contains(&0) {
+                return Err("missing JPEG quantization table");
+            }
             for bit in &mut self.comps[i].last[start..=end] {
                 if *bit != if hi == 0 { -1 } else { hi as i8 } {
                     return Err("invalid JPEG scan order");
@@ -74,7 +77,13 @@ impl Decoder {
                 let (w, h) = if n == 1 { (1, 1) } else { (c.h, c.v) };
                 for y in 0..h {
                     for x in 0..w {
-                        let b = &mut c.blocks[(m / cols * h + y) * c.stride + m % cols * w + x];
+                        let index = (m / cols * h + y) * c.stride + m % cols * w + x;
+                        let mut local = [0; 64];
+                        let b = if self.progressive {
+                            &mut c.blocks[index]
+                        } else {
+                            &mut local
+                        };
                         if start == 0 {
                             if hi == 0 {
                                 let sym = bits.symbol(&self.huff[dc])?;
@@ -101,6 +110,9 @@ impl Decoder {
                                 &mut eob,
                                 self.progressive,
                             )?;
+                        }
+                        if !self.progressive {
+                            c.samples[index] = pixels::idct(b, &self.quant[c.q], &self.matrix);
                         }
                     }
                 }
