@@ -5,7 +5,7 @@
 ## Map
 
 ```
-crates/<component>/<part>/   package `<component>-<part>`; main binary is `<component>`
+packages/<package>/<part>/, shared/<part>/   package `<component>-<part>`; main binary is `<component>`
   wm/                everything belonging to the window manager
     compositor/      bin `wm`: compositor process (I/O, protocols, wiring)
       src/state/pixel_storage.rs  page-aligned shared-memory pixel storage
@@ -191,10 +191,10 @@ protocol.rs    client bindings for the share protocols
 | Layout or focus behavior | module in `wm/core` |
 | Protocol | one file in `wm/compositor/src/handlers/` |
 | Backend (e.g. DRM/KMS) | one file in `wm/compositor/src/backend/` |
-| Desktop component (panel, launcher, daemon) | new group `crates/<name>/`, own process |
+| Desktop component (panel, launcher, daemon) | new package `packages/<name>/`, own process |
 | Syscall or kernel interface | safe wrapper in `wm/sys` |
-| Code shared across components | `crates/shared/<part>/` |
-| GUI widget, popup, menu, dialog | `crates/shared/<part>/`; apps only compose |
+| Code shared across components | `shared/<part>/` |
+| GUI widget, popup, menu, dialog | `shared/<part>/`; apps only compose |
 | Test | interaction flow against headless `wm` |
 | Measurement | `wm/bench`, via `just bench`; `wm-bench xwayland` for mixed-client latency, map time and event CPU |
 | Architectural change | record in `docs/decisions/`, with measurements |

@@ -112,7 +112,7 @@ Renderers are never switched per frame. The design that alternated per frame nee
 
 Merged: S0 docs, S1 sys-dmabuf, S2 vk-core, S3 wp_presentation, S5 shaders, S6 linux-dmabuf + software import, S9 copier. Status: `docs/roadmap.md`.
 
-1. S4 bench (`crates/wm/bench`), partly done:
+1. S4 bench (`packages/wm/bench`), partly done:
    - udmabuf client mode;
    - output-write-inclusive row;
    - memcpy destinations labelled.

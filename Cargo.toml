@@ -1,7 +1,7 @@
 [workspace]
-members = ["crates/*/*"]
+members = ["packages/*/*", "shared/*"]
 # Registration files, not a package.
-exclude = ["crates/portal/data"]
+exclude = ["packages/wm/portal/data"]
 resolver = "3"
 
 [workspace.package]

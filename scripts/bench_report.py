@@ -13,7 +13,7 @@ from bench_build import command, git_revision
 from bench_latency import BenchRunner, LatencyRun, drag_runs, idle_and_load_runs
 import bench_markdown as markdown
 
-DESKTOP_TOOLS = Path("crates/wm/bench/src")
+DESKTOP_TOOLS = Path("packages/wm/bench/src")
 BENCHMARK_DIRECTORY = Path("docs/benchmarks")
 DEFAULT_SIZE = "1920x1080"
 SIBLING_SCRIPTS = Path(__file__).parent

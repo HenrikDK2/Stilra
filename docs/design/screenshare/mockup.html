@@ -618,9 +618,9 @@ html[data-state=closed] #w-editor{display:none}
  </section>
 
  <section class="win" id="w-editor" style="left:948px;top:8px;width:964px;height:556px">
-  <div class="bar"><span class="c-acc">&gt;</span><b>portal/src/cast.rs</b><span>— crates/portal</span><span class="sp"></span><i></i><i></i></div>
+  <div class="bar"><span class="c-acc">&gt;</span><b>portal/src/cast.rs</b><span>— packages/wm/portal</span><span class="sp"></span><i></i><i></i></div>
   <div class="ed">
-   <div class="tree">crates/<br>&nbsp;portal/<br>&nbsp;&nbsp;<span class="on">cast.rs</span><br>&nbsp;&nbsp;picker/<br>&nbsp;&nbsp;grants.rs<br>&nbsp;&nbsp;screenshot.rs<br>&nbsp;shared/<br>&nbsp;&nbsp;pipewire/<br>&nbsp;&nbsp;dbus/<br>&nbsp;wm/<br>&nbsp;&nbsp;capture/</div>
+   <div class="tree">packages/<br>&nbsp;portal/<br>&nbsp;&nbsp;<span class="on">cast.rs</span><br>&nbsp;&nbsp;picker/<br>&nbsp;&nbsp;grants.rs<br>&nbsp;&nbsp;screenshot.rs<br>&nbsp;shared/<br>&nbsp;&nbsp;pipewire/<br>&nbsp;&nbsp;dbus/<br>&nbsp;wm/<br>&nbsp;&nbsp;capture/</div>
    <div class="code"><div><span class="c-cm">/// One screencast: ext-image-copy-capture session -&gt; PipeWire node.</span></div><div><span class="c-kw">pub struct</span> <span class="c-ty">Cast</span> {</div><div>    session: <span class="c-ty">CaptureSession</span>,</div><div>    node: <span class="c-ty">pw::ClientNode</span>,</div><div>    ring: <span class="c-ty">BufferRing</span>&lt;<span class="c-str">3</span>&gt;,</div><div>    cap: <span class="c-ty">RateCap</span>,</div><div>}</div><div></div><div><span class="c-kw">impl</span> <span class="c-ty">Cast</span> {</div><div>    <span class="c-cm">/// wm sent `ready`: hand the filled buffer to PipeWire.</span></div><div>    <span class="c-kw">pub fn</span> <span class="c-fn">on_ready</span>(&amp;<span class="c-kw">mut</span> self, f: <span class="c-ty">Frame</span>) {</div><div>        <span class="c-kw">let</span> buf = self.ring.<span class="c-fn">take</span>(f.buffer);</div><div>        buf.meta.<span class="c-fn">damage</span>(&amp;f.damage);   <span class="c-cm">// VideoDamage</span></div><div>        buf.meta.<span class="c-fn">header</span>(f.pts, f.seq);</div><div>        self.node.<span class="c-fn">queue</span>(buf);           <span class="c-cm">// io_buffers + eventfd</span></div><div>        self.<span class="c-fn">rearm</span>();                    <span class="c-cm">// one capture in flight</span></div><div>    }</div><div>}</div></div>
   </div>
  </section>
@@ -698,7 +698,7 @@ html[data-state=closed] #w-editor{display:none}
    <div class="gwrap">
     <div class="grid" data-show="windows">
      <div class="wc sel"><div class="th" data-src="w-editor"><span class="num">1</span><div class="tag"><span><i class="dot"></i>Visible</span></div></div>
-      <div class="wm"><svg class="ai"><use href="#a-edit"/></svg><div class="tx"><b>portal/src/cast.rs — crates/portal</b><small>dev.zed.Zed <span class="ws2">· WS 2</span></small></div></div></div>
+      <div class="wm"><svg class="ai"><use href="#a-edit"/></svg><div class="tx"><b>portal/src/cast.rs — packages/wm/portal</b><small>dev.zed.Zed <span class="ws2">· WS 2</span></small></div></div></div>
      <div class="wc hov"><div class="th" data-src="w-term"><span class="num">2</span><div class="tag"><span><i class="dot"></i>Visible</span></div></div>
       <div class="wm"><svg class="ai"><use href="#a-term"/></svg><div class="tx"><b>~/src/wm — fish</b><small>foot <span class="ws2">· WS 2</span></small></div></div></div>
      <div class="wc kf"><div class="th" data-src="w-ff"><span class="num">3</span><div class="tag"><span>Other workspace</span></div></div>
@@ -786,7 +786,7 @@ html[data-state=closed] #w-editor{display:none}
    <div class="pv" data-show="empty"><div class="pvempty">Nothing selected</div></div>
    <div class="pv" data-show="screens" data-center="1"><span class="chip"><i class="dot"></i>Live preview</span><span class="res">1280 × 720</span></div>
    <div class="pv" data-show="multi" data-mon2="1"><span class="chip"><i class="dot"></i>Live preview</span><span class="res">2560 × 720</span></div>
-   <dl class="kv" data-show="windows"><dt>Source</dt><dd>Zed · portal/src/cast.rs — crates/portal</dd><dt>Size</dt><dd>964 × 556 <small>fixed · window fits inside</small></dd></dl>
+   <dl class="kv" data-show="windows"><dt>Source</dt><dd>Zed · portal/src/cast.rs — packages/wm/portal</dd><dt>Size</dt><dd>964 × 556 <small>fixed · window fits inside</small></dd></dl>
    <dl class="kv" data-show="many"><dt>Source</dt><dd>Music · Queue</dd><dt>Size</dt><dd>900 × 560 <small>fixed</small></dd></dl>
    <dl class="kv" data-show="empty"><dt>Source</dt><dd style="color:var(--fg-3)">none</dd></dl>
    <dl class="kv" data-show="screens"><dt>Source</dt><dd>DP-1 · middle 16:9</dd><dt>Size</dt><dd>2560 × 1440 → 1280 × 720</dd><dt>Color</dt><dd>Standard (SDR)<i class="info-i" title="DP-1 is in HDR. The stream is converted to SDR so it looks right for viewers.">i</i></dd></dl>

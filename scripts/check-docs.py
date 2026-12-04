@@ -3,7 +3,7 @@
 
 1. Every tracked file under docs/ must be reachable by markdown links from
    AGENTS.md or docs/architecture.md, followed transitively. A non-markdown
-   file also counts when scripts/, the justfile, crates/ or a reachable doc
+   file also counts when scripts/, the justfile, packages/, shared/ or a reachable doc
    names its path (relative to that doc).
    Delete docs that nothing links to (git keeps history).
 2. No tracked markdown file may contain a broken relative link.
@@ -23,7 +23,7 @@ GENERATED_PATTERNS = [
 ]
 
 # Directories whose files may name docs by path without linking them.
-CODE_REFERENCE_ROOTS = ["scripts", "crates", "justfile"]
+CODE_REFERENCE_ROOTS = ["scripts", "packages", "shared", "justfile"]
 
 INLINE_LINK = re.compile(r"\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
 REFERENCE_LINK = re.compile(r"^\s{0,3}\[[^\]]+\]:\s*<?(\S+?)>?(?:\s+.*)?$", re.MULTILINE)
@@ -81,7 +81,7 @@ def broken_links(markdown_files):
 
 
 def referenced_by_code(files):
-    """Return the docs paths named by scripts/, the justfile or crates/."""
+    """Return the docs paths named by scripts/, the justfile or packages/ and shared/."""
     docs = [path for path in files if path.startswith("docs/")]
     names = set()
 

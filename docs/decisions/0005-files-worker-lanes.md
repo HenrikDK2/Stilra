@@ -19,5 +19,5 @@ A slow disk, network mount or long copy must never delay a frame or a listing of
 
 ## Consequences
 
-- Threads come from `std`; any new sync primitive with unsafe lives in `crates/wm/sys`.
+- Threads come from `std`; any new sync primitive with unsafe lives in `shared/sys`.
 - Benches report idle wakeups and CPU per lane; lanes must not raise idle wakeups above 0.

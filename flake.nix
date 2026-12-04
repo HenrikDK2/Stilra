@@ -36,17 +36,17 @@
         version = (builtins.fromTOML (builtins.readFile ./Cargo.toml)).workspace.package.version;
         src = pkgs.lib.fileset.toSource {
           root = ./.;
-          fileset = pkgs.lib.fileset.unions [ ./Cargo.toml ./Cargo.lock ./crates ];
+          fileset = pkgs.lib.fileset.unions [ ./Cargo.toml ./Cargo.lock ./packages ./shared ];
         };
         cargoLock.lockFile = ./Cargo.lock;
         nativeBuildInputs = [ pkgs.pkg-config pkgs.makeWrapper ];
         inherit buildInputs;
-        # Portal registration (crates/portal/data, docs/phase1.md Screen sharing).
+        # Portal registration (packages/wm/portal/data, docs/phase1.md Screen sharing).
         postInstall = ''
-          install -Dm644 crates/portal/data/wm.portal -t $out/share/xdg-desktop-portal/portals
-          install -Dm644 crates/portal/data/wm-portals.conf -t $out/share/xdg-desktop-portal
+          install -Dm644 packages/wm/portal/data/wm.portal -t $out/share/xdg-desktop-portal/portals
+          install -Dm644 packages/wm/portal/data/wm-portals.conf -t $out/share/xdg-desktop-portal
           service=$out/share/dbus-1/services/org.freedesktop.impl.portal.desktop.wm.service
-          install -Dm644 crates/portal/data/org.freedesktop.impl.portal.desktop.wm.service $service
+          install -Dm644 packages/wm/portal/data/org.freedesktop.impl.portal.desktop.wm.service $service
           substituteInPlace $service --replace-fail @bindir@ $out/bin
           # Panel app icons: the default theme is installed, not part of the source tree.
           wrapProgram $out/bin/panel --suffix XDG_DATA_DIRS : ${pkgs.papirus-icon-theme}/share

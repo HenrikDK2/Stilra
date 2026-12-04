@@ -1,0 +1,10 @@
+[package]
+name = "wm-color"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+wm-sys = { path = "../../../shared/sys" }

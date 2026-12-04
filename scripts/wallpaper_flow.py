@@ -189,7 +189,7 @@ def formats(session, binary, line):
                     assert hashlib.sha256(raster).hexdigest() == PNG_HASH[kind], (kind, depth, interlace)
                     retire(p)
 
-        fixtures = Path(__file__).resolve().parents[1] / "crates/wallpaper/app/tests/images"
+        fixtures = Path(__file__).resolve().parents[1] / "packages/wm/wallpaper/tests/images"
 
         for f in sorted(fixtures.glob("*.jpg")):
             p = launch(s, binary, line, "-i", f, "-m", "center")

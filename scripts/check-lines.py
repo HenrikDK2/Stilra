@@ -17,7 +17,16 @@ for line in pathlib.Path("scripts/line-limit-exempt").read_text().splitlines():
         exempt[path] = int(size)
 
 files = subprocess.check_output(
-    ["git", "ls-files", "--cached", "--others", "--exclude-standard", "crates", "scripts"],
+    [
+        "git",
+        "ls-files",
+        "--cached",
+        "--others",
+        "--exclude-standard",
+        "packages",
+        "shared",
+        "scripts",
+    ],
     text=True,
 ).splitlines()
 bad = []

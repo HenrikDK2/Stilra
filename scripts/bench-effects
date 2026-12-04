@@ -14,7 +14,7 @@ import tempfile
 import threading
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "crates/wm/bench/src"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "packages/wm/bench/src"))
 from bench_session import stats
 from flow_session import line, session
 from wallpaper_flow import launch
