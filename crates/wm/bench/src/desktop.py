@@ -91,3 +91,8 @@ def pointer(n, button=None):
 @scenario
 def motion(n):
     return {"Pointer motion": pointer(n)}
+
+
+@scenario
+def drag(n):
+    return {"Float drag": pointer(n, "left")}
