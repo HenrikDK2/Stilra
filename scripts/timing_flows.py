@@ -32,7 +32,13 @@ def signals():
 
 def pace():
     size = "5120x1440"
-    env = {"WM_TEST_TIME_SCALE": "2", "WM_BENCH_SIZE": size}
+    # This deadline regression holds pixels fixed while committing full-output damage.
+    env = {
+        "WM_TEST_TIME_SCALE": "2",
+        "WM_BENCH_SIZE": size,
+        "WM_BENCH_CONTENT": "synthetic-solid",
+        "WM_BENCH_DAMAGE": "full",
+    }
     with session("--size", size, "--refresh", "50", env=env) as s:
         info = sp.check_output(["wayland-info"], env=s.env, text=True)
         assert re.search(r"refresh: 50(?:\.0+)? Hz", info), info
