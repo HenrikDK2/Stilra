@@ -85,6 +85,10 @@ class Portal:
     def exit(self):
         """Let the helper exit as a crashed portal would; wm respawns it."""
         assert self.cmd("exit") == "bye"
+
+        # EOF on the replies means the helper closed both FIFOs. Reconnecting earlier
+        # could pair with its still-open ends instead of the respawned helper's.
+        assert self.replies.read() == b"", "portal helper wrote after bye"
         self.close()
 
     def close(self):
