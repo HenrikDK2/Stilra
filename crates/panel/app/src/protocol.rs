@@ -45,6 +45,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for State {
                 "ext_background_effect_manager_v1" => {
                     state.blur.manager = Some(object.bind(name, 1, queue, ()))
                 }
+                "xdg_wm_base" => state.xdg = Some(object.bind(name, 1, queue, ())),
                 "zwlr_layer_shell_v1" => {
                     state.shell = Some(object.bind(name, version.min(4), queue, ()))
                 }
@@ -75,11 +76,22 @@ impl Dispatch<wl_output::WlOutput, u32> for State {
             return;
         };
 
+        if let wl_output::Event::Mode {
+            flags: wayland_client::WEnum::Value(flags),
+            width,
+            ..
+        } = event
+            && flags.contains(wl_output::Mode::Current)
+        {
+            screen.output_width = width;
+        }
+
         if let wl_output::Event::Scale { factor } = event
             && factor > 0
             && screen.scale != factor
         {
             screen.scale = factor;
+            screen.popup.take();
             screen.reset();
         }
     }
@@ -105,6 +117,16 @@ impl Dispatch<zwlr_layer_surface_v1::ZwlrLayerSurfaceV1, u32> for State {
                 height,
             } => {
                 object.ack_configure(serial);
+
+                if width == 72
+                    && screen.drawer.is_none()
+                    && screen.logical.0 > 72
+                    && wayland_client::Proxy::version(object) >= 4
+                {
+                    object.set_keyboard_interactivity(
+                        zwlr_layer_surface_v1::KeyboardInteractivity::OnDemand,
+                    );
+                }
 
                 if screen.logical != (width, height) {
                     screen.logical = (width, height);

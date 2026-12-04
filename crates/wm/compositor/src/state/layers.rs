@@ -154,6 +154,13 @@ impl State {
             .as_ref()
             .and_then(|obj| self.surfaces.iter().find(|s| s.obj == *obj));
         let next = target
+            .and_then(|surface| match &surface.popup {
+                Some(popup) => self
+                    .surfaces
+                    .iter()
+                    .find(|parent| parent.obj == popup.parent),
+                None => Some(surface),
+            })
             .filter(|s| {
                 s.layer.is_some() && s.layer_layout.keyboard == KeyboardInteractivity::OnDemand
             })

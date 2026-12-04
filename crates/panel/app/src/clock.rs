@@ -1,6 +1,9 @@
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub struct ClockReading {
+    pub month: String,
+    pub full_date: String,
+    pub local_date: panel_system::Date,
     pub hour24: String,
     pub hour12: String,
     pub minute: String,
@@ -34,8 +37,35 @@ impl ClockSource for panel_system::clock::Clock {
             .find_map(|week| week.iter().position(|date| *date == local.date))
             .expect("current date is in its month grid");
         let until_minute = self.next_minute(seconds) - seconds;
+        let months = [
+            "January",
+            "February",
+            "March",
+            "April",
+            "May",
+            "June",
+            "July",
+            "August",
+            "September",
+            "October",
+            "November",
+            "December",
+        ];
+        let days = [
+            "Monday",
+            "Tuesday",
+            "Wednesday",
+            "Thursday",
+            "Friday",
+            "Saturday",
+            "Sunday",
+        ];
+        let month = months[usize::from(local.date.month - 1)];
 
         ClockReading {
+            month: format!("{month} {}", local.date.year),
+            full_date: format!("{}, {} {month}", days[column], local.date.day),
+            local_date: local.date,
             hour24: format!("{:02}", local.hour),
             hour12: format!("{:02}", (local.hour + 11) % 12 + 1),
             minute: format!("{:02}", local.minute),

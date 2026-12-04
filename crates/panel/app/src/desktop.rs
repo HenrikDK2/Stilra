@@ -31,7 +31,11 @@ pub struct Desktop {
     pending_windows: HashMap<ObjectId, Toplevel>,
     windows: HashMap<ObjectId, Toplevel>,
     pending_modes: [bool; 10],
-    modes: [bool; 10],
+    pub modes: [bool; 10],
+    pending_workspace: usize,
+    pending_sketch: [Vec<crate::widgets::Rect>; 10],
+    pub sketch: [Vec<crate::widgets::Rect>; 10],
+    changed_sketch: [bool; 10],
     pub changed: bool,
 }
 
@@ -195,11 +199,55 @@ impl Dispatch<WmPanelV1, ()> for State {
         _: &QueueHandle<Self>,
     ) {
         match event {
+            panel::Event::Show {
+                origin: wayland_client::WEnum::Value(origin),
+            } => {
+                let output = state
+                    .keyboard_output
+                    .or(state.pointer_output)
+                    .or_else(|| state.screens.keys().next().copied());
+                if let Some(screen) = output.and_then(|id| state.screens.get_mut(&id)) {
+                    screen.set_drawer(Some(origin));
+                }
+            }
             panel::Event::Workspace { workspace, mode } if (1..=10).contains(&workspace) => {
+                let index = workspace as usize - 1;
+                state.desktop.pending_workspace = index;
+                state.desktop.pending_sketch[index].clear();
+                state.desktop.changed_sketch[index] = true;
                 state.desktop.pending_modes[workspace as usize - 1] =
                     mode == wayland_client::WEnum::Value(panel::Mode::Floating)
             }
+            panel::Event::Window {
+                x,
+                y,
+                width,
+                height,
+                ..
+            } => {
+                state.desktop.pending_sketch[state.desktop.pending_workspace].push(
+                    crate::widgets::Rect::new(x as i32, y as i32, width as i32, height as i32),
+                );
+            }
             panel::Event::Done => {
+                let desktop = &mut state.desktop;
+
+                for (i, changed) in desktop.changed_sketch.iter_mut().enumerate() {
+                    if !std::mem::take(changed) {
+                        continue;
+                    }
+
+                    std::mem::swap(&mut desktop.pending_sketch[i], &mut desktop.sketch[i]);
+
+                    for screen in state.screens.values_mut() {
+                        if let Some(popup) = &mut screen.popup
+                            && popup.detail == crate::popup::Detail::Workspace(i + 1)
+                        {
+                            popup.dirty = true;
+                        }
+                    }
+                }
+
                 state.desktop.modes = state.desktop.pending_modes;
                 state.desktop.changed = true;
             }

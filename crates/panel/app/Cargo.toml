@@ -13,7 +13,11 @@ wm-sys = { path = "../../wm/sys" }
 shared-raster = { path = "../../shared/raster" }
 shared-image = { path = "../../shared/image" }
 shared-font = { path = "../../shared/font" }
+shared-keymap = { path = "../../shared/keymap" }
 panel-system = { path = "../system" }
 panel-media = { path = "../media" }
 panel-protocol = { path = "../../shared/panel-protocol" }
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+
+[dev-dependencies]
+shared-dbus = { path = "../../shared/dbus" }

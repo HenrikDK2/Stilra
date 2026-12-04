@@ -4,13 +4,7 @@ use wayland_client::{
     protocol::{wl_keyboard, wl_pointer, wl_seat, wl_surface::WlSurface},
 };
 
-// wl_keyboard.key uses Linux evdev keycodes.
-const KEY_ESCAPE: u32 = 1;
-const KEY_TAB: u32 = 15;
-const KEY_UP: u32 = 103;
-const KEY_LEFT: u32 = 105;
-const KEY_RIGHT: u32 = 106;
-const KEY_DOWN: u32 = 108;
+mod keyboard;
 
 impl State {
     pub fn remove_seat(&mut self) {
@@ -49,12 +43,63 @@ impl State {
     fn output(&self, surface: &WlSurface) -> Option<u32> {
         self.screens
             .iter()
-            .find(|(_, screen)| screen.surface.as_ref() == Some(surface))
+            .find(|(_, screen)| {
+                screen.surface.as_ref() == Some(surface)
+                    || screen
+                        .popup
+                        .as_ref()
+                        .is_some_and(|popup| popup.surface == *surface)
+            })
             .map(|(&id, _)| id)
     }
 
     fn hover(&mut self, position: Option<(f64, f64)>) {
         if let Some(screen) = self.pointer_output.and_then(|id| self.screens.get_mut(&id)) {
+            if self.pointer_popup || screen.inline_detail() {
+                let area = if self.pointer_popup {
+                    screen.popup.as_ref().map(crate::popup::Popup::bounds)
+                } else {
+                    screen.drawer.map(|origin| {
+                        crate::drawer::Layout::new(screen.logical.1 as i32, origin).calendar
+                    })
+                };
+                screen.option_hover = area.zip(position).and_then(|(area, (x, y))| {
+                    (0..3)
+                        .find(|row| {
+                            crate::details::Options::row_rect(area, *row)
+                                .contains(x as i32, y as i32)
+                        })
+                        .map(|row| screen.options.first() + row)
+                        .filter(|row| *row < screen.options.rows.len())
+                });
+
+                if self.pointer_popup || screen.option_hover.is_some() {
+                    return;
+                }
+            } else {
+                screen.option_hover = None;
+            }
+
+            screen.drawer_click = position.and_then(|(x, y)| {
+                let layout = crate::drawer::Layout::new(screen.logical.1 as i32, screen.drawer?);
+                let index = layout.hit(x as i32, y as i32)?;
+                let rect = layout.controls[index];
+                let notification_button = (crate::drawer::CONTROLS[index]
+                    == crate::popup::Control::Notifications
+                    && screen.drawer == Some(panel_protocol::panel::wm_panel_v1::Origin::Clock))
+                .then(|| {
+                    crate::drawer::notification_buttons(rect)
+                        .iter()
+                        .position(|button| button.contains(x as i32, y as i32))
+                })
+                .flatten();
+                Some(crate::drawer::Hit {
+                    index,
+                    percent: (x as i32 - rect.x) * 100 / rect.w,
+                    notification_button,
+                })
+            });
+            screen.drawer_interaction(false, screen.drawer_click.map(|hit| hit.index));
             let index = position.and_then(|(x, y)| {
                 screen
                     .rail
@@ -62,6 +107,13 @@ impl State {
                     .hit(x.floor() as i32, y.floor() as i32)
             });
             screen.interaction(false, index);
+            let workspace = index.filter(|i| (1..=10).contains(i));
+
+            if workspace.is_some()
+                || matches!(screen.detail, Some(crate::popup::Detail::Workspace(_)))
+            {
+                screen.detail = workspace.map(crate::popup::Detail::Workspace);
+            }
         }
     }
 }
@@ -135,6 +187,11 @@ impl Dispatch<wl_pointer::WlPointer, ()> for State {
             } => {
                 state.hover(None);
                 state.pointer_output = state.output(&surface);
+                state.pointer_popup = state
+                    .pointer_output
+                    .and_then(|id| state.screens.get(&id))
+                    .and_then(|screen| screen.popup.as_ref())
+                    .is_some_and(|popup| popup.surface == surface);
                 state.hover(Some((surface_x, surface_y)))
             }
             Motion {
@@ -142,6 +199,23 @@ impl Dispatch<wl_pointer::WlPointer, ()> for State {
                 surface_y,
                 ..
             } => state.hover(Some((surface_x, surface_y))),
+            Button {
+                button: 0x110,
+                state: WEnum::Value(wl_pointer::ButtonState::Pressed),
+                ..
+            } => {
+                if let Some(screen) = state
+                    .pointer_output
+                    .and_then(|id| state.screens.get_mut(&id))
+                {
+                    if let Some(row) = screen.option_hover {
+                        screen.options.selected = row;
+                        screen.choose();
+                    } else if !state.pointer_popup {
+                        activate_drawer(screen, false);
+                    }
+                }
+            }
             Leave { .. } => {
                 state.hover(None);
                 state.pointer_output = None
@@ -151,73 +225,46 @@ impl Dispatch<wl_pointer::WlPointer, ()> for State {
     }
 }
 
-impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
-    fn event(
-        state: &mut Self,
-        _: &wl_keyboard::WlKeyboard,
-        event: wl_keyboard::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        use wl_keyboard::Event::*;
+fn activate_drawer(screen: &mut crate::Screen, keyboard: bool) {
+    use crate::widgets::Kind;
+    use panel_protocol::panel::wm_panel_v1::Origin;
 
-        match event {
-            Enter { surface, .. } => {
-                state.keyboard_output = state.output(&surface);
+    if !keyboard && let Some(hit) = screen.drawer_click {
+        match hit.notification_button {
+            Some(0) => {
+                screen.pending_reply = screen.control_values[hit.index].reply_id;
+                screen.detail = Some(crate::popup::Detail::Status(
+                    crate::popup::Control::Notifications,
+                ));
+                screen.damage_detail();
             }
-            Leave { .. } => {
-                if let Some(screen) = state
-                    .keyboard_output
-                    .take()
-                    .and_then(|id| state.screens.get_mut(&id))
-                {
-                    screen.interaction(true, None)
-                }
-            }
-            Key {
-                key,
-                state: WEnum::Value(wl_keyboard::KeyState::Pressed),
-                ..
-            } => {
-                let Some(screen) = state
-                    .keyboard_output
-                    .and_then(|id| state.screens.get_mut(&id))
-                else {
-                    return;
-                };
-                let Some(rail) = &screen.rail else { return };
-                let pos = rail.focus.unwrap_or(0);
-
-                let index = match key {
-                    KEY_UP | KEY_DOWN | KEY_LEFT | KEY_RIGHT | KEY_TAB if rail.focus.is_none() => {
-                        Some(0)
-                    }
-                    KEY_UP => Some(pos.saturating_sub(if (3..=10).contains(&pos) { 2 } else { 1 })),
-                    KEY_DOWN => Some(
-                        (pos + if (1..=8).contains(&pos) { 2 } else { 1 })
-                            .min(rail.widgets.len() - 1),
-                    ),
-                    KEY_LEFT => Some(pos.saturating_sub(1)),
-                    KEY_RIGHT | KEY_TAB => Some((pos + 1).min(rail.widgets.len() - 1)),
-                    KEY_ESCAPE => None,
-                    _ => return,
-                };
-
-                let index = index.map(|mut index| {
-                    while matches!(rail.widgets[index].kind, crate::widgets::Kind::Hidden) {
-                        if index < pos {
-                            index -= 1;
-                        } else {
-                            index += 1;
-                        }
-                    }
-
-                    index
-                });
-                screen.interaction(true, index)
-            }
-            _ => (),
+            Some(1) => screen.commands.push(crate::drawer::Command::Activate(
+                crate::popup::Control::Notifications,
+            )),
+            _ => screen.activate_control(hit.index, Some(hit.percent)),
         }
+
+        return;
     }
+
+    let Some(rail) = &screen.rail else { return };
+    let index = if keyboard { rail.focus } else { rail.hover };
+    let Some(index) = index else { return };
+
+    let origin = match rail.widgets[index].kind {
+        Kind::Clock => Origin::Clock,
+        Kind::Status(indicator) if indicator.icon != shared_raster::IconKind::ChevronRight => {
+            let Some(control) = crate::popup::Control::from_icon(indicator.icon) else {
+                return;
+            };
+
+            let detail = crate::popup::Detail::Status(control);
+            screen.detail = (screen.detail != Some(detail)).then_some(detail);
+            return;
+        }
+        Kind::Status(_) => Origin::Status,
+        _ => return,
+    };
+
+    screen.set_drawer((screen.drawer != Some(origin)).then_some(origin));
 }

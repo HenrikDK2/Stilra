@@ -27,7 +27,7 @@ impl State {
                 self.model.set_workspace_mode(workspace, floating);
                 self.arrange()
             }
-            Action::PanelClock | Action::PanelStatus => self.panel.show(action),
+            Action::PanelClock | Action::PanelStatus => self.show_panel(action),
             Action::ShareSwitch | Action::SharePrivate | Action::ShareStop | Action::Screenshot => {
                 self.share_action(action)
             }

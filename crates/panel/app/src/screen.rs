@@ -1,3 +1,4 @@
+mod paint;
 use crate::{
     Content, Result, State,
     buffer::Slot,
@@ -22,9 +23,21 @@ use wayland_protocols_wlr::layer_shell::v1::client::{
 
 pub struct Screen {
     blur: Option<crate::blur::Effect>,
+    pub option_hover: Option<usize>,
+    pub options: crate::details::Options,
+    pub drawer_click: Option<crate::drawer::Hit>,
+    pub pending_reply: Option<u32>,
+    pub commands: Vec<crate::drawer::Command>,
+    pub control_values: [crate::drawer::Value; crate::drawer::CONTROLS.len()],
+    pub output_width: i32,
+    pub drawer_hover: Option<usize>,
+    pub drawer_focus: Option<usize>,
+    pub detail: Option<crate::popup::Detail>,
+    pub popup: Option<crate::popup::Popup>,
+    pub drawer: Option<panel_protocol::panel::wm_panel_v1::Origin>,
     output: WlOutput,
     pub surface: Option<WlSurface>,
-    role: Option<ZwlrLayerSurfaceV1>,
+    pub(crate) role: Option<ZwlrLayerSurfaceV1>,
     pub logical: (u32, u32),
     pub scale: i32,
     pub rail: Option<Rail>,
@@ -38,6 +51,18 @@ impl Screen {
     pub fn new(output: WlOutput) -> Self {
         Self {
             blur: None,
+            option_hover: None,
+            options: Default::default(),
+            drawer_click: None,
+            pending_reply: None,
+            commands: Vec::new(),
+            control_values: Default::default(),
+            output_width: 0,
+            drawer_hover: None,
+            drawer_focus: None,
+            detail: None,
+            popup: None,
+            drawer: None,
             output,
             surface: None,
             role: None,
@@ -105,6 +130,38 @@ impl Screen {
         }
     }
 
+    pub fn set_drawer(&mut self, origin: Option<panel_protocol::panel::wm_panel_v1::Origin>) {
+        if self.drawer == origin {
+            return;
+        }
+
+        let resize = self.drawer.is_some() != origin.is_some();
+        self.detail = None;
+        self.drawer = origin;
+        self.drawer_focus = None;
+        self.drawer_hover = None;
+
+        if resize {
+            if origin.is_none()
+                && let Some(role) = &self.role
+                && role.version() >= 4
+            {
+                role.set_keyboard_interactivity(KeyboardInteractivity::None);
+            }
+
+            self.resize(origin.is_some());
+        } else if let Some(rail) = &self.rail {
+            self.dirty[rail.widgets.len() + 1] = true;
+            self.dirty[rail.widgets.len()] = true;
+
+            for (i, widget) in rail.widgets.iter().enumerate() {
+                if matches!(widget.kind, crate::widgets::Kind::Status(_)) {
+                    self.dirty[i + 1] = true;
+                }
+            }
+        }
+    }
+
     pub fn reset(&mut self) {
         self.slots.clear();
         self.shapes = Shapes::default();
@@ -113,12 +170,22 @@ impl Screen {
     }
 
     pub fn reload(&mut self, next: &Config, old: &Config) {
+        if let Some(popup) = &mut self.popup {
+            popup.dirty |=
+                next.theme != old.theme || next.font != old.font || next.mono != old.mono;
+        }
+
         if next.dock != old.dock {
             self.reset();
             return;
         }
 
         let Some(rail) = &self.rail else { return };
+
+        if self.drawer.is_some() && (next.iso != old.iso || next.theme != old.theme) {
+            self.dirty[rail.widgets.len() + 1] = true;
+        }
+
         let background = |theme: &crate::theme::Theme| {
             (
                 theme.shadow,
@@ -145,20 +212,31 @@ impl Screen {
         }
 
         if old.clock12 != next.clock12 {
-            self.invalidate_clock();
+            self.invalidate_clock(false);
         }
     }
 
     pub fn release(&mut self, buffer: &WlBuffer) {
+        if let Some(slot) = self.popup.as_mut().and_then(|popup| popup.slot.as_mut())
+            && slot.buffer == *buffer
+        {
+            slot.busy = false;
+            return;
+        }
+
         if let Some(slot) = self.slots.iter_mut().find(|slot| slot.buffer == *buffer) {
             slot.busy = false
         }
     }
 
-    pub fn invalidate_clock(&mut self) {
-        // Clock is the last child of the rail.
-        if let Some(clock) = self.dirty.last_mut() {
-            *clock = true;
+    pub fn invalidate_clock(&mut self, date_changed: bool) {
+        if let Some(rail) = &self.rail {
+            self.dirty[rail.widgets.len()] = true;
+
+            if self.drawer.is_some() {
+                self.dirty[rail.widgets.len() + 2] = true;
+                self.dirty[rail.widgets.len() + 3] |= date_changed;
+            }
         }
     }
 
@@ -179,142 +257,12 @@ impl Screen {
             *field = index
         }
     }
-
-    pub fn paint(
-        &mut self,
-        id: u32,
-        shm: &WlShm,
-        queue: &QueueHandle<State>,
-        content: &mut Content,
-        desktop: &crate::desktop::Desktop,
-    ) -> Result<()> {
-        let (w, h) = self.logical;
-
-        if w == 0 || h == 0 {
-            return Ok(());
-        }
-
-        let scale = self.scale as usize;
-        let width = (w as usize).checked_mul(scale).ok_or("panel too wide")?;
-        let height = (h as usize).checked_mul(scale).ok_or("panel too tall")?;
-        let len = width
-            .checked_mul(height)
-            .filter(|n| *n <= i32::MAX as usize / 4)
-            .ok_or("panel too large")?;
-        if self.rail.is_none() {
-            let rail = Rail::new(
-                h as i32,
-                &content.config,
-                desktop,
-                desktop,
-                &content.services,
-            );
-            self.dirty = vec![false; rail.widgets.len() + 1];
-            self.dirty[0] = true;
-            self.rail = Some(rail);
-            self.pixels.resize(len, 0);
-        }
-
-        if !self.dirty.iter().any(|d| *d) {
-            return Ok(());
-        }
-
-        let i = if let Some(i) = self.slots.iter().position(|slot| !slot.busy) {
-            i
-        } else if self.slots.len() < 2 {
-            self.slots.push(Slot::new(width, height, id, shm, queue)?);
-            self.slots.len() - 1
-        } else {
-            return Ok(());
-        };
-        let start = content.measure.then(std::time::Instant::now);
-        let rail = self.rail.as_ref().unwrap();
-        let bounds = |index| damage::bounds(index, rail, w as i32, h as i32);
-        let rows = |rect| damage::rows(rect, scale, width);
-
-        let surface = self.surface.as_ref().unwrap();
-
-        for (index, dirty) in self.dirty.iter().enumerate() {
-            if !dirty {
-                continue;
-            }
-
-            let rect = bounds(index);
-
-            for row in rows(rect) {
-                self.pixels[row].fill(0)
-            }
-
-            Painter::new(
-                &mut self.pixels,
-                w as i32,
-                h as i32,
-                self.scale,
-                rect,
-                &mut self.shapes,
-            )
-            .rail(rail, content);
-            surface.damage(rect.x, rect.y, rect.w, rect.h);
-
-            // Each buffer accumulates changes while the compositor owns it.
-            for slot in &mut self.slots {
-                if slot.stale.is_empty() {
-                    slot.stale = vec![false; self.dirty.len()];
-                    slot.stale[0] = true
-                }
-
-                slot.stale[index] = true
-            }
-
-            if index == 0 {
-                break;
-            }
-        }
-
-        let backing_bytes = (self.pixels.capacity() + len * self.slots.len()) * size_of::<u32>();
-        let slot = &mut self.slots[i];
-
-        for (j, stale) in slot.stale.iter().enumerate() {
-            if *stale {
-                for row in rows(bounds(j)) {
-                    slot.memory.copy_pixels(row.start, &self.pixels[row])
-                }
-
-                if j == 0 {
-                    break;
-                }
-            }
-        }
-
-        slot.stale.fill(false);
-
-        if let Some(start) = start {
-            surface.frame(queue, ());
-
-            if !self.dirty[0] {
-                eprintln!(
-                    "widget-redraw {} {} {backing_bytes}",
-                    self.dirty.iter().filter(|d| **d).count(),
-                    start.elapsed().as_nanos()
-                );
-            }
-        }
-
-        self.dirty.fill(false);
-        slot.busy = true;
-
-        if surface.version() >= 3 {
-            surface.set_buffer_scale(self.scale)
-        }
-
-        surface.attach(Some(&slot.buffer), 0, 0);
-        surface.commit();
-        Ok(())
-    }
 }
 
 impl Drop for Screen {
     fn drop(&mut self) {
+        self.popup.take();
+
         if let Some(role) = self.role.take() {
             role.destroy();
         }

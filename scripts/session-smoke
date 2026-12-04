@@ -19,6 +19,7 @@ from panel_app_flow import (
     panel_service_pixels,
     panel_notification_pixels,
 )
+from panel_drawer_flow import panel_drawer_pixels
 
 from flow_session import (
     BIN,
@@ -173,6 +174,7 @@ if __name__ == "__main__":
             panel_rail,
             panel_service_pixels,
             panel_notification_pixels,
+            panel_drawer_pixels,
             panel_arrangement,
             policy_allow,
             policy_always,

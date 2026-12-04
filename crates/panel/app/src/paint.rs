@@ -1,3 +1,6 @@
+mod cards;
+mod detail;
+mod drawer;
 use crate::{
     Content,
     providers::Workspace,
@@ -10,7 +13,8 @@ use std::collections::BTreeMap;
 
 #[derive(Default)]
 pub struct Shapes {
-    icons: BTreeMap<usize, Icon>,
+    notch: Option<Mask>,
+    icons: BTreeMap<(usize, u8), Icon>,
     shadow: crate::shadow::RailShadow,
     masks: BTreeMap<(i32, i32, i32, i32), Mask>,
 }
@@ -93,12 +97,25 @@ impl<'a> Painter<'a> {
         let x = rect.x + (rect.w - size) / 2;
         let y = rect.y + (rect.h - size) / 2;
         let extent = (size * self.scale) as u32;
-        self.shapes.icons.entry(index).or_default().paint(
-            &mut self.canvas,
-            kind,
-            Clip::new(x * self.scale, y * self.scale, extent, extent),
-            Color::from_rgba(color),
-        );
+
+        // Keep each speaker shape across level changes. The rasterizer also
+        // checks its pixel extent, so output-scale changes remain correct.
+        let variant = match kind {
+            IconKind::VolumeLow => 1,
+            IconKind::VolumeHigh => 2,
+            _ => 0,
+        };
+
+        self.shapes
+            .icons
+            .entry((index, variant))
+            .or_default()
+            .paint(
+                &mut self.canvas,
+                kind,
+                Clip::new(x * self.scale, y * self.scale, extent, extent),
+                Color::from_rgba(color),
+            );
     }
 
     fn status_rects(rect: Rect, indicator: crate::providers::Indicator) -> (Rect, Rect) {
@@ -187,7 +204,13 @@ impl<'a> Painter<'a> {
         }
     }
 
-    pub fn rail(&mut self, rail: &Rail, content: &mut Content) {
+    pub fn rail(
+        &mut self,
+        rail: &Rail,
+        content: &mut Content,
+        origin: Option<panel_protocol::panel::wm_panel_v1::Origin>,
+    ) {
+        use panel_protocol::panel::wm_panel_v1::Origin;
         let theme = &content.config.theme;
         let glass = Rect::new(0, 0, 72, self.height);
         self.shapes
@@ -197,14 +220,28 @@ impl<'a> Painter<'a> {
         self.round(glass, 20, theme.border, 1);
         self.round(Rect::new(20, 1, 32, 1), 0, theme.highlight, 0);
         self.round(rail.separator, 0, theme.separator, 0);
-        self.round(rail.status, 16, theme.card, 0);
+        self.round(
+            rail.status,
+            16,
+            if origin == Some(Origin::Status) {
+                theme.soft
+            } else {
+                theme.card
+            },
+            0,
+        );
 
         for (i, widget) in rail.widgets.iter().enumerate() {
             if matches!(widget.kind, Kind::Hidden) || !self.clip.intersects(widget.paint_bounds()) {
                 continue;
             }
 
-            let colors = widget.colors(theme);
+            let mut colors = widget.colors(theme);
+
+            if matches!(widget.kind, Kind::Clock) && origin == Some(Origin::Clock) {
+                colors.fill = theme.soft;
+            }
+
             let rect = widget.rect;
 
             let radius = match widget.kind {
@@ -233,12 +270,19 @@ impl<'a> Painter<'a> {
                 }
                 Kind::Status(indicator) if widget.caption.is_some() => {
                     let (_, caption) = Self::status_rects(rect, indicator);
-                    label(
-                        widget.caption.as_deref().unwrap(),
-                        Style::Date,
-                        caption,
-                        colors.text,
-                    );
+                    let value = widget.caption.as_deref().unwrap();
+
+                    if matches!(indicator.icon, IconKind::Play | IconKind::Pause) {
+                        if let Some(label) =
+                            content
+                                .text
+                                .shortened(value, Style::Date, caption, self.scale)
+                        {
+                            label.draw(&mut self.canvas, caption, colors.text, self.scale);
+                        }
+                    } else {
+                        label(value, Style::Date, caption, colors.text);
+                    }
                 }
                 Kind::Clock => {
                     let clock = &content.clock;

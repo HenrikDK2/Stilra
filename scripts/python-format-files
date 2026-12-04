@@ -75,3 +75,4 @@ scripts/share_flow.py
 scripts/share_portal.py
 scripts/background_effect_flow.py
 scripts/bench-panel-blur
+scripts/panel_drawer_flow.py

@@ -24,6 +24,7 @@ theme {{
     ws-active = #{color}
     hover = #6fc512
     focus = #ef148b
+    popover = #493366
 }}
 """
 
@@ -93,6 +94,15 @@ def panel_rail():
         assert pointer.wait() == 0
         wait_paint(cell)
         check_cell("6fc512")
+        wait_paint(re.compile(rb"wl_surface.*\.damage\(0, 0, 242, 136\)"))
+        preview = dump_frame(current.fd, current.path / "frame").split(b"\n255\n", 1)[1]
+        offset = 3 * (320 * 60 + 110)
+        assert preview[offset : offset + 3] == bytes.fromhex("493366")
+        # Notch tip touches the popup edge at the anchor; rows above it stay clear.
+        tip = 3 * (320 * 68 + 82)
+        above = 3 * (320 * 52 + 82)
+        assert preview[tip : tip + 3] == bytes.fromhex("493366")
+        assert preview[above : above + 3] != bytes.fromhex("493366")
 
         for action in ("down", "up"):
             clicked = current.process(
@@ -115,7 +125,7 @@ def panel_rail():
         wire = b"".join(log) + tail
         damage = re.findall(rb"\.damage\((\d+), (\d+),", wire)
         # Only the minute clock may submit another buffer between barriers.
-        assert sum(int(top) < 600 for _, top in damage) == 9, damage
+        assert sum(int(top) < 600 for _, top in damage) == 10, damage
         assert all(b".damage(" in batch for batch in wire.split(b".attach(")[:-1])
         assert b".frame(" not in wire
         current.finish()
@@ -131,6 +141,30 @@ def panel_arrangement():
             window = current.client(57)
             # 72 px exclusive zone plus 8 px margin, then 2 px window border.
             current.pixels((80, 120, FOCUS), (82, 120, 57), (319, 120, FOCUS))
+            current.send("Super+n")
+            line(current.wm.stderr, rb"wl_surface.*damage\(0, 0, 312,")
+            line(current.wm.stderr, rb"wl_buffer.*release")
+            pixels = current.pixels()
+            offset = 3 * (320 * 120 + 220)
+            assert pixels[offset : offset + 3] != bytes([57] * 3)
+            current.send("Super+s")
+            line(current.wm.stderr, rb"wl_surface.*damage\(80, 0, 232,")
+            line(current.wm.stderr, rb"wl_buffer.*release")
+            status = current.pixels()
+            assert pixels != status
+            current.send("Tab", "Right")
+            line(current.wm.stderr, rb"wl_surface.*damage\(94,")
+            line(current.wm.stderr, rb"wl_buffer.*release")
+            detail = current.pixels()
+            assert detail != status
+            current.send("Escape")
+            line(current.wm.stderr, rb"wl_surface.*damage\(94,")
+            line(current.wm.stderr, rb"wl_buffer.*release")
+            assert current.pixels() != detail
+            current.send("Escape")
+            line(current.wm.stderr, rb"wl_surface.*damage\(0, 0, 72,")
+            line(current.wm.stderr, rb"wl_buffer.*release")
+            current.pixels((220, 120, 57))
             assert window.poll() is None
             current.finish()
 
@@ -246,4 +280,72 @@ def panel_notification_pixels():
         call("Notify", "susssasa{sv}i", "test", "0", "", "Expiry", "", "0", "0", "60000")
         assert status_frame(current, panel) == badge
         assert status_frame(current, panel) == empty
+        call(
+            "Notify",
+            "susssasa{sv}i",
+            "test",
+            "0",
+            "",
+            "Message",
+            "",
+            "2",
+            "inline-reply",
+            "Reply",
+            "0",
+            "0",
+        )
+        status_frame(current, panel)
+        notification_reply(current, panel)
+        media_title_pages(current, panel)
         current.finish()
+
+
+def notification_reply(current, panel):
+    for action in (["move", "35", "576"], ["button", "left", "down"], ["button", "left", "up"]):
+        pointer = current.process([BIN / "wm-bench", "pointer", *action], stdout=subprocess.DEVNULL)
+        assert pointer.wait() == 0
+
+    damage = rb"wl_surface.*damage\(0, 0, 242, 104\)"
+    line(panel.stderr, damage)
+    line(panel.stderr, rb"wl_buffer.*release")
+
+    for key in ("Down", "Return"):
+        current.send(key)
+        line(panel.stderr, damage)
+        line(panel.stderr, rb"wl_buffer.*release")
+
+    empty = dump_frame(current.fd, current.path / "frame")
+    current.send("a")
+    line(panel.stderr, damage)
+    line(panel.stderr, rb"wl_buffer.*release")
+    assert dump_frame(current.fd, current.path / "frame") != empty
+    current.send("Return")
+    line(panel.stderr, rb"\.damage\(8,")
+    line(panel.stderr, rb"wl_buffer.*release")
+    current.send("Escape")
+    line(panel.stderr, rb"xdg_popup.*\.destroy")
+
+
+def media_title_pages(current, panel):
+    title = "Long mixed-width title · " * 12 + "Final movement"
+    current.process([BIN / "examples/panel-player", title])
+    line(panel.stderr, b"widget-redraw")
+    line(panel.stderr, b"panel-frame-ready")
+
+    for action in (["move", "35", "576"], ["button", "left", "down"], ["button", "left", "up"]):
+        pointer = current.process([BIN / "wm-bench", "pointer", *action], stdout=subprocess.DEVNULL)
+        assert pointer.wait() == 0
+
+    damage = rb"wl_surface.*damage\(0, 0, 242, 104\)"
+    line(panel.stderr, damage)
+    line(panel.stderr, rb"wl_buffer.*release")
+    first = dump_frame(current.fd, current.path / "frame").split(b"\n255\n", 1)[1]
+    current.send("Down")
+    line(panel.stderr, damage)
+    line(panel.stderr, rb"wl_buffer.*release")
+    second = dump_frame(current.fd, current.path / "frame").split(b"\n255\n", 1)[1]
+    assert first != second
+
+    for y in range(558, 593):
+        start = 3 * (320 * y + 10)
+        assert first[start : start + 192] == second[start : start + 192]

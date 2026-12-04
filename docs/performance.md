@@ -19,6 +19,7 @@ Read before designing or optimizing anything on a hot path: input, protocol disp
 - Process only what changed; a move or resize touches old + new exposed area (d5e9bcf resize 170 -> 10 µs).
 - Unchanged output produces no updates, no damage, no requests (65b8155 45 -> 0 requests/slide).
 - Retain results and redraw only the changed part (panel per-widget damage; cached icons 1306 -> 0.9 µs).
+- Keep distinct masks for a control's small set of recurring shapes. A one-entry cache rerasterized the speaker on each volume threshold crossing. Retaining the three variants reduced panel CPU from 125.79 to 58.77 µs/update at 1080p and from 99.19 to 61.48 µs/update at 5120×1440 (`just bench-panel`, base 4a44a14).
 - Cache derived results keyed on every input that affects them, nothing else (378c07e 1305 -> 1.7 µs; shadow cache 13072 -> 0.02 µs). Transient state (focus, hover) stays out of expensive keys (279a406).
 - Build lookup tables, indexes and match rules once at load; keep them across unchanged reloads (d361c64, 10ecadd).
 - Reconcile only objects that changed per event (73074b9).

@@ -56,15 +56,34 @@ impl Panel {
             sub.output_enter(out);
         }
     }
+}
 
-    pub fn show(&self, action: Action) {
+impl State {
+    pub fn show_panel(&mut self, action: Action) {
         let origin = if action == Action::PanelClock {
             Origin::Clock
         } else {
             Origin::Status
         };
 
-        for obj in &self.clients {
+        let target = self.surfaces.iter().find(|surface| {
+            surface.mapped
+                && surface.layer.is_some()
+                && self
+                    .panel
+                    .clients
+                    .iter()
+                    .any(|obj| obj.id().same_client_as(&surface.obj.id()))
+        });
+
+        if let Some(target) = target
+            && self.demand_focus != Some(target.id)
+        {
+            self.demand_focus = Some(target.id);
+            self.arrange();
+        }
+
+        for obj in &self.panel.clients {
             obj.show(origin);
         }
     }

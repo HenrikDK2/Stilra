@@ -2,15 +2,7 @@
 use super::*;
 
 /// XKB keymap text sent to the compositor, NUL-terminated as `wl_keyboard` requires.
-const KEYMAP: &[u8] = concat!(
-    "xkb_keymap { ",
-    "xkb_keycodes { include \"evdev+aliases(qwerty)\" }; ",
-    "xkb_types { include \"complete\" }; ",
-    "xkb_compat { include \"complete\" }; ",
-    "xkb_symbols { include \"pc+us+inet(evdev)\" }; ",
-    "};\0"
-)
-.as_bytes();
+const KEYMAP: &[u8] = concat!(include_str!("../../compositor/src/us.xkb"), "\0").as_bytes();
 
 /// Keymap format 1 is `xkb_v1` in `wl_keyboard`.
 const KEYMAP_FORMAT_XKB_V1: u32 = 1;

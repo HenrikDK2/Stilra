@@ -33,8 +33,12 @@ def redraw(panel, pointer, position):
     return wait_redraw(panel)
 
 
-def wait_redraw(panel, expected=1):
+def wait_redraw(panel, expected=1, profile=None):
     for message in panel.stderr:
+        if profile is not None and message.startswith(b"profile "):
+            _, stage, cost = message.split()
+            profile[stage] += int(cost)
+
         if message.startswith(b"widget-redraw "):
             _, count, cost, buffers = message.split()
             assert int(count) == expected
@@ -47,7 +51,7 @@ def wait_redraw(panel, expected=1):
     return int(cost), int(buffers)
 
 
-def measure(size, smoke, services):
+def measure(size, smoke, services, profile):
     # A quiet interval excludes the clock's intentional minute wakeup.
     remaining = 60 - time.time() % 60
 
@@ -55,6 +59,9 @@ def measure(size, smoke, services):
         time.sleep(remaining)
 
     env = {"WM_PANEL_MEASURE": "1", "WM_BENCH_SIZE": size}
+
+    if profile:
+        env["WM_PANEL_PROFILE"] = "1"
 
     with session("--size", size, env=env) as current, ExitStack() as stack:
         current.env["XDG_CACHE_HOME"] = str(current.path / "cache")
@@ -68,15 +75,21 @@ def measure(size, smoke, services):
             peer = stack.enter_context(connected(listener))
             wait_redraw(panel, expected=2)
             samples = []
+            stages = {b"dispatch": 0, b"rail": 0} if profile else None
             before_cpu, _ = schedstat(panel.pid)
 
             for index in range(2 if smoke else 100):
                 peer.update(16384 if index % 2 == 0 else 65536)
-                cost, _ = wait_redraw(panel)
+                cost, _ = wait_redraw(panel, profile=stages)
                 samples.append(cost)
 
             after_cpu, _ = schedstat(panel.pid)
             samples.sort()
+
+            if stages:
+                for stage, total in stages.items():
+                    print(f"{size}: {stage.decode()}={total / len(samples) / 1000:.2f}us/update")
+
             print(
                 f"{size}: volume cpu={(after_cpu - before_cpu) / len(samples) / 1000:.2f}us/update "
                 f"p50={samples[math.ceil(0.50 * len(samples)) - 1] / 1000:.2f}us "
@@ -130,9 +143,12 @@ arguments.add_argument(
     "--smoke", action="store_true", help="check frame and redraw synchronization"
 )
 arguments.add_argument("--services", action="store_true", help="measure Pulse subscription updates")
+arguments.add_argument(
+    "--profile", action="store_true", help="time service dispatch and rail painting separately"
+)
 options = arguments.parse_args()
 signal.signal(signal.SIGALRM, timeout)
 for size in ("1920x1080", "5120x1440"):
     signal.alarm(90)
-    measure(size, options.smoke, options.services)
+    measure(size, options.smoke, options.services, options.profile)
     signal.alarm(0)
