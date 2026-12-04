@@ -92,6 +92,27 @@ Tooling:
 
 X11-only launchers (dmenu) need XWayland: deferred.
 
+## Wallpaper
+
+Separate process `wallpaper` on the `zwlr_layer_shell_v1` background layer; works on any layer-shell compositor.
+
+```
+wallpaper {
+    path       = ~/Pictures/wallpapers   # one image, or a folder searched recursively
+    mode       = fill                    # fill | fit | stretch | center | tile | solid
+    color      = #1e1e2e                 # behind fit/center, or the whole screen for solid
+    interval   = 10m                     # slideshow period; absent = static
+    order      = random                  # random | sorted
+    transition = fade                    # none | fade | slide | wipe
+    duration   = 600ms
+}
+```
+
+- CLI mirrors swaybg: `wallpaper -i <path> -m <mode> -c <color> [-o <output>] [--interval T] [--order O] [--transition T] [--duration T]`.
+- Formats: PNG, JPEG, PPM, decoded in-house.
+- wm starts it from the `wallpaper` block and restarts it on config reload.
+- Idle: zero wakeups between slideshow changes; no redraw outside transitions.
+
 ## Backends
 
 - `--backend headless [--size WxH]`: renders to memory; input via `zwp_virtual_keyboard_v1`. Used by agents, tests, benchmarks.
