@@ -229,6 +229,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "shared-wlclient"
+version = "0.1.0"
+dependencies = [
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-protocols-wlr",
+ "wm-sys",
+]
+
+[[package]]
 name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -253,8 +263,7 @@ dependencies = [
  "shared-config",
  "shared-image",
  "shared-os",
- "wayland-client",
- "wayland-protocols-wlr",
+ "shared-wlclient",
  "wm-sys",
 ]
 
@@ -408,10 +417,10 @@ name = "wm-calibrate"
 version = "0.1.0"
 dependencies = [
  "shared-config",
+ "shared-wlclient",
  "wayland-client",
  "wayland-protocols",
  "wm-color",
- "wm-sys",
 ]
 
 [[package]]

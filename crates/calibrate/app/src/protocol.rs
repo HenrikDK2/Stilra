@@ -1,83 +1,31 @@
 use super::State;
-use wayland_client::globals::GlobalListContents;
-use wayland_client::protocol::{
-    wl_buffer, wl_compositor, wl_keyboard, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_surface,
-};
+use shared_wlclient::{XdgHandler, xdg::Configure};
+use wayland_client::protocol::{wl_keyboard, wl_seat};
+use wayland_client::{Connection, Dispatch, QueueHandle, WEnum};
 
-use wayland_client::{Connection, Dispatch, QueueHandle, WEnum, delegate_noop};
-use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
+shared_wlclient::delegate_core!(State);
+shared_wlclient::delegate_registry!(State);
+shared_wlclient::delegate_xdg!(State);
 
-delegate_noop!(State: ignore wl_compositor::WlCompositor);
-delegate_noop!(State: ignore wl_shm::WlShm);
-delegate_noop!(State: ignore wl_shm_pool::WlShmPool);
-delegate_noop!(State: ignore wl_surface::WlSurface);
+impl XdgHandler for State {
+    type Key = ();
 
-impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for State {
-    fn event(
-        _: &mut Self,
-        _: &wl_registry::WlRegistry,
-        _: wl_registry::Event,
-        _: &GlobalListContents,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-impl Dispatch<xdg_wm_base::XdgWmBase, ()> for State {
-    fn event(
-        _: &mut Self,
-        shell: &xdg_wm_base::XdgWmBase,
-        event: xdg_wm_base::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let xdg_wm_base::Event::Ping { serial } = event {
-            shell.pong(serial);
+    /// Zero on an axis keeps the current size.
+    fn xdg_configure(&mut self, _: (), configure: Configure) {
+        if configure.size.width > 0 {
+            self.size.0 = configure.size.width as usize;
         }
-    }
-}
 
-impl Dispatch<xdg_surface::XdgSurface, ()> for State {
-    fn event(
-        state: &mut Self,
-        surface: &xdg_surface::XdgSurface,
-        event: xdg_surface::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let xdg_surface::Event::Configure { serial } = event {
-            surface.ack_configure(serial);
-            state.configured = true;
-            state.dirty = true;
+        if configure.size.height > 0 {
+            self.size.1 = configure.size.height as usize;
         }
+
+        self.configured = true;
+        self.dirty = true;
     }
-}
 
-impl Dispatch<xdg_toplevel::XdgToplevel, ()> for State {
-    fn event(
-        state: &mut Self,
-        _: &xdg_toplevel::XdgToplevel,
-        event: xdg_toplevel::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        match event {
-            xdg_toplevel::Event::Configure { width, height, .. } => {
-                if width > 0 {
-                    state.size.0 = width as usize;
-                }
-
-                if height > 0 {
-                    state.size.1 = height as usize;
-                }
-            }
-            xdg_toplevel::Event::Close => state.done = Some(false),
-            _ => {}
-        }
+    fn xdg_close(&mut self, _: ()) {
+        self.done = Some(false);
     }
 }
 
@@ -121,21 +69,6 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
         } = event
         {
             state.key(key);
-        }
-    }
-}
-
-impl Dispatch<wl_buffer::WlBuffer, ()> for State {
-    fn event(
-        state: &mut Self,
-        buffer: &wl_buffer::WlBuffer,
-        _: wl_buffer::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let Some(slot) = state.slots.iter_mut().find(|slot| slot.buffer == *buffer) {
-            slot.busy = false;
         }
     }
 }

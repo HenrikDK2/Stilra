@@ -1,10 +1,13 @@
 //! Draws one transition frame into a buffer slot.
 
 use crate::{
-    buffer::Slot,
     damage::{Damage, slide_damage},
     options::Effect,
 };
+
+/// A buffer and the column up to which it already shows the new image,
+/// during a transition.
+pub type Slot = shared_wlclient::Slot<Option<usize>>;
 
 /// Alpha value meaning the new image fully replaces the old one.
 pub const ALPHA_OPAQUE: u32 = 256;
@@ -70,15 +73,14 @@ pub fn draw(slot: &mut Slot, frame: &Frame) -> Damage {
             Damage::full(frame.width)
         }
         _ => {
-            let memory = slot.memory.as_mut().expect("released slot has a mapping");
-            memory.copy_pixels(0, frame.new);
+            slot.memory().copy_pixels(0, frame.new);
             Damage::full(frame.width)
         }
     }
 }
 
 fn draw_fade(slot: &mut Slot, frame: &Frame, old: &[u32]) {
-    let memory = slot.memory.as_mut().expect("released slot has a mapping");
+    let memory = slot.memory();
 
     if frame.flat_rows {
         memory.fade_stripes(old, frame.new, frame.progress.alpha, frame.width);
@@ -102,8 +104,8 @@ fn draw_push(slot: &mut Slot, frame: &Frame, old: &[u32]) -> Damage {
             right: edge,
         }
     };
-    let drawn_edge = slot.edge;
-    let memory = slot.memory.as_mut().expect("released slot has a mapping");
+    let (memory, drawn) = slot.split();
+    let drawn_edge = *drawn;
     let rows = old.chunks_exact(width).zip(frame.new.chunks_exact(width));
 
     for (y, (old_row, new_row)) in rows.enumerate() {
@@ -146,7 +148,7 @@ fn draw_push(slot: &mut Slot, frame: &Frame, old: &[u32]) -> Damage {
         memory.copy_pixels(row_start + strip.start, &new_row[strip]);
     }
 
-    slot.edge = Some(edge);
+    *drawn = Some(edge);
 
     damage
 }
