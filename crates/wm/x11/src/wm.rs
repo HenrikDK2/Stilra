@@ -15,6 +15,11 @@ macro_rules! atoms {
     }
 }
 atoms! {
+    clipboard = "CLIPBOARD",
+    targets = "TARGETS",
+    transfer = "_WM_CLIPBOARD_TEXT",
+    dialog = "_NET_WM_WINDOW_TYPE_DIALOG",
+    utility = "_NET_WM_WINDOW_TYPE_UTILITY",
     wm_selection = "WM_S0",
     manager = "MANAGER",
     check = "_NET_SUPPORTING_WM_CHECK",
