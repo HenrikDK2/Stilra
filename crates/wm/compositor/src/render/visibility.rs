@@ -221,23 +221,35 @@ impl super::State {
             return None;
         }
         use wayland_server::Resource;
+        let buffer = s
+            .pending
+            .as_ref()
+            .and_then(Option::as_ref)
+            .and_then(|b| b.data::<crate::handlers::Buffer>());
+        let same_format = buffer.is_some_and(|b| {
+            !b.alpha && !b.ten_bit && b.w.min(self.w) == s.image_w && b.h.min(self.h) == s.image_h
+        });
+        // A clean output already holds every undamaged visible pixel.
         let direct = self.top_frame_image().filter(|image| {
             image.id == s.id
-                && s.pending
-                    .as_ref()
-                    .and_then(Option::as_ref)
-                    .and_then(|b| b.data::<crate::handlers::Buffer>())
-                    .is_some_and(|b| {
-                        !b.alpha
-                            && !b.ten_bit
-                            && b.w.min(self.w) == s.image_w
-                            && b.h.min(self.h) == s.image_h
-                    })
-                // A clean output already holds every undamaged visible pixel.
+                && same_format
                 && (self.frame_image == Some(*image) || self.dirty.is_empty())
         });
         if self.frame_image != direct {
+            let alignment = direct.zip(buffer).and_then(|(image, b)| {
+                let r = image.visible;
+                let output_stride = self.w as usize * 4;
+                let src = b.offset
+                    + (r.y - image.buffer.y) as usize * b.stride
+                    + (r.x - image.buffer.x) as usize * 4;
+                let dst = r.y as usize * output_stride + r.x as usize * 4;
+                (r.w as usize * r.h as usize * 4 >= 1024 * 1024 && b.stride == output_stride)
+                    .then_some((dst, src))
+            });
             self.restore_frame_image();
+            if let Some((dst, src)) = alignment {
+                self.frame.align_view(dst, src);
+            }
             self.frame_image = direct;
         }
         direct

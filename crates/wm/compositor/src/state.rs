@@ -43,6 +43,15 @@ impl PixelStorage {
             region: start..start + len,
         }
     }
+    /// Match the source page offset at the first visible output pixel.
+    pub(crate) fn align_view(&mut self, dst: usize, src: usize) {
+        let start = (self.bytes.as_ptr().align_offset(4096) + src.wrapping_sub(dst) % 4096) % 4096;
+        if start != self.region.start {
+            let len = self.region.len();
+            self.bytes.copy_within(self.region.clone(), start);
+            self.region = start..start + len;
+        }
+    }
 }
 impl std::ops::Deref for PixelStorage {
     type Target = [u8];
@@ -152,7 +161,7 @@ pub struct State {
     pub hdr_active: bool,
     pub pixel_pool: Option<wm_sys::pool::Pool>,
     pub output_color: Option<Box<crate::render::output_color::OutputColor>>,
-    pub frame: Vec<u8>,
+    pub frame: PixelStorage,
     pub(crate) frame_image: Option<crate::render::visibility::FrameImage>,
     row_scratch: PixelStorage,
     pub dirty: Damage,
@@ -218,7 +227,7 @@ impl State {
             output_color: None,
             hdr_active: false,
             frame_image: None,
-            frame: vec![0; w as usize * h as usize * 4],
+            frame: PixelStorage::new(w as usize * h as usize * 4),
             dirty,
             child_queue: Vec::new(),
             color_protocol: Default::default(),
