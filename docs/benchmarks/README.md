@@ -53,7 +53,7 @@ Static clients default to a terminal or browser. Animated load and commit client
 
 ## Desktop ranking
 
-Full and quick runs also measure the [usage profile](usage-profile.md) in three fresh runs per operation at 1920×1080 and 5120×1440. Effects on sets window opacity to 80% and blur radius to 20. The headless callback target is 120 Hz. Slow frames can lower the delivered rate.
+Full and quick runs also measure the [usage profile](usage-profile.md) in three fresh runs per operation at 1920×1080 and 5120×1440. One scenario alone: `python3 crates/wm/bench/src/desktop_report.py target/release/wm-bench --only wallpaper` (JSON rows, ns). Effects on sets window opacity to 80% and blur radius to 20. The headless callback target is 120 Hz. Slow frames can lower the delivered rate.
 
 - Fixed effects rows measure compositor compose time over wallpaper at 75% opacity, blur radius 24 and 20% frost. Redraw uses a still wallpaper. Fade counts frames that rebuild blur. Each run takes the first five qualifying frames after window map for cold max and uses the rest for percentiles. Both full and quick use 512 client callbacks per run. The separate `just bench effects` command keeps its 80% opacity, blur radius 20 and 0% frost defaults.
 - Full desktop runs use 100 samples per run. Quick uses eight. Continuous metrics use five windows per run. Small samples give coarse tails.

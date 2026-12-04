@@ -78,8 +78,11 @@ def require_valid_samples(operation, samples):
         raise ValueError(f"invalid samples: {operation}")
 
 
-def measure(binary, quick):
-    """Yield one summary row per operation, size, effects mode and run."""
+def measure(binary, quick, only=None):
+    """Yield one summary row per operation, size, effects mode and run.
+
+    `only` limits the run to scenarios with those function names.
+    """
     os.environ["WM_BENCH_EXE"] = str(binary)
     os.environ["WM_BENCH_COMPOSE"] = "1"
     iterations = QUICK_ITERATIONS if quick else FULL_ITERATIONS
@@ -94,6 +97,9 @@ def measure(binary, quick):
             for effects in EFFECT_MODES:
                 for scenario_run, hdr in SCENARIOS:
                     if hdr and effects != "off":
+                        continue
+
+                    if only and scenario_run.__name__ not in only:
                         continue
 
                     for run in RUNS_PER_CONFIGURATION:
