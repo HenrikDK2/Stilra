@@ -184,6 +184,7 @@ wallpaper {
 ## Backends
 
 - `--backend headless [--size WxH]`: renders to memory; input via `zwp_virtual_keyboard_v1`. Used by agents, tests, benchmarks.
+- Headless reads `WM_TEST_TIME_SCALE` once at startup (positive integer divisor, default 1). Scales shortcut notices, shutdown deadline, stall watchdog and autostart delays. Frame pacing uses real time.
 - `--backend kms`: single text-VT output, atomic flips and physical seat; [options and acceptance](hardware-test.md).
 - `--backend nested`: window on a host compositor via `wayland-client` + `wl_shm`; input from the host seat.
 

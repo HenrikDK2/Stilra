@@ -23,6 +23,7 @@ struct Surface {
     stamp_keys: bool,
     animate: bool,
     until_progress: Option<u32>,
+    progress_frames: u32,
     gated: bool,
 }
 impl Surface {
@@ -73,7 +74,7 @@ impl Dispatch<wl_callback::WlCallback, ()> for Surface {
         if let Some(left) = s.until_progress.as_mut() {
             *left -= 1;
             if *left == 0 {
-                println!("512 frames");
+                println!("{} frames", s.progress_frames);
                 s.until_progress = None;
             }
         }
@@ -171,7 +172,18 @@ pub(super) fn run() -> Result<()> {
     x.get_toplevel(q, ());
     surface.commit();
     io::stdout().flush()?;
+    let progress_frames = if env::args().nth(2).as_deref() == Some("progress") {
+        env::args()
+            .nth(3)
+            .as_deref()
+            .unwrap_or("512")
+            .parse::<std::num::NonZeroU32>()?
+            .get()
+    } else {
+        512
+    };
     let mut state = Surface {
+        progress_frames,
         surface,
         buffer,
         size: (w, h),
@@ -182,7 +194,7 @@ pub(super) fn run() -> Result<()> {
             Some("animate" | "progress" | "gated")
         ),
         until_progress: matches!(env::args().nth(2).as_deref(), Some("progress" | "gated"))
-            .then_some(512),
+            .then_some(progress_frames),
         gated: env::args().nth(2).as_deref() == Some("gated"),
     };
     loop {

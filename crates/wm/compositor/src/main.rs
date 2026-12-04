@@ -110,7 +110,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             None => 60_000,
         },
     );
-    let signals = wm_sys::event::Signals::new()?;
+    let scale = args::time_scale(&backend)?;
+    let signals =
+        wm_sys::event::Signals::with_shutdown_deadline(std::time::Duration::from_secs(2) / scale)?;
     let mut xserver = if xmode == xwayland::Mode::Off {
         None
     } else {
@@ -136,6 +138,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         modifier,
         config.layouts,
     )?;
+    s.notice.duration_ns /= u64::from(scale);
     s.keys = config.keys;
     s.apps = config.apps;
     s.show_errors(&errors)?;
@@ -157,12 +160,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut timer = wm_sys::event::Timer::new()?;
     let mut armed = false;
     poll.watch(timer.as_fd(), 5)?;
-    let watch_dispatch = plan.is_some();
-    #[cfg(debug_assertions)]
-    let watch_dispatch = watch_dispatch
-        || (backend == "headless" && std::env::var_os("WM_TEST_STALL_WATCHDOG").is_some());
-    let watchdog = watch_dispatch
-        .then(|| wm_sys::event::StallWatchdog::start(if plan.is_some() { 10 } else { 1 }));
+    let watchdog = args::stall_watchdog(&backend, scale);
     let tty = plan
         .as_ref()
         .map(|p| wm_sys::device::vt::Console::enter(&p.card))
@@ -186,7 +184,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         None
     };
-    let mut starts = autostart::Autostart::new(&poll)?;
+    let mut starts = autostart::Autostart::new(&poll, scale)?;
     println!("{name}");
     io::stdout().flush()?;
     let result = (|| -> Result<(), Box<dyn std::error::Error>> {

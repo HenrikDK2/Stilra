@@ -23,7 +23,6 @@ unsafe extern "C" {
     fn sigwait(set: *const SignalSet, sig: *mut i32) -> i32;
     fn eventfd(value: u32, flags: i32) -> i32;
     fn _exit(status: i32) -> !;
-    fn alarm(seconds: u32) -> u32;
     fn epoll_create1(flags: i32) -> i32;
     fn epoll_ctl(epfd: i32, op: i32, fd: i32, event: *mut Event) -> i32;
     fn epoll_wait(epfd: i32, events: *mut Event, n: i32, timeout: i32) -> i32;
@@ -76,56 +75,9 @@ impl Poll {
         }
     }
 }
-/// Process-wide ITIMER_REAL. The shutdown thread consumes its SIGALRM.
-pub struct StallWatchdog {
-    last_arm: std::cell::Cell<u64>,
-    seconds: u32,
-}
-impl StallWatchdog {
-    pub fn start(seconds: u32) -> Self {
-        let watchdog = Self {
-            last_arm: std::cell::Cell::new(0),
-            seconds,
-        };
-        watchdog.restart();
-        watchdog
-    }
-    pub fn restart(&self) {
-        self.arm(crate::time::monotonic_ns());
-    }
-    fn arm(&self, now: u64) {
-        // SAFETY: alarm sets this process's one-shot timer and takes no pointers.
-        unsafe {
-            alarm(self.seconds);
-        }
-        self.last_arm.set(now);
-    }
-    fn disarm(&self) {
-        // SAFETY: zero cancels the process timer.
-        unsafe {
-            alarm(0);
-        }
-    }
-    pub fn wait(&self, poll: &Poll) -> io::Result<u64> {
-        // Keep the timer across ready events. Disarm only at the idle boundary.
-        if let Some(token) = poll.next(0)? {
-            let now = crate::time::monotonic_ns();
-            if now - self.last_arm.get() >= 1_000_000_000 {
-                self.arm(now);
-            }
-            return Ok(token);
-        }
-        self.disarm();
-        let token = poll.wait()?;
-        self.restart();
-        Ok(token)
-    }
-}
-impl Drop for StallWatchdog {
-    fn drop(&mut self) {
-        self.disarm();
-    }
-}
+#[path = "watchdog.rs"]
+mod watchdog;
+pub use watchdog::StallWatchdog;
 // glibc x86_64 struct sigaction.
 #[repr(C)]
 struct SignalAction {
@@ -166,6 +118,9 @@ pub struct Signals {
 }
 impl Signals {
     pub fn new() -> io::Result<Self> {
+        Self::with_shutdown_deadline(std::time::Duration::from_secs(2))
+    }
+    pub fn with_shutdown_deadline(deadline: std::time::Duration) -> io::Result<Self> {
         let mut set = SignalSet::default();
         let mut old = SignalSet::default();
         let mut terminating = SignalSet::default();
@@ -211,7 +166,7 @@ impl Signals {
                 let received = unsafe { sigwait(&terminating, &mut signal) } == 0;
                 TERMINATING.store(true, Ordering::Release);
                 if received && notify.write_all(&1u64.to_ne_bytes()).is_ok() {
-                    std::thread::sleep(std::time::Duration::from_secs(2));
+                    std::thread::sleep(deadline);
                 }
                 crate::device::vt::emergency_restore();
                 // Console entry may have completed an ioctl during the first restore.
