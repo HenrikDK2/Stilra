@@ -219,9 +219,9 @@ impl State {
             changed = true;
             let stride = self.w as usize;
             let mut painted: Option<Rect> = None;
-            for layer in [false, true] {
+            for layer in -2..=2 {
                 for s in &self.surfaces {
-                    if s.layer.is_some() != layer {
+                    if s.stack != layer {
                         continue;
                     }
                     let Some(tile) = s.rect else { continue };

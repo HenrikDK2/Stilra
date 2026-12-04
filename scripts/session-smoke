@@ -13,6 +13,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 from session_io import dump_frame
+import wallpaper_flow
 
 BIN = Path(sys.argv[1]).resolve()
 HELPER = BIN / "examples/flow-client"
@@ -744,6 +745,6 @@ if __name__ == "__main__":
 
     signal.signal(signal.SIGALRM, timeout)
     signal.alarm(12)
-    {"global-keys":global_keys,"clipboard":clipboard,"popup":popup,"subsurface":subsurface,"bench":bench,"overrides":overrides,"neighbors":neighbors,"nested":nested,"pace":pace,"signals":signals,"reopen": reopen,"layout": layout, "terminals": terminals, "layouts": layouts, "invalid": invalid}[
+    {"wallpaper-slideshow": lambda: wallpaper_flow.slideshow(session,BIN/"wallpaper",line), "wallpaper": lambda: wallpaper_flow.wallpaper(session,BIN/"wallpaper",line), "wallpaper-formats": lambda: wallpaper_flow.formats(session,BIN/"wallpaper",line), "global-keys":global_keys,"clipboard":clipboard,"popup":popup,"subsurface":subsurface,"bench":bench,"overrides":overrides,"neighbors":neighbors,"nested":nested,"pace":pace,"signals":signals,"reopen": reopen,"layout": layout, "terminals": terminals, "layouts": layouts, "invalid": invalid}[
         sys.argv[2]
     ]()

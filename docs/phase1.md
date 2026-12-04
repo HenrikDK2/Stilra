@@ -122,6 +122,8 @@ X11-only launchers (dmenu) need XWayland: deferred.
 - Drags never wait for the client: the window moves with the last committed buffer; resize configures are throttled to one in flight.
 - Trace: `float <window id>:<0|1>`.
 
+## Wallpaper
+
 Separate process `wallpaper` on the `zwlr_layer_shell_v1` background layer; works on any layer-shell compositor.
 
 ```
@@ -137,7 +139,11 @@ wallpaper {
 ```
 
 - CLI mirrors swaybg: `wallpaper -i <path> -m <mode> -c <color> [-o <output>] [--interval T] [--order O] [--transition T] [--duration T]`.
-- Formats: PNG, JPEG, PPM, decoded in-house.
+- Output selectors scope following options. Matching selectors and `*` apply in command-line order.
+- Fill center-crops; fit and center use the background color for uncovered pixels. Transparent pixels composite over that color.
+- Decode PNG, 8-bit Huffman JPEG, PPM and PGM in-house; limit 64 Mi pixels. Reduce 16-bit PNG samples to their high byte.
+- Sorted directories use pathname order; random selection avoids immediate repeats. Skip unreadable images; use color when none remain.
+- Slideshow interval starts after presentation of each completed image. Slide pushes left; wipe reveals from the left.
 - wm starts it from the `wallpaper` block and restarts it on config reload.
 - Idle: zero wakeups between slideshow changes; no redraw outside transitions.
 

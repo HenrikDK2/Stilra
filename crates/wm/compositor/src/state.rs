@@ -66,6 +66,7 @@ pub struct Surface {
     pub layer: Option<ZwlrLayerSurfaceV1>,
     pub anchor: u32,
     pub requested: (i32, i32),
+    pub stack: i8, // background -2, bottom -1, windows 0, top 1, overlay 2
     pub interactive: bool,
     pub mapped: bool,
     pub commit_generation: u64,
@@ -193,6 +194,7 @@ impl State {
             layer: None,
             anchor: 0,
             requested: (0, 0),
+            stack: 0,
             interactive: false,
             mapped: false,
             commit_generation: 0,
@@ -270,6 +272,7 @@ impl State {
                 s.title.clear();
                 s.top = None;
                 s.layer = None;
+                s.stack = 0;
             }
             s.obj.is_alive()
         });
@@ -315,6 +318,14 @@ impl State {
                 && let Some(r) = rect
             {
                 self.dirty.borders(r)
+            }
+            if let (Some(role), Some(r)) = (&s.layer, rect) {
+                let cfg = (r.w, r.h, false, false);
+                if s.configured != Some(cfg) {
+                    self.serial = self.serial.wrapping_add(1);
+                    role.configure(self.serial, r.w as u32, r.h as u32);
+                    s.configured = Some(cfg);
+                }
             }
             s.rect = rect;
             s.active = active;
