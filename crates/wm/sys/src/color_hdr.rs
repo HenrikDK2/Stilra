@@ -1,7 +1,25 @@
 //! PQ tone mapping with shared primaries and optional premultiplied coverage.
 use core::arch::x86_64::*;
 
-pub type Tables<'a> = (&'a [f32; 256], &'a [f32], &'a [f32], &'a [f32]);
+/// View a word-aligned, little-endian compositor image row.
+pub fn words(bytes: &[u8]) -> &[u32] {
+    // SAFETY: all u32 bit patterns are valid. The returned borrow retains the
+    // input lifetime, and align_to checks alignment and partitions the slice.
+    let (prefix, words, suffix) = unsafe { bytes.align_to::<u32>() };
+    assert!(prefix.is_empty() && suffix.is_empty());
+    words
+}
+
+/// View a mutable word-aligned compositor image row.
+pub fn words_mut(bytes: &mut [u8]) -> &mut [u32] {
+    // SAFETY: u32 has no invalid bit patterns. The exclusive borrow and
+    // alignment partition come from the original mutable slice.
+    let (prefix, words, suffix) = unsafe { bytes.align_to_mut::<u32>() };
+    assert!(prefix.is_empty() && suffix.is_empty());
+    words
+}
+
+pub type Tables<'a> = (&'a [f32], &'a [f32], &'a [f32], &'a [f32]);
 
 pub fn hdr(
     src: &[u32],
@@ -15,10 +33,19 @@ pub fn hdr(
         return 0;
     }
     assert_eq!(src.len(), dst.len());
-    assert_eq!(tables.1.len(), 65536);
-    assert!(tables.2.len() >= 2 && tables.3.len() >= 2);
+    let ten = tables.0.len() == 1024;
+    assert!(ten || tables.0.len() == 256);
+    assert_eq!(tables.1.len(), if ten { 4096 } else { 65536 });
+    assert!(tables.2.is_empty() || tables.2.len() >= 2);
+    assert!(tables.3.len() >= 2);
     // SAFETY: detection establishes AVX2 support.
-    unsafe { hdr_avx(src, dst, tables, y, peak, back) }
+    unsafe {
+        if ten {
+            hdr_avx::<10>(src, dst, tables, y, peak, back)
+        } else {
+            hdr_avx::<8>(src, dst, tables, y, peak, back)
+        }
+    }
 }
 
 #[target_feature(enable = "avx2")]
@@ -76,7 +103,7 @@ fn encode_code(table: &[f32], v: __m256) -> __m256i {
 }
 
 #[target_feature(enable = "avx2")]
-fn hdr_avx(
+fn hdr_avx<const BITS: i32>(
     src: &[u32],
     dst: &mut [u32],
     tables: Tables<'_>,
@@ -94,49 +121,69 @@ fn hdr_avx(
         .iter()
         .zip(dst.as_chunks_mut::<8>().0)
     {
-        // SAFETY: chunk accesses cover eight words. Channel indices use eight
-        // bits, and the optional alpha prefix adds at most 255 * 256.
+        // SAFETY: chunk accesses cover eight words. Table lengths match the channel and alpha bit widths.
         unsafe {
             let p = _mm256_loadu_si256(p.as_ptr().cast());
-            let alpha = _mm256_srli_epi32::<24>(p);
-            let rgb = [_mm256_srli_epi32::<16>(p), _mm256_srli_epi32::<8>(p), p].map(|v| {
-                let c = _mm256_and_si256(v, _mm256_set1_epi32(255));
+            let alpha = if BITS == 10 {
+                _mm256_srli_epi32::<30>(p)
+            } else {
+                _mm256_srli_epi32::<24>(p)
+            };
+            let rgb = [
+                _mm256_srli_epi32::<BITS>(_mm256_srli_epi32::<BITS>(p)),
+                _mm256_srli_epi32::<BITS>(p),
+                p,
+            ]
+            .map(|v| {
+                let c = _mm256_and_si256(v, _mm256_set1_epi32((1 << BITS) - 1));
                 if back.is_some() {
                     _mm256_i32gather_ps::<4>(
                         straight.as_ptr(),
-                        _mm256_or_si256(c, _mm256_slli_epi32::<8>(alpha)),
+                        _mm256_or_si256(c, _mm256_slli_epi32::<BITS>(alpha)),
                     )
                 } else {
                     _mm256_i32gather_ps::<4>(decode.as_ptr(), c)
                 }
             });
-            let [r, g, b] =
-                std::array::from_fn(|i| _mm256_mul_ps(rgb[i], _mm256_set1_ps(weights[i])));
-            let y = _mm256_add_ps(_mm256_add_ps(r, g), b);
-            let mapped = lookup(tone, y);
-            let rgb = rgb.map(|c| {
-                _mm256_div_ps(
-                    _mm256_mul_ps(c, mapped),
-                    _mm256_max_ps(y, _mm256_set1_ps(f32::MIN_POSITIVE)),
-                )
-            });
-            let max = _mm256_max_ps(rgb[0], _mm256_max_ps(rgb[1], rgb[2]));
-            let neutral = _mm256_min_ps(mapped, peak);
-            let scale = _mm256_div_ps(_mm256_sub_ps(peak, neutral), _mm256_sub_ps(max, mapped));
-            let a = _mm256_div_ps(_mm256_cvtepi32_ps(alpha), _mm256_set1_ps(255.));
-            let [r, g, b] = std::array::from_fn(|i| {
-                let c = rgb[i];
-                let compressed = _mm256_min_ps(
-                    peak,
-                    _mm256_max_ps(
-                        zero,
-                        _mm256_add_ps(
-                            neutral,
-                            _mm256_mul_ps(_mm256_min_ps(scale, one), _mm256_sub_ps(c, mapped)),
+            let rgb = if tone.is_empty() {
+                rgb
+            } else {
+                let [r, g, b] =
+                    std::array::from_fn(|i| _mm256_mul_ps(rgb[i], _mm256_set1_ps(weights[i])));
+                let y = _mm256_add_ps(_mm256_add_ps(r, g), b);
+                let mapped = lookup(tone, y);
+                let rgb = rgb.map(|c| {
+                    _mm256_div_ps(
+                        _mm256_mul_ps(c, mapped),
+                        _mm256_max_ps(y, _mm256_set1_ps(f32::MIN_POSITIVE)),
+                    )
+                });
+                let rgb =
+                    rgb.map(|v| _mm256_blendv_ps(v, mapped, _mm256_cmp_ps::<_CMP_EQ_OQ>(y, zero)));
+                let max = _mm256_max_ps(rgb[0], _mm256_max_ps(rgb[1], rgb[2]));
+                let neutral = _mm256_min_ps(mapped, peak);
+                let scale = _mm256_div_ps(_mm256_sub_ps(peak, neutral), _mm256_sub_ps(max, mapped));
+                std::array::from_fn(|i| {
+                    let c = rgb[i];
+                    let compressed = _mm256_min_ps(
+                        peak,
+                        _mm256_max_ps(
+                            zero,
+                            _mm256_add_ps(
+                                neutral,
+                                _mm256_mul_ps(_mm256_min_ps(scale, one), _mm256_sub_ps(c, mapped)),
+                            ),
                         ),
-                    ),
-                );
-                let mut v = _mm256_blendv_ps(c, compressed, _mm256_cmp_ps::<_CMP_GT_OQ>(max, peak));
+                    );
+                    _mm256_blendv_ps(c, compressed, _mm256_cmp_ps::<_CMP_GT_OQ>(max, peak))
+                })
+            };
+            let a = _mm256_div_ps(
+                _mm256_cvtepi32_ps(alpha),
+                _mm256_set1_ps(if BITS == 10 { 3. } else { 255. }),
+            );
+            let [r, g, b] = std::array::from_fn(|i| {
+                let mut v = rgb[i];
                 if let Some(bg) = back {
                     v = _mm256_add_ps(
                         _mm256_mul_ps(a, v),

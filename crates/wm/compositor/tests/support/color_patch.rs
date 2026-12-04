@@ -106,6 +106,9 @@ pub(super) fn run(
         let word = if mode == "color-patch-alpha" {
             if (40..80).contains(&x) {
                 0
+            } else if (80..120).contains(&x) {
+                let c = code / 3;
+                (1 << 30) | (c << 20) | (c << 10) | c
             } else {
                 word | 3 << 30
             }
