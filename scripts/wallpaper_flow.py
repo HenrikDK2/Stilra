@@ -71,7 +71,7 @@ def configured(session, wm, line):
                 staged = path.with_suffix(".tmp")
                 staged.write_text(text)
                 os.replace(staged, path)
-                line(s.wm.stderr, b"^config ok$")
+                line(s.wm.stderr, b"config ok$")
             line(s.wm.stderr, rb"wl_buffer.*release")
             pid, = child()
             s.client(40)
@@ -85,6 +85,10 @@ def configured(session, wm, line):
             s.pixels((159,119,bytes.fromhex("ff8800")), (160,120,bytes.fromhex("010203")))
             save(layout)
             assert child() == []
+            # A child can leave a partial debug line on the shared stderr pipe.
+            with open(f"/proc/{s.wm.pid}/fd/2", "wb", buffering=0) as stderr:
+                stderr.write(b"[wallpaper]")
+            save(layout)
             save(layout+block)
             line(s.wm.stderr, rb"wl_buffer.*release")
             os.kill(int(child()[0]), signal.SIGKILL)
