@@ -7,18 +7,10 @@ mod diagnostics;
 mod effects;
 mod wallpaper;
 
-fn output(key: Word<'_>, value: Word<'_>, c: &mut Config, errors: &mut Vec<Diagnostic>) {
-    if key.text != "reference-white" {
-        errors.push(key.unknown(SETTING, &["reference-white"]));
-        return;
-    }
-    match value.text.parse() {
-        Ok(n @ 80..=1000) => c.reference_white = Some(n),
-        _ => errors.push(value.error("Enter reference white in nits.", "80 to 1000")),
-    }
-}
+mod output;
 pub use diagnostics::Diagnostic;
 use diagnostics::*;
+use output::setting as output;
 const TOP: &[&str] = &[
     "terminal",
     "launcher",

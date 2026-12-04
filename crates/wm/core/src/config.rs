@@ -117,6 +117,8 @@ impl Keys {
 }
 #[derive(Default)]
 pub struct Config {
+    pub peak_nits: Option<f64>,
+    pub min_nits: Option<f64>,
     pub reference_white: Option<u16>,
     gaps: Gaps,
     pub window: Effects,
