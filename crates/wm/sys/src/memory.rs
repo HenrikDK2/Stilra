@@ -57,6 +57,21 @@ pub fn seal(file: &File) -> io::Result<()> {
     Ok(())
 }
 
+/// Seal a memfd against shrinking, growing and further seals; contents stay writable.
+///
+/// Peers that receive the descriptor can map it without risking SIGBUS, and
+/// cannot add a write seal that would stop the owner's writes.
+pub fn seal_size(file: &File) -> io::Result<()> {
+    const SIZE_SEALS: i32 = 0x01 | 0x02 | 0x04; // F_SEAL_SEAL | F_SEAL_SHRINK | F_SEAL_GROW
+
+    // SAFETY: F_ADD_SEALS takes an integer mask; the file descriptor remains live.
+    if unsafe { fcntl(file.as_raw_fd(), 1033, SIZE_SEALS) } < 0 {
+        return Err(io::Error::last_os_error());
+    }
+
+    Ok(())
+}
+
 /// A host may map a wl_shm pool read-write long after the fd was sent.
 pub fn shareable_pool(file: &File, end: usize) -> bool {
     const F_GETFL: i32 = 3;
