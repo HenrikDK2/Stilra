@@ -1,20 +1,16 @@
 mod cards;
 mod detail;
+mod dock_icon;
 mod drawer;
 use crate::{
     Content,
-    dock::AppIcon,
     providers::Workspace,
     text::Style,
     widgets::{Colors, FIRST_DOCK_WIDGET, Kind, Rail, Rect, Widget},
 };
 
-use shared_icons::Icons;
 use shared_raster::{Canvas, Color, FillRule, Icon, IconKind, Mask, Path, Rect as Clip};
 use std::collections::BTreeMap;
-
-/// Logical size of an app icon inside its 44 px dock tile.
-const DOCK_ICON_SIZE: i32 = 32;
 
 #[derive(Default)]
 pub struct Shapes {
@@ -121,40 +117,6 @@ impl<'a> Painter<'a> {
                 Clip::new(x * self.scale, y * self.scale, extent, extent),
                 Color::from_rgba(color),
             );
-    }
-
-    /// Theme icon when cached, else the built-in symbol, else a generic glyph.
-    fn dock_icon(
-        &mut self,
-        index: usize,
-        rect: Rect,
-        app: (AppIcon, &str),
-        icons: &mut Icons,
-        glyph: u32,
-    ) {
-        let (art, app_id) = app;
-        let scale = self.scale;
-        let x = rect.x + (rect.w - DOCK_ICON_SIZE) / 2;
-        let y = rect.y + (rect.h - DOCK_ICON_SIZE) / 2;
-
-        if let Some(raster) = icons.get(app_id, DOCK_ICON_SIZE as u32, scale as u32) {
-            let side = raster.side as usize;
-            self.canvas
-                .draw_premultiplied(&raster.pixels, side, side, x * scale, y * scale);
-
-            return;
-        }
-
-        let tile = Clip::new(
-            rect.x * scale,
-            rect.y * scale,
-            (rect.w * scale) as u32,
-            (rect.h * scale) as u32,
-        );
-
-        if !art.draw(&mut self.canvas, tile) {
-            self.icon(index, IconKind::GridLauncher, rect, 20, glyph);
-        }
     }
 
     fn status_rects(rect: Rect, indicator: crate::providers::Indicator) -> (Rect, Rect) {
