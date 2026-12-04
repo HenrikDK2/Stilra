@@ -301,6 +301,7 @@ Defaults are premultiplied-electrical, identity, full range, and unset chroma lo
 | `compose-ns`, `compose-idle-ns` | ns | measured headless composition with damage or idle, respectively (`WM_BENCH_COMPOSE=1`) |
 | `blur-ns`, `blur-bytes` | ns, bytes | tile construction time and retained tile storage on measured rebuilds |
 | `frame` | frame seq | composed frame handed to backend |
+| `callback-tick` | scheduled CLOCK_MONOTONIC ns | headless callback timer consumed |
 | `present` | frame seq | host presentation/frame done or KMS flip completion |
 | `presentation-presented` | surface id | a feedback object reports presentation |
 | `presentation-discarded` | surface id | a feedback object reports discard |

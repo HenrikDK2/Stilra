@@ -227,6 +227,13 @@ impl Timer {
         }))
     }
     pub fn set(&self, ns: u64) -> io::Result<()> {
+        self.set_time(ns, 0)
+    }
+    pub fn set_at(&self, ns: u64) -> io::Result<()> {
+        // TFD_TIMER_ABSTIME interprets ns as a CLOCK_MONOTONIC deadline.
+        self.set_time(ns, 1)
+    }
+    fn set_time(&self, ns: u64, flags: i32) -> io::Result<()> {
         let spec = [
             0,
             0,
@@ -237,7 +244,7 @@ impl Timer {
         unsafe {
             result(timerfd_settime(
                 self.0.as_raw_fd(),
-                0,
+                flags,
                 &spec,
                 std::ptr::null_mut(),
             ))?

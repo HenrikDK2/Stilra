@@ -161,7 +161,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let mut timer = wm_sys::event::Timer::new()?;
     let period = 1_000_000_000 / u64::from(refresh);
-    let mut armed = false;
+    let mut callback_tick = 0;
     poll.watch(timer.as_fd(), 5)?;
     let watchdog = args::stall_watchdog(&backend, scale);
     let tty = plan
@@ -228,7 +228,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 xwayland::READY => xserver.as_mut().unwrap().ready(&mut s, &poll)?,
                 5 => {
                     timer.consume()?;
-                    armed = false;
+                    s.trace
+                        .push(crate::trace::Event::Number("callback-tick", callback_tick));
+                    callback_tick = 0;
                     s.callbacks(Some(refresh))
                 }
                 1 => {
@@ -275,16 +277,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 n.conn.flush()?;
             } else {
                 backend::headless::compose(&mut s, measure_compose);
-                let pending = s.pending_callbacks();
-                if pending != armed {
-                    timer.set(if pending {
-                        // Select the next tick on the monotonic refresh grid.
-                        period - wm_sys::time::monotonic_ns() % period
-                    } else {
-                        0
-                    })?;
-                    armed = pending;
-                }
+                backend::headless::arm_callbacks(
+                    &timer,
+                    &mut callback_tick,
+                    period,
+                    s.pending_callbacks(),
+                )?;
             }
             d.flush_clients()?;
         }

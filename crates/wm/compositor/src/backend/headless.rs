@@ -24,6 +24,24 @@ pub fn dump(path: &Path, s: &crate::state::State) -> io::Result<()> {
     std::fs::rename(tmp, path)
 }
 
+pub fn arm_callbacks(
+    timer: &wm_sys::event::Timer,
+    tick: &mut u64,
+    period: u64,
+    pending: bool,
+) -> io::Result<()> {
+    if pending != (*tick != 0) {
+        *tick = if pending {
+            let now = wm_sys::time::monotonic_ns();
+            now + period - now % period
+        } else {
+            0
+        };
+        timer.set_at(*tick)?;
+    }
+    Ok(())
+}
+
 pub fn compose(s: &mut crate::state::State, measure: bool) {
     let start = measure.then(wm_sys::time::monotonic_ns);
     if measure {
