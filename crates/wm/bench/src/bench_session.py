@@ -182,7 +182,7 @@ class Session:
         return args
 
     def show_wallpaper(self):
-        """Start the wallpaper client and wait until the compositor released its output enter."""
+        """Start the wallpaper client and wait until it enters the output."""
         image = self.path / "desktop.ppm"
         sp.run([self.bench, "wallpaper", SIZE, WALLPAPER_SEED, image], check=True)
         wallpaper = self.process(
