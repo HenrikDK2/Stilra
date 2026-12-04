@@ -8,3 +8,5 @@ mod scan;
 mod shape;
 mod stroke;
 pub use stroke::Cap;
+mod icons;
+pub use icons::{Icon, IconKind};

@@ -56,6 +56,7 @@ impl Color {
     }
 }
 pub struct Canvas<'a> {
+    pub(crate) icons: crate::Icon,
     pub(crate) pixels: &'a mut [u32],
     pub(crate) stride: usize,
     bounds: Rect,
@@ -73,6 +74,7 @@ impl<'a> Canvas<'a> {
             stride,
             bounds,
             clip: bounds,
+            icons: Default::default(),
         }
     }
     pub fn set_clip(&mut self, clip: Rect) {
