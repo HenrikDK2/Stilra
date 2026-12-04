@@ -13,6 +13,7 @@ test: smoke
 # Check formatting, the dependency policy and lint all targets.
 lint:
     ./scripts/check-deps.py
+    ./scripts/check-lines.py
     cargo fmt --all -- --check
     cargo clippy --quiet --locked --workspace --all-targets -- -D warnings
 
