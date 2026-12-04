@@ -168,6 +168,7 @@ protocol.rs    client bindings for the share protocols
 | Desktop component (panel, launcher, daemon) | new group `crates/<name>/`, own process |
 | Syscall or kernel interface | safe wrapper in `wm/sys` |
 | Code shared across components | `crates/shared/<part>/` |
+| GUI widget, popup, menu, dialog | `crates/shared/<part>/`; apps only compose |
 | Test | interaction flow against headless `wm` |
 | Measurement | `wm/bench`, via `just bench`; `wm-bench xwayland` for mixed-client latency, map time and event CPU |
 | Architectural change | record in `docs/decisions/`, with measurements |

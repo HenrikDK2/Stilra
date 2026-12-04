@@ -31,6 +31,7 @@ Prefix `nix develop -c`.
 - Dependencies: workspace crates + `wayland-*` only. Never `libc`/`rustix`/others, even transitive. `just lint` enforces.
 - Unsafe: only `crates/wm/sys/`, behind safe wrappers, each block `// SAFETY:` invariants.
 - Repo conventions. Smallest complete change. Behavior outside scope unchanged.
+- Reuse: GUI components (widgets, popups, menus, dialogs, theme, text, icons) and any self-contained logic other crates could use live in `crates/shared/<part>/`; apps compose them. Check shared crates before writing. Generic code you write inside an app: own module, no app-state deps, inputs via params and theme tokens; list it in report for extraction.
 - Code style: `docs/code-style.md`; `Talk`/`Tokens` terseness applies to prose only, never code.
 - Code quality outranks every size limit and token saving. Human-readable: descriptive names, one statement per line, blank lines between logical blocks, comments where intent is not obvious.
 - Source file limit counts 300 code lines only (blank and comment lines excluded), one concern; `just lint` enforces. Growing past: split by concern in this session (own commit, no behavior change). Never compress to fit: no joined statements, cramming, shortened names, removed blank lines or comments. `scripts/line-limit-exempt` files may shrink, never grow.
