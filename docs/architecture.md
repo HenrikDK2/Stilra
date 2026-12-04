@@ -48,9 +48,11 @@ crates/<component>/<part>/   package `<component>-<part>`; main binary is `<comp
     raster/          lib `shared-raster`: anti-aliased path fill/stroke, rounded rects, shadows, icon set
     font/            lib `shared-font`: TrueType/OpenType parsing, variable weights, glyph cache, line layout
     dbus/            lib `shared-dbus`: in-house D-Bus wire client and object server
-    keymap/          lib `shared-keymap` (planned): XKB v1 text keymap for clients: keysyms, UTF-8, levels, repeat
     config/          lib `shared-config` (planned): reader for the `## Config` syntax and `theme` tokens; wm-core keeps its own parser
     pipewire/        lib `shared-pipewire` (planned): pure PipeWire native protocol codec and client-node state machine; no fds, no syscalls
+    keymap/          lib `shared-keymap`: XKB v1 text keymap (wl_keyboard.keymap) -> keysym + char per evdev key and modifier state; repeat flags
+      src/parse/     sections -> definitions; src/compile/ -> flat tables; src/keysyms.txt name/Unicode table
+      generate.py    offline: keysym table + fixtures and expected lookups from libxkbcommon
 scripts/             entry points behind `just` recipes; flow_session.py owns headless sessions; flow_runner.py enforces flow budgets
   session-smoke      registers interaction flows from topic modules
 ```
@@ -74,6 +76,7 @@ Every file under `docs/` must stay linked from here or `AGENTS.md`; `just lint` 
 - `wm` -> `wm-core`, `wm-sys`, `wm-color`, `wm-display`, `wm-x11`; `wm-bench` -> `wm-sys`, `wm-x11`. Libraries depend on nothing.
 - `wm-portal` -> `wm-sys`, `shared-dbus`; planned: `shared-pipewire`, `shared-raster`, `shared-font`. `shared-pipewire` depends on nothing and forbids unsafe.
 - `files` -> `files-core`, `files-ops`, `shared-config`, `shared-keymap`, `shared-raster`, `shared-font`, `shared-image`, `shared-dbus`, `wm-sys`; `files-ops` -> `files-core`, `shared-image`, `wm-sys`; `files-core` depends on nothing. Archives through the external `bsdtar` program. `panel` -> `shared-config` once it exists.
+- `shared-keymap` depends on nothing; tests compare against libxkbcommon output checked in as fixtures.
 - Tools and components talk to `wm` over protocols, never by linking it.
 
 ## `wm/compositor/src`

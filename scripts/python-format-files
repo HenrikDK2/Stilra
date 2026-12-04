@@ -67,3 +67,4 @@ scripts/bench_report.py
 scripts/check-perf-doc.py
 scripts/check-attribution.py
 scripts/check-docs.py
+crates/shared/keymap/generate.py
