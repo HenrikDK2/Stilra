@@ -1,3 +1,5 @@
+//! Entry points for render passes, pipelines, render targets and textures.
+
 use super::*;
 
 dispatch!(GraphicsFns {
@@ -43,14 +45,17 @@ dispatch!(GraphicsFns {
     reset_pool: "vkResetCommandPool"(Handle, Handle, u32) -> i32,
     wait: "vkWaitForFences"(Handle, u32, *const Handle, u32, u64) -> i32,
     barrier: "vkCmdPipelineBarrier"(
-        Handle, u32, u32, u32, u32, *const MemoryBarrier, u32, Alloc, u32, *const ImageMemoryBarrier
+        Handle, u32, u32, u32,
+        u32, *const MemoryBarrier,
+        u32, ConstVoid,
+        u32, *const ImageMemoryBarrier
     ) -> (),
     begin_pass: "vkCmdBeginRenderPass"(Handle, *const RenderPassBeginInfo, u32) -> (),
     end_pass: "vkCmdEndRenderPass"(Handle) -> (),
     bind_pipeline: "vkCmdBindPipeline"(Handle, u32, Handle) -> (),
     viewport: "vkCmdSetViewport"(Handle, u32, u32, *const Viewport) -> (),
     scissor: "vkCmdSetScissor"(Handle, u32, u32, *const Rect2D) -> (),
-    push: "vkCmdPushConstants"(Handle, Handle, u32, u32, u32, Alloc) -> (),
+    push: "vkCmdPushConstants"(Handle, Handle, u32, u32, u32, ConstVoid) -> (),
     draw: "vkCmdDraw"(Handle, u32, u32, u32, u32) -> (),
     create_buffer: "vkCreateBuffer"(Handle, *const BufferCreateInfo, Alloc, *mut Handle) -> i32,
     destroy_buffer: "vkDestroyBuffer"(Handle, Handle, Alloc) -> (),
@@ -76,7 +81,9 @@ dispatch!(GraphicsFns {
     allocate_set: "vkAllocateDescriptorSets"(
         Handle, *const DescriptorSetAllocateInfo, *mut Handle
     ) -> i32,
-    update_set: "vkUpdateDescriptorSets"(Handle, u32, *const WriteDescriptorSet, u32, Alloc) -> (),
+    update_set: "vkUpdateDescriptorSets"(
+        Handle, u32, *const WriteDescriptorSet, u32, ConstVoid
+    ) -> (),
     bind_set: "vkCmdBindDescriptorSets"(
         Handle, u32, Handle, u32, u32, *const Handle, u32, *const u32
     ) -> (),
