@@ -63,6 +63,8 @@ crates/<component>/<part>/   package `<component>-<part>`; main binary is `<comp
     config/          lib `shared-config`: config lexer (`Line`, `Word`, `uncomment`, `block_header`), `Diagnostic`, value parsers (`Color`, `DurationRule`, `Word::flag/choice/int`), layout-preserving edits (`set_block_settings`, `edit_file`)
     pipewire/        lib `shared-pipewire`: pure PipeWire native protocol codec and client-node state machine; no fds, no syscalls
       src/node/      client-node v6 video-source state machine and driver cycle
+    wlclient/        lib `shared-wlclient`: Wayland client parts; app owns the loop (Source fd + prepare/dispatch, Deadline timerfd)
+      src/           globals (version caps), output tracker, shm SlotRing, layer and xdg window/popup surfaces, frame clock, delegate macros
     keymap/          lib `shared-keymap`: XKB v1 text keymap (wl_keyboard.keymap) -> keysym + char per evdev key and modifier state; repeat flags
       src/parse/     sections -> definitions; src/compile/ -> flat tables; src/keysyms.txt name/Unicode table
       generate.py    offline: keysym table + fixtures and expected lookups from libxkbcommon
@@ -92,6 +94,7 @@ Every file under `docs/` must stay linked from here or `AGENTS.md`; `just lint` 
 - `files` -> `files-core`, `files-ops`, `shared-config`, `shared-keymap`, `shared-raster`, `shared-font`, `shared-image`, `shared-dbus`, `wm-sys`; `files-ops` -> `files-core`, `shared-image`, `wm-sys`; `files-core` depends on nothing. Archives through the external `bsdtar` program. `panel`, `wallpaper`, `wm-calibrate`, `wm-core` -> `shared-config`; `shared-config` -> `shared-os`.
 - `shared-os` depends on nothing. Users: `shared-config`, `wallpaper`, `panel-media`, `shared-font`, `wm-x11` (dev).
 - `shared-test` -> `wm-sys`; dev-dependency of tests, plus optional dependency of `shared-dbus` behind `test-support`.
+- `shared-wlclient` -> `wm-sys` (unsafe stays there).
 - `shared-keymap` depends on nothing; tests compare against libxkbcommon output checked in as fixtures.
 - Tools and components talk to `wm` over protocols, never by linking it.
 
