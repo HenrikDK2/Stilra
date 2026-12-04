@@ -12,6 +12,7 @@ import time
 import bench_session
 from bench_session import CLOCK, SIZE, TIMEOUT, WARMUP, WORKERS, descendants, receive, session, stats, stop, window
 from bench_xwayland import xwayland
+from bench_drag import drag_latency
 
 def analyze(trace, trials, scenario):
     """Match within disjoint [send, cutoff) windows, preserving file order."""
@@ -80,58 +81,6 @@ def analyze(trace, trials, scenario):
         malformed_lines=malformed,
         attempted=len(trials),
     )
-
-
-def drag_latency(iterations, load):
-    from bisect import bisect_left
-
-    with session(trace=iterations + WARMUP) as s:
-        if load:
-            s.workers()
-        s.surface()
-        pointer = s.process([s.bench, "pointer"], stdin=sp.PIPE, stdout=sp.PIPE)
-        receive(pointer, "ready")
-
-        def command(line):
-            pointer.stdin.write((line + "\n").encode())
-            return int(receive(pointer))
-
-        width, height = map(int, SIZE.split("x"))
-        x, y = width // 2, height // 2
-        command(f"drag left {x} {y}")
-        cpu_file = Path(f"/proc/{s.wm.pid}/schedstat")
-        intervals = []
-        for i in range(iterations + WARMUP):
-            if i == WARMUP:
-                before = int(cpu_file.read_text().split()[0])
-            sent = command(f"move {x + 1 + i % 2} {y}")
-            if i >= WARMUP:
-                intervals.append((sent, CLOCK()))
-        cpu = int(cpu_file.read_text().split()[0]) - before
-        command("button left up")
-        s.finish()
-
-        frames = []
-        for line in (s.path / "trace").read_text().splitlines():
-            timestamp, event, _ = line.split()
-            if event == "frame":
-                frames.append(int(timestamp))
-        samples = []
-        for sent, completed in intervals:
-            index = bisect_left(frames, sent)
-            if index < len(frames) and frames[index] <= completed:
-                samples.append(frames[index] - sent)
-        missing = iterations - len(samples)
-        return dict(
-            scenario="drag",
-            size=SIZE,
-            requested=iterations,
-            attempted=len(intervals),
-            metrics_ns={"send_frame": stats(samples)},
-            wm_cpu_ns_per_motion=cpu / iterations,
-            failures={"missing_frame": missing} if missing else {},
-            malformed_lines=0,
-        )
 
 
 def latency(scenario, n, load):
@@ -282,7 +231,7 @@ def main():
         if args.iterations < 1:
             parser.error("iterations must be positive")
         if args.scenario == "drag":
-            result = drag_latency(args.iterations, args.load)
+            result = drag_latency(args.iterations, args.load, SIZE)
         else:
             result = latency(args.scenario, args.iterations, args.load)
     elif args.command == "xwayland":

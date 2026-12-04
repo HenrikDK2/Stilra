@@ -180,12 +180,12 @@ fn main() -> Result<()> {
             let error = Command::new("python3")
                 .arg("-c")
                 .args([r#"import sys, types
-for name in ("bench_session", "bench_xwayland"):
+for name in ("bench_session", "bench_xwayland", "bench_drag"):
     module = types.ModuleType(name)
     sys.modules[name] = module
     exec(compile(sys.argv.pop(1), name + ".py", "exec"), module.__dict__)
 exec(compile(sys.argv.pop(1), "driver.py", "exec"))"#,
-                    include_str!("bench_session.py"),include_str!("bench_xwayland.py"),include_str!("driver.py")])
+                    include_str!("bench_session.py"),include_str!("bench_xwayland.py"),include_str!("bench_drag.py"),include_str!("driver.py")])
                 .args(args)
                 .env("WM_BENCH_EXE", env::current_exe()?)
                 .exec();

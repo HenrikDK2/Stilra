@@ -13,7 +13,7 @@ crates/<component>/<part>/   package `<component>-<part>`; main binary is `<comp
     color/           lib `wm-color`: pure color model and transforms (HDR/SDR)
     display/         lib `wm-display`: pure EDID/DisplayID parsing, output capabilities
     x11/             lib `wm-x11`: in-house X11 wire client for the XWayland WM role
-    bench/           bin `wm-bench`: key injection, latency/resource measurement
+    bench/           bin `wm-bench`: key and pointer injection, latency/resource measurement; bench_drag.py measures held grabs
   wallpaper/         wallpaper component
     app/             bin `wallpaper`: layer-shell background client, slideshow, transitions
   shared/            code used by several components

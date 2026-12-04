@@ -42,13 +42,6 @@ struct Client {
     )>,
     done: bool,
 }
-impl Client {
-    fn draw(&self) {
-        self.surface.attach(Some(&self.buffer), 0, 0);
-        self.surface.damage(0, 0, 320, 240);
-        self.surface.commit()
-    }
-}
 mod client_events;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

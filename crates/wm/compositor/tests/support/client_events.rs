@@ -1,5 +1,13 @@
 use super::*;
 
+impl Client {
+    pub(super) fn draw(&self) {
+        self.surface.attach(Some(&self.buffer), 0, 0);
+        self.surface.damage(0, 0, 320, 240);
+        self.surface.commit()
+    }
+}
+
 delegate_noop!(Client: ignore wl_subcompositor::WlSubcompositor);
 delegate_noop!(Client: ignore wl_subsurface::WlSubsurface);
 delegate_noop!(Client: ignore wl_data_offer::WlDataOffer);
