@@ -16,11 +16,16 @@ const fn spirv_words<const WORDS: usize>(bytes: &[u8]) -> [u32; WORDS] {
     assert!(bytes.len() == 4 * WORDS);
 
     let mut words = [0; WORDS];
-    let mut i = 0;
-    while i < WORDS {
-        let j = 4 * i;
-        words[i] = u32::from_le_bytes([bytes[j], bytes[j + 1], bytes[j + 2], bytes[j + 3]]);
-        i += 1;
+    let mut word = 0;
+    while word < WORDS {
+        let byte = 4 * word;
+        words[word] = u32::from_le_bytes([
+            bytes[byte],
+            bytes[byte + 1],
+            bytes[byte + 2],
+            bytes[byte + 3],
+        ]);
+        word += 1;
     }
 
     assert!(words[0] == SPIRV_MAGIC);
