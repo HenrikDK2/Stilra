@@ -37,7 +37,10 @@ def panel_drawer_pixels():
         clock = frame(current)
         # Drawer glass covers the desktop; today's calendar cell is accent filled.
         assert pixel(clock, 250, 300, 640) != pixel(closed, 250, 300, 640)
-        assert pixel(clock, 296, 160, 640) == bytes.fromhex("e8930c")
+        # The cell column depends on the date, so look for the accent anywhere in the grid.
+        accent = bytes.fromhex("e8930c")
+        grid = [pixel(clock, x, y, 640) for y in range(150, 320) for x in range(130, 400)]
+        assert grid.count(accent) > 100
 
         # Chevron click expands the detail card inline over the calendar.
         click(current, "391", "434")
