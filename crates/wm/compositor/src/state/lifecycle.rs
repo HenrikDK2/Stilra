@@ -12,6 +12,8 @@ impl State {
         self.xwindows_changed |= xclient.is_some();
         self.surfaces.push(Surface {
             color: None,
+            representation: None,
+            has_committed_buffer: false,
             xclient,
             xwindow: None,
             xserial: None,
@@ -124,6 +126,7 @@ impl State {
                 }
                 s.configured = None;
                 s.next_configure = None;
+                s.has_committed_buffer = false;
                 s.image_w = 0;
                 s.image_h = 0;
                 s.hdr = None;
@@ -131,6 +134,9 @@ impl State {
                 s.solid_rows = Vec::new();
                 s.popup = None;
                 s.sub = None;
+                if let Some(r) = &mut s.representation {
+                    r.discard_cache();
+                }
                 s.pass_combos.clear();
                 s.app_id = None;
                 s.title.clear();

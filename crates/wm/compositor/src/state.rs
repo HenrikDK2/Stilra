@@ -57,6 +57,8 @@ impl std::ops::DerefMut for PixelStorage {
 }
 
 pub struct Surface {
+    pub has_committed_buffer: bool,
+    pub representation: Option<Box<crate::handlers::color_representation::RepresentationState>>,
     pub color: Option<Box<crate::handlers::color_management::SurfaceColor>>,
     pub xclient: Option<wayland_server::backend::ClientId>,
     pub xwindow: Option<u32>,

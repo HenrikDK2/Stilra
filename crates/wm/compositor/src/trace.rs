@@ -6,6 +6,7 @@ use std::{
 pub enum Event {
     HdrSurface(u32, &'static str),
     OutputColor(u16),
+    ColorRepresentation(crate::handlers::color_representation::RepresentationChange),
     Color(crate::handlers::color_management::ColorChange),
     Float(u32, bool),
     Key(u32, bool),
@@ -50,6 +51,7 @@ impl Trace {
                     Event::HdrSurface(id, path) => {
                         writeln!(out, "{ns} hdr-surface id={id} path={path}")?
                     }
+                    Event::ColorRepresentation(change) => writeln!(out, "{ns} {change}")?,
                     Event::Color(change) => writeln!(out, "{ns} {change}")?,
                     Event::Config(status) => writeln!(out, "{ns} config {status}")?,
                     Event::Float(id, on) => writeln!(out, "{ns} float {id}:{}", u8::from(*on))?,

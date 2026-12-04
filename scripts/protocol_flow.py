@@ -189,3 +189,18 @@ def color_management():
     with session("--hdr", "on", config="output {\n peak = 600\n min = 0.01\n reference-white = 150\n}\n") as s:
         assert s.process([HELPER, "color-hdr-output"]).wait() == 0
         s.finish()
+
+
+def color_representation():
+    with session() as s:
+        for mode in ("valid", "invalid", "duplicate", "inert", "pixel-format", "valid"):
+            assert s.process([HELPER, f"color-repr-{mode}"]).wait() == 0, mode
+        events = [row for row in s.finish() if row[0] == "color-repr"]
+        assert len(events) == 6, events
+        assert len({row[1] for row in events}) == 4, events
+        for parent, limited, reset in (events[:3], events[3:]):
+            assert parent[1] != limited[1]
+            assert limited[1] == reset[1]
+            assert parent[2:] == ["alpha=straight", "coeffs=identity", "range=full"]
+            assert limited[2:] == ["alpha=premultiplied-electrical", "coeffs=bt709", "range=limited"]
+            assert reset[2:] == ["alpha=premultiplied-electrical", "coeffs=identity", "range=full"]

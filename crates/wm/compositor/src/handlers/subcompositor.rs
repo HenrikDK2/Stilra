@@ -99,9 +99,20 @@ impl State {
         false
     }
     pub fn commit(&mut self, obj: &WlSurface) {
-        if let Some(s) = self.surface_mut(obj)
-            && let Some(sub) = s.sub.as_mut()
+        let Some(s) = self.surface_mut(obj) else {
+            return;
+        };
+        if s.representation.is_some()
+            && !s.validate_representation(
+                s.pending
+                    .as_ref()
+                    .or_else(|| s.sub.as_ref().and_then(|sub| sub.buffer.as_ref()))
+                    .map_or(s.has_committed_buffer, Option::is_some),
+            )
         {
+            return;
+        }
+        if let Some(sub) = s.sub.as_mut() {
             if let Some(buffer) = s.pending.take()
                 && let Some(Some(old)) = sub.buffer.replace(buffer.clone())
                 && Some(&old) != buffer.as_ref()
@@ -117,6 +128,9 @@ impl State {
                 sub.opaque = s.pending_opaque.take();
             }
             super::color_management::cache(&mut s.color);
+            if let Some(r) = &mut s.representation {
+                r.cache();
+            }
             sub.cached = true;
             sub.callbacks = s.callbacks.len() - s.committed_callbacks;
             if self.synchronized(obj) {

@@ -65,3 +65,50 @@ pub(crate) fn conversion(s: Primaries, d: Primaries) -> Matrix {
     }
     mul(inverse(dst), src)
 }
+
+#[derive(Clone, Copy)]
+pub enum YCbCrCoefficients {
+    Bt601,
+    Bt709,
+    Bt2020,
+}
+
+#[derive(Clone, Copy)]
+pub enum YCbCrRange {
+    Full,
+    Limited,
+}
+
+/// Returns the H.273 matrix and input offsets for normalized Y, Cb, Cr code values.
+/// Subtract the offsets before multiplying. The output is unclamped electrical RGB.
+/// Bit depth must be in 8..=16.
+pub fn ycbcr_to_rgb(
+    coefficients: YCbCrCoefficients,
+    range: YCbCrRange,
+    bit_depth: u8,
+) -> ([[f32; 3]; 3], [f32; 3]) {
+    assert!((8..=16).contains(&bit_depth));
+    let (kr, kb) = match coefficients {
+        YCbCrCoefficients::Bt601 => (0.299, 0.114),
+        YCbCrCoefficients::Bt709 => (0.2126, 0.0722),
+        YCbCrCoefficients::Bt2020 => (0.2627, 0.0593),
+    };
+    let kg = 1. - kr - kb;
+    let max = ((1u32 << bit_depth) - 1) as f32;
+    let step = (1u32 << (bit_depth - 8)) as f32;
+    let (y_offset, y_scale, c_scale) = match range {
+        YCbCrRange::Full => (0., 1., 1.),
+        YCbCrRange::Limited => (16. * step / max, max / (219. * step), max / (224. * step)),
+    };
+    let c_offset = 128. * step / max;
+    let cb = 2. * (1. - kb) * c_scale;
+    let cr = 2. * (1. - kr) * c_scale;
+    (
+        [
+            [y_scale, 0., cr],
+            [y_scale, -kb * cb / kg, -kr * cr / kg],
+            [y_scale, cb, 0.],
+        ],
+        [y_offset, c_offset, c_offset],
+    )
+}

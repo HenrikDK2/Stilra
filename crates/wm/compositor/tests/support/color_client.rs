@@ -1,3 +1,4 @@
+use wayland_client::protocol::{wl_subcompositor, wl_subsurface};
 use wayland_client::{
     Connection, Dispatch, QueueHandle, WEnum, delegate_noop,
     globals::{GlobalListContents, registry_queue_init},
@@ -9,12 +10,31 @@ use wayland_protocols::wp::color_management::v1::client::{
     wp_image_description_creator_params_v1 as params, wp_image_description_info_v1 as info,
     wp_image_description_v1 as image,
 };
+use wayland_protocols::wp::color_representation::v1::client::{
+    wp_color_representation_manager_v1 as repr_manager, wp_color_representation_surface_v1 as repr,
+};
 #[derive(Default)]
 struct Probe {
     configured: bool,
     shown: bool,
+    representations: Vec<repr_manager::Event>,
     info: Vec<info::Event>,
     ids: Vec<u32>,
+}
+delegate_noop!(Probe: ignore repr::WpColorRepresentationSurfaceV1);
+delegate_noop!(Probe: ignore wl_subcompositor::WlSubcompositor);
+delegate_noop!(Probe: ignore wl_subsurface::WlSubsurface);
+impl Dispatch<repr_manager::WpColorRepresentationManagerV1, ()> for Probe {
+    fn event(
+        s: &mut Self,
+        _: &repr_manager::WpColorRepresentationManagerV1,
+        event: repr_manager::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        s.representations.push(event);
+    }
 }
 delegate_noop!(Probe: ignore wl_output::WlOutput);
 delegate_noop!(Probe: ignore wl_surface::WlSurface);
@@ -115,6 +135,9 @@ fn check_info(events: &[info::Event]) {
     assert_eq!(mask, 127);
 }
 pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
+    if mode.starts_with("color-repr-") {
+        return representation::run(mode);
+    }
     let conn = Connection::connect_to_env()?;
     let (globals, mut queue) = registry_queue_init::<Probe>(&conn)?;
     let q = &queue.handle();
@@ -209,3 +232,5 @@ pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
 
 #[path = "color_patch.rs"]
 mod patch;
+#[path = "color_representation_client.rs"]
+mod representation;
