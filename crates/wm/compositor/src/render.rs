@@ -235,8 +235,19 @@ impl State {
             let stride = self.w as usize;
             let mut painted: Option<Rect> = None;
             for layer in -2..=2 {
-                let windows=self.surfaces.iter().filter(|s|s.stack==layer && s.stack_root.is_none());
-                let floats=self.model.stack().take_while(|_|layer==0).flat_map(|id|self.surfaces.iter().filter(move |s| s.stack_root==Some(id)));
+                let windows = self
+                    .surfaces
+                    .iter()
+                    .filter(|s| s.stack == layer && s.stack_root.is_none());
+                let floats = self
+                    .model
+                    .stack()
+                    .take_while(|_| layer == 0)
+                    .flat_map(|id| {
+                        self.surfaces
+                            .iter()
+                            .filter(move |s| s.stack_root == Some(id))
+                    });
                 for s in windows.chain(floats) {
                     let Some(tile) = s.rect else { continue };
                     let area = tile.clip(r);

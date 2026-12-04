@@ -1,12 +1,11 @@
+mod keymap;
 use crate::{state::State, trace::Event};
-use std::{fs::File, os::fd::AsFd};
 use wayland_server::protocol::wl_surface::WlSurface;
 use wayland_server::{
     Resource,
-    protocol::wl_keyboard::{KeyState, KeymapFormat, WlKeyboard},
+    protocol::wl_keyboard::{KeyState, WlKeyboard},
 };
 use wm_core::{
-    action::Action,
     config::Combo,
     keymap::{ALT, SHIFT, SUPER},
 };
@@ -85,19 +84,6 @@ pub fn release_window(
     }
 }
 impl State {
-    pub fn init_keyboard(&self, k: &WlKeyboard) {
-        k.keymap(KeymapFormat::XkbV1, self.keymap.as_fd(), self.keymap_size);
-        if k.version() >= 4 {
-            k.repeat_info(25, 600)
-        }
-        if let Some(obj) = &self.focused
-            && k.id().same_client_as(&obj.id())
-        {
-            k.enter(self.serial, obj, vec![]);
-            let [d, l, b, g] = self.mods;
-            k.modifiers(self.serial, d, l, b, g)
-        }
-    }
     pub fn change_focus(&mut self, id: Option<u32>) {
         let target = id.and_then(|id| self.surfaces.iter().find(|s| s.id == id));
         let next = target.map(|s| s.obj.clone());
@@ -127,14 +113,6 @@ impl State {
         self.clipboard_focus();
         self.trace
             .push(Event::Number("focus", id.unwrap_or(0).into()));
-    }
-    pub fn set_keymap(&mut self, file: File, size: u32) {
-        self.keymap = file;
-        self.keymap_size = size;
-        for keyboard in &self.keyboards {
-            let k = &keyboard.object;
-            k.keymap(KeymapFormat::XkbV1, self.keymap.as_fd(), size)
-        }
     }
     pub fn modifiers(&mut self, mods: [u32; 4]) {
         if self.mods == mods {
@@ -292,58 +270,7 @@ impl State {
         }
         if let Some(action) = action {
             self.routes[i] = KeyRoute::Binding;
-            match action {
-                Action::Terminal | Action::Launcher => {
-                    self.launch_program(action == Action::Terminal);
-                }
-                Action::Exit => self.exit = true,
-                Action::Close => {
-                    if let Some(s) = self
-                        .surfaces
-                        .iter()
-                        .find(|s| Some(&s.obj) == self.focused.as_ref())
-                    {
-                        if let Some(id) = s.xwindow {
-                            self.xclose = Some(id);
-                        } else if let Some(layer) = &s.layer {
-                            layer.closed()
-                        } else if let Some(top) = &s.top {
-                            top.close()
-                        }
-                    }
-                }
-                Action::Focus(d) | Action::Swap(d) => {
-                    self.model.navigate(d, matches!(action, Action::Swap(_)));
-                    if let Some(id) = self.model.current()
-                        && self.model.floating(id)
-                        && let Some(r) = self.model.rect(id)
-                    {
-                        self.dirty.add(r);
-                    }
-                    self.arrange()
-                }
-                Action::CycleLayout { forward } => {
-                    self.model.cycle_layout(forward);
-                    self.arrange()
-                }
-                Action::Float => {
-                    if let Some(id) = self.model.current() {
-                        self.set_floating(id, !self.model.floating(id), None);
-                    }
-                }
-                Action::Fullscreen => {
-                    self.model.toggle();
-                    self.arrange()
-                }
-                Action::Workspace(i) => {
-                    self.model.switch(i);
-                    self.arrange()
-                }
-                Action::Send(i) => {
-                    self.model.send(i);
-                    self.arrange()
-                }
-            }
+            self.execute(action);
             self.trace.push(Event::Action(action.name()));
             return;
         }

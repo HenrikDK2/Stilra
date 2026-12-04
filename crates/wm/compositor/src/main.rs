@@ -1,11 +1,13 @@
 mod args;
 mod autostart;
 mod backend;
+mod commands;
 mod config;
 mod drag;
 mod handlers;
 mod input;
 mod overlay;
+mod pointer;
 mod render;
 mod spawn;
 mod state;

@@ -42,10 +42,12 @@ One concern per file, named after what it handles.
 args.rs        option parsing
 main.rs        startup and event dispatch
 config.rs      startup validation and applying saved configuration
-state.rs       the state struct shared by handlers
+state.rs       shared state; state/ owns lifecycle, arrangement and surface commits
 backend/       backend entry points; kms/plan.rs resolves output capabilities and atomic properties
 handlers/      one file per protocol
-input.rs       key -> wm-core action (latency-critical)
+drag.rs        floating transitions and interactive move/resize
+input.rs       keyboard routing; commands.rs applies wm-core actions
+pointer.rs     pointer focus and button delivery
 overlay.rs     config error panel and embedded overlay/font.rs glyphs
 render.rs      composition, damage (latency-critical)
 autostart.rs   schedule configured starts at readiness and reload
@@ -67,7 +69,8 @@ config/        app settings, command quoting, block parser, diagnostics and prin
 action.rs      everything a binding can trigger
 keymap.rs      default bindings: (modifiers, key) -> action
 layout.rs      layout definitions and window rectangles
-focus.rs       per-workspace focus, directional swaps, fullscreen
+focus.rs       per-workspace focus, slots, stack and fullscreen
+floating.rs    preferred geometry, size constraints and drag anchors
 ```
 
 ## Where a feature goes

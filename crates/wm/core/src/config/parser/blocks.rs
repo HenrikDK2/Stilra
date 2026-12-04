@@ -85,9 +85,9 @@ impl Block<'_> {
                         _ => errors.push(value.problem(WORKSPACE)),
                     },
                     "floating" => match value.text {
-                        "yes" => app.floating=true,
-                        "no" => {},
-                        _=>errors.push(value.unknown("a floating setting",&["yes","no"])),
+                        "yes" => app.floating = true,
+                        "no" => {}
+                        _ => errors.push(value.unknown("a floating setting", &["yes", "no"])),
                     },
                     "silent" => match value.text {
                         "yes" => app.silent = true,

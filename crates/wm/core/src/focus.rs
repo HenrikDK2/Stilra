@@ -86,20 +86,31 @@ impl Desktop {
             s.windows.reserve(total.saturating_sub(s.windows.len()))
         }
     }
-    pub fn insert(&mut self,id:u32,rule:Option<&crate::config::App>) {
-        self.insert_with_geometry(id,rule,None);
+    pub fn insert(&mut self, id: u32, rule: Option<&crate::config::App>) {
+        self.insert_with_geometry(id, rule, None);
     }
-    pub fn insert_with_geometry(&mut self, id: u32, rule: Option<&crate::config::App>,geometry:Option<Rect>) {
+    pub fn insert_with_geometry(
+        &mut self,
+        id: u32,
+        rule: Option<&crate::config::App>,
+        geometry: Option<Rect>,
+    ) {
         let target = rule.and_then(|r| r.workspace).unwrap_or(self.active);
         let silent = rule.is_some_and(|r| r.silent);
         if !silent {
             self.active = target;
         }
         let s = &mut self.spaces[target];
-        let slot=if geometry.is_some(){if silent {s.tiled()} else {s.windows.len()}} else {0};
-        let index=if silent && (target==self.active || !s.windows.is_empty()) {
-            s.index+usize::from(slot<=s.index)
-        } else {slot};
+        let slot = if geometry.is_some() {
+            if silent { s.tiled() } else { s.windows.len() }
+        } else {
+            0
+        };
+        let index = if silent && (target == self.active || !s.windows.is_empty()) {
+            s.index + usize::from(slot <= s.index)
+        } else {
+            slot
+        };
         s.windows.insert(
             slot,
             Window {
@@ -108,7 +119,9 @@ impl Desktop {
                 floating: geometry.is_some(),
                 slot: 0,
                 saved: None,
-                rect: geometry.map(|r|bounded(r,self.w,self.h)).unwrap_or_default(),
+                rect: geometry
+                    .map(|r| bounded(r, self.w, self.h))
+                    .unwrap_or_default(),
             },
         );
         s.index = index;
@@ -204,7 +217,7 @@ impl Desktop {
         else {
             return;
         };
-        w.rect=bounded(r,self.w,self.h);
+        w.rect = bounded(r, self.w, self.h);
     }
     pub fn switch(&mut self, i: usize) {
         if i < 10 {
@@ -295,14 +308,12 @@ impl Desktop {
     }
 }
 
-fn bounded(mut r:Rect,width:i32,height:i32)->Rect {
-        r.x = r.x.clamp(
-            32.min(r.w).min(width) - r.w,
-            width - 32.min(r.w).min(width),
-        );
-        r.y = r.y.clamp(
-            32.min(r.h).min(height) - r.h,
-            height - 32.min(r.h).min(height),
-        );
+fn bounded(mut r: Rect, width: i32, height: i32) -> Rect {
+    r.x =
+        r.x.clamp(32.min(r.w).min(width) - r.w, width - 32.min(r.w).min(width));
+    r.y = r.y.clamp(
+        32.min(r.h).min(height) - r.h,
+        height - 32.min(r.h).min(height),
+    );
     r
 }

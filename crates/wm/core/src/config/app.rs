@@ -11,7 +11,10 @@ pub struct App {
 }
 
 impl App {
-    pub fn floats(apps:&[Self], id:&str)->bool {apps.iter().any(|app|app.floating && matches(&app.pattern,id))}
+    pub fn floats(apps: &[Self], id: &str) -> bool {
+        apps.iter()
+            .any(|app| app.floating && matches(&app.pattern, id))
+    }
 
     pub fn placement<'a>(apps: &'a [Self], id: &str) -> Option<&'a Self> {
         apps.iter()
