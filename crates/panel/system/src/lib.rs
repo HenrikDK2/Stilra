@@ -76,7 +76,7 @@ pub struct System {
     pending: HashMap<u32, (Change, Pending)>,
     session_path: Option<String>,
     backlight: Option<Backlight>,
-    brightness_event: Option<std::fs::File>,
+    backlights: std::path::PathBuf,
     profiles: Objects,
     pub clock: clock::Clock,
     last_error: Option<String>,
@@ -92,14 +92,12 @@ impl System {
     }
 
     pub fn with_bus(bus: Option<Connection>, backlights: &Path) -> io::Result<Self> {
-        let backlight = Backlight::read(backlights);
-        let brightness_event = backlight.as_ref().and_then(Backlight::notification_file);
         let mut system = Self {
             bus,
             services: Default::default(),
             pending: HashMap::new(),
-            backlight,
-            brightness_event,
+            backlight: None,
+            backlights: backlights.into(),
             session_path: None,
             profiles: Objects::default(),
             clock: clock::Clock::load().unwrap_or_else(|_| clock::Clock::utc()),
@@ -137,12 +135,16 @@ impl System {
             writable: bus.wants_write(),
             priority: false,
         });
-        let hardware = self.brightness_event.iter().map(|file| Interest {
-            fd: file.as_fd(),
-            readable: false,
-            writable: false,
-            priority: true,
-        });
+        let hardware = self
+            .backlight
+            .iter()
+            .filter_map(Backlight::notification_fd)
+            .map(|fd| Interest {
+                fd,
+                readable: false,
+                writable: false,
+                priority: true,
+            });
         bus.chain(hardware)
     }
 
@@ -154,16 +156,13 @@ impl System {
 
     /// Reuse a caller-owned buffer across epoll batches.
     pub fn dispatch_into(&mut self, ready_fd: RawFd, changes: &mut Vec<Change>) {
-        if let Some(file) = &self.brightness_event
-            && file.as_raw_fd() == ready_fd
+        if self
+            .backlight
+            .as_ref()
+            .and_then(Backlight::notification_fd)
+            .is_some_and(|fd| fd.as_raw_fd() == ready_fd)
         {
-            use std::os::unix::fs::FileExt;
-            let mut bytes = [0; 32];
-            if let Err(error) = file
-                .read_at(&mut bytes, 0)
-                .and_then(|_| self.refresh_brightness())
-            {
-                self.brightness_event = None;
+            if let Err(error) = self.refresh_brightness() {
                 self.backlight = None;
                 self.last_error = Some(error.to_string());
             }
@@ -192,6 +191,7 @@ impl System {
         if let Err(error) = result {
             self.last_error = Some(error.to_string());
             self.bus = None;
+            self.backlight = None;
             self.services = Default::default();
             self.pending.clear();
             self.profiles = Objects::default();

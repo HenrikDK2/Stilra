@@ -7,19 +7,6 @@ use shared_dbus::{Kind, Message, Value};
 use std::io;
 
 impl System {
-    fn query(
-        &mut self,
-        service: Change,
-        path: &str,
-        interface: &str,
-        member: &str,
-        body: Vec<Value>,
-        pending: Pending,
-    ) -> io::Result<()> {
-        let msg = Message::call(self.owner(service)?, path, interface, member, body);
-        self.send(service, msg, pending)
-    }
-
     fn properties(&mut self, service: Change, path: String, interface: String) -> io::Result<()> {
         let msg = Message::call(
             self.owner(service)?,
@@ -42,6 +29,7 @@ impl System {
         }
         if service == Change::Brightness {
             self.session_path = None;
+            self.backlight = None;
         }
         if self.owner(service).is_err() {
             return Ok(());
@@ -53,26 +41,28 @@ impl System {
                 } else {
                     "/"
                 };
-                self.query(
-                    service,
+                let message = Message::call(
+                    self.owner(service)?,
                     path,
                     MANAGER,
                     "GetManagedObjects",
                     vec![],
-                    Pending::Managed,
-                )
+                );
+                self.send(service, message, Pending::Managed)
             }
             Change::Battery => {
                 self.properties(service, battery::DISPLAY.into(), battery::DEVICE.into())
             }
-            Change::Brightness => self.query(
-                service,
-                "/org/freedesktop/login1",
-                "org.freedesktop.login1.Manager",
-                "GetSessionByPID",
-                vec![Value::U32(std::process::id())],
-                Pending::Session,
-            ),
+            Change::Brightness => {
+                let message = Message::call(
+                    self.owner(service)?,
+                    "/org/freedesktop/login1",
+                    "org.freedesktop.login1.Manager",
+                    "GetSessionByPID",
+                    vec![Value::U32(std::process::id())],
+                );
+                self.send(service, message, Pending::Session)
+            }
         }
     }
 
@@ -154,9 +144,7 @@ impl System {
             (Pending::Command, _) => return Ok(None),
             (Pending::Session, Some(Value::Path(path))) => {
                 self.session_path = Some(path);
-                if self.backlight.is_some() && self.refresh_brightness().is_err() {
-                    self.backlight = None;
-                }
+                self.backlight = crate::Backlight::read(&self.backlights);
             }
             (Pending::SetBrightness, _) => {
                 if let Err(error) = self.refresh_brightness() {

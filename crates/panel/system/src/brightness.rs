@@ -1,14 +1,12 @@
 use crate::{Change, Pending, System, unavailable};
 use shared_dbus::{Message, Value};
 use std::os::unix::fs::FileExt;
-use std::{
-    fs, io,
-    path::{Path, PathBuf},
-};
+use std::{fs, io, path::Path};
 
 #[derive(Debug)]
 pub struct Backlight {
-    root: PathBuf,
+    value: fs::File,
+    pub(crate) has_notifications: bool,
     device: String,
     maximum: u32,
     pub percent: u8,
@@ -29,8 +27,14 @@ impl Backlight {
             if maximum == 0 {
                 return None;
             }
+            let actual = fs::File::open(root.join("actual_brightness"));
+            let has_notifications = actual.is_ok();
+            let value = actual
+                .or_else(|_| fs::File::open(root.join("brightness")))
+                .ok()?;
             let mut light = Self {
-                root,
+                value,
+                has_notifications,
                 device: device.file_name().into_string().ok()?,
                 maximum,
                 percent: 0,
@@ -40,17 +44,19 @@ impl Backlight {
         })
     }
 
-    pub(crate) fn notification_file(&self) -> Option<fs::File> {
-        let file = fs::File::open(self.root.join("actual_brightness")).ok()?;
-        // Reading once consumes the initial kernfs notification.
-        let mut bytes = [0; 32];
-        file.read_at(&mut bytes, 0).ok()?;
-        Some(file)
+    pub(crate) fn notification_fd(&self) -> Option<std::os::fd::BorrowedFd<'_>> {
+        use std::os::fd::AsFd;
+        self.has_notifications.then(|| self.value.as_fd())
     }
 
     fn refresh(&mut self) -> io::Result<()> {
-        let value = number(&self.root.join("actual_brightness"))
-            .or_else(|_| number(&self.root.join("brightness")))?
+        let mut bytes = [0; 32];
+        let count = self.value.read_at(&mut bytes, 0)?;
+        let text = std::str::from_utf8(&bytes[..count]).map_err(io::Error::other)?;
+        let value = text
+            .trim()
+            .parse::<u32>()
+            .map_err(io::Error::other)?
             .min(self.maximum);
         self.percent = (u64::from(value) * 100).div_ceil(u64::from(self.maximum)) as u8;
         Ok(())
