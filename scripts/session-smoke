@@ -409,6 +409,10 @@ def subsurface():
         s.send("Escape")
         assert p.wait() != 0
         s.pixels((13,13,BG))
+        window = s.process([HELPER, "128", "alpha"], stderr=sp.PIPE)
+        line(window.stderr, b"entered")
+        over_background = bytes([138, 139, 142])
+        s.pixels((2,2,over_background),(2,3,over_background),(3,3,bytes([70,51,34])))
         s.finish()
 
 

@@ -216,7 +216,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     std::fs::remove_file(&path)?;
     file.write_all(&vec![color; 320 * 240 * 4])?;
     let pool = shm.create_pool(file.as_fd(), 320 * 240 * 4, q, ());
-    let buffer = pool.create_buffer(0, 320, 240, 1280, wl_shm::Format::Xrgb8888, q, ());
+    let format = if std::env::args().nth(2).as_deref() == Some("alpha") {
+        use std::os::unix::fs::FileExt;
+        file.write_all_at(&[20, 40, 60, 128], 320 * 4 + 4)?;
+        wl_shm::Format::Argb8888
+    } else {
+        wl_shm::Format::Xrgb8888
+    };
+    let buffer = pool.create_buffer(0, 320, 240, 1280, format, q, ());
     let surface = comp.create_surface(q, ());
     let mut role = None;
     if color == 255 {
