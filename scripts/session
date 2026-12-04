@@ -83,7 +83,10 @@ def run():
     elif cmd == "stop":
         with process() as fd:
             signal.pidfd_send_signal(fd, signal.SIGTERM)
-            select.select([fd], [], [])
+            if not select.select([fd], [], [], 5)[0]:
+                signal.pidfd_send_signal(fd,signal.SIGKILL)
+                if not select.select([fd],[],[],5)[0]:
+                    sys.exit("session failed to exit")
         state.unlink()
         print(root / "trace")
     elif cmd == "dump":
