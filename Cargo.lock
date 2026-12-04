@@ -63,6 +63,7 @@ name = "panel-system"
 version = "0.1.0"
 dependencies = [
  "shared-dbus",
+ "wm-sys",
 ]
 
 [[package]]
