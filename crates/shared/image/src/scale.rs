@@ -130,24 +130,30 @@ pub fn render(
             1
         };
         let rows_per_band = dh.div_ceil(workers);
-        let mut bands = sub.chunks_mut(rows_per_band * w);
-        let first = bands.next().unwrap();
+        let band_count = dh.div_ceil(rows_per_band);
+        let mut scratch = vec![[0.; 3]; band_count * 2 * dw];
+        let mut bands = sub
+            .chunks_mut(rows_per_band * w)
+            .zip(scratch.chunks_exact_mut(2 * dw));
+        let (first, first_scratch) = bands.next().unwrap();
         let complete = std::thread::scope(|scope| {
-            let paint = |band: &mut [u32], y| raster.rows(band, w, y, &offsets, &taps);
-            for (i, band) in bands.enumerate() {
+            let paint = |band: &mut [u32], y, scratch: &mut [[f64; 3]]| {
+                raster.rows(band, w, y, &offsets, &taps, scratch)
+            };
+            for (i, (band, scratch)) in bands.enumerate() {
                 let y = (i + 1) * rows_per_band;
                 if std::thread::Builder::new()
-                    .spawn_scoped(scope, move || paint(band, y))
+                    .spawn_scoped(scope, move || paint(band, y, scratch))
                     .is_err()
                 {
                     return false;
                 }
             }
-            paint(first, 0);
+            paint(first, 0, first_scratch);
             true
         });
         if !complete {
-            raster.rows(sub, w, 0, &offsets, &taps);
+            raster.rows(sub, w, 0, &offsets, &taps, &mut scratch[..2 * dw]);
         }
     }
     Ok(dst)
@@ -190,10 +196,10 @@ impl Raster<'_> {
         first_y: usize,
         offsets: &[usize],
         taps: &[(usize, f64)],
+        scratch: &mut [[f64; 3]],
     ) {
         let width = offsets.len() - 1;
-        let mut horizontal = vec![[0.; 3]; width];
-        let mut sums = vec![[0.; 3]; width];
+        let (horizontal, sums) = scratch.split_at_mut(width);
         let mut previous = None;
         // A different addition order can affect rounding only near half a unit.
         // Each nonnegative channel sum is bounded by 255; allow for all multiplies and adds.
@@ -217,7 +223,7 @@ impl Raster<'_> {
                     }
                     previous = Some(sy);
                 }
-                for (sum, sample) in sums.iter_mut().zip(&horizontal) {
+                for (sum, sample) in sums.iter_mut().zip(horizontal.iter()) {
                     for ch in 0..3 {
                         sum[ch] += sample[ch] * wy;
                     }
