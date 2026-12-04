@@ -122,7 +122,7 @@ pub fn decode(bytes: &[u8], size: usize) -> Result<Vec<u8>, Error> {
         pending: 0,
         count: 0,
     };
-    let mut out = Vec::new();
+    let mut out = Vec::with_capacity(size);
     loop {
         let last = bits.read(1)?;
         match bits.read(2)? {
@@ -173,8 +173,16 @@ pub fn decode(bytes: &[u8], size: usize) -> Result<Vec<u8>, Error> {
                             if back > window || back > out.len() || n > size - out.len() {
                                 return Err("invalid backreference");
                             }
-                            for _ in 0..n {
-                                out.push(out[out.len() - back]);
+                            let start = out.len() - back;
+                            if back == 1 {
+                                out.resize(out.len() + n, out[start]);
+                            } else {
+                                let mut remaining = n;
+                                while remaining > 0 {
+                                    let count = remaining.min(out.len() - start);
+                                    out.extend_from_within(start..start + count);
+                                    remaining -= count;
+                                }
                             }
                         }
                         _ => return Err("invalid literal or excess output"),
