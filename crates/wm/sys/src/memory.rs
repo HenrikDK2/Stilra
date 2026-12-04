@@ -16,7 +16,7 @@ unsafe extern "C" {
         offset: i64,
     ) -> *mut c_void;
     fn munmap(addr: *mut c_void, len: usize) -> i32;
-    fn process_vm_readv(
+    fn process_vm_writev(
         pid: i32,
         local: *const IoVec,
         n: usize,
@@ -87,28 +87,36 @@ impl Mapping {
         {
             return false;
         }
-        let mut local = [IoVec::default(); 32];
-        let mut remote = local;
+        // A packed rectangle is one vector. Pin our writable destination pages;
+        // the kernel's ordinary user copy reads the potentially truncated source.
+        let (width, rows) = if src_stride == width && dst_stride == width {
+            (width * rows, 1)
+        } else {
+            (width, rows)
+        };
+        let mut target = [IoVec::default(); 32];
+        let mut source = target;
         let pid = std::process::id() as i32;
-        for first in (0..rows).step_by(local.len()) {
-            let count = local.len().min(rows - first);
+        for first in (0..rows).step_by(target.len()) {
+            let count = target.len().min(rows - first);
             for j in 0..count {
-                local[j] = IoVec {
+                target[j] = IoVec {
                     ptr: dst
                         .as_mut_ptr()
                         .wrapping_add((first + j) * dst_stride)
                         .cast(),
                     len: width,
                 };
-                remote[j] = IoVec {
+                source[j] = IoVec {
                     ptr: (self.base + offset + (first + j) * src_stride) as *mut _,
                     len: width,
                 };
             }
             // SAFETY: checked spans cover all iovecs. Only the kernel accesses the foreign bytes.
             // dst remains exclusively borrowed and both arrays live until the call returns.
-            let copied =
-                unsafe { process_vm_readv(pid, local.as_ptr(), count, remote.as_ptr(), count, 0) };
+            let copied = unsafe {
+                process_vm_writev(pid, source.as_ptr(), count, target.as_ptr(), count, 0)
+            };
             if copied < 0 || Some(copied as usize) != width.checked_mul(count) {
                 return false;
             }
