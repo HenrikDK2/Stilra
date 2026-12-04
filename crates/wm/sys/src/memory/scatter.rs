@@ -1,30 +1,48 @@
+//! Scatter shm pool rows into several destination slices per row.
+
 use super::{Mapping, process_vm_writev};
 use crate::syscall::IoVec;
+
 use std::os::fd::{AsFd, AsRawFd};
 
 unsafe extern "C" {
     fn preadv2(fd: i32, vecs: *const IoVec, count: i32, offset: i64, flags: i32) -> isize;
 }
 
+/// `RWF_NOWAIT` from `<linux/fs.h>`: fail instead of waiting for uncached data.
+const RWF_NOWAIT: i32 = 0x0000_0008;
+
+/// Most source rows gathered into one kernel call.
+const ROWS_PER_BATCH: usize = 64;
+
+/// Destination slices per row, as yielded by the row iterator.
+const SLICES_PER_ROW: usize = 3;
+
 impl Mapping {
     /// Scatter packed rows into the output and the shadow, preserving clipped margins.
+    ///
+    /// Each row of `width` bytes starts `stride` bytes after the previous one,
+    /// beginning at `offset`, and fills its non-empty destination slices in
+    /// order. Returns false when a row is out of range, its slices do not sum
+    /// to `width`, or the kernel copies fewer bytes.
     pub fn scatter_rows<'a>(
         &self,
         fd: impl AsFd,
         mut offset: usize,
         stride: usize,
         width: usize,
-        mut rows: impl Iterator<Item = [&'a mut [u8]; 3]>,
+        mut rows: impl Iterator<Item = [&'a mut [u8]; SLICES_PER_ROW]>,
     ) -> bool {
-        let mut targets = [IoVec::default(); 192];
-        let mut sources = [IoVec::default(); 64];
+        let mut targets = [IoVec::default(); ROWS_PER_BATCH * SLICES_PER_ROW];
+        let mut sources = [IoVec::default(); ROWS_PER_BATCH];
 
         loop {
-            let mut n = 0;
-            let mut m = 0;
+            // Gather up to one batch of rows into source and target vectors.
+            let mut target_count = 0;
+            let mut source_count = 0;
             let start = offset;
 
-            for (v, row) in sources.iter_mut().zip(rows.by_ref()) {
+            for (source, row) in sources.iter_mut().zip(rows.by_ref()) {
                 if offset.checked_add(width).is_none_or(|end| end > self.len) {
                     return false;
                 }
@@ -32,31 +50,31 @@ impl Mapping {
                 let mut len = 0usize;
 
                 for slice in row.into_iter().filter(|s| !s.is_empty()) {
-                    targets[n] = IoVec {
+                    targets[target_count] = IoVec {
                         ptr: slice.as_mut_ptr().cast(),
                         len: slice.len(),
                     };
                     len = len.saturating_add(slice.len());
-                    n += 1;
+                    target_count += 1;
                 }
 
                 if len != width {
                     return false;
                 }
 
-                *v = IoVec {
+                *source = IoVec {
                     ptr: (self.base + offset) as *mut _,
                     len,
                 };
                 offset = offset.saturating_add(stride);
-                m += 1;
+                source_count += 1;
             }
 
-            if m == 0 {
+            if source_count == 0 {
                 return true;
             }
 
-            let total = width * m;
+            let total = width * source_count;
 
             if stride == width {
                 // SAFETY: the kernel writes only to the live, exclusively borrowed
@@ -65,9 +83,9 @@ impl Mapping {
                     preadv2(
                         fd.as_fd().as_raw_fd(),
                         targets.as_ptr(),
-                        n as i32,
+                        target_count as i32,
                         start as i64,
-                        8,
+                        RWF_NOWAIT,
                     )
                 };
 
@@ -75,8 +93,9 @@ impl Mapping {
                     continue;
                 }
 
+                // Packed rows are one contiguous source span.
                 sources[0].len = total;
-                m = 1;
+                source_count = 1;
             }
 
             // Pin compositor destinations, as in copy_rows. The kernel reads the
@@ -87,9 +106,9 @@ impl Mapping {
                 process_vm_writev(
                     std::process::id() as i32,
                     sources.as_ptr(),
-                    m,
+                    source_count,
                     targets.as_ptr(),
-                    n,
+                    target_count,
                     0,
                 )
             };
