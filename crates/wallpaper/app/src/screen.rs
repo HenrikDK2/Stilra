@@ -1,4 +1,8 @@
-use crate::{Result, State, options::Settings, playlist::Playlist};
+use crate::{
+    Result, State,
+    options::{Effect, Settings},
+    playlist::Playlist,
+};
 use std::os::fd::AsFd;
 use std::{fs::File, os::unix::fs::FileExt};
 use wayland_client::{
@@ -46,6 +50,7 @@ pub struct Screen {
     pub started: Option<u64>,
     slots: Vec<Slot>,
     row: Vec<u8>,
+    edge: usize,
 }
 impl Screen {
     pub fn new(output: WlOutput) -> Self {
@@ -68,6 +73,7 @@ impl Screen {
             started: None,
             slots: vec![],
             row: vec![],
+            edge: 0,
         }
     }
     pub fn create(
@@ -163,26 +169,97 @@ impl Screen {
         let settings = self.settings.as_ref().unwrap();
         let new = self.next.as_ref().unwrap();
         let slot = &mut self.slots[i];
+        let old = self.current.as_deref();
+        let elapsed = if old.is_some() && settings.effect != Effect::None {
+            now - self.started.unwrap_or(now)
+        } else {
+            settings.duration
+        };
+        let finished = elapsed >= settings.duration;
+        let edge = if finished {
+            w
+        } else {
+            (u128::from(elapsed) * w as u128 / u128::from(settings.duration)) as usize
+        };
+        let alpha = if finished {
+            256
+        } else {
+            (u128::from(elapsed) * 256 / u128::from(settings.duration)) as u32
+        };
         self.row.resize(w * 4, 0);
-        for (y, line) in new.chunks_exact(w).enumerate() {
-            for (dst, p) in self.row.as_chunks_mut::<4>().0.iter_mut().zip(line) {
-                *dst = p.to_ne_bytes();
+        for y in 0..h {
+            let base = y * w;
+            for (x, dst) in self.row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                let p = if let Some(old) = old
+                    && !finished
+                {
+                    match settings.effect {
+                        Effect::Slide => {
+                            if x + edge < w {
+                                old[base + x + edge]
+                            } else {
+                                new[base + x + edge - w]
+                            }
+                        }
+                        Effect::Wipe => {
+                            if x < edge {
+                                new[base + x]
+                            } else {
+                                old[base + x]
+                            }
+                        }
+                        Effect::Fade => blend(old[base + x], new[base + x], alpha),
+                        Effect::None => new[base + x],
+                    }
+                } else {
+                    new[base + x]
+                };
+                dst.copy_from_slice(&p.to_ne_bytes());
             }
-            slot.memory.write_all_at(&self.row, (y * w * 4) as u64)?;
+            slot.memory.write_all_at(&self.row, (base * 4) as u64)?;
         }
         if s.version() >= 3 {
             s.set_buffer_scale(self.scale);
         }
         s.attach(Some(&slot.buffer), 0, 0);
-        s.damage(0, 0, i32::MAX, i32::MAX);
-        self.shown = self.playlist.as_ref().and_then(|list| list.last.clone());
-        self.current = Some(Vec::new());
-        self.next = None;
-        self.deadline = now.saturating_add(settings.interval);
+        let left = if self.started.is_some() && settings.effect == Effect::Wipe {
+            self.edge
+        } else {
+            0
+        };
+        let right = if old.is_some() && settings.effect == Effect::Wipe {
+            edge
+        } else {
+            w
+        };
+        if s.version() >= 4 {
+            s.damage_buffer(left as i32, 0, (right - left) as i32, h as i32);
+        } else {
+            s.damage(0, 0, i32::MAX, i32::MAX);
+        }
+        self.edge = edge;
+        if finished {
+            self.shown = self.playlist.as_ref().and_then(|list| list.last.clone());
+            self.current = self.next.take();
+            self.started = None;
+            self.deadline = now.saturating_add(settings.interval);
+            if settings.interval == 0 || !self.playlist.as_ref().is_some_and(Playlist::multiple) {
+                self.current = Some(Vec::new());
+            }
+        } else {
+            self.started.get_or_insert(now);
+            self.frame_ready = false;
+            s.frame(q, (id, self.generation));
+        }
         slot.busy = true;
         s.commit();
         Ok(())
     }
+}
+fn blend(a: u32, b: u32, t: u32) -> u32 {
+    let rb = ((a & 0xff00ff) * (256 - t) + (b & 0xff00ff) * t) >> 8 & 0xff00ff;
+    let g = ((a & 0xff00) * (256 - t) + (b & 0xff00) * t) >> 8 & 0xff00;
+    0xff000000 | rb | g
 }
 impl Drop for Screen {
     fn drop(&mut self) {
