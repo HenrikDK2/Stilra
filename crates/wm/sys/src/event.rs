@@ -5,6 +5,7 @@ use std::{
     os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd},
     os::unix::process::CommandExt,
     process::Command,
+    sync::atomic::{AtomicBool, Ordering},
 };
 
 #[repr(C, packed)]
@@ -94,6 +95,10 @@ pub(crate) fn install_fault_handlers() -> io::Result<()> {
     }
     Ok(())
 }
+static TERMINATING: AtomicBool = AtomicBool::new(false);
+pub(crate) fn terminating() -> bool {
+    TERMINATING.load(Ordering::Acquire)
+}
 pub struct Signals {
     pub termination: File,
     file: File,
@@ -144,11 +149,13 @@ impl Signals {
             .spawn(move || {
                 let mut signal = 0;
                 // SAFETY: this thread inherited the blocked set, and both buffers are live.
-                if unsafe { sigwait(&terminating, &mut signal) } == 0
-                    && notify.write_all(&1u64.to_ne_bytes()).is_ok()
-                {
+                let received = unsafe { sigwait(&terminating, &mut signal) } == 0;
+                TERMINATING.store(true, Ordering::Release);
+                if received && notify.write_all(&1u64.to_ne_bytes()).is_ok() {
                     std::thread::sleep(std::time::Duration::from_secs(2));
                 }
+                crate::device::vt::emergency_restore();
+                // Console entry may have completed an ioctl during the first restore.
                 crate::device::vt::emergency_restore();
                 // SAFETY: terminate all threads without destructors or locks.
                 unsafe { _exit(128 + signal) }
