@@ -6,9 +6,10 @@
 
 use super::graph::{Area, MAX_PEERS};
 use super::{ClientNode, Memory, StreamState};
-use crate::abi::status;
+use crate::abi::{self, clock, position, status};
 use crate::activation::{Activation, ClockUpdate, Fraction};
 use crate::protocol::ID_INVALID;
+use crate::shm::SharedWords;
 use crate::shm::io_buffers::{self, IoBuffersState};
 use crate::{Error, Result};
 
@@ -53,7 +54,8 @@ impl ClientNode {
     /// the clock and position in the own activation, resets every peer
     /// (`pending = required`), publishes `buffer_id` (when given) in the
     /// active mix's `spa_io_buffers`, then triggers the peers (status,
-    /// `signal_time`). Only while started.
+    /// `signal_time`). Only while started and driving
+    /// ([`ClientNode::is_driving`]).
     ///
     /// The buffer is published only if the consumer took the previous
     /// one; otherwise [`CycleOutcome::published`] is false and the caller
@@ -69,6 +71,11 @@ impl ClientNode {
         }
 
         let own = self.graph.own.ok_or(Error::State("no transport"))?;
+
+        if !self.is_driving(memory)? {
+            return Err(Error::State("node is not driving"));
+        }
+
         let rate = self.settings.max_framerate;
         let update = ClockUpdate {
             nsec: now_nsec,
@@ -108,6 +115,29 @@ impl ClientNode {
         }
 
         Ok(outcome)
+    }
+
+    /// Whether this node drives its graph: the position IO's `clock.id`
+    /// (the driver's node id) equals the node's global id. The position
+    /// IO is the area from SetIo, else the own activation's position, as
+    /// `client_node_transport` in `remote-node.c` sets it. `false` before
+    /// Transport or BoundProps.
+    pub fn is_driving<M: Memory>(&self, memory: &mut M) -> Result<bool> {
+        let (Some(own), Some(global_id)) = (self.graph.own, self.handshake.global_id) else {
+            return Ok(false);
+        };
+
+        let position_io = self.graph.position.unwrap_or(Area {
+            mem_id: own.mem_id,
+            offset: own.offset.saturating_add(abi::activation::POSITION),
+        });
+
+        let clock_id_offset = position_io
+            .offset
+            .saturating_add(position::CLOCK + clock::ID);
+        let driver_id = mapped(memory, position_io)?.load_u32(clock_id_offset)?;
+
+        Ok(driver_id == global_id)
     }
 
     /// Handles a wakeup of the own eventfd (graph finished the cycle).

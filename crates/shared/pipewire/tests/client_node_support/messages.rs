@@ -102,6 +102,16 @@ pub fn port_set_io(mix_id: u32, mem_id: u32, offset: u32) -> Vec<u8> {
     })
 }
 
+/// Node SetIo of `spa_io_position` at `offset` in `mem_id`.
+pub fn set_position_io(mem_id: u32, offset: u32) -> Vec<u8> {
+    message(NODE_ID, client_node_event::SET_IO, 0, |builder| {
+        builder.id(shared_pipewire::abi::io_type::POSITION);
+        int(builder, mem_id);
+        int(builder, offset);
+        int(builder, shared_pipewire::abi::position::SIZE as u32);
+    })
+}
+
 pub fn command(command_id: u32) -> Vec<u8> {
     message(NODE_ID, client_node_event::COMMAND, 0, |builder| {
         protocol_support::command(builder, command_id);

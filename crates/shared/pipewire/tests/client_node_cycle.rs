@@ -30,6 +30,9 @@ fn running() -> Harness {
     own.store_u32(activation::STATUS, activation::STATUS_FINISHED)
         .unwrap();
     own.store_u32(CLOCK + clock::ID, OWN_ID).unwrap();
+    harness
+        .feed(&bound_props(NODE_ID, OWN_ID, &[("object.serial", "99")]))
+        .unwrap();
 
     let mut graph = activation_block(GRAPH_SIZE, 1);
     graph
@@ -99,6 +102,55 @@ fn cycle_requires_start_and_negotiated_buffer() {
     let mut harness = running();
     let result = harness.node.driver_cycle(&mut harness.memory, 1, Some(4));
     assert_eq!(result, Err(Error::State("buffer id not negotiated")));
+}
+
+#[test]
+fn drives_only_when_position_clock_id_is_own_node_id() {
+    let mut harness = running();
+    assert_eq!(harness.node.is_driving(&mut harness.memory), Ok(true));
+
+    // Another driver's position IO: follower, no driver cycle.
+    let graph = harness.memory.block(GRAPH_MEM);
+    let other_position = SECOND_IO + 64;
+    graph
+        .store_u32(other_position + position::CLOCK + clock::ID, 77)
+        .unwrap();
+    harness
+        .feed(&set_position_io(GRAPH_MEM, other_position as u32))
+        .unwrap();
+
+    assert_eq!(harness.node.is_driving(&mut harness.memory), Ok(false));
+    assert_eq!(
+        harness.node.driver_cycle(&mut harness.memory, 1, None),
+        Err(Error::State("node is not driving"))
+    );
+
+    let graph = harness.memory.block(GRAPH_MEM);
+    assert_eq!(
+        graph.load_u32(activation::STATUS),
+        Ok(activation::STATUS_FINISHED),
+        "peer untouched"
+    );
+
+    // Back on our own clock.
+    let graph = harness.memory.block(GRAPH_MEM);
+    graph
+        .store_u32(other_position + position::CLOCK + clock::ID, OWN_ID)
+        .unwrap();
+    assert_eq!(harness.node.is_driving(&mut harness.memory), Ok(true));
+}
+
+#[test]
+fn not_driving_before_bound_props() {
+    let mut harness = Harness::transported(&config());
+    let own = harness.memory.block(OWN_MEM);
+    own.store_u32(CLOCK + clock::ID, OWN_ID).unwrap();
+
+    assert_eq!(harness.node.is_driving(&mut harness.memory), Ok(false));
+
+    let props = [("object.serial", "99")];
+    harness.feed(&bound_props(NODE_ID, OWN_ID, &props)).unwrap();
+    assert_eq!(harness.node.is_driving(&mut harness.memory), Ok(true));
 }
 
 #[test]
