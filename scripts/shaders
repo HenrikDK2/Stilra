@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Rebuild with --write. Lint compares against the same pinned compiler output.
+set -euo pipefail
+cd crates/wm/sys/shaders
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+for source in *.vert *.frag; do
+    binary=$source.spv
+    glslangValidator --quiet --target-env vulkan1.0 -V "$source" -o "$tmp/$binary"
+    spirv-val --target-env vulkan1.0 "$tmp/$binary"
+    if [[ ${1:-} == --write ]]; then
+        cp "$tmp/$binary" "$binary"
+    else
+        cmp "$tmp/$binary" "$binary"
+    fi
+done

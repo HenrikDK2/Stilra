@@ -22,7 +22,7 @@
       devShells.${system}.default = pkgs.mkShell {
         inherit buildInputs;
         packages = with pkgs; [
-          rust pkg-config mold foot just hyperfine perf strace bpftrace heaptrack
+          rust pkg-config mold foot just hyperfine perf strace bpftrace heaptrack glslang spirv-tools
           wayland-utils wlr-randr grim wtype weston cage cargo-bloat cargo-nextest python3
         ];
         LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath libraries + ":/run/opengl-driver/lib";
