@@ -2,7 +2,7 @@
 
 Separate items, methods, and logical phases inside functions with blank lines.
 Inside bodies, put a blank line before a block statement (`if`, `for`, `while`, `loop`, `match`, `let ... = match`), after its closing brace, and before a function's tail expression or final `return` when two or more statements precede it. First line of a block excepted; comments above a statement move with it. Python bodies follow the same rule for compound statements.
-`scripts/check-quality.py --fix` inserts these blank lines (`packed-items`, `body-spacing`); run it before commit.
+`scripts/check-quality.py --fix <files>` inserts these blank lines (`packed-items`, `body-spacing`) in the named files; run it on your changed files before commit (`git diff --name-only main -- '*.rs' '*.py'`). Without paths it fixes the whole repo: lead only.
 Write one statement per line, including the body of a Python conditional or loop.
 Give parameters, fields, types, and bindings used over more than five lines descriptive names.
 Reserve one-letter names for short closures, indices, and conventional coordinates or dimensions.

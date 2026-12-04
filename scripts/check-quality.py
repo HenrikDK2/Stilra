@@ -200,7 +200,16 @@ def main():
     modes.add_argument("--baseline", action="store_true", help="record all current counts")
     modes.add_argument("--update", action="store_true", help="lower existing limits")
     modes.add_argument("--fix", action="store_true", help="insert missing blank lines")
+    parser.add_argument("paths", nargs="*", help="with --fix: only fix these files")
     args = parser.parse_args()
+
+    # Fixing named files only, so agents never touch modules they do not own.
+    if args.fix and args.paths:
+        for name in args.paths:
+            inspect(Path(name), True)
+
+        return 0
+
     counts = Counter()
     locations = defaultdict(list)
     paths = list(source_files())
