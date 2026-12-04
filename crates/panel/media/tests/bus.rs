@@ -1,9 +1,7 @@
 use panel_media::{Change, Media, Transport};
+use shared_dbus::testing::TestBus;
 use shared_dbus::{Connection, Kind, Message, Type, Value};
-use std::io::{BufRead, BufReader};
 use std::os::fd::{AsFd, AsRawFd};
-use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 use wm_sys::event::{Poll, Timer};
 
@@ -12,42 +10,6 @@ const NOTIFY_PATH: &str = "/org/freedesktop/Notifications";
 const PLAYER: &str = "org.mpris.MediaPlayer2.flow";
 const PLAYER_IF: &str = "org.mpris.MediaPlayer2.Player";
 const PLAYER_PATH: &str = "/org/mpris/MediaPlayer2";
-
-struct Daemon(Child, PathBuf);
-impl Drop for Daemon {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-        let _ = std::fs::remove_dir_all(&self.1);
-    }
-}
-
-fn start() -> (Daemon, String) {
-    let dir = std::env::temp_dir().join(format!("panel-media-bus-{}", std::process::id()));
-    std::fs::create_dir(&dir).unwrap();
-    let address = format!("unix:path={}", dir.join("bus").display());
-    let config = std::env::var("DBUS_TEST_SESSION_CONFIG")
-        .map(|p| format!("--config-file={p}"))
-        .unwrap_or("--session".into());
-    let child = Command::new("dbus-daemon")
-        .args([
-            &config,
-            "--nofork",
-            "--print-address=1",
-            &format!("--address={address}"),
-        ])
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let mut daemon = Daemon(child, dir);
-    let mut ready = String::new();
-    BufReader::new(daemon.0.stdout.take().unwrap())
-        .read_line(&mut ready)
-        .unwrap();
-    assert!(ready.starts_with(&address));
-
-    (daemon, address)
-}
 
 struct Flow {
     media: Media,
@@ -145,8 +107,8 @@ fn s(value: &str) -> Value {
 
 #[test]
 fn notification_and_player_session() {
-    let (_daemon, address) = start();
-    let mut flow = Flow::new(&address);
+    let bus = TestBus::start().expect("private dbus-daemon");
+    let mut flow = Flow::new(bus.address());
     flow.until(|f| f.media.notifications().available());
     assert_eq!(flow.call("GetServerInformation", vec![]).len(), 4);
     let capabilities = flow.call("GetCapabilities", vec![]);

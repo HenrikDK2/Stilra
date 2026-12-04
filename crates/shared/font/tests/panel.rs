@@ -1,4 +1,5 @@
 use shared_font::{Face, Font, FontIndex, GlyphCache, Layout};
+use shared_test::Sandbox;
 use std::path::PathBuf;
 
 const FIXTURE: &[u8] = include_bytes!("fixtures/NotoSans.ttf");
@@ -43,7 +44,8 @@ fn panel_text() {
 #[test]
 fn discovery_from_names_and_paths() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
-    let cache = std::env::temp_dir().join(format!("wm-font-index-{}", std::process::id()));
+    let sandbox = Sandbox::new("wm-font-index");
+    let cache = sandbox.join("index");
 
     for _ in 0..2 {
         let index = FontIndex::scan(std::slice::from_ref(&root), Some(&cache));
@@ -55,7 +57,7 @@ fn discovery_from_names_and_paths() {
         );
     }
 
-    std::fs::remove_file(cache).unwrap();
+    assert!(cache.is_file(), "scan wrote the index cache");
 }
 
 #[test]

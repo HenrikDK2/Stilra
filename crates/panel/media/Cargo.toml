@@ -10,3 +10,7 @@ wm-sys = { path = "../../wm/sys" }
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+shared-dbus = { path = "../../shared/dbus", features = ["test-support"] }
+shared-test = { path = "../../shared/test" }

@@ -4,36 +4,15 @@ pub(crate) use driver::Driver;
 use std::os::linux::net::SocketAddrExt;
 use std::{
     env, fs,
-    io::{self, BufRead, BufReader},
-    os::unix::{
-        fs::DirBuilderExt,
-        net::{SocketAddr, UnixListener, UnixStream},
-    },
+    io::{self},
+    os::unix::net::{SocketAddr, UnixListener, UnixStream},
     path::{Path, PathBuf},
-    process::{Child, Command, Stdio},
+    process::Command,
     time::Instant,
 };
 
+use shared_test::{KillOnDrop, Sandbox};
 use wm_x11::Event;
-
-/// Kills and reaps the child process on drop.
-struct Process(Child);
-
-impl Drop for Process {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
-}
-
-/// Removes the directory tree on drop.
-struct Dir(PathBuf);
-
-impl Drop for Dir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
 
 /// A running private X server: its socket and the cookie, if authenticated.
 pub(crate) struct Server {
@@ -107,10 +86,8 @@ fn run_in_namespace(name: &str) -> io::Result<()> {
         return Ok(());
     }
 
-    let dir = env::temp_dir().join(format!("wm-x11-{name}-{}", std::process::id()));
-    fs::DirBuilder::new().mode(0o700).create(&dir)?;
-    let dir = Dir(dir);
-    fs::create_dir(dir.0.join(".X11-unix"))?;
+    let dir = Sandbox::new(&format!("wm-x11-{name}"));
+    dir.create_dir(".X11-unix");
 
     let started = Instant::now();
     let result = Command::new("timeout")
@@ -129,7 +106,7 @@ fn run_in_namespace(name: &str) -> io::Result<()> {
             NAMESPACE_SCRIPT,
             "flow",
         ])
-        .arg(&dir.0)
+        .arg(dir.path())
         .arg(env::current_exe()?)
         .arg(name)
         .env(CHILD_MARKER, "/tmp")
@@ -168,7 +145,7 @@ fn write_authority(path: &Path, cookie: &[u8; COOKIE_LEN]) -> io::Result<()> {
 }
 
 /// Starts Xvfb and returns it with the display number it chose.
-fn start_xvfb(authority_path: &Path, authenticated: bool) -> io::Result<(Process, u16)> {
+fn start_xvfb(authority_path: &Path, authenticated: bool) -> io::Result<(KillOnDrop, u16)> {
     let mut command = Command::new("Xvfb");
 
     if authenticated {
@@ -177,24 +154,17 @@ fn start_xvfb(authority_path: &Path, authenticated: bool) -> io::Result<(Process
         command.arg("-ac");
     }
 
-    let mut server = Process(
-        command
-            .args([
-                "-nopn",
-                "-displayfd",
-                "1",
-                "-nolisten",
-                "tcp",
-                "-screen",
-                "0",
-                "640x480x24",
-            ])
-            .stdout(Stdio::piped())
-            .spawn()?,
-    );
-
-    let mut line = String::new();
-    BufReader::new(server.0.stdout.take().unwrap()).read_line(&mut line)?;
+    command.args([
+        "-nopn",
+        "-displayfd",
+        "1",
+        "-nolisten",
+        "tcp",
+        "-screen",
+        "0",
+        "640x480x24",
+    ]);
+    let (server, line) = KillOnDrop::spawn_ready(&mut command)?;
     let display_number: u16 = line.trim().parse().map_err(io::Error::other)?;
     assert_ne!(display_number, 0);
 

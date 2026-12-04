@@ -1,9 +1,8 @@
-#[path = "../../../shared/dbus/tests/support/mod.rs"]
-mod bus;
 #[path = "services/fake.rs"]
 mod fake;
 use panel_system::{System, brightness::Brightness};
 use shared_dbus::Connection;
+use shared_dbus::testing::TestBus;
 use std::{
     fs,
     os::fd::{AsFd, AsRawFd},
@@ -16,7 +15,7 @@ use wm_sys::event::{Poll, Timer};
 struct Flow {
     poll: Poll,
     timer: Timer,
-    bus: bus::Bus,
+    bus: TestBus,
     peers: [Option<Connection>; 4],
     system: System,
     backlight: PathBuf,
@@ -26,9 +25,8 @@ struct Flow {
 
 impl Flow {
     fn start() -> Self {
-        let bus = bus::Bus::start().expect("private dbus-daemon");
-        let root =
-            PathBuf::from(bus.address.strip_prefix("unix:path=").unwrap()).with_file_name("lights");
+        let bus = TestBus::start().expect("private dbus-daemon");
+        let root = bus.sandbox().join("lights");
         let device = root.join("panel");
         fs::create_dir_all(&device).unwrap();
         fs::write(device.join("max_brightness"), "8").unwrap();
@@ -39,7 +37,7 @@ impl Flow {
         timer.set(3_000_000_000).unwrap();
         poll.watch(timer.as_fd(), 9).unwrap();
         let system =
-            System::with_bus(Some(Connection::connect(&bus.address).unwrap()), &root).unwrap();
+            System::with_bus(Some(Connection::connect(bus.address()).unwrap()), &root).unwrap();
         poll.watch(system.fds().next().unwrap().fd, 4).unwrap();
         let mut flow = Self {
             poll,
@@ -60,7 +58,7 @@ impl Flow {
     }
 
     fn appear(&mut self, i: usize) {
-        let mut peer = bus::Peer::new(&self.bus.address);
+        let mut peer = self.bus.peer();
         let serial = peer.bus.request_name(fake::NAMES[i], 0).unwrap();
         peer.reply(serial);
         self.poll.watch(peer.bus.as_fd(), i as u64).unwrap();

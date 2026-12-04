@@ -49,6 +49,8 @@ crates/<component>/<part>/   package `<component>-<part>`; main binary is `<comp
     os/              lib `shared-os`: XDG base dirs, atomic file write (`AtomicWrite`), random bytes/hex; std only
     font/            lib `shared-font`: TrueType/OpenType parsing, variable weights, glyph cache, line layout
     dbus/            lib `shared-dbus`: in-house D-Bus wire client and object server
+      src/testing.rs feature `test-support`: TestBus (private dbus-daemon), ScriptedPeer
+    test/            lib `shared-test` (dev-dependency only): Sandbox (temp dir + XDG env), KillOnDrop, Watchdog, fd waits
     config/          lib `shared-config` (planned): reader for the `## Config` syntax and `theme` tokens; wm-core keeps its own parser
     pipewire/        lib `shared-pipewire`: pure PipeWire native protocol codec and client-node state machine; no fds, no syscalls
       src/node/      client-node v6 video-source state machine and driver cycle
@@ -79,6 +81,7 @@ Every file under `docs/` must stay linked from here or `AGENTS.md`; `just lint` 
 - `wm-portal` -> `wm-sys`, `shared-dbus`; planned: `shared-pipewire`, `shared-raster`, `shared-font`. `shared-pipewire` depends on nothing and forbids unsafe.
 - `files` -> `files-core`, `files-ops`, `shared-config`, `shared-keymap`, `shared-raster`, `shared-font`, `shared-image`, `shared-dbus`, `wm-sys`; `files-ops` -> `files-core`, `shared-image`, `wm-sys`; `files-core` depends on nothing. Archives through the external `bsdtar` program. `panel` -> `shared-config` once it exists.
 - `shared-os` depends on nothing. Users: `wm-calibrate`, `wallpaper`, `panel-media`, `shared-font`, `wm-x11` (dev).
+- `shared-test` -> `wm-sys`; dev-dependency of tests, plus optional dependency of `shared-dbus` behind `test-support`.
 - `shared-keymap` depends on nothing; tests compare against libxkbcommon output checked in as fixtures.
 - Tools and components talk to `wm` over protocols, never by linking it.
 

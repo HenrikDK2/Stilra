@@ -3,5 +3,15 @@ name = "shared-dbus"
 version.workspace = true
 edition.workspace = true
 
+[features]
+# Private dbus-daemon and scripted peers for tests. Enable from dev-dependencies.
+test-support = ["dep:shared-test"]
+
+[dependencies]
+shared-test = { path = "../test", optional = true }
+
+[dev-dependencies]
+shared-dbus = { path = ".", features = ["test-support"] }
+
 [lints]
 workspace = true
