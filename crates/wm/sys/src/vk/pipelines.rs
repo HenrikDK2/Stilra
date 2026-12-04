@@ -18,7 +18,7 @@ pub(super) const VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER: u32 = 1;
 /// `VK_IMAGE_VIEW_TYPE_2D` from vulkan_core.h.
 pub(super) const VK_IMAGE_VIEW_TYPE_2D: u32 = 1;
 
-/// `VkShaderStageFlagBits` from vulkan_core.h.
+// `VkShaderStageFlagBits` from vulkan_core.h.
 const VK_SHADER_STAGE_VERTEX_BIT: u32 = 0x1;
 pub(super) const VK_SHADER_STAGE_FRAGMENT_BIT: u32 = 0x10;
 
@@ -28,14 +28,14 @@ pub(super) const VK_PIPELINE_BIND_POINT_GRAPHICS: u32 = 0;
 /// `VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP` from vulkan_core.h.
 const VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP: u32 = 4;
 
-/// `VkBlendFactor` values from vulkan_core.h.
+// `VkBlendFactor` values from vulkan_core.h.
 const VK_BLEND_FACTOR_ONE: u32 = 1;
 const VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA: u32 = 7;
 
 /// `VkColorComponentFlagBits` R | G | B | A from vulkan_core.h.
 const VK_COLOR_COMPONENT_RGBA: u32 = 0xF;
 
-/// `VkDynamicState` values from vulkan_core.h.
+// `VkDynamicState` values from vulkan_core.h.
 const VK_DYNAMIC_STATE_VIEWPORT: u32 = 0;
 const VK_DYNAMIC_STATE_SCISSOR: u32 = 1;
 
@@ -213,12 +213,12 @@ impl QuadPipelines {
 
     fn create_pipelines(&mut self, vertex: Handle) -> Result<()> {
         let fragment_shaders = [shaders::FILL, shaders::BLIT, shaders::ROUNDED];
-        for (i, code) in fragment_shaders.into_iter().enumerate() {
+        for (index, code) in fragment_shaders.into_iter().enumerate() {
             let fragment = self.module(code)?;
             let result = self.pipeline(vertex, fragment);
             // SAFETY: module creation succeeded; pipeline creation has returned.
             unsafe { (self.functions.destroy_shader)(self.device.device, fragment, null()) };
-            self.pipelines[i] = result?;
+            self.pipelines[index] = result?;
         }
         Ok(())
     }
