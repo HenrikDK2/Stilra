@@ -353,6 +353,8 @@ def signals():
 
 def pace():
     with session("--refresh", "1000") as s:
+        info = sp.check_output(["wayland-info"], env=s.env, text=True)
+        assert re.search(r"refresh: 1000(?:\.0+)? Hz", info), info
         load = s.process([BIN/"wm-bench", "surface", "progress"], stdout=sp.PIPE)
         line(load.stdout,b"512 frames")
         s.finish()

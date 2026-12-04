@@ -172,6 +172,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(p) = &plan {
         size = (p.mode.hdisplay.into(), p.mode.vdisplay.into())
     }
+    handlers::output::register(
+        &handle,
+        match &plan {
+            Some(plan) => plan.refresh_mhz(),
+            None if backend == "headless" => (refresh * 1000) as i32,
+            None => 60_000,
+        },
+    );
     let mut s = State::new(
         size.0,
         size.1,

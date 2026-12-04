@@ -66,6 +66,9 @@ fn select(
         .ok_or_else(|| "no modes".into())
 }
 impl Plan {
+    pub fn refresh_mhz(&self) -> i32 {
+        (hz(&self.mode) * 1000.).round() as i32
+    }
     pub fn discover(opts: &Options) -> Result<Self> {
         let policy = opts.vrr.as_deref().unwrap_or("fullscreen");
         if !matches!(policy, "fullscreen" | "always" | "off") {
