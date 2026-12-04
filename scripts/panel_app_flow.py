@@ -142,6 +142,20 @@ def panel_arrangement():
             pixels = current.pixels()
             offset = 3 * (320 * 120 + 220)
             assert pixels[offset : offset + 3] != bytes([57] * 3)
+            current.send("Super+s")
+            line(current.wm.stderr, rb"wl_surface.*damage\(80, 0, 232,")
+            line(current.wm.stderr, rb"wl_buffer.*release")
+            status = current.pixels()
+            assert pixels != status
+            current.send("Tab", "Right")
+            line(current.wm.stderr, rb"wl_surface.*damage\(94,")
+            line(current.wm.stderr, rb"wl_buffer.*release")
+            detail = current.pixels()
+            assert detail != status
+            current.send("Escape")
+            line(current.wm.stderr, rb"wl_surface.*damage\(94,")
+            line(current.wm.stderr, rb"wl_buffer.*release")
+            assert current.pixels() != detail
             current.send("Escape")
             line(current.wm.stderr, rb"wl_surface.*damage\(0, 0, 72,")
             line(current.wm.stderr, rb"wl_buffer.*release")

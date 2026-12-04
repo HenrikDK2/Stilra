@@ -6,6 +6,7 @@ mod config;
 mod damage;
 mod desktop;
 mod dock;
+mod drawer;
 mod input;
 mod paint;
 mod popup;
@@ -87,6 +88,8 @@ impl State {
             if let Some(rail) = &mut screen.rail {
                 rail.update_status(indicators, title, |index| screen.dirty[index] = true);
             }
+
+            screen.update_controls(services, &indicators);
         }
     }
 }
@@ -128,6 +131,12 @@ fn run() -> Result<()> {
         queue.dispatch_pending(&mut state)?;
 
         for (&id, screen) in &mut state.screens {
+            for command in screen.commands.drain(..) {
+                if let Err(error) = content.services.command(&poll, command) {
+                    eprintln!("panel control: {error}");
+                }
+            }
+
             if screen.surface.is_none() {
                 screen.create(id, &compositor, &shell, &handle)
             }

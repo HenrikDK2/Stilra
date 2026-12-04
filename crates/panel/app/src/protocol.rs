@@ -76,6 +76,16 @@ impl Dispatch<wl_output::WlOutput, u32> for State {
             return;
         };
 
+        if let wl_output::Event::Mode {
+            flags: wayland_client::WEnum::Value(flags),
+            width,
+            ..
+        } = event
+            && flags.contains(wl_output::Mode::Current)
+        {
+            screen.output_width = width;
+        }
+
         if let wl_output::Event::Scale { factor } = event
             && factor > 0
             && screen.scale != factor

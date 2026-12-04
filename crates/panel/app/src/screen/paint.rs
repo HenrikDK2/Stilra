@@ -1,6 +1,36 @@
 use super::*;
 
 impl Screen {
+    fn available_slot(
+        &mut self,
+        width: usize,
+        height: usize,
+        id: u32,
+        shm: &WlShm,
+        queue: &QueueHandle<State>,
+    ) -> Result<Option<usize>> {
+        if let Some(index) = self.slots.iter().position(|slot| !slot.busy) {
+            return Ok(Some(index));
+        }
+
+        if self.slots.len() >= 2 {
+            return Ok(None);
+        }
+
+        self.slots.push(Slot::new(width, height, id, shm, queue)?);
+        Ok(Some(self.slots.len() - 1))
+    }
+
+    fn prepare_rail(&mut self, content: &Content, desktop: &crate::desktop::Desktop, len: usize) {
+        if self.rail.is_none() {
+            let rail = content.rail(self.logical.1 as i32, desktop);
+            self.dirty = vec![false; rail.widgets.len() + 4 + crate::drawer::CONTROLS.len()];
+            self.dirty[0] = true;
+            self.rail = Some(rail);
+            self.pixels.resize(len, 0);
+        }
+    }
+
     pub fn paint(
         &mut self,
         id: u32,
@@ -22,29 +52,23 @@ impl Screen {
             .checked_mul(height)
             .filter(|n| *n <= i32::MAX as usize / 4)
             .ok_or("panel too large")?;
-        if self.rail.is_none() {
-            let rail = content.rail(h as i32, desktop);
-            self.dirty = vec![false; rail.widgets.len() + 2];
-            self.dirty[0] = true;
-            self.rail = Some(rail);
-            self.pixels.resize(len, 0);
-        }
+        self.prepare_rail(content, desktop, len);
 
         if !self.dirty.iter().any(|d| *d) {
             return Ok(());
         }
 
-        let i = if let Some(i) = self.slots.iter().position(|slot| !slot.busy) {
-            i
-        } else if self.slots.len() < 2 {
-            self.slots.push(Slot::new(width, height, id, shm, queue)?);
-            self.slots.len() - 1
-        } else {
+        let Some(i) = self.available_slot(width, height, id, shm, queue)? else {
             return Ok(());
         };
+
         let start = content.measure.then(std::time::Instant::now);
         let rail = self.rail.as_ref().unwrap();
-        let bounds = |index| damage::bounds(index, rail, w as i32, h as i32);
+        let inline = self.inline_detail();
+        let drawer = self
+            .drawer
+            .map(|origin| crate::drawer::Layout::new(h as i32, origin));
+        let bounds = |index| damage::bounds(index, rail, w as i32, h as i32, drawer);
 
         let rows = |rect| damage::rows(rect, scale, width);
 
@@ -69,22 +93,30 @@ impl Screen {
                 rect,
                 &mut self.shapes,
             );
-            painter.rail(rail, content);
+            painter.rail(rail, content, self.drawer);
 
-            if let Some(origin) = self.drawer {
-                painter.calendar(content, origin);
+            if let (Some(origin), Some(layout)) = (self.drawer, drawer) {
+                painter.drawer(
+                    content,
+                    origin,
+                    layout,
+                    self.drawer_hover,
+                    self.drawer_focus,
+                );
+
+                if inline
+                    && rect.intersects(layout.calendar)
+                    && let Some(detail) = self.detail
+                {
+                    painter.inline_detail(layout.calendar, detail, content);
+                }
             }
 
             surface.damage(rect.x, rect.y, rect.w, rect.h);
 
             // Each buffer accumulates changes while the compositor owns it.
             for slot in &mut self.slots {
-                if slot.stale.is_empty() {
-                    slot.stale = vec![false; self.dirty.len()];
-                    slot.stale[0] = true
-                }
-
-                slot.stale[index] = true
+                slot.record_damage(index, self.dirty.len());
             }
 
             if index == 0 {

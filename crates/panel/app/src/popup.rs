@@ -147,6 +147,11 @@ impl Screen {
         compositor: &WlCompositor,
         queue: &QueueHandle<State>,
     ) {
+        if self.inline_detail() {
+            self.popup.take();
+            return;
+        }
+
         if self.popup.as_ref().map(|popup| popup.detail) == self.detail {
             return;
         }
@@ -180,7 +185,18 @@ impl Screen {
 
         let position = shell.create_positioner(queue, ());
         position.set_size(304, height);
-        position.set_anchor_rect(0, widget.rect.y, 72, widget.rect.h);
+
+        let anchor = if let (Some(origin), Detail::Status(control)) = (self.drawer, detail) {
+            let layout = crate::drawer::Layout::new(self.logical.1 as i32, origin);
+            let index = crate::drawer::CONTROLS
+                .iter()
+                .position(|item| *item == control)
+                .unwrap();
+            Rect::new(0, layout.controls[index].y, 412, layout.controls[index].h)
+        } else {
+            Rect::new(0, widget.rect.y, 72, widget.rect.h)
+        };
+        position.set_anchor_rect(anchor.x, anchor.y, anchor.w, anchor.h);
         position.set_anchor(xdg_positioner::Anchor::Right);
         position.set_gravity(xdg_positioner::Gravity::Right);
         position.set_offset(10, 0);

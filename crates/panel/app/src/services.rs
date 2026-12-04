@@ -24,6 +24,43 @@ pub struct Services {
 }
 
 impl Services {
+    pub fn command(&mut self, poll: &Poll, command: crate::drawer::Command) -> io::Result<()> {
+        use crate::{drawer::Command, popup::Control};
+        use panel_media::{AudioCommand, Transport};
+
+        match command {
+            Command::Activate(Control::Wifi) => self.system.toggle_wifi()?,
+            Command::Activate(Control::Bluetooth) => self.system.toggle_bluetooth()?,
+            Command::Activate(Control::Media) => self.media.transport(Transport::PlayPause)?,
+            Command::Activate(Control::Notifications) => {
+                if let Some(id) = self
+                    .media
+                    .notifications()
+                    .history()
+                    .iter()
+                    .find(|entry| entry.open)
+                    .map(|entry| entry.id)
+                {
+                    self.media.dismiss(id)?;
+                }
+            }
+            Command::Activate(Control::Volume) => {
+                if let Some(sink) = self.media.audio().default_sink() {
+                    self.media.audio_command(AudioCommand::Mute(!sink.muted))?;
+                }
+            }
+            Command::Level(Control::Volume, level) => self
+                .media
+                .audio_command(AudioCommand::Volume(u32::from(level) * 65536 / 100))?,
+            Command::Level(Control::Brightness, level) => self.system.set_brightness(level)?,
+            _ => {}
+        }
+
+        self.watch_system(poll)?;
+
+        self.watch_media(poll)
+    }
+
     pub fn new(poll: &Poll) -> io::Result<Self> {
         let services = Self {
             system: System::new().or_else(|_| {

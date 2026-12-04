@@ -61,6 +61,13 @@ impl State {
 
     fn hover(&mut self, position: Option<(f64, f64)>) {
         if let Some(screen) = self.pointer_output.and_then(|id| self.screens.get_mut(&id)) {
+            screen.drawer_click = position.and_then(|(x, y)| {
+                let layout = crate::drawer::Layout::new(screen.logical.1 as i32, screen.drawer?);
+                let index = layout.hit(x as i32, y as i32)?;
+                let rect = layout.controls[index];
+                Some((index, (x as i32 - rect.x) * 100 / rect.w))
+            });
+            screen.drawer_interaction(false, screen.drawer_click.map(|(index, _)| index));
             let index = position.and_then(|(x, y)| {
                 screen
                     .rail
@@ -214,11 +221,37 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
                 let Some(rail) = &screen.rail else { return };
 
                 if key == KEY_ESCAPE && screen.detail.take().is_some() {
+                    if screen.drawer.is_some() {
+                        screen.dirty[rail.widgets.len() + 3] = true;
+                    }
+
                     return;
                 }
 
                 if key == KEY_ESCAPE && screen.drawer.is_some() {
                     screen.set_drawer(None);
+                    return;
+                }
+
+                if screen.drawer.is_some() {
+                    let index = screen.drawer_focus.unwrap_or(0);
+
+                    let next = match key {
+                        KEY_UP | KEY_LEFT => index.saturating_sub(1),
+                        KEY_RIGHT => {
+                            screen.drawer_detail(index);
+                            return;
+                        }
+                        KEY_DOWN | KEY_TAB if screen.drawer_focus.is_none() => 0,
+                        KEY_DOWN | KEY_TAB => (index + 1) % crate::drawer::CONTROLS.len(),
+                        28 | 57 => {
+                            screen.activate_control(index, None);
+                            return;
+                        }
+                        _ => return,
+                    };
+
+                    screen.drawer_interaction(true, Some(next));
                     return;
                 }
 
@@ -265,6 +298,12 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
 fn activate_drawer(screen: &mut crate::Screen, keyboard: bool) {
     use crate::widgets::Kind;
     use panel_protocol::panel::wm_panel_v1::Origin;
+
+    if !keyboard && let Some((index, percent)) = screen.drawer_click {
+        screen.activate_control(index, Some(percent));
+        return;
+    }
+
     let Some(rail) = &screen.rail else { return };
     let index = if keyboard { rail.focus } else { rail.hover };
     let Some(index) = index else { return };

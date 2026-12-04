@@ -1,4 +1,5 @@
-pub(crate) mod drawer;
+mod detail;
+mod drawer;
 use crate::{
     Content,
     providers::Workspace,
@@ -188,7 +189,13 @@ impl<'a> Painter<'a> {
         }
     }
 
-    pub fn rail(&mut self, rail: &Rail, content: &mut Content) {
+    pub fn rail(
+        &mut self,
+        rail: &Rail,
+        content: &mut Content,
+        origin: Option<panel_protocol::panel::wm_panel_v1::Origin>,
+    ) {
+        use panel_protocol::panel::wm_panel_v1::Origin;
         let theme = &content.config.theme;
         let glass = Rect::new(0, 0, 72, self.height);
         self.shapes
@@ -198,14 +205,28 @@ impl<'a> Painter<'a> {
         self.round(glass, 20, theme.border, 1);
         self.round(Rect::new(20, 1, 32, 1), 0, theme.highlight, 0);
         self.round(rail.separator, 0, theme.separator, 0);
-        self.round(rail.status, 16, theme.card, 0);
+        self.round(
+            rail.status,
+            16,
+            if origin == Some(Origin::Status) {
+                theme.soft
+            } else {
+                theme.card
+            },
+            0,
+        );
 
         for (i, widget) in rail.widgets.iter().enumerate() {
             if matches!(widget.kind, Kind::Hidden) || !self.clip.intersects(widget.paint_bounds()) {
                 continue;
             }
 
-            let colors = widget.colors(theme);
+            let mut colors = widget.colors(theme);
+
+            if matches!(widget.kind, Kind::Clock) && origin == Some(Origin::Clock) {
+                colors.fill = theme.soft;
+            }
+
             let rect = widget.rect;
 
             let radius = match widget.kind {

@@ -23,6 +23,12 @@ use wayland_protocols_wlr::layer_shell::v1::client::{
 
 pub struct Screen {
     blur: Option<crate::blur::Effect>,
+    pub drawer_click: Option<(usize, i32)>,
+    pub commands: Vec<crate::drawer::Command>,
+    pub control_values: [crate::drawer::Value; 9],
+    pub output_width: i32,
+    pub drawer_hover: Option<usize>,
+    pub drawer_focus: Option<usize>,
     pub detail: Option<crate::popup::Detail>,
     pub popup: Option<crate::popup::Popup>,
     pub drawer: Option<panel_protocol::panel::wm_panel_v1::Origin>,
@@ -42,6 +48,12 @@ impl Screen {
     pub fn new(output: WlOutput) -> Self {
         Self {
             blur: None,
+            drawer_click: None,
+            commands: Vec::new(),
+            control_values: Default::default(),
+            output_width: 0,
+            drawer_hover: None,
+            drawer_focus: None,
             detail: None,
             popup: None,
             drawer: None,
@@ -120,6 +132,8 @@ impl Screen {
         let resize = self.drawer.is_some() != origin.is_some();
         self.detail = None;
         self.drawer = origin;
+        self.drawer_focus = None;
+        self.drawer_hover = None;
 
         if resize {
             if origin.is_none()
@@ -130,8 +144,15 @@ impl Screen {
             }
 
             self.resize(origin.is_some());
-        } else if let Some(calendar) = self.dirty.last_mut() {
-            *calendar = true;
+        } else if let Some(rail) = &self.rail {
+            self.dirty[rail.widgets.len() + 1] = true;
+            self.dirty[rail.widgets.len()] = true;
+
+            for (i, widget) in rail.widgets.iter().enumerate() {
+                if matches!(widget.kind, crate::widgets::Kind::Status(_)) {
+                    self.dirty[i + 1] = true;
+                }
+            }
         }
     }
 
@@ -206,8 +227,9 @@ impl Screen {
         if let Some(rail) = &self.rail {
             self.dirty[rail.widgets.len()] = true;
 
-            if self.drawer.is_some() && date_changed {
-                self.dirty[rail.widgets.len() + 1] = true;
+            if self.drawer.is_some() {
+                self.dirty[rail.widgets.len() + 2] = true;
+                self.dirty[rail.widgets.len() + 3] |= date_changed;
             }
         }
     }

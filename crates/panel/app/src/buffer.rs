@@ -24,6 +24,15 @@ impl Drop for Slot {
 }
 
 impl Slot {
+    pub fn record_damage(&mut self, index: usize, widgets: usize) {
+        if self.stale.is_empty() {
+            self.stale = vec![false; widgets];
+            self.stale[0] = true;
+        }
+
+        self.stale[index] = true;
+    }
+
     pub fn new(
         width: usize,
         height: usize,
