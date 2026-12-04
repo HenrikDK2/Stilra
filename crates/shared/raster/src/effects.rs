@@ -1,5 +1,12 @@
 use crate::{Canvas, Color, Mask, Rect};
 impl Mask {
+    /// Build a shadow for an outline in mask-local coordinates. Leave padding
+    /// for the blur, then offset the cached mask when compositing.
+    pub fn shadow(&mut self, outline: &crate::Path, sigma: f32) {
+        self.fill(outline, crate::FillRule::NonZero);
+        self.blur(sigma);
+    }
+
     /// Blur A8 coverage in place. Use transparent padding of at least three
     /// radii around the outline, then composite at the desired shadow offset.
     pub fn blur(&mut self, sigma: f32) {

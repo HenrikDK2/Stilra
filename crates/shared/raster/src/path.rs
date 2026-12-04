@@ -49,6 +49,11 @@ pub struct Mask {
     pub pixels: Vec<u8>,
 }
 impl Mask {
+    pub fn resize(&mut self, width: usize, height: usize) {
+        self.pixels.resize(width * height, 0);
+        self.width = width;
+        self.height = height;
+    }
     pub fn new(width: usize, height: usize) -> Self {
         Self {
             width,
