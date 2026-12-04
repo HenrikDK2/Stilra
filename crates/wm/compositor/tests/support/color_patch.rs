@@ -1,0 +1,143 @@
+use super::*;
+use std::{
+    io::{BufRead, Write},
+    os::fd::AsFd,
+};
+use wayland_client::{
+    EventQueue,
+    globals::GlobalList,
+    protocol::{wl_buffer, wl_callback, wl_shm, wl_shm_pool},
+};
+use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
+
+delegate_noop!(Probe: ignore wl_buffer::WlBuffer);
+delegate_noop!(Probe: ignore wl_shm::WlShm);
+delegate_noop!(Probe: ignore wl_shm_pool::WlShmPool);
+delegate_noop!(Probe: ignore xdg_toplevel::XdgToplevel);
+impl Dispatch<xdg_wm_base::XdgWmBase, ()> for Probe {
+    fn event(
+        _: &mut Self,
+        o: &xdg_wm_base::XdgWmBase,
+        e: xdg_wm_base::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let xdg_wm_base::Event::Ping { serial } = e {
+            o.pong(serial);
+        }
+    }
+}
+impl Dispatch<xdg_surface::XdgSurface, ()> for Probe {
+    fn event(
+        s: &mut Self,
+        o: &xdg_surface::XdgSurface,
+        e: xdg_surface::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let xdg_surface::Event::Configure { serial } = e {
+            o.ack_configure(serial);
+            s.configured = true;
+        }
+    }
+}
+impl Dispatch<wl_callback::WlCallback, ()> for Probe {
+    fn event(
+        s: &mut Self,
+        _: &wl_callback::WlCallback,
+        _: wl_callback::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        s.shown = true;
+    }
+}
+pub(super) fn run(
+    mode: &str,
+    g: GlobalList,
+    mut queue: EventQueue<Probe>,
+    manager: manager::WpColorManagerV1,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let q = &queue.handle();
+    let mut probe = Probe::default();
+    let comp = g.bind::<wl_compositor::WlCompositor, _, _>(q, 1..=4, ())?;
+    let shm = g.bind::<wl_shm::WlShm, _, _>(q, 1..=1, ())?;
+    let base = g.bind::<xdg_wm_base::XdgWmBase, _, _>(q, 1..=1, ())?;
+    let wl = comp.create_surface(q, ());
+    let xdg = base.get_xdg_surface(&wl, q, ());
+    let _top = xdg.get_toplevel(q, ());
+    let image = if mode == "color-patch-copy" {
+        manager
+            .get_surface_feedback(&wl, q, ())
+            .get_preferred(q, ())
+    } else {
+        let c = manager.create_parametric_creator(q, ());
+        c.set_tf_named(manager::TransferFunction::St2084Pq);
+        c.set_primaries_named(manager::Primaries::Bt2020);
+        c.create(q, ())
+    };
+    queue.roundtrip(&mut probe)?;
+    let managed = manager.get_surface(&wl, q, ());
+    managed.set_image_description(&image, manager::RenderIntent::Perceptual);
+    wl.commit();
+    while !probe.configured {
+        queue.blocking_dispatch(&mut probe)?;
+    }
+    let big = std::env::var_os("WM_BENCH_COMPOSE").is_some();
+    let (w, h) = if big { (5120, 1440) } else { (320, 240) };
+    let path = std::path::Path::new(&std::env::var("XDG_RUNTIME_DIR")?).join("hdr-shm");
+    let mut file = std::fs::OpenOptions::new()
+        .create_new(true)
+        .read(true)
+        .write(true)
+        .open(&path)?;
+    std::fs::remove_file(path)?;
+    let mut row = Vec::with_capacity(w as usize * 4);
+    for x in 0..w {
+        let code = if x < w / 2 { 594u32 } else { 769 };
+        let word = if mode == "color-patch-copy" && x >= w / 2 {
+            (x as u32 & 1023) << 20 | code << 10 | 57
+        } else {
+            code << 20 | code << 10 | code
+        };
+        let word = if mode == "color-patch-alpha" {
+            if (40..80).contains(&x) {
+                0
+            } else {
+                word | 3 << 30
+            }
+        } else {
+            word
+        };
+        row.extend_from_slice(&word.to_le_bytes());
+    }
+    for _ in 0..h {
+        file.write_all(&row)?;
+    }
+    let pool = shm.create_pool(file.as_fd(), w * h * 4, q, ());
+    let format = if mode == "color-patch-alpha" {
+        wl_shm::Format::Argb2101010
+    } else {
+        wl_shm::Format::Xrgb2101010
+    };
+    let buf = pool.create_buffer(0, w, h, w * 4, format, q, ());
+    let mut commands = std::io::stdin().lock().lines();
+    loop {
+        probe.shown = false;
+        wl.attach(Some(&buf), 0, 0);
+        wl.damage(0, 0, w, h);
+        wl.frame(q, ());
+        wl.commit();
+        while !probe.shown {
+            queue.blocking_dispatch(&mut probe)?;
+        }
+        eprintln!("patch shown");
+        if commands.next().transpose()?.is_none() {
+            break;
+        }
+    }
+    Ok(())
+}

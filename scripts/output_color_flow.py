@@ -43,3 +43,36 @@ def output_color():
             assert changes == [["hdr=on", "tf=pq", f"white={n}"] for n in (203, 100)]
             counts = [int(r[1]) for r in events if r[0] == "output-color-pixels"]
             assert counts[-2:] == [6, 320*240], counts
+
+
+def hdr_surfaces():
+    for hdr, mode in (("on", "copy"), ("on", "direct"), ("off", "alpha")):
+        peak = 600 if mode == "direct" else 1000
+        with session("--hdr", hdr, config=f"output {{\n peak = {peak}\n}}\n") as s:
+            client = s.process([HELPER, f"color-patch-{mode}"], stdin=sp.PIPE, stderr=sp.PIPE)
+            line(client.stderr, b"patch shown")
+            if mode == "copy":
+                data = dump_frame(s.fd, s.path / "frame").split(b"\n1023\n", 1)[1]
+                assert all(abs(n - 594) <= 1 for n in struct.unpack_from(">3H", data, (320*10+10)*6))
+                s.send("Super+f")
+                data = dump_frame(s.fd, s.path / "frame").split(b"\n1023\n", 1)[1]
+                row = b"".join(struct.pack(">3H", *( (594, 594, 594) if x < 160 else (x, 769, 57) )) for x in range(320))
+                assert data == row * 240
+            elif hdr == "on":
+                data = dump_frame(s.fd, s.path / "frame").split(b"\n1023\n", 1)[1]
+                white = struct.unpack_from(">3H", data, (320*10+10)*6)
+                highlight = struct.unpack_from(">3H", data, (320*10+220)*6)
+                assert all(0 < n <= 595 for n in white), white
+                assert all(595 < n < 712 for n in highlight), highlight
+                s.client(80, "fixed")
+                data = dump_frame(s.fd, s.path / "frame").split(b"\n1023\n", 1)[1]
+                assert struct.unpack_from(">H", data, (120*320+160)*6)[0] < 594
+            else:
+                data = dump_frame(s.fd, s.path / "frame").split(b"\n255\n", 1)[1]
+                at = (320*10+60)*3
+                assert data[at:at+3] == bytes((21, 24, 30))
+                white, highlight = (data[(320*10+x)*3] for x in (10, 220))
+                assert 0 < white < highlight <= 255, (white, highlight)
+            paths = [r[2] for r in s.finish() if r[0] == "hdr-surface"]
+            assert paths == (["path=direct", "path=copy"] if mode == "copy" else
+                             ["path=direct", "path=fallback"] if hdr == "on" else ["path=fallback"]), paths

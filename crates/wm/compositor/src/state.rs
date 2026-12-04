@@ -35,7 +35,7 @@ pub struct PixelStorage {
     region: std::ops::Range<usize>,
 }
 impl PixelStorage {
-    fn new(len: usize) -> Self {
+    pub(crate) fn new(len: usize) -> Self {
         let bytes = vec![0; len + 4095];
         let start = bytes.as_ptr().align_offset(4096);
         Self {
@@ -107,6 +107,8 @@ pub struct Surface {
     pub committed_callbacks: usize,
     pub damage: Damage,
     pub pixels: PixelStorage,
+    pub ten_bit: bool,
+    pub hdr: Option<Box<crate::render::hdr_surface::Image>>,
     pub solid_rows: Vec<Option<[u8; 4]>>,
     pub image_w: i32,
     pub image_h: i32,
@@ -145,6 +147,7 @@ pub struct State {
     pub host: crate::backend::nested::HostEvents,
     pub w: i32,
     pub h: i32,
+    pub hdr_active: bool,
     pub output_color: Option<Box<crate::render::output_color::OutputColor>>,
     pub frame: Vec<u8>,
     row_scratch: PixelStorage,
@@ -208,6 +211,7 @@ impl State {
             h,
             row_scratch: PixelStorage::new(w as usize * 4 * 16),
             output_color: None,
+            hdr_active: false,
             frame: vec![0; w as usize * h as usize * 4],
             dirty,
             child_queue: Vec::new(),

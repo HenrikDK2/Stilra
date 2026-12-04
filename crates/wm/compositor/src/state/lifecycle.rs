@@ -61,6 +61,8 @@ impl State {
             committed_callbacks: 0,
             damage: Damage::new(self.w, self.h),
             pixels: PixelStorage::default(),
+            ten_bit: false,
+            hdr: None,
             solid_rows: vec![],
             image_w: 0,
             image_h: 0,
@@ -85,6 +87,7 @@ impl State {
         surface.traced_map = false;
         surface.configured = None;
         surface.next_configure = None;
+        surface.hdr = None;
         surface.pixels = PixelStorage::default();
         surface.solid_rows = Vec::new();
         Some(surface)
@@ -123,6 +126,7 @@ impl State {
                 s.next_configure = None;
                 s.image_w = 0;
                 s.image_h = 0;
+                s.hdr = None;
                 s.pixels = PixelStorage::default();
                 s.solid_rows = Vec::new();
                 s.popup = None;

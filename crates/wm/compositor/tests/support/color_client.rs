@@ -11,6 +11,8 @@ use wayland_protocols::wp::color_management::v1::client::{
 };
 #[derive(Default)]
 struct Probe {
+    configured: bool,
+    shown: bool,
     info: Vec<info::Event>,
     ids: Vec<u32>,
 }
@@ -118,6 +120,9 @@ pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
     let q = &queue.handle();
     let mut probe = Probe::default();
     let manager = globals.bind::<manager::WpColorManagerV1, _, _>(q, 1..=1, ())?;
+    if mode.starts_with("color-patch-") {
+        return patch::run(mode, globals, queue, manager);
+    }
     let creator = manager.create_parametric_creator(q, ());
     if mode == "color-invalid" {
         creator.set_mastering_luminance(10000, 1);
@@ -146,8 +151,34 @@ pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
         while !matches!(probe.info.last(), Some(info::Event::Done)) {
             queue.blocking_dispatch(&mut probe)?;
         }
-        check_info(&probe.info);
+        if mode == "color-hdr-output" {
+            assert!(probe.info.iter().any(|e| matches!(
+                e,
+                info::Event::TfNamed {
+                    tf: WEnum::Value(manager::TransferFunction::St2084Pq)
+                }
+            )));
+            assert!(probe.info.iter().any(|e| matches!(
+                e,
+                info::Event::PrimariesNamed {
+                    primaries: WEnum::Value(manager::Primaries::Bt2020)
+                }
+            )));
+            assert!(probe.info.iter().any(|e| matches!(
+                e,
+                info::Event::Luminances {
+                    min_lum: 100,
+                    max_lum: 600,
+                    reference_lum: 150
+                }
+            )));
+        } else {
+            check_info(&probe.info);
+        }
         probe.info.clear();
+    }
+    if mode == "color-hdr-output" {
+        return Ok(());
     }
     creator.set_tf_named(manager::TransferFunction::St2084Pq);
     creator.set_primaries_named(manager::Primaries::Bt2020);
@@ -175,3 +206,6 @@ pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
     queue.roundtrip(&mut probe)?;
     Ok(())
 }
+
+#[path = "color_patch.rs"]
+mod patch;

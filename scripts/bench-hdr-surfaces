@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""Measure fullscreen 5120x1440 PQ patch composition in a private session."""
+import signal
+import statistics
+import subprocess as sp
+import sys
+
+sys.dont_write_bytecode = True
+from flow_session import HELPER, line, session
+
+
+def measure(path):
+    hdr = "off" if path == "fallback" else "on"
+    mode = "copy" if path == "copy" else "direct"
+    with session("--size", "5120x1440", "--hdr", hdr, env={"WM_BENCH_COMPOSE": "1"},
+                 config="output {\n peak = 600\n}\n") as s:
+        client = s.process([HELPER, f"color-patch-{mode}"], stdin=sp.PIPE, stderr=sp.PIPE)
+        line(client.stderr, b"patch shown")
+        s.send("Super+f")
+        for _ in range(36):
+            client.stdin.write(b"frame\n")
+            client.stdin.flush()
+            line(client.stderr, b"patch shown")
+        events = s.finish()
+    assert [r[2] for r in events if r[0] == "hdr-surface"][-1] == f"path={path}"
+    samples = [int(r[1])/1e6 for r in events if r[0] == "compose-ns"][-32:]
+    assert len(samples) == 32
+    print(f"| {path} | {statistics.median(samples):.3f} | {sorted(samples)[30]:.3f} |", flush=True)
+
+
+def timeout(*_):
+    raise TimeoutError("HDR surface benchmark stalled")
+
+
+signal.signal(signal.SIGALRM, timeout)
+print("| Path | Compose p50 ms | p95 ms |\n| --- | ---: | ---: |")
+for path in ("direct", "copy", "fallback"):
+    signal.alarm(90)
+    measure(path)
+    signal.alarm(0)

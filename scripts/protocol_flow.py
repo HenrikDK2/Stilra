@@ -186,3 +186,6 @@ def color_management():
             hdr = ["color", surface, "primaries=bt2020", "tf=pq", "max=10000"]
             sdr = ["color", surface, "primaries=srgb", "tf=gamma22", "max=203"]
             assert group == [hdr, sdr, hdr], group
+    with session("--hdr", "on", config="output {\n peak = 600\n min = 0.01\n reference-white = 150\n}\n") as s:
+        assert s.process([HELPER, "color-hdr-output"]).wait() == 0
+        s.finish()
