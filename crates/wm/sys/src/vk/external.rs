@@ -6,10 +6,19 @@ use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, IntoRawFd, OwnedFd};
 use std::ptr::{from_ref, null, null_mut};
 use std::rc::Rc;
 mod host;
+pub use host::HostBuffer;
 mod memory;
+#[cfg(any(test, feature = "flow-client"))]
+pub mod producer;
 mod record;
 #[cfg(test)]
 mod tests;
+
+/// Dimensions of a packed RGB image.
+pub struct ImageSize {
+    pub width: u32,
+    pub height: u32,
+}
 
 /// One modifier memory plane. Packed RGB planes must describe the same dma-buf.
 pub struct Plane<'a> {
@@ -27,13 +36,32 @@ pub struct Copy {
 }
 
 impl Copy {
+    /// Keep only the host destination for the next submission. Pending copies
+    /// retain all resources until their fence completes.
+    pub fn recycle(mut self) -> Option<HostBuffer> {
+        if !crate::dmabuf::sync_file_ready(self.completion()).ok()? {
+            return None;
+        }
+        Some(HostBuffer {
+            device: self.work.dev.clone(),
+            buffer: std::mem::replace(&mut self.work.buffer, null_mut()),
+            memory: std::mem::replace(&mut self.work.buffer_mem, null_mut()),
+            mapping: self.work.host.take(),
+            destroy: self.work.f.destroy_buffer,
+            free: self.work.f.free,
+            len: self.len,
+        })
+    }
+
     /// Watch for readability with event::Poll.
     pub fn completion(&self) -> BorrowedFd<'_> {
         self.completion.as_fd()
     }
+
     pub fn stride(&self) -> usize {
         self.stride
     }
+
     /// Returns None while pending. The device never writes the destination again.
     pub fn pixels(&self) -> Result<Option<&[u8]>> {
         let w = &self.work;
@@ -61,6 +89,7 @@ struct Work {
     outgoing: Handle,
     pending: bool,
 }
+
 impl Work {
     fn new(dev: &Rc<Device>) -> Result<Self> {
         if !dev.copy_supported {
@@ -81,6 +110,7 @@ impl Work {
             pending: false,
         })
     }
+
     fn begin(&mut self) -> Result<()> {
         let d = &self.dev;
         let alloc = CommandBufferAllocateInfo {
@@ -100,6 +130,7 @@ impl Work {
             )
         }
     }
+
     fn submit(&mut self, wait: Option<OwnedFd>) -> Result<OwnedFd> {
         let d = &self.dev;
         let export = ExportSemaphoreCreateInfo {
@@ -174,6 +205,7 @@ impl Work {
         }
     }
 }
+
 impl Device {
     /// Import modifier planes of one packed RGB allocation and publish an implicit read fence.
     pub fn copy_dmabuf(
@@ -184,6 +216,19 @@ impl Device {
         modifier: u64,
         planes: &[Plane<'_>],
     ) -> Result<Copy> {
+        self.copy_dmabuf_reusing(ImageSize { width, height }, format, modifier, planes, None)
+    }
+
+    /// Reuse a completed copy's host allocation when the device and byte count match.
+    pub fn copy_dmabuf_reusing(
+        self: &Rc<Self>,
+        size: ImageSize,
+        format: Format,
+        modifier: u64,
+        planes: &[Plane<'_>],
+        previous: Option<HostBuffer>,
+    ) -> Result<Copy> {
+        let ImageSize { width, height } = size;
         let stride = width as usize * 4;
         let len = stride
             .checked_mul(height as usize)
@@ -191,7 +236,15 @@ impl Device {
             .ok_or_else(|| Error::other("invalid copy dimensions"))?;
         let mut w = Work::new(self)?;
         let (fd, wait) = w.import(width, height, format, modifier, planes)?;
-        w.destination(len)?;
+        if let Some(mut old) =
+            previous.filter(|old| Rc::ptr_eq(self, &old.device) && old.len == len)
+        {
+            std::mem::swap(&mut w.buffer, &mut old.buffer);
+            std::mem::swap(&mut w.buffer_mem, &mut old.memory);
+            w.host = old.mapping.take();
+        } else {
+            w.host_buffer(len, 2)?;
+        }
         w.begin()?;
         w.record_copy(width, height);
         let completion = w.submit(Some(wait))?;
@@ -204,6 +257,7 @@ impl Device {
         })
     }
 }
+
 impl Drop for Work {
     fn drop(&mut self) {
         let d = &self.dev;

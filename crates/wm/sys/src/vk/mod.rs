@@ -20,6 +20,11 @@ pub type DevT = u64;
 fn check(code: i32, call: &str) -> Result<()> {
     if code == 0 {
         Ok(())
+    } else if code == -4 {
+        Err(Error::new(
+            std::io::ErrorKind::BrokenPipe,
+            format!("{call}: VK_ERROR_DEVICE_LOST"),
+        ))
     } else {
         Err(Error::other(format!("{call}: VkResult {code}")))
     }

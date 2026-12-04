@@ -67,6 +67,9 @@ impl State {
                 .as_ref()
                 .filter(|b| b.data::<crate::handlers::linux_dmabuf::Image>().is_some())
                 .cloned();
+            if next.is_none() {
+                s.dma.leave_copy_path();
+            }
             if s.dma.current != next {
                 self.dma_release
                     .retire(std::mem::replace(&mut s.dma.current, next));

@@ -144,27 +144,27 @@ layout! { ImportSemaphoreFdInfoKHR, 40, 8, tag 1000079000;
     handle_type: u32 = 28,
     fd: i32 = 32,
 }
-#[cfg(test)]
+#[cfg(any(test, feature = "flow-client"))]
 layout! { ImageDrmFormatModifierListCreateInfoEXT, 32, 8, tag 1000158003;
     s_type: u32 = 0,
     p_next: *const std::ffi::c_void = 8,
     drm_format_modifier_count: u32 = 16,
     p_drm_format_modifiers: *const u64 = 24,
 }
-#[cfg(test)]
+#[cfg(any(test, feature = "flow-client"))]
 layout! { ExportMemoryAllocateInfo, 24, 8, tag 1000072002;
     s_type: u32 = 0,
     p_next: *const std::ffi::c_void = 8,
     handle_types: u32 = 16,
 }
-#[cfg(test)]
+#[cfg(any(test, feature = "flow-client"))]
 layout! { MemoryGetFdInfoKHR, 32, 8, tag 1000074002;
     s_type: u32 = 0,
     p_next: *const std::ffi::c_void = 8,
     memory: Handle = 16,
     handle_type: u32 = 24,
 }
-#[cfg(test)]
+#[cfg(any(test, feature = "flow-client"))]
 layout! { ImageSubresource, 12, 4;
     aspect_mask: u32 = 0,
     mip_level: u32 = 4,

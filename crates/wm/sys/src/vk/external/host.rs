@@ -37,11 +37,11 @@ impl Drop for Mapping {
     }
 }
 impl Work {
-    pub(super) fn destination(&mut self, len: usize) -> Result<()> {
+    pub(super) fn host_buffer(&mut self, len: usize, usage: u32) -> Result<()> {
         const HOST: u32 = 128;
         let d = &self.dev;
         let query = PhysicalDeviceExternalBufferInfo {
-            usage: 2,
+            usage,
             handle_type: HOST,
             ..Default::default()
         };
@@ -66,7 +66,7 @@ impl Work {
         let info = BufferCreateInfo {
             p_next: from_ref(&ext).cast(),
             size: len as u64,
-            usage: 2,
+            usage,
             ..Default::default()
         };
         let mut req = MemoryRequirements::default();
@@ -113,6 +113,28 @@ impl Work {
                 (self.f.bind_buffer)(d.device, self.buffer, self.buffer_mem, 0),
                 "vkBindBufferMemory",
             )
+        }
+    }
+}
+
+/// Completed host allocation with no references to the imported image.
+pub struct HostBuffer {
+    pub(super) device: Rc<Device>,
+    pub(super) buffer: Handle,
+    pub(super) memory: Handle,
+    pub(super) mapping: Option<Mapping>,
+    pub(super) destroy: unsafe extern "system" fn(Handle, Handle, *const c_void),
+    pub(super) free: unsafe extern "system" fn(Handle, Handle, *const c_void),
+    pub(super) len: usize,
+}
+
+impl Drop for HostBuffer {
+    fn drop(&mut self) {
+        // SAFETY: only completed submissions enter the cache. The device is
+        // live and each transferred handle has exactly one owner.
+        unsafe {
+            (self.destroy)(self.device.device, self.buffer, null());
+            (self.free)(self.device.device, self.memory, null());
         }
     }
 }

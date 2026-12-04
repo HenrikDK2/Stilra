@@ -168,7 +168,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         queue.blocking_dispatch(&mut s)?;
     }
     if let Some(mode) = std::env::args().nth(2).filter(|m| m.starts_with("dma-")) {
-        return dmabuf_client::exercise(&mode, &mut s, &g, &mut queue, &conn);
+        return dmabuf_client::exercise(
+            &mode,
+            &mut s,
+            &g,
+            &mut queue,
+            &conn,
+            role.as_ref().map(|(_, _, top)| top),
+        );
     }
     if effect_client::patch_mode() {
         return effect_client::patches(&mut s, &mut queue, &file);

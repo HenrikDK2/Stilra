@@ -1,4 +1,6 @@
 use super::*;
+#[path = "dmabuf_gpu_client.rs"]
+mod gpu;
 use std::fs::File;
 use std::os::unix::fs::{FileExt, MetadataExt};
 use wayland_client::{Proxy, globals::GlobalList};
@@ -90,9 +92,13 @@ pub(super) fn exercise(
     g: &GlobalList,
     queue: &mut wayland_client::EventQueue<Client>,
     conn: &Connection,
+    role: Option<&xdg_toplevel::XdgToplevel>,
 ) -> Result<()> {
     let q = &queue.handle();
     let manager: manager::ZwpLinuxDmabufV1 = g.bind(q, 4..=4, ())?;
+    if mode.starts_with("dma-gpu") {
+        return gpu::exercise(mode, s, &manager, queue, role);
+    }
     if mode == "dma-feedback" {
         let default = manager.get_default_feedback(q, ());
         let surface = manager.get_surface_feedback(&s.surface, q, ());

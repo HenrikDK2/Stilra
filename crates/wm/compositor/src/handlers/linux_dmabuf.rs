@@ -7,6 +7,8 @@ use wayland_protocols::wp::linux_dmabuf::zv1::server::{
     zwp_linux_dmabuf_v1 as manager,
 };
 
+#[path = "linux_dmabuf_copier.rs"]
+pub(crate) mod copier;
 #[path = "linux_dmabuf_fence.rs"]
 pub(crate) mod fence;
 #[path = "linux_dmabuf_import.rs"]
@@ -15,43 +17,48 @@ mod import;
 mod parameters;
 pub(crate) use parameters::Image;
 
-const FORMATS: &[([u8; 4], u64)] = &[(*b"XR24", 0), (*b"AR24", 0), (*b"XR30", 0), (*b"AR30", 0)];
+const FORMATS: &[([u8; 4], u64, u32)] = &[
+    (*b"XR24", 0, 1),
+    (*b"AR24", 0, 1),
+    (*b"XR30", 0, 1),
+    (*b"AR30", 0, 1),
+];
 type Accounts = std::collections::HashMap<
     wayland_server::backend::ClientId,
     std::sync::Weak<std::sync::atomic::AtomicUsize>,
 >;
 struct Feedback {
     accounts: std::sync::Mutex<Accounts>,
+    formats: Vec<([u8; 4], u64, u32)>,
     table: File,
     device: Vec<u8>,
 }
+
 impl Feedback {
-    fn new() -> io::Result<Self> {
+    fn with_formats(formats: Vec<([u8; 4], u64, u32)>) -> io::Result<Self> {
         let mut table = wm_sys::memory::anonymous_file()?;
-        for &(format, modifier) in FORMATS {
+        for &(format, modifier, _) in &formats {
             table.write_all(&u32::from_le_bytes(format).to_ne_bytes())?;
             table.write_all(&[0; 4])?;
             table.write_all(&modifier.to_ne_bytes())?;
         }
         wm_sys::memory::seal(&table)?;
-        let dev = match std::fs::metadata("/dev/dri/renderD128") {
-            Ok(meta) => meta.rdev(),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => 0,
-            Err(e) => return Err(e),
-        };
+        let dev = device_number()?;
         Ok(Self {
             accounts: Default::default(),
+            formats,
             table,
             device: dev.to_ne_bytes().to_vec(),
         })
     }
+
     fn send(&self, obj: feedback::ZwpLinuxDmabufFeedbackV1) {
-        obj.format_table(self.table.as_fd(), (FORMATS.len() * 16) as u32);
+        obj.format_table(self.table.as_fd(), (self.formats.len() * 16) as u32);
         obj.main_device(self.device.clone());
         obj.tranche_target_device(self.device.clone());
         obj.tranche_flags(feedback::TrancheFlags::empty());
         obj.tranche_formats(
-            (0..FORMATS.len() as u16)
+            (0..self.formats.len() as u16)
                 .flat_map(u16::to_ne_bytes)
                 .collect(),
         );
@@ -59,28 +66,42 @@ impl Feedback {
         obj.done();
     }
 }
+
+fn device_number() -> io::Result<u64> {
+    if std::env::var_os("WM_COPY_FLOW_NODE").as_deref() == Some("0".as_ref()) {
+        return Ok(0);
+    }
+    match std::fs::metadata("/dev/dri/renderD128") {
+        Ok(meta) => Ok(meta.rdev()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(0),
+        Err(e) => Err(e),
+    }
+}
+
 pub(super) fn register(d: &DisplayHandle) -> io::Result<()> {
-    let data = Feedback::new()?;
+    let data = Feedback::with_formats(FORMATS.to_vec())?;
     d.create_global::<State, manager::ZwpLinuxDmabufV1, _>(4, std::sync::Arc::new(data));
     Ok(())
 }
+
 type Shared = std::sync::Arc<Feedback>;
 impl GlobalDispatch<manager::ZwpLinuxDmabufV1, Shared> for State {
     fn bind(
-        _: &mut Self,
+        state: &mut Self,
         _: &DisplayHandle,
         client: &Client,
         new: New<manager::ZwpLinuxDmabufV1>,
         data: &Shared,
         init: &mut DataInit<'_, Self>,
     ) {
+        state.copier.linear.get_or_insert_with(|| data.clone());
         let mut accounts = data.accounts.lock().unwrap();
         accounts.retain(|_, a| a.strong_count() > 0);
         let entry = accounts.entry(client.id()).or_default();
         let account = entry.upgrade().unwrap_or_default();
         *entry = std::sync::Arc::downgrade(&account);
         let obj = init.init(new, (data.clone(), account));
-        for &(format, modifier) in FORMATS {
+        for &(format, modifier, _) in FORMATS {
             let fmt = u32::from_le_bytes(format);
             match obj.version() {
                 1 | 2 => obj.format(fmt),
@@ -93,28 +114,73 @@ impl GlobalDispatch<manager::ZwpLinuxDmabufV1, Shared> for State {
 requests!(
     manager::ZwpLinuxDmabufV1,
     (Shared, parameters::Account),
-    |_s, _obj, req, data, init| {
+    |s, _obj, req, data, init| {
         match req {
             manager::Request::CreateParams { params_id } => {
                 init.init(params_id, parameters::Planes::new(data.1.clone()));
             }
             manager::Request::GetDefaultFeedback { id }
-            | manager::Request::GetSurfaceFeedback { id, .. } => data.0.send(init.init(id, ())),
+            | manager::Request::GetSurfaceFeedback { id, .. } => {
+                let obj = init.init(id, ());
+                s.copier
+                    .available_feedback()
+                    .unwrap_or(&data.0)
+                    .send(obj.clone());
+                s.copier.listeners.push(obj);
+            }
             _ => {}
         }
     }
 );
-requests!(feedback::ZwpLinuxDmabufFeedbackV1);
+impl Dispatch<feedback::ZwpLinuxDmabufFeedbackV1, ()> for State {
+    fn request(
+        _: &mut Self,
+        _: &Client,
+        _: &feedback::ZwpLinuxDmabufFeedbackV1,
+        _: feedback::Request,
+        _: &(),
+        _: &DisplayHandle,
+        _: &mut DataInit<'_, Self>,
+    ) {
+    }
+
+    fn destroyed(
+        state: &mut Self,
+        _: wayland_server::backend::ClientId,
+        obj: &feedback::ZwpLinuxDmabufFeedbackV1,
+        _: &(),
+    ) {
+        state.copier.listeners.retain(|item| item != obj);
+    }
+}
 
 #[derive(Default)]
 pub(crate) struct Release {
     next: Vec<wl_buffer::WlBuffer>,
     submitted: Vec<wl_buffer::WlBuffer>,
+    orphans: Vec<(wm_sys::vk::external::Copy, wl_buffer::WlBuffer)>,
 }
+
 impl Release {
+    fn reap_copies(&mut self) {
+        let mut i = 0;
+        while i < self.orphans.len() {
+            if matches!(
+                wm_sys::dmabuf::sync_file_ready(self.orphans[i].0.completion()),
+                Ok(false)
+            ) {
+                i += 1;
+            } else {
+                let (_, buffer) = self.orphans.swap_remove(i);
+                self.retire(Some(buffer));
+            }
+        }
+    }
+
     pub(crate) fn pending(&self) -> bool {
         !self.next.is_empty()
     }
+
     pub(crate) fn retire(&mut self, b: Option<wl_buffer::WlBuffer>) {
         if let Some(b) = b
             && b.is_alive()
@@ -123,15 +189,22 @@ impl Release {
             self.next.push(b)
         }
     }
+
     pub(crate) fn submit(&mut self) {
         std::mem::swap(&mut self.next, &mut self.submitted)
     }
 }
+
 impl State {
     pub(crate) fn finish_dma_release(&mut self) {
         for b in self.dma_release.submitted.drain(..) {
             if b.is_alive()
                 && !self.surfaces.iter().any(|s| s.dma.holds(&b))
+                && !self
+                    .dma_release
+                    .orphans
+                    .iter()
+                    .any(|(_, buffer)| buffer == &b)
                 && !self.dma_release.next.contains(&b)
             {
                 b.release()

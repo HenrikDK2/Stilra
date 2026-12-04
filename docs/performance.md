@@ -43,7 +43,7 @@ Read before designing or optimizing anything on a hot path: input, protocol disp
 
 ## Wake less
 
-- Use readiness fds and completion fds in the existing event loop; no polling, no blocking waits on the main thread, no own threads.
+- Use readiness fds and completion fds in the existing event loop; no polling, no blocking waits on the main thread, no own threads (5ade0c6: GPU copy flow, 0 idle voluntary switches/s at both sizes).
 - Timers: absolute deadlines on a fixed monotonic grid, armed only while work is pending (f8ad845, 7c2dd2d).
 - Skip redundant syscalls: same timer value, empty flush (c62e835, f512228). Disarm watchdogs when idle (ee9748c).
 - Accumulate partial reads; reuse receive buffers across wakes (ccff6cd, 4551290).
