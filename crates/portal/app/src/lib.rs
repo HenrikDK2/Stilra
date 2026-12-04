@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 mod bus;
+pub mod capture;
 mod ensure;
 mod environment;
 mod frontend;
