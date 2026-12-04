@@ -15,7 +15,15 @@ use wayland_client::{
     },
 };
 
+use wayland_protocols::wp::tearing_control::v1::client::{
+    wp_tearing_control_manager_v1::WpTearingControlManagerV1,
+    wp_tearing_control_v1::{PresentationHint, WpTearingControlV1},
+};
+
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
+
+delegate_noop!(Surface: ignore WpTearingControlManagerV1);
+delegate_noop!(Surface: ignore WpTearingControlV1);
 
 /// Frame count reported by `progress` and `gated` modes when none is given.
 const DEFAULT_PROGRESS_FRAMES: u32 = 512;
@@ -295,7 +303,15 @@ pub(super) fn run(args: &[String]) -> Result<()> {
     let buffers = crate::buffers::Buffers::new(&shm, queue_handle, size, mode.animates(), None)?;
     let surface = compositor.create_surface(queue_handle, ());
     let xdg_surface = wm_base.get_xdg_surface(&surface, queue_handle, ());
-    xdg_surface.get_toplevel(queue_handle, ());
+    let top = xdg_surface.get_toplevel(queue_handle, ());
+
+    if args.get(1).is_some_and(|argument| argument == "tearing") {
+        let manager = globals.bind::<WpTearingControlManagerV1, _, _>(queue_handle, 1..=1, ())?;
+        let control = manager.get_tearing_control(&surface, queue_handle, ());
+        control.set_presentation_hint(PresentationHint::Async);
+        top.set_fullscreen(None);
+    }
+
     surface.commit();
     io::stdout().flush()?;
 

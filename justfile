@@ -56,6 +56,11 @@ flow +names: flow-tools
 dmabuf-gpu mode="": flow-tools
     flock /tmp/wm-bench.lock ./scripts/dmabuf-gpu "${CARGO_TARGET_DIR:-target}/debug" {{mode}}
 
+# Measure fullscreen tearing policy on private headless outputs.
+bench-tearing *args:
+    cargo build --quiet --locked --release -p wm -p wm-bench
+    python3 scripts/bench-tearing "${CARGO_TARGET_DIR:-target}/release" {{args}}
+
 # Profile partial photo updates in a release compositor at both output sizes.
 dmabuf-gpu-profile:
     cargo build --quiet --locked --release -p wm -p wm-bench --bins --example flow-client
