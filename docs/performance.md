@@ -24,6 +24,8 @@ Read before designing or optimizing anything on a hot path: input, protocol disp
 - Reconcile only objects that changed per event (73074b9).
 - Fast paths for special content (uniform runs, flat rows) need a size threshold and ~0 cost when they miss (24d8186; 2b2c9e3).
 
+- Select frame policy from the surface already chosen for presentation. Fullscreen video, headless, vsync → async hint: median direct-frame preparation and composition 0.44 → 0.60 µs at 1080p and 0.71 → 0.715 µs at 5120×1440; 0 idle wakeups/s throughout (`just bench-tearing`, d410b51).
+
 ## Move less data
 
 - Reuse matching input storage as the output. Hold it through replacement and rebuild derived pixels only when the output needs them (d707a86, fullscreen video 482 → 26 µs at 1080p and 2366 → 34 µs at 5120×1440, [measurements](benchmarks/2026-12-04-direct-present.json)).
