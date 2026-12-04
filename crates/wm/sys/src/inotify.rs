@@ -3,6 +3,7 @@ use std::{
     ffi::CString,
     fs::File,
     io::{self, Read},
+    ops::Range,
     os::{
         fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd},
         unix::ffi::OsStrExt,
@@ -10,27 +11,65 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use crate::syscall::O_NONBLOCK;
+
+// linux/inotify.h creation flags; they equal O_NONBLOCK and O_CLOEXEC.
+const IN_NONBLOCK: i32 = O_NONBLOCK;
+const IN_CLOEXEC: i32 = 0o2_000_000;
+
+// linux/inotify.h event masks.
+const IN_CLOSE_WRITE: u32 = 0x0000_0008;
+const IN_MOVED_TO: u32 = 0x0000_0080;
+const IN_CREATE: u32 = 0x0000_0100;
+const IN_Q_OVERFLOW: u32 = 0x0000_4000;
+
+/// Events that can make the watched name appear or change in its directory.
+const DIRECTORY_EVENTS: u32 = IN_CLOSE_WRITE | IN_CREATE | IN_MOVED_TO;
+const _: () = assert!(DIRECTORY_EVENTS == 0x108 | 0x80);
+
+// linux/inotify.h `struct inotify_event` header: s32 wd, u32 mask,
+// u32 cookie, u32 len, then a NUL-padded name of `len` bytes.
+const EVENT_HEADER_SIZE: usize = 16;
+const EVENT_WATCH: Range<usize> = 0..4;
+const EVENT_MASK: Range<usize> = 4..8;
+const EVENT_NAME_LENGTH: Range<usize> = 12..16;
+
+/// Read buffer; holds many events and always at least one whole event.
+const READ_BUFFER_SIZE: usize = 4096;
+
+/// Watch descriptor value before the first successful watch.
+const NO_WATCH: i32 = -1;
+
 unsafe extern "C" {
     fn inotify_init1(flags: i32) -> i32;
-    fn inotify_rm_watch(fd: i32, wd: i32) -> i32;
+    fn inotify_rm_watch(fd: i32, watch: i32) -> i32;
     fn inotify_add_watch(fd: i32, path: *const std::ffi::c_char, mask: u32) -> i32;
 }
 
+/// Reports changes to one file path, which may not exist yet.
+///
+/// Watches the directory of the nearest existing ancestor. While `ancestor`
+/// is set, events only move the watch closer to the target.
 pub struct Watch {
     file: File,
+    /// Absolute target path.
     path: PathBuf,
+    /// File name of the component watched for in the watched directory.
     name: Vec<u8>,
+    /// Whether the watched directory is above the target's own directory.
     ancestor: bool,
+    /// Current watch descriptor, or `NO_WATCH`.
     descriptor: i32,
 }
 
 impl Watch {
     pub fn new(path: &Path) -> io::Result<Self> {
-        // SAFETY: Linux x86_64 O_NONBLOCK | O_CLOEXEC. No pointer arguments.
-        let fd = unsafe { inotify_init1(0x800 | 0x80000) };
+        // SAFETY: inotify_init1 takes only flags.
+        let fd = unsafe { inotify_init1(IN_NONBLOCK | IN_CLOEXEC) };
         if fd < 0 {
             return Err(io::Error::last_os_error());
         }
+
         // SAFETY: successful inotify_init1 transferred this fresh descriptor to us.
         let file = unsafe { File::from_raw_fd(fd) };
         let mut watch = Self {
@@ -38,7 +77,7 @@ impl Watch {
             path: std::path::absolute(path)?,
             name: Vec::new(),
             ancestor: false,
-            descriptor: -1,
+            descriptor: NO_WATCH,
         };
         watch.arm()?;
         Ok(watch)
@@ -49,22 +88,26 @@ impl Watch {
         let mut target = self.path.as_path();
         loop {
             let parent = target.parent().ok_or(io::ErrorKind::InvalidInput)?;
-            let dir = CString::new(parent.as_os_str().as_bytes())?;
-            // SAFETY: file is live and dir is NUL terminated for the duration of the call.
-            let wd =
-                unsafe { inotify_add_watch(self.file.as_raw_fd(), dir.as_ptr(), 0x108 | 0x80) };
-            if wd >= 0 {
-                if self.descriptor >= 0 && self.descriptor != wd {
+            let directory = CString::new(parent.as_os_str().as_bytes())?;
+
+            // SAFETY: file is live and `directory` is NUL terminated for the
+            // duration of the call.
+            let watch = unsafe {
+                inotify_add_watch(self.file.as_raw_fd(), directory.as_ptr(), DIRECTORY_EVENTS)
+            };
+            if watch >= 0 {
+                if self.descriptor >= 0 && self.descriptor != watch {
                     // SAFETY: both integers belong to this live inotify instance.
                     unsafe { inotify_rm_watch(self.file.as_raw_fd(), self.descriptor) };
                 }
-                self.descriptor = wd;
+                self.descriptor = watch;
                 self.name = target
                     .file_name()
                     .ok_or(io::ErrorKind::InvalidInput)?
                     .as_bytes()
                     .to_vec();
                 self.ancestor = target != self.path;
+
                 // Close the race between failing to watch the child and watching its parent.
                 if self.ancestor && target.is_dir() {
                     target = &self.path;
@@ -72,42 +115,54 @@ impl Watch {
                 }
                 return Ok(());
             }
-            let err = io::Error::last_os_error();
-            if err.kind() != io::ErrorKind::NotFound {
-                return Err(err);
+
+            let error = io::Error::last_os_error();
+            if error.kind() != io::ErrorKind::NotFound {
+                return Err(error);
             }
             target = parent;
         }
     }
 
+    /// Drain pending events and report whether the target changed.
     pub fn changed(&mut self) -> io::Result<bool> {
-        let mut buf = [0u8; 4096];
+        let mut buffer = [0u8; READ_BUFFER_SIZE];
         let mut hit = false;
         loop {
-            let n = match self.file.read(&mut buf) {
-                Ok(n) => n,
-                Err(e) if e.kind() == io::ErrorKind::WouldBlock => break,
-                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-                Err(e) => return Err(e),
+            let read = match self.file.read(&mut buffer) {
+                Ok(read) => read,
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => break,
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                Err(error) => return Err(error),
             };
-            // linux/inotify.h: s32 wd, u32 mask, u32 cookie, u32 len, padded name[len].
-            let mut records = &buf[..n];
-            while records.len() >= 16 {
-                let wd = i32::from_ne_bytes(records[..4].try_into().unwrap());
-                let mask = u32::from_ne_bytes(records[4..8].try_into().unwrap());
-                let len = u32::from_ne_bytes(records[12..16].try_into().unwrap()) as usize;
-                let name = &records[16..16 + len];
-                hit |= mask & 0x4000 != 0
-                    || wd == self.descriptor
-                        && name.split(|&v| v == 0).next() == Some(self.name.as_slice());
-                records = &records[16 + len..];
-            }
+            hit |= self.records_hit(&buffer[..read]);
         }
+
         if hit && self.ancestor {
             self.arm()?;
             return Ok(!self.ancestor && self.path.exists());
         }
         Ok(hit && !self.ancestor)
+    }
+
+    /// Whether any event in `records` overflowed the queue or names the
+    /// watched component.
+    fn records_hit(&self, mut records: &[u8]) -> bool {
+        let mut hit = false;
+        while records.len() >= EVENT_HEADER_SIZE {
+            let watch = i32::from_ne_bytes(records[EVENT_WATCH].try_into().unwrap());
+            let mask = u32::from_ne_bytes(records[EVENT_MASK].try_into().unwrap());
+            let name_length =
+                u32::from_ne_bytes(records[EVENT_NAME_LENGTH].try_into().unwrap()) as usize;
+            let name_end = EVENT_HEADER_SIZE + name_length;
+            let padded_name = &records[EVENT_HEADER_SIZE..name_end];
+            let name = padded_name.split(|&byte| byte == 0).next();
+
+            hit |= mask & IN_Q_OVERFLOW != 0
+                || watch == self.descriptor && name == Some(self.name.as_slice());
+            records = &records[name_end..];
+        }
+        hit
     }
 }
 
