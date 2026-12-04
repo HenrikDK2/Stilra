@@ -28,5 +28,5 @@ pub use diagnostic::Diagnostic;
 pub use duration::{DurationError, DurationRule, Units, parse_nanos};
 pub use edit::{EditError, set_block_settings};
 pub use file::{default_path, edit_file};
-pub use lexer::{block_header, first_word, uncomment};
+pub use lexer::{block_header, first_word, uncomment, uncomment_color_value};
 pub use word::{Line, Word};

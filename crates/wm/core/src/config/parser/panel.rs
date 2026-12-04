@@ -1,7 +1,7 @@
 //! Panel and theme blocks, read by the panel process; the compositor only validates them.
 
 use super::{BlockKind, Diagnostic, Word};
-use shared_config::Alpha;
+use shared_config::{Alpha, uncomment, uncomment_color_value};
 
 const PANEL: &[&str] = &[
     "theme",
@@ -39,24 +39,22 @@ const THEME: &[&str] = &[
     "success",
 ];
 
-/// Returns where comment scanning starts on a line inside `block`.
-/// Color values begin with `#`, so a leading `#` in a theme value or wallpaper color
-/// is part of the value, not a comment.
-pub(super) fn comment_start(source: &str, block: Option<BlockKind>) -> usize {
-    let Some((key, raw)) = source.split_once('=') else {
-        return 0;
+/// Returns `source` without its comment. Color values begin with `#`, so a leading
+/// `#` in a theme value or wallpaper color is part of the value, not a comment.
+pub(super) fn code(source: &str, block: Option<BlockKind>) -> &str {
+    let is_color = match block {
+        Some(BlockKind::Theme) => true,
+        Some(BlockKind::Wallpaper) => source
+            .split_once('=')
+            .is_some_and(|(key, _)| key.trim() == "color"),
+        _ => false,
     };
 
-    let is_theme = block == Some(BlockKind::Theme);
-    let is_wallpaper_color = block == Some(BlockKind::Wallpaper) && key.trim() == "color";
-
-    if key.contains('#') || !(is_theme || is_wallpaper_color) {
-        return 0;
+    if is_color {
+        uncomment_color_value(source)
+    } else {
+        uncomment(source)
     }
-
-    let value = raw.trim_start();
-
-    source.len() - value.len() + usize::from(value.starts_with('#'))
 }
 
 /// Checks a panel or theme setting. Unknown names only warn, so a newer panel's

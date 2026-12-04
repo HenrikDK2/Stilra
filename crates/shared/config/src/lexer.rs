@@ -26,6 +26,30 @@ pub fn uncomment(line: &str) -> &str {
     line
 }
 
+/// Like [`uncomment`] for a `key = value` line whose value is a color: a `#` that
+/// starts the value belongs to the value, so only a later `#` begins a comment.
+///
+/// ```
+/// use shared_config::uncomment_color_value;
+///
+/// assert_eq!(uncomment_color_value("accent = #3584e4 # blue"), "accent = #3584e4 ");
+/// assert_eq!(uncomment_color_value("# accent = #3584e4"), "");
+/// ```
+pub fn uncomment_color_value(line: &str) -> &str {
+    let Some((key, raw)) = line.split_once('=') else {
+        return uncomment(line);
+    };
+
+    if key.contains('#') {
+        return uncomment(line);
+    }
+
+    let value = raw.trim_start();
+    let start = line.len() - value.len() + usize::from(value.starts_with('#'));
+
+    &line[..start + uncomment(&line[start..]).len()]
+}
+
 /// Returns the leading word of a line, ending at whitespace, `=` or `{`.
 ///
 /// ```

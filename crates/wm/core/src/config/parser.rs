@@ -3,7 +3,7 @@
 use super::{App, Combo, Config, Layout, PassRule, action, command_words, workspace_index};
 use crate::layout::Gaps;
 pub use shared_config::Diagnostic;
-use shared_config::{Alpha, DurationRule, Line, Units, Word, block_header, first_word, uncomment};
+use shared_config::{Alpha, DurationRule, Line, Units, Word, block_header, first_word};
 use std::collections::BTreeSet;
 
 mod blocks;
@@ -75,9 +75,7 @@ impl<'a> Parser<'a> {
     fn line(&mut self, line: Line<'a>) {
         let source = line.source;
         let open_kind = self.block.as_ref().map(|block| block.kind);
-        let start = panel::comment_start(source, open_kind);
-        let end = start + uncomment(&source[start..]).len();
-        let text = source[..end].trim();
+        let text = panel::code(source, open_kind).trim();
 
         if text.is_empty() {
             return;
