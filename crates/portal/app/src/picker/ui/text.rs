@@ -67,9 +67,21 @@ impl Text {
         let slot = usize::from(mono);
 
         if self.fonts[slot].is_none() {
-            let index = self.index.get_or_insert_with(FontIndex::discover);
+            // An explicit font file loads at once; only family names need discovery.
+            let explicit = std::path::Path::new(&self.names[slot])
+                .is_file()
+                .then(|| std::fs::read(&self.names[slot]).ok().and_then(Font::parse))
+                .flatten();
+            let fonts = match explicit {
+                Some(font) => vec![font],
+                None => {
+                    let index = self.index.get_or_insert_with(FontIndex::discover);
 
-            self.fonts[slot] = Some(index.panel_fonts(&self.names[slot], mono));
+                    index.panel_fonts(&self.names[slot], mono)
+                }
+            };
+
+            self.fonts[slot] = Some(fonts);
         }
 
         self.fonts[slot].as_deref().unwrap_or(&[])

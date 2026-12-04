@@ -77,7 +77,27 @@ impl Host {
         });
     }
 
+    /// Shows the dialog once the overlay globals are bound; asks for them first.
     pub fn consent(&mut self, request: ConsentRequest) {
+        self.subscribe();
+        self.waiting_consent.push_back(request);
+        self.advance();
+    }
+
+    /// Dialogs that waited for the globals, one at a time.
+    pub(super) fn show_waiting_consent(&mut self) {
+        let ready = self.link.as_ref().is_some_and(|link| link.state.ready());
+
+        if !ready || self.consent.is_some() {
+            return;
+        }
+
+        if let Some(request) = self.waiting_consent.pop_front() {
+            self.show_consent(request);
+        }
+    }
+
+    fn show_consent(&mut self, request: ConsentRequest) {
         let Some(link) = &mut self.link else {
             request
                 .object

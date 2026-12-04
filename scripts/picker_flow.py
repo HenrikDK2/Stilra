@@ -14,16 +14,19 @@ from pathlib import Path
 import struct
 
 from frame_pixels import Frame
-from flow_session import BIN, HELPER, line, session
+from flow_session import BIN, line, session
+from policy_flow import ASK, Client
 from session_io import dump_frame
 
-SIZE = (1280, 1024)
+SIZE = (640, 480)
+
+# An explicit font file skips discovery of the system's thousands of fonts.
+FONT = Path(__file__).resolve().parent.parent / "crates/shared/font/tests/fixtures/NotoSans.ttf"
+FONT_CONFIG = f"panel {{\n    font = {FONT}\n    mono = {FONT}\n}}\n"
 BUS_CONFIG = """<busconfig><type>session</type><listen>unix:path={socket}</listen>
 <auth>EXTERNAL</auth><policy context="default"><allow send_destination="*" eavesdrop="true"/>
 <allow eavesdrop="true"/><allow own="*"/></policy></busconfig>"""
 
-# Layout of the 1120x900 dialog centered on a 1280x1024 output.
-DIALOG = (80, 62, 1120, 900)
 
 
 @contextmanager
@@ -48,13 +51,21 @@ def bus():
 
 
 @contextmanager
-def picker_session(config=None, env=None):
-    """Headless wm that spawns the real wm-portal on a private bus."""
+def picker_session(config=FONT_CONFIG, env=None):
+    """Headless wm that spawns the real wm-portal on a private bus.
+
+    The portal's protocol debug goes to its own FIFO (`s.portal_log`): sharing
+    wm's stderr interleaves the two writers mid-line and corrupts matches.
+    """
     portal = str(BIN / "wm-portal")
 
-    with bus() as address:
+    with bus() as address, tempfile.TemporaryDirectory(prefix="wm-portal-log-") as directory:
+        fifo = Path(directory) / "log"
+        os.mkfifo(fifo)
+        # Read-write open never blocks; the portal's redirect then finds a reader.
+        log = open(os.open(fifo, os.O_RDWR), "rb")
         environment = {
-            "WM_PORTAL": portal,
+            "WM_PORTAL": f'sh -c "WAYLAND_DEBUG=1 exec {portal} 2>{fifo}"',
             "DBUS_SESSION_BUS_ADDRESS": address,
             "WAYLAND_DEBUG": "1",
             "WM_TEST_TIME_SCALE": "100",
@@ -62,20 +73,25 @@ def picker_session(config=None, env=None):
         }
 
         with session("--size", f"{SIZE[0]}x{SIZE[1]}", env=environment, config=config) as s:
+            s.portal_log = log
+
+            # Print and consent requests need a portal that owns its bus name.
+            line(log, rb"-> wm_share_v1@\d+\.ready")
+
             yield s
 
 
 def released(s):
     """Block until wm consumed the overlay's latest buffer."""
-    line(s.wm.stderr, rb"<- wl_buffer@\d+\.release")
+    line(s.portal_log, rb"<- wl_buffer@\d+\.release")
 
 
 def first_release_of_new_buffer(s):
     """Block until wm consumed the next buffer the portal creates (a new overlay's first paint)."""
-    created = line(s.wm.stderr, rb"-> wl_shm_pool@\d+\.create_buffer\(wl_buffer@(\d+)")
+    created = line(s.portal_log, rb"-> wl_shm_pool@\d+\.create_buffer\(wl_buffer@(\d+)")
     buffer = re.search(rb"create_buffer\(wl_buffer@(\d+)", created).group(1)
 
-    line(s.wm.stderr, rb"<- wl_buffer@" + buffer + rb"\.release")
+    line(s.portal_log, rb"<- wl_buffer@" + buffer + rb"\.release")
 
 
 def frame(s, name=None):
@@ -130,7 +146,7 @@ def picker_open_close():
         # The 40% scrim darkens the backdrop; the glass dialog differs from it.
         corner = pixel(shown, 4, 4)
         assert corner != pixel(before, 4, 4), "scrim missing"
-        assert pixel(shown, 640, 500) != corner, "dialog missing"
+        assert pixel(shown, 320, 240) != corner, "dialog missing"
 
         s.send("Escape")
         line(s.wm.stderr, rb"<- zwlr_layer_surface_v1@\d+\.destroy")
@@ -141,9 +157,8 @@ def picker_open_close():
 # Accent ring pixel of a selected card, from the default dark theme.
 ACCENT = (0xF5, 0xA5, 0x24)
 
-# First card of the Windows grid: its thumbnail center and left ring edge.
-CARD_THUMB_CENTER = (218, 289)
-CARD_RING = (101, 330)
+# Left ring edge of the first Windows card in the 592x432 dialog.
+CARD_RING = (45, 250)
 
 
 def picker_windows():
@@ -156,8 +171,12 @@ def picker_windows():
 
         # Pick key 1 selects the first card: accent ring.
         s.send("1")
-        released(s)
-        assert pixel(frame(s, "windows-selected"), *CARD_RING) == ACCENT
+        selected = frame(s)
+
+        # Each repaint ends in a release; stop at the one that shows the selection.
+        while pixel(selected, *CARD_RING) != ACCENT:
+            released(s)
+            selected = frame(s, "windows-selected")
 
         s.send("Escape")
         line(s.wm.stderr, rb"<- zwlr_layer_surface_v1@\d+\.destroy")
@@ -195,9 +214,9 @@ def picker_region():
 
         # The overlay owns the pointer once it has entered it.
         pointer(s, "move 100 100")
-        line(s.wm.stderr, rb"<- wl_pointer@\d+\.enter")
+        line(s.portal_log, rb"<- wl_pointer@\d+\.enter")
         pointer(s, "button left down", "move 400 300", "button left up")
-        line(s.wm.stderr, rb"<- wl_pointer@\d+\.button, \(\d+, \d+, 272, 0\)")
+        line(s.portal_log, rb"<- wl_pointer@\d+\.button, \(\d+, \d+, 272, 0\)")
 
         # Coalesced repaints follow each other; each release is one more frame.
         drawn = frame(s)
@@ -207,8 +226,51 @@ def picker_region():
             drawn = frame(s, "region")
 
         # Inside the rectangle stays undimmed; outside carries the scrim.
-        assert pixel(drawn, 700, 700) != pixel(before, 700, 700)
+        assert pixel(drawn, 620, 300) != pixel(before, 620, 300)
 
         s.send("Return")
         line(s.wm.stderr, rb"<- zwlr_layer_surface_v1@\d+\.destroy")
         s.finish()
+
+
+# Allow button of the consent dialog (560x330 centered in 640x480): its left padding.
+ALLOW = (470, 363)
+
+
+def ask_for_frame(s, name):
+    """A direct capture client asks; returns once the consent dialog is on screen."""
+    client = Client(s, "policy-ext")
+    client.send("s")
+    client.expect("session 0 ready")
+    client.send("f 0")
+    client.expect("frame 0 requested")
+    released(s)
+
+    return client
+
+
+def picker_consent():
+    """Consent dialog: Allow arms after a delay and lets frames through; Enter denies."""
+    with picker_session(env=ASK) as s:
+        before = frame(s)
+        allowed = ask_for_frame(s, "allow")
+        shown = frame(s, "consent")
+        assert pixel(shown, 4, 4) != pixel(before, 4, 4), "scrim missing"
+        assert pixel(shown, 320, 240) != pixel(shown, 4, 4), "dialog missing"
+
+        # Allow stays disabled until the arming timer fires; each repaint ends in a release.
+        while pixel(shown, *ALLOW) != ACCENT:
+            released(s)
+            shown = frame(s)
+
+        s.send("Tab", "Return")
+        allowed.expect("frame 0 ready")
+        allowed.exit()
+
+        denied = ask_for_frame(s, "deny")
+        s.send("Return")
+        denied.expect("session 0 stopped")
+        denied.exit()
+        trace = s.finish()
+
+    assert any(row[0] == "capture-stop" and "reason=denied" in row for row in trace), trace

@@ -54,6 +54,7 @@ pub struct Host {
     pub(super) active: Option<Active>,
     pub(super) consent: Option<ActiveConsent>,
     pub(super) waiting: VecDeque<PickRequest>,
+    pub(super) waiting_consent: VecDeque<super::ConsentRequest>,
     pub(super) outcomes: Vec<(u64, PickOutcome)>,
     pub(super) look: Option<Look>,
     pub(super) text: Option<Text>,
@@ -73,6 +74,7 @@ impl Host {
             active: None,
             consent: None,
             waiting: VecDeque::new(),
+            waiting_consent: VecDeque::new(),
             outcomes: Vec::new(),
             look: None,
             text: None,
@@ -129,7 +131,7 @@ impl Host {
     }
 
     /// First use: ask the registry for the globals the overlay needs.
-    fn subscribe(&mut self) {
+    pub(super) fn subscribe(&mut self) {
         let Some(link) = &mut self.link else {
             return;
         };
@@ -144,6 +146,8 @@ impl Host {
 
     /// Shows the next waiting request once no overlay is up and globals are bound.
     pub(super) fn advance(&mut self) {
+        self.show_waiting_consent();
+
         let ready = self.link.as_ref().is_some_and(|link| link.state.ready());
 
         if self.active.is_some() || !ready {

@@ -125,6 +125,7 @@ from share_flow import (
     share_thumbnail,
 )
 from picker_flow import (
+    picker_consent,
     picker_open_close,
     picker_region,
     picker_windows,
@@ -194,6 +195,7 @@ if __name__ == "__main__":
             hdr_blur,
             hdr_surfaces,
             output_color,
+            picker_consent,
             picker_open_close,
             picker_region,
             picker_windows,
