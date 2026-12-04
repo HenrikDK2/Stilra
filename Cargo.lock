@@ -363,6 +363,18 @@ name = "wm-display"
 version = "0.1.0"
 
 [[package]]
+name = "wm-portal"
+version = "0.1.0"
+dependencies = [
+ "shared-dbus",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-scanner",
+ "wayland-server",
+ "wm-sys",
+]
+
+[[package]]
 name = "wm-sys"
 version = "0.1.0"
 

@@ -1,0 +1,242 @@
+//! The portal service: one epoll loop over the session bus and wm's private
+//! connection. Picker and stream seams complete without fds of their own in
+//! this slice, so their queues drain after every event batch.
+use crate::{
+    bus::{Awaiting, Bus},
+    environment,
+    frontend::{ACCESS_DENIED, Frontend, OwnerChange},
+    grants::Grants,
+    picker::{self, Picker},
+    revoke,
+    screencast::{self, GrantNotice, ScreenCast, Services},
+    screenshot,
+    streams::{self, Streams},
+    wm::WmLink,
+};
+
+use shared_dbus::{Kind, Message, ObjectServer, Value};
+use std::{io, os::fd::AsFd};
+use wm_sys::event::Poll;
+
+mod events;
+
+pub const NAME: &str = "org.freedesktop.impl.portal.desktop.wm";
+pub const OBJECT_PATH: &str = "/org/freedesktop/portal/desktop";
+
+const NAME_FLAG_DO_NOT_QUEUE: u32 = 4;
+const NAME_PRIMARY_OWNER: u32 = 1;
+const BUS_TOKEN: u64 = 1;
+const WM_TOKEN: u64 = 2;
+
+pub struct Portal {
+    bus: Bus,
+    frontend: Frontend,
+    /// Properties and introspection of the portal object.
+    objects: ObjectServer,
+    screencast: ScreenCast,
+    grants: Grants,
+    picker: Box<dyn Picker>,
+    streams: Box<dyn Streams>,
+    wm: Option<WmLink>,
+    /// Grant changes from the last ScreenCast step, mirrored to wm.
+    notices: Vec<GrantNotice>,
+    /// Config `remember = ask` (wm config event; default before it arrives).
+    remember: bool,
+}
+
+/// Runs until the bus connection fails. Exit 1 when the name is taken.
+pub fn serve() -> io::Result<()> {
+    let mut bus = Bus::session()?;
+    let request_name = Message::bus(
+        "RequestName",
+        vec![
+            Value::String(NAME.into()),
+            Value::U32(NAME_FLAG_DO_NOT_QUEUE),
+        ],
+    );
+
+    // The bus answers one connection's calls in order: the frontend owner is
+    // known before the name appears, so the first frontend call passes.
+    Frontend::watch(&mut bus)?;
+    bus.call(request_name, Awaiting::NameRequest)?;
+
+    let mut portal = Portal {
+        bus,
+        frontend: Frontend::default(),
+        objects: portal_objects(),
+        screencast: ScreenCast::default(),
+        grants: Grants::load(),
+        picker: picker::from_environment(),
+        streams: streams::from_environment(),
+        wm: WmLink::connect(),
+        notices: Vec::new(),
+        remember: true,
+    };
+
+    portal.run()
+}
+
+fn portal_objects() -> ObjectServer {
+    let mut objects = ObjectServer::default();
+
+    let mut screencast = shared_dbus::Interface::default();
+
+    screencast.property(
+        "AvailableSourceTypes",
+        Value::U32(screencast::SOURCE_TYPES),
+        false,
+    );
+    screencast.property(
+        "AvailableCursorModes",
+        Value::U32(screencast::CURSOR_MODES),
+        false,
+    );
+    screencast.property("version", Value::U32(6), false);
+    objects.export(OBJECT_PATH, screencast::INTERFACE, screencast);
+    objects.export(OBJECT_PATH, screenshot::INTERFACE, screenshot::interface());
+
+    objects
+}
+
+impl Portal {
+    fn run(&mut self) -> io::Result<()> {
+        let poll = Poll::new()?;
+        let mut writing = false;
+        let mut wm_writing = false;
+
+        poll.watch(self.bus.as_fd(), BUS_TOKEN)?;
+
+        if let Some(wm) = &self.wm {
+            poll.watch(wm.as_fd(), WM_TOKEN)?;
+        }
+
+        self.wm_queued()?;
+
+        loop {
+            // Change write interest only when it flips; most batches need none.
+            if self.bus.wants_write() != writing {
+                writing = !writing;
+                poll.interest(self.bus.as_fd(), BUS_TOKEN, true, writing)?;
+            }
+
+            if let Some(wm) = &self.wm
+                && wm.wants_write() != wm_writing
+            {
+                wm_writing = !wm_writing;
+                poll.interest(wm.as_fd(), WM_TOKEN, true, wm_writing)?;
+            }
+
+            match poll.wait()? {
+                BUS_TOKEN => self.bus_ready()?,
+                WM_TOKEN if !self.wm_ready()? => return Ok(()),
+                WM_TOKEN => {}
+                _ => unreachable!("only bus and wm are watched"),
+            }
+
+            self.drain_seams()?;
+        }
+    }
+
+    /// Splits the borrows a ScreenCast step needs from its session table.
+    fn services(&mut self) -> (Services<'_>, &mut ScreenCast) {
+        let services = Services {
+            bus: &mut self.bus,
+            grants: &mut self.grants,
+            picker: self.picker.as_mut(),
+            streams: self.streams.as_mut(),
+            notices: &mut self.notices,
+            remember: self.remember,
+        };
+
+        (services, &mut self.screencast)
+    }
+
+    fn bus_ready(&mut self) -> io::Result<()> {
+        for message in self.bus.read()? {
+            match message.kind {
+                Kind::Call => self.method_call(&message)?,
+                Kind::Signal => self.signal(&message),
+                Kind::Return | Kind::Error => self.method_reply(&message)?,
+            }
+        }
+
+        Ok(())
+    }
+
+    fn method_call(&mut self, call: &Message) -> io::Result<()> {
+        let interface = call.interface.as_deref().unwrap_or("");
+        let is_portal = interface.starts_with("org.freedesktop.impl.portal.");
+
+        if !is_portal {
+            for reply in self.objects.dispatch(call) {
+                self.bus.send(reply)?;
+            }
+
+            return Ok(());
+        }
+
+        if !self.frontend.allows(call.sender.as_deref()) {
+            return self
+                .bus
+                .send(call.error(ACCESS_DENIED, "caller is not the portal frontend"));
+        }
+
+        if interface == screenshot::INTERFACE {
+            return self.bus.send(screenshot::call(call));
+        }
+
+        let (mut services, screencast) = self.services();
+
+        screencast.call(call, &mut services)
+    }
+
+    fn signal(&mut self, signal: &Message) {
+        if let OwnerChange::Replaced = self.frontend.owner_signal(signal) {
+            let (mut services, screencast) = self.services();
+
+            screencast.close_all(&mut services);
+        }
+    }
+
+    fn method_reply(&mut self, reply: &Message) -> io::Result<()> {
+        match self.bus.take_awaiting(reply) {
+            Some(Awaiting::NameRequest) => self.name_reply(reply),
+            Some(Awaiting::FrontendOwner) => {
+                self.frontend.owner_reply(reply);
+                Ok(())
+            }
+            Some(Awaiting::Environment(step)) => environment::reply(&mut self.bus, step, reply),
+            Some(Awaiting::Revoke(step)) => revoke::reply(&mut self.bus, step, reply),
+            Some(Awaiting::Scope { unit }) => {
+                if reply.kind == Kind::Error {
+                    eprintln!("wm-portal: scope {unit} failed: {:?}", reply.error_name);
+                }
+
+                Ok(())
+            }
+            Some(Awaiting::Nothing) | None => Ok(()),
+        }
+    }
+
+    /// Owning the name makes the portal ready: environment push, wm ready.
+    fn name_reply(&mut self, reply: &Message) -> io::Result<()> {
+        let primary = reply.kind == Kind::Return && reply.body == [Value::U32(NAME_PRIMARY_OWNER)];
+
+        if !primary {
+            return Err(io::Error::new(
+                io::ErrorKind::AddrInUse,
+                format!("{NAME} already has an owner"),
+            ));
+        }
+
+        environment::push(&mut self.bus)?;
+
+        if let Some(wm) = &mut self.wm {
+            wm.ready();
+        }
+
+        self.mirror_all_grants();
+
+        Ok(())
+    }
+}

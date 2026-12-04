@@ -39,6 +39,14 @@
         cargoLock.lockFile = ./Cargo.lock;
         nativeBuildInputs = [ pkgs.pkg-config ];
         inherit buildInputs;
+        # Portal registration (crates/portal/data, docs/phase1.md Screen sharing).
+        postInstall = ''
+          install -Dm644 crates/portal/data/wm.portal -t $out/share/xdg-desktop-portal/portals
+          install -Dm644 crates/portal/data/wm-portals.conf -t $out/share/xdg-desktop-portal
+          service=$out/share/dbus-1/services/org.freedesktop.impl.portal.desktop.wm.service
+          install -Dm644 crates/portal/data/org.freedesktop.impl.portal.desktop.wm.service $service
+          substituteInPlace $service --replace-fail @bindir@ $out/bin
+        '';
       };
     };
 }
