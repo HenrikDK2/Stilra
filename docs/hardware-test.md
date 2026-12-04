@@ -4,7 +4,7 @@
 
 Review found SysRq disabled, sshd inactive and the seat owner outside the input group.
 
-1. Run `sudo usermod -aG input "$USER"`, log out and log in again. Confirm with `id -nG`. Alternatively, install a seat-specific udev uaccess rule for the keyboard and relative pointer event nodes.
+1. Run `sudo usermod -aG input "$USER"`, log out and log in again. Declarative NixOS users can lose this membership on rebuild. Add `"input"` to the existing groups in `configuration.nix` (for example, `users.users.<name>.extraGroups = [ "input" ];`), run `sudo nixos-rebuild switch`, and log in again. Confirm with `id -nG`. Alternatively, install a seat-specific udev uaccess rule for the keyboard and relative pointer event nodes.
 2. Run `sudo systemctl start sshd`. From a second device, run `ssh <user>@<host>`, confirm `sudo -v` works and keep the login open.
 3. Run `sudo sysctl -w kernel.sysrq=1`. Record the KDE VT with `loginctl show-session "$XDG_SESSION_ID" -p VTNr --value`.
 4. Enable Adaptive Sync in the monitor OSD. Switch to a free text VT, log in, and record its number with `tty`.
@@ -22,9 +22,10 @@ Review found SysRq disabled, sshd inactive and the seat owner outside the input 
 
 ## Recovery
 
-1. Try Ctrl+Alt+Backspace or Super+Shift+E, then Ctrl+Alt+Fn to the recorded KDE VT.
-2. From the verified SSH login, run `pkill -TERM -x wm` (target the test PID if multiple sessions exist).
-3. After two seconds, if still running, use `pkill -KILL -x wm`. Run `sudo chvt <KDE-VT>`. Restore keyboard translation on the test VT with `sudo kbd_mode -u -C /dev/ttyN`, substituting its recorded number.
-4. Locally try Alt+SysRq+R, release the keys, then Ctrl+Alt+Fn. As a last resort use Alt+SysRq+S, U, B for sync, read-only remount and reboot.
+For a responsive compositor, try Ctrl+Alt+Backspace or Super+Shift+E. For a stall, use SSH first.
+
+1. From the verified SSH login, run `pkill -TERM -x wm` (target the test PID if multiple sessions exist).
+2. After two seconds, if still running, use `pkill -KILL -x wm`. Run `sudo chvt <KDE-VT>`. Restore keyboard translation on the test VT with `sudo kbd_mode -u -C /dev/ttyN`, substituting its recorded number.
+3. EVIOCGRAB keeps SysRq keystrokes from the kernel. Once the grab is released (for example, after SIGKILL), try Alt+SysRq+R, release the keys, then Ctrl+Alt+Fn. As a last resort use Alt+SysRq+S, U, B for sync, read-only remount and reboot.
 
 Relative pointers only. New devices are enumerated on VT return. HDR-on requires a PQ/BT.2020 scanout pipeline.

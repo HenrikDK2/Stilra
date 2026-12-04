@@ -11,7 +11,7 @@ use wm_core::layout::Rect;
 use wm_sys::{
     device::vt::Console,
     drm, evdev,
-    event::{Poll, Timer},
+    event::{Poll, StallWatchdog, Timer},
 };
 
 struct Buffer {
@@ -98,6 +98,7 @@ struct CursorPlane<'a> {
     y: drm::ScalarProperty<'a>,
 }
 struct KeyboardPointer {
+    is_keyboard: bool,
     device: evdev::Device,
     pressed: [bool; 280],
     dropped: bool,
@@ -106,6 +107,7 @@ pub struct Session<'a> {
     plan: &'a Plan,
     tty: &'a Console,
     poll: &'a Poll,
+    watchdog: &'a StallWatchdog,
     active: bool,
     releasing: bool,
     inputs: Vec<Option<KeyboardPointer>>,
@@ -129,7 +131,12 @@ pub struct Session<'a> {
     cursor_moved: bool,
 }
 impl<'a> Session<'a> {
-    pub fn new(plan: &'a Plan, tty: &'a Console, poll: &'a Poll) -> Result<Self> {
+    pub fn new(
+        plan: &'a Plan,
+        tty: &'a Console,
+        poll: &'a Poll,
+        watchdog: &'a StallWatchdog,
+    ) -> Result<Self> {
         let card = &plan.card;
         card.set_master()
             .map_err(|e| format!("DRM master: {e}; requires foreground seat and DRM access"))?;
@@ -201,6 +208,7 @@ impl<'a> Session<'a> {
         poll.watch(card.as_fd(), 6)?;
         Ok(Self {
             poll,
+            watchdog,
             plan,
             tty,
             active: true,
@@ -248,6 +256,7 @@ impl<'a> Session<'a> {
             self.poll.watch(d.as_fd(), 16 + self.inputs.len() as u64)?;
             keyboard |= is_keyboard;
             self.inputs.push(Some(KeyboardPointer {
+                is_keyboard,
                 device: d,
                 pressed,
                 dropped: false,
@@ -258,8 +267,19 @@ impl<'a> Session<'a> {
         }
         Ok(())
     }
+    fn drop_master(&mut self) -> io::Result<()> {
+        if std::mem::take(&mut self.enabled)
+            && let Some(vrr) = &self.vrr
+        {
+            let mut request = self.plan.card.atomic_request();
+            let _ = request
+                .set(self.plan.crtc, vrr, 0)
+                .and_then(|()| request.commit(0, 0));
+        }
+        self.plan.card.drop_master()
+    }
     fn finish_release(&mut self) -> Result<()> {
-        self.plan.card.drop_master()?;
+        self.drop_master()?;
         self.tty.release()?;
         self.active = false;
         self.releasing = false;
@@ -352,6 +372,15 @@ impl<'a> Session<'a> {
                     eprintln!("input disconnected: {result:?}");
                     self.release_pressed(slot, s);
                     self.inputs[slot] = None;
+                    if !self
+                        .inputs
+                        .iter()
+                        .flatten()
+                        .any(|device| device.is_keyboard)
+                    {
+                        eprintln!("last keyboard disconnected; ending KMS session");
+                        s.exit = true;
+                    }
                     return Ok(());
                 }
             };
@@ -587,7 +616,17 @@ impl<'a> Session<'a> {
                 drm::NONBLOCK
             };
         s.seq += 1;
-        if let Err(e) = req.commit(flags, s.seq) {
+        let commit = |request: &drm::AtomicRequest| {
+            if !self.modeset {
+                return request.commit(flags, s.seq);
+            }
+            // Give the blocking commit and the work following it separate deadlines.
+            self.watchdog.restart();
+            let result = request.commit(flags, s.seq);
+            self.watchdog.restart();
+            result
+        };
+        if let Err(e) = commit(req) {
             if !self.modeset {
                 return Err(e.into());
             }
@@ -600,8 +639,9 @@ impl<'a> Session<'a> {
             self.initial.set(p.id, &p.fb, 0)?;
             self.initial.set(p.id, &p.crtc, 0)?;
             b.paint(s, Some(self.cursor))?;
-            req.commit(flags, s.seq)?;
+            commit(req)?;
         }
+        let previously_enabled = std::mem::replace(&mut self.enabled, enabled);
         if self.modeset {
             self.open_inputs()?;
         }
@@ -613,10 +653,9 @@ impl<'a> Session<'a> {
         self.driver = driver;
         self.modeset = false;
         self.due = false;
-        if self.enabled {
+        if previously_enabled {
             self.timer.set(0)?
         }
-        self.enabled = enabled;
         Ok(())
     }
 }
@@ -624,7 +663,7 @@ impl<'a> Session<'a> {
 impl Drop for Session<'_> {
     fn drop(&mut self) {
         if self.active {
-            let _ = self.plan.card.drop_master();
+            let _ = self.drop_master();
         }
     }
 }

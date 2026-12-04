@@ -127,6 +127,9 @@ impl Console {
             previous(info);
         }));
         ARMED.store(true, Ordering::Release);
+        if crate::event::terminating() {
+            return Err(io::Error::other("shutdown during console entry"));
+        }
         vt.0.mode(&Mode {
             mode: 1,
             release: 10,
@@ -135,6 +138,9 @@ impl Console {
         })?;
         vt.0.scalar(0x4b45, 4)?;
         vt.0.scalar(0x4b3a, 1)?;
+        if crate::event::terminating() {
+            return Err(io::Error::other("shutdown during console entry"));
+        }
         Ok(vt)
     }
     pub fn active(&self) -> io::Result<bool> {

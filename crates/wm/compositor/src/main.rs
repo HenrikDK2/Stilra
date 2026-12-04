@@ -159,6 +159,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut timer = wm_sys::event::Timer::new()?;
     let mut armed = false;
     poll.watch(timer.as_fd(), 5)?;
+    let watch_dispatch = plan.is_some();
+    // The smoke flow exercises the same timer against a blocked headless config read.
+    #[cfg(debug_assertions)]
+    let watch_dispatch = watch_dispatch
+        || (backend == "headless" && std::env::var_os("WM_TEST_STALL_WATCHDOG").is_some());
+    let watchdog = watch_dispatch.then(wm_sys::event::StallWatchdog::start);
     let tty = plan
         .as_ref()
         .map(|p| wm_sys::device::vt::Console::enter(&p.card))
@@ -166,7 +172,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut kms = plan
         .as_ref()
         .zip(tty.as_ref())
-        .map(|(p, t)| backend::kms::Session::new(p, t, &poll))
+        .zip(watchdog.as_ref())
+        .map(|((p, t), w)| backend::kms::Session::new(p, t, &poll, w))
         .transpose()?;
     let mut nested = if backend == "nested" {
         let mut n = backend::nested::Nested::connect(&mut s)?;
@@ -187,7 +194,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let result = (|| -> Result<(), Box<dyn std::error::Error>> {
         starts.configure(&s)?;
         while !s.exit {
-            let token = poll.wait()?;
+            let token = match &watchdog {
+                Some(watchdog) => watchdog.wait(&poll)?,
+                None => poll.wait()?,
+            };
             match token {
                 10 => s.expire_notice()?,
                 autostart::TOKEN => starts.fired(&mut s, name)?,
