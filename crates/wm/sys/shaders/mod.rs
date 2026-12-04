@@ -7,23 +7,42 @@
 //! A2R10G10B10_UNORM_PACK32 (XR30); the attachment quantizes all ten bits.
 //! Use BLIT for identity color transforms.
 
+/// First word of every SPIR-V module (SPIR-V specification, section 2.3).
+const SPIRV_MAGIC: u32 = 0x0723_0203;
+
+/// Decode little-endian SPIR-V bytes into words at compile time. Fails the
+/// build when the length is not a word multiple or the magic number is wrong.
+const fn spirv_words<const WORDS: usize>(bytes: &[u8]) -> [u32; WORDS] {
+    assert!(bytes.len() == 4 * WORDS);
+
+    let mut words = [0; WORDS];
+    let mut i = 0;
+    while i < WORDS {
+        let j = 4 * i;
+        words[i] = u32::from_le_bytes([bytes[j], bytes[j + 1], bytes[j + 2], bytes[j + 3]]);
+        i += 1;
+    }
+
+    assert!(words[0] == SPIRV_MAGIC);
+    words
+}
+
+/// Embed a compiled shader as a `&[u32]` SPIR-V word slice.
+///
+/// `shader!(QUAD, "quad.vert.spv");` expands to:
+///
+/// ```ignore
+/// pub static QUAD: &[u32] = {
+///     const BYTES: &[u8] = include_bytes!("quad.vert.spv");
+///     const WORDS: [u32; BYTES.len() / 4] = spirv_words(BYTES);
+///     &WORDS
+/// };
+/// ```
 macro_rules! shader {
     ($name:ident, $file:literal) => {
         pub static $name: &[u32] = {
             const BYTES: &[u8] = include_bytes!($file);
-            const WORDS: [u32; BYTES.len() / 4] = {
-                assert!(BYTES.len().is_multiple_of(4));
-                let mut words = [0; BYTES.len() / 4];
-                let mut i = 0;
-                while i < words.len() {
-                    let j = 4 * i;
-                    words[i] =
-                        u32::from_le_bytes([BYTES[j], BYTES[j + 1], BYTES[j + 2], BYTES[j + 3]]);
-                    i += 1;
-                }
-                assert!(words[0] == 0x07230203);
-                words
-            };
+            const WORDS: [u32; BYTES.len() / 4] = spirv_words(BYTES);
             &WORDS
         };
     };
