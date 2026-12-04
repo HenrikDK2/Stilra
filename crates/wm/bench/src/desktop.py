@@ -101,3 +101,27 @@ def drag(n):
 @scenario
 def resize(n):
     return {"Float resize": pointer(n, "right")}
+
+
+@scenario
+def workspace(n):
+    with session(trace=True) as s:
+        first = s.surface()
+        s.send("Super+2")
+        receive(first, "leave")
+        second = s.surface()
+        spans = []
+        for i in range(n + WARMUP):
+            client, key = (second, "Super+2") if i % 2 else (first, "Super+1")
+            start = s.send(key)
+            receive(client, "enter")
+            spans.append(start)
+        trace = list(events(s))
+    return {"Workspace switch": frames(trace, spans)}
+
+
+def frames(trace, starts):
+    samples = []
+    for a, b in zip(starts, starts[1:] + [trace[-1][0] + 1]):
+        samples.append(next(t for t, event, _ in trace if a <= t < b and event == "frame") - a)
+    return samples[WARMUP:]
