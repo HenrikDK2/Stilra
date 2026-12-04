@@ -1,5 +1,7 @@
+mod link;
 mod snapshot;
 mod wire;
+pub(crate) use link::Link;
 pub use snapshot::{Audio, Endpoint};
 use std::{
     collections::HashMap,

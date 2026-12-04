@@ -49,7 +49,7 @@ pub struct Media {
     name_request: Option<u32>,
     notifications: Notifications,
     players: Players,
-    pulse: Option<audio::Client>,
+    pulse: Option<audio::Link>,
     /// Empty snapshot served while the Pulse socket is down.
     unavailable: Audio,
 }
@@ -86,7 +86,7 @@ impl Media {
             name_request,
             notifications: Notifications::default(),
             players,
-            pulse: pulse_path.and_then(|path| audio::Client::connect(path).ok()),
+            pulse: pulse_path.map(audio::Link::new),
             unavailable: Audio::default(),
         }
     }
@@ -98,9 +98,11 @@ impl Media {
                 fd: bus.as_fd(),
                 writable_interest: bus.wants_write(),
             })
-            .chain(self.pulse.iter().map(|pulse| Interest {
-                fd: pulse.fd(),
-                writable_interest: pulse.wants_write(),
+            .chain(self.pulse.iter().flat_map(|pulse| {
+                pulse.fds().map(|(fd, writable_interest)| Interest {
+                    fd,
+                    writable_interest,
+                })
             }))
     }
 
@@ -115,11 +117,13 @@ impl Media {
     pub fn audio(&self) -> &Audio {
         self.pulse
             .as_ref()
-            .map(|pulse| &pulse.snapshot)
+            .and_then(|pulse| pulse.client.as_ref())
+            .map(|client| &client.snapshot)
             .unwrap_or(&self.unavailable)
     }
 
-    /// Handles the ready descriptor. Drops a failed connection and reports its change.
+    /// Handles the ready descriptor. A failed Pulse connection is dropped and reconnected when
+    /// its socket reappears.
     pub fn dispatch(&mut self, fd: RawFd) -> Vec<Change> {
         let mut changes = vec![];
 
@@ -131,16 +135,9 @@ impl Media {
                 changes.extend([Change::Notifications, Change::Players]);
             }
         } else if let Some(pulse) = &mut self.pulse
-            && pulse.fd().as_raw_fd() == fd
+            && pulse.dispatch(fd)
         {
-            match pulse.dispatch() {
-                Ok(false) => {}
-                Ok(true) => changes.push(Change::Audio),
-                Err(_) => {
-                    self.pulse = None;
-                    changes.push(Change::Audio);
-                }
-            }
+            changes.push(Change::Audio);
         }
 
         changes
@@ -226,6 +223,7 @@ impl Media {
     pub fn audio_command(&mut self, command: AudioCommand) -> io::Result<()> {
         self.pulse
             .as_mut()
+            .and_then(|pulse| pulse.client.as_mut())
             .ok_or(io::ErrorKind::NotConnected)?
             .command(command)
     }

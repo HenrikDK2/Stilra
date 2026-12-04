@@ -30,7 +30,7 @@ crates/<component>/<part>/   package `<component>-<part>`; main binary is `<comp
   portal/app/         bin `wm-portal`: xdg-desktop-portal backend (ScreenCast, Screenshot), grants; PipeWire I/O and picker planned; decision 0004
   portal/data/        portal registration files (`wm.portal`, `wm-portals.conf`, D-Bus service, NixOS snippet)
   panel/app/          bin `panel`: layer-shell panel; desktop.rs tracks Wayland snapshots, services.rs dispatches service fds
-  panel/media/        lib `panel-media`: notification history, MPRIS players, Pulse native audio controls
+  panel/media/        lib `panel-media`: notification history, MPRIS players, Pulse native audio controls with inotify reconnect
   panel/system/       lib `panel-system`: local clock, service state and controls
   files/             file manager component (planned, design/files/README.md)
     app/             bin `files`: Wayland client, event loop, views, menus, dialogs, FileManager1 server
