@@ -127,7 +127,9 @@ fn xterm_flow() -> io::Result<()> {
             .env("DISPLAY", format!(":{n}"))
             .env("XAUTHORITY", &auth)
             .env_remove("SESSION_MANAGER")
-            .args(["-class", "XTerm", "-name", "xterm", "-e", "/bin/sh"])
+            .args([
+                "-hold", "-class", "XTerm", "-name", "xterm", "-e", "/bin/sh",
+            ])
             .spawn()?,
     );
     let window = loop {
