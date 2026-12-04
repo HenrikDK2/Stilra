@@ -8,6 +8,7 @@ mod damage;
 mod flush;
 mod frame;
 mod pace;
+pub(crate) mod policy;
 pub(crate) mod ring;
 mod scale;
 mod session;

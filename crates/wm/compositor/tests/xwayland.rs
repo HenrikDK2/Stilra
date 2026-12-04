@@ -140,6 +140,7 @@ exec /proc/self/fd/7 --exact "$2" --nocapture"#;
             .env("XDG_RUNTIME_DIR", dir)
             // No wm-portal: the flow counts wm's children.
             .env("WM_PORTAL", "")
+            .env("WM_TEST_SHARE_DIRECT", "allow")
             .stdout(Stdio::piped())
             .spawn()?,
     );

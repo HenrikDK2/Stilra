@@ -7,7 +7,7 @@ use wayland_client::{
 };
 
 use super::protocol::{
-    wm_share_consent_v1::WmShareConsentV1,
+    wm_share_consent_v1::{self as consent, WmShareConsentV1},
     wm_share_pool_v1::{self as pool, WmSharePoolV1},
     wm_share_session_v1::{self as session, WmShareSessionV1},
     wm_share_source_v1::WmShareSourceV1,
@@ -91,8 +91,19 @@ impl Dispatch<WmShareV1, ()> for Portal {
             share::Event::ScopeRequest { pid, desktop_id } => {
                 state.events.push(format!("scope:{pid}:{desktop_id}"));
             }
+            share::Event::ConsentRequest {
+                id,
+                exe,
+                app_id,
+                source_kind,
+                source_label,
+            } => {
+                let kind = u32::from(source_kind);
+                let token = format!("consent:{exe}:{app_id}:{kind}:{source_label}");
+                state.events.push(token);
+                state.consents.push_back(id);
+            }
             share::Event::RevokeGrant { id } => state.events.push(format!("revoke:{id}")),
-            _ => {}
         }
     }
 
@@ -277,4 +288,16 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Portal {
 }
 
 delegate_noop!(Portal: ignore WmShareSourceV1);
-delegate_noop!(Portal: ignore WmShareConsentV1);
+impl Dispatch<WmShareConsentV1, ()> for Portal {
+    fn event(
+        state: &mut Self,
+        consent: &WmShareConsentV1,
+        _: consent::Event,
+        (): &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        state.consents.retain(|held| held != consent);
+        state.events.push("consent-cancelled".to_owned());
+    }
+}

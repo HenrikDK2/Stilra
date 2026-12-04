@@ -44,6 +44,8 @@ pub(crate) struct Session {
     pub(crate) detached: bool,
     /// Toplevel source state; `None` for output sessions.
     pub(crate) window: Option<Box<super::window::Window>>,
+    /// Waiting for the portal to answer a consent dialog: no frames until released.
+    pub(crate) held: bool,
 }
 
 impl Session {
@@ -58,6 +60,7 @@ impl Session {
             format: None,
             detached: false,
             window: None,
+            held: false,
         }
     }
 

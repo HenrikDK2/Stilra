@@ -265,7 +265,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 5 => headless.tick(&mut s, refresh)?,
                 1 => {
                     while let Some(client) = socket.accept()? {
-                        handle.insert_client(client, Arc::new(()))?;
+                        let origin = capture::policy::Origin::new(&client, &s.policy);
+                        handle.insert_client(client, Arc::new(origin))?;
                     }
                 }
                 2 => {

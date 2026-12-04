@@ -49,6 +49,14 @@ impl Manager {
         }
     }
 
+    /// Whether the direct-capture policy lets this list announce toplevels.
+    fn announces(&self, state: &State) -> bool {
+        match self {
+            Self::Ext(list) => state.policy.lists(list),
+            Self::Wlr(_) => true,
+        }
+    }
+
     fn alive(&self) -> bool {
         match self {
             Self::Ext(list) => list.is_alive(),
@@ -100,7 +108,7 @@ impl Subscription {
         });
 
         // Announce every handle before referencing a parent in this subscription.
-        if !self.stopped {
+        if !self.stopped && self.manager.announces(state) {
             for surface in state.surfaces.iter().filter(|s| listed(s)) {
                 let key = (surface.id, surface.map_generation);
 
@@ -173,9 +181,24 @@ pub fn register(display: &DisplayHandle) {
     display.create_global::<State, wlr_list::ZwlrForeignToplevelManagerV1, _>(3, ());
 }
 
-global!(ext_list::ExtForeignToplevelListV1, |s, list| {
-    s.subscribe(Manager::Ext(list));
-});
+impl GlobalDispatch<ext_list::ExtForeignToplevelListV1, ()> for State {
+    fn bind(
+        state: &mut Self,
+        handle: &DisplayHandle,
+        client: &Client,
+        new: New<ext_list::ExtForeignToplevelListV1>,
+        _: &(),
+        init: &mut DataInit<'_, Self>,
+    ) {
+        let list = init.init(new, ());
+        state.gate_list(client, handle, &list);
+        state.subscribe(Manager::Ext(list));
+    }
+
+    fn can_view(client: Client, _: &()) -> bool {
+        crate::capture::policy::offers_list(&client)
+    }
+}
 global!(wlr_list::ZwlrForeignToplevelManagerV1, |s, list| {
     s.subscribe(Manager::Wlr(list));
 });

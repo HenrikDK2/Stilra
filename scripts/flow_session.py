@@ -41,11 +41,14 @@ class Session:
             WAYLAND_DISPLAY="wm-test",
             SHELL="/bin/sh",
             XDG_CONFIG_HOME=str(path / "config"),
+            XDG_STATE_HOME=str(path / "state"),
             DBUS_SESSION_BUS_ADDRESS=f"unix:path={path}/session-bus",
             DBUS_SYSTEM_BUS_ADDRESS=f"unix:path={path}/system-bus",
             PULSE_SERVER=f"unix:{path}/pulse",
             # Flows run without wm-portal unless their env names one.
             WM_PORTAL="",
+            # Direct capture clients are allowed unless a flow tests the policy.
+            WM_TEST_SHARE_DIRECT="allow",
         )
         self.env.pop("WM_TERMINAL", None)
         self.env.pop("WM_LAUNCHER", None)

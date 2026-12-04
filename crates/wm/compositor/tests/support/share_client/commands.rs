@@ -4,8 +4,8 @@ use std::{collections::HashMap, path::PathBuf};
 use wayland_client::EventQueue;
 
 use super::protocol::{
-    wm_share_picker_v1::WmSharePickerV1, wm_share_session_v1, wm_share_source_v1::WmShareSourceV1,
-    wm_share_v1::WmShareV1,
+    wm_share_consent_v1::Answer, wm_share_picker_v1::WmSharePickerV1, wm_share_session_v1,
+    wm_share_source_v1::WmShareSourceV1, wm_share_v1::WmShareV1,
 };
 
 use super::{Offer, Outcome, PickerView, Portal, Stream};
@@ -89,6 +89,8 @@ impl Driver {
                     .destroy();
                 self.acknowledge()
             }
+            ["await-consent"] => self.await_consent(),
+            ["consent", answer] => self.consent(answer),
             ["picker"] => self.picker(),
             ["unpicker"] => {
                 if let Some(picker) = self.picker.take() {
@@ -100,6 +102,36 @@ impl Driver {
             }
             _ => Ok(format!("error {}", words.first().unwrap_or(&""))),
         }
+    }
+
+    /// Block until a consent dialog is open, for clients that ask while starting up.
+    fn await_consent(&mut self) -> Outcome<String> {
+        while self.state.consents.is_empty() {
+            self.queue.blocking_dispatch(&mut self.state)?;
+        }
+
+        Ok("ok".to_owned())
+    }
+
+    /// Answer the oldest open consent dialog: once, session, always or deny.
+    fn consent(&mut self, answer: &str) -> Outcome<String> {
+        let answer = match answer {
+            "once" => Answer::Once,
+            "session" => Answer::Session,
+            "always" => Answer::Always,
+            "deny" => Answer::Deny,
+            other => return Err(format!("unknown answer {other}").into()),
+        };
+
+        let consent = self
+            .state
+            .consents
+            .pop_front()
+            .ok_or("no consent dialog open")?;
+
+        consent.answer(answer);
+
+        self.acknowledge()
     }
 
     /// Roundtrip so wm has handled the request, then reply `ok`.

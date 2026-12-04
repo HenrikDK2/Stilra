@@ -27,7 +27,8 @@ mod picker;
 use picker::PickerView;
 
 use protocol::{
-    wm_share_pool_v1::WmSharePoolV1, wm_share_session_v1::WmShareSessionV1, wm_share_v1::WmShareV1,
+    wm_share_consent_v1::WmShareConsentV1, wm_share_pool_v1::WmSharePoolV1,
+    wm_share_session_v1::WmShareSessionV1, wm_share_v1::WmShareV1,
 };
 
 /// Client bindings generated from the private share protocol.
@@ -170,6 +171,8 @@ struct Portal {
     deliveries: VecDeque<Delivery>,
     streams: HashMap<String, Stream>,
     picker: Option<PickerView>,
+    /// Unanswered consent dialogs, oldest first.
+    consents: VecDeque<WmShareConsentV1>,
 }
 
 pub fn run(mode: &str) -> Outcome<()> {

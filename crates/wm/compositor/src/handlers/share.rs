@@ -10,6 +10,7 @@ use crate::capture::source::ShareSource;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 mod actions;
+pub(crate) mod consent;
 mod picker;
 mod pool;
 mod session;
@@ -173,7 +174,7 @@ impl Dispatch<WmShareSourceV1, ShareSource> for State {
 
 impl State {
     /// The bind of a portal that sent `ready`, if any.
-    fn ready_bind(&self) -> Option<&WmShareV1> {
+    pub(crate) fn ready_bind(&self) -> Option<&WmShareV1> {
         self.share.binds.iter().find(|bind| {
             bind.data::<Bind>()
                 .is_some_and(|data| data.ready.load(Ordering::Relaxed))

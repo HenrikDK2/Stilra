@@ -149,7 +149,7 @@ pub(super) struct Delivery<'a> {
 
 /// Fill the session's captured frame if it has damage. `Err` means the session must stop.
 pub(super) fn deliver(session: &mut Session, delivery: Delivery<'_>) -> Result<(), ()> {
-    if session.fence.is_some() {
+    if session.fence.is_some() || session.held {
         return Ok(());
     }
 

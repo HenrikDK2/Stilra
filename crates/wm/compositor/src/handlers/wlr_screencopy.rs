@@ -8,7 +8,14 @@
 
 use super::*;
 use crate::capture::Refused;
-use crate::capture::{Frame, FrameData, FrameObject, MAX_SESSIONS, StopReason, XRGB8888};
+use crate::capture::{
+    Frame, FrameData, FrameObject, MAX_SESSIONS, OUTPUT_NAME, StopReason, XRGB8888, policy::Verdict,
+};
+
+use super::share::{
+    consent::{Held, Subject},
+    protocol::wm_share_v1::SourceKind,
+};
 
 use ext::ext_image_copy_capture_frame_v1::FailureReason;
 use std::sync::{Mutex, MutexGuard, OnceLock};
@@ -47,11 +54,11 @@ impl GlobalDispatch<ZwlrScreencopyManagerV1, ()> for State {
 impl Dispatch<ZwlrScreencopyManagerV1, Sessions> for State {
     fn request(
         state: &mut Self,
-        _: &Client,
+        client: &Client,
         _: &ZwlrScreencopyManagerV1,
         request: manager::Request,
         sessions: &Sessions,
-        _: &DisplayHandle,
+        handle: &DisplayHandle,
         init: &mut DataInit<'_, Self>,
     ) {
         // Every wl_output names the single output; logical and pixel coordinates agree.
@@ -73,7 +80,7 @@ impl Dispatch<ZwlrScreencopyManagerV1, Sessions> for State {
         let session = if crop.is_empty() {
             None
         } else {
-            state.frame_session(sessions)
+            state.frame_session(client, handle, sessions)
         };
 
         let object = init.init(frame, FrameData::new(session.unwrap_or(0)));
@@ -134,7 +141,14 @@ impl State {
     }
 
     /// A session of this manager without a pending frame, else a new one.
-    fn frame_session(&mut self, sessions: &Sessions) -> Option<u32> {
+    ///
+    /// A client the policy refuses gets no session: its frame fails.
+    fn frame_session(
+        &mut self,
+        client: &Client,
+        handle: &DisplayHandle,
+        sessions: &Sessions,
+    ) -> Option<u32> {
         let mut ids = sessions.ids();
         ids.retain(|id| self.capture.session_mut(*id).is_some());
 
@@ -148,9 +162,25 @@ impl State {
             return idle;
         }
 
+        let verdict = self.admit(client);
+
+        if verdict == Verdict::Deny {
+            self.refuse_direct();
+            return None;
+        }
+
         let id = self.capture.allocate_id();
         self.start_capture(id, None);
         ids.push(id);
+
+        if verdict == Verdict::Ask {
+            let subject = Subject {
+                kind: SourceKind::Output,
+                label: OUTPUT_NAME,
+            };
+
+            self.hold(client, handle, Held::Session(id), &subject);
+        }
 
         Some(id)
     }
