@@ -2,6 +2,7 @@
 mod buffer;
 mod clock;
 mod config;
+mod damage;
 mod dock;
 mod input;
 mod paint;
@@ -24,6 +25,7 @@ use wayland_client::{
         wl_seat::WlSeat, wl_shm::WlShm,
     },
 };
+
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::ZwlrLayerShellV1;
 use wm_sys::{
     event::{Poll, Signals, Timer},
@@ -66,10 +68,10 @@ fn run() -> Result<()> {
     };
     timer.set(content.clock.next_tick.as_nanos() as u64)?;
     let signals = Signals::new()?;
-    let conn = Connection::connect_to_env()?;
-    let mut queue = conn.new_event_queue();
-    let q = queue.handle();
-    let _registry = conn.display().get_registry(&q, ());
+    let connection = Connection::connect_to_env()?;
+    let mut queue = connection.new_event_queue();
+    let handle = queue.handle();
+    let _registry = connection.display().get_registry(&handle, ());
     let mut state = State::default();
     queue.roundtrip(&mut state)?;
     let compositor = state.compositor.clone().ok_or("missing wl_compositor")?;
@@ -77,7 +79,7 @@ fn run() -> Result<()> {
     let shm = state.shm.clone().ok_or("missing wl_shm")?;
     let poll = Poll::new()?;
     poll.watch(timer.as_fd(), 4)?;
-    poll.watch(conn.as_fd(), 1)?;
+    poll.watch(connection.as_fd(), 1)?;
     poll.watch(signals.termination.as_fd(), 2)?;
     if let Some(w) = &watch {
         poll.watch(w.as_fd(), 3)?
@@ -86,11 +88,11 @@ fn run() -> Result<()> {
         queue.dispatch_pending(&mut state)?;
         for (&id, screen) in &mut state.screens {
             if screen.surface.is_none() {
-                screen.create(id, &compositor, &shell, &q)
+                screen.create(id, &compositor, &shell, &handle)
             }
-            screen.paint(id, &shm, &q, &mut content)?;
+            screen.paint(id, &shm, &handle, &mut content)?;
         }
-        conn.flush()?;
+        connection.flush()?;
         let Some(guard) = queue.prepare_read() else {
             continue;
         };
@@ -131,6 +133,7 @@ fn run() -> Result<()> {
     }
     Ok(())
 }
+
 fn main() {
     if let Err(error) = run() {
         eprintln!("panel: {error}");

@@ -4,6 +4,7 @@ use crate::{
     text::Style,
     widgets::{Kind, Rail, Rect},
 };
+
 use shared_raster::{Canvas, Color, FillRule, Icon, IconKind, Mask, Path, Rect as Clip};
 use std::collections::BTreeMap;
 
@@ -96,71 +97,75 @@ impl<'a> Painter<'a> {
     }
 
     pub fn rail(&mut self, rail: &Rail, content: &mut Content) {
-        let t = &content.config.theme;
+        let theme = &content.config.theme;
         let glass = Rect::new(0, 0, 72, self.height);
-        self.round(glass, 20, t.glass, 0);
-        self.round(glass, 20, t.border, 1);
-        self.round(Rect::new(20, 1, 32, 1), 0, t.highlight, 0);
-        self.round(rail.status, 16, t.card, 0);
-        for (i, w) in rail.widgets.iter().enumerate() {
-            let r = w.rect;
-            let radius = match w.kind {
+        self.round(glass, 20, theme.glass, 0);
+        self.round(glass, 20, theme.border, 1);
+        self.round(Rect::new(20, 1, 32, 1), 0, theme.highlight, 0);
+        self.round(rail.status, 16, theme.card, 0);
+        for (i, widget) in rail.widgets.iter().enumerate() {
+            let colors = widget.colors(theme);
+            let rect = widget.rect;
+            let radius = match widget.kind {
                 Kind::Dock(..) | Kind::Clock => 14,
                 _ => 8,
             };
-            self.round(r, radius, w.color(t), 0);
-            if let Kind::Dock(icon, _) = w.kind {
+            self.round(rect, radius, colors.fill, 0);
+            if let Kind::Dock(icon, _) = widget.kind {
                 icon.draw(
                     &mut self.canvas,
                     Clip::new(
-                        r.x * self.scale,
-                        r.y * self.scale,
-                        (r.w * self.scale) as u32,
-                        (r.h * self.scale) as u32,
+                        rect.x * self.scale,
+                        rect.y * self.scale,
+                        (rect.w * self.scale) as u32,
+                        (rect.h * self.scale) as u32,
                     ),
                 );
             }
-            match w.kind {
+            match widget.kind {
                 Kind::Mode { floating } => self.icon(
                     if floating {
                         IconKind::Floating
                     } else {
                         IconKind::Tile
                     },
-                    Rect::new(r.x + 5, r.y, 16, r.h),
+                    Rect::new(rect.x + 5, rect.y, 16, rect.h),
                     16,
-                    t.accent_text,
+                    colors.icon,
                 ),
                 Kind::Launcher => {
-                    self.round(r, radius, t.separator, 1);
-                    self.icon(IconKind::GridLauncher, r, 20, t.text3);
+                    self.round(rect, radius, colors.outline, 1);
+                    self.icon(IconKind::GridLauncher, rect, 20, colors.icon);
                 }
-                Kind::Cell(Workspace::Occupied) => {
-                    self.round(Rect::new(r.x + r.w - 7, r.y + 3, 4, 4), 2, t.text2, 0)
-                }
-                Kind::Cell(Workspace::Empty) => self.round(r, radius, t.separator, 1),
+                Kind::Cell(Workspace::Occupied) => self.round(
+                    Rect::new(rect.x + rect.w - 7, rect.y + 3, 4, 4),
+                    2,
+                    colors.detail,
+                    0,
+                ),
+                Kind::Cell(Workspace::Empty) => self.round(rect, radius, colors.outline, 1),
                 Kind::Dock(_, windows) if windows.count > 0 => {
                     let h = if windows.focused { 20 } else { 6 };
                     self.round(
-                        Rect::new(1, r.y + (r.h - h) / 2, 3, h),
+                        Rect::new(1, rect.y + (rect.h - h) / 2, 3, h),
                         2,
-                        if windows.focused { t.accent } else { t.text2 },
+                        colors.icon,
                         0,
                     );
                     if windows.count > 1 {
-                        self.round(Rect::new(1, r.y + r.h / 2 - 9, 3, 4), 2, t.text2, 0)
+                        self.round(
+                            Rect::new(1, rect.y + rect.h / 2 - 9, 3, 4),
+                            2,
+                            colors.detail,
+                            0,
+                        )
                     }
                 }
                 Kind::Status(indicator) => {
-                    let color = if indicator.available {
-                        t.text1
-                    } else {
-                        t.text3
-                    };
-                    self.icon(indicator.icon, r, 20, color);
-                    let cy = r.y + r.h / 2;
+                    self.icon(indicator.icon, rect, 20, colors.icon);
+                    let cy = rect.y + rect.h / 2;
                     if indicator.badge {
-                        self.round(Rect::new(43, cy - 8, 6, 6), 3, t.badge, 0)
+                        self.round(Rect::new(43, cy - 8, 6, 6), 3, colors.detail, 0)
                     }
                 }
                 _ => {}
@@ -170,21 +175,16 @@ impl<'a> Painter<'a> {
                     .text
                     .draw(&mut self.canvas, text, style, rect, color, self.scale)
             };
-            match w.kind {
+            match widget.kind {
                 Kind::Mode { floating } => label(
                     if floating { "FLOAT" } else { "TILE" },
                     Style::Mode,
-                    Rect::new(r.x + 22, r.y, r.w - 24, r.h),
-                    t.text2,
+                    Rect::new(rect.x + 22, rect.y, rect.w - 24, rect.h),
+                    colors.text,
                 ),
-                Kind::Cell(state) => {
+                Kind::Cell(_) => {
                     let numbers = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
-                    let color = match state {
-                        Workspace::Active => t.ink,
-                        Workspace::Occupied => t.text1,
-                        Workspace::Empty => t.text3,
-                    };
-                    label(numbers[i - 1], Style::Workspace, r, color);
+                    label(numbers[i - 1], Style::Workspace, rect, colors.text);
                 }
                 Kind::Clock => {
                     let clock = &content.clock;
@@ -194,19 +194,24 @@ impl<'a> Painter<'a> {
                         &clock.hour24
                     };
                     let band = |top: i32, height: i32| {
-                        Rect::new(r.x, r.y + r.h * top / 70, r.w, (r.h * height / 70).max(1))
+                        Rect::new(
+                            rect.x,
+                            rect.y + rect.h * top / 70,
+                            rect.w,
+                            (rect.h * height / 70).max(1),
+                        )
                     };
-                    label(hour, Style::Time, band(0, 22), t.text1);
-                    label(&clock.minute, Style::Time, band(22, 22), t.text1);
-                    label(&clock.date, Style::Date, band(49, 16), t.text2);
+                    label(hour, Style::Time, band(0, 22), colors.text);
+                    label(&clock.minute, Style::Time, band(22, 22), colors.text);
+                    label(&clock.date, Style::Date, band(49, 16), colors.detail);
                 }
                 _ => {}
             }
             if rail.hover == Some(i) {
-                self.round(r, radius, t.hover, 0)
+                self.round(rect, radius, theme.hover, 0)
             }
             if rail.focus == Some(i) {
-                self.round(r.inset(-4), radius + 4, t.focus, 2)
+                self.round(rect.inset(-4), radius + 4, theme.focus, 2)
             }
         }
     }

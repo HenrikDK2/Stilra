@@ -3,6 +3,15 @@ use wayland_client::{
     Connection, Dispatch, Proxy, QueueHandle, WEnum,
     protocol::{wl_keyboard, wl_pointer, wl_seat, wl_surface::WlSurface},
 };
+
+// wl_keyboard.key uses Linux evdev keycodes.
+const KEY_ESCAPE: u32 = 1;
+const KEY_TAB: u32 = 15;
+const KEY_UP: u32 = 103;
+const KEY_LEFT: u32 = 105;
+const KEY_RIGHT: u32 = 106;
+const KEY_DOWN: u32 = 108;
+
 impl State {
     pub fn remove_seat(&mut self) {
         self.hover(None);
@@ -35,25 +44,31 @@ impl State {
     fn output(&self, surface: &WlSurface) -> Option<u32> {
         self.screens
             .iter()
-            .find(|(_, s)| s.surface.as_ref() == Some(surface))
+            .find(|(_, screen)| screen.surface.as_ref() == Some(surface))
             .map(|(&id, _)| id)
     }
+
     fn hover(&mut self, position: Option<(f64, f64)>) {
-        if let Some(s) = self.pointer_output.and_then(|id| self.screens.get_mut(&id)) {
-            let index = position
-                .and_then(|(x, y)| s.rail.as_ref()?.hit(x.floor() as i32, y.floor() as i32));
-            s.interaction(false, index);
+        if let Some(screen) = self.pointer_output.and_then(|id| self.screens.get_mut(&id)) {
+            let index = position.and_then(|(x, y)| {
+                screen
+                    .rail
+                    .as_ref()?
+                    .hit(x.floor() as i32, y.floor() as i32)
+            });
+            screen.interaction(false, index);
         }
     }
 }
+
 impl Dispatch<wl_seat::WlSeat, ()> for State {
     fn event(
-        s: &mut Self,
+        state: &mut Self,
         seat: &wl_seat::WlSeat,
         event: wl_seat::Event,
         _: &(),
         _: &Connection,
-        q: &QueueHandle<Self>,
+        queue: &QueueHandle<Self>,
     ) {
         use wl_seat::Capability;
         if let wl_seat::Event::Capabilities {
@@ -61,21 +76,25 @@ impl Dispatch<wl_seat::WlSeat, ()> for State {
         } = event
         {
             if caps.contains(Capability::Pointer) {
-                s.pointer.get_or_insert_with(|| seat.get_pointer(q, ()));
-            } else if let Some(pointer) = s.pointer.take() {
-                s.hover(None);
-                s.pointer_output = None;
+                state
+                    .pointer
+                    .get_or_insert_with(|| seat.get_pointer(queue, ()));
+            } else if let Some(pointer) = state.pointer.take() {
+                state.hover(None);
+                state.pointer_output = None;
                 if pointer.version() >= 3 {
                     pointer.release()
                 }
             }
             if caps.contains(Capability::Keyboard) {
-                s.keyboard.get_or_insert_with(|| seat.get_keyboard(q, ()));
-            } else if let Some(keyboard) = s.keyboard.take() {
-                if let Some(screen) = s
+                state
+                    .keyboard
+                    .get_or_insert_with(|| seat.get_keyboard(queue, ()));
+            } else if let Some(keyboard) = state.keyboard.take() {
+                if let Some(screen) = state
                     .keyboard_output
                     .take()
-                    .and_then(|id| s.screens.get_mut(&id))
+                    .and_then(|id| state.screens.get_mut(&id))
                 {
                     screen.interaction(true, None)
                 }
@@ -86,9 +105,10 @@ impl Dispatch<wl_seat::WlSeat, ()> for State {
         }
     }
 }
+
 impl Dispatch<wl_pointer::WlPointer, ()> for State {
     fn event(
-        s: &mut Self,
+        state: &mut Self,
         _: &wl_pointer::WlPointer,
         event: wl_pointer::Event,
         _: &(),
@@ -103,26 +123,27 @@ impl Dispatch<wl_pointer::WlPointer, ()> for State {
                 surface_y,
                 ..
             } => {
-                s.hover(None);
-                s.pointer_output = s.output(&surface);
-                s.hover(Some((surface_x, surface_y)))
+                state.hover(None);
+                state.pointer_output = state.output(&surface);
+                state.hover(Some((surface_x, surface_y)))
             }
             Motion {
                 surface_x,
                 surface_y,
                 ..
-            } => s.hover(Some((surface_x, surface_y))),
+            } => state.hover(Some((surface_x, surface_y))),
             Leave { .. } => {
-                s.hover(None);
-                s.pointer_output = None
+                state.hover(None);
+                state.pointer_output = None
             }
             _ => (),
         }
     }
 }
+
 impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
     fn event(
-        s: &mut Self,
+        state: &mut Self,
         _: &wl_keyboard::WlKeyboard,
         event: wl_keyboard::Event,
         _: &(),
@@ -132,13 +153,13 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
         use wl_keyboard::Event::*;
         match event {
             Enter { surface, .. } => {
-                s.keyboard_output = s.output(&surface);
+                state.keyboard_output = state.output(&surface);
             }
             Leave { .. } => {
-                if let Some(screen) = s
+                if let Some(screen) = state
                     .keyboard_output
                     .take()
-                    .and_then(|id| s.screens.get_mut(&id))
+                    .and_then(|id| state.screens.get_mut(&id))
                 {
                     screen.interaction(true, None)
                 }
@@ -148,21 +169,26 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
                 state: WEnum::Value(wl_keyboard::KeyState::Pressed),
                 ..
             } => {
-                let Some(screen) = s.keyboard_output.and_then(|id| s.screens.get_mut(&id)) else {
+                let Some(screen) = state
+                    .keyboard_output
+                    .and_then(|id| state.screens.get_mut(&id))
+                else {
                     return;
                 };
                 let Some(rail) = &screen.rail else { return };
                 let pos = rail.focus.unwrap_or(0);
                 let index = match key {
-                    103 | 108 | 105 | 106 | 15 if rail.focus.is_none() => Some(0),
-                    103 => Some(pos.saturating_sub(if (3..=10).contains(&pos) { 2 } else { 1 })),
-                    108 => Some(
+                    KEY_UP | KEY_DOWN | KEY_LEFT | KEY_RIGHT | KEY_TAB if rail.focus.is_none() => {
+                        Some(0)
+                    }
+                    KEY_UP => Some(pos.saturating_sub(if (3..=10).contains(&pos) { 2 } else { 1 })),
+                    KEY_DOWN => Some(
                         (pos + if (1..=8).contains(&pos) { 2 } else { 1 })
                             .min(rail.widgets.len() - 1),
                     ),
-                    105 => Some(pos.saturating_sub(1)),
-                    106 | 15 => Some((pos + 1).min(rail.widgets.len() - 1)),
-                    1 => None,
+                    KEY_LEFT => Some(pos.saturating_sub(1)),
+                    KEY_RIGHT | KEY_TAB => Some((pos + 1).min(rail.widgets.len() - 1)),
+                    KEY_ESCAPE => None,
                     _ => return,
                 };
                 screen.interaction(true, index)

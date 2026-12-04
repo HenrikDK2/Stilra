@@ -65,19 +65,62 @@ impl Label {
     }
 }
 
+struct Family {
+    name: String,
+    mono: bool,
+    fonts: Vec<Font>,
+    has_fallbacks: bool,
+}
+
+impl Family {
+    fn new(name: &str, mono: bool) -> Self {
+        // Explicit files can render immediately. Discover system fallback faces
+        // only if a label actually needs a glyph missing from that file.
+        let fonts = std::path::Path::new(name)
+            .is_file()
+            .then(|| std::fs::read(name).ok().and_then(Font::parse))
+            .flatten()
+            .into_iter()
+            .collect();
+        Self {
+            name: name.into(),
+            mono,
+            fonts,
+            has_fallbacks: false,
+        }
+    }
+
+    fn for_label(&mut self, text: &str, index: &mut Option<FontIndex>) -> &[Font] {
+        if !self.has_fallbacks
+            && !text
+                .chars()
+                .all(|ch| self.fonts.iter().any(|font| font.glyph(ch).is_some()))
+        {
+            let index = index.get_or_insert_with(FontIndex::discover);
+            if index.resolve(&self.name, "Regular").is_none() {
+                eprintln!("panel: font '{}' unavailable; using fallback", self.name);
+            }
+            self.fonts = index.panel_fonts(&self.name, self.mono);
+            self.has_fallbacks = true;
+        }
+        &self.fonts
+    }
+}
+
 pub struct Text {
-    body: Vec<Font>,
-    mono: Vec<Font>,
+    body: Family,
+    mono: Family,
+    index: Option<FontIndex>,
     glyphs: GlyphCache,
     labels: BTreeMap<(Style, i32), BTreeMap<String, Option<Label>>>,
 }
 
 impl Text {
     pub fn new(config: &Config) -> Self {
-        let index = FontIndex::discover();
         Self {
-            body: index.panel_fonts(&config.font, false),
-            mono: index.panel_fonts(&config.mono, true),
+            body: Family::new(&config.font, false),
+            mono: Family::new(&config.mono, true),
+            index: None,
             glyphs: GlyphCache::new(192),
             labels: BTreeMap::new(),
         }
@@ -99,13 +142,18 @@ impl Text {
         let labels = self.labels.entry((style, pixels)).or_default();
         if !labels.contains_key(text) {
             let fonts = if style == Style::Mode {
-                &self.body
+                &mut self.body
             } else {
-                &self.mono
+                &mut self.mono
             };
             labels.insert(
                 text.to_string(),
-                Label::shape(text, fonts, pixels, &mut self.glyphs),
+                Label::shape(
+                    text,
+                    fonts.for_label(text, &mut self.index),
+                    pixels,
+                    &mut self.glyphs,
+                ),
             );
         }
         if let Some(label) = &labels[text] {

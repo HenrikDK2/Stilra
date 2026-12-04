@@ -30,6 +30,7 @@ pub struct Config {
     pub clock12: bool,
     pub iso: bool,
 }
+
 fn color(value: &str) -> Option<u32> {
     let hex = value.trim_start().strip_prefix('#')?;
     let s = hex.split('#').next()?.trim_end();
@@ -43,6 +44,7 @@ fn color(value: &str) -> Option<u32> {
         _ => None,
     }
 }
+
 pub fn load(path: Option<&Path>) -> Config {
     let source = path
         .and_then(|p| match fs::read_to_string(p) {

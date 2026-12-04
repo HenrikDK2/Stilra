@@ -2,10 +2,12 @@ use crate::{
     Content, Result, State,
     buffer::Slot,
     config::Config,
+    damage,
     paint::{Painter, Shapes},
     providers::Demo,
-    widgets::{Rail, Rect},
+    widgets::Rail,
 };
+
 use wayland_client::{
     Proxy, QueueHandle,
     protocol::{
@@ -13,10 +15,12 @@ use wayland_client::{
         wl_surface::WlSurface,
     },
 };
+
 use wayland_protocols_wlr::layer_shell::v1::client::{
     zwlr_layer_shell_v1::{Layer, ZwlrLayerShellV1},
     zwlr_layer_surface_v1::{Anchor, KeyboardInteractivity, ZwlrLayerSurfaceV1},
 };
+
 pub struct Screen {
     output: WlOutput,
     pub surface: Option<WlSurface>,
@@ -29,6 +33,7 @@ pub struct Screen {
     dirty: Vec<bool>,
     shapes: Shapes,
 }
+
 impl Screen {
     pub fn new(output: WlOutput) -> Self {
         Self {
@@ -44,16 +49,23 @@ impl Screen {
             shapes: Shapes::default(),
         }
     }
+
     pub fn create(
         &mut self,
         id: u32,
-        c: &WlCompositor,
+        compositor: &WlCompositor,
         shell: &ZwlrLayerShellV1,
-        q: &QueueHandle<State>,
+        queue: &QueueHandle<State>,
     ) {
-        let s = c.create_surface(q, ());
-        let role =
-            shell.get_layer_surface(&s, Some(&self.output), Layer::Top, "panel".into(), q, id);
+        let surface = compositor.create_surface(queue, ());
+        let role = shell.get_layer_surface(
+            &surface,
+            Some(&self.output),
+            Layer::Top,
+            "panel".into(),
+            queue,
+            id,
+        );
         role.set_anchor(Anchor::Left | Anchor::Top | Anchor::Bottom);
         role.set_margin(8, 8, 8, 8);
         // The compositor adds the anchored margin to the exclusive distance.
@@ -61,33 +73,56 @@ impl Screen {
         if role.version() >= 4 {
             role.set_keyboard_interactivity(KeyboardInteractivity::OnDemand)
         }
-        self.surface = Some(s);
+        self.surface = Some(surface);
         self.role = Some(role);
         self.resize(false);
     }
+
     pub fn resize(&self, drawer: bool) {
-        if let (Some(s), Some(role)) = (&self.surface, &self.role) {
+        if let (Some(surface), Some(role)) = (&self.surface, &self.role) {
             role.set_size(if drawer { 412 } else { 72 }, 0);
-            s.commit()
+            surface.commit()
         }
     }
+
     pub fn reset(&mut self) {
         self.slots.clear();
         self.shapes = Shapes::default();
         self.rail = None
     }
+
     pub fn reload(&mut self, next: &Config, old: &Config) {
         if next.dock != old.dock {
-            self.reset()
-        } else if !self.dirty.is_empty() {
-            self.dirty[0] = true
+            self.reset();
+            return;
+        }
+        let Some(rail) = &self.rail else { return };
+        let background =
+            |theme: &crate::theme::Theme| (theme.glass, theme.border, theme.highlight, theme.card);
+        if background(&next.theme) != background(&old.theme)
+            || next.font != old.font
+            || next.mono != old.mono
+        {
+            self.dirty[0] = true;
+            return;
+        }
+
+        for (index, widget) in rail.widgets.iter().enumerate() {
+            self.dirty[index + 1] |= widget.colors(&old.theme) != widget.colors(&next.theme)
+                || rail.hover == Some(index) && old.theme.hover != next.theme.hover
+                || rail.focus == Some(index) && old.theme.focus != next.theme.focus;
+        }
+        if old.clock12 != next.clock12 {
+            self.invalidate_clock();
         }
     }
-    pub fn release(&mut self, b: &WlBuffer) {
-        if let Some(slot) = self.slots.iter_mut().find(|s| s.buffer == *b) {
+
+    pub fn release(&mut self, buffer: &WlBuffer) {
+        if let Some(slot) = self.slots.iter_mut().find(|slot| slot.buffer == *buffer) {
             slot.busy = false
         }
     }
+
     pub fn invalidate_clock(&mut self) {
         // Clock is the last child of the rail.
         if let Some(clock) = self.dirty.last_mut() {
@@ -109,11 +144,12 @@ impl Screen {
             *field = index
         }
     }
+
     pub fn paint(
         &mut self,
         id: u32,
         shm: &WlShm,
-        q: &QueueHandle<State>,
+        queue: &QueueHandle<State>,
         content: &mut Content,
     ) -> Result<()> {
         let (w, h) = self.logical;
@@ -137,42 +173,26 @@ impl Screen {
         if !self.dirty.iter().any(|d| *d) {
             return Ok(());
         }
-        let i = if let Some(i) = self.slots.iter().position(|s| !s.busy) {
+        let i = if let Some(i) = self.slots.iter().position(|slot| !slot.busy) {
             i
         } else if self.slots.len() < 2 {
-            self.slots.push(Slot::new(width, height, id, shm, q)?);
+            self.slots.push(Slot::new(width, height, id, shm, queue)?);
             self.slots.len() - 1
         } else {
             return Ok(());
         };
         let start = content.measure.then(std::time::Instant::now);
         let rail = self.rail.as_ref().unwrap();
-        let bounds = |i: usize| {
-            if i == 0 {
-                return Rect::new(0, 0, w as i32, h as i32);
-            }
-            let r = rail.widgets[i - 1].rect.inset(-4);
-            Rect::new(
-                r.x.max(0),
-                r.y.max(0),
-                (r.x + r.w).min(w as i32) - r.x.max(0),
-                (r.y + r.h).min(h as i32) - r.y.max(0),
-            )
-        };
-        let rows = |r: Rect| {
-            let s = scale;
-            (r.y as usize * s..(r.y + r.h) as usize * s).map(move |y| {
-                let start = y * width + r.x as usize * s;
-                start..start + r.w as usize * s
-            })
-        };
-        let s = self.surface.as_ref().unwrap();
+        let bounds = |index| damage::bounds(index, rail, w as i32, h as i32);
+        let rows = |rect| damage::rows(rect, scale, width);
+
+        let surface = self.surface.as_ref().unwrap();
         for (index, dirty) in self.dirty.iter().enumerate() {
             if !dirty {
                 continue;
             }
-            let r = bounds(index);
-            for row in rows(r) {
+            let rect = bounds(index);
+            for row in rows(rect) {
                 self.pixels[row].fill(0)
             }
             Painter::new(
@@ -180,11 +200,12 @@ impl Screen {
                 w as i32,
                 h as i32,
                 self.scale,
-                r,
+                rect,
                 &mut self.shapes,
             )
             .rail(rail, content);
-            s.damage(r.x, r.y, r.w, r.h);
+            surface.damage(rect.x, rect.y, rect.w, rect.h);
+            // Each buffer accumulates changes while the compositor owns it.
             for slot in &mut self.slots {
                 if slot.stale.is_empty() {
                     slot.stale = vec![false; self.dirty.len()];
@@ -209,7 +230,7 @@ impl Screen {
         }
         slot.stale.fill(false);
         if let Some(start) = start {
-            s.frame(q, ());
+            surface.frame(queue, ());
             if !self.dirty[0] {
                 eprintln!(
                     "widget-redraw {} {}",
@@ -220,21 +241,22 @@ impl Screen {
         }
         self.dirty.fill(false);
         slot.busy = true;
-        if s.version() >= 3 {
-            s.set_buffer_scale(self.scale)
+        if surface.version() >= 3 {
+            surface.set_buffer_scale(self.scale)
         }
-        s.attach(Some(&slot.buffer), 0, 0);
-        s.commit();
+        surface.attach(Some(&slot.buffer), 0, 0);
+        surface.commit();
         Ok(())
     }
 }
+
 impl Drop for Screen {
     fn drop(&mut self) {
         if let Some(role) = self.role.take() {
             role.destroy();
         }
-        if let Some(s) = self.surface.take() {
-            s.destroy();
+        if let Some(surface) = self.surface.take() {
+            surface.destroy();
         }
         if self.output.version() >= 3 {
             self.output.release();
