@@ -1,21 +1,30 @@
 # Single-output KMS acceptance
 
-Owner on the physical machine. First run from the worktree:
+## Owner prerequisites
 
-    nix develop -c scripts/tty-check --dry-run
+Review found SysRq disabled, sshd inactive and the seat owner outside the input group.
 
-Check card, connector, preferred timing, VRR floor, primary and cursor properties, keyboard and mouse. Dry-run queries cached KMS state, sysfs and accessible evdev capabilities. It needs no VT.
+1. Run `sudo usermod -aG input "$USER"`, log out and log in again. Confirm with `id -nG`. Alternatively, install a seat-specific udev uaccess rule for the keyboard and relative pointer event nodes.
+2. Run `sudo systemctl start sshd`. From a second device, run `ssh <user>@<host>`, confirm `sudo -v` works and keep the login open.
+3. Run `sudo sysctl -w kernel.sysrq=1`. Record the KDE VT with `loginctl show-session "$XDG_SESSION_ID" -p VTNr --value`.
+4. Enable Adaptive Sync in the monitor OSD. Switch to a free text VT, log in, and record its number with `tty`.
+5. Run `nix develop -c scripts/tty-check --dry-run`. Confirm the intended keyboard and pointer are readable and check connector, timing, planes and VRR floor.
 
-1. Enable Adaptive Sync in the monitor OSD. From KDE, use Ctrl+Alt+F3 (or another free VT). Log in as the seat owner. Keep an SSH login available. Record the KDE VT number.
-2. Run the command below. Note the printed private log directory. The console should show a dark background and a cursor. Confirm the timing in the monitor OSD.
+## Run on the text VT
 
-       nix develop -c scripts/tty-check --card card1 --output DP-1 --mode 5120x1440@119.97 --vrr fullscreen --launcher 'wofi --show drun'
+    nix develop -c scripts/tty-check --card card1 --output DP-1 --mode 5120x1440@119.97 --vrr fullscreen --launcher 'wofi --show drun'
 
-3. Open two terminals with Super+Return. Type and hold a letter to check US layout and repeat. Move the pointer across terminals, click, and scroll. Open and dismiss the launcher with Super+Space and Escape.
-4. Exercise every binding in [the Phase 1 table](phase1.md#keybindings). Verify focus border and swaps with arrows, fullscreen coverage and border removal with F, layouts in both directions with Tab, and workspace switch/send with digits including 0. Check both close shortcuts. Open additional terminals as needed.
-5. In foot run a persistent redraw at about 60 Hz, e.g. `i=0; while printf '\r%d' "$((++i))"; do sleep 0.016; done` in Bash. Under fullscreen policy compare tiled and fullscreen refresh in the monitor OSD. Stop the redraw. Check the floor near 48 Hz or a panel-reported multiple; move the mouse and watch for a cadence change. Repeat with `--vrr off` (fixed refresh) and `--vrr always` (also variable when tiled).
-6. Switch away with Ctrl+Alt+Fn and return. Verify the other VT receives input exclusively, then confirm redraw, keyboard and cursor after return. Exit with Super+Shift+E. Verify console echo, foreground shell input and KDE on its original VT. Repeat with Ctrl+Alt+Backspace and with SIGTERM from SSH.
-7. Read `log` and `trace` in the printed directory under `$XDG_RUNTIME_DIR/wm-tty.*`. Match frame and present sequence numbers. The following present_kernel_ns value is the kernel monotonic timestamp. Empty workspace at rest should stop producing frames.
-8. Black screen recovery: use SSH as the same user and run `pkill -TERM -x wm` for the test session (use its PID if other wm processes exist). Locally try Alt+SysRq+R then Ctrl+Alt+Fn. SysRq availability depends on kernel configuration.
+- Check background, cursor and OSD timing. Open two terminals with Super+Return. Check typing, repeat, pointer focus, clicks, scroll and launcher dismissal. Exercise the [Phase 1 bindings](phase1.md#keybindings).
+- Run a continuous redraw in foot. Compare tiled and fullscreen OSD refresh. Stop drawing and check the floor near 48 Hz or a panel-reported multiple. Repeat with fixed cadence under `--vrr off` and tiled adaptive cadence under `--vrr always`.
+- Switch to KDE and back. Check exclusive input, fresh scanout, cursor and colors. While Ctrl+Alt remain held, try another VT switch.
+- Exit with Super+Shift+E. Verify shell echo, keyboard and KDE. Repeat with Ctrl+Alt+Backspace and remote SIGTERM.
+- Inspect the printed directory's log and trace. Match frame and present sequence numbers. Check monotonic kernel timestamps and frame inactivity on an empty workspace.
 
-Static input enumeration on VT entry and reacquire. Relative mice only. Output and input hotplug during an active session are deferred. HDR-on requires a PQ/BT.2020 scanout pipeline.
+## Recovery
+
+1. Try Ctrl+Alt+Backspace or Super+Shift+E, then Ctrl+Alt+Fn to the recorded KDE VT.
+2. From the verified SSH login, run `pkill -TERM -x wm` (target the test PID if multiple sessions exist).
+3. After two seconds, if still running, use `pkill -KILL -x wm`. Run `sudo chvt <KDE-VT>`. Restore keyboard translation on the test VT with `sudo kbd_mode -u -C /dev/ttyN`, substituting its recorded number.
+4. Locally try Alt+SysRq+R, release the keys, then Ctrl+Alt+Fn. As a last resort use Alt+SysRq+S, U, B for sync, read-only remount and reboot.
+
+Relative pointers only. New devices are enumerated on VT return. HDR-on requires a PQ/BT.2020 scanout pipeline.
