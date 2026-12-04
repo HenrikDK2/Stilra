@@ -74,6 +74,7 @@ Top level:
 - `global-keys`: combos the app receives without focus, on any workspace; the focused client still receives them; a wm binding on the same combo wins.
 - `exclusive-keys`: as above, but hidden from the focused client and winning over wm bindings.
 - `floating = yes`: the app's windows start floating.
+- `opacity`, `blur`, `frost`: see Translucency.
 - `start = <command> [flags...]`: run the command with its flags when wm starts, e.g. `start = discord --start-minimized --profile "My Profile"`. Words split on spaces; double quotes keep spaces; `\"` and `\\` escape. No shell. Absent: not started. Starts with equal deadlines run in config order. Reload schedules new app/command pairs once, cancels removed pending starts and leaves running children alone.
 - `delay = <duration>` (`500ms`, `5s`, `2m`): wait that long after wm is ready before `start`. Newly added starts count from the valid reload. Default: none.
 - `workspace = 1..10`: the app's windows open on that workspace. Reloaded rules apply at the next map. Default: the workspace current at map time.
@@ -128,7 +129,28 @@ X11-only launchers (dmenu) need XWayland: deferred.
 - Drags never wait for the client: the window moves with the last committed buffer; resize configures are throttled to one in flight.
 - Trace: `float <window id>:<0|1>`.
 
-## Wallpaper
+## Translucency, blur, frost
+
+```
+window {
+    opacity = 90%     # whole-window opacity; 100% = opaque
+    blur    = 12      # px blur radius of whatever is behind translucent pixels; 0 = off
+    frost   = 15%     # frosted glass: tint plus fine noise over the blur; 0% = plain blur
+}
+
+app foot {
+    opacity = 80%
+    blur    = 20
+    frost   = 0%
+}
+```
+
+- `window { }` sets defaults for every window; the same three settings in an `app` block override them. Defaults: `opacity = 100%`, `blur = 0`, `frost = 0%`.
+- Translucent pixels come from `opacity` below 100 % or from the client's own alpha (ARGB buffers). Blur and frost apply behind exactly those pixels; opaque pixels cost nothing extra.
+- Behind a window: wallpaper, lower layers and any windows beneath it (tiled under floating).
+- Fullscreen windows are always opaque, unblurred.
+- Borders stay opaque.
+- Cost rules: blurred backdrop is cached per window and recomputed only where the content behind it changes; a static desktop composes with zero blur work. Frame budget at 5120x1440@120 holds while a blurred window moves or its backdrop animates; if it cannot in software, blur quality drops (smaller internal resolution) before frames are missed.
 
 Separate process `wallpaper` on the `zwlr_layer_shell_v1` background layer; works on any layer-shell compositor.
 
