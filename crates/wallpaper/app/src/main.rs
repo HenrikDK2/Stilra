@@ -1,6 +1,14 @@
+//! Wallpaper client: draws images on every output through wlr-layer-shell.
+//!
+//! One thread owns the Wayland connection. A second thread decodes and scales
+//! images and wakes the first through a socket pair.
+
 #![forbid(unsafe_code)]
+
 mod buffer;
+mod damage;
 mod options;
+mod paint;
 mod playlist;
 mod protocol;
 mod screen;
@@ -13,11 +21,14 @@ use std::{
     error::Error,
     io::{Read, Write},
     os::{fd::AsFd, unix::net::UnixStream},
+    path::PathBuf,
     sync::mpsc::{self, Receiver, Sender},
+    thread::JoinHandle,
 };
 
 use wayland_client::{
     Connection, QueueHandle,
+    backend::WaylandError,
     protocol::{wl_compositor::WlCompositor, wl_shm::WlShm},
 };
 
@@ -28,15 +39,36 @@ use wm_sys::{
 };
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
+
+/// Poll token: Wayland events are readable.
+const TOKEN_WAYLAND: u64 = 1;
+
+/// Poll token: SIGINT or SIGTERM arrived.
+const TOKEN_TERMINATION: u64 = 2;
+
+/// Poll token: the rotation or prefetch timer fired.
+const TOKEN_TIMER: u64 = 3;
+
+/// Poll token: the image worker finished a job.
+const TOKEN_WORKER: u64 = 4;
+
+/// Smallest prefetch lead, in nanoseconds, however fast the worker was.
+const MIN_PREFETCH_LEAD_NS: u64 = 1_000_000_000;
+
+/// Prefetch lead as a multiple of the last preparation time.
+const PREFETCH_LEAD_FACTOR: u64 = 2;
+
+/// Request for the image worker to prepare one screen's next image.
 struct Job {
     id: u32,
     generation: u64,
     size: (usize, usize),
     settings: Settings,
     playlist: Option<Playlist>,
-    resume: Option<std::path::PathBuf>,
+    resume: Option<PathBuf>,
 }
 
+/// The worker's answer to a `Job`.
 struct Ready {
     preparation_ns: u64,
     id: u32,
@@ -54,67 +86,148 @@ struct State {
     jobs: Sender<Job>,
 }
 
+/// Whether the screen needs its next image prepared now.
+fn needs_job(screen: &Screen, now: u64, prefetch_at: u64, interval: u64) -> bool {
+    if screen.working || screen.next.is_some() {
+        return false;
+    }
+
+    let rotates = interval > 0 && screen.playlist.as_ref().is_some_and(Playlist::multiple);
+    let prefetch_due = screen.started.is_none() && now >= prefetch_at && rotates;
+
+    screen.current.is_none() || prefetch_due
+}
+
+/// When the screen next needs attention, if a timer is required.
+fn wake_time(screen: &Screen, now: u64, prefetch_at: u64, interval: u64) -> Option<u64> {
+    let wake = if screen.next.is_none() && !screen.working {
+        prefetch_at
+    } else {
+        screen.deadline
+    };
+    let rotates = screen.working || screen.playlist.as_ref().is_some_and(Playlist::multiple);
+    let idle = screen.current.is_some() && screen.started.is_none();
+
+    (idle && wake > now && interval > 0 && rotates).then_some(wake)
+}
+
 impl State {
-    fn update(&mut self, q: &QueueHandle<Self>, now: u64) -> Result<Option<u64>> {
-        let mut next = None;
-        for (&id, s) in &mut self.screens {
-            if s.surface.is_none()
-                && let (Some(comp), Some(shell)) = (&self.compositor, &self.shell)
+    /// Advance every screen: create surfaces, paint, start jobs.
+    ///
+    /// Returns the earliest time a timer must wake the loop.
+    fn update(&mut self, queue: &QueueHandle<Self>, now: u64) -> Result<Option<u64>> {
+        let mut earliest: Option<u64> = None;
+
+        for (&id, screen) in &mut self.screens {
+            if screen.surface.is_none()
+                && let (Some(compositor), Some(shell)) = (&self.compositor, &self.shell)
             {
-                s.create(id, comp, shell, q);
+                screen.create(id, compositor, shell, queue);
             }
-            let Some(size) = s.size() else {
+
+            let Some(size) = screen.size() else {
                 continue;
             };
-            if s.settings.is_none() {
-                s.settings = Some(self.options.settings(&s.name));
+
+            if screen.settings.is_none() {
+                screen.settings = Some(self.options.settings(&screen.name));
             }
-            if s.next.is_some()
-                && (s.current.is_none() || now >= s.deadline)
-                && s.frame_ready
+
+            let paint_due = screen.current.is_none() || now >= screen.deadline;
+
+            if screen.next.is_some()
+                && paint_due
+                && screen.frame_ready
                 && let Some(shm) = &self.shm
             {
-                s.paint(id, shm, q, now)?;
+                screen.paint(id, shm, queue, now)?;
             }
-            let settings = s.settings.as_ref().unwrap();
-            let prefetch = s.deadline.saturating_sub(s.prefetch_lead);
-            if !s.working
-                && s.next.is_none()
-                && (s.current.is_none()
-                    || (s.started.is_none()
-                        && now >= prefetch
-                        && settings.interval > 0
-                        && s.playlist.as_ref().is_some_and(Playlist::multiple)))
-            {
+
+            let settings = screen.settings.as_ref().unwrap();
+            let interval = settings.interval;
+            let prefetch_at = screen.deadline.saturating_sub(screen.prefetch_lead);
+
+            if needs_job(screen, now, prefetch_at, interval) {
+                let resume = screen
+                    .current
+                    .is_none()
+                    .then(|| screen.shown.clone())
+                    .flatten();
+
                 self.jobs.send(Job {
                     id,
-                    generation: s.generation,
+                    generation: screen.generation,
                     size,
                     settings: settings.clone(),
-                    resume: if s.current.is_none() {
-                        s.shown.clone()
-                    } else {
-                        None
-                    },
-                    playlist: s.playlist.take(),
+                    resume,
+                    playlist: screen.playlist.take(),
                 })?;
-                s.working = true;
+                screen.working = true;
             }
-            let wake = if s.next.is_none() && !s.working {
-                prefetch
-            } else {
-                s.deadline
-            };
-            if s.current.is_some()
-                && s.started.is_none()
-                && wake > now
-                && settings.interval > 0
-                && (s.working || s.playlist.as_ref().is_some_and(Playlist::multiple))
-            {
-                next = Some(next.map_or(wake, |n: u64| n.min(wake)));
+
+            if let Some(wake) = wake_time(screen, now, prefetch_at, interval) {
+                earliest = Some(earliest.map_or(wake, |current| current.min(wake)));
             }
         }
-        Ok(next)
+
+        Ok(earliest)
+    }
+
+    /// Store a finished job's pixels unless the screen was reset meanwhile.
+    fn accept_ready(&mut self, ready: Ready) -> Result<()> {
+        let Some(screen) = self.screens.get_mut(&ready.id) else {
+            return Ok(());
+        };
+
+        if screen.generation != ready.generation {
+            return Ok(());
+        }
+
+        let lead = ready.preparation_ns.saturating_mul(PREFETCH_LEAD_FACTOR);
+        screen.prefetch_lead = lead.max(MIN_PREFETCH_LEAD_NS);
+        screen.working = false;
+        screen.playlist = Some(ready.playlist);
+        screen.next = Some(ready.pixels?);
+
+        Ok(())
+    }
+}
+
+/// Run image jobs until either channel closes, waking the main loop after each.
+fn spawn_image_worker(
+    jobs: Receiver<Job>,
+    results: Sender<Ready>,
+    mut wake: UnixStream,
+) -> std::io::Result<JoinHandle<()>> {
+    std::thread::Builder::new()
+        .name("wallpaper-image".into())
+        .spawn(move || {
+            for job in jobs {
+                let started = monotonic_ns();
+                let mut playlist = job.playlist.unwrap_or_else(|| Playlist::new(&job.settings));
+                let (width, height) = job.size;
+                let pixels = playlist.next(&job.settings, width, height, job.resume);
+                let ready = Ready {
+                    preparation_ns: monotonic_ns() - started,
+                    id: job.id,
+                    generation: job.generation,
+                    playlist,
+                    pixels,
+                };
+
+                if results.send(ready).is_err() || wake.write_all(&[1]).is_err() {
+                    break;
+                }
+            }
+        })
+}
+
+/// Read pending Wayland events. Returns false when the connection failed.
+fn read_wayland_events(guard: wayland_client::backend::ReadEventsGuard) -> bool {
+    match guard.read() {
+        Ok(_) => true,
+        Err(WaylandError::Io(error)) => error.kind() == std::io::ErrorKind::WouldBlock,
+        Err(_) => false,
     }
 }
 
@@ -122,33 +235,13 @@ fn run(options: Options) -> Result<()> {
     let signals = Signals::new()?;
     let conn = Connection::connect_to_env()?;
     let mut queue = conn.new_event_queue();
-    let q = queue.handle();
-    let _registry = conn.display().get_registry(&q, ());
-    let (jobs, rx): (Sender<Job>, Receiver<Job>) = mpsc::channel();
-    let (tx, ready) = mpsc::channel();
-    let (mut recv, mut wake) = UnixStream::pair()?;
-    std::thread::Builder::new()
-        .name("wallpaper-image".into())
-        .spawn(move || {
-            for j in rx {
-                let start = monotonic_ns();
-                let mut playlist = j.playlist.unwrap_or_else(|| Playlist::new(&j.settings));
-                let pixels = playlist.next(&j.settings, j.size.0, j.size.1, j.resume);
-                if tx
-                    .send(Ready {
-                        preparation_ns: monotonic_ns() - start,
-                        id: j.id,
-                        generation: j.generation,
-                        playlist,
-                        pixels,
-                    })
-                    .is_err()
-                    || wake.write_all(&[1]).is_err()
-                {
-                    break;
-                }
-            }
-        })?;
+    let queue_handle = queue.handle();
+    let _registry = conn.display().get_registry(&queue_handle, ());
+    let (jobs, job_receiver) = mpsc::channel();
+    let (result_sender, ready) = mpsc::channel();
+    let (mut wake_reader, wake_writer) = UnixStream::pair()?;
+    spawn_image_worker(job_receiver, result_sender, wake_writer)?;
+
     let mut state = State {
         options,
         compositor: None,
@@ -158,72 +251,75 @@ fn run(options: Options) -> Result<()> {
         jobs,
     };
     queue.roundtrip(&mut state)?;
+
     if state.compositor.is_none() || state.shell.is_none() || state.shm.is_none() {
         return Err("compositor lacks layer-shell, wl_compositor or wl_shm".into());
     }
+
     let mut timer = Timer::new()?;
     let poll = Poll::new()?;
-    poll.watch(conn.as_fd(), 1)?;
-    poll.watch(signals.termination.as_fd(), 2)?;
-    poll.watch(timer.as_fd(), 3)?;
-    poll.watch(recv.as_fd(), 4)?;
+    poll.watch(conn.as_fd(), TOKEN_WAYLAND)?;
+    poll.watch(signals.termination.as_fd(), TOKEN_TERMINATION)?;
+    poll.watch(timer.as_fd(), TOKEN_TIMER)?;
+    poll.watch(wake_reader.as_fd(), TOKEN_WORKER)?;
+
     let mut armed = None;
+
     loop {
         queue.dispatch_pending(&mut state)?;
-        let deadline = state.update(&q, monotonic_ns())?;
+
+        let deadline = state.update(&queue_handle, monotonic_ns())?;
+
         if deadline != armed {
-            timer.set(deadline.map_or(0, |t| t.saturating_sub(monotonic_ns()).max(1)))?;
+            let delay = deadline.map_or(0, |at| at.saturating_sub(monotonic_ns()).max(1));
+            timer.set(delay)?;
             armed = deadline;
         }
+
         if conn.flush().is_err() {
             break;
         }
+
         let Some(guard) = queue.prepare_read() else {
             continue;
         };
         let token = poll.wait()?;
-        if token == 1 {
-            if let Err(e) = guard.read() {
-                match e {
-                    wayland_client::backend::WaylandError::Io(err)
-                        if err.kind() == std::io::ErrorKind::WouldBlock => {}
-                    _ => break,
-                }
+
+        if token == TOKEN_WAYLAND {
+            if !read_wayland_events(guard) {
+                break;
             }
+
             continue;
         }
+
         drop(guard);
+
         match token {
-            2 => break,
-            3 => {
+            TOKEN_TERMINATION => break,
+            TOKEN_TIMER => {
                 timer.consume()?;
                 armed = None;
             }
-            4 => {
-                recv.read_exact(&mut [0])?;
-                let r = ready.recv()?;
-                if let Some(s) = state.screens.get_mut(&r.id)
-                    && s.generation == r.generation
-                {
-                    s.prefetch_lead = r.preparation_ns.saturating_mul(2).max(1_000_000_000);
-                    s.working = false;
-                    s.playlist = Some(r.playlist);
-                    s.next = Some(r.pixels?);
-                }
+            TOKEN_WORKER => {
+                wake_reader.read_exact(&mut [0])?;
+                state.accept_ready(ready.recv()?)?;
             }
             _ => unreachable!(),
         }
     }
+
     Ok(())
 }
 
 fn main() {
-    let options = Options::parse().unwrap_or_else(|e| {
-        eprintln!("wallpaper: {e}\n{}", options::USAGE);
+    let options = Options::parse().unwrap_or_else(|error| {
+        eprintln!("wallpaper: {error}\n{}", options::USAGE);
         std::process::exit(2)
     });
-    if let Err(e) = run(options) {
-        eprintln!("wallpaper: {e}");
+
+    if let Err(error) = run(options) {
+        eprintln!("wallpaper: {error}");
         std::process::exit(1);
     }
 }

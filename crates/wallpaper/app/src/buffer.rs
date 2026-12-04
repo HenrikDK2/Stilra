@@ -1,3 +1,5 @@
+//! Shared-memory buffer slots.
+
 use crate::{Result, State};
 use std::os::fd::AsFd;
 use wayland_client::{
@@ -10,10 +12,17 @@ use wayland_client::{
 
 use wm_sys::memory::OutputMemory;
 
+/// Bytes per Xrgb8888 pixel.
+const BYTES_PER_PIXEL: usize = 4;
+
+/// One wl_buffer with its mapped pixels.
 pub struct Slot {
     pub buffer: WlBuffer,
+    /// Mapping; dropped once the final image is shown to free memory.
     pub memory: Option<OutputMemory>,
+    /// Columns of the new image already drawn into this buffer, during a transition.
     pub edge: Option<usize>,
+    /// The compositor holds this buffer until it sends release.
     pub busy: bool,
 }
 
@@ -24,63 +33,36 @@ impl Drop for Slot {
 }
 
 impl Slot {
-    pub fn new(w: usize, h: usize, id: u32, shm: &WlShm, q: &QueueHandle<State>) -> Result<Self> {
-        let bytes = w
-            .checked_mul(h)
-            .and_then(|n| n.checked_mul(4))
-            .filter(|&n| n <= i32::MAX as usize)
+    pub fn new(
+        width: usize,
+        height: usize,
+        id: u32,
+        shm: &WlShm,
+        queue: &QueueHandle<State>,
+    ) -> Result<Self> {
+        let bytes = width
+            .checked_mul(height)
+            .and_then(|pixels| pixels.checked_mul(BYTES_PER_PIXEL))
+            .filter(|&bytes| bytes <= i32::MAX as usize)
             .ok_or("output too large")?;
         let (memory, file) = OutputMemory::wayland_pool(bytes)?;
-        let pool = shm.create_pool(file.as_fd(), bytes as i32, q, ());
+        let pool = shm.create_pool(file.as_fd(), bytes as i32, queue, ());
         let buffer = pool.create_buffer(
             0,
-            w as i32,
-            h as i32,
-            (w * 4) as i32,
+            width as i32,
+            height as i32,
+            (width * BYTES_PER_PIXEL) as i32,
             Format::Xrgb8888,
-            q,
+            queue,
             id,
         );
         pool.destroy();
+
         Ok(Self {
             memory: Some(memory),
             edge: None,
             buffer,
             busy: false,
         })
-    }
-}
-
-/// Bounds of differences between the row before the push and its new pixels.
-pub fn slide_damage(old: &[u32], new: &[u32], from: usize, to: usize, damage: &mut (usize, usize)) {
-    let w = old.len();
-    let delta = to - from;
-    let a = w - to;
-    let b = w - from;
-    for (x, before, after) in [
-        (0, &old[from..from + a], &old[to..]),
-        (a, &old[from + a..], &new[..delta]),
-        (b, &new[..from], &new[delta..to]),
-    ] {
-        let n = before.len();
-        let prefix = damage.0.saturating_sub(x).min(n);
-        if before[..prefix] != after[..prefix] {
-            damage.0 = x + before[..prefix]
-                .iter()
-                .zip(after)
-                .position(|(a, b)| a != b)
-                .unwrap();
-        }
-        let start = damage.1.saturating_sub(x).min(n);
-        if before[start..] != after[start..] {
-            damage.1 = x
-                + start
-                + before[start..]
-                    .iter()
-                    .zip(&after[start..])
-                    .rposition(|(a, b)| a != b)
-                    .unwrap()
-                + 1;
-        }
     }
 }
