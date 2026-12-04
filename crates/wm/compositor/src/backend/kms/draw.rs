@@ -1,0 +1,135 @@
+use super::{Session, plan::Result};
+use crate::{state::State, trace::Event};
+use wm_sys::drm;
+
+impl Session<'_> {
+    fn submit_callbacks(s: &mut State) {
+        for f in &mut s.surfaces {
+            f.submitted_callbacks = if f.rect.is_some() {
+                f.committed_callbacks
+            } else {
+                0
+            };
+        }
+    }
+    pub fn draw(&mut self, s: &mut State) -> Result<()> {
+        if !self.active || self.pending.is_some() || s.exit {
+            return Ok(());
+        }
+        let id = s.model.current();
+        let driver = id.and_then(|id| {
+            s.surfaces
+                .iter()
+                .find(|f| f.id == id && f.rect.is_some())
+                .map(|f| (id, f.commit_generation))
+        });
+        let enabled = self.plan.floor > 0
+            && driver.is_some()
+            && (self.plan.policy == "always"
+                || (self.plan.policy == "fullscreen"
+                    && id.is_some_and(|id| s.model.fullscreen(id))));
+        let changed = enabled != self.enabled;
+        if !self.modeset && !changed && !self.due {
+            if enabled && driver == self.driver {
+                return Ok(());
+            }
+            if s.dirty.iter().next().is_none() && !self.cursor_moved {
+                if !enabled && s.pending_callbacks() {
+                    self.plan
+                        .card
+                        .next_vblank(self.plan.pipe, self.vblank_cookie)?;
+                    self.pending = Some(self.vblank_cookie);
+                    self.vblank_cookie = self.vblank_cookie.wrapping_sub(1);
+                    Self::submit_callbacks(s);
+                }
+                return Ok(());
+            }
+        }
+        for r in s.dirty.iter() {
+            for b in &mut self.buffers {
+                b.damage.add(r)
+            }
+        }
+        s.compose();
+        let b = &mut self.buffers[self.next];
+        b.paint(s, self.cursor_plane.is_none().then_some(self.cursor))?;
+        let mut initial;
+        let req = if self.modeset {
+            initial = self.initial.clone();
+            for id in self.plan.card.plane_ids()? {
+                if id == self.plan.plane || Some(id) == self.plan.cursor {
+                    continue;
+                }
+                let p = self.plan.card.plane(id)?;
+                if p.crtc == self.plan.crtc {
+                    for key in ["FB_ID", "CRTC_ID"] {
+                        let prop = p
+                            .properties
+                            .get(key)
+                            .ok_or("missing plane attachment property")?;
+                        initial.set(id, &self.plan.card.scalar_property(prop.id)?, 0)?;
+                    }
+                }
+            }
+            &mut initial
+        } else {
+            &mut self.flip
+        };
+        req.set(self.plan.plane, &self.fb, b.fb.into())?;
+        if let Some(prop) = &self.vrr {
+            req.set(self.plan.crtc, prop, enabled.into())?
+        }
+        if let Some(p) = &self.cursor_plane {
+            req.set(p.id, &p.x, self.cursor.x as u64)?;
+            req.set(p.id, &p.y, self.cursor.y as u64)?
+        }
+        let flags = drm::PAGE_FLIP_EVENT
+            | if self.modeset {
+                drm::ALLOW_MODESET
+            } else {
+                drm::NONBLOCK
+            };
+        s.seq += 1;
+        let commit = |request: &drm::AtomicRequest| {
+            if !self.modeset {
+                return request.commit(flags, s.seq);
+            }
+            // Give the blocking commit and the work following it separate deadlines.
+            self.watchdog.restart();
+            let result = request.commit(flags, s.seq);
+            self.watchdog.restart();
+            result
+        };
+        if let Err(e) = commit(req) {
+            if !self.modeset {
+                return Err(e.into());
+            }
+            let Some(p) = self.cursor_plane.take() else {
+                return Err(e.into());
+            };
+            eprintln!("cursor plane rejected ({e}); using software cursor");
+            req.set(p.id, &p.fb, 0)?;
+            req.set(p.id, &p.crtc, 0)?;
+            self.initial.set(p.id, &p.fb, 0)?;
+            self.initial.set(p.id, &p.crtc, 0)?;
+            b.paint(s, Some(self.cursor))?;
+            commit(req)?;
+        }
+        let previously_enabled = std::mem::replace(&mut self.enabled, enabled);
+        if self.modeset {
+            self.open_inputs()?;
+        }
+        self.cursor_moved = false;
+        s.trace.push(Event::Number("frame", s.seq));
+        Self::submit_callbacks(s);
+        self.pending = Some(s.seq);
+        self.next ^= 1;
+        self.driver = driver;
+        self.modeset = false;
+        self.due = false;
+        if previously_enabled {
+            self.timer.set(0)?
+        }
+        Ok(())
+    }
+}

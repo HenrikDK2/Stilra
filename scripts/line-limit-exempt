@@ -1,5 +1,3 @@
 # <max lines> <path>: files over 300 lines before the rule. May shrink, never grow.
-669 crates/wm/compositor/src/backend/kms.rs
 647 crates/wm/x11/tests/private.rs
-402 crates/wm/compositor/src/backend/kms/plan.rs
 309 crates/wm/x11/src/events.rs
