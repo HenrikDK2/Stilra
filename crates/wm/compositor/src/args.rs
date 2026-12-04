@@ -55,7 +55,7 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
     let mut xkeys = xwayland::Keys::default();
     let mut xmode = xwayland::Mode::default();
     let cores = std::thread::available_parallelism().map_or(1, usize::from);
-    let mut render_threads = (cores / 2).clamp(1, 4);
+    let mut render_threads = (cores / 2).clamp(1, 8);
     let mut refresh = 120u32;
     let mut name = None;
     let mut config = None;
