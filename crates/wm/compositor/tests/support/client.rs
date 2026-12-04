@@ -9,8 +9,8 @@ use wayland_client::{
     globals::{GlobalListContents, registry_queue_init},
     protocol::{
         wl_buffer, wl_callback, wl_compositor, wl_data_device, wl_data_device_manager,
-        wl_data_offer, wl_data_source, wl_keyboard, wl_registry, wl_seat, wl_shm, wl_shm_pool,
-        wl_subcompositor, wl_subsurface, wl_surface,
+        wl_data_offer, wl_data_source, wl_keyboard, wl_output, wl_registry, wl_seat, wl_shm,
+        wl_shm_pool, wl_subcompositor, wl_subsurface, wl_surface,
     },
 };
 use wayland_protocols::xdg::shell::client::{
@@ -29,6 +29,7 @@ struct Client {
         xdg_surface::XdgSurface,
     )>,
     title: Option<(xdg_toplevel::XdgToplevel, wl_seat::WlSeat)>,
+    fullscreen: Option<xdg_toplevel::XdgToplevel>,
     surface: wl_surface::WlSurface,
     buffer: wl_buffer::WlBuffer,
     data_device: wl_data_device::WlDataDevice,
@@ -76,7 +77,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let format = effect_client::buffer_format(&file)?;
     let small = matches!(
         std::env::args().nth(2).as_deref(),
-        Some("float" | "fixed" | "title" | "dialog")
+        Some("float" | "fixed" | "title" | "dialog" | "fullscreen-float")
     );
     let buffer = pool.create_buffer(
         0,
@@ -110,6 +111,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 top.set_max_size(80, 60);
             }
         }
+        if std::env::args().nth(2).as_deref() == Some("fullscreen-initial") {
+            let output = g.bind::<wl_output::WlOutput, _, _>(q, 1..=1, ())?;
+            top.set_fullscreen(Some(&output));
+        }
         role = Some((base, xdg, top));
     }
     surface.frame(q, ());
@@ -123,6 +128,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut s = Client {
         dialog: None,
         title,
+        fullscreen: role
+            .as_ref()
+            .filter(|_| {
+                std::env::args()
+                    .nth(2)
+                    .is_some_and(|mode| mode.starts_with("fullscreen"))
+            })
+            .map(|(_, _, top)| top.clone()),
         surface,
         buffer,
         data_device,

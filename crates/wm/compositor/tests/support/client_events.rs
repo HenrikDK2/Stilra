@@ -31,6 +31,7 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for Client {
     wayland_client::event_created_child!(Client,wl_data_device::WlDataDevice,[0=>(wl_data_offer::WlDataOffer,())]);
 }
 delegate_noop!(Client: ignore wl_surface::WlSurface);
+delegate_noop!(Client: ignore wl_output::WlOutput);
 
 delegate_noop!(Client: ignore wl_compositor::WlCompositor);
 delegate_noop!(Client: ignore wl_shm::WlShm);
@@ -128,14 +129,22 @@ events!(xdg_surface::XdgSurface, |s, o, e| {
 events!(xdg_toplevel::XdgToplevel, |s, _o, e| {
     match e {
         xdg_toplevel::Event::Close => s.done = true,
-        xdg_toplevel::Event::Configure { states, .. }
-            if states
+        xdg_toplevel::Event::Configure {
+            width,
+            height,
+            states,
+        } => {
+            let full = states
                 .as_chunks::<4>()
                 .0
                 .iter()
-                .any(|b| u32::from_ne_bytes(*b) == xdg_toplevel::State::Fullscreen as u32) =>
-        {
-            eprintln!("fullscreen")
+                .any(|b| u32::from_ne_bytes(*b) == xdg_toplevel::State::Fullscreen as u32);
+            if full {
+                eprintln!("fullscreen");
+            }
+            if s.fullscreen.as_ref() == Some(_o) {
+                eprintln!("configure {width}x{height} fullscreen={full}");
+            }
         }
         _ => {}
     }
@@ -176,6 +185,13 @@ events!(wl_keyboard::WlKeyboard, |s, _o, e| {
                 }
                 if key == 3 {
                     top.unset_maximized();
+                }
+            }
+            if let Some(top) = &s.fullscreen {
+                match key {
+                    2 => top.set_fullscreen(None),
+                    3 => top.unset_fullscreen(),
+                    _ => {}
                 }
             }
             if key == 46 {

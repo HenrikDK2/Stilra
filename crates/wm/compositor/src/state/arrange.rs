@@ -76,15 +76,10 @@ impl State {
     /// after dispatch, coalescing changes to the same toplevel within a batch.
     pub fn flush_configures(&mut self) {
         for s in &mut self.surfaces {
-            if s.resize_serial.is_some() && self.model.floating(s.id) {
-                continue;
-            }
-            let Some(cfg) = s.next_configure.take() else {
+            let Some(cfg) = s.take_toplevel_configure(&self.model) else {
                 continue;
             };
             let (w, h, active, full) = cfg;
-            let (w, h) = if s.prefer_size { (0, 0) } else { (w, h) };
-            let cfg = (w, h, active, full);
             if Some(cfg) == s.configured {
                 continue;
             }

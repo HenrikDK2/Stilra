@@ -113,7 +113,7 @@ pub struct Surface {
     pub image_w: i32,
     pub image_h: i32,
     pub alpha: bool,
-    next_configure: Option<(i32, i32, bool, bool)>,
+    pub(crate) next_configure: Option<(i32, i32, bool, bool)>,
     pub(crate) configured: Option<(i32, i32, bool, bool)>,
 }
 impl Surface {

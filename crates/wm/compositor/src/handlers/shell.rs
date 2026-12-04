@@ -195,7 +195,7 @@ requests!(
                 }
             }
             xdg_surface::Request::GetToplevel { id } => {
-                let top = init.init(id, surface.clone());
+                let top = init.init(id, super::toplevel::Toplevel::new(surface.clone()));
                 if let Some(surf) = s.prepare(surface) {
                     surf.app_id = None;
                     surf.title.clear();
