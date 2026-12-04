@@ -1,0 +1,6 @@
+{"mode": "rust", "trial": 0, "requests": 10000, "control": 200, "with_scalar": 200}
+{"mode": "rust", "trial": 1, "requests": 10000, "control": 200, "with_scalar": 200}
+{"mode": "rust", "trial": 2, "requests": 10000, "control": 200, "with_scalar": 200}
+{"mode": "system", "trial": 0, "requests": 10000, "control": 0, "with_scalar": 0}
+{"mode": "system", "trial": 1, "requests": 10000, "control": 0, "with_scalar": 0}
+{"mode": "system", "trial": 2, "requests": 10000, "control": 0, "with_scalar": 0}

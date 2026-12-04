@@ -1,0 +1,13 @@
+evaluation warning: linuxPackages.perf is now perf
+
+ Performance counter stats for 'true':
+
+              0.77 msec task-clock:u                                                          
+                 0      context-switches:u                                                    
+
+       0.000957132 seconds time elapsed
+
+       0.000000000 seconds user
+       0.000994000 seconds sys
+
+

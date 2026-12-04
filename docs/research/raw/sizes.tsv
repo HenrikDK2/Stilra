@@ -1,0 +1,9 @@
+actual_bytes	strip_all_bytes	ELF
+572336	503448	/nix/store/33xwgy70q32b8aqj3xizi1nfvg1ww3kf-foot-1.28.0/bin/foot
+1051144	974848	/nix/store/9j9wh6i03gf80022pv0s77naw5hj6agb-xterm-412/bin/.xterm-wrapped
+89960	71776	/nix/store/pj95an1rqn5px7f8xpw4qyniqs47a0fi-cage-0.3.1/bin/.cage-wrapped
+2473328	2166616	/nix/store/y0y49nqm4h69sb0bai357bpi60268ym1-xorg-server-21.1.25/bin/Xvfb
+500688	500688	/tmp/de-eval.KvxcE4/target/release/examples/simple_window_manager
+5567088	5567088	/tmp/de-eval.KvxcE4/target/release/smallvil
+484184	484184	/tmp/de-eval.KvxcE4/wm-rust
+430936	430936	/tmp/de-eval.KvxcE4/wm-system

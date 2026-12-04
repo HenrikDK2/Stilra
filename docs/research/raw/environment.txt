@@ -1,0 +1,20 @@
+Fri Dec  4 15:55:00 UTC 2026
+Linux nixos 7.3.7-cachyos-lto #1-NixOS SMP PREEMPT_DYNAMIC @315532800 x86_64 GNU/Linux
+BUILD_ID="27.05.20261201.478c831"
+PRETTY_NAME="NixOS 27.05 (Axolotl)"
+nix (Nix) 2.35.6
+478c8314389ef60a6286b825d8ab363ab62f73bd
+CPU(s):                                  16
+Model name:                              AMD Ryzen 7 5800X3D 8-Core Processor
+Thread(s) per core:                      2
+Core(s) per socket:                      8
+L3 cache:                                96 MiB (1 instance)
+NUMA node0 CPU(s):                       0-15
+pid 273021's current affinity list: 0-15
+performance
+100
+strace -- version 7.3
+/dev/dri/renderD128
+0x1002
+0x744c
+57e69728632a5bff49a1f278d5fc1559e847e57e

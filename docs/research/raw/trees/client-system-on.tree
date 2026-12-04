@@ -1,0 +1,40 @@
+wm v0.0.0 (/tmp/de-eval.KvxcE4/client-on)
+|-- wayland-client v0.31.15
+|   |-- bitflags v2.13.2
+|   |-- rustix v1.1.6
+|   |   |-- bitflags v2.13.2
+|   |   `-- linux-raw-sys v0.12.1
+|   |-- wayland-backend v0.3.17
+|   |   |-- downcast-rs v1.2.1
+|   |   |-- rustix v1.1.6 (*)
+|   |   |-- scoped-tls v1.0.1
+|   |   |-- smallvec v1.16.6
+|   |   `-- wayland-sys v0.31.11
+|   |       |-- dlib v0.5.3
+|   |       |   `-- libloading v0.8.9
+|   |       |       `-- cfg-if v1.0.5
+|   |       `-- log v0.4.35
+|   |       [build-dependencies]
+|   |       `-- pkg-config v0.3.34
+|   |   [build-dependencies]
+|   |   `-- cc v1.13.0
+|   |       |-- find-msvc-tools v0.1.17
+|   |       `-- shlex v2.0.1
+|   `-- wayland-scanner v0.31.11 (proc-macro)
+|       |-- proc-macro2 v1.0.107
+|       |   `-- unicode-ident v1.0.27
+|       |-- quick-xml v0.41.0
+|       |   `-- memchr v2.8.3
+|       `-- quote v1.0.47
+|           `-- proc-macro2 v1.0.107 (*)
+|-- wayland-protocols v0.32.13
+|   |-- bitflags v2.13.2
+|   |-- wayland-backend v0.3.17 (*)
+|   |-- wayland-client v0.31.15 (*)
+|   `-- wayland-scanner v0.31.11 (proc-macro) (*)
+`-- wayland-protocols-misc v0.3.12
+    |-- bitflags v2.13.2
+    |-- wayland-backend v0.3.17 (*)
+    |-- wayland-client v0.31.15 (*)
+    |-- wayland-protocols v0.32.13 (*)
+    `-- wayland-scanner v0.31.11 (proc-macro) (*)

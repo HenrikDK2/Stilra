@@ -1,0 +1,51 @@
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -17,11 +17,7 @@
+                 ($on_bind)(init.init(new, ()));
+             }
+         }
+-        impl Dispatch<$ty, ()> for State {
+-            fn request(_: &mut State, _: &Client, obj: &$ty, _: <$ty as Resource>::Request, _: &(), _: &DisplayHandle, _: &mut DataInit<'_, State>) {
+-                obj.post_error(0u32, "measurement stub only supports registry discovery");
+-            }
+-        }
++
+     };
+ }
+ registry_global!(WlCompositor, |_: WlCompositor| {});
+@@ -31,6 +27,35 @@
+     shm.format(Format::Xrgb8888);
+ });
+ 
++use wayland_server::protocol::{wl_compositor, wl_region::{Request as RegionRequest, WlRegion}};
++impl Dispatch<WlCompositor, ()> for State {
++    fn request(_: &mut State, _: &Client, obj: &WlCompositor, req: wl_compositor::Request, _: &(), _: &DisplayHandle, init: &mut DataInit<'_, State>) {
++        if let wl_compositor::Request::CreateRegion { id } = req {
++            init.init(id, ());
++        } else {
++            obj.post_error(0u32, "scalar probe only");
++        }
++    }
++}
++impl Dispatch<WlRegion, ()> for State {
++    fn request(_: &mut State, _: &Client, _: &WlRegion, req: RegionRequest, _: &(), _: &DisplayHandle, _: &mut DataInit<'_, State>) {
++        if let RegionRequest::Add { x, y, width, height } = req {
++            std::hint::black_box((x,y,width,height));
++        }
++    }
++}
++macro_rules! unsupported {
++    ($ty:ty) => {
++        impl Dispatch<$ty, ()> for State {
++            fn request(_: &mut State, _: &Client, obj: &$ty, _: <$ty as Resource>::Request, _: &(), _: &DisplayHandle, _: &mut DataInit<'_, State>) {
++                obj.post_error(0u32, "scalar probe only");
++            }
++        }
++    }
++}
++unsupported!(WlShm);
++unsupported!(XdgWmBase);
++
+ fn main() -> Result<(), Box<dyn std::error::Error>> {
+     let mut display = Display::<State>::new()?;
+     let listener = ListeningSocket::bind("wm-floor")?;

@@ -1,0 +1,9 @@
+interface: 'wl_compositor',                              version:  5, name:  1
+interface: 'wl_subcompositor',                           version:  1, name:  2
+interface: 'xdg_wm_base',                                version:  7, name:  3
+interface: 'wl_shm',                                     version:  2, name:  4
+interface: 'zxdg_output_manager_v1',                     version:  3, name:  5
+interface: 'wl_data_device_manager',                     version:  3, name:  6
+interface: 'wl_seat',                                    version:  9, name:  7
+interface: 'wl_output',                                  version:  4, name:  8
+		width: 1272 px, height: 688 px, refresh: 60.000 Hz,
