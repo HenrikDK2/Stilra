@@ -42,6 +42,7 @@ from protocol_flow import (
 from bench_flow import bench
 from calibrate_flow import calibrate
 from output_color_flow import (
+    hdr_blur,
     hdr_surfaces,
     output_color,
     pixel_panic,
@@ -69,6 +70,7 @@ if __name__ == "__main__":
         layout,
         layouts,
         overrides,
+        hdr_blur,
         hdr_surfaces,
         output_color,
         pixel_panic,
