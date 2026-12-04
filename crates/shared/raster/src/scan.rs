@@ -150,15 +150,28 @@ impl Scan {
                 });
             }
         });
-        for y in 0..h {
+        let mut next_row = 0;
+        while next_row < h {
+            let y = next_row;
+            next_row += 1;
+            let mut repeat_until = h;
             let lo = y as f64;
             let hi = lo + 1.;
             self.active.clear();
             self.cuts.clear();
             self.cuts.extend([lo, hi]);
             for &e in &self.edges {
-                if e.y >= hi || e.end <= lo {
+                if e.y >= hi {
+                    repeat_until = repeat_until.min(e.y as usize);
                     continue;
+                }
+                if e.end <= lo {
+                    continue;
+                }
+                if e.slope == 0. && e.y <= lo {
+                    repeat_until = repeat_until.min(e.end as usize);
+                } else {
+                    repeat_until = next_row;
                 }
                 self.cuts.extend([e.y.max(lo), e.end.min(hi)]);
                 // Edge crossings split the strip wherever winding order changes.
@@ -171,6 +184,7 @@ impl Scan {
                 self.active.push(e);
             }
             if self.active.is_empty() {
+                next_row = repeat_until.max(next_row);
                 continue;
             }
             self.row.fill(0.);
@@ -200,9 +214,15 @@ impl Scan {
                         let right = (e.at(a), e.at(b));
                         let start = (left.0.min(left.1).floor() as usize).min(w);
                         let end = (right.0.max(right.1).ceil() as usize).min(w);
-                        for (offset, coverage) in self.row[start..end].iter_mut().enumerate() {
-                            let t = (start + offset) as f64;
-                            *coverage += (b - a)
+                        let interior_start = (left.0.max(left.1).ceil() as usize).clamp(start, end);
+                        let interior_end =
+                            (right.0.min(right.1).floor() as usize).clamp(interior_start, end);
+                        for coverage in &mut self.row[interior_start..interior_end] {
+                            *coverage += b - a;
+                        }
+                        for column in (start..interior_start).chain(interior_end..end) {
+                            let t = column as f64;
+                            self.row[column] += (b - a)
                                 * (integral(right.0 - t, right.1 - t)
                                     - integral(left.0 - t, left.1 - t));
                         }
@@ -211,6 +231,11 @@ impl Scan {
             }
             for (dst, &v) in out[y * w..][..w].iter_mut().zip(&self.row) {
                 *dst = (v.clamp(0., 1.) * 255.).round() as u8;
+            }
+            // Vertical boundaries produce identical rows up to the next vertex.
+            while next_row < repeat_until {
+                out.copy_within(y * w..(y + 1) * w, next_row * w);
+                next_row += 1;
             }
         }
     }
