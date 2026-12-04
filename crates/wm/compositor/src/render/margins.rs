@@ -1,7 +1,6 @@
 //! While the frame owns visible pixels, pack the four clipped margins without row padding.
 use super::visibility::FrameImage;
-use crate::{handlers::Buffer, state::PixelStorage};
-use std::fs::File;
+use crate::state::PixelStorage;
 use wm_core::layout::Rect;
 
 impl FrameImage {
@@ -41,50 +40,57 @@ impl FrameImage {
         *pixels = dense;
     }
 
-    pub(crate) fn import_margins(
+    /// Destinations follow source byte order, including both sides of each visible span.
+    pub(crate) fn destinations<'a>(
         self,
-        b: &Buffer,
-        file: &File,
         damage: Rect,
-        frame: &mut [u8],
+        frame: &'a mut [u8],
         output_width: i32,
-        shadow: &mut [u8],
-    ) -> bool {
+        shadow: &'a mut [u8],
+    ) -> impl Iterator<Item = [&'a mut [u8]; 3]> {
         let local = self.local();
         let stride = self.buffer.w as usize * 4;
-        let visible = local.w as usize * 4;
         let width = damage.w as usize * 4;
         let x = damage.x as usize * 4;
         let y = damage.y as usize;
-        let skipped = (damage.y - local.y).clamp(0, local.h) as usize;
-        let mut margins = &mut shadow[y * stride - skipped * visible..];
         let hit = damage.clip(local);
+        let visible_bytes = local.w as usize * 4;
+        let middle = hit.w as usize * 4;
+        let left = local.x as usize * 4;
+        let before = left.saturating_sub(x).min(width);
+        let after = width - before - middle;
+
+        // A dense shadow reserves space underneath the frame. A compact shadow omits it.
+        let packed = shadow.len() == self.margin_bytes();
+        let omitted = if packed { visible_bytes } else { 0 };
+        let skipped_rows = (damage.y - local.y).clamp(0, local.h) as usize;
+        let mut margins = &mut shadow[y * stride - skipped_rows * omitted..];
+        let shadow_x = x - x.saturating_sub(left).min(omitted);
+        let stored_middle = if packed { 0 } else { middle };
+
         let output_stride = output_width as usize * 4;
-        let dst = if hit.w > 0 && hit.h > 0 {
+        let output_start = if hit.w > 0 && hit.h > 0 {
             (self.buffer.y + hit.y) as usize * output_stride + (self.buffer.x + hit.x) as usize * 4
         } else {
             0
         };
-        let mut output = frame[dst..].chunks_mut(output_stride);
-        let left = local.x as usize * 4;
-        let before = left.saturating_sub(x).min(width);
-        let packed_x = x - x.saturating_sub(left).min(visible);
-        let middle = hit.w as usize * 4;
-        let rows = (damage.y..damage.y + damage.h).map(|row| {
+        let mut output = frame[output_start..].chunks_mut(output_stride);
+
+        (damage.y..damage.y + damage.h).map(move |row| {
             if !(local.y..local.y + local.h).contains(&row) {
-                let full = margins.split_off_mut(..stride).unwrap();
-                return [&mut full[x..x + width], &mut [], &mut []];
+                let full_row = margins.split_off_mut(..stride).unwrap();
+                return [&mut full_row[x..x + width], &mut [], &mut []];
             }
-            let sides = margins.split_off_mut(..stride - visible).unwrap();
-            let (prefix, suffix) = sides[packed_x..packed_x + width - middle].split_at_mut(before);
-            let dest = if middle == 0 {
+
+            let sides = margins.split_off_mut(..stride - omitted).unwrap();
+            let (prefix, rest) = sides[shadow_x..].split_at_mut(before);
+            let suffix = &mut rest[stored_middle..stored_middle + after];
+            let destination = if middle == 0 {
                 &mut [][..]
             } else {
                 &mut output.next().unwrap()[..middle]
             };
-            [prefix, dest, suffix]
-        });
-        b.map
-            .scatter_rows(file, b.offset + y * b.stride + x, b.stride, width, rows)
+            [prefix, destination, suffix]
+        })
     }
 }

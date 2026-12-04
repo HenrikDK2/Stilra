@@ -285,7 +285,7 @@ impl super::State {
         if self.frame_image != direct {
             let alignment = direct
                 .zip(buffer)
-                .and_then(|(image, b)| image.alignment(self.w, b));
+                .and_then(|(image, buffer)| image.alignment(self.w, buffer));
             self.restore_frame_image();
 
             if let Some((dst, src)) = alignment {

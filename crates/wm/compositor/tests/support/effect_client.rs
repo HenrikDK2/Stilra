@@ -12,7 +12,10 @@ pub fn pool_file() -> Result<std::fs::File, Box<dyn std::error::Error>> {
 }
 
 pub fn patch_mode() -> bool {
-    std::env::args().nth(2).as_deref() == Some("patch")
+    matches!(
+        std::env::args().nth(2).as_deref(),
+        Some("patch" | "tiled-patch")
+    )
 }
 
 pub fn setup_layer(

@@ -115,55 +115,10 @@ impl Buffer {
         output_width: i32,
         shadow: &mut [u8],
     ) -> bool {
-        if shadow.len() == image.margin_bytes() {
-            return image.import_margins(self, &self.file, damage, frame, output_width, shadow);
-        }
-        let local = Rect::new(
-            image.visible.x - image.buffer.x,
-            image.visible.y - image.buffer.y,
-            image.visible.w,
-            image.visible.h,
-        );
-        let hit = damage.clip(local);
-        let stride = image.buffer.w as usize * 4;
-        let width = damage.w as usize * 4;
-        let src = self.offset + damage.y as usize * self.stride + damage.x as usize * 4;
-        let cache_start = damage.y as usize * stride + damage.x as usize * 4;
-        let shadow = &mut shadow[cache_start..];
-
-        if hit.w == 0 || hit.h == 0 {
-            return self
-                .map
-                .copy_rows(src, self.stride, shadow, stride, width, damage.h as usize);
-        }
-
-        let output_stride = output_width as usize * 4;
-        let dst = (image.buffer.y + hit.y) as usize * output_stride
-            + (image.buffer.x + hit.x) as usize * 4;
-        let mut output = frame[dst..].chunks_mut(output_stride);
-        let prefix = (hit.x - damage.x) as usize * 4;
-        let visible = hit.w as usize * 4;
-        let rows = shadow
-            .chunks_mut(stride)
-            .take(damage.h as usize)
-            .enumerate()
-            .map(|(i, cache)| {
-                let y = damage.y + i as i32;
-                let cache = &mut cache[..width];
-
-                if y < hit.y || y >= hit.y + hit.h {
-                    return [cache, &mut [], &mut []];
-                }
-
-                let (left, rest) = cache.split_at_mut(prefix);
-                [
-                    left,
-                    &mut output.next().unwrap()[..visible],
-                    &mut rest[visible..],
-                ]
-            });
+        let source = self.offset + damage.y as usize * self.stride + damage.x as usize * 4;
+        let rows = image.destinations(damage, frame, output_width, shadow);
         self.map
-            .scatter_rows(&self.file, src, self.stride, width, rows)
+            .scatter_rows(&self.file, source, self.stride, damage.w as usize * 4, rows)
     }
 }
 
