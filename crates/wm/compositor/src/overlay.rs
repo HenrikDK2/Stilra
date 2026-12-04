@@ -100,8 +100,11 @@ impl Banner {
                         let left = (8 + (col * 6 + x) as i32) * scale;
                         let top = (8 + (row * 10 + y) as i32) * scale;
                         for py in top..(top + scale).min(rect.h) {
-                            for px in left..(left + scale).min(rect.w) {
-                                pixels[(py * rect.w + px) as usize] = color;
+                            if left < rect.w {
+                                let row = (py * rect.w) as usize;
+                                pixels[row + left as usize
+                                    ..row + (left + scale).min(rect.w) as usize]
+                                    .fill(color);
                             }
                         }
                     }
