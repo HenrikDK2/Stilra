@@ -99,15 +99,17 @@ struct CursorPlane<'a> {
 }
 struct KeyboardPointer {
     device: evdev::Device,
-    pressed: [bool; 256],
+    pressed: [bool; 280],
+    dropped: bool,
 }
 pub struct Session<'a> {
     plan: &'a Plan,
     tty: &'a Console,
+    poll: &'a Poll,
     active: bool,
     releasing: bool,
     inputs: Vec<KeyboardPointer>,
-    held: [u32; 256],
+    held: [u32; 280],
     vt_keys: u16,
     buffers: [Buffer; 2],
     next: usize,
@@ -127,7 +129,7 @@ pub struct Session<'a> {
     cursor_moved: bool,
 }
 impl<'a> Session<'a> {
-    pub fn new(plan: &'a Plan, tty: &'a Console, poll: &Poll) -> Result<Self> {
+    pub fn new(plan: &'a Plan, tty: &'a Console, poll: &'a Poll) -> Result<Self> {
         let card = &plan.card;
         card.set_master()
             .map_err(|e| format!("DRM master: {e}; requires foreground seat and DRM access"))?;
@@ -197,13 +199,14 @@ impl<'a> Session<'a> {
         let timer = Timer::new()?;
         poll.watch(timer.as_fd(), 7)?;
         poll.watch(card.as_fd(), 6)?;
-        let mut session = Self {
+        Ok(Self {
+            poll,
             plan,
             tty,
             active: true,
             releasing: false,
             inputs: vec![],
-            held: [0; 256],
+            held: [0; 280],
             vt_keys: 0,
             buffers,
             next: 0,
@@ -221,22 +224,21 @@ impl<'a> Session<'a> {
             cursor_plane,
             cursor_moved: false,
             cursor: Rect::new(0, 0, 12, 20),
-        };
-        session.open_inputs(poll)?;
-        Ok(session)
+        })
     }
-    fn open_inputs(&mut self, poll: &Poll) -> Result<()> {
+    fn open_inputs(&mut self) -> Result<()> {
         let mut keyboard = false;
         for (path, d, is_keyboard) in plan::readable_inputs(false)? {
             if let Err(e) = d.grab(true) {
                 eprintln!("skipping {}: {e}", path.display());
                 continue;
             }
-            poll.watch(d.as_fd(), 16 + self.inputs.len() as u64)?;
+            self.poll.watch(d.as_fd(), 16 + self.inputs.len() as u64)?;
             keyboard |= is_keyboard;
             self.inputs.push(KeyboardPointer {
                 device: d,
-                pressed: [false; 256],
+                pressed: [false; 280],
+                dropped: false,
             })
         }
         if !keyboard {
@@ -251,11 +253,14 @@ impl<'a> Session<'a> {
         self.releasing = false;
         Ok(())
     }
-    pub fn switch(&mut self, release: bool, poll: &Poll, s: &mut State) -> Result<()> {
+    pub fn switch(&mut self, release: bool, s: &mut State) -> Result<()> {
         if self.active != release || self.releasing || !self.tty.active()? {
             return Ok(());
         }
         if release {
+            for slot in 0..self.inputs.len() {
+                self.release_pressed(slot, s);
+            }
             self.inputs.clear();
             self.held.fill(0);
             self.vt_keys = 0;
@@ -272,7 +277,6 @@ impl<'a> Session<'a> {
                 return Ok(());
             }
             self.plan.card.set_master()?;
-            self.open_inputs(poll)?;
             self.active = true;
             self.modeset = true;
             self.due = false;
@@ -320,108 +324,155 @@ impl<'a> Session<'a> {
             self.due = true;
             return Ok(());
         }
-        let Some(d) = self.inputs.get((token - 16) as usize) else {
-            return Ok(());
-        };
+        let slot = (token - 16) as usize;
         let mut batch = [evdev::InputEvent::default(); 32];
-        let count = d.device.read_events(&mut batch)?;
-        if count == 0 {
-            return Err(io::Error::other("input device disconnected").into());
-        }
-        for e in &batch[..count] {
-            let time = (wm_sys::time::monotonic_ns() / 1_000_000) as u32;
-            let down = e.value == 1;
-            match (e.kind, e.code) {
-                (0, 3) => return Err("evdev lost input synchronization; ending session".into()),
-                (1, code) if code < 256 && (down || e.value == 0) => {
-                    let i = usize::from(code);
-                    let pressed = &mut self.inputs[(token - 16) as usize].pressed[i];
-                    if std::mem::replace(pressed, down) == down {
-                        continue;
+        loop {
+            let Some(d) = self.inputs.get_mut(slot) else {
+                return Ok(());
+            };
+            let count = match d.device.read_events(&mut batch) {
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => return Ok(()),
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                Ok(0) => return Err(io::Error::other("input device disconnected").into()),
+                Ok(n) => n,
+                Err(e) => return Err(e.into()),
+            };
+            for e in &batch[..count] {
+                let time = (wm_sys::time::monotonic_ns() / 1_000_000) as u32;
+                let down = e.value == 1;
+                let device = &mut self.inputs[slot];
+                if device.dropped {
+                    if (e.kind, e.code) == (0, 0) {
+                        device.dropped = false;
+                        self.release_pressed(slot, s);
                     }
-                    let count = &mut self.held[i];
-                    if down {
-                        *count += 1
-                    } else {
-                        *count -= 1
-                    }
-                    if *count != u32::from(down) {
-                        continue;
-                    }
-                    let held =
-                        |left: usize, right: usize| self.held[left] != 0 || self.held[right] != 0;
-                    let ctrl_alt = held(29, 97) && held(56, 100);
-                    let binding = if s.binding_mod == wm_core::keymap::ALT {
-                        held(56, 100)
-                    } else {
-                        held(125, 126)
-                    };
-                    if down && ((ctrl_alt && code == 14) || (code == 18 && binding && held(42, 54)))
-                    {
-                        s.trace.push(Event::Key(code.into(), true));
-                        s.trace.push(Event::Action("exit"));
-                        s.exit = true;
-                        break;
-                    }
-                    if matches!(code,59..=68|87..=88) {
-                        let vt = if code <= 68 { code - 58 } else { code - 76 };
-                        let bit = 1 << (vt - 1);
-                        if down && ctrl_alt {
+                    continue;
+                }
+                match (e.kind, e.code) {
+                    (0, 3) => device.dropped = true,
+                    (1, code) if matches!(code, 0..=255 | 272..=279) && (down || e.value == 0) => {
+                        let i = usize::from(code);
+                        let pressed = &mut device.pressed[i];
+                        if std::mem::replace(pressed, down) == down {
+                            continue;
+                        }
+                        let count = &mut self.held[i];
+                        if down {
+                            *count += 1
+                        } else {
+                            *count -= 1
+                        }
+                        if *count != u32::from(down) {
+                            continue;
+                        }
+                        if code >= 272 {
+                            s.pointer_button(
+                                time,
+                                code.into(),
+                                if down {
+                                    ButtonState::Pressed
+                                } else {
+                                    ButtonState::Released
+                                },
+                            );
+                            continue;
+                        }
+                        let held = |left: usize, right: usize| {
+                            self.held[left] != 0 || self.held[right] != 0
+                        };
+                        let ctrl_alt = held(29, 97) && held(56, 100);
+                        let binding = if s.binding_mod == wm_core::keymap::ALT {
+                            held(56, 100)
+                        } else {
+                            held(125, 126)
+                        };
+                        if down
+                            && ((ctrl_alt && code == 14) || (code == 18 && binding && held(42, 54)))
+                        {
                             s.trace.push(Event::Key(code.into(), true));
-                            self.vt_keys |= bit;
-                            self.tty.switch(vt)?;
-                            continue;
+                            s.trace.push(Event::Action("exit"));
+                            s.exit = true;
+                            return Ok(());
                         }
-                        if !down && self.vt_keys & bit != 0 {
-                            s.trace.push(Event::Key(code.into(), false));
-                            self.vt_keys &= !bit;
-                            continue;
+                        if matches!(code,59..=68|87..=88) {
+                            let vt = if code <= 68 { code - 58 } else { code - 76 };
+                            let bit = 1 << (vt - 1);
+                            if down && ctrl_alt {
+                                s.trace.push(Event::Key(code.into(), true));
+                                self.vt_keys |= bit;
+                                self.tty.switch(vt)?;
+                                continue;
+                            }
+                            if !down && self.vt_keys & bit != 0 {
+                                s.trace.push(Event::Key(code.into(), false));
+                                self.vt_keys &= !bit;
+                                continue;
+                            }
+                        }
+                        s.key(time, code.into(), down)
+                    }
+                    (2, code @ 0..=1) => {
+                        let (ox, oy) = s.host.position;
+                        let delta = f64::from(e.value);
+                        let (x, y) = if code == 0 {
+                            ((ox + delta).clamp(0., f64::from(s.w - 1)), oy)
+                        } else {
+                            (ox, (oy + delta).clamp(0., f64::from(s.h - 1)))
+                        };
+                        self.cursor_moved = true;
+                        s.motion(time, x, y);
+                        self.cursor.x = x as i32;
+                        self.cursor.y = y as i32;
+                    }
+                    (2, code @ (6 | 8)) => {
+                        for p in s.pointer_targets() {
+                            p.axis(
+                                time,
+                                if code == 8 {
+                                    Axis::VerticalScroll
+                                } else {
+                                    Axis::HorizontalScroll
+                                },
+                                f64::from(e.value) * if code == 8 { -10.0 } else { 10.0 },
+                            );
+                            if p.version() >= 5 {
+                                p.frame()
+                            }
                         }
                     }
-                    s.key(time, code.into(), down)
+                    _ => {}
                 }
-                (1, code @ 272..=279) => s.pointer_button(
-                    time,
-                    code.into(),
-                    if down {
-                        ButtonState::Pressed
-                    } else {
-                        ButtonState::Released
-                    },
-                ),
-                (2, code @ 0..=1) => {
-                    let (ox, oy) = s.host.position;
-                    let delta = f64::from(e.value);
-                    let (x, y) = if code == 0 {
-                        ((ox + delta).clamp(0., f64::from(s.w - 1)), oy)
-                    } else {
-                        (ox, (oy + delta).clamp(0., f64::from(s.h - 1)))
-                    };
-                    self.cursor_moved = true;
-                    s.motion(time, x, y);
-                    self.cursor.x = x as i32;
-                    self.cursor.y = y as i32;
-                }
-                (2, code @ (6 | 8)) => {
-                    for p in s.pointer_targets() {
-                        p.axis(
-                            time,
-                            if code == 8 {
-                                Axis::VerticalScroll
-                            } else {
-                                Axis::HorizontalScroll
-                            },
-                            f64::from(e.value) * if code == 8 { -10.0 } else { 10.0 },
-                        );
-                        if p.version() >= 5 {
-                            p.frame()
-                        }
+            }
+        }
+    }
+    fn release_pressed(&mut self, slot: usize, s: &mut State) {
+        let time = (wm_sys::time::monotonic_ns() / 1_000_000) as u32;
+        for (code, down) in self.inputs[slot].pressed.iter_mut().enumerate() {
+            if !std::mem::take(down) {
+                continue;
+            }
+            self.held[code] -= 1;
+            if self.held[code] != 0 {
+                continue;
+            }
+            match code {
+                272..=279 => s.pointer_button(time, code as u32, ButtonState::Released),
+                59..=68 => {
+                    self.vt_keys &= !(1 << (code - 59));
+                    if s.pressed[code] {
+                        s.key(time, code as u32, false);
                     }
                 }
+                87..=88 => {
+                    self.vt_keys &= !(1 << (code - 77));
+                    if s.pressed[code] {
+                        s.key(time, code as u32, false);
+                    }
+                }
+                _ if s.pressed[code] => s.key(time, code as u32, false),
                 _ => {}
             }
         }
-        Ok(())
     }
     fn submit_callbacks(s: &mut State) {
         for f in &mut s.surfaces {
@@ -505,6 +556,9 @@ impl<'a> Session<'a> {
             req.set(p.id, &p.crtc, 0)?;
             b.paint(s, Some(self.cursor))?;
             req.commit(flags, s.seq)?;
+        }
+        if self.modeset {
+            self.open_inputs()?;
         }
         self.cursor_moved = false;
         s.trace.push(Event::Number("frame", s.seq));

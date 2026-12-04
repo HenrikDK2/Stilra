@@ -245,7 +245,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     (1 | 2 | 3 | 15, _) => s.exit = true,
                     (17, _) => s.programs.reap(),
                     (n @ (10 | 12), 128) if kms.is_some() => {
-                        kms.as_mut().unwrap().switch(n == 10, &poll, &mut s)?
+                        kms.as_mut().unwrap().switch(n == 10, &mut s)?
                     }
                     (10, _) if kms.is_none() => {
                         if let Some(p) = &dump {
