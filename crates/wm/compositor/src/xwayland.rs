@@ -21,6 +21,7 @@ use wm_sys::{
     inherit::descriptor,
 };
 
+pub(crate) mod interactive;
 mod manager;
 mod ready;
 mod selection;

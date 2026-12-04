@@ -34,6 +34,7 @@ struct Window {
     delete: bool,
     take_focus: bool,
     fullscreen: bool,
+    maximized: Option<bool>,
     requested_full: Option<bool>,
     accepts_focus: Option<bool>,
     states: Vec<u32>,
@@ -133,7 +134,14 @@ impl Manager {
                                 self.root,
                                 self.owner,
                                 "wm",
-                                &[a.active, a.state, a.fullscreen],
+                                &[
+                                    a.active,
+                                    a.state,
+                                    a.fullscreen,
+                                    a.moveresize,
+                                    a.max_horz,
+                                    a.max_vert,
+                                ],
                             )?;
                             self.replies
                                 .insert(self.conn.query_extension(b"XFIXES")?, Reply::Fixes);
@@ -202,7 +210,7 @@ impl Manager {
                                         window.class.clear();
                                         window.class.extend_from_slice(class);
                                         window.class_changed = true;
-                                        s.xwindows_changed |= !s.keys.pass.is_empty();
+                                        s.xwindows_changed = true;
                                     }
                                 }
                                 Some(Metadata::TransientFor(parent)) => {
@@ -233,7 +241,7 @@ impl Manager {
                                 None if atom == a.class => {
                                     window.class.clear();
                                     window.class_changed = true;
-                                    s.xwindows_changed |= !s.keys.pass.is_empty();
+                                    s.xwindows_changed = true;
                                 }
                                 None if atom == a.hints => window.accepts_focus = None,
                                 None if atom == a.state => window.states.clear(),

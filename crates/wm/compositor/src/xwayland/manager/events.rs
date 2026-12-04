@@ -224,6 +224,9 @@ impl Manager {
                             }
                         }
                     }
+                    if s.drag.is_some_and(|drag| drag.id == surf.id) {
+                        s.drag = None;
+                    }
                     surf.xwindow = None;
                     s.model.remove(surf.id);
                     if let Some(r) = surf.rect.take() {
@@ -233,19 +236,55 @@ impl Manager {
                     s.arrange();
                 }
             }
-            Event::ClientMessage { window, .. } => {
+            Event::ClientMessage {
+                window,
+                kind,
+                format: 32,
+                data,
+            } => {
                 if let Some(w) = self.windows.get_mut(&window) {
-                    s.xwindows_changed = true;
+                    if (kind == a.moveresize || kind == a.state)
+                        && let Some(id) = s
+                            .surfaces
+                            .iter()
+                            .find(|surf| {
+                                surf.xwindow == Some(window) && surf.mapped && !surf.xfloating
+                            })
+                            .map(|surf| surf.id)
+                    {
+                        if kind == a.moveresize {
+                            super::super::interactive::request(s, id, data[2], data[3]);
+                            return Ok(());
+                        }
+                        if kind == a.state
+                            && data[1..3].contains(&a.max_horz)
+                            && data[1..3].contains(&a.max_vert)
+                        {
+                            let on = match data[0] {
+                                0 => false,
+                                1 => true,
+                                2 => s.model.floating(id),
+                                _ => return Ok(()),
+                            };
+                            // Force publication for the first explicit request, even if already tiled.
+                            w.maximized.get_or_insert(!on);
+                            s.set_floating(id, !on, None);
+                            s.xwindows_changed = true;
+                        }
+                    }
                     if let Some((_, serial)) = a.surface_serial_message(event) {
                         w.serial = Some(serial);
+                        s.xwindows_changed = true;
                     }
                     if let Some((_, id)) = a.surface_id(event) {
                         w.legacy = Some(id);
+                        s.xwindows_changed = true;
                     }
                     if let Some((_, on)) =
                         a.fullscreen_request(event, w.requested_full.unwrap_or(w.fullscreen))
                     {
                         w.requested_full = Some(on);
+                        s.xwindows_changed = true;
                     }
                 }
             }
