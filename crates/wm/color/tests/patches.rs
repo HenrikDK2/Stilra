@@ -1,0 +1,115 @@
+use wm_color::{
+    ColorDescription, Input, Luminance, MasteringDisplay, Options, Primaries, Transfer, Transform,
+};
+
+fn pq(peak: f32) -> ColorDescription {
+    let sdr = ColorDescription::default();
+    ColorDescription {
+        primaries: Primaries::Bt2020,
+        transfer: Transfer::Pq,
+        luminance: Luminance {
+            max: peak,
+            ..sdr.luminance
+        },
+        ..sdr
+    }
+}
+
+fn channels(pixel: u32) -> [u32; 3] {
+    [20, 10, 0].map(|shift| (pixel >> shift) & 1023u32)
+}
+
+fn hdr() -> ColorDescription {
+    ColorDescription {
+        mastering: Some(MasteringDisplay {
+            primaries: Primaries::DisplayP3,
+            min: 0.,
+            max: 1000.,
+        }),
+        ..pq(4000.)
+    }
+}
+
+#[test]
+fn display_patches() {
+    let sdr = ColorDescription::default();
+    let dst = pq(600.);
+    let transform = Transform::new(&sdr, &dst, Options::default());
+    let mut out = [0; 3];
+    let patches = [0xff000000, 0xffffffff, 0xffff0000];
+    let expected = [[0; 3], [594; 3], [545, 335, 225]];
+    transform
+        .sdr_pq_rows()
+        .unwrap()
+        .xrgb2101010(&patches, &mut out);
+    assert_eq!(out.map(channels), expected);
+    let rows = transform.rows();
+    rows.xrgb2101010(&patches, &mut out, Input::ArgbOver([0.; 3]));
+    assert_eq!(out.map(channels), expected);
+    rows.xrgb2101010(&[0x80808080], &mut out[..1], Input::ArgbOver([0.; 3]));
+    assert_eq!(channels(out[0]), [522; 3]);
+
+    let source = hdr();
+    let tone = Transform::new(&source, &dst, Options::default());
+    let ramp: [u32; 256] = std::array::from_fn(|i| (i as u32) * 0x010101);
+    let mut codes = [0; 256];
+    tone.rows().xrgb2101010(&ramp, &mut codes, Input::Xrgb);
+    assert!(codes.windows(2).all(|pair| pair[0] <= pair[1]));
+    // An 8-bit PQ code of 192 is just above 1000 nits.
+    assert_eq!(channels(codes[192]), [712; 3]);
+    assert_eq!(channels(codes[255]), [712; 3]);
+    assert!(channels(codes[180])[0] < 712 && channels(codes[180])[0] > 685);
+
+    let identity = Transform::new(&source, &source, Options::default());
+    let signal = [0.101234, 0.423456, 0.745678];
+    assert!(identity.is_identity());
+    assert_eq!(identity.pixel(signal), signal);
+}
+
+#[test]
+#[ignore = "release-mode frame benchmark"]
+fn frame_cost() {
+    use std::{hint::black_box, time::Instant};
+
+    let dst = pq(600.);
+    let sdr = Transform::new(&ColorDescription::default(), &dst, Options::default());
+    let compact = sdr.sdr_pq_rows().unwrap();
+    let lut = compact.packed_lut();
+    let source = hdr();
+    let tone = Transform::new(&source, &dst, Options::default());
+    let rows = tone.rows();
+    let frame: Vec<_> = (0u32..5120 * 1440)
+        .map(|i| i.wrapping_mul(2654435761))
+        .collect();
+    let mut out = vec![0; frame.len()];
+    let patches = [0xff00_0000, 0xffff_ffff, 0xffff_0000];
+    let mut check = [0; 3];
+    lut.xrgb2101010(&patches, &mut check);
+    assert_eq!(check.map(channels), [[0; 3], [594; 3], [545, 335, 225]]);
+
+    let mut measure = |label, convert: &dyn Fn(&[u32], &mut [u32])| {
+        let mut times = [0.; 5];
+        for ms in &mut times {
+            let start = Instant::now();
+            for (s, d) in frame
+                .as_chunks::<5120>()
+                .0
+                .iter()
+                .zip(out.as_chunks_mut::<5120>().0)
+            {
+                convert(black_box(s), d);
+            }
+            black_box(&out);
+            *ms = start.elapsed().as_secs_f64() * 1000.;
+        }
+        times.sort_by(f64::total_cmp);
+        let ms = times[2];
+        println!(
+            "{label}: {:.2} ns/pixel, {ms:.2} ms/frame",
+            ms * 1e6 / frame.len() as f64
+        );
+    };
+    measure("SDR packed LUT", &|s, d| lut.xrgb2101010(s, d));
+    measure("SDR factored LUT", &|s, d| compact.xrgb2101010(s, d));
+    measure("HDR tone map", &|s, d| rows.xrgb2101010(s, d, Input::Xrgb));
+}

@@ -3,61 +3,15 @@
 //! display OOTF. Highlight roll-off uses the Hermite EETF in ITU-R BT.2390-7 §5.4.1.
 //! RGB bases are normalized to their xy white and adapted with Bradford cone scaling.
 #![forbid(unsafe_code)]
+mod description;
 mod matrix;
 mod rows;
+pub use description::{
+    ColorDescription, Luminance, MasteringDisplay, Options, Primaries, Transfer,
+};
 use matrix::{ID, Matrix, apply, basis, conversion, dot};
-pub use rows::{Input, Rows, SdrPqRows, dither8};
+pub use rows::{Input, Rows, SdrPqLut, SdrPqRows, dither8};
 pub type Rgb = [f32; 3];
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Primaries {
-    Srgb,
-    DisplayP3,
-    Bt2020,
-    /// Red, green, blue and white xy pairs.
-    Custom([[f32; 2]; 4]),
-}
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Transfer {
-    Gamma22,
-    Srgb,
-    Pq,
-    Hlg,
-    Linear,
-}
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Luminance {
-    pub reference_white: f32,
-    pub min: f32,
-    pub max: f32,
-    pub max_cll: Option<f32>,
-    pub max_fall: Option<f32>,
-}
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ColorDescription {
-    pub primaries: Primaries,
-    pub transfer: Transfer,
-    pub luminance: Luminance,
-}
-impl Default for ColorDescription {
-    fn default() -> Self {
-        Self {
-            primaries: Primaries::Srgb,
-            transfer: Transfer::Gamma22,
-            luminance: Luminance {
-                reference_white: 203.,
-                min: 0.,
-                max: 203.,
-                max_cll: None,
-                max_fall: None,
-            },
-        }
-    }
-}
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Options {
-    pub vividness: f32,
-}
-
 const M1: f32 = 2610. / 16384.;
 const M2: f32 = 2523. / 32.;
 const C1: f32 = 3424. / 4096.;
@@ -225,14 +179,18 @@ impl Transform {
         }
         let s = Curve::new(src);
         let d = Curve::new(dst);
+        let mastering = src
+            .mastering
+            .filter(|m| m.max.is_finite() && m.min >= 0. && m.min < m.max && m.max <= 10000.);
+        let source_black = mastering.map_or(src.luminance.min, |m| m.min);
         let peak = src
             .luminance
             .max_cll
-            .filter(|v| v.is_finite() && *v > src.luminance.min)
-            .unwrap_or(s.peak)
+            .filter(|v| v.is_finite() && *v > source_black)
+            .unwrap_or_else(|| mastering.map_or(s.peak, |m| m.max))
             .min(10000.);
-        let tone = (peak > d.peak).then(|| {
-            let black = pq_encode(src.luminance.min);
+        let tone = (src != dst && peak > d.peak).then(|| {
+            let black = pq_encode(source_black.min(d.peak));
             let span = pq_encode(peak) - black;
             let maximum = (pq_encode(d.peak) - black) / span;
             Eetf {
