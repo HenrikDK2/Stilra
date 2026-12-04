@@ -4,7 +4,7 @@
 //! frame was handed to the backend. An asynchronous backend replaces `run`
 //! without touching sessions or protocol code.
 
-use super::{damage::FrameDamage, target::Target};
+use super::target::Target;
 use std::{
     io,
     sync::atomic::{AtomicBool, Ordering},
@@ -25,8 +25,6 @@ pub(crate) struct Source<'a> {
 
 /// Copy every rectangle in `damage` from `source` into `target`.
 pub(crate) fn run(source: &Source<'_>, damage: &[Rect], target: &Target) -> io::Result<()> {
-    let rows = full_rows(source, damage, target);
-    let damage = rows.as_ref().map_or(damage, FrameDamage::rects);
     target.begin()?;
     let copied = damage
         .iter()
@@ -34,25 +32,6 @@ pub(crate) fn run(source: &Source<'_>, damage: &[Rect], target: &Target) -> io::
     let ended = target.end();
 
     copied.and(ended)
-}
-
-/// Widen damage to whole output rows when the target writes contiguous runs cheaper.
-///
-/// Pixels outside the damage equal what this buffer received last time, so
-/// rewriting them is invisible.
-fn full_rows(source: &Source<'_>, damage: &[Rect], target: &Target) -> Option<FrameDamage> {
-    if !target.prefers_full_rows(source.stride) {
-        return None;
-    }
-
-    let width = (source.stride / 4) as i32;
-    let mut rows = FrameDamage::default();
-
-    for rect in damage {
-        rows.add(Rect::new(0, rect.y, width, rect.h));
-    }
-
-    Some(rows)
 }
 
 fn copy_rect(source: &Source<'_>, rect: Rect, target: &Target) -> io::Result<()> {

@@ -146,12 +146,6 @@ impl Target {
         }
     }
 
-    /// Writes into shm that may shrink cost one syscall per contiguous run, so
-    /// whole output rows beat narrow rectangles there.
-    pub(crate) fn prefers_full_rows(&self, frame_stride: usize) -> bool {
-        matches!(self.destination, Destination::File(_)) && self.stride == frame_stride
-    }
-
     /// Descriptor of a dma-buf target; `None` for shm.
     ///
     /// Fails once the client destroyed the buffer.
