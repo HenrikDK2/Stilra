@@ -1,0 +1,226 @@
+use crate::providers::{Indicator, Status};
+use panel_media::{Media, Playback};
+use panel_system::{System, brightness::Brightness};
+use shared_raster::IconKind::*;
+use std::{
+    io,
+    os::fd::{AsFd, AsRawFd},
+    time::Instant,
+};
+
+use wm_sys::event::{Poll, Timer};
+
+const SYSTEM: u64 = 1 << 32;
+const MEDIA: u64 = 2 << 32;
+const EXPIRY: u64 = 3 << 32;
+
+/// Service sockets own their snapshots and disappear from epoll on close.
+pub struct Services {
+    pub system: System,
+    media: Media,
+    expiry: Timer,
+    deadline: Option<Instant>,
+    system_changes: Vec<panel_system::Change>,
+}
+
+impl Services {
+    pub fn new(poll: &Poll) -> io::Result<Self> {
+        let services = Self {
+            system: System::new().or_else(|_| {
+                System::with_bus(None, std::path::Path::new("/sys/class/backlight"))
+            })?,
+            media: Media::new(),
+            expiry: Timer::new()?,
+            deadline: None,
+            system_changes: Vec::with_capacity(4),
+        };
+
+        poll.watch(services.expiry.as_fd(), EXPIRY)?;
+        services.watch_system(poll)?;
+        services.watch_media(poll)?;
+
+        Ok(services)
+    }
+
+    fn watch_system(&self, poll: &Poll) -> io::Result<()> {
+        for interest in self.system.fds() {
+            poll.watch_service(
+                interest.fd,
+                SYSTEM | interest.fd.as_raw_fd() as u64,
+                interest.readable,
+                interest.writable,
+                interest.priority,
+            )?;
+        }
+
+        Ok(())
+    }
+
+    fn watch_media(&self, poll: &Poll) -> io::Result<()> {
+        for interest in self.media.fds() {
+            poll.watch_service(
+                interest.fd,
+                MEDIA | interest.fd.as_raw_fd() as u64,
+                true,
+                interest.writable_interest,
+                false,
+            )?;
+        }
+
+        Ok(())
+    }
+
+    pub fn dispatch(&mut self, poll: &Poll, token: u64) -> io::Result<bool> {
+        let fd = token as i32;
+
+        if token >> 32 == SYSTEM >> 32 {
+            self.system_changes.clear();
+            self.system.dispatch_into(fd, &mut self.system_changes);
+            self.watch_system(poll)?;
+
+            return Ok(!self.system_changes.is_empty());
+        }
+
+        let changed = if token == EXPIRY {
+            self.expiry.consume()?;
+            !self
+                .media
+                .expire(Instant::now())
+                .unwrap_or_default()
+                .is_empty()
+        } else {
+            !self.media.dispatch(fd).is_empty()
+        };
+        self.watch_media(poll)?;
+        let deadline = self.media.notifications().deadline();
+
+        if deadline != self.deadline {
+            let delay = deadline.map_or(0, |time| {
+                time.saturating_duration_since(Instant::now())
+                    .as_nanos()
+                    .max(1) as u64
+            });
+            self.expiry.set(delay)?;
+            self.deadline = deadline;
+        }
+
+        Ok(changed)
+    }
+}
+
+impl Status for Services {
+    fn track_title(&self) -> &str {
+        let title = self
+            .media
+            .players()
+            .active()
+            .map_or("", |player| player.title.as_str());
+        // The narrow rail has room for four glyphs below the playback icon.
+        title
+            .char_indices()
+            .nth(4)
+            .map_or(title, |(end, _)| &title[..end])
+    }
+
+    fn indicators(&self) -> [Option<Indicator>; 10] {
+        let indicator = |icon, available| Indicator {
+            icon,
+            available,
+            badge: None,
+            percent: None,
+        };
+
+        let network = self.system.network();
+        let notifications = self.media.notifications();
+        let wifi = network.as_ref().map(|network| {
+            let icon = network
+                .active_wifi()
+                .filter(|_| network.wifi_enabled)
+                .map_or(WifiOff, |point| Wifi(point.strength.min(100).div_ceil(34)));
+            indicator(icon, network.wifi_enabled)
+        });
+        let ethernet = network
+            .as_ref()
+            .and_then(|network| network.ethernet_connected)
+            .map(|connected| indicator(if connected { Ethernet } else { EthernetOff }, connected));
+        let vpn = network.as_ref().and_then(|network| {
+            let mut profiles = network.vpns().peekable();
+            profiles.peek()?;
+            Some(indicator(Vpn, profiles.any(|vpn| vpn.active.is_some())))
+        });
+        let audio = self.media.audio();
+        let volume = audio
+            .default_sink()
+            .filter(|_| audio.available)
+            .map(|sink| {
+                let level = sink.volume.iter().copied().max().unwrap_or_default();
+
+                let icon = if sink.muted || level == 0 {
+                    VolumeMute
+                } else if level < 32768 {
+                    VolumeLow
+                } else {
+                    VolumeHigh
+                };
+                Indicator {
+                    percent: Some((u64::from(level) * 100 / 65536).min(u64::from(u16::MAX)) as u16),
+                    ..indicator(icon, !sink.muted)
+                }
+            });
+        let bell = notifications.available().then(|| {
+            let count = notifications
+                .history()
+                .iter()
+                .filter(|item| item.open)
+                .count() as u16;
+            Indicator {
+                icon: if notifications.dnd() {
+                    DoNotDisturb
+                } else {
+                    Bell
+                },
+                available: true,
+                badge: (count > 0).then_some(count),
+                percent: None,
+            }
+        });
+
+        [
+            wifi,
+            ethernet,
+            vpn,
+            self.system
+                .bluetooth()
+                .map(|adapter| indicator(Bluetooth, adapter.powered)),
+            volume,
+            match self.system.brightness(false) {
+                Brightness::Percent(level) => Some(Indicator {
+                    percent: Some(level.into()),
+                    ..indicator(shared_raster::IconKind::Brightness, true)
+                }),
+                _ => None,
+            },
+            bell,
+            self.system.battery().map(|battery| {
+                indicator(
+                    Battery {
+                        level: battery.percent.round().clamp(0., 100.) as u8,
+                        charging: battery.charging,
+                    },
+                    true,
+                )
+            }),
+            self.media.players().active().map(|player| {
+                indicator(
+                    if player.playback == Playback::Playing {
+                        Pause
+                    } else {
+                        Play
+                    },
+                    true,
+                )
+            }),
+            Some(indicator(ChevronRight, true)),
+        ]
+    }
+}

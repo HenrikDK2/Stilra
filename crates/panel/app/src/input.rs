@@ -204,6 +204,17 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
                     _ => return,
                 };
 
+                let index = index.map(|mut index| {
+                    while matches!(rail.widgets[index].kind, crate::widgets::Kind::Hidden) {
+                        if index < pos {
+                            index -= 1;
+                        } else {
+                            index += 1;
+                        }
+                    }
+
+                    index
+                });
                 screen.interaction(true, index)
             }
             _ => (),

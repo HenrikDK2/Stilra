@@ -64,6 +64,7 @@ Read before designing or optimizing anything on a hot path: input, protocol disp
 ## Measure honestly
 
 - Measure in the same slice as the change: timing plus an identical-output check (frame dump or reference).
+- Measure subscription updates with a controlled peer, then leave it connected and quiet for the idle sample. Panel volume changes used 90.28 / 108.81 µs CPU per update at 1080p / 5120×1440; idle stayed at 0 wakeups/10 s at both sizes (`just bench-panel`, demo baseline 72e686f).
 - Bench row with the feature, not later (3f87bff, aca6e7f came after): p50/p99, CPU per frame/event, PSS, idle wakeups, retained bytes, at 1080p and 5120x1440.
 - Realistic content (`WM_BENCH_CONTENT` text/ui/photo, partial damage); synthetic results only as labelled extras.
 - No benchmark-only tricks; each optimization names the real workload it serves (b33492c revert).

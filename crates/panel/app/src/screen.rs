@@ -4,7 +4,6 @@ use crate::{
     config::Config,
     damage,
     paint::{Painter, Shapes},
-    providers::Demo,
     widgets::Rail,
 };
 
@@ -30,7 +29,7 @@ pub struct Screen {
     pub rail: Option<Rail>,
     slots: Vec<Slot>,
     pixels: Vec<u32>,
-    dirty: Vec<bool>,
+    pub dirty: Vec<bool>,
     shapes: Shapes,
 }
 
@@ -168,6 +167,7 @@ impl Screen {
         shm: &WlShm,
         queue: &QueueHandle<State>,
         content: &mut Content,
+        desktop: &crate::desktop::Desktop,
     ) -> Result<()> {
         let (w, h) = self.logical;
 
@@ -183,7 +183,13 @@ impl Screen {
             .filter(|n| *n <= i32::MAX as usize / 4)
             .ok_or("panel too large")?;
         if self.rail.is_none() {
-            let rail = Rail::new(h as i32, &content.config, &Demo, &Demo, &Demo);
+            let rail = Rail::new(
+                h as i32,
+                &content.config,
+                desktop,
+                desktop,
+                &content.services,
+            );
             self.dirty = vec![false; rail.widgets.len() + 1];
             self.dirty[0] = true;
             self.rail = Some(rail);

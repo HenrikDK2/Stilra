@@ -200,7 +200,7 @@ impl<'a> Painter<'a> {
         self.round(rail.status, 16, theme.card, 0);
 
         for (i, widget) in rail.widgets.iter().enumerate() {
-            if !self.clip.intersects(widget.paint_bounds()) {
+            if matches!(widget.kind, Kind::Hidden) || !self.clip.intersects(widget.paint_bounds()) {
                 continue;
             }
 
