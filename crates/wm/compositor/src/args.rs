@@ -17,7 +17,14 @@ pub struct Options {
     pub launcher: Option<String>,
     pub modifier: u32,
     pub kms_options: backend::kms::Options,
+    pub render_threads: usize,
     pub check: bool,
+}
+
+pub fn pixel_pool(count: usize) -> std::io::Result<Option<wm_sys::pool::Pool>> {
+    (count > 1)
+        .then(|| wm_sys::pool::Pool::new(count))
+        .transpose()
 }
 
 pub fn stall_watchdog(backend: &str, scale: u32) -> Option<wm_sys::event::StallWatchdog> {
@@ -47,6 +54,8 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
     let mut trace_events = 1 << 18;
     let mut xkeys = xwayland::Keys::default();
     let mut xmode = xwayland::Mode::default();
+    let cores = std::thread::available_parallelism().map_or(1, usize::from);
+    let mut render_threads = (cores / 2).clamp(1, 4);
     let mut refresh = 120u32;
     let mut name = None;
     let mut config = None;
@@ -94,6 +103,7 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
             "--xwayland-keys" => xkeys = v.parse()?,
             "--xwayland" => xmode = v.parse()?,
             "--trace-events" => trace_events = v.parse()?,
+            "--render-threads" => render_threads = v.parse::<std::num::NonZeroUsize>()?.get(),
             "--refresh" => {
                 refresh = v.parse()?;
                 if !(1..=1000).contains(&refresh) {
@@ -146,6 +156,7 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
         launcher,
         modifier,
         kms_options,
+        render_threads,
         check,
     }))
 }
