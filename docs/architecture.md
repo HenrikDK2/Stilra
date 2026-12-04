@@ -100,7 +100,7 @@ gpu/           headless Vulkan selection, texture damage, scene batches and sync
 render.rs      composition, damage (latency-critical)
 render/        surface painting, staged shm imports, direct presentation and client buffer lifetime, frame-backed surface images, damage storage and visible background damage projection, HDR output conversion, surface path selection and pixel transforms
 effects/       surface effects, stack sampling, shared backdrop tiles, opaque image sampling and Gaussian filtering
-effects/cache/ cold wallpaper tile batches
+effects/cache/ tile building and cold wallpaper tile batches
 autostart.rs   schedule configured starts at readiness and reload
 spawn.rs       launch and reap children, session environment; spawn/companion.rs supervises wallpaper and panel; spawn/portal.rs runs wm-portal on a private connection with respawn backoff
 notice.rs      shortcut launches and the program-not-found banner
