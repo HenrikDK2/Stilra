@@ -47,6 +47,7 @@ handlers/      one file per protocol
 input.rs       key -> wm-core action (latency-critical)
 overlay.rs     config error panel and embedded overlay/font.rs glyphs
 render.rs      composition, damage (latency-critical)
+autostart.rs   schedule configured starts at readiness and reload
 spawn.rs       launch and reap children
 trace.rs       preallocated event recording
 us.xkb         embedded US keymap
@@ -56,7 +57,7 @@ us.xkb         embedded US keymap
 
 ```
 config.rs      binding overrides and pass rules
-config/        block parser, diagnostics and printable defaults
+config/        app settings, command quoting, block parser, diagnostics and printable defaults
 action.rs      everything a binding can trigger
 keymap.rs      default bindings: (modifiers, key) -> action
 layout.rs      layout definitions and window rectangles

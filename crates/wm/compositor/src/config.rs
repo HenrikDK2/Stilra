@@ -3,6 +3,12 @@ use std::io;
 use std::path::Path;
 use wm_core::config::{Config, Diagnostic};
 
+pub fn watch(path: Option<&Path>, enabled: bool) -> io::Result<Option<wm_sys::inotify::Watch>> {
+    path.filter(|_| enabled)
+        .map(wm_sys::inotify::Watch::new)
+        .transpose()
+}
+
 pub fn read_config(
     path: Option<&Path>,
     modifier: u32,
@@ -53,6 +59,7 @@ pub fn saved(
     path: Option<&Path>,
     s: &mut State,
     commands: &impl Fn(&Config) -> (String, String),
+    starts: &mut crate::autostart::Autostart,
     name: &str,
 ) -> io::Result<()> {
     if watch.changed()? {
@@ -63,6 +70,7 @@ pub fn saved(
                 s.notice.configure(term, launch, path);
                 s.reload(c);
                 s.show_errors(&[])?;
+                starts.configure(s)?;
                 "ok"
             }
             Err(errors) => {
@@ -97,6 +105,7 @@ impl State {
             }
         }
         self.model.replace_layouts(config.layouts);
+        self.apps = config.apps;
         if self.keys.pass != config.keys.pass {
             for surface in &mut self.surfaces {
                 surface.pass_combos.clear();
@@ -200,29 +209,32 @@ impl State {
                 .push(crate::trace::Event::Number("spawn", pid.into())),
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
                 let setting = if terminal { "terminal" } else { "launcher" };
-                let program = self.notice.programs[usize::from(terminal)]
-                    .split_whitespace()
-                    .next()
-                    .unwrap_or("");
+                let words =
+                    wm_core::config::command_words(&self.notice.programs[usize::from(terminal)])
+                        .unwrap_or_default();
+                let program = words.first().map_or("", String::as_str);
                 let message = format!(
                     "'{program}' was not found. Set {setting} = <program> in {}.",
                     self.notice.path
                 );
-                eprintln!("{message}");
-                if let Err(e) = self.notice.timer.set(3_000_000_000) {
-                    eprintln!("shortcut notice timer: {e}");
-                    return;
-                }
-                let banner = crate::overlay::Banner::message(self.w, self.h, &message);
-                self.dirty.add(banner.rect);
-                let old = self.banner.replace(banner);
-                if let Some(b) = &old {
-                    self.dirty.add(b.rect);
-                }
-                self.notice.previous.get_or_insert(old);
+                self.show_notice(&message);
             }
             Err(e) => eprintln!("launch: {e}"),
         }
+    }
+    pub fn show_notice(&mut self, message: &str) {
+        eprintln!("{message}");
+        if let Err(e) = self.notice.timer.set(3_000_000_000) {
+            eprintln!("shortcut notice timer: {e}");
+            return;
+        }
+        let banner = crate::overlay::Banner::message(self.w, self.h, message);
+        self.dirty.add(banner.rect);
+        let old = self.banner.replace(banner);
+        if let Some(b) = &old {
+            self.dirty.add(b.rect);
+        }
+        self.notice.previous.get_or_insert(old);
     }
     pub fn expire_notice(&mut self) -> io::Result<()> {
         self.notice.timer.consume()?;

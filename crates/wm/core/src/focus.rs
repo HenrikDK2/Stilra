@@ -82,8 +82,18 @@ impl Desktop {
             s.windows.reserve(total.saturating_sub(s.windows.len()))
         }
     }
-    pub fn insert(&mut self, id: u32) {
-        let s = &mut self.spaces[self.active];
+    pub fn insert(&mut self, id: u32, rule: Option<&crate::config::App>) {
+        let target = rule.and_then(|r| r.workspace).unwrap_or(self.active);
+        let silent = rule.is_some_and(|r| r.silent);
+        if !silent {
+            self.active = target;
+        }
+        let s = &mut self.spaces[target];
+        let index = if silent && (target == self.active || !s.windows.is_empty()) {
+            s.index + 1
+        } else {
+            0
+        };
         s.windows.insert(
             0,
             Window {
@@ -92,8 +102,8 @@ impl Desktop {
                 rect: Rect::default(),
             },
         );
-        s.index = 0;
-        self.retile(self.active)
+        s.index = index;
+        self.retile(target)
     }
     pub fn remove(&mut self, id: u32) {
         for (i, s) in self.spaces.iter_mut().enumerate() {
@@ -128,7 +138,11 @@ impl Desktop {
     }
     pub fn switch(&mut self, i: usize) {
         if i < 10 {
-            self.active = i
+            self.active = i;
+            let dest = &mut self.spaces[i];
+            if dest.index >= dest.windows.len() {
+                dest.index = 0;
+            }
         }
     }
     pub fn send(&mut self, i: usize) {
@@ -151,6 +165,9 @@ impl Desktop {
         }
         let n = s.windows.len();
         let Some(origin) = s.windows.get(s.index).map(|w| w.rect) else {
+            if !swap {
+                s.index = 0;
+            }
             return;
         };
         let next = (0..n)
