@@ -11,7 +11,7 @@ Only current and missing work. Done work lives in `phase1.md` (behavior) and git
 
 ## 1. Features in flight
 
-Feature order: finish one before starting the next (its optimization phase included): side panel -> screen sharing -> zero-copy/GPU renderer -> file manager -> other missing features. Later features get no new slices while an earlier one is unfinished.
+Feature order: finish one before starting the next (its optimization phase included): side panel -> screen sharing -> zero-copy/GPU renderer -> file manager -> other missing features. Parallelize the current feature first; agents go to the next feature only when the current one has no independent work left.
 
 ### Side panel
 
