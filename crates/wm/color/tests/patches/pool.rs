@@ -1,81 +1,103 @@
 use super::*;
+use std::{fs, hint::black_box, time::Instant};
+
+/// Converts one source row into one destination row.
+type Kernel<'a> = &'a (dyn Fn(&[u32], &mut [u32]) + Sync);
+
+const WIDTH: usize = 5120;
+const FULL_HEIGHT: usize = 1440;
+
+/// Untimed runs before measuring, to warm caches and worker threads.
+const WARMUP_RUNS: usize = 4;
+const TIMED_RUNS: usize = 100;
+
+/// Process-wide user plus system CPU time in milliseconds.
+fn cpu_ms(ticks_per_sec: f64) -> f64 {
+    // Linux exports process-wide user and system time in clock ticks.
+    let stat = fs::read_to_string("/proc/self/stat").unwrap();
+    let ticks: u64 = stat
+        .rsplit_once(')')
+        .unwrap()
+        .1
+        .split_whitespace()
+        .skip(11)
+        .take(2)
+        .map(|field| field.parse::<u64>().unwrap())
+        .sum();
+    ticks as f64 * 1000. / ticks_per_sec
+}
+
+/// One measured configuration: kernel, band height and worker count.
+struct PoolCase<'a> {
+    name: &'a str,
+    kernel: Kernel<'a>,
+    height: usize,
+    threads: usize,
+}
+
+/// Prints p50 and p99 wall time and mean CPU time per frame as a Markdown row.
+fn measure(case: &PoolCase<'_>, frame: &[u32], out: &mut [u32], ticks_per_sec: f64) {
+    let pool = wm_sys::pool::Pool::new(case.threads).unwrap();
+    let rows = &mut out[..WIDTH * case.height];
+    let mut run = || {
+        pool.run_rows_mut(rows, WIDTH, 1, |first, band| {
+            for (i, dst) in band.as_chunks_mut::<WIDTH>().0.iter_mut().enumerate() {
+                let at = (first + i) * WIDTH;
+                (case.kernel)(black_box(&frame[at..at + WIDTH]), dst);
+            }
+        });
+    };
+    for _ in 0..WARMUP_RUNS {
+        run();
+    }
+
+    let mut times = [0.; TIMED_RUNS];
+    let cpu = cpu_ms(ticks_per_sec);
+    for ms in &mut times {
+        let start = Instant::now();
+        run();
+        *ms = start.elapsed().as_secs_f64() * 1000.;
+    }
+    let used = (cpu_ms(ticks_per_sec) - cpu) / times.len() as f64;
+    times.sort_by(f64::total_cmp);
+    println!(
+        "| {} | {} | {} | {:.3} | {:.3} | {used:.2} |",
+        case.name, case.height, case.threads, times[49], times[98]
+    );
+}
 
 #[test]
 #[ignore = "release-mode worker benchmark"]
-#[expect(
-    clippy::items_after_statements,
-    reason = "quality backlog: move local items"
-)]
-#[expect(
-    clippy::excessive_nesting,
-    reason = "quality backlog: flatten nested branches"
-)]
 fn pool_cost() {
-    use std::{fs, hint::black_box, time::Instant};
-
-    // Linux exports process-wide user and system time in clock ticks.
     let ticks_per_sec: f64 = std::env::var("WM_BENCH_CLK_TCK").unwrap().parse().unwrap();
-    let cpu_ms = || {
-        let stat = fs::read_to_string("/proc/self/stat").unwrap();
-        let ticks: u64 = stat
-            .rsplit_once(')')
-            .unwrap()
-            .1
-            .split_whitespace()
-            .skip(11)
-            .take(2)
-            .map(|s| s.parse::<u64>().unwrap())
-            .sum();
-        ticks as f64 * 1000. / ticks_per_sec
-    };
-    let dst = pq(600.);
-    let sdr = Transform::new(&ColorDescription::default(), &dst, Options::default())
+    let sdr = sdr_to_pq()
         .sdr_pq_rows()
         .unwrap()
         .with_kernel(wm_sys::color::sdr);
-    let tone = Transform::new(&hdr(), &dst, Options::default());
-    let hdr = tone.rows().with_kernel(wm_sys::color_hdr::hdr);
-    let width = 5120;
-    let frame: Vec<_> = (0..width * 1440)
-        .map(|i| (i as u32).wrapping_mul(2654435761))
+    let hdr = hdr_to_pq().rows().with_kernel(wm_sys::color_hdr::hdr);
+    let frame: Vec<_> = (0..WIDTH * FULL_HEIGHT)
+        .map(|i| (i as u32).wrapping_mul(PIXEL_HASH))
         .collect();
     let mut out = vec![0; frame.len()];
-    type Kernel<'a> = &'a (dyn Fn(&[u32], &mut [u32]) + Sync);
+
     let kernels: [(&str, Kernel<'_>); 2] = [
         ("dense SDR", &|s, d| sdr.xrgb2101010(s, d)),
         ("dense HDR", &|s, d| hdr.xrgb2101010(s, d, Input::Xrgb)),
     ];
     for (name, kernel) in kernels {
-        for height in [2, 4, 8, 16, 1440] {
+        for height in [2, 4, 8, 16, FULL_HEIGHT] {
             for threads in [1, 2, 4, 8] {
-                if height != 1440 && (name == "dense HDR" || threads > 2) {
+                // Short bands only matter for SDR on one or two workers.
+                if height != FULL_HEIGHT && (name == "dense HDR" || threads > 2) {
                     continue;
                 }
-                let pool = wm_sys::pool::Pool::new(threads).unwrap();
-                let mut run = || {
-                    pool.run_rows_mut(&mut out[..width * height], width, 1, |first, band| {
-                        for (i, dst) in band.chunks_exact_mut(width).enumerate() {
-                            let at = (first + i) * width;
-                            kernel(black_box(&frame[at..at + width]), dst);
-                        }
-                    });
+                let case = PoolCase {
+                    name,
+                    kernel,
+                    height,
+                    threads,
                 };
-                for _ in 0..4 {
-                    run();
-                }
-                let mut times = [0.; 100];
-                let cpu = cpu_ms();
-                for ms in &mut times {
-                    let start = Instant::now();
-                    run();
-                    *ms = start.elapsed().as_secs_f64() * 1000.;
-                }
-                let used = (cpu_ms() - cpu) / times.len() as f64;
-                times.sort_by(f64::total_cmp);
-                println!(
-                    "| {name} | {height} | {threads} | {:.3} | {:.3} | {used:.2} |",
-                    times[49], times[98]
-                );
+                measure(&case, &frame, &mut out, ticks_per_sec);
             }
         }
     }
