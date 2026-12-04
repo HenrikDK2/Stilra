@@ -17,6 +17,7 @@ crates/<component>/<part>/   package `<component>-<part>`; main binary is `<comp
 scripts/             entry points behind `just` recipes
 docs/
   architecture.md    structure, extension rules
+  hardware-test.md   owner-run KMS acceptance
   phase1.md          behavior, keybindings, performance rules, trace contract
   roadmap.md         later phases: hardware/VRR, XWayland/global keys, HDR
   decisions/         numbered architectural decisions
@@ -36,7 +37,7 @@ One concern per file, named after what it handles.
 ```
 main.rs        args, startup
 state.rs       the state struct shared by handlers
-backend/       one file per backend
+backend/       backend entry points; kms/plan.rs resolves output capabilities and atomic properties
 handlers/      one file per protocol
 input.rs       key -> wm-core action (latency-critical)
 render.rs      composition, damage (latency-critical)

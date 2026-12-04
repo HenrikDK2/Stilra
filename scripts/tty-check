@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -eu
+cd "$(dirname "$0")/.."
+for arg do
+    if [[ $arg == --dry-run ]]; then
+        exec cargo run --locked --release -p wm -- --backend kms "$@"
+    fi
+done
+: "${XDG_RUNTIME_DIR:?log in on a free text VT}"
+logdir=$(mktemp -d "$XDG_RUNTIME_DIR/wm-tty.XXXXXXXX")
+echo "Trace and log directory: $logdir"
+exec cargo run --locked --release -p wm -- --backend kms --trace "$logdir/trace" "$@" >"$logdir/log" 2>&1
