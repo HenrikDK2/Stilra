@@ -1,0 +1,116 @@
+use super::{FORMATS, Feedback, Image, feedback};
+use std::{io, os::fd::AsFd, rc::Rc};
+use wayland_server::Resource;
+use wm_sys::vk::{
+    Device, Format,
+    external::{Copy, HostBuffer, Plane},
+};
+
+pub(super) fn format(bytes: [u8; 4]) -> Format {
+    match &bytes {
+        b"XR24" => Format::XR24,
+        b"AR24" => Format::AR24,
+        b"XR30" => Format::XR30,
+        b"AR30" => Format::AR30,
+        _ => unreachable!("validated packed RGB format"),
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Copier {
+    tried: bool,
+    device: Option<Rc<Device>>,
+    pub(super) feedback: Option<Feedback>,
+    pub(super) linear: Option<super::Shared>,
+    pub(super) listeners: Vec<feedback::ZwpLinuxDmabufFeedbackV1>,
+}
+
+impl Copier {
+    pub(super) fn available_feedback(&self) -> Option<&Feedback> {
+        self.device.as_ref().and(self.feedback.as_ref())
+    }
+
+    pub(super) fn lost(&mut self) {
+        if self.device.take().is_some()
+            && self.feedback.is_some()
+            && let Some(linear) = &self.linear
+        {
+            for obj in &self.listeners {
+                linear.send(obj.clone());
+            }
+        }
+    }
+
+    fn open(&mut self) -> io::Result<()> {
+        self.tried = true;
+        let node = super::device_number()?;
+        let device = Rc::new(Device::open(node)?);
+        let mut formats = FORMATS.to_vec();
+        for &(fourcc, _, _) in FORMATS {
+            for modifier in device.copy_modifiers(format(fourcc))? {
+                if modifier.value != 0 {
+                    formats.push((fourcc, modifier.value, modifier.planes));
+                }
+            }
+        }
+        if formats.len() > FORMATS.len() {
+            let feedback = Feedback::with_formats(formats)?;
+            for obj in &self.listeners {
+                if obj.is_alive() {
+                    feedback.send(obj.clone());
+                }
+            }
+            self.feedback = Some(feedback);
+        }
+        self.device = Some(device);
+        Ok(())
+    }
+    pub(super) fn start(
+        &mut self,
+        image: &Image,
+        previous: Option<HostBuffer>,
+        poll: &wm_sys::event::Poll,
+    ) -> Option<Copy> {
+        let copy = self.copy(image, previous).ok()?;
+        poll.watch(copy.completion(), super::fence::TOKEN).ok()?;
+        Some(copy)
+    }
+
+    fn copy(&mut self, image: &Image, previous: Option<HostBuffer>) -> io::Result<Copy> {
+        if !self.tried {
+            self.open()?;
+        }
+        let device = self
+            .device
+            .as_ref()
+            .ok_or_else(|| io::Error::other("copier unavailable"))?;
+        let first = Plane {
+            fd: image.fd.as_fd(),
+            offset: image.offset as u64,
+            stride: image.stride as u32,
+        };
+        let mut planes = std::array::from_fn::<_, 4, _>(|_| Plane { ..first });
+        for (slot, meta) in planes[1..].iter_mut().zip(&image.metadata) {
+            *slot = Plane {
+                fd: meta.fd.as_fd(),
+                offset: meta.offset.into(),
+                stride: meta.stride,
+            };
+        }
+        let result = device.copy_dmabuf_reusing(
+            image.width as u32,
+            image.height as u32,
+            format(image.format),
+            image.modifier,
+            &planes[..1 + image.metadata.len()],
+            previous,
+        );
+        if result
+            .as_ref()
+            .is_err_and(|e| e.kind() == io::ErrorKind::BrokenPipe)
+        {
+            self.lost();
+        }
+        result
+    }
+}

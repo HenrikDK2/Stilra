@@ -21,3 +21,6 @@ wayland-protocols-wlr = { version = "0.3", features = ["server","client"] }
 [[example]]
 name = "flow-client"
 path = "tests/support/client.rs"
+
+[dev-dependencies]
+wm-sys = { path = "../sys", features = ["flow-client"] }

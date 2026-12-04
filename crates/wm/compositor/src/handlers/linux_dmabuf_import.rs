@@ -14,7 +14,14 @@ impl Image {
         if surface.pixels.len() != stride * h as usize {
             surface.pixels = PixelStorage::new(stride * h as usize)
         }
-        if new_image {
+        let copied = surface
+            .dma
+            .active_copy
+            .as_ref()
+            .and_then(|copy| Some((copy.pixels().ok()??, copy.stride())));
+        let fallback = self.map.is_none() && copied.is_none();
+        let recovered = std::mem::replace(&mut surface.dma.placeholder, fallback);
+        if new_image || fallback || recovered {
             surface.damage.clear();
             surface.damage.add(Rect::new(0, 0, w, h));
         }
@@ -40,14 +47,17 @@ impl Image {
                     row.as_chunks_mut::<4>().0.fill(color);
                 }
                 let dest = &mut row[rect.x as usize * 4..(rect.x + rect.w) as usize * 4];
+                let source_y = if self.inverted {
+                    self.height - 1 - y
+                } else {
+                    y
+                } as usize;
                 if let Some(map) = &self.map {
-                    let source_y = if self.inverted {
-                        self.height - 1 - y
-                    } else {
-                        y
-                    };
-                    let start = self.offset + self.stride * source_y as usize + rect.x as usize * 4;
+                    let start = self.offset + self.stride * source_y + rect.x as usize * 4;
                     ok &= map.copy_rows(start, self.stride, dest, stride, dest.len(), 1);
+                } else if let Some((pixels, pitch)) = copied {
+                    let start = source_y * pitch + rect.x as usize * 4;
+                    dest.copy_from_slice(&pixels[start..start + dest.len()]);
                 } else {
                     dest.as_chunks_mut::<4>().0.fill(if surface.ten_bit {
                         [0, 0, 0, 0xc0]
@@ -90,6 +100,10 @@ impl State {
         if !image.import(surface, w, h, new_image) {
             surface.obj.post_error(0u32, "unreadable dma-buffer");
             return false;
+        }
+        if surface.dma.placeholder {
+            self.trace
+                .push(Event::Number("dmabuf-copy-failed", surface.id.into()));
         }
         self.trace.push(Event::Dmabuf(
             surface.id,

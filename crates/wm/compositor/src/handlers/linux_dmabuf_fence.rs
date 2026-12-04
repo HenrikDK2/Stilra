@@ -13,11 +13,15 @@ use wayland_server::{
     protocol::{wl_buffer::WlBuffer, wl_callback::WlCallback},
 };
 use wm_sys::dmabuf::{Access, export_sync_file, sync_file_ready};
+use wm_sys::vk::external::Copy;
 pub(crate) const TOKEN: u64 = u64::MAX - 1;
 
 #[derive(Default)]
 pub(crate) struct Pending {
     queue: VecDeque<Commit>,
+    pub(super) placeholder: bool,
+    pub(super) active_copy: Option<Copy>,
+    spare: Option<wm_sys::vk::external::HostBuffer>,
     pub current: Option<WlBuffer>,
 }
 #[derive(Default)]
@@ -30,6 +34,7 @@ struct Commit {
     presentation:Vec<wayland_protocols::wp::presentation_time::server::wp_presentation_feedback::WpPresentationFeedback>,
     color: Color,
     fence: Option<OwnedFd>,
+    needs_copy: bool,
     buffer: Option<Option<WlBuffer>>,
     damage: Vec<wm_core::layout::Rect>,
     callbacks: Vec<WlCallback>,
@@ -108,18 +113,28 @@ impl State {
                 return true;
             }
         };
-        if fence.is_none() && surface.dma.queue.is_empty() {
-            return false;
-        }
         if surface.dma.queue.len() >= 64 {
             surface.obj.post_error(0u32, "too many deferred commits");
             return true;
+        }
+        let gpu_image = image.filter(|image| image.map.is_none());
+        let needs_copy = gpu_image.is_some() && !surface.dma.queue.is_empty();
+        if surface.dma.queue.is_empty() {
+            if let Some(image) = gpu_image {
+                surface.dma.active_copy =
+                    self.copier
+                        .start(image, surface.dma.spare.take(), &self.dma_poll);
+            }
+            if fence.is_none() && surface.dma.active_copy.is_none() {
+                return false;
+            }
         }
 
         let mut commit = Commit {
             presentation: Vec::new(),
             color: Color::default(),
             fence,
+            needs_copy,
             buffer: None,
             damage: Vec::new(),
             opaque: None,
@@ -135,6 +150,7 @@ impl State {
         true
     }
     pub(crate) fn ready_dma(&mut self) {
+        self.dma_release.reap_copies();
         for index in 0..self.surfaces.len() {
             let surface = &mut self.surfaces[index];
             // A later fence may wake epoll before the head of the queue. Drop
@@ -153,13 +169,34 @@ impl State {
             }
             loop {
                 let surface = &mut self.surfaces[index];
-                if surface
-                    .dma
-                    .queue
-                    .front()
-                    .is_none_or(|commit| commit.fence.is_some())
-                {
+                let Some(head) = surface.dma.queue.front_mut() else {
                     break;
+                };
+                if head.fence.is_some() {
+                    break;
+                }
+                if std::mem::take(&mut head.needs_copy) {
+                    let image = head
+                        .buffer
+                        .as_ref()
+                        .and_then(Option::as_ref)
+                        .and_then(|b| b.data::<Image>())
+                        .expect("queued GPU image");
+                    surface.dma.active_copy =
+                        self.copier
+                            .start(image, surface.dma.spare.take(), &self.dma_poll);
+                }
+                if let Some(copy) = &surface.dma.active_copy {
+                    match sync_file_ready(copy.completion()) {
+                        Ok(false) => break,
+                        Ok(true) => {
+                            let _ = self.dma_poll.unwatch(copy.completion());
+                        }
+                        Err(_) => {
+                            self.copier.lost();
+                            surface.dma.active_copy = None;
+                        }
+                    }
                 }
                 let mut commit = surface.dma.queue.pop_front().unwrap();
                 commit.swap(surface);
@@ -168,6 +205,9 @@ impl State {
                 surface.callbacks.append(&mut commit.callbacks);
                 self.apply_commit(index);
                 let surface = &mut self.surfaces[index];
+                if surface.dma.active_copy.is_some() {
+                    surface.dma.spare = surface.dma.active_copy.take().and_then(Copy::recycle);
+                }
                 surface.callbacks.append(&mut pending_callbacks);
                 commit.swap(surface);
             }
@@ -192,7 +232,17 @@ impl Pending {
         releases.retire(self.current.take());
         for mut commit in self.queue.drain(..) {
             crate::handlers::presentation::discard(&mut commit.presentation, id, trace);
-            releases.retire(commit.buffer.take().flatten())
+            let buffer = commit.buffer.take().flatten();
+            // Only the queue head can own an in-flight host destination.
+            if let (Some(copy), Some(buffer)) = (self.active_copy.take(), buffer.as_ref()) {
+                trace.push(crate::trace::Event::Number(
+                    "dmabuf-copy-retired",
+                    id.into(),
+                ));
+                releases.orphans.push((copy, buffer.clone()));
+            } else {
+                releases.retire(buffer);
+            }
         }
     }
 }

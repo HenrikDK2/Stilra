@@ -14,11 +14,11 @@ impl Drop for Descriptor {
         self.0.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
     }
 }
-struct Plane {
+pub(super) struct Plane {
     permit: Descriptor,
-    fd: OwnedFd,
-    offset: u32,
-    stride: u32,
+    pub(super) fd: OwnedFd,
+    pub(super) offset: u32,
+    pub(super) stride: u32,
     modifier: u64,
 }
 pub(super) struct Planes(Mutex<Slots>, Account);
@@ -34,6 +34,7 @@ struct Slots {
 }
 
 pub(crate) struct Image {
+    pub(super) metadata: Vec<Plane>,
     _permit: Descriptor,
     pub fd: File,
     pub map: Option<Mapping>,
@@ -47,7 +48,12 @@ pub(crate) struct Image {
     pub inverted: bool,
 }
 impl Slots {
-    fn add(&mut self, index: u32, plane: Plane) -> Result<(), Error> {
+    fn add(
+        &mut self,
+        index: u32,
+        plane: Plane,
+        formats: &[([u8; 4], u64, u32)],
+    ) -> Result<(), Error> {
         if self.used {
             return Err(Error::AlreadyUsed);
         }
@@ -55,9 +61,9 @@ impl Slots {
         if slot.is_some() {
             return Err(Error::PlaneSet);
         }
-        if !FORMATS
+        if !formats
             .iter()
-            .any(|&(_, modifier)| modifier == plane.modifier)
+            .any(|&(_, modifier, _)| modifier == plane.modifier)
         {
             return Err(Error::InvalidFormat);
         }
@@ -70,18 +76,30 @@ impl Slots {
         height: i32,
         fourcc: u32,
         flags: WEnum<params::Flags>,
+        formats: &[([u8; 4], u64, u32)],
     ) -> Result<Option<Image>, Error> {
         if std::mem::replace(&mut self.used, true) {
             return Err(Error::AlreadyUsed);
         }
         let mut planes = std::mem::take(&mut self.planes);
         let format = fourcc.to_le_bytes();
-        if !FORMATS.iter().any(|&(f, _)| f == format) {
+        if !FORMATS.iter().any(|&(f, _, _)| f == format) {
             return Err(Error::InvalidFormat);
         }
         let plane = planes[0].take().ok_or(Error::Incomplete)?;
-        if !FORMATS.contains(&(format, plane.modifier)) {
+        let Some(&(_, _, count)) = formats
+            .iter()
+            .find(|&&(f, m, _)| (f, m) == (format, plane.modifier))
+        else {
             return Err(Error::InvalidFormat);
+        };
+        let mut metadata = Vec::new();
+        for slot in &mut planes[1..count as usize] {
+            let meta = slot.take().ok_or(Error::Incomplete)?;
+            if meta.modifier != plane.modifier {
+                return Err(Error::InvalidFormat);
+            }
+            metadata.push(meta);
         }
         if planes.iter().any(Option::is_some) {
             return Err(Error::Incomplete);
@@ -97,7 +115,7 @@ impl Slots {
         }
         let row = width as u64 * 4;
         let end = u64::from(plane.offset) + u64::from(plane.stride) * height as u64;
-        if u64::from(plane.stride) < row {
+        if plane.modifier == 0 && u64::from(plane.stride) < row {
             return Err(Error::OutOfBounds);
         }
         let mut fd = File::from(plane.fd);
@@ -111,13 +129,16 @@ impl Slots {
         let Ok(size) = fd.seek(SeekFrom::End(0)) else {
             return Ok(None);
         };
-        if end > size {
+        if plane.modifier == 0 && end > size {
             return Err(Error::OutOfBounds);
         }
         if flags.contains(params::Flags::Interlaced) {
             return Ok(None);
         }
-        let map = if exporter == "udmabuf" {
+        // Lavapipe exports LINEAR through udmabuf. The private copier flow
+        // selects node zero to exercise GPU import of those images.
+        let software_flow = std::env::var_os("WM_COPY_FLOW_NODE").as_deref() == Some("0".as_ref());
+        let map = if exporter == "udmabuf" && plane.modifier == 0 && !software_flow {
             let Ok(mapping) = dmabuf::map_system_memory(
                 fd.as_fd(),
                 usize::try_from(end).map_err(|_| Error::OutOfBounds)?,
@@ -129,6 +150,7 @@ impl Slots {
             None
         };
         Ok(Some(Image {
+            metadata,
             _permit: plane.permit,
             fd,
             map,
@@ -145,7 +167,7 @@ impl Slots {
 }
 impl Dispatch<ZwpLinuxBufferParamsV1, Planes> for State {
     fn request(
-        _: &mut Self,
+        state: &mut Self,
         client: &Client,
         obj: &ZwpLinuxBufferParamsV1,
         req: Request,
@@ -153,6 +175,11 @@ impl Dispatch<ZwpLinuxBufferParamsV1, Planes> for State {
         dh: &DisplayHandle,
         init: &mut DataInit<'_, Self>,
     ) {
+        let formats = state
+            .copier
+            .feedback
+            .as_ref()
+            .map_or(FORMATS, |f| &f.formats);
         let mut slots = data.0.lock().unwrap();
         let (id, result) = match req {
             Request::Add {
@@ -189,6 +216,7 @@ impl Dispatch<ZwpLinuxBufferParamsV1, Planes> for State {
                         stride,
                         modifier: u64::from(modifier_hi) << 32 | u64::from(modifier_lo),
                     },
+                    formats,
                 ) {
                     obj.post_error(error, "invalid dma-buf plane")
                 }
@@ -199,14 +227,17 @@ impl Dispatch<ZwpLinuxBufferParamsV1, Planes> for State {
                 height,
                 format,
                 flags,
-            } => (None, slots.create(width, height, format, flags)),
+            } => (None, slots.create(width, height, format, flags, formats)),
             Request::CreateImmed {
                 buffer_id,
                 width,
                 height,
                 format,
                 flags,
-            } => (Some(buffer_id), slots.create(width, height, format, flags)),
+            } => (
+                Some(buffer_id),
+                slots.create(width, height, format, flags, formats),
+            ),
             _ => return,
         };
         match (id, result) {

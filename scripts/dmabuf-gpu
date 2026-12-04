@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""Exercise the lavapipe copier, or measure a cold render-node commit."""
+import signal
+import subprocess as sp
+import sys
+import time
+from pathlib import Path
+
+from flow_session import HELPER, line, session
+
+
+def timeout(*_):
+    raise TimeoutError("GPU flow timed out")
+
+
+def client(s, mode):
+    return s.process([HELPER, "95", mode], stdin=sp.PIPE, stderr=sp.PIPE)
+
+
+def advance(p):
+    p.stdin.write(b"x")
+    p.stdin.flush()
+
+
+def frame(s, p):
+    line(p.stderr, b"gpu ready")
+    clock = (~s.wm.pid << 3) | 2  # Linux per-process CPU clock.
+    start = time.clock_gettime_ns(clock)
+    advance(p)
+    for msg in p.stderr:
+        if msg.startswith(b"gpu frame"):
+            cpu = (time.clock_gettime_ns(clock) - start) / 1e6
+            return float(msg.split()[-1]), cpu
+    raise AssertionError("missing frame")
+
+
+def copied(trace):
+    assert any("path=gpu-needed" in row for row in trace), trace
+    assert all(row[0] != "dmabuf-copy-failed" for row in trace)
+
+
+def bench(env):
+    with session("--size", "5120x1440", env=env) as s:
+        p = client(s, "dma-gpu-bench")
+        wall, cpu = frame(s, p)
+        advance(p)
+        assert p.wait() == 0
+        copied(s.finish())
+        print(f"5120x1440 commit→frame {wall:.3f} ms, wm CPU {cpu:.3f} ms")
+
+
+def pixels_and_disconnect(env):
+    red = bytes((255, 0, 0))
+    green = bytes((0, 255, 0))
+    with session(env=env) as s:
+        p = client(s, "dma-gpu")
+        frame(s, p)
+        s.pixels((16, 16, red), (315, 235, red))
+
+        advance(p)
+        frame(s, p)
+        s.pixels((12, 12, green), (13, 12, red))
+
+        advance(p)
+        frame(s, p)
+        s.pixels((16, 16, green))
+        advance(p)
+        assert p.wait() == 0
+
+        s.pixels()
+        descriptors = Path(f"/proc/{s.wm.pid}/fd")
+        base = len(list(descriptors.iterdir()))
+        p = client(s, "dma-gpu-disconnect")
+        line(p.stderr, b"gpu ready")
+        advance(p)
+        assert p.wait() == 0
+        s.pixels()
+        assert len(list(descriptors.iterdir())) == base
+        trace = s.finish()
+        copied(trace)
+        assert any(row[0] == "dmabuf-copy-retired" for row in trace)
+
+
+def unavailable(env):
+    with session(env={**env, "VK_DRIVER_FILES": "/missing-flow-driver.json"}) as s:
+        # The compositor has no driver. The client still exports a real image.
+        del s.env["VK_DRIVER_FILES"]
+        p = client(s, "dma-gpu")
+        frame(s, p)
+        s.pixels((16, 16, bytes(3)))
+        p.kill()
+        p.wait()
+        trace = s.finish()
+        assert any(row[0] == "dmabuf-copy-failed" for row in trace)
+
+
+signal.signal(signal.SIGALRM, timeout)
+signal.alarm(20)
+environment = {"VK_LOADER_LAYERS_DISABLE": "*"}
+if sys.argv[2:] == ["bench"]:
+    bench(environment)
+else:
+    environment["WM_COPY_FLOW_NODE"] = "0"
+    pixels_and_disconnect(environment)
+    unavailable(environment)
