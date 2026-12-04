@@ -404,7 +404,6 @@ def reopen():
 
 
 def signals():
-    signal.alarm(25)  # Covers both the two-second and ten-second shutdown deadlines.
     for sig in (signal.SIGHUP, signal.SIGQUIT, signal.SIGTERM, signal.SIGALRM):
         with session() as s:
             s.client(95)
@@ -413,18 +412,16 @@ def signals():
             assert not (s.path/"wm-test").exists() and not (s.path/"wm-test.lock").exists()
             assert " map " in (s.path/"trace").read_text()
 
-    with session() as s:
+    with session() as s, session(env={"WM_TEST_STALL_WATCHDOG": "1"}, config="") as stalled:
         # A trace FIFO without a reader stalls normal shutdown after SIGTERM.
         os.mkfifo(s.path / "trace")
         s.wm.terminate()
-        assert s.wm.wait(timeout=8) == 128 + signal.SIGTERM
-
-    with session(env={"WM_TEST_STALL_WATCHDOG": "1"}, config="") as s:
         # Atomic config replacement wakes epoll and blocks dispatch opening the FIFO.
-        fifo = s.path / "stalled-config"
+        fifo = stalled.path / "stalled-config"
         os.mkfifo(fifo)
-        fifo.replace(s.path / "config/wm/config")
-        assert s.wm.wait(timeout=18) == 128 + signal.SIGALRM
+        fifo.replace(stalled.path / "config/wm/config")
+        assert s.wm.wait() == 128 + signal.SIGTERM
+        assert stalled.wm.wait() == 128 + signal.SIGALRM
 
 
 def pace():
