@@ -413,6 +413,18 @@ keybinds {{
         s.pixels((160,120,255))
         s.finish("Alt")
 
+    with session("--launcher", f"{HELPER} 127", config="") as s:
+        config_path = Path(s.env["XDG_CONFIG_HOME"]) / "wm/config"
+        config_path.write_text(f"terminal = {HELPER} 31\nlauncher = {HELPER} 63\n")
+        line(s.wm.stderr, b"^config ok$")
+        s.send("Super+Return")
+        line(s.wm.stderr, b"entered")
+        s.pixels((16,16,31))
+        s.send("Super+Space")
+        line(s.wm.stderr, b"entered")
+        s.pixels((16,16,127))
+        s.finish()
+
 
 def bench():
     import json, os, subprocess, sys, tempfile
