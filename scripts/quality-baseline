@@ -5,6 +5,7 @@
 1 single-letter-api crates/calibrate/app/src/main.rs
 7 packed-items crates/calibrate/app/src/protocol.rs
 7 single-letter-api crates/calibrate/app/src/protocol.rs
+2 packed-items crates/panel/system/src/tz_rule.rs
 2 packed-items crates/shared/dbus/src/address.rs
 2 packed-items crates/shared/dbus/src/connection.rs
 1 packed-items crates/shared/dbus/src/encode.rs
@@ -15,6 +16,13 @@
 1 packed-items crates/shared/dbus/src/types.rs
 1 long-line crates/shared/dbus/tests/private_bus.rs
 1 long-line crates/shared/dbus/tests/support/mod.rs
+1 packed-items crates/shared/font/examples/font_bench.rs
+1 packed-items crates/shared/font/src/bitmap.rs
+2 single-letter-api crates/shared/font/src/bitmap.rs
+1 packed-items crates/shared/font/src/layout.rs
+2 packed-items crates/shared/font/src/lib.rs
+1 packed-items crates/shared/font/src/variation.rs
+1 single-letter-api crates/shared/font/src/variation.rs
 11 packed-items crates/shared/image/src/jpeg.rs
 11 single-letter-api crates/shared/image/src/jpeg.rs
 3 packed-items crates/shared/image/src/jpeg/pixels.rs
@@ -183,9 +191,8 @@
 5 single-letter-api crates/wm/compositor/src/xwayland/selection.rs
 6 packed-items crates/wm/compositor/tests/support/client.rs
 2 long-line crates/wm/compositor/tests/support/client_events.rs
-1 packed-items crates/wm/compositor/tests/support/client_events.rs
+2 packed-items crates/wm/compositor/tests/support/client_events.rs
 5 single-letter-api crates/wm/compositor/tests/support/client_events.rs
-1 unformatted-macro crates/wm/compositor/tests/support/client_events.rs
 7 packed-items crates/wm/compositor/tests/support/color_client.rs
 5 single-letter-api crates/wm/compositor/tests/support/color_client.rs
 5 packed-items crates/wm/compositor/tests/support/color_patch.rs
@@ -254,7 +261,7 @@
 2 long-line crates/wm/sys/src/evdev.rs
 12 packed-items crates/wm/sys/src/evdev.rs
 1 long-line crates/wm/sys/src/event.rs
-21 packed-items crates/wm/sys/src/event.rs
+23 packed-items crates/wm/sys/src/event.rs
 1 packed-items crates/wm/sys/src/event_interest.rs
 4 packed-items crates/wm/sys/src/inotify.rs
 11 packed-items crates/wm/sys/src/memory.rs
@@ -321,9 +328,9 @@
 2 long-line scripts/layout_flow.py
 3 long-line scripts/output_color_flow.py
 1 packed-items scripts/output_color_flow.py
-2 long-line scripts/pointer_flows.py
+1 long-line scripts/pointer_flows.py
 2 long-line scripts/protocol_flow.py
 1 long-line scripts/session-smoke
-3 long-line scripts/timing_flows.py
+5 long-line scripts/timing_flows.py
 12 long-line scripts/wallpaper_flow.py
 5 packed-items scripts/wallpaper_flow.py
