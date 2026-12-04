@@ -48,7 +48,6 @@ crates/<component>/<part>/   package `<component>-<part>`; main binary is `<comp
     raster/          lib `shared-raster`: anti-aliased path fill/stroke, rounded rects, shadows, icon set
     font/            lib `shared-font`: TrueType/OpenType parsing, variable weights, glyph cache, line layout
     dbus/            lib `shared-dbus`: in-house D-Bus wire client and object server
-    keymap/          lib `shared-keymap` (planned): XKB v1 text keymap for clients: keysyms, UTF-8, levels, repeat
     config/          lib `shared-config` (planned): reader for the `## Config` syntax and `theme` tokens; wm-core keeps its own parser
     pipewire/        lib `shared-pipewire`: pure PipeWire native protocol codec and client-node state machine; no fds, no syscalls
     keymap/          lib `shared-keymap`: XKB v1 text keymap (wl_keyboard.keymap) -> keysym + char per evdev key and modifier state; repeat flags
