@@ -44,7 +44,7 @@ No new features in this stream. Work follows one ranked list, weighted by how of
 
 Goal: fastest compositor on the market, every feature on. Frame budget is an alarm, never a target. Benchmark against KWin, sway, Hyprland, niri on this machine; beat each on every comparable row. Architecture changes (zero-copy, direct scanout, planes, GPU composition) are in scope when measured faster.
 
-Latency is top priority, games first: minimal client-GPU-frame-done to photon for fullscreen and windowed games, with zero fps cost (throughput regressions rejected). Measure per stage: client commit -> fence signaled -> compositor latch -> KMS commit -> vblank/scanout, p50/p99, at 120 Hz with VRR on and off.
+Latency is top priority, games first: minimal client-GPU-frame-done to photon for fullscreen and windowed games, with zero fps cost (throughput regressions rejected). Same priority for input latency: key/button press and mouse motion -> client delivery -> photon. Measure per stage: evdev event -> compositor read -> client delivery -> client commit -> fence signaled -> latch -> KMS commit -> scanout, p50/p99, at 120 Hz with VRR on and off, 1000+ Hz mice.
 
 ### Method
 
@@ -66,6 +66,7 @@ First gate: every comparable row beats the best competitor (`scripts/bench-compe
 - Physical key-to-photon rig; record gap to software proxies.
 - Tail-capable baselines (p99 noise under 5 %); regression gate in `just check`.
 - Game latency path: direct scanout of the fullscreen game buffer (S8) and overlay planes for windowed games; latch the newest ready buffer at the last moment (fence-aware, non-blocking, drop superseded frames, mailbox semantics); repaint scheduling from measured compose time to just before vblank; tearing/async flips (in flight) and VRR fullscreen; explicit sync (`linux-drm-syncobj-v1`); no compositor copy or extra queued frame on the game path; input-to-photon rig.
+- Input latency path: read evdev on readiness and forward each event to the focused client immediately (never held until the next frame), batch by SYN_REPORT only; hardware cursor plane moved by its own KMS update, not by compose; relative pointer and pointer constraints for games; high-rate mice without per-event allocation or extra wakeups; realtime priority for the input thread of the main loop if measured.
 - Candidates (rank by measurement): KMS evdev-to-commit; remaining copy for nonuniform translucent surfaces; wayland-rs dispatch allocations and flush batching; wallpaper decode/scale/transition peaks; XWayland first start (57 ms) and key delivery (27 µs vs 15 µs native); memory per window/output; binary size; hostile/slow clients, memory pressure, realtime priority.
 
 ## 3. Structure and maintainability review
