@@ -138,8 +138,8 @@ impl Work {
 
         // SAFETY: the copy extensions are enabled; both output chains have live writable storage.
         unsafe {
-            (dev.instance.f.external_buffer)(dev.physical, &query, &mut caps);
-            (dev.instance.f.properties)(dev.physical, &mut props);
+            (dev.instance.functions.external_buffer)(dev.physical, &query, &mut caps);
+            (dev.instance.functions.properties)(dev.physical, &mut props);
         }
 
         let features = caps.external_memory_properties.external_memory_features;

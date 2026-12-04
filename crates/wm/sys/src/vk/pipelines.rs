@@ -68,7 +68,7 @@ pub struct QuadPipelines {
 
 impl QuadPipelines {
     pub fn new(device: Rc<Device>) -> Result<Self> {
-        let functions = GraphicsFns::load(device.instance.f.device_proc, device.device)?;
+        let functions = GraphicsFns::load(device.instance.functions.device_proc, device.device)?;
         let mut state = Self {
             device,
             functions,

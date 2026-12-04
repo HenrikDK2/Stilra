@@ -59,7 +59,7 @@ impl Submission {
         // SAFETY: all children belong to this graphics queue family and are retained by the slot.
         unsafe {
             check(
-                (dev.f.pool)(dev.device, &pool, null(), &mut self.pool),
+                (dev.functions.pool)(dev.device, &pool, null(), &mut self.pool),
                 "vkCreateCommandPool",
             )?;
             let buffer = CommandBufferAllocateInfo {
@@ -68,11 +68,11 @@ impl Submission {
                 ..Default::default()
             };
             check(
-                (dev.f.allocate)(dev.device, &buffer, &mut self.command),
+                (dev.functions.allocate)(dev.device, &buffer, &mut self.command),
                 "vkAllocateCommandBuffers",
             )?;
             check(
-                (dev.f.fence)(
+                (dev.functions.fence)(
                     dev.device,
                     &FenceCreateInfo::default(),
                     null(),
@@ -81,7 +81,7 @@ impl Submission {
                 "vkCreateFence",
             )?;
             check(
-                (dev.f.semaphore)(dev.device, &semaphore, null(), &mut self.semaphore),
+                (dev.functions.semaphore)(dev.device, &semaphore, null(), &mut self.semaphore),
                 "vkCreateSemaphore",
             )?;
         }
@@ -95,10 +95,13 @@ impl Submission {
         unsafe {
             if self.pending {
                 check(
-                    (dev.f.status)(dev.device, self.fence),
+                    (dev.functions.status)(dev.device, self.fence),
                     "graphics fence pending",
                 )?;
-                check((dev.f.reset)(dev.device, 1, &self.fence), "vkResetFences")?;
+                check(
+                    (dev.functions.reset)(dev.device, 1, &self.fence),
+                    "vkResetFences",
+                )?;
                 self.pending = false;
             }
             check(
@@ -109,7 +112,10 @@ impl Submission {
                 flags: USAGE_ONE_TIME_SUBMIT,
                 ..Default::default()
             };
-            check((dev.f.begin)(self.command, &begin), "vkBeginCommandBuffer")
+            check(
+                (dev.functions.begin)(self.command, &begin),
+                "vkBeginCommandBuffer",
+            )
         }
     }
 
@@ -131,14 +137,14 @@ impl Submission {
         let mut fd = -1;
         // SAFETY: callers end active render passes before submit. Slot owns all sync objects.
         unsafe {
-            check((dev.f.end)(self.command), "vkEndCommandBuffer")?;
+            check((dev.functions.end)(self.command), "vkEndCommandBuffer")?;
             check(
-                (dev.f.submit)(dev.queue, 1, &info, self.fence),
+                (dev.functions.submit)(dev.queue, 1, &info, self.fence),
                 "vkQueueSubmit",
             )?;
             self.pending = true;
             check(
-                (dev.f.export)(dev.device, &export, &mut fd),
+                (dev.functions.export)(dev.device, &export, &mut fd),
                 "vkGetSemaphoreFdKHR",
             )?;
         }
@@ -173,9 +179,9 @@ impl Drop for Submission {
         let dev = &self.graphics.device;
         // SAFETY: slot has drained or device was lost. Pool owns its command buffer.
         unsafe {
-            (dev.f.drop_semaphore)(dev.device, self.semaphore, null());
-            (dev.f.drop_fence)(dev.device, self.fence, null());
-            (dev.f.drop_pool)(dev.device, self.pool, null());
+            (dev.functions.drop_semaphore)(dev.device, self.semaphore, null());
+            (dev.functions.drop_fence)(dev.device, self.fence, null());
+            (dev.functions.drop_pool)(dev.device, self.pool, null());
         }
     }
 }

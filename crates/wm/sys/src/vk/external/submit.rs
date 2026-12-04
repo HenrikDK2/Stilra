@@ -19,11 +19,11 @@ impl Work {
         // the new command buffer and frees it on drop.
         unsafe {
             check(
-                (dev.f.allocate)(dev.device, &alloc, &mut self.cmd),
+                (dev.functions.allocate)(dev.device, &alloc, &mut self.cmd),
                 "vkAllocateCommandBuffers",
             )?;
             check(
-                (dev.f.begin)(self.cmd, &CommandBufferBeginInfo::default()),
+                (dev.functions.begin)(self.cmd, &CommandBufferBeginInfo::default()),
                 "vkBeginCommandBuffer",
             )
         }
@@ -36,7 +36,7 @@ impl Work {
 
         // SAFETY: `begin` started recording on this command buffer.
         unsafe {
-            check((dev.f.end)(self.cmd), "vkEndCommandBuffer")?;
+            check((dev.functions.end)(self.cmd), "vkEndCommandBuffer")?;
         }
 
         let waits_for_producer = wait.is_some();
@@ -65,7 +65,7 @@ impl Work {
         // `self`, and all referenced objects stay alive until `fence` signals.
         unsafe {
             check(
-                (dev.f.submit)(dev.queue, 1, &info, self.fence),
+                (dev.functions.submit)(dev.queue, 1, &info, self.fence),
                 "vkQueueSubmit",
             )?;
         }
@@ -81,7 +81,7 @@ impl Work {
         // SAFETY: create info and output handle are live; this work owns the semaphore.
         unsafe {
             check(
-                (dev.f.semaphore)(
+                (dev.functions.semaphore)(
                     dev.device,
                     &SemaphoreCreateInfo::default(),
                     null(),
@@ -128,11 +128,11 @@ impl Work {
         // this work owns and destroys both new handles.
         unsafe {
             check(
-                (dev.f.semaphore)(dev.device, &signal, null(), &mut self.outgoing),
+                (dev.functions.semaphore)(dev.device, &signal, null(), &mut self.outgoing),
                 "vkCreateSemaphore",
             )?;
             check(
-                (dev.f.fence)(
+                (dev.functions.fence)(
                     dev.device,
                     &FenceCreateInfo::default(),
                     null(),
@@ -156,7 +156,7 @@ impl Work {
         // SAFETY: `outgoing` has a pending signal operation, as SYNC_FD export requires.
         unsafe {
             check(
-                (dev.f.export)(dev.device, &get, &mut fd),
+                (dev.functions.export)(dev.device, &get, &mut fd),
                 "vkGetSemaphoreFdKHR",
             )?;
         }
@@ -184,9 +184,9 @@ impl Drop for Work {
                 (self.functions.free_cmd)(dev.device, dev.pool, 1, &self.cmd);
             }
 
-            (dev.f.drop_fence)(dev.device, self.fence, null());
+            (dev.functions.drop_fence)(dev.device, self.fence, null());
             for semaphore in [self.incoming, self.outgoing] {
-                (dev.f.drop_semaphore)(dev.device, semaphore, null());
+                (dev.functions.drop_semaphore)(dev.device, semaphore, null());
             }
 
             (self.functions.destroy_image)(dev.device, self.image, null());

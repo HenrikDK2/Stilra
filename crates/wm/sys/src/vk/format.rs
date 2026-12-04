@@ -79,7 +79,7 @@ impl Device {
         };
         // SAFETY: count query; output chain lives through both calls.
         unsafe {
-            (self.instance.f.formats)(self.physical, format, &mut props);
+            (self.instance.functions.formats)(self.physical, format, &mut props);
         }
 
         let mut items = vec![
@@ -90,7 +90,7 @@ impl Device {
         props.p_next = from_mut(&mut list).cast();
         // SAFETY: list points to count entries. Driver writes at most that many.
         unsafe {
-            (self.instance.f.formats)(self.physical, format, &mut props);
+            (self.instance.functions.formats)(self.physical, format, &mut props);
         }
         items.truncate(list.drm_format_modifier_count as usize);
         items
@@ -166,7 +166,7 @@ impl Device {
             ..Default::default()
         };
         // SAFETY: valid single-plane color format, 2D image query, live input and output chains.
-        let result = unsafe { (self.instance.f.image)(self.physical, &info, &mut props) };
+        let result = unsafe { (self.instance.functions.image)(self.physical, &info, &mut props) };
         if result == VK_ERROR_FORMAT_NOT_SUPPORTED {
             return Ok((0, Extent3D::default()));
         }

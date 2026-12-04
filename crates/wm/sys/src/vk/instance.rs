@@ -45,7 +45,7 @@ pub(super) struct Instance {
     _lib: Library,
     handle: Handle,
     /// Instance-level function table, also used by other `vk` modules.
-    pub f: InstanceFns,
+    pub functions: InstanceFns,
 }
 
 /// Physical device and queue family chosen by `Instance::select_device`.
@@ -154,14 +154,14 @@ impl Instance {
         }
 
         let destructor = InstanceDestroy::load(get, handle)?;
-        let f = InstanceFns::load(get, handle).inspect_err(|_| {
+        let functions = InstanceFns::load(get, handle).inspect_err(|_| {
             // SAFETY: live instance with no logical devices.
             unsafe { (destructor.destroy)(handle, null()) }
         })?;
         Ok(Self {
             _lib: lib,
             handle,
-            f,
+            functions,
         })
     }
 
@@ -173,8 +173,9 @@ impl Instance {
     /// compute queue family; otherwise selection fails instead of trying later devices.
     pub fn select_device(&self, render_node: DevT) -> Result<SelectedDevice> {
         // SAFETY: list supplies either null or space for count handles.
-        let devices =
-            list(|count, handles| unsafe { (self.f.enumerate)(self.handle, count, handles) })?;
+        let devices = list(|count, handles| unsafe {
+            (self.functions.enumerate)(self.handle, count, handles)
+        })?;
         for physical in devices {
             let extensions = self.device_extensions(physical)?;
             if !extensions.supports_all(&REQUIRED) {
@@ -215,7 +216,7 @@ impl Instance {
         // SAFETY: physical belongs to instance; list sizes both calls; null layer
         // selects the driver's own extensions.
         let extensions = list(|count, properties| unsafe {
-            (self.f.extensions)(physical, null(), count, properties)
+            (self.functions.extensions)(physical, null(), count, properties)
         })?;
         Ok(DeviceExtensions(extensions))
     }
@@ -233,7 +234,7 @@ impl Instance {
         let mut props = PhysicalDeviceProperties2::default();
         // SAFETY: first query has no extension chain; physical belongs to instance.
         unsafe {
-            (self.f.properties)(physical, &mut props);
+            (self.functions.properties)(physical, &mut props);
         }
         if props.properties.api_version < VK_API_VERSION_1_2 {
             return None;
@@ -249,7 +250,7 @@ impl Instance {
         // SAFETY: Vulkan 1.2 guarantees driver properties; the DRM struct is chained only
         // when its extension exists. Every chained struct lives on this stack frame.
         unsafe {
-            (self.f.properties)(physical, &mut props);
+            (self.functions.properties)(physical, &mut props);
         }
 
         Some(CandidateProperties {
@@ -269,7 +270,7 @@ impl Instance {
         let mut capabilities = ExternalSemaphoreProperties::default();
         // SAFETY: initialized input/output for core 1.1 external semaphore query.
         unsafe {
-            (self.f.external_sem)(physical, &info, &mut capabilities);
+            (self.functions.external_sem)(physical, &info, &mut capabilities);
         }
         capabilities.external_semaphore_features
     }
@@ -279,9 +280,9 @@ impl Instance {
         let mut count = 0;
         // SAFETY: count-only query followed by correctly sized queue family array.
         let families = unsafe {
-            (self.f.families)(physical, &mut count, null_mut());
+            (self.functions.families)(physical, &mut count, null_mut());
             let mut families = vec![QueueFamilyProperties::default(); count as usize];
-            (self.f.families)(physical, &mut count, families.as_mut_ptr());
+            (self.functions.families)(physical, &mut count, families.as_mut_ptr());
             families.truncate(count as usize);
             families
         };
@@ -300,6 +301,6 @@ impl Instance {
 impl Drop for Instance {
     fn drop(&mut self) {
         // SAFETY: all logical devices are destroyed before Instance drops.
-        unsafe { (self.f.destroy)(self.handle, null()) }
+        unsafe { (self.functions.destroy)(self.handle, null()) }
     }
 }

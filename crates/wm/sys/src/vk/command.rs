@@ -25,10 +25,10 @@ impl Device {
         };
         // SAFETY: queue zero was requested; record once, allow simultaneous pending submissions.
         unsafe {
-            (self.f.queue)(self.device, family, 0, &mut self.queue);
+            (self.functions.queue)(self.device, family, 0, &mut self.queue);
             let mut handle = null_mut();
             check(
-                (self.f.pool)(self.device, &pool, null(), &mut handle),
+                (self.functions.pool)(self.device, &pool, null(), &mut handle),
                 "vkCreateCommandPool",
             )?;
             self.pool = handle;
@@ -38,15 +38,18 @@ impl Device {
                 ..Default::default()
             };
             check(
-                (self.f.allocate)(self.device, &info, &mut self.buffer),
+                (self.functions.allocate)(self.device, &info, &mut self.buffer),
                 "vkAllocateCommandBuffers",
             )?;
             let begin = CommandBufferBeginInfo {
                 flags: USAGE_SIMULTANEOUS_USE,
                 ..Default::default()
             };
-            check((self.f.begin)(self.buffer, &begin), "vkBeginCommandBuffer")?;
-            check((self.f.end)(self.buffer), "vkEndCommandBuffer")
+            check(
+                (self.functions.begin)(self.buffer, &begin),
+                "vkBeginCommandBuffer",
+            )?;
+            check((self.functions.end)(self.buffer), "vkEndCommandBuffer")
         }
     }
 
@@ -55,13 +58,16 @@ impl Device {
         // SAFETY: mutable device access serializes use. Only reset a completed submission.
         unsafe {
             for (index, slot) in self.slots.iter().enumerate() {
-                let status = (self.f.status)(self.device, slot.fence);
+                let status = (self.functions.status)(self.device, slot.fence);
                 if status == VK_NOT_READY {
                     continue;
                 }
 
                 check(status, "vkGetFenceStatus")?;
-                check((self.f.reset)(self.device, 1, &slot.fence), "vkResetFences")?;
+                check(
+                    (self.functions.reset)(self.device, 1, &slot.fence),
+                    "vkResetFences",
+                )?;
                 return Ok(index);
             }
 
@@ -75,17 +81,17 @@ impl Device {
             };
             let mut semaphore = null_mut();
             check(
-                (self.f.semaphore)(self.device, &info, null(), &mut semaphore),
+                (self.functions.semaphore)(self.device, &info, null(), &mut semaphore),
                 "vkCreateSemaphore",
             )?;
 
             let info = FenceCreateInfo::default();
             let mut fence = null_mut();
             check(
-                (self.f.fence)(self.device, &info, null(), &mut fence),
+                (self.functions.fence)(self.device, &info, null(), &mut fence),
                 "vkCreateFence",
             )
-            .inspect_err(|_| (self.f.drop_semaphore)(self.device, semaphore, null()))?;
+            .inspect_err(|_| (self.functions.drop_semaphore)(self.device, semaphore, null()))?;
             self.slots.push(Slot { semaphore, fence });
             Ok(self.slots.len() - 1)
         }
@@ -117,11 +123,11 @@ impl Device {
         // The device retains all objects until fence completion, including on export error.
         unsafe {
             check(
-                (self.f.submit)(self.queue, 1, &info, slot.fence),
+                (self.functions.submit)(self.queue, 1, &info, slot.fence),
                 "vkQueueSubmit",
             )?;
             check(
-                (self.f.export)(self.device, &export, &mut fd),
+                (self.functions.export)(self.device, &export, &mut fd),
                 "vkGetSemaphoreFdKHR",
             )?;
         }

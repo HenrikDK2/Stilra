@@ -59,7 +59,7 @@ pub struct Device {
     physical: Handle,
     device: Handle,
     /// Device-level function table, also used by other `vk` modules.
-    f: DeviceFns,
+    functions: DeviceFns,
     queue: Handle,
     /// Queue family of `queue`, with graphics and compute support.
     family: u32,
@@ -107,20 +107,21 @@ impl Device {
         // live through the call.
         unsafe {
             check(
-                (instance.f.create)(selected.physical, &info, null(), &mut device),
+                (instance.functions.create)(selected.physical, &info, null(), &mut device),
                 "vkCreateDevice",
             )?;
         }
-        let f = DeviceFns::load(instance.f.device_proc, device).inspect_err(|_| {
-            // SAFETY: device creation succeeded, no child objects exist.
-            unsafe { (instance.f.destroy_device)(device, null()) }
-        })?;
+        let functions =
+            DeviceFns::load(instance.functions.device_proc, device).inspect_err(|_| {
+                // SAFETY: device creation succeeded, no child objects exist.
+                unsafe { (instance.functions.destroy_device)(device, null()) }
+            })?;
 
         let mut result = Self {
             instance,
             physical: selected.physical,
             device,
-            f,
+            functions,
             queue: null_mut(),
             family: selected.family,
             copy_supported: selected.copy_supported,
@@ -150,13 +151,13 @@ impl Drop for Device {
     fn drop(&mut self) {
         // SAFETY: sole owner; drain pending work before releasing children, then device.
         unsafe {
-            (self.f.idle)(self.device);
+            (self.functions.idle)(self.device);
             for slot in &self.slots {
-                (self.f.drop_semaphore)(self.device, slot.semaphore, null());
-                (self.f.drop_fence)(self.device, slot.fence, null());
+                (self.functions.drop_semaphore)(self.device, slot.semaphore, null());
+                (self.functions.drop_fence)(self.device, slot.fence, null());
             }
-            (self.f.drop_pool)(self.device, self.pool, null());
-            (self.instance.f.destroy_device)(self.device, null());
+            (self.functions.drop_pool)(self.device, self.pool, null());
+            (self.instance.functions.destroy_device)(self.device, null());
         }
     }
 }

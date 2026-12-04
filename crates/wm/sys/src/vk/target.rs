@@ -224,7 +224,7 @@ impl QuadPipelines {
         let mut properties = PhysicalDeviceMemoryProperties::default();
         // SAFETY: the physical device belongs to this instance, and `properties`
         // has the Vulkan layout.
-        unsafe { (device.instance.f.memory)(device.physical, &mut properties) };
+        unsafe { (device.instance.functions.memory)(device.physical, &mut properties) };
 
         let is_compatible = |index: u32| {
             let allowed = requirements.memory_type_bits & (1 << index) != 0;

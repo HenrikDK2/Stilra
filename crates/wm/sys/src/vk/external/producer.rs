@@ -27,7 +27,7 @@ pub fn export_image(
     check_export_support(dev, modifier, width, height)?;
 
     let mut work = Work::new(dev)?;
-    let functions = ProducerFns::load(dev.instance.f.device_proc, dev.device)?;
+    let functions = ProducerFns::load(dev.instance.functions.device_proc, dev.device)?;
     work.create_exportable_image(modifier, width, height)?;
     if let Content::Pixels(pixels) = &content {
         work.stage_pixels(width, height, pixels)?;

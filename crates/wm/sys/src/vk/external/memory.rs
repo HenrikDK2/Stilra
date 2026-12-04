@@ -190,7 +190,7 @@ impl Work {
 
         // SAFETY: the physical device belongs to the live instance; output matches the Vulkan ABI.
         unsafe {
-            (self.dev.instance.f.memory)(self.dev.physical, &mut props);
+            (self.dev.instance.functions.memory)(self.dev.physical, &mut props);
         }
 
         let index = (0..props.memory_type_count)
