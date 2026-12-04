@@ -5,6 +5,7 @@ use wm_sys::drm;
 impl Session<'_> {
     fn submit_callbacks(s: &mut State) {
         for f in &mut s.surfaces {
+            f.submit_feedback();
             f.submitted_callbacks = if f.rect.is_some() {
                 f.committed_callbacks
             } else {

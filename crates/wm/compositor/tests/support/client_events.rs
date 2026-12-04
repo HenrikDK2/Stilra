@@ -1,6 +1,18 @@
 use super::*;
 
 impl Client {
+    pub(super) fn paste(&self, connection: &Connection) -> Result<(), Box<dyn std::error::Error>> {
+        let offer = self.offer.as_ref().ok_or("no clipboard offer")?;
+        let (mut input, output) = std::os::unix::net::UnixStream::pair()?;
+        offer.receive("text/plain".into(), output.as_fd());
+        connection.flush()?;
+        drop(output);
+        let mut text = String::new();
+        input.read_to_string(&mut text)?;
+        eprintln!("pasted {text}");
+        Ok(())
+    }
+
     pub(super) fn draw(&self) {
         self.surface.attach(Some(&self.buffer), 0, 0);
         self.surface.damage(0, 0, 320, 240);

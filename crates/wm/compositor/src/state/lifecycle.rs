@@ -58,6 +58,7 @@ impl State {
             active: false,
             border: false,
             pending: None,
+            presentation: Default::default(),
             callbacks: Vec::with_capacity(4),
             submitted_callbacks: 0,
             committed_callbacks: 0,
@@ -108,6 +109,7 @@ impl State {
                 || s.top.as_ref().is_some_and(|o| !o.is_alive())
                 || s.layer.as_ref().is_some_and(|o| !o.is_alive())
             {
+                s.destroy_feedback(&mut self.trace);
                 if s.mapped {
                     self.model.remove(s.id);
                     if let Some(r) = s.rect.take() {
@@ -153,11 +155,17 @@ impl State {
     pub fn pending_callbacks(&self) -> bool {
         self.surfaces
             .iter()
-            .any(|s| s.rect.is_some() && s.committed_callbacks > 0)
+            .any(|s| s.rect.is_some() && (s.committed_callbacks > 0 || s.ready_feedback()))
     }
-    pub fn callbacks(&mut self) {
-        let now = (wm_sys::time::monotonic_ns() / 1_000_000) as u32;
+    pub fn callbacks(&mut self, headless_hz: Option<u32>) {
+        let frame =
+            crate::handlers::presentation::Frame::software(&mut self.presentation_seq, headless_hz);
+        let now = (frame.ns / 1_000_000) as u32;
         for s in &mut self.surfaces {
+            if headless_hz.is_some() {
+                s.submit_feedback();
+            }
+            frame.complete(s, &self.outputs, &mut self.trace);
             if s.rect.is_some() {
                 for cb in s
                     .callbacks

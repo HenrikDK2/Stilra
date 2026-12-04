@@ -113,6 +113,7 @@ pub struct Surface {
     pub active: bool,
     pub border: bool,
     pub pending: Option<Option<WlBuffer>>,
+    pub presentation: crate::handlers::presentation::Feedback,
     pub callbacks: Vec<WlCallback>,
     pub submitted_callbacks: usize,
     pub committed_callbacks: usize,
@@ -195,6 +196,7 @@ pub struct State {
     pub binding_mod: u32,
     pub exit: bool,
     pub seq: u64,
+    pub presentation_seq: u64,
 }
 impl State {
     pub fn new(
@@ -260,6 +262,7 @@ impl State {
             binding_mod,
             exit: false,
             seq: 0,
+            presentation_seq: 0,
         })
     }
     pub fn bounds(&self) -> Rect {

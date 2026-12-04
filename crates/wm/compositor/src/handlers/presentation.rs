@@ -1,0 +1,172 @@
+use super::*;
+use crate::{
+    state::Surface,
+    trace::{Event, Trace},
+};
+use wayland_protocols::wp::presentation_time::server::{wp_presentation, wp_presentation_feedback};
+use wp_presentation_feedback::{Kind, WpPresentationFeedback};
+
+const SECOND: u64 = 1_000_000_000;
+
+pub fn register(d: &DisplayHandle) {
+    d.create_global::<State, wp_presentation::WpPresentation, _>(2, ());
+}
+
+global!(wp_presentation::WpPresentation, |_s, obj| {
+    obj.clock_id(1); // Linux CLOCK_MONOTONIC
+});
+requests!(wp_presentation_feedback::WpPresentationFeedback);
+requests!(
+    wp_presentation::WpPresentation,
+    (),
+    |s, _obj, req, _ud, init| {
+        if let wp_presentation::Request::Feedback { surface, callback } = req {
+            let feedback = init.init(callback, ());
+            if let Some(surface) = s.surface_mut(&surface) {
+                surface.presentation.pending.push(feedback);
+            } else {
+                feedback.discarded();
+            }
+        }
+    }
+);
+
+#[derive(Default)]
+pub struct Feedback {
+    pending: Vec<WpPresentationFeedback>,
+    cached: Vec<WpPresentationFeedback>,
+    ready: Vec<WpPresentationFeedback>,
+    submitted: Vec<WpPresentationFeedback>,
+}
+
+impl Surface {
+    pub fn cache_feedback(&mut self, trace: &mut Trace) {
+        let f = &mut self.presentation;
+        discard(&mut f.cached, self.id, trace);
+        std::mem::swap(&mut f.cached, &mut f.pending);
+    }
+
+    pub fn commit_feedback(&mut self, trace: &mut Trace) {
+        let f = &mut self.presentation;
+        discard(&mut f.ready, self.id, trace);
+        let source = if self.sub.is_some() {
+            &mut f.cached
+        } else {
+            &mut f.pending
+        };
+        std::mem::swap(&mut f.ready, source);
+    }
+
+    pub fn ready_feedback(&self) -> bool {
+        !self.presentation.ready.is_empty()
+    }
+
+    pub fn submit_feedback(&mut self) {
+        if self.rect.is_some() && self.ready_feedback() {
+            debug_assert!(self.presentation.submitted.is_empty());
+            std::mem::swap(
+                &mut self.presentation.submitted,
+                &mut self.presentation.ready,
+            );
+        }
+    }
+
+    pub fn hide_feedback(&mut self, trace: &mut Trace) {
+        if self.rect.is_none() {
+            discard(&mut self.presentation.ready, self.id, trace);
+            discard(&mut self.presentation.submitted, self.id, trace);
+        }
+    }
+
+    pub fn destroy_feedback(&mut self, trace: &mut Trace) {
+        let f = &mut self.presentation;
+        discard(&mut f.pending, self.id, trace);
+        discard(&mut f.cached, self.id, trace);
+        discard(&mut f.ready, self.id, trace);
+        discard(&mut f.submitted, self.id, trace);
+    }
+}
+
+fn discard(feedback: &mut Vec<WpPresentationFeedback>, id: u32, trace: &mut Trace) {
+    for f in feedback.drain(..) {
+        if f.is_alive() {
+            f.discarded();
+            trace.push(Event::Number("presentation-discarded", id.into()));
+        }
+    }
+}
+
+pub struct Frame {
+    pub ns: u64,
+    seq: u64,
+    refresh: u32,
+    flags: Kind,
+}
+
+impl Frame {
+    pub fn software(seq: &mut u64, headless_hz: Option<u32>) -> Self {
+        *seq += 1;
+        Self {
+            ns: wm_sys::time::monotonic_ns(),
+            seq: *seq,
+            refresh: headless_hz.map_or(0, |hz| (SECOND / u64::from(hz)) as u32),
+            flags: Kind::empty(),
+        }
+    }
+
+    pub fn kms(ns: u64, vblank: u32, seq: &mut u64, refresh_mhz: i32, flip: bool) -> Self {
+        *seq += u64::from(vblank.wrapping_sub(*seq as u32));
+        let mut flags = Kind::Vsync;
+        if flip {
+            flags |= Kind::HwClock | Kind::HwCompletion;
+        }
+        Self {
+            ns,
+            seq: *seq,
+            refresh: if refresh_mhz > 0 {
+                (SECOND * 1000 / refresh_mhz as u64) as u32
+            } else {
+                0
+            },
+            flags,
+        }
+    }
+
+    pub fn complete(
+        &self,
+        surface: &mut Surface,
+        outputs: &[wl_output::WlOutput],
+        trace: &mut Trace,
+    ) {
+        let sec = self.ns / SECOND;
+        // TODO: Add ZERO_COPY for the surface submitted through the direct present path.
+        for f in surface.presentation.submitted.drain(..) {
+            if !f.is_alive() {
+                continue;
+            }
+            for output in outputs {
+                if output.is_alive() && output.id().same_client_as(&f.id()) {
+                    f.sync_output(output);
+                }
+            }
+            f.presented(
+                (sec >> 32) as u32,
+                sec as u32,
+                (self.ns % SECOND) as u32,
+                self.refresh,
+                (self.seq >> 32) as u32,
+                self.seq as u32,
+                self.flags,
+            );
+            trace.push(Event::Number("presentation-presented", surface.id.into()));
+        }
+    }
+}
+
+impl State {
+    pub fn submit_feedback(&mut self) {
+        for surface in &mut self.surfaces {
+            surface.submit_feedback();
+        }
+    }
+}

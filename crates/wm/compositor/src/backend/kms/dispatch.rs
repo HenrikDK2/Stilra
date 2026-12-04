@@ -21,7 +21,19 @@ impl Session<'_> {
                         s.trace.push(Event::Number("present", e.user_data));
                         s.trace.push(Event::Number("present_kernel_ns", ns));
                     }
+                    let frame = crate::handlers::presentation::Frame::kms(
+                        ns,
+                        e.sequence,
+                        &mut s.presentation_seq,
+                        if self.enabled {
+                            0
+                        } else {
+                            self.plan.refresh_mhz()
+                        },
+                        e.page_flip,
+                    );
                     for f in &mut s.surfaces {
+                        frame.complete(f, &s.outputs, &mut s.trace);
                         let n = std::mem::take(&mut f.submitted_callbacks);
                         f.committed_callbacks -= n;
                         for cb in f.callbacks.drain(..n) {
