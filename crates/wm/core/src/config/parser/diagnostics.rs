@@ -1,7 +1,13 @@
+//! Diagnostics pointing at the configuration text they explain, and their messages.
+
+/// A configuration problem at a span of one source line.
 #[derive(Debug)]
 pub struct Diagnostic {
+    /// 1-based line number.
     pub line: usize,
+    /// 1-based column, counted in characters.
     pub column: usize,
+    /// Span width in characters, at least 1.
     pub width: usize,
     pub source: String,
     pub message: String,
@@ -22,6 +28,7 @@ impl Diagnostic {
         }
     }
 
+    /// Renders the diagnostic with the source line and a `^` marker under the span.
     pub fn format(&self, file: &str) -> String {
         let suggestion = self
             .suggestion
@@ -45,12 +52,15 @@ impl Diagnostic {
     }
 }
 
+/// One source line with its 1-based number.
 #[derive(Clone, Copy)]
 pub(super) struct Line<'a> {
     pub(super) number: usize,
     pub(super) source: &'a str,
 }
 
+/// A slice of a source line; diagnostics built from it point at `text`.
+/// Invariant: `text` lies inside `line.source`.
 #[derive(Clone, Copy)]
 pub(super) struct Word<'a> {
     pub(super) line: Line<'a>,
@@ -58,6 +68,7 @@ pub(super) struct Word<'a> {
 }
 
 impl<'a> Word<'a> {
+    /// Narrows the word to `text`, which must be a slice of the same line.
     pub(super) fn part(self, text: &'a str) -> Self {
         Self { text, ..self }
     }
@@ -97,9 +108,11 @@ impl<'a> Word<'a> {
         }
     }
 
+    /// Reports a name that is not one of `names`, suggesting the closest within two edits.
     pub(super) fn unknown(self, kind: &str, names: &[&str]) -> Diagnostic {
-        let mut d = self.error(format!("'{}' is not {kind}.", self.text), names.join(", "));
-        d.suggestion = names
+        let message = format!("'{}' is not {kind}.", self.text);
+        let mut diagnostic = self.error(message, names.join(", "));
+        diagnostic.suggestion = names
             .iter()
             .map(|n| {
                 (
@@ -110,22 +123,32 @@ impl<'a> Word<'a> {
             .filter(|(dist, n)| *dist <= 2 && *dist < n.len())
             .min_by_key(|(dist, _)| *dist)
             .map(|(_, n)| n.to_string());
-        d
+
+        diagnostic
     }
 }
 
-fn distance(a: &str, b: &str) -> usize {
-    let mut row: Vec<_> = (0..=b.len()).collect();
-    for x in a.bytes() {
-        let mut prev = row[0];
+/// Levenshtein edit distance between two strings, by bytes.
+/// Keeps one row of the edit matrix: `row[i]` is the distance from the processed
+/// prefix of `from` to the first `i` bytes of `to`.
+fn distance(from: &str, to: &str) -> usize {
+    let mut row: Vec<_> = (0..=to.len()).collect();
+
+    for from_byte in from.bytes() {
+        let mut diagonal = row[0];
         row[0] += 1;
-        for (i, y) in b.bytes().enumerate() {
-            let old = row[i + 1];
-            row[i + 1] = (prev + usize::from(x != y)).min(row[i] + 1).min(old + 1);
-            prev = old;
+
+        for (i, to_byte) in to.bytes().enumerate() {
+            let above = row[i + 1];
+            let substitution = diagonal + usize::from(from_byte != to_byte);
+            let insertion = row[i] + 1;
+            let deletion = above + 1;
+            row[i + 1] = substitution.min(insertion).min(deletion);
+            diagonal = above;
         }
     }
-    row[b.len()]
+
+    row[to.len()]
 }
 
 pub(super) const DUP_MOD: (&str, &str) = (
@@ -171,6 +194,7 @@ pub(super) const UNCLOSED_EOF: (&str, &str) = (
     "This block is missing its closing '}'.",
     "'}' on its own line",
 );
+pub(super) const COMMAND_EXPECTED: &str = "a command with optional arguments";
 pub(super) const EXTRA_ARGS: &str = "Remove the extra words after this action.";
 pub(super) const NO_ARGS: &str = "This action takes no other words.";
 pub(super) const MIDDLE: &str = "'middle' needs exactly three columns.";

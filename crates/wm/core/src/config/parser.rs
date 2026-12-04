@@ -1,258 +1,309 @@
-use super::{App, Combo, Config, Layout, PassRule, action, command_words};
+//! Line-based configuration parser that collects every diagnostic instead of stopping early.
+
+use super::{App, Combo, Config, Layout, PassRule, action, command_words, workspace_index};
 use crate::layout::Gaps;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 mod blocks;
 mod diagnostics;
 mod effects;
 mod names;
-mod wallpaper;
-
 mod output;
 mod panel;
+mod shortcut;
+mod wallpaper;
+
+use blocks::{Block, BlockKind};
 pub use diagnostics::Diagnostic;
 use diagnostics::*;
 use names::*;
 use output::setting as output;
+use shortcut::combo;
 
-fn combo(word: Word, modifier: u32) -> Result<Combo, Diagnostic> {
-    Combo::parse(word.text, modifier).ok_or_else(|| {
-        let mut parts = word.text.split('+').peekable();
-        let mut mods = BTreeSet::new();
-        while let Some(p) = parts.next() {
-            if parts.peek().is_none() {
-                let mut names: Vec<String> = [
-                    "Return",
-                    "Enter",
-                    "Space",
-                    "Tab",
-                    "Escape",
-                    "Esc",
-                    "Backspace",
-                    "Up",
-                    "Down",
-                    "Left",
-                    "Right",
-                ]
-                .into_iter()
-                .map(String::from)
-                .collect();
-                names.extend((1..=24).map(|i| format!("F{i}")));
-                let mut d = word
-                    .part(p)
-                    .unknown(KEY, &names.iter().map(String::as_str).collect::<Vec<_>>());
-                d.expected = KEY_NAME.into();
-                return d;
-            }
-            let mut name = p.to_ascii_lowercase();
-            if name == "mod" {
-                name = if modifier == super::ALT {
-                    "alt"
-                } else {
-                    "super"
-                }
-                .into();
-            }
-            if !mods.insert(name) {
-                return word.part(p).problem(DUP_MOD);
-            }
-            if !["mod", "super", "alt", "shift", "ctrl"].contains(&p.to_ascii_lowercase().as_str())
-            {
-                return word
-                    .part(p)
-                    .unknown(MODIFIER, &["Mod", "Super", "Alt", "Shift", "Ctrl"]);
-            }
+const NANOS_PER_MILLISECOND: u64 = 1_000_000;
+const NANOS_PER_SECOND: u64 = 1_000_000_000;
+const NANOS_PER_MINUTE: u64 = 60 * NANOS_PER_SECOND;
+const NANOS_PER_HOUR: u64 = 60 * NANOS_PER_MINUTE;
+
+/// Identifies a block for duplicate detection.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+struct BlockIdentity<'a> {
+    /// Label of the enclosing layout for a nested `gaps` block.
+    parent_label: Option<&'a str>,
+    /// First word of the header, also for unknown kinds.
+    kind_word: &'a str,
+    label: &'a str,
+}
+
+/// Parser state while reading configuration lines in order.
+struct Parser<'a> {
+    /// Modifier bit that `Mod` stands for in shortcuts.
+    modifier: u32,
+    config: Config,
+    errors: Vec<Diagnostic>,
+    /// Innermost open block.
+    block: Option<Block<'a>>,
+    /// Layout block suspended while its nested `gaps` block is open.
+    parent: Option<Block<'a>>,
+    seen_blocks: BTreeSet<BlockIdentity<'a>>,
+}
+
+pub(super) fn parse(source: &str, modifier: u32) -> Result<Config, Vec<Diagnostic>> {
+    let mut parser = Parser::new(modifier);
+
+    for (index, source) in source.lines().enumerate() {
+        parser.line(Line {
+            number: index + 1,
+            source,
+        });
+    }
+
+    parser.finish()
+}
+
+impl<'a> Parser<'a> {
+    fn new(modifier: u32) -> Self {
+        Self {
+            modifier,
+            config: Config::default(),
+            errors: Vec::new(),
+            block: None,
+            parent: None,
+            seen_blocks: BTreeSet::new(),
         }
-        unreachable!("split always includes a final key")
-    })
+    }
+
+    fn line(&mut self, line: Line<'a>) {
+        let source = line.source;
+        let open_kind = self.block.as_ref().map(|block| block.kind);
+        let start = panel::comment_start(source, open_kind);
+        let end = start + uncomment(&source[start..]).len();
+        let text = source[..end].trim();
+
+        if text.is_empty() {
+            return;
+        }
+
+        let word = Word { line, text };
+
+        if text == "}" {
+            self.close_block(word);
+            return;
+        }
+
+        let first = first_word(text);
+
+        if let Some(header) = block_header(text) {
+            self.open_block(word, first, header);
+        } else {
+            self.setting(word, first);
+        }
+    }
+
+    fn close_block(&mut self, brace: Word<'a>) {
+        let Some(closed) = self.block.take() else {
+            self.errors.push(brace.problem(STRAY_CLOSE));
+            return;
+        };
+
+        if let Some(mut layout) = self.parent.take() {
+            layout.gaps = closed.gaps;
+            self.block = Some(layout);
+        } else {
+            closed.finish(&mut self.config, &mut self.errors);
+        }
+    }
+
+    /// Opens the block named by `header`, the line text before its `{`.
+    /// `first` is the block kind word; a line ending in `}` opens and closes the block.
+    fn open_block(&mut self, word: Word<'a>, first: &'a str, header: &'a str) {
+        let kind = BlockKind::from_name(first);
+        let in_layout = self
+            .block
+            .as_ref()
+            .is_some_and(|block| block.kind == BlockKind::Layout);
+        if kind == BlockKind::Gaps && in_layout {
+            self.parent = self.block.take();
+        } else if let Some(unclosed) = self.block.take() {
+            self.parent = None;
+            self.errors.push(unclosed.label.problem(UNCLOSED_BLOCK));
+            unclosed.finish(&mut self.config, &mut self.errors);
+        }
+
+        let label = self.check_header(word, first, header);
+        self.check_unique(first, label);
+
+        if kind == BlockKind::App && label.text.trim_matches('*').contains('*') {
+            self.errors.push(label.problem(WILDCARD));
+        }
+
+        self.config.panel |= kind == BlockKind::Panel;
+
+        let block = Block::new(kind, label);
+        let closed_on_same_line = word.text.ends_with('}');
+
+        if closed_on_same_line && self.parent.is_some() {
+            self.block = self.parent.take();
+        } else if closed_on_same_line {
+            block.finish(&mut self.config, &mut self.errors);
+        } else {
+            self.block = Some(block);
+        }
+    }
+
+    /// Reports a malformed header and returns the block label: its name, or the kind word.
+    fn check_header(&mut self, word: Word<'a>, first: &'a str, header: &'a str) -> Word<'a> {
+        let mut parts = header.split_whitespace();
+        let kind = parts.next();
+        let name = parts.next();
+        let label = word.part(name.unwrap_or(first));
+
+        match (kind.map(BlockKind::from_name), name, parts.next()) {
+            (Some(kind), _, None) if kind.is_known() && kind.takes_name() == name.is_some() => {}
+            (Some(kind), _, _) if kind.is_known() => self.errors.push(word.problem(HEADER)),
+            _ => self
+                .errors
+                .push(word.part(first).unknown(BLOCK, BLOCK_NAMES)),
+        }
+
+        label
+    }
+
+    fn check_unique(&mut self, first: &'a str, label: Word<'a>) {
+        let identity = BlockIdentity {
+            parent_label: self.parent.as_ref().map(|parent| parent.label.text),
+            kind_word: first,
+            label: label.text,
+        };
+
+        if !self.seen_blocks.insert(identity) {
+            self.errors.push(label.duplicate_block());
+        }
+    }
+
+    /// Handles a `key = value` line inside a block or at the top level.
+    fn setting(&mut self, word: Word<'a>, first: &'a str) {
+        let text = word.text;
+        let in_keybinds = self
+            .block
+            .as_ref()
+            .is_some_and(|block| block.kind == BlockKind::Keybinds);
+        let Some(equals) = equals_position(text, in_keybinds) else {
+            self.errors.push(word.part(first).problem(MISSING_EQUALS));
+            return;
+        };
+
+        let key = word.part(text[..equals].trim());
+        let value = word.part(text[equals + 1..].trim());
+
+        if value.text.is_empty() {
+            self.errors.push(key.problem(MISSING_VALUE));
+            return;
+        }
+
+        match self.block.as_mut() {
+            Some(block) => block.setting(
+                key,
+                value,
+                &mut self.config,
+                self.modifier,
+                &mut self.errors,
+            ),
+            None => self.top_level_setting(key, value),
+        }
+    }
+
+    fn top_level_setting(&mut self, key: Word<'a>, value: Word<'a>) {
+        let is_command = matches!(key.text, "terminal" | "launcher");
+
+        if is_command && let Err(message) = command_words(value.text) {
+            self.errors.push(value.error(message, COMMAND_EXPECTED));
+            return;
+        }
+
+        match key.text {
+            "terminal" => self.config.terminal = Some(value.text.into()),
+            "launcher" => self.config.launcher = Some(value.text.into()),
+            _ => self.errors.push(key.unknown(SETTING, TOP)),
+        }
+    }
+
+    /// Finishes a block left open at the end of the file and returns sorted diagnostics.
+    fn finish(mut self) -> Result<Config, Vec<Diagnostic>> {
+        if let Some(unclosed) = self.block.take() {
+            self.errors.push(unclosed.label.problem(UNCLOSED_EOF));
+            unclosed.finish(&mut self.config, &mut self.errors);
+        }
+
+        let mut errors = self.errors;
+        errors.sort_by_key(|diagnostic| (diagnostic.line, diagnostic.column));
+
+        if errors.is_empty() {
+            Ok(self.config)
+        } else {
+            Err(errors)
+        }
+    }
 }
 
-struct Block<'a> {
-    gaps: Gaps,
-    kind: &'a str,
-    label: Word<'a>,
-    fields: BTreeMap<&'a str, Word<'a>>,
-    seen_keys: BTreeSet<Combo>,
-    entries: usize,
-    suggested_columns: bool,
-}
-
+/// Returns `line` without its trailing `#` comment; `#` inside double quotes is kept.
 fn uncomment(line: &str) -> &str {
     let mut quoted = false;
     let mut chars = line.char_indices().peekable();
-    while let Some((i, c)) = chars.next() {
-        match c {
+
+    while let Some((index, character)) = chars.next() {
+        match character {
             '"' => quoted = !quoted,
             '\\' if matches!(chars.peek(), Some((_, '"' | '\\'))) => {
                 chars.next();
             }
-            '#' if !quoted => return &line[..i],
+            '#' if !quoted => return &line[..index],
             _ => {}
         }
     }
+
     line
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "quality backlog: extract named steps"
-)]
-#[expect(
-    clippy::cognitive_complexity,
-    reason = "quality backlog: simplify branches"
-)]
-pub(super) fn parse(source: &str, modifier: u32) -> Result<Config, Vec<Diagnostic>> {
-    let mut c = Config::default();
-    let mut errors = Vec::new();
-    let mut block: Option<Block> = None;
-    let mut parent: Option<Block> = None;
-    let mut seen = BTreeSet::new();
-    for (i, source) in source.lines().enumerate() {
-        let start = panel::comment_start(source, block.as_ref().map(|b| b.kind));
-        let end = start + uncomment(&source[start..]).len();
-        let text = source[..end].trim();
-        if text.is_empty() {
-            continue;
-        }
-        let word = Word {
-            line: Line {
-                number: i + 1,
-                source,
-            },
-            text,
-        };
-        if text == "}" {
-            if let Some(b) = block.take() {
-                if let Some(mut layout) = parent.take() {
-                    layout.gaps = b.gaps;
-                    block = Some(layout);
-                } else {
-                    b.finish(&mut c, &mut errors)
-                }
-            } else {
-                errors.push(word.problem(STRAY_CLOSE));
-            }
-            continue;
-        }
-        let first = text
-            .split(|c: char| c.is_whitespace() || c == '=' || c == '{')
-            .next()
-            .unwrap();
-        if !text.contains('=')
-            && let Some(header) = text
-                .strip_suffix('}')
-                .unwrap_or(text)
-                .trim_end()
-                .strip_suffix('{')
-        {
-            if first == "gaps" && block.as_ref().is_some_and(|b| b.kind == "layout") {
-                parent = block.take();
-            } else if let Some(b) = block.take() {
-                parent = None;
-                errors.push(b.label.problem(UNCLOSED_BLOCK));
-                b.finish(&mut c, &mut errors)
-            }
-            let mut parts = header.split_whitespace();
-            let kind = parts.next();
-            let name = parts.next();
-            let label = word.part(name.unwrap_or(first));
-            match (kind, name, parts.next()) {
-                (
-                    Some(
-                        "keybinds" | "gaps" | "panel" | "theme" | "wallpaper" | "window" | "output",
-                    ),
-                    None,
-                    None,
-                )
-                | (Some("layout" | "app"), Some(_), None) => {}
-                (Some(kind), _, _) if BLOCK_NAMES.contains(&kind) => {
-                    errors.push(word.problem(HEADER))
-                }
-                _ => errors.push(word.part(first).unknown(BLOCK, BLOCK_NAMES)),
-            }
-            if !seen.insert((parent.as_ref().map(|b| b.label.text), first, label.text)) {
-                errors.push(label.duplicate_block());
-            }
-            if first == "app" && label.text.trim_matches('*').contains('*') {
-                errors.push(label.problem(WILDCARD));
-            }
-            c.panel |= first == "panel";
-            let b = Block {
-                gaps: Gaps::default(),
-                kind: first,
-                label,
-                fields: Default::default(),
-                seen_keys: Default::default(),
-                entries: 0,
-                suggested_columns: false,
-            };
-            if text.ends_with('}') && parent.is_some() {
-                block = parent.take();
-            } else if text.ends_with('}') {
-                b.finish(&mut c, &mut errors)
-            } else {
-                block = Some(b)
-            }
-            continue;
-        }
-        let skip = if block.as_ref().is_some_and(|b| b.kind == "keybinds") {
-            text.find('=')
-                .filter(|&i| i == 0 || text[..i].ends_with('+'))
-                .map_or(0, |i| i + 1)
-        } else {
-            0
-        };
-        let Some(i) = text[skip..].find('=').map(|i| i + skip) else {
-            errors.push(word.part(first).problem(MISSING_EQUALS));
-            continue;
-        };
-        let key = word.part(text[..i].trim());
-        let value = word.part(text[i + 1..].trim());
-        if value.text.is_empty() {
-            errors.push(key.problem(MISSING_VALUE));
-            continue;
-        }
-        if let Some(b) = block.as_mut() {
-            if b.kind == "layout" && !LAYOUT.contains(&key.text) {
-                let d = key.unknown(SETTING, LAYOUT);
-                b.suggested_columns |= d.suggestion.as_deref() == Some("columns");
-                errors.push(d);
-                continue;
-            }
-            if matches!(
-                b.kind,
-                "layout" | "app" | "gaps" | "panel" | "theme" | "wallpaper" | "window" | "output"
-            ) && b.fields.insert(key.text, value).is_some()
-            {
-                errors.push(key.problem(DUP_SETTING));
-            }
-            if matches!(b.kind, "panel" | "theme") {
-                panel::setting(b.kind, key, value, &mut errors);
-            } else {
-                b.entry(key, value, &mut c, modifier, &mut errors);
-            }
-        } else {
-            if matches!(key.text, "terminal" | "launcher")
-                && let Err(msg) = command_words(value.text)
-            {
-                errors.push(value.error(msg, "a command with optional arguments"));
-                continue;
-            }
-            match key.text {
-                "terminal" => c.terminal = Some(value.text.into()),
-                "launcher" => c.launcher = Some(value.text.into()),
-                _ => errors.push(key.unknown(SETTING, TOP)),
-            }
-        }
+/// Returns the leading word of a line, ending at whitespace, `=` or `{`.
+fn first_word(text: &str) -> &str {
+    text.split(|character: char| character.is_whitespace() || character == '=' || character == '{')
+        .next()
+        .unwrap()
+}
+
+/// Returns the header text before `{` when the line opens a block.
+fn block_header(text: &str) -> Option<&str> {
+    if text.contains('=') {
+        return None;
     }
-    if let Some(b) = block {
-        errors.push(b.label.problem(UNCLOSED_EOF));
-        b.finish(&mut c, &mut errors)
-    }
-    errors.sort_by_key(|d| (d.line, d.column));
-    if errors.is_empty() {
-        Ok(c)
+
+    text.strip_suffix('}')
+        .unwrap_or(text)
+        .trim_end()
+        .strip_suffix('{')
+}
+
+/// Parses a whole number followed by one of `units`, each a suffix with its length in
+/// nanoseconds. Units are tried in order, so `ms` must precede `m` and `s`.
+fn duration_nanos(text: &str, units: &[(&str, u64)]) -> Option<u64> {
+    units.iter().find_map(|&(unit, nanos)| {
+        text.strip_suffix(unit)?
+            .parse::<u64>()
+            .ok()?
+            .checked_mul(nanos)
+    })
+}
+
+/// Finds the `=` separating key and value.
+/// In `keybinds`, a leading `=` or one after `+` is the `=` key itself, not the separator.
+fn equals_position(text: &str, in_keybinds: bool) -> Option<usize> {
+    let key_end = if in_keybinds {
+        text.find('=')
+            .filter(|&index| index == 0 || text[..index].ends_with('+'))
+            .map_or(0, |index| index + 1)
     } else {
-        Err(errors)
-    }
+        0
+    };
+    text[key_end..].find('=').map(|index| index + key_end)
 }

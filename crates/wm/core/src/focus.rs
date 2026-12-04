@@ -1,22 +1,43 @@
+//! Per-workspace window order, focus, floating stack and fullscreen state.
+
 mod area;
 mod navigation;
+mod stack;
+
+use crate::config::App;
 use crate::floating::bounded;
 use crate::layout::{Layout, Rect};
+
+/// Number of workspaces; workspace indices run from 0 to `WORKSPACES - 1`.
+pub const WORKSPACES: usize = 10;
+
+/// One managed window's placement state.
 #[derive(Clone, Copy)]
 struct Window {
     id: u32,
     fullscreen: bool,
     floating: bool,
+    /// Tiled position to return to when a floating window tiles again.
     slot: usize,
+    /// Last floating rectangle, restored when the window floats again.
     saved: Option<Rect>,
+    /// Current outer rectangle in output coordinates.
     rect: Rect,
 }
 
+/// One workspace's windows and focus.
+///
+/// Invariants: `windows` holds tiled windows first, in slot order, then
+/// floating windows bottom to top. `index` is the focused window and stays
+/// below `windows.len()`, or is 0 when the workspace is empty.
 #[derive(Default)]
 struct Workspace {
     windows: Vec<Window>,
+    /// Focused position in `windows`.
     index: usize,
+    /// Position in `Desktop::layouts`.
     layout: usize,
+    /// New and arriving windows float instead of tiling.
     floating_mode: bool,
 }
 
@@ -26,22 +47,34 @@ impl Workspace {
     }
 
     fn remove(&mut self, id: u32) -> Option<Window> {
-        let i = self.windows.iter().position(|v| v.id == id)?;
-        let win = self.windows.remove(i);
+        let i = self.windows.iter().position(|window| window.id == id)?;
+        let removed = self.windows.remove(i);
+
+        // Keep focus on the same window, or reset it when focus fell off the end.
         if i < self.index {
             self.index -= 1
         }
+
         if self.index >= self.windows.len() {
             self.index = 0
         }
-        Some(win)
+
+        Some(removed)
     }
 }
 
+/// Window placement model for all workspaces.
+///
+/// Window ids are unique across workspaces. Tiled rectangles are recomputed
+/// by `retile` after every change to a workspace's tiled windows, layout or
+/// usable area.
 pub struct Desktop {
-    spaces: [Workspace; 10],
+    spaces: [Workspace; WORKSPACES],
+    /// Visible workspace index.
     active: usize,
+    /// Never empty.
     layouts: Vec<Layout>,
+    /// Usable output area; window rectangles are in output coordinates.
     area: Rect,
 }
 
@@ -60,10 +93,6 @@ impl Desktop {
         self.active
     }
 
-    pub fn floating_mode(&self, workspace: usize) -> bool {
-        self.spaces[workspace].floating_mode
-    }
-
     pub fn workspace_windows(
         &self,
         workspace: usize,
@@ -74,95 +103,94 @@ impl Desktop {
             .map(|w| (w.id, w.rect))
     }
 
-    pub fn set_workspace_mode(&mut self, workspace: usize, floating: bool) {
-        let s = &mut self.spaces[workspace];
-        if s.floating_mode == floating {
-            return;
-        }
-        s.floating_mode = floating;
-        for (i, w) in s.windows.iter_mut().enumerate() {
-            if w.floating != floating {
-                if floating {
-                    w.slot = i;
-                    w.rect = w.saved.unwrap_or(w.rect);
-                } else {
-                    w.saved = Some(w.rect);
-                }
-                w.floating = floating;
-            }
-        }
-        self.retile(workspace);
-    }
-
     pub fn replace_layouts(&mut self, layouts: Vec<Layout>) {
+        // Workspaces keep their layout by name, else fall back to the first.
         for space in &mut self.spaces {
             let name = &self.layouts[space.layout].name;
-            space.layout = layouts.iter().position(|l| &l.name == name).unwrap_or(0);
+            space.layout = layouts
+                .iter()
+                .position(|layout| &layout.name == name)
+                .unwrap_or(0);
         }
+
         self.layouts = layouts;
+
         for i in 0..self.spaces.len() {
             self.retile(i)
         }
     }
 
     fn retile(&mut self, workspace: usize) {
-        let s = &mut self.spaces[workspace];
-        self.layouts[s.layout].arrange(self.area.w, self.area.h, s.tiled(), |i, mut r| {
-            r.x += self.area.x;
-            r.y += self.area.y;
-            s.windows[i].rect = r;
+        let space = &mut self.spaces[workspace];
+        let layout = &self.layouts[space.layout];
+        layout.arrange(self.area.w, self.area.h, space.tiled(), |i, mut rect| {
+            rect.x += self.area.x;
+            rect.y += self.area.y;
+            space.windows[i].rect = rect;
         });
     }
 
+    /// Rectangle a new tiled window would get on the active workspace.
     pub fn next_window(&self) -> Rect {
-        let s = &self.spaces[self.active];
+        let space = &self.spaces[self.active];
+        let layout = &self.layouts[space.layout];
         let mut rect = Rect::default();
-        self.layouts[s.layout].arrange(self.area.w, self.area.h, s.tiled() + 1, |i, r| {
+        layout.arrange(self.area.w, self.area.h, space.tiled() + 1, |i, tile| {
             if i == 0 {
-                rect = r
+                rect = tile
             }
         });
+
         rect.x += self.area.x;
         rect.y += self.area.y;
+
         rect
     }
 
     pub fn cycle_layout(&mut self, forward: bool) {
         let n = self.layouts.len();
-        let s = &mut self.spaces[self.active];
-        s.layout = (s.layout + if forward { 1 } else { n - 1 }) % n;
+        let space = &mut self.spaces[self.active];
+        space.layout = (space.layout + if forward { 1 } else { n - 1 }) % n;
         self.retile(self.active);
     }
 
     pub fn reserve(&mut self, total: usize) {
-        for s in &mut self.spaces {
-            s.windows.reserve(total.saturating_sub(s.windows.len()))
+        for space in &mut self.spaces {
+            space
+                .windows
+                .reserve(total.saturating_sub(space.windows.len()))
         }
     }
 
-    pub fn insert_with_geometry(
-        &mut self,
-        id: u32,
-        rule: Option<&crate::config::App>,
-        geometry: Option<Rect>,
-    ) {
-        let target = rule.and_then(|r| r.workspace).unwrap_or(self.active);
-        let silent = rule.is_some_and(|r| r.silent);
+    /// Adds a window to the rule's workspace, else the active one.
+    ///
+    /// With `geometry` the window floats there; otherwise it takes the first
+    /// tiled slot. A silent rule keeps the active workspace and focus: its
+    /// floating windows go below the floating stack instead of on top.
+    pub fn insert_with_geometry(&mut self, id: u32, rule: Option<&App>, geometry: Option<Rect>) {
+        let target = rule.and_then(|app| app.workspace).unwrap_or(self.active);
+        let silent = rule.is_some_and(|app| app.silent);
+
         if !silent {
             self.active = target;
         }
-        let s = &mut self.spaces[target];
-        let slot = if geometry.is_some() {
-            if silent { s.tiled() } else { s.windows.len() }
-        } else {
-            0
+
+        let space = &mut self.spaces[target];
+
+        let slot = match (geometry.is_some(), silent) {
+            (false, _) => 0,
+            (true, true) => space.tiled(),
+            (true, false) => space.windows.len(),
         };
-        let index = if silent && (target == self.active || !s.windows.is_empty()) {
-            s.index + usize::from(slot <= s.index)
+
+        let index = if silent && (target == self.active || !space.windows.is_empty()) {
+            // Keep focus on the previously focused window.
+            space.index + usize::from(slot <= space.index)
         } else {
             slot
         };
-        s.windows.insert(
+
+        space.windows.insert(
             slot,
             Window {
                 id,
@@ -170,16 +198,19 @@ impl Desktop {
                 floating: geometry.is_some(),
                 slot: 0,
                 saved: None,
-                rect: geometry.map(|r| bounded(r, self.area)).unwrap_or_default(),
+                rect: geometry
+                    .map(|rect| bounded(rect, self.area))
+                    .unwrap_or_default(),
             },
         );
-        s.index = index;
+        space.index = index;
+
         self.retile(target)
     }
 
     pub fn remove(&mut self, id: u32) {
-        for (i, s) in self.spaces.iter_mut().enumerate() {
-            if s.remove(id).is_some() {
+        for (i, space) in self.spaces.iter_mut().enumerate() {
+            if space.remove(id).is_some() {
                 self.retile(i);
                 break;
             }
@@ -198,15 +229,16 @@ impl Desktop {
             .any(|space| space.windows[..space.tiled()].iter().any(|w| w.id == id))
     }
 
+    /// Focused window on the active workspace.
     pub fn current(&self) -> Option<u32> {
-        let s = &self.spaces[self.active];
-        Some(s.windows.get(s.index)?.id)
+        let space = &self.spaces[self.active];
+        Some(space.windows.get(space.index)?.id)
     }
 
     pub fn fullscreen(&self, id: u32) -> bool {
         self.spaces
             .iter()
-            .flat_map(|s| &s.windows)
+            .flat_map(|space| &space.windows)
             .any(|w| w.id == id && w.fullscreen)
     }
 
@@ -214,17 +246,19 @@ impl Desktop {
         if let Some(window) = self
             .spaces
             .iter_mut()
-            .flat_map(|s| &mut s.windows)
+            .flat_map(|space| &mut space.windows)
             .find(|w| w.id == id)
         {
             window.fullscreen = on;
         }
     }
 
+    /// Toggles fullscreen on the focused window.
     pub fn toggle(&mut self) {
-        let s = &mut self.spaces[self.active];
-        if let Some(w) = s.windows.get_mut(s.index) {
-            w.fullscreen = !w.fullscreen
+        let space = &mut self.spaces[self.active];
+
+        if let Some(window) = space.windows.get_mut(space.index) {
+            window.fullscreen = !window.fullscreen
         }
     }
 
@@ -236,84 +270,62 @@ impl Desktop {
             .map(|w| w.rect)
     }
 
-    pub fn stack(&self) -> impl Iterator<Item = u32> + '_ {
-        let s = &self.spaces[self.active];
-        s.windows[s.tiled()..].iter().map(|w| w.id)
-    }
-
-    pub fn floating(&self, id: u32) -> bool {
-        self.stack().any(|w| w == id)
-    }
-
+    /// Focuses a window on the active workspace; floating windows rise to
+    /// the top of the stack.
     pub fn focus(&mut self, id: u32) {
-        let s = &mut self.spaces[self.active];
-        if let Some(i) = s.windows.iter().position(|w| w.id == id) {
-            if s.windows[i].floating {
-                s.windows[i..].rotate_left(1);
-                s.index = s.windows.len() - 1;
-            } else {
-                s.index = i;
-            }
-        }
-    }
-
-    pub fn set_float(&mut self, id: u32, floating: bool, initial: Rect) -> bool {
-        let s = &mut self.spaces[self.active];
-        let Some(i) = s
-            .windows
-            .iter()
-            .position(|w| w.id == id && w.floating != floating)
-        else {
-            return false;
+        let space = &mut self.spaces[self.active];
+        let Some(i) = space.windows.iter().position(|w| w.id == id) else {
+            return;
         };
-        let mut w = s.windows.remove(i);
-        w.floating = floating;
-        if floating {
-            w.slot = i;
-            w.rect = w.saved.unwrap_or(initial);
-            s.index = s.windows.len();
+
+        if space.windows[i].floating {
+            space.windows[i..].rotate_left(1);
+            space.index = space.windows.len() - 1;
         } else {
-            w.saved = Some(w.rect);
-            s.index = w.slot.min(s.tiled());
+            space.index = i;
         }
-        s.windows.insert(s.index, w);
-        self.retile(self.active);
-        true
     }
 
-    pub fn place(&mut self, id: u32, r: Rect) {
-        let Some(w) = self.spaces[self.active]
-            .windows
-            .iter_mut()
-            .find(|w| w.id == id && w.floating)
-        else {
+    /// Activates a workspace; out-of-range indices are ignored.
+    pub fn switch(&mut self, workspace: usize) {
+        if workspace >= WORKSPACES {
+            return;
+        }
+
+        self.active = workspace;
+        let destination = &mut self.spaces[workspace];
+
+        if destination.index >= destination.windows.len() {
+            destination.index = 0;
+        }
+    }
+
+    /// Moves the focused window to another workspace without following it.
+    /// It lands on top of the floating stack if it floats there, else in the
+    /// first tiled slot.
+    pub fn send(&mut self, workspace: usize) {
+        if workspace >= WORKSPACES || workspace == self.active {
+            return;
+        }
+
+        let Some(id) = self.current() else {
             return;
         };
-        w.rect = bounded(r, self.area);
-    }
 
-    pub fn switch(&mut self, i: usize) {
-        if i < 10 {
-            self.active = i;
-            let dest = &mut self.spaces[i];
-            if dest.index >= dest.windows.len() {
-                dest.index = 0;
-            }
-        }
-    }
+        let mut window = self.spaces[self.active]
+            .remove(id)
+            .expect("focused window is on the active workspace");
+        let destination = &mut self.spaces[workspace];
+        window.floating |= destination.floating_mode;
+        destination.index = if window.floating {
+            destination.windows.len()
+        } else {
+            0
+        };
+        destination.windows.insert(destination.index, window);
 
-    pub fn send(&mut self, i: usize) {
-        if i >= 10 || i == self.active {
-            return;
-        }
-        if let Some(id) = self.current() {
-            let mut w = self.spaces[self.active].remove(id).unwrap();
-            let dest = &mut self.spaces[i];
-            w.floating |= dest.floating_mode;
-            dest.index = if w.floating { dest.windows.len() } else { 0 };
-            dest.windows.insert(dest.index, w);
-            self.retile(i);
-            self.retile(self.active)
-        }
+        self.retile(workspace);
+
+        self.retile(self.active)
     }
 }

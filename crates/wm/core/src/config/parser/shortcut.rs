@@ -1,0 +1,86 @@
+//! Shortcut parsing with diagnostics that point at the offending part.
+
+use super::*;
+
+/// Key names suggested for an unknown key, before `F1` to `F24`.
+const NAMED_KEYS: [&str; 11] = [
+    "Return",
+    "Enter",
+    "Space",
+    "Tab",
+    "Escape",
+    "Esc",
+    "Backspace",
+    "Up",
+    "Down",
+    "Left",
+    "Right",
+];
+
+/// Highest function key number accepted in shortcuts.
+const FUNCTION_KEY_COUNT: usize = 24;
+
+const MODIFIER_NAMES: [&str; 5] = ["Mod", "Super", "Alt", "Shift", "Ctrl"];
+
+pub(super) fn combo(word: Word, modifier: u32) -> Result<Combo, Diagnostic> {
+    Combo::parse(word.text, modifier).ok_or_else(|| combo_error(word, modifier))
+}
+
+/// Explains why `word` is not a shortcut, checking its `+`-separated parts left to right.
+fn combo_error(word: Word, modifier: u32) -> Diagnostic {
+    let mut parts = word.text.split('+').peekable();
+    let mut seen_modifiers = BTreeSet::new();
+
+    while let Some(part) = parts.next() {
+        let is_key = parts.peek().is_none();
+
+        if is_key {
+            return unknown_key(word.part(part));
+        }
+
+        if !seen_modifiers.insert(canonical_modifier(part, modifier)) {
+            return word.part(part).problem(DUP_MOD);
+        }
+
+        let known = MODIFIER_NAMES
+            .iter()
+            .any(|name| name.eq_ignore_ascii_case(part));
+        if !known {
+            return word.part(part).unknown(MODIFIER, &MODIFIER_NAMES);
+        }
+    }
+
+    unreachable!("split always includes a final key")
+}
+
+/// Lowercase modifier name with `mod` resolved, so `Mod+Super` counts as a repeat.
+fn canonical_modifier(part: &str, modifier: u32) -> String {
+    let name = part.to_ascii_lowercase();
+
+    if name != "mod" {
+        return name;
+    }
+
+    let resolved = if modifier == super::super::ALT {
+        "alt"
+    } else {
+        "super"
+    };
+
+    resolved.into()
+}
+
+fn unknown_key(key: Word) -> Diagnostic {
+    let function_keys = (1..=FUNCTION_KEY_COUNT).map(|number| format!("F{number}"));
+    let names: Vec<String> = NAMED_KEYS
+        .into_iter()
+        .map(String::from)
+        .chain(function_keys)
+        .collect();
+    let name_refs: Vec<&str> = names.iter().map(String::as_str).collect();
+
+    let mut diagnostic = key.unknown(KEY, &name_refs);
+    diagnostic.expected = KEY_NAME.into();
+
+    diagnostic
+}
