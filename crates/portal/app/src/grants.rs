@@ -84,9 +84,17 @@ impl Grants {
 
     /// Stores a new grant under a fresh random id. Entries with the same app
     /// key and selection are dropped: a re-pick replaces, never piles up.
-    /// `None` (logged) when no id can be drawn or the grants file cannot be
-    /// saved; nothing changes and the caller answers persist_mode 0.
+    /// `None` (logged) when no id can be drawn, a permanent selection has no
+    /// grants file form or the file cannot be saved; nothing changes and the
+    /// caller answers persist_mode 0.
     pub fn add(&mut self, grant: Grant) -> Option<Added> {
+        let permanent = grant.persist == Persist::Permanent;
+
+        if permanent && !grant.selection.round_trips() {
+            eprintln!("wm-portal: {} cannot be stored", grant.selection.source);
+            return None;
+        }
+
         let id = match self.unused_id() {
             Ok(id) => id,
             Err(error) => {
@@ -108,9 +116,10 @@ impl Grants {
             .filter_map(|id| self.entries.remove_entry(id))
             .collect();
 
-        let needs_save = std::iter::once(&grant)
-            .chain(replaced.iter().map(|(_, entry)| entry))
-            .any(|entry| entry.persist == Persist::Permanent);
+        let needs_save = permanent
+            || replaced
+                .iter()
+                .any(|(_, entry)| entry.persist == Persist::Permanent);
 
         self.entries.insert(id.clone(), grant);
 

@@ -266,3 +266,14 @@ pub struct Selection {
     pub source: Source,
     pub options: Options,
 }
+
+impl Selection {
+    /// True when the grants file syntax reads this selection back unchanged
+    /// (an app id or output name with `:` does not).
+    pub fn round_trips(&self) -> bool {
+        let source = Source::parse(&self.source.to_string());
+        let options = Options::parse(&self.options.to_string());
+
+        source.as_ref() == Some(&self.source) && options.as_ref() == Some(&self.options)
+    }
+}
