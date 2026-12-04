@@ -195,7 +195,7 @@ wallpaper {
 
 ## HDR
 
-Headless `--hdr on` converts damaged spans after 8-bit SDR composition to 10-bit BT.2020 PQ. A reference-white change converts the full frame. Frame dumps use binary PPM with maxval 1023 and two big-endian bytes per RGB sample. Default `--hdr off` dumps 8-bit RGB.
+Headless `--hdr on` advertises BT.2020 PQ with configured peak, minimum and reference white (defaults 1000, 0.005 and 203 nits). It converts damaged SDR spans to 10-bit PQ. Unobscured opaque color-managed surfaces convert directly to output space, with EETF tone mapping for content above output peak. Matching fullscreen 10-bit images copy unchanged. Overlapping higher layers, translucent surfaces, blur and opacity effects use an 8-bit tone-mapped SDR image in normal stacking order. With `--hdr off`, all HDR surfaces use this SDR path. A reference-white change converts the full frame. Frame dumps use binary PPM with maxval 1023 and two big-endian bytes per RGB sample. Default `--hdr off` dumps 8-bit RGB.
 
 ## Calibration
 

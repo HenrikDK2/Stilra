@@ -56,7 +56,7 @@ input.rs       keyboard routing; commands.rs applies wm-core actions
 pointer.rs     pointer focus and button delivery
 overlay.rs     config error panel and embedded overlay/font.rs glyphs
 render.rs      composition, damage (latency-critical)
-render/        damage storage and visible background damage projection, headless HDR output conversion
+render/        damage storage and visible background damage projection, headless HDR output, surface path selection and pixel transforms
 effects/       surface effects, stack sampling, shared backdrop tiles, opaque image sampling and Gaussian filtering
 autostart.rs   schedule configured starts at readiness and reload
 spawn.rs       launch and reap children

@@ -9,6 +9,7 @@ pub struct Buffer {
     pub w: i32,
     pub h: i32,
     pub alpha: bool,
+    pub ten_bit: bool,
 }
 impl Buffer {
     pub fn copy_damage(
@@ -90,6 +91,8 @@ struct Pool {
 global!(wl_shm::WlShm, |_s, obj| {
     obj.format(wl_shm::Format::Argb8888);
     obj.format(wl_shm::Format::Xrgb8888);
+    obj.format(wl_shm::Format::Xrgb2101010);
+    obj.format(wl_shm::Format::Argb2101010);
 });
 requests!(wl_shm::WlShm, (), |_s, obj, req, _ud, init| {
     if let wl_shm::Request::CreatePool { id, fd, size } = req {
@@ -144,7 +147,12 @@ requests!(
             } => {
                 if !matches!(
                     format,
-                    WEnum::Value(wl_shm::Format::Argb8888 | wl_shm::Format::Xrgb8888)
+                    WEnum::Value(
+                        wl_shm::Format::Argb8888
+                            | wl_shm::Format::Xrgb8888
+                            | wl_shm::Format::Argb2101010
+                            | wl_shm::Format::Xrgb2101010
+                    )
                 ) {
                     init.post_error(id, wl_shm::Error::InvalidFormat, "unsupported format");
                     return;
@@ -169,7 +177,14 @@ requests!(
                         stride: stride as usize,
                         w: width,
                         h: height,
-                        alpha: format == WEnum::Value(wl_shm::Format::Argb8888),
+                        alpha: matches!(
+                            format,
+                            WEnum::Value(wl_shm::Format::Argb8888 | wl_shm::Format::Argb2101010)
+                        ),
+                        ten_bit: matches!(
+                            format,
+                            WEnum::Value(wl_shm::Format::Xrgb2101010 | wl_shm::Format::Argb2101010)
+                        ),
                     },
                 );
             }

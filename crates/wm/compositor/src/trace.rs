@@ -4,6 +4,7 @@ use std::{
     path::PathBuf,
 };
 pub enum Event {
+    HdrSurface(u32, &'static str),
     OutputColor(u16),
     Color(crate::handlers::color_management::ColorChange),
     Float(u32, bool),
@@ -45,6 +46,9 @@ impl Trace {
                 match event {
                     Event::OutputColor(n) => {
                         writeln!(out, "{ns} output-color hdr=on tf=pq white={n}")?
+                    }
+                    Event::HdrSurface(id, path) => {
+                        writeln!(out, "{ns} hdr-surface id={id} path={path}")?
                     }
                     Event::Color(change) => writeln!(out, "{ns} {change}")?,
                     Event::Config(status) => writeln!(out, "{ns} config {status}")?,

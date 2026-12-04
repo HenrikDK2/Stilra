@@ -12,6 +12,7 @@ impl State {
             return;
         };
         let s = &mut self.surfaces[index];
+        crate::render::hdr_surface::begin(s);
         s.apply_color(&mut self.trace);
         if let Some(region) = s.pending_opaque.take() {
             s.opaque = region;
@@ -61,8 +62,12 @@ impl State {
                     {
                         let w = b.w.min(self.w);
                         let h = b.h.min(self.h);
-                        let new_image =
-                            !s.mapped || w != s.image_w || h != s.image_h || b.alpha != s.alpha;
+                        let new_image = !s.mapped
+                            || w != s.image_w
+                            || h != s.image_h
+                            || b.alpha != s.alpha
+                            || b.ten_bit != s.ten_bit;
+                        s.ten_bit = b.ten_bit;
                         if new_image {
                             if let Some(rect) = s.rect {
                                 self.dirty.add(rect)
@@ -159,6 +164,8 @@ impl State {
                 }
             }
         }
+        crate::render::hdr_surface::import(self, index);
+        let s = &self.surfaces[index];
         if self.effects_enabled {
             if s.rect.is_some() {
                 let buffer = s.buffer_rect();

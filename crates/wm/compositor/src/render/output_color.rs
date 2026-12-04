@@ -26,13 +26,18 @@ fn kernel(white: u16) -> SdrPqRows {
 
 type Settings = (Option<u16>, Option<f64>, Option<f64>);
 fn description((white, peak, min): Settings) -> ColorDescription {
+    let peak = peak
+        .map(|p| p as f32)
+        .filter(|p| p.is_finite() && *p > 0.)
+        .unwrap_or(1000.);
+    let min = min.unwrap_or(0.005) as f32;
     ColorDescription {
         primaries: Primaries::Bt2020,
         transfer: Transfer::Pq,
         luminance: wm_color::Luminance {
             reference_white: white.unwrap_or(203).into(),
-            max: peak.unwrap_or(1000.) as f32,
-            min: min.unwrap_or(0.005) as f32,
+            max: peak,
+            min: if min < peak { min } else { 0. },
             ..ColorDescription::default().luminance
         },
         mastering: None,
@@ -84,6 +89,10 @@ impl OutputColor {
 }
 
 pub(crate) fn convert(s: &mut State) {
+    if s.hdr_active && super::hdr_surface::covers_output(s) {
+        super::hdr_surface::paint(s);
+        return;
+    }
     let Some(output) = &mut s.output_color else {
         return;
     };
@@ -98,6 +107,7 @@ pub(crate) fn convert(s: &mut State) {
             pixels += r.w as u64;
         }
     }
+    super::hdr_surface::paint(s);
     if pixels > 0 {
         s.trace.push(Event::Number("output-color-pixels", pixels));
     }

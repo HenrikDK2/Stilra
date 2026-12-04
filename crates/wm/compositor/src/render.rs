@@ -1,3 +1,4 @@
+pub(crate) mod hdr_surface;
 pub(crate) mod visibility;
 use crate::state::{State, Surface};
 use wm_core::layout::Rect;
@@ -155,6 +156,7 @@ fn paint<const EFFECTS: bool>(
 }
 impl State {
     pub fn compose(&mut self) -> bool {
+        hdr_surface::plan(self);
         if self.effects_enabled {
             self.compose_scene::<true>()
         } else {
