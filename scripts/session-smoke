@@ -666,12 +666,14 @@ keybinds {
             ("11:1","missing its closing"), ("13:2","shortcut appears twice"),
         ]:
             assert re.search(rf"{location}: .*{reason}",errors.stderr),errors.stderr
-        config.write_text("layout wide {\n colums = 1 2 1\n}\nlayout empty { }")
+        config.write_text("layout wide {\n colums = 1 2 1\n fill = middle, left, rigth, 20th\n}\nlayout empty { }")
         cascade = sp.run(check, env=env, capture_output=True, text=True)
         assert cascade.returncode == 1
         assert "did you mean 'columns'?" in cascade.stderr
         assert cascade.stderr.count("This layout needs column widths.") == 1
-        assert ":4:8: This layout needs column widths." in cascade.stderr
+        assert "did you mean 'right'?" in cascade.stderr
+        assert cascade.stderr.count("not a column") == 1
+        assert ":5:8: This layout needs column widths." in cascade.stderr
         config.write_bytes(b"# first line\nterminal = \xff\nlauncher = \xff")
         encoding = sp.run(check, env=env, capture_output=True, text=True)
         assert encoding.returncode == 1
