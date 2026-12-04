@@ -7,7 +7,12 @@ mod copy;
 mod damage;
 mod flush;
 mod frame;
+mod pace;
+pub(crate) mod ring;
+mod scale;
 mod session;
+pub(crate) mod source;
+pub(crate) mod stream;
 mod target;
 mod trace;
 
@@ -15,6 +20,10 @@ pub(crate) use frame::{Frame, FrameData, FrameObject, fail_frame};
 pub(crate) use session::Session;
 pub(crate) use target::{Refused, XRGB8888};
 pub(crate) use trace::{CaptureEvent, StopReason};
+
+pub(crate) use stream::{Purpose, Stream};
+pub(crate) use target::Kind;
+pub(crate) use trace::OUTPUT_NAME;
 
 use crate::render::Damage;
 
@@ -34,6 +43,10 @@ pub(crate) enum Source {
 #[derive(Default)]
 pub(crate) struct Capture {
     pub(crate) sessions: Vec<Session>,
+    /// Portal streams over `wm_share_v1`.
+    pub(crate) streams: Vec<Stream>,
+    /// Private mode: every stream shows the private card (`share private`).
+    pub(crate) private: bool,
     next_id: u32,
     /// CLOCK_MONOTONIC time of the last composed frame, reported as presentation time.
     composed_ns: u64,
@@ -41,7 +54,7 @@ pub(crate) struct Capture {
 
 impl Capture {
     pub(crate) fn active(&self) -> bool {
-        !self.sessions.is_empty()
+        !self.sessions.is_empty() || !self.streams.is_empty()
     }
 
     /// Output capture reads `State.frame`, so direct scanout of a client buffer stays off.
@@ -61,7 +74,7 @@ impl Capture {
 
     /// Record damage of a frame about to be composed, before the compositor clears it.
     pub(crate) fn record(&mut self, dirty: &Damage) {
-        if self.sessions.is_empty() || dirty.is_empty() {
+        if !self.active() || dirty.is_empty() {
             return;
         }
 
@@ -71,10 +84,18 @@ impl Capture {
             for session in &mut self.sessions {
                 session.damage(rect);
             }
+
+            for stream in &mut self.streams {
+                stream.damage(rect);
+            }
         }
     }
 
     pub(crate) fn session_mut(&mut self, id: u32) -> Option<&mut Session> {
         self.sessions.iter_mut().find(|session| session.id == id)
+    }
+
+    pub(crate) fn stream_mut(&mut self, id: u32) -> Option<&mut Stream> {
+        self.streams.iter_mut().find(|stream| stream.id == id)
     }
 }

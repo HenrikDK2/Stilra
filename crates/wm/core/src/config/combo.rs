@@ -7,6 +7,8 @@ use crate::keymap::{
 // Evdev key codes for named keys the default keymap does not bind.
 const KEY_ESC: u32 = 1;
 const KEY_BACKSPACE: u32 = 14;
+/// Print Screen (`KEY_SYSRQ`).
+const KEY_PRINT: u32 = 99;
 const KEY_F1: u32 = 59;
 const KEY_F11: u32 = 87;
 const KEY_F12: u32 = 88;
@@ -87,6 +89,7 @@ fn key_code(name: &str) -> Option<u32> {
         "tab" => KEY_TAB,
         "escape" | "esc" => KEY_ESC,
         "backspace" => KEY_BACKSPACE,
+        "print" => KEY_PRINT,
         "up" => KEY_UP,
         "down" => KEY_DOWN,
         "left" => KEY_LEFT,

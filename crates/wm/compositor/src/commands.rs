@@ -28,6 +28,9 @@ impl State {
                 self.arrange()
             }
             Action::PanelClock | Action::PanelStatus => self.panel.show(action),
+            Action::ShareSwitch | Action::SharePrivate | Action::ShareStop | Action::Screenshot => {
+                self.share_action(action)
+            }
             Action::Exit => self.exit = true,
             Action::Close => {
                 if let Some(s) = self

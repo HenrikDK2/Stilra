@@ -172,7 +172,8 @@ Tooling:
 - wm sets for every child (spawned commands, autostart, companions, `wm-portal`), overriding inherited values: `XDG_SESSION_TYPE=wayland`, `XDG_CURRENT_DESKTOP=wm`, `WAYLAND_DISPLAY`, `NIXOS_OZONE_WL=1`, `ELECTRON_OZONE_PLATFORM_HINT=auto`. `DISPLAY`, `XAUTHORITY`: see XWayland.
 - `wm-portal` at startup, after claiming its bus name: pushes the same variables with D-Bus `UpdateActivationEnvironment` and systemd user `SetEnvironment`, then `TryRestartUnit xdg-desktop-portal.service` once if the service is active and `/proc/<MainPID>/environ` lacks `XDG_CURRENT_DESKTOP=wm`.
 - App scopes: after spawning a `start` command, wm sends `scope_request(pid, desktop_id)` to the portal, which calls systemd `StartTransientUnit` for `app-wm-<desktop_id>-<random>.scope` (16 hex digits) with `PIDs`. `desktop_id`: the `app` label, escaped per systemd unit-name rules (`-` becomes `\x2d`). The frontend derives the app id from this scope; it needs `<desktop_id>.desktop` in its data dirs, no dot required (`docs/research/2026-12-04-xdp-portal-contract.md`). `terminal` and `launcher` are not scoped (children inherit scopes); apps started from them or elsewhere have app id "": no Remember.
-- Portal not ready (crashed, respawn pending): scope requests are dropped.
+- Portal started but not ready yet: scope requests wait for `ready` (at most 64). No portal running (crashed, respawn pending): dropped.
+- Portal command: `WM_PORTAL` (command words); unset: sibling `wm-portal`, else `wm-portal` in `PATH`, else none (no retries); empty: no portal (flows).
 
 ## Floating
 

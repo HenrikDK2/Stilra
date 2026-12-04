@@ -30,6 +30,8 @@ const KEY_SPACE: u32 = 57;
 const KEY_F0: u32 = 58;
 const KEY_F11: u32 = 87;
 const KEY_F12: u32 = 88;
+/// `Print` (evdev `KEY_SYSRQ`).
+const KEY_PRINT: u32 = 99;
 const KEY_UP: u32 = 103;
 const KEY_LEFT: u32 = 105;
 const KEY_RIGHT: u32 = 106;
@@ -94,6 +96,7 @@ fn named_key(key: &str) -> Result<u32> {
         "right" => KEY_RIGHT,
         "f11" => KEY_F11,
         "f12" => KEY_F12,
+        "print" => KEY_PRINT,
         function if function.starts_with('f') => match function[1..].parse::<u32>()? {
             number @ 1..=10 => KEY_F0 + number,
             _ => return Err("unknown function key".into()),

@@ -33,6 +33,14 @@ pub enum Action {
     Send(usize),
     Close,
     Exit,
+    /// Picker in switch mode for the newest switchable share session.
+    ShareSwitch,
+    /// Toggle private mode: every capture stream shows the private card.
+    SharePrivate,
+    /// Stop every capture session.
+    ShareStop,
+    /// Picker in screenshot mode.
+    Screenshot,
 }
 
 impl Action {
@@ -55,6 +63,10 @@ impl Action {
             Self::Send(_) => "send",
             Self::Close => "close",
             Self::Exit => "exit",
+            Self::ShareSwitch => "share switch",
+            Self::SharePrivate => "share private",
+            Self::ShareStop => "share stop",
+            Self::Screenshot => "screenshot",
         }
     }
 }

@@ -3,7 +3,7 @@
 use super::*;
 
 /// Key names suggested for an unknown key, before `F1` to `F24`.
-const NAMED_KEYS: [&str; 11] = [
+const NAMED_KEYS: [&str; 12] = [
     "Return",
     "Enter",
     "Space",
@@ -15,6 +15,7 @@ const NAMED_KEYS: [&str; 11] = [
     "Down",
     "Left",
     "Right",
+    "Print",
 ];
 
 /// Highest function key number accepted in shortcuts.

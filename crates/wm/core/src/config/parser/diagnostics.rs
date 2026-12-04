@@ -207,5 +207,6 @@ pub(super) const EMPTY: &str = "an empty-column setting";
 pub(super) const ACTION: &str = "an action";
 pub(super) const DIRECTION: &str = "a direction";
 pub(super) const CYCLE: &str = "a layout action";
+pub(super) const SHARE: &str = "a share action";
 pub(super) const SETTING: &str = "a setting here";
 pub(super) const BLOCK: &str = "a block name";

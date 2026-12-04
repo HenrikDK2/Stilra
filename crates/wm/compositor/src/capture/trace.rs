@@ -1,13 +1,19 @@
-use super::target::{Kind, XRGB8888};
+use super::{
+    source::Label,
+    target::{Kind, XRGB8888},
+};
+
 use std::fmt;
 
 /// Name of the single output, as advertised by `wl_output.name`.
-const OUTPUT_NAME: &str = "WM-1";
+pub(crate) const OUTPUT_NAME: &str = "WM-1";
 
 /// Why a capture session ended (`capture-stop reason=`).
 #[derive(Clone, Copy)]
 pub(crate) enum StopReason {
     Client,
+    User,
+    Version,
     Error,
 }
 
@@ -15,6 +21,11 @@ pub(crate) enum StopReason {
 pub(crate) enum CaptureEvent {
     Session {
         id: u32,
+    },
+    /// A `wm_share_v1` portal session was created.
+    Portal {
+        id: u32,
+        source: Label,
     },
     Format {
         id: u32,
@@ -51,6 +62,9 @@ impl fmt::Display for CaptureEvent {
                     "capture-session id={id} src=output:{OUTPUT_NAME} via=direct"
                 )
             }
+            Self::Portal { id, source } => {
+                write!(out, "capture-session id={id} src={source} via=portal")
+            }
             Self::Format {
                 id,
                 kind,
@@ -85,6 +99,8 @@ impl fmt::Display for CaptureEvent {
             Self::Stop { id, reason } => {
                 let reason = match reason {
                     StopReason::Client => "client",
+                    StopReason::User => "user",
+                    StopReason::Version => "version",
                     StopReason::Error => "error",
                 };
 

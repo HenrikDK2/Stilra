@@ -1,0 +1,182 @@
+//! `wm_share_v1`: the private screen sharing protocol of the wm-spawned portal.
+//!
+//! Behavior: `docs/phase1.md` `## Screen sharing`. Only the portal's private
+//! connection sees the global. Sources and sessions map onto `capture/`
+//! streams; `session.rs` owns sessions and pools, `picker.rs` the picker feed,
+//! `actions.rs` the share keybinds and scope requests.
+
+use super::*;
+use crate::capture::source::ShareSource;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+mod actions;
+mod picker;
+mod pool;
+mod session;
+
+pub(crate) use session::negotiate;
+mod sources;
+
+/// Server code generated from `protocols/wm-share-v1.xml`.
+pub(crate) mod protocol {
+    use ::wayland_server;
+
+    pub(crate) mod __interfaces {
+        wayland_scanner::generate_interfaces!("protocols/wm-share-v1.xml");
+    }
+
+    use self::__interfaces::*;
+    wayland_scanner::generate_server_code!("protocols/wm-share-v1.xml");
+}
+
+use protocol::{
+    wm_share_source_v1::WmShareSourceV1,
+    wm_share_v1::{self as manager, WmShareV1},
+};
+
+/// Cursor modes wm produces: hidden only until the embedded cursor lands (capture/cursor.rs, S3).
+const CURSOR_MODES: u32 = manager::CursorMode::Hidden as u32;
+
+/// Buffer memory wm allocates: memfd only until udmabuf pools land (S13).
+pub(crate) const MEMORY: u32 = manager::Memory::Memfd as u32;
+
+/// Portal-facing share state.
+#[derive(Default)]
+pub(crate) struct Share {
+    binds: Vec<WmShareV1>,
+    pub(crate) picker: picker::Pickers,
+    /// Scope requests of start commands spawned before the portal sent `ready`.
+    pending_scopes: Vec<(u32, String)>,
+    /// Output refresh in mHz, for picker output events.
+    pub(crate) refresh_mhz: u32,
+}
+
+/// Per-bind state: whether the portal owns its D-Bus name.
+#[derive(Default)]
+pub(crate) struct Bind {
+    ready: AtomicBool,
+}
+
+pub fn register(display: &DisplayHandle) {
+    display.create_global::<State, WmShareV1, _>(1, ());
+}
+
+impl GlobalDispatch<WmShareV1, ()> for State {
+    fn bind(
+        state: &mut Self,
+        _: &DisplayHandle,
+        _: &Client,
+        new: New<WmShareV1>,
+        _: &(),
+        init: &mut DataInit<'_, Self>,
+    ) {
+        let bind = init.init(new, Bind::default());
+        bind.capabilities(CURSOR_MODES, MEMORY);
+        send_config(&bind);
+        bind.private(state.capture.private.into());
+        state.share.binds.push(bind);
+    }
+
+    fn can_view(client: Client, _: &()) -> bool {
+        client.get_data::<crate::spawn::PortalPeer>().is_some()
+    }
+}
+
+/// The screenshare settings the portal needs; config defaults until the
+/// `screenshare` block carries them (`config/parser/blocks/screenshare.rs`).
+fn send_config(bind: &WmShareV1) {
+    bind.config(
+        0,
+        manager::StreamSize::Auto,
+        manager::SizeMode::Fit,
+        manager::Remember::Ask,
+        0,
+        1,
+        1,
+    );
+}
+
+impl Dispatch<WmShareV1, Bind> for State {
+    fn request(
+        state: &mut Self,
+        client: &Client,
+        bind: &WmShareV1,
+        request: manager::Request,
+        data: &Bind,
+        _: &DisplayHandle,
+        init: &mut DataInit<'_, Self>,
+    ) {
+        let Some(request) = state.create_source(bind, request, init) else {
+            return;
+        };
+
+        match request {
+            manager::Request::CreateSession {
+                id,
+                source,
+                cursor_mode,
+                size_mode,
+                stream_width,
+                stream_height,
+                app_id: _,
+                label: _,
+            } => {
+                let request = session::Create {
+                    source: &source,
+                    cursor_mode,
+                    size_mode,
+                    requested: (stream_width, stream_height),
+                };
+
+                state.create_stream(client, bind, id, &request, init);
+            }
+            manager::Request::GetPicker { id } => {
+                let picker = init.init(id, ());
+                state.open_picker(picker);
+            }
+            manager::Request::SetPrivate { on } => state.set_private(on != 0),
+            manager::Request::Ready => {
+                data.ready.store(true, Ordering::Relaxed);
+                state.programs.portal_ready();
+                state.flush_scope_requests();
+            }
+            // Grants and viewers feed the panel's Saved permissions and LIVE popover (S12).
+            manager::Request::Grant { .. } | manager::Request::GrantRemoved { .. } => {}
+            _ => {}
+        }
+    }
+
+    fn destroyed(
+        state: &mut Self,
+        client: wayland_server::backend::ClientId,
+        bind: &WmShareV1,
+        _: &Bind,
+    ) {
+        state.share.binds.retain(|held| held != bind);
+        state.share.pending_scopes.clear();
+        state.stop_client_streams(&client, |_| true);
+    }
+}
+
+impl Dispatch<WmShareSourceV1, ShareSource> for State {
+    fn request(
+        _: &mut Self,
+        _: &Client,
+        _: &WmShareSourceV1,
+        _: protocol::wm_share_source_v1::Request,
+        _: &ShareSource,
+        _: &DisplayHandle,
+        _: &mut DataInit<'_, Self>,
+    ) {
+    }
+}
+
+impl State {
+    /// The bind of a portal that sent `ready`, if any.
+    fn ready_bind(&self) -> Option<&WmShareV1> {
+        self.share.binds.iter().find(|bind| {
+            bind.data::<Bind>()
+                .is_some_and(|data| data.ready.load(Ordering::Relaxed))
+        })
+    }
+}

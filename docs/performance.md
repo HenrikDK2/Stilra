@@ -23,6 +23,7 @@ Read before designing or optimizing anything on a hot path: input, protocol disp
 - Build lookup tables, indexes and match rules once at load; keep them across unchanged reloads (d361c64, 10ecadd).
 - Reconcile only objects that changed per event (73074b9).
 - Fast paths for special content (uniform runs, flat rows) need a size threshold and ~0 cost when they miss (24d8186; 2b2c9e3).
+- Resampling: exact integer ratios get their own loop beside the general footprint path (share half-size stream box filter 2093 -> 628 µs at 5120x1440, 514 -> 199 µs at 1080p, `just bench capture` smoke).
 
 - Select frame policy from the surface already chosen for presentation. Fullscreen video, headless, vsync → async hint: median direct-frame preparation and composition 0.44 → 0.60 µs at 1080p and 0.71 → 0.715 µs at 5120×1440; 0 idle wakeups/s throughout (`just bench-tearing`, d410b51).
 

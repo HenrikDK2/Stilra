@@ -73,6 +73,8 @@ impl State {
             return;
         }
 
+        self.flush_streams();
+
         let source = Source {
             frame: &self.frame,
             stride: self.w as usize * 4,
