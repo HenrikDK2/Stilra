@@ -1,0 +1,713 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="wm_share">
+  <copyright>
+    Private protocol of wm. Spec: docs/phase1.md "Screen sharing";
+    design: docs/design/screenshare/README.md.
+  </copyright>
+
+  <interface name="wm_share_v1" version="1">
+    <description summary="screen sharing between wm and wm-portal">
+      Advertised only on the private connection wm hands to the wm-portal process
+      it spawns (WAYLAND_SOCKET). Any other client never sees this global.
+
+      wm does all pixel work and allocates every buffer. The portal describes a
+      source, creates a session on it, asks for a buffer pool, and arms pool slots
+      with capture; wm writes a frame into an armed slot and reports its damage,
+      crop and timestamp. The portal forwards slots to PipeWire and never writes
+      pixels; it reads slot pixels only for picker thumbnails, screenshots and
+      PickColor.
+
+      Pacing is the portal's: it arms a slot no earlier than the effective rate
+      cap allows (min of config max-fps, consumer maxFramerate, output refresh;
+      thumbnails 2-4 fps), using a one-shot timer only while throttling. wm adds
+      no timers.
+
+      Coordinates in requests and picker events are logical pixels, local to the
+      named output. Coordinates in pool and cursor events are buffer pixels.
+      64-bit values travel as hi/lo uint pairs.
+
+      On bind wm sends capabilities, then config, then private. config and
+      private are sent again whenever they change. The portal sends ready once
+      it owns its D-Bus name.
+
+      Portal connection lost: every session of it stops (reason client), every
+      pending consent is answered deny.
+    </description>
+
+    <enum name="error">
+      <entry name="bad_region" value="1" summary="region width or height below 1"/>
+      <entry name="bad_thumbnail" value="2" summary="thumbnail max size zero or above 320x200"/>
+      <entry name="bad_mode" value="3" summary="cursor mode not in capabilities, or unknown size mode"/>
+      <entry name="bad_source" value="4" summary="switchable, thumbnail or still wraps a switchable, thumbnail or still source"/>
+    </enum>
+
+    <enum name="cursor_mode">
+      <description summary="cursor handling, same bits as the ScreenCast portal">
+        Bit values; create_session takes exactly one. Not a protocol bitfield
+        (bitfield enums need the bitflags crate): masks are plain uint.
+      </description>
+      <entry name="hidden" value="1" summary="no cursor in the stream"/>
+      <entry name="embedded" value="2" summary="cursor drawn into the pixels"/>
+      <entry name="metadata" value="4" summary="cursor sent as cursor and cursor_image events"/>
+    </enum>
+
+    <enum name="memory">
+      <description summary="buffer memory kinds; bit values, masks are plain uint"/>
+      <entry name="memfd" value="1" summary="sealed memfd per slot"/>
+      <entry name="dmabuf" value="2" summary="dma-buf per slot (udmabuf over the slot memfd now, GPU image later)"/>
+    </enum>
+
+    <enum name="size_mode">
+      <entry name="fit" value="0" summary="fixed stream size; content scaled down to fit, centered, never upscaled"/>
+      <entry name="resize" value="1" summary="stream follows source size up to the pool maximum; crop reports it"/>
+    </enum>
+
+    <enum name="stream_size">
+      <entry name="auto" value="0" summary="half above 3840 buffer px source width, else native"/>
+      <entry name="native" value="1"/>
+      <entry name="half" value="2"/>
+      <entry name="fhd" value="3" summary="fit inside 1920x1080"/>
+    </enum>
+
+    <enum name="remember">
+      <entry name="ask" value="0" summary="picker shows the Remember control"/>
+      <entry name="never" value="1" summary="Remember hidden; persist_mode always 0"/>
+    </enum>
+
+    <enum name="ultrawide_part">
+      <entry name="center" value="0" summary="16:9 area at full output height, centered"/>
+      <entry name="left" value="1" summary="left half of the output"/>
+      <entry name="right" value="2" summary="right half of the output"/>
+    </enum>
+
+    <enum name="picker_kind">
+      <entry name="switch" value="0" summary="choose a new source for an existing session (retarget)"/>
+      <entry name="screenshot" value="1" summary="choose a source for one still image"/>
+    </enum>
+
+    <enum name="source_kind">
+      <entry name="output" value="0"/>
+      <entry name="toplevel" value="1"/>
+      <entry name="region" value="2"/>
+    </enum>
+
+    <request name="destroy" type="destructor">
+      <description summary="unbind">
+        Stops every session of this connection with reason client.
+      </description>
+    </request>
+
+    <request name="output_source">
+      <description summary="whole output">
+        The name is the wl_output name (e.g. DP-1). Unknown names resolve when a
+        session uses the source: create_session then sends stopped(source_gone).
+        Output (also of region and ultrawide sources) removed during a session:
+        state source_gone; the same name returning resumes live.
+      </description>
+      <arg name="id" type="new_id" interface="wm_share_source_v1"/>
+      <arg name="output" type="string"/>
+    </request>
+
+    <request name="toplevel_source">
+      <description summary="one toplevel and its surface tree">
+        The handle comes from wm_share_picker_v1.toplevel. The tree (subsurfaces,
+        popups) is rendered off screen: covered and other-workspace windows stay
+        live and no other window appears. An excluded toplevel
+        stops the session with reason denied.
+      </description>
+      <arg name="id" type="new_id" interface="wm_share_source_v1"/>
+      <arg name="handle" type="uint"/>
+    </request>
+
+    <request name="region_source">
+      <description summary="rectangle of one output">
+        Logical pixels, output-local; wm converts with the output scale and clamps
+        to the output. pin_toplevel 0: fixed. Otherwise a picker handle: the
+        rectangle keeps its offset from that toplevel's top-left as it moves; the
+        toplevel closing sets state source_gone.
+      </description>
+      <arg name="id" type="new_id" interface="wm_share_source_v1"/>
+      <arg name="output" type="string"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="width" type="uint"/>
+      <arg name="height" type="uint"/>
+      <arg name="pin_toplevel" type="uint"/>
+    </request>
+
+    <request name="ultrawide_source">
+      <description summary="fixed part of a wide output">
+        On outputs narrower than 16:9 at full height, center is the whole output.
+      </description>
+      <arg name="id" type="new_id" interface="wm_share_source_v1"/>
+      <arg name="output" type="string"/>
+      <arg name="part" type="uint" enum="ultrawide_part"/>
+    </request>
+
+    <request name="switchable_source">
+      <description summary="source that can be retargeted without renegotiation">
+        Starts as initial. size_mode is ignored: always fit, so the pool maximum
+        is the stream size. The newest session on a switchable source is the
+        target of the share switch action. initial may be destroyed afterwards.
+      </description>
+      <arg name="id" type="new_id" interface="wm_share_source_v1"/>
+      <arg name="initial" type="object" interface="wm_share_source_v1"/>
+    </request>
+
+    <request name="thumbnail_source">
+      <description summary="downscaled picker preview of another source">
+        Scaled in wm to fit max_width x max_height (at most 320x200). Thumbnail
+        sessions show no capture ring, no LIVE entry, no trace rows, and stop
+        (reason client) when the picker object is destroyed.
+      </description>
+      <arg name="id" type="new_id" interface="wm_share_source_v1"/>
+      <arg name="source" type="object" interface="wm_share_source_v1"/>
+      <arg name="max_width" type="uint"/>
+      <arg name="max_height" type="uint"/>
+    </request>
+
+    <request name="still_source">
+      <description summary="one still image of another source">
+        For Screenshot, Print and PickColor. Native size, no capture ring, no
+        LIVE entry, no trace rows. The portal arms one slot, reads it after
+        ready, then stops the session (reason client).
+      </description>
+      <arg name="id" type="new_id" interface="wm_share_source_v1"/>
+      <arg name="source" type="object" interface="wm_share_source_v1"/>
+    </request>
+
+    <request name="create_session">
+      <description summary="start capturing a source">
+        stream_width and stream_height 0: wm picks the size from config
+        stream-size and the source. app_id (frontend app id, may be empty) selects
+        per-app policy and appears in the panel; label is the app name shown on
+        the capture ring tab and in the panel. wm answers with constraints,
+        format, modifier, policy and done, or with stopped. The source object may
+        be destroyed after this request.
+      </description>
+      <arg name="id" type="new_id" interface="wm_share_session_v1"/>
+      <arg name="source" type="object" interface="wm_share_source_v1"/>
+      <arg name="cursor_mode" type="uint" enum="cursor_mode"/>
+      <arg name="size_mode" type="uint" enum="size_mode"/>
+      <arg name="stream_width" type="uint"/>
+      <arg name="stream_height" type="uint"/>
+      <arg name="app_id" type="string"/>
+      <arg name="label" type="string"/>
+    </request>
+
+    <request name="get_picker">
+      <description summary="subscribe to picker data">
+        Toplevel, output and region data flow only while a picker object exists,
+        so an idle portal gets no events.
+      </description>
+      <arg name="id" type="new_id" interface="wm_share_picker_v1"/>
+    </request>
+
+    <request name="set_private">
+      <description summary="toggle private mode">
+        Same effect as the share private action. wm answers with private.
+      </description>
+      <arg name="on" type="uint" summary="1 on, 0 off"/>
+    </request>
+
+    <request name="ready">
+      <description summary="portal owns org.freedesktop.impl.portal.desktop.wm">
+        Before ready, wm drops scope requests. ready resets the respawn backoff.
+      </description>
+    </request>
+
+    <request name="grant">
+      <description summary="grant added or used">
+        Mirrors a portal grant for the panel's Saved permissions view.
+        persist_mode 1 or 2. Same id again: update.
+      </description>
+      <arg name="id" type="string" summary="32 hex digits"/>
+      <arg name="app_key" type="string"/>
+      <arg name="source_label" type="string"/>
+      <arg name="persist_mode" type="uint"/>
+    </request>
+
+    <request name="grant_removed">
+      <arg name="id" type="string"/>
+    </request>
+
+    <event name="revoke_grant">
+      <description summary="panel Revoke or Forget">
+        The portal deletes the grant (and its PermissionStore entries), then
+        sends grant_removed.
+      </description>
+      <arg name="id" type="string"/>
+    </event>
+
+    <event name="capabilities">
+      <description summary="what this wm can produce">
+        Sent once on bind. The portal maps cursor_modes to AvailableCursorModes.
+      </description>
+      <arg name="cursor_modes" type="uint" summary="mask of cursor_mode values"/>
+      <arg name="memory" type="uint" summary="mask of memory values"/>
+    </event>
+
+    <event name="config">
+      <description summary="screenshare settings the portal needs">
+        Values from the screenshare block. max_fps 0: auto. keepalive_ms 0: off.
+      </description>
+      <arg name="max_fps" type="uint"/>
+      <arg name="stream_size" type="uint" enum="stream_size"/>
+      <arg name="size_mode" type="uint" enum="size_mode" summary="config resize default"/>
+      <arg name="remember" type="uint" enum="remember"/>
+      <arg name="keepalive_ms" type="uint"/>
+      <arg name="hide_notifications" type="uint" summary="1 yes, 0 no"/>
+      <arg name="border" type="uint" summary="capture ring shown: 1 yes, 0 no"/>
+    </event>
+
+    <event name="private">
+      <description summary="private mode changed">
+        While on, every session (portal and direct) streams the private card and
+        sessions stay up.
+      </description>
+      <arg name="on" type="uint" summary="1 on, 0 off"/>
+    </event>
+
+    <event name="picker_request">
+      <description summary="user asked for the picker">
+        switch: share switch action (session: newest switchable session of this
+        connection, null when none exists) or panel Switch source (that session).
+        screenshot: screenshot action (session null).
+      </description>
+      <arg name="kind" type="uint" enum="picker_kind"/>
+      <arg name="session" type="object" interface="wm_share_session_v1" allow-null="true"/>
+    </event>
+
+    <event name="consent_request">
+      <description summary="direct capture client needs consent">
+        Sent under screenshare direct = ask when an ext-image-copy-capture or
+        wlr-screencopy client starts a session. The client session sends no
+        frames until answered. exe comes from SO_PEERCRED; app_id is the client's
+        toplevel app id, display only, may be empty. No portal connected (or not
+        ready): deny without asking.
+      </description>
+      <arg name="id" type="new_id" interface="wm_share_consent_v1"/>
+      <arg name="exe" type="string"/>
+      <arg name="app_id" type="string"/>
+      <arg name="source_kind" type="uint" enum="source_kind"/>
+      <arg name="source_label" type="string" summary="output name or window title"/>
+    </event>
+
+    <event name="scope_request">
+      <description summary="move a launched app into an app scope">
+        Sent after wm spawns a start command (phase1 Session environment). The
+        portal calls systemd StartTransientUnit for app-wm-desktop_id-n.scope
+        with PIDs = pid.
+      </description>
+      <arg name="pid" type="uint"/>
+      <arg name="desktop_id" type="string"/>
+    </event>
+  </interface>
+
+  <interface name="wm_share_source_v1" version="1">
+    <description summary="source descriptor">
+      Resolved when a session uses it; sessions keep their own reference.
+    </description>
+    <request name="destroy" type="destructor"/>
+  </interface>
+
+  <interface name="wm_share_session_v1" version="1">
+    <description summary="one capture stream">
+      Negotiation: wm sends constraints, zero or more format and modifier, policy,
+      then done(serial). The portal then calls buffer_pool with that serial. wm
+      sends the sequence again only when a resize-mode source outgrows the pool
+      maximum; the old pool keeps working, cropped, until replaced. A
+      buffer_pool whose serial is older than the latest done gets alloc_failed.
+
+      Retarget is allowed on any session: stream size kept, size mode becomes
+      fit, no renegotiation.
+
+      State is the effective one, by precedence private, source_gone, paused,
+      live. Pause and private flags persist independently; state is sent only
+      when the effective state changes.
+
+      Full damage: every slot never written, and every slot after a new pool,
+      retarget, state change or refresh.
+
+      After stopped the session is inert: its pool is inert, buffer_pool gets
+      alloc_failed, requests other than stop are ignored.
+    </description>
+
+    <enum name="error">
+      <entry name="bad_pool" value="1" summary="slots outside 2..8, size zero or above the constraints of serial, or format, modifier or memory not offered"/>
+      <entry name="early_pool" value="2" summary="buffer_pool before the first done, or serial never sent"/>
+      <entry name="bad_source" value="3" summary="retarget with a thumbnail or still source"/>
+    </enum>
+
+    <enum name="state">
+      <entry name="live" value="0" summary="source pixels"/>
+      <entry name="paused" value="1" summary="paused card"/>
+      <entry name="private" value="2" summary="private mode card"/>
+      <entry name="source_gone" value="3" summary="closed card; waits for retarget or stop"/>
+    </enum>
+
+    <enum name="reason">
+      <entry name="client" value="0" summary="portal stopped the session"/>
+      <entry name="user" value="1" summary="share stop action, panel Stop"/>
+      <entry name="denied" value="2" summary="consent denied or source excluded"/>
+      <entry name="source_gone" value="3" summary="source unresolvable at create_session"/>
+      <entry name="version" value="4" summary="PipeWire version not supported (portal only)"/>
+      <entry name="error" value="5" summary="allocation or internal failure"/>
+    </enum>
+
+    <request name="stop" type="destructor">
+      <description summary="end the session">
+        reason: client, version or error; recorded in the capture-stop trace row.
+        After stopped, any reason is accepted and ignored.
+      </description>
+      <arg name="reason" type="uint" enum="reason"/>
+    </request>
+
+    <request name="buffer_pool">
+      <description summary="allocate the slot ring">
+        wm allocates slots buffers of max_width x max_height in fourcc, once; no
+        per-frame allocation. modifiers: array of uint64 (native endian) the
+        consumer accepts, used only with memory dmabuf. memory: one or both
+        bits. A new pool replaces the previous one, which becomes inert.
+      </description>
+      <arg name="id" type="new_id" interface="wm_share_pool_v1"/>
+      <arg name="serial" type="uint" summary="serial of the done this answers"/>
+      <arg name="slots" type="uint"/>
+      <arg name="fourcc" type="uint" summary="DRM fourcc"/>
+      <arg name="modifiers" type="array"/>
+      <arg name="memory" type="uint" summary="mask of wm_share_v1.memory values"/>
+      <arg name="max_width" type="uint"/>
+      <arg name="max_height" type="uint"/>
+    </request>
+
+    <request name="refresh">
+      <description summary="mark every slot fully damaged">
+        The portal sends it on PipeWire Start, so the first frame after Start
+        is complete even on reused slots.
+      </description>
+    </request>
+
+    <request name="retarget">
+      <description summary="switch source, keep stream">
+        Unresolvable source: state source_gone.
+      </description>
+      <arg name="source" type="object" interface="wm_share_source_v1"/>
+    </request>
+
+    <request name="pause">
+      <description summary="pause or resume">
+        Same as panel Pause.
+      </description>
+      <arg name="on" type="uint" summary="1 pause, 0 resume"/>
+    </request>
+
+    <request name="viewer_added">
+      <description summary="extra PipeWire consumer linked to this node">
+        Extra mixes get no buffers; wm lists them in the panel as Other viewer.
+      </description>
+      <arg name="viewer_id" type="uint"/>
+      <arg name="name" type="string"/>
+    </request>
+
+    <request name="viewer_removed">
+      <arg name="viewer_id" type="uint"/>
+    </request>
+
+    <request name="transport">
+      <description summary="negotiated memory, for the panel Details row"/>
+      <arg name="memory" type="uint" summary="one wm_share_v1.memory value"/>
+    </request>
+
+    <event name="stop_viewer">
+      <description summary="panel Stop on an Other viewer; portal unlinks it"/>
+      <arg name="viewer_id" type="uint"/>
+    </event>
+
+    <event name="constraints">
+      <description summary="sizes for negotiation">
+        stream: size of the content area. max: largest content the source can
+        produce in this size mode (output size for resize-mode windows and pinned
+        regions, stream size otherwise, including switchable sessions).
+      </description>
+      <arg name="stream_width" type="uint"/>
+      <arg name="stream_height" type="uint"/>
+      <arg name="max_width" type="uint"/>
+      <arg name="max_height" type="uint"/>
+    </event>
+
+    <event name="format">
+      <description summary="producible format, memfd memory">
+        Preference order, BGRx (XR24) first.
+      </description>
+      <arg name="fourcc" type="uint"/>
+    </event>
+
+    <event name="modifier">
+      <description summary="producible format and modifier, dmabuf memory">
+        Sent only when dmabuf memory is usable for this session.
+      </description>
+      <arg name="fourcc" type="uint"/>
+      <arg name="modifier_hi" type="uint"/>
+      <arg name="modifier_lo" type="uint"/>
+    </event>
+
+    <event name="policy">
+      <description summary="per-app config for this session's app_id">
+        share_dmabuf: app key share-dmabuf (1 yes, 0 no). keepalive_ms: app key
+        keepalive, else screenshare keepalive; 0 off. The portal resends the last
+        buffer after keepalive_ms without a frame.
+      </description>
+      <arg name="share_dmabuf" type="uint"/>
+      <arg name="keepalive_ms" type="uint"/>
+    </event>
+
+    <event name="done">
+      <description summary="end of a negotiation sequence">
+        serial increases with each sequence of this session.
+      </description>
+      <arg name="serial" type="uint"/>
+    </event>
+
+    <event name="state">
+      <description summary="content state changed">
+        Sent before the frame that shows the new state. Paused, private and
+        source_gone produce one card frame, then no frames until the state
+        changes; armed captures stay pending.
+      </description>
+      <arg name="state" type="uint" enum="state"/>
+    </event>
+
+    <event name="cursor">
+      <description summary="cursor position, metadata mode">
+        Buffer pixels relative to the crop origin; may be outside the crop.
+        At most one per composed frame, independent of ready; the portal
+        coalesces to its rate cap and emits cursor-only buffers. image_serial names the last
+        cursor_image; 0: cursor hidden.
+      </description>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="image_serial" type="uint"/>
+    </event>
+
+    <event name="cursor_image">
+      <description summary="cursor sprite, metadata mode">
+        Sealed memfd, ARGB8888 premultiplied, stride width * 4, at most 256x256.
+        Sent when the sprite changes, before the cursor event that uses it.
+      </description>
+      <arg name="fd" type="fd"/>
+      <arg name="width" type="uint"/>
+      <arg name="height" type="uint"/>
+      <arg name="hotspot_x" type="int"/>
+      <arg name="hotspot_y" type="int"/>
+      <arg name="serial" type="uint"/>
+    </event>
+
+    <event name="stopped">
+      <description summary="wm ended the session">
+        The session is inert; the portal sends stop.
+      </description>
+      <arg name="reason" type="uint" enum="reason"/>
+    </event>
+  </interface>
+
+  <interface name="wm_share_pool_v1" version="1">
+    <description summary="wm-allocated buffer ring">
+      wm sends slot_memfd and/or slot_dmabuf for every slot (indices 0..slots-1),
+      then done, or alloc_failed. Fds stay valid for the pool lifetime; the
+      portal hands them to PipeWire unchanged.
+
+      capture arms a slot. Each produced frame fills the oldest armed slot,
+      then wm sends up to 16 damage events (more rectangles: one bounding box)
+      followed by ready, or capture_failed. Damage is the union of changes
+      since that slot was last written. A frame is produced when an armed slot
+      has damage and is free of consumer reads: at once from the current
+      composed content when armed with damage pending, else after the next
+      compose that damages the source (or moves the embedded cursor). Busy
+      slot: skipped, retried after the next compose; never blocks. Static
+      content: no events, no wakeups.
+
+      Inert pool (replaced, or session stopped): pending captures get
+      capture_failed(stale), sent before stopped; later captures get
+      capture_failed(stale); fds stay valid until destroy.
+    </description>
+
+    <enum name="error">
+      <entry name="bad_slot" value="1" summary="index out of range"/>
+      <entry name="already_armed" value="2" summary="slot already has a pending capture"/>
+      <entry name="not_ready" value="3" summary="capture before done"/>
+    </enum>
+
+    <enum name="capture_error">
+      <entry name="stale" value="0" summary="pool replaced or session stopped"/>
+      <entry name="error" value="1" summary="copy failed"/>
+    </enum>
+
+    <request name="destroy" type="destructor">
+      <description summary="free the ring">
+        Pending captures are dropped without events.
+      </description>
+    </request>
+
+    <request name="capture">
+      <description summary="arm a slot for the next frame"/>
+      <arg name="slot" type="uint"/>
+    </request>
+
+    <event name="slot_memfd">
+      <description summary="memfd backing of a slot">
+        Sealed against shrink and grow. size: offset + stride * height rounded
+        up to the page size. With memory dmabuf too, the slot's dma-buf wraps
+        these same pages.
+      </description>
+      <arg name="slot" type="uint"/>
+      <arg name="fd" type="fd"/>
+      <arg name="offset" type="uint"/>
+      <arg name="stride" type="uint"/>
+      <arg name="size" type="uint"/>
+    </event>
+
+    <event name="slot_dmabuf">
+      <description summary="one dma-buf plane of a slot"/>
+      <arg name="slot" type="uint"/>
+      <arg name="plane" type="uint"/>
+      <arg name="fd" type="fd"/>
+      <arg name="offset" type="uint"/>
+      <arg name="stride" type="uint"/>
+    </event>
+
+    <event name="done">
+      <description summary="pool ready">
+        modifier: chosen dma-buf modifier; LINEAR (0) for memfd-only pools.
+      </description>
+      <arg name="fourcc" type="uint"/>
+      <arg name="modifier_hi" type="uint"/>
+      <arg name="modifier_lo" type="uint"/>
+      <arg name="width" type="uint"/>
+      <arg name="height" type="uint"/>
+    </event>
+
+    <event name="alloc_failed">
+      <description summary="allocation failed; pool inert"/>
+    </event>
+
+    <event name="damage">
+      <description summary="changed rectangle of the next ready slot"/>
+      <arg name="x" type="uint"/>
+      <arg name="y" type="uint"/>
+      <arg name="width" type="uint"/>
+      <arg name="height" type="uint"/>
+    </event>
+
+    <event name="ready">
+      <description summary="slot holds a frame">
+        crop: content rectangle (PipeWire VideoCrop). pts: CLOCK_MONOTONIC ns of
+        the compose that produced the content. seq: per-session counter, +1 per
+        ready.
+      </description>
+      <arg name="slot" type="uint"/>
+      <arg name="crop_x" type="uint"/>
+      <arg name="crop_y" type="uint"/>
+      <arg name="crop_width" type="uint"/>
+      <arg name="crop_height" type="uint"/>
+      <arg name="pts_hi" type="uint"/>
+      <arg name="pts_lo" type="uint"/>
+      <arg name="seq" type="uint"/>
+    </event>
+
+    <event name="capture_failed">
+      <description summary="armed slot will not be filled"/>
+      <arg name="slot" type="uint"/>
+      <arg name="reason" type="uint" enum="capture_error"/>
+    </event>
+  </interface>
+
+  <interface name="wm_share_picker_v1" version="1">
+    <description summary="picker data feed">
+      On creation wm sends every output and toplevel and last_region, then done.
+      Later batches carry only changes, then done. Thumbnail sessions stop when
+      this object is destroyed.
+    </description>
+
+    <enum name="toplevel_state">
+      <entry name="visible" value="0"/>
+      <entry name="other_workspace" value="1"/>
+      <entry name="minimized" value="2" summary="reserved: wm has no minimized state yet"/>
+    </enum>
+
+    <request name="destroy" type="destructor"/>
+
+    <event name="output">
+      <description summary="output added or changed">
+        Logical rectangle in the global layout. scale in 1/120 units.
+      </description>
+      <arg name="name" type="string"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="width" type="uint"/>
+      <arg name="height" type="uint"/>
+      <arg name="scale" type="uint"/>
+      <arg name="refresh_mhz" type="uint"/>
+      <arg name="hdr" type="uint" summary="1 HDR, 0 SDR"/>
+    </event>
+
+    <event name="output_removed">
+      <arg name="name" type="string"/>
+    </event>
+
+    <event name="toplevel">
+      <description summary="toplevel added or changed">
+        handle: wm window id (trace map id), stable while mapped. Rectangle in
+        logical pixels local to output, for snapping; zero size when not
+        visible. excluded_by: matching exclude rule name, empty when capturable.
+        focus_serial: wm-wide counter at its last keyboard focus (0: never);
+        higher is more recent. Restores pick the most recent match.
+      </description>
+      <arg name="handle" type="uint"/>
+      <arg name="focus_serial" type="uint"/>
+      <arg name="app_id" type="string"/>
+      <arg name="title" type="string"/>
+      <arg name="workspace" type="uint"/>
+      <arg name="state" type="uint" enum="toplevel_state"/>
+      <arg name="output" type="string"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="width" type="uint"/>
+      <arg name="height" type="uint"/>
+      <arg name="excluded_by" type="string"/>
+    </event>
+
+    <event name="toplevel_removed">
+      <arg name="handle" type="uint"/>
+    </event>
+
+    <event name="last_region">
+      <description summary="last shared region; zero size when none"/>
+      <arg name="output" type="string"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="width" type="uint"/>
+      <arg name="height" type="uint"/>
+    </event>
+
+    <event name="done"/>
+  </interface>
+
+  <interface name="wm_share_consent_v1" version="1">
+    <description summary="pending consent for a direct capture client"/>
+
+    <enum name="answer">
+      <entry name="once" value="0" summary="this session"/>
+      <entry name="session" value="1" summary="until the client disconnects"/>
+      <entry name="always" value="2" summary="saved for this exe"/>
+      <entry name="deny" value="3" summary="session stopped with reason denied"/>
+    </enum>
+
+    <request name="answer" type="destructor">
+      <arg name="answer" type="uint" enum="answer"/>
+    </request>
+
+    <event name="cancelled">
+      <description summary="client gone; destroy with any answer, ignored"/>
+    </event>
+  </interface>
+</protocol>
