@@ -62,17 +62,17 @@ fn paint<const EFFECTS: bool>(
     prepared: bool,
 ) {
     if s.border {
-        for edge in edges(tile) {
-            fill(
-                frame,
-                stride,
-                edge.clip(r),
-                if s.active {
-                    [218, 164, 68, 255]
-                } else {
-                    [68, 62, 54, 255]
-                },
-            )
+        let color = if s.active {
+            [218, 164, 68, 255]
+        } else {
+            [68, 62, 54, 255]
+        };
+        if EFFECTS {
+            for edge in edges(tile) {
+                fill(frame, stride, edge.clip(r), color)
+            }
+        } else {
+            clear_around(frame, stride, r, r.clip(s.content()), color);
         }
     }
     if EFFECTS && prepared {
@@ -166,8 +166,19 @@ impl State {
             self.backdrop.geometry(scene, &mut self.dirty);
         }
         let mut changed = false;
-        for r in self.dirty.iter() {
-            let r = r.clip(bounds);
+        let floats = if !EFFECTS && self.model.stack().next().is_some() {
+            &self.surfaces[..]
+        } else {
+            &[]
+        };
+        for r in self.dirty.iter().enumerate().flat_map(|(i, r)| {
+            let previous = if floats.is_empty() {
+                &[]
+            } else {
+                self.dirty.previous(i)
+            };
+            visibility::pieces(r.clip(bounds), floats, previous)
+        }) {
             if r.w == 0 || r.h == 0 {
                 continue;
             }
@@ -178,6 +189,17 @@ impl State {
             let first = scene
                 .ordered()
                 .filter(|s| {
+                    if !EFFECTS
+                        && s.stack_root.is_some()
+                        && let Some(tile) = s.rect
+                    {
+                        let inside = r.clip(s.content());
+                        return tile.clip(r) == r
+                            && (inside.w == 0
+                                || inside.h == 0
+                                || image_rect(s).clip(inside) == inside
+                                    && visibility::opaque_image(s, inside));
+                    }
                     let opaque = !s.alpha && (!EFFECTS || s.effects.opacity == 100);
                     let cached = EFFECTS && (s.effects.blur != 0 || s.effects.frost != 0);
                     (opaque || cached)
@@ -213,7 +235,9 @@ impl State {
                         } else {
                             s.buffer_rect().clip(content).clip(area)
                         };
-                        clear_around(&mut self.frame, stride, r, cover, BACKGROUND);
+                        if EFFECTS || first.is_none() {
+                            clear_around(&mut self.frame, stride, r, cover, BACKGROUND);
+                        }
                         true
                     };
                     let prepared = EFFECTS

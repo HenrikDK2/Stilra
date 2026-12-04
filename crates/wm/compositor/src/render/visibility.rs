@@ -1,9 +1,9 @@
 use super::{Damage, Surface};
 use wm_core::layout::Rect;
 
-/// Only visible background pixels need repainting. Keep the entire surface's
+/// Only exposed pixels need repainting. Keep the entire surface's
 /// cached pixels so exposing a covered region needs no client round trip.
-pub(crate) fn project(dirty: &mut Damage, surfaces: &[Surface], index: usize) {
+pub(crate) fn project(dirty: &mut Damage, surfaces: &[Surface], index: usize, has_floats: bool) {
     let source = &surfaces[index];
     if source.rect.is_none() {
         return;
@@ -18,23 +18,31 @@ pub(crate) fn project(dirty: &mut Damage, surfaces: &[Surface], index: usize) {
             local.h,
         )
         .clip(content);
-        if source.stack == -2 {
-            visible(dirty, rect, surfaces, 0);
+        if source.stack == -2 || has_floats && source.stack_root.is_none() && source.stack <= 0 {
+            visible(dirty, rect, surfaces, 0, source.stack == -2);
         } else {
             dirty.add(rect);
         }
     }
 }
 
-fn visible(dirty: &mut Damage, rect: Rect, surfaces: &[Surface], depth: usize) {
+fn visible(dirty: &mut Damage, rect: Rect, surfaces: &[Surface], depth: usize, background: bool) {
     // Bound stack use for adversarial layer arrangements. Excess fragments
     // fall back to ordinary composition.
     if depth < 16 {
         for (i, s) in surfaces.iter().enumerate() {
-            if s.stack <= -2 || !s.mapped || s.alpha || s.rect.is_none() {
+            let above = if background {
+                s.stack > -2
+            } else {
+                s.stack_root.is_some()
+            };
+            if !above || !s.mapped || s.rect.is_none() {
                 continue;
             }
             let image = s.buffer_rect().clip(s.content());
+            if !opaque_image(s, image) {
+                continue;
+            }
             let opaque = if image == s.content() {
                 s.rect.unwrap()
             } else {
@@ -53,11 +61,89 @@ fn visible(dirty: &mut Damage, rect: Rect, surfaces: &[Surface], depth: usize) {
                 Rect::new(right, cover.y, rect.x + rect.w - right, cover.h),
             ] {
                 if gap.w > 0 && gap.h > 0 {
-                    visible(dirty, gap, &surfaces[i + 1..], depth + 1);
+                    visible(dirty, gap, &surfaces[i + 1..], depth + 1, background);
                 }
             }
             return;
         }
     }
     dirty.add(rect);
+}
+
+/// Split damage at opaque float boundaries. Each piece can start composition
+/// at the highest surface covering it, even when the original damage crosses it.
+pub(super) fn pieces<'a>(
+    r: Rect,
+    floats: &'a [Surface],
+    previous: &'a [Rect],
+) -> impl Iterator<Item = Rect> + 'a {
+    let (mut x, mut y) = (r.x, r.y);
+    let right = x + r.w;
+    let bottom = y + r.h;
+    let mut band_end = bottom;
+    std::iter::from_fn(move || {
+        loop {
+            if y >= bottom || r.w == 0 {
+                return None;
+            }
+            let mut end = right;
+            let mut boundary = |rect: Rect| {
+                let b = rect.clip(r);
+                if b.w == 0 || b.h == 0 {
+                    return false;
+                }
+                if b.y > y {
+                    band_end = band_end.min(b.y);
+                } else if b.y + b.h > y {
+                    band_end = band_end.min(b.y + b.h);
+                    if b.x > x {
+                        end = end.min(b.x);
+                    } else if b.x + b.w > x {
+                        end = end.min(b.x + b.w);
+                        return true;
+                    }
+                }
+                false
+            };
+            let mut repeated = false;
+            for &rect in previous {
+                repeated |= boundary(rect);
+            }
+            for s in floats.iter().filter(|s| s.stack_root.is_some()) {
+                let Some(tile) = s.rect else { continue };
+                let image = super::image_rect(s);
+                let content = s.content();
+                let solid = opaque_image(s, image);
+                if s.border {
+                    boundary(tile);
+                    if solid && image == content {
+                        continue;
+                    }
+                    boundary(content);
+                }
+                if solid {
+                    boundary(image);
+                }
+            }
+            let piece = Rect::new(x, y, end - x, band_end - y);
+            x = end;
+            if x == right {
+                x = r.x;
+                y = band_end;
+                band_end = bottom;
+            }
+            if !repeated {
+                return Some(piece);
+            }
+        }
+    })
+}
+
+pub(super) fn opaque_image(s: &Surface, image: Rect) -> bool {
+    if !s.alpha {
+        return true;
+    }
+    let b = s.buffer_rect();
+    s.opaque
+        .covers(Rect::new(image.x - b.x, image.y - b.y, image.w, image.h))
 }

@@ -96,6 +96,11 @@ impl Damage {
                 ))
             }))
     }
+    /// Overflow spans follow the inline rectangles and are disjoint from one another.
+    pub(super) fn previous(&self, index: usize) -> &[Rect] {
+        &self.rects[..index.min(self.len)]
+    }
+
     /// Add only the exposed portion of a previous placement.
     pub fn outside(&mut self, r: Rect, cover: Rect) {
         let r = r.clip(self.bounds);

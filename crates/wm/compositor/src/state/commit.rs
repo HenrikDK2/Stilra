@@ -174,7 +174,12 @@ impl State {
                 }
             }
         } else {
-            crate::render::visibility::project(&mut self.dirty, &self.surfaces, index);
+            crate::render::visibility::project(
+                &mut self.dirty,
+                &self.surfaces,
+                index,
+                self.model.stack().next().is_some(),
+            );
         }
         let s = &mut self.surfaces[index];
         s.committed_callbacks = s.callbacks.len();
