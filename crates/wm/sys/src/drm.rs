@@ -783,6 +783,9 @@ impl Card {
         if !matches!(
             key.as_str(),
             "ACTIVE"
+                | "GAMMA_LUT"
+                | "DEGAMMA_LUT"
+                | "CTM"
                 | "MODE_ID"
                 | "CRTC_ID"
                 | "FB_ID"
@@ -822,6 +825,7 @@ impl Card {
         }
     }
 }
+#[derive(Clone)]
 pub struct AtomicRequest {
     card: Card,
     objects: Vec<u32>,

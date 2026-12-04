@@ -258,6 +258,32 @@ impl Plan {
                 if cp.contains_key("VRR_ENABLED") {
                     add(crtc, &cp, "VRR_ENABLED", 0)?
                 }
+                for key in ["GAMMA_LUT", "DEGAMMA_LUT", "CTM"] {
+                    if cp.contains_key(key) {
+                        add(crtc, &cp, key, 0)?;
+                    }
+                }
+                for key in ["rotation", "alpha", "pixel blend mode", "zpos"] {
+                    let Some(p) = plane.properties.get(key) else {
+                        continue;
+                    };
+                    if p.flags & 4 != 0 {
+                        continue;
+                    } // immutable
+                    let value = match key {
+                        "rotation" => 1, // DRM_MODE_ROTATE_0
+                        "alpha" => 0xffff,
+                        "pixel blend mode" => {
+                            p.enums
+                                .iter()
+                                .find(|(_, n)| n == "Pre-multiplied")
+                                .ok_or("missing default blend mode")?
+                                .0
+                        }
+                        _ => *p.values.first().ok_or("missing zpos minimum")?,
+                    };
+                    add(plane.id, &plane.properties, key, value)?;
+                }
                 let (w, h) = (u64::from(mode.hdisplay), u64::from(mode.vdisplay));
                 for (k, v) in [
                     ("FB_ID", 0),

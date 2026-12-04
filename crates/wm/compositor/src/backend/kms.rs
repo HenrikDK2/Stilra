@@ -550,8 +550,25 @@ impl<'a> Session<'a> {
         s.compose();
         let b = &mut self.buffers[self.next];
         b.paint(s, self.cursor_plane.is_none().then_some(self.cursor))?;
+        let mut initial;
         let req = if self.modeset {
-            &mut self.initial
+            initial = self.initial.clone();
+            for id in self.plan.card.plane_ids()? {
+                if id == self.plan.plane || Some(id) == self.plan.cursor {
+                    continue;
+                }
+                let p = self.plan.card.plane(id)?;
+                if p.crtc == self.plan.crtc {
+                    for key in ["FB_ID", "CRTC_ID"] {
+                        let prop = p
+                            .properties
+                            .get(key)
+                            .ok_or("missing plane attachment property")?;
+                        initial.set(id, &self.plan.card.scalar_property(prop.id)?, 0)?;
+                    }
+                }
+            }
+            &mut initial
         } else {
             &mut self.flip
         };
@@ -580,6 +597,8 @@ impl<'a> Session<'a> {
             eprintln!("cursor plane rejected ({e}); using software cursor");
             req.set(p.id, &p.fb, 0)?;
             req.set(p.id, &p.crtc, 0)?;
+            self.initial.set(p.id, &p.fb, 0)?;
+            self.initial.set(p.id, &p.crtc, 0)?;
             b.paint(s, Some(self.cursor))?;
             req.commit(flags, s.seq)?;
         }
