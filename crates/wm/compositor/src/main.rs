@@ -15,35 +15,23 @@ use std::{
 use wayland_server::{Display, ListeningSocket};
 use wm_sys::event::Poll;
 
-fn read_config(
-    explicit: Option<PathBuf>,
-    modifier: u32,
-) -> Result<wm_core::config::Config, String> {
-    let required = explicit.is_some();
-    let path = explicit.or_else(|| {
-        std::env::var_os("XDG_CONFIG_HOME")
-            .filter(|p| !p.is_empty())
-            .map(|dir| PathBuf::from(dir).join("wm/config"))
-    });
-    if let Some(path) = path {
-        match std::fs::read(&path) {
-            Ok(bytes) => {
-                let text = std::str::from_utf8(&bytes).map_err(|err| {
-                    let line = bytes[..err.valid_up_to()]
-                        .iter()
-                        .filter(|&&b| b == b'\n')
-                        .count()
-                        + 1;
-                    format!("{}:{line}: invalid UTF-8", path.display())
-                })?;
-                return wm_core::config::Config::parse(text, modifier)
-                    .map_err(|why| format!("{}:{why}", path.display()));
-            }
-            Err(err) if !required && err.kind() == io::ErrorKind::NotFound => {}
-            Err(err) => return Err(format!("{}: {err}", path.display())),
+use std::path::Path;
+use wm_core::config::{Config, DEFAULT_CONFIG};
+
+fn read_config(path: Option<&Path>, modifier: u32, required: bool) -> Result<Config, Vec<String>> {
+    let source = if let Some(path) = path {
+        match std::fs::read_to_string(path) {
+            Ok(source) => source,
+            Err(e) if !required && e.kind() == io::ErrorKind::NotFound => String::new(),
+            Err(e) => return Err(vec![format!("{}: {e}", path.display())]),
         }
-    }
-    wm_core::config::Config::parse("", modifier)
+    } else {
+        String::new()
+    };
+    Config::parse(&source, modifier).map_err(|errors| {
+        let file = path.unwrap_or(Path::new("config")).to_string_lossy();
+        errors.iter().map(|d| d.format(&file)).collect()
+    })
 }
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut trace_events = 1 << 18;
@@ -58,8 +46,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut launcher = std::env::var("WM_LAUNCHER").ok();
     let mut modifier = wm_core::keymap::SUPER;
     let mut kms_options = backend::kms::Options::default();
-    let mut args = std::env::args().skip(1);
+    let mut args = std::env::args().skip(1).peekable();
+    let mut check = false;
     while let Some(k) = args.next() {
+        if k == "--default-config" {
+            print!("{DEFAULT_CONFIG}");
+            return Ok(());
+        }
+        if k == "--check-config" {
+            check = true;
+            if args.peek().is_some_and(|p| !p.starts_with("--")) {
+                config = args.next().map(PathBuf::from);
+            }
+            continue;
+        }
         if k == "--dry-run" {
             kms_options.dry = true;
             continue;
@@ -116,7 +116,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if !matches!(backend.as_str(), "headless" | "nested" | "kms") {
         return Err("backend unavailable".into());
     }
-    let config = read_config(config, modifier)?;
+    let required = check && config.is_some();
+    let config_path = config.or_else(|| {
+        std::env::var_os("XDG_CONFIG_HOME")
+            .filter(|p| !p.is_empty())
+            .map(|d| PathBuf::from(d).join("wm/config"))
+    });
+    let loaded = read_config(config_path.as_deref(), modifier, required);
+    if let Err(errors) = &loaded {
+        eprintln!("{}", errors.join("\n"));
+        if check {
+            std::process::exit(1)
+        }
+    }
+    if check {
+        return Ok(());
+    }
+    let config = loaded.map_err(|e| e.join("\n"))?;
     if kms_options.dry {
         if backend != "kms" {
             return Err("--dry-run requires --backend kms".into());
