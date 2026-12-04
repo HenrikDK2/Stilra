@@ -2,7 +2,7 @@ use crate::{state::State, trace::Event};
 use wm_color::{ColorDescription, Primaries, SdrPqRows, Transfer, Transform};
 
 pub(crate) struct OutputColor {
-    white: u16,
+    pub(super) description: ColorDescription,
     rows: SdrPqRows,
     scratch: Vec<u32>,
     pub(crate) pixels: Vec<u32>,
@@ -23,28 +23,47 @@ fn kernel(white: u16) -> SdrPqRows {
         .expect("SDR fits the BT.2020 PQ output")
 }
 
-pub(crate) fn start(s: &mut State, enabled: bool, white: Option<u16>) {
+type Settings = (Option<u16>, Option<f64>, Option<f64>);
+fn description((white, peak, min): Settings) -> ColorDescription {
+    ColorDescription {
+        primaries: Primaries::Bt2020,
+        transfer: Transfer::Pq,
+        luminance: wm_color::Luminance {
+            reference_white: white.unwrap_or(203).into(),
+            max: peak.unwrap_or(1000.) as f32,
+            min: min.unwrap_or(0.005) as f32,
+            ..ColorDescription::default().luminance
+        },
+        mastering: None,
+    }
+}
+
+pub(crate) fn start(s: &mut State, enabled: bool, settings: Settings) {
     if enabled {
-        let white = white.unwrap_or(203);
+        let description = description(settings);
+        let white = description.luminance.reference_white as u16;
         s.output_color = Some(Box::new(OutputColor {
-            white,
+            description,
             rows: kernel(white),
             scratch: vec![0; s.w as usize],
             pixels: vec![0; s.frame.len() / 4],
         }));
+        s.set_output_color(description);
         s.trace.push(Event::OutputColor(white));
         s.dirty.add(s.bounds());
     }
 }
 
-pub(crate) fn reload(s: &mut State, white: Option<u16>) {
-    let white = white.unwrap_or(203);
+pub(crate) fn reload(s: &mut State, settings: Settings) {
+    let description = description(settings);
+    let white = description.luminance.reference_white as u16;
     if let Some(output) = &mut s.output_color
-        && output.white != white
+        && output.description != description
     {
         output.rows = kernel(white);
-        output.white = white;
+        output.description = description;
         s.dirty.add(s.bounds());
+        s.set_output_color(description);
         s.trace.push(Event::OutputColor(white));
     }
 }

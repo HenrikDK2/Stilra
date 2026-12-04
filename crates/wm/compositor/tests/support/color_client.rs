@@ -146,8 +146,34 @@ pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
         while !matches!(probe.info.last(), Some(info::Event::Done)) {
             queue.blocking_dispatch(&mut probe)?;
         }
-        check_info(&probe.info);
+        if mode == "color-hdr-output" {
+            assert!(probe.info.iter().any(|e| matches!(
+                e,
+                info::Event::TfNamed {
+                    tf: WEnum::Value(manager::TransferFunction::St2084Pq)
+                }
+            )));
+            assert!(probe.info.iter().any(|e| matches!(
+                e,
+                info::Event::PrimariesNamed {
+                    primaries: WEnum::Value(manager::Primaries::Bt2020)
+                }
+            )));
+            assert!(probe.info.iter().any(|e| matches!(
+                e,
+                info::Event::Luminances {
+                    min_lum: 100,
+                    max_lum: 600,
+                    reference_lum: 150
+                }
+            )));
+        } else {
+            check_info(&probe.info);
+        }
         probe.info.clear();
+    }
+    if mode == "color-hdr-output" {
+        return Ok(());
     }
     creator.set_tf_named(manager::TransferFunction::St2084Pq);
     creator.set_primaries_named(manager::Primaries::Bt2020);

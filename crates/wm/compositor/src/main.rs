@@ -141,7 +141,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     render::output_color::start(
         &mut s,
         backend == "headless" && kms_options.hdr,
-        config.reference_white,
+        (config.reference_white, config.peak_nits, config.min_nits),
     );
     s.keys = config.keys;
     s.window = config.window;

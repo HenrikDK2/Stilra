@@ -116,7 +116,10 @@ impl State {
                 *route = KeyRoute::ReloadedFocus
             }
         }
-        crate::render::output_color::reload(self, config.reference_white);
+        crate::render::output_color::reload(
+            self,
+            (config.reference_white, config.peak_nits, config.min_nits),
+        );
         self.model.replace_layouts(config.layouts);
         self.window = config.window;
         self.apps = config.apps;
