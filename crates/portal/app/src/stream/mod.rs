@@ -8,6 +8,7 @@
 //! portal arms one slot at a time, paced to the rate cap; wm fills it,
 //! the portal writes metas and publishes it in the next graph cycle.
 //! Static content arms nothing new and wakes nothing.
+mod cycles;
 mod damage;
 mod frames;
 mod graph;
