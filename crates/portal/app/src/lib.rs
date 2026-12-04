@@ -13,6 +13,7 @@ mod environment;
 mod frontend;
 pub mod grants;
 pub mod picker;
+mod pipewire;
 mod portal;
 mod protocol;
 mod revoke;
