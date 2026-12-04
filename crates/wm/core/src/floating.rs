@@ -84,3 +84,13 @@ impl Grab {
         r
     }
 }
+
+pub(crate) fn bounded(mut r: Rect, width: i32, height: i32) -> Rect {
+    r.x =
+        r.x.clamp(32.min(r.w).min(width) - r.w, width - 32.min(r.w).min(width));
+    r.y = r.y.clamp(
+        32.min(r.h).min(height) - r.h,
+        height - 32.min(r.h).min(height),
+    );
+    r
+}
