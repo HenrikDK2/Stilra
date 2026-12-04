@@ -17,7 +17,7 @@ Feature order: finish one before starting the next (its optimization phase inclu
 
 Spec `phase1.md#panel`, design `design/panel/`.
 
-- Missing: drawer and popovers, app icons from icon themes, `ext_background_effect_v1` blur regions, PipeWire reconnect, D-Bus fd passing, optimization phase.
+- Missing: drawer and popovers, app icons from icon themes, `ext_background_effect_v1` blur regions, D-Bus fd passing, optimization phase.
 
 ### Screen sharing
 
