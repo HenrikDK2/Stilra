@@ -91,4 +91,4 @@ show file name:
 
 # Measure panel startup, one widget redraw, PSS and idle wakeups.
 bench-panel: build
-    flock /tmp/wm-bench.lock ./scripts/bench-panel "${CARGO_TARGET_DIR:-target}/release"
+    flock /tmp/wm-bench.lock ./scripts/bench-panel "${CARGO_TARGET_DIR:-target}/release" --services

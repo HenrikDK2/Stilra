@@ -7,10 +7,12 @@ import signal
 import subprocess
 import sys
 import time
+from contextlib import ExitStack
 from pathlib import Path
 
 sys.dont_write_bytecode = True
 from flow_session import BIN, line, session
+from panel_audio_fixture import connected, endpoint
 
 
 def metric(pid, name, filename):
@@ -28,10 +30,14 @@ def redraw(panel, pointer, position):
     pointer.stdin.flush()
     assert pointer.stdout.readline().strip().isdigit()
 
+    return wait_redraw(panel)
+
+
+def wait_redraw(panel, expected=1):
     for message in panel.stderr:
         if message.startswith(b"widget-redraw "):
             _, count, cost, buffers = message.split()
-            assert int(count) == 1
+            assert int(count) == expected
             break
     else:
         raise AssertionError("no pointer redraw")
@@ -41,7 +47,7 @@ def redraw(panel, pointer, position):
     return int(cost), int(buffers)
 
 
-def measure(size, smoke):
+def measure(size, smoke, services):
     # A quiet interval excludes the clock's intentional minute wakeup.
     remaining = 60 - time.time() % 60
 
@@ -50,12 +56,34 @@ def measure(size, smoke):
 
     env = {"WM_PANEL_MEASURE": "1", "WM_BENCH_SIZE": size}
 
-    with session("--size", size, env=env) as current:
+    with session("--size", size, env=env) as current, ExitStack() as stack:
         current.env["XDG_CACHE_HOME"] = str(current.path / "cache")
+        listener = stack.enter_context(endpoint(current)) if services else None
         start = time.perf_counter_ns()
         panel = current.process([BIN / "panel"], stderr=subprocess.PIPE)
         line(panel.stderr, b"panel-frame-ready")
         startup = time.perf_counter_ns() - start
+
+        if listener is not None:
+            peer = stack.enter_context(connected(listener))
+            wait_redraw(panel, expected=2)
+            samples = []
+            before_cpu, _ = schedstat(panel.pid)
+
+            for index in range(2 if smoke else 100):
+                peer.update(16384 if index % 2 == 0 else 65536)
+                cost, _ = wait_redraw(panel)
+                samples.append(cost)
+
+            after_cpu, _ = schedstat(panel.pid)
+            samples.sort()
+            print(
+                f"{size}: volume cpu={(after_cpu - before_cpu) / len(samples) / 1000:.2f}us/update "
+                f"p50={samples[math.ceil(0.50 * len(samples)) - 1] / 1000:.2f}us "
+                f"p99={samples[math.ceil(0.99 * len(samples)) - 1] / 1000:.2f}us",
+                flush=True,
+            )
+
         pointer = current.process(
             [BIN / "wm-bench", "pointer"], stdin=subprocess.PIPE, stdout=subprocess.PIPE
         )
@@ -101,9 +129,10 @@ arguments.add_argument("binaries", type=Path)
 arguments.add_argument(
     "--smoke", action="store_true", help="check frame and redraw synchronization"
 )
+arguments.add_argument("--services", action="store_true", help="measure Pulse subscription updates")
 options = arguments.parse_args()
 signal.signal(signal.SIGALRM, timeout)
 for size in ("1920x1080", "5120x1440"):
     signal.alarm(90)
-    measure(size, options.smoke)
+    measure(size, options.smoke, options.services)
     signal.alarm(0)
