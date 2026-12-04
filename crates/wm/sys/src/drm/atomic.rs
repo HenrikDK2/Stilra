@@ -4,6 +4,10 @@ use super::{
 };
 
 use std::io;
+
+/// drm/drm.h `DRM_IOCTL_MODE_ATOMIC` request number passed to `Card::rw`.
+const DRM_IOCTL_MODE_ATOMIC_NR: usize = 0xbc;
+
 /// drm/drm_mode.h, struct drm_mode_atomic.
 #[repr(C)]
 #[derive(Default, Debug, Clone, Copy)]
@@ -18,10 +22,15 @@ struct Atomic {
     user_data: u64,
 }
 
+/// drm/drm_mode.h `DRM_MODE_PAGE_FLIP_EVENT`: queue a flip event carrying `user_data`.
 pub const PAGE_FLIP_EVENT: u32 = 1;
+/// drm/drm_mode.h `DRM_MODE_PAGE_FLIP_ASYNC`: flip without waiting for vblank.
 pub const PAGE_FLIP_ASYNC: u32 = 2;
+/// drm/drm_mode.h `DRM_MODE_ATOMIC_TEST_ONLY`: validate without applying.
 pub const TEST_ONLY: u32 = 0x100;
+/// drm/drm_mode.h `DRM_MODE_ATOMIC_NONBLOCK`: return before the commit completes.
 pub const NONBLOCK: u32 = 0x200;
+/// drm/drm_mode.h `DRM_MODE_ATOMIC_ALLOW_MODESET`: permit a full modeset.
 pub const ALLOW_MODESET: u32 = 0x400;
 
 /// A scalar property validated once during setup, scoped to its DRM file.
@@ -31,8 +40,10 @@ pub struct ScalarProperty<'a> {
 }
 
 impl Card {
+    /// Validate that property `id` is one the compositor sets as a plain scalar value.
     pub fn scalar_property(&self, id: u32) -> io::Result<ScalarProperty<'_>> {
         let (key, _) = self.property(id, 0)?;
+
         if !matches!(
             key.as_str(),
             "ACTIVE"
@@ -80,6 +91,11 @@ impl Card {
     }
 }
 
+/// Property assignments for one atomic commit, in the kernel's grouped layout.
+///
+/// Invariant: `objects` and `counts` have equal length, `properties` and `values` have
+/// equal length, and object `objects[i]` owns the `counts[i]` consecutive entries of
+/// `properties` and `values` after those of all earlier objects.
 #[derive(Clone)]
 pub struct AtomicRequest {
     card: Card,
@@ -97,16 +113,20 @@ impl AtomicRequest {
         property: &ScalarProperty<'_>,
         value: u64,
     ) -> io::Result<()> {
-        if !std::sync::Arc::ptr_eq(&self.card.0, &property.card.0) {
+        if !std::sync::Arc::ptr_eq(&self.card.file, &property.card.file) {
             return Err(io::Error::other("property belongs to a different DRM file"));
         }
+
+        // Find the object's group; update its entry or append one at the group end.
         let mut start = 0;
+
         for (i, &id) in self.objects.iter().enumerate() {
             let end = start + self.counts[i] as usize;
+
             if id == object {
                 if let Some(j) = self.properties[start..end]
                     .iter()
-                    .position(|&p| p == property.id)
+                    .position(|&existing| existing == property.id)
                 {
                     self.values[start + j] = value
                 } else {
@@ -114,10 +134,13 @@ impl AtomicRequest {
                     self.properties.insert(end, property.id);
                     self.values.insert(end, value);
                 }
+
                 return Ok(());
             }
+
             start = end;
         }
+
         self.objects.push(object);
         self.counts.push(1);
         self.properties.push(property.id);
@@ -126,7 +149,7 @@ impl AtomicRequest {
     }
 
     pub fn commit(&self, flags: u32, user_data: u64) -> io::Result<()> {
-        let mut q = Atomic {
+        let mut request = Atomic {
             flags,
             count_objs: self.objects.len().try_into().map_err(|_| invalid())?,
             objs_ptr: self.objects.as_ptr() as u64,
@@ -136,6 +159,7 @@ impl AtomicRequest {
             user_data,
             reserved: 0,
         };
-        self.card.rw(0xbc, &mut q)
+
+        self.card.rw(DRM_IOCTL_MODE_ATOMIC_NR, &mut request)
     }
 }

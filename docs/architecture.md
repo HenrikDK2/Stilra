@@ -118,11 +118,15 @@ us.xkb         embedded US keymap
 
 `wm/sys/src/vk/` owns graphics pipelines, exportable attachments, persistent upload staging and command submission.
 
-`wm/sys/src/memory/scatter.rs` imports shm rows into visible and clipped spans. `memory/blend.rs` blends ARGB rows. `memory/pixels.rs` owns private pixel storage. `memory/pixels.rs` owns anonymous compositor pixel storage.
+`wm/sys/src/syscall.rs` (private): shared libc declarations, ioctl encoders, fcntl/seal/mman constants.
+
+`wm/sys/src/memory/scatter.rs` imports shm rows into visible and clipped spans. `memory/blend.rs` blends ARGB rows. `memory/pixels.rs` owns anonymous compositor pixel storage.
+
+`wm/sys/src/color_hdr/table.rs`: binned HDR table lookup and PQ encode.
 
 `wm/sys/src/opacity.rs` blends premultiplied surfaces with sampled backdrop rows (AVX2 and scalar).
 
-`wm/sys/src/inherit.rs` passes descriptors across exec and configures nonblocking transfers. `event_interest.rs` changes epoll subscriptions. `watchdog.rs` guards dispatch stalls.
+`wm/sys/src/inherit.rs` passes descriptors across exec and configures nonblocking transfers. `event/interest.rs` changes epoll subscriptions. `event/watchdog.rs` guards dispatch stalls. `event/signal.rs` routes signals and shutdown. `event/timer.rs` wraps timerfd.
 
 `wm/sys/src/ancillary.rs` sends and receives descriptors with `SCM_RIGHTS` (stack control buffer, CLOEXEC, truncation flags). `eventfd.rs` nonblocking counter or semaphore. `peercred.rs` reads `SO_PEERCRED`. `shared_mapping.rs` maps memfd/shm `MAP_SHARED` with copy-only bounds-checked access.
 

@@ -29,10 +29,20 @@ pub use target::OutputTarget;
 /// Linux render-node st_rdev. Zero selects the CPU driver (lavapipe).
 pub type DevT = u64;
 
+/// `VK_SUCCESS`.
+const VK_SUCCESS: i32 = 0;
+
+/// `VK_ERROR_DEVICE_LOST`: reported as `BrokenPipe` so callers can reopen the device.
+const VK_ERROR_DEVICE_LOST: i32 = -4;
+
+/// `VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT`.
+const SEMAPHORE_HANDLE_SYNC_FD: u32 = 0x10;
+
+/// Converts a `VkResult` from `call` to an error unless it is `VK_SUCCESS`.
 fn check(code: i32, call: &str) -> Result<()> {
-    if code == 0 {
+    if code == VK_SUCCESS {
         Ok(())
-    } else if code == -4 {
+    } else if code == VK_ERROR_DEVICE_LOST {
         Err(Error::new(
             std::io::ErrorKind::BrokenPipe,
             format!("{call}: VK_ERROR_DEVICE_LOST"),
@@ -42,37 +52,51 @@ fn check(code: i32, call: &str) -> Result<()> {
     }
 }
 
+/// Logical Vulkan device with one queue, plus a prerecorded empty command buffer
+/// whose submissions export sync_files (see `Device::submit`).
 pub struct Device {
     instance: Instance,
     physical: Handle,
     device: Handle,
-    f: DeviceFns,
+    /// Device-level function table, also used by other `vk` modules.
+    functions: DeviceFns,
     queue: Handle,
+    /// Queue family of `queue`, with graphics and compute support.
     family: u32,
+    /// External host copies are available (see `SelectedDevice::copy_supported`).
     copy_supported: bool,
     pool: Handle,
+    /// Empty simultaneous-use command buffer submitted by `Device::submit`.
     buffer: Handle,
+    /// Semaphore and fence pairs, reused once their fence signals.
     slots: Vec<command::Slot>,
+    /// A submission failed after taking a slot; the device must be reopened.
     submission_failed: bool,
     name: String,
     driver: String,
 }
 
 impl Device {
+    /// Opens the device for `render_node`; zero selects lavapipe.
+    /// See `Instance::select_device` for the selection criteria.
     pub fn open(render_node: DevT) -> Result<Self> {
         let instance = Instance::open()?;
-        let pick = instance.pick(render_node)?;
+        let selected = instance.select_device(render_node)?;
+
         let priority = 1.0;
         let queue = DeviceQueueCreateInfo {
-            queue_family_index: pick.family,
+            queue_family_index: selected.family,
             queue_count: 1,
             p_queue_priorities: &priority,
             ..Default::default()
         };
-        let mut extensions = instance::REQUIRED.map(|s| s.as_ptr()).to_vec();
-        if pick.copy_supported {
-            extensions.extend(instance::COPY_EXTENSIONS.map(|s| s.as_ptr()));
+
+        let mut extensions = instance::REQUIRED.map(|name| name.as_ptr()).to_vec();
+
+        if selected.copy_supported {
+            extensions.extend(instance::COPY_EXTENSIONS.map(|name| name.as_ptr()));
         }
+
         let info = DeviceCreateInfo {
             queue_create_info_count: 1,
             p_queue_create_infos: &queue,
@@ -80,41 +104,51 @@ impl Device {
             pp_enabled_extension_names: extensions.as_ptr(),
             ..Default::default()
         };
+
         let mut device = null_mut();
-        // SAFETY: pick verified family and extensions; all creation inputs live through the call.
+
+        // SAFETY: select_device verified family and extensions. All creation inputs
+        // live through the call.
         unsafe {
             check(
-                (instance.f.create)(pick.physical, &info, null(), &mut device),
+                (instance.functions.create)(selected.physical, &info, null(), &mut device),
                 "vkCreateDevice",
             )?;
         }
-        let f = DeviceFns::load(instance.f.device_proc, device).inspect_err(|_| {
-            // SAFETY: device creation succeeded, no child objects exist.
-            unsafe { (instance.f.destroy_device)(device, null()) }
-        })?;
+
+        let functions =
+            DeviceFns::load(instance.functions.device_proc, device).inspect_err(|_| {
+                // SAFETY: device creation succeeded, no child objects exist.
+                unsafe { (instance.functions.destroy_device)(device, null()) }
+            })?;
+
         let mut result = Self {
             instance,
-            physical: pick.physical,
+            physical: selected.physical,
             device,
-            f,
+            functions,
             queue: null_mut(),
-            family: pick.family,
-            copy_supported: pick.copy_supported,
+            family: selected.family,
+            copy_supported: selected.copy_supported,
             pool: null_mut(),
             buffer: null_mut(),
             slots: Vec::new(),
             submission_failed: false,
-            name: pick.name,
-            driver: pick.driver,
+            name: selected.name,
+            driver: selected.driver,
         };
-        result.init_commands(pick.family)?;
+
+        result.init_commands(selected.family)?;
+
         Ok(result)
     }
 
+    /// Physical device name reported by the driver.
     pub fn name(&self) -> &str {
         &self.name
     }
 
+    /// Driver name reported by the driver.
     pub fn driver(&self) -> &str {
         &self.driver
     }
@@ -124,13 +158,15 @@ impl Drop for Device {
     fn drop(&mut self) {
         // SAFETY: sole owner; drain pending work before releasing children, then device.
         unsafe {
-            (self.f.idle)(self.device);
+            (self.functions.idle)(self.device);
+
             for slot in &self.slots {
-                (self.f.drop_semaphore)(self.device, slot.semaphore, null());
-                (self.f.drop_fence)(self.device, slot.fence, null());
+                (self.functions.drop_semaphore)(self.device, slot.semaphore, null());
+                (self.functions.drop_fence)(self.device, slot.fence, null());
             }
-            (self.f.drop_pool)(self.device, self.pool, null());
-            (self.instance.f.destroy_device)(self.device, null());
+
+            (self.functions.drop_pool)(self.device, self.pool, null());
+            (self.instance.functions.destroy_device)(self.device, null());
         }
     }
 }

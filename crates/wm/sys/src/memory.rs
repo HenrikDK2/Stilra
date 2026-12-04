@@ -1,44 +1,53 @@
+//! Anonymous memory files, read-only client mappings and sealed output buffers.
+
+use crate::syscall::{
+    F_ADD_SEALS, F_GETFL, F_SEAL_FUTURE_WRITE, F_SEAL_GROW, F_SEAL_SEAL, F_SEAL_SHRINK,
+    F_SEAL_WRITE, IoVec, MAP_FAILED, MAP_SHARED, PROT_READ, PROT_WRITE, fcntl, mmap, munmap,
+};
+
 use std::{
     ffi::c_void,
     fs::File,
     io,
-    os::fd::{AsFd, AsRawFd, FromRawFd},
+    os::fd::{AsFd, AsRawFd, FromRawFd, RawFd},
 };
 
 unsafe extern "C" {
-    fn fcntl(fd: i32, cmd: i32, ...) -> i32;
     fn memfd_create(name: *const i8, flags: u32) -> i32;
-    fn mmap(
-        addr: *mut c_void,
-        len: usize,
-        prot: i32,
-        flags: i32,
-        fd: i32,
-        offset: i64,
-    ) -> *mut c_void;
     fn madvise(addr: *mut c_void, len: usize, advice: i32) -> i32;
-    fn munmap(addr: *mut c_void, len: usize) -> i32;
     fn process_vm_writev(
         pid: i32,
         local: *const IoVec,
-        n: usize,
+        local_count: usize,
         remote: *const IoVec,
-        m: usize,
+        remote_count: usize,
         flags: usize,
     ) -> isize;
 }
 
-#[repr(C)]
-#[derive(Copy, Clone, Default)]
-struct IoVec {
-    ptr: *mut c_void,
-    len: usize,
-}
+/// `MFD_CLOEXEC` from `<linux/memfd.h>`.
+const MFD_CLOEXEC: u32 = 0x0001;
 
+/// `MFD_ALLOW_SEALING` from `<linux/memfd.h>`.
+const MFD_ALLOW_SEALING: u32 = 0x0002;
+
+/// Seals that freeze both the size and the contents of a memfd.
+const IMMUTABLE_SEALS: i32 = F_SEAL_SEAL | F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_WRITE;
+
+/// Seals that freeze the size of a memfd.
+const FIXED_SIZE_SEALS: i32 = F_SEAL_SEAL | F_SEAL_SHRINK | F_SEAL_GROW;
+
+/// Most rows handed to the kernel in one `process_vm_writev` call.
+const ROWS_PER_COPY: usize = 32;
+
+/// `MADV_DONTNEED` from `<asm-generic/mman-common.h>`.
+const MADV_DONTNEED: i32 = 4;
+
+/// Create a close-on-exec memfd that accepts seals.
 pub fn anonymous_file() -> io::Result<File> {
     // SAFETY: name is NUL terminated; successful call returns a fresh fd.
     unsafe {
-        let fd = memfd_create(c"wm".as_ptr(), 3);
+        let fd = memfd_create(c"wm".as_ptr(), MFD_CLOEXEC | MFD_ALLOW_SEALING);
 
         if fd < 0 {
             Err(io::Error::last_os_error())
@@ -48,9 +57,14 @@ pub fn anonymous_file() -> io::Result<File> {
     }
 }
 
+/// Freeze the size and contents of a memfd.
 pub fn seal(file: &File) -> io::Result<()> {
+    add_seals(file, IMMUTABLE_SEALS)
+}
+
+fn add_seals(file: &File, seals: i32) -> io::Result<()> {
     // SAFETY: F_ADD_SEALS takes an integer mask; the file descriptor remains live.
-    if unsafe { fcntl(file.as_raw_fd(), 1033, 15i32) } < 0 {
+    if unsafe { fcntl(file.as_raw_fd(), F_ADD_SEALS, seals) } < 0 {
         return Err(io::Error::last_os_error());
     }
 
@@ -62,25 +76,26 @@ pub fn seal(file: &File) -> io::Result<()> {
 /// Peers that receive the descriptor can map it without risking SIGBUS, and
 /// cannot add a write seal that would stop the owner's writes.
 pub fn seal_size(file: &File) -> io::Result<()> {
-    const SIZE_SEALS: i32 = 0x01 | 0x02 | 0x04; // F_SEAL_SEAL | F_SEAL_SHRINK | F_SEAL_GROW
-
-    // SAFETY: F_ADD_SEALS takes an integer mask; the file descriptor remains live.
-    if unsafe { fcntl(file.as_raw_fd(), 1033, SIZE_SEALS) } < 0 {
-        return Err(io::Error::last_os_error());
-    }
-
-    Ok(())
+    add_seals(file, FIXED_SIZE_SEALS)
 }
+
+/// `F_GET_SEALS` from `<linux/fcntl.h>`.
+const F_GET_SEALS: i32 = 1034;
+
+/// `O_ACCMODE` from `<asm-generic/fcntl.h>`: mask of the access mode bits.
+const O_ACCMODE: i32 = 3;
+
+/// `O_RDWR` from `<asm-generic/fcntl.h>`.
+const O_RDWR: i32 = 2;
+
+/// Seals that keep a pool from shrinking under a peer's mapping.
+const STABLE_SIZE_SEALS: i32 = F_SEAL_SEAL | F_SEAL_SHRINK;
+
+/// Seals that would stop the owner from writing the pool.
+const WRITE_SEALS: i32 = F_SEAL_WRITE | F_SEAL_FUTURE_WRITE;
 
 /// A host may map a wl_shm pool read-write long after the fd was sent.
 pub fn shareable_pool(file: &File, end: usize) -> bool {
-    const F_GETFL: i32 = 3;
-    const F_GET_SEALS: i32 = 1034;
-    const O_ACCMODE: i32 = 3;
-    const O_RDWR: i32 = 2;
-    const STABLE_SIZE: i32 = 0x01 | 0x02; // F_SEAL_SEAL | F_SEAL_SHRINK
-    const WRITE_SEALS: i32 = 0x08 | 0x10; // F_SEAL_WRITE | F_SEAL_FUTURE_WRITE
-
     // SAFETY: both queries take a live descriptor and no pointer arguments.
     let (flags, seals) = unsafe {
         (
@@ -92,45 +107,42 @@ pub fn shareable_pool(file: &File, end: usize) -> bool {
     flags >= 0
         && flags & O_ACCMODE == O_RDWR
         && seals >= 0
-        && seals & STABLE_SIZE == STABLE_SIZE
+        && seals & STABLE_SIZE_SEALS == STABLE_SIZE_SEALS
         && seals & WRITE_SEALS == 0
         && file.metadata().is_ok_and(|m| m.len() >= end as u64)
 }
 
 /// A read-only mapping. Never expose references into client-writable memory.
+///
+/// Another process may write or truncate the file behind the mapping, so the
+/// bytes are only accessed through raw pointers or the kernel.
 pub struct Mapping {
+    /// Start address of the mapping.
     base: usize,
+    /// Mapped length in bytes.
     len: usize,
 }
 
 impl Mapping {
     pub fn new(fd: impl AsFd, len: usize) -> io::Result<Self> {
-        // SAFETY: kernel chooses address, verifies fd and length. No Rust references are formed.
-        let ptr = unsafe { mmap(std::ptr::null_mut(), len, 1, 1, fd.as_fd().as_raw_fd(), 0) };
-
-        if ptr as isize == -1 {
-            return Err(io::Error::last_os_error());
-        }
-
-        Ok(Self {
-            base: ptr as usize,
-            len,
-        })
+        map_shared(fd.as_fd().as_raw_fd(), len, PROT_READ)
     }
 
     /// Drop local page-table entries after importing a complete client image.
     /// The shared file retains its contents for subsequent commits and other readers.
     pub fn discard_resident_pages(&self) {
-        const MADV_DONTNEED: i32 = 4;
-
         // SAFETY: this live mapping owns the page-aligned address and length.
         unsafe { madvise(self.base as *mut c_void, self.len, MADV_DONTNEED) };
     }
 
-    /// Kernel-mediated copy also handles pools truncated by another process without SIGBUS.
+    /// Copy `rows` rows of `width` bytes from `offset` in the mapping into `dst`.
+    ///
+    /// Returns false when either rectangle does not fit or the kernel copies
+    /// fewer bytes. The kernel-mediated copy also handles pools truncated by
+    /// another process without SIGBUS.
     #[expect(
         clippy::too_many_arguments,
-        reason = "quality backlog: group related parameters"
+        reason = "public API shared with the compositor's shm and dma-buf import paths"
     )]
     pub fn copy_rows(
         &self,
@@ -145,13 +157,15 @@ impl Mapping {
             return true;
         }
 
-        let span = |stride: usize| (rows - 1).checked_mul(stride)?.checked_add(width);
+        let source_end =
+            rectangle_span(rows, src_stride, width).and_then(|span| offset.checked_add(span));
+        if source_end.is_none_or(|end| end > self.len) {
+            return false;
+        }
 
-        if span(src_stride)
-            .and_then(|n| offset.checked_add(n))
-            .is_none_or(|n| n > self.len)
-            || span(dst_stride).is_none_or(|n| n > dst.len())
-        {
+        let target_span = rectangle_span(rows, dst_stride, width);
+
+        if target_span.is_none_or(|span| span > dst.len()) {
             return false;
         }
 
@@ -162,7 +176,8 @@ impl Mapping {
         } else {
             (width, rows)
         };
-        let mut target = [IoVec::default(); 32];
+
+        let mut target = [IoVec::default(); ROWS_PER_COPY];
         let mut source = target;
         let pid = std::process::id() as i32;
 
@@ -170,15 +185,13 @@ impl Mapping {
             let count = target.len().min(rows - first);
 
             for j in 0..count {
+                let row = first + j;
                 target[j] = IoVec {
-                    ptr: dst
-                        .as_mut_ptr()
-                        .wrapping_add((first + j) * dst_stride)
-                        .cast(),
+                    ptr: dst.as_mut_ptr().wrapping_add(row * dst_stride).cast(),
                     len: width,
                 };
                 source[j] = IoVec {
-                    ptr: (self.base + offset + (first + j) * src_stride) as *mut _,
+                    ptr: (self.base + offset + row * src_stride) as *mut _,
                     len: width,
                 };
             }
@@ -198,6 +211,26 @@ impl Mapping {
     }
 }
 
+/// Bytes from the first byte of the first row to the last byte of the last row.
+fn rectangle_span(rows: usize, stride: usize, width: usize) -> Option<usize> {
+    (rows - 1).checked_mul(stride)?.checked_add(width)
+}
+
+/// Map `len` bytes of `fd` shared at a kernel-chosen address.
+fn map_shared(fd: RawFd, len: usize, protection: i32) -> io::Result<Mapping> {
+    // SAFETY: kernel chooses address, verifies fd and length. No Rust references are formed.
+    let ptr = unsafe { mmap(std::ptr::null_mut(), len, protection, MAP_SHARED, fd, 0) };
+
+    if ptr.addr() == MAP_FAILED {
+        return Err(io::Error::last_os_error());
+    }
+
+    Ok(Mapping {
+        base: ptr as usize,
+        len,
+    })
+}
+
 impl Drop for Mapping {
     fn drop(&mut self) {
         // SAFETY: this object uniquely owns this entire mmap range.
@@ -208,40 +241,36 @@ impl Drop for Mapping {
 }
 
 /// Size-sealed output mapping. Only write operations are exposed.
+///
+/// The sealed size keeps every checked offset inside the mapping even when a
+/// peer holds the file.
 pub struct OutputMemory(Mapping);
+
 impl OutputMemory {
+    /// Create a buffer peers can map read-only: future writes are sealed too.
     pub fn new(len: usize) -> io::Result<(Self, File)> {
-        Self::create(len, 0x17)
+        Self::create(len, FIXED_SIZE_SEALS | F_SEAL_FUTURE_WRITE)
     }
 
     /// libwayland-server maps wl_shm pools read-write, even for XRGB backgrounds.
     pub fn wayland_pool(len: usize) -> io::Result<(Self, File)> {
-        Self::create(len, 0x07)
+        Self::create(len, FIXED_SIZE_SEALS)
     }
 
     fn create(len: usize, seals: i32) -> io::Result<(Self, File)> {
         let file = anonymous_file()?;
         file.set_len(len as u64)?;
-        // SAFETY: fresh memfd, positive length checked by mmap, kernel-selected address.
-        let ptr = unsafe { mmap(std::ptr::null_mut(), len, 3, 1, file.as_raw_fd(), 0) };
 
-        if ptr as isize == -1 {
-            return Err(io::Error::last_os_error());
-        }
+        // Map before sealing: F_SEAL_FUTURE_WRITE refuses new writable mappings.
+        let mapping = Self(map_shared(file.as_raw_fd(), len, PROT_READ | PROT_WRITE)?);
 
-        let mapping = Self(Mapping {
-            base: ptr as usize,
-            len,
-        });
-
-        // SAFETY: valid descriptor; SHRINK and GROW seal the extent before publication.
-        if unsafe { fcntl(file.as_raw_fd(), 1033, seals) } < 0 {
-            return Err(io::Error::last_os_error());
-        }
+        // SHRINK and GROW seal the extent before publication.
+        add_seals(&file, seals)?;
 
         Ok((mapping, file))
     }
 
+    /// Store `pixels` starting at pixel index `offset`. Panics when out of range.
     pub fn copy_pixels(&mut self, offset: usize, pixels: &[u32]) {
         assert!(
             offset
@@ -260,6 +289,7 @@ impl OutputMemory {
         };
     }
 
+    /// Store `bytes` starting at byte `offset`.
     pub fn copy(&mut self, offset: usize, bytes: &[u8]) -> io::Result<()> {
         if offset
             .checked_add(bytes.len())
@@ -281,13 +311,12 @@ impl OutputMemory {
     }
 }
 
+mod blend;
+mod fade;
 mod opaque;
 mod pixels;
-pub use pixels::PixelMemory;
 mod scatter;
-pub use opaque::copy_opaque;
 
-mod blend;
 pub use blend::blend_argb;
-
-mod fade;
+pub use opaque::copy_opaque;
+pub use pixels::PixelMemory;

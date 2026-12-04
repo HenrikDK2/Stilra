@@ -1,55 +1,138 @@
 use super::ffi::*;
 use super::loader::Library;
-use super::{DevT, check};
+use super::{DevT, SEMAPHORE_HANDLE_SYNC_FD, check};
 use std::ffi::CStr;
 use std::io::{Error, Result};
 use std::ptr::{from_mut, null, null_mut};
 
+/// Device extensions every selected device must expose and `Device::open` enables.
 pub(super) const REQUIRED: [&CStr; 4] = [
     c"VK_KHR_external_memory_fd",
     c"VK_EXT_external_memory_dma_buf",
     c"VK_EXT_image_drm_format_modifier",
     c"VK_KHR_external_semaphore_fd",
 ];
+
+/// Extra device extensions needed by the external host copier, enabled when all exist.
 pub(super) const COPY_EXTENSIONS: [&CStr; 2] = [
     c"VK_EXT_queue_family_foreign",
     c"VK_EXT_external_memory_host",
 ];
-const API_1_2: u32 = (1 << 22) | (2 << 12);
+
+/// Extension needed to match a device against a render node `dev_t`.
+const DRM_PROPERTIES_EXTENSION: &CStr = c"VK_EXT_physical_device_drm";
+
+/// `VK_API_VERSION_1_2`: variant 0, major 1, minor 2, patch 0.
+const VK_API_VERSION_1_2: u32 = (1 << 22) | (2 << 12);
+
+/// `VK_INCOMPLETE`: the output array was too small for all items.
+const VK_INCOMPLETE: i32 = 5;
+
+/// `VK_DRIVER_ID_MESA_LLVMPIPE`: the lavapipe CPU driver.
+const VK_DRIVER_ID_MESA_LLVMPIPE: u32 = 13;
+
+/// `VK_EXTERNAL_SEMAPHORE_FEATURE_EXPORTABLE_BIT`.
+const SEMAPHORE_FEATURE_EXPORTABLE: u32 = 0x1;
+
+/// `VK_EXTERNAL_SEMAPHORE_FEATURE_IMPORTABLE_BIT`.
+const SEMAPHORE_FEATURE_IMPORTABLE: u32 = 0x2;
+
+/// `VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT`.
+const QUEUE_GRAPHICS_AND_COMPUTE: u32 = 0x1 | 0x2;
+
+/// Loaded Vulkan library and instance. Owns the loader until the instance is destroyed.
 pub(super) struct Instance {
     _lib: Library,
     handle: Handle,
-    pub f: InstanceFns,
+    /// Instance-level function table, also used by other `vk` modules.
+    pub functions: InstanceFns,
 }
 
-pub(super) struct Pick {
+/// Physical device and queue family chosen by `Instance::select_device`.
+pub(super) struct SelectedDevice {
+    /// Device semaphores can be imported again and all `COPY_EXTENSIONS` exist.
     pub copy_supported: bool,
     pub physical: Handle,
+    /// First queue family with both graphics and compute support.
     pub family: u32,
     pub name: String,
     pub driver: String,
 }
 
+/// Properties read while matching a candidate device.
+struct CandidateProperties {
+    driver_id: u32,
+    /// Filled only when a nonzero render node was requested.
+    drm: PhysicalDeviceDrmPropertiesEXT,
+    name: String,
+    driver: String,
+}
+
+/// Device extension list returned by `vkEnumerateDeviceExtensionProperties`.
+struct DeviceExtensions(Vec<ExtensionProperties>);
+
+impl DeviceExtensions {
+    fn supports(&self, name: &CStr) -> bool {
+        self.0
+            .iter()
+            .any(|extension| CStr::from_bytes_until_nul(&extension.extension_name) == Ok(name))
+    }
+
+    fn supports_all(&self, names: &[&CStr]) -> bool {
+        names.iter().all(|name| self.supports(name))
+    }
+}
+
+/// Runs a Vulkan two-call enumeration: count query, then fill, retrying on `VK_INCOMPLETE`.
 fn list<T: Default + Clone>(mut get: impl FnMut(*mut u32, *mut T) -> i32) -> Result<Vec<T>> {
     loop {
         let mut count = 0;
         check(get(&mut count, null_mut()), "Vulkan enumeration count")?;
         let mut items = vec![T::default(); count as usize];
+
         if count == 0 {
             return Ok(items);
         }
+
         let result = get(&mut count, items.as_mut_ptr());
-        if result == 5 {
+
+        if result == VK_INCOMPLETE {
             continue;
-        } // VK_INCOMPLETE
+        }
+
         check(result, "Vulkan enumeration")?;
         items.truncate(count as usize);
         return Ok(items);
     }
 }
 
+/// Converts a nul-padded fixed-size C string field to an owned string.
 fn string(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes.split(|b| *b == 0).next().unwrap_or_default()).into_owned()
+    let until_nul = bytes.split(|byte| *byte == 0).next().unwrap_or_default();
+    String::from_utf8_lossy(until_nul).into_owned()
+}
+
+/// Major number of a Linux `dev_t`, as glibc `gnu_dev_major`.
+fn dev_major(device: DevT) -> u64 {
+    ((device >> 8) & 0xfff) | ((device >> 32) & 0xfffff000)
+}
+
+/// Minor number of a Linux `dev_t`, as glibc `gnu_dev_minor`.
+fn dev_minor(device: DevT) -> u64 {
+    (device & 255) | ((device >> 12) & 0xffffff00)
+}
+
+/// Checks the identity requested by `render_node`: lavapipe for zero, else that render node.
+fn matches_render_node(properties: &CandidateProperties, render_node: DevT) -> bool {
+    if render_node == 0 {
+        return properties.driver_id == VK_DRIVER_ID_MESA_LLVMPIPE;
+    }
+
+    let drm = &properties.drm;
+
+    drm.has_render != 0
+        && drm.render_major == dev_major(render_node) as i64
+        && drm.render_minor == dev_minor(render_node) as i64
 }
 
 impl Instance {
@@ -57,14 +140,17 @@ impl Instance {
         let (lib, get) = Library::open()?;
         let global = Global::load(get, null_mut())?;
         let app = ApplicationInfo {
-            api_version: API_1_2,
+            api_version: VK_API_VERSION_1_2,
             ..Default::default()
         };
+
         let info = InstanceCreateInfo {
             p_application_info: &app,
             ..Default::default()
         };
+
         let mut handle = null_mut();
+
         // SAFETY: Vulkan 1.2, valid creation chain, no layers or WSI, default allocator.
         unsafe {
             check(
@@ -72,111 +158,169 @@ impl Instance {
                 "vkCreateInstance",
             )?;
         }
+
         let destructor = InstanceDestroy::load(get, handle)?;
-        let f = InstanceFns::load(get, handle).inspect_err(|_| {
+        let functions = InstanceFns::load(get, handle).inspect_err(|_| {
             // SAFETY: live instance with no logical devices.
             unsafe { (destructor.destroy)(handle, null()) }
         })?;
+
         Ok(Self {
             _lib: lib,
             handle,
-            f,
+            functions,
         })
     }
 
-    pub fn pick(&self, node: DevT) -> Result<Pick> {
+    /// Picks the first physical device, in enumeration order, that:
+    /// - exposes all `REQUIRED` extensions and Vulkan 1.2;
+    /// - is lavapipe when `render_node` is zero, else reports that DRM render node.
+    ///
+    /// The matching device must then export SYNC_FD semaphores and have a graphics and
+    /// compute queue family; otherwise selection fails instead of trying later devices.
+    pub fn select_device(&self, render_node: DevT) -> Result<SelectedDevice> {
         // SAFETY: list supplies either null or space for count handles.
-        let devices = list(|n, p| unsafe { (self.f.enumerate)(self.handle, n, p) })?;
+        let devices = list(|count, handles| unsafe {
+            (self.functions.enumerate)(self.handle, count, handles)
+        })?;
+
         for physical in devices {
-            // SAFETY: physical belongs to instance; list sizes both calls, null layer selects driver.
-            let extensions = list(|n, p| unsafe { (self.f.extensions)(physical, null(), n, p) })?;
-            let supports = |name: &CStr| {
-                extensions
-                    .iter()
-                    .any(|e| CStr::from_bytes_until_nul(&e.extension_name) == Ok(name))
-            };
-            if !REQUIRED.iter().all(|e| supports(e)) {
+            let extensions = self.device_extensions(physical)?;
+
+            if !extensions.supports_all(&REQUIRED) {
                 continue;
             }
-            let mut drm = PhysicalDeviceDrmPropertiesEXT::default();
-            let mut driver = PhysicalDeviceDriverProperties::default();
-            let mut props = PhysicalDeviceProperties2::default();
-            // SAFETY: first query has no extension chain; physical belongs to instance.
-            unsafe {
-                (self.f.properties)(physical, &mut props);
-            }
-            if props.properties.api_version < API_1_2 {
+
+            let Some(properties) = self.candidate_properties(physical, &extensions, render_node)
+            else {
+                continue;
+            };
+
+            if !matches_render_node(&properties, render_node) {
                 continue;
             }
-            if node != 0 {
-                if !supports(c"VK_EXT_physical_device_drm") {
-                    continue;
-                }
-                driver.p_next = from_mut(&mut drm).cast();
-            }
-            props.p_next = from_mut(&mut driver).cast();
-            // SAFETY: Vulkan 1.2 driver properties and supported DRM query have live writable storage.
-            unsafe {
-                (self.f.properties)(physical, &mut props);
-            }
-            if node == 0 {
-                if driver.driver_id != 13 {
-                    continue;
-                } // VK_DRIVER_ID_MESA_LLVMPIPE
-            } else {
-                let major = ((node >> 8) & 0xfff) | ((node >> 32) & 0xfffff000);
-                let minor = (node & 255) | ((node >> 12) & 0xffffff00);
-                if drm.has_render == 0
-                    || drm.render_major != major as i64
-                    || drm.render_minor != minor as i64
-                {
-                    continue;
-                }
-            }
-            let sem = PhysicalDeviceExternalSemaphoreInfo {
-                handle_type: 16,
-                ..Default::default()
-            };
-            let mut caps = ExternalSemaphoreProperties::default();
-            // SAFETY: initialized input/output for core 1.1 external semaphore query.
-            unsafe {
-                (self.f.external_sem)(physical, &sem, &mut caps);
-            }
-            if caps.external_semaphore_features & 1 == 0 {
+
+            let semaphore_features = self.sync_fd_semaphore_features(physical);
+
+            if semaphore_features & SEMAPHORE_FEATURE_EXPORTABLE == 0 {
                 return Err(Error::other("SYNC_FD semaphore export unsupported"));
             }
-            let mut count = 0;
-            // SAFETY: count-only query followed by correctly sized queue family array.
-            let families = unsafe {
-                (self.f.families)(physical, &mut count, null_mut());
-                let mut families = vec![QueueFamilyProperties::default(); count as usize];
-                (self.f.families)(physical, &mut count, families.as_mut_ptr());
-                families.truncate(count as usize);
-                families
-            };
-            let family = families
-                .iter()
-                .position(|f| f.queue_count != 0 && f.queue_flags & 3 == 3)
-                .ok_or_else(|| Error::other("no graphics + compute queue"))?
-                as u32;
-            return Ok(Pick {
-                copy_supported: caps.external_semaphore_features & 2 != 0
-                    && COPY_EXTENSIONS.iter().all(|e| supports(e)),
+
+            let family = self.graphics_compute_family(physical)?;
+            return Ok(SelectedDevice {
+                copy_supported: semaphore_features & SEMAPHORE_FEATURE_IMPORTABLE != 0
+                    && extensions.supports_all(&COPY_EXTENSIONS),
                 physical,
                 family,
-                name: string(&props.properties.device_name),
-                driver: string(&driver.driver_name),
+                name: properties.name,
+                driver: properties.driver,
             });
         }
+
         Err(Error::other(format!(
-            "no matching Vulkan 1.2 device with dma-buf and external semaphore fd support for dev_t {node}"
+            "no matching Vulkan 1.2 device with dma-buf and external semaphore fd support \
+             for dev_t {render_node}"
         )))
+    }
+
+    fn device_extensions(&self, physical: Handle) -> Result<DeviceExtensions> {
+        // SAFETY: physical belongs to instance; list sizes both calls; null layer
+        // selects the driver's own extensions.
+        let extensions = list(|count, properties| unsafe {
+            (self.functions.extensions)(physical, null(), count, properties)
+        })?;
+        Ok(DeviceExtensions(extensions))
+    }
+
+    /// Reads core, driver and, for a nonzero `render_node`, DRM properties.
+    /// Returns `None` for devices older than Vulkan 1.2 or without the DRM query.
+    fn candidate_properties(
+        &self,
+        physical: Handle,
+        extensions: &DeviceExtensions,
+        render_node: DevT,
+    ) -> Option<CandidateProperties> {
+        let mut drm = PhysicalDeviceDrmPropertiesEXT::default();
+        let mut driver = PhysicalDeviceDriverProperties::default();
+        let mut props = PhysicalDeviceProperties2::default();
+
+        // SAFETY: first query has no extension chain; physical belongs to instance.
+        unsafe {
+            (self.functions.properties)(physical, &mut props);
+        }
+
+        if props.properties.api_version < VK_API_VERSION_1_2 {
+            return None;
+        }
+
+        if render_node != 0 {
+            if !extensions.supports(DRM_PROPERTIES_EXTENSION) {
+                return None;
+            }
+
+            driver.p_next = from_mut(&mut drm).cast();
+        }
+
+        props.p_next = from_mut(&mut driver).cast();
+
+        // SAFETY: Vulkan 1.2 guarantees driver properties; the DRM struct is chained only
+        // when its extension exists. Every chained struct lives on this stack frame.
+        unsafe {
+            (self.functions.properties)(physical, &mut props);
+        }
+
+        Some(CandidateProperties {
+            driver_id: driver.driver_id,
+            drm,
+            name: string(&props.properties.device_name),
+            driver: string(&driver.driver_name),
+        })
+    }
+
+    /// `VkExternalSemaphoreFeatureFlags` for SYNC_FD semaphore handles.
+    fn sync_fd_semaphore_features(&self, physical: Handle) -> u32 {
+        let info = PhysicalDeviceExternalSemaphoreInfo {
+            handle_type: SEMAPHORE_HANDLE_SYNC_FD,
+            ..Default::default()
+        };
+
+        let mut capabilities = ExternalSemaphoreProperties::default();
+
+        // SAFETY: initialized input/output for core 1.1 external semaphore query.
+        unsafe {
+            (self.functions.external_sem)(physical, &info, &mut capabilities);
+        }
+
+        capabilities.external_semaphore_features
+    }
+
+    /// Index of the first queue family with queues and both graphics and compute.
+    fn graphics_compute_family(&self, physical: Handle) -> Result<u32> {
+        let mut count = 0;
+        // SAFETY: count-only query followed by correctly sized queue family array.
+        let families = unsafe {
+            (self.functions.families)(physical, &mut count, null_mut());
+            let mut families = vec![QueueFamilyProperties::default(); count as usize];
+            (self.functions.families)(physical, &mut count, families.as_mut_ptr());
+            families.truncate(count as usize);
+            families
+        };
+
+        let index = families
+            .iter()
+            .position(|family| {
+                family.queue_count != 0
+                    && family.queue_flags & QUEUE_GRAPHICS_AND_COMPUTE == QUEUE_GRAPHICS_AND_COMPUTE
+            })
+            .ok_or_else(|| Error::other("no graphics + compute queue"))?;
+
+        Ok(index as u32)
     }
 }
 
 impl Drop for Instance {
     fn drop(&mut self) {
         // SAFETY: all logical devices are destroyed before Instance drops.
-        unsafe { (self.f.destroy)(self.handle, null()) }
+        unsafe { (self.functions.destroy)(self.handle, null()) }
     }
 }

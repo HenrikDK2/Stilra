@@ -1,0 +1,85 @@
+//! One-shot monotonic timerfd.
+use std::{
+    fs::File,
+    io::{self, Read},
+    os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd},
+};
+
+use super::O_CLOEXEC;
+use crate::{
+    syscall::{O_NONBLOCK, check},
+    time::{CLOCK_MONOTONIC, NANOSECONDS_PER_SECOND, Timespec},
+};
+
+// linux/timerfd.h creation and settime flags.
+const TFD_NONBLOCK: i32 = O_NONBLOCK;
+const TFD_CLOEXEC: i32 = O_CLOEXEC;
+const TFD_RELATIVE: i32 = 0;
+const TFD_TIMER_ABSTIME: i32 = 1;
+
+/// Size of the expiration counter a timerfd read returns.
+const EXPIRATION_COUNT_SIZE: usize = 8;
+
+/// `struct itimerspec`. A zero `interval` makes the timer one-shot.
+#[repr(C)]
+#[derive(Default)]
+struct TimerSpec {
+    interval: Timespec,
+    value: Timespec,
+}
+
+unsafe extern "C" {
+    fn timerfd_create(clock: i32, flags: i32) -> i32;
+    fn timerfd_settime(fd: i32, flags: i32, new: *const TimerSpec, old: *mut TimerSpec) -> i32;
+}
+
+/// A one-shot CLOCK_MONOTONIC timer; zero disarms it.
+pub struct Timer(File);
+
+impl Timer {
+    pub fn new() -> io::Result<Self> {
+        // SAFETY: timerfd_create takes no pointers.
+        let fd = check(unsafe { timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK | TFD_CLOEXEC) })?;
+
+        // SAFETY: a successful timerfd_create returns a fresh descriptor
+        // nothing else owns.
+        Ok(Self(unsafe { File::from_raw_fd(fd) }))
+    }
+
+    /// Expire `ns` nanoseconds from now.
+    pub fn set(&self, ns: u64) -> io::Result<()> {
+        self.set_time(ns, TFD_RELATIVE)
+    }
+
+    /// Expire at the CLOCK_MONOTONIC deadline `ns`.
+    pub fn set_at(&self, ns: u64) -> io::Result<()> {
+        self.set_time(ns, TFD_TIMER_ABSTIME)
+    }
+
+    fn set_time(&self, ns: u64, flags: i32) -> io::Result<()> {
+        let spec = TimerSpec {
+            interval: Timespec::default(),
+            value: Timespec {
+                seconds: (ns / NANOSECONDS_PER_SECOND) as i64,
+                nanoseconds: (ns % NANOSECONDS_PER_SECOND) as i64,
+            },
+        };
+
+        // SAFETY: the timer descriptor is live, `spec` is an initialized
+        // itimerspec the kernel only reads, and no old value is requested.
+        check(unsafe { timerfd_settime(self.0.as_raw_fd(), flags, &spec, std::ptr::null_mut()) })?;
+
+        Ok(())
+    }
+
+    /// Drain the expiration count so the descriptor stops being readable.
+    pub fn consume(&mut self) -> io::Result<()> {
+        self.0.read_exact(&mut [0; EXPIRATION_COUNT_SIZE])
+    }
+}
+
+impl AsFd for Timer {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.0.as_fd()
+    }
+}

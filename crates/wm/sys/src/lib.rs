@@ -27,5 +27,6 @@ pub mod pool;
 #[path = "../shaders/mod.rs"]
 pub mod shaders;
 pub mod shared_mapping;
+mod syscall;
 pub mod time;
 pub mod vk;

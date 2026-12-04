@@ -12,13 +12,58 @@ use std::{
     },
 };
 
+use crate::syscall::{check, io_none, ioctl};
+
+// linux/vt.h console requests.
+const VT_GETMODE: usize = 0x5601;
+const VT_SETMODE: usize = 0x5602;
+const VT_GETSTATE: usize = 0x5603;
+const VT_RELDISP: usize = 0x5605;
+const VT_ACTIVATE: usize = 0x5606;
+
+// linux/kd.h console requests.
+const KDSETMODE: usize = 0x4b3a;
+const KDGETMODE: usize = 0x4b3b;
+const KDGKBMODE: usize = 0x4b44;
+const KDSKBMODE: usize = 0x4b45;
+
+/// `DRM_IOCTL_DROP_MASTER = _IO('d', 0x1f)` from drm/drm.h.
+const DRM_IOCTL_DROP_MASTER: usize = io_none(b'd', 0x1f);
+const _: () = assert!(DRM_IOCTL_DROP_MASTER == 0x641f);
+
+// linux/vt.h `vt_mode.mode` values.
+const VT_AUTO: u8 = 0;
+const VT_PROCESS: u8 = 1;
+
+/// `VT_RELDISP` argument that allows a pending release.
+const VT_RELEASE_ALLOWED: i32 = 1;
+/// `VT_ACKACQ`: `VT_RELDISP` argument that acknowledges an acquire.
+const VT_ACKACQ: i32 = 2;
+
+// linux/kd.h display and keyboard modes.
+const KD_TEXT: i32 = 0;
+const KD_GRAPHICS: i32 = 1;
+const K_OFF: i32 = 4;
+
+// asm-generic/signal.h signals the kernel sends for VT release and acquire.
+const SIGUSR1: i16 = 10;
+const SIGUSR2: i16 = 12;
+
+/// `makedev(TTY_MAJOR, 0)`: device number of virtual console 0. Console
+/// `n` has device number `TTY_DEVICE_BASE + n`.
+const TTY_DEVICE_BASE: u64 = 0x400;
+/// Device numbers of `/dev/tty1` through `/dev/tty63` (`MAX_NR_CONSOLES`).
+const VIRTUAL_CONSOLES: std::ops::RangeInclusive<u64> = 0x401..=0x43f;
+
+const STDIN: &str = "/proc/self/fd/0";
+
 unsafe extern "C" {
-    fn ioctl(fd: i32, request: usize, ...) -> i32;
     fn tcgetpgrp(fd: i32) -> i32;
     fn getpid() -> i32;
     fn getpgrp() -> i32;
 }
 
+/// linux/vt.h `struct vt_mode`.
 #[repr(C)]
 #[derive(Default, Copy, Clone)]
 struct Mode {
@@ -29,24 +74,44 @@ struct Mode {
     free: i16,
 }
 
-fn check(n: i32) -> io::Result<()> {
-    if n < 0 {
-        Err(io::Error::last_os_error())
-    } else {
-        Ok(())
-    }
+/// linux/vt.h `struct vt_stat`.
+#[repr(C)]
+#[derive(Default, Copy, Clone)]
+struct VtState {
+    /// Number of the console currently shown.
+    active: u16,
+    signal: u16,
+    state: u16,
 }
 
-fn get<T: Default>(file: &File, req: usize) -> io::Result<T> {
+/// Run console read request `request`, which fills one `T`.
+fn read_value<T: Default>(file: &File, request: usize) -> io::Result<T> {
     let mut value = T::default();
-    // SAFETY: private callers pair each read ioctl with writable storage of its UAPI type.
-    check(unsafe { ioctl(file.as_raw_fd(), req, &mut value) })?;
+
+    // SAFETY: private callers pair each read request with writable storage
+    // of the UAPI type the kernel fills.
+    check(unsafe { ioctl(file.as_raw_fd(), request, &mut value) })?;
+
     Ok(value)
 }
 
+/// Whether the calling process group owns the terminal of `file`.
+fn in_foreground_group(file: &File) -> bool {
+    // SAFETY: tcgetpgrp takes a live descriptor and getpgrp no arguments.
+    unsafe { tcgetpgrp(file.as_raw_fd()) == getpgrp() }
+}
+
+/// Console state saved on entry and restored on exit, panic, fault or
+/// termination signal.
+///
+/// Lives in a process-wide `OnceLock`, so `restore` only touches immutable
+/// data and is callable from signal handlers.
 struct Saved {
+    /// The text console the compositor took over.
     file: File,
+    /// DRM card whose master is dropped on restore.
     card: crate::drm::Card,
+    /// Process that saved the state. Forked children must not restore.
     pid: i32,
     mode: Mode,
     keyboard: i32,
@@ -54,32 +119,44 @@ struct Saved {
 }
 
 impl Saved {
-    fn scalar(&self, req: usize, v: i32) -> io::Result<()> {
-        // SAFETY: these console ioctls take a scalar argument.
-        check(unsafe { ioctl(self.file.as_raw_fd(), req, v) })
+    /// Run a console request that takes an integer argument by value.
+    fn set_scalar(&self, request: usize, value: i32) -> io::Result<()> {
+        // SAFETY: callers pass console requests that take a scalar argument.
+        check(unsafe { ioctl(self.file.as_raw_fd(), request, value) }).map(drop)
     }
 
-    fn mode(&self, m: &Mode) -> io::Result<()> {
-        // SAFETY: VT_SETMODE copies sizeof(struct vt_mode) from the supplied storage.
-        check(unsafe { ioctl(self.file.as_raw_fd(), 0x5602, m) })
+    fn set_mode(&self, mode: &Mode) -> io::Result<()> {
+        // SAFETY: VT_SETMODE copies one struct vt_mode from the live `mode`.
+        check(unsafe { ioctl(self.file.as_raw_fd(), VT_SETMODE, mode) }).map(drop)
     }
 
+    /// Restore keyboard, display and VT modes and drop DRM master.
+    /// Async-signal-safe: no allocation, locks or logging, errors ignored.
     fn restore(&self) {
-        // SAFETY: immutable process-lifetime fds and VT mode. No allocation, locks or logging.
+        let console = self.file.as_raw_fd();
+
+        // SAFETY: getpid takes no arguments. The descriptors and saved mode
+        // live for the rest of the process. KDSKBMODE and KDSETMODE take
+        // scalars, VT_SETMODE reads one vt_mode and DROP_MASTER ignores its
+        // argument.
         unsafe {
             if getpid() != self.pid {
                 return;
             }
-            ioctl(self.file.as_raw_fd(), 0x4b45, self.keyboard);
-            ioctl(self.file.as_raw_fd(), 0x4b3a, self.display);
-            ioctl(self.file.as_raw_fd(), 0x5602, &self.mode);
-            ioctl(self.card.as_fd().as_raw_fd(), 0x641f, 0);
+
+            ioctl(console, KDSKBMODE, self.keyboard);
+            ioctl(console, KDSETMODE, self.display);
+            ioctl(console, VT_SETMODE, &self.mode);
+            ioctl(self.card.as_fd().as_raw_fd(), DRM_IOCTL_DROP_MASTER, 0);
         }
     }
 }
 
 static SAVED: OnceLock<Saved> = OnceLock::new();
+
+/// Set once the console has been modified and must be restored.
 static ARMED: AtomicBool = AtomicBool::new(false);
+
 pub(crate) fn emergency_restore() {
     if ARMED.load(Ordering::Acquire)
         && let Some(saved) = SAVED.get()
@@ -88,28 +165,28 @@ pub(crate) fn emergency_restore() {
     }
 }
 
+/// The text console in graphics mode with process-controlled VT switching.
+/// Dropping it restores the saved console state.
 pub struct Console(&'static Saved);
+
 impl Console {
-    #[expect(
-        clippy::undocumented_unsafe_blocks,
-        reason = "quality backlog: document terminal query invariants"
-    )]
+    /// Open stdin and require it to be the active text VT, owned by our
+    /// process group.
     fn foreground() -> io::Result<File> {
-        let file = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .open("/proc/self/fd/0")?;
-        let dev = file.metadata()?.rdev();
-        let state: [u16; 3] = get(&file, 0x5603)?;
-        // SAFETY: foreground group queries take a live descriptor or no arguments.
-        if !(0x401..=0x43f).contains(&dev)
-            || dev - 0x400 != u64::from(state[0])
-            || unsafe { tcgetpgrp(file.as_raw_fd()) != getpgrp() }
+        let file = OpenOptions::new().read(true).write(true).open(STDIN)?;
+        let device = file.metadata()?.rdev();
+        let state: VtState = read_value(&file, VT_GETSTATE)?;
+
+        // Short-circuit order keeps tcgetpgrp for real consoles only.
+        if !VIRTUAL_CONSOLES.contains(&device)
+            || device - TTY_DEVICE_BASE != u64::from(state.active)
+            || !in_foreground_group(&file)
         {
             return Err(io::Error::other(
                 "start wm in the foreground on an active text VT",
             ));
         }
+
         Ok(file)
     }
 
@@ -117,24 +194,29 @@ impl Console {
         Self::foreground().map(drop)
     }
 
+    /// Take over the console: save its state, install restore hooks, then
+    /// switch to process-controlled VT, keyboard off and graphics mode.
     pub fn enter(card: &crate::drm::Card) -> io::Result<Self> {
         let file = Self::foreground()?;
         let saved = Saved {
             card: card.clone(),
             // SAFETY: getpid takes no arguments.
             pid: unsafe { getpid() },
-            mode: get(&file, 0x5601)?,
-            keyboard: get(&file, 0x4b44)?,
-            display: get(&file, 0x4b3b)?,
+            mode: read_value(&file, VT_GETMODE)?,
+            keyboard: read_value(&file, KDGKBMODE)?,
+            display: read_value(&file, KDGETMODE)?,
             file,
         };
-        if saved.mode.mode != 0 || saved.display != 0 {
+
+        if saved.mode.mode != VT_AUTO || saved.display != KD_TEXT {
             return Err(io::Error::other("VT is already owned"));
         }
+
         SAVED
             .set(saved)
             .map_err(|_| io::Error::other("console already initialized"))?;
-        let vt = Self(SAVED.get().unwrap());
+        let console = Self(SAVED.get().unwrap());
+
         crate::event::install_fault_handlers()?;
         let previous = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |info| {
@@ -142,38 +224,46 @@ impl Console {
             previous(info);
         }));
         ARMED.store(true, Ordering::Release);
+
         if crate::event::terminating() {
             return Err(io::Error::other("shutdown during console entry"));
         }
-        vt.0.mode(&Mode {
-            mode: 1,
-            release: 10,
-            acquire: 12,
+
+        console.0.set_mode(&Mode {
+            mode: VT_PROCESS,
+            release: SIGUSR1,
+            acquire: SIGUSR2,
             ..Default::default()
         })?;
-        vt.0.scalar(0x4b45, 4)?;
-        vt.0.scalar(0x4b3a, 1)?;
+        console.0.set_scalar(KDSKBMODE, K_OFF)?;
+        console.0.set_scalar(KDSETMODE, KD_GRAPHICS)?;
+
         if crate::event::terminating() {
             return Err(io::Error::other("shutdown during console entry"));
         }
-        Ok(vt)
+
+        Ok(console)
     }
 
+    /// Whether our console is the one currently shown.
     pub fn active(&self) -> io::Result<bool> {
-        let state: [u16; 3] = get(&self.0.file, 0x5603)?;
-        Ok(self.0.file.metadata()?.rdev() == 0x400 + u64::from(state[0]))
+        let state: VtState = read_value(&self.0.file, VT_GETSTATE)?;
+        Ok(self.0.file.metadata()?.rdev() == TTY_DEVICE_BASE + u64::from(state.active))
     }
 
+    /// Ask the kernel to show console `n`.
     pub fn switch(&self, n: u16) -> io::Result<()> {
-        self.0.scalar(0x5606, n.into())
+        self.0.set_scalar(VT_ACTIVATE, n.into())
     }
 
+    /// Allow a pending switch away from our console.
     pub fn release(&self) -> io::Result<()> {
-        self.0.scalar(0x5605, 1)
+        self.0.set_scalar(VT_RELDISP, VT_RELEASE_ALLOWED)
     }
 
+    /// Acknowledge a switch back to our console.
     pub fn acquire(&self) -> io::Result<()> {
-        self.0.scalar(0x5605, 2)
+        self.0.set_scalar(VT_RELDISP, VT_ACKACQ)
     }
 }
 

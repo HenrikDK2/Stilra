@@ -1,134 +1,222 @@
 //! Export AR24 images for compositor interaction flows.
 use super::*;
+
+use super::super::Modifier;
+
+/// Initial image content.
 pub enum Content<'a> {
+    /// Clear the whole image to one RGBA color.
     Solid([f32; 4]),
+    /// Tightly packed AR24 rows, `width * height * 4` bytes.
     Pixels(&'a [u8]),
 }
 
+/// Layout of the image while the device writes it.
+const WRITE_LAYOUT: u32 = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+
+/// Create an AR24 image with `modifier`, fill it with `content`, and export it as
+/// a dma-buf whose implicit write fence covers the fill. Returns the dma-buf and
+/// each memory plane's `(offset, stride)`.
 pub fn export_image(
     dev: &Rc<Device>,
-    modifier: super::super::Modifier,
+    modifier: Modifier,
     width: u32,
     height: u32,
     content: Content,
 ) -> Result<(OwnedFd, Vec<(u64, u32)>)> {
-    let (capabilities, extent) = dev.image_support(44, modifier.value, 2)?;
-    if capabilities & 2 == 0
+    check_export_support(dev, modifier, width, height)?;
+
+    let mut work = Work::new(dev)?;
+    let functions = ProducerFns::load(dev.instance.functions.device_proc, dev.device)?;
+    work.create_exportable_image(modifier, width, height)?;
+
+    if let Content::Pixels(pixels) = &content {
+        work.stage_pixels(width, height, pixels)?;
+    }
+
+    work.begin()?;
+    work.record_fill(&functions, width, height, content)?;
+    let written = work.submit(None)?;
+    export_planes(&work, &functions, modifier, written)
+}
+
+/// Reject empty or oversized images and modifiers the device cannot export.
+fn check_export_support(dev: &Device, modifier: Modifier, width: u32, height: u32) -> Result<()> {
+    let (capabilities, extent) = dev.image_support(
+        VK_FORMAT_B8G8R8A8_UNORM,
+        modifier.value,
+        VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+    )?;
+    let advertised = |properties: &DrmFormatModifierPropertiesEXT| {
+        properties.drm_format_modifier == modifier.value
+            && properties.drm_format_modifier_plane_count == modifier.planes
+            && (1..=MAX_MODIFIER_PLANES as u32).contains(&modifier.planes)
+    };
+
+    // Evaluated in order: the modifier list query runs only for plausible requests.
+    if capabilities & VK_EXTERNAL_MEMORY_FEATURE_EXPORTABLE_BIT == 0
         || width == 0
         || height == 0
         || width > extent.width
         || height > extent.height
-        || !dev.modifier_properties(44).iter().any(|m| {
-            m.drm_format_modifier == modifier.value
-                && m.drm_format_modifier_plane_count == modifier.planes
-                && (1..=4).contains(&modifier.planes)
-        })
+        || !dev
+            .modifier_properties(VK_FORMAT_B8G8R8A8_UNORM)
+            .iter()
+            .any(advertised)
     {
         return Err(Error::other("unsupported export image"));
     }
-    let mut w = Work::new(dev)?;
-    let functions = ProducerFns::load(dev.instance.f.device_proc, dev.device)?;
-    let mods = ImageDrmFormatModifierListCreateInfoEXT {
-        drm_format_modifier_count: 1,
-        p_drm_format_modifiers: &modifier.value,
-        ..Default::default()
-    };
-    w.create_image(width, height, 44, 2, from_ref(&mods).cast())?;
-    let mut req = MemoryRequirements::default();
-    // SAFETY: query live image before allocating dedicated exportable memory.
-    unsafe {
-        (w.f.image_req)(dev.device, w.image, &mut req);
+
+    Ok(())
+}
+
+impl Work {
+    /// Create `image` with `modifier` and dedicated memory that exports as a dma-buf.
+    fn create_exportable_image(
+        &mut self,
+        modifier: Modifier,
+        width: u32,
+        height: u32,
+    ) -> Result<()> {
+        let modifiers = ImageDrmFormatModifierListCreateInfoEXT {
+            drm_format_modifier_count: 1,
+            p_drm_format_modifiers: &modifier.value,
+            ..Default::default()
+        };
+
+        self.create_image(
+            width,
+            height,
+            VK_FORMAT_B8G8R8A8_UNORM,
+            VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+            from_ref(&modifiers).cast(),
+        )?;
+
+        let mut req = MemoryRequirements::default();
+
+        // SAFETY: query the live image before allocating dedicated exportable memory.
+        unsafe {
+            (self.functions.image_req)(self.dev.device, self.image, &mut req);
+        }
+
+        let export = ExportMemoryAllocateInfo {
+            handle_types: VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT,
+            ..Default::default()
+        };
+
+        self.image_memory(req, from_ref(&export).cast())
     }
-    let export = ExportMemoryAllocateInfo {
-        handle_types: 512,
-        ..Default::default()
-    };
-    w.image_memory(req, from_ref(&export).cast())?;
-    if let Content::Pixels(pixels) = &content {
+
+    /// Copy `pixels` into a new host transfer source buffer.
+    fn stage_pixels(&mut self, width: u32, height: u32, pixels: &[u8]) -> Result<()> {
         let bytes = (width as usize)
             .checked_mul(height as usize)
-            .and_then(|n| n.checked_mul(4));
+            .and_then(|n| n.checked_mul(PACKED_RGB_BYTES_PER_PIXEL));
         if bytes != Some(pixels.len()) {
             return Err(Error::other("invalid AR24 pixels"));
         }
-        w.host_buffer(pixels.len(), 1)?;
-        // SAFETY: fresh coherent mapping covers the checked input length and
+
+        self.host_buffer(pixels.len(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT)?;
+
+        // SAFETY: the fresh coherent mapping covers the checked input length and
         // is private to this work until submission.
         unsafe {
             std::ptr::copy_nonoverlapping(
                 pixels.as_ptr(),
-                w.host.as_ref().unwrap().pixels.cast(),
+                self.host.as_ref().unwrap().pixels.cast(),
                 pixels.len(),
             );
         }
+
+        Ok(())
     }
-    w.begin()?;
-    let range = record::color();
-    let init = ImageMemoryBarrier {
-        src_queue_family_index: u32::MAX,
-        dst_queue_family_index: u32::MAX,
-        old_layout: 0,
-        new_layout: 7,
-        dst_access_mask: 0x1000,
-        image: w.image,
-        subresource_range: range,
-        ..Default::default()
-    };
-    let release = ImageMemoryBarrier {
-        src_queue_family_index: dev.family,
-        dst_queue_family_index: u32::MAX - 2,
-        old_layout: 7,
-        new_layout: 1,
-        src_access_mask: 0x1000,
-        dst_access_mask: 0,
-        ..init
-    };
-    // SAFETY: dedicated bound image; recording transitions around a full-image clear.
-    unsafe {
-        check(
-            (w.f.bind_image)(dev.device, w.image, w.image_mem, 0),
-            "vkBindImageMemory",
-        )?;
-        (w.f.barrier)(w.cmd, 1, 0x1000, 0, 0, null(), 0, null(), 1, &init);
-        match content {
-            Content::Solid(color) => (functions.clear)(w.cmd, w.image, 7, &color, 1, &range),
-            Content::Pixels(_) => {
-                let region = BufferImageCopy {
-                    image_extent: Extent3D {
-                        width,
-                        height,
-                        depth: 1,
-                    },
-                    image_subresource: ImageSubresourceLayers {
-                        aspect_mask: 1,
-                        layer_count: 1,
-                        ..Default::default()
-                    },
-                    ..Default::default()
-                };
-                (functions.upload)(w.cmd, w.buffer, w.image, 7, 1, &region);
+
+    /// Bind image memory and record: initialize the layout, write `content`,
+    /// release the image to a foreign consumer.
+    fn record_fill(
+        &self,
+        functions: &ProducerFns,
+        width: u32,
+        height: u32,
+        content: Content,
+    ) -> Result<()> {
+        let range = record::color_subresource_range();
+        let init = ImageMemoryBarrier {
+            src_queue_family_index: VK_QUEUE_FAMILY_IGNORED,
+            dst_queue_family_index: VK_QUEUE_FAMILY_IGNORED,
+            old_layout: VK_IMAGE_LAYOUT_UNDEFINED,
+            new_layout: WRITE_LAYOUT,
+            dst_access_mask: VK_ACCESS_TRANSFER_WRITE_BIT,
+            image: self.image,
+            subresource_range: range,
+            ..Default::default()
+        };
+
+        let release = ImageMemoryBarrier {
+            src_queue_family_index: self.dev.family,
+            dst_queue_family_index: VK_QUEUE_FAMILY_FOREIGN_EXT,
+            old_layout: WRITE_LAYOUT,
+            new_layout: VK_IMAGE_LAYOUT_GENERAL,
+            src_access_mask: VK_ACCESS_TRANSFER_WRITE_BIT,
+            dst_access_mask: VK_ACCESS_NONE,
+            ..init
+        };
+
+        // SAFETY: dedicated memory bound at offset zero; `begin` started recording.
+        // The transitions enclose a full-image write from a sized host buffer.
+        unsafe {
+            check(
+                (self.functions.bind_image)(self.dev.device, self.image, self.image_mem, 0),
+                "vkBindImageMemory",
+            )?;
+
+            let init_stages = record::Stages {
+                source: VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                destination: VK_PIPELINE_STAGE_TRANSFER_BIT,
+            };
+
+            self.pipeline_barrier(init_stages, None, &init);
+
+            match content {
+                Content::Solid(color) => {
+                    (functions.clear)(self.cmd, self.image, WRITE_LAYOUT, &color, 1, &range);
+                }
+                Content::Pixels(_) => {
+                    let region = record::full_image_region(width, height);
+                    (functions.upload)(self.cmd, self.buffer, self.image, WRITE_LAYOUT, 1, &region);
+                }
             }
+
+            let release_stages = record::Stages {
+                source: VK_PIPELINE_STAGE_TRANSFER_BIT,
+                destination: VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
+            };
+
+            self.pipeline_barrier(release_stages, None, &release);
         }
-        (w.f.barrier)(w.cmd, 0x1000, 0x2000, 0, 0, null(), 0, null(), 1, &release);
+
+        Ok(())
     }
-    let written = w.submit(None)?;
-    export_planes(&w, &functions, modifier, written)
 }
 
+/// Export the image memory as a dma-buf fenced by `written` and query each
+/// memory plane's `(offset, stride)`.
 fn export_planes(
-    w: &Work,
+    work: &Work,
     functions: &ProducerFns,
-    modifier: super::super::Modifier,
+    modifier: Modifier,
     written: OwnedFd,
 ) -> Result<(OwnedFd, Vec<(u64, u32)>)> {
-    let dev = &w.dev;
+    let dev = &work.dev;
     let get = MemoryGetFdInfoKHR {
-        memory: w.image_mem,
-        handle_type: 512,
+        memory: work.image_mem,
+        handle_type: VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT,
         ..Default::default()
     };
+
     let mut raw = -1;
-    // SAFETY: allocation requested DMA_BUF export; success transfers a new fd.
+
+    // SAFETY: the allocation requested dma-buf export; success transfers a new fd.
     let fd = unsafe {
         check(
             (functions.memory_fd)(dev.device, &get, &mut raw),
@@ -136,22 +224,27 @@ fn export_planes(
         )?;
         OwnedFd::from_raw_fd(raw)
     };
+
     import_sync_file(fd.as_fd(), Access::Write, written.as_fd())?;
+
     let mut planes = Vec::new();
+
     for index in 0..modifier.planes {
-        let sub = ImageSubresource {
-            aspect_mask: 0x80 << index,
+        let subresource = ImageSubresource {
+            aspect_mask: VK_IMAGE_ASPECT_MEMORY_PLANE_0_BIT_EXT << index,
             ..Default::default()
         };
+
         let mut layout = SubresourceLayout::default();
-        // SAFETY: query modifier memory plane within advertised count.
+
+        // SAFETY: query a modifier memory plane within the advertised count.
         unsafe {
-            (functions.layout)(dev.device, w.image, &sub, &mut layout);
+            (functions.layout)(dev.device, work.image, &subresource, &mut layout);
         }
-        planes.push((
-            layout.offset,
-            layout.row_pitch.try_into().map_err(Error::other)?,
-        ));
+
+        let stride = layout.row_pitch.try_into().map_err(Error::other)?;
+        planes.push((layout.offset, stride));
     }
+
     Ok((fd, planes))
 }

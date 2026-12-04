@@ -5,12 +5,22 @@ use std::io::{Error, Result};
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, IntoRawFd, OwnedFd};
 use std::ptr::{from_ref, null, null_mut};
 use std::rc::Rc;
+
+mod constants;
+use constants::*;
+
 mod host;
 pub use host::HostBuffer;
+
 mod memory;
+
 #[cfg(any(test, feature = "flow-client"))]
 pub mod producer;
+
 mod record;
+
+mod submit;
+
 #[cfg(test)]
 mod tests;
 
@@ -30,8 +40,11 @@ pub struct Plane<'a> {
 /// Keeps imported resources alive. Dropping pending work waits for its submission.
 pub struct Copy {
     work: Work,
+    /// sync_file signalled when the device finished writing the host buffer.
     completion: OwnedFd,
+    /// Bytes per row of the tightly packed host copy.
     stride: usize,
+    /// Initialized bytes in the host copy: `stride * height`.
     len: usize,
 }
 
@@ -42,13 +55,14 @@ impl Copy {
         if !crate::dmabuf::sync_file_ready(self.completion()).ok()? {
             return None;
         }
+
         Some(HostBuffer {
             device: self.work.dev.clone(),
             buffer: std::mem::replace(&mut self.work.buffer, null_mut()),
             memory: std::mem::replace(&mut self.work.buffer_mem, null_mut()),
             mapping: self.work.host.take(),
-            destroy: self.work.f.destroy_buffer,
-            free: self.work.f.free,
+            destroy: self.work.functions.destroy_buffer,
+            free: self.work.functions.free,
             len: self.len,
         })
     }
@@ -64,29 +78,43 @@ impl Copy {
 
     /// Returns None while pending. The device never writes the destination again.
     pub fn pixels(&self) -> Result<Option<&[u8]>> {
-        let w = &self.work;
         if !crate::dmabuf::sync_file_ready(self.completion())? {
             return Ok(None);
         }
-        // SAFETY: copy covers len initialized bytes; mapping and completed allocation outlive borrow.
+
+        let mapping = self.work.host.as_ref().unwrap();
+
+        // SAFETY: the completed copy wrote `len` initialized bytes at `pixels`. The
+        // mapping and the imported allocation live in `self.work` and outlive the borrow.
         Ok(Some(unsafe {
-            std::slice::from_raw_parts(w.host.as_ref().unwrap().pixels.cast(), self.len)
+            std::slice::from_raw_parts(mapping.pixels.cast(), self.len)
         }))
     }
 }
 
+/// Vulkan objects of one copy or export submission.
+///
+/// Handles start null and are filled in step by step. `Drop` releases whatever
+/// exists, after waiting for the fence when `pending` is set, so every partial
+/// initialization and post-submit error path unwinds safely.
 struct Work {
     dev: Rc<Device>,
-    f: CopyFns,
+    functions: CopyFns,
+    /// Image bound to the imported or exported dma-buf memory.
     image: Handle,
     image_mem: Handle,
+    /// Transfer buffer bound to `host`.
     buffer: Handle,
     buffer_mem: Handle,
+    /// Private anonymous pages imported as `buffer_mem`; outlives that allocation.
     host: Option<host::Mapping>,
     cmd: Handle,
     fence: Handle,
+    /// Temporary import of the producer's implicit write fence.
     incoming: Handle,
+    /// Exported as the completion sync_file.
     outgoing: Handle,
+    /// Set once `fence` belongs to a queue submission.
     pending: bool,
 }
 
@@ -95,9 +123,10 @@ impl Work {
         if !dev.copy_supported {
             return Err(Error::other("external copy unsupported"));
         }
+
         Ok(Self {
             dev: Rc::clone(dev),
-            f: CopyFns::load(dev.instance.f.device_proc, dev.device)?,
+            functions: CopyFns::load(dev.instance.functions.device_proc, dev.device)?,
             image: null_mut(),
             image_mem: null_mut(),
             buffer: null_mut(),
@@ -111,98 +140,38 @@ impl Work {
         })
     }
 
-    fn begin(&mut self) -> Result<()> {
-        let d = &self.dev;
-        let alloc = CommandBufferAllocateInfo {
-            command_pool: d.pool,
-            command_buffer_count: 1,
-            ..Default::default()
+    /// Reuse the host allocation of `previous` when it belongs to the same
+    /// device and has `len` bytes; otherwise allocate a fresh transfer destination.
+    fn adopt_host_buffer(&mut self, previous: Option<HostBuffer>, len: usize) -> Result<()> {
+        let reusable = previous.filter(|old| Rc::ptr_eq(&self.dev, &old.device) && old.len == len);
+
+        let Some(mut old) = reusable else {
+            return self.host_buffer(len, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
         };
-        // SAFETY: pool belongs to this single-threaded device; work owns the new command buffer.
-        unsafe {
-            check(
-                (d.f.allocate)(d.device, &alloc, &mut self.cmd),
-                "vkAllocateCommandBuffers",
-            )?;
-            check(
-                (d.f.begin)(self.cmd, &CommandBufferBeginInfo::default()),
-                "vkBeginCommandBuffer",
-            )
-        }
+
+        std::mem::swap(&mut self.buffer, &mut old.buffer);
+        std::mem::swap(&mut self.buffer_mem, &mut old.memory);
+        self.host = old.mapping.take();
+
+        Ok(())
     }
+}
 
-    fn submit(&mut self, wait: Option<OwnedFd>) -> Result<OwnedFd> {
-        let d = &self.dev;
-        let export = ExportSemaphoreCreateInfo {
-            handle_types: 16,
-            ..Default::default()
-        };
-        let signal = SemaphoreCreateInfo {
-            p_next: from_ref(&export).cast(),
-            ..Default::default()
-        };
-        let mut info = SubmitInfo {
-            command_buffer_count: 1,
-            p_command_buffers: &self.cmd,
-            signal_semaphore_count: 1,
+/// Row stride and total byte length of a tightly packed host copy.
+struct HostLayout {
+    stride: usize,
+    len: usize,
+}
 
-            ..Default::default()
-        };
-        // SAFETY: command recording finished, objects retained through completion. Temporary fd
-        // payload ownership transfers only on successful import. All submit pointers live here.
-        unsafe {
-            check((d.f.end)(self.cmd), "vkEndCommandBuffer")?;
-            if let Some(fd) = wait {
-                check(
-                    (d.f.semaphore)(
-                        d.device,
-                        &SemaphoreCreateInfo::default(),
-                        null(),
-                        &mut self.incoming,
-                    ),
-                    "vkCreateSemaphore",
-                )?;
-                let import = ImportSemaphoreFdInfoKHR {
-                    semaphore: self.incoming,
-                    flags: 1,
-                    handle_type: 16,
-                    fd: fd.as_raw_fd(),
-                    ..Default::default()
-                };
-                check((self.f.import)(d.device, &import), "vkImportSemaphoreFdKHR")?;
-                let _ = fd.into_raw_fd();
-                info.wait_semaphore_count = 1;
-                info.p_wait_semaphores = &self.incoming;
-                info.p_wait_dst_stage_mask = &0x10000; // ALL_COMMANDS, including ownership acquire
-            }
-            check(
-                (d.f.semaphore)(d.device, &signal, null(), &mut self.outgoing),
-                "vkCreateSemaphore",
-            )?;
-            check(
-                (d.f.fence)(
-                    d.device,
-                    &FenceCreateInfo::default(),
-                    null(),
-                    &mut self.fence,
-                ),
-                "vkCreateFence",
-            )?;
-            info.p_signal_semaphores = &self.outgoing;
-            check((d.f.submit)(d.queue, 1, &info, self.fence), "vkQueueSubmit")?;
-            self.pending = true;
-            let mut fd = -1;
-            let get = SemaphoreGetFdInfoKHR {
-                semaphore: self.outgoing,
-                handle_type: 16,
-                ..Default::default()
-            };
-            check((d.f.export)(d.device, &get, &mut fd), "vkGetSemaphoreFdKHR")?;
-            if fd < 0 {
-                return Err(Error::other("missing sync_file"));
-            }
-            Ok(OwnedFd::from_raw_fd(fd))
-        }
+impl HostLayout {
+    fn new(size: &ImageSize) -> Result<Self> {
+        let stride = size.width as usize * PACKED_RGB_BYTES_PER_PIXEL;
+        let len = stride
+            .checked_mul(size.height as usize)
+            .filter(|n| *n > 0 && *n <= isize::MAX as usize)
+            .ok_or_else(|| Error::other("invalid copy dimensions"))?;
+
+        Ok(Self { stride, len })
     }
 }
 
@@ -228,57 +197,25 @@ impl Device {
         planes: &[Plane<'_>],
         previous: Option<HostBuffer>,
     ) -> Result<Copy> {
+        let HostLayout { stride, len } = HostLayout::new(&size)?;
         let ImageSize { width, height } = size;
-        let stride = width as usize * 4;
-        let len = stride
-            .checked_mul(height as usize)
-            .filter(|n| *n > 0 && *n <= isize::MAX as usize)
-            .ok_or_else(|| Error::other("invalid copy dimensions"))?;
-        let mut w = Work::new(self)?;
-        let (fd, wait) = w.import(width, height, format, modifier, planes)?;
-        if let Some(mut old) =
-            previous.filter(|old| Rc::ptr_eq(self, &old.device) && old.len == len)
-        {
-            std::mem::swap(&mut w.buffer, &mut old.buffer);
-            std::mem::swap(&mut w.buffer_mem, &mut old.memory);
-            w.host = old.mapping.take();
-        } else {
-            w.host_buffer(len, 2)?;
-        }
-        w.begin()?;
-        w.record_copy(width, height);
-        let completion = w.submit(Some(wait))?;
-        import_sync_file(fd, Access::Read, completion.as_fd())?;
+
+        let mut work = Work::new(self)?;
+        let (source_fd, producer_fence) = work.import(width, height, format, modifier, planes)?;
+        work.adopt_host_buffer(previous, len)?;
+
+        work.begin()?;
+        work.record_copy(width, height);
+        let completion = work.submit(Some(producer_fence))?;
+
+        // Readers of the dma-buf now see this copy as an implicit read fence.
+        import_sync_file(source_fd, Access::Read, completion.as_fd())?;
+
         Ok(Copy {
-            work: w,
+            work,
             completion,
             stride,
             len,
         })
-    }
-}
-
-impl Drop for Work {
-    fn drop(&mut self) {
-        let d = &self.dev;
-        // SAFETY: wait before destroying submitted work, including on post-submit errors.
-        // Destroy functions accept null handles. Freeing memory implicitly unmaps it.
-        unsafe {
-            if self.pending {
-                (self.f.wait)(d.device, 1, &self.fence, 1, u64::MAX);
-            }
-            if !self.cmd.is_null() {
-                (self.f.free_cmd)(d.device, d.pool, 1, &self.cmd);
-            }
-            (d.f.drop_fence)(d.device, self.fence, null());
-            for sem in [self.incoming, self.outgoing] {
-                (d.f.drop_semaphore)(d.device, sem, null());
-            }
-            (self.f.destroy_image)(d.device, self.image, null());
-            (self.f.destroy_buffer)(d.device, self.buffer, null());
-            for mem in [self.image_mem, self.buffer_mem] {
-                (self.f.free)(d.device, mem, null());
-            }
-        }
     }
 }
