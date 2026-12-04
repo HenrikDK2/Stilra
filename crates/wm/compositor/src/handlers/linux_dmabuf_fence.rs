@@ -41,6 +41,7 @@ struct Commit {
     shm_lease: Option<crate::render::direct::DirectPresent>,
     presentation:Vec<wayland_protocols::wp::presentation_time::server::wp_presentation_feedback::WpPresentationFeedback>,
     hint: Option<bool>,
+    blur: Option<Region>,
     color: Color,
     fence: Option<OwnedFd>,
     needs_copy: bool,
@@ -66,6 +67,10 @@ impl Commit {
         std::mem::swap(
             surface.tearing.commit_slot(surface.sub.is_some()),
             &mut self.hint,
+        );
+        std::mem::swap(
+            surface.blur.commit_slot(surface.sub.is_some()),
+            &mut self.blur,
         );
 
         if surface.color.is_some() || self.color.description.is_some() {
@@ -181,6 +186,7 @@ impl State {
             shm_lease,
             presentation: Vec::new(),
             hint: None,
+            blur: None,
             color: Color::default(),
             fence,
             needs_copy,

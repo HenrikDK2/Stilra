@@ -18,6 +18,7 @@ fn image_rect(s: &Surface) -> Rect {
     s.buffer_rect().clip(c)
 }
 
+mod limited;
 mod paint;
 use paint::paint;
 
@@ -122,7 +123,9 @@ impl State {
                     }
 
                     let opaque = !s.alpha && (!EFFECTS || s.effects.opacity == 100);
-                    let cached = EFFECTS && (s.effects.blur != 0 || s.effects.frost != 0);
+                    let cached = EFFECTS
+                        && (s.effects.blur != 0 || s.effects.frost != 0)
+                        && s.blur_covers(r);
                     (opaque || cached)
                         && s.rect.is_some_and(|tile| {
                             let image = image_rect(s);
@@ -169,26 +172,39 @@ impl State {
 
                         true
                     };
-                    let prepared = EFFECTS
-                        && (s.effects.blur != 0 || s.effects.frost != 0)
-                        && self.backdrop.paint(
+
+                    if EFFECTS && s.blur_limited() {
+                        limited::Limited {
+                            backdrop: &mut self.backdrop,
                             scene,
-                            s,
-                            area,
+                            frame: &mut self.frame,
+                            stride,
+                            trace: &mut self.trace,
+                        }
+                        .paint(s, tile, area, on_background);
+                    } else {
+                        let prepared = EFFECTS
+                            && (s.effects.blur != 0 || s.effects.frost != 0)
+                            && self.backdrop.paint(
+                                scene,
+                                s,
+                                area,
+                                &mut self.frame,
+                                stride,
+                                &mut self.trace,
+                            )
+                            || EFFECTS && scene.paint_exposed(s, area, &mut self.frame, stride);
+                        paint::<EFFECTS>(
                             &mut self.frame,
                             stride,
-                            &mut self.trace,
-                        )
-                        || EFFECTS && scene.paint_exposed(s, area, &mut self.frame, stride);
-                    paint::<EFFECTS>(
-                        &mut self.frame,
-                        stride,
-                        s,
-                        tile,
-                        area,
-                        on_background,
-                        prepared,
-                    );
+                            s,
+                            tile,
+                            area,
+                            on_background,
+                            prepared,
+                        );
+                    }
+
                     painted = Some(match painted {
                         None => area,
                         Some(prev) => {

@@ -1,6 +1,6 @@
 use wm_core::layout::Rect;
 
-#[derive(Default, Clone)]
+#[derive(Default, Clone, PartialEq, Eq)]
 pub struct Region(Vec<Rect>);
 
 impl Region {
@@ -8,6 +8,37 @@ impl Region {
         if r.w > 0 && r.h > 0 {
             self.0.push(r);
         }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = Rect> + '_ {
+        self.0.iter().copied()
+    }
+
+    /// The same area as non-overlapping rectangles, so a surface drawn
+    /// through them blends once per pixel.
+    pub fn disjoint(&self) -> Self {
+        let mut result = Self::default();
+
+        for rect in &self.0 {
+            let mut remaining = Self::default();
+            remaining.add(*rect);
+
+            for placed in &result.0 {
+                remaining.subtract(*placed);
+            }
+
+            result.0.extend(remaining.0);
+        }
+
+        result
     }
 
     pub fn subtract(&mut self, cut: Rect) {

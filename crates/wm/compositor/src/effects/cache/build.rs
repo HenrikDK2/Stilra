@@ -32,7 +32,31 @@ impl Cache {
     ) -> (std::rc::Rc<Entry>, bool) {
         let grid = Grid::new(s.effects.blur);
         let halo = grid.halo();
-        let input = Rect::new(x - halo, y - halo, TILE + 2 * halo, TILE + 2 * halo);
+
+        // A blur region clamps samples to its bounds: the tile needs only the
+        // part under the region, and nothing beside the region.
+        let limit = s.blur_bounds();
+        let clamp = limit.map_or(scene.bounds, |bounds| bounds.clip(scene.bounds));
+        let tile = Rect::new(x, y, TILE, TILE);
+
+        let need = if limit.is_some() {
+            tile.clip(clamp)
+        } else {
+            tile
+        };
+        let columns = need.x - x..need.x - x + need.w;
+        let input = Rect::new(
+            need.x - halo,
+            need.y - halo,
+            need.w + 2 * halo,
+            need.h + 2 * halo,
+        );
+
+        let input = if limit.is_some() {
+            input.clip(clamp)
+        } else {
+            input
+        };
         let lower = || {
             scene
                 .ordered()
@@ -48,6 +72,7 @@ impl Cache {
             frost: s.effects.frost,
             scene: signature,
             sole: sole.is_some(),
+            limit: limit.map_or([0; 4], |_| [clamp.x, clamp.y, clamp.w, clamp.h]),
         };
 
         self.access = self.access.wrapping_add(1);
@@ -75,7 +100,7 @@ impl Cache {
             1
         };
         let mut nested = HashMap::new();
-        let direct = crate::effects::backdrop::Image::from_sources(&sources, input, scene.bounds);
+        let direct = crate::effects::backdrop::Image::from_sources(&sources, input, clamp);
 
         let pixels = if sources.is_empty() {
             crate::effects::frost::finish(vec![BACKGROUND; TILE as usize], s.effects.frost)
@@ -85,15 +110,26 @@ impl Cache {
                 .tiles
                 .get(&Key { y: y - TILE, ..key })
                 .map(AsRef::as_ref);
-            image.tile((x, y), &grid, row_step, repeated, s.effects.frost, above)
+            image.tile(
+                (x, y),
+                &grid,
+                row_step,
+                repeated,
+                columns,
+                s.effects.frost,
+                above,
+            )
         } else {
-            let pixels = grid.tile(x, y, row_step, false, |sx, sy| {
-                let sx = sx.clamp(0, scene.bounds.w - 1);
-                let sy = sy.clamp(0, scene.bounds.h - 1);
+            let pixels = grid.tile((x, y), row_step, false, columns, |sx, sy| {
+                let sx = sx.clamp(clamp.x, clamp.x + clamp.w - 1);
+                let sy = sy.clamp(clamp.y, clamp.y + clamp.h - 1);
                 let mut out = BACKGROUND;
 
                 for p in &sources {
-                    if (p.effects.blur > 0 || p.effects.frost > 0) && translucent(p, sx, sy) {
+                    if (p.effects.blur > 0 || p.effects.frost > 0)
+                        && p.blurs_at(sx, sy)
+                        && translucent(p, sx, sy)
+                    {
                         let (tx, ty) = (sx / TILE * TILE, sy / TILE * TILE);
                         let entry = nested
                             .entry((p.id, tx, ty))

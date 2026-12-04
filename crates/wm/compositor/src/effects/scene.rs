@@ -72,6 +72,7 @@ impl<'a> Scene<'a> {
                 p.effects.opacity as u32,
                 p.effects.blur as u32,
                 p.effects.frost as u32,
+                p.blur.serial,
             ] {
                 signature = (signature ^ u64::from(n)).wrapping_mul(1099511628211);
             }

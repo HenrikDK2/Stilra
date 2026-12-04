@@ -27,6 +27,7 @@ impl State {
             xoverride: false,
             xowner: 0,
             xpressed: [0; 4],
+            blur: Default::default(),
             opaque: Default::default(),
             pending_opaque: None,
             settings: self.window,

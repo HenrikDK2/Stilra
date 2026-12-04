@@ -25,6 +25,8 @@ struct Key {
     frost: u8,
     scene: u64,
     sole: bool,
+    /// Region bounds that samples clamp into; zero without a blur region.
+    limit: [i32; 4],
 }
 
 #[derive(Default)]
@@ -162,6 +164,7 @@ impl Cache {
                 }
 
                 if s.stack_root.is_some()
+                    && !s.blur_limited()
                     && self.warmed.insert((s.id, s.effects.blur, s.effects.frost))
                 {
                     recomputed += self.warm(scene, s);

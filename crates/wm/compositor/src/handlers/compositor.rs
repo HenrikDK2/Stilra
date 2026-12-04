@@ -17,7 +17,7 @@ requests!(
         }
     }
 );
-type RegionData = std::sync::Mutex<crate::effects::Region>;
+pub(super) type RegionData = std::sync::Mutex<crate::effects::Region>;
 requests!(
     wl_region::WlRegion,
     RegionData,

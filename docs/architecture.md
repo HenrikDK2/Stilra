@@ -29,7 +29,7 @@ crates/<component>/<part>/   package `<component>-<part>`; main binary is `<comp
     src/step.rs      calibration step order, value ranges and increments
   portal/app/         bin `wm-portal`: xdg-desktop-portal backend (ScreenCast, Screenshot), grants; PipeWire I/O and picker planned; decision 0004
   portal/data/        portal registration files (`wm.portal`, `wm-portals.conf`, D-Bus service, NixOS snippet)
-  panel/app/          bin `panel`: layer-shell panel; desktop.rs tracks Wayland snapshots, services.rs dispatches service fds
+  panel/app/          bin `panel`: layer-shell panel; desktop.rs tracks Wayland snapshots, services.rs dispatches service fds; blur.rs sets the glass blur region
   panel/media/        lib `panel-media`: notification history, MPRIS players, Pulse native audio controls with inotify reconnect
   panel/system/       lib `panel-system`: local clock, service state and controls
   files/             file manager component (planned, design/files/README.md)
@@ -92,14 +92,15 @@ state.rs       shared state; state/ owns lifecycle, arrangement, window placemen
 backend/       backend entry points; nested/ shares client shm with the host; kms/ owns buffers, pitch-aware PQ scanout targets, dispatch, drawing and output planning (including device-free HDR snapshots)
 handlers/      protocol entry points; color_management/ owns parametric descriptions and surface color state; color_representation.rs owns surface buffer metadata; presentation.rs owns commit feedback; linux_dmabuf* owns feedback, params, acquire fences, Vulkan copies and software imports
 handlers/panel.rs, handlers/workspace.rs  workspace previews, controls and notifications
+handlers/background_effect.rs  ext_background_effect_v1 blur regions (protocol from `wayland-protocols` staging; no vendored XML)
 drag.rs        floating transitions and interactive move/resize
 input.rs       keyboard routing; commands.rs applies wm-core actions
 pointer.rs     pointer focus and button delivery
 overlay.rs     config error panel and embedded overlay/font.rs glyphs
 gpu/           headless Vulkan selection, texture damage, scene batches and sync_file completion
 render.rs      composition, damage (latency-critical)
-render/        surface painting, staged shm imports, direct presentation and client buffer lifetime, frame-backed surface images, damage storage and visible background damage projection, HDR output conversion, surface path selection and pixel transforms
-effects/       surface effects, stack sampling, shared backdrop tiles, opaque image sampling and Gaussian filtering
+render/        region-limited blur painting (limited.rs), surface painting, staged shm imports, direct presentation and client buffer lifetime, frame-backed surface images, damage storage and visible background damage projection, HDR output conversion, surface path selection and pixel transforms
+effects/       surface effects, stack sampling, shared backdrop tiles, opaque image sampling and Gaussian filtering; area.rs holds blur regions
 effects/cache/ tile building and cold wallpaper tile batches
 autostart.rs   schedule configured starts at readiness and reload
 spawn.rs       launch and reap children, session environment; spawn/companion.rs supervises wallpaper and panel; spawn/portal.rs runs wm-portal on a private connection with respawn backoff

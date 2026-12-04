@@ -1,3 +1,5 @@
+mod area;
+pub use area::{BackgroundBlur, REGION_RADIUS};
 mod geometry;
 mod sample;
 mod scene;
@@ -43,12 +45,22 @@ impl State {
             let window = owner.top.is_some() || owner.xwindow.is_some();
             let fullscreen = window && self.model.fullscreen(owner.id);
 
-            let effects = if window && !fullscreen {
+            let mut effects = if window && !fullscreen {
                 owner.settings
             } else {
                 Effects::default()
             };
             let surface = &mut self.surfaces[i];
+
+            // A window rule that blurs the whole window outranks the region.
+            let limited =
+                !fullscreen && surface.blur.is_set() && effects.blur == 0 && effects.frost == 0;
+
+            if limited {
+                effects.blur = REGION_RADIUS;
+            }
+
+            surface.blur.set_limited(limited);
 
             if surface.effects != effects || surface.force_opaque != fullscreen {
                 self.dirty.add(surface.rect.unwrap());

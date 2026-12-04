@@ -36,6 +36,7 @@ macro_rules! requests {
  ($module:ident::$iface:ident)=>{requests!($module::$iface,(),|_s,_obj,_req,_ud,_init|{});};
 }
 
+pub mod background_effect;
 pub mod color_management;
 pub mod color_representation;
 mod compositor;
@@ -64,6 +65,7 @@ mod wlr_screencopy;
 mod workspace;
 mod xwayland_shell;
 pub fn register(d: &DisplayHandle) -> std::io::Result<()> {
+    background_effect::register(d);
     color_management::register(d);
     linux_dmabuf::register(d)?;
     color_representation::register(d);
