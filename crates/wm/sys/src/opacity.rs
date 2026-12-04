@@ -135,7 +135,7 @@ fn blend_avx2(
 
 /// Shuffle mask that copies each pixel's alpha byte into all four of its bytes.
 #[target_feature(enable = "avx2")]
-fn alpha_spread_mask() -> __m256i {
+pub(crate) fn alpha_spread_mask() -> __m256i {
     _mm256_broadcastsi128_si256(_mm_setr_epi8(
         3, 3, 3, 3, 7, 7, 7, 7, 11, 11, 11, 11, 15, 15, 15, 15,
     ))
