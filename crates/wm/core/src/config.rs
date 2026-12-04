@@ -12,7 +12,7 @@ pub struct Combo {
 }
 
 impl Combo {
-    fn parse(text: &str, binding_mod: u32) -> Result<Self, String> {
+    fn parse(text: &str, binding_mod: u32) -> Option<Self> {
         let lower = text.to_ascii_lowercase();
         let mut parts = lower.rsplit('+');
         let name = parts.next().unwrap();
@@ -24,10 +24,10 @@ impl Combo {
                 "alt" => ALT,
                 "shift" => SHIFT,
                 "ctrl" => 4,
-                _ => return Err(format!("unknown modifier '{part}'")),
+                _ => return None,
             };
             if modifiers & bit != 0 {
-                return Err("duplicate modifier".into());
+                return None;
             }
             modifiers |= bit;
         }
@@ -53,8 +53,7 @@ impl Combo {
                 ("\\", 43),
             ]
             .iter()
-            .find_map(|(row, start)| row.find(name).map(|i| start + i as u32))
-            .ok_or_else(|| format!("unknown key '{name}'"))?,
+            .find_map(|(row, start)| row.find(name).map(|i| start + i as u32))?,
             _ => name
                 .strip_prefix('f')
                 .and_then(|n| n.parse::<u32>().ok())
@@ -64,10 +63,9 @@ impl Combo {
                     name.strip_prefix("code")
                         .and_then(|n| n.parse().ok())
                         .filter(|n| *n < 768)
-                })
-                .ok_or_else(|| format!("unknown key '{name}'"))?,
+                })?,
         };
-        Ok(Self { modifiers, key })
+        Some(Self { modifiers, key })
     }
 }
 
@@ -109,8 +107,8 @@ pub struct Config {
     pub terminal: Option<String>,
     pub launcher: Option<String>,
 }
-fn action(args: &[&str]) -> Result<Action, String> {
-    Ok(match args {
+fn action(args: &[&str]) -> Option<Action> {
+    Some(match args {
         ["terminal"] => Action::Terminal,
         ["launcher"] => Action::Launcher,
         ["fullscreen"] => Action::Fullscreen,
@@ -125,7 +123,7 @@ fn action(args: &[&str]) -> Result<Action, String> {
                 "right" => Direction::Right,
                 "up" => Direction::Up,
                 "down" => Direction::Down,
-                _ => return Err("invalid direction".into()),
+                _ => return None,
             };
             if *op == "focus" {
                 Action::Focus(d)
@@ -134,19 +132,14 @@ fn action(args: &[&str]) -> Result<Action, String> {
             }
         }
         [op @ ("workspace" | "send"), n] => {
-            let i = n
-                .parse::<usize>()
-                .ok()
-                .filter(|n| (1..=10).contains(n))
-                .ok_or("expected workspace 1..10")?
-                - 1;
+            let i = n.parse::<usize>().ok().filter(|n| (1..=10).contains(n))? - 1;
             if *op == "send" {
                 Action::Send(i)
             } else {
                 Action::Workspace(i)
             }
         }
-        _ => return Err("unknown action or invalid arguments".into()),
+        _ => return None,
     })
 }
 mod parser;
@@ -158,6 +151,8 @@ impl Config {
         if config.layouts.is_empty() {
             config.layouts = parser::parse(DEFAULT_CONFIG, modifier)?.layouts;
         }
+        config.terminal.get_or_insert_with(|| "foot".into());
+        config.launcher.get_or_insert_with(|| "lookapp".into());
         Ok(config)
     }
 }

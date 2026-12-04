@@ -104,8 +104,9 @@ const ACTIONS: &[&str] = &[
 ];
 
 fn combo(word: Word, modifier: u32) -> Result<Combo, Diagnostic> {
-    Combo::parse(word.text, modifier).map_err(|why| {
+    Combo::parse(word.text, modifier).ok_or_else(|| {
         let mut parts = word.text.split('+').peekable();
+        let mut mods = BTreeSet::new();
         while let Some(p) = parts.next() {
             if parts.peek().is_none() {
                 let mut names: Vec<String> = [
@@ -132,6 +133,21 @@ fn combo(word: Word, modifier: u32) -> Result<Combo, Diagnostic> {
                 d.expected = "a US key name or code<N> (evdev)".into();
                 return d;
             }
+            let mut name = p.to_ascii_lowercase();
+            if name == "mod" {
+                name = if modifier == super::ALT {
+                    "alt"
+                } else {
+                    "super"
+                }
+                .into();
+            }
+            if !mods.insert(name) {
+                return word.part(p).error(
+                    "This modifier appears twice.",
+                    "each modifier once, followed by a key",
+                );
+            }
             if !["mod", "super", "alt", "shift", "ctrl"].contains(&p.to_ascii_lowercase().as_str())
             {
                 return word
@@ -139,7 +155,7 @@ fn combo(word: Word, modifier: u32) -> Result<Combo, Diagnostic> {
                     .unknown("a modifier", &["Mod", "Super", "Alt", "Shift", "Ctrl"]);
             }
         }
-        word.error(why, "each modifier once, followed by a key")
+        unreachable!("split always includes a final key")
     })
 }
 struct Block<'a> {
@@ -257,9 +273,7 @@ impl Block<'_> {
         c: &mut Config,
         modifier: u32,
         errors: &mut Vec<Diagnostic>,
-    ) where
-        Self: Sized,
-    {
+    ) {
         self.entries += 1;
         match self.kind {
             "keybinds" => {
@@ -268,10 +282,19 @@ impl Block<'_> {
                 let a = if words == ["none"] {
                     Ok(None)
                 } else {
-                    action(&words).map(Some).map_err(|_| {
+                    action(&words).map(Some).ok_or_else(|| {
                         let op = words[0];
                         if !ACTIONS.contains(&op) {
                             return value.part(op).unknown("an action", ACTIONS);
+                        }
+                        let takes_arg =
+                            matches!(op, "focus" | "move" | "layout" | "workspace" | "send");
+                        let length = 1 + usize::from(takes_arg);
+                        if let Some(extra) = words.get(length) {
+                            return value.part(extra).error(
+                                "Remove the extra words after this action.",
+                                words[..length].join(" "),
+                            );
                         }
                         let arg = value.part(words.get(1).copied().unwrap_or(op));
                         match op {
@@ -294,7 +317,9 @@ impl Block<'_> {
                 }
                 match a {
                     Ok(a) => {
-                        if let Some(k) = k {
+                        if let Some(k) = k
+                            && super::keymap::lookup(modifier, k.modifiers, k.key) != a
+                        {
                             c.keys.overrides.insert(k, a);
                         }
                     }
@@ -352,10 +377,12 @@ pub(super) fn parse(source: &str, modifier: u32) -> Result<Config, Vec<Diagnosti
             .split(|c: char| c.is_whitespace() || c == '=' || c == '{')
             .next()
             .unwrap();
-        if let Some(header) = text
-            .strip_suffix('{')
-            .or_else(|| text.strip_suffix("{}"))
-            .or_else(|| text.strip_suffix("{ }"))
+        if !text.contains('=')
+            && let Some(header) = text
+                .strip_suffix('}')
+                .unwrap_or(text)
+                .trim_end()
+                .strip_suffix('{')
         {
             if let Some(b) = block.take() {
                 errors.push(b.label.error(
@@ -403,15 +430,22 @@ pub(super) fn parse(source: &str, modifier: u32) -> Result<Config, Vec<Diagnosti
             }
             continue;
         }
-        let Some((key, value)) = text.split_once('=') else {
+        let skip = if block.as_ref().is_some_and(|b| b.kind == "keybinds") {
+            text.find('=')
+                .filter(|&i| i == 0 || text[..i].ends_with('+'))
+                .map_or(0, |i| i + 1)
+        } else {
+            0
+        };
+        let Some(i) = text[skip..].find('=').map(|i| i + skip) else {
             errors.push(word.part(first).error(
                 "This line needs '=' or an opening '{'.",
                 "name = value or a block header ending in '{'",
             ));
             continue;
         };
-        let key = word.part(key.trim());
-        let value = word.part(value.trim());
+        let key = word.part(text[..i].trim());
+        let value = word.part(text[i + 1..].trim());
         if value.text.is_empty() {
             errors.push(key.error("Type a value after '='.", "a value on the same line"));
             continue;
