@@ -27,6 +27,7 @@ const NAME_FLAG_DO_NOT_QUEUE: u32 = 4;
 const NAME_PRIMARY_OWNER: u32 = 1;
 const BUS_TOKEN: u64 = 1;
 const WM_TOKEN: u64 = 2;
+const PICKER_TOKEN: u64 = 3;
 
 pub struct Portal {
     bus: Bus,
@@ -73,6 +74,10 @@ pub fn serve() -> io::Result<()> {
         remember: true,
     };
 
+    if let Some(wm) = &portal.wm {
+        portal.picker.attach(wm);
+    }
+
     portal.run()
 }
 
@@ -110,6 +115,10 @@ impl Portal {
             poll.watch(wm.as_fd(), WM_TOKEN)?;
         }
 
+        if let Some(timer) = self.picker.timer() {
+            poll.watch(timer, PICKER_TOKEN)?;
+        }
+
         self.wm_queued()?;
 
         loop {
@@ -130,7 +139,8 @@ impl Portal {
                 BUS_TOKEN => self.bus_ready()?,
                 WM_TOKEN if !self.wm_ready()? => return Ok(()),
                 WM_TOKEN => {}
-                _ => unreachable!("only bus and wm are watched"),
+                PICKER_TOKEN => self.picker.dispatch(),
+                _ => unreachable!("only bus, wm and the picker timer are watched"),
             }
 
             self.drain_seams()?;

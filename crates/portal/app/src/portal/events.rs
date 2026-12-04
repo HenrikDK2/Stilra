@@ -25,6 +25,11 @@ impl Portal {
         }
 
         self.handle_wm_events(events)?;
+        self.picker.dispatch();
+
+        if let Some(wm) = &mut self.wm {
+            wm.flush();
+        }
 
         Ok(true)
     }
@@ -50,6 +55,9 @@ impl Portal {
                 }
                 WmEvent::Revoke { id } => self.revoke(&id)?,
                 WmEvent::Remember(ask) => self.remember = ask,
+                WmEvent::Consent(request) => self.picker.consent(request),
+                WmEvent::ConsentCancelled(object) => self.picker.consent_cancelled(&object),
+                WmEvent::Picker(kind) => self.picker.direct(kind),
             }
         }
 

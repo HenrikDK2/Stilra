@@ -1,0 +1,242 @@
+//! The real picker: owns the overlay surfaces, drives the model from input
+//! and the data feed, and reports outcomes to the portal.
+use super::{
+    PickKind, PickOutcome, PickRequest,
+    consent::Consent,
+    model::{Context, Model, Purpose},
+    region_ui::RegionUi,
+    session::State,
+    surface::Surface,
+    ui::{brush::Brush, text::Text, theme::Look},
+};
+
+use crate::{protocol::share::wm_share_v1::WmShareV1, wm::WmLink};
+use std::{collections::VecDeque, os::fd::AsFd, os::fd::BorrowedFd};
+use wayland_client::{
+    Connection, EventQueue, Proxy, backend::ObjectId, protocol::wl_registry::WlRegistry,
+};
+
+use wm_sys::event::Timer;
+
+/// Ticket of pickers wm opened itself (switch, screenshot); no D-Bus session waits.
+pub const DIRECT_TICKET: u64 = u64::MAX;
+
+/// A picker or region overlay on screen.
+pub(super) struct Active {
+    pub ticket: u64,
+    pub model: Model,
+    pub surface: Option<Surface>,
+    pub region: Option<RegionUi>,
+    pub region_surface: Option<Surface>,
+    /// Output the region overlay covers, until its first configure builds the tool.
+    pub region_output: Option<String>,
+    pub hover: Option<super::hit::Hit>,
+    /// Region launched without the picker: Esc ends the request.
+    pub region_only: bool,
+}
+
+pub(super) struct ActiveConsent {
+    pub consent: Consent,
+    pub object: crate::protocol::share::wm_share_consent_v1::WmShareConsentV1,
+    pub surface: Surface,
+}
+
+pub(super) struct Link {
+    pub connection: Connection,
+    pub queue: EventQueue<State>,
+    pub state: State,
+    pub share: WmShareV1,
+}
+
+pub struct Host {
+    pub(super) link: Option<Link>,
+    pub(super) timer: Option<Timer>,
+    pub(super) active: Option<Active>,
+    pub(super) consent: Option<ActiveConsent>,
+    pub(super) waiting: VecDeque<PickRequest>,
+    pub(super) outcomes: Vec<(u64, PickOutcome)>,
+    pub(super) look: Option<Look>,
+    pub(super) text: Option<Text>,
+    pub(super) brush: Brush,
+    pub(super) pixels: Vec<u32>,
+    pub(super) registry: Option<WlRegistry>,
+    /// Next thumbnail arming and consent arming deadlines.
+    pub(super) next_tick: Option<std::time::Instant>,
+    pub(super) arm_at: Option<std::time::Instant>,
+}
+
+impl Host {
+    pub fn new() -> Self {
+        Self {
+            link: None,
+            timer: Timer::new().ok(),
+            active: None,
+            consent: None,
+            waiting: VecDeque::new(),
+            outcomes: Vec::new(),
+            look: None,
+            text: None,
+            brush: Brush::default(),
+            pixels: Vec::new(),
+            registry: None,
+            next_tick: None,
+            arm_at: None,
+        }
+    }
+
+    pub fn attach(&mut self, wm: &WmLink) {
+        let Some(share) = wm.share() else {
+            return;
+        };
+
+        let connection = wm.connection().clone();
+
+        self.link = Some(Link {
+            queue: connection.new_event_queue(),
+            connection,
+            state: State::default(),
+            share: share.clone(),
+        });
+    }
+
+    pub fn timer_fd(&self) -> Option<BorrowedFd<'_>> {
+        self.timer.as_ref().map(AsFd::as_fd)
+    }
+
+    pub fn open(&mut self, request: PickRequest) {
+        if self.link.is_none() {
+            self.outcomes.push((request.ticket, PickOutcome::Failed));
+            return;
+        }
+
+        self.waiting.push_back(request);
+        self.subscribe();
+        self.advance();
+    }
+
+    pub fn close(&mut self, ticket: u64) {
+        self.waiting.retain(|request| request.ticket != ticket);
+        self.outcomes.retain(|(finished, _)| *finished != ticket);
+
+        if self
+            .active
+            .as_ref()
+            .is_some_and(|active| active.ticket == ticket)
+        {
+            self.teardown();
+            self.advance();
+        }
+    }
+
+    /// First use: ask the registry for the globals the overlay needs.
+    fn subscribe(&mut self) {
+        let Some(link) = &mut self.link else {
+            return;
+        };
+
+        if self.registry.is_none() {
+            let queue = link.queue.handle();
+
+            self.registry = Some(link.connection.display().get_registry(&queue, ()));
+            let _ = link.connection.flush();
+        }
+    }
+
+    /// Shows the next waiting request once no overlay is up and globals are bound.
+    pub(super) fn advance(&mut self) {
+        let ready = self.link.as_ref().is_some_and(|link| link.state.ready());
+
+        if self.active.is_some() || !ready {
+            return;
+        }
+
+        let Some(request) = self.waiting.pop_front() else {
+            return;
+        };
+
+        self.start(request);
+    }
+
+    fn start(&mut self, request: PickRequest) {
+        let Some(link) = &mut self.link else {
+            return;
+        };
+
+        let queue = link.queue.handle();
+        let globals = &link.state.globals;
+        let (Some(compositor), Some(shell)) = (&globals.compositor, &globals.shell) else {
+            return;
+        };
+
+        if link.state.feed.object.is_none() {
+            link.state.feed.object = Some(link.share.get_picker(&queue, ()));
+        }
+
+        let surface = Surface::new(
+            super::surface::Kind::Picker,
+            compositor,
+            shell,
+            None,
+            &queue,
+        );
+
+        let purpose = match request.kind {
+            PickKind::ScreenCast => Purpose::ScreenCast,
+            PickKind::Switch => Purpose::Switch,
+            PickKind::Screenshot => Purpose::Screenshot,
+        };
+
+        let context = Context {
+            purpose,
+            app_id: request.app_id,
+            types: request.types,
+            remember: request.remember,
+        };
+
+        self.active = Some(Active {
+            ticket: request.ticket,
+            model: Model::new(context),
+            surface: Some(surface),
+            region: None,
+            region_surface: None,
+            region_output: None,
+            hover: None,
+            region_only: false,
+        });
+        let _ = link.connection.flush();
+    }
+
+    /// Closes every overlay and stops thumbnails; no outcome.
+    pub(super) fn teardown(&mut self) {
+        self.active = None;
+
+        if let Some(link) = &mut self.link {
+            link.state.thumbs.stop_all();
+
+            if let Some(feed) = link.state.feed.object.take() {
+                feed.destroy();
+            }
+
+            link.state.feed.catalog = Default::default();
+            link.state.entered.clear();
+            let _ = link.connection.flush();
+        }
+    }
+
+    pub(super) fn finish(&mut self, outcome: PickOutcome) {
+        if let Some(active) = &self.active {
+            self.outcomes.push((active.ticket, outcome));
+        }
+
+        self.teardown();
+        self.advance();
+    }
+
+    pub fn take_outcomes(&mut self, outcomes: &mut Vec<(u64, PickOutcome)>) {
+        outcomes.append(&mut self.outcomes);
+    }
+
+    pub(super) fn consent_id(&self) -> Option<ObjectId> {
+        self.consent.as_ref().map(|consent| consent.object.id())
+    }
+}

@@ -124,6 +124,9 @@ from share_flow import (
     share_switch,
     share_thumbnail,
 )
+from picker_flow import (
+    picker_open_close,
+)
 from output_color_flow import (
     hdr_blur,
     hdr_surfaces,
@@ -189,6 +192,7 @@ if __name__ == "__main__":
             hdr_blur,
             hdr_surfaces,
             output_color,
+            picker_open_close,
             pixel_panic,
             pixel_pool,
             pace,

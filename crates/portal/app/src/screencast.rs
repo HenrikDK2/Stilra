@@ -7,7 +7,7 @@ mod session;
 use crate::{
     bus::Bus,
     grants::{Grant, Grants, Persist},
-    picker::{PickRequest, Picker},
+    picker::{PickKind, PickRequest, Picker},
     streams::{StreamRequest, Streams},
 };
 
@@ -192,6 +192,7 @@ impl ScreenCast {
 
             services.picker.open(PickRequest {
                 ticket: session.ticket,
+                kind: PickKind::ScreenCast,
                 app_id: session.app_id.clone(),
                 types: request.types,
                 remember: session.remember_allowed(services.remember),

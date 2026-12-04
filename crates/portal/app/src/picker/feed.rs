@@ -1,0 +1,106 @@
+//! `wm_share_picker_v1`: the data feed behind the picker.
+use super::{
+    data::{Catalog, LastRegion, Output, Toplevel, Visibility},
+    session::State,
+};
+
+use crate::protocol::share::wm_share_picker_v1::{self, ToplevelState, WmSharePickerV1};
+use wayland_client::{Connection, Dispatch, QueueHandle, WEnum};
+
+#[derive(Default)]
+pub struct Feed {
+    pub object: Option<WmSharePickerV1>,
+    pub catalog: Catalog,
+    /// A batch ended (`done`) since the host last looked.
+    pub changed: bool,
+}
+
+impl Dispatch<WmSharePickerV1, ()> for State {
+    fn event(
+        state: &mut Self,
+        _: &WmSharePickerV1,
+        event: wm_share_picker_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        let feed = &mut state.feed;
+
+        match event {
+            wm_share_picker_v1::Event::Output {
+                name,
+                x,
+                y,
+                width,
+                height,
+                scale,
+                refresh_mhz,
+                hdr,
+            } => feed.catalog.set_output(Output {
+                name,
+                x,
+                y,
+                width,
+                height,
+                scale,
+                refresh_mhz,
+                hdr: hdr != 0,
+            }),
+            wm_share_picker_v1::Event::OutputRemoved { name } => feed.catalog.remove_output(&name),
+            wm_share_picker_v1::Event::Toplevel {
+                handle,
+                focus_serial,
+                app_id,
+                title,
+                workspace,
+                state: shown,
+                output,
+                x,
+                y,
+                width,
+                height,
+                excluded_by,
+            } => feed.catalog.set_toplevel(Toplevel {
+                handle,
+                focus_serial,
+                app_id,
+                title,
+                workspace,
+                state: visibility(shown),
+                output,
+                x,
+                y,
+                width,
+                height,
+                excluded_by,
+            }),
+            wm_share_picker_v1::Event::ToplevelRemoved { handle } => {
+                feed.catalog.remove_toplevel(handle)
+            }
+            wm_share_picker_v1::Event::LastRegion {
+                output,
+                x,
+                y,
+                width,
+                height,
+            } => {
+                feed.catalog.last_region = (width > 0 && height > 0).then_some(LastRegion {
+                    output,
+                    x,
+                    y,
+                    width,
+                    height,
+                })
+            }
+            wm_share_picker_v1::Event::Done => feed.changed = true,
+        }
+    }
+}
+
+fn visibility(state: WEnum<ToplevelState>) -> Visibility {
+    match state {
+        WEnum::Value(ToplevelState::OtherWorkspace) => Visibility::OtherWorkspace,
+        WEnum::Value(ToplevelState::Minimized) => Visibility::Minimized,
+        _ => Visibility::Visible,
+    }
+}

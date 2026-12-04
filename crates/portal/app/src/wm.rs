@@ -5,9 +5,12 @@
 //! wm hands the portal this connection through `WAYLAND_SOCKET`. Started any
 //! other way (by hand, in flows), the global is absent and the portal runs
 //! without wm: no scope requests, no grant mirror.
-use crate::protocol::share::{
-    wm_share_consent_v1::{self, WmShareConsentV1},
-    wm_share_v1::{self, WmShareV1},
+use crate::{
+    picker::{ConsentRequest, PickKind},
+    protocol::share::{
+        wm_share_consent_v1::{self, WmShareConsentV1},
+        wm_share_v1::{self, WmShareV1},
+    },
 };
 
 use std::{io, os::fd::AsFd};
@@ -29,6 +32,10 @@ pub enum WmEvent {
     },
     /// Config `remember`: true for `ask`, false for `never`.
     Remember(bool),
+    Consent(ConsentRequest),
+    ConsentCancelled(WmShareConsentV1),
+    /// wm opens the picker itself (switch or screenshot action).
+    Picker(PickKind),
 }
 
 #[derive(Default)]
@@ -92,9 +99,17 @@ impl WmLink {
         self.flush();
     }
 
+    pub fn connection(&self) -> &Connection {
+        &self.connection
+    }
+
+    pub fn share(&self) -> Option<&WmShareV1> {
+        self.state.share.as_ref()
+    }
+
     /// Small control requests; a full socket buffer only delays them until
     /// the loop sees the fd writable and dispatches again.
-    fn flush(&mut self) {
+    pub fn flush(&mut self) {
         self.wants_write = match self.connection.flush() {
             Err(WaylandError::Io(error)) => error.kind() == io::ErrorKind::WouldBlock,
             // Success, or wm is gone: the next read reports that.
@@ -176,9 +191,26 @@ impl Dispatch<WmShareV1, ()> for State {
 
                 state.events.push(WmEvent::Remember(ask))
             }
-            // No consent dialog before slice S11: fail closed.
-            wm_share_v1::Event::ConsentRequest { id, .. } => {
-                id.answer(wm_share_consent_v1::Answer::Deny)
+            wm_share_v1::Event::ConsentRequest {
+                id,
+                exe,
+                app_id,
+                source_kind,
+                source_label,
+            } => state.events.push(WmEvent::Consent(ConsentRequest {
+                object: id,
+                exe,
+                app_id,
+                source_kind: u32::from(source_kind),
+                label: source_label,
+            })),
+            wm_share_v1::Event::PickerRequest { kind, .. } => {
+                let kind = match kind {
+                    WEnum::Value(wm_share_v1::PickerKind::Switch) => PickKind::Switch,
+                    _ => PickKind::Screenshot,
+                };
+
+                state.events.push(WmEvent::Picker(kind))
             }
             _ => {}
         }
@@ -191,12 +223,17 @@ impl Dispatch<WmShareV1, ()> for State {
 
 impl Dispatch<WmShareConsentV1, ()> for State {
     fn event(
-        _: &mut Self,
-        _: &WmShareConsentV1,
-        _: wm_share_consent_v1::Event,
+        state: &mut Self,
+        consent: &WmShareConsentV1,
+        event: wm_share_consent_v1::Event,
         _: &(),
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
+        let wm_share_consent_v1::Event::Cancelled = event;
+
+        state
+            .events
+            .push(WmEvent::ConsentCancelled(consent.clone()))
     }
 }
