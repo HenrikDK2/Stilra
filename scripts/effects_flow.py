@@ -25,13 +25,21 @@ def cache_flow(session, binary, line):
                     i=(320*y+x)*3
                     assert after[i:i+3]==before[i:i+3]
         assert 12 < after[(120*320+159)*3] < 242
+        def pointer(*args):
+            sp.run([binary.parent/"wm-bench","pointer",*map(str,args)],env=s.env,stdout=sp.DEVNULL,check=True)
+        pointer("drag","left",140,120)
+        pointer("move",205,120)
+        s.pixels((240,120,255))
+        pointer("move",140,120)
+        pointer("button","left","up")
+        assert after == s.pixels()
         patch(313,220,1,1,65)
         s.pixels((313,220,65))
         patch(181,91,5,4,0)
         final=s.pixels()
         assert final[(93*320+183)*3] < after[(93*320+183)*3]
         counts=[int(n) for e,n in s.finish() if e=="blur-tiles"]
-        assert counts==[4,1], counts
+        assert counts==[6,1], counts
 
 def run(session, binary, line):
     cache_flow(session,binary,line)

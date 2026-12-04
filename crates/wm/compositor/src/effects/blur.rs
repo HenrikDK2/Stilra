@@ -56,6 +56,7 @@ impl Grid {
         x: i32,
         y: i32,
         row_step: i32,
+        antialias: bool,
         mut sample: impl FnMut(i32, i32) -> Pixel,
     ) -> Vec<Pixel> {
         let pad = self.boxes.iter().sum::<usize>() + 1;
@@ -68,7 +69,7 @@ impl Grid {
                 let sx = base_x + (i as i32 - pad as i32) * self.scale;
                 let sy = base_y + (j as i32 - pad as i32) * self.scale;
                 let mut p = sample(sx, sy);
-                if self.scale > 1 && row_step == 1 {
+                if self.scale > 1 && antialias {
                     let delta = (self.scale / 4).max(1);
                     let corners = [
                         sample(sx - delta, sy - delta),
@@ -92,7 +93,8 @@ impl Grid {
             }
         }
         let row_step = row_step as usize;
-        let mut output = vec![[255; 4]; (TILE * TILE) as usize / row_step];
+        let mut output =
+            vec![[255; 4]; TILE as usize * (TILE as usize / row_step + usize::from(row_step > 1))];
         let shift = self.scale.trailing_zeros();
         let mask = self.scale - 1;
         for (row, dst) in output

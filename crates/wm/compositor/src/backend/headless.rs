@@ -16,12 +16,18 @@ pub fn dump(path: &Path, w: i32, h: i32, pixels: &[u8]) -> io::Result<()> {
 
 pub fn compose(s: &mut crate::state::State, measure: bool) {
     let start = measure.then(wm_sys::time::monotonic_ns);
+    if measure {
+        s.backdrop.build_ns = 0;
+    }
     let changed = s.compose();
     if changed && let Some(start) = start {
-        s.trace.push(crate::trace::Event::Number(
-            "compose-ns",
-            wm_sys::time::monotonic_ns() - start,
-        ));
+        let elapsed = wm_sys::time::monotonic_ns() - start;
+        if s.backdrop.build_ns > 0 {
+            s.trace
+                .push(crate::trace::Event::Number("blur-ns", s.backdrop.build_ns));
+        }
+        s.trace
+            .push(crate::trace::Event::Number("compose-ns", elapsed));
     }
     if changed {
         s.seq += 1;

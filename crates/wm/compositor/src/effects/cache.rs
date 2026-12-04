@@ -5,7 +5,7 @@ use crate::{
     state::Surface,
     trace::{Event, Trace},
 };
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use wm_core::layout::Rect;
 
 pub(super) type Pixel = [u8; 4];
@@ -24,6 +24,7 @@ struct Key {
 struct Entry {
     pixels: Vec<Pixel>,
     row_step: i32,
+    build_ns: u64,
     sources: Vec<u32>,
     input: Rect,
 }
@@ -31,7 +32,11 @@ struct Entry {
 #[derive(Default)]
 pub struct Cache {
     history: super::geometry::History,
-    quality: i32,
+    warmed: HashSet<(u32, u16, u8)>,
+    reduced: bool,
+    invalidated_ns: u64,
+    invalidated_tiles: usize,
+    pub build_ns: u64,
     tiles: HashMap<Key, std::rc::Rc<Entry>>,
 }
 pub(super) fn overlaps(a: Rect, b: Rect) -> bool {
@@ -41,6 +46,14 @@ pub(super) fn overlaps(a: Rect, b: Rect) -> bool {
 
 impl Cache {
     pub fn geometry(&mut self, scene: super::Scene, dirty: &mut Damage) {
+        self.warmed.retain(|&(id, radius, frost)| {
+            scene.surfaces.iter().any(|s| {
+                s.id == id
+                    && s.stack_root.is_some()
+                    && s.rect.is_some()
+                    && (s.effects.blur, s.effects.frost) == (radius, frost)
+            })
+        });
         let tiles = &mut self.tiles;
         self.history.update(scene, dirty, |id, area, dirty| {
             tiles.retain(|key, entry| {
@@ -54,19 +67,16 @@ impl Cache {
         });
     }
     pub fn damage(&mut self, source: u32, area: Rect, dirty: &mut Damage) {
-        let mut affected = 0;
         self.tiles.retain(|key, entry| {
             if overlaps(entry.input, area) && entry.sources.contains(&source) {
-                affected += 1;
+                self.invalidated_tiles += 1;
+                self.invalidated_ns = self.invalidated_ns.saturating_add(entry.build_ns);
                 dirty.add(Rect::new(key.x, key.y, TILE, TILE));
                 false
             } else {
                 true
             }
         });
-        if affected > 64 && self.quality == 0 {
-            self.quality = 32;
-        }
     }
 
     pub fn paint(
@@ -80,9 +90,11 @@ impl Cache {
     ) -> bool {
         let c = s.buffer_rect();
         let area = c.clip(s.content()).clip(area);
-        if self.quality == 32 {
+        let tiles = std::mem::take(&mut self.invalidated_tiles);
+        let cost = std::mem::take(&mut self.invalidated_ns);
+        if !self.reduced && tiles >= 8 && cost > 3_000_000 {
             trace.push(Event::Number("blur-quality", 32));
-            self.quality = 33;
+            self.reduced = true;
         }
         let mut recomputed = 0u64;
         for ty in area.y / TILE..(area.y + area.h + TILE - 1) / TILE {
@@ -102,6 +114,11 @@ impl Cache {
                     }
                     continue;
                 }
+                if s.stack_root.is_some()
+                    && self.warmed.insert((s.id, s.effects.blur, s.effects.frost))
+                {
+                    recomputed += self.warm(scene, s);
+                }
                 let (entry, fresh) = self.tile(scene, s, x, y);
                 recomputed += u64::from(fresh);
                 for sy in r.y..r.y + r.h {
@@ -109,10 +126,18 @@ impl Cache {
                     let dst = sy as usize * stride + r.x as usize;
                     let len = r.w as usize;
                     let source = ((sy - c.y) * s.image_w + r.x - c.x) as usize;
+                    let next = if entry.row_step == 1 {
+                        src
+                    } else {
+                        src + TILE as usize
+                    };
+                    let weight = (((sy - y) % entry.row_step) * 256 / entry.row_step) as u8;
                     wm_sys::opacity::blend(
                         &mut frame.as_chunks_mut::<4>().0[dst..dst + len],
                         &s.pixels.as_chunks::<4>().0[source..source + len],
                         &entry.pixels[src..src + len],
+                        &entry.pixels[next..next + len],
+                        weight,
                         s.effects.opacity,
                         s.alpha,
                     );
@@ -125,6 +150,21 @@ impl Cache {
         }
         true
     }
+    fn warm(&mut self, scene: super::Scene, s: &Surface) -> u64 {
+        // Output coordinates keep this snapshot stationary while its owner moves.
+        let cols = (scene.bounds.w + TILE - 1) / TILE;
+        let rows = (scene.bounds.h + TILE - 1) / TILE;
+        if i64::from(cols) * i64::from(rows) > CAPACITY as i64 {
+            return 0;
+        }
+        let mut built = 0;
+        for ty in 0..rows {
+            for tx in 0..cols {
+                built += u64::from(self.tile(scene, s, tx * TILE, ty * TILE).1);
+            }
+        }
+        built
+    }
     fn tile(
         &mut self,
         scene: super::Scene,
@@ -132,7 +172,7 @@ impl Cache {
         x: i32,
         y: i32,
     ) -> (std::rc::Rc<Entry>, bool) {
-        let scale = if self.quality >= 32 { 32 } else { 4 };
+        let scale = if self.reduced { 32 } else { 4 };
         let grid = Grid::new(s.effects.blur, scale);
         let halo = grid.halo();
         let input = Rect::new(x - halo, y - halo, TILE + 2 * halo, TILE + 2 * halo);
@@ -176,14 +216,15 @@ impl Cache {
         if let Some(entry) = self.tiles.get(&key) {
             return (entry.clone(), false);
         }
+        let start = wm_sys::time::monotonic_ns();
         let sources: Vec<_> = lower().collect();
-        let row_step = if scale > 4 && s.effects.frost == 0 {
+        let row_step = if (scale > 4 || s.stack_root.is_some()) && s.effects.frost == 0 {
             grid.scale.min(TILE)
         } else {
             1
         };
         let mut nested = HashMap::new();
-        let mut pixels = grid.tile(x, y, row_step, |sx, sy| {
+        let mut pixels = grid.tile(x, y, row_step, !self.reduced, |sx, sy| {
             let sx = sx.clamp(0, scene.bounds.w - 1);
             let sy = sy.clamp(0, scene.bounds.h - 1);
             let mut out = BACKGROUND;
@@ -193,7 +234,17 @@ impl Cache {
                     let entry = nested
                         .entry((p.id, tx, ty))
                         .or_insert_with(|| self.tile(scene, p, tx, ty).0);
-                    out = entry.pixels[((sy - ty) / entry.row_step * TILE + sx - tx) as usize];
+                    let offset = ((sy - ty) / entry.row_step * TILE + sx - tx) as usize;
+                    out = entry.pixels[offset];
+                    if entry.row_step > 1 {
+                        let frac = (sy - ty) % entry.row_step;
+                        for (a, b) in out.iter_mut().zip(entry.pixels[offset + TILE as usize]) {
+                            *a = (i32::from(*a)
+                                + ((i32::from(b) - i32::from(*a)) * frac + entry.row_step / 2)
+                                    .div_euclid(entry.row_step))
+                                as u8;
+                        }
+                    }
                 }
                 sample(p, sx, sy, &mut out);
             }
@@ -219,7 +270,10 @@ impl Cache {
                 (input.y + input.h).max(other.y + other.h) - top,
             );
         }
+        let build_ns = wm_sys::time::monotonic_ns() - start;
+        self.build_ns = self.build_ns.saturating_add(build_ns);
         let entry = std::rc::Rc::new(Entry {
+            build_ns,
             row_step,
             pixels,
             sources: dependencies,
