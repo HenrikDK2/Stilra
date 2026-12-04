@@ -93,14 +93,25 @@ pub(super) fn matrix() -> [[f64; 8]; 8] {
         })
     })
 }
+fn sample(value: f64) -> u8 {
+    let shifted = (128. + value).clamp(0., 255.);
+    let whole = shifted as u8;
+    whole + u8::from(shifted - f64::from(whole) >= 0.5)
+}
 pub(super) fn idct(block: &[i32; 64], quant: &[u16; 64], matrix: &[[f64; 8]; 8]) -> [u8; 64] {
     if block[1..].iter().all(|&v| v == 0) {
         let dc = matrix[0][0] * f64::from(block[0]) * f64::from(quant[0]);
-        return [(128. + matrix[0][0] * dc).round().clamp(0., 255.) as u8; 64];
+        return [sample(matrix[0][0] * dc); 64];
     }
     let mut out = [0; 64];
     let mut temp = [[0.; 8]; 8];
+    let mut constant_rows = true;
     for (v, row) in temp.iter_mut().enumerate() {
+        if block[v * 8 + 1..v * 8 + 8].iter().all(|&n| n == 0) {
+            row.fill(matrix[0][0] * f64::from(block[v * 8]) * f64::from(quant[v * 8]));
+            continue;
+        }
+        constant_rows = false;
         for (x, m) in matrix.iter().enumerate() {
             row[x] = m
                 .iter()
@@ -110,9 +121,14 @@ pub(super) fn idct(block: &[i32; 64], quant: &[u16; 64], matrix: &[[f64; 8]; 8])
         }
     }
     for (y, m) in matrix.iter().enumerate() {
+        if constant_rows {
+            let val: f64 = m.iter().enumerate().map(|(v, f)| f * temp[v][0]).sum();
+            out[y * 8..y * 8 + 8].fill(sample(val));
+            continue;
+        }
         for x in 0..8 {
             let val: f64 = m.iter().enumerate().map(|(v, f)| f * temp[v][x]).sum();
-            out[y * 8 + x] = (128. + val).round().clamp(0., 255.) as u8;
+            out[y * 8 + x] = sample(val);
         }
     }
     out
