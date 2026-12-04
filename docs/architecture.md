@@ -48,6 +48,7 @@ us.xkb         embedded US keymap
 ## `wm/core/src`
 
 ```
+config.rs      startup directive table, binding overrides, pass rules
 action.rs      everything a binding can trigger
 keymap.rs      default bindings: (modifiers, key) -> action
 layout.rs      layout definitions, parsing, window rectangles
@@ -59,6 +60,7 @@ focus.rs       per-workspace focus, directional swaps, fullscreen
 | Feature | Location |
 | --- | --- |
 | Shortcut or command | variant in `wm/core` `action.rs`, entry in `keymap.rs`, match arm in `wm/compositor` `input.rs` |
+| Config directive | add a parser to `config.rs` `DIRECTIVES`; X11 class and Wayland app ID use `PassRule::matches` |
 | Layout or focus behavior | module in `wm/core` |
 | Protocol | one file in `wm/compositor/src/handlers/` |
 | Backend (e.g. DRM/KMS) | one file in `wm/compositor/src/backend/` |
