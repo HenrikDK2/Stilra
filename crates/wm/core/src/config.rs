@@ -1,5 +1,6 @@
 use crate::{
     action::{Action, Direction},
+    focus::WORKSPACES,
     keymap::{self, ALT},
     layout::{Gaps, Layout},
 };
@@ -23,9 +24,6 @@ pub const DEFAULT_CONFIG: &str = concat!(
 const DEFAULT_LAYOUTS: &str = include_str!("config/default-layouts.conf");
 const DEFAULT_TERMINAL: &str = "foot";
 const DEFAULT_LAUNCHER: &str = "lookapp";
-
-/// Workspaces are numbered 1 to this count in configuration text.
-const WORKSPACE_COUNT: usize = 10;
 
 /// A shortcut passed to apps matching `pattern`.
 /// `exclusive` marks entries from `exclusive-keys`; `global-keys` entries are shared.
@@ -97,7 +95,8 @@ pub struct Config {
 /// Converts 1-based workspace text to a workspace index.
 fn workspace_index(text: &str) -> Option<usize> {
     let number = text.parse::<usize>().ok()?;
-    (1..=WORKSPACE_COUNT).contains(&number).then(|| number - 1)
+    // Configuration text numbers workspaces from 1.
+    (1..=WORKSPACES).contains(&number).then(|| number - 1)
 }
 
 /// Converts the words of a binding value to its action.

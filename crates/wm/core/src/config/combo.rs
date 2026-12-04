@@ -1,20 +1,15 @@
 //! Shortcut text such as `Mod+Shift+Return` parsed into modifier bits and an evdev key code.
 
-use crate::keymap::{ALT, CTRL, SHIFT, SUPER};
+use crate::keymap::{
+    ALT, CTRL, KEY_DOWN, KEY_ENTER, KEY_LEFT, KEY_RIGHT, KEY_SPACE, KEY_TAB, KEY_UP, SHIFT, SUPER,
+};
 
-// Evdev key codes for named keys.
+// Evdev key codes for named keys the default keymap does not bind.
 const KEY_ESC: u32 = 1;
 const KEY_BACKSPACE: u32 = 14;
-const KEY_TAB: u32 = 15;
-const KEY_ENTER: u32 = 28;
-const KEY_SPACE: u32 = 57;
 const KEY_F1: u32 = 59;
 const KEY_F11: u32 = 87;
 const KEY_F12: u32 = 88;
-const KEY_UP: u32 = 103;
-const KEY_LEFT: u32 = 105;
-const KEY_RIGHT: u32 = 106;
-const KEY_DOWN: u32 = 108;
 const KEY_F13: u32 = 183;
 
 /// Function keys F1 to F10 have consecutive codes; F11 and F12 sit elsewhere.

@@ -11,20 +11,20 @@ pub const SUPER: u32 = 64;
 // Linux evdev key codes (`linux/input-event-codes.h`).
 const KEY_1: u32 = 2;
 const KEY_0: u32 = 11;
-const KEY_TAB: u32 = 15;
+pub(crate) const KEY_TAB: u32 = 15;
 const KEY_E: u32 = 18;
 const KEY_T: u32 = 20;
-const KEY_ENTER: u32 = 28;
+pub(crate) const KEY_ENTER: u32 = 28;
 const KEY_S: u32 = 31;
 const KEY_D: u32 = 32;
 const KEY_F: u32 = 33;
 const KEY_N: u32 = 49;
-const KEY_SPACE: u32 = 57;
+pub(crate) const KEY_SPACE: u32 = 57;
 const KEY_F4: u32 = 62;
-const KEY_UP: u32 = 103;
-const KEY_LEFT: u32 = 105;
-const KEY_RIGHT: u32 = 106;
-const KEY_DOWN: u32 = 108;
+pub(crate) const KEY_UP: u32 = 103;
+pub(crate) const KEY_LEFT: u32 = 105;
+pub(crate) const KEY_RIGHT: u32 = 106;
+pub(crate) const KEY_DOWN: u32 = 108;
 
 /// Returns the default action for a key press.
 ///
