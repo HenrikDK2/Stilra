@@ -20,11 +20,15 @@ crates/<component>/<part>/   package `<component>-<part>`; main binary is `<comp
       tests/flows/    private X11 flows; tests/support/ runs isolated Xvfb servers
     bench/           bin `wm-bench`: key and pointer injection, latency/resource measurement; bench_drag.py measures held grabs
   calibrate/app/      bin `wm-calibrate`: fullscreen output calibration client
+  panel/app/          bin `panel`: layer-shell side panel (rail, drawer, popovers); spec phase1 `## Panel`
   wallpaper/         wallpaper component
     app/             bin `wallpaper`: layer-shell background client, slideshow, transitions
   shared/            code used by several components
     image/           lib `shared-image`: in-house PNG/JPEG/PPM decoding and scaling
       src/png/       PNG row filtering and sample conversion
+    raster/          lib `shared-raster`: anti-aliased path fill/stroke, rounded rects, shadows, icon set
+    font/            lib `shared-font`: TrueType/OpenType parsing, variable weights, glyph cache, line layout
+    dbus/            lib `shared-dbus`: in-house D-Bus wire client and object server
 scripts/             entry points behind `just` recipes; flow_session.py owns headless sessions; flow_runner.py enforces flow budgets
   session-smoke      registers interaction flows from topic modules
 docs/

@@ -185,6 +185,56 @@ wallpaper {
 - wm starts the sibling `wallpaper` executable or searches PATH. A changed block restarts it, removal stops it, and an unchanged block preserves it. A failed child gets one retry, then stderr and an on-screen notice.
 - Idle: zero wakeups between slideshow changes; no redraw outside transitions.
 
+## Panel
+
+Separate process `panel` (`crates/panel/app`), a left-docked rail and drawer on the `zwlr_layer_shell_v1` top layer. Layout, sizes, states and interactions: `design/panel/README.md`; reference renders `design/panel/dark.png`, `expanded.png`. Default theme is the dark palette.
+
+```
+panel {
+    theme     = dark            # base palette: dark | light; tokens below override it
+    font      = Noto Sans       # family name or path to .ttf/.otf
+    mono      = Noto Sans Mono
+    clock     = 24h             # 24h | 12h
+    week      = iso             # iso | none: week numbers in the calendar
+    dock      = foot firefox nautilus   # pinned app IDs, in order
+}
+
+theme {                         # every color in the panel; #rrggbb or #rrggbbaa
+    accent         = #f5a524
+    accent-ink     = #1c1200    # text/icons on accent fill
+    accent-text    = #f7b54a
+    accent-soft    = #f5a52429
+    text-1         = #eceef2
+    text-2         = #b6bcc8
+    text-3         = #8e95a3
+    glass          = #14161cc7
+    popover        = #14161ceb
+    card           = #ffffff0e
+    hover          = #ffffff17
+    separator      = #ffffff17
+    border         = #ffffff1f  # 1 px hairline
+    highlight      = #ffffff14  # 1 px inner top highlight
+    shadow         = #00000073
+    focus          = #f7b54a
+    ws-empty       = #ffffff09
+    ws-occupied    = #ffffff1c
+    ws-active      = #f5a524
+    toggle-off     = #ffffff0e
+    slider-track   = #ffffff24
+    badge          = #f5a524
+    danger         = #ff6b5e    # low battery, errors
+    success        = #4cc38a
+}
+```
+
+- Panel reads the `panel` and `theme` blocks from the wm config file (same path rules and syntax as `## Config`). Unknown keys or bad colors: warning on stderr, default kept. `theme = light` switches base tokens to the light column of the design README; set tokens override either base.
+- Config change (file rename/write completion): panel re-reads and redraws without restarting. wm starts the sibling `panel` executable like `wallpaper` when a `panel` block exists.
+- Surfaces: rail exclusive zone 80 px, LEFT|TOP|BOTTOM anchor. Drawer opens by resizing the same layer surface (no reflow). Popovers and workspace preview are `xdg_popup` children. Blur behind glass via `ext_background_effect_manager_v1` blur region when advertised, else plain glass.
+- Data: workspaces from `ext_workspace_manager_v1`; windows, focus and activation from `zwlr_foreign_toplevel_manager_v1`; per-workspace layout sketch and tiling mode (plus mode toggle) from `wm_panel_v1` (wm private protocol, `crates/wm/compositor/protocols/`). Clock, calendar from `/etc/localtime` (TZif, in-house). Network (NetworkManager), Bluetooth (BlueZ), battery (UPower), brightness (logind + sysfs backlight), media (MPRIS), notifications (panel owns `org.freedesktop.Notifications`) over in-house D-Bus (`crates/shared/dbus`). Volume via PipeWire. Missing service: its control shows unavailable; panel keeps running.
+- Rendering: in-house anti-aliased vector rasterizer and icon set (`crates/shared/raster`), in-house TrueType/OpenType text with variable-weight support (`crates/shared/font`). Premultiplied ARGB8888 `wl_shm` buffers, damage per changed widget.
+- Idle: zero wakeups except the minute tick (clock) and service events. Redraw only damaged widgets. No polling of sysfs or services.
+- Keyboard: Super+N opens drawer from clock, Super+S from status group (wm keybind actions `panel clock` and `panel status`, delivered over `wm_panel_v1`); arrows move focus, Enter/Space toggles, Esc closes innermost surface.
+
 ## Backends
 
 - `--backend headless [--size WxH]`: renders to memory; input via `zwp_virtual_keyboard_v1`. Used by agents, tests, benchmarks.
