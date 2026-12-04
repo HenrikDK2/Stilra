@@ -136,11 +136,12 @@ impl Grants {
         Ok(id)
     }
 
-    /// Refreshes last-used time and persist mode after a restore. A failed
-    /// save is logged; the grant stays live in memory.
-    pub fn touch(&mut self, id: &str, persist: Persist) {
+    /// Refreshes last-used time and persist mode after a restore. False when
+    /// the grant is gone (revoked meanwhile). A failed save is logged; the
+    /// grant stays live in memory.
+    pub fn touch(&mut self, id: &str, persist: Persist) -> bool {
         let Some(grant) = self.entries.get_mut(id) else {
-            return;
+            return false;
         };
 
         let was_permanent = grant.persist == Persist::Permanent;
@@ -151,6 +152,8 @@ impl Grants {
         if was_permanent || persist == Persist::Permanent {
             self.save();
         }
+
+        true
     }
 
     /// Deletes a grant; returns it so the caller can clean PermissionStore.

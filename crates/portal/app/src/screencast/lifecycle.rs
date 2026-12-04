@@ -201,7 +201,8 @@ fn finish_start(
         .send(response(&pending.call, RESPONSE_SUCCESS, results))
 }
 
-/// Refreshes the restored grant or adds a new one. `None`: persist_mode 0.
+/// Refreshes the restored grant, or adds a new one when there is none or it
+/// was revoked while the streams started. `None`: persist_mode 0.
 fn store_grant(
     restored: Option<String>,
     app_key: &str,
@@ -209,9 +210,9 @@ fn store_grant(
     persist: Persist,
     services: &mut Services,
 ) -> Option<String> {
-    if let Some(id) = restored {
-        services.grants.touch(&id, persist);
-
+    if let Some(id) = restored
+        && services.grants.touch(&id, persist)
+    {
         return Some(id);
     }
 
