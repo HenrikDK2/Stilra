@@ -121,11 +121,13 @@ pub(super) fn parse(source: &str, modifier: u32) -> Result<Config, Vec<Diagnosti
                 errors.push(b.label.problem(UNCLOSED_BLOCK));
                 b.finish(&mut c, &mut errors)
             }
-            let parts: Vec<_> = header.split_whitespace().collect();
-            let label = word.part(parts.get(1).copied().unwrap_or(first));
-            match parts.as_slice() {
-                ["keybinds"] | ["layout" | "app", _] => {}
-                ["keybinds" | "layout" | "app", ..] => errors.push(word.problem(HEADER)),
+            let mut parts = header.split_whitespace();
+            let kind = parts.next();
+            let name = parts.next();
+            let label = word.part(name.unwrap_or(first));
+            match (kind, name, parts.next()) {
+                (Some("keybinds"), None, None) | (Some("layout" | "app"), Some(_), None) => {}
+                (Some("keybinds" | "layout" | "app"), _, _) => errors.push(word.problem(HEADER)),
                 _ => errors.push(
                     word.part(first)
                         .unknown(BLOCK, &["layout", "app", "keybinds"]),
