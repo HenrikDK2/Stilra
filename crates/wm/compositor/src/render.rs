@@ -69,8 +69,14 @@ impl Damage {
             .iter()
             .copied()
             .chain(std::iter::from_fn(move || {
-                while i < limit && !bit(i) {
-                    i += 1
+                while i < limit {
+                    let offset = i % 64;
+                    let remaining = self.overflow[i / 64] >> offset;
+                    if remaining != 0 {
+                        i += remaining.trailing_zeros() as usize;
+                        break;
+                    }
+                    i = (i + 64 - offset).min(limit);
                 }
                 if i == limit {
                     return None;
