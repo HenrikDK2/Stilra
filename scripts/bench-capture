@@ -4,7 +4,8 @@
 Usage: bench-capture RELEASE_DIR [--smoke] [shm|sealed|dmabuf ...]. Reports
 main-thread copy time per delivered frame (p50/p99 µs) for full-damage photo
 content, a quarter-output terminal window and cell-damage terminal typing, per
-client buffer kind, at 1920x1080 and 5120x1440, then
+client buffer kind, at 1920x1080 and 5120x1440; compose cost of a fullscreen
+10-bit HDR surface forced onto the fallback path by capture; then
 idle wakeups and PSS with a static share.
 """
 
@@ -102,6 +103,36 @@ def idle(size, kind):
     return after["voluntary"] - before["voluntary"], after["pss_kib"]
 
 
+def hdr(size, captured, frames):
+    """Compose microseconds of a fullscreen 10-bit PQ surface, with or without capture."""
+    config = "output {\n peak = 600\n}\n"
+
+    with session("--size", size, "--hdr", "on", env={"WM_BENCH_COMPOSE": "1"}, config=config) as s:
+        patch = s.process([HELPER, "color-patch-copy"], stdin=sp.PIPE, stderr=sp.PIPE)
+        line(patch.stderr, b"patch shown")
+        s.send("Super+f")
+        client = capture_client(s, "sealed") if captured else None
+
+        for _ in range(frames + WARMUP):
+            if client:
+                request(client)
+
+            patch.stdin.write(b"frame\n")
+            patch.stdin.flush()
+            line(patch.stderr, b"patch shown")
+
+            if client:
+                line(client.stderr, b"captured ")
+
+        events = s.finish()
+
+    paths = [row[2] for row in events if row[0] == "hdr-surface"]
+    assert paths[-1] == ("path=fallback" if captured else "path=copy"), paths
+    nanos = [int(row[1]) for row in events if row[0] == "compose-ns"][-frames:]
+
+    return [n / 1000 for n in nanos]
+
+
 def timeout(*_):
     raise TimeoutError("capture benchmark stalled")
 
@@ -124,6 +155,16 @@ def main():
                     f"| {row['max']:.0f} |",
                     flush=True,
                 )
+
+    print("\n| Output | HDR surface path | Compose p50 µs | p99 µs |\n| --- | --- | ---: | ---: |")
+
+    for size in SIZES:
+        for captured in (False, True):
+            signal.alarm(120)
+            row = stats(hdr(size, captured, frames))
+            signal.alarm(0)
+            path = "fallback (captured)" if captured else "copy"
+            print(f"| {size} | {path} | {row['p50']:.0f} | {row['p99']:.0f} |", flush=True)
 
     print("\n| Output | Static share wakeups/s | wm PSS MiB |\n| --- | ---: | ---: |")
 

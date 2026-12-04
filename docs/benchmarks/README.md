@@ -19,6 +19,7 @@ Default output: 1920x1080. Override with `WM_BENCH_SIZE=5120x1440 just bench` or
 - Load: two CPU spin processes + one output-sized shm window committing full damage every frame callback; starts before four warm-up iterations.
 - Held pointer grabs move an output-sized stock window, drag a half-sized floating client over a tiled client, or resize that floating client with its right edge inside the output.
 - Latency comes from wm's trace `frame` events.
+- Capture (`just bench capture`, `scripts/bench-capture RELEASE [--smoke] [shm|sealed|dmabuf]`): main-thread copy µs per delivered ext-image-copy-capture frame (trace `capture-frame copy-ns`) for photo full damage, a quarter-output terminal window and cell typing, per buffer kind, at 1920x1080 and 5120x1440; compose µs of a fullscreen 10-bit PQ surface with and without capture; static-share wakeups and PSS.
 
 - A/B: `nix develop -c scripts/bench-ab REV_A REV_B client-commit -n 5 --size 5120x1440`. Accepts release directories or `wm` paths too. Both sides share the current helper build (or `--helper`) and its sibling wallpaper binary.
 - Scenarios: `client-commit`, `client-commit-hdr-sdr`, `client-commit-hdr-pq`, `focus`, `launch`, `drag`, `drag-over-tile` and `resize-visible-edge`. Use `--help` for options.
