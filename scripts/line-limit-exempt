@@ -1,5 +1,4 @@
 # <max lines> <path>: files over 300 lines before the rule. May shrink, never grow.
-928 crates/wm/sys/src/drm.rs
 835 scripts/session-smoke
 669 crates/wm/compositor/src/backend/kms.rs
 647 crates/wm/x11/tests/private.rs
