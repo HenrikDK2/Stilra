@@ -87,7 +87,10 @@ events!(wl_data_source::WlDataSource, |_s, _o, e| {
         std::fs::File::from(fd).write_all(b"selected text").unwrap();
     }
 });
-events!(wl_callback::WlCallback, |_s, _o, _e| {
+events!(wl_callback::WlCallback, |s, _o, _e| {
+    if effect_client::patch_mode() {
+        s.done = true;
+    }
     eprintln!("frame done")
 });
 delegate_noop!(Client: ignore xdg_positioner::XdgPositioner);

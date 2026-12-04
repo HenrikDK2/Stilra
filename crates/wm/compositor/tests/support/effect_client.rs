@@ -1,0 +1,89 @@
+use super::*;
+use std::io::BufRead;
+use std::os::unix::fs::FileExt;
+
+pub fn patch_mode() -> bool {
+    std::env::args().nth(2).as_deref() == Some("patch")
+}
+
+pub fn setup_layer(
+    g: &wayland_client::globals::GlobalList,
+    surface: &wl_surface::WlSurface,
+    q: &QueueHandle<Client>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let shell = g.bind::<shell::ZwlrLayerShellV1, _, _>(q, 1..=4, ())?;
+    if patch_mode() {
+        let role = shell.get_layer_surface(
+            surface,
+            None,
+            shell::Layer::Background,
+            "edge".into(),
+            q,
+            (),
+        );
+        role.set_size(320, 240);
+    } else {
+        let role =
+            shell.get_layer_surface(surface, None, shell::Layer::Overlay, "flow".into(), q, ());
+        role.set_size(40, 40);
+        role.set_keyboard_interactivity(layer::KeyboardInteractivity::Exclusive);
+    }
+    Ok(())
+}
+
+pub fn patches(
+    s: &mut Client,
+    queue: &mut wayland_client::EventQueue<Client>,
+    file: &std::fs::File,
+) -> Result<(), Box<dyn std::error::Error>> {
+    eprintln!("background ready");
+    for line in std::io::stdin().lock().lines() {
+        let line = line?;
+        let fields: Vec<i32> = line
+            .split_whitespace()
+            .map(str::parse)
+            .collect::<Result<_, _>>()?;
+        let [x, y, w, h, color] = fields[..] else {
+            return Err("expected x y width height color".into());
+        };
+        let row = vec![color as u8; w as usize * 4];
+        for v in y..y + h {
+            file.write_all_at(&row, ((v * 320 + x) * 4) as u64)?;
+        }
+        s.surface.attach(Some(&s.buffer), 0, 0);
+        s.surface.damage(x, y, w, h);
+        s.surface.frame(&queue.handle(), ());
+        s.surface.commit();
+        s.done = false;
+        while !s.done {
+            queue.blocking_dispatch(s)?;
+        }
+        eprintln!("patch shown");
+    }
+    Ok(())
+}
+
+pub fn alpha(file: &std::fs::File) -> std::io::Result<bool> {
+    if std::env::args().nth(2).as_deref() != Some("glass-alpha") {
+        return Ok(false);
+    }
+    let mut row = [[0; 4]; 320];
+    row[160..].fill([61, 61, 61, 255]);
+    for y in 0..240 {
+        file.write_all_at(row.as_flattened(), y * 1280)?;
+    }
+    Ok(true)
+}
+pub fn region(
+    comp: &wl_compositor::WlCompositor,
+    s: &wl_surface::WlSurface,
+    q: &QueueHandle<Client>,
+) {
+    if std::env::args().nth(2).as_deref() == Some("glass-alpha") {
+        let r = comp.create_region(q, ());
+        r.add(160, 0, 160, 240);
+        s.set_opaque_region(Some(&r));
+        r.destroy();
+    }
+}
+delegate_noop!(Client: ignore wayland_client::protocol::wl_region::WlRegion);

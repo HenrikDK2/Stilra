@@ -1,12 +1,48 @@
 """Measure edge spread and verify window effects in private compositor sessions."""
 import math
+import subprocess as sp
 from pathlib import Path
 from statistics import mean, pvariance
 
 from wallpaper_flow import launch
 
 
+def cache_flow(session, binary, line):
+    with session(config="app tool {\n floating = yes\n opacity = 0%\n blur = 12\n}\n") as s:
+        bg = s.process([binary.parent/"examples/flow-client","0","patch"],stdin=sp.PIPE,stderr=sp.PIPE)
+        line(bg.stderr,b"background ready")
+        def patch(x,y,w,h,value):
+            bg.stdin.write(f"{x} {y} {w} {h} {value}\n".encode())
+            bg.stdin.flush()
+            line(bg.stderr,b"patch shown")
+        patch(160,0,160,240,255)
+        before=s.pixels()
+        s.client(80,"float","tool")
+        after=s.pixels()
+        for y in range(240):
+            for x in range(320):
+                if not (118<=x<202 and 88<=y<152):
+                    i=(320*y+x)*3
+                    assert after[i:i+3]==before[i:i+3]
+        assert 12 < after[(120*320+159)*3] < 242
+        patch(313,220,1,1,65)
+        s.pixels((313,220,65))
+        patch(181,91,5,4,0)
+        final=s.pixels()
+        assert final[(93*320+183)*3] < after[(93*320+183)*3]
+        counts=[int(n) for e,n in s.finish() if e=="blur-tiles"]
+        assert counts==[4,1], counts
+
 def run(session, binary, line):
+    cache_flow(session,binary,line)
+    with session(config="window {\n blur = 20\n}\n") as s:
+        image = s.path/"edge.ppm"
+        image.write_bytes(b"P6\n320 1\n255\n"+bytes([0]*480+[255]*480))
+        launch(s,binary,line,"-i",str(image),"-m","stretch")
+        s.client(61,"glass-alpha")
+        data=s.pixels((163,120,61),(300,120,61),(15,120,0))
+        assert 50 < data[(120*320+159)*3] < 180
+        s.finish()
     frosted = []
     for _ in range(2):
         with session(config="window {\n opacity = 50%\n}\napp glass {\n opacity = 100%\n}\n") as s:
