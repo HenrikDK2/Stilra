@@ -31,6 +31,10 @@ impl State {
             None
         };
 
+        if direct.is_some() {
+            self.restore_frame_image();
+        }
+
         let mut painted = None;
         if let Some(surface) = self
             .surfaces
@@ -64,6 +68,7 @@ impl State {
                     surface.obj.post_error(0u32, "unreadable shm buffer");
                 }
             }
+            attachment.map.discard_resident_pages();
         }
 
         if buffer.is_alive() {

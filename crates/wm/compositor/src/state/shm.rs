@@ -29,15 +29,14 @@ impl State {
         }
 
         // Initial layout decides which pixels can go straight into the output frame.
-        let defer = !surface.mapped
+        let defer = new_image
             && !buffer.alpha
             && !buffer.ten_bit
             && surface.color.is_none()
             && surface.hdr.is_none()
             && !self.effects_enabled
             && !self.hdr_active
-            && self.banner.is_none()
-            && self.frame_image.is_none();
+            && self.banner.is_none();
         let image_bytes = width as usize * height as usize * 4;
         if !defer && direct.is_none() && surface.pixels.len() != image_bytes {
             surface.pixels = PixelStorage::new(image_bytes);

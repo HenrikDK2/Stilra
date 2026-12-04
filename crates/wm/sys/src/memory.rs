@@ -16,6 +16,7 @@ unsafe extern "C" {
         fd: i32,
         offset: i64,
     ) -> *mut c_void;
+    fn madvise(addr: *mut c_void, len: usize, advice: i32) -> i32;
     fn munmap(addr: *mut c_void, len: usize) -> i32;
     fn process_vm_writev(
         pid: i32,
@@ -100,6 +101,14 @@ impl Mapping {
             base: ptr as usize,
             len,
         })
+    }
+ 
+    /// Drop local page-table entries after importing a complete client image.
+    /// The shared file retains its contents for subsequent commits and other readers.
+    pub fn discard_resident_pages(&self) {
+        const MADV_DONTNEED: i32 = 4;
+        // SAFETY: this live mapping owns the page-aligned address and length.
+        unsafe { madvise(self.base as *mut c_void, self.len, MADV_DONTNEED) };
     }
 
     /// Kernel-mediated copy also handles pools truncated by another process without SIGBUS.
