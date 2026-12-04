@@ -15,40 +15,61 @@ Minimal tiling Wayland compositor. Deferred: panels, widgets, themes, animations
 
 ## Config
 
-A layout is a row of columns with relative widths; windows stack vertically, equally split, inside a column. Layouts are data, never code.
-
-Read `--config <file>`, else `$XDG_CONFIG_HOME/wm/config`, else use built-in defaults. One directive per line. `#` starts a comment. Invalid directives report file, line and reason before socket creation.
+File: `--config <file>`, else `$XDG_CONFIG_HOME/wm/config`, else built-in defaults (`wm --default-config` prints them, fully commented).
 
 ```
-bind <combo> <action> [args]
-unbind <combo>
-terminal <command...>
-launcher <command...>
-pass <combo> to <app-id-pattern> [exclusive]
+terminal = foot
+launcher = wofi --show drun
+
+layout centered {
+    columns = 25% 50% 25%
+    fill    = middle, left, right   # where windows 1, 2, 3 go
+    extra   = right                 # where further windows stack
+    empty   = keep                  # keep | collapse
+}
+
+keys {
+    Super+Return = terminal
+    Super+Left   = focus left
+    Super+1      = workspace 1
+    Super+D      = none             # remove a default binding
+}
+
+app discord {
+    global-keys    = F13, Ctrl+Shift+M
+    exclusive-keys = F14
+}
 ```
 
-- Bindings start with the defaults below. The last bind or unbind for a combo wins. Actions are `terminal`, `launcher`, `focus|move left|right|up|down`, `fullscreen`, `layout next|prev`, `workspace|send 1..10`, `close`, and `exit`.
-- Combos use case-insensitive US key names or `code<N>` (evdev 0..767), optionally prefixed by `Mod+`, `Super+`, `Alt+`, `Ctrl+`, or `Shift+`.
-- Command arguments split on whitespace. CLI overrides environment, then config, then built-in commands.
-- Pass rules match mapped toplevel app IDs on every workspace. Matching is case-sensitive, with optional `*` at either end. Each matching client's keyboards receive the press and release once.
-- A binding wins unless any rule for the combo is exclusive. Exclusive routing suppresses ordinary focused delivery even with no target. Other pass rules preserve focused delivery. Releases follow the press recipients through modifier and focus changes. Unmap releases held keys.
-- Deliberate protocol stretch: unfocused keyboards receive modifiers and key without enter or leave. Without a pass rule, only the focused client receives keys.
+Syntax: `name = value` settings; `name [label] { ... }` blocks; `#` comments to end of line; one setting per line; values are comma-separated lists where noted. Unknown names are errors.
 
-Custom layouts replace the built-ins. With no layout directives, both built-ins apply.
+Top level:
+- `terminal`, `launcher`: command lines, split on whitespace. CLI beats environment beats config beats built-in.
+- `layout <name> { }`: any number; the first is the default. Defining any layout replaces the built-ins (`master-stack`, `centered`).
+- `keys { }`: one block; entries override the default table below.
+- `app <app-id> { }`: one per application; `*` allowed at either end of the id; case-sensitive. X11 windows match by class.
 
-```
-layout <name> <width>... [order=<col>,...] [overflow=<col>] [empty=collapse|keep]
-layout master-stack 50 50
-layout centered 25 50 25 order=2,1,3 overflow=3 empty=keep
-```
+`layout`:
+- `columns`: widths left to right, as percentages or bare weights; normalized to the output width.
+- `fill`: column for window 1, 2, ...; default left to right. Names: `left`, `right` (2 columns), plus `middle` (3 columns); any count: `1st`, `2nd`, `3rd`, `4th`... or `1`, `2`.... A column may repeat or be absent (absent and not `extra`: a spacer).
+- `extra`: column that stacks all further windows; default the last in `fill`.
+- `empty`: `collapse` (default) shares empty columns' width among the others; `keep` leaves them blank.
+- Windows in a column stack vertically, equally split. Each workspace remembers its layout.
 
-- `<width>...`: one weight per column, left to right; normalized to the output width, so `25 50 25` and `1 2 1` are equal.
-- `order`: column that receives window 1, 2, ...; default left to right. Columns may repeat (takes several windows before the next) or be omitted (never filled: a spacer unless it is `overflow`).
-- `overflow`: column that stacks all further windows; default the last in `order`.
-- `empty`: `collapse` (default) gives empty columns' width to the others proportionally; `keep` leaves them blank.
-- Columns are 1-based. Any number of columns and layouts.
+`keys`:
+- `<combo> = <action>`. Actions: `terminal`, `launcher`, `focus|move left|right|up|down`, `fullscreen`, `layout next|prev`, `workspace|send 1..10`, `close`, `exit`, `none`.
+- Combo: modifiers `Mod`, `Super`, `Alt`, `Ctrl`, `Shift` joined by `+`, then a US key name or `code<N>` (evdev). `Mod` follows `--mod`.
 
-Each workspace remembers its layout; the first layout in the file is the default.
+`app`:
+- `global-keys`: combos the app receives without focus, on any workspace; the focused client still receives them; a wm binding on the same combo wins.
+- `exclusive-keys`: as above, but hidden from the focused client and winning over wm bindings.
+- Press and release reach each matching client's keyboards once; releases follow the press recipients through focus and modifier changes; unmap releases held keys.
+- Deliberate protocol stretch: unfocused keyboards receive modifiers and key without enter or leave. Without an `app` rule, only the focused client receives keys.
+
+Tooling:
+- Errors: `file:line:column`, the source line with the word underlined, what was expected, and the nearest valid name when one is close. All errors in the file are reported, not only the first.
+- `wm --check-config [file]`: validate and exit 0/1; starts nothing.
+- Reload on save (inotify, no polling): a valid file applies immediately; an invalid one is reported on stderr and the running config stays.
 
 ## Keybindings
 
