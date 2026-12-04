@@ -2,6 +2,8 @@ use super::{blur::TILE, cache::Pixel};
 use crate::state::Surface;
 use wm_core::layout::Rect;
 pub(super) struct Entry {
+    pub generation: u64,
+    pub displaced: std::cell::Cell<bool>,
     pub used: std::cell::Cell<u64>,
     pub pixels: Vec<Pixel>,
     pub row_step: i32,
@@ -80,6 +82,32 @@ impl Entry {
     }
 }
 
+#[derive(Default)]
+pub(super) struct PeriodicClients(std::collections::HashMap<u32, (u64, bool)>);
+
+impl PeriodicClients {
+    pub fn prune(&mut self, scene: super::Scene) {
+        self.0
+            .retain(|id, _| scene.surfaces.iter().any(|s| s.id == *id));
+    }
+
+    pub fn repeated(&mut self, s: &Surface, area: Rect) -> bool {
+        if let Some(&(generation, result)) = self.0.get(&s.id)
+            && generation == s.commit_generation
+        {
+            return result;
+        }
+        let bytes = s.pixels.len();
+        if i64::from(area.w) * i64::from(area.h) * 16 < bytes as i64 {
+            return false;
+        }
+        let offset = s.image_w as usize * 4 * 16;
+        let result = s.pixels[offset..] == s.pixels[..bytes - offset];
+        self.0.insert(s.id, (s.commit_generation, result));
+        result
+    }
+}
+
 // Adjacent periodic tiles can copy complete scanlines after their first period.
 #[derive(Default)]
 pub(super) struct Stripe(Option<Rect>);
@@ -90,7 +118,7 @@ impl Stripe {
         entry: &Entry,
         s: &Surface,
         r: Rect,
-        repeated_client: &mut Option<bool>,
+        repeated: impl FnOnce() -> bool,
         frame: &mut [u8],
         stride: usize,
     ) -> Rect {
@@ -98,10 +126,7 @@ impl Stripe {
         if r.h <= PERIOD || s.alpha || !entry.periodic() {
             return r;
         }
-        if !*repeated_client.get_or_insert_with(|| {
-            let offset = s.image_w as usize * 4 * PERIOD as usize;
-            s.pixels[offset..] == s.pixels[..s.pixels.len() - offset]
-        }) {
+        if !repeated() {
             return r;
         }
         if let Some(span) = &mut self.0

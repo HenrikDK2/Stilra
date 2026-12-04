@@ -110,12 +110,12 @@ impl Grid {
                 }
             }
         }
-        let mut out = Vec::with_capacity((rows * TILE) as usize);
+        let mut out = vec![[0; 4]; (rows * TILE) as usize];
         let center = if scale > 1 { 0.5 } else { 0.0 };
-        let mut top = [[0.0; 3]; TILE as usize];
+        let mut top = [[255; 4]; TILE as usize];
         let mut bottom = top;
         let mut last = -2;
-        let expand = |row: i32, dst: &mut [Linear]| {
+        let expand = |row: i32, dst: &mut [Pixel]| {
             let start = row as usize * cols;
             let grid_row = &grid[start..start + cols];
             for (i, dst) in dst.iter_mut().enumerate() {
@@ -124,11 +124,18 @@ impl Grid {
                     .first_chunk::<2>()
                     .unwrap();
                 let fx = ((px % scale) as f32 + center) / scale as f32;
-                *dst = std::array::from_fn(|k| a[k] + (b[k] - a[k]) * fx);
+                for k in 0..3 {
+                    dst[k] = (a[k] + (b[k] - a[k]) * fx + 0.5) as u8;
+                }
             }
         };
-        for j in 0..rows {
-            let py = y + j * row_step - base_y;
+        for (j, dest) in out
+            .as_chunks_mut::<{ TILE as usize }>()
+            .0
+            .iter_mut()
+            .enumerate()
+        {
+            let py = y + j as i32 * row_step - base_y;
             let row = py / scale;
             if row != last {
                 if row == last + 1 {
@@ -139,10 +146,14 @@ impl Grid {
                 expand(row + 1, &mut bottom);
                 last = row;
             }
-            let fy = ((py % scale) as f32 + center) / scale as f32;
-            for (a, b) in top.iter().zip(&bottom) {
-                let channel = |k: usize| (a[k] + (b[k] - a[k]) * fy + 0.5) as u8;
-                out.push([channel(0), channel(1), channel(2), 255]);
+            let fy = ((((py % scale) as f32 + center) / scale as f32) * 256.0) as u16;
+            for ((d, &a), &b) in dest
+                .as_flattened_mut()
+                .iter_mut()
+                .zip(top.as_flattened())
+                .zip(bottom.as_flattened())
+            {
+                *d = ((u16::from(a) * (256 - fy) + u16::from(b) * fy + 128) >> 8) as u8;
             }
         }
         out

@@ -24,15 +24,18 @@ pub fn finish(mut pixels: Vec<[u8; 4]>, strength: u8) -> Vec<[u8; 4]> {
             pixels.extend_from_within(..width);
         }
     }
-    for (i, pixel) in pixels.iter_mut().enumerate() {
-        let row = i / width;
-        let y = row % 16;
-        let tone = 192 + NOISE[y * 16 + i % 16];
-        for v in &mut pixel[..3] {
-            *v = ((i32::from(*v) * i32::from(100 - strength)
-                + i32::from(tone) * i32::from(strength)
-                + 50)
-                / 100) as u8;
+    let strength = u16::from(strength);
+    let inverse = 100 - strength;
+    for (row, pixels) in pixels.chunks_exact_mut(width).enumerate() {
+        let phase = (row % 16) * 16;
+        let bias: [u16; 16] =
+            std::array::from_fn(|i| (192 + NOISE[phase + i]) as u16 * strength + 50);
+        for block in pixels.as_chunks_mut::<16>().0 {
+            for (p, b) in block.iter_mut().zip(bias) {
+                for channel in &mut p[..3] {
+                    *channel = ((u16::from(*channel) * inverse + b) / 100) as u8;
+                }
+            }
         }
     }
     pixels
