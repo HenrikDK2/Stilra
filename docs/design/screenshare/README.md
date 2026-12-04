@@ -38,13 +38,13 @@ Extras:
 - Filter windows by title/app_id (`/` or type).
 - Region tool: 8 handles, move, W/H/X/Y fields (aspect lock links W and H), aspect Free/16:9/4:3/1:1/9:16, snap to window and output edges, W = window under pointer, loupe, R = last region, Pin to window (region follows toplevel). Minimum 64x64.
 - Ultrawide center: 16:9 middle, left half, right half of a 32:9 output. Selectable alternative to the display tile.
-- Switchable source: stream stays up, target changes (Super+Shift+S or Switch source). Size kept, Fit.
+- Switchable sources always use Fit. Pool maximum equals stream size. Retargeting any portal session keeps its size, switches to Fit and never renegotiates.
 - Stream size: Native / ½ / 1080p, box-filtered in wm. Default ½ for outputs wider than 3840.
 - Capture border: rose inset double ring plus REC tab "<App> sees this [Super][Shift][S]". Never in any capture (underlay save). Toggle.
 - Exclusions: rules by app_id, title, layer namespace; presets password managers, notifications. Mode mask (default; only mode for presets and title rules) or blur (app-id rules, labelled cosmetic). Hidden cards in picker. On-screen "Hidden from streams" header in hidden toasts.
 - Hide notifications while sharing: one global setting (panel); held until share ends.
 - Private mode: still card to every stream, sessions kept (Super+Shift+P). Pause per session.
-- Window closed while shared: placeholder card, session kept, Switch source offered.
+- Closed window or removed output: show the closed card until Switch source or Stop. A returning output resumes. State precedence: private, closed, paused, live.
 - Restored grant: no picker, toast "<App> is sharing <source>" with live thumbnail, Stop sharing / Change… / Forget.
 - Per-app default: last choice preselected in the picker; never skips it.
 - Consent prompt for direct-protocol clients.
@@ -97,7 +97,7 @@ Region overlay:
 
 Capture ring: 2 px rose ring, 1 px dark gap, 1 px rose ring, all inset. Focused + shared: amber focus outline outside, capture ring inset. Tab: 22 px rose pill "● <App> sees this [Super][Shift][S]", right-aligned, hanging above the top border; tucks inside the top-right corner when the window touches the output top. Never over the title.
 
-All shortcuts render as separate keycaps with words: [Super][Shift][S].
+Tab keycaps show the current `share switch` binding; omit them when unbound.
 
 ## Keybinds and actions
 
@@ -105,7 +105,7 @@ New `wm_core::action::Action` variants, keybind names, defaults:
 
 | Action | Default | Effect |
 | --- | --- | --- |
-| `share switch` | Super+Shift+S | picker in switch mode for the newest switchable/portal session |
+| `share switch` | Super+Shift+S | picker in switch mode for the newest switchable session |
 | `share private` | Super+Shift+P | toggle private mode (still card on all streams) |
 | `share stop` | Super+Shift+X | stop all sessions |
 | `screenshot` | Print | picker in screenshot mode |
@@ -128,8 +128,11 @@ screenshare {
     exclude { title = *Private Browsing* }          # title rules: mask only
 }
 
-app com.obsproject.Studio {
+app obs {                      # share-direct matches the executable basename
     share-direct  = allow
+}
+
+app com.obsproject.Studio {    # portal options match the frontend app id
     share-dmabuf  = yes        # offer udmabuf DmaBuf pod to this app (GPU-texture consumer)
     keepalive     = 1s
 }
@@ -142,9 +145,9 @@ app com.obsproject.Studio {
 ## Architecture
 
 Processes:
-1. `wm`: all pixel work. `crates/wm/compositor/src/capture/` (session, source, target, ring, copy, window, cursor, exclude, underlay, pace, policy; each < 300 lines). One handler per file: `handlers/image_capture_source.rs`, `image_copy_capture.rs`, `foreign_toplevel_list.rs`, `wlr_screencopy.rs`, `share.rs` (wm_share_v1).
-2. `crates/portal/app` (`wm-portal`): D-Bus backend, PipeWire producer I/O, picker UI, grants, app scopes. Single epoll thread. Touches no pixels except picker drawing.
-3. `crates/shared/pipewire`: pure codec and state machine (POD encode/decode, native protocol v3 messages, core/registry/client-node state, activation layout view over caller-supplied atomic accessors). No fds, no syscalls, `#![forbid(unsafe_code)]`, depends on nothing. Panel volume reuses it.
+1. `wm`: all pixel work. `crates/wm/compositor/src/capture/` (session, source, target, ring, copy, window, cursor, exclude, underlay, policy; each < 300 lines). One handler per file: `handlers/image_capture_source.rs`, `image_copy_capture.rs`, `foreign_toplevel_list.rs`, `wlr_screencopy.rs`, `share.rs` (wm_share_v1).
+2. `crates/portal/app` (`wm-portal`): D-Bus backend, PipeWire producer I/O, picker UI, grants, app scopes. Single epoll thread. Reads slot pixels only for thumbnails, screenshots and PickColor.
+3. `crates/shared/pipewire`: pure codec and state machine (POD encode/decode, native protocol v3 messages, core/client-node state, activation layout view over caller-supplied atomic accessors). No fds, no syscalls, `#![forbid(unsafe_code)]`, depends on nothing. Panel volume reuses it.
 4. `panel`: LIVE chip and popover.
 5. Stock `xdg-desktop-portal` 1.22 frontend, PipeWire + WirePlumber daemons (unmodified).
 
@@ -152,11 +155,11 @@ Unsafe: only `crates/wm/sys`. New safe wrappers: `ancillary` (sendmsg/recvmsg SC
 
 ### Launch and registration
 
-- wm spawns `wm-portal` at startup, before accepting clients (`spawn.rs` sibling-exe pattern), passing a private `WAYLAND_SOCKET`. Only that connection sees `wm_share_v1`. The portal claims `org.freedesktop.impl.portal.desktop.wm` first, then signals ready. SIGCHLD: respawn with backoff (1 s, 2 s, 4 s, max 30 s).
+- wm spawns `wm-portal` at startup, before accepting clients (`spawn.rs` sibling-exe pattern), passing a private `WAYLAND_SOCKET`. Only that connection sees `wm_share_v1`. The portal claims `org.freedesktop.impl.portal.desktop.wm` first, then sends `wm_share_v1.ready` to reset respawn backoff. SIGCHLD: respawn with backoff (1 s, 2 s, 4 s, max 30 s).
 - D-Bus `.service` is a fallback: `Exec=wm-portal --ensure`. `--ensure` binds `wm_share_launcher_v1` on public `$WAYLAND_DISPLAY`, sends `ensure_portal`, then blocks on `NameOwnerChanged` until the name has an owner (timeout 5 s, exit 1 on timeout) and exits 0. Activation never sees a child exit before the name exists.
 - Portal startup: claim name; `UpdateActivationEnvironment` and systemd `SetEnvironment` with `XDG_CURRENT_DESKTOP=wm`, `XDG_SESSION_TYPE=wayland`, `WAYLAND_DISPLAY`, `NIXOS_OZONE_WL=1`, `ELECTRON_OZONE_PLATFORM_HINT=auto`; then `TryRestartUnit xdg-desktop-portal.service` once if its environment lacked `XDG_CURRENT_DESKTOP=wm`.
 - wm sets the same variables for all children. Without `XDG_SESSION_TYPE=wayland` Electron/Chromium use XWayland and libwebrtc's X11 capturer (Wayland windows black).
-- App scopes (required for Remember): every app wm launches is placed in `app-wm-<appid>-<n>.scope` (wm sends pid + desktop id to the portal; portal calls systemd `StartTransientUnit` with `PIDs`), so the frontend derives app_id from the cgroup. Apps started elsewhere (terminal) get app_id "" → Remember hidden.
+- Only `start` commands get app scopes. wm sends `scope_request(pid, desktop_id)` for the escaped `app` label; the portal calls `StartTransientUnit` with `PIDs` for `app-wm-<desktop_id>-<n>.scope`. Requests drop while the portal is unavailable. `terminal` and `launcher` stay unscoped.
 - Shipped files (`crates/portal/data/`):
   - `wm.portal`: `[portal]`, `DBusName=org.freedesktop.impl.portal.desktop.wm`, `Interfaces=org.freedesktop.impl.portal.ScreenCast;org.freedesktop.impl.portal.Screenshot`.
   - `wm-portals.conf`: `[preferred]`, `default=kde;gtk`, `org.freedesktop.impl.portal.ScreenCast=wm`, `org.freedesktop.impl.portal.Screenshot=wm`. Default list = installed backends (here: kde).
@@ -170,53 +173,56 @@ Public Wayland globals wm adds:
 - `ext_foreign_toplevel_list_v1`: not advertised under `direct = deny`; under `ask` the list stays empty until the client is allowed; excluded toplevels never listed.
 - `ext_image_copy_capture_manager_v1` incl. cursor sessions; shm and linux-dmabuf buffers; damage, presentation_time.
 - `zwlr_screencopy_manager_v1` v3: adapter over the same core.
-- ext/wlr adapters track damage per client `wl_buffer` (union of wm damage since that buffer's last use and client `damage_buffer`).
-- `wm_share_launcher_v1`: one request `ensure_portal`.
+- Both adapters track wm damage per client `wl_buffer`. ext also includes the client's `damage_buffer`.
+- `wm_share_launcher_v1.ensure_portal` ensures the portal runs; it grants no access.
 
 Private `crates/wm/compositor/protocols/wm-share-v1.xml` (portal connection only):
-- Sources: `output(name)`, `toplevel(handle)`, `region(output, x, y, w, h, pin_toplevel?)` in logical px, `ultrawide(output, center|left|right)`, `switchable(initial)`, `thumbnail(source, max_w, max_h)`.
-- Session: `create_session(source, cursor_mode, size_mode fit|resize, stream_w, stream_h, tag app_id label)` → `constraints(max_w, max_h, formats)`.
-- `buffer_pool(session, n, fourcc, modifiers[], max_w, max_h)` → `pool(fds[], memfd_fds[], stride, offset, modifier)`; wm allocates at max size.
-- `capture(slot)` → up to 16 `damage(x, y, w, h)` (more: one bbox) then `ready(slot, crop_x, crop_y, crop_w, crop_h, pts_ns, seq)` | `failed(slot, reason)`. No array arguments per frame.
-- `cursor(x, y, hotspot, serial)` + `cursor_image(fd, w, h)` on change (Metadata mode).
-- `retarget(session, source)`, `pause(session, on)`, `private(on)`, `stop(session)` → `stopped(reason)`.
-- Picker data: `toplevels` (handle, app_id, title, workspace, state, excluded), `outputs` (name, rect, scale, hz, hdr), `geometry` for snapping, `last_region`.
-- wm → portal: `consent_request(client app_id or exe, source)` → portal `consent(answer once|session|always|deny)`; `picker_request(kind switch|screenshot, session?)`; `scope_request(pid, desktop_id)`.
+- Sources: `output_source`, `toplevel_source`, output-local logical `region_source` (optional window pin), `ultrawide_source`, `switchable_source`. `thumbnail_source` ends with the picker. `still_source` supplies one native frame for Screenshot, Print or PickColor. Both omit the capture ring, LIVE entry and trace.
+- `create_session`: wm sends `constraints`, `format` and `modifier` offers, `policy`, then `done(serial)`. Masks are plain `uint` values.
+- `buffer_pool` echoes the latest `done` serial and selects slot count, format, modifiers, memory and maximum size. The pool emits `slot_memfd` or `slot_dmabuf` per offered memory type, then `done`; stale serials get `alloc_failed`.
+- Pool `capture(slot)` arms a slot. wm sends up to 16 `damage` rects (overflow: one bounding box), then `ready` with crop, timestamp and sequence, or `capture_failed`.
+- Metadata mode: `cursor` reports position and image serial; `cursor_image` supplies the sprite.
+- Session requests: `refresh` marks all slots fully damaged, `retarget` changes source, `pause` toggles pause, `stop` ends the session. Manager `set_private` applies to every stream.
+- `get_picker`: `output` and `toplevel` events include geometry. Toplevel restore picks the match with highest `focus_serial`. Removal events and `last_region` update the picker; `done` ends each batch.
+- wm sends `consent_request` (consent object, executable and source details), `picker_request` and `scope_request`. The portal replies to consent with `answer`.
+- Portal → wm: `viewer_added`, `viewer_removed`, `transport`, `grant`, `grant_removed`. wm relays panel actions via `stop_viewer`, `picker_request` and `revoke_grant`.
 
-`wm_panel_v1` additions (panel spec owner): `capture_session(id, app, source, kind portal|direct)`, `capture_stats(id, fps, ms_per_frame, transport)`, `capture_viewer(id, viewer_id, name)`, `capture_end(id)`; requests `capture_pause|switch|stop(id)`, `capture_private(on)`.
+`wm_panel_v1` carries sessions, stats, viewers, grants and panel controls (panel spec).
 
 D-Bus (portal side, impl interfaces):
 - Caller check: every impl.portal method call must come from the current unique-name owner of `org.freedesktop.portal.Desktop` (GetNameOwner at start, refreshed on NameOwnerChanged). Any other sender: `org.freedesktop.DBus.Error.AccessDenied`.
 - `org.freedesktop.impl.portal.ScreenCast` version 6: CreateSession, SelectSources, Start; AvailableSourceTypes = MONITOR|WINDOW (VIRTUAL after multi-output); AvailableCursorModes = 3 (Hidden|Embedded) until Metadata ships in S15, then 7.
 - `org.freedesktop.impl.portal.Screenshot` version 3: Screenshot (PNG `file://` uri, `target` option), PickColor (region loupe), AvailableTargets matching the picker tabs.
 - `org.freedesktop.impl.portal.Request` (Close) at each handle; `org.freedesktop.impl.portal.Session` (Close, Closed) at each session handle.
-- Start replies only after the client-node's registry global appears. Results: `streams a(ua{sv})`: node_id = bound global id, `pipewire-serial` t = `object.serial`, `position` (ii), `size` (ii), `source_type` (WINDOW for toplevel; MONITOR for output, region, ultrawide, switchable unless app requested VIRTUAL), `mapping_id`; plus `persist_mode`, `restore_data`.
+- Start replies only after core BoundProps supplies the node's global id and `object.serial`. Results: `streams a(ua{sv})`: node_id = bound global id, `pipewire-serial` t = `object.serial`, `position` (ii), `size` (ii), `source_type` (WINDOW for toplevel; MONITOR for output, region, ultrawide, switchable unless app requested VIRTUAL), `mapping_id`; plus `persist_mode` = min(requested, user choice), 0 when Remember is hidden. Include `restore_data` only for nonzero modes.
 
 ### Grants and restore_data
 
 - Frontend owns tokens: mode 1 = transient token bound to the app's bus lifetime; mode 2 = PermissionStore table `screencast`. Backend never tracks app lifetime.
-- restore_data `("wm", 2, v)`; v = `a{sv}`: `grant` s (128-bit random id, hex), plus display hints. The source is read from the grant entry, never from the blob. Unknown vendor/version, missing id, or id not in grants for this app key: picker.
+- restore_data `("wm", 2, v)`; v = `a{sv}`: `grant` s (32 lowercase hex digits), optional `label` s. The source is read from the grant entry, never from the blob. Unknown vendor/version, missing id, or id not in grants for this app key: picker.
 - Grant key: frontend-supplied app_id only (from scope or Flatpak). Empty: Remember hidden, persist_mode 0. No toplevel app_id fallback.
 - Grant store: mode 2 entries in `$XDG_STATE_HOME/wm/share-grants` (id, app key, source, options, last used); mode 1 entries in portal memory only (portal restart → picker, fail closed).
-- Restore only when SelectSources carries restore_data and the id is live. Revoke/Forget delete the entry (and the PermissionStore `screencast` entry via `DeletePermission`), so old tokens fall back to the picker.
+- Revoke and Forget delete the grant, then use PermissionStore `List` and `Lookup` to find matching `screencast` tokens and `DeletePermission` for the app key. Old tokens reopen the picker.
 - Per-app default (last choice) only preselects in the picker.
 
 ### PipeWire production (portal)
 
 Spec in decision 0004; each step has a fake-daemon test.
-- Connect `$XDG_RUNTIME_DIR/pipewire-0`. Core.Hello v3, Client.UpdateProperties, CreateObject `client-node` v6. Props: `media.class=Video/Source`, `node.name=wm-share-<id>`, `node.description=wm: <source>`, `node.driver=true`, `node.dont-reconnect=true`, no `node.autoconnect`.
-- Version gate: core, client-node and activation `server_version`/`client_version` checked against the pinned set; mismatch → stream error, picker message "PipeWire version not supported". Fail closed.
-- Client-node messages handled: Transport, SetParam, AddMem, SetIO, Command (Start, Pause, Suspend), PortSetParam, PortUseBuffers, PortSetIO, PortSetMixInfo, SetActivation (peer activation memfd + eventfd). Sent: Update, PortUpdate, SetActive(true), PortBuffers (reply to PortUseBuffers with `SPA_NODE_BUFFERS_FLAG_ALLOC`: producer-allocated, fds from wm `pool`), Event.
+- Connect `$XDG_RUNTIME_DIR/pipewire-0`. Native protocol v3, core 4, client 3. Core.Hello, Client.UpdateProperties, CreateObject `client-node` v6. Props: `media.class=Video/Source`, `node.name=wm-share-<id>`, `node.description=wm: <source>`, `node.driver=true`, `node.dont-reconnect=true`, no `node.autoconnect`.
+- Version gate: Core Info version must equal `1.6.11`; activation `server_version` must match the pinned ABI. Write the matching `client_version`. Mismatch stops the stream with reason `version` and shows “PipeWire version not supported”.
+- Core `AddMem` registers memory blocks. Client-node `Transport` supplies read/write fds and an activation range in a block. `SetActivation` supplies a peer id, signal eventfd and range in an `AddMem` block; fd -1 removes the peer.
+- `PortUpdate` sets `SPA_PORT_FLAG_CAN_ALLOC_BUFFERS` and `LIVE`. On `PortUseBuffers` with `SPA_NODE_BUFFERS_FLAG_ALLOC`, reply with `PortBuffers` carrying wm slot fds. Missing ALLOC is a stream error.
 - EnumFormat (formats BGRx first; BGRA only when the copy forces alpha 0xFF; no RGBx/RGBA; xRGB_210LE later for PQ):
   - MemFd pod (always): video/raw, size range 1x1..max, framerate 0/1, maxFramerate 1..output Hz.
   - DmaBuf pod (only `share-dmabuf = yes` apps, `/dev/udmabuf` usable): same plus modifier Long `MANDATORY|DONT_FIXATE` {LINEAR}.
 - Modifier fixation: Format arrives with unfixed modifier → choose, check allocation → re-announce EnumFormat (fixed-modifier pod first, then fallback pods) → final Format → Buffers. Modifier failure from consumer → drop that pod, re-announce.
 - Buffers, one param per format: DmaBuf format → dataType `1<<DmaBuf`, blocks = planes; MemFd format → `1<<MemFd`, blocks 1. 4 buffers (min 2, max 8), size/stride of max size.
 - Meta: Header (pts, seq, CORRUPTED on drop), VideoCrop (content rect each frame), VideoDamage (<= 16 rects; more → bbox), Cursor (Metadata mode, S15; size = `spa_meta_cursor` + `spa_meta_bitmap` + 256x256x4). Cursor-only motion in Metadata mode: header + cursor meta, chunk size 0, no pixel copy.
-- Driver cycle (as `pw_impl_node` trigger_targets): fill SPA_IO_Position/clock (nsec, duration, rate, position), reset each target's `pending` to `required`, set status TRIGGERED and `signal_time`, write queued slot + HAVE_DATA into port spa_io_buffers, signal each target eventfd. Re-arm `capture` on a free slot (keep 2 pending).
+- Driver cycle (activation `driver_id` equals own node id): set each target to NOT_TRIGGERED and `pending = required`. Fill the position clock, set own status TRIGGERED and `signal_time`, publish the slot with HAVE_DATA. Atomically decrement each target’s `pending`; at zero, CAS NOT_TRIGGERED to TRIGGERED, then stamp and signal on success.
+- Transport readfd ends the driver cycle. Keep the newest queued slot, release the older one. A follower publishes on readfd wakeup and triggers targets without self-triggering.
 - Mixes: one allowed mix (first link, the portal-restricted consumer). Extra mixes get no buffers and show in the popover as "Other viewer" with Stop.
 - Pause/Suspend: buffers cleared in the graph; portal keeps wm slots and re-sends them on the next negotiation, no wm realloc.
-- First frame: full-damage frame after Start, each renegotiation, each retarget.
+- Send `refresh` on PipeWire Start. New pools, retargets and state changes also fully damage every slot.
 - ABI: `pw_node_activation` lives in private `src/pipewire/private.h`, not installed headers. Transcribed from the 1.6.11 source tarball (commit recorded in decision 0004); offsets asserted in tests; hardware-test step after each nixpkgs PipeWire bump.
 
 ### Buffer path
@@ -225,7 +231,7 @@ Ring slot = sealed memfd sized for the source's max (output size for Resize wind
 
 Slot reuse never blocks: a slot (or client linux-dmabuf buffer) is reused only when its dmabuf fd polls POLLOUT (or its `DMA_BUF_IOCTL_EXPORT_SYNC_FILE` WRITE fence, registered in `dma_poll`, signalled). Busy = "no free slot: skip". `dmabuf::sync_start/end` only after that, so they never wait.
 
-Target trait (`capture/target.rs`): `damage_accumulate(rects)`, `begin(slot) -> rows`, `end(slot)`; software copy and later Vulkan blit share session, ring, pacing.
+Target trait (`capture/target.rs`): `damage_accumulate(rects)`, `begin(slot) -> rows`, `end(slot)`; software copy and later Vulkan blit share session and ring.
 
 Software renderer (now):
 - Hook: after the frame is handed to the backend (KMS commit submitted; headless after compose) and before `dirty.clear()`.
@@ -247,8 +253,8 @@ HDR → SDR: default stream BGRx sRGB. Opt-in later: consumer negotiating xRGB_2
 
 ### Pacing
 
-- Frame produced only if: compose changed, damage intersects the source (or cursor moved, embedded), a `capture` is pending, rate cap allows.
-- Rate cap = min(user max fps, negotiated maxFramerate, output Hz); portal delays re-arm with a one-shot timerfd armed only while throttling. Skipped damage stays accumulated per slot.
+- wm fills an armed slot immediately from the current composed frame if damage is pending. Otherwise it waits for the next compose with source damage or embedded cursor motion. wm adds no timers.
+- Only the portal paces capture. It delays `capture` to min(user max fps, negotiated maxFramerate, output Hz), using a one-shot timer only while throttling. Damage accumulates per slot.
 - No free slot: skip, never block or allocate.
 - Static content: 0 frames, 0 wakeups in wm and portal. Keepalive only when configured.
 - Thumbnails: 2-4 fps, only while picker open, max 320x200 each.
@@ -276,8 +282,8 @@ Bench (`just bench` scenarios): capture off vs on at 5120x1440@120 and 1920x1080
 
 - Portal path: picker or a live grant id is the consent. Only the frontend's bus name may call impl.portal methods. Frontend's OpenPipeWireRemote limits the app to its node ids.
 - `wm_share_v1`: only the wm-spawned portal's private socket. `wm_share_launcher_v1.ensure_portal` grants nothing.
-- Direct globals (ext-image-copy-capture, wlr-screencopy, foreign-toplevel-list): `screenshare.direct` = ask (default) | allow | deny; per-app `share-direct`. Client identity: exe via `peercred` (toplevel app_id only shown, never trusted). Usability gate, not a sandbox (same-user processes can spoof).
-- Ask: session created inactive; `consent_request`; dialog (Deny focused, Allow arms after 500 ms, never autofocused under typing); until answered, no frames. Deny: `stopped`.
+- Direct globals (ext-image-copy-capture, wlr-screencopy, foreign-toplevel-list): `screenshare.direct` = ask (default) | allow | deny; precedence: exe-basename `share-direct`, saved `always` for the exe path, then `screenshare.direct`. Client identity: exe via `peercred` (toplevel app_id only shown, never trusted). Usability gate, not a sandbox (same-user processes can spoof).
+- Ask: session created inactive; `consent_request`; dialog (Deny focused, Allow arms after 500 ms, never autofocused under typing); until answered, no frames. Deny: `stopped`. Portal unavailable or lost while asking: deny.
 - Every session (portal or direct) and every extra PipeWire viewer appears in the LIVE popover; chip cannot be hidden while any session exists. Other local PipeWire clients can still link to the node; they get no buffers.
 - Exclusions apply to every capture path including thumbnails and screenshots. Blur is cosmetic (frosted text can be read); presets and title rules use mask.
 - Grants file holds random ids, app ids, output names, title globs; Revoke and Forget delete entries.
@@ -290,9 +296,9 @@ Bench (`just bench` scenarios): capture off vs on at 5120x1440@120 and 1920x1080
   - `capture-format` `id=<n> fmt=<fourcc> max=<w>x<h> mod=<hex>|shm` — buffers pooled or renegotiated.
   - `capture-frame` `id=<n> seq=<seq> rects=<k> crop=<w>x<h> copy-ns=<ns>` — `ready` sent.
   - `capture-idle` `id=<n>` — pending capture, no damage, nothing scheduled.
-  - `capture-skip` `id=<n> reason=busy|rate` — no free slot or rate cap.
+  - `capture-skip` `id=<n> reason=busy` — no free slot.
   - `capture-stop` `id=<n> reason=client|user|denied|source-gone|version|error` — session ended.
-  - `capture-consent` `client=<id> answer=once|session|always|deny`.
+  - `capture-consent` `id=<n> exe=<path> answer=once|session|always|deny`.
   - Frame-callback behaviour for hidden captured toplevels in `## Presentation feedback`.
   - `## Session environment`: `XDG_SESSION_TYPE`, `XDG_CURRENT_DESKTOP`, `NIXOS_OZONE_WL`, `ELECTRON_OZONE_PLATFORM_HINT`; app scopes.
 - `docs/decisions/0004-screen-sharing.md`: in-house PipeWire in a separate portal process; wm-allocated buffers; client-node v6 message set, driver cycle, fixation, version gate, pinned `private.h` commit.
@@ -304,12 +310,12 @@ Headless flows, no real daemons, no network:
 - wm capture core: `tests/support` capture client over ext-image-copy-capture (shm). Output capture full then damage-only frames; pixels equal frame dump; region crop and pin (VideoCrop, no realloc); stream-size half; cursor embedded rects; exclusion mask; underlay save: capture ring and overlay pixels absent from stream; direct-present forced off while capturing; idle share emits `capture-idle`, no `capture-frame`, no timers; busy slot emits `capture-skip reason=busy` and never blocks.
 - HDR: `--hdr on`, 10-bit fullscreen surface, output capture pixels equal the SDR tone-map.
 - Window capture: visible, partly covered window streams pixels equal to its buffer; occluded, other workspace, minimized window still delivers frames; frame callbacks reach hidden captured surface; popups included; resize Fit keeps size.
-- wlr-screencopy adapter: same assertions via screencopy client; per-buffer damage with client `damage_buffer`.
+- wlr-screencopy adapter: same assertions via screencopy client; per-buffer damage via `copy_with_damage`.
 - Policy: `direct = deny` → `stopped`, foreign-toplevel-list absent; `ask` → `consent_request` to fake portal client, list empty until allowed; answer once/session/always/deny.
 - wm_share_v1: fake portal client; `buffer_pool` returns memfds; damage events + `ready`; retarget keeps size; pause/private placeholder; window close placeholder; launcher spawn idempotent.
-- shared-pipewire (pure, no sockets): POD round trips; garbage fails closed; client-node state machine fed scripted daemon messages: handshake, Update/PortUpdate, Transport/AddMem/SetIO, SetActivation, SetActive(true), PortUseBuffers with ALLOC → PortBuffers, PortSetMixInfo (second mix refused), two-step modifier fixation, per-format Buffers dataType, Start/Pause/Suspend (slots kept), driver cycle writes (position, pending, status, signal_time), version mismatch → error. Activation and `spa_io_buffers` offsets asserted against constants from the 1.6.11 tarball.
+- shared-pipewire (pure, no sockets): POD round trips; garbage fails closed; client-node state machine fed scripted daemon messages: handshake, Update/PortUpdate, core AddMem, client-node Transport/SetIO, SetActivation, SetActive(true), PortUseBuffers with ALLOC → PortBuffers, PortSetMixInfo (second mix refused), two-step modifier fixation, per-format Buffers dataType, Start/Pause/Suspend (slots kept), driver cycle writes (position, pending, status, signal_time), version mismatch → error. Activation and `spa_io_buffers` offsets asserted against constants from the 1.6.11 tarball.
 - wm-portal I/O: in-process fake daemon on a socketpair through wm-sys `ancillary`/`eventfd`/`SharedMapping`.
-- Portal D-Bus: in-house bus from shared-dbus test support; fake frontend owns `org.freedesktop.portal.Desktop` and calls CreateSession/SelectSources/Start; foreign sender gets AccessDenied; picker auto-answer via test hook; streams (node_id, pipewire-serial after registry global, source_type); Request/Session Close; restore with live grant id → no picker; forged or revoked id → picker; empty app_id → no Remember; `--ensure` against fake bus activation exits only after the name appears.
+- Portal D-Bus: in-house bus from shared-dbus test support; fake frontend owns `org.freedesktop.portal.Desktop` and calls CreateSession/SelectSources/Start; foreign sender gets AccessDenied; picker auto-answer via test hook; streams (node_id, pipewire-serial from core BoundProps, source_type); Request/Session Close; restore with live grant id → no picker; forged or revoked id → picker; empty app_id → no Remember; `--ensure` against fake bus activation exits only after the name appears.
 - Picker UI: headless wm + portal; drive keys; assert trace and frame-dump pixel probes (selected vs focus ring, Ctrl+n tab switch, region scrim and minimum).
 - Product timeouts (respawn backoff, Allow arming, toast, keepalive) via `WM_TEST_TIME_SCALE`.
 
@@ -327,11 +333,11 @@ Contract first; each slice own worktree and branch.
 | S3 cursor embed + cursor session, exclusions (mask/blur), underlay save, direct-present override | `capture/cursor.rs`, `capture/exclude.rs`, `capture/underlay.rs` | S1 |
 | S4 wlr-screencopy adapter, per-buffer damage | `handlers/wlr_screencopy.rs` | S1 |
 | S5 wm-sys wrappers: ancillary, eventfd, peercred, SharedMapping | `crates/wm/sys/` | none |
-| S6 wm_share_v1 + launcher: buffer pool (max size, VideoCrop), region/ultrawide/switchable/thumbnail sources, ready/pacing, portal spawn before clients, session env vars, scope requests, keybind actions | `handlers/share.rs`, `capture/ring.rs`, `capture/pace.rs`, `spawn.rs` hook, `core/action.rs` | S1, S0 |
+| S6 wm_share_v1 + launcher: buffer pool (max size, VideoCrop), region/ultrawide/switchable/thumbnail sources, armed slots, portal spawn before clients, session env vars, scope requests, keybind actions | `handlers/share.rs`, `capture/ring.rs`, `spawn.rs` hook, `core/action.rs` | S1, S0 |
 | S7 direct-capture policy + consent, toplevel-list gating | `capture/policy.rs` | S1, S5, S6 |
 | S8 shared-pipewire codec + state machine + ABI pin tests | `crates/shared/pipewire/` | S0 |
 | S9 portal D-Bus: ScreenCast v6, Screenshot stub, Request/Session, caller check, grants (random ids), PermissionStore delete, env push, scopes, `--ensure` wait, registration files, nixos snippet | `crates/portal/` | S0, shared-dbus |
-| S10 portal streams: wm_share_v1 client ↔ PipeWire node I/O, MemFd, version gate, mixes | `crates/portal/` | S5, S6, S8, S9 |
+| S10 portal streams: wm_share_v1 client ↔ PipeWire node I/O, capture pacing, MemFd, version gate, mixes | `crates/portal/` | S5, S6, S8, S9 |
 | S11 picker UI + region tool + consent dialog | `crates/portal/` (picker module) | S6 data, shared-raster, shared-font |
 | S12 panel LIVE chip + popover + saved permissions; `wm_panel_v1` capture events | `crates/panel/`, panel protocol | S6, panel |
 | S13 DmaBuf opt-in: udmabuf pod, fixation, live OBS check | `crates/portal/`, `capture/ring.rs` | S10 |
@@ -343,4 +349,4 @@ Order: S0, S5 → S1, S8, S9 → S2, S3, S4, S6 → S7, S10, S11 → S12, S13, S
 ## Open points
 
 - No external portal, not even as a stopgap (owner decision); discord and browsers wait for S10.
-- Apps not launched by wm (terminal, autostart outside wm) get no Remember. Option: `wm-run <app>` wrapper that requests a scope.
+- Without a frontend app id (scope or Flatpak), Remember stays hidden.
