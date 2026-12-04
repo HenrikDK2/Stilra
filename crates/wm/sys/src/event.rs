@@ -23,6 +23,7 @@ unsafe extern "C" {
     fn sigwait(set: *const SignalSet, sig: *mut i32) -> i32;
     fn eventfd(value: u32, flags: i32) -> i32;
     fn _exit(status: i32) -> !;
+    fn alarm(seconds: u32) -> u32;
     fn epoll_create1(flags: i32) -> i32;
     fn epoll_ctl(epfd: i32, op: i32, fd: i32, event: *mut Event) -> i32;
     fn epoll_wait(epfd: i32, events: *mut Event, n: i32, timeout: i32) -> i32;
@@ -53,18 +54,68 @@ impl Poll {
         Ok(())
     }
     pub fn wait(&self) -> io::Result<u64> {
+        Ok(self.next(-1)?.expect("infinite epoll wait cannot time out"))
+    }
+    fn next(&self, timeout: i32) -> io::Result<Option<u64>> {
         let mut ev = Event::default();
         loop {
             // SAFETY: one writable event is supplied for at most one result.
-            let r = unsafe { epoll_wait(self.0.as_raw_fd(), &mut ev, 1, -1) };
+            let r = unsafe { epoll_wait(self.0.as_raw_fd(), &mut ev, 1, timeout) };
             if r == 1 {
-                return Ok(ev.token);
+                return Ok(Some(ev.token));
+            }
+            if r == 0 {
+                return Ok(None);
             }
             let err = io::Error::last_os_error();
             if err.kind() != io::ErrorKind::Interrupted {
                 return Err(err);
             }
         }
+    }
+}
+/// Process-wide ITIMER_REAL. The shutdown thread consumes its SIGALRM.
+pub struct StallWatchdog(std::cell::Cell<u64>);
+impl StallWatchdog {
+    pub fn start() -> Self {
+        let watchdog = Self(std::cell::Cell::new(0));
+        watchdog.restart();
+        watchdog
+    }
+    pub fn restart(&self) {
+        self.arm(crate::time::monotonic_ns());
+    }
+    fn arm(&self, now: u64) {
+        // SAFETY: alarm sets this process's one-shot timer and takes no pointers.
+        unsafe {
+            alarm(10);
+        }
+        self.0.set(now);
+    }
+    fn disarm(&self) {
+        // SAFETY: zero cancels the process timer.
+        unsafe {
+            alarm(0);
+        }
+    }
+    pub fn wait(&self, poll: &Poll) -> io::Result<u64> {
+        // Keep the timer across ready events. Disarm only at the idle boundary.
+        if let Some(token) = poll.next(0)? {
+            let now = crate::time::monotonic_ns();
+            if now - self.0.get() >= 1_000_000_000 {
+                self.arm(now);
+            }
+            return Ok(token);
+        }
+        self.disarm();
+        let token = poll.wait()?;
+        self.restart();
+        Ok(token)
+    }
+}
+impl Drop for StallWatchdog {
+    fn drop(&mut self) {
+        self.disarm();
     }
 }
 // glibc x86_64 struct sigaction.

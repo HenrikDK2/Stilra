@@ -11,7 +11,7 @@ use wm_core::layout::Rect;
 use wm_sys::{
     device::vt::Console,
     drm, evdev,
-    event::{Poll, Timer},
+    event::{Poll, StallWatchdog, Timer},
 };
 
 struct Buffer {
@@ -107,6 +107,7 @@ pub struct Session<'a> {
     plan: &'a Plan,
     tty: &'a Console,
     poll: &'a Poll,
+    watchdog: &'a StallWatchdog,
     active: bool,
     releasing: bool,
     inputs: Vec<Option<KeyboardPointer>>,
@@ -130,7 +131,12 @@ pub struct Session<'a> {
     cursor_moved: bool,
 }
 impl<'a> Session<'a> {
-    pub fn new(plan: &'a Plan, tty: &'a Console, poll: &'a Poll) -> Result<Self> {
+    pub fn new(
+        plan: &'a Plan,
+        tty: &'a Console,
+        poll: &'a Poll,
+        watchdog: &'a StallWatchdog,
+    ) -> Result<Self> {
         let card = &plan.card;
         card.set_master()
             .map_err(|e| format!("DRM master: {e}; requires foreground seat and DRM access"))?;
@@ -202,6 +208,7 @@ impl<'a> Session<'a> {
         poll.watch(card.as_fd(), 6)?;
         Ok(Self {
             poll,
+            watchdog,
             plan,
             tty,
             active: true,
@@ -609,7 +616,17 @@ impl<'a> Session<'a> {
                 drm::NONBLOCK
             };
         s.seq += 1;
-        if let Err(e) = req.commit(flags, s.seq) {
+        let commit = |request: &drm::AtomicRequest| {
+            if !self.modeset {
+                return request.commit(flags, s.seq);
+            }
+            // Give the blocking commit and the work following it separate deadlines.
+            self.watchdog.restart();
+            let result = request.commit(flags, s.seq);
+            self.watchdog.restart();
+            result
+        };
+        if let Err(e) = commit(req) {
             if !self.modeset {
                 return Err(e.into());
             }
@@ -622,7 +639,7 @@ impl<'a> Session<'a> {
             self.initial.set(p.id, &p.fb, 0)?;
             self.initial.set(p.id, &p.crtc, 0)?;
             b.paint(s, Some(self.cursor))?;
-            req.commit(flags, s.seq)?;
+            commit(req)?;
         }
         let previously_enabled = std::mem::replace(&mut self.enabled, enabled);
         if self.modeset {
