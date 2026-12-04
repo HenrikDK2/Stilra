@@ -159,12 +159,11 @@ impl State {
     }
     pub fn prepare(&mut self, obj: &WlSurface) -> Option<&mut Surface> {
         self.cleanup();
-        let len = self.frame.len();
         self.model.reserve(self.surfaces.len());
         let surface = self.surface_mut(obj)?;
         surface.configured = None;
         surface.next_configure = None;
-        surface.pixels = vec![0; len];
+        surface.pixels = Vec::new();
         Some(surface)
     }
     pub fn cleanup(&mut self) {
@@ -189,6 +188,7 @@ impl State {
                 s.next_configure = None;
                 s.image_w = 0;
                 s.image_h = 0;
+                s.pixels = Vec::new();
                 s.top = None;
                 s.layer = None;
             }
@@ -265,7 +265,7 @@ impl State {
             match buffer {
                 Some(buf) => {
                     if let Some(b) = buf.data::<Buffer>()
-                        && !s.pixels.is_empty()
+                        && (s.top.is_some() || s.layer.is_some())
                     {
                         let w = b.w.min(self.w);
                         let h = b.h.min(self.h);
@@ -274,6 +274,10 @@ impl State {
                                 self.dirty.add(rect)
                             }
                             s.damage.add(Rect::new(0, 0, w, h))
+                        }
+                        let bytes = w as usize * h as usize * 4;
+                        if s.pixels.len() != bytes {
+                            s.pixels = vec![0; bytes]
                         }
                         s.image_w = w;
                         s.image_h = h;
@@ -284,12 +288,12 @@ impl State {
                                 continue;
                             }
                             let src = b.offset + r.y as usize * b.stride + r.x as usize * 4;
-                            let dst = (r.y as usize * self.w as usize + r.x as usize) * 4;
+                            let dst = (r.y as usize * w as usize + r.x as usize) * 4;
                             if !b.map.copy_rows(
                                 src,
                                 b.stride,
                                 &mut s.pixels[dst..],
-                                self.w as usize * 4,
+                                w as usize * 4,
                                 r.w as usize * 4,
                                 r.h as usize,
                             ) {
@@ -318,6 +322,7 @@ impl State {
                 None => {
                     if s.mapped {
                         s.mapped = false;
+                        s.pixels = Vec::new();
                         map_change = true;
                         self.model.remove(s.id);
                         s.configured = None;

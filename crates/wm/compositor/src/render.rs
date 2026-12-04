@@ -142,7 +142,7 @@ fn paint(frame: &mut [u8], stride: usize, s: &Surface, damage: Rect) {
     );
     let r = content.clip(r);
     for y in r.y..r.y + r.h {
-        let src = ((y - content.y) as usize * stride + (r.x - content.x) as usize) * 4;
+        let src = ((y - content.y) as usize * s.image_w as usize + (r.x - content.x) as usize) * 4;
         let dst = (y as usize * stride + r.x as usize) * 4;
         let len = r.w as usize * 4;
         if len == 0 {
