@@ -77,6 +77,7 @@ spawn.rs       launch and reap children
 xwayland.rs    X display reservation and server lifetime
 xwayland/      window-manager connection, surface arrangement, key routing and text selection
 handlers/xwayland_shell.rs  privileged Xwayland surface role
+handlers/foreign_toplevel*.rs  window lists, handle requests, batched updates and X11 titles
 trace.rs       preallocated event recording
 us.xkb         embedded US keymap
 ```

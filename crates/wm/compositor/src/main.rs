@@ -274,6 +274,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 x.update(&mut s, &poll, token)?;
             }
             s.flush_configures();
+            s.flush_foreign(&handle);
             if let Some(k) = &mut kms {
                 k.draw(&mut s)?
             } else if let Some(n) = &mut nested {

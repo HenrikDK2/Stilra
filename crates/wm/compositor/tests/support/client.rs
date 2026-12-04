@@ -48,6 +48,7 @@ mod client_events;
 mod color_client;
 mod dmabuf_client;
 mod effect_client;
+mod foreign_client;
 mod presentation_client;
 mod subsurface_client;
 #[expect(
@@ -58,6 +59,9 @@ mod subsurface_client;
 )]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mode = std::env::args().nth(1).unwrap();
+    if mode.starts_with("foreign-") {
+        return foreign_client::run(&mode);
+    }
     if mode.starts_with("color-") {
         return color_client::run(&mode);
     }

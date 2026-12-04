@@ -146,12 +146,14 @@ requests!(
                 top.pass_combos.dedup();
                 top.settings = s.window.resolve(&s.apps, Some(&app_id));
                 top.app_id = Some(app_id);
+                s.foreign.changed();
                 if top.mapped {
                     s.resolve_effects();
                 }
             }
             xdg_toplevel::Request::SetParent { parent } => {
                 let id = top.id;
+                s.foreign.changed();
                 let parent = parent.and_then(|p| {
                     s.surfaces
                         .iter()
@@ -201,7 +203,10 @@ requests!(
                     );
                 }
             }
-            xdg_toplevel::Request::SetTitle { title } => top.title = title,
+            xdg_toplevel::Request::SetTitle { title } => {
+                top.title = title;
+                s.foreign.changed();
+            }
             _ => {}
         }
     }

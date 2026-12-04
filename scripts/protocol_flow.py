@@ -79,6 +79,19 @@ def layer_popup():
         s.finish()
 
 
+def foreign_toplevel():
+    with session() as s:
+        window = s.client(95, "title", "panel-flow")
+        observer = s.process([HELPER, "foreign-list"], stderr=sp.PIPE)
+        line(observer.stderr, b"listed")
+        s.send("Super+Shift+2")
+        line(observer.stderr, b"activated")
+        s.send("r")
+        assert window.wait() == 0
+        assert observer.wait() == 0
+        s.finish()
+
+
 def clipboard():
     with session() as s:
         source=s.client(95)

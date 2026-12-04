@@ -14,7 +14,7 @@ impl State {
                     .find(|s| Some(&s.obj) == self.focused.as_ref())
                 {
                     if let Some(id) = s.xwindow {
-                        self.xclose = Some(id);
+                        self.xclose.push(id);
                     } else if let Some(layer) = &s.layer {
                         layer.closed()
                     } else if let Some(top) = &s.top {

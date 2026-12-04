@@ -18,6 +18,7 @@ impl Manager {
         }
         let focus = if s.xwindows_changed {
             let focus = self.reconcile(s)?;
+            s.foreign.changed();
             s.xwindows_changed = false;
             focus
         } else {
@@ -61,9 +62,10 @@ impl Manager {
             self.focus_reply = Some((seq, focus));
             self.replies.insert(seq, Reply::Focus(focus));
         }
-        if let Some(id) = s.xclose.take()
-            && let Some(w) = self.windows.get(&id)
-        {
+        for id in s.xclose.drain(..) {
+            let Some(w) = self.windows.get(&id) else {
+                continue;
+            };
             if w.delete {
                 a.delete_window(&mut self.conn, id, 0)?;
             } else {
@@ -90,6 +92,7 @@ impl Manager {
                 })
             {
                 surf.xwindow = Some(id);
+                w.titles.current().clone_into(&mut surf.title);
                 surf.app_id = std::str::from_utf8(&w.class)
                     .ok()
                     .filter(|id| !id.is_empty())
@@ -123,7 +126,7 @@ impl Manager {
         }
         let mut transient_focus = None;
         for i in 0..s.surfaces.len() {
-            if !s.surfaces[i].xfloating || !s.surfaces[i].mapped {
+            if !s.surfaces[i].mapped {
                 continue;
             }
             let Some(w) = s.surfaces[i].xwindow.and_then(|id| self.windows.get(&id)) else {
@@ -132,6 +135,11 @@ impl Manager {
             let parent = w
                 .parent
                 .and_then(|id| s.surfaces.iter().find(|p| p.xwindow == Some(id)));
+            let parent_id = parent.map(|surface| surface.id);
+            if !s.surfaces[i].xfloating {
+                s.surfaces[i].parent_id = parent_id;
+                continue;
+            }
             let base = match parent {
                 Some(p) => p.rect,
                 None => Some(s.bounds()),
@@ -157,6 +165,7 @@ impl Manager {
                 transient_focus = Some(s.surfaces[i].id);
             }
             let surf = &mut s.surfaces[i];
+            surf.parent_id = parent_id;
             if r != surf.rect {
                 if let Some(old) = surf.rect {
                     s.dirty.add(old);

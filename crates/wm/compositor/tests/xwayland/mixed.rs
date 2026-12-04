@@ -55,6 +55,16 @@ pub(super) fn interactions(
     send(&["a"])?;
     key(d, w, 38, true)?;
     key(d, w, 38, false)?;
+    if mode == "rules" {
+        d.c.change_property(w, a.net_name, a.utf8, 8, b"X11 panel flow")?;
+        d.c.flush()?;
+        assert!(
+            command("examples/flow-client")
+                .arg("foreign-x11")
+                .status()?
+                .success()
+        );
+    }
     let popup = if mode == "rules" {
         assert!(
             command("examples/flow-client")
