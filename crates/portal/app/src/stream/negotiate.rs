@@ -1,7 +1,7 @@
 //! Stream negotiation: the client node sized to wm's offer, and the
 //! wm pool behind PipeWire's buffers.
 use super::{
-    session::{Phase, Stream},
+    session::{Buffers, Phase, Stream},
     slots::{MAX_SLOTS, Slots},
 };
 
@@ -71,6 +71,8 @@ impl Stream {
             return;
         };
 
+        self.buffers = Buffers::Wanted;
+
         let fourcc = format.format.drm_fourcc();
         let slots = request.n_buffers.clamp(MIN_POOL_SLOTS, MAX_SLOTS as u32);
         let fits = self.pool.complete
@@ -106,11 +108,16 @@ impl Stream {
         });
     }
 
-    /// Hands the complete wm pool to PipeWire, slot index = buffer id.
+    /// Hands the complete wm pool to PipeWire, slot index = buffer id,
+    /// while PipeWire still wants buffers.
     pub(super) fn offer_slots(&mut self, requests: &mut Vec<WmRequest>) {
         let Some(node) = &mut self.node else {
             return;
         };
+
+        if self.buffers != Buffers::Wanted {
+            return;
+        }
 
         let planes: Option<Vec<[PlaneFd<'_>; 1]>> = self
             .pool
@@ -134,6 +141,8 @@ impl Stream {
 
         let slots: Vec<SlotPlanes<'_>> =
             planes.iter().map(|planes| SlotPlanes { planes }).collect();
+
+        self.buffers = Buffers::Cleared;
 
         if let Err(error) = node.provide_buffers(&slots) {
             eprintln!("wm-portal: PipeWire buffers refused: {error:?}");

@@ -32,6 +32,18 @@ pub(super) enum Phase {
     Over { started: bool },
 }
 
+/// The graph buffers of the current negotiation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Buffers {
+    /// None negotiated, or handed over and not yet confirmed.
+    Cleared,
+    /// PipeWire asked for buffers and has not got them. A wm pool that
+    /// arrives in any other state is kept for the next request.
+    Wanted,
+    /// PortBuffers sent: frames may flow.
+    Ready,
+}
+
 /// wm's latest negotiation sequence.
 #[derive(Debug, Default)]
 pub(super) struct Offer {
@@ -82,8 +94,7 @@ pub(super) struct Stream {
     pub damage: Damage,
     /// PipeWire Start received and not paused or suspended since.
     pub running: bool,
-    /// PortBuffers sent for the current negotiation.
-    pub buffers_ready: bool,
+    pub buffers: Buffers,
     /// A driver cycle was triggered and has not completed.
     pub cycle_in_flight: bool,
     /// Start reply waiting for the producer to collect.
@@ -156,7 +167,7 @@ impl Stream {
             pacer: Pacer::new(1, 1),
             damage: Damage::default(),
             running: false,
-            buffers_ready: false,
+            buffers: Buffers::Cleared,
             cycle_in_flight: false,
             pending_start: None,
             consumer_fps: None,

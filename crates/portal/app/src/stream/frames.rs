@@ -1,6 +1,10 @@
 //! Frames: metas of a filled slot and capture arming paced to the rate
 //! cap. Publication in graph cycles is in `cycles`.
-use super::{session::Stream, slots::Pacer};
+use super::{
+    session::{Buffers, Stream},
+    slots::Pacer,
+};
+
 use crate::{capture::WmRequest, pipewire::FrameMeta};
 
 use shared_pipewire::meta::Region;
@@ -67,7 +71,7 @@ impl Stream {
 
     /// Keeps one capture pending in wm, paced to the rate cap.
     pub(super) fn arm(&mut self, now_ns: u64, requests: &mut Vec<WmRequest>) {
-        if !self.running || !self.buffers_ready || self.slots.any_armed() {
+        if !self.running || self.buffers != Buffers::Ready || self.slots.any_armed() {
             return;
         }
 

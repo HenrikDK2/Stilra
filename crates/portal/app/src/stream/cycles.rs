@@ -5,7 +5,11 @@
 //! would refuse (last buffer not taken, no consumer linked) waits for a
 //! retry one refresh period on, so an asynchronous consumer that finishes
 //! its cycle at once never drives a busy loop.
-use super::{session::Stream, slots::SlotState};
+use super::{
+    session::{Buffers, Stream},
+    slots::SlotState,
+};
+
 use crate::{
     capture::{WmRequest, reason},
     pipewire::Wake,
@@ -29,7 +33,7 @@ impl Stream {
             return;
         }
 
-        if !self.running || !self.buffers_ready || self.cycle_in_flight {
+        if !self.running || self.buffers != Buffers::Ready || self.cycle_in_flight {
             return;
         }
 
@@ -137,7 +141,7 @@ impl Stream {
         let queued = self
             .slots
             .queued()
-            .filter(|_| self.running && self.buffers_ready);
+            .filter(|_| self.running && self.buffers == Buffers::Ready);
 
         if let Ok(Some(outcome)) = node.follower_cycle(now_ns, queued)
             && let Some(slot) = queued
@@ -169,7 +173,7 @@ impl Stream {
 
     /// When the timer must fire for this stream, if at all.
     pub fn deadline(&mut self, now_ns: u64) -> Option<u64> {
-        let live = self.running && self.buffers_ready;
+        let live = self.running && self.buffers == Buffers::Ready;
         let pacing = (live && !self.slots.any_armed())
             .then(|| self.pacer.arm_at(now_ns))
             .flatten();
@@ -185,7 +189,7 @@ impl Stream {
     fn keepalive_at(&self) -> Option<u64> {
         let keepalive_ns = u64::from(self.offer.keepalive_ms) * 1_000_000 / self.time_scale;
         let idle = self.running
-            && self.buffers_ready
+            && self.buffers == Buffers::Ready
             && !self.cycle_in_flight
             && self.slots.queued().is_none();
 
