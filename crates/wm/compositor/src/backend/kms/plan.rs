@@ -71,6 +71,14 @@ impl Plan {
         if !matches!(policy, "fullscreen" | "always" | "off") {
             return Err("expected --vrr off|fullscreen|always".into());
         }
+        let input_check = readable_inputs(opts.dry).map(drop);
+        let dry_input_check = if opts.dry {
+            input_check
+        } else {
+            input_check?;
+            device::vt::Console::check()?;
+            Ok(())
+        };
         for node in device::cards()? {
             if opts
                 .card
@@ -300,24 +308,8 @@ impl Plan {
                             _ => println!("{o} {k}={v}"),
                         }
                     }
-                    for input in device::inputs()? {
-                        if input.keyboard || input.relative_pointer {
-                            let access = match wm_sys::evdev::Device::open(&input.node)
-                                .and_then(|d| d.capabilities())
-                            {
-                                Ok(_) => String::from("readable"),
-                                Err(e) => format!("{e} (requires active seat ACL or input group)"),
-                            };
-                            println!(
-                                "input {} {} keyboard={} relative-pointer={} {access}",
-                                input.node.display(),
-                                input.name,
-                                input.keyboard,
-                                input.relative_pointer
-                            )
-                        }
-                    }
                 }
+                dry_input_check?;
                 if opts.hdr && FORMAT == u32::from_le_bytes(*b"XR24") {
                     return Err(
                         "HDR requires a BT.2020 PQ 10-bit pixel pipeline; XR24 renderer is SDR"
@@ -340,4 +332,42 @@ impl Plan {
         }
         Err("no matching connected output".into())
     }
+}
+
+pub(super) fn readable_inputs(
+    verbose: bool,
+) -> Result<Vec<(PathBuf, wm_sys::evdev::Device, bool)>> {
+    let mut devices = Vec::new();
+    for input in device::inputs()?
+        .into_iter()
+        .filter(|i| i.keyboard || i.relative_pointer)
+    {
+        let opened = wm_sys::evdev::Device::open(&input.node)
+            .and_then(|d| Ok((d.capabilities()?, d.identity()?, d)));
+        match opened {
+            Ok((caps, id, d)) if caps.keyboard() || caps.relative[0] & 3 == 3 => {
+                // The Steam Controller Puck emulates a USB keyboard even with no controller paired.
+                let keyboard =
+                    caps.keyboard() && (id.bustype, id.vendor, id.product) != (3, 0x28de, 0x1304);
+                if verbose {
+                    println!(
+                        "input {} {} readable keyboard={}",
+                        input.node.display(),
+                        input.name,
+                        keyboard
+                    );
+                }
+                devices.push((input.node, d, keyboard));
+            }
+            Ok(_) => eprintln!(
+                "skipping {}: no keyboard or relative pointer capability",
+                input.node.display()
+            ),
+            Err(e) => eprintln!("skipping {} ({}): {e}", input.node.display(), input.name),
+        }
+    }
+    if !devices.iter().any(|d| d.2) {
+        return Err("no readable keyboard; join the input group and log in again, or install a udev uaccess rule".into());
+    }
+    Ok(devices)
 }

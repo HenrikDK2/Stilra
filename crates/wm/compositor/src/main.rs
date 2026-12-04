@@ -165,7 +165,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (term, launch) = commands(&config);
     let programs = spawn::Programs::new(term, launch, name.to_owned())?;
     let plan = if backend == "kms" {
-        wm_sys::device::vt::Console::check()?;
         Some(backend::kms::Plan::discover(&kms_options)?)
     } else {
         None

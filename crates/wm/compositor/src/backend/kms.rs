@@ -13,7 +13,7 @@ use wayland_server::{
 };
 use wm_core::layout::Rect;
 use wm_sys::{
-    device::{self, vt::Console},
+    device::vt::Console,
     drm, evdev,
     event::{Poll, Timer},
 };
@@ -300,26 +300,17 @@ impl<'a> Session<'a> {
     }
     fn open_inputs(&mut self, poll: &Poll) -> Result<()> {
         let mut keyboard = false;
-        for i in device::inputs()?
-            .into_iter()
-            .filter(|i| i.keyboard || i.relative_pointer)
-        {
-            let d = evdev::Device::open(&i.node).map_err(|e| {
-                format!(
-                    "{}: {e}; requires active seat ACL or input group",
-                    i.node.display()
-                )
-            })?;
-            let caps = d.capabilities()?;
-            if caps.keyboard() || caps.relative[0] & 3 == 3 {
-                d.grab(true)?;
-                poll.watch(d.as_fd(), 16 + self.inputs.len() as u64)?;
-                keyboard |= caps.keyboard();
-                self.inputs.push(KeyboardPointer {
-                    device: d,
-                    pressed: [false; 256],
-                })
+        for (path, d, is_keyboard) in plan::readable_inputs(false)? {
+            if let Err(e) = d.grab(true) {
+                eprintln!("skipping {}: {e}", path.display());
+                continue;
             }
+            poll.watch(d.as_fd(), 16 + self.inputs.len() as u64)?;
+            keyboard |= is_keyboard;
+            self.inputs.push(KeyboardPointer {
+                device: d,
+                pressed: [false; 256],
+            })
         }
         if !keyboard {
             return Err("no accessible evdev keyboard for emergency exit".into());
