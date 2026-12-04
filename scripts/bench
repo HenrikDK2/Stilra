@@ -1,0 +1,191 @@
+#!/usr/bin/env python3
+"""Build once, run serially, and publish the completed report atomically."""
+
+import datetime
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import shutil
+import socket
+import subprocess as sp
+import sys
+import tempfile
+
+
+def command(*args):
+    return sp.check_output(args, text=True).strip()
+
+
+def grid(columns, rows):
+    return "\n".join(
+        "| " + " | ".join(map(str, row)) + " |"
+        for row in [columns, ["---"] * len(columns), *rows]
+    )
+
+
+def report(quick, out):
+    sp.run(["cargo", "build", "--locked", "--release"], check=True)
+    metadata = json.loads(
+        command("cargo", "metadata", "--format-version", "1", "--no-deps")
+    )
+    release = Path(metadata["target_directory"]) / "release"
+    snapshot = out / "release"
+    snapshot.mkdir()
+    for name in ("wm", "wm-bench"):
+        shutil.copy2(release / name, snapshot / name)
+    exe = snapshot / "wm-bench"
+
+    def run(*args):
+        path = out / ("data" + str(len(list(out.iterdir()))) + ".json")
+        sp.run(
+            [exe, *args, "--output", path],
+            check=True,
+            env=dict(os.environ, WM_BENCH_SIZE="800x600"),
+        )
+        return json.loads(path.read_text())
+
+    res = run("resources")
+    runs = []
+    for load in (False, True):
+        for scenario, n, count in [
+            ("focus", 12 if quick else 1000, 3 if not load else 1),
+            ("launch", 4 if quick else 100, 1),
+        ]:
+            for i in range(count):
+                args = ["latency", "--scenario", scenario, "--iterations", str(n)]
+                runs.append(
+                    (
+                        f"{scenario} {'load' if load else 'idle'} {i + 1}",
+                        run(*args, *(["--load"] if load else [])),
+                    )
+                )
+    today = datetime.date.today()
+    host = hashlib.sha256(socket.gethostname().encode()).hexdigest()[:8]
+    try:
+        rev = command("git", "rev-parse", "--verify", "--quiet", "HEAD")
+        if command("git", "status", "--porcelain"):
+            rev += " (uncommitted)"
+    except sp.CalledProcessError:
+        rev = "uncommitted"
+
+    def field(path, key):
+        return next(
+            line.split(":", 1)[1].strip()
+            for line in Path(path).read_text().splitlines()
+            if line.split(":", 1)[0].strip() == key
+        )
+
+    gov = Path("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor")
+    topology = {
+        (p.read_text().strip(), p.with_name("physical_package_id").read_text().strip())
+        for p in Path("/sys/devices/system/cpu").glob("cpu*/topology/core_id")
+    }
+    sections = [
+        f"# wm Phase 1 {'quick check' if quick else 'baseline'} · {today} · {host}",
+        "**SOFTWARE TIMING PROXIES exclude keyboard hardware, the kernel input path, scanout and panel response.**",
+        f"{field('/proc/cpuinfo', 'model name')} · {len(topology)} physical cores · {len(os.sched_getaffinity(0))} available logical CPUs · {field('/proc/meminfo', 'MemTotal')} RAM  \nLinux {platform.release()} · governor {gov.read_text().strip() if gov.exists() else 'unavailable'} · headless software renderer, 800×600 · refresh N/A  \n{rev} · {command('rustc', '--version')}",
+        "## Latency",
+        "Nearest-rank percentiles. All times in µs. Four warm-up iterations. Keyboard enter/leave events pace injections. Load adds two CPU spin workers and one immutable 320×240 XRGB8888 shm surface damaged in full on each frame callback. No disk writer. Launch uses foot with an idle cat child. Intervals end before cleanup shortcuts.",
+        grid(
+            ["Run", "Metric", "n", "min", "p50", "p95", "p99", "max"],
+            [
+                [
+                    name,
+                    k,
+                    v["n"],
+                    *[
+                        f"{v[c] / 1000:.3f}"
+                        for c in ("min", "p50", "p95", "p99", "max")
+                    ],
+                ]
+                for name, r in runs
+                for k, v in r["metrics_ns"].items()
+            ],
+        ),
+        "All requested iterations joined. Zero timeouts, missing events or malformed trace lines.",
+        "## Back-to-back idle focus noise",
+        "Spread across three runs for send to frame, relative to the smallest run estimate.",
+    ]
+    rows = []
+    for p in ("p50", "p95", "p99"):
+        v = [r["metrics_ns"]["send_frame"][p] / 1000 for _, r in runs[:3]]
+        rows.append(
+            [
+                p,
+                *[f"{x:.3f}" for x in v],
+                f"{max(v) - min(v):.3f}",
+                f"{100 * (max(v) / min(v) - 1):.1f}%",
+            ]
+        )
+    sections.append(
+        grid(["Rank", "Run 1 µs", "Run 2 µs", "Run 3 µs", "Range µs", "Range %"], rows)
+    )
+    sections += [
+        "## Resources",
+        f"Startup (20 fresh processes, warm filesystem cache allowed): first {res['first_start_ns'] / 1e6:.3f} ms, median {res['startup_ns']['p50'] / 1e6:.3f} ms. Parent connects upon receiving the compositor readiness line.",
+        "RSS/PSS are endpoint snapshots. CPU is summed user and system ticks converted to ms. Context switches approximate wakeups. I/O counts kernel-attributed storage bytes, with N/A for inaccessible counters. Bench clients include the measurement driver. Foot includes its child.",
+        grid(
+            [
+                "Window",
+                "Process",
+                "CPU ms",
+                "Voluntary",
+                "Involuntary",
+                "RSS KiB",
+                "PSS KiB",
+                "Read B",
+                "Write B",
+            ],
+            [
+                [
+                    f"{phase} {res[phase]['elapsed_ns'] / 1e9:.2f}s",
+                    group,
+                    f"{1000 * r['cpu_ticks'] / res['clock_ticks_per_second']:.1f}",
+                    *[
+                        r[k] if r[k] is not None else "N/A"
+                        for k in (
+                            "voluntary",
+                            "involuntary",
+                            "rss_kib",
+                            "pss_kib",
+                            "read_bytes",
+                            "write_bytes",
+                        )
+                    ],
+                ]
+                for phase in ("idle", "active")
+                for group, r in res[phase]["groups"].items()
+            ],
+        ),
+        grid(["Release artifact", "Bytes"], res["artifact_bytes"].items()),
+    ]
+    dest = Path("docs/benchmarks") / f"{today}-{host}{'-quick' if quick else ''}.md"
+    dest.parent.mkdir(exist_ok=True)
+    binaries = {
+        name: hashlib.sha256((snapshot / name).read_bytes()).hexdigest()
+        for name in ("wm", "wm-bench")
+    }
+    machine = dest.with_suffix(".json")
+    tmp = dest.with_suffix(".tmp")
+    tmp.write_text(
+        json.dumps(
+            dict(binaries_sha256=binaries, resources=res, latency=dict(runs)), indent=2
+        )
+        + "\n"
+    )
+    tmp.replace(machine)
+    sections.append(
+        f"[Machine-readable results and measured binary hashes]({machine.name})"
+    )
+    tmp.write_text("\n\n".join(sections) + "\n")
+    tmp.replace(dest)
+    print(dest)
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] not in ([], ["quick"]):
+        sys.exit("usage: just bench [quick]")
+    with tempfile.TemporaryDirectory() as tmp:
+        report(bool(sys.argv[1:]), Path(tmp))
