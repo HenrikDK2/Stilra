@@ -200,6 +200,7 @@ impl State {
             );
         }
         let s = &mut self.surfaces[index];
+        s.commit_feedback(&mut self.trace);
         s.committed_callbacks = s.callbacks.len();
         s.damage.clear();
         let effect_change = old_format.0 != s.alpha

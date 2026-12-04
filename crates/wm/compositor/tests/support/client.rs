@@ -42,10 +42,12 @@ struct Client {
         wl_buffer::WlBuffer,
     )>,
     done: bool,
+    presentation_tag: u8,
 }
 mod client_events;
 mod color_client;
 mod effect_client;
+mod presentation_client;
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mode = std::env::args().nth(1).unwrap();
     if mode.starts_with("color-") {
@@ -144,6 +146,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         serial: 0,
         popup: None,
         done: false,
+        presentation_tag: 0,
     };
     if std::env::args().nth(2).as_deref() == Some("pointer") {
         use zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1;
@@ -156,6 +159,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         p.frame();
         queue.roundtrip(&mut s)?;
         return Ok(());
+    }
+    if std::env::args().nth(2).as_deref() == Some("presentation") {
+        return presentation_client::run(&g, &mut queue, &mut s, role.unwrap());
     }
     while !s.done {
         queue.blocking_dispatch(&mut s)?;

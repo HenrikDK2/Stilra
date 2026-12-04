@@ -217,6 +217,10 @@ Save updates `reference-white`, `peak` and `min` in the config’s `output` bloc
 `wp_color_representation_manager_v1` tracks alpha, coefficients, range, and chroma location on surface commits, including synchronized subsurfaces.
 Defaults are premultiplied-electrical, identity, full range, and unset chroma location. YCbCr buffers and rendering support follow with dmabuf.
 
+## Presentation feedback
+
+`wp_presentation` reports CLOCK_MONOTONIC time on the same readiness signal as frame callbacks. Headless uses the frame tick and refresh period. Nested uses host frame completion with unknown refresh. KMS uses the DRM timestamp and vblank sequence, with zero refresh under VRR. KMS sets VSYNC, and page flips also set HW_CLOCK and HW_COMPLETION. Replaced unsubmitted commits, hidden surfaces, and destroyed surfaces discard outstanding commit feedback. Disconnect drops the surface and its feedback.
+
 ## Trace contract
 
 `wm --trace <file>` buffers events and writes them on exit: `<CLOCK_MONOTONIC ns> <event> <arg>` per line.
@@ -242,6 +246,8 @@ Defaults are premultiplied-electrical, identity, full range, and unset chroma lo
 | `blur-ns`, `blur-bytes` | ns, bytes | tile construction time and retained tile storage on measured rebuilds |
 | `frame` | frame seq | composed frame handed to backend |
 | `present` | frame seq | host presentation/frame done or KMS flip completion |
+| `presentation-presented` | surface id | a feedback object reports presentation |
+| `presentation-discarded` | surface id | a feedback object reports discard |
 
 KMS records `present_kernel_ns` immediately after `present`, with the DRM event timestamp in monotonic nanoseconds.
 

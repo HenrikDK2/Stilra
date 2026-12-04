@@ -99,6 +99,7 @@ impl Nested {
         }
         if !s.compose() {
             if s.pending_callbacks() {
+                s.submit_feedback();
                 self.surface.frame(&self.queue.handle(), 0u64);
                 self.surface.commit();
                 s.host.paced = true;
@@ -122,6 +123,7 @@ impl Nested {
         slot.dirty.clear();
         self.surface.attach(Some(&slot.buffer), 0, 0);
         s.seq += 1;
+        s.submit_feedback();
         self.surface.frame(&self.queue.handle(), s.seq);
         self.surface.commit();
         s.host.busy[i] = true;
@@ -162,7 +164,7 @@ events!(wl_buffer::WlBuffer, usize, |s, _o, _e, i, _q| {
 });
 events!(wl_callback::WlCallback, u64, |s, _o, _e, seq, _q| {
     s.host.paced = false;
-    s.callbacks();
+    s.callbacks(None);
     if *seq != 0 {
         s.trace.push(Event::Number("present", *seq))
     }

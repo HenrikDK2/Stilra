@@ -40,6 +40,7 @@ mod data_device;
 mod decoration;
 mod layer_shell;
 pub mod output;
+pub mod presentation;
 mod seat;
 mod shell;
 mod shm;
@@ -51,6 +52,7 @@ mod xwayland_shell;
 pub fn register(d: &DisplayHandle) {
     color_management::register(d);
     color_representation::register(d);
+    presentation::register(d);
     xwayland_shell::register(d);
     macro_rules! add{($($t:ty=>$v:expr),*)=>{$(d.create_global::<State,$t,_>($v,());)*}}
     add!(wl_subcompositor::WlSubcompositor=>1,wl_compositor::WlCompositor=>4,wl_shm::WlShm=>1,wl_seat::WlSeat=>5,wl_data_device_manager::WlDataDeviceManager=>3,xdg_wm_base::XdgWmBase=>3,zxdg_decoration_manager_v1::ZxdgDecorationManagerV1=>1,zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1=>1,zwlr_layer_shell_v1::ZwlrLayerShellV1=>4);

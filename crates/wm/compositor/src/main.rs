@@ -229,7 +229,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 5 => {
                     timer.consume()?;
                     armed = false;
-                    s.callbacks()
+                    s.callbacks(Some(refresh))
                 }
                 1 => {
                     while let Some(client) = socket.accept()? {

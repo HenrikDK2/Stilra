@@ -99,7 +99,7 @@ impl State {
         false
     }
     pub fn commit(&mut self, obj: &WlSurface) {
-        let Some(s) = self.surface_mut(obj) else {
+        let Some(s) = self.surfaces.iter_mut().find(|s| s.obj == *obj) else {
             return;
         };
         if s.representation.is_some()
@@ -133,6 +133,7 @@ impl State {
             }
             sub.cached = true;
             sub.callbacks = s.callbacks.len() - s.committed_callbacks;
+            s.cache_feedback(&mut self.trace);
             if self.synchronized(obj) {
                 return;
             }

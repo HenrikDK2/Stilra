@@ -76,6 +76,7 @@ impl State {
     /// after dispatch, coalescing changes to the same toplevel within a batch.
     pub fn flush_configures(&mut self) {
         for s in &mut self.surfaces {
+            s.hide_feedback(&mut self.trace);
             let Some(cfg) = s.take_toplevel_configure(&self.model) else {
                 continue;
             };
