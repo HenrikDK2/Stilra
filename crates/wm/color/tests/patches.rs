@@ -41,8 +41,22 @@ fn display_patches() {
     transform
         .sdr_pq_rows()
         .unwrap()
+        .with_kernel(wm_sys::color::sdr)
         .xrgb2101010(&patches, &mut out);
     assert_eq!(out.map(channels), expected);
+    let pixels: Vec<_> = (0u32..8193).map(|i| i.wrapping_mul(2654435761)).collect();
+    let mut scalar = vec![0; pixels.len()];
+    let mut simd = scalar.clone();
+    transform
+        .sdr_pq_rows()
+        .unwrap()
+        .xrgb2101010(&pixels, &mut scalar);
+    transform
+        .sdr_pq_rows()
+        .unwrap()
+        .with_kernel(wm_sys::color::sdr)
+        .xrgb2101010(&pixels, &mut simd);
+    assert_eq!(scalar, simd);
     let rows = transform.rows();
     rows.xrgb2101010(&patches, &mut out, Input::ArgbOver([0.; 3]));
     assert_eq!(out.map(channels), expected);
@@ -74,7 +88,7 @@ fn frame_cost() {
     let dst = pq(600.);
     let sdr = Transform::new(&ColorDescription::default(), &dst, Options::default());
     let compact = sdr.sdr_pq_rows().unwrap();
-    let lut = compact.packed_lut();
+    let compact = compact.with_kernel(wm_sys::color::sdr);
     let source = hdr();
     let tone = Transform::new(&source, &dst, Options::default());
     let rows = tone.rows();
@@ -84,7 +98,7 @@ fn frame_cost() {
     let mut out = vec![0; frame.len()];
     let patches = [0xff00_0000, 0xffff_ffff, 0xffff_0000];
     let mut check = [0; 3];
-    lut.xrgb2101010(&patches, &mut check);
+    compact.xrgb2101010(&patches, &mut check);
     assert_eq!(check.map(channels), [[0; 3], [594; 3], [545, 335, 225]]);
 
     let mut measure = |label, convert: &dyn Fn(&[u32], &mut [u32])| {
@@ -109,7 +123,6 @@ fn frame_cost() {
             ms * 1e6 / frame.len() as f64
         );
     };
-    measure("SDR packed LUT", &|s, d| lut.xrgb2101010(s, d));
     measure("SDR factored LUT", &|s, d| compact.xrgb2101010(s, d));
     measure("HDR tone map", &|s, d| rows.xrgb2101010(s, d, Input::Xrgb));
 }

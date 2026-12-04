@@ -5,3 +5,6 @@ edition.workspace = true
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+wm-sys = { path = "../sys" }
