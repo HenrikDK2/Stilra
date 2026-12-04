@@ -266,6 +266,16 @@ layout repeats 1 2 1 order=2,2,1 overflow=1 empty=keep
     )
 
 
+def reopen():
+    with session() as s:
+        p = s.process([HELPER, "95", "reopen"], stderr=sp.PIPE)
+        line(p.stderr, b"entered")
+        s.send("Escape")
+        line(p.stderr, b"entered")
+        s.pixels((16,16,95))
+        s.finish()
+
+
 def invalid():
     with tempfile.TemporaryDirectory(prefix="wm-invalid-") as directory:
         config = Path(directory) / "wm/layouts"
@@ -293,6 +303,6 @@ if __name__ == "__main__":
 
     signal.signal(signal.SIGALRM, timeout)
     signal.alarm(12)
-    {"layout": layout, "terminals": terminals, "layouts": layouts, "invalid": invalid}[
+    {"reopen": reopen,"layout": layout, "terminals": terminals, "layouts": layouts, "invalid": invalid}[
         sys.argv[2]
     ]()

@@ -157,9 +157,12 @@ impl State {
         self.surfaces.iter_mut().find(|s| s.obj == *obj)
     }
     pub fn prepare(&mut self, obj: &WlSurface) -> Option<&mut Surface> {
+        self.cleanup();
         let len = self.frame.len();
         self.model.reserve(self.surfaces.len());
         let surface = self.surface_mut(obj)?;
+        surface.configured = None;
+        surface.next_configure = None;
         surface.pixels = vec![0; len];
         Some(surface)
     }
@@ -181,6 +184,10 @@ impl State {
                     changed = true;
                     s.mapped = false;
                 }
+                s.configured = None;
+                s.next_configure = None;
+                s.image_w = 0;
+                s.image_h = 0;
                 s.top = None;
                 s.layer = None;
             }

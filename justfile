@@ -36,7 +36,7 @@ smoke:
     set -eu
     cargo build --locked -p wm -p wm-bench --bins --example flow-client
     pids=()
-    for flow in layout terminals layouts invalid; do
+    for flow in layout terminals layouts invalid reopen; do
         ./scripts/session-smoke "${CARGO_TARGET_DIR:-target}/debug" "$flow" &
         pids+=("$!")
     done

@@ -112,6 +112,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let pool = shm.create_pool(file.as_fd(), 320 * 240 * 4, q, ());
     let buffer = pool.create_buffer(0, 320, 240, 1280, wl_shm::Format::Xrgb8888, q, ());
     let surface = comp.create_surface(q, ());
+    let mut role = None;
     if color == 255 {
         let shell = g.bind::<shell::ZwlrLayerShellV1, _, _>(q, 1..=4, ())?;
         let layer =
@@ -120,7 +121,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         layer.set_keyboard_interactivity(layer::KeyboardInteractivity::Exclusive);
     } else {
         let base = g.bind::<xdg_wm_base::XdgWmBase, _, _>(q, 1..=1, ())?;
-        base.get_xdg_surface(&surface, q, ()).get_toplevel(q, ());
+        let xdg = base.get_xdg_surface(&surface, q, ());
+        let top = xdg.get_toplevel(q, ());
+        role = Some((base, xdg, top));
     }
     surface.commit();
     let mut s = Client {
@@ -130,6 +133,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     while !s.done {
         queue.blocking_dispatch(&mut s)?;
+    }
+    if std::env::args().nth(2).as_deref() == Some("reopen") {
+        let (base, xdg, top) = role.ok_or("expected toplevel")?;
+        top.destroy();
+        xdg.destroy();
+        queue.roundtrip(&mut s)?;
+        base.get_xdg_surface(&s.surface, q, ()).get_toplevel(q, ());
+        s.surface.commit();
+        s.done = false;
+        while !s.done {
+            queue.blocking_dispatch(&mut s)?;
+        }
     }
     Ok(())
 }
