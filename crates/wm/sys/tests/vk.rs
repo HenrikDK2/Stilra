@@ -25,8 +25,8 @@ fn manifest(driver: &str) -> Result<PathBuf> {
             for path in std::env::split_paths(&paths) {
                 if path
                     .file_name()
-                    .and_then(|f| f.to_str())
-                    .is_some_and(|f| f.starts_with(&format!("{driver}_icd")))
+                    .and_then(|file_name| file_name.to_str())
+                    .is_some_and(|file_name| file_name.starts_with(&format!("{driver}_icd")))
                 {
                     return Ok(path);
                 }

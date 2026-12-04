@@ -135,10 +135,12 @@ impl Device {
         Ok(result)
     }
 
+    /// Physical device name reported by the driver.
     pub fn name(&self) -> &str {
         &self.name
     }
 
+    /// Driver name reported by the driver.
     pub fn driver(&self) -> &str {
         &self.driver
     }

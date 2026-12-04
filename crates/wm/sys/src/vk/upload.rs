@@ -36,6 +36,8 @@ pub(super) struct UploadRing {
 }
 
 impl UploadRing {
+    /// Empties every chunk for the next frame. Call only after the previous
+    /// submission completed.
     pub fn rewind(&mut self) {
         for chunk in &mut self.chunks {
             chunk.used = 0;
@@ -111,6 +113,8 @@ pub struct Uploads<'a> {
 }
 
 impl Uploads<'_> {
+    /// Moves textures whose id `keep` rejects to the retired list, since recorded
+    /// commands may still reference them.
     pub fn retain(&mut self, keep: impl Fn(u32) -> bool) {
         self.canvas.retired.extend(
             self.canvas
@@ -167,13 +171,16 @@ impl Uploads<'_> {
         let (chunk, offset) = canvas.uploads.reserve(&canvas.target.graphics, size)?;
 
         let start = (rect.y as usize * width as usize + rect.x as usize) * BYTES_PER_PIXEL;
-        for (i, src) in pixels[start..]
+        for (row_index, source_row) in pixels[start..]
             .chunks(width as usize * BYTES_PER_PIXEL)
             .take(rect.height as usize)
             .enumerate()
         {
-            let solid = solid_rows.get(rect.y as usize + i).copied().flatten();
-            chunk.write_row(offset + i * row, &src[..row], solid);
+            let solid = solid_rows
+                .get(rect.y as usize + row_index)
+                .copied()
+                .flatten();
+            chunk.write_row(offset + row_index * row, &source_row[..row], solid);
         }
 
         let copy = region_copy(offset, rect);
@@ -195,6 +202,7 @@ impl Uploads<'_> {
 }
 
 impl<'a> Uploads<'a> {
+    /// Ends the upload phase and begins the draw pass.
     pub fn paint(self) -> Paint<'a> {
         self.canvas.begin_pass()
     }

@@ -26,6 +26,7 @@ pub(super) struct Submission {
 }
 
 impl Submission {
+    /// Creates the command buffer and its sync objects on the pipelines' device.
     pub fn new(graphics: Rc<QuadPipelines>) -> Result<Self> {
         let mut slot = Self {
             graphics,

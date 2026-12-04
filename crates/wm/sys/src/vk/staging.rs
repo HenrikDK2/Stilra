@@ -75,6 +75,7 @@ impl Staging {
         Ok(())
     }
 
+    /// Buffer size in bytes.
     pub fn len(&self) -> usize {
         self.size
     }
@@ -97,6 +98,7 @@ impl Staging {
         }
     }
 
+    /// Whole mapped buffer, read after a completed readback.
     pub fn dump_bytes(&self) -> &[u8] {
         // SAFETY: only dump calls this after its full image transfer and host barrier complete.
         unsafe { std::slice::from_raw_parts(self.address, self.size) }
