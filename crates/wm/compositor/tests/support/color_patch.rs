@@ -1,3 +1,5 @@
+#[path = "../../../bench/src/content.rs"]
+mod content;
 use super::*;
 use std::{
     io::{BufRead, Write},
@@ -104,41 +106,60 @@ pub(super) fn run(
         .write(true)
         .open(&path)?;
     std::fs::remove_file(path)?;
-    let mut row = Vec::with_capacity(w as usize * 4);
-    let uniform = matches!(mode, "color-patch-uniform" | "color-patch-uniform-argb");
-    for x in 0..w {
-        let code = if x < w / 2 || uniform { 594u32 } else { 769 };
-        let word = if mode == "color-patch-copy" && x >= w / 2 {
-            (x as u32 & 1023) << 20 | code << 10 | 57
+    let kind = std::env::var("WM_BENCH_CONTENT").unwrap_or_else(|_| "video".into());
+    let realistic = (bench
+        || (big
+            && matches!(
+                mode,
+                "color-patch-direct" | "color-patch-copy" | "color-patch-dense"
+            )))
+        && kind != "synthetic-patch";
+    let offsets = content::offsets(&kind, realistic);
+    let rows = h as usize + offsets.iter().max().unwrap();
+    if realistic {
+        let format = if mode == "color-patch-dense" {
+            "pq-alpha"
         } else {
-            code << 20 | code << 10 | code
+            "pq"
         };
-        let word = if mode == "color-patch-dense" {
-            let c = 100 + (x as u32 & 127);
-            (1 << 30) | (c << 20) | (c << 10) | c
-        } else if mode == "color-patch-alpha" {
-            if (40..80).contains(&x) {
-                0
-            } else if (80..120).contains(&x) {
-                let c = code / 3;
-                (1 << 30) | (c << 20) | (c << 10) | c
+        content::draw(&file, &kind, w as usize, rows, content::seed()?, format)?;
+    } else {
+        let mut row = Vec::with_capacity(w as usize * 4);
+        let uniform = matches!(mode, "color-patch-uniform" | "color-patch-uniform-argb");
+        for x in 0..w {
+            let code = if x < w / 2 || uniform { 594u32 } else { 769 };
+            let word = if mode == "color-patch-copy" && x >= w / 2 {
+                (x as u32 & 1023) << 20 | code << 10 | 57
             } else {
+                code << 20 | code << 10 | code
+            };
+            let word = if mode == "color-patch-dense" {
+                let c = 100 + (x as u32 & 127);
+                (1 << 30) | (c << 20) | (c << 10) | c
+            } else if mode == "color-patch-alpha" {
+                if (40..80).contains(&x) {
+                    0
+                } else if (80..120).contains(&x) {
+                    let c = code / 3;
+                    (1 << 30) | (c << 20) | (c << 10) | c
+                } else {
+                    word | 3 << 30
+                }
+            } else if uniform {
                 word | 3 << 30
-            }
-        } else if uniform {
-            word | 3 << 30
-        } else {
-            word
-        };
-        row.extend_from_slice(&word.to_le_bytes());
-    }
-    for y in 0..h {
-        if uniform && y == h / 2 {
-            row.as_chunks_mut::<4>().0.fill((3u32 << 30).to_le_bytes());
+            } else {
+                word
+            };
+            row.extend_from_slice(&word.to_le_bytes());
         }
-        file.write_all(&row)?;
+        for y in 0..h {
+            if uniform && y == h / 2 {
+                row.as_chunks_mut::<4>().0.fill((3u32 << 30).to_le_bytes());
+            }
+            file.write_all(&row)?;
+        }
     }
-    let pool = shm.create_pool(file.as_fd(), w * h * 4, q, ());
+    let pool = shm.create_pool(file.as_fd(), w * rows as i32 * 4, q, ());
     let format = if matches!(
         mode,
         "color-patch-alpha" | "color-patch-dense" | "color-patch-uniform-argb"
@@ -147,11 +168,15 @@ pub(super) fn run(
     } else {
         wl_shm::Format::Xrgb2101010
     };
-    let buf = pool.create_buffer(0, w, h, w * 4, format, q, ());
+    let buffers: Vec<_> = offsets
+        .iter()
+        .map(|y| pool.create_buffer(*y as i32 * w * 4, w, h, w * 4, format, q, ()))
+        .collect();
+    let mut frames = buffers.iter().cycle();
     let mut commands = std::io::stdin().lock().lines();
     loop {
         probe.shown = false;
-        wl.attach(Some(&buf), 0, 0);
+        wl.attach(frames.next(), 0, 0);
         wl.damage(0, 0, w, h);
         wl.frame(q, ());
         let stamp = bench.then(wm_sys::time::monotonic_ns);

@@ -1,3 +1,5 @@
+mod buffers;
+mod content;
 mod pointer;
 mod surface;
 mod xsurface;
@@ -165,9 +167,27 @@ fn keyboard(args: &[String], stream: bool) -> Result<()> {
     Ok(())
 }
 
+fn make_wallpaper(args: &[String]) -> Result<()> {
+    use std::io::Write;
+    let [size, seed, path] = args else {
+        return Err("expected size, seed and output path".into());
+    };
+    let (w, h) = size.split_once('x').ok_or("invalid wallpaper size")?;
+    let (w, h) = (w.parse::<usize>()?, h.parse::<usize>()?);
+    if !(1..=8192).contains(&w) || !(1..=8192).contains(&h) {
+        return Err("invalid wallpaper size".into());
+    }
+    let mut out = std::io::BufWriter::new(std::fs::File::create(path)?);
+    writeln!(out, "P6\n{w} {h}\n255")?;
+    content::draw(&mut out, "wallpaper", w, h, seed.parse()?, "ppm")?;
+    out.flush()?;
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let args: Vec<_> = env::args().skip(1).collect();
     match args.first().map(String::as_str) {
+        Some("wallpaper") => make_wallpaper(&args[1..]),
         Some("pointer") => pointer::run(&args[1..]),
         Some("key") => keyboard(&args[1..], false),
         Some("busy") => loop {

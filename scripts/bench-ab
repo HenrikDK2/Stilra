@@ -76,8 +76,8 @@ def compare(args, directory, stack):
     sides = [release(spec, directory / side, stack)
              for side, spec in zip("AB", (args.a, args.b))]
     # Use the same input clients on both sides.
-    helper = args.helper or sides[0][0].with_name("wm-bench")
-    build_helper = args.helper is None and not helper.is_file()
+    helper = args.helper
+    build_helper = args.helper is None
     build_pq = args.scenario == COMMIT[2] and args.flow_client is None
     if build_helper or build_pq:
         metadata = sp.check_output(
@@ -86,7 +86,7 @@ def compare(args, directory, stack):
         )
         release_dir = Path(json.loads(metadata)["target_directory"]) / "release"
         if build_helper:
-            sp.run(["cargo", "build", "--locked", "--release", "-p", "wm-bench"],
+            sp.run(["cargo", "build", "--locked", "--release", "-p", "wm-bench", "-p", "wallpaper"],
                    cwd=ROOT, check=True)
             helper = release_dir / "wm-bench"
         if build_pq:
@@ -126,7 +126,7 @@ def main():
     parser.add_argument("--size", default=os.environ.get("WM_BENCH_SIZE", "1920x1080"))
     parser.add_argument("--effects", action="store_true")
     parser.add_argument("--load", action="store_true", help="enable load for focus, launch and grabs")
-    parser.add_argument("--helper", type=Path, help="shared wm-bench executable (default: beside A or build current)")
+    parser.add_argument("--helper", type=Path, help="shared wm-bench executable (default: build current with wallpaper)")
     parser.add_argument("--flow-client", type=Path, help="shared PQ flow client (default: build current)")
     args = parser.parse_args()
     if min(args.pairs, args.iterations) < 1:

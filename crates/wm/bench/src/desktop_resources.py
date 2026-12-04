@@ -68,3 +68,28 @@ def active_cpu(n, hdr=False):
 @hdr_scenario
 def active_cpu_hdr(n):
     return active_cpu(n, hdr=True)
+
+
+@scenario
+def layout(n):
+    samples = {}
+    for cold in (False, True):
+        with session(trace=True) as s:
+            env = dict(s.env)
+            env.setdefault("WM_BENCH_CONTENT", "terminal")
+            env.setdefault("WM_BENCH_DAMAGE", "line")
+            background = s.process([s.bench, "surface", "step"], stdin=sp.PIPE, stdout=sp.PIPE, env=env)
+            receive(background, "shown")
+            s.surface(content="browser")
+            starts = []
+            for _ in range(n + WARMUP):
+                if cold:
+                    background.stdin.write(b"next\n")
+                    receive(background, "shown")
+                key = s.process([s.bench, "key", "Super+Tab"], stdout=sp.PIPE)
+                starts.append(int(receive(key)))
+                if key.wait(timeout=bench.TIMEOUT):
+                    raise RuntimeError("layout injection failed")
+            trace = list(events(s))
+        samples["Layout change (new content)" if cold else "Layout change"] = frames(trace, starts)
+    return samples

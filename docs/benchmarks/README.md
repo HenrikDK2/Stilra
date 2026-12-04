@@ -10,19 +10,28 @@ Tool: [wm-bench](../../crates/wm/bench/).
 - Output: Markdown report + JSON (all timed runs, resource counters, SHA-256 of measured binaries). Same mode, host and day overwrites.
 - Needs Linux procfs, Python 3, foot (dev shell). Each command uses a fresh 0700 runtime dir and private socket, removed at exit.
 
-Default output: 1920x1080. Override with `WM_BENCH_SIZE=5120x1440 just bench` or `wm-bench latency --size 5120x1440 ...`. Load uses two spin workers and one immutable output-sized shm buffer damaged in full on each 120 Hz callback.
+Default output: 1920x1080. Override with `WM_BENCH_SIZE=5120x1440 just bench` or `wm-bench latency --size 5120x1440 ...`. Load uses two spin workers and a photo-like video surface with full damage on each callback.
 
 ## Scenarios
 
 - Focus: alternate Super+Right / Super+Left between two shm windows; paced by focus acknowledgements.
-- Launch: Super+Return from one shm window; wait for its keyboard leave; Super+D closes foot before the next iteration.
+- Launch: Super+Return launches foot printing a deterministic terminal corpus; wait for its keyboard leave; Super+D closes foot before the next iteration.
 - Load: two CPU spin processes + one output-sized shm window committing full damage every frame callback; starts before four warm-up iterations.
 - Held pointer grabs move an output-sized stock window, drag a half-sized floating client over a tiled client, or resize that floating client with its right edge inside the output.
 - Latency comes from wm's trace `frame` events.
 
-- A/B: `nix develop -c scripts/bench-ab REV_A REV_B client-commit -n 5 --size 5120x1440`. Accepts release directories or `wm` paths too. Both sides share `--helper`, the `wm-bench` beside A, or a fresh helper build.
+- A/B: `nix develop -c scripts/bench-ab REV_A REV_B client-commit -n 5 --size 5120x1440`. Accepts release directories or `wm` paths too. Both sides share the current helper build (or `--helper`) and its sibling wallpaper binary.
 - Scenarios: `client-commit`, `client-commit-hdr-sdr`, `client-commit-hdr-pq`, `focus`, `launch`, `drag`, `drag-over-tile` and `resize-visible-edge`. Use `--help` for options.
 - Pairs alternate A/B and B/A. The report shows medians of run p50, run p99 and run CPU/frame, plus the range of run p99 values.
+
+## Content
+
+Static clients default to a terminal or browser. Animated load and commit clients pan a seeded color texture. Terminal animation scrolls one 16 px line per callback, browser animation scrolls 3 px under fixed chrome. Clients honor configured size and rotate two SHM buffers on release. The PQ client uses 10-bit noise over a horizontal ramp. Private desktop sessions start with an output-sized photo wallpaper. Effects and transition workloads generate their own slide images.
+
+- Set `WM_BENCH_CONTENT=terminal|browser|video` (`text|ui|photo` aliases for native surfaces), `WM_BENCH_SEED=17`, `WM_BENCH_DAMAGE=auto|cell|line|25%|full`, or `WM_BENCH_SHADOW=1`. Damage overrides animate the named patch against a static base. Content hashes describe generated textures before cropping or shadow application.
+- Comparisons: `synthetic-solid`, `synthetic-checkerboard`, `synthetic-period16` content; `synthetic-patch` on the PQ client. Set `WM_BENCH_WALLPAPER=synthetic-none` for sessions, `synthetic-solid` for the desktop transition, or `synthetic-gradient` for effects. Use `scripts/bench-hdr-surfaces target/release synthetic-dense --smoke` for the fixed 10-bit alpha regression. The pacing correctness flow uses `synthetic-solid` to hold pixels fixed across deadlines. Set `WM_BENCH_LAUNCH=synthetic-blank` for idle foot. Report filenames record overrides. Synthetic ranking rows carry the selected names.
+- Smoke a content mode with `WM_BENCH_CONTENT=browser nix develop -c target/release/wm-bench latency --scenario focus --load --iterations 4 --size 640x480 --output /tmp/focus.json`. Smoke effects with `nix develop -c scripts/bench-effects target/release --size 640x480 --frames 36`.
+- Layout has two configurations: unchanged clients and a background terminal that updates a line before each layout switch. Layered grabs run over a terminal updating one line per callback. The pointer follows a seeded sweep with short reversals.
 
 ## Method
 
@@ -52,3 +61,5 @@ Full and quick runs also measure the [usage profile](usage-profile.md) in three 
 - Wallpaper runs an actual two-image fade. Client protocol timestamps span frame callback delivery to the next commit, including protocol logging overhead. This excludes compositor time.
 - Idle wakeups use voluntary context switches per second with one static client. PSS uses endpoint snapshots from those windows. Active CPU sums scheduler time across compositor threads and divides by wall time over 120 callbacks with one full-output SDR client. The HDR-on alternative runs with effects off.
 - The full run refreshes [cost-ranking.md](cost-ranking.md). Quick runs write a separate dated ranking. Set `WM_BENCH_LABEL` to record machine conditions. Regenerate from a saved report with `python3 crates/wm/bench/src/cost_ranking.py REPORT.json --label "loaded machine, indicative"`.
+
+The competitor runner writes a dated `*-competitors.json` in this directory. Use `--output` for exploratory runs. The ranking selects the latest dated file and compares the lowest median for matching output, workload and units. Callback intervals and compositor submission latency have different endpoints.

@@ -5,7 +5,7 @@ import subprocess as sp
 import tempfile
 
 import bench_session as bench
-from bench_drag import grab_target
+from bench_drag import grab_target, sweep
 from bench_session import CLOCK, WARMUP, receive, session, stats
 
 SCENARIOS = []
@@ -86,8 +86,8 @@ def pointer(n, button=None, scenario=None):
         # Bring the stock resize edge (including borders) inside the output.
         offset = -8 if button == "right" and scenario is None else 1
         spans = []
-        for i in range(n + WARMUP):
-            start = command(f"move {x + offset + i % 2} {y}")
+        for pos in sweep(x + offset, int(bench.SIZE.split("x")[0]), n + WARMUP):
+            start = command(f"move {pos} {y}")
             spans.append((start, CLOCK()))
         if button:
             command(f"button {button} up")
@@ -145,21 +145,6 @@ def frames(trace, starts, end=None):
     for a, b in zip(starts, starts[1:] + [trace[-1][0] + 1 if end is None else end]):
         samples.append(next(t for t, event, _ in trace if a <= t < b and event == "frame") - a)
     return samples[WARMUP:]
-
-
-@scenario
-def layout(n):
-    with session(trace=True) as s:
-        s.surface()
-        s.surface()
-        starts = []
-        for _ in range(n + WARMUP):
-            p = s.process([s.bench, "key", "Super+Tab"], stdout=sp.PIPE)
-            starts.append(int(receive(p)))
-            if p.wait(timeout=bench.TIMEOUT):
-                raise RuntimeError("layout injection failed")
-        trace = list(events(s))
-    return {"Layout change": frames(trace, starts)}
 
 
 @scenario
@@ -262,10 +247,13 @@ def wallpaper(n):
     import re
     import signal
 
-    with session() as s:
+    with session(wallpaper=False) as s:
         folder = s.path / "slides"
         folder.mkdir()
         for i in range(2):
+            if os.environ.get("WM_BENCH_WALLPAPER") != "synthetic-solid":
+                sp.run([s.bench, "wallpaper", bench.SIZE, str(29+i), folder / f"{i}.ppm"], check=True)
+                continue
             (folder / f"{i}.ppm").write_bytes(b"P6\n1 1\n255\n" + bytes([i*140, 50, 80]))
         p = s.process(["env", "WAYLAND_DEBUG=client", s.bench.with_name("wallpaper"),
                        "-i", folder, "--order", "sorted", "--interval", "10ms",

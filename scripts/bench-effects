@@ -18,7 +18,11 @@ parser.add_argument("--frost",type=int,default=0,help="frost percentage in effec
 parser.add_argument("--ranking", action="store_true", help="measure fixed effects for the cost ranking")
 parser.add_argument("--baseline", action="store_true")
 parser.add_argument("--animate", action="store_true", help="run transitions only")
+parser.add_argument("--size", help="run a single output size")
+parser.add_argument("--frames", type=int, default=512)
 args = parser.parse_args()
+if args.frames <= 5:
+    parser.error("need more than five frames")
 import flow_session
 flow_session.BIN=args.binaries.resolve()
 from flow_session import line, session
@@ -35,14 +39,22 @@ def drain(stream):
         pass
 
 
-def wallpaper(session, animate):
+def wallpaper(session, animate, size):
     folder = session.path / "slides"
     folder.mkdir()
     image = folder / "a.ppm"
-    image.write_bytes(b"P6\n2 1\n255\n" + bytes([0,31,96,230,127,81]))
+    slides = [(image, 29, [0, 31, 96, 230, 127, 81])]
+    if animate:
+        slides.append((folder / "b.ppm", 30, [70, 20, 190, 115, 217, 67]))
+
+    for path, seed, gradient in slides:
+        if os.environ.get("WM_BENCH_WALLPAPER") == "synthetic-gradient":
+            path.write_bytes(b"P6\n2 1\n255\n" + bytes(gradient))
+        else:
+            sp.run([binary / "wm-bench", "wallpaper", size, str(seed), path], check=True)
+
     options = ["-i", str(image), "-m", "stretch"]
     if animate:
-        (folder / "b.ppm").write_bytes(b"P6\n2 1\n255\n" + bytes([70,20,190,115,217,67]))
         options = ["-i", str(folder), "-m", "stretch", "--order", "sorted",
                    "--interval", "100ms", "--duration", "1200ms", "--transition", "fade"]
     wall = launch(session, binary/"wallpaper", line, *options)
@@ -64,14 +76,18 @@ def measure(size, mode, run):
     if args.ranking:
         config = FIXED
     latency = None if mode == "animate" or args.ranking else focus(size, config)
-    env = {"WM_BENCH_SIZE": size, "WM_BENCH_COMPOSE": "1"}
+    env = {
+        "WM_BENCH_CONTENT": os.environ.get("WM_BENCH_CONTENT", "terminal"),
+        "WM_BENCH_SIZE": size,
+        "WM_BENCH_COMPOSE": "1",
+    }
     with session("--size", size, config=config, env=env) as s:
-        wallpaper(s, mode == "animate")
-        terminal = s.process([binary/"wm-bench", "surface", "gated"], stdin=sp.PIPE, stdout=sp.PIPE)
+        wallpaper(s, mode == "animate", size)
+        terminal = s.process([binary/"wm-bench", "surface", "gated", str(args.frames)], stdin=sp.PIPE, stdout=sp.PIPE)
         line(terminal.stdout, b"enter")
         terminal.stdin.write(b"start\n")
         terminal.stdin.flush()
-        line(terminal.stdout, b"512 frames")
+        line(terminal.stdout, f"{args.frames} frames".encode())
         status = Path(f"/proc/{s.wm.pid}/status").read_text().splitlines()
         rss = next(int(l.split()[1]) for l in status if l.startswith("VmRSS:"))
         events = s.finish()
@@ -116,7 +132,7 @@ def timeout(*_):
     raise TimeoutError("headless benchmark stalled")
 
 signal.signal(signal.SIGALRM, timeout)
-for size in ("1920x1080", "5120x1440"):
+for size in ([args.size] if args.size else ("1920x1080", "5120x1440")):
     modes = ["off"] if args.baseline else ["animate"] if args.animate else ["off","redraw","animate"]
     for mode in ("redraw", "animate") if args.ranking else modes:
         for run in range(1, 4 if args.ranking else 2):

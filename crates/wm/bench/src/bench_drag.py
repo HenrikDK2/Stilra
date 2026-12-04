@@ -1,4 +1,5 @@
 """Measure compositor motion-to-frame latency through a held pointer grab."""
+import random
 from pathlib import Path
 import subprocess as sp
 from bench_session import CLOCK, WARMUP, cpu_time, receive, session, stats
@@ -7,12 +8,33 @@ from bench_session import CLOCK, WARMUP, cpu_time, receive, session, stats
 GRAB_SCENARIOS = ("drag", "drag-over-tile", "resize-visible-edge")
 
 
+def sweep(start, width, count):
+    rng = random.Random(17)
+    position = start
+    direction = 1
+    lower_bound = max(0, start - width // 5)
+    upper_bound = min(width - 1, start + width // 5)
+    for index in range(count):
+        # Briefly retrace part of each sweep, as when adjusting a window edge.
+        if index % 19 in (9, 12):
+            direction *= -1
+        step = rng.randint(1, 12)
+        if not lower_bound <= position + step * direction <= upper_bound:
+            direction *= -1
+        position = max(lower_bound, min(upper_bound, position + step * direction))
+        yield position
+
+
 def grab_target(s, size, scenario):
-    s.surface()
+    layered = scenario in ("drag-over-tile", "resize-visible-edge")
+    if layered:
+        s.surface(animate=True, content="terminal", damage="line")
+    else:
+        s.surface(content="browser")
     width, height = map(int, size.split("x"))
-    if scenario in ("drag-over-tile", "resize-visible-edge"):
+    if layered:
         s.env["WM_BENCH_SIZE"] = f"{width // 2}x{height // 2}"
-        s.surface()
+        s.surface(content="browser")
         s.env["WM_BENCH_SIZE"] = size
         s.send("Super+t")
     return width // 2, height // 2
@@ -40,10 +62,10 @@ def drag_latency(iterations, load, size, scenario="drag", all_threads=False):
             return cpu_time(s.wm.pid) if all_threads else int(cpu_file.read_text().split()[0])
 
         intervals = []
-        for i in range(iterations + WARMUP):
+        for i, pos in enumerate(sweep(x, int(size.split("x")[0]), iterations + WARMUP)):
             if i == WARMUP:
                 before = runtime()
-            sent = command(f"move {x + 1 + i % 2} {y}")
+            sent = command(f"move {pos} {y}")
             if i >= WARMUP:
                 intervals.append((sent, CLOCK()))
         cpu = runtime() - before

@@ -2,6 +2,7 @@
 """Compare callback-paced clients in isolated Linux PID, mount and network namespaces."""
 import argparse
 import contextlib
+import datetime
 import fcntl
 import json
 import math
@@ -97,6 +98,15 @@ def measure(case, size, exe, root):
             return spawn([RELEASE / "wm-bench", *args], env=env, stdout=sp.PIPE,
                          stderr=log, text=True, **kw)
 
+        image = root / "desktop.ppm"
+        sp.run([RELEASE / "wm-bench", "wallpaper", size, "29", image], check=True, stderr=log)
+        wall = spawn([RELEASE / "wallpaper", "-i", image], env=dict(env, WAYLAND_DEBUG="client"),
+                     stdout=log, stderr=sp.PIPE, text=True)
+        for message in wall.stderr:
+            if ".attach(wl_buffer" in message:
+                break
+        else:
+            raise RuntimeError("wallpaper exited before attaching its buffer")
         keyboard = client("stream", stdin=sp.PIPE)
         has_keyboard = keyboard.stdout.readline().strip() == "ready"
         surface = client("surface", "commits")
@@ -121,8 +131,13 @@ def measure(case, size, exe, root):
         time.sleep(1)
         b, z = counters(server.pid)
         dt = CLOCK() - t
-        static = client("surface", "keys")
-        time.sleep(.3)
+        static = client("surface", "ready-keys")
+        line(static, "shown")
+        _, start_switches = counters(server.pid)
+        start_idle = CLOCK()
+        time.sleep(1)
+        _, end_switches = counters(server.pid)
+        mapped_wake = (end_switches-start_switches)*1e9/(CLOCK()-start_idle)
         mapped = pss(server.pid)
         keys = []
         if has_keyboard:
@@ -139,7 +154,7 @@ def measure(case, size, exe, root):
             graphics = sorted(set(graphics))
         return dict(graphics=graphics, startup=startup, latency=latency, hz=120e9/duration,
                     cpu=(after-before)*1000/duration, idle=(b-a)*1000/dt,
-                    wake=(z-v)*1e9/dt, empty=empty, mapped=mapped,
+                    wake=(z-v)*1e9/dt, empty=empty, mapped=mapped, mapped_wake=mapped_wake,
                     key=quantiles(keys) if keys else None)
 
 
@@ -172,6 +187,7 @@ def run(case, size):
         row = json.loads(p.stdout)
         row["renderer_log"] = [s for s in log.splitlines() if any(
             t in s.lower() for t in ("gl renderer", "vulkan device:", "pixman renderer"))][:10]
+        row["content_hashes"] = sorted({s for s in log.splitlines() if s.startswith("content ")})
         return row
 
 
@@ -187,7 +203,10 @@ if __name__ == "__main__":
         parser.add_argument("--case", choices=CASES, action="append")
         parser.add_argument("--size", choices=SIZES, action="append")
         parser.add_argument("--runs", type=int, choices=(1, 2, 3), default=3)
+        parser.add_argument("--output", type=Path, default=Path(__file__).resolve().parents[1] /
+                            f"docs/benchmarks/{datetime.date.today()}-competitors.json")
         opts = parser.parse_args()
+        rows = []
         for case in opts.case or CASES:
             failed = False
             for size in opts.size or SIZES:
@@ -199,8 +218,15 @@ if __name__ == "__main__":
                         except (OSError, RuntimeError, sp.TimeoutExpired) as err:
                             result = {"error": str(err)}
                             failed = True
-                    print(json.dumps(dict(case=case, size=size, run=i+1, **result)), flush=True)
+                    row = dict(case=case, size=size, run=i+1, **result)
+                    rows.append(row)
+                    print(json.dumps(row), flush=True)
                     if failed:
                         break
                 if failed:
                     break
+        with tempfile.NamedTemporaryFile(mode="w", dir=opts.output.parent, delete=False) as report:
+            json.dump({"content": {"animated": "video", "static": "terminal", "wallpaper": "photo"}, "runs": rows},
+                      report, indent=2)
+            report.write("\n")
+        os.replace(report.name, opts.output)

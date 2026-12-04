@@ -88,7 +88,7 @@ def latency(scenario, n, load, measure_cpu=False):
         if load:
             s.workers()
         anchor = s.surface(load)
-        other = s.surface() if scenario == "focus" else None
+        other = s.surface(content="browser") if scenario == "focus" else None
         if other:
             receive(anchor, "leave")
         trials = []
@@ -145,7 +145,7 @@ def resources():
     with session() as s:
         # No anchor or resize: wait for foot to receive its first presentation callback.
         client = s.process(
-            ["env", "WAYLAND_DEBUG=client", "foot", "-o", "cursor.blink=no", "cat"],
+            ["env", "WAYLAND_DEBUG=client", s.path / "terminal"],
             stdout=sp.PIPE,
             stderr=sp.STDOUT,
         )
@@ -247,6 +247,11 @@ def main():
         result = xwayland(args.iterations,args.maps,args.sessions,args.properties,args.windows,SIZE)
     else:
         result = resources()
+    workload_settings = (
+        "WM_BENCH_CONTENT", "WM_BENCH_SEED", "WM_BENCH_DAMAGE",
+        "WM_BENCH_WALLPAPER", "WM_BENCH_LAUNCH", "WM_BENCH_SHADOW",
+    )
+    result["content_overrides"] = {key: os.environ[key] for key in workload_settings if key in os.environ}
     (args.output or Path(args.command + ".json")).write_text(
         json.dumps(result, indent=2) + "\n"
     )

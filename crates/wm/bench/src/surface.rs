@@ -1,10 +1,7 @@
-// Immutable shm contents allow reuse while the compositor reads the buffer.
 use super::Result;
 use std::{
-    env, fs,
+    env,
     io::{self, Write},
-    os::fd::AsFd,
-    path::Path,
 };
 use wayland_client::{
     Connection, Dispatch, QueueHandle, delegate_noop,
@@ -15,10 +12,12 @@ use wayland_client::{
     },
 };
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
-struct Surface {
+pub(crate) struct Surface {
     surface: wl_surface::WlSurface,
-    buffer: wl_buffer::WlBuffer,
-    size: (i32, i32),
+    buffers: crate::buffers::Buffers,
+    shm: wl_shm::WlShm,
+    pending_size: Option<(i32, i32)>,
+    waiting: bool,
     started: bool,
     stamp_keys: bool,
     stamp_commits: bool,
@@ -26,12 +25,16 @@ struct Surface {
     until_progress: Option<u32>,
     progress_frames: u32,
     gated: bool,
+    step: bool,
+    ready_keys: bool,
 }
 impl Surface {
-    fn frame(&self, q: &QueueHandle<Self>) {
-        self.surface.attach(Some(&self.buffer), 0, 0);
-        self.surface.damage(0, 0, self.size.0, self.size.1);
-        if self.animate {
+    fn frame(&mut self, q: &QueueHandle<Self>) {
+        self.waiting = !self.buffers.attach(&self.surface);
+        if self.waiting {
+            return;
+        }
+        if self.animate || self.ready_keys {
             self.surface.frame(q, ());
         }
         let sent = self.stamp_commits.then(wm_sys::time::monotonic_ns);
@@ -45,9 +48,39 @@ delegate_noop!(Surface: ignore wl_compositor::WlCompositor);
 delegate_noop!(Surface: ignore wl_surface::WlSurface);
 delegate_noop!(Surface: ignore wl_shm::WlShm);
 delegate_noop!(Surface: ignore wl_shm_pool::WlShmPool);
-delegate_noop!(Surface: ignore wl_buffer::WlBuffer);
+impl Dispatch<wl_buffer::WlBuffer, ()> for Surface {
+    fn event(
+        s: &mut Self,
+        b: &wl_buffer::WlBuffer,
+        _: wl_buffer::Event,
+        _: &(),
+        _: &Connection,
+        q: &QueueHandle<Self>,
+    ) {
+        s.buffers.release(b);
+        if s.waiting {
+            s.frame(q);
+        }
+    }
+}
 delegate_noop!(Surface: ignore wl_seat::WlSeat);
-delegate_noop!(Surface: ignore xdg_toplevel::XdgToplevel);
+impl Dispatch<xdg_toplevel::XdgToplevel, ()> for Surface {
+    fn event(
+        s: &mut Self,
+        _: &xdg_toplevel::XdgToplevel,
+        e: xdg_toplevel::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let xdg_toplevel::Event::Configure { width, height, .. } = e
+            && (1..=8192).contains(&width)
+            && (1..=8192).contains(&height)
+        {
+            s.pending_size = Some((width, height));
+        }
+    }
+}
 impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Surface {
     fn event(
         _: &mut Self,
@@ -68,6 +101,18 @@ impl Dispatch<wl_callback::WlCallback, ()> for Surface {
         _: &Connection,
         q: &QueueHandle<Self>,
     ) {
+        if std::mem::take(&mut s.ready_keys) {
+            println!("shown");
+            return;
+        }
+        if s.step {
+            println!("shown");
+            let mut command = String::new();
+            if io::stdin().read_line(&mut command).is_ok() && command.trim() == "next" {
+                s.frame(q);
+            }
+            return;
+        }
         if std::mem::take(&mut s.gated) {
             let mut start = String::new();
             if io::stdin().read_line(&mut start).is_err() || start.trim() != "start" {
@@ -111,7 +156,18 @@ impl Dispatch<xdg_surface::XdgSurface, ()> for Surface {
     ) {
         if let xdg_surface::Event::Configure { serial } = e {
             x.ack_configure(serial);
-            if !s.started {
+            let resize = s.pending_size.take().filter(|size| *size != s.buffers.size);
+            if let Some(size) = resize {
+                s.buffers = crate::buffers::Buffers::new(
+                    &s.shm,
+                    q,
+                    size,
+                    s.animate,
+                    Some(&s.buffers.atlas),
+                )
+                .expect("resize benchmark buffers");
+            }
+            if !s.started || (resize.is_some() && !s.animate) {
                 s.started = true;
                 s.frame(q);
             }
@@ -155,23 +211,17 @@ pub(super) fn run() -> Result<()> {
     let base = globals.bind::<xdg_wm_base::XdgWmBase, _, _>(q, 1..=1, ())?;
     let seat = globals.bind::<wl_seat::WlSeat, _, _>(q, 1..=1, ())?;
     seat.get_keyboard(q, ());
-    let path = Path::new(&env::var("XDG_RUNTIME_DIR")?).join(format!("shm-{}", std::process::id()));
-    let file = fs::OpenOptions::new()
-        .create_new(true)
-        .read(true)
-        .write(true)
-        .open(&path)?;
-    fs::remove_file(path)?;
     let size = env::var("WM_BENCH_SIZE").unwrap_or_else(|_| "320x240".into());
     let (w, h) = size.split_once('x').ok_or("invalid size")?;
     let (w, h) = (w.parse::<i32>()?, h.parse::<i32>()?);
     if !(1..=8192).contains(&w) || !(1..=8192).contains(&h) {
         return Err("invalid size".into());
     }
-    let bytes = w * h * 4;
-    file.set_len(bytes as u64)?;
-    let pool = shm.create_pool(file.as_fd(), bytes, q, ());
-    let buffer = pool.create_buffer(0, w, h, w * 4, wl_shm::Format::Xrgb8888, q, ());
+    let animate = matches!(
+        env::args().nth(2).as_deref(),
+        Some("animate" | "progress" | "gated" | "commits" | "step")
+    );
+    let buffers = crate::buffers::Buffers::new(&shm, q, (w, h), animate, None)?;
     let surface = comp.create_surface(q, ());
     let x = base.get_xdg_surface(&surface, q, ());
     x.get_toplevel(q, ());
@@ -190,17 +240,18 @@ pub(super) fn run() -> Result<()> {
     let mut state = Surface {
         progress_frames,
         surface,
-        buffer,
-        size: (w, h),
+        buffers,
+        pending_size: None,
+        shm,
+        waiting: false,
         started: false,
         stamp_commits: env::args().nth(2).as_deref() == Some("commits"),
-        stamp_keys: env::args().nth(2).as_deref() == Some("keys"),
-        animate: matches!(
-            env::args().nth(2).as_deref(),
-            Some("animate" | "progress" | "gated" | "commits")
-        ),
+        stamp_keys: matches!(env::args().nth(2).as_deref(), Some("keys" | "ready-keys")),
+        ready_keys: env::args().nth(2).as_deref() == Some("ready-keys"),
+        animate,
         until_progress: matches!(env::args().nth(2).as_deref(), Some("progress" | "gated"))
             .then_some(progress_frames),
+        step: env::args().nth(2).as_deref() == Some("step"),
         gated: env::args().nth(2).as_deref() == Some("gated"),
     };
     loop {

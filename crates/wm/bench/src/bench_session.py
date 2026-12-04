@@ -3,10 +3,13 @@ from contextlib import contextmanager, ExitStack
 import os
 from pathlib import Path
 import select
+import shlex
 import signal
 import socket
 import subprocess as sp
 import tempfile
+import random
+import sys
 import time
 
 CLOCK = time.monotonic_ns
@@ -59,7 +62,7 @@ def receive(proc, expected=None, timeout=TIMEOUT):
 
 
 class Session:
-    def __init__(self, path, stack, trace, messages, hdr):
+    def __init__(self, path, stack, trace, messages, hdr, wallpaper):
         self.path, self.stack = path, stack
         self.bench = Path(os.environ["WM_BENCH_EXE"])
         self.env = os.environ.copy()
@@ -84,7 +87,19 @@ class Session:
             self.env[name] = str(path / name)
         # No shell profiles, blinking prompt, or long-lived terminal grandchildren.
         terminal = path / "terminal"
-        terminal.write_text("#!/bin/sh\nexec foot -o cursor.blink=no cat\n")
+        corpus = path / "terminal-output"
+        rng = random.Random(int(self.env.get("WM_BENCH_SEED", 17)))
+        words = "build cache target frame output dispatch layout client image compose duration".split()
+        with corpus.open("w") as stream:
+            for index in range(256):
+                message = " ".join(rng.choices(words, k=rng.randrange(3, 12)))
+                stream.write(f"{index:04d}  {message}  {rng.randrange(1000)} us\n")
+
+        # After the corpus, cat keeps reading the terminal until the window closes.
+        command = "cat"
+        if self.env.get("WM_BENCH_LAUNCH") != "synthetic-blank":
+            command = f"cat {shlex.quote(str(corpus))} -"
+        terminal.write_text(f"#!/bin/sh\nexec foot -o cursor.blink=no {command}\n")
         terminal.chmod(0o700)
         self.log = stack.enter_context((path / "log").open("w+"))
         args = [
@@ -111,6 +126,16 @@ class Session:
             probe.settimeout(TIMEOUT)
             probe.connect(str(path / "wm-bench"))
         self.startup_ns = CLOCK() - start
+        if wallpaper and self.env.get("WM_BENCH_WALLPAPER") != "synthetic-none":
+            image = path / "desktop.ppm"
+            sp.run([self.bench, "wallpaper", SIZE, "29", image], check=True)
+            wall = self.process(["env", "WAYLAND_DEBUG=client", self.bench.with_name("wallpaper"),
+                                 "-i", image], stderr=sp.PIPE)
+            for message in wall.stderr:
+                if b"wl_buffer" in message and b"release" in message:
+                    break
+            else:
+                raise RuntimeError("wallpaper exited before first release")
         self.keyboard = self.process(
             [self.bench, "stream"], stdin=sp.PIPE, stdout=sp.PIPE
         )
@@ -119,7 +144,8 @@ class Session:
     def process(self, args, **kw):
         kw.setdefault("stdout", self.log)
         kw.setdefault("stderr", self.log)
-        p = sp.Popen(args, env=self.env, start_new_session=True, bufsize=0, **kw)
+        kw.setdefault("env", self.env)
+        p = sp.Popen(args, start_new_session=True, bufsize=0, **kw)
         self.stack.callback(stop, p)
         return p
 
@@ -127,13 +153,18 @@ class Session:
         self.keyboard.stdin.write((key + "\n").encode())
         return int(receive(self.keyboard))
 
-    def surface(self, animate=False, progress=False):
+    def surface(self, animate=False, progress=False, content=None, damage="auto"):
+        default_content = content or ("video" if animate else "terminal")
+        environment = dict(self.env)
+        environment.setdefault("WM_BENCH_CONTENT", default_content)
+        environment.setdefault("WM_BENCH_DAMAGE", damage)
         p = self.process(
             [
                 self.bench,
                 "surface",
                 "gated" if progress else ("animate" if animate else "still"),
             ],
+            env=environment,
             stdout=sp.PIPE,
             stdin=sp.PIPE if progress else sp.DEVNULL,
         )
@@ -150,13 +181,17 @@ class Session:
 
 
 @contextmanager
-def session(trace=False, messages=False, hdr=False):
+def session(trace=False, messages=False, hdr=False, wallpaper=True):
     with (
         tempfile.TemporaryDirectory(prefix="wm-bench-") as directory,
         ExitStack() as stack,
     ):
         try:
-            yield Session(Path(directory), stack, trace, messages, hdr)
+            current = Session(Path(directory), stack, trace, messages, hdr, wallpaper)
+            yield current
+            for line in dict.fromkeys((Path(directory) / "log").read_text(errors="replace").splitlines()):
+                if line.startswith("content "):
+                    print(line, file=sys.stderr)
         except Exception as exc:
             log = Path(directory) / "log"
             if log.exists():
