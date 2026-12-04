@@ -196,6 +196,14 @@ impl Stream {
         })
     }
 
+    /// PortBuffers messages received so far.
+    pub fn port_buffers_count(&self) -> usize {
+        self.records
+            .iter()
+            .filter(|record| matches!(record, ClientRecord::PortBuffers { .. }))
+            .count()
+    }
+
     /// Records after index `since` match `matches`.
     pub(super) fn received_since(&self, since: usize, matches: fn(&ClientRecord) -> bool) -> bool {
         self.records[since..].iter().any(matches)
