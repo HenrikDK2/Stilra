@@ -12,6 +12,7 @@ crates/<component>/<part>/   package `<component>-<part>`; main binary is `<comp
     sys/             lib `wm-sys`: syscall wrappers; only crate with unsafe
       shaders/              GPU compositor GLSL, checked-in SPIR-V, Rust shader ABI
       src/memory/fade.rs     scalar and AVX2 wallpaper blend
+      src/vk/external.rs     asynchronous dma-buf copy to private host pages; external/ owns import, transfer, and mapping
       src/pool/              fixed workers for disjoint pixel rows
     color/           lib `wm-color`: pure color model and transforms (HDR/SDR)
     display/         lib `wm-display`: pure EDID/DisplayID parsing, output capabilities

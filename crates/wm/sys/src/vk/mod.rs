@@ -3,6 +3,7 @@
 //! process environment from safe, potentially multithreaded Rust callers.
 //! No display, surface, or swapchain extensions are enabled.
 mod command;
+pub mod external;
 mod ffi;
 mod format;
 mod instance;
@@ -29,6 +30,8 @@ pub struct Device {
     device: Handle,
     f: DeviceFns,
     queue: Handle,
+    family: u32,
+    copy_supported: bool,
     pool: Handle,
     buffer: Handle,
     slots: Vec<command::Slot>,
@@ -47,7 +50,10 @@ impl Device {
             p_queue_priorities: &priority,
             ..Default::default()
         };
-        let extensions = instance::REQUIRED.map(|s| s.as_ptr());
+        let mut extensions = instance::REQUIRED.map(|s| s.as_ptr()).to_vec();
+        if pick.copy_supported {
+            extensions.extend(instance::COPY_EXTENSIONS.map(|s| s.as_ptr()));
+        }
         let info = DeviceCreateInfo {
             queue_create_info_count: 1,
             p_queue_create_infos: &queue,
@@ -73,6 +79,8 @@ impl Device {
             device,
             f,
             queue: null_mut(),
+            family: pick.family,
+            copy_supported: pick.copy_supported,
             pool: null_mut(),
             buffer: null_mut(),
             slots: Vec::new(),

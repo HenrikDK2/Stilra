@@ -39,7 +39,7 @@ layout! { PhysicalDeviceExternalImageFormatInfo, 24, 8, tag 1000071000;
 layout! { ImageFormatProperties2, 48, 8, tag 1000059003;
     s_type: u32 = 0,
     p_next: *mut std::ffi::c_void = 8,
-    image_format_properties: [u64; 4] = 16,
+    image_format_properties: ImageFormatProperties = 16,
 }
 layout! { ExternalImageFormatProperties, 32, 8, tag 1000071001;
     s_type: u32 = 0,
@@ -50,4 +50,11 @@ layout! { ExternalMemoryProperties, 12, 4;
     external_memory_features: u32 = 0,
     export_from_imported_handle_types: u32 = 4,
     compatible_handle_types: u32 = 8,
+}
+layout! { ImageFormatProperties, 32, 8;
+    max_extent: super::Extent3D = 0,
+    max_mip_levels: u32 = 12,
+    max_array_layers: u32 = 16,
+    sample_counts: u32 = 20,
+    max_resource_size: u64 = 24,
 }

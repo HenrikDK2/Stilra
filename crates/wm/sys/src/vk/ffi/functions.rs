@@ -27,6 +27,8 @@ dispatch!(Global {
 });
 dispatch!(InstanceDestroy {destroy: "vkDestroyInstance"(Handle, Alloc) -> ()});
 dispatch!(InstanceFns {
+    external_buffer: "vkGetPhysicalDeviceExternalBufferProperties"(Handle,*const PhysicalDeviceExternalBufferInfo,*mut ExternalBufferProperties)->(),
+    memory: "vkGetPhysicalDeviceMemoryProperties"(Handle,*mut PhysicalDeviceMemoryProperties) -> (),
     destroy: "vkDestroyInstance"(Handle, Alloc) -> (),
     enumerate: "vkEnumeratePhysicalDevices"(Handle,*mut u32,*mut Handle) -> i32,
     extensions: "vkEnumerateDeviceExtensionProperties"(Handle,*const c_char,*mut u32,*mut ExtensionProperties) -> i32,
@@ -55,4 +57,29 @@ dispatch!(DeviceFns {
     export: "vkGetSemaphoreFdKHR"(Handle,*const SemaphoreGetFdInfoKHR,*mut i32) -> i32,
     submit: "vkQueueSubmit"(Handle,u32,*const SubmitInfo,Handle) -> i32,
     idle: "vkDeviceWaitIdle"(Handle) -> i32
+});
+dispatch!(CopyFns {
+ image: "vkCreateImage"(Handle,*const ImageCreateInfo,Alloc,*mut Handle)->i32,
+ destroy_image: "vkDestroyImage"(Handle,Handle,Alloc)->(),
+ buffer: "vkCreateBuffer"(Handle,*const BufferCreateInfo,Alloc,*mut Handle)->i32,
+ destroy_buffer: "vkDestroyBuffer"(Handle,Handle,Alloc)->(),
+ image_req: "vkGetImageMemoryRequirements"(Handle,Handle,*mut MemoryRequirements)->(),
+ buffer_req: "vkGetBufferMemoryRequirements"(Handle,Handle,*mut MemoryRequirements)->(),
+ fd_props: "vkGetMemoryFdPropertiesKHR"(Handle,u32,i32,*mut MemoryFdPropertiesKHR)->i32,
+ alloc: "vkAllocateMemory"(Handle,*const MemoryAllocateInfo,Alloc,*mut Handle)->i32,
+ free: "vkFreeMemory"(Handle,Handle,Alloc)->(),
+ bind_image: "vkBindImageMemory"(Handle,Handle,Handle,u64)->i32,
+ bind_buffer: "vkBindBufferMemory"(Handle,Handle,Handle,u64)->i32,
+ host_props: "vkGetMemoryHostPointerPropertiesEXT"(Handle,u32,Handle,*mut MemoryHostPointerPropertiesEXT)->i32,
+ barrier: "vkCmdPipelineBarrier"(Handle,u32,u32,u32,u32,*const MemoryBarrier,u32,Alloc,u32,*const ImageMemoryBarrier)->(),
+ copy: "vkCmdCopyImageToBuffer"(Handle,Handle,u32,Handle,u32,*const BufferImageCopy)->(),
+ import: "vkImportSemaphoreFdKHR"(Handle,*const ImportSemaphoreFdInfoKHR)->i32,
+ wait: "vkWaitForFences"(Handle,u32,*const Handle,u32,u64)->i32,
+ free_cmd: "vkFreeCommandBuffers"(Handle,Handle,u32,*const Handle)->(),
+});
+#[cfg(test)]
+dispatch!(ProducerFns {
+ memory_fd: "vkGetMemoryFdKHR"(Handle,*const MemoryGetFdInfoKHR,*mut i32)->i32,
+ layout: "vkGetImageSubresourceLayout"(Handle,Handle,*const ImageSubresource,*mut SubresourceLayout)->(),
+ clear: "vkCmdClearColorImage"(Handle,Handle,u32,*const [f32;4],u32,*const ImageSubresourceRange)->()
 });
