@@ -260,7 +260,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "wm-color"
+version = "0.1.0"
+
+[[package]]
 name = "wm-core"
+version = "0.1.0"
+
+[[package]]
+name = "wm-display"
 version = "0.1.0"
 
 [[package]]
