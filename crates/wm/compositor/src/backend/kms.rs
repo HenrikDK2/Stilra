@@ -2,11 +2,7 @@ mod plan;
 use crate::{render::Damage, state::State, trace::Event};
 use plan::{FORMAT, Result};
 pub use plan::{Options, Plan};
-use std::{
-    io,
-    os::fd::AsFd,
-    sync::{Arc, Mutex, Weak},
-};
+use std::{io, os::fd::AsFd};
 use wayland_server::{
     Resource,
     protocol::wl_pointer::{Axis, ButtonState},
@@ -105,64 +101,11 @@ struct KeyboardPointer {
     device: evdev::Device,
     pressed: [bool; 256],
 }
-struct SavedOutput<'a> {
-    card: &'a drm::Card,
-    restore: Arc<drm::AtomicRequest>,
-    blobs: Vec<u32>,
-}
-impl<'a> SavedOutput<'a> {
-    fn capture(plan: &'a Plan) -> Result<Self> {
-        let card = &plan.card;
-        let mut saved = Self {
-            card,
-            restore: Arc::new(card.atomic_request()),
-            blobs: Vec::new(),
-        };
-        for group in plan.props.chunk_by(|a, b| a.0 == b.0) {
-            let obj = group[0].0;
-            let kind = if obj == plan.crtc {
-                drm::CRTC
-            } else if obj == plan.plane || Some(obj) == plan.cursor {
-                drm::PLANE
-            } else {
-                drm::CONNECTOR
-            };
-            let props = card.properties(obj, kind)?;
-            for (_, key, id, _) in group {
-                let p = props.get(key).ok_or("KMS property vanished")?;
-                let value =
-                    if p.value != 0 && matches!(key.as_str(), "MODE_ID" | "HDR_OUTPUT_METADATA") {
-                        let copy = card.create_blob(&card.blob(p.value.try_into()?)?)?;
-                        saved.blobs.push(copy);
-                        copy.into()
-                    } else {
-                        p.value
-                    };
-                Arc::get_mut(&mut saved.restore).unwrap().set(
-                    obj,
-                    &card.scalar_property(*id)?,
-                    value,
-                )?;
-            }
-        }
-        Ok(saved)
-    }
-}
-impl Drop for SavedOutput<'_> {
-    fn drop(&mut self) {
-        for id in &self.blobs {
-            let _ = self.card.destroy_blob(*id);
-        }
-    }
-}
 pub struct Session<'a> {
     plan: &'a Plan,
     tty: &'a Console,
     active: bool,
     releasing: bool,
-    saved: SavedOutput<'a>,
-    programmed: bool,
-    panic_restore: Arc<Mutex<Weak<drm::AtomicRequest>>>,
     inputs: Vec<KeyboardPointer>,
     held: [u32; 256],
     vt_keys: u16,
@@ -254,27 +197,11 @@ impl<'a> Session<'a> {
         let timer = Timer::new()?;
         poll.watch(timer.as_fd(), 7)?;
         poll.watch(card.as_fd(), 6)?;
-        let saved = SavedOutput::capture(plan)?;
-        let panic_restore = Arc::new(Mutex::new(Arc::downgrade(&saved.restore)));
-        let slot = Arc::downgrade(&panic_restore);
-        let previous = std::panic::take_hook();
-        std::panic::set_hook(Box::new(move |info| {
-            if let Some(slot) = slot.upgrade()
-                && let Ok(lock) = slot.try_lock()
-                && let Some(req) = lock.upgrade()
-            {
-                let _ = req.commit(drm::ALLOW_MODESET, 0);
-            }
-            previous(info);
-        }));
         let mut session = Self {
             plan,
             tty,
             active: true,
             releasing: false,
-            programmed: false,
-            saved,
-            panic_restore,
             inputs: vec![],
             held: [0; 256],
             vt_keys: 0,
@@ -317,17 +244,7 @@ impl<'a> Session<'a> {
         }
         Ok(())
     }
-    fn restore_output(&mut self) {
-        if self.programmed {
-            if let Err(e) = self.saved.restore.commit(drm::ALLOW_MODESET, 0) {
-                eprintln!("restore KMS state: {e}")
-            }
-            self.programmed = false;
-        }
-    }
     fn finish_release(&mut self) -> Result<()> {
-        self.restore_output();
-        *self.panic_restore.lock().unwrap() = Weak::new();
         self.plan.card.drop_master()?;
         self.tty.release()?;
         self.active = false;
@@ -348,8 +265,6 @@ impl<'a> Session<'a> {
         } else {
             self.tty.acquire()?;
             self.plan.card.set_master()?;
-            self.saved = SavedOutput::capture(self.plan)?;
-            *self.panic_restore.lock().unwrap() = Arc::downgrade(&self.saved.restore);
             self.open_inputs(poll)?;
             self.active = true;
             self.modeset = true;
@@ -584,7 +499,6 @@ impl<'a> Session<'a> {
             b.paint(s, Some(self.cursor))?;
             req.commit(flags, s.seq)?;
         }
-        self.programmed = true;
         self.cursor_moved = false;
         s.trace.push(Event::Number("frame", s.seq));
         Self::submit_callbacks(s);
@@ -603,7 +517,6 @@ impl<'a> Session<'a> {
 
 impl Drop for Session<'_> {
     fn drop(&mut self) {
-        self.restore_output();
         if self.active {
             let _ = self.plan.card.drop_master();
         }
