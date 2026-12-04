@@ -12,7 +12,8 @@ const CHECKSUM_OFFSET: usize = 127;
 /// Data block header: tag, revision, payload length.
 const BLOCK_HEADER_LEN: usize = 3;
 
-// Data block tags. 0x0_ are DisplayID 1.3, 0x2_ and 0x81 are DisplayID 2.0.
+// Data block tags. 0x0_ are DisplayID 1.3, 0x2_ are DisplayID 2.0, and 0x81
+// (embedded CTA data blocks) exists in both.
 const DISPLAY_PARAMETERS_V1: u8 = 0x01;
 const COLOR_CHARACTERISTICS: u8 = 0x02;
 const TYPE_I_TIMING: u8 = 0x03;
@@ -101,6 +102,11 @@ fn data_block(
 /// Extra bytes per descriptor in bits 6:4 of some block revisions.
 fn extra_descriptor_bytes(revision: u8) -> usize {
     usize::from(revision >> 4 & 7)
+}
+
+/// Block revision number in bits 2:0 of the revision byte.
+fn block_revision(revision: u8) -> u8 {
+    revision & 7
 }
 
 // Display parameters payload, shared by both versions: image size at 0 and 2.
@@ -278,7 +284,7 @@ fn timings(
     // Type I clocks count 10 kHz units, type VII clocks count kHz.
     let khz_per_unit = if tag == TYPE_I_TIMING { 10 } else { 1 };
     // Preferred flags are honored only in block revisions 0 and 1.
-    let preferred_allowed = revision & 7 < 2;
+    let preferred_allowed = block_revision(revision) < 2;
 
     for descriptor in payload.chunks_exact(descriptor_len) {
         let preferred = preferred_allowed && descriptor[TIMING_OPTIONS] & TIMING_PREFERRED != 0;
@@ -323,7 +329,7 @@ fn dynamic_timing_range(
     let flags = payload[DYNAMIC_FLAGS];
 
     // Revision 1 adds two high bits of the maximum in the flags byte.
-    let max_high = if revision & 7 != 0 {
+    let max_high = if block_revision(revision) != 0 {
         u16::from(flags & 3) * 256
     } else {
         0

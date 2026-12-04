@@ -161,6 +161,7 @@ impl Capabilities {
     }
 }
 
+/// Decodes a whole EDID: validated base block, then each extension block in order.
 pub fn parse(bytes: &[u8]) -> Result<Capabilities, Error> {
     let base = edid::validate(bytes)?;
     let mut capabilities = edid::parse_base(base)?;

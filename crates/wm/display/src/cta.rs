@@ -5,7 +5,9 @@ const SOURCE: Source = Source::Cta;
 
 // CTA extension block layout.
 const DETAILED_TIMINGS_OFFSET: usize = 2;
+/// Byte 3 bits 3:0: number of native detailed timings.
 const NATIVE_TIMING_COUNT: usize = 3;
+const NATIVE_TIMING_COUNT_MASK: u8 = 15;
 const DATA_BLOCKS_START: usize = 4;
 const CHECKSUM_OFFSET: usize = 127;
 const DETAILED_TIMING_LEN: usize = 18;
@@ -34,6 +36,7 @@ const HDMI_FORUM_OUI: [u8; OUI_LEN] = [0xd8, 0x5d, 0xc4];
 const NATIVE_SVDS: std::ops::RangeInclusive<u8> = 129..=192;
 const NATIVE_SVD_VIC_MASK: u8 = 127;
 
+/// HDR static metadata data block (CTA-861.3).
 #[derive(Debug, Default)]
 pub struct Hdr {
     /// Bit `n` set: EOTF `n` supported (see [`Eotf`]).
@@ -46,6 +49,7 @@ pub struct Hdr {
 }
 
 impl Hdr {
+    /// True when the sink reports EOTF code `eotf`; codes 8 and up never match.
     pub fn supports(&self, eotf: u8) -> bool {
         eotf < 8
             && self
@@ -158,7 +162,7 @@ pub(super) fn parse(
         .ok_or("invalid CTA data offset")?;
     collection(capabilities, data_blocks)?;
 
-    let native_count = usize::from(block[NATIVE_TIMING_COUNT] & 15);
+    let native_count = usize::from(block[NATIVE_TIMING_COUNT] & NATIVE_TIMING_COUNT_MASK);
     let descriptors = block[timings_start..CHECKSUM_OFFSET]
         .as_chunks::<DETAILED_TIMING_LEN>()
         .0;
