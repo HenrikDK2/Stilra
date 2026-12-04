@@ -101,7 +101,7 @@ Goal: fastest compositor on the market, with every feature on. Frame budget is a
 
 ### Stop rule
 
-Keep running passes until three consecutive passes each gain less than 5 % (on total weighted impact, and no single row improved by 5 % or more). Gains count only when they exceed measurement noise. Rows at a proven hardware or kernel floor are marked and excluded from the gain figure.
+First gate: every comparable row beats the best competitor measured on this machine (`scripts/bench-competitors`; lower cost, higher delivered rate). Phase cannot end before that. Then keep running passes until three consecutive passes each gain less than 5 % (on total weighted impact, and no single row improved by 5 % or more). Gains count only when they exceed measurement noise. Rows at a proven hardware or kernel floor are marked and excluded from the gain figure.
 
 ### Standing work
 
