@@ -46,7 +46,7 @@ def output_color():
 
 
 def hdr_surfaces():
-    for hdr, mode in (("on", "copy"), ("on", "direct"), ("off", "direct")):
+    for hdr, mode in (("on", "copy"), ("on", "direct"), ("off", "alpha")):
         peak = 600 if mode == "direct" else 1000
         with session("--hdr", hdr, config=f"output {{\n peak = {peak}\n}}\n") as s:
             client = s.process([HELPER, f"color-patch-{mode}"], stdin=sp.PIPE, stderr=sp.PIPE)
@@ -69,6 +69,8 @@ def hdr_surfaces():
                 assert struct.unpack_from(">H", data, (120*320+160)*6)[0] < 594
             else:
                 data = dump_frame(s.fd, s.path / "frame").split(b"\n255\n", 1)[1]
+                at = (320*10+60)*3
+                assert data[at:at+3] == bytes((21, 24, 30))
                 white, highlight = (data[(320*10+x)*3] for x in (10, 220))
                 assert 0 < white < highlight <= 255, (white, highlight)
             paths = [r[2] for r in s.finish() if r[0] == "hdr-surface"]

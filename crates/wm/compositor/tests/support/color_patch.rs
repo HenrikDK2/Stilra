@@ -95,21 +95,35 @@ pub(super) fn run(
         .write(true)
         .open(&path)?;
     std::fs::remove_file(path)?;
-    for _ in 0..h {
-        let mut row = Vec::with_capacity(w as usize * 4);
-        for x in 0..w {
-            let code = if x < w / 2 { 594u32 } else { 769 };
-            let word = if mode == "color-patch-copy" && x >= w / 2 {
-                (x as u32 & 1023) << 20 | code << 10 | 57
+    let mut row = Vec::with_capacity(w as usize * 4);
+    for x in 0..w {
+        let code = if x < w / 2 { 594u32 } else { 769 };
+        let word = if mode == "color-patch-copy" && x >= w / 2 {
+            (x as u32 & 1023) << 20 | code << 10 | 57
+        } else {
+            code << 20 | code << 10 | code
+        };
+        let word = if mode == "color-patch-alpha" {
+            if (40..80).contains(&x) {
+                0
             } else {
-                code << 20 | code << 10 | code
-            };
-            row.extend_from_slice(&word.to_le_bytes());
-        }
+                word | 3 << 30
+            }
+        } else {
+            word
+        };
+        row.extend_from_slice(&word.to_le_bytes());
+    }
+    for _ in 0..h {
         file.write_all(&row)?;
     }
     let pool = shm.create_pool(file.as_fd(), w * h * 4, q, ());
-    let buf = pool.create_buffer(0, w, h, w * 4, wl_shm::Format::Xrgb2101010, q, ());
+    let format = if mode == "color-patch-alpha" {
+        wl_shm::Format::Argb2101010
+    } else {
+        wl_shm::Format::Xrgb2101010
+    };
+    let buf = pool.create_buffer(0, w, h, w * 4, format, q, ());
     let mut commands = std::io::stdin().lock().lines();
     loop {
         probe.shown = false;
