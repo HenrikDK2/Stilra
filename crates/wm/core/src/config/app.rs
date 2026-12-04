@@ -7,9 +7,12 @@ pub struct App {
     pub delay: Duration,
     pub workspace: Option<usize>,
     pub silent: bool,
+    pub floating: bool,
 }
 
 impl App {
+    pub fn floats(apps:&[Self], id:&str)->bool {apps.iter().any(|app|app.floating && matches(&app.pattern,id))}
+
     pub fn placement<'a>(apps: &'a [Self], id: &str) -> Option<&'a Self> {
         apps.iter()
             .rev()

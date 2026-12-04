@@ -14,6 +14,7 @@ const APP: &[&str] = &[
     "delay",
     "workspace",
     "silent",
+    "floating",
 ];
 const ACTIONS: &[&str] = &[
     "terminal",
