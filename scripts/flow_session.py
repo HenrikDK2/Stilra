@@ -29,7 +29,7 @@ def line(stream, pattern):
 
 
 class Session:
-    def __init__(self, path, stack, extra, env, config):
+    def __init__(self, path, stack, extra, env, config, wm):
         self.path, self.stack = path, stack
         self.env = dict(
             os.environ,
@@ -50,7 +50,7 @@ class Session:
             self.env.pop(var, None)
         self.wm = self.process(
             [
-                BIN / "wm",
+                wm,
                 "--backend",
                 "headless",
                 "--socket",
@@ -121,12 +121,12 @@ class Session:
 
 
 @contextmanager
-def session(*extra, env=None, config=None):
+def session(*extra, env=None, config=None, wm=BIN / "wm"):
     with (
         tempfile.TemporaryDirectory(prefix="wm-flow-") as directory,
         ExitStack() as stack,
     ):
-        current = Session(Path(directory), stack, extra,env,config)
+        current = Session(Path(directory), stack, extra, env, config, wm)
         try:
             yield current
         except TimeoutError as error:

@@ -53,6 +53,7 @@ app discord {
 Syntax: `name = value` settings; `name [label] { ... }` blocks; `#` comments to end of line; one setting per line; values are comma-separated lists where noted. Unknown names are errors.
 
 Top level:
+- `panel { }`, `theme { }`: see Panel. Unknown panel and theme keys warn.
 - `terminal`, `launcher`: command lines with flags, quoted like `start`. CLI beats environment beats config beats built-in.
 - `output { }`: `reference-white` in whole nits, 80–1000 (default 203). See HDR.
 - `gaps { }`: `inner` and `outer` in px, default 0. `inner` separates neighboring tiled windows (and kept-empty columns); `outer` insets the tiled area from every screen edge. Fullscreen ignores gaps; floating windows are unaffected. A `layout` block may hold its own `gaps { }`, overriding these for that layout.
@@ -229,7 +230,7 @@ theme {                         # every color in the panel; #rrggbb or #rrggbbaa
 ```
 
 - Panel reads the `panel` and `theme` blocks from the wm config file (same path rules and syntax as `## Config`). Unknown keys or bad colors: warning on stderr, default kept. `theme = light` switches base tokens to the light column of the design README; set tokens override either base.
-- Config change (file rename/write completion): panel re-reads and redraws without restarting. wm starts the sibling `panel` executable like `wallpaper` when a `panel` block exists.
+- Config change (file rename/write completion): panel re-reads and redraws without restarting. wm starts the sibling `panel` executable like `wallpaper` when a `panel` block exists, passing `--config <path>`. Removing the block stops the child. Editing either block keeps its PID.
 - Surfaces: rail reserves 80 px (margin 8 + `exclusive_zone` 72; wm adds the anchored-edge margin to the zone like sway and Hyprland), LEFT|TOP|BOTTOM anchor. Drawer opens by resizing the same layer surface (no reflow). Popovers and workspace preview are `xdg_popup` children. Blur behind glass via `ext_background_effect_manager_v1` blur region when advertised, else plain glass.
 - Data: workspaces from `ext_workspace_manager_v1`; windows, focus and activation from `zwlr_foreign_toplevel_manager_v1`; read-only title, app ID and stable per-map identifier from `ext_foreign_toplevel_list_v1`. Both list native and managed XWayland windows. Minimize requests are ignored (wm has no minimized state); per-workspace layout sketch and tiling mode (plus mode toggle) from `wm_panel_v1` (wm private protocol, `crates/wm/compositor/protocols/`). Clock, calendar from `/etc/localtime` (TZif, in-house). Network (NetworkManager), Bluetooth (BlueZ), battery (UPower), brightness (logind + sysfs backlight), media (MPRIS), notifications (panel owns `org.freedesktop.Notifications`) over in-house D-Bus (`crates/shared/dbus`). Volume via PipeWire. Missing service: its control shows unavailable; panel keeps running.
 - Rendering: in-house anti-aliased vector rasterizer and icon set (`crates/shared/raster`), in-house TrueType/OpenType text with variable-weight support (`crates/shared/font`). Premultiplied ARGB8888 `wl_shm` buffers, damage per changed widget.

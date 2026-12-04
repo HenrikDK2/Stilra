@@ -2,6 +2,7 @@
 
 import os
 import re
+import shutil
 import subprocess as sp
 import tempfile
 import time
@@ -265,3 +266,27 @@ keybinds {
 def banner(s):
     data = s.pixels((160,16,bytes([30,33,40])))
     assert bytes([240,237,231]) in data
+
+
+def panel_config():
+    config = "panel {\n font = Noto Sans\n}\ntheme {\n accent = #12345678 # accent\n}\n"
+    with tempfile.TemporaryDirectory() as directory:
+        wm = Path(directory) / "wm"
+        shutil.copyfile(BIN / "wm", wm)
+        wm.chmod(0o755)
+        stub = wm.with_name("panel")
+        hold = wm.with_name("hold")
+        os.mkfifo(hold)
+        stub.write_text('#!/bin/sh\necho "panel $$ $*" >&2\nexec cat "$PANEL_TEST_FIFO"\n')
+        stub.chmod(0o755)
+        with session(wm=wm, config=config, env={"PANEL_TEST_FIFO": str(hold)}) as s:
+            path = s.path / "config/wm/config"
+            pattern = rb"panel (\d+) --config " + re.escape(os.fsencode(path)) + b"$"
+            pid = next(int(match[1]) for row in s.wm.stderr if (match := re.search(pattern, row)))
+            path.write_text(config.replace("Noto Sans", "Sans"))
+            line(s.wm.stderr, b"config ok$")
+            os.kill(pid, 0)
+            path.write_text("")
+            line(s.wm.stderr, b"config ok$")
+            assert not Path(f"/proc/{pid}").exists()
+            s.finish()
