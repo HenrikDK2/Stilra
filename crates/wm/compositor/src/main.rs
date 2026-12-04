@@ -242,10 +242,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 4 => nested.as_mut().unwrap().dispatch(&mut s)?,
                 3 => match s.programs.signals.read()? {
-                    1 | 2 | 3 | 15 => s.exit = true,
-                    17 => s.programs.reap(),
-                    10 if kms.is_some() => kms.as_mut().unwrap().switch(&poll, &mut s)?,
-                    10 => {
+                    (1 | 2 | 3 | 15, _) => s.exit = true,
+                    (17, _) => s.programs.reap(),
+                    (n @ (10 | 12), 128) if kms.is_some() => {
+                        kms.as_mut().unwrap().switch(n == 10, &poll, &mut s)?
+                    }
+                    (10, _) if kms.is_none() => {
                         if let Some(p) = &dump {
                             backend::headless::dump(p, s.w, s.h, &s.frame)?
                         }

@@ -73,7 +73,7 @@ impl Signals {
         // SAFETY: mask storage matches glibc's sigset_t; each signal is valid.
         unsafe {
             sigemptyset(&mut set);
-            for n in [1, 2, 3, 10, 15, 17] {
+            for n in [1, 2, 3, 10, 12, 15, 17] {
                 sigaddset(&mut set, n);
             }
         }
@@ -90,10 +90,13 @@ impl Signals {
             _thread_bound: Default::default(),
         })
     }
-    pub fn read(&mut self) -> io::Result<u32> {
+    pub fn read(&mut self) -> io::Result<(u32, i32)> {
         let mut record = [0; 128];
         self.file.read_exact(&mut record)?;
-        Ok(u32::from_ne_bytes(record[..4].try_into().unwrap()))
+        Ok((
+            u32::from_ne_bytes(record[..4].try_into().unwrap()),
+            i32::from_ne_bytes(record[8..12].try_into().unwrap()),
+        ))
     }
     pub fn restore_in_child(&self, cmd: &mut Command) {
         let mask = self.old.0;

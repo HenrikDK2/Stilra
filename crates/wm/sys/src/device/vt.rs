@@ -100,12 +100,16 @@ impl Console {
         vt.0.mode(&Mode {
             mode: 1,
             release: 10,
-            acquire: 10,
+            acquire: 12,
             ..Default::default()
         })?;
         vt.0.scalar(0x4b45, 4)?;
         vt.0.scalar(0x4b3a, 1)?;
         Ok(vt)
+    }
+    pub fn active(&self) -> io::Result<bool> {
+        let state: [u16; 3] = get(&self.0.file, 0x5603)?;
+        Ok(self.0.file.metadata()?.rdev() == 0x400 + u64::from(state[0]))
     }
     pub fn switch(&self, n: u16) -> io::Result<()> {
         self.0.scalar(0x5606, n.into())

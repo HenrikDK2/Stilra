@@ -251,8 +251,11 @@ impl<'a> Session<'a> {
         self.releasing = false;
         Ok(())
     }
-    pub fn switch(&mut self, poll: &Poll, s: &mut State) -> Result<()> {
-        if self.active {
+    pub fn switch(&mut self, release: bool, poll: &Poll, s: &mut State) -> Result<()> {
+        if self.active != release || self.releasing || !self.tty.active()? {
+            return Ok(());
+        }
+        if release {
             self.inputs.clear();
             self.held.fill(0);
             self.vt_keys = 0;
@@ -264,6 +267,10 @@ impl<'a> Session<'a> {
             }
         } else {
             self.tty.acquire()?;
+            // A second switch can be pending by the time VT_RELDISP consumes the ack.
+            if !self.tty.active()? {
+                return Ok(());
+            }
             self.plan.card.set_master()?;
             self.open_inputs(poll)?;
             self.active = true;
