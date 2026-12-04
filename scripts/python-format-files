@@ -9,6 +9,7 @@ crates/wm/bench/src/driver.py
 crates/wm/compositor/tests/xwayland/split_ready.py
 scripts/bench
 scripts/bench-ab
+scripts/bench-capture
 scripts/bench-competitors
 scripts/bench-effects
 scripts/bench-hdr-surfaces

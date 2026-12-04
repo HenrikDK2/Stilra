@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""Measure output capture copy cost on private headless outputs.
+
+Usage: bench-capture RELEASE_DIR [--smoke] [shm|sealed|dmabuf ...]. Reports
+main-thread copy time per delivered frame (p50/p99 µs) for full-damage photo
+content, a quarter-output terminal window and cell-damage terminal typing, per
+client buffer kind, at 1920x1080 and 5120x1440, then
+idle wakeups and PSS with a static share.
+"""
+
+import os
+import signal
+import subprocess as sp
+import sys
+import time
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+from flow_session import BIN, HELPER, line, session
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "crates/wm/bench/src"))
+from bench_session import sample, stats
+
+SIZES = ("1920x1080", "5120x1440")
+CONTENT = {
+    "full": {"WM_BENCH_CONTENT": "photo", "WM_BENCH_DAMAGE": "full"},
+    "window": {"WM_BENCH_CONTENT": "text", "WM_BENCH_DAMAGE": "25%"},
+    "typing": {"WM_BENCH_CONTENT": "text", "WM_BENCH_DAMAGE": "cell"},
+}
+WARMUP = 8
+
+
+def buffers():
+    kinds = ["shm", "sealed"]
+
+    if os.access("/dev/udmabuf", os.R_OK | os.W_OK):
+        kinds.append("dmabuf")
+
+    selected = [arg for arg in sys.argv[2:] if not arg.startswith("--")]
+
+    if selected:
+        kinds = [kind for kind in kinds if kind in selected]
+
+    return kinds
+
+
+def capture_client(s, kind):
+    client = s.process([HELPER, f"capture-{kind}", "-"], stdin=sp.PIPE, stderr=sp.PIPE)
+    line(client.stderr, b"capture ready")
+
+    return client
+
+
+def request(client):
+    client.stdin.write(b"f\n")
+    client.stdin.flush()
+    line(client.stderr, b"capture requested")
+
+
+def copies(size, content, kind, frames):
+    """Main-thread copy microseconds of each delivered frame."""
+    environment = {"WM_BENCH_SIZE": size, **CONTENT[content]}
+
+    with session("--size", size, env=environment, config="") as s:
+        surface = s.process(
+            [BIN / "wm-bench", "surface", "animate"], stdout=sp.PIPE, stderr=sp.DEVNULL
+        )
+        line(surface.stdout, b"enter")
+        client = capture_client(s, kind)
+
+        for _ in range(frames + WARMUP):
+            request(client)
+            line(client.stderr, b"captured ")
+
+        events = s.finish()
+
+    delivered = [row for row in events if row[0] == "capture-frame"][WARMUP:]
+    assert len(delivered) == frames, len(delivered)
+    nanos = [int(row[5].removeprefix("copy-ns=")) for row in delivered]
+
+    return [n / 1000 for n in nanos]
+
+
+def idle(size, kind):
+    """Wakeups per second and PSS while a capture waits on static content."""
+    with session("--size", size, env={"WM_BENCH_SIZE": size}, config="") as s:
+        surface = s.process(
+            [BIN / "wm-bench", "surface", "still"], stdout=sp.PIPE, stderr=sp.DEVNULL
+        )
+        line(surface.stdout, b"enter")
+        client = capture_client(s, kind)
+        request(client)
+        line(client.stderr, b"captured ")
+        request(client)
+        before = sample(s.wm.pid)
+        time.sleep(1)
+        after = sample(s.wm.pid)
+        events = s.finish()
+
+    assert ["capture-idle", "id=1"] in events
+
+    return after["voluntary"] - before["voluntary"], after["pss_kib"]
+
+
+def timeout(*_):
+    raise TimeoutError("capture benchmark stalled")
+
+
+def main():
+    smoke = "--smoke" in sys.argv
+    frames = 2 if smoke else 120
+    signal.signal(signal.SIGALRM, timeout)
+    print("| Output | Content | Buffer | Copy p50 µs | p99 µs | max µs |")
+    print("| --- | --- | --- | ---: | ---: | ---: |")
+
+    for size in SIZES:
+        for content in CONTENT:
+            for kind in buffers():
+                signal.alarm(120)
+                row = stats(copies(size, content, kind, frames))
+                signal.alarm(0)
+                print(
+                    f"| {size} | {content} | {kind} | {row['p50']:.0f} | {row['p99']:.0f} "
+                    f"| {row['max']:.0f} |",
+                    flush=True,
+                )
+
+    print("\n| Output | Static share wakeups/s | wm PSS MiB |\n| --- | ---: | ---: |")
+
+    for size in SIZES:
+        signal.alarm(30)
+        wakeups, pss = idle(size, "shm")
+        signal.alarm(0)
+        print(f"| {size} | {wakeups} | {pss / 1024:.1f} |", flush=True)
+
+
+main()
