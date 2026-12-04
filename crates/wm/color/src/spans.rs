@@ -24,8 +24,10 @@ pub(super) fn convert_spans(
         dst.fill(pixel(src[0]));
         return;
     }
+
     let mut start = 0;
     let mut cached = None;
+
     for (index, block) in src.as_chunks::<BLOCK>().0.iter().enumerate() {
         let first = block[0];
         let flat = first == block[1]
@@ -39,9 +41,11 @@ pub(super) fn convert_spans(
         }
 
         let offset = index * BLOCK;
+
         if start < offset {
             mixed(&src[start..offset], &mut dst[start..offset]);
         }
+
         let value = match cached {
             Some((key, value)) if key == first => value,
             _ => {
@@ -50,9 +54,11 @@ pub(super) fn convert_spans(
                 value
             }
         };
+
         start = offset + BLOCK;
         dst[offset..start].fill(value);
     }
+
     if start < src.len() {
         mixed(&src[start..], &mut dst[start..]);
     }

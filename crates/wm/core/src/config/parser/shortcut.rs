@@ -30,8 +30,10 @@ pub(super) fn combo(word: Word, modifier: u32) -> Result<Combo, Diagnostic> {
 fn combo_error(word: Word, modifier: u32) -> Diagnostic {
     let mut parts = word.text.split('+').peekable();
     let mut seen_modifiers = BTreeSet::new();
+
     while let Some(part) = parts.next() {
         let is_key = parts.peek().is_none();
+
         if is_key {
             return unknown_key(word.part(part));
         }
@@ -47,12 +49,14 @@ fn combo_error(word: Word, modifier: u32) -> Diagnostic {
             return word.part(part).unknown(MODIFIER, &MODIFIER_NAMES);
         }
     }
+
     unreachable!("split always includes a final key")
 }
 
 /// Lowercase modifier name with `mod` resolved, so `Mod+Super` counts as a repeat.
 fn canonical_modifier(part: &str, modifier: u32) -> String {
     let name = part.to_ascii_lowercase();
+
     if name != "mod" {
         return name;
     }
@@ -62,6 +66,7 @@ fn canonical_modifier(part: &str, modifier: u32) -> String {
     } else {
         "super"
     };
+
     resolved.into()
 }
 
@@ -76,5 +81,6 @@ fn unknown_key(key: Word) -> Diagnostic {
 
     let mut diagnostic = key.unknown(KEY, &name_refs);
     diagnostic.expected = KEY_NAME.into();
+
     diagnostic
 }

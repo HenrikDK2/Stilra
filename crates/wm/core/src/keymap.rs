@@ -38,6 +38,7 @@ pub fn lookup(binding_mod: u32, modifiers: u32, key: u32) -> Option<Action> {
     }
 
     let shifted = modifiers == binding_mod | SHIFT;
+
     if !shifted && modifiers != binding_mod {
         return None;
     }

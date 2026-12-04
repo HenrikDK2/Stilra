@@ -28,6 +28,7 @@ impl Effects {
                 app.effects.apply(&mut self);
             }
         }
+
         self
     }
 }
@@ -76,6 +77,7 @@ impl App {
 /// Matches an app id against a pattern with an optional `*` at either end.
 pub(super) fn matches(pattern: &str, id: &str) -> bool {
     let literal = pattern.trim_matches('*');
+
     match (pattern.starts_with('*'), pattern.ends_with('*')) {
         (false, false) => id == literal,
         (true, false) => id.ends_with(literal),
@@ -92,6 +94,7 @@ pub fn command_words(line: &str) -> Result<Vec<String>, &'static str> {
     let mut quoted = false;
     let mut started = false;
     let mut chars = line.chars().peekable();
+
     while let Some(character) = chars.next() {
         match character {
             '"' => quoted = !quoted,
@@ -101,6 +104,7 @@ pub fn command_words(line: &str) -> Result<Vec<String>, &'static str> {
                     words.push(std::mem::take(&mut word));
                     started = false;
                 }
+
                 continue;
             }
             other => word.push(other),
@@ -109,14 +113,18 @@ pub fn command_words(line: &str) -> Result<Vec<String>, &'static str> {
         // A quote alone also starts a word, so `""` yields an empty word.
         started = true;
     }
+
     if quoted {
         return Err("Close the double quote.");
     }
+
     if started {
         words.push(word);
     }
+
     if words.first().is_none_or(String::is_empty) {
         return Err("Enter a command name.");
     }
+
     Ok(words)
 }

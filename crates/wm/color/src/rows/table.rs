@@ -25,11 +25,14 @@ impl Table {
     pub(super) fn get(&self, x: f32) -> f32 {
         let bits = x.max(0.).to_bits();
         let bin = bits >> SHIFT;
+
         if bin < BASE {
             return self.values[0] * (x.max(0.) / f32::from_bits(BASE << SHIFT));
         }
+
         let i = ((bin - BASE) as usize).min(self.values.len() - 2);
         let frac = (bits & ((1 << SHIFT) - 1)) as f32 / (1 << SHIFT) as f32;
+
         self.values[i] + frac * (self.values[i + 1] - self.values[i])
     }
 }

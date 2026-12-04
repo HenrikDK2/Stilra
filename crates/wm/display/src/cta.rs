@@ -152,6 +152,7 @@ pub(super) fn parse(
     block: &[u8; EDID_BLOCK_LEN],
 ) -> Result<(), Error> {
     let timings_start = usize::from(block[DETAILED_TIMINGS_OFFSET]);
+
     if timings_start == 0 {
         return Ok(());
     }
@@ -171,6 +172,7 @@ pub(super) fn parse(
         if le(descriptor, 0) == 0 {
             break;
         }
+
         capabilities.add_detailed_timing(descriptor, SOURCE, index < native_count)?
     }
 
@@ -207,6 +209,7 @@ fn data_block(capabilities: &mut Capabilities, tag: u8, payload: &[u8]) -> Resul
 fn video_data_block(capabilities: &mut Capabilities, descriptors: &[u8]) {
     for &descriptor in descriptors {
         let native = NATIVE_SVDS.contains(&descriptor);
+
         let vic = if native {
             descriptor & NATIVE_SVD_VIC_MASK
         } else {
@@ -214,6 +217,7 @@ fn video_data_block(capabilities: &mut Capabilities, descriptors: &[u8]) {
         };
 
         capabilities.vics.push(SOURCE.field(vic));
+
         if let Some(timing) = timings::vic(vic) {
             capabilities.add_mode(timing, SOURCE, native)
         }

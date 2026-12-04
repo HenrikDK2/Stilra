@@ -64,11 +64,13 @@ pub(super) fn validate(bytes: &[u8]) -> Result<&[u8; EDID_BLOCK_LEN], Error> {
     }
 
     let block_count = usize::from(base[EXTENSION_COUNT]) + 1;
+
     if bytes.len() != block_count * EDID_BLOCK_LEN {
         return Err("EDID block count mismatch");
     }
 
     let blocks = bytes.as_chunks::<EDID_BLOCK_LEN>().0;
+
     if !blocks.iter().all(|block| checksum(block)) {
         return Err("invalid EDID block checksum");
     }
@@ -97,6 +99,7 @@ pub(super) fn parse_base(base: &[u8; EDID_BLOCK_LEN]) -> Result<Capabilities, Er
 
     let first_is_native = base[FEATURE_SUPPORT] & FIRST_TIMING_IS_NATIVE != 0;
     let descriptors = base[DESCRIPTORS].as_chunks::<DESCRIPTOR_LEN>().0;
+
     for (index, descriptor) in descriptors.iter().enumerate() {
         let preferred = index == 0 && first_is_native;
         parse_descriptor(&mut capabilities, descriptor, preferred)?;
@@ -122,9 +125,11 @@ fn manufacturer(base: &[u8; EDID_BLOCK_LEN]) -> Result<String, Error> {
 
     for shift in [10, 5, 0] {
         let letter = ((id >> shift) & 31) as u8;
+
         if !(1..=26).contains(&letter) {
             return Err("invalid manufacturer");
         }
+
         name.push(char::from(b'A' - 1 + letter))
     }
 
@@ -271,6 +276,7 @@ fn detailed_timing(descriptor: &[u8; DESCRIPTOR_LEN]) -> Result<Timing, Error> {
 
     // Interlaced descriptors give per-field values; store per frame.
     let interlaced = descriptor[TIMING_FLAGS] & INTERLACED != 0;
+
     if interlaced {
         height *= 2;
         vblank = vblank * 2 + 1

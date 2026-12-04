@@ -12,6 +12,7 @@ pub(super) fn setting(key: Word, value: Word, config: &mut Config, errors: &mut 
             Ok(nits) if REFERENCE_WHITE_NITS.contains(&nits) => config.reference_white = Some(nits),
             _ => errors.push(value.error("Enter reference white in nits.", "80 to 1000")),
         }
+
         return;
     }
 

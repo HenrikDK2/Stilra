@@ -13,23 +13,28 @@ impl Desktop {
     /// Switches a workspace between floating and tiling every window.
     pub fn set_workspace_mode(&mut self, workspace: usize, floating: bool) {
         let space = &mut self.spaces[workspace];
+
         if space.floating_mode == floating {
             return;
         }
 
         space.floating_mode = floating;
+
         for (i, window) in space.windows.iter_mut().enumerate() {
             if window.floating == floating {
                 continue;
             }
+
             if floating {
                 window.slot = i;
                 window.rect = window.saved.unwrap_or(window.rect);
             } else {
                 window.saved = Some(window.rect);
             }
+
             window.floating = floating;
         }
+
         self.retile(workspace);
     }
 
@@ -60,6 +65,7 @@ impl Desktop {
 
         let mut window = space.windows.remove(i);
         window.floating = floating;
+
         if floating {
             window.slot = i;
             window.rect = window.saved.unwrap_or(initial);
@@ -68,8 +74,10 @@ impl Desktop {
             window.saved = Some(window.rect);
             space.index = window.slot.min(space.tiled());
         }
+
         space.windows.insert(space.index, window);
         self.retile(self.active);
+
         true
     }
 

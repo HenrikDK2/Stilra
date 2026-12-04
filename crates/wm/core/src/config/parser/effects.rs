@@ -7,6 +7,7 @@ impl Block<'_> {
     /// Reads opacity, frost, and blur from a window or app block.
     pub(super) fn effects(&self, errors: &mut Vec<Diagnostic>) -> Overrides {
         let mut effects = Overrides::default();
+
         if !matches!(self.kind, BlockKind::Window | BlockKind::App) {
             return effects;
         }
@@ -22,6 +23,7 @@ impl Block<'_> {
                 _ => {}
             }
         }
+
         effects
     }
 }
@@ -36,5 +38,6 @@ fn percentage(value: Word, errors: &mut Vec<Diagnostic>) -> Option<u8> {
     if percent.is_none() {
         errors.push(value.error("Enter a percentage.", "0% through 100%"));
     }
+
     percent
 }

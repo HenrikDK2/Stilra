@@ -17,6 +17,7 @@ impl Block<'_> {
 
         let widths = column_widths(weights, errors);
         let count = weights.text.split_whitespace().count();
+
         let order: Vec<usize> = match self.fields.get("fill") {
             Some(fill) => fill
                 .text
@@ -25,6 +26,7 @@ impl Block<'_> {
                 .collect(),
             None => (0..count).collect(),
         };
+
         let extra = self
             .fields
             .get("extra")
@@ -56,6 +58,7 @@ impl Block<'_> {
             let Some(value) = self.fields.get(name) else {
                 continue;
             };
+
             for item in value.text.split(',') {
                 let word = value.part(item.trim());
                 let valid = SIDE_COLUMNS.contains(&word.text)
@@ -73,27 +76,33 @@ impl Block<'_> {
 /// Parses positive column weights; an optional `%` suffix is ignored.
 fn column_widths(weights: Word, errors: &mut Vec<Diagnostic>) -> Vec<f64> {
     let mut widths = Vec::new();
+
     for weight in weights.text.split_whitespace() {
         match weight.strip_suffix('%').unwrap_or(weight).parse::<f64>() {
             Ok(width) if width > 0.0 && width.is_finite() => widths.push(width),
             _ => errors.push(weights.part(weight).width_error()),
         }
     }
+
     widths
 }
 
 /// Converts a column name to its index in a layout with `count` columns.
 fn resolve_column(word: Word, count: usize, errors: &mut Vec<Diagnostic>) -> Option<usize> {
     let found = column_index(word.text, count);
+
     if found.is_none() {
         let names = column_names(count);
         let name_refs: Vec<&str> = names.iter().map(String::as_str).collect();
         let mut diagnostic = word.unknown(COLUMN, &name_refs);
+
         if word.text == "middle" {
             diagnostic.message = MIDDLE.into();
         }
+
         errors.push(diagnostic);
     }
+
     found
 }
 

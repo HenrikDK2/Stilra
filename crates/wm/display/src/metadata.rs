@@ -49,6 +49,7 @@ impl Capabilities {
         self.validate_overrides(values)?;
 
         let source = Source::Override;
+
         if let Some(nits) = values.peak_nits {
             self.hdr.peak_nits = Some(source.field(nits))
         }
@@ -74,6 +75,7 @@ impl Capabilities {
             values.min_nits,
             values.reference_white_nits,
         ];
+
         for nits in luminances.into_iter().flatten() {
             if !nits.is_finite() || nits < 0. {
                 return Err("invalid luminance override");
@@ -165,6 +167,7 @@ pub fn hdr_output_metadata(
     let mut writer = WordWriter {
         words: blob[INFOFRAME_WORDS].as_chunks_mut::<2>().0.iter_mut(),
     };
+
     for [x, y] in primaries {
         writer.put(x, CHROMATICITY_SCALE, 1.)?;
         writer.put(y, CHROMATICITY_SCALE, 1.)?

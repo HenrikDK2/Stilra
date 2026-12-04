@@ -41,10 +41,12 @@ pub fn pq_encode(nits: f32) -> f32 {
     if nits <= 0. {
         return 0.;
     }
+
     let normalized = (nits.min(PQ_PEAK) / PQ_PEAK).powf(PQ_M1);
 
     // Center the rational function at unity to retain precision near white.
     let ratio_minus_one = ((PQ_C1 - 1.) + (PQ_C2 - PQ_C3) * normalized) / (1. + PQ_C3 * normalized);
+
     (PQ_M2 * ratio_minus_one.ln_1p()).exp()
 }
 
@@ -87,6 +89,7 @@ impl Curve {
         let beta = (3. * (luminance.min / luminance.max).powf(1. / gamma))
             .sqrt()
             .min(HLG_MAX_BETA);
+
         Self {
             kind: description.transfer,
             white: luminance.reference_white,
@@ -112,6 +115,7 @@ impl Curve {
             Transfer::Pq => pq_decode(signal),
             Transfer::Hlg => {
                 let lifted = (1. - self.beta) * signal + self.beta;
+
                 if lifted <= 0.5 {
                     lifted * lifted / 3.
                 } else {
@@ -126,11 +130,15 @@ impl Curve {
         if self.kind != Transfer::Hlg {
             return rgb;
         }
+
         let luminance = dot(self.luminance_weights, rgb);
+
         if luminance <= 0. {
             return [0.; 3];
         }
+
         let gain = self.peak * luminance.powf(self.gamma - 1.);
+
         rgb.map(|component| component * gain)
     }
 
@@ -139,17 +147,22 @@ impl Curve {
         if self.kind != Transfer::Hlg {
             return rgb;
         }
+
         let luminance = dot(self.luminance_weights, rgb);
+
         if luminance <= 0. {
             return [0.; 3];
         }
+
         let gain = (luminance / self.peak).powf(1. / self.gamma) / luminance;
+
         rgb.map(|component| component * gain)
     }
 
     /// Light from `encode_input` to a signal clamped to 0..=1.
     pub(crate) fn encode(&self, light: f32) -> f32 {
         let relative = light.max(0.) / self.white;
+
         match self.kind {
             Transfer::Linear => relative,
             Transfer::Gamma22 => relative.powf(1. / GAMMA22),

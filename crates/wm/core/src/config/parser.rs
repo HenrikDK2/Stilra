@@ -50,12 +50,14 @@ struct Parser<'a> {
 
 pub(super) fn parse(source: &str, modifier: u32) -> Result<Config, Vec<Diagnostic>> {
     let mut parser = Parser::new(modifier);
+
     for (index, source) in source.lines().enumerate() {
         parser.line(Line {
             number: index + 1,
             source,
         });
     }
+
     parser.finish()
 }
 
@@ -77,17 +79,20 @@ impl<'a> Parser<'a> {
         let start = panel::comment_start(source, open_kind);
         let end = start + uncomment(&source[start..]).len();
         let text = source[..end].trim();
+
         if text.is_empty() {
             return;
         }
 
         let word = Word { line, text };
+
         if text == "}" {
             self.close_block(word);
             return;
         }
 
         let first = first_word(text);
+
         if let Some(header) = block_header(text) {
             self.open_block(word, first, header);
         } else {
@@ -127,13 +132,16 @@ impl<'a> Parser<'a> {
 
         let label = self.check_header(word, first, header);
         self.check_unique(first, label);
+
         if kind == BlockKind::App && label.text.trim_matches('*').contains('*') {
             self.errors.push(label.problem(WILDCARD));
         }
+
         self.config.panel |= kind == BlockKind::Panel;
 
         let block = Block::new(kind, label);
         let closed_on_same_line = word.text.ends_with('}');
+
         if closed_on_same_line && self.parent.is_some() {
             self.block = self.parent.take();
         } else if closed_on_same_line {
@@ -149,6 +157,7 @@ impl<'a> Parser<'a> {
         let kind = parts.next();
         let name = parts.next();
         let label = word.part(name.unwrap_or(first));
+
         match (kind.map(BlockKind::from_name), name, parts.next()) {
             (Some(kind), _, None) if kind.is_known() && kind.takes_name() == name.is_some() => {}
             (Some(kind), _, _) if kind.is_known() => self.errors.push(word.problem(HEADER)),
@@ -156,6 +165,7 @@ impl<'a> Parser<'a> {
                 .errors
                 .push(word.part(first).unknown(BLOCK, BLOCK_NAMES)),
         }
+
         label
     }
 
@@ -165,6 +175,7 @@ impl<'a> Parser<'a> {
             kind_word: first,
             label: label.text,
         };
+
         if !self.seen_blocks.insert(identity) {
             self.errors.push(label.duplicate_block());
         }
@@ -184,6 +195,7 @@ impl<'a> Parser<'a> {
 
         let key = word.part(text[..equals].trim());
         let value = word.part(text[equals + 1..].trim());
+
         if value.text.is_empty() {
             self.errors.push(key.problem(MISSING_VALUE));
             return;
@@ -203,6 +215,7 @@ impl<'a> Parser<'a> {
 
     fn top_level_setting(&mut self, key: Word<'a>, value: Word<'a>) {
         let is_command = matches!(key.text, "terminal" | "launcher");
+
         if is_command && let Err(message) = command_words(value.text) {
             self.errors.push(value.error(message, COMMAND_EXPECTED));
             return;
@@ -224,6 +237,7 @@ impl<'a> Parser<'a> {
 
         let mut errors = self.errors;
         errors.sort_by_key(|diagnostic| (diagnostic.line, diagnostic.column));
+
         if errors.is_empty() {
             Ok(self.config)
         } else {
@@ -236,6 +250,7 @@ impl<'a> Parser<'a> {
 fn uncomment(line: &str) -> &str {
     let mut quoted = false;
     let mut chars = line.char_indices().peekable();
+
     while let Some((index, character)) = chars.next() {
         match character {
             '"' => quoted = !quoted,
@@ -246,6 +261,7 @@ fn uncomment(line: &str) -> &str {
             _ => {}
         }
     }
+
     line
 }
 
@@ -261,6 +277,7 @@ fn block_header(text: &str) -> Option<&str> {
     if text.contains('=') {
         return None;
     }
+
     text.strip_suffix('}')
         .unwrap_or(text)
         .trim_end()

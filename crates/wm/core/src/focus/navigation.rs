@@ -29,6 +29,7 @@ impl Desktop {
     /// nudges it instead; floating windows never swap with others.
     pub fn navigate(&mut self, direction: Direction, swap: bool) {
         let space = &mut self.spaces[self.active];
+
         if space.windows.get(space.index).is_some_and(|w| w.fullscreen) {
             return;
         }
@@ -37,6 +38,7 @@ impl Desktop {
             if !swap {
                 space.index = 0;
             }
+
             return;
         };
 
@@ -66,6 +68,7 @@ impl Desktop {
         }
 
         let id = space.windows[target].id;
+
         self.focus(id)
     }
 }
@@ -73,12 +76,14 @@ impl Desktop {
 /// Moves a floating window one nudge step toward `direction`.
 fn nudge(rect: Rect, direction: Direction, area: Rect) -> Rect {
     let mut nudged = rect;
+
     match direction {
         Direction::Left => nudged.x -= area.w / NUDGE_FRACTION,
         Direction::Right => nudged.x += area.w / NUDGE_FRACTION,
         Direction::Up => nudged.y -= area.h / NUDGE_FRACTION,
         Direction::Down => nudged.y += area.h / NUDGE_FRACTION,
     }
+
     nudged
 }
 
@@ -98,6 +103,7 @@ fn candidate(
     let rect = other.rect;
     let aligned_x = rect.x < origin.x + origin.w && origin.x < rect.x + rect.w;
     let aligned_y = rect.y < origin.y + origin.h && origin.y < rect.y + rect.h;
+
     let (gap, overlap) = match direction {
         Direction::Left => (origin.x - (rect.x + rect.w), aligned_y),
         Direction::Right => (rect.x - (origin.x + origin.w), aligned_y),
@@ -108,6 +114,7 @@ fn candidate(
     // Doubled center offsets stay integral.
     let dx = 2 * i64::from(rect.x - origin.x) + i64::from(rect.w - origin.w);
     let dy = 2 * i64::from(rect.y - origin.y) + i64::from(rect.h - origin.h);
+
     let ahead = match direction {
         Direction::Left => dx < 0,
         Direction::Right => dx > 0,
@@ -117,6 +124,7 @@ fn candidate(
 
     let floating = other.floating || focused.floating;
     let reachable = gap >= 0 || floating && ahead;
+
     if !reachable || swap && floating {
         return None;
     }

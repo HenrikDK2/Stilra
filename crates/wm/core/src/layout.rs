@@ -50,6 +50,7 @@ impl Spacing {
 fn spacing(length: i32, parts: i32, gaps: GapSizes) -> Spacing {
     let spare = length.saturating_sub(parts.saturating_mul(MIN_TILE)).max(0);
     let edge = gaps.outer.min(spare / 2);
+
     let between = if parts > 1 {
         gaps.inner.min((spare - edge * 2) / (parts - 1))
     } else {
@@ -147,6 +148,7 @@ impl Layout {
             inner: self.gaps.inner.unwrap_or(0),
             outer: self.gaps.outer.unwrap_or(0),
         };
+
         if gaps.inner == 0 && gaps.outer == 0 {
             self.tiles::<false>(w, h, count, gaps, &mut place)
         } else {
@@ -197,6 +199,7 @@ impl Layout {
 
         let mut remaining = 0;
         let mut max_rows = 1;
+
         if GAPPED {
             for (_, rows) in self.visible_columns(count) {
                 remaining += 1;
@@ -209,11 +212,13 @@ impl Layout {
         } else {
             Spacing::flush(w)
         };
+
         let vertical = if GAPPED {
             spacing(h, max_rows as i32, gaps)
         } else {
             Spacing::flush(h)
         };
+
         let minimum = if GAPPED {
             MIN_TILE.min(horizontal.usable / remaining)
         } else {
@@ -223,9 +228,11 @@ impl Layout {
         let mut offset = horizontal.edge;
         let mut prefix = 0.0;
         let mut left = 0;
+
         for (column, rows) in self.visible_columns(count) {
             prefix += column.weight / max_weight;
             let mut right = (f64::from(horizontal.usable) * (prefix / total)) as i32;
+
             if GAPPED {
                 remaining -= 1;
                 right = right.clamp(left + minimum, horizontal.usable - minimum * remaining);
@@ -235,9 +242,11 @@ impl Layout {
                 x: left + offset,
                 width: right - left,
             };
+
             self.place_rows::<GAPPED>(column, rows, span, &vertical, place);
 
             left = right;
+
             if GAPPED && remaining > 0 {
                 offset += horizontal.between;
             }
@@ -265,6 +274,7 @@ impl Layout {
         };
 
         let mut top = 0;
+
         for (row, slot) in slots.enumerate() {
             let bottom = (i64::from(height) * (row + 1) as i64 / row_count as i64) as i32;
             let y = top + vertical.edge + row as i32 * vertical.between;

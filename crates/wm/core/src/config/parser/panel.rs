@@ -40,11 +40,13 @@ pub(super) fn comment_start(source: &str, block: Option<BlockKind>) -> usize {
 
     let is_theme = block == Some(BlockKind::Theme);
     let is_wallpaper_color = block == Some(BlockKind::Wallpaper) && key.trim() == "color";
+
     if key.contains('#') || !(is_theme || is_wallpaper_color) {
         return 0;
     }
 
     let value = raw.trim_start();
+
     source.len() - value.len() + usize::from(value.starts_with('#'))
 }
 
@@ -61,6 +63,7 @@ pub(super) fn setting(
     } else {
         THEME
     };
+
     if !known.contains(&key.text) {
         eprintln!("Unknown {} setting '{}'.", kind.name(), key.text);
     } else if kind == BlockKind::Theme && !is_theme_color(value.text) {

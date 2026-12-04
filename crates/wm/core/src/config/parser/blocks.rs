@@ -157,6 +157,7 @@ impl<'a> Block<'a> {
         errors: &mut Vec<Diagnostic>,
     ) {
         self.entries += 1;
+
         match self.kind {
             BlockKind::Gaps => self.gaps_entry(key, value, errors),
             BlockKind::Output => super::output(key, value, config, errors),

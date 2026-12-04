@@ -25,6 +25,7 @@ fn cpu_ms(ticks_per_sec: f64) -> f64 {
         .take(2)
         .map(|field| field.parse::<u64>().unwrap())
         .sum();
+
     ticks as f64 * 1000. / ticks_per_sec
 }
 
@@ -48,17 +49,20 @@ fn measure(case: &PoolCase<'_>, frame: &[u32], out: &mut [u32], ticks_per_sec: f
             }
         });
     };
+
     for _ in 0..WARMUP_RUNS {
         run();
     }
 
     let mut times = [0.; TIMED_RUNS];
     let cpu = cpu_ms(ticks_per_sec);
+
     for ms in &mut times {
         let start = Instant::now();
         run();
         *ms = start.elapsed().as_secs_f64() * 1000.;
     }
+
     let used = (cpu_ms(ticks_per_sec) - cpu) / times.len() as f64;
     times.sort_by(f64::total_cmp);
     println!(
@@ -85,6 +89,7 @@ fn pool_cost() {
         ("dense SDR", &|s, d| sdr.xrgb2101010(s, d)),
         ("dense HDR", &|s, d| hdr.xrgb2101010(s, d, Input::Xrgb)),
     ];
+
     for (name, kernel) in kernels {
         for height in [2, 4, 8, 16, FRAME_HEIGHT] {
             for threads in [1, 2, 4, 8] {
@@ -92,12 +97,14 @@ fn pool_cost() {
                 if height != FRAME_HEIGHT && (name == "dense HDR" || threads > 2) {
                     continue;
                 }
+
                 let case = PoolCase {
                     name,
                     kernel,
                     height,
                     threads,
                 };
+
                 measure(&case, &frame, &mut out, ticks_per_sec);
             }
         }

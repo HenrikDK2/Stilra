@@ -37,14 +37,18 @@ pub(super) fn column_index(name: &str, count: usize) -> Option<usize> {
 /// Lists every name `column_index` accepts for `count` columns, for suggestions.
 pub(super) fn column_names(count: usize) -> Vec<String> {
     let mut names = Vec::new();
+
     if (2..=3).contains(&count) {
         names.extend(["left".into(), "right".into()]);
     }
+
     if count == 3 {
         names.push("middle".into())
     }
+
     for index in 1..=count {
         names.extend([index.to_string(), format!("{index}{}", suffix(index))]);
     }
+
     names
 }

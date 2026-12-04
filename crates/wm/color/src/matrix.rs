@@ -61,6 +61,7 @@ fn inverse(matrix: Matrix) -> Matrix {
         determinant.is_finite() && determinant.abs() > MIN_DETERMINANT,
         "singular primaries"
     );
+
     transpose(cofactors).map(|row| row.map(|value| value / determinant))
 }
 
@@ -78,6 +79,7 @@ pub(crate) fn basis(primaries: Primaries) -> (Matrix, Rgb) {
         Primaries::Bt2020 => [[0.708, 0.292], [0.170, 0.797], [0.131, 0.046], D65],
         Primaries::Custom(chromaticities) => chromaticities,
     };
+
     let unscaled = transpose([red, green, blue].map(xyz));
     let white = xyz(white_point);
 
@@ -85,6 +87,7 @@ pub(crate) fn basis(primaries: Primaries) -> (Matrix, Rgb) {
     let column_scale = apply(inverse(unscaled), white);
     let rgb_to_xyz =
         unscaled.map(|row| std::array::from_fn(|column| row[column] * column_scale[column]));
+
     (rgb_to_xyz, white)
 }
 
@@ -93,6 +96,7 @@ pub(crate) fn conversion(source: Primaries, destination: Primaries) -> Matrix {
     if source == destination {
         return ID;
     }
+
     let (mut source_to_xyz, source_white) = basis(source);
     let (destination_to_xyz, destination_white) = basis(destination);
 
@@ -132,16 +136,19 @@ pub fn ycbcr_to_rgb(
     bit_depth: u8,
 ) -> ([[f32; 3]; 3], [f32; 3]) {
     assert!((8..=16).contains(&bit_depth));
+
     let (kr, kb) = match coefficients {
         YCbCrCoefficients::Bt601 => (0.299, 0.114),
         YCbCrCoefficients::Bt709 => (0.2126, 0.0722),
         YCbCrCoefficients::Bt2020 => (0.2627, 0.0593),
     };
+
     let kg = 1. - kr - kb;
 
     // H.273 defines limited ranges on 8-bit codes, scaled by 2^(bit_depth - 8).
     let max = ((1u32 << bit_depth) - 1) as f32;
     let step = (1u32 << (bit_depth - 8)) as f32;
+
     let (y_offset, y_scale, c_scale) = match range {
         YCbCrRange::Full => (0., 1., 1.),
         YCbCrRange::Limited => (
@@ -150,6 +157,7 @@ pub fn ycbcr_to_rgb(
             max / (LIMITED_CHROMA_SPAN_8 * step),
         ),
     };
+
     let c_offset = CHROMA_ZERO_8 * step / max;
 
     let cb = 2. * (1. - kb) * c_scale;

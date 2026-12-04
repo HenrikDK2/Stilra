@@ -49,6 +49,7 @@ pub(super) fn parse(
     block: &[u8; EDID_BLOCK_LEN],
 ) -> Result<(), Error> {
     let section_end = SECTION_DATA_START + usize::from(block[SECTION_LENGTH]);
+
     if section_end >= CHECKSUM_OFFSET {
         return Err("invalid DisplayID section length");
     }
@@ -59,6 +60,7 @@ pub(super) fn parse(
     }
 
     let mut data = &block[SECTION_DATA_START..section_end];
+
     while !data.is_empty() {
         if data.iter().all(|byte| *byte == 0) {
             break;
@@ -182,9 +184,11 @@ fn display_parameters_v2(
         peak_nits: half_float(le(payload, PARAMETERS_V2_PEAK_LUMINANCE)),
         min_nits: half_float(le(payload, PARAMETERS_V2_MIN_LUMINANCE)),
     };
+
     capabilities.displayid_luminance = Some(SOURCE.field(luminance));
 
     let depth_code = usize::from(payload[PARAMETERS_V2_COLOR_DEPTH] & 7);
+
     if let Some(&depth) = BITS_PER_COLOR.get(depth_code).filter(|depth| **depth != 0) {
         capabilities.max_bpc = Some(SOURCE.field(depth))
     }
@@ -243,6 +247,7 @@ fn color_characteristics(
     let white_count = usize::from(counts & 15);
 
     let required = 1 + usize::from(primary_count == 0) + 3 * (primary_count + white_count);
+
     if payload.len() < required {
         return Err("short DisplayID chromaticity list");
     }
@@ -277,6 +282,7 @@ fn timings(
         0
     };
     let descriptor_len = TIMING_DESCRIPTOR_LEN + extra_bytes;
+
     if !payload.len().is_multiple_of(descriptor_len) {
         return Err("short DisplayID timing");
     }
@@ -368,6 +374,7 @@ fn adaptive_sync(
     revision: u8,
 ) -> Result<(), Error> {
     let descriptor_len = ADAPTIVE_SYNC_DESCRIPTOR_LEN + extra_descriptor_bytes(revision);
+
     if !payload.len().is_multiple_of(descriptor_len) {
         return Err("short adaptive sync descriptor");
     }

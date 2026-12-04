@@ -32,11 +32,13 @@ impl Limits {
     /// Clamps an outer length (client plus borders) to the client limits.
     fn axis(value: i32, min: i32, max: i32) -> i32 {
         let min = min.clamp(1, MAX_CLIENT_SIZE).saturating_add(BORDERS);
+
         let max = if max == 0 {
             MAX_CLIENT_SIZE + BORDERS
         } else {
             max.clamp(1, MAX_CLIENT_SIZE) + BORDERS
         };
+
         value.clamp(min, max.max(min))
     }
 
@@ -44,6 +46,7 @@ impl Limits {
     pub fn centered(self, center: (i32, i32), image: (i32, i32)) -> Rect {
         let w = Self::axis(image.0 + BORDERS, self.min.0, self.max.0);
         let h = Self::axis(image.1 + BORDERS, self.min.1, self.max.1);
+
         Rect::new(center.0 - w / 2, center.1 - h / 2, w, h)
     }
 }
@@ -84,6 +87,7 @@ impl Grab {
     pub fn motion(self, point: (i32, i32), resize: bool, limits: Limits) -> Rect {
         let dx = point.0.saturating_sub(self.origin.0);
         let dy = point.1.saturating_sub(self.origin.1);
+
         if resize {
             return self.resized(dx, dy, limits);
         }
@@ -91,6 +95,7 @@ impl Grab {
         let mut moved = self.rect;
         moved.x = moved.x.saturating_add(dx);
         moved.y = moved.y.saturating_add(dy);
+
         moved
     }
 
@@ -111,9 +116,11 @@ impl Grab {
         if self.left {
             resized.x += self.rect.w - resized.w;
         }
+
         if self.top {
             resized.y += self.rect.h - resized.h;
         }
+
         resized
     }
 }
@@ -132,6 +139,7 @@ fn dragged_length(length: i32, delta: i32, from_start: bool) -> i32 {
 pub(crate) fn bounded(mut rect: Rect, area: Rect) -> Rect {
     rect.x = area.x + keep_visible(rect.x - area.x, rect.w, area.w);
     rect.y = area.y + keep_visible(rect.y - area.y, rect.h, area.h);
+
     rect
 }
 

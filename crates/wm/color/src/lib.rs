@@ -87,10 +87,12 @@ impl Transform {
     /// into the destination's displayable range.
     fn map_light_with(&self, mut rgb: Rgb, mapped: Option<f32>) -> Rgb {
         let mut luminance = dot(self.dst.luminance_weights, rgb);
+
         if let Some(mapped) = mapped {
             if luminance <= 0. {
                 return [mapped; 3];
             }
+
             rgb = rgb.map(|component| component * mapped / luminance);
             luminance = mapped;
         }
@@ -99,6 +101,7 @@ impl Transform {
             Transfer::Pq | Transfer::Hlg => self.dst.peak,
             _ => self.dst.peak.min(self.dst.white),
         };
+
         if rgb.iter().all(|component| (0. ..=peak).contains(component)) {
             return rgb;
         }
@@ -106,6 +109,7 @@ impl Transform {
         // Shorten the chroma vector toward equal-luminance neutral.
         let neutral = luminance.clamp(0., peak);
         let mut scale = 1f32;
+
         for component in rgb {
             if component < 0. {
                 scale = scale.min(neutral / (luminance - component))
@@ -113,6 +117,7 @@ impl Transform {
                 scale = scale.min((peak - neutral) / (component - luminance))
             }
         }
+
         rgb.map(|component| (neutral + scale * (component - luminance)).clamp(0., peak))
     }
 
@@ -121,8 +126,10 @@ impl Transform {
         if self.identity {
             return rgb;
         }
+
         let decoded = rgb.map(|signal| self.src.decode(signal.clamp(0., 1.)));
         let light = self.src.display_light(decoded);
+
         self.dst
             .encode_input(self.map_light(apply(self.matrix, light)))
             .map(|light| self.dst.encode(light))

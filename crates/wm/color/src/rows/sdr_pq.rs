@@ -45,6 +45,7 @@ impl Transform {
         let contributions = std::array::from_fn(|channel| {
             decode.map(|light| self.matrix.map(|row| row[channel] * light))
         });
+
         Some(SdrPqRows {
             contributions,
             decode,
@@ -89,6 +90,7 @@ impl SdrPqRows {
                 let done = self.kernel.map_or(0, |kernel| {
                     kernel(src, dst, &self.decode, &self.matrix, &self.codes)
                 });
+
                 for (&pixel, out) in src[done..].iter().zip(&mut dst[done..]) {
                     *out = self.packed(pixel);
                 }
@@ -104,6 +106,7 @@ impl SdrPqRows {
                 + self.contributions[1][green][channel]
                 + self.contributions[2][blue][channel]
         });
+
         pack(light.map(|value| {
             let bin = (value.to_bits() >> CODE_SHIFT).saturating_sub(CODE_BASE);
             self.codes[bin as usize] as u32

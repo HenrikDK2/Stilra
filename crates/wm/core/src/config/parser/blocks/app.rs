@@ -53,9 +53,11 @@ impl Block<'_> {
             pattern: self.label.text.into(),
             ..Default::default()
         };
+
         for (key, value) in self.fields {
             apply_app_setting(&mut app, key, value, errors);
         }
+
         config.apps.push(app);
     }
 }

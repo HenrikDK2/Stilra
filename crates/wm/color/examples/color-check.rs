@@ -23,8 +23,10 @@ fn check(ok: bool, name: &str, value: impl std::fmt::Display) -> bool {
 /// Median frame time in milliseconds over `TIMING_RUNS` row-by-row conversions.
 fn timed(frame: &[u32], out: &mut [u32], convert: impl Fn(&[u32], &mut [u32])) -> f64 {
     let mut times = [0.; TIMING_RUNS];
+
     for ms in &mut times {
         let start = Instant::now();
+
         for (src, dst) in frame
             .as_chunks::<FRAME_WIDTH>()
             .0
@@ -33,10 +35,13 @@ fn timed(frame: &[u32], out: &mut [u32], convert: impl Fn(&[u32], &mut [u32])) -
         {
             convert(black_box(src), dst)
         }
+
         black_box(&*out);
         *ms = start.elapsed().as_secs_f64() * 1000.;
     }
+
     times.sort_by(f64::total_cmp);
+
     (times[TIMING_RUNS / 2 - 1] + times[TIMING_RUNS / 2]) / 2.
 }
 
@@ -59,10 +64,12 @@ impl Spaces {
                 ..sdr.luminance
             },
         };
+
         let linear = ColorDescription {
             transfer: Transfer::Linear,
             ..sdr
         };
+
         Self { sdr, pq, linear }
     }
 }
@@ -70,6 +77,7 @@ impl Spaces {
 fn check_sdr_white(sdr_to_pq: &Transform) -> bool {
     let white = sdr_to_pq.pixel([1.; 3]);
     let code = (white[0] * 1023.).round();
+
     check(
         white.iter().all(|v| (v - 0.5807).abs() < 0.0001) && code == 594.,
         "203-nit white",
@@ -79,6 +87,7 @@ fn check_sdr_white(sdr_to_pq: &Transform) -> bool {
 
 fn check_pq_round_trip() -> bool {
     let mut ok = true;
+
     for (nits, signal) in [(0., 0.), (100., 0.5080784), (10000., 1.)] {
         let encoded = pq_encode(nits);
         let decoded = pq_decode(signal);
@@ -88,6 +97,7 @@ fn check_pq_round_trip() -> bool {
             format_args!("{nits} → {encoded:.7}, {signal:.7} → {decoded:.5}"),
         );
     }
+
     ok
 }
 
@@ -96,6 +106,7 @@ fn check_gamut_conversion(spaces: &Spaces) -> bool {
         primaries: Primaries::Bt2020,
         ..spaces.linear
     };
+
     let forward = transform(spaces.linear, wide);
     let inverse = transform(wide, spaces.linear);
 
@@ -109,13 +120,17 @@ fn check_gamut_conversion(spaces: &Spaces) -> bool {
     );
 
     let mut max_error = 0f32;
+
     for color in [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.], [0.2, 0.45, 0.8]] {
         let round_trip = inverse.pixel(forward.pixel(color));
+
         for (actual, expected) in round_trip.into_iter().zip(color) {
             max_error = max_error.max((actual - expected).abs());
         }
     }
+
     ok &= check(max_error < 1e-5, "709 ↔ 2020 max linear error", max_error);
+
     ok
 }
 
@@ -124,9 +139,11 @@ fn check_dark_codes(spaces: &Spaces) -> bool {
         transfer: Transfer::Srgb,
         ..spaces.sdr
     };
+
     let dark = [16. / 255.; 3];
     let gamma = transform(spaces.sdr, spaces.linear).pixel(dark)[0];
     let srgb = transform(piecewise, spaces.linear).pixel(dark)[0];
+
     check(
         (gamma - 0.002263).abs() < 1e-5 && (srgb - 0.005182).abs() < 1e-5,
         "code 16 gamma / sRGB",
@@ -142,11 +159,13 @@ fn check_tone_mapping(spaces: &Spaces) -> bool {
         },
         ..spaces.pq
     };
+
     let tone = transform(hdr, spaces.pq);
     let knee = 1.5 * pq_encode(1000.) - 0.5 * pq_encode(4000.);
     let slopes = [-0.001, 0.001]
         .map(|step| (tone.pixel([knee + step; 3])[0] - tone.pixel([knee; 3])[0]) / step);
     let peak = pq_decode(tone.pixel([pq_encode(4000.); 3])[0]);
+
     check(
         (peak - 1000.).abs() < 0.1 && slopes.iter().all(|slope| (slope - 1.).abs() < 0.02),
         "4000 → 1000 nits; knee slopes",
@@ -157,6 +176,7 @@ fn check_tone_mapping(spaces: &Spaces) -> bool {
 /// Gray ramp plus an RGB grid with step 5.
 fn patch_grid() -> Vec<u32> {
     let mut patches: Vec<u32> = (0..256).map(|i| i * 0x010101).collect();
+
     for red in (0..256).step_by(5) {
         for green in (0..256).step_by(5) {
             for blue in (0..256).step_by(5) {
@@ -164,6 +184,7 @@ fn patch_grid() -> Vec<u32> {
             }
         }
     }
+
     patches
 }
 
@@ -188,13 +209,16 @@ fn check_row_paths(spaces: &Spaces, sdr_to_pq: &Transform) -> bool {
         },
         ..spaces.pq
     };
+
     let back = transform(pq_with_cll, spaces.sdr);
 
     let mut errors = [0u32; 4];
+
     for (i, patch) in patches.iter().enumerate() {
         let rgb = [16, 8, 0].map(|shift| ((patch >> shift) & 255) as f32 / 255.);
         let reference = sdr_to_pq.pixel(rgb);
         let result = back.pixel(reference);
+
         for channel in 0..3 {
             let shift = 20 - channel * 10;
             let code = (reference[channel] * 1023.).round() as u32;
@@ -205,6 +229,7 @@ fn check_row_paths(spaces: &Spaces, sdr_to_pq: &Transform) -> bool {
                 ((result[channel] * 255.).round() as u32)
                     .abs_diff((rgb[channel] * 255.).round() as u32),
             ];
+
             for (max_error, error) in errors.iter_mut().zip(channel_errors) {
                 *max_error = (*max_error).max(error);
             }
@@ -218,6 +243,7 @@ fn check_row_paths(spaces: &Spaces, sdr_to_pq: &Transform) -> bool {
         "SDR → float PQ → SDR8",
     ];
     let mut ok = true;
+
     for (label, error) in labels.into_iter().zip(errors) {
         ok &= check(
             error <= 1,
@@ -225,6 +251,7 @@ fn check_row_paths(spaces: &Spaces, sdr_to_pq: &Transform) -> bool {
             format_args!("max error {error} code(s), {} patches", patches.len()),
         );
     }
+
     ok
 }
 
@@ -237,6 +264,7 @@ fn check_linear_blend(spaces: &Spaces) -> bool {
         Input::ArgbOver([0.; 3]),
     );
     let expected = ((128f32 / 255.).powf(1. / 2.2) * 65535.).round() as u16;
+
     check(
         out[0] == [0; 3]
             && out[1].iter().all(|v| v.abs_diff(expected) <= 1)
@@ -265,6 +293,7 @@ fn print_frame_times(sdr_to_pq: &Transform) {
             }),
         ),
     ];
+
     for (label, ms) in timings {
         println!("{label} {FRAME_WIDTH}x{FRAME_HEIGHT} median of {TIMING_RUNS}: {ms:.3} ms");
     }

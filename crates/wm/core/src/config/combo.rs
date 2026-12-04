@@ -39,6 +39,7 @@ impl Combo {
     /// Returns `None` for unknown or repeated modifiers and unknown keys.
     pub(super) fn parse(text: &str, binding_mod: u32) -> Option<Self> {
         let lowercase;
+
         let lower = if text.bytes().any(|byte| byte.is_ascii_uppercase()) {
             lowercase = text.to_ascii_lowercase();
             &lowercase
@@ -50,15 +51,19 @@ impl Combo {
         let mut parts = lower.rsplit('+');
         let name = parts.next().unwrap();
         let mut modifiers = 0;
+
         for part in parts {
             let bit = modifier_bit(part, binding_mod)?;
+
             if modifiers & bit != 0 {
                 return None;
             }
+
             modifiers |= bit;
         }
 
         let key = key_code(name)?;
+
         Some(Self { modifiers, key })
     }
 }
@@ -93,6 +98,7 @@ fn key_code(name: &str) -> Option<u32> {
         _ if name.len() == 1 => return printable_key_code(name),
         _ => return low_function_key_code(name).or_else(|| raw_key_code(name)),
     };
+
     Some(code)
 }
 

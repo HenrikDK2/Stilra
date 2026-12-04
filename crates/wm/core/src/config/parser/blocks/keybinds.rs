@@ -43,6 +43,7 @@ impl Block<'_> {
 fn binding_action(value: Word) -> Result<Option<Action>, Diagnostic> {
     let mut storage = [""; MAX_ACTION_WORDS];
     let mut length = 0;
+
     for (index, word) in value
         .text
         .split_whitespace()
@@ -52,11 +53,13 @@ fn binding_action(value: Word) -> Result<Option<Action>, Diagnostic> {
         storage[index] = word;
         length = index + 1;
     }
+
     let words = &storage[..length];
 
     if words == ["none"] {
         return Ok(None);
     }
+
     action(words)
         .map(Some)
         .ok_or_else(|| action_error(value, words))
@@ -65,6 +68,7 @@ fn binding_action(value: Word) -> Result<Option<Action>, Diagnostic> {
 /// Explains why `words`, the non-empty start of `value`, are not an action.
 fn action_error(value: Word, words: &[&str]) -> Diagnostic {
     let operation = words[0];
+
     if !ACTIONS.contains(&operation) {
         return value.part(operation).unknown(ACTION, ACTIONS);
     }
@@ -74,6 +78,7 @@ fn action_error(value: Word, words: &[&str]) -> Diagnostic {
         "focus" | "move" | "layout" | "workspace" | "send"
     );
     let length = 1 + usize::from(takes_argument);
+
     if let Some(extra) = words.get(length) {
         return value
             .part(extra)
@@ -81,6 +86,7 @@ fn action_error(value: Word, words: &[&str]) -> Diagnostic {
     }
 
     let argument = value.part(words.get(1).copied().unwrap_or(operation));
+
     match operation {
         "focus" | "move" => argument.unknown(DIRECTION, &["left", "right", "up", "down"]),
         "layout" => argument.unknown(CYCLE, &["next", "prev"]),

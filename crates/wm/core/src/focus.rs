@@ -54,9 +54,11 @@ impl Workspace {
         if i < self.index {
             self.index -= 1
         }
+
         if self.index >= self.windows.len() {
             self.index = 0
         }
+
         Some(removed)
     }
 }
@@ -112,6 +114,7 @@ impl Desktop {
         }
 
         self.layouts = layouts;
+
         for i in 0..self.spaces.len() {
             self.retile(i)
         }
@@ -140,6 +143,7 @@ impl Desktop {
 
         rect.x += self.area.x;
         rect.y += self.area.y;
+
         rect
     }
 
@@ -166,16 +170,19 @@ impl Desktop {
     pub fn insert_with_geometry(&mut self, id: u32, rule: Option<&App>, geometry: Option<Rect>) {
         let target = rule.and_then(|app| app.workspace).unwrap_or(self.active);
         let silent = rule.is_some_and(|app| app.silent);
+
         if !silent {
             self.active = target;
         }
 
         let space = &mut self.spaces[target];
+
         let slot = match (geometry.is_some(), silent) {
             (false, _) => 0,
             (true, true) => space.tiled(),
             (true, false) => space.windows.len(),
         };
+
         let index = if silent && (target == self.active || !space.windows.is_empty()) {
             // Keep focus on the previously focused window.
             space.index + usize::from(slot <= space.index)
@@ -197,6 +204,7 @@ impl Desktop {
             },
         );
         space.index = index;
+
         self.retile(target)
     }
 
@@ -248,6 +256,7 @@ impl Desktop {
     /// Toggles fullscreen on the focused window.
     pub fn toggle(&mut self) {
         let space = &mut self.spaces[self.active];
+
         if let Some(window) = space.windows.get_mut(space.index) {
             window.fullscreen = !window.fullscreen
         }
@@ -285,6 +294,7 @@ impl Desktop {
 
         self.active = workspace;
         let destination = &mut self.spaces[workspace];
+
         if destination.index >= destination.windows.len() {
             destination.index = 0;
         }
@@ -297,6 +307,7 @@ impl Desktop {
         if workspace >= WORKSPACES || workspace == self.active {
             return;
         }
+
         let Some(id) = self.current() else {
             return;
         };
@@ -314,6 +325,7 @@ impl Desktop {
         destination.windows.insert(destination.index, window);
 
         self.retile(workspace);
+
         self.retile(self.active)
     }
 }

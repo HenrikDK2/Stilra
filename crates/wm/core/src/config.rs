@@ -121,6 +121,7 @@ fn action(args: &[&str]) -> Option<Action> {
                 "down" => Direction::Down,
                 _ => return None,
             };
+
             if *op == "focus" {
                 Action::Focus(direction)
             } else {
@@ -129,6 +130,7 @@ fn action(args: &[&str]) -> Option<Action> {
         }
         [op @ ("workspace" | "send"), number] => {
             let index = workspace_index(number)?;
+
             if *op == "send" {
                 Action::Send(index)
             } else {
@@ -143,6 +145,7 @@ impl Config {
     /// Parses configuration text; `modifier` is the modifier bit `Mod` stands for.
     pub fn parse(source: &str, modifier: u32) -> Result<Self, Vec<Diagnostic>> {
         let mut config = parser::parse(source, modifier)?;
+
         if config.layouts.is_empty() {
             config.layouts = parser::parse(DEFAULT_LAYOUTS, modifier)?.layouts;
         }
@@ -159,6 +162,7 @@ impl Config {
             .launcher
             .get_or_insert_with(|| DEFAULT_LAUNCHER.into());
         config.keys.index_pass_rules();
+
         Ok(config)
     }
 }

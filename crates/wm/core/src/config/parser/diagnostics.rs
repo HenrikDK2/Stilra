@@ -123,6 +123,7 @@ impl<'a> Word<'a> {
             .filter(|(dist, n)| *dist <= 2 && *dist < n.len())
             .min_by_key(|(dist, _)| *dist)
             .map(|(_, n)| n.to_string());
+
         diagnostic
     }
 }
@@ -132,9 +133,11 @@ impl<'a> Word<'a> {
 /// prefix of `from` to the first `i` bytes of `to`.
 fn distance(from: &str, to: &str) -> usize {
     let mut row: Vec<_> = (0..=to.len()).collect();
+
     for from_byte in from.bytes() {
         let mut diagonal = row[0];
         row[0] += 1;
+
         for (i, to_byte) in to.bytes().enumerate() {
             let above = row[i + 1];
             let substitution = diagonal + usize::from(from_byte != to_byte);
@@ -144,6 +147,7 @@ fn distance(from: &str, to: &str) -> usize {
             diagonal = above;
         }
     }
+
     row[to.len()]
 }
 

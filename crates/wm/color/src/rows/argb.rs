@@ -26,6 +26,7 @@ impl Rows {
             .pixel(pixel, input, PartialCoverage::Unblended)
             .map(|value| (value * alpha8 as f32).round() as u32);
         let [red_shift, green_shift, blue_shift] = SHIFTS_8;
+
         alpha8 << ALPHA_SHIFT_8 | red << red_shift | green << green_shift | blue << blue_shift
     }
 
@@ -45,15 +46,18 @@ impl Rows {
     pub fn with_kernels(self, kernel: HdrKernel, over: HdrOverKernel) -> Self {
         let mut rows = self.with_kernel(kernel);
         rows.over_kernel = rows.kernel.map(|_| over);
+
         rows
     }
 
     /// Blend over packed destination pixels. An absent row means blend in place.
     pub fn over_row(&self, src: &[u32], dst: &mut [u32], backdrop: Option<&[u32]>) {
         assert_eq!(src.len(), dst.len());
+
         if let Some(row) = backdrop {
             assert_eq!(row.len(), dst.len());
         }
+
         let destination = &self.transform.dst;
         let done = self.over_kernel.map_or(0, |kernel| {
             kernel(
@@ -66,6 +70,7 @@ impl Rows {
                 backdrop,
             )
         });
+
         for i in done..dst.len() {
             let background = backdrop.unwrap_or(dst)[i];
             let input = Input::ArgbOver(self.backdrop(background));
@@ -76,10 +81,12 @@ impl Rows {
     /// Converts to XRGB2101010, using the HDR kernel for mixed spans when set.
     pub fn xrgb2101010(&self, src: &[u32], dst: &mut [u32], input: Input) {
         assert_eq!(src.len(), dst.len());
+
         let constant_backdrop = match input {
             Input::Xrgb => None,
             Input::ArgbOver(back) => Some(back),
         };
+
         let destination = &self.transform.dst;
         convert_spans(
             src,
@@ -96,6 +103,7 @@ impl Rows {
                         constant_backdrop,
                     )
                 });
+
                 for (&pixel, out) in src[done..].iter().zip(&mut dst[done..]) {
                     *out = self.packed10(pixel, input);
                 }

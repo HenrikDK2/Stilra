@@ -65,6 +65,7 @@ fn mixed_pixels() -> Vec<u32> {
     pixels[0..256].fill(0xff224466);
     pixels[512..896].fill(0x80204060);
     pixels[710] ^= 1;
+
     pixels
 }
 
@@ -104,6 +105,7 @@ fn sdr_pq_rows_match_reference_codes_and_kernel() {
     assert_eq!(scalar, simd);
 
     let single = transform.sdr_pq_rows().unwrap();
+
     for (pixel, value) in pixels.iter().zip(&simd) {
         let mut expected = [0];
         single.xrgb2101010(std::slice::from_ref(pixel), &mut expected);
@@ -145,9 +147,11 @@ fn hdr_kernel_matches_scalar_rows() {
     let mut simd = scalar.clone();
     let fast = tone.rows().with_kernel(wm_sys::color_hdr::hdr);
     let reference = tone.rows();
+
     for input in [Input::Xrgb, Input::ArgbOver(BACKDROP_NITS)] {
         fast.xrgb2101010(&pixels, &mut simd, input);
         reference.xrgb2101010(&pixels, &mut scalar, input);
+
         for (&a, &b) in simd.iter().zip(&scalar) {
             assert!(within_one_code(&[a], &[b]), "{a:x} {b:x}");
         }
@@ -174,12 +178,14 @@ fn over_row_matches_per_pixel_backdrop_blend() {
         }
 
         let fast = reference.with_kernels(wm_sys::color_hdr::hdr, wm_sys::color_hdr::hdr_over);
+
         for external in [true, false] {
             if external {
                 simd.fill(0);
             } else {
                 simd.copy_from_slice(&backdrop);
             }
+
             fast.over_row(&pixels, &mut simd, external.then_some(&backdrop[..]));
             assert!(within_one_code(&simd, &scalar));
         }
@@ -190,14 +196,17 @@ fn over_row_matches_per_pixel_backdrop_blend() {
 fn assert_rows10_match_transform(rows: &Rows, tone: &Transform, pixels: &[u32], input: Input) {
     let mut out = vec![0; pixels.len()];
     rows.xrgb2101010(pixels, &mut out, input);
+
     for (&pixel, &converted) in pixels.iter().zip(&out) {
         let opacity = match input {
             Input::Xrgb => 1.,
             Input::ArgbOver(_) => (pixel >> 30) as f32 / 3.,
         };
+
         let signal = channels(pixel)
             .map(|code| (code as f32 / 1023. / opacity.max(f32::MIN_POSITIVE)).min(1.));
         let mapped = tone.pixel(signal);
+
         for (i, code) in channels(converted).into_iter().enumerate() {
             let light =
                 opacity * wm_color::pq_decode(mapped[i]) + (1. - opacity) * BACKDROP_NITS[i];
@@ -211,6 +220,7 @@ fn assert_rows10_match_transform(rows: &Rows, tone: &Transform, pixels: &[u32], 
 fn rows10_match_transform_pixel() {
     let tone = hdr_to_pq();
     let pixels = mixed_pixels();
+
     for rows in [
         tone.rows10(),
         tone.rows10().with_kernel(wm_sys::color_hdr::hdr),
@@ -240,8 +250,10 @@ fn measure_frame(
     use std::{hint::black_box, time::Instant};
 
     let mut times = [0.; FRAME_RUNS];
+
     for ms in &mut times {
         let start = Instant::now();
+
         for (src, dst) in frame
             .as_chunks::<FRAME_WIDTH>()
             .0
@@ -250,9 +262,11 @@ fn measure_frame(
         {
             convert(black_box(src), dst);
         }
+
         black_box(&*out);
         *ms = start.elapsed().as_secs_f64() * 1000.;
     }
+
     times.sort_by(f64::total_cmp);
     let ms = times[FRAME_RUNS / 2];
     println!(
@@ -292,12 +306,14 @@ fn frame_cost() {
     measure_frame(&mut out, "HDR10 ARGB-over", &frame, &|s, d| {
         ten.xrgb2101010(s, d, alpha)
     });
+
     for pixel in &mut frame {
         // Premultiply the hashed color by its alpha.
         let alpha = *pixel >> 24;
         let [red, green, blue] = [16, 8, 0].map(|shift| ((*pixel >> shift) & 255u32) * alpha / 255);
         *pixel = (alpha << 24) | (red << 16) | (green << 8) | blue;
     }
+
     let backdrop: Vec<_> = (0u32..FRAME_WIDTH as u32)
         .map(|i| i.wrapping_mul(BACKDROP_HASH))
         .collect();
@@ -314,9 +330,11 @@ fn frame_cost() {
     measure_frame(&mut out, "HDR ARGB-over", &frame, &|s, d| {
         rows.xrgb2101010(s, d, alpha)
     });
+
     for (i, row) in frame.chunks_mut(FRAME_WIDTH).enumerate() {
         row.fill(0x80402000 | (i as u32 & 127));
     }
+
     measure_frame(&mut out, "SDR flat rows", &frame, &|s, d| {
         compact.xrgb2101010(s, d)
     });

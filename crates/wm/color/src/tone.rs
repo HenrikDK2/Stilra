@@ -39,6 +39,7 @@ impl Eetf {
     pub(crate) fn map(&self, nits: f32) -> f32 {
         let x = ((pq_encode(nits) - self.black) / self.span).clamp(0., 1.);
         let knee = self.knee;
+
         let rolled = if x < knee {
             x
         } else {
@@ -48,6 +49,7 @@ impl Eetf {
             u * u * ((1. + 2. * t) * knee + t * (1. - knee)) + t * t * (3. - 2. * t) * self.maximum
         };
         let lifted = rolled + self.lift * (1. - rolled).powi(4);
+
         pq_decode(self.black + self.span * lifted)
     }
 }

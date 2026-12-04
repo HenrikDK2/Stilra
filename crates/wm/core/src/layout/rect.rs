@@ -61,6 +61,7 @@ impl Rect {
         if self.is_empty() {
             return other;
         }
+
         if other.is_empty() {
             return self;
         }
@@ -88,6 +89,7 @@ impl Rect {
     pub fn subtract(self, cut: Rect) -> Remainder {
         let mut remainder = Remainder::default();
         let overlap = self.clip(cut);
+
         if overlap.w == 0 || overlap.h == 0 {
             remainder.push(self);
             return remainder;
@@ -111,6 +113,7 @@ impl Rect {
         for piece in [above, below, left, right] {
             remainder.push(piece);
         }
+
         remainder
     }
 
@@ -143,6 +146,7 @@ impl Remainder {
         if piece.is_empty() {
             return;
         }
+
         self.pieces[self.len] = piece;
         self.len += 1;
     }

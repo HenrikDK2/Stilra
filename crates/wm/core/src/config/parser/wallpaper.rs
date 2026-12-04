@@ -37,6 +37,7 @@ pub(super) fn parse(block: Block<'_>, errors: &mut Vec<Diagnostic>) -> Option<Ve
     }
 
     let mut args = Vec::new();
+
     for (key, value) in block.fields {
         let choices: &[&str] = match key {
             "mode" => &["fill", "fit", "stretch", "center", "tile", "solid"],
@@ -53,6 +54,7 @@ pub(super) fn parse(block: Block<'_>, errors: &mut Vec<Diagnostic>) -> Option<Ve
             "path" => &[],
             _ => continue,
         };
+
         if !choices.is_empty() && !choices.contains(&value.text) {
             errors.push(value.unknown(&format!("a wallpaper {key}"), choices));
         }
@@ -65,6 +67,7 @@ pub(super) fn parse(block: Block<'_>, errors: &mut Vec<Diagnostic>) -> Option<Ve
             args.push(value.text.to_owned());
         }
     }
+
     Some(args)
 }
 
@@ -80,6 +83,7 @@ fn check_color(value: Word, errors: &mut Vec<Diagnostic>) {
 
     let mut diagnostic = value.error("Invalid wallpaper color.", "#rrggbb");
     let digits = text.trim_start_matches('#');
+
     if digits.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         diagnostic.suggestion = match digits.len() {
             6 => Some(format!("#{digits}")),
@@ -90,6 +94,7 @@ fn check_color(value: Word, errors: &mut Vec<Diagnostic>) {
             _ => None,
         };
     }
+
     errors.push(diagnostic);
 }
 
@@ -98,6 +103,7 @@ fn check_color(value: Word, errors: &mut Vec<Diagnostic>) {
 fn check_time(key: &str, value: Word, errors: &mut Vec<Diagnostic>) {
     let text = value.text;
     let nanos = duration_nanos(text, &TIME_UNITS);
+
     if nanos.is_some() && !(key == "interval" && nanos == Some(0)) {
         return;
     }
@@ -106,9 +112,11 @@ fn check_time(key: &str, value: Word, errors: &mut Vec<Diagnostic>) {
     let fits_as_milliseconds = text.parse::<u64>().is_ok_and(|number| {
         number <= u64::MAX / NANOS_PER_MILLISECOND && (number > 0 || key == "duration")
     });
+
     if fits_as_milliseconds {
         diagnostic.suggestion = Some(format!("{text}ms"));
     }
+
     errors.push(diagnostic);
 }
 

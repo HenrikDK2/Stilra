@@ -186,6 +186,7 @@ impl Transform {
     fn straight_decode_table(&self, format: PixelFormat) -> Vec<f32> {
         let levels = format.levels();
         let alpha_max = format.alpha_max() as usize;
+
         (0..levels * (alpha_max + 1))
             .map(|index| {
                 let code = index % levels;
@@ -215,6 +216,7 @@ impl Rows {
     /// Kernels assume PQ in and out, shared primaries, and nonnegative luminance weights.
     pub fn with_kernel(mut self, kernel: HdrKernel) -> Self {
         let transform = &self.transform;
+
         if transform.src.kind == Transfer::Pq
             && transform.dst.kind == Transfer::Pq
             && transform.matrix == crate::ID
@@ -226,6 +228,7 @@ impl Rows {
         {
             self.kernel = Some(kernel);
         }
+
         self
     }
 
@@ -234,19 +237,23 @@ impl Rows {
         let transform = &self.transform;
         let levels = self.format.levels();
         let alpha_max = self.format.alpha_max();
+
         let (codes, coverage) = match self.format {
             PixelFormat::Argb2101010 => (channels10(pixel), pixel >> ALPHA_SHIFT_10),
             PixelFormat::Argb8888 => (channels(pixel), pixel >> ALPHA_SHIFT_8),
         };
+
         let (alpha, back) = match input {
             Input::Xrgb => (alpha_max, [0.; 3]),
             Input::ArgbOver(back) => (coverage, back),
         };
+
         if transform.identity && alpha == alpha_max {
             return codes.map(|code| code as f32 / (levels - 1) as f32);
         }
 
         let opacity = alpha as f32 / alpha_max as f32;
+
         let mut light = if alpha == 0 {
             back
         } else {
@@ -257,6 +264,7 @@ impl Rows {
                 codes.map(|code| self.straight_decode[alpha as usize * levels + code])
             };
             let rgb = apply(transform.matrix, transform.src.display_light(decoded));
+
             let mapped = if transform.identity {
                 rgb
             } else {
@@ -264,6 +272,7 @@ impl Rows {
                 let tone = self.tone.as_ref();
                 transform.map_light_with(rgb, tone.map(|lut| lut.get(crate::dot(weights, rgb))))
             };
+
             if alpha == alpha_max || partial == PartialCoverage::Unblended {
                 mapped
             } else {
@@ -271,12 +280,14 @@ impl Rows {
             }
         };
         light = transform.dst.encode_input(light);
+
         light.map(|value| self.encode.get(value))
     }
 
     /// Converts to 16-bit normalized RGB, blending partial coverage over the backdrop.
     pub fn rgb16(&self, src: &[u32], dst: &mut [[u16; 3]], input: Input) {
         assert_eq!(src.len(), dst.len());
+
         for (&pixel, out) in src.iter().zip(dst) {
             *out = self
                 .pixel(pixel, input, PartialCoverage::BlendBackdrop)
