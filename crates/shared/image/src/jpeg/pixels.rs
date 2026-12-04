@@ -18,17 +18,49 @@ impl Decoder {
         let mut pixels = vec![0; w * h];
         let rotated = self.orientation >= 5;
         let width = if rotated { h } else { w };
+        let workers = if self.orientation == 1 && pixels.len() >= 4 * 1024 * 1024 {
+            std::thread::available_parallelism().map_or(1, |n| n.get().min(4))
+        } else {
+            1
+        };
+        if workers == 1 {
+            self.pack_rows(&mut pixels, 0, h, width);
+        } else {
+            let band = h.div_ceil(workers);
+            let decoder = &self;
+            std::thread::scope(|scope| {
+                let (first, rest) = pixels.split_at_mut((w * band).min(w * h));
+                for (i, dst) in rest.chunks_mut(w * band).enumerate() {
+                    let start = (i + 1) * band;
+                    std::thread::Builder::new()
+                        .spawn_scoped(scope, move || {
+                            decoder.pack_rows(dst, start, (start + band).min(h), width)
+                        })
+                        .map_err(|_| "cannot start JPEG row worker")?;
+                }
+                decoder.pack_rows(first, 0, band, width);
+                Ok(())
+            })?;
+        }
+        Ok(Image {
+            width,
+            height: if rotated { w } else { h },
+            pixels,
+        })
+    }
+    fn pack_rows(&self, pixels: &mut [u32], start: usize, end: usize, width: usize) {
+        let (w, h) = (self.w, self.h);
         let mut rows: Vec<_> = self.comps.iter().map(|_| vec![0u8; w]).collect();
         let mut scratch = vec![0; if self.orientation == 1 { 0 } else { w }];
-        for y in 0..h {
+        for y in start..end {
             for (c, row) in self.comps.iter().zip(&mut rows) {
                 let v = y * c.v / self.my;
-                if y == 0 || v != (y - 1) * c.v / self.my {
+                if y == start || v != (y - 1) * c.v / self.my {
                     c.expand_row(row, self.mx, v);
                 }
             }
             let out = if self.orientation == 1 {
-                &mut pixels[y * w..(y + 1) * w]
+                &mut pixels[(y - start) * w..(y - start + 1) * w]
             } else {
                 scratch.as_mut_slice()
             };
@@ -73,11 +105,6 @@ impl Decoder {
                 pixels[dy * width + dx] = pixel;
             }
         }
-        Ok(Image {
-            width,
-            height: if rotated { w } else { h },
-            pixels,
-        })
     }
 }
 
