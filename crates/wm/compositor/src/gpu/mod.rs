@@ -120,7 +120,11 @@ impl State {
             return Ok(());
         };
         if gpu.pending.is_none() && !self.dirty.is_empty() {
-            let software = scene::software(self);
+            // Held client buffers have no texture contents until restored. A
+            // direct frame skips composition on the software path; returning
+            // to Vulkan repaints the whole target through the mode switch.
+            self.prepare_present();
+            let software = self.presented.is_some() || scene::software(self);
             if gpu.software != software {
                 self.dirty.add(self.bounds());
                 gpu.software = software;
