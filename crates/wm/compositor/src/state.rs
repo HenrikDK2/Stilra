@@ -26,6 +26,7 @@ use wm_core::{
 };
 
 pub struct Surface {
+    pub sub: Option<Box<crate::handlers::Subsurface>>,
     pub obj: WlSurface,
     pub id: u32,
     pub xdg: Option<XdgSurface>,
@@ -62,6 +63,7 @@ pub struct State {
     pub h: i32,
     pub frame: Vec<u8>,
     pub dirty: Damage,
+    pub child_queue: Vec<(WlSurface, bool)>,
     pub surfaces: Vec<Surface>,
     pub model: Desktop,
     pub trace: Trace,
@@ -103,6 +105,7 @@ impl State {
             h,
             frame: vec![0; w as usize * h as usize * 4],
             dirty,
+            child_queue: Vec::new(),
             surfaces: Vec::new(),
             model: Desktop::new(layouts, w, h),
             trace,
@@ -129,7 +132,9 @@ impl State {
     pub fn new_surface(&mut self, obj: WlSurface) {
         let id = self.next_id;
         self.next_id += 1;
+        self.child_queue.reserve(self.surfaces.len() + 1);
         self.surfaces.push(Surface {
+            sub: None,
             obj,
             id,
             xdg: None,
@@ -175,6 +180,7 @@ impl State {
         let mut changed = false;
         self.surfaces.retain_mut(|s| {
             if !s.obj.is_alive()
+                || s.dead_sub()
                 || s.top.as_ref().is_some_and(|o| !o.is_alive())
                 || s.layer.as_ref().is_some_and(|o| !o.is_alive())
             {
@@ -191,6 +197,7 @@ impl State {
                 s.image_w = 0;
                 s.image_h = 0;
                 s.pixels = Vec::new();
+                s.sub = None;
                 s.top = None;
                 s.layer = None;
             }
@@ -212,6 +219,9 @@ impl State {
         let focus = overlay.or(current);
         let bounds = self.bounds();
         for s in &mut self.surfaces {
+            if s.sub.is_some() {
+                continue;
+            }
             let rect = if !s.mapped {
                 None
             } else if s.layer.is_some() {
@@ -244,9 +254,10 @@ impl State {
                 s.next_configure = Some((r.w.max(1), r.h.max(1), active, full == Some(s.id)))
             }
         }
+        self.position_children();
         self.change_focus(focus);
     }
-    pub fn commit(&mut self, obj: &WlSurface) {
+    pub fn commit_now(&mut self, obj: &WlSurface) {
         let bounds = self.bounds();
         let Some(s) = self.surfaces.iter_mut().find(|s| s.obj == *obj) else {
             return;
@@ -267,7 +278,7 @@ impl State {
             match buffer {
                 Some(buf) => {
                     if let Some(b) = buf.data::<Buffer>()
-                        && (s.top.is_some() || s.layer.is_some())
+                        && (s.top.is_some() || s.layer.is_some() || s.sub.is_some())
                     {
                         let w = b.w.min(self.w);
                         let h = b.h.min(self.h);
@@ -343,8 +354,10 @@ impl State {
                 if r.w == 0 || r.h == 0 {
                     continue;
                 }
-                self.dirty
-                    .add(Rect::new(c.x + r.x, c.y + r.y, r.w, r.h).clip(rect))
+                self.dirty.add(
+                    Rect::new(c.x.saturating_add(r.x), c.y.saturating_add(r.y), r.w, r.h)
+                        .clip(rect),
+                )
             }
         }
         s.committed_callbacks = s.callbacks.len();

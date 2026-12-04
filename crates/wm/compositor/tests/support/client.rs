@@ -5,7 +5,7 @@ use wayland_client::{
     globals::{GlobalListContents, registry_queue_init},
     protocol::{
         wl_buffer, wl_callback, wl_compositor, wl_keyboard, wl_registry, wl_seat, wl_shm,
-        wl_shm_pool, wl_surface,
+        wl_shm_pool, wl_subcompositor, wl_subsurface, wl_surface,
     },
 };
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
@@ -24,6 +24,8 @@ impl Client {
         self.surface.commit()
     }
 }
+delegate_noop!(Client: ignore wl_subcompositor::WlSubcompositor);
+delegate_noop!(Client: ignore wl_subsurface::WlSubsurface);
 delegate_noop!(Client: ignore wl_surface::WlSurface);
 delegate_noop!(Client: ignore wl_buffer::WlBuffer);
 delegate_noop!(Client: ignore wl_compositor::WlCompositor);
@@ -110,7 +112,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .read(true)
         .write(true)
         .open(&path)?;
-    std::fs::remove_file(path)?;
+    std::fs::remove_file(&path)?;
     file.write_all(&vec![color; 320 * 240 * 4])?;
     let pool = shm.create_pool(file.as_fd(), 320 * 240 * 4, q, ());
     let buffer = pool.create_buffer(0, 320, 240, 1280, wl_shm::Format::Xrgb8888, q, ());
@@ -137,6 +139,37 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     while !s.done {
         queue.blocking_dispatch(&mut s)?;
+    }
+    if std::env::args().nth(2).as_deref() == Some("sub") {
+        let manager = g.bind::<wl_subcompositor::WlSubcompositor, _, _>(q, 1..=1, ())?;
+        let child = comp.create_surface(q, ());
+        let role = manager.get_subsurface(&child, &s.surface, q, ());
+        role.set_position(10, 10);
+        let mut tile = std::fs::OpenOptions::new()
+            .create_new(true)
+            .read(true)
+            .write(true)
+            .open(&path)?;
+        std::fs::remove_file(&path)?;
+        tile.write_all(&[200; 8 * 8 * 4])?;
+        let pool = shm.create_pool(tile.as_fd(), 256, q, ());
+        let buffer = pool.create_buffer(0, 8, 8, 32, wl_shm::Format::Xrgb8888, q, ());
+        child.attach(Some(&buffer), 0, 0);
+        child.damage(0, 0, 8, 8);
+        child.commit();
+        queue.roundtrip(&mut s)?;
+        eprintln!("cached");
+        s.done = false;
+        while !s.done {
+            queue.blocking_dispatch(&mut s)?;
+        }
+        s.surface.commit();
+        queue.roundtrip(&mut s)?;
+        eprintln!("applied");
+        s.done = false;
+        while !s.done {
+            queue.blocking_dispatch(&mut s)?;
+        }
     }
     if std::env::args().nth(2).as_deref() == Some("reopen") {
         let (base, xdg, top) = role.ok_or("expected toplevel")?;

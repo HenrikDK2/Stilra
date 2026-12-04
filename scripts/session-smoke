@@ -360,6 +360,19 @@ def bench():
             assert 0 <= row["min"] <= row["p50"] <= row["p95"] <= row["p99"] <= row["max"]
 
 
+def subsurface():
+    with session() as s:
+        p=s.process([HELPER,"95","sub"],stderr=sp.PIPE)
+        line(p.stderr,b"entered")
+        s.send("Escape")
+        line(p.stderr,b"cached")
+        s.pixels((13,13,95))
+        s.send("Escape")
+        line(p.stderr,b"applied")
+        s.pixels((13,13,200),(21,13,95))
+        s.finish()
+
+
 def invalid():
     with tempfile.TemporaryDirectory(prefix="wm-invalid-") as directory:
         config = Path(directory) / "wm/layouts"
@@ -387,6 +400,6 @@ if __name__ == "__main__":
 
     signal.signal(signal.SIGALRM, timeout)
     signal.alarm(12)
-    {"bench":bench,"overrides":overrides,"neighbors":neighbors,"nested":nested,"pace":pace,"signals":signals,"reopen": reopen,"layout": layout, "terminals": terminals, "layouts": layouts, "invalid": invalid}[
+    {"subsurface":subsurface,"bench":bench,"overrides":overrides,"neighbors":neighbors,"nested":nested,"pace":pace,"signals":signals,"reopen": reopen,"layout": layout, "terminals": terminals, "layouts": layouts, "invalid": invalid}[
         sys.argv[2]
     ]()
