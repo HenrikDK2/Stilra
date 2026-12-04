@@ -260,8 +260,19 @@ impl<'a> Session<'a> {
         }
         Ok(())
     }
+    fn drop_master(&mut self) -> io::Result<()> {
+        if std::mem::take(&mut self.enabled)
+            && let Some(vrr) = &self.vrr
+        {
+            let mut request = self.plan.card.atomic_request();
+            let _ = request
+                .set(self.plan.crtc, vrr, 0)
+                .and_then(|()| request.commit(0, 0));
+        }
+        self.plan.card.drop_master()
+    }
     fn finish_release(&mut self) -> Result<()> {
-        self.plan.card.drop_master()?;
+        self.drop_master()?;
         self.tty.release()?;
         self.active = false;
         self.releasing = false;
@@ -613,6 +624,7 @@ impl<'a> Session<'a> {
             b.paint(s, Some(self.cursor))?;
             req.commit(flags, s.seq)?;
         }
+        let previously_enabled = std::mem::replace(&mut self.enabled, enabled);
         if self.modeset {
             self.open_inputs()?;
         }
@@ -624,10 +636,9 @@ impl<'a> Session<'a> {
         self.driver = driver;
         self.modeset = false;
         self.due = false;
-        if self.enabled {
+        if previously_enabled {
             self.timer.set(0)?
         }
-        self.enabled = enabled;
         Ok(())
     }
 }
@@ -635,7 +646,7 @@ impl<'a> Session<'a> {
 impl Drop for Session<'_> {
     fn drop(&mut self) {
         if self.active {
-            let _ = self.plan.card.drop_master();
+            let _ = self.drop_master();
         }
     }
 }
