@@ -260,7 +260,8 @@ impl State {
                             &mut self.frame,
                             stride,
                             &mut self.trace,
-                        );
+                        )
+                        || EFFECTS && scene.paint_exposed(s, area, &mut self.frame, stride);
                     paint::<EFFECTS>(
                         &mut self.frame,
                         stride,

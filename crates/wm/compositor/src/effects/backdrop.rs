@@ -65,3 +65,59 @@ impl<'a> Image<'a> {
         self.pixels[y as usize * self.width + x as usize]
     }
 }
+
+impl super::Scene<'_> {
+    /// A filtered window reconstructs its backdrop from surfaces, so its
+    /// covered wallpaper pixels do not need an intermediate framebuffer copy.
+    pub fn paint_exposed(
+        self,
+        source: &Surface,
+        area: Rect,
+        frame: &mut [u8],
+        stride: usize,
+    ) -> bool {
+        if source.stack >= 0
+            || source.alpha
+            || source.force_opaque
+            || source.border
+            || source.effects.opacity != 100
+        {
+            return false;
+        }
+        let buffer = source.buffer_rect();
+        let area = area.clip(buffer).clip(source.content());
+        let Some(hidden) = self
+            .ordered()
+            .skip_while(|s| s.id != source.id)
+            .skip(1)
+            .filter(|s| s.rect.is_some() && (s.effects.blur != 0 || s.effects.frost != 0))
+            .map(|s| area.clip(s.content()).clip(s.buffer_rect()))
+            .find(|r| {
+                r.w > 0
+                    && r.h > 0
+                    && i64::from(r.w) * i64::from(r.h) * 2 >= i64::from(area.w) * i64::from(area.h)
+            })
+        else {
+            return false;
+        };
+        let right = hidden.x + hidden.w;
+        let bottom = hidden.y + hidden.h;
+        for r in [
+            Rect::new(area.x, area.y, area.w, hidden.y - area.y),
+            Rect::new(area.x, bottom, area.w, area.y + area.h - bottom),
+            Rect::new(area.x, hidden.y, hidden.x - area.x, hidden.h),
+            Rect::new(right, hidden.y, area.x + area.w - right, hidden.h),
+        ] {
+            if r.w == 0 {
+                continue;
+            }
+            for y in r.y..r.y + r.h {
+                let src = ((y - buffer.y) * source.image_w + r.x - buffer.x) as usize * 4;
+                let dst = (y as usize * stride + r.x as usize) * 4;
+                let len = r.w as usize * 4;
+                frame[dst..dst + len].copy_from_slice(&source.pixels[src..src + len]);
+            }
+        }
+        true
+    }
+}
