@@ -1,6 +1,15 @@
 use shared_dbus::Value;
 use std::time::Instant;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Playback {
+    Playing,
+    Paused,
+    #[default]
+    Stopped,
+}
+
+/// Position is anchored to the last property or seek event.
 #[derive(Debug)]
 pub struct Player {
     pub name: String,
@@ -8,7 +17,7 @@ pub struct Player {
     pub artists: Vec<String>,
     pub art_url: Option<String>,
     pub length_us: Option<i64>,
-    pub playback: String,
+    pub playback: Playback,
     pub rate: f64,
     pub(crate) owner: String,
     pub(crate) ready: bool,
@@ -26,7 +35,7 @@ impl Player {
             artists: vec![],
             art_url: None,
             length_us: None,
-            playback: String::new(),
+            playback: Playback::Stopped,
             rate: 1.0,
             position: 0,
             anchor: Instant::now(),
@@ -34,8 +43,9 @@ impl Player {
             ready: false,
         }
     }
+
     pub fn position_us(&self, now: Instant) -> i64 {
-        let elapsed = if self.playback == "Playing" {
+        let elapsed = if self.playback == Playback::Playing {
             now.saturating_duration_since(self.anchor).as_secs_f64() * 1_000_000.0 * self.rate
         } else {
             0.0
@@ -44,17 +54,23 @@ impl Player {
             .saturating_add(elapsed as i64)
             .clamp(0, self.length_us.unwrap_or(i64::MAX))
     }
+
     pub(crate) fn seek(&mut self, pos: i64) {
         self.position = pos;
         self.anchor = Instant::now();
     }
+
     pub(crate) fn update(&mut self, props: &Value) {
         let Ok(props) = props.as_dict_sv() else {
             return;
         };
         self.seek(self.position_us(Instant::now()));
         if let Some(Value::String(status)) = props.get("PlaybackStatus") {
-            self.playback = status.clone()
+            self.playback = match status.as_str() {
+                "Playing" => Playback::Playing,
+                "Paused" => Playback::Paused,
+                _ => Playback::Stopped,
+            };
         }
         if let Some(Value::Double(rate)) = props.get("Rate")
             && rate.is_finite()

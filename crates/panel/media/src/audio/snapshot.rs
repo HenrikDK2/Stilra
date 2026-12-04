@@ -8,6 +8,7 @@ pub struct Audio {
     pub default_name: Option<String>,
     pub available: bool,
 }
+
 impl Audio {
     pub fn default_sink(&self) -> Option<&Endpoint> {
         self.outputs
@@ -15,6 +16,7 @@ impl Audio {
             .find(|e| Some(&e.name) == self.default_name.as_ref())
     }
 }
+
 #[derive(Debug)]
 pub struct Endpoint {
     pub index: u32,

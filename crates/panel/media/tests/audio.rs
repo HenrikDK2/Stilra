@@ -7,15 +7,19 @@ use std::time::{Duration, Instant};
 fn num(n: u32) -> Vec<u8> {
     [&b"L"[..], &n.to_be_bytes()].concat()
 }
-fn text(s: &str) -> Vec<u8> {
-    [&b"t"[..], s.as_bytes(), &[0]].concat()
+
+fn text(value: &str) -> Vec<u8> {
+    [&b"t"[..], value.as_bytes(), &[0]].concat()
 }
+
 fn volume(n: u32) -> Vec<u8> {
     [&b"v\x02"[..], &n.to_be_bytes(), &n.to_be_bytes()].concat()
 }
+
 fn sample() -> Vec<u8> {
     [&b"a\x03\x02"[..], &48000u32.to_be_bytes()].concat()
 }
+
 fn properties() -> Vec<u8> {
     [
         vec![b'P'],
@@ -27,6 +31,7 @@ fn properties() -> Vec<u8> {
     ]
     .concat()
 }
+
 fn output(index: u32, name: &str, level: u32, muted: bool) -> Vec<u8> {
     [
         num(index),
@@ -48,6 +53,7 @@ fn output(index: u32, name: &str, level: u32, muted: bool) -> Vec<u8> {
     ]
     .concat()
 }
+
 fn stream() -> Vec<u8> {
     [
         num(3),
@@ -69,6 +75,7 @@ fn stream() -> Vec<u8> {
     ]
     .concat()
 }
+
 fn server(name: &str) -> Vec<u8> {
     [
         text("PipeWire"),
@@ -99,6 +106,7 @@ impl Script {
             payload.split_off(10),
         )
     }
+
     fn send(&mut self, cmd: u32, tag: u32, data: &[u8]) {
         let mut frame = vec![];
         frame.extend(((10 + data.len()) as u32).to_be_bytes());

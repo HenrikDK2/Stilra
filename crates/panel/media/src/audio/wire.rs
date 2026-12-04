@@ -4,19 +4,22 @@ use std::os::unix::net::UnixStream;
 pub(super) fn invalid() -> io::Error {
     ErrorKind::InvalidData.into()
 }
+
 pub(super) fn number(out: &mut Vec<u8>, n: u32) {
     out.push(b'L');
     out.extend(n.to_be_bytes())
 }
-pub(super) fn string(out: &mut Vec<u8>, s: &str) {
+
+pub(super) fn string(out: &mut Vec<u8>, value: &str) {
     out.push(b't');
-    out.extend(s.bytes());
+    out.extend(value.bytes());
     out.push(0)
 }
-pub(super) fn blob(out: &mut Vec<u8>, v: &[u8]) {
+
+pub(super) fn blob(out: &mut Vec<u8>, value: &[u8]) {
     out.push(b'x');
-    out.extend((v.len() as u32).to_be_bytes());
-    out.extend(v)
+    out.extend((value.len() as u32).to_be_bytes());
+    out.extend(value)
 }
 
 pub(super) struct Fields<'a>(pub &'a [u8]);
@@ -26,22 +29,27 @@ impl<'a> Fields<'a> {
         self.0 = rest;
         Ok(item)
     }
+
     fn byte(&mut self) -> io::Result<u8> {
         Ok(self.take(1)?[0])
     }
-    pub fn tag(&mut self, t: u8) -> io::Result<()> {
-        if self.byte()? != t {
+
+    pub fn tag(&mut self, expected: u8) -> io::Result<()> {
+        if self.byte()? != expected {
             return Err(invalid());
         }
         Ok(())
     }
+
     fn raw(&mut self) -> io::Result<u32> {
         Ok(u32::from_be_bytes(self.take(4)?.try_into().unwrap()))
     }
+
     pub fn num(&mut self) -> io::Result<u32> {
         self.tag(b'L')?;
         self.raw()
     }
+
     pub fn text(&mut self) -> io::Result<Option<&'a str>> {
         match self.byte()? {
             b'N' => Ok(None),
@@ -55,17 +63,20 @@ impl<'a> Fields<'a> {
             _ => Err(invalid()),
         }
     }
-    pub fn fixed(&mut self, t: u8, len: usize) -> io::Result<()> {
-        self.tag(t)?;
+
+    pub fn fixed(&mut self, expected: u8, len: usize) -> io::Result<()> {
+        self.tag(expected)?;
         self.take(len)?;
         Ok(())
     }
+
     pub fn channels(&mut self) -> io::Result<()> {
         self.tag(b'm')?;
         let n = self.byte()?;
         self.take(n.into())?;
         Ok(())
     }
+
     pub fn volume(&mut self) -> io::Result<Vec<u32>> {
         self.tag(b'v')?;
         let n = self.byte()?;
@@ -74,6 +85,7 @@ impl<'a> Fields<'a> {
         }
         (0..n).map(|_| self.raw()).collect()
     }
+
     pub fn boolean(&mut self) -> io::Result<bool> {
         match self.byte()? {
             b'1' => Ok(true),
@@ -81,6 +93,7 @@ impl<'a> Fields<'a> {
             _ => Err(invalid()),
         }
     }
+
     pub fn app_name(&mut self) -> io::Result<Option<String>> {
         self.tag(b'P')?;
         let mut app = None;
@@ -120,9 +133,11 @@ impl Wire {
             next: 0,
         })
     }
+
     pub fn wants_write(&self) -> bool {
         !self.output.is_empty()
     }
+
     pub fn send(&mut self, cmd: u32, args: &[u8]) -> io::Result<u32> {
         let tag = self.next;
         self.next = self.next.wrapping_add(1);
@@ -135,6 +150,7 @@ impl Wire {
         self.flush()?;
         Ok(tag)
     }
+
     pub fn flush(&mut self) -> io::Result<()> {
         while !self.output.is_empty() {
             match self.socket.write(&self.output) {
@@ -149,6 +165,7 @@ impl Wire {
         }
         Ok(())
     }
+
     pub fn packets(&mut self) -> io::Result<Vec<Vec<u8>>> {
         self.flush()?;
         let mut packets = vec![];

@@ -8,6 +8,7 @@ use std::{
     os::unix::net::UnixStream,
     path::{Path, PathBuf},
 };
+
 use wire::{Fields, Wire, blob, invalid, number, string};
 
 // Pulse native v13 includes stream application properties and needs no shared memory.
@@ -35,6 +36,7 @@ pub enum AudioCommand<'a> {
         volume: u32,
     },
 }
+
 pub(crate) struct Client {
     wire: Wire,
     pending: HashMap<u32, u32>,
@@ -50,6 +52,7 @@ pub(crate) fn path() -> Option<PathBuf> {
     }
     Some(PathBuf::from(env::var_os("XDG_RUNTIME_DIR")?).join("pulse/native"))
 }
+
 impl Client {
     pub fn connect(path: &Path) -> io::Result<Self> {
         let mut client = Self {
@@ -75,17 +78,21 @@ impl Client {
         client.request(AUTH, &args)?;
         Ok(client)
     }
+
     pub fn fd(&self) -> BorrowedFd<'_> {
         self.wire.socket.as_fd()
     }
+
     pub fn wants_write(&self) -> bool {
         self.wire.wants_write()
     }
+
     fn request(&mut self, cmd: u32, args: &[u8]) -> io::Result<()> {
         let tag = self.wire.send(cmd, args)?;
         self.pending.insert(tag, cmd);
         Ok(())
     }
+
     pub fn dispatch(&mut self) -> io::Result<bool> {
         let mut changed = false;
         for packet in self.wire.packets()? {
@@ -156,6 +163,7 @@ impl Client {
         self.snapshot.available = self.initialized == 7;
         Ok(changed)
     }
+
     pub fn command(&mut self, cmd: AudioCommand) -> io::Result<()> {
         if !self.snapshot.available {
             return Err(io::ErrorKind::NotConnected.into());

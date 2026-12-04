@@ -1,3 +1,7 @@
+//! Event-driven panel services. Read snapshots after a matching change or local command.
+//! Watch the descriptors returned by `Media::fds` and pass ready descriptors to
+//! `Media::dispatch`. Arm the panel timer for `Notifications::deadline`, then call
+//! `Media::expire`. Player progress can be sampled at render time with `Player::position_us`.
 #![forbid(unsafe_code)]
 mod audio;
 mod mpris;
@@ -5,8 +9,8 @@ mod notifications;
 mod player;
 pub use audio::{Audio, AudioCommand, Endpoint};
 pub use mpris::{Players, Transport};
-pub use notifications::{HISTORY_LIMIT, Image, Notification, Notifications};
-pub use player::Player;
+pub use notifications::{Action, HISTORY_LIMIT, Image, Notification, Notifications};
+pub use player::{Playback, Player};
 use shared_dbus::{Connection, Kind, Message, Type, Value};
 use std::io;
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, RawFd};
@@ -28,6 +32,7 @@ pub struct Interest<'a> {
     pub writable_interest: bool,
 }
 
+/// Panel-owned service sockets and their snapshots. Dispatch from the panel event loop.
 pub struct Media {
     bus: Option<Connection>,
     name_request: Option<u32>,
@@ -51,6 +56,7 @@ impl Media {
             audio::path().as_deref(),
         )
     }
+
     /// Omit either endpoint to disable that service.
     pub fn connect(address: Option<&str>, pulse_path: Option<&Path>) -> Self {
         let mut players = Players::default();
@@ -70,6 +76,7 @@ impl Media {
             unavailable: Audio::default(),
         }
     }
+
     pub fn fds(&self) -> impl Iterator<Item = Interest<'_>> {
         self.bus
             .iter()
@@ -82,18 +89,22 @@ impl Media {
                 writable_interest: p.wants_write(),
             }))
     }
+
     pub fn notifications(&self) -> &Notifications {
         &self.notifications
     }
+
     pub fn players(&self) -> &Players {
         &self.players
     }
+
     pub fn audio(&self) -> &Audio {
         self.pulse
             .as_ref()
             .map(|p| &p.snapshot)
             .unwrap_or(&self.unavailable)
     }
+
     pub fn dispatch(&mut self, fd: RawFd) -> Vec<Change> {
         let mut changes = vec![];
         if let Some(bus) = &mut self.bus
@@ -128,6 +139,7 @@ impl Media {
         }
         changes
     }
+
     fn dispatch_bus(&mut self, changes: &mut Vec<Change>) -> io::Result<()> {
         let bus = self.bus.as_mut().unwrap();
         bus.flush()?;
@@ -142,7 +154,8 @@ impl Media {
             } else if msg.kind == Kind::Signal
                 && msg.sender.as_deref() == Some("org.freedesktop.DBus")
                 && msg.interface.as_deref() == Some("org.freedesktop.DBus")
-                && matches!(msg.body.as_slice(), [Value::String(name)] if name == notifications::NAME)
+                && let [Value::String(name)] = msg.body.as_slice()
+                && name == notifications::NAME
                 && matches!(msg.member.as_deref(), Some("NameAcquired" | "NameLost"))
             {
                 self.notifications.available = msg.member.as_deref() == Some("NameAcquired");
@@ -171,19 +184,23 @@ impl Media {
         }
         Ok(())
     }
+
     pub fn set_dnd(&mut self, enabled: bool) {
         self.notifications.dnd = enabled
     }
+
     pub fn transport(&mut self, cmd: Transport) -> io::Result<()> {
         self.players
             .command(self.bus.as_mut().ok_or(io::ErrorKind::NotConnected)?, cmd)
     }
+
     pub fn audio_command(&mut self, cmd: AudioCommand) -> io::Result<()> {
         self.pulse
             .as_mut()
             .ok_or(io::ErrorKind::NotConnected)?
             .command(cmd)
     }
+
     fn send(&mut self, messages: impl IntoIterator<Item = Message>) -> io::Result<()> {
         for message in messages {
             self.bus
@@ -193,18 +210,22 @@ impl Media {
         }
         Ok(())
     }
+
     pub fn invoke(&mut self, id: u32, key: &str) -> io::Result<()> {
         let messages = self.notifications.action(id, key, None);
         self.send(messages)
     }
+
     pub fn reply(&mut self, id: u32, text: &str) -> io::Result<()> {
         let messages = self.notifications.action(id, "inline-reply", Some(text));
         self.send(messages)
     }
+
     pub fn dismiss(&mut self, id: u32) -> io::Result<()> {
         let message = self.notifications.close(id, 2);
         self.send(message)
     }
+
     pub fn expire(&mut self, now: Instant) -> io::Result<Vec<Change>> {
         let ids = self
             .notifications

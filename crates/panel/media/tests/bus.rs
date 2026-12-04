@@ -21,6 +21,7 @@ impl Drop for Daemon {
         let _ = std::fs::remove_dir_all(&self.1);
     }
 }
+
 fn start() -> (Daemon, String) {
     let dir = std::env::temp_dir().join(format!("panel-media-bus-{}", std::process::id()));
     std::fs::create_dir(&dir).unwrap();
@@ -46,6 +47,7 @@ fn start() -> (Daemon, String) {
     assert!(ready.starts_with(&address));
     (daemon, address)
 }
+
 struct Flow {
     media: Media,
     peer: Connection,
@@ -74,6 +76,7 @@ impl Flow {
             _timeout: timeout,
         }
     }
+
     fn until(&mut self, ready: impl Fn(&Self) -> bool) {
         while !ready(self) {
             let interest = self.media.fds().next().unwrap();
@@ -94,11 +97,13 @@ impl Flow {
             }
         }
     }
+
     fn message(&mut self, ready: impl Fn(&Message) -> bool) -> Message {
         self.until(|f| f.received.iter().any(&ready));
         self.received
             .remove(self.received.iter().position(ready).unwrap())
     }
+
     fn call(&mut self, member: &str, args: Vec<Value>) -> Vec<Value> {
         let serial = self
             .peer
@@ -108,6 +113,7 @@ impl Flow {
         assert_eq!(reply.kind, Kind::Return);
         reply.body
     }
+
     fn notify(&mut self, replaces: u32, timeout: i32) -> u32 {
         let fields = vec![
             s("mail"),
@@ -128,6 +134,7 @@ impl Flow {
         }
     }
 }
+
 fn s(value: &str) -> Value {
     Value::String(value.into())
 }
@@ -138,9 +145,11 @@ fn notification_and_player_session() {
     let mut flow = Flow::new(&address);
     flow.until(|f| f.media.notifications().available());
     assert_eq!(flow.call("GetServerInformation", vec![]).len(), 4);
-    assert!(
-        matches!(&flow.call("GetCapabilities",vec![])[..],[Value::Array(_,caps)] if caps.contains(&s("inline-reply")))
-    );
+    let capabilities = flow.call("GetCapabilities", vec![]);
+    let [Value::Array(_, caps)] = capabilities.as_slice() else {
+        panic!("missing capabilities");
+    };
+    assert!(caps.contains(&s("inline-reply")));
     let id = flow.notify(0, 0);
     assert!(flow.changes.contains(&Change::Popup(id)));
     flow.media.set_dnd(true);
