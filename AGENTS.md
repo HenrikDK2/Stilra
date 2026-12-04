@@ -13,7 +13,9 @@ Prefix with `nix develop -c`.
 
 ## Rules
 
-- Stay in the paths your task names.
+- Work in your own git worktree and branch; never edit the main checkout or another agent's worktree. The lead merges.
+- Stay in the paths your task names; one owner per module at a time. Need a change elsewhere: report it, do not make it.
+- Rebase on `main` before reporting done; `just check` must pass on your branch alone.
 - Never test against or send input to the live session. Use headless; stop every process you start.
 - Dependencies: workspace crates and `wayland-*` only, never `libc`/`rustix`/others even if transitive. `just lint` enforces.
 - Unsafe: only in `crates/wm/sys/`, behind safe wrappers, each block with `// SAFETY:` invariants.
@@ -29,7 +31,7 @@ Prefix with `nix develop -c`.
 - Commit by default: each logical change as soon as it is complete and its relevant checks pass. Task-specific commit instructions win.
 - Small and focused: every commit independently reviewable and revertible. Separate a preparatory refactor from the fix it enables; keep a fix and its regression test together.
 - Before committing: `git status --short`; review `git diff HEAD -- <paths>` and read each new file in full. Only intended changes.
-- Shared tree: commit by explicit path (`git commit -- <paths>`), never `git add -A` or `git commit -a`. Leave out paths with unrelated edits; report if that blocks the commit.
+- Commit by explicit path (`git commit -- <paths>`), never `git add -A` or `git commit -a`. Leave out paths with unrelated edits; report if that blocks the commit.
 - Message: clear, describes what changed.
 
 ## Tests
