@@ -8,6 +8,7 @@ use shared_pipewire::Error;
 use shared_pipewire::abi::{activation, clock, position};
 use shared_pipewire::activation::Activation;
 use shared_pipewire::pod::ids::node_command;
+use shared_pipewire::protocol::ID_INVALID;
 use shared_pipewire::protocol::opcode::core_event;
 use shared_pipewire::shm::SharedWords;
 
@@ -115,4 +116,29 @@ fn start_marks_own_activation_finished() {
     let own = harness.memory.block(OWN_MEM);
     assert_eq!(own.load_u64(activation::AWAKE_TIME), Ok(0), "no recovery");
     assert_eq!(own.load_u64(activation::FINISH_TIME), Ok(0), "no recovery");
+}
+
+/// Removing the active mix lets the next consumer take over: its IO area
+/// receives the frames.
+#[test]
+fn next_mix_takes_over_after_active_mix_removed() {
+    let mut harness = running();
+    let next_io = IO_OFFSET + 128;
+
+    harness.feed(&mix_info(5, ID_INVALID)).unwrap();
+    harness.feed(&mix_info(7, 62)).unwrap();
+    harness
+        .feed(&port_set_io(7, GRAPH_MEM, next_io as u32))
+        .unwrap();
+    assert!(harness.take_events().is_empty(), "no extra viewer");
+
+    let outcome = harness
+        .node
+        .driver_cycle(&mut harness.memory, 1_000, Some(1))
+        .unwrap();
+    assert!(outcome.published());
+
+    let graph = harness.memory.block(GRAPH_MEM);
+    assert_eq!(graph[next_io..next_io + 8], [2, 0, 0, 0, 1, 0, 0, 0]);
+    assert_eq!(graph[IO_OFFSET..IO_OFFSET + 4], [0; 4], "old mix untouched");
 }

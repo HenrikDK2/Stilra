@@ -155,7 +155,8 @@ fn second_mix_is_refused_and_reported() {
         [Event::ExtraViewerGone { mix_id: 6 }]
     );
 
-    // Removing the active mix frees the slot for the next consumer.
+    // Removing the active mix frees the slot: the next consumer is not an
+    // extra viewer. Frame delivery: client_node_cycle_state.rs.
     harness.feed(&mix_info(5, ID_INVALID)).unwrap();
     harness.feed(&mix_info(7, 62)).unwrap();
     assert!(harness.take_events().is_empty());
