@@ -342,13 +342,19 @@ def reopen():
 
 
 def signals():
-    for sig in (signal.SIGHUP, signal.SIGQUIT):
+    for sig in (signal.SIGHUP, signal.SIGQUIT, signal.SIGTERM, signal.SIGALRM):
         with session() as s:
             s.client(95)
             s.wm.send_signal(sig)
             assert s.wm.wait() == 0
             assert not (s.path/"wm-test").exists() and not (s.path/"wm-test.lock").exists()
             assert " map " in (s.path/"trace").read_text()
+
+    with session() as s:
+        # A trace FIFO without a reader stalls normal shutdown after SIGTERM.
+        os.mkfifo(s.path / "trace")
+        s.wm.terminate()
+        assert s.wm.wait(timeout=8) == 128 + signal.SIGTERM
 
 
 def pace():

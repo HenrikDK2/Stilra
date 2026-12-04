@@ -197,12 +197,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     poll.watch(socket.as_fd(), 1)?;
     poll.watch(d.as_fd(), 2)?;
     poll.watch(s.programs.signals.as_fd(), 3)?;
+    poll.watch(s.programs.signals.termination.as_fd(), 9)?;
     let mut timer = wm_sys::event::Timer::new()?;
     let mut armed = false;
     poll.watch(timer.as_fd(), 5)?;
     let tty = plan
         .as_ref()
-        .map(|_| wm_sys::device::vt::Console::enter())
+        .map(|p| wm_sys::device::vt::Console::enter(&p.card))
         .transpose()?;
     let mut kms = plan
         .as_ref()
@@ -234,6 +235,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     &commands,
                     name,
                 )?,
+                9 => break,
                 5 => {
                     timer.consume()?;
                     armed = false;
@@ -250,7 +252,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 4 => nested.as_mut().unwrap().dispatch(&mut s)?,
                 3 => match s.programs.signals.read()? {
-                    (1 | 2 | 3 | 15, _) => s.exit = true,
+                    (12, _) if kms.is_none() => s.exit = true,
                     (17, _) => s.programs.reap(),
                     (n @ (10 | 12), 128) if kms.is_some() => {
                         kms.as_mut().unwrap().switch(n == 10, &mut s)?
