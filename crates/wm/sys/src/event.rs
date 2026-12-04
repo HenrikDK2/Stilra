@@ -1,7 +1,7 @@
 //! Linux x86_64 event descriptors.
 use std::{
     fs::File,
-    io::{self, Read},
+    io::{self, Read, Write},
     os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd},
     os::unix::process::CommandExt,
     process::Command,
@@ -17,6 +17,11 @@ struct Event {
 #[derive(Default)]
 struct SignalSet([u64; 16]);
 unsafe extern "C" {
+    fn sigaction(sig: i32, action: *const SignalAction, old: *mut SignalAction) -> i32;
+    fn raise(sig: i32) -> i32;
+    fn sigwait(set: *const SignalSet, sig: *mut i32) -> i32;
+    fn eventfd(value: u32, flags: i32) -> i32;
+    fn _exit(status: i32) -> !;
     fn epoll_create1(flags: i32) -> i32;
     fn epoll_ctl(epfd: i32, op: i32, fd: i32, event: *mut Event) -> i32;
     fn epoll_wait(epfd: i32, events: *mut Event, n: i32, timeout: i32) -> i32;
@@ -61,7 +66,36 @@ impl Poll {
         }
     }
 }
+// glibc x86_64 struct sigaction.
+#[repr(C)]
+struct SignalAction {
+    handler: extern "C" fn(i32),
+    mask: SignalSet,
+    flags: u32,
+    restorer: usize,
+}
+extern "C" fn fault(signal: i32) {
+    crate::device::vt::emergency_restore();
+    // SAFETY: SA_RESETHAND restored the default action; raise queues it for handler return.
+    unsafe {
+        raise(signal);
+    }
+}
+pub(crate) fn install_fault_handlers() -> io::Result<()> {
+    let action = SignalAction {
+        handler: fault,
+        mask: SignalSet::default(),
+        flags: 0x88000000, // SA_ONSTACK | SA_RESETHAND
+        restorer: 0,
+    };
+    for signal in [4, 5, 6, 7, 8, 11, 31] {
+        // SAFETY: sigaction copies the initialized glibc action; no old action requested.
+        result(unsafe { sigaction(signal, &action, std::ptr::null_mut()) })?;
+    }
+    Ok(())
+}
 pub struct Signals {
+    pub termination: File,
     file: File,
     old: SignalSet,
     _thread_bound: std::marker::PhantomData<std::rc::Rc<()>>,
@@ -70,30 +104,64 @@ impl Signals {
     pub fn new() -> io::Result<Self> {
         let mut set = SignalSet::default();
         let mut old = SignalSet::default();
+        let mut terminating = SignalSet::default();
         // SAFETY: mask storage matches glibc's sigset_t; each signal is valid.
         unsafe {
             sigemptyset(&mut set);
-            for n in [1, 2, 3, 10, 15, 17] {
+            for n in [10, 12, 17] {
                 sigaddset(&mut set, n);
             }
         }
         // SAFETY: successful signalfd transfers ownership of a fresh fd.
         let file = unsafe { File::from_raw_fd(result(signalfd(-1, &set, 0x80800))?) };
+        // SAFETY: valid Linux default-terminate signals, excluding synchronous faults
+        // and the two glibc-internal real-time signals.
+        unsafe {
+            for n in [1, 2, 3, 13, 14, 15, 16, 24, 25, 26, 27, 29, 30]
+                .into_iter()
+                .chain(34..=64)
+            {
+                sigaddset(&mut terminating, n);
+                sigaddset(&mut set, n);
+            }
+        }
+        // SAFETY: eventfd returns an owned descriptor on success.
+        let termination = unsafe { File::from_raw_fd(result(eventfd(0, 0x80000))?) };
+        let mut notify = termination.try_clone()?;
         // SAFETY: both mask pointers remain valid for the call.
         let err = unsafe { pthread_sigmask(0, &set, &mut old) };
         if err != 0 {
             return Err(io::Error::from_raw_os_error(err));
         }
-        Ok(Self {
+        let signals = Self {
+            termination,
             file,
             old,
             _thread_bound: Default::default(),
-        })
+        };
+        std::thread::Builder::new()
+            .name("wm-shutdown".into())
+            .spawn(move || {
+                let mut signal = 0;
+                // SAFETY: this thread inherited the blocked set, and both buffers are live.
+                if unsafe { sigwait(&terminating, &mut signal) } == 0
+                    && notify.write_all(&1u64.to_ne_bytes()).is_ok()
+                {
+                    std::thread::sleep(std::time::Duration::from_secs(2));
+                }
+                crate::device::vt::emergency_restore();
+                // SAFETY: terminate all threads without destructors or locks.
+                unsafe { _exit(128 + signal) }
+            })?;
+        Ok(signals)
     }
-    pub fn read(&mut self) -> io::Result<u32> {
+    pub fn read(&mut self) -> io::Result<(u32, i32)> {
         let mut record = [0; 128];
         self.file.read_exact(&mut record)?;
-        Ok(u32::from_ne_bytes(record[..4].try_into().unwrap()))
+        Ok((
+            u32::from_ne_bytes(record[..4].try_into().unwrap()),
+            i32::from_ne_bytes(record[8..12].try_into().unwrap()),
+        ))
     }
     pub fn restore_in_child(&self, cmd: &mut Command) {
         let mask = self.old.0;

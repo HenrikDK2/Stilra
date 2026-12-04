@@ -49,10 +49,12 @@ pub fn cards() -> io::Result<Vec<Card>> {
         .collect())
 }
 pub fn inputs() -> io::Result<Vec<Input>> {
-    entries("/sys/class/input")?
+    let mut inputs = Vec::new();
+    for n in entries("/sys/class/input")?
         .into_iter()
         .filter(|n| numbered(n, "event"))
-        .map(|n| {
+    {
+        let read = || -> io::Result<Input> {
             let name =
                 fs::read_to_string(Path::new("/sys/class/input").join(&n).join("device/name"))?;
             let caps = Path::new("/sys/class/input")
@@ -66,11 +68,16 @@ pub fn inputs() -> io::Result<Vec<Input>> {
             Ok(Input {
                 keyboard: low_word("key")? & (1 << 30) != 0,
                 relative_pointer: low_word("rel")? & 3 == 3,
-                node: Path::new("/dev/input").join(n),
+                node: Path::new("/dev/input").join(&n),
                 name: name.trim_end().into(),
             })
-        })
-        .collect()
+        };
+        match read() {
+            Ok(input) => inputs.push(input),
+            Err(e) => eprintln!("skipping /dev/input/{n}: {e}"),
+        }
+    }
+    Ok(inputs)
 }
 
 pub(crate) fn check_node(file: &fs::File, major: u64) -> io::Result<()> {

@@ -87,6 +87,11 @@ impl Device {
         self.query(0x23, &mut c.absolute)?;
         Ok(c)
     }
+    pub fn key_state(&self) -> io::Result<[u8; 96]> {
+        let mut keys = [0; 96];
+        self.query(0x18, &mut keys)?;
+        Ok(keys)
+    }
     pub fn read_events(&self, events: &mut [InputEvent]) -> io::Result<usize> {
         // SAFETY: input_event has no padding and consists entirely of integers. Borrow ends before interpreting records.
         let bytes = unsafe {

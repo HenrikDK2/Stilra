@@ -66,11 +66,22 @@ fn select(
         .ok_or_else(|| "no modes".into())
 }
 impl Plan {
+    pub fn refresh_mhz(&self) -> i32 {
+        (hz(&self.mode) * 1000.).round() as i32
+    }
     pub fn discover(opts: &Options) -> Result<Self> {
         let policy = opts.vrr.as_deref().unwrap_or("fullscreen");
         if !matches!(policy, "fullscreen" | "always" | "off") {
             return Err("expected --vrr off|fullscreen|always".into());
         }
+        let input_check = readable_inputs(opts.dry).map(drop);
+        let dry_input_check = if opts.dry {
+            input_check
+        } else {
+            input_check?;
+            device::vt::Console::check()?;
+            Ok(())
+        };
         for node in device::cards()? {
             if opts
                 .card
@@ -250,6 +261,32 @@ impl Plan {
                 if cp.contains_key("VRR_ENABLED") {
                     add(crtc, &cp, "VRR_ENABLED", 0)?
                 }
+                for key in ["GAMMA_LUT", "DEGAMMA_LUT", "CTM"] {
+                    if cp.contains_key(key) {
+                        add(crtc, &cp, key, 0)?;
+                    }
+                }
+                for key in ["rotation", "alpha", "pixel blend mode", "zpos"] {
+                    let Some(p) = plane.properties.get(key) else {
+                        continue;
+                    };
+                    if p.flags & 4 != 0 {
+                        continue;
+                    } // immutable
+                    let value = match key {
+                        "rotation" => 1, // DRM_MODE_ROTATE_0
+                        "alpha" => 0xffff,
+                        "pixel blend mode" => {
+                            p.enums
+                                .iter()
+                                .find(|(_, n)| n == "Pre-multiplied")
+                                .ok_or("missing default blend mode")?
+                                .0
+                        }
+                        _ => *p.values.first().ok_or("missing zpos minimum")?,
+                    };
+                    add(plane.id, &plane.properties, key, value)?;
+                }
                 let (w, h) = (u64::from(mode.hdisplay), u64::from(mode.vdisplay));
                 for (k, v) in [
                     ("FB_ID", 0),
@@ -300,24 +337,8 @@ impl Plan {
                             _ => println!("{o} {k}={v}"),
                         }
                     }
-                    for input in device::inputs()? {
-                        if input.keyboard || input.relative_pointer {
-                            let access = match wm_sys::evdev::Device::open(&input.node)
-                                .and_then(|d| d.capabilities())
-                            {
-                                Ok(_) => String::from("readable"),
-                                Err(e) => format!("{e} (requires active seat ACL or input group)"),
-                            };
-                            println!(
-                                "input {} {} keyboard={} relative-pointer={} {access}",
-                                input.node.display(),
-                                input.name,
-                                input.keyboard,
-                                input.relative_pointer
-                            )
-                        }
-                    }
                 }
+                dry_input_check?;
                 if opts.hdr && FORMAT == u32::from_le_bytes(*b"XR24") {
                     return Err(
                         "HDR requires a BT.2020 PQ 10-bit pixel pipeline; XR24 renderer is SDR"
@@ -340,4 +361,42 @@ impl Plan {
         }
         Err("no matching connected output".into())
     }
+}
+
+pub(super) fn readable_inputs(
+    verbose: bool,
+) -> Result<Vec<(PathBuf, wm_sys::evdev::Device, bool)>> {
+    let mut devices = Vec::new();
+    for input in device::inputs()?
+        .into_iter()
+        .filter(|i| i.keyboard || i.relative_pointer)
+    {
+        let opened = wm_sys::evdev::Device::open(&input.node)
+            .and_then(|d| Ok((d.capabilities()?, d.identity()?, d)));
+        match opened {
+            Ok((caps, id, d)) if caps.keyboard() || caps.relative[0] & 3 == 3 => {
+                // The Steam Controller Puck emulates a USB keyboard even with no controller paired.
+                let keyboard =
+                    caps.keyboard() && (id.bustype, id.vendor, id.product) != (3, 0x28de, 0x1304);
+                if verbose {
+                    println!(
+                        "input {} {} readable keyboard={}",
+                        input.node.display(),
+                        input.name,
+                        keyboard
+                    );
+                }
+                devices.push((input.node, d, keyboard));
+            }
+            Ok(_) => eprintln!(
+                "skipping {}: no keyboard or relative pointer capability",
+                input.node.display()
+            ),
+            Err(e) => eprintln!("skipping {} ({}): {e}", input.node.display(), input.name),
+        }
+    }
+    if !devices.iter().any(|d| d.2) {
+        return Err("no readable keyboard; join the input group and log in again, or install a udev uaccess rule".into());
+    }
+    Ok(devices)
 }

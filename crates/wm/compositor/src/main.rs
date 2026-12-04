@@ -165,7 +165,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (term, launch) = commands(&config);
     let programs = spawn::Programs::new(term, launch, name.to_owned())?;
     let plan = if backend == "kms" {
-        wm_sys::device::vt::Console::check()?;
         Some(backend::kms::Plan::discover(&kms_options)?)
     } else {
         None
@@ -173,6 +172,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(p) = &plan {
         size = (p.mode.hdisplay.into(), p.mode.vdisplay.into())
     }
+    handlers::output::register(
+        &handle,
+        match &plan {
+            Some(plan) => plan.refresh_mhz(),
+            None if backend == "headless" => (refresh * 1000) as i32,
+            None => 60_000,
+        },
+    );
     let mut s = State::new(
         size.0,
         size.1,
@@ -190,12 +197,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     poll.watch(socket.as_fd(), 1)?;
     poll.watch(d.as_fd(), 2)?;
     poll.watch(s.programs.signals.as_fd(), 3)?;
+    poll.watch(s.programs.signals.termination.as_fd(), 9)?;
     let mut timer = wm_sys::event::Timer::new()?;
     let mut armed = false;
     poll.watch(timer.as_fd(), 5)?;
     let tty = plan
         .as_ref()
-        .map(|_| wm_sys::device::vt::Console::enter())
+        .map(|p| wm_sys::device::vt::Console::enter(&p.card))
         .transpose()?;
     let mut kms = plan
         .as_ref()
@@ -227,6 +235,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     &commands,
                     name,
                 )?,
+                9 => break,
                 5 => {
                     timer.consume()?;
                     armed = false;
@@ -243,10 +252,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 4 => nested.as_mut().unwrap().dispatch(&mut s)?,
                 3 => match s.programs.signals.read()? {
-                    1 | 2 | 3 | 15 => s.exit = true,
-                    17 => s.programs.reap(),
-                    10 if kms.is_some() => kms.as_mut().unwrap().switch(&poll, &mut s)?,
-                    10 => {
+                    (12, _) if kms.is_none() => s.exit = true,
+                    (17, _) => s.programs.reap(),
+                    (n @ (10 | 12), 128) if kms.is_some() => {
+                        kms.as_mut().unwrap().switch(n == 10, &mut s)?
+                    }
+                    (10, _) if kms.is_none() => {
                         if let Some(p) = &dump {
                             backend::headless::dump(p, s.w, s.h, &s.frame)?
                         }

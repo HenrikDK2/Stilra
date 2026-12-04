@@ -2,13 +2,20 @@
 use std::{
     fs::{File, OpenOptions},
     io,
-    os::{fd::AsRawFd, unix::fs::MetadataExt},
-    sync::Arc,
+    os::{
+        fd::{AsFd, AsRawFd},
+        unix::fs::MetadataExt,
+    },
+    sync::{
+        OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 unsafe extern "C" {
     fn ioctl(fd: i32, request: usize, ...) -> i32;
     fn tcgetpgrp(fd: i32) -> i32;
+    fn getpid() -> i32;
     fn getpgrp() -> i32;
 }
 #[repr(C)]
@@ -35,6 +42,8 @@ fn get<T: Default>(file: &File, req: usize) -> io::Result<T> {
 }
 struct Saved {
     file: File,
+    card: crate::drm::Card,
+    pid: i32,
     mode: Mode,
     keyboard: i32,
     display: i32,
@@ -49,12 +58,28 @@ impl Saved {
         check(unsafe { ioctl(self.file.as_raw_fd(), 0x5602, m) })
     }
     fn restore(&self) {
-        let _ = self.scalar(0x4b45, self.keyboard);
-        let _ = self.scalar(0x4b3a, self.display);
-        let _ = self.mode(&self.mode);
+        // SAFETY: immutable process-lifetime fds and VT mode. No allocation, locks or logging.
+        unsafe {
+            if getpid() != self.pid {
+                return;
+            }
+            ioctl(self.file.as_raw_fd(), 0x4b45, self.keyboard);
+            ioctl(self.file.as_raw_fd(), 0x4b3a, self.display);
+            ioctl(self.file.as_raw_fd(), 0x5602, &self.mode);
+            ioctl(self.card.as_fd().as_raw_fd(), 0x641f, 0);
+        }
     }
 }
-pub struct Console(Arc<Saved>);
+static SAVED: OnceLock<Saved> = OnceLock::new();
+static ARMED: AtomicBool = AtomicBool::new(false);
+pub(crate) fn emergency_restore() {
+    if ARMED.load(Ordering::Acquire)
+        && let Some(saved) = SAVED.get()
+    {
+        saved.restore();
+    }
+}
+pub struct Console(&'static Saved);
 impl Console {
     fn foreground() -> io::Result<File> {
         let file = OpenOptions::new()
@@ -77,9 +102,12 @@ impl Console {
     pub fn check() -> io::Result<()> {
         Self::foreground().map(drop)
     }
-    pub fn enter() -> io::Result<Self> {
+    pub fn enter(card: &crate::drm::Card) -> io::Result<Self> {
         let file = Self::foreground()?;
         let saved = Saved {
+            card: card.clone(),
+            // SAFETY: getpid takes no arguments.
+            pid: unsafe { getpid() },
             mode: get(&file, 0x5601)?,
             keyboard: get(&file, 0x4b44)?,
             display: get(&file, 0x4b3b)?,
@@ -88,24 +116,30 @@ impl Console {
         if saved.mode.mode != 0 || saved.display != 0 {
             return Err(io::Error::other("VT is already owned"));
         }
-        let vt = Self(Arc::new(saved));
-        let weak = Arc::downgrade(&vt.0);
+        SAVED
+            .set(saved)
+            .map_err(|_| io::Error::other("console already initialized"))?;
+        let vt = Self(SAVED.get().unwrap());
+        crate::event::install_fault_handlers()?;
         let previous = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |info| {
-            if let Some(s) = weak.upgrade() {
-                s.restore();
-            }
+            emergency_restore();
             previous(info);
         }));
+        ARMED.store(true, Ordering::Release);
         vt.0.mode(&Mode {
             mode: 1,
             release: 10,
-            acquire: 10,
+            acquire: 12,
             ..Default::default()
         })?;
         vt.0.scalar(0x4b45, 4)?;
         vt.0.scalar(0x4b3a, 1)?;
         Ok(vt)
+    }
+    pub fn active(&self) -> io::Result<bool> {
+        let state: [u16; 3] = get(&self.0.file, 0x5603)?;
+        Ok(self.0.file.metadata()?.rdev() == 0x400 + u64::from(state[0]))
     }
     pub fn switch(&self, n: u16) -> io::Result<()> {
         self.0.scalar(0x5606, n.into())
@@ -119,6 +153,7 @@ impl Console {
 }
 impl Drop for Console {
     fn drop(&mut self) {
-        self.0.restore()
+        self.0.restore();
+        ARMED.store(false, Ordering::Release);
     }
 }
