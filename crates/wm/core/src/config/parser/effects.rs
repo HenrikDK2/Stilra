@@ -1,31 +1,40 @@
+//! Window effect settings shared by `window` and `app` blocks.
+
 use super::super::app::Overrides;
 use super::*;
+
 impl Block<'_> {
+    /// Reads opacity, frost, and blur from a window or app block.
     pub(super) fn effects(&self, errors: &mut Vec<Diagnostic>) -> Overrides {
         let mut effects = Overrides::default();
-        if matches!(self.kind, "window" | "app") {
-            for (&key, &value) in &self.fields {
-                match key {
-                    "opacity" | "frost" => match value
-                        .text
-                        .strip_suffix('%')
-                        .and_then(|v| v.parse::<u8>().ok())
-                    {
-                        Some(n @ 0..=100) if key == "opacity" => effects.opacity = Some(n),
-                        Some(n @ 0..=100) => effects.frost = Some(n),
-                        _ => errors.push(value.error("Enter a percentage.", "0% through 100%")),
-                    },
-                    "blur" => match value.text.parse() {
-                        Ok(n) => effects.blur = Some(n),
-                        Err(_) => {
-                            errors.push(value.error("Enter a blur radius.", "0 through 65535"))
-                        }
-                    },
+        if !matches!(self.kind, BlockKind::Window | BlockKind::App) {
+            return effects;
+        }
 
-                    _ => {}
-                }
+        for (&key, &value) in &self.fields {
+            match key {
+                "opacity" => effects.opacity = percentage(value, errors),
+                "frost" => effects.frost = percentage(value, errors),
+                "blur" => match value.text.parse() {
+                    Ok(radius) => effects.blur = Some(radius),
+                    Err(_) => errors.push(value.error("Enter a blur radius.", "0 through 65535")),
+                },
+                _ => {}
             }
         }
         effects
     }
+}
+
+/// Parses `0%` through `100%`.
+fn percentage(value: Word, errors: &mut Vec<Diagnostic>) -> Option<u8> {
+    let percent = value
+        .text
+        .strip_suffix('%')
+        .and_then(|number| number.parse::<u8>().ok())
+        .filter(|percent| *percent <= 100);
+    if percent.is_none() {
+        errors.push(value.error("Enter a percentage.", "0% through 100%"));
+    }
+    percent
 }

@@ -1,271 +1,193 @@
+//! Configuration blocks: kinds, per-line entries, and conversion into `Config` when closed.
+
+mod app;
 mod columns;
-use columns::{column_index, column_names};
+mod keybinds;
+mod layout;
 
 use super::*;
-impl Block<'_> {
-    #[expect(
-        clippy::too_many_lines,
-        reason = "quality backlog: extract named steps"
-    )]
-    #[expect(
-        clippy::excessive_nesting,
-        reason = "quality backlog: flatten nested branches"
-    )]
-    pub(super) fn finish(self, c: &mut Config, errors: &mut Vec<Diagnostic>) {
-        if self.kind == "app" && self.entries == 0 {
-            errors.push(self.label.problem(EMPTY_APP));
-        }
-        let effects = self.effects(errors);
-        if self.kind == "window" {
-            effects.apply(&mut c.window);
-            return;
-        }
-        if self.kind == "app" {
-            let mut app = App {
-                effects,
-                pattern: self.label.text.into(),
-                ..Default::default()
-            };
-            for (key, value) in self.fields {
-                match key {
-                    "start" => match command_words(value.text) {
-                        Ok(words) => app.start = Some(words),
-                        Err(msg) => {
-                            errors.push(value.error(msg, "a command with optional arguments"))
-                        }
-                    },
-                    "delay" => {
-                        let ns = [
-                            ("ms", 1_000_000),
-                            ("s", 1_000_000_000),
-                            ("m", 60_000_000_000),
-                        ]
-                        .into_iter()
-                        .find_map(|(unit, scale)| {
-                            value
-                                .text
-                                .strip_suffix(unit)?
-                                .parse::<u64>()
-                                .ok()?
-                                .checked_mul(scale)
-                        });
-                        match ns {
-                            Some(ns) => app.delay = std::time::Duration::from_nanos(ns),
-                            None => errors.push(
-                                value.error("Enter a duration with its unit.", "500ms, 5s or 2m"),
-                            ),
-                        }
-                    }
-                    "workspace" => match value.text.parse::<usize>() {
-                        Ok(n @ 1..=10) => app.workspace = Some(n - 1),
-                        _ => errors.push(value.problem(WORKSPACE)),
-                    },
-                    "floating" => match value.text {
-                        "yes" => app.floating = true,
-                        "no" => {}
-                        _ => errors.push(value.unknown("a floating setting", &["yes", "no"])),
-                    },
-                    "silent" => match value.text {
-                        "yes" => app.silent = true,
-                        "no" => {}
-                        _ => errors.push(value.unknown("a silent setting", &["yes", "no"])),
-                    },
-                    _ => {}
-                }
-            }
-            c.apps.push(app);
-            return;
-        }
-        if self.kind == "gaps" {
-            c.gaps = self.gaps;
-        }
-        if self.kind == "wallpaper" {
-            c.wallpaper = super::wallpaper::parse(self, errors);
-            return;
-        }
-        if self.kind != "layout" {
-            return;
-        }
-        let Some(weights) = self.fields.get("columns") else {
-            if !self.suggested_columns {
-                errors.push(self.label.problem(MISSING_COLUMNS));
-            }
-            for name in ["fill", "extra"] {
-                if let Some(value) = self.fields.get(name) {
-                    for item in value.text.split(',') {
-                        let word = value.part(item.trim());
-                        if !["left", "middle", "right"].contains(&word.text)
-                            && column_index(word.text, usize::MAX).is_none()
-                        {
-                            let mut d = word.unknown(COLUMN, &["left", "middle", "right"]);
-                            d.expected =
-                                "left, middle, right, or a column number such as 1 or 1st".into();
-                            errors.push(d);
-                        }
-                    }
-                }
-            }
-            return;
-        };
-        let mut widths = Vec::new();
-        for w in weights.text.split_whitespace() {
-            match w.strip_suffix('%').unwrap_or(w).parse::<f64>() {
-                Ok(n) if n > 0.0 && n.is_finite() => widths.push(n),
-                _ => errors.push(weights.part(w).width_error()),
-            }
-        }
-        let count = weights.text.split_whitespace().count();
-        let mut column = |w: Word| {
-            let found = column_index(w.text, count);
-            if found.is_none() {
-                let names = column_names(count);
-                let mut d = w.unknown(
-                    COLUMN,
-                    &names.iter().map(String::as_str).collect::<Vec<_>>(),
-                );
-                if w.text == "middle" {
-                    d.message = MIDDLE.into();
-                }
-                errors.push(d);
-            }
-            found
-        };
-        let order: Vec<_> = match self.fields.get("fill") {
-            Some(v) => v
-                .text
-                .split(',')
-                .filter_map(|s| column(v.part(s.trim())))
-                .collect(),
-            None => (0..count).collect(),
-        };
-        let extra = self
-            .fields
-            .get("extra")
-            .and_then(|v| column(*v))
-            .or(order.last().copied());
-        let keep = self.fields.get("empty").is_some_and(|v| match v.text {
-            "collapse" => false,
-            "keep" => true,
-            _ => {
-                errors.push(v.unknown(EMPTY, &["keep", "collapse"]));
-                false
-            }
-        });
-        if let Some(extra) = extra
-            && widths.len() == count
-            && !order.is_empty()
-        {
-            let mut layout = Layout::new(self.label.text.into(), widths, order, extra, keep);
-            layout.gaps = self.gaps;
-            c.layouts.push(layout);
+use std::collections::BTreeMap;
+
+/// Kind of a block, named by the first word of its header.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum BlockKind {
+    Layout,
+    App,
+    Keybinds,
+    Gaps,
+    Panel,
+    Theme,
+    Wallpaper,
+    Window,
+    Output,
+    /// Unrecognized header word; its entries are read and ignored.
+    Unknown,
+}
+
+impl BlockKind {
+    pub(super) fn from_name(name: &str) -> Self {
+        match name {
+            "layout" => Self::Layout,
+            "app" => Self::App,
+            "keybinds" => Self::Keybinds,
+            "gaps" => Self::Gaps,
+            "panel" => Self::Panel,
+            "theme" => Self::Theme,
+            "wallpaper" => Self::Wallpaper,
+            "window" => Self::Window,
+            "output" => Self::Output,
+            _ => Self::Unknown,
         }
     }
 
-    pub(super) fn entry(
+    pub(super) fn name(self) -> &'static str {
+        match self {
+            Self::Layout => "layout",
+            Self::App => "app",
+            Self::Keybinds => "keybinds",
+            Self::Gaps => "gaps",
+            Self::Panel => "panel",
+            Self::Theme => "theme",
+            Self::Wallpaper => "wallpaper",
+            Self::Window => "window",
+            Self::Output => "output",
+            Self::Unknown => "unknown",
+        }
+    }
+
+    pub(super) fn is_known(self) -> bool {
+        self != Self::Unknown
+    }
+
+    /// Layout and app headers carry a name; every other header is the kind alone.
+    pub(super) fn takes_name(self) -> bool {
+        matches!(self, Self::Layout | Self::App)
+    }
+
+    /// Whether each setting may appear only once; keybinds list shortcuts instead.
+    fn has_unique_settings(self) -> bool {
+        !matches!(self, Self::Keybinds | Self::Unknown)
+    }
+}
+
+/// An open block collecting its lines until the closing `}`.
+pub(super) struct Block<'a> {
+    /// Gaps set inside this block, or inside a `gaps` block nested in a layout.
+    pub(super) gaps: Gaps,
+    pub(super) kind: BlockKind,
+    /// Block name, or the kind word for unnamed blocks; block diagnostics point here.
+    pub(super) label: Word<'a>,
+    /// Settings by key, for kinds with unique settings.
+    pub(super) fields: BTreeMap<&'a str, Word<'a>>,
+    /// Shortcuts bound so far in a keybinds block.
+    seen_keys: BTreeSet<Combo>,
+    /// Entries read so far; an app block without any is reported as empty.
+    entries: usize,
+    /// An unknown layout setting was already suggested as `columns`,
+    /// so the missing-columns diagnostic would repeat it.
+    suggested_columns: bool,
+}
+
+impl<'a> Block<'a> {
+    pub(super) fn new(kind: BlockKind, label: Word<'a>) -> Self {
+        Self {
+            gaps: Gaps::default(),
+            kind,
+            label,
+            fields: BTreeMap::new(),
+            seen_keys: BTreeSet::new(),
+            entries: 0,
+            suggested_columns: false,
+        }
+    }
+
+    /// Records one `key = value` line of this block.
+    pub(super) fn setting(
+        &mut self,
+        key: Word<'a>,
+        value: Word<'a>,
+        config: &mut Config,
+        modifier: u32,
+        errors: &mut Vec<Diagnostic>,
+    ) {
+        if self.kind == BlockKind::Layout && !LAYOUT.contains(&key.text) {
+            let diagnostic = key.unknown(SETTING, LAYOUT);
+            self.suggested_columns |= diagnostic.suggestion.as_deref() == Some("columns");
+            errors.push(diagnostic);
+            return;
+        }
+
+        if self.kind.has_unique_settings() && self.fields.insert(key.text, value).is_some() {
+            errors.push(key.problem(DUP_SETTING));
+        }
+
+        if matches!(self.kind, BlockKind::Panel | BlockKind::Theme) {
+            panel::setting(self.kind, key, value, errors);
+        } else {
+            self.entry(key, value, config, modifier, errors);
+        }
+    }
+
+    /// Applies the block to `config` once its closing `}` is read.
+    pub(super) fn finish(self, config: &mut Config, errors: &mut Vec<Diagnostic>) {
+        if self.kind == BlockKind::App && self.entries == 0 {
+            errors.push(self.label.problem(EMPTY_APP));
+        }
+
+        match self.kind {
+            BlockKind::Window => self.effects(errors).apply(&mut config.window),
+            BlockKind::App => {
+                let effects = self.effects(errors);
+                self.finish_app(effects, config, errors);
+            }
+            BlockKind::Gaps => config.gaps = self.gaps,
+            BlockKind::Wallpaper => config.wallpaper = super::wallpaper::parse(self, errors),
+            BlockKind::Layout => self.finish_layout(config, errors),
+            _ => {}
+        }
+    }
+
+    /// Validates one entry and applies entries that take effect immediately.
+    fn entry(
         &mut self,
         key: Word<'_>,
         value: Word<'_>,
-        c: &mut Config,
+        config: &mut Config,
         modifier: u32,
         errors: &mut Vec<Diagnostic>,
     ) {
         self.entries += 1;
         match self.kind {
-            "gaps" => {
-                let setting = match key.text {
-                    "inner" => &mut self.gaps.inner,
-                    "outer" => &mut self.gaps.outer,
-                    _ => {
-                        errors.push(key.unknown(SETTING, &["inner", "outer"]));
-                        return;
-                    }
-                };
-                if value.text.bytes().all(|b| b.is_ascii_digit()) {
-                    *setting = Some(value.text.parse().unwrap_or(i32::MAX));
-                } else {
-                    errors.push(value.error(
-                        "Enter a non-negative whole number of pixels.",
-                        "0 or more pixels",
-                    ));
-                }
+            BlockKind::Gaps => self.gaps_entry(key, value, errors),
+            BlockKind::Output => super::output(key, value, config, errors),
+            BlockKind::Wallpaper => super::wallpaper::setting(key, errors),
+            BlockKind::Keybinds => self.keybind_entry(key, value, config, modifier, errors),
+            BlockKind::Window if !WINDOW.contains(&key.text) => {
+                errors.push(key.unknown(SETTING, WINDOW));
             }
-            "output" => super::output(key, value, c, errors),
-            "wallpaper" => super::wallpaper::setting(key, errors),
-            "keybinds" => {
-                let k = combo(key, modifier);
-                // All actions take at most two words. Retain the third for diagnostics.
-                let mut storage = [""; 3];
-                let mut len = 0;
-                for (i, w) in value.text.split_whitespace().take(3).enumerate() {
-                    storage[i] = w;
-                    len = i + 1
-                }
-                let words = &storage[..len];
-                let a = if words == ["none"] {
-                    Ok(None)
-                } else {
-                    action(words).map(Some).ok_or_else(|| {
-                        let op = words[0];
-                        if !ACTIONS.contains(&op) {
-                            return value.part(op).unknown(ACTION, ACTIONS);
-                        }
-                        let takes_arg =
-                            matches!(op, "focus" | "move" | "layout" | "workspace" | "send");
-                        let length = 1 + usize::from(takes_arg);
-                        if let Some(extra) = words.get(length) {
-                            return value
-                                .part(extra)
-                                .error(EXTRA_ARGS, words[..length].join(" "));
-                        }
-                        let arg = value.part(words.get(1).copied().unwrap_or(op));
-                        match op {
-                            "focus" | "move" => {
-                                arg.unknown(DIRECTION, &["left", "right", "up", "down"])
-                            }
-                            "layout" => arg.unknown(CYCLE, &["next", "prev"]),
-                            "workspace" | "send" => arg.problem(WORKSPACE),
-                            _ => arg.error(NO_ARGS, op),
-                        }
-                    })
-                };
-                let k = k.map_err(|d| errors.push(d)).ok();
-                if let Some(k) = k
-                    && !self.seen_keys.insert(k)
-                {
-                    errors.push(key.problem(DUP_BIND));
-                }
-                match a {
-                    Ok(a) => {
-                        if let Some(k) = k
-                            && crate::keymap::lookup(modifier, k.modifiers, k.key) != a
-                        {
-                            c.keys.overrides.insert(k, a);
-                        }
-                    }
-                    Err(d) => errors.push(d),
-                }
-            }
-            "window" if !WINDOW.contains(&key.text) => errors.push(key.unknown(SETTING, WINDOW)),
-            "app" => {
-                if !APP.contains(&key.text) {
-                    errors.push(key.unknown(SETTING, APP));
-                    return;
-                }
-                if !matches!(key.text, "global-keys" | "exclusive-keys") {
-                    return;
-                }
-                for item in value.text.split(',') {
-                    match combo(value.part(item.trim()), modifier) {
-                        Ok(combo) => c.keys.pass.push(PassRule {
-                            combo,
-                            exclusive: key.text == "exclusive-keys",
-                            pattern: self.label.text.into(),
-                        }),
-                        Err(d) => errors.push(d),
-                    }
-                }
-            }
+            BlockKind::App => self.app_entry(key, value, config, modifier, errors),
             _ => {}
+        }
+    }
+
+    fn gaps_entry(&mut self, key: Word<'_>, value: Word<'_>, errors: &mut Vec<Diagnostic>) {
+        let setting = match key.text {
+            "inner" => &mut self.gaps.inner,
+            "outer" => &mut self.gaps.outer,
+            _ => {
+                errors.push(key.unknown(SETTING, &["inner", "outer"]));
+                return;
+            }
+        };
+
+        if value.text.bytes().all(|byte| byte.is_ascii_digit()) {
+            // Digits beyond the i32 range saturate instead of failing.
+            *setting = Some(value.text.parse().unwrap_or(i32::MAX));
+        } else {
+            errors.push(value.error(
+                "Enter a non-negative whole number of pixels.",
+                "0 or more pixels",
+            ));
         }
     }
 }
