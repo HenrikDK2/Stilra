@@ -1,0 +1,20 @@
+[package]
+name = "wm"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+wm-core = { path = "../core" }
+wm-sys = { path = "../sys" }
+wayland-server = "0.31"
+wayland-protocols = { version = "0.32", features = ["server", "client", "unstable"] }
+wayland-protocols-misc = { version = "0.3", features = ["server"] }
+wayland-client = "0.31"
+wayland-protocols-wlr = { version = "0.3", features = ["server","client"] }
+
+[[example]]
+name = "flow-client"
+path = "tests/support/client.rs"

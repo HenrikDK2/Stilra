@@ -1,0 +1,26 @@
+use super::*;
+global!(wl_seat::WlSeat, |_s, obj| {
+    obj.capabilities(wl_seat::Capability::Keyboard | wl_seat::Capability::Pointer);
+    if obj.version() >= 2 {
+        obj.name("seat0".into())
+    }
+});
+requests!(wl_seat::WlSeat, (), |s, _obj, req, _ud, init| {
+    match req {
+        wl_seat::Request::GetKeyboard { id } => {
+            let k = init.init(id, ());
+            s.init_keyboard(&k);
+            s.keyboards.push(k);
+        }
+        wl_seat::Request::GetPointer { id } => {
+            s.pointers.push(init.init(id, ()));
+        }
+        wl_seat::Request::GetTouch { id } => {
+            init.init(id, ());
+        }
+        _ => {}
+    }
+});
+requests!(wl_keyboard::WlKeyboard);
+requests!(wl_pointer::WlPointer);
+requests!(wl_touch::WlTouch);

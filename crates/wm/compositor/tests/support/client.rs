@@ -1,0 +1,135 @@
+//! A solid-color surface with protocol events on stderr for the interaction flows.
+use std::{io::Write, os::fd::AsFd};
+use wayland_client::{
+    Connection, Dispatch, QueueHandle, delegate_noop,
+    globals::{GlobalListContents, registry_queue_init},
+    protocol::{
+        wl_buffer, wl_compositor, wl_keyboard, wl_registry, wl_seat, wl_shm, wl_shm_pool,
+        wl_surface,
+    },
+};
+use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
+use wayland_protocols_wlr::layer_shell::v1::client::{
+    zwlr_layer_shell_v1 as shell, zwlr_layer_surface_v1 as layer,
+};
+struct Client {
+    surface: wl_surface::WlSurface,
+    buffer: wl_buffer::WlBuffer,
+    done: bool,
+}
+impl Client {
+    fn draw(&self) {
+        self.surface.attach(Some(&self.buffer), 0, 0);
+        self.surface.damage(0, 0, 320, 240);
+        self.surface.commit()
+    }
+}
+delegate_noop!(Client: ignore wl_surface::WlSurface);
+delegate_noop!(Client: ignore wl_buffer::WlBuffer);
+delegate_noop!(Client: ignore wl_compositor::WlCompositor);
+delegate_noop!(Client: ignore wl_shm::WlShm);
+delegate_noop!(Client: ignore wl_shm_pool::WlShmPool);
+delegate_noop!(Client: ignore wl_seat::WlSeat);
+delegate_noop!(Client: ignore shell::ZwlrLayerShellV1);
+impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Client {
+    fn event(
+        _: &mut Self,
+        _: &wl_registry::WlRegistry,
+        _: wl_registry::Event,
+        _: &GlobalListContents,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
+}
+macro_rules! events{($m:ident::$t:ident,|$s:ident,$o:ident,$e:ident|$body:block)=>{impl Dispatch<$m::$t,()> for Client{fn event($s:&mut Self,$o:&$m::$t,$e:$m::Event,_:&(),_:&Connection,_:&QueueHandle<Self>)$body}};}
+events!(xdg_wm_base::XdgWmBase, |_s, o, e| {
+    if let xdg_wm_base::Event::Ping { serial } = e {
+        o.pong(serial)
+    }
+});
+events!(xdg_surface::XdgSurface, |s, o, e| {
+    if let xdg_surface::Event::Configure { serial } = e {
+        o.ack_configure(serial);
+        s.draw()
+    }
+});
+events!(xdg_toplevel::XdgToplevel, |s, _o, e| {
+    match e {
+        xdg_toplevel::Event::Close => s.done = true,
+        xdg_toplevel::Event::Configure { states, .. }
+            if states
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .any(|b| u32::from_ne_bytes(*b) == xdg_toplevel::State::Fullscreen as u32) =>
+        {
+            eprintln!("fullscreen")
+        }
+        _ => {}
+    }
+});
+events!(layer::ZwlrLayerSurfaceV1, |s, o, e| {
+    if let layer::Event::Configure { serial, .. } = e {
+        o.ack_configure(serial);
+        s.draw()
+    }
+});
+events!(wl_keyboard::WlKeyboard, |s, _o, e| {
+    match e {
+        wl_keyboard::Event::Enter { .. } => eprintln!("entered"),
+        wl_keyboard::Event::Key {
+            key,
+            state: wayland_client::WEnum::Value(wl_keyboard::KeyState::Pressed),
+            ..
+        } => {
+            eprintln!("key {key}");
+            if key == 1 {
+                s.done = true
+            }
+        }
+        _ => {}
+    }
+});
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let color: u8 = std::env::args().nth(1).unwrap().parse()?;
+    let conn = Connection::connect_to_env()?;
+    let (g, mut queue) = registry_queue_init::<Client>(&conn)?;
+    let q = &queue.handle();
+    let comp = g.bind::<wl_compositor::WlCompositor, _, _>(q, 1..=4, ())?;
+    let shm = g.bind::<wl_shm::WlShm, _, _>(q, 1..=1, ())?;
+    g.bind::<wl_seat::WlSeat, _, _>(q, 1..=5, ())?
+        .get_keyboard(q, ());
+    let path = std::path::Path::new(&std::env::var("XDG_RUNTIME_DIR")?)
+        .join(format!("shm-{}", std::process::id()));
+    let mut file = std::fs::OpenOptions::new()
+        .create_new(true)
+        .read(true)
+        .write(true)
+        .open(&path)?;
+    std::fs::remove_file(path)?;
+    file.write_all(&vec![color; 320 * 240 * 4])?;
+    let pool = shm.create_pool(file.as_fd(), 320 * 240 * 4, q, ());
+    let buffer = pool.create_buffer(0, 320, 240, 1280, wl_shm::Format::Xrgb8888, q, ());
+    let surface = comp.create_surface(q, ());
+    if color == 255 {
+        let shell = g.bind::<shell::ZwlrLayerShellV1, _, _>(q, 1..=4, ())?;
+        let layer =
+            shell.get_layer_surface(&surface, None, shell::Layer::Overlay, "flow".into(), q, ());
+        layer.set_size(40, 40);
+        layer.set_keyboard_interactivity(layer::KeyboardInteractivity::Exclusive);
+    } else {
+        let base = g.bind::<xdg_wm_base::XdgWmBase, _, _>(q, 1..=1, ())?;
+        base.get_xdg_surface(&surface, q, ()).get_toplevel(q, ());
+    }
+    surface.commit();
+    let mut s = Client {
+        surface,
+        buffer,
+        done: false,
+    };
+    while !s.done {
+        queue.blocking_dispatch(&mut s)?;
+    }
+    Ok(())
+}

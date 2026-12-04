@@ -1,0 +1,395 @@
+use crate::{
+    handlers::Buffer,
+    render::Damage,
+    spawn::Programs,
+    trace::{Event, Trace},
+};
+use std::{
+    fs::File,
+    io::{self, Write},
+    path::PathBuf,
+};
+use wayland_protocols::xdg::shell::server::{
+    xdg_surface::XdgSurface,
+    xdg_toplevel::{self, XdgToplevel},
+};
+use wayland_protocols_wlr::layer_shell::v1::server::zwlr_layer_surface_v1::ZwlrLayerSurfaceV1;
+use wayland_server::{
+    Resource,
+    protocol::{
+        wl_buffer::WlBuffer, wl_callback::WlCallback, wl_keyboard::WlKeyboard, wl_output::WlOutput,
+        wl_pointer::WlPointer, wl_surface::WlSurface,
+    },
+};
+use wm_core::{
+    focus::Desktop,
+    layout::{Layout, Rect},
+};
+
+pub struct Surface {
+    pub obj: WlSurface,
+    pub id: u32,
+    pub xdg: Option<XdgSurface>,
+    pub top: Option<XdgToplevel>,
+    pub layer: Option<ZwlrLayerSurfaceV1>,
+    pub anchor: u32,
+    pub requested: (i32, i32),
+    pub interactive: bool,
+    pub mapped: bool,
+    pub rect: Option<Rect>,
+    pub active: bool,
+    pub border: bool,
+    pub pending: Option<Option<WlBuffer>>,
+    pub callbacks: Vec<WlCallback>,
+    pub committed_callbacks: usize,
+    pub damage: Damage,
+    pub pixels: Vec<u8>,
+    pub image_w: i32,
+    pub image_h: i32,
+    pub alpha: bool,
+    next_configure: Option<(i32, i32, bool, bool)>,
+    configured: Option<(i32, i32, bool, bool)>,
+}
+impl Surface {
+    pub fn content(&self) -> Rect {
+        let r = self.rect.unwrap_or_default();
+        if self.border { r.inset() } else { r }
+    }
+}
+pub struct State {
+    pub host: crate::backend::nested::HostEvents,
+    pub w: i32,
+    pub h: i32,
+    pub frame: Vec<u8>,
+    pub dirty: Damage,
+    pub surfaces: Vec<Surface>,
+    pub model: Desktop,
+    pub trace: Trace,
+    pub programs: Programs,
+    pub serial: u32,
+    pub next_id: u32,
+    pub keyboards: Vec<WlKeyboard>,
+    pub pointers: Vec<WlPointer>,
+    pub outputs: Vec<WlOutput>,
+    pub focused: Option<WlSurface>,
+    pub keymap: File,
+    pub keymap_size: u32,
+    pub mods: [u32; 4],
+    pub pressed: [bool; 768],
+    pub consumed: [bool; 768],
+    pub binding_mod: u32,
+    pub exit: bool,
+    pub seq: u64,
+}
+impl State {
+    pub fn new(
+        w: i32,
+        h: i32,
+        programs: Programs,
+        path: Option<PathBuf>,
+        binding_mod: u32,
+        layouts: Vec<Layout>,
+    ) -> io::Result<Self> {
+        let mut keymap = wm_sys::memory::anonymous_file()?;
+        let us = include_str!("us.xkb");
+        keymap.write_all(us.as_bytes())?;
+        keymap.write_all(&[0])?;
+        let mut dirty = Damage::new(w, h);
+        dirty.add(Rect::new(0, 0, w, h));
+        Ok(Self {
+            host: Default::default(),
+            w,
+            h,
+            frame: vec![0; w as usize * h as usize * 4],
+            dirty,
+            surfaces: Vec::new(),
+            model: Desktop::new(layouts, w, h),
+            trace: Trace::new(path),
+            programs,
+            serial: 1,
+            next_id: 1,
+            keyboards: vec![],
+            pointers: vec![],
+            outputs: vec![],
+            focused: None,
+            keymap,
+            keymap_size: us.len() as u32 + 1,
+            mods: [0; 4],
+            pressed: [false; 768],
+            consumed: [false; 768],
+            binding_mod,
+            exit: false,
+            seq: 0,
+        })
+    }
+    pub fn bounds(&self) -> Rect {
+        Rect::new(0, 0, self.w, self.h)
+    }
+    pub fn new_surface(&mut self, obj: WlSurface) {
+        let id = self.next_id;
+        self.next_id += 1;
+        self.surfaces.push(Surface {
+            obj,
+            id,
+            xdg: None,
+            top: None,
+            layer: None,
+            anchor: 0,
+            requested: (0, 0),
+            interactive: false,
+            mapped: false,
+            rect: None,
+            active: false,
+            border: false,
+            pending: None,
+            callbacks: Vec::with_capacity(4),
+            committed_callbacks: 0,
+            damage: Damage::new(self.w, self.h),
+            pixels: vec![],
+            image_w: 0,
+            image_h: 0,
+            alpha: false,
+            configured: None,
+            next_configure: None,
+        });
+    }
+    pub fn surface_mut(&mut self, obj: &WlSurface) -> &mut Surface {
+        self.surfaces.iter_mut().find(|s| s.obj == *obj).unwrap()
+    }
+    pub fn prepare(&mut self, obj: &WlSurface) {
+        let len = self.frame.len();
+        self.surface_mut(obj).pixels = vec![0; len];
+        self.model.reserve(self.surfaces.len());
+    }
+    pub fn cleanup(&mut self) {
+        self.keyboards.retain(Resource::is_alive);
+        self.outputs.retain(Resource::is_alive);
+        self.pointers.retain(Resource::is_alive);
+        let mut changed = false;
+        self.surfaces.retain_mut(|s| {
+            if !s.obj.is_alive()
+                || s.top.as_ref().is_some_and(|o| !o.is_alive())
+                || s.layer.as_ref().is_some_and(|o| !o.is_alive())
+            {
+                if s.mapped {
+                    self.model.remove(s.id);
+                    if let Some(r) = s.rect.take() {
+                        self.dirty.add(r)
+                    }
+                    changed = true;
+                    s.mapped = false;
+                }
+                s.top = None;
+                s.layer = None;
+            }
+            s.obj.is_alive()
+        });
+        if changed {
+            self.arrange()
+        }
+    }
+    pub fn arrange(&mut self) {
+        let current = self.model.current();
+        let full = current.filter(|&id| self.model.fullscreen(id));
+        let overlay = self
+            .surfaces
+            .iter()
+            .rev()
+            .find(|s| s.layer.is_some() && s.mapped && s.interactive)
+            .map(|s| s.id);
+        let focus = overlay.or(current);
+        let bounds = self.bounds();
+        for s in &mut self.surfaces {
+            let rect = if !s.mapped {
+                None
+            } else if s.layer.is_some() {
+                Some(layer_rect(bounds, s))
+            } else if let Some(id) = full {
+                (s.id == id).then_some(bounds)
+            } else {
+                self.model.rect(s.id)
+            };
+            let active = focus == Some(s.id);
+            let border = s.layer.is_none() && full != Some(s.id);
+            if rect != s.rect || s.border != border {
+                if let Some(r) = s.rect {
+                    self.dirty.add(r)
+                }
+                if let Some(r) = rect {
+                    self.dirty.add(r)
+                }
+            } else if active != s.active
+                && border
+                && let Some(r) = rect
+            {
+                self.dirty.borders(r)
+            }
+            s.rect = rect;
+            s.active = active;
+            s.border = border;
+            if rect.is_some() && s.top.is_some() {
+                let r = s.content();
+                s.next_configure = Some((r.w.max(1), r.h.max(1), active, full == Some(s.id)))
+            }
+        }
+        self.change_focus(focus);
+    }
+    pub fn commit(&mut self, obj: &WlSurface) {
+        let idx = self.surfaces.iter().position(|s| s.obj == *obj).unwrap();
+        let bounds = self.bounds();
+        let s = &mut self.surfaces[idx];
+        let mut map_change = false;
+        if s.configured.is_none() {
+            if let Some(role) = &s.layer {
+                let r = layer_rect(bounds, s);
+                self.serial = self.serial.wrapping_add(1);
+                role.configure(self.serial, r.w as u32, r.h as u32);
+                s.configured = Some((r.w, r.h, false, false));
+            } else if s.top.is_some() {
+                let r = self.model.next_window().inset();
+                s.next_configure = Some((r.w.max(1), r.h.max(1), true, false));
+            }
+        }
+        if let Some(buffer) = s.pending.take() {
+            match buffer {
+                Some(buf) => {
+                    if let Some(b) = buf.data::<Buffer>()
+                        && !s.pixels.is_empty()
+                    {
+                        let w = b.w.min(self.w);
+                        let h = b.h.min(self.h);
+                        if !s.mapped || w != s.image_w || h != s.image_h || b.alpha != s.alpha {
+                            if let Some(rect) = s.rect {
+                                self.dirty.add(rect)
+                            }
+                            s.damage.add(Rect::new(0, 0, w, h))
+                        }
+                        s.image_w = w;
+                        s.image_h = h;
+                        s.alpha = b.alpha;
+                        for r in s.damage.iter() {
+                            let r = r.clip(Rect::new(0, 0, w, h));
+                            if r.w == 0 || r.h == 0 {
+                                continue;
+                            }
+                            let src = b.offset + r.y as usize * b.stride + r.x as usize * 4;
+                            let dst = (r.y as usize * self.w as usize + r.x as usize) * 4;
+                            if !b.map.copy_rows(
+                                src,
+                                b.stride,
+                                &mut s.pixels[dst..],
+                                self.w as usize * 4,
+                                r.w as usize * 4,
+                                r.h as usize,
+                            ) {
+                                obj.post_error(0u32, "unreadable shm buffer");
+                                return;
+                            }
+                        }
+                        if !s.mapped {
+                            s.mapped = true;
+                            map_change = true;
+                            if s.top.is_some() {
+                                self.model.insert(s.id)
+                            }
+                            self.trace.push(Event::Number("map", s.id.into()));
+                            for out in &self.outputs {
+                                if out.id().same_client_as(&s.obj.id()) {
+                                    s.obj.enter(out)
+                                }
+                            }
+                        }
+                    }
+                    if buf.is_alive() {
+                        buf.release()
+                    }
+                }
+                None => {
+                    if s.mapped {
+                        s.mapped = false;
+                        map_change = true;
+                        self.model.remove(s.id);
+                        s.configured = None;
+                        s.next_configure = None;
+                    }
+                }
+            }
+        }
+        if let Some(rect) = s.rect {
+            let c = s.content();
+            for r in s.damage.iter() {
+                let r = r.clip(Rect::new(0, 0, c.w, c.h));
+                if r.w == 0 || r.h == 0 {
+                    continue;
+                }
+                self.dirty
+                    .add(Rect::new(c.x + r.x, c.y + r.y, r.w, r.h).clip(rect))
+            }
+        }
+        s.committed_callbacks = s.callbacks.len();
+        s.damage.clear();
+        if map_change {
+            self.arrange()
+        }
+    }
+    pub fn callbacks(&mut self) {
+        let now = (wm_sys::time::monotonic_ns() / 1_000_000) as u32;
+        for s in &mut self.surfaces {
+            if s.rect.is_some() {
+                for cb in s
+                    .callbacks
+                    .drain(..std::mem::take(&mut s.committed_callbacks))
+                {
+                    cb.done(now)
+                }
+            }
+        }
+    }
+    /// The generated xdg API consumes an owned state array. Serialize it once
+    /// after dispatch, coalescing changes to the same toplevel within a batch.
+    pub fn flush_configures(&mut self) {
+        for s in &mut self.surfaces {
+            let Some(cfg) = s.next_configure.take() else {
+                continue;
+            };
+            if Some(cfg) == s.configured {
+                continue;
+            }
+            let (Some(top), Some(xdg)) = (&s.top, &s.xdg) else {
+                continue;
+            };
+            let (w, h, active, full) = cfg;
+            let mut states = Vec::with_capacity(8);
+            let mode = if full {
+                xdg_toplevel::State::Fullscreen
+            } else {
+                xdg_toplevel::State::Maximized
+            };
+            states.extend((mode as u32).to_ne_bytes());
+            if active {
+                states.extend((xdg_toplevel::State::Activated as u32).to_ne_bytes())
+            }
+            top.configure(w, h, states);
+            self.serial = self.serial.wrapping_add(1);
+            xdg.configure(self.serial);
+            s.configured = Some(cfg);
+        }
+    }
+}
+
+fn layer_rect(b: Rect, s: &Surface) -> Rect {
+    let (w, h) = s.requested;
+    let w = if w == 0 { b.w } else { w.min(b.w) };
+    let h = if h == 0 { b.h } else { h.min(b.h) };
+    let pos = |mask, first, last, gap| match mask {
+        m if m == first => 0,
+        m if m == last => gap,
+        _ => gap / 2,
+    };
+    Rect::new(
+        pos(s.anchor & 12, 4, 8, b.w - w),
+        pos(s.anchor & 3, 1, 2, b.h - h),
+        w,
+        h,
+    )
+}

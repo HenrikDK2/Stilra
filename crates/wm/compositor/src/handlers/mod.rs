@@ -1,0 +1,50 @@
+use crate::state::State;
+use wayland_protocols::xdg::{decoration::zv1::server::*, shell::server::*};
+use wayland_protocols_misc::zwp_virtual_keyboard_v1::server::*;
+use wayland_protocols_wlr::layer_shell::v1::server::*;
+use wayland_server::protocol::*;
+use wayland_server::{
+    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource, WEnum,
+};
+macro_rules! global {
+    ($iface:ty,|$s:ident,$obj:ident|$body:block) => {
+        impl GlobalDispatch<$iface, ()> for State {
+            fn bind(
+                $s: &mut Self,
+                _: &DisplayHandle,
+                _: &Client,
+                new: New<$iface>,
+                _: &(),
+                init: &mut DataInit<'_, Self>,
+            ) {
+                let $obj = init.init(new, ());
+                $body
+            }
+        }
+    };
+    ($iface:ty) => {
+        global!($iface, |_s, _obj| {});
+    };
+}
+macro_rules! requests {
+ ($module:ident::$iface:ident,$data:ty,|$s:ident,$obj:ident,$req:ident,$ud:ident,$init:ident|$body:block)=>{
+ impl Dispatch<$module::$iface,$data> for State{
+ fn request($s:&mut Self,_:&Client,$obj:&$module::$iface,$req:$module::Request,$ud:&$data,_:&DisplayHandle,$init:&mut DataInit<'_,Self>)$body
+ }};
+ ($module:ident::$iface:ident)=>{requests!($module::$iface,(),|_s,_obj,_req,_ud,_init|{});};
+}
+mod compositor;
+mod data_device;
+mod decoration;
+mod layer_shell;
+mod output;
+mod seat;
+mod shell;
+mod shm;
+mod subcompositor;
+mod virtual_keyboard;
+pub fn register(d: &DisplayHandle) {
+    macro_rules! add{($($t:ty=>$v:expr),*)=>{$(d.create_global::<State,$t,_>($v,());)*}}
+    add!(wl_subcompositor::WlSubcompositor=>1,wl_compositor::WlCompositor=>4,wl_shm::WlShm=>1,wl_output::WlOutput=>4,wl_seat::WlSeat=>5,wl_data_device_manager::WlDataDeviceManager=>3,xdg_wm_base::XdgWmBase=>3,zxdg_decoration_manager_v1::ZxdgDecorationManagerV1=>1,zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1=>1,zwlr_layer_shell_v1::ZwlrLayerShellV1=>4);
+}
+pub use shm::Buffer;

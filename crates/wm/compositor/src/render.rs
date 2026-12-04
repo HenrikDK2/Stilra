@@ -1,0 +1,192 @@
+use crate::state::{State, Surface};
+use wm_core::layout::Rect;
+/// Common damage fits inline. An exact pixel mask handles arbitrarily fragmented
+/// damage without growing a vector or repainting the gaps between rectangles.
+pub struct Damage {
+    rects: [Rect; 64],
+    len: usize,
+    bounds: Rect,
+    overflow: Vec<u64>,
+    fragmented: bool,
+}
+impl Damage {
+    pub fn new(w: i32, h: i32) -> Self {
+        Self {
+            rects: [Rect::default(); 64],
+            len: 0,
+            bounds: Rect::new(0, 0, w, h),
+            overflow: vec![0; (w as usize * h as usize).div_ceil(64)],
+            fragmented: false,
+        }
+    }
+    pub fn clear(&mut self) {
+        self.len = 0;
+        if self.fragmented {
+            self.overflow.fill(0);
+            self.fragmented = false
+        }
+    }
+    pub fn add(&mut self, r: Rect) {
+        let r = r.clip(self.bounds);
+        if r.w == 0 || r.h == 0 || self.rects[..self.len].iter().any(|b| r.clip(*b) == r) {
+            return;
+        }
+        if r == self.bounds {
+            self.clear()
+        }
+        if self.len < self.rects.len() {
+            self.rects[self.len] = r;
+            self.len += 1;
+            return;
+        }
+        self.fragmented = true;
+        for y in r.y..r.y + r.h {
+            let start = (y * self.bounds.w + r.x) as usize;
+            let end = start + r.w as usize;
+            for (word, bits) in self
+                .overflow
+                .iter_mut()
+                .enumerate()
+                .take(end.div_ceil(64))
+                .skip(start / 64)
+            {
+                let low = start.saturating_sub(word * 64);
+                let high = (end - word * 64).min(64);
+                *bits |= (u64::MAX << low) & (u64::MAX >> (64 - high));
+            }
+        }
+    }
+    pub fn iter(&self) -> impl Iterator<Item = Rect> + '_ {
+        let width = self.bounds.w as usize;
+        let limit = if self.fragmented {
+            width * self.bounds.h as usize
+        } else {
+            0
+        };
+        let bit = |i: usize| self.overflow[i / 64] & (1 << (i % 64)) != 0;
+        let mut i = 0;
+        self.rects[..self.len]
+            .iter()
+            .copied()
+            .chain(std::iter::from_fn(move || {
+                while i < limit && !bit(i) {
+                    i += 1
+                }
+                if i == limit {
+                    return None;
+                }
+                let start = i;
+                let end = (start / width + 1) * width;
+                while i < end && bit(i) {
+                    i += 1
+                }
+                Some(Rect::new(
+                    (start % width) as i32,
+                    (start / width) as i32,
+                    (i - start) as i32,
+                    1,
+                ))
+            }))
+    }
+    pub fn borders(&mut self, r: Rect) {
+        for edge in edges(r) {
+            self.add(edge)
+        }
+    }
+}
+fn edges(r: Rect) -> [Rect; 4] {
+    [
+        Rect::new(r.x, r.y, r.w, 2),
+        Rect::new(r.x, r.y + r.h - 2, r.w, 2),
+        Rect::new(r.x, r.y, 2, r.h),
+        Rect::new(r.x + r.w - 2, r.y, 2, r.h),
+    ]
+}
+fn fill(frame: &mut [u8], stride: usize, r: Rect, color: [u8; 4]) {
+    for y in r.y..r.y + r.h {
+        let start = (y as usize * stride + r.x as usize) * 4;
+        for p in frame[start..start + r.w as usize * 4]
+            .as_chunks_mut::<4>()
+            .0
+        {
+            p.copy_from_slice(&color)
+        }
+    }
+}
+fn paint(frame: &mut [u8], stride: usize, s: &Surface, damage: Rect) {
+    let Some(tile) = s.rect else { return };
+    let r = tile.clip(damage);
+    if r.w == 0 || r.h == 0 {
+        return;
+    }
+    let content = s.content();
+    if s.border {
+        for edge in edges(tile) {
+            fill(
+                frame,
+                stride,
+                edge.clip(r),
+                if s.active {
+                    [218, 164, 68, 255]
+                } else {
+                    [68, 62, 54, 255]
+                },
+            )
+        }
+    }
+    let content = Rect::new(
+        content.x,
+        content.y,
+        content.w.min(s.image_w),
+        content.h.min(s.image_h),
+    );
+    let r = content.clip(r);
+    for y in r.y..r.y + r.h {
+        let src = ((y - content.y) as usize * stride + (r.x - content.x) as usize) * 4;
+        let dst = (y as usize * stride + r.x as usize) * 4;
+        let len = r.w as usize * 4;
+        if len == 0 {
+            continue;
+        }
+        let row = &s.pixels[src..src + len];
+        let dest = &mut frame[dst..dst + len];
+        if s.alpha {
+            for (d, p) in dest
+                .as_chunks_mut::<4>()
+                .0
+                .iter_mut()
+                .zip(row.as_chunks::<4>().0)
+            {
+                let a = 255 - u16::from(p[3]);
+                for i in 0..3 {
+                    d[i] = p[i].saturating_add((u16::from(d[i]) * a / 255) as u8)
+                }
+            }
+        } else {
+            dest.copy_from_slice(row)
+        }
+    }
+}
+impl State {
+    pub fn compose(&mut self) -> bool {
+        let bounds = self.bounds();
+        let mut changed = false;
+        for r in self.dirty.iter() {
+            let r = r.clip(bounds);
+            if r.w == 0 || r.h == 0 {
+                continue;
+            }
+            changed = true;
+            fill(&mut self.frame, self.w as usize, r, [30, 24, 21, 255]);
+            for layer in [false, true] {
+                for s in &self.surfaces {
+                    if s.layer.is_some() == layer {
+                        paint(&mut self.frame, self.w as usize, s, r)
+                    }
+                }
+            }
+        }
+        self.dirty.clear();
+        changed
+    }
+}
