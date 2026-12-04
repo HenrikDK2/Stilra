@@ -7,7 +7,7 @@
     rust-overlay.inputs.nixpkgs.follows = "nixpkgs";
   };
 
-  outputs = { nixpkgs, rust-overlay, ... }:
+  outputs = { self, nixpkgs, rust-overlay, ... }:
     let
       system = "x86_64-linux";
       pkgs = import nixpkgs { inherit system; overlays = [ rust-overlay.overlays.default ]; };
@@ -18,6 +18,55 @@
         wayland libxkbcommon libinput seatd systemd libgbm mesa libdrm pixman libGL
       ];
       buildInputs = libraries ++ [ pkgs.wayland-protocols ];
+
+      version = (builtins.fromTOML (builtins.readFile ./Cargo.toml)).workspace.package.version;
+      # Every package sees the whole workspace but compiles only its own crates.
+      src = pkgs.lib.fileset.toSource {
+        root = ./.;
+        fileset = pkgs.lib.fileset.unions [ ./Cargo.toml ./Cargo.lock ./packages ./shared ];
+      };
+
+      # One installable component: builds `crates` (cargo -p names) and nothing else.
+      # Tests run through `just check`, never inside a nix build.
+      component = { pname, crates, inputs ? [ ], postInstall ? "" }:
+        platform.buildRustPackage {
+          inherit pname version src postInstall;
+          cargoLock.lockFile = ./Cargo.lock;
+          cargoBuildFlags = pkgs.lib.concatMap (crate: [ "-p" crate ]) crates;
+          doCheck = false;
+          nativeBuildInputs = [ pkgs.pkg-config pkgs.makeWrapper ];
+          buildInputs = inputs;
+        };
+
+      # The compositor and the programs it ships: wallpaper, output calibration and the
+      # screen sharing portal backend (wm-portal, optional at runtime).
+      wm = component {
+        pname = "wm";
+        crates = [ "wm" "wallpaper" "wm-calibrate" "wm-portal" ];
+        inputs = buildInputs;
+        # Portal registration (packages/wm/portal/data, docs/phase1.md Screen sharing).
+        postInstall = ''
+          install -Dm644 packages/wm/portal/data/wm.portal -t $out/share/xdg-desktop-portal/portals
+          install -Dm644 packages/wm/portal/data/wm-portals.conf -t $out/share/xdg-desktop-portal
+          service=$out/share/dbus-1/services/org.freedesktop.impl.portal.desktop.wm.service
+          install -Dm644 packages/wm/portal/data/org.freedesktop.impl.portal.desktop.wm.service $service
+          substituteInPlace $service --replace-fail @bindir@ $out/bin
+        '';
+      };
+
+      panel = component {
+        pname = "panel";
+        crates = [ "panel" ];
+        # The default icon theme is installed, not part of the source tree.
+        postInstall = ''
+          wrapProgram $out/bin/panel --suffix XDG_DATA_DIRS : ${pkgs.papirus-icon-theme}/share
+        '';
+      };
+
+      # Planned file manager: add once packages/files exists and builds.
+      # files = component { pname = "files"; crates = [ "files" ]; };
+
+      components = { inherit wm panel; };
     in {
       devShells.${system}.default = pkgs.mkShell {
         inherit buildInputs;
@@ -31,26 +80,12 @@
         LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath libraries + ":/run/opengl-driver/lib";
       };
 
-      packages.${system}.default = platform.buildRustPackage {
-        pname = "wm";
-        version = (builtins.fromTOML (builtins.readFile ./Cargo.toml)).workspace.package.version;
-        src = pkgs.lib.fileset.toSource {
-          root = ./.;
-          fileset = pkgs.lib.fileset.unions [ ./Cargo.toml ./Cargo.lock ./packages ./shared ];
+      packages.${system} = components // {
+        desktop = pkgs.symlinkJoin {
+          name = "desktop-${version}";
+          paths = builtins.attrValues components;
         };
-        cargoLock.lockFile = ./Cargo.lock;
-        nativeBuildInputs = [ pkgs.pkg-config pkgs.makeWrapper ];
-        inherit buildInputs;
-        # Portal registration (packages/wm/portal/data, docs/phase1.md Screen sharing).
-        postInstall = ''
-          install -Dm644 packages/wm/portal/data/wm.portal -t $out/share/xdg-desktop-portal/portals
-          install -Dm644 packages/wm/portal/data/wm-portals.conf -t $out/share/xdg-desktop-portal
-          service=$out/share/dbus-1/services/org.freedesktop.impl.portal.desktop.wm.service
-          install -Dm644 packages/wm/portal/data/org.freedesktop.impl.portal.desktop.wm.service $service
-          substituteInPlace $service --replace-fail @bindir@ $out/bin
-          # Panel app icons: the default theme is installed, not part of the source tree.
-          wrapProgram $out/bin/panel --suffix XDG_DATA_DIRS : ${pkgs.papirus-icon-theme}/share
-        '';
+        default = self.packages.${system}.desktop;
       };
     };
 }

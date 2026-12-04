@@ -1,6 +1,6 @@
 # NixOS module: register wm-portal with the stock xdg-desktop-portal frontend.
 # Pass this flake's package as `wm`, for example through specialArgs:
-#   specialArgs.wm = inputs.wm.packages.x86_64-linux.default;
+#   specialArgs.wm = inputs.wm.packages.x86_64-linux.wm;
 # The package installs wm.portal, wm-portals.conf and the D-Bus service file.
 { wm, ... }:
 {
