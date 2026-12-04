@@ -6,6 +6,9 @@ use crate::{
 struct Window {
     id: u32,
     fullscreen: bool,
+    floating: bool,
+    slot: usize,
+    saved: Option<Rect>,
     rect: Rect,
 }
 #[derive(Default)]
@@ -15,6 +18,9 @@ struct Workspace {
     layout: usize,
 }
 impl Workspace {
+    fn tiled(&self) -> usize {
+        self.windows.partition_point(|w| !w.floating)
+    }
     fn remove(&mut self, id: u32) -> Option<Window> {
         let i = self.windows.iter().position(|v| v.id == id)?;
         let win = self.windows.remove(i);
@@ -57,14 +63,12 @@ impl Desktop {
     }
     fn retile(&mut self, workspace: usize) {
         let s = &mut self.spaces[workspace];
-        self.layouts[s.layout].arrange(self.w, self.h, s.windows.len(), |i, r| {
-            s.windows[i].rect = r
-        });
+        self.layouts[s.layout].arrange(self.w, self.h, s.tiled(), |i, r| s.windows[i].rect = r);
     }
     pub fn next_window(&self) -> Rect {
         let s = &self.spaces[self.active];
         let mut rect = Rect::default();
-        self.layouts[s.layout].arrange(self.w, self.h, s.windows.len() + 1, |i, r| {
+        self.layouts[s.layout].arrange(self.w, self.h, s.tiled() + 1, |i, r| {
             if i == 0 {
                 rect = r
             }
@@ -99,6 +103,9 @@ impl Desktop {
             Window {
                 id,
                 fullscreen: false,
+                floating: false,
+                slot: 0,
+                saved: None,
                 rect: Rect::default(),
             },
         );
@@ -146,6 +153,65 @@ impl Desktop {
             .find(|w| w.id == id)
             .map(|w| w.rect)
     }
+    pub fn stack(&self) -> impl Iterator<Item = u32> + '_ {
+        let s = &self.spaces[self.active];
+        s.windows[s.tiled()..].iter().map(|w| w.id)
+    }
+    pub fn floating(&self, id: u32) -> bool {
+        self.stack().any(|w| w == id)
+    }
+    pub fn focus(&mut self, id: u32) {
+        let s = &mut self.spaces[self.active];
+        if let Some(i) = s.windows.iter().position(|w| w.id == id) {
+            if s.windows[i].floating {
+                s.windows[i..].rotate_left(1);
+                s.index = s.windows.len() - 1;
+            } else {
+                s.index = i;
+            }
+        }
+    }
+    pub fn set_float(&mut self, id: u32, floating: bool, initial: Rect) -> bool {
+        let s = &mut self.spaces[self.active];
+        let Some(i) = s
+            .windows
+            .iter()
+            .position(|w| w.id == id && w.floating != floating)
+        else {
+            return false;
+        };
+        let mut w = s.windows.remove(i);
+        w.floating = floating;
+        if floating {
+            w.slot = i;
+            w.rect = w.saved.unwrap_or(initial);
+            s.index = s.windows.len();
+        } else {
+            w.saved = Some(w.rect);
+            s.index = w.slot.min(s.tiled());
+        }
+        s.windows.insert(s.index, w);
+        self.retile(self.active);
+        true
+    }
+    pub fn place(&mut self, id: u32, mut r: Rect) {
+        let Some(w) = self.spaces[self.active]
+            .windows
+            .iter_mut()
+            .find(|w| w.id == id && w.floating)
+        else {
+            return;
+        };
+        r.x = r.x.clamp(
+            32.min(r.w).min(self.w) - r.w,
+            self.w - 32.min(r.w).min(self.w),
+        );
+        r.y = r.y.clamp(
+            32.min(r.h).min(self.h) - r.h,
+            self.h - 32.min(r.h).min(self.h),
+        );
+        w.rect = r;
+    }
     pub fn switch(&mut self, i: usize) {
         if i < 10 {
             self.active = i;
@@ -162,8 +228,8 @@ impl Desktop {
         if let Some(id) = self.current() {
             let w = self.spaces[self.active].remove(id).unwrap();
             let dest = &mut self.spaces[i];
-            dest.windows.insert(0, w);
-            dest.index = 0;
+            dest.index = if w.floating { dest.windows.len() } else { 0 };
+            dest.windows.insert(dest.index, w);
             self.retile(i);
             self.retile(self.active)
         }
@@ -180,6 +246,18 @@ impl Desktop {
             }
             return;
         };
+        if swap && s.windows[s.index].floating {
+            let mut r = origin;
+            match d {
+                Direction::Left => r.x -= self.w / 20,
+                Direction::Right => r.x += self.w / 20,
+                Direction::Up => r.y -= self.h / 20,
+                Direction::Down => r.y += self.h / 20,
+            }
+            let id = s.windows[s.index].id;
+            self.place(id, r);
+            return;
+        }
         let next = (0..n)
             .filter_map(|i| {
                 let r = s.windows[i].rect;
@@ -193,12 +271,21 @@ impl Desktop {
                 };
                 let dx = 2 * i64::from(r.x - origin.x) + i64::from(r.w - origin.w);
                 let dy = 2 * i64::from(r.y - origin.y) + i64::from(r.h - origin.h);
-                (gap >= 0 && i != s.index).then_some((
-                    !overlap,
-                    if overlap { gap } else { 0 },
-                    dx as i128 * i128::from(dx) + dy as i128 * i128::from(dy),
-                    i,
-                ))
+                let ahead = match d {
+                    Direction::Left => dx < 0,
+                    Direction::Right => dx > 0,
+                    Direction::Up => dy < 0,
+                    Direction::Down => dy > 0,
+                };
+                let floating = s.windows[i].floating || s.windows[s.index].floating;
+                ((gap >= 0 || floating && ahead) && !(swap && floating) && i != s.index).then_some(
+                    (
+                        !overlap,
+                        if overlap { gap.max(0) } else { 0 },
+                        dx as i128 * i128::from(dx) + dy as i128 * i128::from(dy),
+                        i,
+                    ),
+                )
             })
             .min();
         if let Some((_, _, _, i)) = next {
@@ -208,7 +295,8 @@ impl Desktop {
                 s.windows[i].rect = destination;
                 s.windows[s.index].rect = origin;
             }
-            s.index = i
+            let id = s.windows[i].id;
+            self.focus(id)
         }
     }
 }
