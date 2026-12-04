@@ -20,7 +20,8 @@ use super::{
     cursor,
     damage::FrameDamage,
     exclude::Layout,
-    flush::{Delivery, deliver, send_constraints},
+    flush::{Delivery, deliver},
+    lifecycle::send_constraints,
     overlay::Overlay,
 };
 

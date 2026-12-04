@@ -9,7 +9,7 @@ crates/<component>/<part>/   package `<component>-<part>`; main binary is `<comp
   wm/                everything belonging to the window manager
     compositor/      bin `wm`: compositor process (I/O, protocols, wiring)
       src/state/pixel_storage.rs  page-aligned shared-memory pixel storage
-      src/capture/   output capture core: sessions, frames (ext and wlr), copy, damage, flush, target, trace; ring, sources, cursor, exclusions, pacing planned (decision 0004)
+      src/capture/   capture core: sessions (lifecycle), frames (ext and wlr), copy, damage, flush, target, trace; window sources, cursor, exclusions (exclude, overlay, underlay); ring, sources, pacing (decision 0004)
       protocols/     private protocol XML: panel, share (portal), share launcher
     core/            lib `wm-core`: pure WM model (no I/O, no deps, no unsafe)
       src/config/parser/blocks/columns.rs  layout column names and indices
@@ -120,7 +120,7 @@ handlers/xwayland_shell.rs  privileged Xwayland surface role
 handlers/foreign_toplevel*.rs  window lists, handle requests, batched updates and X11 titles
 handlers/image_capture_source.rs, image_copy_capture.rs  ext-image-copy-capture over capture/; foreign_toplevel_list.rs toplevel capture sources
 handlers/share.rs  wm_share_v1 (portal connection); share/ owns sources, sessions and pools, picker feed, share actions, direct-capture consent; share_launcher.rs wm_share_launcher_v1
-capture/       capture sessions, copy, damage, flush, trace; policy.rs direct-client rules, identity, saved answers; target.rs abstracts software copy and Vulkan blit; source.rs, stream.rs, ring.rs, pace.rs portal streams (sizes, states, slot ring, delivery), scale.rs box-filter downscale; window*.rs toplevel sources (tree, off-screen composite, commit damage, hidden frame pacing)
+capture/       capture sessions (lifecycle.rs start/stop, constraints), copy, damage, flush, trace; cursor.rs sprite and cursor sessions; exclude.rs, overlay.rs, underlay.rs exclusions; policy.rs direct-client rules, identity, saved answers; target.rs abstracts software copy and Vulkan blit; source.rs, stream.rs, ring.rs, pace.rs portal streams (sizes, states, slot ring, delivery), scale.rs box-filter downscale; window*.rs toplevel sources (tree, off-screen composite, commit damage, hidden frame pacing)
 trace.rs       preallocated event recording
 us.xkb         embedded US keymap
 ```

@@ -13,77 +13,16 @@ use crate::{
     trace::{Event, Trace},
 };
 
+use ext::ext_image_copy_capture_frame_v1::FailureReason;
 use std::os::fd::AsFd;
-use wayland_protocols::ext::image_copy_capture::v1::server::{
-    ext_image_copy_capture_frame_v1::FailureReason,
-    ext_image_copy_capture_session_v1::ExtImageCopyCaptureSessionV1,
-};
+use wayland_protocols::ext::image_copy_capture::v1::server as ext;
 
-use wayland_server::{Resource, protocol::wl_shm};
+use wayland_server::Resource;
 
 use wm_core::layout::Rect;
 use wm_sys::event::Poll;
 
-/// DRM_FORMAT_MOD_LINEAR, the only dma-buf layout the CPU copy writes.
-const LINEAR: u64 = 0;
-
 impl State {
-    /// Start a capture session and advertise its buffer constraints.
-    ///
-    /// A wlr-screencopy session has no session object: its frames announce their own buffers.
-    pub(crate) fn start_capture(
-        &mut self,
-        id: u32,
-        object: Option<ExtImageCopyCaptureSessionV1>,
-        content: Content,
-    ) {
-        if let Some(object) = &object {
-            let area = content.area(self.bounds());
-            send_constraints(object, (area.w, area.h), content);
-        }
-
-        self.capture
-            .sessions
-            .push(Session::new(id, object, content));
-        self.trace
-            .push(Event::Capture(CaptureEvent::Session { id }));
-
-        // Recompose once: direct scanout and HDR surface paths switch to `State.frame`.
-        if content != Content::Cursor {
-            self.dirty.add(self.bounds());
-        }
-    }
-
-    pub(crate) fn end_capture(&mut self, id: u32, reason: StopReason) {
-        let Some(index) = self.capture.sessions.iter().position(|s| s.id == id) else {
-            return;
-        };
-
-        let session = self.capture.sessions.remove(index);
-        let reads_frame = session.reads_frame();
-
-        if session.window.is_some() {
-            self.mark_captured();
-        }
-
-        if let Some(frame) = session.frame.as_ref().filter(|frame| frame.captured) {
-            frame.object.fail(FailureReason::Stopped);
-        }
-
-        if let Some(fence) = &session.fence {
-            let _ = self.dma_poll.unwatch(fence.as_fd());
-        }
-
-        self.trace
-            .push(Event::Capture(CaptureEvent::Stop { id, reason }));
-
-        // Direct scanout and HDR output paths may resume; window and cursor
-        // sessions never changed them.
-        if reads_frame {
-            self.dirty.add(self.bounds());
-        }
-    }
-
     /// Deliver every captured frame whose buffer has damage.
     ///
     /// Runs once per loop pass, after the frame was handed to the backend.
@@ -367,29 +306,4 @@ fn fail(session: &mut Session, reason: FailureReason) {
     if let Some(frame) = session.frame.take() {
         frame.object.fail(reason);
     }
-}
-
-pub(super) fn send_constraints(
-    session: &ExtImageCopyCaptureSessionV1,
-    size: (i32, i32),
-    content: Content,
-) {
-    session.buffer_size(size.0 as u32, size.1 as u32);
-
-    session.shm_format(match content {
-        Content::Output { .. } => wl_shm::Format::Xrgb8888,
-        Content::Cursor => wl_shm::Format::Argb8888,
-    });
-
-    if let Ok(device) = crate::handlers::linux_dmabuf::device_number()
-        && device != 0
-    {
-        session.dmabuf_device(device.to_ne_bytes().to_vec());
-    }
-
-    session.dmabuf_format(
-        u32::from_le_bytes(content.fourcc()),
-        LINEAR.to_ne_bytes().to_vec(),
-    );
-    session.done();
 }

@@ -9,6 +9,7 @@ mod damage;
 mod exclude;
 mod flush;
 mod frame;
+mod lifecycle;
 mod overlay;
 mod pace;
 pub(crate) mod policy;
