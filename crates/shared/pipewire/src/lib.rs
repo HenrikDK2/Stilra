@@ -10,6 +10,7 @@
 pub mod abi;
 pub mod activation;
 mod error;
+pub mod frame;
 pub mod meta;
 pub mod pod;
 pub mod shm;
