@@ -38,7 +38,7 @@ keybinds {
 app discord {
     global-keys    = F13, Ctrl+Shift+M
     exclusive-keys = F14
-    start          = discord        # run at wm start
+    start          = discord --start-minimized   # run at wm start, with flags
     delay          = 5s
     workspace      = 3
     silent         = yes            # stay on the current workspace
@@ -48,7 +48,7 @@ app discord {
 Syntax: `name = value` settings; `name [label] { ... }` blocks; `#` comments to end of line; one setting per line; values are comma-separated lists where noted. Unknown names are errors.
 
 Top level:
-- `terminal`, `launcher`: command lines, split on whitespace. CLI beats environment beats config beats built-in.
+- `terminal`, `launcher`: command lines with flags, quoted like `start`. CLI beats environment beats config beats built-in.
 - `layout <name> { }`: any number; the first is the default. Defining any layout replaces the built-ins (`master-stack`, `centered`).
 - `keybinds { }`: one block; entries override the default table below.
 - `app <app-id> { }`: one per application; `*` allowed at either end of the id; case-sensitive. X11 windows match by class.
@@ -68,7 +68,7 @@ Top level:
 - `global-keys`: combos the app receives without focus, on any workspace; the focused client still receives them; a wm binding on the same combo wins.
 - `exclusive-keys`: as above, but hidden from the focused client and winning over wm bindings.
 - `floating = yes`: the app's windows start floating.
-- `start = <command...>`: run the command when wm starts. Absent: not started.
+- `start = <command> [flags...]`: run the command with its flags when wm starts, e.g. `start = discord --start-minimized --profile "My Profile"`. Words split on spaces; double quotes keep spaces; `\"` and `\\` escape. No shell. Absent: not started.
 - `delay = <duration>` (`500ms`, `5s`, `2m`): wait that long after wm is ready before `start`. Default: none.
 - `workspace = 1..10`: the app's windows open on that workspace. Default: the current workspace.
 - `silent = yes`: do not switch to that workspace when the window opens. Default `no`: wm switches to it.
