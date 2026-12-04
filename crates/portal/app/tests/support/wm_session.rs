@@ -184,14 +184,16 @@ impl Dispatch<WmSharePoolV1, PoolTag> for WmState {
             .as_ref()
             .is_some_and(|pool| pool.generation == tag.generation);
 
+        // Real wm posts the already_armed protocol error, which ends the
+        // portal's connection; fail the flow right here instead.
+        if let wm_share_pool_v1::Request::Capture { slot } = &request
+            && current
+            && record.armed.contains(slot)
+        {
+            panic!("capture on slot {slot}, already armed (wm: already_armed protocol error)");
+        }
+
         match request {
-            // Real wm posts the already_armed protocol error, which ends
-            // the portal's connection; fail the flow right here instead.
-            wm_share_pool_v1::Request::Capture { slot }
-                if current && record.armed.contains(&slot) =>
-            {
-                panic!("capture on slot {slot}, already armed (wm: already_armed protocol error)");
-            }
             wm_share_pool_v1::Request::Capture { slot } if current && !link.inert => {
                 record.armed.push(slot);
             }
