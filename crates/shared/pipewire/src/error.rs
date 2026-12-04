@@ -27,6 +27,10 @@ pub enum Error {
     },
     /// Message valid on the wire but not allowed in the current state.
     State(&'static str),
+    /// A shared-memory access fell outside the mapped region.
+    OutOfBounds { offset: usize, size: usize },
+    /// A shared-memory access was not aligned to its word size.
+    Misaligned { offset: usize, size: usize },
     /// The daemon reported an error for an object.
     Remote { id: u32, res: i32, message: String },
 }

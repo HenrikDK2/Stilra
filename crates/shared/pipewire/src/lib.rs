@@ -10,5 +10,6 @@
 pub mod abi;
 mod error;
 pub mod pod;
+pub mod shm;
 
 pub use error::{Error, Result};

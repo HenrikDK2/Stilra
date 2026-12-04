@@ -25,6 +25,13 @@ pub mod activation {
     /// `uint32_t status`: one of the `STATUS_*` values below.
     pub const STATUS: usize = 0;
 
+    /// Bitfield word after `status`: `version:1`, `pending_sync:1`,
+    /// `pending_new_pos:1` (GCC x86_64 allocates bitfields LSB first).
+    pub const BITS: usize = 4;
+    pub const BIT_VERSION: u32 = 1 << 0;
+    pub const BIT_PENDING_SYNC: u32 = 1 << 1;
+    pub const BIT_PENDING_NEW_POS: u32 = 1 << 2;
+
     /// `struct pw_node_activation_state state[2]`; `state[0]` is current.
     pub const STATE: usize = 8;
 
@@ -48,6 +55,7 @@ pub mod activation {
     pub const SEGMENT: usize = 248;
     pub const SEGMENT_OWNER: usize = 432;
     pub const PREV_AWAKE_TIME: usize = 496;
+    pub const PREV_FINISH_TIME: usize = 504;
     pub const PADDING: usize = 512;
     pub const CLIENT_VERSION: usize = 540;
     pub const SERVER_VERSION: usize = 544;
@@ -59,7 +67,15 @@ pub mod activation {
     pub const POSITION: usize = 560;
 
     pub const SYNC_TIMEOUT: usize = 2248;
+    pub const SYNC_LEFT: usize = 2256;
+
+    /// `float cpu_load[3]`: short, medium, long average.
+    pub const CPU_LOAD: usize = 2264;
+
     pub const XRUN_COUNT: usize = 2276;
+    pub const XRUN_TIME: usize = 2280;
+    pub const XRUN_DELAY: usize = 2288;
+    pub const MAX_DELAY: usize = 2296;
     pub const COMMAND: usize = 2304;
     pub const REPOSITION_OWNER: usize = 2308;
 
@@ -72,6 +88,13 @@ pub mod activation {
     pub const COMMAND_NONE: u32 = 0;
     pub const COMMAND_START: u32 = 1;
     pub const COMMAND_STOP: u32 = 2;
+
+    /// `PW_NODE_ACTIVATION_FLAG_*` for `flags`.
+    pub const FLAG_PROFILER: u32 = 1 << 0;
+    pub const FLAG_ASYNC: u32 = 1 << 1;
+
+    /// `DEFAULT_SYNC_TIMEOUT` (`src/pipewire/impl-node.c`): 5 s in ns.
+    pub const DEFAULT_SYNC_TIMEOUT: u64 = 5_000_000_000;
 }
 
 /// Byte layout of `struct spa_io_position` (relative to its start).
@@ -135,6 +158,10 @@ pub mod clock {
     pub const TARGET_SEQ: usize = 144;
     pub const CYCLE: usize = 148;
     pub const XRUN: usize = 152;
+
+    /// `SPA_IO_CLOCK_FLAG_*` (`spa/include/spa/node/io.h`).
+    pub const FLAG_FREEWHEEL: u32 = 1 << 0;
+    pub const FLAG_XRUN_RECOVER: u32 = 1 << 1;
 }
 
 /// Byte layout of `struct spa_io_buffers`.
@@ -189,11 +216,16 @@ pub mod meta {
     pub const HEADER_DTS_OFFSET: usize = 16;
     pub const HEADER_SEQ: usize = 24;
 
-    /// `SPA_META_HEADER_FLAG_CORRUPTED`.
+    /// `SPA_META_HEADER_FLAG_*`.
+    pub const HEADER_FLAG_DISCONT: u32 = 1 << 0;
     pub const HEADER_FLAG_CORRUPTED: u32 = 1 << 1;
 
     /// `sizeof(struct spa_meta_region)`: x i32, y i32, w u32, h u32.
     pub const REGION_SIZE: usize = 16;
+    pub const REGION_X: usize = 0;
+    pub const REGION_Y: usize = 4;
+    pub const REGION_WIDTH: usize = 8;
+    pub const REGION_HEIGHT: usize = 12;
 
     /// `sizeof(struct spa_meta_cursor)`: id, flags, position (x, y),
     /// hotspot (x, y), bitmap_offset.
