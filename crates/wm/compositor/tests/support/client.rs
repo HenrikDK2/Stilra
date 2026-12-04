@@ -23,6 +23,12 @@ use wayland_protocols_wlr::virtual_pointer::v1::client::{
     zwlr_virtual_pointer_manager_v1, zwlr_virtual_pointer_v1,
 };
 struct Client {
+    dialog: Option<(
+        wl_surface::WlSurface,
+        wl_buffer::WlBuffer,
+        xdg_surface::XdgSurface,
+    )>,
+    title: Option<(xdg_toplevel::XdgToplevel, wl_seat::WlSeat)>,
     surface: wl_surface::WlSurface,
     buffer: wl_buffer::WlBuffer,
     data_device: wl_data_device::WlDataDevice,
@@ -91,7 +97,7 @@ events!(wl_buffer::WlBuffer, |_s, _o, _e| {
         eprintln!("mapped {}", std::process::id());
     }
 });
-events!(wl_pointer::WlPointer, |_s, _o, e| {
+events!(wl_pointer::WlPointer, |s, _o, e| {
     match e {
         wl_pointer::Event::Motion {
             surface_x,
@@ -100,9 +106,20 @@ events!(wl_pointer::WlPointer, |_s, _o, e| {
         } => eprintln!("motion {surface_x} {surface_y}"),
         wl_pointer::Event::Button {
             button,
+            serial,
             state: wayland_client::WEnum::Value(wl_pointer::ButtonState::Pressed),
             ..
-        } => eprintln!("button {button}"),
+        } => {
+            if let Some((top, seat)) = &s.title {
+                if button == 272 {
+                    top._move(seat, serial)
+                } else {
+                    top.resize(seat, serial, xdg_toplevel::ResizeEdge::BottomRight)
+                }
+            }
+            eprintln!("button {button}");
+        }
+        wl_pointer::Event::Button { button, .. } => eprintln!("button up {button}"),
         _ => {}
     }
 });
@@ -129,7 +146,13 @@ events!(xdg_wm_base::XdgWmBase, |_s, o, e| {
 events!(xdg_surface::XdgSurface, |s, o, e| {
     if let xdg_surface::Event::Configure { serial } = e {
         o.ack_configure(serial);
-        if let Some((xdg, child, buf)) = &s.popup
+        if let Some((surface, buf, xdg)) = &s.dialog
+            && xdg == o
+        {
+            surface.attach(Some(buf), 0, 0);
+            surface.damage(0, 0, 40, 30);
+            surface.commit();
+        } else if let Some((xdg, child, buf)) = &s.popup
             && xdg == o
         {
             child.attach(Some(buf), 0, 0);
@@ -185,6 +208,14 @@ events!(wl_keyboard::WlKeyboard, |s, _o, e| {
             state: wayland_client::WEnum::Value(wl_keyboard::KeyState::Pressed),
             ..
         } => {
+            if let Some((top, _)) = &s.title {
+                if key == 2 {
+                    top.set_maximized();
+                }
+                if key == 3 {
+                    top.unset_maximized();
+                }
+            }
             if key == 46 {
                 s.data_device.set_selection(Some(&s.source), serial);
             }
@@ -234,7 +265,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         wl_shm::Format::Xrgb8888
     };
-    let buffer = pool.create_buffer(0, 320, 240, 1280, format, q, ());
+    let small = matches!(
+        std::env::args().nth(2).as_deref(),
+        Some("float" | "fixed" | "title" | "dialog")
+    );
+    let buffer = pool.create_buffer(
+        0,
+        if small { 80 } else { 320 },
+        if small { 60 } else { 240 },
+        1280,
+        format,
+        q,
+        (),
+    );
     let surface = comp.create_surface(q, ());
     let mut role = None;
     if color == 255 {
@@ -253,13 +296,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             top.set_app_id(app_id);
         }
+        if small {
+            top.set_min_size(40, 30);
+            top.set_max_size(120, 90);
+            if std::env::args().nth(2).as_deref() == Some("fixed") {
+                top.set_min_size(80, 60);
+                top.set_max_size(80, 60);
+            }
+        }
         role = Some((base, xdg, top));
     }
     surface.frame(q, ());
     if std::env::args().nth(2).as_deref() != Some("pointer") {
         surface.commit();
     }
+    let title = role
+        .as_ref()
+        .filter(|_| std::env::args().nth(2).as_deref() == Some("title"))
+        .map(|(_, _, top)| (top.clone(), seat.clone()));
     let mut s = Client {
+        dialog: None,
+        title,
         surface,
         buffer,
         data_device,
@@ -277,8 +334,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 (),
             )?;
         let p = manager.create_virtual_pointer(None, q, ());
-        p.motion_absolute(1, 16, 16, 320, 240);
-        p.motion_absolute(2, 20, 20, 320, 240);
+        p.motion_absolute(1, 74, 74, 320, 240);
+        p.motion_absolute(2, 78, 78, 320, 240);
         p.button(3, 272, wl_pointer::ButtonState::Pressed);
         p.button(4, 272, wl_pointer::ButtonState::Released);
         p.frame();
@@ -287,6 +344,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     while !s.done {
         queue.blocking_dispatch(&mut s)?;
+    }
+    if std::env::args().nth(2).as_deref() == Some("dialog") {
+        let (base, _, parent) = role.as_ref().unwrap();
+        let child = comp.create_surface(q, ());
+        let xdg = base.get_xdg_surface(&child, q, ());
+        let top = xdg.get_toplevel(q, ());
+        top.set_parent(Some(parent));
+        let buf = pool.create_buffer(0, 40, 30, 1280, format, q, ());
+        s.dialog = Some((child.clone(), buf, xdg));
+        child.commit();
+        s.done = false;
+        while !s.done {
+            queue.blocking_dispatch(&mut s)?;
+        }
     }
     if std::env::args().nth(2).as_deref() == Some("paste") {
         let offer = s.offer.as_ref().ok_or("no clipboard offer")?;
