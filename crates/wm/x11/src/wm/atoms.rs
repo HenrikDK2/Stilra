@@ -1,0 +1,76 @@
+/// Declares the `Atoms` struct from `field = "ATOM_NAME"` pairs.
+///
+/// Example expansion of `atoms! { clipboard = "CLIPBOARD" }`:
+///
+/// ```ignore
+/// pub struct Atoms {
+///     pub clipboard: u32,
+/// }
+///
+/// impl Atoms {
+///     pub const NAMES: &'static [&'static str] = &["CLIPBOARD"];
+///
+///     pub fn from_ids(ids: &[u32]) -> Option<Self> {
+///         // Fails on a wrong count or an unknown (zero) atom.
+///     }
+/// }
+/// ```
+macro_rules! atoms {
+    ($($field:ident = $name:literal),+ $(,)?) => {
+        /// Interned atom ids. Intern `NAMES` in order, then build with `from_ids`.
+        #[derive(Debug)]
+        pub struct Atoms {
+            $(pub $field: u32),+
+        }
+
+        impl Atoms {
+            pub const NAMES: &'static [&'static str] = &[$($name),+];
+
+            pub fn from_ids(ids: &[u32]) -> Option<Self> {
+                if ids.len() != Self::NAMES.len() || ids.contains(&0) {
+                    return None;
+                }
+
+                let mut ids = ids.iter();
+
+                Some(Self {
+                    $($field: *ids.next()?),+
+                })
+            }
+        }
+    };
+}
+
+atoms! {
+    clipboard = "CLIPBOARD",
+    targets = "TARGETS",
+    transfer = "_WM_CLIPBOARD_TEXT",
+    dialog = "_NET_WM_WINDOW_TYPE_DIALOG",
+    utility = "_NET_WM_WINDOW_TYPE_UTILITY",
+    wm_selection = "WM_S0",
+    manager = "MANAGER",
+    check = "_NET_SUPPORTING_WM_CHECK",
+    supported = "_NET_SUPPORTED",
+    class = "WM_CLASS",
+    name = "WM_NAME",
+    net_name = "_NET_WM_NAME",
+    utf8 = "UTF8_STRING",
+    protocols = "WM_PROTOCOLS",
+    hints = "WM_HINTS",
+    normal_hints = "WM_NORMAL_HINTS",
+    size_hints = "WM_SIZE_HINTS",
+    transient = "WM_TRANSIENT_FOR",
+    window_type = "_NET_WM_WINDOW_TYPE",
+    state = "_NET_WM_STATE",
+    pid = "_NET_WM_PID",
+    motif = "_MOTIF_WM_HINTS",
+    delete = "WM_DELETE_WINDOW",
+    take_focus = "WM_TAKE_FOCUS",
+    active = "_NET_ACTIVE_WINDOW",
+    moveresize = "_NET_WM_MOVERESIZE",
+    max_horz = "_NET_WM_STATE_MAXIMIZED_HORZ",
+    max_vert = "_NET_WM_STATE_MAXIMIZED_VERT",
+    fullscreen = "_NET_WM_STATE_FULLSCREEN",
+    surface_id = "WL_SURFACE_ID",
+    surface_serial = "WL_SURFACE_SERIAL",
+}
