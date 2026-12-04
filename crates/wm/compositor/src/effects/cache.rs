@@ -107,7 +107,12 @@ impl Cache {
             self.reduced = true;
         }
         let mut recomputed = 0u64;
+        // Bound the scan for a periodic client by the amount of damage.
+        let mut repeated_client = (i64::from(area.w) * i64::from(area.h) * 2
+            < i64::from(c.w) * i64::from(c.h))
+        .then_some(false);
         for ty in area.y / TILE..(area.y + area.h + TILE - 1) / TILE {
+            let mut stripe = super::tile::Stripe::default();
             for tx in area.x / TILE..(area.x + area.w + TILE - 1) / TILE {
                 let (x, y) = (tx * TILE, ty * TILE);
                 let r = Rect::new(x, y, TILE, TILE).clip(area);
@@ -136,8 +141,10 @@ impl Cache {
                 }
                 let (entry, fresh) = self.tile(scene, s, x, y);
                 recomputed += u64::from(fresh);
+                let r = stripe.unique_rows(&entry, s, r, &mut repeated_client, frame, stride);
                 entry.blend(s, r, x, y, frame, stride);
             }
+            stripe.finish(frame, stride);
         }
         if recomputed != 0 {
             trace.push(Event::Number("blur-tiles", recomputed));

@@ -16,6 +16,11 @@ impl Entry {
             + self.pixels.capacity() * size_of::<Pixel>()
             + self.sources.capacity() * size_of::<u32>()
     }
+    pub fn periodic(&self) -> bool {
+        self.pixels.len() == TILE as usize
+            || (self.row_step == 1 && self.pixels.len() == (16 * TILE) as usize)
+    }
+
     fn offset(&self, x: i32, y: i32) -> usize {
         if self.pixels.len() == TILE as usize {
             return x as usize;
@@ -72,5 +77,52 @@ impl Entry {
             }
         }
         out
+    }
+}
+
+// Adjacent periodic tiles can copy complete scanlines after their first period.
+#[derive(Default)]
+pub(super) struct Stripe(Option<Rect>);
+
+impl Stripe {
+    pub fn unique_rows(
+        &mut self,
+        entry: &Entry,
+        s: &Surface,
+        r: Rect,
+        repeated_client: &mut Option<bool>,
+        frame: &mut [u8],
+        stride: usize,
+    ) -> Rect {
+        const PERIOD: i32 = 16;
+        if r.h <= PERIOD || s.alpha || !entry.periodic() {
+            return r;
+        }
+        if !*repeated_client.get_or_insert_with(|| {
+            let offset = s.image_w as usize * 4 * PERIOD as usize;
+            s.pixels[offset..] == s.pixels[..s.pixels.len() - offset]
+        }) {
+            return r;
+        }
+        if let Some(span) = &mut self.0
+            && span.x + span.w == r.x
+        {
+            span.w += r.w;
+        } else {
+            self.finish(frame, stride);
+            self.0 = Some(r);
+        }
+        Rect { h: PERIOD, ..r }
+    }
+
+    pub fn finish(&mut self, frame: &mut [u8], stride: usize) {
+        let Some(span) = self.0.take() else { return };
+        let row_bytes = span.w as usize * 4;
+        let stride = stride * 4;
+        let start = span.y as usize * stride + span.x as usize * 4;
+        for row in 16..span.h as usize {
+            let src = start + (row % 16) * stride;
+            frame.copy_within(src..src + row_bytes, start + row * stride);
+        }
     }
 }
