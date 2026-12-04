@@ -15,7 +15,10 @@ use crate::handlers::share::protocol::{
 };
 
 use wayland_server::backend::ClientId;
-use wm_core::layout::Rect;
+use wm_core::{config::StreamSize, layout::Rect};
+
+/// `stream-size = 1080p`: streams fit inside this.
+const FHD: (i32, i32) = (1920, 1080);
 
 /// Largest stream side a portal may request; keeps every slot size within `u32`.
 const MAX_STREAM_SIDE: u32 = 8192;
@@ -75,8 +78,13 @@ pub(crate) struct Stream {
     pub(crate) idle_traced: bool,
 }
 
-/// Size a new stream requests: the portal's choice, or auto from the source.
-pub(crate) fn stream_size(source: &ShareSource, area: Rect, requested: (u32, u32)) -> (i32, i32) {
+/// Size a new stream requests: the portal's choice, or `setting` applied to the source.
+pub(crate) fn stream_size(
+    source: &ShareSource,
+    area: Rect,
+    requested: (u32, u32),
+    setting: StreamSize,
+) -> (i32, i32) {
     match source {
         ShareSource::Thumbnail {
             max_width,
@@ -91,9 +99,18 @@ pub(crate) fn stream_size(source: &ShareSource, area: Rect, requested: (u32, u32
             requested.0.min(MAX_STREAM_SIDE) as i32,
             requested.1.min(MAX_STREAM_SIDE) as i32,
         ),
-        _ if area.w > AUTO_HALF_ABOVE => ((area.w / 2).max(1), (area.h / 2).max(1)),
-        _ => (area.w, area.h),
+        _ => match setting {
+            StreamSize::Native => (area.w, area.h),
+            StreamSize::Half => halved(area),
+            StreamSize::Fhd => fit((area.w, area.h), FHD),
+            StreamSize::Auto if area.w > AUTO_HALF_ABOVE => halved(area),
+            StreamSize::Auto => (area.w, area.h),
+        },
     }
+}
+
+fn halved(area: Rect) -> (i32, i32) {
+    ((area.w / 2).max(1), (area.h / 2).max(1))
 }
 
 /// Largest size of `content` inside `bounds` keeping its aspect, never upscaled.

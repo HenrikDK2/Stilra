@@ -168,6 +168,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     s.keys = config.keys;
     s.window = config.window;
     s.policy.configure(config.screenshare.direct, &config.apps);
+    s.configure_share(config.screenshare.settings);
     s.apps = config.apps;
     s.capture.exclude.set_rules(config.screenshare.exclude);
     s.show_errors(&errors)?;

@@ -83,7 +83,12 @@ impl State {
 
         // Switchable sources always fit, so the pool maximum is the stream size.
         let fit = fit || matches!(source, ShareSource::Switchable(_));
-        let size = stream_size(&source, area, request.requested);
+        let size = stream_size(
+            &source,
+            area,
+            request.requested,
+            self.share.settings.stream_size,
+        );
 
         let max = if !fit && source.content().pinned() {
             (self.w, self.h)
@@ -95,7 +100,7 @@ impl State {
         let object = init.init(id, SessionData(stream_id));
         let label = source.label(&self.desktop());
         let mut stream = Stream::new(stream_id, object, client.id(), source, area, fit, size, max);
-        negotiate(&mut stream);
+        negotiate(&mut stream, self.share.settings.keepalive_ms);
 
         if stream.traced() {
             self.remember_region(&stream.source);
@@ -158,7 +163,7 @@ impl State {
 }
 
 /// Send constraints, format, policy and done with the next serial.
-pub(crate) fn negotiate(stream: &mut Stream) {
+pub(crate) fn negotiate(stream: &mut Stream, keepalive_ms: u32) {
     let object = &stream.object;
     object.constraints(
         stream.size.0 as u32,
@@ -167,8 +172,8 @@ pub(crate) fn negotiate(stream: &mut Stream) {
         stream.max.1 as u32,
     );
     object.format(XRGB8888);
-    // Per-app share-dmabuf and keepalive arrive with the screenshare config.
-    object.policy(0, 0);
+    // Per-app share-dmabuf and keepalive arrive with the app keys.
+    object.policy(0, keepalive_ms);
     stream.serial += 1;
     object.done(stream.serial);
 }

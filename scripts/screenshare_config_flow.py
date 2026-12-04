@@ -5,7 +5,8 @@ import re
 import subprocess as sp
 import tempfile
 from pathlib import Path
-from flow_session import BIN
+from flow_session import BIN, line
+from share_portal import fields, portal_session
 
 
 SCREENSHARE_CONFIG = """screenshare {
@@ -25,6 +26,49 @@ SCREENSHARE_CONFIG = """screenshare {
     exclude {
         layer = launcher
     }
+}
+"""
+
+SETTINGS = """screenshare {{
+    direct             = deny
+    max-fps            = {fps}
+    resize             = {resize}
+    stream-size        = {size}
+    border             = {border}
+    hide-notifications = {hide}
+    remember           = {remember}
+    keepalive          = {keepalive}
+}}
+"""
+
+NON_DEFAULT = SETTINGS.format(
+    fps=60,
+    resize="resize",
+    size="half",
+    border="no",
+    hide="no",
+    remember="never",
+    keepalive="2s",
+)
+
+DEFAULTS = SETTINGS.format(
+    fps="auto",
+    resize="fit",
+    size="auto",
+    border="yes",
+    hide="yes",
+    remember="ask",
+    keepalive="off",
+)
+
+SETTING_ERRORS = """screenshare {
+    max-fps = 10
+    resize = stretch
+    stream-size = 4k
+    border = maybe
+    hide-notifications = 1
+    remember = sometimes
+    keepalive = soon
 }
 """
 
@@ -75,3 +119,41 @@ def screenshare_config():
             ("18:16", "Choose mask or blur"),
         ]:
             assert re.search(rf":{location}: .*{reason}", errors.stderr), errors.stderr
+
+        config.write_text(SETTING_ERRORS)
+        errors = sp.run(check, env=env, capture_output=True, text=True)
+        assert errors.returncode == 1
+
+        for location, reason in [
+            ("2:15", "Enter auto or a frame rate"),
+            ("3:14", "'stretch' is not a choice"),
+            ("4:19", "'4k' is not a choice"),
+            ("5:14", "'maybe' is not a choice"),
+            ("6:26", "'1' is not a choice"),
+            ("7:16", "'sometimes' is not a choice"),
+            ("8:17", "Enter off or a duration"),
+        ]:
+            assert re.search(rf":{location}: .*{reason}", errors.stderr), errors.stderr
+
+
+def screenshare_settings():
+    """Every setting reaches the portal at bind and on reload, and shapes streams and policy."""
+    with portal_session(config=NON_DEFAULT) as (s, portal):
+        bound = fields(portal.bound.split())
+        # max_fps, stream_size half, size_mode resize, remember never, keepalive_ms, hide, border.
+        assert bound["config"] == "60,2,1,1,2000,0,0", bound
+
+        portal.ok("source out output WM-1")
+        offer = portal.negotiate("session main out 1 0 0 0")
+        assert offer["stream"] == "160x120" and offer["max"] == "160x120", offer
+        assert offer["policy"] == "0,2000", offer
+
+        config = s.path / "config/wm/config"
+        config.write_text(DEFAULTS)
+        line(s.wm.stderr, b"^config ok$")
+        assert "config" in portal.poll()
+
+        offer = portal.negotiate("session full out 1 0 0 0")
+        assert offer["stream"] == "320x240", offer
+        assert offer["policy"] == "0,0", offer
+        s.finish()

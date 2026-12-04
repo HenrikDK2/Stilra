@@ -8,6 +8,7 @@
 use super::*;
 use crate::capture::source::ShareSource;
 use std::sync::atomic::{AtomicBool, Ordering};
+use wm_core::config::{Remember, ResizeMode, ShareSettings, StreamSize};
 
 mod actions;
 pub(crate) mod consent;
@@ -50,6 +51,8 @@ pub(crate) struct Share {
     pending_scopes: Vec<(u32, String)>,
     /// Output refresh in mHz, for picker output events.
     pub(crate) refresh_mhz: u32,
+    /// `screenshare` stream settings; sent to the portal at bind and on change.
+    pub(crate) settings: wm_core::config::ShareSettings,
 }
 
 /// Per-bind state: whether the portal owns its D-Bus name.
@@ -73,7 +76,7 @@ impl GlobalDispatch<WmShareV1, ()> for State {
     ) {
         let bind = init.init(new, Bind::default());
         bind.capabilities(CURSOR_MODES, MEMORY);
-        send_config(&bind);
+        send_config(&bind, &state.share.settings);
         bind.private(state.capture.private.into());
         state.share.binds.push(bind);
     }
@@ -83,18 +86,43 @@ impl GlobalDispatch<WmShareV1, ()> for State {
     }
 }
 
-/// The screenshare settings the portal needs; config defaults until the
-/// `screenshare` block carries them (`config/parser/blocks/screenshare.rs`).
-fn send_config(bind: &WmShareV1) {
+/// The screenshare settings the portal needs.
+fn send_config(bind: &WmShareV1, settings: &ShareSettings) {
     bind.config(
-        0,
-        manager::StreamSize::Auto,
-        manager::SizeMode::Fit,
-        manager::Remember::Ask,
-        0,
-        1,
-        1,
+        settings.max_fps,
+        match settings.stream_size {
+            StreamSize::Auto => manager::StreamSize::Auto,
+            StreamSize::Native => manager::StreamSize::Native,
+            StreamSize::Half => manager::StreamSize::Half,
+            StreamSize::Fhd => manager::StreamSize::Fhd,
+        },
+        match settings.resize {
+            ResizeMode::Fit => manager::SizeMode::Fit,
+            ResizeMode::Resize => manager::SizeMode::Resize,
+        },
+        match settings.remember {
+            Remember::Ask => manager::Remember::Ask,
+            Remember::Never => manager::Remember::Never,
+        },
+        settings.keepalive_ms,
+        settings.hide_notifications.into(),
+        settings.border.into(),
     );
+}
+
+impl State {
+    /// Applies the config's stream settings; a change reaches every bound portal.
+    pub(crate) fn configure_share(&mut self, settings: ShareSettings) {
+        if settings == self.share.settings {
+            return;
+        }
+
+        self.share.settings = settings;
+
+        for bind in &self.share.binds {
+            send_config(bind, &settings);
+        }
+    }
 }
 
 impl Dispatch<WmShareV1, Bind> for State {
