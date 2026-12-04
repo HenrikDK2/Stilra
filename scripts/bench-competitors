@@ -1,0 +1,206 @@
+#!/usr/bin/env python3
+"""Compare callback-paced clients in isolated Linux PID, mount and network namespaces."""
+import argparse
+import contextlib
+import fcntl
+import json
+import math
+import os
+from pathlib import Path
+import shutil
+import signal
+import subprocess as sp
+import sys
+import tempfile
+import time
+
+CLOCK = time.monotonic_ns
+SIZES = ("1920x1080", "5120x1440")
+CASES = ("wm", "kwin", "sway-pixman", "sway-gles2", "sway-vulkan", "hyprland")
+RELEASE = Path(__file__).resolve().parents[1] / "target/release"
+
+
+def binary(name):
+    found = shutil.which(name)
+    if not found:
+        raise RuntimeError(f"missing executable {name}")
+    return str(Path(found).resolve())
+
+
+def counters(pid):
+    cpu = switches = 0
+    for task in Path(f"/proc/{pid}/task").iterdir():
+        try:
+            cpu += int((task / "schedstat").read_text().split()[0])
+            switches += int((task / "status").read_text().split("\nvoluntary_ctxt_switches:")[1].split()[0])
+        except FileNotFoundError:
+            pass
+    return cpu, switches
+
+
+def pss(pid):
+    return int(Path(f"/proc/{pid}/smaps_rollup").read_text().split("\nPss:")[1].split()[0])
+
+
+def line(proc, prefix):
+    for raw in proc.stdout:
+        if raw.startswith(prefix):
+            return raw.strip()
+    raise RuntimeError(f"client exited waiting for {prefix!r}")
+
+
+def quantiles(values):
+    ordered = sorted(values)
+    return [ordered[math.ceil(q * len(values)) - 1] for q in (.5, .99)]
+
+
+def measure(case, size, exe, root):
+    w, h = size.split("x")
+    args = [exe]
+    if case == "wm":
+        args += ["--backend", "headless", "--socket", "bench", "--size", size]
+    elif case == "kwin":
+        args += ["--virtual", "--width", w, "--height", h, "--socket", "bench"]
+    elif case == "hyprland":
+        config = root / "hyprland.conf"
+        config.write_text(f"xwayland {{\n enabled = false\n}}\nmonitor = HEADLESS-1,{size}@120,0x0,1\n")
+        args += ["--config", config]
+    else:
+        config = root / "sway.conf"
+        config.write_text(f"xwayland disable\ndefault_border none\noutput * mode --custom {size}@120Hz\nseat seat0 fallback true\n")
+        args += ["-d", "-c", config]
+        os.environ.update(WLR_BACKENDS="headless", WLR_RENDERER=case.split("-")[1],
+                          WLR_RENDER_DRM_DEVICE="/dev/dri/renderD128")
+    with contextlib.ExitStack() as stack:
+        def spawn(command, **kw):
+            p = sp.Popen(command, **kw)
+            def stop():
+                if p.poll() is None:
+                    p.kill()
+                p.wait()
+            stack.callback(stop)
+            return p
+
+        log = stack.enter_context((root / "log").open("w"))
+        start = CLOCK()
+        server = spawn(args, stdout=log, stderr=log)
+        while True:
+            if server.poll() is not None:
+                raise RuntimeError("compositor exited before socket")
+            sockets = [s for s in root.iterdir() if s.is_socket() and
+                       (s.name == "bench" or s.name.startswith("wayland-"))]
+            if sockets:
+                break
+            time.sleep(.001)
+        env = dict(os.environ, WAYLAND_DISPLAY=sockets[0].name, WM_BENCH_SIZE=size)
+        def client(*args, **kw):
+            return spawn([RELEASE / "wm-bench", *args], env=env, stdout=sp.PIPE,
+                         stderr=log, text=True, **kw)
+
+        keyboard = client("stream", stdin=sp.PIPE)
+        has_keyboard = keyboard.stdout.readline().strip() == "ready"
+        surface = client("surface", "commits")
+        def stamp():
+            return int(line(surface, "commit ").split()[1])
+        stamp()
+        first = stamp()
+        startup = (first - start) / 1e6
+        for _ in range(10):
+            stamp()
+        before, _ = counters(server.pid)
+        stamps = [stamp() for _ in range(121)]
+        after, _ = counters(server.pid)
+        duration = stamps[-1] - stamps[0]
+        latency = quantiles([(b-a)/1e6 for a, b in zip(stamps, stamps[1:])])
+        surface.kill()
+        surface.wait()
+        time.sleep(.3)
+        empty = pss(server.pid)
+        a, v = counters(server.pid)
+        t = CLOCK()
+        time.sleep(1)
+        b, z = counters(server.pid)
+        dt = CLOCK() - t
+        static = client("surface", "keys")
+        time.sleep(.3)
+        mapped = pss(server.pid)
+        keys = []
+        if has_keyboard:
+            for _ in range(100):
+                keyboard.stdin.write("a\n")
+                keyboard.stdin.flush()
+                sent = int(keyboard.stdout.readline())
+                received = int(line(static, "key ").split()[1])
+                keys.append((received - sent)/1e6)
+        graphics = []
+        if case == "kwin":
+            for fd in Path(f"/proc/{server.pid}/fdinfo").iterdir():
+                graphics += [v for v in fd.read_text().splitlines() if v.startswith(("drm-driver:", "drm-engine-gfx:"))]
+            graphics = sorted(set(graphics))
+        return dict(graphics=graphics, startup=startup, latency=latency, hz=120e9/duration,
+                    cpu=(after-before)*1000/duration, idle=(b-a)*1000/dt,
+                    wake=(z-v)*1e9/dt, empty=empty, mapped=mapped,
+                    key=quantiles(keys) if keys else None)
+
+
+def run(case, size):
+    exe = str(RELEASE / "wm") if case == "wm" else binary({"kwin": "kwin_wayland", "hyprland": "Hyprland"}.get(case, "sway"))
+    with tempfile.TemporaryDirectory(prefix="wc-") as tmp:
+        root = Path(tmp)
+        # Bind only required system files. Hide host buses, home, X sockets and devices.
+        cmd = [binary("bwrap"), "--unshare-all", "--die-with-parent", "--new-session",
+               "--ro-bind", "/nix/store", "/nix/store", "--ro-bind", "/etc", "/etc",
+               "--ro-bind", "/sys", "/sys", "--dev", "/dev", "--proc", "/proc",
+               "--tmpfs", "/tmp", "--bind", tmp, tmp, "--ro-bind", RELEASE, RELEASE,
+               "--ro-bind", __file__, __file__]
+        for path in ("/run/opengl-driver", "/run/current-system/sw", "/bin/sh"):
+            cmd += ["--ro-bind", path, path]
+        if case in ("sway-gles2", "sway-vulkan", "kwin", "hyprland"):
+            cmd += ["--dev-bind", "/dev/dri/renderD128", "/dev/dri/renderD128"]
+        env = dict(PATH=os.environ["PATH"], HOME=tmp, XDG_RUNTIME_DIR=tmp,
+                   HOST_MOUNT_NS=os.readlink("/proc/self/ns/mnt"), QT_QPA_PLATFORM="offscreen", LANG="C", XDG_CONFIG_HOME=tmp)
+        bus = root / "bus.conf"
+        bus.write_text('<busconfig><type>session</type><listen>unix:tmpdir=/tmp</listen><policy context="default"><allow send_destination="*"/><allow own="*"/><allow receive_sender="*"/></policy></busconfig>')
+        if case == "kwin" and Path("/run/current-system/sw/bin/kwin_wayland").exists():
+            exe = str(Path("/run/current-system/sw/bin/kwin_wayland").resolve())
+        cmd += [binary("dbus-run-session"), f"--config-file={bus}", "--", str(Path(sys.executable).resolve()), __file__,
+                "--worker", case, size, exe, tmp]
+        p = sp.run(cmd, env=env, stdin=sp.DEVNULL, stdout=sp.PIPE, stderr=sp.PIPE, text=True, timeout=40)
+        log = (root / "log").read_text(errors="replace") if (root / "log").exists() else ""
+        if p.returncode:
+            raise RuntimeError((log + p.stderr)[-2500:])
+        row = json.loads(p.stdout)
+        row["renderer_log"] = [s for s in log.splitlines() if any(
+            t in s.lower() for t in ("gl renderer", "vulkan device:", "pixman renderer"))][:10]
+        return row
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["--worker"]:
+        if os.environ.get("HOST_MOUNT_NS", os.readlink("/proc/self/ns/mnt")) == os.readlink("/proc/self/ns/mnt"):
+            sys.exit("worker requires private mount namespace")
+        signal.alarm(30)
+        case, size, exe, tmp = sys.argv[2:]
+        print(json.dumps(measure(case, size, exe, Path(tmp))))
+    else:
+        parser = argparse.ArgumentParser(description=__doc__)
+        parser.add_argument("--case", choices=CASES, action="append")
+        parser.add_argument("--size", choices=SIZES, action="append")
+        parser.add_argument("--runs", type=int, choices=(1, 2, 3), default=3)
+        opts = parser.parse_args()
+        for case in opts.case or CASES:
+            failed = False
+            for size in opts.size or SIZES:
+                for i in range(opts.runs):
+                    with open("/tmp/wm-bench.lock", "a") as lock:
+                        fcntl.flock(lock, fcntl.LOCK_EX)
+                        try:
+                            result = run(case, size)
+                        except (OSError, RuntimeError, sp.TimeoutExpired) as err:
+                            result = {"error": str(err)}
+                            failed = True
+                    print(json.dumps(dict(case=case, size=size, run=i+1, **result)), flush=True)
+                    if failed:
+                        break
+                if failed:
+                    break
