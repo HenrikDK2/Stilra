@@ -143,11 +143,6 @@ fn clear_around(frame: &mut [u8], stride: usize, r: Rect, cover: Rect) {
     }
 }
 
-fn image_rect(s: &Surface) -> Rect {
-    let c = s.content();
-    Rect::new(c.x, c.y, c.w.min(s.image_w), c.h.min(s.image_h))
-}
-
 fn paint(frame: &mut [u8], stride: usize, s: &Surface, tile: Rect, r: Rect, on_background: bool) {
     if s.border {
         for edge in edges(tile) {
@@ -163,8 +158,8 @@ fn paint(frame: &mut [u8], stride: usize, s: &Surface, tile: Rect, r: Rect, on_b
             )
         }
     }
-    let content = image_rect(s);
-    let r = content.clip(r);
+    let content = s.buffer_rect();
+    let r = content.clip(r).clip(s.content());
     if r.w == 0 {
         return;
     }
@@ -220,10 +215,20 @@ impl State {
             let stride = self.w as usize;
             let mut painted: Option<Rect> = None;
             for layer in -2..=2 {
-                for s in &self.surfaces {
-                    if s.stack != layer {
-                        continue;
-                    }
+                let windows = self
+                    .surfaces
+                    .iter()
+                    .filter(|s| s.stack == layer && s.stack_root.is_none());
+                let floats = self
+                    .model
+                    .stack()
+                    .take_while(|_| layer == 0)
+                    .flat_map(|id| {
+                        self.surfaces
+                            .iter()
+                            .filter(move |s| s.stack_root == Some(id))
+                    });
+                for s in windows.chain(floats) {
                     let Some(tile) = s.rect else { continue };
                     let area = tile.clip(r);
                     if area.w == 0 || area.h == 0 {
@@ -237,7 +242,7 @@ impl State {
                         let cover = if content.w <= s.image_w && content.h <= s.image_h {
                             area
                         } else {
-                            image_rect(s).clip(area)
+                            s.buffer_rect().clip(content).clip(area)
                         };
                         clear_around(&mut self.frame, stride, r, cover);
                         true

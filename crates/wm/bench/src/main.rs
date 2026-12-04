@@ -1,3 +1,4 @@
+mod pointer;
 mod surface;
 mod xsurface;
 use std::{
@@ -167,6 +168,7 @@ fn keyboard(args: &[String], stream: bool) -> Result<()> {
 fn main() -> Result<()> {
     let args: Vec<_> = env::args().skip(1).collect();
     match args.first().map(String::as_str) {
+        Some("pointer") => pointer::run(&args[1..]),
         Some("key") => keyboard(&args[1..], false),
         Some("busy") => loop {
             std::hint::spin_loop();
@@ -178,17 +180,17 @@ fn main() -> Result<()> {
             let error = Command::new("python3")
                 .arg("-c")
                 .args([r#"import sys, types
-for name in ("bench_session", "bench_xwayland"):
+for name in ("bench_session", "bench_xwayland", "bench_drag"):
     module = types.ModuleType(name)
     sys.modules[name] = module
     exec(compile(sys.argv.pop(1), name + ".py", "exec"), module.__dict__)
 exec(compile(sys.argv.pop(1), "driver.py", "exec"))"#,
-                    include_str!("bench_session.py"),include_str!("bench_xwayland.py"),include_str!("driver.py")])
+                    include_str!("bench_session.py"),include_str!("bench_xwayland.py"),include_str!("bench_drag.py"),include_str!("driver.py")])
                 .args(args)
                 .env("WM_BENCH_EXE", env::current_exe()?)
                 .exec();
             Err(error.into())
         }
-        _ => Err("usage: wm-bench key COMBO... | latency --scenario focus|launch --iterations N [--load] | resources".into()),
+        _ => Err("usage: wm-bench key COMBO... | pointer [move X Y | button left|right down|up | drag left|right X Y] | latency --scenario focus|launch|drag --iterations N [--load] | resources".into()),
     }
 }

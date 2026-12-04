@@ -13,7 +13,7 @@ crates/<component>/<part>/   package `<component>-<part>`; main binary is `<comp
     color/           lib `wm-color`: pure color model and transforms (HDR/SDR)
     display/         lib `wm-display`: pure EDID/DisplayID parsing, output capabilities
     x11/             lib `wm-x11`: in-house X11 wire client for the XWayland WM role
-    bench/           bin `wm-bench`: key injection, latency/resource measurement
+    bench/           bin `wm-bench`: key and pointer injection, latency/resource measurement; bench_drag.py measures held grabs
   wallpaper/         wallpaper component
     app/             bin `wallpaper`: layer-shell background client, slideshow, transitions
   shared/            code used by several components
@@ -42,10 +42,12 @@ One concern per file, named after what it handles.
 args.rs        option parsing
 main.rs        startup and event dispatch
 config.rs      startup validation and applying saved configuration
-state.rs       the state struct shared by handlers
+state.rs       shared state; state/ owns lifecycle, arrangement and surface commits
 backend/       backend entry points; kms/plan.rs resolves output capabilities and atomic properties
 handlers/      one file per protocol
-input.rs       key -> wm-core action (latency-critical)
+drag.rs        floating transitions and interactive move/resize
+input.rs       keyboard routing; commands.rs applies wm-core actions
+pointer.rs     pointer focus and button delivery
 overlay.rs     config error panel and embedded overlay/font.rs glyphs
 render.rs      composition, damage (latency-critical)
 autostart.rs   schedule configured starts at readiness and reload
@@ -67,7 +69,8 @@ config/        app settings, command quoting, block parser, diagnostics and prin
 action.rs      everything a binding can trigger
 keymap.rs      default bindings: (modifiers, key) -> action
 layout.rs      layout definitions and window rectangles
-focus.rs       per-workspace focus, directional swaps, fullscreen
+focus.rs       per-workspace focus, slots, stack and fullscreen; focus/navigation.rs handles directional actions
+floating.rs    preferred geometry, size constraints and drag anchors
 ```
 
 ## Where a feature goes

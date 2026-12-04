@@ -1,11 +1,13 @@
-use crate::{
-    action::Direction,
-    layout::{Layout, Rect},
-};
+mod navigation;
+use crate::floating::bounded;
+use crate::layout::{Layout, Rect};
 #[derive(Clone, Copy)]
 struct Window {
     id: u32,
     fullscreen: bool,
+    floating: bool,
+    slot: usize,
+    saved: Option<Rect>,
     rect: Rect,
 }
 #[derive(Default)]
@@ -15,6 +17,9 @@ struct Workspace {
     layout: usize,
 }
 impl Workspace {
+    fn tiled(&self) -> usize {
+        self.windows.partition_point(|w| !w.floating)
+    }
     fn remove(&mut self, id: u32) -> Option<Window> {
         let i = self.windows.iter().position(|v| v.id == id)?;
         let win = self.windows.remove(i);
@@ -57,14 +62,12 @@ impl Desktop {
     }
     fn retile(&mut self, workspace: usize) {
         let s = &mut self.spaces[workspace];
-        self.layouts[s.layout].arrange(self.w, self.h, s.windows.len(), |i, r| {
-            s.windows[i].rect = r
-        });
+        self.layouts[s.layout].arrange(self.w, self.h, s.tiled(), |i, r| s.windows[i].rect = r);
     }
     pub fn next_window(&self) -> Rect {
         let s = &self.spaces[self.active];
         let mut rect = Rect::default();
-        self.layouts[s.layout].arrange(self.w, self.h, s.windows.len() + 1, |i, r| {
+        self.layouts[s.layout].arrange(self.w, self.h, s.tiled() + 1, |i, r| {
             if i == 0 {
                 rect = r
             }
@@ -82,24 +85,39 @@ impl Desktop {
             s.windows.reserve(total.saturating_sub(s.windows.len()))
         }
     }
-    pub fn insert(&mut self, id: u32, rule: Option<&crate::config::App>) {
+    pub fn insert_with_geometry(
+        &mut self,
+        id: u32,
+        rule: Option<&crate::config::App>,
+        geometry: Option<Rect>,
+    ) {
         let target = rule.and_then(|r| r.workspace).unwrap_or(self.active);
         let silent = rule.is_some_and(|r| r.silent);
         if !silent {
             self.active = target;
         }
         let s = &mut self.spaces[target];
-        let index = if silent && (target == self.active || !s.windows.is_empty()) {
-            s.index + 1
+        let slot = if geometry.is_some() {
+            if silent { s.tiled() } else { s.windows.len() }
         } else {
             0
         };
+        let index = if silent && (target == self.active || !s.windows.is_empty()) {
+            s.index + usize::from(slot <= s.index)
+        } else {
+            slot
+        };
         s.windows.insert(
-            0,
+            slot,
             Window {
                 id,
                 fullscreen: false,
-                rect: Rect::default(),
+                floating: geometry.is_some(),
+                slot: 0,
+                saved: None,
+                rect: geometry
+                    .map(|r| bounded(r, self.w, self.h))
+                    .unwrap_or_default(),
             },
         );
         s.index = index;
@@ -146,6 +164,57 @@ impl Desktop {
             .find(|w| w.id == id)
             .map(|w| w.rect)
     }
+    pub fn stack(&self) -> impl Iterator<Item = u32> + '_ {
+        let s = &self.spaces[self.active];
+        s.windows[s.tiled()..].iter().map(|w| w.id)
+    }
+    pub fn floating(&self, id: u32) -> bool {
+        self.stack().any(|w| w == id)
+    }
+    pub fn focus(&mut self, id: u32) {
+        let s = &mut self.spaces[self.active];
+        if let Some(i) = s.windows.iter().position(|w| w.id == id) {
+            if s.windows[i].floating {
+                s.windows[i..].rotate_left(1);
+                s.index = s.windows.len() - 1;
+            } else {
+                s.index = i;
+            }
+        }
+    }
+    pub fn set_float(&mut self, id: u32, floating: bool, initial: Rect) -> bool {
+        let s = &mut self.spaces[self.active];
+        let Some(i) = s
+            .windows
+            .iter()
+            .position(|w| w.id == id && w.floating != floating)
+        else {
+            return false;
+        };
+        let mut w = s.windows.remove(i);
+        w.floating = floating;
+        if floating {
+            w.slot = i;
+            w.rect = w.saved.unwrap_or(initial);
+            s.index = s.windows.len();
+        } else {
+            w.saved = Some(w.rect);
+            s.index = w.slot.min(s.tiled());
+        }
+        s.windows.insert(s.index, w);
+        self.retile(self.active);
+        true
+    }
+    pub fn place(&mut self, id: u32, r: Rect) {
+        let Some(w) = self.spaces[self.active]
+            .windows
+            .iter_mut()
+            .find(|w| w.id == id && w.floating)
+        else {
+            return;
+        };
+        w.rect = bounded(r, self.w, self.h);
+    }
     pub fn switch(&mut self, i: usize) {
         if i < 10 {
             self.active = i;
@@ -162,53 +231,10 @@ impl Desktop {
         if let Some(id) = self.current() {
             let w = self.spaces[self.active].remove(id).unwrap();
             let dest = &mut self.spaces[i];
-            dest.windows.insert(0, w);
-            dest.index = 0;
+            dest.index = if w.floating { dest.windows.len() } else { 0 };
+            dest.windows.insert(dest.index, w);
             self.retile(i);
             self.retile(self.active)
-        }
-    }
-    pub fn navigate(&mut self, d: Direction, swap: bool) {
-        let s = &mut self.spaces[self.active];
-        if s.windows.get(s.index).is_some_and(|w| w.fullscreen) {
-            return;
-        }
-        let n = s.windows.len();
-        let Some(origin) = s.windows.get(s.index).map(|w| w.rect) else {
-            if !swap {
-                s.index = 0;
-            }
-            return;
-        };
-        let next = (0..n)
-            .filter_map(|i| {
-                let r = s.windows[i].rect;
-                let aligned_x = r.x < origin.x + origin.w && origin.x < r.x + r.w;
-                let aligned_y = r.y < origin.y + origin.h && origin.y < r.y + r.h;
-                let (gap, overlap) = match d {
-                    Direction::Left => (origin.x - (r.x + r.w), aligned_y),
-                    Direction::Right => (r.x - (origin.x + origin.w), aligned_y),
-                    Direction::Up => (origin.y - (r.y + r.h), aligned_x),
-                    Direction::Down => (r.y - (origin.y + origin.h), aligned_x),
-                };
-                let dx = 2 * i64::from(r.x - origin.x) + i64::from(r.w - origin.w);
-                let dy = 2 * i64::from(r.y - origin.y) + i64::from(r.h - origin.h);
-                (gap >= 0 && i != s.index).then_some((
-                    !overlap,
-                    if overlap { gap } else { 0 },
-                    dx as i128 * i128::from(dx) + dy as i128 * i128::from(dy),
-                    i,
-                ))
-            })
-            .min();
-        if let Some((_, _, _, i)) = next {
-            if swap {
-                let destination = s.windows[i].rect;
-                s.windows.swap(s.index, i);
-                s.windows[i].rect = destination;
-                s.windows[s.index].rect = origin;
-            }
-            s.index = i
         }
     }
 }

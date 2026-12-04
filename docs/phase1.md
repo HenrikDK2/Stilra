@@ -4,7 +4,7 @@ Minimal tiling Wayland compositor. Deferred: panels, widgets, themes, animations
 
 ## Behavior
 
-- Tiling per workspace using the workspace's current layout (see Config). No floating.
+- Tiling per workspace using the workspace's current layout (see Config).
 - New window: focused, takes slot 1. Close: focus the next.
 - Border 2 px: distinct color when focused, dim otherwise.
 - Focus: prefer perpendicular overlap and nearest facing edge in the arrow's direction; otherwise nearest center. No wraparound.
@@ -73,7 +73,7 @@ Top level:
 `app`:
 - `global-keys`: combos the app receives without focus, on any workspace; the focused client still receives them; a wm binding on the same combo wins.
 - `exclusive-keys`: as above, but hidden from the focused client and winning over wm bindings.
-- `floating = yes`: the app's windows start floating.
+- `floating = yes`: the app's windows start floating. Default `no` leaves dialog and fixed-size rules active.
 - `opacity`, `blur`, `frost`: see Translucency.
 - `start = <command> [flags...]`: run the command with its flags when wm starts, e.g. `start = discord --start-minimized --profile "My Profile"`. Words split on spaces; double quotes keep spaces; `\"` and `\\` escape. No shell. Absent: not started. Starts with equal deadlines run in config order. Reload schedules new app/command pairs once, cancels removed pending starts and leaves running children alone.
 - `delay = <duration>` (`500ms`, `5s`, `2m`): wait that long after wm is ready before `start`. Newly added starts count from the valid reload. Default: none.
@@ -131,7 +131,7 @@ Tooling:
 - Back to tiling: the window returns to its previous slot if it still exists, else the last slot.
 - Floating automatically: windows with a parent (dialogs), windows whose min and max size are equal, and apps with `floating = yes` in their `app` block. Dialogs center on their parent.
 - Limits: client min/max size respected; at least 32 px of the window stays on the output.
-- `Mod+Arrow` picks floating and tiled windows alike by geometry. `Mod+Shift+Arrow` on a floating window moves it by 5 % of the output. Fullscreen works on floating windows.
+- `Mod+Arrow` picks floating and tiled windows alike by geometry. For overlapping windows, use center direction; ties prefer the nearer center. `Mod+Shift+Arrow` on a floating window moves it by 5 % of the output. Fullscreen works on floating windows.
 - Drags never wait for the client: the window moves with the last committed buffer; resize configures are throttled to one in flight.
 - Trace: `float <window id>:<0|1>`.
 
@@ -209,6 +209,7 @@ wallpaper {
 | `x_map_request` | XID | WM received X11 MapRequest |
 | `map` | window id | first buffer commit of a new toplevel |
 | `focus` | surface id, or 0 for no focus | keyboard focus changed |
+| `float` | window id:0 or 1 | returned to tiling or became floating |
 | `frame` | frame seq | composed frame handed to backend |
 | `present` | frame seq | host presentation/frame done or KMS flip completion |
 

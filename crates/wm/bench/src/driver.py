@@ -12,6 +12,7 @@ import time
 import bench_session
 from bench_session import CLOCK, SIZE, TIMEOUT, WARMUP, WORKERS, descendants, receive, session, stats, stop, window
 from bench_xwayland import xwayland
+from bench_drag import drag_latency
 
 def analyze(trace, trials, scenario):
     """Match within disjoint [send, cutoff) windows, preserving file order."""
@@ -210,7 +211,7 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
     latency_parser = sub.add_parser("latency")
     latency_parser.add_argument(
-        "--scenario", choices=["focus", "launch"], required=True
+        "--scenario", choices=["focus", "launch", "drag"], required=True
     )
     latency_parser.add_argument("--iterations", type=int, required=True)
     latency_parser.add_argument("--load", action="store_true")
@@ -229,7 +230,10 @@ def main():
     if args.command == "latency":
         if args.iterations < 1:
             parser.error("iterations must be positive")
-        result = latency(args.scenario, args.iterations, args.load)
+        if args.scenario == "drag":
+            result = drag_latency(args.iterations, args.load, SIZE)
+        else:
+            result = latency(args.scenario, args.iterations, args.load)
     elif args.command == "xwayland":
         if min(args.iterations,args.maps,args.sessions,args.properties,args.windows)<1:
             parser.error("Xwayland counts must be positive")

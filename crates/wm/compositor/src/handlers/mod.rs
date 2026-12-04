@@ -42,6 +42,7 @@ mod seat;
 mod shell;
 mod shm;
 mod subcompositor;
+mod toplevel;
 mod virtual_keyboard;
 pub mod virtual_pointer;
 mod xwayland_shell;

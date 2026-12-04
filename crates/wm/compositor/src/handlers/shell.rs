@@ -1,23 +1,6 @@
 use super::*;
 use std::sync::Mutex;
 use wm_core::layout::Rect;
-global!(xdg_wm_base::XdgWmBase);
-requests!(xdg_wm_base::XdgWmBase, (), |_s, _obj, req, _ud, init| {
-    match req {
-        xdg_wm_base::Request::GetXdgSurface { id, surface } => {
-            let role = init.init(id, surface.clone());
-            if let Some(surf) = _s.surface_mut(&surface) {
-                surf.xdg = Some(role);
-            } else {
-                role.post_error(0u32, "missing surface")
-            }
-        }
-        xdg_wm_base::Request::CreatePositioner { id } => {
-            init.init(id, Mutex::new(Positioner::default()));
-        }
-        _ => {}
-    }
-});
 #[derive(Default, Copy, Clone)]
 pub struct Positioner {
     anchor: Rect,
@@ -140,7 +123,7 @@ requests!(
 );
 pub struct Popup {
     pub role: xdg_popup::XdgPopup,
-    parent: wl_surface::WlSurface,
+    pub parent: wl_surface::WlSurface,
     placement: Positioner,
     pub grabbed: bool,
     pub dismissed: bool,
@@ -204,6 +187,13 @@ requests!(
     wl_surface::WlSurface,
     |s, _obj, req, surface, init| {
         match req {
+            xdg_surface::Request::AckConfigure { serial } => {
+                if let Some(top) = s.surface_mut(surface)
+                    && top.resize_serial == Some(serial)
+                {
+                    top.resize_serial = None;
+                }
+            }
             xdg_surface::Request::GetToplevel { id } => {
                 let top = init.init(id, surface.clone());
                 if let Some(surf) = s.prepare(surface) {
@@ -295,36 +285,6 @@ requests!(
                     }
                 }
             }
-            _ => {}
-        }
-    }
-);
-requests!(
-    xdg_toplevel::XdgToplevel,
-    wl_surface::WlSurface,
-    |s, _obj, req, surface, _init| {
-        let Some(top) = s
-            .surfaces
-            .iter_mut()
-            .find(|w| w.obj == *surface && w.top.as_ref() == Some(_obj))
-        else {
-            return;
-        };
-        match req {
-            xdg_toplevel::Request::SetAppId { app_id } => {
-                top.pass_combos.clear();
-                top.pass_combos.extend(
-                    s.keys
-                        .pass
-                        .iter()
-                        .filter(|r| r.matches(&app_id))
-                        .map(|r| r.combo),
-                );
-                top.pass_combos.sort_unstable();
-                top.pass_combos.dedup();
-                top.app_id = Some(app_id);
-            }
-            xdg_toplevel::Request::SetTitle { title } => top.title = title,
             _ => {}
         }
     }

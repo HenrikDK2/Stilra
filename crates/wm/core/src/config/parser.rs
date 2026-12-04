@@ -14,12 +14,14 @@ const APP: &[&str] = &[
     "delay",
     "workspace",
     "silent",
+    "floating",
 ];
 const ACTIONS: &[&str] = &[
     "terminal",
     "launcher",
     "focus",
     "move",
+    "float",
     "fullscreen",
     "layout",
     "workspace",

@@ -1,0 +1,154 @@
+use super::*;
+
+impl State {
+    pub fn new_surface(&mut self, obj: WlSurface) {
+        let id = self.next_id;
+        self.next_id += 1;
+        self.child_queue.reserve(self.surfaces.len() + 1);
+        let xclient = obj
+            .client()
+            .filter(|c| c.get_data::<crate::xwayland::Peer>().is_some())
+            .map(|c| c.id());
+        self.xwindows_changed |= xclient.is_some();
+        self.surfaces.push(Surface {
+            xclient,
+            xwindow: None,
+            xserial: None,
+            xpending: None,
+            xrole: false,
+            xfloating: false,
+            xoverride: false,
+            xowner: 0,
+            xpressed: [0; 4],
+            popup: None,
+            sub: None,
+            obj,
+            id,
+            xdg: None,
+            limits: Default::default(),
+            pending_limits: Default::default(),
+            initial_float: None,
+            anchor_buffer: (false, false),
+            stack_root: None,
+            parent_id: None,
+            ever_floated: false,
+            resize_serial: None,
+            prefer_size: false,
+            app_id: None,
+            title: String::new(),
+            pass_combos: Vec::new(),
+            top: None,
+            layer: None,
+            anchor: 0,
+            requested: (0, 0),
+            stack: 0,
+            interactive: false,
+            mapped: false,
+            commit_generation: 0,
+            traced_map: false,
+            rect: None,
+            active: false,
+            border: false,
+            pending: None,
+            callbacks: Vec::with_capacity(4),
+            submitted_callbacks: 0,
+            committed_callbacks: 0,
+            damage: Damage::new(self.w, self.h),
+            pixels: PixelStorage::default(),
+            solid_rows: vec![],
+            image_w: 0,
+            image_h: 0,
+            alpha: false,
+            configured: None,
+            next_configure: None,
+        });
+    }
+
+    pub fn prepare(&mut self, obj: &WlSurface) -> Option<&mut Surface> {
+        self.cleanup();
+        self.model.reserve(self.surfaces.len());
+        let surface = self.surface_mut(obj)?;
+        surface.limits = Default::default();
+        surface.pending_limits = Default::default();
+        surface.initial_float = None;
+        surface.anchor_buffer = (false, false);
+        surface.resize_serial = None;
+        surface.parent_id = None;
+        surface.ever_floated = false;
+        surface.prefer_size = false;
+        surface.traced_map = false;
+        surface.configured = None;
+        surface.next_configure = None;
+        surface.pixels = PixelStorage::default();
+        surface.solid_rows = Vec::new();
+        Some(surface)
+    }
+    pub fn cleanup(&mut self) {
+        self.clipboard_cleanup();
+        self.keyboards.retain(|k| k.object.is_alive());
+        self.outputs.retain(Resource::is_alive);
+        self.pointers.retain(Resource::is_alive);
+        let mut changed = false;
+        self.surfaces.retain_mut(|s| {
+            if !s.obj.is_alive()
+                || s.dead_sub()
+                || s.popup.as_ref().is_some_and(|p| !p.role.is_alive())
+                || s.top.as_ref().is_some_and(|o| !o.is_alive())
+                || s.layer.as_ref().is_some_and(|o| !o.is_alive())
+            {
+                if s.mapped {
+                    self.model.remove(s.id);
+                    if let Some(r) = s.rect.take() {
+                        self.dirty.add(r)
+                    }
+                    changed = true;
+                    crate::input::release_window(
+                        &mut self.keyboards,
+                        s.id,
+                        &mut self.serial,
+                        self.mods,
+                        self.focused.as_ref(),
+                        &mut self.trace,
+                    );
+                    s.mapped = false;
+                }
+                s.configured = None;
+                s.next_configure = None;
+                s.image_w = 0;
+                s.image_h = 0;
+                s.pixels = PixelStorage::default();
+                s.solid_rows = Vec::new();
+                s.popup = None;
+                s.sub = None;
+                s.pass_combos.clear();
+                s.app_id = None;
+                s.title.clear();
+                s.top = None;
+                s.layer = None;
+                s.stack = 0;
+            }
+            s.obj.is_alive()
+        });
+        if changed {
+            self.arrange()
+        }
+    }
+    pub fn pending_callbacks(&self) -> bool {
+        self.surfaces
+            .iter()
+            .any(|s| s.rect.is_some() && s.committed_callbacks > 0)
+    }
+    pub fn callbacks(&mut self) {
+        let now = (wm_sys::time::monotonic_ns() / 1_000_000) as u32;
+        for s in &mut self.surfaces {
+            if s.rect.is_some() {
+                for cb in s
+                    .callbacks
+                    .drain(..std::mem::take(&mut s.committed_callbacks))
+                {
+                    cb.done(now)
+                }
+            }
+        }
+    }
+}

@@ -14,6 +14,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 from session_io import dump_frame
 import wallpaper_flow
+import pointer_flows
 
 BIN = Path(sys.argv[1]).resolve()
 HELPER = BIN / "examples/flow-client"
@@ -448,25 +449,6 @@ def pace():
         assert len(frames)>=512 and frames[511]-frames[0]>=510_000_000
 
 
-def nested():
-    with session() as host:
-        child=host.process([BIN/"wm","--backend","nested","--mod","alt","--socket","inner","--size","200x120","--trace",host.path/"nested.trace"],stdout=sp.PIPE)
-        assert child.stdout.readline()==b"inner\n"
-        window=host.process(["env","WAYLAND_DISPLAY=inner",HELPER,"95"],stderr=sp.PIPE)
-        line(window.stderr,b"frame done")
-        host.pixels((16,16,95))
-        injector=host.process([HELPER,"0","pointer"],stderr=sp.PIPE)
-        assert injector.wait()==0
-        line(window.stderr,b"motion 16 16")
-        line(window.stderr,b"button 272")
-        host.send("a")
-        line(window.stderr,b"key 30")
-        host.send("Alt+Shift+E")
-        assert child.wait()==0
-        assert " present " in (host.path/"nested.trace").read_text()
-        host.finish()
-
-
 def overrides():
     with session("--mod","alt",env={"WM_TERMINAL":f"{HELPER} 95","WM_LAUNCHER":f"{HELPER} 255"},config="terminal = missing-terminal\nlauncher = missing-launcher\nlayout center {\n columns = 1 2 1\n fill = middle\n empty = keep\n}") as s:
         s.send("Alt+Return")
@@ -830,6 +812,6 @@ if __name__ == "__main__":
 
     signal.signal(signal.SIGALRM, timeout)
     signal.alarm(12)
-    {"autostart":autostart,"wallpaper-slideshow": lambda: wallpaper_flow.slideshow(session,BIN/"wallpaper",line), "wallpaper": lambda: wallpaper_flow.wallpaper(session,BIN/"wallpaper",line), "wallpaper-formats": lambda: wallpaper_flow.formats(session,BIN/"wallpaper",line), "global-keys":global_keys,"clipboard":clipboard,"popup":popup,"subsurface":subsurface,"bench":bench,"overrides":overrides,"neighbors":neighbors,"nested":nested,"pace":pace,"signals":signals,"reopen": reopen,"layout": layout, "terminals": terminals, "layouts": layouts, "invalid": invalid}[
+    {"floating":lambda: pointer_flows.floating(session,line,BIN,BG,FOCUS),"autostart":autostart,"wallpaper-slideshow": lambda: wallpaper_flow.slideshow(session,BIN/"wallpaper",line), "wallpaper": lambda: wallpaper_flow.wallpaper(session,BIN/"wallpaper",line), "wallpaper-formats": lambda: wallpaper_flow.formats(session,BIN/"wallpaper",line), "global-keys":global_keys,"clipboard":clipboard,"popup":popup,"subsurface":subsurface,"bench":bench,"overrides":overrides,"neighbors":neighbors,"nested":lambda: pointer_flows.nested(session,line,BIN,HELPER,BG),"pace":pace,"signals":signals,"reopen": reopen,"layout": layout, "terminals": terminals, "layouts": layouts, "invalid": invalid}[
         sys.argv[2]
     ]()

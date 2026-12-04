@@ -62,6 +62,8 @@ def report(quick, out):
                         run(*args, *(["--load"] if load else [])),
                     )
                 )
+    for geometry in ("1920x1080","5120x1440"):
+        runs.append((f"drag {geometry}",run("latency","--scenario","drag","--size",geometry,"--iterations",str(32 if quick else 1000))))
     today = datetime.date.today()
     host = hashlib.sha256(socket.gethostname().encode()).hexdigest()[:8]
     try:
@@ -124,6 +126,7 @@ def report(quick, out):
         grid(["Rank", "Run 1 µs", "Run 2 µs", "Run 3 µs", "Range µs", "Range %"], rows)
     )
     sections += [
+        *[f"{name} compositor CPU per motion: {r['wm_cpu_ns_per_motion']/1000:.3f} µs." for name,r in runs if r.get("scenario")=="drag"],
         "## Resources",
         f"Startup (20 fresh processes, warm filesystem cache allowed): first {res['first_start_ns'] / 1e6:.3f} ms, median {res['startup_ns']['p50'] / 1e6:.3f} ms. Parent connects upon receiving the compositor readiness line.",
         "RSS/PSS are endpoint snapshots. CPU is summed user and system ticks converted to ms. Context switches approximate wakeups. I/O counts kernel-attributed storage bytes, with N/A for inaccessible counters. Bench clients include the measurement driver. Foot includes its child.",
