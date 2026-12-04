@@ -76,6 +76,8 @@ Prefix `nix develop -c`.
 - Read-only command with unchanged state: never rerun. Images: view once per change, ≤1000 px wide.
 - Patches: Edit tool. No heredoc rewrite scripts; never repeat a failed patch unchanged.
 - Long output: redirect to `/tmp/<name>.log`, print tail or `grep`. Batch independent commands in one call.
+- Never Read whole `/tmp` diffs, logs or tool-result dumps: `rg`, `tail`.
+- `just lint` and `check-quality.py --fix` once per commit, not per edit. Chain steps in one `nix develop -c sh -c '…'`.
 - Long job: `cmd >/tmp/x.log 2>&1; echo EXIT=$? >>/tmp/x.log`; wait with long yield (60 s); no status-only calls; read log once after exit with `rg 'EXIT|error|FAILED|panicked'`.
 - AGENTS.md already in context: never cat it.
 - Correctness and verification outrank token savings.
