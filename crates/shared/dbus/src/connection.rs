@@ -89,7 +89,9 @@ impl Connection {
             offset: 0,
             next_serial: FIRST_SERIAL,
         };
+
         connection.send(Message::bus("Hello", vec![]))?;
+
         Ok(connection)
     }
 
@@ -100,6 +102,7 @@ impl Connection {
         self.output.push_back(message.encode()?);
         self.next_serial = serial.wrapping_add(1).max(1);
         self.flush()?;
+
         Ok(serial)
     }
 
@@ -123,6 +126,7 @@ impl Connection {
     pub fn flush(&mut self) -> Result<()> {
         while self.wants_write() {
             let front = self.output.front().unwrap();
+
             match self.socket.write(&front[self.offset..]) {
                 Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
                 Ok(written) => self.advance_output(written),
@@ -131,6 +135,7 @@ impl Connection {
                 Err(error) => return Err(error),
             }
         }
+
         Ok(())
     }
 
@@ -139,14 +144,17 @@ impl Connection {
         self.offset += written;
 
         let front_length = self.output.front().map_or(0, Vec::len);
+
         if self.offset != front_length {
             return;
         }
 
         self.output.pop_front();
+
         if self.authentication == Authentication::Writing {
             self.authentication = Authentication::AwaitingReply;
         }
+
         self.offset = 0
     }
 
@@ -157,16 +165,21 @@ impl Connection {
         }
 
         let mut consumed = 0;
+
         while self.input.len() - consumed >= FIXED_HEADER_SIZE {
             let bytes = &self.input[consumed..];
             let message_size = frame(bytes)?.total_size;
+
             if bytes.len() < message_size {
                 break;
             }
+
             messages.push(Message::decode(&bytes[..message_size])?);
             consumed += message_size
         }
+
         self.input.drain(..consumed);
+
         Ok(())
     }
 
@@ -181,10 +194,12 @@ impl Connection {
             if self.input.len() > MAX_SASL_LINE {
                 return Err(invalid());
             }
+
             return Ok(false);
         };
 
         let line = &self.input[..line_end];
+
         if self.authentication != Authentication::AwaitingReply || !line.starts_with(SASL_OK_PREFIX)
         {
             return Err(io::Error::new(
@@ -194,6 +209,7 @@ impl Connection {
         }
 
         let guid = &line[SASL_OK_PREFIX.len()..];
+
         if guid.len() != SERVER_GUID_LENGTH || !guid.iter().all(u8::is_ascii_hexdigit) {
             return Err(invalid());
         }
@@ -202,6 +218,7 @@ impl Connection {
         self.authentication = Authentication::Complete;
         self.output.push_front(SASL_BEGIN.to_vec());
         self.flush()?;
+
         Ok(true)
     }
 
@@ -209,6 +226,7 @@ impl Connection {
     pub fn poll_read(&mut self) -> Result<Vec<Message>> {
         let mut messages = Vec::new();
         let mut chunk = [0; READ_CHUNK_SIZE];
+
         loop {
             match self.socket.read(&mut chunk) {
                 Ok(0) if !messages.is_empty() && self.input.is_empty() => break,
@@ -222,6 +240,7 @@ impl Connection {
                 Err(error) => return Err(error),
             }
         }
+
         Ok(messages)
     }
 }

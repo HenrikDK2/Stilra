@@ -45,11 +45,13 @@ impl Bus {
             }
             result => Process(result.unwrap()),
         };
+
         let mut ready = String::new();
         BufReader::new(daemon.0.stdout.take().unwrap())
             .read_line(&mut ready)
             .unwrap();
         assert!(ready.starts_with(&address));
+
         Some(Self {
             _daemon: daemon,
             directory,
@@ -103,13 +105,17 @@ impl Peer {
             control,
             pending: vec![],
         };
+
         // The Hello call always has serial 1. Its reply carries the unique name.
         let hello = peer.reply(1);
+
         let unique_name = match hello.body.as_slice() {
             [Value::String(name)] => name,
             body => panic!("unexpected Hello reply {body:?}"),
         };
+
         assert!(unique_name.starts_with(':'));
+
         peer
     }
 
@@ -118,6 +124,7 @@ impl Peer {
             if let Some(index) = self.pending.iter().position(&matches) {
                 return self.pending.remove(index);
             }
+
             let mode = if self.bus.wants_write() { b"w" } else { b"r" };
             self.control.write_all(mode).unwrap();
             let mut ready = [0];
@@ -127,6 +134,7 @@ impl Peer {
             if ready[0] & WRITABLE != 0 {
                 self.bus.flush().unwrap();
             }
+
             if ready[0] & READABLE != 0 {
                 self.pending.extend(self.bus.poll_read().unwrap());
             }
@@ -136,6 +144,7 @@ impl Peer {
     pub fn reply(&mut self, serial: u32) -> Message {
         let message = self.receive(|message| message.reply_serial == Some(serial));
         assert_eq!(message.kind, Kind::Return, "{:?}", message.body);
+
         message
     }
 }

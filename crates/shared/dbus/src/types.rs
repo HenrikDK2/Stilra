@@ -76,9 +76,11 @@ impl Type {
 
         let mut chars = signature.chars().peekable();
         let mut types = Vec::new();
+
         while chars.peek().is_some() {
             types.push(Self::next(&mut chars, Depth::default(), false)?);
         }
+
         Ok(types)
     }
 
@@ -101,14 +103,17 @@ impl Type {
     /// Parse struct fields after the opening parenthesis.
     fn parse_struct(chars: &mut Peekable<Chars<'_>>, depth: Depth) -> Result<Self> {
         let mut fields = Vec::new();
+
         while chars.peek() != Some(&code::STRUCT_CLOSE) {
             fields.push(Self::next(chars, depth, false)?);
         }
+
         chars.next();
 
         if fields.is_empty() {
             return Err(invalid());
         }
+
         Ok(Self::Struct(fields))
     }
 
@@ -116,14 +121,17 @@ impl Type {
     /// type other than variant.
     fn parse_entry(chars: &mut Peekable<Chars<'_>>, depth: Depth) -> Result<Self> {
         let key = Self::next(chars, depth, false)?;
+
         if !matches!(key, Self::Basic(key_code) if key_code != code::VARIANT) {
             return Err(invalid());
         }
 
         let value = Self::next(chars, depth, false)?;
+
         if chars.next() != Some(code::ENTRY_CLOSE) {
             return Err(invalid());
         }
+
         Ok(Self::Entry(Box::new(key), Box::new(value)))
     }
 
@@ -223,6 +231,7 @@ impl Value {
         let Self::Array(element_type, items) = self else {
             return Err(invalid());
         };
+
         if element_type.signature() != "{sv}" {
             return Err(invalid());
         }

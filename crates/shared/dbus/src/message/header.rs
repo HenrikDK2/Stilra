@@ -54,10 +54,12 @@ impl Message {
             let Some(value) = value else {
                 continue;
             };
+
             pad(out, HEADER_ALIGNMENT);
             out.push(field_code);
             put(out, &Value::Variant(Box::new(value)), 0)?
         }
+
         Ok(())
     }
 
@@ -76,6 +78,7 @@ impl Message {
             reader.align(HEADER_ALIGNMENT)?;
             let field_code = reader.word(1)? as u8;
             let already_seen = std::mem::replace(&mut seen[usize::from(field_code)], true);
+
             if field_code == 0 || already_seen {
                 return Err(invalid());
             }
@@ -83,6 +86,7 @@ impl Message {
             let Value::Variant(value) = reader.value(&Type::Basic(code::VARIANT), 0)? else {
                 unreachable!()
             };
+
             match (field_code, *value) {
                 (field::PATH, Value::Path(text)) => self.path = Some(text),
                 (field::INTERFACE, Value::String(text)) => self.interface = Some(text),
@@ -97,6 +101,7 @@ impl Message {
                 _ => {}
             }
         }
+
         Ok(signature_text)
     }
 }

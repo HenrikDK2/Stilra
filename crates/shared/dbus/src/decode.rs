@@ -24,15 +24,18 @@ impl Reader<'_> {
         let end = self.pos.checked_add(length).ok_or_else(invalid)?;
         let data = self.bytes.get(self.pos..end).ok_or_else(invalid)?;
         self.pos = end;
+
         Ok(data)
     }
 
     /// Skip to the next multiple of `alignment`. Padding bytes must be zero.
     pub fn align(&mut self, alignment: usize) -> Result<()> {
         let length = self.pos.next_multiple_of(alignment) - self.pos;
+
         if self.take(length)?.iter().any(|byte| *byte != 0) {
             return Err(invalid());
         }
+
         Ok(())
     }
 
@@ -60,6 +63,7 @@ impl Reader<'_> {
         self.align(value_type.align())?;
 
         let child_depth = depth + 1;
+
         Ok(match value_type {
             Type::Basic(type_code) => self.basic(*type_code, child_depth)?,
             Type::Array(element_type) => self.array(element_type, child_depth)?,
@@ -105,9 +109,11 @@ impl Reader<'_> {
         let length = self.word(prefix_size)? as usize;
 
         let data = self.take(length)?;
+
         if data.contains(&0) {
             return Err(invalid());
         }
+
         let text = std::str::from_utf8(data).map_err(|_| invalid())?.to_owned();
 
         if self.word(1)? != 0 {
@@ -145,6 +151,7 @@ impl Reader<'_> {
         self.align(element_type.align())?;
 
         let end = self.pos + length;
+
         if length > MAX_ARRAY_SIZE || end > self.bytes.len() {
             return Err(invalid());
         }
@@ -153,11 +160,13 @@ impl Reader<'_> {
         self.bytes = &full[..end];
 
         let mut items = Vec::new();
+
         while self.pos < end {
             items.push(self.value(element_type, depth)?)
         }
 
         self.bytes = full;
+
         Ok(Value::Array(element_type.clone(), items))
     }
 }

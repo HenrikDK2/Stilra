@@ -38,6 +38,7 @@ impl Edge {
         } else {
             (end, start, -1)
         };
+
         Some(Self {
             x: upper.0,
             top: upper.1,
@@ -106,7 +107,9 @@ impl Scan {
             rule,
             height,
         };
+
         let mut y = 0;
+
         while y < height {
             let identical_rows_end = rasterizer.rasterize_row(y);
             store_coverage(rasterizer.row, &mut out[y * width..][..width]);
@@ -115,6 +118,7 @@ impl Scan {
             for repeated in y + 1..identical_rows_end {
                 out.copy_within(y * width..(y + 1) * width, repeated * width);
             }
+
             y = identical_rows_end;
         }
     }
@@ -124,6 +128,7 @@ impl Scan {
         self.edges.clear();
         contours(path, &mut self.points, |points, _closed| {
             let ends = points.iter().cycle().skip(1);
+
             for (&start, &end) in points.iter().zip(ends) {
                 if let Some(edge) = Edge::between(start, end) {
                     self.edges.push(edge);
@@ -182,9 +187,11 @@ impl Rasterizer<'_> {
                 top: strip_top,
                 bottom: strip_bottom,
             });
+
             if strip_bottom >= row_bottom {
                 return identical_rows_end;
             }
+
             strip_top = strip_bottom;
         }
     }
@@ -193,13 +200,16 @@ impl Rasterizer<'_> {
     #[inline]
     fn activate_edges(&mut self, top: f64) {
         self.active.retain(|edge| edge.bottom > top);
+
         while let Some((&edge, rest)) = self.pending.split_first() {
             if edge.top > top {
                 break;
             }
+
             if edge.bottom > top {
                 self.active.push(edge);
             }
+
             self.pending = rest;
         }
     }
@@ -221,6 +231,7 @@ impl Rasterizer<'_> {
     #[inline]
     fn rasterize_strip(&mut self, strip: Strip) {
         self.strips.push(strip);
+
         while let Some(strip) = self.strips.pop() {
             let middle = (strip.top + strip.bottom) * 0.5;
             self.active.sort_unstable_by(|first, second| {
@@ -250,6 +261,7 @@ impl Rasterizer<'_> {
             let left = pair[0];
             let right = pair[1];
             let gap = right.x_at(strip.top) - left.x_at(strip.top);
+
             if gap >= 0. && right.x_at(strip.bottom) >= left.x_at(strip.bottom) {
                 return None;
             }
@@ -277,6 +289,7 @@ impl Rasterizer<'_> {
             if !was_inside && is_inside {
                 span_start = edge.in_strip(strip);
             }
+
             if was_inside && !is_inside {
                 accumulate_span(self.row, span_start, edge.in_strip(strip), strip_height);
             }

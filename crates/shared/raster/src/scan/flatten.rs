@@ -29,6 +29,7 @@ fn is_near_segment(point: Point, start: Point, end: Point) -> bool {
 
     let distance_x = offset_x - projection * segment_x;
     let distance_y = offset_y - projection * segment_y;
+
     distance_x * distance_x + distance_y * distance_y < FLATNESS_TOLERANCE * FLATNESS_TOLERANCE
 }
 
@@ -73,6 +74,7 @@ pub(crate) fn contours(
 ) {
     points.clear();
     let mut pen = (0., 0.);
+
     for &command in &path.commands {
         if points.is_empty() {
             points.push(pen);
@@ -97,6 +99,7 @@ pub(crate) fn contours(
                         (anchor.1 + 2. * control.1) / 3.,
                     )
                 };
+
                 let control1 = cubic_control(pen);
                 let control2 = cubic_control(end);
                 flatten_cubic(pen, control1, control2, end, 0, &mut |point| {
@@ -116,9 +119,11 @@ pub(crate) fn contours(
             Command::Close => {
                 pen = points[0];
                 points.dedup();
+
                 if points.len() > 1 && points.last() == points.first() {
                     points.pop();
                 }
+
                 visit(points, true);
                 points.clear();
                 continue;

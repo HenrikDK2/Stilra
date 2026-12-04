@@ -99,6 +99,7 @@ fn icon_sheet() {
         SHEET_HEIGHT as u32,
         SHEET_WIDTH,
     );
+
     for (index, icon) in icons.into_iter().enumerate() {
         let x = index % SHEET_COLUMNS * ICON_CELL;
         let y = index / SHEET_COLUMNS * ICON_CELL;
@@ -122,9 +123,11 @@ fn shape_coverage() {
 
     // Two 40x30 rectangles overlapping by 20x30: union, then even-odd hole.
     path.clear();
+
     for x in [5.2, 25.2] {
         path.rounded_rect(x, 5.25, 40., 30., [0.; 4]);
     }
+
     mask.fill(&path, FillRule::NonZero);
     assert_coverage(&mask, 1800.);
     mask.fill(&path, FillRule::EvenOdd);

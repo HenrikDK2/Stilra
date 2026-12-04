@@ -83,6 +83,7 @@ impl Canvas<'_> {
     pub fn hairline(&mut self, x: i32, y: i32, length: u32, vertical: bool, color: Color) {
         let (width, height) = if vertical { (1, length) } else { (length, 1) };
         let area = self.clip.intersect(Rect::new(x, y, width, height));
+
         for pixel_y in area.y..area.y + area.height as i32 {
             for pixel_x in area.x..area.x + area.width as i32 {
                 let index = pixel_y as usize * self.stride + pixel_x as usize;

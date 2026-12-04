@@ -32,6 +32,7 @@ impl Segment {
         let dx = end.0 - start.0;
         let dy = end.1 - start.1;
         let length = (dx * dx + dy * dy).sqrt();
+
         Self {
             normal: (dy / length, -dx / length),
             length,
@@ -187,6 +188,7 @@ fn trace_side(outline: &mut Path, contour: &Contour<'_>, direction: Direction, s
     }
 
     let last = contour.last();
+
     for step in 1..contour.points.len() {
         let center = contour.point(step, direction);
         let before = contour.segment(step - 1, direction);
@@ -224,6 +226,7 @@ fn stroke_contour(
     let last = points.len() - 1;
     segments.clear();
     segments.extend(points.windows(2).map(|pair| Segment::new(pair[0], pair[1])));
+
     if closed {
         segments.push(Segment::new(points[last], points[0]));
     }
@@ -233,6 +236,7 @@ fn stroke_contour(
         segments,
         closed,
     };
+
     trace_side(outline, &contour, Direction::Forward, style);
     trace_side(outline, &contour, Direction::Backward, style);
 
@@ -264,12 +268,14 @@ impl Mask {
         outline.clear();
 
         let radius = f64::from(width) * 0.5;
+
         if radius > 0. {
             let style = StrokeStyle {
                 radius,
                 max_angle: max_join_angle(radius),
                 cap,
             };
+
             contours(path, points, |contour_points, closed| {
                 stroke_contour(outline, segments, contour_points, closed, style);
             });

@@ -31,6 +31,7 @@ impl Rect {
             .y
             .saturating_add_unsigned(self.height)
             .min(other.y.saturating_add_unsigned(other.height));
+
         Self::new(
             x,
             y,
@@ -49,6 +50,7 @@ impl Color {
     pub fn from_rgba(rgba: u32) -> Self {
         let alpha = rgba & 255;
         let channel = |shift: u32| (((rgba >> shift) & 255) * alpha + 127) / 255;
+
         Self(alpha << 24 | channel(24) << 16 | channel(16) << 8 | channel(8))
     }
 
@@ -59,11 +61,13 @@ impl Color {
         let coverage = u32::from(coverage);
         let inverse_alpha = 255 - scale(source >> 24, coverage);
         let mut blended = 0;
+
         for shift in [0, 8, 16, 24] {
             let source_channel = scale((source >> shift) & 255, coverage);
             let dst_channel = scale((*dst >> shift) & 255, inverse_alpha);
             blended |= (source_channel + dst_channel).min(255) << shift;
         }
+
         *dst = blended;
     }
 }
@@ -90,6 +94,7 @@ impl<'a> Canvas<'a> {
                 || width == 0
         );
         let bounds = Rect::new(0, 0, width, height);
+
         Self {
             pixels,
             stride,
@@ -110,15 +115,18 @@ impl<'a> Canvas<'a> {
             .intersect(Rect::new(x, y, mask.width as u32, mask.height as u32));
         for dy in area.y..area.y + area.height as i32 {
             let width = area.width as usize;
+
             if width == 0 {
                 return;
             }
+
             let start = dy as usize * self.stride + area.x as usize;
             let source = (dy - y) as usize * mask.width + (area.x - x) as usize;
             let dst = &mut self.pixels[start..start + width];
             let coverage = &mask.pixels[source..source + width];
             // Long uniform rows are common through the center of panel masks.
             let (blocks, tail) = coverage.as_chunks::<UNIFORM_BLOCK>();
+
             if blocks
                 .iter()
                 .all(|block| *block == [coverage[0]; UNIFORM_BLOCK])
@@ -127,6 +135,7 @@ impl<'a> Canvas<'a> {
                 blend_run(dst, color, coverage[0]);
                 continue;
             }
+
             let chunks = dst
                 .chunks_mut(UNIFORM_BLOCK)
                 .zip(coverage.chunks(UNIFORM_BLOCK));
@@ -135,6 +144,7 @@ impl<'a> Canvas<'a> {
                     blend_run(dst, color, coverage[0]);
                     continue;
                 }
+
                 for (pixel, &alpha) in dst.iter_mut().zip(coverage) {
                     if alpha != 0 {
                         color.over(pixel, alpha);
@@ -150,6 +160,7 @@ fn blend_run(dst: &mut [u32], color: Color, coverage: u8) {
     if coverage == 0 {
         return;
     }
+
     let source = if coverage == 255 {
         color
     } else {
@@ -169,6 +180,7 @@ fn blend_solid(dst: &mut [u32], color: Color) {
     const ROUNDING_BIAS: u32 = 0x00800080;
 
     let inverse = 255 - (color.0 >> 24);
+
     if inverse == 0 {
         dst.fill(color.0);
         return;
@@ -187,8 +199,10 @@ fn blend_solid(dst: &mut [u32], color: Color) {
         for pixel in dst {
             *pixel = color.0 + (scale(*pixel) | (scale(*pixel >> 8) << 8));
         }
+
         return;
     }
+
     for pixel in dst {
         color.over(pixel, 255);
     }

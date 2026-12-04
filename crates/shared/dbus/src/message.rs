@@ -107,6 +107,7 @@ impl Message {
         message.path = Some(path.into());
         message.interface = Some(interface.into());
         message.member = Some(member.into());
+
         message
     }
 
@@ -114,6 +115,7 @@ impl Message {
         let mut message = Self::new(Kind::Return, body);
         message.reply_serial = Some(self.serial);
         message.destination = self.sender.clone();
+
         message
     }
 
@@ -121,6 +123,7 @@ impl Message {
         let mut message = self.reply(vec![Value::String(text.into())]);
         message.kind = Kind::Error;
         message.error_name = Some(name.into());
+
         message
     }
 
@@ -147,6 +150,7 @@ impl Message {
         {
             return Err(invalid());
         }
+
         Ok(())
     }
 
@@ -171,13 +175,16 @@ impl Message {
 
         self.put_header_fields(&mut out)?;
         let fields_length = out.len() - FIXED_HEADER_SIZE;
+
         if fields_length > MAX_ARRAY_SIZE {
             return Err(invalid());
         }
+
         write_u32(&mut out, FIELDS_LENGTH_OFFSET, fields_length);
 
         pad(&mut out, HEADER_ALIGNMENT);
         let body_start = out.len();
+
         for value in &self.body {
             reject_file_descriptors(value)?;
             put(&mut out, value, 0)?
@@ -186,14 +193,17 @@ impl Message {
         if out.len() > MAX_MESSAGE_SIZE {
             return Err(invalid());
         }
+
         let body_size = out.len() - body_start;
         write_u32(&mut out, BODY_LENGTH_OFFSET, body_size);
+
         Ok(out)
     }
 
     /// Decode exactly one complete message in either byte order.
     pub fn decode(bytes: &[u8]) -> Result<Self> {
         let layout = frame(bytes)?;
+
         if layout.total_size != bytes.len() {
             return Err(invalid());
         }
@@ -207,6 +217,7 @@ impl Message {
             pos: SERIAL_OFFSET,
             little: bytes[0] == LITTLE_ENDIAN,
         };
+
         message.serial = reader.word(4)? as u32;
         let fields_end = FIXED_HEADER_SIZE + reader.word(4)? as usize;
 
@@ -221,11 +232,13 @@ impl Message {
             reject_file_descriptors(&value)?;
             message.body.push(value)
         }
+
         if reader.pos != layout.total_size {
             return Err(invalid());
         }
 
         message.validate()?;
+
         Ok(message)
     }
 }
@@ -271,12 +284,14 @@ pub(crate) fn frame(bytes: &[u8]) -> Result<Frame> {
         pos: BODY_LENGTH_OFFSET,
         little: bytes[0] == LITTLE_ENDIAN,
     };
+
     let body_size = reader.word(4)? as usize;
     reader.pos = FIELDS_LENGTH_OFFSET;
     let fields_length = reader.word(4)? as usize;
 
     let body_start = (FIXED_HEADER_SIZE + fields_length).next_multiple_of(HEADER_ALIGNMENT);
     let total_size = body_start.checked_add(body_size).ok_or_else(invalid)?;
+
     if fields_length > MAX_ARRAY_SIZE || total_size > MAX_MESSAGE_SIZE {
         return Err(invalid());
     }

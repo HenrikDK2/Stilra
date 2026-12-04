@@ -25,6 +25,7 @@ impl Fixture {
             .unwrap();
 
         let call = self.service.receive(|message| message.kind == Kind::Call);
+
         for response in self.objects.dispatch(&call) {
             self.service.bus.send(response).unwrap();
         }
@@ -138,6 +139,7 @@ fn introspection_lists_members(fixture: &mut Fixture) {
     let [Value::String(xml)] = &info.body[..] else {
         panic!("unexpected Introspect reply {:?}", info.body);
     };
+
     assert!(xml.contains("<method name=\"Echo\">"));
     assert!(xml.contains("<property name=\"Enabled\""));
 }
@@ -167,6 +169,7 @@ fn measure_round_trip(client: &mut Peer) {
     }
 
     let start = std::time::Instant::now();
+
     for _ in 0..CALLS {
         let serial = client.bus.send(Message::bus("GetId", vec![])).unwrap();
         let reply = client.reply(serial);

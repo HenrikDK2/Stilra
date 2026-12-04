@@ -20,9 +20,11 @@ const SHADOW_OFFSET_Y: usize = 18;
 fn measure(label: &str, iterations: u32, mut draw: impl FnMut()) {
     draw();
     let start = Instant::now();
+
     for _ in 0..iterations {
         draw();
     }
+
     let micros = start.elapsed().as_secs_f64() * 1e6 / f64::from(iterations);
     println!("{label}: {micros:.2} us");
 }

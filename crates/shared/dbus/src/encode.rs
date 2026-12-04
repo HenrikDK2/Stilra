@@ -20,6 +20,7 @@ pub(crate) fn put(out: &mut Vec<u8>, value: &Value, depth: usize) -> Result<()> 
     pad(out, value.ty().align());
 
     let child_depth = depth + 1;
+
     match value {
         Value::Byte(number) => out.push(*number),
         Value::Bool(flag) => out.extend(u32::from(*flag).to_le_bytes()),
@@ -48,6 +49,7 @@ pub(crate) fn put(out: &mut Vec<u8>, value: &Value, depth: usize) -> Result<()> 
         }
         Value::Array(element_type, items) => put_array(out, element_type, items, child_depth)?,
     }
+
     Ok(())
 }
 
@@ -55,6 +57,7 @@ pub(crate) fn put(out: &mut Vec<u8>, value: &Value, depth: usize) -> Result<()> 
 /// trailing NUL. Signatures use a one-byte length, the others a `u32`.
 fn put_text(out: &mut Vec<u8>, value: &Value, text: &str) -> Result<()> {
     let is_path = matches!(value, Value::Path(_));
+
     if text.contains('\0') || is_path && !path(text) {
         return Err(invalid());
     }
@@ -69,6 +72,7 @@ fn put_text(out: &mut Vec<u8>, value: &Value, text: &str) -> Result<()> {
 
     out.extend(text.bytes());
     out.push(0);
+
     Ok(())
 }
 
@@ -80,18 +84,23 @@ fn put_array(out: &mut Vec<u8>, element_type: &Type, items: &[Value], depth: usi
     pad(out, element_type.align());
 
     let start = out.len();
+
     for item in items {
         if item.ty() != *element_type {
             return Err(invalid());
         }
+
         put(out, item, depth)?
     }
 
     let size = out.len() - start;
+
     if size > MAX_ARRAY_SIZE {
         return Err(invalid());
     }
+
     out[length_offset..length_offset + LENGTH_PREFIX_SIZE]
         .copy_from_slice(&(size as u32).to_le_bytes());
+
     Ok(())
 }

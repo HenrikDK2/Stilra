@@ -149,6 +149,7 @@ impl Mask {
             // Sliding sum over samples x - radius ..= x + radius.
             let blurred = &mut self.temp[start..start + width];
             let mut sum: u64 = row.iter().take(radius).map(|&value| value as u64).sum();
+
             for (x, output) in blurred.iter_mut().enumerate() {
                 if let Some(&entering) = row.get(x + radius) {
                     sum += entering as u64;
@@ -172,6 +173,7 @@ impl Mask {
 
         // Prime the sums with the rows below the first output row.
         self.sums.fill(0);
+
         for row in self.temp.chunks_exact(width).take(radius) {
             add_row(&mut self.sums, row);
         }
@@ -184,6 +186,7 @@ impl Mask {
             if y > radius && y + radius < height {
                 let entering = (y + radius) * width;
                 let leaving = (y - radius - 1) * width;
+
                 if self.temp[entering..entering + width] == self.temp[leaving..leaving + width] {
                     self.pixels.copy_within(start - width..start, start);
                     continue;

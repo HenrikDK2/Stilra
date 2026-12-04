@@ -86,6 +86,7 @@ impl Icon {
     /// Keep this renderer across frames when the panel borrows a new buffer.
     pub fn paint(&mut self, canvas: &mut Canvas<'_>, kind: IconKind, rect: Rect, color: Color) {
         let size = rect.width.min(rect.height);
+
         if size == 0
             || canvas.clip.intersect(rect).width == 0
             || canvas.clip.intersect(rect).height == 0
@@ -107,6 +108,7 @@ impl Icon {
             (OUTLINE_LAYER, &self.outline, color),
             (SOLID_LAYER, &self.solid, color),
         ];
+
         for (layer, path, ink) in layers {
             if !path.commands.is_empty() {
                 canvas.composite(&self.masks[layer], x, y, ink);
@@ -128,6 +130,7 @@ impl Icon {
             (OUTLINE_LAYER, &mut self.outline),
             (SOLID_LAYER, &mut self.solid),
         ];
+
         for (layer, path) in layers {
             if path.commands.is_empty() {
                 continue;
@@ -162,6 +165,7 @@ fn scale_path(path: &mut Path, scale: f32) {
         *x *= scale;
         *y *= scale;
     };
+
     for command in &mut path.commands {
         match command {
             Command::Move(x, y) | Command::Line(x, y) => scale_point(x, y),

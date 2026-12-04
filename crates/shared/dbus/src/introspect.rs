@@ -71,9 +71,11 @@ fn write_method(xml: &mut String, name: &str, input: &str, output: &str) {
 
 fn write_properties_interface(xml: &mut String) {
     write!(xml, "<interface name=\"{PROPS}\">").unwrap();
+
     for method in PROPERTIES_METHODS {
         write_method(xml, method.name, method.input, method.output)
     }
+
     xml.push_str(PROPERTIES_CHANGED_SIGNAL);
     xml.push_str("</interface>");
 }
@@ -124,6 +126,7 @@ impl ObjectServer {
     pub(crate) fn xml(&self, path: &str) -> Option<String> {
         let children = self.child_names(path);
         let interfaces: Option<&BTreeMap<String, Interface>> = self.objects.get(path);
+
         if children.is_empty() && interfaces.is_none() {
             return None;
         }
@@ -134,6 +137,7 @@ impl ObjectServer {
 
         if let Some(interfaces) = interfaces {
             write_properties_interface(&mut xml);
+
             for (name, interface) in interfaces {
                 write_interface(&mut xml, name, interface)
             }
@@ -142,7 +146,9 @@ impl ObjectServer {
         for child in children {
             write!(xml, "<node name=\"{}\"/>", escape(child)).unwrap()
         }
+
         xml.push_str("</node>");
+
         Some(xml)
     }
 }

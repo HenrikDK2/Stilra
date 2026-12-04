@@ -89,6 +89,7 @@ impl Interface {
             output: output.into(),
             handler: Box::new(handler),
         };
+
         self.methods.insert(name.into(), method);
         Ok(())
     }
@@ -120,6 +121,7 @@ impl ObjectServer {
         }
 
         let mut signals = Vec::new();
+
         let reply = match self.handle(call, &mut signals) {
             Ok(body) => call.reply(body),
             Err(error) => call.error(&error.name, &error.message),
@@ -128,6 +130,7 @@ impl ObjectServer {
         if call.flags & NO_REPLY_EXPECTED == 0 {
             signals.insert(0, reply)
         }
+
         signals
     }
 
@@ -154,18 +157,22 @@ impl ObjectServer {
                 member,
                 body: &call.body,
             };
+
             return dispatch_property(interfaces, request, signals);
         }
 
         let method = find_method(interfaces, interface_name, member)?;
+
         if signature(&call.body) != method.input {
             return Err(StandardError::InvalidArgs.into());
         }
 
         let out = (method.handler)(call)?;
+
         if signature(&out) != method.output {
             return Err(StandardError::Failed.into());
         }
+
         Ok(out)
     }
 
@@ -175,6 +182,7 @@ impl ObjectServer {
         }
 
         let xml = self.xml(path).ok_or(StandardError::UnknownObject)?;
+
         Ok(vec![Value::String(xml)])
     }
 }
@@ -196,6 +204,7 @@ fn find_method<'a>(
             .values_mut()
             .find_map(|interface| interface.methods.get_mut(member)),
     };
+
     method.ok_or_else(|| StandardError::UnknownMethod.into())
 }
 
@@ -237,6 +246,7 @@ fn dispatch_property(
                 let changed = properties_changed(request.path, interface_name, key, property);
                 signals.push(changed)
             }
+
             Ok(vec![])
         }
         ("Set" | "Get" | "GetAll", _) => Err(StandardError::InvalidArgs.into()),
@@ -259,6 +269,7 @@ fn set_property(property: &mut Property, new_value: &Value) -> Result<bool, Meth
     if !property.writable {
         return Err(StandardError::PropertyReadOnly.into());
     }
+
     if property.value.ty() != new_value.ty() {
         return Err(StandardError::InvalidArgs.into());
     }
@@ -266,7 +277,9 @@ fn set_property(property: &mut Property, new_value: &Value) -> Result<bool, Meth
     if property.value == *new_value {
         return Ok(false);
     }
+
     property.value = new_value.clone();
+
     Ok(true)
 }
 

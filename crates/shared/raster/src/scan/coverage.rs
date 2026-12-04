@@ -14,12 +14,15 @@ pub(super) struct StripEdge {
 fn column_fraction_left_of(top_offset: f64, bottom_offset: f64) -> f64 {
     let low = top_offset.min(bottom_offset);
     let high = top_offset.max(bottom_offset);
+
     if low >= 1. {
         return 1.;
     }
+
     if high <= 0. {
         return 0.;
     }
+
     if high == low {
         return low;
     }
@@ -28,6 +31,7 @@ fn column_fraction_left_of(top_offset: f64, bottom_offset: f64) -> f64 {
     let high_inside = high.clamp(0., 1.);
     let area_inside = (high_inside - low_inside) * (high_inside + low_inside) * 0.5;
     let area_right_of_column = (high - low.max(1.)).max(0.);
+
     (area_inside + area_right_of_column) / (high - low)
 }
 
@@ -61,6 +65,7 @@ pub(super) fn accumulate_span(
 
     let left_x = (left.top_x + left.bottom_x) * 0.5;
     let right_x = (right.top_x + right.bottom_x) * 0.5;
+
     if left_column == right_column {
         row[left_column] += strip_height * (right_x - left_x);
         return;
