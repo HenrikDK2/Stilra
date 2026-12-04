@@ -143,14 +143,22 @@ impl<'a> Parser<'a> {
     fn open_block(&mut self, word: Word<'a>, first: &'a str, header: &'a str) {
         let kind = BlockKind::from_name(first);
         let open_kind = self.block.as_ref().map(|block| block.kind);
-        let nested = kind.parent().is_some() && kind.parent() == open_kind;
+        let mut nested = kind.parent().is_some() && kind.parent() == open_kind;
 
         if nested {
             self.parent = self.block.take();
         } else if let Some(unclosed) = self.block.take() {
-            self.parent = None;
             self.errors.push(unclosed.label.problem(UNCLOSED_BLOCK));
-            unclosed.finish(&mut self.config, &mut self.errors);
+            self.close_unclosed(unclosed);
+
+            // A sibling of the unclosed nested block stays inside the same parent.
+            nested = kind.parent().is_some()
+                && kind.parent() == self.parent.as_ref().map(|parent| parent.kind);
+
+            if !nested && let Some(parent) = self.parent.take() {
+                self.errors.push(parent.label.problem(UNCLOSED_BLOCK));
+                parent.finish(&mut self.config, &mut self.errors);
+            }
         }
 
         let named = header.split_whitespace().nth(1).is_some();
@@ -274,11 +282,24 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// Applies a block left open: into its suspended parent when nested, else to the config.
+    fn close_unclosed(&mut self, unclosed: Block<'a>) {
+        match self.parent.as_mut() {
+            Some(parent) => parent.close_nested(unclosed, &mut self.config, &mut self.errors),
+            None => unclosed.finish(&mut self.config, &mut self.errors),
+        }
+    }
+
     /// Finishes a block left open at the end of the file and returns sorted diagnostics.
     fn finish(mut self) -> Result<Config, Vec<Diagnostic>> {
         if let Some(unclosed) = self.block.take() {
             self.errors.push(unclosed.label.problem(UNCLOSED_EOF));
-            unclosed.finish(&mut self.config, &mut self.errors);
+            self.close_unclosed(unclosed);
+        }
+
+        if let Some(parent) = self.parent.take() {
+            self.errors.push(parent.label.problem(UNCLOSED_EOF));
+            parent.finish(&mut self.config, &mut self.errors);
         }
 
         let mut errors = self.errors;
