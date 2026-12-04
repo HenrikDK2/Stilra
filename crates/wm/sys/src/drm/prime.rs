@@ -54,7 +54,7 @@ pub struct GemHandle {
 
 impl Card {
     pub fn import_dmabuf(&self, fd: BorrowedFd<'_>) -> io::Result<GemHandle> {
-        let mut refs = self.1.lock().unwrap();
+        let mut refs = self.gem_handles.lock().unwrap();
         let mut q = Prime {
             handle: 0,
             flags: 0,
@@ -93,7 +93,7 @@ impl GemHandle {
 
 impl Drop for GemHandle {
     fn drop(&mut self) {
-        let mut refs = self.card.1.lock().unwrap();
+        let mut refs = self.card.gem_handles.lock().unwrap();
         let count = refs.get_mut(&self.id).unwrap();
         *count -= 1;
         if *count == 0 {

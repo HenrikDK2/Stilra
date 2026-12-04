@@ -113,7 +113,7 @@ impl Dumb<'_> {
                 len,
                 PROT_READ | PROT_WRITE,
                 MAP_SHARED,
-                self.card.0.as_raw_fd(),
+                self.card.file.as_raw_fd(),
                 q.offset as i64,
             )
         };

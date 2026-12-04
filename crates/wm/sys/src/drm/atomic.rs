@@ -97,7 +97,7 @@ impl AtomicRequest {
         property: &ScalarProperty<'_>,
         value: u64,
     ) -> io::Result<()> {
-        if !std::sync::Arc::ptr_eq(&self.card.0, &property.card.0) {
+        if !std::sync::Arc::ptr_eq(&self.card.file, &property.card.file) {
             return Err(io::Error::other("property belongs to a different DRM file"));
         }
         let mut start = 0;

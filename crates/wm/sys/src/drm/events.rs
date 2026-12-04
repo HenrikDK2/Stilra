@@ -2,7 +2,7 @@ use super::{Card, field, invalid, word};
 use std::io::{self, Read};
 impl Card {
     pub fn read_events<'a>(&self, buf: &'a mut [u8]) -> io::Result<Events<'a>> {
-        let n = self.0.as_ref().read(buf)?;
+        let n = self.file.as_ref().read(buf)?;
         Ok(Events(&buf[..n]))
     }
 }
