@@ -1,6 +1,8 @@
 mod backend;
+mod config;
 mod handlers;
 mod input;
+mod overlay;
 mod render;
 mod spawn;
 mod state;
@@ -15,36 +17,8 @@ use std::{
 use wayland_server::{Display, ListeningSocket};
 use wm_sys::event::Poll;
 
-fn read_config(
-    explicit: Option<PathBuf>,
-    modifier: u32,
-) -> Result<wm_core::config::Config, String> {
-    let required = explicit.is_some();
-    let path = explicit.or_else(|| {
-        std::env::var_os("XDG_CONFIG_HOME")
-            .filter(|p| !p.is_empty())
-            .map(|dir| PathBuf::from(dir).join("wm/config"))
-    });
-    if let Some(path) = path {
-        match std::fs::read(&path) {
-            Ok(bytes) => {
-                let text = std::str::from_utf8(&bytes).map_err(|err| {
-                    let line = bytes[..err.valid_up_to()]
-                        .iter()
-                        .filter(|&&b| b == b'\n')
-                        .count()
-                        + 1;
-                    format!("{}:{line}: invalid UTF-8", path.display())
-                })?;
-                return wm_core::config::Config::parse(text, modifier)
-                    .map_err(|why| format!("{}:{why}", path.display()));
-            }
-            Err(err) if !required && err.kind() == io::ErrorKind::NotFound => {}
-            Err(err) => return Err(format!("{}: {err}", path.display())),
-        }
-    }
-    wm_core::config::Config::parse("", modifier)
-}
+use config::read_config;
+use wm_core::config::{Config, DEFAULT_CONFIG};
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut trace_events = 1 << 18;
     let mut refresh = 120u32;
@@ -58,8 +32,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut launcher = std::env::var("WM_LAUNCHER").ok();
     let mut modifier = wm_core::keymap::SUPER;
     let mut kms_options = backend::kms::Options::default();
-    let mut args = std::env::args().skip(1);
+    let mut args = std::env::args().skip(1).peekable();
+    let mut check = false;
     while let Some(k) = args.next() {
+        if k == "--default-config" {
+            print!("{DEFAULT_CONFIG}");
+            return Ok(());
+        }
+        if k == "--check-config" {
+            check = true;
+            if args.peek().is_some_and(|p| !p.starts_with("--")) {
+                config = args.next().map(PathBuf::from);
+            }
+            continue;
+        }
         if k == "--dry-run" {
             kms_options.dry = true;
             continue;
@@ -116,7 +102,37 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if !matches!(backend.as_str(), "headless" | "nested" | "kms") {
         return Err("backend unavailable".into());
     }
-    let config = read_config(config, modifier)?;
+    let required = check && config.is_some();
+    let config_path = config.or_else(|| {
+        std::env::var_os("XDG_CONFIG_HOME")
+            .filter(|p| !p.is_empty())
+            .map(|d| PathBuf::from(d).join("wm/config"))
+    });
+    let mut watch = if check || kms_options.dry {
+        None
+    } else {
+        config_path
+            .as_deref()
+            .map(wm_sys::inotify::Watch::new)
+            .transpose()?
+    };
+    let loaded = read_config(config_path.as_deref(), modifier, required);
+    if let Err(errors) = &loaded {
+        eprintln!("{}", errors.join("\n"));
+        if check {
+            std::process::exit(1)
+        }
+    }
+    if check {
+        return Ok(());
+    }
+    let (config, errors) = match loaded {
+        Ok(c) => (c, Vec::new()),
+        Err(e) => (
+            Config::parse("", modifier).expect("built-in configuration"),
+            e,
+        ),
+    };
     if kms_options.dry {
         if backend != "kms" {
             return Err("--dry-run requires --backend kms".into());
@@ -145,13 +161,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if backend == "headless" {
         handlers::virtual_pointer::register(&handle);
     }
-    let terminal = terminal
-        .or(config.terminal)
-        .unwrap_or_else(|| "foot".into());
-    let launcher = launcher
-        .or(config.launcher)
-        .unwrap_or_else(|| "lookapp".into());
-    let programs = spawn::Programs::new(terminal, launcher, name.to_owned())?;
+    let commands = |c: &Config| config::commands(c, &terminal, &launcher);
+    let (term, launch) = commands(&config);
+    let programs = spawn::Programs::new(term, launch, name.to_owned())?;
     let plan = if backend == "kms" {
         wm_sys::device::vt::Console::check()?;
         Some(backend::kms::Plan::discover(&kms_options)?)
@@ -170,7 +182,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         config.layouts,
     )?;
     s.keys = config.keys;
+    s.show_errors(&errors);
     let poll = Poll::new()?;
+    if let Some(w) = &watch {
+        poll.watch(w.as_fd(), 8)?
+    }
     poll.watch(socket.as_fd(), 1)?;
     poll.watch(d.as_fd(), 2)?;
     poll.watch(s.programs.signals.as_fd(), 3)?;
@@ -204,6 +220,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let result = (|| -> Result<(), Box<dyn std::error::Error>> {
         while !s.exit {
             match poll.wait()? {
+                8 => config::saved(
+                    watch.as_mut().unwrap(),
+                    config_path.as_deref(),
+                    &mut s,
+                    &commands,
+                    name,
+                )?,
                 5 => {
                     timer.consume()?;
                     armed = false;

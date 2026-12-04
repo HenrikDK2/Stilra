@@ -1,0 +1,150 @@
+use crate::{input::KeyRoute, state::State};
+use std::io;
+use std::path::Path;
+use wm_core::config::{Config, Diagnostic};
+
+pub fn read_config(
+    path: Option<&Path>,
+    modifier: u32,
+    required: bool,
+) -> Result<Config, Vec<String>> {
+    let source = if let Some(path) = path {
+        match std::fs::read(path) {
+            Ok(bytes) => match String::from_utf8(bytes) {
+                Ok(source) => source,
+                Err(err) => {
+                    let bytes = err.as_bytes();
+                    let lossy = String::from_utf8_lossy(bytes);
+                    let mut errors = Config::parse(&lossy, modifier).err().unwrap_or_default();
+                    for (i, line) in bytes.split(|&v| v == b'\n').enumerate() {
+                        let mut column = 1;
+                        for chunk in line.utf8_chunks() {
+                            column += chunk.valid().chars().count();
+                            if !chunk.invalid().is_empty() {
+                                errors.push(Diagnostic::encoding(
+                                    i + 1,
+                                    column,
+                                    &String::from_utf8_lossy(line),
+                                ));
+                                column += 1;
+                            }
+                        }
+                    }
+                    errors.sort_by_key(|d| (d.line, d.column));
+                    return Err(errors
+                        .iter()
+                        .map(|d| d.format(&path.to_string_lossy()))
+                        .collect());
+                }
+            },
+            Err(e) if !required && e.kind() == io::ErrorKind::NotFound => String::new(),
+            Err(e) => return Err(vec![format!("{}: {e}", path.display())]),
+        }
+    } else {
+        String::new()
+    };
+    Config::parse(&source, modifier).map_err(|errors| {
+        let file = path.unwrap_or(Path::new("config")).to_string_lossy();
+        errors.iter().map(|d| d.format(&file)).collect()
+    })
+}
+pub fn saved(
+    watch: &mut wm_sys::inotify::Watch,
+    path: Option<&Path>,
+    s: &mut State,
+    commands: &impl Fn(&Config) -> (String, String),
+    name: &str,
+) -> io::Result<()> {
+    if watch.changed()? {
+        let status = match read_config(path, s.binding_mod, true) {
+            Ok(c) => {
+                let (term, launch) = commands(&c);
+                s.programs.configure(&term, &launch, name);
+                s.reload(c);
+                s.show_errors(&[]);
+                "ok"
+            }
+            Err(errors) => {
+                eprintln!("{}", errors.join("\n"));
+                s.show_errors(&errors);
+                "error"
+            }
+        };
+        s.trace.push(crate::trace::Event::Config(status));
+        eprintln!("config {status}");
+    }
+    Ok(())
+}
+impl State {
+    pub(crate) fn release_reloaded_focus(&mut self, time: u32, key: u32) {
+        use wayland_server::protocol::wl_keyboard::KeyState;
+        self.serial = self.serial.wrapping_add(1);
+        for k in &mut self.keyboards {
+            let i = key as usize;
+            let mask = 1u64 << (i % 64);
+            let bits = &mut k.focused_presses[i / 64];
+            if *bits & mask != 0 {
+                k.object.key(self.serial, time, key, KeyState::Released);
+                *bits &= !mask;
+            }
+        }
+    }
+    pub fn reload(&mut self, config: wm_core::config::Config) {
+        for (&pressed, route) in self.pressed.iter().zip(&mut self.routes) {
+            if pressed && *route == KeyRoute::Focus {
+                *route = KeyRoute::ReloadedFocus
+            }
+        }
+        self.model.replace_layouts(config.layouts);
+        self.keys = config.keys;
+        for surface in &mut self.surfaces {
+            surface.pass_combos.clear();
+            if let Some(id) = &surface.app_id {
+                surface.pass_combos.extend(
+                    self.keys
+                        .pass
+                        .iter()
+                        .filter(|r| r.matches(id))
+                        .map(|r| r.combo),
+                );
+                surface.pass_combos.sort_unstable();
+                surface.pass_combos.dedup();
+            }
+        }
+        if !self.keys.pass.is_empty() {
+            for k in &mut self.keyboards {
+                k.enable_routing()
+            }
+        }
+        self.arrange();
+    }
+    pub fn show_errors(&mut self, errors: &[String]) {
+        if let Some(old) = self.banner.take() {
+            self.dirty.add(old.rect)
+        }
+        if !errors.is_empty() {
+            let banner = crate::overlay::Banner::new(self.w, self.h, errors);
+            self.dirty.add(banner.rect);
+            self.banner = Some(banner);
+        }
+    }
+}
+
+pub fn commands(
+    c: &Config,
+    terminal: &Option<String>,
+    launcher: &Option<String>,
+) -> (String, String) {
+    (
+        terminal
+            .as_ref()
+            .or(c.terminal.as_ref())
+            .cloned()
+            .unwrap_or_else(|| "foot".into()),
+        launcher
+            .as_ref()
+            .or(c.launcher.as_ref())
+            .cloned()
+            .unwrap_or_else(|| "lookapp".into()),
+    )
+}

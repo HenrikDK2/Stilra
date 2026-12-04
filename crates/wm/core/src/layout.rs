@@ -37,9 +37,6 @@ impl Rect {
     }
 }
 
-pub const BUILT_INS: &str =
-    "layout master-stack 50 50\nlayout centered 25 50 25 order=2,1,3 overflow=3 empty=keep";
-
 pub struct Layout {
     pub name: String,
     columns: Vec<Column>,
@@ -52,89 +49,30 @@ struct Column {
     slots: Vec<usize>,
 }
 impl Layout {
-    pub fn parse(source: &str) -> Result<Vec<Self>, String> {
-        let mut layouts = Vec::new();
-        for (index, line) in source.lines().enumerate() {
-            let line = line.split('#').next().unwrap().trim();
-            if line.is_empty() {
-                continue;
-            }
-            let layout = Self::parse_line(line).map_err(|why| format!("{}: {why}", index + 1))?;
-            layouts.push(layout);
-        }
-        if layouts.is_empty() {
-            return Err("1: no layout definitions".into());
-        }
-        Ok(layouts)
-    }
-    pub(crate) fn parse_line(line: &str) -> Result<Self, String> {
-        let mut words = line.split_whitespace();
-        if words.next() != Some("layout") {
-            return Err("expected 'layout'".into());
-        }
-        let name = words.next().ok_or("missing layout name")?.to_owned();
-        let mut words = words.peekable();
-        let mut columns = Vec::new();
-        while let Some(text) = words.next_if(|word| !word.contains('=')) {
-            let weight = text
-                .parse::<f64>()
-                .ok()
-                .filter(|v| v.is_finite() && *v > 0.0)
-                .ok_or_else(|| format!("invalid positive column weight '{text}'"))?;
-            columns.push(Column {
+    pub(crate) fn new(
+        name: String,
+        weights: Vec<f64>,
+        order: Vec<usize>,
+        overflow: usize,
+        keep_empty: bool,
+    ) -> Self {
+        let mut columns: Vec<_> = weights
+            .into_iter()
+            .map(|weight| Column {
                 weight,
                 slots: Vec::new(),
-            });
-        }
-        if columns.is_empty() {
-            return Err("expected at least one column weight".into());
-        }
-        let column = |text: &str| {
-            text.parse::<usize>()
-                .ok()
-                .filter(|&i| i > 0 && i <= columns.len())
-                .map(|i| i - 1)
-                .ok_or_else(|| format!("invalid column '{text}' (expected 1..={})", columns.len()))
-        };
-        let mut order = None;
-        let mut overflow = None;
-        let mut keep_empty = None;
-        for option in words {
-            let (key, value) = option
-                .split_once('=')
-                .ok_or_else(|| format!("expected an option, got '{option}'"))?;
-            match key {
-                "order" if order.is_none() => {
-                    order = Some(
-                        value
-                            .split(',')
-                            .map(column)
-                            .collect::<Result<Vec<_>, _>>()?,
-                    )
-                }
-                "overflow" if overflow.is_none() => overflow = Some(column(value)?),
-                "empty" if keep_empty.is_none() => {
-                    keep_empty = Some(match value {
-                        "keep" => true,
-                        "collapse" => false,
-                        _ => return Err("empty must be keep or collapse".into()),
-                    })
-                }
-                "order" | "overflow" | "empty" => return Err(format!("duplicate '{key}' option")),
-                _ => return Err(format!("unknown option '{key}'")),
-            }
-        }
-        let order = order.unwrap_or_else(|| (0..columns.len()).collect());
+            })
+            .collect();
         for (slot, &col) in order.iter().enumerate() {
             columns[col].slots.push(slot)
         }
-        Ok(Self {
+        Self {
             name,
             columns,
             explicit_slots: order.len(),
-            overflow: overflow.unwrap_or(*order.last().unwrap()),
-            keep_empty: keep_empty.unwrap_or(false),
-        })
+            overflow,
+            keep_empty,
+        }
     }
     /// Writes each occupied slot once. Column membership is indexed when parsing.
     pub fn arrange(&self, w: i32, h: i32, count: usize, mut place: impl FnMut(usize, Rect)) {

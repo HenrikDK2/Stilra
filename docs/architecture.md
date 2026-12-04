@@ -40,10 +40,12 @@ One concern per file, named after what it handles.
 
 ```
 main.rs        args, startup
+config.rs      startup validation and applying saved configuration
 state.rs       the state struct shared by handlers
 backend/       backend entry points; kms/plan.rs resolves output capabilities and atomic properties
 handlers/      one file per protocol
 input.rs       key -> wm-core action (latency-critical)
+overlay.rs     config error panel and embedded overlay/font.rs glyphs
 render.rs      composition, damage (latency-critical)
 spawn.rs       launch and reap children
 trace.rs       preallocated event recording
@@ -53,10 +55,11 @@ us.xkb         embedded US keymap
 ## `wm/core/src`
 
 ```
-config.rs      startup directive table, binding overrides, pass rules
+config.rs      binding overrides and pass rules
+config/        block parser, diagnostics and printable defaults
 action.rs      everything a binding can trigger
 keymap.rs      default bindings: (modifiers, key) -> action
-layout.rs      layout definitions, parsing, window rectangles
+layout.rs      layout definitions and window rectangles
 focus.rs       per-workspace focus, directional swaps, fullscreen
 ```
 
@@ -65,7 +68,7 @@ focus.rs       per-workspace focus, directional swaps, fullscreen
 | Feature | Location |
 | --- | --- |
 | Shortcut or command | variant in `wm/core` `action.rs`, entry in `keymap.rs`, match arm in `wm/compositor` `input.rs` |
-| Config directive | add a parser to `config.rs` `DIRECTIVES`; X11 class and Wayland app ID use `PassRule::matches` |
+| Config setting | extend `config/parser.rs`; X11 class and Wayland app ID use `PassRule::matches` |
 | Layout or focus behavior | module in `wm/core` |
 | Protocol | one file in `wm/compositor/src/handlers/` |
 | Backend (e.g. DRM/KMS) | one file in `wm/compositor/src/backend/` |

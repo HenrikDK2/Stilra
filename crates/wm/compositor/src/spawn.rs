@@ -13,6 +13,16 @@ pub struct Programs {
 impl Programs {
     pub fn new(terminal: String, launcher: String, socket: String) -> std::io::Result<Self> {
         let signals = Signals::new()?;
+        let mut programs = Self {
+            terminal: None,
+            launcher: None,
+            children: Vec::new(),
+            signals,
+        };
+        programs.configure(&terminal, &launcher, &socket);
+        Ok(programs)
+    }
+    pub fn configure(&mut self, terminal: &str, launcher: &str, socket: &str) {
         let command = |spec: &str| {
             let mut args = spec.split_whitespace();
             let exe = args.next()?;
@@ -29,19 +39,15 @@ impl Programs {
             };
             let mut cmd = Command::new(executable);
             cmd.args(args)
-                .env("WAYLAND_DISPLAY", &socket)
+                .env("WAYLAND_DISPLAY", socket)
                 .env_remove("WAYLAND_SOCKET")
                 .stdin(Stdio::null())
                 .stdout(Stdio::null());
-            signals.restore_in_child(&mut cmd);
+            self.signals.restore_in_child(&mut cmd);
             Some(cmd)
         };
-        Ok(Self {
-            terminal: command(&terminal),
-            launcher: command(&launcher),
-            children: Vec::new(),
-            signals,
-        })
+        self.terminal = command(terminal);
+        self.launcher = command(launcher);
     }
     pub fn launch(&mut self, terminal: bool) -> Option<u32> {
         let cmd = if terminal {

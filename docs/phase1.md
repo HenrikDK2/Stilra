@@ -69,13 +69,14 @@ Top level:
 Tooling:
 - Errors: `file:line:column`, the source line with the word underlined, what was expected, and the nearest valid name when one is close. All errors in the file are reported, not only the first.
 - `wm --check-config [file]`: validate and exit 0/1; starts nothing.
-- Reload on save (inotify, no polling): a valid file applies at once, no restart or command.
-- Invalid file: the running config stays; wm shows an on-screen banner (in-house bitmap font) and prints the same text to stderr. The banner lists each error in plain words: line number, the offending line with the word marked, what is wrong, and the fix or nearest valid name. It updates on every save and disappears when the file is valid.
+- Reload on save (inotify, no polling): a valid file applies at once, no restart or command. Workspaces keep their layout by name; a removed layout falls back to the first.
+- Invalid file at startup: wm starts with built-ins. Only `--check-config` exits with a validation failure.
+- Invalid file on save: the running config stays; wm shows an on-screen banner (in-house bitmap font) and prints the same text to stderr. The banner lists each error in plain words: line number, the offending line with the word marked, what is wrong, and the fix or nearest valid name. It shows up to eight errors and a remaining count. Every save updates it; a valid file clears it.
 - Wording: say what the user should type, not parser terms (`'colums' is not a setting here. Did you mean 'columns'?`, not `unexpected identifier`).
 
 ## Keybindings
 
-`Mod` = Super; `--mod alt` makes it Alt. The table lists defaults. Matching uses evdev keycodes and tracked modifiers.
+`Mod` = Super; `--mod alt` makes it Alt. The table lists defaults overridden by `keybinds`; use `none` to remove one. Matching uses evdev keycodes and tracked modifiers.
 
 | Keys | Action |
 | --- | --- |
@@ -133,6 +134,7 @@ wallpaper {
 | Event | Arg | When |
 | --- | --- | --- |
 | `key_in` | `<evdev keycode>:<0\|1>` | key read from backend |
+| `config` | `ok` or `error` | saved configuration applied or rejected |
 | `pass` | window id | key forwarded to an unfocused keyboard |
 | `action` | action name | dispatch finished (spawn: `exec` requested) |
 | `spawn` | child pid | child created |

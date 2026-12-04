@@ -261,6 +261,9 @@ impl State {
             if painted.is_none() {
                 fill(&mut self.frame, stride, r, BACKGROUND);
             }
+            if let Some(banner) = &self.banner {
+                banner.paint(&mut self.frame, self.w, r);
+            }
         }
         self.dirty.clear();
         changed

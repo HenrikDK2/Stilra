@@ -15,12 +15,14 @@ use wm_core::{
 pub enum KeyRoute {
     #[default]
     Focus,
+    ReloadedFocus,
     Binding,
     Pass,
 }
 
 pub struct Keyboard {
     pub object: WlKeyboard,
+    pub(crate) focused_presses: [u64; 12],
     // Surface receiving each routed press. Allocated only for configured seats.
     recipients: Option<Box<[u32; 768]>>,
 }
@@ -28,8 +30,12 @@ impl Keyboard {
     pub fn new(object: WlKeyboard, routing: bool) -> Self {
         Self {
             object,
+            focused_presses: [0; 12],
             recipients: routing.then(|| Box::new([0; 768])),
         }
+    }
+    pub fn enable_routing(&mut self) {
+        self.recipients.get_or_insert_with(|| Box::new([0; 768]));
     }
     fn deliver(
         &self,
@@ -148,7 +154,7 @@ impl State {
         }
     }
     pub fn reset_input(&mut self) {
-        if !self.keys.pass.is_empty() {
+        if self.routes.contains(&KeyRoute::Pass) {
             for i in 0..self.pressed.len() {
                 if self.routes[i] == KeyRoute::Pass {
                     self.release_pass(0, i as u32);
@@ -162,7 +168,10 @@ impl State {
     fn release_pass(&mut self, time: u32, key: u32) {
         self.serial = self.serial.wrapping_add(1);
         for k in &mut self.keyboards {
-            let id = std::mem::take(&mut k.recipients.as_mut().unwrap()[key as usize]);
+            let Some(recipients) = &mut k.recipients else {
+                continue;
+            };
+            let id = std::mem::take(&mut recipients[key as usize]);
             if id != 0 {
                 k.deliver(
                     id,
@@ -176,15 +185,10 @@ impl State {
         }
     }
     fn pass_press(&mut self, time: u32, combo: Combo, bound: bool) -> bool {
-        let mut matched = false;
-        let mut exclusive = false;
-        for rule in &self.keys.pass {
-            if rule.combo == combo {
-                matched = true;
-                exclusive |= rule.exclusive;
-            }
-        }
-        if !matched || (bound && !exclusive) {
+        let Some(exclusive) = self.keys.pass_mode(combo) else {
+            return false;
+        };
+        if bound && !exclusive {
             return false;
         }
         self.serial = self.serial.wrapping_add(1);
@@ -251,6 +255,7 @@ impl State {
                     self.release_pass(time, key);
                     return;
                 }
+                KeyRoute::ReloadedFocus => return self.release_reloaded_focus(time, key),
                 KeyRoute::Focus => {}
             }
         }
@@ -262,8 +267,8 @@ impl State {
             .then(|| self.keys.action(self.binding_mod, combo))
             .flatten();
         if down
-            && !self.keys.pass.is_empty()
-            && (self.routes[i] == KeyRoute::Pass || self.pass_press(time, combo, action.is_some()))
+            && (self.routes[i] == KeyRoute::Pass
+                || (!self.keys.pass.is_empty() && self.pass_press(time, combo, action.is_some())))
         {
             self.routes[i] = KeyRoute::Pass;
             return;
@@ -322,13 +327,18 @@ impl State {
         if down {
             self.grab_serial = Some(self.serial)
         }
-        for keyboard in &self.keyboards {
+        for keyboard in &mut self.keyboards {
             let k = &keyboard.object;
+            let mask = 1u64 << (i % 64);
+            keyboard.focused_presses[i / 64] &= !mask;
             if self
                 .focused
                 .as_ref()
                 .is_some_and(|s| k.id().same_client_as(&s.id()))
             {
+                if down {
+                    keyboard.focused_presses[i / 64] |= mask;
+                }
                 k.key(
                     self.serial,
                     time,

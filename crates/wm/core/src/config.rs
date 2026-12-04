@@ -1,7 +1,7 @@
 use crate::{
     action::{Action, Direction},
     keymap::{self, ALT, SHIFT, SUPER},
-    layout::{BUILT_INS, Layout},
+    layout::Layout,
 };
 use std::collections::BTreeMap;
 
@@ -12,8 +12,14 @@ pub struct Combo {
 }
 
 impl Combo {
-    fn parse(text: &str, binding_mod: u32) -> Result<Self, String> {
-        let lower = text.to_ascii_lowercase();
+    fn parse(text: &str, binding_mod: u32) -> Option<Self> {
+        let lowercase;
+        let lower = if text.bytes().any(|c| c.is_ascii_uppercase()) {
+            lowercase = text.to_ascii_lowercase();
+            &lowercase
+        } else {
+            text
+        };
         let mut parts = lower.rsplit('+');
         let name = parts.next().unwrap();
         let mut modifiers = 0;
@@ -24,10 +30,10 @@ impl Combo {
                 "alt" => ALT,
                 "shift" => SHIFT,
                 "ctrl" => 4,
-                _ => return Err(format!("unknown modifier '{part}'")),
+                _ => return None,
             };
             if modifiers & bit != 0 {
-                return Err("duplicate modifier".into());
+                return None;
             }
             modifiers |= bit;
         }
@@ -41,6 +47,8 @@ impl Combo {
             "down" => 108,
             "left" => 105,
             "right" => 106,
+            "f13" | "f14" | "f15" | "f16" | "f17" | "f18" | "f19" | "f20" | "f21" | "f22"
+            | "f23" | "f24" => 170 + name[1..].parse::<u32>().unwrap(),
             "f11" => 87,
             "f12" => 88,
             _ if name.len() == 1 => [
@@ -51,8 +59,7 @@ impl Combo {
                 ("\\", 43),
             ]
             .iter()
-            .find_map(|(row, start)| row.find(name).map(|i| start + i as u32))
-            .ok_or_else(|| format!("unknown key '{name}'"))?,
+            .find_map(|(row, start)| row.find(name).map(|i| start + i as u32))?,
             _ => name
                 .strip_prefix('f')
                 .and_then(|n| n.parse::<u32>().ok())
@@ -62,10 +69,9 @@ impl Combo {
                     name.strip_prefix("code")
                         .and_then(|n| n.parse().ok())
                         .filter(|n| *n < 768)
-                })
-                .ok_or_else(|| format!("unknown key '{name}'"))?,
+                })?,
         };
-        Ok(Self { modifiers, key })
+        Some(Self { modifiers, key })
     }
 }
 
@@ -91,8 +97,21 @@ impl PassRule {
 pub struct Keys {
     overrides: BTreeMap<Combo, Option<Action>>,
     pub pass: Vec<PassRule>,
+    pass_modes: Vec<(Combo, bool)>,
 }
 impl Keys {
+    pub fn pass_mode(&self, combo: Combo) -> Option<bool> {
+        self.pass_modes
+            .binary_search_by_key(&combo, |&(key, _)| key)
+            .ok()
+            .map(|i| self.pass_modes[i].1)
+    }
+    fn index_pass_rules(&mut self) {
+        self.pass_modes = self.pass.iter().map(|r| (r.combo, r.exclusive)).collect();
+        self.pass_modes
+            .sort_unstable_by_key(|&(key, exclusive)| (key, !exclusive));
+        self.pass_modes.dedup_by_key(|r| r.0);
+    }
     pub fn action(&self, binding_mod: u32, combo: Combo) -> Option<Action> {
         self.overrides
             .get(&combo)
@@ -107,66 +126,8 @@ pub struct Config {
     pub terminal: Option<String>,
     pub launcher: Option<String>,
 }
-type Directive = fn(&mut Config, &[&str], u32) -> Result<(), String>;
-const DIRECTIVES: &[(&str, Directive)] = &[
-    ("layout", |c, a, _| {
-        c.layouts.push(Layout::parse_line(&a.join(" "))?);
-        Ok(())
-    }),
-    ("terminal", |c, a, _| {
-        c.terminal = Some(command(a)?);
-        Ok(())
-    }),
-    ("launcher", |c, a, _| {
-        c.launcher = Some(command(a)?);
-        Ok(())
-    }),
-    ("bind", |c, a, m| {
-        let [_, combo, args @ ..] = a else {
-            return Err("expected combo and action".into());
-        };
-        c.keys
-            .overrides
-            .insert(Combo::parse(combo, m)?, Some(action(args)?));
-        Ok(())
-    }),
-    ("unbind", |c, a, m| {
-        let [_, combo] = a else {
-            return Err("expected one combo".into());
-        };
-        c.keys.overrides.insert(Combo::parse(combo, m)?, None);
-        Ok(())
-    }),
-    ("pass", |c, a, m| {
-        let [_, combo, "to", pattern, options @ ..] = a else {
-            return Err("expected combo to pattern [exclusive]".into());
-        };
-        if !matches!(options, [] | ["exclusive"]) {
-            return Err("expected exclusive".into());
-        }
-        let literal = pattern.strip_prefix('*').unwrap_or(pattern);
-        let literal = literal.strip_suffix('*').unwrap_or(literal);
-        if literal.contains('*') {
-            return Err("wildcards must be at the ends".into());
-        }
-        c.keys.pass.push(PassRule {
-            combo: Combo::parse(combo, m)?,
-            exclusive: !options.is_empty(),
-            literal: literal.into(),
-            leading: pattern.starts_with('*'),
-            trailing: pattern.ends_with('*'),
-        });
-        Ok(())
-    }),
-];
-fn command(args: &[&str]) -> Result<String, String> {
-    if args.len() < 2 {
-        return Err("expected command".into());
-    }
-    Ok(args[1..].join(" "))
-}
-fn action(args: &[&str]) -> Result<Action, String> {
-    Ok(match args {
+fn action(args: &[&str]) -> Option<Action> {
+    Some(match args {
         ["terminal"] => Action::Terminal,
         ["launcher"] => Action::Launcher,
         ["fullscreen"] => Action::Fullscreen,
@@ -181,7 +142,7 @@ fn action(args: &[&str]) -> Result<Action, String> {
                 "right" => Direction::Right,
                 "up" => Direction::Up,
                 "down" => Direction::Down,
-                _ => return Err("invalid direction".into()),
+                _ => return None,
             };
             if *op == "focus" {
                 Action::Focus(d)
@@ -190,37 +151,32 @@ fn action(args: &[&str]) -> Result<Action, String> {
             }
         }
         [op @ ("workspace" | "send"), n] => {
-            let i = n
-                .parse::<usize>()
-                .ok()
-                .filter(|n| (1..=10).contains(n))
-                .ok_or("expected workspace 1..10")?
-                - 1;
+            let i = n.parse::<usize>().ok().filter(|n| (1..=10).contains(n))? - 1;
             if *op == "send" {
                 Action::Send(i)
             } else {
                 Action::Workspace(i)
             }
         }
-        _ => return Err("unknown action or invalid arguments".into()),
+        _ => return None,
     })
 }
+mod parser;
+pub use parser::Diagnostic;
+pub const DEFAULT_CONFIG: &str = concat!(
+    include_str!("config/default-layouts.conf"),
+    include_str!("config/default.conf")
+);
 impl Config {
-    pub fn parse(source: &str, binding_mod: u32) -> Result<Self, String> {
-        let mut c = Self::default();
-        for (i, line) in source.lines().enumerate() {
-            let words: Vec<_> = line.split('#').next().unwrap().split_whitespace().collect();
-            let Some(name) = words.first() else { continue };
-            DIRECTIVES
-                .iter()
-                .find(|(n, _)| n == name)
-                .ok_or_else(|| format!("unknown directive '{name}'"))
-                .and_then(|(_, parse)| parse(&mut c, &words, binding_mod))
-                .map_err(|why| format!("{}: {why}", i + 1))?;
+    pub fn parse(source: &str, modifier: u32) -> Result<Self, Vec<Diagnostic>> {
+        let mut config = parser::parse(source, modifier)?;
+        if config.layouts.is_empty() {
+            config.layouts =
+                parser::parse(include_str!("config/default-layouts.conf"), modifier)?.layouts;
         }
-        if c.layouts.is_empty() {
-            c.layouts = Layout::parse(BUILT_INS)?;
-        }
-        Ok(c)
+        config.terminal.get_or_insert_with(|| "foot".into());
+        config.launcher.get_or_insert_with(|| "lookapp".into());
+        config.keys.index_pass_rules();
+        Ok(config)
     }
 }

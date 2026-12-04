@@ -1,0 +1,197 @@
+use super::*;
+fn suffix(i: usize) -> &'static str {
+    match (i % 100, i % 10) {
+        (11..=13, _) => "th",
+        (_, 1) => "st",
+        (_, 2) => "nd",
+        (_, 3) => "rd",
+        _ => "th",
+    }
+}
+fn column_index(name: &str, count: usize) -> Option<usize> {
+    match (name, count) {
+        ("left", 2 | 3) => Some(0),
+        ("right", 2 | 3) => Some(count - 1),
+        ("middle", 3) => Some(1),
+        _ => {
+            let end = name
+                .find(|c: char| !c.is_ascii_digit())
+                .unwrap_or(name.len());
+            let (number, ending) = name.split_at(end);
+            let index = number.parse::<usize>().ok()?;
+            (index > 0
+                && index <= count
+                && !number.starts_with('0')
+                && (ending.is_empty() || ending == suffix(index)))
+            .then(|| index - 1)
+        }
+    }
+}
+fn column_names(count: usize) -> Vec<String> {
+    let mut names = Vec::new();
+    if (2..=3).contains(&count) {
+        names.extend(["left".into(), "right".into()]);
+    }
+    if count == 3 {
+        names.push("middle".into())
+    }
+    for i in 1..=count {
+        names.extend([i.to_string(), format!("{i}{}", suffix(i))]);
+    }
+    names
+}
+impl Block<'_> {
+    pub(super) fn finish(self, c: &mut Config, errors: &mut Vec<Diagnostic>) {
+        if self.kind == "app" && self.entries == 0 {
+            errors.push(self.label.problem(EMPTY_APP));
+        }
+        if self.kind != "layout" {
+            return;
+        }
+        let Some(weights) = self.fields.get("columns") else {
+            errors.push(self.label.problem(MISSING_COLUMNS));
+            return;
+        };
+        let mut widths = Vec::new();
+        for w in weights.text.split_whitespace() {
+            match w.strip_suffix('%').unwrap_or(w).parse::<f64>() {
+                Ok(n) if n > 0.0 && n.is_finite() => widths.push(n),
+                _ => errors.push(weights.part(w).width_error()),
+            }
+        }
+        let count = weights.text.split_whitespace().count();
+        let mut column = |w: Word| {
+            let found = column_index(w.text, count);
+            if found.is_none() {
+                let names = column_names(count);
+                let mut d = w.unknown(
+                    COLUMN,
+                    &names.iter().map(String::as_str).collect::<Vec<_>>(),
+                );
+                if w.text == "middle" {
+                    d.message = MIDDLE.into();
+                }
+                errors.push(d);
+            }
+            found
+        };
+        let order: Vec<_> = match self.fields.get("fill") {
+            Some(v) => v
+                .text
+                .split(',')
+                .filter_map(|s| column(v.part(s.trim())))
+                .collect(),
+            None => (0..count).collect(),
+        };
+        let extra = self
+            .fields
+            .get("extra")
+            .and_then(|v| column(*v))
+            .or(order.last().copied());
+        let keep = self.fields.get("empty").is_some_and(|v| match v.text {
+            "collapse" => false,
+            "keep" => true,
+            _ => {
+                errors.push(v.unknown(EMPTY, &["keep", "collapse"]));
+                false
+            }
+        });
+        if let Some(extra) = extra
+            && widths.len() == count
+            && !order.is_empty()
+        {
+            c.layouts.push(Layout::new(
+                self.label.text.into(),
+                widths,
+                order,
+                extra,
+                keep,
+            ));
+        }
+    }
+    pub(super) fn entry(
+        &mut self,
+        key: Word<'_>,
+        value: Word<'_>,
+        c: &mut Config,
+        modifier: u32,
+        errors: &mut Vec<Diagnostic>,
+    ) {
+        self.entries += 1;
+        match self.kind {
+            "keybinds" => {
+                let k = combo(key, modifier);
+                // All actions take at most two words. Retain the third for diagnostics.
+                let mut storage = [""; 3];
+                let mut len = 0;
+                for (i, w) in value.text.split_whitespace().take(3).enumerate() {
+                    storage[i] = w;
+                    len = i + 1
+                }
+                let words = &storage[..len];
+                let a = if words == ["none"] {
+                    Ok(None)
+                } else {
+                    action(words).map(Some).ok_or_else(|| {
+                        let op = words[0];
+                        if !ACTIONS.contains(&op) {
+                            return value.part(op).unknown(ACTION, ACTIONS);
+                        }
+                        let takes_arg =
+                            matches!(op, "focus" | "move" | "layout" | "workspace" | "send");
+                        let length = 1 + usize::from(takes_arg);
+                        if let Some(extra) = words.get(length) {
+                            return value
+                                .part(extra)
+                                .error(EXTRA_ARGS, words[..length].join(" "));
+                        }
+                        let arg = value.part(words.get(1).copied().unwrap_or(op));
+                        match op {
+                            "focus" | "move" => {
+                                arg.unknown(DIRECTION, &["left", "right", "up", "down"])
+                            }
+                            "layout" => arg.unknown(CYCLE, &["next", "prev"]),
+                            "workspace" | "send" => arg.problem(WORKSPACE),
+                            _ => arg.error(NO_ARGS, op),
+                        }
+                    })
+                };
+                let k = k.map_err(|d| errors.push(d)).ok();
+                if let Some(k) = k
+                    && !self.seen_keys.insert(k)
+                {
+                    errors.push(key.problem(DUP_BIND));
+                }
+                match a {
+                    Ok(a) => {
+                        if let Some(k) = k
+                            && crate::keymap::lookup(modifier, k.modifiers, k.key) != a
+                        {
+                            c.keys.overrides.insert(k, a);
+                        }
+                    }
+                    Err(d) => errors.push(d),
+                }
+            }
+            "app" => {
+                if !APP.contains(&key.text) {
+                    errors.push(key.unknown(SETTING, APP));
+                    return;
+                }
+                for item in value.text.split(',') {
+                    match combo(value.part(item.trim()), modifier) {
+                        Ok(combo) => c.keys.pass.push(PassRule {
+                            combo,
+                            exclusive: key.text == "exclusive-keys",
+                            literal: self.label.text.trim_matches('*').into(),
+                            leading: self.label.text.starts_with('*'),
+                            trailing: self.label.text.ends_with('*'),
+                        }),
+                        Err(d) => errors.push(d),
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
