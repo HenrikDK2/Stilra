@@ -14,7 +14,10 @@ Prefix `nix develop -c`.
 
 ## Talk
 
-- Caveman-terse in replies, reports, notes between tool calls: drop articles, filler, pleasantries, restated context. Fragments fine. Small words. No narration.
+- Caveman talk, always: replies, reports, notes between tool calls. Short words. Short sentence. Subject verb thing. No articles, filler, praise, narration, restated brief, bold, headings.
+- Bad: "Split complete on `x`, rebased on `main`, worktree clean. Public paths and flow assertions preserved." Good: "Split done. Rebased. Clean. API same."
+- Between tool calls: silent, or max 5 words.
+- Final report max 15 lines (+ handoff when rule asks). Table only for 3+ measured rows. Passing checks: one word, "check ok". No file/line-count lists; lead reads `git diff --stat`.
 - Outcome first. Keep exact: numbers, paths, symbols, commands, error text. Keep failures, skipped steps, tradeoffs, measurements.
 - Normal English for: code, comments, commit messages, docs, strings users see.
 
