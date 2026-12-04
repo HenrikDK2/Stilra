@@ -11,7 +11,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 from session_io import dump_frame
-import wallpaper_flow
+import wallpaper_flow, effects_flow
 import gaps_flow
 import pointer_flows
 
