@@ -222,7 +222,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     if std::env::args().nth(2).as_deref() == Some("sub") {
-        subsurface_client::exercise(&g, &mut queue, &mut s, &comp, &shm, &path)?;
+        subsurface_client::exercise(&g, &mut queue, &mut s, &comp, &shm)?;
     }
     if std::env::args().nth(2).as_deref() == Some("reopen") {
         let (base, xdg, top) = role.ok_or("expected toplevel")?;
