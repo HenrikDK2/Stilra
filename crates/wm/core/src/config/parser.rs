@@ -3,7 +3,7 @@
 use super::{App, Combo, Config, Layout, PassRule, action, command_words, workspace_index};
 use crate::layout::Gaps;
 pub use shared_config::Diagnostic;
-use shared_config::{Line, Word, block_header, first_word, uncomment};
+use shared_config::{Alpha, DurationRule, Line, Units, Word, block_header, first_word, uncomment};
 use std::collections::BTreeSet;
 
 mod blocks;
@@ -20,11 +20,6 @@ use diagnostics::*;
 use names::*;
 use output::setting as output;
 use shortcut::combo;
-
-const NANOS_PER_MILLISECOND: u64 = 1_000_000;
-const NANOS_PER_SECOND: u64 = 1_000_000_000;
-const NANOS_PER_MINUTE: u64 = 60 * NANOS_PER_SECOND;
-const NANOS_PER_HOUR: u64 = 60 * NANOS_PER_MINUTE;
 
 /// Identifies a block for duplicate detection.
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
@@ -270,12 +265,9 @@ impl<'a> Parser<'a> {
         }
 
         match key.text {
-            "allow-tearing" => match value.text {
-                "on" => self.config.disable_tearing = false,
-                "off" => self.config.disable_tearing = true,
-                _ => self
-                    .errors
-                    .push(value.error("invalid tearing policy", "on or off")),
+            "allow-tearing" => match value.flag("a tearing policy", "on", "off") {
+                Ok(allowed) => self.config.disable_tearing = !allowed,
+                Err(problem) => self.errors.push(problem),
             },
             "terminal" => self.config.terminal = Some(value.text.into()),
             "launcher" => self.config.launcher = Some(value.text.into()),
@@ -312,17 +304,6 @@ impl<'a> Parser<'a> {
             Err(errors)
         }
     }
-}
-
-/// Parses a whole number followed by one of `units`, each a suffix with its length in
-/// nanoseconds. Units are tried in order, so `ms` must precede `m` and `s`.
-fn duration_nanos(text: &str, units: &[(&str, u64)]) -> Option<u64> {
-    units.iter().find_map(|&(unit, nanos)| {
-        text.strip_suffix(unit)?
-            .parse::<u64>()
-            .ok()?
-            .checked_mul(nanos)
-    })
 }
 
 /// Finds the `=` separating key and value.

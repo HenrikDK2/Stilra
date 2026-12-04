@@ -2,14 +2,6 @@
 
 use super::super::super::{Direct, app::Overrides};
 use super::*;
-use std::time::Duration;
-
-/// Units accepted for an app's start delay.
-const DELAY_UNITS: [(&str, u64); 3] = [
-    ("ms", NANOS_PER_MILLISECOND),
-    ("s", NANOS_PER_SECOND),
-    ("m", NANOS_PER_MINUTE),
-];
 
 impl Block<'_> {
     /// Validates an app entry and records `global-keys` and `exclusive-keys` shortcuts.
@@ -68,9 +60,9 @@ fn apply_app_setting(app: &mut App, key: &str, value: Word, errors: &mut Vec<Dia
             Ok(words) => app.start = Some(words),
             Err(message) => errors.push(value.error(message, COMMAND_EXPECTED)),
         },
-        "delay" => match duration_nanos(value.text, &DELAY_UNITS) {
-            Some(nanos) => app.delay = Duration::from_nanos(nanos),
-            None => errors.push(value.error("Enter a duration with its unit.", "500ms, 5s or 2m")),
+        "delay" => match value.duration(&DurationRule::new(Units::SHORT).label("start delay")) {
+            Ok(delay) => app.delay = delay,
+            Err(problem) => errors.push(problem),
         },
         "workspace" => match workspace_index(value.text) {
             Some(index) => app.workspace = Some(index),
@@ -96,12 +88,8 @@ pub(super) fn direct(value: Word, errors: &mut Vec<Diagnostic>) -> Option<Direct
 
 /// Reads a `yes` or `no` value; anything else is reported and treated as `no`.
 fn is_yes(value: Word, kind: &str, errors: &mut Vec<Diagnostic>) -> bool {
-    match value.text {
-        "yes" => true,
-        "no" => false,
-        _ => {
-            errors.push(value.unknown(kind, &["yes", "no"]));
-            false
-        }
-    }
+    value.flag(kind, "yes", "no").unwrap_or_else(|problem| {
+        errors.push(problem);
+        false
+    })
 }

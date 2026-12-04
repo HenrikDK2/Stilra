@@ -1,5 +1,6 @@
 //! Command line parsing and per-output settings resolution.
 
+use shared_config::{Alpha, Color, DurationError, Units, parse_nanos};
 use shared_image::Mode;
 use std::{ffi::OsString, path::PathBuf};
 
@@ -16,17 +17,6 @@ const DEFAULT_COLOR: u32 = 0x001e_1e2e;
 
 /// Default transition length in nanoseconds.
 const DEFAULT_DURATION_NS: u64 = 600_000_000;
-
-/// Length of a `#rrggbb` color argument.
-const COLOR_ARGUMENT_LEN: usize = 7;
-
-/// Duration suffixes and their size in nanoseconds.
-const DURATION_UNITS: [(&str, u64); 4] = [
-    ("ms", 1_000_000),
-    ("s", 1_000_000_000),
-    ("m", 60_000_000_000),
-    ("h", 3_600_000_000_000),
-];
 
 /// Transition between two images.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -103,27 +93,16 @@ pub struct Options(Vec<(String, Change)>);
 
 /// Parse a duration such as `600ms`, `30s`, `10m` or `1h` into nanoseconds.
 fn duration(text: &str) -> Result<u64, String> {
-    for (suffix, nanoseconds) in DURATION_UNITS {
-        let Some(digits) = text.strip_suffix(suffix) else {
-            continue;
-        };
-
-        return digits
-            .parse::<u64>()
-            .ok()
-            .and_then(|count| count.checked_mul(nanoseconds))
-            .ok_or_else(|| format!("invalid duration {text}"));
-    }
-
-    Err(format!("duration needs ms, s, m or h: {text}"))
+    parse_nanos(text, Units::LONG).map_err(|error| match error {
+        DurationError::MissingUnit => format!("duration needs ms, s, m or h: {text}"),
+        DurationError::Invalid => format!("invalid duration {text}"),
+    })
 }
 
 fn parse_color(flag: &str, text: &str) -> Result<u32, String> {
-    if text.len() != COLOR_ARGUMENT_LEN || !text.starts_with('#') {
-        return Err(format!("invalid option or value: {flag} {text}"));
-    }
-
-    u32::from_str_radix(&text[1..], 16).map_err(|_| "invalid RGB color".into())
+    Color::parse(text, Alpha::Never)
+        .map(Color::rgb)
+        .ok_or_else(|| format!("invalid option or value: {flag} {text}"))
 }
 
 fn parse_mode(text: &str) -> Result<Mode, String> {

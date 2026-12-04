@@ -1,6 +1,7 @@
 //! Panel and theme blocks, read by the panel process; the compositor only validates them.
 
 use super::{BlockKind, Diagnostic, Word};
+use shared_config::Alpha;
 
 const PANEL: &[&str] = &[
     "theme",
@@ -74,14 +75,9 @@ pub(super) fn setting(
 
     if !known.contains(&key.text) {
         eprintln!("Unknown {} setting '{}'.", kind.name(), key.text);
-    } else if kind == BlockKind::Theme && !is_theme_color(value.text) {
-        errors.push(value.error("Invalid theme color.", "#rrggbb or #rrggbbaa"));
+    } else if kind == BlockKind::Theme
+        && let Err(problem) = value.color("theme", Alpha::Optional)
+    {
+        errors.push(problem);
     }
-}
-
-/// Accepts `#rrggbb` and `#rrggbbaa`.
-fn is_theme_color(text: &str) -> bool {
-    text.strip_prefix('#').is_some_and(|hex| {
-        matches!(hex.len(), 6 | 8) && hex.bytes().all(|digit| digit.is_ascii_hexdigit())
-    })
 }
