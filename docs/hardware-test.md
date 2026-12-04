@@ -30,8 +30,14 @@ For a responsive compositor, try Ctrl+Alt+Backspace or Super+Shift+E. For a stal
 
 Relative pointers only. New devices are enumerated on VT return. HDR-on requires a PQ/BT.2020 scanout pipeline.
 
-## HDR planning (unverified on hardware)
+## HDR scanout (unverified on hardware)
 
-Use `wm --backend kms --dry-run --hdr on` to inspect the primary plane format, connector property IDs, PQ metadata bytes and restore values. The selected output accepts optional `peak` and `min` settings in nits in the config's `output` block. MaxCLL and MaxFALL are zero (unknown). Missing PQ/type 1 metadata, connector properties or XR30 support selects SDR. Live HDR startup refuses until PQ rendering is connected.
+Use `wm --backend kms --dry-run --hdr on` to inspect the primary plane format, connector property IDs, PQ metadata bytes and restore values. The selected output accepts optional `peak` and `min` settings in nits in the config's `output` block. MaxCLL and MaxFALL are zero (unknown). Missing PQ/type 1 metadata, connector properties or XR30 support selects SDR.
 
 `just flow kms-hdr` uses a synthetic EDID and connector snapshot through the same planner, without opening devices.
+
+On the prepared text VT, run:
+
+    nix develop -c scripts/tty-check --card card1 --output DP-1 --mode 5120x1440@119.97 --hdr on --vrr fullscreen
+
+Check XR30 in the dry run and HDR in the panel OSD. Open `wm-calibrate` and check paper white, highlight clipping and near-black steps. Check fullscreen VRR during continuous redraw. Switch to KDE and back, then exit and verify the prior color mode returns. A rejected HDR modeset logs its reason and retries in SDR. For a blank screen, follow [Recovery](#recovery) from the prepared SSH session.
