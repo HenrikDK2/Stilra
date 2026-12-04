@@ -1,4 +1,5 @@
 use crate::theme::Theme;
+use shared_config::{Alpha, Color, block_header, uncomment, uncomment_color_value};
 use std::{
     env, fs,
     path::{Path, PathBuf},
@@ -35,23 +36,6 @@ pub struct Config {
     pub iso: bool,
 }
 
-fn color(value: &str) -> Option<u32> {
-    let hex = value.trim_start().strip_prefix('#')?;
-    let s = hex.split('#').next()?.trim_end();
-
-    if !s.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return None;
-    }
-
-    let n = u32::from_str_radix(s, 16).ok()?;
-
-    match s.len() {
-        6 => Some(n << 8 | 255),
-        8 => Some(n),
-        _ => None,
-    }
-}
-
 pub fn load(path: Option<&Path>) -> Config {
     let source = path
         .and_then(|p| match fs::read_to_string(p) {
@@ -82,41 +66,48 @@ pub fn load(path: Option<&Path>) -> Config {
     let mut overrides = Vec::new();
 
     for (i, line) in source.lines().enumerate() {
-        let trimmed = line.split('#').next().unwrap_or("").trim();
+        let code = if blocks == ["theme"] {
+            uncomment_color_value(line)
+        } else {
+            uncomment(line)
+        };
+        let text = code.trim();
 
-        if let Some(name) = trimmed.strip_suffix('{') {
-            blocks.push(name.trim());
+        if let Some(header) = block_header(text) {
+            if !text.ends_with('}') {
+                blocks.push(header.trim());
+            }
+
             continue;
         }
 
-        if trimmed == "}" {
+        if text == "}" {
             blocks.pop();
             continue;
         }
 
-        if !matches!(blocks.as_slice(), ["panel"] | ["theme"]) || trimmed.is_empty() {
+        if !matches!(blocks.as_slice(), ["panel"] | ["theme"]) || text.is_empty() {
             continue;
         }
 
         let warn = || eprintln!("panel: line {}: invalid setting: {}", i + 1, line.trim());
-        let Some((key, value)) = line.split_once('=') else {
+        let Some((key, value)) = text.split_once('=') else {
             warn();
             continue;
         };
 
         let key = key.trim();
+        let v = value.trim();
 
         if blocks == ["theme"] {
-            if let Some(n) = color(value) {
-                overrides.push((key, n, i + 1))
+            if let Some(color) = Color::parse(v, Alpha::Optional) {
+                overrides.push((key, color.rgba(), i + 1))
             } else {
                 warn()
             }
 
             continue;
         }
-
-        let v = value.split('#').next().unwrap_or("").trim();
 
         match (key, v) {
             ("theme", "dark" | "light") => config.theme = Theme::base(v == "light"),

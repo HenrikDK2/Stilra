@@ -65,6 +65,7 @@ dependencies = [
  "panel-media",
  "panel-protocol",
  "panel-system",
+ "shared-config",
  "shared-dbus",
  "shared-font",
  "shared-icons",
