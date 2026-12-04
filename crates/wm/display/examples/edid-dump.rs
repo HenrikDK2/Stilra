@@ -1,94 +1,132 @@
+//! Prints every capability decoded from an EDID file, e.g. `/sys/class/drm/*/edid`.
 use std::{env, fmt::Debug, fs, process::ExitCode};
-use wm_display::{Eotf, Field, Mastering, hdr_output_metadata, parse};
+use wm_display::{Capabilities, Eotf, Field, Mastering, hdr_output_metadata, parse};
+
+/// EOTF names by CTA-861.3 EOTF code.
+const EOTF_NAMES: [&str; 4] = ["SDR gamma", "HDR gamma", "PQ", "HLG"];
+
+/// EOTFs tried for the sample HDR metadata blob, most capable first.
+const METADATA_EOTFS: [Eotf; 4] = [Eotf::Pq, Eotf::Hlg, Eotf::HdrGamma, Eotf::Sdr];
+
 fn field<T: Debug>(label: &str, value: &Option<Field<T>>) {
-    if let Some(v) = value {
-        println!("{label} {:?} [{:?}]", v.value, v.source)
+    if let Some(field) = value {
+        println!("{label} {:?} [{:?}]", field.value, field.source)
     }
 }
 
 fn dump() -> Result<(), Box<dyn std::error::Error>> {
     let path = env::args_os().nth(1).ok_or("usage: edid-dump EDID-FILE")?;
-    let c = parse(&fs::read(path)?)?;
-    field("Manufacturer", &c.manufacturer);
-    field("Product", &c.product);
-    field("Serial", &c.serial);
-    field("Display serial", &c.serial_text);
-    field("Name", &c.name);
-    field("Size mm", &c.size_mm);
-    field("RGBW xy", &c.primaries);
-    field("Max bpc", &c.max_bpc);
-    field("Range limits", &c.limits);
-    field("VRR", &c.vrr);
-    field("ALLM", &c.allm);
-    field("Video capability", &c.video_capability);
-    if let Some(color) = &c.colorimetry {
+    let capabilities = parse(&fs::read(path)?)?;
+
+    print_identity(&capabilities);
+    print_color(&capabilities);
+    print_modes(&capabilities);
+
+    for unsupported in &capabilities.unsupported {
+        println!(
+            "Unhandled {:?} tag {:#04x}",
+            unsupported.source, unsupported.value
+        )
+    }
+
+    print_hdr_metadata(&capabilities);
+
+    Ok(())
+}
+
+fn print_identity(capabilities: &Capabilities) {
+    field("Manufacturer", &capabilities.manufacturer);
+    field("Product", &capabilities.product);
+    field("Serial", &capabilities.serial);
+    field("Display serial", &capabilities.serial_text);
+    field("Name", &capabilities.name);
+    field("Size mm", &capabilities.size_mm);
+    field("RGBW xy", &capabilities.primaries);
+    field("Max bpc", &capabilities.max_bpc);
+    field("Range limits", &capabilities.limits);
+    field("VRR", &capabilities.vrr);
+    field("ALLM", &capabilities.allm);
+    field("Video capability", &capabilities.video_capability);
+}
+
+fn print_color(capabilities: &Capabilities) {
+    if let Some(colorimetry) = &capabilities.colorimetry {
+        let names = colorimetry.value.names().collect::<Vec<_>>();
         println!(
             "Colorimetry {} [{:?}]",
-            color.value.names().collect::<Vec<_>>().join(", "),
-            color.source
+            names.join(", "),
+            colorimetry.source
         )
     }
-    if let Some(e) = &c.hdr.eotfs {
-        let names = ["SDR gamma", "HDR gamma", "PQ", "HLG"];
-        println!(
-            "EOTFs {} [{:?}]",
-            names
-                .into_iter()
-                .enumerate()
-                .filter_map(|(i, n)| c.hdr.supports(i as u8).then_some(n))
-                .collect::<Vec<_>>()
-                .join(", "),
-            e.source
-        )
+
+    if let Some(eotfs) = &capabilities.hdr.eotfs {
+        let names = EOTF_NAMES
+            .into_iter()
+            .enumerate()
+            .filter_map(|(code, name)| capabilities.hdr.supports(code as u8).then_some(name))
+            .collect::<Vec<_>>();
+        println!("EOTFs {} [{:?}]", names.join(", "), eotfs.source)
     }
-    field("Static descriptor bits", &c.hdr.static_descriptors);
-    field("Peak nits", &c.peak_nits());
-    field("Frame-average nits", &c.hdr.frame_average_nits);
-    field("Minimum nits", &c.min_nits());
-    field("Panel luminance", &c.displayid_luminance);
-    field("Dynamic timing", &c.dynamic_range);
-    println!(
-        "CTA VICs {:?}",
-        c.vics.iter().map(|v| v.value).collect::<Vec<_>>()
+
+    field(
+        "Static descriptor bits",
+        &capabilities.hdr.static_descriptors,
     );
-    for m in &c.modes {
-        let t = m.timing;
+    field("Peak nits", &capabilities.peak_nits());
+    field("Frame-average nits", &capabilities.hdr.frame_average_nits);
+    field("Minimum nits", &capabilities.min_nits());
+    field("Panel luminance", &capabilities.displayid_luminance);
+    field("Dynamic timing", &capabilities.dynamic_range);
+}
+
+fn print_modes(capabilities: &Capabilities) {
+    let vics = capabilities
+        .vics
+        .iter()
+        .map(|vic| vic.value)
+        .collect::<Vec<_>>();
+    println!("CTA VICs {vics:?}");
+
+    for mode in &capabilities.modes {
+        let timing = mode.timing;
         println!(
             "{}x{}{} {:.6} Hz, {} kHz, blank {}x{} {:?} preferred {:?}",
-            t.width,
-            t.height,
-            if t.interlaced { "i" } else { "" },
-            t.refresh_hz(),
-            t.clock_khz,
-            t.hblank,
-            t.vblank,
-            m.sources,
-            m.preferred_by
+            timing.width,
+            timing.height,
+            if timing.interlaced { "i" } else { "" },
+            timing.refresh_hz(),
+            timing.clock_khz,
+            timing.hblank,
+            timing.vblank,
+            mode.sources,
+            mode.preferred_by
         )
     }
-    for v in &c.unsupported {
-        println!("Unhandled {:?} tag {:#04x}", v.source, v.value)
-    }
-    let eotf = [Eotf::Pq, Eotf::Hlg, Eotf::HdrGamma, Eotf::Sdr]
+}
+
+/// Prints the DRM metadata blob for the most capable supported EOTF.
+fn print_hdr_metadata(capabilities: &Capabilities) {
+    let Some(eotf) = METADATA_EOTFS
         .into_iter()
-        .find(|e| c.hdr.supports(*e as u8));
-    if let Some(e) = eotf {
-        match hdr_output_metadata(&c, e, &Mastering::default()) {
-            Ok(blob) => println!(
-                "HDR_OUTPUT_METADATA ({e:?}) {}",
-                blob.map(|v| format!("{v:02x}")).join(" ")
-            ),
-            Err(reason) => println!("HDR_OUTPUT_METADATA unavailable ({reason})"),
-        }
+        .find(|eotf| capabilities.hdr.supports(*eotf as u8))
+    else {
+        return;
+    };
+
+    match hdr_output_metadata(capabilities, eotf, &Mastering::default()) {
+        Ok(blob) => println!(
+            "HDR_OUTPUT_METADATA ({eotf:?}) {}",
+            blob.map(|byte| format!("{byte:02x}")).join(" ")
+        ),
+        Err(reason) => println!("HDR_OUTPUT_METADATA unavailable ({reason})"),
     }
-    Ok(())
 }
 
 fn main() -> ExitCode {
     match dump() {
         Ok(()) => ExitCode::SUCCESS,
-        Err(e) => {
-            eprintln!("edid-dump: {e}");
+        Err(error) => {
+            eprintln!("edid-dump: {error}");
             ExitCode::FAILURE
         }
     }
