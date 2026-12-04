@@ -117,7 +117,11 @@ us.xkb         embedded US keymap
 
 `wm/sys/src/vk/` owns graphics pipelines, exportable attachments, persistent upload staging and command submission.
 
-`wm/sys/src/memory/scatter.rs` imports shm rows into visible and clipped spans. `memory/blend.rs` blends ARGB rows. `memory/pixels.rs` owns private pixel storage. `memory/pixels.rs` owns anonymous compositor pixel storage.
+`wm/sys/src/syscall.rs` (private): shared libc declarations, ioctl encoders, fcntl/seal/mman constants.
+
+`wm/sys/src/memory/scatter.rs` imports shm rows into visible and clipped spans. `memory/blend.rs` blends ARGB rows. `memory/pixels.rs` owns anonymous compositor pixel storage.
+
+`wm/sys/src/color_hdr/table.rs`: binned HDR table lookup and PQ encode.
 
 `wm/sys/src/opacity.rs` blends premultiplied surfaces with sampled backdrop rows (AVX2 and scalar).
 
