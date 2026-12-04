@@ -22,6 +22,7 @@ def config(color):
 theme {{
     ws-active = #{color}
     hover = #6fc512
+    focus = #ef148b
 }}
 """
 
@@ -67,6 +68,12 @@ def panel_rail():
         wait_paint(cell)
         check_cell("e86735")
 
+        # Invalid override falls back to the configured light palette.
+        path.write_text(config("invalid"))
+        wait_paint(cell)
+        check_cell("e8930c")
+        assert any(b"invalid setting" in record and b"ws-active" in record for record in log)
+
         pointer = current.process(
             [BIN / "wm-bench", "pointer", "move", "24", "62"],
             stdout=subprocess.DEVNULL,
@@ -74,6 +81,19 @@ def panel_rail():
         assert pointer.wait() == 0
         wait_paint(cell)
         check_cell("6fc512")
+
+        for action in ("down", "up"):
+            clicked = current.process(
+                [BIN / "wm-bench", "pointer", "button", "left", action],
+                stdout=subprocess.DEVNULL,
+            )
+            assert clicked.wait() == 0
+        current.send("Tab")
+        wait_paint(re.compile(rb"wl_surface.*\.damage\(3, 8, 66, 34\)"))
+        pixels = dump_frame(current.fd, current.path / "frame").split(b"\n255\n", 1)[1]
+        # Center of the mode focus ring, accounting for optional compositor margins.
+        focus_samples = [3 * (320 * y + x) for x, y in ((36, 8), (44, 16))]
+        assert any(pixels[offset : offset + 3].hex() == "ef148b" for offset in focus_samples)
         check_cell("6fc512")
 
         process.send_signal(signal.SIGTERM)
@@ -82,7 +102,7 @@ def panel_rail():
         wire = b"".join(log) + tail
         damage = re.findall(rb"\.damage\((\d+), (\d+),", wire)
         # Only the minute clock may submit another buffer between barriers.
-        assert sum(int(top) < 600 for _, top in damage) == 3, damage
+        assert sum(int(top) < 600 for _, top in damage) == 5, damage
         assert all(b".damage(" in batch for batch in wire.split(b".attach(")[:-1])
         assert b".frame(" not in wire
         current.finish()
