@@ -87,6 +87,7 @@ pub struct Surface {
     pub presentation: crate::handlers::presentation::Feedback,
     pub callbacks: Vec<WlCallback>,
     pub submitted_callbacks: usize,
+    pub completed_callbacks: usize,
     pub committed_callbacks: usize,
     pub damage: Damage,
     pub pixels: PixelStorage,

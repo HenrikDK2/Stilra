@@ -275,7 +275,7 @@ Defaults are premultiplied-electrical, identity, full range, and unset chroma lo
 
 ## Presentation feedback
 
-`wp_presentation` reports CLOCK_MONOTONIC time on the same readiness signal as frame callbacks. Headless uses the frame tick and refresh period. Nested uses host frame completion with unknown refresh. KMS uses the DRM timestamp and vblank sequence, with zero refresh under VRR. KMS sets VSYNC, and page flips also set HW_CLOCK and HW_COMPLETION. Replaced unsubmitted commits, hidden surfaces, and destroyed surfaces discard outstanding commit feedback. Disconnect drops the surface and its feedback.
+`wp_presentation` reports CLOCK_MONOTONIC time. Headless software uses the frame tick and refresh period. Vulkan reports submitted feedback on render fence completion and paces completed callbacks on the refresh grid. Nested uses host frame completion with unknown refresh. KMS uses the DRM timestamp and vblank sequence, with zero refresh under VRR. KMS sets VSYNC, and page flips also set HW_CLOCK and HW_COMPLETION. Replaced unsubmitted commits, hidden surfaces, and destroyed surfaces discard outstanding commit feedback. Disconnect drops the surface and its feedback.
 
 ## Trace contract
 

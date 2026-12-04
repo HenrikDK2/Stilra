@@ -62,6 +62,7 @@ impl State {
             presentation: Default::default(),
             callbacks: Vec::with_capacity(4),
             submitted_callbacks: 0,
+            completed_callbacks: 0,
             committed_callbacks: 0,
             damage: Damage::new(self.w, self.h),
             pixels: PixelStorage::default(),
@@ -110,6 +111,9 @@ impl State {
                 || s.top.as_ref().is_some_and(|o| !o.is_alive())
                 || s.layer.as_ref().is_some_and(|o| !o.is_alive())
             {
+                if let Some(gpu) = &mut self.gpu {
+                    gpu.forget(s.id);
+                }
                 s.destroy_feedback(&mut self.trace);
                 s.dma.retire(&mut self.dma_release, s.id, &mut self.trace);
                 if s.mapped {

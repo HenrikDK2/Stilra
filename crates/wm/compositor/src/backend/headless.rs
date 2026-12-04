@@ -109,9 +109,7 @@ impl Events {
             .trace
             .push(crate::trace::Event::Number("callback-tick", self.tick));
         self.tick = 0;
-        if !state.gpu_busy() && (state.gpu.is_none() || state.dirty.is_empty()) {
-            state.callbacks(Some(refresh));
-        }
+        state.headless_tick(refresh);
         Ok(())
     }
 
@@ -120,7 +118,7 @@ impl Events {
             &self.timer,
             &mut self.tick,
             self.period,
-            !state.gpu_busy() && state.pending_callbacks(),
+            state.needs_headless_tick(),
         )
     }
 
@@ -129,7 +127,7 @@ impl Events {
     }
 
     pub fn finish_dump(&mut self, state: &mut crate::State) -> io::Result<()> {
-        if self.requested && !state.gpu_busy() {
+        if self.requested && !state.gpu_busy() && (state.gpu.is_none() || state.dirty.is_empty()) {
             if let Some(path) = &self.dump {
                 dump(path, state)?;
             }

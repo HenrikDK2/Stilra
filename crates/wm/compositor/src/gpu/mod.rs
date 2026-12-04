@@ -1,3 +1,4 @@
+mod callbacks;
 mod options;
 mod scene;
 use crate::{
@@ -20,6 +21,7 @@ pub struct Renderer {
     damage: HashMap<u32, ((i32, i32), Damage)>,
     pending: Option<OwnedFd>,
     software: bool,
+    completed_callbacks: bool,
 }
 
 impl Renderer {
@@ -29,7 +31,12 @@ impl Renderer {
             damage: HashMap::new(),
             pending: None,
             software: true,
+            completed_callbacks: false,
         }
+    }
+
+    pub fn forget(&mut self, id: u32) {
+        self.damage.remove(&id);
     }
 
     pub fn damage(&mut self, surface: &Surface) {
@@ -95,10 +102,12 @@ impl State {
         self.gpu.as_ref().is_some_and(|gpu| gpu.pending.is_some())
     }
 
-    pub fn gpu_complete(&mut self, poll: &Poll) -> Result<()> {
+    pub fn gpu_complete(&mut self, poll: &Poll, refresh: u32) -> Result<()> {
         if let Some(fd) = self.gpu.as_mut().and_then(|gpu| gpu.pending.take()) {
             poll.unwatch(fd.as_fd())?;
             self.finish_dma_release();
+            let ready = callbacks::complete(self, refresh);
+            self.gpu.as_mut().unwrap().completed_callbacks = ready;
             self.seq += 1;
             self.trace.push(Event::Number("frame", self.seq));
         }
@@ -122,6 +131,7 @@ impl State {
                 let start = measure.then(wm_sys::time::monotonic_ns);
                 let fd = gpu.draw(self)?;
                 poll.watch(fd.as_fd(), COMPLETE)?;
+                callbacks::submit(self);
                 self.dma_release.submit();
                 gpu.pending = Some(fd);
                 self.dirty.clear();

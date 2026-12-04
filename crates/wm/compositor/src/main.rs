@@ -205,7 +205,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             };
             match token {
                 handlers::linux_dmabuf::fence::TOKEN => s.ready_dma(),
-                gpu::COMPLETE => s.gpu_complete(&poll)?,
+                gpu::COMPLETE => s.gpu_complete(&poll, refresh)?,
                 10 => s.expire_notice()?,
                 autostart::TOKEN => starts.fired(&mut s, name)?,
                 9 => break,
