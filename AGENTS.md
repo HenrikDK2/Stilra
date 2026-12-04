@@ -25,7 +25,8 @@ Prefix `nix develop -c`.
 
 - Own git worktree + branch. Never edit main checkout or another agent's worktree. Lead merges.
 - Stay in task's paths; one owner per module. Change needed elsewhere: report, don't make. No need to ask for: flow tests + support code; one-line hooks calling your module.
-- Rebase on `main` once, at end (earlier only if main touches your files); `just check` passes on your branch alone.
+- Rebase on `main` once, at end (earlier only if main touches your files or rules); `just check` passes on your branch alone.
+- Rule change on main (`AGENTS.md`, `docs/code-style.md`, quality gates): follow it at once for all remaining work, no waiting for the final rebase.
 - Never test against or send input to live session. Headless only; stop every process you start.
 - Dependencies: workspace crates + `wayland-*` only. Never `libc`/`rustix`/others, even transitive. `just lint` enforces.
 - Unsafe: only `crates/wm/sys/`, behind safe wrappers, each block `// SAFETY:` invariants.
