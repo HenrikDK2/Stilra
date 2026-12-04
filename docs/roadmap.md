@@ -8,6 +8,7 @@ Each phase ends with flow tests and a `just bench` baseline. Latency and footpri
 | 2 | Hardware session: KMS, input devices, VRR | 1 |
 | 3 | XWayland and global key pass-through | 1 (Wayland part), 2 (daily use) |
 | 4 | HDR and color management | 2 |
+| 5 | Performance: lowest latency and footprint across the whole stack | 1-4 |
 
 Phases 2-4 are in progress in parallel with 1: pure parts (`wm/color`, `wm/display`) first, integration after Phase 1 lands.
 
@@ -85,3 +86,47 @@ Goal: HDR outputs stay in HDR permanently; SDR content looks exactly as it does 
 - GPU path: allowed through in-house FFI to system EGL/Vulkan in `wm/sys` when measurement shows software or KMS offload misses the frame budget. No Rust crates added.
 - KMS plane color pipelines: used when the driver exposes them; never required.
 - Night light and ICC interplay: after 4.6.
+
+## Phase 5: performance
+
+Starts when phases 1-4 are feature-complete. No new features; every change is measured, and kept only if it wins beyond noise without regressing another metric.
+
+### 5.1 Measurement first
+
+- Physical key-to-photon rig (photodiode or high-speed camera) alongside the software proxies; record the gap between them.
+- Tail-capable baselines: enough iterations and a quiet-run procedure so p99 noise is under 5 %.
+- Per-stage budget from the trace: kernel input -> dispatch -> state -> compose -> flip -> scanout, at idle and under load, at 5120x1440@120.
+- Profiles: `perf` (cycles, cache misses, page faults, syscalls), allocation counts on hot paths, wakeups, memory by mapping.
+- Regression gate: `just bench` compares against the stored baseline and fails on regressions beyond noise.
+
+### 5.2 Input to frame
+
+- Shortest path from evdev read to atomic commit; repaint as late as possible before vblank with a measured deadline margin.
+- Direct scanout and overlay planes wherever the layout allows; tearing and VRR paths for fullscreen.
+- Input-driven frames bypass pacing; cursor on its own plane.
+
+### 5.3 Composition
+
+- Damage-exact copies; SIMD blits and color transforms; no clears under opaque content.
+- Zero-copy client buffers (dmabuf, plane assignment); remove the `process_vm_readv` copy if a cheaper safe path measures better.
+- HDR: KMS color pipeline offload first, GPU second, software last; SDR-only fast path.
+- Threading only where it lowers tail latency on measured workloads.
+
+### 5.4 Protocol and event loop
+
+- Allocation-free dispatch for hot messages; batch flushes; one syscall per wake where possible.
+- In-house Wayland wire implementation if profiling shows wayland-rs on the critical path (`research/stack-evaluation.md` estimates the cost).
+- XWayland and global-key paths within noise of native key delivery.
+
+### 5.5 Footprint
+
+- RSS/PSS per window and per output; binary size by crate (`just size`); startup time and page faults; disk reads at start.
+- Zero idle wakeups verified with every feature enabled (VRR, HDR, XWayland running).
+
+### 5.6 Worst case
+
+- Stress: many clients, full-surface damage at refresh rate, slow and hostile clients, memory pressure, CPU saturation.
+- No unbounded queues or work proportional to misbehaving clients on the input path.
+- Scheduling: evaluate realtime priority and CPU affinity for the compositor thread.
+
+Exit: every stage budget met or the remaining cost attributed to hardware/kernel; before/after report in `docs/benchmarks/`; regression gate in `just check`.
