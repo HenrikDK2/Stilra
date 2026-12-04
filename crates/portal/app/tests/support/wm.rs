@@ -1,6 +1,10 @@
 //! Minimal wm side of `wm_share_v1`: one global on a private connection,
 //! records the portal's control requests and sends wm's control events.
-use super::flow::{Flow, WM_TOKEN};
+use super::{
+    flow::{Flow, WM_TOKEN},
+    wm_capture::CaptureState,
+    wm_requests::share_request,
+};
 
 use protocol::{
     wm_share_consent_v1::{self, WmShareConsentV1},
@@ -13,7 +17,7 @@ use wayland_server::{
     backend::{ClientData, ClientId, DisconnectReason},
 };
 
-mod protocol {
+pub(super) mod protocol {
     use wayland_server;
 
     pub mod __interfaces {
@@ -45,6 +49,8 @@ pub struct WmState {
     pub answers: Vec<u32>,
     /// Sends config `remember = never` in answer to the bind.
     pub never_remember: bool,
+    /// Picker, sources, sessions and pools of the stream producer.
+    pub capture: CaptureState,
 }
 
 pub struct FakeWm {
@@ -69,6 +75,10 @@ impl FakeWm {
 
     pub(super) fn dispatch(&mut self) {
         self.display.dispatch_clients(&mut self.state).unwrap();
+        self.display.flush_clients().unwrap();
+    }
+
+    pub(super) fn flush(&mut self) {
         self.display.flush_clients().unwrap();
     }
 
@@ -169,7 +179,7 @@ impl Dispatch<WmShareV1, ()> for WmState {
         request: wm_share_v1::Request,
         _: &(),
         _: &DisplayHandle,
-        _: &mut DataInit<'_, Self>,
+        data_init: &mut DataInit<'_, Self>,
     ) {
         match request {
             wm_share_v1::Request::Ready => state.ready = true,
@@ -185,7 +195,7 @@ impl Dispatch<WmShareV1, ()> for WmState {
                 persist_mode,
             }),
             wm_share_v1::Request::GrantRemoved { id } => state.removed.push(id),
-            other => panic!("unexpected wm_share_v1 request {other:?}"),
+            other => share_request(state, other, data_init),
         }
     }
 }

@@ -6,6 +6,10 @@ mod portal;
 pub mod screencast;
 mod values;
 pub mod wm;
+pub mod wm_capture;
+pub mod wm_frames;
+mod wm_requests;
+mod wm_session;
 
 pub use flow::{Flow, PeerId};
 pub use values::*;
