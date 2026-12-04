@@ -42,7 +42,7 @@ impl State {
             })
             .unwrap_or((self.w / 2, self.h / 2));
         let r = s.limits.centered((cx, cy), (s.image_w, s.image_h));
-        let first = on && !s.ever_floated;
+        let first = on && !s.ever_floated && s.top.is_some();
         if self.model.set_float(id, on, r) {
             s.prefer_size = first;
             s.configured = None;
@@ -100,11 +100,10 @@ impl State {
             }
             return consumed;
         }
-        let Some(s) = self
-            .surfaces
-            .iter()
-            .find(|s| Some(&s.obj) == self.host.over.as_ref() && s.top.is_some())
-        else {
+        let Some(s) = self.surfaces.iter().find(|s| {
+            Some(&s.obj) == self.host.over.as_ref()
+                && (s.top.is_some() || s.xwindow.is_some() && !s.xfloating)
+        }) else {
             return false;
         };
         let id = s.id;
@@ -144,6 +143,7 @@ impl State {
         self.model.place(d.id, r);
         let new = self.model.rect(d.id);
         if s.rect != new {
+            self.xwindows_changed |= s.xwindow.is_some();
             self.dirty.add(s.rect.unwrap());
             s.rect = new;
             self.dirty.add(new.unwrap());

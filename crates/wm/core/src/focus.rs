@@ -87,9 +87,6 @@ impl Desktop {
             s.windows.reserve(total.saturating_sub(s.windows.len()))
         }
     }
-    pub fn insert(&mut self, id: u32, rule: Option<&crate::config::App>) {
-        self.insert_with_geometry(id, rule, None);
-    }
     pub fn insert_with_geometry(
         &mut self,
         id: u32,

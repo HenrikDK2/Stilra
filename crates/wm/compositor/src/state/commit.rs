@@ -20,14 +20,6 @@ impl State {
             s.limits.min != s.pending_limits.min || s.limits.max != s.pending_limits.max;
         let became_fixed = !s.limits.fixed() && s.pending_limits.fixed();
         s.limits = s.pending_limits;
-        let auto = s.initial_float.unwrap_or(
-            s.limits.starts_floating(
-                s.parent_id.is_some(),
-                s.app_id
-                    .as_deref()
-                    .is_some_and(|id| wm_core::config::App::floats(&self.apps, id)),
-            ),
-        );
         let mut map_change = false;
         if !s.mapped && s.configured.is_none() {
             if let (Some(p), Some(x), Some((parent, r))) = (&s.popup, &s.xdg, popup_rect) {
@@ -47,7 +39,7 @@ impl State {
                 s.configured = Some((r.w, r.h, false, false));
             } else if s.top.is_some() {
                 let r = self.model.next_window().inset();
-                s.prefer_size = auto;
+                s.prefer_size = s.starts_floating(&self.apps);
                 s.next_configure = Some((r.w.max(1), r.h.max(1), true, false));
             }
         }
@@ -117,26 +109,7 @@ impl State {
                             s.mapped = true;
                             map_change = true;
                             if s.top.is_some() || (s.xwindow.is_some() && !s.xfloating) {
-                                let center = s
-                                    .parent_id
-                                    .and_then(|id| self.model.rect(id))
-                                    .unwrap_or(bounds);
-                                let geometry = auto.then(|| {
-                                    s.limits.centered(
-                                        (center.x + center.w / 2, center.y + center.h / 2),
-                                        (w, h),
-                                    )
-                                });
-                                let rule = s
-                                    .app_id
-                                    .as_deref()
-                                    .and_then(|id| wm_core::config::App::placement(&self.apps, id));
-                                self.model.insert_with_geometry(s.id, rule, geometry);
-                                if auto {
-                                    s.prefer_size = false;
-                                    s.ever_floated = true;
-                                    self.trace.push(Event::Float(s.id, true));
-                                }
+                                s.map_window(&mut self.model, &self.apps, bounds, &mut self.trace);
                             }
                             if (s.top.is_some() || (s.xwindow.is_some() && !s.xoverride))
                                 && !s.traced_map
@@ -213,6 +186,47 @@ impl State {
         }
         if map_change {
             self.arrange()
+        }
+    }
+}
+
+impl Surface {
+    fn starts_floating(&self, apps: &[wm_core::config::App]) -> bool {
+        self.initial_float.unwrap_or(
+            self.limits.starts_floating(
+                self.parent_id.is_some(),
+                self.app_id
+                    .as_deref()
+                    .is_some_and(|id| wm_core::config::App::floats(apps, id)),
+            ),
+        )
+    }
+    pub fn map_window(
+        &mut self,
+        model: &mut Desktop,
+        apps: &[wm_core::config::App],
+        bounds: Rect,
+        trace: &mut Trace,
+    ) {
+        let center = self
+            .parent_id
+            .and_then(|id| model.rect(id))
+            .unwrap_or(bounds);
+        let geometry = self.starts_floating(apps).then(|| {
+            self.limits.centered(
+                (center.x + center.w / 2, center.y + center.h / 2),
+                (self.image_w, self.image_h),
+            )
+        });
+        let rule = self
+            .app_id
+            .as_deref()
+            .and_then(|id| wm_core::config::App::placement(apps, id));
+        model.insert_with_geometry(self.id, rule, geometry);
+        if geometry.is_some() {
+            self.prefer_size = false;
+            self.ever_floated = true;
+            trace.push(Event::Float(self.id, true));
         }
     }
 }

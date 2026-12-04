@@ -76,6 +76,7 @@ impl Manager {
     fn reconcile(&mut self, s: &mut State) -> io::Result<u32> {
         let a = self.atoms.as_ref().unwrap();
         let mut mapped = false;
+        let bounds = s.bounds();
         for surf in &mut s.surfaces {
             if surf.xwindow.is_none()
                 && surf.xclient.as_ref() == Some(&self.peer)
@@ -85,6 +86,10 @@ impl Manager {
                 })
             {
                 surf.xwindow = Some(id);
+                surf.app_id = std::str::from_utf8(&w.class)
+                    .ok()
+                    .filter(|id| !id.is_empty())
+                    .map(str::to_owned);
                 surf.xowner = id & !self.conn.setup().unwrap().resource_mask;
                 surf.xoverride = w.override_redirect;
                 surf.xfloating = w.override_redirect || w.parent.is_some() || w.dialog;
@@ -92,12 +97,7 @@ impl Manager {
                 s.xevents.reserve(16);
                 s.xfocus.reserve();
                 if surf.mapped && !surf.xfloating {
-                    s.model.insert(
-                        surf.id,
-                        surf.app_id
-                            .as_deref()
-                            .and_then(|id| wm_core::config::App::placement(&s.apps, id)),
-                    );
+                    surf.map_window(&mut s.model, &s.apps, bounds, &mut s.trace);
                     mapped = true;
                 }
                 if surf.mapped && !surf.xoverride {
