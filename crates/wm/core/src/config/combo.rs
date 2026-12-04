@@ -1,9 +1,6 @@
 //! Shortcut text such as `Mod+Shift+Return` parsed into modifier bits and an evdev key code.
 
-use crate::keymap::{ALT, SHIFT, SUPER};
-
-/// Control modifier bit, matching the xkb modifier mask reported by the keyboard.
-const CTRL: u32 = 4;
+use crate::keymap::{ALT, CTRL, SHIFT, SUPER};
 
 // Evdev key codes for named keys.
 const KEY_ESC: u32 = 1;
