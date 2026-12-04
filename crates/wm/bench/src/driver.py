@@ -393,7 +393,7 @@ def resources():
             workers=WORKERS,
             animated_surfaces=1,
             artifact_bytes={
-                name: (s.bench.parent.parent / "release" / name).stat().st_size
+                name: s.bench.with_name(name).stat().st_size
                 for name in ("wm", "wm-bench")
             },
         )
