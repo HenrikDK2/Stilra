@@ -9,6 +9,7 @@ Mockup: `mockup.html?state=<s>&theme=dark|light`. Rendered with headless Chromiu
 | `preview` | `preview.png` | image viewer over the window (pointer hovering, so arrows show): metadata, Fit/100%, 4 / 28 |
 | `menu-archive` | `menu-archive.png` | right-click on a zip: Extract here (default), Extract to folder…, explainer tooltip |
 | `menu-empty` | `menu-empty.png` | right-click on empty space: Open in terminal highlighted |
+| `menu-more` | `menu-more.png` | ⋯ menu open: New window, Show hidden files, Keyboard shortcuts |
 | `extract` | `extract.png` | extract sheet: progress paused on a name conflict, side-by-side compare, apply-to-all |
 | `light` | `light.png` | `main` in the light theme |
 | `bookmark` | `bookmark.png` | dragging a folder into Bookmarks: insertion line, drop hint |
@@ -50,13 +51,13 @@ Window: one `xdg_toplevel`, app ID `files`, min 640x420, default 1240x780 (float
 
 Background: `popover` token (near opaque, legible over anything). `translucent = yes` uses `glass` plus a blur region (`ext_background_effect_v1`). Corners 14 px, hairline `border`, `highlight`, `shadow` as panel surfaces.
 
-- Header, 52 px: Back, Forward, Up (32 px buttons, 9 px radius) · path bar (breadcrumb, last segment 650 weight; click a segment to go there; click empty path bar or Ctrl+L: editable text path with completion) · Filter (search icon button; the path bar becomes the filter field, see `filter.png`) · List/Grid segmented toggle · ⋯ menu (New window, Show hidden, Sort, Keyboard shortcuts).
+- Header, 52 px: Back, Forward, Up (32 px buttons, 9 px radius) · path bar (breadcrumb, last segment 650 weight; click a segment to go there; click empty path bar or Ctrl+L: editable text path with completion) · Filter (search icon button; the path bar becomes the filter field, see `filter.png`) · List/Grid segmented toggle · ⋯ menu (New window, Show hidden files, Keyboard shortcuts; grid view adds Sort by ▸ since it has no column headers; see `menu-more.png`).
 - Sidebar, 240 px, resizable 180–360 by dragging its edge. Section labels 10.5 px caps `text-3`; rows 32 px, 18 px icon `text-2`, 13 px label. Current location: `accent-soft` fill, icon `accent-text`. Sections collapse on label click; collapsed state persists.
   - Places: XDG user dirs that exist. Trash shows item count, hidden at 0.
   - Bookmarks: user folders; `+` on the label adds the current folder. Missing target: row in `text-3` with a strike-through icon; click offers Remove.
   - Devices: rows 50 px: icon (drive, USB), name, eject button (removable only), 4 px bar (`slider-track`, fill `accent`; ≥ 90 % used: `danger`), "412 GB free of 1 TB" (free value in mono). Values sum all mounted filesystems of the drive; the tooltip and Properties list each partition. Unmounted drive: outlined empty bar, "Not mounted · 4 TB"; click mounts. Until the first statvfs reply: bar and text in `text-3` placeholder.
 - Content:
-  - List (default): columns Name, Size, Modified, Kind; header 32 px, click to sort, drag edges to resize, right-click header to hide columns. Rows 34 px, 22 px kind glyph or 22 px image thumbnail. Folder size column shows item count.
+  - List (default): columns Name, Size, Modified, Type; header 32 px, click to sort, drag edges to resize, right-click header to hide columns. Rows 34 px, 22 px type glyph or 22 px image thumbnail. Folder size column shows item count.
   - Grid: tile per size step 96 / 144 / 192 (Ctrl+plus/minus or Ctrl+wheel); at 144: tile 160x174, thumbnail 144x108 cover-cropped, rounded 8 px; name 2 lines, middle-ellipsis. Selected: `accent-soft` tile + 2 px `accent` thumbnail ring + check badge.
   - Empty folder: centered "Folder is empty" in `text-3`; empty filter: "No match for “x”".
 - Footer, 30 px: item count, selection count and size, image dimensions for a single image, archive file count for a single zip · operation pills · free space of the current filesystem (mini bar + value).
@@ -111,18 +112,19 @@ Menus show the active binding.
 
 ## Context menus
 
-`xdg_popup` with `popover` glass, 14 px radius, 272 px wide, 30 px items (16 px icon, 13 px label, mono shortcut right). Header line names the target when it is a single item. Default item in 650 weight. Hover/keyboard item: solid `accent` with `accent-ink`. Disabled: `text-3`. Positioner flips when constrained (device menu flips up). Multi-selection menus show "3 items" and only actions valid for all.
+`xdg_popup` with `popover` glass, 14 px radius, 272 px wide, 30 px items (16 px icon, 13 px label, mono shortcut right). No header and no item or drive names in entries: the selected, hovered or right-clicked row already shows the target. Nothing a visible control or column header already does (view toggle, Sort by, Show hidden files) and no rarely used extras (Copy path, Select all: keyboard only). Default item in 650 weight. Hover/keyboard item: solid `accent` with `accent-ink`. Disabled: `text-3`. Positioner flips when constrained (device menu flips up). Multi-selection menus show only actions valid for all.
 
 | Target | Items |
 | --- | --- |
-| File | **Open**, Open with ▸ · Cut, Copy, Rename, Copy path · Move to Trash · Properties |
-| Image | **Open** (viewer), Open with ▸ · Cut, Copy, Rename, Copy path · Move to Trash · Properties |
-| Folder | **Open**, Open in new window, Open in terminal, Bookmark · Cut, Copy, Paste into, Rename, Copy path · Move to Trash · Properties |
-| Empty space | New folder, Paste · **Open in terminal**, Bookmark this folder · Select all, Sort by ▸, View as grid/list, Show hidden files |
-| Zip archive | **Extract here**, Extract to folder… · Open with ▸ · Cut, Copy, Rename, Copy path · Move to Trash |
-| Bookmark | **Open**, Open in new window, Open in terminal · Rename, Remove from bookmarks · Move up, Move down |
-| Place | **Open**, Open in new window, Open in terminal · (Trash: Empty Trash, confirm) |
-| Device | **Open** (or **Mount**), Open in terminal · Unmount, Eject (removable) · Copy mount path, Properties |
+| File, image | **Open** (image: viewer), Open with ▸ · Cut, Copy, Rename · Move to Trash · Properties |
+| Folder | **Open**, Open in terminal, Bookmark · Cut, Copy, Paste into, Rename · Move to Trash · Properties |
+| Empty space | New folder, Paste · **Open in terminal**, Bookmark this folder |
+| Zip archive | **Extract here**, Extract to folder… · Open with ▸ · Cut, Copy, Rename · Move to Trash |
+| Bookmark | **Open**, Open in terminal · Rename, Remove from bookmarks |
+| Place | **Open**, Open in terminal · (Trash: Empty Trash, confirm) |
+| Device | **Open** (or **Mount**), Open in terminal · Unmount, Eject (removable) · Properties (lists mount paths) |
+
+Dropped (keyboard, drag or other control covers them): Open in new window (Ctrl+N, middle-click), Copy path (Ctrl+Shift+C), Move up/down (drag, Alt+Up/Down), Select all (Ctrl+A), view toggle and Sort by (header controls), Show hidden files (⋯ menu, Ctrl+H).
 
 Open with ▸: apps registered for the MIME type, default first, then "Other application…" (filterable list of all `.desktop` apps; choice can be made default). Until the app list has loaded (loader job), the submenu shows one disabled "Loading…" row.
 
@@ -140,7 +142,7 @@ Open with ▸: apps registered for the MIME type, default first, then "Other app
 files {
     theme           = inherit    # inherit (panel's base) | light | dark
     view            = list       # list | grid
-    sort            = name       # name | size | modified | kind; append " desc" to reverse
+    sort            = name       # name | size | modified | type; append " desc" to reverse
     folders-first   = yes
     hidden          = no
     grid-size       = 144        # 96 | 144 | 192
@@ -165,9 +167,38 @@ files {
 ```
 
 - Same file, path rules and syntax as the wm config (`## Config`: quoting, comments, nested blocks), read through `shared-config`. The app reads `files`, `theme`, `panel.theme` and the top-level `terminal`. Unknown keys or bad values: warning on stderr, default kept (as `panel`). Config change: re-read and redraw, no restart.
-- Colors come only from the panel `theme { }` block, same tokens and base. Mapping: window `popover` (or `glass` when translucent), menus `popover`, text `text-1..3`, selection `accent-soft`, focus `focus`, hover `hover`, separators `separator`, edges `border`/`highlight`/`shadow`, active buttons `accent-soft` + `accent-text`, default button `accent` + `accent-ink`, device bar `slider-track`/`accent`/`danger`, success toasts `success`, scrim `shadow`. Viewer backdrop is fixed `#08090cf0`. No new tokens.
+- Colors: shared theme tokens only, see Colors below. No `files`-only color keys.
 - wm accepts the `files` block and skips its body, nested blocks included (no diagnostics); it does not start the app. Dock: `panel { dock = foot firefox files }`.
 - State (not config): `$XDG_STATE_HOME/wm/files` holds window size, sidebar width, collapsed sections, per-folder view/sort overrides (512 folders, LRU). Bookmarks live in the GTK file (default) or `$XDG_STATE_HOME/wm/files-bookmarks`.
+
+## Colors
+
+Every color is a token of the shared `theme { }` block (`docs/phase1.md` Panel; `theme = dark|light` base, set tokens override). Panel and Files read the same block; no Files color block, no hardcoded colors. `mockup.html` defines one `:root` block per theme with the token names and uses only those variables (mock desktop wallpaper `--wall-*`/`--blob-*` excepted: not app UI).
+
+| Element | Token |
+| --- | --- |
+| Window background | `popover` (`glass` + blur when `translucent = yes`) |
+| Window edge | `border` hairline, `highlight` inner top line, `shadow` drop shadow |
+| Text: names, secondary (size, date, type), hints/placeholder | `text-1`, `text-2`, `text-3` |
+| Icons, type glyphs | `text-2`; folder glyph and sidebar current icon `accent-text`; glyph tile `card` |
+| Sidebar current location | `accent-soft` fill |
+| List rows: hover | `hover` |
+| List rows: selected | `accent-soft`; keyboard focus ring `focus` |
+| Column header text, sort arrow | `text-3`, `text-2` |
+| Separators (header, sidebar edge, menu rules) | `separator` |
+| Segmented view toggle, filter field, rename field | `toggle-off` track; active segment `accent-soft` + `accent-text`; rename ring `focus` |
+| Grid tile selected | `accent-soft` tile, `accent` thumbnail ring, check badge `accent` + `accent-ink` |
+| Thumbnail border; placeholder while decoding | `border`; `card` |
+| Usage bar track / fill / nearly full (≥ 90 %) | `slider-track` / `accent` / `danger`; free value in the warning state `danger` |
+| Footer progress pill | pill `accent-soft` + `accent-text`; track `slider-track`, fill `accent`; paused (conflict) hatch `accent` / `accent-soft` |
+| Context menu | `popover`, `border`, `highlight`, `shadow`; item text `text-1`, disabled `text-3`; hover/keyboard item `accent` + `accent-ink` |
+| Tooltips, hints | `popover`, `border`; text `text-2`, emphasis `text-1`; toasts: success `success`, error `danger` |
+| Dialogs, sheets | `popover`; scrim `shadow`; cards `card` + `border`; checkbox `accent` + `accent-ink`; default button `accent` + `accent-ink`; other buttons `card` + `border`; NEWER tag `accent-soft` + `accent-text` |
+| Image viewer | backdrop `backdrop`, text and chips `on-backdrop` (full strength, 75 %, 55 %, 8 % fills) |
+| Drag insertion line, drop target | `accent` |
+
+Proposed additions to the shared theme (panel and Files both get them; not yet in `docs/phase1.md`):
+- `backdrop` (`#08090cf0`) and `on-backdrop` (`#eceef2`): the viewer stays near-black in both themes; no existing token is opaque enough or theme-independent.
 
 ## Architecture
 
@@ -223,11 +254,11 @@ Threads:
 - Scope (`thumbnails`): `local` = filesystems that are neither removable (`/sys/class/block/<disk>/removable`) nor network (nfs, cifs, smb3, sshfs, `fuse.*`); `all` adds those; `none` disables. Never inside `$XDG_CACHE_HOME` or Trash.
 - Requested only for rows/tiles in view plus one screen ahead in scroll direction; cancelled when scrolled out (job generation counter).
 - Target sizes (4:3, cover-cropped): list 22x22 → 24x24 tile; grid 96 → 96x72, 144 → 144x108, 192 → 192x144; all doubled at output scale 2. Largest tile 384x288 = 432 KiB.
-- Per image: cache hit → one `read` of the raw premultiplied tile (≤ 61 KiB at 144/scale 1, ≤ 432 KiB at 192/scale 2) → blit. Miss: JPEG EXIF thumbnail when it is at least the target (160x120 typical: list and grid 96/144 at scale 1 only), else decode, EXIF orientation, box-filter scale, premultiply, write cache. Images over `thumbnail-pixels` or `thumbnail-max` keep the kind glyph.
+- Per image: cache hit → one `read` of the raw premultiplied tile (≤ 61 KiB at 144/scale 1, ≤ 432 KiB at 192/scale 2) → blit. Miss: JPEG EXIF thumbnail when it is at least the target (160x120 typical: list and grid 96/144 at scale 1 only), else decode, EXIF orientation, box-filter scale, premultiply, write cache. Images over `thumbnail-pixels` or `thumbnail-max` keep the type glyph.
 - `shared-image` additions (S6, required by S9): JPEG DCT-domain downscale (1/2, 1/4, 1/8), EXIF thumbnail, `Model` and `DateTimeOriginal`, worker-count parameter.
 - Disk cache: `$XDG_CACHE_HOME/wm/files/thumbs/<aa>/<hash>` (dir 0700), hash = 64-bit FNV-1a of (st_dev, st_ino, mtime_ns, size, tile size). Header: magic, w, h. Index file (key, bytes, last-use tick) loaded lazily on the loader, ticks updated in memory on hits, written back when idle or at exit, rebuilt by one directory scan if missing or corrupt. When the running total passes `thumbnail-cache`, evict LRU in a batch down to 90 %; no scan per write.
 - Memory cache: LRU of decoded tiles sized from the working set: 2 × (visible + prefetch tiles) × tile bytes for the current grid step and scale, recomputed on resize, grid-size or scale change, capped at 64 MiB.
-- Formats: PNG, JPEG, PPM (what `shared-image` decodes). Others show the kind glyph; WebP/GIF/AVIF/SVG are an open point.
+- Formats: PNG, JPEG, PPM (what `shared-image` decodes). Others show the type glyph; WebP/GIF/AVIF/SVG are an open point.
 - Viewer: JPEG decodes at fit size for the window's output scale via DCT downscale; PNG decodes full then scales. Prefetch: next image only. 100 % zoom decodes full size on demand and frees it on leave.
 
 ## Performance design
