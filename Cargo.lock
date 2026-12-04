@@ -109,6 +109,13 @@ name = "shared-dbus"
 version = "0.1.0"
 
 [[package]]
+name = "shared-font"
+version = "0.1.0"
+dependencies = [
+ "shared-raster",
+]
+
+[[package]]
 name = "shared-image"
 version = "0.1.0"
 
