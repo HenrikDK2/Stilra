@@ -140,6 +140,7 @@ impl State {
         self.window = config.window;
         self.policy
             .configure(config.screenshare.direct, &config.apps);
+        self.configure_share(config.screenshare.settings);
         self.apps = config.apps;
         self.capture.exclude.set_rules(config.screenshare.exclude);
 

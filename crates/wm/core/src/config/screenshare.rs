@@ -22,8 +22,62 @@ const NOTIFICATIONS_LAYER: &str = "notifications";
 pub struct Screenshare {
     /// `direct`; `None` when the config does not set it.
     pub direct: Option<Direct>,
+    pub settings: ShareSettings,
     /// Rules in configuration order, presets expanded.
     pub exclude: Vec<ExcludeRule>,
+}
+
+/// Stream settings the portal and the stream code read; defaults are the documented ones.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ShareSettings {
+    /// `max-fps`; 0 is `auto`.
+    pub max_fps: u32,
+    pub stream_size: StreamSize,
+    pub resize: ResizeMode,
+    pub remember: Remember,
+    /// `keepalive`; 0 is `off`.
+    pub keepalive_ms: u32,
+    pub hide_notifications: bool,
+    pub border: bool,
+}
+
+impl Default for ShareSettings {
+    fn default() -> Self {
+        Self {
+            max_fps: 0,
+            stream_size: StreamSize::Auto,
+            resize: ResizeMode::Fit,
+            remember: Remember::Ask,
+            keepalive_ms: 0,
+            hide_notifications: true,
+            border: true,
+        }
+    }
+}
+
+/// Default size of output, region and ultrawide streams.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StreamSize {
+    /// Half above 3840 buffer px source width, else native.
+    Auto,
+    Native,
+    Half,
+    /// Fit inside 1920x1080.
+    Fhd,
+}
+
+/// Default window stream size mode.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ResizeMode {
+    Fit,
+    Resize,
+}
+
+/// Whether the picker offers the Remember control.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Remember {
+    Ask,
+    Never,
 }
 
 /// What direct capture clients may do: `screenshare.direct` and the `share-direct` app key.

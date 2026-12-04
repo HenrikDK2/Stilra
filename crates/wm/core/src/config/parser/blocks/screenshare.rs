@@ -1,13 +1,79 @@
-//! Exclude blocks nested in `screenshare`: one match rule or a preset, and the hiding mode.
+//! The `screenshare` block's settings, and its nested exclude blocks: one match rule or a
+//! preset, and the hiding mode.
 
-use super::super::super::screenshare::{ExcludeMatch, ExcludeMode, ExcludeRule, PRESETS, preset};
+use super::super::super::screenshare::{
+    ExcludeMatch, ExcludeMode, ExcludeRule, PRESETS, Remember, ResizeMode, ShareSettings,
+    StreamSize, preset,
+};
 
 use super::*;
+
+/// Units accepted for `keepalive`.
+const KEEPALIVE_UNITS: [(&str, u64); 3] = [
+    ("ms", NANOS_PER_MILLISECOND),
+    ("s", NANOS_PER_SECOND),
+    ("m", NANOS_PER_MINUTE),
+];
+
+/// Frame rates `max-fps` accepts besides `auto`.
+const MAX_FPS: std::ops::RangeInclusive<u32> = 15..=240;
 
 /// Keys that choose what an exclude rule matches.
 const MATCH_KEYS: [&str; 3] = ["app-id", "title", "layer"];
 
 impl Block<'_> {
+    /// Validates one `screenshare` setting and stores it in `config.screenshare`.
+    pub(super) fn screenshare_entry(
+        &self,
+        key: Word<'_>,
+        value: Word<'_>,
+        config: &mut Config,
+        errors: &mut Vec<Diagnostic>,
+    ) {
+        let settings = &mut config.screenshare.settings;
+
+        match key.text {
+            "direct" => config.screenshare.direct = super::app::direct(value, errors),
+            "max-fps" => settings.max_fps = max_fps(value, settings, errors),
+            "resize" => {
+                settings.resize = choice(
+                    value,
+                    &[("fit", ResizeMode::Fit), ("resize", ResizeMode::Resize)],
+                    settings.resize,
+                    errors,
+                );
+            }
+            "stream-size" => {
+                settings.stream_size = choice(
+                    value,
+                    &[
+                        ("auto", StreamSize::Auto),
+                        ("native", StreamSize::Native),
+                        ("half", StreamSize::Half),
+                        ("1080p", StreamSize::Fhd),
+                    ],
+                    settings.stream_size,
+                    errors,
+                );
+            }
+            "border" => settings.border = yes_no(value, settings.border, errors),
+            "hide-notifications" => {
+                settings.hide_notifications = yes_no(value, settings.hide_notifications, errors);
+            }
+            "remember" => {
+                settings.remember = choice(
+                    value,
+                    &[("ask", Remember::Ask), ("never", Remember::Never)],
+                    settings.remember,
+                    errors,
+                );
+            }
+            "keepalive" => settings.keepalive_ms = keepalive(value, settings, errors),
+            // Unknown settings are ignored: a newer config keeps working.
+            _ => {}
+        }
+    }
+
     /// Validates a closed exclude block and appends its rules to `config.screenshare`.
     pub(super) fn finish_exclude(self, config: &mut Config, errors: &mut Vec<Diagnostic>) {
         let mode = self.exclude_mode(errors);
@@ -108,4 +174,59 @@ fn unquote(text: &str) -> String {
     }
 
     result
+}
+
+/// Reads one of `options`; anything else is reported and `current` kept.
+fn choice<T: Copy>(
+    value: Word<'_>,
+    options: &[(&str, T)],
+    current: T,
+    errors: &mut Vec<Diagnostic>,
+) -> T {
+    match options.iter().find(|(name, _)| *name == value.text) {
+        Some(&(_, chosen)) => chosen,
+        None => {
+            let names: Vec<&str> = options.iter().map(|(name, _)| *name).collect();
+            errors.push(value.unknown("a choice here", &names));
+            current
+        }
+    }
+}
+
+/// Reads `yes` or `no`; anything else is reported and `current` kept.
+fn yes_no(value: Word<'_>, current: bool, errors: &mut Vec<Diagnostic>) -> bool {
+    choice(value, &[("yes", true), ("no", false)], current, errors)
+}
+
+/// Reads `auto` (0) or a frame rate from 15 to 240.
+fn max_fps(value: Word<'_>, settings: &ShareSettings, errors: &mut Vec<Diagnostic>) -> u32 {
+    if value.text == "auto" {
+        return 0;
+    }
+
+    match value.text.parse::<u32>() {
+        Ok(fps) if MAX_FPS.contains(&fps) => fps,
+        _ => {
+            errors.push(value.error("Enter auto or a frame rate.", "auto or 15 to 240"));
+            settings.max_fps
+        }
+    }
+}
+
+/// Reads `off` (0) or a duration in milliseconds; durations beyond `u32` milliseconds saturate.
+fn keepalive(value: Word<'_>, settings: &ShareSettings, errors: &mut Vec<Diagnostic>) -> u32 {
+    if value.text == "off" {
+        return 0;
+    }
+
+    match duration_nanos(value.text, &KEEPALIVE_UNITS) {
+        Some(nanos) => u32::try_from(nanos / NANOS_PER_MILLISECOND).unwrap_or(u32::MAX),
+        None => {
+            errors.push(value.error(
+                "Enter off or a duration with its unit.",
+                "off, 500ms, 5s or 2m",
+            ));
+            settings.keepalive_ms
+        }
+    }
 }

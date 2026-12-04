@@ -42,7 +42,7 @@ from config_flow import (
     overrides,
     panel_config,
 )
-from screenshare_config_flow import screenshare_config
+from screenshare_config_flow import screenshare_config, screenshare_settings
 from protocol_flow import (
     clipboard,
     color_management,
@@ -250,6 +250,7 @@ if __name__ == "__main__":
             "layer-zones": panel_flow.zones,
             "panel-config": panel_config,
             "screenshare-config": screenshare_config,
+            "screenshare-settings": screenshare_settings,
             "files-config": files_flow.files_config,
             "spawn": files_flow.spawn,
             "wallpaper": lambda: wallpaper_flow.wallpaper(session, BIN / "wallpaper", line),

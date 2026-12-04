@@ -71,6 +71,8 @@ impl State {
             surfaces: &self.surfaces,
         };
 
+        let keepalive_ms = self.share.settings.keepalive_ms;
+
         for stream in &mut self.capture.streams {
             if stream.source.content().pinned() {
                 let resolved = stream.source.resolve(&desktop);
@@ -80,7 +82,7 @@ impl State {
             // The old pool keeps working, cropped, until the portal replaces it.
             if stream.outgrown() && !stream.renegotiated {
                 stream.renegotiated = true;
-                negotiate(stream);
+                negotiate(stream, keepalive_ms);
             }
         }
     }

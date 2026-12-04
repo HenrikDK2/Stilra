@@ -113,6 +113,7 @@ screenshare {
     }
 }
 ```
+- Unknown `screenshare` settings are ignored. Reload sends the settings to the portal (`config` event) and new streams and negotiations use them. wm applies `stream-size` and `keepalive` itself; the portal applies `max-fps`, `resize` and `remember`; `border` and `hide-notifications` are sent only until the ring and toast hold land.
 - `direct`: policy for ext-image-copy-capture and wlr-screencopy clients. Default `ask`.
 - `max-fps`: upper frame rate for every stream. `auto`: no user cap.
 - `resize`: default window stream size mode. `fit`: fixed stream size, content scaled down and letterboxed. `resize`: stream follows the window up to its pool maximum.
