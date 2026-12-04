@@ -105,14 +105,18 @@ pub(super) fn run(
         .open(&path)?;
     std::fs::remove_file(path)?;
     let mut row = Vec::with_capacity(w as usize * 4);
+    let uniform = matches!(mode, "color-patch-uniform" | "color-patch-uniform-argb");
     for x in 0..w {
-        let code = if x < w / 2 { 594u32 } else { 769 };
+        let code = if x < w / 2 || uniform { 594u32 } else { 769 };
         let word = if mode == "color-patch-copy" && x >= w / 2 {
             (x as u32 & 1023) << 20 | code << 10 | 57
         } else {
             code << 20 | code << 10 | code
         };
-        let word = if mode == "color-patch-alpha" {
+        let word = if mode == "color-patch-dense" {
+            let c = 100 + (x as u32 & 127);
+            (1 << 30) | (c << 20) | (c << 10) | c
+        } else if mode == "color-patch-alpha" {
             if (40..80).contains(&x) {
                 0
             } else if (80..120).contains(&x) {
@@ -121,16 +125,24 @@ pub(super) fn run(
             } else {
                 word | 3 << 30
             }
+        } else if uniform {
+            word | 3 << 30
         } else {
             word
         };
         row.extend_from_slice(&word.to_le_bytes());
     }
-    for _ in 0..h {
+    for y in 0..h {
+        if uniform && y == h / 2 {
+            row.as_chunks_mut::<4>().0.fill((3u32 << 30).to_le_bytes());
+        }
         file.write_all(&row)?;
     }
     let pool = shm.create_pool(file.as_fd(), w * h * 4, q, ());
-    let format = if mode == "color-patch-alpha" {
+    let format = if matches!(
+        mode,
+        "color-patch-alpha" | "color-patch-dense" | "color-patch-uniform-argb"
+    ) {
         wl_shm::Format::Argb2101010
     } else {
         wl_shm::Format::Xrgb2101010

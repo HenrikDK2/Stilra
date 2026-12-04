@@ -141,14 +141,13 @@ fn mirror(
         if let Some(color) = image.raw_rows.get(y).copied().flatten() {
             let mut out = [0];
             rows.argb8888(&[u32::from_le_bytes(color)], &mut out, alpha);
-            solid_rows[y] = Some(out[0].to_le_bytes());
+            let color = out[0].to_le_bytes();
+            pixels.as_chunks_mut::<4>().0[y * stride..(y + 1) * stride].fill(color);
+            solid_rows[y] = Some(color);
             continue;
         }
-        if let Some(old) = solid_rows.get_mut(y).and_then(Option::take) {
-            pixels[y * stride * 4..(y + 1) * stride * 4]
-                .as_chunks_mut::<4>()
-                .0
-                .fill(old);
+        if let Some(solid) = solid_rows.get_mut(y) {
+            *solid = None;
         }
         let bytes = at * 4..(at + r.w as usize) * 4;
         rows.argb8888(

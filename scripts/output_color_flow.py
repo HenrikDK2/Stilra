@@ -74,6 +74,27 @@ def output_color():
             assert counts[-2:] == [6, 320*240], counts
 
 
+def hdr_blur():
+    config = "app tool {\n floating = yes\n opacity = 0%\n blur = 12\n}\n"
+    for mode in ("uniform", "uniform-argb"):
+        with session("--hdr", "off", config=config) as s:
+            lower = s.process([HELPER, f"color-patch-{mode}"], stdin=sp.PIPE, stderr=sp.PIPE)
+            line(lower.stderr, b"patch shown")
+            at = lambda y: (320 * y + 160) * 3
+            source = s.pixels()
+            white = source[at(100):at(100)+3]
+            assert min(white) > 100 and source[at(140):at(140)+3] == bytes(3)
+            s.client(80, "float", "tool")
+            blurred = s.pixels((160, 100, white), (160, 140, 0))
+            edge = blurred[at(120):at(120)+3]
+            assert all(0 < c < limit for c, limit in zip(edge, white)), edge
+            if mode == "uniform":
+                expected = blurred
+            else:
+                assert blurred == expected
+            assert any(row[0] == "blur-tiles" for row in s.finish())
+
+
 def hdr_surfaces():
     for hdr, mode in (("on", "copy"), ("on", "direct"), ("off", "alpha"), ("on", "alpha")):
         peak = 600 if mode == "direct" else 1000
