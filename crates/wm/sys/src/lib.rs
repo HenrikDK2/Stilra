@@ -9,6 +9,7 @@
     target_pointer_width = "64"
 )))]
 compile_error!("wm-sys implements the Linux x86_64 LP64 ABI");
+pub mod ancillary;
 pub mod color;
 pub mod color_hdr;
 pub mod device;
@@ -16,12 +17,15 @@ pub mod dmabuf;
 pub mod drm;
 pub mod evdev;
 pub mod event;
+pub mod eventfd;
 pub mod inherit;
 pub mod inotify;
 pub mod memory;
 pub mod opacity;
+pub mod peercred;
 pub mod pool;
 #[path = "../shaders/mod.rs"]
 pub mod shaders;
+pub mod shared_mapping;
 pub mod time;
 pub mod vk;
