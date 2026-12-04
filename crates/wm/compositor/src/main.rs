@@ -63,13 +63,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if check {
         return Ok(());
     }
-    let (config, errors) = match loaded {
-        Ok(c) => (c, Vec::new()),
-        Err(e) => (
-            Config::parse("", modifier).expect("built-in configuration"),
-            e,
-        ),
-    };
+    let (config, errors) = config::startup(loaded, modifier);
     if kms_options.dry {
         if backend != "kms" {
             return Err("--dry-run requires --backend kms".into());

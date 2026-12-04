@@ -9,6 +9,15 @@ pub fn watch(path: Option<&Path>, enabled: bool) -> io::Result<Option<wm_sys::in
         .transpose()
 }
 
+pub fn startup(loaded: Result<Config, Vec<String>>, modifier: u32) -> (Config, Vec<String>) {
+    match loaded {
+        Ok(config) => (config, Vec::new()),
+        Err(errors) => (
+            Config::parse("", modifier).expect("built-in configuration"),
+            errors,
+        ),
+    }
+}
 pub fn read_config(
     path: Option<&Path>,
     modifier: u32,
