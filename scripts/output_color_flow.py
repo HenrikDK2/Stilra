@@ -99,4 +99,5 @@ def pixel_panic():
         bg.stdin.write(b"9 7 297 221 143\n")
         bg.stdin.flush()
         assert s.wm.wait() == 101
-        assert b"test pixel worker panic" in s.wm.stderr.read()
+        err = s.wm.stderr.read()
+        assert b"wm-pixel-" in err and b"test pixel worker panic" in err

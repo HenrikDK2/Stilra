@@ -10,12 +10,12 @@ use std::{
     thread::{Builder, JoinHandle},
 };
 
-type Kernel<'a> = dyn Fn(Range<usize>) + Sync + 'a;
+type Job<'a> = dyn Fn(usize) + Sync + 'a;
 type Panic = Box<dyn Any + Send>;
 
 enum Message {
     Idle,
-    Run(&'static Kernel<'static>, Range<usize>),
+    Run(&'static Job<'static>, usize),
     Done(Result<(), Panic>),
     Stop,
 }
@@ -38,10 +38,10 @@ impl Slot {
     }
 
     fn work(&self) {
-        while let Message::Run(f, range) =
+        while let Message::Run(f, index) =
             self.take(|s| matches!(s, Message::Run(..) | Message::Stop))
         {
-            self.send(Message::Done(catch_unwind(AssertUnwindSafe(|| f(range)))));
+            self.send(Message::Done(catch_unwind(AssertUnwindSafe(|| f(index)))));
         }
     }
 }
@@ -81,7 +81,12 @@ impl Pool {
         Ok(pool)
     }
 
-    pub fn run_rows(&self, rows: usize, min_rows_per_job: usize, f: &Kernel<'_>) {
+    pub fn run_rows(
+        &self,
+        rows: usize,
+        min_rows_per_job: usize,
+        f: &(dyn Fn(Range<usize>) + Sync),
+    ) {
         if rows == 0 {
             return;
         }
@@ -90,15 +95,30 @@ impl Pool {
             f(0..rows);
             return;
         }
-        let boundary = |i: usize| i * (rows / jobs) + i.min(rows % jobs);
+        let bands = (rows / min_rows_per_job.max(1)).min(jobs.saturating_mul(8));
+        // Let fast workers claim extra bands when other cores are busy.
+        let next = std::sync::atomic::AtomicUsize::new(jobs);
+        let boundary = |i: usize| i * (rows / bands) + i.min(rows % bands);
+        let distribute = |mut i: usize| {
+            loop {
+                f(boundary(i)..boundary(i + 1));
+                if bands == jobs {
+                    break;
+                }
+                i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                if i >= bands {
+                    break;
+                }
+            }
+        };
         let workers = &self.workers[..jobs - 1];
         // SAFETY: every dispatched invocation finishes before we return or resume
         // unwinding. Only this caller can dispatch. Range arithmetic fits in rows.
-        let scoped = unsafe { std::mem::transmute::<&Kernel<'_>, &'static Kernel<'static>>(f) };
+        let scoped = unsafe { std::mem::transmute::<&Job<'_>, &'static Job<'static>>(&distribute) };
         for (i, (slot, _)) in workers.iter().enumerate() {
-            slot.send(Message::Run(scoped, boundary(i + 1)..boundary(i + 2)));
+            slot.send(Message::Run(scoped, i + 1));
         }
-        let mut result = catch_unwind(AssertUnwindSafe(|| f(0..boundary(1))));
+        let mut result = catch_unwind(AssertUnwindSafe(|| distribute(0)));
         let mut secondary = Vec::new();
         for (slot, _) in workers {
             if let Message::Done(Err(payload)) = slot.take(|s| matches!(s, Message::Done(_))) {
