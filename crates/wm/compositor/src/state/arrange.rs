@@ -7,14 +7,8 @@ impl State {
         self.xwindows_changed = true;
         let current = self.model.current();
         let full = current.filter(|&id| self.model.fullscreen(id));
-        let overlay = self
-            .surfaces
-            .iter()
-            .rev()
-            .find(|s| s.layer.is_some() && s.mapped && s.interactive)
-            .map(|s| s.id);
-        let focus = overlay.or(current);
         let bounds = self.bounds();
+        let focus = self.arrange_layers(bounds).or(current);
         for s in &mut self.surfaces {
             if s.sub.is_some() || s.popup.is_some() || s.xfloating {
                 continue;
@@ -22,7 +16,7 @@ impl State {
             let rect = if !s.mapped {
                 None
             } else if s.layer.is_some() {
-                Some(layer_rect(bounds, s))
+                Some(s.layer_layout.rect(s.layer_bounds))
             } else if let Some(id) = full {
                 (s.id == id).then_some(bounds)
             } else {

@@ -15,6 +15,7 @@ impl State {
             if self.focused != self.host.over && self.dismiss_popup() {
                 return;
             }
+            self.focus_clicked_layer();
         }
         for p in self.pointer_targets() {
             p.button(self.serial, time, button, value);

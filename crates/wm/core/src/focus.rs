@@ -37,8 +37,7 @@ pub struct Desktop {
     spaces: [Workspace; 10],
     active: usize,
     layouts: Vec<Layout>,
-    w: i32,
-    h: i32,
+    area: Rect,
 }
 impl Desktop {
     pub fn new(layouts: Vec<Layout>, w: i32, h: i32) -> Self {
@@ -47,8 +46,7 @@ impl Desktop {
             spaces: Default::default(),
             active: 0,
             layouts,
-            w,
-            h,
+            area: Rect::new(0, 0, w, h),
         }
     }
 
@@ -100,18 +98,47 @@ impl Desktop {
             self.retile(i)
         }
     }
+    pub fn usable_area(&self) -> Rect {
+        self.area
+    }
+
+    pub fn set_usable_area(&mut self, area: Rect) {
+        if area == self.area {
+            return;
+        }
+        let old = self.area;
+        self.area = area;
+        for i in 0..self.spaces.len() {
+            for window in &mut self.spaces[i].windows {
+                if window.floating {
+                    window.rect = relocate(window.rect, old, area);
+                }
+                if let Some(saved) = &mut window.saved {
+                    *saved = relocate(*saved, old, area);
+                }
+            }
+            self.retile(i);
+        }
+    }
+
     fn retile(&mut self, workspace: usize) {
         let s = &mut self.spaces[workspace];
-        self.layouts[s.layout].arrange(self.w, self.h, s.tiled(), |i, r| s.windows[i].rect = r);
+        self.layouts[s.layout].arrange(self.area.w, self.area.h, s.tiled(), |i, mut r| {
+            r.x += self.area.x;
+            r.y += self.area.y;
+            s.windows[i].rect = r;
+        });
     }
     pub fn next_window(&self) -> Rect {
         let s = &self.spaces[self.active];
         let mut rect = Rect::default();
-        self.layouts[s.layout].arrange(self.w, self.h, s.tiled() + 1, |i, r| {
+        self.layouts[s.layout].arrange(self.area.w, self.area.h, s.tiled() + 1, |i, r| {
             if i == 0 {
                 rect = r
             }
         });
+        rect.x += self.area.x;
+        rect.y += self.area.y;
         rect
     }
     pub fn cycle_layout(&mut self, forward: bool) {
@@ -155,9 +182,7 @@ impl Desktop {
                 floating: geometry.is_some(),
                 slot: 0,
                 saved: None,
-                rect: geometry
-                    .map(|r| bounded(r, self.w, self.h))
-                    .unwrap_or_default(),
+                rect: geometry.map(|r| bounded(r, self.area)).unwrap_or_default(),
             },
         );
         s.index = index;
@@ -265,7 +290,7 @@ impl Desktop {
         else {
             return;
         };
-        w.rect = bounded(r, self.w, self.h);
+        w.rect = bounded(r, self.area);
     }
     pub fn switch(&mut self, i: usize) {
         if i < 10 {
@@ -290,4 +315,17 @@ impl Desktop {
             self.retile(self.active)
         }
     }
+}
+
+// Keep fully visible floating windows inside the new work area where they fit.
+// Preserve deliberate off-screen placement relative to the old usable origin.
+fn relocate(rect: Rect, old: Rect, area: Rect) -> Rect {
+    let mut moved = rect;
+    moved.x += area.x - old.x;
+    moved.y += area.y - old.y;
+    if rect.clip(old) == rect {
+        moved.x = moved.x.min(area.x + (area.w - rect.w).max(0));
+        moved.y = moved.y.min(area.y + (area.h - rect.h).max(0));
+    }
+    bounded(moved, area)
 }

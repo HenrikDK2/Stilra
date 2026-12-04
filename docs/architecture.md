@@ -64,7 +64,7 @@ One concern per file, named after what it handles.
 args.rs        option parsing
 main.rs        startup and event dispatch
 config.rs      startup validation and applying saved configuration
-state.rs       shared state; state/ owns lifecycle, arrangement, window placement and surface commits
+state.rs       shared state; state/ owns lifecycle, arrangement, window placement and surface commits; state/layers.rs positions layer surfaces and reserves usable space
 backend/       backend entry points; kms/ owns buffers, pitch-aware PQ scanout targets, dispatch, drawing and output planning (including device-free HDR snapshots)
 handlers/      protocol entry points; color_management/ owns parametric descriptions and surface color state; color_representation.rs owns surface buffer metadata; presentation.rs owns commit feedback; linux_dmabuf* owns feedback, params, fences and software imports
 handlers/panel.rs, handlers/workspace.rs  workspace previews, controls and notifications
@@ -77,7 +77,7 @@ render/        frame-backed surface images, damage storage and visible backgroun
 effects/       surface effects, stack sampling, shared backdrop tiles, opaque image sampling and Gaussian filtering
 effects/cache/ cold wallpaper tile batches
 autostart.rs   schedule configured starts at readiness and reload
-spawn.rs       launch and reap children
+spawn.rs       launch and reap children; spawn/companion.rs supervises wallpaper and panel
 xwayland.rs    X display reservation and server lifetime
 xwayland/      window-manager connection, surface arrangement, key routing and text selection
 handlers/xwayland_shell.rs  privileged Xwayland surface role
@@ -96,7 +96,7 @@ us.xkb         embedded US keymap
 
 ```
 config.rs      binding overrides and pass rules
-config/        window, output, app and wallpaper settings, command quoting, block parser, diagnostics and printable defaults
+config/        window, output, app, panel, theme and wallpaper settings, command quoting, block parser, diagnostics and printable defaults
 action.rs      everything a binding can trigger
 keymap.rs      default bindings: (modifiers, key) -> action
 layout.rs      layout definitions and window rectangles

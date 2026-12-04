@@ -29,6 +29,7 @@ struct Client {
         xdg_surface::XdgSurface,
     )>,
     title: Option<(xdg_toplevel::XdgToplevel, wl_seat::WlSeat)>,
+    layer: Option<layer::ZwlrLayerSurfaceV1>,
     fullscreen: Option<xdg_toplevel::XdgToplevel>,
     surface: wl_surface::WlSurface,
     buffer: wl_buffer::WlBuffer,
@@ -139,6 +140,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut s = Client {
         dialog: None,
         title,
+        layer: None,
         fullscreen: role
             .as_ref()
             .filter(|_| {

@@ -35,13 +35,14 @@ impl State {
         let Some(s) = self.surfaces.iter_mut().find(|s| s.id == id) else {
             return;
         };
+        let area = self.model.usable_area();
         let (cx, cy) = center
             .or_else(|| {
                 s.parent_id
                     .and_then(|id| self.model.rect(id))
                     .map(|r| (r.x + r.w / 2, r.y + r.h / 2))
             })
-            .unwrap_or((self.w / 2, self.h / 2));
+            .unwrap_or((area.x + area.w / 2, area.y + area.h / 2));
         let r = s.limits.centered((cx, cy), (s.image_w, s.image_h));
         let first = on && !s.ever_floated && s.top.is_some();
         if self.model.set_float(id, on, r) {

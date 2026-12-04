@@ -82,7 +82,6 @@ impl Manager {
     fn reconcile(&mut self, s: &mut State) -> io::Result<u32> {
         let a = self.atoms.as_ref().unwrap();
         let mut mapped = false;
-        let bounds = s.bounds();
         for surf in &mut s.surfaces {
             if surf.xwindow.is_none()
                 && surf.xclient.as_ref() == Some(&self.peer)
@@ -104,7 +103,7 @@ impl Manager {
                 s.xevents.reserve(16);
                 s.xfocus.reserve();
                 if surf.mapped && !surf.xfloating {
-                    surf.map_window(&mut s.model, &s.apps, bounds, &mut s.trace);
+                    surf.map_window(&mut s.model, &s.apps, &mut s.trace);
                     mapped = true;
                 }
                 if surf.mapped && !surf.xoverride {

@@ -38,7 +38,16 @@ impl State {
             s.limits.min != s.pending_limits.min || s.limits.max != s.pending_limits.max;
         let became_fixed = !s.limits.fixed() && s.pending_limits.fixed();
         s.limits = s.pending_limits;
-        let mut map_change = false;
+        let mut map_change = s.layer.is_some() && s.layer_layout != s.pending_layer;
+        if map_change {
+            if s.stack != s.pending_layer.stack
+                && let Some(rect) = s.rect
+            {
+                self.dirty.add(rect);
+            }
+            s.layer_layout = s.pending_layer;
+            s.stack = s.layer_layout.stack;
+        }
         let old_format = (s.alpha, s.image_w, s.image_h);
         if !s.mapped && s.configured.is_none() {
             if let (Some(p), Some(x), Some((parent, r))) = (&s.popup, &s.xdg, popup_rect) {
@@ -52,7 +61,11 @@ impl State {
                 x.configure(self.serial);
                 s.configured = Some((r.w, r.h, false, false));
             } else if let Some(role) = &s.layer {
-                let r = layer_rect(bounds, s);
+                let r = s.layer_layout.rect(if s.layer_layout.zone < 0 {
+                    bounds
+                } else {
+                    self.model.usable_area()
+                });
                 self.serial = self.serial.wrapping_add(1);
                 role.configure(self.serial, r.w as u32, r.h as u32);
                 s.configured = Some((r.w, r.h, false, false));
@@ -155,7 +168,7 @@ impl State {
                             s.mapped = true;
                             map_change = true;
                             if s.top.is_some() || (s.xwindow.is_some() && !s.xfloating) {
-                                s.map_window(&mut self.model, &self.apps, bounds, &mut self.trace);
+                                s.map_window(&mut self.model, &self.apps, &mut self.trace);
                             }
                             if (s.top.is_some() || (s.xwindow.is_some() && !s.xoverride))
                                 && !s.traced_map
@@ -187,6 +200,14 @@ impl State {
                             &mut self.trace,
                         );
                         s.mapped = false;
+                        if s.layer.is_some() {
+                            s.pending_layer = layers::LayerLayout {
+                                stack: s.initial_layer,
+                                ..Default::default()
+                            };
+                            s.layer_layout = s.pending_layer;
+                            s.stack = s.initial_layer;
+                        }
                         s.pixels = PixelStorage::default();
                         s.solid_rows = Vec::new();
                         map_change = true;
