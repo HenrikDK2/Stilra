@@ -13,7 +13,13 @@ pub struct Combo {
 
 impl Combo {
     fn parse(text: &str, binding_mod: u32) -> Option<Self> {
-        let lower = text.to_ascii_lowercase();
+        let lowercase;
+        let lower = if text.bytes().any(|c| c.is_ascii_uppercase()) {
+            lowercase = text.to_ascii_lowercase();
+            &lowercase
+        } else {
+            text
+        };
         let mut parts = lower.rsplit('+');
         let name = parts.next().unwrap();
         let mut modifiers = 0;
@@ -144,12 +150,16 @@ fn action(args: &[&str]) -> Option<Action> {
 }
 mod parser;
 pub use parser::Diagnostic;
-pub const DEFAULT_CONFIG: &str = include_str!("config/default.conf");
+pub const DEFAULT_CONFIG: &str = concat!(
+    include_str!("config/default-layouts.conf"),
+    include_str!("config/default.conf")
+);
 impl Config {
     pub fn parse(source: &str, modifier: u32) -> Result<Self, Vec<Diagnostic>> {
         let mut config = parser::parse(source, modifier)?;
         if config.layouts.is_empty() {
-            config.layouts = parser::parse(DEFAULT_CONFIG, modifier)?.layouts;
+            config.layouts =
+                parser::parse(include_str!("config/default-layouts.conf"), modifier)?.layouts;
         }
         config.terminal.get_or_insert_with(|| "foot".into());
         config.launcher.get_or_insert_with(|| "lookapp".into());

@@ -165,23 +165,44 @@ struct Block<'a> {
     seen_keys: BTreeSet<Combo>,
     entries: usize,
 }
-fn columns(count: usize) -> Vec<(String, usize)> {
+fn suffix(i: usize) -> &'static str {
+    match (i % 100, i % 10) {
+        (11..=13, _) => "th",
+        (_, 1) => "st",
+        (_, 2) => "nd",
+        (_, 3) => "rd",
+        _ => "th",
+    }
+}
+fn column_index(name: &str, count: usize) -> Option<usize> {
+    match (name, count) {
+        ("left", 2 | 3) => Some(0),
+        ("right", 2 | 3) => Some(count - 1),
+        ("middle", 3) => Some(1),
+        _ => {
+            let end = name
+                .find(|c: char| !c.is_ascii_digit())
+                .unwrap_or(name.len());
+            let (number, ending) = name.split_at(end);
+            let index = number.parse::<usize>().ok()?;
+            (index > 0
+                && index <= count
+                && !number.starts_with('0')
+                && (ending.is_empty() || ending == suffix(index)))
+            .then(|| index - 1)
+        }
+    }
+}
+fn column_names(count: usize) -> Vec<String> {
     let mut names = Vec::new();
     if (2..=3).contains(&count) {
-        names.extend([("left".into(), 0), ("right".into(), count - 1)]);
+        names.extend(["left".into(), "right".into()]);
     }
     if count == 3 {
-        names.push(("middle".into(), 1));
+        names.push("middle".into())
     }
     for i in 1..=count {
-        let suffix = match (i % 100, i % 10) {
-            (11..=13, _) => "th",
-            (_, 1) => "st",
-            (_, 2) => "nd",
-            (_, 3) => "rd",
-            _ => "th",
-        };
-        names.extend([(i.to_string(), i - 1), (format!("{i}{suffix}"), i - 1)]);
+        names.extend([i.to_string(), format!("{i}{}", suffix(i))]);
     }
     names
 }
@@ -214,16 +235,13 @@ impl Block<'_> {
             }
         }
         let count = weights.text.split_whitespace().count();
-        let names = columns(count);
         let mut column = |w: Word| {
-            let found = names
-                .iter()
-                .find(|(name, _)| name == w.text)
-                .map(|(_, i)| *i);
+            let found = column_index(w.text, count);
             if found.is_none() {
+                let names = column_names(count);
                 let mut d = w.unknown(
                     "a column in this layout",
-                    &names.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(),
+                    &names.iter().map(String::as_str).collect::<Vec<_>>(),
                 );
                 if w.text == "middle" {
                     d.message = "'middle' needs exactly three columns.".into();
@@ -278,11 +296,18 @@ impl Block<'_> {
         match self.kind {
             "keybinds" => {
                 let k = combo(key, modifier);
-                let words: Vec<_> = value.text.split_whitespace().collect();
+                // All actions take at most two words. Retain the third for diagnostics.
+                let mut storage = [""; 3];
+                let mut len = 0;
+                for (i, w) in value.text.split_whitespace().take(3).enumerate() {
+                    storage[i] = w;
+                    len = i + 1
+                }
+                let words = &storage[..len];
                 let a = if words == ["none"] {
                     Ok(None)
                 } else {
-                    action(&words).map(Some).ok_or_else(|| {
+                    action(words).map(Some).ok_or_else(|| {
                         let op = words[0];
                         if !ACTIONS.contains(&op) {
                             return value.part(op).unknown("an action", ACTIONS);
