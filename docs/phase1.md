@@ -28,7 +28,7 @@ layout centered {
     empty   = keep                  # keep | collapse
 }
 
-keys {
+keybinds {
     Super+Return = terminal
     Super+Left   = focus left
     Super+1      = workspace 1
@@ -46,7 +46,7 @@ Syntax: `name = value` settings; `name [label] { ... }` blocks; `#` comments to 
 Top level:
 - `terminal`, `launcher`: command lines, split on whitespace. CLI beats environment beats config beats built-in.
 - `layout <name> { }`: any number; the first is the default. Defining any layout replaces the built-ins (`master-stack`, `centered`).
-- `keys { }`: one block; entries override the default table below.
+- `keybinds { }`: one block; entries override the default table below.
 - `app <app-id> { }`: one per application; `*` allowed at either end of the id; case-sensitive. X11 windows match by class.
 
 `layout`:
@@ -56,7 +56,7 @@ Top level:
 - `empty`: `collapse` (default) shares empty columns' width among the others; `keep` leaves them blank.
 - Windows in a column stack vertically, equally split. Each workspace remembers its layout.
 
-`keys`:
+`keybinds`:
 - `<combo> = <action>`. Actions: `terminal`, `launcher`, `focus|move left|right|up|down`, `fullscreen`, `layout next|prev`, `workspace|send 1..10`, `close`, `exit`, `none`.
 - Combo: modifiers `Mod`, `Super`, `Alt`, `Ctrl`, `Shift` joined by `+`, then a US key name or `code<N>` (evdev). `Mod` follows `--mod`.
 
