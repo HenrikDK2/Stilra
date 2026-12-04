@@ -156,7 +156,22 @@ fn paint(frame: &mut [u8], stride: usize, s: &Surface, damage: Rect) {
         }
         let row = &s.pixels[src..src + len];
         let dest = &mut frame[dst..dst + len];
-        if s.alpha {
+        if !s.alpha {
+            dest.copy_from_slice(row)
+        } else if let Some(color) = s.solid_rows[(y - content.y) as usize] {
+            if color[3] == 255 {
+                for pixel in dest.as_chunks_mut::<4>().0 {
+                    pixel[..3].copy_from_slice(&color[..3]);
+                }
+                continue;
+            }
+            let a = 255 - u16::from(color[3]);
+            for pixel in dest.as_chunks_mut::<4>().0 {
+                for i in 0..3 {
+                    pixel[i] = color[i].saturating_add((u16::from(pixel[i]) * a / 255) as u8);
+                }
+            }
+        } else {
             for (d, p) in dest
                 .as_chunks_mut::<4>()
                 .0
@@ -168,8 +183,6 @@ fn paint(frame: &mut [u8], stride: usize, s: &Surface, damage: Rect) {
                     d[i] = p[i].saturating_add((u16::from(d[i]) * a / 255) as u8)
                 }
             }
-        } else {
-            dest.copy_from_slice(row)
         }
     }
 }

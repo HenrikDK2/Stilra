@@ -339,6 +339,36 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         while !s.done {
             queue.blocking_dispatch(&mut s)?;
         }
+        use std::os::unix::fs::FileExt;
+        let alpha = pool.create_buffer(0, 8, 8, 32, wl_shm::Format::Argb8888, q, ());
+        let opaque = [255; 256];
+        let translucent = [128; 256];
+        let dot = [20, 40, 60, 255];
+        let moved = [128, 128, 128, 128, 20, 40, 60, 255];
+        for (name, bytes, offset, x, y, w, h) in [
+            ("opaque", opaque.as_slice(), 0, 0, 0, 8, 8),
+            ("translucent", translucent.as_slice(), 0, 0, 0, 8, 8),
+            ("dot", dot.as_slice(), 36, 1, 1, 1, 1),
+            ("moved", moved.as_slice(), 36, 1, 1, 2, 1),
+        ] {
+            tile.write_all_at(bytes, offset)?;
+            child.attach(Some(&alpha), 0, 0);
+            child.damage(x, y, w, h);
+            child.commit();
+            s.surface.commit();
+            queue.roundtrip(&mut s)?;
+            eprintln!("alpha update {name}");
+            s.done = false;
+            while !s.done {
+                queue.blocking_dispatch(&mut s)?;
+            }
+        }
+        tile.set_len(0)?;
+        child.attach(Some(&alpha), 0, 0);
+        child.damage(0, 0, 8, 8);
+        child.commit();
+        s.surface.commit();
+        queue.roundtrip(&mut s)?;
     }
     if std::env::args().nth(2).as_deref() == Some("reopen") {
         let (base, xdg, top) = role.ok_or("expected toplevel")?;

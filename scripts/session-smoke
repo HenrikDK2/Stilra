@@ -398,6 +398,17 @@ def subsurface():
         s.send("Escape")
         line(p.stderr,b"applied")
         s.pixels((13,13,200),(21,13,95))
+        rgb = bytes([60, 40, 20])
+        for name, base, left, right in [
+            ("opaque", 255, 255, 255), ("translucent", 175, 175, 175),
+            ("dot", 175, rgb, 175), ("moved", 175, 175, rgb),
+        ]:
+            s.send("Escape")
+            line(p.stderr, f"alpha update {name}".encode())
+            s.pixels((12,13,base),(13,13,left),(14,13,right),(21,13,95))
+        s.send("Escape")
+        assert p.wait() != 0
+        s.pixels((13,13,BG))
         s.finish()
 
 

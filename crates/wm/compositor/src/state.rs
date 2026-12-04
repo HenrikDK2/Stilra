@@ -79,6 +79,7 @@ pub struct Surface {
     pub committed_callbacks: usize,
     pub damage: Damage,
     pub pixels: PixelStorage,
+    pub solid_rows: Vec<Option<[u8; 4]>>,
     pub image_w: i32,
     pub image_h: i32,
     pub alpha: bool,
@@ -97,6 +98,7 @@ pub struct State {
     pub w: i32,
     pub h: i32,
     pub frame: Vec<u8>,
+    row_scratch: PixelStorage,
     pub dirty: Damage,
     pub child_queue: Vec<(WlSurface, bool)>,
     pub surfaces: Vec<Surface>,
@@ -141,6 +143,7 @@ impl State {
             clipboard: Default::default(),
             w,
             h,
+            row_scratch: PixelStorage::new(w as usize * 4 * 16),
             frame: vec![0; w as usize * h as usize * 4],
             dirty,
             child_queue: Vec::new(),
@@ -199,6 +202,7 @@ impl State {
             committed_callbacks: 0,
             damage: Damage::new(self.w, self.h),
             pixels: PixelStorage::default(),
+            solid_rows: vec![],
             image_w: 0,
             image_h: 0,
             alpha: false,
@@ -217,6 +221,7 @@ impl State {
         surface.configured = None;
         surface.next_configure = None;
         surface.pixels = PixelStorage::default();
+        surface.solid_rows = Vec::new();
         Some(surface)
     }
     pub fn cleanup(&mut self) {
@@ -253,6 +258,7 @@ impl State {
                 s.image_w = 0;
                 s.image_h = 0;
                 s.pixels = PixelStorage::default();
+                s.solid_rows = Vec::new();
                 s.popup = None;
                 s.sub = None;
                 s.pass_combos.clear();
@@ -374,12 +380,15 @@ impl State {
                             if let Some(rect) = s.rect {
                                 self.dirty.add(rect)
                             }
+                            s.damage.clear();
                             s.damage.add(Rect::new(0, 0, w, h))
                         }
                         let bytes = w as usize * h as usize * 4;
                         if s.pixels.len() != bytes {
                             s.pixels = PixelStorage::new(bytes)
                         }
+                        s.solid_rows
+                            .resize(if b.alpha { h as usize } else { 0 }, None);
                         s.image_w = w;
                         s.image_h = h;
                         s.alpha = b.alpha;
@@ -388,15 +397,12 @@ impl State {
                             if r.w == 0 || r.h == 0 {
                                 continue;
                             }
-                            let src = b.offset + r.y as usize * b.stride + r.x as usize * 4;
-                            let dst = (r.y as usize * w as usize + r.x as usize) * 4;
-                            if !b.map.copy_rows(
-                                src,
-                                b.stride,
-                                &mut s.pixels[dst..],
-                                w as usize * 4,
-                                r.w as usize * 4,
-                                r.h as usize,
+                            if !b.copy_damage(
+                                r,
+                                w as usize,
+                                &mut s.pixels,
+                                &mut s.solid_rows,
+                                &mut self.row_scratch,
                             ) {
                                 obj.post_error(0u32, "unreadable shm buffer");
                                 return;
@@ -435,6 +441,7 @@ impl State {
                         );
                         s.mapped = false;
                         s.pixels = PixelStorage::default();
+                        s.solid_rows = Vec::new();
                         map_change = true;
                         self.model.remove(s.id);
                         s.configured = None;
