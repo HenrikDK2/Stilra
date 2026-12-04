@@ -1,4 +1,4 @@
-use shared_dbus::{Connection, Kind, Message};
+use shared_dbus::{Connection, Kind, Message, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::fd::AsFd;
 use std::os::unix::net::UnixStream;
@@ -73,6 +73,10 @@ while mode := os.read(1, 1):
     os.write(1, bytes([bool(reads) + 2 * bool(writes)]))
 "#;
 
+/// Readiness bits the waiter script reports in its one-byte answer.
+const READABLE: u8 = 1;
+const WRITABLE: u8 = 2;
+
 pub struct Peer {
     pub bus: Connection,
     _waiter: Process,
@@ -99,10 +103,13 @@ impl Peer {
             control,
             pending: vec![],
         };
+        // The Hello call always has serial 1. Its reply carries the unique name.
         let hello = peer.reply(1);
-        assert!(
-            matches!(hello.body.as_slice(), [shared_dbus::Value::String(name)] if name.starts_with(':'))
-        );
+        let unique_name = match hello.body.as_slice() {
+            [Value::String(name)] => name,
+            body => panic!("unexpected Hello reply {body:?}"),
+        };
+        assert!(unique_name.starts_with(':'));
         peer
     }
 
@@ -116,10 +123,11 @@ impl Peer {
             let mut ready = [0];
             self.control.read_exact(&mut ready).unwrap();
             assert_ne!(ready[0], 0, "bus readiness timeout");
-            if ready[0] & 2 != 0 {
+
+            if ready[0] & WRITABLE != 0 {
                 self.bus.flush().unwrap();
             }
-            if ready[0] & 1 != 0 {
+            if ready[0] & READABLE != 0 {
                 self.pending.extend(self.bus.poll_read().unwrap());
             }
         }

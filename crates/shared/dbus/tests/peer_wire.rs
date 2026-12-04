@@ -25,9 +25,22 @@ fn fragmented_big_endian_reply_then_invalid_boolean() {
     assert_eq!(begin, "BEGIN\r\n");
 
     // Reply serial (field 5) and body signature (field 8) end at byte 31.
+    #[rustfmt::skip]
     let mut frame = vec![
-        b'B', 2, 0, 1, 0, 0, 0, 4, 0, 0, 0, 10, 0, 0, 0, 15, 5, 1, b'u', 0, 0, 0, 0, 1, 8, 1, b'g',
-        0, 1, b'b', 0, 0, 0, 0, 0, 1,
+        // Big endian, method return, no flags, version 1.
+        b'B', 2, 0, 1,
+        // Body length 4, serial 10, header field array length 15.
+        0, 0, 0, 4,
+        0, 0, 0, 10,
+        0, 0, 0, 15,
+        // Field 5 (reply serial): variant "u" holding 1.
+        5, 1, b'u', 0, 0, 0, 0, 1,
+        // Field 8 (signature): variant "g" holding "b".
+        8, 1, b'g', 0, 1, b'b', 0,
+        // Padding to the 8-byte body boundary.
+        0,
+        // Body: boolean true.
+        0, 0, 0, 1,
     ];
     peer.write_all(&frame[..25]).unwrap();
     assert!(client.poll_read().unwrap().is_empty());
@@ -38,6 +51,7 @@ fn fragmented_big_endian_reply_then_invalid_boolean() {
     assert_eq!(messages[0].reply_serial, Some(1));
     assert_eq!(messages[0].body, [Value::Bool(true)]);
 
+    // A boolean body of 2 is invalid and must fail the connection.
     *frame.last_mut().unwrap() = 2;
     peer.write_all(&frame).unwrap();
     assert_eq!(
