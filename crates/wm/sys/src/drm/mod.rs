@@ -50,6 +50,7 @@ mod atomic;
 mod events;
 mod framebuffer;
 mod hdr;
+pub mod prime;
 mod properties;
 mod resources;
 
@@ -60,7 +61,7 @@ pub use hdr::*;
 pub use properties::*;
 pub use resources::*;
 #[derive(Clone)]
-pub struct Card(std::sync::Arc<File>);
+pub struct Card(std::sync::Arc<File>, prime::HandleMap);
 impl AsFd for Card {
     fn as_fd(&self) -> BorrowedFd<'_> {
         self.0.as_fd()
@@ -74,7 +75,7 @@ impl Card {
             .custom_flags(0o4000)
             .open(path)?;
         super::device::check_node(&file, 226)?;
-        Ok(Self(file.into()))
+        Ok(Self(file.into(), Default::default()))
     }
     fn call<T>(&self, request: usize, q: &mut T) -> io::Result<()> {
         // SAFETY: private call sites pair each ioctl with its UAPI type; nested pointers refer to live buffers of the supplied lengths.
