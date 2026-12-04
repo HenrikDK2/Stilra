@@ -1,4 +1,4 @@
-use wm_color::{
+use shared_color::{
     ColorDescription, Input, Luminance, MasteringDisplay, Options, Primaries, Rows, Transfer,
     Transform,
 };
@@ -209,8 +209,8 @@ fn assert_rows10_match_transform(rows: &Rows, tone: &Transform, pixels: &[u32], 
 
         for (i, code) in channels(converted).into_iter().enumerate() {
             let light =
-                opacity * wm_color::pq_decode(mapped[i]) + (1. - opacity) * BACKDROP_NITS[i];
-            let expected = (wm_color::pq_encode(light) * 1023.).round() as u32;
+                opacity * shared_color::pq_decode(mapped[i]) + (1. - opacity) * BACKDROP_NITS[i];
+            let expected = (shared_color::pq_encode(light) * 1023.).round() as u32;
             assert!(code.abs_diff(expected) <= 1, "{pixel:x} {code} {expected}");
         }
     }

@@ -8,7 +8,7 @@ use crate::{
 };
 
 use std::cell::{Cell, RefCell};
-use wm_color::ColorDescription;
+use shared_color::ColorDescription;
 use wm_core::layout::Rect;
 
 pub(crate) struct Image {

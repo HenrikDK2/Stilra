@@ -1,6 +1,6 @@
 use super::*;
 use params::Error;
-use wm_color::{Luminance, MasteringDisplay};
+use shared_color::{Luminance, MasteringDisplay};
 
 #[derive(Default)]
 pub(super) struct Params {

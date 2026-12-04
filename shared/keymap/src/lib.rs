@@ -22,6 +22,9 @@ pub use state::{Modifier, ModifierState, RepeatInfo};
 
 use std::fmt;
 
+/// Plain US keymap text (`xkb_v1`), what a compositor sends as `wl_keyboard.keymap`.
+pub const US_XKB: &str = include_str!("us.xkb");
+
 /// Real modifier bit of Lock (Caps Lock) in wl_keyboard modifier masks.
 const LOCK: u32 = 1 << 1;
 

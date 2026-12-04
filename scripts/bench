@@ -27,7 +27,7 @@ def run_output_color():
             "--locked",
             "--release",
             "-p",
-            "wm-color",
+            "shared-color",
             "--test",
             "patches",
             "pool_cost",

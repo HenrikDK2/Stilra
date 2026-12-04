@@ -79,7 +79,7 @@ struct Patch {
 /// Encodes `nits` as an 8-bit gray, PQ or sRGB relative to `white_nits`.
 fn signal(nits: f32, white_nits: f32, pq: bool) -> u8 {
     let encoded = if pq {
-        wm_color::pq_encode(nits)
+        shared_color::pq_encode(nits)
     } else {
         let linear = (nits / white_nits).clamp(0., 1.);
 

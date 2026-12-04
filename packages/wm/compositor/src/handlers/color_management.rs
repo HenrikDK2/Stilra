@@ -8,7 +8,7 @@ use wayland_protocols::wp::color_management::v1::server::{
 };
 
 use wl_surface::WlSurface;
-use wm_color::{ColorDescription, Primaries, Transfer};
+use shared_color::{ColorDescription, Primaries, Transfer};
 mod creator;
 mod description;
 mod surface;

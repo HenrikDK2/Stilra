@@ -1,5 +1,5 @@
 use std::{hint::black_box, process::ExitCode, time::Instant};
-use wm_color::*;
+use shared_color::*;
 
 /// Pixels in one benchmark row and rows per frame (5120x1440).
 const FRAME_WIDTH: usize = 5120;

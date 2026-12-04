@@ -148,7 +148,7 @@ fn layouts_match_libxkbcommon() {
 #[test]
 fn wm_keymap_matches_libxkbcommon() {
     // The named-keysym keymap our compositor sends today.
-    let wm_keymap = include_bytes!("../../../packages/wm/compositor/src/us.xkb");
+    let wm_keymap = shared_keymap::US_XKB.as_bytes();
     check_layout("us", wm_keymap);
 }
 

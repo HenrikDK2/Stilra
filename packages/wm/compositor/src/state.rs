@@ -227,7 +227,7 @@ impl State {
         layouts: Vec<Layout>,
     ) -> io::Result<Self> {
         let mut keymap = wm_sys::memory::anonymous_file()?;
-        let us = include_str!("us.xkb");
+        let us = shared_keymap::US_XKB;
         keymap.write_all(us.as_bytes())?;
         keymap.write_all(&[0])?;
         wm_sys::memory::seal(&keymap)?;

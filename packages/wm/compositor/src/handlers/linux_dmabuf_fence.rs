@@ -31,7 +31,7 @@ pub(crate) struct Pending {
 
 #[derive(Default)]
 struct Color {
-    description: Option<Option<wm_color::ColorDescription>>,
+    description: Option<Option<shared_color::ColorDescription>>,
     pending: Option<crate::handlers::color_representation::PendingRepresentation>,
     cached: Option<crate::handlers::color_representation::SurfaceRepresentation>,
 }

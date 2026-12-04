@@ -1,5 +1,5 @@
-//! AVX2 evaluation of wm-color's binned lookup tables (`Table` in
-//! wm-color `rows.rs`): one sample per ten-mantissa-bit bin of the `f32`
+//! AVX2 evaluation of shared-color's binned lookup tables (`Table` in
+//! shared-color `rows.rs`): one sample per ten-mantissa-bit bin of the `f32`
 //! input, starting at 2^-32.
 use core::arch::x86_64::*;
 
@@ -7,7 +7,7 @@ use super::GATHER_SCALE;
 use crate::color::CODE_MAX_10;
 
 /// Float bits dropped to form a table bin: 23 mantissa bits minus the ten
-/// mantissa bits each bin keeps. Mirrors wm-color's `Table` layout.
+/// mantissa bits each bin keeps. Mirrors shared-color's `Table` layout.
 const TABLE_BIN_SHIFT: i32 = 13;
 
 /// Bin of the first table sample, 2^-32: exponent bias 127 minus 32, times
@@ -43,7 +43,7 @@ fn clamp_bin(bin: __m256i, last: usize) -> __m256i {
 
 /// Evaluate a binned table with linear interpolation inside each bin and
 /// linear extrapolation from zero below the first bin. Negative inputs map
-/// as zero. Scalar reference: wm-color `Table::get`.
+/// as zero. Scalar reference: shared-color `Table::get`.
 #[target_feature(enable = "avx2")]
 pub(super) fn lookup(table: &[f32], values: __m256) -> __m256 {
     let bits = _mm256_castps_si256(_mm256_max_ps(values, _mm256_setzero_ps()));

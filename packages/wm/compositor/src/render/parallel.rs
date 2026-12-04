@@ -1,4 +1,4 @@
-use wm_color::SdrPqRows;
+use shared_color::SdrPqRows;
 use wm_core::layout::Rect;
 use wm_sys::pool::Pool;
 

@@ -1,5 +1,5 @@
 [package]
-name = "wm-color"
+name = "shared-color"
 version.workspace = true
 edition.workspace = true
 
@@ -7,4 +7,4 @@ edition.workspace = true
 workspace = true
 
 [dev-dependencies]
-wm-sys = { path = "../../../shared/sys" }
+wm-sys = { path = "../sys" }

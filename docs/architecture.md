@@ -18,7 +18,7 @@ packages/<package>/<part>/, shared/<part>/   package `<component>-<part>`; main 
       src/memory/fade.rs     scalar and AVX2 wallpaper blend
       src/vk/external.rs     asynchronous dma-buf copy to private host pages; external/ owns import, transfer, and mapping
       src/pool/              fixed workers for disjoint pixel rows
-    color/           lib `wm-color`: pure color model and transforms (HDR/SDR)
+    color/           lib `shared-color`: pure color model and transforms (HDR/SDR)
     display/         lib `wm-display`: pure EDID/DisplayID parsing, output capabilities
     x11/             lib `wm-x11`: in-house X11 wire client for the XWayland WM role
       src/events/     X11 wire packet decoding
@@ -88,7 +88,7 @@ Every file under `docs/` must stay linked from here or `AGENTS.md`; `just lint` 
 
 ## Dependencies
 
-- `wm` -> `wm-core`, `wm-sys`, `wm-color`, `wm-display`, `wm-x11`; `wm-bench` -> `wm-sys`, `wm-x11`. Libraries depend on nothing.
+- `wm` -> `wm-core`, `wm-sys`, `shared-color`, `wm-display`, `wm-x11`; `wm-bench` -> `wm-sys`, `wm-x11`. Libraries depend on nothing.
 - `wm-portal` -> `wm-sys`, `shared-dbus`, `shared-raster`, `shared-font`, `shared-keymap`, `shared-pipewire`. `shared-pipewire` depends on nothing and forbids unsafe.
 - `shared-svg` -> `shared-raster`; `shared-desktop` -> `shared-os`; `shared-icons` -> `shared-image`, `shared-svg`, `shared-raster`, `shared-os`, `shared-desktop`; `panel` -> `shared-icons` (themes are installed at runtime, never vendored).
 - `files` -> `files-core`, `files-ops`, `shared-config`, `shared-keymap`, `shared-raster`, `shared-font`, `shared-image`, `shared-dbus`, `wm-sys`; `files-ops` -> `files-core`, `shared-image`, `wm-sys`; `files-core` depends on nothing. Archives through the external `bsdtar` program. `panel`, `wallpaper`, `wm-calibrate`, `wm-core` -> `shared-config`; `shared-config` -> `shared-os`.
@@ -131,7 +131,6 @@ handlers/image_capture_source.rs, image_copy_capture.rs  ext-image-copy-capture 
 handlers/share.rs  wm_share_v1 (portal connection); share/ owns sources, sessions and pools, picker feed, share actions, direct-capture consent; share_launcher.rs wm_share_launcher_v1
 capture/       capture sessions (lifecycle.rs start/stop, constraints), copy, damage, flush, trace; cursor.rs sprite and cursor sessions; exclude.rs, overlay.rs, underlay.rs exclusions; policy.rs direct-client rules, identity, saved answers; target.rs abstracts software copy and Vulkan blit; source.rs, stream.rs, ring.rs, pace.rs portal streams (sizes, states, slot ring, delivery), scale.rs box-filter downscale; window*.rs toplevel sources (tree, off-screen composite, commit damage, hidden frame pacing)
 trace.rs       preallocated event recording
-us.xkb         embedded US keymap
 ```
 
 `wm/sys/src/vk/` owns graphics pipelines, exportable attachments, persistent upload staging and command submission.

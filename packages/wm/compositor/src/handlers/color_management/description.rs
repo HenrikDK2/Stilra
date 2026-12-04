@@ -69,7 +69,7 @@ requests!(
                 l.max.round() as u32,
                 l.reference_white.round() as u32,
             );
-            let m = c.mastering.unwrap_or(wm_color::MasteringDisplay {
+            let m = c.mastering.unwrap_or(shared_color::MasteringDisplay {
                 primaries: c.primaries,
                 min: l.min,
                 max: l.max,

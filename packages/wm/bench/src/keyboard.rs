@@ -1,9 +1,6 @@
 //! Virtual keyboard injection: `key COMBO...` taps keys, `stream` reads combos from stdin.
 use super::*;
 
-/// XKB keymap text sent to the compositor, NUL-terminated as `wl_keyboard` requires.
-const KEYMAP: &[u8] = concat!(include_str!("../../compositor/src/us.xkb"), "\0").as_bytes();
-
 /// Keymap format 1 is `xkb_v1` in `wl_keyboard`.
 const KEYMAP_FORMAT_XKB_V1: u32 = 1;
 
@@ -163,8 +160,10 @@ fn upload_keymap(virtual_keyboard: &ZwpVirtualKeyboardV1) -> Result<()> {
         .mode(0o600)
         .open(&path)?;
     fs::remove_file(path)?;
-    file.write_all(KEYMAP)?;
-    virtual_keyboard.keymap(KEYMAP_FORMAT_XKB_V1, file.as_fd(), KEYMAP.len() as u32);
+    // `wl_keyboard` requires the keymap text NUL-terminated.
+    let keymap = format!("{}\0", shared_keymap::US_XKB);
+    file.write_all(keymap.as_bytes())?;
+    virtual_keyboard.keymap(KEYMAP_FORMAT_XKB_V1, file.as_fd(), keymap.len() as u32);
 
     Ok(())
 }

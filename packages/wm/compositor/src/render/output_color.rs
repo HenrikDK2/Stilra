@@ -1,5 +1,5 @@
 use crate::{backend::kms::Pixels, state::State, trace::Event};
-use wm_color::{ColorDescription, Primaries, SdrPqRows, Transfer, Transform};
+use shared_color::{ColorDescription, Primaries, SdrPqRows, Transfer, Transform};
 
 pub(crate) struct OutputColor {
     pub(super) description: ColorDescription,
@@ -37,7 +37,7 @@ fn description((white, peak, min): Settings) -> ColorDescription {
     ColorDescription {
         primaries: Primaries::Bt2020,
         transfer: Transfer::Pq,
-        luminance: wm_color::Luminance {
+        luminance: shared_color::Luminance {
             reference_white: white.unwrap_or(203).into(),
             max: peak,
             min: if min < peak { min } else { 0. },
