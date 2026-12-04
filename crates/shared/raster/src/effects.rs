@@ -1,0 +1,96 @@
+use crate::{Canvas, Color, Mask, Rect};
+impl Mask {
+    /// Blur A8 coverage in place. Use transparent padding of at least three
+    /// radii around the outline, then composite at the desired shadow offset.
+    pub fn blur(&mut self, sigma: f32) {
+        if self.width == 0 || self.height == 0 || sigma <= 0. {
+            return;
+        }
+        self.temp.resize(self.pixels.len(), 0);
+        self.sums.resize(self.width, 0u64);
+        // Three odd box widths chosen to match Gaussian variance.
+        let ideal = (4. * sigma * sigma + 1.).sqrt();
+        let lower = ((ideal as usize).saturating_sub(1) / 2).min(i32::MAX as usize / 4);
+        let width = (2 * lower + 1) as f32;
+        let small = ((3. * (width + 2.).powi(2) - 3. - 12. * sigma * sigma) / (4. * width + 4.))
+            .round() as usize;
+        for pass in 0..3 {
+            let r = lower + usize::from(pass >= small);
+            if r == 0 {
+                continue;
+            }
+            let n = (2 * r + 1) as u64;
+            for (row, dst) in self
+                .pixels
+                .chunks_exact(self.width)
+                .zip(self.temp.chunks_exact_mut(self.width))
+            {
+                let mut sum: u64 = row.iter().take(r).map(|&v| v as u64).sum();
+                for (x, p) in dst.iter_mut().enumerate() {
+                    if let Some(&v) = row.get(x + r) {
+                        sum += v as u64;
+                    }
+                    *p = ((sum + n / 2) / n) as u8;
+                    if x >= r {
+                        sum -= row[x - r] as u64;
+                    }
+                }
+            }
+            self.sums.fill(0);
+            for row in self.temp.chunks_exact(self.width).take(r) {
+                for (s, &v) in self.sums.iter_mut().zip(row) {
+                    *s += v as u64;
+                }
+            }
+            for y in 0..self.height {
+                if y + r < self.height {
+                    let start = (y + r) * self.width;
+                    for (s, &v) in self.sums.iter_mut().zip(&self.temp[start..]) {
+                        *s += v as u64;
+                    }
+                }
+                let start = y * self.width;
+                for (p, &s) in self.pixels[start..].iter_mut().zip(&self.sums) {
+                    *p = ((s + n / 2) / n) as u8;
+                }
+                if y >= r {
+                    let start = (y - r) * self.width;
+                    for (s, &v) in self.sums.iter_mut().zip(&self.temp[start..]) {
+                        *s -= v as u64;
+                    }
+                }
+            }
+        }
+    }
+}
+impl Canvas<'_> {
+    /// Bilinear source-over from tightly packed straight ARGB (shared-image).
+    pub fn blit(&mut self, src: &[u32], w: usize, h: usize, dst: Rect) {
+        if w == 0 || h == 0 {
+            return;
+        }
+        assert!(src.len() / w >= h);
+        let clip = self.clip.intersect(dst);
+        let axis = |p: i32, start: i32, len: u32, source: usize| {
+            let f = (((p as f64 - start as f64 + 0.5) * source as f64 / len as f64) - 0.5)
+                .clamp(0., source as f64 - 1.);
+            (f as usize, (f as usize + 1).min(source - 1), f.fract())
+        };
+        for y in clip.y..clip.y + clip.height as i32 {
+            let (y0, y1, fy) = axis(y, dst.y, dst.height, h);
+            for x in clip.x..clip.x + clip.width as i32 {
+                let (x0, x1, fx) = axis(x, dst.x, dst.width, w);
+                let samples = [(x0, y0), (x1, y0), (x0, y1), (x1, y1)]
+                    .map(|(x, y)| Color::from_rgba(src[y * w + x].rotate_left(8)).0);
+                let mut pixel = 0;
+                for shift in [0, 8, 16, 24] {
+                    let [a, b, c, d] = samples.map(|v| ((v >> shift) & 255u32) as f64);
+                    let top = a + (b - a) * fx;
+                    let bottom = c + (d - c) * fx;
+                    pixel |= ((top + (bottom - top) * fy).round() as u32) << shift;
+                }
+                Color(pixel).over(&mut self.pixels[y as usize * self.stride + x as usize], 255);
+            }
+        }
+    }
+}

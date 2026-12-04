@@ -3,7 +3,6 @@ pub struct Path {
     pub(crate) commands: Vec<Command>,
 }
 #[derive(Clone, Copy, Debug)]
-#[allow(dead_code)] // Consumed by the scan converter in the next slice.
 pub(crate) enum Command {
     Move(f32, f32),
     Line(f32, f32),
@@ -41,6 +40,10 @@ pub enum FillRule {
 }
 #[derive(Default)]
 pub struct Mask {
+    pub(crate) temp: Vec<u8>,
+    pub(crate) sums: Vec<u64>,
+    pub(crate) stroke: crate::stroke::Stroke,
+    pub(crate) scan: crate::scan::Scan,
     pub width: usize,
     pub height: usize,
     pub pixels: Vec<u8>,
@@ -51,9 +54,13 @@ impl Mask {
             width,
             height,
             pixels: vec![0; width * height],
+            scan: Default::default(),
+            stroke: Default::default(),
+            ..Default::default()
         }
     }
-    pub fn fill(&mut self, _path: &Path, _rule: FillRule) {
-        self.pixels.fill(0);
+    pub fn fill(&mut self, path: &Path, rule: FillRule) {
+        self.scan
+            .fill(path, rule, self.width, self.height, &mut self.pixels);
     }
 }

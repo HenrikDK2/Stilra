@@ -3,3 +3,8 @@ mod canvas;
 mod path;
 pub use canvas::{Canvas, Color, Rect};
 pub use path::{FillRule, Mask, Path};
+mod effects;
+mod scan;
+mod shape;
+mod stroke;
+pub use stroke::Cap;
