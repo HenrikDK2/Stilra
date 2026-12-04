@@ -45,6 +45,16 @@ impl Desktop {
             h,
         }
     }
+    pub fn replace_layouts(&mut self, layouts: Vec<Layout>) {
+        for space in &mut self.spaces {
+            let name = &self.layouts[space.layout].name;
+            space.layout = layouts.iter().position(|l| &l.name == name).unwrap_or(0);
+        }
+        self.layouts = layouts;
+        for i in 0..self.spaces.len() {
+            self.retile(i)
+        }
+    }
     fn retile(&mut self, workspace: usize) {
         let s = &mut self.spaces[workspace];
         self.layouts[s.layout].arrange(self.w, self.h, s.windows.len(), |i, r| {

@@ -1,6 +1,7 @@
 mod backend;
 mod handlers;
 mod input;
+mod overlay;
 mod render;
 mod spawn;
 mod state;
@@ -122,6 +123,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .filter(|p| !p.is_empty())
             .map(|d| PathBuf::from(d).join("wm/config"))
     });
+    let mut watch = if check || kms_options.dry {
+        None
+    } else {
+        config_path
+            .as_deref()
+            .map(wm_sys::inotify::Watch::new)
+            .transpose()?
+    };
     let loaded = read_config(config_path.as_deref(), modifier, required);
     if let Err(errors) = &loaded {
         eprintln!("{}", errors.join("\n"));
@@ -132,7 +141,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if check {
         return Ok(());
     }
-    let config = loaded.map_err(|e| e.join("\n"))?;
+    let (config, errors) = match loaded {
+        Ok(c) => (c, Vec::new()),
+        Err(e) => (
+            Config::parse("", modifier).expect("built-in configuration"),
+            e,
+        ),
+    };
     if kms_options.dry {
         if backend != "kms" {
             return Err("--dry-run requires --backend kms".into());
@@ -161,13 +176,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if backend == "headless" {
         handlers::virtual_pointer::register(&handle);
     }
-    let terminal = terminal
-        .or(config.terminal)
-        .unwrap_or_else(|| "foot".into());
-    let launcher = launcher
-        .or(config.launcher)
-        .unwrap_or_else(|| "lookapp".into());
-    let programs = spawn::Programs::new(terminal, launcher, name.to_owned())?;
+    let commands = |c: &Config| {
+        (
+            terminal
+                .as_ref()
+                .or(c.terminal.as_ref())
+                .cloned()
+                .unwrap_or_else(|| "foot".into()),
+            launcher
+                .as_ref()
+                .or(c.launcher.as_ref())
+                .cloned()
+                .unwrap_or_else(|| "lookapp".into()),
+        )
+    };
+    let (term, launch) = commands(&config);
+    let programs = spawn::Programs::new(term, launch, name.to_owned())?;
     let plan = if backend == "kms" {
         wm_sys::device::vt::Console::check()?;
         Some(backend::kms::Plan::discover(&kms_options)?)
@@ -186,7 +210,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         config.layouts,
     )?;
     s.keys = config.keys;
+    s.show_errors(&errors);
     let poll = Poll::new()?;
+    if let Some(w) = &watch {
+        poll.watch(w.as_fd(), 8)?
+    }
     poll.watch(socket.as_fd(), 1)?;
     poll.watch(d.as_fd(), 2)?;
     poll.watch(s.programs.signals.as_fd(), 3)?;
@@ -220,6 +248,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let result = (|| -> Result<(), Box<dyn std::error::Error>> {
         while !s.exit {
             match poll.wait()? {
+                8 => {
+                    if watch.as_mut().unwrap().changed()? {
+                        let status = match read_config(config_path.as_deref(), modifier, true) {
+                            Ok(c) => {
+                                let (term, launch) = commands(&c);
+                                s.programs.configure(&term, &launch, name);
+                                s.reload(c);
+                                s.show_errors(&[]);
+                                "ok"
+                            }
+                            Err(errors) => {
+                                eprintln!("{}", errors.join("\n"));
+                                s.show_errors(&errors);
+                                "error"
+                            }
+                        };
+                        s.trace.push(trace::Event::Config(status));
+                        eprintln!("config {status}");
+                    }
+                }
                 5 => {
                     timer.consume()?;
                     armed = false;
