@@ -1,5 +1,21 @@
 """Frame checks for tiled spacing on a 320 by 240 headless output."""
 
+import subprocess as sp
+import tempfile
+from pathlib import Path
+
+
+def neighbors(session, focus):
+    with tempfile.TemporaryDirectory() as d:
+        path=Path(d)/"layouts"
+        path.write_text("layout thin {\n columns = 1 1 1 17\n fill = 1st,2nd,3rd,1,3,1,3\n extra = 4th\n empty = keep\n}")
+        with session("--config",str(path)) as s:
+            for i in range(7):
+                s.client(40+i)
+            s.send("Super+Right")
+            s.pixels((16,0,focus))
+            s.finish()
+
 
 def run(session, line, bg, focus, dim):
     gaps = "gaps {\n inner = 7\n outer = 9\n}\n"
@@ -51,6 +67,14 @@ def run(session, line, bg, focus, dim):
         line(s.wm.stderr, b"^config ok$")
         s.pixels((240, 0, focus), (319, 119, focus))
         s.finish()
+
+        command = [s.wm.args[0], "--check-config", path]
+        path.write_text("gaps {\n inner = -1\n outer = 2.5\n inmer = 3\n}")
+        result = sp.run(command, env=s.env, capture_output=True, text=True)
+        assert result.returncode == 1
+        for location in ("2:10", "3:10", "4:2"):
+            assert f"{path}:{location}:" in result.stderr, result.stderr
+        assert "did you mean 'inner'?" in result.stderr
 
     custom = """layout four {
  columns = 1 1 1 1
