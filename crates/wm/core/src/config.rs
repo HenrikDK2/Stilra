@@ -117,6 +117,7 @@ impl Keys {
 }
 #[derive(Default)]
 pub struct Config {
+    pub reference_white: Option<u16>,
     gaps: Gaps,
     pub window: Effects,
     pub apps: Vec<App>,

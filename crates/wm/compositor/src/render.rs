@@ -2,6 +2,7 @@ pub(crate) mod visibility;
 use crate::state::{State, Surface};
 use wm_core::layout::Rect;
 mod damage;
+pub(crate) mod output_color;
 pub use damage::Damage;
 pub(crate) fn edges(r: Rect) -> [Rect; 4] {
     [
@@ -256,6 +257,7 @@ impl State {
                 banner.paint(&mut self.frame, self.w, r);
             }
         }
+        output_color::convert(self);
         self.dirty.clear();
         changed
     }

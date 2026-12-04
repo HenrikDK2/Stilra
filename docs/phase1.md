@@ -54,6 +54,7 @@ Syntax: `name = value` settings; `name [label] { ... }` blocks; `#` comments to 
 
 Top level:
 - `terminal`, `launcher`: command lines with flags, quoted like `start`. CLI beats environment beats config beats built-in.
+- `output { }`: `reference-white` in whole nits, 80–1000 (default 203). See HDR.
 - `gaps { }`: `inner` and `outer` in px, default 0. `inner` separates neighboring tiled windows (and kept-empty columns); `outer` insets the tiled area from every screen edge. Fullscreen ignores gaps; floating windows are unaffected. A `layout` block may hold its own `gaps { }`, overriding these for that layout.
 - `layout <name> { }`: any number; the first is the default. Defining any layout replaces the built-ins (`master-stack`, `centered`).
 - `keybinds { }`: one block; entries override the default table below.
@@ -190,6 +191,10 @@ wallpaper {
 - Headless reads `WM_TEST_TIME_SCALE` once at startup (positive integer divisor, default 1). Scales shortcut notices, shutdown deadline, stall watchdog and autostart delays. Frame pacing uses real time.
 - `--backend kms`: single text-VT output, atomic flips and physical seat; [options and acceptance](hardware-test.md).
 - `--backend nested`: window on a host compositor via `wayland-client` + `wl_shm`; input from the host seat.
+
+## HDR
+
+Headless `--hdr on` converts damaged spans after 8-bit SDR composition to 10-bit BT.2020 PQ. A reference-white change converts the full frame. Frame dumps use binary PPM with maxval 1023 and two big-endian bytes per RGB sample. Default `--hdr off` dumps 8-bit RGB.
 
 ## Performance rules
 

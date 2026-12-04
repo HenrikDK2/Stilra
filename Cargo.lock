@@ -259,6 +259,7 @@ dependencies = [
  "wayland-protocols-misc",
  "wayland-protocols-wlr",
  "wayland-server",
+ "wm-color",
  "wm-core",
  "wm-display",
  "wm-sys",
