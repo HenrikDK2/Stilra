@@ -1,66 +1,73 @@
 # Performance
 
-Read before designing a feature on input, commit, render, effects, wallpaper, panel, decode or event paths. Base rules: [phase1 Performance rules](phase1.md#performance-rules). Pool: [ADR 0002](decisions/0002-pixel-worker-threads.md). Renderer direction: [ADR 0003](decisions/0003-zero-copy-and-gpu-renderer.md). Bench: [benchmarks/README](benchmarks/README.md). Overfit audit: [research/2026-12-04-bench-overfit-audit](research/2026-12-04-bench-overfit-audit.md). [code-style.md](code-style.md) still applies: get speed from algorithm, data layout and skipped work, never from denser code.
+Read before designing or optimizing anything on a hot path: input, protocol dispatch, commit, render, effects, decode, panel/wallpaper drawing, service events, startup. Rules are general; evidence refs (SHA, before -> after) show where each one paid off. Base rules: [phase1 Performance rules](phase1.md#performance-rules). Threads: [ADR 0002](decisions/0002-pixel-worker-threads.md). GPU/zero-copy: [ADR 0003](decisions/0003-zero-copy-and-gpu-renderer.md). Bench: [benchmarks/README](benchmarks/README.md). [code-style.md](code-style.md) wins over brevity: speed comes from algorithms, data layout and skipped work, never from denser code.
 
-## Design checklist (before code, answer in report)
+## Design checklist (before code; answer in report)
 
-- Data flow: source -> each copy/convert -> destination. Count output-sized copies; target one.
-- One owner and one source of truth per datum; no hand-synced second representation (ed5d6b6).
-- Per frame/event: what changes, what stays. Unchanged inputs cost a lookup, not a rebuild.
-- Budget: frame 8.33 ms at 5120x1440 (ADR 0002); state the op's share in us at 1080p and 5120x1440.
-- Cull: how the new layer/node skips work under opaque content and outside damage.
-- Memory: peak and retained bytes; when each buffer is freed.
-- Wakeups: idle 0; name the readiness fd or deadline behind each wake.
-- GPU/dmabuf (ADR 0003) planned: keep CPU path interface buffer-agnostic.
+- Data flow: source -> every copy/convert -> destination. Count copies of large data; target one.
+- Ownership: one owner and one source of truth per datum; no hand-synced second copy (ed5d6b6).
+- Change rate: what changes per frame/event/tick, what stays. Unchanged input costs a lookup, not a rebuild.
+- Budget: state the op's cost target in µs at 1080p and 5120x1440 and its share of an 8.33 ms frame.
+- Skipping: how the new work is skipped when hidden, unchanged or out of view.
+- Memory: peak and retained bytes; who frees each buffer and when.
+- Wakeups: idle 0; name the fd or deadline behind every wake.
+- Future paths: keep interfaces independent of where data lives (CPU, shm, dmabuf, GPU).
 
-## Rendering
+## Do less work
 
-- Subtract opaque regions from damage and paint lists before clear/blend (a35617a 9.95 -> 1.85 ms/frame; 8e2eaa0).
-- Damage changed pixels only; move/resize damage old+new exposed bounds (d5e9bcf resize 170 -> 10 us).
-- Unchanged content sends no damage (65b8155 45 -> 0 requests/slide).
-- Focus/hover state stays out of cache keys and expensive damage (279a406).
-- Cache derived pixels keyed on every input, not geometry alone (378c07e 1305 -> 1.7 us).
-- Write into the final destination (shm mapping, scanout, shadow); no staging buffer + full copy; update partial strips in place (5396d0d client CPU 19.8 -> 5.7 ms/frame; 55960aa, caf8eaf).
-- Uniform-run fast paths need a min run length and ~0 cost on dense content (24d8186 64 px; 2b2c9e3).
+- Skip what is covered or out of view before doing it (opaque culling: a35617a 9.95 -> 1.85 ms/frame; 8e2eaa0).
+- Process only what changed; a move or resize touches old + new exposed area (d5e9bcf resize 170 -> 10 µs).
+- Unchanged output produces no updates, no damage, no requests (65b8155 45 -> 0 requests/slide).
+- Retain results and redraw only the changed part (panel per-widget damage; cached icons 1306 -> 0.9 µs).
+- Cache derived results keyed on every input that affects them, nothing else (378c07e 1305 -> 1.7 µs; shadow cache 13072 -> 0.02 µs). Transient state (focus, hover) stays out of expensive keys (279a406).
+- Build lookup tables, indexes and match rules once at load; keep them across unchanged reloads (d361c64, 10ecadd).
+- Reconcile only objects that changed per event (73074b9).
+- Fast paths for special content (uniform runs, flat rows) need a size threshold and ~0 cost when they miss (24d8186; 2b2c9e3).
 
-## Memory
+## Move less data
 
-- Allocate scratch once at max size; reuse across frames and row bands (87b775a).
-- Bulk copy destination aligned like the source (4d0bdd4 29 MiB copy 10.11 vs 1.70 ms; 879f4cc unaligned p99 13.1 -> 16.3 ms).
-- Caches bounded; report retained bytes (33b57b7 31.5 -> 4.0 MB).
-- Free decoded/mapped pixels when last consumer finishes (44933b5 PSS 29 -> 0.8 MiB).
-- Prepare large data just before its deadline; no preload (a5e8134 PSS 57 -> 1 MiB).
-- Compact uniform rows; no eager full-size buffers (a662585 PSS 73 -> 47 MiB).
-- Size LUTs by measured bytes and cache fit (d0ef9dd dropped 64 MiB cube; 3cb3c97 172 -> 30 KB).
-- Decoders stream rows; no whole-image intermediates (f523004, bd76d0c).
+- Write into the final destination; no staging buffer plus full copy (5396d0d client CPU 19.8 -> 5.7 ms/frame; 55960aa, caf8eaf).
+- Stream large inputs in rows or chunks; no whole-input intermediates (f523004, bd76d0c).
+- Align bulk-copy destinations like the source (4d0bdd4 29 MiB copy 10.11 vs 1.70 ms).
+- Batch writes and syscalls; one call per bulk transfer (84e343b).
+- Never read GPU memory with the CPU (ADR 0003).
 
-## Event loop and I/O
+## Hold less memory
 
-- Existing epoll readiness only; async completion via fd; no polling timers, no blocking wait on main thread.
-- Timers: absolute deadlines on fixed monotonic grid; arm only when work pending (f8ad845, 7c2dd2d).
-- Skip redundant syscalls: same timerfd value, empty flush (c62e835, f512228).
-- Watchdogs disarm when idle (ee9748c).
-- Product timeouts honour `WM_TEST_TIME_SCALE` from first commit (07f7484 retrofit, 9 files).
-- Reconcile only changed objects per event (73074b9).
-- One syscall per bulk copy; batch writes (84e343b).
-- Accumulate split reads (ccff6cd); reuse receive scratch across wakes (4551290).
-- Cross-socket ordering explicit (7e242ac).
-- Build indexes/match tables at config load; keep across unchanged reloads (d361c64, 10ecadd).
+- Allocate scratch once at its maximum size and reuse it (87b775a; raster scratch reuse).
+- Bound every cache; report retained bytes (33b57b7 31.5 -> 4.0 MB).
+- Free large data when its last consumer is done (44933b5 PSS 29 -> 0.8 MiB).
+- Prepare large data just before it is needed; no preloading (a5e8134 PSS 57 -> 1 MiB).
+- Store uniform data compactly; no eager full-size buffers (a662585 PSS 73 -> 47 MiB).
+- Size tables by measured bytes and cache fit (d0ef9dd dropped 64 MiB cube; 3cb3c97 172 -> 30 KB).
 
-## CPU kernels
+## Wake less
 
-- Choose algorithm complexity first: sorted edges + live list, row reuse (2aa4c4a 228 -> 58 us). Naive per-row edge walk in 85c7c71 needed a follow-up fix series.
-- Output-sized per-frame kernel over its share: AVX2 + scalar tail, identical output, in first version (1820b42 16.6 -> 1.35 ms).
-- Search wm-sys/color for an existing kernel before writing one; wire it (5375da2).
-- Precompute per row/span/table, not per pixel per frame (2b2c9e3, c2a1bc3).
-- Pool only when single-thread SIMD misses budget by measurement; min 16384 px/job (f15899e).
-- No per-paint thread spawns; use the wm-sys pool (027db3a -> 5f336cf).
+- Use readiness fds and completion fds in the existing event loop; no polling, no blocking waits on the main thread, no own threads.
+- Timers: absolute deadlines on a fixed monotonic grid, armed only while work is pending (f8ad845, 7c2dd2d).
+- Skip redundant syscalls: same timer value, empty flush (c62e835, f512228). Disarm watchdogs when idle (ee9748c).
+- Accumulate partial reads; reuse receive buffers across wakes (ccff6cd, 4551290).
+- Product timeouts honour `WM_TEST_TIME_SCALE` from the first commit (07f7484 retrofit touched 9 files).
 
-## Measure inside the feature slice
+## Compute faster
 
-- New kernel/path: timing (example or bench) + frame-dump/reference check for identical output.
-- Bench row in the same slice, not later (3f87bff, aca6e7f came after features): scenario or `scripts/bench-ab`, 1080p and 5120x1440: p50/p99, CPU/frame, PSS, idle wakeups, retained bytes.
-- Realistic content (`WM_BENCH_CONTENT` text/ui/photo, photo wallpaper, partial damage); flat/synthetic results labelled extra, never the justification.
-- No bench-only fast paths; each trick names the real workload it serves and costs ~0 on miss (b33492c revert).
-- Quote general case, not best case (c2a1bc3 is flat-only).
-- Report per-op cost vs stated target; miss = leftover with profile hint.
+- Pick the algorithm's complexity first (sweep with live edge list: 2aa4c4a 228 -> 58 µs; the naive version in 85c7c71 needed a fix series).
+- Reuse existing kernels, pools and caches before writing new ones (5375da2).
+- Precompute per row, span or table, not per element per frame (2b2c9e3, c2a1bc3).
+- Kernels over full frames: SIMD with scalar tail and identical output in the first version (1820b42 16.6 -> 1.35 ms). Shared crates: autovectorizable loops (no unsafe).
+- Threads only through the wm-sys pool, only when single-thread SIMD misses budget by measurement, min 16384 px per job (f15899e; 027db3a -> 5f336cf).
+
+## Measure honestly
+
+- Measure in the same slice as the change: timing plus an identical-output check (frame dump or reference).
+- Bench row with the feature, not later (3f87bff, aca6e7f came after): p50/p99, CPU per frame/event, PSS, idle wakeups, retained bytes, at 1080p and 5120x1440.
+- Realistic content (`WM_BENCH_CONTENT` text/ui/photo, partial damage); synthetic results only as labelled extras.
+- No benchmark-only tricks; each optimization names the real workload it serves (b33492c revert).
+- Quote the general case, not the best case (c2a1bc3 is flat-only).
+- Report cost vs target; a miss becomes a leftover with a profile hint.
+
+## Keeping this file current
+
+- Every optimization slice ends by updating this file: add a rule for a new lesson, or add evidence to an existing rule. Same commit series, before the report.
+- Write rules generally (what to do and when), then the evidence ref. No feature-specific rules; one rule, one line, merge duplicates.
+- Remove or correct a rule when measurement disproves it; cite the disproving commit.
