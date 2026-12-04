@@ -51,8 +51,28 @@ def alpha_flow(session, binary, line):
         s.client(61,"glass-alpha","org.glass")
         data=s.pixels((163,120,61),(300,120,61),(15,120,0))
         assert 50 < data[(120*320+159)*3] < 180
+        p = (120*320+48)*3
+        assert data[p:p+3] == bytes((32,24,16))
+        path = Path(s.env["XDG_CONFIG_HOME"]) / "wm/config"
+        path.write_text("window {\n opacity = 75%\n blur = 20\n frost = 100%\n}\n")
+        line(s.wm.stderr, b"^config ok$")
+        frame = s.pixels()
+        # The unblurred source is black here. Frost is neutral gray with one
+        # shared noise sample across channels, weighted by 1 - .75 * 128/255.
+        for value,source in zip(frame[p:p+3], (32,24,16)):
+            assert abs(value - (.75*source + (1-.75*128/255)*192)) <= 6
         s.send("Super+F")
         s.pixels((159,120,0),(160,120,61))
+        s.finish()
+
+    with session(config="window {\n opacity = 75%\n}\n") as s:
+        s.client(64,"alpha")
+        data = s.pixels()
+        p = (80*320+80)*3
+        for value, under in zip(data[p:p+3], (21,24,30)):
+            assert abs(value - (48 + (1-.75*64/255)*under)) <= 1
+        s.send("Super+F")
+        s.pixels((80,80,64))
         s.finish()
 
 

@@ -5,6 +5,7 @@ mod tile;
 pub use scene::Scene;
 mod region;
 pub use region::Region;
+mod backdrop;
 mod blur;
 mod cache;
 mod frost;
@@ -58,4 +59,34 @@ impl State {
         }
         self.effects_enabled = enabled;
     }
+}
+
+pub fn solid_effect_row(
+    s: &crate::state::Surface,
+    y: usize,
+    dest: &mut [u8],
+    background: bool,
+) -> bool {
+    if !s.alpha || (s.effects.opacity == 100 && !s.force_opaque) {
+        return false;
+    }
+    let Some(mut color) = s.solid_rows[y] else {
+        return false;
+    };
+    let dest = dest.as_chunks_mut::<4>().0;
+    if s.force_opaque {
+        color[3] = 255;
+        dest.fill(color);
+    } else {
+        let source = [color; blur::TILE as usize];
+        let under = if background {
+            wm_sys::opacity::Backdrop::Solid([30, 24, 21, 255])
+        } else {
+            wm_sys::opacity::Backdrop::Frame
+        };
+        for part in dest.chunks_mut(source.len()) {
+            wm_sys::opacity::blend(part, &source[..part.len()], under, s.effects.opacity, true);
+        }
+    }
+    true
 }

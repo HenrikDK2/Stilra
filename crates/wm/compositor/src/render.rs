@@ -92,6 +92,11 @@ fn paint<const EFFECTS: bool>(
         let len = r.w as usize * 4;
         let row = &s.pixels[src..src + len];
         let dest = &mut frame[dst..dst + len];
+        if EFFECTS
+            && crate::effects::solid_effect_row(s, (y - content.y) as usize, dest, on_background)
+        {
+            continue;
+        }
         if EFFECTS && s.effects.opacity < 100 {
             let backdrop = if on_background {
                 wm_sys::opacity::Backdrop::Solid(BACKGROUND)

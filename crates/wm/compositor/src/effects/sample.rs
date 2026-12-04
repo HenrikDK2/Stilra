@@ -43,7 +43,14 @@ pub(super) fn sample(s: &Surface, x: i32, y: i32, out: &mut Pixel) {
         }
         return;
     }
-    let pixel = s.pixels.as_chunks::<4>().0[v as usize * s.image_w as usize + u as usize];
+    let pixel = s
+        .solid_rows
+        .get(v as usize)
+        .copied()
+        .flatten()
+        .unwrap_or_else(|| {
+            s.pixels.as_chunks::<4>().0[v as usize * s.image_w as usize + u as usize]
+        });
     if !s.alpha && s.effects.opacity == 100 {
         *out = pixel;
         out[3] = 255;

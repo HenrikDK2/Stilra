@@ -153,7 +153,8 @@ app foot {
 
 - `window { }` sets defaults for every window; the same three settings in an `app` block override them. Defaults: `opacity = 100%`, `blur = 0`, `frost = 0%`.
 - Percentages are whole numbers from 0 to 100. Blur radius is 0–65535 output pixels, with target Gaussian σ = radius/2. Later matching app rules win per setting. Subsurfaces and popups inherit their window’s effects.
-- Frost mixes the backdrop toward neutral gray 192/255 with fixed fine noise (−8 to +7 levels before mixing). Radius 0 frosts the unblurred backdrop.
+- Blur samples the lower scene across tile boundaries and clamps at output edges. Frost then mixes the blur toward neutral gray 192/255. At 20% frost, tint is 20% and fixed noise is at most ±2/255. Radius 0 uses the unblurred backdrop.
+- For opacity `o`, premultiplied client color `C`, client alpha `a` and frosted backdrop `B`, output RGB is `o·C + (1 − o·a)·B`. Opaque client pixels give `o·C + (1 − o)·B`.
 - Translucent pixels come from `opacity` below 100 % or from the client's own alpha (ARGB buffers). Blur and frost apply behind exactly those pixels; opaque pixels cost nothing extra.
 - Behind a window: wallpaper, lower layers and any windows beneath it (tiled under floating).
 - Fullscreen windows are always opaque, unblurred. Transparent client pixels composite over black.
@@ -215,7 +216,7 @@ wallpaper {
 | `float` | window id:0 or 1 | returned to tiling or became floating |
 | `blur` | surface id | backdrop recomputed for the surface |
 | `blur-tiles` | count | output-aligned 128 × 128 tiles built for that paint |
-| `blur-quality` | downsampling limit | damage cost triggers reduced resolution (32) |
+| `blur-quality` | cache row spacing | costly damage enables compact blur rows |
 | `compose-ns`, `compose-idle-ns` | ns | measured headless composition with damage or idle, respectively (`WM_BENCH_COMPOSE=1`) |
 | `blur-ns`, `blur-bytes` | ns, bytes | tile construction time and retained tile storage on measured rebuilds |
 | `frame` | frame seq | composed frame handed to backend |

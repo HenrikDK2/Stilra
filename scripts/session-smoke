@@ -11,7 +11,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 from session_io import dump_frame
-import wallpaper_flow, effects_flow
+import wallpaper_flow, effects_flow, effects_reference
 import gaps_flow
 import pointer_flows
 
@@ -674,6 +674,11 @@ if __name__ == "__main__":
         "wallpaper-config": lambda: wallpaper_flow.configured(session, BIN/"wm", line),
         "wallpaper-formats": lambda: wallpaper_flow.formats(session, BIN/"wallpaper", line),
     })
+    for radius in (4,12,24,48):
+        for frost in (0,20):
+            flows[f"checker-{radius}-{frost}"] = lambda r=radius,f=frost: (
+                effects_reference.check(session, BIN/"wallpaper", line, r,f)
+            )
     for effect in ("none", "fade", "slide", "wipe"):
         flows[f"wallpaper-slideshow-{effect}"] = lambda effect=effect: (
             wallpaper_flow.slideshow(session, BIN/"wallpaper", line, effect)

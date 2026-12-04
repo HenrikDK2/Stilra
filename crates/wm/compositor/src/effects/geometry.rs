@@ -67,7 +67,7 @@ impl History {
                         if above.effects.blur == 0 {
                             continue;
                         }
-                        let pad = Grid::new(above.effects.blur, 4).halo();
+                        let pad = Grid::new(above.effects.blur).halo();
                         let expanded = Rect::new(
                             area.x.saturating_sub(pad),
                             area.y.saturating_sub(pad),

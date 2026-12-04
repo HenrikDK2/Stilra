@@ -64,10 +64,18 @@ pub fn patches(
 }
 
 pub fn alpha(file: &std::fs::File) -> std::io::Result<bool> {
+    if std::env::args().nth(2).as_deref() == Some("solid-glass") {
+        let row = [[36, 36, 36, 255]; 320];
+        for y in 0..240 {
+            file.write_all_at(row.as_flattened(), y * 1280)?;
+        }
+        return Ok(true);
+    }
     if std::env::args().nth(2).as_deref() != Some("glass-alpha") {
         return Ok(false);
     }
     let mut row = [[0; 4]; 320];
+    row[32..64].fill([16, 24, 32, 128]);
     row[160..].fill([61, 61, 61, 255]);
     for y in 0..240 {
         file.write_all_at(row.as_flattened(), y * 1280)?;
