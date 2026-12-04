@@ -57,12 +57,13 @@ Top level:
 - Windows in a column stack vertically, equally split. Each workspace remembers its layout.
 
 `keybinds`:
-- `<combo> = <action>`. Actions: `terminal`, `launcher`, `focus|move left|right|up|down`, `fullscreen`, `layout next|prev`, `workspace|send 1..10`, `close`, `exit`, `none`.
+- `<combo> = <action>`. Actions: `terminal`, `launcher`, `focus|move left|right|up|down`, `fullscreen`, `float`, `layout next|prev`, `workspace|send 1..10`, `close`, `exit`, `none`.
 - Combo: modifiers `Mod`, `Super`, `Alt`, `Ctrl`, `Shift` joined by `+`, then a US key name or `code<N>` (evdev). `Mod` follows `--mod`.
 
 `app`:
 - `global-keys`: combos the app receives without focus, on any workspace; the focused client still receives them; a wm binding on the same combo wins.
 - `exclusive-keys`: as above, but hidden from the focused client and winning over wm bindings.
+- `floating = yes`: the app's windows start floating.
 - Press and release reach each matching client's keyboards once; releases follow the press recipients through focus and modifier changes; unmap releases held keys.
 - Deliberate protocol stretch: unfocused keyboards receive modifiers and key without enter or leave. Without an `app` rule, only the focused client receives keys.
 
@@ -85,6 +86,9 @@ Tooling:
 | Mod+Arrow | focus in direction |
 | Mod+Shift+Arrow | move window in direction |
 | Mod+F | toggle fullscreen |
+| Mod+T | toggle floating |
+| Mod+Left button drag | float and move window |
+| Mod+Right button drag | float and resize window |
 | Mod+Tab, Mod+Shift+Tab | next, previous layout on the current workspace |
 | Mod+1..9, Mod+0 | switch to workspace 1..9, 10 |
 | Mod+Shift+1..9, Mod+Shift+0 | send window to workspace 1..9, 10 |
@@ -93,7 +97,20 @@ Tooling:
 
 X11-only launchers (dmenu) need XWayland: deferred.
 
-## Wallpaper
+## Floating
+
+- A window is tiled or floating, per window. Floating windows keep their own position and size, stack above tiled ones, and stay on their workspace. Focus or click raises.
+- `Mod+T`: toggle floating on the focused window.
+- `Mod+Left button` drag on any window: it becomes floating if tiled and follows the pointer.
+- `Mod+Right button` drag: resize from the corner nearest the pointer; a tiled window becomes floating first.
+- Client title bars (client-side decorations): `xdg_toplevel.move` and `.resize` requests do the same as the Mod drags, so dragging a title bar floats and moves the window. `set_maximized` returns it to tiling; `unset_maximized` floats it. Minimize is ignored. X11 `_NET_WM_MOVERESIZE` maps the same way.
+- Size on first float: the client's preferred size (configure 0x0), centered under the pointer for a drag, on the output for `Mod+T`. Later floats restore the last floating geometry.
+- Back to tiling: the window returns to its previous slot if it still exists, else the last slot.
+- Floating automatically: windows with a parent (dialogs), windows whose min and max size are equal, and apps with `floating = yes` in their `app` block. Dialogs center on their parent.
+- Limits: client min/max size respected; at least 32 px of the window stays on the output.
+- `Mod+Arrow` picks floating and tiled windows alike by geometry. `Mod+Shift+Arrow` on a floating window moves it by 5 % of the output. Fullscreen works on floating windows.
+- Drags never wait for the client: the window moves with the last committed buffer; resize configures are throttled to one in flight.
+- Trace: `float <window id>:<0|1>`.
 
 Separate process `wallpaper` on the `zwlr_layer_shell_v1` background layer; works on any layer-shell compositor.
 
