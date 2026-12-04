@@ -311,7 +311,7 @@ Flows only: headless wm, `files` as client, private `$HOME` and `$XDG_*` per tes
 
 ## Implementation slices
 
-Contract first; each slice own worktree and branch. S7 creates the module split so later slices own disjoint paths: `app/{window,list,filter,pathbar,menu,input,theme}`, `app/sidebar/{places,bookmarks,devices}`, `app/{ops_ui,grid,open_with,properties,instance,clipboard}`, `ops/{lanes,listing,statvfs,fileops,thumb,extract,devices,apps}`. Shared files take one-line hooks only. Each slice that touches a latency/resource path adds its bench rows (`crates/wm/bench/`, `scripts/`).
+Contract first; each slice own worktree and branch. Done (merged): S0. S7 creates the module split so later slices own disjoint paths: `app/{window,list,filter,pathbar,menu,input,theme}`, `app/sidebar/{places,bookmarks,devices}`, `app/{ops_ui,grid,open_with,properties,instance,clipboard}`, `ops/{lanes,listing,statvfs,fileops,thumb,extract,devices,apps}`. Shared files take one-line hooks only. Each slice that touches a latency/resource path adds its bench rows (`crates/wm/bench/`, `scripts/`).
 
 | Slice | Paths | Depends on |
 | --- | --- | --- |

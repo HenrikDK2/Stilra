@@ -15,24 +15,24 @@ Only current and missing work. Done work lives in `phase1.md` (behavior) and git
 
 Spec `phase1.md#panel`, design `design/panel/`.
 
-- In flight: panel app (rail, theme config, live reload), `ext_workspace_v1` + `wm_panel_v1`, foreign toplevel management, layer-shell zones/margins + panel child start.
-- Missing: drawer and popovers, wiring of system/media services into the UI, app icons from icon themes, `ext_background_effect_v1` blur regions, PipeWire reconnect, D-Bus fd passing, optimization phase.
+- Missing: drawer and popovers, app icons from icon themes, `ext_background_effect_v1` blur regions, PipeWire reconnect, D-Bus fd passing, optimization phase.
 
 ### Screen sharing
 
-- In flight: design (`design/screenshare/`, owner review before build).
-- Missing: everything after approval: capture protocols, portal backend, PipeWire stream, picker, sharing indicator.
+Design `design/screenshare/`, decision 0004, contract `research/2026-12-04-xdp-portal-contract.md`.
+
+- Missing: PipeWire stream production (`streams` seam in `wm-portal`), picker, sharing indicator, Screenshot backend (stub).
 
 ### Files (file manager)
 
 Spec `phase1.md#files`, design `design/files/` (slices S0-S22 there), decision 0005.
 
-- In flight: S0 contract (spec, config skip in wm, `spawn` action, `Mod+E`).
 - Missing, in design order: S2 `shared-keymap`, S3 `wm-sys` additions → S1 `shared-config`, S5 `files-core`, S6 `shared-image` thumbnails → S7 app skeleton → S8, S9, S11, S12, S13, S14, S16 → S10 extract, S15 clipboard/drag → S22 compress, S17 decoders → optimization phase.
 
 ### Zero-copy and GPU renderer (decision 0003)
 
-- In flight: direct present, GPU renderer core (S10), Vulkan copier wiring for GPU-memory dmabufs.
+Plan `research/2026-12-04-zero-copy-gpu-plan.md`. GPU renderer S10 in flight: headless Vulkan renderer (`--renderer`) behind software default, numbers in `benchmarks/2026-12-04-s10-gpu-renderer.md`.
+
 - Missing, in order: S7 plane planner + headless (after direct present), S8 KMS scanout, S11 GPU effects, S12 GPU HDR, S13 KMS GPU targets, S14 device-lost fallback, S4 bench items (udmabuf client mode, output-write row), `--renderer auto` as default only after it wins every row.
 
 ### Other missing features
@@ -67,11 +67,12 @@ First gate: every comparable row beats the best competitor (`scripts/bench-compe
 
 ### Missing
 
+- Re-measure open items of `research/2026-12-04-bench-overfit-audit.md` (sections 2 and 5: effects, HDR, wallpaper/shm) on realistic content.
 - Quiet full `just bench` + `scripts/bench-competitors` on realistic content; regenerate ranking; next pass on losing rows.
 - Known losing rows (last quiet run): CPU per callback vs sway pixman, PSS with one client, key p50/p99 at 1920x1080.
 - Physical key-to-photon rig; record gap to software proxies.
 - Tail-capable baselines (p99 noise under 5 %); regression gate in `just check`.
-- Game latency path: direct scanout of the fullscreen game buffer (S8) and overlay planes for windowed games; latch the newest ready buffer at the last moment (fence-aware, non-blocking, drop superseded frames, mailbox semantics); repaint scheduling from measured compose time to just before vblank; tearing/async flips (in flight) and VRR fullscreen; explicit sync (`linux-drm-syncobj-v1`); no compositor copy or extra queued frame on the game path; input-to-photon rig.
+- Game latency path: direct scanout of the fullscreen game buffer (S8) and overlay planes for windowed games; latch the newest ready buffer at the last moment (fence-aware, non-blocking, drop superseded frames, mailbox semantics); repaint scheduling from measured compose time to just before vblank; VRR fullscreen; explicit sync (`linux-drm-syncobj-v1`); no compositor copy or extra queued frame on the game path; input-to-photon rig.
 - Input latency path: read evdev on readiness and forward each event to the focused client immediately (never held until the next frame), batch by SYN_REPORT only; hardware cursor plane moved by its own KMS update, not by compose; relative pointer and pointer constraints for games; high-rate mice without per-event allocation or extra wakeups; realtime priority for the input thread of the main loop if measured.
 - Candidates (rank by measurement): KMS evdev-to-commit; remaining copy for nonuniform translucent surfaces; wayland-rs dispatch allocations and flush batching; wallpaper decode/scale/transition peaks; XWayland first start (57 ms) and key delivery (27 µs vs 15 µs native); memory per window/output; binary size; hostile/slow clients, memory pressure, realtime priority.
 
