@@ -49,24 +49,13 @@ impl State {
             surface.force_opaque = fullscreen;
             enabled |= effects.opacity < 100
                 || surface.alpha && (effects.blur > 0 || effects.frost > 0)
-                || fullscreen && surface.alpha;
+                || fullscreen
+                    && (surface.alpha
+                        || surface.buffer_rect().clip(surface.content()) != surface.content());
         }
         if self.effects_enabled && !enabled {
             self.backdrop = Cache::default();
         }
         self.effects_enabled = enabled;
-    }
-}
-
-pub fn blend(dest: &mut [[u8; 4]], src: &[[u8; 4]], opacity: u8, alpha: bool) {
-    let factor = (u32::from(opacity) * 255 + 50) / 100;
-    for (out, pixel) in dest.iter_mut().zip(src) {
-        let a = if alpha { u32::from(pixel[3]) } else { 255 };
-        let inverse = 255 - (a * factor + 127) / 255;
-        for i in 0..3 {
-            out[i] = ((u32::from(pixel[i]) * factor + u32::from(out[i]) * inverse + 127) / 255)
-                .min(255) as u8;
-        }
-        out[3] = 255;
     }
 }

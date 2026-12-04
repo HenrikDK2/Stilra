@@ -27,9 +27,9 @@ fn fill(frame: &mut [u8], stride: usize, r: Rect, color: [u8; 4]) {
 }
 const BACKGROUND: [u8; 4] = [30, 24, 21, 255];
 
-fn clear_around(frame: &mut [u8], stride: usize, r: Rect, cover: Rect) {
+fn clear_around(frame: &mut [u8], stride: usize, r: Rect, cover: Rect, color: [u8; 4]) {
     if cover.w == 0 || cover.h == 0 {
-        fill(frame, stride, r, BACKGROUND);
+        fill(frame, stride, r, color);
         return;
     }
     let right = cover.x + cover.w;
@@ -41,7 +41,7 @@ fn clear_around(frame: &mut [u8], stride: usize, r: Rect, cover: Rect) {
         Rect::new(right, cover.y, r.x + r.w - right, cover.h),
     ] {
         if gap.w > 0 && gap.h > 0 {
-            fill(frame, stride, gap, BACKGROUND);
+            fill(frame, stride, gap, color);
         }
     }
 }
@@ -78,7 +78,11 @@ fn paint<const EFFECTS: bool>(
         return;
     }
     let content = s.buffer_rect();
-    let r = content.clip(r).clip(s.content());
+    let area = r.clip(s.content());
+    let r = content.clip(area);
+    if EFFECTS && s.force_opaque && area != r {
+        clear_around(frame, stride, area, r, [0, 0, 0, 255]);
+    }
     if r.w == 0 {
         return;
     }
@@ -89,12 +93,15 @@ fn paint<const EFFECTS: bool>(
         let row = &s.pixels[src..src + len];
         let dest = &mut frame[dst..dst + len];
         if EFFECTS && s.effects.opacity < 100 {
-            if on_background {
-                dest.as_chunks_mut::<4>().0.fill(BACKGROUND);
-            }
-            crate::effects::blend(
+            let backdrop = if on_background {
+                wm_sys::opacity::Backdrop::Solid(BACKGROUND)
+            } else {
+                wm_sys::opacity::Backdrop::Frame
+            };
+            wm_sys::opacity::blend(
                 dest.as_chunks_mut::<4>().0,
                 row.as_chunks::<4>().0,
+                backdrop,
                 s.effects.opacity,
                 s.alpha,
             );
@@ -202,7 +209,7 @@ impl State {
                         } else {
                             s.buffer_rect().clip(content).clip(area)
                         };
-                        clear_around(&mut self.frame, stride, r, cover);
+                        clear_around(&mut self.frame, stride, r, cover, BACKGROUND);
                         true
                     };
                     let prepared = EFFECTS

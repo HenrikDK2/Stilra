@@ -1,42 +1,35 @@
 //! Premultiplied surface over a cached backdrop, with one final store.
 type Pixel = [u8; 4];
 
-pub fn blend(
-    dst: &mut [Pixel],
-    src: &[Pixel],
-    backdrop: &[Pixel],
-    next: &[Pixel],
-    weight: u8,
-    opacity: u8,
-    alpha: bool,
-) {
-    assert_eq!(next.len(), backdrop.len());
+#[derive(Clone, Copy)]
+pub enum Backdrop<'a> {
+    Frame,
+    Solid(Pixel),
+    Rows(&'a [Pixel], &'a [Pixel], u8),
+}
+
+pub fn blend(dst: &mut [Pixel], src: &[Pixel], backdrop: Backdrop<'_>, opacity: u8, alpha: bool) {
     assert_eq!(dst.len(), src.len());
-    assert_eq!(dst.len(), backdrop.len());
+    if let Backdrop::Rows(first, next, _) = backdrop {
+        assert_eq!(dst.len(), first.len());
+        assert_eq!(dst.len(), next.len());
+    }
     let strength = (u16::from(opacity) * 256 + 50) / 100;
     let mut done = 0;
     if src.len() >= 8 && std::is_x86_feature_detected!("avx2") {
         let (target, _) = dst.as_chunks_mut::<8>();
         // SAFETY: detection establishes AVX2 support.
         unsafe {
-            eight(
-                target,
-                src.as_chunks::<8>().0,
-                backdrop.as_chunks::<8>().0,
-                next.as_chunks::<8>().0,
-                weight,
-                strength,
-                alpha,
-            );
+            eight(target, src.as_chunks::<8>().0, backdrop, strength, alpha);
         }
         done = target.len() * 8;
     }
-    for (((d, p), b), next) in dst[done..]
-        .iter_mut()
-        .zip(&src[done..])
-        .zip(&backdrop[done..])
-        .zip(&next[done..])
-    {
+    for (i, (d, p)) in dst[done..].iter_mut().zip(&src[done..]).enumerate() {
+        let (b, next, weight) = match backdrop {
+            Backdrop::Frame => (*d, *d, 0),
+            Backdrop::Solid(color) => (color, color, 0),
+            Backdrop::Rows(first, next, w) => (first[done + i], next[done + i], w),
+        };
         let inverse = if alpha {
             256 - (u32::from(p[3]) * u32::from(strength) / 255) as u16
         } else {
@@ -58,9 +51,7 @@ pub fn blend(
 fn eight(
     dst: &mut [[Pixel; 8]],
     src: &[[Pixel; 8]],
-    backdrop: &[[Pixel; 8]],
-    next: &[[Pixel; 8]],
-    weight: u8,
+    backdrop: Backdrop<'_>,
     strength: u16,
     alpha: bool,
 ) {
@@ -71,36 +62,45 @@ fn eight(
     let spread = _mm256_broadcastsi128_si256(_mm_setr_epi8(
         3, 3, 3, 3, 7, 7, 7, 7, 11, 11, 11, 11, 15, 15, 15, 15,
     ));
-    let yfactor = _mm256_set1_epi16(i16::from(weight));
-    for (((d, p), b), next) in dst.iter_mut().zip(src).zip(backdrop).zip(next) {
+    for (i, (d, p)) in dst.iter_mut().zip(src).enumerate() {
         // SAFETY: arrays provide 32 readable or exclusively writable bytes.
         unsafe {
             let p = _mm256_loadu_si256(p.as_ptr().cast());
-            let b = _mm256_loadu_si256(b.as_ptr().cast());
-            let b = if weight > 0 {
-                let other = _mm256_loadu_si256(next.as_ptr().cast());
-                // Unsigned weighted sums fit in 16 bits including rounding.
-                let lerp_unsigned = |a, c| {
-                    _mm256_srli_epi16::<8>(_mm256_add_epi16(
-                        _mm256_add_epi16(
-                            _mm256_mullo_epi16(a, _mm256_set1_epi16(256 - i16::from(weight))),
-                            _mm256_mullo_epi16(c, yfactor),
-                        ),
-                        _mm256_set1_epi16(128),
-                    ))
-                };
-                _mm256_packus_epi16(
-                    lerp_unsigned(
-                        _mm256_unpacklo_epi8(b, zero),
-                        _mm256_unpacklo_epi8(other, zero),
-                    ),
-                    lerp_unsigned(
-                        _mm256_unpackhi_epi8(b, zero),
-                        _mm256_unpackhi_epi8(other, zero),
-                    ),
-                )
-            } else {
-                b
+            let b = match backdrop {
+                Backdrop::Frame => _mm256_loadu_si256(d.as_ptr().cast()),
+                Backdrop::Solid(color) => _mm256_set1_epi32(i32::from_ne_bytes(color)),
+                Backdrop::Rows(first, next, weight) => {
+                    let b = _mm256_loadu_si256(first.as_chunks::<8>().0[i].as_ptr().cast());
+                    if weight == 0 {
+                        b
+                    } else {
+                        let yfactor = _mm256_set1_epi16(i16::from(weight));
+                        let other = _mm256_loadu_si256(next.as_chunks::<8>().0[i].as_ptr().cast());
+                        // Unsigned weighted sums fit in 16 bits including rounding.
+                        let lerp_unsigned = |a, c| {
+                            _mm256_srli_epi16::<8>(_mm256_add_epi16(
+                                _mm256_add_epi16(
+                                    _mm256_mullo_epi16(
+                                        a,
+                                        _mm256_set1_epi16(256 - i16::from(weight)),
+                                    ),
+                                    _mm256_mullo_epi16(c, yfactor),
+                                ),
+                                _mm256_set1_epi16(128),
+                            ))
+                        };
+                        _mm256_packus_epi16(
+                            lerp_unsigned(
+                                _mm256_unpacklo_epi8(b, zero),
+                                _mm256_unpacklo_epi8(other, zero),
+                            ),
+                            lerp_unsigned(
+                                _mm256_unpackhi_epi8(b, zero),
+                                _mm256_unpackhi_epi8(other, zero),
+                            ),
+                        )
+                    }
+                }
             };
             let alphas = _mm256_shuffle_epi8(p, spread);
             let mix = |p, b, a| {

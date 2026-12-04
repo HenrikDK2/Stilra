@@ -25,7 +25,7 @@ impl State {
         let became_fixed = !s.limits.fixed() && s.pending_limits.fixed();
         s.limits = s.pending_limits;
         let mut map_change = false;
-        let old_alpha = s.alpha;
+        let old_format = (s.alpha, s.image_w, s.image_h);
         if !s.mapped && s.configured.is_none() {
             if let (Some(p), Some(x), Some((parent, r))) = (&s.popup, &s.xdg, popup_rect) {
                 p.role.configure(
@@ -179,7 +179,8 @@ impl State {
         let s = &mut self.surfaces[index];
         s.committed_callbacks = s.callbacks.len();
         s.damage.clear();
-        let alpha_changed = old_alpha != s.alpha;
+        let effect_change = old_format.0 != s.alpha
+            || s.force_opaque && (old_format.1, old_format.2) != (s.image_w, s.image_h);
         let id = s.id;
         let limits = s.limits;
         if became_fixed && s.mapped && !self.model.floating(id) {
@@ -195,7 +196,7 @@ impl State {
                 map_change = true;
             }
         }
-        if alpha_changed && !map_change {
+        if effect_change && !map_change {
             self.resolve_effects();
         }
         if map_change {

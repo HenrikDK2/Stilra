@@ -37,9 +37,11 @@ impl Entry {
             wm_sys::opacity::blend(
                 &mut frame.as_chunks_mut::<4>().0[dst..dst + len],
                 &s.pixels.as_chunks::<4>().0[source..source + len],
-                &self.pixels[src..src + len],
-                &self.pixels[next..next + len],
-                weight,
+                wm_sys::opacity::Backdrop::Rows(
+                    &self.pixels[src..src + len],
+                    &self.pixels[next..next + len],
+                    weight,
+                ),
                 s.effects.opacity,
                 s.alpha,
             );

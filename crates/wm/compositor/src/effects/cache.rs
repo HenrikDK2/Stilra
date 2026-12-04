@@ -203,6 +203,7 @@ impl Cache {
             entry.used.set(self.access);
             return (entry.clone(), false);
         }
+        let previous = self.build_ns;
         let start = wm_sys::time::monotonic_ns();
         let sources: Vec<_> = lower().collect();
         let row_step = if self.reduced || s.stack_root.is_some() && s.effects.frost == 0 {
@@ -253,7 +254,7 @@ impl Cache {
             );
         }
         let build_ns = wm_sys::time::monotonic_ns() - start;
-        self.build_ns = self.build_ns.saturating_add(build_ns);
+        self.build_ns = previous.saturating_add(build_ns);
         let entry = std::rc::Rc::new(Entry {
             used: std::cell::Cell::new(self.access),
             build_ns,

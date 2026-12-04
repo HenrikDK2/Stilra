@@ -38,6 +38,9 @@ pub(super) fn sample(s: &Surface, x: i32, y: i32, out: &mut Pixel) {
     let b = s.buffer_rect();
     let (u, v) = (x - b.x, y - b.y);
     if u < 0 || v < 0 || u >= s.image_w || v >= s.image_h {
+        if s.force_opaque {
+            *out = [0, 0, 0, 255];
+        }
         return;
     }
     let pixel = s.pixels.as_chunks::<4>().0[v as usize * s.image_w as usize + u as usize];
@@ -46,9 +49,10 @@ pub(super) fn sample(s: &Surface, x: i32, y: i32, out: &mut Pixel) {
         out[3] = 255;
         return;
     }
-    super::blend(
+    wm_sys::opacity::blend(
         std::slice::from_mut(out),
         std::slice::from_ref(&pixel),
+        wm_sys::opacity::Backdrop::Frame,
         s.effects.opacity,
         s.alpha && !s.force_opaque,
     );
