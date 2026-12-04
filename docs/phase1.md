@@ -4,7 +4,7 @@ Minimal tiling Wayland compositor. Deferred: panels, widgets, themes, animations
 
 ## Behavior
 
-- Tiling per workspace using the workspace's current layout (see Config). No floating.
+- Tiling per workspace using the workspace's current layout (see Config).
 - New window: focused, takes slot 1. Close: focus the next.
 - Border 2 px: distinct color when focused, dim otherwise.
 - Focus: prefer perpendicular overlap and nearest facing edge in the arrow's direction; otherwise nearest center. No wraparound.
@@ -209,6 +209,7 @@ wallpaper {
 | `x_map_request` | XID | WM received X11 MapRequest |
 | `map` | window id | first buffer commit of a new toplevel |
 | `focus` | surface id, or 0 for no focus | keyboard focus changed |
+| `float` | window id:0 or 1 | returned to tiling or became floating |
 | `frame` | frame seq | composed frame handed to backend |
 | `present` | frame seq | host presentation/frame done or KMS flip completion |
 
