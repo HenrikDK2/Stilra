@@ -5,9 +5,9 @@
 ## Decision
 
 - `files` is its own process; its threads never share memory with wm. ADR 0002 (compositor pixel pool) does not apply.
-- Main thread: one epoll loop owns the model, Wayland, inotify, mountinfo, D-Bus, signals and timers. It does no file I/O after start (config and fonts only).
+- Main thread: one epoll loop owns the model, Wayland, inotify, mountinfo, D-Bus, signals and timers. Its only file I/O: config (start and change), fonts at start, procfs mountinfo. Everything else, including the archiver `PATH` lookup, runs on a lane.
 - Two plain `std::thread` lanes, started at launch:
-  - loader: listing, stat batches, statvfs, thumbnails, MIME/apps, property sums;
+  - loader: listing, stat batches, statvfs, thumbnails, MIME/apps, property sums, archiver lookup;
   - operations: copy, move, trash, delete, fsync, and the archiver child (extract, compress).
 - Slow filesystem: a loader job blocked > 300 ms on one filesystem moves that filesystem's pending jobs to an extra lane; at most 2 extra (4 lanes total); an extra lane exits when drained.
 - Lanes block on a futex-backed channel while idle (0 wakeups); results return through a bounded queue plus one completion eventfd watched by the main loop.

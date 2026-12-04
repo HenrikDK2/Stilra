@@ -28,7 +28,7 @@ Spec `phase1.md#panel`, design `design/panel/`.
 Spec `phase1.md#files`, design `design/files/` (slices S0-S22 there), decision 0005.
 
 - In flight: S0 contract (spec, config skip in wm, `spawn` action, `Mod+E`).
-- Missing, in design order: S2 `shared-keymap`, S3 `wm-sys` additions → S1 `shared-config`, S5 `files-core`, S6 `shared-image` thumbnails → S7 app skeleton → S8, S9, S11, S12, S13, S14, S16 → S10 extract, S15 clipboard/drag → S22 compress → S17 decoders → optimization phase.
+- Missing, in design order: S2 `shared-keymap`, S3 `wm-sys` additions → S1 `shared-config`, S5 `files-core`, S6 `shared-image` thumbnails → S7 app skeleton → S8, S9, S11, S12, S13, S14, S16 → S10 extract, S15 clipboard/drag → S22 compress, S17 decoders → optimization phase.
 
 ### Zero-copy and GPU renderer (decision 0003)
 

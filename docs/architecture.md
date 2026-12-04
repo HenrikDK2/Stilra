@@ -69,7 +69,7 @@ docs/
 
 - `wm` -> `wm-core`, `wm-sys`, `wm-color`, `wm-display`, `wm-x11`; `wm-bench` -> `wm-sys`, `wm-x11`. Libraries depend on nothing.
 - `wm-portal` -> `wm-sys`, `shared-pipewire`, `shared-dbus`, `shared-raster`, `shared-font`. `shared-pipewire` depends on nothing and forbids unsafe.
-- `files` -> `files-core`, `files-ops`, `shared-config`, `shared-keymap`, `shared-raster`, `shared-font`, `shared-image`, `shared-dbus`, `wm-sys`; archives through the external `bsdtar` program. `panel` -> `shared-config` once it exists.
+- `files` -> `files-core`, `files-ops`, `shared-config`, `shared-keymap`, `shared-raster`, `shared-font`, `shared-image`, `shared-dbus`, `wm-sys`; `files-ops` -> `files-core`, `shared-image`, `wm-sys`; `files-core` depends on nothing. Archives through the external `bsdtar` program. `panel` -> `shared-config` once it exists.
 - Tools and components talk to `wm` over protocols, never by linking it.
 
 ## `wm/compositor/src`
