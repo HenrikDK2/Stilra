@@ -76,7 +76,8 @@ pub enum ClientNodeEvent<'a> {
         size: u32,
     },
     /// Activation area of peer `node_id` and the eventfd that wakes it;
-    /// `signal_fd_index: None` with mem id [`super::ID_INVALID`] removes it.
+    /// `signal_fd_index: None` (signalfd -1) or mem id
+    /// [`super::ID_INVALID`] removes it.
     SetActivation {
         node_id: u32,
         signal_fd_index: Option<usize>,
