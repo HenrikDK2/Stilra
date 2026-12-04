@@ -2,18 +2,18 @@ use super::*;
 use crate::render::direct::DirectPresent;
 use std::sync::Mutex;
 
-fn pool_size(b: &crate::handlers::Buffer) -> usize {
-    b.offset + (b.h as usize - 1) * b.stride + b.w as usize * 4
+fn pool_size(buffer: &crate::handlers::Buffer) -> usize {
+    buffer.offset + (buffer.h as usize - 1) * buffer.stride + buffer.w as usize * 4
 }
 
-pub(super) fn present_path(b: &crate::handlers::Buffer) -> crate::render::direct::PresentPath {
+pub(super) fn present_path(buffer: &crate::handlers::Buffer) -> crate::render::direct::PresentPath {
     use crate::render::direct::PresentPath;
     use std::sync::atomic::Ordering;
-    if b.host_shareable.load(Ordering::Relaxed) {
+    if buffer.host_shareable.load(Ordering::Relaxed) {
         return PresentPath::Direct;
     }
-    if !b.ten_bit && wm_sys::memory::shareable_pool(&b.file, pool_size(b)) {
-        b.host_shareable.store(true, Ordering::Relaxed);
+    if !buffer.ten_bit && wm_sys::memory::shareable_pool(&buffer.file, pool_size(buffer)) {
+        buffer.host_shareable.store(true, Ordering::Relaxed);
         PresentPath::Direct
     } else {
         PresentPath::Compose
@@ -22,22 +22,22 @@ pub(super) fn present_path(b: &crate::handlers::Buffer) -> crate::render::direct
 
 pub(super) fn shared_buffer(
     shm: &wl_shm::WlShm,
-    q: &QueueHandle<State>,
+    queue: &QueueHandle<State>,
     frame: &DirectPresent,
 ) -> wl_buffer::WlBuffer {
-    let b = frame.buffer();
-    let pool = shm.create_pool(b.file.as_fd(), pool_size(b) as i32, q, ());
-    let buffer = pool.create_buffer(
-        b.offset as i32,
-        b.w,
-        b.h,
-        b.stride as i32,
+    let buffer = frame.buffer();
+    let pool = shm.create_pool(buffer.file.as_fd(), pool_size(buffer) as i32, queue, ());
+    let host_buffer = pool.create_buffer(
+        buffer.offset as i32,
+        buffer.w,
+        buffer.h,
+        buffer.stride as i32,
         wl_shm::Format::Xrgb8888,
-        q,
+        queue,
         Mutex::new(Some(frame.clone())),
     );
     pool.destroy();
-    buffer
+    host_buffer
 }
 
 impl Dispatch<wl_buffer::WlBuffer, Mutex<Option<DirectPresent>>> for State {

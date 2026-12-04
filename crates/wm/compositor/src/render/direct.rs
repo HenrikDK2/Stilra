@@ -12,7 +12,9 @@ pub(crate) enum PresentPath {
     DirectCopy,
 }
 
-pub(crate) struct DirectPresent(WlBuffer);
+pub(crate) struct DirectPresent {
+    resource: WlBuffer,
+}
 
 impl DirectPresent {
     pub(crate) fn from_resource(buffer: &WlBuffer) -> Option<Self> {
@@ -25,28 +27,30 @@ impl DirectPresent {
             .unwrap()
             .uses
             .fetch_add(1, Ordering::Relaxed);
-        Self(buffer.clone())
+        Self {
+            resource: buffer.clone(),
+        }
     }
 
     pub(crate) fn buffer(&self) -> &Buffer {
-        self.0.data::<Buffer>().unwrap()
+        self.resource.data::<Buffer>().unwrap()
     }
 
     pub(crate) fn fault(&self) {
-        self.0.post_error(0u32, "unreadable shm buffer");
+        self.resource.post_error(0u32, "unreadable shm buffer");
     }
 }
 
 impl Clone for DirectPresent {
     fn clone(&self) -> Self {
-        Self::hold(&self.0)
+        Self::hold(&self.resource)
     }
 }
 
 impl Drop for DirectPresent {
     fn drop(&mut self) {
-        if self.buffer().uses.fetch_sub(1, Ordering::AcqRel) == 1 && self.0.is_alive() {
-            self.0.release();
+        if self.buffer().uses.fetch_sub(1, Ordering::AcqRel) == 1 && self.resource.is_alive() {
+            self.resource.release();
         }
     }
 }
@@ -56,15 +60,16 @@ impl Surface {
         let Some(frame) = self.held.take() else {
             return;
         };
-        let b = frame.buffer();
-        let stride = b.w as usize * 4;
-        if !b.map.copy_rows(
-            b.offset,
-            b.stride,
+        let buffer = frame.buffer();
+        let stride = buffer.w as usize * 4;
+
+        if !buffer.map.copy_rows(
+            buffer.offset,
+            buffer.stride,
             &mut self.pixels,
             stride,
             stride,
-            b.h as usize,
+            buffer.h as usize,
         ) {
             frame.fault();
         }
@@ -88,15 +93,18 @@ impl State {
             bounds,
             pixel_pool: self.pixel_pool.as_ref(),
         };
-        let s = scene.ordered().filter(|s| s.rect.is_some()).last()?;
+        let surface = scene
+            .ordered()
+            .filter(|surface| surface.rect.is_some())
+            .last()?;
 
-        (s.mapped
-            && !s.border
-            && (!self.model.floating(s.id) || self.model.fullscreen(s.id))
-            && s.effects == Default::default()
-            && image_rect(s) == bounds
-            && s.buffer_rect() == bounds)
-            .then_some(s)
+        (surface.mapped
+            && !surface.border
+            && (!self.model.floating(surface.id) || self.model.fullscreen(surface.id))
+            && surface.effects == Default::default()
+            && image_rect(surface) == bounds
+            && surface.buffer_rect() == bounds)
+            .then_some(surface)
     }
 
     fn matches_output(&self, surface: &Surface, buffer: &Buffer) -> bool {
@@ -110,21 +118,21 @@ impl State {
     }
 
     pub(crate) fn retain_candidate(&self, index: usize) -> bool {
-        let s = &self.surfaces[index];
-        let Some(b) = s
+        let surface = &self.surfaces[index];
+        let Some(buffer) = surface
             .pending
             .as_ref()
             .and_then(Option::as_ref)
-            .and_then(|b| b.data::<Buffer>())
+            .and_then(|buffer| buffer.data::<Buffer>())
         else {
             return false;
         };
-        b.w == self.w
-            && b.h == self.h
-            && (!b.alpha || s.opaque.covers(self.bounds()))
-            && self.matches_output(s, b)
-            && (!s.mapped || self.top_candidate().is_some_and(|top| top.id == s.id))
-            && (self.direct_target)(b) != PresentPath::Compose
+        buffer.w == self.w
+            && buffer.h == self.h
+            && (!buffer.alpha || surface.opaque.covers(self.bounds()))
+            && self.matches_output(surface, buffer)
+            && (!surface.mapped || self.top_candidate().is_some_and(|top| top.id == surface.id))
+            && (self.direct_target)(buffer) != PresentPath::Compose
     }
 
     pub(crate) fn prepare_import(
@@ -136,11 +144,11 @@ impl State {
             self.restore_frame_image();
             return None;
         }
-        let s = &mut self.surfaces[index];
-        if s.pending.is_some() {
-            s.restore_direct();
+        let surface = &mut self.surfaces[index];
+        if surface.pending.is_some() {
+            surface.restore_direct();
         }
-        if self.presented.is_some() || s.held.is_some() {
+        if self.presented.is_some() || surface.held.is_some() {
             None
         } else {
             self.commit_frame_image(index)
@@ -148,32 +156,38 @@ impl State {
     }
 
     fn direct_surface(&self) -> Option<usize> {
-        let s = self.top_candidate()?;
-        let b = s.held.as_ref()?.buffer();
-        (visibility::opaque_image(s, self.bounds()) && self.matches_output(s, b))
-            .then(|| self.surfaces.iter().position(|w| w.id == s.id).unwrap())
+        let surface = self.top_candidate()?;
+        let buffer = surface.held.as_ref()?.buffer();
+        (visibility::opaque_image(surface, self.bounds()) && self.matches_output(surface, buffer))
+            .then(|| {
+                self.surfaces
+                    .iter()
+                    .position(|w| w.id == surface.id)
+                    .unwrap()
+            })
     }
 
     pub(crate) fn prepare_present(&mut self) {
         let candidate = self.direct_surface();
         let path = candidate
-            .map(|i| (self.direct_target)(self.surfaces[i].held.as_ref().unwrap().buffer()))
+            .map(|index| (self.direct_target)(self.surfaces[index].held.as_ref().unwrap().buffer()))
             .unwrap_or(PresentPath::Compose);
-        let index = candidate.filter(|_| path != PresentPath::Compose);
+        let direct_index = candidate.filter(|_| path != PresentPath::Compose);
         if self.present_path.is_none() || self.present_path() != path {
             self.dirty.add(self.bounds());
             self.trace.push(Event::Present(path));
             self.present_path = Some(path);
         }
+        // A composed frame needs the full image, including newly exposed pixels.
         let bounds = self.bounds();
-        for i in 0..self.surfaces.len() {
-            if Some(i) != index && self.surfaces[i].held.is_some() {
-                self.surfaces[i].restore_direct();
-                self.surfaces[i].damage.add(bounds);
-                super::hdr_surface::import(self, i);
-                self.surfaces[i].damage.clear();
+        for index in 0..self.surfaces.len() {
+            if Some(index) != direct_index && self.surfaces[index].held.is_some() {
+                self.surfaces[index].restore_direct();
+                self.surfaces[index].damage.add(bounds);
+                super::hdr_surface::import(self, index);
+                self.surfaces[index].damage.clear();
             }
         }
-        self.presented = index.and_then(|i| self.surfaces[i].held.clone());
+        self.presented = direct_index.and_then(|index| self.surfaces[index].held.clone());
     }
 }

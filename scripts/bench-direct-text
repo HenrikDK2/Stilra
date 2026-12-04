@@ -11,7 +11,7 @@ import subprocess as sp
 from flow_session import session
 
 
-def frame(stream):
+def wait_for_frame(stream):
     callback = None
     for msg in stream:
         request = re.search(rb"\.frame\(new id wl_callback[#@](\d+)", msg)
@@ -22,8 +22,9 @@ def frame(stream):
     raise RuntimeError("foot exited before frame callback")
 
 
-def cpu(pid):
-    return sum(int(p.read_text().split()[0]) for p in Path(f"/proc/{pid}/task").glob("*/schedstat"))
+def compositor_cpu_ns(pid):
+    threads = Path(f"/proc/{pid}/task").glob("*/schedstat")
+    return sum(int(thread.read_text().split()[0]) for thread in threads)
 
 
 def measure():
@@ -35,13 +36,13 @@ def measure():
         with open(fifo, "r+b", buffering=0) as writer:
             terminal = s.process(["env", "WAYLAND_DEBUG=client", "foot", "--fullscreen",
                                   "-o", "cursor.blink=no", "cat", fifo], stderr=sp.PIPE)
-            frame(terminal.stderr)
-            for i in range(128):
-                if i == 8:
-                    start = cpu(s.wm.pid)
+            wait_for_frame(terminal.stderr)
+            for frame_index in range(128):
+                if frame_index == 8:
+                    start = compositor_cpu_ns(s.wm.pid)
                 writer.write(b"".join(itertools.islice(lines, 8)))
-                frame(terminal.stderr)
-            elapsed = cpu(s.wm.pid) - start
+                wait_for_frame(terminal.stderr)
+            elapsed = compositor_cpu_ns(s.wm.pid) - start
         paths = [r[1] for r in s.finish() if r[0] == "present" and r[1].startswith("path=")]
         print(f"foot 1920x1080, 120 eight-line scrolls: {elapsed / 120e6:.4f} ms CPU/frame; {paths}")
 
