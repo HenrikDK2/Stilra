@@ -18,11 +18,10 @@ pub(super) fn setting(key: Word, errors: &mut Vec<Diagnostic>) {
 pub(super) fn parse(block: Block<'_>, errors: &mut Vec<Diagnostic>) -> Option<Vec<String>> {
     let mut args = Vec::new();
     if !block.fields.contains_key("path") {
-        errors.push(
-            block
-                .label
-                .error("Wallpaper needs a path.", "path = ~/Pictures/wallpapers"),
-        );
+        let example = "path = ~/Pictures/wallpapers";
+        let mut diagnostic = block.label.error("Wallpaper needs a path.", example);
+        diagnostic.suggestion = Some(example.into());
+        errors.push(diagnostic);
     }
     for (key, value) in block.fields {
         let v = value.text;
@@ -35,7 +34,19 @@ pub(super) fn parse(block: Block<'_>, errors: &mut Vec<Diagnostic>) -> Option<Ve
                     && v.starts_with('#')
                     && v[1..].bytes().all(|b| b.is_ascii_hexdigit()))
                 {
-                    errors.push(value.error("Invalid wallpaper color.", "#rrggbb"));
+                    let mut diagnostic = value.error("Invalid wallpaper color.", "#rrggbb");
+                    let digits = v.trim_start_matches('#');
+                    if digits.bytes().all(|b| b.is_ascii_hexdigit()) {
+                        diagnostic.suggestion = match digits.len() {
+                            6 => Some(format!("#{digits}")),
+                            3 => Some(format!(
+                                "#{}",
+                                digits.chars().flat_map(|c| [c, c]).collect::<String>()
+                            )),
+                            _ => None,
+                        };
+                    }
+                    errors.push(diagnostic);
                 }
                 &[]
             }
@@ -54,7 +65,14 @@ pub(super) fn parse(block: Block<'_>, errors: &mut Vec<Diagnostic>) -> Option<Ve
                         .checked_mul(factor)
                 });
                 if time.is_none() || (key == "interval" && time == Some(0)) {
-                    errors.push(value.error("Invalid wallpaper time.", "600ms, 30s, 10m, or 1h"));
+                    let mut diagnostic =
+                        value.error("Invalid wallpaper time.", "600ms, 30s, 10m, or 1h");
+                    if v.parse::<u64>()
+                        .is_ok_and(|n| n <= u64::MAX / 1_000_000 && (n > 0 || key == "duration"))
+                    {
+                        diagnostic.suggestion = Some(format!("{v}ms"));
+                    }
+                    errors.push(diagnostic);
                 }
                 &[]
             }

@@ -92,9 +92,9 @@ def configured(session, wm, line):
             os.kill(int(child()[0]), signal.SIGKILL)
             line(s.wm.stderr, b"Wallpaper failed:")
             assert child() == []
-            path.with_suffix(".bad").write_text("wallpaper {\n mode = fil\n color = #abc\n transition = fde\n duration = forever\n order = sortd\n}\n")
+            path.with_suffix(".bad").write_text("wallpaper {\n mode = fil\n color = #abc\n transition = fde\n duration = 600\n order = sortd\n}\n")
             result = sp.run([wm,"--check-config",path.with_suffix(".bad")],env=s.env,capture_output=True,text=True)
-            assert result.returncode and all(t in result.stderr for t in ("fill","fade","sorted","#rrggbb","600ms","needs a path")), result.stderr
+            assert result.returncode and all(t in result.stderr for t in ("did you mean 'fill'", "did you mean 'fade'", "did you mean 'sorted'", "did you mean '#aabbcc'", "did you mean '600ms'", "needs a path")), result.stderr
             s.finish()
 
 
