@@ -177,8 +177,10 @@ impl ClientNode {
     }
 
     /// Meta and chunk offsets of buffer `buffer_id`, once PortBuffers was
-    /// sent ([`Event::BuffersReady`]).
+    /// sent ([`Event::BuffersReady`]). `None` once the node failed.
     pub fn buffer_layout(&self, buffer_id: u32) -> Option<&BufferLayout> {
+        self.require_node().ok()?;
+
         let set = self.buffers.as_ref().filter(|set| set.sent)?;
 
         set.layouts.get(buffer_id as usize)

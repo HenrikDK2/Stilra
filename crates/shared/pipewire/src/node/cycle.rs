@@ -66,6 +66,8 @@ impl ClientNode {
         now_nsec: u64,
         buffer_id: Option<u32>,
     ) -> Result<CycleOutcome> {
+        self.require_node()?;
+
         if self.stream != StreamState::Running {
             return Err(Error::State("node not started"));
         }
@@ -143,6 +145,8 @@ impl ClientNode {
     /// Handles a wakeup of the own eventfd (graph finished the cycle).
     /// Returns `false` for a spurious wakeup.
     pub fn cycle_complete<M: Memory>(&mut self, memory: &mut M, now_nsec: u64) -> Result<bool> {
+        self.require_node()?;
+
         let own = self.graph.own.ok_or(Error::State("no transport"))?;
         let process_status = status::HAVE_DATA as i32;
 
@@ -158,6 +162,8 @@ impl ClientNode {
     /// last buffer (`NEED_DATA`) and which one. `None` without a mapped
     /// consumer.
     pub fn recycle_state<M: Memory>(&self, memory: &mut M) -> Result<Option<IoBuffersState>> {
+        self.require_node()?;
+
         let Some(io) = self.graph.mix.and_then(|mix| mix.io) else {
             return Ok(None);
         };
