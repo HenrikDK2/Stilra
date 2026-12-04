@@ -4,6 +4,7 @@ use super::{session::Stream, slots::Pacer};
 use crate::{capture::WmRequest, pipewire::FrameMeta};
 
 use shared_pipewire::meta::Region;
+use std::slice;
 
 impl Stream {
     /// wm filled `slot`: write its metas, queue it and publish when the
@@ -20,16 +21,26 @@ impl Stream {
             pts,
             seq,
         } = ready;
+
+        // wm's damage covers changes since this slot was last written, not
+        // since the last delivered frame: a frame replacing an unpublished
+        // one reports its whole crop.
+        let replaces_queued = self.slots.queued().is_some_and(|queued| queued != slot);
         let filled = self.slots.filled(slot);
         let stride = self.pool_stride(slot);
 
         if filled && let Some(node) = &mut self.node {
+            let damage = match replaces_queued {
+                true => slice::from_ref(&crop),
+                false => self.damage.rects(),
+            };
+
             let frame = FrameMeta {
                 pts_ns: pts,
                 seq: u64::from(seq),
                 corrupted: false,
                 crop,
-                damage: self.damage.rects(),
+                damage,
                 chunk_offset: 0,
                 chunk_size: stride.saturating_mul(self.pool.size.1),
                 stride: stride as i32,
