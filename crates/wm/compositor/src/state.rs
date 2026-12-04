@@ -36,6 +36,7 @@ pub struct Surface {
     pub requested: (i32, i32),
     pub interactive: bool,
     pub mapped: bool,
+    traced_map: bool,
     pub rect: Option<Rect>,
     pub active: bool,
     pub border: bool,
@@ -139,6 +140,7 @@ impl State {
             requested: (0, 0),
             interactive: false,
             mapped: false,
+            traced_map: false,
             rect: None,
             active: false,
             border: false,
@@ -161,6 +163,7 @@ impl State {
         self.cleanup();
         self.model.reserve(self.surfaces.len());
         let surface = self.surface_mut(obj)?;
+        surface.traced_map = false;
         surface.configured = None;
         surface.next_configure = None;
         surface.pixels = Vec::new();
@@ -305,9 +308,12 @@ impl State {
                             s.mapped = true;
                             map_change = true;
                             if s.top.is_some() {
-                                self.model.insert(s.id)
+                                self.model.insert(s.id);
+                                if !s.traced_map {
+                                    self.trace.push(Event::Number("map", s.id.into()));
+                                    s.traced_map = true;
+                                }
                             }
-                            self.trace.push(Event::Number("map", s.id.into()));
                             for out in &self.outputs {
                                 if out.id().same_client_as(&s.obj.id()) {
                                     s.obj.enter(out)

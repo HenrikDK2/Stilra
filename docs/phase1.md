@@ -74,7 +74,7 @@ X11-only launchers (dmenu) need XWayland: deferred.
 | `action` | action name | dispatch finished (spawn: `exec` requested) |
 | `spawn` | child pid | child created |
 | `map` | window id | first buffer commit of a new toplevel |
-| `focus` | window id | keyboard focus changed |
+| `focus` | surface id, or 0 for no focus | keyboard focus changed |
 | `frame` | frame seq | composed frame handed to backend |
 | `present` | frame seq | nested only: host presentation or frame done |
 
