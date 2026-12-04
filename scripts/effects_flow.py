@@ -43,13 +43,16 @@ def cache_flow(session, binary, line):
         assert counts==[6,1], counts
 
 def alpha_flow(session, binary, line):
-    with session(config="window {\n blur = 20\n}\n") as s:
+    rules = "window {\n opacity = 0%\n frost = 100%\n}\napp org.* {\n opacity = 100%\n blur = 20\n}\napp org.glass {\n frost = 0%\n}\n"
+    with session(config=rules) as s:
         image = s.path/"edge.ppm"
         image.write_bytes(b"P6\n320 1\n255\n"+bytes([0]*480+[255]*480))
         launch(s,binary,line,"-i",str(image),"-m","stretch")
-        s.client(61,"glass-alpha")
+        s.client(61,"glass-alpha","org.glass")
         data=s.pixels((163,120,61),(300,120,61),(15,120,0))
         assert 50 < data[(120*320+159)*3] < 180
+        s.send("Super+F")
+        s.pixels((159,120,0),(160,120,61))
         s.finish()
 
 
