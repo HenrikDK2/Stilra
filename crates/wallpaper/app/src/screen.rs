@@ -190,9 +190,7 @@ impl Screen {
                 slot.edge = Some(edge);
             }
             (Effect::Fade, Some(old)) if !finished => {
-                for ((dst, &a), &b) in dst.iter_mut().zip(old).zip(new) {
-                    *dst = blend(a, b, alpha);
-                }
+                wm_sys::memory::fade(dst, old, new, alpha);
             }
             _ => dst.copy_from_slice(new),
         }
@@ -241,11 +239,6 @@ impl Screen {
         s.commit();
         Ok(())
     }
-}
-fn blend(a: u32, b: u32, t: u32) -> u32 {
-    let rb = ((a & 0xff00ff) * (256 - t) + (b & 0xff00ff) * t) >> 8 & 0xff00ff;
-    let g = ((a & 0xff00) * (256 - t) + (b & 0xff00) * t) >> 8 & 0xff00;
-    0xff000000 | rb | g
 }
 impl Drop for Screen {
     fn drop(&mut self) {
