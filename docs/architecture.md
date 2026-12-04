@@ -10,6 +10,7 @@ crates/<component>/<part>/   package `<component>-<part>`; main binary is `<comp
     compositor/      bin `wm`: compositor process (I/O, protocols, wiring)
     core/            lib `wm-core`: pure WM model (no I/O, no deps, no unsafe)
     sys/             lib `wm-sys`: syscall wrappers; only crate with unsafe
+      src/memory/fade.rs     scalar and AVX2 wallpaper blend
     color/           lib `wm-color`: pure color model and transforms (HDR/SDR)
     display/         lib `wm-display`: pure EDID/DisplayID parsing, output capabilities
     x11/             lib `wm-x11`: in-house X11 wire client for the XWayland WM role
