@@ -632,6 +632,11 @@ keybinds {
             ("11:1","missing its closing"), ("13:2","shortcut appears twice"),
         ]:
             assert re.search(rf"{location}: .*{reason}",errors.stderr),errors.stderr
+        config.write_bytes(b"# first line\nterminal = \xff\nlauncher = \xff")
+        encoding = sp.run(check, env=env, capture_output=True, text=True)
+        assert encoding.returncode == 1
+        for location in ("2:12", "3:12"):
+            assert f"{config}:{location}: This character is not valid UTF-8." in encoding.stderr
         for source in (None, defaults, bad):
             with session(config=source) as s:
                 s.client(31)

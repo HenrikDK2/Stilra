@@ -1,7 +1,7 @@
 use crate::{input::KeyRoute, state::State};
 use std::io;
 use std::path::Path;
-use wm_core::config::Config;
+use wm_core::config::{Config, Diagnostic};
 
 pub fn read_config(
     path: Option<&Path>,
@@ -9,8 +9,34 @@ pub fn read_config(
     required: bool,
 ) -> Result<Config, Vec<String>> {
     let source = if let Some(path) = path {
-        match std::fs::read_to_string(path) {
-            Ok(source) => source,
+        match std::fs::read(path) {
+            Ok(bytes) => match String::from_utf8(bytes) {
+                Ok(source) => source,
+                Err(err) => {
+                    let bytes = err.as_bytes();
+                    let lossy = String::from_utf8_lossy(bytes);
+                    let mut errors = Config::parse(&lossy, modifier).err().unwrap_or_default();
+                    for (i, line) in bytes.split(|&v| v == b'\n').enumerate() {
+                        let mut column = 1;
+                        for chunk in line.utf8_chunks() {
+                            column += chunk.valid().chars().count();
+                            if !chunk.invalid().is_empty() {
+                                errors.push(Diagnostic::encoding(
+                                    i + 1,
+                                    column,
+                                    &String::from_utf8_lossy(line),
+                                ));
+                                column += 1;
+                            }
+                        }
+                    }
+                    errors.sort_by_key(|d| (d.line, d.column));
+                    return Err(errors
+                        .iter()
+                        .map(|d| d.format(&path.to_string_lossy()))
+                        .collect());
+                }
+            },
             Err(e) if !required && e.kind() == io::ErrorKind::NotFound => String::new(),
             Err(e) => return Err(vec![format!("{}: {e}", path.display())]),
         }

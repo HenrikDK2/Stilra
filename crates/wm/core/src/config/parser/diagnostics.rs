@@ -9,6 +9,17 @@ pub struct Diagnostic {
     pub suggestion: Option<String>,
 }
 impl Diagnostic {
+    pub fn encoding(line: usize, column: usize, source: &str) -> Self {
+        Self {
+            line,
+            column,
+            width: 1,
+            source: source.into(),
+            message: "This character is not valid UTF-8.".into(),
+            expected: "text saved as UTF-8".into(),
+            suggestion: None,
+        }
+    }
     pub fn format(&self, file: &str) -> String {
         let suggestion = self
             .suggestion
@@ -21,7 +32,11 @@ impl Diagnostic {
             self.column,
             self.message,
             self.source,
-            " ".repeat(self.column - 1),
+            self.source
+                .chars()
+                .take(self.column - 1)
+                .map(|c| if c == '\t' { c } else { ' ' })
+                .collect::<String>(),
             "^".repeat(self.width),
             self.expected
         )
