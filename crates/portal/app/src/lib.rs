@@ -7,17 +7,20 @@
 #![forbid(unsafe_code)]
 
 mod bus;
+pub mod capture;
 mod ensure;
 mod environment;
 mod frontend;
 pub mod grants;
 pub mod picker;
+mod pipewire;
 mod portal;
 mod protocol;
 mod revoke;
 pub mod scope;
 mod screencast;
 mod screenshot;
+mod stream;
 pub mod streams;
 mod systemd;
 mod wm;

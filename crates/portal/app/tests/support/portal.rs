@@ -123,6 +123,21 @@ impl Flow {
         assert_eq!(owner, "", "portal name still owned");
     }
 
+    /// Process id, for benches reading `/proc/<pid>`.
+    pub fn pid(&self, child: ChildId) -> u32 {
+        self.children[child.0].process.id()
+    }
+
+    /// CPU time the process has run so far (`/proc/<pid>/schedstat`), in
+    /// ns: flows assert an idle portal does not spin.
+    pub fn cpu_time_ns(&self, child: ChildId) -> u64 {
+        let path = format!("/proc/{}/schedstat", self.pid(child));
+        let schedstat = std::fs::read_to_string(path).unwrap();
+        let on_cpu = schedstat.split_whitespace().next().unwrap();
+
+        on_cpu.parse().unwrap()
+    }
+
     pub fn log(&self, child: ChildId) -> String {
         self.children[child.0].log()
     }

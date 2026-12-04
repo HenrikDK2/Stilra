@@ -114,7 +114,7 @@ fn names_owner(message: &Message, owner_serial: u32) -> bool {
 }
 
 /// `WM_TEST_TIME_SCALE`: positive integer divisor of product timeouts.
-fn time_scale() -> u64 {
+pub(crate) fn time_scale() -> u64 {
     std::env::var("WM_TEST_TIME_SCALE")
         .ok()
         .and_then(|value| value.parse().ok())

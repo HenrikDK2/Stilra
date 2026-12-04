@@ -1,13 +1,19 @@
-//! One flow: sandbox, D-Bus peers, portal processes and an optional fake wm,
-//! all watched by one epoll set. Every wait blocks on readiness; the timer
-//! only fails a hung flow.
-use super::{FRONTEND_NAME, PORTAL_NAME, Sandbox, portal::Portal, string, wm::FakeWm};
+//! One flow: sandbox, D-Bus peers, portal processes, an optional fake wm
+//! and an optional fake PipeWire daemon, all watched by one epoll set.
+//! Every wait blocks on readiness; the timer only fails a hung flow.
+use super::{
+    FRONTEND_NAME, PORTAL_NAME, Sandbox, pipewire::FakePipewire, portal::Portal, string, wm::FakeWm,
+};
+
 use shared_dbus::{Connection, Kind, Message, Value};
 use std::os::fd::AsFd;
 use wm_sys::event::{Poll, Timer};
 
 const TIMEOUT_TOKEN: u64 = 1;
 pub(super) const WM_TOKEN: u64 = 2;
+/// Fake PipeWire daemon tokens: `PIPEWIRE_TOKEN..PIPEWIRE_TOKEN_END`.
+pub(super) const PIPEWIRE_TOKEN: u64 = 10;
+pub(super) const PIPEWIRE_TOKEN_END: u64 = PEER_TOKEN;
 const PEER_TOKEN: u64 = 100;
 pub(super) const CHILD_TOKEN: u64 = 1000;
 
@@ -31,6 +37,7 @@ struct Peer {
 pub struct Flow {
     pub(super) children: Vec<Portal>,
     pub wm: Option<FakeWm>,
+    pub pipewire: Option<FakePipewire>,
     /// `None` once disconnected.
     peers: Vec<Option<Peer>>,
     pub(super) poll: Poll,
@@ -50,6 +57,7 @@ impl Flow {
         Self {
             children: Vec::new(),
             wm: None,
+            pipewire: None,
             peers: Vec::new(),
             poll,
             _timeout: timeout,
@@ -80,6 +88,9 @@ impl Flow {
             TIMEOUT_TOKEN => self.timed_out(),
             WM_TOKEN => self.wm.as_mut().expect("wm watched").dispatch(),
             token if token >= CHILD_TOKEN => self.child_output((token - CHILD_TOKEN) as usize),
+            token if (PIPEWIRE_TOKEN..PIPEWIRE_TOKEN_END).contains(&token) => {
+                self.pipewire_ready(token - PIPEWIRE_TOKEN);
+            }
             token => self.peer_ready((token - PEER_TOKEN) as usize),
         }
     }

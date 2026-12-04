@@ -27,7 +27,7 @@ crates/<component>/<part>/   package `<component>-<part>`; main binary is `<comp
     bench/           bin `wm-bench`: key and pointer injection, latency/resource measurement; bench_drag.py measures held grabs
   calibrate/app/      bin `wm-calibrate`: fullscreen output calibration client
     src/step.rs      calibration step order, value ranges and increments
-  portal/app/         bin `wm-portal`: xdg-desktop-portal backend (ScreenCast, Screenshot), grants; PipeWire I/O and picker planned; decision 0004
+  portal/app/         bin `wm-portal`: xdg-desktop-portal backend (ScreenCast, Screenshot), grants, PipeWire stream producer, picker; decision 0004
     src/picker.rs      picker seam (`Picker` trait, test hook); picker/ holds the UI: host*.rs lifecycle, events, paint, outcome; session.rs and input.rs Wayland state; feed.rs, thumbs.rs wm_share_v1 data and live thumbnails; model, layout, hit, keys, pointer, paint*.rs the dialog; consent.rs, region_ui.rs the other overlays
     src/picker/ui/     generic GUI parts without portal state, for extraction into a shared UI crate: theme, text, brush, painter, widgets, dialog, grid, region tool, input
   portal/data/        portal registration files (`wm.portal`, `wm-portals.conf`, D-Bus service, NixOS snippet)
@@ -87,7 +87,7 @@ Every file under `docs/` must stay linked from here or `AGENTS.md`; `just lint` 
 ## Dependencies
 
 - `wm` -> `wm-core`, `wm-sys`, `wm-color`, `wm-display`, `wm-x11`; `wm-bench` -> `wm-sys`, `wm-x11`. Libraries depend on nothing.
-- `wm-portal` -> `wm-sys`, `shared-dbus`, `shared-raster`, `shared-font`, `shared-keymap`; planned: `shared-pipewire`. `shared-pipewire` depends on nothing and forbids unsafe.
+- `wm-portal` -> `wm-sys`, `shared-dbus`, `shared-raster`, `shared-font`, `shared-keymap`, `shared-pipewire`. `shared-pipewire` depends on nothing and forbids unsafe.
 - `shared-svg` -> `shared-raster`; `shared-desktop` -> `shared-os`; `shared-icons` -> `shared-image`, `shared-svg`, `shared-raster`, `shared-os`, `shared-desktop`; `panel` -> `shared-icons` (themes are installed at runtime, never vendored).
 - `files` -> `files-core`, `files-ops`, `shared-config`, `shared-keymap`, `shared-raster`, `shared-font`, `shared-image`, `shared-dbus`, `wm-sys`; `files-ops` -> `files-core`, `shared-image`, `wm-sys`; `files-core` depends on nothing. Archives through the external `bsdtar` program. `panel`, `wallpaper`, `wm-calibrate`, `wm-core` -> `shared-config`; `shared-config` -> `shared-os`.
 - `shared-os` depends on nothing. Users: `shared-config`, `wallpaper`, `panel-media`, `shared-font`, `wm-x11` (dev).
@@ -170,9 +170,12 @@ grants.rs      grant ids and restore_data; grants/ owns the grants file and sour
 revoke.rs      PermissionStore cleanup after Revoke or Forget
 environment.rs session environment push and frontend restart
 scope.rs       app scope unit names and StartTransientUnit
-wm.rs          wm_share_v1 control: ready, scopes, grant mirror, revoke, config
+wm.rs          wm_share_v1 control: ready, scopes, grant mirror, revoke, config; wm/capture.rs applies capture requests (sources, sessions, pools), wm/topology.rs short-lived picker feed
+capture.rs     messages between the stream producer and wm (WmRequest, CaptureEvent)
+stream/        stream producer: selection -> wm session -> client node (session.rs, resolve.rs), wm session events (wm_events.rs), negotiation against the wm pool (negotiate.rs), node events (graph.rs), metas and capture pacing (frames.rs, slots.rs, damage.rs), graph cycles: publication, buffer returns, retries, keepalive (cycles.rs)
+pipewire/      PipeWire socket I/O for one client node: framing, fd passing, mapped blocks over SharedMapping atomics, eventfds, metas
 ensure.rs      `--ensure` activation helper over wm_share_launcher_v1
-picker.rs      seam to the picker UI; streams.rs seam to PipeWire streams
+picker.rs      seam to the picker UI; streams.rs seam to the stream producer (and the flow fake)
 protocol.rs    client bindings for the share protocols
 ```
 

@@ -1,0 +1,116 @@
+//! The PipeWire node's events: global id for the Start reply, format,
+//! buffers, stream state, extra viewers and failure.
+use super::session::{Buffers, Phase, Stream};
+
+use crate::{
+    capture::{WmRequest, memory, reason},
+    streams::{StreamEvent, StreamInfo},
+};
+
+use shared_pipewire::{Error, node::Event};
+
+impl Stream {
+    pub fn socket_ready(&mut self, now_ns: u64, requests: &mut Vec<WmRequest>) {
+        let Some(node) = &mut self.node else {
+            return;
+        };
+
+        let mut events = std::mem::take(&mut self.node_events);
+        let result = node.on_readable(&mut events);
+
+        for event in events.drain(..) {
+            self.node_event(event, now_ns, requests);
+        }
+
+        self.node_events = events;
+
+        if let Err(error) = result {
+            eprintln!("wm-portal: PipeWire connection lost: {error}");
+            self.end(Some(reason::ERROR), requests);
+        }
+    }
+
+    pub(super) fn node_event(&mut self, event: Event, now_ns: u64, requests: &mut Vec<WmRequest>) {
+        match event {
+            Event::NodeBound { global_id, serial } => self.bound(global_id, serial),
+            Event::FormatNegotiated(format) => {
+                let rate = format.max_framerate;
+
+                self.consumer_fps =
+                    (rate.num > 0 && rate.denom > 0).then(|| rate.num.div_ceil(rate.denom));
+                self.reset_pacer();
+
+                requests.push(WmRequest::Transport {
+                    key: self.key,
+                    memory: memory::MEMFD,
+                });
+            }
+            Event::AllocateBuffers(request) => self.allocate(request, requests),
+            Event::BuffersReady { n_buffers } => {
+                self.slots = self.slots.reoffered(n_buffers as usize);
+                self.buffers = Buffers::Ready;
+                self.arm(now_ns, requests);
+            }
+            Event::BuffersCleared | Event::FormatCleared => {
+                self.buffers = Buffers::Cleared;
+                self.cycle_in_flight = false;
+                self.slots.graph_cleared();
+                self.last_published = None;
+            }
+            Event::Started => {
+                self.running = true;
+                requests.push(WmRequest::Refresh { key: self.key });
+                self.arm(now_ns, requests);
+            }
+            Event::Paused | Event::Suspended => {
+                self.running = false;
+                self.cycle_in_flight = false;
+            }
+            Event::ExtraViewer { mix_id, peer_id } => requests.push(WmRequest::ViewerAdded {
+                key: self.key,
+                viewer_id: mix_id,
+                name: format!("PipeWire node {peer_id}"),
+            }),
+            Event::ExtraViewerGone { mix_id } => requests.push(WmRequest::ViewerRemoved {
+                key: self.key,
+                viewer_id: mix_id,
+            }),
+            Event::Failed(Error::VersionMismatch { .. }) => {
+                eprintln!("wm-portal: PipeWire version not supported");
+                self.end(Some(reason::VERSION), requests);
+            }
+            Event::Failed(error) => {
+                eprintln!("wm-portal: PipeWire node failed: {error:?}");
+                self.end(Some(reason::ERROR), requests);
+            }
+            // No DmaBuf pod is offered before S13; the node handles memory,
+            // transport and peers itself.
+            _ => {}
+        }
+    }
+
+    /// The node has a global: Start can reply.
+    fn bound(&mut self, global_id: u32, serial: u64) {
+        let Some(resolved) = &self.resolved else {
+            return;
+        };
+
+        if self.phase == Phase::Live {
+            return;
+        }
+
+        let stream = StreamInfo {
+            node_id: global_id,
+            serial,
+            position: resolved.position,
+            size: resolved.size,
+            source_type: self.request.selection.source.source_type(),
+        };
+
+        self.phase = Phase::Live;
+        self.pending_start = Some(StreamEvent::Started {
+            ticket: self.key,
+            streams: vec![stream],
+        });
+    }
+}
