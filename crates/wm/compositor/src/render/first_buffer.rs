@@ -40,7 +40,7 @@ impl State {
                 if let Some((dst, src)) = image.alignment(self.w, b) {
                     self.frame.align_view(dst, src);
                 }
-                s.pixels = PixelStorage::packed(image.margin_bytes());
+                s.pixels = PixelStorage::new(image.margin_bytes());
                 if b.import(image, full, &mut self.frame, self.w, &mut s.pixels) {
                     self.frame_image = Some(image);
                     painted = true;

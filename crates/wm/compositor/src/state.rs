@@ -249,7 +249,7 @@ impl State {
             async_flip: false,
             present_path: None,
             frame_image: None,
-            frame: PixelStorage::new(w as usize * h as usize * 4),
+            frame: PixelStorage::output(w as usize * h as usize * 4),
             dirty,
             child_queue: Vec::new(),
             color_protocol: Default::default(),

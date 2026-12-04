@@ -109,7 +109,7 @@ us.xkb         embedded US keymap
 
 `wm/sys/src/vk/` owns graphics pipelines, exportable attachments, persistent upload staging and command submission.
 
-`wm/sys/src/memory/scatter.rs` imports shm rows into visible and clipped spans.
+`wm/sys/src/memory/scatter.rs` imports shm rows into visible and clipped spans. `memory/pixels.rs` owns anonymous compositor pixel storage.
 
 `wm/sys/src/opacity.rs` blends premultiplied surfaces with sampled backdrop rows (AVX2 and scalar).
 

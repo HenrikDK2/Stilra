@@ -257,6 +257,8 @@ impl OutputMemory {
 }
 
 mod opaque;
+mod pixels;
+pub use pixels::PixelMemory;
 mod scatter;
 pub use opaque::copy_opaque;
 

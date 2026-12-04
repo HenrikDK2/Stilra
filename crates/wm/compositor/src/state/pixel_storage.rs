@@ -1,32 +1,28 @@
 /// Keep the kernel's destination page-aligned for packed shm copies.
 #[derive(Default)]
 pub struct PixelStorage {
-    bytes: Vec<u8>,
+    bytes: wm_sys::memory::PixelMemory,
     region: std::ops::Range<usize>,
 }
 
 impl PixelStorage {
     pub(crate) fn new(len: usize) -> Self {
-        let bytes = vec![0; len + 4095];
-        let start = bytes.as_ptr().align_offset(4096);
-
         Self {
-            bytes,
-            region: start..start + len,
+            bytes: wm_sys::memory::PixelMemory::new(len),
+            region: 0..len,
         }
     }
 
-    pub(crate) fn packed(len: usize) -> Self {
+    pub(super) fn output(len: usize) -> Self {
         Self {
-            bytes: vec![0; len],
+            bytes: wm_sys::memory::PixelMemory::new(len + 4095),
             region: 0..len,
         }
     }
 
     /// Match the source page offset at the first visible output pixel.
-    pub(crate) fn align_view(&mut self, dst: usize, src: usize) {
-        let start = (self.bytes.as_ptr().align_offset(4096) + src.wrapping_sub(dst) % 4096) % 4096;
-
+    pub(crate) fn align_view(&mut self, destination: usize, source: usize) {
+        let start = source.wrapping_sub(destination) % 4096;
         if start != self.region.start {
             let len = self.region.len();
             self.bytes.copy_within(self.region.clone(), start);
