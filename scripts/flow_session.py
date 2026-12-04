@@ -5,6 +5,7 @@ import signal
 import subprocess as sp
 import sys
 import tempfile
+from collections import deque
 from contextlib import contextmanager, ExitStack
 from pathlib import Path
 
@@ -15,9 +16,15 @@ HELPER = BIN / "examples/flow-client"
 
 
 def line(stream, pattern):
-    for raw in stream:
-        if re.search(pattern, raw):
-            return
+    tail = deque(maxlen=48)
+    try:
+        for raw in stream:
+            tail.append(raw)
+            if re.search(pattern, raw):
+                return
+    except TimeoutError as error:
+        error.add_note(f"waiting for {pattern!r}\n" + b"".join(tail).decode(errors="replace"))
+        raise
     raise AssertionError(f"EOF waiting for {pattern!r}")
 
 
@@ -119,4 +126,18 @@ def session(*extra, env=None, config=None):
         tempfile.TemporaryDirectory(prefix="wm-flow-") as directory,
         ExitStack() as stack,
     ):
-        yield Session(Path(directory), stack, extra,env,config)
+        current = Session(Path(directory), stack, extra,env,config)
+        try:
+            yield current
+        except TimeoutError as error:
+            # Headless wm flushes its in-memory trace on graceful exit.
+            if current.wm.poll() is None:
+                signal.pidfd_send_signal(current.fd, signal.SIGUSR2)
+                try:
+                    current.wm.wait(timeout=1)
+                except sp.TimeoutExpired:
+                    error.add_note("wm did not exit to flush trace")
+            trace = current.path / "trace"
+            if trace.exists():
+                error.add_note("wm trace tail:\n" + "\n".join(trace.read_text().splitlines()[-12:]))
+            raise
