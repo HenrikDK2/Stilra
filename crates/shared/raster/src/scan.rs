@@ -98,6 +98,7 @@ pub(crate) struct Scan {
     points: Vec<Point>,
     edges: Vec<Edge>,
     active: Vec<Edge>,
+    live: Vec<Edge>,
     cuts: Vec<f64>,
     row: Vec<f64>,
 }
@@ -150,6 +151,8 @@ impl Scan {
                 });
             }
         });
+        self.edges.sort_unstable_by(|a, b| a.y.total_cmp(&b.y));
+        let mut first = 0;
         let mut next_row = 0;
         while next_row < h {
             let y = next_row;
@@ -160,10 +163,13 @@ impl Scan {
             self.active.clear();
             self.cuts.clear();
             self.cuts.extend([lo, hi]);
-            for &e in &self.edges {
+            while first < self.edges.len() && self.edges[first].end <= lo {
+                first += 1;
+            }
+            for &e in &self.edges[first..] {
                 if e.y >= hi {
                     repeat_until = repeat_until.min(e.y as usize);
-                    continue;
+                    break;
                 }
                 if e.end <= lo {
                     continue;
@@ -176,6 +182,9 @@ impl Scan {
                 self.cuts.extend([e.y.max(lo), e.end.min(hi)]);
                 // Edge crossings split the strip wherever winding order changes.
                 for &f in &self.active {
+                    if f.end <= e.y {
+                        continue;
+                    }
                     let t = lo + (f.at(lo) - e.at(lo)) / (e.slope - f.slope);
                     if t > lo.max(e.y).max(f.y) && t < hi.min(e.end).min(f.end) {
                         self.cuts.push(t);
@@ -190,17 +199,24 @@ impl Scan {
             self.row.fill(0.);
             self.cuts.sort_unstable_by(f64::total_cmp);
             self.cuts.dedup();
+            self.live.clear();
+            let mut upcoming = self.active.as_slice();
             for pair in self.cuts.windows(2) {
                 let (a, b) = (pair[0], pair[1]);
                 let m = (a + b) * 0.5;
-                self.active
+                self.live.retain(|e| e.end > a);
+                while let Some((&e, rest)) = upcoming.split_first() {
+                    if e.y >= b {
+                        break;
+                    }
+                    self.live.push(e);
+                    upcoming = rest;
+                }
+                self.live
                     .sort_unstable_by(|e, f| e.at(m).total_cmp(&f.at(m)));
                 let mut winding = 0;
                 let mut left = (0., 0.);
-                for &e in &self.active {
-                    if e.y > m || e.end < m {
-                        continue;
-                    }
+                for &e in &self.live {
                     let inside = |n: i32| match rule {
                         FillRule::NonZero => n != 0,
                         FillRule::EvenOdd => n % 2 != 0,
