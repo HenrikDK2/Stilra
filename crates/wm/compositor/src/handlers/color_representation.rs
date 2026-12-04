@@ -52,13 +52,16 @@ impl PendingRepresentation {
         if let Some(alpha) = self.alpha_mode {
             base.alpha_mode = alpha;
         }
+
         if let Some((coefficients, range)) = self.coefficients_and_range {
             base.coefficients = coefficients;
             base.range = range;
         }
+
         if let Some(location) = self.chroma_location {
             base.chroma_location = location;
         }
+
         base
     }
 }
@@ -79,11 +82,13 @@ global!(manager::WpColorRepresentationManagerV1, |_s, obj| {
     for mode in ALPHA_MODES {
         obj.supported_alpha_mode(mode);
     }
+
     for coefficients in COEFFICIENTS {
         for range in RANGES {
             obj.supported_coefficients_and_ranges(coefficients, range);
         }
     }
+
     obj.done();
 });
 
@@ -93,8 +98,10 @@ requests!(
     |s, obj, req, _data, init| {
         if let manager::Request::GetSurface { id, surface } = req {
             let representation = init.init(id, surface.clone());
+
             if let Some(w) = s.surface_mut(&surface) {
                 let state = w.representation.get_or_insert_with(Default::default);
+
                 if state.object.is_some() {
                     obj.post_error(
                         manager::Error::SurfaceExists,
@@ -126,11 +133,13 @@ requests!(
                 if !matches!(req, repr::Request::Destroy) {
                     obj.post_error(repr::Error::Inert, "surface destroyed");
                 }
+
                 return;
             };
 
             let mut pending = state.pending.unwrap_or_default();
             use repr::Request::*;
+
             match req {
                 SetAlphaMode {
                     alpha_mode: WEnum::Value(mode),
@@ -174,6 +183,7 @@ requests!(
                 }
                 _ => return,
             }
+
             state.pending = Some(pending);
         }
     }
@@ -214,6 +224,7 @@ impl Surface {
     pub fn validate_representation(&self, has_rgb: bool) -> bool {
         if has_rgb && let Some(state) = &self.representation {
             let next = state.next();
+
             if let Some(object) = &state.object
                 && (next.coefficients != Coefficients::Identity || next.chroma_location.is_some())
             {
@@ -224,6 +235,7 @@ impl Surface {
                 return false;
             }
         }
+
         true
     }
 
@@ -231,11 +243,13 @@ impl Surface {
         let Some(state) = &mut self.representation else {
             return;
         };
+
         let next = if self.sub.is_some() {
             state.cached.take()
         } else {
             state.pending.take().map(|next| next.apply(state.current))
         };
+
         if let Some(next) = next
             && next != state.current
         {
@@ -244,6 +258,7 @@ impl Surface {
                 self.id, next,
             )));
         }
+
         if state.object.is_none()
             && state.pending.is_none()
             && state.cached.is_none()
@@ -259,11 +274,13 @@ pub struct RepresentationChange(u32, SurfaceRepresentation);
 impl fmt::Display for RepresentationChange {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let Self(id, r) = self;
+
         let alpha = match r.alpha_mode {
             AlphaMode::PremultipliedElectrical => "premultiplied-electrical",
             AlphaMode::Straight => "straight",
             _ => unreachable!(),
         };
+
         let coefficients = match r.coefficients {
             Coefficients::Identity => "identity",
             Coefficients::Bt601 => "bt601",
@@ -271,11 +288,13 @@ impl fmt::Display for RepresentationChange {
             Coefficients::Bt2020 => "bt2020",
             _ => unreachable!(),
         };
+
         let range = match r.range {
             Range::Full => "full",
             Range::Limited => "limited",
             _ => unreachable!(),
         };
+
         write!(
             f,
             "color-repr surface={id} alpha={alpha} coeffs={coefficients} range={range}"

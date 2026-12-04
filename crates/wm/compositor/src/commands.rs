@@ -13,6 +13,7 @@ impl State {
                 if self.model.floating_mode(workspace) == floating {
                     return;
                 }
+
                 for (id, _) in self.model.workspace_windows(workspace) {
                     if let Some(surface) = self.surfaces.iter_mut().find(|surface| surface.id == id)
                     {
@@ -21,6 +22,7 @@ impl State {
                         surface.prefer_size = false;
                     }
                 }
+
                 self.model.set_workspace_mode(workspace, floating);
                 self.arrange()
             }
@@ -43,12 +45,14 @@ impl State {
             }
             Action::Focus(d) | Action::Swap(d) => {
                 self.model.navigate(d, matches!(action, Action::Swap(_)));
+
                 if let Some(id) = self.model.current()
                     && self.model.floating(id)
                     && let Some(r) = self.model.rect(id)
                 {
                     self.dirty.add(r);
                 }
+
                 self.arrange()
             }
             Action::CycleLayout { forward } => {

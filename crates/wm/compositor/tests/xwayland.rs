@@ -26,6 +26,7 @@ impl Drop for Session {
         if self.0.try_wait().ok().flatten().is_some() {
             return;
         }
+
         let _ = Command::new("kill")
             .args(["-TERM", &self.0.id().to_string()])
             .status();
@@ -63,6 +64,7 @@ fn private(name: &str, mode: &str) -> io::Result<()> {
         eprintln!("skipped {name}: Xwayland missing from PATH");
         return Ok(());
     }
+
     let Some(dir) = env::var_os("WM_PRIVATE_XFLOW") else {
         let dir = env::temp_dir().join(format!("wm-xwayland-{name}-{}", std::process::id()));
         fs::DirBuilder::new().mode(0o700).create(&dir)?;
@@ -110,6 +112,7 @@ exec /proc/self/fd/7 --exact "$2" --nocapture"#;
         );
         return Ok(());
     };
+
     let dir = Path::new(&dir);
     fs::write(dir.join("config"), effects::config(name))?;
     let mut command = Command::new(dir.join("bin/wm"));
@@ -158,6 +161,7 @@ exec /proc/self/fd/7 --exact "$2" --nocapture"#;
         .unwrap();
     let authority = fs::read(&file)?;
     let cookie = &authority[authority.len() - 16..];
+
     for generation in if mode == "rules" { 0..2 } else { 1..2 } {
         let stream = UnixStream::connect(&path)?;
         stream.set_read_timeout(Some(Duration::from_secs(3)))?;
@@ -168,6 +172,7 @@ exec /proc/self/fd/7 --exact "$2" --nocapture"#;
         d.c.create_window(w, root)?;
         d.c.select_input(w, (1 << 17) | (1 << 21) | 15)?;
         d.c.change_property(w, atoms.class, 31, 8, b"probe\0Probe\0")?;
+
         let protocols = if mode == "rules" {
             vec![atoms.delete, atoms.take_focus]
         } else {
@@ -178,21 +183,25 @@ exec /proc/self/fd/7 --exact "$2" --nocapture"#;
         d.c.configure_window(w, 12, &[40, 30])?;
         d.c.background_pixel(w, effects::color(name))?;
         d.c.map_window(w)?;
+
         loop {
             if matches!(d.event()?,Event::Map {window,..} if window==w) {
                 break;
             }
         }
+
         d.c.clear_window(w)?;
         geometry(&mut d, w, 316, 236)?;
         let seq = d.c.get_input_focus()?;
         assert_eq!(d.reply(seq, |r| Ok(r.id()))?, w);
+
         loop {
             if matches!(d.event()?,Event::ClientMessage{window,kind,data,..} if window==w && kind==atoms.protocols && data[0]==atoms.take_focus)
             {
                 break;
             }
         }
+
         let seq = atoms.read(&mut d.c, root, atoms.active)?;
         assert_eq!(
             d.reply(seq, |r| Ok(r.property()?.words().unwrap().next()))?,
@@ -206,6 +215,7 @@ exec /proc/self/fd/7 --exact "$2" --nocapture"#;
             [1, atoms.fullscreen, 0, 1, 0],
         )?;
         geometry(&mut d, w, 320, 240)?;
+
         if let Some(fd) = ready.as_mut() {
             use std::io::{Read, Write};
             fd.write_all(b"!")?;
@@ -213,17 +223,21 @@ exec /proc/self/fd/7 --exact "$2" --nocapture"#;
             fd.read_exact(&mut ack)?;
             assert_eq!(ack, [b'!']);
         }
+
         if name == "effects::pixels" {
             return effects::run(dir, pid, &mut d, w, &atoms);
         }
+
         if name == "requests::title_drag" {
             requests::run(dir, pid, &mut d, w, &atoms)?;
             drop(wm);
             return requests::trace(dir);
         }
+
         if generation == 1 {
             mixed::interactions(dir, pid, &mut d, root, w, &atoms, mode)?;
         }
+
         if generation == 0 {
             let child = fs::read_to_string(&children)?;
             assert!(
@@ -232,6 +246,7 @@ exec /proc/self/fd/7 --exact "$2" --nocapture"#;
                     .status()?
                     .success()
             );
+
             // EOF synchronizes with the old server closing all client connections.
             loop {
                 match d.event() {
@@ -244,11 +259,13 @@ exec /proc/self/fd/7 --exact "$2" --nocapture"#;
                     {
                         break;
                     }
+
                     Err(e) => return Err(e),
                 }
             }
         }
     }
+
     drop(wm);
     assert!(!path.exists());
     assert!(
@@ -264,11 +281,13 @@ exec /proc/self/fd/7 --exact "$2" --nocapture"#;
         trace.lines().filter(|l| l.contains(" map ")).count(),
         if mode == "rules" { 4 } else { 2 }
     );
+
     Ok(())
 }
 
 fn geometry(d: &mut Driver, w: u32, width: u16, height: u16) -> io::Result<()> {
     eprintln!("waiting for window {w:#x} geometry {width}x{height}");
+
     loop {
         if matches!(d.event()?,Event::Configure{window,geometry,..} if window==w && geometry.width==width && geometry.height==height)
         {
@@ -289,11 +308,14 @@ fn key(d: &mut Driver, w: u32, expected: u8, down: bool) -> io::Result<()> {
 fn wait_line(reader: &mut impl BufRead, expected: &str) -> io::Result<()> {
     eprintln!("waiting for client event {expected:?}");
     let mut text = String::new();
+
     loop {
         text.clear();
+
         if reader.read_line(&mut text)? == 0 {
             return Err(io::Error::other(format!("EOF waiting for {expected}")));
         }
+
         if text.trim() == expected {
             return Ok(());
         }

@@ -40,20 +40,25 @@ impl History {
     ) {
         self.next.clear();
         self.next.extend(scene.ordered().filter_map(Geometry::new));
+
         if self.old == self.next {
             return;
         }
+
         for (stack, other) in [(&self.old, &self.next), (&self.next, &self.old)] {
             for (i, s) in stack.iter().enumerate() {
                 if other.get(i) == Some(s) {
                     continue;
                 }
+
                 let area = s.tile;
                 invalidate(s.id, area, dirty);
+
                 for above in &stack[i + 1..] {
                     if above.effects.blur == 0 {
                         continue;
                     }
+
                     let pad = Grid::new(above.effects.blur).halo();
                     let expanded = Rect::new(
                         area.x.saturating_sub(pad),
@@ -65,6 +70,7 @@ impl History {
                 }
             }
         }
+
         std::mem::swap(&mut self.old, &mut self.next);
     }
 }

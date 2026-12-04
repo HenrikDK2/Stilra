@@ -44,9 +44,12 @@ impl Selection {
             if wm_sys::inherit::nonblocking(&file).is_err() {
                 continue;
             }
+
             let mut offset = 0;
+
             if pending_write(&mut file, &text, &mut offset).unwrap_or(false) {
                 let t = self.token();
+
                 if poll.watch(file.as_fd(), t).is_ok()
                     && poll.interest(file.as_fd(), t, false, true).is_ok()
                 {
@@ -78,6 +81,7 @@ impl Selection {
         };
         let property = if property == 0 { target } else { property };
         let mut accepted = 0;
+
         if let Some((source, mime)) = s.clipboard.native_text() {
             if target == a.targets {
                 let mut bytes = [0; 8];
@@ -102,6 +106,7 @@ impl Selection {
                 return Ok(());
             }
         }
+
         c.selection_notify(requestor, selection, target, accepted, time)?;
         Ok(())
     }
@@ -110,6 +115,7 @@ impl Selection {
         let Some(transfer) = self.transfers.get_mut(&token) else {
             return Ok(());
         };
+
         match transfer {
             Transfer::Send { file, text, offset } => {
                 if pending_write(file, text, offset).unwrap_or(false) {
@@ -130,6 +136,7 @@ impl Selection {
                 bytes,
             } => {
                 let mut buf = [0; 8192];
+
                 let ok = loop {
                     match socket.read(&mut buf) {
                         Ok(0) => break true,
@@ -138,10 +145,13 @@ impl Selection {
                         _ => break false,
                     }
                 };
+
                 let prop = if *property == 0 { *target } else { *property };
+
                 if ok {
                     c.change_property(*requestor, prop, *target, 8, bytes)?;
                 }
+
                 c.selection_notify(
                     *requestor,
                     *selection,
@@ -152,7 +162,9 @@ impl Selection {
             }
             Transfer::Receive { .. } => unreachable!(),
         }
+
         self.transfers.remove(&token);
+
         Ok(())
     }
 }
@@ -167,5 +179,6 @@ fn pending_write(file: &mut File, text: &[u8], offset: &mut usize) -> io::Result
             Err(e) => return Err(e),
         }
     }
+
     Ok(false)
 }

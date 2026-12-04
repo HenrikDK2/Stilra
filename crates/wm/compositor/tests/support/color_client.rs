@@ -92,6 +92,7 @@ impl Dispatch<info::WpImageDescriptionInfoV1, ()> for Probe {
 fn check_info(events: &[info::Event]) {
     use info::Event::*;
     let mut mask = 0;
+
     for event in events {
         let bit = match event {
             Primaries {
@@ -135,9 +136,11 @@ fn check_info(events: &[info::Event]) {
             }
             _ => panic!("unexpected {event:?}"),
         };
+
         assert_eq!(mask & bit, 0);
         mask |= bit;
     }
+
     assert_eq!(mask, 127);
 }
 
@@ -149,15 +152,19 @@ pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
     if mode.starts_with("color-repr-") {
         return representation::run(mode);
     }
+
     let conn = Connection::connect_to_env()?;
     let (globals, mut queue) = registry_queue_init::<Probe>(&conn)?;
     let q = &queue.handle();
     let mut probe = Probe::default();
     let manager = globals.bind::<manager::WpColorManagerV1, _, _>(q, 1..=1, ())?;
+
     if mode.starts_with("color-patch-") {
         return patch::run(mode, globals, queue, manager);
     }
+
     let creator = manager.create_parametric_creator(q, ());
+
     if mode == "color-invalid" {
         creator.set_mastering_luminance(10000, 1);
         assert!(queue.roundtrip(&mut probe).is_err());
@@ -169,6 +176,7 @@ pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
         assert_eq!(error.code, params::Error::InvalidLuminance as u32);
         return Ok(());
     }
+
     let compositor = globals.bind::<wl_compositor::WlCompositor, _, _>(q, 1..=1, ())?;
     let wl = compositor.create_surface(q, ());
     let out = globals.bind::<wl_output::WlOutput, _, _>(q, 1..=2, ())?;
@@ -180,11 +188,14 @@ pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(probe.ids.len(), 2);
     assert_ne!(probe.ids[0], 0);
     assert_eq!(probe.ids[0], probe.ids[1]);
+
     for image in [preferred, output] {
         image.get_information(q, ());
+
         while !matches!(probe.info.last(), Some(info::Event::Done)) {
             queue.blocking_dispatch(&mut probe)?;
         }
+
         if mode == "color-hdr-output" {
             assert!(probe.info.iter().any(|e| matches!(
                 e,
@@ -209,11 +220,14 @@ pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
         } else {
             check_info(&probe.info);
         }
+
         probe.info.clear();
     }
+
     if mode == "color-hdr-output" {
         return Ok(());
     }
+
     creator.set_tf_named(manager::TransferFunction::St2084Pq);
     creator.set_primaries_named(manager::Primaries::Bt2020);
     creator.set_mastering_display_primaries(
@@ -238,6 +252,7 @@ pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
     image.destroy();
     wl.commit();
     queue.roundtrip(&mut probe)?;
+
     Ok(())
 }
 

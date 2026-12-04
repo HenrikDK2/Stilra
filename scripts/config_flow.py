@@ -31,17 +31,22 @@ app second* {
 }
 '''.replace('{HELPER}', str(HELPER))
     before_ready = time.monotonic_ns()
+
     with session(config=rules, env={"WM_TEST_TIME_SCALE": "100"}) as s:
         clients = {}
         mapped = set()
+
         for raw in s.wm.stderr:
             words = raw.decode().strip().split(" ", 2)
+
             if words[0] == "app":
                 clients[words[2]] = words[1]
             elif words[0] == "mapped":
                 mapped.add(words[1])
+
             if len(mapped) == 2:
                 break
+
         first, second = clients["first #profile"], clients['second "profile"\\test']
         s.pixels((0, 0, FOCUS), (4, 4, 31))
         s.send("Super+1")
@@ -137,9 +142,11 @@ def invalid():
             path = Path(s.env["XDG_CONFIG_HOME"]) / "wm/config"
             line(s.wm.stderr, re.escape(f"'{exe}' was not found. Set {setting} = <program> in {path}.".encode()))
             banner(s)
+
         line(s.wm.stderr, b"shortcut notice expired")
         s.pixels((160,16,BG))
         s.finish()
+
     with tempfile.TemporaryDirectory(prefix="wm-invalid-") as directory:
         config = Path(directory) / "wm/config"
         config.parent.mkdir()
@@ -155,12 +162,16 @@ def invalid():
         config.write_text(bad)
         result = sp.run(check, env=env, capture_output=True, text=True)
         assert result.returncode == 1
+
         for location in ("1:1", "3:6", "3:14", "4:2", "6:1"):
             assert f"{config}:{location}:" in result.stderr, result.stderr
+
         for fix in ("terminal", "Return"):
             assert f"did you mean '{fix}'?" in result.stderr
+
         assert "termnal = foot\n^^^^^^^" in result.stderr
         sample = "audit = " + "".join(chr(i) for i in range(32, 127))
+
         with session("--size", "1920x1080", config=sample) as s:
             frame = dump_frame(s.fd, s.path / "frame").split(b"\n255\n", 1)[1]
             colors = [bytes(rgb) for rgb in [(30,33,40), (240,237,231), (170,174,177), (255,191,90)]]
@@ -174,12 +185,15 @@ def invalid():
             start = (32*1920+left+16)*3
             assert bright in frame[start:start+36]
             assert frame[start:start+36] == frame[start+1920*3:start+1920*3+36]
+
             # Source row 7 is below the lowercase baseline.
             for ch in "gjpqy":
                 x = left + 16 + 12 * sample.index(ch)
                 at = ((92 + 2 * 7) * 1920 + x) * 3
                 assert dim in frame[at:at+10*3], f"missing descender on {ch}"
+
             s.finish()
+
         defaults = sp.check_output([BIN / "wm", "--default-config"], text=True, env=env)
         config.write_text(defaults)
         sp.run(check, env=env, check=True)
@@ -200,6 +214,7 @@ keybinds {
 """)
         errors=sp.run(check,env=env,capture_output=True,text=True)
         assert errors.returncode==1
+
         for location, reason in [
             ("2:12","positive column width"), ("3:9","exactly three columns"),
             ("3:17","not a column"), ("4:10","not an empty-column setting"),
@@ -207,6 +222,7 @@ keybinds {
             ("11:1","missing its closing"), ("13:2","shortcut appears twice"),
         ]:
             assert re.search(rf"{location}: .*{reason}",errors.stderr),errors.stderr
+
         config.write_text("layout wide {\n colums = 1 2 1\n fill = middle, left, rigth, 20th\n}\nlayout empty { }")
         cascade = sp.run(check, env=env, capture_output=True, text=True)
         assert cascade.returncode == 1
@@ -217,24 +233,32 @@ keybinds {
         assert ":5:8: This layout needs column widths." in cascade.stderr
         config.write_text('app chat {\n delay = 7d\n workspace = 11\n silent = yse\n strat = x\n start = cmd "open\n}\nterminal = cmd "open\n')
         errors = sp.run(check, env=env, capture_output=True, text=True)
+
         for location in ("2:10", "3:14", "4:11", "5:2", "6:10", "8:12"):
             assert f"{config}:{location}:" in errors.stderr, errors.stderr
+
         for fix in ("yes", "start"):
             assert f"did you mean '{fix}'?" in errors.stderr
+
         config.write_bytes(b"# first line\nterminal = \xff\nlauncher = \xff")
         encoding = sp.run(check, env=env, capture_output=True, text=True)
         assert encoding.returncode == 1
+
         for location in ("2:12", "3:12"):
             assert f"{config}:{location}: This character is not valid UTF-8." in encoding.stderr
+
         for source in (None, defaults, bad):
             with session(config=source) as s:
                 s.client(31)
+
                 if source == bad:
                     line(s.wm.stderr, b"did you mean 'terminal'")
                     banner(s)
+
                 s.send("Super+f")
                 s.pixels((319,239,31))
                 s.finish()
+
     with session() as s:
         target = s.client(31, "listener", "editor")
         path = Path(s.env["XDG_CONFIG_HOME"]) / "wm/config"
@@ -270,6 +294,7 @@ def banner(s):
 
 def panel_config():
     config = "panel {\n font = Noto Sans\n}\ntheme {\n accent = #12345678 # accent\n}\n"
+
     with tempfile.TemporaryDirectory() as directory:
         wm = Path(directory) / "wm"
         shutil.copyfile(BIN / "wm", wm)
@@ -279,6 +304,7 @@ def panel_config():
         os.mkfifo(hold)
         stub.write_text('#!/bin/sh\necho "panel $$ $*" >&2\nexec cat "$PANEL_TEST_FIFO"\n')
         stub.chmod(0o755)
+
         with session(wm=wm, config=config, env={"PANEL_TEST_FIFO": str(hold)}) as s:
             path = s.path / "config/wm/config"
             pattern = rb"panel (\d+) --config " + re.escape(os.fsencode(path)) + b"$"

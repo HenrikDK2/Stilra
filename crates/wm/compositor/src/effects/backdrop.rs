@@ -15,9 +15,11 @@ impl<'a> Image<'a> {
         let rect = surface.buffer_rect();
         let visible = surface.content().clip(rect);
         let needed = input.clip(bounds);
+
         if surface.alpha || surface.effects.opacity != 100 || needed.clip(visible) != needed {
             return None;
         }
+
         Some((
             surface.id,
             Self {
@@ -35,8 +37,10 @@ impl<'a> Image<'a> {
         {
             return yes;
         }
+
         let yes = self.pixels[self.width..] == self.pixels[..self.pixels.len() - self.width];
         *cached = Some((id, yes));
+
         yes
     }
 
@@ -57,6 +61,7 @@ impl<'a> Image<'a> {
         if repeated && let Some(entry) = above.filter(|entry| entry.periodic()) {
             return entry.pixels.clone();
         }
+
         let pixels = grid.tile(origin.0, origin.1, row_step, repeated, |x, y| {
             self.sample(x, y)
         });
@@ -66,6 +71,7 @@ impl<'a> Image<'a> {
     pub fn sample(&self, x: i32, y: i32) -> [u8; 4] {
         let x = x.clamp(0, self.bounds.w - 1) - self.rect.x;
         let y = y.clamp(0, self.bounds.h - 1) - self.rect.y;
+
         self.pixels[y as usize * self.width + x as usize]
     }
 }
@@ -88,6 +94,7 @@ impl super::Scene<'_> {
         {
             return false;
         }
+
         let buffer = source.buffer_rect();
         let area = area.clip(buffer).clip(source.content());
         let Some(hidden) = self
@@ -106,6 +113,7 @@ impl super::Scene<'_> {
         };
         let right = hidden.x + hidden.w;
         let bottom = hidden.y + hidden.h;
+
         for r in [
             Rect::new(area.x, area.y, area.w, hidden.y - area.y),
             Rect::new(area.x, bottom, area.w, area.y + area.h - bottom),
@@ -115,6 +123,7 @@ impl super::Scene<'_> {
             if r.w == 0 {
                 continue;
             }
+
             for y in r.y..r.y + r.h {
                 let src = ((y - buffer.y) * source.image_w + r.x - buffer.x) as usize * 4;
                 let dst = (y as usize * stride + r.x as usize) * 4;

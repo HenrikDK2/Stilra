@@ -11,13 +11,16 @@ def edid(hdr):
     base[18:20] = bytes([1, 4])
     base[126] = int(hdr)
     base[127] = -sum(base) % 256
+
     if not hdr:
         return base
+
     cta = bytearray(128)
     # CTA luminance code 139 gives 1015.24 nits. Minimum code 1 gives
     # 0.000156 nits, rounded to two units in the HDMI mastering payload.
     cta[:11] = bytes([2, 3, 11, 0, 0xE6, 6, 4, 1, 139, 0, 1])
     cta[127] = -sum(cta) % 256
+
     return base + cta
 
 
@@ -72,6 +75,7 @@ def run(wm):
 
         config.write_text("output {\n reference-white = 203\n peak = 800\n min = 0.005\n}\n")
         assert prefix + "20033200000000000000" in plan()
+
         for before, after, reason in [
             ("HDR_OUTPUT_METADATA 41 17\n", "", "missing HDR_OUTPUT_METADATA"),
             (" XR30", "", "no XR30 primary plane format"),
@@ -80,6 +84,7 @@ def run(wm):
             snapshot.write_text(props.replace(before, after))
             result = plan()
             assert {"format=XR24", "SDR fallback: " + reason} <= set(result), result
+
         snapshot.write_text(props)
         (root / "edid").write_bytes(edid(False))
         assert "SDR fallback: no HDR EDID block" in plan()

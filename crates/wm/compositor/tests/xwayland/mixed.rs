@@ -29,6 +29,7 @@ pub(super) fn interactions(
             .env_remove("WAYLAND_SOCKET");
         c
     };
+
     let send = |keys: &[&str]| -> io::Result<()> {
         assert!(
             command("wm-bench")
@@ -40,6 +41,7 @@ pub(super) fn interactions(
         );
         Ok(())
     };
+
     let seq = d.c.query_extension(b"XFIXES")?;
     let ext = d.reply(seq, |r| Ok(r.extension().unwrap()))?;
     let seq = d.c.extension_version(ext, 5, 0)?;
@@ -55,6 +57,7 @@ pub(super) fn interactions(
     send(&["a"])?;
     key(d, w, 38, true)?;
     key(d, w, 38, false)?;
+
     if mode == "rules" {
         d.c.change_property(w, a.net_name, a.utf8, 8, b"X11 panel flow")?;
         d.c.flush()?;
@@ -65,6 +68,7 @@ pub(super) fn interactions(
                 .success()
         );
     }
+
     let popup = if mode == "rules" {
         assert!(
             command("examples/flow-client")
@@ -73,11 +77,13 @@ pub(super) fn interactions(
                 .status()?
                 .success()
         );
+
         loop {
             if matches!(d.event()?,Event::Button{window,button:1,pressed:true} if window==w) {
                 break;
             }
         }
+
         let popup = d.c.allocate_id().unwrap();
         d.c.create_window(popup, root)?;
         d.c.set_override_redirect(popup, true)?;
@@ -85,11 +91,13 @@ pub(super) fn interactions(
         d.c.background_pixel(popup, 0x22bb44)?;
         d.c.select_input(popup, 1 << 17)?;
         d.c.map_window(popup)?;
+
         loop {
             if matches!(d.event()?,Event::Map{window,..} if window==popup) {
                 break;
             }
         }
+
         d.c.clear_window(popup)?;
         let dialog = d.c.allocate_id().unwrap();
         d.c.create_window(dialog, root)?;
@@ -98,18 +106,22 @@ pub(super) fn interactions(
         d.c.background_pixel(dialog, 0x3344bb)?;
         d.c.select_input(dialog, 1 << 17)?;
         d.c.map_window(dialog)?;
+
         loop {
             if matches!(d.event()?,Event::Map{window,..} if window==dialog) {
                 break;
             }
         }
+
         d.c.clear_window(dialog)?;
+
         loop {
             if matches!(d.event()?,Event::Configure{window,geometry:g,..} if window==dialog && (g.x,g.y,g.width,g.height)==(140,105,40,30))
             {
                 break;
             }
         }
+
         d.c.destroy_window(dialog)?;
         d.c.flush()?;
         Some(popup)
@@ -125,21 +137,26 @@ pub(super) fn interactions(
     let mut output = BufReader::new(native.0.stderr.take().unwrap());
     wait_line(&mut output, "entered")?;
     geometry(d, w, 156, 236)?;
+
     if mode != "rules" {
         d.c.grab_key(root, 56, 0)?;
         let seq = d.c.get_input_focus()?;
         d.reply(seq, |_| Ok(()))?;
     }
+
     if mode == "rules" {
         send(&["e"])?;
         key(d, w, 26, true)?;
         key(d, w, 26, false)?;
     }
+
     send(&["b"])?;
+
     if mode == "rules" {
         key(d, w, 56, true)?;
         key(d, w, 56, false)?;
         let mut line = String::new();
+
         loop {
             line.clear();
             assert!(output.read_line(&mut line)? > 0);
@@ -147,6 +164,7 @@ pub(super) fn interactions(
                 !matches!(line.trim(), "key 18" | "release 18"),
                 "exclusive key reached the focused Wayland client"
             );
+
             if line.trim() == "release 48" {
                 break;
             }
@@ -156,6 +174,7 @@ pub(super) fn interactions(
         send(&["Super+Right"])?;
         // The focused sentinel orders observations of the unfocused key.
         let mut received = Vec::new();
+
         loop {
             match d.event()? {
                 Event::Key {
@@ -168,17 +187,21 @@ pub(super) fn interactions(
                 _ => {}
             }
         }
+
         send(&["z"])?;
+
         loop {
             if let Event::Key { code, pressed, .. } = d.event()? {
                 if code == 52 && !pressed {
                     break;
                 }
+
                 if code == 56 {
                     received.push(pressed)
                 }
             }
         }
+
         assert_eq!(
             received,
             if mode == "all" {
@@ -188,6 +211,7 @@ pub(super) fn interactions(
             }
         );
         send(&["Super+d"])?;
+
         loop {
             match d.event() {
                 Ok(_) => {}
@@ -195,8 +219,10 @@ pub(super) fn interactions(
                 Err(e) => return Err(e),
             }
         }
+
         return Ok(());
     }
+
     let pixels = requests::frame(dir, pid)?;
     let pixel = |x, y| requests::pixel(&pixels, x, y);
     assert_eq!(pixel(5, 5), [95; 3]);
@@ -234,6 +260,7 @@ pub(super) fn interactions(
     wait_line(&mut output, "entered")?;
     send(&["c"])?;
     wait_line(&mut output, "selection")?;
+
     // The source has installed the selection when it receives its Wayland offer.
     loop {
         if matches!(d.event()?,Event::SelectionOwner{selection,owner,..} if selection==a.clipboard && owner!=0)
@@ -241,7 +268,9 @@ pub(super) fn interactions(
             break;
         }
     }
+
     d.c.convert_selection(w, a.clipboard, a.utf8, a.transfer, 0)?;
+
     loop {
         if let Event::SelectionNotify {
             target, property, ..
@@ -252,12 +281,14 @@ pub(super) fn interactions(
             break;
         }
     }
+
     let seq = a.read(&mut d.c, w, a.transfer)?;
     d.reply(seq, |r| {
         assert_eq!(r.property()?.data, b"selected text");
         Ok(())
     })?;
     d.c.set_selection_owner(w, a.clipboard, 0)?;
+
     loop {
         if let Event::SelectionRequest {
             requestor,
@@ -275,17 +306,20 @@ pub(super) fn interactions(
             break;
         }
     }
+
     wait_line(&mut output, "selection")?;
     send(&["Escape"])?;
     wait_line(&mut output, "pasted X selection")?;
     assert!(native.0.wait()?.success());
     send(&["Super+d"])?;
+
     loop {
         if matches!(d.event()?,Event::ClientMessage{window,kind,data,..} if window==w && kind==a.protocols && data[0]==a.delete)
         {
             break;
         }
     }
+
     let seq = d.c.get_geometry(root)?;
     d.reply(seq, |_| Ok(()))?;
     Ok(())

@@ -16,6 +16,7 @@ impl Autostart {
     pub fn new(poll: &Poll, scale: u32) -> io::Result<Self> {
         let timer = Timer::new()?;
         poll.watch(timer.as_fd(), TOKEN)?;
+
         Ok(Self {
             scale,
             timer,
@@ -28,9 +29,11 @@ impl Autostart {
         let armed = self.pending.first().map(|(time, _)| *time);
         let now = Instant::now();
         let mut pending = Vec::new();
+
         for app in &state.apps {
             let Some(words) = &app.start else { continue };
             let key = (app.pattern.clone(), words.clone());
+
             if !self.attempted.contains(&key) {
                 let deadline = self
                     .pending
@@ -40,8 +43,10 @@ impl Autostart {
                 pending.push((deadline, key));
             }
         }
+
         pending.sort_by_key(|(time, _)| *time);
         self.pending = pending;
+
         self.arm(armed)
     }
 
@@ -49,6 +54,7 @@ impl Autostart {
         self.timer.consume()?;
         let now = Instant::now();
         let due = self.pending.partition_point(|(time, _)| *time <= now);
+
         for (_, key) in self.pending.drain(..due) {
             match state.programs.start(&key.1, socket) {
                 Ok(pid) => state.trace.push(Event::Number("autostart", pid.into())),
@@ -61,16 +67,20 @@ impl Autostart {
                     state.show_notice(&message);
                 }
             }
+
             self.attempted.insert(key);
         }
+
         self.arm(None)
     }
 
     fn arm(&self, armed: Option<Instant>) -> io::Result<()> {
         let next = self.pending.first().map(|(time, _)| *time);
+
         if next == armed {
             return Ok(());
         }
+
         self.timer.set(next.map_or(0, |time| {
             time.saturating_duration_since(Instant::now())
                 .as_nanos()

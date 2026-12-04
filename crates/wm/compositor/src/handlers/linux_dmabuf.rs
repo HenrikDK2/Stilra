@@ -37,13 +37,16 @@ struct Feedback {
 impl Feedback {
     fn with_formats(formats: Vec<([u8; 4], u64, u32)>) -> io::Result<Self> {
         let mut table = wm_sys::memory::anonymous_file()?;
+
         for &(format, modifier, _) in &formats {
             table.write_all(&u32::from_le_bytes(format).to_ne_bytes())?;
             table.write_all(&[0; 4])?;
             table.write_all(&modifier.to_ne_bytes())?;
         }
+
         wm_sys::memory::seal(&table)?;
         let dev = device_number()?;
+
         Ok(Self {
             accounts: Default::default(),
             formats,
@@ -71,6 +74,7 @@ fn device_number() -> io::Result<u64> {
     if std::env::var_os("WM_COPY_FLOW_NODE").as_deref() == Some("0".as_ref()) {
         return Ok(0);
     }
+
     match std::fs::metadata("/dev/dri/renderD128") {
         Ok(meta) => Ok(meta.rdev()),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(0),
@@ -81,6 +85,7 @@ fn device_number() -> io::Result<u64> {
 pub(super) fn register(d: &DisplayHandle) -> io::Result<()> {
     let data = Feedback::with_formats(FORMATS.to_vec())?;
     d.create_global::<State, manager::ZwpLinuxDmabufV1, _>(4, std::sync::Arc::new(data));
+
     Ok(())
 }
 
@@ -101,8 +106,10 @@ impl GlobalDispatch<manager::ZwpLinuxDmabufV1, Shared> for State {
         let account = entry.upgrade().unwrap_or_default();
         *entry = std::sync::Arc::downgrade(&account);
         let obj = init.init(new, (data.clone(), account));
+
         for &(format, modifier, _) in FORMATS {
             let fmt = u32::from_le_bytes(format);
+
             match obj.version() {
                 1 | 2 => obj.format(fmt),
                 3 => obj.modifier(fmt, (modifier >> 32) as u32, modifier as u32),
@@ -164,6 +171,7 @@ pub(crate) struct Release {
 impl Release {
     fn reap_copies(&mut self) {
         let mut i = 0;
+
         while i < self.orphans.len() {
             if matches!(
                 wm_sys::dmabuf::sync_file_ready(self.orphans[i].0.completion()),

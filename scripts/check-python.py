@@ -15,15 +15,20 @@ def main():
     subprocess.run(["ruff", "check", *sorted(files)], check=True)
     enabled = set()
     legacy = set()
+
     for entry in FORMAT_LIST.read_text().splitlines():
         if entry.startswith("legacy "):
             legacy.add(entry.removeprefix("legacy "))
         else:
             enabled.add(entry)
+
     missing = files - enabled - legacy
+
     if missing:
         sys.exit(f"Add new files to {FORMAT_LIST}: {', '.join(sorted(missing))}")
+
     selected = sorted(files & enabled)
+
     if selected:
         subprocess.run(["ruff", "format", "--check", *selected], check=True)
 

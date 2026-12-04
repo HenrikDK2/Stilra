@@ -29,17 +29,21 @@ impl Surface {
         model: &Desktop,
     ) -> Option<(i32, i32, bool, bool)> {
         let (w, h, active, full) = self.next_configure?;
+
         if self.resize_serial.is_some()
             && self.configured.is_some_and(|cfg| cfg.3 == full)
             && model.floating(self.id)
         {
             return None;
         }
+
         self.next_configure = None;
+
         if full && self.mapped {
             // The fullscreen buffer must not become the saved floating size.
             self.prefer_size = false;
         }
+
         let (w, h) = if self.prefer_size && !full {
             (0, 0)
         } else {
@@ -82,22 +86,28 @@ fn request_fullscreen(s: &mut State, index: usize, role: &Toplevel, on: bool) {
         if on { "fullscreen" } else { "unfullscreen" },
         id.into(),
     ));
+
     if !top.mapped {
         role.initial_fullscreen.store(on, Relaxed);
+
         if top.configured.is_some() || top.next_configure.is_some() {
             top.queue_initial_toplevel_configure(&s.model, bounds);
         }
+
         return;
     }
 
     s.model.set_fullscreen(id, on);
+
     if on && s.model.current() != Some(id) {
         s.model.focus(id);
     }
+
     s.arrange();
     let top = &mut s.surfaces[index];
     // A client request needs a configure even when the effective state is unchanged.
     top.configured = None;
+
     if top.rect.is_none() {
         top.next_configure = Some((0, 0, false, false));
     }
@@ -108,6 +118,7 @@ requests!(xdg_wm_base::XdgWmBase, (), |_s, _obj, req, _ud, init| {
     match req {
         xdg_wm_base::Request::GetXdgSurface { id, surface } => {
             let role = init.init(id, surface.clone());
+
             if let Some(surf) = _s.surface_mut(&surface) {
                 surf.xdg = Some(role);
             } else {
@@ -133,6 +144,7 @@ requests!(
             return;
         };
         let top = &mut s.surfaces[index];
+
         match req {
             xdg_toplevel::Request::SetAppId { app_id } => {
                 top.pass_combos.clear();
@@ -148,6 +160,7 @@ requests!(
                 top.settings = s.window.resolve(&s.apps, Some(&app_id));
                 top.app_id = Some(app_id);
                 s.foreign.changed();
+
                 if top.mapped {
                     s.panel.dirty = true;
                     s.resolve_effects();
@@ -163,6 +176,7 @@ requests!(
                         .map(|w| w.id)
                 });
                 s.surface_mut(surface).unwrap().parent_id = parent;
+
                 if parent.is_some() {
                     s.set_floating(id, true, None);
                 }
@@ -193,6 +207,7 @@ requests!(
             xdg_toplevel::Request::Move { serial, .. }
             | xdg_toplevel::Request::Resize { serial, .. } => {
                 let id = top.id;
+
                 if let Some((owner, button, press)) = s.pressed_button
                     && owner == id
                     && press == serial

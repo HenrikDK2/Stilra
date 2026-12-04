@@ -16,6 +16,7 @@ requests!(
     |s, _o, req, _ud, _init| {
         use zwlr_virtual_pointer_v1::Request::*;
         s.serial = s.serial.wrapping_add(1);
+
         match req {
             MotionAbsolute {
                 time,

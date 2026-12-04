@@ -34,6 +34,7 @@ impl Sketch {
                 Mode::Tiling
             },
         );
+
         for w in &self.windows {
             let [x, y, width, height] = w.rect;
             obj.window(x, y, width, height, w.app_id.clone(), w.focused.into());
@@ -62,6 +63,7 @@ impl Panel {
         } else {
             Origin::Status
         };
+
         for obj in &self.clients {
             obj.show(origin);
         }
@@ -80,6 +82,7 @@ impl State {
         sketch.floating = floating;
 
         let mut count = 0;
+
         for (id, model_rect) in self.model.workspace_windows(workspace) {
             let Some(surface) = self.surfaces.iter().find(|surface| surface.id == id) else {
                 continue;
@@ -98,18 +101,23 @@ impl State {
                 sketch.windows.push(Window::default());
                 changed = true;
             }
+
             let window = &mut sketch.windows[count];
             changed |= coordinates != window.rect || focused != window.focused;
             window.rect = coordinates;
             window.focused = focused;
+
             if app_id != window.app_id {
                 app_id.clone_into(&mut window.app_id);
                 changed = true;
             }
+
             count += 1;
         }
+
         changed |= count != sketch.windows.len();
         sketch.windows.truncate(count);
+
         changed
     }
 
@@ -117,19 +125,25 @@ impl State {
         if !std::mem::take(&mut self.panel.dirty) {
             return;
         }
+
         workspace::update(self);
+
         if self.panel.clients.is_empty() {
             return;
         }
+
         let mut changed = false;
+
         for i in 0..10 {
             if self.refresh_sketch(i) {
                 for obj in &self.panel.clients {
                     self.panel.sketches[i].send(obj, i);
                 }
+
                 changed = true;
             }
         }
+
         if changed {
             for obj in &self.panel.clients {
                 obj.done();
@@ -143,10 +157,12 @@ pub fn register(display: &DisplayHandle) {
 }
 global!(WmPanelV1, |state, obj| {
     state.flush_panel();
+
     for i in 0..10 {
         state.refresh_sketch(i);
         state.panel.sketches[i].send(&obj, i);
     }
+
     obj.done();
     state.panel.clients.push(obj);
 });
@@ -175,6 +191,7 @@ impl Dispatch<WmPanelV1, ()> for State {
 
     fn destroyed(state: &mut State, _: wayland_server::backend::ClientId, obj: &WmPanelV1, _: &()) {
         state.panel.clients.retain(|client| client != obj);
+
         if state.panel.clients.is_empty() {
             state.panel.sketches = Default::default();
         }

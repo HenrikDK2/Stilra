@@ -58,29 +58,37 @@ impl Positioner {
                 base + (1 + sign * axis(self.edge, horizontal)) * i64::from(extent) / 2
                     - (1 - sign * axis(self.gravity, horizontal)) * size / 2
             };
+
             let mut x = at(1);
             let bit = if horizontal { 1 } else { 2 };
+
             if x < 0 || x + size > limit {
                 let flipped = at(-1);
+
                 if self.adjust & (bit << 2) != 0 && flipped >= 0 && flipped + size <= limit {
                     x = flipped
                 }
+
                 if self.adjust & bit != 0 {
                     x = x.clamp(0, (limit - size).max(0))
                 }
+
                 if self.adjust & (bit << 4) != 0 {
                     let right = (x + size).min(limit);
                     x = x.max(0);
                     size = (right - x).max(1);
                 }
             }
+
             (
                 x.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
                 size as i32,
             )
         };
+
         let (x, w) = coordinate(true);
         let (y, h) = coordinate(false);
+
         Rect::new(x, y, w, h)
     }
 }
@@ -97,6 +105,7 @@ requests!(
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             use xdg_positioner::Request::*;
+
             match req {
                 SetSize { width, height } if width > 0 && height > 0 => {
                     p.w = width;
@@ -140,14 +149,17 @@ pub struct Popup {
 impl State {
     pub fn popup_rect(&self, id: u32) -> Option<(Rect, Rect)> {
         let popup = self.surfaces.iter().find(|s| s.id == id)?.popup.as_ref()?;
+
         if popup.dismissed {
             return None;
         }
+
         let parent = self
             .surfaces
             .iter()
             .find(|s| s.obj == popup.parent && s.rect.is_some())?
             .content();
+
         Some((parent, popup.placement.rect(parent, self.bounds())))
     }
 
@@ -156,17 +168,22 @@ impl State {
             let Some(s) = self.surfaces.get(i) else {
                 continue;
             };
+
             if s.popup.is_none() {
                 continue;
             }
+
             let rect = self.popup_rect(s.id).filter(|_| s.mapped).map(|(_, r)| r);
+
             if s.rect != rect {
                 if let Some(old) = s.rect {
                     self.dirty.add(old)
                 }
+
                 if let Some(new) = rect {
                     self.dirty.add(new)
                 }
+
                 if let Some(s) = self.surfaces.get_mut(i) {
                     s.rect = rect
                 }
@@ -207,6 +224,7 @@ requests!(
             }
             xdg_surface::Request::GetToplevel { id } => {
                 let top = init.init(id, super::toplevel::Toplevel::new(surface.clone()));
+
                 if let Some(surf) = s.prepare(surface) {
                     surf.app_id = None;
                     surf.title.clear();
@@ -226,10 +244,12 @@ requests!(
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
                 let role = init.init(id, (surface.clone(), placement));
+
                 if placement.w <= 0 || placement.h <= 0 {
                     role.post_error(0u32, "incomplete positioner");
                     return;
                 }
+
                 if let Some(parent) =
                     parent.and_then(|p| p.data::<wl_surface::WlSurface>().cloned())
                     && let Some(w) = s.prepare(surface)
@@ -252,6 +272,7 @@ requests!(
     (wl_surface::WlSurface, Positioner),
     |s, role, req, data, _init| {
         let surface = &data.0;
+
         match req {
             xdg_popup::Request::Grab { serial, .. } => {
                 let allowed = s
@@ -261,6 +282,7 @@ requests!(
                     && s.grab_serial == Some(serial);
                 if let Some(p) = s.surface_mut(surface).and_then(|w| w.popup.as_mut()) {
                     p.grabbed = allowed;
+
                     if !allowed {
                         p.dismissed = true;
                         role.popup_done()
@@ -276,6 +298,7 @@ requests!(
                         .lock()
                         .unwrap_or_else(std::sync::PoisonError::into_inner);
                     let id = w.id;
+
                     if let Some((parent, r)) = s.popup_rect(id) {
                         role.repositioned(token);
                         role.configure(
@@ -286,9 +309,11 @@ requests!(
                         );
                         s.serial = s.serial.wrapping_add(1);
                         let serial = s.serial;
+
                         if let Some(x) = s.surface_mut(surface).and_then(|w| w.xdg.as_ref()) {
                             x.configure(serial)
                         }
+
                         s.position_popups();
                     }
                 }

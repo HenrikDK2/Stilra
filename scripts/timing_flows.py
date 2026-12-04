@@ -45,6 +45,7 @@ def pace():
         "WM_BENCH_CONTENT": "synthetic-solid",
         "WM_BENCH_DAMAGE": "full",
     }
+
     with session("--size", size, "--refresh", "50", env=env) as s:
         info = sp.check_output(["wayland-info"], env=s.env, text=True)
         assert re.search(r"refresh: 50(?:\.0+)? Hz", info), info
@@ -101,6 +102,7 @@ def presentation():
         seq = [int(row[4]) for row in rows[1:]]
         assert start <= ticks[0] < ticks[1] < ticks[2] <= end, ticks
         assert seq == list(range(seq[0], seq[0] + 3)), seq
+
         for a, b in zip(ticks, ticks[1:]):
             delta = b - a
             assert (

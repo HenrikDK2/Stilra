@@ -29,10 +29,12 @@ def frame(s, p):
     clock = (~s.wm.pid << 3) | 2  # Linux per-process CPU clock.
     start = time.clock_gettime_ns(clock)
     advance(p)
+
     for msg in p.stderr:
         if msg.startswith(b"gpu frame"):
             cpu = (time.clock_gettime_ns(clock) - start) / 1e6
             return float(msg.split()[-1]), cpu
+
     raise AssertionError("missing frame")
 
 
@@ -54,6 +56,7 @@ def bench(env):
 def pixels_and_disconnect(env):
     red = bytes((255, 0, 0))
     green = bytes((0, 255, 0))
+
     with session(env=env) as s:
         p = client(s, "dma-gpu")
         frame(s, p)
@@ -98,6 +101,7 @@ def unavailable(env):
 
 def profile(env, width, height):
     size = f"{width}x{height}"
+
     with session("--size", size, env=env) as s:
         photo = s.path / "photo.ppm"
         sp.run([BIN / "wm-bench", "wallpaper", size, "17", photo], env=s.env, check=True)
@@ -117,15 +121,18 @@ def profile(env, width, height):
 
         def verify(selected):
             ppm = dump_frame(s.fd, s.path / "frame").split(b"\n255\n", 1)[1]
+
             # The default tiled window has a two-pixel border.
             for y in range(height - 4):
                 start = ((y + 2) * width + 2) * 3
                 length = (width - 4) * 3
                 row = bytearray(rgb[y * width * 3 : y * width * 3 + length])
+
                 if selected and y < height // 4:
                     row[: width // 4 * 3 : 3] = bytes(
                         value ^ 0x80 for value in row[: width // 4 * 3 : 3]
                     )
+
                 assert ppm[start : start + length] == row, y
 
         samples = [frame(s, p)]

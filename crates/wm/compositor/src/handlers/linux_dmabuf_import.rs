@@ -12,9 +12,11 @@ use wm_sys::dmabuf::{Access, sync_end, sync_start};
 impl Image {
     pub(crate) fn import(&self, surface: &mut Surface, w: i32, h: i32, new_image: bool) -> bool {
         let stride = w as usize * 4;
+
         if surface.pixels.len() != stride * h as usize {
             surface.pixels = PixelStorage::new(stride * h as usize)
         }
+
         let copied = surface
             .dma
             .active_copy
@@ -22,24 +24,31 @@ impl Image {
             .and_then(|copy| Some((copy.pixels().ok()??, copy.stride())));
         let fallback = self.map.is_none() && copied.is_none();
         let recovered = std::mem::replace(&mut surface.dma.placeholder, fallback);
+
         if new_image || fallback || recovered {
             surface.damage.clear();
             surface.damage.add(Rect::new(0, 0, w, h));
         }
+
         surface
             .solid_rows
             .resize(if surface.alpha { h as usize } else { 0 }, None);
         if self.map.is_some() && sync_start(self.fd.as_fd(), Access::Read).is_err() {
             return false;
         }
+
         let mut ok = true;
+
         for rect in surface.damage.iter() {
             let rect = rect.clip(Rect::new(0, 0, w, h));
+
             if rect.w == 0 || rect.h == 0 {
                 continue;
             }
+
             for y in rect.y..rect.y + rect.h {
                 let row = &mut surface.pixels[y as usize * stride..(y as usize + 1) * stride];
+
                 if let Some(color) = surface
                     .solid_rows
                     .get_mut(y as usize)
@@ -47,12 +56,15 @@ impl Image {
                 {
                     row.as_chunks_mut::<4>().0.fill(color);
                 }
+
                 let dest = &mut row[rect.x as usize * 4..(rect.x + rect.w) as usize * 4];
+
                 let source_y = if self.inverted {
                     self.height - 1 - y
                 } else {
                     y
                 } as usize;
+
                 if let Some(map) = &self.map {
                     let start = self.offset + self.stride * source_y + rect.x as usize * 4;
                     ok &= map.copy_rows(start, self.stride, dest, stride, dest.len(), 1);
@@ -68,9 +80,11 @@ impl Image {
                 }
             }
         }
+
         if self.map.is_some() {
             ok &= sync_end(self.fd.as_fd(), Access::Read).is_ok()
         }
+
         ok
     }
 }
@@ -80,6 +94,7 @@ impl State {
         let Some(image) = buffer.data::<Image>() else {
             return false;
         };
+
         let surface = &mut self.surfaces[index];
         let w = image.width.min(self.w);
         let h = image.height.min(self.h);
@@ -95,20 +110,24 @@ impl State {
         if new_image && let Some(rect) = surface.rect {
             self.dirty.add(rect)
         }
+
         surface.alpha = alpha;
         surface.ten_bit = ten_bit;
         surface.image_w = w;
         surface.image_h = h;
+
         if !std::mem::take(&mut surface.dma.retain_pixels)
             && !image.import(surface, w, h, new_image)
         {
             surface.obj.post_error(0u32, "unreadable dma-buffer");
             return false;
         }
+
         if surface.dma.placeholder {
             self.trace
                 .push(Event::Number("dmabuf-copy-failed", surface.id.into()));
         }
+
         self.trace.push(Event::Dmabuf(
             surface.id,
             image.format,
@@ -116,6 +135,7 @@ impl State {
             image.exporter.clone(),
             image.map.is_some(),
         ));
+
         true
     }
 }

@@ -37,6 +37,7 @@ impl Programs {
             signals,
             display: display.map(|(name, auth)| (name.to_owned(), auth.to_owned())),
         };
+
         programs.configure(&terminal, &launcher, &socket);
         programs
     }
@@ -46,6 +47,7 @@ impl Programs {
             let words = wm_core::config::command_words(spec).ok()?;
             let mut args = words.iter();
             let exe = args.next()?;
+
             // Resolve once: an absent launcher must never incur a fork or PATH search on a shortcut.
             let executable = if exe.contains('/') {
                 PathBuf::from(exe)
@@ -60,6 +62,7 @@ impl Programs {
             let cmd = self.command(executable.as_os_str(), args, socket);
             Some(cmd)
         };
+
         (self.terminal, self.launcher) = (command(terminal), command(launcher));
     }
 
@@ -70,11 +73,13 @@ impl Programs {
         socket: &str,
     ) -> Command {
         let mut cmd = Command::new(executable);
+
         if let Some((display, auth)) = &self.display {
             cmd.env("DISPLAY", display).env("XAUTHORITY", auth);
         } else {
             cmd.env_remove("DISPLAY");
         }
+
         cmd.args(args)
             .env("WAYLAND_DISPLAY", socket)
             .env_remove("WAYLAND_SOCKET")
@@ -90,6 +95,7 @@ impl Programs {
             .spawn()?;
         let pid = child.id();
         self.children.push(child);
+
         Ok(pid)
     }
 
@@ -102,6 +108,7 @@ impl Programs {
         let child = cmd.as_mut().ok_or(std::io::ErrorKind::NotFound)?.spawn()?;
         let pid = child.id();
         self.children.push(child);
+
         Ok(pid)
     }
 

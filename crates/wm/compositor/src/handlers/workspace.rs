@@ -40,9 +40,12 @@ pub(super) fn update(state: &mut State) {
     if state.panel.groups.is_empty() {
         return;
     }
+
     let states: [_; 10] = std::array::from_fn(|i| flags(state, i));
+
     for sub in &mut state.panel.groups {
         let mut changed = false;
+
         for ((handle, previous), current) in sub.handles.iter_mut().zip(states) {
             if handle.is_alive() && *previous != current {
                 handle.state(current);
@@ -50,6 +53,7 @@ pub(super) fn update(state: &mut State) {
                 changed = true;
             }
         }
+
         if changed {
             sub.manager.done();
         }
@@ -73,14 +77,18 @@ impl GlobalDispatch<Manager, ()> for State {
         let Ok(group) = client.create_resource::<Group, _, State>(dh, 1, ()) else {
             return;
         };
+
         manager.workspace_group(&group);
         group.capabilities(group::GroupCapabilities::empty());
+
         for out in &state.outputs {
             if out.is_alive() && manager.id().same_client_as(&out.id()) {
                 group.output_enter(out);
             }
         }
+
         let mut handles = Vec::with_capacity(10);
+
         for i in 0..10 {
             let Ok(handle) = client.create_resource::<Space, _, State>(dh, 1, (manager.clone(), i))
             else {
@@ -95,6 +103,7 @@ impl GlobalDispatch<Manager, ()> for State {
             group.workspace_enter(&handle);
             handles.push((handle, flags));
         }
+
         manager.done();
         state.panel.groups.push(Subscription {
             manager,

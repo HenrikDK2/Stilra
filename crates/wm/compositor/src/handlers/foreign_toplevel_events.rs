@@ -56,23 +56,30 @@ impl Entry {
         if !self.alive() {
             return;
         }
+
         let mut changed = self.initial;
+
         if self.initial || self.title != surface.title {
             self.title.clone_from(&surface.title);
+
             match &self.handle {
                 Handle::Ext(h) => h.title(self.title.clone()),
                 Handle::Wlr(h) => h.title(self.title.clone()),
             }
+
             changed = true;
         }
 
         let app_id = surface.app_id.as_deref().unwrap_or_default();
+
         if self.initial || self.app_id != app_id {
             app_id.clone_into(&mut self.app_id);
+
             match &self.handle {
                 Handle::Ext(h) => h.app_id(self.app_id.clone()),
                 Handle::Wlr(h) => h.app_id(self.app_id.clone()),
             }
+
             changed = true;
         }
 
@@ -107,13 +114,16 @@ impl Entry {
                 if !output.is_alive() {
                     return false;
                 }
+
                 if surface.rect.is_none() {
                     handle.output_leave(output);
                     changed = true;
                     return false;
                 }
+
                 true
             });
+
             if surface.rect.is_some() {
                 for output in &state.outputs {
                     if output.is_alive()
@@ -128,6 +138,7 @@ impl Entry {
             }
 
             let parent_key = parent.as_ref().map(|(key, _)| *key);
+
             if handle.version() >= 3 && (self.initial || self.parent != parent_key) {
                 handle.parent(parent.as_ref().and_then(|(_, handle)| handle.as_ref()));
                 self.parent = parent_key;
@@ -141,6 +152,7 @@ impl Entry {
                 Handle::Ext(h) => h.done(),
             }
         }
+
         self.initial = false;
     }
 }

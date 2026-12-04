@@ -26,6 +26,7 @@ impl Pixels {
         let Self::Scanout { map, .. } = self else {
             unreachable!()
         };
+
         map.write(offset, bytes)
     }
 }
@@ -37,6 +38,7 @@ impl Index<Range<usize>> for Pixels {
         let Self::Memory(words) = self else {
             unreachable!("scanout is write-only")
         };
+
         &words[range]
     }
 }
@@ -64,6 +66,7 @@ impl<'a> IntoIterator for &'a Pixels {
         let Pixels::Memory(words) = self else {
             unreachable!("only headless dumps pixels")
         };
+
         words.iter()
     }
 }

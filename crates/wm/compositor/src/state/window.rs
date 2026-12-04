@@ -15,6 +15,7 @@ impl Surface {
         if model.floating_mode(target) {
             return true;
         }
+
         self.initial_float.unwrap_or(
             self.limits.starts_floating(
                 self.parent_id.is_some(),
@@ -45,6 +46,7 @@ impl Surface {
         });
         model.insert_with_geometry(self.id, rule, geometry);
         self.apply_initial_fullscreen(model);
+
         if geometry.is_some() {
             self.prefer_size = false;
             self.ever_floated = true;

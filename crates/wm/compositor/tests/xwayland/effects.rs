@@ -40,6 +40,7 @@ pub(super) fn run(dir: &Path, pid: u32, d: &mut Driver, w: u32, a: &Atoms) -> io
     wait_line(&mut output, "background ready")?;
     writeln!(bg.0.stdin.as_mut().unwrap(), "0 120 320 120 255")?;
     wait_line(&mut output, "patch shown")?;
+
     for class in ["Probe", "Default"] {
         d.c.change_property(w, a.class, 31, 8, format!("probe\0{class}\0").as_bytes())?;
         d.c.flush()?;
@@ -55,9 +56,11 @@ pub(super) fn run(dir: &Path, pid: u32, d: &mut Driver, w: u32, a: &Atoms) -> io
         geometry(d, w, 156, 236)?;
         eprintln!("waiting for {class} tiled frame");
         let f = frame(dir, pid)?;
+
         for y in 50..190 {
             assert_eq!(pixel(&f, 80, y), pixel(&f, 240, y), "{class} y={y}");
         }
+
         let dark = pixel(&f, 80, 50)[0];
         assert!(
             if class == "Probe" {
@@ -68,6 +71,7 @@ pub(super) fn run(dir: &Path, pid: u32, d: &mut Driver, w: u32, a: &Atoms) -> io
             "{class} {dark}"
         );
         assert!(pixel(&f, 80, 119)[0] > dark);
+
         if class == "Probe" {
             d.c.change_property(w, a.class, 31, 8, b"probe\0Default\0")?;
             // Round trips through the WM order its asynchronous GetProperty reply.
@@ -76,6 +80,7 @@ pub(super) fn run(dir: &Path, pid: u32, d: &mut Driver, w: u32, a: &Atoms) -> io
                 eprintln!("waiting for ConfigureNotify after WM_CLASS change");
                 rect(d, w)
             };
+
             fence(d)?;
             let (left, _, width, _) = fence(d)?;
             let x_center = left as usize + usize::from(width) / 2;
@@ -88,9 +93,11 @@ pub(super) fn run(dir: &Path, pid: u32, d: &mut Driver, w: u32, a: &Atoms) -> io
             );
             assert!(pixel(&changed, x_center, 50)[0] > dark);
         }
+
         drop(native);
         drop(events);
         geometry(d, w, 316, 236)?;
     }
+
     Ok(())
 }

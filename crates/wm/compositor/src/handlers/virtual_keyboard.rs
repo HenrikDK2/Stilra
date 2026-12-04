@@ -29,6 +29,7 @@ impl Dispatch<zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1, ()> for State {
         _: &mut DataInit<'_, Self>,
     ) {
         use zwp_virtual_keyboard_v1::Request::*;
+
         match req {
             Keymap {
                 format: 1,

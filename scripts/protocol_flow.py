@@ -27,6 +27,7 @@ def subsurface():
         line(p.stderr, b"applied")
         s.pixels((13, 13, 200), (21, 13, 95))
         rgb = bytes([60, 40, 20])
+
         for name, base, left, right in [
             ("opaque", 255, 255, 255),
             ("translucent", 175, 175, 175),
@@ -37,6 +38,7 @@ def subsurface():
             s.send("Escape")
             line(p.stderr, f"alpha update {name}".encode())
             s.pixels((12, 13, base), (13, 13, left), (14, 13, right), (21, 13, 95))
+
         s.send("Escape")
         assert p.wait() != 0
         s.pixels((13, 13, BG))
@@ -47,10 +49,13 @@ def subsurface():
             (2, 2, over_background), (2, 3, over_background), (3, 3, bytes([70, 51, 34]))
         )
         expected = bytearray()
+
         for x in range(316):
             a = x % 256
+
             for src, under in zip((255 - a, (5 * a) % 256, (3 * a) % 256), BG):
                 expected.append(min(255, src + under * (255 - a) // 255))
+
         start = (4 * 320 + 2) * 3
         assert frame[start : start + len(expected)] == expected
         s.finish()
@@ -114,14 +119,19 @@ def global_keys():
         # A focused sentinel orders both positive and negative observations.
         received = []
         mods = None
+
         for line in client.stderr:
             words = line.decode().split()
+
             if words == ["release", "44"]:
                 return received
+
             if words[:1] == ["mods"]:
                 mods = int(words[1])
+
             if words[:1] in (["key"], ["release"]) and words[1] != "44":
                 received.append((words[0], int(words[1]), mods))
+
         raise AssertionError("client exited before sentinel")
 
     rules = """app *chat* {
@@ -137,6 +147,7 @@ app *chat {
  global-keys = Mod+D
 }"""
     bindings = "keybinds {\n Mod+D = fullscreen\n Mod+Tab = none\n}\n"
+
     for enabled in (False, True):
         with session(config=bindings + (rules if enabled else "")) as s:
             chat = s.client(31, "listener", "example.chat")
@@ -147,8 +158,10 @@ app *chat {
             assert events(other) == ([] if enabled else [("release", 66, 0)])
             s.send("Super+2", "z")
             expected = [("key", 15, 64), ("release", 15, 64), ("key", 66, 4)]
+
             if enabled:
                 expected.append(("release", 66, 0))
+
             assert events(focused) == expected
             # Move the nonmatching window away, leaving chat focused.
             s.send("Super+1", "Super+Shift+3", "Ctrl+F8", "z")
@@ -163,6 +176,7 @@ app *chat {
             assert ["action", "close"] not in trace
             assert trace.count(["action", "fullscreen"]) == (1 if enabled else 2)
             assert trace.count(["pass", "1"]) == (4 if enabled else 0)
+
     with session(config="app chat {\n exclusive-keys = Ctrl+F8\n}") as s:
         target = s.client(31, "reopen", "chat")
         keyboard = s.process([BIN / "wm-bench", "stream"], stdin=sp.PIPE, stdout=sp.PIPE)
@@ -189,6 +203,7 @@ app *chat {
         inject("up:F8", "z")
         assert events(target) == []
         s.finish()
+
     with session(config="") as s:
         chat = s.client(31, "listener", "chat")
         editor = s.client(63, "listener", "editor")
@@ -206,6 +221,7 @@ app *chat {
         line(chat.stderr, b"release 66")
         line(editor.stderr, b"release 20")
         s.finish()
+
     print("binding overrides, pass recipients, paired releases and focus isolation passed")
 
 
@@ -213,14 +229,17 @@ def color_management():
     with session() as s:
         for mode in ("color-valid", "color-invalid", "color-valid"):
             assert s.process([HELPER, mode]).wait() == 0, mode
+
         events = [row for row in s.finish() if row[0] == "color"]
         assert len(events) == 6, events
         assert events[0][1] != events[3][1], events
+
         for group in (events[:3], events[3:]):
             surface = group[0][1]
             hdr = ["color", surface, "primaries=bt2020", "tf=pq", "max=10000"]
             sdr = ["color", surface, "primaries=srgb", "tf=gamma22", "max=203"]
             assert group == [hdr, sdr, hdr], group
+
     with session(
         "--hdr", "on", config="output {\n peak = 600\n min = 0.01\n reference-white = 150\n}\n"
     ) as s:
@@ -232,9 +251,11 @@ def color_representation():
     with session() as s:
         for mode in ("valid", "invalid", "duplicate", "inert", "pixel-format", "valid"):
             assert s.process([HELPER, f"color-repr-{mode}"]).wait() == 0, mode
+
         events = [row for row in s.finish() if row[0] == "color-repr"]
         assert len(events) == 6, events
         assert len({row[1] for row in events}) == 4, events
+
         for parent, limited, reset in (events[:3], events[3:]):
             assert parent[1] != limited[1]
             assert limited[1] == reset[1]

@@ -20,10 +20,13 @@ impl Plan {
     )]
     pub fn discover(opts: &Options) -> Result<Self> {
         let policy = opts.vrr.as_deref().unwrap_or("fullscreen");
+
         if !matches!(policy, "fullscreen" | "always" | "off") {
             return Err("expected --vrr off|fullscreen|always".into());
         }
+
         let input_check = readable_inputs(opts.dry).map(drop);
+
         let dry_input_check = if opts.dry {
             input_check
         } else {
@@ -31,6 +34,7 @@ impl Plan {
             device::vt::Console::check()?;
             Ok(())
         };
+
         for node in device::cards()? {
             if opts
                 .card
@@ -39,9 +43,11 @@ impl Plan {
             {
                 continue;
             }
+
             if node.connectors.is_empty() {
                 continue;
             }
+
             let card = Card::open(&node.node, !opts.dry).map_err(|e| {
                 format!(
                     "{}: {e}; requires DRM seat access (video group)",
@@ -49,44 +55,58 @@ impl Plan {
                 )
             })?;
             card.atomic()?;
+
             if !card.monotonic_timestamps()? {
                 return Err("KMS requires monotonic presentation timestamps".into());
             }
+
             let res = card.resources()?;
+
             for id in res.connectors {
                 let c = card.connector(id)?;
+
                 if c.connection != 1 {
                     continue;
                 }
+
                 let name = connector_name(&c);
+
                 if opts.output.as_ref().is_some_and(|n| n != &name) {
                     continue;
                 }
+
                 let mut caps = c.edid.as_deref().map(wm_display::parse).transpose()?;
                 let mode = select(&c.modes, caps.as_ref(), opts.mode.as_deref())?;
+
                 if !(5..=8192).contains(&mode.hdisplay) || !(5..=8192).contains(&mode.vdisplay) {
                     return Err("mode exceeds compositor output size range".into());
                 }
+
                 let mut crtc = None;
+
                 for encoder in std::iter::once(c.encoder)
                     .chain(c.encoders)
                     .filter(|e| *e != 0)
                 {
                     let e = card.encoder(encoder)?;
+
                     if e.crtc_id != 0 {
                         crtc = Some(e.crtc_id);
                         break;
                     }
+
                     for (i, &id) in res.crtcs.iter().enumerate() {
                         if e.possible_crtcs & (1 << i) != 0 && card.crtc(id)?.mode_valid == 0 {
                             crtc = Some(id);
                             break;
                         }
                     }
+
                     if crtc.is_some() {
                         break;
                     }
                 }
+
                 let crtc = crtc.ok_or("no available CRTC")?;
                 let pipe = res
                     .crtcs
@@ -96,8 +116,10 @@ impl Plan {
                 let bit = 1 << pipe;
                 let mut plane: Option<(drm::Plane, super::hdr::ConnectorPlan)> = None;
                 let mut cursor = None;
+
                 for id in card.plane_ids()? {
                     let p = card.plane(id)?;
+
                     if p.possible_crtcs & bit != 0
                         && (p.crtc == 0 || p.crtc == crtc)
                         && p.formats.contains(&u32::from_le_bytes(*b"AR24"))
@@ -106,6 +128,7 @@ impl Plan {
                         cursor = Some(p);
                         continue;
                     }
+
                     if p.possible_crtcs & bit != 0
                         && (p.crtc == 0 || p.crtc == crtc)
                         && p.properties.get("type").is_some_and(|v| v.value == 1)
@@ -117,6 +140,7 @@ impl Plan {
                             &p.formats,
                             &opts.overrides,
                         );
+
                         if color.hdr.is_some()
                             || p.formats.contains(&FORMAT)
                                 && plane.as_ref().is_none_or(|(_, plan)| plan.hdr.is_none())
@@ -125,6 +149,7 @@ impl Plan {
                         }
                     }
                 }
+
                 let (plane, color) = plane.ok_or("no usable primary plane format")?;
                 let previous_metadata =
                     card.property_blob(&c.properties, drm::HDR_OUTPUT_METADATA)?;
@@ -160,27 +185,35 @@ impl Plan {
                     props.push((obj, key.into(), prop.id, v));
                     Ok(())
                 };
+
                 add(id, &c.properties, "CRTC_ID", crtc.into())?;
+
                 for p in &color.settings {
                     add(id, &c.properties, p.key, p.value)?;
                 }
+
                 add(crtc, &cp, "ACTIVE", 1)?;
                 add(crtc, &cp, "MODE_ID", 0)?;
+
                 if cp.contains_key("VRR_ENABLED") {
                     add(crtc, &cp, "VRR_ENABLED", 0)?
                 }
+
                 for key in ["GAMMA_LUT", "DEGAMMA_LUT", "CTM"] {
                     if cp.contains_key(key) {
                         add(crtc, &cp, key, 0)?;
                     }
                 }
+
                 for key in ["rotation", "alpha", "pixel blend mode", "zpos"] {
                     let Some(p) = plane.properties.get(key) else {
                         continue;
                     };
+
                     if p.flags & 4 != 0 {
                         continue;
                     } // immutable
+
                     let value = match key {
                         "rotation" => 1, // DRM_MODE_ROTATE_0
                         "alpha" => 0xffff,
@@ -193,9 +226,12 @@ impl Plan {
                         }
                         _ => *p.values.first().ok_or("missing zpos minimum")?,
                     };
+
                     add(plane.id, &plane.properties, key, value)?;
                 }
+
                 let (w, h) = (u64::from(mode.hdisplay), u64::from(mode.vdisplay));
+
                 for (k, v) in [
                     ("FB_ID", 0),
                     ("CRTC_ID", crtc.into()),
@@ -210,6 +246,7 @@ impl Plan {
                 ] {
                     add(plane.id, &plane.properties, k, v)?
                 }
+
                 if let Some(p) = &cursor {
                     for (k, v) in [
                         ("FB_ID", 0),
@@ -226,10 +263,13 @@ impl Plan {
                         add(p.id, &p.properties, k, v)?
                     }
                 }
+
                 if opts.dry {
                     color.print();
+
                     for (o, k, id, v) in &props {
                         card.scalar_property(*id)?;
+
                         match k.as_str() {
                             "HDR_OUTPUT_METADATA" | "Colorspace" | "max bpc" => {}
                             "MODE_ID" => println!("{o} MODE_ID=<mode blob>"),
@@ -245,11 +285,13 @@ impl Plan {
                         }
                     }
                 }
+
                 if opts.dry {
                     color.print_restore();
                 } else if let Some(reason) = color.fallback_reason() {
                     eprintln!("SDR fallback: {reason}");
                 }
+
                 dry_input_check?;
                 return Ok(Self {
                     card,
@@ -267,6 +309,7 @@ impl Plan {
                 });
             }
         }
+
         Err("no matching connected output".into())
     }
 }

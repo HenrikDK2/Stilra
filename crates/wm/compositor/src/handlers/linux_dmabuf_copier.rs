@@ -46,6 +46,7 @@ impl Copier {
         let node = super::device_number()?;
         let device = Rc::new(Device::open(node)?);
         let mut formats = FORMATS.to_vec();
+
         for &(fourcc, _, _) in FORMATS {
             for modifier in device.copy_modifiers(format(fourcc))? {
                 if modifier.value != 0 {
@@ -53,16 +54,21 @@ impl Copier {
                 }
             }
         }
+
         if formats.len() > FORMATS.len() {
             let feedback = Feedback::with_formats(formats)?;
+
             for obj in &self.listeners {
                 if obj.is_alive() {
                     feedback.send(obj.clone());
                 }
             }
+
             self.feedback = Some(feedback);
         }
+
         self.device = Some(device);
+
         Ok(())
     }
 
@@ -81,6 +87,7 @@ impl Copier {
         if !self.tried {
             self.open()?;
         }
+
         let device = self
             .device
             .as_ref()
@@ -90,7 +97,9 @@ impl Copier {
             offset: image.offset as u64,
             stride: image.stride as u32,
         };
+
         let mut planes = std::array::from_fn::<_, 4, _>(|_| Plane { ..first });
+
         for (slot, meta) in planes[1..].iter_mut().zip(&image.metadata) {
             *slot = Plane {
                 fd: meta.fd.as_fd(),
@@ -98,6 +107,7 @@ impl Copier {
                 stride: meta.stride,
             };
         }
+
         let result = device.copy_dmabuf_reusing(
             ImageSize {
                 width: image.width as u32,
@@ -108,12 +118,14 @@ impl Copier {
             &planes[..1 + image.metadata.len()],
             previous,
         );
+
         if result
             .as_ref()
             .is_err_and(|e| e.kind() == io::ErrorKind::BrokenPipe)
         {
             self.lost();
         }
+
         result
     }
 }

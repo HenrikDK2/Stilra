@@ -62,16 +62,20 @@ impl Slots {
         if self.used {
             return Err(Error::AlreadyUsed);
         }
+
         let slot = self.planes.get_mut(index as usize).ok_or(Error::PlaneIdx)?;
+
         if slot.is_some() {
             return Err(Error::PlaneSet);
         }
+
         if !formats
             .iter()
             .any(|&(_, modifier, _)| modifier == plane.modifier)
         {
             return Err(Error::InvalidFormat);
         }
+
         *slot = Some(plane);
         Ok(())
     }
@@ -87,11 +91,14 @@ impl Slots {
         if std::mem::replace(&mut self.used, true) {
             return Err(Error::AlreadyUsed);
         }
+
         let mut planes = std::mem::take(&mut self.planes);
         let format = fourcc.to_le_bytes();
+
         if !FORMATS.iter().any(|&(f, _, _)| f == format) {
             return Err(Error::InvalidFormat);
         }
+
         let plane = planes[0].take().ok_or(Error::Incomplete)?;
         let Some(&(_, _, count)) = formats
             .iter()
@@ -100,31 +107,42 @@ impl Slots {
             return Err(Error::InvalidFormat);
         };
         let mut metadata = Vec::new();
+
         for slot in &mut planes[1..count as usize] {
             let meta = slot.take().ok_or(Error::Incomplete)?;
+
             if meta.modifier != plane.modifier {
                 return Err(Error::InvalidFormat);
             }
+
             metadata.push(meta);
         }
+
         if planes.iter().any(Option::is_some) {
             return Err(Error::Incomplete);
         }
+
         if width <= 0 || height <= 0 {
             return Err(Error::InvalidDimensions);
         }
+
         let WEnum::Value(flags) = flags else {
             return Err(Error::InvalidFormat);
         };
+
         if flags.bits() & !7 != 0 {
             return Err(Error::InvalidFormat);
         }
+
         let row = width as u64 * 4;
         let end = u64::from(plane.offset) + u64::from(plane.stride) * height as u64;
+
         if plane.modifier == 0 && u64::from(plane.stride) < row {
             return Err(Error::OutOfBounds);
         }
+
         let mut fd = File::from(plane.fd);
+
         let exporter = match dmabuf::exporter_name(fd.as_fd()) {
             Ok(name) => name,
             Err(_) if dmabuf::export_sync_file(fd.as_fd(), dmabuf::Access::Read).is_ok() => {
@@ -132,18 +150,23 @@ impl Slots {
             }
             Err(_) => return Ok(None),
         };
+
         let Ok(size) = fd.seek(SeekFrom::End(0)) else {
             return Ok(None);
         };
+
         if plane.modifier == 0 && end > size {
             return Err(Error::OutOfBounds);
         }
+
         if flags.contains(params::Flags::Interlaced) {
             return Ok(None);
         }
+
         // Lavapipe exports LINEAR through udmabuf. The private copier flow
         // selects node zero to exercise GPU import of those images.
         let software_flow = std::env::var_os("WM_COPY_FLOW_NODE").as_deref() == Some("0".as_ref());
+
         let map = if exporter == "udmabuf" && plane.modifier == 0 && !software_flow {
             let Ok(mapping) = dmabuf::map_system_memory(
                 fd.as_fd(),
@@ -188,6 +211,7 @@ impl Dispatch<ZwpLinuxBufferParamsV1, Planes> for State {
             .as_ref()
             .map_or(FORMATS, |f| &f.formats);
         let mut slots = data.0.lock().unwrap();
+
         let (id, result) = match req {
             Request::Add {
                 fd,
@@ -198,6 +222,7 @@ impl Dispatch<ZwpLinuxBufferParamsV1, Planes> for State {
                 modifier_lo,
             } => {
                 let order = std::sync::atomic::Ordering::Relaxed;
+
                 if data
                     .1
                     .try_update(order, order, |n| (n < 256).then_some(n + 1))
@@ -214,6 +239,7 @@ impl Dispatch<ZwpLinuxBufferParamsV1, Planes> for State {
                     );
                     return;
                 }
+
                 if let Err(error) = slots.add(
                     plane_idx,
                     Plane {
@@ -247,6 +273,7 @@ impl Dispatch<ZwpLinuxBufferParamsV1, Planes> for State {
             ),
             _ => return,
         };
+
         match (id, result) {
             (_, Err(error)) => obj.post_error(error, "invalid dma-buf parameters"),
             (Some(_), Ok(None)) => obj.post_error(Error::InvalidWlBuffer, "dma-buf import failed"),

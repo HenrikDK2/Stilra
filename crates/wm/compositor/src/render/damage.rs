@@ -26,6 +26,7 @@ impl Damage {
 
     pub fn clear(&mut self) {
         self.len = 0;
+
         if self.fragmented {
             self.overflow.fill(0);
             self.fragmented = false
@@ -34,21 +35,27 @@ impl Damage {
 
     pub fn add(&mut self, r: Rect) {
         let r = r.clip(self.bounds);
+
         if r.w == 0 || r.h == 0 || self.rects[..self.len].iter().any(|b| r.clip(*b) == r) {
             return;
         }
+
         if r == self.bounds {
             self.clear()
         }
+
         if self.len < self.rects.len() {
             self.rects[self.len] = r;
             self.len += 1;
             return;
         }
+
         self.fragmented = true;
+
         for y in r.y..r.y + r.h {
             let start = (y * self.bounds.w + r.x) as usize;
             let end = start + r.w as usize;
+
             for (word, bits) in self
                 .overflow
                 .iter_mut()
@@ -65,6 +72,7 @@ impl Damage {
 
     pub fn iter(&self) -> impl Iterator<Item = Rect> + '_ {
         let width = self.bounds.w as usize;
+
         let limit = if self.fragmented {
             width * self.bounds.h as usize
         } else {
@@ -72,6 +80,7 @@ impl Damage {
         };
         let bit = |i: usize| self.overflow[i / 64] & (1 << (i % 64)) != 0;
         let mut i = 0;
+
         self.rects[..self.len]
             .iter()
             .copied()
@@ -79,20 +88,26 @@ impl Damage {
                 while i < limit {
                     let offset = i % 64;
                     let remaining = self.overflow[i / 64] >> offset;
+
                     if remaining != 0 {
                         i += remaining.trailing_zeros() as usize;
                         break;
                     }
+
                     i = (i + 64 - offset).min(limit);
                 }
+
                 if i == limit {
                     return None;
                 }
+
                 let start = i;
                 let end = (start / width + 1) * width;
+
                 while i < end && bit(i) {
                     i += 1
                 }
+
                 Some(Rect::new(
                     (start % width) as i32,
                     (start / width) as i32,
@@ -111,10 +126,12 @@ impl Damage {
     pub fn outside(&mut self, r: Rect, cover: Rect) {
         let r = r.clip(self.bounds);
         let i = r.clip(cover);
+
         if i.w == 0 || i.h == 0 {
             self.add(r);
             return;
         }
+
         let right = i.x + i.w;
         let bottom = i.y + i.h;
         self.add(Rect::new(r.x, r.y, r.w, i.y - r.y));

@@ -18,14 +18,17 @@ HELPER = BIN / "examples/flow-client"
 
 def line(stream, pattern):
     tail = deque(maxlen=48)
+
     try:
         for raw in stream:
             tail.append(raw)
+
             if re.search(pattern, raw):
                 return
     except TimeoutError as error:
         error.add_note(f"waiting for {pattern!r}\n" + b"".join(tail).decode(errors="replace"))
         raise
+
     raise AssertionError(f"EOF waiting for {pattern!r}")
 
 
@@ -43,12 +46,15 @@ class Session:
         self.env.pop("WM_LAUNCHER", None)
         self.env.pop("WAYLAND_DEBUG", None)
         self.env.update(env or {})
+
         if config is not None:
             config_path = path / "config/wm/config"
             config_path.parent.mkdir(parents=True)
             config_path.write_text(config)
+
         for var in ("WAYLAND_SOCKET", "DISPLAY"):
             self.env.pop(var, None)
+
         self.wm = self.process(
             [
                 wm,
@@ -79,9 +85,11 @@ class Session:
                 os.killpg(p.pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
+
             p.wait()
 
         self.stack.callback(stop)
+
         return p
 
     def send(self, *keys):
@@ -96,15 +104,18 @@ class Session:
         ppm = dump_frame(self.fd, self.path / "frame")
         header, data = ppm.split(b"\n255\n", 1)
         assert header == b"P6\n320 240"
+
         for x, y, color in samples:
             at = (320 * y + x) * 3
             expected = bytes([color] * 3) if isinstance(color, int) else color
             assert data[at : at + 3] == expected, (x, y, data[at : at + 3], expected)
+
         return data
 
     def client(self, color, *args):
         p = self.process([HELPER, str(color), *args], stderr=sp.PIPE)
         line(p.stderr, b"entered")
+
         return p
 
     def finish(self, mod="Super"):
@@ -115,6 +126,7 @@ class Session:
         p.stdin.flush()
         assert self.wm.wait() == 0
         assert not (self.path / "wm-test").exists() and not (self.path / "wm-test.lock").exists()
+
         return [s.split()[1:] for s in (self.path / "trace").read_text().splitlines()]
 
 
@@ -125,17 +137,22 @@ def session(*extra, env=None, config=None, wm=BIN / "wm"):
         ExitStack() as stack,
     ):
         current = Session(Path(directory), stack, extra, env, config, wm)
+
         try:
             yield current
         except TimeoutError as error:
             # Headless wm flushes its in-memory trace on graceful exit.
             if current.wm.poll() is None:
                 signal.pidfd_send_signal(current.fd, signal.SIGUSR2)
+
                 try:
                     current.wm.wait(timeout=1)
                 except sp.TimeoutExpired:
                     error.add_note("wm did not exit to flush trace")
+
             trace = current.path / "trace"
+
             if trace.exists():
                 error.add_note("wm trace tail:\n" + "\n".join(trace.read_text().splitlines()[-12:]))
+
             raise

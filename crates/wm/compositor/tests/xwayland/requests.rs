@@ -11,6 +11,7 @@ pub(super) fn client(dir: &Path, bin: &str) -> Command {
     cmd.env("XDG_RUNTIME_DIR", dir)
         .env("WAYLAND_DISPLAY", "private")
         .env_remove("WAYLAND_SOCKET");
+
     cmd
 }
 
@@ -20,6 +21,7 @@ pub(super) fn frame(dir: &Path, pid: u32) -> io::Result<Vec<u8>> {
         .arg(pid.to_string()).arg(dir.join("frame"))
         .env("PYTHONPATH", dir.join("scripts")).output()?;
     assert!(dump.status.success());
+
     Ok(dump
         .stdout
         .strip_prefix(b"P6\n320 240\n255\n")
@@ -34,6 +36,7 @@ pub(super) fn pixel(frame: &[u8], x: usize, y: usize) -> &[u8] {
 pub(super) fn message(d: &mut Driver, w: u32, kind: u32, data: [u32; 5]) -> io::Result<()> {
     let root = d.c.setup().unwrap().screens[0].root;
     d.c.client_message(root, wm_x11::ROOT_EVENTS, w, kind, data)?;
+
     d.c.flush()
 }
 
@@ -80,6 +83,7 @@ pub(super) fn run(dir: &Path, pid: u32, d: &mut Driver, w: u32, a: &Atoms) -> io
         );
         Ok(())
     };
+
     pointer(&["move", "140", "100"])?;
     pointer(&["button", "left", "down"])?;
     message(d, w, moveresize, [140, 100, 8, 1, 1])?;
@@ -115,17 +119,21 @@ pub(super) fn run(dir: &Path, pid: u32, d: &mut Driver, w: u32, a: &Atoms) -> io
         let state = d.reply(seq, |r| {
             Ok(r.property()?.words().unwrap().collect::<Vec<_>>())
         })?;
+
         for atom in [vert, horz] {
             assert_eq!(state.contains(&atom), expected);
         }
+
         Ok(())
     };
+
     message(d, w, a.state, [1, vert, horz, 1, 0])?;
     geometry(d, w, 316, 236)?;
     max_state(d, true)?;
     message(d, w, a.state, [0, horz, vert, 1, 0])?;
     assert_eq!(rect(d, w)?, resized);
     max_state(d, false)?;
+
     Ok(())
 }
 
@@ -141,5 +149,6 @@ pub(super) fn trace(dir: &Path) -> io::Result<()> {
         floats[1],
         floats[0].strip_suffix('1').unwrap().to_owned() + "0"
     );
+
     Ok(())
 }

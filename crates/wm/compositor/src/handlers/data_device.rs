@@ -24,12 +24,14 @@ requests!(
         match req {
             wl_data_device_manager::Request::GetDataDevice { id, .. } => {
                 let dev = init.init(id, ());
+
                 if s.focused
                     .as_ref()
                     .is_some_and(|f| f.id().same_client_as(&dev.id()))
                 {
                     s.clipboard.offer(&dev)
                 }
+
                 s.clipboard.devices.push(dev);
             }
             wl_data_device_manager::Request::CreateDataSource { id } => {
@@ -63,11 +65,13 @@ requests!(
             if source == s.clipboard.source && s.clipboard.x_text.is_none() {
                 return;
             }
+
             if let Some(old) = s.clipboard.source.take()
                 && old.is_alive()
             {
                 old.cancelled()
             }
+
             s.clipboard.x_text = None;
             s.clipboard.native_changed = true;
             s.clipboard.source = source;
@@ -112,11 +116,13 @@ impl Clipboard {
         let mime = ["text/plain;charset=utf-8", "text/plain"]
             .into_iter()
             .find(|t| mimes.iter().any(|m| m == t))?;
+
         Some((source, mime.to_owned()))
     }
 
     fn offer(&self, dev: &WlDataDevice) {
         let source = self.source.as_ref().filter(|s| s.is_alive());
+
         if source.is_none() && self.x_text.is_none() {
             dev.selection(None);
             return;
@@ -124,6 +130,7 @@ impl Clipboard {
         let (Some(client), Some(handle)) = (dev.client(), dev.handle().upgrade()) else {
             return;
         };
+
         if let Ok(offer) = client.create_resource::<wl_data_offer::WlDataOffer, _, State>(
             &handle.into(),
             dev.version(),
@@ -133,6 +140,7 @@ impl Clipboard {
             },
         ) {
             dev.data_offer(&offer);
+
             if let Some(mimes) = source.and_then(|s| s.data::<Mutex<Vec<String>>>()) {
                 for mime in mimes
                     .lock()
@@ -142,10 +150,12 @@ impl Clipboard {
                     offer.offer(mime.clone())
                 }
             }
+
             if self.x_text.is_some() {
                 offer.offer("text/plain;charset=utf-8".into());
                 offer.offer("text/plain".into());
             }
+
             dev.selection(Some(&offer))
         }
     }
@@ -158,12 +168,14 @@ impl State {
         {
             old.cancelled();
         }
+
         self.clipboard.x_text = text;
         self.clipboard_focus();
     }
 
     pub fn clipboard_focus(&mut self) {
         self.clipboard.generation = self.clipboard.generation.wrapping_add(1);
+
         for d in &self.clipboard.devices {
             if d.is_alive()
                 && self
@@ -178,6 +190,7 @@ impl State {
 
     pub fn clipboard_cleanup(&mut self) {
         self.clipboard.devices.retain(Resource::is_alive);
+
         if self
             .clipboard
             .source

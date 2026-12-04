@@ -29,14 +29,17 @@ impl GlobalDispatch<wl_output::WlOutput, i32> for State {
             s.h,
             *refresh,
         );
+
         if out.version() >= 4 {
             out.name("WM-1".into());
             out.description("wm output".into())
         }
+
         if out.version() >= 2 {
             out.scale(1);
             out.done()
         }
+
         s.panel.output_enter(&out);
         s.outputs.push(out);
         s.foreign.changed();

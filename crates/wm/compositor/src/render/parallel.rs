@@ -4,10 +4,13 @@ use wm_sys::pool::Pool;
 
 pub(super) fn min_rows(damage: Rect) -> Option<usize> {
     let width = damage.w as usize;
+
     if width == 0 {
         return None;
     }
+
     let rows = 16384usize.div_ceil(width);
+
     (damage.h as usize >= 2 * rows).then_some(rows)
 }
 
@@ -25,9 +28,11 @@ pub(super) fn convert(
     let Some(min_rows) = min_rows(damage) else {
         return false;
     };
+
     let Some(frame) = wm_sys::pool::pixel_words(frame) else {
         return false;
     };
+
     let top = damage.y as usize;
     let x = damage.x as usize;
     let bands = &mut pixels[top * stride..(top + height) * stride];
@@ -36,6 +41,7 @@ pub(super) fn convert(
     pool.run_rows_mut(bands, stride, min_rows, |first, band| {
         #[cfg(debug_assertions)]
         assert!(!(panic_worker && first > 0), "test pixel worker panic");
+
         for (dy, row) in band.chunks_exact_mut(stride).enumerate() {
             let at = (top + first + dy) * stride + x;
             rows.xrgb2101010(&frame[at..at + width], &mut row[x..x + width]);

@@ -7,17 +7,22 @@ pub(super) fn print(dir: &Path, opts: &Options) -> Result<()> {
     let mut caps = wm_display::parse(&std::fs::read(dir.join("edid"))?)?;
     let mut formats = Vec::new();
     let mut props = drm::Properties::new();
+
     for row in std::fs::read_to_string(dir.join("properties"))?.lines() {
         let fields: Vec<_> = row.split_whitespace().collect();
+
         if let ["formats", names @ ..] = fields.as_slice() {
             for name in names {
                 formats.push(u32::from_le_bytes(name.as_bytes().try_into()?));
             }
+
             continue;
         }
+
         let [key, id, previous, args @ ..] = fields.as_slice() else {
             return Err("invalid snapshot property".into());
         };
+
         let mut p = Property {
             id: id.parse()?,
             value: previous.parse()?,
@@ -25,6 +30,7 @@ pub(super) fn print(dir: &Path, opts: &Options) -> Result<()> {
             values: vec![],
             enums: vec![],
         };
+
         let key = match (*key, args) {
             (drm::HDR_OUTPUT_METADATA, []) => drm::HDR_OUTPUT_METADATA,
             (drm::COLORSPACE, ["BT2020_RGB", value]) => {
@@ -37,10 +43,13 @@ pub(super) fn print(dir: &Path, opts: &Options) -> Result<()> {
             }
             _ => return Err("invalid snapshot property".into()),
         };
+
         props.insert(key.into(), p);
     }
+
     let color = ConnectorPlan::new(opts.hdr, Some(&mut caps), &props, &formats, &opts.overrides);
     color.print();
     color.print_restore();
+
     Ok(())
 }

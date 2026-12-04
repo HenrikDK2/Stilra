@@ -48,6 +48,7 @@ impl Companion {
             .stdin(Stdio::null());
         signals.restore_in_child(&mut cmd);
         self.child = Some(cmd.spawn()?);
+
         Ok(())
     }
 
@@ -60,13 +61,16 @@ impl Companion {
         if args == self.args {
             return Ok(());
         }
+
         self.stop();
         self.args = args;
         self.retried = false;
+
         if self.args.is_some() && self.start(socket, signals).is_err() {
             self.retried = true;
             self.start(socket, signals)?;
         }
+
         Ok(())
     }
 
@@ -75,12 +79,15 @@ impl Companion {
             && let Some(status) = child.try_wait()?
         {
             self.child = None;
+
             if self.retried {
                 return Err(std::io::Error::other(format!("exited with {status}")));
             }
+
             self.retried = true;
             self.start(socket, signals)?;
         }
+
         Ok(())
     }
 }

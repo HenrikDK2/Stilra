@@ -30,16 +30,21 @@ impl Notice {
             {
                 return Ok(false);
             }
+
             other => other?,
         };
+
         self.used += n;
         let line = &self.line[..self.used];
+
         if line.strip_suffix(b"\n") == Some(number) {
             return Ok(true);
         }
+
         if number.starts_with(line) {
             return Ok(false);
         }
+
         Err(io::Error::new(
             io::ErrorKind::InvalidData,
             "invalid Xwayland displayfd notification",

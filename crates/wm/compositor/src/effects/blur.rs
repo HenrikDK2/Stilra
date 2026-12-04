@@ -13,14 +13,17 @@ pub struct Grid {
 impl Grid {
     pub fn new(radius: u16) -> Self {
         let mut scale = 1;
+
         while scale * 12 <= i32::from(radius) {
             scale *= 2;
         }
+
         let sigma = f32::from(radius) / (2 * scale) as f32;
         // Cell averaging and linear reconstruction contribute variance too.
         let sigma = (sigma * sigma - if scale > 1 { 0.25 } else { 0.0 })
             .max(0.0)
             .sqrt();
+
         Self {
             scale,
             sigma,
@@ -53,11 +56,13 @@ impl Grid {
         } else {
             TILE / row_step + i32::from(row_step > 1)
         };
+
         if self.reach == 0 {
             return (0..TILE * rows)
                 .map(|i| sample(x + i % TILE, y + i / TILE))
                 .collect();
         }
+
         let scale = self.scale;
         let base_x = x.div_euclid(scale) * scale;
         let base_y = y.div_euclid(scale) * scale;
@@ -68,17 +73,22 @@ impl Grid {
             .map(|k| (-0.5 * (k as f32 / self.sigma).powi(2)).exp())
             .collect();
         let sum: f32 = kernel.iter().sum();
+
         for weight in &mut kernel {
             *weight /= sum;
         }
+
         let mut horizontal = Vec::new();
         let mut source = Vec::new();
         let vertical = if repeated { 0..1 } else { -n..height + n };
+
         for j in vertical {
             source.clear();
+
             for i in -n..cols + n {
                 let sx = base_x + i * scale;
                 let sy = base_y + j * scale;
+
                 let p = if scale == 1 {
                     let [b, g, r, _] = sample(sx, sy);
                     [b.into(), g.into(), r.into()]
@@ -97,14 +107,17 @@ impl Grid {
                 };
                 source.push(p);
             }
+
             horizontal.extend(
                 source
                     .windows(kernel.len())
                     .map(|samples| convolve(samples.iter(), &kernel)),
             );
         }
+
         let cols = cols as usize;
         let mut grid = Vec::with_capacity(cols * height as usize);
+
         if repeated {
             grid.extend_from_slice(&horizontal);
             grid.extend_from_slice(&horizontal);
@@ -118,6 +131,7 @@ impl Grid {
                 }
             }
         }
+
         let mut out = vec![[0; 4]; (rows * TILE) as usize];
         let center = if scale > 1 { 0.5 } else { 0.0 };
         let mut top = [[255; 4]; TILE as usize];
@@ -126,17 +140,20 @@ impl Grid {
         let expand = |row: i32, dst: &mut [Pixel]| {
             let start = row as usize * cols;
             let grid_row = &grid[start..start + cols];
+
             for (i, dst) in dst.iter_mut().enumerate() {
                 let px = x - base_x + i as i32;
                 let [a, b] = grid_row[(px / scale) as usize..]
                     .first_chunk::<2>()
                     .unwrap();
                 let fx = ((px % scale) as f32 + center) / scale as f32;
+
                 for k in 0..3 {
                     dst[k] = (a[k] + (b[k] - a[k]) * fx + 0.5) as u8;
                 }
             }
         };
+
         for (j, dest) in out
             .as_chunks_mut::<{ TILE as usize }>()
             .0
@@ -145,16 +162,20 @@ impl Grid {
         {
             let py = y + j as i32 * row_step - base_y;
             let row = py / scale;
+
             if row != last {
                 if row == last + 1 {
                     std::mem::swap(&mut top, &mut bottom);
                 } else {
                     expand(row, &mut top);
                 }
+
                 expand(row + 1, &mut bottom);
                 last = row;
             }
+
             let fy = ((((py % scale) as f32 + center) / scale as f32) * 256.0) as u16;
+
             for ((d, &a), &b) in dest
                 .as_flattened_mut()
                 .iter_mut()
@@ -164,16 +185,19 @@ impl Grid {
                 *d = ((u16::from(a) * (256 - fy) + u16::from(b) * fy + 128) >> 8) as u8;
             }
         }
+
         out
     }
 }
 
 fn convolve<'a>(pixels: impl Iterator<Item = &'a Linear>, weights: &[f32]) -> Linear {
     let mut result = [0.0; 3];
+
     for (p, w) in pixels.zip(weights) {
         for k in 0..3 {
             result[k] += p[k] * w;
         }
     }
+
     result
 }

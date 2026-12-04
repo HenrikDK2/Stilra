@@ -24,6 +24,7 @@ impl<'a> Scene<'a> {
                     .iter()
                     .filter(move |s| s.stack_root == Some(id))
             });
+
         windows.chain(floats)
     }
 
@@ -41,16 +42,21 @@ impl<'a> Scene<'a> {
         let mut signature = 0u64;
         let mut count = 0;
         let mut sole = None;
+
         for p in self.ordered().take_while(|p| p.id != target.id) {
             let Some(r) = p.rect else { continue };
             count += 1;
+
             if !super::cache::overlaps(r, input) {
                 continue;
             }
+
             if p.effects.blur != 0 || p.effects.frost != 0 {
                 sole = Some(p);
             }
+
             let b = p.buffer_rect();
+
             for n in [
                 p.id,
                 r.x as u32,
@@ -70,6 +76,7 @@ impl<'a> Scene<'a> {
                 signature = (signature ^ u64::from(n)).wrapping_mul(1099511628211);
             }
         }
+
         // A sole lower window has no indirect surface dependencies.
         (signature, if count == 1 { sole } else { None })
     }

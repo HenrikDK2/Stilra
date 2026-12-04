@@ -20,16 +20,19 @@ pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
     let wl = comp.create_surface(q, ());
     let object = manager.get_surface(&wl, q, ());
     let surface_interface = repr::WpColorRepresentationSurfaceV1::interface().name;
+
     let (interface, code) = match mode {
         "color-repr-valid" => {
             queue.roundtrip(&mut probe)?;
             use repr_manager::Event::*;
             assert!(matches!(probe.representations.pop(), Some(Done)));
             assert_eq!(probe.representations.len(), 10);
+
             for alpha_mode in [PremultipliedElectrical, Straight] {
                 assert!(probe.representations.iter().any(|e| matches!(e,
                     SupportedAlphaMode { alpha_mode: WEnum::Value(m) } if *m == alpha_mode)));
             }
+
             for coefficients in [Identity, Bt601, Bt709, Bt2020] {
                 for range in [Full, Limited] {
                     assert!(probe.representations.iter().any(|e| matches!(e,
@@ -85,11 +88,13 @@ pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
         }
         _ => unreachable!(),
     };
+
     assert!(queue.roundtrip(&mut probe).is_err());
     let error = conn.protocol_error().unwrap();
     assert_eq!(
         (error.object_interface.as_str(), error.code),
         (interface, code)
     );
+
     Ok(())
 }

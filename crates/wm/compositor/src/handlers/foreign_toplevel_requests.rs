@@ -78,6 +78,7 @@ impl Dispatch<WlrHandle, Key> for State {
             return;
         };
         let id = surface.id;
+
         match req {
             Activate { .. } => {
                 let owner = if surface.xfloating {
@@ -85,14 +86,18 @@ impl Dispatch<WlrHandle, Key> for State {
                 } else {
                     id
                 };
+
                 if let Some(space) = state.model.workspace_of(owner) {
                     state.model.switch(space);
                     state.model.focus(owner);
+
                     if let Some(rect) = state.model.rect(owner) {
                         state.dirty.add(rect);
                     }
+
                     state.arrange();
                 }
+
                 if state
                     .surfaces
                     .iter()
@@ -111,10 +116,12 @@ impl Dispatch<WlrHandle, Key> for State {
             SetFullscreen { .. } | UnsetFullscreen => {
                 let fullscreen = matches!(req, SetFullscreen { .. });
                 state.model.set_fullscreen(id, fullscreen);
+
                 if fullscreen && state.model.rect(id).is_some() && state.model.current() != Some(id)
                 {
                     state.model.focus(id);
                 }
+
                 state.arrange();
             }
             SetMaximized | UnsetMaximized => {

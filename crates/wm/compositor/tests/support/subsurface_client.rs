@@ -23,22 +23,27 @@ pub(super) fn exercise(
     queue.roundtrip(client)?;
     eprintln!("cached");
     client.done = false;
+
     while !client.done {
         queue.blocking_dispatch(client)?;
     }
+
     client.surface.commit();
     queue.roundtrip(client)?;
     eprintln!("applied");
     client.done = false;
+
     while !client.done {
         queue.blocking_dispatch(client)?;
     }
+
     let alpha = pool.create_buffer(0, 8, 8, 32, wl_shm::Format::Argb8888, q, ());
     let opaque = [255; 256];
     let translucent = [128; 256];
     let dot = [20, 40, 60, 255];
     let moved = [128, 128, 128, 128, 20, 40, 60, 255];
     let flat_row = [64; 32];
+
     for (name, bytes, offset, x, y, w, h) in [
         ("opaque", opaque.as_slice(), 0, 0, 0, 8, 8),
         ("translucent", translucent.as_slice(), 0, 0, 0, 8, 8),
@@ -54,6 +59,7 @@ pub(super) fn exercise(
         queue.roundtrip(client)?;
         eprintln!("alpha update {name}");
         client.done = false;
+
         while !client.done {
             queue.blocking_dispatch(client)?;
         }

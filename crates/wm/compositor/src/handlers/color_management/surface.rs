@@ -36,17 +36,20 @@ impl State {
 impl Surface {
     pub fn apply_color(&mut self, trace: &mut Trace) {
         let Some(c) = &mut self.color else { return };
+
         let change = if self.sub.is_some() {
             c.cached.take()
         } else {
             c.pending.take()
         };
+
         if let Some(next) = change
             && self.xclient.is_none()
         {
             let old = c.current.unwrap_or(*SDR);
             c.current = next;
             let new = next.unwrap_or(*SDR);
+
             if old != new {
                 trace.push(Event::Color(ColorChange(
                     self.id,
@@ -59,6 +62,7 @@ impl Surface {
                 )));
             }
         }
+
         if !c.managed && c.pending.is_none() && c.cached.is_none() && c.current.is_none() {
             self.color = None;
         }
@@ -74,6 +78,7 @@ impl fmt::Display for ColorChange {
             Some(manager::Primaries::DisplayP3) => "display-p3",
             _ => "custom",
         };
+
         let t = match self.2 {
             Transfer::Gamma22 => "gamma22",
             Transfer::Pq => "pq",
@@ -81,6 +86,7 @@ impl fmt::Display for ColorChange {
             Transfer::Srgb => "srgb",
             Transfer::Linear => "ext_linear",
         };
+
         write!(
             f,
             "color surface={} primaries={p} tf={t} max={}",
@@ -100,8 +106,10 @@ requests!(
             if !matches!(req, managed::Request::Destroy) {
                 obj.post_error(managed::Error::Inert, "surface destroyed");
             }
+
             return;
         };
+
         match req {
             managed::Request::SetImageDescription {
                 image_description,

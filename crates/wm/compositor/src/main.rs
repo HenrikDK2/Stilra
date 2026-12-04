@@ -63,21 +63,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
     let mut watch = config::watch(config_path.as_deref(), !check && !kms_options.dry)?;
     let loaded = read_config(config_path.as_deref(), modifier, required);
+
     if let Err(errors) = &loaded {
         eprintln!("{}", errors.join("\n"));
+
         if check {
             std::process::exit(1)
         }
     }
+
     if check {
         return Ok(());
     }
+
     let (config, errors) = config::startup(loaded, modifier);
     kms_options.configure(&backend, &config)?;
+
     if kms_options.dry {
         backend::kms::Plan::dry_run(&kms_options)?;
         return Ok(());
     }
+
     let socket = if let Some(n) = name {
         ListeningSocket::bind(n)?
     } else {
@@ -96,19 +102,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut d = Display::new()?;
     let mut handle = d.handle();
     handlers::register(&handle)?;
+
     if backend == "headless" {
         handlers::virtual_pointer::register(&handle);
     }
+
     let commands = |c: &Config| config::commands(c, &terminal, &launcher);
     let (term, launch) = commands(&config);
+
     let plan = if backend == "kms" {
         Some(backend::kms::Plan::discover(&kms_options)?)
     } else {
         None
     };
+
     if let Some(p) = &plan {
         size = (p.mode.hdisplay.into(), p.mode.vdisplay.into())
     }
+
     handlers::output::register(
         &handle,
         match &plan {
@@ -163,12 +174,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     poll.watch(d.as_fd(), 2)?;
     poll.watch(s.programs.signals.as_fd(), 3)?;
     poll.watch(s.programs.signals.termination.as_fd(), 9)?;
+
     if let Some(x) = &mut xserver {
         x.listen(&poll)?;
+
         if xmode == xwayland::Mode::On {
             x.start(&poll, &s.programs.signals, &mut handle)?;
         }
     }
+
     let mut headless = backend::headless::Events::new(&poll, refresh, dump)?;
     let watchdog = args::stall_watchdog(&backend, scale);
     let tty = plan
@@ -192,6 +206,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         } else {
             gpu::initial_frame(&mut s, &poll)?;
         }
+
         None
     };
     let mut starts = autostart::Autostart::new(&poll, scale)?;
@@ -200,11 +215,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let measure_compose = std::env::var_os("WM_BENCH_COMPOSE").is_some();
     let result = (|| -> Result<(), Box<dyn std::error::Error>> {
         starts.configure(&s)?;
+
         while !s.exit {
             let token = match &watchdog {
                 Some(watchdog) => watchdog.wait(&poll)?,
                 None => poll.wait()?,
             };
+
             match token {
                 handlers::linux_dmabuf::fence::TOKEN => s.ready_dma(),
                 gpu::COMPLETE => s.gpu_complete(&poll, refresh)?,
@@ -220,6 +237,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         &mut starts,
                         name,
                     )?;
+
                     if let Some(server) = &mut xserver {
                         server.rematch_classes();
                     }
@@ -228,6 +246,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 xwayland::WIRE | xwayland::TRANSFER.. => {}
                 xwayland::LISTENER => {
                     let x = xserver.as_mut().unwrap();
+
                     if let Err(e) = x.start(&poll, &s.programs.signals, &mut handle) {
                         eprintln!("Xwayland startup failed: {e}");
                         x.reject_pending()?;
@@ -249,6 +268,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     (12, _) if kms.is_none() => s.exit = true,
                     (17, _) => {
                         s.reap_programs();
+
                         if let Some(x) = &mut xserver {
                             x.reap(&mut s, &poll)?;
                         }
@@ -264,12 +284,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 token if kms.is_some() => kms.as_mut().unwrap().dispatch(token, &mut s)?,
                 _ => unreachable!(),
             }
+
             if let Some(x) = &mut xserver {
                 x.update(&mut s, &poll, token)?;
             }
+
             s.flush_configures();
             s.flush_foreign(&handle);
             s.flush_panel();
+
             if let Some(k) = &mut kms {
                 k.draw(&mut s)?
             } else if let Some(n) = &mut nested {
@@ -279,14 +302,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.headless_compose(&poll, measure_compose)?;
                 headless.arm(&s)?;
             }
+
             headless.finish_dump(&mut s)?;
             d.flush_clients()?;
         }
+
         Ok(())
     })();
     drop(kms);
     drop(plan);
     drop(tty);
     s.trace.write()?;
+
     result
 }

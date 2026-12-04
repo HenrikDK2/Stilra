@@ -94,6 +94,7 @@ impl Subscription {
             {
                 return true;
             }
+
             entry.close();
             false
         });
@@ -102,10 +103,12 @@ impl Subscription {
         if !self.stopped {
             for surface in state.surfaces.iter().filter(|s| listed(s)) {
                 let key = (surface.id, surface.map_generation);
+
                 if let std::collections::btree_map::Entry::Vacant(slot) = self.entries.entry(key)
                     && let Some(handle) = self.manager.announce(display, key)
                 {
                     let entry = slot.insert(Entry::new(handle));
+
                     if matches!(self.manager, Manager::Ext(_)) {
                         entry.update(surface, state, None);
                     }
@@ -139,6 +142,7 @@ impl State {
             stopped: false,
             entries: BTreeMap::new(),
         };
+
         subscription.update(self, &display);
         self.foreign.subscriptions.push(subscription);
     }
@@ -147,13 +151,16 @@ impl State {
         if !std::mem::take(&mut self.foreign.dirty) {
             return;
         }
+
         let mut subscriptions = std::mem::take(&mut self.foreign.subscriptions);
         subscriptions.retain_mut(|sub| {
             // Stopping the manager ends announcements. Its handles have their own lifetime.
             sub.stopped |= !sub.manager.alive();
+
             if sub.stopped && !sub.entries.values().any(Entry::alive) {
                 return false;
             }
+
             sub.update(self, display);
             !sub.stopped || !sub.entries.is_empty()
         });

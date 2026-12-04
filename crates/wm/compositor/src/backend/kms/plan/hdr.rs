@@ -18,9 +18,11 @@ impl HdrPlan {
         overrides: &Overrides,
     ) -> Result<Self, String> {
         let caps = caps.ok_or("no HDR EDID block")?;
+
         if caps.hdr.eotfs.is_none() {
             return Err("no HDR EDID block".into());
         }
+
         if !caps.hdr.supports(2)
             || !caps
                 .hdr
@@ -30,12 +32,15 @@ impl HdrPlan {
         {
             return Err("EDID lacks PQ static metadata type 1".into());
         }
+
         caps.apply(overrides)?;
+
         for key in [drm::HDR_OUTPUT_METADATA, drm::COLORSPACE, drm::MAX_BPC] {
             if !props.contains_key(key) {
                 return Err(format!("missing {key}"));
             }
         }
+
         let colorspace = props[drm::COLORSPACE]
             .enums
             .iter()
@@ -45,9 +50,11 @@ impl HdrPlan {
         if !matches!(props[drm::MAX_BPC].values.as_slice(), [lo, hi] if *lo <= 10 && *hi >= 10) {
             return Err("max bpc lacks 10 bpc".into());
         }
+
         if !formats.contains(&drm::XR30) {
             return Err("no XR30 primary plane format".into());
         }
+
         // Content light levels are unknown until a renderer supplies them.
         let metadata = drm::pq_metadata(
             caps.peak_nits().map_or(0., |v| v.value),
@@ -137,17 +144,21 @@ impl ConnectorPlan {
     pub fn print(&self) {
         let format = self.hdr.as_ref().map_or(super::FORMAT, |h| h.format);
         println!("format={}", String::from_utf8_lossy(&format.to_le_bytes()));
+
         if let Some(reason) = &self.fallback {
             println!("SDR fallback: {reason}");
         }
+
         for p in &self.settings {
             if p.key == drm::HDR_OUTPUT_METADATA
                 && let Some(h) = &self.hdr
             {
                 print!("{} id={} blob=", p.key, p.id);
+
                 for byte in h.metadata {
                     print!("{byte:02x}");
                 }
+
                 println!();
             } else {
                 println!("{} id={} value={}", p.key, p.id, p.value);
@@ -161,10 +172,12 @@ impl ConnectorPlan {
                 "on HDR rejection: format={}",
                 String::from_utf8_lossy(&self.sdr_format.to_le_bytes())
             );
+
             for p in &self.settings {
                 println!("retry: {} id={} value={}", p.key, p.id, p.sdr);
             }
         }
+
         for p in &self.settings {
             println!("restore: {} id={} value={}", p.key, p.id, p.previous);
         }

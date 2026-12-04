@@ -68,25 +68,31 @@ impl Server {
     pub fn reserve(dir: &Path, runtime: &Path) -> io::Result<Self> {
         let sockets = dir.join(".X11-unix");
         fs::create_dir_all(&sockets)?;
+
         for n in 1..=65535 {
             let path = dir.join(format!(".X{n}-lock"));
+
             let mut file = match File::create_new(&path) {
                 Ok(file) => file,
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
                 Err(e) => return Err(e),
             };
+
             let lock = Remove(path);
             writeln!(file, "{:>10}", std::process::id())?;
             let path = sockets.join(format!("X{n}"));
             let addr = SocketAddr::from_abstract_name(path.as_os_str().as_bytes())?;
+
             let abstract_socket = match UnixListener::bind_addr(&addr) {
                 Err(e) if e.kind() == io::ErrorKind::AddrInUse => continue,
                 result => result?,
             };
+
             let socket = match UnixListener::bind(&path) {
                 Err(e) if e.kind() == io::ErrorKind::AddrInUse => continue,
                 result => result?,
             };
+
             let socket_path = Remove(path);
             let mut cookie = [0; 16];
             File::open("/dev/urandom")?.read_exact(&mut cookie)?;
@@ -99,6 +105,7 @@ impl Server {
                 .open(&auth)?;
             let authority = Remove(auth);
             file.write_all(&u16::MAX.to_be_bytes())?;
+
             for field in [
                 b"".as_slice(),
                 number.as_bytes(),
@@ -117,6 +124,7 @@ impl Server {
                 for path in &paths {
                     let _ = fs::remove_file(path);
                 }
+
                 previous(info);
             }));
             return Ok(Self {
@@ -129,6 +137,7 @@ impl Server {
                 running: None,
             });
         }
+
         Err(io::ErrorKind::AddrInUse.into())
     }
 
@@ -140,6 +149,7 @@ impl Server {
         for fd in &self.listeners {
             poll.watch(fd.as_fd(), LISTENER)?;
         }
+
         Ok(())
     }
 
@@ -163,10 +173,12 @@ impl Server {
             "tcp",
         ]);
         cmd.arg("-auth").arg(self.authority());
+
         for fd in &self.listeners {
             let number = descriptor(&mut cmd, fd)?;
             cmd.arg("-listenfd").arg(number.to_string());
         }
+
         let socket = descriptor(&mut cmd, wayland)?;
         let manager = descriptor(&mut cmd, xwm)?;
         let displayfd = descriptor(&mut cmd, notify)?;
@@ -189,14 +201,17 @@ impl Server {
             announced: false,
             manager,
         };
+
         for (i, fd) in self.listeners.iter().enumerate() {
             if let Err(e) = poll.unwatch(fd.as_fd()) {
                 for previous in &self.listeners[..i] {
                     poll.watch(previous.as_fd(), LISTENER)?;
                 }
+
                 return Err(e);
             }
         }
+
         self.running = Some(running);
         Ok(())
     }
@@ -205,7 +220,9 @@ impl Server {
         let Some(server) = self.running.as_mut() else {
             return Ok(());
         };
+
         let m = &mut server.manager;
+
         let result = if token == WIRE {
             m.dispatch(state, poll)
         } else if token >= TRANSFER {
@@ -214,12 +231,15 @@ impl Server {
             Ok(())
         }
         .and_then(|()| m.sync(state, poll));
+
         if let Err(e) = result {
             if e.kind() != io::ErrorKind::UnexpectedEof {
                 eprintln!("Xwayland disconnected: {e}");
             }
+
             self.reset(state, poll)?;
         }
+
         Ok(())
     }
 
@@ -242,6 +262,7 @@ impl Server {
                 Err(_) => self.reset(state, poll)?,
             }
         }
+
         Ok(())
     }
 
@@ -256,34 +277,43 @@ impl Server {
                 }
             }
         }
+
         Ok(())
     }
 
     fn reset(&mut self, state: &mut crate::State, poll: &Poll) -> io::Result<()> {
         let early = self.running.take().is_some_and(|s| !s.announced);
+
         if early {
             self.reject_pending()?;
         }
+
         if state.clipboard.x_text.is_some() {
             state.set_x_text(None);
         }
+
         state.clipboard.writes.clear();
         state.xevents.clear();
         state.xclose.clear();
         let mut changed = false;
+
         for surf in &mut state.surfaces {
             if surf.xwindow.take().is_some() {
                 state.model.remove(surf.id);
+
                 if let Some(r) = surf.rect.take() {
                     state.dirty.add(r);
                 }
+
                 surf.mapped = false;
                 changed = true;
             }
         }
+
         if changed {
             state.arrange();
         }
+
         self.listen(poll)
     }
 
@@ -293,6 +323,7 @@ impl Server {
         {
             self.reset(state, poll)?;
         }
+
         Ok(())
     }
 }

@@ -15,6 +15,7 @@ impl State {
     pub fn update_stack_roots(&mut self) {
         for i in 0..self.surfaces.len() {
             let mut s = &self.surfaces[i];
+
             for _ in 0..self.surfaces.len() {
                 let parent = s
                     .sub
@@ -28,6 +29,7 @@ impl State {
                 };
                 s = parent;
             }
+
             self.surfaces[i].stack_root = self.model.floating(s.id).then_some(s.id);
         }
     }
@@ -36,6 +38,7 @@ impl State {
         let Some(s) = self.surfaces.iter_mut().find(|s| s.id == id) else {
             return;
         };
+
         let area = self.model.usable_area();
         let (cx, cy) = center
             .or_else(|| {
@@ -46,15 +49,18 @@ impl State {
             .unwrap_or((area.x + area.w / 2, area.y + area.h / 2));
         let r = s.limits.centered((cx, cy), (s.image_w, s.image_h));
         let first = on && !s.ever_floated && s.top.is_some();
+
         if self.model.set_float(id, on, r) {
             s.prefer_size = first;
             s.configured = None;
             s.anchor_buffer = (false, false);
             s.ever_floated |= on;
             s.resize_serial = None;
+
             if let Some(rect) = self.model.rect(id) {
                 self.model.place(id, rect);
             }
+
             self.trace.push(Event::Float(id, on));
             self.arrange();
         }
@@ -64,12 +70,15 @@ impl State {
         let Some(old) = self.model.rect(id) else {
             return;
         };
+
         let (x, y) = (self.host.position.0 as i32, self.host.position.1 as i32);
         self.set_floating(id, true, Some((x, y)));
         self.model.focus(id);
+
         if self.model.fullscreen(id) {
             self.model.toggle();
         }
+
         self.dirty.add(old);
         self.arrange();
         let rect = self.model.rect(id).unwrap();
@@ -89,21 +98,28 @@ impl State {
             273 => 2,
             _ => 0,
         };
+
         if !down {
             let consumed = self.consumed_buttons & mask != 0;
             self.consumed_buttons &= !mask;
+
             if self.pressed_button.is_some_and(|(_, b, _)| b == button) {
                 self.pressed_button = None;
             }
+
             if self.drag.is_some_and(|d| d.button == button) {
                 let d = self.drag.take().unwrap();
+
                 if d.consumed {
                     self.motion(0, self.host.position.0, self.host.position.1);
                 }
+
                 return d.consumed;
             }
+
             return consumed;
         }
+
         let Some(s) = self.surfaces.iter().find(|s| {
             Some(&s.obj) == self.host.over.as_ref()
                 && (s.top.is_some() || s.xwindow.is_some() && !s.xfloating)
@@ -112,21 +128,28 @@ impl State {
         };
         let id = s.id;
         self.serial = self.serial.wrapping_add(1);
+
         if self.mods[0] == self.binding_mod && matches!(button, 272 | 273) {
             self.consumed_buttons |= mask;
+
             if self.drag.is_none() {
                 self.start_interactive(id, button, button == 273, true);
             }
+
             return true;
         }
+
         if self.model.floating(id) {
             if let Some(r) = s.rect {
                 self.dirty.add(r);
             }
+
             self.model.focus(id);
             self.arrange();
         }
+
         self.pressed_button = Some((id, button, self.serial));
+
         false
     }
 
@@ -146,29 +169,36 @@ impl State {
         let r = d.geometry.motion(d.edge.point(x, y), d.resize, s.limits);
         let old_buffer = s.buffer_rect();
         let old_content = s.content();
+
         if d.resize {
             s.anchor_buffer = (d.geometry.left, d.geometry.top);
             s.prefer_size = false;
         }
+
         self.model.place(d.id, r);
         let new = self.model.rect(d.id);
+
         if s.rect != new {
             self.panel.dirty = true;
             self.xwindows_changed |= s.xwindow.is_some();
             let old = s.rect.unwrap();
             let rect = new.unwrap();
+
             if self.effects_enabled {
                 self.dirty.add(old);
             } else {
                 self.dirty.outside(old, rect);
             }
+
             s.rect = new;
+
             if d.resize && !self.effects_enabled && old_buffer == s.buffer_rect() {
                 // Buffer and backdrop stay fixed in the shared content area.
                 self.dirty.outside(rect, old_content.clip(s.content()));
             } else {
                 self.dirty.add(rect);
             }
+
             if d.resize {
                 self.arrange()
             } else {
@@ -176,6 +206,7 @@ impl State {
                 self.position_popups();
             }
         }
+
         true
     }
 }

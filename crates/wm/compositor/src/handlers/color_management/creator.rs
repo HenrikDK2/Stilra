@@ -36,6 +36,7 @@ impl Params {
             _ => (2000, 80, 80),
         });
         let min = min as f64 / 10000.;
+
         let max = if transfer == Transfer::Pq && self.luminances.is_some() {
             min + 10000.
         } else {
@@ -53,6 +54,7 @@ impl Params {
         {
             return Err(Error::InvalidLuminance);
         }
+
         Ok(ColorDescription {
             primaries,
             transfer,
@@ -75,6 +77,7 @@ impl Params {
 
     fn update(&mut self, req: params::Request) -> Result<(), Error> {
         use params::Request::*;
+
         match req {
             SetTfNamed { tf } => set(
                 &mut self.tf,
@@ -100,12 +103,14 @@ impl Params {
                 if !above_min(max_lum, min_lum) || !above_min(reference_lum, min_lum) {
                     return Err(Error::InvalidLuminance);
                 }
+
                 set(&mut self.luminances, (min_lum, max_lum, reference_lum))
             }
             SetMasteringLuminance { min_lum, max_lum } => {
                 if !above_min(max_lum, min_lum) {
                     return Err(Error::InvalidLuminance);
                 }
+
                 set(&mut self.target, (min_lum, max_lum))
             }
             SetMasteringDisplayPrimaries {
@@ -135,6 +140,7 @@ requests!(
     Mutex<Params>,
     |s, obj, req, data, init| {
         let mut p = data.lock().unwrap();
+
         let result = if let params::Request::Create { image_description } = req {
             p.description().map(|color| {
                 Image {
@@ -147,6 +153,7 @@ requests!(
         } else {
             p.update(req)
         };
+
         if let Err(error) = result {
             obj.post_error(error, format!("{error:?}"));
         }

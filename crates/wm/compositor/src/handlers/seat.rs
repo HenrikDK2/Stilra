@@ -1,6 +1,7 @@
 use super::*;
 global!(wl_seat::WlSeat, |_s, obj| {
     obj.capabilities(wl_seat::Capability::Keyboard | wl_seat::Capability::Pointer);
+
     if obj.version() >= 2 {
         obj.name("seat0".into())
     }

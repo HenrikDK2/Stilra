@@ -46,16 +46,20 @@ requests!(
     |s, obj, req, data, init| {
         if let image::Request::GetInformation { information } = req {
             let i = init.init(information, ());
+
             if !data.information {
                 obj.post_error(image::Error::NoInformation, "client-created description");
                 return;
             }
+
             let c = data.color;
             let [rx, ry, gx, gy, bx, by, wx, wy] = coordinates(c.primaries);
             i.primaries(rx, ry, gx, gy, bx, by, wx, wy);
+
             if let Some(&(p, _)) = PRIMARIES.iter().find(|(_, p)| *p == c.primaries) {
                 i.primaries_named(p);
             }
+
             let tf = TRANSFERS.iter().find(|(_, t)| *t == c.transfer).unwrap().0;
             i.tf_named(tf);
             let l = c.luminance;
@@ -73,12 +77,15 @@ requests!(
             let [rx, ry, gx, gy, bx, by, wx, wy] = coordinates(m.primaries);
             i.target_primaries(rx, ry, gx, gy, bx, by, wx, wy);
             i.target_luminance(scaled(m.min), m.max.round() as u32);
+
             if let Some(max) = l.max_cll {
                 i.target_max_cll(max.round() as u32);
             }
+
             if let Some(max) = l.max_fall {
                 i.target_max_fall(max.round() as u32);
             }
+
             s.color_protocol.pending_done.push(i);
         }
     }

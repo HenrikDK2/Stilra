@@ -54,11 +54,13 @@ impl Keyboard {
         trace: &mut crate::trace::Trace,
     ) {
         let (time, key, state) = event;
+
         if !focused.is_some_and(|s| self.object.id().same_client_as(&s.id())) {
             let [d, l, b, g] = mods;
             self.object.modifiers(serial, d, l, b, g);
             trace.push(Event::Number("pass", id.into()));
         }
+
         self.object.key(serial, time, key, state);
     }
 }
@@ -75,8 +77,10 @@ pub fn release_window(
         if k.recipients.is_none() {
             continue;
         }
+
         for key in 0..768 {
             let slot = &mut k.recipients.as_mut().unwrap()[key];
+
             if *slot == id {
                 *slot = 0;
                 *serial = serial.wrapping_add(1);
@@ -101,21 +105,26 @@ impl State {
     pub fn change_focus(&mut self, id: Option<u32>) {
         let target = id.and_then(|id| self.surfaces.iter().find(|s| s.id == id));
         let next = target.map(|s| s.obj.clone());
+
         if next == self.focused {
             return;
         }
+
         self.foreign.changed();
         self.panel.dirty = true;
         self.xfocus.change(target.and_then(|s| s.xwindow));
         self.serial = self.serial.wrapping_add(1);
+
         for keyboard in &self.keyboards {
             let k = &keyboard.object;
+
             if let Some(old) = &self.focused
                 && old.is_alive()
                 && k.id().same_client_as(&old.id())
             {
                 k.leave(self.serial, old)
             }
+
             if let Some(obj) = &next
                 && k.id().same_client_as(&obj.id())
             {
@@ -124,6 +133,7 @@ impl State {
                 k.modifiers(self.serial, d, l, b, g)
             }
         }
+
         self.xwindows_changed = true;
         self.focused = next;
         self.clipboard_focus();
@@ -139,8 +149,10 @@ impl State {
                 }
             }
         }
+
         self.pressed.fill(false);
         self.routes.fill(KeyRoute::Focus);
+
         self.modifiers([0; 4])
     }
 
@@ -155,11 +167,14 @@ impl State {
             false,
         );
         self.serial = self.serial.wrapping_add(1);
+
         for k in &mut self.keyboards {
             let Some(recipients) = &mut k.recipients else {
                 continue;
             };
+
             let id = std::mem::take(&mut recipients[key as usize]);
+
             if id != 0 {
                 k.deliver(
                     id,
@@ -177,11 +192,14 @@ impl State {
         let Some(exclusive) = self.keys.pass_mode(combo) else {
             return false;
         };
+
         if bound && !exclusive {
             return false;
         }
+
         self.route_xrule(time, combo, true, exclusive);
         self.serial = self.serial.wrapping_add(1);
+
         for k in &mut self.keyboards {
             let focused = self
                 .focused
@@ -197,13 +215,16 @@ impl State {
                 if exclusive {
                     return None;
                 }
+
                 let f = focused?;
                 self.surfaces.iter().find(|s| s.obj == *f).map(|s| s.id)
             });
+
             if let Some(id) = id {
                 if focused.is_some() {
                     self.grab_serial = Some(self.serial)
                 }
+
                 k.recipients.as_mut().unwrap()[combo.key as usize] = id;
                 k.deliver(
                     id,
@@ -215,17 +236,21 @@ impl State {
                 );
             }
         }
+
         true
     }
 
     pub fn key(&mut self, time: u32, key: u32, down: bool) {
         self.trace.push(Event::Key(key, down));
         let i = key as usize;
+
         if i >= self.pressed.len() {
             return;
         }
+
         self.pass_xkey(time, key, down);
         self.pressed[i] = down;
+
         let modifier = match key {
             42 | 54 => Some((SHIFT, 42, 54)),
             56 | 100 => Some((ALT, 56, 100)),
@@ -233,14 +258,18 @@ impl State {
             29 | 97 => Some((4, 29, 97)),
             _ => None,
         };
+
         if let Some((mask, left, right)) = modifier {
             let mut mods = self.mods;
             mods[0] &= !mask;
+
             if self.pressed[left] || self.pressed[right] {
                 mods[0] |= mask
             }
+
             self.modifiers(mods)
         }
+
         if !down {
             match std::mem::take(&mut self.routes[i]) {
                 KeyRoute::Binding => return,
@@ -252,10 +281,12 @@ impl State {
                 KeyRoute::Focus => {}
             }
         }
+
         let combo = Combo {
             modifiers: self.mods[0],
             key,
         };
+
         let action = down
             .then(|| self.keys.action(self.binding_mod, combo))
             .flatten();
@@ -266,25 +297,32 @@ impl State {
             self.routes[i] = KeyRoute::Pass;
             return;
         }
+
         if down && key == 1 && self.dismiss_popup() {
             self.routes[i] = KeyRoute::Binding;
             return;
         }
+
         if let Some(action) = action {
             self.routes[i] = KeyRoute::Binding;
             self.execute(action);
             self.trace.push(Event::Action(action.name()));
             return;
         }
+
         self.serial = self.serial.wrapping_add(1);
+
         if down {
             self.grab_serial = Some(self.serial)
         }
+
         let held = self.xfocus.hold(self.serial, time, key, down, self.mods);
+
         for keyboard in &mut self.keyboards {
             let k = &keyboard.object;
             let mask = 1u64 << (i % 64);
             keyboard.focused_presses[i / 64] &= !mask;
+
             if self
                 .focused
                 .as_ref()
@@ -293,9 +331,11 @@ impl State {
                 if down {
                     keyboard.focused_presses[i / 64] |= mask;
                 }
+
                 if held {
                     continue;
                 }
+
                 k.key(
                     self.serial,
                     time,

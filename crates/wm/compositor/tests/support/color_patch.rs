@@ -88,6 +88,7 @@ pub(super) fn run(
     let wl = comp.create_surface(q, ());
     let xdg = base.get_xdg_surface(&wl, q, ());
     let _top = xdg.get_toplevel(q, ());
+
     let image = if mode == "color-patch-copy" {
         manager
             .get_surface_feedback(&wl, q, ())
@@ -102,11 +103,14 @@ pub(super) fn run(
     let managed = manager.get_surface(&wl, q, ());
     managed.set_image_description(&image, manager::RenderIntent::Perceptual);
     wl.commit();
+
     while !probe.configured {
         queue.blocking_dispatch(&mut probe)?;
     }
+
     let big = std::env::var_os("WM_BENCH_COMPOSE").is_some();
     let bench = mode == "color-patch-bench";
+
     let (w, h) = if bench {
         let size = std::env::var("WM_BENCH_SIZE")?;
         let (w, h) = size.split_once('x').ok_or("invalid benchmark size")?;
@@ -133,6 +137,7 @@ pub(super) fn run(
         && kind != "synthetic-patch";
     let offsets = content::offsets(&kind, realistic);
     let rows = h as usize + offsets.iter().max().unwrap();
+
     if realistic {
         let format = if mode == "color-patch-dense" {
             "pq-alpha"
@@ -143,13 +148,16 @@ pub(super) fn run(
     } else {
         let mut row = Vec::with_capacity(w as usize * 4);
         let uniform = matches!(mode, "color-patch-uniform" | "color-patch-uniform-argb");
+
         for x in 0..w {
             let code = if x < w / 2 || uniform { 594u32 } else { 769 };
+
             let word = if mode == "color-patch-copy" && x >= w / 2 {
                 (x as u32 & 1023) << 20 | code << 10 | 57
             } else {
                 code << 20 | code << 10 | code
             };
+
             let word = if mode == "color-patch-dense" {
                 let c = 100 + (x as u32 & 127);
                 (1 << 30) | (c << 20) | (c << 10) | c
@@ -169,13 +177,16 @@ pub(super) fn run(
             };
             row.extend_from_slice(&word.to_le_bytes());
         }
+
         for y in 0..h {
             if uniform && y == h / 2 {
                 row.as_chunks_mut::<4>().0.fill((3u32 << 30).to_le_bytes());
             }
+
             file.write_all(&row)?;
         }
     }
+
     let pool = shm.create_pool(file.as_fd(), w * rows as i32 * 4, q, ());
     let format = if matches!(
         mode,
@@ -191,6 +202,7 @@ pub(super) fn run(
         .collect();
     let mut frames = buffers.iter().cycle();
     let mut commands = std::io::stdin().lock().lines();
+
     loop {
         probe.shown = false;
         wl.attach(frames.next(), 0, 0);
@@ -198,19 +210,25 @@ pub(super) fn run(
         wl.frame(q, ());
         let stamp = bench.then(wm_sys::time::monotonic_ns);
         wl.commit();
+
         if let Some(stamp) = stamp {
             println!("commit {stamp}");
         }
+
         while !probe.shown {
             queue.blocking_dispatch(&mut probe)?;
         }
+
         if bench {
             continue;
         }
+
         eprintln!("patch shown");
+
         if commands.next().transpose()?.is_none() {
             break;
         }
     }
+
     Ok(())
 }

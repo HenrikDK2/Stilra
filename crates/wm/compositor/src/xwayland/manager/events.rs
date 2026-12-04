@@ -9,6 +9,7 @@ impl Manager {
     )]
     pub(super) fn event(&mut self, event: Event, s: &mut State, poll: &Poll) -> io::Result<()> {
         let Some(a) = &self.atoms else { return Ok(()) };
+
         match event {
             Event::SelectionOwner {
                 selection,
@@ -18,10 +19,12 @@ impl Manager {
             } if selection == a.clipboard => {
                 self.selection.remote = owner;
                 self.selection.timestamp = selection_time;
+
                 if owner != self.owner {
                     if owner != 0 || s.clipboard.x_text.is_some() {
                         s.set_x_text(None);
                     }
+
                     if owner != 0 {
                         self.conn.convert_selection(
                             self.owner,
@@ -56,6 +59,7 @@ impl Manager {
                 self.replies
                     .insert(seq, Reply::Text(self.selection.remote, time));
             }
+
             Event::SelectionRequest {
                 owner, selection, ..
             } if owner == self.owner && selection == a.clipboard => {
@@ -91,6 +95,7 @@ impl Manager {
                 let w = self.windows.entry(window).or_default();
                 s.xwindows_changed = true;
                 w.override_redirect = true;
+
                 if w.parent.is_none() && self.focused != 0 {
                     w.parent = Some(self.focused);
                 }
@@ -100,6 +105,7 @@ impl Manager {
                     .push(crate::trace::Event::Number("x_map_request", window.into()));
                 self.windows.entry(window).or_default();
                 self.conn.select_input(window, 1 << 22)?;
+
                 for atom in [
                     a.class,
                     a.net_name,
@@ -140,6 +146,7 @@ impl Manager {
                     Reply::Property(window, atom),
                 );
             }
+
             Event::ConfigureRequest {
                 window,
                 mask,
@@ -157,6 +164,7 @@ impl Manager {
                     notify[0] = 22;
                     notify[4..8].copy_from_slice(&window.to_le_bytes());
                     notify[8..12].copy_from_slice(&window.to_le_bytes());
+
                     for (dst, value) in notify[16..24]
                         .as_chunks_mut::<2>()
                         .0
@@ -165,6 +173,7 @@ impl Manager {
                     {
                         dst.copy_from_slice(&(value as u16).to_le_bytes());
                     }
+
                     self.conn.send_event(window, 1 << 17, &notify)?;
                     return Ok(());
                 }
@@ -179,26 +188,33 @@ impl Manager {
                 ];
                 let mut values = [0; 7];
                 let mut count = 0;
+
                 for (i, value) in v.into_iter().enumerate() {
                     if mask & (1 << i) != 0 {
                         values[count] = value;
                         count += 1;
                     }
                 }
+
                 self.conn.configure_window(window, mask, &values[..count])?;
+
                 if let Some(w) = self.windows.get_mut(&window) {
                     if mask & 1 != 0 {
                         w.requested.x = g.x.into();
                     }
+
                     if mask & 2 != 0 {
                         w.requested.y = g.y.into();
                     }
+
                     if mask & 4 != 0 {
                         w.requested.w = g.width.into();
                     }
+
                     if mask & 8 != 0 {
                         w.requested.h = g.height.into();
                     }
+
                     w.rect = None;
                     s.xwindows_changed = true;
                 }
@@ -211,6 +227,7 @@ impl Manager {
                     w.legacy = None;
                     w.rect = None;
                 }
+
                 if let Some(surf) = s
                     .surfaces
                     .iter_mut()
@@ -218,9 +235,11 @@ impl Manager {
                 {
                     for (word, bits) in std::mem::take(&mut surf.xpressed).into_iter().enumerate() {
                         let mut bits = bits;
+
                         while bits != 0 {
                             let key = word * 64 + bits.trailing_zeros() as usize;
                             bits &= bits - 1;
+
                             if matches!(event, Event::Unmap { .. }) {
                                 s.xevents.push(crate::xwayland::RoutedKey {
                                     window,
@@ -232,14 +251,18 @@ impl Manager {
                             }
                         }
                     }
+
                     if s.drag.is_some_and(|drag| drag.id == surf.id) {
                         s.drag = None;
                     }
+
                     surf.xwindow = None;
                     s.model.remove(surf.id);
+
                     if let Some(r) = surf.rect.take() {
                         s.dirty.add(r);
                     }
+
                     surf.mapped = false;
                     s.arrange();
                 }
@@ -264,6 +287,7 @@ impl Manager {
                             super::super::interactive::request(s, id, data[2], data[3]);
                             return Ok(());
                         }
+
                         if kind == a.state
                             && data[1..3].contains(&a.max_horz)
                             && data[1..3].contains(&a.max_vert)
@@ -274,20 +298,24 @@ impl Manager {
                                 2 => s.model.floating(id),
                                 _ => return Ok(()),
                             };
+
                             // Force publication for the first explicit request, even if already tiled.
                             w.maximized.get_or_insert(!on);
                             s.set_floating(id, !on, None);
                             s.xwindows_changed = true;
                         }
                     }
+
                     if let Some((_, serial)) = a.surface_serial_message(event) {
                         w.serial = Some(serial);
                         s.xwindows_changed = true;
                     }
+
                     if let Some((_, id)) = a.surface_id(event) {
                         w.legacy = Some(id);
                         s.xwindows_changed = true;
                     }
+
                     if let Some((_, on)) =
                         a.fullscreen_request(event, w.requested_full.unwrap_or(w.fullscreen))
                     {
@@ -298,6 +326,7 @@ impl Manager {
             }
             _ => {}
         }
+
         Ok(())
     }
 }

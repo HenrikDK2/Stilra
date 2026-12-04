@@ -94,6 +94,7 @@ impl Dispatch<Space, ()> for Monitor {
             space::Event::State { state: flags } => {
                 let index = state.handles.iter().position(|h| h == handle).unwrap();
                 state.flags[index] = flags.into();
+
                 if state.flags[index] & 1 != 0 {
                     state.active = index + 1;
                 }
@@ -128,9 +129,11 @@ impl Dispatch<WmPanelV1, ()> for Monitor {
                 focused,
             } => {
                 assert!(width > 0 && height > 0 && x + width <= 65535 && y + height <= 65535);
+
                 if state.workspace == 1 && state.modes[1] == 0 {
                     assert_eq!((x, y, width, height), (0, 0, 65535, 65535));
                 }
+
                 state.windows[state.workspace].push((app_id, focused));
             }
             panel::Event::Show { origin } => eprintln!("show {}", u32::from(origin)),
@@ -139,6 +142,7 @@ impl Dispatch<WmPanelV1, ()> for Monitor {
                     "sketch {:?} {:?} mode {}",
                     state.windows[1], state.windows[2], state.modes[1]
                 );
+
                 if !state.windows[1].is_empty() && state.modes[1] == 1 {
                     panel.set_mode(2, panel::Mode::Tiling);
                 }
@@ -170,6 +174,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(state.active, 1);
     manager.commit();
     panel.set_mode(2, panel::Mode::Floating);
+
     loop {
         queue.blocking_dispatch(&mut state)?;
     }

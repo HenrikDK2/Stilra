@@ -10,11 +10,14 @@ impl State {
         if self.mods == mods {
             return;
         }
+
         self.mods = mods;
         self.serial = self.serial.wrapping_add(1);
         let [d, l, b, g] = mods;
+
         for keyboard in &self.keyboards {
             let k = &keyboard.object;
+
             if self
                 .focused
                 .as_ref()
@@ -31,9 +34,11 @@ impl State {
     )]
     pub fn init_keyboard(&self, k: &WlKeyboard) {
         k.keymap(KeymapFormat::XkbV1, self.keymap.as_fd(), self.keymap_size);
+
         if k.version() >= 4 {
             k.repeat_info(25, 600)
         }
+
         if let Some(obj) = &self.focused
             && k.id().same_client_as(&obj.id())
         {
@@ -46,6 +51,7 @@ impl State {
     pub fn set_keymap(&mut self, file: File, size: u32) {
         self.keymap = file;
         self.keymap_size = size;
+
         for keyboard in &self.keyboards {
             let k = &keyboard.object;
             k.keymap(KeymapFormat::XkbV1, self.keymap.as_fd(), size)

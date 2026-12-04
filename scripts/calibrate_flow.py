@@ -7,6 +7,7 @@ from flow_session import BIN, line, session
 
 def calibrate():
     original = "# before\r\noutput {  # display\r\n\tpeak  =  800  # panel\r\n}\r\n# after"
+
     with session(config=original) as s:
         config = s.path / "config/wm/config"
 
@@ -17,6 +18,7 @@ def calibrate():
                 stderr=sp.PIPE,
             )
             line(p.stderr, rb"wl_keyboard.*\.enter")
+
             return p
 
         p = launch()

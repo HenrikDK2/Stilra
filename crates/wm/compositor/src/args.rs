@@ -34,11 +34,14 @@ pub fn stall_watchdog(backend: &str, scale: u32) -> Option<wm_sys::event::StallW
         "headless" if std::env::var_os("WM_TEST_STALL_WATCHDOG").is_some() => 1_000_000,
         _ => return None,
     };
+
     let watchdog = wm_sys::event::StallWatchdog::new(micros / scale);
+
     // Cover VT acquisition on KMS. Headless starts timing at the first event.
     if backend == "kms" {
         watchdog.restart();
     }
+
     Some(watchdog)
 }
 
@@ -46,9 +49,11 @@ pub fn time_scale(backend: &str) -> Result<u32, Box<dyn std::error::Error>> {
     if backend != "headless" {
         return Ok(1);
     }
+
     let Some(value) = std::env::var_os("WM_TEST_TIME_SCALE") else {
         return Ok(1);
     };
+
     Ok(value
         .to_str()
         .and_then(|s| s.parse::<std::num::NonZeroU32>().ok())
@@ -80,23 +85,30 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
     let mut kms_options = backend::kms::Options::default();
     let mut args = std::env::args().skip(1).peekable();
     let mut check = false;
+
     while let Some(k) = args.next() {
         if k == "--default-config" {
             print!("{DEFAULT_CONFIG}");
             return Ok(None);
         }
+
         if k == "--check-config" {
             check = true;
+
             if args.peek().is_some_and(|p| !p.starts_with("--")) {
                 config = args.next().map(PathBuf::from);
             }
+
             continue;
         }
+
         if k == "--dry-run" {
             kms_options.dry = true;
             continue;
         }
+
         let v = args.next().ok_or("missing option value")?;
+
         match k.as_str() {
             "--config" => config = Some(PathBuf::from(v)),
             "--kms-snapshot" => kms_options.snapshot = Some(v.into()),
@@ -118,6 +130,7 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
             "--render-threads" => render_threads = v.parse::<std::num::NonZeroUsize>()?.get(),
             "--refresh" => {
                 refresh = v.parse()?;
+
                 if !(1..=1000).contains(&refresh) {
                     return Err("refresh must be 1..1000 Hz".into());
                 }
@@ -126,11 +139,13 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
                 if std::path::Path::new(&v).file_name() != Some(v.as_ref()) || v.is_empty() {
                     return Err("expected socket basename".into());
                 }
+
                 name = Some(v)
             }
             "--size" => {
                 let (w, h) = v.split_once('x').ok_or("expected WxH")?;
                 size = (w.parse()?, h.parse()?);
+
                 if !(5..=8192).contains(&size.0) || !(5..=8192).contains(&size.1) {
                     return Err("invalid size".into());
                 }
@@ -150,9 +165,11 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
             _ => return Err(format!("unknown option {k}").into()),
         }
     }
+
     if !matches!(backend.as_str(), "headless" | "nested" | "kms") {
         return Err("backend unavailable".into());
     }
+
     Ok(Some(Options {
         trace_events,
         xkeys,

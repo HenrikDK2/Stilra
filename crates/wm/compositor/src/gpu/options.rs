@@ -35,6 +35,7 @@ impl Selection {
                 .env("VK_LOADER_LAYERS_DISABLE", "*")
                 .exec());
         }
+
         Ok(())
     }
 
@@ -43,17 +44,21 @@ impl Selection {
         if *self != Self::Vulkan {
             return Ok(None);
         }
+
         if backend != "headless" {
             return Err(Error::other("Vulkan output requires --backend headless"));
         }
+
         let node = match std::env::var_os("WM_VK_RENDER_NODE") {
             Some(value) if value == "0" => 0, // lavapipe
             Some(path) => std::fs::metadata(path)?.rdev(),
             None => std::fs::metadata("/dev/dri/renderD128")?.rdev(),
         };
+
         let device = Rc::new(Device::open(node)?);
         let graphics = Rc::new(QuadPipelines::new(device)?);
         let canvas = Canvas::new(graphics, size.0 as u32, size.1 as u32)?;
+
         Ok(Some(Renderer::new(canvas)))
     }
 }

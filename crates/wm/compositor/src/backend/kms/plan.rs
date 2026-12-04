@@ -28,6 +28,7 @@ impl Options {
         white: Option<u16>,
     ) {
         use crate::render::output_color;
+
         if let Some(h) = plan.and_then(|p| p.color.hdr.as_ref()) {
             let damage = Box::new(crate::render::Damage::new(s.w, s.h));
             output_color::start_with_target(
@@ -47,12 +48,15 @@ impl Options {
     pub fn configure(&mut self, backend: &str, config: &wm_core::config::Config) -> Result<()> {
         self.overrides.peak_nits = config.peak_nits;
         self.overrides.min_nits = config.min_nits;
+
         if self.snapshot.is_some() && !self.dry {
             return Err("--kms-snapshot requires --dry-run".into());
         }
+
         if self.dry && backend != "kms" {
             return Err("--dry-run requires --backend kms".into());
         }
+
         Ok(())
     }
 }
@@ -95,6 +99,7 @@ fn select(
             .copied()
             .ok_or_else(|| "requested mode unavailable".into());
     }
+
     let preferred = caps
         .into_iter()
         .flat_map(|c| &c.modes)
@@ -118,6 +123,7 @@ impl Plan {
         if let Some(dir) = &opts.snapshot {
             return snapshot::print(dir, opts);
         }
+
         Self::discover(opts).map(drop)
     }
 
@@ -125,6 +131,7 @@ impl Plan {
         if self.color.hdr.is_none() && self.color.settings.iter().all(|p| p.previous == p.value) {
             return Ok(());
         }
+
         let mut request = self.card.atomic_request();
         // Recreate saved bytes: the old blob ID can expire after the first commit.
         let blob = self
@@ -141,11 +148,14 @@ impl Plan {
                 };
                 request.set(self.connector, &self.card.scalar_property(p.id)?, value)?;
             }
+
             request.commit(wm_sys::drm::ALLOW_MODESET, 0)
         })();
+
         if let Some(id) = blob {
             self.card.destroy_blob(id)?;
         }
+
         result
     }
 

@@ -24,6 +24,7 @@ impl Output {
                 .with_kernels(wm_sys::color_hdr::hdr, wm_sys::color_hdr::hdr_over);
             *cache = Some(Self { dst, ten, rows });
         }
+
         &cache.as_ref().unwrap().rows
     }
 }
@@ -31,6 +32,7 @@ impl Output {
 // Every run of 64 words contains a probe. Skip the short runs between probes.
 fn next_flat(row: &[u32]) -> Option<(usize, usize)> {
     let mut start = 0;
+
     while start + 64 <= row.len() {
         let probe = start + 63;
         let color = row[probe];
@@ -44,8 +46,10 @@ fn next_flat(row: &[u32]) -> Option<(usize, usize)> {
         if end - begin >= 64 {
             return Some((begin, end));
         }
+
         start = end;
     }
+
     None
 }
 
@@ -54,7 +58,9 @@ fn dense_over(rows: &Rows, src: &[u32], solid: Option<u32>, dst: &mut [u32], bac
         rows.over_row(src, dst, back);
         return;
     };
+
     let source = [p; 128];
+
     for (i, chunk) in dst.chunks_mut(source.len()).enumerate() {
         let offset = i * source.len();
         rows.over_row(
@@ -81,8 +87,10 @@ fn output_row(
         } else {
             dst.copy_from_slice(src);
         }
+
         return;
     };
+
     let convert = |src: &[u32], dst: &mut [u32], input| {
         if let Some(p) = solid {
             let mut out = [0];
@@ -92,16 +100,20 @@ fn output_row(
             rows.xrgb2101010(src, dst, input);
         }
     };
+
     if !over {
         convert(src, dst, Input::Xrgb);
         return;
     }
+
     let mut start = 0;
+
     while start < dst.len() {
         let background = &backdrop.unwrap_or(dst)[start..];
         let flat = next_flat(background);
         let dense_end = start + flat.map_or(background.len(), |(begin, _)| begin);
         let flat = flat.map(|(begin, end)| (start + end, rows.backdrop(background[begin])));
+
         if start < dense_end {
             let span = start..dense_end;
             dense_over(
@@ -112,6 +124,7 @@ fn output_row(
                 backdrop.map(|b| &b[span]),
             );
         }
+
         let Some((end, color)) = flat else { break };
         convert(
             &src[dense_end..end],
@@ -163,6 +176,7 @@ fn backdrop(
     let scratch = &mut out.scratch[offset..offset + row.w as usize];
     let at = (row.y as usize * scene.bounds.w as usize + row.x as usize) * 4;
     let bytes = &frame[at..at + scratch.len() * 4];
+
     if let Some(words) = wm_sys::pool::pixel_words(bytes) {
         out.rows.xrgb2101010(words, scratch);
     } else {
@@ -171,15 +185,20 @@ fn backdrop(
                 .xrgb2101010(&[u32::from_le_bytes(*src)], std::slice::from_mut(dst));
         }
     }
+
     for lower in scene.ordered().take_while(|w| w.id != surface.id) {
         let Some(h) = &lower.hdr else { continue };
+
         if lower.rect.is_none() || !matches!(h.path.get(), Some("copy" | "direct" | "over")) {
             continue;
         }
+
         let piece = row.clip(super::image_rect(lower));
+
         if piece.w == 0 || piece.h == 0 {
             continue;
         }
+
         let mut cache = h.output.borrow_mut();
         let t = (h.path.get() != Some("copy"))
             .then(|| Output::get(&mut cache, h.source, out.description, lower.ten_bit));
@@ -208,30 +227,37 @@ pub(super) fn paint_rect(
 ) {
     let source = ImageRows::new(surface, h, t);
     let scanout_over = source.over && matches!(out.pixels, Pixels::Scanout { .. });
+
     if let Some(pool) = scene.pixel_pool
         && let Some(min_rows) = super::super::parallel::min_rows(r)
     {
         let width = r.w as usize;
+
         let background = if scanout_over {
             // Resolve scene state on the main thread. Workers only read cached
             // backdrop rows and write each scanout row in order.
             let len = width * r.h as usize;
+
             if out.scratch.len() < len {
                 out.scratch.resize(len, 0);
             }
+
             for y in r.y..r.y + r.h {
                 let row = Rect::new(r.x, y, r.w, 1);
                 backdrop(scene, surface, row, out, (y - r.y) as usize * width, frame);
             }
+
             Some(&out.scratch[..len])
         } else {
             None
         };
+
         let (pixels, stride) = match &mut out.pixels {
             Pixels::Memory(words) => (words.as_mut_slice(), scene.bounds.w as usize),
             Pixels::Scanout { map, stride, .. } => (map.words_mut(), *stride),
             Pixels::Pending(_) => unreachable!("missing scanout target"),
         };
+
         let x = r.x as usize;
         let bands = &mut pixels[r.y as usize * stride..(r.y + r.h) as usize * stride];
         pool.run_rows_mut(bands, stride, min_rows, |first, band| {
@@ -247,9 +273,11 @@ pub(super) fn paint_rect(
     for y in r.y..r.y + r.h {
         let row = Rect::new(r.x, y, r.w, 1);
         let pos = y as usize * scene.bounds.w as usize + r.x as usize;
+
         if scanout_over {
             backdrop(scene, surface, row, out, 0, frame);
         }
+
         let background = scanout_over.then(|| &out.scratch[..r.w as usize]);
         source.paint(r.x, y, &mut out.pixels[pos..pos + r.w as usize], background);
     }

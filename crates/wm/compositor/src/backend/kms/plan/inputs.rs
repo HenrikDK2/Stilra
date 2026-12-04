@@ -6,6 +6,7 @@ pub(in crate::backend::kms) fn readable_inputs(
     verbose: bool,
 ) -> Result<Vec<(PathBuf, wm_sys::evdev::Device, bool)>> {
     let mut devices = Vec::new();
+
     for input in device::inputs()?
         .into_iter()
         .filter(|i| i.keyboard || i.relative_pointer)
@@ -25,6 +26,7 @@ pub(in crate::backend::kms) fn readable_inputs(
                         keyboard
                     );
                 }
+
                 devices.push((input.node, d, keyboard));
             }
             Ok(_) => eprintln!(
@@ -34,8 +36,10 @@ pub(in crate::backend::kms) fn readable_inputs(
             Err(e) => eprintln!("skipping {} ({}): {e}", input.node.display(), input.name),
         }
     }
+
     if !devices.iter().any(|d| d.2) {
         return Err("no readable keyboard; join the input group and log in again, or install a udev uaccess rule".into());
     }
+
     Ok(devices)
 }

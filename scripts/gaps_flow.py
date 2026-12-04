@@ -11,9 +11,11 @@ def neighbors(session, focus):
         path.write_text(
             "layout thin {\n columns = 1 1 1 17\n fill = 1st,2nd,3rd,1,3,1,3\n extra = 4th\n empty = keep\n}"
         )
+
         with session("--config", str(path)) as s:
             for i in range(7):
                 s.client(40 + i)
+
             s.send("Super+Right")
             s.pixels((16, 0, focus))
             s.finish()
@@ -24,16 +26,20 @@ def run(session, line, bg, focus, dim):
 
     def check(s, rects):
         frame = s.pixels()
+
         for y in range(240):
             expected = bytearray(bg * 320)
+
             for x, top, right, bottom, color in rects:
                 if top <= y < bottom:
                     border = focus if color == max(r[-1] for r in rects) else dim
                     expected[3 * x : 3 * right] = border * (right - x)
+
                     if top + 2 <= y < bottom - 2:
                         expected[3 * (x + 2) : 3 * (right - 2)] = bytes([color]) * (
                             3 * (right - x - 4)
                         )
+
             assert frame[y * 960 : (y + 1) * 960] == expected, (y, rects)
 
     with session(config="") as s:
@@ -45,6 +51,7 @@ def run(session, line, bg, focus, dim):
         check(s, [(9, 9, 311, 231, 31)])
         s.send("Super+Tab")
         check(s, [(88, 9, 232, 231, 31)])
+
         for n in range(2, 5):
             s.send("Super+Tab")
             s.client(30 + n)
@@ -53,11 +60,15 @@ def run(session, line, bg, focus, dim):
             check(s, [left, *((163, a, 311, b, 29 + n - i) for i, (a, b) in enumerate(rows[n]))])
             s.send("Super+Tab")
             centered = [(88, 9, 232, 231, 30 + n), (9, 9, 81, 231, 29 + n)]
+
             if n == 3:
                 centered.append((239, 9, 311, 231, 31))
+
             if n == 4:
                 centered.extend([(239, 9, 311, 116, 32), (239, 123, 311, 231, 31)])
+
             check(s, centered)
+
         s.send("Super+Right", "Super+Down")
         s.pixels((239, 123, focus))
         s.send("Super+Shift+Up")
@@ -74,8 +85,10 @@ def run(session, line, bg, focus, dim):
         path.write_text("gaps {\n inner = -1\n outer = 2.5\n inmer = 3\n}")
         result = sp.run(command, env=s.env, capture_output=True, text=True)
         assert result.returncode == 1
+
         for location in ("2:10", "3:10", "4:2"):
             assert f"{path}:{location}:" in result.stderr, result.stderr
+
         assert "did you mean 'inner'?" in result.stderr
 
     with session(config=gaps) as s:
@@ -110,17 +123,23 @@ def run(session, line, bg, focus, dim):
  }
 }
 """
+
     with session(config=custom + gaps) as s:
         for n in range(1, 5):
             s.client(30 + n)
             rects = [(238, 9, 311, 231, 30 + n)]
+
             if n >= 2:
                 rects.append((85, 9, 158, 231, 29 + n))
+
             if n >= 3:
                 rects.append((9, 9, 81, 118 if n == 4 else 231, 28 + n))
+
             if n == 4:
                 rects.append((9, 122, 81, 231, 31))
+
             check(s, rects)
+
         path = s.path / "config/wm/config"
         path.write_text("gaps {\n inner = 9999999999999999\n outer = 9999\n}\n")
         line(s.wm.stderr, b"^config ok$")

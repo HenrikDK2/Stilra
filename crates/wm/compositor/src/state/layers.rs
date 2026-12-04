@@ -44,23 +44,27 @@ struct Attachment {
 impl Axis {
     fn place(&self, attachment: Attachment) -> (i32, i32) {
         let extent = self.extent;
+
         let start = if attachment.near {
             attachment.near_margin.clamp(-extent, extent)
         } else {
             0
         };
+
         let end = if attachment.far {
             attachment.far_margin.clamp(-extent, extent)
         } else {
             0
         };
         let span = extent.saturating_sub(start).saturating_sub(end).max(1);
+
         let length = if attachment.size == 0 {
             span
         } else {
             attachment.size.min(span)
         };
         let slack = span - length;
+
         let offset = match (attachment.near, attachment.far) {
             (true, false) => 0,
             (false, true) => slack,
@@ -107,8 +111,10 @@ impl LayerLayout {
         if self.zone <= 0 {
             return None;
         }
+
         let vertical = Anchor::Top | Anchor::Bottom;
         let horizontal = Anchor::Left | Anchor::Right;
+
         for (edge, perpendicular) in [
             (Anchor::Top, horizontal),
             (Anchor::Bottom, horizontal),
@@ -130,8 +136,10 @@ impl LayerLayout {
             Anchor::Right => (&mut area.x, &mut area.w, self.margin[1], false),
             _ => return,
         };
+
         let reserved = self.zone.saturating_add(margin).clamp(0, *extent - 1);
         *extent -= reserved;
+
         if leading {
             *origin += reserved;
         }
@@ -150,6 +158,7 @@ impl State {
                 s.layer.is_some() && s.layer_layout.keyboard == KeyboardInteractivity::OnDemand
             })
             .map(|s| s.id);
+
         if next != self.demand_focus {
             self.demand_focus = next;
             self.arrange();
@@ -160,6 +169,7 @@ impl State {
         let mut area = bounds;
         let mut focus = None;
         let mut priority = None;
+
         if self.surfaces.iter().any(|s| s.mapped && s.layer.is_some()) {
             for stack in [2, 1, -1, -2] {
                 for s in self
@@ -168,10 +178,12 @@ impl State {
                     .filter(|s| s.mapped && s.layer.is_some() && s.stack == stack)
                 {
                     let layout = s.layer_layout;
+
                     if let Some(edge) = layout.exclusive_edge() {
                         s.layer_bounds = area;
                         layout.reserve(&mut area, edge);
                     }
+
                     let rank = match layout.keyboard {
                         KeyboardInteractivity::Exclusive => (true, stack),
                         KeyboardInteractivity::OnDemand if self.demand_focus == Some(s.id) => {
@@ -179,12 +191,14 @@ impl State {
                         }
                         _ => continue,
                     };
+
                     if priority.is_none_or(|old| rank >= old) {
                         focus = Some(s.id);
                         priority = Some(rank);
                     }
                 }
             }
+
             for s in self
                 .surfaces
                 .iter_mut()
@@ -197,10 +211,13 @@ impl State {
                 };
             }
         }
+
         if self.demand_focus != focus {
             self.demand_focus = None;
         }
+
         self.model.set_usable_area(area);
+
         focus
     }
 }

@@ -90,9 +90,11 @@ impl Dispatch<ext_handle::ExtForeignToplevelHandleV1, ()> for Probe {
         match event {
             ext_handle::Event::Identifier { identifier } => {
                 assert!(!identifier.is_empty());
+
                 if !probe.identifier.is_empty() {
                     assert_eq!(identifier, probe.identifier);
                 }
+
                 probe.identifier = identifier;
             }
             ext_handle::Event::Title { title } => probe.ext_title = title,
@@ -117,6 +119,7 @@ impl Dispatch<wlr_handle::ZwlrForeignToplevelHandleV1, ()> for Probe {
         _: &QueueHandle<Self>,
     ) {
         use wlr_handle::Event::*;
+
         match event {
             Title { title } => probe.title = title,
             AppId { app_id } => probe.app_id = app_id,
@@ -128,6 +131,7 @@ impl Dispatch<wlr_handle::ZwlrForeignToplevelHandleV1, ()> for Probe {
                         .iter()
                         .any(|bytes| u32::from_ne_bytes(*bytes) == flag as u32)
                 };
+
                 probe.active = has(wlr_handle::State::Activated);
                 probe.fullscreen = has(wlr_handle::State::Fullscreen);
             }
@@ -155,10 +159,12 @@ pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
     let mut probe = Probe::default();
     queue.roundtrip(&mut probe)?;
     assert!(probe.ready && probe.ext_done >= 2 && !probe.identifier.is_empty());
+
     if mode == "foreign-x11" {
         while probe.title != "X11 panel flow" || probe.ext_title != probe.title {
             queue.blocking_dispatch(&mut probe)?;
         }
+
         return Ok(());
     }
 
@@ -166,33 +172,45 @@ pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(probe.ext_app_id, probe.app_id);
     assert!(probe.active && probe.on_output);
     eprintln!("listed");
+
     while probe.active || probe.on_output {
         queue.blocking_dispatch(&mut probe)?;
     }
+
     let handle = probe.handle.clone().unwrap();
     handle.activate(&seat);
+
     while !probe.active || !probe.on_output {
         queue.blocking_dispatch(&mut probe)?;
     }
+
     handle.set_fullscreen(None);
+
     while !probe.fullscreen {
         queue.blocking_dispatch(&mut probe)?;
     }
+
     handle.unset_fullscreen();
+
     while probe.fullscreen {
         queue.blocking_dispatch(&mut probe)?;
     }
+
     eprintln!("activated");
+
     while probe.title != "Renamed" || probe.ext_title != probe.title {
         queue.blocking_dispatch(&mut probe)?;
     }
+
     queue.roundtrip(&mut probe)?;
     assert_eq!(probe.app_id, "renamed-app");
     assert_eq!(probe.ext_app_id, probe.app_id);
     assert_eq!(probe.ext_done, 4);
     handle.close();
+
     while probe.closed != 3 {
         queue.blocking_dispatch(&mut probe)?;
     }
+
     Ok(())
 }

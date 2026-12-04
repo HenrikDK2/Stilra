@@ -16,9 +16,11 @@ fn buffer(
     let (width, height) = size;
     let (fd, layouts) = export_image(dev, modifier, width, height, content)?;
     let params = manager.create_params(handle, ());
+
     for (index, (offset, stride)) in layouts.into_iter().enumerate() {
         params.add(fd.as_fd(), index as u32, offset.try_into()?, stride, 0, 0);
     }
+
     let buffer = params.create_immed(
         width as i32,
         height as i32,
@@ -39,6 +41,7 @@ pub(super) fn exercise(
     role: Option<&xdg_toplevel::XdgToplevel>,
 ) -> Result<()> {
     let handle = &queue.handle();
+
     let node = if std::env::var_os("WM_COPY_FLOW_NODE").is_some() {
         0
     } else {
@@ -53,11 +56,13 @@ pub(super) fn exercise(
     if mode == "dma-gpu-profile" {
         return profile(client, manager, queue, &dev, modifier);
     }
+
     let sizes = if mode == "dma-gpu-bench" {
         vec![(5120, 1440)]
     } else {
         vec![(320, 240), (320, 240), (160, 120)]
     };
+
     for (frame, (width, height)) in sizes.into_iter().enumerate() {
         let color = if frame == 0 {
             [1., 0., 0., 1.]
@@ -73,11 +78,13 @@ pub(super) fn exercise(
             Content::Solid(color),
         )?;
         client.surface.attach(Some(&buffer), 0, 0);
+
         if frame == 1 {
             client.surface.damage(10, 10, 1, 1);
         } else {
             client.surface.damage(0, 0, width as i32, height as i32);
         }
+
         client.surface.frame(handle, ());
         client.done = false;
         queue.roundtrip(client)?;
@@ -85,6 +92,7 @@ pub(super) fn exercise(
         std::io::stdin().read_exact(&mut [0])?;
         let start = std::time::Instant::now();
         client.surface.commit();
+
         if mode == "dma-gpu-disconnect" {
             // Destroy the role in the same dispatch batch as the commit,
             // before the compositor can process its epoll completion.
@@ -92,13 +100,16 @@ pub(super) fn exercise(
             queue.roundtrip(client)?;
             return Ok(());
         }
+
         while !client.done {
             queue.blocking_dispatch(client)?;
         }
+
         eprintln!("gpu frame {:.3}", start.elapsed().as_secs_f64() * 1000.);
         std::io::stdin().read_exact(&mut [0])?;
         buffer.destroy();
     }
+
     Ok(())
 }
 
@@ -121,6 +132,7 @@ fn profile(
         (width, height),
         Content::Pixels(&pixels),
     )?;
+
     // Toggle a selection over a photo. Everything outside its damage stays identical.
     for row in pixels
         .chunks_exact_mut(width as usize * 4)
@@ -130,6 +142,7 @@ fn profile(
             pixel[2] ^= 0x80;
         }
     }
+
     let second = buffer(
         device,
         modifier,
@@ -139,6 +152,7 @@ fn profile(
         Content::Pixels(&pixels),
     )?;
     let buffers = [first, second];
+
     for frame in 0..101 {
         client.surface.attach(Some(&buffers[frame % 2]), 0, 0);
         let divisor = if frame == 0 { 1 } else { 4 };
@@ -151,11 +165,14 @@ fn profile(
         std::io::stdin().read_exact(&mut [0])?;
         let start = std::time::Instant::now();
         client.surface.commit();
+
         while !client.done {
             queue.blocking_dispatch(client)?;
         }
+
         eprintln!("gpu frame {:.3}", start.elapsed().as_secs_f64() * 1000.);
     }
+
     std::io::stdin().read_exact(&mut [0])?;
     Ok(())
 }

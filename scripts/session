@@ -33,9 +33,11 @@ def start_token(pid):
 def process():
     pid, token = json.loads(state.read_text())
     fd = os.pidfd_open(pid)
+
     try:
         if start_token(pid) != token:
             raise ProcessLookupError("session process has exited")
+
         yield fd
     finally:
         os.close(fd)
@@ -44,6 +46,7 @@ def process():
 def run():
     args = sys.argv[1:] or ["start"]
     cmd, *rest = args
+
     if cmd == "start":
         if state.exists():
             try:
@@ -51,6 +54,7 @@ def run():
                     sys.exit("session already running")
             except (ProcessLookupError, FileNotFoundError):
                 state.unlink()
+
         with (root / "stderr").open("wb") as log:
             p = sp.Popen(
                 [
@@ -71,9 +75,11 @@ def run():
                 stdin=sp.DEVNULL,
                 start_new_session=True,
             )
+
         if p.stdout.readline().strip() != b"wm-session":
             p.wait()
             sys.exit((root / "stderr").read_text())
+
         state.write_text(json.dumps([p.pid, start_token(p.pid)]))
         print(f"XDG_RUNTIME_DIR={shlex.quote(str(root))} WAYLAND_DISPLAY=wm-session")
         print("just session launch foot")
@@ -83,17 +89,22 @@ def run():
     elif cmd == "stop":
         with process() as fd:
             signal.pidfd_send_signal(fd, signal.SIGTERM)
+
             if not select.select([fd], [], [], 5)[0]:
                 signal.pidfd_send_signal(fd, signal.SIGKILL)
+
                 if not select.select([fd], [], [], 5)[0]:
                     sys.exit("session failed to exit")
+
         state.unlink()
         print(root / "trace")
     elif cmd == "dump":
         signal.alarm(10)
         ppm = root / "frame.ppm"
+
         with process() as fd:
             dump_frame(fd, ppm)
+
         if convert := shutil.which("magick") or shutil.which("convert"):
             png = ppm.with_suffix(".png")
             sp.run([convert, ppm, png], check=True)

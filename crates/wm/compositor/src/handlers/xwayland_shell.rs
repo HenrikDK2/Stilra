@@ -24,10 +24,12 @@ requests!(shell::XwaylandShellV1, (), |s, obj, req, _ud, init| {
         let Some(target) = s.surface_mut(&surface) else {
             return;
         };
+
         if target.xrole || target.xdg.is_some() || target.layer.is_some() || target.sub.is_some() {
             obj.post_error(shell::Error::Role, "surface already has a role");
             return;
         }
+
         target.xrole = true;
         init.init(id, surface);
     }
@@ -43,6 +45,7 @@ requests!(
             && let Some(target) = s.surface_mut(wl)
         {
             let serial = (u64::from(serial_hi) << 32) | u64::from(serial_lo);
+
             if serial == 0 {
                 obj.post_error(surface::Error::InvalidSerial, "zero serial");
             } else if target.xserial.is_some() || target.xpending.is_some() {

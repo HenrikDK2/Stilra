@@ -21,26 +21,33 @@ pub fn register(d: &DisplayHandle) {
 global!(manager::WpColorManagerV1, |_s, obj| {
     use manager::{Feature::*, RenderIntent};
     obj.supported_intent(RenderIntent::Perceptual);
+
     for f in [Parametric, SetLuminances, SetMasteringDisplayPrimaries] {
         obj.supported_feature(f);
     }
+
     for &(p, _) in description::PRIMARIES {
         obj.supported_primaries_named(p);
     }
+
     for &(t, _) in description::TRANSFERS {
         obj.supported_tf_named(t);
     }
+
     obj.done();
 });
 
 requests!(manager::WpColorManagerV1, (), |s, obj, req, _ud, init| {
     use manager::Request::*;
+
     match req {
         GetOutput { id, .. } => s.color_protocol.outputs.push(init.init(id, ())),
         GetSurface { id, surface } => {
             init.init(id, surface.clone());
+
             if let Some(w) = s.surface_mut(&surface) {
                 let color = w.color.get_or_insert_with(Default::default);
+
                 if color.managed {
                     obj.post_error(manager::Error::SurfaceExists, "surface already managed");
                 } else {
@@ -86,6 +93,7 @@ impl OutputColor {
         if self.identity == 0 {
             self.identity = self.next_id();
         }
+
         Image {
             color: self.description,
             id: self.identity,
@@ -98,6 +106,7 @@ impl OutputColor {
         for info in self.pending_done.drain(..).filter(Resource::is_alive) {
             info.done();
         }
+
         self.outputs.retain(Resource::is_alive);
         self.feedback
             .retain(|f| f.is_alive() && f.data::<WlSurface>().is_some_and(Resource::is_alive));
@@ -107,20 +116,25 @@ impl OutputColor {
 impl State {
     pub fn set_output_color(&mut self, description: ColorDescription) {
         let c = &mut self.color_protocol;
+
         if c.description == description {
             return;
         }
+
         c.description = description;
         c.identity = c.next_id();
         c.cleanup();
+
         for output in &c.outputs {
             output.image_description_changed();
         }
+
         for out in &self.outputs {
             if out.is_alive() && out.version() >= 2 {
                 out.done();
             }
         }
+
         for f in &c.feedback {
             f.preferred_changed(c.identity);
         }

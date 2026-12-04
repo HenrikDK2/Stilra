@@ -1,6 +1,7 @@
 use super::*;
 fn stack(layer: zwlr_layer_shell_v1::Layer) -> i8 {
     use zwlr_layer_shell_v1::Layer::*;
+
     match layer {
         Background => -2,
         Bottom => -1,
@@ -21,6 +22,7 @@ requests!(
         } = req
         {
             let role = init.init(id, surface.clone());
+
             if let Some(surf) = s.prepare(&surface) {
                 surf.initial_layer = stack(layer);
                 surf.pending_layer = Default::default();
@@ -39,6 +41,7 @@ requests!(
     wl_surface::WlSurface,
     |s, _obj, req, surface, _init| {
         use zwlr_layer_surface_v1::Request::GetPopup;
+
         if let GetPopup { popup } = req {
             adopt_popup(s, _obj, surface, &popup);
         } else if let Some(surf) = s.surface_mut(surface) {
@@ -52,6 +55,7 @@ fn update_pending(
     req: zwlr_layer_surface_v1::Request,
 ) {
     use zwlr_layer_surface_v1::Request::*;
+
     match req {
         SetLayer {
             layer: WEnum::Value(layer),
@@ -92,6 +96,7 @@ fn adopt_popup(
     let Some(parent_stack) = state.surface_mut(parent).map(|surf| surf.stack) else {
         return;
     };
+
     let (child, placement) = popup
         .data::<(wl_surface::WlSurface, super::shell::Positioner)>()
         .unwrap();
@@ -105,6 +110,7 @@ fn adopt_popup(
         );
         return;
     }
+
     if let Some(w) = state.prepare(child) {
         w.stack = parent_stack;
         w.popup = Some(Popup {

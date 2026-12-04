@@ -23,13 +23,18 @@ pub(super) fn request(s: &mut State, id: u32, direction: u32, button: u32) {
         if s.drag.is_some_and(|drag| drag.id == id) {
             s.drag = None;
         }
+
         return;
     }
+
     let keyboard = matches!(direction, 9 | 10);
+
     if direction > 10 || s.drag.is_some() {
         return;
     }
+
     let pressed = s.pressed_button.filter(|&(owner, _, _)| owner == id);
+
     let button = match (button, pressed) {
         (_, None) if keyboard => 272,
         (0, Some((_, code, _))) => code,
@@ -38,7 +43,9 @@ pub(super) fn request(s: &mut State, id: u32, direction: u32, button: u32) {
         (3, Some((_, 273, _))) => 273,
         _ => return,
     };
+
     s.start_interactive(id, button, direction <= 7 || direction == 9, false);
+
     if direction <= 7
         && let Some(drag) = &mut s.drag
     {

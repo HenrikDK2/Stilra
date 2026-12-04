@@ -32,10 +32,13 @@ pub fn read_config(
                     let bytes = err.as_bytes();
                     let lossy = String::from_utf8_lossy(bytes);
                     let mut errors = Config::parse(&lossy, modifier).err().unwrap_or_default();
+
                     for (i, line) in bytes.split(|&v| v == b'\n').enumerate() {
                         let mut column = 1;
+
                         for chunk in line.utf8_chunks() {
                             column += chunk.valid().chars().count();
+
                             if !chunk.invalid().is_empty() {
                                 errors.push(Diagnostic::encoding(
                                     i + 1,
@@ -46,6 +49,7 @@ pub fn read_config(
                             }
                         }
                     }
+
                     errors.sort_by_key(|d| (d.line, d.column));
                     return Err(errors
                         .iter()
@@ -94,10 +98,12 @@ pub fn saved(
                 ("error", "config error\n")
             }
         };
+
         s.trace.push(crate::trace::Event::Config(status));
         // Child processes share stderr. Emit the complete record in one write.
         eprint!("{message}");
     }
+
     Ok(())
 }
 
@@ -105,10 +111,12 @@ impl State {
     pub(crate) fn release_reloaded_focus(&mut self, time: u32, key: u32) {
         use wayland_server::protocol::wl_keyboard::KeyState;
         self.serial = self.serial.wrapping_add(1);
+
         for k in &mut self.keyboards {
             let i = key as usize;
             let mask = 1u64 << (i % 64);
             let bits = &mut k.focused_presses[i / 64];
+
             if *bits & mask != 0 {
                 k.object.key(self.serial, time, key, KeyState::Released);
                 *bits &= !mask;
@@ -122,6 +130,7 @@ impl State {
                 *route = KeyRoute::ReloadedFocus
             }
         }
+
         crate::render::output_color::reload(
             self,
             (config.reference_white, config.peak_nits, config.min_nits),
@@ -129,12 +138,15 @@ impl State {
         self.model.replace_layouts(config.layouts);
         self.window = config.window;
         self.apps = config.apps;
+
         for surface in &mut self.surfaces {
             surface.settings = self.window.resolve(&self.apps, surface.app_id.as_deref());
         }
+
         if self.keys.pass != config.keys.pass {
             for surface in &mut self.surfaces {
                 surface.pass_combos.clear();
+
                 if let Some(id) = &surface.app_id {
                     surface.pass_combos.extend(
                         config
@@ -149,12 +161,15 @@ impl State {
                 }
             }
         }
+
         self.keys = config.keys;
+
         if !self.keys.pass.is_empty() {
             for k in &mut self.keyboards {
                 k.enable_routing()
             }
         }
+
         self.arrange();
     }
 
@@ -162,14 +177,17 @@ impl State {
         if self.notice.previous.take().is_some() {
             self.notice.timer.set(0)?;
         }
+
         if let Some(old) = self.banner.take() {
             self.dirty.add(old.rect)
         }
+
         if !errors.is_empty() {
             let banner = crate::overlay::Banner::new(self.w, self.h, errors);
             self.dirty.add(banner.rect);
             self.banner = Some(banner);
         }
+
         Ok(())
     }
 }
@@ -219,9 +237,11 @@ impl Notice {
     ) -> io::Result<()> {
         use std::os::fd::AsFd;
         poll.watch(self.timer.as_fd(), 10)?;
+
         if let Some(w) = config {
             poll.watch(w.as_fd(), 8)?;
         }
+
         Ok(())
     }
 
@@ -278,31 +298,39 @@ impl State {
 
     pub fn show_notice(&mut self, message: &str) {
         eprintln!("{message}");
+
         if let Err(e) = self.notice.timer.set(self.notice.duration_ns.max(1)) {
             eprintln!("shortcut notice timer: {e}");
             return;
         }
+
         let banner = crate::overlay::Banner::message(self.w, self.h, message);
         self.dirty.add(banner.rect);
         let old = self.banner.replace(banner);
+
         if let Some(b) = &old {
             self.dirty.add(b.rect);
         }
+
         self.notice.previous.get_or_insert(old);
     }
 
     pub fn expire_notice(&mut self) -> io::Result<()> {
         self.notice.timer.consume()?;
+
         if let Some(previous) = self.notice.previous.take() {
             if let Some(b) = self.banner.take() {
                 self.dirty.add(b.rect);
             }
+
             if let Some(b) = &previous {
                 self.dirty.add(b.rect);
             }
+
             self.banner = previous;
             eprintln!("shortcut notice expired");
         }
+
         Ok(())
     }
 }

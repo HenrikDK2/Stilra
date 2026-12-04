@@ -40,6 +40,7 @@ impl XTitles {
         } else {
             self.legacy = title;
         }
+
         if let Some(surface) = state
             .surfaces
             .iter_mut()
