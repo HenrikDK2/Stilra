@@ -1,3 +1,4 @@
+mod args;
 mod autostart;
 mod backend;
 mod config;
@@ -20,94 +21,28 @@ use wayland_server::{Display, ListeningSocket};
 use wm_sys::event::Poll;
 
 use config::read_config;
-use wm_core::config::{Config, DEFAULT_CONFIG};
+use wm_core::config::Config;
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut trace_events = 1 << 18;
-    let mut xkeys = xwayland::Keys::default();
-    let mut xmode = xwayland::Mode::default();
-    let mut refresh = 120u32;
-    let mut name = None;
-    let mut config = None;
-    let mut size = (1920, 1080);
-    let mut path = None;
-    let mut dump = None;
-    let mut backend = "headless".to_string();
-    let mut terminal = std::env::var("WM_TERMINAL").ok();
-    let mut launcher = std::env::var("WM_LAUNCHER").ok();
-    let mut modifier = wm_core::keymap::SUPER;
-    let mut kms_options = backend::kms::Options::default();
-    let mut args = std::env::args().skip(1).peekable();
-    let mut check = false;
-    while let Some(k) = args.next() {
-        if k == "--default-config" {
-            print!("{DEFAULT_CONFIG}");
-            return Ok(());
-        }
-        if k == "--check-config" {
-            check = true;
-            if args.peek().is_some_and(|p| !p.starts_with("--")) {
-                config = args.next().map(PathBuf::from);
-            }
-            continue;
-        }
-        if k == "--dry-run" {
-            kms_options.dry = true;
-            continue;
-        }
-        let v = args.next().ok_or("missing option value")?;
-        match k.as_str() {
-            "--config" => config = Some(PathBuf::from(v)),
-            "--card" => kms_options.card = Some(v.into()),
-            "--output" => kms_options.output = Some(v),
-            "--mode" => kms_options.mode = Some(v),
-            "--vrr" => kms_options.vrr = Some(v),
-            "--hdr" => {
-                kms_options.hdr = match v.as_str() {
-                    "on" => true,
-                    "off" => false,
-                    _ => return Err("expected --hdr off|on".into()),
-                }
-            }
-            "--xwayland-keys" => xkeys = v.parse()?,
-            "--xwayland" => xmode = v.parse()?,
-            "--trace-events" => trace_events = v.parse()?,
-            "--refresh" => {
-                refresh = v.parse()?;
-                if !(1..=1000).contains(&refresh) {
-                    return Err("refresh must be 1..1000 Hz".into());
-                }
-            }
-            "--socket" => {
-                if std::path::Path::new(&v).file_name() != Some(v.as_ref()) || v.is_empty() {
-                    return Err("expected socket basename".into());
-                }
-                name = Some(v)
-            }
-            "--size" => {
-                let (w, h) = v.split_once('x').ok_or("expected WxH")?;
-                size = (w.parse()?, h.parse()?);
-                if !(5..=8192).contains(&size.0) || !(5..=8192).contains(&size.1) {
-                    return Err("invalid size".into());
-                }
-            }
-            "--trace" => path = Some(PathBuf::from(v)),
-            "--dump" => dump = Some(PathBuf::from(v)),
-            "--terminal" => terminal = Some(v),
-            "--launcher" => launcher = Some(v),
-            "--mod" => {
-                modifier = match v.as_str() {
-                    "alt" => wm_core::keymap::ALT,
-                    "super" => wm_core::keymap::SUPER,
-                    _ => return Err("unknown modifier".into()),
-                }
-            }
-            "--backend" => backend = v,
-            _ => return Err(format!("unknown option {k}").into()),
-        }
-    }
-    if !matches!(backend.as_str(), "headless" | "nested" | "kms") {
-        return Err("backend unavailable".into());
-    }
+    let Some(args::Options {
+        trace_events,
+        xkeys,
+        xmode,
+        refresh,
+        name,
+        config,
+        mut size,
+        path,
+        dump,
+        backend,
+        terminal,
+        launcher,
+        modifier,
+        kms_options,
+        check,
+    }) = args::parse()?
+    else {
+        return Ok(());
+    };
     let required = check && config.is_some();
     let config_path = config.or_else(|| {
         std::env::var_os("XDG_CONFIG_HOME")
@@ -296,8 +231,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 4 => nested.as_mut().unwrap().dispatch(&mut s)?,
                 3 => match s.programs.signals.read()? {
-                    (12, _) if kms.is_none() => s.exit=true,
-                    (17,_)=>{s.programs.reap();if let Some(x)=&mut xserver{x.reap(&mut s,&poll)?;}},
+                    (12, _) if kms.is_none() => s.exit = true,
+                    (17, _) => {
+                        s.programs.reap();
+                        if let Some(x) = &mut xserver {
+                            x.reap(&mut s, &poll)?;
+                        }
+                    }
                     (n @ (10 | 12), 128) if kms.is_some() => {
                         kms.as_mut().unwrap().switch(n == 10, &mut s)?
                     }

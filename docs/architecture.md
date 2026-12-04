@@ -39,7 +39,8 @@ docs/
 One concern per file, named after what it handles.
 
 ```
-main.rs        args, startup
+args.rs        option parsing
+main.rs        startup and event dispatch
 config.rs      startup validation and applying saved configuration
 state.rs       the state struct shared by handlers
 backend/       backend entry points; kms/plan.rs resolves output capabilities and atomic properties

@@ -81,5 +81,3 @@ def xwayland(n, maps, repeats, properties, windows, size):
                 samples["mixed_focus_frame"].append(frame - start)
     return dict(iterations=n, sessions=repeats, warm_maps=maps, properties=properties,
                 additional_x_windows=windows, size=size, samples_ns={k: stats(v) for k,v in samples.items()})
-
-

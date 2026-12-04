@@ -224,5 +224,3 @@ def window(groups, wait):
                     else None
                 )
     return dict(elapsed_ns=CLOCK() - start, groups=after)
-
-
