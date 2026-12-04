@@ -91,6 +91,8 @@ def sandbox_environment(tmp):
         QT_QPA_PLATFORM="offscreen",
         LANG="C",
         XDG_CONFIG_HOME=tmp,
+        # wm alone: no wm-portal process skews the comparison.
+        WM_PORTAL="",
     )
 
 

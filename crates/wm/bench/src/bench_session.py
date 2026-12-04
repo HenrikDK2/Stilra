@@ -113,6 +113,8 @@ def private_environment(path):
         XDG_RUNTIME_DIR=str(path),
         WAYLAND_DISPLAY=WM_SOCKET_NAME,
         SHELL="/bin/sh",
+        # Never start wm-portal: it would claim its name on the user's bus.
+        WM_PORTAL="",
     )
 
     for name in XDG_DIRECTORY_VARIABLES:
