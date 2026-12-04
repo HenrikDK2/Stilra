@@ -206,6 +206,7 @@ wallpaper {
 | `action` | action name | dispatch finished (spawn: `exec` requested) |
 | `spawn` | child pid | child created |
 | `autostart` | child pid | configured start command spawned |
+| `x_map_request` | XID | WM received X11 MapRequest |
 | `map` | window id | first buffer commit of a new toplevel |
 | `focus` | surface id, or 0 for no focus | keyboard focus changed |
 | `frame` | frame seq | composed frame handed to backend |

@@ -20,6 +20,7 @@ struct Surface {
     buffer: wl_buffer::WlBuffer,
     size: (i32, i32),
     started: bool,
+    stamp_keys: bool,
     animate: bool,
     until_progress: Option<u32>,
     gated: bool,
@@ -113,13 +114,24 @@ impl Dispatch<xdg_surface::XdgSurface, ()> for Surface {
 }
 impl Dispatch<wl_keyboard::WlKeyboard, ()> for Surface {
     fn event(
-        _: &mut Self,
+        s: &mut Self,
         _: &wl_keyboard::WlKeyboard,
         e: wl_keyboard::Event,
         _: &(),
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
+        if s.stamp_keys
+            && matches!(
+                e,
+                wl_keyboard::Event::Key {
+                    state: wayland_client::WEnum::Value(wl_keyboard::KeyState::Pressed),
+                    ..
+                }
+            )
+        {
+            println!("key {}", wm_sys::time::monotonic_ns());
+        }
         if matches!(e, wl_keyboard::Event::Leave { .. }) {
             println!("leave");
         }
@@ -164,6 +176,7 @@ pub(super) fn run() -> Result<()> {
         buffer,
         size: (w, h),
         started: false,
+        stamp_keys: env::args().nth(2).as_deref() == Some("keys"),
         animate: matches!(
             env::args().nth(2).as_deref(),
             Some("animate" | "progress" | "gated")

@@ -1,4 +1,5 @@
 mod surface;
+mod xsurface;
 use std::{
     env, fs,
     io::{self, BufRead, Write},
@@ -170,9 +171,10 @@ fn main() -> Result<()> {
         Some("busy") => loop {
             std::hint::spin_loop();
         },
+        Some("xsurface")=>xsurface::run(&args[1..]),
         Some("surface") => surface::run(),
         Some("stream") => keyboard(&[], true),
-        Some("latency" | "resources") => {
+        Some("latency" | "resources" | "xwayland") => {
             let error = Command::new("python3")
                 .arg("-c")
                 .arg(include_str!("driver.py"))

@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+wm-x11 = { path = "../x11" }
 wm-sys = { path = "../sys" }
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client"] }

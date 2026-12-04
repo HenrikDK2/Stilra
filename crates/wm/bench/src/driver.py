@@ -401,6 +401,85 @@ def resources():
         )
 
 
+def xwayland(n, maps, repeats, properties, windows):
+    """Client receipt timestamps, compositor trace spans, private wm scheduler CPU."""
+    samples = {name: [] for name in (
+        "native_key", "x_key", "mixed_focus_frame", "map_frame",
+        "cold_connect_frame", "property_configure_cpu",
+    )}
+    for _ in range(repeats):
+        with session(trace=n + maps + windows + 50) as s:
+            # Profiling wrappers may be the immediate process; the authority is
+            # named for the compositor that created this private Wayland socket.
+            auth, = s.path.glob("wm-X*-*.auth")
+            pid = int(auth.stem.rsplit("-", 1)[1])
+            if pid != s.wm.pid and pid not in descendants(s.wm.pid):
+                raise RuntimeError("foreign X authority")
+            def xclient(work="keys", count=0):
+                p = s.process([s.bench, "xsurface", str(pid), work, str(count)],
+                              stdin=sp.PIPE, stdout=sp.PIPE)
+                tag, start = receive(p).split()
+                assert tag == "connect"
+                receive(p, "enter")
+                return p, int(start)
+            def keys(p, name):
+                for i in range(n + WARMUP):
+                    start = s.send("a")
+                    tag, end = receive(p).split()
+                    assert tag == "key"
+                    if i >= WARMUP:
+                        samples[name].append(int(end) - start)
+            anchor, cold = xclient()
+            for _ in range(maps):
+                p, _ = xclient()
+                stop(p)
+                receive(anchor, "enter")
+            native = s.process([s.bench, "surface", "keys"], stdout=sp.PIPE)
+            receive(native, "enter")
+            keys(native, "native_key")
+            s.send("Super+Right")
+            receive(anchor, "enter")
+            keys(anchor, "x_key")
+            sends = []
+            for i in range(n + WARMUP):
+                to_native = i % 2 == 0
+                start = s.send("Super+Left" if to_native else "Super+Right")
+                receive(native if to_native else anchor, "enter")
+                if i >= WARMUP:
+                    sends.append(start)
+            # Stress metadata with multiple visible X windows. Each update is
+            # paced by the WM's ConfigureNotify, including the final update.
+            for _ in range(windows - 1):
+                xclient()
+            p, _ = xclient("properties", properties)
+            stat = Path(f"/proc/{pid}/schedstat")
+            start = int(stat.read_text().split()[0])
+            p.stdin.write(b"start\n")
+            receive(p, "done", timeout=max(TIMEOUT, properties // 100))
+            end = int(stat.read_text().split()[0])
+            samples["property_configure_cpu"].append((end - start) // properties)
+            s.finish()
+            trace = [line.split() for line in (s.path / "trace").read_text().splitlines()]
+            times = {name: [int(row[0]) for row in trace if len(row) == 3 and row[1] == name]
+                     for name in ("focus", "frame", "map", "x_map_request")}
+            def following(name, stamp):
+                return times[name][bisect_right(times[name], stamp)]
+            requests = times["x_map_request"]
+            if len(requests) != 1 + maps + windows:
+                raise RuntimeError("missing X MapRequest trace")
+            for i, request in enumerate(requests[:maps + 1]):
+                frame = following("frame", following("map", request))
+                if i == 0:
+                    samples["cold_connect_frame"].append(frame - cold)
+                else:
+                    samples["map_frame"].append(frame - request)
+            for start in sends:
+                frame = following("frame", following("focus", start))
+                samples["mixed_focus_frame"].append(frame - start)
+    return dict(iterations=n, sessions=repeats, warm_maps=maps, properties=properties,
+                additional_x_windows=windows, size=SIZE, samples_ns={k: stats(v) for k,v in samples.items()})
+
+
 def table(result):
     if "metrics_ns" in result:
         print("nearest-rank, nanoseconds")
@@ -434,7 +513,13 @@ def main():
     )
     latency_parser.add_argument("--iterations", type=int, required=True)
     latency_parser.add_argument("--load", action="store_true")
-    for p in (sub.add_parser("resources"), latency_parser):
+    xp = sub.add_parser("xwayland")
+    xp.add_argument("--iterations", type=int, default=1000)
+    xp.add_argument("--maps", type=int, default=16)
+    xp.add_argument("--sessions", type=int, default=3)
+    xp.add_argument("--properties", type=int, default=5000)
+    xp.add_argument("--windows", type=int, default=8)
+    for p in (sub.add_parser("resources"), latency_parser, xp):
         p.add_argument("--output", type=Path)
         p.add_argument("--size",default=SIZE)
     args = parser.parse_args()
@@ -444,6 +529,10 @@ def main():
         if args.iterations < 1:
             parser.error("iterations must be positive")
         result = latency(args.scenario, args.iterations, args.load)
+    elif args.command == "xwayland":
+        if min(args.iterations,args.maps,args.sessions,args.properties,args.windows)<1:
+            parser.error("Xwayland counts must be positive")
+        result = xwayland(args.iterations,args.maps,args.sessions,args.properties,args.windows)
     else:
         result = resources()
     (args.output or Path(args.command + ".json")).write_text(

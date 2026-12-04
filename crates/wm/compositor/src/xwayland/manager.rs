@@ -326,6 +326,8 @@ impl Manager {
                 }
             }
             Event::MapRequest { window, .. } => {
+                s.trace
+                    .push(crate::trace::Event::Number("x_map_request", window.into()));
                 self.windows.entry(window).or_default();
                 self.conn.select_input(window, 1 << 22)?;
                 for atom in [

@@ -273,6 +273,7 @@ dependencies = [
  "wayland-protocols",
  "wayland-protocols-misc",
  "wm-sys",
+ "wm-x11",
 ]
 
 [[package]]

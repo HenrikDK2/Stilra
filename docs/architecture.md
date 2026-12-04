@@ -31,7 +31,7 @@ docs/
 
 ## Dependencies
 
-- `wm` -> `wm-core`, `wm-sys`, `wm-color`, `wm-display`, `wm-x11`; `wm-bench` -> `wm-sys`. Libraries depend on nothing.
+- `wm` -> `wm-core`, `wm-sys`, `wm-color`, `wm-display`, `wm-x11`; `wm-bench` -> `wm-sys`, `wm-x11`. Libraries depend on nothing.
 - Tools and components talk to `wm` over protocols, never by linking it.
 
 ## `wm/compositor/src`
@@ -82,7 +82,7 @@ focus.rs       per-workspace focus, directional swaps, fullscreen
 | Syscall or kernel interface | safe wrapper in `wm/sys` |
 | Code shared across components | `crates/shared/<part>/` |
 | Test | interaction flow against headless `wm` |
-| Measurement | `wm/bench`, via `just bench` |
+| Measurement | `wm/bench`, via `just bench`; `wm-bench xwayland` for mixed-client latency, map time and event CPU |
 | Architectural change | record in `docs/decisions/`, with measurements |
 
 No empty placeholder directories.

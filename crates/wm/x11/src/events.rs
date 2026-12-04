@@ -65,6 +65,7 @@ pub enum Event {
         override_redirect: bool,
     },
     Configure {
+        synthetic: bool,
         event: u32,
         window: u32,
         sibling: u32,
@@ -248,6 +249,7 @@ pub(super) fn decode(b: &[u8], fixes: Option<u8>) -> Packet<'_> {
             override_redirect: b[20] != 0,
         },
         22 => Event::Configure {
+            synthetic: b[0] & 128 != 0,
             event,
             window,
             sibling: w(12),
