@@ -124,7 +124,31 @@ pub fn render(
             taps.extend(raster.ax.taps(x));
         }
         offsets.push(taps.len());
-        raster.rows(sub, w, 0, &offsets, &taps);
+        let workers = if dw * dh >= 1024 * 1024 {
+            std::thread::available_parallelism().map_or(1, |n| n.get().min(8))
+        } else {
+            1
+        };
+        let rows_per_band = dh.div_ceil(workers);
+        let mut bands = sub.chunks_mut(rows_per_band * w);
+        let first = bands.next().unwrap();
+        let complete = std::thread::scope(|scope| {
+            let paint = |band: &mut [u32], y| raster.rows(band, w, y, &offsets, &taps);
+            for (i, band) in bands.enumerate() {
+                let y = (i + 1) * rows_per_band;
+                if std::thread::Builder::new()
+                    .spawn_scoped(scope, move || paint(band, y))
+                    .is_err()
+                {
+                    return false;
+                }
+            }
+            paint(first, 0);
+            true
+        });
+        if !complete {
+            raster.rows(sub, w, 0, &offsets, &taps);
+        }
     }
     Ok(dst)
 }
