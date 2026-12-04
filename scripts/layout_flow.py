@@ -1,0 +1,200 @@
+"""Tiled layout and terminal interaction flows."""
+
+import tempfile
+from pathlib import Path
+from flow_session import HELPER, line, session
+
+FOCUS = bytes([68, 164, 218])
+DIM = bytes([54, 62, 68])
+BG = bytes([21, 24, 30])
+
+
+def layout():
+    with session("--launcher", f"{HELPER} 255") as s:
+        a, b, c = [s.client(i) for i in [31, 63, 95]]
+        s.send("Super+Shift+1")
+        s.pixels((0, 0, FOCUS), (4, 4, 95), (164, 4, 63), (164, 124, 31))
+        s.send("Super+f", "Super+Right", "Super+Shift+Right")
+        s.pixels((0,0,95),(319,239,95))
+        s.send("Super+f")
+        s.pixels((0,0,FOCUS),(4,4,95))
+        for key, x, y in [
+            ("Left", 0, 0),
+            ("Right", 160, 0),
+            ("Down", 160, 120),
+            ("Down", 160, 120),
+            ("Up", 160, 0),
+            ("Left", 0, 0),
+        ]:
+            s.send("Super+" + key)
+            s.pixels((x, y, FOCUS))
+        for key, point in [
+            ("Right", (164, 4)),
+            ("Down", (164, 124)),
+            ("Up", (164, 4)),
+            ("Left", (4, 4)),
+        ]:
+            s.send("Super+Shift+" + key)
+            s.pixels((*point, 95))
+        s.send("Super+Shift+2")
+        s.pixels((4, 4, 63), (164, 4, 31))
+        s.send("Super+2")
+        s.pixels((0, 0, FOCUS), (310, 230, 95))
+        s.send("Super+f")
+        line(c.stderr, b"fullscreen")
+        s.pixels((0, 0, 95), (319, 239, 95))
+        s.send("Super+f")
+        s.pixels((0, 0, FOCUS))
+        for number in "34567890":
+            s.send("Super+Shift+" + number)
+            s.pixels((4, 4, BG))
+            s.send("Super+" + number)
+            s.pixels((4, 4, 95))
+        s.send("b")
+        line(c.stderr, b"key 48")
+        s.send("Super+space")
+        line(s.wm.stderr, b"entered")
+        s.pixels((160, 120, 255), (0, 0, DIM))
+        s.send("a")
+        line(s.wm.stderr, b"key 30")
+        s.send("Escape")
+        line(c.stderr, b"entered")
+        s.pixels((0, 0, FOCUS), (160, 120, 95))
+        s.send("Super+1", "Super+Right", "a")
+        line(a.stderr, b"key 30")
+        s.send("Super+Left", "Super+d")
+        assert b.wait() == 0
+        line(a.stderr, b"entered")
+        s.send("Alt+F4")
+        assert a.wait() == 0
+        actions = s.finish()
+        assert sum(k == "map" for k, v in actions) == 3
+        assert {v for k, v in actions if k == "action"} >= {
+            "focus",
+            "swap",
+            "send",
+            "workspace",
+            "fullscreen",
+            "launcher",
+            "close",
+            "exit",
+        }
+        assert ("focus", "0") in map(tuple, actions)
+    print(
+        "layout, directional focus and swaps, ten workspaces, fullscreen, layer input and close passed"
+    )
+
+
+def layouts():
+    with tempfile.TemporaryDirectory(prefix="wm-layout-config-") as directory:
+        config = Path(directory) / "layouts"
+        config.write_text("""# widescreen
+layout centered {
+ columns = 25% 50% 25%
+ fill = middle, left, right
+ extra = right
+ empty = keep
+}
+layout collapse {
+ columns = 1 2 1
+ fill = 2nd, 1st, 3rd
+}
+layout repeats {
+ columns = 1 2 1
+ fill = 2,2,1
+ extra = 1
+ empty = keep
+}
+""")
+        with session("--config", str(config)) as s:
+            s.client(31)
+            s.pixels(
+                (0, 0, BG), (80, 0, FOCUS), (82, 2, 31), (239, 239, FOCUS), (240, 0, BG)
+            )
+            s.send("Super+Tab")
+            s.pixels((0, 0, FOCUS), (319, 239, FOCUS))
+            s.send("Super+2")
+            s.client(11)
+            s.pixels((0, 0, BG), (80, 0, FOCUS))
+            s.send("Super+1")
+            s.pixels((0, 0, FOCUS), (319, 239, FOCUS))
+            s.client(63)
+            s.pixels((0, 0, DIM), (105, 0, DIM), (106, 0, FOCUS), (110, 8, 63))
+            s.send("Super+Shift+Tab")
+            s.pixels((0, 0, DIM), (80, 0, FOCUS), (240, 0, BG))
+            s.client(95)
+            s.pixels((4, 4, 63), (84, 4, 95), (244, 4, 31))
+            s.client(127)
+            s.pixels((4, 4, 95), (84, 4, 127), (244, 4, 63), (244, 124, 31))
+            s.send("Super+Right", "Super+Down")
+            s.pixels((240, 120, FOCUS))
+            s.send("Super+Shift+Up")
+            s.pixels((244, 4, 31), (240, 0, FOCUS))
+            s.send("Super+Shift+Tab")
+            s.pixels(
+                (84, 4, 127), (84, 124, 95), (4, 4, 31), (4, 124, 63), (244, 4, BG)
+            )
+            s.send("Super+f", "Super+Tab")
+            s.pixels((0, 0, 31), (319, 239, 31))
+            events = s.finish()
+            assert {"layout_next", "layout_previous"} <= {
+                v for k, v in events if k == "action"
+            }
+    with session(config="") as s:
+        path = Path(s.env["XDG_CONFIG_HOME"]) / "wm/config"
+        s.client(31)
+        s.send("Super+Tab", "Super+2")
+        s.client(63)
+        replacement = """layout edge {
+    columns = 1 1
+    fill = right
+    empty = keep
+}
+layout master-stack {
+    columns = 1 1
+    fill = left
+    empty = keep
+}
+"""
+        path.write_text(replacement)
+        line(s.wm.stderr, b"^config ok$")
+        s.pixels((0,0,FOCUS), (160,0,BG))
+        s.send("Super+1")
+        s.pixels((0,0,BG), (160,0,FOCUS))
+        for _ in range(2):
+            path.write_text(replacement)
+            line(s.wm.stderr, b"^config ok$")
+        events = s.finish()
+        saves = [i for i,event in enumerate(events) if event == ["config","ok"]]
+        assert len(saves) == 3
+        assert all(event[0] != "frame" for event in events[saves[-2]:saves[-1]])
+    print(
+        "weighted columns, empty columns, repeated and omitted columns, overflow and workspace layouts passed"
+    )
+
+
+def terminals():
+    # WAYLAND_DEBUG belongs to each foot only. The shared pipe observes client-side events.
+    with session("--terminal", "env WAYLAND_DEBUG=1 foot -o cursor.blink=no cat") as s:
+        for i in range(2):
+            s.send("Super+Return")
+            line(s.wm.stderr, rb"wl_keyboard#\d+\.enter")
+        s.pixels((0, 0, FOCUS), (160, 0, DIM))
+        s.send("a", "b", "c")
+        line(s.wm.stderr, rb"wl_keyboard#\d+\.key\(\d+, \d+, 46, 1\)")
+        s.send("Super+d")
+        line(s.wm.stderr, rb"xdg_toplevel#\d+\.close")
+        line(s.wm.stderr, rb"xdg_toplevel#\d+\.configure\(316, 236")
+        s.pixels((160, 0, FOCUS))
+        events = s.finish()
+        assert sum(k == "spawn" for k, v in events) == 2
+        assert sum(k == "map" for k, v in events) == 2
+        assert {k for k, v in events} >= {
+            "key_in",
+            "action",
+            "spawn",
+            "map",
+            "focus",
+            "frame",
+        }
+    print("two foot launches, tiling, typed keys, close and socket cleanup passed")
