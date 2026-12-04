@@ -61,8 +61,13 @@ impl Dispatch<xdg_popup::XdgPopup, u32> for State {
         }
 
         match event {
-            xdg_popup::Event::Configure { width, height, .. } if width > 0 && height > 0 => {
+            xdg_popup::Event::Configure {
+                width, height, y, ..
+            } if width > 0 && height > 0 => {
                 popup.size = (width, height);
+                let edge = (height / 2).min(20);
+                popup.notch_y =
+                    (popup.anchor.y + popup.anchor.h / 2 - y).clamp(edge, height - edge);
                 popup.dirty = true;
             }
             xdg_popup::Event::PopupDone => screen.detail = None,

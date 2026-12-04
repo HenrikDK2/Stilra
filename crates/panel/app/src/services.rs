@@ -46,6 +46,9 @@ impl Services {
             }
             Command::Reply(id, text) => self.media.reply(id, &text)?,
             Command::Activate(Control::Wifi) => self.system.toggle_wifi()?,
+            Command::Activate(Control::Dnd) => {
+                self.media.set_dnd(!self.media.notifications().dnd())
+            }
             Command::Activate(Control::Bluetooth) => self.system.toggle_bluetooth()?,
             Command::Activate(Control::Media) => self.media.transport(Transport::PlayPause)?,
             Command::Activate(Control::Notifications) => {

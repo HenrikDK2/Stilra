@@ -1,3 +1,4 @@
+mod cards;
 mod detail;
 mod drawer;
 use crate::{
@@ -12,6 +13,7 @@ use std::collections::BTreeMap;
 
 #[derive(Default)]
 pub struct Shapes {
+    notch: Option<Mask>,
     icons: BTreeMap<(usize, u8), Icon>,
     shadow: crate::shadow::RailShadow,
     masks: BTreeMap<(i32, i32, i32, i32), Mask>,

@@ -2,6 +2,33 @@ use super::{Painter, Rect, Style};
 use crate::Content;
 
 impl Painter<'_> {
+    pub fn notch(&mut self, width: i32, center: i32, rgba: u32) {
+        use shared_raster::{Color, FillRule, Mask, Path};
+        let extent = width * self.scale;
+
+        if extent <= 0 {
+            return;
+        }
+
+        let mask = self.shapes.notch.get_or_insert_with(|| {
+            let mut path = Path::new();
+            let side = extent as f32;
+            path.move_to(side, 0.);
+            path.line_to(0., side * 0.5);
+            path.line_to(side, side);
+            path.close();
+            let mut mask = Mask::new(extent as usize, extent as usize);
+            mask.fill(&path, FillRule::NonZero);
+            mask
+        });
+        self.canvas.composite(
+            mask,
+            0,
+            center * self.scale - extent / 2,
+            Color::from_rgba(rgba),
+        );
+    }
+
     pub fn options(
         &mut self,
         area: Rect,
@@ -84,7 +111,7 @@ impl Painter<'_> {
                 return None;
             }
 
-            let area = Rect::new(14, 14 + row * 22, rect.w - 28, 22);
+            let area = Rect::new(rect.x + 14, 14 + row * 22, rect.w - 28, 22);
             let end = content
                 .text
                 .line_end(line, Style::Workspace, area, self.scale);
@@ -100,7 +127,7 @@ impl Painter<'_> {
         }
 
         if start < title.len() {
-            let area = Rect::new(14, rect.h - 23, rect.w - 28, 18);
+            let area = Rect::new(rect.x + 14, rect.h - 23, rect.w - 28, 18);
 
             if let Some(label) = content
                 .text
@@ -164,7 +191,7 @@ impl Painter<'_> {
         self.round(rect, 18, theme.popover, 0);
         self.round(rect, 18, theme.border, 1);
         let mut label = |value: &str, y, color| {
-            let area = Rect::new(12, y, rect.w - 24, 24);
+            let area = Rect::new(rect.x + 12, y, rect.w - 24, 24);
 
             if let Some(label) = content
                 .text
@@ -190,7 +217,7 @@ impl Painter<'_> {
                     theme.text1,
                 );
                 label(SHORTCUTS[number - 1], rect.h - 30, theme.text2);
-                let area = Rect::new(40, 35, rect.w - 80, rect.h - 70);
+                let area = Rect::new(rect.x + 40, 35, rect.w - 80, rect.h - 70);
                 self.round(area, 4, theme.card, 0);
 
                 for window in &desktop.sketch[number - 1] {

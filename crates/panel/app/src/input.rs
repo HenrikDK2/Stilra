@@ -84,9 +84,22 @@ impl State {
                 let layout = crate::drawer::Layout::new(screen.logical.1 as i32, screen.drawer?);
                 let index = layout.hit(x as i32, y as i32)?;
                 let rect = layout.controls[index];
-                Some((index, (x as i32 - rect.x) * 100 / rect.w))
+                let notification_button = (crate::drawer::CONTROLS[index]
+                    == crate::popup::Control::Notifications
+                    && screen.drawer == Some(panel_protocol::panel::wm_panel_v1::Origin::Clock))
+                .then(|| {
+                    crate::drawer::notification_buttons(rect)
+                        .iter()
+                        .position(|button| button.contains(x as i32, y as i32))
+                })
+                .flatten();
+                Some(crate::drawer::Hit {
+                    index,
+                    percent: (x as i32 - rect.x) * 100 / rect.w,
+                    notification_button,
+                })
             });
-            screen.drawer_interaction(false, screen.drawer_click.map(|(index, _)| index));
+            screen.drawer_interaction(false, screen.drawer_click.map(|hit| hit.index));
             let index = position.and_then(|(x, y)| {
                 screen
                     .rail
@@ -216,8 +229,21 @@ fn activate_drawer(screen: &mut crate::Screen, keyboard: bool) {
     use crate::widgets::Kind;
     use panel_protocol::panel::wm_panel_v1::Origin;
 
-    if !keyboard && let Some((index, percent)) = screen.drawer_click {
-        screen.activate_control(index, Some(percent));
+    if !keyboard && let Some(hit) = screen.drawer_click {
+        match hit.notification_button {
+            Some(0) => {
+                screen.pending_reply = screen.control_values[hit.index].reply_id;
+                screen.detail = Some(crate::popup::Detail::Status(
+                    crate::popup::Control::Notifications,
+                ));
+                screen.damage_detail();
+            }
+            Some(1) => screen.commands.push(crate::drawer::Command::Activate(
+                crate::popup::Control::Notifications,
+            )),
+            _ => screen.activate_control(hit.index, Some(hit.percent)),
+        }
+
         return;
     }
 

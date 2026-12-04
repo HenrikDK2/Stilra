@@ -151,7 +151,7 @@ impl Screen {
 
         let switched = self.options.control != control;
 
-        if !switched && (!service_event || control.is_none()) {
+        if !switched && self.pending_reply.is_none() && (!service_event || control.is_none()) {
             return;
         }
 
@@ -170,6 +170,17 @@ impl Screen {
             }
 
             self.options.rows = rows;
+            self.damage_detail();
+        }
+
+        if let Some(id) = self.pending_reply.take()
+            && let Some(index) =
+                self.options.rows.iter().position(
+                    |row| matches!(row.action, Some(Action::Reply(target)) if target == id),
+                )
+        {
+            self.options.selected = index;
+            self.options.reply = Some((id, String::new()));
             self.damage_detail();
         }
     }

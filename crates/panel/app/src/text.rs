@@ -8,6 +8,7 @@ pub enum Style {
     Mode,
     Workspace,
     Time,
+    DrawerTime,
     Date,
 }
 
@@ -17,6 +18,7 @@ impl Style {
             Self::Mode | Self::Date => 10,
             Self::Workspace => 12,
             Self::Time => 20,
+            Self::DrawerTime => 46,
         }
     }
 }

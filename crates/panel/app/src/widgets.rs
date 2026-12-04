@@ -1,6 +1,6 @@
 use crate::{config::Config, dock::AppIcon, providers::*, theme::Theme};
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub struct Rect {
     pub x: i32,
     pub y: i32,

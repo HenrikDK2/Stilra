@@ -12,18 +12,41 @@ pub enum Command {
 pub struct Value {
     indicator: Option<crate::providers::Indicator>,
     description: String,
+    body: String,
+    pub reply_id: Option<u32>,
 }
 
-pub const CONTROLS: [Control; 9] = [
+#[derive(Clone, Copy)]
+pub struct Hit {
+    pub index: usize,
+    pub percent: i32,
+    pub notification_button: Option<usize>,
+}
+
+pub fn notification_buttons(card: Rect) -> [Rect; 2] {
+    let height = (card.h / 4).min(26);
+    std::array::from_fn(|i| {
+        Rect::new(
+            card.x + 14 + i as i32 * 94,
+            card.y + card.h - height - 4,
+            88,
+            height,
+        )
+    })
+}
+
+pub const CONTROLS: [Control; 11] = [
     Control::Wifi,
     Control::Ethernet,
     Control::Vpn,
     Control::Bluetooth,
+    Control::Dnd,
+    Control::NightLight,
     Control::Brightness,
     Control::Volume,
     Control::Media,
     Control::Notifications,
-    Control::Battery,
+    Control::System,
 ];
 
 pub fn fallback_icon(control: Control) -> shared_raster::IconKind {
@@ -34,11 +57,13 @@ pub fn fallback_icon(control: Control) -> shared_raster::IconKind {
         Control::Ethernet => IconKind::EthernetOff,
         Control::Vpn => IconKind::Vpn,
         Control::Bluetooth => IconKind::Bluetooth,
+        Control::Dnd => IconKind::DoNotDisturb,
+        Control::NightLight => IconKind::Moon,
         Control::Volume => IconKind::VolumeMute,
         Control::Brightness => IconKind::Brightness,
         Control::Media => IconKind::Play,
         Control::Notifications => IconKind::Bell,
-        Control::Battery => IconKind::Gear,
+        Control::Battery | Control::System => IconKind::Gear,
     }
 }
 
@@ -48,15 +73,17 @@ pub struct Layout {
     pub glass: Rect,
     pub calendar: Rect,
     pub header: Rect,
-    pub controls: [Rect; 9],
+    pub controls: [Rect; CONTROLS.len()],
 }
 
 impl Layout {
     pub fn new(height: i32, origin: Origin) -> Self {
         let expanded = origin == Origin::Clock;
         let calendar_height = if expanded { 222 } else { 82 };
-        let quick_height = if expanded { 44 } else { 100 };
-        let height_needed = 28 + 66 + calendar_height + quick_height + 2 * 36 + 3 * 44 + 48;
+        let quick_height = if expanded { 44 } else { 150 };
+        let notification_height = if expanded { 110 } else { 38 };
+        let height_needed =
+            28 + 66 + calendar_height + quick_height + 2 * 36 + 2 * 44 + notification_height + 54;
         let glass = Rect::new(
             80,
             (height - height_needed).max(0),
@@ -75,10 +102,17 @@ impl Layout {
             let index = i as i32;
 
             match i {
-                0..4 if expanded => section(94 + index * 78, start, 70, 38),
-                0..4 => section(94 + index % 2 * 156, start + index / 2 * 50, 148, 44),
-                4..6 => section(94, start + quick_height + (index - 4) * 36, 304, 32),
-                _ => section(94, start + quick_height + 76 + (index - 6) * 44, 304, 38),
+                0..6 if expanded => section(94 + index * 51, start, 48, 38),
+                0..6 => section(94 + index % 2 * 156, start + index / 2 * 50, 148, 44),
+                6..8 => section(94, start + quick_height + (index - 6) * 36, 304, 32),
+                8 => section(94, start + quick_height + 76, 304, 38),
+                9 => section(94, start + quick_height + 120, 304, notification_height),
+                _ => section(
+                    94,
+                    start + quick_height + 126 + notification_height,
+                    304,
+                    38,
+                ),
             }
         });
 
@@ -116,10 +150,37 @@ impl crate::Screen {
             let (_, description) = control.description(services);
             let old = &mut self.control_values[index];
 
-            if old.indicator != indicator || old.description != description {
+            let entry = if control == Control::Notifications {
+                services
+                    .media
+                    .notifications()
+                    .history()
+                    .iter()
+                    .find(|entry| entry.open)
+            } else {
+                None
+            };
+            let body = entry.map_or("", |entry| entry.body.as_str());
+            let reply_id = entry
+                .filter(|entry| {
+                    entry
+                        .actions
+                        .iter()
+                        .any(|action| action.key == "inline-reply")
+                })
+                .map(|entry| entry.id);
+
+            if old.indicator != indicator
+                || old.description != description
+                || old.body != body
+                || old.reply_id != reply_id
+            {
+                old.reply_id = reply_id;
                 old.indicator = indicator;
                 old.description.clear();
                 old.description.push_str(description);
+                old.body.clear();
+                old.body.push_str(body);
                 self.dirty[rail.widgets.len() + 4 + index] = true;
 
                 if self.detail == Some(crate::popup::Detail::Status(control)) {
@@ -143,11 +204,7 @@ impl crate::Screen {
             ));
         } else if matches!(
             control,
-            Control::Wifi
-                | Control::Bluetooth
-                | Control::Media
-                | Control::Volume
-                | Control::Notifications
+            Control::Wifi | Control::Dnd | Control::Bluetooth | Control::Media | Control::Volume
         ) {
             self.commands.push(Command::Activate(control));
         } else {

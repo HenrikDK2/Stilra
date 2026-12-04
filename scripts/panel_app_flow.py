@@ -94,10 +94,15 @@ def panel_rail():
         assert pointer.wait() == 0
         wait_paint(cell)
         check_cell("6fc512")
-        wait_paint(re.compile(rb"wl_surface.*\.damage\(0, 0, 230, 136\)"))
+        wait_paint(re.compile(rb"wl_surface.*\.damage\(0, 0, 242, 136\)"))
         preview = dump_frame(current.fd, current.path / "frame").split(b"\n255\n", 1)[1]
         offset = 3 * (320 * 60 + 110)
         assert preview[offset : offset + 3] == bytes.fromhex("493366")
+        # Notch tip touches the popup edge at the anchor; rows above it stay clear.
+        tip = 3 * (320 * 68 + 82)
+        above = 3 * (320 * 52 + 82)
+        assert preview[tip : tip + 3] == bytes.fromhex("493366")
+        assert preview[above : above + 3] != bytes.fromhex("493366")
 
         for action in ("down", "up"):
             clicked = current.process(
@@ -300,7 +305,7 @@ def notification_reply(current, panel):
         pointer = current.process([BIN / "wm-bench", "pointer", *action], stdout=subprocess.DEVNULL)
         assert pointer.wait() == 0
 
-    damage = rb"wl_surface.*damage\(0, 0, 230, 104\)"
+    damage = rb"wl_surface.*damage\(0, 0, 242, 104\)"
     line(panel.stderr, damage)
     line(panel.stderr, rb"wl_buffer.*release")
 
@@ -331,7 +336,7 @@ def media_title_pages(current, panel):
         pointer = current.process([BIN / "wm-bench", "pointer", *action], stdout=subprocess.DEVNULL)
         assert pointer.wait() == 0
 
-    damage = rb"wl_surface.*damage\(0, 0, 230, 104\)"
+    damage = rb"wl_surface.*damage\(0, 0, 242, 104\)"
     line(panel.stderr, damage)
     line(panel.stderr, rb"wl_buffer.*release")
     first = dump_frame(current.fd, current.path / "frame").split(b"\n255\n", 1)[1]

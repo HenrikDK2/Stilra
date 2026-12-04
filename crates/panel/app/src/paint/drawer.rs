@@ -39,7 +39,6 @@ impl Painter<'_> {
         focus: Option<usize>,
     ) {
         use crate::providers::Status;
-        let theme = &content.config.theme;
 
         if layout
             .controls
@@ -57,6 +56,8 @@ impl Painter<'_> {
                     continue;
                 }
 
+                let theme = &content.config.theme;
+
                 let indicator = indicators.iter().flatten().find(|indicator| {
                     crate::popup::Control::from_icon(indicator.icon) == Some(control)
                 });
@@ -68,6 +69,11 @@ impl Painter<'_> {
 
                 if focus == Some(i) {
                     self.round(rect.inset(-2), 12, theme.focus, 2);
+                }
+
+                if control == crate::popup::Control::Notifications && origin == Origin::Clock {
+                    self.open_notification(content, rect);
+                    continue;
                 }
 
                 let (title, value) = control.description(&content.services);
@@ -92,11 +98,9 @@ impl Painter<'_> {
                     theme.text3,
                 );
 
-                let compact = i < 4 && origin == Origin::Clock;
+                let compact = i < 6 && origin == Origin::Clock;
 
-                let title = if i == 8 {
-                    "System"
-                } else if (6..=7).contains(&i) && !value.is_empty() {
+                let title = if (8..=9).contains(&i) && !value.is_empty() {
                     value
                 } else {
                     title
@@ -151,27 +155,33 @@ impl Painter<'_> {
 
         for (offset, text, color) in [
             (0, time.as_str(), theme.text1),
-            (28, ":", theme.accent_text),
-            (56, &content.clock.minute, theme.text1),
+            (42, ":", theme.accent_text),
+            (84, &content.clock.minute, theme.text1),
         ] {
-            if let Some(label) = content.text.label(text, Style::Time, rect.h, self.scale) {
+            let height = rect.h * 3 / 4;
+
+            if let Some(label) = content
+                .text
+                .label(text, Style::DrawerTime, height, self.scale)
+            {
                 label.draw(
                     &mut self.canvas,
-                    Rect::new(rect.x + offset, rect.y, 36, rect.h),
+                    Rect::new(rect.x + offset, rect.y, 64, height),
                     color,
                     self.scale,
                 );
             }
         }
 
-        if let Some(label) =
-            content
-                .text
-                .label(&content.clock.date, Style::Workspace, rect.h, self.scale)
-        {
+        if let Some(label) = content.text.label(
+            &content.clock.full_date,
+            Style::Workspace,
+            rect.h / 4,
+            self.scale,
+        ) {
             label.draw(
                 &mut self.canvas,
-                Rect::new(rect.x + 98, rect.y, 120, rect.h),
+                Rect::new(rect.x, rect.y + rect.h * 3 / 4, 150, rect.h / 4),
                 theme.text2,
                 self.scale,
             );
@@ -182,6 +192,31 @@ impl Painter<'_> {
         let theme = &content.config.theme;
         self.round(glass, 14, theme.card, 0);
         let date = content.clock.local_date;
+        let weeks = date.month_grid();
+        let visible = |week: &&[panel_system::Date; 7]| {
+            if origin == Origin::Clock {
+                week.iter().any(|day| day.month == date.month)
+            } else {
+                week.contains(&date)
+            }
+        };
+
+        let header = 46.min(glass.h / 2);
+        let step = (glass.h - header - 6).max(1) / weeks.iter().filter(visible).count() as i32;
+        let first = glass.y + header;
+
+        for (row, week) in weeks.iter().filter(visible).enumerate() {
+            if let Some(column) = week.iter().position(|day| *day == date) {
+                let cell = Rect::new(
+                    133 + column as i32 * 37,
+                    first + row as i32 * step,
+                    34,
+                    step.min(24),
+                );
+                self.round(cell, 8, theme.accent, 0);
+            }
+        }
+
         let mut label = |text: &str, rect: Rect, color| {
             if let Some(label) = content
                 .text
@@ -191,35 +226,31 @@ impl Painter<'_> {
             }
         };
 
-        let months = [
-            "January",
-            "February",
-            "March",
-            "April",
-            "May",
-            "June",
-            "July",
-            "August",
-            "September",
-            "October",
-            "November",
-            "December",
-        ];
         label(
-            months[usize::from(date.month - 1)],
-            Rect::new(94, glass.y + 16, 304, 28),
+            &content.clock.month,
+            Rect::new(98, glass.y + 2, 146, glass.h.min(24)),
             theme.text1,
         );
 
-        let rows = if origin == Origin::Clock { 6 } else { 1 };
-        let step = (glass.h - 38).max(rows) / rows;
-        let mut top = glass.y + 38.min(glass.h / 2);
+        for (index, day) in ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
+            .into_iter()
+            .enumerate()
+        {
+            label(
+                day,
+                Rect::new(
+                    132 + index as i32 * 37,
+                    glass.y + header / 2,
+                    36,
+                    header / 2,
+                ),
+                theme.text3,
+            );
+        }
 
-        for week in date.month_grid() {
-            if origin == Origin::Status && !week.contains(&date) {
-                continue;
-            }
+        let mut top = first;
 
+        for week in weeks.iter().filter(visible) {
             if content.config.iso {
                 let number = week[0].iso_week().1;
                 let digits = [b'0' + number / 10, b'0' + number % 10];
@@ -232,7 +263,7 @@ impl Painter<'_> {
 
             for (column, day) in week.iter().enumerate() {
                 let color = if day == &date {
-                    theme.accent_text
+                    theme.ink
                 } else if day.month == date.month {
                     theme.text1
                 } else {

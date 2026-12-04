@@ -18,112 +18,13 @@ pub enum Detail {
     Status(Control),
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Control {
-    Wifi,
-    Ethernet,
-    Vpn,
-    Bluetooth,
-    Volume,
-    Brightness,
-    Notifications,
-    Battery,
-    Media,
-}
-
-impl Control {
-    pub fn description(self, services: &crate::services::Services) -> (&'static str, &str) {
-        let system = &services.system;
-        let media = &services.media;
-
-        match self {
-            Self::Wifi => (
-                "Wi-Fi",
-                if system
-                    .network()
-                    .is_some_and(|net| net.active_wifi().is_some())
-                {
-                    "Connected"
-                } else {
-                    "Disconnected"
-                },
-            ),
-            Self::Ethernet => (
-                "Ethernet",
-                if system.network().and_then(|net| net.ethernet_connected) == Some(true) {
-                    "Connected"
-                } else {
-                    "Disconnected"
-                },
-            ),
-            Self::Vpn => (
-                "VPN",
-                system
-                    .network()
-                    .and_then(|net| net.vpns().find(|vpn| vpn.active.is_some()))
-                    .map_or("Disconnected", |vpn| vpn.name),
-            ),
-            Self::Bluetooth => (
-                "Bluetooth",
-                if system.bluetooth().is_some_and(|adapter| adapter.powered) {
-                    "On"
-                } else {
-                    "Off"
-                },
-            ),
-            Self::Volume => (
-                "Sound output",
-                media
-                    .audio()
-                    .default_sink()
-                    .map_or("", |sink| sink.label.as_str()),
-            ),
-            Self::Brightness => ("Brightness", "Backlight"),
-            Self::Notifications => (
-                "Notifications",
-                media
-                    .notifications()
-                    .history()
-                    .front()
-                    .map_or("No notifications", |entry| entry.summary.as_str()),
-            ),
-            Self::Battery => (
-                "Battery",
-                if system.battery().is_some_and(|battery| battery.charging) {
-                    "Charging"
-                } else {
-                    "Discharging"
-                },
-            ),
-            Self::Media => (
-                "Media",
-                media
-                    .players()
-                    .active()
-                    .map_or("", |player| player.title.as_str()),
-            ),
-        }
-    }
-
-    pub fn from_icon(icon: shared_raster::IconKind) -> Option<Self> {
-        use shared_raster::IconKind::*;
-        Some(match icon {
-            Wifi(_) | WifiOff => Self::Wifi,
-            Ethernet | EthernetOff => Self::Ethernet,
-            Vpn => Self::Vpn,
-            Bluetooth => Self::Bluetooth,
-            VolumeMute | VolumeLow | VolumeHigh => Self::Volume,
-            Brightness => Self::Brightness,
-            Bell | DoNotDisturb => Self::Notifications,
-            Battery { .. } => Self::Battery,
-            Pause | Play => Self::Media,
-            _ => return None,
-        })
-    }
-}
+mod control;
+pub use control::Control;
 
 /// One child role and its independently released pixel buffer.
 pub struct Popup {
+    anchor: Rect,
+    notch_y: i32,
     id: u32,
     pub detail: Detail,
     pub surface: WlSurface,
@@ -141,6 +42,29 @@ pub struct Popup {
 }
 
 impl Screen {
+    fn popup_anchor(&self, detail: Detail) -> Option<Rect> {
+        let rail = self.rail.as_ref()?;
+
+        if let (Some(origin), Detail::Status(control)) = (self.drawer, detail)
+            && let Some(index) = crate::drawer::CONTROLS
+                .iter()
+                .position(|item| *item == control)
+        {
+            let rect = crate::drawer::Layout::new(self.logical.1 as i32, origin).controls[index];
+            return Some(Rect::new(0, rect.y, 412, rect.h));
+        }
+
+        let widget = match detail {
+            Detail::Workspace(index) => rail.widgets.get(index),
+            Detail::Status(control) => rail.widgets.iter().find(|widget| {
+                matches!(widget.kind,
+                crate::widgets::Kind::Status(i) if Control::from_icon(i.icon) == Some(control))
+            }),
+        }?;
+
+        Some(Rect::new(0, widget.rect.y, 72, widget.rect.h))
+    }
+
     pub fn update_popup(
         &mut self,
         id: u32,
@@ -153,54 +77,41 @@ impl Screen {
             return;
         }
 
-        if self.popup.as_ref().map(|popup| popup.detail) == self.detail {
+        let anchor = self.detail.and_then(|detail| self.popup_anchor(detail));
+
+        if self
+            .popup
+            .as_ref()
+            .map(|popup| (popup.detail, popup.anchor))
+            == self.detail.zip(anchor)
+        {
             return;
         }
 
         self.popup.take();
-        let (Some(detail), Some(shell), Some(layer), Some(rail)) =
-            (self.detail, shell, &self.role, &self.rail)
+        let (Some(detail), Some(shell), Some(layer), Some(anchor)) =
+            (self.detail, shell, &self.role, anchor)
         else {
             return;
         };
 
-        let (index, height) = match detail {
-            Detail::Workspace(index) => (index, 136),
-            Detail::Status(control) => {
-                let index = rail.widgets.iter().position(|widget| {
-                    matches!(widget.kind,
-                    crate::widgets::Kind::Status(i) if Control::from_icon(i.icon) == Some(control))
-                });
-                let Some(index) = index else {
-                    self.detail = None;
-                    return;
-                };
-
-                (index, 104)
-            }
-        };
-
-        let Some(widget) = rail.widgets.get(index) else {
-            return;
-        };
-
-        let position = shell.create_positioner(queue, ());
-        position.set_size(304, height);
-
-        let anchor = if let (Some(origin), Detail::Status(control)) = (self.drawer, detail) {
-            let layout = crate::drawer::Layout::new(self.logical.1 as i32, origin);
-            let index = crate::drawer::CONTROLS
-                .iter()
-                .position(|item| *item == control)
-                .unwrap();
-            Rect::new(0, layout.controls[index].y, 412, layout.controls[index].h)
+        let height = if matches!(detail, Detail::Workspace(_)) {
+            136
         } else {
-            Rect::new(0, widget.rect.y, 72, widget.rect.h)
+            104
         };
+        let position = shell.create_positioner(queue, ());
+        position.set_size(316, height);
         position.set_anchor_rect(anchor.x, anchor.y, anchor.w, anchor.h);
         position.set_anchor(xdg_positioner::Anchor::Right);
         position.set_gravity(xdg_positioner::Gravity::Right);
-        position.set_offset(10, 0);
+
+        let offset_y = if matches!(detail, Detail::Workspace(_)) {
+            (24 + height / 2 - anchor.y - anchor.h / 2).max(0)
+        } else {
+            0
+        };
+        position.set_offset(-2, offset_y);
         position.set_constraint_adjustment(
             xdg_positioner::ConstraintAdjustment::SlideY
                 | xdg_positioner::ConstraintAdjustment::ResizeX,
@@ -212,12 +123,14 @@ impl Screen {
         position.destroy();
         surface.commit();
         self.popup = Some(Popup {
+            anchor,
+            notch_y: height / 2,
             id,
             surface,
             xdg,
             role,
             detail,
-            size: (304, height),
+            size: (316, height),
             configured: false,
             dirty: true,
             description: String::new(),
@@ -232,7 +145,8 @@ impl Screen {
 
 impl Popup {
     pub fn bounds(&self) -> Rect {
-        Rect::new(0, 0, self.size.0, self.size.1)
+        let notch = self.size.0.min(12);
+        Rect::new(notch, 0, self.size.0 - notch, self.size.1)
     }
 
     pub fn page(&mut self, forward: bool) {
@@ -287,6 +201,7 @@ impl Popup {
 
         let rect = Rect::new(0, 0, width, height);
         self.pixels.fill(0);
+        let body = self.bounds();
         let mut painter = Painter::new(
             &mut self.pixels,
             width,
@@ -296,13 +211,15 @@ impl Popup {
             &mut self.shapes,
         );
 
+        painter.notch(body.x, self.notch_y, content.config.theme.popover);
+
         if self.detail == Detail::Status(Control::Media) {
             let offset = *self.pages.last().unwrap();
-            self.next_page = painter.media_title(rect, content, offset);
+            self.next_page = painter.media_title(body, content, offset);
         } else if !data.options.rows.is_empty() {
-            painter.options(rect, data.options, content);
+            painter.options(body, data.options, content);
         } else {
-            painter.detail(rect, self.detail, content, data.desktop);
+            painter.detail(body, self.detail, content, data.desktop);
         }
 
         let slot = self.slot.as_mut().unwrap();
