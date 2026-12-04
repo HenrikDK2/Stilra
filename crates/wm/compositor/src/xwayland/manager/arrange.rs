@@ -175,6 +175,7 @@ impl Manager {
             };
             if std::mem::take(&mut w.class_changed) {
                 surf.app_id = std::str::from_utf8(&w.class).ok().map(str::to_owned);
+                surf.settings = s.window.resolve(&s.apps, surf.app_id.as_deref());
                 surf.pass_combos.clear();
                 if s.xkeys == crate::xwayland::Keys::Rules
                     && let Ok(class) = std::str::from_utf8(&w.class)

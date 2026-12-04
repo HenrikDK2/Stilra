@@ -1,3 +1,6 @@
+mod geometry;
+mod scene;
+pub use scene::Scene;
 mod region;
 pub use region::Region;
 mod blur;
@@ -32,7 +35,7 @@ impl State {
             let window = owner.top.is_some() || owner.xwindow.is_some();
             let fullscreen = window && self.model.fullscreen(owner.id);
             let effects = if window && !fullscreen {
-                self.window.resolve(&self.apps, owner.app_id.as_deref())
+                owner.settings
             } else {
                 Effects::default()
             };
@@ -43,9 +46,11 @@ impl State {
             surface.effects = effects;
             surface.force_opaque = fullscreen;
             enabled |= effects.opacity < 100
-                || effects.blur > 0
-                || effects.frost > 0
+                || surface.alpha && (effects.blur > 0 || effects.frost > 0)
                 || fullscreen && surface.alpha;
+        }
+        if self.effects_enabled && !enabled {
+            self.backdrop = Cache::default();
         }
         self.effects_enabled = enabled;
     }

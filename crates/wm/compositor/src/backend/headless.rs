@@ -14,7 +14,7 @@ pub fn dump(path: &Path, w: i32, h: i32, pixels: &[u8]) -> io::Result<()> {
     std::fs::rename(tmp, path)
 }
 
-pub fn compose(s: &mut crate::state::State, measure: bool) -> bool {
+pub fn compose(s: &mut crate::state::State, measure: bool) {
     let start = measure.then(wm_sys::time::monotonic_ns);
     let changed = s.compose();
     if changed && let Some(start) = start {
@@ -23,5 +23,8 @@ pub fn compose(s: &mut crate::state::State, measure: bool) -> bool {
             wm_sys::time::monotonic_ns() - start,
         ));
     }
-    changed
+    if changed {
+        s.seq += 1;
+        s.trace.push(crate::trace::Event::Number("frame", s.seq));
+    }
 }

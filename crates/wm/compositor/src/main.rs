@@ -272,10 +272,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 n.draw(&mut s)?;
                 n.conn.flush()?;
             } else {
-                if backend::headless::compose(&mut s, measure_compose) {
-                    s.seq += 1;
-                    s.trace.push(trace::Event::Number("frame", s.seq))
-                }
+                backend::headless::compose(&mut s, measure_compose);
                 let pending = s.pending_callbacks();
                 if pending != armed {
                     timer.set(if pending {

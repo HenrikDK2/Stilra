@@ -74,7 +74,9 @@ fn paint<const EFFECTS: bool>(
             )
         }
     }
-    if EFFECTS && prepared {return;}
+    if EFFECTS && prepared {
+        return;
+    }
     let content = s.buffer_rect();
     let r = content.clip(r).clip(s.content());
     if r.w == 0 {
@@ -139,6 +141,14 @@ impl State {
     }
     fn compose_scene<const EFFECTS: bool>(&mut self) -> bool {
         let bounds = self.bounds();
+        let scene = crate::effects::Scene {
+            surfaces: &self.surfaces,
+            model: &self.model,
+            bounds,
+        };
+        if EFFECTS {
+            self.backdrop.geometry(scene, &mut self.dirty);
+        }
         let mut changed = false;
         for r in self.dirty.iter() {
             let r = r.clip(bounds);
@@ -150,10 +160,9 @@ impl State {
             let mut painted: Option<Rect> = None;
             // A cached backdrop supplies all lower pixels in the covered area.
             let first = if EFFECTS {
-                self.surfaces
-                    .iter()
-                    .rev()
-                    .find(|s| {
+                scene
+                    .ordered()
+                    .filter(|s| {
                         (s.effects.blur != 0 || s.effects.frost != 0)
                             && (image_rect(s).clip(r) == r
                                 || s.border
@@ -161,28 +170,16 @@ impl State {
                                         t.clip(r) == r && image_rect(s) == t.inset()
                                     }))
                     })
-                    .map(|s| (s.stack, s.id))
+                    .last()
+                    .map(|s| s.id)
             } else {
                 None
             };
             let mut covered = first.is_some();
             for layer in -2..=2 {
-                let windows = self
-                    .surfaces
-                    .iter()
-                    .filter(|s| s.stack == layer && s.stack_root.is_none());
-                let floats = self
-                    .model
-                    .stack()
-                    .take_while(|_| layer == 0)
-                    .flat_map(|id| {
-                        self.surfaces
-                            .iter()
-                            .filter(move |s| s.stack_root == Some(id))
-                    });
-                for s in windows.chain(floats) {
+                for s in scene.layer(layer) {
                     if EFFECTS && covered {
-                        covered = first != Some((layer, s.id));
+                        covered = first != Some(s.id);
                         if covered {
                             continue;
                         }
@@ -208,7 +205,7 @@ impl State {
                     let prepared = EFFECTS
                         && (s.effects.blur != 0 || s.effects.frost != 0)
                         && self.backdrop.paint(
-                            &self.surfaces,
+                            scene,
                             s,
                             area,
                             &mut self.frame,

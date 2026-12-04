@@ -68,6 +68,7 @@ pub struct Surface {
     pub xpressed: [u64; 4],
     pub opaque: crate::effects::Region,
     pub pending_opaque: Option<crate::effects::Region>,
+    pub settings: wm_core::config::Effects,
     pub effects: wm_core::config::Effects,
     pub force_opaque: bool,
     pub popup: Option<crate::handlers::Popup>,
