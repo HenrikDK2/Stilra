@@ -104,6 +104,7 @@ Tooling:
 | Mod+Arrow | focus in direction |
 | Mod+Shift+Arrow | move window in direction |
 | Mod+F | toggle fullscreen |
+| Mod+N, Mod+S | open panel from clock, status |
 | Mod+T | toggle floating |
 | Mod+Left button drag | float and move window |
 | Mod+Right button drag | float and resize window |

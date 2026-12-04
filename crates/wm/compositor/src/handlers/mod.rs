@@ -42,6 +42,7 @@ pub mod foreign_toplevel;
 mod layer_shell;
 pub(crate) mod linux_dmabuf;
 pub mod output;
+pub mod panel;
 pub mod presentation;
 mod seat;
 mod shell;
@@ -50,12 +51,15 @@ mod subcompositor;
 mod toplevel;
 mod virtual_keyboard;
 pub mod virtual_pointer;
+mod workspace;
 mod xwayland_shell;
 pub fn register(d: &DisplayHandle) -> std::io::Result<()> {
     color_management::register(d);
     linux_dmabuf::register(d)?;
     color_representation::register(d);
     presentation::register(d);
+    panel::register(d);
+    workspace::register(d);
     xwayland_shell::register(d);
     foreign_toplevel::register(d);
     macro_rules! add{($($t:ty=>$v:expr),*)=>{$(d.create_global::<State,$t,_>($v,());)*}}

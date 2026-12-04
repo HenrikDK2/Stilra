@@ -57,7 +57,7 @@ impl State {
                 role.configure(self.serial, r.w as u32, r.h as u32);
                 s.configured = Some((r.w, r.h, false, false));
             } else if s.top.is_some() {
-                s.prefer_size = s.starts_floating(&self.apps);
+                s.prefer_size = s.starts_floating(&self.apps, &self.model);
                 s.queue_initial_toplevel_configure(&self.model, bounds);
             }
         }
@@ -251,48 +251,6 @@ impl State {
         }
         if map_change {
             self.arrange()
-        }
-    }
-}
-
-impl Surface {
-    fn starts_floating(&self, apps: &[wm_core::config::App]) -> bool {
-        self.initial_float.unwrap_or(
-            self.limits.starts_floating(
-                self.parent_id.is_some(),
-                self.app_id
-                    .as_deref()
-                    .is_some_and(|id| wm_core::config::App::floats(apps, id)),
-            ),
-        )
-    }
-    pub fn map_window(
-        &mut self,
-        model: &mut Desktop,
-        apps: &[wm_core::config::App],
-        bounds: Rect,
-        trace: &mut Trace,
-    ) {
-        let center = self
-            .parent_id
-            .and_then(|id| model.rect(id))
-            .unwrap_or(bounds);
-        let geometry = self.starts_floating(apps).then(|| {
-            self.limits.centered(
-                (center.x + center.w / 2, center.y + center.h / 2),
-                (self.image_w, self.image_h),
-            )
-        });
-        let rule = self
-            .app_id
-            .as_deref()
-            .and_then(|id| wm_core::config::App::placement(apps, id));
-        model.insert_with_geometry(self.id, rule, geometry);
-        self.apply_initial_fullscreen(model);
-        if geometry.is_some() {
-            self.prefer_size = false;
-            self.ever_floated = true;
-            trace.push(Event::Float(self.id, true));
         }
     }
 }

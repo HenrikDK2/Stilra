@@ -275,6 +275,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             s.flush_configures();
             s.flush_foreign(&handle);
+            s.flush_panel();
             if let Some(k) = &mut kms {
                 k.draw(&mut s)?
             } else if let Some(n) = &mut nested {

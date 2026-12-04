@@ -151,6 +151,7 @@ impl State {
         self.model.place(d.id, r);
         let new = self.model.rect(d.id);
         if s.rect != new {
+            self.panel.dirty = true;
             self.xwindows_changed |= s.xwindow.is_some();
             let old = s.rect.unwrap();
             let rect = new.unwrap();

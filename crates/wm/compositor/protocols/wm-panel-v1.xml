@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="wm_panel">
+  <interface name="wm_panel_v1" version="1">
+    <description summary="workspace previews and drawer shortcuts">
+      Workspace numbers are 1 through 10, matching ext_workspace_handle_v1 names.
+      Binding sends all workspaces. Later batches replace only changed workspaces.
+      Each workspace event clears its previous windows; following window events
+      supply the replacement sketch. Apply the whole batch on done.
+    </description>
+    <enum name="mode">
+      <entry name="tiling" value="0"/>
+      <entry name="floating" value="1"/>
+    </enum>
+    <enum name="origin">
+      <entry name="clock" value="0"/>
+      <entry name="status" value="1"/>
+    </enum>
+    <request name="destroy" type="destructor"/>
+    <request name="set_mode">
+      <description summary="set layout mode">
+        Changes existing windows on the selected workspace and the default for new
+        windows there. Setting the current mode has no effect. Invalid workspace
+        numbers and unknown modes are ignored.
+      </description>
+      <arg name="workspace" type="uint"/>
+      <arg name="mode" type="uint" enum="mode"/>
+    </request>
+    <event name="workspace">
+      <arg name="workspace" type="uint"/>
+      <arg name="mode" type="uint" enum="mode"/>
+    </event>
+    <event name="window">
+      <description summary="window in most recently announced workspace">
+        Coordinates and extents are clipped to the output, in units of 1/65535
+        of its width and height. The origin is the top left.
+      </description>
+      <arg name="x" type="uint"/>
+      <arg name="y" type="uint"/>
+      <arg name="width" type="uint"/>
+      <arg name="height" type="uint"/>
+      <arg name="app_id" type="string"/>
+      <arg name="focused" type="uint" summary="1 for keyboard focus, otherwise 0"/>
+    </event>
+    <event name="done"/>
+    <event name="show"><arg name="origin" type="uint" enum="origin"/></event>
+  </interface>
+</protocol>
