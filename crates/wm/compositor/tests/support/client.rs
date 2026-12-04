@@ -3,6 +3,7 @@ use std::{
     io::{Read, Write},
     os::fd::AsFd,
 };
+use wayland_client::protocol::wl_pointer;
 use wayland_client::{
     Connection, Dispatch, QueueHandle, delegate_noop,
     globals::{GlobalListContents, registry_queue_init},
@@ -17,6 +18,9 @@ use wayland_protocols::xdg::shell::client::{
 };
 use wayland_protocols_wlr::layer_shell::v1::client::{
     zwlr_layer_shell_v1 as shell, zwlr_layer_surface_v1 as layer,
+};
+use wayland_protocols_wlr::virtual_pointer::v1::client::{
+    zwlr_virtual_pointer_manager_v1, zwlr_virtual_pointer_v1,
 };
 struct Client {
     surface: wl_surface::WlSurface,
@@ -80,6 +84,23 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Client {
     }
 }
 macro_rules! events{($m:ident::$t:ident,|$s:ident,$o:ident,$e:ident|$body:block)=>{impl Dispatch<$m::$t,()> for Client{fn event($s:&mut Self,$o:&$m::$t,$e:$m::Event,_:&(),_:&Connection,_:&QueueHandle<Self>)$body}};}
+delegate_noop!(Client: ignore zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1);
+delegate_noop!(Client: ignore zwlr_virtual_pointer_v1::ZwlrVirtualPointerV1);
+events!(wl_pointer::WlPointer, |_s, _o, e| {
+    match e {
+        wl_pointer::Event::Motion {
+            surface_x,
+            surface_y,
+            ..
+        } => eprintln!("motion {surface_x} {surface_y}"),
+        wl_pointer::Event::Button {
+            button,
+            state: wayland_client::WEnum::Value(wl_pointer::ButtonState::Pressed),
+            ..
+        } => eprintln!("button {button}"),
+        _ => {}
+    }
+});
 events!(wl_data_source::WlDataSource, |_s, _o, e| {
     if let wl_data_source::Event::Send { fd, .. } = e {
         std::fs::File::from(fd).write_all(b"selected text").unwrap();
@@ -174,6 +195,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let shm = g.bind::<wl_shm::WlShm, _, _>(q, 1..=1, ())?;
     let seat = g.bind::<wl_seat::WlSeat, _, _>(q, 1..=5, ())?;
     seat.get_keyboard(q, ());
+    seat.get_pointer(q, ());
     let dm = g.bind::<wl_data_device_manager::WlDataDeviceManager, _, _>(q, 1..=3, ())?;
     let data_device = dm.get_data_device(&seat, q, ());
     let source = dm.create_data_source(q, ());
@@ -204,7 +226,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         role = Some((base, xdg, top));
     }
     surface.frame(q, ());
-    surface.commit();
+    if std::env::args().nth(2).as_deref() != Some("pointer") {
+        surface.commit();
+    }
     let mut s = Client {
         surface,
         buffer,
@@ -215,6 +239,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         popup: None,
         done: false,
     };
+    if std::env::args().nth(2).as_deref() == Some("pointer") {
+        let manager = g
+            .bind::<zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1, _, _>(
+                q,
+                1..=1,
+                (),
+            )?;
+        let p = manager.create_virtual_pointer(None, q, ());
+        p.motion_absolute(1, 16, 16, 320, 240);
+        p.motion_absolute(2, 20, 20, 320, 240);
+        p.button(3, 272, wl_pointer::ButtonState::Pressed);
+        p.button(4, 272, wl_pointer::ButtonState::Released);
+        p.frame();
+        queue.roundtrip(&mut s)?;
+        return Ok(());
+    }
     while !s.done {
         queue.blocking_dispatch(&mut s)?;
     }

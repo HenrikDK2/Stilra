@@ -18,6 +18,7 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 #[derive(Default)]
 pub struct HostEvents {
+    pub position: (f64, f64),
     configured: bool,
     paced: bool,
     busy: [bool; 2],
@@ -237,29 +238,15 @@ events!(wl_pointer::WlPointer, (), |s, _o, e, _d, _q| {
             button,
             state: WEnum::Value(value),
             ..
-        } => {
+        } => s.pointer_button(
+            time,
+            button,
             if value == wl_pointer::ButtonState::Pressed {
-                s.grab_serial = Some(s.serial);
-                if s.focused != s.host.over && s.dismiss_popup() {
-                    return;
-                }
-            }
-            for p in s.pointer_targets() {
-                p.button(
-                    s.serial,
-                    time,
-                    button,
-                    if value == wl_pointer::ButtonState::Pressed {
-                        server_pointer::ButtonState::Pressed
-                    } else {
-                        server_pointer::ButtonState::Released
-                    },
-                );
-                if p.version() >= 5 {
-                    p.frame()
-                }
-            }
-        }
+                server_pointer::ButtonState::Pressed
+            } else {
+                server_pointer::ButtonState::Released
+            },
+        ),
         Axis {
             time,
             axis: WEnum::Value(axis),
@@ -284,7 +271,21 @@ events!(wl_pointer::WlPointer, (), |s, _o, e, _d, _q| {
     }
 });
 impl State {
-    fn pointer_targets(&self) -> impl Iterator<Item = &server_pointer::WlPointer> {
+    pub fn pointer_button(&mut self, time: u32, button: u32, value: server_pointer::ButtonState) {
+        if value == server_pointer::ButtonState::Pressed {
+            self.grab_serial = Some(self.serial);
+            if self.focused != self.host.over && self.dismiss_popup() {
+                return;
+            }
+        }
+        for p in self.pointer_targets() {
+            p.button(self.serial, time, button, value);
+            if p.version() >= 5 {
+                p.frame()
+            }
+        }
+    }
+    pub fn pointer_targets(&self) -> impl Iterator<Item = &server_pointer::WlPointer> {
         self.pointers.iter().filter(|p| {
             self.host
                 .over
@@ -305,7 +306,8 @@ impl State {
         }
         self.host.over = None;
     }
-    fn motion(&mut self, time: u32, x: f64, y: f64) {
+    pub fn motion(&mut self, time: u32, x: f64, y: f64) {
+        self.host.position = (x, y);
         let point = Rect::new(x.floor() as i32, y.floor() as i32, 1, 1);
         let target = self
             .surfaces

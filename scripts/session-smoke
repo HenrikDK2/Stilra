@@ -321,6 +321,10 @@ def nested():
         window=host.process(["env","WAYLAND_DISPLAY=inner",HELPER,"95"],stderr=sp.PIPE)
         line(window.stderr,b"frame done")
         host.pixels((16,16,95))
+        injector=host.process([HELPER,"0","pointer"],stderr=sp.PIPE)
+        assert injector.wait()==0
+        line(window.stderr,b"motion 16 16")
+        line(window.stderr,b"button 272")
         host.send("a")
         line(window.stderr,b"key 30")
         host.send("Alt+Shift+E")

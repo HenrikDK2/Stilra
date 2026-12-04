@@ -108,6 +108,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut d = Display::new()?;
     let mut handle = d.handle();
     handlers::register(&handle);
+    if backend == "headless" {
+        handlers::virtual_pointer::register(&handle);
+    }
     let programs = spawn::Programs::new(terminal, launcher, name.to_owned())?;
     let mut s = State::new(
         size.0,
