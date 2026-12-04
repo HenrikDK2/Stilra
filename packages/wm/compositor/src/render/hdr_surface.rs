@@ -7,8 +7,8 @@ use crate::{
     trace::Event,
 };
 
-use std::cell::{Cell, RefCell};
 use shared_color::ColorDescription;
+use std::cell::{Cell, RefCell};
 use wm_core::layout::Rect;
 
 pub(crate) struct Image {
