@@ -300,12 +300,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 x.update(&mut s, &poll, token)?;
             }
 
-            s.flush_configures();
-            s.flush_foreign(&handle);
-            s.flush_panel();
-            s.flush_share();
-
-            s.prepare_capture();
+            s.before_draw(&handle);
 
             if let Some(k) = &mut kms {
                 k.draw(&mut s)?

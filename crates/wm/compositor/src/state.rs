@@ -5,6 +5,7 @@ mod arrange;
 mod commit;
 pub(crate) mod layers;
 mod lifecycle;
+mod pass;
 mod shm;
 mod window;
 

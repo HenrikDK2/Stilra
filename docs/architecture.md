@@ -97,7 +97,7 @@ One concern per file, named after what it handles. `handlers/tearing_control.rs`
 args.rs        option parsing
 main.rs        startup and event dispatch
 config.rs      startup validation and applying saved configuration
-state.rs       shared state; state/ owns lifecycle, arrangement, window placement and surface commits; state/layers.rs positions layer surfaces and reserves usable space
+state.rs       shared state; state/ owns lifecycle, arrangement, the pre-draw pass (pass.rs), window placement and surface commits; state/layers.rs positions layer surfaces and reserves usable space
 backend/       backend entry points; nested/ shares client shm with the host; kms/ owns buffers, pitch-aware PQ scanout targets, dispatch, drawing and output planning (including device-free HDR snapshots)
 handlers/      protocol entry points; color_management/ owns parametric descriptions and surface color state; color_representation.rs owns surface buffer metadata; presentation.rs owns commit feedback; linux_dmabuf* owns feedback, params, acquire fences, Vulkan copies and software imports
 handlers/panel.rs, handlers/workspace.rs  workspace previews, controls and notifications
