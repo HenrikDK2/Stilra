@@ -166,7 +166,8 @@ impl SharedMapping {
 
     /// Atomically stores `value` at `offset` (release).
     pub fn store_u32(&self, offset: usize, value: u32) -> io::Result<()> {
-        self.atomic_u32(offset, true)?.store(value, Ordering::Release);
+        self.atomic_u32(offset, true)?
+            .store(value, Ordering::Release);
         Ok(())
     }
 
@@ -182,7 +183,8 @@ impl SharedMapping {
 
     /// Atomically stores `value` at `offset` (release).
     pub fn store_u64(&self, offset: usize, value: u64) -> io::Result<()> {
-        self.atomic_u64(offset, true)?.store(value, Ordering::Release);
+        self.atomic_u64(offset, true)?
+            .store(value, Ordering::Release);
         Ok(())
     }
 
@@ -205,7 +207,9 @@ impl SharedMapping {
     /// Subtracts `value` (wrapping) from the `u32` at `offset` and returns
     /// the old value.
     pub fn fetch_sub_u32(&self, offset: usize, value: u32) -> io::Result<u32> {
-        Ok(self.atomic_u32(offset, true)?.fetch_sub(value, Ordering::AcqRel))
+        Ok(self
+            .atomic_u32(offset, true)?
+            .fetch_sub(value, Ordering::AcqRel))
     }
 
     fn atomic_u32(&self, offset: usize, write: bool) -> io::Result<&AtomicU32> {
