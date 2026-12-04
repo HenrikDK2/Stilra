@@ -47,7 +47,8 @@ pub enum IconKind {
 
 #[derive(Default)]
 pub struct Icon {
-    mask: Mask,
+    masks: [Mask; 3],
+    cached: Option<(IconKind, u32)>,
     outline: Path,
     solid: Path,
     dim: Path,
@@ -69,35 +70,49 @@ impl Icon {
         {
             return;
         }
-        self.mask.resize(size as usize, size as usize);
-        self.outline.clear();
-        self.solid.clear();
-        self.dim.clear();
-        geometry::build(kind, &mut self.outline, &mut self.solid, &mut self.dim);
+        if self.cached != Some((kind, size)) {
+            self.outline.clear();
+            self.solid.clear();
+            self.dim.clear();
+            geometry::build(kind, &mut self.outline, &mut self.solid, &mut self.dim);
+            let scale = size as f32 / 24.;
+            for (index, path) in [&mut self.dim, &mut self.outline, &mut self.solid]
+                .into_iter()
+                .enumerate()
+            {
+                if path.commands.is_empty() {
+                    continue;
+                }
+                let mask = &mut self.masks[index];
+                mask.resize(size as usize, size as usize);
+                scale_path(path, scale);
+                if index == 2 {
+                    mask.fill(path, FillRule::NonZero);
+                } else {
+                    mask.stroke(path, 1.75 * scale, Cap::Round);
+                }
+            }
+            self.cached = Some((kind, size));
+        }
         let x = rect.x.saturating_add_unsigned((rect.width - size) / 2);
         let y = rect.y.saturating_add_unsigned((rect.height - size) / 2);
-        let scale = size as f32 / 24.;
         let muted = Color(u32::from_be_bytes(
             color
                 .0
                 .to_be_bytes()
                 .map(|value| (u32::from(value) * 3 / 10) as u8),
         ));
-        for (path, filled, ink) in [
-            (&mut self.dim, false, muted),
-            (&mut self.outline, false, color),
-            (&mut self.solid, true, color),
-        ] {
-            if path.commands.is_empty() {
-                continue;
+        for (index, (path, ink)) in [
+            (&self.dim, muted),
+            (&self.outline, color),
+            (&self.solid, color),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            if !path.commands.is_empty() {
+                canvas.composite(&self.masks[index], x, y, ink);
             }
-            scale_path(path, scale);
-            if filled {
-                self.mask.fill(path, FillRule::NonZero);
-            } else {
-                self.mask.stroke(path, 1.75 * scale, Cap::Round);
-            }
-            canvas.composite(&self.mask, x, y, ink);
         }
     }
 }
