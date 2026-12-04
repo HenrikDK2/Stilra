@@ -25,6 +25,7 @@ legacy scripts/config_flow.py
 scripts/dmabuf_flow.py
 scripts/effects_flow.py
 scripts/effects_reference.py
+scripts/files_flow.py
 scripts/flow_runner.py
 scripts/flow_session.py
 scripts/gaps_flow.py

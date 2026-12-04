@@ -7,6 +7,7 @@ sys.dont_write_bytecode = True
 import wallpaper_flow
 import effects_flow
 import effects_reference
+import files_flow
 import gaps_flow
 import kms_hdr_flow
 import panel_flow
@@ -149,6 +150,7 @@ if __name__ == "__main__":
             "nested": lambda: pointer_flows.nested(session, line, BIN, HELPER, BG),
             "layer-zones": panel_flow.zones,
             "panel-config": panel_config,
+            "files-config": files_flow.files_config,
             "wallpaper": lambda: wallpaper_flow.wallpaper(session, BIN / "wallpaper", line),
             "wallpaper-config": lambda: wallpaper_flow.configured(session, BIN / "wm", line),
             "wallpaper-formats": lambda: wallpaper_flow.formats(session, BIN / "wallpaper", line),

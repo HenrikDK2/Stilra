@@ -20,6 +20,8 @@ pub(super) enum BlockKind {
     Wallpaper,
     Window,
     Output,
+    /// Read by the `files` process; the compositor skips the body, nested blocks included.
+    Files,
     /// Unrecognized header word; its entries are read and ignored.
     Unknown,
 }
@@ -36,6 +38,7 @@ impl BlockKind {
             "wallpaper" => Self::Wallpaper,
             "window" => Self::Window,
             "output" => Self::Output,
+            "files" => Self::Files,
             _ => Self::Unknown,
         }
     }
@@ -51,6 +54,7 @@ impl BlockKind {
             Self::Wallpaper => "wallpaper",
             Self::Window => "window",
             Self::Output => "output",
+            Self::Files => "files",
             Self::Unknown => "unknown",
         }
     }

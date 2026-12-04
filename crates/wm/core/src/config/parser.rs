@@ -46,6 +46,8 @@ struct Parser<'a> {
     /// Layout block suspended while its nested `gaps` block is open.
     parent: Option<Block<'a>>,
     seen_blocks: BTreeSet<BlockIdentity<'a>>,
+    /// Open braces inside a `files` block, counting its own; nonzero while its body is skipped.
+    skipped_depth: usize,
 }
 
 pub(super) fn parse(source: &str, modifier: u32) -> Result<Config, Vec<Diagnostic>> {
@@ -70,6 +72,7 @@ impl<'a> Parser<'a> {
             block: None,
             parent: None,
             seen_blocks: BTreeSet::new(),
+            skipped_depth: 0,
         }
     }
 
@@ -86,6 +89,11 @@ impl<'a> Parser<'a> {
 
         let word = Word { line, text };
 
+        if self.skipped_depth > 0 {
+            self.skip_line(word);
+            return;
+        }
+
         if text == "}" {
             self.close_block(word);
             return;
@@ -97,6 +105,22 @@ impl<'a> Parser<'a> {
             self.open_block(word, first, header);
         } else {
             self.setting(word, first);
+        }
+    }
+
+    /// Reads a line of a skipped `files` body: tracks nested braces and closes
+    /// the block at its own final `}`. Settings are not checked.
+    fn skip_line(&mut self, word: Word<'a>) {
+        let opens_nested_block = block_header(word.text).is_some() && !word.text.ends_with('}');
+
+        if word.text == "}" {
+            self.skipped_depth -= 1;
+
+            if self.skipped_depth == 0 {
+                self.close_block(word);
+            }
+        } else if opens_nested_block {
+            self.skipped_depth += 1;
         }
     }
 
@@ -147,6 +171,7 @@ impl<'a> Parser<'a> {
         } else if closed_on_same_line {
             block.finish(&mut self.config, &mut self.errors);
         } else {
+            self.skipped_depth = usize::from(kind == BlockKind::Files);
             self.block = Some(block);
         }
     }
