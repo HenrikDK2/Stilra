@@ -27,17 +27,31 @@ impl Mask {
                 continue;
             }
             let n = (2 * r + 1) as u64;
-            for (row, dst) in self
-                .pixels
-                .chunks_exact(self.width)
-                .zip(self.temp.chunks_exact_mut(self.width))
-            {
+            // For short boxes, rounding the reciprocal up cannot change the
+            // quotient: the product error stays below one remainder unit.
+            let reciprocal = (1u64 << 32).div_ceil(n);
+            let average = |sum: u64| {
+                let biased = sum + n / 2;
+                if n <= 511 {
+                    ((biased * reciprocal) >> 32) as u8
+                } else {
+                    (biased / n) as u8
+                }
+            };
+            for y in 0..self.height {
+                let start = y * self.width;
+                let row = &self.pixels[start..start + self.width];
+                if y > 0 && row == &self.pixels[start - self.width..start] {
+                    self.temp.copy_within(start - self.width..start, start);
+                    continue;
+                }
+                let dst = &mut self.temp[start..start + self.width];
                 let mut sum: u64 = row.iter().take(r).map(|&v| v as u64).sum();
                 for (x, p) in dst.iter_mut().enumerate() {
                     if let Some(&v) = row.get(x + r) {
                         sum += v as u64;
                     }
-                    *p = ((sum + n / 2) / n) as u8;
+                    *p = average(sum);
                     if x >= r {
                         sum -= row[x - r] as u64;
                     }
@@ -50,6 +64,23 @@ impl Mask {
                 }
             }
             for y in 0..self.height {
+                let start = y * self.width;
+                if y > r && y + r < self.height {
+                    let entering = (y + r) * self.width;
+                    let leaving = (y - r - 1) * self.width;
+                    if self.temp[entering..entering + self.width]
+                        == self.temp[leaving..leaving + self.width]
+                    {
+                        self.pixels.copy_within(start - self.width..start, start);
+                        continue;
+                    }
+                }
+                if y > r {
+                    let leaving = (y - r - 1) * self.width;
+                    for (s, &v) in self.sums.iter_mut().zip(&self.temp[leaving..]) {
+                        *s -= v as u64;
+                    }
+                }
                 if y + r < self.height {
                     let start = (y + r) * self.width;
                     for (s, &v) in self.sums.iter_mut().zip(&self.temp[start..]) {
@@ -58,13 +89,7 @@ impl Mask {
                 }
                 let start = y * self.width;
                 for (p, &s) in self.pixels[start..].iter_mut().zip(&self.sums) {
-                    *p = ((s + n / 2) / n) as u8;
-                }
-                if y >= r {
-                    let start = (y - r) * self.width;
-                    for (s, &v) in self.sums.iter_mut().zip(&self.temp[start..]) {
-                        *s -= v as u64;
-                    }
+                    *p = average(s);
                 }
             }
         }
