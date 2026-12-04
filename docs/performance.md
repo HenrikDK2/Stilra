@@ -26,6 +26,7 @@ Read before designing or optimizing anything on a hot path: input, protocol disp
 
 ## Move less data
 
+- Reuse matching input storage as the output. Hold it through replacement and rebuild derived pixels only when the output needs them (d707a86, fullscreen video 482 → 26 µs at 1080p and 2366 → 34 µs at 5120×1440, [measurements](benchmarks/2026-12-04-direct-present.json)).
 - Write into the final destination; no staging buffer plus full copy (5396d0d client CPU 19.8 -> 5.7 ms/frame; 55960aa, caf8eaf).
 - Stream large inputs in rows or chunks; no whole-input intermediates (f523004, bd76d0c).
 - Align bulk-copy destinations like the source (4d0bdd4 29 MiB copy 10.11 vs 1.70 ms).
