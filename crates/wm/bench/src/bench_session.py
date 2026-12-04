@@ -59,7 +59,7 @@ def receive(proc, expected=None, timeout=TIMEOUT):
 
 
 class Session:
-    def __init__(self, path, stack, trace, messages):
+    def __init__(self, path, stack, trace, messages, hdr):
         self.path, self.stack = path, stack
         self.bench = Path(os.environ["WM_BENCH_EXE"])
         self.env = os.environ.copy()
@@ -88,7 +88,7 @@ class Session:
         terminal.chmod(0o700)
         self.log = stack.enter_context((path / "log").open("w+"))
         args = [
-            self.bench.with_name("wm"),
+            self.env.get("WM_BENCH_WM", self.bench.with_name("wm")),
             "--backend",
             "headless",
             "--socket",
@@ -98,6 +98,8 @@ class Session:
             "--terminal",
             terminal,
         ]
+        if hdr:
+            args += ["--hdr", "on"]
         if config := self.env.get("WM_BENCH_CONFIG"):
             args += ["--config", config]
         if trace:
@@ -148,18 +150,24 @@ class Session:
 
 
 @contextmanager
-def session(trace=False, messages=False):
+def session(trace=False, messages=False, hdr=False):
     with (
         tempfile.TemporaryDirectory(prefix="wm-bench-") as directory,
         ExitStack() as stack,
     ):
         try:
-            yield Session(Path(directory), stack, trace, messages)
+            yield Session(Path(directory), stack, trace, messages, hdr)
         except Exception as exc:
             log = Path(directory) / "log"
             if log.exists():
                 exc.add_note(log.read_text(errors="replace")[-2000:])
             raise
+
+
+def cpu_time(pid):
+    """Total scheduler runtime of the compositor threads, in nanoseconds."""
+    return sum(int(stat.read_text().split()[0])
+               for stat in Path(f"/proc/{pid}/task").glob("*/schedstat"))
 
 
 def fields(path):

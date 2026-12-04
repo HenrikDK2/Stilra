@@ -20,6 +20,10 @@ Default output: 1920x1080. Override with `WM_BENCH_SIZE=5120x1440 just bench` or
 - Held pointer grabs move an output-sized stock window, drag a half-sized floating client over a tiled client, or resize that floating client with its right edge inside the output.
 - Latency comes from wm's trace `frame` events.
 
+- A/B: `nix develop -c scripts/bench-ab REV_A REV_B client-commit -n 5 --size 5120x1440`. Accepts release directories or `wm` paths too. Both sides share `--helper`, the `wm-bench` beside A, or a fresh helper build.
+- Scenarios: `client-commit`, `client-commit-hdr-sdr`, `client-commit-hdr-pq`, `focus`, `launch`, `drag`, `drag-over-tile` and `resize-visible-edge`. Use `--help` for options.
+- Pairs alternate A/B and B/A. The report shows medians of run p50, run p99 and run CPU/frame, plus the range of run p99 values.
+
 ## Method
 
 - Join: half-open send-to-cutoff intervals; setup, warm-up, cleanup excluded.
@@ -43,8 +47,8 @@ Full and quick runs also measure the [usage profile](usage-profile.md) in three 
 - Fixed effects rows measure compositor compose time over wallpaper at 75% opacity, blur radius 24 and 20% frost. Redraw uses a still wallpaper. Fade counts frames that rebuild blur. Each run takes the first five qualifying frames after window map for cold max and uses the rest for percentiles. Both full and quick use 512 client callbacks per run. The separate `just bench effects` command keeps its 80% opacity, blur radius 20 and 0% frost defaults.
 - Full desktop runs use 100 samples per run. Quick uses eight. Continuous metrics use five windows per run. Small samples give coarse tails.
 - Input uses private virtual devices. Key press ends at the client's pressed event. Free pointer motion ends when the driver reads the pointer helper's sync acknowledgement and includes its pipe and scheduling overhead. Grab motions, focus, layout and workspace shortcuts end at frame submission.
-- Client commit/frame spans full-damage shm commit to submission. Window map starts at the compositor map event. Unmap starts at the driver's termination signal and includes client teardown.
+- Client commit/frame spans full-damage shm commit to submission. HDR-on alternatives use SDR shm or the PQ flow client with effects off, at the same commit frequency. Window map starts at the compositor map event. Unmap starts at the driver's termination signal and includes client teardown.
 - Config reload spans atomic rename to successful apply. Autostart spans valid config application to spawning a newly due shell command. Startup spans process creation to readiness plus a socket connect.
 - Wallpaper runs an actual two-image fade. Client protocol timestamps span frame callback delivery to the next commit, including protocol logging overhead. This excludes compositor time.
-- Idle wakeups use voluntary context switches per second with one static client. PSS uses endpoint snapshots from those windows. Active CPU uses compositor scheduler time divided by wall time over 120 callbacks with one full-output client.
+- Idle wakeups use voluntary context switches per second with one static client. PSS uses endpoint snapshots from those windows. Active CPU sums scheduler time across compositor threads and divides by wall time over 120 callbacks with one full-output SDR client. The HDR-on alternative runs with effects off.
 - The full run refreshes [cost-ranking.md](cost-ranking.md). Quick runs write a separate dated ranking. Set `WM_BENCH_LABEL` to record machine conditions. Regenerate from a saved report with `python3 crates/wm/bench/src/cost_ranking.py REPORT.json --label "loaded machine, indicative"`.

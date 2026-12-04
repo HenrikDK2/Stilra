@@ -1,11 +1,10 @@
 """Desktop resource windows and existing focus and startup measurements."""
 import subprocess as sp
 import time
-from pathlib import Path
 
 import bench_session as bench
 from bench_session import CLOCK, WARMUP, receive, session
-from desktop import events, frames, scenario
+from desktop import events, frames, hdr_scenario, scenario
 
 
 @scenario
@@ -48,20 +47,24 @@ def idle(n):
 
 
 @scenario
-def active_cpu(n):
+def active_cpu(n, hdr=False):
     samples = []
-    with session() as s:
-        sched = Path(f"/proc/{s.wm.pid}/schedstat")
+    with session(hdr=hdr) as s:
         for _ in range(min(n, 5)):
             client = s.process([s.bench, "surface", "gated", "120"], stdin=sp.PIPE, stdout=sp.PIPE)
             receive(client, "enter")
-            before = int(sched.read_text().split()[0])
+            before = bench.cpu_time(s.wm.pid)
             start = CLOCK()
             client.stdin.write(b"start\n")
             receive(client, "120 frames", timeout=60)
             elapsed = CLOCK() - start
-            used = int(sched.read_text().split()[0]) - before
+            used = bench.cpu_time(s.wm.pid) - before
             samples.append(used * 1e9 / elapsed)
             bench.stop(client)
         s.finish()
     return {"CPU under 120 Hz client": samples}
+
+
+@hdr_scenario
+def active_cpu_hdr(n):
+    return active_cpu(n, hdr=True)

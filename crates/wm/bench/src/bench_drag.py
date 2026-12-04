@@ -1,7 +1,7 @@
 """Measure compositor motion-to-frame latency through a held pointer grab."""
 from pathlib import Path
 import subprocess as sp
-from bench_session import CLOCK, WARMUP, receive, session, stats
+from bench_session import CLOCK, WARMUP, cpu_time, receive, session, stats
 
 
 GRAB_SCENARIOS = ("drag", "drag-over-tile", "resize-visible-edge")
@@ -18,7 +18,7 @@ def grab_target(s, size, scenario):
     return width // 2, height // 2
 
 
-def drag_latency(iterations, load, size, scenario="drag"):
+def drag_latency(iterations, load, size, scenario="drag", all_threads=False):
     from bisect import bisect_left
 
     with session(trace=iterations + WARMUP) as s:
@@ -35,14 +35,18 @@ def drag_latency(iterations, load, size, scenario="drag"):
         button = "right" if scenario == "resize-visible-edge" else "left"
         command(f"drag {button} {x} {y}")
         cpu_file = Path(f"/proc/{s.wm.pid}/schedstat")
+
+        def runtime():
+            return cpu_time(s.wm.pid) if all_threads else int(cpu_file.read_text().split()[0])
+
         intervals = []
         for i in range(iterations + WARMUP):
             if i == WARMUP:
-                before = int(cpu_file.read_text().split()[0])
+                before = runtime()
             sent = command(f"move {x + 1 + i % 2} {y}")
             if i >= WARMUP:
                 intervals.append((sent, CLOCK()))
-        cpu = int(cpu_file.read_text().split()[0]) - before
+        cpu = runtime() - before
         command(f"button {button} up")
         s.finish()
 
