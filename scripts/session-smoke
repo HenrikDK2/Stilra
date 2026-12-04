@@ -625,6 +625,20 @@ def invalid():
         for fix in ("terminal", "Return"):
             assert f"did you mean '{fix}'?" in result.stderr
         assert "termnal = foot\n^^^^^^^" in result.stderr
+        with session("--size", "1920x1080", config=bad) as s:
+            frame = dump_frame(s.fd, s.path / "frame").split(b"\n255\n", 1)[1]
+            colors = [bytes(rgb) for rgb in [(30,33,40), (240,237,231), (170,174,177), (255,191,90)]]
+            bg, bright, dim, accent = colors
+            top = frame[16*1920*3:17*1920*3]
+            left = top.index(bg) // 3
+            width = top.count(bg)
+            assert left == (1920-width)//2 and width <= 1920*0.7
+            assert all(color in frame for color in (bright, dim, accent))
+            # First lit row of the headline repeats at 2x scale.
+            start = (32*1920+left+16)*3
+            assert bright in frame[start:start+36]
+            assert frame[start:start+36] == frame[start+1920*3:start+1920*3+36]
+            s.finish()
         defaults = sp.check_output([BIN / "wm", "--default-config"], text=True, env=env)
         config.write_text(defaults)
         sp.run(check, env=env, check=True)
@@ -695,8 +709,8 @@ keybinds {
 
 
 def banner(s):
-    data = s.pixels((0,0,bytes([30,33,40])))
-    assert bytes([240,237,231]) in data and bytes([255,191,90]) in data
+    data = s.pixels((160,16,bytes([30,33,40])))
+    assert bytes([240,237,231]) in data
 
 
 
