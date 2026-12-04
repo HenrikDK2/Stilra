@@ -90,6 +90,8 @@ def report(quick, out):
                 *(["--quick"] if quick else [])], stdout=stream, check=True)
         stream.seek(0)
         desktop = [json.loads(line) for line in stream] + stock_drag
+    effects = command(Path(__file__).with_name("bench-effects"), snapshot, "--ranking")
+    desktop.extend(json.loads(line) for line in effects.splitlines())
     today = datetime.date.today()
     host = hashlib.sha256(socket.gethostname().encode()).hexdigest()[:8]
 
@@ -191,6 +193,16 @@ def report(quick, out):
         name: hashlib.sha256((snapshot / name).read_bytes()).hexdigest()
         for name in ("wm", "wm-bench", "wallpaper")
     }
+    effect_rows = [row for row in desktop if "cold_max" in row]
+    sections += [
+        "## Fixed effects (75% opacity, blur 24, 20% frost)",
+        "Compositor frame costs in ms. Cold max is the largest of the first five qualifying frames.",
+        grid(["Operation", "Output", "Run", "Frames", "p50", "p95", "p99", "Cold max"], [
+            [r["operation"], r["size"], r["run"], r["n"],
+             *[f"{r[key] / 1e6:.3f}" for key in ("p50", "p95", "p99", "cold_max")]]
+            for r in effect_rows
+        ]),
+    ]
     machine = dest.with_suffix(".json")
     tmp = dest.with_suffix(".tmp")
     tmp.write_text(

@@ -5,6 +5,8 @@ Estimates for one mixed desktop hour, averaged over an eight-hour day. Frequency
 | Operation | Frequency/h | Basis | Owner module |
 | --- | ---: | --- | --- |
 | Client commit/frame | 108000 | 15 min of full-output updates at 120 Hz | compositor/render |
+| Effects redraw | 108000 | Same client update frequency, with translucent blurred windows over wallpaper | compositor/render |
+| Effects wallpaper fade | 480 | Same wallpaper transition frequency, with blur rebuilds | wallpaper + compositor/render |
 | Pointer motion | 90000 | 12 min moving at 125 reports/s | compositor/pointer |
 | Key press | 6000 | 20 min typing at five keys/s | compositor/input |
 | Focus change | 180 | Three switches/min | compositor/input |
