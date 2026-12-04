@@ -152,30 +152,43 @@ pub fn decode(mut data: &[u8]) -> Result<Image, Error> {
         .clone()
         .map(|(_, _, _, _, _, n, row)| n * (row + 1))
         .sum();
-    let raw = inflate::decode(&compressed, size)?;
-    drop(compressed);
-    let mut raw = raw.as_slice();
     let mut pixels = vec![0; h.w * h.h];
     let stride = (h.channels * h.depth).div_ceil(8);
-    for (x, y, dx, dy, w, n, row) in rows {
-        let mut prev = vec![0; row];
-        let mut line = vec![0; row];
-        for j in 0..n {
-            let filter = raw[0];
-            line.copy_from_slice(&raw[1..=row]);
-            raw = &raw[row + 1..];
-            rows::unfilter(&mut line, &prev, stride, filter)?;
-            let base = (y + j * dy) * h.w + x;
-            h.write_row(
-                &mut pixels[base..base + (w - 1) * dx + 1],
-                &line,
-                dx,
-                plte,
-                trns,
-            )?;
-            std::mem::swap(&mut prev, &mut line);
+    let mut passes = rows;
+    let mut pass = passes.next();
+    let mut row_number = 0;
+    let mut pending = Vec::new();
+    let mut previous = Vec::new();
+    inflate::decode(&compressed, size, |mut data| {
+        while !data.is_empty() {
+            let (x, y, dx, dy, w, n, row) = pass.ok_or("excess PNG rows")?;
+            let count = (row + 1 - pending.len()).min(data.len());
+            pending.extend_from_slice(&data[..count]);
+            data = &data[count..];
+            if pending.len() == row + 1 {
+                previous.resize(row + 1, 0);
+                let filter = pending[0];
+                rows::unfilter(&mut pending[1..], &previous[1..], stride, filter)?;
+                let base = (y + row_number * dy) * h.w + x;
+                h.write_row(
+                    &mut pixels[base..base + (w - 1) * dx + 1],
+                    &pending[1..],
+                    dx,
+                    plte,
+                    trns,
+                )?;
+                std::mem::swap(&mut previous, &mut pending);
+                pending.clear();
+                row_number += 1;
+                if row_number == n {
+                    pass = passes.next();
+                    row_number = 0;
+                    previous.clear();
+                }
+            }
         }
-    }
+        Ok(())
+    })?;
     Ok(Image {
         width: h.w,
         height: h.h,

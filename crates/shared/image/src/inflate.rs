@@ -107,7 +107,11 @@ fn trees(bits: &mut Bits<'_>) -> Result<(Tree, Tree), Error> {
 }
 
 // Decode exactly the number of filtered scanline bytes required by the PNG header.
-pub fn decode(bytes: &[u8], size: usize) -> Result<Vec<u8>, Error> {
+pub fn decode(
+    bytes: &[u8],
+    size: usize,
+    mut send: impl FnMut(&[u8]) -> Result<(), Error>,
+) -> Result<(), Error> {
     if bytes.len() < 6 {
         return Err("short zlib stream");
     }
@@ -122,7 +126,29 @@ pub fn decode(bytes: &[u8], size: usize) -> Result<Vec<u8>, Error> {
         pending: 0,
         count: 0,
     };
-    let mut out = Vec::with_capacity(size);
+    let mut out = Vec::with_capacity(size.min(window + 65536 + 258));
+    let mut consumed = 0;
+    let mut sent = 0;
+    let mut checksum_state = (1u32, 0u32);
+    let mut flush = |out: &mut Vec<u8>| -> Result<usize, Error> {
+        let fresh = &out[sent..];
+        send(fresh)?;
+        let (mut a, mut b) = checksum_state;
+        for chunk in fresh.chunks(5552) {
+            for &v in chunk {
+                a += u32::from(v);
+                b += a;
+            }
+            a %= 65521;
+            b %= 65521;
+        }
+        checksum_state = (a, b);
+        let discard = out.len().saturating_sub(window);
+        out.copy_within(discard.., 0);
+        out.truncate(out.len() - discard);
+        sent = out.len();
+        Ok(discard)
+    };
     loop {
         let last = bits.read(1)?;
         match bits.read(2)? {
@@ -130,12 +156,15 @@ pub fn decode(bytes: &[u8], size: usize) -> Result<Vec<u8>, Error> {
                 bits.count = 0;
                 bits.pending = 0;
                 let n = bits.read(16)?;
-                if bits.read(16)? != n ^ 65535 || n as usize > size - out.len() {
+                if bits.read(16)? != n ^ 65535 || n as usize > size - consumed - out.len() {
                     return Err("bad stored block");
                 }
                 let block = bits.bytes.get(..n as usize).ok_or("short stored block")?;
                 out.extend_from_slice(block);
                 bits.bytes = &bits.bytes[n as usize..];
+                if out.len() >= window + 65536 {
+                    consumed += flush(&mut out)?;
+                }
             }
             ty @ 1..=2 => {
                 let (lit, dist) = if ty == 1 {
@@ -147,8 +176,11 @@ pub fn decode(bytes: &[u8], size: usize) -> Result<Vec<u8>, Error> {
                     trees(&mut bits)?
                 };
                 loop {
+                    if out.len() >= window + 65536 {
+                        consumed += flush(&mut out)?;
+                    }
                     match lit.symbol(&mut bits)? {
-                        b @ 0..=255 if out.len() < size => out.push(b as u8),
+                        b @ 0..=255 if consumed + out.len() < size => out.push(b as u8),
                         256 => break,
                         s @ 257..=285 => {
                             let i = u32::from(s - 257);
@@ -170,7 +202,8 @@ pub fn decode(bytes: &[u8], size: usize) -> Result<Vec<u8>, Error> {
                                 let e = (d / 2 - 1) as u8;
                                 1 + ((2 + d % 2) << e) + bits.read(e)?
                             } as usize;
-                            if back > window || back > out.len() || n > size - out.len() {
+                            if back > window || back > out.len() || n > size - consumed - out.len()
+                            {
                                 return Err("invalid backreference");
                             }
                             let start = out.len() - back;
@@ -195,20 +228,13 @@ pub fn decode(bytes: &[u8], size: usize) -> Result<Vec<u8>, Error> {
             break;
         }
     }
-    if !bits.bytes.is_empty() || out.len() != size {
+    if !bits.bytes.is_empty() || consumed + out.len() != size {
         return Err("unexpected zlib length");
     }
-    let (mut a, mut b) = (1u32, 0u32);
-    for chunk in out.chunks(5552) {
-        for &v in chunk {
-            a += u32::from(v);
-            b += a;
-        }
-        a %= 65521;
-        b %= 65521;
-    }
+    flush(&mut out)?;
+    let (a, b) = checksum_state;
     if ((b << 16) | a).to_be_bytes() != checksum {
         return Err("bad Adler-32");
     }
-    Ok(out)
+    Ok(())
 }
