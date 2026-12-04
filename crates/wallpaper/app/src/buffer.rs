@@ -28,7 +28,7 @@ impl Slot {
             .and_then(|n| n.checked_mul(4))
             .filter(|&n| n <= i32::MAX as usize)
             .ok_or("output too large")?;
-        let (memory, file) = OutputMemory::new(bytes)?;
+        let (memory, file) = OutputMemory::wayland_pool(bytes)?;
         let pool = shm.create_pool(file.as_fd(), bytes as i32, q, ());
         let buffer = pool.create_buffer(
             0,

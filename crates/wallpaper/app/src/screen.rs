@@ -149,7 +149,7 @@ impl Screen {
             (u128::from(elapsed) * 256 / u128::from(settings.duration)) as u32
         };
         let previous_edge = self.started.map_or(0, |_| self.edge);
-        let dst = slot.memory.pixels();
+        let dst = &mut slot.memory;
         let mut damage = (0, w);
         match (settings.effect, old) {
             (Effect::Wipe | Effect::Slide, Some(old)) => {
@@ -163,20 +163,16 @@ impl Screen {
                 if slide && self.flat_slide {
                     damage = (w - edge, w - previous_edge);
                 }
-                for ((dst, old), new) in dst
-                    .chunks_exact_mut(w)
-                    .zip(old.chunks_exact(w))
-                    .zip(new.chunks_exact(w))
-                {
+                for (y, (old, new)) in old.chunks_exact(w).zip(new.chunks_exact(w)).enumerate() {
                     if slide && !self.flat_slide {
-                        dst[..w - edge].copy_from_slice(&old[edge..]);
-                        dst[w - edge..].copy_from_slice(&new[..edge]);
+                        dst.copy_pixels(y * w, &old[edge..]);
+                        dst.copy_pixels(y * w + w - edge, &new[..edge]);
                         if damage != (0, w) {
                             crate::buffer::slide_damage(old, new, previous_edge, edge, &mut damage);
                         }
                     } else {
                         if slot.edge.is_none() {
-                            dst.copy_from_slice(old);
+                            dst.copy_pixels(y * w, old);
                         }
                         let from = slot.edge.unwrap_or(0);
                         let strip = if slide {
@@ -184,15 +180,15 @@ impl Screen {
                         } else {
                             from..edge
                         };
-                        dst[strip.clone()].copy_from_slice(&new[strip]);
+                        dst.copy_pixels(y * w + strip.start, &new[strip]);
                     }
                 }
                 slot.edge = Some(edge);
             }
             (Effect::Fade, Some(old)) if !finished => {
-                wm_sys::memory::fade(dst, old, new, alpha);
+                dst.fade(old, new, alpha);
             }
-            _ => dst.copy_from_slice(new),
+            _ => dst.copy_pixels(0, new),
         }
         if s.version() >= 3 {
             s.set_buffer_scale(self.scale);
