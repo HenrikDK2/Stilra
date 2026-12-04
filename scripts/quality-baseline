@@ -41,7 +41,6 @@
 3 single-letter-api crates/wm/compositor/src/render/output_color.rs
 2 single-letter-api crates/wm/compositor/src/render/visibility.rs
 1 long-line crates/wm/compositor/src/spawn.rs
-6 body-spacing crates/wm/compositor/src/trace.rs
 1 long-line crates/wm/compositor/src/trace.rs
 1 single-letter-api crates/wm/compositor/src/xwayland/interactive.rs
 2 single-letter-api crates/wm/compositor/src/xwayland/keys.rs
@@ -95,7 +94,6 @@
 2 long-line crates/wm/sys/src/evdev.rs
 29 body-spacing crates/wm/sys/src/event.rs
 1 long-line crates/wm/sys/src/event.rs
-2 body-spacing crates/wm/sys/src/event_interest.rs
 5 body-spacing crates/wm/sys/src/inherit.rs
 16 body-spacing crates/wm/sys/src/inotify.rs
 1 single-letter-api crates/wm/sys/src/memory.rs
@@ -144,5 +142,4 @@
 1 long-line scripts/gaps_flow.py
 1 long-line scripts/kms_hdr_flow.py
 2 long-line scripts/layout_flow.py
-41 body-spacing scripts/wallpaper_flow.py
 12 long-line scripts/wallpaper_flow.py
