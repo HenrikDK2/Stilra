@@ -24,11 +24,15 @@ pub(crate) mod protocol {
     use ::wayland_server;
 
     pub(crate) mod __interfaces {
-        wayland_scanner::generate_interfaces!("protocols/wm-share-v1.xml");
+        wayland_scanner::generate_interfaces!(
+            "../../../shared/share-protocol/protocols/wm-share-v1.xml"
+        );
     }
 
     use self::__interfaces::*;
-    wayland_scanner::generate_server_code!("protocols/wm-share-v1.xml");
+    wayland_scanner::generate_server_code!(
+        "../../../shared/share-protocol/protocols/wm-share-v1.xml"
+    );
 }
 
 use protocol::{

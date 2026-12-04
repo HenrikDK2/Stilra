@@ -163,6 +163,7 @@ impl Dispatch<WmShareSessionV1, usize> for WmState {
                 record.viewers_removed.push(viewer_id);
             }
             wm_share_session_v1::Request::Transport { memory } => record.transports.push(memory),
+            other => panic!("unexpected wm_share_session_v1 request {other:?}"),
         }
     }
 }
@@ -206,6 +207,7 @@ impl Dispatch<WmSharePoolV1, PoolTag> for WmState {
                 link.pool = None;
             }
             wm_share_pool_v1::Request::Destroy => {}
+            other => panic!("unexpected wm_share_pool_v1 request {other:?}"),
         }
     }
 }

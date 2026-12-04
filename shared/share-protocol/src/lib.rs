@@ -1,0 +1,32 @@
+//! Generated bindings for wm's private `wm_share_v1` protocol.
+//!
+//! The XML lives in this crate. Enable `client` for the portal side and
+//! `server` for the compositor side:
+//!
+//! ```ignore
+//! use share_protocol::client::wm_share_v1::WmShareV1;
+//! ```
+
+#[cfg(feature = "client")]
+pub mod client {
+    use ::wayland_client;
+
+    mod __interfaces {
+        wayland_scanner::generate_interfaces!("protocols/wm-share-v1.xml");
+    }
+
+    use __interfaces::*;
+    wayland_scanner::generate_client_code!("protocols/wm-share-v1.xml");
+}
+
+#[cfg(feature = "server")]
+pub mod server {
+    use ::wayland_server;
+
+    mod __interfaces {
+        wayland_scanner::generate_interfaces!("protocols/wm-share-v1.xml");
+    }
+
+    use __interfaces::*;
+    wayland_scanner::generate_server_code!("protocols/wm-share-v1.xml");
+}

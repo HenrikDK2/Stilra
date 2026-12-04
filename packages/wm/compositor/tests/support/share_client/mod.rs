@@ -31,17 +31,8 @@ use protocol::{
     wm_share_session_v1::WmShareSessionV1, wm_share_v1::WmShareV1,
 };
 
-/// Client bindings generated from the private share protocol.
-pub mod protocol {
-    use ::wayland_client;
-
-    mod __interfaces {
-        wayland_scanner::generate_interfaces!("protocols/wm-share-v1.xml");
-    }
-
-    use __interfaces::*;
-    wayland_scanner::generate_client_code!("protocols/wm-share-v1.xml");
-}
+/// Client bindings for the private share protocol.
+pub use share_protocol::client as protocol;
 
 type Outcome<T> = Result<T, Box<dyn Error>>;
 

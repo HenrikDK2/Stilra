@@ -104,6 +104,7 @@ impl Dispatch<WmShareV1, ()> for Portal {
                 state.consents.push_back(id);
             }
             share::Event::RevokeGrant { id } => state.events.push(format!("revoke:{id}")),
+            other => panic!("unexpected wm_share_v1 event {other:?}"),
         }
     }
 

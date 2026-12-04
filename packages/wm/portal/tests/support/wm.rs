@@ -17,17 +17,7 @@ use wayland_server::{
     backend::{ClientData, ClientId, DisconnectReason},
 };
 
-pub(super) mod protocol {
-    use wayland_server;
-
-    pub mod __interfaces {
-        wayland_scanner::generate_interfaces!("../compositor/protocols/wm-share-v1.xml");
-    }
-
-    use self::__interfaces::*;
-
-    wayland_scanner::generate_server_code!("../compositor/protocols/wm-share-v1.xml");
-}
+pub(super) use share_protocol::server as protocol;
 
 /// One `grant` request from the portal.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -210,7 +200,9 @@ impl Dispatch<WmShareConsentV1, ()> for WmState {
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
-        let wm_share_consent_v1::Request::Answer { answer } = request;
+        let wm_share_consent_v1::Request::Answer { answer } = request else {
+            return;
+        };
 
         let raw = match answer {
             WEnum::Value(answer) => answer as u32,
