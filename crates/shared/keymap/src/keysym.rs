@@ -137,8 +137,14 @@ pub(crate) fn upper_char(character: char) -> char {
     single(character.to_uppercase()).unwrap_or(character)
 }
 
-/// Simple (one-to-one) lowercase mapping of a character.
+/// Simple (one-to-one) lowercase mapping of a character. `İ` is the only
+/// character whose full mapping has several characters ("i" + U+0307);
+/// its simple mapping is `i`.
 fn lower_char(character: char) -> char {
+    if character == 'İ' {
+        return 'i';
+    }
+
     single(character.to_lowercase()).unwrap_or(character)
 }
 
@@ -156,10 +162,16 @@ pub(crate) fn to_upper(keysym: u32) -> u32 {
     let upper = upper_char(character);
 
     if upper == character {
-        keysym
-    } else {
-        from_char(upper)
+        return keysym;
     }
+
+    // Unicode-encoded keysyms stay Unicode-encoded unless the result is
+    // Latin-1, like libxkbcommon.
+    if keysym >= UNICODE_OFFSET && !is_latin1_printable(u32::from(upper)) {
+        return u32::from(upper) + UNICODE_OFFSET;
+    }
+
+    from_char(upper)
 }
 
 /// Keysym has an uppercase counterpart.

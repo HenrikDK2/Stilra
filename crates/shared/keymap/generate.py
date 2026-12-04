@@ -22,13 +22,18 @@ import sys
 HERE = pathlib.Path(__file__).resolve().parent
 FIXTURES = HERE / "tests" / "fixtures"
 
+# fixture name -> (layout, variant, options)
 LAYOUTS = {
-    "us": ("us", ""),
-    "us-intl": ("us", "intl"),
-    "de": ("de", ""),
-    "no": ("no", ""),
-    "dk": ("dk", ""),
-    "us-de": ("us,de", ""),
+    "us": ("us", "", ""),
+    "us-intl": ("us", "intl", ""),
+    "de": ("de", "", ""),
+    "no": ("no", "", ""),
+    "dk": ("dk", "", ""),
+    "us-de": ("us,de", "", ""),
+    "de-caps-level3": ("de", "", "lv3:caps_switch_capslock_with_ctrl"),
+    "de-neo": ("de", "neo", ""),
+    "az": ("az", "", ""),
+    "gr": ("gr", "", ""),
 }
 
 SHIFT = 0x01
@@ -124,8 +129,8 @@ def write_keysyms(xkb, header_path):
     (HERE / "src" / "keysyms.txt").write_text("\n".join(lines) + "\n")
 
 
-def compile_keymap(xkb, context, layout, variant):
-    names = RuleNames(b"evdev", b"pc105", layout.encode(), variant.encode(), b"")
+def compile_keymap(xkb, context, layout, variant, options):
+    names = RuleNames(b"evdev", b"pc105", layout.encode(), variant.encode(), options.encode())
     keymap = xkb.xkb_keymap_new_from_names(context, ctypes.byref(names), 0)
 
     if not keymap:
@@ -176,8 +181,8 @@ def main():
     context = xkb.xkb_context_new(0)
     FIXTURES.mkdir(parents=True, exist_ok=True)
 
-    for fixture, (layout, variant) in LAYOUTS.items():
-        keymap, text = compile_keymap(xkb, context, layout, variant)
+    for fixture, (layout, variant, options) in LAYOUTS.items():
+        keymap, text = compile_keymap(xkb, context, layout, variant, options)
         (FIXTURES / f"{fixture}.xkb").write_text(text)
         expected = expected_lines(xkb, keymap)
         (FIXTURES / f"{fixture}.expected").write_text("\n".join(expected) + "\n")

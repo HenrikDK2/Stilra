@@ -105,19 +105,29 @@ fn key_with_keysym(source: &Source<'_>, keys: &BTreeMap<u32, usize>, keysym: u32
 }
 
 /// Returns (repeats, virtual modifiers) for a key with real modifiers `real`.
+/// Keys with explicit actions take no interprets, like libxkbcommon.
 fn apply_interprets(interprets: &[Interpret], key: &KeyDef<'_>, real: u32) -> (bool, u32) {
     let mut repeats = key.repeat;
     let mut virtual_modifiers = 0;
 
+    if key.explicit_actions {
+        return (repeats.unwrap_or(true), virtual_modifiers);
+    }
+
     for (group_index, group) in key.groups.iter().enumerate() {
         for (level, &keysym) in group.keysyms.iter().enumerate() {
-            let Some(interpret) = find_interpret(interprets, keysym, level, real) else {
+            let interpret = find_interpret(interprets, keysym, level, real);
+
+            // The first level with a keysym decides repeat: its interpret's
+            // flag, or repeat when no interpret matches.
+            if keysym != 0 && repeats.is_none() {
+                repeats = Some(interpret.is_none_or(|interpret| interpret.repeat));
+            }
+
+            let Some(interpret) = interpret else {
                 continue;
             };
 
-            // The first bound interpret decides repeat (keys with NoSymbol on
-            // the base level still take it from a higher level).
-            repeats = repeats.or(Some(interpret.repeat));
             let base = group_index == 0 && level == 0;
 
             if base || !interpret.level_one_only {

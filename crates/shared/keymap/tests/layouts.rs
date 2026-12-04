@@ -127,7 +127,20 @@ fn check_layout(layout: &str, keymap_text: &[u8]) {
 
 #[test]
 fn layouts_match_libxkbcommon() {
-    for layout in ["us", "us-intl", "de", "no", "dk", "us-de"] {
+    let layouts = [
+        "us",
+        "us-intl",
+        "de",
+        "no",
+        "dk",
+        "us-de",
+        "de-caps-level3",
+        "de-neo",
+        "az",
+        "gr",
+    ];
+
+    for layout in layouts {
         check_layout(layout, &fixture(layout));
     }
 }

@@ -7,6 +7,9 @@ use crate::Error;
 use crate::keysym;
 use crate::lexer::TokenKind;
 
+/// XKB keymaps have at most four groups; higher indices are ignored.
+pub(crate) const MAX_GROUPS: usize = 4;
+
 /// What happens when the active group is beyond a key's groups.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
 pub(crate) enum GroupMode {
@@ -41,6 +44,9 @@ pub(crate) struct KeyDef<'a> {
     pub virtual_modifiers: Option<u32>,
 
     pub group_mode: GroupMode,
+
+    /// Key has an explicit action list; interprets are not applied to it.
+    pub explicit_actions: bool,
 }
 
 pub(crate) enum ModMapTarget<'a> {
@@ -139,7 +145,11 @@ fn parse_key_field<'a>(
             };
 
             match group {
-                Some(group) => group_entry(key, group).type_name = Some(type_name),
+                Some(group) => {
+                    if let Some(entry) = group_entry(key, group) {
+                        entry.type_name = Some(type_name);
+                    }
+                }
                 None => key.default_type = Some(type_name),
             }
         }
@@ -162,6 +172,10 @@ fn parse_key_field<'a>(
         "groupsredirect" | "redirectgroups" => {
             let target = group_number(cursor)?;
             key.group_mode = GroupMode::Redirect(target);
+        }
+        "actions" => {
+            key.explicit_actions = true;
+            skip_value(cursor);
         }
         _ => skip_value(cursor),
     }
@@ -190,18 +204,28 @@ fn skip_value(cursor: &mut Cursor<'_>) {
     }
 }
 
-fn group_entry<'k, 'a>(key: &'k mut KeyDef<'a>, group: usize) -> &'k mut GroupDef<'a> {
+/// Group `group` of `key`, created on first use; `None` beyond [`MAX_GROUPS`].
+fn group_entry<'k, 'a>(key: &'k mut KeyDef<'a>, group: usize) -> Option<&'k mut GroupDef<'a>> {
+    if group >= MAX_GROUPS {
+        return None;
+    }
+
     if key.groups.len() <= group {
         key.groups.resize_with(group + 1, GroupDef::default);
     }
 
-    &mut key.groups[group]
+    Some(&mut key.groups[group])
 }
 
-/// Stores a keysym list; `None` (an action list) leaves the group as is.
+/// Stores a keysym list; `None` (an action list) only marks explicit actions.
 fn set_keysyms(key: &mut KeyDef<'_>, group: usize, keysyms: Option<Vec<u32>>) {
-    if let Some(keysyms) = keysyms {
-        group_entry(key, group).keysyms = keysyms;
+    let Some(keysyms) = keysyms else {
+        key.explicit_actions = true;
+        return;
+    };
+
+    if let Some(entry) = group_entry(key, group) {
+        entry.keysyms = keysyms;
     }
 }
 

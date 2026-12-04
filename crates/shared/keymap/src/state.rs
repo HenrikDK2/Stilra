@@ -93,7 +93,10 @@ impl RepeatInfo {
 
     /// Time between repeats, or `None` when repeat is disabled.
     pub fn interval(&self) -> Option<Duration> {
+        const NANOS_PER_SECOND: u64 = 1_000_000_000;
+
         let rate = u64::try_from(self.rate).ok().filter(|&rate| rate > 0)?;
-        Some(Duration::from_micros(1_000_000 / rate))
+
+        Some(Duration::from_nanos((NANOS_PER_SECOND / rate).max(1)))
     }
 }

@@ -41,12 +41,20 @@ pub(crate) fn compile(source: &Source<'_>) -> Keymap {
     keymap
 }
 
+/// Highest XKB keycode kept. Evdev codes end at KEY_MAX (0x2ff); the margin
+/// allows growth while bounding the key table for hostile keymaps.
+const MAX_KEYCODE: u32 = 0xfff;
+
 /// XKB keycode -> index of the key's last definition in `source.keys`.
 fn keys_by_keycode(source: &Source<'_>) -> BTreeMap<u32, usize> {
     let mut keys = BTreeMap::new();
 
     for (index, key) in source.keys.iter().enumerate() {
-        if let Some(keycode) = source.keycode(key.name) {
+        let keycode = source
+            .keycode(key.name)
+            .filter(|&keycode| keycode <= MAX_KEYCODE);
+
+        if let Some(keycode) = keycode {
             keys.insert(keycode, index);
         }
     }

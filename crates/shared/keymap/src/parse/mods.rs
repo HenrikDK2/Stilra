@@ -14,6 +14,9 @@ pub(crate) const REAL_MASK: u32 = 0xff;
 const ALL_MODIFIERS: u32 = u32::MAX;
 const MAX_MODIFIERS: usize = 32;
 
+/// Deepest parenthesis nesting accepted in a mask expression.
+const MAX_NESTING: usize = 16;
+
 const REAL_NAMES: [&str; REAL_MODIFIER_COUNT] = [
     "shift", "lock", "control", "mod1", "mod2", "mod3", "mod4", "mod5",
 ];
@@ -87,23 +90,31 @@ impl<'a> ModifierNames<'a> {
     /// Parses a mask expression: `Shift+Lock`, `none`, `all`, `0x4000`, `Mod1|Mod4`.
     /// Unknown names contribute nothing, like an unbound virtual modifier.
     pub fn mask(&self, cursor: &mut Cursor<'a>) -> Result<u32, Error> {
-        let mut mask = self.term(cursor)?;
+        self.nested_mask(cursor, 0)
+    }
+
+    fn nested_mask(&self, cursor: &mut Cursor<'a>, depth: usize) -> Result<u32, Error> {
+        if depth > MAX_NESTING {
+            return Err(cursor.error("modifier expression nested too deeply"));
+        }
+
+        let mut mask = self.term(cursor, depth)?;
 
         while cursor.eat(b'+') || cursor.eat(b'|') {
-            mask |= self.term(cursor)?;
+            mask |= self.term(cursor, depth)?;
         }
 
         Ok(mask)
     }
 
-    fn term(&self, cursor: &mut Cursor<'a>) -> Result<u32, Error> {
+    fn term(&self, cursor: &mut Cursor<'a>, depth: usize) -> Result<u32, Error> {
         match cursor.next() {
             Some(TokenKind::Int(value)) => Ok(value),
             Some(TokenKind::Ident(word)) if word.eq_ignore_ascii_case("none") => Ok(0),
             Some(TokenKind::Ident(word)) if word.eq_ignore_ascii_case("all") => Ok(ALL_MODIFIERS),
             Some(TokenKind::Ident(word)) => Ok(self.bit(word).unwrap_or(0)),
             Some(TokenKind::Punct(b'(')) => {
-                let mask = self.mask(cursor)?;
+                let mask = self.nested_mask(cursor, depth + 1)?;
                 cursor.expect(b')', "expected )")?;
                 Ok(mask)
             }
