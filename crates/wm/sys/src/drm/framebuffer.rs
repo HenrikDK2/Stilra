@@ -100,8 +100,12 @@ impl Dumb<'_> {
             ..Default::default()
         };
         self.card.rw(0xb3, &mut q)?;
-        let len = self.info.size as usize;
-        // SAFETY: kernel validates fd, size and offset and selects the address. No Rust references into scanout memory are created.
+        let len = usize::try_from(self.info.size).map_err(|_| invalid())?;
+        let rows = u64::from(self.info.pitch) * u64::from(self.info.height);
+        if rows > self.info.size || len > isize::MAX as usize {
+            return Err(invalid());
+        }
+        // SAFETY: kernel validates fd, size and offset and selects the address.
         let ptr = unsafe {
             mmap(
                 std::ptr::null_mut(),
@@ -118,6 +122,7 @@ impl Dumb<'_> {
             Ok(DumbMapping {
                 ptr,
                 len,
+                words: rows as usize / 4,
                 _exclusive: std::marker::PhantomData,
             })
         }
@@ -149,8 +154,18 @@ pub struct DumbMapping<'a> {
     _exclusive: std::marker::PhantomData<&'a mut ()>,
     ptr: *mut c_void,
     len: usize,
+    words: usize,
 }
 impl DumbMapping<'_> {
+    /// Visible scanlines including pitch padding. Prefer sequential writes.
+    pub fn words_mut(&mut self) -> &mut [u32] {
+        let ptr = self.ptr.cast::<u32>();
+        assert!(!ptr.is_null() && ptr.is_aligned());
+        // SAFETY: this exclusive borrow owns the aligned writable VMA. The
+        // checked pitch times height fits its length; all u32 bit patterns are valid.
+        unsafe { std::slice::from_raw_parts_mut(ptr, self.words) }
+    }
+
     pub fn write(&mut self, offset: usize, bytes: &[u8]) -> io::Result<()> {
         if offset.checked_add(bytes.len()).is_none_or(|n| n > self.len) {
             return Err(invalid());
