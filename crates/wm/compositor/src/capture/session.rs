@@ -3,9 +3,13 @@ use super::{
     target::{Kind, Refused, Target},
 };
 
-use std::os::fd::OwnedFd;
+use std::{
+    os::fd::OwnedFd,
+    sync::atomic::{AtomicBool, Ordering},
+};
+
 use wayland_protocols::ext::image_copy_capture::v1::server::{
-    ext_image_copy_capture_frame_v1::ExtImageCopyCaptureFrameV1,
+    ext_image_copy_capture_frame_v1::{ExtImageCopyCaptureFrameV1, FailureReason},
     ext_image_copy_capture_session_v1::ExtImageCopyCaptureSessionV1,
 };
 
@@ -100,5 +104,41 @@ impl Session {
     pub(crate) fn mark_used(&mut self, index: usize) {
         self.slots[index].used = self.seq;
         self.slots[index].damage.clear();
+    }
+}
+
+/// User data of a frame object: its session and whether `ready` or `failed` was sent.
+pub(crate) struct FrameData {
+    pub(crate) session: u32,
+    finished: AtomicBool,
+    captured: AtomicBool,
+}
+
+impl FrameData {
+    pub(crate) fn new(session: u32) -> Self {
+        Self {
+            session,
+            finished: AtomicBool::new(false),
+            captured: AtomicBool::new(false),
+        }
+    }
+
+    /// Record a `capture` request; `true` if one was already sent.
+    pub(crate) fn mark_captured(&self) -> bool {
+        self.captured.swap(true, Ordering::Relaxed)
+    }
+}
+
+/// Mark the frame finished; `false` if `ready` or `failed` was already sent.
+pub(crate) fn mark_finished(frame: &ExtImageCopyCaptureFrameV1) -> bool {
+    frame
+        .data::<FrameData>()
+        .is_some_and(|data| !data.finished.swap(true, Ordering::Relaxed))
+}
+
+/// Send `failed` once; a frame gets exactly one `ready` or `failed`.
+pub(crate) fn fail_frame(frame: &ExtImageCopyCaptureFrameV1, reason: FailureReason) {
+    if mark_finished(frame) {
+        frame.failed(reason);
     }
 }

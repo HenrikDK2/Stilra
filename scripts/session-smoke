@@ -53,6 +53,7 @@ from protocol_flow import (
 from bench_flow import bench
 from capture_flow import (
     capture_busy,
+    capture_constraints,
     capture_direct,
     capture_dmabuf,
     capture_hdr,
@@ -91,6 +92,7 @@ if __name__ == "__main__":
             bench,
             calibrate,
             capture_busy,
+            capture_constraints,
             capture_direct,
             capture_dmabuf,
             capture_hdr,

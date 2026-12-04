@@ -2,7 +2,10 @@ use std::{
     fs::File,
     io,
     ops::Range,
-    os::{fd::AsFd, fd::OwnedFd, unix::fs::FileExt},
+    os::{
+        fd::{AsFd, BorrowedFd, OwnedFd},
+        unix::fs::FileExt,
+    },
     sync::Arc,
 };
 
@@ -31,7 +34,11 @@ enum Destination {
     /// shm pool sealed against shrinking, mapped once.
     SealedShm(SharedMapping),
     /// Linear dma-buf, mapped once; CPU access is bracketed by DMA_BUF_IOCTL_SYNC.
-    Dmabuf { map: SharedMapping, fd: File },
+    /// The buffer's own descriptor serves the ioctls, so targets add no descriptors.
+    Dmabuf {
+        map: SharedMapping,
+        buffer: WlBuffer,
+    },
 }
 
 /// Kind of buffer behind a target, as reported by `capture-format`.
@@ -88,13 +95,15 @@ impl Target {
             return Err(Refused::Constraints);
         }
 
-        let fd = image.fd.try_clone().map_err(|_| Refused::Unusable)?;
         let end =
             image.offset + image.stride * (height as usize - 1) + width as usize * BYTES_PER_PIXEL;
-        let map = SharedMapping::read_write(&fd, end).map_err(|_| Refused::Unusable)?;
+        let map = SharedMapping::read_write(&image.fd, end).map_err(|_| Refused::Unusable)?;
 
         Ok(Self {
-            destination: Destination::Dmabuf { map, fd },
+            destination: Destination::Dmabuf {
+                map,
+                buffer: buffer.clone(),
+            },
             offset: image.offset,
             stride: image.stride,
         })
@@ -109,11 +118,11 @@ impl Target {
 
     /// A fence to wait for while a consumer still uses the buffer; `None` when writable now.
     pub(crate) fn busy(&self) -> io::Result<Option<OwnedFd>> {
-        let Destination::Dmabuf { fd, .. } = &self.destination else {
+        let Some(fd) = self.dmabuf_fd()? else {
             return Ok(None);
         };
 
-        let fence = dmabuf::export_sync_file(fd.as_fd(), dmabuf::Access::Write)?;
+        let fence = dmabuf::export_sync_file(fd, dmabuf::Access::Write)?;
 
         if dmabuf::sync_file_ready(fence.as_fd())? {
             Ok(None)
@@ -124,17 +133,38 @@ impl Target {
 
     /// Open CPU access; call only after `busy` returned `None`, so it never waits.
     pub(crate) fn begin(&self) -> io::Result<()> {
-        match &self.destination {
-            Destination::Dmabuf { fd, .. } => dmabuf::sync_start(fd.as_fd(), dmabuf::Access::Write),
-            Destination::File(_) | Destination::SealedShm(_) => Ok(()),
+        match self.dmabuf_fd()? {
+            Some(fd) => dmabuf::sync_start(fd, dmabuf::Access::Write),
+            None => Ok(()),
         }
     }
 
     pub(crate) fn end(&self) -> io::Result<()> {
-        match &self.destination {
-            Destination::Dmabuf { fd, .. } => dmabuf::sync_end(fd.as_fd(), dmabuf::Access::Write),
-            Destination::File(_) | Destination::SealedShm(_) => Ok(()),
+        match self.dmabuf_fd()? {
+            Some(fd) => dmabuf::sync_end(fd, dmabuf::Access::Write),
+            None => Ok(()),
         }
+    }
+
+    /// Writes into shm that may shrink cost one syscall per contiguous run, so
+    /// whole output rows beat narrow rectangles there.
+    pub(crate) fn prefers_full_rows(&self, frame_stride: usize) -> bool {
+        matches!(self.destination, Destination::File(_)) && self.stride == frame_stride
+    }
+
+    /// Descriptor of a dma-buf target; `None` for shm.
+    ///
+    /// Fails once the client destroyed the buffer.
+    fn dmabuf_fd(&self) -> io::Result<Option<BorrowedFd<'_>>> {
+        let Destination::Dmabuf { buffer, .. } = &self.destination else {
+            return Ok(None);
+        };
+
+        let image = buffer
+            .data::<crate::handlers::linux_dmabuf::Image>()
+            .ok_or_else(|| io::Error::other("capture buffer destroyed"))?;
+
+        Ok(Some(image.fd.as_fd()))
     }
 
     /// Write `rows` (relative to `rect.y`) of `rect` from `frame` into the buffer.

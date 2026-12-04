@@ -11,10 +11,13 @@ mod target;
 mod trace;
 
 pub(crate) use damage::FrameDamage;
-pub(crate) use session::{Frame, Session};
+pub(crate) use session::{Frame, FrameData, Session, fail_frame};
 pub(crate) use trace::{CaptureEvent, StopReason};
 
 use crate::render::Damage;
+
+/// Live sessions at most; more are stopped at creation. Bounds mappings per client buffer.
+pub(crate) const MAX_SESSIONS: usize = 16;
 
 /// Epoll token for write fences of busy dma-buf capture targets.
 pub(crate) const TOKEN: u64 = 12;

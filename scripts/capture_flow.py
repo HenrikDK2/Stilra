@@ -94,6 +94,22 @@ def capture_sealed():
     frames("capture-sealed")
 
 
+def capture_constraints():
+    """A buffer below the advertised size fails with buffer_constraints; the session goes on."""
+    with session() as s:
+        background(s, 40)
+        capture = Capture(s, "capture-small")
+        capture.request()
+        line(capture.process.stderr, b"capture failed 1")
+        capture.request()
+        line(capture.process.stderr, b"capture failed 1")
+        capture.stop()
+        trace = s.finish()
+
+    assert not [row for row in trace if row[0] == "capture-frame"], trace
+    assert ["capture-stop", "id=1", "reason=client"] in trace
+
+
 def udmabuf():
     if os.access("/dev/udmabuf", os.R_OK | os.W_OK):
         return True

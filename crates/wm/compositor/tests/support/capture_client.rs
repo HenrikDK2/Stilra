@@ -1,9 +1,9 @@
 //! Output capture client over ext-image-copy-capture for the capture flows.
 //!
-//! `capture-shm|capture-sealed|capture-dmabuf|capture-dmabuf-fence OUT` opens an
+//! `capture-shm|capture-sealed|capture-small|capture-dmabuf|capture-dmabuf-fence OUT` opens an
 //! output session, prints `capture ready <w> <h>`, then reads stdin lines:
 //! `f` captures one frame, prints `captured <seq> rects=<x,y,w,h;...>` and
-//! writes the buffer as raw RGB to `OUT`; `x` exits.
+//! writes the buffer as raw RGB to `OUT` (skipped for `-`); `x` exits.
 use super::*;
 use std::{fs::File, io::BufRead, os::unix::fs::FileExt};
 use wayland_protocols::ext::image_capture_source::v1::client::{
@@ -65,7 +65,14 @@ pub fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
     assert!(state.shm_xrgb, "XRGB8888 shm not advertised");
     assert!(state.dmabuf_xr24, "XR24 dma-buf not advertised");
     let len = width as usize * height as usize * 4;
-    let (file, buffer) = allocate(mode, &globals, handle, width, height, len)?;
+
+    // `capture-small` attaches a buffer below the advertised size.
+    let (file, buffer) = if mode == "capture-small" {
+        allocate(mode, &globals, handle, 16, 16, 16 * 16 * 4)?
+    } else {
+        allocate(mode, &globals, handle, width, height, len)?
+    };
+
     eprintln!("capture ready {width} {height}");
     let mut seq = 0;
 
@@ -104,7 +111,12 @@ pub fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
         }
 
         seq += 1;
-        write_rgb(&file, len, &out)?;
+
+        // The benchmark passes `-`: it measures delivery, not the client's readback.
+        if out != "-" {
+            write_rgb(&file, len, &out)?;
+        }
+
         let rects: Vec<String> = state
             .damage
             .iter()

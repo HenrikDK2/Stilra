@@ -4,7 +4,10 @@
 //! until cursor capture lands.
 
 use super::*;
-use crate::capture::{Frame, FrameDamage, Session, StopReason};
+use crate::capture::{
+    Frame, FrameDamage, FrameData, MAX_SESSIONS, Session, StopReason, fail_frame,
+};
+
 use std::sync::atomic::{AtomicBool, Ordering};
 use wayland_protocols::ext::image_copy_capture::v1::server::{
     ext_image_copy_capture_cursor_session_v1::{
@@ -21,8 +24,9 @@ use wm_core::layout::Rect;
 pub(crate) enum SessionData {
     /// Output session with its capture id.
     Output(u32),
-    /// Session of a pointer cursor session; stopped until cursor capture exists.
-    Cursor,
+    /// Stopped at creation: cursor sessions until cursor capture exists, and
+    /// sessions beyond the session limit.
+    Stopped,
 }
 
 pub fn register(display: &DisplayHandle) {
@@ -49,6 +53,11 @@ impl Dispatch<ExtImageCopyCaptureManagerV1, ()> for State {
             } => {
                 if !matches!(options, WEnum::Value(_)) {
                     manager.post_error(manager::Error::InvalidOption, "unknown capture option");
+                    return;
+                }
+
+                if state.capture.sessions.len() >= MAX_SESSIONS {
+                    init.init(session, SessionData::Stopped).stopped();
                     return;
                 }
 
@@ -83,7 +92,7 @@ impl Dispatch<ExtImageCopyCaptureCursorSessionV1, AtomicBool> for State {
                 return;
             }
 
-            init.init(session, SessionData::Cursor).stopped();
+            init.init(session, SessionData::Stopped).stopped();
         }
     }
 }
@@ -104,11 +113,12 @@ impl Dispatch<ExtImageCopyCaptureSessionV1, SessionData> for State {
 
         let session = match data {
             SessionData::Output(id) => state.capture.session_mut(*id),
-            SessionData::Cursor => None,
+            SessionData::Stopped => None,
         };
 
         let Some(session) = session else {
-            init.init(frame, 0).failed(frame::FailureReason::Stopped);
+            let object = init.init(frame, FrameData::new(0));
+            fail_frame(&object, frame::FailureReason::Stopped);
             return;
         };
 
@@ -117,7 +127,7 @@ impl Dispatch<ExtImageCopyCaptureSessionV1, SessionData> for State {
             return;
         }
 
-        let object = init.init(frame, session.id);
+        let object = init.init(frame, FrameData::new(session.id));
         session.frame = Some(Frame {
             object,
             buffer: None,
@@ -139,21 +149,26 @@ impl Dispatch<ExtImageCopyCaptureSessionV1, SessionData> for State {
     }
 }
 
-impl Dispatch<ExtImageCopyCaptureFrameV1, u32> for State {
+impl Dispatch<ExtImageCopyCaptureFrameV1, FrameData> for State {
     fn request(
         state: &mut Self,
         _: &Client,
         object: &ExtImageCopyCaptureFrameV1,
         request: frame::Request,
-        id: &u32,
+        data: &FrameData,
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
         let bounds = state.bounds();
 
-        let Some(frame) = live_frame(state.capture.session_mut(*id), object) else {
+        let Some(frame) = live_frame(state.capture.session_mut(data.session), object) else {
+            // Finished frames, and frames of stopped sessions, are not held by a session.
             if matches!(request, frame::Request::Capture) {
-                object.failed(frame::FailureReason::Stopped);
+                if data.mark_captured() {
+                    object.post_error(frame::Error::AlreadyCaptured, "frame already captured");
+                } else {
+                    fail_frame(object, frame::FailureReason::Stopped);
+                }
             }
 
             return;
@@ -188,6 +203,7 @@ impl Dispatch<ExtImageCopyCaptureFrameV1, u32> for State {
                 }
 
                 frame.captured = true;
+                data.mark_captured();
             }
             _ => {}
         }
@@ -197,9 +213,9 @@ impl Dispatch<ExtImageCopyCaptureFrameV1, u32> for State {
         state: &mut Self,
         _: wayland_server::backend::ClientId,
         object: &ExtImageCopyCaptureFrameV1,
-        id: &u32,
+        data: &FrameData,
     ) {
-        let Some(session) = state.capture.session_mut(*id) else {
+        let Some(session) = state.capture.session_mut(data.session) else {
             return;
         };
 

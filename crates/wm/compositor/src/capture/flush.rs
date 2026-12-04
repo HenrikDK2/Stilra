@@ -2,6 +2,7 @@ use super::{
     CaptureEvent, Session, StopReason, TOKEN,
     copy::{self, Source},
     damage::FrameDamage,
+    session::{fail_frame, mark_finished},
     target::{Refused, XRGB8888},
 };
 
@@ -48,6 +49,10 @@ impl State {
 
         let session = self.capture.sessions.remove(index);
 
+        if let Some(frame) = session.frame.as_ref().filter(|frame| frame.captured) {
+            fail_frame(&frame.object, FailureReason::Stopped);
+        }
+
         if let Some(fence) = &session.fence {
             let _ = self.dma_poll.unwatch(fence.as_fd());
         }
@@ -63,8 +68,9 @@ impl State {
     ///
     /// Runs once per loop pass, after the frame was handed to the backend.
     pub(crate) fn flush_capture(&mut self) {
-        // A direct-scanned frame is not in `State.frame`; the next compose replaces it.
-        if !self.capture.active() || self.presented.is_some() {
+        // A direct-scanned frame is not in `State.frame`. Pending damage means the
+        // frame lacks commits already imported into it, or predates capture mode.
+        if !self.capture.active() || self.presented.is_some() || !self.dirty.is_empty() {
             return;
         }
 
@@ -240,11 +246,15 @@ fn trace_idle(session: &mut Session, trace: &mut Trace) {
 
 fn fail(session: &mut Session, reason: FailureReason) {
     if let Some(frame) = session.frame.take() {
-        frame.object.failed(reason);
+        fail_frame(&frame.object, reason);
     }
 }
 
 fn send_ready(frame: &ExtImageCopyCaptureFrameV1, damage: &FrameDamage, composed_ns: u64) {
+    if !mark_finished(frame) {
+        return;
+    }
+
     frame.transform(Transform::Normal);
 
     for rect in damage.rects() {
