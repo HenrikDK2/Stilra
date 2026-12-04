@@ -2,6 +2,5 @@
 835 scripts/session-smoke
 669 crates/wm/compositor/src/backend/kms.rs
 647 crates/wm/x11/tests/private.rs
-402 crates/wm/compositor/src/backend/kms/plan.rs
 309 crates/wm/x11/src/events.rs
 308 crates/wm/color/src/lib.rs
