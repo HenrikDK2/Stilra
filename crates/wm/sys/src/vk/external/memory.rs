@@ -1,9 +1,18 @@
+//! Import of dma-buf planes as a Vulkan image, and device memory allocation.
 use super::*;
 use std::ffi::c_void;
-use std::fs::File;
+use std::fs::{File, Metadata};
 use std::os::unix::fs::MetadataExt;
 
+/// Memory type property flags when any memory type will do.
+const ANY_MEMORY_PROPERTIES: u32 = 0;
+
+/// Imported source image: the dma-buf to fence and the producer's write fence.
+type ImportedSource<'p> = (BorrowedFd<'p>, OwnedFd);
+
 impl Work {
+    /// Create `image` with modifier tiling and dma-buf external memory.
+    /// `modifier` is the head of a DRM format modifier create-info chain.
     pub(super) fn create_image(
         &mut self,
         width: u32,
@@ -14,12 +23,12 @@ impl Work {
     ) -> Result<()> {
         let ext = ExternalMemoryImageCreateInfo {
             p_next: modifier,
-            handle_types: 512,
+            handle_types: VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT,
             ..Default::default()
         };
         let info = ImageCreateInfo {
             p_next: from_ref(&ext).cast(),
-            image_type: 1,
+            image_type: VK_IMAGE_TYPE_2D,
             format,
             extent: Extent3D {
                 width,
@@ -28,20 +37,23 @@ impl Work {
             },
             mip_levels: 1,
             array_layers: 1,
-            samples: 1,
-            tiling: 1000158000,
+            samples: VK_SAMPLE_COUNT_1_BIT,
+            tiling: VK_IMAGE_TILING_DRM_FORMAT_MODIFIER_EXT,
             usage,
             ..Default::default()
         };
-        // SAFETY: callers supply live modifier chain and supported format/usage.
+
+        // SAFETY: callers supply a live modifier chain and a supported format and usage.
         unsafe {
             check(
-                (self.f.image)(self.dev.device, &info, null(), &mut self.image),
+                (self.functions.image)(self.dev.device, &info, null(), &mut self.image),
                 "vkCreateImage",
             )
         }
     }
 
+    /// Import `planes` of one packed RGB dma-buf as `image` with bound memory.
+    /// Returns the dma-buf and its current implicit write fence.
     pub(super) fn import<'p>(
         &mut self,
         width: u32,
@@ -49,91 +61,110 @@ impl Work {
         format: Format,
         modifier: u64,
         planes: &[Plane<'p>],
-    ) -> Result<(BorrowedFd<'p>, OwnedFd)> {
+    ) -> Result<ImportedSource<'p>> {
         let format = format.raw();
-        let (features, max) = self.dev.image_support(format, modifier, 1)?;
-        if width > max.width
-            || height > max.height
-            || planes.is_empty()
-            || planes.len() > 4
-            || !self.dev.modifier_properties(format).iter().any(|m| {
-                m.drm_format_modifier == modifier
-                    && m.drm_format_modifier_plane_count as usize == planes.len()
-            })
-            || features & 4 == 0
-        {
-            return Err(Error::other("unsupported copy modifier or plane count"));
-        }
+        self.check_import_support(width, height, format, modifier, planes)?;
+
         let fd = planes[0].fd;
         let wait = export_sync_file(fd, Access::Read)?;
         let file = File::from(fd.try_clone_to_owned()?);
         let meta = file.metadata()?;
-        let mut layouts = Vec::with_capacity(planes.len());
-        for plane in planes {
-            let other = File::from(plane.fd.try_clone_to_owned()?).metadata()?;
-            if (other.dev(), other.ino()) != (meta.dev(), meta.ino())
-                || plane.offset >= meta.len()
-                || plane.stride == 0
-            {
-                return Err(Error::other("invalid packed RGB modifier plane"));
-            }
-            layouts.push(SubresourceLayout {
-                offset: plane.offset,
-                row_pitch: plane.stride.into(),
-                ..Default::default()
-            });
+        let layouts = plane_layouts(planes, &meta)?;
+        if modifier == DRM_FORMAT_MOD_LINEAR {
+            check_linear_bounds(width, height, &planes[0], meta.len())?;
         }
-        if modifier == 0 {
-            let plane = &planes[0];
-            let row = u64::from(width) * 4;
-            if u64::from(plane.stride) < row
-                || plane
-                    .offset
-                    .checked_add(u64::from(height - 1) * u64::from(plane.stride))
-                    .and_then(|n| n.checked_add(row))
-                    .is_none_or(|end| end > meta.len())
-            {
-                return Err(Error::other("linear plane exceeds allocation"));
-            }
-        }
+
         let explicit = ImageDrmFormatModifierExplicitCreateInfoEXT {
             drm_format_modifier: modifier,
             drm_format_modifier_plane_count: planes.len() as u32,
             p_plane_layouts: layouts.as_ptr(),
             ..Default::default()
         };
-        self.create_image(width, height, format, 1, from_ref(&explicit).cast())?;
+        self.create_image(
+            width,
+            height,
+            format,
+            VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+            from_ref(&explicit).cast(),
+        )?;
+
+        self.bind_dmabuf_memory(file, meta.len())?;
+        Ok((fd, wait))
+    }
+
+    /// Reject sizes, modifiers and plane counts the device cannot import.
+    fn check_import_support(
+        &self,
+        width: u32,
+        height: u32,
+        format: u32,
+        modifier: u64,
+        planes: &[Plane<'_>],
+    ) -> Result<()> {
+        let (features, max) =
+            self.dev
+                .image_support(format, modifier, VK_IMAGE_USAGE_TRANSFER_SRC_BIT)?;
+        let advertised = |properties: &DrmFormatModifierPropertiesEXT| {
+            properties.drm_format_modifier == modifier
+                && properties.drm_format_modifier_plane_count as usize == planes.len()
+        };
+
+        // Evaluated in order: the modifier list query runs only for plausible requests.
+        if width > max.width
+            || height > max.height
+            || planes.is_empty()
+            || planes.len() > MAX_MODIFIER_PLANES
+            || !self.dev.modifier_properties(format).iter().any(advertised)
+            || features & VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT == 0
+        {
+            return Err(Error::other("unsupported copy modifier or plane count"));
+        }
+        Ok(())
+    }
+
+    /// Allocate dedicated memory importing `file` and bind it to `image`.
+    /// Ownership of `file` moves to Vulkan once the import succeeds.
+    fn bind_dmabuf_memory(&mut self, file: File, file_len: u64) -> Result<()> {
         let mut props = MemoryFdPropertiesKHR::default();
         let mut req = MemoryRequirements::default();
-        // SAFETY: query this image and live DMA_BUF fd before selecting compatible memory.
+
+        // SAFETY: query this image and a live dma-buf fd before selecting compatible memory.
         unsafe {
             check(
-                (self.f.fd_props)(self.dev.device, 512, file.as_raw_fd(), &mut props),
+                (self.functions.fd_props)(
+                    self.dev.device,
+                    VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT,
+                    file.as_raw_fd(),
+                    &mut props,
+                ),
                 "vkGetMemoryFdPropertiesKHR",
             )?;
-            (self.f.image_req)(self.dev.device, self.image, &mut req);
+            (self.functions.image_req)(self.dev.device, self.image, &mut req);
         }
-        if req.size > meta.len() {
+        if req.size > file_len {
             return Err(Error::other("image exceeds dma-buf size"));
         }
+
         let import = ImportMemoryFdInfoKHR {
-            handle_type: 512,
+            handle_type: VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT,
             fd: file.as_raw_fd(),
             ..Default::default()
         };
         req.memory_type_bits &= props.memory_type_bits;
         self.image_memory(req, from_ref(&import).cast())?;
         let _ = file.into_raw_fd();
-        // SAFETY: dedicated compatible memory, offset zero, owned through image destruction.
+
+        // SAFETY: dedicated compatible memory at offset zero, owned until image destruction.
         unsafe {
             check(
-                (self.f.bind_image)(self.dev.device, self.image, self.image_mem, 0),
+                (self.functions.bind_image)(self.dev.device, self.image, self.image_mem, 0),
                 "vkBindImageMemory",
-            )?;
+            )
         }
-        Ok((fd, wait))
     }
 
+    /// Allocate `image_mem` as a dedicated allocation for `image`.
+    /// `chain` extends the allocation, e.g. with an import or export request.
     pub(super) fn image_memory(
         &mut self,
         req: MemoryRequirements,
@@ -144,10 +175,11 @@ impl Work {
             p_next: chain,
             ..Default::default()
         };
-        self.image_mem = self.allocate(req, 0, from_ref(&dedicated).cast())?;
+        self.image_mem = self.allocate(req, ANY_MEMORY_PROPERTIES, from_ref(&dedicated).cast())?;
         Ok(())
     }
 
+    /// Allocate memory of the first type allowed by `req` that has all `flags`.
     pub(super) fn allocate(
         &self,
         req: MemoryRequirements,
@@ -155,10 +187,12 @@ impl Work {
         chain: *const c_void,
     ) -> Result<Handle> {
         let mut props = PhysicalDeviceMemoryProperties::default();
-        // SAFETY: physical device belongs to live instance; output matches Vulkan ABI.
+
+        // SAFETY: the physical device belongs to the live instance; output matches the Vulkan ABI.
         unsafe {
             (self.dev.instance.f.memory)(self.dev.physical, &mut props);
         }
+
         let index = (0..props.memory_type_count)
             .find(|i| {
                 req.memory_type_bits & (1 << i) != 0
@@ -172,13 +206,50 @@ impl Work {
             ..Default::default()
         };
         let mut memory = null_mut();
+
         // SAFETY: compatible type, size from requirements, live extension chain.
         unsafe {
             check(
-                (self.f.alloc)(self.dev.device, &info, null(), &mut memory),
+                (self.functions.alloc)(self.dev.device, &info, null(), &mut memory),
                 "vkAllocateMemory",
             )?;
         }
         Ok(memory)
     }
+}
+
+/// Validate that every plane lies in the same dma-buf as `meta` and describe its layout.
+fn plane_layouts(planes: &[Plane<'_>], meta: &Metadata) -> Result<Vec<SubresourceLayout>> {
+    let mut layouts = Vec::with_capacity(planes.len());
+    for plane in planes {
+        let other = File::from(plane.fd.try_clone_to_owned()?).metadata()?;
+        let same_file = (other.dev(), other.ino()) == (meta.dev(), meta.ino());
+        if !same_file || plane.offset >= meta.len() || plane.stride == 0 {
+            return Err(Error::other("invalid packed RGB modifier plane"));
+        }
+
+        layouts.push(SubresourceLayout {
+            offset: plane.offset,
+            row_pitch: plane.stride.into(),
+            ..Default::default()
+        });
+    }
+    Ok(layouts)
+}
+
+/// Check that a linear plane holds `height` rows of `width` pixels within `file_len`.
+fn check_linear_bounds(width: u32, height: u32, plane: &Plane<'_>, file_len: u64) -> Result<()> {
+    let row = u64::from(width) * PACKED_RGB_BYTES_PER_PIXEL as u64;
+    let last_row_end = || {
+        plane
+            .offset
+            .checked_add(u64::from(height - 1) * u64::from(plane.stride))
+            .and_then(|n| n.checked_add(row))
+    };
+
+    // The last row is computed only once the stride is known to fit a row.
+    if u64::from(plane.stride) < row || last_row_end().is_none_or(|end| end > file_len) {
+        return Err(Error::other("linear plane exceeds allocation"));
+    }
+    Ok(())
 }

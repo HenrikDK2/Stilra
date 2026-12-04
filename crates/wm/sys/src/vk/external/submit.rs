@@ -1,0 +1,199 @@
+//! Command buffer recording, queue submission with sync_file fences, and teardown.
+use super::*;
+
+/// Wait stage for the producer fence. ALL_COMMANDS includes the queue family
+/// ownership acquire barrier.
+const PRODUCER_FENCE_WAIT_STAGE: u32 = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
+
+impl Work {
+    /// Allocate a primary command buffer from the device pool and begin recording.
+    pub(super) fn begin(&mut self) -> Result<()> {
+        let dev = &self.dev;
+        let alloc = CommandBufferAllocateInfo {
+            command_pool: dev.pool,
+            command_buffer_count: 1,
+            ..Default::default()
+        };
+
+        // SAFETY: the pool belongs to this single-threaded device; this work owns
+        // the new command buffer and frees it on drop.
+        unsafe {
+            check(
+                (dev.f.allocate)(dev.device, &alloc, &mut self.cmd),
+                "vkAllocateCommandBuffers",
+            )?;
+            check(
+                (dev.f.begin)(self.cmd, &CommandBufferBeginInfo::default()),
+                "vkBeginCommandBuffer",
+            )
+        }
+    }
+
+    /// Finish recording and submit, optionally waiting on the producer's
+    /// `wait` sync_file. Returns a sync_file that signals on completion.
+    pub(super) fn submit(&mut self, wait: Option<OwnedFd>) -> Result<OwnedFd> {
+        let dev = &self.dev;
+
+        // SAFETY: `begin` started recording on this command buffer.
+        unsafe {
+            check((dev.f.end)(self.cmd), "vkEndCommandBuffer")?;
+        }
+
+        let waits_for_producer = wait.is_some();
+        if let Some(fd) = wait {
+            self.import_wait_semaphore(fd)?;
+        }
+
+        self.create_completion_objects()?;
+
+        let mut info = SubmitInfo {
+            command_buffer_count: 1,
+            p_command_buffers: &self.cmd,
+            signal_semaphore_count: 1,
+            p_signal_semaphores: &self.outgoing,
+            ..Default::default()
+        };
+        if waits_for_producer {
+            info.wait_semaphore_count = 1;
+            info.p_wait_semaphores = &self.incoming;
+            info.p_wait_dst_stage_mask = &PRODUCER_FENCE_WAIT_STAGE;
+        }
+
+        let dev = &self.dev;
+
+        // SAFETY: recording finished, every pointer in `info` refers to fields of
+        // `self`, and all referenced objects stay alive until `fence` signals.
+        unsafe {
+            check(
+                (dev.f.submit)(dev.queue, 1, &info, self.fence),
+                "vkQueueSubmit",
+            )?;
+        }
+        self.pending = true;
+
+        self.export_completion()
+    }
+
+    /// Create `incoming` and move the sync_file payload into it as a temporary import.
+    fn import_wait_semaphore(&mut self, fd: OwnedFd) -> Result<()> {
+        let dev = &self.dev;
+
+        // SAFETY: create info and output handle are live; this work owns the semaphore.
+        unsafe {
+            check(
+                (dev.f.semaphore)(
+                    dev.device,
+                    &SemaphoreCreateInfo::default(),
+                    null(),
+                    &mut self.incoming,
+                ),
+                "vkCreateSemaphore",
+            )?;
+        }
+
+        let import = ImportSemaphoreFdInfoKHR {
+            semaphore: self.incoming,
+            flags: VK_SEMAPHORE_IMPORT_TEMPORARY_BIT,
+            handle_type: VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT,
+            fd: fd.as_raw_fd(),
+            ..Default::default()
+        };
+
+        // SAFETY: `incoming` is a fresh semaphore and `fd` a live sync_file. Vulkan
+        // takes ownership of the fd only on success, so release it just then.
+        unsafe {
+            check(
+                (self.functions.import)(dev.device, &import),
+                "vkImportSemaphoreFdKHR",
+            )?;
+        }
+
+        let _ = fd.into_raw_fd();
+        Ok(())
+    }
+
+    /// Create the exportable `outgoing` semaphore and the submission `fence`.
+    fn create_completion_objects(&mut self) -> Result<()> {
+        let dev = &self.dev;
+        let export = ExportSemaphoreCreateInfo {
+            handle_types: VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT,
+            ..Default::default()
+        };
+        let signal = SemaphoreCreateInfo {
+            p_next: from_ref(&export).cast(),
+            ..Default::default()
+        };
+
+        // SAFETY: create infos and their extension chain live across the calls;
+        // this work owns and destroys both new handles.
+        unsafe {
+            check(
+                (dev.f.semaphore)(dev.device, &signal, null(), &mut self.outgoing),
+                "vkCreateSemaphore",
+            )?;
+            check(
+                (dev.f.fence)(
+                    dev.device,
+                    &FenceCreateInfo::default(),
+                    null(),
+                    &mut self.fence,
+                ),
+                "vkCreateFence",
+            )
+        }
+    }
+
+    /// Export the submitted `outgoing` semaphore as a sync_file.
+    fn export_completion(&self) -> Result<OwnedFd> {
+        let dev = &self.dev;
+        let get = SemaphoreGetFdInfoKHR {
+            semaphore: self.outgoing,
+            handle_type: VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT,
+            ..Default::default()
+        };
+        let mut fd = -1;
+
+        // SAFETY: `outgoing` has a pending signal operation, as SYNC_FD export requires.
+        unsafe {
+            check(
+                (dev.f.export)(dev.device, &get, &mut fd),
+                "vkGetSemaphoreFdKHR",
+            )?;
+        }
+        if fd < 0 {
+            return Err(Error::other("missing sync_file"));
+        }
+
+        // SAFETY: a successful export transfers ownership of a new, valid fd.
+        Ok(unsafe { OwnedFd::from_raw_fd(fd) })
+    }
+}
+
+impl Drop for Work {
+    fn drop(&mut self) {
+        let dev = &self.dev;
+
+        // SAFETY: wait for submitted work before destroying it, including on
+        // post-submit errors. Destroy and free functions accept null handles.
+        // Freeing imported host memory precedes unmapping `host`, which drops later.
+        unsafe {
+            if self.pending {
+                (self.functions.wait)(dev.device, 1, &self.fence, VK_TRUE, u64::MAX);
+            }
+            if !self.cmd.is_null() {
+                (self.functions.free_cmd)(dev.device, dev.pool, 1, &self.cmd);
+            }
+
+            (dev.f.drop_fence)(dev.device, self.fence, null());
+            for semaphore in [self.incoming, self.outgoing] {
+                (dev.f.drop_semaphore)(dev.device, semaphore, null());
+            }
+
+            (self.functions.destroy_image)(dev.device, self.image, null());
+            (self.functions.destroy_buffer)(dev.device, self.buffer, null());
+            for memory in [self.image_mem, self.buffer_mem] {
+                (self.functions.free)(dev.device, memory, null());
+            }
+        }
+    }
+}
