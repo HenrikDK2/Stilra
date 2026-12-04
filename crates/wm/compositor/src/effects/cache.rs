@@ -21,6 +21,7 @@ struct Key {
     radius: u16,
     frost: u8,
     scene: u64,
+    sole: bool,
 }
 
 #[derive(Default)]
@@ -62,6 +63,15 @@ impl Cache {
             self.tiles.retain(|key, entry| {
                 if entry.sources.contains(&id) && overlaps(entry.input, area) {
                     dirty.add(Rect::new(key.x, key.y, TILE, TILE));
+                    if key.sole
+                        && scene
+                            .surfaces
+                            .iter()
+                            .any(|p| p.id == id && p.commit_generation == entry.generation)
+                    {
+                        entry.displaced.set(true);
+                        return true;
+                    }
                     self.retained -= entry.bytes();
                     false
                 } else {
@@ -181,40 +191,26 @@ impl Cache {
                 .take_while(|p| p.id != s.id)
                 .filter(|p| p.rect.is_some_and(|r| overlaps(r, input)))
         };
-        let mut signature = 0u64;
-        for p in lower() {
-            let r = p.rect.unwrap();
-            let b = p.buffer_rect();
-            for n in [
-                p.id,
-                r.x as u32,
-                r.y as u32,
-                r.w as u32,
-                r.h as u32,
-                b.x as u32,
-                b.y as u32,
-                b.w as u32,
-                b.h as u32,
-                p.border as u32,
-                p.force_opaque as u32,
-                p.effects.opacity as u32,
-                p.effects.blur as u32,
-                p.effects.frost as u32,
-            ] {
-                signature = (signature ^ u64::from(n)).wrapping_mul(1099511628211);
-            }
-        }
+        let (signature, sole) = scene.backdrop(s, input);
         let key = Key {
             x,
             y,
             radius: s.effects.blur,
             frost: s.effects.frost,
             scene: signature,
+            sole: sole.is_some(),
         };
         self.access = self.access.wrapping_add(1);
-        if let Some(entry) = self.tiles.get(&key) {
+        if let Some(entry) = self.tiles.get(&key)
+            && (!entry.displaced.get()
+                || sole.is_some_and(|p| p.commit_generation == entry.generation))
+        {
+            entry.displaced.set(false);
             entry.used.set(self.access);
             return (entry.clone(), false);
+        }
+        if let Some(stale) = self.tiles.remove(&key) {
+            self.retained -= stale.bytes();
         }
         let previous = self.build_ns;
         let start = wm_sys::time::monotonic_ns();
@@ -275,6 +271,8 @@ impl Cache {
         self.build_ns = previous.saturating_add(build_ns);
         let entry = std::rc::Rc::new(Entry {
             used: std::cell::Cell::new(self.access),
+            generation: sole.map_or(0, |p| p.commit_generation),
+            displaced: std::cell::Cell::new(false),
             build_ns,
             row_step,
             pixels,

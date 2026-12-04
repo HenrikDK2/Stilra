@@ -2,6 +2,8 @@ use super::{blur::TILE, cache::Pixel};
 use crate::state::Surface;
 use wm_core::layout::Rect;
 pub(super) struct Entry {
+    pub generation: u64,
+    pub displaced: std::cell::Cell<bool>,
     pub used: std::cell::Cell<u64>,
     pub pixels: Vec<Pixel>,
     pub row_step: i32,
