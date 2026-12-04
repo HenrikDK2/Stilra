@@ -201,6 +201,17 @@ impl State {
             .unwrap_or(PresentPath::Compose);
         let direct_index = candidate.filter(|_| path != PresentPath::Compose);
 
+        let async_flip = self.allow_tearing
+            && direct_index.is_some_and(|index| {
+                let surface = &self.surfaces[index];
+                surface.tearing.current && self.model.fullscreen(surface.id)
+            });
+
+        if self.present_path.is_none() || self.async_flip != async_flip {
+            self.trace.push(Event::Flip(async_flip));
+            self.async_flip = async_flip;
+        }
+
         if self.present_path.is_none() || self.present_path() != path {
             self.dirty.add(self.bounds());
             self.trace.push(Event::Present(path));

@@ -162,6 +162,7 @@ impl State {
             }
         }
 
+        self.allow_tearing = !config.disable_tearing;
         self.keys = config.keys;
 
         if !self.keys.pass.is_empty() {

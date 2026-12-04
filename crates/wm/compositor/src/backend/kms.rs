@@ -54,6 +54,7 @@ pub struct Session<'a> {
     modeset: bool,
     pending: Option<u64>,
     displayed: Option<crate::render::direct::DirectPresent>,
+    flip_mode: FlipMode,
     enabled: bool,
     driver: Option<(u32, u64)>,
     timer: Timer,
@@ -62,6 +63,13 @@ pub struct Session<'a> {
     cursor: Rect,
     cursor_plane: Option<CursorPlane<'a>>,
     cursor_moved: bool,
+}
+
+#[derive(PartialEq, Eq)]
+enum FlipMode {
+    Vsync,
+    Async,
+    AsyncRejected,
 }
 
 impl<'a> Session<'a> {
@@ -172,6 +180,7 @@ impl<'a> Session<'a> {
             modeset: true,
             pending: None,
             displayed: None,
+            flip_mode: FlipMode::Vsync,
             enabled: false,
             driver: None,
             timer,

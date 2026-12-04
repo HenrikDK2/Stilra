@@ -1,6 +1,7 @@
 //! Names accepted in configuration: blocks, settings, and actions.
 
 pub(super) const TOP: &[&str] = &[
+    "allow-tearing",
     "terminal",
     "launcher",
     "layout",

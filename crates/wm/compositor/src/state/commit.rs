@@ -26,6 +26,11 @@ impl State {
         let s = &self.surfaces[index];
         let popup_rect = s.popup.as_ref().and_then(|_| self.popup_rect(s.id));
         let s = &mut self.surfaces[index];
+
+        if let Some(hint) = s.tearing.commit_slot(s.sub.is_some()).take() {
+            s.tearing.current = hint;
+        }
+
         s.apply_representation(&mut self.trace);
         s.apply_color(&mut self.trace);
 

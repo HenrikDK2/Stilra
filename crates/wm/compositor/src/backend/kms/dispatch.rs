@@ -48,6 +48,7 @@ impl Session<'_> {
                             self.plan.refresh_mhz()
                         },
                         e.page_flip,
+                        e.page_flip && self.flip_mode == super::FlipMode::Async,
                     );
 
                     for f in &mut s.surfaces {

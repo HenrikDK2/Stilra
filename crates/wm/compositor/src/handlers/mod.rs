@@ -51,6 +51,7 @@ mod seat;
 mod shell;
 mod shm;
 mod subcompositor;
+pub mod tearing_control;
 mod toplevel;
 mod virtual_keyboard;
 pub mod virtual_pointer;
@@ -61,6 +62,7 @@ pub fn register(d: &DisplayHandle) -> std::io::Result<()> {
     linux_dmabuf::register(d)?;
     color_representation::register(d);
     presentation::register(d);
+    tearing_control::register(d);
     panel::register(d);
     workspace::register(d);
     xwayland_shell::register(d);

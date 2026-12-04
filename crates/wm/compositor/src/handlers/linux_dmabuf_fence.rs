@@ -40,6 +40,7 @@ struct Commit {
     // Keep any shm attachment busy while an earlier dma-buf fence is pending.
     shm_lease: Option<crate::render::direct::DirectPresent>,
     presentation:Vec<wayland_protocols::wp::presentation_time::server::wp_presentation_feedback::WpPresentationFeedback>,
+    hint: Option<bool>,
     color: Color,
     fence: Option<OwnedFd>,
     needs_copy: bool,
@@ -62,6 +63,10 @@ impl Commit {
             &mut surface.presentation.pending
         };
         std::mem::swap(feedback, &mut self.presentation);
+        std::mem::swap(
+            surface.tearing.commit_slot(surface.sub.is_some()),
+            &mut self.hint,
+        );
 
         if surface.color.is_some() || self.color.description.is_some() {
             let color = surface.color.get_or_insert_with(Default::default);
@@ -175,6 +180,7 @@ impl State {
         let mut commit = Commit {
             shm_lease,
             presentation: Vec::new(),
+            hint: None,
             color: Color::default(),
             fence,
             needs_copy,

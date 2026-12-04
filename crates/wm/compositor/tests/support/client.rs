@@ -111,6 +111,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (),
     );
     let surface = comp.create_surface(q, ());
+
+    if let Some(hint) = std::env::args()
+        .nth(3)
+        .filter(|arg| matches!(arg.as_str(), "async" | "vsync"))
+    {
+        presentation_client::set_hint(&g, &surface, q, &hint)?;
+    }
+
     effect_client::region(&comp, &surface, q);
     let mut role = None;
     let mut layer = None;

@@ -166,6 +166,10 @@ impl State {
                 r.cache();
             }
 
+            if let Some(hint) = s.tearing.pending.take() {
+                s.tearing.cached = Some(hint);
+            }
+
             sub.cached = true;
             sub.callbacks = s.callbacks.len() - s.committed_callbacks;
             s.cache_feedback(&mut self.trace);

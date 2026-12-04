@@ -14,6 +14,7 @@ impl State {
             dma: Default::default(),
             map_generation: 0,
             color: None,
+            tearing: Default::default(),
             representation: None,
             held: None,
             has_committed_buffer: false,

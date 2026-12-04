@@ -69,6 +69,24 @@ def pace():
         assert all(a < b for a, b in zip(deadlines, deadlines[1:])), ticks
 
 
+def tearing_control():
+    for hint, config, expected in (
+        ("async", None, ["vsync", "async", "vsync"]),
+        ("vsync", None, ["vsync"]),
+        ("async", "allow-tearing = off\n", ["vsync"]),
+    ):
+        with session(config=config) as s:
+            client = s.process([HELPER, "95", "fullscreen-initial", hint], stderr=sp.PIPE)
+            line(client.stderr, b"entered")
+            assert s.pixels() == bytes([95]) * (320 * 240 * 3)
+            s.send("2")
+            line(client.stderr, rb"fullscreen=false")
+            s.pixels()
+            events = s.finish()
+            assert ["present", "path=direct"] in events
+            assert [value for event, value in events if event == "flip"] == expected
+
+
 def presentation():
     with session("--refresh", "30", env={"WM_TEST_TIME_SCALE": "100"}) as s:
         disconnected = s.process([HELPER, "75", "presentation", "disconnect"], stderr=sp.PIPE)

@@ -30,7 +30,6 @@ Spec `phase1.md#panel`, design `design/panel/`.
 
 ### Other missing features
 
-- `wp_tearing_control_v1` and async page flips for the fullscreen driving surface; synchronized flip fallback.
 - `xdg-desktop-portal` GlobalShortcuts over in-house D-Bus.
 - Per-output "SDR vividness" 0-100 % (default 0).
 - YCbCr surface rendering (`wp_color_representation_v1` with dmabuf).

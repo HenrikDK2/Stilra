@@ -160,6 +160,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     s.pixel_pool = args::pixel_pool(render_threads)?;
     s.notice.duration_ns /= u64::from(scale);
     kms_options.start_color(&mut s, plan.as_ref(), &backend, config.reference_white);
+    s.allow_tearing = !config.disable_tearing;
     s.keys = config.keys;
     s.window = config.window;
     s.apps = config.apps;
