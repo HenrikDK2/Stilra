@@ -30,6 +30,7 @@ impl State {
 
         // Initial layout decides which pixels can go straight into the output frame.
         let defer = new_image
+            && self.gpu.is_none()
             && !buffer.alpha
             && !buffer.ten_bit
             && surface.color.is_none()

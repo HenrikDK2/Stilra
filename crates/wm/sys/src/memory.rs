@@ -102,7 +102,7 @@ impl Mapping {
             len,
         })
     }
- 
+
     /// Drop local page-table entries after importing a complete client image.
     /// The shared file retains its contents for subsequent commits and other readers.
     pub fn discard_resident_pages(&self) {
