@@ -1,14 +1,11 @@
 //! Opaque 8-bit SDR to PQ10: per-channel contributions summed in light, then one code lookup.
-use super::{channels, pack};
+use super::{MAX_CODE_10, channels, pack};
 use crate::spans::convert_spans;
 use crate::{Rgb, Transfer, Transform};
 
 // Light bins keep seven mantissa bits per exponent, from 2^-32 nits upward.
 const CODE_SHIFT: u32 = 16;
 const CODE_BASE: u32 = (127 - 32) << 7;
-
-/// Largest 10-bit code, as a float scale.
-const MAX_CODE_10: f32 = 1023.;
 
 /// Largest 8-bit code, as a float scale.
 const MAX_CODE_8: f32 = 255.;
@@ -75,11 +72,13 @@ fn is_white_preserving_row(row: &Rgb) -> bool {
 }
 
 impl SdrPqRows {
+    /// Uses `kernel` for mixed spans; the scalar path converts the remaining tail.
     pub fn with_kernel(mut self, kernel: SdrKernel) -> Self {
         self.kernel = Some(kernel);
         self
     }
 
+    /// Converts XRGB8888 words to XRGB2101010 PQ words.
     pub fn xrgb2101010(&self, src: &[u32], dst: &mut [u32]) {
         assert_eq!(src.len(), dst.len());
         convert_spans(
@@ -97,6 +96,7 @@ impl SdrPqRows {
         );
     }
 
+    /// Scalar conversion of one pixel; the kernel reproduces it.
     fn packed(&self, pixel: u32) -> u32 {
         let [red, green, blue] = channels(pixel);
         let light: Rgb = std::array::from_fn(|channel| {

@@ -41,6 +41,7 @@ impl Rows {
         }
     }
 
+    /// Adds both HDR kernels when the transform qualifies for `with_kernel`.
     pub fn with_kernels(self, kernel: HdrKernel, over: HdrOverKernel) -> Self {
         let mut rows = self.with_kernel(kernel);
         rows.over_kernel = rows.kernel.map(|_| over);
@@ -72,6 +73,7 @@ impl Rows {
         }
     }
 
+    /// Converts to XRGB2101010, using the HDR kernel for mixed spans when set.
     pub fn xrgb2101010(&self, src: &[u32], dst: &mut [u32], input: Input) {
         assert_eq!(src.len(), dst.len());
         let constant_backdrop = match input {

@@ -18,6 +18,12 @@ const BRADFORD: Matrix = [
 /// Smallest determinant accepted before primaries count as singular.
 const MIN_DETERMINANT: f32 = 1e-10;
 
+// H.273 limited-range codes at 8 bits: luma spans 16..=235, chroma 16..=240 around 128.
+const LIMITED_BLACK_8: f32 = 16.;
+const LIMITED_LUMA_SPAN_8: f32 = 219.;
+const LIMITED_CHROMA_SPAN_8: f32 = 224.;
+const CHROMA_ZERO_8: f32 = 128.;
+
 pub(crate) fn dot(lhs: Rgb, rhs: Rgb) -> f32 {
     lhs[0] * rhs[0] + lhs[1] * rhs[1] + lhs[2] * rhs[2]
 }
@@ -102,6 +108,7 @@ pub(crate) fn conversion(source: Primaries, destination: Primaries) -> Matrix {
     mul(inverse(destination_to_xyz), source_to_xyz)
 }
 
+/// Luma coefficient set (Kr, Kb) for Y'CbCr decoding.
 #[derive(Clone, Copy)]
 pub enum YCbCrCoefficients {
     Bt601,
@@ -109,6 +116,7 @@ pub enum YCbCrCoefficients {
     Bt2020,
 }
 
+/// Quantization range of Y'CbCr code values.
 #[derive(Clone, Copy)]
 pub enum YCbCrRange {
     Full,
@@ -136,9 +144,13 @@ pub fn ycbcr_to_rgb(
     let step = (1u32 << (bit_depth - 8)) as f32;
     let (y_offset, y_scale, c_scale) = match range {
         YCbCrRange::Full => (0., 1., 1.),
-        YCbCrRange::Limited => (16. * step / max, max / (219. * step), max / (224. * step)),
+        YCbCrRange::Limited => (
+            LIMITED_BLACK_8 * step / max,
+            max / (LIMITED_LUMA_SPAN_8 * step),
+            max / (LIMITED_CHROMA_SPAN_8 * step),
+        ),
     };
-    let c_offset = 128. * step / max;
+    let c_offset = CHROMA_ZERO_8 * step / max;
 
     let cb = 2. * (1. - kb) * c_scale;
     let cr = 2. * (1. - kr) * c_scale;

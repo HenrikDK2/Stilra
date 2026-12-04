@@ -17,6 +17,15 @@ const HLG_A: f32 = 0.17883277;
 const HLG_B: f32 = 0.28466892;
 const HLG_C: f32 = 0.5599107;
 
+// ITU-R BT.2100 HLG system gamma: 1.2 + 0.42 * log10(peak / 1000 cd/m²).
+const HLG_GAMMA_AT_REFERENCE: f32 = 1.2;
+const HLG_GAMMA_SLOPE: f32 = 0.42;
+const HLG_REFERENCE_PEAK: f32 = 1000.;
+const HLG_MIN_GAMMA: f32 = 0.1;
+
+/// Keeps `1 - beta` nonzero so the HLG black lift stays invertible.
+const HLG_MAX_BETA: f32 = 0.999999;
+
 // IEC 61966-2-1 sRGB piecewise curve.
 const SRGB_DECODE_KNEE: f32 = 0.04045;
 const SRGB_ENCODE_KNEE: f32 = 0.0031308;
@@ -27,6 +36,7 @@ const SRGB_GAMMA: f32 = 2.4;
 
 const GAMMA22: f32 = 2.2;
 
+/// PQ inverse EOTF: luminance in cd/m² to a signal in 0..=1.
 pub fn pq_encode(nits: f32) -> f32 {
     if nits <= 0. {
         return 0.;
@@ -38,6 +48,7 @@ pub fn pq_encode(nits: f32) -> f32 {
     (PQ_M2 * ratio_minus_one.ln_1p()).exp()
 }
 
+/// PQ EOTF: a signal in 0..=1 to luminance in cd/m².
 pub fn pq_decode(signal: f32) -> f32 {
     let delta = (signal.clamp(0., 1.).ln() / PQ_M2).exp_m1();
     PQ_PEAK * (((1. - PQ_C1) + delta).max(0.) / ((PQ_C2 - PQ_C3) - PQ_C3 * delta)).powf(1. / PQ_M1)
@@ -60,6 +71,7 @@ pub(crate) struct Curve {
 }
 
 impl Curve {
+    /// Requires finite, ordered luminances and a positive reference white.
     pub(crate) fn new(description: &ColorDescription) -> Self {
         let luminance = description.luminance;
         assert!(
@@ -69,10 +81,12 @@ impl Curve {
                 && luminance.reference_white > 0.
                 && luminance.reference_white.is_finite()
         );
-        let gamma = (1.2 + 0.42 * (luminance.max / 1000.).log10()).max(0.1);
+        let gamma = (HLG_GAMMA_AT_REFERENCE
+            + HLG_GAMMA_SLOPE * (luminance.max / HLG_REFERENCE_PEAK).log10())
+        .max(HLG_MIN_GAMMA);
         let beta = (3. * (luminance.min / luminance.max).powf(1. / gamma))
             .sqrt()
-            .min(0.999999);
+            .min(HLG_MAX_BETA);
         Self {
             kind: description.transfer,
             white: luminance.reference_white,

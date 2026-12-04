@@ -1,3 +1,7 @@
+/// SDR reference white in cd/m², per ITU-R BT.2408.
+const SDR_REFERENCE_WHITE: f32 = 203.;
+
+/// RGB primaries and white point.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Primaries {
     Srgb,
@@ -7,6 +11,7 @@ pub enum Primaries {
     Custom([[f32; 2]; 4]),
 }
 
+/// Transfer function between signal and light.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Transfer {
     Gamma22,
@@ -16,12 +21,18 @@ pub enum Transfer {
     Linear,
 }
 
+/// Display luminances in cd/m².
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Luminance {
+    /// Diffuse white; relative transfers map signal 1.0 here.
     pub reference_white: f32,
+    /// Black level.
     pub min: f32,
+    /// Peak luminance.
     pub max: f32,
+    /// Content light level of the brightest pixel, when known.
     pub max_cll: Option<f32>,
+    /// Content light level of the brightest frame average, when known.
     pub max_fall: Option<f32>,
 }
 
@@ -33,6 +44,7 @@ pub struct MasteringDisplay {
     pub max: f32,
 }
 
+/// Full description of a surface or output color space.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ColorDescription {
     pub primaries: Primaries,
@@ -48,9 +60,9 @@ impl Default for ColorDescription {
             primaries: Primaries::Srgb,
             transfer: Transfer::Gamma22,
             luminance: Luminance {
-                reference_white: 203.,
+                reference_white: SDR_REFERENCE_WHITE,
                 min: 0.,
-                max: 203.,
+                max: SDR_REFERENCE_WHITE,
                 max_cll: None,
                 max_fall: None,
             },
@@ -58,6 +70,7 @@ impl Default for ColorDescription {
     }
 }
 
+/// Conversion preferences that are not part of either color description.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Options {
     /// SDR gamut stretch as a fraction from 0 (colorimetric) to 1 (100%).

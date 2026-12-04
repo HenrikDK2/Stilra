@@ -26,6 +26,7 @@ use curve::{Curve, PQ_PEAK};
 use matrix::{ID, Matrix, apply, conversion, dot};
 use tone::Eetf;
 
+/// Red, green and blue components; signal or light depending on context.
 pub type Rgb = [f32; 3];
 
 /// Converts straight full-range RGB signals between two color descriptions.
@@ -69,6 +70,7 @@ impl Transform {
         }
     }
 
+    /// True when `pixel` returns its input unchanged.
     pub fn is_identity(&self) -> bool {
         self.identity
     }

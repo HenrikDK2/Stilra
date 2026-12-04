@@ -149,6 +149,7 @@ pub struct Rows {
 }
 
 impl Transform {
+    /// Read native XRGB8888 or premultiplied ARGB8888 words.
     pub fn rows(&self) -> Rows {
         self.input_rows(PixelFormat::Argb8888)
     }
@@ -273,6 +274,7 @@ impl Rows {
         light.map(|value| self.encode.get(value))
     }
 
+    /// Converts to 16-bit normalized RGB, blending partial coverage over the backdrop.
     pub fn rgb16(&self, src: &[u32], dst: &mut [[u16; 3]], input: Input) {
         assert_eq!(src.len(), dst.len());
         for (&pixel, out) in src.iter().zip(dst) {
