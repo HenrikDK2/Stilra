@@ -79,6 +79,7 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
         let v = args.next().ok_or("missing option value")?;
         match k.as_str() {
             "--config" => config = Some(PathBuf::from(v)),
+            "--kms-snapshot" => kms_options.snapshot = Some(v.into()),
             "--card" => kms_options.card = Some(v.into()),
             "--output" => kms_options.output = Some(v),
             "--mode" => kms_options.mode = Some(v),

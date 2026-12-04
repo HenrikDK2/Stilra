@@ -1,5 +1,7 @@
 mod discover;
+mod hdr;
 mod inputs;
+mod snapshot;
 pub(super) use inputs::readable_inputs;
 use std::path::PathBuf;
 use wm_sys::drm::{Card, Connector, Mode};
@@ -13,12 +15,29 @@ pub struct Options {
     pub vrr: Option<String>,
     pub hdr: bool,
     pub dry: bool,
+    pub snapshot: Option<PathBuf>,
+    pub overrides: wm_display::Overrides,
+}
+impl Options {
+    pub fn configure(&mut self, backend: &str, config: &wm_core::config::Config) -> Result<()> {
+        self.overrides.peak_nits = config.peak_nits;
+        self.overrides.min_nits = config.min_nits;
+        if self.snapshot.is_some() && !self.dry {
+            return Err("--kms-snapshot requires --dry-run".into());
+        }
+        if self.dry && backend != "kms" {
+            return Err("--dry-run requires --backend kms".into());
+        }
+        Ok(())
+    }
 }
 pub struct Plan {
     pub card: Card,
     pub crtc: u32,
     pub pipe: u32,
-    pub hdr_metadata: Option<[u8; 32]>,
+    pub connector: u32,
+    pub color: hdr::ConnectorPlan,
+    pub previous_metadata: Option<Vec<u8>>,
     pub plane: u32,
     pub cursor: Option<u32>,
     pub mode: Mode,
@@ -66,6 +85,39 @@ fn select(
         .ok_or_else(|| "no modes".into())
 }
 impl Plan {
+    pub fn dry_run(opts: &Options) -> Result<()> {
+        if let Some(dir) = &opts.snapshot {
+            return snapshot::print(dir, opts);
+        }
+        Self::discover(opts).map(drop)
+    }
+    pub fn restore_color(&self) -> std::io::Result<()> {
+        if self.color.hdr.is_none() && self.color.settings.iter().all(|p| p.previous == p.value) {
+            return Ok(());
+        }
+        let mut request = self.card.atomic_request();
+        // Recreate saved bytes: the old blob ID can expire after the first commit.
+        let blob = self
+            .previous_metadata
+            .as_deref()
+            .map(|b| self.card.create_blob(b))
+            .transpose()?;
+        let result = (|| {
+            for p in &self.color.settings {
+                let value = if p.key == wm_sys::drm::HDR_OUTPUT_METADATA {
+                    blob.unwrap_or(0).into()
+                } else {
+                    p.previous
+                };
+                request.set(self.connector, &self.card.scalar_property(p.id)?, value)?;
+            }
+            request.commit(wm_sys::drm::ALLOW_MODESET, 0)
+        })();
+        if let Some(id) = blob {
+            self.card.destroy_blob(id)?;
+        }
+        result
+    }
     pub fn refresh_mhz(&self) -> i32 {
         (hz(&self.mode) * 1000.).round() as i32
     }

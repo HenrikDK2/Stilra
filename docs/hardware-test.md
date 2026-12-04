@@ -29,3 +29,9 @@ For a responsive compositor, try Ctrl+Alt+Backspace or Super+Shift+E. For a stal
 3. EVIOCGRAB keeps SysRq keystrokes from the kernel. Once the grab is released (for example, after SIGKILL), try Alt+SysRq+R, release the keys, then Ctrl+Alt+Fn. As a last resort use Alt+SysRq+S, U, B for sync, read-only remount and reboot.
 
 Relative pointers only. New devices are enumerated on VT return. HDR-on requires a PQ/BT.2020 scanout pipeline.
+
+## HDR planning (unverified on hardware)
+
+Use `wm --backend kms --dry-run --hdr on` to inspect the primary plane format, connector property IDs, PQ metadata bytes and restore values. The selected output accepts optional `peak` and `min` settings in nits in the config's `output` block. MaxCLL and MaxFALL are zero (unknown). Missing PQ/type 1 metadata, connector properties or XR30 support selects SDR. Live HDR startup refuses until PQ rendering is connected.
+
+`just flow kms-hdr` uses a synthetic EDID and connector snapshot through the same planner, without opening devices.
