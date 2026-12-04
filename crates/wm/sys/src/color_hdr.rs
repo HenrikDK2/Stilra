@@ -10,6 +10,15 @@ pub fn words(bytes: &[u8]) -> &[u32] {
     words
 }
 
+/// View a mutable word-aligned compositor image row.
+pub fn words_mut(bytes: &mut [u8]) -> &mut [u32] {
+    // SAFETY: u32 has no invalid bit patterns. The exclusive borrow and
+    // alignment partition come from the original mutable slice.
+    let (prefix, words, suffix) = unsafe { bytes.align_to_mut::<u32>() };
+    assert!(prefix.is_empty() && suffix.is_empty());
+    words
+}
+
 pub type Tables<'a> = (&'a [f32], &'a [f32], &'a [f32], &'a [f32]);
 
 pub fn hdr(

@@ -5,6 +5,7 @@
 //! code across ST 2084); rounding can change the output by one code.
 //! HLG's OOTF, tone mapping and chroma compression couple RGB components.
 //! Baking those operations into a single lookup requires a 3D LUT.
+mod argb;
 use crate::spans::convert_spans;
 use crate::{Rgb, Transfer, Transform, apply};
 
@@ -149,7 +150,7 @@ impl Rows {
         self
     }
 
-    fn pixel(&self, pixel: u32, input: Input) -> Rgb {
+    fn pixel(&self, pixel: u32, input: Input, keep_alpha: bool) -> Rgb {
         let t = &self.t;
         let levels = self.decode.len();
         let (c, coverage, max) = if levels == 1024 {
@@ -189,7 +190,7 @@ impl Rows {
                         .map(|lut| lut.get(crate::dot(t.dst.y, rgb))),
                 )
             };
-            if alpha == max {
+            if alpha == max || keep_alpha {
                 mapped
             } else {
                 std::array::from_fn(|i| a * mapped[i] + (1. - a) * back[i])
@@ -203,7 +204,12 @@ impl Rows {
         convert_spans(
             src,
             dst,
-            |p| pack(self.pixel(p, input).map(|v| (v * 1023.).round() as u32)),
+            |p| {
+                pack(
+                    self.pixel(p, input, false)
+                        .map(|v| (v * 1023.).round() as u32),
+                )
+            },
             |src, dst| {
                 let done = match self.kernel {
                     Some(f) => f(
@@ -225,7 +231,10 @@ impl Rows {
                     _ => 0,
                 };
                 for (&p, d) in src[done..].iter().zip(&mut dst[done..]) {
-                    *d = pack(self.pixel(p, input).map(|v| (v * 1023.).round() as u32));
+                    *d = pack(
+                        self.pixel(p, input, false)
+                            .map(|v| (v * 1023.).round() as u32),
+                    );
                 }
             },
         );
@@ -233,7 +242,9 @@ impl Rows {
     pub fn rgb16(&self, src: &[u32], dst: &mut [[u16; 3]], input: Input) {
         assert_eq!(src.len(), dst.len());
         for (&p, d) in src.iter().zip(dst) {
-            *d = self.pixel(p, input).map(|v| (v * 65535.).round() as u16);
+            *d = self
+                .pixel(p, input, false)
+                .map(|v| (v * 65535.).round() as u16);
         }
     }
 }

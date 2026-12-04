@@ -6,16 +6,15 @@ use crate::{
     state::{PixelStorage, State, Surface},
     trace::Event,
 };
-use pixels::{convert_run, sdr, transform};
 use std::cell::{Cell, RefCell};
-use wm_color::{ColorDescription, Transform};
+use wm_color::ColorDescription;
 use wm_core::layout::Rect;
 
 pub(crate) struct Image {
     raw: PixelStorage,
     raw_rows: Vec<Option<[u8; 4]>>,
     source: ColorDescription,
-    fallback: Transform,
+    fallback: Option<pixels::Output>,
     output: RefCell<Option<pixels::Output>>,
     stale: bool,
     path: Cell<Option<&'static str>>,
@@ -27,7 +26,7 @@ impl Image {
             raw: Default::default(),
             raw_rows: Vec::new(),
             source,
-            fallback: transform(source, ColorDescription::default()),
+            fallback: None,
             output: Default::default(),
             stale: true,
             path: Default::default(),
@@ -89,7 +88,7 @@ fn finish(s: &mut Surface, src: ColorDescription, active: &mut bool) {
             image.path.set(None);
         }
         image.source = src;
-        image.fallback = transform(src, ColorDescription::default());
+        image.fallback = None;
         *image.output.get_mut() = None;
         s.damage.add(full);
     }
@@ -119,7 +118,7 @@ fn finish(s: &mut Surface, src: ColorDescription, active: &mut bool) {
 }
 
 fn mirror(
-    image: &Image,
+    image: &mut Image,
     pixels: &mut PixelStorage,
     solid_rows: &mut [Option<[u8; 4]>],
     stride: usize,
@@ -131,10 +130,18 @@ fn mirror(
         return;
     }
 
+    let rows = pixels::Output::get(
+        &mut image.fallback,
+        image.source,
+        ColorDescription::default(),
+        ten_bit,
+    );
     for y in r.y as usize..(r.y + r.h) as usize {
         let at = y * stride + r.x as usize;
         if let Some(color) = image.raw_rows.get(y).copied().flatten() {
-            solid_rows[y] = Some(sdr(&image.fallback, color, ten_bit, alpha));
+            let mut out = [0];
+            rows.argb8888(&[u32::from_le_bytes(color)], &mut out, alpha);
+            solid_rows[y] = Some(out[0].to_le_bytes());
             continue;
         }
         if let Some(old) = solid_rows.get_mut(y).and_then(Option::take) {
@@ -144,9 +151,11 @@ fn mirror(
                 .fill(old);
         }
         let bytes = at * 4..(at + r.w as usize) * 4;
-        convert_run(&image.raw[bytes.clone()], &mut pixels[bytes], |p| {
-            sdr(&image.fallback, p, ten_bit, alpha)
-        });
+        rows.argb8888(
+            wm_sys::color_hdr::words(&image.raw[bytes.clone()]),
+            wm_sys::color_hdr::words_mut(&mut pixels[bytes]),
+            alpha,
+        );
     }
 }
 
@@ -277,7 +286,6 @@ pub(crate) fn paint(s: &mut State) {
         let mut cache = h.output.borrow_mut();
         let t = (!copy)
             .then(|| pixels::Output::get(&mut cache, h.source, out.description, surface.ten_bit));
-        let buffer = surface.buffer_rect();
         for r in s
             .dirty
             .iter()
@@ -285,15 +293,7 @@ pub(crate) fn paint(s: &mut State) {
             .flat_map(|(i, r)| visibility::pieces(r.clip(area), &[], s.dirty.previous(i)))
             .filter(|r| r.w > 0 && r.h > 0)
         {
-            for y in r.y..r.y + r.h {
-                let sy = (y - buffer.y) as usize;
-                let start = sy * surface.image_w as usize + (r.x - buffer.x) as usize;
-                let row = &h.raw[start * 4..(start + r.w as usize) * 4];
-                let pos = (y * s.w + r.x) as usize;
-                let dst = &mut out.pixels[pos..pos + r.w as usize];
-                let solid = h.raw_rows.get(sy).copied().flatten();
-                pixels::output_row(row, dst, solid, t, h.path.get() == Some("over"));
-            }
+            pixels::paint_rect(surface, h, r, &mut out.pixels, s.w, t);
         }
     }
 }

@@ -1,52 +1,5 @@
 use wm_color::{ColorDescription, Input, Rows, Transform};
 
-pub(super) fn transform(src: ColorDescription, dst: ColorDescription) -> Transform {
-    Transform::new(&src, &dst, Default::default())
-}
-
-pub(super) fn convert_run(src: &[u8], dst: &mut [u8], mut f: impl FnMut([u8; 4]) -> [u8; 4]) {
-    let mut last = None;
-    for (&p, d) in src
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .zip(dst.as_chunks_mut::<4>().0)
-    {
-        let (key, result) = last.get_or_insert_with(|| (p, f(p)));
-        if *key != p {
-            *key = p;
-            *result = f(p);
-        }
-        *d = *result;
-    }
-}
-
-fn unpack(p: [u8; 4], ten: bool, alpha: bool) -> ([f32; 3], f32) {
-    let word = u32::from_le_bytes(p);
-    if ten {
-        (
-            [20, 10, 0].map(|shift| ((word >> shift) & 1023u32) as f32 / 1023.),
-            if alpha { (word >> 30) as f32 / 3. } else { 1. },
-        )
-    } else {
-        (
-            [2, 1, 0].map(|i| f32::from(p[i]) / 255.),
-            if alpha { f32::from(p[3]) / 255. } else { 1. },
-        )
-    }
-}
-
-pub(super) fn sdr(t: &Transform, p: [u8; 4], ten: bool, alpha: bool) -> [u8; 4] {
-    let (rgb, a) = unpack(p, ten, alpha);
-    if a == 0. {
-        return [0; 4];
-    }
-    let [r, g, b] = t
-        .pixel(rgb.map(|v| (v / a).min(1.)))
-        .map(|v| (v * a * 255.).round() as u8);
-    [b, g, r, (a * 255.).round() as u8]
-}
-
 pub(super) struct Output {
     dst: ColorDescription,
     ten: bool,
@@ -61,7 +14,7 @@ impl Output {
         ten: bool,
     ) -> &Rows {
         if cache.as_ref().is_none_or(|o| o.dst != dst || o.ten != ten) {
-            let t = transform(src, dst);
+            let t = Transform::new(&src, &dst, Default::default());
             let rows =
                 (if ten { t.rows10() } else { t.rows() }).with_kernel(wm_sys::color_hdr::hdr);
             *cache = Some(Self { dst, ten, rows });
@@ -70,7 +23,7 @@ impl Output {
     }
 }
 
-pub(super) fn output_row(
+fn output_row(
     row: &[u8],
     dst: &mut [u32],
     solid: Option<[u8; 4]>,
@@ -114,5 +67,25 @@ pub(super) fn output_row(
         }
     } else {
         convert(src, dst, Input::Xrgb);
+    }
+}
+
+pub(super) fn paint_rect(
+    surface: &crate::state::Surface,
+    h: &super::Image,
+    r: wm_core::layout::Rect,
+    frame: &mut [u32],
+    stride: i32,
+    t: Option<&Rows>,
+) {
+    let buffer = surface.buffer_rect();
+    let over = h.path.get() == Some("over");
+    for y in r.y..r.y + r.h {
+        let sy = (y - buffer.y) as usize;
+        let start = sy * surface.image_w as usize + (r.x - buffer.x) as usize;
+        let row = &h.raw[start * 4..(start + r.w as usize) * 4];
+        let pos = (y * stride + r.x) as usize;
+        let solid = h.raw_rows.get(sy).copied().flatten();
+        output_row(row, &mut frame[pos..pos + r.w as usize], solid, t, over);
     }
 }
