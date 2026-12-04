@@ -163,7 +163,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let commands = |c: &Config| config::commands(c, &terminal, &launcher);
     let (term, launch) = commands(&config);
-    let programs = spawn::Programs::new(term, launch, name.to_owned())?;
+    let programs = spawn::Programs::new(term.clone(), launch.clone(), name.to_owned())?;
     let plan = if backend == "kms" {
         Some(backend::kms::Plan::discover(&kms_options)?)
     } else {
@@ -189,11 +189,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         config.layouts,
     )?;
     s.keys = config.keys;
-    s.show_errors(&errors);
+    s.show_errors(&errors)?;
     let poll = Poll::new()?;
-    if let Some(w) = &watch {
-        poll.watch(w.as_fd(), 8)?
-    }
+    s.notice.configure(term, launch, config_path.as_deref());
+    s.notice.watch(&poll, watch.as_ref())?;
     poll.watch(socket.as_fd(), 1)?;
     poll.watch(d.as_fd(), 2)?;
     poll.watch(s.programs.signals.as_fd(), 3)?;
@@ -228,6 +227,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let result = (|| -> Result<(), Box<dyn std::error::Error>> {
         while !s.exit {
             match poll.wait()? {
+                10 => s.expire_notice()?,
                 8 => config::saved(
                     watch.as_mut().unwrap(),
                     config_path.as_deref(),

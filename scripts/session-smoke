@@ -611,6 +611,15 @@ app *chat {
 
 
 def invalid():
+    with session(config="terminal = missing-term-test\nlauncher = missing-launch-test") as s:
+        for key, setting, exe in [("Super+Return", "terminal", "missing-term-test"), ("Super+Space", "launcher", "missing-launch-test")]:
+            s.send(key)
+            path = Path(s.env["XDG_CONFIG_HOME"]) / "wm/config"
+            line(s.wm.stderr, re.escape(f"'{exe}' was not found. Set {setting} = <program> in {path}.".encode()))
+            banner(s)
+        line(s.wm.stderr, b"shortcut notice expired")
+        s.pixels((160,16,BG))
+        s.finish()
     with tempfile.TemporaryDirectory(prefix="wm-invalid-") as directory:
         config = Path(directory) / "wm/config"
         config.parent.mkdir()
@@ -625,6 +634,20 @@ def invalid():
         for fix in ("terminal", "Return"):
             assert f"did you mean '{fix}'?" in result.stderr
         assert "termnal = foot\n^^^^^^^" in result.stderr
+        with session("--size", "1920x1080", config=bad) as s:
+            frame = dump_frame(s.fd, s.path / "frame").split(b"\n255\n", 1)[1]
+            colors = [bytes(rgb) for rgb in [(30,33,40), (240,237,231), (170,174,177), (255,191,90)]]
+            bg, bright, dim, accent = colors
+            top = frame[16*1920*3:17*1920*3]
+            left = top.index(bg) // 3
+            width = top.count(bg)
+            assert left == (1920-width)//2 and width <= 1920*0.7
+            assert all(color in frame for color in (bright, dim, accent))
+            # First lit row of the headline repeats at 2x scale.
+            start = (32*1920+left+16)*3
+            assert bright in frame[start:start+36]
+            assert frame[start:start+36] == frame[start+1920*3:start+1920*3+36]
+            s.finish()
         defaults = sp.check_output([BIN / "wm", "--default-config"], text=True, env=env)
         config.write_text(defaults)
         sp.run(check, env=env, check=True)
@@ -652,6 +675,14 @@ keybinds {
             ("11:1","missing its closing"), ("13:2","shortcut appears twice"),
         ]:
             assert re.search(rf"{location}: .*{reason}",errors.stderr),errors.stderr
+        config.write_text("layout wide {\n colums = 1 2 1\n fill = middle, left, rigth, 20th\n}\nlayout empty { }")
+        cascade = sp.run(check, env=env, capture_output=True, text=True)
+        assert cascade.returncode == 1
+        assert "did you mean 'columns'?" in cascade.stderr
+        assert cascade.stderr.count("This layout needs column widths.") == 1
+        assert "did you mean 'right'?" in cascade.stderr
+        assert cascade.stderr.count("not a column") == 1
+        assert ":5:8: This layout needs column widths." in cascade.stderr
         config.write_bytes(b"# first line\nterminal = \xff\nlauncher = \xff")
         encoding = sp.run(check, env=env, capture_output=True, text=True)
         assert encoding.returncode == 1
@@ -695,8 +726,8 @@ keybinds {
 
 
 def banner(s):
-    data = s.pixels((0,0,bytes([30,33,40])))
-    assert bytes([240,237,231]) in data and bytes([255,191,90]) in data
+    data = s.pixels((160,16,bytes([30,33,40])))
+    assert bytes([240,237,231]) in data
 
 
 

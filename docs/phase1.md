@@ -81,6 +81,8 @@ Tooling:
 - Reload on save (inotify, no polling): a valid file applies at once, no restart or command. Workspaces keep their layout by name; a removed layout falls back to the first.
 - Invalid file at startup: wm starts with built-ins. Only `--check-config` exits with a validation failure.
 - Invalid file on save: the running config stays; wm shows an on-screen banner (in-house bitmap font) and prints the same text to stderr. The banner lists each error in plain words: line number, the offending line with the word marked, what is wrong, and the fix or nearest valid name. It shows up to eight errors and a remaining count. Every save updates it; a valid file clears it.
+- Banner: centered at the top, at most 70% of output width. Glyph scale 2 through 2560 px, 3 above. Headline gives the count; wrapped error groups have one blank line between them. Source is dimmed; the offending word uses the accent color.
+- Missing launcher or terminal on shortcut: show the program name, setting and config path for three seconds, then restore any config errors.
 - Wording: say what the user should type, not parser terms (`'colums' is not a setting here. Did you mean 'columns'?`, not `unexpected identifier`).
 
 ## Keybindings

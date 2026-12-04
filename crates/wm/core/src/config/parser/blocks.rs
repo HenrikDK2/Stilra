@@ -49,7 +49,24 @@ impl Block<'_> {
             return;
         }
         let Some(weights) = self.fields.get("columns") else {
-            errors.push(self.label.problem(MISSING_COLUMNS));
+            if !self.suggested_columns {
+                errors.push(self.label.problem(MISSING_COLUMNS));
+            }
+            for name in ["fill", "extra"] {
+                if let Some(value) = self.fields.get(name) {
+                    for item in value.text.split(',') {
+                        let word = value.part(item.trim());
+                        if !["left", "middle", "right"].contains(&word.text)
+                            && column_index(word.text, usize::MAX).is_none()
+                        {
+                            let mut d = word.unknown(COLUMN, &["left", "middle", "right"]);
+                            d.expected =
+                                "left, middle, right, or a column number such as 1 or 1st".into();
+                            errors.push(d);
+                        }
+                    }
+                }
+            }
             return;
         };
         let mut widths = Vec::new();

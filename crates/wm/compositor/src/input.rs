@@ -281,9 +281,7 @@ impl State {
             self.routes[i] = KeyRoute::Binding;
             match action {
                 Action::Terminal | Action::Launcher => {
-                    if let Some(pid) = self.programs.launch(action == Action::Terminal) {
-                        self.trace.push(Event::Number("spawn", pid.into()))
-                    }
+                    self.launch_program(action == Action::Terminal);
                 }
                 Action::Exit => self.exit = true,
                 Action::Close => {
