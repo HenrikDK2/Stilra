@@ -13,7 +13,6 @@ use wayland_client::{ConnectError, DispatchError, backend::WaylandError, globals
 ///
 /// assert_eq!(error.to_string(), "compositor lacks wl_shm");
 /// ```
-#[derive(Debug)]
 pub enum Error {
     /// `WAYLAND_DISPLAY` is unset or the socket refused the connection.
     Connect(ConnectError),
@@ -55,6 +54,14 @@ impl fmt::Display for Error {
             Self::Dispatch(error) => write!(formatter, "wayland dispatch: {error}"),
             Self::Io(error) => error.fmt(formatter),
         }
+    }
+}
+
+/// Same text as `Display`: a derived `Debug` would add code to every app for
+/// output nobody reads differently.
+impl fmt::Debug for Error {
+    fn fmt(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        fmt::Display::fmt(self, formatter)
     }
 }
 

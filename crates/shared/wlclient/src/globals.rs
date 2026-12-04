@@ -65,15 +65,11 @@ impl Globals {
         I: Proxy + 'static,
         D: Dispatch<I, ()> + 'static,
     {
-        let interface = I::interface().name;
         let minimum = *versions.start();
 
         self.0
             .bind(queue, versions, ())
-            .map_err(|error| match error {
-                BindError::NotPresent => Error::MissingGlobal(interface),
-                BindError::UnsupportedVersion => Error::OldGlobal { interface, minimum },
-            })
+            .map_err(|error| bind_error(error, I::interface().name, minimum))
     }
 
     /// Bind `I` if advertised, capped at `max_version`.
@@ -88,6 +84,15 @@ impl Globals {
     /// The underlying list, for binds that need user data.
     pub fn list(&self) -> &GlobalList {
         &self.0
+    }
+}
+
+/// Name the interface in a bind failure; kept out of the generic `bind_range`
+/// so each bound interface does not repeat it.
+fn bind_error(error: BindError, interface: &'static str, minimum: u32) -> Error {
+    match error {
+        BindError::NotPresent => Error::MissingGlobal(interface),
+        BindError::UnsupportedVersion => Error::OldGlobal { interface, minimum },
     }
 }
 
