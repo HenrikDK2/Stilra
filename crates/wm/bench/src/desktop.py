@@ -35,7 +35,11 @@ def measure(binary, quick):
                 for fn in SCENARIOS:
                     for run in range(1, 4):
                         path.write_text(EFFECTS if effects == "on" else "")
-                        values = fn(8 if quick else 100)
+                        try:
+                            values = fn(8 if quick else 100)
+                        except Exception as error:
+                            error.add_note(f"{fn.__name__}, {size}, effects {effects}, run {run}")
+                            raise
                         for operation, samples in values.items():
                             if not samples or min(samples) < 0:
                                 raise ValueError(f"invalid samples: {operation}")
@@ -231,8 +235,12 @@ def wallpaper(n):
         samples = []
         callback = None
         start = None
+        deadline = CLOCK() + 120_000_000_000
         while len(samples) < n + WARMUP:
-            line = receive(p)
+            remaining = (deadline - CLOCK()) / 1e9
+            if remaining <= 0:
+                raise TimeoutError("wallpaper transition did not produce enough frames")
+            line = receive(p, timeout=min(remaining, bench.TIMEOUT))
             match = re.match(r"\[\s*([\d.]+)\]", line)
             if not match:
                 continue

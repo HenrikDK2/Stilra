@@ -77,10 +77,11 @@ def generate(data, usage, label, source):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("json", type=Path)
+    parser.add_argument("--profile", type=Path, default=Path("docs/benchmarks/usage-profile.md"))
     parser.add_argument("--label", default="Desktop benchmark")
     parser.add_argument("--output", type=Path, default=Path("docs/benchmarks/cost-ranking.md"))
     args = parser.parse_args()
-    usage = profile(args.output.with_name("usage-profile.md"))
+    usage = profile(args.profile)
     result = generate(json.loads(args.json.read_text()), usage, args.label, args.json.name)
     tmp = args.output.with_suffix(".tmp")
     tmp.write_text(result)

@@ -27,6 +27,13 @@ def grid(columns, rows):
 
 def report(quick, out):
     size=os.environ.get("WM_BENCH_SIZE","1920x1080")
+    try:
+        rev = command("git", "rev-parse", "--verify", "--quiet", "HEAD")
+        if command("git", "status", "--porcelain"):
+            rev += " (uncommitted)"
+    except sp.CalledProcessError:
+        rev = "uncommitted"
+
     sp.run(["cargo", "build", "--locked", "--release"], check=True)
     metadata = json.loads(
         command("cargo", "metadata", "--format-version", "1", "--no-deps")
@@ -72,12 +79,6 @@ def report(quick, out):
         desktop = [json.loads(line) for line in stream]
     today = datetime.date.today()
     host = hashlib.sha256(socket.gethostname().encode()).hexdigest()[:8]
-    try:
-        rev = command("git", "rev-parse", "--verify", "--quiet", "HEAD")
-        if command("git", "status", "--porcelain"):
-            rev += " (uncommitted)"
-    except sp.CalledProcessError:
-        rev = "uncommitted"
 
     def field(path, key):
         return next(
