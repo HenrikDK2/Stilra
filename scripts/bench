@@ -45,12 +45,15 @@ def report(quick, out):
         shutil.copy2(release / name, snapshot / name)
     exe = snapshot / "wm-bench"
 
-    def run(*args):
+    def run(*args, stock=False):
+        env = dict(os.environ, WM_BENCH_SIZE=size)
+        if stock:
+            env.pop("WM_BENCH_CONFIG", None)
         path = out / ("data" + str(len(list(out.iterdir()))) + ".json")
         sp.run(
             [exe, *args, "--output", path],
             check=True,
-            env=dict(os.environ, WM_BENCH_SIZE=size),
+            env=env,
         )
         return json.loads(path.read_text())
 
@@ -69,14 +72,26 @@ def report(quick, out):
                         run(*args, *(["--load"] if load else [])),
                     )
                 )
-    for geometry in ("1920x1080","5120x1440"):
-        runs.append((f"drag {geometry}",run("latency","--scenario","drag","--size",geometry,"--iterations",str(32 if quick else 1000))))
+    stock_drag = []
+    for geometry in ("1920x1080", "5120x1440"):
+        for scenario in ("drag", "drag-over-tile", "resize-visible-edge"):
+            ranked = (scenario, geometry) == ("drag", "5120x1440")
+            for rep in range(1, 4 if ranked else 2):
+                result = run("latency", "--scenario", scenario, "--size", geometry,
+                             "--iterations", str(32 if quick else 1000), stock=scenario == "drag")
+                name = f"{scenario} {geometry}" + (f" #{rep}" if ranked else "")
+                runs.append((name, result))
+                if ranked:
+                    stock_drag.append(dict(operation="Output-sized stock drag", size=geometry,
+                                           effects="off", run=rep, **result["metrics_ns"]["send_frame"]))
     desktop_tools = Path("crates/wm/bench/src")
     with (out / "desktop.jsonl").open("w+") as stream:
         sp.run([sys.executable, desktop_tools / "desktop_report.py", exe,
                 *(["--quick"] if quick else [])], stdout=stream, check=True)
         stream.seek(0)
-        desktop = [json.loads(line) for line in stream]
+        desktop = [json.loads(line) for line in stream] + stock_drag
+    effects = command(Path(__file__).with_name("bench-effects"), snapshot, "--ranking")
+    desktop.extend(json.loads(line) for line in effects.splitlines())
     today = datetime.date.today()
     host = hashlib.sha256(socket.gethostname().encode()).hexdigest()[:8]
 
@@ -133,7 +148,7 @@ def report(quick, out):
         grid(["Rank", "Run 1 µs", "Run 2 µs", "Run 3 µs", "Range µs", "Range %"], rows)
     )
     sections += [
-        *[f"{name} compositor CPU per motion: {r['wm_cpu_ns_per_motion']/1000:.3f} µs." for name,r in runs if r.get("scenario")=="drag"],
+        *[f"{name} compositor CPU per motion: {r['wm_cpu_ns_per_motion']/1000:.3f} µs." for name,r in runs if "wm_cpu_ns_per_motion" in r],
         "## Resources",
         f"Startup (20 fresh processes, warm filesystem cache allowed): first {res['first_start_ns'] / 1e6:.3f} ms, median {res['startup_ns']['p50'] / 1e6:.3f} ms. Parent connects upon receiving the compositor readiness line.",
         "RSS/PSS are endpoint snapshots. CPU is summed user and system ticks converted to ms. Context switches approximate wakeups. I/O counts kernel-attributed storage bytes, with N/A for inaccessible counters. Bench clients include the measurement driver. Foot includes its child.",
@@ -178,6 +193,16 @@ def report(quick, out):
         name: hashlib.sha256((snapshot / name).read_bytes()).hexdigest()
         for name in ("wm", "wm-bench", "wallpaper")
     }
+    effect_rows = [row for row in desktop if "cold_max" in row]
+    sections += [
+        "## Fixed effects (75% opacity, blur 24, 20% frost)",
+        "Compositor frame costs in ms. Cold max is the largest of the first five qualifying frames.",
+        grid(["Operation", "Output", "Run", "Frames", "p50", "p95", "p99", "Cold max"], [
+            [r["operation"], r["size"], r["run"], r["n"],
+             *[f"{r[key] / 1e6:.3f}" for key in ("p50", "p95", "p99", "cold_max")]]
+            for r in effect_rows
+        ]),
+    ]
     machine = dest.with_suffix(".json")
     tmp = dest.with_suffix(".tmp")
     tmp.write_text(

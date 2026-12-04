@@ -5,6 +5,7 @@ import subprocess as sp
 import tempfile
 
 import bench_session as bench
+from bench_drag import grab_target
 from bench_session import CLOCK, WARMUP, receive, session, stats
 
 SCENARIOS = []
@@ -63,9 +64,9 @@ def keys(n):
     return {"Key press": samples[WARMUP:]}
 
 
-def pointer(n, button=None):
+def pointer(n, button=None, scenario=None):
     with session(trace=True) as s:
-        s.surface()
+        x, y = grab_target(s, bench.SIZE, scenario)
         client = s.process([s.bench, "pointer"], stdin=sp.PIPE, stdout=sp.PIPE)
         receive(client, "ready")
 
@@ -73,13 +74,13 @@ def pointer(n, button=None):
             client.stdin.write((line + "\n").encode())
             return int(receive(client))
 
-        width, height = map(int, bench.SIZE.split("x"))
-        x, y = width // 2, height // 2
         if button:
             command(f"drag {button} {x} {y}")
+        # Bring the stock resize edge (including borders) inside the output.
+        offset = -8 if button == "right" and scenario is None else 1
         spans = []
         for i in range(n + WARMUP):
-            start = command(f"move {x + 1 + i % 2} {y}")
+            start = command(f"move {x + offset + i % 2} {y}")
             spans.append((start, CLOCK()))
         if button:
             command(f"button {button} up")
@@ -101,8 +102,18 @@ def drag(n):
 
 
 @scenario
+def drag_over_tile(n):
+    return {"Float drag over tile": pointer(n, "left", "drag-over-tile")}
+
+
+@scenario
 def resize(n):
     return {"Float resize": pointer(n, "right")}
+
+
+@scenario
+def resize_visible_edge(n):
+    return {"Float resize at visible edge": pointer(n, "right", "resize-visible-edge")}
 
 
 @scenario

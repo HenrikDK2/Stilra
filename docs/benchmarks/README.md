@@ -17,6 +17,7 @@ Default output: 1920x1080. Override with `WM_BENCH_SIZE=5120x1440 just bench` or
 - Focus: alternate Super+Right / Super+Left between two shm windows; paced by focus acknowledgements.
 - Launch: Super+Return from one shm window; wait for its keyboard leave; Super+D closes foot before the next iteration.
 - Load: two CPU spin processes + one output-sized shm window committing full damage every frame callback; starts before four warm-up iterations.
+- Held pointer grabs move an output-sized stock window, drag a half-sized floating client over a tiled client, or resize that floating client with its right edge inside the output.
 - Latency comes from wm's trace `frame` events.
 
 ## Method
@@ -39,7 +40,8 @@ Default output: 1920x1080. Override with `WM_BENCH_SIZE=5120x1440 just bench` or
 
 Full and quick runs also measure the [usage profile](usage-profile.md) in three fresh runs per operation at 1920×1080 and 5120×1440. Effects on sets window opacity to 80% and blur radius to 20. The headless callback target is 120 Hz. Slow frames can lower the delivered rate.
 
-- Full runs use 100 samples per run. Quick uses eight. Continuous metrics use five windows per run. Small samples give coarse tails.
+- Fixed effects rows measure compositor compose time over wallpaper at 75% opacity, blur radius 24 and 20% frost. Redraw uses a still wallpaper. Fade counts frames that rebuild blur. Each run takes the first five qualifying frames after window map for cold max and uses the rest for percentiles. Both full and quick use 512 client callbacks per run. The separate `just bench effects` command keeps its 80% opacity, blur radius 20 and 0% frost defaults.
+- Full desktop runs use 100 samples per run. Quick uses eight. Continuous metrics use five windows per run. Small samples give coarse tails.
 - Input uses private virtual devices. Key press ends at the client's pressed event. Free pointer motion ends when the driver reads the pointer helper's sync acknowledgement and includes its pipe and scheduling overhead. Grab motions, focus, layout and workspace shortcuts end at frame submission.
 - Client commit/frame spans full-damage shm commit to submission. Window map starts at the compositor map event. Unmap starts at the driver's termination signal and includes client teardown.
 - Config reload spans atomic rename to successful apply. Autostart spans valid config application to spawning a newly due shell command. Startup spans process creation to readiness plus a socket connect.
