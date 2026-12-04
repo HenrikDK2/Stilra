@@ -28,7 +28,7 @@ def line(stream, pattern):
 
 
 class Session:
-    def __init__(self, path, stack, extra):
+    def __init__(self, path, stack, extra, env, layouts):
         self.path, self.stack = path, stack
         self.env = dict(
             os.environ,
@@ -37,6 +37,9 @@ class Session:
             SHELL="/bin/sh",
             XDG_CONFIG_HOME=str(path / "config"),
         )
+        self.env.update(env or {})
+        if layouts is not None:
+            config=path/"config/wm/layouts";config.parent.mkdir(parents=True);config.write_text(layouts)
         for var in ("WAYLAND_SOCKET", "DISPLAY", "WAYLAND_DEBUG"):
             self.env.pop(var, None)
         self.wm = self.process(
@@ -97,11 +100,11 @@ class Session:
         line(p.stderr, b"entered")
         return p
 
-    def finish(self):
+    def finish(self,mod="Super"):
         # The stream sends without a roundtrip after the exit key.
         p = self.process([BIN / "wm-bench", "stream"], stdin=sp.PIPE, stdout=sp.PIPE)
         line(p.stdout, b"ready")
-        p.stdin.write(b"Super+Shift+E\n")
+        p.stdin.write(f"{mod}+Shift+E\n".encode())
         p.stdin.flush()
         assert self.wm.wait() == 0
         assert (
@@ -112,12 +115,12 @@ class Session:
 
 
 @contextmanager
-def session(*extra):
+def session(*extra, env=None, layouts=None):
     with (
         tempfile.TemporaryDirectory(prefix="wm-flow-") as directory,
         ExitStack() as stack,
     ):
-        yield Session(Path(directory), stack, extra)
+        yield Session(Path(directory), stack, extra,env,layouts)
 
 
 def layout():
@@ -326,6 +329,19 @@ def nested():
         host.finish()
 
 
+def overrides():
+    with session("--mod","alt",env={"WM_TERMINAL":f"{HELPER} 95","WM_LAUNCHER":f"{HELPER} 255"},layouts="layout center 1 2 1 order=2 empty=keep") as s:
+        s.send("Alt+Return")
+        line(s.wm.stderr,b"entered")
+        s.pixels((0,0,BG),(80,0,FOCUS),(82,2,95))
+        s.send("Super+f")
+        s.pixels((0,0,BG))
+        s.send("Alt+Space")
+        line(s.wm.stderr,b"entered")
+        s.pixels((160,120,255))
+        s.finish("Alt")
+
+
 def invalid():
     with tempfile.TemporaryDirectory(prefix="wm-invalid-") as directory:
         config = Path(directory) / "wm/layouts"
@@ -353,6 +369,6 @@ if __name__ == "__main__":
 
     signal.signal(signal.SIGALRM, timeout)
     signal.alarm(12)
-    {"neighbors":neighbors,"nested":nested,"pace":pace,"signals":signals,"reopen": reopen,"layout": layout, "terminals": terminals, "layouts": layouts, "invalid": invalid}[
+    {"overrides":overrides,"neighbors":neighbors,"nested":nested,"pace":pace,"signals":signals,"reopen": reopen,"layout": layout, "terminals": terminals, "layouts": layouts, "invalid": invalid}[
         sys.argv[2]
     ]()
