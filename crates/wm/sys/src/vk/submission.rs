@@ -1,17 +1,27 @@
 use super::ffi::*;
-use super::{QuadPipelines, check};
+use super::{QuadPipelines, SEMAPHORE_HANDLE_SYNC_FD, check};
 use std::io::{Error, Result};
 use std::os::fd::{FromRawFd, OwnedFd};
 use std::ptr::{from_ref, null, null_mut};
 use std::rc::Rc;
 
+/// `VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT`.
+const USAGE_ONE_TIME_SUBMIT: u32 = 0x1;
+
+/// `VK_TRUE` for `waitAll` in `vkWaitForFences`.
+const WAIT_ALL: u32 = 1;
+
 /// Reuses one command buffer once the event loop consumes its sync_file.
 pub(super) struct Submission {
     graphics: Rc<QuadPipelines>,
+    /// Pool owning only `command`; reset as a whole before each recording.
     pool: Handle,
     pub command: Handle,
+    /// Signals when the last submission completes.
     fence: Handle,
+    /// Signaled by each submission and exported as its sync_file.
     semaphore: Handle,
+    /// `fence` belongs to a submission that has not been waited for or reset.
     pending: bool,
 }
 
@@ -29,6 +39,8 @@ impl Submission {
         Ok(slot)
     }
 
+    /// Creates the pool, command buffer, fence and exportable semaphore.
+    /// Handles stay null after a failure so `Drop` releases only what exists.
     fn allocate(&mut self) -> Result<()> {
         let dev = &self.graphics.device;
         let pool = CommandPoolCreateInfo {
@@ -36,7 +48,7 @@ impl Submission {
             ..Default::default()
         };
         let export = ExportSemaphoreCreateInfo {
-            handle_types: 16,
+            handle_types: SEMAPHORE_HANDLE_SYNC_FD,
             ..Default::default()
         };
         let semaphore = SemaphoreCreateInfo {
@@ -75,6 +87,7 @@ impl Submission {
         Ok(())
     }
 
+    /// Starts recording. Fails while the previous submission is still running.
     pub fn begin(&mut self) -> Result<()> {
         let dev = &self.graphics.device;
         // SAFETY: reset pool and fence only after the previous submission completes.
@@ -92,13 +105,14 @@ impl Submission {
                 "vkResetCommandPool",
             )?;
             let begin = CommandBufferBeginInfo {
-                flags: 1,
+                flags: USAGE_ONE_TIME_SUBMIT,
                 ..Default::default()
             };
             check((dev.f.begin)(self.command, &begin), "vkBeginCommandBuffer")
         }
     }
 
+    /// Ends recording and submits. The returned sync_file signals on completion.
     pub fn submit(&mut self) -> Result<OwnedFd> {
         let dev = &self.graphics.device;
         let info = SubmitInfo {
@@ -110,7 +124,7 @@ impl Submission {
         };
         let export = SemaphoreGetFdInfoKHR {
             semaphore: self.semaphore,
-            handle_type: 16,
+            handle_type: SEMAPHORE_HANDLE_SYNC_FD,
             ..Default::default()
         };
         let mut fd = -1;
@@ -136,13 +150,14 @@ impl Submission {
         Ok(unsafe { OwnedFd::from_raw_fd(fd) })
     }
 
+    /// Blocks until the pending submission, if any, completes.
     pub fn wait(&self) -> Result<()> {
         if self.pending {
             let dev = &self.graphics.device;
             // SAFETY: wait only for a fence attached to a successful submission.
             unsafe {
                 check(
-                    (self.graphics.functions.wait)(dev.device, 1, &self.fence, 1, u64::MAX),
+                    (self.graphics.functions.wait)(dev.device, 1, &self.fence, WAIT_ALL, u64::MAX),
                     "vkWaitForFences",
                 )?
             };
