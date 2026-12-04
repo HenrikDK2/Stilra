@@ -263,7 +263,7 @@ Save updates `reference-white`, `peak` and `min` in the config’s `output` bloc
 ## Linux DMA-BUF
 
 `zwp_linux_dmabuf_v1` v4 default and surface feedback advertise LINEAR XR24, AR24, XR30 and AR30. The main and tranche device use the render node device number, or zero without a render node. Each client may hold 256 imported plane descriptors.
-The software renderer waits for the writer’s sync_file on epoll and brackets mapped udmabuf reads with DMA_BUF_IOCTL_SYNC. Other exporters open the Vulkan copier on first use. Feedback then includes supported transfer-source modifiers in the render tranche. GPU copies wait on epoll and apply in surface commit order. Failed copies render opaque black and trace `dmabuf-copy-failed <surface>`. Release follows presentation of the replacing frame.
+The software renderer waits for the writer’s sync_file on epoll and brackets mapped udmabuf reads with DMA_BUF_IOCTL_SYNC. Other exporters open the Vulkan copier on first use. Feedback then includes supported transfer-source modifiers in the render tranche. GPU copies transfer the full image and update damaged software pixels. An unchanged, undamaged reattach reuses the retained image. Copies wait on epoll and apply in surface commit order. Failed copies render opaque black and trace `dmabuf-copy-failed <surface>`. Release follows presentation of the replacing frame.
 
 ## Color management
 

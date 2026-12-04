@@ -97,7 +97,9 @@ impl State {
         surface.ten_bit = ten_bit;
         surface.image_w = w;
         surface.image_h = h;
-        if !image.import(surface, w, h, new_image) {
+        if !std::mem::take(&mut surface.dma.retain_pixels)
+            && !image.import(surface, w, h, new_image)
+        {
             surface.obj.post_error(0u32, "unreadable dma-buffer");
             return false;
         }

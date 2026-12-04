@@ -20,6 +20,7 @@ pub(crate) const TOKEN: u64 = u64::MAX - 1;
 pub(crate) struct Pending {
     queue: VecDeque<Commit>,
     pub(super) placeholder: bool,
+    pub(super) retain_pixels: bool,
     pub(super) active_copy: Option<Copy>,
     spare: Option<wm_sys::vk::external::HostBuffer>,
     pub current: Option<WlBuffer>,
@@ -121,6 +122,17 @@ impl State {
         let needs_copy = gpu_image.is_some() && !surface.dma.queue.is_empty();
         if surface.dma.queue.is_empty() {
             if let Some(image) = gpu_image {
+                surface.dma.retain_pixels = surface.mapped
+                    && !surface.dma.placeholder
+                    && surface.damage.is_empty()
+                    && (surface.image_w, surface.image_h)
+                        == (image.width.min(self.w), image.height.min(self.h))
+                    && surface.pending.as_ref().and_then(Option::as_ref)
+                        == surface.dma.current.as_ref();
+                if surface.dma.retain_pixels {
+                    return false;
+                }
+
                 surface.dma.active_copy =
                     self.copier
                         .start(image, surface.dma.spare.take(), &self.dma_poll);
@@ -216,6 +228,12 @@ impl State {
 }
 
 impl Pending {
+    pub(crate) fn leave_copy_path(&mut self) {
+        self.spare = None;
+        self.placeholder = false;
+        self.retain_pixels = false;
+    }
+
     pub(super) fn holds(&self, buffer: &WlBuffer) -> bool {
         self.current.as_ref() == Some(buffer)
             || self
