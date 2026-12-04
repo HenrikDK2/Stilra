@@ -1,154 +1,21 @@
-//! Diagnostics pointing at the configuration text they explain, and their messages.
+//! Messages for configuration problems; the diagnostic type itself lives in `shared-config`.
 
-/// A configuration problem at a span of one source line.
-#[derive(Debug)]
-pub struct Diagnostic {
-    /// 1-based line number.
-    pub line: usize,
-    /// 1-based column, counted in characters.
-    pub column: usize,
-    /// Span width in characters, at least 1.
-    pub width: usize,
-    pub source: String,
-    pub message: String,
-    pub expected: String,
-    pub suggestion: Option<String>,
+use shared_config::{Diagnostic, Word};
+
+/// Reports a layout column width that is not a positive number or percentage.
+pub(super) fn width_error(word: Word) -> Diagnostic {
+    word.error(
+        format!("'{}' is not a positive column width.", word.text),
+        "a positive number such as 25 or 25%",
+    )
 }
 
-impl Diagnostic {
-    pub fn encoding(line: usize, column: usize, source: &str) -> Self {
-        Self {
-            line,
-            column,
-            width: 1,
-            source: source.into(),
-            message: "This character is not valid UTF-8.".into(),
-            expected: "text saved as UTF-8".into(),
-            suggestion: None,
-        }
-    }
-
-    /// Renders the diagnostic with the source line and a `^` marker under the span.
-    pub fn format(&self, file: &str) -> String {
-        let suggestion = self
-            .suggestion
-            .as_ref()
-            .map(|s| format!("\ndid you mean '{s}'?"))
-            .unwrap_or_default();
-        format!(
-            "{file}:{}:{}: {}\n{}\n{}{}\nexpected {}{suggestion}",
-            self.line,
-            self.column,
-            self.message,
-            self.source,
-            self.source
-                .chars()
-                .take(self.column - 1)
-                .map(|c| if c == '\t' { c } else { ' ' })
-                .collect::<String>(),
-            "^".repeat(self.width),
-            self.expected
-        )
-    }
-}
-
-/// One source line with its 1-based number.
-#[derive(Clone, Copy)]
-pub(super) struct Line<'a> {
-    pub(super) number: usize,
-    pub(super) source: &'a str,
-}
-
-/// A slice of a source line; diagnostics built from it point at `text`.
-/// Invariant: `text` lies inside `line.source`.
-#[derive(Clone, Copy)]
-pub(super) struct Word<'a> {
-    pub(super) line: Line<'a>,
-    pub(super) text: &'a str,
-}
-
-impl<'a> Word<'a> {
-    /// Narrows the word to `text`, which must be a slice of the same line.
-    pub(super) fn part(self, text: &'a str) -> Self {
-        Self { text, ..self }
-    }
-
-    pub(super) fn width_error(self) -> Diagnostic {
-        self.error(
-            format!("'{}' is not a positive column width.", self.text),
-            "a positive number such as 25 or 25%",
-        )
-    }
-
-    pub(super) fn duplicate_block(self) -> Diagnostic {
-        self.error(
-            format!("'{}' is already defined.", self.text),
-            "a unique block name",
-        )
-    }
-
-    pub(super) fn problem(self, (message, expected): (&str, &str)) -> Diagnostic {
-        self.error(message, expected)
-    }
-
-    pub(super) fn error(
-        self,
-        message: impl Into<String>,
-        expected: impl Into<String>,
-    ) -> Diagnostic {
-        let offset = self.text.as_ptr() as usize - self.line.source.as_ptr() as usize;
-        Diagnostic {
-            line: self.line.number,
-            column: self.line.source[..offset].chars().count() + 1,
-            width: self.text.chars().count().max(1),
-            source: self.line.source.to_owned(),
-            message: message.into(),
-            expected: expected.into(),
-            suggestion: None,
-        }
-    }
-
-    /// Reports a name that is not one of `names`, suggesting the closest within two edits.
-    pub(super) fn unknown(self, kind: &str, names: &[&str]) -> Diagnostic {
-        let message = format!("'{}' is not {kind}.", self.text);
-        let mut diagnostic = self.error(message, names.join(", "));
-        diagnostic.suggestion = names
-            .iter()
-            .map(|n| {
-                (
-                    distance(&self.text.to_ascii_lowercase(), &n.to_ascii_lowercase()),
-                    n,
-                )
-            })
-            .filter(|(dist, n)| *dist <= 2 && *dist < n.len())
-            .min_by_key(|(dist, _)| *dist)
-            .map(|(_, n)| n.to_string());
-
-        diagnostic
-    }
-}
-
-/// Levenshtein edit distance between two strings, by bytes.
-/// Keeps one row of the edit matrix: `row[i]` is the distance from the processed
-/// prefix of `from` to the first `i` bytes of `to`.
-fn distance(from: &str, to: &str) -> usize {
-    let mut row: Vec<_> = (0..=to.len()).collect();
-
-    for from_byte in from.bytes() {
-        let mut diagonal = row[0];
-        row[0] += 1;
-
-        for (i, to_byte) in to.bytes().enumerate() {
-            let above = row[i + 1];
-            let substitution = diagonal + usize::from(from_byte != to_byte);
-            let insertion = row[i] + 1;
-            let deletion = above + 1;
-            row[i + 1] = substitution.min(insertion).min(deletion);
-            diagonal = above;
-        }
-    }
-
-    row[to.len()]
+/// Reports a block name already used by an earlier block of the same kind.
+pub(super) fn duplicate_block(label: Word) -> Diagnostic {
+    label.error(
+        format!("'{}' is already defined.", label.text),
+        "a unique block name",
+    )
 }
 
 pub(super) const DUP_MOD: (&str, &str) = (

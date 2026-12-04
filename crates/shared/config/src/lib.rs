@@ -1,0 +1,23 @@
+//! Reader for the `wm` configuration syntax: lines of `key = value` settings and
+//! `name {` blocks, with `#` comments. Positions survive every step, so a problem
+//! is reported at the exact text that caused it.
+//!
+//! ```
+//! use shared_config::{Line, Word, uncomment};
+//!
+//! let line = Line { number: 3, source: "font = \"Noto #1\"  # main font" };
+//! let code = uncomment(line.source).trim();
+//! assert_eq!(code, "font = \"Noto #1\"");
+//!
+//! let value = Word { line, text: &line.source[7..11] };
+//! let problem = value.unknown("a font", &["Noto Sans"]);
+//! assert_eq!((problem.line, problem.column), (3, 8));
+//! ```
+
+mod diagnostic;
+mod lexer;
+mod word;
+
+pub use diagnostic::Diagnostic;
+pub use lexer::{block_header, first_word, uncomment};
+pub use word::{Line, Word};

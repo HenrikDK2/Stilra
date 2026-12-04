@@ -2,6 +2,8 @@
 
 use super::{App, Combo, Config, Layout, PassRule, action, command_words, workspace_index};
 use crate::layout::Gaps;
+pub use shared_config::Diagnostic;
+use shared_config::{Line, Word, block_header, first_word, uncomment};
 use std::collections::BTreeSet;
 
 mod blocks;
@@ -14,7 +16,6 @@ mod shortcut;
 mod wallpaper;
 
 use blocks::{Block, BlockKind};
-pub use diagnostics::Diagnostic;
 use diagnostics::*;
 use names::*;
 use output::setting as output;
@@ -224,7 +225,7 @@ impl<'a> Parser<'a> {
         };
 
         if !self.seen_blocks.insert(identity) {
-            self.errors.push(label.duplicate_block());
+            self.errors.push(duplicate_block(label));
         }
     }
 
@@ -311,44 +312,6 @@ impl<'a> Parser<'a> {
             Err(errors)
         }
     }
-}
-
-/// Returns `line` without its trailing `#` comment; `#` inside double quotes is kept.
-fn uncomment(line: &str) -> &str {
-    let mut quoted = false;
-    let mut chars = line.char_indices().peekable();
-
-    while let Some((index, character)) = chars.next() {
-        match character {
-            '"' => quoted = !quoted,
-            '\\' if matches!(chars.peek(), Some((_, '"' | '\\'))) => {
-                chars.next();
-            }
-            '#' if !quoted => return &line[..index],
-            _ => {}
-        }
-    }
-
-    line
-}
-
-/// Returns the leading word of a line, ending at whitespace, `=` or `{`.
-fn first_word(text: &str) -> &str {
-    text.split(|character: char| character.is_whitespace() || character == '=' || character == '{')
-        .next()
-        .unwrap()
-}
-
-/// Returns the header text before `{` when the line opens a block.
-fn block_header(text: &str) -> Option<&str> {
-    if text.contains('=') {
-        return None;
-    }
-
-    text.strip_suffix('}')
-        .unwrap_or(text)
-        .trim_end()
-        .strip_suffix('{')
 }
 
 /// Parses a whole number followed by one of `units`, each a suffix with its length in
