@@ -59,3 +59,4 @@ scripts/bench_competitors_setup.py
 scripts/bench_latency.py
 scripts/bench_markdown.py
 scripts/bench_report.py
+scripts/check-perf-doc.py
