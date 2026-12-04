@@ -100,8 +100,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let surface = comp.create_surface(q, ());
     effect_client::region(&comp, &surface, q);
     let mut role = None;
+    let mut layer = None;
     if color == 255 || effect_client::patch_mode() {
-        effect_client::setup_layer(&g, &surface, q)?;
+        layer = Some(effect_client::setup_layer(&g, &surface, q)?);
     } else {
         let base = g.bind::<xdg_wm_base::XdgWmBase, _, _>(q, 1..=1, ())?;
         let xdg = base.get_xdg_surface(&surface, q, ());
@@ -189,7 +190,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         s.paste(&conn)?;
     }
     if std::env::args().nth(2).as_deref() == Some("popup") {
-        let (base, parent, _) = role.as_ref().ok_or("missing parent")?;
+        let base = g.bind::<xdg_wm_base::XdgWmBase, _, _>(q, 1..=1, ())?;
+        let parent = role.as_ref().map(|(_, xdg, _)| xdg);
         let pos = base.create_positioner(q, ());
         pos.set_size(8, 8);
         pos.set_anchor_rect(10, 10, 2, 2);
@@ -197,7 +199,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         pos.set_gravity(xdg_positioner::Gravity::BottomRight);
         let child = comp.create_surface(q, ());
         let xdg = base.get_xdg_surface(&child, q, ());
-        let popup = xdg.get_popup(Some(parent), &pos, q, ());
+        let popup = xdg.get_popup(parent, &pos, q, ());
+        if let Some(layer) = layer {
+            layer.get_popup(&popup);
+        }
         popup.grab(&seat, s.serial);
         let mut tile = std::fs::OpenOptions::new()
             .create_new(true)

@@ -65,6 +65,20 @@ def popup():
         s.finish()
 
 
+def layer_popup():
+    with session() as s:
+        window=s.process([HELPER,"255","popup"],stderr=sp.PIPE)
+        line(window.stderr,b"entered")
+        s.send("Escape")
+        line(window.stderr,b"menu entered")
+        s.pixels((152,112,200))
+        s.send("a","Escape")
+        line(window.stderr,b"key 30")
+        line(window.stderr,b"dismissed")
+        s.pixels((152,112,255))
+        s.finish()
+
+
 def clipboard():
     with session() as s:
         source=s.client(95)

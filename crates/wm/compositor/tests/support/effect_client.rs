@@ -10,7 +10,7 @@ pub fn setup_layer(
     g: &wayland_client::globals::GlobalList,
     surface: &wl_surface::WlSurface,
     q: &QueueHandle<Client>,
-) -> Result<(), Box<dyn std::error::Error>> {
+) -> Result<layer::ZwlrLayerSurfaceV1, Box<dyn std::error::Error>> {
     let shell = g.bind::<shell::ZwlrLayerShellV1, _, _>(q, 1..=4, ())?;
     if patch_mode() {
         let role = shell.get_layer_surface(
@@ -22,13 +22,14 @@ pub fn setup_layer(
             (),
         );
         role.set_size(320, 240);
+        Ok(role)
     } else {
         let role =
             shell.get_layer_surface(surface, None, shell::Layer::Overlay, "flow".into(), q, ());
         role.set_size(40, 40);
         role.set_keyboard_interactivity(layer::KeyboardInteractivity::Exclusive);
+        Ok(role)
     }
-    Ok(())
 }
 
 #[expect(

@@ -39,6 +39,31 @@ requests!(
             return;
         };
         match req {
+            GetPopup { popup } => {
+                let stack = surf.stack;
+                let (child, placement) = popup
+                    .data::<(wl_surface::WlSurface, super::shell::Positioner)>()
+                    .unwrap();
+                if s.surface_mut(child)
+                    .is_some_and(|w| w.popup.is_some() || w.mapped)
+                {
+                    _obj.post_error(
+                        zwlr_layer_surface_v1::Error::InvalidSurfaceState,
+                        "popup already parented",
+                    );
+                    return;
+                }
+                if let Some(w) = s.prepare(child) {
+                    w.stack = stack;
+                    w.popup = Some(Popup {
+                        role: popup.clone(),
+                        parent: surface.clone(),
+                        placement: *placement,
+                        grabbed: false,
+                        dismissed: false,
+                    });
+                }
+            }
             SetLayer {
                 layer: WEnum::Value(layer),
             } => {
