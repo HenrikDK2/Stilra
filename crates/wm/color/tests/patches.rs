@@ -65,3 +65,51 @@ fn display_patches() {
     assert!(identity.is_identity());
     assert_eq!(identity.pixel(signal), signal);
 }
+
+#[test]
+#[ignore = "release-mode frame benchmark"]
+fn frame_cost() {
+    use std::{hint::black_box, time::Instant};
+
+    let dst = pq(600.);
+    let sdr = Transform::new(&ColorDescription::default(), &dst, Options::default());
+    let compact = sdr.sdr_pq_rows().unwrap();
+    let lut = compact.packed_lut();
+    let source = hdr();
+    let tone = Transform::new(&source, &dst, Options::default());
+    let rows = tone.rows();
+    let frame: Vec<_> = (0u32..5120 * 1440)
+        .map(|i| i.wrapping_mul(2654435761))
+        .collect();
+    let mut out = vec![0; frame.len()];
+    let patches = [0xff00_0000, 0xffff_ffff, 0xffff_0000];
+    let mut check = [0; 3];
+    lut.xrgb2101010(&patches, &mut check);
+    assert_eq!(check.map(channels), [[0; 3], [594; 3], [545, 335, 225]]);
+
+    let mut measure = |label, convert: &dyn Fn(&[u32], &mut [u32])| {
+        let mut times = [0.; 5];
+        for ms in &mut times {
+            let start = Instant::now();
+            for (s, d) in frame
+                .as_chunks::<5120>()
+                .0
+                .iter()
+                .zip(out.as_chunks_mut::<5120>().0)
+            {
+                convert(black_box(s), d);
+            }
+            black_box(&out);
+            *ms = start.elapsed().as_secs_f64() * 1000.;
+        }
+        times.sort_by(f64::total_cmp);
+        let ms = times[2];
+        println!(
+            "{label}: {:.2} ns/pixel, {ms:.2} ms/frame",
+            ms * 1e6 / frame.len() as f64
+        );
+    };
+    measure("SDR packed LUT", &|s, d| lut.xrgb2101010(s, d));
+    measure("SDR factored LUT", &|s, d| compact.xrgb2101010(s, d));
+    measure("HDR tone map", &|s, d| rows.xrgb2101010(s, d, Input::Xrgb));
+}

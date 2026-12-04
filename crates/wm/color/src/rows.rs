@@ -165,22 +165,43 @@ pub struct SdrPqRows {
     contributions: [[Rgb; 256]; 3],
     codes: Vec<u16>,
 }
+/// One packed XRGB2101010 word per RGB888 input (64 MiB).
+pub struct SdrPqLut {
+    pixels: Box<[u32]>,
+}
+impl SdrPqLut {
+    /// Convert opaque SDR pixels, ignoring the high input byte.
+    pub fn xrgb2101010(&self, src: &[u32], dst: &mut [u32]) {
+        assert_eq!(src.len(), dst.len());
+        for (&pixel, out) in src.iter().zip(dst) {
+            *out = self.pixels[(pixel & 0x00ff_ffff) as usize];
+        }
+    }
+}
 impl SdrPqRows {
+    /// Precompute one lookup per pixel. Cache per output transform, outside the render loop.
+    pub fn packed_lut(&self) -> SdrPqLut {
+        let pixels = (0..1 << 24).map(|p| self.packed(p)).collect();
+        SdrPqLut { pixels }
+    }
     pub fn xrgb2101010(&self, src: &[u32], dst: &mut [u32]) {
         assert_eq!(src.len(), dst.len());
         for (&p, d) in src.iter().zip(dst) {
-            let [r, g, b] = channels(p);
-            let [rv, gv, bv] = [
-                self.contributions[0][r],
-                self.contributions[1][g],
-                self.contributions[2][b],
-            ];
-            *d = pack(std::array::from_fn(|i| {
-                let v = rv[i] + gv[i] + bv[i];
-                let index = (v.to_bits() >> SHIFT).saturating_sub(BASE);
-                self.codes[index as usize] as u32
-            }));
+            *d = self.packed(p);
         }
+    }
+    fn packed(&self, p: u32) -> u32 {
+        let [r, g, b] = channels(p);
+        let [rv, gv, bv] = [
+            self.contributions[0][r],
+            self.contributions[1][g],
+            self.contributions[2][b],
+        ];
+        pack(std::array::from_fn(|i| {
+            let v = rv[i] + gv[i] + bv[i];
+            let index = (v.to_bits() >> SHIFT).saturating_sub(BASE);
+            self.codes[index as usize] as u32
+        }))
     }
 }
 /// Quantize a normalized signal with a fixed 4×4 Bayer threshold.
