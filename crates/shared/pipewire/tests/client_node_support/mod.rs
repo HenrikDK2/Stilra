@@ -9,6 +9,7 @@
 )]
 
 mod buffers;
+mod cycle;
 mod messages;
 mod params;
 
@@ -16,6 +17,7 @@ mod params;
 mod protocol_support;
 
 pub use buffers::*;
+pub use cycle::*;
 pub use messages::*;
 pub use params::*;
 
