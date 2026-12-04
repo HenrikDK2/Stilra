@@ -94,16 +94,9 @@ impl<'a> Canvas<'a> {
             let dst = &mut self.pixels[start..start + width];
             let coverage = &mask.pixels[source..source + width];
             // Long uniform rows are common through the center of panel masks.
-            if coverage
-                .as_chunks::<32>()
-                .0
-                .iter()
-                .all(|block| *block == [coverage[0]; 32])
-                && coverage
-                    .as_chunks::<32>()
-                    .1
-                    .iter()
-                    .all(|&value| value == coverage[0])
+            let (blocks, tail) = coverage.as_chunks::<32>();
+            if blocks.iter().all(|block| *block == [coverage[0]; 32])
+                && tail.iter().all(|&value| value == coverage[0])
             {
                 blend_run(dst, color, coverage[0]);
                 continue;
@@ -111,11 +104,11 @@ impl<'a> Canvas<'a> {
             for (dst, coverage) in dst.chunks_mut(32).zip(coverage.chunks(32)) {
                 if coverage == &[coverage[0]; 32][..coverage.len()] {
                     blend_run(dst, color, coverage[0]);
-                } else {
-                    for (pixel, &alpha) in dst.iter_mut().zip(coverage) {
-                        if alpha != 0 {
-                            color.over(pixel, alpha);
-                        }
+                    continue;
+                }
+                for (pixel, &alpha) in dst.iter_mut().zip(coverage) {
+                    if alpha != 0 {
+                        color.over(pixel, alpha);
                     }
                 }
             }
@@ -142,12 +135,14 @@ fn blend_run(dst: &mut [u32], color: Color, coverage: u8) {
 // Each 16-bit lane holds one channel product. Bias and fold implement
 // round(product / 255) exactly without division.
 fn blend_solid(dst: &mut [u32], color: Color) {
+    const LANES: u32 = 0x00ff00ff;
+
     let inverse = 255 - (color.0 >> 24);
     if inverse == 0 {
         dst.fill(color.0);
         return;
     }
-    const LANES: u32 = 0x00ff00ff;
+
     let scale = |pair: u32| {
         let product = (pair & LANES) * inverse + 0x00800080;
         ((product + ((product >> 8) & LANES)) >> 8) & LANES
