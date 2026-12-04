@@ -66,6 +66,7 @@ impl std::ops::DerefMut for PixelStorage {
 }
 
 pub struct Surface {
+    pub(crate) dma: crate::handlers::linux_dmabuf::fence::Pending,
     pub has_committed_buffer: bool,
     pub representation: Option<Box<crate::handlers::color_representation::RepresentationState>>,
     pub color: Option<Box<crate::handlers::color_management::SurfaceColor>>,
@@ -149,6 +150,8 @@ impl Surface {
     }
 }
 pub struct State {
+    pub(crate) dma_poll: std::rc::Rc<wm_sys::event::Poll>,
+    pub(crate) dma_release: crate::handlers::linux_dmabuf::Release,
     pub color_protocol: crate::handlers::color_management::OutputColor,
     pub xclose: Option<u32>,
     pub xwindows_changed: bool,
@@ -215,6 +218,8 @@ impl State {
         let mut dirty = Damage::new(w, h);
         dirty.add(Rect::new(0, 0, w, h));
         Ok(Self {
+            dma_poll: std::rc::Rc::new(wm_sys::event::Poll::new()?),
+            dma_release: Default::default(),
             xkeys: Default::default(),
             xclose: None,
             xwindows_changed: false,

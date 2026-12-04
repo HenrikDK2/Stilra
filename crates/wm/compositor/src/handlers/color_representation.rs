@@ -39,7 +39,7 @@ impl Default for SurfaceRepresentation {
 }
 
 #[derive(Clone, Copy, Default)]
-struct PendingRepresentation {
+pub(crate) struct PendingRepresentation {
     alpha_mode: Option<AlphaMode>,
     coefficients_and_range: Option<(Coefficients, Range)>,
     chroma_location: Option<Option<ChromaLocation>>,
@@ -64,8 +64,8 @@ impl PendingRepresentation {
 #[derive(Default)]
 pub struct RepresentationState {
     object: Option<repr::WpColorRepresentationSurfaceV1>,
-    pending: Option<PendingRepresentation>,
-    cached: Option<SurfaceRepresentation>,
+    pub(crate) pending: Option<PendingRepresentation>,
+    pub(crate) cached: Option<SurfaceRepresentation>,
     current: SurfaceRepresentation,
 }
 

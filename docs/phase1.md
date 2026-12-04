@@ -260,6 +260,11 @@ Save updates `reference-white`, `peak` and `min` in the config’s `output` bloc
 - Key and commit paths: no blocking I/O, allocation or logging after startup. Generated Wayland events may allocate owned protocol arrays. Resizing a committed image may allocate its shadow. Spawn may block only for `fork`/`exec`.
 - Tracing: preallocated buffer, one branch when disabled.
 
+## Linux DMA-BUF
+
+`zwp_linux_dmabuf_v1` v4 default and surface feedback advertise LINEAR XR24, AR24, XR30 and AR30. The main and tranche device use the render node device number, or zero without a render node. Each client may hold 256 imported plane descriptors.
+The software renderer waits for the writer’s sync_file on epoll and brackets mapped udmabuf reads with DMA_BUF_IOCTL_SYNC. Other exporters render solid black until the GPU copier is available. Release follows presentation of the replacing frame.
+
 ## Color management
 
 `wp_color_manager_v1` version 1 accepts named parametric descriptions with perceptual intent. Surface commits apply color state, including synchronized subsurface commits. Unset and XWayland surfaces use SDR sRGB. Preferred descriptions follow the output, initially SDR sRGB.
@@ -277,6 +282,7 @@ Defaults are premultiplied-electrical, identity, full range, and unset chroma lo
 
 | Event | Arg | When |
 | --- | --- | --- |
+| `dmabuf` | `surface=<id> fmt=<fourcc> mod=<hex> exporter=<name> path=cpu\|gpu-needed` | surface imports a DMA-BUF |
 | `color-repr` | `surface=<id> alpha=<m> coeffs=<c> range=<r>` | commit changes effective color representation |
 | `color` | `surface=<id> primaries=<p> tf=<tf> max=<nits>` | commit changes effective color description |
 | `key_in` | `<evdev keycode>:<0\|1>` | key read from backend |

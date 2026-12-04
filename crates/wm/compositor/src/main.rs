@@ -22,7 +22,6 @@ use std::{
     sync::Arc,
 };
 use wayland_server::{Display, ListeningSocket};
-use wm_sys::event::Poll;
 
 use config::read_config;
 use wm_core::config::Config;
@@ -88,7 +87,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }));
     let mut d = Display::new()?;
     let mut handle = d.handle();
-    handlers::register(&handle);
+    handlers::register(&handle)?;
     if backend == "headless" {
         handlers::virtual_pointer::register(&handle);
     }
@@ -146,7 +145,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     s.apps = config.apps;
     s.show_errors(&errors)?;
     s.xkeys = xkeys;
-    let poll = Poll::new()?;
+    let poll = s.dma_poll.clone();
     s.notice.configure(term, launch, config_path.as_deref());
     s.configure_wallpaper(config.wallpaper);
     s.notice.watch(&poll, watch.as_ref())?;
@@ -200,6 +199,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 None => poll.wait()?,
             };
             match token {
+                handlers::linux_dmabuf::fence::TOKEN => s.ready_dma(),
                 10 => s.expire_notice()?,
                 autostart::TOKEN => starts.fired(&mut s, name)?,
                 9 => break,
