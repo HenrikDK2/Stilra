@@ -64,7 +64,6 @@ impl ClientNode {
         };
 
         self.send(outbox, &create)?;
-        self.node_created = true;
         self.send(outbox, &update)?;
 
         self.announce(outbox)

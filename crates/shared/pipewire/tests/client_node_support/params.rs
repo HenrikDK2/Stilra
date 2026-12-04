@@ -1,7 +1,7 @@
 //! Readers for the PortUpdate a client node sends, and format
 //! negotiation shortcuts.
 
-use super::{Harness, Sent, format_message};
+use super::{Harness, NODE_ID, Sent, format_message};
 use shared_pipewire::node::VideoFormat;
 use shared_pipewire::pod::ids::{format, object_type, param, prop_flag};
 use shared_pipewire::pod::{ChoiceKind, Object, Pod, Rectangle};
@@ -18,7 +18,10 @@ pub const STREAM_SIZE: Rectangle = Rectangle {
 pub fn port_update(sent: &[Sent]) -> (Vec<Object<'_>>, Vec<(u32, u32)>) {
     let updates: Vec<&Sent> = sent
         .iter()
-        .filter(|message| message.header.opcode == client_node_method::PORT_UPDATE)
+        .filter(|message| {
+            message.header.object_id == NODE_ID
+                && message.header.opcode == client_node_method::PORT_UPDATE
+        })
         .collect();
 
     assert_eq!(updates.len(), 1);

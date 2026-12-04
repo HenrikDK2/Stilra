@@ -2,12 +2,12 @@
 //! write them, for scripting a client node.
 
 use super::protocol_support::{self, int, message};
-use super::{BUFFER_MEM, NODE_ID, REGISTRY_ID};
+use super::{BUFFER_MEM, NODE_ID};
 use shared_pipewire::abi::{activation, data_type, meta};
 use shared_pipewire::node::VideoFormat;
 use shared_pipewire::pod::{Builder, Fraction, Rectangle, ids};
 use shared_pipewire::protocol::ID_INVALID;
-use shared_pipewire::protocol::opcode::{client_node_event, core_event, registry_event};
+use shared_pipewire::protocol::opcode::{client_node_event, core_event};
 
 pub fn core_info(version: &str) -> Vec<u8> {
     message(0, core_event::INFO, 0, |builder| {
@@ -22,24 +22,14 @@ pub fn core_info(version: &str) -> Vec<u8> {
     })
 }
 
-pub fn global(id: u32, interface_type: &str, props: &[(&str, &str)]) -> Vec<u8> {
-    message(REGISTRY_ID, registry_event::GLOBAL, 0, |builder| {
+/// Core BoundProps for proxy `id` with the global's properties, as
+/// `pw_resource_set_bound_id` sends it to a core v4 client.
+pub fn bound_props(id: u32, global_id: u32, props: &[(&str, &str)]) -> Vec<u8> {
+    message(0, core_event::BOUND_PROPS, 0, |builder| {
         int(builder, id);
-        int(builder, 0o700);
-        builder.string(interface_type);
-        int(builder, 3);
+        int(builder, global_id);
         builder.dict(props.iter().copied());
     })
-}
-
-pub fn factory_global(version: &str) -> Vec<u8> {
-    let props = [
-        ("factory.name", "client-node"),
-        ("factory.type.name", "PipeWire:Interface:ClientNode"),
-        ("factory.type.version", version),
-    ];
-
-    global(9, "PipeWire:Interface:Factory", &props)
 }
 
 pub fn done(seq: i32) -> Vec<u8> {

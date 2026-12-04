@@ -9,18 +9,20 @@
 //!
 //! Lifecycle:
 //! 1. [`ClientNode::connect`] writes Core Hello, Client
-//!    UpdateProperties, Core GetRegistry and a Core Sync.
+//!    UpdateProperties and the node: Core CreateObject `client-node`
+//!    (version 6), Update, PortUpdate. No registry is used.
 //! 2. Pass every received message to [`ClientNode::handle`], drain
 //!    [`ClientNode::next_event`], send the outbox. Map memory for
 //!    [`Event::MapMemory`] before handling the next message: Transport and
 //!    SetActivation read the mapped activation.
-//! 3. When the Sync completes, the version gate runs: core version
-//!    (CoreInfo), `client-node` factory version (registry). Only then is
-//!    the node created: CreateObject, Update, PortUpdate. Transport
-//!    gates the own activation and sends SetActive.
+//! 3. Core Info runs the version gate (version string equals
+//!    [`crate::abi::PIPEWIRE_VERSION`]); core BoundProps reports the
+//!    node's global id and `object.serial` ([`Event::NodeBound`]).
+//!    Transport gates the own activation and sends SetActive.
 //! 4. Format, buffers and mixes are negotiated through PortSetParam,
 //!    PortUseBuffers and PortSetMixInfo; see [`Event`].
-//! 5. While started: [`ClientNode::driver_cycle`] per frame and
+//! 5. While started and driving ([`ClientNode::is_driving`]):
+//!    [`ClientNode::driver_cycle`] per frame and
 //!    [`ClientNode::cycle_complete`] when the own eventfd fires.
 //! 6. [`ClientNode::destroy`] writes Core Destroy; then close the socket.
 //!
@@ -28,8 +30,8 @@
 //! version mismatch, a daemon error or a removed node moves the node to
 //! the failed state ([`Event::Failed`]); it then refuses every message
 //! and command. Requests libpipewire answers with an error but survives
-//! (unsupported format, AddPort, buffers without the alloc flag) get a
-//! Core Error reply and change nothing. Partial init needs no cleanup:
+//! (unsupported format, AddPort) get a Core Error reply and change
+//! nothing. Partial init needs no cleanup:
 //! the caller closes the connection, which frees everything daemon-side.
 
 mod buffers;
@@ -60,21 +62,17 @@ use crate::{Error, Result};
 use buffers::{BufferSet, SlotTable};
 use config::Settings;
 use graph::Graph;
-use handshake::{Binding, Gate};
+use handshake::Handshake;
 use params::FormatState;
 
-/// Proxy id of the registry (`new_id` of GetRegistry).
-pub const REGISTRY_ID: u32 = 2;
-
-/// Proxy id of the client node (`new_id` of CreateObject).
-pub const NODE_ID: u32 = 3;
+/// Proxy id of the client node (`new_id` of CreateObject). The daemon
+/// requires new ids in order: core is 0, client 1.
+pub const NODE_ID: u32 = 2;
 
 /// Connection progress.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Phase {
-    /// Waiting for the first Sync; the version gate collects facts.
-    Handshake(Gate),
-    /// The node exists daemon-side.
+    /// The node was created; it lives until failure or destroy.
     Node,
     Failed,
     Destroyed,
@@ -102,8 +100,8 @@ pub struct ClientNode {
     encoder: Encoder,
     phase: Phase,
     events: VecDeque<Event>,
-    /// Registry facts about the node's global.
-    binding: Binding,
+    /// Version gate and the node's global.
+    handshake: Handshake,
     /// Memory blocks, activations, IO areas and mixes.
     graph: Graph,
     format: FormatState,
@@ -117,8 +115,6 @@ pub struct ClientNode {
     driver: Driver,
     /// The caller wants the node scheduled (SetActive value).
     want_active: bool,
-    /// CreateObject was sent; destroy must remove the node.
-    node_created: bool,
 }
 
 impl ClientNode {
@@ -130,7 +126,7 @@ impl ClientNode {
             encoder: Encoder::new(),
             phase: Phase::Destroyed,
             events: VecDeque::new(),
-            binding: Binding::default(),
+            handshake: Handshake::default(),
             graph: Graph::default(),
             format: FormatState::Unnegotiated,
             param_serial: false,
@@ -139,10 +135,10 @@ impl ClientNode {
             stream: StreamState::Idle,
             driver: Driver::new(),
             want_active: true,
-            node_created: false,
         };
 
         node.start_handshake(outbox)?;
+        node.phase = Phase::Node;
 
         Ok(node)
     }
@@ -183,7 +179,6 @@ impl ClientNode {
     fn require_node(&self) -> Result<()> {
         match self.phase {
             Phase::Node => Ok(()),
-            Phase::Handshake(_) => Err(Error::State("node not created yet")),
             Phase::Failed => Err(Error::State("client node failed")),
             Phase::Destroyed => Err(Error::State("client node destroyed")),
         }

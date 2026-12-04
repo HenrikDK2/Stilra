@@ -128,6 +128,8 @@ impl ClientNode {
         memory: &mut M,
         outbox: &mut Outbox,
     ) -> Result<()> {
+        self.require_core_checked()?;
+
         let region = memory
             .region(area.mem_id)
             .ok_or(Error::State("activation memory not mapped"))?;

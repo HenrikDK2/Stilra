@@ -32,10 +32,7 @@ use shared_pipewire::pod::{Fields, Pod, Rectangle};
 use shared_pipewire::protocol::{ClientMessage, Encoder};
 use shared_pipewire::shm::SharedWords;
 
-pub use shared_pipewire::node::{NODE_ID, REGISTRY_ID};
-
-/// Done seq answering the handshake Sync (fourth message, seq 3).
-pub const HANDSHAKE_DONE_SEQ: i32 = 0x4000_0003;
+pub use shared_pipewire::node::NODE_ID;
 
 /// Mem id of the block holding the node's own activation.
 pub const OWN_MEM: u32 = 1;
@@ -159,13 +156,11 @@ impl Harness {
         }
     }
 
-    /// Connected, gate passed, node created; sent messages and events
-    /// drained.
+    /// Connected, node created, core version gate passed; sent messages
+    /// and events drained.
     pub fn created(config: &Config<'_>) -> Self {
         let mut harness = Self::connect(config);
         harness.feed(&core_info("1.6.11")).unwrap();
-        harness.feed(&factory_global("6")).unwrap();
-        harness.feed(&done(HANDSHAKE_DONE_SEQ)).unwrap();
         harness.take_sent();
         harness.take_events();
 

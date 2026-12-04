@@ -5,7 +5,7 @@
 
 use super::graph::AreaRequest;
 use super::send::{PORT_ID, errno};
-use super::{ClientNode, Memory, NODE_ID, Outbox, Phase, REGISTRY_ID};
+use super::{ClientNode, Memory, NODE_ID, Outbox, Phase};
 use crate::abi::activation;
 use crate::frame::Frame;
 use crate::pod::ids::param;
@@ -33,7 +33,7 @@ impl ClientNode {
         match self.phase {
             Phase::Failed => return Err(Error::State("client node failed")),
             Phase::Destroyed => return Ok(()),
-            Phase::Handshake(_) | Phase::Node => {}
+            Phase::Node => {}
         }
 
         let result = self.dispatch(frame, memory, outbox);
@@ -57,7 +57,7 @@ impl ClientNode {
         match message.event {
             DaemonEvent::Core(event) => self.on_core(event, outbox),
             DaemonEvent::Client(_) => Ok(()),
-            DaemonEvent::Registry(event) => self.on_registry(event),
+            DaemonEvent::Registry(_) => Err(Error::Malformed("registry event without registry")),
             DaemonEvent::ClientNode(event) => self.on_node(event, frame.header.seq, memory, outbox),
         }
     }
@@ -67,8 +67,7 @@ impl ClientNode {
         match object_id {
             CORE_ID => Ok(Interface::Core),
             CLIENT_ID => Ok(Interface::Client),
-            REGISTRY_ID => Ok(Interface::Registry),
-            NODE_ID if self.phase == Phase::Node => Ok(Interface::ClientNode),
+            NODE_ID => Ok(Interface::ClientNode),
             _ => Err(Error::Malformed("message for unknown object")),
         }
     }

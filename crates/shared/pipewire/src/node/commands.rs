@@ -54,19 +54,15 @@ impl ClientNode {
         self.send_active(outbox)
     }
 
-    /// Removes the node: writes Core Destroy when it exists daemon-side
-    /// and forgets all state. Later messages are ignored; close the
-    /// connection after sending the outbox. Also allowed after failure.
+    /// Removes the node: writes Core Destroy and forgets all state.
+    /// Later messages are ignored; close the connection after sending
+    /// the outbox. Also allowed after failure.
     pub fn destroy(&mut self, outbox: &mut Outbox) -> Result<()> {
-        let created = match self.phase {
-            Phase::Node | Phase::Failed => self.node_created,
-            Phase::Handshake(_) => false,
-            Phase::Destroyed => return Ok(()),
-        };
-
-        if created {
-            self.send(outbox, &ClientMessage::Destroy { id: NODE_ID })?;
+        if self.phase == Phase::Destroyed {
+            return Ok(());
         }
+
+        self.send(outbox, &ClientMessage::Destroy { id: NODE_ID })?;
 
         self.phase = Phase::Destroyed;
         self.stream = StreamState::Idle;

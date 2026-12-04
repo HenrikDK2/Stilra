@@ -13,10 +13,6 @@ const OTHER_MODIFIER: u64 = MODIFIERS[1];
 
 fn creation_messages() -> Vec<Sent> {
     let mut harness = Harness::connect(&config());
-    harness.feed(&core_info("1.6.11")).unwrap();
-    harness.feed(&factory_global("6")).unwrap();
-    harness.take_sent();
-    harness.feed(&done(HANDSHAKE_DONE_SEQ)).unwrap();
 
     harness.take_sent()
 }
