@@ -85,6 +85,9 @@ impl Manager {
         Ok(m)
     }
     fn flush(&mut self, poll: &Poll) -> io::Result<()> {
+        if !self.writable && !self.conn.wants_write() {
+            return Ok(());
+        }
         self.conn.flush()?;
         let write = self.conn.wants_write();
         if self.writable != write {
