@@ -1,7 +1,6 @@
 // Build independent tiles from one immutable, output-covering wallpaper buffer.
 use super::*;
 use crate::effects::{Scene, backdrop::Image};
-use std::sync::OnceLock;
 
 impl Cache {
     pub(super) fn cold_wallpaper(
@@ -39,15 +38,6 @@ impl Cache {
             return 0;
         }
 
-        static WORKERS: OnceLock<usize> = OnceLock::new();
-        let workers = *WORKERS.get_or_init(|| {
-            std::thread::available_parallelism()
-                .map_or(1, |n| n.get())
-                .min(12)
-        });
-        if workers < 2 {
-            return 0;
-        }
         let radius = s.effects.blur;
         let frost = s.effects.frost;
         let grid = Grid::new(radius);
@@ -63,32 +53,26 @@ impl Cache {
                     (
                         (area.x / TILE + tx) * TILE,
                         (area.y / TILE + ty) * TILE,
-                        None,
+                        Vec::new(),
                     )
                 })
             })
             .collect();
-        let build = |tiles: &mut [(i32, i32, Option<Vec<Pixel>>)]| {
+        let build = |_: usize, tiles: &mut [(i32, i32, Vec<Pixel>)]| {
             for (x, y, pixels) in tiles {
-                *pixels = Some(image.tile((*x, *y), &grid, step, false, frost, None));
+                *pixels = image.tile((*x, *y), &grid, step, false, frost, None);
             }
         };
-        std::thread::scope(|scope| {
-            let mut chunks = tiles.chunks_mut(count.div_ceil(workers));
-            let first = chunks.next().unwrap();
-            for chunk in chunks {
-                // Leave this chunk to normal paint if the OS cannot start a worker.
-                let _ = std::thread::Builder::new().spawn_scoped(scope, || build(chunk));
-            }
-            build(first);
-        });
+        if let Some(pool) = scene.pixel_pool {
+            pool.run_rows_mut(&mut tiles, cols as usize, 1, build);
+        } else {
+            build(0, &mut tiles);
+        }
         let (signature, _) = scene.backdrop(s, scene.bounds);
         let halo = grid.halo();
         let elapsed = wm_sys::time::monotonic_ns() - start;
         self.build_ns = self.build_ns.saturating_add(elapsed);
-        let mut built = 0;
         for (x, y, pixels) in tiles {
-            let Some(pixels) = pixels else { continue };
             let key = Key {
                 x,
                 y,
@@ -109,8 +93,7 @@ impl Cache {
             };
             self.retained += entry.bytes();
             self.tiles.insert(key, std::rc::Rc::new(entry));
-            built += 1;
         }
-        built
+        count as u64
     }
 }
