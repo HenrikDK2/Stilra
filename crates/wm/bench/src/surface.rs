@@ -21,6 +21,7 @@ struct Surface {
     size: (i32, i32),
     started: bool,
     stamp_keys: bool,
+    stamp_commits: bool,
     animate: bool,
     until_progress: Option<u32>,
     progress_frames: u32,
@@ -33,7 +34,11 @@ impl Surface {
         if self.animate {
             self.surface.frame(q, ());
         }
+        let sent = self.stamp_commits.then(wm_sys::time::monotonic_ns);
         self.surface.commit();
+        if let Some(sent) = sent {
+            println!("commit {sent}");
+        }
     }
 }
 delegate_noop!(Surface: ignore wl_compositor::WlCompositor);
@@ -188,10 +193,11 @@ pub(super) fn run() -> Result<()> {
         buffer,
         size: (w, h),
         started: false,
+        stamp_commits: env::args().nth(2).as_deref() == Some("commits"),
         stamp_keys: env::args().nth(2).as_deref() == Some("keys"),
         animate: matches!(
             env::args().nth(2).as_deref(),
-            Some("animate" | "progress" | "gated")
+            Some("animate" | "progress" | "gated" | "commits")
         ),
         until_progress: matches!(env::args().nth(2).as_deref(), Some("progress" | "gated"))
             .then_some(progress_frames),

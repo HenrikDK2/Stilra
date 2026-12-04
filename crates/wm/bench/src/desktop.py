@@ -203,14 +203,16 @@ def autostart(n):
 @scenario
 def client_frames(n):
     with session(trace=True) as s:
-        client = s.process([s.bench, "surface", "progress", str(n + WARMUP)], stdout=sp.PIPE)
-        receive(client, "enter")
-        receive(client, f"{n + WARMUP} frames", timeout=60)
+        client = s.process([s.bench, "surface", "commits"], stdout=sp.PIPE)
+        starts = []
+        while len(starts) < n + WARMUP + 1:
+            line = receive(client)
+            if line.startswith("commit "):
+                starts.append(int(line.split()[1]))
         trace = list(events(s))
-    samples = [int(arg) for _, event, arg in trace if event == "compose-ns"]
-    if len(samples) < n + WARMUP:
-        raise ValueError("missing damaged client frames")
-    return {"Client commit/frame": samples[WARMUP:WARMUP+n]}
+    samples = [next(t for t, event, _ in trace if a <= t < b and event == "frame") - a
+               for a, b in zip(starts[WARMUP:], starts[WARMUP+1:])]
+    return {"Client commit/frame": samples}
 
 
 @scenario
