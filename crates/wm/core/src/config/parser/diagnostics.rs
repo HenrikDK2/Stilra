@@ -175,8 +175,30 @@ pub(super) const HEADER: (&str, &str) = (
     "Check the name before '{'.",
     concat!(
         "layout <name> {, app <app-id> {, keybinds {, gaps {, window {, output {, ",
-        "panel {, theme {, or wallpaper {",
+        "panel {, theme {, wallpaper {, screenshare {, or exclude [preset] { inside screenshare",
     ),
+);
+pub(super) const NESTED_ONLY: (&str, &str) = (
+    "Put exclude blocks inside screenshare { }.",
+    "exclude { inside a screenshare block",
+);
+pub(super) const EXCLUDE_MATCH: (&str, &str) = (
+    "This exclude rule needs one match key.",
+    "app-id = ..., title = ... or layer = ...",
+);
+pub(super) const EXCLUDE_TWO_MATCHES: (&str, &str) = (
+    "Use only one match key in each exclude block.",
+    "one of app-id, title or layer",
+);
+pub(super) const PRESET_MATCH: (&str, &str) = (
+    "A preset already chooses what to exclude.",
+    "only mode = mask inside an exclude preset",
+);
+pub(super) const BLUR_APP_ID: (&str, &str) = ("Blur works only with app-id rules.", "mode = mask");
+pub(super) const EXCLUDE_MODE: (&str, &str) = ("Choose mask or blur.", "mask or blur");
+pub(super) const MATCH_WILDCARD: (&str, &str) = (
+    "Put wildcards only at the ends of the value.",
+    "a value such as org.keepassxc.* or *Private Browsing*",
 );
 pub(super) const WILDCARD: (&str, &str) = (
     "Put wildcards only at the ends of the app id.",
@@ -210,3 +232,4 @@ pub(super) const CYCLE: &str = "a layout action";
 pub(super) const SHARE: &str = "a share action";
 pub(super) const SETTING: &str = "a setting here";
 pub(super) const BLOCK: &str = "a block name";
+pub(super) const PRESET: &str = "an exclude preset";

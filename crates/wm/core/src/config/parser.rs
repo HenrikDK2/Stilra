@@ -28,7 +28,7 @@ const NANOS_PER_HOUR: u64 = 60 * NANOS_PER_MINUTE;
 /// Identifies a block for duplicate detection.
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
 struct BlockIdentity<'a> {
-    /// Label of the enclosing layout for a nested `gaps` block.
+    /// Label of the enclosing block for a nested block such as `gaps` in a layout.
     parent_label: Option<&'a str>,
     /// First word of the header, also for unknown kinds.
     kind_word: &'a str,
@@ -43,7 +43,7 @@ struct Parser<'a> {
     errors: Vec<Diagnostic>,
     /// Innermost open block.
     block: Option<Block<'a>>,
-    /// Layout block suspended while its nested `gaps` block is open.
+    /// Enclosing block suspended while its nested block, such as `gaps` in a layout, is open.
     parent: Option<Block<'a>>,
     seen_blocks: BTreeSet<BlockIdentity<'a>>,
     /// Open braces inside a `files` block, counting its own; nonzero while its body is skipped.
@@ -130,9 +130,9 @@ impl<'a> Parser<'a> {
             return;
         };
 
-        if let Some(mut layout) = self.parent.take() {
-            layout.gaps = closed.gaps;
-            self.block = Some(layout);
+        if let Some(mut parent) = self.parent.take() {
+            parent.close_nested(closed, &mut self.config, &mut self.errors);
+            self.block = Some(parent);
         } else {
             closed.finish(&mut self.config, &mut self.errors);
         }
@@ -142,11 +142,10 @@ impl<'a> Parser<'a> {
     /// `first` is the block kind word; a line ending in `}` opens and closes the block.
     fn open_block(&mut self, word: Word<'a>, first: &'a str, header: &'a str) {
         let kind = BlockKind::from_name(first);
-        let in_layout = self
-            .block
-            .as_ref()
-            .is_some_and(|block| block.kind == BlockKind::Layout);
-        if kind == BlockKind::Gaps && in_layout {
+        let open_kind = self.block.as_ref().map(|block| block.kind);
+        let nested = kind.parent().is_some() && kind.parent() == open_kind;
+
+        if nested {
             self.parent = self.block.take();
         } else if let Some(unclosed) = self.block.take() {
             self.parent = None;
@@ -154,8 +153,12 @@ impl<'a> Parser<'a> {
             unclosed.finish(&mut self.config, &mut self.errors);
         }
 
-        let label = self.check_header(word, first, header);
-        self.check_unique(first, label);
+        let named = header.split_whitespace().nth(1).is_some();
+        let label = self.check_header(word, first, header, nested);
+
+        if !(kind.repeats_unnamed() && !named) {
+            self.check_unique(first, label);
+        }
 
         if kind == BlockKind::App && label.text.trim_matches('*').contains('*') {
             self.errors.push(label.problem(WILDCARD));
@@ -163,11 +166,12 @@ impl<'a> Parser<'a> {
 
         self.config.panel |= kind == BlockKind::Panel;
 
-        let block = Block::new(kind, label);
+        let block = Block::new(kind, label, named);
         let closed_on_same_line = word.text.ends_with('}');
 
-        if closed_on_same_line && self.parent.is_some() {
-            self.block = self.parent.take();
+        if closed_on_same_line && let Some(mut parent) = self.parent.take() {
+            parent.close_nested(block, &mut self.config, &mut self.errors);
+            self.block = Some(parent);
         } else if closed_on_same_line {
             block.finish(&mut self.config, &mut self.errors);
         } else {
@@ -177,14 +181,24 @@ impl<'a> Parser<'a> {
     }
 
     /// Reports a malformed header and returns the block label: its name, or the kind word.
-    fn check_header(&mut self, word: Word<'a>, first: &'a str, header: &'a str) -> Word<'a> {
+    /// `nested` tells whether the block opens inside its parent kind.
+    fn check_header(
+        &mut self,
+        word: Word<'a>,
+        first: &'a str,
+        header: &'a str,
+        nested: bool,
+    ) -> Word<'a> {
         let mut parts = header.split_whitespace();
         let kind = parts.next();
         let name = parts.next();
         let label = word.part(name.unwrap_or(first));
 
         match (kind.map(BlockKind::from_name), name, parts.next()) {
-            (Some(kind), _, None) if kind.is_known() && kind.takes_name() == name.is_some() => {}
+            (Some(kind), _, _) if kind.nested_only() && !nested => {
+                self.errors.push(word.part(first).problem(NESTED_ONLY));
+            }
+            (Some(kind), _, None) if kind.is_known() && kind.accepts_name(name.is_some()) => {}
             (Some(kind), _, _) if kind.is_known() => self.errors.push(word.problem(HEADER)),
             _ => self
                 .errors

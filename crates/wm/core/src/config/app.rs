@@ -74,7 +74,7 @@ impl App {
     }
 }
 
-/// Matches an app id against a pattern with an optional `*` at either end.
+/// Matches text such as an app id against a pattern with an optional `*` at either end.
 pub(super) fn matches(pattern: &str, id: &str) -> bool {
     let literal = pattern.trim_matches('*');
 

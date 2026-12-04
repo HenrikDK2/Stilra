@@ -4,6 +4,7 @@ mod app;
 mod columns;
 mod keybinds;
 mod layout;
+mod screenshare;
 
 use super::*;
 use std::collections::BTreeMap;
@@ -22,6 +23,9 @@ pub(super) enum BlockKind {
     Output,
     /// Read by the `files` process; the compositor skips the body, nested blocks included.
     Files,
+    Screenshare,
+    /// Nested in `screenshare`: one exclude rule or preset.
+    Exclude,
     /// Unrecognized header word; its entries are read and ignored.
     Unknown,
 }
@@ -39,6 +43,8 @@ impl BlockKind {
             "window" => Self::Window,
             "output" => Self::Output,
             "files" => Self::Files,
+            "screenshare" => Self::Screenshare,
+            "exclude" => Self::Exclude,
             _ => Self::Unknown,
         }
     }
@@ -55,6 +61,8 @@ impl BlockKind {
             Self::Window => "window",
             Self::Output => "output",
             Self::Files => "files",
+            Self::Screenshare => "screenshare",
+            Self::Exclude => "exclude",
             Self::Unknown => "unknown",
         }
     }
@@ -63,9 +71,34 @@ impl BlockKind {
         self != Self::Unknown
     }
 
-    /// Layout and app headers carry a name; every other header is the kind alone.
-    pub(super) fn takes_name(self) -> bool {
-        matches!(self, Self::Layout | Self::App)
+    /// Whether a header of this kind may carry a name (`named`) or not.
+    /// Layout and app headers need one, exclude headers may have one,
+    /// every other header is the kind alone.
+    pub(super) fn accepts_name(self, named: bool) -> bool {
+        match self {
+            Self::Layout | Self::App => named,
+            Self::Exclude => true,
+            _ => !named,
+        }
+    }
+
+    /// Kind of block this kind opens inside of; its `}` returns to the enclosing block.
+    pub(super) fn parent(self) -> Option<Self> {
+        match self {
+            Self::Gaps => Some(Self::Layout),
+            Self::Exclude => Some(Self::Screenshare),
+            _ => None,
+        }
+    }
+
+    /// Whether the kind is valid only inside its parent kind; `gaps` also stands alone.
+    pub(super) fn nested_only(self) -> bool {
+        self == Self::Exclude
+    }
+
+    /// Whether unnamed blocks of this kind may repeat without a duplicate error.
+    pub(super) fn repeats_unnamed(self) -> bool {
+        self == Self::Exclude
     }
 
     /// Whether each setting may appear only once; keybinds list shortcuts instead.
@@ -81,6 +114,8 @@ pub(super) struct Block<'a> {
     pub(super) kind: BlockKind,
     /// Block name, or the kind word for unnamed blocks; block diagnostics point here.
     pub(super) label: Word<'a>,
+    /// Whether the header carries a name; otherwise `label` is the kind word.
+    pub(super) named: bool,
     /// Settings by key, for kinds with unique settings.
     pub(super) fields: BTreeMap<&'a str, Word<'a>>,
     /// Shortcuts bound so far in a keybinds block.
@@ -93,11 +128,12 @@ pub(super) struct Block<'a> {
 }
 
 impl<'a> Block<'a> {
-    pub(super) fn new(kind: BlockKind, label: Word<'a>) -> Self {
+    pub(super) fn new(kind: BlockKind, label: Word<'a>, named: bool) -> Self {
         Self {
             gaps: Gaps::default(),
             kind,
             label,
+            named,
             fields: BTreeMap::new(),
             seen_keys: BTreeSet::new(),
             entries: 0,
@@ -147,7 +183,22 @@ impl<'a> Block<'a> {
             BlockKind::Gaps => config.gaps = self.gaps,
             BlockKind::Wallpaper => config.wallpaper = super::wallpaper::parse(self, errors),
             BlockKind::Layout => self.finish_layout(config, errors),
+            BlockKind::Exclude => self.finish_exclude(config, errors),
             _ => {}
+        }
+    }
+
+    /// Takes in a nested block closed inside this one.
+    pub(super) fn close_nested(
+        &mut self,
+        nested: Self,
+        config: &mut Config,
+        errors: &mut Vec<Diagnostic>,
+    ) {
+        if nested.kind == BlockKind::Gaps {
+            self.gaps = nested.gaps;
+        } else {
+            nested.finish(config, errors);
         }
     }
 
@@ -169,6 +220,9 @@ impl<'a> Block<'a> {
             BlockKind::Keybinds => self.keybind_entry(key, value, config, modifier, errors),
             BlockKind::Window if !WINDOW.contains(&key.text) => {
                 errors.push(key.unknown(SETTING, WINDOW));
+            }
+            BlockKind::Exclude if !EXCLUDE.contains(&key.text) => {
+                errors.push(key.unknown(SETTING, EXCLUDE));
             }
             BlockKind::App => self.app_entry(key, value, config, modifier, errors),
             _ => {}
