@@ -7,11 +7,12 @@ edition.workspace = true
 workspace = true
 
 [dependencies]
+wm-x11 = { path = "../x11" }
 wm-core = { path = "../core" }
 wm-display = { path = "../display" }
 wm-sys = { path = "../sys" }
 wayland-server = "0.31"
-wayland-protocols = { version = "0.32", features = ["server", "client", "unstable"] }
+wayland-protocols = { version = "0.32", features = ["server", "client", "unstable", "staging"] }
 wayland-protocols-misc = { version = "0.3", features = ["server"] }
 wayland-client = "0.31"
 wayland-protocols-wlr = { version = "0.3", features = ["server","client"] }

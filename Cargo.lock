@@ -262,6 +262,7 @@ dependencies = [
  "wm-core",
  "wm-display",
  "wm-sys",
+ "wm-x11",
 ]
 
 [[package]]

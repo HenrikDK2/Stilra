@@ -166,6 +166,15 @@ impl State {
         self.modifiers([0; 4])
     }
     fn release_pass(&mut self, time: u32, key: u32) {
+        self.route_xrule(
+            time,
+            Combo {
+                key,
+                modifiers: self.mods[0],
+            },
+            false,
+            false,
+        );
         self.serial = self.serial.wrapping_add(1);
         for k in &mut self.keyboards {
             let Some(recipients) = &mut k.recipients else {
@@ -191,6 +200,7 @@ impl State {
         if bound && !exclusive {
             return false;
         }
+        self.route_xrule(time, combo, true, exclusive);
         self.serial = self.serial.wrapping_add(1);
         for k in &mut self.keyboards {
             let focused = self
@@ -199,6 +209,7 @@ impl State {
                 .filter(|s| k.object.id().same_client_as(&s.id()));
             let target = self.surfaces.iter().find(|s| {
                 s.mapped
+                    && (s.xwindow.is_none() || Some(&s.obj) == focused)
                     && s.pass_combos.binary_search(&combo).is_ok()
                     && k.object.id().same_client_as(&s.obj.id())
             });
@@ -232,6 +243,7 @@ impl State {
         if i >= self.pressed.len() {
             return;
         }
+        self.pass_xkey(time, key, down);
         self.pressed[i] = down;
         let modifier = match key {
             42 | 54 => Some((SHIFT, 42, 54)),
@@ -290,7 +302,9 @@ impl State {
                         .iter()
                         .find(|s| Some(&s.obj) == self.focused.as_ref())
                     {
-                        if let Some(layer) = &s.layer {
+                        if let Some(id) = s.xwindow {
+                            self.xclose = Some(id);
+                        } else if let Some(layer) = &s.layer {
                             layer.closed()
                         } else if let Some(top) = &s.top {
                             top.close()

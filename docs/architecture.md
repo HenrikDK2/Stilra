@@ -49,9 +49,14 @@ overlay.rs     config error panel and embedded overlay/font.rs glyphs
 render.rs      composition, damage (latency-critical)
 autostart.rs   schedule configured starts at readiness and reload
 spawn.rs       launch and reap children
+xwayland.rs    X display reservation and server lifetime
+xwayland/      window-manager connection, surface arrangement, key routing and text selection
+handlers/xwayland_shell.rs  privileged Xwayland surface role
 trace.rs       preallocated event recording
 us.xkb         embedded US keymap
 ```
+
+`wm/sys/src/inherit.rs` passes descriptors across exec and configures nonblocking transfers. `event_interest.rs` changes epoll subscriptions.
 
 ## `wm/core/src`
 

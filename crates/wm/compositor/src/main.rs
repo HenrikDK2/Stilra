@@ -8,6 +8,7 @@ mod render;
 mod spawn;
 mod state;
 mod trace;
+mod xwayland;
 use state::State;
 use std::{
     io::{self, Write},
@@ -22,6 +23,8 @@ use config::read_config;
 use wm_core::config::{Config, DEFAULT_CONFIG};
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut trace_events = 1 << 18;
+    let mut xkeys = xwayland::Keys::default();
+    let mut xmode = xwayland::Mode::default();
     let mut refresh = 120u32;
     let mut name = None;
     let mut config = None;
@@ -65,6 +68,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     _ => return Err("expected --hdr off|on".into()),
                 }
             }
+            "--xwayland-keys" => xkeys = v.parse()?,
+            "--xwayland" => xmode = v.parse()?,
             "--trace-events" => trace_events = v.parse()?,
             "--refresh" => {
                 refresh = v.parse()?;
@@ -141,7 +146,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let name = socket.socket_name().unwrap().to_str().unwrap();
     let runtime = std::env::var_os("XDG_RUNTIME_DIR").ok_or("missing runtime directory")?;
-    let socket_path = PathBuf::from(runtime).join(name);
+    let socket_path = PathBuf::from(&runtime).join(name);
     let lock_path = socket_path.with_extension("lock");
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
@@ -157,7 +162,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let commands = |c: &Config| config::commands(c, &terminal, &launcher);
     let (term, launch) = commands(&config);
-    let programs = spawn::Programs::new(term.clone(), launch.clone(), name.to_owned())?;
     let plan = if backend == "kms" {
         Some(backend::kms::Plan::discover(&kms_options)?)
     } else {
@@ -174,6 +178,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             None => 60_000,
         },
     );
+    let signals = wm_sys::event::Signals::new()?;
+    let mut xserver = if xmode == xwayland::Mode::Off {
+        None
+    } else {
+        Some(xwayland::Server::reserve(
+            std::path::Path::new("/tmp"),
+            std::path::Path::new(&runtime),
+        )?)
+    };
+    let programs = spawn::Programs::new(
+        signals,
+        term,
+        launch,
+        name.to_owned(),
+        xserver
+            .as_ref()
+            .map(|x| (x.display.as_str(), x.authority())),
+    );
     let mut s = State::new(
         size.0,
         size.1,
@@ -185,6 +207,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     s.keys = config.keys;
     s.apps = config.apps;
     s.show_errors(&errors)?;
+    s.xkeys = xkeys;
     let poll = Poll::new()?;
     s.notice.configure(term, launch, config_path.as_deref());
     s.notice.watch(&poll, watch.as_ref())?;
@@ -192,6 +215,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     poll.watch(d.as_fd(), 2)?;
     poll.watch(s.programs.signals.as_fd(), 3)?;
     poll.watch(s.programs.signals.termination.as_fd(), 9)?;
+    if let Some(x) = &mut xserver {
+        x.listen(&poll)?;
+        if xmode == xwayland::Mode::On {
+            x.start(&poll, &s.programs.signals, &mut handle)?;
+        }
+    }
     let mut timer = wm_sys::event::Timer::new()?;
     let mut armed = false;
     poll.watch(timer.as_fd(), 5)?;
@@ -223,7 +252,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let result = (|| -> Result<(), Box<dyn std::error::Error>> {
         starts.configure(&s)?;
         while !s.exit {
-            match poll.wait()? {
+            let token=poll.wait()?;
+            match token {
                 10 => s.expire_notice()?,
                 autostart::TOKEN => starts.fired(&mut s, name)?,
                 8 => config::saved(
@@ -235,6 +265,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     name,
                 )?,
                 9 => break,
+
+                xwayland::WIRE | xwayland::TRANSFER.. => {}
+                xwayland::LISTENER => {
+                    let x = xserver.as_mut().unwrap();
+                    if let Err(e) = x.start(&poll, &s.programs.signals, &mut handle) {
+                        eprintln!("Xwayland startup failed: {e}");
+                        x.reject_pending()?;
+                    }
+                }
+                xwayland::READY => xserver.as_mut().unwrap().ready()?,
                 5 => {
                     timer.consume()?;
                     armed = false;
@@ -251,8 +291,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 4 => nested.as_mut().unwrap().dispatch(&mut s)?,
                 3 => match s.programs.signals.read()? {
-                    (12, _) if kms.is_none() => s.exit = true,
-                    (17, _) => s.programs.reap(),
+                    (12, _) if kms.is_none() => s.exit=true,
+                    (17,_)=>{s.programs.reap();if let Some(x)=&mut xserver{x.reap(&mut s,&poll)?;}},
                     (n @ (10 | 12), 128) if kms.is_some() => {
                         kms.as_mut().unwrap().switch(n == 10, &mut s)?
                     }
@@ -265,6 +305,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 },
                 token if kms.is_some() => kms.as_mut().unwrap().dispatch(token, &mut s)?,
                 _ => unreachable!(),
+            }
+            if let Some(x) = &mut xserver {
+                x.update(&mut s, &poll, token)?;
             }
             s.flush_configures();
             if let Some(k) = &mut kms {

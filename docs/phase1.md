@@ -1,6 +1,6 @@
 # Phase 1 spec
 
-Minimal tiling Wayland compositor. Deferred: panels, widgets, themes, animations, XWayland, GPU composition, KMS backend.
+Minimal tiling Wayland compositor. Deferred: panels, widgets, themes, animations, GPU composition, KMS backend.
 
 ## Behavior
 
@@ -112,7 +112,13 @@ Tooling:
 | Mod+D, Alt+F4 | close focused window |
 | Mod+Shift+E | exit wm |
 
-X11-only launchers (dmenu) need XWayland: deferred.
+## XWayland
+
+- `--xwayland lazy` (default) reserves a display and starts rootless Xwayland on the first connection. `on` starts it at startup. `off` disables the display. Children inherit `DISPLAY` and `XAUTHORITY` when enabled.
+- wm retains the display listeners after Xwayland exits. The next connection starts a fresh server. Session shutdown removes the sockets, lock and authority file.
+- X11 toplevels share layout, borders, focus, close, fullscreen, workspaces and trace events with native windows. Transient, dialog and utility windows use their requested size. Override-redirect windows use X root coordinates.
+- Text clipboard transfers support `UTF8_STRING` and Wayland `text/plain` with optional UTF-8 charset, up to 240 KiB.
+- `--xwayland-keys rules` (default) matches the class component of `WM_CLASS` against pass rules. Matching unfocused windows receive targeted core X key events. `none` disables unfocused delivery. `all` sends every unfocused press and release through Xwayland's seat, including compositor shortcuts.
 
 ## Floating
 
