@@ -72,6 +72,7 @@ X11-only launchers (dmenu) need XWayland: deferred.
 ## Backends
 
 - `--backend headless [--size WxH]`: renders to memory; input via `zwp_virtual_keyboard_v1`. Used by agents, tests, benchmarks.
+- `--backend kms`: single text-VT output, atomic flips and physical seat; [options and acceptance](hardware-test.md).
 - `--backend nested`: window on a host compositor via `wayland-client` + `wl_shm`; input from the host seat.
 
 ## Performance rules
@@ -94,7 +95,9 @@ X11-only launchers (dmenu) need XWayland: deferred.
 | `map` | window id | first buffer commit of a new toplevel |
 | `focus` | surface id, or 0 for no focus | keyboard focus changed |
 | `frame` | frame seq | composed frame handed to backend |
-| `present` | frame seq | nested only: host presentation or frame done |
+| `present` | frame seq | host presentation/frame done or KMS flip completion |
+
+KMS records `present_kernel_ns` immediately after `present`, with the DRM event timestamp in monotonic nanoseconds.
 
 `wm-bench` injects via virtual keyboard and stamps sends with `wm_sys::time::monotonic_ns()`.
 

@@ -11,6 +11,8 @@ pub struct Card {
 }
 #[derive(Debug)]
 pub struct Input {
+    pub keyboard: bool,
+    pub relative_pointer: bool,
     pub node: PathBuf,
     pub name: String,
 }
@@ -53,7 +55,17 @@ pub fn inputs() -> io::Result<Vec<Input>> {
         .map(|n| {
             let name =
                 fs::read_to_string(Path::new("/sys/class/input").join(&n).join("device/name"))?;
+            let caps = Path::new("/sys/class/input")
+                .join(&n)
+                .join("device/capabilities");
+            let low_word = |name: &str| -> io::Result<u64> {
+                let text = fs::read_to_string(caps.join(name))?;
+                u64::from_str_radix(text.split_whitespace().next_back().unwrap_or("0"), 16)
+                    .map_err(io::Error::other)
+            };
             Ok(Input {
+                keyboard: low_word("key")? & (1 << 30) != 0,
+                relative_pointer: low_word("rel")? & 3 == 3,
                 node: Path::new("/dev/input").join(n),
                 name: name.trim_end().into(),
             })
@@ -72,3 +84,5 @@ pub(crate) fn check_node(file: &fs::File, major: u64) -> io::Result<()> {
         Err(io::Error::other("unexpected device type"))
     }
 }
+
+pub mod vt;

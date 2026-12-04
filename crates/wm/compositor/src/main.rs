@@ -57,11 +57,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut terminal = std::env::var("WM_TERMINAL").ok();
     let mut launcher = std::env::var("WM_LAUNCHER").ok();
     let mut modifier = wm_core::keymap::SUPER;
+    let mut kms_options = backend::kms::Options::default();
     let mut args = std::env::args().skip(1);
     while let Some(k) = args.next() {
+        if k == "--dry-run" {
+            kms_options.dry = true;
+            continue;
+        }
         let v = args.next().ok_or("missing option value")?;
         match k.as_str() {
             "--config" => config = Some(PathBuf::from(v)),
+            "--card" => kms_options.card = Some(v.into()),
+            "--output" => kms_options.output = Some(v),
+            "--mode" => kms_options.mode = Some(v),
+            "--vrr" => kms_options.vrr = Some(v),
+            "--hdr" => {
+                kms_options.hdr = match v.as_str() {
+                    "on" => true,
+                    "off" => false,
+                    _ => return Err("expected --hdr off|on".into()),
+                }
+            }
             "--trace-events" => trace_events = v.parse()?,
             "--refresh" => {
                 refresh = v.parse()?;
@@ -97,10 +113,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             _ => return Err(format!("unknown option {k}").into()),
         }
     }
-    if backend != "headless" && backend != "nested" {
+    if !matches!(backend.as_str(), "headless" | "nested" | "kms") {
         return Err("backend unavailable".into());
     }
     let config = read_config(config, modifier)?;
+    if kms_options.dry {
+        if backend != "kms" {
+            return Err("--dry-run requires --backend kms".into());
+        }
+        backend::kms::Plan::discover(&kms_options)?;
+        return Ok(());
+    }
     let socket = if let Some(n) = name {
         ListeningSocket::bind(n)?
     } else {
@@ -129,6 +152,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .or(config.launcher)
         .unwrap_or_else(|| "lookapp".into());
     let programs = spawn::Programs::new(terminal, launcher, name.to_owned())?;
+    let plan = if backend == "kms" {
+        wm_sys::device::vt::Console::check()?;
+        Some(backend::kms::Plan::discover(&kms_options)?)
+    } else {
+        None
+    };
+    if let Some(p) = &plan {
+        size = (p.mode.hdisplay.into(), p.mode.vdisplay.into())
+    }
     let mut s = State::new(
         size.0,
         size.1,
@@ -145,13 +177,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut timer = wm_sys::event::Timer::new()?;
     let mut armed = false;
     poll.watch(timer.as_fd(), 5)?;
+    let tty = plan
+        .as_ref()
+        .map(|_| wm_sys::device::vt::Console::enter())
+        .transpose()?;
+    let mut kms = plan
+        .as_ref()
+        .zip(tty.as_ref())
+        .map(|(p, t)| backend::kms::Session::new(p, t, &poll))
+        .transpose()?;
     let mut nested = if backend == "nested" {
         let mut n = backend::nested::Nested::connect(&mut s)?;
         poll.watch(n.conn.as_fd(), 4)?;
         n.draw(&mut s)?;
         Some(n)
     } else {
-        s.compose();
+        if let Some(k) = &mut kms {
+            k.draw(&mut s)?
+        } else {
+            s.compose();
+        }
         None
     };
     println!("{name}");
@@ -177,6 +222,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 3 => match s.programs.signals.read()? {
                     1 | 2 | 3 | 15 => s.exit = true,
                     17 => s.programs.reap(),
+                    10 if kms.is_some() => kms.as_mut().unwrap().switch(&poll, &mut s)?,
                     10 => {
                         if let Some(p) = &dump {
                             backend::headless::dump(p, s.w, s.h, &s.frame)?
@@ -184,10 +230,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                     _ => {}
                 },
+                token if kms.is_some() => kms.as_mut().unwrap().dispatch(token, &mut s)?,
                 _ => unreachable!(),
             }
             s.flush_configures();
-            if let Some(n) = &mut nested {
+            if let Some(k) = &mut kms {
+                k.draw(&mut s)?
+            } else if let Some(n) = &mut nested {
                 n.draw(&mut s)?;
                 n.conn.flush()?;
             } else {
@@ -209,6 +258,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         Ok(())
     })();
+    drop(kms);
+    drop(plan);
+    drop(tty);
     s.trace.write()?;
     result
 }

@@ -8,6 +8,7 @@ workspace = true
 
 [dependencies]
 wm-core = { path = "../core" }
+wm-display = { path = "../display" }
 wm-sys = { path = "../sys" }
 wayland-server = "0.31"
 wayland-protocols = { version = "0.32", features = ["server", "client", "unstable"] }

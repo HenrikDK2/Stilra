@@ -246,6 +246,7 @@ dependencies = [
  "wayland-protocols-wlr",
  "wayland-server",
  "wm-core",
+ "wm-display",
  "wm-sys",
 ]
 

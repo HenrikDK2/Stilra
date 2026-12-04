@@ -40,12 +40,14 @@ pub struct Surface {
     pub requested: (i32, i32),
     pub interactive: bool,
     pub mapped: bool,
+    pub commit_generation: u64,
     traced_map: bool,
     pub rect: Option<Rect>,
     pub active: bool,
     pub border: bool,
     pub pending: Option<Option<WlBuffer>>,
     pub callbacks: Vec<WlCallback>,
+    pub submitted_callbacks: usize,
     pub committed_callbacks: usize,
     pub damage: Damage,
     pub pixels: Vec<u8>,
@@ -158,12 +160,14 @@ impl State {
             requested: (0, 0),
             interactive: false,
             mapped: false,
+            commit_generation: 0,
             traced_map: false,
             rect: None,
             active: false,
             border: false,
             pending: None,
             callbacks: Vec::with_capacity(4),
+            submitted_callbacks: 0,
             committed_callbacks: 0,
             damage: Damage::new(self.w, self.h),
             pixels: vec![],
@@ -304,6 +308,7 @@ impl State {
         let Some(s) = self.surfaces.iter_mut().find(|s| s.obj == *obj) else {
             return;
         };
+        s.commit_generation = s.commit_generation.wrapping_add(1);
         let mut map_change = false;
         if s.configured.is_none() {
             if let (Some(p), Some(x), Some((parent, r))) = (&s.popup, &s.xdg, popup_rect) {

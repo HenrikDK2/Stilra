@@ -1,0 +1,620 @@
+mod plan;
+use crate::{render::Damage, state::State, trace::Event};
+use plan::{FORMAT, Result};
+pub use plan::{Options, Plan};
+use std::{
+    io,
+    os::fd::AsFd,
+    sync::{Arc, Mutex, Weak},
+};
+use wayland_server::{
+    Resource,
+    protocol::wl_pointer::{Axis, ButtonState},
+};
+use wm_core::layout::Rect;
+use wm_sys::{
+    device::{self, vt::Console},
+    drm, evdev,
+    event::{Poll, Timer},
+};
+
+struct Buffer {
+    fb: u32,
+    pitch: usize,
+    map: drm::DumbMapping<'static>,
+    damage: Damage,
+}
+impl Buffer {
+    fn new(plan: &Plan) -> Result<Self> {
+        let (w, h) = (u32::from(plan.mode.hdisplay), u32::from(plan.mode.vdisplay));
+        let dumb = plan.card.create_dumb(w, h, 32)?;
+        let pitch = dumb.pitch();
+        let fb = plan.card.add_fb2(drm::Framebuffer {
+            width: w,
+            height: h,
+            pixel_format: FORMAT,
+            handles: [dumb.handle(), 0, 0, 0],
+            pitches: [pitch, 0, 0, 0],
+            ..Default::default()
+        })?;
+        let mut damage = Damage::new(w as i32, h as i32);
+        damage.add(Rect::new(0, 0, w as i32, h as i32));
+        Ok(Self {
+            fb,
+            pitch: pitch as usize,
+            map: dumb.into_mapping()?,
+            damage,
+        })
+    }
+    fn paint(&mut self, s: &State, cursor: Option<Rect>) -> Result<()> {
+        for r in self.damage.iter() {
+            for y in r.y..r.y + r.h {
+                let from = 4 * (y * s.w + r.x) as usize;
+                self.map.write(
+                    y as usize * self.pitch + 4 * r.x as usize,
+                    &s.frame[from..from + 4 * r.w as usize],
+                )?
+            }
+        }
+        self.damage.clear();
+        let Some(cursor) = cursor else { return Ok(()) };
+        let cursor = cursor.clip(s.bounds());
+        for y in 0..cursor.h {
+            let width = cursor.w.min(1 + y / 2) as usize;
+            let offset = (cursor.y + y) as usize * self.pitch + cursor.x as usize * 4;
+            self.map.write(offset, &[255; 48][..width * 4])?;
+            self.map.write(offset, &[0; 4])?;
+        }
+        self.damage.add(cursor);
+        Ok(())
+    }
+}
+fn cursor_image(card: &drm::Card) -> Result<u32> {
+    let mut dumb = card.create_dumb(64, 64, 32)?;
+    let pitch = dumb.pitch();
+    {
+        let mut map = dumb.map()?;
+        for y in 0..64 {
+            let mut row = [0; 256];
+            if y < 20 {
+                for x in 0..=y / 2 {
+                    let c = if x == 0 || x == y / 2 { 0 } else { 255 };
+                    row[4 * x..4 * x + 4].copy_from_slice(&[c, c, c, 255])
+                }
+            }
+            map.write(y * pitch as usize, &row)?
+        }
+    }
+    Ok(card.add_fb2(drm::Framebuffer {
+        width: 64,
+        height: 64,
+        pixel_format: u32::from_le_bytes(*b"AR24"),
+        handles: [dumb.handle(), 0, 0, 0],
+        pitches: [pitch, 0, 0, 0],
+        ..Default::default()
+    })?)
+}
+struct CursorPlane<'a> {
+    id: u32,
+    fb: drm::ScalarProperty<'a>,
+    crtc: drm::ScalarProperty<'a>,
+    x: drm::ScalarProperty<'a>,
+    y: drm::ScalarProperty<'a>,
+}
+struct KeyboardPointer {
+    device: evdev::Device,
+    pressed: [bool; 256],
+}
+struct SavedOutput<'a> {
+    card: &'a drm::Card,
+    restore: Arc<drm::AtomicRequest>,
+    blobs: Vec<u32>,
+}
+impl<'a> SavedOutput<'a> {
+    fn capture(plan: &'a Plan) -> Result<Self> {
+        let card = &plan.card;
+        let mut saved = Self {
+            card,
+            restore: Arc::new(card.atomic_request()),
+            blobs: Vec::new(),
+        };
+        for group in plan.props.chunk_by(|a, b| a.0 == b.0) {
+            let obj = group[0].0;
+            let kind = if obj == plan.crtc {
+                drm::CRTC
+            } else if obj == plan.plane || Some(obj) == plan.cursor {
+                drm::PLANE
+            } else {
+                drm::CONNECTOR
+            };
+            let props = card.properties(obj, kind)?;
+            for (_, key, id, _) in group {
+                let p = props.get(key).ok_or("KMS property vanished")?;
+                let value =
+                    if p.value != 0 && matches!(key.as_str(), "MODE_ID" | "HDR_OUTPUT_METADATA") {
+                        let copy = card.create_blob(&card.blob(p.value.try_into()?)?)?;
+                        saved.blobs.push(copy);
+                        copy.into()
+                    } else {
+                        p.value
+                    };
+                Arc::get_mut(&mut saved.restore).unwrap().set(
+                    obj,
+                    &card.scalar_property(*id)?,
+                    value,
+                )?;
+            }
+        }
+        Ok(saved)
+    }
+}
+impl Drop for SavedOutput<'_> {
+    fn drop(&mut self) {
+        for id in &self.blobs {
+            let _ = self.card.destroy_blob(*id);
+        }
+    }
+}
+pub struct Session<'a> {
+    plan: &'a Plan,
+    tty: &'a Console,
+    active: bool,
+    releasing: bool,
+    saved: SavedOutput<'a>,
+    programmed: bool,
+    panic_restore: Arc<Mutex<Weak<drm::AtomicRequest>>>,
+    inputs: Vec<KeyboardPointer>,
+    held: [u32; 256],
+    vt_keys: u16,
+    buffers: [Buffer; 2],
+    next: usize,
+    initial: drm::AtomicRequest,
+    flip: drm::AtomicRequest,
+    fb: drm::ScalarProperty<'a>,
+    vrr: Option<drm::ScalarProperty<'a>>,
+    modeset: bool,
+    pending: Option<u64>,
+    enabled: bool,
+    driver: Option<(u32, u64)>,
+    timer: Timer,
+    due: bool,
+    vblank_cookie: u64,
+    cursor: Rect,
+    cursor_plane: Option<CursorPlane<'a>>,
+    cursor_moved: bool,
+}
+impl<'a> Session<'a> {
+    pub fn new(plan: &'a Plan, tty: &'a Console, poll: &Poll) -> Result<Self> {
+        let card = &plan.card;
+        card.set_master()
+            .map_err(|e| format!("DRM master: {e}; requires foreground seat and DRM access"))?;
+        let buffers = [Buffer::new(plan)?, Buffer::new(plan)?];
+        let blob = card.mode_blob(&plan.mode)?;
+        let hdr = plan
+            .hdr_metadata
+            .as_ref()
+            .map(|bytes| card.create_blob(bytes))
+            .transpose()?;
+        let mut initial = card.atomic_request();
+        let mut flip = card.atomic_request();
+        let mut fb = None;
+        let mut vrr = None;
+        let image = plan.cursor.and_then(|_| cursor_image(card).ok());
+        let mut cursor_plane = None;
+        if let (Some(id), Some(_)) = (plan.cursor, image) {
+            let prop = |key: &str| -> Result<_> {
+                let p = plan
+                    .props
+                    .iter()
+                    .find(|p| p.0 == id && p.1 == key)
+                    .ok_or("missing cursor property")?;
+                Ok(card.scalar_property(p.2)?)
+            };
+            cursor_plane = Some(CursorPlane {
+                id,
+                fb: prop("FB_ID")?,
+                crtc: prop("CRTC_ID")?,
+                x: prop("CRTC_X")?,
+                y: prop("CRTC_Y")?,
+            });
+        }
+        for (obj, key, id, value) in &plan.props {
+            let prop = card.scalar_property(*id)?;
+            if Some(*obj) == plan.cursor {
+                let value = match key.as_str() {
+                    "FB_ID" => image.unwrap_or(0).into(),
+                    "CRTC_ID" if image.is_none() => 0,
+                    _ => *value,
+                };
+                initial.set(*obj, &prop, value)?;
+                if image.is_some() && matches!(key.as_str(), "CRTC_X" | "CRTC_Y") {
+                    flip.set(*obj, &prop, value)?
+                }
+                continue;
+            }
+            let value = match key.as_str() {
+                "MODE_ID" => blob.into(),
+                "HDR_OUTPUT_METADATA" => hdr.unwrap_or(0).into(),
+                "FB_ID" => buffers[0].fb.into(),
+                _ => *value,
+            };
+            initial.set(*obj, &prop, value)?;
+            match key.as_str() {
+                "FB_ID" => {
+                    flip.set(*obj, &prop, value)?;
+                    fb = Some(prop)
+                }
+                "VRR_ENABLED" => {
+                    flip.set(*obj, &prop, 0)?;
+                    vrr = Some(prop)
+                }
+                _ => {}
+            }
+        }
+        let timer = Timer::new()?;
+        poll.watch(timer.as_fd(), 7)?;
+        poll.watch(card.as_fd(), 6)?;
+        let saved = SavedOutput::capture(plan)?;
+        let panic_restore = Arc::new(Mutex::new(Arc::downgrade(&saved.restore)));
+        let slot = Arc::downgrade(&panic_restore);
+        let previous = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            if let Some(slot) = slot.upgrade()
+                && let Ok(lock) = slot.try_lock()
+                && let Some(req) = lock.upgrade()
+            {
+                let _ = req.commit(drm::ALLOW_MODESET, 0);
+            }
+            previous(info);
+        }));
+        let mut session = Self {
+            plan,
+            tty,
+            active: true,
+            releasing: false,
+            programmed: false,
+            saved,
+            panic_restore,
+            inputs: vec![],
+            held: [0; 256],
+            vt_keys: 0,
+            buffers,
+            next: 0,
+            initial,
+            flip,
+            fb: fb.ok_or("no FB_ID")?,
+            vrr,
+            modeset: true,
+            pending: None,
+            enabled: false,
+            driver: None,
+            timer,
+            due: false,
+            vblank_cookie: u64::MAX,
+            cursor_plane,
+            cursor_moved: false,
+            cursor: Rect::new(0, 0, 12, 20),
+        };
+        session.open_inputs(poll)?;
+        Ok(session)
+    }
+    fn open_inputs(&mut self, poll: &Poll) -> Result<()> {
+        let mut keyboard = false;
+        for i in device::inputs()?
+            .into_iter()
+            .filter(|i| i.keyboard || i.relative_pointer)
+        {
+            let d = evdev::Device::open(&i.node).map_err(|e| {
+                format!(
+                    "{}: {e}; requires active seat ACL or input group",
+                    i.node.display()
+                )
+            })?;
+            let caps = d.capabilities()?;
+            if caps.keyboard() || caps.relative[0] & 3 == 3 {
+                d.grab(true)?;
+                poll.watch(d.as_fd(), 16 + self.inputs.len() as u64)?;
+                keyboard |= caps.keyboard();
+                self.inputs.push(KeyboardPointer {
+                    device: d,
+                    pressed: [false; 256],
+                })
+            }
+        }
+        if !keyboard {
+            return Err("no accessible evdev keyboard for emergency exit".into());
+        }
+        Ok(())
+    }
+    fn restore_output(&mut self) {
+        if self.programmed {
+            if let Err(e) = self.saved.restore.commit(drm::ALLOW_MODESET, 0) {
+                eprintln!("restore KMS state: {e}")
+            }
+            self.programmed = false;
+        }
+    }
+    fn finish_release(&mut self) -> Result<()> {
+        self.restore_output();
+        *self.panic_restore.lock().unwrap() = Weak::new();
+        self.plan.card.drop_master()?;
+        self.tty.release()?;
+        self.active = false;
+        self.releasing = false;
+        Ok(())
+    }
+    pub fn switch(&mut self, poll: &Poll, s: &mut State) -> Result<()> {
+        if self.active {
+            self.inputs.clear();
+            self.held.fill(0);
+            self.vt_keys = 0;
+            s.reset_input();
+            self.timer.set(0)?;
+            self.releasing = true;
+            if self.pending.is_none() {
+                self.finish_release()?
+            }
+        } else {
+            self.tty.acquire()?;
+            self.plan.card.set_master()?;
+            self.saved = SavedOutput::capture(self.plan)?;
+            *self.panic_restore.lock().unwrap() = Arc::downgrade(&self.saved.restore);
+            self.open_inputs(poll)?;
+            self.active = true;
+            self.modeset = true;
+            self.due = false;
+            s.dirty.add(s.bounds())
+        }
+        Ok(())
+    }
+    pub fn dispatch(&mut self, token: u64, s: &mut State) -> Result<()> {
+        if token == 6 {
+            for e in self.plan.card.read_events(&mut [0; 4096])? {
+                let e = e?;
+                if self.pending == Some(e.user_data) {
+                    self.pending = None;
+
+                    let ns =
+                        u64::from(e.seconds) * 1_000_000_000 + u64::from(e.microseconds) * 1000;
+                    if e.page_flip {
+                        s.trace.push(Event::Number("present", e.user_data));
+                        s.trace.push(Event::Number("present_kernel_ns", ns));
+                    }
+                    for f in &mut s.surfaces {
+                        let n = std::mem::take(&mut f.submitted_callbacks);
+                        f.committed_callbacks -= n;
+                        for cb in f.callbacks.drain(..n) {
+                            cb.done((ns / 1_000_000) as u32)
+                        }
+                    }
+
+                    if self.releasing {
+                        self.finish_release()?
+                    } else if self.enabled {
+                        let interval = 1_000_000_000 / u64::from(self.plan.floor);
+                        self.timer.set(
+                            (ns + interval.saturating_sub(1_000_000))
+                                .saturating_sub(wm_sys::time::monotonic_ns())
+                                .clamp(1, interval),
+                        )?
+                    }
+                }
+            }
+            return Ok(());
+        }
+        if token == 7 {
+            self.timer.consume()?;
+            self.due = true;
+            return Ok(());
+        }
+        let Some(d) = self.inputs.get((token - 16) as usize) else {
+            return Ok(());
+        };
+        let mut batch = [evdev::InputEvent::default(); 32];
+        let count = d.device.read_events(&mut batch)?;
+        if count == 0 {
+            return Err(io::Error::other("input device disconnected").into());
+        }
+        for e in &batch[..count] {
+            let time = (wm_sys::time::monotonic_ns() / 1_000_000) as u32;
+            let down = e.value == 1;
+            match (e.kind, e.code) {
+                (0, 3) => return Err("evdev lost input synchronization; ending session".into()),
+                (1, code) if code < 256 && (down || e.value == 0) => {
+                    let i = usize::from(code);
+                    let pressed = &mut self.inputs[(token - 16) as usize].pressed[i];
+                    if std::mem::replace(pressed, down) == down {
+                        continue;
+                    }
+                    let count = &mut self.held[i];
+                    if down {
+                        *count += 1
+                    } else {
+                        *count -= 1
+                    }
+                    if *count != u32::from(down) {
+                        continue;
+                    }
+                    let held =
+                        |left: usize, right: usize| self.held[left] != 0 || self.held[right] != 0;
+                    let ctrl_alt = held(29, 97) && held(56, 100);
+                    let binding = if s.binding_mod == wm_core::keymap::ALT {
+                        held(56, 100)
+                    } else {
+                        held(125, 126)
+                    };
+                    if down && ((ctrl_alt && code == 14) || (code == 18 && binding && held(42, 54)))
+                    {
+                        s.trace.push(Event::Key(code.into(), true));
+                        s.trace.push(Event::Action("exit"));
+                        s.exit = true;
+                        break;
+                    }
+                    if matches!(code,59..=68|87..=88) {
+                        let vt = if code <= 68 { code - 58 } else { code - 76 };
+                        let bit = 1 << (vt - 1);
+                        if down && ctrl_alt {
+                            s.trace.push(Event::Key(code.into(), true));
+                            self.vt_keys |= bit;
+                            self.tty.switch(vt)?;
+                            continue;
+                        }
+                        if !down && self.vt_keys & bit != 0 {
+                            s.trace.push(Event::Key(code.into(), false));
+                            self.vt_keys &= !bit;
+                            continue;
+                        }
+                    }
+                    s.key(time, code.into(), down)
+                }
+                (1, code @ 272..=279) => s.pointer_button(
+                    time,
+                    code.into(),
+                    if down {
+                        ButtonState::Pressed
+                    } else {
+                        ButtonState::Released
+                    },
+                ),
+                (2, code @ 0..=1) => {
+                    let (ox, oy) = s.host.position;
+                    let delta = f64::from(e.value);
+                    let (x, y) = if code == 0 {
+                        ((ox + delta).clamp(0., f64::from(s.w - 1)), oy)
+                    } else {
+                        (ox, (oy + delta).clamp(0., f64::from(s.h - 1)))
+                    };
+                    self.cursor_moved = true;
+                    s.motion(time, x, y);
+                    self.cursor.x = x as i32;
+                    self.cursor.y = y as i32;
+                }
+                (2, code @ (6 | 8)) => {
+                    for p in s.pointer_targets() {
+                        p.axis(
+                            time,
+                            if code == 8 {
+                                Axis::VerticalScroll
+                            } else {
+                                Axis::HorizontalScroll
+                            },
+                            f64::from(e.value) * if code == 8 { -10.0 } else { 10.0 },
+                        );
+                        if p.version() >= 5 {
+                            p.frame()
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+    fn submit_callbacks(s: &mut State) {
+        for f in &mut s.surfaces {
+            f.submitted_callbacks = if f.rect.is_some() {
+                f.committed_callbacks
+            } else {
+                0
+            };
+        }
+    }
+    pub fn draw(&mut self, s: &mut State) -> Result<()> {
+        if !self.active || self.pending.is_some() || s.exit {
+            return Ok(());
+        }
+        let id = s.model.current();
+        let driver = id.and_then(|id| {
+            s.surfaces
+                .iter()
+                .find(|f| f.id == id && f.rect.is_some())
+                .map(|f| (id, f.commit_generation))
+        });
+        let enabled = self.plan.floor > 0
+            && driver.is_some()
+            && (self.plan.policy == "always"
+                || (self.plan.policy == "fullscreen"
+                    && id.is_some_and(|id| s.model.fullscreen(id))));
+        let changed = enabled != self.enabled;
+        if !self.modeset && !changed && !self.due {
+            if enabled && driver == self.driver {
+                return Ok(());
+            }
+            if s.dirty.iter().next().is_none() && !self.cursor_moved {
+                if !enabled && s.pending_callbacks() {
+                    self.plan
+                        .card
+                        .next_vblank(self.plan.pipe, self.vblank_cookie)?;
+                    self.pending = Some(self.vblank_cookie);
+                    self.vblank_cookie = self.vblank_cookie.wrapping_sub(1);
+                    Self::submit_callbacks(s);
+                }
+                return Ok(());
+            }
+        }
+        for r in s.dirty.iter() {
+            for b in &mut self.buffers {
+                b.damage.add(r)
+            }
+        }
+        s.compose();
+        let b = &mut self.buffers[self.next];
+        b.paint(s, self.cursor_plane.is_none().then_some(self.cursor))?;
+        let req = if self.modeset {
+            &mut self.initial
+        } else {
+            &mut self.flip
+        };
+        req.set(self.plan.plane, &self.fb, b.fb.into())?;
+        if let Some(prop) = &self.vrr {
+            req.set(self.plan.crtc, prop, enabled.into())?
+        }
+        if let Some(p) = &self.cursor_plane {
+            req.set(p.id, &p.x, self.cursor.x as u64)?;
+            req.set(p.id, &p.y, self.cursor.y as u64)?
+        }
+        let flags = drm::PAGE_FLIP_EVENT
+            | if self.modeset {
+                drm::ALLOW_MODESET
+            } else {
+                drm::NONBLOCK
+            };
+        s.seq += 1;
+        if let Err(e) = req.commit(flags, s.seq) {
+            if !self.modeset {
+                return Err(e.into());
+            }
+            let Some(p) = self.cursor_plane.take() else {
+                return Err(e.into());
+            };
+            eprintln!("cursor plane rejected ({e}); using software cursor");
+            req.set(p.id, &p.fb, 0)?;
+            req.set(p.id, &p.crtc, 0)?;
+            b.paint(s, Some(self.cursor))?;
+            req.commit(flags, s.seq)?;
+        }
+        self.programmed = true;
+        self.cursor_moved = false;
+        s.trace.push(Event::Number("frame", s.seq));
+        Self::submit_callbacks(s);
+        self.pending = Some(s.seq);
+        self.next ^= 1;
+        self.driver = driver;
+        self.modeset = false;
+        self.due = false;
+        if self.enabled {
+            self.timer.set(0)?
+        }
+        self.enabled = enabled;
+        Ok(())
+    }
+}
+
+impl Drop for Session<'_> {
+    fn drop(&mut self) {
+        self.restore_output();
+        if self.active {
+            let _ = self.plan.card.drop_master();
+        }
+    }
+}

@@ -20,7 +20,7 @@ Phases 2-4 are in progress in parallel with 1: pure parts (`wm/color`, `wm/displ
 - VRR:
   - KMS `vrr_capable` / `VRR_ENABLED`; per-output policy `off | fullscreen | always` in config.
   - Frame scheduling: flip when the driving surface commits; cursor-only and background updates must not change the refresh cadence; rate floor to stay inside the panel's VRR range.
-  - `wp_tearing_control_v1`: async page flips for surfaces that ask, fullscreen only.
+  - TODO: implement `wp_tearing_control_v1`, double-buffer the presentation hint on surface commit, check atomic async-flip capability, and request PAGE_FLIP_ASYNC only for the visible fullscreen driving surface with an async hint. Fall back to a synchronized flip on rejection.
 - Measure: physical key-to-photon (high-speed camera or photodiode procedure documented), frame pacing jitter with VRR on/off, idle power wakeups.
 - Exit: daily-usable session from a TTY; VRR verified on the 5120x1440@120 panel; baselines recorded.
 

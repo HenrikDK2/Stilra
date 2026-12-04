@@ -350,7 +350,8 @@ macro_rules! snapshot {
     }
 }
 
-pub struct Card(File);
+#[derive(Clone)]
+pub struct Card(std::sync::Arc<File>);
 impl AsFd for Card {
     fn as_fd(&self) -> BorrowedFd<'_> {
         self.0.as_fd()
@@ -364,7 +365,7 @@ impl Card {
             .custom_flags(0o4000)
             .open(path)?;
         super::device::check_node(&file, 226)?;
-        Ok(Self(file))
+        Ok(Self(file.into()))
     }
     fn call<T>(&self, request: usize, q: &mut T) -> io::Result<()> {
         // SAFETY: private call sites pair each ioctl with its UAPI type; nested pointers refer to live buffers of the supplied lengths.
@@ -385,6 +386,27 @@ impl Card {
                 value: 1,
             },
         )
+    }
+    /// DRM_IOCTL_WAIT_VBLANK with RELATIVE|EVENT queues a one-shot, without blocking.
+    pub fn next_vblank(&self, pipe: u32, cookie: u64) -> io::Result<()> {
+        if pipe > 31 {
+            return Err(invalid());
+        }
+        // Request and reply share a 24-byte LP64 union. Input is type, sequence and signal cookie.
+        let mut request = [
+            u64::from(0x04000001 | (pipe << 1)) | (1u64 << 32),
+            cookie,
+            0,
+        ];
+        self.rw(0x3a, &mut request)
+    }
+    pub fn monotonic_timestamps(&self) -> io::Result<bool> {
+        let mut cap = ClientCap {
+            capability: 6,
+            value: 0,
+        };
+        self.rw(0x0c, &mut cap)?;
+        Ok(cap.value != 0)
     }
     pub fn universal_planes(&self) -> io::Result<()> {
         self.client_cap(2)
@@ -604,7 +626,7 @@ impl Card {
         self.rw(0xaf, &mut id)
     }
     pub fn read_events<'a>(&self, buf: &'a mut [u8]) -> io::Result<Events<'a>> {
-        let n = (&self.0).read(buf)?;
+        let n = self.0.as_ref().read(buf)?;
         Ok(Events(&buf[..n]))
     }
 }
@@ -623,6 +645,13 @@ impl Dumb<'_> {
         self.info.size
     }
     pub fn map(&mut self) -> io::Result<DumbMapping<'_>> {
+        self.map_vma()
+    }
+    /// Consume the handle. Linux retains the GEM object through the VMA and framebuffer.
+    pub fn into_mapping(mut self) -> io::Result<DumbMapping<'static>> {
+        self.map_vma()
+    }
+    fn map_vma<'a>(&mut self) -> io::Result<DumbMapping<'a>> {
         let mut q = MapDumb {
             handle: self.info.handle,
             ..Default::default()
@@ -783,9 +812,9 @@ impl Card {
         }
         Ok(ScalarProperty { card: self, id })
     }
-    pub fn atomic_request(&self) -> AtomicRequest<'_> {
+    pub fn atomic_request(&self) -> AtomicRequest {
         AtomicRequest {
-            card: self,
+            card: self.clone(),
             objects: vec![],
             counts: vec![],
             properties: vec![],
@@ -793,14 +822,14 @@ impl Card {
         }
     }
 }
-pub struct AtomicRequest<'a> {
-    card: &'a Card,
+pub struct AtomicRequest {
+    card: Card,
     objects: Vec<u32>,
     counts: Vec<u32>,
     properties: Vec<u32>,
     values: Vec<u64>,
 }
-impl AtomicRequest<'_> {
+impl AtomicRequest {
     /// Replacing a value in an existing request and submitting it are allocation-free.
     pub fn set(
         &mut self,
@@ -808,7 +837,7 @@ impl AtomicRequest<'_> {
         property: &ScalarProperty<'_>,
         value: u64,
     ) -> io::Result<()> {
-        if !std::ptr::eq(self.card, property.card) {
+        if !std::sync::Arc::ptr_eq(&self.card.0, &property.card.0) {
             return Err(io::Error::other("property belongs to a different DRM file"));
         }
         let mut start = 0;
