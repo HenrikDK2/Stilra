@@ -197,6 +197,13 @@ pub fn parse(bytes: &[u8]) -> Result<Capabilities, Error> {
             )
         };
         match d[3] {
+            0xf7 => {
+                for &((byte, bit), row) in timings::ESTABLISHED_III {
+                    if d[byte] & (1 << bit) != 0 {
+                        c.mode(row.into(), s, false)
+                    }
+                }
+            }
             0xfc => c.name = Some(string()),
             0xff => c.serial_text = Some(string()),
             0xfd => {
