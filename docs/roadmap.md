@@ -134,6 +134,8 @@ Look for: tight coupling; unclear responsibility or ownership; duplicated logic;
 
 Weigh language, scale and established patterns. No new abstraction or tool without clear benefit.
 
+Input: code quality audit backlog (`research/2026-12-04-code-quality-audit.md` section 5): mass blank-line fix, Python reformat, per-module readability refactors, burning down `scripts/quality-baseline` and `#[expect]` quality markers.
+
 ### 2. Report and plan (owner approval gate)
 
 Findings summary plus prioritized plan. Per proposed change: problem, expected benefit, scope, risks. Nothing is implemented before the owner approves; unapproved items are dropped or deferred.
