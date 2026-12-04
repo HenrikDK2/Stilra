@@ -1,3 +1,4 @@
+mod rows;
 use crate::{Error, Image, dimensions, inflate};
 
 const fn crc_table() -> [u32; 256] {
@@ -58,18 +59,6 @@ impl Header {
             channels,
             interlace: b[12] == 1,
         })
-    }
-}
-
-fn paeth(a: u8, b: u8, c: u8) -> u8 {
-    let (a, b, c) = (i32::from(a), i32::from(b), i32::from(c));
-    let (pa, pb, pc) = ((b - c).abs(), (a - c).abs(), (a + b - 2 * c).abs());
-    if pa <= pb && pa <= pc {
-        a as u8
-    } else if pb <= pc {
-        b as u8
-    } else {
-        c as u8
     }
 }
 
@@ -163,94 +152,43 @@ pub fn decode(mut data: &[u8]) -> Result<Image, Error> {
         .clone()
         .map(|(_, _, _, _, _, n, row)| n * (row + 1))
         .sum();
-    let raw = inflate::decode(&compressed, size)?;
-    drop(compressed);
-    let mut raw = raw.as_slice();
     let mut pixels = vec![0; h.w * h.h];
     let stride = (h.channels * h.depth).div_ceil(8);
-    for (x, y, dx, dy, w, n, row) in rows {
-        let mut prev = vec![0; row];
-        let mut line = vec![0; row];
-        for j in 0..n {
-            let filter = raw[0];
-            line.copy_from_slice(&raw[1..=row]);
-            raw = &raw[row + 1..];
-            for i in 0..row {
-                let (a, c) = if i >= stride {
-                    (line[i - stride], prev[i - stride])
-                } else {
-                    (0, 0)
-                };
-                let b = prev[i];
-                let p = match filter {
-                    0 => 0,
-                    1 => a,
-                    2 => b,
-                    3 => a.midpoint(b),
-                    4 => paeth(a, b, c),
-                    _ => return Err("invalid PNG filter"),
-                };
-                line[i] = line[i].wrapping_add(p);
+    let mut passes = rows;
+    let mut pass = passes.next();
+    let mut row_number = 0;
+    let mut pending = Vec::new();
+    let mut previous = Vec::new();
+    inflate::decode(&compressed, size, |mut data| {
+        while !data.is_empty() {
+            let (x, y, dx, dy, w, n, row) = pass.ok_or("excess PNG rows")?;
+            let count = (row + 1 - pending.len()).min(data.len());
+            pending.extend_from_slice(&data[..count]);
+            data = &data[count..];
+            if pending.len() == row + 1 {
+                previous.resize(row + 1, 0);
+                let filter = pending[0];
+                rows::unfilter(&mut pending[1..], &previous[1..], stride, filter)?;
+                let base = (y + row_number * dy) * h.w + x;
+                h.write_row(
+                    &mut pixels[base..base + (w - 1) * dx + 1],
+                    &pending[1..],
+                    dx,
+                    plte,
+                    trns,
+                )?;
+                std::mem::swap(&mut previous, &mut pending);
+                pending.clear();
+                row_number += 1;
+                if row_number == n {
+                    pass = passes.next();
+                    row_number = 0;
+                    previous.clear();
+                }
             }
-            for i in 0..w {
-                let sample = |ch: usize| {
-                    let k = i * h.channels + ch;
-                    match h.depth {
-                        16 => u16::from_be_bytes([line[k * 2], line[k * 2 + 1]]),
-                        8 => u16::from(line[k]),
-                        d => u16::from((line[k * d / 8] >> (8 - d - k * d % 8)) & ((1 << d) - 1)),
-                    }
-                };
-                let byte = |v: u16| {
-                    if h.depth == 16 {
-                        u32::from(v >> 8)
-                    } else {
-                        u32::from(v) * 255 / ((1 << h.depth) - 1)
-                    }
-                };
-                let key = |i: usize| u16::from_be_bytes([trns[i * 2], trns[i * 2 + 1]]);
-                let v = sample(0);
-                let (r, g, b, a) = match h.kind {
-                    0 | 4 => {
-                        let a = if h.kind == 4 {
-                            byte(sample(1))
-                        } else if !trns.is_empty() && v == key(0) {
-                            0
-                        } else {
-                            255
-                        };
-                        (byte(v), byte(v), byte(v), a)
-                    }
-                    3 => {
-                        let k = usize::from(v);
-                        if k >= colors {
-                            return Err("invalid palette index");
-                        }
-                        (
-                            u32::from(plte[k * 3]),
-                            u32::from(plte[k * 3 + 1]),
-                            u32::from(plte[k * 3 + 2]),
-                            u32::from(*trns.get(k).unwrap_or(&255)),
-                        )
-                    }
-                    _ => {
-                        let g = sample(1);
-                        let b = sample(2);
-                        let a = if h.kind == 6 {
-                            byte(sample(3))
-                        } else if !trns.is_empty() && v == key(0) && g == key(1) && b == key(2) {
-                            0
-                        } else {
-                            255
-                        };
-                        (byte(v), byte(g), byte(b), a)
-                    }
-                };
-                pixels[(y + j * dy) * h.w + x + i * dx] = (a << 24) | (r << 16) | (g << 8) | b;
-            }
-            std::mem::swap(&mut prev, &mut line);
         }
-    }
+        Ok(())
+    })?;
     Ok(Image {
         width: h.w,
         height: h.h,

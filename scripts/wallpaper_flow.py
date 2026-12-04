@@ -54,6 +54,50 @@ def retire(p):
     assert p.wait() == 0
 
 
+def configured(session, wm, line):
+    import os
+    from tempfile import TemporaryDirectory
+
+    with TemporaryDirectory() as home:
+        (Path(home) / "pic.ppm").write_bytes(b"P6 1 1 255 " + bytes.fromhex("ff8800"))
+        layout = "layout center {\n columns = 1 2 1\n fill = middle\n empty = keep\n}\n"
+        block = "wallpaper {\n path = ~/pic.ppm\n mode = fill\n color = #010203 # RGB\n}\n"
+        with session(config=layout+block, env={"HOME":home, "WAYLAND_DEBUG":"client"}) as s:
+            s.env.pop("WAYLAND_DEBUG")
+            path = Path(s.env["XDG_CONFIG_HOME"]) / "wm/config"
+            def child():
+                return Path(f"/proc/{s.wm.pid}/task/{s.wm.pid}/children").read_text().split()
+            def save(text):
+                staged = path.with_suffix(".tmp")
+                staged.write_text(text)
+                os.replace(staged, path)
+                line(s.wm.stderr, b"^config ok$")
+            line(s.wm.stderr, rb"wl_buffer.*release")
+            pid, = child()
+            s.client(40)
+            s.pixels((0,0,bytes.fromhex("ff8800")), (160,120,40))
+            save(layout+block)
+            assert child() == [pid]
+            save(layout+block.replace("fill", "center"))
+            line(s.wm.stderr, rb"wl_buffer.*release")
+            s.pixels((0,0,bytes.fromhex("010203")), (160,120,40))
+            s.send("Super+2")
+            s.pixels((159,119,bytes.fromhex("ff8800")), (160,120,bytes.fromhex("010203")))
+            save(layout)
+            assert child() == []
+            save(layout+block)
+            line(s.wm.stderr, rb"wl_buffer.*release")
+            os.kill(int(child()[0]), signal.SIGKILL)
+            line(s.wm.stderr, rb"wl_buffer.*release")
+            os.kill(int(child()[0]), signal.SIGKILL)
+            line(s.wm.stderr, b"Wallpaper failed:")
+            assert child() == []
+            path.with_suffix(".bad").write_text("wallpaper {\n mode = fil\n color = #abc\n transition = fde\n duration = 600\n order = sortd\n}\n")
+            result = sp.run([wm,"--check-config",path.with_suffix(".bad")],env=s.env,capture_output=True,text=True)
+            assert result.returncode and all(t in result.stderr for t in ("did you mean 'fill'", "did you mean 'fade'", "did you mean 'sorted'", "did you mean '#aabbcc'", "did you mean '600ms'", "needs a path")), result.stderr
+            s.finish()
+
+
 def wallpaper(session, binary, line):
     with session(config="layout center {\n columns = 1 2 1\n fill = middle\n empty = keep\n}") as s:
         image = s.path / "test.ppm"
@@ -76,6 +120,22 @@ def wallpaper(session, binary, line):
                 s.send("Super+2")
                 s.pixels((160, 120, bg))
             retire(p)
+        twins = s.path / "twins"
+        twins.mkdir()
+        for name in ("a.pgm", "b.pgm"):
+            (twins / name).write_bytes(b"P5 1 1 255 " + bytes([90]))
+        p = launch(s, binary, line, "-i", twins, "--interval", "1ms",
+                   "--duration", "1ms", "--transition", "slide")
+        line(p.stderr, rb"wl_surface.*\.frame\(")
+        line(p.stderr, rb"wl_buffer.*release")
+        for event in p.stderr:
+            assert b".damage_buffer(" not in event, event
+            if b"wl_buffer" in event and b"release" in event:
+                break
+        else:
+            raise AssertionError("wallpaper exited during slide")
+        s.pixels((0,0,90))
+        retire(p)
         scoped = ["-m","solid","-c","#ffffff","-o","WM-1","-c","#123456","-o","missing","-c","#00ff00"]
         p = launch(s, binary, line, *scoped)
         s.pixels((0,0,bytes.fromhex("123456")))
@@ -152,7 +212,7 @@ def formats(session, binary, line):
         s.finish()
 
 
-def slideshow(session, binary, line):
+def slideshow(session, binary, line, effect):
     with session("--refresh", "60") as s:
         folder = s.path / "slides"
         nested = folder / "nested"
@@ -160,36 +220,35 @@ def slideshow(session, binary, line):
         (nested / "loop").symlink_to(folder)
         (folder / "a.ppm").write_bytes(b"P6\n1 1\n255\n" + bytes(3))
         (nested / "b.pgm").write_bytes(b"P5\n1 1\n255\n\xff")
-        for effect in ["none", "fade", "slide", "wipe"]:
-            p = launch(s, binary, line, "-i", folder, "--order", "sorted", "--interval",
-                       "200ms", "--duration", "240ms", "--transition", effect)
-            s.pixels((0, 0, 0))
-            partial_damage = False
-            animated = False
+        p = launch(s, binary, line, "-i", folder, "--order", "sorted", "--interval",
+                   "200ms", "--duration", "240ms", "--transition", effect)
+        s.pixels((0, 0, 0))
+        partial_damage = False
+        animated = False
+        requested_frame = False
+        for event in p.stderr:
+            if b".damage_buffer(" in event:
+                damage = event.split(b".damage_buffer(")[1].split(b")")[0].split(b",")
+                partial_damage |= 0 < int(damage[2]) < 320
+            if b"wl_surface" in event and b".frame(" in event:
+                requested_frame = True
+            if b"wl_buffer" not in event or b"release" not in event:
+                continue
+            data = s.pixels()
+            if not requested_frame:
+                assert data == bytes([255]) * len(data)
+                break
             requested_frame = False
-            for event in p.stderr:
-                if b".damage_buffer(" in event:
-                    damage = event.split(b".damage_buffer(")[1].split(b")")[0].split(b",")
-                    partial_damage |= 0 < int(damage[2]) < 320
-                if b"wl_surface" in event and b".frame(" in event:
-                    requested_frame = True
-                if b"wl_buffer" not in event or b"release" not in event:
-                    continue
-                data = s.pixels()
-                if not requested_frame:
-                    assert data == bytes([255]) * len(data)
-                    break
-                requested_frame = False
-                if effect == "fade":
-                    animated |= 0 < data[0] < 255
-                elif effect == "slide":
-                    animated |= data[0] == 0 and data[319*3] == 255
-                elif effect == "wipe":
-                    animated |= data[0] == 255 and data[319*3] == 0
-            else:
-                raise AssertionError("slideshow exited")
-            assert animated == (effect != "none"), effect
-            if effect in ("slide","wipe"):
-                assert partial_damage, effect
-            retire(p)
+            if effect == "fade":
+                animated |= 0 < data[0] < 255
+            elif effect == "slide":
+                animated |= data[0] == 0 and data[319*3] == 255
+            elif effect == "wipe":
+                animated |= data[0] == 255 and data[319*3] == 0
+        else:
+            raise AssertionError("slideshow exited")
+        assert animated == (effect != "none"), effect
+        if effect in ("slide","wipe"):
+            assert partial_damage, effect
+        retire(p)
         s.finish()

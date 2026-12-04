@@ -103,6 +103,10 @@ impl Block<'_> {
         if self.kind == "gaps" {
             c.gaps = self.gaps;
         }
+        if self.kind == "wallpaper" {
+            c.wallpaper = super::wallpaper::parse(self, errors);
+            return;
+        }
         if self.kind != "layout" {
             return;
         }
@@ -208,6 +212,7 @@ impl Block<'_> {
                     ));
                 }
             }
+            "wallpaper" => super::wallpaper::setting(key, errors),
             "keybinds" => {
                 let k = combo(key, modifier);
                 // All actions take at most two words. Retain the third for diagnostics.

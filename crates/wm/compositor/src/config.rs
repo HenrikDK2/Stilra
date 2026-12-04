@@ -9,6 +9,15 @@ pub fn watch(path: Option<&Path>, enabled: bool) -> io::Result<Option<wm_sys::in
         .transpose()
 }
 
+pub fn startup(loaded: Result<Config, Vec<String>>, modifier: u32) -> (Config, Vec<String>) {
+    match loaded {
+        Ok(config) => (config, Vec::new()),
+        Err(errors) => (
+            Config::parse("", modifier).expect("built-in configuration"),
+            errors,
+        ),
+    }
+}
 pub fn read_config(
     path: Option<&Path>,
     modifier: u32,
@@ -64,13 +73,15 @@ pub fn saved(
 ) -> io::Result<()> {
     if watch.changed()? {
         let status = match read_config(path, s.binding_mod, true) {
-            Ok(c) => {
+            Ok(mut c) => {
+                let args = c.wallpaper.take();
                 let (term, launch) = commands(&c);
                 s.programs.configure(&term, &launch, name);
                 s.notice.configure(term, launch, path);
                 s.reload(c);
                 s.show_errors(&[])?;
                 starts.configure(s)?;
+                s.configure_wallpaper(args);
                 "ok"
             }
             Err(errors) => {
@@ -221,6 +232,17 @@ impl State {
             }
             Err(e) => eprintln!("launch: {e}"),
         }
+    }
+    pub fn configure_wallpaper(&mut self, args: Option<Vec<String>>) {
+        if let Err(e) = self.programs.wallpaper(args) {
+            self.wallpaper_error(e);
+        }
+    }
+    pub fn wallpaper_error(&mut self, error: io::Error) {
+        self.show_notice(&format!(
+            "Wallpaper failed: {error}. Check wallpaper settings in {}.",
+            self.notice.path
+        ));
     }
     pub fn show_notice(&mut self, message: &str) {
         eprintln!("{message}");

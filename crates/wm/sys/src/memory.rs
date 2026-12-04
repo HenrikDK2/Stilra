@@ -133,10 +133,17 @@ impl Drop for Mapping {
     }
 }
 
-/// Shared output memory. Only the creating process has a writable mapping.
+/// Size-sealed output mapping. Only write operations are exposed.
 pub struct OutputMemory(Mapping);
 impl OutputMemory {
     pub fn new(len: usize) -> io::Result<(Self, File)> {
+        Self::create(len, 0x17)
+    }
+    /// libwayland-server maps wl_shm pools read-write, even for XRGB backgrounds.
+    pub fn wayland_pool(len: usize) -> io::Result<(Self, File)> {
+        Self::create(len, 0x07)
+    }
+    fn create(len: usize, seals: i32) -> io::Result<(Self, File)> {
         let file = anonymous_file()?;
         file.set_len(len as u64)?;
         // SAFETY: fresh memfd, positive length checked by mmap, kernel-selected address.
@@ -148,11 +155,27 @@ impl OutputMemory {
             base: ptr as usize,
             len,
         });
-        // SAFETY: FUTURE_WRITE protects the existing sole writer, SHRINK and GROW fix the extent.
-        if unsafe { fcntl(file.as_raw_fd(), 1033, 0x17i32) } < 0 {
+        // SAFETY: valid descriptor; SHRINK and GROW seal the extent before publication.
+        if unsafe { fcntl(file.as_raw_fd(), 1033, seals) } < 0 {
             return Err(io::Error::last_os_error());
         }
         Ok((mapping, file))
+    }
+    pub fn copy_pixels(&mut self, offset: usize, pixels: &[u32]) {
+        assert!(
+            offset
+                .checked_add(pixels.len())
+                .is_some_and(|end| end <= self.0.len / 4)
+        );
+        // SAFETY: bounds were checked against the sealed extent. The source cannot alias
+        // this mapping through this API. No Rust references to peer-writable memory exist.
+        unsafe {
+            std::ptr::copy_nonoverlapping(
+                pixels.as_ptr(),
+                (self.0.base as *mut u32).add(offset),
+                pixels.len(),
+            )
+        };
     }
     pub fn copy(&mut self, offset: usize, bytes: &[u8]) -> io::Result<()> {
         if offset
@@ -236,3 +259,5 @@ fn blend_eight(dst: &mut [[[u8; 4]; 8]], src: &[[[u8; 4]; 8]], background: Optio
         }
     }
 }
+
+mod fade;

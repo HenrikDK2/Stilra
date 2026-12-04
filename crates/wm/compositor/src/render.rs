@@ -1,3 +1,4 @@
+pub(crate) mod visibility;
 use crate::state::{State, Surface};
 use wm_core::layout::Rect;
 /// Common damage fits inline. An exact pixel mask handles arbitrarily fragmented

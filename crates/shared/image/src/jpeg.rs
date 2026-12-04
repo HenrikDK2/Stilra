@@ -94,6 +94,7 @@ struct Component {
     stride: usize,
     cols: usize,
     rows: usize,
+    samples: Vec<[u8; 64]>,
     blocks: Vec<[i32; 64]>,
     last: [i8; 64],
 }
@@ -106,6 +107,7 @@ struct Decoder {
     nx: usize,
     ny: usize,
     progressive: bool,
+    matrix: [[f64; 8]; 8],
     quant: [[u16; 64]; 4],
     huff: [Huff; 8],
     restart: usize,
@@ -183,6 +185,7 @@ impl Decoder {
                 stride: 0,
                 cols: 0,
                 rows: 0,
+                samples: Vec::new(),
                 blocks: Vec::new(),
                 last: [-1; 64],
             });
@@ -199,7 +202,11 @@ impl Decoder {
             if total > 2_097_152 {
                 return Err("JPEG coefficient storage limit");
             }
-            c.blocks.resize(count, [0; 64]);
+            if self.progressive {
+                c.blocks.resize(count, [0; 64]);
+            } else {
+                c.samples.resize(count, [0; 64]);
+            }
         }
         Ok(())
     }
@@ -216,6 +223,7 @@ pub fn decode(mut s: &[u8]) -> R<Image> {
         nx: 0,
         ny: 0,
         progressive: false,
+        matrix: pixels::matrix(),
         quant: [[0; 64]; 4],
         huff: Default::default(),
         restart: 0,

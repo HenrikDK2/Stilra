@@ -178,7 +178,7 @@ wallpaper {
 - Decode PNG, 8-bit Huffman JPEG, PPM and PGM in-house; limit 64 Mi pixels. Reduce 16-bit PNG samples to their high byte.
 - Sorted directories use pathname order; random selection avoids immediate repeats. Skip unreadable images; use color when none remain.
 - Slideshow interval starts after presentation of each completed image. Slide pushes left; wipe reveals from the left.
-- wm starts it from the `wallpaper` block and restarts it on config reload.
+- wm starts the sibling `wallpaper` executable or searches PATH. A changed block restarts it, removal stops it, and an unchanged block preserves it. A failed child gets one retry, then stderr and an on-screen notice.
 - Idle: zero wakeups between slideshow changes; no redraw outside transitions.
 
 ## Backends

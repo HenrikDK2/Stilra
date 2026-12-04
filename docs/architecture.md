@@ -10,6 +10,7 @@ crates/<component>/<part>/   package `<component>-<part>`; main binary is `<comp
     compositor/      bin `wm`: compositor process (I/O, protocols, wiring)
     core/            lib `wm-core`: pure WM model (no I/O, no deps, no unsafe)
     sys/             lib `wm-sys`: syscall wrappers; only crate with unsafe
+      src/memory/fade.rs     scalar and AVX2 wallpaper blend
     color/           lib `wm-color`: pure color model and transforms (HDR/SDR)
     display/         lib `wm-display`: pure EDID/DisplayID parsing, output capabilities
     x11/             lib `wm-x11`: in-house X11 wire client for the XWayland WM role
@@ -18,7 +19,8 @@ crates/<component>/<part>/   package `<component>-<part>`; main binary is `<comp
     app/             bin `wallpaper`: layer-shell background client, slideshow, transitions
   shared/            code used by several components
     image/           lib `shared-image`: in-house PNG/JPEG/PPM decoding and scaling
-scripts/             entry points behind `just` recipes
+      src/png/       PNG row filtering and sample conversion
+scripts/             entry points behind `just` recipes; flow_session.py owns private headless flow sessions
 docs/
   architecture.md    structure, extension rules
   hardware-test.md   owner-run KMS acceptance
@@ -50,6 +52,7 @@ input.rs       keyboard routing; commands.rs applies wm-core actions
 pointer.rs     pointer focus and button delivery
 overlay.rs     config error panel and embedded overlay/font.rs glyphs
 render.rs      composition, damage (latency-critical)
+render/visibility.rs  project visible background damage
 autostart.rs   schedule configured starts at readiness and reload
 spawn.rs       launch and reap children
 xwayland.rs    X display reservation and server lifetime
@@ -65,7 +68,7 @@ us.xkb         embedded US keymap
 
 ```
 config.rs      binding overrides and pass rules
-config/        app settings, command quoting, block parser, diagnostics and printable defaults
+config/        app and wallpaper settings, command quoting, block parser, diagnostics and printable defaults
 action.rs      everything a binding can trigger
 keymap.rs      default bindings: (modifiers, key) -> action
 layout.rs      layout definitions and window rectangles

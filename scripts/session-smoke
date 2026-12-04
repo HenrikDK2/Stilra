@@ -8,7 +8,6 @@ import subprocess as sp
 import sys
 import tempfile
 import time
-from contextlib import contextmanager, ExitStack
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -17,118 +16,11 @@ import wallpaper_flow
 import gaps_flow
 import pointer_flows
 
-BIN = Path(sys.argv[1]).resolve()
-HELPER = BIN / "examples/flow-client"
+from flow_session import BIN, HELPER, line, session
+
 FOCUS = bytes([68, 164, 218])
 DIM = bytes([54, 62, 68])
 BG = bytes([21, 24, 30])
-
-
-def line(stream, pattern):
-    for raw in stream:
-        if re.search(pattern, raw):
-            return
-    raise AssertionError(f"EOF waiting for {pattern!r}")
-
-
-class Session:
-    def __init__(self, path, stack, extra, env, config):
-        self.path, self.stack = path, stack
-        self.env = dict(
-            os.environ,
-            XDG_RUNTIME_DIR=str(path),
-            WAYLAND_DISPLAY="wm-test",
-            SHELL="/bin/sh",
-            XDG_CONFIG_HOME=str(path / "config"),
-        )
-        self.env.pop("WM_TERMINAL", None)
-        self.env.pop("WM_LAUNCHER", None)
-        self.env.update(env or {})
-        if config is not None:
-            config_path = path / "config/wm/config"
-            config_path.parent.mkdir(parents=True)
-            config_path.write_text(config)
-        for var in ("WAYLAND_SOCKET", "DISPLAY", "WAYLAND_DEBUG"):
-            self.env.pop(var, None)
-        self.wm = self.process(
-            [
-                BIN / "wm",
-                "--backend",
-                "headless",
-                "--socket",
-                "wm-test",
-                "--size",
-                "320x240",
-                "--dump",
-                path / "frame",
-                "--trace",
-                path / "trace",
-                *extra,
-            ],
-            stdout=sp.PIPE,
-            stderr=sp.PIPE,
-        )
-        assert self.wm.stdout.readline() == b"wm-test\n"
-        self.fd = os.pidfd_open(self.wm.pid)
-        stack.callback(os.close, self.fd)
-
-    def process(self, args, **kw):
-        p = sp.Popen(args, env=self.env, start_new_session=True, **kw)
-
-        def stop():
-            try:
-                os.killpg(p.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            p.wait()
-
-        self.stack.callback(stop)
-        return p
-
-    def send(self, *keys):
-        sp.run(
-            [BIN / "wm-bench", "key", *keys],
-            env=self.env,
-            stdout=sp.DEVNULL,
-            check=True,
-        )
-
-    def pixels(self, *samples):
-        ppm = dump_frame(self.fd, self.path / "frame")
-        header, data = ppm.split(b"\n255\n", 1)
-        assert header == b"P6\n320 240"
-        for x, y, color in samples:
-            at = (320 * y + x) * 3
-            expected = bytes([color] * 3) if isinstance(color, int) else color
-            assert data[at : at + 3] == expected, (x, y, data[at : at + 3], expected)
-        return data
-
-    def client(self, color, *args):
-        p = self.process([HELPER, str(color), *args], stderr=sp.PIPE)
-        line(p.stderr, b"entered")
-        return p
-
-    def finish(self,mod="Super"):
-        # The stream sends without a roundtrip after the exit key.
-        p = self.process([BIN / "wm-bench", "stream"], stdin=sp.PIPE, stdout=sp.PIPE)
-        line(p.stdout, b"ready")
-        p.stdin.write(f"{mod}+Shift+E\n".encode())
-        p.stdin.flush()
-        assert self.wm.wait() == 0
-        assert (
-            not (self.path / "wm-test").exists()
-            and not (self.path / "wm-test.lock").exists()
-        )
-        return [s.split()[1:] for s in (self.path / "trace").read_text().splitlines()]
-
-
-@contextmanager
-def session(*extra, env=None, config=None):
-    with (
-        tempfile.TemporaryDirectory(prefix="wm-flow-") as directory,
-        ExitStack() as stack,
-    ):
-        yield Session(Path(directory), stack, extra,env,config)
 
 
 def autostart():
@@ -798,6 +690,9 @@ if __name__ == "__main__":
 
     signal.signal(signal.SIGALRM, timeout)
     signal.alarm(12)
-    {"gaps":lambda: gaps_flow.run(session,line,BG,FOCUS,DIM),"floating":lambda: pointer_flows.floating(session,line,BIN,BG,FOCUS),"autostart":autostart,"wallpaper-slideshow": lambda: wallpaper_flow.slideshow(session,BIN/"wallpaper",line), "wallpaper": lambda: wallpaper_flow.wallpaper(session,BIN/"wallpaper",line), "wallpaper-formats": lambda: wallpaper_flow.formats(session,BIN/"wallpaper",line), "global-keys":global_keys,"clipboard":clipboard,"popup":popup,"subsurface":subsurface,"bench":bench,"overrides":overrides,"neighbors":lambda: gaps_flow.neighbors(session,FOCUS),"nested":lambda: pointer_flows.nested(session,line,BIN,HELPER,BG),"pace":pace,"signals":signals,"reopen": reopen,"layout": layout, "terminals": terminals, "layouts": layouts, "invalid": invalid}[
+    if sys.argv[2].startswith("wallpaper-slideshow-"):
+        wallpaper_flow.slideshow(session, BIN/"wallpaper", line, sys.argv[2].removeprefix("wallpaper-slideshow-"))
+        sys.exit(0)
+    {"gaps":lambda: gaps_flow.run(session,line,BG,FOCUS,DIM),"floating":lambda: pointer_flows.floating(session,line,BIN,BG,FOCUS),"autostart":autostart,"wallpaper-config":lambda: wallpaper_flow.configured(session,BIN/"wm",line),"wallpaper": lambda: wallpaper_flow.wallpaper(session,BIN/"wallpaper",line), "wallpaper-formats": lambda: wallpaper_flow.formats(session,BIN/"wallpaper",line), "global-keys":global_keys,"clipboard":clipboard,"popup":popup,"subsurface":subsurface,"bench":bench,"overrides":overrides,"neighbors":lambda: gaps_flow.neighbors(session,FOCUS),"nested":lambda: pointer_flows.nested(session,line,BIN,HELPER,BG),"pace":pace,"signals":signals,"reopen": reopen,"layout": layout, "terminals": terminals, "layouts": layouts, "invalid": invalid}[
         sys.argv[2]
     ]()
