@@ -1,7 +1,7 @@
 //! Optional eight-pixel kernels for wm-color row converters.
 use core::arch::x86_64::*;
 
-const BASE: i32 = (127 - 32) << 10;
+const BASE: i32 = (127 - 32) << 7;
 type Matrix = [[f32; 3]; 3];
 
 pub fn sdr(
@@ -50,7 +50,7 @@ fn sdr_avx(
                     _mm256_mul_ps(b, _mm256_set1_ps(z)),
                 );
                 let bin = _mm256_sub_epi32(
-                    _mm256_srli_epi32::<13>(_mm256_castps_si256(v)),
+                    _mm256_srli_epi32::<16>(_mm256_castps_si256(v)),
                     _mm256_set1_epi32(BASE),
                 );
                 _mm256_i32gather_epi32::<4>(

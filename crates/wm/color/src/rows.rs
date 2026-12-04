@@ -1,8 +1,8 @@
 //! Row converters borrow a transform and allocate tables once at construction.
 //! Native u32 pixel words use DRM bit layout. X bits are written as zero.
 //! The specialized path combines decoded light with a 3×3 matrix before PQ quantization.
-//! One table bin spans at most 1/1024 relative luminance (below 0.12 PQ10
-//! codes across ST 2084); rounding can change the output by one code.
+//! One table bin spans at most 1/128 relative luminance (below one PQ10
+//! code across ST 2084); rounding can change the output by one code.
 //! HLG's OOTF, tone mapping and chroma compression couple RGB components.
 //! Baking those operations into a single lookup requires a 3D LUT.
 use crate::spans::convert_spans;
@@ -99,10 +99,10 @@ impl Transform {
             return None;
         }
         let decode = std::array::from_fn(|i| self.src.decode(i as f32 / 255.));
-        let last = (self.src.white.to_bits() >> SHIFT).max(BASE) + 2;
-        let codes = (BASE..=last)
+        let last = (self.src.white.to_bits() >> CODE_SHIFT).max(CODE_BASE) + 2;
+        let codes = (CODE_BASE..=last)
             .map(|b| {
-                let midpoint = f32::from_bits((b << SHIFT) + (1 << (SHIFT - 1)));
+                let midpoint = f32::from_bits((b << CODE_SHIFT) + (1 << (CODE_SHIFT - 1)));
                 (self.dst.encode(midpoint) * 1023.).round() as i32
             })
             .collect();
@@ -203,6 +203,8 @@ impl Rows<'_> {
         }
     }
 }
+const CODE_SHIFT: u32 = 16;
+const CODE_BASE: u32 = (127 - 32) << 7;
 pub struct SdrPqRows {
     contributions: [[Rgb; 256]; 3],
     decode: [f32; 256],
@@ -239,7 +241,7 @@ impl SdrPqRows {
             self.contributions[0][r][c] + self.contributions[1][g][c] + self.contributions[2][b][c]
         });
         pack(rgb.map(|v| {
-            let index = (v.to_bits() >> SHIFT).saturating_sub(BASE);
+            let index = (v.to_bits() >> CODE_SHIFT).saturating_sub(CODE_BASE);
             self.codes[index as usize] as u32
         }))
     }
