@@ -22,6 +22,7 @@ lint:
     python3 scripts/check-quality.py
     python3 scripts/check-perf-doc.py
     python3 scripts/check-attribution.py
+    python3 scripts/check-docs.py
     python3 scripts/check-python.py
     cargo fmt --all -- --check
     cargo clippy --quiet --locked --workspace --all-targets -- -D warnings

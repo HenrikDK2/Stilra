@@ -1,6 +1,6 @@
 # wm
 
-Structure, where features go: `docs/architecture.md` (read before adding file; update when structure changes). Behavior spec: `docs/phase1.md`.
+Structure, where features go: [docs/architecture.md](docs/architecture.md) (read before adding file; update when structure changes). Behavior spec: `docs/phase1.md`.
 
 ## Commands
 
@@ -79,4 +79,5 @@ Prefix `nix develop -c`.
 - Long job: `cmd >/tmp/x.log 2>&1; echo EXIT=$? >>/tmp/x.log`; wait with long yield (60 s); no status-only calls; read log once after exit with `rg 'EXIT|error|FAILED|panicked'`.
 - AGENTS.md already in context: never cat it.
 - Correctness and verification outrank token savings.
+- Every `docs/` file stays linked from AGENTS.md or architecture.md (Docs section). Delete docs when their content is done or superseded (git keeps history). `just lint` enforces.
 - Agent-read docs (this file, `docs/` except `research/` and dated reports): terse, one fact once, no rationale, link not repeat.
