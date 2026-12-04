@@ -59,3 +59,35 @@ def keys(n):
             samples.append(int(timestamp) - sent)
         s.finish()
     return {"Key press": samples[WARMUP:]}
+
+
+def pointer(n, button=None):
+    with session(trace=True) as s:
+        s.surface()
+        client = s.process([s.bench, "pointer"], stdin=sp.PIPE, stdout=sp.PIPE)
+        receive(client, "ready")
+
+        def command(line):
+            client.stdin.write((line + "\n").encode())
+            return int(receive(client))
+
+        width, height = map(int, bench.SIZE.split("x"))
+        x, y = width // 2, height // 2
+        if button:
+            command(f"drag {button} {x} {y}")
+        spans = []
+        for i in range(n + WARMUP):
+            start = command(f"move {x + 1 + i % 2} {y}")
+            spans.append((start, CLOCK()))
+        if button:
+            command(f"button {button} up")
+        trace = list(events(s))
+    if button:
+        return [next(t for t, name, _ in trace if name == "frame" and a <= t <= b) - a
+                for a, b in spans[WARMUP:]]
+    return [b - a for a, b in spans[WARMUP:]]
+
+
+@scenario
+def motion(n):
+    return {"Pointer motion": pointer(n)}
