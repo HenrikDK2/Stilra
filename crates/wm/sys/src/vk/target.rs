@@ -1,16 +1,38 @@
 use super::ffi::*;
+use super::pipelines::VK_IMAGE_VIEW_TYPE_2D;
+use super::texture::{VK_IMAGE_TYPE_2D, VK_SAMPLE_COUNT_1_BIT, color_range};
 use super::{Format, QuadPipelines, check};
 use std::io::{Error, Result};
 use std::os::fd::{FromRawFd, OwnedFd};
 use std::ptr::{from_ref, null, null_mut};
 use std::rc::Rc;
 
+/// `VkImageUsageFlagBits` used by output targets.
+const VK_IMAGE_USAGE_TRANSFER_SRC_BIT: u32 = 0x1;
+const VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT: u32 = 0x10;
+
+/// `VK_EXTERNAL_MEMORY_FEATURE_EXPORTABLE_BIT` from vulkan_core.h.
+const VK_EXTERNAL_MEMORY_FEATURE_EXPORTABLE_BIT: u32 = 0x2;
+
+/// `VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT` from vulkan_core.h.
+const VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT: u32 = 0x200;
+
+/// `VK_IMAGE_TILING_DRM_FORMAT_MODIFIER_EXT` from vulkan_core.h.
+const VK_IMAGE_TILING_DRM_FORMAT_MODIFIER_EXT: u32 = 1_000_158_000;
+
+/// Usage of every output target image.
+const OUTPUT_USAGE: u32 = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+
 /// Persistent BGRA8 attachment. CPU access requires an explicit transfer.
+///
+/// The image uses an exportable DRM format modifier and dedicated DMA-BUF
+/// memory, so `export_dmabuf` can share it as a DMA-BUF fd.
 pub struct OutputTarget {
     pub(super) graphics: Rc<QuadPipelines>,
     pub(super) image: Handle,
     memory: Handle,
     view: Handle,
+    /// Framebuffer of `view` for `graphics.pass`.
     pub(super) framebuffer: Handle,
     pub(super) extent: Extent2D,
 }
@@ -20,6 +42,7 @@ impl OutputTarget {
         if width == 0 || height == 0 {
             return Err(Error::other("empty output target"));
         }
+
         let mut target = Self {
             graphics,
             image: null_mut(),
@@ -33,25 +56,35 @@ impl OutputTarget {
         Ok(target)
     }
 
-    fn create_image(&mut self) -> Result<()> {
-        let dev = &self.graphics.device;
-        let f = &self.graphics.functions;
-        let format = Format::AR24.raw();
-        let usage = 16 | 1; // COLOR_ATTACHMENT | TRANSFER_SRC
+    /// Lists BGRA8 modifiers that are exportable as DMA-BUF and large enough
+    /// for this target.
+    fn exportable_modifiers(&self, format: u32) -> Result<Vec<u64>> {
+        let device = &self.graphics.device;
         let mut modifiers = Vec::new();
-        for candidate in dev.modifier_properties(format) {
+        for candidate in device.modifier_properties(format) {
             let modifier = candidate.drm_format_modifier;
-            let (features, limit) = dev.image_support(format, modifier, usage)?;
-            if features & 2 != 0
-                && self.extent.width <= limit.width
-                && self.extent.height <= limit.height
-            {
+            let (features, limit) = device.image_support(format, modifier, OUTPUT_USAGE)?;
+            let exportable = features & VK_EXTERNAL_MEMORY_FEATURE_EXPORTABLE_BIT != 0;
+            let fits = self.extent.width <= limit.width && self.extent.height <= limit.height;
+            if exportable && fits {
                 modifiers.push(modifier);
             }
         }
+
         if modifiers.is_empty() {
             return Err(Error::other("no exportable BGRA8 output modifier"));
         }
+        Ok(modifiers)
+    }
+
+    /// Creates the image with a driver-chosen exportable modifier and binds
+    /// dedicated DMA-BUF memory to it.
+    fn create_image(&mut self) -> Result<()> {
+        let device = self.graphics.device.device;
+        let functions = &self.graphics.functions;
+        let format = Format::AR24.raw();
+        let modifiers = self.exportable_modifiers(format)?;
+
         let list = ImageDrmFormatModifierListCreateInfoEXT {
             drm_format_modifier_count: modifiers.len() as u32,
             p_drm_format_modifiers: modifiers.as_ptr(),
@@ -59,12 +92,12 @@ impl OutputTarget {
         };
         let external = ExternalMemoryImageCreateInfo {
             p_next: from_ref(&list).cast(),
-            handle_types: 512, // DMA_BUF
+            handle_types: VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT,
             ..Default::default()
         };
         let info = ImageCreateInfo {
             p_next: from_ref(&external).cast(),
-            image_type: 1,
+            image_type: VK_IMAGE_TYPE_2D,
             format,
             extent: Extent3D {
                 width: self.extent.width,
@@ -73,22 +106,29 @@ impl OutputTarget {
             },
             mip_levels: 1,
             array_layers: 1,
-            samples: 1,
-            tiling: 1000158000, // DRM_FORMAT_MODIFIER_EXT
-            usage,
+            samples: VK_SAMPLE_COUNT_1_BIT,
+            tiling: VK_IMAGE_TILING_DRM_FORMAT_MODIFIER_EXT,
+            usage: OUTPUT_USAGE,
             ..Default::default()
         };
         let mut requirements = MemoryRequirements::default();
-        // SAFETY: modifier list contains only supported choices and lives through creation.
+        // SAFETY: the modifier list contains only supported choices, and the
+        // whole `p_next` chain lives through image creation.
         unsafe {
             check(
-                (f.create_image)(dev.device, &info, null(), &mut self.image),
+                (functions.create_image)(device, &info, null(), &mut self.image),
                 "vkCreateImage",
             )?;
-            (f.image_requirements)(dev.device, self.image, &mut requirements);
+            (functions.image_requirements)(device, self.image, &mut requirements);
         }
+
+        self.allocate_exportable_memory(requirements)
+    }
+
+    /// Allocates dedicated DMA-BUF-exportable memory and binds it to the image.
+    fn allocate_exportable_memory(&mut self, requirements: MemoryRequirements) -> Result<()> {
         let export = ExportMemoryAllocateInfo {
-            handle_types: 512,
+            handle_types: VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT,
             ..Default::default()
         };
         let dedicated = MemoryDedicatedAllocateInfo {
@@ -96,40 +136,44 @@ impl OutputTarget {
             image: self.image,
             ..Default::default()
         };
-        self.memory =
-            self.graphics
-                .allocate_memory(requirements, 0, from_ref(&dedicated).cast())?;
-        // SAFETY: dedicated compatible allocation matches image requirements.
+        let chain = from_ref(&dedicated).cast();
+        self.memory = self.graphics.allocate_memory(requirements, 0, chain)?;
+
+        // SAFETY: the dedicated allocation was sized and typed from this image's
+        // requirements, and the image has no memory bound yet.
         unsafe {
             check(
-                (f.bind_image)(dev.device, self.image, self.memory, 0),
+                (self.graphics.functions.bind_image)(
+                    self.graphics.device.device,
+                    self.image,
+                    self.memory,
+                    0,
+                ),
                 "vkBindImageMemory",
             )
         }
     }
 
+    /// Creates the color view and the framebuffer used by the render pass.
     fn attach(&mut self) -> Result<()> {
-        let dev = self.graphics.device.device;
-        let f = &self.graphics.functions;
+        let device = self.graphics.device.device;
+        let functions = &self.graphics.functions;
+
         let view = ImageViewCreateInfo {
             image: self.image,
-            view_type: 1, // 2D
+            view_type: VK_IMAGE_VIEW_TYPE_2D,
             format: Format::AR24.raw(),
-            subresource_range: ImageSubresourceRange {
-                aspect_mask: 1,
-                level_count: 1,
-                layer_count: 1,
-                ..Default::default()
-            },
+            subresource_range: color_range(),
             ..Default::default()
         };
-        // SAFETY: bound image has one color mip and array layer.
+        // SAFETY: the bound image has one color mip and array layer.
         unsafe {
             check(
-                (f.create_view)(dev, &view, null(), &mut self.view),
+                (functions.create_view)(device, &view, null(), &mut self.view),
                 "vkCreateImageView",
             )?
         };
+
         let framebuffer = FramebufferCreateInfo {
             render_pass: self.graphics.pass,
             attachment_count: 1,
@@ -139,10 +183,10 @@ impl OutputTarget {
             layers: 1,
             ..Default::default()
         };
-        // SAFETY: attachment format, samples, size and usage match render pass.
+        // SAFETY: attachment format, samples, size and usage match the render pass.
         unsafe {
             check(
-                (f.create_framebuffer)(dev, &framebuffer, null(), &mut self.framebuffer),
+                (functions.create_framebuffer)(device, &framebuffer, null(), &mut self.framebuffer),
                 "vkCreateFramebuffer",
             )
         }
@@ -151,11 +195,12 @@ impl OutputTarget {
     pub fn export_dmabuf(&self) -> Result<OwnedFd> {
         let info = MemoryGetFdInfoKHR {
             memory: self.memory,
-            handle_type: 512,
+            handle_type: VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT,
             ..Default::default()
         };
         let mut fd = -1;
-        // SAFETY: memory was allocated for DMA_BUF export. Success transfers a fresh fd.
+        // SAFETY: memory was allocated for DMA_BUF export. Success transfers
+        // ownership of a fresh fd to the caller.
         unsafe {
             check(
                 (self.graphics.functions.memory_fd)(self.graphics.device.device, &info, &mut fd),
@@ -167,22 +212,29 @@ impl OutputTarget {
 }
 
 impl QuadPipelines {
+    /// Allocates memory of the first type allowed by `requirements` whose
+    /// property flags include all of `flags`. `chain` is the `p_next` chain.
     pub(super) fn allocate_memory(
         &self,
         requirements: MemoryRequirements,
         flags: u32,
         chain: *const std::ffi::c_void,
     ) -> Result<Handle> {
-        let dev = &self.device;
-        let mut props = PhysicalDeviceMemoryProperties::default();
-        // SAFETY: physical device belongs to this instance and output has the Vulkan layout.
-        unsafe { (dev.instance.f.memory)(dev.physical, &mut props) };
-        let index = (0..props.memory_type_count)
-            .find(|i| {
-                requirements.memory_type_bits & (1 << i) != 0
-                    && props.memory_types[*i as usize].property_flags & flags == flags
-            })
+        let device = &self.device;
+        let mut properties = PhysicalDeviceMemoryProperties::default();
+        // SAFETY: the physical device belongs to this instance, and `properties`
+        // has the Vulkan layout.
+        unsafe { (device.instance.f.memory)(device.physical, &mut properties) };
+
+        let is_compatible = |index: u32| {
+            let allowed = requirements.memory_type_bits & (1 << index) != 0;
+            let type_flags = properties.memory_types[index as usize].property_flags;
+            allowed && type_flags & flags == flags
+        };
+        let index = (0..properties.memory_type_count)
+            .find(|index| is_compatible(*index))
             .ok_or_else(|| Error::other("no compatible Vulkan graphics memory type"))?;
+
         let info = MemoryAllocateInfo {
             p_next: chain,
             allocation_size: requirements.size,
@@ -193,7 +245,7 @@ impl QuadPipelines {
         // SAFETY: callers supply a live allocation chain. Size and type match the resource.
         unsafe {
             check(
-                (self.functions.allocate_memory)(dev.device, &info, null(), &mut memory),
+                (self.functions.allocate_memory)(device.device, &info, null(), &mut memory),
                 "vkAllocateMemory",
             )?
         };
@@ -203,14 +255,15 @@ impl QuadPipelines {
 
 impl Drop for OutputTarget {
     fn drop(&mut self) {
-        let dev = self.graphics.device.device;
-        let f = &self.graphics.functions;
-        // SAFETY: release dependents before storage. Missing resources have null handles.
+        let device = self.graphics.device.device;
+        let functions = &self.graphics.functions;
+        // SAFETY: release dependents before storage. Missing resources have
+        // null handles, which destroy calls accept.
         unsafe {
-            (f.destroy_framebuffer)(dev, self.framebuffer, null());
-            (f.destroy_view)(dev, self.view, null());
-            (f.destroy_image)(dev, self.image, null());
-            (f.free_memory)(dev, self.memory, null());
+            (functions.destroy_framebuffer)(device, self.framebuffer, null());
+            (functions.destroy_view)(device, self.view, null());
+            (functions.destroy_image)(device, self.image, null());
+            (functions.free_memory)(device, self.memory, null());
         }
     }
 }

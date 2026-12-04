@@ -1,7 +1,18 @@
 use super::ffi::*;
+use super::pipelines::{
+    FILL_PIPELINE, QUAD_VERTEX_COUNT, VK_PIPELINE_BIND_POINT_GRAPHICS, VK_SHADER_STAGE_FRAGMENT_BIT,
+};
+
 use super::staging::Staging;
 use super::submission::Submission;
-use super::texture::Texture;
+use super::texture::{
+    Texture, VK_ACCESS_HOST_READ_BIT, VK_ACCESS_MEMORY_READ_BIT, VK_ACCESS_MEMORY_WRITE_BIT,
+    VK_ACCESS_TRANSFER_WRITE_BIT, VK_IMAGE_ASPECT_COLOR_BIT,
+    VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+    VK_IMAGE_LAYOUT_UNDEFINED, VK_PIPELINE_STAGE_HOST_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+    VK_QUEUE_FAMILY_IGNORED, color_range, record_image_barrier,
+};
+
 use super::upload::{UploadRing, Uploads};
 use super::{OutputTarget, QuadPipelines};
 use std::collections::HashMap;
@@ -9,6 +20,15 @@ use std::io::{Error, Result};
 use std::os::fd::OwnedFd;
 use std::ptr::null;
 use std::rc::Rc;
+
+/// `VK_SUBPASS_CONTENTS_INLINE` from vulkan_core.h.
+const VK_SUBPASS_CONTENTS_INLINE: u32 = 0;
+
+/// `VK_BUFFER_USAGE_TRANSFER_DST_BIT` from vulkan_core.h.
+const VK_BUFFER_USAGE_TRANSFER_DST_BIT: u32 = 0x2;
+
+/// Bytes per BGRA8 pixel.
+const BYTES_PER_PIXEL: usize = 4;
 
 /// Pixel coordinates. Viewports may extend beyond the output; scissors must be inside.
 #[derive(Clone, Copy)]
@@ -19,14 +39,20 @@ pub struct Area {
     pub height: u32,
 }
 
+/// One output's attachment, command slot and surface textures.
+///
 /// Fields drop in order: drain the command slot before freeing referenced resources.
 pub struct Canvas {
     pub(super) slot: Submission,
     pub(super) target: OutputTarget,
+    /// Whether a frame was submitted, so the attachment holds content to keep.
     initialized: bool,
     pub(super) textures: HashMap<u32, Texture>,
+    /// Replaced textures kept alive until the in-flight command completes.
     pub(super) retired: Vec<Texture>,
     pub(super) uploads: UploadRing,
+    /// Texture ids created by a frame that was never submitted; removed on
+    /// the next `uploads` call.
     pub(super) created: Vec<u32>,
 }
 
@@ -59,7 +85,13 @@ impl Canvas {
 
     pub(super) fn begin_pass(&mut self) -> Paint<'_> {
         // Serialize preserved attachment data with prior rendering.
-        self.transition(if self.initialized { 2 } else { 0 }, 2);
+        let old_layout = if self.initialized {
+            VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL
+        } else {
+            VK_IMAGE_LAYOUT_UNDEFINED
+        };
+        self.transition(old_layout, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+
         let pass = RenderPassBeginInfo {
             render_pass: self.target.graphics.pass,
             framebuffer: self.target.framebuffer,
@@ -70,42 +102,39 @@ impl Canvas {
             ..Default::default()
         };
         // SAFETY: render area lies within framebuffer; render pass uses LOAD and no clears.
-        unsafe { (self.target.graphics.functions.begin_pass)(self.slot.command, &pass, 0) };
+        unsafe {
+            (self.target.graphics.functions.begin_pass)(
+                self.slot.command,
+                &pass,
+                VK_SUBPASS_CONTENTS_INLINE,
+            )
+        };
         Paint { canvas: self }
     }
 
+    /// Records a full memory barrier moving the attachment between layouts.
     fn transition(&self, old_layout: u32, new_layout: u32) {
+        let memory_access = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
+        let src_access_mask = if old_layout == VK_IMAGE_LAYOUT_UNDEFINED {
+            0
+        } else {
+            memory_access
+        };
+
         let barrier = ImageMemoryBarrier {
-            src_access_mask: if old_layout == 0 { 0 } else { 0x18000 },
-            dst_access_mask: 0x18000, // MEMORY_READ | MEMORY_WRITE
+            src_access_mask,
+            dst_access_mask: memory_access,
             old_layout,
             new_layout,
-            src_queue_family_index: u32::MAX,
-            dst_queue_family_index: u32::MAX,
+            src_queue_family_index: VK_QUEUE_FAMILY_IGNORED,
+            dst_queue_family_index: VK_QUEUE_FAMILY_IGNORED,
             image: self.target.image,
-            subresource_range: ImageSubresourceRange {
-                aspect_mask: 1,
-                level_count: 1,
-                layer_count: 1,
-                ..Default::default()
-            },
+            subresource_range: color_range(),
             ..Default::default()
         };
-        // SAFETY: barriers occur outside render passes on the owning graphics queue.
-        unsafe {
-            (self.target.graphics.functions.barrier)(
-                self.slot.command,
-                0x10000,
-                0x10000,
-                0,
-                0,
-                null(),
-                0,
-                null(),
-                1,
-                &barrier,
-            )
-        };
+        // SAFETY: barriers occur outside render passes on the owning graphics
+        // queue, and callers pass the attachment's current layout.
+        unsafe { record_image_barrier(&self.target.graphics, self.slot.command, &barrier) };
     }
 
     /// Synchronous explicit dump. Normal presentation never maps the attachment.
@@ -114,14 +143,40 @@ impl Canvas {
             return Err(Error::other("output has no submitted frame"));
         }
         self.slot.wait()?;
+
         let extent = self.target.extent;
-        let size = extent.width as usize * extent.height as usize * 4;
-        let staging = Staging::new(self.target.graphics.clone(), size, 2)?;
+        let size = extent.width as usize * extent.height as usize * BYTES_PER_PIXEL;
+        let staging = Staging::new(
+            self.target.graphics.clone(),
+            size,
+            VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+        )?;
+
         self.slot.begin()?;
-        self.transition(2, 6);
+        self.transition(
+            VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+            VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+        );
+        self.record_download(&staging);
+        self.transition(
+            VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+            VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+        );
+        self.record_host_read_barrier();
+
+        let submission = self.slot.submit();
+        self.slot.wait()?;
+        drop(submission?);
+        Ok(staging.dump_bytes().to_vec())
+    }
+
+    /// Records a copy of the whole attachment into `staging`, tightly packed.
+    /// The attachment must be in `TRANSFER_SRC_OPTIMAL` layout.
+    fn record_download(&self, staging: &Staging) {
+        let extent = self.target.extent;
         let copy = BufferImageCopy {
             image_subresource: ImageSubresourceLayers {
-                aspect_mask: 1,
+                aspect_mask: VK_IMAGE_ASPECT_COLOR_BIT,
                 layer_count: 1,
                 ..Default::default()
             },
@@ -132,30 +187,33 @@ impl Canvas {
             },
             ..Default::default()
         };
-        let f = &self.target.graphics.functions;
         // SAFETY: staging has exactly enough space for tightly packed BGRA8, mip zero.
         unsafe {
-            (f.download)(
+            (self.target.graphics.functions.download)(
                 self.slot.command,
                 self.target.image,
-                6,
+                VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                 staging.buffer,
                 1,
                 &copy,
             )
         };
-        self.transition(6, 2);
+    }
+
+    /// Records a barrier making transfer writes visible to host reads.
+    fn record_host_read_barrier(&self) {
         let host = MemoryBarrier {
-            src_access_mask: 0x1000,
-            dst_access_mask: 0x2000,
+            src_access_mask: VK_ACCESS_TRANSFER_WRITE_BIT,
+            dst_access_mask: VK_ACCESS_HOST_READ_BIT,
             ..Default::default()
         };
-        // SAFETY: transfer writes become visible to host reads after fence completion.
+        // SAFETY: transfer writes become visible to host reads after fence
+        // completion. One memory barrier, no buffer or image barriers.
         unsafe {
-            (f.barrier)(
+            (self.target.graphics.functions.barrier)(
                 self.slot.command,
-                0x1000,
-                0x4000,
+                VK_PIPELINE_STAGE_TRANSFER_BIT,
+                VK_PIPELINE_STAGE_HOST_BIT,
                 0,
                 1,
                 &host,
@@ -165,43 +223,59 @@ impl Canvas {
                 null(),
             )
         };
-        let submission = self.slot.submit();
-        self.slot.wait()?;
-        drop(submission?);
-        Ok(staging.dump_bytes().to_vec())
     }
 }
 
+/// Recording access to a canvas inside its render pass.
 pub struct Paint<'a> {
     pub(super) canvas: &'a mut Canvas,
 }
 
 impl Paint<'_> {
+    /// Fills `area` with `rgba`, blended as premultiplied alpha.
     pub fn fill(&mut self, area: Area, rgba: [f32; 4]) -> Result<()> {
         self.set_area(area, area)?;
+
         let graphics = &self.canvas.target.graphics;
-        let f = &graphics.functions;
-        let cmd = self.canvas.slot.command;
+        let functions = &graphics.functions;
+        let command = self.canvas.slot.command;
+        let push_size = size_of::<[f32; 4]>() as u32;
         // SAFETY: pass is active, push matches FILL's fragment-stage vec4.
         unsafe {
-            (f.bind_pipeline)(cmd, 0, graphics.pipelines[0]);
-            (f.push)(cmd, graphics.layout, 16, 0, 16, rgba.as_ptr().cast());
-            (f.draw)(cmd, 4, 1, 0, 0);
+            (functions.bind_pipeline)(
+                command,
+                VK_PIPELINE_BIND_POINT_GRAPHICS,
+                graphics.pipelines[FILL_PIPELINE],
+            );
+            (functions.push)(
+                command,
+                graphics.layout,
+                VK_SHADER_STAGE_FRAGMENT_BIT,
+                0,
+                push_size,
+                rgba.as_ptr().cast(),
+            );
+            (functions.draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);
         }
         Ok(())
     }
 
+    /// Sets the viewport to `area` and the scissor to `clip`.
+    /// Fails unless `clip` lies inside the output and `area` is nonempty.
     pub(super) fn set_area(&mut self, area: Area, clip: Area) -> Result<()> {
         let target = &self.canvas.target;
+        let clip_right = u64::from(clip.x as u32) + u64::from(clip.width);
+        let clip_bottom = u64::from(clip.y as u32) + u64::from(clip.height);
         if clip.x < 0
             || clip.y < 0
-            || u64::from(clip.x as u32) + u64::from(clip.width) > u64::from(target.extent.width)
-            || u64::from(clip.y as u32) + u64::from(clip.height) > u64::from(target.extent.height)
+            || clip_right > u64::from(target.extent.width)
+            || clip_bottom > u64::from(target.extent.height)
             || area.width == 0
             || area.height == 0
         {
             return Err(Error::other("invalid quad bounds"));
         }
+
         let viewport = Viewport {
             x: area.x as f32,
             y: area.y as f32,
@@ -220,11 +294,11 @@ impl Paint<'_> {
                 height: clip.height,
             },
         };
-        let f = &target.graphics.functions;
+        let functions = &target.graphics.functions;
         // SAFETY: positive viewport and output-clipped scissor; both states are dynamic.
         unsafe {
-            (f.viewport)(self.canvas.slot.command, 0, 1, &viewport);
-            (f.scissor)(self.canvas.slot.command, 0, 1, &scissor);
+            (functions.viewport)(self.canvas.slot.command, 0, 1, &viewport);
+            (functions.scissor)(self.canvas.slot.command, 0, 1, &scissor);
         }
         Ok(())
     }
