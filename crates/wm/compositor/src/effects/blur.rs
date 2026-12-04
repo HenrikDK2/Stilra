@@ -112,20 +112,37 @@ impl Grid {
         }
         let mut out = Vec::with_capacity((rows * TILE) as usize);
         let center = if scale > 1 { 0.5 } else { 0.0 };
+        let mut top = [[0.0; 3]; TILE as usize];
+        let mut bottom = top;
+        let mut last = -2;
+        let expand = |row: i32, dst: &mut [Linear]| {
+            let start = row as usize * cols;
+            let grid_row = &grid[start..start + cols];
+            for (i, dst) in dst.iter_mut().enumerate() {
+                let px = x - base_x + i as i32;
+                let [a, b] = grid_row[(px / scale) as usize..]
+                    .first_chunk::<2>()
+                    .unwrap();
+                let fx = ((px % scale) as f32 + center) / scale as f32;
+                *dst = std::array::from_fn(|k| a[k] + (b[k] - a[k]) * fx);
+            }
+        };
         for j in 0..rows {
             let py = y + j * row_step - base_y;
-            let fy = ((py % scale) as f32 + center) / scale as f32;
-            for i in 0..TILE {
-                let px = x + i - base_x;
-                let idx = (py / scale) as usize * cols + (px / scale) as usize;
-                let fx = ((px % scale) as f32 + center) / scale as f32;
-                let mut pixel = [255; 4];
-                for (k, v) in pixel[..3].iter_mut().enumerate() {
-                    let mix = |idx: usize| grid[idx][k] + (grid[idx + 1][k] - grid[idx][k]) * fx;
-                    let top = mix(idx);
-                    *v = (top + (mix(idx + cols) - top) * fy + 0.5) as u8;
+            let row = py / scale;
+            if row != last {
+                if row == last + 1 {
+                    std::mem::swap(&mut top, &mut bottom);
+                } else {
+                    expand(row, &mut top);
                 }
-                out.push(pixel);
+                expand(row + 1, &mut bottom);
+                last = row;
+            }
+            let fy = ((py % scale) as f32 + center) / scale as f32;
+            for (a, b) in top.iter().zip(&bottom) {
+                let channel = |k: usize| (a[k] + (b[k] - a[k]) * fy + 0.5) as u8;
+                out.push([channel(0), channel(1), channel(2), 255]);
             }
         }
         out
