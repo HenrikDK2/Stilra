@@ -93,12 +93,24 @@ impl<'a> Canvas<'a> {
             let source = (dy - y) as usize * mask.width + (area.x - x) as usize;
             let dst = &mut self.pixels[start..start + width];
             let coverage = &mask.pixels[source..source + width];
+            // Long uniform rows are common through the center of panel masks.
+            if coverage
+                .as_chunks::<32>()
+                .0
+                .iter()
+                .all(|block| *block == [coverage[0]; 32])
+                && coverage
+                    .as_chunks::<32>()
+                    .1
+                    .iter()
+                    .all(|&value| value == coverage[0])
+            {
+                blend_run(dst, color, coverage[0]);
+                continue;
+            }
             for (dst, coverage) in dst.chunks_mut(32).zip(coverage.chunks(32)) {
-                if coverage == &[0; 32][..coverage.len()] {
-                    continue;
-                }
-                if coverage == &[255; 32][..coverage.len()] {
-                    blend_solid(dst, color);
+                if coverage == &[coverage[0]; 32][..coverage.len()] {
+                    blend_run(dst, color, coverage[0]);
                 } else {
                     for (pixel, &alpha) in dst.iter_mut().zip(coverage) {
                         if alpha != 0 {
@@ -109,6 +121,22 @@ impl<'a> Canvas<'a> {
             }
         }
     }
+}
+
+fn blend_run(dst: &mut [u32], color: Color, coverage: u8) {
+    if coverage == 0 {
+        return;
+    }
+    let source = if coverage == 255 {
+        color
+    } else {
+        let channels = color
+            .0
+            .to_be_bytes()
+            .map(|value| ((u32::from(value) * u32::from(coverage) + 127) / 255) as u8);
+        Color(u32::from_be_bytes(channels))
+    };
+    blend_solid(dst, source);
 }
 
 // Each 16-bit lane holds one channel product. Bias and fold implement
