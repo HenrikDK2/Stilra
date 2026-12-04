@@ -63,6 +63,7 @@ def configured(session, wm, line):
         layout = "layout center {\n columns = 1 2 1\n fill = middle\n empty = keep\n}\n"
         block = "wallpaper {\n path = ~/pic.ppm\n mode = fill\n color = #010203 # RGB\n}\n"
         with session(config=layout+block, env={"HOME":home, "WAYLAND_DEBUG":"client"}) as s:
+            s.env.pop("WAYLAND_DEBUG")
             path = Path(s.env["XDG_CONFIG_HOME"]) / "wm/config"
             def child():
                 return Path(f"/proc/{s.wm.pid}/task/{s.wm.pid}/children").read_text().split()
@@ -193,7 +194,7 @@ def formats(session, binary, line):
         s.finish()
 
 
-def slideshow(session, binary, line):
+def slideshow(session, binary, line, effect):
     with session("--refresh", "60") as s:
         folder = s.path / "slides"
         nested = folder / "nested"
@@ -201,36 +202,35 @@ def slideshow(session, binary, line):
         (nested / "loop").symlink_to(folder)
         (folder / "a.ppm").write_bytes(b"P6\n1 1\n255\n" + bytes(3))
         (nested / "b.pgm").write_bytes(b"P5\n1 1\n255\n\xff")
-        for effect in ["none", "fade", "slide", "wipe"]:
-            p = launch(s, binary, line, "-i", folder, "--order", "sorted", "--interval",
-                       "200ms", "--duration", "240ms", "--transition", effect)
-            s.pixels((0, 0, 0))
-            partial_damage = False
-            animated = False
+        p = launch(s, binary, line, "-i", folder, "--order", "sorted", "--interval",
+                   "200ms", "--duration", "240ms", "--transition", effect)
+        s.pixels((0, 0, 0))
+        partial_damage = False
+        animated = False
+        requested_frame = False
+        for event in p.stderr:
+            if b".damage_buffer(" in event:
+                damage = event.split(b".damage_buffer(")[1].split(b")")[0].split(b",")
+                partial_damage |= 0 < int(damage[2]) < 320
+            if b"wl_surface" in event and b".frame(" in event:
+                requested_frame = True
+            if b"wl_buffer" not in event or b"release" not in event:
+                continue
+            data = s.pixels()
+            if not requested_frame:
+                assert data == bytes([255]) * len(data)
+                break
             requested_frame = False
-            for event in p.stderr:
-                if b".damage_buffer(" in event:
-                    damage = event.split(b".damage_buffer(")[1].split(b")")[0].split(b",")
-                    partial_damage |= 0 < int(damage[2]) < 320
-                if b"wl_surface" in event and b".frame(" in event:
-                    requested_frame = True
-                if b"wl_buffer" not in event or b"release" not in event:
-                    continue
-                data = s.pixels()
-                if not requested_frame:
-                    assert data == bytes([255]) * len(data)
-                    break
-                requested_frame = False
-                if effect == "fade":
-                    animated |= 0 < data[0] < 255
-                elif effect == "slide":
-                    animated |= data[0] == 0 and data[319*3] == 255
-                elif effect == "wipe":
-                    animated |= data[0] == 255 and data[319*3] == 0
-            else:
-                raise AssertionError("slideshow exited")
-            assert animated == (effect != "none"), effect
-            if effect in ("slide","wipe"):
-                assert partial_damage, effect
-            retire(p)
+            if effect == "fade":
+                animated |= 0 < data[0] < 255
+            elif effect == "slide":
+                animated |= data[0] == 0 and data[319*3] == 255
+            elif effect == "wipe":
+                animated |= data[0] == 255 and data[319*3] == 0
+        else:
+            raise AssertionError("slideshow exited")
+        assert animated == (effect != "none"), effect
+        if effect in ("slide","wipe"):
+            assert partial_damage, effect
+        retire(p)
         s.finish()

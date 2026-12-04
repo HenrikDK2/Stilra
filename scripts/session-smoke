@@ -799,6 +799,9 @@ if __name__ == "__main__":
 
     signal.signal(signal.SIGALRM, timeout)
     signal.alarm(12)
-    {"gaps":lambda: gaps_flow.run(session,line,BG,FOCUS,DIM),"floating":lambda: pointer_flows.floating(session,line,BIN,BG,FOCUS),"autostart":autostart,"wallpaper-config":lambda: wallpaper_flow.configured(session,BIN/"wm",line),"wallpaper-slideshow": lambda: wallpaper_flow.slideshow(session,BIN/"wallpaper",line), "wallpaper": lambda: wallpaper_flow.wallpaper(session,BIN/"wallpaper",line), "wallpaper-formats": lambda: wallpaper_flow.formats(session,BIN/"wallpaper",line), "global-keys":global_keys,"clipboard":clipboard,"popup":popup,"subsurface":subsurface,"bench":bench,"overrides":overrides,"neighbors":lambda: gaps_flow.neighbors(session,FOCUS),"nested":lambda: pointer_flows.nested(session,line,BIN,HELPER,BG),"pace":pace,"signals":signals,"reopen": reopen,"layout": layout, "terminals": terminals, "layouts": layouts, "invalid": invalid}[
+    if sys.argv[2].startswith("wallpaper-slideshow-"):
+        wallpaper_flow.slideshow(session, BIN/"wallpaper", line, sys.argv[2].removeprefix("wallpaper-slideshow-"))
+        sys.exit(0)
+    {"gaps":lambda: gaps_flow.run(session,line,BG,FOCUS,DIM),"floating":lambda: pointer_flows.floating(session,line,BIN,BG,FOCUS),"autostart":autostart,"wallpaper-config":lambda: wallpaper_flow.configured(session,BIN/"wm",line),"wallpaper": lambda: wallpaper_flow.wallpaper(session,BIN/"wallpaper",line), "wallpaper-formats": lambda: wallpaper_flow.formats(session,BIN/"wallpaper",line), "global-keys":global_keys,"clipboard":clipboard,"popup":popup,"subsurface":subsurface,"bench":bench,"overrides":overrides,"neighbors":lambda: gaps_flow.neighbors(session,FOCUS),"nested":lambda: pointer_flows.nested(session,line,BIN,HELPER,BG),"pace":pace,"signals":signals,"reopen": reopen,"layout": layout, "terminals": terminals, "layouts": layouts, "invalid": invalid}[
         sys.argv[2]
     ]()
