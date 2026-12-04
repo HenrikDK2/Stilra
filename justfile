@@ -62,3 +62,8 @@ outline *files:
 [positional-arguments]
 section file heading:
     @./scripts/section "$@"
+
+# Print one fn/struct/impl by name, with line numbers.
+[positional-arguments]
+show file name:
+    @./scripts/show "$@"
