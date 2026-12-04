@@ -5,6 +5,7 @@ use std::io;
 use std::os::fd::{AsFd, BorrowedFd};
 
 use shared_pipewire::node::CycleOutcome;
+use shared_pipewire::shm::io_buffers::IoBuffersState;
 use shared_pipewire::{Error, Result};
 use wm_sys::eventfd::EventFd;
 
@@ -24,6 +25,13 @@ impl NodeLink {
     /// on error.
     pub(crate) fn is_driving(&mut self) -> bool {
         self.node.is_driving(&mut self.memory).unwrap_or(false)
+    }
+
+    /// The consumer's `spa_io_buffers`: whether it took the last buffer
+    /// and which one it handed back. `None` without a linked consumer or
+    /// on error.
+    pub(crate) fn recycle_state(&mut self) -> Option<IoBuffersState> {
+        self.node.recycle_state(&mut self.memory).ok().flatten()
     }
 
     /// Runs one driver cycle at `now_ns` publishing `buffer_id`, then

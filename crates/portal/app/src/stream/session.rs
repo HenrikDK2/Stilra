@@ -92,6 +92,11 @@ pub(super) struct Stream {
     pub consumer_fps: Option<u32>,
     /// Last frame published, for keepalive.
     pub last_publish_ns: u64,
+    /// Slot of the last frame published; the keepalive resends it.
+    pub last_published: Option<u32>,
+    /// When a refused publish or an empty cycle that lets the consumer
+    /// hand a buffer back is tried again.
+    pub retry_at: Option<u64>,
     /// Epoll registration of the node's fds.
     pub watching: Watching,
 }
@@ -130,6 +135,8 @@ impl Stream {
             pending_start: None,
             consumer_fps: None,
             last_publish_ns: 0,
+            last_published: None,
+            retry_at: None,
             watching: Watching::default(),
         }
     }

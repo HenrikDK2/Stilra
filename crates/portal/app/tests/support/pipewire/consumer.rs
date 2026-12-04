@@ -3,14 +3,18 @@
 //! pixel, and on release finishes its activation and triggers the driver
 //! like `trigger_targets` in libpipewire's `impl-node.c`.
 use super::{
-    CHUNK_OFFSET, CONSUMER_OFFSET, CROP_OFFSET, DAMAGE_OFFSET, DAMAGE_REGIONS, HEADER_OFFSET,
-    IO_OFFSET, SKELETON_SIZE, connection::Stream,
+    CHUNK_OFFSET, CONSUMER_OFFSET, CROP_OFFSET, ConsumerMode, DAMAGE_OFFSET, DAMAGE_REGIONS,
+    HEADER_OFFSET, IO_OFFSET, SKELETON_SIZE, connection::Stream,
 };
 
 use shared_pipewire::{
     abi::{activation, chunk, data_type, io_buffers, meta, status},
     meta::{Chunk, HeaderMeta, Region},
-    shm::{SharedWords, io_buffers as io},
+    protocol::ID_INVALID,
+    shm::{
+        SharedWords,
+        io_buffers::{self as io, IoBuffersState},
+    },
 };
 
 use wm_sys::{shared_mapping::SharedMapping, time::monotonic_ns};
@@ -51,19 +55,67 @@ impl Stream {
 
         let state = io::read(&words, IO_OFFSET).unwrap();
 
+        if self.options.consumer == ConsumerMode::Hold {
+            return self.process_holding(state, now);
+        }
+
         if state.has_data() && self.held != Some(state.buffer_id) {
             let frame = self.read_frame(state.buffer_id, state.status);
 
             self.held = Some(state.buffer_id);
             self.frames.push_back(frame);
+
+            // Synchronous: the held buffer completes the cycle on release.
+            if self.options.consumer == ConsumerMode::Async {
+                self.finish_cycle(now);
+            }
+
             return;
         }
 
-        // A held buffer completes the cycle on release.
-        if self.held.is_none() {
+        if self.held.is_none() || self.options.consumer == ConsumerMode::Async {
             self.empty_cycles += 1;
             self.finish_cycle(now);
         }
+    }
+
+    /// [`ConsumerMode::Hold`]: keeps a new buffer, then hands back one
+    /// given-back buffer when the io slot is free for it (`pw_stream`
+    /// recycles only into `SPA_ID_INVALID` or after taking a buffer).
+    fn process_holding(&mut self, state: IoBuffersState, now: u64) {
+        if state.has_data() {
+            let frame = self.read_frame(state.buffer_id, state.status);
+
+            self.kept.push_back(state.buffer_id);
+            self.frames.push_back(frame);
+        } else {
+            self.empty_cycles += 1;
+        }
+
+        let slot_free = state.has_data() || state.buffer_id == ID_INVALID;
+
+        let handed_back = match slot_free {
+            true => self.given_back.pop_front().unwrap_or(ID_INVALID),
+            false => state.buffer_id,
+        };
+
+        let mut words = self.graph.words();
+
+        words
+            .store_u32(IO_OFFSET + io_buffers::BUFFER_ID, handed_back)
+            .unwrap();
+        words
+            .store_u32(IO_OFFSET + io_buffers::STATUS, status::NEED_DATA)
+            .unwrap();
+        self.finish_cycle(now);
+    }
+
+    /// [`ConsumerMode::Hold`]: the app is done with its oldest buffer;
+    /// the consumer hands it back in its next cycle.
+    pub fn give_back(&mut self) {
+        let buffer = self.kept.pop_front().expect("consumer keeps a buffer");
+
+        self.given_back.push_back(buffer);
     }
 
     /// Hands the held buffer back (`NEED_DATA`), finishes the consumer's

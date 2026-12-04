@@ -13,6 +13,7 @@ mod wm_requests;
 mod wm_session;
 
 pub use flow::{Flow, PeerId};
+pub use portal::ChildId;
 pub use values::*;
 
 use std::{

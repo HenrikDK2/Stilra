@@ -63,9 +63,12 @@ impl Slots {
         self.find(SlotState::Queued)
     }
 
-    /// The frame last published, while the graph holds it.
-    pub fn in_graph(&self) -> Option<u32> {
-        self.find(SlotState::InGraph)
+    /// Every slot is in the graph: nothing can be armed until the
+    /// consumer hands a buffer back.
+    pub fn all_in_graph(&self) -> bool {
+        let states = &self.states[..self.count];
+
+        !states.is_empty() && states.iter().all(|state| *state == SlotState::InGraph)
     }
 
     /// Marks the first free slot armed and returns it.
@@ -111,6 +114,13 @@ impl Slots {
 
         if self.state(slot) == Some(SlotState::Queued) {
             self.states[slot as usize] = SlotState::InGraph;
+        }
+    }
+
+    /// The consumer handed `slot` back outside a publish.
+    pub fn returned(&mut self, slot: u32) {
+        if self.state(slot) == Some(SlotState::InGraph) {
+            self.states[slot as usize] = SlotState::Free;
         }
     }
 

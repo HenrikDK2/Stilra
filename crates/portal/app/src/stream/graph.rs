@@ -53,6 +53,7 @@ impl Stream {
                 self.buffers_ready = false;
                 self.cycle_in_flight = false;
                 self.slots.graph_cleared();
+                self.last_published = None;
             }
             Event::Started => {
                 self.running = true;

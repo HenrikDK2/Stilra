@@ -68,6 +68,10 @@ pub struct Stream {
     pub(super) held: Option<u32>,
     /// Consumer wakeups without a new buffer.
     pub empty_cycles: u32,
+    /// [`super::ConsumerMode::Hold`]: buffers the consumer keeps, oldest
+    /// first, and those given back and not yet handed to the portal.
+    pub(super) kept: VecDeque<u32>,
+    pub(super) given_back: VecDeque<u32>,
 }
 
 impl Stream {
@@ -92,6 +96,8 @@ impl Stream {
             frames: VecDeque::new(),
             held: None,
             empty_cycles: 0,
+            kept: VecDeque::new(),
+            given_back: VecDeque::new(),
         }
     }
 

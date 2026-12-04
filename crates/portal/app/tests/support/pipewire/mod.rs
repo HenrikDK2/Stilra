@@ -98,6 +98,23 @@ pub struct DaemonOptions {
     pub format_size: Option<Rectangle>,
     /// Run the negotiation script on its own; else flows call the steps.
     pub auto: bool,
+    pub consumer: ConsumerMode,
+}
+
+/// How the consumer node handles the buffers it takes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ConsumerMode {
+    /// Holds the frame and keeps its cycle open until
+    /// [`Stream::release`] hands the buffer back.
+    #[default]
+    Sync,
+    /// Finishes its cycle at once and leaves the frame in
+    /// `spa_io_buffers` (`HAVE_DATA`) until [`Stream::release`].
+    Async,
+    /// Keeps every buffer like an app with downstream queues: answers
+    /// `SPA_ID_INVALID` until [`Stream::give_back`], then hands buffers
+    /// back one per cycle as `pw_stream`'s `impl_node_process_input`.
+    Hold,
 }
 
 impl Default for DaemonOptions {
@@ -110,6 +127,7 @@ impl Default for DaemonOptions {
             buffers: BUFFER_COUNT,
             format_size: None,
             auto: true,
+            consumer: ConsumerMode::Sync,
         }
     }
 }

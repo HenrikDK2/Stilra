@@ -12,7 +12,7 @@ use crate::support::{
 use shared_dbus::{Kind, Message, Value};
 use shared_pipewire::meta::Region;
 
-const APP: &str = "com.discordapp.Discord";
+pub(super) const APP: &str = "com.discordapp.Discord";
 
 /// Match rule for Session signals.
 const SESSION_SIGNALS: &str = "type='signal',interface='org.freedesktop.impl.portal.Session'";
@@ -25,7 +25,7 @@ const REASON_VERSION: u32 = 4;
 /// `wm_share_v1.memory` memfd bit.
 const MEMORY_MEMFD: u32 = 1;
 
-const FULL: Rect = Rect::new(0, 0, 1920, 1080);
+pub(super) const FULL: Rect = Rect::new(0, 0, 1920, 1080);
 
 /// Portal with a fake wm and fake daemon; the frontend shares one output.
 fn shared(
@@ -68,7 +68,7 @@ fn only_stream(started: &Response) -> (u32, std::collections::BTreeMap<String, V
 }
 
 /// Waits until wm has an armed capture for the first session.
-fn wait_armed(flow: &mut Flow) {
+pub(super) fn wait_armed(flow: &mut Flow) {
     flow.until(|flow| {
         let wm = flow.wm.as_ref().unwrap();
 
@@ -89,7 +89,7 @@ fn region(rect: Rect) -> Region {
     }
 }
 
-fn frame(fill: u32, damage: Vec<Rect>) -> FrameSpec {
+pub(super) fn frame(fill: u32, damage: Vec<Rect>) -> FrameSpec {
     FrameSpec {
         damage,
         crop: FULL,
