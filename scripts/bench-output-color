@@ -11,86 +11,132 @@ import time
 sys.dont_write_bytecode = True
 from flow_session import BIN, line, session
 
+OUTPUT_SIZE = "5120x1440"
+FRAMES = 36
+REPORTED_SAMPLES = 32
+WORKLOAD_FULL = "full"
+WORKLOAD_FOCUS = "focus"
+HDR_MODES = ("off", "on")
+THREAD_COUNTS_HDR_OFF = (1,)
+THREAD_COUNTS_HDR_ON = (1, 2, 4, 8)
+IDLE_RENDER_THREADS = 4
+IDLE_EXPECTED_WORKERS = IDLE_RENDER_THREADS - 1
+IDLE_WINDOW_SECONDS = 2
+WORKER_THREAD_PREFIX = "wm-pixel-"
+CONTEXT_SWITCH_FIELDS = ("voluntary_ctxt_switches:", "nonvoluntary_ctxt_switches:")
+SCENARIO_ALARM_SECONDS = 90
+IDLE_ALARM_SECONDS = 15
+TABLE_HEADER = (
+    "| HDR | Damage | Threads | p50 ms | p99 ms | CPU ms/frame |\n"
+    "| --- | --- | ---: | ---: | ---: | ---: |"
+)
+
 
 def cpu_ns(pid):
-    return sum(int(p.read_text().split()[0]) for p in Path(f"/proc/{pid}/task").glob("*/schedstat"))
+    """Total scheduled CPU time over every thread of the process."""
+    schedstats = Path(f"/proc/{pid}/task").glob("*/schedstat")
+    return sum(int(schedstat.read_text().split()[0]) for schedstat in schedstats)
+
+
+def run_full_damage(current):
+    """One gated client commits full frames over the whole output; return CPU at start."""
+    client = current.process(
+        [BIN / "wm-bench", "surface", "gated", str(FRAMES)], stdin=sp.PIPE, stdout=sp.PIPE
+    )
+    line(client.stdout, b"enter")
+    current.send("Super+F")
+    start_cpu = cpu_ns(current.wm.pid)
+    client.stdin.write(b"start\n")
+    client.stdin.flush()
+    line(client.stdout, f"{FRAMES} frames".encode())
+    return start_cpu
+
+
+def run_focus_damage(current):
+    """Alternate focus between two still clients; return CPU at start."""
+    clients = []
+    for _ in range(2):
+        client = current.process([BIN / "wm-bench", "surface", "still"], stdout=sp.PIPE)
+        line(client.stdout, b"enter")
+        clients.append(client)
+    start_cpu = cpu_ns(current.wm.pid)
+    for frame in range(FRAMES):
+        focus_key = "Super+Right" if frame % 2 == 0 else "Super+Left"
+        current.send(focus_key)
+        line(clients[frame % 2].stdout, b"enter")
+    return start_cpu
 
 
 def measure(hdr, workload, threads):
-    size = "5120x1440"
-    env = {"WM_BENCH_SIZE": size, "WM_BENCH_COMPOSE": "1"}
-    with session("--size", size, "--hdr", hdr, "--render-threads", str(threads), env=env) as s:
-        if workload == "full":
-            p = s.process(
-                [BIN / "wm-bench", "surface", "gated", "36"], stdin=sp.PIPE, stdout=sp.PIPE
-            )
-            line(p.stdout, b"enter")
-            s.send("Super+F")
-            start_cpu = cpu_ns(s.wm.pid)
-            p.stdin.write(b"start\n")
-            p.stdin.flush()
-            line(p.stdout, b"36 frames")
+    """Print median and p99 compose time and CPU per frame for one configuration."""
+    env = {"WM_BENCH_SIZE": OUTPUT_SIZE, "WM_BENCH_COMPOSE": "1"}
+    with session(
+        "--size", OUTPUT_SIZE, "--hdr", hdr, "--render-threads", str(threads), env=env
+    ) as current:
+        if workload == WORKLOAD_FULL:
+            start_cpu = run_full_damage(current)
         else:
-            clients = []
-            for _ in range(2):
-                p = s.process([BIN / "wm-bench", "surface", "still"], stdout=sp.PIPE)
-                line(p.stdout, b"enter")
-                clients.append(p)
-            start_cpu = cpu_ns(s.wm.pid)
-            for i in range(36):
-                s.send("Super+Right" if i % 2 == 0 else "Super+Left")
-                line(clients[i % 2].stdout, b"enter")
-        cpu = (cpu_ns(s.wm.pid) - start_cpu) / 36e6
-        events = s.finish()
-    samples = [int(row[1]) / 1e6 for row in events if row[0] == "compose-ns"][-32:]
-    assert len(samples) == 32
+            start_cpu = run_focus_damage(current)
+        cpu_ms_per_frame = (cpu_ns(current.wm.pid) - start_cpu) / (FRAMES * 1e6)
+        events = current.finish()
+    samples = [int(row[1]) / 1e6 for row in events if row[0] == "compose-ns"]
+    samples = samples[-REPORTED_SAMPLES:]
+    assert len(samples) == REPORTED_SAMPLES
+    median = statistics.median(samples)
     print(
-        f"| {hdr} | {workload} | {threads} | {statistics.median(samples):.3f} | {max(samples):.3f} | {cpu:.3f} |",
+        f"| {hdr} | {workload} | {threads} | {median:.3f} | {max(samples):.3f} "
+        f"| {cpu_ms_per_frame:.3f} |",
         flush=True,
     )
 
 
-def timeout(*_):
+def stalled(*_):
     raise TimeoutError("headless benchmark stalled")
 
 
 def idle_counters(pid):
-    tasks = Path(f"/proc/{pid}/task")
-    switches = workers = 0
-    for task in tasks.iterdir():
-        workers += (task / "comm").read_text().startswith("wm-pixel-")
+    """Return (CPU ns, context switches, pixel worker threads) of the compositor."""
+    switches = 0
+    workers = 0
+    for task in Path(f"/proc/{pid}/task").iterdir():
+        workers += (task / "comm").read_text().startswith(WORKER_THREAD_PREFIX)
         for field in (task / "status").read_text().splitlines():
-            if field.startswith(("voluntary_ctxt_switches:", "nonvoluntary_ctxt_switches:")):
+            if field.startswith(CONTEXT_SWITCH_FIELDS):
                 switches += int(field.split()[1])
     return cpu_ns(pid), switches, workers
 
 
 def idle():
-    with session("--hdr", "on", "--render-threads", "4", config="") as s:
-        before, switches, workers = idle_counters(s.wm.pid)
-        time.sleep(2)
-        after, end_switches, end_workers = idle_counters(s.wm.pid)
-        assert workers == end_workers == 3
+    """Print CPU and switches of an idle HDR session with the render pool started."""
+    with session("--hdr", "on", "--render-threads", str(IDLE_RENDER_THREADS), config="") as current:
+        before, switches, workers = idle_counters(current.wm.pid)
+        time.sleep(IDLE_WINDOW_SECONDS)
+        after, end_switches, end_workers = idle_counters(current.wm.pid)
+        assert workers == end_workers == IDLE_EXPECTED_WORKERS
         print(
-            f"idle HDR pool, 2 s: {(after - before) / 1e6:.3f} CPU ms, "
+            f"idle HDR pool, {IDLE_WINDOW_SECONDS} s: {(after - before) / 1e6:.3f} CPU ms, "
             f"{end_switches - switches} switches across all wm threads",
             flush=True,
         )
-        s.finish()
+        current.finish()
 
 
-signal.signal(signal.SIGALRM, timeout)
-if sys.argv[2:] == ["idle"]:
-    signal.alarm(15)
-    idle()
-    sys.exit(0)
+def main():
+    signal.signal(signal.SIGALRM, stalled)
+    if sys.argv[2:] == ["idle"]:
+        signal.alarm(IDLE_ALARM_SECONDS)
+        idle()
+        return
 
-print(
-    "| HDR | Damage | Threads | p50 ms | p99 ms | CPU ms/frame |\n| --- | --- | ---: | ---: | ---: | ---: |"
-)
-for mode in ("off", "on"):
-    for threads in (1,) if mode == "off" else (1, 2, 4, 8):
-        for case in ("full", "focus"):
-            signal.alarm(90)
-            measure(mode, case, threads)
-            signal.alarm(0)
+    print(TABLE_HEADER)
+    for hdr in HDR_MODES:
+        thread_counts = THREAD_COUNTS_HDR_OFF if hdr == "off" else THREAD_COUNTS_HDR_ON
+        for threads in thread_counts:
+            for workload in (WORKLOAD_FULL, WORKLOAD_FOCUS):
+                signal.alarm(SCENARIO_ALARM_SECONDS)
+                measure(hdr, workload, threads)
+                signal.alarm(0)
+
+
+if __name__ == "__main__":
+    main()
