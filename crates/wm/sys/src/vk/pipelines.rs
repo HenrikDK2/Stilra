@@ -7,12 +7,12 @@ use std::rc::Rc;
 
 /// Graphics state shared by BGRA8 output targets on one device.
 pub struct QuadPipelines {
-    device: Rc<Device>,
-    functions: GraphicsFns,
-    pass: Handle,
-    set_layout: Handle,
-    layout: Handle,
-    pipelines: [Handle; 3],
+    pub(super) device: Rc<Device>,
+    pub(super) functions: GraphicsFns,
+    pub(super) pass: Handle,
+    pub(super) set_layout: Handle,
+    pub(super) layout: Handle,
+    pub(super) pipelines: [Handle; 3],
 }
 
 impl QuadPipelines {

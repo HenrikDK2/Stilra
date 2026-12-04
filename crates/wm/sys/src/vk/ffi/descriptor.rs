@@ -27,3 +27,19 @@ layout! { PipelineLayoutCreateInfo, 48, 8, tag 30;
     push_constant_range_count: u32 = 32,
     p_push_constant_ranges: *const PushConstantRange = 40,
 }
+layout! { ComponentMapping, 16, 4;
+    r: u32 = 0,
+    g: u32 = 4,
+    b: u32 = 8,
+    a: u32 = 12,
+}
+layout! { ImageViewCreateInfo, 80, 8, tag 15;
+    s_type: u32 = 0,
+    p_next: *const std::ffi::c_void = 8,
+    flags: u32 = 16,
+    image: Handle = 24,
+    view_type: u32 = 32,
+    format: u32 = 36,
+    components: ComponentMapping = 40,
+    subresource_range: ImageSubresourceRange = 56,
+}

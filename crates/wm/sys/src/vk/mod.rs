@@ -9,12 +9,14 @@ mod format;
 mod instance;
 mod loader;
 mod pipelines;
+mod target;
 use ffi::*;
 pub use format::{Format, Modifier};
 use instance::Instance;
 pub use pipelines::QuadPipelines;
 use std::io::{Error, Result};
 use std::ptr::{null, null_mut};
+pub use target::OutputTarget;
 
 /// Linux render-node st_rdev. Zero selects the CPU driver (lavapipe).
 pub type DevT = u64;

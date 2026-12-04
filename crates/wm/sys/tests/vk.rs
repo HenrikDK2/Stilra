@@ -68,7 +68,11 @@ fn device_flow() -> Result<()> {
                 assert_eq!(poll.wait()?, 1, "sync_file timeout");
                 poll.unwatch(fd.as_fd())?;
             }
-            drop(wm_sys::vk::QuadPipelines::new(std::rc::Rc::new(dev))?);
+            {
+                let graphics = wm_sys::vk::QuadPipelines::new(std::rc::Rc::new(dev))?;
+                let output = wm_sys::vk::OutputTarget::new(std::rc::Rc::new(graphics), 64, 32)?;
+                drop(output.export_dmabuf()?);
+            }
             assert_eq!(
                 std::fs::read_dir("/proc/self/fd")?.count(),
                 baseline,

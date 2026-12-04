@@ -1,3 +1,4 @@
+use super::*;
 layout! { AttachmentDescription, 36, 4;
     flags: u32 = 0,
     format: u32 = 4,
@@ -55,4 +56,15 @@ layout! { Viewport, 24, 4;
     height: f32 = 12,
     min_depth: f32 = 16,
     max_depth: f32 = 20,
+}
+layout! { FramebufferCreateInfo, 64, 8, tag 37;
+    s_type: u32 = 0,
+    p_next: *const std::ffi::c_void = 8,
+    flags: u32 = 16,
+    render_pass: Handle = 24,
+    attachment_count: u32 = 32,
+    p_attachments: *const Handle = 40,
+    width: u32 = 48,
+    height: u32 = 52,
+    layers: u32 = 56,
 }
