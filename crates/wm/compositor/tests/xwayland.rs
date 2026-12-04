@@ -2,6 +2,8 @@
 mod mixed;
 #[path = "xwayland/readiness.rs"]
 mod readiness;
+#[path = "xwayland/requests.rs"]
+mod requests;
 #[path = "../../x11/examples/support/mod.rs"]
 mod support;
 use std::{
@@ -170,12 +172,7 @@ exec /proc/self/fd/7 --exact "$2" --nocapture"#;
             }
         }
         d.c.clear_window(w)?;
-        loop {
-            if matches!(d.event()?,Event::Configure {window,geometry,..} if window==w && geometry.width==316 && geometry.height==236)
-            {
-                break;
-            }
-        }
+        geometry(&mut d, w, 316, 236)?;
         let seq = d.c.get_input_focus()?;
         assert_eq!(d.reply(seq, |r| Ok(r.id()))?, w);
         loop {
@@ -196,18 +193,18 @@ exec /proc/self/fd/7 --exact "$2" --nocapture"#;
             atoms.state,
             [1, atoms.fullscreen, 0, 1, 0],
         )?;
-        loop {
-            if matches!(d.event()?,Event::Configure {window,geometry,..} if window==w && geometry.width==320 && geometry.height==240)
-            {
-                break;
-            }
-        }
+        geometry(&mut d, w, 320, 240)?;
         if let Some(fd) = ready.as_mut() {
             use std::io::{Read, Write};
             fd.write_all(b"!")?;
             let mut ack = [0];
             fd.read_exact(&mut ack)?;
             assert_eq!(ack, [b'!']);
+        }
+        if name == "requests::title_drag" {
+            requests::run(dir, pid, &mut d, w, &atoms)?;
+            drop(wm);
+            return requests::trace(dir);
         }
         if generation == 1 {
             mixed::interactions(dir, pid, &mut d, root, w, &atoms, mode)?;

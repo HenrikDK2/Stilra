@@ -175,16 +175,8 @@ pub(super) fn interactions(
         }
         return Ok(());
     }
-    let snapshot = "import sys, os\nfrom session_io import dump_frame\nsys.stdout.buffer.write(dump_frame(os.pidfd_open(int(sys.argv[1])), sys.argv[2]))";
-    let dump = Command::new("python3")
-        .args(["-B", "-c", snapshot])
-        .arg(pid.to_string())
-        .arg(dir.join("frame"))
-        .env("PYTHONPATH", dir.join("scripts"))
-        .output()?;
-    assert!(dump.status.success());
-    let pixels = &dump.stdout[b"P6\n320 240\n255\n".len()..];
-    let pixel = |x: usize, y: usize| &pixels[(320 * y + x) * 3..(320 * y + x) * 3 + 3];
+    let pixels = requests::frame(dir, pid)?;
+    let pixel = |x, y| requests::pixel(&pixels, x, y);
     assert_eq!(pixel(5, 5), [95; 3]);
     assert_eq!(pixel(165, 5), [0x99, 0x33, 0x11]);
     assert_eq!(pixel(180, 8), [0x22, 0xbb, 0x44]);

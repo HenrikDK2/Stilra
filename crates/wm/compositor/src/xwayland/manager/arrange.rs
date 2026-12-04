@@ -210,7 +210,17 @@ impl Manager {
                 )?;
             }
             let full = s.model.fullscreen(surf.id);
-            if full != w.fullscreen {
+            let maximized = !s.model.floating(surf.id);
+            let max_changed = w.maximized.is_some_and(|last| last != maximized);
+            if full != w.fullscreen || max_changed {
+                if w.maximized.is_some() {
+                    w.maximized = Some(maximized);
+                    w.states
+                        .retain(|&atom| atom != a.max_horz && atom != a.max_vert);
+                    if maximized {
+                        w.states.extend([a.max_horz, a.max_vert]);
+                    }
+                }
                 w.fullscreen = full;
                 a.set_fullscreen(&mut self.conn, id, &w.states, full, &mut self.scratch)?;
             }

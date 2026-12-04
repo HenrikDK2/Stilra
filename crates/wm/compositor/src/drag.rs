@@ -8,6 +8,7 @@ pub struct Drag {
     consumed: bool,
     resize: bool,
     pub geometry: Grab,
+    pub edge: crate::xwayland::interactive::FixedAxis,
 }
 
 impl State {
@@ -75,6 +76,7 @@ impl State {
             button,
             consumed,
             resize,
+            edge: Default::default(),
             geometry: Grab::new((x, y), old, rect),
         });
     }
@@ -135,7 +137,7 @@ impl State {
         else {
             return true;
         };
-        let r = d.geometry.motion((x, y), d.resize, s.limits);
+        let r = d.geometry.motion(d.edge.point(x, y), d.resize, s.limits);
         if d.resize {
             s.anchor_buffer = (d.geometry.left, d.geometry.top);
             s.prefer_size = false;
