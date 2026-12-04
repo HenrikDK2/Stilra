@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import subprocess as sp
 import tempfile
 import time
 
@@ -46,9 +47,10 @@ def driver_bytes(pid):
     return sum(clients.values())
 
 
-def footprint(count):
+def footprint(_count):
     with bench_session.session() as session:
-        session.surface()
+        client = session.process([session.bench, "surface", "ready-keys"], stdout=sp.PIPE)
+        bench_session.receive(client, "shown")
         pid = session.wm.pid
         counters = bench_session.window({"wm": [pid]}, lambda: time.sleep(1))
         row = counters["groups"]["wm"]
