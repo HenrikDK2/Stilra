@@ -7,7 +7,11 @@ build-dev:
     cargo rustc --locked -p wm -- -C link-arg=-fuse-ld=mold
 
 # Run workspace tests.
-test: smoke
+[parallel]
+test: smoke workspace-tests
+
+[private]
+workspace-tests: flow-tools
     cargo test --quiet --locked --workspace
 
 # Check formatting, the dependency policy and lint all targets.
@@ -31,11 +35,14 @@ session *args:
     cargo build --locked --release -p wm
     ./scripts/session "$@"
 
-# Independent, event-driven compositor flows.
-smoke:
-    #!/usr/bin/env bash
-    set -eu
+[private]
+flow-tools:
     cargo build --locked -p wm -p wm-bench -p wallpaper --bins --example flow-client
+
+# Independent, event-driven compositor flows.
+[script("bash")]
+smoke: flow-tools
+    set -eu
     pids=()
     for flow in gaps floating layout terminals layouts invalid reopen signals pace nested neighbors overrides bench subsurface popup clipboard global-keys wallpaper wallpaper-formats wallpaper-slideshow autostart; do
         ./scripts/session-smoke "${CARGO_TARGET_DIR:-target}/debug" "$flow" &
