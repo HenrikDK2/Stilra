@@ -18,7 +18,7 @@ pub(crate) struct Image {
     fallback: Option<pixels::Output>,
     output: RefCell<Option<pixels::Output>>,
     stale: bool,
-    path: Cell<Option<&'static str>>,
+    pub(super) path: Cell<Option<&'static str>>,
 }
 
 impl Image {
@@ -289,49 +289,5 @@ pub(crate) fn plan(s: &mut State) {
     s.hdr_active = active;
 }
 
-pub(super) fn covers_output(s: &State) -> bool {
-    s.surfaces.iter().any(|w| {
-        w.rect.is_some()
-            && w.hdr
-                .as_ref()
-                .is_some_and(|h| matches!(h.path.get(), Some("copy" | "direct")))
-            && image_rect(w).clip(s.bounds()) == s.bounds()
-    })
-}
-
-pub(crate) fn paint(s: &mut State) {
-    if !s.hdr_active {
-        return;
-    }
-
-    let scene = Scene {
-        surfaces: &s.surfaces,
-        model: &s.model,
-        bounds: s.bounds(),
-        pixel_pool: s.pixel_pool.as_ref(),
-    };
-
-    for surface in scene.ordered() {
-        let Some(h) = &surface.hdr else { continue };
-
-        if surface.rect.is_none() || !matches!(h.path.get(), Some("direct" | "copy" | "over")) {
-            continue;
-        }
-
-        let area = image_rect(surface);
-        let copy = h.path.get() == Some("copy");
-        let out = s.output_color.as_mut().unwrap();
-        let mut cache = h.output.borrow_mut();
-        let t = (!copy)
-            .then(|| pixels::Output::get(&mut cache, h.source, out.description, surface.ten_bit));
-        for r in s
-            .dirty
-            .iter()
-            .enumerate()
-            .flat_map(|(i, r)| visibility::pieces(r.clip(area), &[], s.dirty.previous(i)))
-            .filter(|r| r.w > 0 && r.h > 0)
-        {
-            pixels::paint_rect(surface, h, r, out, t, scene, &s.frame);
-        }
-    }
-}
+mod output;
+pub(super) use output::{covers_output, paint};

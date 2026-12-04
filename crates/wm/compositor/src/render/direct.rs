@@ -87,6 +87,7 @@ impl Surface {
         ) {
             frame.fault();
         }
+        buffer.map.discard_resident_pages();
         self.solid_rows.fill(None);
     }
 }
@@ -223,9 +224,20 @@ impl State {
         // A composed frame needs the full image, including newly exposed pixels.
         let bounds = self.bounds();
 
+        let composed_top = (direct_index.is_none() && self.first_buffer.is_none())
+            .then(|| self.top_frame_image())
+            .flatten();
+
         for index in 0..self.surfaces.len() {
             if Some(index) != direct_index && self.surfaces[index].held.is_some() {
-                self.surfaces[index].restore_direct();
+                let surface = &mut self.surfaces[index];
+
+                if composed_top.is_some_and(|image| image.id == surface.id) {
+                    self.first_buffer = surface.held.take().map(|lease| (surface.id, lease));
+                    continue;
+                }
+
+                surface.restore_direct();
                 self.surfaces[index].damage.add(bounds);
                 super::hdr_surface::import(self, index);
                 self.surfaces[index].damage.clear();

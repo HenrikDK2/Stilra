@@ -246,6 +246,36 @@ pub(super) fn exercise(
     queue.roundtrip(s)?;
     eprintln!("dma replaced");
     std::io::stdin().read_exact(&mut go)?;
+
+    if mode == "dma-pixels" {
+        // Switch storage types without changing ARGB format or dimensions.
+        let alpha_params = manager.create_params(q, ());
+        alpha_params.add(next_fd.as_fd(), 0, 0, stride, 0, 0);
+        let alpha_dma =
+            alpha_params.create_immed(320, 240, u32::from_le_bytes(*b"AR24"), flags, q, ());
+        s.surface.attach(Some(&alpha_dma), 0, 0);
+        s.surface.damage(0, 0, 320, 240);
+        s.surface.commit();
+        queue.roundtrip(s)?;
+
+        let shm: wl_shm::WlShm = g.bind(q, 1..=1, ())?;
+        let (mut shm_pixels, shm_file) = OutputMemory::wayland_pool(size)?;
+        shm_pixels.copy(20 * stride as usize, [[1, 2, 3, 255]; 320].as_flattened())?;
+        let pool = shm.create_pool(shm_file.as_fd(), size as i32, q, ());
+        let alpha_shm =
+            pool.create_buffer(0, 320, 240, stride as i32, wl_shm::Format::Argb8888, q, ());
+        // Establish a uniform row, then partially replace it using import scratch.
+        for width in [320, 1] {
+            s.surface.attach(Some(&alpha_shm), 0, 0);
+            s.surface.damage(0, 20, width, 1);
+            s.surface.commit();
+            queue.roundtrip(s)?;
+        }
+
+        eprintln!("shm patch shown");
+        std::io::stdin().read_exact(&mut go)?;
+    }
+
     replacement.destroy();
     second.destroy();
     s.surface.attach(None, 0, 0);

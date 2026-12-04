@@ -149,6 +149,7 @@ impl State {
         self.outputs.retain(Resource::is_alive);
         self.pointers.retain(Resource::is_alive);
         let mut changed = false;
+        let mut has_alpha = false;
         self.surfaces.retain_mut(|s| {
             if !s.obj.is_alive()
                 || s.dead_sub()
@@ -206,11 +207,26 @@ impl State {
                 s.stack = 0;
             }
 
+            has_alpha |= s.obj.is_alive() && s.mapped && s.alpha;
             s.obj.is_alive()
         });
 
+        if !has_alpha && !self.row_scratch.is_empty() {
+            self.row_scratch = PixelStorage::default();
+        }
+
         if changed {
             self.arrange()
+        }
+
+        // A hidden or destroyed surface may never reach backend composition.
+        if let Some((id, _)) = &self.first_buffer
+            && !self
+                .surfaces
+                .iter()
+                .any(|surface| surface.id == *id && surface.rect.is_some())
+        {
+            self.import_first_buffer(false);
         }
     }
 

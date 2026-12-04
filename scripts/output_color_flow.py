@@ -9,7 +9,35 @@ from flow_session import HELPER, line, session
 from session_io import dump_frame
 
 
+def clipped_shm():
+    with session(config="") as s:
+        client = s.process([HELPER, "0", "tiled-patch"], stdin=sp.PIPE, stderr=sp.PIPE)
+        line(client.stderr, b"background ready")
+        expected = bytearray(320 * 240 * 3)
+
+        # Cross both clipped edges, then write wholly inside each hidden margin.
+        for x, y, width, height, color in [
+            (314, 234, 6, 6, 32),
+            (317, 0, 3, 5, 64),
+            (0, 238, 8, 2, 96),
+        ]:
+            client.stdin.write(f"{x} {y} {width} {height} {color}\n".encode())
+            client.stdin.flush()
+            line(client.stderr, b"patch shown")
+
+            for row in range(y, y + height):
+                start = (row * 320 + x) * 3
+                expected[start : start + width * 3] = bytes([color]) * (width * 3)
+
+        # The client is blocked on stdin. Fullscreen exposes the saved margins
+        # without another attach or damage request.
+        s.send("Super+f")
+        assert dump_frame(s.fd, s.path / "frame") == b"P6\n320 240\n255\n" + expected
+
+
 def output_color():
+    clipped_shm()
+
     for hdr in ("off", "on"):
         with session("--hdr", hdr, config="") as s:
             bg = s.process([HELPER, "0", "patch"], stdin=sp.PIPE, stderr=sp.PIPE)

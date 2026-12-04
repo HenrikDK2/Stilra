@@ -5,7 +5,9 @@ mod arrange;
 mod commit;
 pub(crate) mod layers;
 mod lifecycle;
+mod shm;
 mod window;
+
 use crate::{
     handlers::Buffer,
     render::Damage,
@@ -169,6 +171,7 @@ pub struct State {
     pub(crate) present_path: Option<crate::render::direct::PresentPath>,
     pub frame: PixelStorage,
     pub(crate) frame_image: Option<crate::render::visibility::FrameImage>,
+    pub(crate) first_buffer: Option<(u32, crate::render::direct::DirectPresent)>,
     row_scratch: PixelStorage,
     pub dirty: Damage,
     pub notice: crate::notice::Notice,
@@ -236,7 +239,8 @@ impl State {
             clipboard: Default::default(),
             w,
             h,
-            row_scratch: PixelStorage::new(w as usize * 4 * 16),
+            first_buffer: None,
+            row_scratch: PixelStorage::default(),
             pixel_pool: None,
             output_color: None,
             hdr_active: false,
@@ -247,7 +251,7 @@ impl State {
             async_flip: false,
             present_path: None,
             frame_image: None,
-            frame: PixelStorage::new(w as usize * h as usize * 4),
+            frame: PixelStorage::output(w as usize * h as usize * 4),
             dirty,
             child_queue: Vec::new(),
             color_protocol: Default::default(),
