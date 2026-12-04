@@ -1,0 +1,26 @@
+"""Run the effects-off rows from the quick report with an explicit renderer."""
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "crates/wm/bench/src"))
+import bench_session
+from desktop import client_frames
+from desktop_resources import active_cpu
+
+os.environ["WM_BENCH_EXE"] = str(Path(sys.argv[1]).resolve())
+os.environ["WM_BENCH_COMPOSE"] = "1"
+with tempfile.TemporaryDirectory() as directory:
+    config = Path(directory) / "config"
+    config.touch()
+    os.environ["WM_BENCH_CONFIG"] = str(config)
+    for size in ("1920x1080", "5120x1440"):
+        bench_session.SIZE = size
+        for scenario in (client_frames, active_cpu):
+            for run in range(1, 4):
+                for name, samples in scenario(8).items():
+                    print(json.dumps(dict(operation=name, size=size, effects="off", run=run,
+                                          **bench_session.stats(samples))), flush=True)

@@ -113,6 +113,8 @@ class Session:
             "--terminal",
             terminal,
         ]
+        if renderer := self.env.get("WM_BENCH_RENDERER"):
+            args += ["--renderer", renderer]
         if hdr:
             args += ["--hdr", "on"]
         if config := self.env.get("WM_BENCH_CONFIG"):
