@@ -58,16 +58,20 @@ pub struct Added {
 pub struct Grants {
     entries: BTreeMap<String, Grant>,
     path: Option<PathBuf>,
+    /// The grants file exists but could not be used; saving would destroy it.
+    rejected: bool,
 }
 
 impl Grants {
     pub fn load() -> Self {
         let path = file::default_path();
-        let entries = path.as_deref().map(file::load).unwrap_or_default();
+        let loaded = path.as_deref().map_or(Some(Vec::new()), file::load);
+        let rejected = loaded.is_none();
 
         Self {
-            entries: entries.into_iter().collect(),
+            entries: loaded.unwrap_or_default().into_iter().collect(),
             path,
+            rejected,
         }
     }
 
@@ -173,6 +177,11 @@ impl Grants {
         let Some(path) = &self.path else {
             return true;
         };
+
+        if self.rejected {
+            eprintln!("wm-portal: not overwriting unusable {}", path.display());
+            return false;
+        }
 
         let saved = file::save(path, self.entries.iter());
 

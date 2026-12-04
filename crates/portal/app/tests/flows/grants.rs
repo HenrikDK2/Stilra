@@ -86,3 +86,24 @@ fn repick_replaces_grant() {
     assert!(!text.contains(&old), "replaced grant kept: {text:?}");
     assert!(text.contains(&new), "new grant missing: {text:?}");
 }
+
+/// A grants file from a newer format survives: saves are refused, Start
+/// answers persist_mode 0.
+#[test]
+fn unknown_grants_file_is_never_overwritten() {
+    let mut flow = Flow::new();
+    let frontend = flow.frontend();
+    let path = flow.sandbox.grants_path();
+    let future = "wm-share-grants 9\nfuture data\n";
+
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(&path, future).unwrap();
+    flow.start_portal(frontend, &PORTAL_ENVIRONMENT);
+
+    let started = Session::new(frontend, "s1", APP).share(&mut flow, 2, None);
+
+    assert_eq!(started.code, 0);
+    assert_eq!(started.results.get("persist_mode"), Some(&Value::U32(0)));
+    assert!(!started.results.contains_key("restore_data"));
+    assert_eq!(fs::read_to_string(&path).unwrap(), future);
+}

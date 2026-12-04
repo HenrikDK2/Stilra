@@ -1,6 +1,8 @@
 //! `$XDG_STATE_HOME/wm/share-grants`: persistent (mode 2) grants.
 //!
 //! First line `wm-share-grants 1`; any other header ignores the whole file.
+//! An unusable file (unreadable, not UTF-8, unknown header) is never
+//! overwritten: saves are refused until it is fixed or removed.
 //! Then one grant per line: `<id>\t<app key>\t<source>\t<options>\t<last used>`.
 //! Tab, newline and backslash inside fields escape as `\t`, `\n`, `\\`.
 //! Malformed lines are skipped. Writes replace the file atomically, mode 0600.
@@ -26,19 +28,30 @@ pub fn default_path() -> Option<PathBuf> {
     Some(state.join("wm/share-grants"))
 }
 
-/// Reads every well-formed grant. A missing file is an empty store.
-pub fn load(path: &Path) -> Vec<(String, Grant)> {
-    let Ok(text) = fs::read_to_string(path) else {
-        return Vec::new();
+/// Reads every well-formed grant. A missing or empty file is an empty store;
+/// `None` (logged) when the file exists but is unusable.
+pub fn load(path: &Path) -> Option<Vec<(String, Grant)>> {
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Some(Vec::new()),
+        Err(error) => {
+            eprintln!("wm-portal: cannot read {}: {error}", path.display());
+            return None;
+        }
     };
+
+    if text.is_empty() {
+        return Some(Vec::new());
+    }
 
     let mut lines = text.lines();
 
     if lines.next() != Some(HEADER) {
-        return Vec::new();
+        eprintln!("wm-portal: {} has an unknown header", path.display());
+        return None;
     }
 
-    lines.filter_map(parse_line).collect()
+    Some(lines.filter_map(parse_line).collect())
 }
 
 fn parse_line(line: &str) -> Option<(String, Grant)> {
