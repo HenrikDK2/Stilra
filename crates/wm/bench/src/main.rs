@@ -53,7 +53,8 @@ const USAGE: &str = "usage: wm-bench COMMAND\n\
     \x20 surface [still|animate|progress [FRAMES]|gated [FRAMES]|commits|step|keys|ready-keys]\n\
     \x20 xsurface PID keys|properties COUNT\n\
     \x20 busy\n\
-    \x20 latency --scenario focus|launch|drag|drag-over-tile|resize-visible-edge --iterations N [--load]\n\
+    \x20 latency --scenario focus|launch|drag|drag-over-tile|resize-visible-edge\n\
+    \x20   --iterations N [--load]\n\
     \x20 resources\n\
     \x20 xwayland [--iterations N] [--maps N] [--sessions N] [--properties N] [--windows N]\n\
     \n\
@@ -121,14 +122,7 @@ fn make_wallpaper(args: &[String]) -> Result<()> {
 
     let mut out = io::BufWriter::new(fs::File::create(path)?);
     writeln!(out, "P6\n{width} {height}\n255")?;
-    content::draw(
-        &mut out,
-        "wallpaper",
-        width,
-        height,
-        seed.parse()?,
-        content::PixelFormat::Ppm,
-    )?;
+    content::draw(&mut out, "wallpaper", width, height, seed.parse()?, "ppm")?;
     out.flush()?;
 
     Ok(())

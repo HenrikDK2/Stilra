@@ -48,14 +48,7 @@ impl Atlas {
                 .max(rows)
         });
         let mut pixels = Vec::with_capacity(width * rows * 4);
-        content::draw(
-            &mut pixels,
-            kind,
-            width,
-            rows,
-            content::seed()?,
-            content::PixelFormat::Rgb,
-        )?;
+        content::draw(&mut pixels, kind, width, rows, content::seed()?, "rgb")?;
         Ok(Rc::new(Self {
             pixels,
             width,

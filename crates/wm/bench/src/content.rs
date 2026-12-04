@@ -20,13 +20,15 @@ fn lattice(x: usize, y: usize, seed: u32) -> u32 {
     hash((x as u32).wrapping_mul(73856093) ^ (y as u32).wrapping_mul(19349663) ^ seed)
 }
 
-fn blend(a: u32, b: u32, t: u32) -> u32 {
-    (a * (256 - t) + b * t) >> 8
+/// Linear interpolation between two 8-bit values; `weight` is in 0..=256.
+fn blend(from: u32, to: u32, weight: u32) -> u32 {
+    (from * (256 - weight) + to * weight) >> 8
 }
 
-fn smooth(t: usize, scale: usize) -> u32 {
-    let v = (t * 256 / scale) as u32;
-    (v * v * (768 - 2 * v)) >> 16
+/// Smoothstep of `position / scale`, as a 0..=256 weight.
+fn smooth(position: usize, scale: usize) -> u32 {
+    let fraction = (position * 256 / scale) as u32;
+    (fraction * fraction * (768 - 2 * fraction)) >> 16
 }
 
 fn photo(row: &mut [[u8; 3]], y: usize, height: usize, seed: u32) {
@@ -136,11 +138,28 @@ pub fn offsets(kind: &str, animate: bool) -> Vec<usize> {
 
 /// Pixel layout of the rows `draw` writes.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum PixelFormat {
+enum PixelFormat {
     /// Binary PPM payload: three bytes per pixel, red first.
     Ppm,
     /// Four bytes per pixel in XRGB8888 memory order (B, G, R, 255).
     Rgb,
+    /// Four bytes of opaque ARGB2101010: a PQ ramp with scene detail in the midtones.
+    Pq,
+    /// Like `Pq` but one-third opaque with premultiplied color (alpha code 1).
+    PqAlpha,
+}
+
+impl PixelFormat {
+    /// Parse the names callers pass to `draw`: `ppm`, `rgb`, `pq` or `pq-alpha`.
+    fn from_name(name: &str) -> io::Result<Self> {
+        match name {
+            "ppm" => Ok(Self::Ppm),
+            "rgb" => Ok(Self::Rgb),
+            "pq" => Ok(Self::Pq),
+            "pq-alpha" => Ok(Self::PqAlpha),
+            _ => Err(io::Error::other(format!("unknown pixel format {name}"))),
+        }
+    }
 }
 
 /// Terminal background and the browser chrome colors.
@@ -224,15 +243,53 @@ fn pack_row(row: &[[u8; 3]], packed: &mut [u8]) {
     }
 }
 
-/// Write `width` x `height` pixels of the scene `kind` and log its hash to stderr.
+/// Convert one RGB scanline to ARGB2101010 pixels on a horizontal PQ ramp.
+fn pack_row_pq(row: &[[u8; 3]], packed: &mut [u8], y: usize, seed: u32, translucent: bool) {
+    let width = row.len();
+    let pixels = packed.as_chunks_mut::<4>().0;
+
+    for (x, (&rgb, pixel)) in row.iter().zip(pixels).enumerate() {
+        *pixel = pq_pixel(rgb, x, y, width, seed, translucent);
+    }
+}
+
+/// One ARGB2101010 pixel: the PQ ramp keeps both ends of the range and adds texture in between.
+fn pq_pixel(
+    rgb: [u8; 3],
+    x: usize,
+    y: usize,
+    width: usize,
+    seed: u32,
+    translucent: bool,
+) -> [u8; 4] {
+    let ramp = (1023 * x / (width - 1).max(1)) as i32;
+    let amplitude = ramp.min(1023 - ramp);
+    let dither = (lattice(x, y, seed) & 3) as i32;
+    let [red, green, blue] = rgb.map(|channel| {
+        let detail = (i32::from(channel) - 128) * amplitude / 256;
+        (ramp + detail + dither).clamp(0, 1023) as u32
+    });
+
+    let word = if translucent {
+        // ARGB2101010 alpha code 1 means one-third opacity; premultiply RGB.
+        (1 << 30) | ((red / 3) << 20) | ((green / 3) << 10) | (blue / 3)
+    } else {
+        red << 20 | green << 10 | blue
+    };
+
+    word.to_le_bytes()
+}
+
+/// Write `width` x `height` pixels of the scene `kind` in `format` and log its hash to stderr.
 pub fn draw(
     mut out: impl Write,
     kind: &str,
     width: usize,
     height: usize,
     seed: u32,
-    format: PixelFormat,
+    format: &str,
 ) -> io::Result<()> {
+    let format = PixelFormat::from_name(format)?;
     let kind = canonical(kind);
     let mut row = vec![[0u8; 3]; width];
     let mut digest = std::collections::hash_map::DefaultHasher::new();
@@ -254,7 +311,12 @@ pub fn draw(
             continue;
         }
 
-        pack_row(&row, &mut packed);
+        match format {
+            PixelFormat::Pq => pack_row_pq(&row, &mut packed, y, seed, false),
+            PixelFormat::PqAlpha => pack_row_pq(&row, &mut packed, y, seed, true),
+            _ => pack_row(&row, &mut packed),
+        }
+
         digest.write(&packed);
         out.write_all(&packed)?;
     }

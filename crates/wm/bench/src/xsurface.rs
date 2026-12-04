@@ -211,7 +211,7 @@ impl Client {
             WINDOW_WIDTH,
             CONTENT_HEIGHT,
             content::seed()?,
-            content::PixelFormat::Rgb,
+            "rgb",
         )?;
 
         conn.flush()?;
@@ -318,8 +318,16 @@ impl Client {
         loop {
             let event = next_event(&mut self.conn)?;
 
-            if matches!(event, Event::Configure { window: configured, synthetic: true, .. } if configured == window)
-            {
+            let Event::Configure {
+                window: configured,
+                synthetic: true,
+                ..
+            } = event
+            else {
+                continue;
+            };
+
+            if configured == window {
                 return Ok(());
             }
         }
