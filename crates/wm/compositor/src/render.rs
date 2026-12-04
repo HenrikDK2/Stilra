@@ -277,7 +277,24 @@ impl State {
                         clear_around(&mut self.frame, stride, r, cover);
                         true
                     };
-                    paint::<EFFECTS>(&mut self.frame, stride, s, tile, area, on_background);
+                    let prepared = EFFECTS
+                        && (s.effects.blur != 0 || s.effects.frost != 0)
+                        && self.backdrop.paint(
+                            &self.surfaces,
+                            s,
+                            area,
+                            &mut self.frame,
+                            stride,
+                            &mut self.trace,
+                        );
+                    paint::<EFFECTS>(
+                        &mut self.frame,
+                        stride,
+                        s,
+                        tile,
+                        area,
+                        on_background && !prepared,
+                    );
                     painted = Some(match painted {
                         None => area,
                         Some(prev) => {

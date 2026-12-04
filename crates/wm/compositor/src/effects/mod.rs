@@ -1,4 +1,10 @@
+mod region;
+pub use region::Region;
+mod blur;
+mod cache;
+mod frost;
 use crate::state::State;
+pub use cache::Cache;
 use wm_core::config::Effects;
 
 impl State {

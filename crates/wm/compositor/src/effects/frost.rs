@@ -1,0 +1,27 @@
+const fn noise() -> [i16; 256] {
+    let mut tile = [0; 256];
+    let mut state = 0x7d521u32;
+    let mut i = 0;
+    while i < 256 {
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        tile[i] = (state >> 28) as i16 - 8;
+        i += 1;
+    }
+    tile
+}
+const NOISE: [i16; 256] = noise();
+
+pub fn apply(pixels: &mut [[u8; 4]], strength: u8) {
+    for (i, pixel) in pixels.iter_mut().enumerate() {
+        let n = NOISE[(i / super::blur::TILE as usize % 16) * 16 + i % 16];
+        let tint = 192 + n;
+        for v in &mut pixel[..3] {
+            *v = ((i32::from(*v) * i32::from(100 - strength)
+                + i32::from(tint) * i32::from(strength)
+                + 50)
+                / 100) as u8;
+        }
+    }
+}

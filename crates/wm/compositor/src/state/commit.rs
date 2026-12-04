@@ -12,6 +12,7 @@ impl State {
             return;
         };
         let s = &mut self.surfaces[index];
+        if let Some(region)=s.pending_opaque.take() {s.opaque=region;}
         s.commit_generation = s.commit_generation.wrapping_add(1);
         if let Some(serial) = s.xpending.take() {
             s.xserial = Some(serial);
