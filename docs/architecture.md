@@ -121,7 +121,7 @@ us.xkb         embedded US keymap
 
 `wm/sys/src/opacity.rs` blends premultiplied surfaces with sampled backdrop rows (AVX2 and scalar).
 
-`wm/sys/src/inherit.rs` passes descriptors across exec and configures nonblocking transfers. `event_interest.rs` changes epoll subscriptions. `watchdog.rs` guards dispatch stalls.
+`wm/sys/src/inherit.rs` passes descriptors across exec and configures nonblocking transfers. `event/interest.rs` changes epoll subscriptions. `event/watchdog.rs` guards dispatch stalls.
 
 `wm/sys/src/ancillary.rs` sends and receives descriptors with `SCM_RIGHTS` (stack control buffer, CLOEXEC, truncation flags). `eventfd.rs` nonblocking counter or semaphore. `peercred.rs` reads `SO_PEERCRED`. `shared_mapping.rs` maps memfd/shm `MAP_SHARED` with copy-only bounds-checked access.
 

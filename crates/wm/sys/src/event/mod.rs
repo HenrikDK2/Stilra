@@ -41,7 +41,6 @@ fn result(n: i32) -> io::Result<i32> {
     }
 }
 
-#[path = "event_interest.rs"]
 mod interest;
 pub struct Poll(OwnedFd);
 impl Poll {
@@ -82,7 +81,6 @@ impl Poll {
     }
 }
 
-#[path = "watchdog.rs"]
 mod watchdog;
 pub use watchdog::StallWatchdog;
 // glibc x86_64 struct sigaction.
