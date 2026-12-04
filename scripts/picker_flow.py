@@ -13,6 +13,7 @@ from contextlib import contextmanager
 from pathlib import Path
 import struct
 
+from frame_pixels import Frame
 from flow_session import BIN, HELPER, line, session
 from session_io import dump_frame
 
@@ -78,15 +79,14 @@ def first_release_of_new_buffer(s):
 
 
 def frame(s, name=None):
-    """The composed output as (width, height, RGB bytes); saved as PNG in $PICKER_DUMP."""
-    ppm = dump_frame(s.fd, s.path / "frame")
-    header, data = ppm.split(b"\n255\n", 1)
-    assert header == f"P6\n{SIZE[0]} {SIZE[1]}".encode(), header
+    """The composed output as a Frame; saved as PNG in $PICKER_DUMP."""
+    shown = Frame.parse(dump_frame(s.fd, s.path / "frame"))
+    assert (shown.width, shown.height) == SIZE, (shown.width, shown.height)
 
     if name and os.environ.get("PICKER_DUMP"):
-        save_png(Path(os.environ["PICKER_DUMP"]) / f"{name}.png", data)
+        save_png(Path(os.environ["PICKER_DUMP"]) / f"{name}.png", shown.data)
 
-    return data
+    return shown
 
 
 def save_png(path, data):
@@ -111,10 +111,8 @@ def save_png(path, data):
     path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunks)
 
 
-def pixel(data, x, y):
-    at = (SIZE[0] * y + x) * 3
-
-    return tuple(data[at : at + 3])
+def pixel(shown, x, y):
+    return tuple(shown.pixel(x, y))
 
 
 def open_picker(s):
@@ -192,7 +190,13 @@ def picker_region():
         line(s.wm.stderr, rb"<- zwlr_layer_surface_v1@\d+\.destroy")
         first_release_of_new_buffer(s)
 
-        pointer(s, "move 100 100", "button left down", "move 400 300", "button left up")
+        # A composed frame with the scrim proves wm arranged the overlay.
+        assert pixel(frame(s), 4, 4) != pixel(before, 4, 4), "overlay not composed"
+
+        # The overlay owns the pointer once it has entered it.
+        pointer(s, "move 100 100")
+        line(s.wm.stderr, rb"<- wl_pointer@\d+\.enter")
+        pointer(s, "button left down", "move 400 300", "button left up")
         line(s.wm.stderr, rb"<- wl_pointer@\d+\.button, \(\d+, \d+, 272, 0\)")
 
         # Coalesced repaints follow each other; each release is one more frame.
