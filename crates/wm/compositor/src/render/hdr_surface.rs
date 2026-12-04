@@ -293,7 +293,7 @@ pub(crate) fn paint(s: &mut State) {
             .flat_map(|(i, r)| visibility::pieces(r.clip(area), &[], s.dirty.previous(i)))
             .filter(|r| r.w > 0 && r.h > 0)
         {
-            pixels::paint_rect(surface, h, r, &mut out.pixels, s.w, t);
+            pixels::paint_rect(surface, h, r, out, t, scene, &s.frame);
         }
     }
 }

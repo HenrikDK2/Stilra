@@ -2,11 +2,13 @@ mod buffer;
 mod dispatch;
 mod draw;
 mod plan;
+mod target;
 use crate::state::State;
 use buffer::{Buffer, cursor_image};
 use plan::Result;
 pub use plan::{Options, Plan};
 use std::{io, os::fd::AsFd};
+pub(crate) use target::Pixels;
 use wm_core::layout::Rect;
 use wm_sys::{
     device::vt::Console,
@@ -64,7 +66,8 @@ impl<'a> Session<'a> {
         let card = &plan.card;
         card.set_master()
             .map_err(|e| format!("DRM master: {e}; requires foreground seat and DRM access"))?;
-        let buffers = [Buffer::new(plan)?, Buffer::new(plan)?];
+        let format = plan.color.hdr.as_ref().map_or(plan::FORMAT, |h| h.format);
+        let buffers = [Buffer::new(plan, format)?, Buffer::new(plan, format)?];
         let blob = card.mode_blob(&plan.mode)?;
         let hdr = plan
             .color

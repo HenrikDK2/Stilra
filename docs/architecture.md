@@ -50,14 +50,14 @@ args.rs        option parsing
 main.rs        startup and event dispatch
 config.rs      startup validation and applying saved configuration
 state.rs       shared state; state/ owns lifecycle, arrangement and surface commits
-backend/       backend entry points; kms/ owns buffers, dispatch, drawing and output planning (including device-free HDR snapshots)
+backend/       backend entry points; kms/ owns buffers, pitch-aware PQ scanout targets, dispatch, drawing and output planning (including device-free HDR snapshots)
 handlers/      protocol entry points; color_management/ owns parametric descriptions and surface color state; color_representation.rs owns surface buffer metadata
 drag.rs        floating transitions and interactive move/resize
 input.rs       keyboard routing; commands.rs applies wm-core actions
 pointer.rs     pointer focus and button delivery
 overlay.rs     config error panel and embedded overlay/font.rs glyphs
 render.rs      composition, damage (latency-critical)
-render/        frame-backed surface images, damage storage and visible background damage projection, headless HDR output, surface path selection and pixel transforms
+render/        frame-backed surface images, damage storage and visible background damage projection, HDR output conversion, surface path selection and pixel transforms
 effects/       surface effects, stack sampling, shared backdrop tiles, opaque image sampling and Gaussian filtering
 effects/cache/ cold wallpaper tile batches
 autostart.rs   schedule configured starts at readiness and reload

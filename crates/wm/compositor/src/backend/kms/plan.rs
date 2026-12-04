@@ -19,6 +19,30 @@ pub struct Options {
     pub overrides: wm_display::Overrides,
 }
 impl Options {
+    pub fn start_color(
+        &self,
+        s: &mut crate::state::State,
+        plan: Option<&Plan>,
+        backend: &str,
+        white: Option<u16>,
+    ) {
+        use crate::render::output_color;
+        if let Some(h) = plan.and_then(|p| p.color.hdr.as_ref()) {
+            let damage = Box::new(crate::render::Damage::new(s.w, s.h));
+            output_color::start_with_target(
+                s,
+                (white, h.peak, h.min),
+                super::Pixels::Pending(damage),
+            );
+        } else if backend == "headless" && self.hdr {
+            output_color::start_with_target(
+                s,
+                (white, self.overrides.peak_nits, self.overrides.min_nits),
+                super::Pixels::Memory(vec![0; s.frame.len() / 4]),
+            );
+        }
+    }
+
     pub fn configure(&mut self, backend: &str, config: &wm_core::config::Config) -> Result<()> {
         self.overrides.peak_nits = config.peak_nits;
         self.overrides.min_nits = config.min_nits;
