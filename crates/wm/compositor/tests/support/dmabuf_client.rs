@@ -1,4 +1,6 @@
 use super::*;
+#[path = "dmabuf_gpu_client.rs"]
+mod gpu;
 use std::fs::File;
 use std::os::unix::fs::{FileExt, MetadataExt};
 use wayland_client::{Proxy, globals::GlobalList};
@@ -95,71 +97,7 @@ pub(super) fn exercise(
     let q = &queue.handle();
     let manager: manager::ZwpLinuxDmabufV1 = g.bind(q, 4..=4, ())?;
     if mode.starts_with("dma-gpu") {
-        let node = if std::env::var_os("WM_COPY_FLOW_NODE").is_some() {
-            0
-        } else {
-            std::fs::metadata("/dev/dri/renderD128")?.rdev()
-        };
-        let dev = std::rc::Rc::new(wm_sys::vk::Device::open(node)?);
-        let modifier = dev
-            .modifiers(wm_sys::vk::Format::AR24)?
-            .into_iter()
-            .find(|m| m.value == 0)
-            .ok_or("missing LINEAR")?;
-        let sizes = if mode == "dma-gpu-bench" {
-            vec![(5120, 1440)]
-        } else {
-            vec![(320, 240), (320, 240), (160, 120)]
-        };
-        for (frame, (width, height)) in sizes.into_iter().enumerate() {
-            let color = if frame == 0 {
-                [1., 0., 0., 1.]
-            } else {
-                [0., 1., 0., 1.]
-            };
-            let (fd, layouts) =
-                wm_sys::vk::external::producer::export_color(&dev, modifier, width, height, color)?;
-            let params = manager.create_params(q, ());
-            for (index, (offset, stride)) in layouts.into_iter().enumerate() {
-                params.add(fd.as_fd(), index as u32, offset.try_into()?, stride, 0, 0);
-            }
-            let buffer = params.create_immed(
-                width as i32,
-                height as i32,
-                u32::from_le_bytes(*b"AR24"),
-                params::Flags::empty(),
-                q,
-                (),
-            );
-            params.destroy();
-            s.surface.attach(Some(&buffer), 0, 0);
-            if frame == 1 {
-                s.surface.damage(10, 10, 1, 1);
-            } else {
-                s.surface.damage(0, 0, width as i32, height as i32);
-            }
-            s.surface.frame(q, ());
-            s.done = false;
-            queue.roundtrip(s)?;
-            eprintln!("gpu ready");
-            std::io::stdin().read_exact(&mut [0])?;
-            let start = std::time::Instant::now();
-            s.surface.commit();
-            if mode == "dma-gpu-disconnect" {
-                // Destroy the role in the same dispatch batch as the commit,
-                // before the compositor can process its epoll completion.
-                role.ok_or("missing toplevel")?.destroy();
-                queue.roundtrip(s)?;
-                return Ok(());
-            }
-            while !s.done {
-                queue.blocking_dispatch(s)?;
-            }
-            eprintln!("gpu frame {:.3}", start.elapsed().as_secs_f64() * 1000.);
-            std::io::stdin().read_exact(&mut [0])?;
-            buffer.destroy();
-        }
-        return Ok(());
+        return gpu::exercise(mode, s, &manager, queue, role);
     }
     if mode == "dma-feedback" {
         let default = manager.get_default_feedback(q, ());

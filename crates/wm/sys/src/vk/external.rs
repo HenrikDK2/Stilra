@@ -14,6 +14,12 @@ mod record;
 #[cfg(test)]
 mod tests;
 
+/// Dimensions of a packed RGB image.
+pub struct ImageSize {
+    pub width: u32,
+    pub height: u32,
+}
+
 /// One modifier memory plane. Packed RGB planes must describe the same dma-buf.
 pub struct Plane<'a> {
     pub fd: BorrowedFd<'a>,
@@ -46,13 +52,16 @@ impl Copy {
             len: self.len,
         })
     }
+
     /// Watch for readability with event::Poll.
     pub fn completion(&self) -> BorrowedFd<'_> {
         self.completion.as_fd()
     }
+
     pub fn stride(&self) -> usize {
         self.stride
     }
+
     /// Returns None while pending. The device never writes the destination again.
     pub fn pixels(&self) -> Result<Option<&[u8]>> {
         let w = &self.work;
@@ -80,6 +89,7 @@ struct Work {
     outgoing: Handle,
     pending: bool,
 }
+
 impl Work {
     fn new(dev: &Rc<Device>) -> Result<Self> {
         if !dev.copy_supported {
@@ -100,6 +110,7 @@ impl Work {
             pending: false,
         })
     }
+
     fn begin(&mut self) -> Result<()> {
         let d = &self.dev;
         let alloc = CommandBufferAllocateInfo {
@@ -119,6 +130,7 @@ impl Work {
             )
         }
     }
+
     fn submit(&mut self, wait: Option<OwnedFd>) -> Result<OwnedFd> {
         let d = &self.dev;
         let export = ExportSemaphoreCreateInfo {
@@ -193,6 +205,7 @@ impl Work {
         }
     }
 }
+
 impl Device {
     /// Import modifier planes of one packed RGB allocation and publish an implicit read fence.
     pub fn copy_dmabuf(
@@ -203,19 +216,19 @@ impl Device {
         modifier: u64,
         planes: &[Plane<'_>],
     ) -> Result<Copy> {
-        self.copy_dmabuf_reusing(width, height, format, modifier, planes, None)
+        self.copy_dmabuf_reusing(ImageSize { width, height }, format, modifier, planes, None)
     }
 
     /// Reuse a completed copy's host allocation when the device and byte count match.
     pub fn copy_dmabuf_reusing(
         self: &Rc<Self>,
-        width: u32,
-        height: u32,
+        size: ImageSize,
         format: Format,
         modifier: u64,
         planes: &[Plane<'_>],
         previous: Option<HostBuffer>,
     ) -> Result<Copy> {
+        let ImageSize { width, height } = size;
         let stride = width as usize * 4;
         let len = stride
             .checked_mul(height as usize)
@@ -230,7 +243,7 @@ impl Device {
             std::mem::swap(&mut w.buffer_mem, &mut old.memory);
             w.host = old.mapping.take();
         } else {
-            w.destination(len)?;
+            w.host_buffer(len, 2)?;
         }
         w.begin()?;
         w.record_copy(width, height);
@@ -244,6 +257,7 @@ impl Device {
         })
     }
 }
+
 impl Drop for Work {
     fn drop(&mut self) {
         let d = &self.dev;

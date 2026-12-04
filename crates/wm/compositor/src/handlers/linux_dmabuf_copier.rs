@@ -3,7 +3,7 @@ use std::{io, os::fd::AsFd, rc::Rc};
 use wayland_server::Resource;
 use wm_sys::vk::{
     Device, Format,
-    external::{Copy, HostBuffer, Plane},
+    external::{Copy, HostBuffer, ImageSize, Plane},
 };
 
 pub(super) fn format(bytes: [u8; 4]) -> Format {
@@ -65,6 +65,7 @@ impl Copier {
         self.device = Some(device);
         Ok(())
     }
+
     pub(super) fn start(
         &mut self,
         image: &Image,
@@ -98,8 +99,10 @@ impl Copier {
             };
         }
         let result = device.copy_dmabuf_reusing(
-            image.width as u32,
-            image.height as u32,
+            ImageSize {
+                width: image.width as u32,
+                height: image.height as u32,
+            },
             format(image.format),
             image.modifier,
             &planes[..1 + image.metadata.len()],

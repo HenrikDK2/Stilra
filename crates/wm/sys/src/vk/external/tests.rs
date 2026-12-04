@@ -36,7 +36,7 @@ fn system_source(dev: &Rc<Device>) -> Result<()> {
     let abort = |submit: bool| -> Result<()> {
         let mut work = Work::new(dev)?;
         let (_, fence) = work.import(64, 32, Format::AR24, 0, &[plane(512)])?;
-        work.destination(64 * 32 * 4)?;
+        work.host_buffer(64 * 32 * 4, 2)?;
         work.begin()?;
         work.record_copy(64, 32);
         if submit {
@@ -58,7 +58,13 @@ fn system_source(dev: &Rc<Device>) -> Result<()> {
     verify(&copy, &expected)
 }
 fn gpu_source(dev: &Rc<Device>, modifier: super::super::Modifier) -> Result<()> {
-    let (fd, layouts) = producer::export_color(dev, modifier, 64, 64, [1., 0., 0., 1.])?;
+    let (fd, layouts) = producer::export_image(
+        dev,
+        modifier,
+        64,
+        64,
+        producer::Content::Solid([1., 0., 0., 1.]),
+    )?;
     let planes: Vec<_> = layouts
         .iter()
         .map(|&(offset, stride)| Plane {

@@ -18,6 +18,7 @@ pub struct Modifier {
     /// Color attachment image export via DMA_BUF.
     pub exportable: bool,
 }
+
 impl Format {
     pub(super) fn raw(self) -> u32 {
         match self {
@@ -26,6 +27,7 @@ impl Format {
         }
     }
 }
+
 impl Device {
     pub(super) fn modifier_properties(&self, format: u32) -> Vec<DrmFormatModifierPropertiesEXT> {
         let mut list = DrmFormatModifierPropertiesListEXT::default();
@@ -50,6 +52,7 @@ impl Device {
         items.truncate(list.drm_format_modifier_count as usize);
         items
     }
+
     /// Transfer-source modifiers supported by the external host copier.
     pub fn copy_modifiers(&self, format: Format) -> Result<Vec<Modifier>> {
         if !self.copy_supported {
@@ -62,6 +65,7 @@ impl Device {
         mods.retain(|m| m.importable && (1..=4).contains(&m.planes));
         Ok(mods)
     }
+
     pub fn modifiers(&self, format: Format) -> Result<Vec<Modifier>> {
         let format = format.raw();
         self.modifier_properties(format)
@@ -76,9 +80,11 @@ impl Device {
             })
             .collect()
     }
+
     pub(super) fn features(&self, format: u32, modifier: u64, usage: u32) -> Result<u32> {
         Ok(self.image_support(format, modifier, usage)?.0)
     }
+
     pub(super) fn image_support(
         &self,
         format: u32,

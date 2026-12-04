@@ -55,6 +55,11 @@ flow +names: flow-tools
 dmabuf-gpu mode="": flow-tools
     flock /tmp/wm-bench.lock ./scripts/dmabuf-gpu "${CARGO_TARGET_DIR:-target}/debug" {{mode}}
 
+# Profile partial photo updates in a release compositor at both output sizes.
+dmabuf-gpu-profile:
+    cargo build --quiet --locked --release -p wm -p wm-bench --bins --example flow-client
+    flock /tmp/wm-bench.lock ./scripts/dmabuf-gpu "${CARGO_TARGET_DIR:-target}/release" profile
+
 # Measure compositor latency and resource usage.
 bench mode="":
     flock /tmp/wm-bench.lock ./scripts/bench {{mode}}

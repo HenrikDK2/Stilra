@@ -79,6 +79,7 @@ dispatch!(CopyFns {
 });
 #[cfg(any(test, feature = "flow-client"))]
 dispatch!(ProducerFns {
+ upload: "vkCmdCopyBufferToImage"(Handle,Handle,Handle,u32,u32,*const BufferImageCopy)->(),
  memory_fd: "vkGetMemoryFdKHR"(Handle,*const MemoryGetFdInfoKHR,*mut i32)->i32,
  layout: "vkGetImageSubresourceLayout"(Handle,Handle,*const ImageSubresource,*mut SubresourceLayout)->(),
  clear: "vkCmdClearColorImage"(Handle,Handle,u32,*const [f32;4],u32,*const ImageSubresourceRange)->()

@@ -37,11 +37,11 @@ impl Drop for Mapping {
     }
 }
 impl Work {
-    pub(super) fn destination(&mut self, len: usize) -> Result<()> {
+    pub(super) fn host_buffer(&mut self, len: usize, usage: u32) -> Result<()> {
         const HOST: u32 = 128;
         let d = &self.dev;
         let query = PhysicalDeviceExternalBufferInfo {
-            usage: 2,
+            usage,
             handle_type: HOST,
             ..Default::default()
         };
@@ -66,7 +66,7 @@ impl Work {
         let info = BufferCreateInfo {
             p_next: from_ref(&ext).cast(),
             size: len as u64,
-            usage: 2,
+            usage,
             ..Default::default()
         };
         let mut req = MemoryRequirements::default();

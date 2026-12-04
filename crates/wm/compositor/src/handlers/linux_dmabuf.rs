@@ -33,6 +33,7 @@ struct Feedback {
     table: File,
     device: Vec<u8>,
 }
+
 impl Feedback {
     fn with_formats(formats: Vec<([u8; 4], u64, u32)>) -> io::Result<Self> {
         let mut table = wm_sys::memory::anonymous_file()?;
@@ -50,6 +51,7 @@ impl Feedback {
             device: dev.to_ne_bytes().to_vec(),
         })
     }
+
     fn send(&self, obj: feedback::ZwpLinuxDmabufFeedbackV1) {
         obj.format_table(self.table.as_fd(), (self.formats.len() * 16) as u32);
         obj.main_device(self.device.clone());
@@ -64,6 +66,7 @@ impl Feedback {
         obj.done();
     }
 }
+
 fn device_number() -> io::Result<u64> {
     if std::env::var_os("WM_COPY_FLOW_NODE").as_deref() == Some("0".as_ref()) {
         return Ok(0);
@@ -74,11 +77,13 @@ fn device_number() -> io::Result<u64> {
         Err(e) => Err(e),
     }
 }
+
 pub(super) fn register(d: &DisplayHandle) -> io::Result<()> {
     let data = Feedback::with_formats(FORMATS.to_vec())?;
     d.create_global::<State, manager::ZwpLinuxDmabufV1, _>(4, std::sync::Arc::new(data));
     Ok(())
 }
+
 type Shared = std::sync::Arc<Feedback>;
 impl GlobalDispatch<manager::ZwpLinuxDmabufV1, Shared> for State {
     fn bind(
@@ -138,6 +143,7 @@ impl Dispatch<feedback::ZwpLinuxDmabufFeedbackV1, ()> for State {
         _: &mut DataInit<'_, Self>,
     ) {
     }
+
     fn destroyed(
         state: &mut Self,
         _: wayland_server::backend::ClientId,
@@ -154,6 +160,7 @@ pub(crate) struct Release {
     submitted: Vec<wl_buffer::WlBuffer>,
     orphans: Vec<(wm_sys::vk::external::Copy, wl_buffer::WlBuffer)>,
 }
+
 impl Release {
     fn reap_copies(&mut self) {
         let mut i = 0;
@@ -169,9 +176,11 @@ impl Release {
             }
         }
     }
+
     pub(crate) fn pending(&self) -> bool {
         !self.next.is_empty()
     }
+
     pub(crate) fn retire(&mut self, b: Option<wl_buffer::WlBuffer>) {
         if let Some(b) = b
             && b.is_alive()
@@ -180,10 +189,12 @@ impl Release {
             self.next.push(b)
         }
     }
+
     pub(crate) fn submit(&mut self) {
         std::mem::swap(&mut self.next, &mut self.submitted)
     }
 }
+
 impl State {
     pub(crate) fn finish_dma_release(&mut self) {
         for b in self.dma_release.submitted.drain(..) {
