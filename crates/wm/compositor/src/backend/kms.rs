@@ -233,11 +233,23 @@ impl<'a> Session<'a> {
                 eprintln!("skipping {}: {e}", path.display());
                 continue;
             }
+            let keys = match d.key_state() {
+                Ok(keys) => keys,
+                Err(e) => {
+                    eprintln!("skipping {}: cannot read key state: {e}", path.display());
+                    continue;
+                }
+            };
+            let mut pressed = [false; 280];
+            for i in [29, 97, 56, 100, 42, 54, 125, 126] {
+                pressed[i] = keys[i / 8] & (1 << (i % 8)) != 0;
+                self.held[i] += u32::from(pressed[i]);
+            }
             self.poll.watch(d.as_fd(), 16 + self.inputs.len() as u64)?;
             keyboard |= is_keyboard;
             self.inputs.push(Some(KeyboardPointer {
                 device: d,
-                pressed: [false; 280],
+                pressed,
                 dropped: false,
             }))
         }
@@ -415,7 +427,9 @@ impl<'a> Session<'a> {
                                 continue;
                             }
                         }
-                        s.key(time, code.into(), down)
+                        if down || s.pressed[i] {
+                            s.key(time, code.into(), down)
+                        }
                     }
                     (2, code @ 0..=1) => {
                         let (ox, oy) = s.host.position;
