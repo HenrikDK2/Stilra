@@ -71,6 +71,7 @@ pub fn write_header(area: &mut [u8], header: &HeaderMeta) -> Result<()> {
         meta::HEADER_DTS_OFFSET,
         &header.dts_offset.to_le_bytes(),
     )?;
+
     put_bytes(area, meta::HEADER_SEQ, &header.seq.to_le_bytes())
 }
 
@@ -108,6 +109,7 @@ pub fn write_damage(area: &mut [u8], damage: &[Region]) -> Result<usize> {
     }
 
     end_marker(area, count, capacity)?;
+
     Ok(count)
 }
 
@@ -118,6 +120,7 @@ pub fn write_chunk(target: &mut [u8], value: &Chunk) -> Result<()> {
     put_u32(target, chunk::OFFSET, value.offset)?;
     put_u32(target, chunk::BYTES, value.size)?;
     put_bytes(target, chunk::STRIDE, &value.stride.to_le_bytes())?;
+
     put_bytes(target, chunk::FLAGS, &value.flags.to_le_bytes())
 }
 
@@ -151,6 +154,7 @@ fn put_region(area: &mut [u8], offset: usize, region: Region) -> Result<()> {
     put_bytes(area, offset + meta::REGION_X, &region.x.to_le_bytes())?;
     put_bytes(area, offset + meta::REGION_Y, &region.y.to_le_bytes())?;
     put_u32(area, offset + meta::REGION_WIDTH, region.width)?;
+
     put_u32(area, offset + meta::REGION_HEIGHT, region.height)
 }
 
@@ -167,5 +171,6 @@ fn put_bytes(area: &mut [u8], offset: usize, bytes: &[u8]) -> Result<()> {
     let end = offset.checked_add(bytes.len()).ok_or(Error::Truncated)?;
     let target = area.get_mut(offset..end).ok_or(Error::Truncated)?;
     target.copy_from_slice(bytes);
+
     Ok(())
 }

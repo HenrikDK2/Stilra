@@ -108,6 +108,7 @@ fn cursor_with_image_returns_pixel_area() {
         position: Point { x: 100, y: -5 },
         hotspot: Point { x: 3, y: 4 },
     };
+
     let bitmap = CursorBitmap::Image {
         format: 8,
         width: 2,
@@ -165,6 +166,7 @@ fn cursor_image_too_large_fails_without_writing() {
         height: u32::MAX,
         stride: u32::MAX,
     };
+
     assert!(write_cursor(&mut area, &CursorMeta::default(), huge).is_err());
 }
 

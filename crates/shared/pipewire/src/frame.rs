@@ -79,6 +79,7 @@ pub fn decode(input: &[u8], max_payload: usize) -> Result<Option<Frame<'_>>> {
     let Some(header_bytes) = input.first_chunk::<HEADER_SIZE>() else {
         return Ok(None);
     };
+
     let header = parse_header(header_bytes);
     let size = header.size as usize;
 
@@ -137,6 +138,7 @@ pub fn end_message(out: &mut Vec<u8>, start: MessageStart, n_fds: u32) -> Result
 
     header[4..8].copy_from_slice(&size_word.to_le_bytes());
     header[12..16].copy_from_slice(&n_fds.to_le_bytes());
+
     Ok(())
 }
 
@@ -156,6 +158,7 @@ fn parse_header(bytes: &[u8; HEADER_SIZE]) -> MessageHeader {
             bytes[start + 3],
         ])
     };
+
     let opcode_word = word(1);
 
     MessageHeader {
@@ -197,6 +200,7 @@ impl FdCursor {
             .ok_or(Error::TooLarge)?;
 
         self.received = received;
+
         Ok(())
     }
 
@@ -211,6 +215,7 @@ impl FdCursor {
         let range = self.claimed..end;
 
         self.claimed = end;
+
         Ok(range)
     }
 
@@ -226,6 +231,7 @@ impl FdCursor {
 
         self.received -= claimed;
         self.claimed = 0;
+
         claimed
     }
 }

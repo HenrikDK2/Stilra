@@ -111,6 +111,7 @@ fn read_array<const SIZE: usize>(bytes: &[u8], offset: usize) -> Result<[u8; SIZ
         .get(range)
         .ok_or(Error::OutOfBounds { offset, size: SIZE })?;
     word.copy_from_slice(source);
+
     Ok(word)
 }
 
@@ -120,6 +121,7 @@ fn write_array<const SIZE: usize>(bytes: &mut [u8], offset: usize, word: [u8; SI
         .get_mut(range)
         .ok_or(Error::OutOfBounds { offset, size: SIZE })?;
     target.copy_from_slice(&word);
+
     Ok(())
 }
 
@@ -153,18 +155,21 @@ impl SharedWords for [u8] {
         }
 
         self.store_u32(offset, new)?;
+
         Ok(true)
     }
 
     fn swap_u32(&mut self, offset: usize, value: u32) -> Result<u32> {
         let old = self.load_u32(offset)?;
         self.store_u32(offset, value)?;
+
         Ok(old)
     }
 
     fn fetch_sub_u32(&mut self, offset: usize, value: u32) -> Result<u32> {
         let old = self.load_u32(offset)?;
         self.store_u32(offset, old.wrapping_sub(value))?;
+
         Ok(old)
     }
 }

@@ -146,10 +146,12 @@ fn video_enum_format(builder: &mut Builder) {
         width: 1,
         height: 1,
     };
+
     let max = Rectangle {
         width: 5120,
         height: 1440,
     };
+
     builder.choice_range(max, one, max);
     builder.prop(format::VIDEO_FRAMERATE, 0);
     builder.fraction(Fraction { num: 0, denom: 1 });

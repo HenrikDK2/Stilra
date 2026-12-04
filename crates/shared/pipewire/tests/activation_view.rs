@@ -9,6 +9,7 @@ use shared_pipewire::shm::{SharedWords, io_buffers};
 fn driver_region() -> Vec<u8> {
     let mut region = vec![0; activation::SIZE];
     region.store_u32(activation::SERVER_VERSION, 1).unwrap();
+
     region
 }
 

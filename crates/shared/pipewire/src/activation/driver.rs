@@ -176,6 +176,7 @@ impl Driver {
         self.update_position(own)?;
 
         let cycle = own.load_u32(CLOCK + clock::CYCLE)?;
+
         own.store_u32(CLOCK + clock::CYCLE, cycle.wrapping_add(1))
     }
 
@@ -278,6 +279,7 @@ impl Driver {
         } else {
             let sync_bits = activation::BIT_PENDING_SYNC | activation::BIT_PENDING_NEW_POS;
             let cleared = bits & !sync_bits;
+
             let start = if self.sync == SyncType::Start {
                 sync_bits
             } else {
@@ -406,5 +408,6 @@ fn update_cpu_load<M: SharedWords + ?Sized>(own: &mut Activation<'_, M>) -> Resu
 
     own.store_f32(activation::CPU_LOAD, (short + load) / 2.0)?;
     own.store_f32(activation::CPU_LOAD + 4, (medium * 7.0 + load) / 8.0)?;
+
     own.store_f32(activation::CPU_LOAD + 8, (long * 31.0 + load) / 32.0)
 }

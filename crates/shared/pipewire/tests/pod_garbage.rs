@@ -21,6 +21,7 @@ fn sample() -> Vec<u8> {
         width: 64,
         height: 32,
     };
+
     builder.choice_range(size, size, size);
     builder.pop(object);
     builder.fraction(Fraction { num: 1, denom: 2 });

@@ -18,6 +18,7 @@ fn activation_region(status: u32) -> Vec<u8> {
     let mut region = vec![0; activation::SIZE];
     region.store_u32(activation::SERVER_VERSION, 1).unwrap();
     region.store_u32(activation::STATUS, status).unwrap();
+
     region
 }
 
@@ -26,6 +27,7 @@ fn driver_region() -> Vec<u8> {
     region.store_u32(CLOCK + clock::ID, DRIVER_ID).unwrap();
     region.store_u64(CLOCK + clock::POSITION, 100).unwrap();
     region.store_u64(CLOCK + clock::DURATION, 1).unwrap();
+
     region
 }
 
@@ -36,6 +38,7 @@ fn target_region(status: u32, active_driver_id: u32) -> Vec<u8> {
         .store_u32(activation::ACTIVE_DRIVER_ID, active_driver_id)
         .unwrap();
     region.store_u64(activation::SIGNAL_TIME, 7).unwrap();
+
     region
 }
 

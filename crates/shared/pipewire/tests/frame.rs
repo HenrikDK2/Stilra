@@ -21,9 +21,11 @@ fn header_is_byte_exact() {
     message(&mut out, 2, 5, 9, &[1, 2, 3, 4, 5, 6, 7, 8], 1);
 
     let mut expected = vec![0xee];
+
     for word in [2u32, (5 << 24) | 8, 9, 1] {
         expected.extend(word.to_le_bytes());
     }
+
     expected.extend([1, 2, 3, 4, 5, 6, 7, 8]);
     assert_eq!(out, expected);
 }
@@ -103,6 +105,7 @@ fn incomplete_input_needs_more() {
 #[test]
 fn oversized_payload_is_rejected_from_the_header_alone() {
     let mut header = Vec::new();
+
     for word in [1u32, (1 << 24) | 0x1_0001, 0, 0] {
         header.extend(word.to_le_bytes());
     }
@@ -114,6 +117,7 @@ fn oversized_payload_is_rejected_from_the_header_alone() {
 #[test]
 fn too_many_fds_in_header_is_rejected() {
     let mut header = Vec::new();
+
     for word in [1u32, 1 << 24, 0, MAX_FDS as u32 + 1] {
         header.extend(word.to_le_bytes());
     }
