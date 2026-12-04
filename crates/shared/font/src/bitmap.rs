@@ -121,6 +121,7 @@ struct Entry {
     key: (u16, u32, u16, u8, bool),
     bitmap: Bitmap,
 }
+
 /// Entries are held most recently used first. Each retains its font identity.
 pub struct GlyphCache {
     capacity: usize,

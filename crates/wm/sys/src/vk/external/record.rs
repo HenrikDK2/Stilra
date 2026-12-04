@@ -8,6 +8,7 @@ pub(super) fn color() -> ImageSubresourceRange {
         ..Default::default()
     }
 }
+
 impl Work {
     pub(super) fn record_copy(&self, width: u32, height: u32) {
         let acquire = ImageMemoryBarrier {

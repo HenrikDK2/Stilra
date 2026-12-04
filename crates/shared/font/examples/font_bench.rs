@@ -11,6 +11,7 @@ fn measure(label: &str, count: usize, mut work: impl FnMut(usize)) {
         start.elapsed().as_secs_f64() * 1e6 / count as f64
     );
 }
+
 fn main() {
     let data = &include_bytes!("../tests/fixtures/NotoSans.ttf")[..];
     let font = Font::parse(data).unwrap();

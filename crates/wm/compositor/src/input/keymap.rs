@@ -42,6 +42,7 @@ impl State {
             k.modifiers(self.serial, d, l, b, g)
         }
     }
+
     pub fn set_keymap(&mut self, file: File, size: u32) {
         self.keymap = file;
         self.keymap_size = size;

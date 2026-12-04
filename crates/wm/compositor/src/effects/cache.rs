@@ -7,6 +7,7 @@ use crate::{
     state::Surface,
     trace::{Event, Trace},
 };
+
 use std::collections::{HashMap, HashSet};
 use wm_core::layout::Rect;
 
@@ -38,6 +39,7 @@ pub struct Cache {
     pub build_ns: u64,
     tiles: HashMap<Key, std::rc::Rc<Entry>>,
 }
+
 pub(super) fn overlaps(a: Rect, b: Rect) -> bool {
     let r = a.clip(b);
     r.w > 0 && r.h > 0
@@ -79,6 +81,7 @@ impl Cache {
             });
         });
     }
+
     pub fn damage(&mut self, source: u32, area: Rect, dirty: &mut Damage) {
         self.tiles.retain(|key, entry| {
             if overlaps(entry.input, area) && entry.sources.contains(&source) {
@@ -161,6 +164,7 @@ impl Cache {
         }
         true
     }
+
     fn warm(&mut self, scene: super::Scene, s: &Surface) -> u64 {
         // Output coordinates keep this snapshot stationary while its owner moves.
         let cols = (scene.bounds.w + TILE - 1) / TILE;
@@ -176,6 +180,7 @@ impl Cache {
         }
         built
     }
+
     #[expect(clippy::too_many_lines, reason = "quality backlog: tile painting")]
     fn tile(
         &mut self,

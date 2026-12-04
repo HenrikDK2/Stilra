@@ -18,6 +18,7 @@ pub struct Options {
     pub snapshot: Option<PathBuf>,
     pub overrides: wm_display::Overrides,
 }
+
 impl Options {
     pub fn start_color(
         &self,
@@ -55,6 +56,7 @@ impl Options {
         Ok(())
     }
 }
+
 pub struct Plan {
     pub card: Card,
     pub crtc: u32,
@@ -69,12 +71,14 @@ pub struct Plan {
     pub policy: String,
     pub props: Vec<(u32, String, u32, u64)>,
 }
+
 fn hz(m: &Mode) -> f64 {
     f64::from(m.clock) * 1000.0 / f64::from(m.htotal) / f64::from(m.vtotal)
         * if m.flags & 16 != 0 { 2.0 } else { 1.0 }
         / if m.flags & 32 != 0 { 2.0 } else { 1.0 }
         / f64::from(m.vscan.max(1))
 }
+
 fn select(
     modes: &[Mode],
     caps: Option<&wm_display::Capabilities>,
@@ -108,6 +112,7 @@ fn select(
         .copied()
         .ok_or_else(|| "no modes".into())
 }
+
 impl Plan {
     pub fn dry_run(opts: &Options) -> Result<()> {
         if let Some(dir) = &opts.snapshot {
@@ -115,6 +120,7 @@ impl Plan {
         }
         Self::discover(opts).map(drop)
     }
+
     pub fn restore_color(&self) -> std::io::Result<()> {
         if self.color.hdr.is_none() && self.color.settings.iter().all(|p| p.previous == p.value) {
             return Ok(());
@@ -142,6 +148,7 @@ impl Plan {
         }
         result
     }
+
     pub fn refresh_mhz(&self) -> i32 {
         (hz(&self.mode) * 1000.).round() as i32
     }

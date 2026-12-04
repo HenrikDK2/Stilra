@@ -5,6 +5,7 @@ use wayland_server::{
     Resource,
     protocol::wl_keyboard::{KeyState, WlKeyboard},
 };
+
 use wm_core::{
     config::Combo,
     keymap::{ALT, SHIFT, SUPER},
@@ -25,6 +26,7 @@ pub struct Keyboard {
     // Surface receiving each routed press. Allocated only for configured seats.
     recipients: Option<Box<[u32; 768]>>,
 }
+
 impl Keyboard {
     pub fn new(object: WlKeyboard, routing: bool) -> Self {
         Self {
@@ -33,9 +35,11 @@ impl Keyboard {
             recipients: routing.then(|| Box::new([0; 768])),
         }
     }
+
     pub fn enable_routing(&mut self) {
         self.recipients.get_or_insert_with(|| Box::new([0; 768]));
     }
+
     #[expect(
         clippy::too_many_arguments,
         reason = "quality backlog: group related parameters"
@@ -58,6 +62,7 @@ impl Keyboard {
         self.object.key(serial, time, key, state);
     }
 }
+
 pub fn release_window(
     keyboards: &mut [Keyboard],
     id: u32,
@@ -87,6 +92,7 @@ pub fn release_window(
         }
     }
 }
+
 impl State {
     #[expect(
         clippy::many_single_char_names,
@@ -124,6 +130,7 @@ impl State {
         self.trace
             .push(Event::Number("focus", id.unwrap_or(0).into()));
     }
+
     pub fn reset_input(&mut self) {
         if self.routes.contains(&KeyRoute::Pass) {
             for i in 0..self.pressed.len() {
@@ -136,6 +143,7 @@ impl State {
         self.routes.fill(KeyRoute::Focus);
         self.modifiers([0; 4])
     }
+
     fn release_pass(&mut self, time: u32, key: u32) {
         self.route_xrule(
             time,
@@ -164,6 +172,7 @@ impl State {
             }
         }
     }
+
     fn pass_press(&mut self, time: u32, combo: Combo, bound: bool) -> bool {
         let Some(exclusive) = self.keys.pass_mode(combo) else {
             return false;
@@ -208,6 +217,7 @@ impl State {
         }
         true
     }
+
     pub fn key(&mut self, time: u32, key: u32, down: bool) {
         self.trace.push(Event::Key(key, down));
         let i = key as usize;

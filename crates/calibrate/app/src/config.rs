@@ -10,6 +10,7 @@ pub struct Options {
     path: Option<PathBuf>,
     dry: bool,
 }
+
 impl Options {
     pub fn parse() -> Result<Self> {
         let mut args = env::args_os().skip(1);
@@ -26,6 +27,7 @@ impl Options {
         }
         Ok(Self { path, dry })
     }
+
     pub fn finish(self, values: [i32; 3]) -> Result<()> {
         let fields = [
             ("reference-white", values[0].to_string()),

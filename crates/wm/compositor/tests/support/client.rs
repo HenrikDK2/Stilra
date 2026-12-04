@@ -3,6 +3,7 @@ use std::{
     io::{Read, Write},
     os::fd::AsFd,
 };
+
 use wayland_client::protocol::wl_pointer;
 use wayland_client::{
     Connection, Dispatch, QueueHandle, delegate_noop,
@@ -13,15 +14,19 @@ use wayland_client::{
         wl_shm_pool, wl_subcompositor, wl_subsurface, wl_surface,
     },
 };
+
 use wayland_protocols::xdg::shell::client::{
     xdg_popup, xdg_positioner, xdg_surface, xdg_toplevel, xdg_wm_base,
 };
+
 use wayland_protocols_wlr::layer_shell::v1::client::{
     zwlr_layer_shell_v1 as shell, zwlr_layer_surface_v1 as layer,
 };
+
 use wayland_protocols_wlr::virtual_pointer::v1::client::{
     zwlr_virtual_pointer_manager_v1, zwlr_virtual_pointer_v1,
 };
+
 struct Client {
     dialog: Option<(
         wl_surface::WlSurface,
@@ -45,6 +50,7 @@ struct Client {
     done: bool,
     presentation_tag: u8,
 }
+
 mod client_events;
 mod color_client;
 mod dmabuf_client;

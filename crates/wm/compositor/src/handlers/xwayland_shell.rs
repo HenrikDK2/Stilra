@@ -2,10 +2,12 @@ use super::*;
 use wayland_protocols::xwayland::shell::v1::server::{
     xwayland_shell_v1 as shell, xwayland_surface_v1 as surface,
 };
+
 impl GlobalDispatch<shell::XwaylandShellV1, ()> for State {
     fn can_view(client: Client, _: &()) -> bool {
         client.get_data::<crate::xwayland::Peer>().is_some()
     }
+
     fn bind(
         _: &mut State,
         _: &DisplayHandle,

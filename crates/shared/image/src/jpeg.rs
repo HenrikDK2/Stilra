@@ -16,13 +16,16 @@ fn take<'a>(s: &mut &'a [u8], n: usize) -> R<&'a [u8]> {
     *s = b;
     Ok(a)
 }
+
 fn byte(s: &mut &[u8]) -> R<u8> {
     Ok(take(s, 1)?[0])
 }
+
 fn word(s: &mut &[u8]) -> R<usize> {
     let b = take(s, 2)?;
     Ok(usize::from(u16::from_be_bytes([b[0], b[1]])))
 }
+
 fn marker(s: &mut &[u8]) -> R<u8> {
     if byte(s)? != 255 {
         return Err("missing JPEG marker");
@@ -40,11 +43,13 @@ struct Huff {
     counts: [u8; 16],
     values: Vec<u8>,
 }
+
 struct Bits<'a> {
     s: &'a [u8],
     v: u8,
     n: u8,
 }
+
 impl Bits<'_> {
     fn bits(&mut self, n: u8) -> R<i32> {
         let mut v = 0;
@@ -61,6 +66,7 @@ impl Bits<'_> {
         }
         Ok(v)
     }
+
     fn signed(&mut self, n: u8) -> R<i32> {
         if n > 15 {
             return Err("excess JPEG magnitude");
@@ -72,6 +78,7 @@ impl Bits<'_> {
             v
         })
     }
+
     fn symbol(&mut self, t: &Huff) -> R<u8> {
         let (mut idx, mut pos) = (0, 0usize);
         for &n in &t.counts {
@@ -89,6 +96,7 @@ impl Bits<'_> {
         Err("invalid JPEG Huffman code")
     }
 }
+
 struct Component {
     id: u8,
     h: usize,
@@ -101,6 +109,7 @@ struct Component {
     blocks: Vec<[i32; 64]>,
     last: [i8; 64],
 }
+
 struct Decoder {
     comps: Vec<Component>,
     w: usize,
@@ -117,6 +126,7 @@ struct Decoder {
     orientation: u8,
     rgb: bool,
 }
+
 impl Decoder {
     #[expect(
         clippy::many_single_char_names,
@@ -181,6 +191,7 @@ impl Decoder {
         Ok(())
     }
 }
+
 #[expect(
     clippy::many_single_char_names,
     reason = "quality backlog: JPEG symbols"

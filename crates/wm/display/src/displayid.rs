@@ -6,12 +6,14 @@ pub struct Luminance {
     pub peak_nits: Option<f64>,
     pub min_nits: Option<f64>,
 }
+
 #[derive(Debug)]
 pub struct DynamicRange {
     pub min_hz: u8,
     pub max_hz: u16,
     pub seamless: bool,
 }
+
 fn half(b: u16) -> Option<f64> {
     let mantissa = f64::from(b & 1023);
     let exp = i32::from(b >> 10);
@@ -21,6 +23,7 @@ fn half(b: u16) -> Option<f64> {
         _ => None,
     }
 }
+
 #[expect(
     clippy::many_single_char_names,
     reason = "quality backlog: rename local bindings"
@@ -35,6 +38,7 @@ fn xy(b: &[u8], i: usize, uv: bool) -> Xy {
         [x, y]
     }
 }
+
 fn params(c: &mut Capabilities, b: &[u8], rev: u8, v2: bool) -> Result<(), Error> {
     if b.len() != if v2 { 29 } else { 12 } {
         return Err("invalid DisplayID parameters length");
@@ -62,6 +66,7 @@ fn params(c: &mut Capabilities, b: &[u8], rev: u8, v2: bool) -> Result<(), Error
     }
     Ok(())
 }
+
 fn block(c: &mut Capabilities, tag: u8, rev: u8, b: &[u8]) -> Result<(), Error> {
     match tag {
         1 | 0x21 => params(c, b, rev, tag == 0x21)?,
@@ -146,6 +151,7 @@ fn block(c: &mut Capabilities, tag: u8, rev: u8, b: &[u8]) -> Result<(), Error> 
     }
     Ok(())
 }
+
 pub(super) fn parse(c: &mut Capabilities, b: &[u8; 128]) -> Result<(), Error> {
     let end = 5 + usize::from(b[2]);
     if end >= 127 {

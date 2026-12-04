@@ -2,6 +2,7 @@ use super::*;
 pub fn register(d: &DisplayHandle, refresh_mhz: i32) {
     d.create_global::<State, wl_output::WlOutput, _>(4, refresh_mhz);
 }
+
 impl GlobalDispatch<wl_output::WlOutput, i32> for State {
     fn bind(
         s: &mut State,

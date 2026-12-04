@@ -11,6 +11,7 @@ unsafe extern "C" {
     ) -> *mut c_void;
     fn munmap(addr: *mut c_void, len: usize) -> i32;
 }
+
 /// drm/drm_mode.h, struct drm_mode_create_dumb.
 #[repr(C)]
 #[derive(Default, Debug, Clone, Copy)]
@@ -54,6 +55,7 @@ pub struct Framebuffer {
     pub offsets: [u32; 4],
     pub modifier: [u64; 4],
 }
+
 impl Card {
     pub fn create_dumb(&self, width: u32, height: u32, bpp: u32) -> io::Result<Dumb<'_>> {
         let mut info = DumbInfo {
@@ -65,35 +67,44 @@ impl Card {
         self.rw(0xb2, &mut info)?;
         Ok(Dumb { card: self, info })
     }
+
     pub fn add_fb2(&self, mut fb: Framebuffer) -> io::Result<u32> {
         self.rw(0xb8, &mut fb)?;
         Ok(fb.fb_id)
     }
+
     pub fn remove_fb(&self, mut id: u32) -> io::Result<()> {
         self.rw(0xaf, &mut id)
     }
 }
+
 pub struct Dumb<'a> {
     card: &'a Card,
     info: DumbInfo,
 }
+
 impl Dumb<'_> {
     pub fn handle(&self) -> u32 {
         self.info.handle
     }
+
     pub fn pitch(&self) -> u32 {
         self.info.pitch
     }
+
     pub fn size(&self) -> u64 {
         self.info.size
     }
+
     pub fn map(&mut self) -> io::Result<DumbMapping<'_>> {
         self.map_vma()
     }
+
     /// Consume the handle. Linux retains the GEM object through the VMA and framebuffer.
     pub fn into_mapping(mut self) -> io::Result<DumbMapping<'static>> {
         self.map_vma()
     }
+
     fn map_vma<'a>(&mut self) -> io::Result<DumbMapping<'a>> {
         let mut q = MapDumb {
             handle: self.info.handle,
@@ -127,6 +138,7 @@ impl Dumb<'_> {
             })
         }
     }
+
     pub fn destroy(mut self) -> io::Result<()> {
         self.card.rw(
             0xb4,
@@ -138,6 +150,7 @@ impl Dumb<'_> {
         Ok(())
     }
 }
+
 impl Drop for Dumb<'_> {
     fn drop(&mut self) {
         if self.info.handle != 0 {
@@ -150,12 +163,14 @@ impl Drop for Dumb<'_> {
         }
     }
 }
+
 pub struct DumbMapping<'a> {
     _exclusive: std::marker::PhantomData<&'a mut ()>,
     ptr: *mut c_void,
     len: usize,
     words: usize,
 }
+
 impl DumbMapping<'_> {
     /// Visible scanlines including pitch padding. Prefer sequential writes.
     pub fn words_mut(&mut self) -> &mut [u32] {
@@ -181,6 +196,7 @@ impl DumbMapping<'_> {
         Ok(())
     }
 }
+
 impl Drop for DumbMapping<'_> {
     fn drop(&mut self) {
         // SAFETY: owns exactly this mmap range.

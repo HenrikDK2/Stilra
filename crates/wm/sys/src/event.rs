@@ -14,6 +14,7 @@ struct Event {
     flags: u32,
     token: u64,
 }
+
 #[repr(C)]
 #[derive(Default)]
 struct SignalSet([u64; 16]);
@@ -31,6 +32,7 @@ unsafe extern "C" {
     fn pthread_sigmask(how: i32, set: *const SignalSet, old: *mut SignalSet) -> i32;
     fn signalfd(fd: i32, set: *const SignalSet, flags: i32) -> i32;
 }
+
 fn result(n: i32) -> io::Result<i32> {
     if n < 0 {
         Err(io::Error::last_os_error())
@@ -38,6 +40,7 @@ fn result(n: i32) -> io::Result<i32> {
         Ok(n)
     }
 }
+
 #[path = "event_interest.rs"]
 mod interest;
 pub struct Poll(OwnedFd);
@@ -48,15 +51,18 @@ impl Poll {
             OwnedFd::from_raw_fd(result(epoll_create1(0x80000))?)
         }))
     }
+
     pub fn watch(&self, fd: BorrowedFd, token: u64) -> io::Result<()> {
         let mut ev = Event { flags: 1, token };
         // SAFETY: both descriptors remain live and ev is initialized C storage.
         unsafe { result(epoll_ctl(self.0.as_raw_fd(), 1, fd.as_raw_fd(), &mut ev))? };
         Ok(())
     }
+
     pub fn wait(&self) -> io::Result<u64> {
         Ok(self.next(-1)?.expect("infinite epoll wait cannot time out"))
     }
+
     fn next(&self, timeout: i32) -> io::Result<Option<u64>> {
         let mut ev = Event::default();
         loop {
@@ -75,6 +81,7 @@ impl Poll {
         }
     }
 }
+
 #[path = "watchdog.rs"]
 mod watchdog;
 pub use watchdog::StallWatchdog;
@@ -86,6 +93,7 @@ struct SignalAction {
     flags: u32,
     restorer: usize,
 }
+
 extern "C" fn fault(signal: i32) {
     crate::device::vt::emergency_restore();
     // SAFETY: SA_RESETHAND restored the default action; raise queues it for handler return.
@@ -93,6 +101,7 @@ extern "C" fn fault(signal: i32) {
         raise(signal);
     }
 }
+
 pub(crate) fn install_fault_handlers() -> io::Result<()> {
     let action = SignalAction {
         handler: fault,
@@ -106,20 +115,24 @@ pub(crate) fn install_fault_handlers() -> io::Result<()> {
     }
     Ok(())
 }
+
 static TERMINATING: AtomicBool = AtomicBool::new(false);
 pub(crate) fn terminating() -> bool {
     TERMINATING.load(Ordering::Acquire)
 }
+
 pub struct Signals {
     pub termination: File,
     file: File,
     old: SignalSet,
     _thread_bound: std::marker::PhantomData<std::rc::Rc<()>>,
 }
+
 impl Signals {
     pub fn new() -> io::Result<Self> {
         Self::with_shutdown_deadline(std::time::Duration::from_secs(2))
     }
+
     pub fn with_shutdown_deadline(deadline: std::time::Duration) -> io::Result<Self> {
         let mut set = SignalSet::default();
         let mut old = SignalSet::default();
@@ -176,6 +189,7 @@ impl Signals {
             })?;
         Ok(signals)
     }
+
     pub fn read(&mut self) -> io::Result<(u32, i32)> {
         let mut record = [0; 128];
         self.file.read_exact(&mut record)?;
@@ -184,6 +198,7 @@ impl Signals {
             i32::from_ne_bytes(record[8..12].try_into().unwrap()),
         ))
     }
+
     pub fn restore_in_child(&self, cmd: &mut Command) {
         let mask = self.old.0;
         // SAFETY: the closure owns the mask and only calls async-signal-safe sigprocmask via pthread_sigmask.
@@ -199,11 +214,13 @@ impl Signals {
         }
     }
 }
+
 impl AsFd for Signals {
     fn as_fd(&self) -> BorrowedFd<'_> {
         self.file.as_fd()
     }
 }
+
 impl Drop for Signals {
     fn drop(&mut self) {
         // SAFETY: this type is thread-bound and saved the mask on this thread.
@@ -219,6 +236,7 @@ unsafe extern "C" {
     fn timerfd_create(clock: i32, flags: i32) -> i32;
     fn timerfd_settime(fd: i32, flags: i32, new: *const [i64; 4], old: *mut [i64; 4]) -> i32;
 }
+
 impl Timer {
     pub fn new() -> io::Result<Self> {
         // SAFETY: successful timerfd_create returns a fresh descriptor.
@@ -226,13 +244,16 @@ impl Timer {
             File::from_raw_fd(result(timerfd_create(1, 0x80800))?)
         }))
     }
+
     pub fn set(&self, ns: u64) -> io::Result<()> {
         self.set_time(ns, 0)
     }
+
     pub fn set_at(&self, ns: u64) -> io::Result<()> {
         // TFD_TIMER_ABSTIME interprets ns as a CLOCK_MONOTONIC deadline.
         self.set_time(ns, 1)
     }
+
     fn set_time(&self, ns: u64, flags: i32) -> io::Result<()> {
         let spec = [
             0,
@@ -251,10 +272,12 @@ impl Timer {
         };
         Ok(())
     }
+
     pub fn consume(&mut self) -> io::Result<()> {
         self.0.read_exact(&mut [0; 8])
     }
 }
+
 impl AsFd for Timer {
     fn as_fd(&self) -> BorrowedFd<'_> {
         self.0.as_fd()

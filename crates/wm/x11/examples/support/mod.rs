@@ -5,6 +5,7 @@ pub struct Driver {
     pub c: Connection,
     events: VecDeque<Event>,
 }
+
 impl Driver {
     pub fn new(stream: UnixStream, cookie: Option<&[u8]>) -> io::Result<Self> {
         let mode = stream.try_clone()?;
@@ -22,6 +23,7 @@ impl Driver {
             events: VecDeque::new(),
         })
     }
+
     pub fn reply<T>(
         &mut self,
         seq: u16,
@@ -39,6 +41,7 @@ impl Driver {
             }
         }
     }
+
     pub fn event(&mut self) -> io::Result<Event> {
         self.c.flush()?;
         if let Some(e) = self.events.pop_front() {
@@ -54,6 +57,7 @@ impl Driver {
             }
         }
     }
+
     pub fn atoms(&mut self) -> io::Result<Atoms> {
         let mut ids = Vec::new();
         for name in Atoms::NAMES {

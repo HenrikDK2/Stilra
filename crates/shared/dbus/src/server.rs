@@ -15,6 +15,7 @@ impl MethodError {
         }
     }
 }
+
 type Handler = Box<dyn FnMut(&Message) -> Result<Vec<Value>, MethodError>>;
 pub(crate) struct Method {
     pub input: String,
@@ -66,6 +67,7 @@ impl ObjectServer {
             .or_default()
             .insert(name.into(), interface);
     }
+
     /// Returns the reply followed by any change signals, ready for Connection::send.
     pub fn dispatch(&mut self, call: &Message) -> Vec<Message> {
         if call.kind != Kind::Call {

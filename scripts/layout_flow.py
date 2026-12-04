@@ -24,9 +24,9 @@ def layout():
             line(c.stderr, rb"^configure 156x236 fullscreen=false$")
             assert s.pixels() == tiled
         s.send("Super+f", "Super+Right", "Super+Shift+Right")
-        s.pixels((0,0,95),(319,239,95))
+        s.pixels((0, 0, 95), (319, 239, 95))
         s.send("Super+f")
-        s.pixels((0,0,FOCUS),(4,4,95))
+        s.pixels((0, 0, FOCUS), (4, 4, 95))
         for key, x, y in [
             ("Left", 0, 0),
             ("Right", 160, 0),
@@ -128,9 +128,7 @@ layout repeats {
 """)
         with session("--config", str(config)) as s:
             s.client(31)
-            s.pixels(
-                (0, 0, BG), (80, 0, FOCUS), (82, 2, 31), (239, 239, FOCUS), (240, 0, BG)
-            )
+            s.pixels((0, 0, BG), (80, 0, FOCUS), (82, 2, 31), (239, 239, FOCUS), (240, 0, BG))
             s.send("Super+Tab")
             s.pixels((0, 0, FOCUS), (319, 239, FOCUS))
             s.send("Super+2")
@@ -151,15 +149,11 @@ layout repeats {
             s.send("Super+Shift+Up")
             s.pixels((244, 4, 31), (240, 0, FOCUS))
             s.send("Super+Shift+Tab")
-            s.pixels(
-                (84, 4, 127), (84, 124, 95), (4, 4, 31), (4, 124, 63), (244, 4, BG)
-            )
+            s.pixels((84, 4, 127), (84, 124, 95), (4, 4, 31), (4, 124, 63), (244, 4, BG))
             s.send("Super+f", "Super+Tab")
             s.pixels((0, 0, 31), (319, 239, 31))
             events = s.finish()
-            assert {"layout_next", "layout_previous"} <= {
-                v for k, v in events if k == "action"
-            }
+            assert {"layout_next", "layout_previous"} <= {v for k, v in events if k == "action"}
     with session(config="") as s:
         path = Path(s.env["XDG_CONFIG_HOME"]) / "wm/config"
         s.client(31)
@@ -178,16 +172,16 @@ layout master-stack {
 """
         path.write_text(replacement)
         line(s.wm.stderr, b"^config ok$")
-        s.pixels((0,0,FOCUS), (160,0,BG))
+        s.pixels((0, 0, FOCUS), (160, 0, BG))
         s.send("Super+1")
-        s.pixels((0,0,BG), (160,0,FOCUS))
+        s.pixels((0, 0, BG), (160, 0, FOCUS))
         for _ in range(2):
             path.write_text(replacement)
             line(s.wm.stderr, b"^config ok$")
         events = s.finish()
-        saves = [i for i,event in enumerate(events) if event == ["config","ok"]]
+        saves = [i for i, event in enumerate(events) if event == ["config", "ok"]]
         assert len(saves) == 3
-        assert all(event[0] != "frame" for event in events[saves[-2]:saves[-1]])
+        assert all(event[0] != "frame" for event in events[saves[-2] : saves[-1]])
     print(
         "weighted columns, empty columns, repeated and omitted columns, overflow and workspace layouts passed"
     )

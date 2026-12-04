@@ -1,4 +1,5 @@
 """Private headless session and event-driven flow helpers."""
+
 import os
 import re
 import signal
@@ -106,17 +107,14 @@ class Session:
         line(p.stderr, b"entered")
         return p
 
-    def finish(self,mod="Super"):
+    def finish(self, mod="Super"):
         # The stream sends without a roundtrip after the exit key.
         p = self.process([BIN / "wm-bench", "stream"], stdin=sp.PIPE, stdout=sp.PIPE)
         line(p.stdout, b"ready")
         p.stdin.write(f"{mod}+Shift+E\n".encode())
         p.stdin.flush()
         assert self.wm.wait() == 0
-        assert (
-            not (self.path / "wm-test").exists()
-            and not (self.path / "wm-test.lock").exists()
-        )
+        assert not (self.path / "wm-test").exists() and not (self.path / "wm-test.lock").exists()
         return [s.split()[1:] for s in (self.path / "trace").read_text().splitlines()]
 
 

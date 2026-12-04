@@ -6,6 +6,7 @@ fn line(path: &mut Path, points: &[(f32, f32)]) {
         path.line_to(x, y);
     }
 }
+
 #[expect(
     clippy::many_single_char_names,
     reason = "quality backlog: rename local bindings"
@@ -13,6 +14,7 @@ fn line(path: &mut Path, points: &[(f32, f32)]) {
 fn rect(path: &mut Path, x: f32, y: f32, w: f32, h: f32, r: f32) {
     path.rounded_rect(x, y, w, h, [r; 4]);
 }
+
 #[expect(
     clippy::too_many_lines,
     reason = "quality backlog: extract named steps"

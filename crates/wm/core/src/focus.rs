@@ -11,6 +11,7 @@ struct Window {
     saved: Option<Rect>,
     rect: Rect,
 }
+
 #[derive(Default)]
 struct Workspace {
     windows: Vec<Window>,
@@ -18,10 +19,12 @@ struct Workspace {
     layout: usize,
     floating_mode: bool,
 }
+
 impl Workspace {
     fn tiled(&self) -> usize {
         self.windows.partition_point(|w| !w.floating)
     }
+
     fn remove(&mut self, id: u32) -> Option<Window> {
         let i = self.windows.iter().position(|v| v.id == id)?;
         let win = self.windows.remove(i);
@@ -34,12 +37,14 @@ impl Workspace {
         Some(win)
     }
 }
+
 pub struct Desktop {
     spaces: [Workspace; 10],
     active: usize,
     layouts: Vec<Layout>,
     area: Rect,
 }
+
 impl Desktop {
     pub fn new(layouts: Vec<Layout>, w: i32, h: i32) -> Self {
         assert!(!layouts.is_empty());
@@ -99,6 +104,7 @@ impl Desktop {
             self.retile(i)
         }
     }
+
     fn retile(&mut self, workspace: usize) {
         let s = &mut self.spaces[workspace];
         self.layouts[s.layout].arrange(self.area.w, self.area.h, s.tiled(), |i, mut r| {
@@ -107,6 +113,7 @@ impl Desktop {
             s.windows[i].rect = r;
         });
     }
+
     pub fn next_window(&self) -> Rect {
         let s = &self.spaces[self.active];
         let mut rect = Rect::default();
@@ -119,17 +126,20 @@ impl Desktop {
         rect.y += self.area.y;
         rect
     }
+
     pub fn cycle_layout(&mut self, forward: bool) {
         let n = self.layouts.len();
         let s = &mut self.spaces[self.active];
         s.layout = (s.layout + if forward { 1 } else { n - 1 }) % n;
         self.retile(self.active);
     }
+
     pub fn reserve(&mut self, total: usize) {
         for s in &mut self.spaces {
             s.windows.reserve(total.saturating_sub(s.windows.len()))
         }
     }
+
     pub fn insert_with_geometry(
         &mut self,
         id: u32,
@@ -166,6 +176,7 @@ impl Desktop {
         s.index = index;
         self.retile(target)
     }
+
     pub fn remove(&mut self, id: u32) {
         for (i, s) in self.spaces.iter_mut().enumerate() {
             if s.remove(id).is_some() {
@@ -186,16 +197,19 @@ impl Desktop {
             .iter()
             .any(|space| space.windows[..space.tiled()].iter().any(|w| w.id == id))
     }
+
     pub fn current(&self) -> Option<u32> {
         let s = &self.spaces[self.active];
         Some(s.windows.get(s.index)?.id)
     }
+
     pub fn fullscreen(&self, id: u32) -> bool {
         self.spaces
             .iter()
             .flat_map(|s| &s.windows)
             .any(|w| w.id == id && w.fullscreen)
     }
+
     pub fn set_fullscreen(&mut self, id: u32, on: bool) {
         if let Some(window) = self
             .spaces
@@ -206,12 +220,14 @@ impl Desktop {
             window.fullscreen = on;
         }
     }
+
     pub fn toggle(&mut self) {
         let s = &mut self.spaces[self.active];
         if let Some(w) = s.windows.get_mut(s.index) {
             w.fullscreen = !w.fullscreen
         }
     }
+
     pub fn rect(&self, id: u32) -> Option<Rect> {
         self.spaces[self.active]
             .windows
@@ -219,13 +235,16 @@ impl Desktop {
             .find(|w| w.id == id)
             .map(|w| w.rect)
     }
+
     pub fn stack(&self) -> impl Iterator<Item = u32> + '_ {
         let s = &self.spaces[self.active];
         s.windows[s.tiled()..].iter().map(|w| w.id)
     }
+
     pub fn floating(&self, id: u32) -> bool {
         self.stack().any(|w| w == id)
     }
+
     pub fn focus(&mut self, id: u32) {
         let s = &mut self.spaces[self.active];
         if let Some(i) = s.windows.iter().position(|w| w.id == id) {
@@ -237,6 +256,7 @@ impl Desktop {
             }
         }
     }
+
     pub fn set_float(&mut self, id: u32, floating: bool, initial: Rect) -> bool {
         let s = &mut self.spaces[self.active];
         let Some(i) = s
@@ -260,6 +280,7 @@ impl Desktop {
         self.retile(self.active);
         true
     }
+
     pub fn place(&mut self, id: u32, r: Rect) {
         let Some(w) = self.spaces[self.active]
             .windows
@@ -270,6 +291,7 @@ impl Desktop {
         };
         w.rect = bounded(r, self.area);
     }
+
     pub fn switch(&mut self, i: usize) {
         if i < 10 {
             self.active = i;
@@ -279,6 +301,7 @@ impl Desktop {
             }
         }
     }
+
     pub fn send(&mut self, i: usize) {
         if i >= 10 || i == self.active {
             return;

@@ -18,12 +18,14 @@ pub(super) struct Image {
     pub id: u32,
     pub information: bool,
 }
+
 impl Image {
     pub fn ready(self, new: New<image::WpImageDescriptionV1>, init: &mut DataInit<'_, State>) {
         let id = self.id;
         init.init(new, self).ready(id);
     }
 }
+
 fn coordinates(p: Primaries) -> [i32; 8] {
     match p {
         Primaries::Srgb => [

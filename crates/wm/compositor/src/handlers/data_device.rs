@@ -11,6 +11,7 @@ pub struct Clipboard {
     pub x_text: Option<std::sync::Arc<[u8]>>,
     pub writes: Vec<(std::fs::File, std::sync::Arc<[u8]>)>,
 }
+
 struct Offer {
     source: Option<WlDataSource>,
     generation: u64,
@@ -113,6 +114,7 @@ impl Clipboard {
             .find(|t| mimes.iter().any(|m| m == t))?;
         Some((source, mime.to_owned()))
     }
+
     fn offer(&self, dev: &WlDataDevice) {
         let source = self.source.as_ref().filter(|s| s.is_alive());
         if source.is_none() && self.x_text.is_none() {
@@ -148,6 +150,7 @@ impl Clipboard {
         }
     }
 }
+
 impl State {
     pub fn set_x_text(&mut self, text: Option<std::sync::Arc<[u8]>>) {
         if let Some(old) = self.clipboard.source.take()
@@ -158,6 +161,7 @@ impl State {
         self.clipboard.x_text = text;
         self.clipboard_focus();
     }
+
     pub fn clipboard_focus(&mut self) {
         self.clipboard.generation = self.clipboard.generation.wrapping_add(1);
         for d in &self.clipboard.devices {
@@ -171,6 +175,7 @@ impl State {
             }
         }
     }
+
     pub fn clipboard_cleanup(&mut self) {
         self.clipboard.devices.retain(Resource::is_alive);
         if self

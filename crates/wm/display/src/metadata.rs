@@ -5,6 +5,7 @@ pub enum VrrPolicy {
     Fullscreen,
     Always,
 }
+
 #[derive(Default, Debug)]
 pub struct Overrides {
     pub peak_nits: Option<f64>,
@@ -12,6 +13,7 @@ pub struct Overrides {
     pub reference_white_nits: Option<f64>,
     pub vrr_policy: Option<VrrPolicy>,
 }
+
 impl Capabilities {
     pub fn peak_nits(&self) -> Option<Field<f64>> {
         self.hdr.peak_nits.clone().or_else(|| {
@@ -23,6 +25,7 @@ impl Capabilities {
             })
         })
     }
+
     pub fn min_nits(&self) -> Option<Field<f64>> {
         self.hdr.min_nits.clone().or_else(|| {
             self.displayid_luminance
@@ -30,6 +33,7 @@ impl Capabilities {
                 .and_then(|v| v.value.min_nits.map(|n| v.source.field(n)))
         })
     }
+
     pub fn apply(&mut self, values: &Overrides) -> Result<(), Error> {
         for n in [
             values.peak_nits,
@@ -69,6 +73,7 @@ impl Capabilities {
         Ok(())
     }
 }
+
 #[derive(Clone, Copy, Debug)]
 #[repr(u8)]
 pub enum Eotf {
@@ -77,6 +82,7 @@ pub enum Eotf {
     Pq = 2,
     Hlg = 3,
 }
+
 /// Omitted mastering values use the output's effective capabilities.
 /// Content light levels are in nits. Zero denotes unknown.
 #[derive(Debug, Default)]
@@ -87,6 +93,7 @@ pub struct Mastering {
     pub max_cll: u16,
     pub max_fall: u16,
 }
+
 /// Native-endian Linux DRM hdr_output_metadata with zeroed ABI padding.
 pub fn hdr_output_metadata(c: &Capabilities, eotf: Eotf, m: &Mastering) -> Result<[u8; 32], Error> {
     if !c.hdr.supports(eotf as u8)

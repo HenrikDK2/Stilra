@@ -13,6 +13,7 @@ pub struct Buffer {
     pub alpha: bool,
     pub ten_bit: bool,
 }
+
 impl Buffer {
     #[expect(
         clippy::too_many_arguments,
@@ -90,6 +91,7 @@ impl Buffer {
         true
     }
 }
+
 impl Buffer {
     pub(crate) fn import(
         &self,
@@ -147,6 +149,7 @@ impl Buffer {
 fn solid_color(row: &[u8]) -> Option<[u8; 4]> {
     (row[4..] == row[..row.len() - 4]).then(|| *row.first_chunk::<4>().unwrap())
 }
+
 struct Pool {
     fd: Arc<File>,
     map: Arc<Mapping>,

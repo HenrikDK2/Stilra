@@ -41,6 +41,7 @@ impl Work {
             )
         }
     }
+
     pub(super) fn import<'p>(
         &mut self,
         width: u32,
@@ -132,6 +133,7 @@ impl Work {
         }
         Ok((fd, wait))
     }
+
     pub(super) fn image_memory(
         &mut self,
         req: MemoryRequirements,
@@ -145,6 +147,7 @@ impl Work {
         self.image_mem = self.allocate(req, 0, from_ref(&dedicated).cast())?;
         Ok(())
     }
+
     pub(super) fn allocate(
         &self,
         req: MemoryRequirements,

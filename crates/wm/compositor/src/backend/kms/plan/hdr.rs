@@ -129,9 +129,11 @@ impl ConnectorPlan {
             fallback,
         }
     }
+
     pub fn fallback_reason(&self) -> Option<&str> {
         self.fallback.as_deref()
     }
+
     pub fn print(&self) {
         let format = self.hdr.as_ref().map_or(super::FORMAT, |h| h.format);
         println!("format={}", String::from_utf8_lossy(&format.to_le_bytes()));
@@ -152,6 +154,7 @@ impl ConnectorPlan {
             }
         }
     }
+
     pub fn print_restore(&self) {
         if self.hdr.is_some() {
             println!(

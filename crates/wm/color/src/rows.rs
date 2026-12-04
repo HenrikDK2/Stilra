@@ -21,6 +21,7 @@ pub enum Input {
 fn channels(pixel: u32) -> [usize; 3] {
     [16, 8, 0].map(|shift| ((pixel >> shift) & 255u32) as usize)
 }
+
 fn pack([r, g, b]: [u32; 3]) -> u32 {
     (r << 20) | (g << 10) | b
 }
@@ -32,6 +33,7 @@ const BASE: u32 = (127 - 32) << 10;
 struct Table {
     values: Vec<f32>,
 }
+
 impl Table {
     fn new(max: f32, f: impl Fn(f32) -> f32) -> Self {
         let last = (max.to_bits() >> SHIFT).max(BASE) + 1;
@@ -41,6 +43,7 @@ impl Table {
                 .collect(),
         }
     }
+
     fn get(&self, x: f32) -> f32 {
         let bits = x.max(0.).to_bits();
         let bin = bits >> SHIFT;
@@ -52,6 +55,7 @@ impl Table {
         self.values[i] + frac * (self.values[i + 1] - self.values[i])
     }
 }
+
 /// Decode, premultiplied decode, tone-map and encode tables, respectively.
 pub type HdrTables<'a> = (&'a [f32], &'a [f32], &'a [f32], &'a [f32]);
 /// Returns the length of the converted prefix for a shared-primaries PQ transform.
@@ -68,14 +72,17 @@ pub struct Rows {
     encode: Table,
     tone: Option<Table>,
 }
+
 impl Transform {
     pub fn rows(&self) -> Rows {
         self.input_rows(256, 255)
     }
+
     /// Read native XRGB2101010 or premultiplied ARGB2101010 words.
     pub fn rows10(&self) -> Rows {
         self.input_rows(1024, 3)
     }
+
     fn input_rows(&self, levels: usize, alpha_max: usize) -> Rows {
         let max = if self.dst.kind == Transfer::Hlg {
             1.
@@ -107,6 +114,7 @@ impl Transform {
             tone: self.tone.as_ref().map(|t| Table::new(10000., |v| t.map(v))),
         }
     }
+
     /// Available for opaque SDR with a nonnegative, white-preserving conversion
     /// fitting a PQ destination. Generic tone/gamut operations are then redundant.
     pub fn sdr_pq_rows(&self) -> Option<SdrPqRows> {
@@ -138,11 +146,13 @@ impl Transform {
         })
     }
 }
+
 impl Rows {
     /// Decode a PQ output pixel for linear-light composition.
     pub fn backdrop(&self, p: u32) -> Rgb {
         [20, 10, 0].map(|s| self.backdrop[((p >> s) & 1023u32) as usize])
     }
+
     pub fn with_kernel(mut self, kernel: HdrKernel) -> Self {
         if self.t.src.kind == Transfer::Pq
             && self.t.dst.kind == Transfer::Pq
@@ -203,6 +213,7 @@ impl Rows {
         light = t.dst.encode_input(light);
         light.map(|v| self.encode.get(v))
     }
+
     pub fn rgb16(&self, src: &[u32], dst: &mut [[u16; 3]], input: Input) {
         assert_eq!(src.len(), dst.len());
         for (&p, d) in src.iter().zip(dst) {
@@ -212,6 +223,7 @@ impl Rows {
         }
     }
 }
+
 const CODE_SHIFT: u32 = 16;
 const CODE_BASE: u32 = (127 - 32) << 7;
 pub struct SdrPqRows {
@@ -221,6 +233,7 @@ pub struct SdrPqRows {
     codes: Vec<i32>,
     kernel: Option<SdrKernel>,
 }
+
 /// Returns the length of the converted prefix.
 pub type SdrKernel = fn(&[u32], &mut [u32], &[f32; 256], &[Rgb; 3], &[i32]) -> usize;
 impl SdrPqRows {
@@ -228,6 +241,7 @@ impl SdrPqRows {
         self.kernel = Some(kernel);
         self
     }
+
     pub fn xrgb2101010(&self, src: &[u32], dst: &mut [u32]) {
         assert_eq!(src.len(), dst.len());
         convert_spans(
@@ -244,6 +258,7 @@ impl SdrPqRows {
             },
         );
     }
+
     fn packed(&self, p: u32) -> u32 {
         let [r, g, b] = channels(p);
         let rgb: Rgb = std::array::from_fn(|c| {
@@ -255,6 +270,7 @@ impl SdrPqRows {
         }))
     }
 }
+
 /// Quantize a normalized signal with a fixed 4×4 Bayer threshold.
 pub fn dither8(v: f32, x: usize, y: usize) -> u8 {
     const BAYER: [[u8; 4]; 4] = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];

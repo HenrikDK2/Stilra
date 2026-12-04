@@ -39,10 +39,23 @@ def release(spec, directory, stack):
     source = directory / "source"
     target = directory / "target"
     sp.run(["git", "-C", ROOT, "worktree", "add", "--detach", source, rev], check=True)
-    stack.callback(sp.run, ["git", "-C", ROOT, "worktree", "remove", "--force", source],
-                   check=True)
-    sp.run(["cargo", "build", "--locked", "--release", "--target-dir", target,
-            "-p", "wm", "-p", "wm-bench"], cwd=source, check=True)
+    stack.callback(sp.run, ["git", "-C", ROOT, "worktree", "remove", "--force", source], check=True)
+    sp.run(
+        [
+            "cargo",
+            "build",
+            "--locked",
+            "--release",
+            "--target-dir",
+            target,
+            "-p",
+            "wm",
+            "-p",
+            "wm-bench",
+        ],
+        cwd=source,
+        check=True,
+    )
     return target / "release/wm", rev
 
 
@@ -57,8 +70,9 @@ def run(wm, args, helper):
     name = args.scenario
     n = args.iterations
     if name in COMMIT:
-        samples, cpu = commit_frames(n, hdr=name != COMMIT[0], pq=name == COMMIT[2],
-                                     measure_cpu=True)
+        samples, cpu = commit_frames(
+            n, hdr=name != COMMIT[0], pq=name == COMMIT[2], measure_cpu=True
+        )
         return bench.stats(samples), cpu
     if name in GRAB_SCENARIOS:
         result = drag_latency(n, args.load, args.size, name, all_threads=True)
@@ -73,8 +87,7 @@ def run(wm, args, helper):
 
 
 def compare(args, directory, stack):
-    sides = [release(spec, directory / side, stack)
-             for side, spec in zip("AB", (args.a, args.b))]
+    sides = [release(spec, directory / side, stack) for side, spec in zip("AB", (args.a, args.b))]
     # Use the same input clients on both sides.
     helper = args.helper
     build_helper = args.helper is None
@@ -82,16 +95,23 @@ def compare(args, directory, stack):
     if build_helper or build_pq:
         metadata = sp.check_output(
             ["cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"],
-            cwd=ROOT, text=True,
+            cwd=ROOT,
+            text=True,
         )
         release_dir = Path(json.loads(metadata)["target_directory"]) / "release"
         if build_helper:
-            sp.run(["cargo", "build", "--locked", "--release", "-p", "wm-bench", "-p", "wallpaper"],
-                   cwd=ROOT, check=True)
+            sp.run(
+                ["cargo", "build", "--locked", "--release", "-p", "wm-bench", "-p", "wallpaper"],
+                cwd=ROOT,
+                check=True,
+            )
             helper = release_dir / "wm-bench"
         if build_pq:
-            sp.run(["cargo", "build", "--locked", "--release", "-p", "wm",
-                    "--example", "flow-client"], cwd=ROOT, check=True)
+            sp.run(
+                ["cargo", "build", "--locked", "--release", "-p", "wm", "--example", "flow-client"],
+                cwd=ROOT,
+                check=True,
+            )
             args.flow_client = release_dir / "examples/flow-client"
     helper = executable(helper)
     if args.scenario == COMMIT[2]:
@@ -105,14 +125,20 @@ def compare(args, directory, stack):
         for index in (0, 1) if pair % 2 == 0 else (1, 0):
             pairs[index].append(run(sides[index][0], args, helper))
 
-    print(f"{args.scenario} {args.size}, {args.pairs} pairs × {args.iterations} frames, "
-          f"effects {'on' if args.effects else 'off'}, load {'on' if args.load else 'off'}")
+    print(
+        f"{args.scenario} {args.size}, {args.pairs} pairs × {args.iterations} frames, "
+        f"effects {'on' if args.effects else 'off'}, load {'on' if args.load else 'off'}"
+    )
     print("| Side | Source | Median ms | p99 ms | p99 spread ms | wm CPU ms/frame |")
     print("| --- | --- | ---: | ---: | ---: | ---: |")
     for letter, (_, label), runs in zip("AB", sides, pairs):
         tails = [stats["p99"] for stats, _ in runs]
-        values = (median(stats["p50"] for stats, _ in runs), median(tails),
-                  max(tails) - min(tails), median(cpu for _, cpu in runs))
+        values = (
+            median(stats["p50"] for stats, _ in runs),
+            median(tails),
+            max(tails) - min(tails),
+            median(cpu for _, cpu in runs),
+        )
         print(f"| {letter} | {label} | " + " | ".join(f"{ns / 1e6:.4f}" for ns in values) + " |")
 
 
@@ -125,9 +151,17 @@ def main():
     parser.add_argument("--iterations", type=int, default=100)
     parser.add_argument("--size", default=os.environ.get("WM_BENCH_SIZE", "1920x1080"))
     parser.add_argument("--effects", action="store_true")
-    parser.add_argument("--load", action="store_true", help="enable load for focus, launch and grabs")
-    parser.add_argument("--helper", type=Path, help="shared wm-bench executable (default: build current with wallpaper)")
-    parser.add_argument("--flow-client", type=Path, help="shared PQ flow client (default: build current)")
+    parser.add_argument(
+        "--load", action="store_true", help="enable load for focus, launch and grabs"
+    )
+    parser.add_argument(
+        "--helper",
+        type=Path,
+        help="shared wm-bench executable (default: build current with wallpaper)",
+    )
+    parser.add_argument(
+        "--flow-client", type=Path, help="shared PQ flow client (default: build current)"
+    )
     args = parser.parse_args()
     if min(args.pairs, args.iterations) < 1:
         parser.error("pairs and iterations must be positive")
@@ -146,6 +180,7 @@ def main():
 
 
 if __name__ == "__main__":
+
     def terminate(signum, _):
         raise SystemExit(128 + signum)
 

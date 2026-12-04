@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Forward Xwayland's displayfd newline after the test has mapped an X window."""
+
 import os
 import socket
 import sys

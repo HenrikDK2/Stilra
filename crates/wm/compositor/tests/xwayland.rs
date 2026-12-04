@@ -16,6 +16,7 @@ use std::{
     process::{Child, Command, Stdio},
     time::Duration,
 };
+
 use support::Driver;
 use wm_x11::Event;
 
@@ -31,18 +32,22 @@ impl Drop for Session {
         let _ = self.0.wait();
     }
 }
+
 #[test]
 fn lazy_map_and_restart() -> io::Result<()> {
     private("lazy_map_and_restart", "rules")
 }
+
 #[test]
 fn all_keys() -> io::Result<()> {
     private("all_keys", "all")
 }
+
 #[test]
 fn no_keys() -> io::Result<()> {
     private("no_keys", "none")
 }
+
 #[expect(
     clippy::too_many_lines,
     reason = "quality backlog: extract named steps"
@@ -271,6 +276,7 @@ fn geometry(d: &mut Driver, w: u32, width: u16, height: u16) -> io::Result<()> {
         }
     }
 }
+
 fn key(d: &mut Driver, w: u32, expected: u8, down: bool) -> io::Result<()> {
     loop {
         if matches!(d.event()?,Event::Key{window,code,pressed} if window==w && code==expected && pressed==down)
@@ -279,6 +285,7 @@ fn key(d: &mut Driver, w: u32, expected: u8, down: bool) -> io::Result<()> {
         }
     }
 }
+
 fn wait_line(reader: &mut impl BufRead, expected: &str) -> io::Result<()> {
     eprintln!("waiting for client event {expected:?}");
     let mut text = String::new();

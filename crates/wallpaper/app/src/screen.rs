@@ -4,6 +4,7 @@ use crate::{
     options::{Effect, Settings},
     playlist::Playlist,
 };
+
 use wayland_client::{
     Proxy, QueueHandle,
     protocol::{
@@ -11,6 +12,7 @@ use wayland_client::{
         wl_surface::WlSurface,
     },
 };
+
 use wayland_protocols_wlr::layer_shell::v1::client::{
     zwlr_layer_shell_v1::{Layer, ZwlrLayerShellV1},
     zwlr_layer_surface_v1::{Anchor, KeyboardInteractivity, ZwlrLayerSurfaceV1},
@@ -38,6 +40,7 @@ pub struct Screen {
     flat_rows: bool,
     edge: usize,
 }
+
 impl Screen {
     pub fn new(output: WlOutput) -> Self {
         Self {
@@ -63,6 +66,7 @@ impl Screen {
             edge: 0,
         }
     }
+
     pub fn create(
         &mut self,
         id: u32,
@@ -90,6 +94,7 @@ impl Screen {
         self.surface = Some(s);
         self.role = Some(role);
     }
+
     pub fn reset(&mut self) {
         self.generation += 1;
         self.settings = None;
@@ -101,6 +106,7 @@ impl Screen {
         self.working = false;
         self.frame_ready = true;
     }
+
     pub fn size(&self) -> Option<(usize, usize)> {
         (self.logical.0 != 0 && self.logical.1 != 0).then(|| {
             (
@@ -109,12 +115,14 @@ impl Screen {
             )
         })
     }
+
     pub fn release(&mut self, buf: &WlBuffer) {
         if let Some(slot) = self.slots.iter_mut().find(|s| s.buffer == *buf) {
             slot.busy = false;
         }
         self.slots.retain(|slot| slot.busy || slot.memory.is_some());
     }
+
     #[expect(
         clippy::too_many_lines,
         reason = "quality backlog: extract named steps"
@@ -255,6 +263,7 @@ impl Screen {
         Ok(())
     }
 }
+
 impl Drop for Screen {
     fn drop(&mut self) {
         if let Some(role) = self.role.take() {

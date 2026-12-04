@@ -10,6 +10,7 @@ use std::{
         unix::net::UnixStream,
     },
 };
+
 mod events;
 mod requests;
 pub mod wm;
@@ -18,15 +19,19 @@ pub use requests::*;
 fn bad() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, "invalid X11 packet or length")
 }
+
 fn short(b: &[u8], i: usize) -> u16 {
     u16::from_le_bytes([b[i], b[i + 1]])
 }
+
 fn word(b: &[u8], i: usize) -> u32 {
     u32::from_le_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]])
 }
+
 fn pad(n: usize) -> usize {
     n.div_ceil(4) * 4
 }
+
 #[derive(Debug)]
 pub struct Visual {
     pub depth: u8,
@@ -34,6 +39,7 @@ pub struct Visual {
     pub class: u8,
     pub rgb_masks: [u32; 3],
 }
+
 #[derive(Debug)]
 pub struct Screen {
     pub root: u32,
@@ -41,6 +47,7 @@ pub struct Screen {
     pub depth: u8,
     pub visuals: Vec<Visual>,
 }
+
 #[derive(Debug)]
 pub struct Setup {
     pub resource_base: u32,
@@ -48,6 +55,7 @@ pub struct Setup {
     pub max_request_words: u16,
     pub screens: Vec<Screen>,
 }
+
 impl Setup {
     #[expect(
         clippy::many_single_char_names,
@@ -95,6 +103,7 @@ impl Setup {
         })
     }
 }
+
 pub struct Connection {
     stream: UnixStream,
     rx: Vec<u8>,
@@ -107,11 +116,13 @@ pub struct Connection {
     seq: u16,
     fixes_event: Option<u8>,
 }
+
 impl AsFd for Connection {
     fn as_fd(&self) -> BorrowedFd<'_> {
         self.stream.as_fd()
     }
 }
+
 impl Connection {
     /// Queues the setup handshake. A cookie of None selects unauthenticated setup.
     pub fn new(stream: UnixStream, cookie: Option<&[u8]>) -> io::Result<Self> {
@@ -144,9 +155,11 @@ impl Connection {
             fixes_event: None,
         })
     }
+
     pub fn setup(&self) -> Option<&Setup> {
         self.setup.as_ref()
     }
+
     pub fn allocate_id(&mut self) -> Option<u32> {
         let s = self.setup.as_ref()?;
         let mut mask = s.resource_mask;
@@ -165,9 +178,11 @@ impl Connection {
         self.id += 1;
         Some(id)
     }
+
     pub fn wants_write(&self) -> bool {
         self.sent < self.tx.len()
     }
+
     pub fn flush(&mut self) -> io::Result<()> {
         while self.wants_write() {
             match self.stream.write(&self.tx[self.sent..]) {
@@ -186,6 +201,7 @@ impl Connection {
         self.sent = 0;
         Ok(())
     }
+
     /// Reads one chunk. Drain next_packet between reads. WouldBlock ends an edge-triggered drain.
     pub fn read(&mut self) -> io::Result<usize> {
         if self.start != 0 {
@@ -199,6 +215,7 @@ impl Connection {
         self.rx.extend_from_slice(&self.read_scratch[..n]);
         Ok(n)
     }
+
     pub fn next_packet(&mut self) -> io::Result<Option<Packet<'_>>> {
         let b = &self.rx[self.start..];
         if b.len() < 8 {
@@ -235,6 +252,7 @@ impl Connection {
         }
         Ok(Some(decode(b, self.fixes_event)))
     }
+
     fn request(&mut self, op: u8, arg: u8, words: &[u32], extra: &[u8]) -> io::Result<u16> {
         let count = 1 + words.len() + extra.len().div_ceil(4);
         if count > self.setup.as_ref().ok_or_else(bad)?.max_request_words as usize {

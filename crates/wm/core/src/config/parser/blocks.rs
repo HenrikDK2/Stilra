@@ -160,6 +160,7 @@ impl Block<'_> {
             c.layouts.push(layout);
         }
     }
+
     pub(super) fn entry(
         &mut self,
         key: Word<'_>,

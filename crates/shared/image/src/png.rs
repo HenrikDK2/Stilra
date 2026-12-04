@@ -16,6 +16,7 @@ const fn crc_table() -> [u32; 256] {
     }
     table
 }
+
 const CRC: [u32; 256] = crc_table();
 fn word(b: &[u8]) -> Result<u32, Error> {
     Ok(u32::from_be_bytes(
@@ -31,6 +32,7 @@ struct Header {
     channels: usize,
     interlace: bool,
 }
+
 impl Header {
     fn parse(b: &[u8]) -> Result<Self, Error> {
         if b.len() != 13 {

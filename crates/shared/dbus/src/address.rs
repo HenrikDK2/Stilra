@@ -10,6 +10,7 @@ use std::{
         },
     },
 };
+
 pub(crate) fn connect(addresses: &str) -> Result<UnixStream> {
     let mut error = io::Error::new(io::ErrorKind::InvalidInput, "no usable D-Bus address");
     for address in addresses.split(';').filter_map(|s| s.strip_prefix("unix:")) {
@@ -20,6 +21,7 @@ pub(crate) fn connect(addresses: &str) -> Result<UnixStream> {
     }
     Err(error)
 }
+
 fn socket(params: &str) -> Result<SocketAddr> {
     let mut addr = None;
     for pair in params.split(',') {

@@ -137,6 +137,7 @@ impl Rule {
             end: Boundary::parse(end)?,
         })
     }
+
     pub(crate) fn offset(&self, time: i64) -> i32 {
         let year = date(
             time.saturating_add(i64::from(self.standard))

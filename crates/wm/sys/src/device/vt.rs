@@ -18,6 +18,7 @@ unsafe extern "C" {
     fn getpid() -> i32;
     fn getpgrp() -> i32;
 }
+
 #[repr(C)]
 #[derive(Default, Copy, Clone)]
 struct Mode {
@@ -27,6 +28,7 @@ struct Mode {
     acquire: i16,
     free: i16,
 }
+
 fn check(n: i32) -> io::Result<()> {
     if n < 0 {
         Err(io::Error::last_os_error())
@@ -34,12 +36,14 @@ fn check(n: i32) -> io::Result<()> {
         Ok(())
     }
 }
+
 fn get<T: Default>(file: &File, req: usize) -> io::Result<T> {
     let mut value = T::default();
     // SAFETY: private callers pair each read ioctl with writable storage of its UAPI type.
     check(unsafe { ioctl(file.as_raw_fd(), req, &mut value) })?;
     Ok(value)
 }
+
 struct Saved {
     file: File,
     card: crate::drm::Card,
@@ -48,15 +52,18 @@ struct Saved {
     keyboard: i32,
     display: i32,
 }
+
 impl Saved {
     fn scalar(&self, req: usize, v: i32) -> io::Result<()> {
         // SAFETY: these console ioctls take a scalar argument.
         check(unsafe { ioctl(self.file.as_raw_fd(), req, v) })
     }
+
     fn mode(&self, m: &Mode) -> io::Result<()> {
         // SAFETY: VT_SETMODE copies sizeof(struct vt_mode) from the supplied storage.
         check(unsafe { ioctl(self.file.as_raw_fd(), 0x5602, m) })
     }
+
     fn restore(&self) {
         // SAFETY: immutable process-lifetime fds and VT mode. No allocation, locks or logging.
         unsafe {
@@ -70,6 +77,7 @@ impl Saved {
         }
     }
 }
+
 static SAVED: OnceLock<Saved> = OnceLock::new();
 static ARMED: AtomicBool = AtomicBool::new(false);
 pub(crate) fn emergency_restore() {
@@ -79,6 +87,7 @@ pub(crate) fn emergency_restore() {
         saved.restore();
     }
 }
+
 pub struct Console(&'static Saved);
 impl Console {
     #[expect(
@@ -103,9 +112,11 @@ impl Console {
         }
         Ok(file)
     }
+
     pub fn check() -> io::Result<()> {
         Self::foreground().map(drop)
     }
+
     pub fn enter(card: &crate::drm::Card) -> io::Result<Self> {
         let file = Self::foreground()?;
         let saved = Saved {
@@ -147,20 +158,25 @@ impl Console {
         }
         Ok(vt)
     }
+
     pub fn active(&self) -> io::Result<bool> {
         let state: [u16; 3] = get(&self.0.file, 0x5603)?;
         Ok(self.0.file.metadata()?.rdev() == 0x400 + u64::from(state[0]))
     }
+
     pub fn switch(&self, n: u16) -> io::Result<()> {
         self.0.scalar(0x5606, n.into())
     }
+
     pub fn release(&self) -> io::Result<()> {
         self.0.scalar(0x5605, 1)
     }
+
     pub fn acquire(&self) -> io::Result<()> {
         self.0.scalar(0x5605, 2)
     }
 }
+
 impl Drop for Console {
     fn drop(&mut self) {
         self.0.restore();

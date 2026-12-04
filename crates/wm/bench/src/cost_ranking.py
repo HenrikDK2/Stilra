@@ -1,4 +1,5 @@
 """Generate the desktop cost ranking from bench JSON and the usage profile."""
+
 import argparse
 from collections import defaultdict
 import json
@@ -10,11 +11,27 @@ STALL_NS = 50_000_000
 STOCK_DRAG = "Output-sized stock drag"
 # Loaded baseline in cde3900, 1000 motions at 5120x1440.
 STOCK_DRAG_BASELINE_P99_NS = 16_722_576
-FRAME_ROWS = {"Client commit/frame", "Workspace switch", "Window map", "Window unmap",
-              "Focus change", "Layout change", "Float drag", "Float resize",
-              "Effects redraw", "Effects wallpaper fade", STOCK_DRAG, "Float drag over tile", "Float resize at visible edge", "Wallpaper transition frame"}
+FRAME_ROWS = {
+    "Client commit/frame",
+    "Workspace switch",
+    "Window map",
+    "Window unmap",
+    "Focus change",
+    "Layout change",
+    "Float drag",
+    "Float resize",
+    "Effects redraw",
+    "Effects wallpaper fade",
+    STOCK_DRAG,
+    "Float drag over tile",
+    "Float resize at visible edge",
+    "Wallpaper transition frame",
+}
 HDR_ROWS = {"Client commit/frame", "Client commit/frame (PQ)", "CPU under 120 Hz client"}
-USAGE_ALIASES = {"Layout change (new content)": "Layout change", "Client commit/frame (PQ)": "Client commit/frame"}
+USAGE_ALIASES = {
+    "Layout change (new content)": "Layout change",
+    "Client commit/frame (PQ)": "Client commit/frame",
+}
 SIZES = ("1920x1080", "5120x1440")
 EFFECT_ROWS = {"Effects redraw", "Effects wallpaper fade"}
 CONTINUOUS = {"Idle wakeups", "PSS", "CPU under 120 Hz client"}
@@ -63,11 +80,16 @@ def generate(data, usage, label, source, competitor_path=None):
             raise ValueError(f"duplicate or empty run: {row}")
         runs[row["run"]] = row
     standard = usage.keys() - EFFECT_ROWS - {STOCK_DRAG}
-    expected = {(op, size, mode, "off") for op in standard for size in SIZES
-                for mode in ("on", "off")}
+    expected = {
+        (op, size, mode, "off") for op in standard for size in SIZES for mode in ("on", "off")
+    }
     expected.update((op, size, "75%/24/20%", "off") for op in EFFECT_ROWS for size in SIZES)
     if "content" in data:
-        expected.update(("Layout change (new content)", size, mode, "off") for size in SIZES for mode in ("on","off"))
+        expected.update(
+            ("Layout change (new content)", size, mode, "off")
+            for size in SIZES
+            for mode in ("on", "off")
+        )
     expected.add((STOCK_DRAG, "5120x1440", "off", "off"))
     # Historical reports predate the optional HDR matrix.
     if data.get("desktop_hdr") or any(hdr == "on" for _, _, _, hdr in groups):
@@ -102,13 +124,27 @@ def generate(data, usage, label, source, competitor_path=None):
             priority, factor, unit = 2, 1, "switch/s"
             weight, impact_unit = p50 * freq, "switch/h"
         elif op == "PSS":
-            priority, factor, unit = 3, 1/1024, "MiB"
+            priority, factor, unit = 3, 1 / 1024, "MiB"
             weight, impact_unit = p50 * factor * freq / 3600, "MiB·h/h"
-        values = [f"{x*factor:.4f}" for x in (p50, p95, p99, max(tails)-min(tails))]
-        cold = f"{max(r['cold_max'] for r in runs.values()) * factor:.4f}" if op in EFFECT_ROWS else "—"
+        values = [f"{x * factor:.4f}" for x in (p50, p95, p99, max(tails) - min(tails))]
+        cold = (
+            f"{max(r['cold_max'] for r in runs.values()) * factor:.4f}"
+            if op in EFFECT_ROWS
+            else "—"
+        )
         color = " · HDR on" if hdr == "on" else ""
-        cells = [f"{op} · {size} · {mode}{color}{suffix}", f"{values[0]} {unit}", values[1], values[2],
-                 f"{freq:g}", f"{weight:.5f} {impact_unit}", ", ".join(flags) or "—", owner, values[3], cold]
+        cells = [
+            f"{op} · {size} · {mode}{color}{suffix}",
+            f"{values[0]} {unit}",
+            values[1],
+            values[2],
+            f"{freq:g}",
+            f"{weight:.5f} {impact_unit}",
+            ", ".join(flags) or "—",
+            owner,
+            values[3],
+            cold,
+        ]
         comparison = None
         if (mode, hdr) == ("off", "off") and not data.get("content"):
             comparison = best.get((op, size))
@@ -121,22 +157,37 @@ def generate(data, usage, label, source, competitor_path=None):
         else:
             cells.extend(["n/a", "n/a"])
         rows.append((priority, -weight, cells))
-    lines = ["# Desktop cost ranking", "", label, "",
-             f"Source [{source}]({source}). Three independent runs per row. "
-             "Costs are medians of run percentiles. Spread is maximum minus minimum run p99, in the cost unit. "
-             "Cold max is the worst of the first five qualifying frames across the three fixed-effects runs.",
-             "", "Frame-budget and stall overrides lead. Within each group, sort by p50 × frequency. "
-             "Stall threshold 50 ms. Switches and PSS have separate units and follow timed costs. "
-             "Configurations are alternatives. Latency spans overlap.", "",
-             f"The stock drag keeps its loaded-baseline override (p99 "
-             f"{STOCK_DRAG_BASELINE_P99_NS / 1e6:.3f} ms, cde3900) when fresh runs meet the budget. "
-             "The row's costs come from the fresh runs.", "",
-             (f"Competitor source [{competitor_path.name}]({competitor_path.name}). "
-              "Compare median key p50, static-client PSS and wakeups, and active CPU at a requested 120 Hz. "
-              "Historical synthetic desktop runs lack a beats-best flag." if competitor_path else "No competitor data."), "",
-             "| Operation · output · effects · HDR | Cost p50 | p95 | p99 | Frequency/h | Weighted impact | Override flag | Owner module | p99 spread | Cold max (ms) | Best competitor | Beats best? |",
-             "| --- | ---: | ---: | ---: | ---: | ---: | --- | --- | ---: | ---: | --- | --- |"]
-    return "\n".join(lines + ["| " + " | ".join(cells) + " |" for _, _, cells in sorted(rows)]) + "\n"
+    lines = [
+        "# Desktop cost ranking",
+        "",
+        label,
+        "",
+        f"Source [{source}]({source}). Three independent runs per row. "
+        "Costs are medians of run percentiles. Spread is maximum minus minimum run p99, in the cost unit. "
+        "Cold max is the worst of the first five qualifying frames across the three fixed-effects runs.",
+        "",
+        "Frame-budget and stall overrides lead. Within each group, sort by p50 × frequency. "
+        "Stall threshold 50 ms. Switches and PSS have separate units and follow timed costs. "
+        "Configurations are alternatives. Latency spans overlap.",
+        "",
+        f"The stock drag keeps its loaded-baseline override (p99 "
+        f"{STOCK_DRAG_BASELINE_P99_NS / 1e6:.3f} ms, cde3900) when fresh runs meet the budget. "
+        "The row's costs come from the fresh runs.",
+        "",
+        (
+            f"Competitor source [{competitor_path.name}]({competitor_path.name}). "
+            "Compare median key p50, static-client PSS and wakeups, and active CPU at a requested 120 Hz. "
+            "Historical synthetic desktop runs lack a beats-best flag."
+            if competitor_path
+            else "No competitor data."
+        ),
+        "",
+        "| Operation · output · effects · HDR | Cost p50 | p95 | p99 | Frequency/h | Weighted impact | Override flag | Owner module | p99 spread | Cold max (ms) | Best competitor | Beats best? |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | --- | --- | ---: | ---: | --- | --- |",
+    ]
+    return (
+        "\n".join(lines + ["| " + " | ".join(cells) + " |" for _, _, cells in sorted(rows)]) + "\n"
+    )
 
 
 if __name__ == "__main__":

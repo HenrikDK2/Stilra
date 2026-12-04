@@ -1,4 +1,5 @@
 """Private headless workloads for the desktop cost ranking."""
+
 import os
 from pathlib import Path
 import subprocess as sp
@@ -51,8 +52,14 @@ def measure(binary, quick):
                         for operation, samples in values.items():
                             if not samples or min(samples) < 0:
                                 raise ValueError(f"invalid samples: {operation}")
-                            yield dict(operation=operation, size=size, effects=effects,
-                                       run=run, **({"hdr": "on"} if hdr else {}), **stats(samples))
+                            yield dict(
+                                operation=operation,
+                                size=size,
+                                effects=effects,
+                                run=run,
+                                **({"hdr": "on"} if hdr else {}),
+                                **stats(samples),
+                            )
 
 
 @scenario
@@ -93,8 +100,10 @@ def pointer(n, button=None, scenario=None):
             command(f"button {button} up")
         trace = list(events(s))
     if button:
-        return [next(t for t, name, _ in trace if name == "frame" and a <= t <= b) - a
-                for a, b in spans[WARMUP:]]
+        return [
+            next(t for t, name, _ in trace if name == "frame" and a <= t <= b) - a
+            for a, b in spans[WARMUP:]
+        ]
     return [b - a for a, b in spans[WARMUP:]]
 
 
@@ -163,9 +172,14 @@ def lifecycle(n):
         trace = list(events(s))
     mapped, unmapped = [], []
     for i in range(WARMUP, len(maps)):
-        begin = next(t for t, event, _ in trace if maps[i-1] <= t < unmaps[i] and event == "map")
-        mapped.append(next(t for t, event, _ in trace if begin <= t < unmaps[i] and event == "frame") - begin)
-        unmapped.append(next(t for t, event, _ in trace if unmaps[i] <= t <= maps[i] and event == "frame") - unmaps[i])
+        begin = next(t for t, event, _ in trace if maps[i - 1] <= t < unmaps[i] and event == "map")
+        mapped.append(
+            next(t for t, event, _ in trace if begin <= t < unmaps[i] and event == "frame") - begin
+        )
+        unmapped.append(
+            next(t for t, event, _ in trace if unmaps[i] <= t <= maps[i] and event == "frame")
+            - unmaps[i]
+        )
     return {"Window map": mapped, "Window unmap": unmapped}
 
 
@@ -190,7 +204,7 @@ def saves(n, autostart=False):
     applied = [t for t, name, arg in trace if (name, arg) == ("config", "ok")]
     if len(applied) != len(starts):
         raise ValueError("config acknowledgement count")
-    return [b-a for a, b in zip(starts, applied)][WARMUP:], trace, applied
+    return [b - a for a, b in zip(starts, applied)][WARMUP:], trace, applied
 
 
 @scenario
@@ -203,7 +217,7 @@ def reload_config(n):
 def autostart(n):
     _, trace, applied = saves(n, autostart=True)
     launched = [t for t, name, _ in trace if name == "autostart"]
-    samples = [b-a for a, b in zip(applied, launched, strict=True)]
+    samples = [b - a for a, b in zip(applied, launched, strict=True)]
     return {"Autostart": samples[WARMUP:]}
 
 
@@ -252,12 +266,30 @@ def wallpaper(n):
         folder.mkdir()
         for i in range(2):
             if os.environ.get("WM_BENCH_WALLPAPER") != "synthetic-solid":
-                sp.run([s.bench, "wallpaper", bench.SIZE, str(29+i), folder / f"{i}.ppm"], check=True)
+                sp.run(
+                    [s.bench, "wallpaper", bench.SIZE, str(29 + i), folder / f"{i}.ppm"], check=True
+                )
                 continue
-            (folder / f"{i}.ppm").write_bytes(b"P6\n1 1\n255\n" + bytes([i*140, 50, 80]))
-        p = s.process(["env", "WAYLAND_DEBUG=client", s.bench.with_name("wallpaper"),
-                       "-i", folder, "--order", "sorted", "--interval", "10ms",
-                       "--duration", "60s", "--transition", "fade"], stderr=sp.STDOUT, stdout=sp.PIPE)
+            (folder / f"{i}.ppm").write_bytes(b"P6\n1 1\n255\n" + bytes([i * 140, 50, 80]))
+        p = s.process(
+            [
+                "env",
+                "WAYLAND_DEBUG=client",
+                s.bench.with_name("wallpaper"),
+                "-i",
+                folder,
+                "--order",
+                "sorted",
+                "--interval",
+                "10ms",
+                "--duration",
+                "60s",
+                "--transition",
+                "fade",
+            ],
+            stderr=sp.STDOUT,
+            stdout=sp.PIPE,
+        )
         samples = []
         callback = None
         start = None

@@ -25,12 +25,14 @@ unsafe extern "C" {
         flags: usize,
     ) -> isize;
 }
+
 #[repr(C)]
 #[derive(Copy, Clone, Default)]
 struct IoVec {
     ptr: *mut c_void,
     len: usize,
 }
+
 pub fn anonymous_file() -> io::Result<File> {
     // SAFETY: name is NUL terminated; successful call returns a fresh fd.
     unsafe {
@@ -42,6 +44,7 @@ pub fn anonymous_file() -> io::Result<File> {
         }
     }
 }
+
 pub fn seal(file: &File) -> io::Result<()> {
     // SAFETY: F_ADD_SEALS takes an integer mask; the file descriptor remains live.
     if unsafe { fcntl(file.as_raw_fd(), 1033, 15i32) } < 0 {
@@ -49,11 +52,13 @@ pub fn seal(file: &File) -> io::Result<()> {
     }
     Ok(())
 }
+
 /// A read-only mapping. Never expose references into client-writable memory.
 pub struct Mapping {
     base: usize,
     len: usize,
 }
+
 impl Mapping {
     pub fn new(fd: impl AsFd, len: usize) -> io::Result<Self> {
         // SAFETY: kernel chooses address, verifies fd and length. No Rust references are formed.
@@ -66,6 +71,7 @@ impl Mapping {
             len,
         })
     }
+
     /// Kernel-mediated copy also handles pools truncated by another process without SIGBUS.
     #[expect(
         clippy::too_many_arguments,
@@ -128,6 +134,7 @@ impl Mapping {
         true
     }
 }
+
 impl Drop for Mapping {
     fn drop(&mut self) {
         // SAFETY: this object uniquely owns this entire mmap range.
@@ -143,10 +150,12 @@ impl OutputMemory {
     pub fn new(len: usize) -> io::Result<(Self, File)> {
         Self::create(len, 0x17)
     }
+
     /// libwayland-server maps wl_shm pools read-write, even for XRGB backgrounds.
     pub fn wayland_pool(len: usize) -> io::Result<(Self, File)> {
         Self::create(len, 0x07)
     }
+
     fn create(len: usize, seals: i32) -> io::Result<(Self, File)> {
         let file = anonymous_file()?;
         file.set_len(len as u64)?;
@@ -165,6 +174,7 @@ impl OutputMemory {
         }
         Ok((mapping, file))
     }
+
     pub fn copy_pixels(&mut self, offset: usize, pixels: &[u32]) {
         assert!(
             offset
@@ -181,6 +191,7 @@ impl OutputMemory {
             )
         };
     }
+
     pub fn copy(&mut self, offset: usize, bytes: &[u8]) -> io::Result<()> {
         if offset
             .checked_add(bytes.len())

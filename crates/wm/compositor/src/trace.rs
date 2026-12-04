@@ -3,6 +3,7 @@ use std::{
     io::{self, BufWriter, Write},
     path::PathBuf,
 };
+
 pub enum Event {
     Dmabuf(u32, [u8; 4], u64, std::sync::Arc<str>, bool),
     HdrSurface(u32, &'static str),
@@ -15,11 +16,13 @@ pub enum Event {
     Action(&'static str),
     Number(&'static str, u64),
 }
+
 pub struct Trace {
     buf: Option<Vec<(u64, Event)>>,
     path: Option<PathBuf>,
     lost: bool,
 }
+
 impl Trace {
     pub fn new(path: Option<PathBuf>, capacity: usize) -> io::Result<Self> {
         let mut buf = Vec::new();
@@ -32,6 +35,7 @@ impl Trace {
             lost: false,
         })
     }
+
     pub fn push(&mut self, event: Event) {
         if let Some(buf) = &mut self.buf {
             if buf.len() < buf.capacity() {
@@ -41,6 +45,7 @@ impl Trace {
             }
         }
     }
+
     pub fn write(&self) -> io::Result<()> {
         if let (Some(path), Some(buf)) = (&self.path, &self.buf) {
             let mut out = BufWriter::new(File::create(path)?);

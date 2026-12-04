@@ -5,11 +5,13 @@ use std::{
     io::{BufRead, Write},
     os::fd::AsFd,
 };
+
 use wayland_client::{
     EventQueue,
     globals::GlobalList,
     protocol::{wl_buffer, wl_callback, wl_shm, wl_shm_pool},
 };
+
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 
 delegate_noop!(Probe: ignore wl_buffer::WlBuffer);
@@ -30,6 +32,7 @@ impl Dispatch<xdg_wm_base::XdgWmBase, ()> for Probe {
         }
     }
 }
+
 impl Dispatch<xdg_surface::XdgSurface, ()> for Probe {
     fn event(
         s: &mut Self,
@@ -45,6 +48,7 @@ impl Dispatch<xdg_surface::XdgSurface, ()> for Probe {
         }
     }
 }
+
 impl Dispatch<wl_callback::WlCallback, ()> for Probe {
     fn event(
         s: &mut Self,
@@ -57,6 +61,7 @@ impl Dispatch<wl_callback::WlCallback, ()> for Probe {
         s.shown = true;
     }
 }
+
 #[expect(
     clippy::too_many_lines,
     reason = "quality backlog: extract named steps"

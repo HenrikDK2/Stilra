@@ -53,6 +53,7 @@ impl Font {
         }
         Some(coords)
     }
+
     pub(crate) fn advance_units(&self, id: u16, coords: &[f32]) -> f32 {
         let base = self
             .table(b"hmtx")

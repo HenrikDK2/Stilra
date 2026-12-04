@@ -12,6 +12,7 @@ impl OutputMemory {
             }
         }
     }
+
     /// Interpolate opaque RGB pixels with an eight-bit fractional weight.
     pub fn fade(&mut self, old: &[u32], new: &[u32], t: u32) {
         assert!(t <= 256 && old.len() == new.len() && old.len() <= self.0.len / 4);

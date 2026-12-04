@@ -8,10 +8,12 @@ use wayland_protocols::wp::linux_dmabuf::zv1::client::{
     zwp_linux_buffer_params_v1 as params, zwp_linux_dmabuf_feedback_v1 as feedback,
     zwp_linux_dmabuf_v1 as manager,
 };
+
 use wm_sys::{
     dmabuf::{Access, Udmabuf, export_sync_file, import_sync_file},
     memory::OutputMemory,
 };
+
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const XR24: u32 = u32::from_le_bytes(*b"XR24");
 delegate_noop!(Client: ignore manager::ZwpLinuxDmabufV1);
@@ -32,6 +34,7 @@ impl Dispatch<params::ZwpLinuxBufferParamsV1, ()> for Client {
     }
     wayland_client::event_created_child!(Client,params::ZwpLinuxBufferParamsV1,[0=>(wl_buffer::WlBuffer,())]);
 }
+
 impl Dispatch<feedback::ZwpLinuxDmabufFeedbackV1, ()> for Client {
     fn event(
         _: &mut Self,
@@ -82,6 +85,7 @@ impl Dispatch<feedback::ZwpLinuxDmabufFeedbackV1, ()> for Client {
         }
     }
 }
+
 #[expect(
     clippy::too_many_lines,
     reason = "quality backlog: extract named steps"

@@ -61,6 +61,7 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Client {
     ) {
     }
 }
+
 macro_rules! events {
     ($m:ident::$t:ident, |$s:ident, $o:ident, $e:ident| $body:block) => {
         events!($m::$t, |$s, $o, $e, _connection, _queue| $body);
@@ -78,6 +79,7 @@ macro_rules! events {
         }
     };
 }
+
 impl Dispatch<wl_callback::WlCallback, &'static str> for Client {
     fn event(
         _: &mut Self,

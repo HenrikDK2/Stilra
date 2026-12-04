@@ -1,4 +1,5 @@
 """Run three independent samples of every configuration; stream completed rows."""
+
 import argparse
 import json
 from pathlib import Path

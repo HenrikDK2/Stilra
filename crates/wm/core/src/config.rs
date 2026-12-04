@@ -3,6 +3,7 @@ use crate::{
     keymap::{self, ALT, SHIFT, SUPER},
     layout::{Gaps, Layout},
 };
+
 use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -83,6 +84,7 @@ pub struct PassRule {
     pub exclusive: bool,
     pattern: String,
 }
+
 impl PassRule {
     pub fn matches(&self, id: &str) -> bool {
         app::matches(&self.pattern, id)
@@ -95,6 +97,7 @@ pub struct Keys {
     pub pass: Vec<PassRule>,
     pass_modes: Vec<(Combo, bool)>,
 }
+
 impl Keys {
     pub fn pass_mode(&self, combo: Combo) -> Option<bool> {
         self.pass_modes
@@ -102,12 +105,14 @@ impl Keys {
             .ok()
             .map(|i| self.pass_modes[i].1)
     }
+
     fn index_pass_rules(&mut self) {
         self.pass_modes = self.pass.iter().map(|r| (r.combo, r.exclusive)).collect();
         self.pass_modes
             .sort_unstable_by_key(|&(key, exclusive)| (key, !exclusive));
         self.pass_modes.dedup_by_key(|r| r.0);
     }
+
     pub fn action(&self, binding_mod: u32, combo: Combo) -> Option<Action> {
         self.overrides
             .get(&combo)
@@ -115,6 +120,7 @@ impl Keys {
             .unwrap_or_else(|| keymap::lookup(binding_mod, combo.modifiers, combo.key))
     }
 }
+
 #[derive(Default)]
 pub struct Config {
     pub peak_nits: Option<f64>,
@@ -130,6 +136,7 @@ pub struct Config {
     pub terminal: Option<String>,
     pub launcher: Option<String>,
 }
+
 fn action(args: &[&str]) -> Option<Action> {
     Some(match args {
         ["terminal"] => Action::Terminal,
@@ -168,6 +175,7 @@ fn action(args: &[&str]) -> Option<Action> {
         _ => return None,
     })
 }
+
 mod parser;
 pub use parser::Diagnostic;
 pub const DEFAULT_CONFIG: &str = concat!(

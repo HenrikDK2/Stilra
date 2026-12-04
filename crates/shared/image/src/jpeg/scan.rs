@@ -134,6 +134,7 @@ impl Decoder {
         Ok(())
     }
 }
+
 #[expect(
     clippy::too_many_arguments,
     reason = "quality backlog: group decoder parameters"

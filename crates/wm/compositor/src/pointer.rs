@@ -27,6 +27,7 @@ impl State {
             self.route_pointer(time, false);
         }
     }
+
     pub fn pointer_targets(&self) -> impl Iterator<Item = &server_pointer::WlPointer> {
         self.pointers.iter().filter(|p| {
             self.host
@@ -35,6 +36,7 @@ impl State {
                 .is_some_and(|s| p.id().same_client_as(&s.id()))
         })
     }
+
     pub(crate) fn pointer_leave(&mut self) {
         if let Some(old) = &self.host.over
             && old.is_alive()
@@ -48,6 +50,7 @@ impl State {
         }
         self.host.over = None;
     }
+
     pub fn motion(&mut self, time: u32, x: f64, y: f64) {
         self.host.position = (x, y);
         if self.drag_motion(x as i32, y as i32) {
@@ -55,6 +58,7 @@ impl State {
         }
         self.route_pointer(time, true);
     }
+
     fn route_pointer(&mut self, time: u32, send_motion: bool) {
         let (x, y) = self.host.position;
         let point = Rect::new(x.floor() as i32, y.floor() as i32, 1, 1);

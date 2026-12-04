@@ -3,6 +3,7 @@ use std::{
     env,
     io::{self, Write},
 };
+
 use wayland_client::{
     Connection, Dispatch, QueueHandle, delegate_noop,
     globals::{GlobalListContents, registry_queue_init},
@@ -11,6 +12,7 @@ use wayland_client::{
         wl_shm_pool, wl_surface,
     },
 };
+
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 #[expect(
     clippy::struct_excessive_bools,
@@ -32,6 +34,7 @@ pub(crate) struct Surface {
     step: bool,
     ready_keys: bool,
 }
+
 impl Surface {
     fn frame(&mut self, q: &QueueHandle<Self>) {
         self.waiting = !self.buffers.attach(&self.surface);
@@ -85,6 +88,7 @@ impl Dispatch<xdg_toplevel::XdgToplevel, ()> for Surface {
         }
     }
 }
+
 impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Surface {
     fn event(
         _: &mut Self,
@@ -96,6 +100,7 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Surface {
     ) {
     }
 }
+
 impl Dispatch<wl_callback::WlCallback, ()> for Surface {
     fn event(
         s: &mut Self,
@@ -135,6 +140,7 @@ impl Dispatch<wl_callback::WlCallback, ()> for Surface {
         s.frame(q);
     }
 }
+
 impl Dispatch<xdg_wm_base::XdgWmBase, ()> for Surface {
     fn event(
         _: &mut Self,
@@ -149,6 +155,7 @@ impl Dispatch<xdg_wm_base::XdgWmBase, ()> for Surface {
         }
     }
 }
+
 impl Dispatch<xdg_surface::XdgSurface, ()> for Surface {
     fn event(
         s: &mut Self,
@@ -178,6 +185,7 @@ impl Dispatch<xdg_surface::XdgSurface, ()> for Surface {
         }
     }
 }
+
 impl Dispatch<wl_keyboard::WlKeyboard, ()> for Surface {
     fn event(
         s: &mut Self,
@@ -206,6 +214,7 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Surface {
         }
     }
 }
+
 pub(super) fn run() -> Result<()> {
     let conn = super::private_connection()?;
     let (globals, mut queue) = registry_queue_init::<Surface>(&conn)?;

@@ -165,6 +165,7 @@ impl Value {
             .collect()
     }
 }
+
 pub(crate) fn path(text: &str) -> bool {
     text == "/"
         || text.strip_prefix('/').is_some_and(|p| {

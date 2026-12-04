@@ -8,6 +8,7 @@ pub(super) struct Slot {
     pub semaphore: Handle,
     pub fence: Handle,
 }
+
 impl Device {
     pub(super) fn init_commands(&mut self, family: u32) -> Result<()> {
         let pool = CommandPoolCreateInfo {
@@ -40,6 +41,7 @@ impl Device {
             check((self.f.end)(self.buffer), "vkEndCommandBuffer")
         }
     }
+
     fn acquire_slot(&mut self) -> Result<usize> {
         // SAFETY: mutable device access serializes use. Only reset a completed submission.
         unsafe {
@@ -76,6 +78,7 @@ impl Device {
             Ok(self.slots.len() - 1)
         }
     }
+
     /// Submit the recorded empty buffer. Watch the returned sync_file for EPOLLIN.
     pub fn submit(&mut self) -> Result<OwnedFd> {
         if self.submission_failed {

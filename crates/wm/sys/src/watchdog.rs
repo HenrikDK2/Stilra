@@ -11,6 +11,7 @@ pub struct StallWatchdog {
     timer: [i64; 4],
     refresh_ns: u64,
 }
+
 impl StallWatchdog {
     pub fn new(micros: u32) -> Self {
         let micros = micros.max(1);
@@ -26,9 +27,11 @@ impl StallWatchdog {
             refresh_ns: u64::from(micros) * 100,
         }
     }
+
     pub fn restart(&self) {
         self.arm(crate::time::monotonic_ns());
     }
+
     fn arm(&self, now: u64) {
         // SAFETY: Initialized Linux itimerval; no old value requested.
         unsafe {
@@ -36,12 +39,14 @@ impl StallWatchdog {
         }
         self.last_arm.set(now);
     }
+
     fn disarm(&self) {
         // SAFETY: A zero itimerval cancels the process timer; no old value requested.
         unsafe {
             setitimer(0, &[0; 4], std::ptr::null_mut());
         }
     }
+
     pub fn wait(&self, poll: &Poll) -> io::Result<u64> {
         // Keep the timer across ready events. Disarm only at the idle boundary.
         if let Some(token) = poll.next(0)? {
@@ -58,6 +63,7 @@ impl StallWatchdog {
         Ok(token)
     }
 }
+
 impl Drop for StallWatchdog {
     fn drop(&mut self) {
         self.disarm();

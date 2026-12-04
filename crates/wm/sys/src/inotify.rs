@@ -23,6 +23,7 @@ pub struct Watch {
     ancestor: bool,
     descriptor: i32,
 }
+
 impl Watch {
     pub fn new(path: &Path) -> io::Result<Self> {
         // SAFETY: Linux x86_64 O_NONBLOCK | O_CLOEXEC. No pointer arguments.
@@ -42,6 +43,7 @@ impl Watch {
         watch.arm()?;
         Ok(watch)
     }
+
     fn arm(&mut self) -> io::Result<()> {
         // Watch the nearest existing parent and descend when the next component appears.
         let mut target = self.path.as_path();
@@ -77,6 +79,7 @@ impl Watch {
             target = parent;
         }
     }
+
     pub fn changed(&mut self) -> io::Result<bool> {
         let mut buf = [0u8; 4096];
         let mut hit = false;
@@ -107,6 +110,7 @@ impl Watch {
         Ok(hit && !self.ancestor)
     }
 }
+
 impl AsFd for Watch {
     fn as_fd(&self) -> BorrowedFd<'_> {
         self.file.as_fd()

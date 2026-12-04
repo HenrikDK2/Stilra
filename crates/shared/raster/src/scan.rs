@@ -3,6 +3,7 @@ pub(crate) type Point = (f64, f64);
 pub(crate) fn mid(a: Point, b: Point) -> Point {
     ((a.0 + b.0) * 0.5, (a.1 + b.1) * 0.5)
 }
+
 #[expect(
     clippy::many_single_char_names,
     reason = "quality backlog: rename local bindings"
@@ -15,6 +16,7 @@ fn flat(p: Point, a: Point, b: Point) -> bool {
     let dy = p.1 - a.1 - t * y;
     dx * dx + dy * dy < 0.008 * 0.008
 }
+
 #[expect(
     clippy::many_single_char_names,
     reason = "quality backlog: rename local bindings"
@@ -33,6 +35,7 @@ fn curve(a: Point, b: Point, c: Point, d: Point, n: u8, line: &mut impl FnMut(Po
     curve(a, ab, l, m, n + 1, line);
     curve(m, r, cd, d, n + 1, line);
 }
+
 #[expect(
     clippy::many_single_char_names,
     reason = "quality backlog: rename local bindings"
@@ -82,6 +85,7 @@ pub(crate) fn contours(path: &Path, buf: &mut Vec<Point>, mut visit: impl FnMut(
     buf.dedup();
     visit(buf, false);
 }
+
 #[derive(Clone, Copy)]
 struct Edge {
     x: f64,
@@ -90,11 +94,13 @@ struct Edge {
     slope: f64,
     sign: i32,
 }
+
 impl Edge {
     fn at(self, y: f64) -> f64 {
         self.x + (y - self.y) * self.slope
     }
 }
+
 #[derive(Default)]
 pub(crate) struct Scan {
     points: Vec<Point>,
@@ -124,6 +130,7 @@ fn integral(a: f64, b: f64) -> f64 {
     let v = r.clamp(0., 1.);
     ((v - u) * (v + u) * 0.5 + (r - l.max(1.)).max(0.)) / (r - l)
 }
+
 impl Scan {
     #[expect(
         clippy::many_single_char_names,

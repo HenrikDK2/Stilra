@@ -6,6 +6,7 @@ pub enum Mode {
     #[default]
     Lazy,
 }
+
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub enum Keys {
     None,
@@ -13,6 +14,7 @@ pub enum Keys {
     Rules,
     All,
 }
+
 impl std::str::FromStr for Mode {
     type Err = &'static str;
     fn from_str(v: &str) -> Result<Self, Self::Err> {
@@ -24,6 +26,7 @@ impl std::str::FromStr for Mode {
         }
     }
 }
+
 impl std::str::FromStr for Keys {
     type Err = &'static str;
     fn from_str(v: &str) -> Result<Self, Self::Err> {
@@ -75,6 +78,7 @@ pub struct RoutedKey {
     pub mods: u16,
     pub down: bool,
 }
+
 impl crate::State {
     pub fn route_xrule(
         &mut self,
@@ -143,6 +147,7 @@ pub struct FocusDelivery {
     pub window: Option<u32>,
     keys: Vec<SeatKey>,
 }
+
 struct SeatKey {
     serial: u32,
     time: u32,
@@ -150,14 +155,17 @@ struct SeatKey {
     down: bool,
     mods: [u32; 4],
 }
+
 impl FocusDelivery {
     pub fn reserve(&mut self) {
         self.keys.reserve(16);
     }
+
     pub fn change(&mut self, window: Option<u32>) {
         self.window = window;
         self.keys.clear();
     }
+
     pub fn hold(&mut self, serial: u32, time: u32, key: u32, down: bool, mods: [u32; 4]) -> bool {
         if self.window.is_none() {
             return false;
@@ -172,6 +180,7 @@ impl FocusDelivery {
         true
     }
 }
+
 impl crate::State {
     #[expect(
         clippy::many_single_char_names,

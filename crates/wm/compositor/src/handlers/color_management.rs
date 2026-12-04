@@ -6,6 +6,7 @@ use wayland_protocols::wp::color_management::v1::server::{
     wp_image_description_creator_params_v1 as params, wp_image_description_info_v1 as info,
     wp_image_description_v1 as image,
 };
+
 use wl_surface::WlSurface;
 use wm_color::{ColorDescription, Primaries, Transfer};
 mod creator;
@@ -71,6 +72,7 @@ pub struct OutputColor {
     outputs: Vec<output::WpColorManagementOutputV1>,
     feedback: Vec<feedback::WpColorManagementSurfaceFeedbackV1>,
 }
+
 impl OutputColor {
     fn next_id(&mut self) -> u32 {
         self.serial = self
@@ -79,6 +81,7 @@ impl OutputColor {
             .expect("color identity exhausted");
         self.serial
     }
+
     fn image(&mut self) -> Image {
         if self.identity == 0 {
             self.identity = self.next_id();
@@ -89,6 +92,7 @@ impl OutputColor {
             information: true,
         }
     }
+
     pub fn cleanup(&mut self) {
         // The Wayland backend installs new object data after the request returns.
         for info in self.pending_done.drain(..).filter(Resource::is_alive) {
@@ -99,6 +103,7 @@ impl OutputColor {
             .retain(|f| f.is_alive() && f.data::<WlSurface>().is_some_and(Resource::is_alive));
     }
 }
+
 impl State {
     pub fn set_output_color(&mut self, description: ColorDescription) {
         let c = &mut self.color_protocol;

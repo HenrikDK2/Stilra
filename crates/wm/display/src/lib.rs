@@ -15,11 +15,13 @@ pub enum Source {
     DisplayId,
     Override,
 }
+
 #[derive(Clone, Debug)]
 pub struct Field<T> {
     pub value: T,
     pub source: Source,
 }
+
 impl Source {
     fn field<T>(self, value: T) -> Field<T> {
         Field {
@@ -38,6 +40,7 @@ pub struct Timing {
     pub clock_khz: u32,
     pub interlaced: bool,
 }
+
 impl Timing {
     pub fn refresh_hz(self) -> f64 {
         f64::from(self.clock_khz) * if self.interlaced { 2000. } else { 1000. }
@@ -45,12 +48,14 @@ impl Timing {
                 * (f64::from(self.height) + f64::from(self.vblank)))
     }
 }
+
 #[derive(Clone, Debug)]
 pub struct Mode {
     pub timing: Timing,
     pub sources: Vec<Source>,
     pub preferred_by: Vec<Source>,
 }
+
 pub type Xy = [f64; 2];
 /// Red, green, blue and white, in CIE 1931 xy.
 pub type Primaries = [Xy; 4];
@@ -60,6 +65,7 @@ pub struct RangeLimits {
     pub horizontal_khz: [u16; 2],
     pub max_clock_mhz: u16,
 }
+
 #[derive(Debug, Default)]
 pub struct Capabilities {
     pub manufacturer: Option<Field<String>>,
@@ -84,13 +90,16 @@ pub struct Capabilities {
     pub modes: Vec<Mode>,
     pub unsupported: Vec<Field<u8>>,
 }
+
 pub type Error = &'static str;
 fn le(b: &[u8], i: usize) -> u16 {
     u16::from_le_bytes([b[i], b[i + 1]])
 }
+
 fn checksum(b: &[u8]) -> bool {
     b.iter().fold(0u8, |a, b| a.wrapping_add(*b)) == 0
 }
+
 impl Capabilities {
     fn mode(&mut self, timing: Timing, source: Source, preferred: bool) {
         if let Some(m) = self.modes.iter_mut().find(|m| m.timing == timing) {
@@ -108,6 +117,7 @@ impl Capabilities {
             })
         }
     }
+
     fn detailed(&mut self, b: &[u8], source: Source, preferred: bool) -> Result<(), Error> {
         if b.len() != 18 {
             return Err("invalid detailed timing length");
@@ -140,6 +150,7 @@ impl Capabilities {
         Ok(())
     }
 }
+
 #[expect(
     clippy::too_many_lines,
     reason = "quality backlog: extract named steps"

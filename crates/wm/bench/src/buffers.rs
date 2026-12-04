@@ -7,6 +7,7 @@ use std::{
     path::Path,
     rc::Rc,
 };
+
 use wayland_client::{
     QueueHandle,
     protocol::{wl_buffer, wl_shm},
@@ -94,6 +95,7 @@ pub struct Buffers {
     mode: String,
     terminal: bool,
 }
+
 impl Buffers {
     pub fn new(
         shm: &wl_shm::WlShm,
@@ -242,6 +244,7 @@ impl Buffers {
         true
     }
 }
+
 impl Drop for Buffers {
     fn drop(&mut self) {
         for slot in &self.slots {

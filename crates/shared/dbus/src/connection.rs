@@ -85,6 +85,7 @@ impl Connection {
     pub fn wants_write(&self) -> bool {
         !self.output.is_empty() && self.authentication != Authentication::AwaitingReply
     }
+
     /// Call on writable readiness while wants_write() is true.
     pub fn flush(&mut self) -> Result<()> {
         while self.wants_write() {
@@ -147,6 +148,7 @@ impl Connection {
         self.input.drain(..consumed);
         Ok(())
     }
+
     /// Drain readable frames. Discard the connection after an error.
     pub fn poll_read(&mut self) -> Result<Vec<Message>> {
         let mut messages = Vec::new();

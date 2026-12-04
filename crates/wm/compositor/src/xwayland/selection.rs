@@ -6,6 +6,7 @@ use std::{
     os::{fd::AsFd, unix::net::UnixStream},
     sync::Arc,
 };
+
 use wm_sys::event::Poll;
 use wm_x11::{Connection, Event, wm::Atoms};
 
@@ -18,6 +19,7 @@ pub struct Selection {
     pub timestamp: u32,
     pub remote: u32,
 }
+
 enum Transfer {
     Send {
         file: File,
@@ -30,11 +32,13 @@ enum Transfer {
         bytes: Vec<u8>,
     },
 }
+
 impl Selection {
     fn token(&mut self) -> u64 {
         self.next = self.next.wrapping_add(1);
         FIRST + u64::from(self.next)
     }
+
     pub fn writes(&mut self, s: &mut State, poll: &Poll) {
         for (mut file, text) in s.clipboard.writes.drain(..) {
             if wm_sys::inherit::nonblocking(&file).is_err() {
@@ -52,6 +56,7 @@ impl Selection {
             }
         }
     }
+
     pub fn request(
         &mut self,
         c: &mut Connection,
@@ -100,6 +105,7 @@ impl Selection {
         c.selection_notify(requestor, selection, target, accepted, time)?;
         Ok(())
     }
+
     pub fn service(&mut self, c: &mut Connection, token: u64) -> io::Result<()> {
         let Some(transfer) = self.transfers.get_mut(&token) else {
             return Ok(());
@@ -150,6 +156,7 @@ impl Selection {
         Ok(())
     }
 }
+
 fn pending_write(file: &mut File, text: &[u8], offset: &mut usize) -> io::Result<bool> {
     while *offset < text.len() {
         match file.write(&text[*offset..]) {

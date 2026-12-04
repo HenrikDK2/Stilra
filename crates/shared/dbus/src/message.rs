@@ -4,6 +4,7 @@ use crate::{
     encode::{pad, put},
     invalid,
 };
+
 use std::io::Result;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -220,9 +221,11 @@ impl Message {
         Ok(message)
     }
 }
+
 pub(crate) fn signature(body: &[Value]) -> String {
     body.iter().map(|value| value.ty().signature()).collect()
 }
+
 fn reject_file_descriptors(value: &Value) -> Result<()> {
     match value {
         Value::Fd(_) => Err(std::io::Error::other("SCM_RIGHTS unavailable")),
@@ -235,6 +238,7 @@ fn reject_file_descriptors(value: &Value) -> Result<()> {
         _ => Ok(()),
     }
 }
+
 pub(crate) fn frame(bytes: &[u8]) -> Result<(usize, usize)> {
     if bytes.len() < 16 || !matches!(bytes[0], b'l' | b'B') || bytes[3] != 1 {
         return Err(invalid());

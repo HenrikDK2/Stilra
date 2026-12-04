@@ -1,4 +1,5 @@
 """Private session lifecycle, input pacing and procfs sampling."""
+
 from contextlib import contextmanager, ExitStack
 import os
 from pathlib import Path
@@ -13,10 +14,11 @@ import sys
 import time
 
 CLOCK = time.monotonic_ns
-SIZE = os.environ.get("WM_BENCH_SIZE","800x600")
+SIZE = os.environ.get("WM_BENCH_SIZE", "800x600")
 WORKERS = 2
 TIMEOUT = 4
 WARMUP = 4
+
 
 def stats(values):
     v = sorted(values)
@@ -47,12 +49,8 @@ def stop(proc):
 def receive(proc, expected=None, timeout=TIMEOUT):
     deadline = time.monotonic() + timeout
     while True:
-        if not select.select(
-            [proc.stdout], [], [], max(0, deadline - time.monotonic())
-        )[0]:
-            raise TimeoutError(
-                f"waiting for {expected or 'send timestamp'} from {proc.args}"
-            )
+        if not select.select([proc.stdout], [], [], max(0, deadline - time.monotonic()))[0]:
+            raise TimeoutError(f"waiting for {expected or 'send timestamp'} from {proc.args}")
         line = proc.stdout.readline()
         if not line:
             raise RuntimeError(f"{proc.args} closed output")
@@ -76,7 +74,10 @@ class Session:
         ):
             self.env.pop(k, None)
         self.env.update(
-            WM_BENCH_SIZE=SIZE,XDG_RUNTIME_DIR=str(path), WAYLAND_DISPLAY="wm-bench", SHELL="/bin/sh"
+            WM_BENCH_SIZE=SIZE,
+            XDG_RUNTIME_DIR=str(path),
+            WAYLAND_DISPLAY="wm-bench",
+            SHELL="/bin/sh",
         )
         for name in (
             "XDG_CONFIG_HOME",
@@ -89,7 +90,9 @@ class Session:
         terminal = path / "terminal"
         corpus = path / "terminal-output"
         rng = random.Random(int(self.env.get("WM_BENCH_SEED", 17)))
-        words = "build cache target frame output dispatch layout client image compose duration".split()
+        words = (
+            "build cache target frame output dispatch layout client image compose duration".split()
+        )
         with corpus.open("w") as stream:
             for index in range(256):
                 message = " ".join(rng.choices(words, k=rng.randrange(3, 12)))
@@ -120,7 +123,7 @@ class Session:
         if config := self.env.get("WM_BENCH_CONFIG"):
             args += ["--config", config]
         if trace:
-            args += ["--trace", path / "trace","--trace-events",str(max(1<<18,trace*64))]
+            args += ["--trace", path / "trace", "--trace-events", str(max(1 << 18, trace * 64))]
         start = CLOCK()
         self.wm = self.process(args, stdout=sp.PIPE, stderr=sp.STDOUT if messages else self.log)
         receive(self.wm, "wm-bench")
@@ -131,16 +134,16 @@ class Session:
         if wallpaper and self.env.get("WM_BENCH_WALLPAPER") != "synthetic-none":
             image = path / "desktop.ppm"
             sp.run([self.bench, "wallpaper", SIZE, "29", image], check=True)
-            wall = self.process(["env", "WAYLAND_DEBUG=client", self.bench.with_name("wallpaper"),
-                                 "-i", image], stderr=sp.PIPE)
+            wall = self.process(
+                ["env", "WAYLAND_DEBUG=client", self.bench.with_name("wallpaper"), "-i", image],
+                stderr=sp.PIPE,
+            )
             for message in wall.stderr:
                 if b"wl_buffer" in message and b"release" in message:
                     break
             else:
                 raise RuntimeError("wallpaper exited before first release")
-        self.keyboard = self.process(
-            [self.bench, "stream"], stdin=sp.PIPE, stdout=sp.PIPE
-        )
+        self.keyboard = self.process([self.bench, "stream"], stdin=sp.PIPE, stdout=sp.PIPE)
         receive(self.keyboard, "ready")
 
     def process(self, args, **kw):
@@ -191,7 +194,9 @@ def session(trace=False, messages=False, hdr=False, wallpaper=True):
         try:
             current = Session(Path(directory), stack, trace, messages, hdr, wallpaper)
             yield current
-            for line in dict.fromkeys((Path(directory) / "log").read_text(errors="replace").splitlines()):
+            for line in dict.fromkeys(
+                (Path(directory) / "log").read_text(errors="replace").splitlines()
+            ):
                 if line.startswith("content "):
                     print(line, file=sys.stderr)
         except Exception as exc:
@@ -203,16 +208,15 @@ def session(trace=False, messages=False, hdr=False, wallpaper=True):
 
 def cpu_time(pid):
     """Total scheduler runtime of the compositor threads, in nanoseconds."""
-    return sum(int(stat.read_text().split()[0])
-               for stat in Path(f"/proc/{pid}/task").glob("*/schedstat"))
+    return sum(
+        int(stat.read_text().split()[0]) for stat in Path(f"/proc/{pid}/task").glob("*/schedstat")
+    )
 
 
 def fields(path):
     return {
         k: int(v.split()[0])
-        for k, v in (
-            line.split(":", 1) for line in path.read_text().splitlines() if ":" in line
-        )
+        for k, v in (line.split(":", 1) for line in path.read_text().splitlines() if ":" in line)
         if v.strip() and v.split()[0].isdigit()
     }
 
@@ -263,9 +267,5 @@ def window(groups, wait):
     for name, row in after.items():
         for k in row:
             if k not in ("rss_kib", "pss_kib"):
-                row[k] = (
-                    row[k] - before[name][k]
-                    if None not in (row[k], before[name][k])
-                    else None
-                )
+                row[k] = row[k] - before[name][k] if None not in (row[k], before[name][k]) else None
     return dict(elapsed_ns=CLOCK() - start, groups=after)

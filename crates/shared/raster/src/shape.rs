@@ -30,10 +30,12 @@ impl Path {
         self.cubic_to(x, y + a - k * a, x + a - k * a, y, x + a, y);
         self.close();
     }
+
     pub fn circle(&mut self, x: f32, y: f32, r: f32) {
         self.rounded_rect(x - r, y - r, 2. * r, 2. * r, [r; 4]);
     }
 }
+
 impl Canvas<'_> {
     /// One-pixel horizontal or vertical line, starting on the pixel grid.
     #[expect(

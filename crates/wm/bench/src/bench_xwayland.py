@@ -1,30 +1,42 @@
 """Mixed native/X11 input, window lifecycle and metadata workload."""
+
 from bisect import bisect_right
 from pathlib import Path
 import subprocess as sp
 from bench_session import TIMEOUT, WARMUP, descendants, receive, session, stats, stop
 
+
 def xwayland(n, maps, repeats, properties, windows, size):
     """Client receipt timestamps, compositor trace spans, private wm scheduler CPU."""
-    samples = {name: [] for name in (
-        "native_key", "x_key", "mixed_focus_frame", "map_frame",
-        "cold_connect_frame", "property_configure_cpu",
-    )}
+    samples = {
+        name: []
+        for name in (
+            "native_key",
+            "x_key",
+            "mixed_focus_frame",
+            "map_frame",
+            "cold_connect_frame",
+            "property_configure_cpu",
+        )
+    }
     for _ in range(repeats):
         with session(trace=n + maps + windows + 50) as s:
             # Profiling wrappers may be the immediate process; the authority is
             # named for the compositor that created this private Wayland socket.
-            auth, = s.path.glob("wm-X*-*.auth")
+            (auth,) = s.path.glob("wm-X*-*.auth")
             pid = int(auth.stem.rsplit("-", 1)[1])
             if pid != s.wm.pid and pid not in descendants(s.wm.pid):
                 raise RuntimeError("foreign X authority")
+
             def xclient(work="keys", count=0):
-                p = s.process([s.bench, "xsurface", str(pid), work, str(count)],
-                              stdin=sp.PIPE, stdout=sp.PIPE)
+                p = s.process(
+                    [s.bench, "xsurface", str(pid), work, str(count)], stdin=sp.PIPE, stdout=sp.PIPE
+                )
                 tag, start = receive(p).split()
                 assert tag == "connect"
                 receive(p, "enter")
                 return p, int(start)
+
             def keys(p, name):
                 for i in range(n + WARMUP):
                     start = s.send("a")
@@ -32,6 +44,7 @@ def xwayland(n, maps, repeats, properties, windows, size):
                     assert tag == "key"
                     if i >= WARMUP:
                         samples[name].append(int(end) - start)
+
             anchor, cold = xclient()
             for _ in range(maps):
                 p, _ = xclient()
@@ -63,14 +76,18 @@ def xwayland(n, maps, repeats, properties, windows, size):
             samples["property_configure_cpu"].append((end - start) // properties)
             s.finish()
             trace = [line.split() for line in (s.path / "trace").read_text().splitlines()]
-            times = {name: [int(row[0]) for row in trace if len(row) == 3 and row[1] == name]
-                     for name in ("focus", "frame", "map", "x_map_request")}
+            times = {
+                name: [int(row[0]) for row in trace if len(row) == 3 and row[1] == name]
+                for name in ("focus", "frame", "map", "x_map_request")
+            }
+
             def following(name, stamp):
                 return times[name][bisect_right(times[name], stamp)]
+
             requests = times["x_map_request"]
             if len(requests) != 1 + maps + windows:
                 raise RuntimeError("missing X MapRequest trace")
-            for i, request in enumerate(requests[:maps + 1]):
+            for i, request in enumerate(requests[: maps + 1]):
                 frame = following("frame", following("map", request))
                 if i == 0:
                     samples["cold_connect_frame"].append(frame - cold)
@@ -79,5 +96,12 @@ def xwayland(n, maps, repeats, properties, windows, size):
             for start in sends:
                 frame = following("frame", following("focus", start))
                 samples["mixed_focus_frame"].append(frame - start)
-    return dict(iterations=n, sessions=repeats, warm_maps=maps, properties=properties,
-                additional_x_windows=windows, size=size, samples_ns={k: stats(v) for k,v in samples.items()})
+    return dict(
+        iterations=n,
+        sessions=repeats,
+        warm_maps=maps,
+        properties=properties,
+        additional_x_windows=windows,
+        size=size,
+        samples_ns={k: stats(v) for k, v in samples.items()},
+    )

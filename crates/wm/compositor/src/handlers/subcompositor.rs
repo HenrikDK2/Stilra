@@ -98,6 +98,7 @@ impl State {
         }
         false
     }
+
     pub fn commit(&mut self, obj: &WlSurface) {
         let Some(s) = self.surfaces.iter_mut().find(|s| s.obj == *obj) else {
             return;
@@ -143,6 +144,7 @@ impl State {
         }
         self.children(obj);
     }
+
     fn apply_cache(&mut self, obj: &WlSurface) {
         let Some(s) = self.surface_mut(obj) else {
             return;
@@ -167,6 +169,7 @@ impl State {
             std::mem::swap(&mut s.damage, &mut sub.damage);
         }
     }
+
     fn children(&mut self, parent: &WlSurface) {
         let mut pending = std::mem::take(&mut self.child_queue);
         pending.push((parent.clone(), false));
@@ -212,6 +215,7 @@ impl State {
         }
         self.position_children();
     }
+
     pub fn position_children(&mut self) {
         for _ in 0..self.surfaces.len() {
             let mut changed = false;
@@ -253,6 +257,7 @@ impl State {
         }
     }
 }
+
 impl Surface {
     pub fn dead_sub(&self) -> bool {
         self.sub

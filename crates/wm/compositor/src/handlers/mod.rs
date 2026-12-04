@@ -6,6 +6,7 @@ use wayland_server::protocol::*;
 use wayland_server::{
     Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource, WEnum,
 };
+
 macro_rules! global {
     ($iface:ty,|$s:ident,$obj:ident|$body:block) => {
         impl GlobalDispatch<$iface, ()> for State {
@@ -26,6 +27,7 @@ macro_rules! global {
         global!($iface, |_s, _obj| {});
     };
 }
+
 macro_rules! requests {
  ($module:ident::$iface:ident,$data:ty,|$s:ident,$obj:ident,$req:ident,$ud:ident,$init:ident|$body:block)=>{
  impl Dispatch<$module::$iface,$data> for State{
@@ -33,6 +35,7 @@ macro_rules! requests {
  }};
  ($module:ident::$iface:ident)=>{requests!($module::$iface,(),|_s,_obj,_req,_ud,_init|{});};
 }
+
 pub mod color_management;
 pub mod color_representation;
 mod compositor;
@@ -66,6 +69,7 @@ pub fn register(d: &DisplayHandle) -> std::io::Result<()> {
     add!(wl_subcompositor::WlSubcompositor=>1,wl_compositor::WlCompositor=>4,wl_shm::WlShm=>1,wl_seat::WlSeat=>5,wl_data_device_manager::WlDataDeviceManager=>3,xdg_wm_base::XdgWmBase=>3,zxdg_decoration_manager_v1::ZxdgDecorationManagerV1=>1,zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1=>1,zwlr_layer_shell_v1::ZwlrLayerShellV1=>4);
     Ok(())
 }
+
 pub use shm::Buffer;
 
 pub use subcompositor::Subsurface;

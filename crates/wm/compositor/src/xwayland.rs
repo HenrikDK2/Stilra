@@ -15,6 +15,7 @@ use std::{
     process::{Child, Command},
     sync::Arc,
 };
+
 use wayland_server::DisplayHandle;
 use wm_sys::{
     event::{Poll, Signals},
@@ -38,6 +39,7 @@ impl Drop for Remove {
         let _ = fs::remove_file(&self.0);
     }
 }
+
 pub struct Server {
     pub display: String,
     authority: Remove,
@@ -47,18 +49,21 @@ pub struct Server {
     _lock: Remove,
     running: Option<Running>,
 }
+
 struct Running {
     child: Child,
     ready: Option<ready::Notice>,
     announced: bool,
     manager: manager::Manager,
 }
+
 impl Drop for Running {
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
 }
+
 impl Server {
     pub fn reserve(dir: &Path, runtime: &Path) -> io::Result<Self> {
         let sockets = dir.join(".X11-unix");
@@ -126,15 +131,18 @@ impl Server {
         }
         Err(io::ErrorKind::AddrInUse.into())
     }
+
     pub fn authority(&self) -> &Path {
         &self.authority.0
     }
+
     pub fn listen(&self, poll: &Poll) -> io::Result<()> {
         for fd in &self.listeners {
             poll.watch(fd.as_fd(), LISTENER)?;
         }
         Ok(())
     }
+
     pub fn start(
         &mut self,
         poll: &Poll,
@@ -192,6 +200,7 @@ impl Server {
         self.running = Some(running);
         Ok(())
     }
+
     pub fn update(&mut self, state: &mut crate::State, poll: &Poll, token: u64) -> io::Result<()> {
         let Some(server) = self.running.as_mut() else {
             return Ok(());
@@ -213,11 +222,13 @@ impl Server {
         }
         Ok(())
     }
+
     pub fn rematch_classes(&mut self) {
         if let Some(server) = &mut self.running {
             server.manager.rematch_classes();
         }
     }
+
     pub fn ready(&mut self, state: &mut crate::State, poll: &Poll) -> io::Result<()> {
         if let Some(server) = self.running.as_mut()
             && let Some(notice) = server.ready.as_mut()
@@ -233,6 +244,7 @@ impl Server {
         }
         Ok(())
     }
+
     pub fn reject_pending(&self) -> io::Result<()> {
         for fd in &self.listeners {
             loop {
@@ -246,6 +258,7 @@ impl Server {
         }
         Ok(())
     }
+
     fn reset(&mut self, state: &mut crate::State, poll: &Poll) -> io::Result<()> {
         let early = self.running.take().is_some_and(|s| !s.announced);
         if early {
@@ -273,6 +286,7 @@ impl Server {
         }
         self.listen(poll)
     }
+
     pub fn reap(&mut self, state: &mut crate::State, poll: &Poll) -> io::Result<()> {
         if let Some(server) = self.running.as_mut()
             && server.child.try_wait()?.is_some()

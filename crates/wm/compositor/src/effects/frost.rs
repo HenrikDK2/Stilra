@@ -11,6 +11,7 @@ const fn noise() -> [i16; 256] {
     }
     tile
 }
+
 const NOISE: [i16; 256] = noise();
 
 pub fn finish(mut pixels: Vec<[u8; 4]>, strength: u8) -> Vec<[u8; 4]> {

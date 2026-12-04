@@ -47,6 +47,7 @@ atoms! {
     surface_id = "WL_SURFACE_ID",
     surface_serial = "WL_SURFACE_SERIAL",
 }
+
 impl Atoms {
     /// Select root redirection first and check for Access. Verify ownership with
     /// the returned GetSelectionOwner sequence before announcing MANAGER.
@@ -54,6 +55,7 @@ impl Atoms {
         c.set_selection_owner(owner, self.wm_selection, time)?;
         c.get_selection_owner(self.wm_selection)
     }
+
     pub fn announce(&self, c: &mut Connection, root: u32, owner: u32, time: u32) -> Sequence {
         c.client_message(
             root,
@@ -63,6 +65,7 @@ impl Atoms {
             [time, self.wm_selection, owner, 0, 0],
         )
     }
+
     pub fn publish(
         &self,
         c: &mut Connection,
@@ -78,9 +81,11 @@ impl Atoms {
         let data: Vec<_> = supported.iter().flat_map(|x| x.to_le_bytes()).collect();
         c.change_property(root, self.supported, 4, 32, &data)
     }
+
     pub fn set_active(&self, c: &mut Connection, root: u32, w: u32) -> Sequence {
         c.change_property(root, self.active, 33, 32, &w.to_le_bytes())
     }
+
     /// Supply the current state list and reusable scratch space to preserve other states.
     pub fn set_fullscreen(
         &self,
@@ -101,6 +106,7 @@ impl Atoms {
         }
         c.change_property(w, self.state, 4, 32, scratch)
     }
+
     pub fn fullscreen_request(&self, e: Event, current: bool) -> Option<(u32, bool)> {
         if let Event::ClientMessage {
             window,
@@ -124,12 +130,15 @@ impl Atoms {
             None
         }
     }
+
     pub fn delete_window(&self, c: &mut Connection, w: u32, time: u32) -> Sequence {
         c.client_message(w, 0, w, self.protocols, [self.delete, time, 0, 0, 0])
     }
+
     pub fn take_focus(&self, c: &mut Connection, w: u32, time: u32) -> Sequence {
         c.client_message(w, 0, w, self.protocols, [self.take_focus, time, 0, 0, 0])
     }
+
     pub fn surface_id(&self, e: Event) -> Option<(u32, u32)> {
         match e {
             Event::ClientMessage {
@@ -141,6 +150,7 @@ impl Atoms {
             _ => None,
         }
     }
+
     /// xwayland-shell-v1 sends serial_lo and serial_hi in a ClientMessage.
     pub fn surface_serial_message(&self, event: Event) -> Option<(u32, u64)> {
         if let Event::ClientMessage {
@@ -156,22 +166,26 @@ impl Atoms {
         }
         None
     }
+
     pub fn surface_serial(&self, p: &Property<'_>) -> Option<u64> {
         if p.kind != 6 || p.format != 32 || p.remaining != 0 {
             return None;
         }
         Some(u64::from_le_bytes(p.data.try_into().ok()?))
     }
+
     /// Read a named metadata property. Use Property::words for hints, atom lists,
     /// TRANSIENT_FOR and PID, Property::class for WM_CLASS, or data for titles.
     pub fn read(&self, c: &mut Connection, w: u32, atom: u32) -> Sequence {
         c.get_property(w, atom, 0, 0, 16384, false)
     }
 }
+
 impl<'a> Property<'a> {
     pub fn words(&self) -> Option<impl Iterator<Item = u32> + 'a> {
         (self.format == 32).then(|| self.data.as_chunks::<4>().0.iter().map(|b| word(b, 0)))
     }
+
     pub fn class(&self) -> Option<(&'a [u8], &'a [u8])> {
         if self.kind != 31 || self.format != 8 {
             return None;
@@ -189,6 +203,7 @@ impl Words<'_> {
         self.0.as_chunks::<4>().0.iter().map(|bytes| word(bytes, 0))
     }
 }
+
 #[derive(Debug)]
 pub enum Metadata<'a> {
     Class {
@@ -232,6 +247,7 @@ pub enum Metadata<'a> {
         status: u32,
     },
 }
+
 impl Atoms {
     /// Decode a complete metadata property. ICCCM flags determine which hint fields apply.
     pub fn metadata<'a>(&self, atom: u32, p: &Property<'a>) -> Option<Metadata<'a>> {

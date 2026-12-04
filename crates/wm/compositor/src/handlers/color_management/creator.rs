@@ -12,6 +12,7 @@ pub(super) struct Params {
     cll: Option<u32>,
     fall: Option<u32>,
 }
+
 fn set<T>(slot: &mut Option<T>, value: T) -> Result<(), Error> {
     if slot.is_some() {
         Err(Error::AlreadySet)
@@ -20,9 +21,11 @@ fn set<T>(slot: &mut Option<T>, value: T) -> Result<(), Error> {
         Ok(())
     }
 }
+
 fn above_min(value: u32, min: u32) -> bool {
     u64::from(value) * 10000 > u64::from(min)
 }
+
 impl Params {
     fn description(&self) -> Result<ColorDescription, Error> {
         let transfer = self.tf.ok_or(Error::IncompleteSet)?;
@@ -69,6 +72,7 @@ impl Params {
             ),
         })
     }
+
     fn update(&mut self, req: params::Request) -> Result<(), Error> {
         use params::Request::*;
         match req {

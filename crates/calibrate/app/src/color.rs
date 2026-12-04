@@ -3,6 +3,7 @@ use wayland_client::{
     Connection, Dispatch, QueueHandle, WEnum, delegate_noop, globals::GlobalList,
     protocol::wl_surface::WlSurface,
 };
+
 use wayland_protocols::wp::color_management::v1::client::{
     wp_color_management_surface_feedback_v1 as feedback, wp_color_management_surface_v1 as managed,
     wp_color_manager_v1 as manager, wp_image_description_info_v1 as info,

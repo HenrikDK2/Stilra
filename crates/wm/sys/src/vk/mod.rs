@@ -41,6 +41,7 @@ fn check(code: i32, call: &str) -> Result<()> {
         Err(Error::other(format!("{call}: VkResult {code}")))
     }
 }
+
 pub struct Device {
     instance: Instance,
     physical: Handle,
@@ -56,6 +57,7 @@ pub struct Device {
     name: String,
     driver: String,
 }
+
 impl Device {
     pub fn open(render_node: DevT) -> Result<Self> {
         let instance = Instance::open()?;
@@ -108,13 +110,16 @@ impl Device {
         result.init_commands(pick.family)?;
         Ok(result)
     }
+
     pub fn name(&self) -> &str {
         &self.name
     }
+
     pub fn driver(&self) -> &str {
         &self.driver
     }
 }
+
 impl Drop for Device {
     fn drop(&mut self) {
         // SAFETY: sole owner; drain pending work before releasing children, then device.

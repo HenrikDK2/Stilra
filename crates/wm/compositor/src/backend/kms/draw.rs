@@ -14,6 +14,7 @@ impl Session<'_> {
             };
         }
     }
+
     #[expect(
         clippy::too_many_lines,
         reason = "quality backlog: extract named steps"

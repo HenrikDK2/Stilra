@@ -7,6 +7,7 @@ use wayland_client::{
         wl_shm::{Format, WlShm},
     },
 };
+
 use wm_sys::memory::OutputMemory;
 
 pub struct Slot {
@@ -15,6 +16,7 @@ pub struct Slot {
     pub edge: Option<usize>,
     pub busy: bool,
 }
+
 impl Drop for Slot {
     fn drop(&mut self) {
         self.buffer.destroy();

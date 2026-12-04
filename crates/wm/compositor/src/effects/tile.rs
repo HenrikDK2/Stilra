@@ -18,6 +18,7 @@ impl Entry {
             + self.pixels.capacity() * size_of::<Pixel>()
             + self.sources.capacity() * size_of::<u32>()
     }
+
     pub fn periodic(&self) -> bool {
         self.pixels.len() == TILE as usize
             || (self.row_step == 1 && self.pixels.len() == (16 * TILE) as usize)
@@ -75,6 +76,7 @@ impl Entry {
             );
         }
     }
+
     pub fn pixel(&self, x: i32, y: i32) -> Pixel {
         let offset = self.offset(x, y);
         let mut out = self.pixels[offset];

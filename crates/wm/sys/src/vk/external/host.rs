@@ -13,6 +13,7 @@ pub(super) struct Mapping {
     len: usize,
     pub(super) pixels: *mut c_void,
 }
+
 impl Mapping {
     fn new(size: usize, alignment: usize, page: usize) -> Result<Self> {
         let len = size
@@ -28,6 +29,7 @@ impl Mapping {
         Ok(Self { base, len, pixels })
     }
 }
+
 impl Drop for Mapping {
     fn drop(&mut self) {
         // SAFETY: parent frees imported memory first, then releases this exact mmap region.
@@ -36,6 +38,7 @@ impl Drop for Mapping {
         }
     }
 }
+
 impl Work {
     pub(super) fn host_buffer(&mut self, len: usize, usage: u32) -> Result<()> {
         const HOST: u32 = 128;

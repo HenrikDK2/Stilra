@@ -4,6 +4,7 @@ use crate::{
     event::{Poll, Timer},
     memory::OutputMemory,
 };
+
 use std::os::unix::fs::MetadataExt;
 use std::process::Command;
 
@@ -17,6 +18,7 @@ fn verify(copy: &Copy, expected: &[u8]) -> Result<()> {
     assert_eq!(copy.pixels()?.unwrap(), expected);
     Ok(())
 }
+
 fn system_source(dev: &Rc<Device>) -> Result<()> {
     let (mut backing, file) = OutputMemory::wayland_pool(16384)?;
     let fd = Udmabuf::open()?.create(file.as_fd(), 0, 16384)?;
@@ -57,6 +59,7 @@ fn system_source(dev: &Rc<Device>) -> Result<()> {
         .collect();
     verify(&copy, &expected)
 }
+
 fn gpu_source(dev: &Rc<Device>, modifier: super::super::Modifier) -> Result<()> {
     let (fd, layouts) = producer::export_image(
         dev,
@@ -76,6 +79,7 @@ fn gpu_source(dev: &Rc<Device>, modifier: super::super::Modifier) -> Result<()> 
     let copy = dev.copy_dmabuf(64, 64, Format::AR24, modifier.value, &planes)?;
     verify(&copy, &[0, 0, 255, 255].repeat(64 * 64))
 }
+
 #[test]
 fn copy_flow() -> Result<()> {
     if let Ok(node) = std::env::var("WM_COPY_FLOW_NODE") {

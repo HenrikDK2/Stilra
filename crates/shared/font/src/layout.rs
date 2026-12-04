@@ -52,6 +52,7 @@ pub struct Line {
 pub struct Layout<'a> {
     faces: Vec<Face<'a>>,
 }
+
 impl<'a> Layout<'a> {
     /// Ordered primary and fallback faces.
     pub fn new(faces: Vec<Face<'a>>) -> Option<Self> {

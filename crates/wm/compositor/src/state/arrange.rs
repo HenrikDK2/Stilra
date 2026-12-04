@@ -68,6 +68,7 @@ impl State {
             .map(|s| s.id);
         self.change_focus(popup.or(focus));
     }
+
     /// The generated xdg API consumes an owned state array. Serialize it once
     /// after dispatch, coalescing changes to the same toplevel within a batch.
     pub fn flush_configures(&mut self) {

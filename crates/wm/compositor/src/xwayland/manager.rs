@@ -4,6 +4,7 @@ use std::{
     io,
     os::{fd::AsFd, unix::net::UnixStream},
 };
+
 use wayland_server::Resource;
 use wm_core::layout::Rect;
 use wm_sys::event::Poll;
@@ -22,6 +23,7 @@ enum Reply {
     Focus(u32),
     Property(u32, u32),
 }
+
 #[derive(Default)]
 #[expect(
     clippy::struct_excessive_bools,
@@ -46,6 +48,7 @@ struct Window {
     class: Vec<u8>,
     class_changed: bool,
 }
+
 pub struct Manager {
     conn: Connection,
     peer: wayland_server::backend::ClientId,
@@ -62,6 +65,7 @@ pub struct Manager {
     early_events: Vec<Event>,
     scratch: Vec<u8>,
 }
+
 impl Manager {
     pub fn new(
         stream: UnixStream,
@@ -90,6 +94,7 @@ impl Manager {
         m.flush(poll)?;
         Ok(m)
     }
+
     fn flush(&mut self, poll: &Poll) -> io::Result<()> {
         if !self.writable && !self.conn.wants_write() {
             return Ok(());
@@ -102,6 +107,7 @@ impl Manager {
         }
         Ok(())
     }
+
     #[expect(
         clippy::too_many_lines,
         reason = "quality backlog: extract named steps"
@@ -276,14 +282,17 @@ impl Manager {
         }
         Ok(())
     }
+
     pub fn rematch_classes(&mut self) {
         for window in self.windows.values_mut() {
             window.class_changed = true;
         }
     }
+
     pub fn transfer(&mut self, token: u64) -> io::Result<()> {
         self.selection.service(&mut self.conn, token)
     }
 }
+
 mod arrange;
 mod events;

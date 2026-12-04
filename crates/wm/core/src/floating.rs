@@ -5,13 +5,16 @@ pub struct Limits {
     pub min: (i32, i32),
     pub max: (i32, i32),
 }
+
 impl Limits {
     pub fn starts_floating(self, parent: bool, app: bool) -> bool {
         parent || app || self.fixed()
     }
+
     pub fn fixed(self) -> bool {
         self.min == self.max && self.min.0 > 0 && self.min.1 > 0
     }
+
     fn axis(value: i32, min: i32, max: i32) -> i32 {
         // Outer geometry includes two pixels of border on each side.
         let min = min.clamp(1, i32::MAX / 4).saturating_add(4);
@@ -22,12 +25,14 @@ impl Limits {
         };
         value.clamp(min, max.max(min))
     }
+
     pub fn centered(self, center: (i32, i32), image: (i32, i32)) -> Rect {
         let w = Self::axis(image.0 + 4, self.min.0, self.max.0);
         let h = Self::axis(image.1 + 4, self.min.1, self.max.1);
         Rect::new(center.0 - w / 2, center.1 - h / 2, w, h)
     }
 }
+
 #[derive(Clone, Copy)]
 pub struct Grab {
     origin: (i32, i32),
@@ -35,6 +40,7 @@ pub struct Grab {
     pub left: bool,
     pub top: bool,
 }
+
 impl Grab {
     pub fn new(origin: (i32, i32), target: Rect, rect: Rect) -> Self {
         Self {
@@ -44,10 +50,12 @@ impl Grab {
             top: origin.1 < target.y + target.h / 2,
         }
     }
+
     pub fn rebase(&mut self, point: (i32, i32), rect: Rect) {
         self.rect = rect;
         self.origin = point;
     }
+
     pub fn motion(self, point: (i32, i32), resize: bool, limits: Limits) -> Rect {
         let dx = point.0.saturating_sub(self.origin.0);
         let dy = point.1.saturating_sub(self.origin.1);

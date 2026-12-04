@@ -22,6 +22,7 @@ use std::{
     path::PathBuf,
     sync::Arc,
 };
+
 use wayland_server::{Display, ListeningSocket};
 
 use config::read_config;

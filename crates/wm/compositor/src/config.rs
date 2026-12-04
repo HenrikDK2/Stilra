@@ -18,6 +18,7 @@ pub fn startup(loaded: Result<Config, Vec<String>>, modifier: u32) -> (Config, V
         ),
     }
 }
+
 pub fn read_config(
     path: Option<&Path>,
     modifier: u32,
@@ -63,6 +64,7 @@ pub fn read_config(
         errors.iter().map(|d| d.format(&file)).collect()
     })
 }
+
 pub fn saved(
     watch: &mut wm_sys::inotify::Watch,
     path: Option<&Path>,
@@ -98,6 +100,7 @@ pub fn saved(
     }
     Ok(())
 }
+
 impl State {
     pub(crate) fn release_reloaded_focus(&mut self, time: u32, key: u32) {
         use wayland_server::protocol::wl_keyboard::KeyState;
@@ -112,6 +115,7 @@ impl State {
             }
         }
     }
+
     pub fn reload(&mut self, config: wm_core::config::Config) {
         for (&pressed, route) in self.pressed.iter().zip(&mut self.routes) {
             if pressed && *route == KeyRoute::Focus {
@@ -153,6 +157,7 @@ impl State {
         }
         self.arrange();
     }
+
     pub fn show_errors(&mut self, errors: &[String]) -> io::Result<()> {
         if self.notice.previous.take().is_some() {
             self.notice.timer.set(0)?;
@@ -195,6 +200,7 @@ pub struct Notice {
     path: String,
     previous: Option<Option<crate::overlay::Banner>>,
 }
+
 impl Notice {
     pub fn new() -> io::Result<Self> {
         Ok(Self {
@@ -205,6 +211,7 @@ impl Notice {
             previous: None,
         })
     }
+
     pub fn watch(
         &self,
         poll: &wm_sys::event::Poll,
@@ -217,6 +224,7 @@ impl Notice {
         }
         Ok(())
     }
+
     pub fn configure(&mut self, terminal: String, launcher: String, path: Option<&Path>) {
         self.programs = [launcher, terminal];
         self.path = path.map_or_else(
@@ -225,6 +233,7 @@ impl Notice {
         );
     }
 }
+
 impl State {
     pub fn launch_program(&mut self, terminal: bool) {
         match self.programs.launch(terminal) {
@@ -246,6 +255,7 @@ impl State {
             Err(e) => eprintln!("launch: {e}"),
         }
     }
+
     pub fn configure_wallpaper(&mut self, args: Option<Vec<String>>) {
         if let Err(e) = self.programs.wallpaper(args) {
             self.companion_error("Wallpaper", e);
@@ -257,6 +267,7 @@ impl State {
             self.companion_error("Panel", e);
         }
     }
+
     pub fn companion_error(&mut self, name: &str, error: io::Error) {
         self.show_notice(&format!(
             "{name} failed: {error}. Check {} settings in {}.",
@@ -264,6 +275,7 @@ impl State {
             self.notice.path
         ));
     }
+
     pub fn show_notice(&mut self, message: &str) {
         eprintln!("{message}");
         if let Err(e) = self.notice.timer.set(self.notice.duration_ns.max(1)) {
@@ -278,6 +290,7 @@ impl State {
         }
         self.notice.previous.get_or_insert(old);
     }
+
     pub fn expire_notice(&mut self) -> io::Result<()> {
         self.notice.timer.consume()?;
         if let Some(previous) = self.notice.previous.take() {

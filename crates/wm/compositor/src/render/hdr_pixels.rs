@@ -1,6 +1,7 @@
 use crate::{
     backend::kms::Pixels, effects::Scene, render::output_color::OutputColor, state::Surface,
 };
+
 use wm_color::{ColorDescription, Input, Rows, Transform};
 use wm_core::layout::Rect;
 

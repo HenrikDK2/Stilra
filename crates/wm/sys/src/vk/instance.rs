@@ -21,6 +21,7 @@ pub(super) struct Instance {
     handle: Handle,
     pub f: InstanceFns,
 }
+
 pub(super) struct Pick {
     pub copy_supported: bool,
     pub physical: Handle,
@@ -28,6 +29,7 @@ pub(super) struct Pick {
     pub name: String,
     pub driver: String,
 }
+
 fn list<T: Default + Clone>(mut get: impl FnMut(*mut u32, *mut T) -> i32) -> Result<Vec<T>> {
     loop {
         let mut count = 0;
@@ -45,9 +47,11 @@ fn list<T: Default + Clone>(mut get: impl FnMut(*mut u32, *mut T) -> i32) -> Res
         return Ok(items);
     }
 }
+
 fn string(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes.split(|b| *b == 0).next().unwrap_or_default()).into_owned()
 }
+
 impl Instance {
     pub fn open() -> Result<Self> {
         let (lib, get) = Library::open()?;
@@ -79,6 +83,7 @@ impl Instance {
             f,
         })
     }
+
     pub fn pick(&self, node: DevT) -> Result<Pick> {
         // SAFETY: list supplies either null or space for count handles.
         let devices = list(|n, p| unsafe { (self.f.enumerate)(self.handle, n, p) })?;
@@ -168,6 +173,7 @@ impl Instance {
         )))
     }
 }
+
 impl Drop for Instance {
     fn drop(&mut self) {
         // SAFETY: all logical devices are destroyed before Instance drops.

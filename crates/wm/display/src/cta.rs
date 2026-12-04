@@ -8,6 +8,7 @@ pub struct Hdr {
     pub frame_average_nits: Option<Field<f64>>,
     pub min_nits: Option<Field<f64>>,
 }
+
 impl Hdr {
     pub fn supports(&self, eotf: u8) -> bool {
         eotf < 8
@@ -17,6 +18,7 @@ impl Hdr {
                 .is_some_and(|v| v.value & (1 << eotf) != 0)
     }
 }
+
 #[derive(Clone, Copy, Debug)]
 pub enum VrrKind {
     FreeSync,
@@ -24,12 +26,14 @@ pub enum VrrKind {
     AdaptiveSync,
     DynamicTiming,
 }
+
 #[derive(Debug)]
 pub struct Vrr {
     pub min_hz: u16,
     pub max_hz: u16,
     pub kind: VrrKind,
 }
+
 impl Capabilities {
     pub(super) fn range(
         &mut self,
@@ -51,6 +55,7 @@ impl Capabilities {
         Ok(())
     }
 }
+
 #[derive(Debug)]
 pub struct Colorimetry(pub u16);
 impl Colorimetry {
@@ -78,6 +83,7 @@ impl Colorimetry {
         .filter_map(|(i, n)| (!n.is_empty() && self.0 & (1 << i) != 0).then_some(n))
     }
 }
+
 #[derive(Debug)]
 pub struct VideoCapability {
     pub selectable_ycc: bool,
@@ -86,6 +92,7 @@ pub struct VideoCapability {
     pub it_scan: u8,
     pub ce_scan: u8,
 }
+
 fn forum(c: &mut Capabilities, b: &[u8]) -> Result<(), Error> {
     if let Some(flags) = b.get(4) {
         c.allm = Some(S.field(flags & 2 != 0))
@@ -101,6 +108,7 @@ fn forum(c: &mut Capabilities, b: &[u8]) -> Result<(), Error> {
     }
     Ok(())
 }
+
 #[expect(
     clippy::many_single_char_names,
     reason = "quality backlog: rename local bindings"
@@ -163,6 +171,7 @@ fn block(c: &mut Capabilities, tag: u8, b: &[u8]) -> Result<(), Error> {
     }
     Ok(())
 }
+
 pub(super) fn collection(c: &mut Capabilities, mut data: &[u8]) -> Result<(), Error> {
     while let Some((&h, rest)) = data.split_first() {
         let (b, next) = rest
@@ -173,6 +182,7 @@ pub(super) fn collection(c: &mut Capabilities, mut data: &[u8]) -> Result<(), Er
     }
     Ok(())
 }
+
 pub(super) fn parse(c: &mut Capabilities, b: &[u8; 128]) -> Result<(), Error> {
     let end = usize::from(b[2]);
     if end == 0 {

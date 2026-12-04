@@ -8,6 +8,7 @@ unsafe extern "C" {
     fn dlsym(lib: Ptr, name: *const c_char) -> Ptr;
     fn dlclose(lib: Ptr) -> i32;
 }
+
 pub(super) struct Library(Ptr);
 impl Library {
     pub fn open() -> Result<(Self, GetProc)> {
@@ -30,6 +31,7 @@ impl Library {
         Ok((lib, unsafe { std::mem::transmute::<Ptr, GetProc>(ptr) }))
     }
 }
+
 impl Drop for Library {
     fn drop(&mut self) {
         if !self.0.is_null() {

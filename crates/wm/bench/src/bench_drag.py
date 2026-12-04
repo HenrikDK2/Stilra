@@ -1,4 +1,5 @@
 """Measure compositor motion-to-frame latency through a held pointer grab."""
+
 import random
 from pathlib import Path
 import subprocess as sp

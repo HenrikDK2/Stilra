@@ -13,6 +13,7 @@ impl From<Row> for Timing {
         }
     }
 }
+
 pub(super) const VICS: &[(u8, Row)] = &[
     (1, (640, 480, 160, 45, 25175, false)),
     (2, (720, 480, 138, 45, 27000, false)),

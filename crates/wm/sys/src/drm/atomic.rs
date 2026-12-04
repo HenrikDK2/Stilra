@@ -2,6 +2,7 @@ use super::{
     COLOR_ENCODING, COLOR_PIPELINE, COLOR_RANGE, COLORSPACE, Card, HDR_OUTPUT_METADATA, MAX_BPC,
     VRR_ENABLED, invalid,
 };
+
 use std::io;
 /// drm/drm_mode.h, struct drm_mode_atomic.
 #[repr(C)]
@@ -16,6 +17,7 @@ struct Atomic {
     reserved: u64,
     user_data: u64,
 }
+
 pub const PAGE_FLIP_EVENT: u32 = 1;
 pub const PAGE_FLIP_ASYNC: u32 = 2;
 pub const TEST_ONLY: u32 = 0x100;
@@ -27,6 +29,7 @@ pub struct ScalarProperty<'a> {
     card: &'a Card,
     id: u32,
 }
+
 impl Card {
     pub fn scalar_property(&self, id: u32) -> io::Result<ScalarProperty<'_>> {
         let (key, _) = self.property(id, 0)?;
@@ -65,6 +68,7 @@ impl Card {
         }
         Ok(ScalarProperty { card: self, id })
     }
+
     pub fn atomic_request(&self) -> AtomicRequest {
         AtomicRequest {
             card: self.clone(),
@@ -75,6 +79,7 @@ impl Card {
         }
     }
 }
+
 #[derive(Clone)]
 pub struct AtomicRequest {
     card: Card,
@@ -83,6 +88,7 @@ pub struct AtomicRequest {
     properties: Vec<u32>,
     values: Vec<u64>,
 }
+
 impl AtomicRequest {
     /// Replacing a value in an existing request and submitting it are allocation-free.
     pub fn set(
@@ -118,6 +124,7 @@ impl AtomicRequest {
         self.values.push(value);
         Ok(())
     }
+
     pub fn commit(&self, flags: u32, user_data: u64) -> io::Result<()> {
         let mut q = Atomic {
             flags,

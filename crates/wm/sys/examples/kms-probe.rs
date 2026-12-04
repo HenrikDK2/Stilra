@@ -16,6 +16,7 @@ fn properties(props: &drm::Properties, keys: &[&str]) {
         }
     }
 }
+
 fn probe(path: &Path) -> io::Result<()> {
     let card = drm::Card::open(path, false)?;
     // Client caps affect only this file description.
@@ -116,6 +117,7 @@ fn probe(path: &Path) -> io::Result<()> {
     }
     Ok(())
 }
+
 fn main() -> io::Result<()> {
     for card in device::cards()? {
         println!(

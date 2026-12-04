@@ -123,6 +123,7 @@ fn paint<const EFFECTS: bool>(
         }
     }
 }
+
 impl State {
     pub fn compose(&mut self) -> bool {
         if self.compose_frame_image() {
@@ -135,6 +136,7 @@ impl State {
             self.compose_scene::<false>()
         }
     }
+
     #[expect(
         clippy::too_many_lines,
         reason = "quality backlog: extract named steps"

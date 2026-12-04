@@ -23,12 +23,14 @@ struct CursorPlane<'a> {
     x: drm::ScalarProperty<'a>,
     y: drm::ScalarProperty<'a>,
 }
+
 struct KeyboardPointer {
     is_keyboard: bool,
     device: evdev::Device,
     pressed: [bool; 280],
     dropped: bool,
 }
+
 #[expect(
     clippy::struct_excessive_bools,
     reason = "quality backlog: group state flags"
@@ -60,6 +62,7 @@ pub struct Session<'a> {
     cursor_plane: Option<CursorPlane<'a>>,
     cursor_moved: bool,
 }
+
 impl<'a> Session<'a> {
     pub fn new(
         plan: &'a Plan,
@@ -166,6 +169,7 @@ impl<'a> Session<'a> {
             cursor: Rect::new(0, 0, 12, 20),
         })
     }
+
     fn open_inputs(&mut self) -> Result<()> {
         let mut keyboard = false;
         for (path, d, is_keyboard) in plan::readable_inputs(false)? {
@@ -199,6 +203,7 @@ impl<'a> Session<'a> {
         }
         Ok(())
     }
+
     fn drop_master(&mut self) -> io::Result<()> {
         if std::mem::take(&mut self.enabled)
             && let Some(vrr) = &self.vrr
@@ -216,6 +221,7 @@ impl<'a> Session<'a> {
         self.plan.card.drop_master()?;
         restore
     }
+
     fn finish_release(&mut self) -> Result<()> {
         self.drop_master()?;
         self.tty.release()?;
@@ -223,6 +229,7 @@ impl<'a> Session<'a> {
         self.releasing = false;
         Ok(())
     }
+
     pub fn switch(&mut self, release: bool, s: &mut State) -> Result<()> {
         if self.active != release || self.releasing || !self.tty.active()? {
             return Ok(());

@@ -23,12 +23,14 @@ fn token<'a>(input: &mut &'a [u8]) -> Result<&'a [u8], Error> {
     *input = rest;
     Ok(v)
 }
+
 fn number(input: &mut &[u8]) -> Result<usize, Error> {
     std::str::from_utf8(token(input)?)
         .ok()
         .and_then(|s| s.parse().ok())
         .ok_or("invalid PNM number")
 }
+
 pub fn decode(mut input: &[u8]) -> Result<Image, Error> {
     let (gray, binary) = match token(&mut input)? {
         b"P2" => (true, false),

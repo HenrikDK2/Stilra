@@ -14,6 +14,7 @@ use wm_sys::{
     memory::OutputMemory,
     vk::{Device, Format, external::Plane},
 };
+
 fn cpu_ms() -> Result<f64> {
     #[repr(C)]
     struct Timespec {
@@ -33,6 +34,7 @@ fn cpu_ms() -> Result<f64> {
     }
     Ok(time.seconds as f64 * 1000. + time.nanos as f64 / 1e6)
 }
+
 fn main() -> Result<()> {
     let arg = std::env::args()
         .nth(1)

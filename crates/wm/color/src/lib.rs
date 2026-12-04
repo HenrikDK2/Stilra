@@ -10,6 +10,7 @@ mod spans;
 pub use description::{
     ColorDescription, Luminance, MasteringDisplay, Options, Primaries, Transfer,
 };
+
 use matrix::{ID, Matrix, apply, basis, conversion, dot};
 pub use matrix::{YCbCrCoefficients, YCbCrRange, ycbcr_to_rgb};
 pub use rows::{HdrKernel, HdrOverKernel, HdrTables, Input, Rows, SdrKernel, SdrPqRows, dither8};
@@ -27,10 +28,12 @@ pub fn pq_encode(nits: f32) -> f32 {
     // Center the rational function at unity to retain precision near white.
     (M2 * (((C1 - 1.) + (C2 - C3) * p) / (1. + C3 * p)).ln_1p()).exp()
 }
+
 pub fn pq_decode(signal: f32) -> f32 {
     let delta = (signal.clamp(0., 1.).ln() / M2).exp_m1();
     10000. * (((1. - C1) + delta).max(0.) / ((C2 - C3) - C3 * delta)).powf(1. / M1)
 }
+
 const A: f32 = 0.17883277;
 const B: f32 = 0.28466892;
 const C: f32 = 0.5599107;
@@ -43,6 +46,7 @@ struct Curve {
     beta: f32,
     y: Rgb,
 }
+
 impl Curve {
     fn new(desc: &ColorDescription) -> Self {
         let l = desc.luminance;
@@ -63,6 +67,7 @@ impl Curve {
             y: basis(desc.primaries).0[1],
         }
     }
+
     fn decode(&self, v: f32) -> f32 {
         match self.kind {
             Transfer::Linear => v * self.white,
@@ -85,6 +90,7 @@ impl Curve {
             }
         }
     }
+
     fn display_light(&self, rgb: Rgb) -> Rgb {
         if self.kind != Transfer::Hlg {
             return rgb;
@@ -96,6 +102,7 @@ impl Curve {
         let gain = self.peak * y.powf(self.gamma - 1.);
         rgb.map(|v| v * gain)
     }
+
     fn encode_input(&self, rgb: Rgb) -> Rgb {
         if self.kind != Transfer::Hlg {
             return rgb;
@@ -107,6 +114,7 @@ impl Curve {
         let gain = (y / self.peak).powf(1. / self.gamma) / y;
         rgb.map(|v| v * gain)
     }
+
     fn encode(&self, v: f32) -> f32 {
         let x = v.max(0.) / self.white;
         match self.kind {
@@ -141,6 +149,7 @@ struct Eetf {
     knee: f32,
     lift: f32,
 }
+
 impl Eetf {
     fn map(&self, nits: f32) -> f32 {
         let x = ((pq_encode(nits) - self.black) / self.span).clamp(0., 1.);
@@ -155,6 +164,7 @@ impl Eetf {
         pq_decode(self.black + self.span * (roll + self.lift * (1. - roll).powi(4)))
     }
 }
+
 #[derive(Clone)]
 pub struct Transform {
     src: Curve,
@@ -163,6 +173,7 @@ pub struct Transform {
     tone: Option<Eetf>,
     identity: bool,
 }
+
 impl Transform {
     /// Requires finite physical luminances and nonsingular RGB primaries.
     pub fn new(src: &ColorDescription, dst: &ColorDescription, options: Options) -> Self {
@@ -221,12 +232,15 @@ impl Transform {
             identity,
         }
     }
+
     pub fn is_identity(&self) -> bool {
         self.identity
     }
+
     fn map_light(&self, rgb: Rgb) -> Rgb {
         self.map_light_with(rgb, self.tone.as_ref().map(|t| t.map(dot(self.dst.y, rgb))))
     }
+
     fn map_light_with(&self, mut rgb: Rgb, mapped: Option<f32>) -> Rgb {
         let mut y = dot(self.dst.y, rgb);
         if let Some(mapped) = mapped {
@@ -255,6 +269,7 @@ impl Transform {
         }
         rgb.map(|v| (neutral + scale * (v - y)).clamp(0., peak))
     }
+
     /// Straight full-range RGB signal in and out.
     pub fn pixel(&self, rgb: Rgb) -> Rgb {
         if self.identity {

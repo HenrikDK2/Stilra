@@ -66,6 +66,7 @@ fn combo(word: Word, modifier: u32) -> Result<Combo, Diagnostic> {
         unreachable!("split always includes a final key")
     })
 }
+
 struct Block<'a> {
     gaps: Gaps,
     kind: &'a str,
@@ -75,6 +76,7 @@ struct Block<'a> {
     entries: usize,
     suggested_columns: bool,
 }
+
 fn uncomment(line: &str) -> &str {
     let mut quoted = false;
     let mut chars = line.char_indices().peekable();

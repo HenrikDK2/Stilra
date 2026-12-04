@@ -17,15 +17,18 @@ use std::{
     path::PathBuf,
     process::Command,
 };
+
 use wayland_client::{
     Connection, Dispatch, QueueHandle, delegate_noop,
     globals::{GlobalListContents, registry_queue_init},
     protocol::{wl_registry, wl_seat},
 };
+
 use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::{
     zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1,
     zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1,
 };
+
 use wm_sys::time::monotonic_ns;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;

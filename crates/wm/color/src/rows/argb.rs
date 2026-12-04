@@ -35,11 +35,13 @@ impl Rows {
             &self.encode.values,
         )
     }
+
     pub fn with_kernels(self, kernel: HdrKernel, over: HdrOverKernel) -> Self {
         let mut rows = self.with_kernel(kernel);
         rows.over_kernel = rows.kernel.map(|_| over);
         rows
     }
+
     /// Blend over packed destination pixels. An absent row means blend in place.
     pub fn over_row(&self, src: &[u32], dst: &mut [u32], backdrop: Option<&[u32]>) {
         assert_eq!(src.len(), dst.len());
@@ -66,6 +68,7 @@ impl Rows {
             );
         }
     }
+
     pub fn xrgb2101010(&self, src: &[u32], dst: &mut [u32], input: Input) {
         assert_eq!(src.len(), dst.len());
         convert_spans(

@@ -10,7 +10,7 @@ import traceback
 
 BUDGETS = {
     "wallpaper-slideshow-*": 2.5,  # pending wallpaper-opt
-    "wallpaper-formats": 1.0,    # pending wallpaper-opt
+    "wallpaper-formats": 1.0,  # pending wallpaper-opt
 }
 
 
@@ -58,7 +58,10 @@ def run(flows, names):
                 timings.extend(pool.map(timed_flow, group))
     ok = True
     for name, elapsed, passed in timings:
-        budget = next((limit for pattern, limit in BUDGETS.items() if fnmatchcase(name, pattern)), 0.5) * scale
+        budget = (
+            next((limit for pattern, limit in BUDGETS.items() if fnmatchcase(name, pattern)), 0.5)
+            * scale
+        )
         message = f"{name}: {elapsed:.2f} s"
         if elapsed > budget:
             message += f", budget {budget:.2f} s — tests must not wait on real time"

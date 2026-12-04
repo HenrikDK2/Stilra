@@ -3,6 +3,7 @@ use std::io::Result;
 pub(crate) fn pad(out: &mut Vec<u8>, align: usize) {
     out.resize(out.len().next_multiple_of(align), 0)
 }
+
 pub(crate) fn put(out: &mut Vec<u8>, value: &Value, depth: usize) -> Result<()> {
     if depth > 64 {
         return Err(invalid());

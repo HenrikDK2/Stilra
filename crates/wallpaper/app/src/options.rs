@@ -9,6 +9,7 @@ pub enum Effect {
     Slide,
     Wipe,
 }
+
 #[derive(Clone)]
 pub struct Settings {
     pub path: Option<PathBuf>,
@@ -19,6 +20,7 @@ pub struct Settings {
     pub effect: Effect,
     pub duration: u64,
 }
+
 #[derive(Clone)]
 enum Change {
     Path(PathBuf),
@@ -29,6 +31,7 @@ enum Change {
     Effect(Effect),
     Duration(u64),
 }
+
 pub struct Options(Vec<(String, Change)>);
 fn duration(s: &str) -> Result<u64, String> {
     for (unit, factor) in [
@@ -47,6 +50,7 @@ fn duration(s: &str) -> Result<u64, String> {
     }
     Err(format!("duration needs ms, s, m or h: {s}"))
 }
+
 impl Options {
     pub fn parse() -> Result<Self, String> {
         let mut args = std::env::args_os().skip(1);
@@ -109,6 +113,7 @@ impl Options {
         }
         Ok(Self(changes))
     }
+
     pub fn settings(&self, name: &str) -> Settings {
         let mut s = Settings {
             path: None,

@@ -18,6 +18,7 @@ impl Dispatch<zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1, ()> for State {
     ) {
         s.reset_input()
     }
+
     fn request(
         s: &mut Self,
         _: &Client,

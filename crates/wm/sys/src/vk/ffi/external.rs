@@ -161,6 +161,7 @@ layout! { MemoryGetFdInfoKHR, 32, 8, tag 1000074002;
     memory: Handle = 16,
     handle_type: u32 = 24,
 }
+
 #[cfg(any(test, feature = "flow-client"))]
 layout! { ImageSubresource, 12, 4;
     aspect_mask: u32 = 0,

@@ -5,15 +5,19 @@ pub(crate) const ID: Matrix = [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]];
 pub(crate) fn dot(a: Rgb, b: Rgb) -> f32 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
+
 pub(crate) fn apply(m: Matrix, v: Rgb) -> Rgb {
     m.map(|r| dot(r, v))
 }
+
 fn transpose(m: Matrix) -> Matrix {
     std::array::from_fn(|i| m.map(|row| row[i]))
 }
+
 fn mul(a: Matrix, b: Matrix) -> Matrix {
     a.map(|r| transpose(b).map(|c| dot(r, c)))
 }
+
 fn cross(a: Rgb, b: Rgb) -> Rgb {
     [
         a[1] * b[2] - a[2] * b[1],
@@ -21,15 +25,18 @@ fn cross(a: Rgb, b: Rgb) -> Rgb {
         a[0] * b[1] - a[1] * b[0],
     ]
 }
+
 fn inverse(m: Matrix) -> Matrix {
     let cof = [cross(m[1], m[2]), cross(m[2], m[0]), cross(m[0], m[1])];
     let det = dot(m[0], cof[0]);
     assert!(det.is_finite() && det.abs() > 1e-10, "singular primaries");
     transpose(cof).map(|r| r.map(|x| x / det))
 }
+
 fn xyz([x, y]: [f32; 2]) -> Rgb {
     [x / y, 1., (1. - x - y) / y]
 }
+
 #[expect(
     clippy::many_single_char_names,
     reason = "quality backlog: rename local bindings"
@@ -50,6 +57,7 @@ pub(crate) fn basis(p: Primaries) -> (Matrix, Rgb) {
         white,
     )
 }
+
 pub(crate) fn conversion(s: Primaries, d: Primaries) -> Matrix {
     if s == d {
         return ID;

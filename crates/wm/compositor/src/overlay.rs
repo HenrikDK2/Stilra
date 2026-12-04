@@ -4,13 +4,16 @@ pub struct Banner {
     pub rect: Rect,
     pixels: Vec<[u8; 4]>,
 }
+
 impl Banner {
     pub fn new(w: i32, h: i32, errors: &[String]) -> Self {
         Self::build(w, h, errors, None)
     }
+
     pub fn message(w: i32, h: i32, text: &str) -> Self {
         Self::build(w, h, &[], Some(text))
     }
+
     #[expect(
         clippy::excessive_nesting,
         reason = "quality backlog: flatten nested branches"
@@ -117,6 +120,7 @@ impl Banner {
         }
         Self { rect, pixels }
     }
+
     pub fn paint(&self, frame: &mut [u8], w: i32, damage: Rect) {
         let r = self.rect.clip(damage);
         for y in r.y..r.y + r.h {

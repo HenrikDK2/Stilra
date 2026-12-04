@@ -4,15 +4,18 @@ use wayland_client::{
     globals::{GlobalListContents, registry_queue_init},
     protocol::{wl_compositor, wl_output, wl_registry, wl_surface},
 };
+
 use wayland_protocols::wp::color_management::v1::client::{
     wp_color_management_output_v1 as output, wp_color_management_surface_feedback_v1 as feedback,
     wp_color_management_surface_v1 as surface, wp_color_manager_v1 as manager,
     wp_image_description_creator_params_v1 as params, wp_image_description_info_v1 as info,
     wp_image_description_v1 as image,
 };
+
 use wayland_protocols::wp::color_representation::v1::client::{
     wp_color_representation_manager_v1 as repr_manager, wp_color_representation_surface_v1 as repr,
 };
+
 #[derive(Default)]
 struct Probe {
     configured: bool,
@@ -55,6 +58,7 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Probe {
     ) {
     }
 }
+
 impl Dispatch<image::WpImageDescriptionV1, ()> for Probe {
     fn event(
         s: &mut Self,
@@ -71,6 +75,7 @@ impl Dispatch<image::WpImageDescriptionV1, ()> for Probe {
         }
     }
 }
+
 impl Dispatch<info::WpImageDescriptionInfoV1, ()> for Probe {
     fn event(
         s: &mut Self,
@@ -83,6 +88,7 @@ impl Dispatch<info::WpImageDescriptionInfoV1, ()> for Probe {
         s.info.push(e);
     }
 }
+
 fn check_info(events: &[info::Event]) {
     use info::Event::*;
     let mut mask = 0;
@@ -134,6 +140,7 @@ fn check_info(events: &[info::Event]) {
     }
     assert_eq!(mask, 127);
 }
+
 #[expect(
     clippy::similar_names,
     reason = "quality backlog: distinguish local bindings"

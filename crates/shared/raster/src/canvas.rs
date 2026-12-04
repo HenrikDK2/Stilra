@@ -6,6 +6,7 @@ pub struct Rect {
     pub width: u32,
     pub height: u32,
 }
+
 impl Rect {
     pub const fn new(x: i32, y: i32, width: u32, height: u32) -> Self {
         Self {
@@ -15,6 +16,7 @@ impl Rect {
             height,
         }
     }
+
     pub(crate) fn intersect(self, b: Self) -> Self {
         let x = self.x.max(b.x);
         let y = self.y.max(b.y);
@@ -34,6 +36,7 @@ impl Rect {
         )
     }
 }
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Color(pub u32);
 impl Color {
@@ -42,6 +45,7 @@ impl Color {
         let channel = |shift: u32| (((rgba >> shift) & 255) * a + 127) / 255;
         Self(a << 24 | channel(24) << 16 | channel(16) << 8 | channel(8))
     }
+
     pub(crate) fn over(self, dst: &mut u32, coverage: u8) {
         let scale = |v: u32, a: u32| (v * a + 127) / 255;
         let src = self.0;
@@ -55,6 +59,7 @@ impl Color {
         *dst = out;
     }
 }
+
 pub struct Canvas<'a> {
     pub(crate) icons: crate::Icon,
     pub(crate) pixels: &'a mut [u32],
@@ -62,6 +67,7 @@ pub struct Canvas<'a> {
     bounds: Rect,
     pub(crate) clip: Rect,
 }
+
 impl<'a> Canvas<'a> {
     pub fn new(pixels: &'a mut [u32], width: u32, height: u32, stride: usize) -> Self {
         assert!(
@@ -77,9 +83,11 @@ impl<'a> Canvas<'a> {
             icons: Default::default(),
         }
     }
+
     pub fn set_clip(&mut self, clip: Rect) {
         self.clip = self.bounds.intersect(clip);
     }
+
     pub fn composite(&mut self, mask: &Mask, x: i32, y: i32, color: Color) {
         let area = self
             .clip

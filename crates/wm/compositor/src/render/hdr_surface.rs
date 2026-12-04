@@ -6,6 +6,7 @@ use crate::{
     state::{PixelStorage, State, Surface},
     trace::Event,
 };
+
 use std::cell::{Cell, RefCell};
 use wm_color::ColorDescription;
 use wm_core::layout::Rect;
@@ -47,6 +48,7 @@ pub(crate) fn visibility(s: &mut State) {
                 .is_some_and(|h| h.source != ColorDescription::default())
     });
 }
+
 pub(crate) fn import(s: &mut State, index: usize) {
     let w = &s.surfaces[index];
     if w.hdr.is_none() && !w.ten_bit && w.color.is_none() {

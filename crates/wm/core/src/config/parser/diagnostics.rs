@@ -8,6 +8,7 @@ pub struct Diagnostic {
     pub expected: String,
     pub suggestion: Option<String>,
 }
+
 impl Diagnostic {
     pub fn encoding(line: usize, column: usize, source: &str) -> Self {
         Self {
@@ -20,6 +21,7 @@ impl Diagnostic {
             suggestion: None,
         }
     }
+
     pub fn format(&self, file: &str) -> String {
         let suggestion = self
             .suggestion
@@ -48,30 +50,36 @@ pub(super) struct Line<'a> {
     pub(super) number: usize,
     pub(super) source: &'a str,
 }
+
 #[derive(Clone, Copy)]
 pub(super) struct Word<'a> {
     pub(super) line: Line<'a>,
     pub(super) text: &'a str,
 }
+
 impl<'a> Word<'a> {
     pub(super) fn part(self, text: &'a str) -> Self {
         Self { text, ..self }
     }
+
     pub(super) fn width_error(self) -> Diagnostic {
         self.error(
             format!("'{}' is not a positive column width.", self.text),
             "a positive number such as 25 or 25%",
         )
     }
+
     pub(super) fn duplicate_block(self) -> Diagnostic {
         self.error(
             format!("'{}' is already defined.", self.text),
             "a unique block name",
         )
     }
+
     pub(super) fn problem(self, (message, expected): (&str, &str)) -> Diagnostic {
         self.error(message, expected)
     }
+
     pub(super) fn error(
         self,
         message: impl Into<String>,
@@ -88,6 +96,7 @@ impl<'a> Word<'a> {
             suggestion: None,
         }
     }
+
     pub(super) fn unknown(self, kind: &str, names: &[&str]) -> Diagnostic {
         let mut d = self.error(format!("'{}' is not {kind}.", self.text), names.join(", "));
         d.suggestion = names
@@ -104,6 +113,7 @@ impl<'a> Word<'a> {
         d
     }
 }
+
 fn distance(a: &str, b: &str) -> usize {
     let mut row: Vec<_> = (0..=b.len()).collect();
     for x in a.bytes() {

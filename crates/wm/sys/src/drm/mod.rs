@@ -9,6 +9,7 @@ use std::{
 unsafe extern "C" {
     fn ioctl(fd: i32, request: usize, ...) -> i32;
 }
+
 /// drm/drm.h, struct drm_set_client_cap.
 #[repr(C)]
 #[derive(Default, Debug, Clone, Copy)]
@@ -16,9 +17,11 @@ struct ClientCap {
     capability: u64,
     value: u64,
 }
+
 fn invalid() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, "invalid KMS data or length")
 }
+
 fn array<T: Default + Clone>(n: u32) -> io::Result<Vec<T>> {
     let n = n as usize;
     if n * size_of::<T>() > 64 * 1024 * 1024 {
@@ -46,6 +49,7 @@ macro_rules! snapshot {
         }
     }
 }
+
 mod atomic;
 mod events;
 mod framebuffer;
@@ -67,6 +71,7 @@ impl AsFd for Card {
         self.0.as_fd()
     }
 }
+
 impl Card {
     pub fn open(path: impl AsRef<Path>, writable: bool) -> io::Result<Self> {
         let file = OpenOptions::new()
@@ -77,6 +82,7 @@ impl Card {
         super::device::check_node(&file, 226)?;
         Ok(Self(file.into(), Default::default()))
     }
+
     fn call<T>(&self, request: usize, q: &mut T) -> io::Result<()> {
         // SAFETY: private call sites pair each ioctl with its UAPI type; nested pointers refer to live buffers of the supplied lengths.
         if unsafe { ioctl(self.0.as_raw_fd(), request, q as *mut T) } < 0 {
@@ -85,9 +91,11 @@ impl Card {
             Ok(())
         }
     }
+
     fn rw<T>(&self, nr: usize, q: &mut T) -> io::Result<()> {
         self.call(0xc0006400 | (size_of::<T>() << 16) | nr, q)
     }
+
     fn client_cap(&self, capability: u64) -> io::Result<()> {
         self.call(
             0x4010640d,
@@ -97,6 +105,7 @@ impl Card {
             },
         )
     }
+
     /// DRM_IOCTL_WAIT_VBLANK with RELATIVE|EVENT queues a one-shot, without blocking.
     pub fn next_vblank(&self, pipe: u32, cookie: u64) -> io::Result<()> {
         if pipe > 31 {
@@ -110,6 +119,7 @@ impl Card {
         ];
         self.rw(0x3a, &mut request)
     }
+
     pub fn monotonic_timestamps(&self) -> io::Result<bool> {
         let mut cap = ClientCap {
             capability: 6,
@@ -118,28 +128,35 @@ impl Card {
         self.rw(0x0c, &mut cap)?;
         Ok(cap.value != 0)
     }
+
     pub fn universal_planes(&self) -> io::Result<()> {
         self.client_cap(2)
     }
+
     pub fn atomic(&self) -> io::Result<()> {
         self.client_cap(3)
     }
+
     pub fn color_pipeline(&self) -> io::Result<()> {
         self.client_cap(7)
     }
+
     pub fn set_master(&self) -> io::Result<()> {
         self.call(0x641e, &mut ())
     }
+
     pub fn drop_master(&self) -> io::Result<()> {
         self.call(0x641f, &mut ())
     }
 }
+
 fn field<const N: usize>(b: &[u8], off: usize) -> io::Result<[u8; N]> {
     b.get(off..)
         .and_then(|s| s.get(..N))
         .and_then(|s| s.try_into().ok())
         .ok_or_else(invalid)
 }
+
 fn word(b: &[u8], off: usize) -> io::Result<u32> {
     Ok(u32::from_ne_bytes(field(b, off)?))
 }

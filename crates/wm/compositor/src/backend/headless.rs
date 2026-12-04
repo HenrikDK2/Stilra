@@ -3,6 +3,7 @@ use std::{
     io::{self, BufWriter, Write},
     path::Path,
 };
+
 pub fn dump(path: &Path, s: &mut crate::state::State) -> io::Result<()> {
     let tmp = path.with_added_extension("tmp");
     let mut out = BufWriter::new(File::create(&tmp)?);

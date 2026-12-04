@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Measure PQ surface composition on a private 5120x1440 output."""
+
 import signal
 import statistics
 import subprocess as sp
@@ -20,16 +21,17 @@ def measure(path, frames=36):
         mode = "dense"
         environment["WM_BENCH_CONTENT"] = "synthetic-patch"
 
-    with session("--size", "5120x1440", "--hdr", hdr, env=environment,
-                 config="output {\n peak = 600\n}\n") as s:
+    with session(
+        "--size", "5120x1440", "--hdr", hdr, env=environment, config="output {\n peak = 600\n}\n"
+    ) as s:
         if mode == "dense":
             image = s.path / "texture.ppm"
             if synthetic:
                 row = bytes((x * 73 + c * 31) % 256 for x in range(5120) for c in range(3))
                 image.write_bytes(b"P6\n5120 1\n255\n" + row)
             else:
-                sp.run([BIN/"wm-bench", "wallpaper", "5120x1440", "29", image], check=True)
-            launch(s, BIN/"wallpaper", line, "-i", str(image), "-m", "stretch")
+                sp.run([BIN / "wm-bench", "wallpaper", "5120x1440", "29", image], check=True)
+            launch(s, BIN / "wallpaper", line, "-i", str(image), "-m", "stretch")
         client = s.process([HELPER, f"color-patch-{mode}"], stdin=sp.PIPE, stderr=sp.PIPE)
         line(client.stderr, b"patch shown")
         if mode != "dense":
@@ -38,7 +40,7 @@ def measure(path, frames=36):
             # Equal foreground words 128 pixels apart cover distinct wallpaper colors.
             data = dump_frame(s.fd, s.path / "frame").split(b"\n1023\n", 1)[1]
             at = (5120 * 720 + 2048) * 6
-            assert data[at:at+6] != data[at+128*6:at+129*6]
+            assert data[at : at + 6] != data[at + 128 * 6 : at + 129 * 6]
         for _ in range(frames):
             client.stdin.write(b"frame\n")
             client.stdin.flush()
@@ -46,7 +48,7 @@ def measure(path, frames=36):
         events = s.finish()
     expected = "over" if mode == "dense" else path
     assert [r[2] for r in events if r[0] == "hdr-surface"][-1] == f"path={expected}"
-    samples = [int(r[1])/1e6 for r in events if r[0] == "compose-ns"][-32:]
+    samples = [int(r[1]) / 1e6 for r in events if r[0] == "compose-ns"][-32:]
     if frames == 1:
         return
     assert len(samples) == 32
@@ -59,7 +61,7 @@ def timeout(*_):
 
 signal.signal(signal.SIGALRM, timeout)
 print("| Path | Compose p50 ms | p95 ms |\n| --- | ---: | ---: |")
-for path in (sys.argv[2:3] or ("direct", "copy", "fallback", "dense")):
+for path in sys.argv[2:3] or ("direct", "copy", "fallback", "dense"):
     signal.alarm(90)
     measure(path, 1 if "--smoke" in sys.argv else 36)
     signal.alarm(0)

@@ -9,6 +9,7 @@ pub struct Playlist {
     rng: u64,
     sorted: bool,
 }
+
 impl Playlist {
     #[expect(
         clippy::excessive_nesting,
@@ -58,9 +59,11 @@ impl Playlist {
             sorted: s.sorted,
         }
     }
+
     pub fn multiple(&self) -> bool {
         self.files.len() > 1
     }
+
     #[expect(
         clippy::many_single_char_names,
         reason = "quality backlog: rename local bindings"

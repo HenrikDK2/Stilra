@@ -3,6 +3,7 @@ use crate::{
     state::Surface,
     trace::{Event, Trace},
 };
+
 use std::{fmt, sync::LazyLock};
 
 static SDR: LazyLock<ColorDescription> = LazyLock::new(ColorDescription::default);
@@ -13,6 +14,7 @@ pub struct SurfaceColor {
     pub(crate) cached: Option<Option<ColorDescription>>,
     current: Option<ColorDescription>,
 }
+
 pub fn cache(color: &mut Option<Box<SurfaceColor>>) {
     if let Some(c) = color
         && c.pending.is_some()
@@ -20,6 +22,7 @@ pub fn cache(color: &mut Option<Box<SurfaceColor>>) {
         c.cached = c.pending.take();
     }
 }
+
 impl State {
     pub fn surface_color<'a>(&self, surface: &'a Surface) -> &'a ColorDescription {
         surface
@@ -29,6 +32,7 @@ impl State {
             .unwrap_or(&SDR)
     }
 }
+
 impl Surface {
     pub fn apply_color(&mut self, trace: &mut Trace) {
         let Some(c) = &mut self.color else { return };
@@ -60,6 +64,7 @@ impl Surface {
         }
     }
 }
+
 pub struct ColorChange(u32, Option<manager::Primaries>, Transfer, f32);
 impl fmt::Display for ColorChange {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

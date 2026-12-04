@@ -3,11 +3,13 @@ use crate::{
     state::Surface,
     trace::{Event, Trace},
 };
+
 pub use repr::{AlphaMode, ChromaLocation, Coefficients, Range};
 use std::fmt;
 use wayland_protocols::wp::color_representation::v1::server::{
     wp_color_representation_manager_v1 as manager, wp_color_representation_surface_v1 as repr,
 };
+
 use wl_surface::WlSurface;
 
 const ALPHA_MODES: [AlphaMode; 2] = [AlphaMode::PremultipliedElectrical, AlphaMode::Straight];

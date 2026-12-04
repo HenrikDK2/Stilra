@@ -10,6 +10,7 @@ pub(super) struct Buffer {
     target: Pixels,
     pub(super) damage: Damage,
 }
+
 impl Buffer {
     pub(super) fn new(plan: &Plan, format: u32) -> Result<Self> {
         let (w, h) = (u32::from(plan.mode.hdisplay), u32::from(plan.mode.vdisplay));
@@ -40,6 +41,7 @@ impl Buffer {
             damage,
         })
     }
+
     #[expect(
         clippy::excessive_nesting,
         reason = "quality backlog: flatten nested branches"
@@ -100,6 +102,7 @@ impl Buffer {
         Ok(())
     }
 }
+
 pub(super) fn cursor_image(card: &drm::Card) -> Result<u32> {
     let mut dumb = card.create_dumb(64, 64, 32)?;
     let pitch = dumb.pitch();

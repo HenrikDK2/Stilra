@@ -18,6 +18,7 @@ fn pss_kib() -> Result<i64> {
         })
         .ok_or_else(|| Error::other("missing Pss in smaps_rollup"))
 }
+
 fn main() -> Result<()> {
     if std::env::var_os("VK_LOADER_LAYERS_DISABLE").as_deref() != Some("*".as_ref()) {
         return Err(Command::new(std::env::current_exe()?)

@@ -3,6 +3,7 @@ use wayland_client::globals::GlobalListContents;
 use wayland_client::protocol::{
     wl_buffer, wl_compositor, wl_keyboard, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_surface,
 };
+
 use wayland_client::{Connection, Dispatch, QueueHandle, WEnum, delegate_noop};
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 
@@ -22,6 +23,7 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for State {
     ) {
     }
 }
+
 impl Dispatch<xdg_wm_base::XdgWmBase, ()> for State {
     fn event(
         _: &mut Self,
@@ -36,6 +38,7 @@ impl Dispatch<xdg_wm_base::XdgWmBase, ()> for State {
         }
     }
 }
+
 impl Dispatch<xdg_surface::XdgSurface, ()> for State {
     fn event(
         s: &mut Self,
@@ -52,6 +55,7 @@ impl Dispatch<xdg_surface::XdgSurface, ()> for State {
         }
     }
 }
+
 impl Dispatch<xdg_toplevel::XdgToplevel, ()> for State {
     fn event(
         s: &mut Self,
@@ -75,6 +79,7 @@ impl Dispatch<xdg_toplevel::XdgToplevel, ()> for State {
         }
     }
 }
+
 impl Dispatch<wl_seat::WlSeat, ()> for State {
     fn event(
         s: &mut Self,
@@ -96,6 +101,7 @@ impl Dispatch<wl_seat::WlSeat, ()> for State {
         }
     }
 }
+
 impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
     fn event(
         s: &mut Self,
@@ -115,6 +121,7 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
         }
     }
 }
+
 impl Dispatch<wl_buffer::WlBuffer, ()> for State {
     fn event(
         s: &mut Self,

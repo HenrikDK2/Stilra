@@ -15,10 +15,15 @@ def signals():
             s.client(95)
             s.wm.send_signal(sig)
             assert s.wm.wait() == 0
-            assert not (s.path/"wm-test").exists() and not (s.path/"wm-test.lock").exists()
-            assert " map " in (s.path/"trace").read_text()
+            assert not (s.path / "wm-test").exists() and not (s.path / "wm-test.lock").exists()
+            assert " map " in (s.path / "trace").read_text()
 
-    with session(env={"WM_TEST_TIME_SCALE": "100"}) as s, session(env={"WM_TEST_STALL_WATCHDOG": "1", "WM_TEST_TIME_SCALE": "100"}, config="") as stalled:
+    with (
+        session(env={"WM_TEST_TIME_SCALE": "100"}) as s,
+        session(
+            env={"WM_TEST_STALL_WATCHDOG": "1", "WM_TEST_TIME_SCALE": "100"}, config=""
+        ) as stalled,
+    ):
         # A trace FIFO without a reader stalls normal shutdown after SIGTERM.
         os.mkfifo(s.path / "trace")
         s.wm.terminate()
@@ -43,16 +48,22 @@ def pace():
     with session("--size", size, "--refresh", "50", env=env) as s:
         info = sp.check_output(["wayland-info"], env=s.env, text=True)
         assert re.search(r"refresh: 50(?:\.0+)? Hz", info), info
-        load = s.process([BIN/"wm-bench", "surface", "progress", "12"], stdout=sp.PIPE)
+        load = s.process([BIN / "wm-bench", "surface", "progress", "12"], stdout=sp.PIPE)
         line(load.stdout, b"12 frames")
         s.finish()
         rows = [row.split() for row in (s.path / "trace").read_text().splitlines()]
-        ticks = [(int(stamp), int(deadline)) for stamp, event, deadline in rows if event == "callback-tick"]
+        ticks = [
+            (int(stamp), int(deadline))
+            for stamp, event, deadline in rows
+            if event == "callback-tick"
+        ]
         frames = sum(row[1] == "frame" for row in rows)
         assert len(ticks) >= 12 and frames >= 12, (ticks, frames)
         # A late wakeup or a slow client can skip grid slots.
         period = 20_000_000
-        assert all(0 < deadline <= stamp and deadline % period == 0 for stamp, deadline in ticks), ticks
+        assert all(0 < deadline <= stamp and deadline % period == 0 for stamp, deadline in ticks), (
+            ticks
+        )
         deadlines = [deadline for _, deadline in ticks]
         assert all(a < b for a, b in zip(deadlines, deadlines[1:])), ticks
 
@@ -72,10 +83,15 @@ def presentation():
         rows = [row.split() for row in output.splitlines() if row.startswith(b"presented ")]
         assert [int(row[1]) for row in rows] == [1, 2, 3, 5], output
         assert [row for row in output.splitlines() if row.startswith(b"sync ")] == [
-            b"sync 1", b"sync 2", b"sync 3", b"sync 5",
+            b"sync 1",
+            b"sync 2",
+            b"sync 3",
+            b"sync 5",
         ], output
         assert [row for row in output.splitlines() if row.startswith(b"discarded ")] == [
-            b"discarded 4", b"discarded 6", b"discarded 7",
+            b"discarded 4",
+            b"discarded 6",
+            b"discarded 7",
         ], output
         assert b"clock 1\n" in output
         period = 1_000_000_000 // 30
@@ -87,10 +103,18 @@ def presentation():
         assert seq == list(range(seq[0], seq[0] + 3)), seq
         for a, b in zip(ticks, ticks[1:]):
             delta = b - a
-            assert delta >= period * 3 / 4 and abs(delta - round(delta / period) * period) < 8_000_000, ticks
+            assert (
+                delta >= period * 3 / 4 and abs(delta - round(delta / period) * period) < 8_000_000
+            ), ticks
 
         events = [row for row in s.finish() if row[0].startswith("presentation-")]
         assert [row[0].removeprefix("presentation-") for row in events] == [
-            "presented", "presented", "presented", "discarded", "presented", "discarded", "discarded",
+            "presented",
+            "presented",
+            "presented",
+            "discarded",
+            "presented",
+            "discarded",
+            "discarded",
         ], events
         assert len({row[1] for row in events[:-1]}) == 1 and events[-1][1] != events[0][1], events

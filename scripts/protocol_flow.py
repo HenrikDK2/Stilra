@@ -12,70 +12,75 @@ def reopen():
         line(p.stderr, b"entered")
         s.send("Escape")
         line(p.stderr, b"entered")
-        s.pixels((16,16,95))
+        s.pixels((16, 16, 95))
         s.finish()
 
 
 def subsurface():
     with session() as s:
-        p=s.process([HELPER,"95","sub"],stderr=sp.PIPE)
-        line(p.stderr,b"entered")
+        p = s.process([HELPER, "95", "sub"], stderr=sp.PIPE)
+        line(p.stderr, b"entered")
         s.send("Escape")
-        line(p.stderr,b"cached")
-        s.pixels((13,13,95))
+        line(p.stderr, b"cached")
+        s.pixels((13, 13, 95))
         s.send("Escape")
-        line(p.stderr,b"applied")
-        s.pixels((13,13,200),(21,13,95))
+        line(p.stderr, b"applied")
+        s.pixels((13, 13, 200), (21, 13, 95))
         rgb = bytes([60, 40, 20])
         for name, base, left, right in [
-            ("opaque", 255, 255, 255), ("translucent", 175, 175, 175),
-            ("dot", 175, rgb, 175), ("moved", 175, 175, rgb), ("flat", 135, 135, 135),
+            ("opaque", 255, 255, 255),
+            ("translucent", 175, 175, 175),
+            ("dot", 175, rgb, 175),
+            ("moved", 175, 175, rgb),
+            ("flat", 135, 135, 135),
         ]:
             s.send("Escape")
             line(p.stderr, f"alpha update {name}".encode())
-            s.pixels((12,13,base),(13,13,left),(14,13,right),(21,13,95))
+            s.pixels((12, 13, base), (13, 13, left), (14, 13, right), (21, 13, 95))
         s.send("Escape")
         assert p.wait() != 0
-        s.pixels((13,13,BG))
+        s.pixels((13, 13, BG))
         window = s.process([HELPER, "128", "alpha"], stderr=sp.PIPE)
         line(window.stderr, b"entered")
         over_background = bytes([138, 139, 142])
-        frame = s.pixels((2,2,over_background),(2,3,over_background),(3,3,bytes([70,51,34])))
+        frame = s.pixels(
+            (2, 2, over_background), (2, 3, over_background), (3, 3, bytes([70, 51, 34]))
+        )
         expected = bytearray()
         for x in range(316):
             a = x % 256
             for src, under in zip((255 - a, (5 * a) % 256, (3 * a) % 256), BG):
                 expected.append(min(255, src + under * (255 - a) // 255))
         start = (4 * 320 + 2) * 3
-        assert frame[start:start + len(expected)] == expected
+        assert frame[start : start + len(expected)] == expected
         s.finish()
 
 
 def popup():
     with session() as s:
-        window=s.process([HELPER,"95","popup"],stderr=sp.PIPE)
-        line(window.stderr,b"entered")
+        window = s.process([HELPER, "95", "popup"], stderr=sp.PIPE)
+        line(window.stderr, b"entered")
         s.send("Escape")
-        line(window.stderr,b"menu entered")
-        s.pixels((13,13,95),(14,14,200),(22,22,95))
-        s.send("a","Escape")
-        line(window.stderr,b"key 30")
-        line(window.stderr,b"dismissed")
-        s.pixels((14,14,95))
+        line(window.stderr, b"menu entered")
+        s.pixels((13, 13, 95), (14, 14, 200), (22, 22, 95))
+        s.send("a", "Escape")
+        line(window.stderr, b"key 30")
+        line(window.stderr, b"dismissed")
+        s.pixels((14, 14, 95))
         s.finish()
 
 
 def layer_popup():
     with session() as s:
-        window=s.process([HELPER,"255","popup"],stderr=sp.PIPE)
-        line(window.stderr,b"entered")
+        window = s.process([HELPER, "255", "popup"], stderr=sp.PIPE)
+        line(window.stderr, b"entered")
         s.send("Escape")
-        line(window.stderr,b"menu entered")
-        s.pixels((152,112,200))
-        s.send("a","Escape")
-        line(window.stderr,b"key 30")
-        line(window.stderr,b"dismissed")
-        s.pixels((152,112,255))
+        line(window.stderr, b"menu entered")
+        s.pixels((152, 112, 200))
+        s.send("a", "Escape")
+        line(window.stderr, b"key 30")
+        line(window.stderr, b"dismissed")
+        s.pixels((152, 112, 255))
         s.finish()
 
 
@@ -94,13 +99,13 @@ def foreign_toplevel():
 
 def clipboard():
     with session() as s:
-        source=s.client(95)
+        source = s.client(95)
         s.send("c")
-        line(source.stderr,b"selection")
-        dest=s.process([HELPER,"50","paste"],stderr=sp.PIPE)
-        line(dest.stderr,b"selection")
+        line(source.stderr, b"selection")
+        dest = s.process([HELPER, "50", "paste"], stderr=sp.PIPE)
+        line(dest.stderr, b"selection")
         s.send("Escape")
-        line(dest.stderr,b"pasted selected text")
+        line(dest.stderr, b"pasted selected text")
         s.finish()
 
 
@@ -147,8 +152,11 @@ app *chat {
             assert events(focused) == expected
             # Move the nonmatching window away, leaving chat focused.
             s.send("Super+1", "Super+Shift+3", "Ctrl+F8", "z")
-            expected = [("key", 33, 64), ("release", 33, 64),
-                        ("key", 66, 4), ("release", 66, 0)] if enabled else []
+            expected = (
+                [("key", 33, 64), ("release", 33, 64), ("key", 66, 4), ("release", 66, 0)]
+                if enabled
+                else []
+            )
             assert events(chat) == expected + [("key", 66, 4), ("release", 66, 4)]
             trace = s.finish()
             assert ["action", "layout_next"] not in trace
@@ -182,21 +190,21 @@ app *chat {
         assert events(target) == []
         s.finish()
     with session(config="") as s:
-        chat=s.client(31,"listener","chat")
-        editor=s.client(63,"listener","editor")
-        path=Path(s.env["XDG_CONFIG_HOME"])/"wm/config"
+        chat = s.client(31, "listener", "chat")
+        editor = s.client(63, "listener", "editor")
+        path = Path(s.env["XDG_CONFIG_HOME"]) / "wm/config"
         path.write_text("app chat {\n exclusive-keys = F8\n}")
-        line(s.wm.stderr,b"^config ok$")
-        keyboard=s.process([BIN/"wm-bench","stream"],stdin=sp.PIPE,stdout=sp.PIPE)
-        line(keyboard.stdout,b"ready")
-        inject("down:F8","down:t")
-        line(chat.stderr,b"key 66")
-        line(editor.stderr,b"key 20")
+        line(s.wm.stderr, b"^config ok$")
+        keyboard = s.process([BIN / "wm-bench", "stream"], stdin=sp.PIPE, stdout=sp.PIPE)
+        line(keyboard.stdout, b"ready")
+        inject("down:F8", "down:t")
+        line(chat.stderr, b"key 66")
+        line(editor.stderr, b"key 20")
         path.write_text("keybinds {\n F8 = fullscreen\n}")
-        line(s.wm.stderr,b"^config ok$")
-        inject("Super+Right","up:F8","up:t")
-        line(chat.stderr,b"release 66")
-        line(editor.stderr,b"release 20")
+        line(s.wm.stderr, b"^config ok$")
+        inject("Super+Right", "up:F8", "up:t")
+        line(chat.stderr, b"release 66")
+        line(editor.stderr, b"release 20")
         s.finish()
     print("binding overrides, pass recipients, paired releases and focus isolation passed")
 
@@ -213,7 +221,9 @@ def color_management():
             hdr = ["color", surface, "primaries=bt2020", "tf=pq", "max=10000"]
             sdr = ["color", surface, "primaries=srgb", "tf=gamma22", "max=203"]
             assert group == [hdr, sdr, hdr], group
-    with session("--hdr", "on", config="output {\n peak = 600\n min = 0.01\n reference-white = 150\n}\n") as s:
+    with session(
+        "--hdr", "on", config="output {\n peak = 600\n min = 0.01\n reference-white = 150\n}\n"
+    ) as s:
         assert s.process([HELPER, "color-hdr-output"]).wait() == 0
         s.finish()
 
@@ -229,7 +239,11 @@ def color_representation():
             assert parent[1] != limited[1]
             assert limited[1] == reset[1]
             assert parent[2:] == ["alpha=straight", "coeffs=identity", "range=full"]
-            assert limited[2:] == ["alpha=premultiplied-electrical", "coeffs=bt709", "range=limited"]
+            assert limited[2:] == [
+                "alpha=premultiplied-electrical",
+                "coeffs=bt709",
+                "range=limited",
+            ]
             assert reset[2:] == ["alpha=premultiplied-electrical", "coeffs=identity", "range=full"]
 
 

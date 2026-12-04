@@ -50,6 +50,7 @@ impl Decoder {
             pixels,
         })
     }
+
     #[expect(
         clippy::many_single_char_names,
         reason = "quality backlog: rename local bindings"
@@ -126,11 +127,13 @@ pub(super) fn matrix() -> [[f64; 8]; 8] {
         })
     })
 }
+
 fn sample(value: f64) -> u8 {
     let shifted = (128. + value).clamp(0., 255.);
     let whole = shifted as u8;
     whole + u8::from(shifted - f64::from(whole) >= 0.5)
 }
+
 pub(super) fn idct(block: &[i32; 64], quant: &[u16; 64], matrix: &[[f64; 8]; 8]) -> [u8; 64] {
     if block[1..].iter().all(|&v| v == 0) {
         let dc = matrix[0][0] * f64::from(block[0]) * f64::from(quant[0]);

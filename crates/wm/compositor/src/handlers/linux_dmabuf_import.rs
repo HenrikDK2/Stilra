@@ -3,6 +3,7 @@ use crate::{
     state::{PixelStorage, State, Surface},
     trace::Event,
 };
+
 use std::os::fd::AsFd;
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 use wm_core::layout::Rect;
@@ -73,6 +74,7 @@ impl Image {
         ok
     }
 }
+
 impl State {
     pub(crate) fn import_dma(&mut self, index: usize, buffer: &WlBuffer) -> bool {
         let Some(image) = buffer.data::<Image>() else {

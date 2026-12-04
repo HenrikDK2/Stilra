@@ -5,6 +5,7 @@ fn field<T: Debug>(label: &str, value: &Option<Field<T>>) {
         println!("{label} {:?} [{:?}]", v.value, v.source)
     }
 }
+
 fn dump() -> Result<(), Box<dyn std::error::Error>> {
     let path = env::args_os().nth(1).ok_or("usage: edid-dump EDID-FILE")?;
     let c = parse(&fs::read(path)?)?;
@@ -82,6 +83,7 @@ fn dump() -> Result<(), Box<dyn std::error::Error>> {
     }
     Ok(())
 }
+
 fn main() -> ExitCode {
     match dump() {
         Ok(()) => ExitCode::SUCCESS,

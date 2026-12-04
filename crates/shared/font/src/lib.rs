@@ -55,6 +55,7 @@ impl Font {
             count,
         })
     }
+
     pub(crate) fn table(&self, tag: &[u8; 4]) -> Option<&[u8]> {
         table(&self.data, tag)
     }
@@ -62,6 +63,7 @@ impl Font {
     pub fn units_per_em(&self) -> u16 {
         self.units
     }
+
     /// Ascender, signed descender, and line gap in pixels.
     pub fn line_metrics(&self, px: f32) -> (f32, f32, f32) {
         let table = self.table(b"hhea").unwrap_or_default();

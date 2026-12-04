@@ -12,14 +12,17 @@ use crate::{
     spawn::Programs,
     trace::{Event, Trace},
 };
+
 use std::{
     fs::File,
     io::{self, Write},
 };
+
 use wayland_protocols::xdg::shell::server::{
     xdg_surface::XdgSurface,
     xdg_toplevel::{self, XdgToplevel},
 };
+
 use wayland_protocols_wlr::layer_shell::v1::server::zwlr_layer_surface_v1::ZwlrLayerSurfaceV1;
 use wayland_server::{
     Resource,
@@ -28,6 +31,7 @@ use wayland_server::{
         wl_surface::WlSurface,
     },
 };
+
 use wm_core::{
     focus::Desktop,
     layout::{Layout, Rect},
@@ -104,6 +108,7 @@ pub struct Surface {
     pub(crate) next_configure: Option<(i32, i32, bool, bool)>,
     pub(crate) configured: Option<(i32, i32, bool, bool)>,
 }
+
 impl Surface {
     pub fn buffer_rect(&self) -> Rect {
         let c = self.content();
@@ -119,11 +124,13 @@ impl Surface {
         };
         Rect::new(x, y, self.image_w, self.image_h)
     }
+
     pub fn content(&self) -> Rect {
         let r = self.rect.unwrap_or_default();
         if self.border { r.inset() } else { r }
     }
 }
+
 #[expect(
     clippy::struct_excessive_bools,
     reason = "quality backlog: surface state"
@@ -185,6 +192,7 @@ pub struct State {
     pub seq: u64,
     pub presentation_seq: u64,
 }
+
 impl State {
     pub fn new(
         w: i32,
@@ -259,9 +267,11 @@ impl State {
             presentation_seq: 0,
         })
     }
+
     pub fn bounds(&self) -> Rect {
         Rect::new(0, 0, self.w, self.h)
     }
+
     pub fn surface_mut(&mut self, obj: &WlSurface) -> Option<&mut Surface> {
         self.surfaces.iter_mut().find(|s| s.obj == *obj)
     }

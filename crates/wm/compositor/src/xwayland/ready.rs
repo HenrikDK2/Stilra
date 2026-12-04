@@ -8,6 +8,7 @@ pub(super) struct Notice {
     line: [u8; 8],
     used: usize,
 }
+
 impl Notice {
     pub fn new(fd: UnixStream) -> io::Result<Self> {
         fd.set_nonblocking(true)?;
@@ -17,6 +18,7 @@ impl Notice {
             used: 0,
         })
     }
+
     pub fn complete(&mut self, number: &[u8]) -> io::Result<bool> {
         let n = match self.fd.read(&mut self.line[self.used..]) {
             Ok(0) => return Err(io::ErrorKind::UnexpectedEof.into()),

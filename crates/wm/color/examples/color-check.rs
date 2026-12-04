@@ -3,10 +3,12 @@ use wm_color::*;
 fn transform(src: ColorDescription, dst: ColorDescription) -> Transform {
     Transform::new(&src, &dst, Options::default())
 }
+
 fn check(ok: bool, name: &str, value: impl std::fmt::Display) -> bool {
     println!("{} {name}  {value}", if ok { "PASS" } else { "FAIL" });
     ok
 }
+
 fn timed(frame: &[u32], out: &mut [u32], convert: impl Fn(&[u32], &mut [u32])) -> f64 {
     let mut times = [0.; 20];
     for ms in &mut times {
@@ -25,6 +27,7 @@ fn timed(frame: &[u32], out: &mut [u32], convert: impl Fn(&[u32], &mut [u32])) -
     times.sort_by(f64::total_cmp);
     (times[9] + times[10]) / 2.
 }
+
 #[expect(
     clippy::too_many_lines,
     reason = "quality backlog: extract named steps"

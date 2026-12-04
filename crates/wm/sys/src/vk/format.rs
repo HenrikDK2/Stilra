@@ -9,6 +9,7 @@ pub enum Format {
     XR30,
     AR30,
 }
+
 #[derive(Clone, Copy, Debug)]
 pub struct Modifier {
     pub value: u64,

@@ -9,6 +9,7 @@ pub(crate) fn edges(r: Rect) -> [Rect; 4] {
         Rect::new(r.x + r.w - 2, r.y, 2, r.h),
     ]
 }
+
 pub(super) fn fill(frame: &mut [u8], stride: usize, r: Rect, color: [u8; 4]) {
     if r.w == 0 {
         return;
@@ -23,6 +24,7 @@ pub(super) fn fill(frame: &mut [u8], stride: usize, r: Rect, color: [u8; 4]) {
         }
     }
 }
+
 pub(super) const BACKGROUND: [u8; 4] = [30, 24, 21, 255];
 
 pub(super) fn clear_around(frame: &mut [u8], stride: usize, r: Rect, cover: Rect, color: [u8; 4]) {

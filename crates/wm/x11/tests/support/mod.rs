@@ -13,6 +13,7 @@ use std::{
     process::{Child, Command, Stdio},
     time::Instant,
 };
+
 use wm_x11::Event;
 struct Process(Child);
 impl Drop for Process {
@@ -21,22 +22,26 @@ impl Drop for Process {
         let _ = self.0.wait();
     }
 }
+
 struct Dir(PathBuf);
 impl Drop for Dir {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
 }
+
 pub(crate) struct Server {
     pub(crate) socket: PathBuf,
     pub(crate) cookie: Option<[u8; 16]>,
 }
+
 impl Server {
     pub(crate) fn connect(&self) -> io::Result<Driver> {
         let s = UnixStream::connect(&self.socket)?;
         Driver::new(s, self.cookie.as_ref().map(|cookie| cookie.as_slice()))
     }
 }
+
 pub(crate) fn private(
     name: &str,
     authenticated: bool,
@@ -140,15 +145,18 @@ pub(crate) fn wait_for(d: &mut Driver, mut matches: impl FnMut(Event) -> bool) -
         }
     }
 }
+
 pub(crate) fn window(d: &mut Driver, root: u32) -> io::Result<u32> {
     let id = d.c.allocate_id().unwrap();
     d.c.create_window(id, root)?;
     Ok(id)
 }
+
 pub(crate) fn sync(d: &mut Driver) -> io::Result<()> {
     let seq = d.c.get_input_focus()?;
     d.reply(seq, |_| Ok(()))
 }
+
 pub(crate) fn set_words(
     d: &mut Driver,
     w: u32,

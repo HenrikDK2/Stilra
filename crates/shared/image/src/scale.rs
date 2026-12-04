@@ -15,6 +15,7 @@ struct Axis {
     ratio: f64,
     offset: f64,
 }
+
 impl Axis {
     // Each tap's weight is its share of a box for reduction, or a linear tent for enlargement.
     fn taps(&self, out: usize) -> impl Iterator<Item = (usize, f64)> {
@@ -186,6 +187,7 @@ impl Raster<'_> {
             | (rgb[1].round() as u32) << 8
             | rgb[0].round() as u32
     }
+
     #[expect(
         clippy::too_many_arguments,
         reason = "quality backlog: group related parameters"

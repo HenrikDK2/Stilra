@@ -9,6 +9,7 @@ pub struct Card {
     pub node: PathBuf,
     pub connectors: Vec<String>,
 }
+
 #[derive(Debug)]
 pub struct Input {
     pub keyboard: bool,
@@ -21,6 +22,7 @@ fn numbered(name: &str, prefix: &str) -> bool {
     name.strip_prefix(prefix)
         .is_some_and(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
 }
+
 fn entries(path: &str) -> io::Result<Vec<String>> {
     let mut names = Vec::new();
     for entry in fs::read_dir(path)? {
@@ -31,6 +33,7 @@ fn entries(path: &str) -> io::Result<Vec<String>> {
     names.sort();
     Ok(names)
 }
+
 pub fn cards() -> io::Result<Vec<Card>> {
     let names = entries("/sys/class/drm")?;
     Ok(names
@@ -48,6 +51,7 @@ pub fn cards() -> io::Result<Vec<Card>> {
         })
         .collect())
 }
+
 pub fn inputs() -> io::Result<Vec<Input>> {
     let mut inputs = Vec::new();
     for n in entries("/sys/class/input")?

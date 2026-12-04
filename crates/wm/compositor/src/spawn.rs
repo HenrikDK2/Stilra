@@ -6,6 +6,7 @@ use std::{
     path::PathBuf,
     process::{Child, Command, Stdio},
 };
+
 use wm_sys::event::Signals;
 pub struct Programs {
     terminal: Option<Command>,
@@ -17,6 +18,7 @@ pub struct Programs {
     pub signals: Signals,
     display: Option<(String, PathBuf)>,
 }
+
 impl Programs {
     pub fn new(
         signals: Signals,
@@ -38,6 +40,7 @@ impl Programs {
         programs.configure(&terminal, &launcher, &socket);
         programs
     }
+
     pub fn configure(&mut self, terminal: &str, launcher: &str, socket: &str) {
         let command = |spec: &str| {
             let words = wm_core::config::command_words(spec).ok()?;
@@ -59,6 +62,7 @@ impl Programs {
         };
         (self.terminal, self.launcher) = (command(terminal), command(launcher));
     }
+
     fn command(
         &self,
         executable: &OsStr,
@@ -79,6 +83,7 @@ impl Programs {
         self.signals.restore_in_child(&mut cmd);
         cmd
     }
+
     pub fn start(&mut self, words: &[String], socket: &str) -> std::io::Result<u32> {
         let child = self
             .command(words[0].as_ref(), &words[1..], socket)
@@ -87,6 +92,7 @@ impl Programs {
         self.children.push(child);
         Ok(pid)
     }
+
     pub fn launch(&mut self, terminal: bool) -> std::io::Result<u32> {
         let cmd = if terminal {
             &mut self.terminal
@@ -98,6 +104,7 @@ impl Programs {
         self.children.push(child);
         Ok(pid)
     }
+
     pub fn wallpaper(&mut self, args: Option<Vec<String>>) -> std::io::Result<()> {
         self.wallpaper.configure(
             args.map(|words| words.into_iter().map(Into::into).collect()),
@@ -105,6 +112,7 @@ impl Programs {
             &self.signals,
         )
     }
+
     pub fn panel(&mut self, path: Option<&std::path::Path>) -> std::io::Result<()> {
         self.panel.configure(
             path.map(|p| vec!["--config".into(), p.into()]),
@@ -112,6 +120,7 @@ impl Programs {
             &self.signals,
         )
     }
+
     pub fn reap(&mut self) -> [(&'static str, std::io::Result<()>); 2] {
         self.children
             .retain_mut(|c| matches!(c.try_wait(), Ok(None)));

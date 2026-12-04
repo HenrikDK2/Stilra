@@ -118,6 +118,7 @@ fn alpha(file: &std::fs::File) -> std::io::Result<bool> {
     }
     Ok(true)
 }
+
 pub fn region(
     comp: &wl_compositor::WlCompositor,
     s: &wl_surface::WlSurface,

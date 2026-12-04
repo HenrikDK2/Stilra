@@ -11,6 +11,7 @@ impl State {
         self.apply_commit(i);
         true
     }
+
     #[expect(
         clippy::too_many_lines,
         clippy::excessive_nesting,

@@ -15,10 +15,12 @@ use std::{
     os::{fd::AsFd, unix::net::UnixStream},
     sync::mpsc::{self, Receiver, Sender},
 };
+
 use wayland_client::{
     Connection, QueueHandle,
     protocol::{wl_compositor::WlCompositor, wl_shm::WlShm},
 };
+
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::ZwlrLayerShellV1;
 use wm_sys::{
     event::{Poll, Signals, Timer},
@@ -34,6 +36,7 @@ struct Job {
     playlist: Option<Playlist>,
     resume: Option<std::path::PathBuf>,
 }
+
 struct Ready {
     preparation_ns: u64,
     id: u32,
@@ -41,6 +44,7 @@ struct Ready {
     playlist: Playlist,
     pixels: std::result::Result<Vec<u32>, String>,
 }
+
 struct State {
     options: Options,
     compositor: Option<WlCompositor>,
@@ -49,6 +53,7 @@ struct State {
     screens: BTreeMap<u32, Screen>,
     jobs: Sender<Job>,
 }
+
 impl State {
     fn update(&mut self, q: &QueueHandle<Self>, now: u64) -> Result<Option<u64>> {
         let mut next = None;
@@ -112,6 +117,7 @@ impl State {
         Ok(next)
     }
 }
+
 fn run(options: Options) -> Result<()> {
     let signals = Signals::new()?;
     let conn = Connection::connect_to_env()?;
@@ -210,6 +216,7 @@ fn run(options: Options) -> Result<()> {
     }
     Ok(())
 }
+
 fn main() {
     let options = Options::parse().unwrap_or_else(|e| {
         eprintln!("wallpaper: {e}\n{}", options::USAGE);

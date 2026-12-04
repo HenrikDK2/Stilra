@@ -51,6 +51,7 @@ pub(super) fn unfilter(
     }
     Ok(())
 }
+
 impl Header {
     #[expect(
         clippy::many_single_char_names,

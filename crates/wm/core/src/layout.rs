@@ -5,10 +5,12 @@ pub struct Rect {
     pub w: i32,
     pub h: i32,
 }
+
 impl Rect {
     pub fn new(x: i32, y: i32, w: i32, h: i32) -> Self {
         Self { x, y, w, h }
     }
+
     pub fn clip(self, b: Self) -> Self {
         let x = self.x.max(b.x);
         let y = self.y.max(b.y);
@@ -27,6 +29,7 @@ impl Rect {
                 .max(0),
         )
     }
+
     pub fn inset(self) -> Self {
         Self::new(
             self.x + 2,
@@ -62,10 +65,12 @@ pub struct Layout {
     overflow: usize,
     keep_empty: bool,
 }
+
 struct Column {
     weight: f64,
     slots: Vec<usize>,
 }
+
 impl Layout {
     pub(crate) fn new(
         name: String,
@@ -93,6 +98,7 @@ impl Layout {
             keep_empty,
         }
     }
+
     /// Writes each occupied slot once. Column membership is indexed when parsing.
     pub fn arrange(&self, w: i32, h: i32, count: usize, mut place: impl FnMut(usize, Rect)) {
         let inner = self.gaps.inner.unwrap_or(0);

@@ -1,4 +1,5 @@
 """Verify headless SDR and PQ output using a damaged client patch."""
+
 import os
 from pathlib import Path
 import struct
@@ -28,11 +29,14 @@ def output_color():
                 pixels = bytearray(320 * 240 * 3)
                 for y in (21, 22):
                     at = (320 * y + 17) * 3
-                    pixels[at:at+9] = bytes([255]) * 9
+                    pixels[at : at + 9] = bytes([255]) * 9
                 assert frame() == b"P6\n320 240\n255\n" + pixels
                 # Change released shm without damage, then cover and expose it.
-                fd = next(p for p in Path(f"/proc/{bg.pid}/fd").iterdir()
-                          if f"/shm-{bg.pid} " in os.readlink(p))
+                fd = next(
+                    p
+                    for p in Path(f"/proc/{bg.pid}/fd").iterdir()
+                    if f"/shm-{bg.pid} " in os.readlink(p)
+                )
                 with open(fd, "r+b", buffering=0) as backing:
                     backing.write(bytes([127]) * (320 * 240 * 4))
                     cover = s.client(80, "fixed")
@@ -58,10 +62,10 @@ def output_color():
 
             def check(white):
                 header, data = frame().split(b"\n1023\n", 1)
-                assert header == b"P6\n320 240" and len(data) == 320*240*6
+                assert header == b"P6\n320 240" and len(data) == 320 * 240 * 6
                 for x, y, expected in ((17, 21, white), (19, 22, white), (20, 21, 0)):
-                    rgb = struct.unpack_from(">3H", data, (320*y+x)*6)
-                    assert all(abs(n-expected) <= (1 if expected else 0) for n in rgb), rgb
+                    rgb = struct.unpack_from(">3H", data, (320 * y + x) * 6)
+                    assert all(abs(n - expected) <= (1 if expected else 0) for n in rgb), rgb
 
             check(594)
             (s.path / "config/wm/config").write_text("output {\n reference-white = 100\n}\n")
@@ -71,7 +75,7 @@ def output_color():
             changes = [r[1:] for r in events if r[0] == "output-color"]
             assert changes == [["hdr=on", "tf=pq", f"white={n}"] for n in (203, 100)]
             counts = [int(r[1]) for r in events if r[0] == "output-color-pixels"]
-            assert counts[-2:] == [6, 320*240], counts
+            assert counts[-2:] == [6, 320 * 240], counts
 
 
 def hdr_blur():
@@ -82,11 +86,11 @@ def hdr_blur():
             line(lower.stderr, b"patch shown")
             at = lambda y: (320 * y + 160) * 3
             source = s.pixels()
-            white = source[at(100):at(100)+3]
-            assert min(white) > 100 and source[at(140):at(140)+3] == bytes(3)
+            white = source[at(100) : at(100) + 3]
+            assert min(white) > 100 and source[at(140) : at(140) + 3] == bytes(3)
             s.client(80, "float", "tool")
             blurred = s.pixels((160, 100, white), (160, 140, 0))
-            edge = blurred[at(120):at(120)+3]
+            edge = blurred[at(120) : at(120) + 3]
             assert all(0 < c < limit for c, limit in zip(edge, white)), edge
             if mode == "uniform":
                 expected = blurred
@@ -104,44 +108,61 @@ def hdr_surfaces():
             line(client.stderr, b"patch shown")
             if mode == "copy":
                 data = dump_frame(s.fd, s.path / "frame").split(b"\n1023\n", 1)[1]
-                assert all(abs(n - 594) <= 1 for n in struct.unpack_from(">3H", data, (320*10+10)*6))
+                assert all(
+                    abs(n - 594) <= 1 for n in struct.unpack_from(">3H", data, (320 * 10 + 10) * 6)
+                )
                 s.send("Super+f")
                 serial = dump_frame(s.fd, s.path / "frame")
                 data = serial.split(b"\n1023\n", 1)[1]
-                row = b"".join(struct.pack(">3H", *( (594, 594, 594) if x < 160 else (x, 769, 57) )) for x in range(320))
+                row = b"".join(
+                    struct.pack(">3H", *((594, 594, 594) if x < 160 else (x, 769, 57)))
+                    for x in range(320)
+                )
                 assert data == row * 240
             elif hdr == "on" and mode == "alpha":
                 serial = dump_frame(s.fd, s.path / "frame")
                 data = serial.split(b"\n1023\n", 1)[1]
+
                 def rgb(x):
-                    return struct.unpack_from(">3H", data, (320*10+x)*6)
+                    return struct.unpack_from(">3H", data, (320 * 10 + x) * 6)
+
                 assert rgb(10) == (594, 594, 594), rgb(10)
                 # One-third reference white over two-thirds of the desktop background.
                 for bg, mixed in zip(rgb(60), rgb(100)):
+
                     def decode(c):
-                        v = (c/1023)**(32/2523)
-                        return 10000*(max(v-3424/4096, 0)/(2413/128-2392/128*v))**(16384/2610)
-                    assert abs(decode(mixed) - (decode(594)+2*decode(bg))/3) < 1, (bg, mixed)
+                        v = (c / 1023) ** (32 / 2523)
+                        return 10000 * (
+                            max(v - 3424 / 4096, 0) / (2413 / 128 - 2392 / 128 * v)
+                        ) ** (16384 / 2610)
+
+                    assert abs(decode(mixed) - (decode(594) + 2 * decode(bg)) / 3) < 1, (bg, mixed)
             elif hdr == "on":
                 serial = dump_frame(s.fd, s.path / "frame")
                 data = serial.split(b"\n1023\n", 1)[1]
-                white = struct.unpack_from(">3H", data, (320*10+10)*6)
-                highlight = struct.unpack_from(">3H", data, (320*10+220)*6)
+                white = struct.unpack_from(">3H", data, (320 * 10 + 10) * 6)
+                highlight = struct.unpack_from(">3H", data, (320 * 10 + 220) * 6)
                 assert all(0 < n <= 595 for n in white), white
                 assert all(595 < n < 712 for n in highlight), highlight
                 s.client(80, "fixed")
                 data = dump_frame(s.fd, s.path / "frame").split(b"\n1023\n", 1)[1]
-                assert struct.unpack_from(">H", data, (120*320+160)*6)[0] < 594
+                assert struct.unpack_from(">H", data, (120 * 320 + 160) * 6)[0] < 594
             else:
                 data = dump_frame(s.fd, s.path / "frame").split(b"\n255\n", 1)[1]
-                at = (320*10+60)*3
-                assert data[at:at+3] == bytes((21, 24, 30))
-                white, highlight = (data[(320*10+x)*3] for x in (10, 220))
+                at = (320 * 10 + 60) * 3
+                assert data[at : at + 3] == bytes((21, 24, 30))
+                white, highlight = (data[(320 * 10 + x) * 3] for x in (10, 220))
                 assert 0 < white < highlight <= 255, (white, highlight)
             paths = [r[2] for r in s.finish() if r[0] == "hdr-surface"]
-            assert paths == (["path=direct", "path=copy"] if mode == "copy" else
-                             ["path=over"] if hdr == "on" and mode == "alpha" else
-                             ["path=direct", "path=fallback"] if hdr == "on" else ["path=fallback"]), paths
+            assert paths == (
+                ["path=direct", "path=copy"]
+                if mode == "copy"
+                else ["path=over"]
+                if hdr == "on" and mode == "alpha"
+                else ["path=direct", "path=fallback"]
+                if hdr == "on"
+                else ["path=fallback"]
+            ), paths
         if hdr == "on":
             with session("--hdr", hdr, "--render-threads", "8", config=config) as s:
                 client = s.process([HELPER, f"color-patch-{mode}"], stdin=sp.PIPE, stderr=sp.PIPE)

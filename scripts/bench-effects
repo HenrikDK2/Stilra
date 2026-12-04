@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Measure a full-output redraw over wallpaper using private headless sessions."""
+
 import argparse
 import json
 import os
@@ -14,8 +15,10 @@ import threading
 sys.dont_write_bytecode = True
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("binaries", type=Path)
-parser.add_argument("--frost",type=int,default=0,help="frost percentage in effects scenarios")
-parser.add_argument("--ranking", action="store_true", help="measure fixed effects for the cost ranking")
+parser.add_argument("--frost", type=int, default=0, help="frost percentage in effects scenarios")
+parser.add_argument(
+    "--ranking", action="store_true", help="measure fixed effects for the cost ranking"
+)
 parser.add_argument("--baseline", action="store_true")
 parser.add_argument("--animate", action="store_true", help="run transitions only")
 parser.add_argument("--size", help="run a single output size")
@@ -24,9 +27,11 @@ args = parser.parse_args()
 if args.frames <= 5:
     parser.error("need more than five frames")
 import flow_session
-flow_session.BIN=args.binaries.resolve()
+
+flow_session.BIN = args.binaries.resolve()
 from flow_session import line, session
 from wallpaper_flow import launch
+
 binary = args.binaries.resolve()
 FIXED = "window {\n opacity = 75%\n blur = 24\n frost = 20%\n}\n"
 if args.ranking:
@@ -55,24 +60,55 @@ def wallpaper(session, animate, size):
 
     options = ["-i", str(image), "-m", "stretch"]
     if animate:
-        options = ["-i", str(folder), "-m", "stretch", "--order", "sorted",
-                   "--interval", "100ms", "--duration", "1200ms", "--transition", "fade"]
-    wall = launch(session, binary/"wallpaper", line, *options)
+        options = [
+            "-i",
+            str(folder),
+            "-m",
+            "stretch",
+            "--order",
+            "sorted",
+            "--interval",
+            "100ms",
+            "--duration",
+            "1200ms",
+            "--transition",
+            "fade",
+        ]
+    wall = launch(session, binary / "wallpaper", line, *options)
     threading.Thread(target=drain, args=(wall.stderr,), daemon=True).start()
 
 
 def focus(size, config):
     with tempfile.TemporaryDirectory(prefix="wm-effects-focus-") as directory:
         path = Path(directory)
-        (path/"config").write_text(config)
-        env = dict(os.environ, WM_BENCH_SIZE=size, WM_BENCH_CONFIG=str(path/"config"))
-        sp.run([binary/"wm-bench", "latency", "--scenario", "focus", "--iterations", "32",
-                "--output", path/"focus.json"], env=env, stdout=sp.DEVNULL, check=True)
-        return json.loads((path/"focus.json").read_text())["metrics_ns"]["send_frame"]["p50"]/1000
+        (path / "config").write_text(config)
+        env = dict(os.environ, WM_BENCH_SIZE=size, WM_BENCH_CONFIG=str(path / "config"))
+        sp.run(
+            [
+                binary / "wm-bench",
+                "latency",
+                "--scenario",
+                "focus",
+                "--iterations",
+                "32",
+                "--output",
+                path / "focus.json",
+            ],
+            env=env,
+            stdout=sp.DEVNULL,
+            check=True,
+        )
+        return (
+            json.loads((path / "focus.json").read_text())["metrics_ns"]["send_frame"]["p50"] / 1000
+        )
 
 
 def measure(size, mode, run):
-    config = "" if mode == "off" else f"window {{\n opacity = 80%\n blur = 20\n frost = {args.frost}%\n}}\n"
+    config = (
+        ""
+        if mode == "off"
+        else f"window {{\n opacity = 80%\n blur = 20\n frost = {args.frost}%\n}}\n"
+    )
     if args.ranking:
         config = FIXED
     latency = None if mode == "animate" or args.ranking else focus(size, config)
@@ -83,7 +119,11 @@ def measure(size, mode, run):
     }
     with session("--size", size, config=config, env=env) as s:
         wallpaper(s, mode == "animate", size)
-        terminal = s.process([binary/"wm-bench", "surface", "gated", str(args.frames)], stdin=sp.PIPE, stdout=sp.PIPE)
+        terminal = s.process(
+            [binary / "wm-bench", "surface", "gated", str(args.frames)],
+            stdin=sp.PIPE,
+            stdout=sp.PIPE,
+        )
         line(terminal.stdout, b"enter")
         terminal.stdin.write(b"start\n")
         terminal.stdin.flush()
@@ -100,7 +140,7 @@ def measure(size, mode, run):
         if event == "blur":
             blurred = True
         if event == "blur-ns":
-            costs.append(int(val)/1e6)
+            costs.append(int(val) / 1e6)
         if event == "compose-ns":
             if mapped and (mode != "animate" or blurred):
                 samples.append(int(val))
@@ -109,31 +149,50 @@ def measure(size, mode, run):
         if len(samples) <= 5:
             raise ValueError(f"{size} {mode}: too few effect frames ({len(samples)})")
         operation = "Effects redraw" if mode == "redraw" else "Effects wallpaper fade"
-        print(json.dumps(dict(operation=operation, size=size, effects="75%/24/20%",
-                              run=run, cold_max=max(samples[:5]), **stats(samples[5:]))),
-              flush=True)
+        print(
+            json.dumps(
+                dict(
+                    operation=operation,
+                    size=size,
+                    effects="75%/24/20%",
+                    run=run,
+                    cold_max=max(samples[:5]),
+                    **stats(samples[5:]),
+                )
+            ),
+            flush=True,
+        )
         return
     times = sorted(ns / 1e6 for ns in samples[5:])
     w, h = map(int, size.split("x"))
-    result = dict(size=size, mode=mode, p50_ms=round(statistics.median(times),3),
-                  p95_ms=round(times[int(len(times)*.95)],3), focus_us=latency,
-                  rss_KiB=rss, blur_events=sum(e=="blur" for e,_ in events))
-    idle=[int(n) for e,n in events if e=="compose-idle-ns"]
+    result = dict(
+        size=size,
+        mode=mode,
+        p50_ms=round(statistics.median(times), 3),
+        p95_ms=round(times[int(len(times) * 0.95)], 3),
+        focus_us=latency,
+        rss_KiB=rss,
+        blur_events=sum(e == "blur" for e, _ in events),
+    )
+    idle = [int(n) for e, n in events if e == "compose-idle-ns"]
     if idle:
-        result["static_ns"]=statistics.median(idle)
+        result["static_ns"] = statistics.median(idle)
     if costs:
-        result["blur_ms_per_MP"] = round(statistics.median(costs)/(w*h/1e6),3)
+        result["blur_ms_per_MP"] = round(statistics.median(costs) / (w * h / 1e6), 3)
     if costs:
-        result["cache_bytes"] = max(int(n) for e,n in events if e=="blur-bytes")
+        result["cache_bytes"] = max(int(n) for e, n in events if e == "blur-bytes")
     print(json.dumps(result), flush=True)
 
 
 def timeout(*_):
     raise TimeoutError("headless benchmark stalled")
 
+
 signal.signal(signal.SIGALRM, timeout)
-for size in ([args.size] if args.size else ("1920x1080", "5120x1440")):
-    modes = ["off"] if args.baseline else ["animate"] if args.animate else ["off","redraw","animate"]
+for size in [args.size] if args.size else ("1920x1080", "5120x1440"):
+    modes = (
+        ["off"] if args.baseline else ["animate"] if args.animate else ["off", "redraw", "animate"]
+    )
     for mode in ("redraw", "animate") if args.ranking else modes:
         for run in range(1, 4 if args.ranking else 2):
             signal.alarm(120)

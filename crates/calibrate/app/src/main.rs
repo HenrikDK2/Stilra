@@ -10,6 +10,7 @@ use wayland_client::globals::registry_queue_init;
 use wayland_client::protocol::{
     wl_buffer, wl_compositor, wl_keyboard, wl_seat, wl_shm, wl_surface,
 };
+
 use wayland_client::{Connection, QueueHandle};
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 use wm_sys::memory::OutputMemory;
@@ -22,6 +23,7 @@ struct Slot {
     size: (usize, usize),
     busy: bool,
 }
+
 impl Drop for Slot {
     fn drop(&mut self) {
         self.buffer.destroy();
@@ -161,6 +163,7 @@ fn run() -> Result<()> {
         state.draw(&q)?;
     }
 }
+
 fn main() {
     if let Err(e) = run() {
         eprintln!("wm-calibrate: {e}");

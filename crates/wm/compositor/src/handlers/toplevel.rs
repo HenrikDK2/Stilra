@@ -5,6 +5,7 @@ use std::sync::{
     Mutex,
     atomic::{AtomicBool, Ordering::Relaxed},
 };
+
 use wm_core::{focus::Desktop, layout::Rect};
 
 pub(super) struct Toplevel {

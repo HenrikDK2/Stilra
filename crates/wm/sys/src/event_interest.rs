@@ -12,6 +12,7 @@ impl Poll {
         };
         Ok(())
     }
+
     pub fn interest(&self, fd: BorrowedFd, token: u64, read: bool, write: bool) -> io::Result<()> {
         let mut event = Event {
             flags: u32::from(read) | if write { 4 } else { 0 },

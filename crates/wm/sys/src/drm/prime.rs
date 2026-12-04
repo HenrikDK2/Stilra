@@ -15,11 +15,13 @@ struct Prime {
     flags: u32,
     fd: i32,
 }
+
 #[repr(C)]
 struct Close {
     handle: u32,
     pad: u32,
 }
+
 const _: () = {
     use std::mem::offset_of;
     assert!(
@@ -44,10 +46,12 @@ const _: () = {
             && offset_of!(Framebuffer, modifier) == 72
     );
 };
+
 pub struct GemHandle {
     card: Card,
     id: u32,
 }
+
 impl Card {
     pub fn import_dmabuf(&self, fd: BorrowedFd<'_>) -> io::Result<GemHandle> {
         let mut refs = self.1.lock().unwrap();
@@ -63,15 +67,18 @@ impl Card {
             id: q.handle,
         })
     }
+
     pub fn add_fb2_modifiers(&self, mut fb: Framebuffer) -> io::Result<u32> {
         fb.flags |= 2;
         self.add_fb2(fb)
     }
 }
+
 impl GemHandle {
     pub fn id(&self) -> u32 {
         self.id
     }
+
     pub fn export(&self) -> io::Result<OwnedFd> {
         let mut q = Prime {
             handle: self.id,
@@ -83,6 +90,7 @@ impl GemHandle {
         Ok(unsafe { OwnedFd::from_raw_fd(q.fd) })
     }
 }
+
 impl Drop for GemHandle {
     fn drop(&mut self) {
         let mut refs = self.card.1.lock().unwrap();

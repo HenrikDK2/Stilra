@@ -2,6 +2,7 @@ use crate::{
     ObjectServer, Type,
     server::{INTRO, PROPS},
 };
+
 use std::{collections::BTreeSet, fmt::Write};
 fn escape(text: &str) -> String {
     text.replace('&', "&amp;")
@@ -9,6 +10,7 @@ fn escape(text: &str) -> String {
         .replace('<', "&lt;")
         .replace('>', "&gt;")
 }
+
 fn method(xml: &mut String, name: &str, input: &str, output: &str) {
     write!(xml, "<method name=\"{}\">", escape(name)).unwrap();
     for (sig, direction) in [(input, "in"), (output, "out")] {

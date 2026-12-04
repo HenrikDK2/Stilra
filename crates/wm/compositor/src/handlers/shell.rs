@@ -12,6 +12,7 @@ pub struct Positioner {
     dy: i32,
     adjust: u32,
 }
+
 fn axis(edge: u32, horizontal: bool) -> i64 {
     if horizontal {
         match edge {
@@ -27,6 +28,7 @@ fn axis(edge: u32, horizontal: bool) -> i64 {
         }
     }
 }
+
 impl Positioner {
     fn rect(self, parent: Rect, bounds: Rect) -> Rect {
         let coordinate = |horizontal: bool| {
@@ -134,6 +136,7 @@ pub struct Popup {
     pub grabbed: bool,
     pub dismissed: bool,
 }
+
 impl State {
     pub fn popup_rect(&self, id: u32) -> Option<(Rect, Rect)> {
         let popup = self.surfaces.iter().find(|s| s.id == id)?.popup.as_ref()?;
@@ -147,6 +150,7 @@ impl State {
             .content();
         Some((parent, popup.placement.rect(parent, self.bounds())))
     }
+
     pub fn position_popups(&mut self) {
         for i in 0..self.surfaces.len() {
             let Some(s) = self.surfaces.get(i) else {
@@ -169,6 +173,7 @@ impl State {
             }
         }
     }
+
     pub fn dismiss_popup(&mut self) -> bool {
         if let Some(p) = self
             .surfaces

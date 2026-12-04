@@ -8,6 +8,7 @@ pub struct Damage {
     overflow: Vec<u64>,
     fragmented: bool,
 }
+
 impl Damage {
     pub fn new(w: i32, h: i32) -> Self {
         Self {
@@ -18,9 +19,11 @@ impl Damage {
             fragmented: false,
         }
     }
+
     pub fn is_empty(&self) -> bool {
         self.len == 0
     }
+
     pub fn clear(&mut self) {
         self.len = 0;
         if self.fragmented {
@@ -28,6 +31,7 @@ impl Damage {
             self.fragmented = false
         }
     }
+
     pub fn add(&mut self, r: Rect) {
         let r = r.clip(self.bounds);
         if r.w == 0 || r.h == 0 || self.rects[..self.len].iter().any(|b| r.clip(*b) == r) {
@@ -58,6 +62,7 @@ impl Damage {
             }
         }
     }
+
     pub fn iter(&self) -> impl Iterator<Item = Rect> + '_ {
         let width = self.bounds.w as usize;
         let limit = if self.fragmented {
@@ -96,6 +101,7 @@ impl Damage {
                 ))
             }))
     }
+
     /// Overflow spans follow the inline rectangles and are disjoint from one another.
     pub(super) fn previous(&self, index: usize) -> &[Rect] {
         &self.rects[..index.min(self.len)]

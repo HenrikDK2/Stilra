@@ -6,6 +6,7 @@ use wayland_client::{
         wl_shm_pool, wl_surface,
     },
 };
+
 use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_layer_surface_v1};
 delegate_noop!(State: ignore wl_compositor::WlCompositor);
 delegate_noop!(State: ignore wl_shm::WlShm);
@@ -44,6 +45,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for State {
         }
     }
 }
+
 impl Dispatch<wl_output::WlOutput, u32> for State {
     fn event(
         s: &mut Self,
@@ -69,6 +71,7 @@ impl Dispatch<wl_output::WlOutput, u32> for State {
         }
     }
 }
+
 impl Dispatch<zwlr_layer_surface_v1::ZwlrLayerSurfaceV1, u32> for State {
     fn event(
         s: &mut Self,
@@ -100,6 +103,7 @@ impl Dispatch<zwlr_layer_surface_v1::ZwlrLayerSurfaceV1, u32> for State {
         }
     }
 }
+
 impl Dispatch<wl_buffer::WlBuffer, u32> for State {
     fn event(
         s: &mut Self,
@@ -114,6 +118,7 @@ impl Dispatch<wl_buffer::WlBuffer, u32> for State {
         }
     }
 }
+
 impl Dispatch<wl_callback::WlCallback, (u32, u64)> for State {
     fn event(
         s: &mut Self,

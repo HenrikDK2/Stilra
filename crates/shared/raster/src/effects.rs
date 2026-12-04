@@ -120,6 +120,7 @@ impl Mask {
         }
     }
 }
+
 impl Canvas<'_> {
     /// Bilinear source-over from tightly packed straight ARGB (shared-image).
     #[expect(

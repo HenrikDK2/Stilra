@@ -84,8 +84,8 @@ def run():
         with process() as fd:
             signal.pidfd_send_signal(fd, signal.SIGTERM)
             if not select.select([fd], [], [], 5)[0]:
-                signal.pidfd_send_signal(fd,signal.SIGKILL)
-                if not select.select([fd],[],[],5)[0]:
+                signal.pidfd_send_signal(fd, signal.SIGKILL)
+                if not select.select([fd], [], [], 5)[0]:
                     sys.exit("session failed to exit")
         state.unlink()
         print(root / "trace")
@@ -101,9 +101,7 @@ def run():
         else:
             print(ppm)
     else:
-        sys.exit(
-            "usage: just session [start [wm options] | launch command ... | stop | dump]"
-        )
+        sys.exit("usage: just session [start [wm options] | launch command ... | stop | dump]")
 
 
 if __name__ == "__main__":

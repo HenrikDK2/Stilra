@@ -116,6 +116,7 @@ impl Icon {
         }
     }
 }
+
 fn scale_path(path: &mut Path, scale: f32) {
     let scale_point = |x: &mut f32, y: &mut f32| {
         *x *= scale;

@@ -5,6 +5,7 @@ use wayland_server::{
     Resource,
     protocol::wl_pointer::{Axis, ButtonState},
 };
+
 use wm_sys::evdev;
 
 impl Session<'_> {
@@ -209,6 +210,7 @@ impl Session<'_> {
             }
         }
     }
+
     pub(super) fn release_pressed(&mut self, slot: usize, s: &mut State) {
         let time = (wm_sys::time::monotonic_ns() / 1_000_000) as u32;
         for (code, down) in self.inputs[slot]

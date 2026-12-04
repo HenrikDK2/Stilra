@@ -11,6 +11,7 @@ pub struct Geometry {
     pub height: u16,
     pub border: u16,
 }
+
 fn geometry(b: &[u8], i: usize) -> Geometry {
     Geometry {
         x: short(b, i) as i16,
@@ -20,6 +21,7 @@ fn geometry(b: &[u8], i: usize) -> Geometry {
         border: short(b, i + 8),
     }
 }
+
 #[derive(Debug, Clone, Copy)]
 pub enum Event {
     Button {
@@ -126,11 +128,13 @@ pub enum Event {
     },
     Unknown(u8),
 }
+
 #[derive(Debug)]
 pub struct Reply<'a> {
     pub sequence: u16,
     bytes: &'a [u8],
 }
+
 #[derive(Debug)]
 pub struct Property<'a> {
     pub kind: u32,
@@ -138,24 +142,30 @@ pub struct Property<'a> {
     pub remaining: u32,
     pub data: &'a [u8],
 }
+
 impl<'a> Reply<'a> {
     pub fn bytes(&self) -> &'a [u8] {
         self.bytes
     }
+
     pub fn id(&self) -> u32 {
         word(self.bytes, 8)
     }
+
     pub fn geometry(&self) -> Geometry {
         geometry(self.bytes, 12)
     }
+
     pub fn override_redirect(&self) -> bool {
         self.bytes[27] != 0
     }
+
     pub fn atom_name(&self) -> io::Result<&'a [u8]> {
         self.bytes
             .get(32..32 + short(self.bytes, 8) as usize)
             .ok_or_else(bad)
     }
+
     pub fn extension(&self) -> Option<Extension> {
         (self.bytes[8] != 0).then(|| Extension {
             opcode: self.bytes[9],
@@ -163,6 +173,7 @@ impl<'a> Reply<'a> {
             first_error: self.bytes[11],
         })
     }
+
     pub fn property(&self) -> io::Result<Property<'a>> {
         let format = self.bytes[1];
         if !matches!(format, 0 | 8 | 16 | 32) {
@@ -179,6 +190,7 @@ impl<'a> Reply<'a> {
         })
     }
 }
+
 #[derive(Debug)]
 pub enum Packet<'a> {
     Ready,

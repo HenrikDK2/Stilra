@@ -5,6 +5,7 @@ use std::{
     os::fd::OwnedFd,
     sync::{Arc, Mutex},
 };
+
 use wm_sys::{dmabuf, memory::Mapping};
 
 pub(super) type Account = Arc<std::sync::atomic::AtomicUsize>;
@@ -14,6 +15,7 @@ impl Drop for Descriptor {
         self.0.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
     }
 }
+
 pub(super) struct Plane {
     permit: Descriptor,
     pub(super) fd: OwnedFd,
@@ -21,12 +23,14 @@ pub(super) struct Plane {
     pub(super) stride: u32,
     modifier: u64,
 }
+
 pub(super) struct Planes(Mutex<Slots>, Account);
 impl Planes {
     pub(super) fn new(account: Account) -> Self {
         Self(Mutex::default(), account)
     }
 }
+
 #[derive(Default)]
 struct Slots {
     planes: [Option<Plane>; 4],
@@ -47,6 +51,7 @@ pub(crate) struct Image {
     pub height: i32,
     pub inverted: bool,
 }
+
 impl Slots {
     fn add(
         &mut self,
@@ -70,6 +75,7 @@ impl Slots {
         *slot = Some(plane);
         Ok(())
     }
+
     fn create(
         &mut self,
         width: i32,
@@ -165,6 +171,7 @@ impl Slots {
         }))
     }
 }
+
 impl Dispatch<ZwpLinuxBufferParamsV1, Planes> for State {
     fn request(
         state: &mut Self,

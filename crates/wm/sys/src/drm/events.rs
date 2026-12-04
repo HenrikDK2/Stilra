@@ -17,6 +17,7 @@ pub struct FlipEvent {
     pub sequence: u32,
     pub crtc: u32,
 }
+
 impl Iterator for Events<'_> {
     type Item = io::Result<FlipEvent>;
     fn next(&mut self) -> Option<Self::Item> {

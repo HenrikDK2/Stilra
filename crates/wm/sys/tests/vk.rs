@@ -35,6 +35,7 @@ fn manifest(driver: &str) -> Result<PathBuf> {
     }
     Err(Error::other(format!("missing {driver} ICD manifest")))
 }
+
 fn run(driver: &str, node: u64) -> Result<()> {
     let status = Command::new(std::env::current_exe()?)
         .args(["--exact", "device_flow", "--nocapture"])
@@ -48,6 +49,7 @@ fn run(driver: &str, node: u64) -> Result<()> {
     }
     Ok(())
 }
+
 fn check_output(device: Device, poll: &Poll) -> Result<()> {
     use std::rc::Rc;
     use wm_sys::vk::{Area, Canvas, OutputTarget, QuadPipelines};

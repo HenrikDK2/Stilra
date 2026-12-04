@@ -3,15 +3,18 @@ use crate::{
     effects::Region,
     state::{State, Surface},
 };
+
 use std::{
     collections::VecDeque,
     io,
     os::fd::{AsFd, OwnedFd},
 };
+
 use wayland_server::{
     Resource,
     protocol::{wl_buffer::WlBuffer, wl_callback::WlCallback},
 };
+
 use wm_sys::dmabuf::{Access, export_sync_file, sync_file_ready};
 use wm_sys::vk::external::Copy;
 pub(crate) const TOKEN: u64 = u64::MAX - 1;
@@ -25,12 +28,14 @@ pub(crate) struct Pending {
     spare: Option<wm_sys::vk::external::HostBuffer>,
     pub current: Option<WlBuffer>,
 }
+
 #[derive(Default)]
 struct Color {
     description: Option<Option<wm_color::ColorDescription>>,
     pending: Option<crate::handlers::color_representation::PendingRepresentation>,
     cached: Option<crate::handlers::color_representation::SurfaceRepresentation>,
 }
+
 struct Commit {
     presentation:Vec<wayland_protocols::wp::presentation_time::server::wp_presentation_feedback::WpPresentationFeedback>,
     color: Color,
@@ -44,6 +49,7 @@ struct Commit {
     layer: crate::state::layers::LayerLayout,
     serial: Option<u64>,
 }
+
 impl Commit {
     // Exchange just the state owned by this commit. Requests received while its
     // fence is pending stay on the surface for the next commit.
@@ -88,6 +94,7 @@ impl Commit {
         std::mem::swap(&mut self.serial, &mut surface.xpending);
     }
 }
+
 impl State {
     pub(crate) fn defer_dma(&mut self, index: usize, callbacks: Option<usize>) -> bool {
         let surface = &mut self.surfaces[index];
@@ -164,6 +171,7 @@ impl State {
         surface.dma.queue.push_back(commit);
         true
     }
+
     pub(crate) fn ready_dma(&mut self) {
         self.dma_release.reap_copies();
         for index in 0..self.surfaces.len() {
@@ -244,6 +252,7 @@ impl Pending {
                 .iter()
                 .any(|commit| commit.buffer.as_ref().and_then(Option::as_ref) == Some(buffer))
     }
+
     pub(crate) fn retire(
         &mut self,
         releases: &mut super::Release,

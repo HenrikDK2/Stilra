@@ -8,11 +8,13 @@ use wayland_client::{
         wl_shm, wl_shm_pool, wl_surface,
     },
 };
+
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 use wayland_server::{
     Resource,
     protocol::{wl_pointer as server_pointer, wl_surface::WlSurface},
 };
+
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 #[derive(Default)]
@@ -25,17 +27,20 @@ pub struct HostEvents {
     pointer: Option<wl_pointer::WlPointer>,
     pub(crate) over: Option<WlSurface>,
 }
+
 struct Slot {
     buffer: wl_buffer::WlBuffer,
     memory: wm_sys::memory::OutputMemory,
     dirty: Damage,
 }
+
 pub struct Nested {
     pub conn: Connection,
     queue: EventQueue<State>,
     surface: wl_surface::WlSurface,
     slots: [Slot; 2],
 }
+
 impl Nested {
     pub fn connect(s: &mut State) -> Result<Self> {
         let conn = Connection::connect_to_env()?;
@@ -77,6 +82,7 @@ impl Nested {
             slots,
         })
     }
+
     pub fn dispatch(&mut self, s: &mut State) -> Result<()> {
         if let Some(read) = self.queue.prepare_read() {
             read.read()?;
@@ -84,6 +90,7 @@ impl Nested {
         self.queue.dispatch_pending(s)?;
         Ok(())
     }
+
     pub fn draw(&mut self, s: &mut State) -> Result<()> {
         if s.host.paced {
             return Ok(());

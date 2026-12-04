@@ -1,40 +1,40 @@
-legacy crates/wm/bench/src/bench_drag.py
-legacy crates/wm/bench/src/bench_session.py
-legacy crates/wm/bench/src/bench_xwayland.py
-legacy crates/wm/bench/src/cost_ranking.py
-legacy crates/wm/bench/src/desktop.py
-legacy crates/wm/bench/src/desktop_report.py
-legacy crates/wm/bench/src/desktop_resources.py
-legacy crates/wm/bench/src/driver.py
-legacy crates/wm/compositor/tests/xwayland/split_ready.py
+crates/wm/bench/src/bench_drag.py
+crates/wm/bench/src/bench_session.py
+crates/wm/bench/src/bench_xwayland.py
+crates/wm/bench/src/cost_ranking.py
+crates/wm/bench/src/desktop.py
+crates/wm/bench/src/desktop_report.py
+crates/wm/bench/src/desktop_resources.py
+crates/wm/bench/src/driver.py
+crates/wm/compositor/tests/xwayland/split_ready.py
 legacy scripts/bench
-legacy scripts/bench-ab
+scripts/bench-ab
 legacy scripts/bench-competitors
-legacy scripts/bench-effects
-legacy scripts/bench-hdr-surfaces
-legacy scripts/bench-output-color
-legacy scripts/bench_flow.py
-legacy scripts/calibrate_flow.py
-legacy scripts/check-deps.py
+scripts/bench-effects
+scripts/bench-hdr-surfaces
+scripts/bench-output-color
+scripts/bench_flow.py
+scripts/calibrate_flow.py
+scripts/check-deps.py
 scripts/check-lines.py
 scripts/check-python.py
 scripts/check-quality.py
 legacy scripts/config_flow.py
-legacy scripts/dmabuf_flow.py
-legacy scripts/effects_flow.py
-legacy scripts/effects_reference.py
-legacy scripts/flow_runner.py
-legacy scripts/flow_session.py
-legacy scripts/gaps_flow.py
-legacy scripts/kms_hdr_flow.py
-legacy scripts/layout_flow.py
-legacy scripts/output_color_flow.py
-legacy scripts/pointer_flows.py
-legacy scripts/protocol_flow.py
-legacy scripts/session
-legacy scripts/session-smoke
+scripts/dmabuf_flow.py
+scripts/effects_flow.py
+scripts/effects_reference.py
+scripts/flow_runner.py
+scripts/flow_session.py
+scripts/gaps_flow.py
+scripts/kms_hdr_flow.py
+scripts/layout_flow.py
+scripts/output_color_flow.py
+scripts/pointer_flows.py
+scripts/protocol_flow.py
+scripts/session
+scripts/session-smoke
 scripts/session_io.py
-legacy scripts/timing_flows.py
+scripts/timing_flows.py
 legacy scripts/wallpaper_flow.py
 scripts/quality_sources.py
 scripts/dmabuf-gpu

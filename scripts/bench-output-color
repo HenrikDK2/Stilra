@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Measure full commits and focus-only composition at 5120x1440."""
+
 from pathlib import Path
 import signal
 import statistics
@@ -12,8 +13,7 @@ from flow_session import BIN, line, session
 
 
 def cpu_ns(pid):
-    return sum(int(p.read_text().split()[0])
-               for p in Path(f"/proc/{pid}/task").glob("*/schedstat"))
+    return sum(int(p.read_text().split()[0]) for p in Path(f"/proc/{pid}/task").glob("*/schedstat"))
 
 
 def measure(hdr, workload, threads):
@@ -21,7 +21,9 @@ def measure(hdr, workload, threads):
     env = {"WM_BENCH_SIZE": size, "WM_BENCH_COMPOSE": "1"}
     with session("--size", size, "--hdr", hdr, "--render-threads", str(threads), env=env) as s:
         if workload == "full":
-            p = s.process([BIN/"wm-bench", "surface", "gated", "36"], stdin=sp.PIPE, stdout=sp.PIPE)
+            p = s.process(
+                [BIN / "wm-bench", "surface", "gated", "36"], stdin=sp.PIPE, stdout=sp.PIPE
+            )
             line(p.stdout, b"enter")
             s.send("Super+F")
             start_cpu = cpu_ns(s.wm.pid)
@@ -31,7 +33,7 @@ def measure(hdr, workload, threads):
         else:
             clients = []
             for _ in range(2):
-                p = s.process([BIN/"wm-bench", "surface", "still"], stdout=sp.PIPE)
+                p = s.process([BIN / "wm-bench", "surface", "still"], stdout=sp.PIPE)
                 line(p.stdout, b"enter")
                 clients.append(p)
             start_cpu = cpu_ns(s.wm.pid)
@@ -40,9 +42,12 @@ def measure(hdr, workload, threads):
                 line(clients[i % 2].stdout, b"enter")
         cpu = (cpu_ns(s.wm.pid) - start_cpu) / 36e6
         events = s.finish()
-    samples = [int(row[1])/1e6 for row in events if row[0] == "compose-ns"][-32:]
+    samples = [int(row[1]) / 1e6 for row in events if row[0] == "compose-ns"][-32:]
     assert len(samples) == 32
-    print(f"| {hdr} | {workload} | {threads} | {statistics.median(samples):.3f} | {max(samples):.3f} | {cpu:.3f} |", flush=True)
+    print(
+        f"| {hdr} | {workload} | {threads} | {statistics.median(samples):.3f} | {max(samples):.3f} | {cpu:.3f} |",
+        flush=True,
+    )
 
 
 def timeout(*_):
@@ -66,8 +71,11 @@ def idle():
         time.sleep(2)
         after, end_switches, end_workers = idle_counters(s.wm.pid)
         assert workers == end_workers == 3
-        print(f"idle HDR pool, 2 s: {(after-before)/1e6:.3f} CPU ms, "
-              f"{end_switches-switches} switches across all wm threads", flush=True)
+        print(
+            f"idle HDR pool, 2 s: {(after - before) / 1e6:.3f} CPU ms, "
+            f"{end_switches - switches} switches across all wm threads",
+            flush=True,
+        )
         s.finish()
 
 
@@ -77,9 +85,11 @@ if sys.argv[2:] == ["idle"]:
     idle()
     sys.exit(0)
 
-print("| HDR | Damage | Threads | p50 ms | p99 ms | CPU ms/frame |\n| --- | --- | ---: | ---: | ---: | ---: |")
+print(
+    "| HDR | Damage | Threads | p50 ms | p99 ms | CPU ms/frame |\n| --- | --- | ---: | ---: | ---: | ---: |"
+)
 for mode in ("off", "on"):
-    for threads in ((1,) if mode == "off" else (1, 2, 4, 8)):
+    for threads in (1,) if mode == "off" else (1, 2, 4, 8):
         for case in ("full", "focus"):
             signal.alarm(90)
             measure(mode, case, threads)

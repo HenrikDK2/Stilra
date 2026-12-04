@@ -45,7 +45,13 @@ from protocol_flow import (
     subsurface,
 )
 from bench_flow import bench
-from dmabuf_flow import dmabuf_feedback, dmabuf_errors, dmabuf_pixels, dmabuf_disconnect, dmabuf_fence
+from dmabuf_flow import (
+    dmabuf_feedback,
+    dmabuf_errors,
+    dmabuf_pixels,
+    dmabuf_disconnect,
+    dmabuf_fence,
+)
 from calibrate_flow import calibrate
 from output_color_flow import (
     hdr_blur,
@@ -61,64 +67,72 @@ from timing_flows import (
 )
 
 if __name__ == "__main__":
-
     from flow_runner import run
 
-    flows = {f.__name__.replace("_", "-"): f for f in (
-        autostart,
-        bench,
-        calibrate,
-        dmabuf_feedback, dmabuf_errors, dmabuf_pixels, dmabuf_disconnect, dmabuf_fence,
-        clipboard,
-        color_management,
-        color_representation,
-        foreign_toplevel,
-        global_keys,
-        invalid,
-        layout,
-        layouts,
-        overrides,
-        hdr_blur,
-        hdr_surfaces,
-        output_color,
-        pixel_panic,
-        pixel_pool,
-        pace,
-        presentation,
-        layer_popup,
-        panel,
-        popup,
-        reopen,
-        signals,
-        subsurface,
-        terminals,
-    )}
-    flows.update({
-        "kms-hdr": lambda: kms_hdr_flow.run(BIN/"wm"),
-        "effects": lambda: effects_flow.opacity_flow(session, BIN/"wallpaper", line),
-        "effects-cache": lambda: effects_flow.cache_flow(session, BIN/"wallpaper", line),
-        "effects-focus": lambda: effects_flow.focus_flow(session, BIN/"wm-bench", line),
-        "effects-alpha": lambda: effects_flow.alpha_flow(session, BIN/"wallpaper", line),
-        "effects-frost": lambda: effects_flow.frost_flow(session, BIN/"wallpaper", line),
-        "effects-subsurface": lambda: effects_flow.child_flow(session, "sub", line),
-        "effects-popup": lambda: effects_flow.child_flow(session, "popup", line),
-        "gaps": lambda: gaps_flow.run(session, line, BG, FOCUS, DIM),
-        "neighbors": lambda: gaps_flow.neighbors(session, FOCUS),
-        "floating": lambda: pointer_flows.floating(session, line, BIN, BG, FOCUS),
-        "nested": lambda: pointer_flows.nested(session, line, BIN, HELPER, BG),
-        "layer-zones": panel_flow.zones,
-        "panel-config": panel_config,
-        "wallpaper": lambda: wallpaper_flow.wallpaper(session, BIN/"wallpaper", line),
-        "wallpaper-config": lambda: wallpaper_flow.configured(session, BIN/"wm", line),
-        "wallpaper-formats": lambda: wallpaper_flow.formats(session, BIN/"wallpaper", line),
-    })
-    for radius in (4,12,24,48):
-        for frost in (0,20):
-            flows[f"checker-{radius}-{frost}"] = lambda r=radius,f=frost: (
-                effects_reference.check(session, BIN/"wallpaper", line, r,f)
+    flows = {
+        f.__name__.replace("_", "-"): f
+        for f in (
+            autostart,
+            bench,
+            calibrate,
+            dmabuf_feedback,
+            dmabuf_errors,
+            dmabuf_pixels,
+            dmabuf_disconnect,
+            dmabuf_fence,
+            clipboard,
+            color_management,
+            color_representation,
+            foreign_toplevel,
+            global_keys,
+            invalid,
+            layout,
+            layouts,
+            overrides,
+            hdr_blur,
+            hdr_surfaces,
+            output_color,
+            pixel_panic,
+            pixel_pool,
+            pace,
+            presentation,
+            layer_popup,
+            panel,
+            popup,
+            reopen,
+            signals,
+            subsurface,
+            terminals,
+        )
+    }
+    flows.update(
+        {
+            "kms-hdr": lambda: kms_hdr_flow.run(BIN / "wm"),
+            "effects": lambda: effects_flow.opacity_flow(session, BIN / "wallpaper", line),
+            "effects-cache": lambda: effects_flow.cache_flow(session, BIN / "wallpaper", line),
+            "effects-focus": lambda: effects_flow.focus_flow(session, BIN / "wm-bench", line),
+            "effects-alpha": lambda: effects_flow.alpha_flow(session, BIN / "wallpaper", line),
+            "effects-frost": lambda: effects_flow.frost_flow(session, BIN / "wallpaper", line),
+            "effects-subsurface": lambda: effects_flow.child_flow(session, "sub", line),
+            "effects-popup": lambda: effects_flow.child_flow(session, "popup", line),
+            "gaps": lambda: gaps_flow.run(session, line, BG, FOCUS, DIM),
+            "neighbors": lambda: gaps_flow.neighbors(session, FOCUS),
+            "floating": lambda: pointer_flows.floating(session, line, BIN, BG, FOCUS),
+            "nested": lambda: pointer_flows.nested(session, line, BIN, HELPER, BG),
+            "layer-zones": panel_flow.zones,
+            "panel-config": panel_config,
+            "wallpaper": lambda: wallpaper_flow.wallpaper(session, BIN / "wallpaper", line),
+            "wallpaper-config": lambda: wallpaper_flow.configured(session, BIN / "wm", line),
+            "wallpaper-formats": lambda: wallpaper_flow.formats(session, BIN / "wallpaper", line),
+        }
+    )
+    for radius in (4, 12, 24, 48):
+        for frost in (0, 20):
+            flows[f"checker-{radius}-{frost}"] = lambda r=radius, f=frost: effects_reference.check(
+                session, BIN / "wallpaper", line, r, f
             )
     for effect in ("none", "fade", "slide", "wipe"):
-        flows[f"wallpaper-slideshow-{effect}"] = lambda effect=effect: (
-            wallpaper_flow.slideshow(session, BIN/"wallpaper", line, effect)
+        flows[f"wallpaper-slideshow-{effect}"] = lambda effect=effect: wallpaper_flow.slideshow(
+            session, BIN / "wallpaper", line, effect
         )
     sys.exit(run(flows, sys.argv[2:]))

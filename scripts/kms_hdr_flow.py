@@ -1,4 +1,5 @@
 """Device-free KMS dry run with a synthetic Samsung-like PQ sink."""
+
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
@@ -15,7 +16,7 @@ def edid(hdr):
     cta = bytearray(128)
     # CTA luminance code 139 gives 1015.24 nits. Minimum code 1 gives
     # 0.000156 nits, rounded to two units in the HDMI mastering payload.
-    cta[:11] = bytes([2, 3, 11, 0, 0xe6, 6, 4, 1, 139, 0, 1])
+    cta[:11] = bytes([2, 3, 11, 0, 0xE6, 6, 4, 1, 139, 0, 1])
     cta[127] = -sum(cta) % 256
     return base + cta
 
@@ -32,8 +33,19 @@ def run(wm):
 
         def plan():
             return subprocess.check_output(
-                [wm, "--backend", "kms", "--dry-run", "--hdr", "on",
-                 "--config", config, "--kms-snapshot", root], text=True
+                [
+                    wm,
+                    "--backend",
+                    "kms",
+                    "--dry-run",
+                    "--hdr",
+                    "on",
+                    "--config",
+                    config,
+                    "--kms-snapshot",
+                    root,
+                ],
+                text=True,
             ).splitlines()
 
         # Type 0, PQ/type 1, RGB and D65 in 1/50000 units, then four
@@ -41,13 +53,17 @@ def run(wm):
         prefix = "HDR_OUTPUT_METADATA id=41 blob=000000000200488a08393421aa9b9619fc08133d4240"
         result = plan()
         assert result == [
-            "format=XR30", prefix + "f7030200000000000000",
-            "Colorspace id=42 value=9", "max bpc id=43 value=10",
+            "format=XR30",
+            prefix + "f7030200000000000000",
+            "Colorspace id=42 value=9",
+            "max bpc id=43 value=10",
             "on HDR rejection: format=XR24",
-            "retry: HDR_OUTPUT_METADATA id=41 value=0", "retry: Colorspace id=42 value=0",
+            "retry: HDR_OUTPUT_METADATA id=41 value=0",
+            "retry: Colorspace id=42 value=0",
             "retry: max bpc id=43 value=8",
             "restore: HDR_OUTPUT_METADATA id=41 value=17",
-            "restore: Colorspace id=42 value=3", "restore: max bpc id=43 value=12",
+            "restore: Colorspace id=42 value=3",
+            "restore: max bpc id=43 value=12",
         ], result
 
         snapshot.write_text(props.replace("XR24 XR30", "XR30"))

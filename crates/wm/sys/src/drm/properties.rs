@@ -56,6 +56,7 @@ struct CreateBlob {
 struct DestroyBlob {
     blob_id: u32,
 }
+
 pub const CRTC: u32 = 0xcccccccc;
 pub const CONNECTOR: u32 = 0xc0c0c0c0;
 pub const PLANE: u32 = 0xeeeeeeee;
@@ -77,6 +78,7 @@ pub struct Property {
     pub values: Vec<u64>,
     pub enums: Vec<(u64, String)>,
 }
+
 impl Property {
     pub fn kind(&self) -> &'static str {
         match self.flags & (0xffc0 | 0x3a) {
@@ -90,9 +92,11 @@ impl Property {
         }
     }
 }
+
 pub fn name(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes.split(|v| *v == 0).next().unwrap_or_default()).into_owned()
 }
+
 impl Card {
     pub fn properties(&self, id: u32, kind: u32) -> io::Result<Properties> {
         let mut q = ObjProps {
@@ -113,6 +117,7 @@ impl Card {
         }
         Ok(result)
     }
+
     pub(super) fn property(&self, id: u32, value: u64) -> io::Result<(String, Property)> {
         let mut q = PropInfo {
             prop_id: id,
@@ -136,6 +141,7 @@ impl Card {
             },
         ))
     }
+
     pub fn property_blob(&self, props: &Properties, key: &str) -> io::Result<Option<Vec<u8>>> {
         props
             .get(key)
@@ -143,6 +149,7 @@ impl Card {
             .map(|p| self.blob(u32::try_from(p.value).map_err(|_| invalid())?))
             .transpose()
     }
+
     pub fn blob(&self, id: u32) -> io::Result<Vec<u8>> {
         let mut q = GetBlob {
             blob_id: id,
@@ -154,6 +161,7 @@ impl Card {
         );
         Ok(bytes)
     }
+
     pub fn create_blob(&self, data: &[u8]) -> io::Result<u32> {
         let mut q = CreateBlob {
             length: data.len().try_into().map_err(|_| invalid())?,
@@ -163,12 +171,14 @@ impl Card {
         self.rw(0xbd, &mut q)?;
         Ok(q.blob_id)
     }
+
     pub fn mode_blob(&self, mode: &Mode) -> io::Result<u32> {
         // SAFETY: Mode has no padding; all 68 bytes belong to initialized integer fields.
         self.create_blob(unsafe {
             std::slice::from_raw_parts((mode as *const Mode).cast(), size_of::<Mode>())
         })
     }
+
     pub fn destroy_blob(&self, id: u32) -> io::Result<()> {
         self.rw(0xbe, &mut DestroyBlob { blob_id: id })
     }

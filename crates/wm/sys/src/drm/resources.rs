@@ -107,6 +107,7 @@ struct PlaneInfo {
     count_format_types: u32,
     format_type_ptr: u64,
 }
+
 pub struct Resources {
     pub framebuffers: Vec<u32>,
     pub crtcs: Vec<u32>,
@@ -115,6 +116,7 @@ pub struct Resources {
     pub width: (u32, u32),
     pub height: (u32, u32),
 }
+
 pub struct Connector {
     pub id: u32,
     pub kind: u32,
@@ -126,6 +128,7 @@ pub struct Connector {
     pub properties: Properties,
     pub edid: Option<Vec<u8>>,
 }
+
 pub struct Plane {
     pub id: u32,
     pub crtc: u32,
@@ -135,6 +138,7 @@ pub struct Plane {
     pub modifiers: Vec<(u32, u64)>,
     pub properties: Properties,
 }
+
 impl Card {
     pub fn resources(&self) -> io::Result<Resources> {
         let mut q = CardRes::default();
@@ -155,6 +159,7 @@ impl Card {
             height: (q.min_height, q.max_height),
         })
     }
+
     pub fn encoder(&self, id: u32) -> io::Result<Encoder> {
         let mut q = Encoder {
             encoder_id: id,
@@ -163,6 +168,7 @@ impl Card {
         self.rw(0xa6, &mut q)?;
         Ok(q)
     }
+
     pub fn crtc(&self, id: u32) -> io::Result<Crtc> {
         let mut q = Crtc {
             crtc_id: id,
@@ -171,6 +177,7 @@ impl Card {
         self.rw(0xa1, &mut q)?;
         Ok(q)
     }
+
     pub fn connector(&self, id: u32) -> io::Result<Connector> {
         let mut q = ConnectorInfo {
             connector_id: id,
@@ -209,6 +216,7 @@ impl Card {
             edid,
         })
     }
+
     pub fn plane_ids(&self) -> io::Result<Vec<u32>> {
         let mut q = PlaneRes::default();
         let mut ids = vec![];
@@ -217,6 +225,7 @@ impl Card {
         );
         Ok(ids)
     }
+
     pub fn plane(&self, id: u32) -> io::Result<Plane> {
         let mut q = PlaneInfo {
             plane_id: id,

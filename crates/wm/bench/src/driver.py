@@ -1,4 +1,5 @@
 """Embedded benchmark CLI and native Wayland workloads."""
+
 import argparse
 from bisect import bisect_right
 from collections import Counter
@@ -10,9 +11,22 @@ import signal
 import subprocess as sp
 import time
 import bench_session
-from bench_session import CLOCK, SIZE, TIMEOUT, WARMUP, WORKERS, descendants, receive, session, stats, stop, window
+from bench_session import (
+    CLOCK,
+    SIZE,
+    TIMEOUT,
+    WARMUP,
+    WORKERS,
+    descendants,
+    receive,
+    session,
+    stats,
+    stop,
+    window,
+)
 from bench_xwayland import xwayland
 from bench_drag import GRAB_SCENARIOS, drag_latency
+
 
 def analyze(trace, trials, scenario):
     """Match within disjoint [send, cutoff) windows, preserving file order."""
@@ -84,7 +98,7 @@ def analyze(trace, trials, scenario):
 
 
 def latency(scenario, n, load, measure_cpu=False):
-    with session(trace=n+WARMUP) as s:
+    with session(trace=n + WARMUP) as s:
         if load:
             s.workers()
         anchor = s.surface(load)
@@ -183,8 +197,7 @@ def resources():
             workers=WORKERS,
             animated_surfaces=1,
             artifact_bytes={
-                name: s.bench.with_name(name).stat().st_size
-                for name in ("wm", "wm-bench")
+                name: s.bench.with_name(name).stat().st_size for name in ("wm", "wm-bench")
             },
         )
 
@@ -230,10 +243,13 @@ def main():
     xp.add_argument("--windows", type=int, default=8)
     for p in (sub.add_parser("resources"), latency_parser, xp):
         p.add_argument("--output", type=Path)
-        p.add_argument("--size",default=SIZE)
+        p.add_argument("--size", default=SIZE)
     args = parser.parse_args()
-    SIZE=bench_session.SIZE=args.size
-    if not re.fullmatch(r"[1-9]\d*x[1-9]\d*", SIZE) or not all(5<=int(v)<=8192 for v in SIZE.split("x")):parser.error("invalid output size")
+    SIZE = bench_session.SIZE = args.size
+    if not re.fullmatch(r"[1-9]\d*x[1-9]\d*", SIZE) or not all(
+        5 <= int(v) <= 8192 for v in SIZE.split("x")
+    ):
+        parser.error("invalid output size")
     if args.command == "latency":
         if args.iterations < 1:
             parser.error("iterations must be positive")
@@ -242,19 +258,25 @@ def main():
         else:
             result = latency(args.scenario, args.iterations, args.load)
     elif args.command == "xwayland":
-        if min(args.iterations,args.maps,args.sessions,args.properties,args.windows)<1:
+        if min(args.iterations, args.maps, args.sessions, args.properties, args.windows) < 1:
             parser.error("Xwayland counts must be positive")
-        result = xwayland(args.iterations,args.maps,args.sessions,args.properties,args.windows,SIZE)
+        result = xwayland(
+            args.iterations, args.maps, args.sessions, args.properties, args.windows, SIZE
+        )
     else:
         result = resources()
     workload_settings = (
-        "WM_BENCH_CONTENT", "WM_BENCH_SEED", "WM_BENCH_DAMAGE",
-        "WM_BENCH_WALLPAPER", "WM_BENCH_LAUNCH", "WM_BENCH_SHADOW",
+        "WM_BENCH_CONTENT",
+        "WM_BENCH_SEED",
+        "WM_BENCH_DAMAGE",
+        "WM_BENCH_WALLPAPER",
+        "WM_BENCH_LAUNCH",
+        "WM_BENCH_SHADOW",
     )
-    result["content_overrides"] = {key: os.environ[key] for key in workload_settings if key in os.environ}
-    (args.output or Path(args.command + ".json")).write_text(
-        json.dumps(result, indent=2) + "\n"
-    )
+    result["content_overrides"] = {
+        key: os.environ[key] for key in workload_settings if key in os.environ
+    }
+    (args.output or Path(args.command + ".json")).write_text(json.dumps(result, indent=2) + "\n")
     table(result)
     if result.get("failures") or result.get("malformed_lines"):
         raise SystemExit(1)

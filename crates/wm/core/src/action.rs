@@ -5,6 +5,7 @@ pub enum Direction {
     Up,
     Down,
 }
+
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Action {
     Terminal,
@@ -22,6 +23,7 @@ pub enum Action {
     Close,
     Exit,
 }
+
 impl Action {
     pub fn name(self) -> &'static str {
         match self {

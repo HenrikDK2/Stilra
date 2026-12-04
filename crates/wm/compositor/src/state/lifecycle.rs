@@ -99,6 +99,7 @@ impl State {
         surface.solid_rows = Vec::new();
         Some(surface)
     }
+
     pub fn cleanup(&mut self) {
         self.color_protocol.cleanup();
         self.clipboard_cleanup();
@@ -160,6 +161,7 @@ impl State {
             self.arrange()
         }
     }
+
     pub fn pending_callbacks(&self) -> bool {
         self.dma_release.pending()
             || self
@@ -167,6 +169,7 @@ impl State {
                 .iter()
                 .any(|s| s.rect.is_some() && (s.committed_callbacks > 0 || s.ready_feedback()))
     }
+
     pub fn callbacks(&mut self, headless_hz: Option<u32>) {
         let frame =
             crate::handlers::presentation::Frame::software(&mut self.presentation_seq, headless_hz);
