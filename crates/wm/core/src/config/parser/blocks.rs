@@ -45,6 +45,56 @@ impl Block<'_> {
         if self.kind == "app" && self.entries == 0 {
             errors.push(self.label.problem(EMPTY_APP));
         }
+        if self.kind == "app" {
+            let mut app = App {
+                pattern: self.label.text.into(),
+                ..Default::default()
+            };
+            for (key, value) in self.fields {
+                match key {
+                    "start" => match command_words(value.text) {
+                        Ok(words) => app.start = Some(words),
+                        Err(msg) => {
+                            errors.push(value.error(msg, "a command with optional arguments"))
+                        }
+                    },
+                    "delay" => {
+                        let ns = [
+                            ("ms", 1_000_000),
+                            ("s", 1_000_000_000),
+                            ("m", 60_000_000_000),
+                        ]
+                        .into_iter()
+                        .find_map(|(unit, scale)| {
+                            value
+                                .text
+                                .strip_suffix(unit)?
+                                .parse::<u64>()
+                                .ok()?
+                                .checked_mul(scale)
+                        });
+                        match ns {
+                            Some(ns) => app.delay = std::time::Duration::from_nanos(ns),
+                            None => errors.push(
+                                value.error("Enter a duration with its unit.", "500ms, 5s or 2m"),
+                            ),
+                        }
+                    }
+                    "workspace" => match value.text.parse::<usize>() {
+                        Ok(n @ 1..=10) => app.workspace = Some(n - 1),
+                        _ => errors.push(value.problem(WORKSPACE)),
+                    },
+                    "silent" => match value.text {
+                        "yes" => app.silent = true,
+                        "no" => {}
+                        _ => errors.push(value.unknown("a silent setting", &["yes", "no"])),
+                    },
+                    _ => {}
+                }
+            }
+            c.apps.push(app);
+            return;
+        }
         if self.kind != "layout" {
             return;
         }
@@ -195,14 +245,15 @@ impl Block<'_> {
                     errors.push(key.unknown(SETTING, APP));
                     return;
                 }
+                if !matches!(key.text, "global-keys" | "exclusive-keys") {
+                    return;
+                }
                 for item in value.text.split(',') {
                     match combo(value.part(item.trim()), modifier) {
                         Ok(combo) => c.keys.pass.push(PassRule {
                             combo,
                             exclusive: key.text == "exclusive-keys",
-                            literal: self.label.text.trim_matches('*').into(),
-                            leading: self.label.text.starts_with('*'),
-                            trailing: self.label.text.ends_with('*'),
+                            pattern: self.label.text.into(),
                         }),
                         Err(d) => errors.push(d),
                     }

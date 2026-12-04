@@ -1,4 +1,4 @@
-use super::{Combo, Config, Layout, PassRule, action};
+use super::{App, Combo, Config, Layout, PassRule, action, command_words};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod blocks;
@@ -7,7 +7,14 @@ pub use diagnostics::Diagnostic;
 use diagnostics::*;
 const TOP: &[&str] = &["terminal", "launcher", "layout", "keybinds", "app"];
 const LAYOUT: &[&str] = &["columns", "fill", "extra", "empty"];
-const APP: &[&str] = &["global-keys", "exclusive-keys"];
+const APP: &[&str] = &[
+    "global-keys",
+    "exclusive-keys",
+    "start",
+    "delay",
+    "workspace",
+    "silent",
+];
 const ACTIONS: &[&str] = &[
     "terminal",
     "launcher",
@@ -81,13 +88,29 @@ struct Block<'a> {
     entries: usize,
     suggested_columns: bool,
 }
+fn uncomment(line: &str) -> &str {
+    let mut quoted = false;
+    let mut chars = line.char_indices().peekable();
+    while let Some((i, c)) = chars.next() {
+        match c {
+            '"' => quoted = !quoted,
+            '\\' if matches!(chars.peek(), Some((_, '"' | '\\'))) => {
+                chars.next();
+            }
+            '#' if !quoted => return &line[..i],
+            _ => {}
+        }
+    }
+    line
+}
+
 pub(super) fn parse(source: &str, modifier: u32) -> Result<Config, Vec<Diagnostic>> {
     let mut c = Config::default();
     let mut errors = Vec::new();
     let mut block: Option<Block> = None;
     let mut seen = BTreeSet::new();
     for (i, source) in source.lines().enumerate() {
-        let text = source.split('#').next().unwrap().trim();
+        let text = uncomment(source).trim();
         if text.is_empty() {
             continue;
         }
@@ -183,6 +206,12 @@ pub(super) fn parse(source: &str, modifier: u32) -> Result<Config, Vec<Diagnosti
             }
             b.entry(key, value, &mut c, modifier, &mut errors);
         } else {
+            if matches!(key.text, "terminal" | "launcher")
+                && let Err(msg) = command_words(value.text)
+            {
+                errors.push(value.error(msg, "a command with optional arguments"));
+                continue;
+            }
             match key.text {
                 "terminal" => c.terminal = Some(value.text.into()),
                 "launcher" => c.launcher = Some(value.text.into()),

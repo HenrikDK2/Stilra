@@ -75,22 +75,17 @@ impl Combo {
     }
 }
 
+mod app;
+pub use app::{App, command_words};
 #[derive(PartialEq, Eq)]
 pub struct PassRule {
     pub combo: Combo,
     pub exclusive: bool,
-    literal: String,
-    leading: bool,
-    trailing: bool,
+    pattern: String,
 }
 impl PassRule {
-    pub fn matches(&self, app_id_or_class: &str) -> bool {
-        match (self.leading, self.trailing) {
-            (false, false) => app_id_or_class == self.literal,
-            (true, false) => app_id_or_class.ends_with(&self.literal),
-            (false, true) => app_id_or_class.starts_with(&self.literal),
-            (true, true) => app_id_or_class.contains(&self.literal),
-        }
+    pub fn matches(&self, id: &str) -> bool {
+        app::matches(&self.pattern, id)
     }
 }
 
@@ -122,6 +117,7 @@ impl Keys {
 }
 #[derive(Default)]
 pub struct Config {
+    pub apps: Vec<App>,
     pub layouts: Vec<Layout>,
     pub keys: Keys,
     pub terminal: Option<String>,

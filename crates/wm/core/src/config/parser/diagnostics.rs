@@ -123,8 +123,8 @@ pub(super) const DUP_MOD: (&str, &str) = (
     "each modifier once, followed by a key",
 );
 pub(super) const EMPTY_APP: (&str, &str) = (
-    "This app has no shortcuts.",
-    "global-keys or exclusive-keys",
+    "This app has no settings.",
+    "an app setting such as workspace = 1",
 );
 pub(super) const MISSING_COLUMNS: (&str, &str) =
     ("This layout needs column widths.", "columns = 50% 50%");

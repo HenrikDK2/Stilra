@@ -678,7 +678,7 @@ keybinds {
         for location, reason in [
             ("2:12","positive column width"), ("3:9","exactly three columns"),
             ("3:17","not a column"), ("4:10","not an empty-column setting"),
-            ("6:8","already defined"), ("9:5","no shortcuts"),
+            ("6:8","already defined"), ("9:5","no settings"),
             ("11:1","missing its closing"), ("13:2","shortcut appears twice"),
         ]:
             assert re.search(rf"{location}: .*{reason}",errors.stderr),errors.stderr
@@ -690,6 +690,12 @@ keybinds {
         assert "did you mean 'right'?" in cascade.stderr
         assert cascade.stderr.count("not a column") == 1
         assert ":5:8: This layout needs column widths." in cascade.stderr
+        config.write_text('app chat {\n delay = 7d\n workspace = 11\n silent = yse\n strat = x\n start = cmd "open\n}\nterminal = cmd "open\n')
+        errors = sp.run(check, env=env, capture_output=True, text=True)
+        for location in ("2:10", "3:14", "4:11", "5:2", "6:10", "8:12"):
+            assert f"{config}:{location}:" in errors.stderr, errors.stderr
+        for fix in ("yes", "start"):
+            assert f"did you mean '{fix}'?" in errors.stderr
         config.write_bytes(b"# first line\nterminal = \xff\nlauncher = \xff")
         encoding = sp.run(check, env=env, capture_output=True, text=True)
         assert encoding.returncode == 1
