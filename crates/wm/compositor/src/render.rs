@@ -117,6 +117,9 @@ fn paint<const EFFECTS: bool>(
 }
 impl State {
     pub fn compose(&mut self) -> bool {
+        if self.compose_frame_image() {
+            return true;
+        }
         hdr_surface::plan(self);
         if self.effects_enabled {
             self.compose_scene::<true>()

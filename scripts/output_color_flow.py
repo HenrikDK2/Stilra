@@ -1,4 +1,6 @@
 """Verify headless SDR and PQ output using a damaged client patch."""
+import os
+from pathlib import Path
 import struct
 import subprocess as sp
 
@@ -11,6 +13,10 @@ def output_color():
         with session("--hdr", hdr, config="") as s:
             bg = s.process([HELPER, "0", "patch"], stdin=sp.PIPE, stderr=sp.PIPE)
             line(bg.stderr, b"background ready")
+            if hdr == "off":
+                bg.stdin.write(b"0 0 320 240 0\n")
+                bg.stdin.flush()
+                line(bg.stderr, b"patch shown")
             bg.stdin.write(b"17 21 3 2 255\n")
             bg.stdin.flush()
             line(bg.stderr, b"patch shown")
@@ -24,6 +30,29 @@ def output_color():
                     at = (320 * y + 17) * 3
                     pixels[at:at+9] = bytes([255]) * 9
                 assert frame() == b"P6\n320 240\n255\n" + pixels
+                # Change released shm without damage, then cover and expose it.
+                fd = next(p for p in Path(f"/proc/{bg.pid}/fd").iterdir()
+                          if f"/shm-{bg.pid} " in os.readlink(p))
+                with open(fd, "r+b", buffering=0) as backing:
+                    backing.write(bytes([127]) * (320 * 240 * 4))
+                    cover = s.client(80, "fixed")
+                    s.pixels((160, 120, 80))
+                    cover.kill()
+                    cover.wait()
+                    bg.stdin.write(b"0 0 1 1 0\n")
+                    bg.stdin.flush()
+                    line(bg.stderr, b"patch shown")
+                    assert frame() == b"P6\n320 240\n255\n" + pixels
+                # Re-enter the direct path, truncate, then import a row past EOF.
+                bg.stdin.write(b"0 0 320 240 0\n")
+                bg.stdin.flush()
+                line(bg.stderr, b"patch shown")
+                with open(fd, "r+b", buffering=0) as backing:
+                    backing.truncate(0)
+                bg.stdin.write(b"recommit\n")
+                bg.stdin.flush()
+                line(bg.stderr, b"unreadable shm buffer")
+                assert bg.wait() != 0
                 assert all(row[0] != "output-color" for row in s.finish())
                 continue
 

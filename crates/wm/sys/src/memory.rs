@@ -197,6 +197,7 @@ impl OutputMemory {
 }
 
 mod opaque;
+mod scatter;
 pub use opaque::copy_opaque;
 
 /// Blend premultiplied ARGB pixels, preserving the destination's fourth byte.
