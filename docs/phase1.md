@@ -11,7 +11,7 @@ Minimal tiling Wayland compositor. Deferred: panels, widgets, themes, animations
 - Move: swap with that neighbor, focus follows the window.
 - Fullscreen: Mod+F and xdg_toplevel fullscreen requests share per-window state. Fullscreen covers the single output without borders and configures the client with the output size and `fullscreen` state. Leaving fullscreen restores tiled or floating geometry. Directional focus and swap do nothing while fullscreen.
 - Ten workspaces, one visible. Keys 1-9 -> 1-9, key 0 -> 10. Send does not follow.
-- Launcher is external and needs `zwlr_layer_shell_v1` (keyboard-interactive overlay), which wm implements.
+- Launcher is external and needs `zwlr_layer_shell_v1` (keyboard-interactive overlay), which wm implements. A positive exclusive zone reserves its size plus the margin on its anchored edge.
 
 ## Config
 

@@ -12,7 +12,7 @@ def zones():
         for unmap in (True, False):
             rail = s.process([HELPER, "255", "rail"], stderr=sp.PIPE)
             line(rail.stderr, b"rail mapped")
-            s.pixels((0, 12, BG), (6, 12, 255), (90, 12, FOCUS), (94, 12, 40))
+            s.pixels((0, 12, BG), (7, 12, BG), (8, 12, 255), (84, 12, FOCUS), (88, 12, 40))
             s.send("z")
             line(window.stderr, b"key 44")
             sp.run([BIN / "wm-bench", "pointer", "move", "12", "30"], env=s.env, stdout=sp.DEVNULL, check=True)
@@ -21,7 +21,7 @@ def zones():
             line(rail.stderr, b"entered")
             s.send("d")
             line(rail.stderr, b"rail mapped")
-            s.pixels((0, 12, 255), (74, 12, 255), (84, 12, DIM), (88, 12, 40))
+            s.pixels((7, 12, BG), (82, 12, 255), (84, 12, DIM), (88, 12, 40))
             if unmap:
                 s.send("u")
                 line(window.stderr, b"entered")

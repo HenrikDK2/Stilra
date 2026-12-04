@@ -259,7 +259,6 @@ events!(wl_keyboard::WlKeyboard, |s, _o, e, connection, queue| {
                 && let Some(role) = &s.layer
             {
                 role.set_size(76, 0);
-                role.set_margin(0, 0, 0, 0);
                 s.surface.commit();
             }
             if key == 22 && std::env::args().nth(2).as_deref() == Some("rail") {

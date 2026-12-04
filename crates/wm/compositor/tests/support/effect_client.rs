@@ -16,8 +16,8 @@ pub fn setup_layer(
         let role = shell.get_layer_surface(surface, None, shell::Layer::Top, "rail".into(), q, ());
         role.set_size(48, 0);
         role.set_anchor(layer::Anchor::Left | layer::Anchor::Top | layer::Anchor::Bottom);
-        role.set_margin(0, 0, 0, 6);
-        role.set_exclusive_zone(80);
+        role.set_margin(0, 0, 0, 8);
+        role.set_exclusive_zone(72);
         role.set_keyboard_interactivity(layer::KeyboardInteractivity::OnDemand);
     } else if patch_mode() {
         let role = shell.get_layer_surface(
