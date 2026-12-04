@@ -4,7 +4,9 @@
 //! RGB bases are normalized to their xy white and adapted with Bradford cone scaling.
 #![forbid(unsafe_code)]
 mod matrix;
+mod rows;
 use matrix::{ID, Matrix, apply, basis, conversion, dot};
+pub use rows::{Input, Rows, SdrPqRows, dither8};
 pub type Rgb = [f32; 3];
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Primaries {
@@ -66,11 +68,12 @@ pub fn pq_encode(nits: f32) -> f32 {
         return 0.;
     }
     let p = (nits.min(10000.) / 10000.).powf(M1);
-    ((C1 + C2 * p) / (1. + C3 * p)).powf(M2)
+    // Center the rational function at unity to retain precision near white.
+    (M2 * (((C1 - 1.) + (C2 - C3) * p) / (1. + C3 * p)).ln_1p()).exp()
 }
 pub fn pq_decode(signal: f32) -> f32 {
-    let p = signal.clamp(0., 1.).powf(1. / M2);
-    10000. * ((p - C1).max(0.) / (C2 - C3 * p)).powf(1. / M1)
+    let delta = (signal.clamp(0., 1.).ln() / M2).exp_m1();
+    10000. * (((1. - C1) + delta).max(0.) / ((C2 - C3) - C3 * delta)).powf(1. / M1)
 }
 const A: f32 = 0.17883277;
 const B: f32 = 0.28466892;
@@ -259,10 +262,12 @@ impl Transform {
     pub fn is_identity(&self) -> bool {
         self.identity
     }
-    fn map_light(&self, mut rgb: Rgb) -> Rgb {
+    fn map_light(&self, rgb: Rgb) -> Rgb {
+        self.map_light_with(rgb, self.tone.as_ref().map(|t| t.map(dot(self.dst.y, rgb))))
+    }
+    fn map_light_with(&self, mut rgb: Rgb, mapped: Option<f32>) -> Rgb {
         let mut y = dot(self.dst.y, rgb);
-        if let Some(tone) = &self.tone {
-            let mapped = tone.map(y);
+        if let Some(mapped) = mapped {
             if y <= 0. {
                 return [mapped; 3];
             }
