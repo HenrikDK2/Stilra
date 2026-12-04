@@ -30,9 +30,7 @@ crates/<component>/<part>/   package `<component>-<part>`; main binary is `<comp
   portal/app/         bin `wm-portal`: xdg-desktop-portal backend (ScreenCast, Screenshot), grants; PipeWire I/O and picker planned; decision 0004
   portal/data/        portal registration files (`wm.portal`, `wm-portals.conf`, D-Bus service, NixOS snippet)
   panel/app/          bin `panel`: layer-shell panel; desktop.rs tracks Wayland snapshots, services.rs dispatches service fds; blur.rs sets the glass blur region
-                      paint/drawer.rs paints the drawer calendar
                       popup.rs owns layer-parented detail surfaces; popup/events.rs dispatches their protocol
-                      screen/paint.rs submits damaged buffers; paint/drawer.rs paints calendar and details
                       popup/control.rs maps service controls to icons and descriptions; paint/cards.rs draws notification cards
                       details.rs selects service actions; input/keyboard.rs handles focus and replies
                       screen/paint.rs submits damaged buffers; drawer.rs lays out controls; paint/drawer.rs paints them
