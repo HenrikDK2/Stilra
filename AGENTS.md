@@ -18,6 +18,9 @@ Prefix with `nix develop -c`.
 - Dependencies: workspace crates and `wayland-*` only, never `libc`/`rustix`/others even if transitive. `just lint` enforces.
 - Unsafe: only in `crates/wm/sys/`, behind safe wrappers, each block with `// SAFETY:` invariants.
 - Follow repo conventions. Smallest complete change. Preserve behavior outside scope.
+- Behavior changes: read the relevant `docs/phase1.md` section; update it when specified behavior changes.
+- Keep existing state ownership and event ordering. Lifecycle changes handle partial initialization, disconnect and teardown.
+- Input, window-event and render paths: reuse existing readiness signals and buffers. New blocking operations, per-event allocations or wakeups need before/after measurements.
 - Before reporting done: `just lint` and `just test`. Changes to input, window-event, render or other latency/resource paths: before/after `just bench quick`.
 - Keep `Cargo.lock` and `flake.lock` tracked.
 
@@ -25,7 +28,8 @@ Prefix with `nix develop -c`.
 
 - Commit by default: each logical change as soon as it is complete and its relevant checks pass. Task-specific commit instructions win.
 - Small and focused: every commit independently reviewable and revertible. Separate a preparatory refactor from the fix it enables; keep a fix and its regression test together.
-- Before committing: review the staged diff; it must contain only the intended changes. Other agents share this tree, so commit by explicit path (`git commit -- <paths>`), never `git add -A` or `git commit -a`.
+- Before committing: `git status --short`; review `git diff HEAD -- <paths>` and read each new file in full. Only intended changes.
+- Shared tree: commit by explicit path (`git commit -- <paths>`), never `git add -A` or `git commit -a`. Leave out paths with unrelated edits; report if that blocks the commit.
 - Message: clear, describes what changed.
 
 ## Tests
@@ -33,6 +37,9 @@ Prefix with `nix develop -c`.
 - Whole interaction flows only, never per-function: start headless `wm`, drive it like a user, assert on trace events, frame dumps, exit status.
 - No sleeps, fixed waits, polling or retries. Block on the event (socket ready, protocol event, process exit); timeouts only fail hung tests.
 - No network, builds or `nix` calls in tests. Private socket and state dir per test (parallel). Small output. Lightest client; a real terminal only when it is the subject.
+
+- Bug fixes: add or extend a flow that fails before the fix and passes after; reuse an existing flow when it can exercise the regression.
+- Assert the specified outcome; event order or exact trace contents only when the spec requires them.
 
 ## Working style
 
