@@ -1,5 +1,6 @@
 use super::blur::{Grid, TILE};
 use super::sample::{opaque, sample, translucent};
+use super::tile::Entry;
 use crate::{
     render::Damage,
     state::Surface,
@@ -19,14 +20,6 @@ struct Key {
     radius: u16,
     frost: u8,
     scene: u64,
-}
-
-struct Entry {
-    pixels: Vec<Pixel>,
-    row_step: i32,
-    build_ns: u64,
-    sources: Vec<u32>,
-    input: Rect,
 }
 
 #[derive(Default)]
@@ -121,27 +114,7 @@ impl Cache {
                 }
                 let (entry, fresh) = self.tile(scene, s, x, y);
                 recomputed += u64::from(fresh);
-                for sy in r.y..r.y + r.h {
-                    let src = ((sy - y) / entry.row_step * TILE + r.x - x) as usize;
-                    let dst = sy as usize * stride + r.x as usize;
-                    let len = r.w as usize;
-                    let source = ((sy - c.y) * s.image_w + r.x - c.x) as usize;
-                    let next = if entry.row_step == 1 {
-                        src
-                    } else {
-                        src + TILE as usize
-                    };
-                    let weight = (((sy - y) % entry.row_step) * 256 / entry.row_step) as u8;
-                    wm_sys::opacity::blend(
-                        &mut frame.as_chunks_mut::<4>().0[dst..dst + len],
-                        &s.pixels.as_chunks::<4>().0[source..source + len],
-                        &entry.pixels[src..src + len],
-                        &entry.pixels[next..next + len],
-                        weight,
-                        s.effects.opacity,
-                        s.alpha,
-                    );
-                }
+                entry.blend(s, r, x, y, frame, stride);
             }
         }
         if recomputed != 0 {
@@ -237,17 +210,7 @@ impl Cache {
                     let entry = nested
                         .entry((p.id, tx, ty))
                         .or_insert_with(|| self.tile(scene, p, tx, ty).0);
-                    let offset = ((sy - ty) / entry.row_step * TILE + sx - tx) as usize;
-                    out = entry.pixels[offset];
-                    if entry.row_step > 1 {
-                        let frac = (sy - ty) % entry.row_step;
-                        for (a, b) in out.iter_mut().zip(entry.pixels[offset + TILE as usize]) {
-                            *a = (i32::from(*a)
-                                + ((i32::from(b) - i32::from(*a)) * frac + entry.row_step / 2)
-                                    .div_euclid(entry.row_step))
-                                as u8;
-                        }
-                    }
+                    out = entry.pixel(sx - tx, sy - ty);
                 }
                 sample(p, sx, sy, &mut out);
             }

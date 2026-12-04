@@ -1,6 +1,7 @@
 mod geometry;
 mod sample;
 mod scene;
+mod tile;
 pub use scene::Scene;
 mod region;
 pub use region::Region;
