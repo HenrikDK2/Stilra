@@ -1,0 +1,11 @@
+[package]
+name = "shared-config"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+shared-os = { path = "../os" }
+
+[lints]
+workspace = true
+

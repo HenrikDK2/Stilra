@@ -58,7 +58,7 @@ crates/<component>/<part>/   package `<component>-<part>`; main binary is `<comp
     dbus/            lib `shared-dbus`: in-house D-Bus wire client and object server
       src/testing.rs feature `test-support`: TestBus (private dbus-daemon), ScriptedPeer
     test/            lib `shared-test` (dev-dependency only): Sandbox (temp dir + XDG env), KillOnDrop, Watchdog, fd waits
-    config/          lib `shared-config` (planned): reader for the `## Config` syntax and `theme` tokens; wm-core keeps its own parser
+    config/          lib `shared-config`: config lexer (`Line`, `Word`, `uncomment`, `block_header`), `Diagnostic`, value parsers (`Color`, `DurationRule`, `Word::flag/choice/int`), layout-preserving edits (`set_block_settings`, `edit_file`)
     pipewire/        lib `shared-pipewire`: pure PipeWire native protocol codec and client-node state machine; no fds, no syscalls
       src/node/      client-node v6 video-source state machine and driver cycle
     keymap/          lib `shared-keymap`: XKB v1 text keymap (wl_keyboard.keymap) -> keysym + char per evdev key and modifier state; repeat flags
@@ -87,8 +87,8 @@ Every file under `docs/` must stay linked from here or `AGENTS.md`; `just lint` 
 - `wm` -> `wm-core`, `wm-sys`, `wm-color`, `wm-display`, `wm-x11`; `wm-bench` -> `wm-sys`, `wm-x11`. Libraries depend on nothing.
 - `wm-portal` -> `wm-sys`, `shared-dbus`; planned: `shared-pipewire`, `shared-raster`, `shared-font`. `shared-pipewire` depends on nothing and forbids unsafe.
 - `shared-svg` -> `shared-raster`; `shared-desktop` -> `shared-os`; `shared-icons` -> `shared-image`, `shared-svg`, `shared-raster`, `shared-os`, `shared-desktop`; `panel` -> `shared-icons` (themes are installed at runtime, never vendored).
-- `files` -> `files-core`, `files-ops`, `shared-config`, `shared-keymap`, `shared-raster`, `shared-font`, `shared-image`, `shared-dbus`, `wm-sys`; `files-ops` -> `files-core`, `shared-image`, `wm-sys`; `files-core` depends on nothing. Archives through the external `bsdtar` program. `panel` -> `shared-config` once it exists.
-- `shared-os` depends on nothing. Users: `wm-calibrate`, `wallpaper`, `panel-media`, `shared-font`, `wm-x11` (dev).
+- `files` -> `files-core`, `files-ops`, `shared-config`, `shared-keymap`, `shared-raster`, `shared-font`, `shared-image`, `shared-dbus`, `wm-sys`; `files-ops` -> `files-core`, `shared-image`, `wm-sys`; `files-core` depends on nothing. Archives through the external `bsdtar` program. `panel`, `wallpaper`, `wm-calibrate`, `wm-core` -> `shared-config`; `shared-config` -> `shared-os`.
+- `shared-os` depends on nothing. Users: `shared-config`, `wallpaper`, `panel-media`, `shared-font`, `wm-x11` (dev).
 - `shared-test` -> `wm-sys`; dev-dependency of tests, plus optional dependency of `shared-dbus` behind `test-support`.
 - `shared-keymap` depends on nothing; tests compare against libxkbcommon output checked in as fixtures.
 - Tools and components talk to `wm` over protocols, never by linking it.
@@ -147,7 +147,7 @@ us.xkb         embedded US keymap
 
 ```
 config.rs      binding overrides, spawn command table and pass rules
-config/        window, output, app, panel, theme and wallpaper settings, skipped files block, shortcut key codes, command quoting, block parser, diagnostics and printable defaults
+config/        window, output, app, panel, theme and wallpaper settings, skipped files block, shortcut key codes, command quoting, block parser (lexer, diagnostics and value parsers from `shared-config`) and printable defaults
 action.rs      everything a binding can trigger
 keymap.rs      default bindings: (modifiers, key) -> action
 layout.rs      layout definitions and window tiles; layout/rect.rs owns Rect geometry
@@ -179,7 +179,7 @@ protocol.rs    client bindings for the share protocols
 | Feature | Location |
 | --- | --- |
 | Shortcut or command | variant in `wm/core` `action.rs`, entry in `keymap.rs`, match arm in `wm/compositor` `input.rs` |
-| Config setting | extend `config/parser.rs`; X11 class and Wayland app ID use `PassRule::matches` |
+| Config setting | extend `config/parser.rs` (new value kind: `shared-config`); X11 class and Wayland app ID use `PassRule::matches` |
 | Layout or focus behavior | module in `wm/core` |
 | Protocol | one file in `wm/compositor/src/handlers/` |
 | Backend (e.g. DRM/KMS) | one file in `wm/compositor/src/backend/` |

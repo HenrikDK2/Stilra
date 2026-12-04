@@ -65,6 +65,7 @@ dependencies = [
  "panel-media",
  "panel-protocol",
  "panel-system",
+ "shared-config",
  "shared-dbus",
  "shared-font",
  "shared-icons",
@@ -148,6 +149,13 @@ dependencies = [
  "libc",
  "linux-raw-sys",
  "windows-sys",
+]
+
+[[package]]
+name = "shared-config"
+version = "0.1.0"
+dependencies = [
+ "shared-os",
 ]
 
 [[package]]
@@ -242,6 +250,7 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 name = "wallpaper"
 version = "0.1.0"
 dependencies = [
+ "shared-config",
  "shared-image",
  "shared-os",
  "wayland-client",
@@ -398,7 +407,7 @@ dependencies = [
 name = "wm-calibrate"
 version = "0.1.0"
 dependencies = [
- "shared-os",
+ "shared-config",
  "wayland-client",
  "wayland-protocols",
  "wm-color",
@@ -415,6 +424,9 @@ dependencies = [
 [[package]]
 name = "wm-core"
 version = "0.1.0"
+dependencies = [
+ "shared-config",
+]
 
 [[package]]
 name = "wm-display"

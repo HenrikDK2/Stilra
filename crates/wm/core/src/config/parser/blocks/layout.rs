@@ -80,7 +80,7 @@ fn column_widths(weights: Word, errors: &mut Vec<Diagnostic>) -> Vec<f64> {
     for weight in weights.text.split_whitespace() {
         match weight.strip_suffix('%').unwrap_or(weight).parse::<f64>() {
             Ok(width) if width > 0.0 && width.is_finite() => widths.push(width),
-            _ => errors.push(weights.part(weight).width_error()),
+            _ => errors.push(width_error(weights.part(weight))),
         }
     }
 

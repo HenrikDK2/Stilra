@@ -8,9 +8,9 @@ const REFERENCE_WHITE_NITS: std::ops::RangeInclusive<u16> = 80..=1000;
 /// Validates an `output` block setting and stores its luminance in `config`.
 pub(super) fn setting(key: Word, value: Word, config: &mut Config, errors: &mut Vec<Diagnostic>) {
     if key.text == "reference-white" {
-        match value.text.parse() {
-            Ok(nits) if REFERENCE_WHITE_NITS.contains(&nits) => config.reference_white = Some(nits),
-            _ => errors.push(value.error("Enter reference white in nits.", "80 to 1000")),
+        match value.int("reference white in nits", REFERENCE_WHITE_NITS) {
+            Ok(nits) => config.reference_white = Some(nits),
+            Err(problem) => errors.push(problem),
         }
 
         return;

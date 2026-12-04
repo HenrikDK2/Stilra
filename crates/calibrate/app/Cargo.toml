@@ -9,6 +9,6 @@ workspace = true
 [dependencies]
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }
-shared-os = { path = "../../shared/os" }
+shared-config = { path = "../../shared/config" }
 wm-sys = { path = "../../wm/sys" }
 wm-color = { path = "../../wm/color" }

@@ -8,13 +8,6 @@ use super::super::super::screenshare::{
 
 use super::*;
 
-/// Units accepted for `keepalive`.
-const KEEPALIVE_UNITS: [(&str, u64); 3] = [
-    ("ms", NANOS_PER_MILLISECOND),
-    ("s", NANOS_PER_SECOND),
-    ("m", NANOS_PER_MINUTE),
-];
-
 /// Frame rates `max-fps` accepts besides `auto`.
 const MAX_FPS: std::ops::RangeInclusive<u32> = 15..=240;
 
@@ -219,13 +212,12 @@ fn keepalive(value: Word<'_>, settings: &ShareSettings, errors: &mut Vec<Diagnos
         return 0;
     }
 
-    match duration_nanos(value.text, &KEEPALIVE_UNITS) {
-        Some(nanos) => u32::try_from(nanos / NANOS_PER_MILLISECOND).unwrap_or(u32::MAX),
-        None => {
-            errors.push(value.error(
-                "Enter off or a duration with its unit.",
-                "off, 500ms, 5s or 2m",
-            ));
+    match value.duration(&DurationRule::new(Units::SHORT).label("keepalive")) {
+        Ok(keepalive) => u32::try_from(keepalive.as_millis()).unwrap_or(u32::MAX),
+        Err(mut problem) => {
+            problem.message = "Enter off or a duration with its unit.".into();
+            problem.expected = "off or a number with a unit: ms, s or m".into();
+            errors.push(problem);
             settings.keepalive_ms
         }
     }

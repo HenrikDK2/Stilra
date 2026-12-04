@@ -1,9 +1,6 @@
 use super::Result;
-use shared_os::{AtomicWrite, xdg};
-use std::{
-    env, fs, io,
-    path::{Path, PathBuf},
-};
+use shared_config::{default_path, edit_file, set_block_settings};
+use std::{env, path::PathBuf};
 
 pub struct Options {
     path: Option<PathBuf>,
@@ -37,115 +34,16 @@ impl Options {
         ];
 
         if self.dry {
-            print!("{}", edit("", &fields)?);
+            print!("{}", set_block_settings("", "output", &fields)?);
             return Ok(());
         }
 
         let path = self
             .path
-            .or_else(|| xdg::config_home().map(|dir| dir.join("wm/config")))
+            .or_else(default_path)
             .ok_or("no config directory")?;
-        let path = match fs::canonicalize(&path) {
-            Ok(p) => p,
-            Err(e) if e.kind() == io::ErrorKind::NotFound && !path.is_symlink() => path,
-            Err(e) => return Err(e.into()),
-        };
-
-        let src = match fs::read_to_string(&path) {
-            Ok(s) => s,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
-            Err(e) => return Err(e.into()),
-        };
-
-        let updated = edit(&src, &fields)?;
-
-        if updated != src {
-            replace(&path, &updated)?;
-        }
+        edit_file(&path, "output", &fields)?;
 
         Ok(())
     }
-}
-
-fn replace(path: &Path, text: &str) -> io::Result<()> {
-    AtomicWrite::new(path).mode(0o600).write(text.as_bytes())
-}
-
-fn edit(src: &str, fields: &[(&str, String); 3]) -> Result<String> {
-    let nl = if src.contains("\r\n") { "\r\n" } else { "\n" };
-    let mut out = String::new();
-    let mut seen = [false; 3];
-    let mut inside = false;
-    let mut found = false;
-    let missing = |out: &mut String, seen: [bool; 3]| {
-        for ((key, value), seen) in fields.iter().zip(seen) {
-            if !seen {
-                out.push_str(&format!("    {key} = {value}{nl}"));
-            }
-        }
-    };
-
-    for line in src.split_inclusive('\n') {
-        let code = line
-            .trim_end_matches(['\r', '\n'])
-            .split('#')
-            .next()
-            .unwrap();
-        let text = code.trim();
-
-        if let Some((header, tail)) = text.split_once('{')
-            && header.trim() == "output"
-            && matches!(tail.trim(), "" | "}")
-        {
-            if found {
-                return Err("duplicate output block".into());
-            }
-
-            found = true;
-            inside = tail.trim().is_empty();
-
-            if !inside {
-                let close = code.rfind('}').unwrap();
-                out.push_str(&line[..close]);
-                out.push_str(nl);
-                missing(&mut out, seen);
-                out.push_str(&line[close..]);
-                continue;
-            }
-        } else if inside && text == "}" {
-            missing(&mut out, seen);
-            inside = false;
-        } else if inside
-            && let Some((key, value)) = code.split_once('=')
-            && let Some(i) = fields.iter().position(|(name, _)| *name == key.trim())
-        {
-            let start = key.len() + 1 + (value.len() - value.trim_start().len());
-            let end = start + value.trim().len();
-            out.push_str(&line[..start]);
-            out.push_str(&fields[i].1);
-            out.push_str(&line[end..]);
-            seen[i] = true;
-            continue;
-        }
-
-        out.push_str(line);
-    }
-
-    if inside {
-        return Err("unclosed output block".into());
-    }
-
-    if !found {
-        if !src.is_empty() && !src.ends_with('\n') {
-            out.push_str(nl);
-        }
-
-        out.push_str("output {");
-        out.push_str(nl);
-        missing(&mut out, seen);
-        out.push('}');
-        out.push_str(nl);
-    }
-
-    Ok(out)
 }

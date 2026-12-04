@@ -2,6 +2,8 @@
 
 use super::{App, Combo, Config, Layout, PassRule, action, command_words, workspace_index};
 use crate::layout::Gaps;
+pub use shared_config::Diagnostic;
+use shared_config::{Alpha, DurationRule, Line, Units, Word, block_header, first_word};
 use std::collections::BTreeSet;
 
 mod blocks;
@@ -14,16 +16,10 @@ mod shortcut;
 mod wallpaper;
 
 use blocks::{Block, BlockKind};
-pub use diagnostics::Diagnostic;
 use diagnostics::*;
 use names::*;
 use output::setting as output;
 use shortcut::combo;
-
-const NANOS_PER_MILLISECOND: u64 = 1_000_000;
-const NANOS_PER_SECOND: u64 = 1_000_000_000;
-const NANOS_PER_MINUTE: u64 = 60 * NANOS_PER_SECOND;
-const NANOS_PER_HOUR: u64 = 60 * NANOS_PER_MINUTE;
 
 /// Identifies a block for duplicate detection.
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
@@ -79,9 +75,7 @@ impl<'a> Parser<'a> {
     fn line(&mut self, line: Line<'a>) {
         let source = line.source;
         let open_kind = self.block.as_ref().map(|block| block.kind);
-        let start = panel::comment_start(source, open_kind);
-        let end = start + uncomment(&source[start..]).len();
-        let text = source[..end].trim();
+        let text = panel::code(source, open_kind).trim();
 
         if text.is_empty() {
             return;
@@ -224,7 +218,7 @@ impl<'a> Parser<'a> {
         };
 
         if !self.seen_blocks.insert(identity) {
-            self.errors.push(label.duplicate_block());
+            self.errors.push(duplicate_block(label));
         }
     }
 
@@ -269,12 +263,9 @@ impl<'a> Parser<'a> {
         }
 
         match key.text {
-            "allow-tearing" => match value.text {
-                "on" => self.config.disable_tearing = false,
-                "off" => self.config.disable_tearing = true,
-                _ => self
-                    .errors
-                    .push(value.error("invalid tearing policy", "on or off")),
+            "allow-tearing" => match value.flag("a tearing policy", "on", "off") {
+                Ok(allowed) => self.config.disable_tearing = !allowed,
+                Err(problem) => self.errors.push(problem),
             },
             "terminal" => self.config.terminal = Some(value.text.into()),
             "launcher" => self.config.launcher = Some(value.text.into()),
@@ -311,55 +302,6 @@ impl<'a> Parser<'a> {
             Err(errors)
         }
     }
-}
-
-/// Returns `line` without its trailing `#` comment; `#` inside double quotes is kept.
-fn uncomment(line: &str) -> &str {
-    let mut quoted = false;
-    let mut chars = line.char_indices().peekable();
-
-    while let Some((index, character)) = chars.next() {
-        match character {
-            '"' => quoted = !quoted,
-            '\\' if matches!(chars.peek(), Some((_, '"' | '\\'))) => {
-                chars.next();
-            }
-            '#' if !quoted => return &line[..index],
-            _ => {}
-        }
-    }
-
-    line
-}
-
-/// Returns the leading word of a line, ending at whitespace, `=` or `{`.
-fn first_word(text: &str) -> &str {
-    text.split(|character: char| character.is_whitespace() || character == '=' || character == '{')
-        .next()
-        .unwrap()
-}
-
-/// Returns the header text before `{` when the line opens a block.
-fn block_header(text: &str) -> Option<&str> {
-    if text.contains('=') {
-        return None;
-    }
-
-    text.strip_suffix('}')
-        .unwrap_or(text)
-        .trim_end()
-        .strip_suffix('{')
-}
-
-/// Parses a whole number followed by one of `units`, each a suffix with its length in
-/// nanoseconds. Units are tried in order, so `ms` must precede `m` and `s`.
-fn duration_nanos(text: &str, units: &[(&str, u64)]) -> Option<u64> {
-    units.iter().find_map(|&(unit, nanos)| {
-        text.strip_suffix(unit)?
-            .parse::<u64>()
-            .ok()?
-            .checked_mul(nanos)
-    })
 }
 
 /// Finds the `=` separating key and value.
