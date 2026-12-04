@@ -48,6 +48,12 @@ pub struct Grant {
     pub last_used: u64,
 }
 
+/// A stored grant's id and the ids of the entries it replaced.
+pub struct Added {
+    pub id: String,
+    pub replaced: Vec<String>,
+}
+
 /// All live grants keyed by id.
 pub struct Grants {
     entries: BTreeMap<String, Grant>,
@@ -72,10 +78,11 @@ impl Grants {
             .filter(|grant| !app_key.is_empty() && grant.app_key == app_key)
     }
 
-    /// Stores a new grant under a fresh random id and returns the id. `None`
-    /// (logged) when no id can be drawn or a permanent grant cannot be saved:
-    /// the caller answers persist_mode 0.
-    pub fn add(&mut self, grant: Grant) -> Option<String> {
+    /// Stores a new grant under a fresh random id. Entries with the same app
+    /// key and selection are dropped: a re-pick replaces, never piles up.
+    /// `None` (logged) when no id can be drawn or the grants file cannot be
+    /// saved; nothing changes and the caller answers persist_mode 0.
+    pub fn add(&mut self, grant: Grant) -> Option<Added> {
         let id = match self.unused_id() {
             Ok(id) => id,
             Err(error) => {
@@ -84,16 +91,35 @@ impl Grants {
             }
         };
 
-        let permanent = grant.persist == Persist::Permanent;
+        let replaced_ids: Vec<String> = self
+            .entries
+            .iter()
+            .filter(|(_, entry)| entry.app_key == grant.app_key)
+            .filter(|(_, entry)| entry.selection == grant.selection)
+            .map(|(id, _)| id.clone())
+            .collect();
+
+        let replaced: Vec<(String, Grant)> = replaced_ids
+            .iter()
+            .filter_map(|id| self.entries.remove_entry(id))
+            .collect();
+
+        let needs_save = std::iter::once(&grant)
+            .chain(replaced.iter().map(|(_, entry)| entry))
+            .any(|entry| entry.persist == Persist::Permanent);
 
         self.entries.insert(id.clone(), grant);
 
-        if permanent && !self.save() {
+        if needs_save && !self.save() {
             self.entries.remove(&id);
+            self.entries.extend(replaced);
             return None;
         }
 
-        Some(id)
+        Some(Added {
+            id,
+            replaced: replaced_ids,
+        })
     }
 
     fn unused_id(&self) -> io::Result<String> {

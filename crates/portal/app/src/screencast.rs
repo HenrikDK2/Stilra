@@ -42,6 +42,8 @@ pub enum GrantNotice {
         label: String,
         persist: Persist,
     },
+    /// A re-pick replaced this grant.
+    Removed { id: String },
 }
 
 /// Everything a ScreenCast step may touch besides its own sessions.

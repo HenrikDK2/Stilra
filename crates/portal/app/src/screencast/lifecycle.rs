@@ -215,12 +215,18 @@ fn store_grant(
         return Some(id);
     }
 
-    services.grants.add(Grant {
+    let added = services.grants.add(Grant {
         app_key: app_key.into(),
         selection,
         persist,
         last_used: grants::now(),
-    })
+    })?;
+
+    for id in added.replaced {
+        services.notices.push(GrantNotice::Removed { id });
+    }
+
+    Some(added.id)
 }
 
 /// `a(ua{sv})`: node id with position, size, source_type, pipewire-serial.

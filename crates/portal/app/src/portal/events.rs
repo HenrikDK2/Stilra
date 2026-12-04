@@ -97,16 +97,20 @@ impl Portal {
             screencast.stream_event(event, &mut services)?;
         }
 
-        for notice in std::mem::take(&mut self.notices) {
-            let GrantNotice::Added {
-                id,
-                app_key,
-                label,
-                persist,
-            } = notice;
+        let Some(wm) = &mut self.wm else {
+            self.notices.clear();
+            return Ok(());
+        };
 
-            if let Some(wm) = &mut self.wm {
-                wm.grant(&id, &app_key, &label, persist as u32);
+        for notice in std::mem::take(&mut self.notices) {
+            match notice {
+                GrantNotice::Added {
+                    id,
+                    app_key,
+                    label,
+                    persist,
+                } => wm.grant(&id, &app_key, &label, persist as u32),
+                GrantNotice::Removed { id } => wm.grant_removed(&id),
             }
         }
 

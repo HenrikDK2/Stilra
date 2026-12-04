@@ -61,3 +61,28 @@ fn failed_saves_keep_the_portal_alive() {
     flow.answer(store, &list, vec![strings(&[])]);
     flow.until(|flow| flow.wm.as_ref().unwrap().state.removed.contains(&id));
 }
+
+/// Picking the same source again replaces the grant; wm drops the old one.
+#[test]
+fn repick_replaces_grant() {
+    let mut flow = Flow::new();
+    let frontend = flow.frontend();
+
+    flow.attach_wm();
+    flow.start_portal(frontend, &PORTAL_ENVIRONMENT);
+
+    let first = Session::new(frontend, "s1", APP).share(&mut flow, 2, None);
+    let second = Session::new(frontend, "s2", APP).share(&mut flow, 2, None);
+    let old = grant_id(&first.results);
+    let new = grant_id(&second.results);
+
+    assert_ne!(old, new);
+
+    flow.until(|flow| flow.wm.as_ref().unwrap().state.grants.len() == 2);
+    assert_eq!(flow.wm().state.removed, std::slice::from_ref(&old));
+
+    let text = fs::read_to_string(flow.sandbox.grants_path()).unwrap();
+
+    assert!(!text.contains(&old), "replaced grant kept: {text:?}");
+    assert!(text.contains(&new), "new grant missing: {text:?}");
+}
