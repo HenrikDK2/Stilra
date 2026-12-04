@@ -46,6 +46,7 @@ mod handshake;
 mod io;
 mod params;
 mod send;
+mod serials;
 
 use std::collections::VecDeque;
 
@@ -64,6 +65,7 @@ use config::Settings;
 use graph::Graph;
 use handshake::Handshake;
 use params::FormatState;
+use serials::ParamSerials;
 
 /// Proxy id of the client node (`new_id` of CreateObject). The daemon
 /// requires new ids in order: core is 0, client 1.
@@ -105,8 +107,12 @@ pub struct ClientNode {
     /// Memory blocks, activations, IO areas and mixes.
     graph: Graph,
     format: FormatState,
-    /// Last serial bit sent in the port's param infos.
-    param_serial: bool,
+    /// Modifier choice announced first in EnumFormat; kept after the
+    /// final Format, as xdg-desktop-portal-wlr does, so EnumFormat does
+    /// not change and restart negotiation.
+    fixated: Option<NegotiatedFormat>,
+    /// Content and serial bit per port param info.
+    param_serials: ParamSerials,
     /// Graph buffers of the current negotiation.
     buffers: Option<BufferSet>,
     /// Caller buffer slots, kept across buffer clears.
@@ -129,7 +135,8 @@ impl ClientNode {
             handshake: Handshake::default(),
             graph: Graph::default(),
             format: FormatState::Unnegotiated,
-            param_serial: false,
+            fixated: None,
+            param_serials: ParamSerials::default(),
             buffers: None,
             slots: None,
             stream: StreamState::Idle,

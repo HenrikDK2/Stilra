@@ -9,7 +9,7 @@ use super::event::NegotiatedFormat;
 use super::params::FormatState;
 use super::send::errno;
 use super::{ClientNode, Event, Outbox};
-use crate::pod::ids::{format, media_subtype, media_type, prop_flag};
+use crate::pod::ids::{format, media_subtype, media_type, param, prop_flag};
 use crate::pod::{ChoiceKind, Fraction, Object, Pod, Type};
 use crate::{Error, Result};
 
@@ -49,7 +49,11 @@ impl ClientNode {
                     ..offered
                 };
 
+                // The daemon renegotiates on the EnumFormat flip, also
+                // when the same modifier was fixated before.
                 self.format = FormatState::Fixating(chosen);
+                self.fixated = Some(chosen);
+                self.param_serials.invalidate(param::ENUM_FORMAT);
                 self.emit(Event::ModifierChosen {
                     format: chosen.format,
                     size: chosen.size,
@@ -83,6 +87,7 @@ impl ClientNode {
 
         let modifier = current.ok_or(Error::State("no DmaBuf modifier in use"))?;
         self.settings.modifiers.retain(|kept| *kept != modifier);
+        self.fixated = None;
         self.clear_format();
 
         self.announce(outbox)
@@ -99,6 +104,7 @@ impl ClientNode {
     ) -> Result<()> {
         self.require_node()?;
         self.settings.set_formats(formats, modifiers)?;
+        self.fixated = None;
 
         self.announce(outbox)
     }

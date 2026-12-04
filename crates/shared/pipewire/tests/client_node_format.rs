@@ -9,7 +9,7 @@ use shared_pipewire::node::{
     DRM_FORMAT_MOD_LINEAR, Event, MemoryKind, NegotiatedFormat, VideoFormat,
 };
 
-use shared_pipewire::pod::ids::{buffers, format, param, param_info, prop_flag};
+use shared_pipewire::pod::ids::{buffers, format, node_command, param, param_info, prop_flag};
 use shared_pipewire::pod::{ChoiceKind, Fraction};
 
 const OTHER_MODIFIER: u64 = MODIFIERS[1];
@@ -38,7 +38,7 @@ fn two_step_modifier_fixation_then_buffers_params() {
 
     assert_eq!(harness.take_events(), [chosen]);
 
-    let (params, _) = port_update(&sent);
+    let (params, fixating_infos) = port_update(&sent);
     assert_eq!(
         param_kinds(&params),
         ["fixed-dmabuf", "dmabuf", "memfd", "io"]
@@ -57,18 +57,33 @@ fn two_step_modifier_fixation_then_buffers_params() {
     assert_eq!(harness.take_events(), [Event::FormatNegotiated(negotiated)]);
     assert_eq!(harness.node.negotiated_format(), Some(negotiated));
 
+    // The fixated pod stays first: EnumFormat keeps its content and
+    // serial, so the daemon does not renegotiate the link.
     let (params, infos) = port_update(&sent);
     assert_eq!(
         param_kinds(&params),
         [
-            "dmabuf", "memfd", "format", "buffers", "meta", "meta", "meta", "meta", "io"
+            "fixed-dmabuf",
+            "dmabuf",
+            "memfd",
+            "format",
+            "buffers",
+            "meta",
+            "meta",
+            "meta",
+            "meta",
+            "io"
         ]
+    );
+    assert_eq!(
+        info_flags(&infos, param::ENUM_FORMAT),
+        info_flags(&fixating_infos, param::ENUM_FORMAT)
     );
     assert_ne!(info_flags(&infos, param::BUFFERS) & param_info::READ, 0);
     assert_ne!(info_flags(&infos, param::META) & param_info::READ, 0);
     assert_ne!(info_flags(&infos, param::FORMAT) & param_info::READ, 0);
 
-    let buffers_param = &params[3];
+    let buffers_param = &params[4];
     let data_type = value(buffers_param, buffers::DATA_TYPE)
         .as_choice()
         .unwrap();
@@ -85,7 +100,7 @@ fn two_step_modifier_fixation_then_buffers_params() {
     let counts: Vec<i32> = counts.values().map(|pod| pod.as_int().unwrap()).collect();
     assert_eq!(counts, [4, 2, 8]);
 
-    let meta_types: Vec<u32> = params[4..8]
+    let meta_types: Vec<u32> = params[5..9]
         .iter()
         .map(|object| {
             value(object, shared_pipewire::pod::ids::meta::TYPE)
@@ -172,4 +187,47 @@ fn cleared_format_returns_to_unnegotiated() {
         param_kinds(&port_update(&sent).0),
         ["dmabuf", "memfd", "io"]
     );
+}
+
+/// A flipped EnumFormat serial makes the daemon renegotiate the link
+/// (`port_param_changed` in `impl-link.c`), so only changed params flip.
+#[test]
+fn serials_flip_only_for_changed_params() {
+    let mut harness = Harness::created(&config());
+    let sent = negotiate(&mut harness, None);
+    let (_, first) = port_update(&sent);
+
+    let sent = negotiate(&mut harness, None);
+    let (_, repeated) = port_update(&sent);
+    assert_eq!(repeated, first, "same Format: no serial flips");
+
+    harness.feed(&command(node_command::SUSPEND)).unwrap();
+    let sent = harness.take_sent();
+    let (_, suspended) = port_update(&sent);
+
+    let enum_format = info_flags(&suspended, param::ENUM_FORMAT);
+    assert_eq!(enum_format, info_flags(&first, param::ENUM_FORMAT));
+
+    let serial_flipped =
+        |id| (info_flags(&suspended, id) ^ info_flags(&first, id)) & param_info::SERIAL;
+    assert_ne!(serial_flipped(param::FORMAT), 0);
+    assert_ne!(serial_flipped(param::BUFFERS), 0);
+    assert_ne!(serial_flipped(param::META), 0);
+    assert_eq!(serial_flipped(param::IO), 0);
+}
+
+/// Every open-modifier Format must restart negotiation, even when the
+/// chosen modifier is already announced first.
+#[test]
+fn repeated_fixation_flips_enum_format_serial() {
+    let mut harness = Harness::created(&config());
+    let open = [0, 0, OTHER_MODIFIER as i64];
+
+    let sent = negotiate(&mut harness, Some(&open));
+    let first = info_flags(&port_update(&sent).1, param::ENUM_FORMAT);
+
+    let sent = negotiate(&mut harness, Some(&open));
+    let second = info_flags(&port_update(&sent).1, param::ENUM_FORMAT);
+
+    assert_ne!(first ^ second, 0);
 }

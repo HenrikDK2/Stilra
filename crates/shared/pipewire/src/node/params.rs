@@ -50,16 +50,17 @@ pub(super) enum FormatState {
 }
 
 /// Writes every port param for `state` into `scratch` and returns the
-/// pods, in announcement order.
+/// pods, in announcement order. A `fixated` modifier choice comes first.
 pub(super) fn port_params<'s>(
     settings: &Settings,
+    fixated: Option<&NegotiatedFormat>,
     state: &FormatState,
     scratch: &'s mut Vec<u8>,
 ) -> Result<Vec<Pod<'s>>> {
     scratch.clear();
     let mut builder = Builder::new(scratch);
 
-    if let FormatState::Fixating(chosen) = state {
+    if let Some(chosen) = fixated {
         write_fixated_enum_format(&mut builder, settings, chosen);
     }
 

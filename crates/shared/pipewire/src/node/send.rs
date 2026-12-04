@@ -3,6 +3,7 @@
 //! `pw_proxy_error` in `src/modules/module-client-node/remote-node.c`).
 
 use super::params::{FormatState, port_params};
+use super::serials::PORT_PARAM_IDS;
 use super::{ClientNode, NODE_ID, Outbox};
 use crate::Result;
 use crate::pod::Fraction;
@@ -70,30 +71,21 @@ impl ClientNode {
     }
 
     /// PortUpdate with every port param for the current negotiation state.
-    /// Toggles each param's serial bit so the daemon re-reads them, as
-    /// `pw_stream` does.
+    /// Flips the serial bit of each param whose pods changed so the
+    /// daemon re-reads it (see [`super::serials`]).
     pub(super) fn announce(&mut self, outbox: &mut Outbox) -> Result<()> {
         let mut scratch = Vec::new();
-        let pods = port_params(&self.settings, &self.format, &mut scratch)?;
+        let fixated = self.fixated.as_ref();
+        let pods = port_params(&self.settings, fixated, &self.format, &mut scratch)?;
 
-        self.param_serial = !self.param_serial;
-
-        let serial = if self.param_serial {
-            param_info::SERIAL
-        } else {
-            0
-        };
+        let serials = self.param_serials.update(&pods)?;
 
         let negotiated = matches!(self.format, FormatState::Negotiated(_));
-        let after_format = if negotiated { param_info::READ } else { 0 };
-
-        let infos = [
-            info(param::ENUM_FORMAT, param_info::READ | serial),
-            info(param::META, after_format | serial),
-            info(param::IO, param_info::READ | serial),
-            info(param::FORMAT, param_info::WRITE | after_format | serial),
-            info(param::BUFFERS, after_format | serial),
-        ];
+        let infos: Vec<ParamInfo> = PORT_PARAM_IDS
+            .iter()
+            .zip(serials)
+            .map(|(&param_id, serial)| info(param_id, access(param_id, negotiated) | serial))
+            .collect();
 
         let port_info = PortInfo {
             change_mask: port_change::FLAGS | port_change::PROPS | port_change::PARAMS,
@@ -161,6 +153,18 @@ fn node_props<'a>(name: &'a str, description: &'a str) -> [(&'a str, &'a str); 5
         ("node.driver", "true"),
         ("node.dont-reconnect", "true"),
     ]
+}
+
+/// Read/write bits of a port param: Format is writable, and Format,
+/// Buffers and Meta are readable once a format is negotiated.
+fn access(param_id: u32, negotiated: bool) -> u32 {
+    let after_format = if negotiated { param_info::READ } else { 0 };
+
+    match param_id {
+        param::ENUM_FORMAT | param::IO => param_info::READ,
+        param::FORMAT => param_info::WRITE | after_format,
+        _ => after_format,
+    }
 }
 
 fn info(id: u32, flags: u32) -> ParamInfo {
