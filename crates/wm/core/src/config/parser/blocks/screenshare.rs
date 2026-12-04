@@ -214,7 +214,9 @@ fn keepalive(value: Word<'_>, settings: &ShareSettings, errors: &mut Vec<Diagnos
 
     match value.duration(&DurationRule::new(Units::SHORT).label("keepalive")) {
         Ok(keepalive) => u32::try_from(keepalive.as_millis()).unwrap_or(u32::MAX),
-        Err(problem) => {
+        Err(mut problem) => {
+            problem.message = "Enter off or a duration with its unit.".into();
+            problem.expected = "off or a number with a unit: ms, s or m".into();
             errors.push(problem);
             settings.keepalive_ms
         }
