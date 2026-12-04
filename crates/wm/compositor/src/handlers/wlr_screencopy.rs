@@ -170,7 +170,7 @@ impl State {
         }
 
         let id = self.capture.allocate_id();
-        self.start_capture(id, None);
+        self.start_capture(id, None, crate::capture::Content::Output { cursor: false });
         ids.push(id);
 
         if verdict == Verdict::Ask {

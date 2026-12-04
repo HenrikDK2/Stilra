@@ -15,10 +15,13 @@ mod intake;
 mod tree;
 
 use super::{
-    CaptureEvent, FrameObject, Session, StopReason,
+    CaptureEvent, Content, FrameObject, Session, StopReason,
     copy::Source,
+    cursor,
     damage::FrameDamage,
+    exclude::Layout,
     flush::{Delivery, deliver, send_constraints},
+    overlay::Overlay,
 };
 
 use crate::{state::State, trace::Event};
@@ -45,6 +48,8 @@ pub(crate) struct Window {
     staged: bool,
     /// Armed frame whose hidden-surface frame callbacks already fired without a delivery.
     fired: Option<FrameObject>,
+    /// The whole image covered while an exclude rule matches the toplevel.
+    exclusion: Layout,
 }
 
 /// What one pass over a window session found.
@@ -60,8 +65,8 @@ impl State {
         &mut self,
         id: u32,
         object: ext::ext_image_copy_capture_session_v1::ExtImageCopyCaptureSessionV1,
-        surface: u32,
-        generation: u64,
+        (surface, generation): (u32, u64),
+        content: Content,
     ) {
         let Some(root) = self.toplevel_index(surface, generation) else {
             object.stopped();
@@ -70,9 +75,9 @@ impl State {
 
         let toplevel = &self.surfaces[root];
         let bounds = Rect::new(0, 0, toplevel.image_w.max(1), toplevel.image_h.max(1));
-        send_constraints(&object, bounds.w, bounds.h);
+        send_constraints(&object, (bounds.w, bounds.h), content);
 
-        let mut session = Session::new(id, Some(object));
+        let mut session = Session::new(id, Some(object), content);
         session.window = Some(Box::new(Window {
             surface,
             generation,
@@ -82,6 +87,7 @@ impl State {
             staging: Vec::new(),
             staged: false,
             fired: None,
+            exclusion: Layout::default(),
         }));
 
         self.capture.sessions.push(session);
@@ -200,7 +206,7 @@ impl State {
         window.staging = Vec::new();
 
         if let Some(object) = &session.object {
-            send_constraints(object, bounds.w, bounds.h);
+            send_constraints(object, (bounds.w, bounds.h), session.content);
         }
 
         // Old buffers no longer match; the pending frame fails with buffer_constraints.
@@ -230,6 +236,17 @@ impl State {
             session.damage(bounds);
         }
 
+        // Covering or uncovering the window changes every pixel of every buffer.
+        let mode = self
+            .capture
+            .exclude
+            .mode(&self.surfaces[root], &self.surfaces);
+        let window = session.window.as_deref_mut().ok_or(())?;
+
+        if window.exclusion.cover_all(bounds, mode) {
+            session.damage(bounds);
+        }
+
         let window = session.window.as_deref_mut().ok_or(())?;
         let toplevel = &self.surfaces[root];
         let span = self.frame_image.map(|image| FrameSpan {
@@ -251,6 +268,7 @@ impl State {
 
         let prepare_ns = wm_sys::time::monotonic_ns() - start;
         let staging = std::mem::take(&mut window.staging);
+        let exclusion = std::mem::take(&mut window.exclusion);
 
         let (frame, stride) = match image {
             Image::Pixels => (&toplevel.pixels[..], bounds.w as usize * BYTES_PER_PIXEL),
@@ -264,11 +282,26 @@ impl State {
             pool: self.pixel_pool.as_ref(),
         };
 
+        let overlay = Overlay {
+            layout: &exclusion,
+            underlay: &[],
+            frame,
+            stride,
+        };
+
+        // The sprite only while the pointer is over the window on screen.
+        let shows_cursor = session.content == Content::Output { cursor: true };
+        let cursor = shows_cursor
+            .then(|| cursor::window_sprite(self.host.position, toplevel))
+            .flatten();
+
         let seq = session.seq;
 
         let delivery = Delivery {
             source: &source,
             bounds,
+            cursor,
+            overlay: (!exclusion.covered.is_empty()).then_some(&overlay),
             composed_ns: start,
             prepare_ns,
             trace: &mut self.trace,
@@ -279,6 +312,7 @@ impl State {
 
         if let Some(window) = session.window.as_deref_mut() {
             window.staging = staging;
+            window.exclusion = exclusion;
         }
 
         result.map(|()| session.seq != seq)

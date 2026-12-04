@@ -4,9 +4,12 @@
 //! `handlers/image_capture_source.rs` and `handlers/image_copy_capture.rs`.
 
 mod copy;
+mod cursor;
 mod damage;
+mod exclude;
 mod flush;
 mod frame;
+mod overlay;
 mod pace;
 pub(crate) mod policy;
 pub(crate) mod ring;
@@ -16,10 +19,13 @@ pub(crate) mod source;
 pub(crate) mod stream;
 mod target;
 mod trace;
+mod underlay;
 mod window;
 
+pub(crate) use cursor::CursorSession;
+pub(crate) use exclude::BANNER;
 pub(crate) use frame::{Frame, FrameData, FrameObject, fail_frame};
-pub(crate) use session::Session;
+pub(crate) use session::{Content, Session};
 pub(crate) use target::{Refused, XRGB8888};
 pub(crate) use trace::{CaptureEvent, StopReason};
 
@@ -48,6 +54,8 @@ pub(crate) enum Source {
 #[derive(Default)]
 pub(crate) struct Capture {
     pub(crate) sessions: Vec<Session>,
+    /// Cursor sessions; their capture sessions, if any, are in `sessions`.
+    pub(crate) cursors: Vec<CursorSession>,
     /// Portal streams over `wm_share_v1`.
     pub(crate) streams: Vec<Stream>,
     /// Private mode: every stream shows the private card (`share private`).
@@ -55,27 +63,37 @@ pub(crate) struct Capture {
     next_id: u32,
     /// CLOCK_MONOTONIC time of the last composed frame, reported as presentation time.
     composed_ns: u64,
+    /// The embedded sprite's last position, timing cursor-only frames.
+    pointer: cursor::Pointer,
+    /// Content no capture shows, and the pixels saved under the hidden part.
+    pub(crate) exclude: exclude::Exclusions,
+    underlay: underlay::Underlay,
 }
 
 impl Capture {
     pub(crate) fn active(&self) -> bool {
-        !self.sessions.is_empty() || !self.streams.is_empty()
+        !self.sessions.is_empty() || !self.streams.is_empty() || !self.cursors.is_empty()
     }
 
-    /// Whether any session or portal stream reads `State.frame`; window sessions read
-    /// surface pixels.
-    pub(crate) fn captures_output(&self) -> bool {
-        !self.streams.is_empty() || self.sessions.iter().any(|session| session.window.is_none())
+    /// Sessions of any kind, counted against [`MAX_SESSIONS`].
+    pub(crate) fn live(&self) -> usize {
+        self.sessions.len() + self.cursors.len()
+    }
+
+    /// Whether any session or stream copies the composed output from `State.frame`;
+    /// window and cursor sessions do not.
+    pub(crate) fn reads_frame(&self) -> bool {
+        !self.streams.is_empty() || self.sessions.iter().any(Session::reads_frame)
     }
 
     /// Output capture reads `State.frame`, so direct scanout of a client buffer stays off.
     pub(crate) fn blocks_direct(&self) -> bool {
-        self.captures_output()
+        self.reads_frame()
     }
 
     /// Whether a capture shows `area`; HDR surfaces there must render into `State.frame`.
     pub(crate) fn covers(&self, area: wm_core::layout::Rect) -> bool {
-        self.captures_output() && area.w > 0 && area.h > 0
+        self.reads_frame() && area.w > 0 && area.h > 0
     }
 
     pub(crate) fn allocate_id(&mut self) -> u32 {
@@ -92,10 +110,14 @@ impl Capture {
         self.composed_ns = wm_sys::time::monotonic_ns();
 
         for rect in dirty.iter() {
-            for session in &mut self.sessions {
-                if session.window.is_none() {
-                    session.damage(rect);
-                }
+            // Window sessions take damage from their tree's commits instead.
+            let outputs = self
+                .sessions
+                .iter_mut()
+                .filter(|session| session.reads_frame());
+
+            for session in outputs {
+                session.damage(rect);
             }
 
             for stream in &mut self.streams {

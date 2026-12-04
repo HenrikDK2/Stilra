@@ -1,8 +1,11 @@
 use super::{
-    CaptureEvent, Session, StopReason, TOKEN,
+    CaptureEvent, Content, Session, StopReason, TOKEN,
     copy::{self, Source},
+    cursor,
     damage::FrameDamage,
-    target::{Refused, XRGB8888},
+    overlay::Overlay,
+    target::Refused,
+    underlay,
 };
 
 use crate::{
@@ -25,20 +28,30 @@ use wm_sys::event::Poll;
 const LINEAR: u64 = 0;
 
 impl State {
-    /// Start an output capture session and advertise its buffer constraints.
+    /// Start a capture session and advertise its buffer constraints.
     ///
     /// A wlr-screencopy session has no session object: its frames announce their own buffers.
-    pub(crate) fn start_capture(&mut self, id: u32, object: Option<ExtImageCopyCaptureSessionV1>) {
+    pub(crate) fn start_capture(
+        &mut self,
+        id: u32,
+        object: Option<ExtImageCopyCaptureSessionV1>,
+        content: Content,
+    ) {
         if let Some(object) = &object {
-            send_constraints(object, self.w, self.h);
+            let area = content.area(self.bounds());
+            send_constraints(object, (area.w, area.h), content);
         }
 
-        self.capture.sessions.push(Session::new(id, object));
+        self.capture
+            .sessions
+            .push(Session::new(id, object, content));
         self.trace
             .push(Event::Capture(CaptureEvent::Session { id }));
 
         // Recompose once: direct scanout and HDR surface paths switch to `State.frame`.
-        self.dirty.add(self.bounds());
+        if content != Content::Cursor {
+            self.dirty.add(self.bounds());
+        }
     }
 
     pub(crate) fn end_capture(&mut self, id: u32, reason: StopReason) {
@@ -47,6 +60,7 @@ impl State {
         };
 
         let session = self.capture.sessions.remove(index);
+        let reads_frame = session.reads_frame();
 
         if session.window.is_some() {
             self.mark_captured();
@@ -63,8 +77,9 @@ impl State {
         self.trace
             .push(Event::Capture(CaptureEvent::Stop { id, reason }));
 
-        // Direct scanout and HDR output paths may resume; window sessions never changed them.
-        if session.window.is_none() {
+        // Direct scanout and HDR output paths may resume; window and cursor
+        // sessions never changed them.
+        if reads_frame {
             self.dirty.add(self.bounds());
         }
     }
@@ -73,23 +88,43 @@ impl State {
     ///
     /// Runs once per loop pass, after the frame was handed to the backend.
     pub(crate) fn flush_capture(&mut self) {
+        if !self.capture.active() {
+            return;
+        }
+
+        let bounds = Rect::new(0, 0, self.w, self.h);
+        let pointer = cursor::sprite_rect(self.host.position, bounds);
+        let moved_ns = self.capture.pointer.update(pointer);
+        self.report_cursors(pointer);
         self.flush_window_capture();
 
         // A direct-scanned frame is not in `State.frame`. Pending damage means the
         // frame lacks commits already imported into it, or predates capture mode.
-        if !self.capture.captures_output() || self.presented.is_some() || !self.dirty.is_empty() {
-            return;
+        let composed = self.presented.is_none() && self.dirty.is_empty();
+
+        if composed {
+            self.flush_streams();
         }
 
-        self.flush_streams();
-
-        let source = Source {
+        let output = Source {
             frame: &self.frame,
             stride: self.w as usize * 4,
             pool: self.pixel_pool.as_ref(),
         };
 
-        let bounds = Rect::new(0, 0, self.w, self.h);
+        let sprite = Source {
+            frame: &cursor::SPRITE,
+            stride: cursor::STRIDE,
+            pool: None,
+        };
+
+        let overlay = underlay::overlay(
+            &self.capture.exclude,
+            &self.capture.underlay,
+            &self.frame,
+            self.w,
+        );
+
         let mut failed = Vec::new();
 
         for session in &mut self.capture.sessions {
@@ -97,10 +132,30 @@ impl State {
                 continue;
             }
 
+            // Frames showing the cursor are at least as new as its last move.
+            let shows_cursor = matches!(session.content, Content::Output { cursor: true });
+
+            let composed_ns = if shows_cursor {
+                self.capture.composed_ns.max(moved_ns)
+            } else {
+                self.capture.composed_ns
+            };
+
+            let (source, bounds, cursor, overlay) = match session.content {
+                Content::Cursor => (&sprite, session.content.area(bounds), None, None),
+                Content::Output { .. } if !composed => continue,
+                Content::Output { cursor } => {
+                    let cursor = pointer.filter(|_| cursor);
+                    (&output, bounds, cursor, overlay.as_ref())
+                }
+            };
+
             let delivery = Delivery {
-                source: &source,
+                source,
                 bounds,
-                composed_ns: self.capture.composed_ns,
+                cursor,
+                overlay,
+                composed_ns,
                 prepare_ns: 0,
                 trace: &mut self.trace,
                 poll: &self.dma_poll,
@@ -140,6 +195,11 @@ impl State {
 pub(super) struct Delivery<'a> {
     pub(super) source: &'a Source<'a>,
     pub(super) bounds: Rect,
+    /// Where the embedded cursor sprite goes, in source coordinates, unclipped;
+    /// `None` without it.
+    pub(super) cursor: Option<Rect>,
+    /// Excluded content drawn over the copy; `None` without exclusions.
+    pub(super) overlay: Option<&'a Overlay<'a>>,
     pub(super) composed_ns: u64,
     /// Time spent preparing the source image (window composite), reported with the copy.
     pub(super) prepare_ns: u64,
@@ -183,17 +243,31 @@ pub(super) fn deliver(session: &mut Session, delivery: Delivery<'_>) -> Result<(
 
     trace_format(session, index, delivery.bounds, delivery.trace);
 
-    let damage = if wait_for_damage {
+    // The sprite as this buffer shows it: clipped to the crop, hotspot at its origin.
+    let cursor = delivery.cursor.map(|sprite| (sprite, sprite.clip(crop)));
+    let wanted = cursor
+        .map(|(_, clipped)| clipped)
+        .filter(|clipped| !clipped.is_empty());
+
+    let mut damage = if wait_for_damage {
         let mut damage = session.slots[index].damage;
 
+        // Client damage is clipped to the output; a cursor sprite is smaller.
         if let Some(frame) = &session.frame {
-            damage.merge(&frame.damage);
+            damage.merge(&frame.damage, crop);
         }
 
-        damage.within(crop)
+        damage
     } else {
         FrameDamage::full(crop)
     };
+
+    if let Some(overlay) = delivery.overlay {
+        overlay.expand(&mut damage);
+    }
+
+    cursor::track(&mut damage, session.slots[index].cursor, wanted);
+    let damage = damage.within(crop);
 
     if damage.is_empty() {
         trace_idle(session, delivery.trace);
@@ -221,12 +295,24 @@ pub(super) fn deliver(session: &mut Session, delivery: Delivery<'_>) -> Result<(
 
     let start = wm_sys::time::monotonic_ns();
 
-    if copy::run(delivery.source, damage.rects(), target).is_err() {
+    let copied = copy::run_then(delivery.source, damage.rects(), target, |target| {
+        if let Some(overlay) = delivery.overlay {
+            overlay.apply(target, damage.rects())?;
+        }
+
+        match (cursor, wanted) {
+            (Some((sprite, _)), Some(clipped)) => cursor::draw(target, sprite, clipped),
+            _ => Ok(()),
+        }
+    });
+
+    if copied.is_err() {
         fail(session, FailureReason::Unknown);
         return Ok(());
     }
 
     let copy_ns = wm_sys::time::monotonic_ns() - start + delivery.prepare_ns;
+    session.slots[index].cursor = wanted;
     session.seq += 1;
     session.mark_used(index);
 
@@ -260,6 +346,7 @@ fn trace_format(session: &mut Session, index: usize, bounds: Rect, trace: &mut T
     trace.push(Event::Capture(CaptureEvent::Format {
         id: session.id,
         kind,
+        fourcc: session.content.fourcc(),
         width: bounds.w,
         height: bounds.h,
     }));
@@ -282,9 +369,17 @@ fn fail(session: &mut Session, reason: FailureReason) {
     }
 }
 
-pub(super) fn send_constraints(session: &ExtImageCopyCaptureSessionV1, width: i32, height: i32) {
-    session.buffer_size(width as u32, height as u32);
-    session.shm_format(wl_shm::Format::Xrgb8888);
+pub(super) fn send_constraints(
+    session: &ExtImageCopyCaptureSessionV1,
+    size: (i32, i32),
+    content: Content,
+) {
+    session.buffer_size(size.0 as u32, size.1 as u32);
+
+    session.shm_format(match content {
+        Content::Output { .. } => wl_shm::Format::Xrgb8888,
+        Content::Cursor => wl_shm::Format::Argb8888,
+    });
 
     if let Ok(device) = crate::handlers::linux_dmabuf::device_number()
         && device != 0
@@ -292,6 +387,9 @@ pub(super) fn send_constraints(session: &ExtImageCopyCaptureSessionV1, width: i3
         session.dmabuf_device(device.to_ne_bytes().to_vec());
     }
 
-    session.dmabuf_format(u32::from_le_bytes(XRGB8888), LINEAR.to_ne_bytes().to_vec());
+    session.dmabuf_format(
+        u32::from_le_bytes(content.fourcc()),
+        LINEAR.to_ne_bytes().to_vec(),
+    );
     session.done();
 }

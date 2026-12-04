@@ -55,10 +55,10 @@ class Image:
 class WindowCapture:
     """A capture client on the toplevel with `app_id`, stepped one frame at a time."""
 
-    def __init__(self, s, size=(WIDTH, HEIGHT)):
+    def __init__(self, s, size=(WIDTH, HEIGHT), mode="capture-window"):
         self.out = s.path / "captured"
         self.process = s.process(
-            [HELPER, "capture-window", str(self.out), "shared"], stdin=sp.PIPE, stderr=sp.PIPE
+            [HELPER, mode, str(self.out), "shared"], stdin=sp.PIPE, stderr=sp.PIPE
         )
         line(self.process.stderr, "capture ready {} {}".format(*size).encode())
 

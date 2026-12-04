@@ -223,6 +223,7 @@ impl State {
                 &self.surfaces,
                 index,
                 self.model.stack().next().is_some(),
+                self.capture.exclude.hidden(),
             );
         }
 

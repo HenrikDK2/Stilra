@@ -18,6 +18,7 @@ requests!(
             id,
             surface,
             layer: WEnum::Value(layer),
+            namespace,
             ..
         } = req
         {
@@ -29,7 +30,8 @@ requests!(
                 surf.pending_layer.stack = stack(layer);
                 surf.layer_layout = surf.pending_layer;
                 surf.stack = stack(layer);
-                surf.layer = Some(role)
+                surf.layer = Some(role);
+                surf.layer_namespace = namespace
             } else {
                 role.post_error(0u32, "missing surface")
             }

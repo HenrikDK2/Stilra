@@ -1,10 +1,11 @@
 //! Output capture client over ext-image-copy-capture for the capture flows.
 //!
-//! `capture-shm|capture-sealed|capture-small|capture-dmabuf|capture-dmabuf-fence OUT` opens an
-//! output session (`capture-window[-sealed|-dmabuf] OUT APP_ID`: toplevel), prints
-//! `capture ready <w> <h>`, then reads stdin lines:
-//! `f` captures one frame, prints `captured <seq> rects=<x,y,w,h;...>` and
-//! writes the buffer as raw RGB to `OUT` (skipped for `-`); `x` exits.
+//! Modes `capture-shm`, `capture-cursor` (sealed, cursor embedded), `capture-sealed`,
+//! `capture-small`, `capture-dmabuf` and `capture-dmabuf-fence`, each with an
+//! `OUT` path, open an output session; `capture-window[-cursor|-sealed|-dmabuf] OUT APP_ID`
+//! opens a toplevel session. Prints `capture ready <w> <h>`, then reads stdin
+//! lines: `f` captures one frame, prints `captured <seq> rects=<x,y,w,h;...>`
+//! and writes the buffer as raw RGB to `OUT` (skipped for `-`); `x` exits.
 use super::*;
 use std::{fs::File, io::BufRead, os::unix::fs::FileExt};
 use wayland_protocols::ext::image_capture_source::v1::client::{
@@ -22,8 +23,7 @@ use wayland_protocols::wp::linux_dmabuf::zv1::client::{
 
 use wm_sys::{dmabuf::Udmabuf, memory::OutputMemory};
 
-#[path = "capture_window.rs"]
-mod window;
+use crate::capture_window as window;
 
 /// udmabuf granularity.
 const PAGE_SIZE: usize = 4096;
@@ -73,7 +73,14 @@ pub fn run(requested: &str) -> Result<(), Box<dyn std::error::Error>> {
         sources.create_source(&output, handle, ())
     };
 
-    let session = manager.create_session(&source, manager::Options::empty(), handle, ());
+    // `capture-cursor` asks for the pointer cursor embedded into the frames.
+    let options = if mode == "capture-cursor" {
+        manager::Options::PaintCursors
+    } else {
+        manager::Options::empty()
+    };
+
+    let session = manager.create_session(&source, options, handle, ());
 
     while !state.constraints_done {
         queue.blocking_dispatch(&mut state)?;
@@ -202,7 +209,7 @@ fn allocate(
         return Ok((memory, buffer));
     }
 
-    let file = if mode == "capture-sealed" {
+    let file = if matches!(mode, "capture-sealed" | "capture-cursor") {
         OutputMemory::wayland_pool(len)?.1
     } else {
         let file = wm_sys::memory::anonymous_file()?;
@@ -261,6 +268,13 @@ delegate_noop!(Capture: ignore wl_buffer::WlBuffer);
 delegate_noop!(Capture: ignore dmabuf::ZwpLinuxDmabufV1);
 delegate_noop!(Capture: ignore params::ZwpLinuxBufferParamsV1);
 delegate_noop!(Capture: ignore source::ExtImageCaptureSourceV1);
+window::listing!(Capture);
+
+impl window::Listing for Capture {
+    fn toplevels(&mut self) -> &mut window::Toplevels {
+        &mut self.toplevels
+    }
+}
 delegate_noop!(Capture: ignore sources::ExtOutputImageCaptureSourceManagerV1);
 delegate_noop!(Capture: ignore manager::ExtImageCopyCaptureManagerV1);
 
