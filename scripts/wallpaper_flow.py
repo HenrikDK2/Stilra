@@ -120,6 +120,22 @@ def wallpaper(session, binary, line):
                 s.send("Super+2")
                 s.pixels((160, 120, bg))
             retire(p)
+        twins = s.path / "twins"
+        twins.mkdir()
+        for name in ("a.pgm", "b.pgm"):
+            (twins / name).write_bytes(b"P5 1 1 255 " + bytes([90]))
+        p = launch(s, binary, line, "-i", twins, "--interval", "1ms",
+                   "--duration", "1ms", "--transition", "slide")
+        line(p.stderr, rb"wl_surface.*\.frame\(")
+        line(p.stderr, rb"wl_buffer.*release")
+        for event in p.stderr:
+            assert b".damage_buffer(" not in event, event
+            if b"wl_buffer" in event and b"release" in event:
+                break
+        else:
+            raise AssertionError("wallpaper exited during slide")
+        s.pixels((0,0,90))
+        retire(p)
         scoped = ["-m","solid","-c","#ffffff","-o","WM-1","-c","#123456","-o","missing","-c","#00ff00"]
         p = launch(s, binary, line, *scoped)
         s.pixels((0,0,bytes.fromhex("123456")))

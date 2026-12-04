@@ -163,9 +163,6 @@ impl Screen {
             (Effect::Wipe | Effect::Slide, Some(old)) => {
                 let slide = settings.effect == Effect::Slide;
                 damage = if slide { (w, 0) } else { (previous_edge, edge) };
-                if slide && self.flat_rows {
-                    damage = (w - edge, w - previous_edge);
-                }
                 for (y, (old, new)) in old.chunks_exact(w).zip(new.chunks_exact(w)).enumerate() {
                     if slide && !self.flat_rows {
                         dst.copy_pixels(y * w, &old[edge..]);
@@ -176,6 +173,12 @@ impl Screen {
                     } else {
                         if slot.edge.is_none() {
                             dst.copy_pixels(y * w, old);
+                        }
+                        if slide {
+                            if old[0] == new[0] {
+                                continue;
+                            }
+                            damage = (w - edge, w - previous_edge);
                         }
                         let from = slot.edge.unwrap_or(0);
                         let strip = if slide {
