@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+"""Measure full commits and focus-only composition at 5120x1440."""
+import signal
+import statistics
+import subprocess as sp
+import sys
+
+sys.dont_write_bytecode = True
+from flow_session import BIN, line, session
+
+
+def measure(hdr, workload):
+    size = "5120x1440"
+    env = {"WM_BENCH_SIZE": size, "WM_BENCH_COMPOSE": "1"}
+    with session("--size", size, "--hdr", hdr, env=env) as s:
+        if workload == "full":
+            p = s.process([BIN/"wm-bench", "surface", "progress", "36"], stdout=sp.PIPE)
+            line(p.stdout, b"enter")
+            s.send("Super+F")
+            line(p.stdout, b"36 frames")
+        else:
+            clients = []
+            for _ in range(2):
+                p = s.process([BIN/"wm-bench", "surface", "still"], stdout=sp.PIPE)
+                line(p.stdout, b"enter")
+                clients.append(p)
+            for i in range(36):
+                s.send("Super+Right" if i % 2 == 0 else "Super+Left")
+                line(clients[i % 2].stdout, b"enter")
+        events = s.finish()
+    samples = [int(row[1])/1e6 for row in events if row[0] == "compose-ns"][-32:]
+    assert len(samples) == 32
+    print(f"| {hdr} | {workload} | {statistics.median(samples):.3f} | {sorted(samples)[30]:.3f} |", flush=True)
+
+
+def timeout(*_):
+    raise TimeoutError("headless benchmark stalled")
+
+
+signal.signal(signal.SIGALRM, timeout)
+print("| HDR | Damage | p50 ms | p95 ms |\n| --- | --- | ---: | ---: |")
+for mode in ("off", "on"):
+    for case in ("full", "focus"):
+        signal.alarm(90)
+        measure(mode, case)
+        signal.alarm(0)
