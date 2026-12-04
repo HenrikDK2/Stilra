@@ -56,14 +56,29 @@ fn private(
         fs::create_dir(dir.0.join(".X11-unix"))?;
         let now = Instant::now();
         let result = Command::new("timeout")
-            .args(["20", "unshare", "--user", "--map-root-user", "--mount", "--net",
-                "--pid", "--fork", "--kill-child", "sh", "-ec",
-                r#"mount --make-rprivate /; mount --bind "$1" /tmp; exec "$2" --exact "$3" --nocapture"#,
-                "flow"])
+            .args([
+                "20",
+                "unshare",
+                "--user",
+                "--map-root-user",
+                "--mount",
+                "--net",
+                "--pid",
+                "--fork",
+                "--kill-child",
+                "sh",
+                "-ec",
+                r#"exec 9<"$2"
+                   mount --make-rprivate /
+                   mount --bind "$1" /tmp
+                   exec /proc/self/fd/9 --exact "$3" --nocapture"#,
+                "flow",
+            ])
             .arg(&dir.0)
             .arg(env::current_exe()?)
             .arg(name)
             .env("WM_X11_PRIVATE_CHILD", "/tmp")
+            .env("TMPDIR", "/tmp")
             .output()?;
         assert!(
             result.status.success(),
