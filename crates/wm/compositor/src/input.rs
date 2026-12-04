@@ -122,6 +122,7 @@ impl State {
                 k.modifiers(self.serial, d, l, b, g)
             }
         }
+        self.xwindows_changed = true;
         self.focused = next;
         self.clipboard_focus();
         self.trace

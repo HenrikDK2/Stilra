@@ -199,9 +199,11 @@ impl Manager {
                                         window.class.clear();
                                         window.class.extend_from_slice(class);
                                         window.class_changed = true;
+                                        s.xwindows_changed |= !s.keys.pass.is_empty();
                                     }
                                 }
                                 Some(Metadata::TransientFor(parent)) => {
+                                    s.xwindows_changed |= window.parent != Some(parent);
                                     window.parent = Some(parent)
                                 }
                                 Some(Metadata::WindowTypes(list)) => {
@@ -218,6 +220,7 @@ impl Manager {
                                         && window.states.contains(&a.fullscreen)
                                     {
                                         window.requested_full = Some(true);
+                                        s.xwindows_changed = true;
                                     }
                                 }
                                 None if atom == a.protocols => {
@@ -227,6 +230,7 @@ impl Manager {
                                 None if atom == a.class => {
                                     window.class.clear();
                                     window.class_changed = true;
+                                    s.xwindows_changed |= !s.keys.pass.is_empty();
                                 }
                                 None if atom == a.hints => window.accepts_focus = None,
                                 None if atom == a.state => window.states.clear(),
@@ -313,6 +317,7 @@ impl Manager {
                 ..
             } => {
                 if let Some(w) = self.windows.get_mut(&window) {
+                    s.xwindows_changed = true;
                     w.requested =
                         Rect::new(g.x.into(), g.y.into(), g.width.into(), g.height.into());
                 }
@@ -323,6 +328,7 @@ impl Manager {
                 ..
             } => {
                 let w = self.windows.entry(window).or_default();
+                s.xwindows_changed = true;
                 w.override_redirect = true;
                 if w.parent.is_none() && self.focused != 0 {
                     w.parent = Some(self.focused);
@@ -431,6 +437,7 @@ impl Manager {
                         w.requested.h = g.height.into();
                     }
                     w.rect = None;
+                    s.xwindows_changed = true;
                 }
             }
             Event::Unmap { window, .. } | Event::Destroy { window, .. } => {
@@ -473,6 +480,7 @@ impl Manager {
             }
             Event::ClientMessage { window, .. } => {
                 if let Some(w) = self.windows.get_mut(&window) {
+                    s.xwindows_changed = true;
                     if let Some((_, serial)) = a.surface_serial_message(event) {
                         w.serial = Some(serial);
                     }

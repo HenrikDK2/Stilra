@@ -16,6 +16,65 @@ impl Manager {
                 )?;
             }
         }
+        let focus = if s.xwindows_changed {
+            let focus = self.reconcile(s)?;
+            s.xwindows_changed = false;
+            focus
+        } else {
+            self.focused
+        };
+        let a = self.atoms.as_ref().unwrap();
+        for key in s.xevents.drain(..) {
+            let mut event = [0; 32];
+            event[0] = if key.down { 2 } else { 3 };
+            event[1] = key.key;
+            event[4..8].copy_from_slice(&key.time.to_le_bytes());
+            event[8..12].copy_from_slice(&self.root.to_le_bytes());
+            event[12..16].copy_from_slice(&key.window.to_le_bytes());
+            event[28..30].copy_from_slice(&key.mods.to_le_bytes());
+            event[30] = 1;
+            self.conn
+                .send_event(key.window, if key.down { 1 } else { 2 }, &event)?;
+        }
+        if focus != self.focused {
+            self.focused = focus;
+            self.conn.set_input_focus(
+                if focus == 0
+                    || self
+                        .windows
+                        .get(&focus)
+                        .is_some_and(|w| w.accepts_focus == Some(false))
+                {
+                    1
+                } else {
+                    focus
+                },
+                0,
+            )?;
+            if self.windows.get(&focus).is_some_and(|w| w.take_focus) {
+                a.take_focus(&mut self.conn, focus, 0)?;
+            }
+            a.set_active(&mut self.conn, self.root, focus)?;
+        }
+        if s.xfocus.window == Some(focus) && self.focus_reply.is_none_or(|(_, w)| w != focus) {
+            let seq = self.conn.get_input_focus()?;
+            self.focus_reply = Some((seq, focus));
+            self.replies.insert(seq, Reply::Focus(focus));
+        }
+        if let Some(id) = s.xclose.take()
+            && let Some(w) = self.windows.get(&id)
+        {
+            if w.delete {
+                a.delete_window(&mut self.conn, id, 0)?;
+            } else {
+                self.conn.kill_client(id)?;
+            }
+        }
+        self.flush(poll)
+    }
+
+    fn reconcile(&mut self, s: &mut State) -> io::Result<u32> {
+        let a = self.atoms.as_ref().unwrap();
         let mut mapped = false;
         for surf in &mut s.surfaces {
             if surf.xwindow.is_none()
@@ -25,7 +84,6 @@ impl Manager {
                         || w.legacy == Some(surf.obj.id().protocol_id())
                 })
             {
-                s.xlayout_changed = true;
                 surf.xwindow = Some(id);
                 surf.xowner = id & !self.conn.setup().unwrap().resource_mask;
                 surf.xoverride = w.override_redirect;
@@ -104,7 +162,6 @@ impl Manager {
         if transient_focus.is_some() {
             s.change_focus(transient_focus);
         }
-        let layout_changed = std::mem::take(&mut s.xlayout_changed);
         let mut focus = 0;
         for surf in &mut s.surfaces {
             let Some(id) = surf.xwindow else { continue };
@@ -145,58 +202,12 @@ impl Manager {
                     ],
                 )?;
             }
-            if layout_changed && w.fullscreen != s.model.fullscreen(surf.id) {
-                let full = !w.fullscreen;
+            let full = s.model.fullscreen(surf.id);
+            if full != w.fullscreen {
                 w.fullscreen = full;
                 a.set_fullscreen(&mut self.conn, id, &w.states, full, &mut self.scratch)?;
             }
         }
-        for key in s.xevents.drain(..) {
-            let mut event = [0; 32];
-            event[0] = if key.down { 2 } else { 3 };
-            event[1] = key.key;
-            event[4..8].copy_from_slice(&key.time.to_le_bytes());
-            event[8..12].copy_from_slice(&self.root.to_le_bytes());
-            event[12..16].copy_from_slice(&key.window.to_le_bytes());
-            event[28..30].copy_from_slice(&key.mods.to_le_bytes());
-            event[30] = 1;
-            self.conn
-                .send_event(key.window, if key.down { 1 } else { 2 }, &event)?;
-        }
-        if focus != self.focused {
-            self.focused = focus;
-            self.conn.set_input_focus(
-                if focus == 0
-                    || self
-                        .windows
-                        .get(&focus)
-                        .is_some_and(|w| w.accepts_focus == Some(false))
-                {
-                    1
-                } else {
-                    focus
-                },
-                0,
-            )?;
-            if self.windows.get(&focus).is_some_and(|w| w.take_focus) {
-                a.take_focus(&mut self.conn, focus, 0)?;
-            }
-            a.set_active(&mut self.conn, self.root, focus)?;
-        }
-        if s.xfocus.window == Some(focus) && self.focus_reply.is_none_or(|(_, w)| w != focus) {
-            let seq = self.conn.get_input_focus()?;
-            self.focus_reply = Some((seq, focus));
-            self.replies.insert(seq, Reply::Focus(focus));
-        }
-        if let Some(id) = s.xclose.take()
-            && let Some(w) = self.windows.get(&id)
-        {
-            if w.delete {
-                a.delete_window(&mut self.conn, id, 0)?;
-            } else {
-                self.conn.kill_client(id)?;
-            }
-        }
-        self.flush(poll)
+        Ok(focus)
     }
 }

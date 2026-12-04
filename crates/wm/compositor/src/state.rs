@@ -104,7 +104,7 @@ impl Surface {
 }
 pub struct State {
     pub xclose: Option<u32>,
-    pub xlayout_changed: bool,
+    pub xwindows_changed: bool,
     pub xfocus: crate::xwayland::FocusDelivery,
     pub xevents: Vec<crate::xwayland::RoutedKey>,
     pub xkeys: crate::xwayland::Keys,
@@ -159,7 +159,7 @@ impl State {
         Ok(Self {
             xkeys: Default::default(),
             xclose: None,
-            xlayout_changed: false,
+            xwindows_changed: false,
             xfocus: Default::default(),
             xevents: Vec::new(),
             host: Default::default(),
@@ -202,11 +202,13 @@ impl State {
         let id = self.next_id;
         self.next_id += 1;
         self.child_queue.reserve(self.surfaces.len() + 1);
+        let xclient = obj
+            .client()
+            .filter(|c| c.get_data::<crate::xwayland::Peer>().is_some())
+            .map(|c| c.id());
+        self.xwindows_changed |= xclient.is_some();
         self.surfaces.push(Surface {
-            xclient: obj
-                .client()
-                .filter(|c| c.get_data::<crate::xwayland::Peer>().is_some())
-                .map(|c| c.id()),
+            xclient,
             xwindow: None,
             xserial: None,
             xpending: None,
@@ -314,7 +316,7 @@ impl State {
         }
     }
     pub fn arrange(&mut self) {
-        self.xlayout_changed = true;
+        self.xwindows_changed = true;
         let current = self.model.current();
         let full = current.filter(|&id| self.model.fullscreen(id));
         let overlay = self
@@ -394,6 +396,7 @@ impl State {
         s.commit_generation = s.commit_generation.wrapping_add(1);
         if let Some(serial) = s.xpending.take() {
             s.xserial = Some(serial);
+            self.xwindows_changed = true;
         }
         let mut map_change = false;
         if s.configured.is_none() {
