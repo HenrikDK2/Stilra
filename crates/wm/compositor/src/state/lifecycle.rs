@@ -20,6 +20,8 @@ impl State {
             xoverride: false,
             xowner: 0,
             xpressed: [0; 4],
+            effects: Default::default(),
+            force_opaque:false,
             popup: None,
             sub: None,
             obj,

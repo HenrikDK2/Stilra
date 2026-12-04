@@ -144,7 +144,19 @@ fn clear_around(frame: &mut [u8], stride: usize, r: Rect, cover: Rect) {
     }
 }
 
-fn paint(frame: &mut [u8], stride: usize, s: &Surface, tile: Rect, r: Rect, on_background: bool) {
+fn image_rect(s: &Surface) -> Rect {
+    let c = s.content();
+    Rect::new(c.x, c.y, c.w.min(s.image_w), c.h.min(s.image_h))
+}
+
+fn paint<const EFFECTS: bool>(
+    frame: &mut [u8],
+    stride: usize,
+    s: &Surface,
+    tile: Rect,
+    r: Rect,
+    on_background: bool,
+) {
     if s.border {
         for edge in edges(tile) {
             fill(
@@ -170,7 +182,17 @@ fn paint(frame: &mut [u8], stride: usize, s: &Surface, tile: Rect, r: Rect, on_b
         let len = r.w as usize * 4;
         let row = &s.pixels[src..src + len];
         let dest = &mut frame[dst..dst + len];
-        if !s.alpha {
+        if EFFECTS && s.effects.opacity < 100 {
+            if on_background {
+                dest.as_chunks_mut::<4>().0.fill(BACKGROUND);
+            }
+            crate::effects::blend(
+                dest.as_chunks_mut::<4>().0,
+                row.as_chunks::<4>().0,
+                s.effects.opacity,
+                s.alpha,
+            );
+        } else if !s.alpha || EFFECTS && s.force_opaque {
             dest.copy_from_slice(row)
         } else if let Some(color) = s.solid_rows[(y - content.y) as usize] {
             if on_background {
@@ -205,6 +227,13 @@ fn paint(frame: &mut [u8], stride: usize, s: &Surface, tile: Rect, r: Rect, on_b
 }
 impl State {
     pub fn compose(&mut self) -> bool {
+        if self.effects_enabled {
+            self.compose_scene::<true>()
+        } else {
+            self.compose_scene::<false>()
+        }
+    }
+    fn compose_scene<const EFFECTS: bool>(&mut self) -> bool {
         let bounds = self.bounds();
         let mut changed = false;
         for r in self.dirty.iter() {
@@ -248,7 +277,7 @@ impl State {
                         clear_around(&mut self.frame, stride, r, cover);
                         true
                     };
-                    paint(&mut self.frame, stride, s, tile, area, on_background);
+                    paint::<EFFECTS>(&mut self.frame, stride, s, tile, area, on_background);
                     painted = Some(match painted {
                         None => area,
                         Some(prev) => {

@@ -60,6 +60,7 @@ impl State {
         self.update_stack_roots();
         self.position_children();
         self.position_popups();
+        self.resolve_effects();
         let popup = self
             .surfaces
             .iter()

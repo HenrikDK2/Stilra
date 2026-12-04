@@ -42,6 +42,7 @@ requests!(
                 top.pass_combos.sort_unstable();
                 top.pass_combos.dedup();
                 top.app_id = Some(app_id);
+                if top.mapped {s.resolve_effects();}
             }
             xdg_toplevel::Request::SetParent { parent } => {
                 let id = top.id;

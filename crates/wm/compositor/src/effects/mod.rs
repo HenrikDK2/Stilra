@@ -1,0 +1,58 @@
+use crate::state::State;
+use wm_core::config::Effects;
+
+impl State {
+    pub fn resolve_effects(&mut self) {
+        let mut enabled = false;
+        for i in 0..self.surfaces.len() {
+            let surface = &self.surfaces[i];
+            if surface.rect.is_none() {
+                continue;
+            }
+            let mut owner = surface;
+            for _ in 0..self.surfaces.len() {
+                let parent = owner
+                    .sub
+                    .as_ref()
+                    .map(|s| &s.parent)
+                    .or_else(|| owner.popup.as_ref().map(|p| &p.parent));
+                let Some(next) =
+                    parent.and_then(|obj| self.surfaces.iter().find(|s| s.obj == *obj))
+                else {
+                    break;
+                };
+                owner = next;
+            }
+            let fullscreen = owner.top.is_some() && self.model.fullscreen(owner.id);
+            let effects = if owner.top.is_some() && !fullscreen {
+                self.window.resolve(&self.apps, owner.app_id.as_deref())
+            } else {
+                Effects::default()
+            };
+            let surface = &mut self.surfaces[i];
+            if surface.effects != effects || surface.force_opaque != fullscreen {
+                self.dirty.add(surface.rect.unwrap());
+            }
+            surface.effects = effects;
+            surface.force_opaque = fullscreen;
+            enabled |= effects.opacity < 100
+                || effects.blur > 0
+                || effects.frost > 0
+                || fullscreen && surface.alpha;
+        }
+        self.effects_enabled = enabled;
+    }
+}
+
+pub fn blend(dest: &mut [[u8; 4]], src: &[[u8; 4]], opacity: u8, alpha: bool) {
+    let factor = (u32::from(opacity) * 255 + 50) / 100;
+    for (out, pixel) in dest.iter_mut().zip(src) {
+        let a = if alpha { u32::from(pixel[3]) } else { 255 };
+        let inverse = 255 - (a * factor + 127) / 255;
+        for i in 0..3 {
+            out[i] = ((u32::from(pixel[i]) * factor + u32::from(out[i]) * inverse + 127) / 255)
+                .min(255) as u8;
+        }
+        out[3] = 255;
+    }
+}

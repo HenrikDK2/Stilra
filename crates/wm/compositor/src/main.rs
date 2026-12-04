@@ -4,6 +4,7 @@ mod backend;
 mod commands;
 mod config;
 mod drag;
+mod effects;
 mod handlers;
 mod input;
 mod overlay;
@@ -140,6 +141,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     )?;
     s.notice.duration_ns /= u64::from(scale);
     s.keys = config.keys;
+    s.window = config.window;
     s.apps = config.apps;
     s.show_errors(&errors)?;
     s.xkeys = xkeys;
