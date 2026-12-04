@@ -1,3 +1,4 @@
+mod pointer;
 mod surface;
 mod xsurface;
 use std::{
@@ -167,6 +168,7 @@ fn keyboard(args: &[String], stream: bool) -> Result<()> {
 fn main() -> Result<()> {
     let args: Vec<_> = env::args().skip(1).collect();
     match args.first().map(String::as_str) {
+        Some("pointer") => pointer::run(&args[1..]),
         Some("key") => keyboard(&args[1..], false),
         Some("busy") => loop {
             std::hint::spin_loop();
