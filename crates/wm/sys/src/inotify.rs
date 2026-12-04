@@ -156,10 +156,11 @@ impl Watch {
                 u32::from_ne_bytes(records[EVENT_NAME_LENGTH].try_into().unwrap()) as usize;
             let name_end = EVENT_HEADER_SIZE + name_length;
             let padded_name = &records[EVENT_HEADER_SIZE..name_end];
-            let name = padded_name.split(|&byte| byte == 0).next();
+            // Only scanned for events on the current watch.
+            let names_target =
+                || padded_name.split(|&byte| byte == 0).next() == Some(self.name.as_slice());
 
-            hit |= mask & IN_Q_OVERFLOW != 0
-                || watch == self.descriptor && name == Some(self.name.as_slice());
+            hit |= mask & IN_Q_OVERFLOW != 0 || watch == self.descriptor && names_target();
             records = &records[name_end..];
         }
         hit
