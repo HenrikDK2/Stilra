@@ -52,6 +52,29 @@ fn lookup(table: &[f32], x: __m256) -> __m256 {
     }
 }
 
+// A PQ10 code changes by less than one across a ten-mantissa-bit bin.
+#[target_feature(enable = "avx2")]
+fn encode_code(table: &[f32], v: __m256) -> __m256i {
+    let bits = _mm256_castps_si256(_mm256_max_ps(_mm256_setzero_ps(), v));
+    let bin = _mm256_sub_epi32(
+        _mm256_srli_epi32::<13>(bits),
+        _mm256_set1_epi32((127 - 32) << 10),
+    );
+    let idx = _mm256_max_epi32(
+        _mm256_setzero_si256(),
+        _mm256_min_epi32(
+            bin,
+            _mm256_set1_epi32(i32::try_from(table.len() - 1).unwrap()),
+        ),
+    );
+    // SAFETY: index clamped to the nonempty encode table.
+    let encoded = unsafe { _mm256_i32gather_ps::<4>(table.as_ptr(), idx) };
+    _mm256_cvttps_epi32(_mm256_add_ps(
+        _mm256_mul_ps(encoded, _mm256_set1_ps(1023.)),
+        _mm256_set1_ps(0.5),
+    ))
+}
+
 #[target_feature(enable = "avx2")]
 fn hdr_avx(
     src: &[u32],
@@ -120,10 +143,7 @@ fn hdr_avx(
                         _mm256_mul_ps(_mm256_sub_ps(one, a), _mm256_set1_ps(bg[i])),
                     );
                 }
-                _mm256_cvttps_epi32(_mm256_add_ps(
-                    _mm256_mul_ps(lookup(encode, v), _mm256_set1_ps(1023.)),
-                    _mm256_set1_ps(0.5),
-                ))
+                encode_code(encode, v)
             });
             _mm256_storeu_si256(
                 d.as_mut_ptr().cast(),
