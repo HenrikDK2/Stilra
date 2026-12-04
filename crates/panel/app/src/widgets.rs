@@ -1,8 +1,4 @@
-use crate::{
-    config::{Config, Theme},
-    dock::AppIcon,
-    providers::*,
-};
+use crate::{config::Config, dock::AppIcon, providers::*, theme::Theme};
 
 #[derive(Clone, Copy, Default)]
 pub struct Rect {
@@ -24,11 +20,11 @@ impl Rect {
 }
 #[derive(Clone, Copy)]
 pub enum Kind {
-    Mode,
+    Mode { floating: bool },
     Cell(Workspace),
-    Dock(AppIcon, bool, usize),
+    Dock(AppIcon, AppWindows),
     Launcher,
-    Status(bool, usize),
+    Status(Indicator),
     Clock,
 }
 pub struct Widget {
@@ -61,7 +57,12 @@ impl Rail {
         };
         let rect = |x, t, w, height| Rect::new(x, y(t), w, (y(t + height) - y(t)).max(1));
         let mut add = |rect, kind| widgets.push(Widget { rect, kind });
-        add(rect(7, 12, 58, 26), Kind::Mode);
+        add(
+            rect(7, 12, 58, 26),
+            Kind::Mode {
+                floating: ws.floating(),
+            },
+        );
         for i in 0..10 {
             add(
                 rect(7 + (i % 2) * 32, 48 + (i / 2) * 32, 26, 26),
@@ -69,10 +70,9 @@ impl Rail {
             )
         }
         for (i, id) in config.dock.iter().enumerate() {
-            let (focus, count) = windows.window(id);
             add(
                 rect(14, 227 + i as i32 * 52, 44, 44),
-                Kind::Dock(AppIcon::from_id(id), focus, count),
+                Kind::Dock(AppIcon::from_id(id), windows.windows(id)),
             )
         }
         add(
@@ -81,10 +81,10 @@ impl Rail {
         );
         let base = h.max(min) - 377;
         let group = rect(9, base, 54, 287);
-        for i in 0..9 {
+        for (i, indicator) in status.indicators().into_iter().enumerate() {
             add(
-                rect(15, base + 5 + i * 31, 42, 30),
-                Kind::Status(status.available(i as usize), i as usize),
+                rect(15, base + 5 + i as i32 * 31, 42, 30),
+                Kind::Status(indicator),
             )
         }
         add(rect(9, h.max(min) - 82, 54, 70), Kind::Clock);
@@ -105,7 +105,7 @@ impl Widget {
             Kind::Cell(Workspace::Active) => t.active,
             Kind::Cell(Workspace::Occupied) => t.occupied,
             Kind::Cell(Workspace::Empty) => t.empty,
-            Kind::Dock(_, true, _) => t.soft,
+            Kind::Dock(_, AppWindows { focused: true, .. }) => t.soft,
             Kind::Status(..) | Kind::Clock => 0,
             _ => t.card,
         }

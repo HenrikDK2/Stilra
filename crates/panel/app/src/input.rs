@@ -4,6 +4,34 @@ use wayland_client::{
     protocol::{wl_keyboard, wl_pointer, wl_seat, wl_surface::WlSurface},
 };
 impl State {
+    pub fn remove_seat(&mut self) {
+        self.hover(None);
+        self.pointer_output = None;
+        if let Some(screen) = self
+            .keyboard_output
+            .take()
+            .and_then(|id| self.screens.get_mut(&id))
+        {
+            screen.interaction(true, None);
+        }
+        if let Some(pointer) = self.pointer.take()
+            && pointer.version() >= 3
+        {
+            pointer.release();
+        }
+        if let Some(keyboard) = self.keyboard.take()
+            && keyboard.version() >= 3
+        {
+            keyboard.release();
+        }
+        if let Some(seat) = self.seat.take()
+            && seat.version() >= 5
+        {
+            seat.release();
+        }
+        self.seat_name = None;
+    }
+
     fn output(&self, surface: &WlSurface) -> Option<u32> {
         self.screens
             .iter()

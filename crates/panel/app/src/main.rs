@@ -7,6 +7,7 @@ mod paint;
 mod protocol;
 mod providers;
 mod screen;
+mod theme;
 mod widgets;
 
 use screen::Screen;
@@ -33,6 +34,7 @@ struct State {
     shm: Option<WlShm>,
     screens: BTreeMap<u32, Screen>,
     seat: Option<WlSeat>,
+    seat_name: Option<u32>,
     pointer: Option<WlPointer>,
     keyboard: Option<WlKeyboard>,
     pointer_output: Option<u32>,

@@ -34,6 +34,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for State {
                 }
                 "wl_compositor" => s.compositor = Some(r.bind(name, version.min(4), q, ())),
                 "wl_seat" if s.seat.is_none() => {
+                    s.seat_name = Some(name);
                     s.seat = Some(r.bind::<wl_seat::WlSeat, _, _>(name, version.min(5), q, ()))
                 }
                 "wl_shm" => s.shm = Some(r.bind(name, 1, q, ())),
@@ -42,6 +43,9 @@ impl Dispatch<wl_registry::WlRegistry, ()> for State {
             },
             wl_registry::Event::GlobalRemove { name } => {
                 s.screens.remove(&name);
+                if s.seat_name == Some(name) {
+                    s.remove_seat();
+                }
             }
             _ => (),
         }

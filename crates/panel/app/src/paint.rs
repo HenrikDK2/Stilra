@@ -1,6 +1,6 @@
 use crate::{
-    config::Theme,
     providers::Workspace,
+    theme::Theme,
     widgets::{Kind, Rail, Rect},
 };
 use shared_raster::{Canvas, Color, FillRule, Icon, IconKind, Mask, Path, Rect as Clip};
@@ -107,7 +107,7 @@ impl<'a> Painter<'a> {
                 _ => 8,
             };
             self.round(r, radius, w.color(t), 0);
-            if let Kind::Dock(icon, _, _) = w.kind {
+            if let Kind::Dock(icon, _) = w.kind {
                 icon.draw(
                     &mut self.canvas,
                     Clip::new(
@@ -119,8 +119,12 @@ impl<'a> Painter<'a> {
                 );
             }
             match w.kind {
-                Kind::Mode => self.icon(
-                    IconKind::Tile,
+                Kind::Mode { floating } => self.icon(
+                    if floating {
+                        IconKind::Floating
+                    } else {
+                        IconKind::Tile
+                    },
                     Rect::new(r.x + 5, r.y, 16, r.h),
                     16,
                     t.accent_text,
@@ -133,37 +137,27 @@ impl<'a> Painter<'a> {
                     self.round(Rect::new(r.x + r.w - 7, r.y + 3, 4, 4), 2, t.text2, 0)
                 }
                 Kind::Cell(Workspace::Empty) => self.round(r, radius, t.separator, 1),
-                Kind::Dock(_, focused, count) if count > 0 => {
-                    let h = if focused { 20 } else { 6 };
+                Kind::Dock(_, windows) if windows.count > 0 => {
+                    let h = if windows.focused { 20 } else { 6 };
                     self.round(
                         Rect::new(1, r.y + (r.h - h) / 2, 3, h),
                         2,
-                        if focused { t.accent } else { t.text2 },
+                        if windows.focused { t.accent } else { t.text2 },
                         0,
                     );
-                    if count > 1 {
+                    if windows.count > 1 {
                         self.round(Rect::new(1, r.y + r.h / 2 - 9, 3, 4), 2, t.text2, 0)
                     }
                 }
-                Kind::Status(available, index) => {
-                    let icon = match index {
-                        0 => IconKind::Wifi(3),
-                        1 if !available => IconKind::EthernetOff,
-                        1 => IconKind::Ethernet,
-                        2 => IconKind::Vpn,
-                        3 => IconKind::Bluetooth,
-                        4 => IconKind::VolumeHigh,
-                        5 => IconKind::Brightness,
-                        6 => IconKind::Bell,
-                        7 => IconKind::Battery {
-                            level: 82,
-                            charging: false,
-                        },
-                        _ => IconKind::ChevronRight,
+                Kind::Status(indicator) => {
+                    let color = if indicator.available {
+                        t.text1
+                    } else {
+                        t.text3
                     };
-                    self.icon(icon, r, 20, if available { t.text1 } else { t.text3 });
+                    self.icon(indicator.icon, r, 20, color);
                     let cy = r.y + r.h / 2;
-                    if index == 6 {
+                    if indicator.badge {
                         self.round(Rect::new(43, cy - 8, 6, 6), 3, t.badge, 0)
                     }
                 }

@@ -1,19 +1,40 @@
+use shared_raster::IconKind;
+
 #[derive(Clone, Copy, PartialEq)]
 pub enum Workspace {
     Empty,
     Occupied,
     Active,
 }
+
 pub trait Workspaces {
     fn workspace(&self, index: usize) -> Workspace;
+    fn floating(&self) -> bool;
 }
+
+#[derive(Clone, Copy)]
+pub struct AppWindows {
+    pub focused: bool,
+    pub count: usize,
+}
+
 pub trait Windows {
-    fn window(&self, id: &str) -> (bool, usize);
+    fn windows(&self, app_id: &str) -> AppWindows;
 }
+
+#[derive(Clone, Copy)]
+pub struct Indicator {
+    pub icon: IconKind,
+    pub available: bool,
+    pub badge: bool,
+}
+
 pub trait Status {
-    fn available(&self, index: usize) -> bool;
+    fn indicators(&self) -> [Indicator; 9];
 }
+
 pub struct Demo;
+
 impl Workspaces for Demo {
     fn workspace(&self, index: usize) -> Workspace {
         match index {
@@ -22,18 +43,47 @@ impl Workspaces for Demo {
             _ => Workspace::Empty,
         }
     }
+
+    fn floating(&self) -> bool {
+        false
+    }
 }
+
 impl Windows for Demo {
-    fn window(&self, id: &str) -> (bool, usize) {
-        match id {
-            "foot" => (true, 1),
-            "firefox" => (false, 2),
-            _ => (false, 0),
+    fn windows(&self, app_id: &str) -> AppWindows {
+        let count = match app_id {
+            "firefox" => 2,
+            "foot" | "editor" | "chat" => 1,
+            _ => 0,
+        };
+        AppWindows {
+            focused: app_id == "foot",
+            count,
         }
     }
 }
+
 impl Status for Demo {
-    fn available(&self, index: usize) -> bool {
-        index != 1
+    fn indicators(&self) -> [Indicator; 9] {
+        use IconKind::*;
+        [
+            Wifi(3),
+            EthernetOff,
+            Vpn,
+            Bluetooth,
+            VolumeHigh,
+            Brightness,
+            Bell,
+            Battery {
+                level: 82,
+                charging: false,
+            },
+            ChevronRight,
+        ]
+        .map(|icon| Indicator {
+            icon,
+            available: icon != EthernetOff,
+            badge: icon == Bell,
+        })
     }
 }
