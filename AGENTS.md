@@ -35,6 +35,7 @@ Prefix `nix develop -c`.
 - New feature: optimization phase after it works and is committed, by fresh agent lead starts: profile, measure (latency, CPU, memory, wakeups, binary size), cut waste. Each kept change own commit with before/after numbers; report table + rejected tries.
 - Feature report ends with handoff for that agent, max 15 lines: files, entry points, how to run and measure, known slow spots.
 - Scope is the brief. Done = brief met, checks pass. No extra polish or optimization; list leftovers in the report for other agents.
+- Session cap: about 60 tool calls. Past it: commit what is complete, stop, report done + leftovers. Lead re-cuts the rest for fresh agents.
 - Keep `Cargo.lock`, `flake.lock` tracked.
 
 ## Commits
