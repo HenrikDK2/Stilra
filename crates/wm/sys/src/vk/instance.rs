@@ -11,6 +11,10 @@ pub(super) const REQUIRED: [&CStr; 4] = [
     c"VK_EXT_image_drm_format_modifier",
     c"VK_KHR_external_semaphore_fd",
 ];
+pub(super) const COPY_EXTENSIONS: [&CStr; 2] = [
+    c"VK_EXT_queue_family_foreign",
+    c"VK_EXT_external_memory_host",
+];
 const API_1_2: u32 = (1 << 22) | (2 << 12);
 pub(super) struct Instance {
     _lib: Library,
@@ -18,6 +22,7 @@ pub(super) struct Instance {
     pub f: InstanceFns,
 }
 pub(super) struct Pick {
+    pub copy_supported: bool,
     pub physical: Handle,
     pub family: u32,
     pub name: String,
@@ -150,6 +155,8 @@ impl Instance {
                 .ok_or_else(|| Error::other("no graphics + compute queue"))?
                 as u32;
             return Ok(Pick {
+                copy_supported: caps.external_semaphore_features & 2 != 0
+                    && COPY_EXTENSIONS.iter().all(|e| supports(e)),
                 physical,
                 family,
                 name: string(&props.properties.device_name),

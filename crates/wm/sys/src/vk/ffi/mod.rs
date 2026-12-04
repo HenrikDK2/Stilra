@@ -20,6 +20,10 @@ macro_rules! layout {
     };
 }
 mod command;
+mod external;
+mod host;
+pub(super) use external::*;
+pub(super) use host::*;
 mod format;
 mod functions;
 pub(super) use functions::*;

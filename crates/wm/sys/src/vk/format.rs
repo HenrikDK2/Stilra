@@ -18,12 +18,16 @@ pub struct Modifier {
     /// Color attachment image export via DMA_BUF.
     pub exportable: bool,
 }
-impl Device {
-    pub fn modifiers(&self, format: Format) -> Result<Vec<Modifier>> {
-        let format = match format {
+impl Format {
+    pub(super) fn raw(self) -> u32 {
+        match self {
             Format::XR24 | Format::AR24 => 44,
             Format::XR30 | Format::AR30 => 58,
-        };
+        }
+    }
+}
+impl Device {
+    pub(super) fn modifier_properties(&self, format: u32) -> Vec<DrmFormatModifierPropertiesEXT> {
         let mut list = DrmFormatModifierPropertiesListEXT::default();
         let mut props = FormatProperties2 {
             p_next: from_mut(&mut list).cast(),
@@ -45,6 +49,10 @@ impl Device {
         }
         items.truncate(list.drm_format_modifier_count as usize);
         items
+    }
+    pub fn modifiers(&self, format: Format) -> Result<Vec<Modifier>> {
+        let format = format.raw();
+        self.modifier_properties(format)
             .iter()
             .map(|m| {
                 Ok(Modifier {
@@ -56,7 +64,15 @@ impl Device {
             })
             .collect()
     }
-    fn features(&self, format: u32, modifier: u64, usage: u32) -> Result<u32> {
+    pub(super) fn features(&self, format: u32, modifier: u64, usage: u32) -> Result<u32> {
+        Ok(self.image_support(format, modifier, usage)?.0)
+    }
+    pub(super) fn image_support(
+        &self,
+        format: u32,
+        modifier: u64,
+        usage: u32,
+    ) -> Result<(u32, Extent3D)> {
         let drm = PhysicalDeviceImageDrmFormatModifierInfoEXT {
             drm_format_modifier: modifier,
             ..Default::default()
@@ -82,9 +98,12 @@ impl Device {
         // SAFETY: valid single-plane color format, 2D image query, live input and output chains.
         let result = unsafe { (self.instance.f.image)(self.physical, &info, &mut props) };
         if result == -11 {
-            return Ok(0);
+            return Ok((0, Extent3D::default()));
         } // VK_ERROR_FORMAT_NOT_SUPPORTED
         super::check(result, "vkGetPhysicalDeviceImageFormatProperties2")?;
-        Ok(external.external_memory_properties.external_memory_features)
+        Ok((
+            external.external_memory_properties.external_memory_features,
+            props.image_format_properties.max_extent,
+        ))
     }
 }
