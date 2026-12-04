@@ -77,7 +77,8 @@ fn opacity_strength(opacity: u8) -> u16 {
 /// Mix two backdrop channels with `weight` out of 256 toward `next`, rounded.
 #[inline(always)]
 fn lerp_channel(first: u8, next: u8, weight: u8) -> u32 {
-    (u32::from(first) * (256 - u32::from(weight)) + u32::from(next) * u32::from(weight) + 128) >> 8
+    let first_weight = u32::from(FULL_WEIGHT) - u32::from(weight);
+    (u32::from(first) * first_weight + u32::from(next) * u32::from(weight) + 128) >> 8
 }
 
 /// Surface channel at `strength` plus backdrop channel at `inverse`, rounded and clamped.
@@ -203,7 +204,7 @@ unsafe fn lerp_rows(first: __m256i, next: __m256i, weight: u8) -> __m256i {
 unsafe fn lerp_lanes(first: __m256i, next: __m256i, weight: u8, next_weight: __m256i) -> __m256i {
     // SAFETY: the caller guarantees AVX2.
     unsafe {
-        let first_weight = _mm256_set1_epi16(256 - i16::from(weight));
+        let first_weight = _mm256_set1_epi16(FULL_WEIGHT as i16 - i16::from(weight));
         _mm256_srli_epi16::<8>(_mm256_add_epi16(
             _mm256_add_epi16(
                 _mm256_mullo_epi16(first, first_weight),

@@ -44,6 +44,7 @@ struct Slot {
 }
 
 impl Slot {
+    /// Replace the message and wake the other side.
     fn send(&self, message: Message) {
         *self.state.lock().unwrap() = message;
         self.changed.notify_one();
