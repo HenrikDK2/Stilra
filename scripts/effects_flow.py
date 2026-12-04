@@ -5,7 +5,15 @@ import subprocess as sp
 from pathlib import Path
 from statistics import mean, pvariance
 
+from frame_pixels import Frame
 from wallpaper_flow import launch
+
+
+def write_edge_wallpaper(path):
+    """A 320x1 wallpaper: black left half, white right half."""
+    edge = Frame.solid(320, 1, 0)
+    edge.fill(160, 0, 160, 1, 255)
+    path.write_bytes(edge.ppm())
 
 
 def cache_flow(session, binary, line):
@@ -21,19 +29,17 @@ def cache_flow(session, binary, line):
             line(bg.stderr, b"patch shown")
 
         patch(160, 0, 160, 240, 255)
-        before = s.pixels()
+        before = s.frame()
         s.client(80, "float", "tool")
-        after = s.pixels()
+        after = s.frame()
 
         for y in range(240):
-            a = y * 320 * 3
             intervals = [(0, 118), (202, 320)] if 88 <= y < 152 else [(0, 320)]
 
             for left, right in intervals:
-                pixels = slice(a + left * 3, a + right * 3)
-                assert after[pixels] == before[pixels]
+                assert after.crop(left, y, right - left, 1) == before.crop(left, y, right - left, 1)
 
-        assert 12 < after[(120 * 320 + 159) * 3] < 242
+        assert 12 < after.pixel(159, 120)[0] < 242
 
         def pointer(*args):
             sp.run(
@@ -48,12 +54,12 @@ def cache_flow(session, binary, line):
         s.pixels((240, 120, 255))
         pointer("move", 140, 120)
         pointer("button", "left", "up")
-        assert after == s.pixels()
+        assert after == s.frame()
         patch(313, 220, 1, 1, 65)
-        s.pixels((313, 220, 65))
+        s.frame((313, 220, 65))
         patch(181, 91, 5, 4, 0)
-        final = s.pixels()
-        assert final[(93 * 320 + 183) * 3] < after[(93 * 320 + 183) * 3]
+        final = s.frame()
+        assert final.pixel(183, 93)[0] < after.pixel(183, 93)[0]
         counts = [int(n) for e, n in s.finish() if e == "blur-tiles"]
         assert counts == [6, 1], counts
 
@@ -63,21 +69,20 @@ def alpha_flow(session, binary, line):
 
     with session(config=rules) as s:
         image = s.path / "edge.ppm"
-        image.write_bytes(b"P6\n320 1\n255\n" + bytes([0] * 480 + [255] * 480))
+        write_edge_wallpaper(image)
         launch(s, binary, line, "-i", str(image), "-m", "stretch")
         s.client(61, "glass-alpha", "org.glass")
-        data = s.pixels((163, 120, 61), (300, 120, 61), (15, 120, 0))
-        assert 50 < data[(120 * 320 + 159) * 3] < 180
-        p = (120 * 320 + 48) * 3
-        assert data[p : p + 3] == bytes((32, 24, 16))
+        data = s.frame((163, 120, 61), (300, 120, 61), (15, 120, 0))
+        assert 50 < data.pixel(159, 120)[0] < 180
+        assert data.pixel(48, 120) == (32, 24, 16)
         path = Path(s.env["XDG_CONFIG_HOME"]) / "wm/config"
         path.write_text("window {\n opacity = 75%\n blur = 20\n frost = 100%\n}\n")
         line(s.wm.stderr, b"^config ok$")
-        frame = s.pixels()
+        frame = s.frame()
 
         # The unblurred source is black here. Frost is neutral gray with one
         # shared noise sample across channels, weighted by 1 - .75 * 128/255.
-        for value, source in zip(frame[p : p + 3], (32, 24, 16)):
+        for value, source in zip(frame.pixel(48, 120), (32, 24, 16)):
             assert abs(value - (0.75 * source + (1 - 0.75 * 128 / 255) * 192)) <= 6
 
         s.send("Super+F")
@@ -86,10 +91,9 @@ def alpha_flow(session, binary, line):
 
     with session(config="window {\n opacity = 75%\n}\n") as s:
         s.client(64, "alpha")
-        data = s.pixels()
-        p = (80 * 320 + 80) * 3
+        data = s.frame()
 
-        for value, under in zip(data[p : p + 3], (21, 24, 30)):
+        for value, under in zip(data.pixel(80, 80), (21, 24, 30)):
             assert abs(value - (48 + (1 - 0.75 * 64 / 255) * under)) <= 1
 
         s.send("Super+F")
@@ -108,30 +112,29 @@ def opacity_flow(session, binary, line):
             line(s.wm.stderr, b"^config ok$")
 
         image = s.path / "edge.ppm"
-        image.write_bytes(b"P6\n320 1\n255\n" + bytes([0] * 480 + [255] * 480))
+        write_edge_wallpaper(image)
         launch(s, binary, line, "-i", str(image), "-m", "stretch")
-        background = s.pixels()
+        background = s.frame()
         s.client(96, "--app-id", "glass")
-        focus = bytes([68, 164, 218])
-        s.pixels((0, 0, focus), (8, 8, 96), (310, 8, 96))
+        focus = (68, 164, 218)
+        s.frame((0, 0, focus), (8, 8, 96), (310, 8, 96))
         configure(50)
-        frame = s.pixels((0, 0, focus))
+        frame = s.frame((0, 0, focus))
 
         for x in (8, 310):
-            i = (8 * 320 + x) * 3
-            assert abs(frame[i] - (96 + background[i]) / 2) <= 1
+            assert abs(frame.pixel(x, 8)[0] - (96 + background.pixel(x, 8)[0]) / 2) <= 1
 
         configure(0)
-        s.pixels((8, 8, 0), (310, 8, 255), (0, 0, focus))
+        s.frame((8, 8, 0), (310, 8, 255), (0, 0, focus))
         configure(0, 20)
-        data = s.pixels((0, 0, focus))
-        row = list(data[120 * 320 * 3 : 121 * 320 * 3 : 3])
+        data = s.frame((0, 0, focus))
+        row = [data.pixel(x, 120)[0] for x in range(320)]
         assert 10 <= sum(24 < n < 231 for n in row[2:-2]) <= 80
         # Compare the central row to a sampled Gaussian convolution of the
         # wallpaper frame, including any resampling by the wallpaper client.
         sigma = 10
         weights = [math.exp(-j * j / (2 * sigma * sigma)) for j in range(-48, 49)]
-        original = background[120 * 320 * 3 : 121 * 320 * 3 : 3]
+        original = [background.pixel(x, 120)[0] for x in range(320)]
         errors = [
             abs(
                 row[x]
@@ -144,7 +147,7 @@ def opacity_flow(session, binary, line):
         ]
         assert max(errors) < 28 and mean(errors) < 3, (max(errors), mean(errors))
         s.send("Super+F")
-        s.pixels((0, 0, 96), (8, 8, 96))
+        s.frame((0, 0, 96), (8, 8, 96))
         assert any(e[0] == "blur" for e in s.finish())
 
     print(f"radius 20, Gaussian sigma 10: max {max(errors):.2f}, mean {mean(errors):.2f} levels")
@@ -156,8 +159,8 @@ def frost_flow(session, binary, line):
     for _ in range(2):
         with session(config="window {\n opacity = 0%\n blur = 20\n frost = 50%\n}\n") as s:
             s.client(96)
-            data = s.pixels()
-            flat = data[120 * 320 * 3 + 12 : 120 * 320 * 3 + 180 : 3]
+            data = s.frame()
+            flat = [data.pixel(x, 120)[0] for x in range(4, 60)]
             assert 100 < mean(flat) < 112 and 1 < pvariance(flat) < 12
             frames.append(data)
             s.finish()
@@ -179,10 +182,9 @@ def child_flow(session, mode, line):
             line(window.stderr, b"menu entered")
             x = 14
 
-        data = s.pixels()
-        pixel = data[(x * 320 + x) * 3 : (x * 320 + x) * 3 + 3]
+        data = s.frame()
 
-        for value, background in zip(pixel, (21, 24, 30)):
+        for value, background in zip(data.pixel(x, x), (21, 24, 30)):
             assert abs(value - (200 + (95 + background) / 2) / 2) <= 1
 
         s.finish()
@@ -194,15 +196,14 @@ def focus_flow(session, binary, line):
             client = s.process([binary, "surface", "still"], stdout=sp.PIPE)
             line(client.stdout, b"enter")
 
-        before = s.pixels()
+        before = s.frame()
         s.send("Super+Right")
-        after = s.pixels()
-        assert before[:3] != after[:3]
+        after = s.frame()
+        assert before.pixel(0, 0) != after.pixel(0, 0)
 
         for y in range(2, 238):
             for left, right in ((2, 158), (162, 318)):
-                span = slice((320 * y + left) * 3, (320 * y + right) * 3)
-                assert before[span] == after[span]
+                assert after.crop(left, y, right - left, 1) == before.crop(left, y, right - left, 1)
 
         events = s.finish()
         focus = max(i for i, (name, _) in enumerate(events) if name == "focus")

@@ -20,17 +20,6 @@ class Screencopy(Capture):
         self.process.stdin.flush()
 
 
-def crop(pixels, x, y, w, h):
-    """The `w`x`h` rows of RGB `pixels` that start at output pixel `x`,`y`."""
-    rows = []
-
-    for row in range(h):
-        start = ((y + row) * WIDTH + x) * 3
-        rows.append(pixels[start : start + w * 3])
-
-    return b"".join(rows)
-
-
 def frames(mode):
     """Full first frame, then damage-only frames; plain copy is always whole and has no damage."""
     with session() as s:
@@ -129,7 +118,7 @@ def screencopy_region():
         capture.request(region)
         rects, pixels = capture.frame()
         assert rects == "0,0,64,48", rects
-        assert pixels == crop(s.pixels(), 32, 16, 64, 48)
+        assert pixels == s.frame().crop(32, 16, 64, 48).data
 
         # Damage outside the region leaves it waiting; damage inside completes it.
         capture.request(region)
@@ -137,13 +126,13 @@ def screencopy_region():
         patch(40, 20, 16, 16, 210)
         rects, pixels = capture.frame()
         assert rects == "8,4,16,16", rects
-        assert pixels == crop(s.pixels(), 32, 16, 64, 48)
+        assert pixels == s.frame().crop(32, 16, 64, 48).data
 
         # A region reaching past the output is clipped to it.
         capture.request("r 300 200 100 100")
         rects, pixels = capture.frame()
         assert rects == "0,0,20,40", rects
-        assert pixels == crop(s.pixels(), 300, 200, 20, 40)
+        assert pixels == s.frame().crop(300, 200, 20, 40).data
 
         capture.request("r 600 600 10 10")
         line(capture.process.stderr, b"capture failed")

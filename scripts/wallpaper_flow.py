@@ -1,10 +1,14 @@
 """Wallpaper client flows against a private headless compositor."""
+
 import hashlib
 import signal
 import struct
 import subprocess as sp
 import zlib
 from pathlib import Path
+
+from flow_session import scratch
+from frame_pixels import Frame
 
 
 def png(kind, depth, interlace):
@@ -46,15 +50,7 @@ def png(kind, depth, interlace):
 
 
 def launch(s, binary, line, *args):
-    env = dict(s.env, WAYLAND_DEBUG="1")
-    p = sp.Popen([binary, *args], env=env, stderr=sp.PIPE)
-
-    def stop():
-        if p.poll() is None:
-            p.kill()
-
-        p.wait()
-    s.stack.callback(stop)
+    p = s.process([binary, *args], env={"WAYLAND_DEBUG": "1"}, stderr=sp.PIPE)
     line(p.stderr, rb"wl_surface.*\.enter")
 
     return p
@@ -67,14 +63,13 @@ def retire(p):
 
 def configured(session, wm, line):
     import os
-    from tempfile import TemporaryDirectory
 
-    with TemporaryDirectory() as home:
-        (Path(home) / "pic.ppm").write_bytes(b"P6 1 1 255 " + bytes.fromhex("ff8800"))
+    with scratch() as home:
+        (home / "pic.ppm").write_bytes(b"P6 1 1 255 " + bytes.fromhex("ff8800"))
         layout = "layout center {\n columns = 1 2 1\n fill = middle\n empty = keep\n}\n"
         block = "wallpaper {\n path = ~/pic.ppm\n mode = fill\n color = #010203 # RGB\n}\n"
 
-        with session(config=layout+block, env={"HOME":home, "WAYLAND_DEBUG":"client"}) as s:
+        with session(config=layout+block, env={"HOME":str(home), "WAYLAND_DEBUG":"client"}) as s:
             s.env.pop("WAYLAND_DEBUG")
             path = Path(s.env["XDG_CONFIG_HOME"]) / "wm/config"
 
@@ -121,7 +116,7 @@ def configured(session, wm, line):
 def wallpaper(session, binary, line):
     with session(config="layout center {\n columns = 1 2 1\n fill = middle\n empty = keep\n}") as s:
         image = s.path / "test.ppm"
-        image.write_bytes(b"P6\n2 1\n255\n" + bytes([255, 0, 0, 0, 0, 255]))
+        image.write_bytes(Frame(2, 1, bytes([255, 0, 0, 0, 0, 255])).ppm())
         red, blue, bg = b"\xff\0\0", b"\0\0\xff", bytes.fromhex("010203")
         samples = {
             "center": [(159, 119, red), (160, 119, blue), (0, 0, bg)],
@@ -190,8 +185,7 @@ def formats(session, binary, line):
                 for interlace in (0, 1):
                     f.write_bytes(png(kind, depth, interlace))
                     p = launch(s, binary, line, "-i", f, "-m", "center")
-                    data = s.pixels()
-                    raster = b"".join(data[(320*y+155)*3:(320*y+164)*3] for y in range(116,123))
+                    raster = s.frame().crop(155, 116, 9, 7).data
                     assert hashlib.sha256(raster).hexdigest() == PNG_HASH[kind], (kind, depth, interlace)
                     retire(p)
 
@@ -199,8 +193,7 @@ def formats(session, binary, line):
 
         for f in sorted(fixtures.glob("*.jpg")):
             p = launch(s, binary, line, "-i", f, "-m", "center")
-            data = s.pixels()
-            raster = b"".join(data[(320*y+143)*3:(320*y+176)*3] for y in range(111,128))
+            raster = s.frame().crop(143, 111, 33, 17).data
             # Independent libjpeg-turbo djpeg -rgb checksum, including Netpbm header.
             expected = {
                 "gray": "4af4d1204f755181c5adc42bbd60fc548b24ab7f843cd8f208f1064401018824",
@@ -233,7 +226,7 @@ def formats(session, binary, line):
             (broken / f"{i}.png").write_bytes(bad)
 
         (broken / "z.pgm").write_bytes(b"P2 1 1 1 1")
-        proc = sp.Popen([binary,"-i",broken,"--order","sorted"],env=dict(s.env,WAYLAND_DEBUG="1"),stderr=sp.PIPE)
+        proc = s.process([binary,"-i",broken,"--order","sorted"], env={"WAYLAND_DEBUG": "1"}, stderr=sp.PIPE)
 
         try:
             errors = []
@@ -259,7 +252,7 @@ def slideshow(session, binary, line, effect):
         nested = folder / "nested"
         nested.mkdir(parents=True)
         (nested / "loop").symlink_to(folder)
-        (folder / "a.ppm").write_bytes(b"P6\n1 1\n255\n" + bytes(3))
+        (folder / "a.ppm").write_bytes(Frame.solid(1, 1, 0).ppm())
         (nested / "b.pgm").write_bytes(b"P5\n1 1\n255\n\xff")
         p = launch(s, binary, line, "-i", folder, "--order", "sorted", "--interval",
                    "200ms", "--duration", "240ms", "--transition", effect)
@@ -279,20 +272,20 @@ def slideshow(session, binary, line, effect):
             if b"wl_buffer" not in event or b"release" not in event:
                 continue
 
-            data = s.pixels()
+            frame = s.frame()
 
             if not requested_frame:
-                assert data == bytes([255]) * len(data)
+                assert frame == Frame.solid(320, 240, 255)
                 break
 
             requested_frame = False
 
             if effect == "fade":
-                animated |= 0 < data[0] < 255
+                animated |= 0 < frame.pixel(0, 0)[0] < 255
             elif effect == "slide":
-                animated |= data[0] == 0 and data[319*3] == 255
+                animated |= frame.pixel(0, 0)[0] == 0 and frame.pixel(319, 0)[0] == 255
             elif effect == "wipe":
-                animated |= data[0] == 255 and data[319*3] == 0
+                animated |= frame.pixel(0, 0)[0] == 255 and frame.pixel(319, 0)[0] == 0
         else:
             raise AssertionError("slideshow exited")
 
