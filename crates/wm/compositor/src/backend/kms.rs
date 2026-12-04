@@ -108,7 +108,7 @@ pub struct Session<'a> {
     poll: &'a Poll,
     active: bool,
     releasing: bool,
-    inputs: Vec<KeyboardPointer>,
+    inputs: Vec<Option<KeyboardPointer>>,
     held: [u32; 280],
     vt_keys: u16,
     buffers: [Buffer; 2],
@@ -235,11 +235,11 @@ impl<'a> Session<'a> {
             }
             self.poll.watch(d.as_fd(), 16 + self.inputs.len() as u64)?;
             keyboard |= is_keyboard;
-            self.inputs.push(KeyboardPointer {
+            self.inputs.push(Some(KeyboardPointer {
                 device: d,
                 pressed: [false; 280],
                 dropped: false,
-            })
+            }))
         }
         if !keyboard {
             return Err("no accessible evdev keyboard for emergency exit".into());
@@ -259,7 +259,9 @@ impl<'a> Session<'a> {
         }
         if release {
             for slot in 0..self.inputs.len() {
-                self.release_pressed(slot, s);
+                if self.inputs[slot].is_some() {
+                    self.release_pressed(slot, s);
+                }
             }
             self.inputs.clear();
             self.held.fill(0);
@@ -327,20 +329,24 @@ impl<'a> Session<'a> {
         let slot = (token - 16) as usize;
         let mut batch = [evdev::InputEvent::default(); 32];
         loop {
-            let Some(d) = self.inputs.get_mut(slot) else {
+            let Some(d) = self.inputs.get_mut(slot).and_then(Option::as_mut) else {
                 return Ok(());
             };
             let count = match d.device.read_events(&mut batch) {
                 Err(e) if e.kind() == io::ErrorKind::WouldBlock => return Ok(()),
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-                Ok(0) => return Err(io::Error::other("input device disconnected").into()),
-                Ok(n) => n,
-                Err(e) => return Err(e.into()),
+                Ok(n) if n > 0 => n,
+                result => {
+                    eprintln!("input disconnected: {result:?}");
+                    self.release_pressed(slot, s);
+                    self.inputs[slot] = None;
+                    return Ok(());
+                }
             };
             for e in &batch[..count] {
                 let time = (wm_sys::time::monotonic_ns() / 1_000_000) as u32;
                 let down = e.value == 1;
-                let device = &mut self.inputs[slot];
+                let device = self.inputs[slot].as_mut().unwrap();
                 if device.dropped {
                     if (e.kind, e.code) == (0, 0) {
                         device.dropped = false;
@@ -447,7 +453,13 @@ impl<'a> Session<'a> {
     }
     fn release_pressed(&mut self, slot: usize, s: &mut State) {
         let time = (wm_sys::time::monotonic_ns() / 1_000_000) as u32;
-        for (code, down) in self.inputs[slot].pressed.iter_mut().enumerate() {
+        for (code, down) in self.inputs[slot]
+            .as_mut()
+            .unwrap()
+            .pressed
+            .iter_mut()
+            .enumerate()
+        {
             if !std::mem::take(down) {
                 continue;
             }
