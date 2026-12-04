@@ -4,11 +4,13 @@ use ::wayland_server;
 use wm_core::action::Action;
 
 mod __interfaces {
-    wayland_scanner::generate_interfaces!("protocols/wm-panel-v1.xml");
+    wayland_scanner::generate_interfaces!(
+        "../../../shared/panel-protocol/protocols/wm-panel-v1.xml"
+    );
 }
 
 use __interfaces::*;
-wayland_scanner::generate_server_code!("protocols/wm-panel-v1.xml");
+wayland_scanner::generate_server_code!("../../../shared/panel-protocol/protocols/wm-panel-v1.xml");
 use wm_panel_v1::{Mode, Origin, WmPanelV1};
 
 #[derive(Default)]

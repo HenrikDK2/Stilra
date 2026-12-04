@@ -18,7 +18,6 @@ import sys
 from pathlib import Path
 
 SHARED = "shared"
-SYS_CRATE = "wm-sys"
 
 # Dev-dependency edges allowed for tests only: (crate, dependency) -> reason.
 TEST_ONLY = {}
@@ -27,6 +26,8 @@ INCLUDE = re.compile(
     r'(?:include_str|include_bytes|include)!\(\s*"([^"]+)"'
     r'|#\[path\s*=\s*"([^"]+)"\]'
 )
+# wayland-scanner macros resolve their XML against the crate manifest directory.
+SCANNER = re.compile(r'generate_(?:interfaces|client_code|server_code)!\(\s*"([^"]+)"')
 
 root = Path(__file__).resolve().parent.parent
 meta = json.loads(
@@ -38,15 +39,20 @@ packages = {p["name"]: p for p in meta["packages"]}
 
 
 def group_of(path):
-    relative = Path(path).resolve().relative_to(root / "crates")
-    return relative.parts[0]
+    """The package name of a path inside packages/, or `shared`."""
+    relative = Path(path).resolve().relative_to(root)
+
+    if relative.parts[0] == SHARED:
+        return SHARED
+
+    return relative.parts[1]
 
 
 groups = {name: group_of(p["manifest_path"]) for name, p in packages.items()}
 
 
 def allowed(owner, dependency):
-    if dependency == SYS_CRATE or groups[dependency] == SHARED:
+    if groups[dependency] == SHARED:
         return True
 
     return groups[owner] != SHARED and groups[owner] == groups[dependency]
@@ -70,26 +76,38 @@ for name, package in packages.items():
             print(f"test-only exception: {name} -> {target}: {TEST_ONLY[edge]}")
             continue
 
-        owner_kind = "shared crate" if groups[name] == SHARED else f"component {groups[name]}"
+        owner_kind = "shared crate" if groups[name] == SHARED else f"package {groups[name]}"
         problems.append(f"{name} ({owner_kind}) -> {target} ({groups[target]}) [{kind}]")
 
 for edge in sorted(set(TEST_ONLY) - used_exceptions):
     problems.append(f"stale TEST_ONLY entry: {edge[0]} -> {edge[1]}")
 
+
+def reaches_other_package(owner, target):
+    """True when `owner` reads a file that lives outside its package and shared/."""
+    try:
+        other = group_of(target)
+    except ValueError:
+        return False
+
+    return other != groups[owner] and other != SHARED
+
+
 for name, package in packages.items():
     crate_dir = Path(package["manifest_path"]).parent
 
     for source in crate_dir.rglob("*.rs"):
-        for match in INCLUDE.finditer(source.read_text()):
-            target = (source.parent / (match.group(1) or match.group(2))).resolve()
+        text = source.read_text()
+        # Includes resolve against the file, scanner macros against the crate.
+        references = [
+            (source.parent, match.group(1) or match.group(2)) for match in INCLUDE.finditer(text)
+        ] + [(crate_dir, match.group(1)) for match in SCANNER.finditer(text)]
 
-            try:
-                other = group_of(target)
-            except ValueError:
-                continue
+        for base, reference in references:
+            target = (base / reference).resolve()
 
-            if other != groups[name] and not (other == SHARED and groups[name] != SHARED):
-                problems.append(f"{source.relative_to(root)} includes {target.relative_to(root)}")
+            if reaches_other_package(name, target):
+                problems.append(f"{source.relative_to(root)} reads {target.relative_to(root)}")
 
 if problems:
     sys.exit("crate graph violations:\n  " + "\n  ".join(problems))
