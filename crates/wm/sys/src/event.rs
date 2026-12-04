@@ -201,7 +201,8 @@ impl Signals {
 
     pub fn restore_in_child(&self, cmd: &mut Command) {
         let mask = self.old.0;
-        // SAFETY: the closure owns the mask and only calls async-signal-safe sigprocmask via pthread_sigmask.
+        // SAFETY: the closure owns a copy of the mask and only calls pthread_sigmask,
+        // which wraps the async-signal-safe sigprocmask, between fork and exec.
         unsafe {
             cmd.pre_exec(move || {
                 let err = pthread_sigmask(2, &SignalSet(mask), std::ptr::null_mut());
