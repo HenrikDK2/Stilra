@@ -4,7 +4,9 @@ use std::io;
 const ADAPTER: &str = "org.bluez.Adapter1";
 const DEVICE: &str = "org.bluez.Device1";
 
+/// First Bluetooth adapter and the devices known to the bus.
 pub struct Bluetooth<'a> {
+    /// Object path of the adapter.
     pub adapter: &'a str,
     pub powered: bool,
     objects: &'a Objects,
@@ -14,10 +16,11 @@ impl Bluetooth<'_> {
     pub fn connected_devices(&self) -> impl Iterator<Item = &str> {
         self.objects
             .all(DEVICE)
-            .filter(|(_, p)| {
-                p.flag("Connected") == Some(true) && p.string("Adapter") == Some(self.adapter)
+            .filter(|(_, props)| {
+                props.flag("Connected") == Some(true)
+                    && props.string("Adapter") == Some(self.adapter)
             })
-            .filter_map(|(_, p)| p.string("Alias").or_else(|| p.string("Name")))
+            .filter_map(|(_, props)| props.string("Alias").or_else(|| props.string("Name")))
     }
 }
 

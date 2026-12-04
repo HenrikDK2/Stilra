@@ -20,6 +20,7 @@ use std::{
     path::Path,
 };
 
+/// Service whose snapshot changed.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Change {
     Network,
@@ -28,13 +29,20 @@ pub enum Change {
     Brightness,
 }
 
-const SERVICES: [Change; 4] = [
+const SERVICE_COUNT: usize = 4;
+const BROKER: &str = "org.freedesktop.DBus";
+const DEFAULT_BACKLIGHT_ROOT: &str = "/sys/class/backlight";
+
+/// Every service, in `Change` discriminant order.
+const SERVICES: [Change; SERVICE_COUNT] = [
     Change::Network,
     Change::Bluetooth,
     Change::Battery,
     Change::Brightness,
 ];
+
 impl Change {
+    /// Well-known bus name of the service.
     fn name(self) -> &'static str {
         match self {
             Self::Network => network::NM,
@@ -45,18 +53,27 @@ impl Change {
     }
 }
 
+/// What a method call in flight was for, to interpret its reply.
 enum Pending {
+    /// `GetNameOwner` for a service.
     Owner,
+    /// `GetManagedObjects`.
     Managed,
+    /// `GetAll` for `(object path, interface)`.
     Properties(String, String),
+    /// `GetSettings` for a network profile path.
     Profile(String),
+    /// `GetSessionByPID`.
     Session,
+    /// `SetBrightness`.
     SetBrightness,
+    /// Fire-and-forget command; the reply carries nothing to store.
     Command,
 }
 
 #[derive(Default)]
 struct Service {
+    /// Unique bus name of the current owner; empty when the service is absent.
     owner: String,
     objects: Objects,
 }
@@ -71,12 +88,17 @@ pub struct Interest<'a> {
 
 /// Owns the system bus and snapshots for its current service owners.
 pub struct System {
+    /// None when the system bus is unreachable or after a connection error.
     bus: Option<Connection>,
-    services: [Service; 4],
+    services: [Service; SERVICE_COUNT],
+    /// Calls in flight, keyed by message serial.
     pending: HashMap<u32, (Change, Pending)>,
+    /// Logind session of this process; brightness needs it.
     session_path: Option<String>,
     backlight: Option<Backlight>,
+    /// Sysfs directory scanned for backlight devices.
     backlights: std::path::PathBuf,
+    /// Saved network profile settings, by profile path.
     profiles: Objects,
     pub clock: clock::Clock,
     last_error: Option<String>,
@@ -88,7 +110,7 @@ fn unavailable() -> io::Error {
 
 impl System {
     pub fn new() -> io::Result<Self> {
-        Self::with_bus(Connection::system().ok(), Path::new("/sys/class/backlight"))
+        Self::with_bus(Connection::system().ok(), Path::new(DEFAULT_BACKLIGHT_ROOT))
     }
 
     pub fn with_bus(bus: Option<Connection>, backlights: &Path) -> io::Result<Self> {
@@ -108,17 +130,16 @@ impl System {
                 break;
             };
             let name = service.name();
-            let broker = "org.freedesktop.DBus";
+
             bus.add_match(&format!(
-                "type='signal',sender='{broker}',interface='{broker}',\
+                "type='signal',sender='{BROKER}',interface='{BROKER}',\
                  member='NameOwnerChanged',arg0='{name}'"
             ))?;
-            bus.add_match(&format!("type='signal',sender='{}'", service.name()))?;
-            system.send(
-                service,
-                Message::bus("GetNameOwner", vec![Value::String(service.name().into())]),
-                Pending::Owner,
-            )?;
+            bus.add_match(&format!("type='signal',sender='{name}'"))?;
+
+            let lookup = Message::bus("GetNameOwner", vec![Value::String(name.into())]);
+
+            system.send(service, lookup, Pending::Owner)?;
         }
         Ok(system)
     }
@@ -156,25 +177,31 @@ impl System {
 
     /// Reuse a caller-owned buffer across epoll batches.
     pub fn dispatch_into(&mut self, ready_fd: RawFd, changes: &mut Vec<Change>) {
-        if self
+        let backlight_ready = self
             .backlight
             .as_ref()
             .and_then(Backlight::notification_fd)
-            .is_some_and(|fd| fd.as_raw_fd() == ready_fd)
-        {
+            .is_some_and(|fd| fd.as_raw_fd() == ready_fd);
+
+        if backlight_ready {
             if let Err(error) = self.refresh_brightness() {
                 self.backlight = None;
                 self.last_error = Some(error.to_string());
             }
+
             if !changes.contains(&Change::Brightness) {
                 changes.push(Change::Brightness);
             }
+
             return;
         }
+
         let Some(bus) = self.bus.as_mut() else { return };
+
         if ready_fd != bus.as_fd().as_raw_fd() {
             return;
         }
+
         let result = bus
             .flush()
             .and_then(|_| bus.poll_read())
@@ -189,17 +216,24 @@ impl System {
                 Ok(())
             });
         if let Err(error) = result {
-            self.last_error = Some(error.to_string());
-            self.bus = None;
-            self.backlight = None;
-            self.services = Default::default();
-            self.pending.clear();
-            self.profiles = Objects::default();
-            self.session_path = None;
-            for service in SERVICES {
-                if !changes.contains(&service) {
-                    changes.push(service);
-                }
+            self.disconnect(error, changes);
+        }
+    }
+
+    /// Drop the bus and every snapshot after a connection error, and report
+    /// all services as changed.
+    fn disconnect(&mut self, error: io::Error, changes: &mut Vec<Change>) {
+        self.last_error = Some(error.to_string());
+        self.bus = None;
+        self.backlight = None;
+        self.services = Default::default();
+        self.pending.clear();
+        self.profiles = Objects::default();
+        self.session_path = None;
+
+        for service in SERVICES {
+            if !changes.contains(&service) {
+                changes.push(service);
             }
         }
     }
