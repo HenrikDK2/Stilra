@@ -140,6 +140,9 @@ impl State {
         }
     }
     fn compose_scene<const EFFECTS: bool>(&mut self) -> bool {
+        if EFFECTS && self.dirty.is_empty() {
+            return false;
+        }
         let bounds = self.bounds();
         let scene = crate::effects::Scene {
             surfaces: &self.surfaces,

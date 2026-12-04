@@ -20,14 +20,24 @@ pub fn compose(s: &mut crate::state::State, measure: bool) {
         s.backdrop.build_ns = 0;
     }
     let changed = s.compose();
-    if changed && let Some(start) = start {
+    if let Some(start) = start {
         let elapsed = wm_sys::time::monotonic_ns() - start;
         if s.backdrop.build_ns > 0 {
+            s.trace.push(crate::trace::Event::Number(
+                "blur-bytes",
+                s.backdrop.bytes() as u64,
+            ));
             s.trace
                 .push(crate::trace::Event::Number("blur-ns", s.backdrop.build_ns));
         }
-        s.trace
-            .push(crate::trace::Event::Number("compose-ns", elapsed));
+        s.trace.push(crate::trace::Event::Number(
+            if changed {
+                "compose-ns"
+            } else {
+                "compose-idle-ns"
+            },
+            elapsed,
+        ));
     }
     if changed {
         s.seq += 1;

@@ -189,7 +189,11 @@ def report(quick, out):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["effects"]:
+        sp.run(["cargo","build","--locked","--release","-p","wm","-p","wm-bench","-p","wallpaper"],check=True)
+        target = json.loads(command("cargo","metadata","--format-version","1","--no-deps"))["target_directory"]
+        os.execv(Path(__file__).with_name("bench-effects"), ["bench-effects",str(Path(target)/"release")])
     if sys.argv[1:] not in ([], ["quick"]):
-        sys.exit("usage: just bench [quick]")
+        sys.exit("usage: just bench [quick|effects]")
     with tempfile.TemporaryDirectory() as tmp:
         report(bool(sys.argv[1:]), Path(tmp))

@@ -18,6 +18,9 @@ impl Damage {
             fragmented: false,
         }
     }
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
     pub fn clear(&mut self) {
         self.len = 0;
         if self.fragmented {
