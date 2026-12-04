@@ -5,6 +5,7 @@ use std::{
     os::fd::{AsFd, AsRawFd, FromRawFd},
 };
 unsafe extern "C" {
+    fn fcntl(fd: i32, cmd: i32, ...) -> i32;
     fn memfd_create(name: *const i8, flags: u32) -> i32;
     fn mmap(
         addr: *mut c_void,
@@ -33,13 +34,20 @@ struct IoVec {
 pub fn anonymous_file() -> io::Result<File> {
     // SAFETY: name is NUL terminated; successful call returns a fresh fd.
     unsafe {
-        let fd = memfd_create(c"wm".as_ptr(), 1);
+        let fd = memfd_create(c"wm".as_ptr(), 3);
         if fd < 0 {
             Err(io::Error::last_os_error())
         } else {
             Ok(File::from_raw_fd(fd))
         }
     }
+}
+pub fn seal(file: &File) -> io::Result<()> {
+    // SAFETY: F_ADD_SEALS takes an integer mask; the file descriptor remains live.
+    if unsafe { fcntl(file.as_raw_fd(), 1033, 15i32) } < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
 }
 /// A read-only mapping. Never expose references into client-writable memory.
 pub struct Mapping {

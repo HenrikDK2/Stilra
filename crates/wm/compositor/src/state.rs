@@ -94,6 +94,7 @@ impl State {
         let us = include_str!("us.xkb");
         keymap.write_all(us.as_bytes())?;
         keymap.write_all(&[0])?;
+        wm_sys::memory::seal(&keymap)?;
         let mut dirty = Damage::new(w, h);
         dirty.add(Rect::new(0, 0, w, h));
         Ok(Self {
