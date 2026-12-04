@@ -175,7 +175,7 @@ class Session:
             terminal,
         ]
         if trace:
-            args += ["--trace", path / "trace"]
+            args += ["--trace", path / "trace","--trace-events",str(max(1<<18,trace*64))]
         start = CLOCK()
         self.wm = self.process(args, stdout=sp.PIPE)
         receive(self.wm, "wm-bench")
@@ -237,7 +237,7 @@ def session(trace=False):
 
 
 def latency(scenario, n, load):
-    with session(trace=True) as s:
+    with session(trace=n+WARMUP) as s:
         if load:
             s.workers()
         anchor = s.surface(load)

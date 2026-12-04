@@ -7,7 +7,6 @@ use crate::{
 use std::{
     fs::File,
     io::{self, Write},
-    path::PathBuf,
 };
 use wayland_protocols::xdg::shell::server::{
     xdg_surface::XdgSurface,
@@ -87,7 +86,7 @@ impl State {
         w: i32,
         h: i32,
         programs: Programs,
-        path: Option<PathBuf>,
+        trace: Trace,
         binding_mod: u32,
         layouts: Vec<Layout>,
     ) -> io::Result<Self> {
@@ -106,7 +105,7 @@ impl State {
             dirty,
             surfaces: Vec::new(),
             model: Desktop::new(layouts, w, h),
-            trace: Trace::new(path),
+            trace,
             programs,
             serial: 1,
             next_id: 1,

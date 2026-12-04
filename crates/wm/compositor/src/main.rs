@@ -35,6 +35,7 @@ fn read_layouts(explicit: Option<PathBuf>) -> Result<Vec<wm_core::layout::Layout
     wm_core::layout::Layout::parse(wm_core::layout::BUILT_INS)
 }
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let mut trace_events = 1 << 18;
     let mut refresh = 120u32;
     let mut name = None;
     let mut layouts = None;
@@ -50,6 +51,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let v = args.next().ok_or("missing option value")?;
         match k.as_str() {
             "--layouts" => layouts = Some(PathBuf::from(v)),
+            "--trace-events" => trace_events = v.parse()?,
             "--refresh" => {
                 refresh = v.parse()?;
                 if !(1..=1000).contains(&refresh) {
@@ -107,7 +109,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut handle = d.handle();
     handlers::register(&handle);
     let programs = spawn::Programs::new(terminal, launcher, name.to_owned())?;
-    let mut s = State::new(size.0, size.1, programs, path, modifier, layouts)?;
+    let mut s = State::new(
+        size.0,
+        size.1,
+        programs,
+        trace::Trace::new(path, trace_events)?,
+        modifier,
+        layouts,
+    )?;
     let poll = Poll::new()?;
     poll.watch(socket.as_fd(), 1)?;
     poll.watch(d.as_fd(), 2)?;

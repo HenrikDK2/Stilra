@@ -14,12 +14,16 @@ pub struct Trace {
     lost: bool,
 }
 impl Trace {
-    pub fn new(path: Option<PathBuf>) -> Self {
-        Self {
-            buf: path.as_ref().map(|_| Vec::with_capacity(1 << 18)),
+    pub fn new(path: Option<PathBuf>, capacity: usize) -> io::Result<Self> {
+        let mut buf = Vec::new();
+        if path.is_some() {
+            buf.try_reserve_exact(capacity).map_err(io::Error::other)?;
+        }
+        Ok(Self {
+            buf: path.as_ref().map(|_| buf),
             path,
             lost: false,
-        }
+        })
     }
     pub fn push(&mut self, event: Event) {
         if let Some(buf) = &mut self.buf {
