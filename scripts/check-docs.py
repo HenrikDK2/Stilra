@@ -126,7 +126,8 @@ def reachable_docs(files):
             if Path(destination).is_file():
                 queue.append(destination)
             elif Path(destination).is_dir():
-                queue.extend(path for path in files if path.startswith(destination.rstrip("/") + "/"))
+                prefix = destination.rstrip("/") + "/"
+                queue.extend(path for path in files if path.startswith(prefix))
 
     return reached
 
@@ -143,9 +144,12 @@ def named_by_reachable_docs(files, reached):
         directory = Path(source).parent
 
         for path in files:
-            relative = str(Path(path).relative_to(directory)) if directory in Path(path).parents else None
+            if directory not in Path(path).parents:
+                continue
 
-            if relative and relative in text:
+            relative = str(Path(path).relative_to(directory))
+
+            if relative in text:
                 names.add(path)
 
     return names
