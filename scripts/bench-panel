@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""Measure one rail startup, one pointer redraw and 10 seconds of idle time."""
+
+import argparse
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+from flow_session import BIN, line, session
+
+
+def metric(pid, name, filename):
+    records = Path(f"/proc/{pid}/{filename}").read_text().splitlines()
+    return int(next(record.split()[1] for record in records if record.startswith(name + ":")))
+
+
+def timeout(*_):
+    raise TimeoutError("panel benchmark stalled")
+
+
+arguments = argparse.ArgumentParser(description=__doc__)
+arguments.add_argument("binaries", type=Path)
+arguments.add_argument(
+    "--smoke", action="store_true", help="check frame and redraw synchronization"
+)
+options = arguments.parse_args()
+
+signal.signal(signal.SIGALRM, timeout)
+signal.alarm(60)
+# Measure between clock ticks so the 10 s window contains no scheduled work.
+remaining = 60 - time.time() % 60
+if not options.smoke and remaining < 15:
+    time.sleep(remaining)
+env = {"WM_PANEL_MEASURE": "1", "WM_BENCH_SIZE": "320x1080"}
+with session("--size", "320x1080", env=env) as current:
+    current.env["XDG_CACHE_HOME"] = str(current.path / "cache")
+    start = time.perf_counter_ns()
+    panel = current.process([BIN / "panel"], stderr=subprocess.PIPE)
+    line(panel.stderr, b"panel-frame-ready")
+    startup = time.perf_counter_ns() - start
+    pointer = current.process(
+        [BIN / "wm-bench", "pointer", "move", "24", "62"], stdout=subprocess.DEVNULL
+    )
+    assert pointer.wait() == 0
+    for message in panel.stderr:
+        if message.startswith(b"widget-redraw "):
+            _, count, cost = message.split()
+            assert int(count) == 1
+            break
+    else:
+        raise AssertionError("no pointer redraw")
+    line(panel.stderr, b"panel-frame-ready")
+    if options.smoke:
+        sys.exit(0)
+    pss = metric(panel.pid, "Pss", "smaps_rollup")
+    # schedstat counts times scheduled. A sleeping panel gets no CPU slices.
+
+    def runs():
+        return int(Path(f"/proc/{panel.pid}/schedstat").read_text().split()[2])
+
+    before = runs()
+    time.sleep(10)
+    idle = runs() - before
+    print(
+        f"first frame {startup / 1e6:.3f} ms; PSS {pss} KiB; "
+        f"idle wakes {idle}; widget {int(cost) / 1e3:.3f} us"
+    )
+    assert idle == 0
