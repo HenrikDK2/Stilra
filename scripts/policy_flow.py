@@ -323,3 +323,35 @@ def policy_window():
         trace = s.finish()
 
     assert ["capture-stop", "id=1", "reason=denied"] in capture_rows(trace), trace
+
+
+def policy_cursor():
+    """`ask`: a cursor session reports the pointer only once a session is allowed."""
+
+    def until(client, marker):
+        rows = []
+
+        while (row := client.process.stderr.readline()) != marker:
+            rows.append(row)
+
+        return rows
+
+    with portal_session(env=ASK) as (s, portal):
+        portal.ok("ready")
+        client = Client(s, "policy-ext")
+        client.send("c")
+        client.send("s")
+        client.send("f 0")
+
+        # Consent pending: the frame waits and no cursor event reaches the client.
+        pending = until(client, b"frame 0 requested\n")
+        assert b"session 0 ready\n" in pending, pending
+        assert not [row for row in pending if row.startswith(b"cursor")], pending
+        assert consents(portal) == [OUTPUT]
+
+        portal.ok("consent once")
+        client.send("p")
+        allowed = until(client, b"synced\n")
+        assert b"frame 0 ready\n" in allowed and b"cursor enter\n" in allowed, allowed
+        client.exit()
+        s.finish()

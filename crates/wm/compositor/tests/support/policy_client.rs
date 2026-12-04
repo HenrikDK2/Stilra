@@ -3,7 +3,8 @@
 //! All modes print one line per observation on stderr and read commands on stdin; `x` exits.
 //! - `policy-ext`: ext-image-copy-capture on one connection. `s` opens a session and prints
 //!   `session N ready` or `session N stopped`; `f N` captures a frame of session N, prints
-//!   `frame N requested`, then `frame N ready|failed`; `p` roundtrips so late events print.
+//!   `frame N requested`, then `frame N ready|failed`; `c` opens a pointer cursor session
+//!   that prints `cursor enter|leave`; `p` roundtrips so late events print, then `synced`.
 //! - `policy-wlr`: wlr-screencopy. `c` copies the output: `wlr failed` when refused at once,
 //!   else `wlr requested`, then `wlr ready|failed`.
 //! - `policy-list`: ext-foreign-toplevel-list. Prints `list absent` and exits when the global

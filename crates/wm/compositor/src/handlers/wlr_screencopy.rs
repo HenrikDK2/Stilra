@@ -158,7 +158,7 @@ impl State {
                 .is_some_and(|session| session.frame.is_none())
         });
 
-        if idle.is_some() || self.capture.sessions.len() >= MAX_SESSIONS {
+        if idle.is_some() || self.capture.live() >= MAX_SESSIONS {
             return idle;
         }
 

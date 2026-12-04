@@ -97,7 +97,8 @@ impl Dispatch<ExtImageCopyCaptureManagerV1, ()> for State {
                     _ => state.start_capture(id, Some(object), content),
                 }
 
-                if verdict == Verdict::Ask {
+                // A toplevel gone already stopped the session: nothing to ask about.
+                if verdict == Verdict::Ask && state.capture.session_mut(id).is_some() {
                     let title = state.source_title(source.data::<Source>());
 
                     let subject = match &title {
@@ -118,7 +119,8 @@ impl Dispatch<ExtImageCopyCaptureManagerV1, ()> for State {
                 session, source, ..
             } => {
                 // A denied client gets a cursor session without events; its
-                // capture session stops.
+                // capture session stops. `ask` clients get events only while
+                // allowed (`State::report_cursors`).
                 let admitted =
                     state.capture.live() < MAX_SESSIONS && state.admit(client) != Verdict::Deny;
                 let id = admitted.then(|| state.capture.allocate_id());
@@ -152,11 +154,11 @@ impl Dispatch<ExtImageCopyCaptureManagerV1, ()> for State {
 impl Dispatch<ExtImageCopyCaptureCursorSessionV1, CursorData> for State {
     fn request(
         state: &mut Self,
-        _: &Client,
+        client: &Client,
         cursor: &ExtImageCopyCaptureCursorSessionV1,
         request: cursor_session::Request,
         data: &CursorData,
-        _: &DisplayHandle,
+        handle: &DisplayHandle,
         init: &mut DataInit<'_, Self>,
     ) {
         let cursor_session::Request::GetCaptureSession { session } = request else {
@@ -171,7 +173,10 @@ impl Dispatch<ExtImageCopyCaptureCursorSessionV1, CursorData> for State {
             return;
         }
 
-        if data.id.is_none() || state.capture.live() >= MAX_SESSIONS {
+        let verdict = state.admit(client);
+        let refused = data.id.is_none() || verdict == Verdict::Deny;
+
+        if refused || state.capture.live() >= MAX_SESSIONS {
             init.init(session, SessionData::Stopped).stopped();
             return;
         }
@@ -179,6 +184,16 @@ impl Dispatch<ExtImageCopyCaptureCursorSessionV1, CursorData> for State {
         let id = state.capture.allocate_id();
         let object = init.init(session, SessionData::Capture(id));
         state.start_capture(id, Some(object), Content::Cursor);
+
+        // The sprite waits on the client's consent dialog like any other session.
+        if verdict == Verdict::Ask {
+            let subject = Subject {
+                kind: SourceKind::Output,
+                label: OUTPUT_NAME,
+            };
+
+            state.hold(client, handle, Held::Session(id), &subject);
+        }
     }
 
     fn destroyed(

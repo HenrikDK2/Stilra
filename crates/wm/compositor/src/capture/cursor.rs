@@ -4,7 +4,7 @@
 //! Every cursor change is read from the pointer position once per loop pass,
 //! so pointer motion itself does no capture work and adds no wakeup.
 
-use super::{damage::FrameDamage, target::Target};
+use super::{Content, damage::FrameDamage, policy::Verdict, target::Target};
 
 use crate::state::{State, Surface};
 
@@ -75,10 +75,15 @@ pub(crate) fn sprite_rect(position: (f64, f64), bounds: Rect) -> Option<Rect> {
 pub(crate) fn window_sprite(position: (f64, f64), toplevel: &Surface) -> Option<Rect> {
     toplevel.rect?;
 
+    // Compose shows the buffer only inside the window's content area.
     let origin = toplevel.buffer_rect();
-    let x = position.0.floor() as i32 - origin.x;
-    let y = position.1.floor() as i32 - origin.y;
-    let inside = (0..toplevel.image_w).contains(&x) && (0..toplevel.image_h).contains(&y);
+    let shown = origin.clip(toplevel.content());
+    let pointer = (position.0.floor() as i32, position.1.floor() as i32);
+    let inside = (shown.x..shown.x + shown.w).contains(&pointer.0)
+        && (shown.y..shown.y + shown.h).contains(&pointer.1);
+
+    let x = pointer.0 - origin.x;
+    let y = pointer.1 - origin.y;
 
     inside.then(|| Rect::new(x, y, WIDTH, HEIGHT))
 }
@@ -215,14 +220,39 @@ impl State {
     /// Send cursor sessions the pointer position: `pointer` is the sprite on
     /// the output; toplevel sources get it relative to their window.
     pub(crate) fn report_cursors(&mut self, pointer: Option<Rect>) {
-        for cursor in &mut self.capture.cursors {
+        for index in 0..self.capture.cursors.len() {
+            let cursor = &self.capture.cursors[index];
+            let allowed = self.cursor_allowed(&cursor.object);
+
             let rect = match cursor.window {
+                _ if !allowed => None,
                 None => pointer,
                 Some(window) => find_toplevel(&self.surfaces, window)
                     .and_then(|toplevel| window_sprite(self.host.position, toplevel)),
             };
 
-            cursor.report(rect);
+            self.capture.cursors[index].report(rect);
+        }
+    }
+
+    /// Whether the client of `object` may follow the pointer: allowed by
+    /// policy, or under `ask` while it holds a session the user let through.
+    fn cursor_allowed(&self, object: &CursorObject) -> bool {
+        let Some(client) = object.client() else {
+            return false;
+        };
+
+        match self.admit(&client) {
+            Verdict::Allow => true,
+            Verdict::Deny => false,
+            Verdict::Ask => self.capture.sessions.iter().any(|session| {
+                let owned = session
+                    .object
+                    .as_ref()
+                    .is_some_and(|other| other.client().is_some_and(|c| c.id() == client.id()));
+
+                owned && !session.held && session.content != Content::Cursor
+            }),
         }
     }
 }
