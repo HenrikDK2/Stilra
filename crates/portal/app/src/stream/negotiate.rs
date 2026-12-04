@@ -2,7 +2,7 @@
 //! wm pool behind PipeWire's buffers.
 use super::{
     session::{Phase, Stream},
-    slots::MAX_SLOTS,
+    slots::{MAX_SLOTS, Slots},
 };
 
 use crate::{
@@ -89,8 +89,10 @@ impl Stream {
             return self.end(Some(reason::ERROR), requests);
         };
 
+        // The old pool's pending captures go with it.
         self.pool = Default::default();
         self.pool.requested = true;
+        self.slots = Slots::new(0);
 
         requests.push(WmRequest::BufferPool {
             key: self.key,

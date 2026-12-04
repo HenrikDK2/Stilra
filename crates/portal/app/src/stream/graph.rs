@@ -1,9 +1,6 @@
 //! The PipeWire node's events: global id for the Start reply, format,
 //! buffers, stream state, extra viewers and failure.
-use super::{
-    session::{Phase, Stream},
-    slots::Slots,
-};
+use super::session::{Phase, Stream};
 
 use crate::{
     capture::{WmRequest, memory, reason},
@@ -48,7 +45,7 @@ impl Stream {
             }
             Event::AllocateBuffers(request) => self.allocate(request, requests),
             Event::BuffersReady { n_buffers } => {
-                self.slots = Slots::new(n_buffers as usize);
+                self.slots = self.slots.reoffered(n_buffers as usize);
                 self.buffers_ready = true;
                 self.arm(now_ns, requests);
             }

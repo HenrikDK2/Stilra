@@ -180,6 +180,7 @@ fn pipewire_version_mismatch_fails_start_and_stops_wm_session() {
         version: "1.6.10".into(),
         ..DaemonOptions::default()
     };
+
     let (mut flow, _, _, started) = shared(options, PICK_OUTPUT, &[]);
 
     assert_eq!(started.code, 2);
@@ -245,6 +246,11 @@ fn extra_viewers_reported_and_suspend_keeps_the_pool() {
         });
     flow.wait_stream(stream, |stream| stream.port_buffers_count() == 2);
     flow.pipewire().stream(stream).start();
+
+    // Start asks wm for a refresh; the capture armed before the suspend
+    // stays pending in wm and is not armed again.
+    flow.until(|flow| flow.wm.as_ref().unwrap().state.capture.sessions[0].refreshes >= 2);
+    assert_eq!(flow.wm().armed(0), [0], "one capture pending");
 
     let slot = flow.wm().produce(0, frame(0xff00_ff00, vec![FULL]));
     let received = flow.next_frame(stream);

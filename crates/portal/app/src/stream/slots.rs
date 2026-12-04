@@ -35,6 +35,20 @@ impl Slots {
         }
     }
 
+    /// `count` slots for new graph buffers backed by the same wm pool:
+    /// captures still pending in wm stay armed, every other slot is free.
+    pub fn reoffered(&self, count: usize) -> Self {
+        let mut next = Self::new(count);
+
+        for index in 0..next.count.min(self.count) {
+            if self.states[index] == SlotState::Armed {
+                next.states[index] = SlotState::Armed;
+            }
+        }
+
+        next
+    }
+
     pub fn state(&self, slot: u32) -> Option<SlotState> {
         self.states[..self.count].get(slot as usize).copied()
     }
