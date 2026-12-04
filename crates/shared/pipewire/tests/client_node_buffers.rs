@@ -129,11 +129,19 @@ fn assert_refused(harness: &mut Harness, res: i32) {
 }
 
 #[test]
-fn buffers_without_alloc_flag_or_format_are_refused() {
+fn buffers_without_alloc_flag_fail_closed() {
     let mut harness = negotiated(None);
-    harness.feed(&use_buffers(2, 0, &METAS)).unwrap();
-    assert_refused(&mut harness, -95);
+    let error = Error::State("buffers without alloc flag");
 
+    assert_eq!(harness.feed(&use_buffers(2, 0, &METAS)), Err(error.clone()));
+    assert!(harness.take_sent().is_empty(), "no Core Error reply");
+    assert_eq!(harness.take_events(), [Event::Failed(error)]);
+    assert!(harness.node.is_failed());
+    assert!(harness.feed(&use_buffers(2, ALLOC, &METAS)).is_err());
+}
+
+#[test]
+fn buffers_without_format_are_refused() {
     let mut harness = Harness::transported(&config());
     harness.add_mem(BUFFER_MEM, vec![0; 4096]);
     harness.take_events();

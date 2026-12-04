@@ -94,8 +94,10 @@ impl ClientNode {
             return Ok(());
         }
 
+        // Decision 0004: wm always allocates; consumer buffers end the
+        // stream instead of a recoverable refusal.
         if flags & use_buffers::ALLOC == 0 {
-            return self.refuse(outbox, seq, errno::ENOTSUP, "producer allocates buffers");
+            return Err(Error::State("buffers without alloc flag"));
         }
 
         let FormatState::Negotiated(negotiated) = self.format else {
