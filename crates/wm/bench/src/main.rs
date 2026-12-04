@@ -191,6 +191,6 @@ exec(compile(sys.argv.pop(1), "driver.py", "exec"))"#,
                 .exec();
             Err(error.into())
         }
-        _ => Err("usage: wm-bench key COMBO... | latency --scenario focus|launch --iterations N [--load] | resources".into()),
+        _ => Err("usage: wm-bench key COMBO... | pointer [move X Y | button left|right down|up | drag left|right X Y] | latency --scenario focus|launch|drag --iterations N [--load] | resources".into()),
     }
 }
