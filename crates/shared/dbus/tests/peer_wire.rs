@@ -1,0 +1,47 @@
+use shared_dbus::{Connection, Kind, Value};
+use std::io::{BufRead, BufReader, ErrorKind, Write};
+use std::os::linux::net::SocketAddrExt;
+use std::os::unix::net::{SocketAddr, UnixListener};
+
+// A scripted peer controls write boundaries and byte order, which dbus-daemon
+// normally chooses itself. No scheduler timing is needed on a local socket.
+#[test]
+fn fragmented_big_endian_reply_then_invalid_boolean() {
+    let name = format!("shared-dbus-wire-{}", std::process::id());
+    let address = SocketAddr::from_abstract_name(name.as_bytes()).unwrap();
+    let listener = UnixListener::bind_addr(&address).unwrap();
+    let mut client = Connection::connect(&format!("unix:abstract={name}")).unwrap();
+    let (mut peer, _) = listener.accept().unwrap();
+    let mut auth = Vec::new();
+    BufReader::new(&peer).read_until(b'\n', &mut auth).unwrap();
+    assert!(auth.starts_with(b"\0AUTH EXTERNAL "));
+
+    peer.write_all(b"OK 0123456789abcdef0123456789abcdef\r\n")
+        .unwrap();
+    assert!(client.poll_read().unwrap().is_empty());
+    let mut reader = BufReader::new(&peer);
+    let mut begin = String::new();
+    reader.read_line(&mut begin).unwrap();
+    assert_eq!(begin, "BEGIN\r\n");
+
+    // Reply serial (field 5) and body signature (field 8) end at byte 31.
+    let mut frame = vec![
+        b'B', 2, 0, 1, 0, 0, 0, 4, 0, 0, 0, 10, 0, 0, 0, 15, 5, 1, b'u', 0, 0, 0, 0, 1, 8, 1, b'g',
+        0, 1, b'b', 0, 0, 0, 0, 0, 1,
+    ];
+    peer.write_all(&frame[..25]).unwrap();
+    assert!(client.poll_read().unwrap().is_empty());
+    peer.write_all(&frame[25..]).unwrap();
+    let messages = client.poll_read().unwrap();
+    assert_eq!(messages.len(), 1);
+    assert_eq!(messages[0].kind, Kind::Return);
+    assert_eq!(messages[0].reply_serial, Some(1));
+    assert_eq!(messages[0].body, [Value::Bool(true)]);
+
+    *frame.last_mut().unwrap() = 2;
+    peer.write_all(&frame).unwrap();
+    assert_eq!(
+        client.poll_read().unwrap_err().kind(),
+        ErrorKind::InvalidData
+    );
+}
