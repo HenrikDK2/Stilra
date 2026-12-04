@@ -52,6 +52,7 @@ struct Client {
     presentation_tag: u8,
 }
 
+mod capture_client;
 mod client_events;
 mod color_client;
 mod dmabuf_client;
@@ -67,6 +68,10 @@ mod subsurface_client;
 )]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mode = std::env::args().nth(1).unwrap();
+
+    if mode.starts_with("capture-") {
+        return capture_client::run(&mode);
+    }
 
     if mode.starts_with("foreign-") {
         return foreign_client::run(&mode);

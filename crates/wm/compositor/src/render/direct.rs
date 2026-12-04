@@ -176,7 +176,9 @@ impl State {
     }
 
     fn direct_surface(&self) -> Option<usize> {
-        let surface = self.top_candidate()?;
+        let surface = self
+            .top_candidate()
+            .filter(|_| !self.capture.blocks_direct())?;
         let buffer = surface.held.as_ref()?.shm();
 
         (visibility::opaque_image(surface, self.bounds()) && self.matches_output(surface, buffer))

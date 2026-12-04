@@ -1,0 +1,236 @@
+//! `ext_image_copy_capture_manager_v1`: sessions and frames over `capture/`.
+//!
+//! Behavior: `docs/phase1.md` `## Screen sharing`. Cursor sessions stop at once
+//! until cursor capture lands.
+
+use super::*;
+use crate::capture::{
+    Frame, FrameDamage, FrameData, MAX_SESSIONS, Session, StopReason, fail_frame,
+};
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use wayland_protocols::ext::image_copy_capture::v1::server::{
+    ext_image_copy_capture_cursor_session_v1::{
+        self as cursor_session, ExtImageCopyCaptureCursorSessionV1,
+    },
+    ext_image_copy_capture_frame_v1::{self as frame, ExtImageCopyCaptureFrameV1},
+    ext_image_copy_capture_manager_v1::{self as manager, ExtImageCopyCaptureManagerV1},
+    ext_image_copy_capture_session_v1::{self as session, ExtImageCopyCaptureSessionV1},
+};
+
+use wm_core::layout::Rect;
+
+/// What an `ext_image_copy_capture_session_v1` captures.
+pub(crate) enum SessionData {
+    /// Output session with its capture id.
+    Output(u32),
+    /// Stopped at creation: cursor sessions until cursor capture exists, and
+    /// sessions beyond the session limit.
+    Stopped,
+}
+
+pub fn register(display: &DisplayHandle) {
+    display.create_global::<State, ExtImageCopyCaptureManagerV1, _>(1, ());
+}
+
+global!(ExtImageCopyCaptureManagerV1);
+
+impl Dispatch<ExtImageCopyCaptureManagerV1, ()> for State {
+    fn request(
+        state: &mut Self,
+        _: &Client,
+        manager: &ExtImageCopyCaptureManagerV1,
+        request: manager::Request,
+        _: &(),
+        _: &DisplayHandle,
+        init: &mut DataInit<'_, Self>,
+    ) {
+        match request {
+            manager::Request::CreateSession {
+                session,
+                source: _,
+                options,
+            } => {
+                if !matches!(options, WEnum::Value(_)) {
+                    manager.post_error(manager::Error::InvalidOption, "unknown capture option");
+                    return;
+                }
+
+                if state.capture.sessions.len() >= MAX_SESSIONS {
+                    init.init(session, SessionData::Stopped).stopped();
+                    return;
+                }
+
+                let id = state.capture.allocate_id();
+                let object = init.init(session, SessionData::Output(id));
+                state.start_capture(id, object);
+            }
+            manager::Request::CreatePointerCursorSession { session, .. } => {
+                init.init(session, AtomicBool::new(false));
+            }
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<ExtImageCopyCaptureCursorSessionV1, AtomicBool> for State {
+    fn request(
+        _: &mut Self,
+        _: &Client,
+        cursor: &ExtImageCopyCaptureCursorSessionV1,
+        request: cursor_session::Request,
+        created: &AtomicBool,
+        _: &DisplayHandle,
+        init: &mut DataInit<'_, Self>,
+    ) {
+        if let cursor_session::Request::GetCaptureSession { session } = request {
+            if created.swap(true, Ordering::Relaxed) {
+                cursor.post_error(
+                    cursor_session::Error::DuplicateSession,
+                    "capture session already created",
+                );
+                return;
+            }
+
+            init.init(session, SessionData::Stopped).stopped();
+        }
+    }
+}
+
+impl Dispatch<ExtImageCopyCaptureSessionV1, SessionData> for State {
+    fn request(
+        state: &mut Self,
+        _: &Client,
+        object: &ExtImageCopyCaptureSessionV1,
+        request: session::Request,
+        data: &SessionData,
+        _: &DisplayHandle,
+        init: &mut DataInit<'_, Self>,
+    ) {
+        let session::Request::CreateFrame { frame } = request else {
+            return;
+        };
+
+        let session = match data {
+            SessionData::Output(id) => state.capture.session_mut(*id),
+            SessionData::Stopped => None,
+        };
+
+        let Some(session) = session else {
+            let object = init.init(frame, FrameData::new(0));
+            fail_frame(&object, frame::FailureReason::Stopped);
+            return;
+        };
+
+        if session.frame.as_ref().is_some_and(|f| f.object.is_alive()) {
+            object.post_error(session::Error::DuplicateFrame, "frame already exists");
+            return;
+        }
+
+        let object = init.init(frame, FrameData::new(session.id));
+        session.frame = Some(Frame {
+            object,
+            buffer: None,
+            damage: FrameDamage::default(),
+            captured: false,
+            idle_traced: false,
+        });
+    }
+
+    fn destroyed(
+        state: &mut Self,
+        _: wayland_server::backend::ClientId,
+        _: &ExtImageCopyCaptureSessionV1,
+        data: &SessionData,
+    ) {
+        if let SessionData::Output(id) = data {
+            state.end_capture(*id, StopReason::Client);
+        }
+    }
+}
+
+impl Dispatch<ExtImageCopyCaptureFrameV1, FrameData> for State {
+    fn request(
+        state: &mut Self,
+        _: &Client,
+        object: &ExtImageCopyCaptureFrameV1,
+        request: frame::Request,
+        data: &FrameData,
+        _: &DisplayHandle,
+        _: &mut DataInit<'_, Self>,
+    ) {
+        let bounds = state.bounds();
+
+        let Some(frame) = live_frame(state.capture.session_mut(data.session), object) else {
+            // Finished frames, and frames of stopped sessions, are not held by a session.
+            if matches!(request, frame::Request::Capture) {
+                if data.mark_captured() {
+                    object.post_error(frame::Error::AlreadyCaptured, "frame already captured");
+                } else {
+                    fail_frame(object, frame::FailureReason::Stopped);
+                }
+            }
+
+            return;
+        };
+
+        if frame.captured && !matches!(request, frame::Request::Destroy) {
+            object.post_error(frame::Error::AlreadyCaptured, "frame already captured");
+            return;
+        }
+
+        match request {
+            frame::Request::AttachBuffer { buffer } => frame.buffer = Some(buffer),
+            frame::Request::DamageBuffer {
+                x,
+                y,
+                width,
+                height,
+            } => {
+                if x < 0 || y < 0 || width <= 0 || height <= 0 {
+                    object.post_error(frame::Error::InvalidBufferDamage, "invalid damage");
+                    return;
+                }
+
+                frame
+                    .damage
+                    .add(Rect::new(x, y, width, height).clip(bounds));
+            }
+            frame::Request::Capture => {
+                if frame.buffer.is_none() {
+                    object.post_error(frame::Error::NoBuffer, "no buffer attached");
+                    return;
+                }
+
+                frame.captured = true;
+                data.mark_captured();
+            }
+            _ => {}
+        }
+    }
+
+    fn destroyed(
+        state: &mut Self,
+        _: wayland_server::backend::ClientId,
+        object: &ExtImageCopyCaptureFrameV1,
+        data: &FrameData,
+    ) {
+        let Some(session) = state.capture.session_mut(data.session) else {
+            return;
+        };
+
+        if session.frame.as_ref().is_some_and(|f| f.object == *object) {
+            session.frame = None;
+        }
+    }
+}
+
+fn live_frame<'a>(
+    session: Option<&'a mut Session>,
+    object: &ExtImageCopyCaptureFrameV1,
+) -> Option<&'a mut Frame> {
+    session?
+        .frame
+        .as_mut()
+        .filter(|frame| frame.object == *object)
+}

@@ -24,7 +24,7 @@ def line(stream, pattern):
             tail.append(raw)
 
             if re.search(pattern, raw):
-                return
+                return raw
     except TimeoutError as error:
         error.add_note(f"waiting for {pattern!r}\n" + b"".join(tail).decode(errors="replace"))
         raise

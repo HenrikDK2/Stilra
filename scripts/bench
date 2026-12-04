@@ -12,7 +12,7 @@ sys.dont_write_bytecode = True
 from bench_build import build_snapshot, cargo_target_directory
 from bench_report import report
 
-USAGE = "usage: just bench [quick|effects|output-color]"
+USAGE = "usage: just bench [quick|effects|output-color|capture]"
 SCRIPTS = Path(__file__).parent
 
 
@@ -64,6 +64,14 @@ def run_effects():
     os.execv(script, ["bench-effects", str(cargo_target_directory() / "release")])
 
 
+def run_capture():
+    """Build the capture benchmark binaries and replace this process with bench-capture."""
+    build = ["cargo", "build", "--locked", "--release", "-p", "wm", "-p", "wm-bench"]
+    sp.run([*build, "--bins", "--example", "flow-client"], check=True)
+    script = SCRIPTS / "bench-capture"
+    os.execv(script, ["bench-capture", str(cargo_target_directory() / "release")])
+
+
 def run_report(quick):
     with tempfile.TemporaryDirectory() as directory:
         out = Path(directory)
@@ -76,6 +84,9 @@ def main(arguments):
 
     if arguments == ["effects"]:
         run_effects()
+
+    if arguments == ["capture"]:
+        run_capture()
 
     if arguments not in ([], ["quick"]):
         sys.exit(USAGE)

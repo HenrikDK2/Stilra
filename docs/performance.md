@@ -33,6 +33,8 @@ Read before designing or optimizing anything on a hot path: input, protocol disp
 - Stream large inputs in rows or chunks; no whole-input intermediates (f523004, bd76d0c).
 - Align bulk-copy destinations like the source (4d0bdd4 29 MiB copy 10.11 vs 1.70 ms).
 - Batch writes and syscalls; one call per bulk transfer (84e343b).
+- Batch only while it does not multiply bytes: widening narrow damage to whole rows to save syscalls lost (9cb8e8e capture typing at 5120x1440, p99 3210 -> 20 µs after reverting).
+- Write bulk pixels into shared memory through a mapping, not positioned writes to its file (capture full frame, 1080p 1.01 vs 0.10 ms, 5120x1440 13.0 vs 1.0 ms, [S1 capture bench](benchmarks/README.md)).
 - Never read GPU memory with the CPU (ADR 0003).
 
 ## Hold less memory

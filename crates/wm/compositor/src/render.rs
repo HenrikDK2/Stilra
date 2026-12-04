@@ -145,6 +145,7 @@ impl State {
     pub fn compose(&mut self) -> bool {
         if self.presented.is_some() {
             let changed = !self.dirty.is_empty();
+            self.capture.record(&self.dirty);
             self.dirty.clear();
             return changed;
         }
@@ -319,6 +320,7 @@ impl State {
             }
         }
         output_color::convert(self);
+        self.capture.record(&self.dirty);
         self.dirty.clear();
 
         changed
