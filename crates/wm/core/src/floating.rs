@@ -63,6 +63,8 @@ pub struct Grab {
 }
 
 impl Grab {
+    /// Starts a drag at pointer `origin` on window `rect`. The grabbed edges
+    /// come from which half of `target` holds the pointer.
     pub fn new(origin: (i32, i32), target: Rect, rect: Rect) -> Self {
         Self {
             origin,

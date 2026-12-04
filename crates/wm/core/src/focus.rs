@@ -11,6 +11,7 @@ use crate::layout::{Layout, Rect};
 /// Number of workspaces; workspace indices run from 0 to `WORKSPACES - 1`.
 pub const WORKSPACES: usize = 10;
 
+/// One managed window's placement state.
 #[derive(Clone, Copy)]
 struct Window {
     id: u32,

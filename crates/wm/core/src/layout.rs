@@ -103,7 +103,7 @@ impl ColumnRows {
     }
 }
 
-/// Horizontal extent of one column in output coordinates.
+/// Horizontal extent of one column, relative to the layout origin.
 #[derive(Clone, Copy)]
 struct ColumnSpan {
     x: i32,
@@ -111,6 +111,8 @@ struct ColumnSpan {
 }
 
 impl Layout {
+    /// `weights` holds one entry per column; `order[slot]` is the column of
+    /// each explicit slot.
     pub(crate) fn new(
         name: String,
         weights: Vec<f64>,

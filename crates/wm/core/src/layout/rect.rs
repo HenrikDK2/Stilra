@@ -5,8 +5,8 @@ pub const BORDER: i32 = 2;
 
 /// Axis-aligned rectangle in screen pixels.
 ///
-/// `w` or `h` at or below zero makes the rectangle empty. Edge arithmetic
-/// saturates, so rectangles near `i32` limits never overflow.
+/// `w` or `h` at or below zero makes the rectangle empty. `clip`, `union`
+/// and `subtract` saturate right and bottom edges near `i32` limits.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Rect {
     pub x: i32,
