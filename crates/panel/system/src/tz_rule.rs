@@ -10,10 +10,15 @@ pub(crate) struct Rule {
 
 #[derive(Debug)]
 struct Boundary {
-    month: u8,
-    week: u8,
-    weekday: u8,
+    day: RuleDay,
     seconds: i32,
+}
+
+#[derive(Debug)]
+enum RuleDay {
+    MonthWeek { month: u8, week: u8, weekday: u8 },
+    Julian(u16),
+    Ordinal(u16),
 }
 
 fn seconds(text: &str) -> Option<i32> {
@@ -47,9 +52,16 @@ fn name_offset(text: &str) -> Option<(Option<i32>, &str)> {
     Some((offset, &rest[end..]))
 }
 
-impl Boundary {
-    fn parse(text: &str) -> Option<Self> {
-        let (rule, time) = text.split_once('/').unwrap_or((text, "2"));
+impl RuleDay {
+    fn parse(rule: &str) -> Option<Self> {
+        if let Some(julian) = rule.strip_prefix('J') {
+            let day = julian.parse().ok()?;
+            return (1..=365).contains(&day).then_some(Self::Julian(day));
+        }
+        if !rule.starts_with('M') {
+            let day = rule.parse().ok()?;
+            return (day <= 365).then_some(Self::Ordinal(day));
+        }
         let mut parts = rule.strip_prefix('M')?.split('.');
         let month = parts.next()?.parse().ok()?;
         let week = parts.next()?.parse().ok()?;
@@ -61,22 +73,50 @@ impl Boundary {
         {
             return None;
         }
-        Some(Self {
+        Some(Self::MonthWeek {
             month,
             week,
             weekday,
+        })
+    }
+
+    fn days(&self, year: i32) -> i64 {
+        match *self {
+            Self::Ordinal(day) => days(year, 1, 1) + i64::from(day),
+            Self::Julian(day) => {
+                let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+                days(year, 1, 1) + i64::from(day) - 1 + i64::from(leap && day >= 60)
+            }
+            Self::MonthWeek {
+                month,
+                week,
+                weekday,
+            } => {
+                let first = days(year, month, 1);
+                let day = first
+                    + (i64::from(weekday) - first - 4).rem_euclid(7)
+                    + 7 * i64::from(week - 1);
+                if date(day).month != month {
+                    day - 7
+                } else {
+                    day
+                }
+            }
+        }
+    }
+}
+
+impl Boundary {
+    fn parse(text: &str) -> Option<Self> {
+        let (rule, time) = text.split_once('/').unwrap_or((text, "2"));
+        Some(Self {
+            day: RuleDay::parse(rule)?,
             seconds: seconds(time)?,
         })
     }
+
     fn instant(&self, year: i32, prior: i32) -> i64 {
-        let first = days(year, self.month, 1);
-        let mut day = first
-            + (i64::from(self.weekday) - first - 4).rem_euclid(7)
-            + 7 * i64::from(self.week - 1);
-        if date(day).month != self.month {
-            day -= 7;
-        }
-        day * 86400 + i64::from(self.seconds - prior)
+        self.day.days(year) * 86400 + i64::from(self.seconds - prior)
     }
 }
 
