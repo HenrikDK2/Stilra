@@ -1,0 +1,350 @@
+{
+  "binaries_sha256": {
+    "wm": "dc52f5bcd041c0d198b170cf1a55b3f91bdb10ddb808cc3bbb34a60e17faed49",
+    "wm-bench": "4fcdafd6edb91eb5c36aece8a86c38f4ea5525efc8c5659319a7e52f3a80c463"
+  },
+  "resources": {
+    "startup_ns": {
+      "n": 20,
+      "min": 1773102,
+      "p50": 1932304,
+      "p95": 1995724,
+      "p99": 2108126,
+      "max": 2108126
+    },
+    "first_start_ns": 1978244,
+    "idle": {
+      "elapsed_ns": 30003188808,
+      "groups": {
+        "wm": {
+          "cpu_ticks": 0,
+          "rss_kib": 9176,
+          "pss_kib": 6297,
+          "voluntary": 1,
+          "involuntary": 0,
+          "read_bytes": 0,
+          "write_bytes": 0
+        },
+        "foot+child (284445)": {
+          "cpu_ticks": 0,
+          "rss_kib": 30228,
+          "pss_kib": 14130,
+          "voluntary": 11,
+          "involuntary": 1,
+          "read_bytes": 0,
+          "write_bytes": 0
+        },
+        "bench clients": {
+          "cpu_ticks": 0,
+          "rss_kib": 25144,
+          "pss_kib": 14848,
+          "voluntary": 1,
+          "involuntary": 0,
+          "read_bytes": 0,
+          "write_bytes": 0
+        }
+      }
+    },
+    "active": {
+      "elapsed_ns": 64139916,
+      "groups": {
+        "wm": {
+          "cpu_ticks": 6,
+          "rss_kib": 9344,
+          "pss_kib": 6912,
+          "voluntary": 512,
+          "involuntary": 10,
+          "read_bytes": 0,
+          "write_bytes": 0
+        },
+        "foot+child (284445)": {
+          "cpu_ticks": 0,
+          "rss_kib": 29352,
+          "pss_kib": 13701,
+          "voluntary": 1,
+          "involuntary": 0,
+          "read_bytes": 0,
+          "write_bytes": 0
+        },
+        "bench clients": {
+          "cpu_ticks": 12,
+          "rss_kib": 32424,
+          "pss_kib": 15455,
+          "voluntary": 527,
+          "involuntary": 27,
+          "read_bytes": 0,
+          "write_bytes": 0
+        }
+      }
+    },
+    "clock_ticks_per_second": 100,
+    "workers": 2,
+    "animated_surfaces": 1,
+    "artifact_bytes": {
+      "wm": 1066720,
+      "wm-bench": 634384
+    }
+  },
+  "latency": {
+    "focus idle 1": {
+      "scenario": "focus",
+      "requested": 12,
+      "load": false,
+      "workers": 0,
+      "animated_surfaces": 0,
+      "pacing": "keyboard focus events",
+      "warmup": 4,
+      "metrics_ns": {
+        "dispatch": {
+          "n": 12,
+          "min": 820,
+          "p50": 850,
+          "p95": 880,
+          "p99": 880,
+          "max": 880
+        },
+        "send_frame": {
+          "n": 12,
+          "min": 17440,
+          "p50": 17640,
+          "p95": 18120,
+          "p99": 18120,
+          "max": 18120
+        },
+        "key_frame": {
+          "n": 12,
+          "min": 11430,
+          "p50": 11570,
+          "p95": 11860,
+          "p99": 11860,
+          "max": 11860
+        }
+      },
+      "failures": {},
+      "malformed_lines": 0,
+      "attempted": 12
+    },
+    "focus idle 2": {
+      "scenario": "focus",
+      "requested": 12,
+      "load": false,
+      "workers": 0,
+      "animated_surfaces": 0,
+      "pacing": "keyboard focus events",
+      "warmup": 4,
+      "metrics_ns": {
+        "dispatch": {
+          "n": 12,
+          "min": 1010,
+          "p50": 1040,
+          "p95": 1110,
+          "p99": 1110,
+          "max": 1110
+        },
+        "send_frame": {
+          "n": 12,
+          "min": 17570,
+          "p50": 21100,
+          "p95": 22520,
+          "p99": 22520,
+          "max": 22520
+        },
+        "key_frame": {
+          "n": 12,
+          "min": 11400,
+          "p50": 13720,
+          "p95": 13770,
+          "p99": 13770,
+          "max": 13770
+        }
+      },
+      "failures": {},
+      "malformed_lines": 0,
+      "attempted": 12
+    },
+    "focus idle 3": {
+      "scenario": "focus",
+      "requested": 12,
+      "load": false,
+      "workers": 0,
+      "animated_surfaces": 0,
+      "pacing": "keyboard focus events",
+      "warmup": 4,
+      "metrics_ns": {
+        "dispatch": {
+          "n": 12,
+          "min": 860,
+          "p50": 930,
+          "p95": 1190,
+          "p99": 1190,
+          "max": 1190
+        },
+        "send_frame": {
+          "n": 12,
+          "min": 17000,
+          "p50": 17190,
+          "p95": 20931,
+          "p99": 20931,
+          "max": 20931
+        },
+        "key_frame": {
+          "n": 12,
+          "min": 11130,
+          "p50": 11240,
+          "p95": 14011,
+          "p99": 14011,
+          "max": 14011
+        }
+      },
+      "failures": {},
+      "malformed_lines": 0,
+      "attempted": 12
+    },
+    "launch idle 1": {
+      "scenario": "launch",
+      "requested": 4,
+      "load": false,
+      "workers": 0,
+      "animated_surfaces": 0,
+      "pacing": "keyboard focus events",
+      "warmup": 4,
+      "metrics_ns": {
+        "dispatch": {
+          "n": 4,
+          "min": 484377,
+          "p50": 553428,
+          "p95": 642560,
+          "p99": 642560,
+          "max": 642560
+        },
+        "send_frame": {
+          "n": 4,
+          "min": 29823149,
+          "p50": 29902059,
+          "p95": 30526188,
+          "p99": 30526188,
+          "max": 30526188
+        },
+        "key_spawn": {
+          "n": 4,
+          "min": 483337,
+          "p50": 552148,
+          "p95": 641500,
+          "p99": 641500,
+          "max": 641500
+        },
+        "spawn_map": {
+          "n": 4,
+          "min": 27939201,
+          "p50": 28135565,
+          "p95": 28830914,
+          "p99": 28830914,
+          "max": 28830914
+        },
+        "map_frame": {
+          "n": 4,
+          "min": 1173786,
+          "p50": 1193657,
+          "p95": 1305829,
+          "p99": 1305829,
+          "max": 1305829
+        }
+      },
+      "failures": {},
+      "malformed_lines": 0,
+      "attempted": 4
+    },
+    "focus load 1": {
+      "scenario": "focus",
+      "requested": 12,
+      "load": true,
+      "workers": 2,
+      "animated_surfaces": 1,
+      "pacing": "keyboard focus events",
+      "warmup": 4,
+      "metrics_ns": {
+        "dispatch": {
+          "n": 12,
+          "min": 1040,
+          "p50": 1190,
+          "p95": 3230,
+          "p99": 3230,
+          "max": 3230
+        },
+        "send_frame": {
+          "n": 12,
+          "min": 111792,
+          "p50": 114511,
+          "p95": 174373,
+          "p99": 174373,
+          "max": 174373
+        },
+        "key_frame": {
+          "n": 12,
+          "min": 26240,
+          "p50": 26770,
+          "p95": 42591,
+          "p99": 42591,
+          "max": 42591
+        }
+      },
+      "failures": {},
+      "malformed_lines": 0,
+      "attempted": 12
+    },
+    "launch load 1": {
+      "scenario": "launch",
+      "requested": 4,
+      "load": true,
+      "workers": 2,
+      "animated_surfaces": 1,
+      "pacing": "keyboard focus events",
+      "warmup": 4,
+      "metrics_ns": {
+        "dispatch": {
+          "n": 4,
+          "min": 474186,
+          "p50": 496677,
+          "p95": 512027,
+          "p99": 512027,
+          "max": 512027
+        },
+        "send_frame": {
+          "n": 4,
+          "min": 29812971,
+          "p50": 30574552,
+          "p95": 31946821,
+          "p99": 31946821,
+          "max": 31946821
+        },
+        "key_spawn": {
+          "n": 4,
+          "min": 473266,
+          "p50": 494267,
+          "p95": 511307,
+          "p99": 511307,
+          "max": 511307
+        },
+        "spawn_map": {
+          "n": 4,
+          "min": 28170569,
+          "p50": 28930509,
+          "p95": 30129356,
+          "p99": 30129356,
+          "max": 30129356
+        },
+        "map_frame": {
+          "n": 4,
+          "min": 1036554,
+          "p50": 1047854,
+          "p95": 1211877,
+          "p99": 1211877,
+          "max": 1211877
+        }
+      },
+      "failures": {},
+      "malformed_lines": 0,
+      "attempted": 4
+    }
+  }
+}
