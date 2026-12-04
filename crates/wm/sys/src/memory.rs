@@ -154,6 +154,11 @@ impl OutputMemory {
         }
         Ok((mapping, file))
     }
+    pub fn pixels(&mut self) -> &mut [u32] {
+        // SAFETY: mmap is page-aligned. Size seals cover the complete slice, FUTURE_WRITE
+        // excludes other writers, and the exclusive borrow covers its entire lifetime.
+        unsafe { std::slice::from_raw_parts_mut(self.0.base as *mut u32, self.0.len / 4) }
+    }
     pub fn copy(&mut self, offset: usize, bytes: &[u8]) -> io::Result<()> {
         if offset
             .checked_add(bytes.len())

@@ -4,7 +4,6 @@ use crate::{
     options::{Effect, Settings},
     playlist::Playlist,
 };
-use std::os::unix::fs::FileExt;
 use wayland_client::{
     Proxy, QueueHandle,
     protocol::{
@@ -36,7 +35,7 @@ pub struct Screen {
     pub prefetch_lead: u64,
     pub started: Option<u64>,
     slots: Vec<Slot>,
-    row: Vec<u8>,
+    flat_slide: bool,
     edge: usize,
 }
 impl Screen {
@@ -60,7 +59,7 @@ impl Screen {
             prefetch_lead: 0,
             started: None,
             slots: vec![],
-            row: vec![],
+            flat_slide: false,
             edge: 0,
         }
     }
@@ -114,11 +113,8 @@ impl Screen {
         if let Some(slot) = self.slots.iter_mut().find(|s| s.buffer == *buf) {
             slot.busy = false;
         }
-        if self.started.is_none()
-            && self.slots.len() > 1
-            && let Some(i) = self.slots.iter().position(|s| !s.busy)
-        {
-            self.slots.swap_remove(i);
+        if self.started.is_none() {
+            self.slots.retain(|slot| slot.busy);
         }
     }
     pub fn paint(&mut self, id: u32, shm: &WlShm, q: &QueueHandle<State>, now: u64) -> Result<()> {
@@ -153,71 +149,58 @@ impl Screen {
             (u128::from(elapsed) * 256 / u128::from(settings.duration)) as u32
         };
         let previous_edge = self.started.map_or(0, |_| self.edge);
-        let compare_slide = settings.effect == Effect::Slide && old.is_some();
-        let mut changed_left = w;
-        let mut changed_right = 0;
-        self.row.resize(w * 4, 0);
-        for y in 0..h {
-            let base = y * w;
-            for (x, dst) in self.row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-                let p = if let Some(old) = old
-                    && !finished
+        let dst = slot.memory.pixels();
+        let mut damage = (0, w);
+        match (settings.effect, old) {
+            (Effect::Wipe | Effect::Slide, Some(old)) => {
+                if settings.effect == Effect::Slide && self.started.is_none() {
+                    self.flat_slide = [old, new]
+                        .iter()
+                        .all(|image| image.chunks_exact(w).all(|row| row[1..] == row[..w - 1]));
+                }
+                let slide = settings.effect == Effect::Slide;
+                damage = if slide { (w, 0) } else { (previous_edge, edge) };
+                if slide && self.flat_slide {
+                    damage = (w - edge, w - previous_edge);
+                }
+                for ((dst, old), new) in dst
+                    .chunks_exact_mut(w)
+                    .zip(old.chunks_exact(w))
+                    .zip(new.chunks_exact(w))
                 {
-                    match settings.effect {
-                        Effect::Slide => {
-                            if x + edge < w {
-                                old[base + x + edge]
-                            } else {
-                                new[base + x + edge - w]
-                            }
+                    if slide && !self.flat_slide {
+                        dst[..w - edge].copy_from_slice(&old[edge..]);
+                        dst[w - edge..].copy_from_slice(&new[..edge]);
+                        if damage != (0, w) {
+                            crate::buffer::slide_damage(old, new, previous_edge, edge, &mut damage);
                         }
-                        Effect::Wipe => {
-                            if x < edge {
-                                new[base + x]
-                            } else {
-                                old[base + x]
-                            }
-                        }
-                        Effect::Fade => blend(old[base + x], new[base + x], alpha),
-                        Effect::None => new[base + x],
-                    }
-                } else {
-                    new[base + x]
-                };
-                if compare_slide && (x < changed_left || x >= changed_right) {
-                    let before = if x + previous_edge < w {
-                        old.unwrap()[base + x + previous_edge]
                     } else {
-                        new[base + x + previous_edge - w]
-                    };
-                    if before != p {
-                        changed_left = changed_left.min(x);
-                        changed_right = changed_right.max(x + 1);
+                        if slot.edge.is_none() {
+                            dst.copy_from_slice(old);
+                        }
+                        let from = slot.edge.unwrap_or(0);
+                        let strip = if slide {
+                            w - edge..w - from
+                        } else {
+                            from..edge
+                        };
+                        dst[strip.clone()].copy_from_slice(&new[strip]);
                     }
                 }
-                dst.copy_from_slice(&p.to_ne_bytes());
+                slot.edge = Some(edge);
             }
-            slot.memory.write_all_at(&self.row, (base * 4) as u64)?;
+            (Effect::Fade, Some(old)) if !finished => {
+                for ((dst, &a), &b) in dst.iter_mut().zip(old).zip(new) {
+                    *dst = blend(a, b, alpha);
+                }
+            }
+            _ => dst.copy_from_slice(new),
         }
         if s.version() >= 3 {
             s.set_buffer_scale(self.scale);
         }
         s.attach(Some(&slot.buffer), 0, 0);
-        let left = if self.started.is_some() && settings.effect == Effect::Wipe {
-            self.edge
-        } else {
-            0
-        };
-        let right = if old.is_some() && settings.effect == Effect::Wipe {
-            edge
-        } else {
-            w
-        };
-        let (left, right) = if compare_slide {
-            (changed_left, changed_right)
-        } else {
-            (left, right)
-        };
+        let (left, right) = damage;
         if left < right {
             if s.version() >= 4 {
                 s.damage_buffer(left as i32, 0, (right - left) as i32, h as i32);
@@ -232,7 +215,14 @@ impl Screen {
             }
         }
         self.edge = edge;
+        slot.busy = true;
         if finished {
+            slot.edge = Some(0);
+            for (index, other) in self.slots.iter_mut().enumerate() {
+                if index != i {
+                    other.edge = None;
+                }
+            }
             self.shown = self.playlist.as_ref().and_then(|list| list.last.clone());
             self.current = self.next.take();
             self.started = None;
@@ -248,7 +238,6 @@ impl Screen {
             self.frame_ready = false;
             s.frame(q, (id, self.generation));
         }
-        slot.busy = true;
         s.commit();
         Ok(())
     }
