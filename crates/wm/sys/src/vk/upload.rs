@@ -1,25 +1,111 @@
+use super::QuadPipelines;
 use super::canvas::{Area, Canvas, Paint};
 use super::ffi::*;
 use super::staging::Staging;
 use super::texture::Texture;
 use std::io::{Error, Result};
+use std::rc::Rc;
+
+/// Texture pixels are 4-byte BGRA or ARGB words.
+const BYTES_PER_PIXEL: usize = 4;
+
+/// Smallest staging chunk; larger uploads round up to a power of two.
+const MIN_CHUNK_SIZE: usize = 64 * 1024;
+
+/// `VK_BUFFER_USAGE_TRANSFER_SRC_BIT`.
+const BUFFER_USAGE_TRANSFER_SRC: u32 = 0x1;
+
+/// `VK_IMAGE_ASPECT_COLOR_BIT`.
+const IMAGE_ASPECT_COLOR: u32 = 0x1;
+
+/// `VK_IMAGE_LAYOUT_GENERAL`: textures stay in this layout after creation.
+const IMAGE_LAYOUT_GENERAL: u32 = 1;
+
+/// One persistent staging buffer and the bytes reserved in it this frame.
+struct Chunk {
+    staging: Staging,
+    used: usize,
+}
 
 /// Write cursor wraps only after the previous submission completes.
 #[derive(Default)]
 pub(super) struct UploadRing {
-    chunks: Vec<(Staging, usize)>,
+    chunks: Vec<Chunk>,
+    /// First chunk that may still have room; earlier chunks are full this frame.
     index: usize,
 }
 
 impl UploadRing {
     pub fn rewind(&mut self) {
-        for (_, used) in &mut self.chunks {
-            *used = 0;
+        for chunk in &mut self.chunks {
+            chunk.used = 0;
         }
         self.index = 0;
     }
+
+    /// Reserves `size` bytes in the first chunk with room at or after the cursor,
+    /// appending a new chunk when none fits. Returns the chunk and the reserved offset.
+    fn reserve(
+        &mut self,
+        graphics: &Rc<QuadPipelines>,
+        size: usize,
+    ) -> Result<(&mut Staging, usize)> {
+        while let Some(chunk) = self.chunks.get_mut(self.index) {
+            if chunk.staging.len() - chunk.used >= size {
+                break;
+            }
+            self.index += 1;
+        }
+
+        if self.index == self.chunks.len() {
+            let capacity = size.next_power_of_two().max(MIN_CHUNK_SIZE);
+            let staging = Staging::new(graphics.clone(), capacity, BUFFER_USAGE_TRANSFER_SRC)?;
+            self.chunks.push(Chunk { staging, used: 0 });
+        }
+
+        let chunk = &mut self.chunks[self.index];
+        let offset = chunk.used;
+        chunk.used += size;
+        Ok((&mut chunk.staging, offset))
+    }
 }
 
+/// Checks that `rect` is nonempty and inside a `width` x `height` texture, and that
+/// `pixels` holds the whole texture.
+fn upload_region_valid(rect: Area, width: u32, height: u32, pixels: &[u8]) -> bool {
+    rect.x >= 0
+        && rect.y >= 0
+        && rect.width != 0
+        && rect.height != 0
+        && rect.width <= width.saturating_sub(rect.x as u32)
+        && rect.height <= height.saturating_sub(rect.y as u32)
+        && pixels.len() >= width as usize * height as usize * BYTES_PER_PIXEL
+}
+
+/// Copy of tightly packed `rect` rows at `buffer_offset` into the same texture region.
+fn region_copy(buffer_offset: usize, rect: Area) -> BufferImageCopy {
+    BufferImageCopy {
+        buffer_offset: buffer_offset as u64,
+        image_subresource: ImageSubresourceLayers {
+            aspect_mask: IMAGE_ASPECT_COLOR,
+            layer_count: 1,
+            ..Default::default()
+        },
+        image_offset: Offset3D {
+            x: rect.x,
+            y: rect.y,
+            z: 0,
+        },
+        image_extent: Extent3D {
+            width: rect.width,
+            height: rect.height,
+            depth: 1,
+        },
+        ..Default::default()
+    }
+}
+
+/// Upload phase of a canvas frame: create textures and record their pixel copies.
 pub struct Uploads<'a> {
     pub(super) canvas: &'a mut Canvas,
 }
@@ -36,24 +122,29 @@ impl Uploads<'_> {
 
     /// Returns true if the caller must upload the entire surface.
     pub fn texture(&mut self, id: u32, width: u32, height: u32, alpha: bool) -> Result<bool> {
-        let c = &mut self.canvas;
-        if c.textures
+        let canvas = &mut self.canvas;
+        if canvas
+            .textures
             .get(&id)
-            .is_some_and(|t| t.dimensions == (width, height, alpha))
+            .is_some_and(|texture| texture.dimensions == (width, height, alpha))
         {
             return Ok(false);
         }
-        if c.textures.contains_key(&id) {
+
+        if canvas.textures.contains_key(&id) {
             // Recorded commands may still reference the replaced texture.
-            c.retired.push(c.textures.remove(&id).unwrap());
+            canvas.retired.push(canvas.textures.remove(&id).unwrap());
         }
-        let texture = Texture::new(c.target.graphics.clone(), width, height, alpha)?;
-        texture.barrier(c.slot.command, true, false);
-        c.created.push(id);
-        c.textures.insert(id, texture);
+
+        let texture = Texture::new(canvas.target.graphics.clone(), width, height, alpha)?;
+        texture.barrier(canvas.slot.command, true, false);
+        canvas.created.push(id);
+        canvas.textures.insert(id, texture);
         Ok(true)
     }
 
+    /// Records a copy of `rect` from `pixels`, a full texture image with tightly packed
+    /// rows. Rows with a `solid_rows` color are filled with it instead of copied.
     pub fn write(
         &mut self,
         id: u32,
@@ -61,80 +152,44 @@ impl Uploads<'_> {
         pixels: &[u8],
         solid_rows: &[Option<[u8; 4]>],
     ) -> Result<()> {
-        let c = &mut self.canvas;
-        let texture = c
+        let canvas = &mut self.canvas;
+        let texture = canvas
             .textures
             .get(&id)
             .ok_or_else(|| Error::other("unknown texture"))?;
         let (width, height, _) = texture.dimensions;
-        if rect.x < 0
-            || rect.y < 0
-            || rect.width == 0
-            || rect.height == 0
-            || rect.width > width.saturating_sub(rect.x as u32)
-            || rect.height > height.saturating_sub(rect.y as u32)
-            || pixels.len() < width as usize * height as usize * 4
-        {
+        if !upload_region_valid(rect, width, height, pixels) {
             return Err(Error::other("invalid texture upload region"));
         }
-        let row = rect.width as usize * 4;
+
+        let row = rect.width as usize * BYTES_PER_PIXEL;
         let size = row * rect.height as usize;
-        let ring = &mut c.uploads;
-        while let Some((chunk, used)) = ring.chunks.get_mut(ring.index) {
-            if chunk.len() - *used >= size {
-                break;
-            }
-            ring.index += 1;
-        }
-        if ring.index == ring.chunks.len() {
-            let capacity = size.next_power_of_two().max(64 * 1024);
-            ring.chunks
-                .push((Staging::new(c.target.graphics.clone(), capacity, 1)?, 0));
-        }
-        let (chunk, used) = &mut ring.chunks[ring.index];
-        let offset = *used;
-        *used += size;
-        let start = (rect.y as usize * width as usize + rect.x as usize) * 4;
+        let (chunk, offset) = canvas.uploads.reserve(&canvas.target.graphics, size)?;
+
+        let start = (rect.y as usize * width as usize + rect.x as usize) * BYTES_PER_PIXEL;
         for (i, src) in pixels[start..]
-            .chunks(width as usize * 4)
+            .chunks(width as usize * BYTES_PER_PIXEL)
             .take(rect.height as usize)
             .enumerate()
         {
             let solid = solid_rows.get(rect.y as usize + i).copied().flatten();
             chunk.write_row(offset + i * row, &src[..row], solid);
         }
-        let copy = BufferImageCopy {
-            buffer_offset: offset as u64,
-            image_subresource: ImageSubresourceLayers {
-                aspect_mask: 1,
-                layer_count: 1,
-                ..Default::default()
-            },
-            image_offset: Offset3D {
-                x: rect.x,
-                y: rect.y,
-                z: 0,
-            },
-            image_extent: Extent3D {
-                width: rect.width,
-                height: rect.height,
-                depth: 1,
-            },
-            ..Default::default()
-        };
-        texture.barrier(c.slot.command, false, false);
+
+        let copy = region_copy(offset, rect);
+        texture.barrier(canvas.slot.command, false, false);
         // SAFETY: both regions are in bounds. Slot retains source and destination.
         unsafe {
-            (c.target.graphics.functions.upload)(
-                c.slot.command,
+            (canvas.target.graphics.functions.upload)(
+                canvas.slot.command,
                 chunk.buffer,
                 texture.image,
-                1,
+                IMAGE_LAYOUT_GENERAL,
                 1,
                 &copy,
             )
         };
-        texture.barrier(c.slot.command, false, true);
+        texture.barrier(canvas.slot.command, false, true);
         Ok(())
     }
 }
