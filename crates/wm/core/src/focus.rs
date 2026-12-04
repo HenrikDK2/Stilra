@@ -131,11 +131,13 @@ impl Desktop {
             }
         }
     }
+
     pub fn workspace_of(&self, id: u32) -> Option<usize> {
         self.spaces
             .iter()
             .position(|space| space.windows.iter().any(|w| w.id == id))
     }
+
     pub fn tiled(&self, id: u32) -> bool {
         self.spaces
             .iter()

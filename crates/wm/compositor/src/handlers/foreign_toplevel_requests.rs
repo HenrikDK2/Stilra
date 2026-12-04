@@ -61,7 +61,7 @@ impl Dispatch<ExtHandle, Key> for State {
 
 impl Dispatch<WlrHandle, Key> for State {
     fn request(
-        s: &mut Self,
+        state: &mut Self,
         _: &Client,
         _: &WlrHandle,
         req: wlr_handle::Request,
@@ -70,7 +70,7 @@ impl Dispatch<WlrHandle, Key> for State {
         _: &mut DataInit<'_, Self>,
     ) {
         use wlr_handle::Request::*;
-        let Some(surface) = s
+        let Some(surface) = state
             .surfaces
             .iter()
             .find(|surface| (surface.id, surface.map_generation) == *key && listed(surface))
@@ -85,38 +85,40 @@ impl Dispatch<WlrHandle, Key> for State {
                 } else {
                     id
                 };
-                if let Some(space) = s.model.workspace_of(owner) {
-                    s.model.switch(space);
-                    s.model.focus(owner);
-                    if let Some(rect) = s.model.rect(owner) {
-                        s.dirty.add(rect);
+                if let Some(space) = state.model.workspace_of(owner) {
+                    state.model.switch(space);
+                    state.model.focus(owner);
+                    if let Some(rect) = state.model.rect(owner) {
+                        state.dirty.add(rect);
                     }
-                    s.arrange();
+                    state.arrange();
                 }
-                if s.surfaces
+                if state
+                    .surfaces
                     .iter()
                     .any(|w| w.id == id && w.xfloating && w.rect.is_some())
                 {
-                    s.change_focus(Some(id));
+                    state.change_focus(Some(id));
                 }
             }
             Close => {
                 if let Some(xid) = surface.xwindow {
-                    s.xclose.push(xid);
+                    state.xclose.push(xid);
                 } else if let Some(role) = &surface.top {
                     role.close();
                 }
             }
             SetFullscreen { .. } | UnsetFullscreen => {
                 let fullscreen = matches!(req, SetFullscreen { .. });
-                s.model.set_fullscreen(id, fullscreen);
-                if fullscreen && s.model.rect(id).is_some() && s.model.current() != Some(id) {
-                    s.model.focus(id);
+                state.model.set_fullscreen(id, fullscreen);
+                if fullscreen && state.model.rect(id).is_some() && state.model.current() != Some(id)
+                {
+                    state.model.focus(id);
                 }
-                s.arrange();
+                state.arrange();
             }
             SetMaximized | UnsetMaximized => {
-                s.set_floating(id, matches!(req, UnsetMaximized), None)
+                state.set_floating(id, matches!(req, UnsetMaximized), None)
             }
             _ => {}
         }

@@ -1,17 +1,18 @@
 use super::*;
+use std::os::unix::fs::FileExt;
 
 pub(super) fn exercise(
-    g: &wayland_client::globals::GlobalList,
+    globals: &wayland_client::globals::GlobalList,
     queue: &mut wayland_client::EventQueue<Client>,
-    s: &mut Client,
+    client: &mut Client,
     comp: &wl_compositor::WlCompositor,
     shm: &wl_shm::WlShm,
     path: &std::path::Path,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let q = &queue.handle();
-    let manager = g.bind::<wl_subcompositor::WlSubcompositor, _, _>(q, 1..=1, ())?;
+    let manager = globals.bind::<wl_subcompositor::WlSubcompositor, _, _>(q, 1..=1, ())?;
     let child = comp.create_surface(q, ());
-    let role = manager.get_subsurface(&child, &s.surface, q, ());
+    let role = manager.get_subsurface(&child, &client.surface, q, ());
     role.set_position(10, 10);
     let mut tile = std::fs::OpenOptions::new()
         .create_new(true)
@@ -25,20 +26,19 @@ pub(super) fn exercise(
     child.attach(Some(&buffer), 0, 0);
     child.damage(0, 0, 8, 8);
     child.commit();
-    queue.roundtrip(s)?;
+    queue.roundtrip(client)?;
     eprintln!("cached");
-    s.done = false;
-    while !s.done {
-        queue.blocking_dispatch(s)?;
+    client.done = false;
+    while !client.done {
+        queue.blocking_dispatch(client)?;
     }
-    s.surface.commit();
-    queue.roundtrip(s)?;
+    client.surface.commit();
+    queue.roundtrip(client)?;
     eprintln!("applied");
-    s.done = false;
-    while !s.done {
-        queue.blocking_dispatch(s)?;
+    client.done = false;
+    while !client.done {
+        queue.blocking_dispatch(client)?;
     }
-    use std::os::unix::fs::FileExt;
     let alpha = pool.create_buffer(0, 8, 8, 32, wl_shm::Format::Argb8888, q, ());
     let opaque = [255; 256];
     let translucent = [128; 256];
@@ -56,19 +56,19 @@ pub(super) fn exercise(
         child.attach(Some(&alpha), 0, 0);
         child.damage(x, y, w, h);
         child.commit();
-        s.surface.commit();
-        queue.roundtrip(s)?;
+        client.surface.commit();
+        queue.roundtrip(client)?;
         eprintln!("alpha update {name}");
-        s.done = false;
-        while !s.done {
-            queue.blocking_dispatch(s)?;
+        client.done = false;
+        while !client.done {
+            queue.blocking_dispatch(client)?;
         }
     }
     tile.set_len(0)?;
     child.attach(Some(&alpha), 0, 0);
     child.damage(0, 0, 8, 8);
     child.commit();
-    s.surface.commit();
-    queue.roundtrip(s)?;
+    client.surface.commit();
+    queue.roundtrip(client)?;
     Ok(())
 }
