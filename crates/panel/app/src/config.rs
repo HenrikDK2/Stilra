@@ -95,7 +95,7 @@ pub fn load(path: Option<&Path>) -> Config {
         .unwrap_or_default();
     let mut config = Config {
         theme: Theme::base(false),
-        dock: "foot firefox nautilus editor mail music settings"
+        dock: "foot firefox nautilus editor chat music settings"
             .split_whitespace()
             .map(str::to_owned)
             .collect(),

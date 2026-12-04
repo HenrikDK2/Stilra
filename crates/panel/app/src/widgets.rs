@@ -1,5 +1,6 @@
 use crate::{
     config::{Config, Theme},
+    dock::AppIcon,
     providers::*,
 };
 
@@ -25,7 +26,7 @@ impl Rect {
 pub enum Kind {
     Mode,
     Cell(Workspace),
-    Dock(bool, usize),
+    Dock(AppIcon, bool, usize),
     Launcher,
     Status(bool, usize),
     Clock,
@@ -71,7 +72,7 @@ impl Rail {
             let (focus, count) = windows.window(id);
             add(
                 rect(14, 227 + i as i32 * 52, 44, 44),
-                Kind::Dock(focus, count),
+                Kind::Dock(AppIcon::from_id(id), focus, count),
             )
         }
         add(
@@ -104,7 +105,7 @@ impl Widget {
             Kind::Cell(Workspace::Active) => t.active,
             Kind::Cell(Workspace::Occupied) => t.occupied,
             Kind::Cell(Workspace::Empty) => t.empty,
-            Kind::Dock(true, _) => t.soft,
+            Kind::Dock(_, true, _) => t.soft,
             Kind::Status(..) | Kind::Clock => 0,
             _ => t.card,
         }

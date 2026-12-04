@@ -2,7 +2,7 @@ use crate::{
     Result, State,
     buffer::Slot,
     config::Config,
-    paint::Painter,
+    paint::{Painter, Shapes},
     providers::Demo,
     widgets::{Rail, Rect},
 };
@@ -27,6 +27,7 @@ pub struct Screen {
     slots: Vec<Slot>,
     pixels: Vec<u32>,
     dirty: Vec<bool>,
+    shapes: Shapes,
 }
 impl Screen {
     pub fn new(output: WlOutput) -> Self {
@@ -40,6 +41,7 @@ impl Screen {
             slots: vec![],
             pixels: vec![],
             dirty: vec![],
+            shapes: Shapes::default(),
         }
     }
     pub fn create(
@@ -70,6 +72,7 @@ impl Screen {
     }
     pub fn reset(&mut self) {
         self.slots.clear();
+        self.shapes = Shapes::default();
         self.rail = None
     }
     pub fn reload(&mut self, next: &Config, old: &Config) {
@@ -104,6 +107,7 @@ impl Screen {
         shm: &WlShm,
         q: &QueueHandle<State>,
         cfg: &Config,
+        measure: bool,
     ) -> Result<()> {
         let (w, h) = self.logical;
         if w == 0 || h == 0 {
@@ -134,6 +138,7 @@ impl Screen {
         } else {
             return Ok(());
         };
+        let start = measure.then(std::time::Instant::now);
         let rail = self.rail.as_ref().unwrap();
         let bounds = |i: usize| {
             if i == 0 {
@@ -163,8 +168,15 @@ impl Screen {
             for row in rows(r) {
                 self.pixels[row].fill(0)
             }
-            Painter::new(&mut self.pixels, w as i32, h as i32, self.scale, r)
-                .rail(rail, &cfg.theme);
+            Painter::new(
+                &mut self.pixels,
+                w as i32,
+                h as i32,
+                self.scale,
+                r,
+                &mut self.shapes,
+            )
+            .rail(rail, &cfg.theme);
             s.damage(r.x, r.y, r.w, r.h);
             for slot in &mut self.slots {
                 if slot.stale.is_empty() {
@@ -189,6 +201,16 @@ impl Screen {
             }
         }
         slot.stale.fill(false);
+        if let Some(start) = start {
+            s.frame(q, ());
+            if !self.dirty[0] {
+                eprintln!(
+                    "widget-redraw {} {}",
+                    self.dirty.iter().filter(|d| **d).count(),
+                    start.elapsed().as_nanos()
+                );
+            }
+        }
         self.dirty.fill(false);
         slot.busy = true;
         if s.version() >= 3 {

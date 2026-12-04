@@ -113,3 +113,16 @@ impl Dispatch<wl_buffer::WlBuffer, u32> for State {
         }
     }
 }
+
+impl Dispatch<wayland_client::protocol::wl_callback::WlCallback, ()> for State {
+    fn event(
+        _: &mut Self,
+        _: &wayland_client::protocol::wl_callback::WlCallback,
+        _: wayland_client::protocol::wl_callback::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        eprintln!("panel-frame-ready");
+    }
+}

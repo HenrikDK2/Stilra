@@ -10,3 +10,5 @@ workspace = true
 wayland-client = "0.31"
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }
 wm-sys = { path = "../../wm/sys" }
+shared-raster = { path = "../../shared/raster" }
+shared-image = { path = "../../shared/image" }

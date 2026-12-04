@@ -3,56 +3,81 @@ use crate::{
     providers::Workspace,
     widgets::{Kind, Rail, Rect},
 };
-pub struct Painter<'a> {
-    pixels: &'a mut [u32],
-    width: i32,
-    height: i32,
-    scale: i32,
-    clip: Rect,
+use shared_raster::{Canvas, Color, FillRule, Mask, Path, Rect as Clip};
+use std::collections::BTreeMap;
+
+#[derive(Default)]
+pub struct Shapes {
+    masks: BTreeMap<(i32, i32, i32, i32), Mask>,
 }
+
+pub struct Painter<'a> {
+    canvas: Canvas<'a>,
+    shapes: &'a mut Shapes,
+    scale: i32,
+    height: i32,
+}
+
 impl<'a> Painter<'a> {
-    pub fn new(pixels: &'a mut [u32], width: i32, height: i32, scale: i32, clip: Rect) -> Self {
+    pub fn new(
+        pixels: &'a mut [u32],
+        width: i32,
+        height: i32,
+        scale: i32,
+        clip: Rect,
+        shapes: &'a mut Shapes,
+    ) -> Self {
+        let stride = (width * scale) as usize;
+        let mut canvas = Canvas::new(pixels, stride as u32, (height * scale) as u32, stride);
+        canvas.set_clip(Clip::new(
+            clip.x * scale,
+            clip.y * scale,
+            (clip.w * scale) as u32,
+            (clip.h * scale) as u32,
+        ));
         Self {
-            pixels,
-            width,
-            height,
+            canvas,
+            shapes,
             scale,
-            clip,
+            height,
         }
     }
-    fn round(&mut self, r: Rect, radius: i32, rgba: u32, stroke: i32) {
-        let s = self.scale;
-        let x0 = r.x.max(self.clip.x).max(0) * s;
-        let y0 = r.y.max(self.clip.y).max(0) * s;
-        let x1 = (r.x + r.w).min(self.clip.x + self.clip.w).min(self.width) * s;
-        let y1 = (r.y + r.h).min(self.clip.y + self.clip.h).min(self.height) * s;
-        if x1 <= x0 || y1 <= y0 || rgba & 255 == 0 {
+
+    fn round(&mut self, rect: Rect, radius: i32, rgba: u32, stroke: i32) {
+        if rgba & 255 == 0 || rect.w <= 0 || rect.h <= 0 {
             return;
         }
-        let a = rgba & 255;
-        let src = [rgba >> 8 & 255, rgba >> 16 & 255, rgba >> 24, 255].map(|c| (c * a + 127) / 255);
-        let inside = |x: i32, y: i32, inset: i32| {
-            let (w, h) = ((r.w - 2 * inset) * s, (r.h - 2 * inset) * s);
-            let (x, y) = (x - (r.x + inset) * s, y - (r.y + inset) * s);
-            if x < 0 || y < 0 || x >= w || y >= h {
-                return false;
-            }
-            let rad = ((radius - inset).max(0) * s).min(w / 2).min(h / 2);
-            let dx = (rad - x - 1).max(x - w + rad).max(0);
-            let dy = (rad - y - 1).max(y - h + rad).max(0);
-            dx * dx + dy * dy <= rad * rad
-        };
-        for y in y0..y1 {
-            for x in x0..x1 {
-                if inside(x, y, 0) && (stroke == 0 || !inside(x, y, stroke)) {
-                    let p = &mut self.pixels[(y * self.width * s + x) as usize];
-                    let dst = *p;
-                    *p = src.iter().enumerate().fold(0, |v, (i, c)| {
-                        v | ((c + ((dst >> (i * 8) & 255) * (255 - a) + 127) / 255) << (i * 8))
-                    });
+
+        let width = rect.w * self.scale;
+        let height = rect.h * self.scale;
+        let radius = radius * self.scale;
+        let stroke = stroke * self.scale;
+        let mask = self
+            .shapes
+            .masks
+            .entry((width, height, radius, stroke))
+            .or_insert_with(|| {
+                let mut path = Path::new();
+                path.rounded_rect(0., 0., width as f32, height as f32, [radius as f32; 4]);
+                if stroke > 0 {
+                    path.rounded_rect(
+                        stroke as f32,
+                        stroke as f32,
+                        (width - 2 * stroke) as f32,
+                        (height - 2 * stroke) as f32,
+                        [(radius - stroke).max(0) as f32; 4],
+                    );
                 }
-            }
-        }
+                let mut mask = Mask::new(width as usize, height as usize);
+                mask.fill(&path, FillRule::EvenOdd);
+                mask
+            });
+        self.canvas.composite(
+            mask,
+            rect.x * self.scale,
+            rect.y * self.scale,
+            Color::from_rgba(rgba),
+        );
     }
     pub fn rail(&mut self, rail: &Rail, t: &Theme) {
         let glass = Rect::new(0, 0, 72, self.height);
@@ -67,6 +92,17 @@ impl<'a> Painter<'a> {
                 _ => 8,
             };
             self.round(r, radius, w.color(t), 0);
+            if let Kind::Dock(icon, _, _) = w.kind {
+                icon.draw(
+                    &mut self.canvas,
+                    Clip::new(
+                        r.x * self.scale,
+                        r.y * self.scale,
+                        (r.w * self.scale) as u32,
+                        (r.h * self.scale) as u32,
+                    ),
+                );
+            }
             match w.kind {
                 Kind::Cell(Workspace::Occupied) => {
                     self.round(Rect::new(r.x + r.w - 7, r.y + 3, 4, 4), 2, t.text2, 0)
@@ -74,7 +110,7 @@ impl<'a> Painter<'a> {
                 Kind::Cell(Workspace::Empty) | Kind::Launcher => {
                     self.round(r, radius, t.separator, 1)
                 }
-                Kind::Dock(focused, count) if count > 0 => {
+                Kind::Dock(_, focused, count) if count > 0 => {
                     let h = if focused { 20 } else { 6 };
                     self.round(
                         Rect::new(1, r.y + (r.h - h) / 2, 3, h),

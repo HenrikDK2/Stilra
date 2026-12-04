@@ -105,9 +105,6 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
         match event {
             Enter { surface, .. } => {
                 s.keyboard_output = s.output(&surface);
-                if let Some(screen) = s.keyboard_output.and_then(|id| s.screens.get_mut(&id)) {
-                    screen.interaction(true, Some(0))
-                }
             }
             Leave { .. } => {
                 if let Some(screen) = s
@@ -129,6 +126,7 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
                 let Some(rail) = &screen.rail else { return };
                 let pos = rail.focus.unwrap_or(0);
                 let index = match key {
+                    103 | 108 | 105 | 106 | 15 if rail.focus.is_none() => Some(0),
                     103 => Some(pos.saturating_sub(if (3..=10).contains(&pos) { 2 } else { 1 })),
                     108 => Some(
                         (pos + if (1..=8).contains(&pos) { 2 } else { 1 })

@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 mod buffer;
 mod config;
+mod dock;
 mod input;
 mod paint;
 mod protocol;
@@ -26,6 +27,7 @@ use wm_sys::{
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 #[derive(Default)]
 struct State {
+    measure: bool,
     compositor: Option<WlCompositor>,
     shell: Option<ZwlrLayerShellV1>,
     shm: Option<WlShm>,
@@ -46,7 +48,10 @@ fn run() -> Result<()> {
     let mut queue = conn.new_event_queue();
     let q = queue.handle();
     let _registry = conn.display().get_registry(&q, ());
-    let mut state = State::default();
+    let mut state = State {
+        measure: std::env::var_os("WM_PANEL_MEASURE").is_some(),
+        ..State::default()
+    };
     queue.roundtrip(&mut state)?;
     let compositor = state.compositor.clone().ok_or("missing wl_compositor")?;
     let shell = state.shell.clone().ok_or("missing layer shell")?;
@@ -63,7 +68,7 @@ fn run() -> Result<()> {
             if screen.surface.is_none() {
                 screen.create(id, &compositor, &shell, &q)
             }
-            screen.paint(id, &shm, &q, &config)?;
+            screen.paint(id, &shm, &q, &config, state.measure)?;
         }
         conn.flush()?;
         let Some(guard) = queue.prepare_read() else {
