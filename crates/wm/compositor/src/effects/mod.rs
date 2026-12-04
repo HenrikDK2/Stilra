@@ -29,8 +29,9 @@ impl State {
                 };
                 owner = next;
             }
-            let fullscreen = owner.top.is_some() && self.model.fullscreen(owner.id);
-            let effects = if owner.top.is_some() && !fullscreen {
+            let window = owner.top.is_some() || owner.xwindow.is_some();
+            let fullscreen = window && self.model.fullscreen(owner.id);
+            let effects = if window && !fullscreen {
                 self.window.resolve(&self.apps, owner.app_id.as_deref())
             } else {
                 Effects::default()

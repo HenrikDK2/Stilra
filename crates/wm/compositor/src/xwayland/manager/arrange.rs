@@ -174,6 +174,7 @@ impl Manager {
                 continue;
             };
             if std::mem::take(&mut w.class_changed) {
+                surf.app_id = std::str::from_utf8(&w.class).ok().map(str::to_owned);
                 surf.pass_combos.clear();
                 if s.xkeys == crate::xwayland::Keys::Rules
                     && let Ok(class) = std::str::from_utf8(&w.class)
@@ -213,6 +214,7 @@ impl Manager {
                 a.set_fullscreen(&mut self.conn, id, &w.states, full, &mut self.scratch)?;
             }
         }
+        s.resolve_effects();
         Ok(focus)
     }
 }
