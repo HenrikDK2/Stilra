@@ -1,5 +1,0 @@
-00:00:00.000 [INFO] [util/env.c:25] Loading WLR_RENDERER option: gles2
-00:00:00.000 [INFO] [backend/headless/backend.c:60] Creating headless backend
-00:00:00.030 [INFO] [render/gles2/renderer.c:539] Using OpenGL ES 3.2 Mesa 26.3.1
-00:00:00.030 [INFO] [render/gles2/renderer.c:541] GL renderer: AMD Radeon RX 7900 XTX (radeonsi, navi31, ACO, DRM 3.64, 7.3.7-cachyos-lto)
-00:00:00.000 [INFO] [render/wlr_renderer.c:157] Opening DRM render node '/dev/dri/renderD128' from WLR_RENDER_DRM_DEVICE
