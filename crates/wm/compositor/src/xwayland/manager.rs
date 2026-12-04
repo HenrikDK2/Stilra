@@ -487,6 +487,11 @@ impl Manager {
         }
         Ok(())
     }
+    pub fn rematch_classes(&mut self) {
+        for window in self.windows.values_mut() {
+            window.class_changed = true;
+        }
+    }
     pub fn transfer(&mut self, token: u64) -> io::Result<()> {
         self.selection.service(&mut self.conn, token)
     }

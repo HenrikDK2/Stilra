@@ -189,6 +189,15 @@ pub(super) fn interactions(
     assert_eq!(pixel(165, 5), [0x99, 0x33, 0x11]);
     assert_eq!(pixel(180, 8), [0x22, 0xbb, 0x44]);
     assert_eq!(pixel(192, 8), [0x99, 0x33, 0x11]);
+    fs::write(
+        dir.join("new-config"),
+        "layout mixed {\n columns = 60% 40%\n}\napp Probe {\n exclusive-keys = g\n}\n",
+    )?;
+    fs::rename(dir.join("new-config"), dir.join("config"))?;
+    geometry(d, w, 124, 236)?;
+    send(&["g"])?;
+    key(d, w, 42, true)?;
+    key(d, w, 42, false)?;
     d.c.destroy_window(popup.unwrap())?;
     d.c.flush()?;
     assert_eq!(pixel(0, 0), [68, 164, 218]);

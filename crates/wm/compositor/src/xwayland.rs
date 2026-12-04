@@ -210,6 +210,11 @@ impl Server {
         }
         Ok(())
     }
+    pub fn rematch_classes(&mut self) {
+        if let Some(server) = &mut self.running {
+            server.manager.rematch_classes();
+        }
+    }
     pub fn ready(&mut self) -> io::Result<()> {
         if let Some(server) = self.running.as_mut()
             && let Some(mut fd) = server.ready.take()

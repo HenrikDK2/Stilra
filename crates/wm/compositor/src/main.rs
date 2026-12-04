@@ -189,8 +189,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let programs = spawn::Programs::new(
         signals,
-        term,
-        launch,
+        term.clone(),
+        launch.clone(),
         name.to_owned(),
         xserver
             .as_ref()
@@ -252,19 +252,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let result = (|| -> Result<(), Box<dyn std::error::Error>> {
         starts.configure(&s)?;
         while !s.exit {
-            let token=poll.wait()?;
+            let token = poll.wait()?;
             match token {
                 10 => s.expire_notice()?,
                 autostart::TOKEN => starts.fired(&mut s, name)?,
-                8 => config::saved(
-                    watch.as_mut().unwrap(),
-                    config_path.as_deref(),
-                    &mut s,
-                    &commands,
-                    &mut starts,
-                    name,
-                )?,
                 9 => break,
+                8 => {
+                    config::saved(
+                        watch.as_mut().unwrap(),
+                        config_path.as_deref(),
+                        &mut s,
+                        &commands,
+                        &mut starts,
+                        name,
+                    )?;
+                    if let Some(server) = &mut xserver {
+                        server.rematch_classes();
+                    }
+                }
 
                 xwayland::WIRE | xwayland::TRANSFER.. => {}
                 xwayland::LISTENER => {

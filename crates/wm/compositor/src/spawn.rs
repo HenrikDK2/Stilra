@@ -9,18 +9,27 @@ pub struct Programs {
     launcher: Option<Command>,
     children: Vec<Child>,
     pub signals: Signals,
-    display:Option<(String,PathBuf)>,
+    display: Option<(String, PathBuf)>,
 }
 impl Programs {
-    pub fn new(signals: Signals,terminal:String,launcher:String,socket:String,display:Option<(&str,&std::path::Path)>)->Self {
-        let mut programs=Self{
-            terminal:None,launcher:None,children:Vec::new(),signals,
-            display:display.map(|(name,auth)|(name.to_owned(),auth.to_owned())),
+    pub fn new(
+        signals: Signals,
+        terminal: String,
+        launcher: String,
+        socket: String,
+        display: Option<(&str, &std::path::Path)>,
+    ) -> Self {
+        let mut programs = Self {
+            terminal: None,
+            launcher: None,
+            children: Vec::new(),
+            signals,
+            display: display.map(|(name, auth)| (name.to_owned(), auth.to_owned())),
         };
-        programs.configure(&terminal,&launcher,&socket);
+        programs.configure(&terminal, &launcher, &socket);
         programs
     }
-    pub fn configure(&mut self,terminal:&str,launcher:&str,socket:&str){
+    pub fn configure(&mut self, terminal: &str, launcher: &str, socket: &str) {
         let command = |spec: &str| {
             let words = wm_core::config::command_words(spec).ok()?;
             let mut args = words.iter();

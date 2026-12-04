@@ -339,7 +339,7 @@ impl State {
         if down {
             self.grab_serial = Some(self.serial)
         }
-        let held=self.xfocus.hold(self.serial,time,key,down,self.mods);
+        let held = self.xfocus.hold(self.serial, time, key, down, self.mods);
         for keyboard in &mut self.keyboards {
             let k = &keyboard.object;
             let mask = 1u64 << (i % 64);
@@ -352,7 +352,9 @@ impl State {
                 if down {
                     keyboard.focused_presses[i / 64] |= mask;
                 }
-                if held {continue;}
+                if held {
+                    continue;
+                }
                 k.key(
                     self.serial,
                     time,
