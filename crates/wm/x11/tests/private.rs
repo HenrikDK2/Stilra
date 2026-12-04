@@ -1,13 +1,17 @@
 #![forbid(unsafe_code)]
 #[path = "../examples/support/mod.rs"]
 mod support;
+use std::os::linux::net::SocketAddrExt;
 use std::{
     env, fs,
     io::{self, BufRead, BufReader, Read},
-    os::unix::{fs::DirBuilderExt, net::UnixStream},
+    os::unix::{
+        fs::DirBuilderExt,
+        net::{SocketAddr, UnixListener, UnixStream},
+    },
     path::PathBuf,
     process::{Child, Command, Stdio},
-    time::{Duration, Instant},
+    time::Instant,
 };
 use support::Driver;
 use wm_x11::{Event, Packet, ROOT_EVENTS};
@@ -24,18 +28,29 @@ impl Drop for Dir {
         let _ = fs::remove_dir_all(&self.0);
     }
 }
-#[test]
-fn xterm_flow() -> io::Result<()> {
+struct Server {
+    socket: PathBuf,
+    cookie: Option<[u8; 16]>,
+}
+impl Server {
+    fn connect(&self) -> io::Result<Driver> {
+        let s = UnixStream::connect(&self.socket)?;
+        Driver::new(s, self.cookie.as_ref().map(|cookie| cookie.as_slice()))
+    }
+}
+fn private(
+    name: &str,
+    authenticated: bool,
+    flow: impl FnOnce(&Server) -> io::Result<()>,
+) -> io::Result<()> {
     if env::var_os("WM_X11_PRIVATE_CHILD").is_none() {
-        for cmd in ["Xvfb", "xterm"] {
-            if !env::split_paths(&env::var_os("PATH").unwrap_or_default())
-                .any(|p| p.join(cmd).is_file())
-            {
-                eprintln!("skipped private flow: {cmd} missing");
-                return Ok(());
-            }
+        if !env::split_paths(&env::var_os("PATH").unwrap_or_default())
+            .any(|p| p.join("Xvfb").is_file())
+        {
+            eprintln!("skipped {name}: Xvfb missing");
+            return Ok(());
         }
-        let dir = env::temp_dir().join(format!("wm-x11-{}", std::process::id()));
+        let dir = env::temp_dir().join(format!("wm-x11-{name}-{}", std::process::id()));
         fs::DirBuilder::new().mode(0o700).create(&dir)?;
         let dir = Dir(dir);
         fs::create_dir(dir.0.join(".X11-unix"))?;
@@ -43,14 +58,15 @@ fn xterm_flow() -> io::Result<()> {
         let status = Command::new("timeout")
             .args(["20", "unshare", "--user", "--map-root-user", "--mount", "--net",
                 "--pid", "--fork", "--kill-child", "sh", "-ec",
-                r#"mount --make-rprivate /; mount --bind "$1" /tmp; exec "$2" --exact xterm_flow --nocapture"#,
+                r#"mount --make-rprivate /; mount --bind "$1" /tmp; exec "$2" --exact "$3" --nocapture"#,
                 "flow"])
             .arg(&dir.0)
             .arg(env::current_exe()?)
+            .arg(name)
             .env("WM_X11_PRIVATE_CHILD", "/tmp")
             .status()?;
         assert!(status.success(), "{status}");
-        eprintln!("private flow {:.3}s", now.elapsed().as_secs_f64());
+        eprintln!("{name} {:.3}s", now.elapsed().as_secs_f64());
         return Ok(());
     }
     let dir = PathBuf::from(env::var_os("WM_X11_PRIVATE_CHILD").unwrap());
@@ -63,10 +79,18 @@ fn xterm_flow() -> io::Result<()> {
     }
     let auth = dir.join("auth");
     fs::write(&auth, authority)?;
+    // Reserve display zero in this private network namespace; Xvfb chooses the next free number.
+    let _zero = UnixListener::bind_addr(&SocketAddr::from_abstract_name(b"/tmp/.X11-unix/X0")?)?;
+    let mut command = Command::new("Xvfb");
+    if authenticated {
+        command.arg("-auth").arg(&auth);
+    } else {
+        command.arg("-ac");
+    }
     let mut server = Process(
-        Command::new("Xvfb")
+        command
             .args([
-                ":117",
+                "-nopn",
                 "-displayfd",
                 "1",
                 "-nolisten",
@@ -74,9 +98,7 @@ fn xterm_flow() -> io::Result<()> {
                 "-screen",
                 "0",
                 "640x480x24",
-                "-auth",
             ])
-            .arg(&auth)
             .stdout(Stdio::piped())
             .spawn()?,
     );
@@ -85,12 +107,17 @@ fn xterm_flow() -> io::Result<()> {
     let n: u16 = line.trim().parse().map_err(io::Error::other)?;
     assert_ne!(n, 0);
     let socket = dir.join(format!(".X11-unix/X{n}"));
-    let connect = || {
-        let s = UnixStream::connect(&socket)?;
-        s.set_read_timeout(Some(Duration::from_secs(8)))?;
-        Driver::new(s, Some(&cookie))
-    };
-    let mut d = connect()?;
+    flow(&Server {
+        socket,
+        cookie: authenticated.then_some(cookie),
+    })
+}
+#[test]
+fn managed_window() -> io::Result<()> {
+    private("managed_window", true, management)
+}
+fn management(server: &Server) -> io::Result<()> {
+    let mut d = server.connect()?;
     let root = d.c.setup().unwrap().screens[0].root;
     d.c.select_input(root, ROOT_EVENTS)?;
     let a = d.atoms()?;
@@ -111,7 +138,7 @@ fn xterm_flow() -> io::Result<()> {
         assert_eq!(r.property()?.words().unwrap().next(), Some(owner));
         Ok(())
     })?;
-    let mut second = connect()?;
+    let mut second = server.connect()?;
     let seq = second.c.select_input(root, ROOT_EVENTS)?;
     second.c.flush()?;
     loop {
@@ -121,27 +148,28 @@ fn xterm_flow() -> io::Result<()> {
             break;
         }
     }
-    drop(second);
-    let mut term = Process(
-        Command::new("xterm")
-            .env("DISPLAY", format!(":{n}"))
-            .env("XAUTHORITY", &auth)
-            .env_remove("SESSION_MANAGER")
-            .args([
-                "-hold", "-class", "XTerm", "-name", "xterm", "-e", "/bin/sh",
-            ])
-            .spawn()?,
-    );
-    let window = loop {
-        if let Event::MapRequest { window, .. } = d.event()? {
-            break window;
+    let mut client = second;
+    let window = client.c.allocate_id().unwrap();
+    client.c.create_window(window, root)?;
+    client
+        .c
+        .change_property(window, a.class, 31, 8, b"probe\0Probe\0")?;
+    client.c.change_property(window, a.name, 31, 8, b"probe")?;
+    client
+        .c
+        .change_property(window, a.protocols, 4, 32, &a.delete.to_le_bytes())?;
+    client.c.map_window(window)?;
+    client.c.flush()?;
+    loop {
+        if matches!(d.event()?,Event::MapRequest{window:w,..} if w==window) {
+            break;
         }
-    };
+    }
     let seq = a.read(&mut d.c, window, a.class)?;
     d.reply(seq, |r| {
         assert_eq!(
             r.property()?.class(),
-            Some((b"xterm".as_slice(), b"XTerm".as_slice()))
+            Some((b"probe".as_slice(), b"Probe".as_slice()))
         );
         Ok(())
     })?;
@@ -162,18 +190,31 @@ fn xterm_flow() -> io::Result<()> {
     let seq = d.c.get_input_focus()?;
     assert_eq!(d.reply(seq, |r| Ok(r.id()))?, window);
     a.delete_window(&mut d.c, window, 0)?;
+    d.c.flush()?;
+    let Event::ClientMessage {
+        window: target,
+        kind,
+        format,
+        data,
+    } = client.event()?
+    else {
+        panic!("expected WM_DELETE_WINDOW")
+    };
+    assert_eq!(
+        (target, kind, format, data[0]),
+        (window, a.protocols, 32, a.delete)
+    );
+    client.c.destroy_window(window)?;
+    client.c.flush()?;
     loop {
         if matches!(d.event()?,Event::Destroy{window:w,..} if w==window) {
             break;
         }
     }
-    assert!(term.0.wait()?.success());
+
     d.c.destroy_window(owner)?;
     let seq = d.c.get_selection_owner(a.wm_selection)?;
     assert_eq!(d.reply(seq, |r| Ok(r.id()))?, 0);
     drop(d);
-    eprintln!(
-        "WM redirect; second WM BadAccess; MapRequest xterm/XTerm; MapNotify geometry 320x240+12+23; focus confirmed; WM_DELETE_WINDOW DestroyNotify"
-    );
     Ok(())
 }
