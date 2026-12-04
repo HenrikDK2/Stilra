@@ -3,6 +3,7 @@
 //! this slice, so their queues drain after every event batch.
 use crate::{
     bus::{Awaiting, Bus},
+    capture::WmRequest,
     environment,
     frontend::{ACCESS_DENIED, Frontend, OwnerChange},
     grants::Grants,
@@ -11,7 +12,7 @@ use crate::{
     screencast::{self, GrantNotice, ScreenCast, Services},
     screenshot,
     streams::{self, Streams},
-    wm::WmLink,
+    wm::{WmEvent, WmLink},
 };
 
 use shared_dbus::{Kind, Message, ObjectServer, Value};
@@ -43,6 +44,10 @@ pub struct Portal {
     notices: Vec<GrantNotice>,
     /// Config `remember = ask` (wm config event; default before it arrives).
     remember: bool,
+    /// Scratch for wm events and stream requests to wm, empty between
+    /// batches; kept so frames cost no allocation.
+    wm_events: Vec<WmEvent>,
+    wm_requests: Vec<WmRequest>,
 }
 
 /// Runs until the bus connection fails. Exit 1 when the name is taken.
@@ -75,6 +80,8 @@ pub fn serve() -> io::Result<()> {
         wm,
         notices: Vec::new(),
         remember: true,
+        wm_events: Vec::new(),
+        wm_requests: Vec::new(),
     };
 
     if let Some(wm) = &portal.wm {

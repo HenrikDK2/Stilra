@@ -13,7 +13,7 @@ use crate::{
     streams::{StreamEvent, StreamRequest},
 };
 
-use shared_pipewire::meta::Region;
+use shared_pipewire::{meta::Region, node::Event};
 use std::{io, os::fd::OwnedFd, path::PathBuf};
 use wm_sys::event::Poll;
 
@@ -119,6 +119,8 @@ pub(super) struct Stream {
     pub retry_at: Option<u64>,
     /// Epoll registration of the node's fds.
     pub watching: Watching,
+    /// Scratch for node events, empty between socket reads.
+    pub node_events: Vec<Event>,
     /// The node removed by [`end`](Self::end), for the producer to
     /// collect.
     pub retired: Option<Retired>,
@@ -184,6 +186,7 @@ impl Stream {
             last_published: None,
             retry_at: None,
             watching: Watching::default(),
+            node_events: Vec::new(),
             retired: None,
         }
     }

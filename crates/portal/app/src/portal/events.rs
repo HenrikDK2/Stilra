@@ -18,13 +18,16 @@ impl Portal {
             return Ok(true);
         };
 
-        let mut events = Vec::new();
+        let mut events = std::mem::take(&mut self.wm_events);
 
         if wm.dispatch(&mut events).is_err() {
             return Ok(false);
         }
 
-        self.handle_wm_events(events)?;
+        let handled = self.handle_wm_events(&mut events);
+
+        self.wm_events = events;
+        handled?;
         self.picker.dispatch();
 
         if let Some(wm) = &mut self.wm {
@@ -40,15 +43,20 @@ impl Portal {
             return Ok(());
         };
 
-        let mut events = Vec::new();
+        let mut events = std::mem::take(&mut self.wm_events);
 
         wm.take_events(&mut events);
 
-        self.handle_wm_events(events)
+        let handled = self.handle_wm_events(&mut events);
+
+        self.wm_events = events;
+
+        handled
     }
 
-    fn handle_wm_events(&mut self, events: Vec<WmEvent>) -> io::Result<()> {
-        for event in events {
+    /// Handles and drains `events`; on error the rest are dropped.
+    fn handle_wm_events(&mut self, events: &mut Vec<WmEvent>) -> io::Result<()> {
+        for event in events.drain(..) {
             match event {
                 WmEvent::Scope { pid, desktop_id } => {
                     scope::request(&mut self.bus, pid, &desktop_id)?
@@ -68,15 +76,18 @@ impl Portal {
 
     /// Sends what the stream producer asked of wm in the last batch.
     pub(super) fn forward_wm_requests(&mut self) {
-        let mut requests = Vec::new();
+        let mut requests = std::mem::take(&mut self.wm_requests);
 
         self.streams.take_wm_requests(&mut requests);
 
         if let Some(wm) = &mut self.wm
             && !requests.is_empty()
         {
-            wm.apply(requests);
+            wm.apply(requests.drain(..));
         }
+
+        requests.clear();
+        self.wm_requests = requests;
     }
 
     /// Revoke or Forget: delete the entry, then its PermissionStore tokens.

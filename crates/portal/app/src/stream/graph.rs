@@ -15,12 +15,14 @@ impl Stream {
             return;
         };
 
-        let mut events = Vec::new();
+        let mut events = std::mem::take(&mut self.node_events);
         let result = node.on_readable(&mut events);
 
-        for event in events {
+        for event in events.drain(..) {
             self.node_event(event, now_ns, requests);
         }
+
+        self.node_events = events;
 
         if let Err(error) = result {
             eprintln!("wm-portal: PipeWire connection lost: {error}");
