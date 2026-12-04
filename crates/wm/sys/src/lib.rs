@@ -16,5 +16,7 @@ pub mod inotify;
 pub mod memory;
 pub mod opacity;
 pub mod pool;
+#[path = "../shaders/mod.rs"]
+pub mod shaders;
 pub mod time;
 pub mod vk;

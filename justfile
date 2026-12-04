@@ -16,6 +16,7 @@ workspace-tests: flow-tools
 
 # Check formatting, the dependency policy and lint all targets.
 lint:
+    ./scripts/shaders
     ./scripts/check-deps.py
     ./scripts/check-lines.py
     cargo fmt --all -- --check
