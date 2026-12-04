@@ -8,6 +8,7 @@
 #![forbid(unsafe_code)]
 
 pub mod abi;
+pub mod activation;
 mod error;
 pub mod pod;
 pub mod shm;
