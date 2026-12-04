@@ -276,6 +276,16 @@ def reopen():
         s.finish()
 
 
+def signals():
+    for sig in (signal.SIGHUP, signal.SIGQUIT):
+        with session() as s:
+            s.client(95)
+            s.wm.send_signal(sig)
+            assert s.wm.wait() == 0
+            assert not (s.path/"wm-test").exists() and not (s.path/"wm-test.lock").exists()
+            assert " map " in (s.path/"trace").read_text()
+
+
 def invalid():
     with tempfile.TemporaryDirectory(prefix="wm-invalid-") as directory:
         config = Path(directory) / "wm/layouts"
@@ -303,6 +313,6 @@ if __name__ == "__main__":
 
     signal.signal(signal.SIGALRM, timeout)
     signal.alarm(12)
-    {"reopen": reopen,"layout": layout, "terminals": terminals, "layouts": layouts, "invalid": invalid}[
+    {"signals":signals,"reopen": reopen,"layout": layout, "terminals": terminals, "layouts": layouts, "invalid": invalid}[
         sys.argv[2]
     ]()

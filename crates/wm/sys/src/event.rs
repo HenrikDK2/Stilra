@@ -73,7 +73,7 @@ impl Signals {
         // SAFETY: mask storage matches glibc's sigset_t; each signal is valid.
         unsafe {
             sigemptyset(&mut set);
-            for n in [2, 10, 15, 17] {
+            for n in [1, 2, 3, 10, 15, 17] {
                 sigaddset(&mut set, n);
             }
         }

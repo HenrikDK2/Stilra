@@ -87,6 +87,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ListeningSocket::bind_auto("wayland", 1..64)?
     };
     let name = socket.socket_name().unwrap().to_str().unwrap();
+    let runtime = std::env::var_os("XDG_RUNTIME_DIR").ok_or("missing runtime directory")?;
+    let socket_path = PathBuf::from(runtime).join(name);
+    let lock_path = socket_path.with_extension("lock");
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let _ = std::fs::remove_file(&socket_path);
+        let _ = std::fs::remove_file(&lock_path);
+        previous(info);
+    }));
     let mut d = Display::new()?;
     let mut handle = d.handle();
     handlers::register(&handle);
@@ -107,43 +116,46 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     println!("{name}");
     io::stdout().flush()?;
-    while !s.exit {
-        match poll.wait()? {
-            1 => {
-                while let Some(client) = socket.accept()? {
-                    handle.insert_client(client, Arc::new(()))?;
-                }
-            }
-            2 => {
-                d.dispatch_clients(&mut s)?;
-                s.cleanup();
-            }
-            4 => nested.as_mut().unwrap().dispatch(&mut s)?,
-            3 => match s.programs.signals.read()? {
-                2 | 15 => s.exit = true,
-                17 => s.programs.reap(),
-                10 => {
-                    if let Some(p) = &dump {
-                        backend::headless::dump(p, s.w, s.h, &s.frame)?
+    let result = (|| -> Result<(), Box<dyn std::error::Error>> {
+        while !s.exit {
+            match poll.wait()? {
+                1 => {
+                    while let Some(client) = socket.accept()? {
+                        handle.insert_client(client, Arc::new(()))?;
                     }
                 }
-                _ => {}
-            },
-            _ => unreachable!(),
-        }
-        s.flush_configures();
-        if let Some(n) = &mut nested {
-            n.draw(&mut s)?;
-            n.conn.flush()?;
-        } else {
-            if s.compose() {
-                s.seq += 1;
-                s.trace.push(trace::Event::Number("frame", s.seq))
+                2 => {
+                    d.dispatch_clients(&mut s)?;
+                    s.cleanup();
+                }
+                4 => nested.as_mut().unwrap().dispatch(&mut s)?,
+                3 => match s.programs.signals.read()? {
+                    1 | 2 | 3 | 15 => s.exit = true,
+                    17 => s.programs.reap(),
+                    10 => {
+                        if let Some(p) = &dump {
+                            backend::headless::dump(p, s.w, s.h, &s.frame)?
+                        }
+                    }
+                    _ => {}
+                },
+                _ => unreachable!(),
             }
-            s.callbacks();
+            s.flush_configures();
+            if let Some(n) = &mut nested {
+                n.draw(&mut s)?;
+                n.conn.flush()?;
+            } else {
+                if s.compose() {
+                    s.seq += 1;
+                    s.trace.push(trace::Event::Number("frame", s.seq))
+                }
+                s.callbacks();
+            }
+            d.flush_clients()?;
         }
-        d.flush_clients()?;
-    }
+        Ok(())
+    })();
     s.trace.write()?;
-    Ok(())
+    result
 }
