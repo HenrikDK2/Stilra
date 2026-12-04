@@ -16,6 +16,7 @@ Prefix with `nix develop -c`.
 
 - Work in your own git worktree and branch; never edit the main checkout or another agent's worktree. The lead merges.
 - Stay in the paths your task names; one owner per module at a time. Need a change elsewhere: report it, do not make it. Exceptions, no need to ask: flow tests and their support code; one-line hooks that call into your module.
+- New feature: once it works and is committed, run an optimization phase before reporting done: profile, measure (latency, CPU, memory, wakeups, binary size), remove waste. Each kept change is its own commit with before/after numbers; report the table and what was rejected.
 - Rebase on `main` before reporting done; `just check` must pass on your branch alone.
 - Never test against or send input to the live session. Use headless; stop every process you start.
 - Dependencies: workspace crates and `wayland-*` only, never `libc`/`rustix`/others even if transitive. `just lint` enforces.
