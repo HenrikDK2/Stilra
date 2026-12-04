@@ -25,6 +25,7 @@ impl Autostart {
     }
 
     pub fn configure(&mut self, state: &State) -> io::Result<()> {
+        let armed = self.pending.first().map(|(time, _)| *time);
         let now = Instant::now();
         let mut pending = Vec::new();
         for app in &state.apps {
@@ -41,7 +42,7 @@ impl Autostart {
         }
         pending.sort_by_key(|(time, _)| *time);
         self.pending = pending;
-        self.arm()
+        self.arm(armed)
     }
 
     pub fn fired(&mut self, state: &mut State, socket: &str) -> io::Result<()> {
@@ -62,11 +63,15 @@ impl Autostart {
             }
             self.attempted.insert(key);
         }
-        self.arm()
+        self.arm(None)
     }
 
-    fn arm(&self) -> io::Result<()> {
-        self.timer.set(self.pending.first().map_or(0, |(time, _)| {
+    fn arm(&self, armed: Option<Instant>) -> io::Result<()> {
+        let next = self.pending.first().map(|(time, _)| *time);
+        if next == armed {
+            return Ok(());
+        }
+        self.timer.set(next.map_or(0, |time| {
             time.saturating_duration_since(Instant::now())
                 .as_nanos()
                 .max(1) as u64
