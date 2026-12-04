@@ -12,6 +12,7 @@ wayland-protocols-wlr = { version = "0.3", features = ["client"] }
 wm-sys = { path = "../../wm/sys" }
 shared-raster = { path = "../../shared/raster" }
 shared-image = { path = "../../shared/image" }
+shared-icons = { path = "../../shared/icons" }
 shared-font = { path = "../../shared/font" }
 shared-keymap = { path = "../../shared/keymap" }
 panel-system = { path = "../system" }

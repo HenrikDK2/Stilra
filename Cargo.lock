@@ -67,6 +67,7 @@ dependencies = [
  "panel-system",
  "shared-dbus",
  "shared-font",
+ "shared-icons",
  "shared-image",
  "shared-keymap",
  "shared-raster",
@@ -167,6 +168,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "shared-icons"
+version = "0.1.0"
+dependencies = [
+ "shared-image",
+ "shared-raster",
+ "shared-svg",
+]
+
+[[package]]
 name = "shared-image"
 version = "0.1.0"
 
@@ -185,6 +195,13 @@ version = "0.1.0"
 [[package]]
 name = "shared-raster"
 version = "0.1.0"
+
+[[package]]
+name = "shared-svg"
+version = "0.1.0"
+dependencies = [
+ "shared-raster",
+]
 
 [[package]]
 name = "shared-test"

@@ -4,6 +4,7 @@ mod canvas;
 mod effects;
 mod icons;
 mod path;
+mod premultiplied;
 mod scan;
 mod shape;
 mod stroke;

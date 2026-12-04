@@ -53,6 +53,23 @@ fn panel_draws() {
         black_box(&pixels);
     }
 
+    // App icon draws: a cached premultiplied raster against resampling a straight one.
+    for side in [32usize, 64] {
+        let icon: Vec<u32> = (0..side * side)
+            .map(|index| if index % 7 == 0 { 0x80404040 } else { 0xff3060c0 })
+            .collect();
+        let mut pixels = vec![0; side * side];
+        let mut canvas = Canvas::new(&mut pixels, side as u32, side as u32, side);
+        measure(&format!("premultiplied icon {side}px"), 1000, || {
+            canvas.draw_premultiplied(black_box(&icon), side, side, 0, 0);
+        });
+        let area = Rect::new(0, 0, side as u32, side as u32);
+        measure(&format!("resampled icon {side}px"), 1000, || {
+            canvas.blit(black_box(&icon), side, side, area);
+        });
+        black_box(&pixels);
+    }
+
     // Size the canvas so the timed draw includes the complete shadow footprint.
     let width = PANEL_WIDTH + SHADOW_PADDING * 2;
     let height = PANEL_HEIGHT + SHADOW_PADDING * 2 + SHADOW_OFFSET_Y;
