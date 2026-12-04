@@ -412,7 +412,14 @@ def subsurface():
         window = s.process([HELPER, "128", "alpha"], stderr=sp.PIPE)
         line(window.stderr, b"entered")
         over_background = bytes([138, 139, 142])
-        s.pixels((2,2,over_background),(2,3,over_background),(3,3,bytes([70,51,34])))
+        frame = s.pixels((2,2,over_background),(2,3,over_background),(3,3,bytes([70,51,34])))
+        expected = bytearray()
+        for x in range(316):
+            a = x % 256
+            for src, under in zip((255 - a, (5 * a) % 256, (3 * a) % 256), BG):
+                expected.append(min(255, src + under * (255 - a) // 255))
+        start = (4 * 320 + 2) * 3
+        assert frame[start:start + len(expected)] == expected
         s.finish()
 
 

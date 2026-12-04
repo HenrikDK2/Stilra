@@ -199,21 +199,11 @@ fn paint(frame: &mut [u8], stride: usize, s: &Surface, tile: Rect, r: Rect, on_b
                 }
             }
         } else {
-            for (d, p) in dest
-                .as_chunks_mut::<4>()
-                .0
-                .iter_mut()
-                .zip(row.as_chunks::<4>().0)
-            {
-                let a = 255 - u16::from(p[3]);
-                for i in 0..3 {
-                    let under = if on_background { BACKGROUND[i] } else { d[i] };
-                    d[i] = p[i].saturating_add((u16::from(under) * a / 255) as u8)
-                }
-                if on_background {
-                    d[3] = 255;
-                }
-            }
+            wm_sys::memory::blend_argb(
+                dest.as_chunks_mut::<4>().0,
+                row.as_chunks::<4>().0,
+                on_background.then_some(BACKGROUND),
+            );
         }
     }
 }

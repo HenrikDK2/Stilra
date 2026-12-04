@@ -219,6 +219,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let format = if std::env::args().nth(2).as_deref() == Some("alpha") {
         use std::os::unix::fs::FileExt;
         file.write_all_at(&[20, 40, 60, 128], 320 * 4 + 4)?;
+        let mut ramp = [0; 320 * 4];
+        for (x, p) in ramp.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            let a = x as u8;
+            *p = [a.wrapping_mul(3), a.wrapping_mul(5), 255 - a, a];
+        }
+        file.write_all_at(&ramp, 2 * 320 * 4)?;
         wl_shm::Format::Argb8888
     } else {
         wl_shm::Format::Xrgb8888
