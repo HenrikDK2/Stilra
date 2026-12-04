@@ -85,15 +85,20 @@ Goal: HDR outputs stay in HDR permanently; SDR content looks exactly as it does 
 
 ## Phase 5: performance
 
-Starts when the features in flight are merged. No new features. Work is driven by one ranked list, top to bottom.
+Starts when the features in flight are merged. No new features. Work is driven by one ranked list, weighted by how often each cost occurs, top to bottom.
 
 ### Method
 
 1. Measure every cost in the stack at 5120x1440@120 and 1920x1080, idle and under load: per-stage latency (input -> dispatch -> state -> compose -> present), CPU per frame and per event, memory per process/window/output, wakeups, startup, disk I/O, binary size by crate. Include wallpaper, XWayland, config reload, effects, floating drags.
-2. Write `docs/benchmarks/cost-ranking.md`: one row per cost, sorted high to low by impact on the user (missed frame budget first, then latency, CPU, memory, startup, size). Columns: rank, cost, measured value, budget or floor, where (file/function), suspected cause, owner.
-3. Take the top unowned row. Profile, fix, measure. Keep the change only if it wins beyond noise and regresses nothing. One commit per kept change, before/after in the message.
-4. Re-measure and re-rank after every merged fix; the list is always current. A row leaves the list when it meets its budget or its remaining cost is attributed to hardware or kernel.
-5. Several agents may work in parallel on different rows in separate modules.
+2. Give each cost a frequency from a documented usage profile (`docs/benchmarks/usage-profile.md`): how often it occurs in a typical day of use. Examples: frame composition up to 120/s while content changes; key and pointer events hundreds to thousands per minute; focus change, window open/close, workspace switch a few per minute; wallpaper change per interval; config reload and startup a few per day; memory and idle wakeups continuous.
+3. Rank by weighted impact = cost x frequency, with two overrides: anything that misses a frame budget or produces a visible stall ranks above everything else regardless of frequency; continuous costs (memory, idle wakeups) are weighted by time held.
+4. Write `docs/benchmarks/cost-ranking.md`: one row per cost, sorted high to low. Columns: rank, cost, measured value, frequency, weighted impact, budget or floor, where (file/function), suspected cause, owner.
+5. Take the top unowned row. Profile, fix, measure. Keep the change only if it wins beyond noise and regresses nothing. One commit per kept change, before/after in the message. Several agents may take different rows in separate modules.
+6. A pass = work the list top to bottom once, then re-measure everything and re-rank. Record per pass in `cost-ranking.md`: the gain on each row and on the total weighted impact.
+
+### Stop rule
+
+Keep running passes until three consecutive passes each gain less than 5 % (on total weighted impact, and no single row improved by 5 % or more). Gains count only when they exceed measurement noise. Rows at a proven hardware or kernel floor are marked and excluded from the gain figure.
 
 ### Standing work
 
@@ -112,4 +117,4 @@ Starts when the features in flight are merged. No new features. Work is driven b
 - Footprint: memory per window and output, binary size (1.63 MB), startup, zero idle wakeups with every feature on.
 - Worst case: many clients, hostile and slow clients, memory pressure, CPU saturation; realtime priority and CPU affinity for the compositor thread.
 
-Exit: every row meets its budget or is attributed to hardware/kernel; final before/after report in `docs/benchmarks/`.
+Exit: the stop rule is met; final before/after report in `docs/benchmarks/`.
