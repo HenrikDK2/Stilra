@@ -18,27 +18,48 @@ impl Decoder {
         let mut pixels = vec![0; w * h];
         let rotated = self.orientation >= 5;
         let width = if rotated { h } else { w };
+        let mut rows: Vec<_> = self.comps.iter().map(|_| vec![0u8; w]).collect();
+        let mut scratch = vec![0; if self.orientation == 1 { 0 } else { w }];
         for y in 0..h {
-            for x in 0..w {
-                let at = |i: usize| {
-                    let c = &self.comps[i];
-                    let u = x * c.h / self.mx;
-                    let v = y * c.v / self.my;
-                    i32::from(c.samples[v / 8 * c.stride + u / 8][v % 8 * 8 + u % 8])
-                };
-                let l = at(0);
-                let (r, g, b) = if self.comps.len() == 1 {
-                    (l, l, l)
-                } else if self.rgb {
-                    (l, at(1), at(2))
-                } else {
-                    let (u, v) = (at(1) - 128, at(2) - 128);
-                    (
-                        l + ((91881 * v + 32768) >> 16),
-                        l - ((22554 * u + 46802 * v + 32768) >> 16),
-                        l + ((116130 * u + 32768) >> 16),
-                    )
-                };
+            for (c, row) in self.comps.iter().zip(&mut rows) {
+                let v = y * c.v / self.my;
+                if y == 0 || v != (y - 1) * c.v / self.my {
+                    c.expand_row(row, self.mx, v);
+                }
+            }
+            let out = if self.orientation == 1 {
+                &mut pixels[y * w..(y + 1) * w]
+            } else {
+                scratch.as_mut_slice()
+            };
+            match rows.as_slice() {
+                [luma] => {
+                    for (dst, &l) in out.iter_mut().zip(luma) {
+                        *dst = u32::from_be_bytes([255, l, l, l]);
+                    }
+                }
+                [rs, gs, bs] if self.rgb => {
+                    for (((dst, &r), &g), &b) in out.iter_mut().zip(rs).zip(gs).zip(bs) {
+                        *dst = u32::from_be_bytes([255, r, g, b]);
+                    }
+                }
+                [ls, us, vs] => {
+                    for (((dst, &l), &u), &v) in out.iter_mut().zip(ls).zip(us).zip(vs) {
+                        let (l, u, v) = (i32::from(l), i32::from(u) - 128, i32::from(v) - 128);
+                        let r = l + ((91881 * v + 32768) >> 16);
+                        let g = l - ((22554 * u + 46802 * v + 32768) >> 16);
+                        let b = l + ((116130 * u + 32768) >> 16);
+                        *dst = u32::from_be_bytes([
+                            255,
+                            r.clamp(0, 255) as u8,
+                            g.clamp(0, 255) as u8,
+                            b.clamp(0, 255) as u8,
+                        ]);
+                    }
+                }
+                _ => unreachable!("JPEG frame validates component count"),
+            }
+            for (x, &pixel) in scratch.iter().enumerate() {
                 let (dx, dy) = match self.orientation {
                     2 => (w - 1 - x, y),
                     3 => (w - 1 - x, h - 1 - y),
@@ -49,10 +70,7 @@ impl Decoder {
                     8 => (y, w - 1 - x),
                     _ => (x, y),
                 };
-                pixels[dy * width + dx] = 0xff000000
-                    | ((r.clamp(0, 255) as u32) << 16)
-                    | ((g.clamp(0, 255) as u32) << 8)
-                    | b.clamp(0, 255) as u32;
+                pixels[dy * width + dx] = pixel;
             }
         }
         Ok(Image {
@@ -98,4 +116,28 @@ pub(super) fn idct(block: &[i32; 64], quant: &[u16; 64], matrix: &[[f64; 8]; 8])
         }
     }
     out
+}
+
+impl Component {
+    fn expand_row(&self, out: &mut [u8], mx: usize, v: usize) {
+        let start = v / 8 * self.stride;
+        let blocks = &self.samples[start..start + self.stride];
+        let offset = v % 8 * 8;
+        if self.h == mx {
+            for (chunk, block) in out.chunks_mut(8).zip(blocks) {
+                chunk.copy_from_slice(&block[offset..offset + chunk.len()]);
+            }
+        } else if self.h * 2 == mx {
+            for (chunk, block) in out.chunks_mut(16).zip(blocks) {
+                for (pair, &sample) in chunk.chunks_mut(2).zip(&block[offset..offset + 8]) {
+                    pair.fill(sample);
+                }
+            }
+        } else {
+            for (x, dst) in out.iter_mut().enumerate() {
+                let u = x * self.h / mx;
+                *dst = blocks[u / 8][offset + u % 8];
+            }
+        }
+    }
 }
