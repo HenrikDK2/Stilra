@@ -97,21 +97,24 @@ impl State {
             }
         }
         self.model.replace_layouts(config.layouts);
-        self.keys = config.keys;
-        for surface in &mut self.surfaces {
-            surface.pass_combos.clear();
-            if let Some(id) = &surface.app_id {
-                surface.pass_combos.extend(
-                    self.keys
-                        .pass
-                        .iter()
-                        .filter(|r| r.matches(id))
-                        .map(|r| r.combo),
-                );
-                surface.pass_combos.sort_unstable();
-                surface.pass_combos.dedup();
+        if self.keys.pass != config.keys.pass {
+            for surface in &mut self.surfaces {
+                surface.pass_combos.clear();
+                if let Some(id) = &surface.app_id {
+                    surface.pass_combos.extend(
+                        config
+                            .keys
+                            .pass
+                            .iter()
+                            .filter(|r| r.matches(id))
+                            .map(|r| r.combo),
+                    );
+                    surface.pass_combos.sort_unstable();
+                    surface.pass_combos.dedup();
+                }
             }
         }
+        self.keys = config.keys;
         if !self.keys.pass.is_empty() {
             for k in &mut self.keyboards {
                 k.enable_routing()

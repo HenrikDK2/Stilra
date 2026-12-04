@@ -75,6 +75,7 @@ impl Combo {
     }
 }
 
+#[derive(PartialEq, Eq)]
 pub struct PassRule {
     pub combo: Combo,
     pub exclusive: bool,
