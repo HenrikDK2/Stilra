@@ -20,7 +20,7 @@ crates/<component>/<part>/   package `<component>-<part>`; main binary is `<comp
   shared/            code used by several components
     image/           lib `shared-image`: in-house PNG/JPEG/PPM decoding and scaling
       src/png/       PNG row filtering and sample conversion
-scripts/             entry points behind `just` recipes; flow_session.py owns private headless flow sessions
+scripts/             entry points behind `just` recipes; flow_session.py owns headless sessions; flow_runner.py enforces flow budgets
 docs/
   architecture.md    structure, extension rules
   hardware-test.md   owner-run KMS acceptance

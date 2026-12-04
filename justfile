@@ -40,17 +40,13 @@ flow-tools:
     cargo build --locked -p wm -p wm-bench -p wallpaper --bins --example flow-client
 
 # Independent, event-driven compositor flows.
-[script("bash")]
 smoke: flow-tools
-    set -eu
-    pids=()
-    for flow in gaps floating layout terminals layouts invalid reopen signals pace nested neighbors overrides bench subsurface popup clipboard global-keys wallpaper-config wallpaper wallpaper-formats wallpaper-slideshow-{none,fade,slide,wipe} autostart; do
-        ./scripts/session-smoke "${CARGO_TARGET_DIR:-target}/debug" "$flow" &
-        pids+=("$!")
-    done
-    status=0
-    for pid in "${pids[@]}"; do wait "$pid" || status=$?; done
-    exit "$status"
+    ./scripts/session-smoke "${CARGO_TARGET_DIR:-target}/debug"
+
+# Run selected interaction flows.
+[positional-arguments]
+flow +names: flow-tools
+    ./scripts/session-smoke "${CARGO_TARGET_DIR:-target}/debug" "$@"
 
 # Measure compositor latency and resource usage.
 bench mode="":

@@ -6,6 +6,7 @@ Structure, where features go: `docs/architecture.md` (read before adding file; u
 
 Prefix `nix develop -c`.
 - `just check`: lint + test + release build. Also `just lint|test|build|build-dev|size`.
+- `just flow <name>...`: build once, run named flows.
 - `just bench [quick]`: latency/resource report, private headless sessions.
 - `just session [start|launch|dump|stop]`: private headless wm.
 - `just run`: nested wm on live desktop. Humans only.
@@ -48,6 +49,9 @@ Prefix `nix develop -c`.
 - Whole interaction flows only, never per-function: start headless `wm`, drive like user, assert trace events, frame dumps, exit status.
 - No sleeps, fixed waits, polling, retries. Block on event (socket ready, protocol event, process exit); timeouts only fail hung tests.
 - No network, builds, `nix` in tests. Private socket + state dir per test (parallel). Small output. Lightest client; real terminal only when it is the subject.
+- Never wait on product timeouts in real time. Use `WM_TEST_TIME_SCALE`.
+- Runner enforces 0.5 s per flow. Loaded machines: `WM_FLOW_BUDGET_SCALE` multiplies budgets (default 1).
+- Iterate with `just flow <name>`; full `just test` before done. Prefer extending existing flows.
 - Bug fix: add or extend flow failing before fix, passing after. Reuse existing flow when it can hit the regression.
 - Assert specified outcome. Event order or exact trace contents only when spec requires.
 

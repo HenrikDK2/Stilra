@@ -3,7 +3,6 @@
 
 import os
 import re
-import signal
 import subprocess as sp
 import sys
 import tempfile
@@ -17,6 +16,7 @@ import gaps_flow
 import pointer_flows
 
 from flow_session import BIN, HELPER, line, session
+from timing_flows import pace, signals
 
 FOCUS = bytes([68, 164, 218])
 DIM = bytes([54, 62, 68])
@@ -293,38 +293,6 @@ def reopen():
         line(p.stderr, b"entered")
         s.pixels((16,16,95))
         s.finish()
-
-
-def signals():
-    for sig in (signal.SIGHUP, signal.SIGQUIT, signal.SIGTERM, signal.SIGALRM):
-        with session() as s:
-            s.client(95)
-            s.wm.send_signal(sig)
-            assert s.wm.wait() == 0
-            assert not (s.path/"wm-test").exists() and not (s.path/"wm-test.lock").exists()
-            assert " map " in (s.path/"trace").read_text()
-
-    with session(env={"WM_TEST_TIME_SCALE": "100"}) as s, session(env={"WM_TEST_STALL_WATCHDOG": "1", "WM_TEST_TIME_SCALE": "100"}, config="") as stalled:
-        # A trace FIFO without a reader stalls normal shutdown after SIGTERM.
-        os.mkfifo(s.path / "trace")
-        s.wm.terminate()
-        # Atomic config replacement wakes epoll and blocks dispatch opening the FIFO.
-        fifo = stalled.path / "stalled-config"
-        os.mkfifo(fifo)
-        fifo.replace(stalled.path / "config/wm/config")
-        assert s.wm.wait() == 128 + signal.SIGTERM
-        assert stalled.wm.wait() == 128 + signal.SIGALRM
-
-
-def pace():
-    with session("--refresh", "1000") as s:
-        info = sp.check_output(["wayland-info"], env=s.env, text=True)
-        assert re.search(r"refresh: 1000(?:\.0+)? Hz", info), info
-        load = s.process([BIN/"wm-bench", "surface", "progress", "16"], stdout=sp.PIPE)
-        line(load.stdout,b"16 frames")
-        s.finish()
-        frames = [int(row.split()[0]) for row in (s.path/"trace").read_text().splitlines() if row.split()[1]=="frame"]
-        assert len(frames)>=16 and frames[15]-frames[0]>=14_000_000
 
 
 def overrides():
@@ -685,14 +653,23 @@ def banner(s):
 
 if __name__ == "__main__":
 
-    def timeout(*_):
-        raise TimeoutError("interaction flow stalled")
+    from flow_runner import run
 
-    signal.signal(signal.SIGALRM, timeout)
-    signal.alarm(12)
-    if sys.argv[2].startswith("wallpaper-slideshow-"):
-        wallpaper_flow.slideshow(session, BIN/"wallpaper", line, sys.argv[2].removeprefix("wallpaper-slideshow-"))
-        sys.exit(0)
-    {"gaps":lambda: gaps_flow.run(session,line,BG,FOCUS,DIM),"floating":lambda: pointer_flows.floating(session,line,BIN,BG,FOCUS),"autostart":autostart,"wallpaper-config":lambda: wallpaper_flow.configured(session,BIN/"wm",line),"wallpaper": lambda: wallpaper_flow.wallpaper(session,BIN/"wallpaper",line), "wallpaper-formats": lambda: wallpaper_flow.formats(session,BIN/"wallpaper",line), "global-keys":global_keys,"clipboard":clipboard,"popup":popup,"subsurface":subsurface,"bench":bench,"overrides":overrides,"neighbors":lambda: gaps_flow.neighbors(session,FOCUS),"nested":lambda: pointer_flows.nested(session,line,BIN,HELPER,BG),"pace":pace,"signals":signals,"reopen": reopen,"layout": layout, "terminals": terminals, "layouts": layouts, "invalid": invalid}[
-        sys.argv[2]
-    ]()
+    flows = {f.__name__.replace("_", "-"): f for f in (
+        autostart, bench, clipboard, global_keys, invalid, layout, layouts,
+        overrides, pace, popup, reopen, signals, subsurface, terminals,
+    )}
+    flows.update({
+        "gaps": lambda: gaps_flow.run(session, line, BG, FOCUS, DIM),
+        "neighbors": lambda: gaps_flow.neighbors(session, FOCUS),
+        "floating": lambda: pointer_flows.floating(session, line, BIN, BG, FOCUS),
+        "nested": lambda: pointer_flows.nested(session, line, BIN, HELPER, BG),
+        "wallpaper": lambda: wallpaper_flow.wallpaper(session, BIN/"wallpaper", line),
+        "wallpaper-config": lambda: wallpaper_flow.configured(session, BIN/"wm", line),
+        "wallpaper-formats": lambda: wallpaper_flow.formats(session, BIN/"wallpaper", line),
+    })
+    for effect in ("none", "fade", "slide", "wipe"):
+        flows[f"wallpaper-slideshow-{effect}"] = lambda effect=effect: (
+            wallpaper_flow.slideshow(session, BIN/"wallpaper", line, effect)
+        )
+    sys.exit(run(flows, sys.argv[2:]))
