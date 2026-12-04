@@ -1,3 +1,4 @@
+/// Screen direction for focus, swap and floating nudge actions.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Direction {
     Left,
@@ -6,6 +7,9 @@ pub enum Direction {
     Down,
 }
 
+/// Everything a key binding or command can trigger.
+///
+/// Workspace indices are zero-based.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Action {
     Terminal,
@@ -25,6 +29,7 @@ pub enum Action {
 }
 
 impl Action {
+    /// Stable name used in traces; arguments are not included.
     pub fn name(self) -> &'static str {
         match self {
             Self::Terminal => "terminal",
