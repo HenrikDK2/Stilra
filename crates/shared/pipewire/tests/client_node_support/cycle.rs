@@ -40,7 +40,7 @@ pub fn running() -> Harness {
     graph.store_u64(activation::SIGNAL_TIME, 7).unwrap();
     graph.store_u32(IO_OFFSET + 4, ID_INVALID).unwrap();
     harness.add_mem(GRAPH_MEM, graph);
-    harness.add_mem(BUFFER_MEM, vec![0; 16 * 1024]);
+    harness.add_mem(BUFFER_MEM, vec![0; 128 * 1024]);
 
     let size = Rectangle {
         width: 1280,

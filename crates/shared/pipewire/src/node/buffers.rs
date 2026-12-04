@@ -11,9 +11,10 @@
 //! with the negotiated memory kind.
 
 use super::event::{BufferRequest, MemoryKind};
+use super::graph::check_mapped;
 use super::params::{FormatState, PLANES};
 use super::send::{PORT_ID, errno};
-use super::{ClientNode, Event, FdToken, NODE_ID, Outbox, Plane};
+use super::{ClientNode, Event, FdToken, Memory, NODE_ID, Outbox, Plane};
 use crate::abi::{chunk, data_flag, meta};
 use crate::protocol::flags::use_buffers;
 use crate::protocol::{Buffer, BufferData, Buffers, ClientMessage, Direction};
@@ -71,6 +72,14 @@ pub(super) struct BufferSet {
     sent: bool,
 }
 
+/// A PortUseBuffers message for the node's port.
+pub(super) struct UseBuffers<'a> {
+    pub mix_id: u32,
+    /// `SPA_NODE_BUFFERS_FLAG_*` bits.
+    pub flags: u32,
+    pub buffers: Buffers<'a>,
+}
+
 /// The caller's buffer slots, one plane list per slot.
 #[derive(Clone, Debug)]
 pub(super) struct SlotTable {
@@ -79,14 +88,19 @@ pub(super) struct SlotTable {
 }
 
 impl ClientNode {
-    pub(super) fn on_use_buffers(
+    pub(super) fn on_use_buffers<M: Memory>(
         &mut self,
-        mix_id: u32,
-        flags: u32,
-        buffers: Buffers<'_>,
+        message: UseBuffers<'_>,
+        memory: &mut M,
         seq: u32,
         outbox: &mut Outbox,
     ) -> Result<()> {
+        let UseBuffers {
+            mix_id,
+            flags,
+            buffers,
+        } = message;
+
         let count = buffers.len();
 
         if count == 0 {
@@ -109,7 +123,7 @@ impl ClientNode {
         }
 
         let layouts = buffers
-            .map(|buffer| self.layout(&buffer))
+            .map(|buffer| self.layout(&buffer, memory))
             .collect::<Result<Vec<_>>>()?;
 
         self.clear_buffers();
@@ -201,11 +215,15 @@ impl ClientNode {
         }
     }
 
-    /// Offsets of a buffer's metas and chunks, checked against its block.
-    fn layout(&self, buffer: &Buffer<'_>) -> Result<BufferLayout> {
+    /// Offsets of a buffer's metas and chunks, checked against its area
+    /// and the area against its mapped block.
+    fn layout<M: Memory>(&self, buffer: &Buffer<'_>, memory: &mut M) -> Result<BufferLayout> {
         if !self.knows_mem(buffer.mem_id) {
             return Err(Error::Malformed("unknown buffer mem id"));
         }
+
+        let start = buffer.offset as usize;
+        check_mapped(memory, buffer.mem_id, start, buffer.size as usize)?;
 
         let planes = buffer.datas.len();
 
@@ -213,7 +231,6 @@ impl ClientNode {
             return Err(Error::Malformed("unexpected buffer plane count"));
         }
 
-        let start = buffer.offset as usize;
         let end = start
             .checked_add(buffer.size as usize)
             .ok_or(Error::TooLarge)?;

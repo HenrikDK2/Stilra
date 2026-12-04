@@ -229,3 +229,13 @@ fn commands_keep_slots_and_resend_them_without_realloc() {
 
     assert_eq!(request.kind, MemoryKind::DmaBuf);
 }
+
+#[test]
+fn buffers_past_their_block_fail_closed() {
+    let mut harness = negotiated(None);
+    let too_many = (128 * 1024 / metas_size(&METAS)) + 1;
+
+    let result = harness.feed(&use_buffers(too_many, ALLOC, &METAS));
+    assert!(matches!(result, Err(Error::OutOfBounds { .. })));
+    assert!(harness.node.is_failed());
+}

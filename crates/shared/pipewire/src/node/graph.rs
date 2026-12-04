@@ -20,6 +20,9 @@ const MAX_MEMS: usize = 256;
 /// Most extra consumers tracked at once.
 pub const MAX_EXTRA_VIEWERS: usize = 8;
 
+/// Alignment of every shared struct the node maps.
+const AREA_ALIGN: usize = 8;
+
 /// A struct inside a mapped memory block.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Area {
@@ -69,8 +72,14 @@ pub(super) struct Graph {
 }
 
 impl ClientNode {
-    /// Area of at least `min_size` bytes in a known block.
-    pub(super) fn checked_area(&self, request: AreaRequest, min_size: usize) -> Result<Area> {
+    /// Area of at least `min_size` bytes in a known, mapped block (see
+    /// [`check_mapped`]).
+    pub(super) fn checked_area<M: Memory>(
+        &self,
+        request: AreaRequest,
+        min_size: usize,
+        memory: &mut M,
+    ) -> Result<Area> {
         if !self.graph.mems.contains(&request.mem_id) {
             return Err(Error::Malformed("unknown mem id"));
         }
@@ -79,9 +88,12 @@ impl ClientNode {
             return Err(Error::Malformed("shared area too small"));
         }
 
+        let offset = request.offset as usize;
+        check_mapped(memory, request.mem_id, offset, request.size as usize)?;
+
         Ok(Area {
             mem_id: request.mem_id,
-            offset: request.offset as usize,
+            offset,
         })
     }
 
@@ -173,7 +185,7 @@ impl ClientNode {
             _ => return Ok(()),
         };
 
-        let area = self.optional_area(request, min_size)?;
+        let area = self.optional_area(request, min_size, memory)?;
 
         if id != io_type::POSITION {
             self.graph.clock = area;
@@ -211,11 +223,12 @@ impl ClientNode {
 
     /// `spa_io_buffers` of the active mix. Areas of extra mixes are never
     /// written, which is how they get no frames.
-    pub(super) fn on_port_set_io(
+    pub(super) fn on_port_set_io<M: Memory>(
         &mut self,
         mix_id: u32,
         id: u32,
         request: AreaRequest,
+        memory: &mut M,
     ) -> Result<()> {
         let active = self.graph.mix.is_some_and(|mix| mix.mix_id == mix_id);
 
@@ -223,7 +236,7 @@ impl ClientNode {
             return Ok(());
         }
 
-        let area = self.optional_area(request, io_buffers::SIZE)?;
+        let area = self.optional_area(request, io_buffers::SIZE, memory)?;
 
         if let Some(mix) = &mut self.graph.mix {
             mix.io = area;
@@ -259,7 +272,7 @@ impl ClientNode {
             return Ok(());
         };
 
-        let area = self.checked_area(request, activation::SIZE)?;
+        let area = self.checked_area(request, activation::SIZE, memory)?;
 
         let region = memory
             .region(area.mem_id)
@@ -323,16 +336,51 @@ impl ClientNode {
     }
 
     /// `None` for mem id [`ID_INVALID`] (area cleared), else a checked area.
-    fn optional_area(&self, request: AreaRequest, min_size: usize) -> Result<Option<Area>> {
+    fn optional_area<M: Memory>(
+        &self,
+        request: AreaRequest,
+        min_size: usize,
+        memory: &mut M,
+    ) -> Result<Option<Area>> {
         if request.mem_id == ID_INVALID {
             return Ok(None);
         }
 
-        self.checked_area(request, min_size).map(Some)
+        self.checked_area(request, min_size, memory).map(Some)
     }
 
     /// Mem ids announced and not removed.
     pub(super) fn knows_mem(&self, mem_id: u32) -> bool {
         self.graph.mems.contains(&mem_id)
     }
+}
+
+/// Fails unless `offset..offset + size` lies inside mapped block `mem_id`
+/// and `offset` is 8-byte aligned. `pw_memblock_map` (`src/pipewire/mem.c`)
+/// refuses areas past the block, and every shared struct holds 8-byte
+/// words.
+pub(super) fn check_mapped<M: Memory>(
+    memory: &mut M,
+    mem_id: u32,
+    offset: usize,
+    size: usize,
+) -> Result<()> {
+    let region = memory
+        .region(mem_id)
+        .ok_or(Error::State("memory not mapped"))?;
+
+    let end = offset.checked_add(size);
+
+    if end.is_none_or(|end| end > region.byte_len()) {
+        return Err(Error::OutOfBounds { offset, size });
+    }
+
+    if !offset.is_multiple_of(AREA_ALIGN) {
+        return Err(Error::Misaligned {
+            offset,
+            size: AREA_ALIGN,
+        });
+    }
+
+    Ok(())
 }

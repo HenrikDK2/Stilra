@@ -3,6 +3,7 @@
 //! `client_node_events` in `src/modules/module-client-node/remote-node.c`
 //! does.
 
+use super::buffers::UseBuffers;
 use super::graph::AreaRequest;
 use super::send::{PORT_ID, errno};
 use super::{ClientNode, Memory, NODE_ID, Outbox, Phase};
@@ -93,7 +94,7 @@ impl ClientNode {
                     size,
                 };
 
-                let area = self.checked_area(request, activation::SIZE)?;
+                let area = self.checked_area(request, activation::SIZE, memory)?;
                 self.on_transport(read_fd_index, write_fd_index, area, memory, outbox)
             }
             ClientNodeEvent::SetIo {
@@ -117,6 +118,34 @@ impl ClientNode {
             ClientNodeEvent::AddPort { .. } | ClientNodeEvent::RemovePort { .. } => {
                 self.refuse(outbox, seq, errno::ENOTSUP, "port changes not supported")
             }
+            ClientNodeEvent::SetActivation {
+                node_id,
+                signal_fd_index,
+                mem_id,
+                offset,
+                size,
+            } => {
+                let request = AreaRequest {
+                    mem_id,
+                    offset,
+                    size,
+                };
+
+                self.on_set_activation(node_id, signal_fd_index, request, memory)
+            }
+            port_event => self.on_port(port_event, seq, memory, outbox),
+        }
+    }
+
+    /// Messages for the node's single output port.
+    fn on_port<M: Memory>(
+        &mut self,
+        event: ClientNodeEvent<'_>,
+        seq: u32,
+        memory: &mut M,
+        outbox: &mut Outbox,
+    ) -> Result<()> {
+        match event {
             ClientNodeEvent::PortSetParam {
                 direction,
                 port_id,
@@ -140,7 +169,13 @@ impl ClientNode {
                 buffers,
             } => {
                 check_port(direction, port_id)?;
-                self.on_use_buffers(mix_id, flags, buffers, seq, outbox)
+                let message = UseBuffers {
+                    mix_id,
+                    flags,
+                    buffers,
+                };
+
+                self.on_use_buffers(message, memory, seq, outbox)
             }
             ClientNodeEvent::PortSetIo {
                 direction,
@@ -158,22 +193,7 @@ impl ClientNode {
                     size,
                 };
 
-                self.on_port_set_io(mix_id, id, request)
-            }
-            ClientNodeEvent::SetActivation {
-                node_id,
-                signal_fd_index,
-                mem_id,
-                offset,
-                size,
-            } => {
-                let request = AreaRequest {
-                    mem_id,
-                    offset,
-                    size,
-                };
-
-                self.on_set_activation(node_id, signal_fd_index, request, memory)
+                self.on_port_set_io(mix_id, id, request, memory)
             }
             ClientNodeEvent::PortSetMixInfo {
                 direction,
@@ -185,6 +205,7 @@ impl ClientNode {
                 check_port(direction, port_id)?;
                 self.on_mix_info(mix_id, peer_id)
             }
+            _ => Err(Error::State("not a port message")),
         }
     }
 }

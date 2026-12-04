@@ -179,3 +179,23 @@ fn extra_viewers_beyond_table_fail_closed() {
     assert_eq!(overflow, Err(Error::TooLarge));
     assert!(harness.node.is_failed());
 }
+
+/// IO areas past their block or misaligned fail closed when they arrive,
+/// as `pw_memblock_map` refuses them, not on a later cycle.
+#[test]
+fn io_areas_outside_their_block_fail_closed() {
+    let cases = [
+        port_set_io(5, GRAPH_MEM, 0x7fff_fff1),
+        port_set_io(5, GRAPH_MEM, GRAPH_SIZE as u32 - 4),
+        port_set_io(5, GRAPH_MEM, 4),
+        set_position_io(GRAPH_MEM, GRAPH_SIZE as u32 - 64),
+    ];
+
+    for bytes in &cases {
+        let mut harness = negotiated(None);
+        harness.add_mem(GRAPH_MEM, vec![0; GRAPH_SIZE]);
+
+        assert!(harness.feed(bytes).is_err());
+        assert!(harness.node.is_failed());
+    }
+}

@@ -14,7 +14,7 @@ pub fn negotiated(modifiers: Option<&[i64]>) -> Harness {
     harness
         .feed(&format_message(VideoFormat::Bgrx, STREAM_SIZE, modifiers))
         .unwrap();
-    harness.add_mem(BUFFER_MEM, vec![0; 64 * 1024]);
+    harness.add_mem(BUFFER_MEM, vec![0; 128 * 1024]);
     harness.feed(&mix_info(5, 60)).unwrap();
     harness.take_sent();
     harness.take_events();
