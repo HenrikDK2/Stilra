@@ -60,11 +60,17 @@ const USAGE: &str = "usage: wm-bench COMMAND\n\
     \n\
     latency, resources and xwayland also take [--size WxH] [--output PATH]";
 
-/// Runs the embedded Python drivers: `bench_session`, `bench_xwayland` and
-/// `bench_drag` become importable modules, then `driver.py` runs as `__main__`.
+/// Runs the embedded Python drivers: the helper modules named below become importable,
+/// then `driver.py` runs as `__main__`.
 /// `sys.argv` carries the module sources first, then the driver command line.
 const PYTHON_BOOTSTRAP: &str = r#"import sys, types
-for name in ("bench_session", "bench_xwayland", "bench_drag"):
+for name in (
+    "bench_session",
+    "bench_xwayland",
+    "bench_drag",
+    "driver_latency",
+    "driver_resources",
+):
     module = types.ModuleType(name)
     sys.modules[name] = module
     exec(compile(sys.argv.pop(1), name + ".py", "exec"), module.__dict__)
@@ -137,6 +143,8 @@ fn exec_python_driver(args: &[String]) -> Result<()> {
             include_str!("bench_session.py"),
             include_str!("bench_xwayland.py"),
             include_str!("bench_drag.py"),
+            include_str!("driver_latency.py"),
+            include_str!("driver_resources.py"),
             include_str!("driver.py"),
         ])
         .args(args)
