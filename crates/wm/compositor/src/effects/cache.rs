@@ -32,7 +32,6 @@ pub struct Cache {
     access: u64,
     warmed: HashSet<(u32, u16, u8)>,
     reduced: bool,
-    clients: super::tile::PeriodicClients,
     repeated: Option<(u32, bool)>,
     invalidated_ns: u64,
     invalidated_tiles: usize,
@@ -50,7 +49,6 @@ impl Cache {
     }
 
     pub fn geometry(&mut self, scene: super::Scene, dirty: &mut Damage) {
-        self.clients.prune(scene);
         self.repeated = None;
         self.warmed.retain(|&(id, radius, frost)| {
             scene.surfaces.iter().any(|s| {
@@ -120,7 +118,6 @@ impl Cache {
         }
         let mut recomputed = self.cold_wallpaper(scene, s, area, tiles);
         for ty in area.y / TILE..(area.y + area.h + TILE - 1) / TILE {
-            let mut stripe = super::tile::Stripe::default();
             for tx in area.x / TILE..(area.x + area.w + TILE - 1) / TILE {
                 let (x, y) = (tx * TILE, ty * TILE);
                 let r = Rect::new(x, y, TILE, TILE).clip(area);
@@ -149,11 +146,8 @@ impl Cache {
                 }
                 let (entry, fresh) = self.tile(scene, s, x, y);
                 recomputed += u64::from(fresh);
-                let repeated = || self.clients.repeated(s, area);
-                let r = stripe.unique_rows(&entry, s, r, repeated, frame, stride);
                 entry.blend(s, r, x, y, frame, stride);
             }
-            stripe.finish(frame, stride);
         }
         if recomputed != 0 {
             trace.push(Event::Number("blur-tiles", recomputed));
