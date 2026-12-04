@@ -2,6 +2,13 @@ use super::{Card, invalid};
 use crate::syscall::{MAP_FAILED, MAP_SHARED, PROT_READ, PROT_WRITE, mmap, munmap};
 use std::{ffi::c_void, io, os::fd::AsRawFd};
 
+// drm/drm.h request numbers passed to `Card::rw`.
+const DRM_IOCTL_MODE_RMFB_NR: usize = 0xaf;
+const DRM_IOCTL_MODE_CREATE_DUMB_NR: usize = 0xb2;
+const DRM_IOCTL_MODE_MAP_DUMB_NR: usize = 0xb3;
+const DRM_IOCTL_MODE_DESTROY_DUMB_NR: usize = 0xb4;
+const DRM_IOCTL_MODE_ADDFB2_NR: usize = 0xb8;
+
 /// drm/drm_mode.h, struct drm_mode_create_dumb.
 #[repr(C)]
 #[derive(Default, Debug, Clone, Copy)]
@@ -54,22 +61,24 @@ impl Card {
             bpp,
             ..Default::default()
         };
-        self.rw(0xb2, &mut info)?;
+        self.rw(DRM_IOCTL_MODE_CREATE_DUMB_NR, &mut info)?;
         Ok(Dumb { card: self, info })
     }
 
     pub fn add_fb2(&self, mut fb: Framebuffer) -> io::Result<u32> {
-        self.rw(0xb8, &mut fb)?;
+        self.rw(DRM_IOCTL_MODE_ADDFB2_NR, &mut fb)?;
         Ok(fb.fb_id)
     }
 
     pub fn remove_fb(&self, mut id: u32) -> io::Result<()> {
-        self.rw(0xaf, &mut id)
+        self.rw(DRM_IOCTL_MODE_RMFB_NR, &mut id)
     }
 }
 
+/// A dumb (CPU-mappable) buffer object, destroyed on drop.
 pub struct Dumb<'a> {
     card: &'a Card,
+    /// Kernel reply from CREATE_DUMB. `handle` is 0 once destroyed.
     info: DumbInfo,
 }
 
@@ -96,17 +105,21 @@ impl Dumb<'_> {
     }
 
     fn map_vma<'a>(&mut self) -> io::Result<DumbMapping<'a>> {
-        let mut q = MapDumb {
+        let mut request = MapDumb {
             handle: self.info.handle,
             ..Default::default()
         };
-        self.card.rw(0xb3, &mut q)?;
+        self.card.rw(DRM_IOCTL_MODE_MAP_DUMB_NR, &mut request)?;
+
         let len = usize::try_from(self.info.size).map_err(|_| invalid())?;
-        let rows = u64::from(self.info.pitch) * u64::from(self.info.height);
-        if rows > self.info.size || len > isize::MAX as usize {
+        let visible_bytes = u64::from(self.info.pitch) * u64::from(self.info.height);
+        if visible_bytes > self.info.size || len > isize::MAX as usize {
             return Err(invalid());
         }
-        // SAFETY: kernel validates fd, size and offset and selects the address.
+
+        // SAFETY: a null hint lets the kernel choose a fresh address, so no Rust memory
+        // is replaced. The fd is this card's live DRM node and the offset is the fake
+        // offset MAP_DUMB returned for this handle; the kernel checks `len` against it.
         let ptr = unsafe {
             mmap(
                 std::ptr::null_mut(),
@@ -114,7 +127,7 @@ impl Dumb<'_> {
                 PROT_READ | PROT_WRITE,
                 MAP_SHARED,
                 self.card.file.as_raw_fd(),
-                q.offset as i64,
+                request.offset as i64,
             )
         };
         if ptr.addr() == MAP_FAILED {
@@ -123,41 +136,46 @@ impl Dumb<'_> {
             Ok(DumbMapping {
                 ptr,
                 len,
-                words: rows as usize / 4,
+                words: visible_bytes as usize / size_of::<u32>(),
                 _exclusive: std::marker::PhantomData,
             })
         }
     }
 
     pub fn destroy(mut self) -> io::Result<()> {
+        self.destroy_handle()?;
+        self.info.handle = 0;
+        Ok(())
+    }
+
+    fn destroy_handle(&self) -> io::Result<()> {
         self.card.rw(
-            0xb4,
+            DRM_IOCTL_MODE_DESTROY_DUMB_NR,
             &mut DestroyDumb {
                 handle: self.info.handle,
             },
-        )?;
-        self.info.handle = 0;
-        Ok(())
+        )
     }
 }
 
 impl Drop for Dumb<'_> {
     fn drop(&mut self) {
         if self.info.handle != 0 {
-            let _ = self.card.rw(
-                0xb4,
-                &mut DestroyDumb {
-                    handle: self.info.handle,
-                },
-            );
+            let _ = self.destroy_handle();
         }
     }
 }
 
+/// A shared writable mapping of a dumb buffer, unmapped on drop.
 pub struct DumbMapping<'a> {
+    /// Ties the mapping to an exclusive borrow of its `Dumb`, or to nothing for
+    /// `into_mapping`, which keeps the GEM object alive through the VMA alone.
     _exclusive: std::marker::PhantomData<&'a mut ()>,
+    /// Start of the VMA; page-aligned, so also aligned for `u32`.
     ptr: *mut c_void,
+    /// Length of the VMA in bytes; at most `isize::MAX`.
     len: usize,
+    /// Number of whole `u32` words in the visible `pitch * height` bytes; within `len`.
     words: usize,
 }
 
@@ -180,7 +198,8 @@ impl DumbMapping<'_> {
         if offset.checked_add(bytes.len()).is_none_or(|n| n > self.len) {
             return Err(invalid());
         }
-        // SAFETY: destination lies within this live device mapping; source is disjoint Rust-owned storage.
+        // SAFETY: the check above keeps `offset..offset + bytes.len()` within this live,
+        // writable mapping. The source is Rust-owned memory, disjoint from the VMA.
         unsafe {
             std::ptr::copy_nonoverlapping(
                 bytes.as_ptr(),
@@ -194,7 +213,8 @@ impl DumbMapping<'_> {
 
 impl Drop for DumbMapping<'_> {
     fn drop(&mut self) {
-        // SAFETY: owns exactly this mmap range.
+        // SAFETY: `ptr` and `len` describe exactly the range mmap returned, and no slice
+        // borrowed from it can outlive `self`.
         unsafe {
             munmap(self.ptr, self.len);
         }
