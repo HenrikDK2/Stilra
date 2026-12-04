@@ -44,10 +44,6 @@ pub(super) struct PoolData {
 impl WmLink {
     /// Applies `requests` in order, then flushes once. Without the
     /// `wm_share_v1` global every request is ignored.
-    #[expect(
-        dead_code,
-        reason = "the stream producer calls it from the S10 integration step"
-    )]
     pub fn apply(&mut self, requests: impl IntoIterator<Item = WmRequest>) {
         let Some(share) = self.state.share.clone() else {
             return;

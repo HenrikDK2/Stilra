@@ -8,10 +8,6 @@
 //! [`NodeLink::wants_write`]) and [`NodeLink::cycle_fd`]; nothing else
 //! wakes the process, and the per-frame path neither allocates nor makes
 //! syscalls beyond one eventfd write per signalled node.
-#![expect(
-    dead_code,
-    reason = "used by the stream producer in the integration step"
-)]
 
 mod cycle;
 mod frame_meta;
@@ -26,10 +22,6 @@ use std::io;
 use std::os::fd::BorrowedFd;
 use std::path::PathBuf;
 
-#[expect(
-    unused_imports,
-    reason = "used by the stream producer in the integration step"
-)]
 pub(crate) use link::{NodeLink, connect};
 use shared_pipewire::meta::Region;
 

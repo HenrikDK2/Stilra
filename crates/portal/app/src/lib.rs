@@ -20,6 +20,7 @@ mod revoke;
 pub mod scope;
 mod screencast;
 mod screenshot;
+mod stream;
 pub mod streams;
 mod systemd;
 mod wm;

@@ -39,6 +39,8 @@ pub enum WmEvent {
     ConsentCancelled(WmShareConsentV1),
     /// wm opens the picker itself (switch or screenshot action).
     Picker(PickKind),
+    /// Config `max_fps`; 0: auto.
+    MaxFps(u32),
     Capture {
         key: crate::capture::Key,
         event: crate::capture::CaptureEvent,
@@ -195,10 +197,13 @@ impl Dispatch<WmShareV1, ()> for State {
                 state.events.push(WmEvent::Scope { pid, desktop_id })
             }
             wm_share_v1::Event::RevokeGrant { id } => state.events.push(WmEvent::Revoke { id }),
-            wm_share_v1::Event::Config { remember, .. } => {
+            wm_share_v1::Event::Config {
+                remember, max_fps, ..
+            } => {
                 let ask = remember == WEnum::Value(wm_share_v1::Remember::Ask);
 
-                state.events.push(WmEvent::Remember(ask))
+                state.events.push(WmEvent::Remember(ask));
+                state.events.push(WmEvent::MaxFps(max_fps));
             }
             wm_share_v1::Event::ConsentRequest {
                 id,

@@ -52,6 +52,7 @@ impl Dispatch<WmSharePickerV1, Key> for State {
                 y,
                 width,
                 height,
+                scale,
                 refresh_mhz,
                 ..
             } => {
@@ -63,6 +64,7 @@ impl Dispatch<WmSharePickerV1, Key> for State {
                     y,
                     width,
                     height,
+                    scale,
                     refresh_mhz,
                 });
             }
@@ -75,6 +77,10 @@ impl Dispatch<WmSharePickerV1, Key> for State {
                 app_id,
                 title,
                 output,
+                x,
+                y,
+                width,
+                height,
                 excluded_by,
                 ..
             } => {
@@ -88,6 +94,10 @@ impl Dispatch<WmSharePickerV1, Key> for State {
                     app_id,
                     title,
                     output,
+                    x,
+                    y,
+                    width,
+                    height,
                     excluded_by,
                 });
             }

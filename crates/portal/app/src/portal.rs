@@ -61,6 +61,9 @@ pub fn serve() -> io::Result<()> {
     Frontend::watch(&mut bus)?;
     bus.call(request_name, Awaiting::NameRequest)?;
 
+    let wm = WmLink::connect();
+    let streams = streams::from_environment(wm.is_some());
+
     let mut portal = Portal {
         bus,
         frontend: Frontend::default(),
@@ -68,8 +71,8 @@ pub fn serve() -> io::Result<()> {
         screencast: ScreenCast::default(),
         grants: Grants::load(),
         picker: picker::from_environment(),
-        streams: streams::from_environment(),
-        wm: WmLink::connect(),
+        streams,
+        wm,
         notices: Vec::new(),
         remember: true,
     };
@@ -140,10 +143,12 @@ impl Portal {
                 WM_TOKEN if !self.wm_ready()? => return Ok(()),
                 WM_TOKEN => {}
                 PICKER_TOKEN => self.picker.dispatch(),
-                _ => unreachable!("only bus, wm and the picker timer are watched"),
+                token => self.streams.ready(token),
             }
 
             self.drain_seams()?;
+            self.forward_wm_requests();
+            self.streams.watch(&poll)?;
         }
     }
 

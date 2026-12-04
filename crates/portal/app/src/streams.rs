@@ -1,10 +1,18 @@
-//! Seam between ScreenCast Start and PipeWire node production (slice S10).
+//! Seam between ScreenCast Start and PipeWire node production.
 //!
 //! Start replies only once `StreamEvent::Started` carries the node's bound
-//! global id and `object.serial`. Until S10 ships, `Unavailable` fails every
-//! start (Start response 2). `WM_TEST_PORTAL_STREAMS=1` answers every start at
+//! global id and `object.serial`. The real producer (`crate::stream`) needs
+//! wm's private connection; without it `Unavailable` fails every start
+//! (Start response 2). `WM_TEST_PORTAL_STREAMS=1` answers every start at
 //! once with fake nodes `100 + ticket`, serial `1000 + ticket`, for flows.
-use crate::grants::source::{Selection, Source};
+use crate::{
+    capture::{CaptureEvent, Key, WmRequest},
+    grants::source::{Selection, Source},
+    stream::Producer,
+};
+
+use std::io;
+use wm_sys::event::Poll;
 
 pub struct StreamRequest {
     /// Session ticket; one stream set per session.
@@ -48,13 +56,43 @@ pub trait Streams {
     /// Moves finished starts and ended sessions into `events`. Called after
     /// every event batch.
     fn take_events(&mut self, events: &mut Vec<StreamEvent>);
+
+    /// Config `max-fps` (0: auto) for streams started later.
+    fn set_max_fps(&mut self, _max_fps: u32) {}
+
+    /// A wm capture event for session `key`.
+    fn capture_event(&mut self, _key: Key, _event: CaptureEvent) {}
+
+    /// Moves requests for wm queued since the last call into `requests`.
+    fn take_wm_requests(&mut self, _requests: &mut Vec<WmRequest>) {}
+
+    /// Brings the producer's fds into `poll` (tokens from
+    /// `stream::FIRST_TOKEN`). Called after every event batch.
+    fn watch(&mut self, _poll: &Poll) -> io::Result<()> {
+        Ok(())
+    }
+
+    /// A producer fd is ready.
+    fn ready(&mut self, _token: u64) {}
 }
 
-pub fn from_environment() -> Box<dyn Streams> {
+/// The real producer when wm's private connection is up; the flow fake on
+/// request; else none.
+pub fn from_environment(wm_connected: bool) -> Box<dyn Streams> {
     if std::env::var_os("WM_TEST_PORTAL_STREAMS").is_some() {
-        Box::new(Fake::default())
-    } else {
-        Box::new(Unavailable::default())
+        return Box::new(Fake::default());
+    }
+
+    if !wm_connected {
+        return Box::new(Unavailable::default());
+    }
+
+    match Producer::new() {
+        Ok(producer) => Box::new(producer),
+        Err(error) => {
+            eprintln!("wm-portal: stream producer unavailable: {error}");
+            Box::new(Unavailable::default())
+        }
     }
 }
 

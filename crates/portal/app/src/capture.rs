@@ -68,6 +68,8 @@ pub struct OutputInfo {
     pub y: i32,
     pub width: u32,
     pub height: u32,
+    /// Output scale in 1/120 units.
+    pub scale: u32,
     pub refresh_mhz: u32,
 }
 
@@ -78,6 +80,11 @@ pub struct ToplevelInfo {
     pub app_id: String,
     pub title: String,
     pub output: String,
+    /// Logical rectangle, output-local; zero size when not visible.
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
     /// Empty when capturable.
     pub excluded_by: String,
 }
@@ -88,7 +95,9 @@ pub enum WmRequest {
     /// Opens a short-lived picker feed; wm answers with one
     /// [`CaptureEvent::Topology`] (after the first picker `done`), then the
     /// feed is destroyed.
-    QueryTopology { key: Key },
+    QueryTopology {
+        key: Key,
+    },
     /// Creates source (wrapped in a switchable source when `switchable`)
     /// and session. `cursor_mode`, `size_mode` are protocol values;
     /// stream size 0x0 lets wm choose.
@@ -116,15 +125,36 @@ pub enum WmRequest {
         max_height: u32,
     },
     /// Arms `slot` of the current pool.
-    Capture { key: Key, slot: u32 },
-    Refresh { key: Key },
-    Pause { key: Key, on: bool },
-    ViewerAdded { key: Key, viewer_id: u32, name: String },
-    ViewerRemoved { key: Key, viewer_id: u32 },
+    Capture {
+        key: Key,
+        slot: u32,
+    },
+    Refresh {
+        key: Key,
+    },
+    Pause {
+        key: Key,
+        on: bool,
+    },
+    ViewerAdded {
+        key: Key,
+        viewer_id: u32,
+        name: String,
+    },
+    ViewerRemoved {
+        key: Key,
+        viewer_id: u32,
+    },
     /// Negotiated memory (one [`memory`] bit) for the panel.
-    Transport { key: Key, memory: u32 },
+    Transport {
+        key: Key,
+        memory: u32,
+    },
     /// Stops the session with a [`reason`] value and forgets its objects.
-    Stop { key: Key, reason: u32 },
+    Stop {
+        key: Key,
+        reason: u32,
+    },
 }
 
 /// Event from wm for one capture.
@@ -138,16 +168,32 @@ pub enum CaptureEvent {
         max_height: u32,
     },
     /// Producible MemFd format (DRM fourcc), preference order.
-    Format { fourcc: u32 },
-    Modifier { fourcc: u32, modifier: u64 },
-    Policy { share_dmabuf: bool, keepalive_ms: u32 },
+    Format {
+        fourcc: u32,
+    },
+    Modifier {
+        fourcc: u32,
+        modifier: u64,
+    },
+    Policy {
+        share_dmabuf: bool,
+        keepalive_ms: u32,
+    },
     /// End of a negotiation sequence.
-    Done { serial: u32 },
+    Done {
+        serial: u32,
+    },
     /// `wm_share_session_v1.state` value.
-    State { state: u32 },
+    State {
+        state: u32,
+    },
     /// wm ended the session; `WmLink` already sent stop and dropped it.
-    Stopped { reason: u32 },
-    StopViewer { viewer_id: u32 },
+    Stopped {
+        reason: u32,
+    },
+    StopViewer {
+        viewer_id: u32,
+    },
     SlotMemfd {
         slot: u32,
         fd: OwnedFd,
@@ -170,7 +216,12 @@ pub enum CaptureEvent {
     },
     AllocFailed,
     /// Damage of the next `Ready`, buffer pixels.
-    Damage { x: u32, y: u32, width: u32, height: u32 },
+    Damage {
+        x: u32,
+        y: u32,
+        width: u32,
+        height: u32,
+    },
     Ready {
         slot: u32,
         crop_x: u32,
@@ -181,5 +232,8 @@ pub enum CaptureEvent {
         seq: u32,
     },
     /// `reason`: 0 stale, 1 error.
-    CaptureFailed { slot: u32, reason: u32 },
+    CaptureFailed {
+        slot: u32,
+        reason: u32,
+    },
 }

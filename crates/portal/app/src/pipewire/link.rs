@@ -23,8 +23,10 @@ pub(super) struct Transport {
     /// Own wake fd: written when this node is triggered (driving: the
     /// graph completed a cycle; following: the driver woke it).
     pub read: EventFd,
-    /// Wakes the daemon's data loop for the node's server side.
-    pub write: EventFd,
+    /// Wakes the daemon's data loop for the node's server side. Held open
+    /// for the node's lifetime; triggers go through the activation
+    /// targets, so it is never written.
+    pub _daemon_wake: EventFd,
 }
 
 /// Eventfd that triggers graph node `node_id` (from SetActivation).
@@ -97,11 +99,6 @@ impl NodeLink {
             .flush(self.stream.as_fd(), &mut self.outbox, &mut self.slot_fds)
     }
 
-    /// Read-only access to the client node.
-    pub(crate) fn node(&self) -> &ClientNode {
-        &self.node
-    }
-
     pub(crate) fn negotiated_format(&self) -> Option<NegotiatedFormat> {
         self.node.negotiated_format()
     }
@@ -165,15 +162,6 @@ impl NodeLink {
             .map_err(|_| Error::State("PipeWire connection write failed"))
     }
 
-    /// Asks the daemon to schedule the node or stop scheduling it.
-    pub(crate) fn set_active(&mut self, active: bool) -> io::Result<()> {
-        self.node
-            .set_active(active, &mut self.outbox)
-            .map_err(codec_error)?;
-
-        self.flush()
-    }
-
     /// Removes the node (Core Destroy) and sends it best-effort; drop the
     /// link afterwards to close the connection.
     pub(crate) fn destroy(&mut self) {
@@ -230,7 +218,7 @@ impl NodeLink {
 
                     self.transport = Some(Transport {
                         read: EventFd::from_fd(read),
-                        write: EventFd::from_fd(write),
+                        _daemon_wake: EventFd::from_fd(write),
                     });
                 }
                 Event::PeerAdded {
