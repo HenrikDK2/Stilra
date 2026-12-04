@@ -27,3 +27,6 @@ pub fn decode(bytes: &[u8]) -> Result<Image, Error> {
         pnm::decode(bytes)
     }
 }
+
+mod scale;
+pub use scale::{Mode, render};
