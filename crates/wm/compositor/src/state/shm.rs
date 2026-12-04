@@ -42,7 +42,7 @@ impl State {
         if !defer && direct.is_none() && surface.pixels.len() != image_bytes {
             surface.pixels = PixelStorage::new(image_bytes);
         }
-        if new_image && buffer.alpha {
+        if buffer.alpha {
             let scratch_bytes = width as usize * height.min(16) as usize * 4;
             if self.row_scratch.len() < scratch_bytes {
                 self.row_scratch = PixelStorage::new(scratch_bytes);

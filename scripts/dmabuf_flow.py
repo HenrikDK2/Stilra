@@ -84,6 +84,11 @@ def pixels(s, fence=None, signal=None):
     s.pixels((12, 12, bytes((23, 22, 21))), (13, 12, bytes((95, 10, 139))))
     p.stdin.write(b"x")
     p.stdin.flush()
+    if mode == "dma-pixels":
+        line(p.stderr, b"shm patch shown")
+        s.pixels((2, 22, bytes((3, 2, 1))), (12, 12, bytes((23, 22, 21))))
+        p.stdin.write(b"x")
+        p.stdin.flush()
     assert p.wait() == 0
     trace = s.finish()
     assert any(
