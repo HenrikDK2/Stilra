@@ -51,6 +51,14 @@ from protocol_flow import (
     subsurface,
 )
 from bench_flow import bench
+from capture_flow import (
+    capture_busy,
+    capture_direct,
+    capture_dmabuf,
+    capture_hdr,
+    capture_sealed,
+    capture_shm,
+)
 from dmabuf_flow import (
     dmabuf_feedback,
     dmabuf_errors,
@@ -82,6 +90,12 @@ if __name__ == "__main__":
             autostart,
             bench,
             calibrate,
+            capture_busy,
+            capture_direct,
+            capture_dmabuf,
+            capture_hdr,
+            capture_sealed,
+            capture_shm,
             dmabuf_feedback,
             dmabuf_errors,
             dmabuf_pixels,

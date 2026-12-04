@@ -1,6 +1,7 @@
 mod args;
 mod autostart;
 mod backend;
+mod capture;
 mod commands;
 mod config;
 mod drag;
@@ -225,6 +226,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
             match token {
                 handlers::linux_dmabuf::fence::TOKEN => s.ready_dma(),
+                capture::TOKEN => s.capture_fence_ready(),
                 gpu::COMPLETE => s.gpu_complete(&poll, refresh)?,
                 10 => s.expire_notice()?,
                 autostart::TOKEN => starts.fired(&mut s, name)?,
@@ -304,6 +306,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 headless.arm(&s)?;
             }
 
+            s.flush_capture();
             headless.finish_dump(&mut s)?;
             d.flush_clients()?;
         }

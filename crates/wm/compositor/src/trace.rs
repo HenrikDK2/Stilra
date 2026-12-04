@@ -17,6 +17,7 @@ pub enum Event {
     Config(&'static str),
     Action(&'static str),
     Number(&'static str, u64),
+    Capture(crate::capture::CaptureEvent),
 }
 
 pub struct Trace {
@@ -86,6 +87,7 @@ impl Trace {
                     )?,
                     Event::ColorRepresentation(change) => writeln!(out, "{ns} {change}")?,
                     Event::Color(change) => writeln!(out, "{ns} {change}")?,
+                    Event::Capture(event) => writeln!(out, "{ns} {event}")?,
                     Event::Config(status) => writeln!(out, "{ns} config {status}")?,
                     Event::Float(id, on) => writeln!(out, "{ns} float {id}:{}", u8::from(*on))?,
                     Event::Key(k, p) => writeln!(out, "{ns} key_in {k}:{}", u8::from(*p))?,

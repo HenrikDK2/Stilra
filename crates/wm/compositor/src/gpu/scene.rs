@@ -18,6 +18,7 @@ pub(super) fn visible(rect: Rect) -> bool {
 
 pub(super) fn software(state: &State) -> bool {
     state.hdr_active
+        || state.capture.active()
         || state.output_color.is_some()
         || state.banner.is_some()
         || state.surfaces.iter().any(|surface| {
