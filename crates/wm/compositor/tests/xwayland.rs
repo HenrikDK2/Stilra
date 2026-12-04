@@ -1,3 +1,5 @@
+#[path = "xwayland/effects.rs"]
+mod effects;
 #[path = "xwayland/mixed.rs"]
 mod mixed;
 #[path = "xwayland/readiness.rs"]
@@ -96,10 +98,7 @@ exec /proc/self/fd/7 --exact "$2" --nocapture"#;
         return Ok(());
     };
     let dir = Path::new(&dir);
-    fs::write(
-        dir.join("config"),
-        "app Probe {\n global-keys = b\n exclusive-keys = e\n}\n",
-    )?;
+    fs::write(dir.join("config"), effects::config(name))?;
     let mut command = Command::new(dir.join("bin/wm"));
     let barrier = (mode == "all")
         .then(|| readiness::bind(dir, &mut command))
@@ -164,7 +163,7 @@ exec /proc/self/fd/7 --exact "$2" --nocapture"#;
         let protocols: Vec<_> = protocols.iter().flat_map(|id| id.to_le_bytes()).collect();
         d.c.change_property(w, atoms.protocols, 4, 32, &protocols)?;
         d.c.configure_window(w, 12, &[40, 30])?;
-        d.c.background_pixel(w, 0x993311)?;
+        d.c.background_pixel(w, effects::color(name))?;
         d.c.map_window(w)?;
         loop {
             if matches!(d.event()?,Event::Map {window,..} if window==w) {
@@ -200,6 +199,9 @@ exec /proc/self/fd/7 --exact "$2" --nocapture"#;
             let mut ack = [0];
             fd.read_exact(&mut ack)?;
             assert_eq!(ack, [b'!']);
+        }
+        if name == "effects::pixels" {
+            return effects::run(dir, pid, &mut d, w, &atoms);
         }
         if name == "requests::title_drag" {
             requests::run(dir, pid, &mut d, w, &atoms)?;

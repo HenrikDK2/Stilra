@@ -210,7 +210,7 @@ impl Manager {
                                         window.class.clear();
                                         window.class.extend_from_slice(class);
                                         window.class_changed = true;
-                                        s.xwindows_changed |= !s.keys.pass.is_empty();
+                                        s.xwindows_changed = true;
                                     }
                                 }
                                 Some(Metadata::TransientFor(parent)) => {
@@ -241,7 +241,7 @@ impl Manager {
                                 None if atom == a.class => {
                                     window.class.clear();
                                     window.class_changed = true;
-                                    s.xwindows_changed |= !s.keys.pass.is_empty();
+                                    s.xwindows_changed = true;
                                 }
                                 None if atom == a.hints => window.accepts_focus = None,
                                 None if atom == a.state => window.states.clear(),
