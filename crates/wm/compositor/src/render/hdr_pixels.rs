@@ -76,26 +76,45 @@ fn output_row(
     }
 }
 
-fn paint_row(
-    surface: &Surface,
-    h: &super::Image,
-    row: Rect,
-    dst: &mut [u32],
-    t: Option<&Rows>,
-    backdrop: Option<&[u32]>,
-) {
-    let buffer = surface.buffer_rect();
-    let sy = (row.y - buffer.y) as usize;
-    let start = sy * surface.image_w as usize + (row.x - buffer.x) as usize;
-    let bytes = &h.raw[start * 4..(start + row.w as usize) * 4];
-    let solid = h.raw_rows.get(sy).copied().flatten();
-    output_row(bytes, dst, solid, t, h.path.get() == Some("over"), backdrop);
+struct ImageRows<'a> {
+    raw: &'a [u8],
+    solid: &'a [Option<[u8; 4]>],
+    buffer: Rect,
+    transform: Option<&'a Rows>,
+    over: bool,
+}
+
+impl<'a> ImageRows<'a> {
+    fn new(surface: &Surface, h: &'a super::Image, transform: Option<&'a Rows>) -> Self {
+        Self {
+            raw: &h.raw,
+            solid: &h.raw_rows,
+            buffer: surface.buffer_rect(),
+            transform,
+            over: h.path.get() == Some("over"),
+        }
+    }
+
+    fn paint(&self, x: i32, y: i32, dst: &mut [u32], backdrop: Option<&[u32]>) {
+        let sy = (y - self.buffer.y) as usize;
+        let start = sy * self.buffer.w as usize + (x - self.buffer.x) as usize;
+        let bytes = &self.raw[start * 4..(start + dst.len()) * 4];
+        let solid = self.solid.get(sy).copied().flatten();
+        output_row(bytes, dst, solid, self.transform, self.over, backdrop);
+    }
 }
 
 // Rebuild this overlay's backdrop in cacheable memory. Earlier HDR layers
 // contribute in scene order, including translucent layers below this one.
-fn backdrop(scene: Scene<'_>, surface: &Surface, row: Rect, out: &mut OutputColor, frame: &[u8]) {
-    let scratch = &mut out.scratch[..row.w as usize];
+fn backdrop(
+    scene: Scene<'_>,
+    surface: &Surface,
+    row: Rect,
+    out: &mut OutputColor,
+    offset: usize,
+    frame: &[u8],
+) {
+    let scratch = &mut out.scratch[offset..offset + row.w as usize];
     let at = (row.y as usize * scene.bounds.w as usize + row.x as usize) * 4;
     let bytes = &frame[at..at + scratch.len() * 4];
     if let Some(words) = wm_sys::pool::pixel_words(bytes) {
@@ -119,12 +138,10 @@ fn backdrop(scene: Scene<'_>, surface: &Surface, row: Rect, out: &mut OutputColo
         let t = (h.path.get() != Some("copy"))
             .then(|| Output::get(&mut cache, h.source, out.description, lower.ten_bit));
         let offset = (piece.x - row.x) as usize;
-        paint_row(
-            lower,
-            h,
-            piece,
+        ImageRows::new(lower, h, t).paint(
+            piece.x,
+            piece.y,
             &mut scratch[offset..offset + piece.w as usize],
-            t,
             None,
         );
     }
@@ -139,21 +156,51 @@ pub(super) fn paint_rect(
     scene: Scene<'_>,
     frame: &[u8],
 ) {
-    let scanout_over = h.path.get() == Some("over") && matches!(out.pixels, Pixels::Scanout { .. });
+    let source = ImageRows::new(surface, h, t);
+    let scanout_over = source.over && matches!(out.pixels, Pixels::Scanout { .. });
+    if let Some(pool) = scene.pixel_pool
+        && let Some(min_rows) = super::super::parallel::min_rows(r)
+    {
+        let width = r.w as usize;
+        let background = if scanout_over {
+            // Resolve scene state on the main thread. Workers only read cached
+            // backdrop rows and write each scanout row in order.
+            let len = width * r.h as usize;
+            if out.scratch.len() < len {
+                out.scratch.resize(len, 0);
+            }
+            for y in r.y..r.y + r.h {
+                let row = Rect::new(r.x, y, r.w, 1);
+                backdrop(scene, surface, row, out, (y - r.y) as usize * width, frame);
+            }
+            Some(&out.scratch[..len])
+        } else {
+            None
+        };
+        let (pixels, stride) = match &mut out.pixels {
+            Pixels::Memory(words) => (words.as_mut_slice(), scene.bounds.w as usize),
+            Pixels::Scanout { map, stride, .. } => (map.words_mut(), *stride),
+            Pixels::Pending(_) => unreachable!("missing scanout target"),
+        };
+        let x = r.x as usize;
+        let bands = &mut pixels[r.y as usize * stride..(r.y + r.h) as usize * stride];
+        pool.run_rows_mut(bands, stride, min_rows, |first, band| {
+            for (dy, row) in band.chunks_exact_mut(stride).enumerate() {
+                let dy = first + dy;
+                let background = background.map(|rows| &rows[dy * width..(dy + 1) * width]);
+                source.paint(r.x, r.y + dy as i32, &mut row[x..x + width], background);
+            }
+        });
+        return;
+    }
+
     for y in r.y..r.y + r.h {
         let row = Rect::new(r.x, y, r.w, 1);
         let pos = y as usize * scene.bounds.w as usize + r.x as usize;
         if scanout_over {
-            backdrop(scene, surface, row, out, frame);
+            backdrop(scene, surface, row, out, 0, frame);
         }
         let background = scanout_over.then(|| &out.scratch[..r.w as usize]);
-        paint_row(
-            surface,
-            h,
-            row,
-            &mut out.pixels[pos..pos + r.w as usize],
-            t,
-            background,
-        );
+        source.paint(r.x, y, &mut out.pixels[pos..pos + r.w as usize], background);
     }
 }

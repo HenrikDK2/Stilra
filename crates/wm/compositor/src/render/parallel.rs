@@ -2,6 +2,15 @@ use wm_color::SdrPqRows;
 use wm_core::layout::Rect;
 use wm_sys::pool::Pool;
 
+pub(super) fn min_rows(damage: Rect) -> Option<usize> {
+    let width = damage.w as usize;
+    if width == 0 {
+        return None;
+    }
+    let rows = 16384usize.div_ceil(width);
+    (damage.h as usize >= 2 * rows).then_some(rows)
+}
+
 pub(super) fn convert(
     pool: Option<&Pool>,
     rows: &SdrPqRows,
@@ -13,13 +22,9 @@ pub(super) fn convert(
     let Some(pool) = pool else { return false };
     let width = damage.w as usize;
     let height = damage.h as usize;
-    if width == 0 || height == 0 {
+    let Some(min_rows) = min_rows(damage) else {
         return false;
-    }
-    let min_rows = 16384usize.div_ceil(width);
-    if height < 2 * min_rows {
-        return false;
-    }
+    };
     let Some(frame) = wm_sys::pool::pixel_words(frame) else {
         return false;
     };

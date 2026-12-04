@@ -77,18 +77,21 @@ def output_color():
 def hdr_surfaces():
     for hdr, mode in (("on", "copy"), ("on", "direct"), ("off", "alpha"), ("on", "alpha")):
         peak = 600 if mode == "direct" else 1000
-        with session("--hdr", hdr, config=f"output {{\n peak = {peak}\n}}\n") as s:
+        config = f"output {{\n peak = {peak}\n}}\n"
+        with session("--hdr", hdr, "--render-threads", "1", config=config) as s:
             client = s.process([HELPER, f"color-patch-{mode}"], stdin=sp.PIPE, stderr=sp.PIPE)
             line(client.stderr, b"patch shown")
             if mode == "copy":
                 data = dump_frame(s.fd, s.path / "frame").split(b"\n1023\n", 1)[1]
                 assert all(abs(n - 594) <= 1 for n in struct.unpack_from(">3H", data, (320*10+10)*6))
                 s.send("Super+f")
-                data = dump_frame(s.fd, s.path / "frame").split(b"\n1023\n", 1)[1]
+                serial = dump_frame(s.fd, s.path / "frame")
+                data = serial.split(b"\n1023\n", 1)[1]
                 row = b"".join(struct.pack(">3H", *( (594, 594, 594) if x < 160 else (x, 769, 57) )) for x in range(320))
                 assert data == row * 240
             elif hdr == "on" and mode == "alpha":
-                data = dump_frame(s.fd, s.path / "frame").split(b"\n1023\n", 1)[1]
+                serial = dump_frame(s.fd, s.path / "frame")
+                data = serial.split(b"\n1023\n", 1)[1]
                 def rgb(x):
                     return struct.unpack_from(">3H", data, (320*10+x)*6)
                 assert rgb(10) == (594, 594, 594), rgb(10)
@@ -99,7 +102,8 @@ def hdr_surfaces():
                         return 10000*(max(v-3424/4096, 0)/(2413/128-2392/128*v))**(16384/2610)
                     assert abs(decode(mixed) - (decode(594)+2*decode(bg))/3) < 1, (bg, mixed)
             elif hdr == "on":
-                data = dump_frame(s.fd, s.path / "frame").split(b"\n1023\n", 1)[1]
+                serial = dump_frame(s.fd, s.path / "frame")
+                data = serial.split(b"\n1023\n", 1)[1]
                 white = struct.unpack_from(">3H", data, (320*10+10)*6)
                 highlight = struct.unpack_from(">3H", data, (320*10+220)*6)
                 assert all(0 < n <= 595 for n in white), white
@@ -117,6 +121,14 @@ def hdr_surfaces():
             assert paths == (["path=direct", "path=copy"] if mode == "copy" else
                              ["path=over"] if hdr == "on" and mode == "alpha" else
                              ["path=direct", "path=fallback"] if hdr == "on" else ["path=fallback"]), paths
+        if hdr == "on":
+            with session("--hdr", hdr, "--render-threads", "8", config=config) as s:
+                client = s.process([HELPER, f"color-patch-{mode}"], stdin=sp.PIPE, stderr=sp.PIPE)
+                line(client.stderr, b"patch shown")
+                if mode == "copy":
+                    s.send("Super+f")
+                assert serial == dump_frame(s.fd, s.path / "frame"), mode
+                s.finish()
 
 
 def pixel_pool():
