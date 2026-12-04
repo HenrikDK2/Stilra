@@ -32,6 +32,7 @@ pub(crate) fn contours(path: &Path, buf: &mut Vec<Point>, mut visit: impl FnMut(
         }
         match cmd {
             Command::Move(x, y) => {
+                buf.dedup();
                 visit(buf, false);
                 buf.clear();
                 buf.push((x.into(), y.into()));
@@ -53,6 +54,10 @@ pub(crate) fn contours(path: &Path, buf: &mut Vec<Point>, mut visit: impl FnMut(
             ),
             Command::Close => {
                 last = buf[0];
+                buf.dedup();
+                if buf.len() > 1 && buf.last() == buf.first() {
+                    buf.pop();
+                }
                 visit(buf, true);
                 buf.clear();
                 continue;
@@ -60,6 +65,7 @@ pub(crate) fn contours(path: &Path, buf: &mut Vec<Point>, mut visit: impl FnMut(
         }
         last = *buf.last().unwrap();
     }
+    buf.dedup();
     visit(buf, false);
 }
 #[derive(Clone, Copy)]
@@ -131,6 +137,7 @@ impl Scan {
                     continue;
                 }
                 self.cuts.extend([e.y.max(lo), e.end.min(hi)]);
+                // Edge crossings split the strip wherever winding order changes.
                 for &f in &self.active {
                     let t = lo + (f.at(lo) - e.at(lo)) / (e.slope - f.slope);
                     if t > lo.max(e.y).max(f.y) && t < hi.min(e.end).min(f.end) {
@@ -169,9 +176,9 @@ impl Scan {
                         let right = (e.at(a), e.at(b));
                         let start = (left.0.min(left.1).floor() as usize).min(w);
                         let end = (right.0.max(right.1).ceil() as usize).min(w);
-                        for x in start..end {
-                            let t = x as f64;
-                            self.row[x] += (b - a)
+                        for (offset, coverage) in self.row[start..end].iter_mut().enumerate() {
+                            let t = (start + offset) as f64;
+                            *coverage += (b - a)
                                 * (integral(right.0 - t, right.1 - t)
                                     - integral(left.0 - t, left.1 - t));
                         }
