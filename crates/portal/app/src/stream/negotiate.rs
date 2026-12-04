@@ -1,7 +1,7 @@
 //! Stream negotiation: the client node sized to wm's offer, and the
 //! wm pool behind PipeWire's buffers.
 use super::{
-    session::{Buffers, Phase, Stream},
+    session::{Buffers, Phase, PoolRequest, Stream},
     slots::{MAX_SLOTS, Slots},
 };
 
@@ -93,19 +93,47 @@ impl Stream {
 
         // The old pool's pending captures go with it.
         self.pool = Default::default();
-        self.pool.requested = true;
         self.slots = Slots::new(0);
 
-        requests.push(WmRequest::BufferPool {
-            key: self.key,
+        let asked = PoolRequest {
             serial,
             slots,
             fourcc,
+        };
+
+        self.request_pool(asked, requests);
+    }
+
+    /// Asks wm for a pool sized to the offer's maximum.
+    fn request_pool(&mut self, asked: PoolRequest, requests: &mut Vec<WmRequest>) {
+        self.pool.request = Some(asked);
+
+        requests.push(WmRequest::BufferPool {
+            key: self.key,
+            serial: asked.serial,
+            slots: asked.slots,
+            fourcc: asked.fourcc,
             modifiers: Vec::new(),
             memory: memory::MEMFD,
             max_width: self.offer.max.0,
             max_height: self.offer.max.1,
         });
+    }
+
+    /// wm refused the pool. wm renegotiated after the request (a newer
+    /// `done` serial) and refuses the stale serial: ask again with the
+    /// new one while it still offers the format. Anything else ends the
+    /// stream.
+    pub(super) fn alloc_failed(&mut self, requests: &mut Vec<WmRequest>) {
+        let asked = self.pool.request.take();
+        let fourcc_offered = |asked: &PoolRequest| self.offer.fourccs.contains(&asked.fourcc);
+
+        match (asked.filter(fourcc_offered), self.offer.serial) {
+            (Some(asked), Some(serial)) if serial != asked.serial => {
+                self.request_pool(PoolRequest { serial, ..asked }, requests);
+            }
+            _ => self.end(Some(reason::ERROR), requests),
+        }
     }
 
     /// Hands the complete wm pool to PipeWire, slot index = buffer id,

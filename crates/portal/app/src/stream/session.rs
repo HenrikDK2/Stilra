@@ -73,7 +73,16 @@ pub(super) struct Pool {
     /// `done` arrived: every slot is known.
     pub complete: bool,
     /// Asked for; `done` not yet received.
-    pub requested: bool,
+    pub request: Option<PoolRequest>,
+}
+
+/// A `buffer_pool` request.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct PoolRequest {
+    /// `done` serial of the negotiation it answers.
+    pub serial: u32,
+    pub slots: u32,
+    pub fourcc: u32,
 }
 
 pub(super) struct Stream {
@@ -283,10 +292,10 @@ impl Stream {
                 self.pool.fourcc = fourcc;
                 self.pool.size = (width, height);
                 self.pool.complete = true;
-                self.pool.requested = false;
+                self.pool.request = None;
                 self.offer_slots(requests);
             }
-            CaptureEvent::AllocFailed => self.end(Some(reason::ERROR), requests),
+            CaptureEvent::AllocFailed => self.alloc_failed(requests),
             CaptureEvent::Damage {
                 x,
                 y,
