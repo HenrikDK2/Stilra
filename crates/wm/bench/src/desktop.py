@@ -13,14 +13,19 @@ EFFECTS = "window {\n opacity = 80%\n blur = 20\n}\n"
 
 
 def scenario(fn):
-    SCENARIOS.append(fn)
+    SCENARIOS.append((fn, False))
+    return fn
+
+
+def hdr_scenario(fn):
+    SCENARIOS.append((fn, True))
     return fn
 
 
 def events(s):
     s.finish()
     for line in (s.path / "trace").read_text().splitlines():
-        stamp, name, arg = line.split()
+        stamp, name, arg = line.split(maxsplit=2)
         yield int(stamp), name, arg
 
 
@@ -33,7 +38,9 @@ def measure(binary, quick):
         for size in ("1920x1080", "5120x1440"):
             bench.SIZE = size
             for effects in ("off", "on"):
-                for fn in SCENARIOS:
+                for fn, hdr in SCENARIOS:
+                    if hdr and effects != "off":
+                        continue
                     for run in range(1, 4):
                         path.write_text(EFFECTS if effects == "on" else "")
                         try:
@@ -45,7 +52,7 @@ def measure(binary, quick):
                             if not samples or min(samples) < 0:
                                 raise ValueError(f"invalid samples: {operation}")
                             yield dict(operation=operation, size=size, effects=effects,
-                                       run=run, **stats(samples))
+                                       run=run, **({"hdr": "on"} if hdr else {}), **stats(samples))
 
 
 @scenario
@@ -133,9 +140,9 @@ def workspace(n):
     return {"Workspace switch": frames(trace, spans)}
 
 
-def frames(trace, starts):
+def frames(trace, starts, end=None):
     samples = []
-    for a, b in zip(starts, starts[1:] + [trace[-1][0] + 1]):
+    for a, b in zip(starts, starts[1:] + [trace[-1][0] + 1 if end is None else end]):
         samples.append(next(t for t, event, _ in trace if a <= t < b and event == "frame") - a)
     return samples[WARMUP:]
 
@@ -215,19 +222,34 @@ def autostart(n):
     return {"Autostart": samples[WARMUP:]}
 
 
-@scenario
-def client_frames(n):
-    with session(trace=True) as s:
-        client = s.process([s.bench, "surface", "commits"], stdout=sp.PIPE)
+def commit_frames(n, hdr=False, pq=False):
+    with session(trace=n + WARMUP, hdr=hdr) as s:
+        command = [s.bench.parent / "examples/flow-client", "color-patch-bench"] if pq else [
+            s.bench, "surface", "commits",
+        ]
+        client = s.process(command, stdout=sp.PIPE)
         starts = []
         while len(starts) < n + WARMUP + 1:
             line = receive(client)
             if line.startswith("commit "):
                 starts.append(int(line.split()[1]))
         trace = list(events(s))
-    samples = [next(t for t, event, _ in trace if a <= t < b and event == "frame") - a
-               for a, b in zip(starts[WARMUP:], starts[WARMUP+1:])]
-    return {"Client commit/frame": samples}
+    return frames(trace, starts[:-1], end=starts[-1])
+
+
+@scenario
+def client_frames(n):
+    return {"Client commit/frame": commit_frames(n)}
+
+
+@hdr_scenario
+def client_frames_hdr_sdr(n):
+    return {"Client commit/frame": commit_frames(n, hdr=True)}
+
+
+@hdr_scenario
+def client_frames_hdr_pq(n):
+    return {"Client commit/frame (PQ)": commit_frames(n, hdr=True, pq=True)}
 
 
 @scenario

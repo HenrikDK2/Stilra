@@ -87,7 +87,16 @@ pub(super) fn run(
         queue.blocking_dispatch(&mut probe)?;
     }
     let big = std::env::var_os("WM_BENCH_COMPOSE").is_some();
-    let (w, h) = if big { (5120, 1440) } else { (320, 240) };
+    let bench = mode == "color-patch-bench";
+    let (w, h) = if bench {
+        let size = std::env::var("WM_BENCH_SIZE")?;
+        let (w, h) = size.split_once('x').ok_or("invalid benchmark size")?;
+        (w.parse()?, h.parse()?)
+    } else if big {
+        (5120, 1440)
+    } else {
+        (320, 240)
+    };
     let path = std::path::Path::new(&std::env::var("XDG_RUNTIME_DIR")?).join("hdr-shm");
     let mut file = std::fs::OpenOptions::new()
         .create_new(true)
@@ -133,9 +142,16 @@ pub(super) fn run(
         wl.attach(Some(&buf), 0, 0);
         wl.damage(0, 0, w, h);
         wl.frame(q, ());
+        let stamp = bench.then(wm_sys::time::monotonic_ns);
         wl.commit();
+        if let Some(stamp) = stamp {
+            println!("commit {stamp}");
+        }
         while !probe.shown {
             queue.blocking_dispatch(&mut probe)?;
+        }
+        if bench {
+            continue;
         }
         eprintln!("patch shown");
         if commands.next().transpose()?.is_none() {

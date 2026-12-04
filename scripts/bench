@@ -34,7 +34,8 @@ def report(quick, out):
     except sp.CalledProcessError:
         rev = "uncommitted"
 
-    sp.run(["cargo", "build", "--locked", "--release"], check=True)
+    sp.run(["cargo", "build", "--locked", "--release", "--workspace", "--bins",
+            "--example", "flow-client"], check=True)
     metadata = json.loads(
         command("cargo", "metadata", "--format-version", "1", "--no-deps")
     )
@@ -43,6 +44,8 @@ def report(quick, out):
     snapshot.mkdir()
     for name in ("wm", "wm-bench", "wallpaper"):
         shutil.copy2(release / name, snapshot / name)
+    (snapshot / "examples").mkdir()
+    shutil.copy2(release / "examples/flow-client", snapshot / "examples/flow-client")
     exe = snapshot / "wm-bench"
 
     def run(*args, stock=False):
@@ -193,7 +196,7 @@ def report(quick, out):
     dest.parent.mkdir(exist_ok=True)
     binaries = {
         name: hashlib.sha256((snapshot / name).read_bytes()).hexdigest()
-        for name in ("wm", "wm-bench", "wallpaper")
+        for name in ("wm", "wm-bench", "wallpaper", "examples/flow-client")
     }
     effect_rows = [row for row in desktop if "cold_max" in row]
     sections += [
@@ -209,7 +212,8 @@ def report(quick, out):
     tmp = dest.with_suffix(".tmp")
     tmp.write_text(
         json.dumps(
-            dict(binaries_sha256=binaries, resources=res, latency=dict(runs), desktop=desktop), indent=2
+            dict(binaries_sha256=binaries, resources=res, latency=dict(runs), desktop=desktop,
+                 desktop_hdr=True), indent=2
         )
         + "\n"
     )
