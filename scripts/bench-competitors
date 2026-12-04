@@ -158,7 +158,10 @@ def measure(case, size, exe, root, fullscreen=False):
             for fd in Path(f"/proc/{server.pid}/fdinfo").iterdir():
                 graphics += [v for v in fd.read_text().splitlines() if v.startswith(("drm-driver:", "drm-engine-gfx:"))]
             graphics = sorted(set(graphics))
+        status = Path(f"/proc/{server.pid}/status").read_text().splitlines()
+        peak_rss_kib = next(int(row.split()[1]) for row in status if row.startswith("VmHWM:"))
         return dict(graphics=graphics, startup=startup, latency=latency, hz=120e9/duration,
+                    peak_rss_kib=peak_rss_kib,
                     cpu=(after-before)*1000/duration, idle=(b-a)*1000/dt,
                     wake=(z-v)*1e9/dt, empty=empty, mapped=mapped, mapped_wake=mapped_wake,
                     key=quantiles(keys) if keys else None)
@@ -191,8 +194,10 @@ def run(case, size, fullscreen=False):
         if p.returncode:
             raise RuntimeError((log + p.stderr)[-2500:])
         row = json.loads(p.stdout)
-        row["renderer_log"] = [s for s in log.splitlines() if any(
-            t in s.lower() for t in ("gl renderer", "vulkan device:", "pixman renderer", "direct scan-out", "direct scanout"))][:10]
+        markers = ("gl renderer", "vulkan device:", "pixman renderer", "direct scan-out")
+        row["renderer_log"] = [
+            line for line in log.splitlines() if any(marker in line.lower() for marker in markers)
+        ][:10]
         row["content_hashes"] = sorted({s for s in log.splitlines() if s.startswith("content ")})
         return row
 
@@ -211,7 +216,8 @@ if __name__ == "__main__":
         parser.add_argument("--runs", type=int, choices=(1, 2, 3), default=3)
         parser.add_argument("--output", type=Path, default=Path(__file__).resolve().parents[1] /
                             f"docs/benchmarks/{datetime.date.today()}-competitors.json")
-        parser.add_argument("--fullscreen", action="store_true", help="toggle wm fullscreen before callback sampling")
+        parser.add_argument("--fullscreen", action="store_true",
+                            help="toggle wm fullscreen before callback sampling")
         opts = parser.parse_args()
         if opts.fullscreen and opts.case != ["wm"]:
             parser.error("--fullscreen requires --case wm")

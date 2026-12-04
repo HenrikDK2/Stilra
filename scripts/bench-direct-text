@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Measure compositor CPU while fullscreen foot scrolls real source text."""
+
 import fcntl
 import itertools
 import os
@@ -34,8 +35,19 @@ def measure():
         fifo = s.path / "text"
         os.mkfifo(fifo)
         with open(fifo, "r+b", buffering=0) as writer:
-            terminal = s.process(["env", "WAYLAND_DEBUG=client", "foot", "--fullscreen",
-                                  "-o", "cursor.blink=no", "cat", fifo], stderr=sp.PIPE)
+            terminal = s.process(
+                [
+                    "env",
+                    "WAYLAND_DEBUG=client",
+                    "foot",
+                    "--fullscreen",
+                    "-o",
+                    "cursor.blink=no",
+                    "cat",
+                    fifo,
+                ],
+                stderr=sp.PIPE,
+            )
             wait_for_frame(terminal.stderr)
             for frame_index in range(128):
                 if frame_index == 8:
@@ -44,14 +56,17 @@ def measure():
                 wait_for_frame(terminal.stderr)
             elapsed = compositor_cpu_ns(s.wm.pid) - start
         paths = [r[1] for r in s.finish() if r[0] == "present" and r[1].startswith("path=")]
-        print(f"foot 1920x1080, 120 eight-line scrolls: {elapsed / 120e6:.4f} ms CPU/frame; {paths}")
+        cost = elapsed / 120e6
+        print(f"foot 1920x1080, 120 eight-line scrolls: {cost:.4f} ms CPU/frame; {paths}")
 
 
 if __name__ == "__main__":
     with open("/tmp/wm-bench.lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
+
         def deadline(*_):
             raise TimeoutError("foot scroll stalled")
+
         signal.signal(signal.SIGALRM, deadline)
         signal.alarm(30)
         measure()
