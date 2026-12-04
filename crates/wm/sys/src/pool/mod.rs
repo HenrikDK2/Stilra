@@ -46,6 +46,14 @@ impl Slot {
     }
 }
 
+/// View packed little-endian pixels when the whole frame is word aligned.
+pub fn pixel_words(frame: &[u8]) -> Option<&[u32]> {
+    // SAFETY: on x86_64 every four bytes form a valid little-endian u32.
+    // align_to checks alignment; the view shares the frame's immutable borrow.
+    let (prefix, words, suffix) = unsafe { frame.align_to::<u32>() };
+    (prefix.is_empty() && suffix.is_empty()).then_some(words)
+}
+
 pub struct Pool {
     workers: Vec<(Arc<Slot>, JoinHandle<()>)>,
     // Only the owning thread can dispatch or wait on these slots.
@@ -91,16 +99,18 @@ impl Pool {
             slot.send(Message::Run(scoped, boundary(i + 1)..boundary(i + 2)));
         }
         let mut result = catch_unwind(AssertUnwindSafe(|| f(0..boundary(1))));
+        let mut secondary = Vec::new();
         for (slot, _) in workers {
             if let Message::Done(Err(payload)) = slot.take(|s| matches!(s, Message::Done(_))) {
                 if result.is_ok() {
                     result = Err(payload);
                 } else {
-                    // A secondary panic payload could panic in Drop before the join.
-                    std::mem::forget(payload);
+                    // A payload destructor can panic. Defer it until all joins.
+                    secondary.push(payload);
                 }
             }
         }
+        drop(secondary);
         if let Err(payload) = result {
             resume_unwind(payload);
         }

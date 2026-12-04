@@ -98,6 +98,17 @@ pub(crate) fn convert(s: &mut State) {
     };
     let mut pixels = 0;
     for r in s.dirty.iter() {
+        if super::parallel::convert(
+            s.pixel_pool.as_ref(),
+            &output.rows,
+            &s.frame,
+            &mut output.pixels,
+            s.w as usize,
+            r,
+        ) {
+            pixels += r.w as u64 * r.h as u64;
+            continue;
+        }
         for y in r.y..r.y + r.h {
             output.span(
                 &s.frame,
