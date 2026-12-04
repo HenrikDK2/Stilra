@@ -24,6 +24,13 @@ impl Connection {
     pub fn create_window(&mut self, id: u32, parent: u32) -> Sequence {
         self.request(1, 0, &[id, parent, 0, 1 | (1 << 16), 1 << 16, 0, 0], &[])
     }
+    pub fn set_override_redirect(&mut self, window: u32, enabled: bool) -> Sequence {
+        self.request(2, 0, &[window, 1 << 9, enabled.into()], &[])
+    }
+    pub fn reparent_window(&mut self, window: u32, parent: u32, x: i16, y: i16) -> Sequence {
+        let coordinates = u32::from(x as u16) | (u32::from(y as u16) << 16);
+        self.request(7, 0, &[window, parent, coordinates], &[])
+    }
     pub fn destroy_window(&mut self, id: u32) -> Sequence {
         self.request(4, 0, &[id], &[])
     }
@@ -125,6 +132,26 @@ impl Connection {
             out.copy_from_slice(&v.to_le_bytes())
         }
         self.send_event(dest, mask, &b)
+    }
+    pub fn selection_notify(
+        &mut self,
+        requestor: u32,
+        selection: u32,
+        target: u32,
+        property: u32,
+        time: u32,
+    ) -> Sequence {
+        let mut event = [0; 32];
+        event[0] = 31;
+        for (out, value) in event[4..24]
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .zip([time, requestor, selection, target, property])
+        {
+            *out = value.to_le_bytes();
+        }
+        self.send_event(requestor, 0, &event)
     }
     pub fn get_selection_owner(&mut self, a: u32) -> Sequence {
         self.request(23, 0, &[a], &[])
