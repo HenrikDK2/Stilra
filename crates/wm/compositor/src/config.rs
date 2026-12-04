@@ -117,7 +117,11 @@ impl State {
             }
         }
         self.model.replace_layouts(config.layouts);
+        self.window = config.window;
         self.apps = config.apps;
+        for surface in &mut self.surfaces {
+            surface.settings = self.window.resolve(&self.apps, surface.app_id.as_deref());
+        }
         if self.keys.pass != config.keys.pass {
             for surface in &mut self.surfaces {
                 surface.pass_combos.clear();

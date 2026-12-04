@@ -43,6 +43,7 @@ struct Client {
     done: bool,
 }
 mod client_events;
+mod effect_client;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let color: u8 = std::env::args().nth(1).unwrap().parse()?;
@@ -78,6 +79,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         file.write_all_at(&ramp, 2 * 320 * 4)?;
         wl_shm::Format::Argb8888
+    } else if effect_client::alpha(&file)? {
+        wl_shm::Format::Argb8888
     } else {
         wl_shm::Format::Xrgb8888
     };
@@ -95,13 +98,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (),
     );
     let surface = comp.create_surface(q, ());
+    effect_client::region(&comp, &surface, q);
     let mut role = None;
-    if color == 255 {
-        let shell = g.bind::<shell::ZwlrLayerShellV1, _, _>(q, 1..=4, ())?;
-        let layer =
-            shell.get_layer_surface(&surface, None, shell::Layer::Overlay, "flow".into(), q, ());
-        layer.set_size(40, 40);
-        layer.set_keyboard_interactivity(layer::KeyboardInteractivity::Exclusive);
+    if color == 255 || effect_client::patch_mode() {
+        effect_client::setup_layer(&g, &surface, q)?;
     } else {
         let base = g.bind::<xdg_wm_base::XdgWmBase, _, _>(q, 1..=1, ())?;
         let xdg = base.get_xdg_surface(&surface, q, ());
@@ -160,6 +160,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     while !s.done {
         queue.blocking_dispatch(&mut s)?;
+    }
+    if effect_client::patch_mode() {
+        return effect_client::patches(&mut s, &mut queue, &file);
     }
     if std::env::args().nth(2).as_deref() == Some("dialog") {
         let (base, _, parent) = role.as_ref().unwrap();

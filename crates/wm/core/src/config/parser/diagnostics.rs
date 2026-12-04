@@ -140,7 +140,7 @@ pub(super) const UNCLOSED_BLOCK: (&str, &str) = (
 );
 pub(super) const HEADER: (&str, &str) = (
     "Check the name before '{'.",
-    "layout <name> {, app <app-id> {, keybinds {, gaps {, or wallpaper {",
+    "layout <name> {, app <app-id> {, keybinds {, gaps {, window {, or wallpaper {",
 );
 pub(super) const WILDCARD: (&str, &str) = (
     "Put wildcards only at the ends of the app id.",

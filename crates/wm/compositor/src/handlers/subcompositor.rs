@@ -10,6 +10,7 @@ pub struct Subsurface {
     next_offset: (i32, i32),
     place: Option<(WlSurface, bool)>,
     cached: bool,
+    opaque: Option<crate::effects::Region>,
     buffer: Option<Option<wl_buffer::WlBuffer>>,
     damage: Damage,
     callbacks: usize,
@@ -49,6 +50,7 @@ requests!(
                     next_offset: (0, 0),
                     place: None,
                     cached: false,
+                    opaque: None,
                     buffer: None,
                     damage,
                     callbacks: 0,
@@ -111,6 +113,9 @@ impl State {
                 sub.damage.add(r)
             }
             s.damage.clear();
+            if s.pending_opaque.is_some() {
+                sub.opaque = s.pending_opaque.take();
+            }
             sub.cached = true;
             sub.callbacks = s.callbacks.len() - s.committed_callbacks;
             if self.synchronized(obj) {
@@ -131,6 +136,7 @@ impl State {
             return;
         }
         let callbacks = s.committed_callbacks + std::mem::take(&mut sub.callbacks);
+        std::mem::swap(&mut s.pending_opaque, &mut sub.opaque);
         std::mem::swap(&mut s.pending, &mut sub.buffer);
         std::mem::swap(&mut s.damage, &mut sub.damage);
         self.commit_now(obj);
@@ -138,6 +144,7 @@ impl State {
             && let Some(sub) = s.sub.as_mut()
         {
             s.committed_callbacks = callbacks;
+            std::mem::swap(&mut s.pending_opaque, &mut sub.opaque);
             std::mem::swap(&mut s.pending, &mut sub.buffer);
             std::mem::swap(&mut s.damage, &mut sub.damage);
         }

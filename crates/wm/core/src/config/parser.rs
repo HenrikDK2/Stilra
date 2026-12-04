@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 mod blocks;
 mod diagnostics;
+mod effects;
 mod wallpaper;
 pub use diagnostics::Diagnostic;
 use diagnostics::*;
@@ -15,8 +16,10 @@ const TOP: &[&str] = &[
     "app",
     "gaps",
     "wallpaper",
+    "window",
 ];
 const LAYOUT: &[&str] = &["columns", "fill", "extra", "empty"];
+const WINDOW: &[&str] = &["opacity", "blur", "frost"];
 const APP: &[&str] = &[
     "global-keys",
     "exclusive-keys",
@@ -25,6 +28,9 @@ const APP: &[&str] = &[
     "workspace",
     "silent",
     "floating",
+    "opacity",
+    "blur",
+    "frost",
 ];
 const ACTIONS: &[&str] = &[
     "terminal",
@@ -182,15 +188,15 @@ pub(super) fn parse(source: &str, modifier: u32) -> Result<Config, Vec<Diagnosti
             let name = parts.next();
             let label = word.part(name.unwrap_or(first));
             match (kind, name, parts.next()) {
-                (Some("keybinds" | "gaps" | "wallpaper"), None, None)
+                (Some("keybinds" | "gaps" | "wallpaper" | "window"), None, None)
                 | (Some("layout" | "app"), Some(_), None) => {}
-                (Some("gaps" | "wallpaper" | "keybinds" | "layout" | "app"), _, _) => {
+                (Some("window" | "gaps" | "wallpaper" | "keybinds" | "layout" | "app"), _, _) => {
                     errors.push(word.problem(HEADER))
                 }
-                _ => errors.push(
-                    word.part(first)
-                        .unknown(BLOCK, &["layout", "app", "keybinds", "gaps", "wallpaper"]),
-                ),
+                _ => errors.push(word.part(first).unknown(
+                    BLOCK,
+                    &["layout", "app", "keybinds", "gaps", "wallpaper", "window"],
+                )),
             }
             if !seen.insert((parent.as_ref().map(|b| b.label.text), first, label.text)) {
                 errors.push(label.duplicate_block());
@@ -240,7 +246,7 @@ pub(super) fn parse(source: &str, modifier: u32) -> Result<Config, Vec<Diagnosti
                 errors.push(d);
                 continue;
             }
-            if matches!(b.kind, "layout" | "app" | "gaps" | "wallpaper")
+            if matches!(b.kind, "layout" | "app" | "gaps" | "wallpaper" | "window")
                 && b.fields.insert(key.text, value).is_some()
             {
                 errors.push(key.problem(DUP_SETTING));

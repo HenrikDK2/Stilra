@@ -12,6 +12,9 @@ impl State {
             return;
         };
         let s = &mut self.surfaces[index];
+        if let Some(region) = s.pending_opaque.take() {
+            s.opaque = region;
+        }
         s.commit_generation = s.commit_generation.wrapping_add(1);
         if let Some(serial) = s.xpending.take() {
             s.xserial = Some(serial);
@@ -22,6 +25,7 @@ impl State {
         let became_fixed = !s.limits.fixed() && s.pending_limits.fixed();
         s.limits = s.pending_limits;
         let mut map_change = false;
+        let old_format = (s.alpha, s.image_w, s.image_h);
         if !s.mapped && s.configured.is_none() {
             if let (Some(p), Some(x), Some((parent, r))) = (&s.popup, &s.xdg, popup_rect) {
                 p.role.configure(
@@ -107,6 +111,7 @@ impl State {
                             s.prefer_size = false;
                         }
                         if !s.mapped {
+                            s.settings = self.window.resolve(&self.apps, s.app_id.as_deref());
                             s.mapped = true;
                             map_change = true;
                             if s.top.is_some() || (s.xwindow.is_some() && !s.xfloating) {
@@ -153,10 +158,29 @@ impl State {
                 }
             }
         }
-        crate::render::visibility::project(&mut self.dirty, &self.surfaces, index);
+        if self.effects_enabled {
+            if s.rect.is_some() {
+                let buffer = s.buffer_rect();
+                for r in s.damage.iter() {
+                    let area = Rect::new(
+                        buffer.x.saturating_add(r.x),
+                        buffer.y.saturating_add(r.y),
+                        r.w,
+                        r.h,
+                    )
+                    .clip(s.content());
+                    self.dirty.add(area);
+                    self.backdrop.damage(s.id, area, &mut self.dirty);
+                }
+            }
+        } else {
+            crate::render::visibility::project(&mut self.dirty, &self.surfaces, index);
+        }
         let s = &mut self.surfaces[index];
         s.committed_callbacks = s.callbacks.len();
         s.damage.clear();
+        let effect_change = old_format.0 != s.alpha
+            || s.force_opaque && (old_format.1, old_format.2) != (s.image_w, s.image_h);
         let id = s.id;
         let limits = s.limits;
         if became_fixed && s.mapped && !self.model.floating(id) {
@@ -171,6 +195,9 @@ impl State {
                 self.model.place(id, rect);
                 map_change = true;
             }
+        }
+        if effect_change && !map_change {
+            self.resolve_effects();
         }
         if map_change {
             self.arrange()

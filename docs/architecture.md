@@ -52,7 +52,8 @@ input.rs       keyboard routing; commands.rs applies wm-core actions
 pointer.rs     pointer focus and button delivery
 overlay.rs     config error panel and embedded overlay/font.rs glyphs
 render.rs      composition, damage (latency-critical)
-render/visibility.rs  project visible background damage
+render/        damage storage and visible background damage projection
+effects/       surface effects, stack sampling, shared backdrop tiles and resolution selection
 autostart.rs   schedule configured starts at readiness and reload
 spawn.rs       launch and reap children
 xwayland.rs    X display reservation and server lifetime
@@ -62,13 +63,15 @@ trace.rs       preallocated event recording
 us.xkb         embedded US keymap
 ```
 
+`wm/sys/src/opacity.rs` blends premultiplied surfaces with sampled backdrop rows (AVX2 and scalar).
+
 `wm/sys/src/inherit.rs` passes descriptors across exec and configures nonblocking transfers. `event_interest.rs` changes epoll subscriptions. `watchdog.rs` guards dispatch stalls.
 
 ## `wm/core/src`
 
 ```
 config.rs      binding overrides and pass rules
-config/        app and wallpaper settings, command quoting, block parser, diagnostics and printable defaults
+config/        window, app and wallpaper settings, command quoting, block parser, diagnostics and printable defaults
 action.rs      everything a binding can trigger
 keymap.rs      default bindings: (modifiers, key) -> action
 layout.rs      layout definitions and window rectangles

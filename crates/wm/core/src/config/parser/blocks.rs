@@ -45,8 +45,14 @@ impl Block<'_> {
         if self.kind == "app" && self.entries == 0 {
             errors.push(self.label.problem(EMPTY_APP));
         }
+        let effects = self.effects(errors);
+        if self.kind == "window" {
+            effects.apply(&mut c.window);
+            return;
+        }
         if self.kind == "app" {
             let mut app = App {
+                effects,
                 pattern: self.label.text.into(),
                 ..Default::default()
             };
@@ -267,6 +273,7 @@ impl Block<'_> {
                     Err(d) => errors.push(d),
                 }
             }
+            "window" if !WINDOW.contains(&key.text) => errors.push(key.unknown(SETTING, WINDOW)),
             "app" => {
                 if !APP.contains(&key.text) {
                     errors.push(key.unknown(SETTING, APP));

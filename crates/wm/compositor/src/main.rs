@@ -4,6 +4,7 @@ mod backend;
 mod commands;
 mod config;
 mod drag;
+mod effects;
 mod handlers;
 mod input;
 mod overlay;
@@ -140,6 +141,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     )?;
     s.notice.duration_ns /= u64::from(scale);
     s.keys = config.keys;
+    s.window = config.window;
     s.apps = config.apps;
     s.show_errors(&errors)?;
     s.xkeys = xkeys;
@@ -187,6 +189,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut starts = autostart::Autostart::new(&poll, scale)?;
     println!("{name}");
     io::stdout().flush()?;
+    let measure_compose = std::env::var_os("WM_BENCH_COMPOSE").is_some();
     let result = (|| -> Result<(), Box<dyn std::error::Error>> {
         starts.configure(&s)?;
         while !s.exit {
@@ -269,10 +272,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 n.draw(&mut s)?;
                 n.conn.flush()?;
             } else {
-                if s.compose() {
-                    s.seq += 1;
-                    s.trace.push(trace::Event::Number("frame", s.seq))
-                }
+                backend::headless::compose(&mut s, measure_compose);
                 let pending = s.pending_callbacks();
                 if pending != armed {
                     timer.set(if pending {
