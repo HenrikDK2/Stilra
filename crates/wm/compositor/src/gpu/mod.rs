@@ -126,16 +126,26 @@ impl State {
     }
 
     pub fn headless_compose(&mut self, poll: &Poll, measure: bool) -> Result<()> {
-        let Some(mut gpu) = self.gpu.take() else {
+        let Some(pending) = self.gpu.as_ref().map(|gpu| gpu.pending.is_some()) else {
             crate::backend::headless::compose(self, measure);
             return Ok(());
         };
 
-        if gpu.pending.is_none() && !self.dirty.is_empty() {
-            // Held client buffers have no texture contents until restored. A
-            // direct frame skips composition on the software path; returning
-            // to Vulkan repaints the whole target through the mode switch.
+        let compose_now = !pending && !self.dirty.is_empty();
+
+        if compose_now {
+            // Held client buffers have no texture contents until restored. Prepare
+            // while the GPU is still attached: with it taken, the software-only
+            // first-buffer shortcut would move held buffers out of reach of
+            // texture uploads.
             self.prepare_present();
+        }
+
+        let mut gpu = self.gpu.take().unwrap();
+
+        if compose_now {
+            // A direct frame skips composition on the software path; returning
+            // to Vulkan repaints the whole target through the mode switch.
             let software = self.presented.is_some() || scene::software(self);
 
             if gpu.software != software {
