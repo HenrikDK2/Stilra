@@ -22,6 +22,7 @@ struct Key {
 
 struct Entry {
     pixels: Vec<Pixel>,
+    row_step: i32,
     sources: Vec<u32>,
     input: Rect,
 }
@@ -48,7 +49,7 @@ impl Cache {
                 true
             }
         });
-        if affected > 64 {
+        if affected > 64 && self.quality == 0 {
             self.quality = 16;
         }
     }
@@ -69,7 +70,7 @@ impl Cache {
             self.quality = 17;
         }
         let scale = if self.quality >= 16 { 16 } else { 4 };
-        let mut prepared = false;
+
         let mut recomputed = false;
         for ty in area.y / TILE..(area.y + area.h + TILE - 1) / TILE {
             for tx in area.x / TILE..(area.x + area.w + TILE - 1) / TILE {
@@ -79,6 +80,13 @@ impl Cache {
                     continue;
                 }
                 if s.effects.opacity == 100 && (!s.alpha || opaque(s, r)) {
+                    for y in r.y..r.y + r.h {
+                        let dst = y as usize * stride + r.x as usize;
+                        let source = ((y - c.y) * s.image_w + r.x - c.x) as usize;
+                        let len = r.w as usize;
+                        frame.as_chunks_mut::<4>().0[dst..dst + len]
+                            .copy_from_slice(&s.pixels.as_chunks::<4>().0[source..source + len]);
+                    }
                     continue;
                 }
                 let grid = Grid::new(s.effects.blur, scale);
@@ -125,7 +133,12 @@ impl Cache {
                 let entry = self.tiles.entry(key).or_insert_with(|| {
                     recomputed = true;
                     let sources: Vec<_> = lower().collect();
-                    let mut pixels = grid.tile(x, y, |sx, sy| {
+                    let row_step = if scale > 4 && s.effects.frost == 0 {
+                        grid.scale.min(TILE)
+                    } else {
+                        1
+                    };
+                    let mut pixels = grid.tile(x, y, row_step, |sx, sy| {
                         let mut out = BACKGROUND;
                         let sx = sx.clamp(0, stride as i32 - 1);
                         let sy = sy.clamp(0, height - 1);
@@ -138,25 +151,31 @@ impl Cache {
                         super::frost::apply(&mut pixels, s.effects.frost);
                     }
                     Entry {
+                        row_step,
                         pixels,
                         sources: sources.iter().map(|p| p.id).collect(),
                         input,
                     }
                 });
                 for sy in r.y..r.y + r.h {
-                    let src = ((sy - y) * TILE + r.x - x) as usize;
+                    let src = ((sy - y) / entry.row_step * TILE + r.x - x) as usize;
                     let dst = sy as usize * stride + r.x as usize;
                     let len = r.w as usize;
-                    frame.as_chunks_mut::<4>().0[dst..dst + len]
-                        .copy_from_slice(&entry.pixels[src..src + len]);
+                    let source = ((sy - c.y) * s.image_w + r.x - c.x) as usize;
+                    wm_sys::opacity::blend(
+                        &mut frame.as_chunks_mut::<4>().0[dst..dst + len],
+                        &s.pixels.as_chunks::<4>().0[source..source + len],
+                        &entry.pixels[src..src + len],
+                        s.effects.opacity,
+                        s.alpha,
+                    );
                 }
-                prepared = true;
             }
         }
         if recomputed {
             trace.push(Event::Number("blur", s.id.into()));
         }
-        prepared
+        true
     }
 }
 
@@ -198,6 +217,11 @@ fn sample(s: &Surface, x: i32, y: i32, out: &mut Pixel) {
         return;
     }
     let pixel = s.pixels.as_chunks::<4>().0[v as usize * s.image_w as usize + u as usize];
+    if !s.alpha && s.effects.opacity == 100 {
+        *out = pixel;
+        out[3] = 255;
+        return;
+    }
     super::blend(
         std::slice::from_mut(out),
         std::slice::from_ref(&pixel),

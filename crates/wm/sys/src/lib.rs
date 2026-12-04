@@ -11,4 +11,5 @@ pub mod event;
 pub mod inherit;
 pub mod inotify;
 pub mod memory;
+pub mod opacity;
 pub mod time;

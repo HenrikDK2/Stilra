@@ -34,7 +34,7 @@ def run(session, binary, line):
             assert 10 <= sum(24 < n < 231 for n in row[2:-2]) <= 80
             # Compare the central row to a sampled Gaussian convolution of the
             # wallpaper frame, including any resampling by the wallpaper client.
-            sigma = 12
+            sigma = 10
             weights = [math.exp(-j*j/(2*sigma*sigma)) for j in range(-48,49)]
             original = background[120*320*3:121*320*3:3]
             errors = [abs(row[x]-sum(w*original[min(319,max(0,x+j))] for j,w in zip(range(-48,49),weights))/sum(weights)) for x in range(2,318)]
@@ -48,4 +48,4 @@ def run(session, binary, line):
             s.pixels((0,0,96),(8,8,96))
             assert any(e[0]=="blur" for e in s.finish())
     assert frosted[0] == frosted[1]
-    print(f"radius 20, Gaussian sigma 12: max {max(errors):.2f}, mean {mean(errors):.2f} levels")
+    print(f"radius 20, Gaussian sigma 10: max {max(errors):.2f}, mean {mean(errors):.2f} levels")

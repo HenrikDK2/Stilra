@@ -28,7 +28,7 @@ pub const TILE: i32 = 128;
 
 pub struct Grid {
     pub scale: i32,
-    pub radius: usize,
+    boxes: [usize; 3],
 }
 
 impl Grid {
@@ -37,53 +37,88 @@ impl Grid {
         while i32::from(radius) / scale > 16 {
             scale *= 2;
         }
-        Self {
-            scale,
-            radius: ((i32::from(radius) + scale) / (2 * scale)) as usize,
-        }
+        let target = (f64::from(radius) / (2.0 * f64::from(scale))).powi(2);
+        let small = (((1.0 + 4.0 * target).sqrt() - 1.0) / 2.0).floor() as usize;
+        let variance = |r: usize| (r * (r + 1)) as f64 / 3.0;
+        let larger = ((target - 3.0 * variance(small)) / (variance(small + 1) - variance(small)))
+            .round()
+            .clamp(0.0, 3.0) as usize;
+        let boxes = std::array::from_fn(|i| small + usize::from(i < larger));
+        Self { scale, boxes }
     }
 
     pub fn halo(&self) -> i32 {
-        (self.radius as i32 * 3 + 2) * self.scale
+        (self.boxes.iter().sum::<usize>() as i32 + 2) * self.scale
     }
 
-    pub fn tile(&self, x: i32, y: i32, mut sample: impl FnMut(i32, i32) -> Pixel) -> Vec<Pixel> {
-        let pad = self.radius * 3 + 1;
+    pub fn tile(
+        &self,
+        x: i32,
+        y: i32,
+        row_step: i32,
+        mut sample: impl FnMut(i32, i32) -> Pixel,
+    ) -> Vec<Pixel> {
+        let pad = self.boxes.iter().sum::<usize>() + 1;
         let side = TILE.div_euclid(self.scale) as usize + 2 * pad + 2;
+        let base_x = x & !(self.scale - 1);
+        let base_y = y & !(self.scale - 1);
         let mut grid = Vec::with_capacity(side * side);
         for j in 0..side {
             for i in 0..side {
-                grid.push(sample(
-                    x + (i as i32 - pad as i32) * self.scale,
-                    y + (j as i32 - pad as i32) * self.scale,
-                ));
+                let sx = base_x + (i as i32 - pad as i32) * self.scale;
+                let sy = base_y + (j as i32 - pad as i32) * self.scale;
+                let mut p = sample(sx, sy);
+                if self.scale > 1 && row_step == 1 {
+                    let delta = (self.scale / 4).max(1);
+                    let corners = [
+                        sample(sx - delta, sy - delta),
+                        sample(sx + delta, sy - delta),
+                        sample(sx - delta, sy + delta),
+                        sample(sx + delta, sy + delta),
+                    ];
+                    for c in 0..3 {
+                        p[c] =
+                            ((corners.iter().map(|q| u16::from(q[c])).sum::<u16>() + 2) / 4) as u8;
+                    }
+                }
+                grid.push(p);
             }
         }
-        if self.radius != 0 {
+        if self.boxes[0] != 0 {
             let mut scratch = vec![[255; 4]; grid.len()];
-            for _ in 0..3 {
-                pass(&grid, &mut scratch, side, self.radius);
-                pass(&scratch, &mut grid, side, self.radius);
+            for radius in self.boxes.into_iter().filter(|r| *r > 0) {
+                pass(&grid, &mut scratch, side, radius);
+                pass(&scratch, &mut grid, side, radius);
             }
         }
-        let mut output = Vec::with_capacity((TILE * TILE) as usize);
-        for j in 0..TILE {
-            for i in 0..TILE {
-                let idx =
-                    (pad + (j / self.scale) as usize) * side + pad + (i / self.scale) as usize;
-                let (fx, fy) = (i % self.scale, j % self.scale);
-                let mut pixel = [255; 4];
+        let row_step = row_step as usize;
+        let mut output = vec![[255; 4]; (TILE * TILE) as usize / row_step];
+        let shift = self.scale.trailing_zeros();
+        let mask = self.scale - 1;
+        for (row, dst) in output
+            .as_chunks_mut::<{ TILE as usize }>()
+            .0
+            .iter_mut()
+            .enumerate()
+        {
+            let y = y + (row * row_step) as i32;
+            let index = (pad + ((y - base_y) >> shift) as usize) * side + pad;
+            let fy = y & mask;
+            for (col, pixel) in dst.iter_mut().enumerate() {
+                let x = x + col as i32;
+                let idx = index + ((x - base_x) >> shift) as usize;
+                let fx = x & mask;
                 for c in 0..3 {
                     let mix = |n: usize| {
-                        i32::from(grid[n][c]) * (self.scale - fx) + i32::from(grid[n + 1][c]) * fx
+                        i32::from(grid[n][c])
+                            + (((i32::from(grid[n + 1][c]) - i32::from(grid[n][c])) * fx
+                                + self.scale / 2)
+                                >> shift)
                     };
-                    let den = i64::from(self.scale).pow(2);
-                    pixel[c] = ((i64::from(mix(idx)) * i64::from(self.scale - fy)
-                        + i64::from(mix(idx + side)) * i64::from(fy)
-                        + den / 2)
-                        / den) as u8;
+                    let left = mix(idx);
+                    pixel[c] =
+                        (left + (((mix(idx + side) - left) * fy + self.scale / 2) >> shift)) as u8;
                 }
-                output.push(pixel);
             }
         }
         output

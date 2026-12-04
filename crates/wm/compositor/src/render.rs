@@ -48,7 +48,7 @@ fn clear_around(frame: &mut [u8], stride: usize, r: Rect, cover: Rect) {
 
 fn image_rect(s: &Surface) -> Rect {
     let c = s.content();
-    Rect::new(c.x, c.y, c.w.min(s.image_w), c.h.min(s.image_h))
+    s.buffer_rect().clip(c)
 }
 
 fn paint<const EFFECTS: bool>(
@@ -58,6 +58,7 @@ fn paint<const EFFECTS: bool>(
     tile: Rect,
     r: Rect,
     on_background: bool,
+    prepared: bool,
 ) {
     if s.border {
         for edge in edges(tile) {
@@ -73,6 +74,7 @@ fn paint<const EFFECTS: bool>(
             )
         }
     }
+    if EFFECTS && prepared {return;}
     let content = s.buffer_rect();
     let r = content.clip(r).clip(s.content());
     if r.w == 0 {
@@ -146,6 +148,24 @@ impl State {
             changed = true;
             let stride = self.w as usize;
             let mut painted: Option<Rect> = None;
+            // A cached backdrop supplies all lower pixels in the covered area.
+            let first = if EFFECTS {
+                self.surfaces
+                    .iter()
+                    .rev()
+                    .find(|s| {
+                        (s.effects.blur != 0 || s.effects.frost != 0)
+                            && (image_rect(s).clip(r) == r
+                                || s.border
+                                    && s.rect.is_some_and(|t| {
+                                        t.clip(r) == r && image_rect(s) == t.inset()
+                                    }))
+                    })
+                    .map(|s| (s.stack, s.id))
+            } else {
+                None
+            };
+            let mut covered = first.is_some();
             for layer in -2..=2 {
                 let windows = self
                     .surfaces
@@ -161,6 +181,12 @@ impl State {
                             .filter(move |s| s.stack_root == Some(id))
                     });
                 for s in windows.chain(floats) {
+                    if EFFECTS && covered {
+                        covered = first != Some((layer, s.id));
+                        if covered {
+                            continue;
+                        }
+                    }
                     let Some(tile) = s.rect else { continue };
                     let area = tile.clip(r);
                     if area.w == 0 || area.h == 0 {
@@ -195,7 +221,8 @@ impl State {
                         s,
                         tile,
                         area,
-                        on_background && !prepared,
+                        on_background,
+                        prepared,
                     );
                     painted = Some(match painted {
                         None => area,
