@@ -6,33 +6,88 @@ import os
 from pathlib import Path
 import sys
 import tempfile
+import time
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "crates/wm/bench/src"))
 import bench_session
-from desktop import client_frames
+from desktop import commit_frames
 from desktop_resources import active_cpu
 
-os.environ["WM_BENCH_EXE"] = str(Path(sys.argv[1]).resolve())
-os.environ["WM_BENCH_COMPOSE"] = "1"
-with tempfile.TemporaryDirectory() as directory:
-    config = Path(directory) / "config"
-    config.touch()
-    os.environ["WM_BENCH_CONFIG"] = str(config)
-    for size in ("1920x1080", "5120x1440"):
-        bench_session.SIZE = size
-        for scenario in (client_frames, active_cpu):
-            for run in range(1, 4):
-                for name, samples in scenario(8).items():
-                    print(
-                        json.dumps(
-                            dict(
-                                operation=name,
-                                size=size,
-                                effects="off",
-                                run=run,
-                                **bench_session.stats(samples),
-                            )
-                        ),
-                        flush=True,
-                    )
+
+def commit_cost(count):
+    latency, cpu = commit_frames(count, measure_cpu=True)
+    return {"Client commit/frame": latency, "CPU ns/commit": [cpu]}
+
+
+def terminal_line(count):
+    from unittest.mock import patch
+
+    with patch.dict(os.environ, WM_BENCH_CONTENT="terminal", WM_BENCH_DAMAGE="line"):
+        latency, cpu = commit_frames(count, measure_cpu=True)
+    return {"Terminal line commit/frame": latency, "Terminal line CPU ns/commit": [cpu]}
+
+
+def driver_bytes(pid):
+    clients = {}
+    for entry in Path(f"/proc/{pid}/fdinfo").iterdir():
+        try:
+            fields = dict(
+                line.split(":", 1) for line in entry.read_text().splitlines() if ":" in line
+            )
+        except FileNotFoundError:
+            continue
+        if fields.get("drm-driver", "").strip() != "amdgpu":
+            continue
+        key = (fields["drm-pdev"], fields["drm-client-id"])
+        clients[key] = sum(
+            int(fields[name].split()[0]) * 1024 for name in ("drm-total-gtt", "drm-total-vram")
+        )
+    return sum(clients.values())
+
+
+def footprint(count):
+    with bench_session.session() as session:
+        session.surface()
+        pid = session.wm.pid
+        counters = bench_session.window({"wm": [pid]}, lambda: time.sleep(1))
+        row = counters["groups"]["wm"]
+        peak = bench_session.fields(Path(f"/proc/{pid}/status"))["VmHWM"]
+        driver = driver_bytes(pid)
+        session.finish()
+    return {
+        "Idle wakeups/s": [row["voluntary"] * 1e9 / counters["elapsed_ns"]],
+        "Idle PSS KiB": [row["pss_kib"]],
+        "Peak RSS KiB": [peak],
+        "Retained RADV bytes": [driver],
+    }
+
+
+def report(binary, scenarios):
+    os.environ["WM_BENCH_EXE"] = str(binary.resolve())
+    os.environ["WM_BENCH_COMPOSE"] = "1"
+    with tempfile.TemporaryDirectory() as directory:
+        config = Path(directory) / "config"
+        config.touch()
+        os.environ["WM_BENCH_CONFIG"] = str(config)
+        for size in ("1920x1080", "5120x1440"):
+            bench_session.SIZE = size
+            for scenario in scenarios:
+                for run in range(1, 4):
+                    for name, samples in scenario(8).items():
+                        print(
+                            json.dumps(
+                                dict(
+                                    operation=name,
+                                    size=size,
+                                    effects="off",
+                                    run=run,
+                                    **bench_session.stats(samples),
+                                )
+                            ),
+                            flush=True,
+                        )
+
+
+if __name__ == "__main__":
+    report(Path(sys.argv[1]), (commit_cost, active_cpu, terminal_line, footprint))
