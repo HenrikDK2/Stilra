@@ -225,6 +225,7 @@ impl Screen {
                 break;
             }
         }
+        let backing_bytes = (self.pixels.capacity() + len * self.slots.len()) * size_of::<u32>();
         let slot = &mut self.slots[i];
         for (j, stale) in slot.stale.iter().enumerate() {
             if *stale {
@@ -241,7 +242,7 @@ impl Screen {
             surface.frame(queue, ());
             if !self.dirty[0] {
                 eprintln!(
-                    "widget-redraw {} {}",
+                    "widget-redraw {} {} {backing_bytes}",
                     self.dirty.iter().filter(|d| **d).count(),
                     start.elapsed().as_nanos()
                 );

@@ -17,6 +17,13 @@ impl Rect {
         Self::new(self.x + n, self.y + n, self.w - 2 * n, self.h - 2 * n)
     }
 
+    pub fn intersects(self, other: Self) -> bool {
+        self.x < other.x + other.w
+            && other.x < self.x + self.w
+            && self.y < other.y + other.h
+            && other.y < self.y + self.h
+    }
+
     pub fn contains(self, x: i32, y: i32) -> bool {
         x >= self.x && y >= self.y && x < self.x + self.w && y < self.y + self.h
     }
@@ -137,6 +144,16 @@ pub struct Colors {
 }
 
 impl Widget {
+    pub fn paint_bounds(&self) -> Rect {
+        let mut bounds = self.rect.inset(-4);
+        if matches!(self.kind, Kind::Dock(..)) {
+            // Running indicators sit at the rail edge, outside the app tile.
+            bounds.w += bounds.x;
+            bounds.x = 0;
+        }
+        bounds
+    }
+
     pub fn colors(&self, theme: &Theme) -> Colors {
         let mut colors = Colors::default();
         match self.kind {

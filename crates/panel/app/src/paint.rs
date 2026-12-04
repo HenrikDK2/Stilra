@@ -18,6 +18,7 @@ pub struct Shapes {
 pub struct Painter<'a> {
     canvas: Canvas<'a>,
     shapes: &'a mut Shapes,
+    clip: Rect,
     scale: i32,
     height: i32,
 }
@@ -42,6 +43,7 @@ impl<'a> Painter<'a> {
         Self {
             canvas,
             shapes,
+            clip,
             scale,
             height,
         }
@@ -189,6 +191,9 @@ impl<'a> Painter<'a> {
         self.round(rail.separator, 0, theme.separator, 0);
         self.round(rail.status, 16, theme.card, 0);
         for (i, widget) in rail.widgets.iter().enumerate() {
+            if !self.clip.intersects(widget.paint_bounds()) {
+                continue;
+            }
             let colors = widget.colors(theme);
             let rect = widget.rect;
             let radius = match widget.kind {

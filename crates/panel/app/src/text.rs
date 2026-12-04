@@ -128,8 +128,16 @@ impl Text {
         if pixels <= 0 {
             return None;
         }
+        // A succession of output scales or status values must not grow the label
+        // cache for the lifetime of the panel. Every entry can be reshaped.
+        if self.labels.len() >= 32 && !self.labels.contains_key(&(style, pixels)) {
+            self.labels.clear();
+        }
         let labels = self.labels.entry((style, pixels)).or_default();
         if !labels.contains_key(text) {
+            if labels.len() >= 256 {
+                labels.clear();
+            }
             let fonts = if style == Style::Mode {
                 &mut self.body
             } else {
