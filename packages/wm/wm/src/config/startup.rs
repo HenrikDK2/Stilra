@@ -1,6 +1,7 @@
 //! Applying the initial compositor configuration.
 
-use super::{Config, PreparedLayouts, State, io};
+use super::{Config, State, io};
+use crate::input::layouts::PreparedLayouts;
 
 pub(crate) struct Companions {
     pub wallpaper: Option<Vec<String>>,

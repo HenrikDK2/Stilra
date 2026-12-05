@@ -51,6 +51,8 @@ impl Flow {
             .env("DBUS_SESSION_BUS_ADDRESS", &sandbox.address)
             .env("XDG_STATE_HOME", sandbox.state_home())
             .env("XDG_RUNTIME_DIR", sandbox.directory.join("runtime"))
+            .env("XDG_CONFIG_HOME", sandbox.directory.join("config"))
+            .env_remove("STILRA_CONFIG_FILE")
             .env("HOME", &sandbox.directory)
             .envs(environment.iter().copied())
             .stdin(Stdio::null())

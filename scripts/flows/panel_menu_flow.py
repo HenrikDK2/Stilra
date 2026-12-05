@@ -166,7 +166,7 @@ def panel_rail_menu():
         cursor.click((row_x, row_y(tile, 4, 1)))
         settle(panel, b"full-redraw")
         dock = [text for text in config.read_text().splitlines() if "dock" in text]
-        assert dock == ["    dock ="], dock
+        assert dock == ['    dock = ""'], dock
         current.finish()
 
 

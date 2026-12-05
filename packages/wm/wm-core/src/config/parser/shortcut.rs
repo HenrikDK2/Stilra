@@ -23,6 +23,20 @@ const FUNCTION_KEY_COUNT: usize = 24;
 
 const MODIFIER_NAMES: [&str; 5] = ["Mod", "Super", "Alt", "Shift", "Ctrl"];
 
+/// Finds the `=` separating key and value.
+/// In `keybinds`, a leading `=` or one after `+` is the `=` key itself, not the separator.
+pub(super) fn equals_position(text: &str, in_keybinds: bool) -> Option<usize> {
+    let key_end = if in_keybinds {
+        text.find('=')
+            .filter(|&index| index == 0 || text[..index].ends_with('+'))
+            .map_or(0, |index| index + 1)
+    } else {
+        0
+    };
+
+    text[key_end..].find('=').map(|index| index + key_end)
+}
+
 pub(super) fn combo(word: Word, modifier: u32) -> Result<Combo, Diagnostic> {
     Combo::parse(word.text, modifier).ok_or_else(|| combo_error(word, modifier))
 }

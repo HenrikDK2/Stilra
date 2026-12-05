@@ -80,6 +80,7 @@ pub(super) fn setting(
     if !known.contains(&key.text) {
         eprintln!("Unknown {} setting '{}'.", kind.name(), key.text);
     } else if kind == BlockKind::Theme
+        && value.text != "@default"
         && let Err(problem) = value.color("theme", Alpha::Optional)
     {
         errors.push(problem);

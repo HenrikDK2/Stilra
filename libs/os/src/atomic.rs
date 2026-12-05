@@ -66,6 +66,16 @@ impl AtomicWrite {
 
     /// Replace the file with whatever `fill` writes.
     pub fn write_with(self, fill: impl FnOnce(&mut File) -> io::Result<()>) -> io::Result<()> {
+        self.publish(fill, |temporary, path| fs::rename(temporary, path))
+    }
+
+    /// Write and flush a temporary file before publishing it with `install`.
+    /// The installer must move the temporary file on success.
+    pub fn publish(
+        self,
+        fill: impl FnOnce(&mut File) -> io::Result<()>,
+        install: impl FnOnce(&Path, &Path) -> io::Result<()>,
+    ) -> io::Result<()> {
         let parent = match self.path.parent() {
             Some(parent) if !parent.as_os_str().is_empty() => parent,
             _ => Path::new("."),
@@ -76,7 +86,7 @@ impl AtomicWrite {
         let (mut output, temporary) = self.create_temporary(parent)?;
         let result = self
             .finish(&mut output, fill)
-            .and_then(|()| fs::rename(&temporary, &self.path));
+            .and_then(|()| install(&temporary, &self.path));
 
         if result.is_err() {
             let _ = fs::remove_file(&temporary);

@@ -85,3 +85,40 @@ pub fn block_header(text: &str) -> Option<&str> {
         .trim_end()
         .strip_suffix('{')
 }
+
+/// Iterates the direct settings in a top-level block.
+///
+/// ```
+/// let source = "wallpaper {\n color = #112233 # backdrop\n}\n";
+/// assert_eq!(
+///     stilra_config::block_settings(source, "wallpaper").next(),
+///     Some(("color", "#112233")),
+/// );
+/// ```
+pub fn block_settings<'a>(
+    source: &'a str,
+    name: &'a str,
+) -> impl Iterator<Item = (&'a str, &'a str)> {
+    let mut depth = 0usize;
+    let mut selected = false;
+
+    source.lines().filter_map(move |line| {
+        let line = uncomment_color_value(line).trim();
+
+        if let Some(header) = block_header(line) {
+            if depth == 0 {
+                selected = header.trim() == name;
+            }
+
+            depth += usize::from(!line.ends_with('}'));
+        } else if line == "}" {
+            depth = depth.saturating_sub(1);
+        } else if depth == 1 && selected {
+            return line
+                .split_once('=')
+                .map(|(key, value)| (key.trim(), value.trim()));
+        }
+
+        None
+    })
+}

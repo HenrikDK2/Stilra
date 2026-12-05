@@ -185,6 +185,7 @@ version = "0.1.0"
 dependencies = [
  "stilra-color",
  "stilra-os",
+ "stilra-sys",
 ]
 
 [[package]]
@@ -446,6 +447,7 @@ name = "wm"
 version = "0.1.0"
 dependencies = [
  "stilra-color",
+ "stilra-config",
  "stilra-desktop",
  "stilra-input",
  "stilra-keymap",
@@ -508,6 +510,7 @@ name = "wm-portal"
 version = "0.1.0"
 dependencies = [
  "stilra-color",
+ "stilra-config",
  "stilra-dbus",
  "stilra-font",
  "stilra-image",

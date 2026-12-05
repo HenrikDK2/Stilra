@@ -31,6 +31,7 @@ impl wayland_server::backend::ClientData for PortalPeer {}
 ///
 /// Invariant: the timer is armed only while `pending` is set, so an idle portal costs no wakeups.
 pub struct Portal {
+    pub config: Option<std::path::PathBuf>,
     /// Resolved command words; `None` disables the portal (disabled, not found).
     words: Option<Vec<OsString>>,
     child: Option<Child>,
@@ -44,6 +45,7 @@ pub struct Portal {
 impl Portal {
     pub fn new(scale: u32) -> io::Result<Self> {
         Ok(Self {
+            config: None,
             words: command(),
             child: None,
             timer: Timer::new()?,
@@ -92,6 +94,10 @@ impl Portal {
         launch
             .command_mut()
             .env("WAYLAND_SOCKET", number.to_string());
+
+        if let Some(path) = &self.config {
+            launch.command_mut().env("STILRA_CONFIG_FILE", path);
+        }
 
         let child = match launch.spawn() {
             Ok(child) => child,
@@ -164,11 +170,8 @@ fn command() -> Option<Vec<OsString>> {
 
         let binary = if super::is_executable(&sibling) {
             sibling
-        } else if let Some(found) = super::executable(NAME) {
-            found
         } else {
-            eprintln!("{NAME} not found: screen sharing and screenshots stay off");
-            return None;
+            super::executable(NAME)?
         };
 
         return Some(vec![binary.into_os_string()]);

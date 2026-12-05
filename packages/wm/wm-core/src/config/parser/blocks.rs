@@ -172,7 +172,7 @@ impl<'a> Block<'a> {
             errors.push(key.problem(DUP_SETTING));
         }
 
-        if self.kind == BlockKind::Panel && key.text == "enabled" {
+        if self.kind == BlockKind::Panel && key.text == "enabled" && value.text != "@default" {
             match value.flag("a panel setting", "yes", "no") {
                 Ok(on) => config.panel = Some(on),
                 Err(problem) => errors.push(problem),
@@ -187,12 +187,15 @@ impl<'a> Block<'a> {
     }
 
     /// Applies the block to `config` once its closing `}` is read.
-    pub(super) fn finish(self, config: &mut Config, errors: &mut Vec<Diagnostic>) {
+    pub(super) fn finish(mut self, config: &mut Config, errors: &mut Vec<Diagnostic>) {
         if self.kind == BlockKind::App && self.entries == 0 {
             errors.push(self.label.problem(EMPTY_APP));
         }
 
         match self.kind {
+            BlockKind::Panel if !self.fields.contains_key("enabled") => {
+                config.panel.get_or_insert(true);
+            }
             BlockKind::Window => {
                 self.effects(errors).apply(&mut config.window);
                 self.outline(errors).apply(&mut config.outline);
@@ -218,8 +221,15 @@ impl<'a> Block<'a> {
                 let effects = self.effects(errors);
                 self.finish_app(effects, config, errors);
             }
-            BlockKind::Gaps => config.gaps = self.gaps,
-            BlockKind::Output => config.color.night = super::night::parse(&self.fields, errors),
+            BlockKind::Gaps => {
+                config.gaps.inner = self.gaps.inner.filter(|gap| *gap != 0);
+                config.gaps.outer = self.gaps.outer.filter(|gap| *gap != 0);
+            }
+            BlockKind::Output => {
+                self.fields
+                    .retain(|key, value| !super::output::is_unset(key, value.text));
+                config.color.night = super::night::parse(&self.fields, errors);
+            }
             BlockKind::Input => self.finish_input(config, errors),
             BlockKind::Wallpaper => config.wallpaper = super::wallpaper::parse(self, errors),
             BlockKind::Layout => self.finish_layout(config, errors),

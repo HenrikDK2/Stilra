@@ -2,7 +2,11 @@
 
 use crate::{Theme, theme::Token};
 use std::{fs, path::Path};
-use stilra_config::{Alpha, Color, block_header, default_path, uncomment, uncomment_color_value};
+use stilra_config::{
+    Alpha, Color, block_header, default_path, load_block, uncomment, uncomment_color_value,
+};
+
+const DEFAULT_THEME: &str = include_str!("default-theme.conf");
 
 /// Body font family used when the config names none.
 pub const DEFAULT_FONT: &str = "Noto Sans";
@@ -42,6 +46,11 @@ impl Default for Look {
 }
 
 impl Look {
+    /// Ensures the shared theme block exists and returns the configuration text.
+    pub fn load_theme(path: Option<&Path>) -> std::io::Result<String> {
+        load_block(path, "theme", DEFAULT_THEME)
+    }
+
     /// Reads the default config file (`$XDG_CONFIG_HOME/stilra/config`); defaults
     /// when it is missing or unreadable.
     pub fn load() -> Self {
@@ -49,7 +58,7 @@ impl Look {
     }
 
     pub fn load_from(path: &Path) -> Self {
-        Self::parse(&fs::read_to_string(path).unwrap_or_default())
+        Self::parse(&fs::read_to_string(path).unwrap_or_else(|_| DEFAULT_THEME.to_owned()))
     }
 
     pub fn parse(source: &str) -> Self {

@@ -17,7 +17,11 @@ Minimal tiling Wayland compositor. Deferred: panels, widgets, themes, GPU compos
 
 ## Config
 
-File: `--config <file>`, else `$XDG_CONFIG_HOME/stilra/config` (default `~/.config/stilra/config`), else built-in defaults (`wm --default-config` prints them, fully commented).
+wm reads `--config <file>`, else `$XDG_CONFIG_HOME/stilra/config` (default `~/.config/stilra/config`). On startup it creates missing parent directories, atomically installs its embedded default text if the default file is absent, then loads the file. An existing file stays intact. If installation fails, wm prints one stderr line and parses the embedded text in memory. An explicit missing file is an error.
+
+`wm --default-config` prints the compositor's default file. The parser takes defaults from that text and applies user settings over them. Comments describe each setting. Where shown, `@default` keeps an optional value unset or follows the backend or base palette. Named rules need a name or match before they apply.
+
+Panel, wallpaper and the portal install their own missing blocks when they start. Panel and lock share the `theme` block. Appending a block preserves existing text and uses an atomic replacement. A standalone component can start a file at the default path with its own block. The portal reads its initial settings from `screenshare` and receives live changes from wm. Calibrate saves to the compositor's `output` block.
 
 ```
 terminal = foot
@@ -133,9 +137,9 @@ screenshare {
 
 Tooling:
 - Errors: `file:line:column`, the source line with the word underlined, what was expected, and the nearest valid name when one is close. All errors in the file are reported, not only the first.
-- `wm --check-config [file]`: validate and exit 0/1; starts nothing.
+- `wm --check-config [file]` (alias `--check`): validate and exit 0/1. Starts nothing and writes nothing.
 - Reload on save (inotify, no polling): a valid save applies at once. Workspaces keep their layout by name; a removed layout falls back to the first.
-- Invalid file at startup: wm starts with built-ins. Only `--check-config` exits with a validation failure.
+- Invalid file at startup: wm starts with the embedded default file. Validation mode exits with a failure.
 - Invalid file on save: the running config stays; wm shows an on-screen banner (in-house bitmap font) and prints the same text to stderr. The banner lists each error in plain words: line number, the offending line with the word marked, what is wrong, and the fix or nearest valid name. It shows up to eight errors and a remaining count. Every save updates it; a valid file clears it.
 - Banner: centered at the top, at most 70% of output width. Glyph scale 2 through 2560 px, 3 above. Headline gives the count; wrapped error groups have one blank line between them. Source is dimmed; the offending word uses the accent color.
 - Missing launcher or terminal on shortcut: show the program name, setting and config path for three seconds, then restore any config errors.
@@ -185,8 +189,8 @@ Tooling:
 - `wm-portal` at startup, after claiming its bus name: pushes the same variables with D-Bus `UpdateActivationEnvironment` and systemd user `SetEnvironment`, then `TryRestartUnit xdg-desktop-portal.service` once if the service is active and `/proc/<MainPID>/environ` lacks `XDG_CURRENT_DESKTOP=wm`.
 - App scopes: after spawning a `start` command, wm sends `scope_request(pid, desktop_id)` to the portal, which calls systemd `StartTransientUnit` for `app-wm-<desktop_id>-<random>.scope` (16 hex digits) with `PIDs`. `desktop_id`: the `app` label, escaped per systemd unit-name rules (`-` becomes `\x2d`). The frontend derives the app id from this scope; it needs `<desktop_id>.desktop` in its data dirs, no dot required (`docs/research/2026-12-04-xdp-portal-contract.md`). `terminal` and `launcher` are not scoped (children inherit scopes); apps started from them or elsewhere have app id "": no Remember.
 - Portal started but not ready yet: scope requests wait for `ready` (at most 64). No portal running (crashed, respawn pending): dropped.
-- Portal command: `WM_PORTAL` (command words); unset: sibling `wm-portal`, else `wm-portal` in `PATH`, else none: one stderr line, screen sharing and `screenshot` stay off, no retries; empty: no portal (flows).
-- `wallpaper` and `panel` companions: sibling binary, else `PATH`. Both start with built-in defaults even without a config file; `panel = off` and `wallpaper = off` disable them (`panel { enabled = no }` too). Absent: one stderr line, feature off, no notice, no retry, wm keeps running.
+- Portal command: `WM_PORTAL` (command words); unset: sibling `wm-portal`, else `wm-portal` in `PATH`; empty or absent binary: sharing and screenshots stay off.
+- `wallpaper` and `panel` companions: sibling binary, else `PATH`. Both read the shared config. `panel = off` and `wallpaper = off` disable them (`panel { enabled = no }` too). Absent: feature off.
 - `lock --watch` companion (lock screen service): same rules; started with the panel, off under `WM_TEST_COMPANIONS=off`. The idle `lock` stage runs plain `lock`. `lock --idle` needs no wm support: the stage covers it.
 
 ## Floating

@@ -38,13 +38,11 @@ pub use screenshare::{
 
 /// Built-in configuration printed by `--default-config`.
 pub const DEFAULT_CONFIG: &str = concat!(
+    "# Generated defaults. Edit freely. Delete a line to keep the built-in default.\n\n",
     include_str!("config/default-layouts.conf"),
     include_str!("config/default.conf")
 );
 
-const DEFAULT_LAYOUTS: &str = include_str!("config/default-layouts.conf");
-const DEFAULT_TERMINAL: &str = "foot";
-const DEFAULT_LAUNCHER: &str = "lookapp";
 /// Command of the default `Mod+E` binding, at `keymap::FILES_COMMAND`.
 const DEFAULT_FILES: &str = "files";
 /// Command of the default `Mod+L` binding, at `keymap::LOCK_COMMAND`.
@@ -53,6 +51,7 @@ const DEFAULT_LOCK: &str = "lock";
 /// A shortcut passed to apps matching `pattern`.
 /// `exclusive` marks entries from `exclusive-keys`; `global-keys` entries are shared.
 #[derive(PartialEq, Eq)]
+#[cfg_attr(test, derive(Debug))]
 pub struct PassRule {
     pub combo: Combo,
     pub exclusive: bool,
@@ -66,6 +65,7 @@ impl PassRule {
 }
 
 /// Key bindings: configured changes to the default keymap and app pass rules.
+#[cfg_attr(test, derive(Debug, PartialEq))]
 pub struct Keys {
     /// Bindings that differ from `keymap::lookup`; `None` removes a default binding.
     overrides: BTreeMap<Combo, Option<Action>>,
@@ -138,6 +138,7 @@ pub enum XwaylandScale {
 
 /// Parsed configuration file with defaults applied by `Config::parse`.
 #[derive(Default)]
+#[cfg_attr(test, derive(Debug, PartialEq))]
 pub struct Config {
     pub peak_nits: Option<f64>,
     pub min_nits: Option<f64>,
@@ -237,25 +238,46 @@ fn action(args: &[&str]) -> Option<Action> {
 impl Config {
     /// Parses configuration text; `modifier` is the modifier bit `Mod` stands for.
     pub fn parse(source: &str, modifier: u32) -> Result<Self, Vec<Diagnostic>> {
-        let mut config = parser::parse(source, modifier)?;
+        let mut config = if source == DEFAULT_CONFIG {
+            parser::parse(source, modifier, Self::default())?
+        } else {
+            let mut defaults = parser::parse(DEFAULT_CONFIG, modifier, Self::default())?;
+            let layouts = std::mem::take(&mut defaults.layouts);
+            let mut configured = parser::parse(source, modifier, defaults)?;
 
-        if config.layouts.is_empty() {
-            config.layouts = parser::parse(DEFAULT_LAYOUTS, modifier)?.layouts;
-        }
+            if configured.layouts.is_empty() {
+                configured.layouts = layouts;
+            }
+
+            configured
+        };
 
         for layout in &mut config.layouts {
             layout.gaps.inner = layout.gaps.inner.or(config.gaps.inner);
             layout.gaps.outer = layout.gaps.outer.or(config.gaps.outer);
         }
 
-        config
-            .terminal
-            .get_or_insert_with(|| DEFAULT_TERMINAL.into());
-        config
-            .launcher
-            .get_or_insert_with(|| DEFAULT_LAUNCHER.into());
         config.keys.index_pass_rules();
 
         Ok(config)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shipped_config_matches_defaults() {
+        for modifier in [ALT, keymap::SUPER] {
+            let layout_text = include_str!("config/default-layouts.conf");
+            let mut defaults = parser::parse(layout_text, modifier, Config::default()).unwrap();
+            defaults.terminal = Some("foot".to_owned());
+            defaults.launcher = Some("lookapp".to_owned());
+            let shipped = Config::parse(DEFAULT_CONFIG, modifier).unwrap();
+
+            assert_eq!(shipped, defaults);
+            assert_eq!(Config::parse("", modifier).unwrap(), shipped);
+        }
     }
 }

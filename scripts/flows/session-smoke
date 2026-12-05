@@ -47,6 +47,7 @@ from config_flow import (
     overrides,
 )
 from screenshare_config_flow import screenshare_config, screenshare_dmabuf, screenshare_settings
+from default_config_flow import default_config_file
 from protocol_flow import (
     clipboard,
     color_management,
@@ -201,6 +202,7 @@ if __name__ == "__main__":
         f.__name__.replace("_", "-"): f
         for f in (
             autostart,
+            default_config_file,
             bench,
             calibrate,
             session_lock,

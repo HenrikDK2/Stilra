@@ -10,11 +10,13 @@ use stilra_ui::{
     theme::Token,
 };
 
-pub fn path() -> Result<Option<PathBuf>, &'static str> {
+const DEFAULT: &str = include_str!("default.conf");
+
+pub fn explicit_path() -> Result<Option<PathBuf>, &'static str> {
     let mut args = env::args_os().skip(1);
 
     match args.next() {
-        None => Ok(default_path()),
+        None => Ok(None),
         Some(flag) if flag == "--config" => {
             let path = args.next().ok_or("missing config file")?;
 
@@ -26,6 +28,21 @@ pub fn path() -> Result<Option<PathBuf>, &'static str> {
         }
         _ => Err("usage: panel [--config FILE]"),
     }
+}
+
+pub fn startup(explicit: Option<&Path>) -> (Option<PathBuf>, Config) {
+    let path = explicit.map(Path::to_path_buf).or_else(default_path);
+    let source = stilra_config::load_block(explicit, "panel", DEFAULT)
+        .and_then(|_| stilra_ui::Look::load_theme(path.as_deref()))
+        .unwrap_or_else(|error| {
+            eprintln!("panel: cannot load defaults: {error}");
+
+            path.as_deref()
+                .and_then(|path| fs::read_to_string(path).ok())
+                .unwrap_or_else(|| DEFAULT.to_owned())
+        });
+
+    (path, parse(&source))
 }
 
 #[derive(PartialEq)]
@@ -52,7 +69,12 @@ pub fn load(path: Option<&Path>) -> Config {
                 None
             }
         })
-        .unwrap_or_default();
+        .unwrap_or_else(|| DEFAULT.to_owned());
+
+    parse(&source)
+}
+
+fn parse(source: &str) -> Config {
     let mut config = Config {
         theme: Theme::base(false),
         dock: None,
@@ -66,7 +88,12 @@ pub fn load(path: Option<&Path>) -> Config {
     let mut blocks = Vec::new();
     let mut overrides = Vec::new();
 
-    for (i, line) in source.lines().enumerate() {
+    let lines = DEFAULT
+        .lines()
+        .enumerate()
+        .chain(source.lines().enumerate());
+
+    for (i, line) in lines {
         let code = if blocks == ["theme"] {
             uncomment_color_value(line)
         } else {
@@ -101,6 +128,10 @@ pub fn load(path: Option<&Path>) -> Config {
         let v = value.trim();
 
         if blocks == ["theme"] {
+            if v == "@default" {
+                continue;
+            }
+
             if let Some(color) = Color::parse(v, Alpha::Optional) {
                 overrides.push(Token {
                     key,
@@ -121,8 +152,10 @@ pub fn load(path: Option<&Path>) -> Config {
             ("clock", "12h" | "24h") => config.clock12 = v == "12h",
             ("week", "iso" | "none") => config.iso = v == "iso",
             // The compositor reads `enabled`; the panel is already running.
-            ("enabled", "yes" | "no") => {}
+            ("enabled", "yes" | "no" | "@default") => {}
             ("icon-theme", v) if !v.is_empty() => config.icon_theme = v.into(),
+            ("dock", "@default") => config.dock = None,
+            ("dock", "\"\"") => config.dock = Some(Vec::new()),
             ("dock", v) => config.dock = Some(v.split_whitespace().map(str::to_owned).collect()),
             _ => warn(),
         }

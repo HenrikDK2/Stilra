@@ -1,7 +1,7 @@
 //! Command line parsing and per-output settings resolution.
 
 use std::{ffi::OsString, path::PathBuf};
-use stilra_config::{Alpha, Color, DurationError, Units, parse_nanos};
+use stilra_config::{Alpha, Color, DurationError, Units, block_settings, parse_nanos};
 use stilra_image::Mode;
 
 /// Usage line printed for `--help` and after a parse error.
@@ -11,6 +11,7 @@ pub const USAGE: &str = "wallpaper [-o NAME|*] [-i FILE|DIR] \
 
 /// Output name that matches every output.
 const ALL_OUTPUTS: &str = "*";
+const DEFAULT: &str = include_str!("default.conf");
 
 /// Default background color, as 0xRRGGBB.
 const DEFAULT_COLOR: u32 = 0x001e_1e2e;
@@ -168,11 +169,46 @@ fn parse_option(flag: &str, value: OsString) -> Result<Parsed, String> {
     Ok(Parsed::Change(change))
 }
 
+fn config_changes(source: &str) -> Result<Vec<(String, Change)>, String> {
+    let mut changes = Vec::new();
+
+    for (key, value) in block_settings(source, "wallpaper") {
+        if value == "@default" && matches!(key, "path" | "interval") {
+            continue;
+        }
+
+        let (flag, value) = match key {
+            "path" => {
+                let path = std::env::var_os("HOME")
+                    .and_then(|home| {
+                        if value == "~" {
+                            Some(PathBuf::from(home))
+                        } else {
+                            value
+                                .strip_prefix("~/")
+                                .map(|relative| PathBuf::from(home).join(relative))
+                        }
+                    })
+                    .unwrap_or_else(|| PathBuf::from(value));
+                ("--image".to_owned(), path.into_os_string())
+            }
+            _ => (format!("--{key}"), OsString::from(value)),
+        };
+
+        if let Parsed::Change(change) = parse_option(&flag, value)? {
+            changes.push((ALL_OUTPUTS.to_owned(), change));
+        }
+    }
+
+    Ok(changes)
+}
+
 impl Options {
     pub fn parse() -> Result<Self, String> {
         let mut args = std::env::args_os().skip(1);
         let mut output = ALL_OUTPUTS.to_string();
         let mut changes = Vec::new();
+        let mut path = None;
 
         while let Some(option) = args.next() {
             let flag = option.to_str().ok_or("invalid option")?;
@@ -186,13 +222,32 @@ impl Options {
                 .next()
                 .ok_or_else(|| format!("missing value for {flag}"))?;
 
+            if flag == "--config" {
+                path = Some(PathBuf::from(value));
+                continue;
+            }
+
             match parse_option(flag, value)? {
                 Parsed::Output(name) => output = name,
                 Parsed::Change(change) => changes.push((output.clone(), change)),
             }
         }
 
-        Ok(Self(changes))
+        let defaults = config_changes(DEFAULT).expect("embedded wallpaper configuration");
+        let source = stilra_config::load_block(path.as_deref(), "wallpaper", DEFAULT);
+        let from_file = source
+            .map_err(|error| error.to_string())
+            .and_then(|source| config_changes(&source));
+        let mut combined = defaults;
+
+        match from_file {
+            Ok(settings) => combined.extend(settings),
+            Err(error) => eprintln!("wallpaper: cannot load defaults: {error}"),
+        }
+
+        combined.extend(changes);
+
+        Ok(Self(combined))
     }
 
     /// Settings for one output: defaults, then every change aimed at it in order.

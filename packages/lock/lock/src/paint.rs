@@ -73,7 +73,14 @@ pub struct Painting {
 
 impl Painting {
     pub fn new() -> Self {
-        let look = Look::load();
+        let look = match Look::load_theme(None) {
+            Ok(source) => Look::parse(&source),
+            Err(error) => {
+                eprintln!("lock: cannot load theme defaults: {error}");
+                Look::load()
+            }
+        };
+
         let text = Text::from_look(&look);
 
         Self {

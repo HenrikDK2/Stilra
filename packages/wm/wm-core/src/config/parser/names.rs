@@ -1,5 +1,13 @@
 //! Names accepted in configuration: blocks, settings, and actions.
 
+pub(super) const TOP_ACCEPTS_DEFAULT: &[&str] = &[
+    "bell",
+    "panel",
+    "workspace-swipe",
+    "keyboard-layouts",
+    "keyboard-keymap",
+];
+
 pub(super) const TOP: &[&str] = &[
     "allow-tearing",
     "focus-follows-mouse",

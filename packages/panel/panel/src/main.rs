@@ -218,9 +218,9 @@ fn read_events(guard: wayland_client::backend::ReadEventsGuard) -> Result<()> {
 }
 
 fn run() -> Result<()> {
-    let path = config::path()?;
+    let explicit = config::explicit_path()?;
+    let (path, config) = config::startup(explicit.as_deref());
     let mut watch = path.as_deref().map(Watch::new).transpose()?;
-    let config = config::load(path.as_deref());
     let mut timer = Timer::new()?;
     let poll = Poll::new()?;
     let services = services::Services::new(&poll)?;

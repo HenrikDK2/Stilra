@@ -26,6 +26,7 @@ impl Block<'_> {
         let settings = &mut config.screenshare.settings;
 
         match key.text {
+            "direct" if value.text == "@default" => {}
             "direct" => config.screenshare.direct = super::app::direct(value, errors),
             "max-fps" => settings.max_fps = max_fps(value, settings, errors),
             "resize" => {

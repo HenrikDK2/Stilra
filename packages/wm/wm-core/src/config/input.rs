@@ -8,6 +8,7 @@ pub const DEFAULT_REPEAT: (u32, u32) = (25, 600);
 
 /// Settings one `input` block sets for devices whose name matches `pattern`.
 #[derive(Default, Clone)]
+#[cfg_attr(test, derive(Debug, PartialEq))]
 pub struct InputRule {
     /// Lowercase wildcard pattern for the device name.
     pub pattern: String,

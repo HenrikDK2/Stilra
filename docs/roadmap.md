@@ -44,6 +44,8 @@ Behavior lives in `phase1.md`, history in git. Slice done: remove it from **Now*
 
 ## Done
 
+- **Config:** readable defaults installed on first start, component blocks appended on demand, read-only validation.
+
 - **Qt compatibility:** xdg-output v3 startup metadata and text-input v3 focus pairs on window close.
 - **Tests:** flake fixes: menu press serial, brightness gauge wait, wallpaper frame callback.
 - **Panel fixes:** anchored detail collapse, Ethernet tile toggle, calendar selection clearing, outside-click dismissal.

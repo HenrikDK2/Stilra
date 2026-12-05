@@ -67,9 +67,7 @@ impl Companion {
         match self.start(socket, signals) {
             Ok(()) => {}
             // An absent component leaves its feature off; wm keeps running.
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                eprintln!("{} not found: its feature stays off", self.name);
-            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(_) => {
                 self.retried = true;
                 self.start(socket, signals)?;
