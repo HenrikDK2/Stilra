@@ -6,6 +6,7 @@ pub(crate) mod animated;
 mod damage;
 pub(crate) mod direct;
 pub(crate) mod direct_source;
+pub(crate) mod color_control;
 pub(crate) mod night_light;
 pub(crate) mod output_color;
 mod output_icc;

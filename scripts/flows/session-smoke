@@ -148,7 +148,7 @@ from picker_flow import (
 from capture_hdr_flow import capture_hdr_image_copy, capture_hdr_negotiated, capture_hdr_screencopy
 from color_icc_flow import color_icc
 from color_night_flow import color_night_fade, color_night_light, color_night_schedule
-from color_sdr_flow import color_sdr_brightness, color_sdr_icc, color_sdr_night, color_sdr_response
+from color_sdr_flow import color_panel_control, color_sdr_brightness, color_sdr_icc, color_sdr_night, color_sdr_response
 from color_tuning_flow import color_brightness, color_vividness
 from portal_overlay_flow import (
     portal_pick_color,
@@ -243,6 +243,7 @@ if __name__ == "__main__":
             color_night_fade,
             color_night_light,
             color_night_schedule,
+            color_panel_control,
             color_sdr_brightness,
             color_sdr_icc,
             color_sdr_night,

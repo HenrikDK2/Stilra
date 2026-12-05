@@ -98,6 +98,8 @@ fn description(settings: &Settings) -> ColorDescription {
 }
 
 pub(crate) fn start_with_target(s: &mut State, settings: Settings, pixels: Pixels) {
+    s.color_control.set_base(&settings);
+
     let description = description(&settings);
     let night = settings.tuning.night.clone();
     let display = load_profile(&settings.tuning);
@@ -117,7 +119,21 @@ pub(crate) fn start_with_target(s: &mut State, settings: Settings, pixels: Pixel
     s.night_configure(night);
 }
 
+/// Config reload: the config becomes the base again and drops panel overrides.
 pub(crate) fn reload(s: &mut State, settings: Settings) {
+    s.color_control.set_base(&settings);
+    apply(s, settings);
+    s.send_color_state();
+}
+
+/// Starts the SDR path: no PQ output, tuning goes to the SDR stage.
+pub(crate) fn start_sdr(s: &mut State, settings: Settings) {
+    s.color_control.set_base(&settings);
+    apply(s, settings);
+}
+
+/// Applies `settings` to the running output.
+pub(super) fn apply(s: &mut State, settings: Settings) {
     let mut description = description(&settings);
     let night = settings.tuning.night.clone();
     let tuning = settings.tuning.clone();

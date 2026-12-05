@@ -1,11 +1,12 @@
 """Color tuning on the headless SDR output: night light, brightness, ICC matrix and tone response."""
 
 import struct
+import subprocess as sp
 
 from color_icc_flow import P3, matrix_profile, profile, xyz_tag
 from color_night_flow import ON, clock
 from color_tuning_flow import PATCH, reconfigure, show_patch
-from flow_session import line, session
+from flow_session import HELPER, line, session
 
 # sRGB colorants adapted to D50 (ICC PCS).
 SRGB_D50 = [(0.4360, 0.2225, 0.0139), (0.3851, 0.7169, 0.0971), (0.1431, 0.0606, 0.7141)]
@@ -106,6 +107,52 @@ def color_sdr_icc():
         line(s.wm.stderr, b"^icc .*bad.icc: ")
         line(s.wm.stderr, b"^config ok$")
         assert_near(patch_pixel(s, "255 0 0"), (255, 0, 0), 0)
+        s.finish()
+
+
+def color_panel_control():
+    """The panel dims the output and toggles night light over wm_panel_v1; reload resets both."""
+    with session(config="") as s:
+        panel = s.process([HELPER, "panel-color"], stdin=sp.PIPE, stderr=sp.PIPE)
+        line(panel.stderr, b"^brightness 100$")
+        line(panel.stderr, b"^night-light 0 0$")
+        line(panel.stderr, b"^synced$")
+
+        def send(text, *events):
+            panel.stdin.write(f"{text}\n".encode())
+            panel.stdin.flush()
+
+            for event in events:
+                line(panel.stderr, event)
+
+            line(panel.stderr, b"^synced$")
+
+        show_patch(s, "255 255 255")
+
+        send("b 50", b"^brightness 50$")
+        assert_near(s.frame().pixel(*PATCH), (code(0.5),) * 3, 2)
+
+        # Out of range requests change nothing and send nothing.
+        send("b 5")
+        send("n 1 9000")
+        assert_near(s.frame().pixel(*PATCH), (code(0.5),) * 3, 2)
+
+        send("n 1 3400", b"^night-light 1 3400$")
+        red, green, blue = s.frame().pixel(*PATCH)
+        assert blue < green < red, (red, green, blue)
+
+        send("n 0 0", b"^night-light 0 0$")
+        assert_near(s.frame().pixel(*PATCH), (code(0.5),) * 3, 2)
+
+        # A config reload makes the config the base again.
+        send("n 1 0", b"^night-light 1 3400$")
+        reconfigure(s, "")
+        send("s", b"^brightness 100$", b"^night-light 0 0$")
+        assert_near(s.frame().pixel(*PATCH), (255, 255, 255), 0)
+
+        panel.stdin.write(b"x\n")
+        panel.stdin.flush()
+        assert panel.wait() == 0
         s.finish()
 
 

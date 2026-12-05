@@ -58,10 +58,14 @@ impl Options {
                 super::Pixels::Memory(vec![0; s.frame.len() / 4]),
             );
         } else {
-            let night = tuning.night.clone();
+            let settings = Settings {
+                white,
+                peak: None,
+                min: None,
+                tuning,
+            };
 
-            crate::render::sdr_output::configure(s, &tuning);
-            s.night_configure(night);
+            output_color::start_sdr(s, settings);
         }
     }
 
