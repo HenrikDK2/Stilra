@@ -47,14 +47,20 @@ impl State {
             screen.check_app_menu();
 
             if screen.surface.is_none() {
-                screen.create(id, compositor, shell, handle)
+                screen.create(id, compositor, shell, &self.scaling, handle)
             }
 
             screen.sync_live(&self.live);
 
             screen.sync_blur(&self.blur, compositor, handle);
             screen.paint(id, shm, handle, content, &self.desktop)?;
-            screen.update_popup(id, &self.xdg, compositor, handle, &mut self.live);
+            screen.update_popup(
+                id,
+                (&self.xdg, &self.scaling),
+                compositor,
+                handle,
+                &mut self.live,
+            );
 
             screen.paint_popup(shm, handle, content, &self.desktop, &mut self.live)?;
         }

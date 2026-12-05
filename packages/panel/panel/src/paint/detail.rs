@@ -6,7 +6,7 @@ use stilra_ui::{interact::State, widgets::Row};
 impl Painter<'_> {
     pub fn notch(&mut self, width: i32, center: i32, rgba: Rgba) {
         use stilra_raster::{Color, FillRule, Mask, Path};
-        let extent = width * self.scale;
+        let extent = self.scale.physical(width);
 
         if extent <= 0 {
             return;
@@ -25,7 +25,7 @@ impl Painter<'_> {
         });
         self.ui
             .canvas
-            .composite(mask, 0, center * self.scale - extent / 2, Color::from(rgba));
+            .composite(mask, 0, self.scale.physical(center) - extent / 2, Color::from(rgba));
     }
 
     pub fn options(

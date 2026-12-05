@@ -99,9 +99,9 @@ impl Screen {
             return Ok(());
         }
 
-        let scale = self.scale as usize;
-        let width = (w as usize).checked_mul(scale).ok_or("panel too wide")?;
-        let height = (h as usize).checked_mul(scale).ok_or("panel too tall")?;
+        let scale = self.scale;
+        let width = usize::try_from(scale.physical(w as i32)).map_err(|_| "panel too wide")?;
+        let height = usize::try_from(scale.physical(h as i32)).map_err(|_| "panel too tall")?;
         let len = width
             .checked_mul(height)
             .filter(|n| *n <= i32::MAX as usize / 4)
@@ -180,6 +180,7 @@ impl Screen {
         }
 
         let backing_bytes = (self.pixels.capacity() + len * self.slots.len()) * size_of::<u32>();
+        self.place_buffer(surface, Size::new(w, h));
         let slot = &mut self.slots[i];
 
         for (j, stale) in slot.stale.iter().enumerate() {
@@ -204,10 +205,6 @@ impl Screen {
 
         self.dirty.fill(false);
         slot.busy = true;
-
-        if surface.version() >= 3 {
-            surface.set_buffer_scale(self.scale)
-        }
 
         surface.attach(Some(&slot.buffer), 0, 0);
         surface.commit();

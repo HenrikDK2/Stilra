@@ -47,6 +47,10 @@ impl Dispatch<wl_registry::WlRegistry, ()> for State {
                 "ext_background_effect_manager_v1" => {
                     state.blur.manager = Some(object.bind(name, 1, queue, ()))
                 }
+                "wp_fractional_scale_manager_v1" => state
+                    .scaling
+                    .set_fractional_manager(object.bind(name, 1, queue, ())),
+                "wp_viewporter" => state.scaling.set_viewporter(object.bind(name, 1, queue, ())),
                 "xdg_wm_base" => state.xdg = Some(object.bind(name, 1, queue, ())),
                 "zwlr_layer_shell_v1" => {
                     state.shell = Some(object.bind(name, version.min(4), queue, ()))
@@ -91,11 +95,8 @@ impl Dispatch<wl_output::WlOutput, u32> for State {
 
         if let wl_output::Event::Scale { factor } = event
             && factor > 0
-            && screen.scale != factor
         {
-            screen.scale = factor;
-            screen.popup.take();
-            screen.reset();
+            screen.set_output_scale(factor);
         }
     }
 }
