@@ -262,6 +262,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
 
+                handlers::security_context::BASE..xwayland::LISTENER => {
+                    s.security_ready(token, &mut handle)?;
+                }
                 xwayland::WIRE | xwayland::TRANSFER.. => {}
                 xwayland::LISTENER => {
                     let x = xserver.as_mut().unwrap();

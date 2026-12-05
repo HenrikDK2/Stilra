@@ -95,7 +95,7 @@ impl InputMethod {
     }
 }
 
-global!(method_manager::ZwpInputMethodManagerV2);
+restricted!(method_manager::ZwpInputMethodManagerV2);
 
 requests!(
     method_manager::ZwpInputMethodManagerV2,

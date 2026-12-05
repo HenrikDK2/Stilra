@@ -28,6 +28,34 @@ macro_rules! global {
     };
 }
 
+/// Like `global!`, for globals that act on the whole session (capture, input
+/// injection, window control, shell roles): hidden from sandboxed clients
+/// that connected through `wp_security_context_v1`.
+macro_rules! restricted {
+    ($iface:ty,|$s:ident,$obj:ident|$body:block) => {
+        impl GlobalDispatch<$iface, ()> for State {
+            fn bind(
+                $s: &mut Self,
+                _: &DisplayHandle,
+                _: &Client,
+                new: New<$iface>,
+                _: &(),
+                init: &mut DataInit<'_, Self>,
+            ) {
+                let $obj = init.init(new, ());
+                $body
+            }
+
+            fn can_view(client: Client, _: &()) -> bool {
+                security_context::unrestricted(&client)
+            }
+        }
+    };
+    ($iface:ty) => {
+        restricted!($iface, |_s, _obj| {});
+    };
+}
+
 macro_rules! requests {
  ($module:ident::$iface:ident,$data:ty,|$s:ident,$obj:ident,$req:ident,$ud:ident,$init:ident|$body:block)=>{
  impl Dispatch<$module::$iface,$data> for State{
@@ -64,6 +92,7 @@ pub mod presentation;
 mod primary_selection;
 pub(crate) mod protocol_trace;
 mod seat;
+pub(crate) mod security_context;
 pub(crate) mod share;
 mod share_launcher;
 mod shell;
@@ -114,6 +143,7 @@ pub fn register(d: &DisplayHandle) -> std::io::Result<()> {
     share::register(d);
     share_launcher::register(d);
     single_pixel_buffer::register(d);
+    security_context::register(d);
     system_bell::register(d);
     toplevel_tag::register(d);
     macro_rules! add{($($t:ty=>$v:expr),*)=>{$(d.create_global::<State,$t,_>($v,());)*}}

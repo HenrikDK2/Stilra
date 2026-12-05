@@ -197,9 +197,10 @@ impl GlobalDispatch<ext_list::ExtForeignToplevelListV1, ()> for State {
 
     fn can_view(client: Client, _: &()) -> bool {
         crate::capture::policy::offers_list(&client)
+            && super::security_context::unrestricted(&client)
     }
 }
-global!(wlr_list::ZwlrForeignToplevelManagerV1, |s, list| {
+restricted!(wlr_list::ZwlrForeignToplevelManagerV1, |s, list| {
     s.subscribe(Manager::Wlr(list));
 });
 

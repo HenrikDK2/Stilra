@@ -151,7 +151,7 @@ macro_rules! control_protocol {
     ($manager:ident::$Manager:ident, $device:ident::$Device:ident,
      $source:ident::$Source:ident, $offer:ident::$Offer:ident,
      primary since $primary_since:expr) => {
-        global!($manager::$Manager);
+        restricted!($manager::$Manager);
 
         requests!($manager::$Manager, (), |s, _obj, req, _ud, init| {
             match req {

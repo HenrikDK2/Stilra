@@ -1,5 +1,5 @@
 use super::*;
-global!(zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1);
+restricted!(zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1);
 requests!(
     zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1,
     (),

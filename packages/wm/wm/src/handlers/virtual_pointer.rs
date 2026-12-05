@@ -1,6 +1,6 @@
 use super::*;
 use wayland_protocols_wlr::virtual_pointer::v1::server::*;
-global!(zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1);
+restricted!(zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1);
 requests!(
     zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1,
     (),

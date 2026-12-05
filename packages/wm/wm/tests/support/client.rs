@@ -87,6 +87,7 @@ mod resize_client;
 mod scale_client;
 mod scale_events;
 mod screencopy_client;
+mod security_client;
 mod share_client;
 mod single_pixel_client;
 mod subsurface_client;

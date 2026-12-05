@@ -13,7 +13,7 @@ pub fn register(display: &DisplayHandle) {
     display.create_global::<State, ExtOutputImageCaptureSourceManagerV1, _>(1, ());
 }
 
-global!(ExtOutputImageCaptureSourceManagerV1);
+restricted!(ExtOutputImageCaptureSourceManagerV1);
 
 impl Dispatch<ExtOutputImageCaptureSourceManagerV1, ()> for State {
     fn request(

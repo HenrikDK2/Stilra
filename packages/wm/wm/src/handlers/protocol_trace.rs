@@ -21,6 +21,8 @@ pub enum ProtocolEvent {
     PointerCursor(&'static str),
     /// An activation request for toplevel `surface`: focused, or marked urgent.
     Activation { surface: u32, focus: bool },
+    /// A security-context listener for sandbox app `app_id` started or stopped.
+    SecurityContext { label: String, listening: bool },
     /// A client rang the system bell, for `surface` when it named one.
     Bell { surface: Option<u32> },
     /// A commit changed the content type of `surface`.
@@ -66,6 +68,11 @@ impl fmt::Display for ProtocolEvent {
                 formatter,
                 "activation surface={surface} {}",
                 if *focus { "focus" } else { "urgent" }
+            ),
+            Self::SecurityContext { label, listening } => write!(
+                formatter,
+                "security-context {label} {}",
+                if *listening { "listen" } else { "close" }
             ),
             Self::Bell { surface } => match surface {
                 Some(surface) => write!(formatter, "bell surface={surface}"),

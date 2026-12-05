@@ -211,6 +211,59 @@ def toplevel_tag():
         s.finish()
 
 
+def security_context():
+    # Globals acting on the whole session; sandboxed clients must not see them.
+    privileged = {
+        "ext_data_control_manager_v1",
+        "ext_foreign_toplevel_list_v1",
+        "ext_foreign_toplevel_image_capture_source_manager_v1",
+        "ext_image_copy_capture_manager_v1",
+        "ext_output_image_capture_source_manager_v1",
+        "ext_workspace_manager_v1",
+        "wm_panel_v1",
+        "wm_share_launcher_v1",
+        "wp_security_context_manager_v1",
+        "zwlr_data_control_manager_v1",
+        "zwlr_foreign_toplevel_manager_v1",
+        "zwlr_layer_shell_v1",
+        "zwlr_screencopy_manager_v1",
+        "zwlr_virtual_pointer_manager_v1",
+        "zwp_input_method_manager_v2",
+        "zwp_virtual_keyboard_manager_v1",
+    }
+    ordinary = {"wl_compositor", "wl_seat", "wl_shm", "xdg_wm_base", "wp_viewporter"}
+
+    with session() as s:
+        client = s.process([HELPER, "security-context"], stderr=sp.PIPE)
+        sandbox = line(client.stderr, b"^globals sandbox ").split()[2:]
+        normal = line(client.stderr, b"^globals normal ").split()[2:]
+        line(client.stderr, b"listener closed")
+        assert client.wait() == 0
+        s.pixels()
+        events = s.finish()
+
+    sandbox = {name.decode() for name in sandbox}
+    normal = {name.decode() for name in normal}
+    assert ordinary <= sandbox, sandbox
+    assert not privileged & sandbox, privileged & sandbox
+    # An ordinary connection still sees them.
+    visible = {
+        "ext_data_control_manager_v1",
+        "ext_image_copy_capture_manager_v1",
+        "ext_workspace_manager_v1",
+        "wp_security_context_manager_v1",
+        "zwlr_layer_shell_v1",
+        "zwlr_screencopy_manager_v1",
+        "zwp_virtual_keyboard_manager_v1",
+    }
+    assert ordinary | visible <= normal, normal
+
+    # The listener starts on commit and stops when its close fd hangs up.
+    rows = [row[1:] for row in events if row[0] == "security-context"]
+    label = "app=org.flow.Sandbox engine=flow instance=one".split()
+    assert rows == [label + ["listen"], label + ["close"]], rows
+
+
 def named_flows():
     """Protocol batch flows by name, for the session-smoke runner."""
     return {
@@ -221,4 +274,5 @@ def named_flows():
         "dialog": dialog,
         "system-bell": system_bell,
         "toplevel-tag": toplevel_tag,
+        "security-context": security_context,
     }
