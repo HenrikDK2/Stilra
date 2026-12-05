@@ -7,7 +7,7 @@ from pathlib import Path
 
 from flow_session import BIN, line, session
 from frame_pixels import Frame
-from panel_drawer_flow import click, frame, pixel
+from panel_drawer_flow import click, frame, hover, pixel
 from panel_rail_flow import settle
 
 FONT = Path(__file__).resolve().parents[2] / "libs/font/tests/fixtures/NotoSans.ttf"
@@ -67,13 +67,13 @@ def panel_at(name, hundredths):
         assert bytes.fromhex(ACTIVE) in edge, edge
 
         # A click at the physical position of workspace pill 2 still hits it.
-        click(
-            current,
+        position = (
             str(physical(MARGIN + 36, hundredths)),
             str(physical(MARGIN + 12 + 30 + 12, hundredths)),
         )
-        # Hover repaints the pill, then the workspace switch repaints it again.
+        hover(current, *position)
         settle(panel, b"widget-redraw")
+        click(current, *position)
         settle(panel, b"widget-redraw")
         trace = current.finish()
 
