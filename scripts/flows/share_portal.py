@@ -9,6 +9,7 @@ answers each with exactly one line. Commands (names are flow-chosen labels):
   | `alloc_failed NAME`
 - `arm NAME SLOT`, `wait NAME` -> `ready NAME slot= crop= seq= rects=` (pixels in DIR/NAME.rgb)
   | `failed NAME slot= reason=`
+- `wait-ready NAME` returns the same delivery without dumping pixels
 - `poll` -> `events TOKEN...`; `retarget`, `pause`, `refresh`, `private`, `stop`, `destroy`
 - `shortcut SESSION ID TRIGGER`, `unshortcuts SESSION`: GlobalShortcuts. Events
   `shortcut-status:S:ID:BOUND`, `shortcut:S:ID:PRESSED`.
@@ -80,12 +81,13 @@ class Portal:
 
         return fields(words[2:])
 
-    def frame(self, name):
-        """Wait for the session's next frame; returns its fields and RGB crop pixels."""
-        words = self.cmd(f"wait {name}").split()
+    def frame(self, name, *, pixels=True):
+        """Wait for the session's next frame and optionally read the RGB crop."""
+        command = "wait" if pixels else "wait-ready"
+        words = self.cmd(f"{command} {name}").split()
         assert words[:2] == ["ready", name], words
 
-        return fields(words[2:]), (self.path / f"{name}.rgb").read_bytes()
+        return fields(words[2:]), (self.path / f"{name}.rgb").read_bytes() if pixels else None
 
     def exit(self):
         """Let the helper exit as a crashed portal would; wm respawns it."""

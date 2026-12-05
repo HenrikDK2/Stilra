@@ -14,7 +14,9 @@ without a window capture; compose cost of a fullscreen 10-bit HDR surface forced
 onto the fallback path by capture; cursor-only frames (pointer motion over
 static content, cursor embedded); then idle wakeups and PSS with a static share;
 then the wm-portal PipeWire stream path (ready-to-signal hop, portal CPU per
-frame, idle wakeups, PSS).
+frame, idle wakeups, PSS). The rotated mode alternates eight capture-off/on
+pairs per size and buffer kind, with separate compose, dispatch and worker times.
+The ring mode alternates eight border-off/on pairs while sharing an output.
 """
 
 import os
@@ -79,9 +81,7 @@ def request(client):
     line(client.stderr, b"capture requested")
 
 
-def copies(
-    size, content, kind, frames, source="output", vulkan=False, per_output=False, rotated=False
-):
+def copies(size, content, kind, frames, source="output", vulkan=False, per_output=False):
     """Main-thread copy (and window composite) microseconds of each delivered frame."""
     environment = {"WM_BENCH_SIZE": size, **CONTENT[content]}
 
@@ -92,13 +92,6 @@ def copies(
 
     outputs = ("--outputs", "2") if per_output else ()
     config = "output WM-2 {\n scale = 2\n}\n" if per_output else ""
-    expected_size = size
-
-    if rotated:
-        width, height = size.split("x")
-        expected_size = f"{height}x{width}"
-        config = "output WM-1 {\n transform = 90\n}\n"
-        environment["WM_BENCH_SIZE"] = expected_size
 
     with session("--size", size, *outputs, *renderer, env=environment, config=config) as s:
         if per_output:
@@ -127,16 +120,69 @@ def copies(
 
     if per_output:
         assert ["output-focus", "WM-2"] in events
-
-    if rotated:
-        assert ["output-transform", "WM-1", "90"] in events
-
-    if per_output or rotated:
-        assert all(row[4] == f"crop={expected_size}" for row in delivered), delivered
+        assert all(row[4] == f"crop={size}" for row in delivered), delivered
 
     nanos = [int(row[5].removeprefix("copy-ns=")) for row in delivered]
 
     return [n / 1000 for n in nanos]
+
+
+def rotated_copies(size, kind, frames):
+    """Compare the same stepped surface with and without a capture request."""
+    width, height = size.split("x")
+    upright = f"{height}x{width}"
+    environment = {"WM_BENCH_SIZE": upright, "WM_BENCH_COMPOSE": "1", **CONTENT["window"]}
+    config = "output WM-1 {\n transform = 90\n}\n"
+    captured = kind is not None
+
+    with session("--size", size, env=environment, config=config) as s:
+        surface = s.process([BIN / "wm-bench", "surface", "step"], stdin=sp.PIPE, stdout=sp.PIPE)
+        line(surface.stdout, b"shown")
+        client = capture_client(s, kind) if captured else None
+
+        for _ in range(frames + WARMUP):
+            if client:
+                request(client)
+
+            surface.stdin.write(b"next\n")
+            surface.stdin.flush()
+            line(surface.stdout, b"shown")
+
+            if client:
+                line(client.stderr, b"captured ")
+
+        events = s.finish()
+
+    assert ["output-transform", "WM-1", "90"] in events
+    compose = [int(row[1]) / 1000 for row in events if row[0] == "compose-ns"][-frames:]
+    delivered = [row for row in events if row[0] == "capture-frame"][WARMUP:]
+    assert len(compose) == frames and len(delivered) == (frames if captured else 0)
+    assert all(row[4] == f"crop={upright}" for row in delivered)
+    copy = [int(row[5].removeprefix("copy-ns=")) / 1000 for row in delivered]
+    worker = [int(row[6].removeprefix("worker-ns=")) / 1000 for row in delivered]
+
+    return (("compose", compose), ("copy", copy), ("worker", worker))
+
+
+def rotated_table(frames, pairs):
+    for size in SIZES:
+        for kind in buffers():
+            for pair in range(pairs):
+                order = (kind, None) if pair % 2 else (None, kind)
+
+                for capture in order:
+                    with scenario_deadline(120, label="rotated capture benchmark"):
+                        rows = rotated_copies(size, capture, frames)
+
+                    for label, times in rows:
+                        if times:
+                            row = stats(times)
+                            print(
+                                f"WM-1 rotated 90 {size} {kind} pair={pair + 1} "
+                                f"capture={capture is not None} {label} "
+                                f"p50 {row['p50']:.0f} µs p99 {row['p99']:.0f} µs",
+                                flush=True,
+                            )
 
 
 def display(size, captured, frames):
@@ -343,6 +389,7 @@ def main():
     claim()
     smoke = "--smoke" in sys.argv
     frames = 2 if smoke else 120
+    pairs = 1 if smoke else 8
 
     if "--portal-window" in sys.argv:
         portal_window_table(frames)
@@ -350,15 +397,18 @@ def main():
 
     if "--ring" in sys.argv:
         for size in SIZES:
-            for border in (False, True):
-                with scenario_deadline(120, label="capture ring benchmark"):
-                    row = stats(share_compose(size, True, frames, border=border))
+            for pair in range(pairs):
+                order = (True, False) if pair % 2 else (False, True)
 
-                print(
-                    f"Vulkan {size} border={border} p50 {row['p50']:.0f} µs "
-                    f"p99 {row['p99']:.0f} µs",
-                    flush=True,
-                )
+                for border in order:
+                    with scenario_deadline(120, label="capture ring benchmark"):
+                        row = stats(share_compose(size, True, frames, border=border))
+
+                    print(
+                        f"Vulkan {size} pair={pair + 1} border={border} "
+                        f"p50 {row['p50']:.0f} µs p99 {row['p99']:.0f} µs",
+                        flush=True,
+                    )
 
         return
 
@@ -375,20 +425,18 @@ def main():
         locked_table(frames)
         return
 
-    if "--per-output" in sys.argv or "--rotated" in sys.argv:
-        rotated = "--rotated" in sys.argv
-        label = "WM-1 rotated 90" if rotated else "WM-2"
+    if "--rotated" in sys.argv:
+        rotated_table(frames, pairs)
+        return
 
+    if "--per-output" in sys.argv:
         for size in SIZES:
             for kind in ("shm", "wlr-shm"):
                 with scenario_deadline(120, label="capture benchmark"):
-                    times = copies(
-                        size, "window", kind, frames, per_output=not rotated, rotated=rotated
-                    )
+                    row = stats(copies(size, "window", kind, frames, per_output=True))
 
-                row = stats(times)
                 print(
-                    f"{label} {size} {kind} copy p50 {row['p50']:.0f} µs p99 {row['p99']:.0f} µs",
+                    f"WM-2 {size} {kind} copy p50 {row['p50']:.0f} µs p99 {row['p99']:.0f} µs",
                     flush=True,
                 )
 
