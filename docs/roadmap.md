@@ -16,7 +16,6 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 | Stage 2 #1: fixed-refresh game path | wm present, KMS, input |
 | Stage 2 #2 round 2: resize compositor stages (commit delivery, callback, SHM import, cold blur) | wm resize, compose |
 | Stage 2 #5: GPU resample (scaled commits) | wm render |
-| `panel-outside-click` intermittent 12 s hang | panel, tests |
 | Stage 2 #4 round 2: swipe damage union | wm |
 | Stage 2: app first frames (calibrate, OSD power menu, picker) | libs/facade/app |
 
@@ -50,7 +49,7 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 - **Tests:** flow gaps: 34 of 42 untested `phase1.md` behaviors covered ([audit](research/2026-12-05-flow-coverage-gaps.md)); fixed portal streams stopping on output hotplug, wallpaper solid fallback after playlist end, toplevel icons kept after teardown.
 - **Stage 2 swipe (#4, round 1):** skip background clear under opaque slide pixels; software compose p50 348 -> 217 µs (1080p), 2104 -> 1259 µs (5120x1440); exact pixels; +336 B accepted.
 - **Stage 2 resize (#2, round 1):** profiled per stage; no code kept; client SHM writes dominate; unpaired runs too noisy.
-- **Tests:** `invalid` split into four flows (548 -> 256 ms).
+- **Tests:** `invalid` split into four flows (548 -> 256 ms); `panel-outside-click` waits for compositor frames (popup vs panel frame-ready race).
 - **Stage 2 color (#3, #6):** software night shift 60 -> 2.1 ms at 1080p (214 -> 10 ms at 5120x1440), software ICC 19.8 -> 10.2 ms at 1080p (2 threads, packed quantization), exact pixels; +1728 B accepted.
 - **Stage 2 game path (#1, round 1):** flip timing, missed-refresh counts, key-driven redraw bench rows; loaded 5120x1440 misses are late client commits; 1 ms repaint lead kept (+1.75% round).
 - **Stage 2 app first frames:** calibrate cold first commit 18.1 -> 7.3 ms p99 at 5120x1440, picker thumbnail p99 13.7 -> 4.3 ms, OSD 30.6 -> 19.6 ms, picker 28.4 -> 22.3 ms.
