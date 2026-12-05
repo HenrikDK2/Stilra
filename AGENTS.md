@@ -38,11 +38,12 @@ Prefix `nix develop -c`.
 - Source file limit counts 300 code lines only (blank and comment lines excluded), one concern; `just lint` enforces. Growing past: split by concern in this session (own commit, no behavior change). Never compress to fit: no joined statements, cramming, shortened names, removed blank lines or comments. `scripts/line-limit-exempt` files may shrink, never grow.
 - Behavior change: read relevant `docs/phase1.md` section; update it when specified behavior changes.
 - Keep state ownership and event ordering. Lifecycle changes handle partial init, disconnect, teardown.
-- Input, window-event, render paths: reuse existing readiness signals and buffers. New blocking op, per-event allocation or wakeup needs before/after numbers.
+- Input, window-event, render paths: reuse existing readiness signals and buffers; no new blocking op, per-event allocation or wakeup without a reason in the report.
 - Before done: `just lint`, `just test`.
-- Bench scope: brief decides; none stated and no latency/resource path touched: no bench; path touched: bench row in feature slice, realistic content. Else before/after once, serial, on fixed base (note SHA); after rebase re-measure only if main changed measured paths. Never overlap bench with bench or `just check`. Bench fails on known bug: report, no rerun. Smoke-test edited bench scenario before full `just bench`.
+- Feature slices run no benchmarks (brief may override). Hot path touched: add or extend a bench row, smoke-test it only (`--smoke`); numbers come from the optimization phase.
+- Optimization and perf slices: before/after once, on fixed base (note SHA); after rebase re-measure only if main changed measured paths. Bench fails on known bug: report, no rerun. Smoke-test edited scenario before full run.
 - Feature on input/commit/render/effects/event/decode path: read `docs/performance.md` first; apply it in first version.
-- Feature report: checklist answers + per-op target vs measured (µs, CPU/frame, PSS, idle wakeups) at 1080p and 5120x1440.
+- Feature report: checklist answers; bench rows added.
 - New feature: optimization phase after it works and is committed, by fresh agent lead starts: profile, measure (latency, CPU, memory, wakeups, binary size), cut waste. Each kept change own commit with before/after numbers; report table + rejected tries.
 - Every performance finding that can be made generic goes into `docs/performance.md` (new rule, evidence, or disproved rule), from any slice incl. rejected tries. Commits with a measured change state before -> after with unit (`9.95 -> 1.85 ms`); `just lint` then requires a branch commit touching `docs/performance.md` or trailer `Perf-doc: <why not generic>`. Report line: `perf doc: <SHA | reason>`.
 - Feature report ends with handoff for that agent, max 15 lines: files, entry points, how to run and measure (repo commands, not /tmp scripts), known slow spots.
