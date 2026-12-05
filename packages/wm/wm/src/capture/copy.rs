@@ -1,8 +1,9 @@
 //! Copy backend: damaged rows of the composed frame into one capture target.
 //!
 //! Output captures and share streams run these copies on the capture worker
-//! (`jobs.rs`) over a lease of the frame; window and excluded-content copies
-//! still run here on the main thread, in row bands on the pixel pool.
+//! (`jobs.rs`) over a lease of the frame, window copies over a lease of their
+//! source; excluded-content copies still run here on the main thread, in row
+//! bands on the pixel pool.
 
 use super::target::Target;
 use std::{

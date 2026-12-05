@@ -58,8 +58,9 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 
 ## Wake less
 
-- Readiness and completion fds in the existing loop; no polling, no blocking main-thread waits (5ade0c6).
-- Side copies of a reused frame run on a background worker over a revocable lease; the main thread pays µs, latency pays ms (main thread 1769 -> 5 µs/frame).
+- Readiness and completion fds in the existing loop; no polling, no blocking main-thread waits (5ade0c6). Buffer a peer still reads: watch its sync_file, never retry on the next unrelated event (DmaBuf share p99 17068 -> 3586 µs).
+- Side copies of a reused frame run on a background worker over a revocable lease; the main thread pays µs, latency pays ms (main thread 1769 -> 5 µs/frame). Same for any rewritable source (window copy 754 -> 2 µs).
+- Size-scaled setup and teardown (udmabuf pinning, populated unmaps) on the worker; main thread validates, announces on completion (DmaBuf pool 8.1-15.5 ms -> 10-60 µs).
 - Timers: absolute deadlines on a monotonic grid, armed only while work is pending (f8ad845).
 - Split idle-turn jobs into bounded steps with a resumable cursor (stall 8.67 -> 0.26 ms).
 - Skip redundant syscalls (same timer value, empty flush); disarm idle watchdogs (c62e835).
@@ -90,6 +91,7 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 - No benchmark-only tricks (b33492c revert); quote the general case.
 - Loaded machine: alternate old/new ≥ 8 times, compare minimums (8d6cf10).
 - Report cost vs target; a miss becomes a leftover with a profile hint.
+- "Display path flat" rows time every place the side consumer's waits land; compose-ns misses lease reclaims in commit import (output share 0.2 -> 0.5 µs p50).
 
 ## Keeping this file current
 
