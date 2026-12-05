@@ -4,6 +4,7 @@ use super::{
     index::{self, Entry},
     root::Root,
 };
+
 use shared_desktop::ini;
 use std::{
     collections::{HashMap, HashSet},
