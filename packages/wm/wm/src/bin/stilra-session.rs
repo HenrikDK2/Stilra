@@ -50,6 +50,13 @@ fn main() -> ExitCode {
 }
 
 fn launch(mut signals: SignalWatch) -> io::Result<ExitStatus> {
+    let backend = match env::var_os("STILRA_SESSION_BACKEND").as_deref() {
+        None => "kms",
+        Some(value) if value == "kms" => "kms",
+        Some(value) if value == "headless" => "headless",
+        _ => return Err(io::Error::other("expected kms or headless session backend")),
+    };
+
     let accounts = Accounts::local().ok();
     let user = env::var("LOGNAME").or_else(|_| env::var("USER")).ok();
     let shell = accounts
@@ -101,7 +108,7 @@ fn launch(mut signals: SignalWatch) -> io::Result<ExitStatus> {
         .map(|&(name, _)| name)
         .chain(inherited)
         .collect();
-    let result = run(&mut signals, &display, &environment, &imported);
+    let result = run(&mut signals, backend, &display, &environment, &imported);
     teardown(&signals, &imported);
 
     result
@@ -109,6 +116,7 @@ fn launch(mut signals: SignalWatch) -> io::Result<ExitStatus> {
 
 fn run(
     signals: &mut SignalWatch,
+    backend: &str,
     display: &str,
     environment: &[(&str, &OsStr)],
     imported: &[&str],
@@ -136,7 +144,7 @@ fn run(
     let wm = std::env::current_exe()?.with_file_name("wm");
     stilra_log::info!(
         "startup",
-        backend = "kms",
+        backend = backend,
         display = display,
         binary = wm,
         "starting compositor"
@@ -145,7 +153,7 @@ fn run(
 
     let mut compositor = Command::new(wm);
     compositor
-        .args(["--backend", "kms", "--socket", display])
+        .args(["--backend", backend, "--socket", display])
         .envs(environment.iter().copied());
     signals.restore_in_child(&mut compositor);
 

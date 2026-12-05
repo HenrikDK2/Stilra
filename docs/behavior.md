@@ -136,6 +136,8 @@ Tooling:
 
 ## Session environment
 
+- `STILRA_SESSION_BACKEND=headless` starts the session compositor on virtual outputs. The default is `kms`. The launcher rejects unknown backend names before importing the session environment.
+
 - The `stilra` Wayland session runs `stilra-session` with `DesktopNames=wm`. The NixOS greetd module enables sourcing the system and user profiles by default. The launcher uses the local account's passwd shell when available and imports `SHELL`, `PATH`, the runtime directory, available XDG data and config paths, and its Wayland socket and desktop environment into D-Bus activation and systemd user services. See [Diagnostics](#diagnostics) for logs. Ctrl+Alt+Backspace exits even with custom bindings.
 - The launcher forwards shutdown signals to wm and reaps it on exit. On normal exit, crash, or session shutdown it stops `graphical-session.target`, overwrites the imported D-Bus activation values with empty strings, and removes the imported variables from the systemd user manager.
 - wm sets for every child (spawned commands, autostart, companions, `wm-portal`), overriding inherited values: `XDG_SESSION_TYPE=wayland`, `XDG_CURRENT_DESKTOP=wm`, `WAYLAND_DISPLAY`, `NIXOS_OZONE_WL=1`, `ELECTRON_OZONE_PLATFORM_HINT=auto`. `DISPLAY`, `XAUTHORITY`: see XWayland.
