@@ -288,6 +288,8 @@ events!(wl_keyboard::WlKeyboard, |s, _o, e, connection, queue| {
                 s.surface.commit();
             }
 
+            s.primary_key(key, serial);
+
             if key == 46 {
                 s.data_device.set_selection(Some(&s.source), serial);
             }

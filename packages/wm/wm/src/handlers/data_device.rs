@@ -11,6 +11,8 @@ pub struct Clipboard {
     pub(super) control: Option<Arc<dyn ControlSource>>,
     /// Data-control devices, told about every selection change.
     pub(super) controls: Vec<Box<dyn ControlDevice>>,
+    /// Primary selection, independent of the clipboard.
+    pub(super) primary: super::primary_selection::Primary,
     generation: u64,
     pub native_changed: bool,
     pub x_text: Option<std::sync::Arc<[u8]>>,
@@ -194,6 +196,7 @@ impl State {
     }
 
     pub fn clipboard_cleanup(&mut self) {
+        self.primary_cleanup();
         self.clipboard.devices.retain(Resource::is_alive);
 
         if self
