@@ -1,6 +1,8 @@
 """Drive the file operations queue through the headless client."""
 
+import fcntl
 import os
+import signal
 
 from files_app_flow import files_session
 from flow_session import line
@@ -184,13 +186,14 @@ def prepare_copy(home, megabytes, entries=10_000, *, payload=None):
         os.close(listing)
 
 
-def navigate_during_copy(display, app, entries=10_000, *, copying=True):
+def navigate_during_copy(display, app, entries=10_000, *, copying=True, copy_started=lambda: None):
     display.send("Down", "Down", "Down", "Ctrl+c", "Up", "Up", "Return")
     line(app.stderr, rb"files-listed n=0\b")
 
     if copying:
         display.send("Ctrl+v")
         line(app.stderr, b"files-op-start kind=copy")
+        copy_started()
 
     display.send("Alt+Up")
     parent = line(app.stderr, rb"files-listed n=3\b|files-op-done kind=copy")
@@ -204,14 +207,29 @@ def navigate_during_copy(display, app, entries=10_000, *, copying=True):
 
 
 def files_list_during_copy():
-    with files_session(prepare=lambda home: prepare_copy(home, 128, 128)) as (
+    with files_session(prepare=lambda home: prepare_copy(home, 1, 128)) as (
         display,
         app,
         home,
         _,
     ):
         line(app.stderr, b"files-ready")
-        navigate_during_copy(display, app, 128)
+
+        # A write lease holds the worker's open until navigation has presented.
+        # SIGIO confirms the worker reached the open before we send input.
+        lease_signal = {signal.SIGIO}
+        mask = signal.pthread_sigmask(signal.SIG_BLOCK, lease_signal)
+
+        try:
+            with (home / "payload").open("r+b") as stream:
+                fcntl.fcntl(stream, fcntl.F_SETLEASE, fcntl.F_WRLCK)
+                navigate_during_copy(
+                    display, app, 128, copy_started=lambda: signal.sigwait(lease_signal)
+                )
+        finally:
+            signal.sigtimedwait(lease_signal, 0)
+            signal.pthread_sigmask(signal.SIG_SETMASK, mask)
+
         done(app, "copy")
 
         with (home / "destination" / "payload").open("rb") as stream:

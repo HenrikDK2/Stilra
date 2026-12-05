@@ -298,7 +298,7 @@ Miss timings assume `stilra-image` with 1 worker; re-measure in S9.
 Flows only: headless wm, `files` as client, private `$HOME` and `$XDG_*` per test. `WM_FILES_TRACE=1` makes the app print trace lines on stderr (pattern of the panel's `WM_PANEL_MEASURE`), including `files-idle timers=0` each time the loop blocks with no timer armed.
 - `files_start_home`: first frame dump shows sidebar + list; `files-ready`.
 - `files_list_10k`: flow creates 10k files, navigates, waits for `files-listed n=10000`, frame dump of the first rows; creates/deletes one file, asserts one update.
-- `files_list_during_copy`: starts a large copy, navigates, asserts `files-listed` arrives before `files-op-done`.
+- `files-list-during-copy`: holds a copy at the source open with a file lease, navigates, and asserts `files-listed` arrives before `files-op-done`. The benchmark measures the same navigation during a 1 GiB transfer.
 - `files-cut-paste`, `files-copy-paste`, `files-paste-across-windows`, `files-paste-replace-undo`: internal clipboard, cut cancellation, Keep both, Replace, and copy and move undo/redo.
 - `files-edit-trash-delete`: inline names, Trash records and undo; permanent delete confirmation defaults to Cancel.
 - `files_bookmark_drag`: drags a folder to the sidebar, asserts the GTK bookmarks file; rename and reorder by keyboard.
