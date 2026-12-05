@@ -5,7 +5,7 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 | Stage | Outcome | Status |
 | --- | --- | --- |
 | 1 | WM and panel features | done |
-| 2 | Bug fixing and performance | next: Codex cloud PR ([prompt](prompts/codex-perf-pr.md)) after the owner's live trial |
+| 2 | Bug fixing and performance | next, locally after the owner's live trial |
 | - | High-level API phases | done |
 | - | Hardware verification | owner, anytime (live trial via `~/nixos` stilra-desktop) |
 
