@@ -127,23 +127,24 @@ impl Agent {
                 dialog.start(&self.signals, &self.poll);
                 self.active = Some(dialog);
                 let poll = self.poll.clone();
+                let hitboxes = std::cell::Cell::new(view::Layout::default());
                 let result = Overlay::menu("stilra-polkit")
                     .wake_on(poll.as_fd())
                     .background(|theme| theme.overlay_scrim)
                     .bounds(view::bounds)
                     .run(
                         self,
-                        view::Layout::new,
-                        |agent, event, layout| {
+                        |size| size,
+                        |agent, event, _| {
                             let dialog = agent.active.as_mut().unwrap();
 
                             if dialog.outcome == Outcome::Open {
-                                dialog.input(event, layout, &agent.signals, &agent.poll);
+                                dialog.input(event, &hitboxes.get(), &agent.signals, &agent.poll);
                             }
                         },
                         |agent| agent.update(),
-                        |agent, brush, layout| {
-                            view::paint(agent.active.as_ref().unwrap(), brush, layout)
+                        |agent, brush, size| {
+                            hitboxes.set(view::paint(agent.active.as_ref().unwrap(), brush, *size));
                         },
                     );
                 let dialog = self.active.take().unwrap();

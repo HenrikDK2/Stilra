@@ -649,7 +649,7 @@ Password text follows the compositor's XKB keymap and active group.
 
 ## Polkit agent
 
-wm starts `stilra-polkit` when installed. The agent finds its logind session and registers with the system PolicyKit authority. Without an authority it exits quietly. Each challenge opens a scaled, keyboard-exclusive layer dialog. Concurrent challenges wait in arrival order. The account control selects among local users accepted by the authority, including primary and supplementary group members. Details show the action ID. PAM supplies prompts and messages. Hidden answers show dots and echo-on answers show text.
+wm starts `stilra-polkit` when installed. The agent finds its logind session and registers with the system PolicyKit authority. Without an authority it exits quietly. Each challenge opens a scaled, keyboard-exclusive layer dialog. Concurrent challenges wait in arrival order. The account control selects among local users accepted by the authority, including primary and supplementary group members. The title’s info button reveals the action ID and supplied metadata. A single account appears as a caption. Multiple accounts open a picker. The dialog reserves space for nonstandard PAM prompts, messages and errors only when needed. Hidden answers show dots and echo-on answers show text.
 
 Only the distribution helper verifies credentials. Failed authentication starts a fresh helper, up to three attempts per challenge. Escape, Cancel, authority cancellation and session teardown discard the answer and stop the helper. Closing the last dialog releases the surface. The idle agent waits on descriptors. A clean session shutdown unregisters the agent. See [Polkit setup and design](design/polkit/README.md).
 

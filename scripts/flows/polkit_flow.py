@@ -101,7 +101,7 @@ def run(case):
             initial = frame_matching(
                 stream,
                 lambda frame: (
-                    max(frame.crop(frame.width // 2, frame.height // 2 + 25, 30, 32).data) > 85
+                    max(frame.crop(frame.width // 2 - 180, frame.height // 2 + 8, 12, 12).data) > 85
                 ),
             )
 

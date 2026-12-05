@@ -24,6 +24,7 @@ pub struct Dialog {
     pub details: bool,
     pub prompt: Option<(String, bool)>,
     pub notice: String,
+    pub notice_error: bool,
     pub retry: bool,
     pub answer: SecretInput,
     pub dirty: bool,
@@ -42,6 +43,7 @@ impl Dialog {
             details: false,
             prompt: None,
             notice: String::new(),
+            notice_error: false,
             retry: false,
             answer: SecretInput::new(2048),
             dirty: true,
@@ -110,9 +112,19 @@ impl Dialog {
                 }
                 Event::Error(text) => {
                     self.answer.clear();
+                    self.notice_error = true;
                     self.notice = text;
                 }
-                Event::Notice(text) => self.notice = text,
+                Event::Notice(text) => {
+                    if !text
+                        .trim()
+                        .trim_end_matches('.')
+                        .eq_ignore_ascii_case("Authorize this change")
+                    {
+                        self.notice_error = false;
+                        self.notice = text;
+                    }
+                }
                 Event::Success => {
                     self.finish(Outcome::Success);
                     return;
@@ -188,7 +200,7 @@ impl Dialog {
 
             match event {
                 Input::Key(key) => match key.key {
-                    1 => self.picker = None,
+                    1 => self.finish(Outcome::Cancelled),
                     103 => self.picker = Some((selected + count - 1) % count),
                     108 | 15 => self.picker = Some((selected + 1) % count),
                     28 | 96 if !key.repeated => self.pick(selected, signals, poll),
