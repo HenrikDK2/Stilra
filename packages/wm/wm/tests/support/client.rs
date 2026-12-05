@@ -65,16 +65,13 @@ mod foreign_client;
 mod harness;
 mod panel_client;
 mod policy_client;
+mod popup_client;
 mod presentation_client;
 mod screencopy_client;
 mod share_client;
 mod subsurface_client;
 mod window_client;
-#[expect(
-    clippy::too_many_lines,
-    clippy::similar_names,
-    reason = "quality backlog: client setup"
-)]
+#[expect(clippy::too_many_lines, reason = "quality backlog: client setup")]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mode = std::env::args().nth(1).unwrap();
 
@@ -283,40 +280,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     if std::env::args().nth(2).as_deref() == Some("popup") {
-        let base = g.bind::<xdg_wm_base::XdgWmBase, _, _>(q, 1..=1, ())?;
-        let parent = role.as_ref().map(|(_, xdg, _)| xdg);
-        let pos = base.create_positioner(q, ());
-        pos.set_size(8, 8);
-        pos.set_anchor_rect(10, 10, 2, 2);
-        pos.set_anchor(xdg_positioner::Anchor::BottomRight);
-        pos.set_gravity(xdg_positioner::Gravity::BottomRight);
-        let child = comp.create_surface(q, ());
-        let xdg = base.get_xdg_surface(&child, q, ());
-        let popup = xdg.get_popup(parent, &pos, q, ());
+        let parent = popup_client::Parent {
+            globals: &g,
+            compositor: &comp,
+            shm: &shm,
+            seat: &seat,
+            xdg: role.as_ref().map(|(_, xdg, _)| xdg),
+            layer,
+        };
 
-        if let Some(layer) = layer {
-            layer.get_popup(&popup);
-        }
-
-        popup.grab(&seat, s.serial);
-        let mut tile = harness::shm_file(256)?;
-        tile.write_all(&[200; 256])?;
-        let pool = shm.create_pool(tile.as_fd(), 256, q, ());
-        let buf = pool.create_buffer(0, 8, 8, 32, wl_shm::Format::Xrgb8888, q, ());
-        child.commit();
-        s.popup = Some((xdg, child, buf));
-        s.done = false;
-
-        while !s.done {
-            queue.blocking_dispatch(&mut s)?;
-        }
-
-        popup.destroy();
-        s.done = false;
-
-        while !s.done {
-            queue.blocking_dispatch(&mut s)?;
-        }
+        popup_client::exercise(parent, &mut queue, &mut s)?;
     }
 
     if std::env::args().nth(2).as_deref() == Some("sub") {
