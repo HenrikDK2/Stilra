@@ -131,4 +131,30 @@ def yuv_gpu_memory():
     assert imports and all("path=gpu-needed" in row for row in imports), imports[:5]
 
 
-FLOWS = (yuv_matrix_range, yuv_formats, yuv_gpu_memory)
+def yuv_overlays():
+    """Scan both semiplanar formats, then compose when the range changes."""
+    if not available():
+        return
+
+    from kms_scanout_flow import requests
+
+    for fmt in ("nv12", "p010"):
+        with session("--planes", "default", "--kms-fake", "default") as s:
+            client = s.process(
+                [HELPER, "95", f"dma-yuv:{fmt}:bt601:limited"], stdin=sp.PIPE, stderr=sp.PIPE
+            )
+            line(client.stderr, b"dma frame")
+            client.stdin.write(b"c")
+            client.stdin.flush()
+            line(client.stderr, b"dma reconverted")
+            expect(s.frame(), "bt601", True, 2)
+            client.stdin.write(b"x")
+            client.stdin.flush()
+            assert client.wait() == 0
+            sent = requests(s.finish())
+
+        assert any(p["overlay0"]["FB_ID"] != "0" for _, p in sent), sent
+        assert sent[-1][1]["overlay0"]["FB_ID"] == "0", sent
+
+
+FLOWS = (yuv_matrix_range, yuv_formats, yuv_gpu_memory, yuv_overlays)

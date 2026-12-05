@@ -33,8 +33,14 @@ impl Format {
     }
 }
 
+use crate::handlers::color_representation::{Coefficients, Range};
+
+pub(crate) type VideoColor = (Coefficients, Range);
+
 /// What one hardware plane accepts.
 pub(crate) struct PlaneCaps {
+    /// Current KMS YCbCr encoding and range. Unknown settings require composition.
+    pub yuv: Option<VideoColor>,
     pub formats: Vec<Format>,
     /// The plane may scale its source to a destination of another size.
     pub scale: bool,
@@ -75,6 +81,7 @@ pub(crate) struct PlaneModel {
 
 /// One visible surface image, in output coordinates.
 pub(crate) struct Layer {
+    pub yuv: Option<VideoColor>,
     pub id: u32,
     /// Destination on the output, clipped to the output bounds.
     pub rect: Rect,
@@ -134,6 +141,7 @@ impl PlaneModel {
         let same_size = layer.source == (layer.rect.w, layer.rect.h);
 
         layer.plain
+            && (layer.yuv.is_none() || matches!(slot, Slot::Overlay(_)) && layer.yuv == caps.yuv)
             && (caps.shm || layer.dmabuf)
             && (caps.accepts(layer.format)
                 || self.any_modifier && caps.accepts(Format::linear(&layer.format.fourcc)))
@@ -228,7 +236,7 @@ pub(crate) fn plan(
             .any(|&rect| overlaps(rect, layer.rect));
 
         // A covering opaque layer hides everything below it.
-        if layer.opaque && layer.rect == bounds {
+        if layer.opaque && layer.rect == bounds && layer.yuv.is_none() {
             if !hidden_by_composition && model.fits(Slot::Primary, &model.primary, layer) {
                 result.primary = Primary::Scanout(layer.id);
             } else {

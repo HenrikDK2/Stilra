@@ -24,8 +24,10 @@ fn linear_formats(fourccs: &[&[u8; 4]]) -> Vec<Format> {
 fn overlay_caps(scale: bool) -> PlaneCaps {
     let mut formats = linear_formats(&SCANOUT_FORMATS);
     formats.push(Format::linear(b"NV12"));
+    formats.push(Format::linear(b"P010"));
 
     PlaneCaps {
+        yuv: Some((super::Coefficients::Bt601, super::Range::Limited)),
         formats,
         scale,
         max_size: MAX_PLANE_SIZE,
@@ -35,6 +37,7 @@ fn overlay_caps(scale: bool) -> PlaneCaps {
 
 fn cursor_caps(size: i32) -> PlaneCaps {
     PlaneCaps {
+        yuv: None,
         formats: linear_formats(&[b"AR24"]),
         scale: false,
         max_size: (size, size),
@@ -85,6 +88,7 @@ impl std::str::FromStr for PlaneModel {
 
         Ok(Self {
             primary: PlaneCaps {
+                yuv: None,
                 formats: primary,
                 scale: false,
                 max_size: MAX_PLANE_SIZE,

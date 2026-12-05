@@ -16,7 +16,8 @@ sys.dont_write_bytecode = True
 import bench_paths
 from bench_session import cpu_time, sample
 from bench_slot import claim
-from flow_session import BIN, line, session
+from dmabuf_flow import available
+from flow_session import BIN, HELPER, line, session
 
 
 def percentile(values, fraction):
@@ -79,6 +80,20 @@ def measure(size, scenario, planner, count):
 
 
 claim()
+
+if available():
+    for fmt in ("nv12", "p010"):
+        with session(
+            "--planes", "default", "--kms-fake", "default", env={"WM_BENCH_COMPOSE": "1"}
+        ) as s:
+            client = s.process(
+                [HELPER, "95", f"dma-yuv:{fmt}:bt601:limited"], stdin=sp.PIPE, stderr=sp.PIPE
+            )
+            line(client.stderr, b"dma frame")
+            events = s.finish()
+            timings = [int(row[1]) for row in events if row[0] == "planes-ns"]
+            assert any(row[0] == "kms" and "overlay0" in " ".join(row) for row in events)
+            print(json.dumps(dict(scenario=fmt, planner_ns=timings[-1])), flush=True)
 
 for size in ("1920x1080", "5120x1440"):
     for scenario in ("fullscreen", "tiled"):
