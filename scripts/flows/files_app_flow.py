@@ -4,6 +4,7 @@ import os
 import subprocess as sp
 from contextlib import contextmanager
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from flow_session import BIN, line, session
 from panel_fixture import Pointer
@@ -14,9 +15,11 @@ SIZE = "1280x800"
 
 
 @contextmanager
-def files_session(*, size=SIZE, config=CONFIG, prepare=lambda _: None, wm_config="", app_env=None):
+def files_session(
+    *, size=SIZE, config=CONFIG, prepare=lambda _: None, wm_config="", app_env=None, home=None
+):
     with session("--size", size, config=wm_config, env={"WM_BENCH_SIZE": size}) as display:
-        home = display.path / "home"
+        home = home or display.path / "home"
         home.mkdir()
         prepare(home)
         config_path = display.path / "files-config"
@@ -125,14 +128,23 @@ def files_large_listing():
         finally:
             os.close(directory)
 
-    with files_session(prepare=prepare) as (display, app, home, _):
+    # Keep bulk fixture creation off the shared disk. The app still lists
+    # real entries and sees real directory-watch events.
+    memory_dir = "/dev/shm" if os.access("/dev/shm", os.W_OK | os.X_OK) else None
+
+    with (
+        TemporaryDirectory(dir=memory_dir, prefix="wm-files-list-") as directory,
+        files_session(prepare=prepare, home=Path(directory) / "home") as (display, app, home, _),
+    ):
         line(app.stderr, b"files-ready")
         display.send("Down", "Return")
         line(app.stderr, rb"files-listed n=10000\b")
         line(app.stderr, b"files-presented")
         region = display.frame().crop(260, 100, 120, 110)
         assert len(set(region.data)) > 8
-        (home / "large" / "new").touch()
+        # A read-only create emits one watched event. Closing a writable
+        # descriptor can add a second update to the same paint.
+        os.close(os.open(home / "large" / "new", os.O_CREAT | os.O_EXCL, 0o600))
         line(app.stderr, rb"files-update n=1\b")
         line(app.stderr, rb"files-frame n=10001\b")
 

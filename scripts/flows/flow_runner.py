@@ -4,6 +4,8 @@ Set WM_FLOW_TIMINGS=1 to print passing flow timings.
 Set WM_FLOW_PHASES=1 to log per-flow phase durations in milliseconds.
 """
 
+from contextlib import contextmanager, ExitStack
+import fcntl
 from fnmatch import fnmatchcase
 import math
 import multiprocessing
@@ -11,12 +13,14 @@ import os
 from pathlib import Path
 import signal
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import time
 import traceback
 
 from flow_session import BIN
 import session_io
+from bench_slot import physical_cores
 
 BUDGETS = {
     "wallpaper-slideshow-*": 2.5,  # pending wallpaper-opt
@@ -60,6 +64,26 @@ def report_phases(name, elapsed, phases):
     print(f"PHASE {name} " + " ".join(f"{value * 1000:.1f}" for value in durations))
 
 
+@contextmanager
+def reserve_flow_cpus():
+    """Queue overlapping suites before their per-flow clocks start."""
+    cpu_cores = {cpu: min(siblings) for siblings in physical_cores() for cpu in siblings}
+    cores = sorted({cpu_cores.get(cpu, cpu) for cpu in os.sched_getaffinity(0)})
+
+    with ExitStack() as locks:
+        # A fixed order also handles suites whose CPU masks only partially overlap.
+        for core in cores:
+            handle = locks.enter_context(open(f"/tmp/wm-flow-{os.getuid()}-cpu-{core}.lock", "a"))
+
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                print(f"Flow suite waiting for physical core {core}", file=sys.stderr, flush=True)
+                fcntl.flock(handle, fcntl.LOCK_EX)
+
+        yield
+
+
 def run(flows, names):
     names = names or list(flows)
     unknown = set(names) - flows.keys()
@@ -87,7 +111,7 @@ def run(flows, names):
     workers = max(1, len(os.sched_getaffinity(0)) // 6)
     timings = []
 
-    with TemporaryDirectory(prefix="wm-flow-assets-") as directory:
+    with reserve_flow_cpus(), TemporaryDirectory(prefix="wm-flow-assets-") as directory:
         # Keep font search roots stable so independent sessions can share the index.
         # Flows that exercise installed desktop entries or cold caches supply their own.
         shared = Path(directory)
