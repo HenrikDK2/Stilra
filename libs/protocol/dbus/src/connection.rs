@@ -35,6 +35,14 @@ const READ_CHUNK_SIZE: usize = 8192;
 /// The Hello call is always the first message, so it carries this serial.
 const FIRST_SERIAL: u32 = 1;
 
+pub(crate) fn session_address() -> Result<String> {
+    std::env::var(SESSION_BUS_VARIABLE).map_err(io::Error::other)
+}
+
+pub(crate) fn system_address() -> String {
+    std::env::var(SYSTEM_BUS_VARIABLE).unwrap_or_else(|_| DEFAULT_SYSTEM_BUS_ADDRESS.into())
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Authentication {
     Writing,
@@ -84,8 +92,7 @@ impl AsFd for Connection {
 
 impl Connection {
     pub fn session() -> Result<Self> {
-        let address = std::env::var(SESSION_BUS_VARIABLE).map_err(io::Error::other)?;
-        Self::connect(&address)
+        Self::connect(&session_address()?)
     }
 
     /// Connect to the activating bus, or to the session bus on a manual launch.
@@ -112,9 +119,7 @@ impl Connection {
     }
 
     fn open_system(negotiate_fds: bool) -> Result<Self> {
-        let address = std::env::var(SYSTEM_BUS_VARIABLE)
-            .unwrap_or_else(|_| DEFAULT_SYSTEM_BUS_ADDRESS.into());
-        Self::open(&address, negotiate_fds)
+        Self::open(&system_address(), negotiate_fds)
     }
 
     /// Connect, queue `AUTH EXTERNAL` with the process uid, and queue Hello.

@@ -4,6 +4,16 @@ use stilra_dbus::{
     object_manager::{Objects, Properties},
 };
 
+stilra_dbus::proxy_properties! {
+    struct AccessPointFields<'a> {
+        ssid: &'a [Value] = "Ssid" => Array,
+        strength: u8 = "Strength" => Byte,
+        flags: u32 = "Flags" => U32,
+        rsn: u32 = "RsnFlags" => U32,
+        wpa: u32 = "WpaFlags" => U32,
+    }
+}
+
 /// Network state borrowed from the system snapshot.
 ///
 /// ```
@@ -63,21 +73,15 @@ impl<'a> Snapshot<'a> {
     /// Read one access point; None while its properties are incomplete.
     pub(super) fn ap(&self, path: &'a str) -> Option<AccessPoint<'a>> {
         let props = self.objects.get(path, AP)?;
-        let Value::Array(_, ssid) = props.get("Ssid")? else {
-            return None;
-        };
-
-        let Value::Byte(strength) = props.get("Strength")? else {
-            return None;
-        };
+        let fields = AccessPointFields::read_fields(|key| props.get(key));
 
         Some(AccessPoint {
             path,
-            ssid,
-            strength: *strength,
-            open: props.number("Flags")? & AP_FLAG_PRIVACY == 0
-                && props.number("RsnFlags") == Some(0)
-                && props.number("WpaFlags") == Some(0),
+            ssid: fields.ssid?,
+            strength: fields.strength?,
+            open: fields.flags? & AP_FLAG_PRIVACY == 0
+                && fields.rsn == Some(0)
+                && fields.wpa == Some(0),
         })
     }
 

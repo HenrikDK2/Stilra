@@ -17,7 +17,7 @@ impl System {
         }
 
         if let (Some(bluetooth), Some(bus)) = (&mut self.bluetooth, &mut self.bus)
-            && bluetooth.on_message(bus, &mut msg)?
+            && bluetooth.dispatch(bus, &mut msg)?
         {
             if msg.kind == Kind::Error {
                 self.last_error = bluetooth.take_error();
@@ -62,7 +62,7 @@ impl System {
 
         if msg.kind == Kind::Call
             && let (Some(bluetooth), Some(bus)) = (&mut self.bluetooth, &mut self.bus)
-            && bluetooth.dispatch_agent_call(bus, msg)?
+            && bluetooth.dispatch_agent_call(bus, &msg)?
         {
             return Ok(Some(Change::Bluetooth));
         }

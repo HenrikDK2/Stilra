@@ -6,7 +6,7 @@ use std::{
 
 use stilra_dbus::{Value, object_manager::Objects};
 
-use crate::model::{BLOCK, DRIVE, FILESYSTEM, byte_path, unsigned};
+use crate::model::{BLOCK, DRIVE, FILESYSTEM, byte_path, device_number};
 
 const PARTITION: &str = "org.freedesktop.UDisks2.Partition";
 
@@ -118,13 +118,11 @@ fn target(
         .all(BLOCK)
         .filter(|(_, block)| block.string("Drive") == Some(path))
     {
-        let Value::U64(number) = block.get("DeviceNumber")? else {
-            return None;
-        };
+        let number = block.wide_number("DeviceNumber")?;
 
         if block.flag("HintSystem") != Some(false)
             || block.flag("HintIgnore") != Some(false)
-            || system.contains(&device_number(*number)) && *number != 0
+            || system.contains(&device_number(number)) && number != 0
             || mounts(objects, path_on_bus)?
                 .iter()
                 .any(|path| protected(path))
@@ -140,12 +138,12 @@ fn target(
                 return None;
             }
 
-            whole = Some((path_on_bus, block, *number));
+            whole = Some((path_on_bus, block, number));
         }
     }
 
     let (block_path, block, number) = whole?;
-    let size = unsigned(block.get("Size"));
+    let size = block.wide_number("Size").unwrap_or_default();
 
     if size == 0 || !kernel_eligible(number, system) {
         return None;
@@ -174,8 +172,8 @@ fn target(
         drive: path.into(),
         block: block_path.into(),
         number,
-        media_since: unsigned(drive.get("TimeMediaDetected")),
-        drive_since: unsigned(drive.get("TimeDetected")),
+        media_since: drive.wide_number("TimeMediaDetected").unwrap_or_default(),
+        drive_since: drive.wide_number("TimeDetected").unwrap_or_default(),
         id: block.string("Id")?.into(),
         eject,
         generation,
@@ -191,13 +189,6 @@ pub(super) fn mounts(objects: &Objects, path: &str) -> Option<Vec<PathBuf>> {
         Value::Array(_, paths) => paths.iter().map(byte_path).collect(),
         _ => None,
     }
-}
-
-fn device_number(number: u64) -> [u32; 2] {
-    [
-        (((number >> 8) & 0xfff) | ((number >> 32) & 0xffff_f000)) as u32,
-        ((number & 0xff) | ((number >> 12) & 0xffff_ff00)) as u32,
-    ]
 }
 
 fn kernel_eligible(number: u64, system: &BTreeSet<[u32; 2]>) -> bool {

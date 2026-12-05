@@ -1,30 +1,18 @@
 use super::{Bluetooth, Pending};
 use std::io;
-use stilra_dbus::{Connection, Kind, Message, object_manager::ObjectChange};
-
-const BROKER: &str = "org.freedesktop.DBus";
+use stilra_dbus::{Connection, Kind, Message};
 
 impl Bluetooth {
     /// Apply a signal or reply. Route incoming calls through `dispatch_agent_call`.
     pub fn dispatch(&mut self, bus: &mut Connection, msg: &mut Message) -> io::Result<bool> {
         let generation = self.mirror.generation();
-        let mut followups = Vec::new();
-        let handled = self.mirror.dispatch(bus, msg, |change, _| {
-            if let ObjectChange::Properties {
-                path,
-                interface,
-                invalidated: true,
-            } = change
-            {
-                followups.push((path.to_owned(), interface.to_owned()));
-            }
-        })?;
+        let (handled, invalidated) = self.mirror.dispatch_invalidated(bus, msg)?;
 
         if self.mirror.generation() != generation {
             self.pending.clear();
             self.bluetooth_agent = Default::default();
         } else if handled {
-            for (path, interface) in followups {
+            for (path, interface) in invalidated {
                 let call = stilra_dbus::Proxy::new(&path, &interface).get_all(self.owner()?);
                 self.pending
                     .call(bus, call, Pending::Properties(path, interface))?;
@@ -44,14 +32,7 @@ impl Bluetooth {
 
     fn reply(&mut self, bus: &mut Connection, msg: &mut Message) -> io::Result<bool> {
         let success = msg.kind == Kind::Return;
-        let sender = msg.sender.as_deref();
-        let trusted = self.owner().is_ok_and(|owner| sender == Some(owner))
-            || !success && sender == Some(BROKER);
-        if !trusted {
-            return Ok(false);
-        }
-
-        let Some(pending) = self.pending.take_awaiting(msg) else {
+        let Some(pending) = self.pending.take_from(msg, self.mirror.owner()) else {
             return Ok(false);
         };
 

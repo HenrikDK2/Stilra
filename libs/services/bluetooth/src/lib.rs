@@ -210,14 +210,14 @@ impl Bluetooth {
         member: &str,
         body: Vec<Value>,
     ) -> io::Result<Message> {
-        Ok(Message::call(self.owner()?, path, interface, member, body))
+        Ok(stilra_dbus::Proxy::new(path, interface).call(self.owner()?, member, body))
     }
 }
 
 impl stilra_dbus::Service for Bluetooth {
     type Event = bool;
 
-    fn connect(bus: &mut Connection) -> io::Result<Self> {
+    fn attach_bus(bus: &mut Connection) -> io::Result<Self> {
         Self::attach(bus)
     }
 
@@ -226,6 +226,10 @@ impl stilra_dbus::Service for Bluetooth {
         bus: &mut Connection,
         message: &mut Message,
     ) -> io::Result<Self::Event> {
-        self.dispatch(bus, message)
+        if message.kind == stilra_dbus::Kind::Call {
+            self.dispatch_agent_call(bus, message)
+        } else {
+            self.dispatch(bus, message)
+        }
     }
 }

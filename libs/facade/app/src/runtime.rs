@@ -58,8 +58,10 @@ impl Timeout {
 /// # }
 /// ```
 pub struct Runtime<'a, M> {
-    #[cfg(feature = "system-services")]
-    pub(crate) system_bus: Option<crate::system_bus::SystemBus<'a, M>>,
+    #[cfg(feature = "dbus")]
+    pub(crate) system_bus: std::cell::RefCell<Option<crate::system_bus::SystemBus<'a, M>>>,
+    #[cfg(feature = "dbus")]
+    pub(crate) session_bus: std::cell::RefCell<Option<crate::system_bus::SystemBus<'a, M>>>,
     pub(crate) wait: ClientWait<M>,
     pub(crate) poll: std::sync::Arc<Poll>,
     pub(crate) callbacks: Vec<Callback<'a, M>>,
@@ -97,8 +99,10 @@ impl<'a, M: 'static> Runtime<'a, M> {
     pub fn new(source: Source<M>) -> Result<Self> {
         let poll = std::sync::Arc::new(Poll::new()?);
         Ok(Self {
-            #[cfg(feature = "system-services")]
-            system_bus: None,
+            #[cfg(feature = "dbus")]
+            system_bus: Default::default(),
+            #[cfg(feature = "dbus")]
+            session_bus: Default::default(),
             wait: ClientWait::with_poll(source, poll.clone())?,
             poll,
             callbacks: Vec::new(),
@@ -149,7 +153,7 @@ impl<'a, M: 'static> Runtime<'a, M> {
     pub(crate) fn source_token(&self) -> io::Result<u64> {
         let index = u32::try_from(self.callbacks.len())
             .ok()
-            .filter(|index| *index != u32::MAX)
+            .filter(|index| *index < u32::MAX - 2)
             .ok_or_else(|| io::Error::other("too many event sources"))?;
         Ok(u64::from(index) << u32::BITS)
     }
@@ -192,6 +196,22 @@ impl<'a, M: 'static> Runtime<'a, M> {
     }
 
     pub(crate) fn dispatch_external(&mut self, model: &mut M, token: u64) -> Result<bool> {
+        #[cfg(feature = "dbus")]
+        {
+            let bus = match token {
+                crate::system_bus::SYSTEM_TOKEN => self.system_bus.get_mut(),
+                crate::system_bus::SESSION_TOKEN => self.session_bus.get_mut(),
+                _ => return self.callbacks[(token >> u32::BITS) as usize](model, token as u32),
+            };
+
+            if let Some(bus) = bus {
+                bus.ready(model)?;
+            }
+
+            Ok(true)
+        }
+
+        #[cfg(not(feature = "dbus"))]
         self.callbacks[(token >> u32::BITS) as usize](model, token as u32)
     }
 

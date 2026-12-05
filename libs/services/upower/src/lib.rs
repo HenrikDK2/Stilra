@@ -4,7 +4,7 @@
 use std::io;
 use stilra_dbus::{
     Connection, Kind, Message, ReplyTracker,
-    object_manager::{MirrorBuilder, ObjectChange, ObjectMirror},
+    object_manager::{MirrorBuilder, ObjectMirror},
 };
 
 mod model;
@@ -13,8 +13,6 @@ pub use model::Battery;
 const SERVICE: &str = "org.freedesktop.UPower";
 const DISPLAY: &str = "/org/freedesktop/UPower/devices/DisplayDevice";
 const DEVICE: &str = "org.freedesktop.UPower.Device";
-const BROKER: &str = "org.freedesktop.DBus";
-
 /// Tracks UPower's aggregate battery. Dispatch messages in receive order.
 ///
 /// ```no_run
@@ -57,17 +55,7 @@ impl BatteryMonitor {
     /// Apply one message and report whether observers should refresh.
     pub fn dispatch(&mut self, bus: &mut Connection, msg: &mut Message) -> io::Result<bool> {
         let generation = self.mirror.generation();
-        let mut followups = Vec::new();
-        let handled = self.mirror.dispatch(bus, msg, |change, _| {
-            if let ObjectChange::Properties {
-                path,
-                interface,
-                invalidated: true,
-            } = change
-            {
-                followups.push((path.to_owned(), interface.to_owned()));
-            }
-        })?;
+        let (handled, invalidated) = self.mirror.dispatch_invalidated(bus, msg)?;
 
         if self.mirror.generation() != generation {
             self.pending.clear();
@@ -81,7 +69,7 @@ impl BatteryMonitor {
         }
 
         if handled {
-            for (path, interface) in followups {
+            for (path, interface) in invalidated {
                 self.request(bus, path, interface)?;
             }
 
@@ -111,17 +99,7 @@ impl BatteryMonitor {
     }
 
     fn reply(&mut self, msg: &mut Message) -> bool {
-        let sender = msg.sender.as_deref();
-        let trusted = self
-            .mirror
-            .owner()
-            .is_some_and(|owner| sender == Some(owner))
-            || msg.kind == Kind::Error && sender == Some(BROKER);
-        if !trusted {
-            return false;
-        }
-
-        let Some((path, interface)) = self.pending.take_awaiting(msg) else {
+        let Some((path, interface)) = self.pending.take_from(msg, self.mirror.owner()) else {
             return false;
         };
 
@@ -138,7 +116,7 @@ impl BatteryMonitor {
 impl stilra_dbus::Service for BatteryMonitor {
     type Event = bool;
 
-    fn connect(bus: &mut Connection) -> io::Result<Self> {
+    fn attach_bus(bus: &mut Connection) -> io::Result<Self> {
         Self::attach(bus)
     }
 

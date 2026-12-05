@@ -79,10 +79,8 @@ struct Step {
 
 impl Step {
     fn send(&self, owner: &str, bus: &mut Connection) -> io::Result<u32> {
-        bus.send(Message::call(
+        bus.send(stilra_dbus::Proxy::new(&self.path, self.interface).call(
             owner,
-            &self.path,
-            self.interface,
             self.method,
             vec![Value::dict_sv([])],
         ))
@@ -266,7 +264,7 @@ impl Client {
 impl stilra_dbus::Service for Client {
     type Event = (bool, Option<Outcome>);
 
-    fn connect(bus: &mut Connection) -> io::Result<Self> {
+    fn attach_bus(bus: &mut Connection) -> io::Result<Self> {
         Self::attach(bus)
     }
 

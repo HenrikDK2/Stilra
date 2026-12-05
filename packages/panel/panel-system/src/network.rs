@@ -18,7 +18,7 @@ impl System {
     }
 
     pub fn connect(&mut self, access_point: &str) -> io::Result<()> {
-        self.with_network(|network, bus| network.connect(bus, access_point))
+        self.with_network(|network, bus| network.activate(bus, access_point))
     }
 
     pub fn connect_secured(&mut self, access_point: &str, password: &str) -> io::Result<()> {

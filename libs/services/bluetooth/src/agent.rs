@@ -159,7 +159,11 @@ impl Bluetooth {
     }
 
     /// Handle a call addressed to this pairing agent.
-    pub fn dispatch_agent_call(&mut self, bus: &mut Connection, call: Message) -> io::Result<bool> {
+    pub fn dispatch_agent_call(
+        &mut self,
+        bus: &mut Connection,
+        call: &Message,
+    ) -> io::Result<bool> {
         if call.kind != stilra_dbus::Kind::Call
             || self.owner().ok() != call.sender.as_deref()
             || call.sender.is_none()
@@ -186,7 +190,7 @@ impl Bluetooth {
         Ok(true)
     }
 
-    fn agent_device_call(&mut self, bus: &mut Connection, call: Message) -> io::Result<bool> {
+    fn agent_device_call(&mut self, bus: &mut Connection, call: &Message) -> io::Result<bool> {
         let same_device = matches!(call.body.first(), Some(Value::Path(path))
             if Some(path) == self.bluetooth_agent.pairing.as_ref());
 
@@ -213,7 +217,7 @@ impl Bluetooth {
         };
 
         self.bluetooth_agent.display = None;
-        self.bluetooth_agent.request = Some((call, prompt));
+        self.bluetooth_agent.request = Some((call.clone(), prompt));
 
         Ok(true)
     }

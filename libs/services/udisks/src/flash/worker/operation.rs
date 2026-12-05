@@ -9,7 +9,7 @@ use stilra_dbus::{Connection, Kind, Message, Value, object_manager::ObjectMirror
 use stilra_disk_image::Image;
 use stilra_sys::fs::OPEN_EXCLUSIVE;
 
-use crate::model::{BLOCK, DRIVE, FILESYSTEM, unsigned};
+use crate::model::{BLOCK, DRIVE, FILESYSTEM};
 
 use super::super::{
     Target,
@@ -69,9 +69,9 @@ impl Operation {
 
         mirror.generation() == target.generation
             && drive.flag("MediaAvailable") == Some(true)
-            && unsigned(drive.get("TimeDetected")) == target.drive_since
-            && unsigned(drive.get("TimeMediaDetected")) == target.media_since
-            && block.get("DeviceNumber") == Some(&Value::U64(target.number))
+            && drive.wide_number("TimeDetected").unwrap_or_default() == target.drive_since
+            && drive.wide_number("TimeMediaDetected").unwrap_or_default() == target.media_since
+            && block.wide_number("DeviceNumber") == Some(target.number)
             && block.string("Drive") == Some(&target.drive)
     }
 
@@ -121,7 +121,7 @@ impl Operation {
         };
 
         if self.source_device.is_some_and(|source| {
-            members().any(|(_, block)| block.get("DeviceNumber") == Some(&Value::U64(source)))
+            members().any(|(_, block)| block.wide_number("DeviceNumber") == Some(source))
         }) {
             return Err(io::Error::other("The image is stored on the target drive"));
         }
@@ -132,7 +132,11 @@ impl Operation {
             {
                 self.send(
                     bus,
-                    Message::call(owner, path, FILESYSTEM, "Unmount", vec![Value::dict_sv([])]),
+                    stilra_dbus::Proxy::new(path, FILESYSTEM).call(
+                        owner,
+                        "Unmount",
+                        vec![Value::dict_sv([])],
+                    ),
                 )?;
                 self.unmounted.insert(path.to_owned());
                 return Ok(());
@@ -143,18 +147,14 @@ impl Operation {
             let method = current
                 .eject
                 .ok_or_else(|| io::Error::other("This drive cannot be ejected safely"))?;
-            Message::call(
+            stilra_dbus::Proxy::new(&current.drive, DRIVE).call(
                 owner,
-                &current.drive,
-                DRIVE,
                 method,
                 vec![Value::dict_sv([])],
             )
         } else {
-            Message::call(
+            stilra_dbus::Proxy::new(&current.block, BLOCK).call(
                 owner,
-                &current.block,
-                BLOCK,
                 "OpenDevice",
                 vec![
                     Value::String("rw".into()),

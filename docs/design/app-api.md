@@ -42,7 +42,7 @@ The current facade offers two entry points. Single-role clients use `App`, as in
 
 With the config feature, `app.config::<Settings, _>(path)?` creates the default file, loads the initial snapshot and watches replacements. Declare a flat typed file with `config_schema!(Settings { muted: bool = "false" } in Model => settings);` or implement `Config` and `ConfigModel` for a custom format. Invalid edits keep the previous state.
 
-With system-services, `let network = runtime.system::<Network>(on_network)?;` attaches a typed model to a shared system bus. The callback receives the application and a typed handle. Use its `state` method to inspect a snapshot or `command` to send a request. For other sources, `runtime.attach(adapter, on_event)?` returns a typed handle. The adapter implements `EventService`, supplies one stable key per open file description, and publishes readable, writable and priority interest. The runner refreshes registrations after commands and readiness. MPRIS still needs a concrete adapter.
+With the `dbus` feature, `let network = Network::connect(&runtime)?;` attaches a typed model to its shared bus. The handle exposes `state`, `command` and `on_event`. Models follow their service owners and are rebuilt when a lost bus returns. For other sources, `runtime.attach(adapter, on_event)?` returns a typed handle. The adapter implements `EventService`, supplies one stable key per open file description, and publishes readable, writable and priority interest. The runner refreshes registrations after commands and readiness.
 
 Wallpaper uses `LayerViews` and `layer_views!` for output role lifecycle. `ViewFrame::paint` acquires an available slot and presents the callback's damage. Each slot retains its own history. Wallpaper chooses the transition and prefetch deadline. The optional slideshow feature in stilra-image owns transition rendering and damage calculation. Use `LockViews` and `lock_views!` for session lock surfaces.
 
@@ -228,11 +228,15 @@ reads sysfs and may expose a priority-ready descriptor. WatchedConfig
 reloads on file events. Desktop application discovery returns a disk
 snapshot and launches through the existing child owner.
 
-`Service::connect` attaches a D-Bus model to an existing connection.
+`Service::connect(&runtime)` selects the model's system or session bus and
+attaches it to shared readiness. `Service::connect(bus)` accepts a caller's
+existing connection. `Runtime::prepare_service` defers opening a shared bus
+to a startup boundary.
 `ServiceSource::connect` takes a bus, poll and token for a dedicated
 connection. `ServiceSource::ready` delivers model events in receive order
 and `command` reconciles writable interest. Files keeps its receive trace
 and applies disk outcomes after the batch. Panel retains its shared buses
-and signal routing order. `RequestKind::connect` drives a one-shot logind
+and signal routing order and uses the same socket replacement watch.
+`RequestKind::connect` drives a one-shot logind
 request on the supplied poll. Fixtures serve object and property reads
 from their installed tree through `FixtureObjects::reply`.

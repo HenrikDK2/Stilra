@@ -141,6 +141,26 @@ impl ObjectSignal {
 }
 
 impl ObjectMirror {
+    /// Apply a message and return GetAll targets in signal order.
+    pub fn dispatch_invalidated(
+        &mut self,
+        bus: &mut Connection,
+        message: &mut Message,
+    ) -> io::Result<(bool, Vec<(String, String)>)> {
+        let mut invalidated = Vec::new();
+        let handled = self.dispatch(bus, message, |change, _| {
+            if let ObjectChange::Properties {
+                path,
+                interface,
+                invalidated: true,
+            } = change
+            {
+                invalidated.push((path.into(), interface.into()));
+            }
+        })?;
+        Ok((handled, invalidated))
+    }
+
     pub fn watch(bus: &mut Connection, service: &str, root: &str) -> io::Result<Self> {
         MirrorBuilder::new(service).root(root).start(bus)
     }

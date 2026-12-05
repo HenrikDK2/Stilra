@@ -6,7 +6,7 @@ edition.workspace = true
 [dependencies]
 files-core.workspace = true
 files-ops.workspace = true
-stilra-app = { workspace = true, features = ["ui"] }
+stilra-app = { workspace = true, features = ["config", "dbus", "ui"] }
 stilra-config = { workspace = true, features = ["watch"] }
 stilra-dbus.workspace = true
 stilra-desktop.workspace = true

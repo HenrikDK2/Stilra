@@ -2,7 +2,7 @@
 
 use super::{NM, Network, Pending, ROOT, Snapshot, WIRED, unavailable};
 use std::io;
-use stilra_dbus::{Connection, Message, Value, object_manager::Properties};
+use stilra_dbus::{Connection, Value, object_manager::Properties};
 
 const DEVICE: &str = "org.freedesktop.NetworkManager.Device";
 const IP4: &str = "org.freedesktop.NetworkManager.IP4Config";
@@ -90,7 +90,7 @@ impl Network {
                 ],
             )
         };
-        let message = Message::call(self.owner()?, ROOT, NM, member, body);
+        let message = stilra_dbus::Proxy::new(ROOT, NM).call(self.owner()?, member, body);
 
         self.pending.call(bus, message, Pending::Command)
     }

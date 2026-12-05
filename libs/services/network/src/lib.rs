@@ -73,7 +73,7 @@ fn unavailable() -> io::Error {
 impl stilra_dbus::Service for Network {
     type Event = bool;
 
-    fn connect(bus: &mut Connection) -> io::Result<Self> {
+    fn attach_bus(bus: &mut Connection) -> io::Result<Self> {
         Self::attach(bus)
     }
 

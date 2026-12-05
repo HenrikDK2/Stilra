@@ -61,6 +61,18 @@ impl<T> ReplyTracker<T> {
         self.awaiting.remove(&message.reply_serial?)
     }
 
+    /// Take a reply from the service's current owner, or an error from the broker.
+    pub fn take_from(&mut self, message: &Message, owner: Option<&str>) -> Option<T> {
+        let sender = message.sender.as_deref()?;
+
+        if Some(sender) == owner || message.kind == Kind::Error && sender == "org.freedesktop.DBus"
+        {
+            return self.take_awaiting(message);
+        }
+
+        None
+    }
+
     /// Discard every pending context, for example when a service owner changes.
     pub fn clear(&mut self) {
         self.awaiting.clear();
