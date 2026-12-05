@@ -10,6 +10,7 @@ edition = "2024"
 
 # Every crate-to-crate path lives here; members refer to `workspace = true`.
 [workspace.dependencies]
+stilra-app = { path = "libs/app" }
 stilra-color = { path = "libs/color" }
 stilra-config = { path = "libs/config" }
 stilra-dbus = { path = "libs/dbus" }

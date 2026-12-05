@@ -46,6 +46,7 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
     files-core/      lib `files-core`: pure model, no I/O (entries, sort, filter, selection, undo, bookmarks/trash/user-dirs/mountinfo formats)
     files-ops/       lib `files-ops`: loader and operations lanes (decision 0005), file operations, thumbnails, archiver child
   libs/            code used by several packages
+    app/             lib `stilra-app`: optional shell client facade, model painting, keyboard input and fd services; used by wm-calibrate
     sys/             lib `stilra-sys`: syscall wrappers; only crate with unsafe
       shaders/              GPU compositor GLSL, checked-in SPIR-V, Rust shader ABI
       src/memory/fade.rs     scalar and AVX2 wallpaper blend
@@ -111,6 +112,7 @@ wm runs with any other package or optional program absent: wallpaper, panel and 
 
 ## Docs
 
+- [Shell client API](design/app-api.md): facade design, package counts and migration slices
 - [code-style.md](code-style.md): source readability rules
 - [hardware-test.md](hardware-test.md): owner-run KMS acceptance
 - [phase1.md](phase1.md): behavior, keybindings, performance rules, trace contract
