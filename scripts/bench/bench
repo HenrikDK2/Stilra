@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""Build once, run serially, and publish the completed report atomically."""
+
+import json
+import os
+from pathlib import Path
+import subprocess as sp
+import sys
+import tempfile
+
+sys.dont_write_bytecode = True
+import bench_paths
+from bench_build import build_snapshot, cargo_target_directory
+from bench_report import report
+from bench_slot import claim
+
+USAGE = "usage: just bench [quick|effects|output-color|capture]"
+SCRIPTS = Path(__file__).parent
+
+
+def run_output_color():
+    """Run the pool cost test, then the output color script on fresh release builds."""
+    print("| Kernel | Rows | Threads | p50 ms | p99 ms | CPU ms/frame |", flush=True)
+    clock_ticks = str(os.sysconf("SC_CLK_TCK"))
+    sp.run(
+        [
+            "cargo",
+            "test",
+            "--locked",
+            "--release",
+            "-p",
+            "stilra-color",
+            "--test",
+            "patches",
+            "pool_cost",
+            "--",
+            "--ignored",
+            "--nocapture",
+        ],
+        check=True,
+        env=dict(os.environ, WM_BENCH_CLK_TCK=clock_ticks),
+    )
+    sp.run(["cargo", "build", "--locked", "--release", "-p", "wm", "-p", "wm-bench"], check=True)
+    script = SCRIPTS / "bench-output-color"
+    os.execv(script, [str(script), str(cargo_target_directory() / "release")])
+
+
+def run_effects():
+    """Build the effects benchmark binaries and replace this process with bench-effects."""
+    sp.run(
+        [
+            "cargo",
+            "build",
+            "--locked",
+            "--release",
+            "-p",
+            "wm",
+            "-p",
+            "wm-bench",
+            "-p",
+            "wm-wallpaper",
+        ],
+        check=True,
+    )
+    script = SCRIPTS / "bench-effects"
+    os.execv(script, ["bench-effects", str(cargo_target_directory() / "release")])
+
+
+def run_capture():
+    """Build the capture benchmark binaries and replace this process with bench-capture."""
+    build = ["cargo", "build", "--locked", "--release", "-p", "wm", "-p", "wm-bench"]
+    sp.run([*build, "--bins", "--example", "flow-client"], check=True)
+    script = SCRIPTS / "bench-capture"
+    os.execv(script, ["bench-capture", str(cargo_target_directory() / "release")])
+
+
+def run_report(quick):
+    with tempfile.TemporaryDirectory() as directory:
+        out = Path(directory)
+        snapshot = build_snapshot(out)
+        # The baseline's 5120x1440 compose rows drift under neighbours; quick stays slot-pinned.
+        claim(exclusive=not quick)
+        report(quick, out, snapshot)
+
+
+def main(arguments):
+    if arguments == ["output-color"]:
+        run_output_color()
+
+    if arguments == ["effects"]:
+        run_effects()
+
+    if arguments == ["capture"]:
+        run_capture()
+
+    if arguments not in ([], ["quick"]):
+        sys.exit(USAGE)
+
+    run_report(quick=bool(arguments))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

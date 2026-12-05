@@ -1,6 +1,6 @@
 # Files: design
 
-Mockup: `mockup.html?state=<s>&theme=dark|light`. Rendered with headless Chromium at 1920x1080 and real Inter/Noto fonts: `scripts/render-design docs/design/files <state>...` (checks `fc-match Inter`). Renders:
+Mockup: `mockup.html?state=<s>&theme=dark|light`. Rendered with headless Chromium at 1920x1080 and real Inter/Noto fonts: `scripts/dev/render-design docs/design/files <state>...` (checks `fc-match Inter`). Renders:
 
 | State | File | Shows |
 | --- | --- | --- |

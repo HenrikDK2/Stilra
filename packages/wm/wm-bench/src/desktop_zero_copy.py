@@ -1,7 +1,7 @@
 """Zero-copy bench rows: udmabuf import, output write and fullscreen game latency.
 
 Each workload runs on one renderer (`WM_BENCH_RENDERER`) and one client buffer kind
-(`WM_BENCH_BUFFER`); `scripts/bench-zero-copy` loops over both.
+(`WM_BENCH_BUFFER`); `scripts/bench/bench-zero-copy` loops over both.
 """
 
 import os

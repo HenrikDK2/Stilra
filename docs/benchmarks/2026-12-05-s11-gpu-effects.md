@@ -4,7 +4,7 @@ Blur, frost and ext_background_effect regions on the headless Vulkan renderer. B
 
 RADV on `/dev/dri/renderD128` (PCI 1002:744c), release builds of `2f51140b` (beside-rail Vulkan rows: `244f4f43`), base `e022fbe9`, serial runs under the bench lock, one run per row. Vulkan times run from recording to fence completion (`gpu-compose-ns`); software times are `compose-ns`. Machine load varied between runs: the Vulkan effects-off row read 1.64 and 2.79 ms p50 at 1080p in two runs.
 
-## `scripts/bench-effects` (terminal over photo wallpaper, `window { opacity 80%, blur 20 }`)
+## `scripts/bench/bench-effects` (terminal over photo wallpaper, `window { opacity 80%, blur 20 }`)
 
 p50 / p95 in ms.
 
@@ -16,7 +16,7 @@ p50 / p95 in ms.
 
 Before the GPU cache (refilter per damage): Vulkan blur redraw at 1080p 6.22 ms p50.
 
-## `scripts/bench-panel-blur` (rail blur region)
+## `scripts/bench/bench-panel-blur` (rail blur region)
 
 | Row | 1920×1080 software | 1920×1080 Vulkan | 5120×1440 software | 5120×1440 Vulkan |
 |---|---:|---:|---:|---:|

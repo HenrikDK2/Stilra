@@ -1,0 +1,352 @@
+#!/usr/bin/env python3
+"""Measure output and window capture copy cost on private headless outputs.
+
+Usage: bench-capture RELEASE_DIR [--smoke] [--hdr] [KIND ...] with KIND one of shm, sealed, dmabuf
+(ext-image-copy-capture) or wlr-shm, wlr-sealed, wlr-dmabuf (wlr-screencopy
+copy_with_damage). Reports
+main-thread copy time per delivered frame (p50/p99 µs) for full-damage photo
+content, a quarter-output terminal window and cell-damage terminal typing, per
+client buffer kind, at 1920x1080 and 5120x1440, for the output source, the
+window source (output-sized window) and that window on another workspace
+(window time includes the off-screen composite); display compose cost with and
+without a window capture; compose cost of a fullscreen 10-bit HDR surface forced
+onto the fallback path by capture; cursor-only frames (pointer motion over
+static content, cursor embedded); then idle wakeups and PSS with a static share;
+then the wm-portal PipeWire stream path (ready-to-signal hop, portal CPU per
+frame, idle wakeups, PSS).
+"""
+
+import os
+import signal
+import subprocess as sp
+import sys
+import time
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+import bench_paths
+from flow_session import BIN, HELPER, line, session
+from bench_capture_portal import CONTENT, WARMUP, portal_copies, portal_idle, share_compose
+
+from bench_session import sample, stats
+from bench_slot import claim
+
+SIZES = ("1920x1080", "5120x1440")
+SOURCES = ("output", "window", "hidden")
+
+
+def buffers():
+    kinds = ["shm", "sealed", "wlr-shm", "wlr-sealed"]
+
+    if os.access("/dev/udmabuf", os.R_OK | os.W_OK):
+        kinds += ["dmabuf", "wlr-dmabuf"]
+
+    selected = [arg for arg in sys.argv[2:] if not arg.startswith("--")]
+
+    if selected:
+        kinds = [kind for kind in kinds if kind in selected]
+
+    return kinds
+
+
+def capture_client(s, kind, source="output"):
+    """A capture client; window sources pick the only toplevel (no app id)."""
+    if source != "output":
+        mode = "capture-window" if kind == "shm" else f"capture-window-{kind}"
+        args = [HELPER, mode, "-", ""]
+    elif kind.startswith("wlr-"):
+        args = [HELPER, "screencopy-" + kind.removeprefix("wlr-"), "-"]
+    else:
+        args = [HELPER, "capture-" + kind, "-"]
+
+    client = s.process(args, stdin=sp.PIPE, stderr=sp.PIPE)
+    line(client.stderr, b"capture ready")
+
+    # A hidden window streams from another workspace.
+    if source == "hidden":
+        s.send("Super+2")
+
+    return client
+
+
+def request(client):
+    client.stdin.write(b"f\n")
+    client.stdin.flush()
+    line(client.stderr, b"capture requested")
+
+
+def copies(size, content, kind, frames, source="output"):
+    """Main-thread copy (and window composite) microseconds of each delivered frame."""
+    environment = {"WM_BENCH_SIZE": size, **CONTENT[content]}
+
+    with session("--size", size, env=environment, config="") as s:
+        surface = s.process(
+            [BIN / "wm-bench", "surface", "animate"], stdout=sp.PIPE, stderr=sp.DEVNULL
+        )
+        line(surface.stdout, b"enter")
+        client = capture_client(s, kind, source)
+
+        for _ in range(frames + WARMUP):
+            request(client)
+            line(client.stderr, b"captured ")
+
+        events = s.finish()
+
+    delivered = [row for row in events if row[0] == "capture-frame"][WARMUP:]
+    assert len(delivered) == frames, len(delivered)
+    nanos = [int(row[5].removeprefix("copy-ns=")) for row in delivered]
+
+    return [n / 1000 for n in nanos]
+
+
+def display(size, captured, frames):
+    """Display compose microseconds of a terminal window, with or without capturing it."""
+    environment = {"WM_BENCH_SIZE": size, "WM_BENCH_COMPOSE": "1", **CONTENT["window"]}
+
+    with session("--size", size, env=environment, config="") as s:
+        surface = s.process(
+            [BIN / "wm-bench", "surface", "animate"], stdout=sp.PIPE, stderr=sp.DEVNULL
+        )
+        line(surface.stdout, b"enter")
+
+        if captured:
+            client = capture_client(s, "sealed", "window")
+
+            for _ in range(frames + WARMUP):
+                request(client)
+                line(client.stderr, b"captured ")
+        else:
+            # Uncaptured, the window animates at the output rate meanwhile.
+            time.sleep(1)
+
+        events = s.finish()
+
+    nanos = [int(row[1]) for row in events if row[0] == "compose-ns"][WARMUP:]
+
+    return [n / 1000 for n in nanos]
+
+
+def cursor_only(size, frames):
+    """Copy microseconds of cursor-only frames: pointer motion over a still surface."""
+    width, height = (int(n) for n in size.split("x"))
+    spots = [(width // 4, height // 4), (width // 2, height // 2)]
+
+    with session("--size", size, env={"WM_BENCH_SIZE": size}, config="") as s:
+        surface = s.process(
+            [BIN / "wm-bench", "surface", "still"], stdout=sp.PIPE, stderr=sp.DEVNULL
+        )
+        line(surface.stdout, b"enter")
+        client = capture_client(s, "cursor")
+        request(client)
+        line(client.stderr, b"captured ")
+
+        for frame in range(frames + WARMUP):
+            request(client)
+            x, y = spots[frame % 2]
+            sp.run(
+                [BIN / "wm-bench", "pointer", "move", str(x), str(y)],
+                env=s.env,
+                stdout=sp.DEVNULL,
+                check=True,
+            )
+            line(client.stderr, b"captured ")
+
+        events = s.finish()
+
+    delivered = [row for row in events if row[0] == "capture-frame"][1 + WARMUP :]
+    assert len(delivered) == frames, len(delivered)
+    assert all(row[3] == "rects=2" for row in delivered), delivered[:2]
+    nanos = [int(row[5].removeprefix("copy-ns=")) for row in delivered]
+
+    return [n / 1000 for n in nanos]
+
+
+def idle(size, kind):
+    """Wakeups per second and PSS while a capture waits on static content."""
+    with session("--size", size, env={"WM_BENCH_SIZE": size}, config="") as s:
+        surface = s.process(
+            [BIN / "wm-bench", "surface", "still"], stdout=sp.PIPE, stderr=sp.DEVNULL
+        )
+        line(surface.stdout, b"enter")
+        client = capture_client(s, kind)
+        request(client)
+        line(client.stderr, b"captured ")
+        request(client)
+        before = sample(s.wm.pid)
+        time.sleep(1)
+        after = sample(s.wm.pid)
+        events = s.finish()
+
+    assert ["capture-idle", "id=1"] in events
+
+    return after["voluntary"] - before["voluntary"], after["pss_kib"]
+
+
+def hdr(size, captured, frames):
+    """Compose and client frame microseconds of a fullscreen 10-bit PQ surface, with or
+    without capture. Frame time spans commit to frame callback: import, conversion,
+    compose and pacing."""
+    config = "output {\n peak = 600\n}\n"
+
+    with session("--size", size, "--hdr", "on", env={"WM_BENCH_COMPOSE": "1"}, config=config) as s:
+        patch = s.process([HELPER, "color-patch-copy"], stdin=sp.PIPE, stderr=sp.PIPE)
+        line(patch.stderr, b"patch shown")
+        s.send("Super+f")
+        client = capture_client(s, "sealed") if captured else None
+
+        shown = []
+
+        for _ in range(frames + WARMUP):
+            if client:
+                request(client)
+
+            start = time.monotonic_ns()
+            patch.stdin.write(b"frame\n")
+            patch.stdin.flush()
+            line(patch.stderr, b"patch shown")
+            shown.append(time.monotonic_ns() - start)
+
+            if client:
+                line(client.stderr, b"captured ")
+
+        events = s.finish()
+
+    paths = [row[2] for row in events if row[0] == "hdr-surface"]
+    assert paths[-1] == ("path=fallback" if captured else "path=copy"), paths
+    nanos = [int(row[1]) for row in events if row[0] == "compose-ns"][-frames:]
+
+    return [n / 1000 for n in nanos], [n / 1000 for n in shown[-frames:]]
+
+
+def portal_stream_cost():
+    """Run the wm-portal PipeWire stream bench; it prints its own table."""
+    print(flush=True)
+    sp.run(
+        [
+            "cargo",
+            "test",
+            "--locked",
+            "--release",
+            "-p",
+            "wm-portal",
+            "--test",
+            "portal",
+            "stream_cost",
+            "--",
+            "--ignored",
+            "--nocapture",
+        ],
+        check=True,
+        cwd=Path(__file__).resolve().parents[2],
+    )
+
+
+def timeout(*_):
+    raise TimeoutError("capture benchmark stalled")
+
+
+def hdr_table(frames):
+    print("\n| Output | HDR surface path | Compose p50 µs | p99 µs | Frame p50 µs | p99 µs |")
+    print("| --- | --- | ---: | ---: | ---: | ---: |")
+
+    for size in SIZES:
+        for captured in (False, True):
+            signal.alarm(120)
+            compose, frame = (stats(samples) for samples in hdr(size, captured, frames))
+            signal.alarm(0)
+            path = "fallback (captured)" if captured else "copy"
+            print(
+                f"| {size} | {path} | {compose['p50']:.0f} | {compose['p99']:.0f} "
+                f"| {frame['p50']:.0f} | {frame['p99']:.0f} |",
+                flush=True,
+            )
+
+
+def main():
+    claim()
+    smoke = "--smoke" in sys.argv
+    frames = 2 if smoke else 120
+    signal.signal(signal.SIGALRM, timeout)
+
+    # --hdr runs only the HDR surface table.
+    if "--hdr" in sys.argv:
+        hdr_table(frames)
+        return
+
+    print("| Output | Source | Content | Buffer | Copy p50 µs | p99 µs | max µs |")
+    print("| --- | --- | --- | --- | ---: | ---: | ---: |")
+
+    for size in SIZES:
+        for source in SOURCES:
+            for content in CONTENT:
+                # wlr-screencopy has no toplevel source.
+                for kind in [k for k in buffers() if source == "output" or "wlr" not in k]:
+                    signal.alarm(120)
+                    row = stats(copies(size, content, kind, frames, source))
+                    signal.alarm(0)
+                    print(
+                        f"| {size} | {source} | {content} | {kind} | {row['p50']:.0f} "
+                        f"| {row['p99']:.0f} | {row['max']:.0f} |",
+                        flush=True,
+                    )
+
+    print("\n| Output | Window capture | Compose p50 µs | p99 µs |\n| --- | --- | ---: | ---: |")
+
+    for size in SIZES:
+        for captured in (False, True):
+            signal.alarm(120)
+            row = stats(display(size, captured, frames))
+            signal.alarm(0)
+            state = "on" if captured else "off"
+            print(f"| {size} | {state} | {row['p50']:.1f} | {row['p99']:.1f} |", flush=True)
+
+    print("\n| Output | Output share | Compose p50 µs | p99 µs |\n| --- | --- | ---: | ---: |")
+
+    for size in SIZES:
+        for shared in (False, True):
+            signal.alarm(120)
+            row = stats(share_compose(size, shared, frames))
+            signal.alarm(0)
+            state = "on" if shared else "off"
+            print(f"| {size} | {state} | {row['p50']:.1f} | {row['p99']:.1f} |", flush=True)
+
+    print("\n| Output | Content | Portal stream | Copy p50 µs | p99 µs | max µs |")
+    print("| --- | --- | --- | ---: | ---: | ---: |")
+
+    for size in SIZES:
+        for content in ("full", "typing"):
+            for stream in ("native", "half"):
+                signal.alarm(120)
+                row = stats(portal_copies(size, content, stream, frames))
+                signal.alarm(0)
+                print(
+                    f"| {size} | {content} | {stream} | {row['p50']:.0f} | {row['p99']:.0f} "
+                    f"| {row['max']:.0f} |",
+                    flush=True,
+                )
+
+    hdr_table(frames)
+    print("\n| Output | Cursor-only copy p50 µs | p99 µs | max µs |\n| --- | ---: | ---: | ---: |")
+
+    for size in SIZES:
+        signal.alarm(120)
+        row = stats(cursor_only(size, frames))
+        signal.alarm(0)
+        print(f"| {size} | {row['p50']:.1f} | {row['p99']:.1f} | {row['max']:.1f} |", flush=True)
+
+    print("\n| Output | Static share | wakeups/s | wm PSS MiB |\n| --- | --- | ---: | ---: |")
+
+    for size in SIZES:
+        for path, measure in (
+            ("direct shm", lambda: idle(size, "shm")),
+            ("portal", lambda: portal_idle(size)),
+        ):
+            signal.alarm(30)
+            wakeups, pss = measure()
+            signal.alarm(0)
+            print(f"| {size} | {path} | {wakeups} | {pss / 1024:.1f} |", flush=True)
+
+    portal_stream_cost()
+
+
+main()

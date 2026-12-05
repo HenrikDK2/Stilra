@@ -28,7 +28,7 @@ Design `design/screenshare/`, decision 0004, contract `research/2026-12-04-xdp-p
 
 Plan `research/2026-12-04-zero-copy-gpu-plan.md`. GPU renderer S10 in flight: headless Vulkan renderer (`--renderer`) behind software default, numbers in `benchmarks/2026-12-04-s10-gpu-renderer.md`.
 
-- S7 plane planner done: `render/planes.rs`, headless `--planes`, `just bench-planes`. S4 bench rows done: `scripts/bench-zero-copy`.
+- S7 plane planner done: `render/planes.rs`, headless `--planes`, `just bench-planes`. S4 bench rows done: `scripts/bench/bench-zero-copy`.
 - S8 KMS scanout done, hardware unverified: `backend/kms/scanout.rs`, `--scanout auto`, headless `--kms-fake`.
 - S11 GPU effects done: blur, frost and blur regions on Vulkan with per-surface GPU blur caches, numbers in `benchmarks/2026-12-05-s11-gpu-effects.md`.
 - Missing, in order: S11 optimization phase (blur pass cost, fixed per-GPU-frame cost), KMS dmabuf path (skip CPU import when scanned out; skip CPU fence wait), S12 GPU HDR, S13 KMS GPU targets, S14 device-lost fallback, `--renderer auto` as default only after it wins every row.
@@ -66,12 +66,12 @@ Latency is top priority, games first: minimal client-GPU-frame-done to photon fo
 
 ### Stop rule
 
-First gate: every comparable row beats the best competitor (`scripts/bench-competitors`). Then passes continue until three in a row each gain under 5 % (total weighted impact, and no single row 5 % or more). Gains count only beyond noise. Rows at a proven hardware or kernel floor are excluded.
+First gate: every comparable row beats the best competitor (`scripts/bench/bench-competitors`). Then passes continue until three in a row each gain under 5 % (total weighted impact, and no single row 5 % or more). Gains count only beyond noise. Rows at a proven hardware or kernel floor are excluded.
 
 ### Missing
 
 - Re-measure open items of `research/2026-12-04-bench-overfit-audit.md` (sections 2 and 5: effects, HDR, wallpaper/shm) on realistic content.
-- Quiet full `just bench` + `scripts/bench-competitors` on realistic content; regenerate ranking; next pass on losing rows.
+- Quiet full `just bench` + `scripts/bench/bench-competitors` on realistic content; regenerate ranking; next pass on losing rows.
 - Known losing rows (last quiet run): CPU per callback vs sway pixman, PSS with one client, key p50/p99 at 1920x1080.
 - Physical key-to-photon rig; record gap to software proxies.
 - Tail-capable baselines (p99 noise under 5 %); regression gate in `just check`.

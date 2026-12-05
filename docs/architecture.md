@@ -71,8 +71,13 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
     keymap/          lib `stilra-keymap`: XKB v1 text keymap (wl_keyboard.keymap; `US_XKB` is the keymap wm sends) -> keysym + char per evdev key and modifier state; repeat flags
       src/parse/     sections -> definitions; src/compile/ -> flat tables; src/keysyms.txt name/Unicode table
       generate.py    offline: keysym table + fixtures and expected lookups from libxkbcommon
-scripts/             entry points behind `just` recipes; desktop runs the whole desktop nested in a fresh runtime dir (`just desktop`, flake app `nested`); flow_session.py owns headless sessions (spawn, scratch dirs, private dbus env); frame_pixels.py parses/builds PPM frames; bench_stats.py reads procfs and summarizes samples; bench_slot.py claims a pinned CPU slot per bench; flow_runner.py enforces flow budgets
-  session-smoke      registers interaction flows from topic modules
+scripts/             entry points behind `just` recipes, grouped by purpose; run from the repo root
+  flows/             interaction flows: session-smoke registers them from topic modules (`*_flow.py`, `*_flows.py`); flow_session.py owns headless sessions (spawn, scratch dirs, private dbus env); session_io.py dumps frames; frame_pixels.py parses/builds PPM frames; flow_runner.py enforces flow budgets; dmabuf-gpu GPU copier flow
+  bench/             bench entry scripts (`bench`, `bench-*`, `share-real`) and their helpers; bench_stats.py reads procfs and summarizes samples; bench_paths.py puts lib/, flows/ and wm-bench/src on sys.path (import it first in an entry script)
+  lib/               helpers shared by flows and bench: bench_slot.py claims a pinned CPU slot per bench
+  checks/            `just lint` scripts (`check-*.py`, quality_*.py), shaders check, python-format-files, line-limit-exempt, quality-baseline
+  hooks/             Claude hooks (referenced from .claude/settings.json) and git hooks (commit-msg, strip-attribution)
+  dev/               human tools: session (private headless wm), desktop (whole desktop nested in a fresh runtime dir; `just desktop`, flake app `nested`), outline, show, section, tty-check, render-design
 ```
 
 ## Packages
@@ -83,13 +88,13 @@ Flake outputs (`nix build .#<name>`); each builds only its crates with `cargo -p
 - `panel`: `panel`, wrapped with the Papirus icon theme on `XDG_DATA_DIRS`.
 - `files`: planned, commented stub in `flake.nix` until `packages/files/*` exists.
 - `desktop` (default): `symlinkJoin` of all of them.
-- App `nested` (`nix run .#nested`): `scripts/desktop` over `desktop`.
+- App `nested` (`nix run .#nested`): `scripts/dev/desktop` over `desktop`.
 
 wm runs with any other package or optional program absent: wallpaper, panel and `wm-portal` stay off with one stderr line; missing `files`, terminal, launcher and `spawn` programs show a notice on use (flow `missing-components`).
 
 ## Crate graph
 
-`scripts/check-crates.py` (in `just lint`) enforces: a package crate (`packages/<package>/*`) depends only on crates of its own package and `libs/*`; `libs/*` crates depend only on `libs/*` crates. Dev-dependencies, file includes and wayland-scanner XML paths count; test-only exceptions are listed in the script's `TEST_ONLY` with a reason. Packages talk through protocols and D-Bus.
+`scripts/checks/check-crates.py` (in `just lint`) enforces: a package crate (`packages/<package>/*`) depends only on crates of its own package and `libs/*`; `libs/*` crates depend only on `libs/*` crates. Dev-dependencies, file includes and wayland-scanner XML paths count; test-only exceptions are listed in the script's `TEST_ONLY` with a reason. Packages talk through protocols and D-Bus.
 
 ## Docs
 
@@ -222,7 +227,7 @@ protocol.rs    client bindings for the share protocols
 | Code shared across components | `libs/<part>/` |
 | GUI widget, popup, menu, dialog | `libs/<part>/`; apps only compose |
 | Test | interaction flow against headless `wm` |
-| Measurement | `wm-bench`, via `just bench`; `wm-bench xwayland` for mixed-client latency, map time and event CPU; `scripts/bench-zero-copy` for udmabuf client (`WM_BENCH_BUFFER=udmabuf`), output-write and fullscreen game rows per renderer |
+| Measurement | `wm-bench`, via `just bench`; `wm-bench xwayland` for mixed-client latency, map time and event CPU; `scripts/bench/bench-zero-copy` for udmabuf client (`WM_BENCH_BUFFER=udmabuf`), output-write and fullscreen game rows per renderer |
 | Architectural change | record in `docs/decisions/`, with measurements |
 
 No empty placeholder directories.

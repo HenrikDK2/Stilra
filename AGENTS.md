@@ -7,7 +7,7 @@ Structure, where features go: [docs/architecture.md](docs/architecture.md) (read
 Prefix `nix develop -c`.
 - `just check`: lint + test + release build. Also `just lint|test|build|build-dev|size`.
 - `just flow <name>...`: build once, run named flows.
-- `just bench [quick]`: latency/resource report, private headless sessions. Each bench claims a pinned CPU slot (`scripts/bench_slot.py`); concurrent benches use free slots, queue when all taken. `WM_BENCH_SLOT=none`: exclusive machine.
+- `just bench [quick]`: latency/resource report, private headless sessions. Each bench claims a pinned CPU slot (`scripts/lib/bench_slot.py`); concurrent benches use free slots, queue when all taken. `WM_BENCH_SLOT=none`: exclusive machine.
 - `just session [start|launch|dump|stop]`: private headless wm.
 - `just desktop [--size WxH] [--config F] [--private-bus]` (alias `run`, flake app `nix run .#nested`): whole desktop nested on live session. Humans only.
 - `just outline <files>`: declarations + line numbers. `just show <file> <name>`: one fn/struct/impl. `just section <doc> <heading>`: one doc section.
@@ -35,7 +35,7 @@ Prefix `nix develop -c`.
 - Reuse: GUI components (widgets, popups, menus, dialogs, theme, text, icons) and any self-contained logic other crates could use live in `libs/<part>/`; apps compose them. Shared APIs are high-level and friendly: sensible defaults, builders, few required args, hard to misuse, doc example per public type; an app gets a feature by declaring it, not reimplementing it; goal is less app code for same behavior. Check shared crates before writing. Extraction slices report app code lines before -> after. Generic code you write inside an app: own module, no app-state deps, inputs via params and theme tokens; list it in report for extraction.
 - Code style: `docs/code-style.md`; `Talk`/`Tokens` terseness applies to prose only, never code.
 - Code quality outranks every size limit and token saving. Human-readable: descriptive names, one statement per line, blank lines between logical blocks, comments where intent is not obvious.
-- Source file limit counts 300 code lines only (blank and comment lines excluded), one concern; `just lint` enforces. Growing past: split by concern in this session (own commit, no behavior change). Never compress to fit: no joined statements, cramming, shortened names, removed blank lines or comments. `scripts/line-limit-exempt` files may shrink, never grow.
+- Source file limit counts 300 code lines only (blank and comment lines excluded), one concern; `just lint` enforces. Growing past: split by concern in this session (own commit, no behavior change). Never compress to fit: no joined statements, cramming, shortened names, removed blank lines or comments. `scripts/checks/line-limit-exempt` files may shrink, never grow.
 - Behavior change: read relevant `docs/phase1.md` section; update it when specified behavior changes.
 - Keep state ownership and event ordering. Lifecycle changes handle partial init, disconnect, teardown.
 - Input, window-event, render paths: reuse existing readiness signals and buffers; no new blocking op, per-event allocation or wakeup without a reason in the report.
@@ -58,7 +58,7 @@ Prefix `nix develop -c`.
 - Before commit: `git status --short`; review `git diff HEAD -- <paths>`; read each new file in full. Only intended changes.
 - Explicit paths (`git commit -- <paths>`); new files: `git add <paths>` first. Never `git add -A`, `git commit -a`. Leave out paths with unrelated edits; report if blocked.
 - Message: clear, says what changed.
-- No `Co-Authored-By` or tool attribution in commits, docs, PRs; overrides tool defaults. Hook strips it (install: `cp scripts/git-hooks/commit-msg "$(git rev-parse --git-common-dir)/hooks/"`); `just lint` rejects it.
+- No `Co-Authored-By` or tool attribution in commits, docs, PRs; overrides tool defaults. Hook strips it (install: `cp scripts/hooks/commit-msg "$(git rev-parse --git-common-dir)/hooks/"`); `just lint` rejects it.
 
 ## Tests
 

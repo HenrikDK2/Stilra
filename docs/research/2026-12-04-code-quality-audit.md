@@ -25,7 +25,7 @@ No files were edited. Clippy counts come from `nix develop -c cargo clippy --wor
   - `packages/wm/wm/tests/support/client_events.rs:64`: the `events!` macro is 215 chars on one line.
   - `packages/wm/wm/src/backend/kms/dispatch.rs:100`: `held(29, 97) && held(56, 100)` and `code == 14` encode the emergency-exit chord with raw evdev codes.
   - `packages/wm/wm/src/render/hdr_surface.rs:218`: the HDR path state machine is `&'static str`, compared against literals in 10 places.
-  - `scripts/config_flow.py:86`: one 237-char line holds flags, env and a 7-line config written with `\n` escapes.
+  - `scripts/flows/config_flow.py:86`: one 237-char line holds flags, env and a 7-line config written with `\n` escapes.
   - `libs/sys/src/memory.rs:47`: seal masks `15`, `0x17`, `0x07` and `fcntl(...,1033,...)` are bare numbers at a security boundary.
 
 ## 2. AGENTS.md rule changes
@@ -45,7 +45,7 @@ The rule from commit 917f2f9 ("Never compress to fit...") is already on `main`, 
   - `///` doc on every central state struct and every non-obvious field or invariant.
   - `#[allow]` forbidden. Use `#[expect(lint, reason = "...")]`.
 - Edit the Rules bullet to: "File limit counts code lines (not blank, not comment). Over the limit: split by concern."
-- Add: "`just lint` runs `scripts/check-quality.py`. A failure means fixing the code, not adding exemptions."
+- Add: "`just lint` runs `scripts/checks/check-quality.py`. A failure means fixing the code, not adding exemptions."
 
 ## 3. Mechanical enforcement
 
@@ -71,7 +71,7 @@ Counts are violations today.
 
 `type_complexity` is already on through `clippy::all` and has 0 violations.
 
-### New `scripts/check-quality.py` (run in `just lint` after `check-lines.py`)
+### New `scripts/checks/check-quality.py` (run in `just lint` after `check-lines.py`)
 
 Checks marked "fail" break the build. Each has a `--fix` where the fix is mechanical.
 
@@ -79,7 +79,7 @@ Checks marked "fail" break the build. Each has a `--fix` where the fix is mechan
 2. **long-line** (fail). Lines over 100 chars in .rs are lines rustfmt gave up on (macro bodies, giant string literals). Python uses the same limit. Today: 55 lines in 29 .rs files (worst: vk/ffi/functions.rs 12) and 62 lines in 18 .py files. Allow raw-string data lines only through a named exempt list.
 3. **python-format** (fail). Add `ruff` to the flake devShell; it is a dev tool, not a crate dependency. Run `ruff format --check scripts packages/wm/wm-bench/src`. Rough proxy measured today: 549 commas without a following space in 10 files (pointer_flows 159, effects_flow 122, protocol_flow 64). Run one reformat commit first.
 4. **multi-statement** (fail). Rust: 2 or more `;` on a line outside strings, `for`, and `[T; N]`. Python: `;` or `if/for/with ...: body` on one line. Today: 4 .rs and 3 .py files.
-5. **single-letter API names** (ratchet). Single-letter fn params or struct fields other than `x/y/z/w/h/i/j/n/_`. Today (rough regex): 318 params in 83 files, 186 field-like lines. Store per-file counts in `scripts/quality-baseline` and fail if any count rises.
+5. **single-letter API names** (ratchet). Single-letter fn params or struct fields other than `x/y/z/w/h/i/j/n/_`. Today (rough regex): 318 params in 83 files, 186 field-like lines. Store per-file counts in `scripts/checks/quality-baseline` and fail if any count rises.
 6. **unformatted macro_rules** (fail). A `macro_rules!` body on one line, or `=>{` with no space. Hits: handlers/mod.rs, nested.rs, client_events.rs, vk/ffi/functions.rs.
 7. Density, meaning average non-whitespace chars per line above 1.5 times the repo median (22.1): 16 files, mostly legitimate font and FFI tables. Report only, never gate.
 8. Blank-ratio floor: rejected. The median is 1.5%, so a floor fails everything and adds nothing over packed-items.
@@ -87,7 +87,7 @@ Checks marked "fail" break the build. Each has a `--fix` where the fix is mechan
 
 ## 4. The 300-line rule
 
-Keep 300, but change `scripts/check-lines.py` to count code lines only: not blank, not `//` or `#` comment, not doc comments. Blank lines and comments then never push a file toward the limit, so stripping them gains nothing.
+Keep 300, but change `scripts/checks/check-lines.py` to count code lines only: not blank, not `//` or `#` comment, not doc comments. Blank lines and comments then never push a file toward the limit, so stripping them gains nothing.
 
 - Today 15 files have 285 or more code lines and 30 have more than 250, so the change frees room without raising the cap.
 - Raising the cap was rejected. The cap is not the cause; the incentive to strip whitespace and comments is.

@@ -8,7 +8,7 @@
 - Direct dependencies: workspace crates and `wayland-*` only. Transitive crates are never used directly.
 - In-house: event loop, input, keymap delivery, rendering, backends, syscall wrappers.
 - Unsafe only in `libs/sys`, behind safe wrappers.
-- Enforced by `scripts/check-deps.py` in `just lint`.
+- Enforced by `scripts/checks/check-deps.py` in `just lint`.
 
 ## Why
 

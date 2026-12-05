@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Print one Markdown section: scripts/dev/section <file> <heading text>
+exec awk -v want="$2" '
+/^#+ /{ level=match($0,/[^#]/)-1; title=substr($0,level+2)
+        if (on && level<=lvl) exit
+        if (!on && index(tolower(title),tolower(want))) { on=1; lvl=level } }
+on' "$1"

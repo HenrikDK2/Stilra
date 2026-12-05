@@ -3,7 +3,7 @@
 //! `share-portal CMD OUT DIR` runs as the command in `WM_PORTAL`: it reads one
 //! command per line from the `CMD` FIFO and writes exactly one reply line per
 //! command to the `OUT` FIFO. Frames read with `wait` are written as raw RGB to
-//! `DIR/<session>.rgb`. The command set is documented in `scripts/share_flow.py`.
+//! `DIR/<session>.rgb`. The command set is documented in `scripts/flows/share_flow.py`.
 //!
 //! `share-globals` connects like a normal client and prints on stderr whether
 //! the share globals are visible: `globals share=<0|1> launcher=<0|1>`.

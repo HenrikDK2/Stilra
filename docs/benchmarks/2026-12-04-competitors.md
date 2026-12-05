@@ -50,7 +50,7 @@ wm started fastest and had the smallest empty-process PSS at both sizes. Once a 
 
 ```sh
 nix develop -c cargo build --locked --release
-nix shell nixpkgs#bubblewrap nixpkgs#sway nixpkgs#hyprland -c scripts/bench-competitors
+nix shell nixpkgs#bubblewrap nixpkgs#sway nixpkgs#hyprland -c scripts/bench/bench-competitors
 ```
 
 The runner uses system KWin, emits one JSON object per run, and locks `/tmp/wm-bench.lock` per launch. Use `--case sway-gles2 --size 5120x1440 --runs 1` for one cell. Each launch gets private mount, PID and network namespaces, runtime directory and D-Bus. Only GPU cases see the render node. The PID namespace tears down remaining helpers at exit.

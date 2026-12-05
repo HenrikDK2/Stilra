@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+set -eu
+cd "$(dirname "$0")/../.."
+for arg do
+    if [[ $arg == --dry-run ]]; then
+        exec cargo run --locked --release -p wm -- --backend kms "$@"
+    fi
+done
+refuse() { echo "tty-check: $*" >&2; exit 1; }
+[[ -z ${DISPLAY:-} && -z ${WAYLAND_DISPLAY:-} && -z ${WAYLAND_SOCKET:-} && ${XDG_SESSION_TYPE:-tty} == tty ]] ||
+    refuse "start from a text login outside the graphical session"
+[[ -t 0 ]] || refuse "stdin must be the foreground text VT"
+python3 -c '
+import array, fcntl, os, sys
+try:
+    state = array.array("H", [0]*3)
+    mode = array.array("i", [0])
+    fcntl.ioctl(0, 0x5603, state)
+    fcntl.ioctl(0, 0x4b3b, mode)
+    dev = os.fstat(0).st_rdev
+    sys.exit(0 if os.major(dev) == 4 and os.minor(dev) == state[0] and mode[0] == 0 and os.tcgetpgrp(0) == os.getpgrp() else 1)
+except OSError:
+    sys.exit(1)
+' || refuse "stdin must be the active foreground text VT in KD_TEXT"
+[[ $(</proc/sys/kernel/sysrq) == 1 ]] || refuse "enable SysRq with sudo sysctl -w kernel.sysrq=1"
+systemctl is-active --quiet sshd || refuse "start sshd and confirm a login from a second device"
+cargo run --locked --release -p wm -- --backend kms --dry-run "$@"
+: "${XDG_RUNTIME_DIR:?log in on a free text VT}"
+logdir=$(mktemp -d "$XDG_RUNTIME_DIR/wm-tty.XXXXXXXX")
+echo "Trace and log directory: $logdir"
+set +e
+cargo run --locked --release -p wm -- --backend kms --trace "$logdir/trace" "$@" >"$logdir/log" 2>&1
+status=$?
+if (( status )); then tail -20 "$logdir/log" >&2; fi
+exit "$status"

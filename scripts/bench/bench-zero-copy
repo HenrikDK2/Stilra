@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""Zero-copy rows per renderer: udmabuf import, output write, fullscreen game latency.
+
+Prints one JSON row per metric, output size, renderer and run; the numbers decide when
+`--renderer auto` may become the default (it must win every row).
+"""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+
+sys.dont_write_bytecode = True
+import bench_paths
+import bench_session
+from bench_slot import claim
+from desktop_zero_copy import game_latency, output_write
+
+OUTPUT_SIZES = ("1920x1080", "5120x1440")
+RENDERERS = ("software", "vulkan")
+RUNS_PER_ROW = 3
+FRAMES = 32
+SMOKE_FRAMES = 2
+
+
+def rows(count):
+    """Yield (row name, workload) pairs; the name carries the buffer kind and path."""
+    for buffer in ("shm", "udmabuf"):
+        yield f"{buffer}/direct", lambda b=buffer: game_latency(count, True, b)
+        yield f"{buffer}/compose", lambda b=buffer: game_latency(count, False, b)
+        yield f"{buffer}", lambda b=buffer: output_write(count, b)
+
+    # The KMS game path: a fullscreen dma-buf on the primary plane of the fake device.
+    yield "udmabuf/kms-plane", lambda: game_latency(count, True, "udmabuf", kms=True)
+
+
+def report(binary, count, runs):
+    os.environ["WM_BENCH_EXE"] = str(binary.resolve())
+    os.environ["WM_BENCH_COMPOSE"] = "1"
+
+    with tempfile.TemporaryDirectory() as directory:
+        config = Path(directory) / "config"
+        config.touch()
+        os.environ["WM_BENCH_CONFIG"] = str(config)
+
+        for size in OUTPUT_SIZES:
+            bench_session.SIZE = size
+
+            for renderer in RENDERERS:
+                os.environ["WM_BENCH_RENDERER"] = renderer
+
+                for label, workload in rows(count):
+                    for run in range(1, runs + 1):
+                        for operation, samples in workload().items():
+                            row = dict(
+                                operation=f"{operation} [{label}]",
+                                size=size,
+                                renderer=renderer,
+                                run=run,
+                                **bench_session.stats(samples),
+                            )
+                            print(json.dumps(row), flush=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binary", type=Path, help="wm-bench executable; wm sits beside it")
+    parser.add_argument("--smoke", action="store_true", help="2 frames, 1 run")
+    parser.add_argument("--frames", type=int, default=FRAMES)
+    parser.add_argument("--runs", type=int, default=RUNS_PER_ROW)
+    parser.add_argument("--size", action="append", help="output size WxH; repeatable")
+    options = parser.parse_args()
+
+    if options.size:
+        OUTPUT_SIZES = tuple(options.size)
+
+    frames, runs = (SMOKE_FRAMES, 1) if options.smoke else (options.frames, options.runs)
+
+    claim()
+    report(options.binary, frames, runs)
