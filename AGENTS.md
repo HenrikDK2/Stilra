@@ -46,7 +46,7 @@ Prefix `nix develop -c`.
 
 ## Commits
 
-- Commit each complete logical change after targeted checks (touched flows, crate clippy) by default; task instructions win. Keep commits small, focused, independently reviewable/revertible, with clear change messages. Separate prep refactor from fix; include regression test with fix.
+- Commit each complete logical change; checks run per Work loop, not per commit; task instructions win. Keep commits small, focused, independently reviewable/revertible, with clear change messages. Separate prep refactor from fix; include regression test with fix.
 - Before commit: `git status --short`, review pending edits in scope, read new files in full. Commit intended paths only (`git commit -- <paths>`; `git add <paths>` first for new files). Never `git add -A` or `git commit -a`. Exclude paths with unrelated edits; report blockers.
 - No `Co-Authored-By` or tool attribution in commits, docs, PRs, even tool defaults. Lint rejects it. Install stripping hook: `cp scripts/hooks/commit-msg "$(git rev-parse --git-common-dir)/hooks/"`.
 
@@ -57,8 +57,18 @@ Prefix `nix develop -c`.
 - No network, builds or `nix` in tests. Parallel, private socket/state per flow. Small output, lightest client, real terminal only if under test.
 - Runner allows 0.5 s/flow × `WM_FLOW_BUDGET_SCALE` (default 1). Only for budget overrun, retry once at higher scale. Investigate if repeated at scale 4 or own flow.
 - Prefer extending flows; bug fix must have flow failing before and passing after. Reuse existing flow if it can hit regression.
-- Minimal tool runs. Write the whole change first, then verify in one batch: compile/clippy for build errors, touched flows once. No exploratory or repeated runs; diagnose failures from logs and code. Commit steps without full checks. Full `just check` once per slice, at end after final rebase; never twice unchanged or immediately after standalone lint. Markdown-only change: `just check-docs` only, no tests or builds.
+- Verify per Work loop. Full `just check` never twice unchanged or right after standalone lint. Markdown-only change: `just check-docs` only, no tests or builds.
 - Benchmarks: batch all tweaks into one candidate, one paired run per round; rerun only flagged rows. One handoff per slice, no partial handoffs.
+
+## Work loop
+
+Tools run only to verify finished code; reading and reasoning replace trial runs.
+1. Plan: read brief's spec sections and code (`outline`/`show`), trace callers, state ownership, event order and teardown. Write file-by-file plan before editing.
+2. Write: whole slice in one pass, flows and docs included. Prefer types, exhaustive matches and existing helpers so compiler catches mistakes. No builds, tests or flows while writing.
+3. Review: `just review`, then check diff against brief, spec, code style, performance rules, error/teardown paths. Fix all findings before running anything.
+4. Verify, max 3 rounds: `cargo clippy -p <touched crates>`, then touched/new flows once (bug fix: new flow fails on base first). Failure: read log once, fix every failure, rerun only failed items. Round 3 still failing: report blocker.
+5. Commit, rebase, full `just check` once.
+Track runs; handoff lists builds/test runs used.
 
 ## Tokens
 
