@@ -147,6 +147,10 @@ the client's existing readiness loop, and `Runtime::watch_file` watches the
 config path for writes and replacements. Panel still owns config parsing and
 which views a change invalidates.
 
+Panel starts with `Runtime::connect`, binds state with `runtime.queue()` and
+dispatches initial replies with `runtime.roundtrip(&mut state)` before
+attaching service sources.
+
 Panel extraction order weighs removable source lines against likely reuse:
 
 1. App grouping and launches (~130 lines). Files can use detached launches.

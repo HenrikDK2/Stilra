@@ -55,7 +55,7 @@ use content::Content;
 use protocol::State;
 use screen::Screen;
 use std::{cell::RefCell, error::Error, time::Duration};
-use stilra_app::{MinuteClock, Runtime, wl::Source};
+use stilra_app::{MinuteClock, Runtime};
 use stilra_sys::event::Signals;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
@@ -67,11 +67,10 @@ fn run() -> Result<()> {
     let content = RefCell::new(Content::new(config, &timer)?);
 
     let signals = Signals::new()?;
-    let (mut source, globals) = Source::connect()?;
-    let handle = source.handle();
+    let (mut runtime, globals) = Runtime::connect()?;
+    let handle = runtime.queue();
     let mut state = State::new(&globals, &handle)?;
-    source.roundtrip(&mut state)?;
-    let mut runtime = Runtime::new(source)?;
+    runtime.roundtrip(&mut state)?;
     let events = runtime.attach(
         services::ServiceEvents(&content),
         |state: &mut State, ()| {

@@ -89,6 +89,11 @@ impl<'a, M: 'static> Runtime<'a, M> {
         self.wait.queue()
     }
 
+    /// Wait for initial protocol replies before entering the readiness loop.
+    pub fn roundtrip(&mut self, model: &mut M) -> Result<usize> {
+        Ok(self.wait.roundtrip(model)?)
+    }
+
     pub fn new(source: Source<M>) -> Result<Self> {
         let poll = std::sync::Arc::new(Poll::new()?);
         Ok(Self {
