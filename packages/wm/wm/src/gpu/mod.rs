@@ -3,7 +3,9 @@ mod coalesce;
 pub(crate) mod dmabuf;
 mod effects;
 mod hdr;
+mod kms;
 pub mod lost;
+mod nested;
 mod options;
 mod propagation;
 mod scene;
@@ -116,7 +118,7 @@ impl Renderer {
             // Hidden workspaces defer uploads; windows sliding out of one still draw.
             let shown = surf.rect.is_some() || surf.visual.is_some();
 
-            if !shown || surf.image_w <= 0 || surf.image_h <= 0 {
+            if !shown || state.overlay_shows(surf.id) || surf.image_w <= 0 || surf.image_h <= 0 {
                 continue;
             }
 
@@ -230,9 +232,10 @@ impl State {
         if compose_now {
             // A direct frame skips composition on the software path; returning
             // to Vulkan repaints the whole target through the mode switch.
-            // Scanout targets are BGRA8; an HDR output needs the PQ image scanned out (S13).
-            let hdr_scanout = self.output_color.is_some() && self.gpu_scans_out_fake();
-            let software = self.presented.is_some() || hdr_scanout || scene::software(self);
+            let software = self.presented.is_some() || scene::software(self);
+            let client = !software && self.gpu_scan_out_fake(&mut gpu.canvas);
+            let software =
+                software || (self.scanout.is_some() && !client && !self.has_gpu_target());
 
             if gpu.software != software {
                 self.dirty.add(self.bounds());
@@ -252,7 +255,6 @@ impl State {
             } else {
                 let start = measure.then(stilra_sys::time::monotonic_ns);
                 crate::render::hdr_surface::plan(self);
-                let client = self.gpu_scan_out_fake(&mut gpu.canvas);
                 gpu.propagation.apply(self, &mut gpu.caches);
                 gpu.merge_dirty(self);
 

@@ -45,8 +45,8 @@ impl Selection {
             return Ok(None);
         }
 
-        if backend != "headless" {
-            return Err(Error::other("Vulkan output requires --backend headless"));
+        if !matches!(backend, "headless" | "kms" | "nested") {
+            return Err(Error::other("unknown Vulkan output backend"));
         }
 
         let node = match std::env::var_os("WM_VK_RENDER_NODE") {

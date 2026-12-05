@@ -24,6 +24,7 @@ pub(crate) struct Composed {
     frame: Option<usize>,
     /// Targets failed (no common modifier, import or TEST_ONLY refused): dumb buffers.
     off: bool,
+    hdr: bool,
     /// Framebuffers of dropped targets, freed after the next flip.
     retired: Vec<u32>,
 }
@@ -36,6 +37,7 @@ impl Composed {
             targets: None,
             frame: None,
             off: false,
+            hdr: false,
             retired: Vec::new(),
         }
     }
@@ -93,15 +95,29 @@ impl Composed {
 
     /// Creates the targets on first use: converts `canvas` to a scanout swapchain and
     /// imports its images. A failure keeps dumb buffers and is traced once.
-    fn ensure(&mut self, device: &mut dyn Device, canvas: &mut Canvas, trace: &mut Trace) {
+    fn ensure(
+        &mut self,
+        device: &mut dyn Device,
+        canvas: &mut Canvas,
+        trace: &mut Trace,
+        hdr: bool,
+    ) {
+        if self.hdr != hdr {
+            self.drop_targets();
+            self.off = false;
+            self.hdr = hdr;
+        }
+
         if self.targets.is_some() || self.off {
             return;
         }
 
-        let result = gpu_target::negotiate(&self.primary, self.any_modifier)
-            .ok_or_else(|| std::io::Error::other("no XR24 or AR24 on the primary plane"))
+        let result = gpu_target::negotiate(&self.primary, self.any_modifier, hdr)
+            .ok_or_else(|| std::io::Error::other("no matching output format on the primary plane"))
             .and_then(|(fourcc, modifiers)| {
-                let format = if fourcc == *b"XR24" {
+                let format = if hdr {
+                    vk::Format::XR30
+                } else if fourcc == *b"XR24" {
                     vk::Format::XR24
                 } else {
                     vk::Format::AR24
@@ -198,6 +214,19 @@ impl Scanout {
 }
 
 impl State {
+    pub(crate) fn has_gpu_target(&self) -> bool {
+        self.scanout.as_ref().is_some_and(|s| s.gpu.frame.is_some())
+    }
+
+    pub(crate) fn cancel_gpu_frame(&mut self) {
+        if let Some(scanout) = &mut self.scanout
+            && let Some(index) = scanout.gpu.frame.take()
+            && let Some(targets) = &mut scanout.gpu.targets
+        {
+            targets.unused(index);
+        }
+    }
+
     /// The renderer is gone (device lost): composed frames use the dumb buffers until
     /// the next renderer makes new targets.
     pub(crate) fn drop_gpu_targets(&mut self) {
@@ -219,7 +248,14 @@ impl State {
             return false;
         };
 
-        scanout.gpu.ensure(device, canvas, &mut self.trace);
+        if scanout
+            .plane(Slot::Primary)
+            .is_some_and(|plane| plane.fence)
+        {
+            scanout
+                .gpu
+                .ensure(device, canvas, &mut self.trace, self.output_color.is_some());
+        }
 
         if let Some(targets) = &mut scanout.gpu.targets
             && let Some(index) = targets.acquire()
@@ -264,11 +300,6 @@ impl State {
     }
 
     /// Headless `--kms-fake` Vulkan frame, before recording.
-    /// Whether Vulkan frames scan out on the `--kms-fake` device.
-    pub(crate) fn gpu_scans_out_fake(&self) -> bool {
-        self.scanout.as_ref().is_some_and(|s| s.fake.is_some())
-    }
-
     pub(crate) fn gpu_scan_out_fake(&mut self, canvas: &mut Canvas) -> bool {
         let Some(mut device) = self.scanout.as_mut().and_then(|s| s.fake.take()) else {
             return false;

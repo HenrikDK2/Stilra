@@ -19,6 +19,8 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 #[derive(Default)]
 pub struct HostEvents {
+    imports: scanout::Imports,
+    color: color::Capabilities,
     pub position: (f64, f64),
     configured: bool,
     /// Size the host window asked for, applied at the next dispatch.
@@ -48,6 +50,7 @@ pub struct Nested {
     slots: [Slot; 2],
     shm: wl_shm::WlShm,
     overlay: overlay::Overlay,
+    scanout: Option<scanout::Scanout>,
 }
 
 mod capture;
@@ -86,6 +89,11 @@ impl Nested {
         }
 
         let slots = resize::create_slots(&shm, q, s)?;
+        let scanout = scanout::Scanout::new(&g, &surface, &mut queue, s)?;
+
+        if scanout.is_none() && s.output_color.take().is_some() {
+            s.set_output_color(Default::default());
+        }
 
         Ok(Self {
             conn,
@@ -94,6 +102,7 @@ impl Nested {
             slots,
             shm,
             overlay: overlay::Overlay::default(),
+            scanout,
         })
     }
 
@@ -135,15 +144,25 @@ impl Nested {
         self.overlay.damage(s, captured);
         s.prepare_present();
 
-        for r in s.dirty.iter() {
-            self.surface.damage(r.x, r.y, r.w, r.h);
+        let had_damage = !s.dirty.is_empty();
 
-            for slot in &mut self.slots {
-                slot.dirty.add(r)
+        let gpu = had_damage
+            && self.scanout.as_mut().is_some_and(|targets| {
+                targets.draw(s, &self.surface, &self.queue.handle(), captured)
+            });
+        if had_damage && !gpu {
+            s.nested_software();
+
+            for r in s.dirty.iter() {
+                self.surface.damage(r.x, r.y, r.w, r.h);
+
+                for slot in &mut self.slots {
+                    slot.dirty.add(r);
+                }
             }
         }
 
-        if !s.compose() {
+        if !gpu && !s.compose() {
             if s.pending_callbacks() {
                 s.submit_feedback();
                 s.dma_release.submit();
@@ -155,32 +174,8 @@ impl Nested {
             return Ok(());
         }
 
-        if let Some(frame) = &s.presented {
-            let buffer = shared_buffer(&self.shm, &self.queue.handle(), frame);
-            self.surface.attach(Some(&buffer), 0, 0);
-        } else {
-            let slot = &mut self.slots[i];
-
-            for r in slot.dirty.iter() {
-                let r = r.clip(s.bounds());
-
-                if r.w == s.w {
-                    let a = (r.y * s.w * 4) as usize;
-                    let end = a + (r.h * s.w * 4) as usize;
-                    slot.memory.copy(a, &s.shown_frame()[a..end])?;
-                } else if r.w > 0 {
-                    for y in r.y..r.y + r.h {
-                        let a = ((y * s.w + r.x) * 4) as usize;
-                        slot.memory
-                            .copy(a, &s.shown_frame()[a..a + r.w as usize * 4])?
-                    }
-                }
-            }
-
-            slot.dirty.clear();
-            self.overlay.paint(s, &mut slot.memory);
-            self.surface.attach(Some(&slot.buffer), 0, 0);
-            s.host.busy[i] = true;
+        if !gpu {
+            self.attach_software(s, i)?;
         }
 
         s.seq += 1;
@@ -194,13 +189,47 @@ impl Nested {
 
         Ok(())
     }
+
+    fn attach_software(&mut self, state: &mut State, index: usize) -> Result<()> {
+        if let Some(frame) = &state.presented {
+            let buffer = shared_buffer(&self.shm, &self.queue.handle(), frame);
+            self.surface.attach(Some(&buffer), 0, 0);
+        } else {
+            let slot = &mut self.slots[index];
+
+            for r in slot.dirty.iter() {
+                let r = r.clip(state.bounds());
+
+                if r.w == state.w {
+                    let a = (r.y * state.w * 4) as usize;
+                    let end = a + (r.h * state.w * 4) as usize;
+                    slot.memory.copy(a, &state.shown_frame()[a..end])?;
+                } else if r.w > 0 {
+                    for y in r.y..r.y + r.h {
+                        let a = ((y * state.w + r.x) * 4) as usize;
+                        slot.memory
+                            .copy(a, &state.shown_frame()[a..a + r.w as usize * 4])?
+                    }
+                }
+            }
+
+            slot.dirty.clear();
+            self.overlay.paint(state, &mut slot.memory);
+            self.surface.attach(Some(&slot.buffer), 0, 0);
+            state.host.busy[index] = true;
+        }
+
+        Ok(())
+    }
 }
 delegate_noop!(State: ignore wl_surface::WlSurface);
 delegate_noop!(State: ignore wl_compositor::WlCompositor);
 delegate_noop!(State: ignore wl_shm::WlShm);
 delegate_noop!(State: ignore wl_shm_pool::WlShmPool);
 macro_rules! events{($m:ident::$t:ident,$data:ty,|$s:ident,$o:ident,$e:ident,$d:ident,$q:ident|$body:block)=>{impl Dispatch<$m::$t,$data> for State{fn event($s:&mut Self,$o:&$m::$t,$e:$m::Event,$d:&$data,_:&Connection,$q:&QueueHandle<Self>)$body}};}
+mod color;
 mod input;
+mod scanout;
 events!(
     wl_registry::WlRegistry,
     GlobalListContents,

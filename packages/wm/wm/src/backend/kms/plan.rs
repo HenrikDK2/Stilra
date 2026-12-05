@@ -47,7 +47,7 @@ impl Options {
             };
 
             output_color::start_with_target(s, settings, super::Pixels::Pending(damage));
-        } else if backend == "headless" && self.hdr {
+        } else if (backend == "headless" || backend == "nested" && s.gpu.is_some()) && self.hdr {
             let settings = Settings {
                 white,
                 peak: self.overrides.peak_nits,

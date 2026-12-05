@@ -15,7 +15,7 @@ from wallpaper_flow import launch
 
 OUTPUT_SIZE = "5120x1440"
 OUTPUT_WIDTH = 5120
-PATHS = ("direct", "copy", "fallback", "dense")
+PATHS = ("direct", "copy", "fallback", "dense", "gpu-pq")
 PATH_FALLBACK = "fallback"
 PATH_SYNTHETIC_DENSE = "synthetic-dense"
 DEFAULT_FRAMES = 36
@@ -75,13 +75,22 @@ def measure(path, frames=DEFAULT_FRAMES):
     synthetic = path == PATH_SYNTHETIC_DENSE
     mode = path if path in ("copy", "dense") else "direct"
     environment = {"WM_BENCH_COMPOSE": "1"}
+    extra = ()
+    size = OUTPUT_SIZE
+
+    if path == "gpu-pq":
+        extra = ("--renderer", "vulkan", "--planes", "default", "--kms-fake", "default")
+        environment["WM_VK_RENDER_NODE"] = "0"
+
+        if frames == SMOKE_FRAMES:
+            size = "640x480"
 
     if synthetic:
         mode = "dense"
         environment["WM_BENCH_CONTENT"] = "synthetic-patch"
 
     with session(
-        "--size", OUTPUT_SIZE, "--hdr", hdr, env=environment, config=PEAK_NITS_CONFIG
+        "--size", size, "--hdr", hdr, *extra, env=environment, config=PEAK_NITS_CONFIG
     ) as current:
         if mode == "dense":
             write_dense_texture(current, synthetic)
@@ -99,9 +108,17 @@ def measure(path, frames=DEFAULT_FRAMES):
 
     expected = "over" if mode == "dense" else path
     surface_paths = [event[2] for event in events if event[0] == "hdr-surface"]
-    assert surface_paths[-1] == f"path={expected}"
-    samples = [int(event[1]) / 1e6 for event in events if event[0] == "compose-ns"]
+    timer = "compose-ns"
+
+    if path == "gpu-pq":
+        assert any(event[:2] == ["kms", "primary=gpu"] for event in events)
+        timer = "gpu-compose-ns"
+    else:
+        assert surface_paths[-1] == f"path={expected}"
+
+    samples = [int(event[1]) / 1e6 for event in events if event[0] == timer]
     samples = samples[-REPORTED_SAMPLES:]
+    assert samples
 
     if frames == SMOKE_FRAMES:
         return

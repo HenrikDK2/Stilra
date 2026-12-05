@@ -191,6 +191,13 @@ pub(crate) fn set_temperature(state: &mut State, kelvin: Option<f32>) {
 }
 
 impl OutputColor {
+    pub(crate) fn resize_memory(&mut self, width: i32, height: i32) {
+        if let Pixels::Memory(words) = &mut self.pixels {
+            words.resize(width as usize * height as usize, 0);
+            self.scratch.resize(width as usize, 0);
+        }
+    }
+
     /// Conversion preferences of the running output, for HDR surface rows.
     pub(crate) fn options(&self) -> Options {
         options(&self.tuning, self.temperature, self.display)

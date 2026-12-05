@@ -30,6 +30,7 @@ mod loader;
 mod pipeline_build;
 mod pipelines;
 mod quad;
+mod readback;
 mod scanout;
 pub use scanout::ScanoutImage;
 mod target;

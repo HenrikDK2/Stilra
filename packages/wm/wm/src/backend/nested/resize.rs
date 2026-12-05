@@ -102,6 +102,10 @@ impl Nested {
 
         self.overlay.reset();
 
+        if let Some(scanout) = &mut self.scanout {
+            scanout.reset(state);
+        }
+
         Ok(())
     }
 }

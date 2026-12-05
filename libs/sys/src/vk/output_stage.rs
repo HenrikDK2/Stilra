@@ -8,12 +8,7 @@ use super::canvas::{Area, Canvas, Paint};
 use super::ffi::*;
 use super::layers::{EffectImage, Kind, Stage, bind_general_view, point_set};
 use super::pipelines::{QUAD_VERTEX_COUNT, VK_PIPELINE_BIND_POINT_GRAPHICS};
-use super::staging::Staging;
-use super::texture::{
-    VK_ACCESS_MEMORY_WRITE_BIT, VK_IMAGE_ASPECT_COLOR_BIT,
-    VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL, VK_QUEUE_FAMILY_IGNORED,
-    color_range, record_image_barrier,
-};
+use super::texture::{VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL};
 
 use super::QuadPipelines;
 use crate::shaders;
@@ -25,21 +20,12 @@ use std::rc::Rc;
 /// `VK_SHADER_STAGE_FRAGMENT_BIT`: the stage reading the push constants.
 const STAGE_FRAGMENT: u32 = 0x10;
 
-/// `VK_ACCESS_TRANSFER_READ_BIT` from vulkan_core.h.
-const VK_ACCESS_TRANSFER_READ_BIT: u32 = 0x800;
-
-/// `VK_BUFFER_USAGE_TRANSFER_DST_BIT` from vulkan_core.h.
-const VK_BUFFER_USAGE_TRANSFER_DST_BIT: u32 = 0x2;
-
-/// Bytes per A2R10G10B10 code word.
-const BYTES_PER_CODE: usize = 4;
-
 /// Output-sized light and code images plus a descriptor set sampling the SDR
 /// target. The pool starts null, so a partial construction drops cleanly.
 pub(super) struct OutputStage {
     graphics: Rc<QuadPipelines>,
     light: EffectImage,
-    codes: EffectImage,
+    codes: Option<EffectImage>,
     pool: Handle,
     /// Samples the canvas target, which is in `GENERAL` while the stage runs.
     frame: Handle,
@@ -56,7 +42,11 @@ impl OutputStage {
 
         let mut stage = Self {
             light: EffectImage::new(graphics.clone(), Kind::Float, width, height)?,
-            codes: EffectImage::new(graphics.clone(), Kind::Pq, width, height)?,
+            codes: canvas
+                .pq_chain
+                .is_empty()
+                .then(|| EffectImage::new(graphics.clone(), Kind::Pq, width, height))
+                .transpose()?,
             graphics,
             pool: null_mut(),
             frame: null_mut(),
@@ -241,9 +231,15 @@ impl Light<'_> {
 
         let stage = canvas.hdr.as_ref().unwrap();
         let light = stage.light.set;
-        let framebuffer = stage.codes.framebuffer;
         stage.light.barrier(command, Stage::Written);
-        stage.codes.barrier(command, stage.before());
+
+        let framebuffer = if let Some(codes) = &stage.codes {
+            codes.barrier(command, stage.before());
+            codes.framebuffer
+        } else {
+            canvas.acquire_pq();
+            canvas.pq_chain[canvas.current].framebuffer
+        };
 
         let render_area = Rect2D {
             offset: Offset2D::default(),
@@ -301,79 +297,23 @@ impl Light<'_> {
             VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
         );
         canvas.hdr.as_mut().unwrap().written = true;
+        canvas.release_pq();
 
         canvas.submit_frame()
     }
 }
 
 impl Canvas {
-    /// Synchronous dump of the PQ code image as native XRGB2101010 words;
-    /// `None` until an HDR frame was submitted.
-    pub fn dump_codes(&mut self) -> Result<Option<Vec<u8>>> {
-        let Some(image) = self
-            .hdr
+    pub(super) fn code_image(&self) -> Option<Handle> {
+        self.hdr
             .as_ref()
             .filter(|stage| stage.written)
-            .map(|stage| stage.codes.image)
-        else {
-            return Ok(None);
-        };
-
-        self.slot.wait()?;
-
-        let extent = self.target.extent;
-        let size = extent.width as usize * extent.height as usize * BYTES_PER_CODE;
-        let graphics = self.target.graphics.clone();
-        let staging = Staging::new(graphics.clone(), size, VK_BUFFER_USAGE_TRANSFER_DST_BIT)?;
-
-        self.slot.begin()?;
-
-        let barrier = ImageMemoryBarrier {
-            src_access_mask: VK_ACCESS_MEMORY_WRITE_BIT,
-            dst_access_mask: VK_ACCESS_TRANSFER_READ_BIT,
-            old_layout: VK_IMAGE_LAYOUT_GENERAL,
-            new_layout: VK_IMAGE_LAYOUT_GENERAL,
-            src_queue_family_index: VK_QUEUE_FAMILY_IGNORED,
-            dst_queue_family_index: VK_QUEUE_FAMILY_IGNORED,
-            image,
-            subresource_range: color_range(),
-            ..Default::default()
-        };
-
-        let copy = BufferImageCopy {
-            image_subresource: ImageSubresourceLayers {
-                aspect_mask: VK_IMAGE_ASPECT_COLOR_BIT,
-                layer_count: 1,
-                ..Default::default()
-            },
-            image_extent: Extent3D {
-                width: extent.width,
-                height: extent.height,
-                depth: 1,
-            },
-            ..Default::default()
-        };
-
-        // SAFETY: recording outside any pass; the code image stays in GENERAL,
-        // and staging holds exactly its tightly packed words.
-        unsafe {
-            record_image_barrier(&graphics, self.slot.command, &barrier);
-            (graphics.functions.download)(
-                self.slot.command,
-                image,
-                VK_IMAGE_LAYOUT_GENERAL,
-                staging.buffer,
-                1,
-                &copy,
-            );
-        }
-
-        self.record_host_read_barrier();
-
-        let submission = self.slot.submit();
-        self.slot.wait()?;
-        drop(submission?);
-
-        Ok(Some(staging.dump_bytes().to_vec()))
+            .and_then(|stage| {
+                stage
+                    .codes
+                    .as_ref()
+                    .map(|codes| codes.image)
+                    .or_else(|| self.pq_chain.get(self.current).map(|target| target.image))
+            })
     }
 }

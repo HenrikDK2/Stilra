@@ -152,6 +152,10 @@ pub(super) fn submit(state: &State, paint: Paint<'_>) -> Result<OwnedFd> {
 
         // Bottom to top, so translucent images blend over lower ones once.
         for surface in scene.ordered() {
+            if state.overlay_shows(surface.id) {
+                continue;
+            }
+
             let Some(image) = surface.hdr.as_deref() else {
                 continue;
             };

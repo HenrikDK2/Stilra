@@ -25,9 +25,13 @@ pub(in crate::backend::kms) fn apply(
 impl Session<'_> {
     /// Plans this frame's planes. While a client buffer is on the primary plane nothing
     /// is composed; the first composed frame after it repaints the whole output.
-    pub(in crate::backend::kms) fn scan_out(&mut self, state: &mut State) -> Result<()> {
+    pub(in crate::backend::kms) fn scan_out(
+        &mut self,
+        state: &mut State,
+        software_cursor: bool,
+    ) -> Result<bool> {
         let Some(scanout) = &state.scanout else {
-            return Ok(());
+            return Ok(false);
         };
 
         if self.scanout_device.is_none() {
@@ -47,7 +51,9 @@ impl Session<'_> {
             ),
         });
 
-        let client = state.scan_out(device, cursor).is_some();
+        // A plane-only TEST_ONLY cannot validate a target on an inactive CRTC.
+        // Establish the mode with the dumb buffer first.
+        let (client, gpu) = state.kms_compose(device, cursor, software_cursor || self.modeset);
 
         if client {
             // The composed buffers are hidden; leaving scanout repaints them in full.
@@ -56,7 +62,7 @@ impl Session<'_> {
             for buffer in &mut self.buffers {
                 buffer.damage.clear();
             }
-        } else if self.scanned_out {
+        } else if self.scanned_out && !gpu {
             state.dirty.add(state.bounds());
 
             for buffer in &mut self.buffers {
@@ -66,7 +72,7 @@ impl Session<'_> {
 
         self.scanned_out = client;
 
-        Ok(())
+        Ok(gpu)
     }
 
     /// A page flip completed: framebuffers the old frame showed may be freed.
