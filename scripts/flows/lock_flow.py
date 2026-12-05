@@ -223,17 +223,32 @@ def session_lock_password():
         s.finish()
 
 
+def lock_wallpaper_env(directory):
+    env = lock_env(directory)
+    wallpaper = directory / "wallpaper.ppm"
+    wallpaper.write_bytes(b"P6\n2 1\n255\n\xff\0\0\0\0\xff")
+    env["LOCK_WALLPAPER"] = str(wallpaper)
+
+    return env
+
+
 def session_lock_outputs():
     disabled = "output WM-2 {\n enabled = no\n}\n"
 
     with (
         scratch() as directory,
-        session("--outputs", "2", env=lock_env(directory), config=disabled) as s,
+        session("--outputs", "2", env=lock_wallpaper_env(directory), config=disabled) as s,
     ):
         lock = s.process([BIN / "lock"], env={"WAYLAND_DEBUG": "1"}, stdout=sp.PIPE, stderr=sp.PIPE)
         wait_drawn(lock)
         line(lock.stderr, rb"<- ext_session_lock_surface_v1@.*\.configure,")
         first = s.frame()
+        red, _, blue = first.pixel(5, 5)
+        assert red > blue
+        red, _, blue = first.pixel(315, 5)
+        assert blue > red
+        red, _, blue = first.pixel(160, 5)
+        assert red > 0 and blue > 0
         config = s.path / "config/stilra/config"
 
         for settings in ("", disabled, ""):
