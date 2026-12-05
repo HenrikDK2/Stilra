@@ -75,8 +75,16 @@
           dbus wayland-utils wlr-randr grim wtype weston cage cargo-bloat cargo-nextest python3 ruff
           libarchive  # bsdtar: files archive extract and compress flows
           papirus-icon-theme  # panel app icons (GPL-3.0): installed theme on XDG_DATA_DIRS, never vendored
+          # `just share-real`: private PipeWire, portal frontend and real stream consumers.
+          pipewire wireplumber xdg-desktop-portal gst_all_1.gstreamer gst_all_1.gst-plugins-base
+          python3Packages.jeepney
         ];
         DBUS_TEST_SESSION_CONFIG = "${pkgs.dbus}/share/dbus-1/session.conf";
+        XDG_DESKTOP_PORTAL_LIBEXEC = "${pkgs.xdg-desktop-portal}/libexec";
+        # gst-launch-1.0 finds pipewiresrc and the base elements only through this path.
+        GST_PLUGIN_SYSTEM_PATH_1_0 = pkgs.lib.makeSearchPath "lib/gstreamer-1.0" [
+          pkgs.pipewire pkgs.gst_all_1.gstreamer pkgs.gst_all_1.gst-plugins-base
+        ];
         LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath libraries + ":/run/opengl-driver/lib";
       };
 
