@@ -83,10 +83,7 @@ impl SeatHandler for State {
                     && screen.detail == Some(Detail::Calendar)
                     && let Some(popup) = &mut screen.popup
                 {
-                    if let Some(target) = screen.calendar.hover {
-                        screen.calendar.click(target);
-                        popup.dirty = true;
-                    }
+                    popup.dirty |= screen.calendar.click(screen.calendar.hover);
 
                     return;
                 }

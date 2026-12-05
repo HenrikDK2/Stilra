@@ -185,10 +185,22 @@ def panel_calendar_pixels():
         line(current.wm.stderr, rb"wl_buffer.*release")
         assert accent_cells(frame(current)) > 100
 
-        # A click on empty popup area changes nothing.
-        click(current, "200", str(top + 90))
+        # Pick an in-month day. Moving away leaves its selection ring until a click.
+        hover(current, "200", str(top + 205))
+        line(current.wm.stderr, popup)
+        line(current.wm.stderr, rb"wl_buffer.*release")
+        click(current, "200", str(top + 205))
+        line(current.wm.stderr, popup)
+        line(current.wm.stderr, rb"wl_buffer.*release")
+        hover(current, "120", str(top + 40))
+        line(current.wm.stderr, popup)
+        line(current.wm.stderr, rb"wl_buffer.*release")
+        selected = frame(current)
+
         click(current, "120", str(top + 40))
-        assert accent_cells(frame(current)) > 100
+        line(current.wm.stderr, popup)
+        line(current.wm.stderr, rb"wl_buffer.*release")
+        assert frame(current) != selected
 
         current.send("Escape")
         line(current.wm.stderr, rb"xdg_popup.*destroy")

@@ -84,7 +84,7 @@ Anchor: rail clock. Position: 10 px right of the rail, bottom aligned to the clo
 | Week numbers | Left column when config `iso` is set, text-3 | none | | |
 | Day cell | 6 rows x 7 columns, other-month days text-3 | Select (accent ring) that day. No other action; no event backend. Click on an other-month day also switches to that month. | | none |
 | Today cell | Accent fill, ink text, only while the current month shows | Select | | |
-| Empty popup area | | Nothing | | |
+| Empty popup area | | Clear the day selection | | |
 
 Esc closes the popup. Super+N or a click on the clock closes it. The selection resets on close. Month navigation repaints the popup only, never the rail.
 
