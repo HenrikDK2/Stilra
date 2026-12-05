@@ -90,6 +90,30 @@ def kms_vblank():
         else:
             assert not deadlines, trace
 
+    # A full software repaint can span several refreshes. The fake flip must
+    # land on a boundary after the frame is available to submit.
+    size = "2560x1440"
+    env = {"WM_BENCH_SIZE": size, "WM_BENCH_CONTENT": "synthetic-solid", "WM_BENCH_SHADOW": "1"}
+    with session(*ARGS, "--size", size, "--refresh", "1000", "--vrr", "off", env=env) as s:
+        client = s.process(
+            [BIN / "wm-bench", "surface", "ready-keys", "fullscreen"], stdout=sp.PIPE
+        )
+        line(client.stdout, b"shown")
+        client.terminate()
+        client.wait()
+        s.finish()
+        raw = [row.split() for row in (s.path / "trace").read_text().splitlines()]
+    frame = None
+    checked = 0
+    for stamp, name, *args in raw:
+        if name == "frame":
+            frame = int(stamp)
+        if name == "present_kernel_ns" and frame is not None:
+            assert int(args[0]) // 1000 >= frame // 1000, (frame, args)
+            frame = None
+            checked += 1
+    assert checked, raw
+
 
 def kms_session_hotplug():
     with scratch() as nodes, session(*ARGS, env={"WM_TEST_KMS_NODES": str(nodes)}) as s:

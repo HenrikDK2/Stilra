@@ -147,26 +147,23 @@ impl Clock {
             return Ok(());
         }
 
-        let now = monotonic_ns();
-
         if flip
             && !enabled
             && enabled == self.enabled
-            && let Some(at) = self.timing.deadline(now)
+            && let Some(at) = self.timing.deadline(monotonic_ns())
         {
             timer.set_at(at)?;
             self.wake = Some(Wake::Repaint(at));
             return Ok(());
         }
 
-        self.submit(state, timer, now, flip, enabled)
+        self.submit(state, timer, flip, enabled)
     }
 
     fn submit(
         &mut self,
         state: &mut State,
         timer: &Timer,
-        now: u64,
         flip: bool,
         enabled: bool,
     ) -> io::Result<()> {
@@ -187,11 +184,13 @@ impl Clock {
         self.enabled = enabled;
         timing::submit(state);
 
+        // A repaint can cross a refresh boundary before the frame is ready.
+        let submitted = monotonic_ns();
         let at = if enabled {
             // A variable-refresh fake accepts the next frame as soon as it is submitted.
-            monotonic_ns()
+            submitted
         } else {
-            self.timing.next_vblank(now)
+            self.timing.next_vblank(submitted)
         };
         let held = flip
             && self
@@ -213,7 +212,7 @@ impl Clock {
         match self.wake.take() {
             Some(Wake::Repaint(at)) => {
                 state.trace.push(Event::Number("kms-repaint-deadline", at));
-                self.submit(state, timer, monotonic_ns(), true, self.vrr.enabled(state))?;
+                self.submit(state, timer, true, self.vrr.enabled(state))?;
             }
             Some(Wake::Complete { at, flip, .. }) => {
                 self.sequence = self.sequence.wrapping_add(1);
