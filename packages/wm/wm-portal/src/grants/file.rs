@@ -9,11 +9,11 @@
 use super::{Grant, Persist, valid_id};
 use crate::grants::source::{Options, Selection, Source};
 use std::{
-    fs::{self, OpenOptions},
-    io::{self, Write},
-    os::unix::fs::OpenOptionsExt,
+    fs, io,
     path::{Path, PathBuf},
 };
+
+use stilra_os::{AtomicWrite, xdg};
 
 const HEADER: &str = "wm-share-grants 1";
 const FIELDS: usize = 5;
@@ -26,10 +26,12 @@ pub fn default_path() -> Option<PathBuf> {
 /// `$XDG_STATE_HOME/stilra/<name>`; `None` when neither XDG_STATE_HOME nor
 /// HOME is set.
 pub(crate) fn state_file(name: &str) -> Option<PathBuf> {
-    let state = match std::env::var_os("XDG_STATE_HOME") {
-        Some(directory) if !directory.is_empty() => PathBuf::from(directory),
-        _ => PathBuf::from(std::env::var_os("HOME")?).join(".local/state"),
-    };
+    let state = xdg::state_home().or_else(|| {
+        // Keep the relative path used by the portal when HOME is explicitly empty.
+        std::env::var_os("HOME")
+            .filter(|home| home.is_empty())
+            .map(|_| PathBuf::from(".local/state"))
+    })?;
 
     Some(state.join("stilra").join(name))
 }
@@ -109,23 +111,7 @@ pub fn save<'grant>(
 
 /// Replaces `path` with `text` through a temporary file and rename, mode 0600.
 pub(crate) fn write_atomic(path: &Path, text: &str) -> io::Result<()> {
-    if let Some(directory) = path.parent() {
-        fs::create_dir_all(directory)?;
-    }
-
-    let temporary = path.with_extension("tmp");
-
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(&temporary)?;
-
-    file.write_all(text.as_bytes())?;
-    file.sync_all()?;
-
-    fs::rename(&temporary, path)
+    AtomicWrite::private(path).write(text.as_bytes())
 }
 
 pub(crate) fn escape(field: &str) -> String {
