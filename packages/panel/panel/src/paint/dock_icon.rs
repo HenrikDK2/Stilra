@@ -2,6 +2,7 @@
 
 use super::Painter;
 use crate::{dock::AppIcon, widgets::Rect};
+use stilra_color::Rgba;
 use stilra_icons::Icons;
 use stilra_raster::{IconKind, Rect as Clip};
 
@@ -16,7 +17,7 @@ impl Painter<'_> {
         rect: Rect,
         app: (AppIcon, &str),
         icons: &mut Icons,
-        glyph: u32,
+        glyph: Rgba,
     ) {
         let (art, app_id) = app;
         let scale = self.scale;

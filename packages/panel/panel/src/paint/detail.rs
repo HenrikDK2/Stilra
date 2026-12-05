@@ -1,8 +1,9 @@
 use super::{Painter, Rect, Style};
 use crate::Content;
+use stilra_color::Rgba;
 
 impl Painter<'_> {
-    pub fn notch(&mut self, width: i32, center: i32, rgba: u32) {
+    pub fn notch(&mut self, width: i32, center: i32, rgba: Rgba) {
         use stilra_raster::{Color, FillRule, Mask, Path};
         let extent = width * self.scale;
 
@@ -21,12 +22,8 @@ impl Painter<'_> {
             mask.fill(&path, FillRule::NonZero);
             mask
         });
-        self.canvas.composite(
-            mask,
-            0,
-            center * self.scale - extent / 2,
-            Color::from_rgba(rgba),
-        );
+        self.canvas
+            .composite(mask, 0, center * self.scale - extent / 2, Color::from(rgba));
     }
 
     pub fn options(

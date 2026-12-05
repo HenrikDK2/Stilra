@@ -100,7 +100,7 @@ pub fn load(path: Option<&Path>) -> Config {
 
         if blocks == ["theme"] {
             if let Some(color) = Color::parse(v, Alpha::Optional) {
-                overrides.push((key, color.rgba(), i + 1))
+                overrides.push((key, color.as_rgba(), i + 1))
             } else {
                 warn()
             }

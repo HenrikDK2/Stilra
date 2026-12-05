@@ -1,5 +1,6 @@
 use crate::{config::Config, widgets::Rect};
 use std::collections::BTreeMap;
+use stilra_color::Rgba;
 use stilra_font::{Face, Font, FontIndex, GlyphCache, Layout};
 use stilra_raster::{Canvas, Color, Mask};
 
@@ -224,14 +225,9 @@ impl Text {
 }
 
 impl Label {
-    pub fn draw(&self, canvas: &mut Canvas<'_>, rect: Rect, color: u32, scale: i32) {
+    pub fn draw(&self, canvas: &mut Canvas<'_>, rect: Rect, color: Rgba, scale: i32) {
         let left = rect.x * scale + (rect.w * scale - self.mask.width as i32) / 2;
         let baseline = rect.y * scale + (rect.h * scale + self.pixels * 3 / 4) / 2;
-        canvas.composite(
-            &self.mask,
-            left,
-            baseline - self.pixels,
-            Color::from_rgba(color),
-        );
+        canvas.composite(&self.mask, left, baseline - self.pixels, Color::from(color));
     }
 }
