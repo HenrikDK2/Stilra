@@ -486,7 +486,7 @@ Design: `docs/design/screenshare/README.md`. Decision: `docs/decisions/0004-scre
 ## Scale
 
 - `output { scale = 1 | 1.25 | 1.5 | 2 | ... }`: multiple of 1/120 from 0.5 to 4; other values are errors. Default 1; scale 1 changes nothing.
-- Logical units (physical / scale): layout, gaps, configure sizes, window geometry, popups and positioners, subsurface offsets, layer shell (sizes, margins, exclusive zone), pointer and touch coordinates. Physical pixels: buffers, render, damage, capture, frame dumps. Logical → physical rounds each edge (`round(v * scale)`), in one module (`scale.rs`). Logical output size: `round(physical / scale)`.
+- Logical units (physical / scale): gaps, configure sizes, popups and positioners, subsurface offsets, layer shell (sizes, margins, exclusive zone), X11 window geometry, pointer coordinates. Physical pixels: tiling, buffers, render, damage, capture, frame dumps; window borders stay 2 physical px. Conversions live in one module (`scale.rs`): positions and rect edges `round(v * scale)`, sizes `round(size * scale)`, physical to logical `round(v / scale)` (output size too).
 - `wl_output.scale`: ceil(scale). `wl_output.mode`: physical size. `zxdg_output_manager_v1` v3: logical position 0,0 and logical size, then `wl_output.done`.
 - `wl_surface.set_buffer_scale` (≥ 1, else `invalid_scale`) and `set_buffer_transform` (else `invalid_transform`) apply on commit. Surface size: buffer size, rotated by the transform, divided by the buffer scale; a viewport overrides it.
 - `wp_viewporter`: `set_source` crops (wl_fixed rect in surface-scaled buffer coordinates; all -1 unsets; other negatives `bad_value`); `set_destination` sets the surface size (-1,-1 unsets; other non-positive `bad_value`). Source without destination: size = source size, `bad_size` if not whole. Source outside the buffer at commit: `out_of_buffer`. Requests after the surface died: `no_surface`. Second viewport per surface: `viewport_exists`.
@@ -494,7 +494,7 @@ Design: `docs/design/screenshare/README.md`. Decision: `docs/decisions/0004-scre
 - Drawing: a surface fills its logical rect × scale. If the (cropped) buffer has exactly that physical size and no transform, pixels copy 1:1 (fractional client with viewport, integer client with buffer scale = scale, scale 1). Else the compositor scales: bilinear on Vulkan, the software resample kernels on software. Direct scanout and direct present take only 1:1 buffers covering the output, so a fullscreen game at native size keeps them.
 - XWayland: X clients render at scale 1 and are scaled up (leftover: native X scaling).
 - Cursor: theme shapes load at `XCURSOR_SIZE` × scale, the arrow scales with it; hotspots scale too.
-- Reload with a changed scale: every `wl_output` resends scale, mode and `done`; xdg-output resends logical size; fractional-scale objects get `preferred_scale`; every toplevel, popup parent and layer surface is reconfigured at its new logical size.
+- Reload with a changed scale: every `wl_output` resends scale, mode and `done`; xdg-output resends logical size; fractional-scale objects get `preferred_scale`; every toplevel and layer surface is reconfigured at its new logical size; resampled images are rebuilt from the last buffer.
 
 ## Tearing control
 
