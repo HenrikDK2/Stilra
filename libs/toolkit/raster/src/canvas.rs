@@ -94,11 +94,22 @@ pub struct Canvas<'a> {
 
 impl<'a> Canvas<'a> {
     pub fn new(pixels: &'a mut [u32], width: u32, height: u32, stride: usize) -> Self {
+        Self::in_region(pixels, Rect::new(0, 0, width, height), stride)
+    }
+
+    /// Paint in surface coordinates into storage covering only `bounds`.
+    ///
+    /// ```
+    /// use stilra_raster::{Canvas, Rect};
+    /// let mut pixels = [0; 20];
+    /// let canvas = Canvas::in_region(&mut pixels, Rect::new(10, 5, 5, 4), 5);
+    /// ```
+    pub fn in_region(pixels: &'a mut [u32], bounds: Rect, stride: usize) -> Self {
         assert!(
-            (stride >= width as usize && pixels.len() / stride.max(1) >= height as usize)
-                || width == 0
+            (stride >= bounds.width as usize
+                && pixels.len() / stride.max(1) >= bounds.height as usize)
+                || bounds.width == 0
         );
-        let bounds = Rect::new(0, 0, width, height);
 
         Self {
             pixels,
@@ -107,6 +118,10 @@ impl<'a> Canvas<'a> {
             clip: bounds,
             icons: Default::default(),
         }
+    }
+
+    pub(crate) fn pixel_index(&self, x: i32, y: i32) -> usize {
+        (y - self.bounds.y) as usize * self.stride + (x - self.bounds.x) as usize
     }
 
     pub fn set_clip(&mut self, clip: Rect) {
@@ -125,7 +140,7 @@ impl<'a> Canvas<'a> {
                 return;
             }
 
-            let start = dy as usize * self.stride + area.x as usize;
+            let start = self.pixel_index(area.x, dy);
             let source = (dy - y) as usize * mask.width + (area.x - x) as usize;
             let dst = &mut self.pixels[start..start + width];
             let coverage = &mask.pixels[source..source + width];

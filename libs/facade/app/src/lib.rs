@@ -40,6 +40,8 @@ pub mod timed_overlay;
 pub use config::{Config, ConfigModel};
 pub use layers::{LayerViews, OutputModel, ViewFrame};
 pub use lock_views::LockViews;
+#[cfg(feature = "ui")]
+pub use named::RegionBackdrop;
 pub use named::{NamedView, ViewRole};
 mod mailbox;
 pub use mailbox::Mailbox;
@@ -77,6 +79,67 @@ impl PixelCanvas {
         self.0.resize(size.area(), 0);
         paint(&mut self.0);
         target.copy_pixels(0, &self.0);
+    }
+
+    #[cfg(feature = "ui")]
+    fn write_region(
+        &mut self,
+        size: Size,
+        target: &mut OutputMemory,
+        backdrop: RegionBackdrop,
+        fill_surroundings: bool,
+        paint: impl FnOnce(&mut [u32]),
+    ) {
+        let RegionBackdrop { region, color } = backdrop;
+        assert!(region.x >= 0 && region.y >= 0);
+        assert!(region.right() <= size.width as i32 && region.bottom() <= size.height as i32);
+
+        if region.is_empty() {
+            if fill_surroundings {
+                target.fill_pixels(0, size.area(), color);
+            }
+
+            return;
+        }
+
+        let stride = size.width as usize;
+        let left = region.x as usize;
+        let top = region.y as usize;
+        let width = region.width as usize;
+        let len = width * region.height as usize;
+        self.0.truncate(len);
+        self.0.fill(color);
+        self.0.resize(len, color);
+        paint(&mut self.0);
+
+        if width == stride {
+            target.copy_pixels(top * stride, &self.0);
+
+            if fill_surroundings {
+                target.fill_pixels(0, top * stride, color);
+                let end = top * stride + len;
+                target.fill_pixels(end, size.area() - end, color);
+            }
+
+            return;
+        }
+
+        let mut end = 0;
+
+        for (row, pixels) in self.0.chunks_exact(width).enumerate() {
+            let start = (top + row) * stride + left;
+
+            if fill_surroundings {
+                target.fill_pixels(end, start - end, color);
+            }
+
+            target.copy_pixels(start, pixels);
+            end = start + width;
+        }
+
+        if fill_surroundings {
+            target.fill_pixels(end, size.area() - end, color);
+        }
     }
 }
 

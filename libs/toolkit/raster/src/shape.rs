@@ -86,7 +86,7 @@ impl Canvas<'_> {
 
         for pixel_y in area.y..area.y + area.height as i32 {
             for pixel_x in area.x..area.x + area.width as i32 {
-                let index = pixel_y as usize * self.stride + pixel_x as usize;
+                let index = self.pixel_index(pixel_x, pixel_y);
                 color.over(&mut self.pixels[index], 255);
             }
         }

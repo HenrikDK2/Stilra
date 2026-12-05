@@ -118,6 +118,7 @@ scripts/flows/missing_flow.py
 scripts/hooks/commit-msg
 scripts/hooks/no-heredoc-patch.py
 scripts/bench/bench-screenshot
+scripts/bench/bench-app-frames
 scripts/bench/bench-planes
 scripts/flows/kms_gpu_flow.py
 scripts/flows/kms_scanout_flow.py

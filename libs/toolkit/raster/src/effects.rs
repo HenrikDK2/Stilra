@@ -295,7 +295,8 @@ impl Canvas<'_> {
                 };
 
                 let pixel = bilinear(&colors, column.far_weight, row.far_weight);
-                Color(pixel).over(&mut self.pixels[y as usize * self.stride + x as usize], 255);
+                let index = self.pixel_index(x, y);
+                Color(pixel).over(&mut self.pixels[index], 255);
             }
         }
     }

@@ -3,7 +3,7 @@
 
 use std::error::Error;
 
-use crate::{NamedView, PixelCanvas, Runtime};
+use crate::{NamedView, PixelCanvas, RegionBackdrop, Runtime};
 use std::{ops::ControlFlow, os::fd::AsFd};
 use stilra_sys::{event::Signals, peercred};
 use stilra_ui::{Painter, Shapes};
@@ -152,6 +152,7 @@ impl Overlay {
         Menu {
             name,
             background: 0,
+            bounds: None,
         }
     }
 }
@@ -165,11 +166,24 @@ impl Overlay {
 pub struct Menu<'a> {
     name: &'a str,
     background: u32,
+    bounds: Option<fn(Size) -> stilra_ui::Rect>,
 }
 
 impl Menu<'_> {
     pub fn background(mut self, color: stilra_ui::Rgba) -> Self {
         self.background = color.premultiplied_argb();
+        self
+    }
+
+    /// Bounds of all menu content over its uniform background.
+    ///
+    /// ```
+    /// use stilra_app::overlay::Overlay;
+    /// use stilra_ui::Rect;
+    /// let menu = Overlay::menu("actions").bounds(|_| Rect::new(0, 0, 320, 240));
+    /// ```
+    pub fn bounds(mut self, bounds: fn(Size) -> stilra_ui::Rect) -> Self {
+        self.bounds = Some(bounds);
         self
     }
 
@@ -209,7 +223,8 @@ impl Menu<'_> {
                 ControlFlow::Continue(false) => {}
             }
 
-            window.draw(|painter, _| {
+            let bounds = self.bounds.map(|bounds| bounds(window.size()));
+            window.draw_region(bounds, |painter, _| {
                 paint(
                     model,
                     &mut stilra_ui::Brush::new(painter, &mut text, &look.theme),
@@ -296,6 +311,14 @@ impl Overlay {
 
     /// Paints the dirty overlay once the compositor has released a slot.
     pub(crate) fn draw(&mut self, paint: impl FnOnce(&mut Painter, Size)) -> Result<()> {
+        self.draw_region(None, paint)
+    }
+
+    fn draw_region(
+        &mut self,
+        bounds: Option<stilra_ui::Rect>,
+        paint: impl FnOnce(&mut Painter, Size),
+    ) -> Result<()> {
         let Some(view) = self.view.as_mut().filter(|view| view.pending()) else {
             return Ok(());
         };
@@ -310,6 +333,28 @@ impl Overlay {
         let scale = view.scale();
         let size = view.size();
         let logical = (size.width as i32, size.height as i32);
+
+        if let Some(bounds) = bounds {
+            let surface = stilra_ui::Rect::new(0, 0, logical.0, logical.1);
+            let bounds = bounds.intersection(surface);
+            view.paint_region(
+                &self.shm,
+                &self.queue,
+                &mut self.canvas,
+                RegionBackdrop {
+                    region: bounds,
+                    color: self.background,
+                },
+                |pixels| {
+                    paint(
+                        &mut Painter::in_region(pixels, bounds, scale, &mut self.shapes),
+                        size,
+                    );
+                },
+            )?;
+            return Ok(());
+        }
+
         view.paint(&self.shm, &self.queue, |physical, memory| {
             self.canvas.paint(physical, memory, |pixels| {
                 pixels.fill(self.background);

@@ -11,7 +11,7 @@ name = "wm-portal"
 path = "src/main.rs"
 
 [dependencies]
-stilra-app = { workspace = true }
+stilra-app = { workspace = true, features = ["ui"] }
 stilra-color = { workspace = true }
 stilra-config = { workspace = true }
 stilra-dbus = { workspace = true }

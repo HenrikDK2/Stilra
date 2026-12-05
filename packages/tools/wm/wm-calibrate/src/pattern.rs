@@ -177,8 +177,6 @@ pub fn paint(
     values: [i32; 3],
     pq: bool,
 ) {
-    pixels.fill_pixels(0, width * height, 0);
-
     let mut canvas = Canvas {
         pixels,
         width,
@@ -186,6 +184,35 @@ pub fn paint(
     };
 
     let scale = (width / 260).min(height / 130).clamp(1, 5);
+    let pattern_x = width / 16;
+    let pattern_width = width - 2 * pattern_x;
+    let pattern_y = height / 3;
+    let pattern_height = height / 4;
+
+    // New SHM slots start black. Only clear areas a previous pattern in this
+    // slot could have touched and the current pattern might not overwrite.
+    for y in [height / 12, height / 5, height * 2 / 3, height * 9 / 10] {
+        canvas.rect(0, y, width, GLYPHS[0].len() * scale, 0);
+    }
+
+    canvas.rect(
+        pattern_x,
+        pattern_y + pattern_height + scale,
+        pattern_width,
+        scale,
+        0,
+    );
+
+    // The paper-white split leaves one pixel uncovered when the width is odd.
+    if !pattern_width.is_multiple_of(2) {
+        canvas.rect(
+            pattern_x + pattern_width - 1,
+            pattern_y,
+            1,
+            pattern_height,
+            0,
+        );
+    }
 
     let ink = if pq {
         signal(values[0] as f32, PAPER_WHITE_REFERENCE_NITS, true)
@@ -195,11 +222,6 @@ pub fn paint(
 
     canvas.text(&label(step, values), height / 12, scale, ink);
     canvas.text(instruction(step), height / 5, scale, ink);
-
-    let pattern_x = width / 16;
-    let pattern_width = width - 2 * pattern_x;
-    let pattern_y = height / 3;
-    let pattern_height = height / 4;
 
     for index in 0..RAMP_PATCHES {
         let patch = match step {

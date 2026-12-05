@@ -24,19 +24,26 @@ pub fn run() -> Result<()> {
 /// Shows the menu until it ends. Returns the chosen item and the compositor's pid.
 fn choose() -> Result<(Option<menu::Item>, Option<u32>)> {
     let mut menu = Menu::new();
-    let compositor = Overlay::menu("osd-power").background(paint::SCRIM).run(
-        &mut menu,
-        |size| Layout::new(size.width as i32, size.height as i32),
-        Menu::handle,
-        |menu| {
-            if menu.outcome == Outcome::Open {
-                ControlFlow::Continue(std::mem::take(&mut menu.dirty))
-            } else {
-                ControlFlow::Break(())
-            }
-        },
-        paint::paint,
-    )?;
+    let compositor = Overlay::menu("osd-power")
+        .background(paint::SCRIM)
+        .bounds(|size| {
+            Layout::new(size.width as i32, size.height as i32)
+                .card(menu::View::List)
+                .inset(-8)
+        })
+        .run(
+            &mut menu,
+            |size| Layout::new(size.width as i32, size.height as i32),
+            Menu::handle,
+            |menu| {
+                if menu.outcome == Outcome::Open {
+                    ControlFlow::Continue(std::mem::take(&mut menu.dirty))
+                } else {
+                    ControlFlow::Break(())
+                }
+            },
+            paint::paint,
+        )?;
 
     match menu.outcome {
         Outcome::Run(item) => Ok((Some(item), compositor)),
