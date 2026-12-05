@@ -28,7 +28,7 @@ Design `design/screenshare/`, decision 0004, contract `research/2026-12-04-xdp-p
 
 Plan `research/2026-12-04-zero-copy-gpu-plan.md`. GPU renderer S10 in flight: headless Vulkan renderer (`--renderer`) behind software default, numbers in `benchmarks/2026-12-04-s10-gpu-renderer.md`.
 
-- Missing, in order: S7 plane planner + headless (after direct present), S8 KMS scanout, S11 GPU effects, S12 GPU HDR, S13 KMS GPU targets, S14 device-lost fallback, S4 bench items (udmabuf client mode, output-write row), `--renderer auto` as default only after it wins every row.
+- Missing, in order: S7 plane planner + headless (after direct present), S8 KMS scanout, S11 GPU effects, S12 GPU HDR, S13 KMS GPU targets, S14 device-lost fallback, `--renderer auto` as default only after it wins every row.
 
 ### Other missing features
 

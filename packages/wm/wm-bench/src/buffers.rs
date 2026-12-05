@@ -4,7 +4,7 @@ use crate::damage::{
 };
 
 use crate::surface::Surface;
-use crate::{MAX_DIMENSION, Result, content};
+use crate::{MAX_DIMENSION, Result, content, udmabuf};
 use std::{
     env, fs,
     os::{fd::AsFd, unix::fs::FileExt},
@@ -15,6 +15,8 @@ use wayland_client::{
     QueueHandle,
     protocol::{wl_buffer, wl_shm, wl_surface},
 };
+
+use wayland_protocols::wp::linux_dmabuf::zv1::client::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1;
 
 /// Pre-rendered scene taller than the surface; frames scroll through its rows.
 pub(crate) struct Atlas {
@@ -131,6 +133,7 @@ impl Buffers {
         size: (i32, i32),
         animate: bool,
         previous: Option<&Rc<Atlas>>,
+        dmabuf: Option<&ZwpLinuxDmabufV1>,
     ) -> Result<Self> {
         let file = stilra_sys::memory::anonymous_file()?;
 
@@ -170,19 +173,42 @@ impl Buffers {
             draw_shadow(&mut initial, atlas.width, size);
         }
 
+        let exporter = match dmabuf {
+            Some(_) => Some(udmabuf::Exporter::new(&file, buffer_bytes)?),
+            None => None,
+        };
+
+        let layout = udmabuf::Layout {
+            width,
+            height,
+            stride: stride as i32,
+            alpha: shadow,
+        };
+
         let mut slots = Vec::new();
 
         for slot_index in 0..2 {
             file.write_all_at(&initial, (slot_index * buffer_bytes) as u64)?;
-            let buffer = pool.create_buffer(
-                slot_index * buffer_bytes,
-                width,
-                height,
-                stride as i32,
-                format,
-                queue_handle,
-                (),
-            );
+
+            let buffer = match (&exporter, dmabuf) {
+                (Some(exporter), Some(manager)) => exporter.buffer(
+                    manager,
+                    &file,
+                    slot_index * buffer_bytes,
+                    layout,
+                    queue_handle,
+                )?,
+                _ => pool.create_buffer(
+                    slot_index * buffer_bytes,
+                    width,
+                    height,
+                    stride as i32,
+                    format,
+                    queue_handle,
+                    (),
+                ),
+            };
+
             slots.push(Slot {
                 buffer,
                 busy: false,

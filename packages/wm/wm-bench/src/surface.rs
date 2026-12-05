@@ -20,6 +20,7 @@ use wayland_protocols::wp::tearing_control::v1::client::{
     wp_tearing_control_v1::{PresentationHint, WpTearingControlV1},
 };
 
+use wayland_protocols::wp::linux_dmabuf::zv1::client::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1;
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 
 delegate_noop!(Surface: ignore WpTearingControlManagerV1);
@@ -33,6 +34,8 @@ pub(crate) struct Surface {
     surface: wl_surface::WlSurface,
     buffers: crate::buffers::Buffers,
     shm: wl_shm::WlShm,
+    /// Bound when `WM_BENCH_BUFFER=udmabuf`: buffers go through linux-dmabuf.
+    dmabuf: Option<ZwpLinuxDmabufV1>,
     mode: Mode,
     first_callback: FirstCallback,
     /// Size from the latest toplevel configure, applied on the next surface configure.
@@ -226,6 +229,7 @@ impl Dispatch<xdg_surface::XdgSurface, ()> for Surface {
                 size,
                 state.mode.animates(),
                 Some(&state.buffers.atlas),
+                state.dmabuf.as_ref(),
             )
             .expect("resize benchmark buffers");
         }
@@ -300,10 +304,27 @@ pub(super) fn run(args: &[String]) -> Result<()> {
 
     let size = requested_size()?;
     let mode = Mode::parse(args.first().map(String::as_str));
-    let buffers = crate::buffers::Buffers::new(&shm, queue_handle, size, mode.animates(), None)?;
+
+    let dmabuf = if crate::udmabuf::requested() {
+        Some(globals.bind::<ZwpLinuxDmabufV1, _, _>(queue_handle, 2..=4, ())?)
+    } else {
+        None
+    };
+    let buffers = crate::buffers::Buffers::new(
+        &shm,
+        queue_handle,
+        size,
+        mode.animates(),
+        None,
+        dmabuf.as_ref(),
+    )?;
     let surface = compositor.create_surface(queue_handle, ());
     let xdg_surface = wm_base.get_xdg_surface(&surface, queue_handle, ());
     let top = xdg_surface.get_toplevel(queue_handle, ());
+
+    if args.get(1).is_some_and(|argument| argument == "fullscreen") {
+        top.set_fullscreen(None);
+    }
 
     if args.get(1).is_some_and(|argument| argument == "tearing") {
         let manager = globals.bind::<WpTearingControlManagerV1, _, _>(queue_handle, 1..=1, ())?;
@@ -320,6 +341,7 @@ pub(super) fn run(args: &[String]) -> Result<()> {
         surface,
         buffers,
         shm,
+        dmabuf,
         mode,
         first_callback: mode.first_callback_action(),
         pending_size: None,
