@@ -43,6 +43,24 @@ impl Services {
         }
     }
 
+    /// Marks every open notification read.
+    pub(super) fn clear_notifications(&mut self) -> io::Result<()> {
+        let open: Vec<u32> = self
+            .media
+            .notifications()
+            .history()
+            .iter()
+            .filter(|entry| entry.open)
+            .map(|entry| entry.id)
+            .collect();
+
+        for id in open {
+            self.media.dismiss(id)?;
+        }
+
+        Ok(())
+    }
+
     /// Scroll over volume or brightness: one notch of `STEP` percent, clamped to 0..=100.
     pub(super) fn step(&mut self, control: Control, direction: i8) -> io::Result<()> {
         let delta = STEP * i32::from(direction);

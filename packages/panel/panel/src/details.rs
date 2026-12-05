@@ -24,6 +24,8 @@ pub enum Action {
     Reply(u32),
     Notify(u32, String),
     Dnd(bool),
+    /// Mark every open notification read.
+    ClearAll,
 }
 
 #[derive(PartialEq)]

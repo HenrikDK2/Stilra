@@ -44,6 +44,7 @@ impl Services {
                     Action::Dismiss(id) => self.media.dismiss(id)?,
                     Action::Notify(id, key) => self.media.invoke(id, &key)?,
                     Action::Dnd(enabled) => self.media.set_dnd(enabled),
+                    Action::ClearAll => self.clear_notifications()?,
                     Action::Reply(_) => {}
                 }
             }

@@ -152,6 +152,16 @@ fn notifications(rows: &mut Rows, services: &Services) {
         rows.add("Mark read".into(), Some(Action::Dismiss(entry.id)), false);
     }
 
+    let open = notifications
+        .history()
+        .iter()
+        .filter(|entry| entry.open)
+        .count();
+
+    if open > 1 {
+        rows.add("Clear all".into(), Some(Action::ClearAll), false);
+    }
+
     rows.add(
         "Do not disturb".into(),
         Some(Action::Dnd(!notifications.dnd())),
