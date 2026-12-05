@@ -1,4 +1,6 @@
 #![forbid(unsafe_code)]
+mod app_menu;
+mod app_tip;
 mod blur;
 mod buffer;
 mod calendar;
@@ -11,6 +13,7 @@ mod dock;
 mod drawer;
 mod input;
 mod live;
+mod pin;
 mod paint;
 mod popup;
 mod protocol;
@@ -27,7 +30,7 @@ use screen::Screen;
 use std::{collections::BTreeMap, error::Error, os::fd::AsFd};
 use stilra_ui::Text;
 use wayland_client::{
-    Connection,
+    Connection, QueueHandle,
     protocol::{wl_compositor::WlCompositor, wl_shm::WlShm},
 };
 
@@ -68,6 +71,7 @@ const WAYLAND: u64 = 1;
 const TERMINATE: u64 = 2;
 const CONFIG: u64 = 3;
 const MINUTE: u64 = 4;
+const TOOLTIP: u64 = 5;
 
 impl Content {
     fn timed<T>(&mut self, stage: &str, operation: impl FnOnce(&mut Self) -> T) -> T {
@@ -145,6 +149,37 @@ impl State {
                 screen.reset();
             }
         }
+    }
+
+    /// Creates, updates and paints every screen's surface and popup.
+    fn sync_screens(
+        &mut self,
+        content: &mut Content,
+        (compositor, shell, shm, handle): (
+            &WlCompositor,
+            &ZwlrLayerShellV1,
+            &WlShm,
+            &QueueHandle<State>,
+        ),
+    ) -> Result<()> {
+        for (&id, screen) in &mut self.screens {
+            screen.refresh_details(&content.services, false);
+            screen.check_app_menu();
+
+            if screen.surface.is_none() {
+                screen.create(id, compositor, shell, handle)
+            }
+
+            screen.sync_live(&self.live);
+
+            screen.sync_blur(&self.blur, compositor, handle);
+            screen.paint(id, shm, handle, content, &self.desktop)?;
+            screen.update_popup(id, &self.xdg, compositor, handle, &mut self.live);
+
+            screen.paint_popup(shm, handle, content, &self.desktop, &mut self.live)?;
+        }
+
+        Ok(())
     }
 
     fn apply_commands(&mut self, services: &mut services::Services, poll: &Poll) {
@@ -251,7 +286,9 @@ fn run() -> Result<()> {
     let compositor = state.compositor.clone().ok_or("missing wl_compositor")?;
     let shell = state.shell.clone().ok_or("missing layer shell")?;
     let shm = state.shm.clone().ok_or("missing wl_shm")?;
+    let mut tooltip = Timer::new()?;
     poll.watch(timer.as_fd(), MINUTE)?;
+    poll.watch(tooltip.as_fd(), TOOLTIP)?;
     poll.watch(connection.as_fd(), WAYLAND)?;
     poll.watch(signals.termination.as_fd(), TERMINATE)?;
 
@@ -262,25 +299,11 @@ fn run() -> Result<()> {
     loop {
         queue.dispatch_pending(&mut state)?;
         state.apply_commands(&mut content.services, &poll);
-        state.apply_rail_actions(&mut content.dock);
+        state.apply_rail_actions(&mut content.dock, path.as_deref());
+        state.arm_tooltip(&tooltip)?;
         state.sync_desktop(&mut content);
 
-        for (&id, screen) in &mut state.screens {
-            screen.refresh_details(&content.services, false);
-
-            if screen.surface.is_none() {
-                screen.create(id, &compositor, &shell, &handle)
-            }
-
-            screen.sync_live(&state.live);
-
-            screen.sync_blur(&state.blur, &compositor, &handle);
-            screen.paint(id, &shm, &handle, &mut content, &state.desktop)?;
-            screen.update_popup(id, &state.xdg, &compositor, &handle, &mut state.live);
-
-            screen.paint_popup(&shm, &handle, &mut content, &state.desktop, &mut state.live)?;
-        }
-
+        state.sync_screens(&mut content, (&compositor, &shell, &shm, &handle))?;
         state.desktop.changed = false;
         state.live.changed = false;
         connection.flush()?;
@@ -313,6 +336,11 @@ fn run() -> Result<()> {
                 if watch.as_mut().unwrap().changed()? {
                     state.apply_config(&mut content, config::load(path.as_deref()));
                 }
+            }
+            Some(TOOLTIP) => {
+                drop(guard);
+                tooltip.consume()?;
+                state.show_tooltips();
             }
             Some(MINUTE) => {
                 drop(guard);

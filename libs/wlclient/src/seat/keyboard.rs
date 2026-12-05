@@ -171,11 +171,13 @@ where
                 seat.keys.release_all();
             }
             wl_keyboard::Event::Key {
+                serial,
                 key,
                 state: WEnum::Value(state),
                 ..
             } => {
                 let seat = app.seat();
+                seat.serial = serial;
 
                 if state == wl_keyboard::KeyState::Released {
                     if seat.keys.held.is_some_and(|(held, _)| held == key) {

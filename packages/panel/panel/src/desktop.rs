@@ -1,4 +1,5 @@
 mod actions;
+pub use actions::WindowInfo;
 
 use crate::{
     State,
@@ -22,6 +23,7 @@ use wayland_protocols_wlr::foreign_toplevel::v1::client::{
 #[derive(Default)]
 struct Toplevel {
     app: String,
+    title: String,
     active: bool,
     handle: Option<Window>,
     /// Order the window appeared in; app tiles list apps by it.
@@ -187,6 +189,13 @@ impl Dispatch<Window, ()> for State {
 
                 pending.app = app_id
             }
+            window::Event::Title { title } => {
+                desktop
+                    .pending_windows
+                    .entry(handle.id())
+                    .or_default()
+                    .title = title;
+            }
             window::Event::State { state } => {
                 desktop
                     .pending_windows
@@ -202,6 +211,7 @@ impl Dispatch<Window, ()> for State {
                 let pending = desktop.pending_windows.entry(handle.id()).or_default();
                 let committed = desktop.windows.entry(handle.id()).or_default();
                 committed.app.clone_from(&pending.app);
+                committed.title.clone_from(&pending.title);
                 committed.active = pending.active;
                 committed.handle.clone_from(&pending.handle);
                 committed.seq = pending.seq;

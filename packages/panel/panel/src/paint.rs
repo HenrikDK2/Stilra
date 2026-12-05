@@ -1,3 +1,4 @@
+mod app_menu;
 mod calendar;
 mod detail;
 mod dock_icon;

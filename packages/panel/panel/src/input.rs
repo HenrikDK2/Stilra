@@ -6,6 +6,7 @@ use stilra_wlclient::{
 
 mod keyboard;
 mod pointer;
+mod rail;
 
 /// The panel surface input arrived on: its output, and whether it is the popup.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,6 +37,10 @@ impl SeatHandler for State {
     }
 
     fn pointer_event(&mut self, key: SurfaceKey, event: PointerEvent) {
+        if self.rail_pointer(key, event) {
+            return;
+        }
+
         match event {
             PointerEvent::Enter { x, y } | PointerEvent::Move { x, y } => self.hover(Some((x, y))),
             PointerEvent::Leave => self.hover(None),
@@ -222,9 +227,14 @@ impl State {
                     .hit(x.floor() as i32, y.floor() as i32)
             });
             screen.hover_rail(index);
+            screen.tip_hovered(index);
             let workspace = index
                 .zip(screen.rail.as_ref())
                 .and_then(|(index, rail)| rail.workspace_at(index));
+
+            if screen.app_menu.is_some() {
+                return;
+            }
 
             if workspace.is_some()
                 || matches!(screen.detail, Some(crate::popup::Detail::Workspace(_)))

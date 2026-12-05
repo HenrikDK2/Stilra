@@ -222,7 +222,7 @@ impl Painter<'_> {
                     self.round(tile, 2, theme.accent_text, 1);
                 }
             }
-            Detail::Live | Detail::Calendar => {}
+            Detail::Live | Detail::Calendar | Detail::AppTip(_) | Detail::AppMenu(_) => {}
             Detail::Status(control) => {
                 let (title, value) = control.description(&content.services);
 

@@ -1,8 +1,17 @@
 //! Requests the panel sends for rail clicks: workspace switch, window activate and close.
 
 use super::{Desktop, Toplevel};
-use crate::providers::AppWindows;
+use crate::providers::{AppWindows, Workspace, Workspaces};
 use wayland_client::protocol::wl_seat::WlSeat;
+use wayland_protocols_wlr::foreign_toplevel::v1::client::zwlr_foreign_toplevel_handle_v1::ZwlrForeignToplevelHandleV1 as Window;
+
+/// One window of an app as the menu lists it.
+#[derive(Clone)]
+pub struct WindowInfo {
+    pub handle: Option<Window>,
+    pub title: String,
+    pub active: bool,
+}
 
 impl Desktop {
     pub fn set_seat(&mut self, seat: WlSeat) {
@@ -22,6 +31,25 @@ impl Desktop {
         if let Some(handle) = slot.and_then(|slot| slot.handle.as_ref()) {
             handle.activate();
             manager.commit();
+        }
+    }
+
+    /// Goes to the next (`forward`) or previous workspace the switcher shows; stays at the
+    /// ends.
+    pub fn step_workspace(&self, forward: bool) {
+        let shown = self.visible_workspaces();
+        let active = shown
+            .iter()
+            .position(|&number| self.workspace(number - 1) == Workspace::Active);
+
+        let target = match active {
+            Some(position) if forward => shown.get(position + 1),
+            Some(position) => position.checked_sub(1).and_then(|before| shown.get(before)),
+            None => shown.first(),
+        };
+
+        if let Some(&number) = target {
+            self.switch_workspace(number);
         }
     }
 
@@ -56,14 +84,22 @@ impl Desktop {
     /// Focuses the app's first window, or the next one when one of them already has focus
     /// (wrapping). `false` when the app has no window.
     pub fn activate_app(&self, ids: &[String]) -> bool {
-        let windows = self.matching(ids);
+        self.cycle_app(ids, true)
+    }
 
-        let next = match windows.iter().position(|window| window.active) {
-            Some(active) => windows.get((active + 1) % windows.len()),
+    /// Focuses the app's first window, or the one after (`forward`) or before the focused
+    /// one, wrapping. `false` when the app has no window.
+    pub fn cycle_app(&self, ids: &[String], forward: bool) -> bool {
+        let windows = self.matching(ids);
+        let count = windows.len();
+
+        let target = match windows.iter().position(|window| window.active) {
+            Some(active) if forward => windows.get((active + 1) % count),
+            Some(active) => windows.get((active + count - 1) % count),
             None => windows.first(),
         };
 
-        let (Some(window), Some(seat)) = (next, &self.seat) else {
+        let (Some(window), Some(seat)) = (target, &self.seat) else {
             return false;
         };
 
@@ -72,6 +108,43 @@ impl Desktop {
         }
 
         true
+    }
+
+    /// Windows of an app with their titles, in opening order.
+    pub fn app_windows(&self, ids: &[String]) -> Vec<WindowInfo> {
+        self.matching(ids)
+            .into_iter()
+            .map(|window| WindowInfo {
+                handle: window.handle.clone(),
+                title: window.title.clone(),
+                active: window.active,
+            })
+            .collect()
+    }
+
+    /// Asks the compositor to close every window of the app.
+    pub fn close_app(&self, ids: &[String]) {
+        for window in self.matching(ids) {
+            if let Some(handle) = &window.handle {
+                handle.close();
+            }
+        }
+    }
+
+    /// Asks the compositor to close the app's focused window.
+    pub fn close_focused(&self, ids: &[String]) {
+        let focused = self.matching(ids).into_iter().find(|window| window.active);
+
+        if let Some(handle) = focused.and_then(|window| window.handle.as_ref()) {
+            handle.close();
+        }
+    }
+
+    /// Focuses one window.
+    pub fn activate_window(&self, handle: &Window) {
+        if let Some(seat) = &self.seat {
+            handle.activate(seat);
+        }
     }
 
     /// Windows whose app ID is in `ids`, in opening order.

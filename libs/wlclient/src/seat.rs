@@ -176,6 +176,7 @@ impl SeatBuilder {
             pointer_focus: None,
             keyboard_focus: None,
             position: (0.0, 0.0),
+            serial: 0,
             keys: Keys::default(),
         }
     }
@@ -202,6 +203,7 @@ pub struct Seat<K> {
     pointer_focus: Option<K>,
     keyboard_focus: Option<K>,
     position: (f64, f64),
+    serial: u32,
     keys: Keys,
 }
 
@@ -224,6 +226,16 @@ impl<K> Seat<K> {
 
     pub fn is_attached(&self) -> bool {
         self.seat.is_some()
+    }
+
+    /// Serial of the last button or key event; what `xdg_popup.grab` asks for.
+    pub fn serial(&self) -> u32 {
+        self.serial
+    }
+
+    /// The attached `wl_seat`.
+    pub fn wl_seat(&self) -> Option<&WlSeat> {
+        self.seat.as_ref()
     }
 
     /// Window under the pointer.

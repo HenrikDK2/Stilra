@@ -16,10 +16,22 @@ const KEY_HOME: u32 = 102;
 const KEY_PAGE_UP: u32 = 104;
 const KEY_PAGE_DOWN: u32 = 109;
 const KEY_T: u32 = 20;
+const KEY_F10: u32 = 68;
+const KEY_COMPOSE: u32 = 127;
+const KEY_MENU: u32 = 139;
 
 /// Applies one key press to the screen that has keyboard focus.
 pub fn press(screen: &mut crate::Screen, event: KeyEvent) {
     let key = event.key;
+
+    if screen.app_menu.is_some() {
+        screen.app_menu_key(key);
+        return;
+    }
+
+    if is_menu_key(&event) && screen.menu_for_focus() {
+        return;
+    }
 
     if screen.options.reply.is_some() {
         screen.reply_key(key, event.text);
@@ -51,6 +63,11 @@ pub fn press(screen: &mut crate::Screen, event: KeyEvent) {
     }
 
     navigate(screen, key);
+}
+
+/// The Menu key, or Shift+F10.
+fn is_menu_key(event: &KeyEvent) -> bool {
+    matches!(event.key, KEY_COMPOSE | KEY_MENU) || (event.key == KEY_F10 && event.mods.shift())
 }
 
 /// Month navigation of the calendar popup; false when `key` is not one of its keys.
