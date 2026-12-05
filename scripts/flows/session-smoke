@@ -113,6 +113,7 @@ from dmabuf_flow import FLOWS as DMABUF_FLOWS
 from syncobj_flow import FLOWS as SYNCOBJ_FLOWS
 from yuv_flow import FLOWS as YUV_FLOWS
 from calibrate_flow import calibrate, calibrate_fractional, calibrate_integer
+from polkit_flow import FLOWS as POLKIT_FLOWS
 from greeter_flow import FLOWS as GREETER_FLOWS
 from greeter_accounts_flow import FLOWS as GREETER_ACCOUNTS_FLOWS
 from lock_flow import (
@@ -384,6 +385,7 @@ if __name__ == "__main__":
     input_flows = INPUT_FLOWS + TOUCHPAD_FLOWS + GESTURE_FLOWS
     flows.update(GREETER_FLOWS)
     flows.update(GREETER_ACCOUNTS_FLOWS)
+    flows.update(POLKIT_FLOWS)
     flows.update({f.__name__.replace("_", "-"): f for f in input_flows})
     flows.update(effects_flow.named_flows(session, BIN / "wallpaper", BIN / "wm-bench", line))
     flows.update(

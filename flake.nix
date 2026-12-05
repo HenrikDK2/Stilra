@@ -13,7 +13,7 @@
       pkgs = import nixpkgs {
         inherit system;
         config.allowUnfreePredicate = pkg: builtins.elem (nixpkgs.lib.getName pkg) [
-          "wm" "wallpaper" "wm-portal" "panel" "lock" "osd" "files" "desktop" "stilra-greeter"
+          "wm" "wallpaper" "wm-portal" "panel" "lock" "osd" "files" "polkit" "desktop" "stilra-greeter"
         ];
       };
       packagesFor = pkgs: pkgs.callPackage ./nix/packages.nix {

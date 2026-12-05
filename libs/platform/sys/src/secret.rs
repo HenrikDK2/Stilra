@@ -23,6 +23,12 @@ impl SecretInput {
         }
     }
 
+    /// Inspect backing storage after clearing in debug verification builds.
+    #[cfg(debug_assertions)]
+    pub fn is_erased(&self) -> bool {
+        self.used == 0 && self.storage.iter().all(|byte| *byte == 0)
+    }
+
     pub fn is_empty(&self) -> bool {
         self.used == 0
     }
@@ -77,4 +83,28 @@ impl Drop for SecretInput {
     fn drop(&mut self) {
         self.clear();
     }
+}
+
+/// Take one copyable input event and overwrite its retained queue slot.
+pub fn take_input<T: Copy>(slot: &mut T, empty: T) -> T {
+    let value = *slot;
+
+    // SAFETY: The slot is initialized, exclusively borrowed and holds a Copy value.
+    unsafe { std::ptr::write_volatile(slot, empty) };
+
+    value
+}
+
+/// Disable core dumps and unprivileged process inspection while handling credentials.
+pub fn disable_dumps() -> io::Result<()> {
+    const PR_SET_DUMPABLE: i32 = 4;
+
+    unsafe extern "C" {
+        fn prctl(option: i32, ...) -> i32;
+    }
+
+    // SAFETY: PR_SET_DUMPABLE takes a scalar flag. All trailing arguments are zero.
+    crate::syscall::check(unsafe { prctl(PR_SET_DUMPABLE, 0usize, 0usize, 0usize, 0usize) })?;
+
+    Ok(())
 }

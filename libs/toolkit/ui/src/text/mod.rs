@@ -200,6 +200,17 @@ impl Text {
             .as_ref()
     }
 
+    /// Shape transient input without storing its text in the label or layout caches.
+    pub fn transient_label(
+        &mut self,
+        text: &str,
+        style: Style,
+        height: i32,
+        scale: Scale,
+    ) -> Option<Label> {
+        self.shaper.shape(text, style.at(height, scale))
+    }
+
     /// Like [`Text::label`], cut with an ellipsis to fit `rect`'s width.
     pub fn ellipsized(
         &mut self,

@@ -1,0 +1,15 @@
+[package]
+name = "stilra-polkit"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+stilra-app = { workspace = true, features = ["ui"] }
+stilra-ui.workspace = true
+stilra-wlclient.workspace = true
+stilra-dbus.workspace = true
+stilra-polkit-agent.workspace = true
+stilra-sys.workspace = true
+
+[lints]
+workspace = true

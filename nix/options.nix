@@ -17,7 +17,7 @@ let
 in {
   options.programs.stilra = {
     enable = mkEnableOption "Stilra";
-    components = lib.genAttrs [ "panel" "files" "wallpaper" "osd" "lock" "portal" ]
+    components = lib.genAttrs [ "panel" "files" "wallpaper" "osd" "polkit" "lock" "portal" ]
       (name: mkOption {
         type = types.bool;
         default = true;

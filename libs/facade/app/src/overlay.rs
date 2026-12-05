@@ -125,7 +125,7 @@ impl SeatHandler for Overlay {
 pub(crate) struct OverlaySession<'a> {
     pub runtime: Runtime<'a, Overlay>,
     window: Overlay,
-    _signals: Signals,
+    _signals: Option<Signals>,
     pub compositor_pid: Option<u32>,
 }
 
@@ -147,97 +147,8 @@ impl OverlaySession<'_> {
     }
 }
 
-impl Overlay {
-    /// Configure a fullscreen keyboard menu with a transparent background.
-    pub fn menu(name: &str) -> Menu<'_> {
-        Menu {
-            name,
-            background: |_| stilra_ui::Rgba::TRANSPARENT,
-            bounds: None,
-        }
-    }
-}
-
-/// Fullscreen menu presentation.
-///
-/// ```
-/// use stilra_app::overlay::Overlay;
-/// let menu = Overlay::menu("actions").background(|theme| theme.overlay_scrim);
-/// ```
-pub struct Menu<'a> {
-    name: &'a str,
-    background: fn(&stilra_ui::Theme) -> stilra_ui::Rgba,
-    bounds: Option<fn(Size) -> stilra_ui::Rect>,
-}
-
-impl Menu<'_> {
-    pub fn background(mut self, color: fn(&stilra_ui::Theme) -> stilra_ui::Rgba) -> Self {
-        self.background = color;
-        self
-    }
-
-    /// Bounds of all menu content over its uniform background.
-    ///
-    /// ```
-    /// use stilra_app::overlay::Overlay;
-    /// use stilra_ui::Rect;
-    /// let menu = Overlay::menu("actions").bounds(|_| Rect::new(0, 0, 320, 240));
-    /// ```
-    pub fn bounds(mut self, bounds: fn(Size) -> stilra_ui::Rect) -> Self {
-        self.bounds = Some(bounds);
-        self
-    }
-
-    /// Return the compositor pid after the menu closes.
-    pub fn run<M, L>(
-        self,
-        model: &mut M,
-        layout: impl Fn(Size) -> L,
-        mut input: impl FnMut(&mut M, Input, &L),
-        mut update: impl FnMut(&mut M) -> ControlFlow<(), bool>,
-        mut paint: impl FnMut(&M, &mut stilra_ui::Brush, &L),
-    ) -> Result<Option<u32>> {
-        use stilra_wlclient::{
-            LayerSurface,
-            layer::{Anchor, KeyboardInteractivity, Layer},
-        };
-        let role = LayerSurface::builder(Layer::Overlay)
-            .namespace(self.name)
-            .anchor(Anchor::all())
-            .exclusive_zone(-1)
-            .keyboard(KeyboardInteractivity::Exclusive);
-        let look = stilra_ui::Look::load();
-        let background = (self.background)(&look.theme).premultiplied_argb();
-        let mut session = Overlay::open(role, true, self.bounds.map(|_| background))?;
-        session.window.background = background;
-        let pid = session.compositor_pid;
-        let mut text = stilra_ui::Text::from_look(&look);
-        session.run(|window| {
-            let layout = layout(window.size());
-
-            for event in window.input.drain(..) {
-                input(model, event, &layout);
-            }
-
-            match update(model) {
-                ControlFlow::Break(()) => return Ok(ControlFlow::Break(())),
-                ControlFlow::Continue(true) => window.invalidate(),
-                ControlFlow::Continue(false) => {}
-            }
-
-            let bounds = self.bounds.map(|bounds| bounds(window.size()));
-            window.draw_region(bounds, |painter, _| {
-                paint(
-                    model,
-                    &mut stilra_ui::Brush::new(painter, &mut text, &look.theme),
-                    &layout,
-                )
-            })?;
-            Ok(ControlFlow::Continue(None))
-        })?;
-        Ok(pid)
-    }
-}
+mod menu;
+pub use menu::Menu;
 
 impl Overlay {
     pub(crate) fn open<'a>(
@@ -245,7 +156,20 @@ impl Overlay {
         with_seat: bool,
         solid: Option<u32>,
     ) -> Result<OverlaySession<'a>> {
-        let signals = Signals::new()?;
+        Self::open_with_wake(role, with_seat, solid, None)
+    }
+
+    fn open_with_wake<'a>(
+        role: LayerBuilder<'_>,
+        with_seat: bool,
+        solid: Option<u32>,
+        wake: Option<std::os::fd::BorrowedFd<'a>>,
+    ) -> Result<OverlaySession<'a>> {
+        let signals = if wake.is_none() {
+            Some(Signals::new()?)
+        } else {
+            None
+        };
         let (source, window) = Self::connect(role, with_seat, solid)?;
 
         let compositor_pid = if with_seat {
@@ -256,7 +180,14 @@ impl Overlay {
             None
         };
         let mut runtime = Runtime::new(source)?;
-        runtime.on_readable(signals.termination.try_clone()?, |_, _| Ok(false))?;
+
+        if let Some(signals) = &signals {
+            runtime.on_readable(signals.termination.try_clone()?, |_, _| Ok(false))?;
+        }
+
+        if let Some(fd) = wake {
+            runtime.on_readable(fd, |_, _| Ok(true))?;
+        }
 
         Ok(OverlaySession {
             runtime,

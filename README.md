@@ -180,6 +180,7 @@ for more settings.
 | Wallpaper | Included with `wm`. Set `wallpaper = off` at the top level to disable it, or `wallpaper = on` to enable it. |
 | Portal | Included with `wm`. Set the environment variable `WM_PORTAL` to an empty value before starting Stilra to disable it, or leave it unset for normal startup. |
 | Files | Install `files` or `desktop`. It opens on demand. Leave the package out of a component-by-component install, or remove or change its shortcut in `keybinds`. |
+| Polkit agent | Install `polkit` or `desktop` for session authentication dialogs. See [Polkit setup](docs/design/polkit/README.md). |
 | OSD | Install `osd` or `desktop`. Shortcuts start it on demand. Leave it out of a component-by-component install to disable the indicators and power menu. |
 | Lock | Install `lock` or `desktop` to enable the lock command and logind watcher. Leave it out of a component-by-component install to disable both. For password unlock, make sure your system provides the setuid `unix_chkpwd` helper before locking. |
 
