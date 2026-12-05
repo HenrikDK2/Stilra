@@ -5,26 +5,32 @@ use wm_core::layout::Rect;
 
 impl Surface {
     pub fn buffer_rect(&self) -> Rect {
-        let c = self.content();
+        self.buffer_rect_in(self.content())
+    }
 
+    /// Buffer rectangle when the content area is `c`.
+    pub fn buffer_rect_in(&self, content: Rect) -> Rect {
         let x = if self.border && self.anchor_buffer.0 {
-            c.x + c.w - self.image_w
+            content.x + content.w - self.image_w
         } else {
-            c.x
+            content.x
         };
 
         let y = if self.border && self.anchor_buffer.1 {
-            c.y + c.h - self.image_h
+            content.y + content.h - self.image_h
         } else {
-            c.y
+            content.y
         };
 
         Rect::new(x, y, self.image_w, self.image_h)
     }
 
     pub fn content(&self) -> Rect {
-        let r = self.rect.unwrap_or_default();
+        self.content_in(self.rect.unwrap_or_default())
+    }
 
-        if self.border { r.inset() } else { r }
+    /// Content area when the tile is `tile`.
+    pub fn content_in(&self, tile: Rect) -> Rect {
+        if self.border { tile.inset() } else { tile }
     }
 }
