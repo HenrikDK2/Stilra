@@ -1,0 +1,59 @@
+//! Local account names and login UID limits.
+
+use std::{fs, io};
+
+/// Local passwd entries and the UID interval for interactive accounts.
+///
+/// ```no_run
+/// let accounts = stilra_login::Accounts::local()?;
+/// for user in accounts.users() { println!("{user}"); }
+/// # Ok::<(), std::io::Error>(())
+/// ```
+pub struct Accounts {
+    passwd: String,
+    minimum: u32,
+    maximum: u32,
+}
+
+impl Accounts {
+    pub fn local() -> io::Result<Self> {
+        let limits = fs::read_to_string("/etc/login.defs").unwrap_or_default();
+        let limit = |name| {
+            limits.lines().find_map(|line| {
+                let mut words = line.split_whitespace();
+
+                if words.next()? != name {
+                    return None;
+                }
+
+                words.next()?.parse().ok()
+            })
+        };
+
+        Ok(Self {
+            passwd: fs::read_to_string("/etc/passwd")?,
+            minimum: limit("UID_MIN").unwrap_or(1000).max(1),
+            maximum: limit("UID_MAX").unwrap_or(60000),
+        })
+    }
+
+    pub fn users(&self) -> impl Iterator<Item = &str> {
+        self.passwd.lines().filter_map(|line| {
+            let mut fields = line.split(':');
+            let name = fields.next()?;
+            let uid = fields.nth(1)?.parse().ok()?;
+
+            (!name.is_empty() && (self.minimum..=self.maximum).contains(&uid)).then_some(name)
+        })
+    }
+
+    pub fn display_name(&self, user: &str) -> Option<&str> {
+        let line = self
+            .passwd
+            .lines()
+            .find(|line| line.split(':').next() == Some(user))?;
+        let name = line.split(':').nth(4)?.split(',').next()?.trim();
+
+        (!name.is_empty()).then_some(name)
+    }
+}

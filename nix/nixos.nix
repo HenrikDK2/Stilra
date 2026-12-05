@@ -1,12 +1,22 @@
 { config, lib, pkgs, stilraPackages, ... }:
 let
   cfg = config.programs.stilra;
+  greeter = config.services.stilra.greeter;
 in {
   imports = [ ./options.nix ];
 
   options.programs.stilra.installDefaults = lib.mkEnableOption "system-wide Stilra configuration defaults";
 
-  config = lib.mkIf cfg.enable {
+  options.services.stilra.greeter = {
+    enable = lib.mkEnableOption "the Stilra graphical login screen through greetd";
+    users = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [];
+      description = "Accounts offered by the greeter. An empty list selects local accounts within the login UID range.";
+    };
+  };
+
+  config = lib.mkMerge [ (lib.mkIf cfg.enable {
     environment.systemPackages = [ stilraPackages.compositor ]
       ++ lib.mapAttrsToList (name: _: stilraPackages.${name})
         (lib.filterAttrs (name: enabled: enabled && name != "portal") cfg.components);
@@ -24,5 +34,20 @@ in {
         wm = stilraPackages.compositor;
       };
     };
-  };
+  }) (lib.mkIf greeter.enable {
+    programs.stilra.enable = lib.mkDefault true;
+    services.displayManager.defaultSession = lib.mkDefault "stilra";
+    services.greetd.enable = true;
+    services.greetd.settings.default_session = {
+      user = "greeter";
+      command = "exec " + lib.escapeShellArgs ([
+        "${pkgs.coreutils}/bin/env"
+        "XDG_DATA_DIRS=${config.services.displayManager.sessionData.desktops}/share:/run/current-system/sw/share:/usr/share"
+      ] ++ lib.optional (greeter.users != []) "STILRA_GREETER_USERS=${lib.concatStringsSep " " greeter.users}" ++ [
+        "${stilraPackages.compositor}/bin/wm"
+        "--backend" "kms"
+        "--greeter" "${stilraPackages.greeter}/bin/stilra-greeter"
+      ]);
+    };
+  }) ];
 }

@@ -1,0 +1,274 @@
+//! Stilra's greetd client, presented on a private compositor connection.
+
+mod auth;
+mod choices;
+mod input;
+
+use std::{error::Error, ops::ControlFlow, thread};
+
+use stilra_app::{
+    LockViews, Mailbox, PixelCanvas, Runtime,
+    lock_screen::{
+        Painting,
+        sign_in::{Answer, Control, View},
+    },
+    lock_views,
+};
+
+use stilra_greetd::{Client, Prompt};
+use stilra_login::{PowerAction, RequestKind};
+use stilra_time::LocalTime;
+use stilra_ui::widgets::Secret;
+use stilra_wlclient::{OutputId, Seat, Source, wayland_client::protocol::wl_seat::WlSeat};
+
+type Result<T> = std::result::Result<T, Box<dyn Error>>;
+
+const CHOICES: &[Control] = &[
+    Control::User,
+    Control::Session,
+    Control::Submit,
+    Control::Reboot,
+    Control::PowerOff,
+];
+const PROMPT: &[Control] = &[Control::Answer, Control::Submit];
+const ACKNOWLEDGE: &[Control] = &[Control::Submit];
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Stage {
+    Locking,
+    Choose,
+    Busy,
+    Prompt(Prompt),
+    Exit(i32),
+}
+
+/// The UI owns each conversation; one request at a time borrows the socket.
+struct App {
+    screens: LockViews<Self, PixelCanvas>,
+    seat: Seat<OutputId>,
+    stage: Stage,
+    focus: Control,
+    painting: Painting,
+    time: LocalTime,
+    deadline: u64,
+    users: Vec<choices::User>,
+    sessions: Vec<choices::Session>,
+    user: usize,
+    session: usize,
+    secret: Secret,
+    caps: bool,
+    note: String,
+    failed: bool,
+    client: Option<Client>,
+    auth: Mailbox<auth::Result>,
+    power: Mailbox<std::io::Result<()>>,
+}
+
+lock_views!(App, screens, granted, finished);
+stilra_wlclient::delegate_seat!(App);
+
+impl App {
+    fn granted(&mut self) {
+        self.choose();
+    }
+
+    fn finished(&mut self) {
+        self.stage = Stage::Exit(1);
+    }
+
+    fn choose(&mut self) {
+        self.stage = Stage::Choose;
+        self.focus = Control::Submit;
+        self.failed = false;
+        self.note = if self.users.is_empty() {
+            "No login accounts found".into()
+        } else {
+            String::new()
+        };
+        self.screens.invalidate();
+    }
+
+    fn request(&mut self, request: auth::Request) {
+        let mail = self.auth.clone();
+        let client = self.client.take();
+        self.secret.clear();
+        self.stage = Stage::Busy;
+        self.failed = false;
+        self.note = "Please wait…".into();
+        self.screens.invalidate();
+
+        if let Err(error) = thread::Builder::new().name("greetd".into()).spawn(move || {
+            let _ = mail.send(request.run(client));
+        }) {
+            self.failure(error.to_string());
+        }
+    }
+
+    fn received(&mut self, result: auth::Result) {
+        self.client = result.client;
+
+        match result.outcome {
+            auth::Outcome::Ready => {
+                let session = &self.sessions[self.session];
+                self.request(auth::Request::Start {
+                    command: session.command.clone(),
+                    desktop: session.desktop.clone(),
+                });
+            }
+            auth::Outcome::Prompt(kind, text) => {
+                self.stage = Stage::Prompt(kind);
+                self.focus = match kind {
+                    Prompt::Secret | Prompt::Visible => Control::Answer,
+                    Prompt::Info | Prompt::Error => Control::Submit,
+                };
+                self.failed = kind == Prompt::Error;
+                self.note = text;
+            }
+            auth::Outcome::Failed(error) => self.failure(error),
+            auth::Outcome::Cancelled => self.choose(),
+            auth::Outcome::Started => self.stage = Stage::Exit(0),
+        }
+
+        self.screens.invalidate();
+    }
+
+    fn failure(&mut self, error: String) {
+        self.choose();
+        self.note = error;
+        self.failed = true;
+    }
+
+    fn power(&mut self, action: PowerAction) {
+        self.stage = Stage::Busy;
+        self.note = "Requesting power action…".into();
+        self.failed = false;
+        self.screens.invalidate();
+        let mail = self.power.clone();
+
+        RequestKind::Power {
+            action,
+            interactive: false,
+        }
+        .spawn(move |result| {
+            let _ = mail.send(result);
+        });
+    }
+
+    fn enabled(&self) -> &'static [Control] {
+        match self.stage {
+            Stage::Choose => CHOICES,
+            Stage::Prompt(Prompt::Secret | Prompt::Visible) => PROMPT,
+            Stage::Prompt(_) => ACKNOWLEDGE,
+            _ => &[],
+        }
+    }
+
+    fn frame(&mut self, now: u64) -> Result<ControlFlow<i32, (u64, bool)>> {
+        if let Stage::Exit(status) = self.stage {
+            return Ok(ControlFlow::Break(status));
+        }
+
+        if now >= self.deadline {
+            self.time = LocalTime::now();
+            self.deadline = now + (60 - u64::from(self.time.second)) * 1_000_000_000;
+            self.screens.invalidate();
+        }
+
+        let visible;
+
+        let answer = match self.stage {
+            Stage::Prompt(Prompt::Visible) => {
+                visible = self.secret.reveal();
+                Answer::Visible(&visible)
+            }
+            Stage::Prompt(Prompt::Secret) => Answer::Secret {
+                dots: self.secret.len(),
+                caps: self.caps,
+            },
+            _ => Answer::Hidden,
+        };
+
+        let view = View {
+            time: &self.time,
+            user: self
+                .users
+                .get(self.user)
+                .map_or("User: —", |user| &user.label),
+            session: &self.sessions[self.session].label,
+            answer,
+            note: &self.note,
+            submit: if matches!(self.stage, Stage::Prompt(_)) {
+                "Continue"
+            } else {
+                "Sign in"
+            },
+            failed: self.failed,
+            focus: self.focus,
+            enabled: self.enabled(),
+        };
+
+        let painting = &mut self.painting;
+        let painted = self.screens.paint(|_, canvas, size, memory| {
+            canvas.paint(size, memory, |pixels| painting.sign_in(pixels, size, &view));
+        })?;
+
+        Ok(ControlFlow::Continue((self.deadline, painted > 0)))
+    }
+}
+
+fn run() -> Result<i32> {
+    let sessions = choices::sessions();
+
+    if sessions.is_empty() {
+        return Err("No Wayland sessions found".into());
+    }
+
+    let (source, globals) = Source::<App>::connect()?;
+    let queue = source.handle();
+    let mut runtime = Runtime::new(source)?;
+    let mut seat = Seat::<OutputId>::builder().keyboard().pointer().build();
+    seat.attach(globals.bind::<WlSeat, App>(&queue, 5)?);
+
+    let mut app = App {
+        screens: LockViews::request(&globals, &queue)?,
+        seat,
+        stage: Stage::Locking,
+        focus: Control::Submit,
+        painting: Painting::fixed(),
+        time: LocalTime::now(),
+        deadline: 0,
+        users: choices::users(),
+        sessions,
+        user: 0,
+        session: 0,
+        secret: Secret::default(),
+        caps: false,
+        note: String::new(),
+        failed: false,
+        client: None,
+        auth: runtime.mailbox(|app: &mut App, result| {
+            app.received(result);
+            Ok(())
+        })?,
+        power: runtime.mailbox(|app: &mut App, result: std::io::Result<()>| {
+            match result {
+                Ok(()) => app.choose(),
+                Err(error) => app.failure(format!("Power action failed: {error}")),
+            }
+
+            Ok(())
+        })?,
+    };
+
+    runtime.run_lock(&mut app, App::frame, |_, _| Ok(()))
+}
+
+fn main() {
+    match run() {
+        Ok(status) => std::process::exit(status),
+        Err(error) => {
+            eprintln!("stilra-greeter: {error}");
+            std::process::exit(1);
+        }
+    }
+}

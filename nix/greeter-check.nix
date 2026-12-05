@@ -1,0 +1,39 @@
+{ nixpkgs, pkgs, system, module, packages }:
+let
+  evaluate = enabled: extra: (nixpkgs.lib.nixosSystem {
+    inherit system;
+    modules = [
+      module
+      {
+        nixpkgs.overlays = [ (_: _: { stilraPackages = packages; }) ];
+        system.stateVersion = "26.05";
+        services.stilra.greeter.enable = enabled;
+      }
+      extra
+    ];
+  }).config;
+  enabled = evaluate true { services.stilra.greeter.users = [ "alice" "bob" ]; };
+  sddm = evaluate false {
+    programs.stilra.enable = true;
+    services.displayManager.sddm.enable = true;
+  };
+  gdm = evaluate false {
+    programs.stilra.enable = true;
+    services.displayManager.gdm.enable = true;
+  };
+  command = builtins.unsafeDiscardStringContext enabled.services.greetd.settings.default_session.command;
+  contains = needle: pkgs.lib.hasInfix (builtins.unsafeDiscardStringContext needle) command;
+in
+assert enabled.services.greetd.enable;
+assert enabled.services.greetd.settings.default_session.user == "greeter";
+assert enabled.services.displayManager.defaultSession == "stilra";
+assert builtins.elem "stilra" enabled.services.displayManager.sessionData.sessionNames;
+assert contains "${packages.compositor}/bin/wm";
+assert contains "--greeter";
+assert contains "${packages.greeter}/bin/stilra-greeter";
+assert contains "STILRA_GREETER_USERS=alice bob";
+assert sddm.services.displayManager.sddm.enable && !sddm.services.greetd.enable;
+assert gdm.services.displayManager.gdm.enable && !gdm.services.greetd.enable;
+assert sddm.services.displayManager.defaultSession == null;
+assert gdm.services.displayManager.defaultSession == null;
+pkgs.runCommand "stilra-greeter-module-check" {} "touch $out"

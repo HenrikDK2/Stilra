@@ -44,6 +44,8 @@ pub struct DesktopEntry {
     pub hidden: bool,
     /// `Terminal`: the program wants a terminal window.
     pub terminal: bool,
+    /// Desktop names advertised by a display-manager session.
+    pub desktop_names: Vec<String>,
     /// `StartupWMClass`: the window class or app ID the program's windows use.
     pub startup_wm_class: Option<String>,
     /// `MimeType` values the program opens.
@@ -84,6 +86,10 @@ impl DesktopEntry {
             no_display: flag(group, "NoDisplay"),
             hidden: flag(group, "Hidden"),
             terminal: flag(group, "Terminal"),
+            desktop_names: group
+                .get("DesktopNames")
+                .map(ini::semicolon_list)
+                .unwrap_or_default(),
             startup_wm_class: string("StartupWMClass"),
             mime_types: group
                 .get("MimeType")
@@ -114,6 +120,7 @@ fn wanted_key(key: &str, tags: &[String]) -> bool {
                 | "NoDisplay"
                 | "Hidden"
                 | "Terminal"
+                | "DesktopNames"
                 | "StartupWMClass"
                 | "MimeType"
         ),

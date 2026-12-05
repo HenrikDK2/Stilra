@@ -305,6 +305,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "stilra-greetd"
+version = "0.1.0"
+
+[[package]]
+name = "stilra-greeter"
+version = "0.1.0"
+dependencies = [
+ "stilra-app",
+ "stilra-desktop",
+ "stilra-greetd",
+ "stilra-login",
+ "stilra-time",
+ "stilra-ui",
+ "stilra-wlclient",
+]
+
+[[package]]
 name = "stilra-icons"
 version = "0.1.0"
 dependencies = [

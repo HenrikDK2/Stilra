@@ -95,7 +95,7 @@ robustness target="" iterations="20000":
 
 [private]
 flow-tools:
-    @cargo build --quiet --locked --profile flow -p wm -p wm-bench -p wm-portal -p wm-wallpaper -p panel -p osd -p wm-calibrate -p lock -p files -p stilra-font --bins --example flow-client --example panel-player --example panel-fixtures --example portal-frontend --example font_scan
+    @cargo build --quiet --locked --profile flow -p wm -p wm-bench -p wm-portal -p wm-wallpaper -p panel -p osd -p wm-calibrate -p lock -p stilra-greeter -p files -p stilra-font --bins --example flow-client --example panel-player --example panel-fixtures --example portal-frontend --example font_scan
 
 # Independent, event-driven compositor flows.
 smoke: flow-tools

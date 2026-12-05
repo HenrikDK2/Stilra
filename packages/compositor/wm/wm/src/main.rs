@@ -17,10 +17,7 @@ use output::scale;
 use render::{animation, effects, gpu};
 use session::{autostart, socket, spawn};
 use state::State;
-use std::{
-    io::{self, Write},
-    os::fd::AsFd,
-};
+use std::io::{self, Write};
 
 use wayland_server::Display;
 
@@ -74,6 +71,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         renderer,
         gpu_retry,
         planes,
+        greeter: greeter_binary,
         ..
     } = options;
 
@@ -85,8 +83,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let runtime = std::env::var_os("XDG_RUNTIME_DIR").ok_or("missing runtime directory")?;
-    let socket = socket::bind(name, &runtime)?;
-    let name = socket.socket_name().unwrap().to_str().unwrap();
+    let restricted = greeter_binary.is_some();
+    let (socket, name) = socket::open(name, &runtime, restricted)?;
+    let name = name.as_str();
     let mut d = Display::new()?;
     let mut handle = d.handle();
     handlers::register(&handle, backend == "headless", kms_options.fake.is_some())?;
@@ -131,10 +130,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         size.0,
         size.1,
         programs,
-        trace::Trace::new(path, trace_events)?,
+        trace::Trace::new(path.filter(|_| !restricted), trace_events)?,
         modifier,
         std::mem::take(&mut config.layouts),
     )?;
+    s.greeter = restricted;
     s.start_outputs(&handle, refresh_mhz, outputs, &config, &backend);
     let canvas = (s.w, s.h);
     renderer.open_into(&mut s, gpu_retry, &backend, canvas, scale)?;
@@ -144,34 +144,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     s.fake_kms_clock = fake_clock.is_some();
     kms_options.start_planes(&mut s, planes, plan.as_ref())?;
     s.direct_dmabuf = backend == "headless";
-    s.idle.suspend_enabled = backend != "headless"
-        || std::env::var_os("WM_TEST_LOGIND").is_some()
-            && std::env::var_os("DBUS_SYSTEM_BUS_ADDRESS").is_some();
+    s.idle.suspend_enabled = !restricted
+        && (backend != "headless"
+            || std::env::var_os("WM_TEST_LOGIND").is_some()
+                && std::env::var_os("DBUS_SYSTEM_BUS_ADDRESS").is_some());
     s.share.refresh_mhz = refresh_mhz as u32;
     s.set_time_scale(scale);
     kms_options.start_color(&mut s, plan.as_ref(), &backend, outputs);
-    let config::startup::Companions {
-        wallpaper,
-        wallpaper_off,
-        panel,
-    } = s.apply_startup_config(config, keyboard)?;
+    let companions = s.apply_startup_config(config, keyboard)?;
     s.show_errors(&errors)?;
     s.xkeys = xkeys;
     let poll = s.dma_poll.clone();
     s.notice.configure(term, launch, config_path.as_deref());
-    s.configure_wallpaper(wallpaper, wallpaper_off, config_path.as_deref());
-    s.configure_panel(panel, config_path.as_deref());
-    s.notice.watch(&poll, watch.as_ref())?;
-    s.open_fake_input(&poll)?;
-    s.watch_timers(&poll)?;
-    let mut screensaver = session::idle::screensaver::ScreenSaver::open(&poll).ok();
-    poll.watch(socket.as_fd(), 1)?;
-    poll.watch(d.as_fd(), 2)?;
-    poll.watch(s.programs.signals.as_fd(), 3)?;
-    poll.watch(s.programs.signals.termination.as_fd(), 9)?;
-    // The portal connects before any public client is accepted.
-    s.programs
-        .boot_portal(&poll, &mut handle, config_path.as_deref())?;
+    companions.configure(&mut s, config_path.as_deref());
+    let mut screensaver = session::watch(&mut s, &poll, watch.as_ref(), socket.as_ref(), &d)?;
+
+    session::boot_portal(&mut s, &poll, &mut handle, config_path.as_deref())?;
 
     if let Some(x) = &mut xserver {
         x.listen(&poll)?;
@@ -205,9 +193,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         None
     };
     let mut starts = autostart::Autostart::new(&poll, scale)?;
+    let mut greeter = session::greeter::Greeter::launch(
+        greeter_binary.as_deref(),
+        &mut handle,
+        &s.programs.signals,
+    )?;
     println!("{name}");
     io::stdout().flush()?;
     let measure_compose = std::env::var_os("WM_BENCH_COMPOSE").is_some();
+
     starts.configure(&s)?;
 
     while !s.exit {
@@ -258,7 +252,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             xwayland::READY => xserver.as_mut().unwrap().ready(&mut s, &poll)?,
             5 => headless.tick(&mut s, refresh)?,
-            1 => socket::accept_clients(&socket, &s.policy, &mut handle)?,
+            1 => socket::accept_clients(socket.as_ref().unwrap(), &s.policy, &mut handle)?,
             2 => {
                 d.dispatch_clients(&mut s)?;
                 s.cleanup();
@@ -267,6 +261,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             4 => nested.as_mut().unwrap().dispatch(&mut s)?,
             3 => match s.programs.signals.read()? {
                 (12, _) if devices.is_none() => s.exit = true,
+                (17, _) if restricted => {
+                    if greeter.as_mut().unwrap().exited()? {
+                        break;
+                    }
+                }
                 (17, _) => {
                     s.reap_programs();
 
@@ -323,6 +322,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         s.shm_retirement.submit();
     }
 
+    drop(greeter);
     drop(kms);
     s.trace.write()?;
 

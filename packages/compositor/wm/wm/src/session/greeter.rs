@@ -1,0 +1,64 @@
+//! Spawn the greeter on wm's sole private Wayland connection.
+
+use std::{
+    io,
+    os::unix::net::UnixStream,
+    path::Path,
+    process::{Child, Command, Stdio},
+    sync::Arc,
+};
+
+use stilra_sys::{event::Signals, inherit::descriptor};
+use wayland_server::{DisplayHandle, backend::ClientData};
+
+struct Peer;
+
+impl ClientData for Peer {}
+
+pub struct Greeter(Child);
+
+impl Greeter {
+    pub fn launch(
+        binary: Option<&Path>,
+        display: &mut DisplayHandle,
+        signals: &Signals,
+    ) -> io::Result<Option<Self>> {
+        binary
+            .map(|path| Self::start(path, display, signals))
+            .transpose()
+    }
+
+    fn start(binary: &Path, display: &mut DisplayHandle, signals: &Signals) -> io::Result<Self> {
+        let (server, client) = UnixStream::pair()?;
+        let mut command = Command::new(binary);
+        let fd = descriptor(&mut command, client)?;
+        command
+            .env("WAYLAND_SOCKET", fd.to_string())
+            .env_remove("WAYLAND_DISPLAY")
+            .env_remove("WAYLAND_DEBUG")
+            .env_remove("DISPLAY")
+            .stdin(Stdio::null());
+        signals.restore_in_child(&mut command);
+        let child = Self(command.spawn()?);
+        display.insert_client(server, Arc::new(Peer))?;
+
+        Ok(child)
+    }
+
+    pub fn exited(&mut self) -> io::Result<bool> {
+        match self.0.try_wait()? {
+            Some(status) if status.success() => Ok(true),
+            Some(status) => Err(io::Error::other(format!(
+                "stilra-greeter exited with {status}"
+            ))),
+            None => Ok(false),
+        }
+    }
+}
+
+impl Drop for Greeter {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}

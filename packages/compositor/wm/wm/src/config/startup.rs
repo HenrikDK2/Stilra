@@ -2,8 +2,17 @@
 
 use super::{Config, State, io, source};
 use crate::{args::Options, backend::nested::probe::Host, input::layouts::PreparedLayouts};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use stilra_config::WatchedConfig;
+
+const GREETER_CONFIG: &str = "workspace-swipe = no
+idle {
+    dim = off
+    lock = off
+    screen-off = off
+    suspend = off
+}
+";
 
 pub(crate) struct Startup {
     pub path: Option<PathBuf>,
@@ -13,6 +22,21 @@ pub(crate) struct Startup {
 }
 
 pub(crate) fn load(options: &mut Options) -> Result<Option<Startup>, Box<dyn std::error::Error>> {
+    if options.greeter.is_some() {
+        let config = Config::parse(GREETER_CONFIG, options.modifier)
+            .expect("embedded greeter configuration");
+
+        return Ok(Some(Startup {
+            path: None,
+            watch: None,
+            loaded: source::Loaded {
+                config,
+                keyboard: None,
+            },
+            errors: Vec::new(),
+        }));
+    }
+
     let required = options.config.is_some();
     let watch_enabled = !options.check && !options.kms_options.dry;
     let path = source::path(options.config.take(), watch_enabled)?;
@@ -46,6 +70,15 @@ pub(crate) struct Companions {
     pub wallpaper: Option<Vec<String>>,
     pub wallpaper_off: bool,
     pub panel: Option<bool>,
+}
+
+impl Companions {
+    pub(crate) fn configure(self, state: &mut State, path: Option<&Path>) {
+        if !state.greeter {
+            state.configure_wallpaper(self.wallpaper, self.wallpaper_off, path);
+            state.configure_panel(self.panel, path);
+        }
+    }
 }
 
 impl State {

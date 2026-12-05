@@ -48,6 +48,7 @@ packages/<role>/<component>/<crate>/   folder = cargo crate name; libs/<layer>/<
   shell/osd/               the osd package
     osd/             bin `osd`: command and device policy for TimedOverlay indicators and an Overlay power menu
   shell/lock/              the lock screen package
+  shell/greeter/           the greetd login screen package
     lock/            bin `lock`: session lock on stilra-app LockViews and Runtime::run_lock; app.rs handles editing, auth verdicts and unlock policy, app/seat.rs routes input, background.rs selects wallpaper, auth.rs runs `unix_chkpwd`, fingerprint.rs verifies through fprintd
   apps/files/
     files/           bin `files`: standalone file manager; app modules own window, list, filter, path bar, menus, theme, input and sidebar; ops_ui owns the operation queue, dialogs and inline names
@@ -96,17 +97,18 @@ libs/                shared libraries
       src/text_edit.rs  single-line UTF-8 edits and selection
     color/           lib `stilra-color`: pure color model and transforms (HDR/SDR); color temperature gains (`temperature.rs`), ICC display profiles (`icc.rs`: matrix and LUT, v2/v4; `icc/pipeline.rs`: SDR and HDR correction grids); `Rgba` straight 8-bit color (hex, premultiply, lerp) shared by raster, svg, config
   services/
-    desktop/         lib `stilra-desktop`: key-file parser (`ini`), `.desktop` entries (localized Name, NoDisplay, Exec field codes, StartupWMClass), `Applications` (app ID lookup, menu, MIME handlers), `MimeGlobs` (globs2), `Launch` + `Children` (clean-env spawn, optional setsid and activation token, reaping)
+    desktop/         lib `stilra-desktop`: key-file parser (`ini`), `.desktop` entries (localized Name, NoDisplay, Exec field codes, StartupWMClass), `Applications` (app ID lookup, menu, MIME handlers), `wayland_sessions` (installed session entries), `MimeGlobs` (globs2), `Launch` + `Children` (clean-env spawn, optional setsid and activation token, reaping)
     mpris/           lib `stilra-mpris`: session bus player discovery, borrowed snapshots, on-demand position and transport commands
     network/         lib `stilra-network`: NetworkManager mirror, borrowed Wi-Fi, Ethernet and VPN models, and asynchronous commands
     bluetooth/       lib `stilra-bluetooth`: BlueZ mirror, borrowed adapter and device models, and outgoing pairing agent
     upower/          lib `stilra-upower`: aggregate battery snapshot and ownership tracking
-    login/           lib `stilra-login`: session lookup, seat control and device leases, sleep inhibitors and logind action requests
+    login/           lib `stilra-login`: local accounts, session lookup, seat control and device leases, sleep inhibitors and logind action requests
+    greetd/          lib `stilra-greetd`: framed greetd JSON requests and PAM conversation replies
     backlight/       lib `stilra-backlight`: sysfs discovery, cached brightness, level conversion and change FD
     config/          lib `stilra-config`: lexer, diagnostics, value parsers, layout-preserving edits, atomic default file creation and component block insertion; feature `watch`: readiness-driven config reload
     pulse/           lib `stilra-pulse`: Pulse native sinks, sources and playback streams; command.rs encodes controls; link.rs handles inotify reconnect
   facade/
-    app/             lib `stilra-app`: shell client facade, named popup and per-output layer views, session-lock views, paced repaint and deadlines, input, ordered single-instance command sockets, optional settings schemas, timed cards and fullscreen menus, bounded solid backdrops, Pulse subscriptions, bounded worker lanes and mailboxes; `DamageSurface` tracks repaint history and `CroppedSurface` pans a retained child buffer; lock_screen provides account and frame rendering, lock_watch launches the screen and holds the logind delay until its first acknowledged commit
+    app/             lib `stilra-app`: shell client facade, named popup and per-output layer views, session-lock views, paced repaint and deadlines, input, ordered single-instance command sockets, optional settings schemas, timed cards and fullscreen menus, bounded solid backdrops, Pulse subscriptions, bounded worker lanes and mailboxes; `DamageSurface` tracks repaint history and `CroppedSurface` pans a retained child buffer; lock_screen provides account and frame rendering, shared clocks and sign-in controls, lock_watch launches the screen and holds the logind delay until its first acknowledged commit
   support/
     test/            lib `stilra-test` (dev-dependency only): Sandbox (temp dir + XDG env), KillOnDrop, Watchdog, fd waits, CaptureDump (atomic raw frame fixtures), `robustness` (seeded mutation check for parsers with per-input allocation cap via `AllocationProbe` from sys; `just robustness`)
 scripts/             entry points behind `just` recipes, grouped by purpose; run from the repo root
@@ -123,6 +125,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose; run
 Flake outputs (`nix build .#<name>`); each builds only its crates with `cargo -p`:
 
 - `lock`: `lock` (lock screen, optional; password auth needs setuid `unix_chkpwd`).
+- `greeter`: `stilra-greeter` (greetd login screen, optional).
 - `wm`: `wm`, `wm-wallpaper` (bin `wallpaper`), `wm-calibrate`, `wm-portal` and the portal/D-Bus data of `packages/portals/wm/wm-portal/data`; wallpaper and `wm-portal` are optional at runtime.
 - `panel`: `panel`, wrapped with the Papirus icon theme on `XDG_DATA_DIRS`.
 - `osd`: `osd`; wm key bindings start it, absent binary shows the missing-program notice.
@@ -167,6 +170,7 @@ and completion live in `capture/pace_copy.rs`.
 - Portal wire codec: `stilra-pipewire` depends on nothing and forbids unsafe. Direct dependencies are in crate manifests.
 - `stilra-svg` -> `stilra-raster`; `stilra-desktop` -> `stilra-os`, `stilra-sys`; `stilra-icons` -> `stilra-image`, `stilra-svg`, `stilra-raster`, `stilra-os`, `stilra-desktop`; `panel` -> `stilra-os` (tooltip time scale), `stilra-icons` (themes are installed at runtime, never vendored), `stilra-ui` (feature `icons`); `stilra-ui` -> `stilra-raster`, `stilra-font`, `stilra-config`, `stilra-color`, optional `stilra-icons`.
 - `lock` -> `stilra-wlclient`, `stilra-ui`, `stilra-image`, `stilra-time`, `stilra-os`, `stilra-config`, `stilra-dbus`. Package `lock` (flake output, in `desktop`); wm runs without it.
+- `stilra-greeter` -> `stilra-app`, `stilra-desktop`, `stilra-greetd`, `stilra-login`, `stilra-time`, `stilra-ui`, `stilra-wlclient`. Package `greeter` (flake output, in `desktop`); wm connects it through `session/greeter.rs` only in greeter mode.
 - `stilra-os`, `stilra-time` depend on nothing. `stilra-os` users: `stilra-config`, `wm-wallpaper`, `panel-media`, `stilra-font`, `wm-x11` (dev). `stilra-time` users: `panel-system`, `wm-portal`.
 - `stilra-test` -> `stilra-sys`; dev-dependency of tests, plus optional dependency of `stilra-dbus` behind `test-support`.
 - `stilra-wlclient` -> `stilra-sys` (unsafe stays there), `stilra-keymap`, `stilra-scale`; `stilra-ui` -> also `stilra-scale`; `wm-wallpaper`, `wm-calibrate`, `panel`, `wm-portal` -> `stilra-wlclient`.

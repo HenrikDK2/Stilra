@@ -168,6 +168,7 @@ pub struct State {
     pub keys: wm_core::config::Keys,
     pub binding_mod: u32,
     pub exit: bool,
+    pub greeter: bool,
     pub seq: u64,
     pub presentation_seq: u64,
 }
@@ -290,6 +291,7 @@ impl State {
             keys: Default::default(),
             binding_mod,
             exit: false,
+            greeter: false,
             seq: 0,
             presentation_seq: 0,
         })

@@ -28,6 +28,8 @@ pub mod ini;
 mod launch;
 mod locale;
 mod mime;
+mod sessions;
+pub use sessions::wayland_sessions;
 
 pub use applications::Applications;
 pub use dirs::{application_dirs, data_dirs, mime_dirs};
