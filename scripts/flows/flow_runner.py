@@ -59,9 +59,8 @@ def timed_flow(name):
         signal.alarm(12)
 
         with TemporaryDirectory(prefix="wm-flow-state-") as directory:
-            env = {"XDG_STATE_HOME": directory, "STILRA_LOG_DIR": f"{directory}/stilra/logs"}
-
-            with patch.dict(os.environ, env):
+            with patch.dict(os.environ, {"XDG_STATE_HOME": directory}):
+                os.environ.pop("STILRA_LOG_DIR", None)
                 registry[name]()
     except Exception:
         failure = traceback.format_exc()

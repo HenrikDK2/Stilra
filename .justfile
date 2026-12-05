@@ -22,7 +22,7 @@ workspace-tests: flow-tools
     set -euo pipefail
     export XDG_STATE_HOME="$(mktemp -d)"
     trap 'rm -rf -- "$XDG_STATE_HOME"' EXIT
-    export STILRA_LOG_DIR="$XDG_STATE_HOME/stilra/logs"
+    unset STILRA_LOG_DIR
     {{workspace_test}}
 
 [private]
