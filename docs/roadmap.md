@@ -15,7 +15,7 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 | --- | --- |
 | Stage 2 #2 round 2: resize compositor stages (commit delivery, callback, SHM import, cold blur) | wm resize, compose |
 | Stage 2 #5 round 2: native-size Vulkan uploads, GPU scaling | wm render |
-| Stage 2 #8: capture costs (rotated capture, ring, portal window worker allocation) | wm capture |
+| Stage 2: cold blur rebuild (148 ms) via async prewarm | wm effects |
 | Stage 2 #9: callback CPU vs sway (guarded SHM import; paused, owner decision) | wm |
 | Stage 2: Vulkan vs software every row, then `--renderer auto` default | wm render |
 | Stage 2: new layer surface composition (17-18 ms at 5120x1440) | wm compose |
@@ -49,6 +49,7 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 - **Apps on `stilra-app`:** OSD (setup 240 -> 30 lines; `Overlay::menu`, `TimedOverlay`, typed `CommandSocket`, `Runtime::mailbox`), lock (1352 -> 716 lines; `Runtime::run_lock`, lock painting and watching; session-lock first frame p99 8.4 -> 6.5 ms), portal picker (6088 -> 5542, NamedView + RegionSelection, reopen 8 -> 1 call).
 - **Tests:** parser allocation cap (`AllocationProbe`, `AllocationCap`), PipeWire shm readers; `outputs-wallpaper` flake (private config, per-surface paint wait); `lost-import` one session, 330 -> 193 ms.
 - **Tests:** flow gaps: 34 of 42 untested `phase1.md` behaviors covered ([audit](research/2026-12-05-flow-coverage-gaps.md)); fixed portal streams stopping on output hotplug, wallpaper solid fallback after playlist end, toplevel icons kept after teardown.
+- **Stage 2 capture (#8, closed at -7.8%):** portal job allocation per frame removed (-5472 B); rotated capture rows measured; narrow Vulkan ring passes rejected (ring +150/+250 µs targets open).
 - **Stage 2 GPU resample (#5, round 1):** scale-1.5 commit p99 -12 to -19% (5120x1440 Vulkan 50.2 -> 40.5 ms), exact frames, -112 B.
 - **Stage 2 XWayland (#10, area closed at 4.4% round):** profiled cold start and warm keys (warm X key p50 ~40 µs); no code kept.
 - **Stage 2 swipe (#4, area closed at 1.2% round):** skip background clear under opaque slide pixels; software compose p50 348 -> 217 µs (1080p), 2104 -> 1259 µs (5120x1440); exact pixels; +336 B accepted. Vulkan damage union: 5120x1440 compose p99 5.82 -> 5.28 ms, misses 128 -> 98.5 per 1000 (+864 B).
