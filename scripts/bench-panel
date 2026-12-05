@@ -141,6 +141,36 @@ def measure_drawer(current, panel, size, smoke):
         )
 
 
+def measure_popup(pointer, panel, size, smoke):
+    """Hovers workspace cells alternately: each move recreates the popup for a new anchor."""
+    before_cpu, _ = schedstat(panel.pid)
+    latencies = []
+    paints = []
+
+    for index in range(2 if smoke else 30):
+        start = time.perf_counter_ns()
+        pointer.stdin.write(f"move 20 {93 if index % 2 == 0 else 189}\n".encode())
+        pointer.stdin.flush()
+        assert pointer.stdout.readline().strip().isdigit()
+        painted = line(panel.stderr, b"popup-paint ")
+        latencies.append(time.perf_counter_ns() - start)
+        paints.append(int(painted.split()[1]))
+        line(panel.stderr, b"panel-frame-ready")
+
+    after_cpu, _ = schedstat(panel.pid)
+    latencies.sort()
+    paints.sort()
+
+    if not smoke:
+        print(
+            f"{size}: popup hover move-to-commit min={latencies[0] / 1000:.0f}us "
+            f"p50={percentile(latencies, 0.50) / 1000:.0f}us "
+            f"paint min={paints[0] / 1000:.0f}us "
+            f"cpu={(after_cpu - before_cpu) / len(latencies) / 1000:.0f}us/popup",
+            flush=True,
+        )
+
+
 def measure(size, smoke, services, profile):
     # A quiet interval excludes the clock's intentional minute wakeup.
     remaining = 60 - time.time() % 60
@@ -204,6 +234,7 @@ def measure(size, smoke, services, profile):
 
         if smoke:
             measure_drawer(current, panel, size, smoke)
+            measure_popup(pointer, panel, size, smoke)
 
             return
 
@@ -226,6 +257,7 @@ def measure(size, smoke, services, profile):
         )
         assert wakes == 0
         measure_drawer(current, panel, size, smoke)
+        measure_popup(pointer, panel, size, smoke)
 
 
 def timeout(*_):

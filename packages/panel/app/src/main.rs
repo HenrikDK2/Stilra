@@ -252,14 +252,7 @@ fn run() -> Result<()> {
             screen.paint(id, &shm, &handle, &mut content, &state.desktop)?;
             screen.update_popup(id, &state.xdg, &compositor, &handle);
 
-            if let Some(popup) = &mut screen.popup {
-                let data = details::DetailData {
-                    desktop: &state.desktop,
-                    options: &screen.options,
-                };
-
-                popup.paint(&shm, &handle, &mut content, data, screen.scale)?;
-            }
+            screen.paint_popup(&shm, &handle, &mut content, &state.desktop)?;
         }
 
         state.desktop.changed = false;

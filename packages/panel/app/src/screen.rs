@@ -45,6 +45,8 @@ pub struct Screen {
     pixels: Vec<u32>,
     pub dirty: Vec<bool>,
     shapes: Shapes,
+    /// Kept across popups, which open and close on every hover change.
+    pub popup_shapes: Shapes,
 }
 
 impl Screen {
@@ -73,6 +75,7 @@ impl Screen {
             pixels: vec![],
             dirty: vec![],
             shapes: Shapes::default(),
+            popup_shapes: Shapes::default(),
         }
     }
 
@@ -165,6 +168,7 @@ impl Screen {
     pub fn reset(&mut self) {
         self.slots.clear();
         self.shapes = Shapes::default();
+        self.popup_shapes = Shapes::default();
 
         self.rail = None
     }
