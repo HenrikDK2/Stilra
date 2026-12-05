@@ -54,7 +54,8 @@ impl Screen {
                 .iter()
                 .position(|item| *item == control)
         {
-            let rect = crate::drawer::Layout::new(self.logical.1 as i32, origin).controls[index];
+            let rect = crate::drawer::Layout::new(self.logical.1 as i32, origin, &self.tiles)
+                .controls[index];
             return Some(Rect::new(0, rect.y, 412, rect.height));
         }
 

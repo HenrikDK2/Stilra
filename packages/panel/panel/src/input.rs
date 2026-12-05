@@ -121,7 +121,8 @@ impl State {
                     screen.popup.as_ref().map(crate::popup::Popup::bounds)
                 } else {
                     screen.drawer.map(|origin| {
-                        crate::drawer::Layout::new(screen.logical.1 as i32, origin).calendar
+                        crate::drawer::Layout::new(screen.logical.1 as i32, origin, &screen.tiles)
+                            .calendar
                     })
                 };
                 screen.option_hover = area.zip(position).and_then(|(area, (x, y))| {
@@ -142,7 +143,11 @@ impl State {
             }
 
             screen.drawer_click = position.and_then(|(x, y)| {
-                let layout = crate::drawer::Layout::new(screen.logical.1 as i32, screen.drawer?);
+                let layout = crate::drawer::Layout::new(
+                    screen.logical.1 as i32,
+                    screen.drawer?,
+                    &screen.tiles,
+                );
                 let index = layout.hit(x as i32, y as i32)?;
                 let rect = layout.controls[index];
                 let notification_button = (crate::drawer::CONTROLS[index]

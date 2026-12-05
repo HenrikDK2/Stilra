@@ -24,6 +24,9 @@ impl Screen {
     fn prepare_rail(&mut self, content: &Content, desktop: &crate::desktop::Desktop, len: usize) {
         if self.rail.is_none() {
             let rail = content.rail(self.logical.1 as i32, desktop);
+            self.tiles = crate::drawer::Tiles::from_indicators(
+                &crate::providers::Status::indicators(&content.services),
+            );
             self.dirty = vec![false; rail.widgets.len() + 4 + crate::drawer::CONTROLS.len()];
             self.dirty[0] = true;
             self.rail = Some(rail);
@@ -83,7 +86,7 @@ impl Screen {
         let inline = self.inline_detail();
         let drawer = self
             .drawer
-            .map(|origin| crate::drawer::Layout::new(h as i32, origin));
+            .map(|origin| crate::drawer::Layout::new(h as i32, origin, &self.tiles));
         let bounds = |index| damage::bounds(index, rail, w as i32, h as i32, drawer);
 
         let rows = |rect| stilra_ui::damage::pixel_rows(rect, scale, width);

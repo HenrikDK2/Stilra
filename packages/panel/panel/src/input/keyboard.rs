@@ -69,15 +69,16 @@ fn navigate(screen: &mut crate::Screen, key: u32) {
     }
 
     if screen.drawer.is_some() {
-        let index = screen.drawer_focus.current().unwrap_or(0);
+        let current = screen.drawer_focus.current();
+        let index = current.or_else(|| screen.tiles.next(None)).unwrap_or(0);
 
         let change = match key {
-            KEY_UP | KEY_LEFT => screen.drawer_focus.previous(),
+            KEY_UP | KEY_LEFT => screen.drawer_focus.set(screen.tiles.previous(current)),
             KEY_RIGHT => {
                 screen.drawer_detail(index);
                 return;
             }
-            KEY_DOWN | KEY_TAB => screen.drawer_focus.next(crate::drawer::CONTROLS.len()),
+            KEY_DOWN | KEY_TAB => screen.drawer_focus.set(screen.tiles.next(current)),
             28 | 57 => {
                 screen.activate_control(index, None);
                 return;

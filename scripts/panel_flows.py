@@ -9,7 +9,7 @@ from panel_app_flow import (
     panel_rail,
     panel_service_pixels,
 )
-from panel_drawer_flow import panel_drawer_pixels
+from panel_drawer_flow import panel_drawer_pixels, panel_drawer_tiles
 from panel_icons_flow import panel_icons
 
 
@@ -22,6 +22,7 @@ def named_flows():
             panel_service_pixels,
             panel_notification_pixels,
             panel_drawer_pixels,
+            panel_drawer_tiles,
             panel_arrangement,
             panel_icons,
             default_companions,
