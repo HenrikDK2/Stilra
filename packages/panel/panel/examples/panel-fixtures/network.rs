@@ -1,7 +1,7 @@
 //! NetworkManager fixture: Wi-Fi access points, one VPN profile, one wired device.
 use crate::wire::*;
 use crate::{Service, log};
-use stilra_dbus::{Connection, Kind, Message, Type, Value};
+use stilra_dbus::{Connection, Kind, Message, Type, Value, testing::FixtureObjects};
 
 const NM: &str = "org.freedesktop.NetworkManager";
 const ROOT: &str = "/org/freedesktop/NetworkManager";
@@ -31,7 +31,7 @@ pub struct Network {
     enabled: bool,
     points: Vec<Point>,
     active: Option<String>,
-    vpn_active: bool,
+    objects: FixtureObjects,
     scanned: bool,
     ethernet_active: Option<&'static str>,
 }
@@ -75,7 +75,7 @@ fn find_psk(value: &Value) -> Option<String> {
 
 impl Network {
     pub fn new() -> Self {
-        Self {
+        let mut fixture = Self {
             enabled: true,
             points: vec![
                 point(1, "Home", 88, true),
@@ -83,10 +83,14 @@ impl Network {
                 point(3, "Neighbor", 41, true),
             ],
             active: Some("/ap/1".into()),
-            vpn_active: false,
+            objects: FixtureObjects::new("/org/freedesktop"),
             scanned: false,
             ethernet_active: Some(ETHERNET_ACTIVE),
-        }
+        };
+
+        fixture.seed_objects();
+
+        fixture
     }
 
     fn visible(&self) -> Vec<&str> {
@@ -97,7 +101,7 @@ impl Network {
         self.points.iter().map(|p| p.path.as_str()).collect()
     }
 
-    fn wifi_properties(&self) -> Vec<(&str, Value)> {
+    fn wifi_properties(&self) -> Vec<(&'static str, Value)> {
         let active = self.active.as_deref().filter(|_| self.enabled);
 
         vec![
@@ -106,67 +110,59 @@ impl Network {
         ]
     }
 
-    fn point_object(point: &Point) -> (Value, Value) {
+    fn point_properties(point: &Point) -> [(&'static str, Value); 5] {
         let security = if point.secured { PSK_FLAGS } else { 0 };
 
-        object(
-            &point.path,
-            AP,
-            vec![
-                ("Ssid", ssid_bytes(point.ssid)),
-                ("Strength", Value::Byte(point.strength)),
-                ("Flags", Value::U32(if point.secured { PRIVACY } else { 0 })),
-                ("WpaFlags", Value::U32(0)),
-                ("RsnFlags", Value::U32(security)),
-            ],
-        )
+        [
+            ("Ssid", ssid_bytes(point.ssid)),
+            ("Strength", Value::Byte(point.strength)),
+            ("Flags", Value::U32(if point.secured { PRIVACY } else { 0 })),
+            ("WpaFlags", Value::U32(0)),
+            ("RsnFlags", Value::U32(security)),
+        ]
     }
 
-    fn objects(&self) -> Value {
-        let mut items = vec![
-            object(
-                ROOT,
-                NM,
-                vec![("WirelessEnabled", Value::Bool(self.enabled))],
-            ),
-            object("/wifi", WIFI, self.wifi_properties()),
-            object(SAVED_PROFILE, PROFILE, vec![]),
-            object(VPN_PROFILE, PROFILE, vec![]),
-            object(
+    fn seed_objects(&mut self) {
+        let wifi = self.wifi_properties();
+        let ethernet = self.ethernet_properties();
+        self.objects
+            .insert(ROOT, NM, [("WirelessEnabled", Value::Bool(self.enabled))])
+            .insert("/wifi", WIFI, wifi)
+            .insert(SAVED_PROFILE, PROFILE, [])
+            .insert(VPN_PROFILE, PROFILE, [])
+            .insert(
                 "/eth",
                 WIRED,
-                vec![
+                [
                     ("Carrier", Value::Bool(true)),
                     ("Speed", Value::U32(2500)),
                     ("HwAddress", string("52:54:00:12:34:56")),
                 ],
-            ),
-            object("/eth", DEVICE, self.ethernet_properties()),
-            object(
+            )
+            .insert("/eth", DEVICE, ethernet)
+            .insert(
                 "/ip4",
                 "org.freedesktop.NetworkManager.IP4Config",
-                vec![
+                [
                     ("AddressData", address_list(&[("192.168.1.20", Some(24))])),
                     ("Gateway", string("192.168.1.1")),
                     ("NameserverData", address_list(&[("1.1.1.1", None)])),
                 ],
-            ),
-        ];
+            );
 
-        items.extend(self.points.iter().map(Self::point_object));
-
-        if self.vpn_active {
-            items.push(Self::vpn_active_object());
+        for point in &self.points {
+            self.objects
+                .insert(&point.path, AP, Self::point_properties(point));
         }
-
-        dictionary("a{oa{sa{sv}}}", items)
     }
 
-    fn vpn_active_object() -> (Value, Value) {
-        object(VPN_ACTIVE, ACTIVE, vec![("Connection", path(VPN_PROFILE))])
+    fn update_wifi(&mut self, bus: &mut Connection) {
+        let properties = self.wifi_properties();
+        bus.send(self.objects.update("/wifi", WIFI, properties).unwrap())
+            .unwrap();
     }
 
-    fn ethernet_properties(&self) -> Vec<(&str, Value)> {
+    fn ethernet_properties(&self) -> Vec<(&'static str, Value)> {
         let ip_config = self.ethernet_active.map_or("/", |_| "/ip4");
 
         vec![
@@ -189,7 +185,8 @@ impl Network {
                 "ethernet down"
             },
         );
-        bus.send(changed("/eth", DEVICE, self.ethernet_properties()))
+        let properties = self.ethernet_properties();
+        bus.send(self.objects.update("/eth", DEVICE, properties).unwrap())
             .unwrap();
     }
 
@@ -212,14 +209,13 @@ impl Network {
             "nm",
             format_args!("wifi {}", if enabled { "on" } else { "off" }),
         );
-        bus.send(changed(
-            ROOT,
-            NM,
-            vec![("WirelessEnabled", Value::Bool(enabled))],
-        ))
+        bus.send(
+            self.objects
+                .set(ROOT, NM, "WirelessEnabled", Value::Bool(enabled))
+                .unwrap(),
+        )
         .unwrap();
-        bus.send(changed("/wifi", WIFI, self.wifi_properties()))
-            .unwrap();
+        self.update_wifi(bus);
     }
 
     /// The first scan reveals one more access point.
@@ -233,10 +229,13 @@ impl Network {
         self.scanned = true;
         // Weakest of all: it lists last, so rows already shown keep their places.
         self.points.push(point(4, "Fresh", 30, true));
-        bus.send(added(Self::point_object(self.points.last().unwrap())))
-            .unwrap();
-        bus.send(changed("/wifi", WIFI, self.wifi_properties()))
-            .unwrap();
+        let point = self.points.last().unwrap();
+        bus.send(
+            self.objects
+                .add(&point.path, AP, Self::point_properties(point)),
+        )
+        .unwrap();
+        self.update_wifi(bus);
     }
 
     fn connect(&mut self, bus: &mut Connection, access_point: &str, how: &str) {
@@ -248,8 +247,7 @@ impl Network {
 
         log("nm", format_args!("connect {ssid} {how}"));
         self.active = Some(access_point.into());
-        bus.send(changed("/wifi", WIFI, self.wifi_properties()))
-            .unwrap();
+        self.update_wifi(bus);
     }
 
     fn call(&mut self, bus: &mut Connection, msg: &Message) -> Result<Vec<Value>, String> {
@@ -259,7 +257,7 @@ impl Network {
         };
 
         Ok(match msg.member.as_deref().unwrap_or("") {
-            "GetManagedObjects" => vec![self.objects()],
+            "GetManagedObjects" => vec![self.objects.snapshot()],
             "GetSettings" => vec![self.settings(msg.path.as_deref().unwrap_or(""))],
             "Set" => {
                 let Some(Value::Variant(value)) = msg.body.get(2) else {
@@ -275,8 +273,11 @@ impl Network {
             }
             "ActivateConnection" if target(0) == VPN_PROFILE => {
                 log("nm", "vpn up");
-                self.vpn_active = true;
-                bus.send(added(Self::vpn_active_object())).unwrap();
+                bus.send(
+                    self.objects
+                        .add(VPN_ACTIVE, ACTIVE, [("Connection", path(VPN_PROFILE))]),
+                )
+                .unwrap();
                 vec![path(VPN_ACTIVE)]
             }
             "ActivateConnection" if target(1) == "/eth" && target(0) == "/" && target(2) == "/" => {
@@ -302,8 +303,11 @@ impl Network {
             }
             "DeactivateConnection" if target(0) == VPN_ACTIVE => {
                 log("nm", "vpn down");
-                self.vpn_active = false;
-                bus.send(removed(VPN_ACTIVE, &[ACTIVE])).unwrap();
+
+                if let Some(signal) = self.objects.remove(VPN_ACTIVE, ACTIVE) {
+                    bus.send(signal).unwrap();
+                }
+
                 vec![]
             }
             other => return Err(format!("unexpected {other}")),

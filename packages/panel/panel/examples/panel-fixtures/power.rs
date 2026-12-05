@@ -2,10 +2,12 @@
 use crate::wire::*;
 use crate::{Service, log};
 use std::path::PathBuf;
-use stilra_dbus::{Connection, Kind, Message, Value};
+use stilra_dbus::{Connection, Kind, Message, Value, testing::FixtureObjects};
 
 const UPOWER: &str = "org.freedesktop.UPower";
 const LOGIND: &str = "org.freedesktop.login1";
+const DISPLAY: &str = "/org/freedesktop/UPower/devices/DisplayDevice";
+const DEVICE: &str = "org.freedesktop.UPower.Device";
 const SESSION: &str = "/session";
 /// UPower `Type` of a battery and `State` of one that discharges.
 const TYPE_BATTERY: u32 = 2;
@@ -15,8 +17,31 @@ const WARNING_CRITICAL: u32 = 4;
 const LOW_PERCENT: f64 = 15.0;
 
 /// Battery at a fixed charge, discharging.
-pub struct Battery {
-    pub percent: f64,
+pub struct Battery(FixtureObjects);
+
+impl Battery {
+    pub fn new(percent: f64) -> Self {
+        let warning = if percent < LOW_PERCENT {
+            WARNING_CRITICAL
+        } else {
+            WARNING_NONE
+        };
+        let mut objects = FixtureObjects::new("/");
+        objects.insert(
+            DISPLAY,
+            DEVICE,
+            [
+                ("IsPresent", Value::Bool(true)),
+                ("Type", Value::U32(TYPE_BATTERY)),
+                ("Percentage", Value::Double(percent)),
+                ("State", Value::U32(STATE_DISCHARGING)),
+                ("WarningLevel", Value::U32(warning)),
+                ("TimeToEmpty", Value::I64((percent * 60.0) as i64)),
+            ],
+        );
+
+        Self(objects)
+    }
 }
 
 impl Service for Battery {
@@ -33,25 +58,10 @@ impl Service for Battery {
     }
 
     fn handle(&mut self, bus: &mut Connection, msg: &Message) {
-        if msg.kind != Kind::Call || msg.member.as_deref() != Some("GetAll") {
-            return;
+        if msg.kind == Kind::Call && msg.member.as_deref() == Some("GetAll") {
+            let properties = self.0.properties(DISPLAY, DEVICE).unwrap();
+            bus.send(msg.reply(vec![properties])).unwrap();
         }
-
-        let warning = if self.percent < LOW_PERCENT {
-            WARNING_CRITICAL
-        } else {
-            WARNING_NONE
-        };
-        let properties = props(vec![
-            ("IsPresent", Value::Bool(true)),
-            ("Type", Value::U32(TYPE_BATTERY)),
-            ("Percentage", Value::Double(self.percent)),
-            ("State", Value::U32(STATE_DISCHARGING)),
-            ("WarningLevel", Value::U32(warning)),
-            ("TimeToEmpty", Value::I64((self.percent * 60.0) as i64)),
-        ]);
-
-        bus.send(msg.reply(vec![properties])).unwrap();
     }
 }
 
