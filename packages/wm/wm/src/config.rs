@@ -167,9 +167,12 @@ impl State {
 
         for surface in &mut self.surfaces {
             surface.settings = self.window.resolve(&self.apps, surface.app_id.as_deref());
+            let shown = surface.border_color;
             surface.resolve_outline(self.outline, &self.apps);
 
+            // An unchanged reload draws nothing.
             if surface.border
+                && surface.border_color != shown
                 && let Some(r) = surface.rect
             {
                 self.dirty.borders(r);
