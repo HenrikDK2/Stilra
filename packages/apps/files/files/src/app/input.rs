@@ -29,6 +29,12 @@ pub(super) struct Input {
     pub keyboard_active: bool,
 }
 
+impl Input {
+    pub(super) fn position(&self) -> (i32, i32) {
+        self.at
+    }
+}
+
 impl App {
     pub(super) fn row_path(&self, index: usize) -> Option<(PathBuf, Kind)> {
         let entries = &self.list.entries;
@@ -54,10 +60,6 @@ impl App {
         }
     }
 
-    pub fn open_file(&mut self, path: PathBuf) {
-        self.launch(stilra_desktop::Launch::new("xdg-open").arg(path));
-    }
-
     fn list_changed(&mut self) {
         self.damage.add(self.layout.list.area());
         self.damage.add(self.layout.footer);
@@ -69,7 +71,9 @@ impl App {
     }
 
     fn hide_menu(&mut self) {
-        self.menu = None;
+        if let Some(menu) = self.menu.take() {
+            self.lanes.cancel(menu.token);
+        }
     }
 
     pub fn popup_pointer(&mut self, event: PointerEvent) {
@@ -88,6 +92,10 @@ impl App {
     }
 
     fn menu_action(&mut self, action: MenuAction) {
+        if self.choose_application(action) {
+            return;
+        }
+
         if matches!(action, MenuAction::Keep | MenuAction::Redraw) {
             return;
         }
@@ -117,6 +125,9 @@ impl App {
             Some(Command::Operation(action)) => self.operation_action(action),
             Some(Command::PasteInto(path)) => self.paste_into(path),
             Some(Command::Bookmark(action, path)) => self.bookmark_menu(action, path),
+            Some(Command::OpenWith(path)) => self.show_open_with(path),
+            Some(Command::Properties(path)) => self.show_properties(path),
+            Some(Command::DeviceProperties(path)) => self.show_device_properties(path),
             None => {}
         }
     }

@@ -100,6 +100,7 @@ pub(super) fn run(config: PathBuf, path: PathBuf) -> Result<()> {
         input: Default::default(),
         filter: Default::default(),
         menu: None,
+        property_watch: files_ops::properties::PropertyWatch::new().ok(),
         ops: Default::default(),
         clipboard,
         status: String::new(),
@@ -122,6 +123,9 @@ pub(super) fn run(config: PathBuf, path: PathBuf) -> Result<()> {
     app.relayout();
 
     let mut runtime = Runtime::new(source)?;
+
+    app.watch_properties(&mut runtime)?;
+
     runtime.on_readable(app_watch, move |app, watch| {
         watched(app, watch, watch_clipboard)
     })?;
@@ -162,7 +166,15 @@ pub(super) fn run(config: PathBuf, path: PathBuf) -> Result<()> {
 
 fn watched(app: &mut App, watch: &DirectoryWatch, clipboard: Option<WatchId>) -> Result<bool> {
     let mut clipboard_changed = false;
+    let mut properties_changed = false;
     watch.drain(|event| {
+        properties_changed |= event.overflow()
+            || (event.watch == app.navigation.watch
+                && app
+                    .menu
+                    .as_ref()
+                    .and_then(|popup| popup.target.as_deref())
+                    .is_some_and(|path| path.file_name() == event.name));
         if clipboard.is_some() && event.watch == clipboard {
             clipboard_changed = true;
         } else {
@@ -170,6 +182,10 @@ fn watched(app: &mut App, watch: &DirectoryWatch, clipboard: Option<WatchId>) ->
             app.watch_change(event);
         }
     })?;
+
+    if properties_changed {
+        app.refresh_properties();
+    }
 
     if clipboard_changed {
         app.refresh_clipboard();

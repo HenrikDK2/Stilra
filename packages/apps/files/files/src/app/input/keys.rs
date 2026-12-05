@@ -13,7 +13,7 @@ use super::super::{
 impl App {
     pub fn key(&mut self, event: KeyEvent) {
         if let Some(menu) = self.menu.as_mut() {
-            let action = menu.key(event.key, self.settings.hidden);
+            let action = menu.key(event, self.settings.hidden);
             menu.damage.add(menu.area);
             self.menu_action(action);
             return;
@@ -84,6 +84,11 @@ impl App {
                 }
             }
             Action::Back => self.relative_navigation(Direction::Back),
+            Action::Properties => {
+                if let Some((path, _)) = self.list.cursor.and_then(|row| self.row_path(row)) {
+                    self.show_properties(path);
+                }
+            }
             Action::Forward => self.relative_navigation(Direction::Forward),
             Action::Parent => self.relative_navigation(Direction::Visit),
             Action::Reload => self.relative_navigation(Direction::Reload),

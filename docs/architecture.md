@@ -54,7 +54,7 @@ packages/<role>/<component>/<crate>/   folder = cargo crate name; libs/<layer>/<
     files/           bin `files`: standalone file manager; app modules own window, list, filter, path bar, menus, theme, input and sidebar; ops_ui owns the operation queue, dialogs and inline names
       src/app/sidebar/bookmarks/  bookmark input and GTK file edit transactions on the loader lane
     files-core/      lib `files-core`: compact directory listings, views and selection, navigation history, undo, bookmarks and operation names
-    files-ops/       lib `files-ops`: loader and operations lanes; directory enumeration, metadata, Places and mounted devices; fileops owns filesystem jobs, the internal clipboard and undo execution
+    files-ops/       lib `files-ops`: loader and operations lanes; directory enumeration, metadata, Properties, application choices, Places and mounted devices; fileops owns filesystem jobs, the internal clipboard and undo execution
 libs/                shared libraries
   platform/
     sys/             lib `stilra-sys`: syscall wrappers; only crate with unsafe
@@ -99,6 +99,7 @@ libs/                shared libraries
     color/           lib `stilra-color`: pure color model and transforms (HDR/SDR); color temperature gains (`temperature.rs`), ICC display profiles (`icc.rs`: matrix and LUT, v2/v4; `icc/pipeline.rs`: SDR and HDR correction grids); `Rgba` straight 8-bit color (hex, premultiply, lerp) shared by raster, svg, config
   services/
     desktop/         lib `stilra-desktop`: key-file parser (`ini`), `.desktop` entries (localized Name, NoDisplay, Exec field codes, StartupWMClass), `Applications` (app ID lookup, menu, MIME handlers), `wayland_sessions` (installed session entries), `MimeGlobs` (globs2), `Launch` + `Children` (clean-env spawn, optional setsid and activation token, reaping)
+      src/associations.rs  XDG MIME association precedence and atomic user default edits
     mpris/           lib `stilra-mpris`: session bus player discovery, borrowed snapshots, on-demand position and transport commands
     network/         lib `stilra-network`: NetworkManager mirror, borrowed Wi-Fi, Ethernet and VPN models, and asynchronous commands
     bluetooth/       lib `stilra-bluetooth`: BlueZ mirror, borrowed adapter and device models, and outgoing pairing agent

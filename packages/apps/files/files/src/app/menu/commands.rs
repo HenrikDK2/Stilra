@@ -1,0 +1,139 @@
+use stilra_app::ui::widgets::{MenuAction, MenuItem};
+
+use super::{Action, Command, MenuKind, PopupMenu};
+
+impl PopupMenu {
+    pub(super) fn items(&self, hidden: bool) -> ([MenuItem<'static>; 9], usize) {
+        let blank = MenuItem::Row("");
+        let mut items = [blank; 9];
+        let paste = MenuItem::Row;
+
+        let values: &[MenuItem<'static>] = match self.kind {
+            MenuKind::More => &[
+                MenuItem::Row("New window"),
+                MenuItem::Toggle("Show hidden files", hidden),
+                MenuItem::Row("Keyboard shortcuts"),
+            ],
+            MenuKind::Context if self.target.is_some() => &[
+                MenuItem::Row("Open"),
+                MenuItem::Row("Open with ▸"),
+                MenuItem::Row("Cut"),
+                MenuItem::Row("Copy"),
+                MenuItem::Row("Rename"),
+                MenuItem::Row("Move to Trash"),
+                MenuItem::Row("Properties"),
+            ],
+            MenuKind::Context => &[
+                MenuItem::Row("New folder"),
+                paste("Paste"),
+                MenuItem::Row("Open in terminal"),
+                MenuItem::Row("Bookmark this folder"),
+            ],
+            MenuKind::Folder => &[
+                MenuItem::Row("Open"),
+                MenuItem::Row("Open in terminal"),
+                MenuItem::Row("Cut"),
+                MenuItem::Row("Copy"),
+                paste("Paste into"),
+                MenuItem::Row("Rename"),
+                MenuItem::Row("Move to Trash"),
+                MenuItem::Row("Bookmark"),
+                MenuItem::Row("Properties"),
+            ],
+            MenuKind::Place => &[MenuItem::Row("Open"), MenuItem::Row("Open in terminal")],
+            MenuKind::Device => &[
+                MenuItem::Row("Open"),
+                MenuItem::Row("Open in terminal"),
+                MenuItem::Row("Properties"),
+            ],
+            MenuKind::Bookmark(available, _) => {
+                super::super::sidebar::bookmarks::menu_items(available)
+            }
+            MenuKind::Shortcuts => &[
+                MenuItem::Row("Edit path     Ctrl+L"),
+                MenuItem::Row("Filter     Ctrl+F"),
+                MenuItem::Row("Back     Alt+Left"),
+                MenuItem::Row("Parent     Alt+Up"),
+                MenuItem::Row("Open in terminal     Ctrl+Alt+T"),
+                MenuItem::Row("Reload     F5"),
+            ],
+            MenuKind::OpenWith | MenuKind::Properties => &[],
+        };
+
+        items[..values.len()].copy_from_slice(values);
+
+        (items, values.len())
+    }
+
+    pub fn command(&self, action: MenuAction) -> Option<Command> {
+        use super::super::sidebar::bookmarks::{MenuAction as Bookmark, menu_command};
+
+        match (self.kind, action) {
+            (MenuKind::Bookmark(available, _), MenuAction::Activate(index)) => {
+                menu_command(available, index, self.target.clone()?)
+            }
+            (MenuKind::Folder, MenuAction::Activate(7)) => {
+                Some(Command::Bookmark(Bookmark::Add, self.target.clone()?))
+            }
+            (MenuKind::Context, MenuAction::Activate(3)) if self.target.is_none() => {
+                Some(Command::Operation(Action::Bookmark))
+            }
+            (MenuKind::More, MenuAction::Activate(0)) => Some(Command::NewWindow),
+            (MenuKind::More, MenuAction::Toggle(1, hidden)) => Some(Command::Hidden(hidden)),
+            (MenuKind::More, MenuAction::Activate(2)) => Some(Command::Shortcuts),
+            (
+                MenuKind::Context | MenuKind::Folder | MenuKind::Place | MenuKind::Device,
+                MenuAction::Activate(0),
+            ) if let Some(target) = &self.target => Some(Command::Open(target.clone())),
+
+            (MenuKind::Context, MenuAction::Activate(1)) if self.target.is_some() => {
+                self.target.clone().map(Command::OpenWith)
+            }
+            (MenuKind::Device, MenuAction::Activate(2)) => {
+                self.target.clone().map(Command::DeviceProperties)
+            }
+            (MenuKind::Context, MenuAction::Activate(6))
+            | (MenuKind::Folder, MenuAction::Activate(8)) => {
+                self.target.clone().map(Command::Properties)
+            }
+            (MenuKind::Context, MenuAction::Activate(index)) => {
+                let action = if self.target.is_some() {
+                    [
+                        Action::Open,
+                        Action::Open,
+                        Action::Cut,
+                        Action::Copy,
+                        Action::Rename,
+                        Action::Trash,
+                    ]
+                    .get(index)
+                    .copied()
+                } else {
+                    [Action::NewFolder, Action::Paste].get(index).copied()
+                };
+
+                match action {
+                    Some(Action::Paste) if !self.paste => None,
+                    _ => Some(action.map_or(Command::Terminal(None), Command::Operation)),
+                }
+            }
+            (MenuKind::Folder, MenuAction::Activate(4)) if self.paste => {
+                self.target.clone().map(Command::PasteInto)
+            }
+            (MenuKind::Folder, MenuAction::Activate(index @ (2 | 3 | 5 | 6))) => {
+                let action = match index {
+                    2 => Action::Cut,
+                    3 => Action::Copy,
+                    5 => Action::Rename,
+                    _ => Action::Trash,
+                };
+
+                Some(Command::Operation(action))
+            }
+            (MenuKind::Place | MenuKind::Folder | MenuKind::Device, MenuAction::Activate(1)) => {
+                Some(Command::Terminal(self.target.clone()))
+            }
+            _ => None,
+        }
+    }
+}

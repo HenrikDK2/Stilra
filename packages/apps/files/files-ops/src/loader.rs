@@ -58,6 +58,8 @@ impl PlaceWatch {
 
 pub enum Task {
     BookmarkEdit(Box<dyn FnOnce() -> BookmarkResult + Send>),
+    Applications(PathBuf, bool),
+    Properties(PathBuf, Option<Arc<crate::properties::PropertyWatch>>),
     Clipboard(Clipboard, Request),
     TimeZone,
     List(PathBuf),
@@ -71,6 +73,8 @@ pub enum Task {
 
 pub enum Loaded {
     BookmarkEdited(BookmarkResult),
+    Applications(PathBuf, bool, Box<crate::apps::Choices>),
+    Properties(io::Result<crate::properties::Properties>),
     Clipboard(io::Result<Updated>),
     TimeZone(Option<TimeZone>),
     Listed(io::Result<Entries>, Option<WatchId>),
@@ -86,6 +90,13 @@ impl Task {
     pub fn run(self, watch: &Arc<DirectoryWatch>) -> Loaded {
         match self {
             Self::BookmarkEdit(edit) => Loaded::BookmarkEdited(edit()),
+            Self::Applications(path, open) => {
+                let choices = crate::apps::Choices::load(&path);
+                Loaded::Applications(path, open, Box::new(choices))
+            }
+            Self::Properties(path, watch) => {
+                Loaded::Properties(crate::properties::Properties::read(&path, watch))
+            }
             Self::Clipboard(clipboard, request) => Loaded::Clipboard(clipboard.run(request)),
             Self::TimeZone => Loaded::TimeZone(TimeZone::load().ok()),
             Self::List(path) => {

@@ -11,6 +11,10 @@ impl App {
                 self.services.reap();
             }
             Reply::Started(Err(error)) => self.report(format!("Could not launch: {error}")),
+            Reply::DefaultSaved(Ok(())) => self.trace.emit(format_args!("files-default-saved")),
+            Reply::DefaultSaved(Err(error)) => {
+                self.report(format!("Could not save default: {error}"))
+            }
             Reply::Loaded {
                 worker,
                 token,
@@ -25,6 +29,10 @@ impl App {
     fn loaded(&mut self, token: u64, result: Loaded) {
         match result {
             Loaded::BookmarkEdited(result) => self.bookmark_edited(result),
+            Loaded::Applications(path, open, choices) => {
+                self.choices_loaded(token, path, open, *choices)
+            }
+            Loaded::Properties(result) => self.properties_loaded(token, result),
             Loaded::Clipboard(result) => self.clipboard_reply(token, result),
             Loaded::TimeZone(Some(zone)) => {
                 self.zone = zone;

@@ -21,6 +21,7 @@
 #![forbid(unsafe_code)]
 
 mod applications;
+mod associations;
 mod dirs;
 mod entry;
 mod exec;
@@ -32,6 +33,7 @@ mod sessions;
 pub use sessions::wayland_sessions;
 
 pub use applications::Applications;
+pub use associations::MimeHandlers;
 pub use dirs::{application_dirs, data_dirs, mime_dirs};
 pub use entry::DesktopEntry;
 pub use launch::{Children, Launch};

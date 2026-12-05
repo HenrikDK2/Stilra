@@ -4,6 +4,7 @@ mod bits;
 mod exif;
 mod options;
 mod reduced;
+pub(crate) use exif::header_dimensions;
 pub use exif::{Exif, jpeg_metadata};
 pub use options::{JpegScale, decode_jpeg};
 mod pixels;
@@ -15,6 +16,7 @@ use exif::orientation;
 
 /// Start of image.
 const SOI: u8 = 0xd8;
+
 /// End of image.
 const EOI: u8 = 0xd9;
 /// Start of frame, baseline DCT.
