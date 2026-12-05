@@ -108,6 +108,7 @@ libs/                shared libraries
       src/retained.rs  widget layout diff, in-place row reuse and exposed repaint clips
       src/text_edit.rs  single-line UTF-8 edits and selection
       src/text_edit/field.rs  focused text field and selection painting
+      src/widgets/menu/actions.rs  custom menu row layout, hover and action navigation
     color/           lib `stilra-color`: pure color model and transforms (HDR/SDR); color temperature gains (`temperature.rs`), ICC display profiles (`icc.rs`: matrix and LUT, v2/v4; `icc/pipeline.rs`: SDR and HDR correction grids); `Rgba` straight 8-bit color (hex, premultiply, lerp) shared by raster, svg, config
   services/
     desktop/         lib `stilra-desktop`: key-file parser (`ini`), `.desktop` entries (localized Name, NoDisplay, Exec field codes, StartupWMClass), `Applications` (app ID lookup, menu, MIME handlers), `AppGroups` (bookmark and window grouping, detached launches), `wayland_sessions` (installed session entries), `MimeGlobs` (globs2), `Launch` + `Children` (clean-env spawn, optional setsid and activation token, reaping)

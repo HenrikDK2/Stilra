@@ -1,6 +1,9 @@
 use super::{Brush, Row, Slider, Toggle};
 use crate::{Rect, ViewportGrid, interact::State};
 
+mod actions;
+use actions::ActionRows;
+
 /// One menu control and its current value.
 #[derive(Clone, Copy)]
 pub enum MenuItem<'a> {
@@ -34,6 +37,8 @@ pub enum MenuAction {
 pub struct Menu {
     focus: usize,
     scroll: i32,
+    hover: Option<usize>,
+    action_rows: ActionRows,
 }
 
 const ROW_HEIGHT: i32 = 32;

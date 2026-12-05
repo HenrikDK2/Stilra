@@ -176,3 +176,8 @@ Panel extraction order weighs removable source lines against likely reuse:
 3. Port panel and its transient popups after the service crates merge. Route focus by surface key, keep parent serials and role lifetimes together, release per-output resources on removal. Put desktop application discovery, icon lookup and local time formatting in the corresponding views. Keep OS file and clock helpers below the facade.
 4. Port wallpaper per output, preserving worker readiness, prefetch deadlines and damage. Add a dedicated session-lock role adapter before porting lock. Keep authentication, lock completion and fallback policy in lock.
 5. Port picker after its buffer migration. Keep the portal request lifetime and cancellation in the caller. Files can adopt window, popup and seat support when its package lands.
+
+Panel's rail menu uses `Menu::actions` for measured rows, hover and keyboard
+navigation. `paint_actions` passes the existing row rectangles and state to
+the rail painter. Panel supplies action labels, commands, styling and the
+Wayland grab.
