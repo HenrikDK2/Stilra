@@ -149,13 +149,10 @@ fn paint_buttons(dialog: &Dialog, brush: &mut Brush, row: Rect) -> [Rect; 2] {
     let theme = brush.theme;
     let active = dialog.can_submit();
     let style = Style::new(14, 550);
-    let mut button = |label, right| {
-        let width = brush.text.measure(label, style) + 8 * UNIT;
-        Rect::new(right - width, row.y, width, row.height)
-    };
-
-    let submit = button("Authenticate", row.right());
-    let cancel = button("Cancel", submit.x - GAP);
+    let mut button_width = |label| brush.text.measure(label, style) + 8 * UNIT;
+    let cancel = Rect::new(row.x, row.y, button_width("Cancel"), row.height);
+    let width = button_width("Authenticate");
+    let submit = Rect::new(row.right() - width, row.y, width, row.height);
 
     for (rect, label, fill, ink) in [
         (cancel, "Cancel", theme.card, theme.text1),
