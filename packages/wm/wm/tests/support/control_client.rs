@@ -6,7 +6,16 @@
 //! - `set <text>`: becomes the selection owner offering `text/plain`, prints `control set`,
 //!   answers every paste with the text, prints `control cancelled` and exits when replaced.
 //! - `clear`: clears the selection, prints `control cleared`.
-use super::*;
+use std::{
+    io::{Read, Write},
+    os::fd::AsFd,
+};
+
+use wayland_client::{
+    Connection, Dispatch, QueueHandle, delegate_noop,
+    globals::{GlobalListContents, registry_queue_init},
+    protocol::{wl_registry, wl_seat},
+};
 
 macro_rules! control_client {
     ($name:ident, $device:path, $Device:path, $source:path, $Source:path,
