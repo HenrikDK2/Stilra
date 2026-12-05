@@ -16,6 +16,10 @@ impl State {
             self.pointer_focus.buttons_held = self.pointer_focus.buttons_held.saturating_sub(1);
         }
 
+        if self.dnd_button(button, down) {
+            return;
+        }
+
         if down && self.drag.is_none() {
             self.route_pointer(time, false);
         }
@@ -82,6 +86,10 @@ impl State {
 
         self.host.position = (x, y);
 
+        if self.update_dnd(time) {
+            return;
+        }
+
         if self.drag_motion(x as i32, y as i32) {
             return;
         }
@@ -95,28 +103,40 @@ impl State {
     pub(crate) fn repoint(&mut self, time: u32, x: f64, y: f64) {
         self.host.position = (x, y);
 
-        if !self.drag_motion(x as i32, y as i32) {
+        if !self.update_dnd(time) && !self.drag_motion(x as i32, y as i32) {
             self.route_pointer(time, true);
         }
     }
 
-    /// Delivers enter/motion to the surface under the pointer and returns
-    /// the window it belongs to, if it is a focusable one.
-    fn route_pointer(&mut self, time: u32, send_motion: bool) -> Option<u32> {
+    pub(crate) fn pointer_hit(
+        &self,
+        excluded_root: Option<u32>,
+    ) -> Option<(
+        wayland_server::protocol::wl_surface::WlSurface,
+        Rect,
+        Option<u32>,
+    )> {
         let (x, y) = self.host.position;
         let point = Rect::new(x.floor() as i32, y.floor() as i32, 1, 1);
-        let target = self
-            .surfaces
+        self.surfaces
             .iter()
             .filter(|s| s.rect.is_some_and(|r| r.clip(point) == point))
             .filter(|s| !self.modal_blocks_pointer(s))
+            .filter(|s| excluded_root.is_none_or(|id| s.id != id && s.stack_root != Some(id)))
             .max_by_key(|s| {
                 (
                     s.stack,
                     self.model.stack().position(|id| Some(id) == s.stack_root),
                 )
             })
-            .map(|s| (s.obj.clone(), s.buffer_rect(), s.focusable_window()));
+            .map(|s| (s.obj.clone(), s.buffer_rect(), s.focusable_window()))
+    }
+
+    /// Delivers enter/motion to the surface under the pointer and returns
+    /// the window it belongs to, if it is a focusable one.
+    fn route_pointer(&mut self, time: u32, send_motion: bool) -> Option<u32> {
+        let (x, y) = self.host.position;
+        let target = self.pointer_hit(None);
         let window = target.as_ref().and_then(|(_, _, window)| *window);
 
         if self.host.over.as_ref() != target.as_ref().map(|(s, _, _)| s) {

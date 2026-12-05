@@ -50,6 +50,8 @@ impl Surface {
     }
 
     pub fn commit_feedback(&mut self, trace: &mut Trace) {
+        let timing = std::mem::take(self.timing.slot(self.sub.is_some()));
+        self.timing.ready |= timing.set && self.rect.is_some();
         let f = &mut self.presentation;
         discard(&mut f.ready, self.id, trace);
 
@@ -66,13 +68,17 @@ impl Surface {
     }
 
     pub(crate) fn submit_feedback(&mut self, zero_copy: bool) {
-        if self.rect.is_some() && self.ready_feedback() {
-            debug_assert!(self.presentation.submitted.is_empty());
-            self.presentation.submitted_zero_copy = zero_copy;
-            std::mem::swap(
-                &mut self.presentation.submitted,
-                &mut self.presentation.ready,
-            );
+        if self.rect.is_some() {
+            self.timing.submitted |= std::mem::take(&mut self.timing.ready);
+
+            if self.ready_feedback() {
+                debug_assert!(self.presentation.submitted.is_empty());
+                self.presentation.submitted_zero_copy = zero_copy;
+                std::mem::swap(
+                    &mut self.presentation.submitted,
+                    &mut self.presentation.ready,
+                );
+            }
         }
     }
 
@@ -87,6 +93,11 @@ impl Surface {
     }
 
     pub fn hide_feedback(&mut self, trace: &mut Trace) {
+        if self.rect.is_none() {
+            self.timing.ready = false;
+            self.timing.submitted = false;
+        }
+
         if self.rect.is_none() && !self.captured {
             discard(&mut self.presentation.ready, self.id, trace);
             discard(&mut self.presentation.submitted, self.id, trace);
@@ -179,6 +190,7 @@ impl Frame {
         outputs: &[wl_output::WlOutput],
         trace: &mut Trace,
     ) {
+        surface.timing.submitted = false;
         let sec = self.ns / SECOND;
         let mut flags = self.flags;
 

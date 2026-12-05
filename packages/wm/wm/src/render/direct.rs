@@ -271,7 +271,7 @@ impl State {
                     || (!surface.tearing.requested()
                         && surface.content_type.current() == Kind::Game);
 
-                wants_async && self.model.fullscreen(surface.id)
+                wants_async && !surface.timing.ready && self.model.fullscreen(surface.id)
             });
 
         if self.present_path.is_none() || self.async_flip != async_flip {

@@ -595,9 +595,15 @@ Component `lock` (package `lock`, optional; absent binary: `Mod+L` shows the pro
 
 `wp_presentation` reports CLOCK_MONOTONIC time on the same readiness signal as frame callbacks. Headless software uses the frame tick and refresh period. Vulkan reports submitted feedback on render fence completion and paces completed callbacks on the refresh grid. Nested uses host frame completion with unknown refresh. KMS uses the DRM timestamp and vblank sequence, with zero refresh under VRR. Headless and nested set ZERO_COPY on feedback for the surface supplying the direct frame. Synchronized KMS presentation sets VSYNC, and page flips also set HW_CLOCK and HW_COMPLETION. Replaced unsubmitted commits, hidden surfaces, and destroyed surfaces discard outstanding commit feedback. Disconnect drops the surface and its feedback.
 
+- `wp_fifo_v1`: `set_barrier` records a barrier on application. The existing frame completion clears it. `wait_barrier` delays a subsequent commit while the visible surface's barrier is active. Synchronized subsurfaces ignore waits.
+- `wp_commit_timer_v1`: `set_timestamp` gives the next commit an earliest presentation time on the same clock. A one-shot timer makes that commit eligible and the backend presents it on its ordinary frame schedule. Both timing protocols are available to sandboxed clients.
+
 Exception: surfaces in a captured toplevel's tree that are hidden (covered, other workspace) get frame callbacks and presented feedback at stream rate, timed by the capture frame that contains the commit; they are never sent `suspended`.
 
 ## Small protocols
+
+- `wp_drm_lease_device_v1`: restricted to ordinary clients in headless `--planes default --kms-fake default` sessions. Advertises the fake non-desktop connector `FAKE-VR-1`. Grant withdraws it, a competing request finishes without a lease, and destroying the lease or disconnecting restores the connector. Device and lease descriptors are fake eventfds. No hardware DRM path.
+- `xdg_toplevel_drag_v1`: a pointer drag started with its origin's button serial can attach an existing or unmapped toplevel. On map the attached window floats and follows the pointer at the requested offset. The window and its tree are skipped when finding drop targets. An accepted drop completes through the data offer, otherwise the attached window stays at the release position. Unmap detaches the window. Available to sandboxed clients.
 
 - `zxdg_decoration_manager_v1`: wm draws every border, so each toplevel gets `server_side`, again after every `set_mode` and `unset_mode`. A second decoration object for one toplevel is `already_constructed`; destroying it allows a new one.
 - `wp_single_pixel_buffer_manager_v1`: `create_u32_rgba_buffer` makes a 1x1 premultiplied Argb8888 `wl_buffer` (high byte of each channel). It is a shm buffer over one memfd page, so it commits, releases and survives `wl_buffer.destroy` like any shm buffer; with a `wp_viewport` destination the viewport resample fills the surface with the color (rows of one color are expanded before resampling).

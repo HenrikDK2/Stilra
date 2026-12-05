@@ -105,7 +105,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let name = socket.socket_name().unwrap().to_str().unwrap();
     let mut d = Display::new()?;
     let mut handle = d.handle();
-    handlers::register(&handle, backend == "headless")?;
+    handlers::register(&handle, backend == "headless", kms_options.fake.is_some())?;
 
     let commands = |c: &Config| config::commands(c, &terminal, &launcher);
     let (term, launch) = commands(&config);
@@ -236,6 +236,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
             match token {
                 handlers::linux_dmabuf::fence::TOKEN => s.ready_dma(),
+                handlers::commit_timing::TOKEN => s.timing_wake()?,
                 capture::TOKEN => s.capture_fence_ready(),
                 token @ (gpu::COMPLETE | gpu::RETRY) => s.gpu_wake(token, &poll, refresh)?,
                 10 => s.expire_notice()?,
@@ -276,6 +277,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 2 => {
                     d.dispatch_clients(&mut s)?;
                     s.cleanup();
+                    s.update_dnd(0);
                 }
                 4 => nested.as_mut().unwrap().dispatch(&mut s)?,
                 3 => match s.programs.signals.read()? {
@@ -304,6 +306,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 x.update(&mut s, &poll, token)?;
             }
 
+            s.schedule_commits()?;
             s.before_draw(&handle);
 
             if let Some(k) = &mut kms {

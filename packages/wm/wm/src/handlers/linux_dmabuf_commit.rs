@@ -1,9 +1,39 @@
 //! State of a commit deferred behind its dma-buf fence or copy (`State::defer_dma`).
-use crate::{effects::Region, state::Surface};
+use crate::{
+    effects::Region,
+    handlers::commit_timing::Scheduler,
+    state::{State, Surface},
+};
 
 use std::os::fd::OwnedFd;
 use wayland_protocols::wp::presentation_time::server::wp_presentation_feedback;
 use wayland_server::protocol::{wl_buffer::WlBuffer, wl_callback::WlCallback};
+
+impl State {
+    pub(crate) fn timed_queue_state(&self) -> (bool, Option<u64>, bool) {
+        let mut queued = false;
+        let mut next = None;
+        let mut ready = false;
+
+        for surface in &self.surfaces {
+            queued |= surface.dma.queue.iter().any(|entry| entry.timing_blocked);
+
+            if let Some(head) = surface.dma.queue.front().filter(|head| {
+                head.timing_blocked && head.fence.is_none() && !surface.dma.restoring
+            }) {
+                match head.timing.deadline(surface) {
+                    None => ready = true,
+                    Some(u64::MAX) => {}
+                    Some(deadline) => {
+                        next = Some(next.map_or(deadline, |at: u64| at.min(deadline)))
+                    }
+                }
+            }
+        }
+
+        (queued, next, ready)
+    }
+}
 
 #[derive(Default)]
 pub(super) struct Color {
@@ -13,6 +43,10 @@ pub(super) struct Color {
 }
 
 pub(super) struct Commit {
+    pub(super) timing: crate::handlers::commit_timing::Constraint,
+    pub(super) timing_blocked: bool,
+    pub(super) geometry: Option<(i32, i32, i32, i32)>,
+    pub(super) scale: crate::scale::surface::Geometry,
     // Keep any shm attachment busy while an earlier dma-buf fence is pending.
     pub(super) shm_lease: Option<crate::render::direct::DirectPresent>,
     pub(super) presentation: Vec<wp_presentation_feedback::WpPresentationFeedback>,
@@ -35,9 +69,62 @@ pub(super) struct Commit {
 }
 
 impl Commit {
+    pub(super) fn snapshot(
+        surface: &mut Surface,
+        callbacks: Option<usize>,
+        fence: Option<OwnedFd>,
+        needs_copy: bool,
+        explicit: bool,
+    ) -> Self {
+        let timing = surface.timing.constraint(surface.sub.is_some());
+        let timed = timing.wait || timing.at.is_some();
+
+        let shm_lease = surface
+            .pending
+            .as_ref()
+            .and_then(Option::as_ref)
+            .and_then(crate::render::direct::DirectPresent::from_resource);
+        Self {
+            timing: Default::default(),
+            timing_blocked: timed,
+            geometry: None,
+            scale: surface.scaling.pending,
+            shm_lease,
+            presentation: Vec::new(),
+            hint: None,
+            blur: None,
+            alpha: None,
+            content: None,
+            color: Color::default(),
+            fence,
+            needs_copy,
+            explicit,
+            buffer: None,
+            damage: Vec::new(),
+            opaque: None,
+            limits: surface.pending_limits,
+            layer: surface.pending_layer,
+            serial: None,
+            callbacks: surface
+                .callbacks
+                .drain(surface.committed_callbacks..callbacks.unwrap_or(surface.callbacks.len()))
+                .collect(),
+        }
+    }
+
+    pub(super) fn enqueue(mut self, surface: &mut Surface, scheduler: &mut Scheduler) {
+        self.swap(surface);
+        scheduler.queued |= self.timing_blocked;
+        surface.dma.queue.push_back(self);
+    }
+
     // Exchange just the state owned by this commit. Requests received while its
     // fence is pending stay on the surface for the next commit.
     pub(super) fn swap(&mut self, surface: &mut Surface) {
+        std::mem::swap(surface.timing.slot(surface.sub.is_some()), &mut self.timing);
+        std::mem::swap(&mut surface.pending_geometry, &mut self.geometry);
+        std::mem::swap(&mut surface.scaling.pending, &mut self.scale);
+
         let feedback = if surface.sub.is_some() {
             &mut surface.presentation.cached
         } else {

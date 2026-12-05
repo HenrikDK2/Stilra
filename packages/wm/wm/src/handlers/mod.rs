@@ -69,6 +69,7 @@ pub mod alpha_modifier;
 pub mod background_effect;
 pub mod color_management;
 pub mod color_representation;
+pub(crate) mod commit_timing;
 mod compositor;
 pub mod content_type;
 pub(crate) mod cursor_shape;
@@ -76,6 +77,9 @@ pub(crate) mod cursor_surface;
 mod data_control;
 mod data_device;
 mod decoration;
+pub(crate) mod dnd;
+mod dnd_offer;
+pub(crate) mod drm_lease;
 mod ext_data_control;
 pub mod foreign_toplevel;
 mod foreign_toplevel_list;
@@ -106,6 +110,7 @@ mod subcompositor;
 mod system_bell;
 pub mod tearing_control;
 mod toplevel;
+mod toplevel_drag;
 pub(crate) mod toplevel_icon;
 mod toplevel_tag;
 pub(crate) mod viewporter;
@@ -117,7 +122,11 @@ mod workspace;
 mod xdg_dialog;
 pub(crate) mod xdg_foreign;
 mod xwayland_shell;
-pub fn register(d: &DisplayHandle, headless: bool) -> std::io::Result<()> {
+pub fn register(d: &DisplayHandle, headless: bool, fake_kms: bool) -> std::io::Result<()> {
+    if headless && fake_kms {
+        drm_lease::register(d);
+    }
+
     pointer_gestures::register(d);
 
     if headless {
@@ -134,6 +143,8 @@ pub fn register(d: &DisplayHandle, headless: bool) -> std::io::Result<()> {
     color_representation::register(d);
     cursor_shape::register(d);
     presentation::register(d);
+    commit_timing::register(d);
+    toplevel_drag::register(d);
     tearing_control::register(d);
     viewporter::register(d);
     toplevel_icon::register(d);
