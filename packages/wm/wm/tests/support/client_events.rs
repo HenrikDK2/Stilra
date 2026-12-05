@@ -66,6 +66,7 @@ impl Dispatch<wl_callback::WlCallback, &'static str> for Client {
         eprintln!("{request} applied");
     }
 }
+
 impl Dispatch<wl_callback::WlCallback, Announce> for Client {
     fn event(
         _: &mut Self,
@@ -78,6 +79,7 @@ impl Dispatch<wl_callback::WlCallback, Announce> for Client {
         announce.print();
     }
 }
+
 delegate_noop!(Client: ignore zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1);
 delegate_noop!(Client: ignore zwlr_virtual_pointer_v1::ZwlrVirtualPointerV1);
 events!(wl_buffer::WlBuffer, |s, o, _e| {
