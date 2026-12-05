@@ -136,6 +136,7 @@ def write_report(output, rows):
         "sway_direct_scanout_disabled": os.environ.get(SWAY_DISABLE_SCANOUT) == "1",
         "runs": rows,
     }
+
     with tempfile.NamedTemporaryFile(mode="w", dir=output.parent, delete=False) as report:
         json.dump(report_data, report, indent=2)
         report.write("\n")
