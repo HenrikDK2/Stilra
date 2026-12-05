@@ -63,7 +63,7 @@ Prefix `nix develop -c`.
 - Search narrow; read relevant parts first, expand for dependencies, constraints, failures. Use `just read` for files; over 150 lines, outline then show or read range. No multi-file dumps or ranges covering whole file. Docs: task-named sections only via `just section`. Use `--all` or guard bypass `# allow-read` only when full file needed. `token-guard.py` blocks unbounded reads and sleep loops.
 - No rereads or unchanged read-only reruns. AGENTS.md is already in context. After edit/rebase use `just review` for changed paths. Images once per change, ≤1000 px wide, crop changed region.
 - Use Edit for patches; no heredoc rewrites (hook blocks them) or unchanged failed patch retries.
-- Batch independent commands. Redirect long output to `/tmp/<name>.log`; use `rg`/`tail` for logs, diffs, tool dumps.
+- Batch independent read-only commands in one call, e.g. `git status --short; git worktree list`. Redirect long output to `/tmp/<name>.log`; use `rg`/`tail` for logs, diffs, tool dumps.
 - `just lint` and `check-quality.py --fix` once per commit, not per edit. Chain steps in one `nix develop -c sh -c '…'`.
 - Long jobs: `run_in_background`, unique `/tmp/<branch>-<step>.log` captures stdout/stderr and `EXIT=$?`. Read code while running. Wait for notification or poll once per wait with tool max (300 s or more where supported). No status-only calls, sleep, until/pgrep loops, Monitor or ScheduleWakeup. After exit, read log once with `rg 'EXIT|error|FAILED|panicked'`.
 - Correctness and verification beat token limits. Lint requires each doc linked from AGENTS.md or architecture Docs. Delete done/superseded docs. Agent docs terse, one fact once, no rationale; link instead of repeat. Research and dated reports exempt.
