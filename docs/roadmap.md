@@ -49,6 +49,7 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 - **Apps on `stilra-app`:** OSD (setup 240 -> 30 lines; `Overlay::menu`, `TimedOverlay`, typed `CommandSocket`, `Runtime::mailbox`), lock (1352 -> 716 lines; `Runtime::run_lock`, lock painting and watching; session-lock first frame p99 8.4 -> 6.5 ms), portal picker (6088 -> 5542, NamedView + RegionSelection, reopen 8 -> 1 call).
 - **Tests:** parser allocation cap (`AllocationProbe`, `AllocationCap`), PipeWire shm readers; `outputs-wallpaper` flake (private config, per-surface paint wait); `lost-import` one session, 330 -> 193 ms.
 - **Tests:** flow gaps: 34 of 42 untested `phase1.md` behaviors covered ([audit](research/2026-12-05-flow-coverage-gaps.md)); fixed portal streams stopping on output hotplug, wallpaper solid fallback after playlist end, toplevel icons kept after teardown.
+- **Stage 2 Vulkan startup:** load only the render node's Vulkan driver (direct driver loading, fallback to stock enumeration): idle startup 190 -> 105 ms, no lavapipe/dzn mappings (+7536 B).
 - **Stage 2 capture (#8, closed at -7.8%):** portal job allocation per frame removed (-5472 B); rotated capture rows measured; narrow Vulkan ring passes rejected (ring +150/+250 µs targets open).
 - **Stage 2 GPU resample (#5, round 1):** scale-1.5 commit p99 -12 to -19% (5120x1440 Vulkan 50.2 -> 40.5 ms), exact frames, -112 B.
 - **Stage 2 XWayland (#10, area closed at 4.4% round):** profiled cold start and warm keys (warm X key p50 ~40 µs); no code kept.
