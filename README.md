@@ -1,40 +1,230 @@
 # Stilra
 
-Stilra is a Wayland desktop environment written in Rust: a compositor (`wm`), a panel, a
-wallpaper client, a screen-sharing portal and shared libraries, all on `wayland-*` crates only.
+> Stilra is in early development and is still unstable. Expect things to break.
+> I build it for my own use, and everyone is welcome to use it and contribute.
+> See [For developers](#for-developers) to get started.
 
-## Quickstart
+Stilra is a tiling Wayland desktop for Linux. It brings together the `wm` compositor,
+a panel, the `files` file manager, on-screen indicators and a power menu (`osd`),
+a lock screen, wallpaper, and a screen-sharing portal.
+You can install the desktop as a bundle or install its packages individually.
 
-On x86_64 Linux with Nix flakes enabled, run:
+## Requirements
+
+- The Nix flake targets x86_64 Linux. Enable Nix's `nix-command` and `flakes` features.
+- To use Stilra interactively today, start from an existing Wayland desktop with a
+  working graphics driver. Stilra uses software rendering by default, which works
+  without Vulkan. Optional Vulkan rendering needs a working Vulkan driver and a
+  usable render device. The nested compositor can display software buffers through
+  the host, including when Vulkan is unavailable.
+- Install a terminal and an app launcher if you want to use those shortcuts. The
+  defaults are `foot` and `lookapp`. You can point Stilra at programs you already use.
+
+## Install with Nix
+
+From a checkout of this repository, try Stilra without installing it, or put the
+desktop bundle in your Nix profile.
 
 ```sh
-nix develop -c just check
+nix run .#nested
+nix profile install .#desktop
 ```
 
-For interactive development, enter the shell with `nix develop`.
-Build output goes to `.target/`; `just build-dev` builds a development `wm` at `.target/debug/wm`.
-Use `nix build .#wm`, `.#panel` or `.#desktop` for installable packages under `result/`.
+Replace `desktop` with `wm`, `panel`, `files`, `osd`, or `lock` to install just
+that package. The `wm` package includes the `wallpaper` and `wm-portal` programs,
+which you can enable or disable independently.
 
-## Try it
+To use Stilra as an input in your own flake, add an input like the following.
+Replace the example path with the absolute path to your Stilra checkout.
 
-Run the whole desktop (compositor, panel, wallpaper, portal) in a window on your
-current Wayland session:
+```nix
+inputs.stilra.url = "path:/absolute/path/to/stilra";
+```
+
+With `stilra` in your flake's `outputs` arguments, use
+`stilra.packages.x86_64-linux.desktop` for the bundle or select an individual package
+from the same set.
+
+### Configure with Nix
+
+Home Manager and NixOS configuration will be documented here and in `docs/nix.md`.
+
+## First start
+
+Log in to your existing Wayland desktop from your display manager, or start that
+desktop as usual after logging in on a TTY. Then open a terminal in it and run
+`nix run .#nested` from the Stilra checkout, or `wm --backend nested` if you
+installed Stilra in your profile. A standalone Stilra login from a TTY
+or display manager is still pending. The direct display backend (`--backend kms`)
+currently requires `--dry-run` and only checks a display setup.
+
+Stilra opens in its own resizable window. The left rail shows workspaces, apps,
+status controls and a clock. Open an app to see it tile into the workspace.
+Click inside the window to capture input when the host supports shortcut
+inhibition. Press Right Ctrl to release it (`nested-host-key` in the config).
+On hosts without shortcut inhibition, use Alt as the shortcut modifier.
+Exit with Mod+Shift+E.
+
+To try a different window size on a private D-Bus session, run:
 
 ```sh
-nix develop -c just desktop    # or, without a checkout: nix run .#nested
+nix run .#nested -- --size 1280x720 --private-bus
 ```
 
-Click into the window to capture keyboard and pointer: Super and every other shortcut
-then go to Stilra. Right Ctrl releases them (`nested-host-key` in
-`~/.config/stilra/config`). Options: `--size WxH` (default 80% of your screen),
-`--config FILE`, `--private-bus` (own D-Bus session instead of yours).
+With `--private-bus`, the preview uses its own session bus. Add `--config FILE`
+with the path to an existing config file if you want to keep preview settings
+separate. By default it uses your usual Stilra config. From a checkout,
+`nix develop -c just desktop` also starts a nested preview and accepts the same
+options.
 
-## Layout
+## Default shortcuts
 
-- `packages/<role>/<component>/<crate>/`: components, folder name = crate name (`packages/compositor/wm/wm` builds binary `wm`).
-- `libs/<layer>/<part>/`: shared library crates, named `stilra-<part>`.
-- `docs/`: [docs/architecture.md](docs/architecture.md) maps the repository.
-- `scripts/`: entry points behind the `.justfile` recipes, grouped in `flows/`, `bench/`, `checks/`, `hooks/`, `dev/`, `lib/`.
-- `nix/`: Rust toolchain pin read by `flake.nix`.
+Mod is Super (usually the Windows key), or Alt when the nested host cannot
+inhibit shortcuts. The defaults are listed in the [keybinding spec](docs/phase1.md#keybindings).
 
-See [AGENTS.md](AGENTS.md) for workspace instructions.
+| Shortcut | Action |
+| --- | --- |
+| Mod+Return | Open the terminal (`foot` by default) |
+| Mod+Space | Open the launcher (`lookapp` by default) |
+| Mod+E | Open Files |
+| Mod+L | Lock the session |
+| Mod+Escape | Open the power menu |
+| Volume, mute, mic mute and brightness keys | Adjust the setting and show its indicator |
+| Caps Lock | Toggle Caps Lock and show its state |
+| Mod+Arrow | Focus in that direction |
+| Mod+Shift+Arrow | Move the window in that direction |
+| Mod+F | Toggle fullscreen |
+| Mod+N / Mod+S | Open the calendar / status dashboard |
+| Mod+T | Toggle floating |
+| Mod+left-button drag | Float and move the window |
+| Mod+right-button drag | Float and resize the window |
+| Mod+Tab / Mod+Shift+Tab | Cycle to the next / previous layout |
+| Mod+1 through 9, Mod+0 | Switch to workspace 1 through 9, or 10 |
+| Mod+Shift+1 through 9, Mod+Shift+0 | Send the window to workspace 1 through 9, or 10 |
+| Mod+D or Alt+F4 | Close the focused window |
+| Mod+Shift+E | Exit Stilra |
+| Mod+Shift+S | Pick a new source for the newest switchable share |
+| Mod+Shift+P | Toggle private mode for sharing |
+| Mod+Shift+X | Stop all captures |
+| Print | Open the screenshot picker and save the selection as a PNG |
+
+## Configure Stilra
+
+The config file is `$XDG_CONFIG_HOME/stilra/config`, usually
+`~/.config/stilra/config`. On first start `wm` creates the default file if it is
+missing. Panel, wallpaper and the portal can add their own missing blocks.
+Settings you omit use built-in defaults. Run `wm --default-config` to print the
+compositor defaults.
+
+Edit existing blocks in the file. This example sets two launch commands,
+adjusts an output, changes two shortcuts, switches the panel to its light
+palette, and sets a wallpaper and accent color.
+
+```text
+terminal = foot
+launcher = wofi --show drun
+
+output WM-1 {
+    scale = 1.5
+}
+
+keybinds {
+    Mod+W = launcher
+    Mod+Space = none
+}
+
+panel {
+    theme = light
+    clock = 24h
+}
+
+wallpaper {
+    path = ~/Pictures/wallpaper.png
+    mode = fill
+}
+
+theme {
+    accent = #3465a4
+}
+```
+
+`WM-1` is the first nested output. Use `Mod` in shortcut definitions to follow
+the current modifier. `none` removes a binding. Install `wofi` if you use the
+launcher example and replace the wallpaper path with your image.
+
+Save to apply valid changes while Stilra is running. To validate from a shell
+with the `wm` package installed, run:
+
+```sh
+wm --check-config
+```
+
+Pass a file path after `--check-config` to check a different file.
+Validation prints errors with line and column numbers without starting the
+compositor or writing a file. See the [config reference](docs/phase1.md#config)
+for more settings.
+
+## Choose your components
+
+| Component | How to enable or disable it |
+| --- | --- |
+| Compositor (`wm`) | Install `wm` or `desktop` and start it through the nested preview. Exit with Mod+Shift+E. |
+| Panel | Install `panel` or `desktop`. Set `panel = off` at the top level, or `enabled = no` in the `panel` block, to stop it. Restore the defaults to enable it. |
+| Wallpaper | Included with `wm`. Set `wallpaper = off` at the top level to disable it, or `wallpaper = on` to enable it. |
+| Portal | Included with `wm`. Set the environment variable `WM_PORTAL` to an empty value before starting Stilra to disable it, or leave it unset for normal startup. |
+| Files | Install `files` or `desktop`. It opens on demand. Leave the package out of a component-by-component install, or remove or change its shortcut in `keybinds`. |
+| OSD | Install `osd` or `desktop`. Shortcuts start it on demand. Leave it out of a component-by-component install to disable the indicators and power menu. |
+| Lock | Install `lock` or `desktop` to enable the lock command and logind watcher. Leave it out of a component-by-component install to disable both. For password unlock, make sure your system provides the setuid `unix_chkpwd` helper before locking. |
+
+## Share your screen
+
+For apps that use the desktop portal, have a working session D-Bus, PipeWire
+1.6.11, WirePlumber, and `xdg-desktop-portal` on your system. The `wm` package ships Stilra's backend
+and registration files. The session needs to be able to find those files and
+select the `wm` backend for ScreenCast and Screenshot.
+
+Start sharing from your app, then choose a display, window, or region in the
+picker. The panel's LIVE indicator opens a list of active shares with stop
+controls. Press Mod+Shift+X to stop all captures. Apps that capture directly
+prompt for consent by default. See the [screen-sharing reference](docs/phase1.md#screen-sharing).
+
+## Browse files
+
+Press Mod+E in Stilra, click Files in the panel if it is pinned, or run `files`
+in a Wayland session. For example, `files ~/Downloads` opens that folder.
+Press Enter to open the selected item, Alt+Up to go to its parent folder,
+or Ctrl+L to type a path. Type in the file list to filter it, use Ctrl+H to
+show hidden files, and use Ctrl+1 or Ctrl+2 to switch between list and grid.
+
+## Troubleshooting
+
+- **Startup or component errors:** Run the nested preview from a terminal and
+  read its stderr output there. To save it, run
+  `nix run .#nested 2>stilra.log` from the checkout.
+- **Config errors:** Check the line and column with `wm --check-config`. If a
+  save is invalid, Stilra keeps the last working settings and shows an error
+  banner. If the file is invalid at startup, it loads the built-in defaults.
+- **Missing panel, wallpaper or portal:** Check the startup log and the
+  component settings. `wm` looks for these programs next to its executable and
+  then on `PATH`. If a shortcut reports a missing app, install the program or
+  change the command in the config.
+- **Black window or GPU error:** Try the nested preview with its default software
+  renderer, or start the installed compositor with
+  `wm --backend nested --renderer software`. If a running Vulkan device is
+  lost, Stilra logs the reason and switches to software rendering.
+
+## For developers
+
+Read [AGENTS.md](AGENTS.md) for workspace instructions and
+[architecture](docs/architecture.md) for the repository map. From a checkout,
+`nix develop -c just check` runs lint, tests and a release build.
+`nix develop -c just flow NAME` runs a named headless flow.
+
+## License
+
+Stilra is free to use, modify, and share for noncommercial purposes under
+PolyForm Noncommercial 1.0.0. Keep the required copyright notice,
+`Copyright (c) 2026 HenrikDK2`, as written in the license. When you share a
+copy, include the notice and the license terms or their URL. The license
+forbids commercial use and selling Stilra.
+See [LICENSE.md](LICENSE.md) for the full terms.
