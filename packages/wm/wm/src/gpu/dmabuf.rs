@@ -4,9 +4,9 @@
 use super::Renderer;
 use crate::handlers::linux_dmabuf::{Image, copier};
 use crate::scale::Scale;
-use crate::state::{PixelStorage, Surface};
+use crate::state::{PixelStorage, State, Surface};
 use crate::trace::{Event, Trace};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use stilra_sys::vk::{
     Canvas, DmabufTexture, Uploads,
     external::{ImageSize, Plane},
@@ -25,6 +25,8 @@ pub(super) struct Imports {
     events: Vec<(&'static str, u32)>,
     /// Output scale at the last compose; `None` before the first.
     scale: Option<Scale>,
+    /// Surfaces whose pixels do not hold the buffer the renderer samples.
+    stale: HashSet<u32>,
 }
 
 impl Imports {
@@ -125,9 +127,8 @@ fn import(canvas: &Canvas, image: &Image) -> std::io::Result<DmabufTexture> {
 
 /// Commit-time choice for the dma-buf on `surface.pending`: true for a GPU
 /// buffer (no CPU mapping) that needs the copier. False when the Vulkan
-/// renderer composes and imported it, so the commit needs no copy and applies
-/// as soon as earlier commits did. Ten-bit, inverted and larger-than-output
-/// buffers, and failed imports, keep the copier path.
+/// renderer composes and imported it (`Renderer::import`), so the commit needs
+/// no copy and applies as soon as earlier commits did.
 pub(crate) fn needs_copy(gpu: &mut Option<Renderer>, surface: &Surface) -> bool {
     let Some(buffer) = surface.pending.as_ref().and_then(Option::as_ref) else {
         return false;
@@ -141,7 +142,6 @@ pub(crate) fn needs_copy(gpu: &mut Option<Renderer>, surface: &Surface) -> bool 
         return true;
     };
 
-    let (width, height) = gpu.canvas.size();
     let size = (image.width, image.height);
 
     // Resampled buffers (`State::begin_scaled_import`) need their pixels.
@@ -150,25 +150,84 @@ pub(crate) fn needs_copy(gpu: &mut Option<Renderer>, surface: &Surface) -> bool 
         placement.is_ok_and(|placement| placement.is_identity(size))
     });
 
-    let eligible = unscaled
-        && !image.inverted
-        && image.format[2] != b'3'
-        && image.width as u32 <= width
-        && image.height as u32 <= height;
-
-    !(eligible && gpu.imports.sample(&gpu.canvas, buffer, image, surface.id))
+    !(unscaled && gpu.import(buffer, image, surface.id))
 }
 
-/// Apply-time check: true when the renderer draws `buffer` from its import,
-/// so the commit copies no pixels. Keeps `surface.pixels` sized for software
-/// readers; their contents stay zero until a copier commit fills them.
-pub(crate) fn sampled(gpu: &Option<Renderer>, surface: &mut Surface, buffer: &WlBuffer) -> bool {
-    let imported = !surface.scaling.resample
-        && gpu
-            .as_ref()
-            .is_some_and(|gpu| matches!(gpu.imports.buffers.get(buffer), Some(Some(_))));
+/// A GPU dma-buf leaving a KMS plane: true when the Vulkan renderer composes and
+/// samples it in place, so it needs no copier import (`State::restore_lease`).
+/// Direct present alone keeps the renderer composing on the GPU once it ends.
+pub(crate) fn adopt(state: &mut State, index: usize, buffer: &WlBuffer) -> bool {
+    let Some(image) = buffer.data::<Image>().filter(|image| image.map.is_none()) else {
+        return false;
+    };
 
-    if imported {
+    if super::scene::software(state) {
+        return false;
+    }
+
+    let surface = &mut state.surfaces[index];
+
+    let Some(gpu) = state.gpu.as_mut().filter(|_| !surface.scaling.resample) else {
+        return false;
+    };
+
+    let adopted = gpu.import(buffer, image, surface.id);
+
+    if adopted {
+        gpu.imports.stale_pixels(surface);
+    }
+
+    adopted
+}
+
+impl Renderer {
+    /// Imports `buffer` for sampling unless the renderer cannot draw it as is:
+    /// ten-bit, inverted and larger-than-output buffers, and failed imports,
+    /// keep the copier path.
+    fn import(&mut self, buffer: &WlBuffer, image: &Image, surface: u32) -> bool {
+        let (width, height) = self.canvas.size();
+        let eligible = !image.inverted
+            && image.format[2] != b'3'
+            && image.width as u32 <= width
+            && image.height as u32 <= height;
+
+        eligible && self.imports.sample(&self.canvas, buffer, image, surface)
+    }
+}
+
+impl Imports {
+    /// Software composition reads surface pixels, which in-place sampling never
+    /// filled: starts the asynchronous copier import of each shown surface with
+    /// stale pixels (`State::import_lease`). Until it lands the surface shows its
+    /// previous pixels, or black; later commits take the copier path.
+    pub(super) fn restore_pixels(&mut self, state: &mut State) {
+        if self.stale.is_empty() {
+            return;
+        }
+
+        for index in 0..state.surfaces.len() {
+            let surface = &state.surfaces[index];
+            let shown = surface.rect.is_some() || surface.visual.is_some();
+
+            if !shown || !self.stale.remove(&surface.id) {
+                continue;
+            }
+
+            if let Some(buffer) = surface.dma.current.clone() {
+                state.import_lease(index, &buffer);
+            }
+        }
+    }
+
+    /// Drops state of destroyed surface `id`.
+    pub(super) fn forget(&mut self, id: u32) {
+        self.stale.remove(&id);
+    }
+
+    /// Marks `surface.pixels` as not holding the sampled buffer, sized for it.
+    fn stale_pixels(&mut self, surface: &mut Surface) {
+        self.stale.insert(surface.id);
+
         let rows = surface.image_h as usize;
         let bytes = surface.image_w as usize * 4 * rows;
 
@@ -180,6 +239,28 @@ pub(crate) fn sampled(gpu: &Option<Renderer>, surface: &mut Surface, buffer: &Wl
             .solid_rows
             .resize(if surface.alpha { rows } else { 0 }, None);
         surface.solid_rows.fill(None);
+    }
+}
+
+/// Apply-time check: true when the renderer draws `buffer` from its import,
+/// so the commit copies no pixels. Keeps `surface.pixels` sized for software
+/// readers, which import the buffer first (`Imports::restore_pixels`).
+pub(crate) fn sampled(
+    gpu: &mut Option<Renderer>,
+    surface: &mut Surface,
+    buffer: &WlBuffer,
+) -> bool {
+    let Some(gpu) = gpu.as_mut() else {
+        return false;
+    };
+
+    let imported =
+        !surface.scaling.resample && matches!(gpu.imports.buffers.get(buffer), Some(Some(_)));
+
+    if imported {
+        gpu.imports.stale_pixels(surface);
+    } else {
+        gpu.imports.stale.remove(&surface.id);
     }
 
     imported

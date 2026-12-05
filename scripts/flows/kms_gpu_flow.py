@@ -127,3 +127,31 @@ def kms_gpu_compose():
     assert "client" in sources and sources[-1] == "composed", sources
     assert counted(trace, "dmabuf-lease-import") == 1, trace
     assert counted(trace, "dmabuf-scanout-latch") >= 1, trace
+
+
+def kms_gpu_compose_vulkan():
+    """With the Vulkan renderer, a tiled buffer leaving the primary plane is sampled in
+    place: no copier import, and the first composed frame already shows it."""
+    with session(*COMPOSED, "--renderer", "vulkan", env=VULKAN, config=STILL) as s:
+        client = start(s, "dma-gpu-tiled")
+
+        if client is None:
+            return
+
+        step(client, b"tiled replaced")
+        s.pixels((10, 10, GREEN))
+        step(client, b"tiled windowed")
+        s.pixels((160, 120, GREEN))
+        step(client, b"tiled next")
+        s.pixels((160, 120, BLUE))
+        client.stdin.write(b"x")
+        client.stdin.flush()
+        assert client.wait() == 0
+        trace = s.finish()
+
+    sources = [source for source, _ in requests(trace)]
+    # Vulkan frames stay in the renderer target: KMS requests show only the plane.
+    assert "client" in sources, sources
+    assert not counted(trace, "dmabuf-lease-import"), trace
+    assert not counted(trace, "dmabuf-import"), trace
+    assert counted(trace, "dmabuf-gpu-texture") >= 1, trace

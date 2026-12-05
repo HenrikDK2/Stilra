@@ -97,7 +97,7 @@ from planes_flow import planes_compose, planes_overlay, planes_scanout
 from data_control_flow import data_control_ext, data_control_wlr
 from primary_flow import PRIMARY_FLOWS
 from kms_scanout_flow import kms_fence, kms_planes, kms_reject, kms_scanout
-from kms_gpu_flow import kms_gpu_compose, kms_gpu_plane
+from kms_gpu_flow import kms_gpu_compose, kms_gpu_compose_vulkan, kms_gpu_plane
 from policy_flow import (
     policy_allow,
     policy_always,
@@ -192,6 +192,7 @@ if __name__ == "__main__":
             kms_fence,
             kms_gpu_plane,
             kms_gpu_compose,
+            kms_gpu_compose_vulkan,
             clipboard,
             data_control_ext,
             data_control_wlr,
