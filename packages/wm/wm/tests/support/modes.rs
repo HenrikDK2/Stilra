@@ -48,6 +48,10 @@ pub(super) fn run(mode: &str) -> Option<Result<(), Box<dyn std::error::Error>>> 
         return Some(blur_client::run());
     }
 
+    if mode == "single-pixel" {
+        return Some(single_pixel_client::run());
+    }
+
     if mode == "panel" {
         return Some(panel_client::run());
     }

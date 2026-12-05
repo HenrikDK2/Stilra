@@ -134,6 +134,21 @@ impl State {
                 .collect()
         };
 
+        // Uniform rows were imported as a color only; the resampler reads pixels.
+        let row_bytes = surface.image_w as usize * 4;
+
+        if row_bytes > 0 {
+            for (row, solid) in surface
+                .pixels
+                .chunks_exact_mut(row_bytes)
+                .zip(&mut surface.solid_rows)
+            {
+                if let Some(color) = solid.take() {
+                    row.as_chunks_mut::<4>().0.fill(color);
+                }
+            }
+        }
+
         let source = Source {
             pixels: &surface.pixels,
             width: surface.image_w,
