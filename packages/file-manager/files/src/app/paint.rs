@@ -1,5 +1,5 @@
 use stilra_app::{
-    ui::{Brush, Rect, Rgba, Widgets, text::Style},
+    ui::{Brush, IconKind, Rect, Rgba, Widgets, text::Style},
     wl::Error,
 };
 
@@ -219,7 +219,17 @@ fn footer_labels(
 }
 
 fn header(brush: &mut Brush, layout: Layout, available: [bool; 3]) {
-    for (index, label) in ["‹", "›", "↑", "⌕", "☰", "−", "×"].into_iter().enumerate() {
+    let icons = [
+        IconKind::ChevronLeft,
+        IconKind::ChevronRight,
+        IconKind::ChevronUp,
+        IconKind::Search,
+        IconKind::List,
+        IconKind::Minus,
+        IconKind::Close,
+    ];
+
+    for (index, icon) in icons.into_iter().enumerate() {
         let area = layout.header_button(index);
 
         let color = if available.get(index).copied().unwrap_or(true) {
@@ -228,7 +238,7 @@ fn header(brush: &mut Brush, layout: Layout, available: [bool; 3]) {
             brush.theme.text3
         };
         brush.painter.fill(area, 7, brush.theme.card);
-        brush.caption(label, Style::new(20, 500), area, color);
+        brush.painter.glyph(0, icon, area, 18, color);
     }
 
     let area = layout.header;

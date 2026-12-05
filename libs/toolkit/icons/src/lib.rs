@@ -8,6 +8,7 @@
 
 mod cache;
 mod dirs;
+mod file_symbols;
 mod index;
 mod load;
 mod lookup;
@@ -21,6 +22,8 @@ use load::Raster;
 use resolver::{Load, Resolver};
 use std::collections::VecDeque;
 use stilra_raster::Canvas;
+
+pub use file_symbols::FileSymbols;
 
 /// Theme used when the config names none; its fallbacks follow.
 pub const DEFAULT_THEME: &str = "Papirus-Dark";

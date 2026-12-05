@@ -8,7 +8,7 @@ use std::{
 
 use files_ops::devices::Drive;
 use stilra_app::ui::{
-    Brush, Rect,
+    Brush, IconKind, Rect,
     text::Style,
     widgets::{capacity_bar, capacity_outline},
 };
@@ -100,10 +100,10 @@ impl Devices {
     }
 }
 
-fn controls(area: Rect, drive: &Drive) -> impl Iterator<Item = (Rect, Action, &'static str)> {
+fn controls(area: Rect, drive: &Drive) -> impl Iterator<Item = (Rect, Action, IconKind)> {
     [
-        (drive.can_eject, Action::Eject, "⏏"),
-        (drive.can_unmount, Action::Unmount, "−"),
+        (drive.can_eject, Action::Eject, IconKind::Eject),
+        (drive.can_unmount, Action::Unmount, IconKind::Minus),
     ]
     .into_iter()
     .filter(|(show, _, _)| *show)
@@ -178,10 +178,10 @@ pub(super) fn paint(
         area.width - 44 - controls(area, drive).count() as i32 * CONTROL_WIDTH,
         21,
     );
-    brush.caption(
-        if drive.removable { "▯" } else { "▰" },
-        Style::new(17, 450),
+    brush.painter.file_symbol(
+        IconKind::Drive,
         Rect::new(area.x + 6, title.y, 23, title.height),
+        17,
         brush.theme.text2,
     );
     brush.label_left(
@@ -192,7 +192,7 @@ pub(super) fn paint(
     );
 
     for (rect, _, icon) in controls(area, drive) {
-        brush.caption(icon, Style::new(15, 500), rect, brush.theme.text2);
+        brush.painter.glyph(0, icon, rect, 15, brush.theme.text2);
     }
 
     let bar = Rect::new(title.x, area.y + 25, area.width - 44, 4);

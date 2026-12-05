@@ -21,7 +21,7 @@ use super::{App, bindings::Action, open_with::OpenWith, window::Role};
 #[derive(Clone, Copy)]
 pub(super) enum MenuKind {
     More,
-    Context,
+    Context(u32),
     Archive(bool, u32),
     Folder,
     Place,
@@ -83,7 +83,7 @@ impl PopupMenu {
         let compress = (target.is_some()
             && matches!(
                 kind,
-                MenuKind::Context | MenuKind::Folder | MenuKind::Archive(..)
+                MenuKind::Context(_) | MenuKind::Folder | MenuKind::Archive(..)
             ))
         .then(|| {
             if app.archiver_available() {
@@ -93,23 +93,23 @@ impl PopupMenu {
             }
         });
 
-        let flash_row = (matches!(kind, MenuKind::Context | MenuKind::Archive(..))
+        let flash_row = (matches!(kind, MenuKind::Context(_) | MenuKind::Archive(..))
             && target
                 .as_deref()
                 .is_some_and(stilra_udisks::flash::supported))
         .then_some(7 + usize::from(compress.is_some()));
         let height = paint::height(kind, target.is_some(), compress, flash_row.is_some());
 
-        let width = if matches!(kind, MenuKind::Properties) {
+        let card_width = if matches!(kind, MenuKind::Properties) {
             440
         } else {
             272
         };
-        let size = Size::new(width, height);
+        let size = Size::new(card_width + 2 * paint::SHADOW as u32, height);
         let window = &app.window;
 
         let serial = match kind {
-            MenuKind::Archive(_, press) => press,
+            MenuKind::Archive(_, press) | MenuKind::Context(press) => press,
             MenuKind::Bookmark(_, Some(press)) => press,
             _ => app.seat.serial(),
         };
@@ -131,7 +131,7 @@ impl PopupMenu {
         Self {
             area,
             kind,
-            model: Menu::default(),
+            model: Menu::popup(),
             target,
             token: Self::next_token(),
             open_with: OpenWith::default(),
@@ -153,7 +153,7 @@ impl PopupMenu {
         match self.kind {
             MenuKind::OpenWith => {
                 if self.open_with.edit(event) {
-                    self.model = Menu::default();
+                    self.model = Menu::popup();
                     return MenuAction::Redraw;
                 }
 
@@ -176,7 +176,7 @@ impl PopupMenu {
 
     pub fn click(&mut self, x: i32, y: i32, hidden: bool) -> MenuAction {
         if matches!(self.kind, MenuKind::OpenWith) {
-            return self.model.click(self.area, &self.open_with.items(), x, y);
+            return self.model.click(self.rows(), &self.open_with.items(), x, y);
         }
 
         if matches!(self.kind, MenuKind::Properties) {
@@ -185,6 +185,6 @@ impl PopupMenu {
 
         let (items, count) = self.items(hidden);
 
-        self.model.click(self.area, &items[..count], x, y)
+        self.model.click(self.rows(), &items[..count], x, y)
     }
 }

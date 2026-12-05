@@ -36,12 +36,50 @@ pub struct Shapes {
     masks: HashMap<ShapeKey, Mask>,
     arcs: HashMap<(i32, i32, u16), Mask>,
     glyphs: HashMap<(usize, Discriminant<IconKind>), Icon>,
+    #[cfg(feature = "icons")]
+    file_symbols: Option<stilra_icons::FileSymbols>,
 }
 
 impl Shapes {
+    /// Enables theme artwork for file icons on this surface.
+    #[cfg(feature = "icons")]
+    pub fn set_file_symbols(&mut self, symbols: stilra_icons::FileSymbols) {
+        self.file_symbols = Some(symbols);
+    }
+
+    #[cfg(feature = "icons")]
+    pub(crate) fn paint_file_symbol(
+        &mut self,
+        canvas: &mut stilra_raster::Canvas<'_>,
+        kind: IconKind,
+        area: stilra_raster::Rect,
+    ) -> bool {
+        let Some((side, pixels)) = self
+            .file_symbols
+            .as_ref()
+            .and_then(|icons| icons.image(kind))
+        else {
+            return false;
+        };
+
+        let mask = Self::rounded_mask(&mut self.masks, area.width as i32, area.height as i32, 0, 0);
+        canvas.blit_masked(pixels, (side, side), area, mask);
+        true
+    }
+
     /// Coverage of a `width` x `height` rounded rectangle, or of a ring `ring`
     /// pixels wide inside it.
     pub(crate) fn rounded(&mut self, width: i32, height: i32, radius: i32, ring: i32) -> &Mask {
+        Self::rounded_mask(&mut self.masks, width, height, radius, ring)
+    }
+
+    fn rounded_mask(
+        masks: &mut HashMap<ShapeKey, Mask>,
+        width: i32,
+        height: i32,
+        radius: i32,
+        ring: i32,
+    ) -> &Mask {
         let key = ShapeKey {
             width,
             height,
@@ -49,11 +87,11 @@ impl Shapes {
             ring,
         };
 
-        if !self.masks.contains_key(&key) && self.masks.len() >= MASK_CACHE {
-            self.masks.clear();
+        if !masks.contains_key(&key) && masks.len() >= MASK_CACHE {
+            masks.clear();
         }
 
-        self.masks.entry(key).or_insert_with(|| {
+        masks.entry(key).or_insert_with(|| {
             let mut path = Path::new();
 
             path.rounded_rect(0., 0., width as f32, height as f32, [radius as f32; 4]);

@@ -2,7 +2,7 @@ use crate::{Canvas, Cap, Color, FillRule, Mask, Path, Rect, path::Command};
 
 mod geometry;
 
-/// Built-in panel icons. Each variant is drawn on a 24-unit grid by `geometry`.
+/// Built-in interface icons drawn on a 24-unit grid.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum IconKind {
     /// Number of lit signal arcs; 3 or more lights all of them.
@@ -49,6 +49,18 @@ pub enum IconKind {
     MicrophoneOff,
     Logout,
     Restart,
+    Home,
+    Folder,
+    File,
+    Download,
+    Picture,
+    Trash,
+    Drive,
+    Search,
+    List,
+    Minus,
+    Close,
+    Eject,
 }
 
 /// Side length of the grid that `geometry` draws icons on.

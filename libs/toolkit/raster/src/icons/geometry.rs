@@ -5,6 +5,8 @@ use super::DESIGN_SIZE;
 use super::IconKind::{self, *};
 use crate::Path;
 
+mod interface;
+
 /// Diagonal slash drawn over an icon to mark its "off" state.
 const SLASH: [(f32, f32); 2] = [(3., 3.), (21., 21.)];
 
@@ -84,7 +86,6 @@ pub(super) fn build(kind: IconKind, outline: &mut Path, solid: &mut Path, dim: &
         DoNotDisturb => do_not_disturb(outline),
         Headphones => headphones(outline),
         Speaker => speaker(outline, solid),
-        Monitor => monitor(outline),
         GridLauncher => grid_launcher(solid),
         Tile => tile(outline),
         Floating => floating(outline),
@@ -99,6 +100,8 @@ pub(super) fn build(kind: IconKind, outline: &mut Path, solid: &mut Path, dim: &
         }
         Logout => logout(outline),
         Restart => restart(outline),
+        Home | Folder | File | Download | Picture | Trash | Drive | Search | List | Minus
+        | Close | Eject | Monitor => interface::build(kind, outline),
     }
 }
 
@@ -326,12 +329,6 @@ fn speaker(outline: &mut Path, solid: &mut Path) {
     rounded_rect(outline, 6., 3.5, 12., 17., 2.5);
     outline.circle(12., 14., 3.2);
     solid.circle(12., 7.6, 0.9);
-}
-
-fn monitor(outline: &mut Path) {
-    rounded_rect(outline, 3., 4.5, 18., 12., 2.);
-    polyline(outline, &[(9., 20.), (15., 20.)]);
-    polyline(outline, &[(12., 16.5), (12., 20.)]);
 }
 
 /// Three by three grid of dots.

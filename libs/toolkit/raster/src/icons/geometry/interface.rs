@@ -1,0 +1,80 @@
+use super::{IconKind, Path, polyline, rounded_rect};
+
+pub(super) fn build(kind: IconKind, outline: &mut Path) {
+    match kind {
+        IconKind::Home => {
+            polyline(outline, &[(3., 11.), (12., 3.), (21., 11.)]);
+            polyline(outline, &[(6., 9.), (6., 21.), (18., 21.), (18., 9.)]);
+        }
+        IconKind::Folder => {
+            polyline(
+                outline,
+                &[
+                    (3., 20.),
+                    (3., 5.),
+                    (9., 5.),
+                    (12., 8.),
+                    (21., 8.),
+                    (21., 20.),
+                ],
+            );
+            outline.close();
+        }
+        IconKind::File => {
+            polyline(
+                outline,
+                &[(5., 21.), (5., 3.), (13., 3.), (19., 9.), (19., 21.)],
+            );
+            outline.close();
+            polyline(outline, &[(13., 3.), (13., 9.), (19., 9.)]);
+        }
+        IconKind::Download => {
+            polyline(outline, &[(12., 3.), (12., 15.)]);
+            polyline(outline, &[(7., 10.), (12., 15.), (17., 10.)]);
+            polyline(outline, &[(4., 16.), (4., 21.), (20., 21.), (20., 16.)]);
+        }
+        IconKind::Picture => {
+            rounded_rect(outline, 3., 4., 18., 16., 2.);
+            outline.circle(8., 9., 1.);
+            polyline(
+                outline,
+                &[(4., 18.), (10., 13.), (13., 16.), (17., 11.), (21., 16.)],
+            );
+        }
+        IconKind::Trash => {
+            polyline(outline, &[(4., 6.), (20., 6.)]);
+            polyline(outline, &[(9., 6.), (9., 3.), (15., 3.), (15., 6.)]);
+            polyline(outline, &[(6., 6.), (7., 21.), (17., 21.), (18., 6.)]);
+        }
+        IconKind::Drive => {
+            rounded_rect(outline, 3., 6., 18., 12., 2.);
+            polyline(outline, &[(6., 14.), (11., 14.)]);
+            outline.circle(17., 14., 0.6);
+        }
+        IconKind::Monitor => {
+            rounded_rect(outline, 3., 4.5, 18., 12., 2.);
+            polyline(outline, &[(9., 20.), (15., 20.)]);
+            polyline(outline, &[(12., 16.5), (12., 20.)]);
+        }
+        IconKind::Search => {
+            outline.circle(10., 10., 6.);
+            polyline(outline, &[(14.5, 14.5), (21., 21.)]);
+        }
+        IconKind::List => {
+            for y in [6., 12., 18.] {
+                polyline(outline, &[(4., y), (20., y)]);
+            }
+        }
+        IconKind::Minus => polyline(outline, &[(5., 12.), (19., 12.)]),
+        IconKind::Close => {
+            polyline(outline, &[(6., 6.), (18., 18.)]);
+            polyline(outline, &[(6., 18.), (18., 6.)]);
+        }
+        IconKind::Eject => {
+            polyline(outline, &[(5., 14.), (12., 5.), (19., 14.)]);
+            outline.close();
+            polyline(outline, &[(5., 19.), (19., 19.)]);
+        }
+        _ => unreachable!("not an interface icon"),
+    }
+}

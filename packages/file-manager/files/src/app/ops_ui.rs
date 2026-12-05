@@ -188,6 +188,7 @@ impl App {
             }
             Notice::Error(error) => {
                 self.trace.emit(format_args!("files-op-error {error}"));
+                self.report(format!("Could not {}: {error}", job.kind.label()));
                 self.ops.dialog = Some(Dialog::error(
                     error,
                     matches!(job.kind, Kind::Undo | Kind::Redo | Kind::Extract),

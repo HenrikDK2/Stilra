@@ -64,6 +64,7 @@ pub enum Task {
     Properties(PathBuf, Option<Arc<crate::properties::PropertyWatch>>),
     Clipboard(Clipboard, Request),
     TimeZone,
+    FileSymbols,
     List(PathBuf),
     Complete(PathBuf),
     LinkTarget(PathBuf),
@@ -84,6 +85,7 @@ pub enum Loaded {
     Properties(io::Result<crate::properties::Properties>),
     Clipboard(io::Result<Updated>),
     TimeZone(Option<TimeZone>),
+    FileSymbols(stilra_icons::FileSymbols),
     Listed(io::Result<Entries>, Option<WatchId>),
     Completed(io::Result<Option<PathBuf>>),
     LinkTarget(PathBuf, bool),
@@ -121,6 +123,7 @@ impl Task {
             }
             Self::Clipboard(clipboard, request) => Loaded::Clipboard(clipboard.run(request)),
             Self::TimeZone => Loaded::TimeZone(TimeZone::load().ok()),
+            Self::FileSymbols => Loaded::FileSymbols(stilra_icons::FileSymbols::load()),
             Self::Thumbnail(request) => Loaded::Thumbnail(thumbnails.lock().unwrap().load(request)),
             Self::FlushThumbnails => {
                 thumbnails.lock().unwrap().flush();

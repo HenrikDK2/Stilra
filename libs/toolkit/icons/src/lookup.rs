@@ -40,6 +40,7 @@ pub struct Search {
     name: String,
     size: u32,
     scale: u32,
+    applications: bool,
     /// Position in the theme chain, or the pixmap directory list once the chain is done.
     theme: usize,
     current: Option<ThemeSearch>,
@@ -62,11 +63,19 @@ impl Search {
             name: name.to_owned(),
             size,
             scale,
+            applications: true,
             theme: 0,
             current: None,
             pixmap: 0,
             path: PathBuf::new(),
             file_name: String::new(),
+        }
+    }
+
+    pub fn named(name: &str, size: u32) -> Self {
+        Self {
+            applications: false,
+            ..Self::new(name, size, 1)
         }
     }
 
@@ -86,7 +95,7 @@ impl Search {
 
             let mut search = match self.current.take() {
                 Some(search) => search,
-                None => ThemeSearch::new(theme, &self.name, self.size, self.scale, budget),
+                None => ThemeSearch::new(theme, self, budget),
             };
 
             match self.advance(theme, &mut search, budget) {
@@ -183,9 +192,9 @@ impl Search {
 }
 
 impl ThemeSearch {
-    fn new(theme: &mut Theme, name: &str, size: u32, scale: u32, budget: &mut u32) -> Self {
+    fn new(theme: &mut Theme, search: &Search, budget: &mut u32) -> Self {
         let listings: Vec<Option<Listing>> = (0..theme.roots.len())
-            .map(|root| listing(theme, root, name))
+            .map(|root| listing(theme, root, &search.name))
             .collect();
         *budget = budget.saturating_sub(LISTING_COST * theme.roots.len() as u32);
 
@@ -205,7 +214,7 @@ impl ThemeSearch {
             (0..theme.directories.len()).collect()
         };
         let directories = &theme.directories;
-        let distance = |directory: &Directory| directory.distance(size, scale);
+        let distance = |directory: &Directory| directory.distance(search.size, search.scale);
 
         // Best match first: exact directories, then nearest sizes, larger preferred on ties.
         ranked.sort_by_key(|&position| {
@@ -213,7 +222,7 @@ impl ThemeSearch {
 
             (
                 distance(directory),
-                directory.scale_penalty(scale),
+                directory.scale_penalty(search.scale),
                 Reverse(directory.size),
             )
         });
@@ -224,7 +233,12 @@ impl ThemeSearch {
         let others = ranked.iter().filter(|&&position| {
             !directories[position].holds_applications() && distance(&directories[position]) == 0
         });
-        let order = applications.chain(others).copied().collect();
+
+        let order = if search.applications {
+            applications.chain(others).copied().collect()
+        } else {
+            ranked
+        };
 
         Self {
             listings,

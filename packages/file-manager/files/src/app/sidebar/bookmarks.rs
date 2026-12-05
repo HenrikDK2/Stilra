@@ -13,7 +13,7 @@ use files_ops::{
     places::Place,
 };
 
-use stilra_app::ui::{Brush, Rect, TextEdit, text::Style, widgets::MenuItem};
+use stilra_app::ui::{Brush, IconKind, Rect, TextEdit, text::Style, widgets::MenuItem};
 
 use super::{
     super::{App, menu::Command},
@@ -99,7 +99,11 @@ impl Editor {
                 area,
                 place,
                 current,
-                if place.available { "▱" } else { "⊘" },
+                if place.available {
+                    IconKind::Folder
+                } else {
+                    IconKind::DoNotDisturb
+                },
             );
         }
     }

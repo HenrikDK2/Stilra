@@ -1,5 +1,5 @@
 use super::{Brush, Row, Slider, Toggle};
-use crate::{Rect, ViewportGrid, interact::State};
+use crate::{IconKind, Rect, ViewportGrid, interact::State, text::Style};
 
 mod actions;
 use actions::ActionRows;
@@ -8,6 +8,7 @@ use actions::ActionRows;
 #[derive(Clone, Copy)]
 pub enum MenuItem<'a> {
     Row(&'a str),
+    Submenu(&'a str),
     Label(&'a str),
     Disabled(&'a str),
     Toggle(&'a str, bool),
@@ -39,6 +40,7 @@ pub struct Menu {
     scroll: i32,
     hover: Option<usize>,
     action_rows: ActionRows,
+    popup: bool,
 }
 
 const ROW_HEIGHT: i32 = 32;
@@ -53,6 +55,34 @@ const KEY_END: u32 = 107;
 const KEY_DOWN: u32 = 108;
 
 impl Menu {
+    /// Use compact, left-aligned popup rows with pointer highlighting.
+    ///
+    /// ```
+    /// use stilra_ui::widgets::Menu;
+    /// assert_eq!(Menu::popup().content_height(2), 60);
+    /// ```
+    pub fn popup() -> Self {
+        Self {
+            popup: true,
+            ..Self::default()
+        }
+    }
+
+    fn item_height(&self) -> i32 {
+        if self.popup { 30 } else { ROW_HEIGHT }
+    }
+
+    pub fn content_height(&self, count: usize) -> i32 {
+        self.item_height()
+            .saturating_mul(i32::try_from(count).unwrap_or(i32::MAX))
+    }
+
+    /// Update hover using the same scrolled area as painting and clicking.
+    pub fn hover_item(&mut self, area: Rect, position: Option<(i32, i32)>) -> bool {
+        let next = position.and_then(|(x, y)| self.item_at(area, x, y));
+        std::mem::replace(&mut self.hover, next) != next
+    }
+
     pub fn key(&mut self, code: u32, items: &[MenuItem<'_>]) -> MenuAction {
         self.key_indexed(code, items.len(), |index| items[index])
     }
@@ -94,13 +124,14 @@ impl Menu {
             _ => return MenuAction::Keep,
         }
 
+        self.hover = None;
         MenuAction::Redraw
     }
 
     fn activate(&self, item: MenuItem) -> MenuAction {
         match item {
             MenuItem::Toggle(_, on) => MenuAction::Toggle(self.focus, !on),
-            MenuItem::Row(_) => MenuAction::Activate(self.focus),
+            MenuItem::Row(_) | MenuItem::Submenu(_) => MenuAction::Activate(self.focus),
             MenuItem::Slider(_, _) | MenuItem::Label(_) | MenuItem::Disabled(_) => MenuAction::Keep,
         }
     }
@@ -111,7 +142,7 @@ impl Menu {
 
     pub fn item_at(&self, area: Rect, x: i32, y: i32) -> Option<usize> {
         area.contains(x, y)
-            .then(|| ((y - area.y + self.scroll) / ROW_HEIGHT) as usize)
+            .then(|| ((y - area.y + self.scroll) / self.item_height()) as usize)
     }
 
     pub fn click(&mut self, area: Rect, items: &[MenuItem], x: i32, y: i32) -> MenuAction {
@@ -143,17 +174,21 @@ impl Menu {
         count: usize,
         item: impl Fn(usize) -> MenuItem<'a>,
     ) {
-        let grid = ViewportGrid::in_rect(area).row_height(ROW_HEIGHT);
+        let grid = ViewportGrid::in_rect(area).row_height(self.item_height());
         self.focus = self.focus.min(count.saturating_sub(1));
         self.scroll = grid
             .reveal(self.focus, self.scroll)
             .clamp(0, grid.max_scroll(count));
 
+        let clip = brush.painter.clip();
+        brush.painter.set_clip(clip.intersection(area));
+
         for index in grid.visible(count, self.scroll) {
             let row = grid.cell(index, self.scroll).intersection(area);
             let item = item(index);
             let state = State {
-                focus: index == self.focus,
+                focus: index == self.focus && self.hover.is_none(),
+                hover: self.hover == Some(index),
                 disabled: matches!(item, MenuItem::Disabled(_)),
                 ..State::default()
             };
@@ -168,7 +203,9 @@ impl Menu {
                     );
                     continue;
                 }
-                MenuItem::Row(label) | MenuItem::Disabled(label) => (label, row.right()),
+                MenuItem::Row(label) | MenuItem::Submenu(label) | MenuItem::Disabled(label) => {
+                    (label, row.right())
+                }
                 MenuItem::Toggle(label, on) => {
                     let toggle = Toggle::new(row, on);
                     toggle.paint(brush, state);
@@ -184,8 +221,47 @@ impl Menu {
                 }
             };
 
-            Row::new(Rect::from_edges(row.x, row.y, right, row.bottom()), label)
-                .paint(brush, state);
+            let label_area = Rect::from_edges(row.x, row.y, right, row.bottom());
+
+            if self.popup {
+                paint_popup_row(brush, label_area, label, item, state, index == 0);
+            } else {
+                Row::new(label_area, label).paint(brush, state);
+            }
         }
+
+        brush.painter.set_clip(clip);
     }
+}
+
+fn paint_popup_row(
+    brush: &mut Brush,
+    mut label_area: Rect,
+    label: &str,
+    item: MenuItem<'_>,
+    state: State,
+    first: bool,
+) {
+    let ink = if state.disabled {
+        brush.theme.text3
+    } else if state.hover || state.focus {
+        // Keep controls visible over the selected row.
+        brush
+            .painter
+            .fill(label_area.inset(1), 7, brush.theme.accent);
+        brush.theme.ink
+    } else {
+        brush.theme.text1
+    };
+
+    if matches!(item, MenuItem::Submenu(_)) {
+        let arrow = label_area.place(26, label_area.height, 1., 0.5);
+        brush
+            .painter
+            .glyph(0, IconKind::ChevronRight, arrow, 16, ink);
+        label_area.width -= arrow.width;
+    }
+
+    let style = Style::new(13, if first { 650 } else { 500 });
+    brush.label_left(label, style, label_area.inset(8), ink);
 }

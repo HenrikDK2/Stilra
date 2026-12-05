@@ -41,7 +41,7 @@ def compression_session(**options):
                     error.add_note("waiting for the Files archiver readiness marker")
                     raise
 
-            env = {"WM_FILES_TRACE_ARCHIVER_READY": str(marker)}
+            env = {"WM_FILES_TRACE_ARCHIVER_READY": str(marker), "WAYLAND_DEBUG": "client"}
 
             with files_session(app_env=env, **options) as (display, app, home, config):
                 traces(app, b"files-ready", b"files-listed n=")
@@ -55,6 +55,7 @@ def open_compression(display, app, pointer):
     pointer.run("button right up")
     display.send("End", "Return")
     line(app.stderr, b"files-compress-dialog")
+    line(app.stderr, rb"<- wl_keyboard@\d+\.enter,")
 
 
 def files_compress():

@@ -134,7 +134,7 @@ impl App {
 
                     MenuKind::Archive(enabled, serial)
                 } else {
-                    MenuKind::Context
+                    MenuKind::Context(serial)
                 };
                 self.show_menu(kind, at, Some(path));
             }

@@ -1,6 +1,9 @@
 use stilra_app::{
     Size,
-    ui::{Rect, Text, Widgets, widgets::MenuItem},
+    ui::{
+        Rect, Text, Widgets,
+        widgets::{Menu, MenuItem},
+    },
     wl::Error,
 };
 
@@ -9,6 +12,10 @@ use super::{
     MenuKind, PopupMenu,
 };
 
+pub(super) const SHADOW: i32 = 8;
+const PADDING: i32 = 6;
+const HINT_HEIGHT: i32 = 32;
+
 pub(super) fn height(
     kind: MenuKind,
     target: bool,
@@ -16,40 +23,37 @@ pub(super) fn height(
     flash: bool,
 ) -> u32 {
     let rows = match kind {
-        MenuKind::More => 108,
-        MenuKind::GridMore | MenuKind::Sort => 136,
-        MenuKind::Context if target => 230,
-        MenuKind::Context => 136,
-        MenuKind::Archive(true, _) => 236,
-        MenuKind::Archive(false, _) => 268,
-        MenuKind::Folder => 288,
-        MenuKind::Device => 108,
-        MenuKind::Place | MenuKind::Bookmark(false, _) => 76,
-        MenuKind::Bookmark(true, _) => 136,
-        MenuKind::Shortcuts => 204,
-        MenuKind::OpenWith | MenuKind::Properties => 320,
+        MenuKind::More | MenuKind::Device => 3,
+        MenuKind::GridMore | MenuKind::Sort | MenuKind::Bookmark(true, _) => 4,
+        MenuKind::Context(_) if target => 7,
+        MenuKind::Context(_) => 4,
+        MenuKind::Archive(..) => 7,
+        MenuKind::Folder => 9,
+        MenuKind::Place | MenuKind::Bookmark(false, _) => 2,
+        MenuKind::Shortcuts => 6,
+        MenuKind::OpenWith | MenuKind::Properties => 10,
     };
 
-    let compression = match compress {
-        None => 0,
-        Some(MenuItem::Disabled(_)) if !matches!(kind, MenuKind::Archive(false, _)) => 64,
-        Some(_) => 32,
-    };
+    let rows = rows + usize::from(compress.is_some()) + usize::from(flash);
+    let hint = needs_hint(kind, compress);
 
-    rows + compression + 32 * u32::from(flash)
+    (Menu::popup().content_height(rows) + 2 * (SHADOW + PADDING) + HINT_HEIGHT * i32::from(hint))
+        as u32
+}
+
+fn needs_hint(kind: MenuKind, compress: Option<MenuItem<'_>>) -> bool {
+    matches!(kind, MenuKind::Archive(false, _)) || matches!(compress, Some(MenuItem::Disabled(_)))
 }
 
 impl PopupMenu {
     pub fn hover(&mut self, at: Option<(i32, i32)>) {
+        let rows = self.rows();
+        let changed = self.model.hover_item(rows, at);
         let missing_extract = matches!(self.kind, MenuKind::Archive(false, _));
         let missing_compress = matches!(self.compress, Some(MenuItem::Disabled(_)));
 
-        if !missing_extract && !missing_compress {
-            return;
-        }
-
         let hint = at
-            .and_then(|(x, y)| self.model.item_at(self.area, x, y))
+            .and_then(|(x, y)| self.model.item_at(rows, x, y))
             .is_some_and(|index| {
                 let (_, count) = self.items(false);
                 (missing_extract && index < 2)
@@ -57,14 +61,26 @@ impl PopupMenu {
                         && index + 1 + usize::from(self.flash_row.is_some()) == count)
             });
 
-        if hint != self.archiver_hint {
+        if changed || hint != self.archiver_hint {
             self.archiver_hint = hint;
-            self.damage.add(self.hint_area());
+            self.damage.add(rows);
+
+            if needs_hint(self.kind, self.compress) {
+                self.damage.add(self.hint_area());
+            }
         }
     }
 
+    pub(super) fn rows(&self) -> Rect {
+        let mut rows = self.area.inset(SHADOW + PADDING);
+        rows.height -= HINT_HEIGHT * i32::from(needs_hint(self.kind, self.compress));
+
+        rows
+    }
+
     fn hint_area(&self) -> Rect {
-        Rect::new(8, self.area.bottom() - 34, self.area.width - 16, 28)
+        let rows = self.rows();
+        Rect::new(rows.x, rows.bottom() + 2, rows.width, HINT_HEIGHT - 2)
     }
 
     pub fn paint(
@@ -78,6 +94,8 @@ impl PopupMenu {
         }
 
         let area = self.area;
+        let card = area.inset(SHADOW);
+        let rows = self.rows();
         let size = Size::new(area.width as u32, area.height as u32);
         let (items, count) = self.items(settings.hidden);
         let hint = self.archiver_hint.then(|| self.hint_area());
@@ -92,16 +110,14 @@ impl PopupMenu {
             &mut self.damage,
             Widgets::new(text, &settings.look.theme, &mut self.shapes),
             |brush| {
-                if properties.is_some() || open_with.is_some() {
-                    brush.popover(area, 14, false);
-                }
+                brush.shadowed_popover(card, 14, SHADOW);
 
-                if let Some(rows) = properties {
-                    model.paint_indexed(brush, area, rows.len().max(1), |index| {
-                        super::super::properties::item(rows, index)
+                if let Some(properties) = properties {
+                    model.paint_indexed(brush, rows, properties.len().max(1), |index| {
+                        super::super::properties::item(properties, index)
                     });
                 } else {
-                    model.paint(brush, area, open_with.as_deref().unwrap_or(&items[..count]));
+                    model.paint(brush, rows, open_with.as_deref().unwrap_or(&items[..count]));
                 }
 
                 if let Some(hint) = hint {

@@ -1,6 +1,10 @@
 //! XDG directories that hold icons.
 
-use std::path::PathBuf;
+use std::{
+    env,
+    path::{Path, PathBuf},
+};
+
 use stilra_os::xdg;
 
 /// Directories that hold icon themes, highest priority first.
@@ -14,7 +18,22 @@ pub fn icon_dirs() -> Vec<PathBuf> {
                 .into_iter()
                 .map(|dir| dir.join("icons")),
         )
+        .chain(nix_profile_icons())
         .collect()
+}
+
+fn nix_profile_icons() -> impl Iterator<Item = PathBuf> {
+    let user = env::var_os("USER").filter(|user| {
+        let path = Path::new(user);
+        path.file_name() == Some(user.as_os_str())
+    });
+    user.into_iter()
+        .map(|user| {
+            Path::new("/etc/profiles/per-user")
+                .join(user)
+                .join("share/icons")
+        })
+        .chain([PathBuf::from("/run/current-system/sw/share/icons")])
 }
 
 /// Directories of loose icon files outside any theme.

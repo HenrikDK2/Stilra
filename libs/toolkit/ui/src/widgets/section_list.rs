@@ -68,6 +68,33 @@ impl<const N: usize> SectionList<N> {
         active: bool,
         enabled: bool,
     ) {
+        Self::paint_link_with(brush, area, label, active, enabled, |brush, area, color| {
+            brush.caption(icon, Style::new(18, 450), area, color);
+        });
+    }
+
+    /// Paint a link whose icon is available without a symbol font.
+    pub fn paint_icon_link(
+        brush: &mut Brush,
+        area: Rect,
+        icon: crate::IconKind,
+        label: &str,
+        active: bool,
+        enabled: bool,
+    ) {
+        Self::paint_link_with(brush, area, label, active, enabled, |brush, area, color| {
+            brush.painter.file_symbol(icon, area, 18, color);
+        });
+    }
+
+    fn paint_link_with(
+        brush: &mut Brush,
+        area: Rect,
+        label: &str,
+        active: bool,
+        enabled: bool,
+        icon: impl FnOnce(&mut Brush, Rect, crate::Rgba),
+    ) {
         if active {
             brush.painter.fill(area.inset(1), 8, brush.theme.soft);
         }
@@ -86,7 +113,7 @@ impl<const N: usize> SectionList<N> {
         } else {
             brush.theme.text2
         };
-        brush.caption(icon, Style::new(18, 450), icon_area, glyph);
+        icon(brush, icon_area, glyph);
         brush.label_left(label, Style::new(13, 450), label_area, ink);
     }
 }

@@ -9,6 +9,7 @@ impl App {
     pub fn terminal(&mut self, path: PathBuf) {
         let Some(mut launch) = Launch::from_argv(&self.settings.terminal).map(Launch::detached)
         else {
+            self.report("No terminal is configured".to_owned());
             return;
         };
         launch
