@@ -105,9 +105,9 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 
 ## GPU
 
-- GPU pays per draw, copy and barrier, not per pixel: merge damage into few boxes, one barrier per frame after all uploads (effects off 1080p 1.64 -> 1.32 ms).
+- Merge GPU damage into few boxes and batch upload barriers (effects off 1080p 1.64 -> 1.32 ms). Measure bulk staging through frame completion and check software neighbours. Eight AB/BA pairs of 1,000 scaled commits (CPUs 6,14, `25c06634`) tested bulk copies of full-width damage and reuse of damage scratch and image metadata. Vulkan p99 fell from 1.845 to 1.813 ms at 1920×1080 and 4.681 to 4.462 ms at 5120×1440. Software 1920×1080 p99 rose from 9.349 to 9.525 ms (seven pairs slower). The trial passed the gate (−1,352 B) and was dropped at the +2.29% area stop. The slowest wide trial p99 sample took 5.465 ms, with 2.202 ms from recording through fence handling, including 0.939 ms recording.
 - Keep filter intermediates on the GPU; refilter only cells under changed input (blur redraw 6.22 -> 1.90 ms).
-- Upload at source size and sample at draw time. Build scaled CPU pixels on demand. On headless Vulkan at scale 1.5 (CPUs 6,14, baseline `a607d0ee`), alternating pairs of 1,000 commits cut p99 from 11.188 to 4.210 ms at 1920×1080 (eight pairs) and from 34.777 to 4.350 ms at 5120×1440 (three pairs). Both rows also won all eight short pairs. Maximum Vulkan RGB error was one level under bilinear filtering. The lead approved 5,032 B of executable growth within a 5,144 B allowance.
+- Upload at source size and sample at draw time. Build scaled CPU pixels on demand. On headless Vulkan at scale 1.5 (CPUs 6,14, baseline `a607d0ee`), alternating pairs of 1,000 commits cut p99 from 11.188 to 4.210 ms at 1920×1080 (eight pairs) and from 34.777 to 4.350 ms at 5120×1440 (three pairs). Both Vulkan rows won all eight short pairs. The eight short 1080p software pairs measured p99 at 10.619 and 10.504 ms. Maximum Vulkan RGB error was one level under bilinear filtering. The lead approved 5,032 B of executable growth within a 5,144 B allowance.
 - Move per-tap math to the CPU or a recurrence; shared reductions get their own pass (re-blur 1.90 -> 1.77 ms).
 - No renderer fallback for transient content: a fallback repaints the whole output (close animation 3176 -> 116 µs/frame).
 
