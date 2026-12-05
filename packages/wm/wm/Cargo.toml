@@ -24,7 +24,7 @@ stilra-scale.workspace = true
 stilra-share-protocol.workspace = true
 wm-x11 = { workspace = true }
 wm-core = { workspace = true }
-wm-display = { workspace = true }
+stilra-display = { workspace = true }
 stilra-sys = { workspace = true }
 wayland-scanner = "0.31"
 wayland-backend = "0.3"

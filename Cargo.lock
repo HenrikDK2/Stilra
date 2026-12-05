@@ -673,7 +673,7 @@ dependencies = [
  "wayland-scanner",
  "wayland-server",
  "wm-core",
- "wm-display",
+ "stilra-display",
  "wm-x11",
 ]
 
@@ -714,7 +714,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "wm-display"
+name = "stilra-display"
 version = "0.1.0"
 
 [[package]]
