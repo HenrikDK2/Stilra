@@ -1,0 +1,245 @@
+//! `org.freedesktop.impl.portal.GlobalShortcuts` v1.
+//!
+//! An app creates a session and binds shortcuts with an optional preferred
+//! trigger. There is no prompt in this version: the preferred trigger (or the
+//! one remembered for the app and shortcut, see `store`) is bound when wm
+//! accepts it. wm owns the keys (`wm_share_v1` v2): it rejects triggers that
+//! do not parse, that a wm key bind owns, or that another shortcut holds, and
+//! rejected shortcuts are left out of the answer. wm reports presses and
+//! releases, which leave as `Activated` and `Deactivated` signals.
+//! Without wm, or with a wm older than v2, nothing with a trigger binds.
+mod bind;
+mod store;
+mod trigger;
+
+use crate::{
+    bus::Bus,
+    screencast::{RESPONSE_OTHER, RESPONSE_SUCCESS, SESSION, response},
+    wm::WmLink,
+};
+
+use bind::Pending;
+use std::{collections::BTreeMap, io};
+use stilra_dbus::{Interface, Message, Type, Value};
+use store::Store;
+
+pub const INTERFACE: &str = "org.freedesktop.impl.portal.GlobalShortcuts";
+
+const VERSION: u32 = 1;
+
+pub fn interface() -> Interface {
+    let mut interface = Interface::default();
+
+    interface.property("version", Value::U32(VERSION), false);
+
+    interface
+}
+
+/// What a GlobalShortcuts step may touch besides its own sessions.
+pub struct Env<'a> {
+    pub bus: &'a mut Bus,
+    pub wm: Option<&'a mut WmLink>,
+}
+
+/// A shortcut wm holds a trigger for (or one without any trigger).
+struct Bound {
+    id: String,
+    description: String,
+    /// Empty when the app asked for no trigger.
+    trigger_description: String,
+}
+
+struct Session {
+    app_id: String,
+    bound: Vec<Bound>,
+}
+
+/// Sessions by session object path, and binds waiting for wm.
+pub struct GlobalShortcuts {
+    sessions: BTreeMap<String, Session>,
+    pending: Vec<Pending>,
+    store: Store,
+}
+
+impl GlobalShortcuts {
+    pub fn new() -> Self {
+        Self {
+            sessions: BTreeMap::new(),
+            pending: Vec::new(),
+            store: Store::load(),
+        }
+    }
+
+    /// The call is a GlobalShortcuts method or a Session method of ours.
+    pub fn handles(&self, call: &Message) -> bool {
+        match call.interface.as_deref() {
+            Some(INTERFACE) => true,
+            Some(SESSION) => call
+                .path
+                .as_deref()
+                .is_some_and(|path| self.sessions.contains_key(path)),
+            _ => false,
+        }
+    }
+
+    pub fn call(&mut self, call: &Message, env: &mut Env) -> io::Result<()> {
+        let interface = call.interface.as_deref().unwrap_or("");
+        let member = call.member.as_deref().unwrap_or("");
+        let path = call.path.as_deref().unwrap_or("");
+
+        match (interface, member, call.body.as_slice()) {
+            (
+                INTERFACE,
+                "CreateSession",
+                [
+                    Value::Path(_),
+                    Value::Path(session),
+                    Value::String(app_id),
+                    _,
+                ],
+            ) => self.create_session(call, session, app_id, env),
+            (
+                INTERFACE,
+                "BindShortcuts",
+                [
+                    Value::Path(_),
+                    Value::Path(session),
+                    shortcuts,
+                    Value::String(_),
+                    _,
+                ],
+            ) => self.bind_shortcuts(call, session, shortcuts, env),
+            (INTERFACE, "ListShortcuts", [Value::Path(_), Value::Path(session)]) => {
+                self.list_shortcuts(call, session, env)
+            }
+            (SESSION, "Close", []) => {
+                self.close_session(path, env)?;
+                env.bus.send(call.reply(vec![]))
+            }
+            _ => env.bus.send(call.error(
+                "org.freedesktop.DBus.Error.InvalidArgs",
+                "unknown method or arguments",
+            )),
+        }
+    }
+
+    fn create_session(
+        &mut self,
+        call: &Message,
+        session_handle: &str,
+        app_id: &str,
+        env: &mut Env,
+    ) -> io::Result<()> {
+        if self.sessions.contains_key(session_handle) {
+            return env.bus.send(response(call, RESPONSE_OTHER, vec![]));
+        }
+
+        let session = Session {
+            app_id: app_id.into(),
+            bound: Vec::new(),
+        };
+
+        self.sessions.insert(session_handle.into(), session);
+        env.bus.send(response(call, RESPONSE_SUCCESS, vec![]))
+    }
+
+    fn list_shortcuts(&mut self, call: &Message, session: &str, env: &mut Env) -> io::Result<()> {
+        let reply = match self.sessions.get(session) {
+            Some(session) => bound_response(call, session),
+            None => response(call, RESPONSE_OTHER, vec![]),
+        };
+
+        env.bus.send(reply)
+    }
+
+    /// Session.Close: wm forgets the session's shortcuts; its waiting binds fail.
+    fn close_session(&mut self, path: &str, env: &mut Env) -> io::Result<()> {
+        if self.sessions.remove(path).is_none() {
+            return Ok(());
+        }
+
+        if let Some(wm) = env.wm.as_deref_mut() {
+            wm.unbind_shortcuts(path);
+        }
+
+        for pending in self.take_pending(path) {
+            env.bus
+                .send(response(&pending.call, RESPONSE_OTHER, vec![]))?;
+        }
+
+        Ok(())
+    }
+
+    /// A new frontend owner ends every session of the old one.
+    pub fn close_all(&mut self, env: &mut Env) -> io::Result<()> {
+        let paths: Vec<String> = self.sessions.keys().cloned().collect();
+
+        for path in paths {
+            self.close_session(&path, env)?;
+        }
+
+        Ok(())
+    }
+
+    /// wm reports a pressed or released shortcut: `Activated` or `Deactivated`.
+    pub fn activated(
+        &self,
+        session: &str,
+        id: &str,
+        time: u32,
+        pressed: bool,
+        env: &mut Env,
+    ) -> io::Result<()> {
+        if !self.sessions.contains_key(session) {
+            return Ok(());
+        }
+
+        let member = if pressed { "Activated" } else { "Deactivated" };
+
+        let body = vec![
+            Value::Path(session.into()),
+            Value::String(id.into()),
+            Value::U64(u64::from(time)),
+            Value::dict_sv([]),
+        ];
+
+        env.bus.send(Message::signal(
+            super::portal::OBJECT_PATH,
+            INTERFACE,
+            member,
+            body,
+        ))
+    }
+}
+
+/// `(0, {shortcuts: a(sa{sv})})` for every shortcut of the session.
+fn bound_response(call: &Message, session: &Session) -> Message {
+    let entries = session.bound.iter().map(|bound| {
+        let properties = Value::dict_sv([
+            (
+                "description".into(),
+                Value::String(bound.description.clone()),
+            ),
+            (
+                "trigger_description".into(),
+                Value::String(bound.trigger_description.clone()),
+            ),
+        ]);
+
+        Value::Struct(vec![Value::String(bound.id.clone()), properties])
+    });
+
+    let dictionary = Type::Array(Box::new(Type::Entry(
+        Box::new(Type::Basic('s')),
+        Box::new(Type::Basic('v')),
+    )));
+
+    let entry_type = Type::Struct(vec![Type::Basic('s'), dictionary]);
+    let shortcuts = Value::Array(entry_type, entries.collect());
+
+    response(
+        call,
+        RESPONSE_SUCCESS,
+        vec![("shortcuts".into(), shortcuts)],
+    )
+}

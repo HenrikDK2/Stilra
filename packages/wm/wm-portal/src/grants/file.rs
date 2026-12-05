@@ -20,12 +20,18 @@ const FIELDS: usize = 5;
 
 /// Default location; `None` when neither XDG_STATE_HOME nor HOME is set.
 pub fn default_path() -> Option<PathBuf> {
+    state_file("share-grants")
+}
+
+/// `$XDG_STATE_HOME/stilra/<name>`; `None` when neither XDG_STATE_HOME nor
+/// HOME is set.
+pub(crate) fn state_file(name: &str) -> Option<PathBuf> {
     let state = match std::env::var_os("XDG_STATE_HOME") {
         Some(directory) if !directory.is_empty() => PathBuf::from(directory),
         _ => PathBuf::from(std::env::var_os("HOME")?).join(".local/state"),
     };
 
-    Some(state.join("stilra/share-grants"))
+    Some(state.join("stilra").join(name))
 }
 
 /// Reads every well-formed grant. A missing or empty file is an empty store;
@@ -98,6 +104,11 @@ pub fn save<'grant>(
         text.push('\n');
     }
 
+    write_atomic(path, &text)
+}
+
+/// Replaces `path` with `text` through a temporary file and rename, mode 0600.
+pub(crate) fn write_atomic(path: &Path, text: &str) -> io::Result<()> {
     if let Some(directory) = path.parent() {
         fs::create_dir_all(directory)?;
     }
@@ -113,10 +124,11 @@ pub fn save<'grant>(
 
     file.write_all(text.as_bytes())?;
     file.sync_all()?;
+
     fs::rename(&temporary, path)
 }
 
-fn escape(field: &str) -> String {
+pub(crate) fn escape(field: &str) -> String {
     let mut escaped = String::with_capacity(field.len());
 
     for character in field.chars() {
@@ -132,7 +144,7 @@ fn escape(field: &str) -> String {
 }
 
 /// `None` for an unknown escape or a trailing backslash (malformed line).
-fn unescape(field: &str) -> Option<String> {
+pub(crate) fn unescape(field: &str) -> Option<String> {
     let mut text = String::with_capacity(field.len());
     let mut characters = field.chars();
 

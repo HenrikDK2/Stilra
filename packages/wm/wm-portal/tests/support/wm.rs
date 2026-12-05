@@ -4,6 +4,7 @@ use super::{
     flow::{Flow, WM_TOKEN},
     wm_capture::CaptureState,
     wm_requests::share_request,
+    wm_shortcuts::{ShortcutState, shortcut_request},
 };
 
 use protocol::{
@@ -32,6 +33,7 @@ pub struct GrantRecord {
 #[derive(Default)]
 pub struct WmState {
     share: Option<WmShareV1>,
+    pub shortcuts: ShortcutState,
     pub ready: bool,
     pub grants: Vec<GrantRecord>,
     pub removed: Vec<String>,
@@ -41,6 +43,12 @@ pub struct WmState {
     pub never_remember: bool,
     /// Picker, sources, sessions and pools of the stream producer.
     pub capture: CaptureState,
+}
+
+impl WmState {
+    pub(super) fn share(&self) -> &WmShareV1 {
+        self.share.as_ref().expect("portal bound wm_share_v1")
+    }
 }
 
 pub struct FakeWm {
@@ -73,7 +81,7 @@ impl FakeWm {
     }
 
     fn share(&self) -> &WmShareV1 {
-        self.state.share.as_ref().expect("portal bound wm_share_v1")
+        self.state.share()
     }
 
     pub fn scope_request(&mut self, pid: u32, desktop_id: &str) {
@@ -116,11 +124,16 @@ impl FakeWm {
 impl Flow {
     /// Creates the fake wm; the next spawned portal gets its client end.
     pub fn attach_wm(&mut self) {
+        self.attach_wm_version(2);
+    }
+
+    /// Like [`Flow::attach_wm`] with an older `wm_share_v1` (1: no shortcuts).
+    pub fn attach_wm_version(&mut self, version: u32) {
         let mut display = Display::<WmState>::new().unwrap();
         let (server_end, portal_end) = UnixStream::pair().unwrap();
         let handle = display.handle();
 
-        handle.create_global::<WmState, WmShareV1, ()>(1, ());
+        handle.create_global::<WmState, WmShareV1, ()>(version, ());
         display
             .handle()
             .insert_client(server_end, Arc::new(PortalClient))
@@ -192,6 +205,8 @@ impl Dispatch<WmShareV1, ()> for WmState {
                 persist_mode,
             }),
             wm_share_v1::Request::GrantRemoved { id } => state.removed.push(id),
+            request @ (wm_share_v1::Request::BindShortcut { .. }
+            | wm_share_v1::Request::UnbindShortcuts { .. }) => shortcut_request(state, request),
             other => share_request(state, other, data_init),
         }
     }

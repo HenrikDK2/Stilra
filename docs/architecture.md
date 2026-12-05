@@ -21,7 +21,7 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
     wm-bench/        bin `wm-bench`: key and pointer injection, latency/resource measurement; bench_drag.py measures held grabs
     wm-calibrate/    bin `wm-calibrate`: fullscreen output calibration client
       src/step.rs    calibration step order, value ranges and increments
-    wm-portal/       bin `wm-portal`: xdg-desktop-portal backend (ScreenCast, Screenshot), grants, PipeWire stream producer, picker; decision 0004
+    wm-portal/       bin `wm-portal`: xdg-desktop-portal backend (ScreenCast, Screenshot, GlobalShortcuts), grants, PipeWire stream producer, picker; decision 0004
       src/picker.rs  picker seam (`Picker` trait, test hook); picker/ holds the UI: host*.rs lifecycle, events, paint, outcome; session.rs and input.rs Wayland state; feed.rs, thumbs.rs wm_share_v1 data and live thumbnails
       src/picker/ui/ generic GUI parts without portal state, for extraction into `stilra-ui`: painter context (toolkit painter + text + theme; widgets are thin wrappers over `stilra_ui::widgets`), dialog, grid, region tool, input
       data/          portal registration files (`wm.portal`, `wm-portals.conf`, D-Bus service, NixOS snippet)
@@ -161,7 +161,7 @@ handlers/xwayland_shell.rs  privileged Xwayland surface role
 handlers/data_device.rs, primary_selection.rs, data_control.rs, ext_data_control.rs, wlr_data_control.rs  clipboard and primary selection state; shared data-control logic (traits, owner, macro) and the two protocol files
 handlers/foreign_toplevel*.rs  window lists, handle requests, batched updates and X11 titles
 handlers/image_capture_source.rs, image_copy_capture.rs  ext-image-copy-capture over capture/; foreign_toplevel_list.rs toplevel capture sources
-handlers/share.rs  wm_share_v1 (portal connection); share/ owns sources, sessions and pools, picker feed, share actions, direct-capture consent; share_launcher.rs wm_share_launcher_v1
+handlers/share.rs  wm_share_v1 (portal connection); share/ owns sources, sessions and pools, picker feed, share actions, portal shortcut table (shortcuts.rs), direct-capture consent; share_launcher.rs wm_share_launcher_v1
 capture/       capture sessions (lifecycle.rs start/stop, constraints), copy, damage, flush, trace; jobs.rs capture worker (copies, slot ring allocation, releases), handoff.rs output and window copies on it, slot_write.rs stream slot pixels; cursor.rs sprite and cursor sessions; exclude.rs, overlay.rs, underlay.rs exclusions; policy.rs direct-client rules, identity, saved answers; target.rs abstracts software copy and Vulkan blit; source.rs, stream.rs, ring.rs, pace.rs portal streams (sizes, states, slot ring, delivery), scale.rs box-filter downscale; window*.rs toplevel sources (tree, off-screen composite, commit damage, hidden frame pacing)
 trace.rs       preallocated event recording
 ```
@@ -201,11 +201,12 @@ bus.rs         session bus connection with reply bookkeeping
 frontend.rs    caller check: unique owner of org.freedesktop.portal.Desktop (via stilra-dbus `NameWatch`)
 screencast.rs  impl ScreenCast v6 with Request and Session objects; screencast/ holds session state and Start completion
 screenshot.rs  impl Screenshot v3, Print: picker pick -> wm still -> PNG on worker thread -> `<pictures>/Screenshots` (screenshot/: job, request, stage, save, saver); slot.rs memfd slot pixel reads
+shortcuts.rs   impl GlobalShortcuts v1: sessions, Activated signals (shortcuts/: bind judged by wm, trigger parsing, remembered triggers file)
 grants.rs      grant ids and restore_data; grants/ owns the grants file and source/option syntax
 revoke.rs      PermissionStore cleanup after Revoke or Forget
 environment.rs session environment push and frontend restart
 scope.rs       app scope unit names and StartTransientUnit
-wm.rs          wm_share_v1 control: ready, scopes, grant mirror, revoke, config; wm/capture.rs applies capture requests (sources, sessions, pools), wm/topology.rs short-lived picker feed
+wm.rs          wm_share_v1 control: ready, scopes, grant mirror, revoke, config; wm/shortcuts.rs shortcut requests; wm/capture.rs applies capture requests (sources, sessions, pools), wm/topology.rs short-lived picker feed
 capture.rs     messages between the stream producer and wm (WmRequest, CaptureEvent)
 stream/        stream producer: selection -> wm session -> client node (session.rs, resolve.rs), wm session events (wm_events.rs), negotiation against the wm pool (negotiate.rs), node events (graph.rs), metas and capture pacing (frames.rs, slots.rs, damage.rs), graph cycles: publication, buffer returns, retries, keepalive (cycles.rs)
 pipewire/      PipeWire socket I/O for one client node: framing, fd passing, mapped blocks over SharedMapping atomics, eventfds, metas

@@ -6,6 +6,7 @@
 //! other way (by hand, in flows), the global is absent and the portal runs
 //! without wm: no scope requests, no grant mirror.
 mod capture;
+mod shortcuts;
 mod topology;
 
 use crate::{
@@ -45,11 +46,26 @@ pub enum WmEvent {
         key: crate::capture::Key,
         event: crate::capture::CaptureEvent,
     },
+    /// Answer to `bind_shortcut`: wm holds the trigger or rejected it.
+    ShortcutStatus {
+        session: String,
+        id: String,
+        bound: bool,
+    },
+    /// A bound combo went down (`pressed`) or up; `time` in ms.
+    ShortcutActivated {
+        session: String,
+        id: String,
+        time: u32,
+        pressed: bool,
+    },
 }
 
 #[derive(Default)]
 struct State {
     share: Option<WmShareV1>,
+    /// Version of the bound `wm_share_v1`.
+    share_version: u32,
     events: Vec<WmEvent>,
     /// Sessions, pools and topology feeds by capture key.
     captures: capture::Captures,
@@ -174,11 +190,17 @@ impl Dispatch<WlRegistry, ()> for State {
         queue: &QueueHandle<Self>,
     ) {
         if let wl_registry::Event::Global {
-            name, interface, ..
+            name,
+            interface,
+            version,
         } = event
             && interface == "wm_share_v1"
         {
-            state.share = Some(registry.bind(name, 1, queue, ()));
+            // An older wm offers version 1: everything but shortcuts works.
+            let version = version.min(shortcuts::SHORTCUTS_VERSION);
+
+            state.share = Some(registry.bind(name, version, queue, ()));
+            state.share_version = version;
         }
     }
 }
@@ -226,6 +248,24 @@ impl Dispatch<WmShareV1, ()> for State {
 
                 state.events.push(WmEvent::Picker(kind))
             }
+            wm_share_v1::Event::ShortcutStatus { session, id, bound } => {
+                state.events.push(WmEvent::ShortcutStatus {
+                    session,
+                    id,
+                    bound: bound != 0,
+                })
+            }
+            wm_share_v1::Event::ShortcutActivated {
+                session,
+                id,
+                time,
+                pressed,
+            } => state.events.push(WmEvent::ShortcutActivated {
+                session,
+                id,
+                time,
+                pressed: pressed != 0,
+            }),
             _ => {}
         }
     }

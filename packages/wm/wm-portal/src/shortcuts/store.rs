@@ -1,0 +1,137 @@
+//! `$XDG_STATE_HOME/stilra/share-shortcuts`: triggers bound per app.
+//!
+//! First line `wm-share-shortcuts 1`; any other header ignores the whole file
+//! and it is never overwritten. Then one entry per line:
+//! `<app id>\t<shortcut id>\t<trigger>`, fields escaped like the grants file.
+//! A bound shortcut is remembered; the next BindShortcuts of the same app and
+//! id restores that trigger instead of the app's preference. Writes replace
+//! the file atomically.
+use crate::grants::{escape, state_file, unescape, write_atomic};
+
+use std::{fs, io, path::PathBuf};
+
+const HEADER: &str = "wm-share-shortcuts 1";
+
+/// One remembered trigger.
+#[derive(Debug, PartialEq, Eq)]
+struct Entry {
+    app_id: String,
+    shortcut_id: String,
+    trigger: String,
+}
+
+/// The remembered triggers and where they live.
+pub struct Store {
+    path: Option<PathBuf>,
+    entries: Vec<Entry>,
+    /// The file exists but is unusable: saves are refused.
+    locked: bool,
+}
+
+impl Store {
+    pub fn load() -> Self {
+        let path = state_file("share-shortcuts");
+
+        let Some(file) = &path else {
+            return Self::empty(path, false);
+        };
+
+        let text = match fs::read_to_string(file) {
+            Ok(text) => text,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                return Self::empty(path, false);
+            }
+            Err(error) => {
+                eprintln!("wm-portal: cannot read {}: {error}", file.display());
+                return Self::empty(path, true);
+            }
+        };
+
+        if text.is_empty() {
+            return Self::empty(path, false);
+        }
+
+        let mut lines = text.lines();
+
+        if lines.next() != Some(HEADER) {
+            eprintln!("wm-portal: {} has an unknown header", file.display());
+            return Self::empty(path, true);
+        }
+
+        let entries = lines.filter_map(parse_line).collect();
+
+        Self {
+            path,
+            entries,
+            locked: false,
+        }
+    }
+
+    fn empty(path: Option<PathBuf>, locked: bool) -> Self {
+        Self {
+            path,
+            entries: Vec::new(),
+            locked,
+        }
+    }
+
+    /// The trigger remembered for this app's shortcut.
+    pub fn trigger(&self, app_id: &str, shortcut_id: &str) -> Option<&str> {
+        self.entries
+            .iter()
+            .find(|entry| entry.app_id == app_id && entry.shortcut_id == shortcut_id)
+            .map(|entry| entry.trigger.as_str())
+    }
+
+    /// Remembers `trigger`; writes the file only when something changed.
+    pub fn remember(&mut self, app_id: &str, shortcut_id: &str, trigger: &str) {
+        if app_id.is_empty() || self.trigger(app_id, shortcut_id) == Some(trigger) {
+            return;
+        }
+
+        self.entries
+            .retain(|entry| !(entry.app_id == app_id && entry.shortcut_id == shortcut_id));
+        self.entries.push(Entry {
+            app_id: app_id.into(),
+            shortcut_id: shortcut_id.into(),
+            trigger: trigger.into(),
+        });
+
+        self.save();
+    }
+
+    fn save(&self) {
+        let Some(path) = self.path.as_ref().filter(|_| !self.locked) else {
+            return;
+        };
+
+        let mut text = format!("{HEADER}\n");
+
+        for entry in &self.entries {
+            let fields = [&entry.app_id, &entry.shortcut_id, &entry.trigger];
+            let escaped: Vec<String> = fields.iter().map(|field| escape(field)).collect();
+
+            text.push_str(&escaped.join("\t"));
+            text.push('\n');
+        }
+
+        if let Err(error) = write_atomic(path, &text) {
+            eprintln!("wm-portal: cannot save {}: {error}", path.display());
+        }
+    }
+}
+
+fn parse_line(line: &str) -> Option<Entry> {
+    let fields: Vec<String> = line.split('\t').map(unescape).collect::<Option<_>>()?;
+    let [app_id, shortcut_id, trigger] = <[String; 3]>::try_from(fields).ok()?;
+
+    if app_id.is_empty() || shortcut_id.is_empty() || trigger.is_empty() {
+        return None;
+    }
+
+    Some(Entry {
+        app_id,
+        shortcut_id,
+        trigger,
+    })
+}
