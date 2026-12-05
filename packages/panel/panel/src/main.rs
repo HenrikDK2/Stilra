@@ -203,6 +203,20 @@ impl State {
     }
 }
 
+/// Reads pending Wayland events; a spurious wakeup with nothing to read is fine.
+fn read_events(guard: wayland_client::backend::ReadEventsGuard) -> Result<()> {
+    match guard.read() {
+        Ok(_) => Ok(()),
+        Err(wayland_client::backend::WaylandError::Io(e))
+            if e.kind() == std::io::ErrorKind::WouldBlock =>
+        {
+            Ok(())
+        }
+
+        Err(e) => Err(e.into()),
+    }
+}
+
 fn run() -> Result<()> {
     let path = config::path()?;
     let mut watch = path.as_deref().map(Watch::new).transpose()?;
@@ -272,12 +286,7 @@ fn run() -> Result<()> {
                 drop(guard);
                 state.load_icon(&mut content);
             }
-            Some(WAYLAND) => match guard.read() {
-                Ok(_) => (),
-                Err(wayland_client::backend::WaylandError::Io(e))
-                    if e.kind() == std::io::ErrorKind::WouldBlock => {}
-                Err(e) => return Err(e.into()),
-            },
+            Some(WAYLAND) => read_events(guard)?,
             Some(TERMINATE) => break,
             Some(CONFIG) => {
                 drop(guard);
