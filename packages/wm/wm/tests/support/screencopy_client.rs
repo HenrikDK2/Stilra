@@ -11,7 +11,8 @@
 //! `hdr offered <true|false>` after `capture ready`, and writes each pixel as three
 //! little-endian 16-bit codes (red, green, blue; 10 bits used).
 use super::*;
-use std::{fs::File, io::BufRead, os::unix::fs::FileExt};
+use std::{fs::File, io::BufRead};
+use stilra_test::{CaptureDump, DumpFormat};
 use wayland_protocols::wp::linux_dmabuf::zv1::client::{
     zwp_linux_buffer_params_v1 as params, zwp_linux_dmabuf_v1 as dmabuf,
 };
@@ -154,7 +155,13 @@ pub fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
         seq += 1;
 
         if out != "-" {
-            write_rgb(&held[index].file, size, &out, mode == "screencopy-hdr")?;
+            let encoding = if mode == "screencopy-hdr" {
+                DumpFormat::Rgb10Le
+            } else {
+                DumpFormat::Rgb8
+            };
+            let length = CaptureDump::pixel_bytes(size.0, size.1)?;
+            CaptureDump::new(&held[index].file, length).write(&out, encoding)?;
         }
 
         let rects: Vec<String> = state
@@ -198,7 +205,7 @@ fn allocate(
     number: usize,
 ) -> Result<Held, Box<dyn std::error::Error>> {
     let (width, height) = size;
-    let len = width as usize * height as usize * 4;
+    let len = CaptureDump::pixel_bytes(width, height)?;
     let stride = width as i32 * 4;
 
     if mode == "screencopy-dmabuf" {
@@ -243,37 +250,6 @@ fn allocate(
         file,
         buffer,
     })
-}
-
-/// Write the captured XRGB8888 buffer as raw RGB, replacing `out` atomically.
-fn write_rgb(file: &File, size: (u32, u32), out: &str, hdr: bool) -> std::io::Result<()> {
-    let mut pixels = vec![0; size.0 as usize * size.1 as usize * 4];
-    file.read_exact_at(&mut pixels, 0)?;
-
-    let rgb: Vec<u8> = if hdr {
-        pixels
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .flat_map(|pixel| {
-                let word = u32::from_le_bytes(*pixel);
-
-                [20, 10, 0].map(|shift| ((word >> shift) & 1023) as u16)
-            })
-            .flat_map(u16::to_le_bytes)
-            .collect()
-    } else {
-        pixels
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .flat_map(|pixel| [pixel[2], pixel[1], pixel[0]])
-            .collect()
-    };
-    let temporary = format!("{out}.tmp");
-    std::fs::write(&temporary, rgb)?;
-
-    std::fs::rename(temporary, out)
 }
 
 impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Screencopy {
