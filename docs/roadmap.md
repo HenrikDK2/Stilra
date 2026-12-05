@@ -18,7 +18,6 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 | Panel flows (calendar scroll, cards, app icon, muted glyph, wheel cycling, X11 urgency), incremental workspace repaint, rail/right-click budgets | panel, tests |
 | Shortcut manage UI + dialog search, Num Lock LED, stream-scaled cursor, metadata cursor slot, portal overlay buffer-scale fallback | screen sharing |
 | GPU captures, YUV overlay planes, bottom-sited chroma, Vulkan SDR tuning, GPU-only dma-buf cursors | GPU |
-| Relative pointer logical deltas, finger-follow swipe, tap-and-drag/thumb/click areas, tablet rings/strips/tools, keyboard-pointer options, gesture config | input |
 | `CTM` + `DEGAMMA_LUT` (dry run), ICC LUT pipelines, HDR portal capture | color |
 | Drag icons, non-pointer grabs, synced subsurface atomic updates, bell flash, alpha below 1 %, single-pixel without memfd | protocols |
 | Fingerprint auth, `Inhibit` fd, ScreenSaver/portal inhibit, DPMS (dry run), per-output power, Vulkan veil, logind suspend | session, idle |
@@ -54,7 +53,7 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 - **Outputs:** multi-output phase 1 (output list, per-output workspaces, hotplug, crossing, layer shell).
 - **Outputs:** per-output scale and position, output enter/leave for surfaces and foreign toplevels, panel and wallpaper per output ([design](design/multi-output.md)).
 - **Color:** vividness, brightness, night light, ICC on HDR and SDR outputs; HDR capture offer; panel color IPC.
-- **Window management and input:** Shift-drag tiling preview (`window { tile-drag-key }`), animations, focus follows mouse, IME, nested desktop, input blocks, touchpad, gestures, workspace swipe, touchscreen, tablet basics, XKB layouts.
+- **Window management and input:** Shift-drag tiling preview (`window { tile-drag-key }`), animations, focus follows mouse, IME, nested desktop, input blocks, touchpad, gestures, workspace swipe, touchscreen, tablet basics, XKB layouts, logical relative pointer, finger-follow swipe, tap-drag/thumb/click areas, tablet pads and tools, `gestures` config.
 - **Session:** session lock + `lock` component, lock surface per output, captures blank while locked, lock follows XKB layouts.
 - **Session:** per-output lock surfaces and hotplug, masked captures, configured XKB layouts on the lock screen.
 - **Idle and power:** ext-idle-notify v2, idle-inhibit, output power, dim/lock/screen-off/suspend policy, and supervised `lock --watch` ([spec](phase1.md#idle-and-power)).
