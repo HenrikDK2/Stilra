@@ -71,6 +71,7 @@ mod dialog_client;
 mod dmabuf_client;
 mod effect_client;
 mod foreign_client;
+mod foreign_export_client;
 mod geometry_client;
 mod harness;
 mod icon_client;

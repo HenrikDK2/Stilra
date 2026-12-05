@@ -112,6 +112,7 @@ mod wlr_data_control;
 mod wlr_screencopy;
 mod workspace;
 mod xdg_dialog;
+pub(crate) mod xdg_foreign;
 mod xwayland_shell;
 pub fn register(d: &DisplayHandle) -> std::io::Result<()> {
     activation::register(d);
@@ -129,6 +130,7 @@ pub fn register(d: &DisplayHandle) -> std::io::Result<()> {
     panel::register(d);
     workspace::register(d);
     xdg_dialog::register(d);
+    xdg_foreign::register(d);
     xwayland_shell::register(d);
     foreign_toplevel::register(d);
     image_capture_source::register(d);

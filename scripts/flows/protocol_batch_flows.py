@@ -264,6 +264,21 @@ def security_context():
     assert rows == [label + ["listen"], label + ["close"]], rows
 
 
+def foreign_export():
+    with session() as s:
+        client = s.process([HELPER, "proto-export"], stderr=sp.PIPE)
+        line(client.stderr, b"^parented$")
+        line(client.stderr, b"^imported destroyed$")
+
+        # An unknown handle gives an inert imported object at once.
+        line(client.stderr, b"^imported destroyed$")
+        assert client.wait() == 0
+        floats = [row[1] for row in s.finish() if row[0] == "float"]
+
+    # `set_parent_of` floats exactly the child, like `xdg_toplevel.set_parent`.
+    assert len(floats) == 1 and floats[0].endswith(":1"), floats
+
+
 def named_flows():
     """Protocol batch flows by name, for the session-smoke runner."""
     return {
@@ -275,4 +290,5 @@ def named_flows():
         "system-bell": system_bell,
         "toplevel-tag": toplevel_tag,
         "security-context": security_context,
+        "foreign-export": foreign_export,
     }
