@@ -15,6 +15,13 @@ For interactive development, enter the shell with `nix develop`.
 Build output goes to `.target/`; `just build-dev` builds a development `wm` at `.target/debug/wm`.
 Use `nix build .#wm`, `.#panel` or `.#desktop` for installable packages under `result/`.
 
+## Configure with Nix
+
+Import `homeManagerModules.stilra` and set `programs.stilra.enable = true` to
+manage your desktop settings in Nix. Import `nixosModules.stilra` to add the
+Wayland session and portal on NixOS. See [Configure Stilra with Nix](docs/nix.md)
+for a full example and the nixpkgs license policy.
+
 ## Try it
 
 Run the whole desktop (compositor, panel, wallpaper, portal) in a window on your
