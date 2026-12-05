@@ -6,8 +6,48 @@ use std::{fs::File, io, os::fd::AsFd, os::unix::fs::FileExt};
 use wayland_client::{
     Connection, Dispatch, EventQueue, QueueHandle,
     globals::{GlobalList, GlobalListContents, registry_queue_init},
-    protocol::{wl_buffer, wl_registry, wl_shm, wl_shm_pool},
+    protocol::{wl_buffer, wl_callback, wl_registry, wl_shm, wl_shm_pool},
 };
+
+/// Text a flow waits for, printed once the compositor has handled everything the
+/// client sent before it.
+///
+/// Printing straight from an event handler lets a flow dump a frame before the
+/// compositor handled the commits the client made while reacting to that event.
+/// `Announce::after_sync` prints from the `wl_display.sync` reply instead.
+///
+/// ```ignore
+/// impl Dispatch<wl_callback::WlCallback, Announce> for State {
+///     fn event(
+///         _: &mut Self,
+///         _: &wl_callback::WlCallback,
+///         _: wl_callback::Event,
+///         announce: &Announce,
+///         _: &Connection,
+///         _: &QueueHandle<Self>,
+///     ) {
+///         announce.print();
+///     }
+/// }
+///
+/// Announce::after_sync(&connection, handle, "entered");
+/// ```
+pub struct Announce(&'static str);
+
+impl Announce {
+    /// Queue `text` to print after the compositor answers a sync request.
+    pub fn after_sync<D>(connection: &Connection, handle: &QueueHandle<D>, text: &'static str)
+    where
+        D: Dispatch<wl_callback::WlCallback, Announce> + 'static,
+    {
+        connection.display().sync(handle, Announce(text));
+    }
+
+    /// Print the text on stderr; call from the `wl_callback` handler.
+    pub fn print(&self) {
+        eprintln!("{}", self.0);
+    }
+}
 
 /// Connect to the compositor and read its globals.
 ///

@@ -1,3 +1,4 @@
+use super::harness::Announce;
 use super::*;
 
 impl Client {
@@ -63,6 +64,18 @@ impl Dispatch<wl_callback::WlCallback, &'static str> for Client {
         _: &QueueHandle<Self>,
     ) {
         eprintln!("{request} applied");
+    }
+}
+impl Dispatch<wl_callback::WlCallback, Announce> for Client {
+    fn event(
+        _: &mut Self,
+        _: &wl_callback::WlCallback,
+        _: wl_callback::Event,
+        announce: &Announce,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        announce.print();
     }
 }
 delegate_noop!(Client: ignore zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1);
@@ -141,7 +154,7 @@ events!(xdg_wm_base::XdgWmBase, |_s, o, e| {
         o.pong(serial)
     }
 });
-events!(xdg_surface::XdgSurface, |s, o, e| {
+events!(xdg_surface::XdgSurface, |s, o, e, connection, queue| {
     if let xdg_surface::Event::Configure { serial } = e {
         o.ack_configure(serial);
 
@@ -158,7 +171,15 @@ events!(xdg_surface::XdgSurface, |s, o, e| {
             child.damage(0, 0, 8, 8);
             child.commit()
         } else {
-            s.draw()
+            s.draw();
+
+            // A flow that changes the window size waits for this line: the
+            // compositor has the resized buffer before the flow dumps a frame.
+            if let Some(follow) = &mut s.follow
+                && std::mem::take(&mut follow.resized)
+            {
+                Announce::after_sync(connection, queue, "resized");
+            }
         }
     }
 });
@@ -202,13 +223,15 @@ events!(layer::ZwlrLayerSurfaceV1, |s, o, e| {
 events!(wl_keyboard::WlKeyboard, |s, _o, e, connection, queue| {
     match e {
         wl_keyboard::Event::Enter { surface, .. } => {
+            // Announced after a sync: commits made in reply to configures
+            // received so far are handled before a flow reads the line.
             if s.popup
                 .as_ref()
                 .is_some_and(|(_, child, _)| child == &surface)
             {
-                eprintln!("menu entered")
+                Announce::after_sync(connection, queue, "menu entered")
             } else {
-                eprintln!("entered")
+                Announce::after_sync(connection, queue, "entered")
             }
         }
         wl_keyboard::Event::Modifiers { mods_depressed, .. } => eprintln!("mods {mods_depressed}"),

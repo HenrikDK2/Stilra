@@ -95,6 +95,8 @@ pub(super) struct Follow {
     pub(super) pool: wl_shm_pool::WlShmPool,
     pub(super) format: wl_shm::Format,
     pub(super) size: (i32, i32),
+    /// A configure picked a new size; the next draw commits it.
+    pub(super) resized: bool,
 }
 
 impl Follow {
@@ -119,6 +121,7 @@ impl Follow {
         }
 
         self.size = size;
+        self.resized = true;
 
         Some(
             self.pool
