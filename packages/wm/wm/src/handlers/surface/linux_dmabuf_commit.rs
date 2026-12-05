@@ -87,6 +87,7 @@ pub(super) enum CopyState {
 }
 
 pub(super) struct Commit {
+    pub(super) roleless: bool,
     pub(super) copy: CopyState,
     pub(super) tree: Option<std::rc::Rc<crate::handlers::subsurface_commit::Tree>>,
     pub(super) drag_offset: Option<(i32, i32)>,
@@ -132,6 +133,7 @@ impl Commit {
             .and_then(Option::as_ref)
             .and_then(crate::render::direct::DirectPresent::from_resource);
         Self {
+            roleless: !surface.has_role(),
             copy: if needs_copy {
                 CopyState::Start
             } else {

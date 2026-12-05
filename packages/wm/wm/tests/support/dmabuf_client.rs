@@ -1,16 +1,16 @@
 use super::*;
+#[path = "dmabuf_feedback_client.rs"]
+mod feedback;
 #[path = "dmabuf_gpu_client.rs"]
 mod gpu;
 #[path = "dmabuf_syncobj_client.rs"]
 mod syncobj;
 #[path = "dmabuf_yuv_client.rs"]
 mod yuv;
-use std::fs::File;
-use std::os::unix::fs::{FileExt, MetadataExt};
+use std::{fs::File, os::unix::fs::MetadataExt};
 use wayland_client::{Proxy, globals::GlobalList};
 use wayland_protocols::wp::linux_dmabuf::zv1::client::{
-    zwp_linux_buffer_params_v1 as params, zwp_linux_dmabuf_feedback_v1 as feedback,
-    zwp_linux_dmabuf_v1 as manager,
+    zwp_linux_buffer_params_v1 as params, zwp_linux_dmabuf_v1 as manager,
 };
 
 use stilra_sys::{
@@ -37,56 +37,6 @@ impl Dispatch<params::ZwpLinuxBufferParamsV1, ()> for Client {
         }
     }
     wayland_client::event_created_child!(Client,params::ZwpLinuxBufferParamsV1,[0=>(wl_buffer::WlBuffer,())]);
-}
-
-impl Dispatch<feedback::ZwpLinuxDmabufFeedbackV1, ()> for Client {
-    fn event(
-        _: &mut Self,
-        _: &feedback::ZwpLinuxDmabufFeedbackV1,
-        e: feedback::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        let device = std::fs::metadata("/dev/dri/renderD128")
-            .map(|m| m.rdev())
-            .unwrap_or_default()
-            .to_ne_bytes();
-        match e {
-            feedback::Event::FormatTable { fd, size } => {
-                assert_eq!(size, 128);
-                let mut bytes = [0; 128];
-                File::from(fd).read_exact_at(&mut bytes, 0).unwrap();
-
-                for (entry, format) in bytes.as_chunks::<16>().0.iter().zip([
-                    b"XR24", b"AR24", b"XR30", b"AR30", b"NV12", b"P010", b"YUYV", b"YU12",
-                ]) {
-                    assert_eq!(&entry[..4], &u32::from_le_bytes(*format).to_ne_bytes());
-                    assert_eq!(&entry[8..], &[0; 8]);
-                }
-
-                eprintln!("table");
-            }
-            feedback::Event::MainDevice { device: d } => {
-                assert_eq!(d, device);
-                eprintln!("main");
-            }
-            feedback::Event::TrancheTargetDevice { device: d } => {
-                assert_eq!(d, device);
-                eprintln!("target");
-            }
-            feedback::Event::TrancheFormats { indices } => {
-                assert_eq!(
-                    indices,
-                    (0..8u16).flat_map(u16::to_ne_bytes).collect::<Vec<_>>()
-                );
-                eprintln!("formats");
-            }
-            feedback::Event::TrancheDone => eprintln!("tranche"),
-            feedback::Event::Done => eprintln!("done"),
-            _ => {}
-        }
-    }
 }
 
 #[expect(
@@ -123,12 +73,7 @@ pub(super) fn exercise(
     }
 
     if mode == "dma-feedback" {
-        let default = manager.get_default_feedback(q, ());
-        let surface = manager.get_surface_feedback(&s.surface, q, ());
-        queue.roundtrip(s)?;
-        default.destroy();
-        surface.destroy();
-        return Ok(());
+        return feedback::exercise(s, &manager, queue);
     }
 
     let size = 320 * 240 * 4;

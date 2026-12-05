@@ -51,7 +51,8 @@ let
     passthru.providedSessions = [ "stilra" ];
     postInstall = ''
       install -Dm644 packages/wm/stilra.desktop "$out/share/wayland-sessions/stilra.desktop"
-      wrapProgram "$out/bin/wm" --run ${cursorEnvironment}
+      wrapProgram "$out/bin/wm" --run ${cursorEnvironment} \
+        --suffix LD_LIBRARY_PATH : ${pkgs.lib.makeLibraryPath [ pkgs.vulkan-loader ]}
       wrapProgram "$out/bin/stilra-session" \
         --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.coreutils pkgs.dbus pkgs.systemd ]} \
         --run ${cursorEnvironment}

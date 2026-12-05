@@ -80,7 +80,7 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
     kms_options.configure(&backend, &config)?;
 
     if kms_options.dry {
-        backend::kms::Plan::dry_run(&kms_options)?;
+        backend::kms::Plan::dry_run(&kms_options, renderer)?;
         return Ok(());
     }
 

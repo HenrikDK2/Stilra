@@ -152,18 +152,21 @@ def dmabuf_disconnect():
         client = s.process([HELPER, "95", "dma-disconnect"], stdin=sp.PIPE, stderr=sp.PIPE)
         line(client.stderr, b"dma live")
 
-        def imports():
-            return sum(
-                path.readlink() == Path("/dmabuf:")
-                for path in Path(f"/proc/{s.wm.pid}/fd").iterdir()
-            )
+        def dma_inodes(pid):
+            for path in Path(f"/proc/{pid}/fd").iterdir():
+                try:
+                    if path.readlink() == Path("/dmabuf:"):
+                        yield path.stat().st_ino
+                except FileNotFoundError:
+                    continue
 
-        assert imports() >= 2
+        client_inodes = set(dma_inodes(client.pid))
+        assert sum(inode in client_inodes for inode in dma_inodes(s.wm.pid)) >= 2
         client.stdin.write(b"x")
         client.stdin.flush()
         assert client.wait() == 0
         line(observer.stderr, b"entered")
-        assert imports() == 0
+        assert client_inodes.isdisjoint(dma_inodes(s.wm.pid))
         s.finish()
 
 

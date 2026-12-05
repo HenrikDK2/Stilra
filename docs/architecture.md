@@ -13,6 +13,7 @@ packages/<component>/<crate>/
       src/bin/stilra-session.rs  session launcher and activation environment import
       src/diagnostics.rs and diagnostics/  renderer, output, client, surface and frame diagnostics
       protocols/blur.xml  KDE blur protocol from plasma-wayland-protocols (LGPL-2.1-or-later)
+      tests/support/  Wayland flow client fixtures, including dma-buf import and feedback
     wm-core/         lib `wm-core`: pure WM model (no I/O, no deps, no unsafe)
     wm-bench/        bin `wm-bench`: key and pointer injection, latency/resource measurement
     wm-calibrate/    bin `wm-calibrate`: fullscreen output calibration client

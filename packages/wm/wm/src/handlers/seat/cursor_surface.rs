@@ -284,3 +284,34 @@ impl State {
         }
     }
 }
+
+impl Surface {
+    /// A client may attach pixels before giving a surface its subsurface role.
+    /// Restore the snapshot since the original buffer has already been released.
+    pub(crate) fn inherit_roleless_pixels(&mut self) {
+        let Some(snapshot) = self.cursor_pixels.take() else {
+            return;
+        };
+
+        let image = snapshot.image;
+        self.image_w = image.width as i32;
+        self.image_h = image.height as i32;
+        self.pixels = crate::state::PixelStorage::new(image.pixels.len() * 4);
+
+        for (target, pixel) in self
+            .pixels
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .zip(&image.pixels)
+        {
+            *target = pixel.to_le_bytes();
+        }
+
+        self.alpha = true;
+        self.solid_rows.resize(self.image_h as usize, None);
+        self.mapped = true;
+        self.map_generation += 1;
+        self.refresh_geometry();
+    }
+}

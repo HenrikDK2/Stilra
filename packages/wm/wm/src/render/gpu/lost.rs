@@ -136,7 +136,6 @@ impl Selection {
         state.gpu = self.open(backend, size)?;
 
         state.gpu_recovery = state.gpu.as_ref().map(|_| Recovery {
-            selection: self,
             retries_left: retry.count,
             delay_ns: u64::from(retry.seconds) * 1_000_000_000 / u64::from(scale),
             timer: None,
@@ -148,7 +147,6 @@ impl Selection {
 
 /// What it takes to bring the renderer back after a loss.
 pub struct Recovery {
-    selection: Selection,
     retries_left: u32,
     delay_ns: u64,
     timer: Option<Timer>,
@@ -252,8 +250,8 @@ impl State {
 
         recovery.retries_left = recovery.retries_left.saturating_sub(1);
 
-        match recovery.selection.open("headless", (self.w, self.h)) {
-            Ok(Some(renderer)) => {
+        match Selection::open_vulkan("recovery", (self.w, self.h)) {
+            Ok(renderer) => {
                 stilra_log::info!("app", "gpu: Vulkan restored");
                 self.trace.push(Event::Number("gpu-restored", self.seq));
                 self.gpu = Some(renderer);
@@ -262,7 +260,6 @@ impl State {
                 self.dirty.add(self.bounds());
                 let _ = notify_fixture(b"gpu-restored");
             }
-            Ok(None) => {}
             Err(e) => {
                 stilra_log::warn!("app", "gpu: Vulkan retry failed: {e}");
                 recovery.arm(poll)?;

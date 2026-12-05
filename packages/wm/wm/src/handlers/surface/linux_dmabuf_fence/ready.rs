@@ -162,6 +162,10 @@ impl State {
     fn apply_queued_commit(&mut self, index: usize) {
         let surface = &mut self.surfaces[index];
         let mut commit = surface.dma.queue.pop_front().unwrap();
+        // A client can assign a subsurface role while the first copy is in
+        // flight. Apply the original commit to its original state slots,
+        // including the role-less snapshot and buffer release.
+        let later_role = commit.roleless.then(|| surface.sub.take()).flatten();
         commit.swap(surface);
         // Its acquire point signaled before it got here.
         surface.show_acquire(commit.explicit.then_some(None));
@@ -176,5 +180,11 @@ impl State {
 
         surface.callbacks.append(&mut pending_callbacks);
         commit.swap(surface);
+
+        if let Some(role) = later_role {
+            surface.sub = Some(role);
+            surface.inherit_roleless_pixels();
+            self.position_children();
+        }
     }
 }
