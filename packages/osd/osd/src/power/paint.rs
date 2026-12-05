@@ -16,7 +16,7 @@ const TITLE: Style = Style::new(18, 650);
 const WARNING: Style = Style::new(13, 400);
 
 /// Dimming behind the card.
-const SCRIM: Rgba = Rgba::from_u32(0x0000_0066);
+pub(super) const SCRIM: Rgba = Rgba::from_u32(0x0000_0066);
 
 fn icon(item: Item) -> IconKind {
     match item {
@@ -37,8 +37,6 @@ fn highlighted(on: bool) -> State {
 }
 
 pub fn paint(menu: &Menu, brush: &mut Brush, layout: &Layout) {
-    brush.painter.fill(layout.window(), 0, SCRIM);
-
     let card = layout.card(menu.view);
     brush.painter.fill(card, CARD_RADIUS, brush.theme.popover);
     brush.painter.ring(card, CARD_RADIUS, 1, brush.theme.border);

@@ -43,12 +43,13 @@ pub enum Input {
 /// # use stilra_app::overlay::Overlay;
 /// # use std::ops::ControlFlow;
 /// # fn example() -> Result<(), Box<dyn std::error::Error>> {
-/// Overlay::menu("dismiss", &mut false, |_| (), |closed, _, _| *closed = true,
+/// Overlay::menu("dismiss").run(&mut false, |_| (), |closed, _, _| *closed = true,
 ///     |closed| if *closed { ControlFlow::Break(()) } else { ControlFlow::Continue(false) },
 ///     |_, _, _| {})?;
 /// # Ok(()) }
 /// ```
 pub struct Overlay {
+    background: u32,
     shm: WlShm,
     queue: QueueHandle<Self>,
     outputs: Outputs,
@@ -146,9 +147,35 @@ impl OverlaySession<'_> {
 }
 
 impl Overlay {
-    /// Run a fullscreen keyboard menu and return the compositor pid after closing it.
-    pub fn menu<M, L>(
-        name: &str,
+    /// Configure a fullscreen keyboard menu with a transparent background.
+    pub fn menu(name: &str) -> Menu<'_> {
+        Menu {
+            name,
+            background: 0,
+        }
+    }
+}
+
+/// Fullscreen menu presentation.
+///
+/// ```
+/// use stilra_app::overlay::Overlay;
+/// let menu = Overlay::menu("actions").background(stilra_ui::Rgba::from_u32(0x0000_0066));
+/// ```
+pub struct Menu<'a> {
+    name: &'a str,
+    background: u32,
+}
+
+impl Menu<'_> {
+    pub fn background(mut self, color: stilra_ui::Rgba) -> Self {
+        self.background = color.premultiplied_argb();
+        self
+    }
+
+    /// Return the compositor pid after the menu closes.
+    pub fn run<M, L>(
+        self,
         model: &mut M,
         layout: impl Fn(Size) -> L,
         mut input: impl FnMut(&mut M, Input, &L),
@@ -160,11 +187,12 @@ impl Overlay {
             layer::{Anchor, KeyboardInteractivity, Layer},
         };
         let role = LayerSurface::builder(Layer::Overlay)
-            .namespace(name)
+            .namespace(self.name)
             .anchor(Anchor::all())
             .exclusive_zone(-1)
             .keyboard(KeyboardInteractivity::Exclusive);
-        let session = Self::open(role, true)?;
+        let mut session = Overlay::open(role, true)?;
+        session.window.background = self.background;
         let pid = session.compositor_pid;
         let look = stilra_ui::Look::load();
         let mut text = stilra_ui::Text::from_look(&look);
@@ -192,7 +220,9 @@ impl Overlay {
         })?;
         Ok(pid)
     }
+}
 
+impl Overlay {
     pub(crate) fn open<'a>(role: LayerBuilder<'_>, with_seat: bool) -> Result<OverlaySession<'a>> {
         let signals = Signals::new()?;
         let (source, window) = Self::connect(role, with_seat)?;
@@ -222,6 +252,7 @@ impl Overlay {
         let compositor: WlCompositor = globals.bind(&queue, COMPOSITOR_VERSION)?;
         let shell: ZwlrLayerShellV1 = globals.bind(&queue, SHELL_VERSION)?;
         let mut app = Self {
+            background: 0,
             shm: globals.bind(&queue, 1)?,
             queue: queue.clone(),
             outputs: Outputs::new(&globals, &queue),
@@ -281,7 +312,7 @@ impl Overlay {
         let logical = (size.width as i32, size.height as i32);
         view.paint(&self.shm, &self.queue, |physical, memory| {
             self.canvas.paint(physical, memory, |pixels| {
-                pixels.fill(0);
+                pixels.fill(self.background);
                 paint(
                     &mut Painter::new(pixels, logical, scale, &mut self.shapes),
                     size,

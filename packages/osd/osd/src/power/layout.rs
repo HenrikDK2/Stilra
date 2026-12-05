@@ -37,10 +37,6 @@ impl Layout {
         }
     }
 
-    pub fn window(&self) -> Rect {
-        self.window
-    }
-
     /// The card, centered in the window.
     pub fn card(&self, view: View) -> Rect {
         let height = match view {

@@ -24,8 +24,7 @@ pub fn run() -> Result<()> {
 /// Shows the menu until it ends. Returns the chosen item and the compositor's pid.
 fn choose() -> Result<(Option<menu::Item>, Option<u32>)> {
     let mut menu = Menu::new();
-    let compositor = Overlay::menu(
-        "osd-power",
+    let compositor = Overlay::menu("osd-power").background(paint::SCRIM).run(
         &mut menu,
         |size| Layout::new(size.width as i32, size.height as i32),
         Menu::handle,
