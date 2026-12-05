@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Measure output and window capture copy cost on private headless outputs.
 
-Usage: bench-capture RELEASE_DIR [--smoke] [KIND ...] with KIND one of shm, sealed, dmabuf
+Usage: bench-capture RELEASE_DIR [--smoke] [--hdr] [KIND ...] with KIND one of shm, sealed, dmabuf
 (ext-image-copy-capture) or wlr-shm, wlr-sealed, wlr-dmabuf (wlr-screencopy
 copy_with_damage). Reports
 main-thread copy time per delivered frame (p50/p99 µs) for full-damage photo
@@ -238,10 +238,28 @@ def timeout(*_):
     raise TimeoutError("capture benchmark stalled")
 
 
+def hdr_table(frames):
+    print("\n| Output | HDR surface path | Compose p50 µs | p99 µs |\n| --- | --- | ---: | ---: |")
+
+    for size in SIZES:
+        for captured in (False, True):
+            signal.alarm(120)
+            row = stats(hdr(size, captured, frames))
+            signal.alarm(0)
+            path = "fallback (captured)" if captured else "copy"
+            print(f"| {size} | {path} | {row['p50']:.0f} | {row['p99']:.0f} |", flush=True)
+
+
 def main():
     smoke = "--smoke" in sys.argv
     frames = 2 if smoke else 120
     signal.signal(signal.SIGALRM, timeout)
+
+    # --hdr runs only the HDR surface table.
+    if "--hdr" in sys.argv:
+        hdr_table(frames)
+        return
+
     print("| Output | Source | Content | Buffer | Copy p50 µs | p99 µs | max µs |")
     print("| --- | --- | --- | --- | ---: | ---: | ---: |")
 
@@ -294,16 +312,7 @@ def main():
                     flush=True,
                 )
 
-    print("\n| Output | HDR surface path | Compose p50 µs | p99 µs |\n| --- | --- | ---: | ---: |")
-
-    for size in SIZES:
-        for captured in (False, True):
-            signal.alarm(120)
-            row = stats(hdr(size, captured, frames))
-            signal.alarm(0)
-            path = "fallback (captured)" if captured else "copy"
-            print(f"| {size} | {path} | {row['p50']:.0f} | {row['p99']:.0f} |", flush=True)
-
+    hdr_table(frames)
     print("\n| Output | Cursor-only copy p50 µs | p99 µs | max µs |\n| --- | ---: | ---: | ---: |")
 
     for size in SIZES:
