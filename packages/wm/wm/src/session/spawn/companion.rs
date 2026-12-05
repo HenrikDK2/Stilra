@@ -45,7 +45,7 @@ impl Companion {
             .env("WAYLAND_DISPLAY", socket);
 
         signals.restore_in_child(launch.command_mut());
-        self.child = Some(launch.spawn()?);
+        self.child = Some(launch.command_mut().spawn()?);
 
         Ok(())
     }

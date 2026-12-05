@@ -8,7 +8,11 @@
 //! log::warn!("input", device = path, "open failed");
 //! ```
 
+mod rotation;
 mod sink;
+mod worker;
+
+pub use worker::capture_app_output;
 
 use std::{
     backtrace::Backtrace,
@@ -16,10 +20,7 @@ use std::{
     fmt::{self, Write},
     io::{self, Write as _},
     path::PathBuf,
-    sync::{
-        OnceLock,
-        mpsc::{self, SyncSender},
-    },
+    sync::{OnceLock, mpsc},
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -58,7 +59,7 @@ struct Logger {
     component: &'static str,
     default: Level,
     overrides: HashMap<String, Level>,
-    sender: Option<SyncSender<sink::Message>>,
+    sender: Option<worker::Queue>,
     dropped: std::sync::Arc<std::sync::atomic::AtomicUsize>,
 }
 
@@ -158,17 +159,15 @@ fn start(component: &'static str, persistent: bool) -> Guard {
 fn start_writer(
     component: &'static str,
     dropped: std::sync::Arc<std::sync::atomic::AtomicUsize>,
-) -> Option<SyncSender<sink::Message>> {
-    let (sender, receiver) = mpsc::sync_channel(QUEUE_SIZE);
-    let sink = sink::Sink::new(component, directory(), dropped);
-    let worker = std::thread::Builder::new().name("stilra-log".into());
-    let spawned = stilra_sys::event::spawn_signal_blocked(worker, move || sink.run(receiver));
+) -> Option<worker::Queue> {
+    let sender = match worker::start(component, directory(), dropped) {
+        Ok(sender) => sender,
+        Err(error) => {
+            eprintln!("{component}: cannot start log writer: {error}");
 
-    if let Err(error) = spawned {
-        eprintln!("{component}: cannot start log writer: {error}");
-
-        return None;
-    }
+            return None;
+        }
+    };
 
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |panic| {

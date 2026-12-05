@@ -102,7 +102,7 @@ impl Portal {
             launch.command_mut().env("STILRA_CONFIG_FILE", path);
         }
 
-        let child = match launch.spawn() {
+        let child = match launch.command_mut().spawn() {
             Ok(child) => child,
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 self.words = None;

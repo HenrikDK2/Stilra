@@ -37,6 +37,11 @@ if [[ -n $bundle ]]; then
     if (( ${#files[@]} )); then
         cp -- "${files[@]}" "$staging/"
     fi
+    app_logs=("$dir"/apps/*.log "$dir"/apps/*.log.[12])
+    if (( ${#app_logs[@]} )); then
+        mkdir "$staging/apps"
+        cp -- "${app_logs[@]}" "$staging/apps/"
+    fi
     {
         uname -srm
         cat /etc/os-release

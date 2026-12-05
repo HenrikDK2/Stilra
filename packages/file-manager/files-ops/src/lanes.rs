@@ -1,6 +1,5 @@
 use std::{
     io,
-    process::Child,
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -10,7 +9,7 @@ use stilra_app::{
     priority_lanes::{Job, PriorityLanes},
 };
 
-use stilra_desktop::Launch;
+use stilra_desktop::{AppChild, Launch};
 use stilra_sys::inotify::DirectoryWatch;
 
 use crate::{
@@ -35,7 +34,7 @@ pub enum Reply {
         token: u64,
         result: Loaded,
     },
-    Started(io::Result<Child>),
+    Started(io::Result<AppChild>),
     DefaultSaved(io::Result<()>),
     Operation(Box<Operation>, Notice),
 }

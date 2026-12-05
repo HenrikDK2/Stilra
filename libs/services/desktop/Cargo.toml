@@ -7,6 +7,7 @@ edition.workspace = true
 workspace = true
 
 [dependencies]
+stilra-log = { workspace = true }
 stilra-os = { workspace = true }
 stilra-sys = { workspace = true }
 

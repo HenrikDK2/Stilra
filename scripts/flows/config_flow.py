@@ -6,18 +6,48 @@ import shutil
 import subprocess as sp
 import tempfile
 import time
+from contextlib import contextmanager
 from pathlib import Path
 from session_io import dump_frame
 from flow_session import BIN, HELPER, line, lines_with_log, session
 from layout_flow import BG, DIM, FOCUS
 
 
+@contextmanager
+def _launch_events():
+    with tempfile.TemporaryDirectory() as directory:
+        fifo = Path(directory) / "events"
+        os.mkfifo(fifo)
+        wrapper = Path(directory) / "client"
+        wrapper.write_text(f"""#!/bin/sh
+exec "{HELPER}" "$@" 2>"{fifo}"
+""")
+        wrapper.chmod(0o700)
+
+        with os.fdopen(os.open(fifo, os.O_RDWR), "rb") as events:
+            yield wrapper, events
+
+
 def autostart():
+    with _launch_events() as (client, events):
+        _autostart(client, events)
+
+    with session(config="app quiet {\n silent = yes\n}\n") as s:
+        quiet = s.process([HELPER, "31", "--app-id", "quiet"], stderr=sp.PIPE)
+        line(quiet.stderr, b"mapped ")
+        s.pixels((0, 0, DIM), (4, 4, 31))
+        s.send("Super+Right")
+        line(quiet.stderr, b"entered")
+        s.pixels((0, 0, FOCUS))
+        s.finish()
+
+
+def _autostart(client, events):
     rules = r'''app first {
- start = "{HELPER}" 31 --app-id "first #profile"
+ start = "{client}" 31 --app-id "first #profile"
 }
 app second {
- start = "{HELPER}" 63 --app-id "second \"profile\"\\test"
+ start = "{client}" 63 --app-id "second \"profile\"\\test"
  delay = 3s
  workspace = 2
  silent = yes
@@ -29,14 +59,14 @@ app second* {
  workspace = 2
  silent = yes
 }
-'''.replace('{HELPER}', str(HELPER))
+'''.replace('{client}', str(client))
     before_ready = time.monotonic_ns()
 
     with session(config=rules, env={"WM_TEST_TIME_SCALE": "100"}) as s:
         clients = {}
         mapped = set()
 
-        for raw in s.wm.stderr:
+        for raw in events:
             words = raw.decode().strip().split(" ", 2)
 
             if words[0] == "app":
@@ -56,12 +86,12 @@ app second* {
         s.client(95, "--app-id", "first manual")
         s.pixels((0, 0, FOCUS), (4, 4, 95))
         config = s.path / "config/stilra/config"
-        extra = f'app third {{\n start = "{HELPER}" 111 --app-id third\n}}\n'
+        extra = f'app third {{\n start = "{client}" 111 --app-id third\n}}\n'
         missing = 'app missing {\n start = /missing/wm-autostart-test\n}\n'
         updated = rules.replace("workspace = 3", "workspace = 4") + extra + missing
         config.write_text(updated)
         line(s.wm.stderr, b"'/missing/wm-autostart-test' was not found")
-        line(s.wm.stderr, b"mapped ")
+        line(events, b"mapped ")
         banner(s)
         config.write_text(updated)
         line(s.wm.stderr, b"config ok$")
@@ -78,30 +108,25 @@ app second* {
                  if " autostart " in row]
         assert times[1] >= before_ready + 30_000_000
 
-    with session(config="app quiet {\n silent = yes\n}\n") as s:
-        quiet = s.process([HELPER, "31", "--app-id", "quiet"], stderr=sp.PIPE)
-        line(quiet.stderr, b"mapped ")
-        s.pixels((0, 0, DIM), (4, 4, 31))
-        s.send("Super+Right")
-        line(quiet.stderr, b"entered")
-        s.pixels((0, 0, FOCUS))
-        s.finish()
-
-
 def overrides():
-    with session("--mod","alt",env={"WM_TERMINAL":f"{HELPER} 95","WM_LAUNCHER":f"{HELPER} 255"},config="terminal = missing-terminal\nlauncher = missing-launcher\nlayout center {\n columns = 1 2 1\n fill = middle\n empty = keep\n}") as s:
+    with _launch_events() as (client, events):
+        _overrides(client, events)
+
+
+def _overrides(client, events):
+    with session("--mod","alt",env={"WM_TERMINAL":f"{client} 95","WM_LAUNCHER":f"{client} 255"},config="terminal = missing-terminal\nlauncher = missing-launcher\nlayout center {\n columns = 1 2 1\n fill = middle\n empty = keep\n}") as s:
         s.send("Alt+Return")
-        line(s.wm.stderr,b"entered")
+        line(events, b"entered")
         s.pixels((0,0,BG),(80,0,FOCUS),(82,2,95))
         s.send("Super+f")
         s.pixels((0,0,BG))
         s.send("Alt+Space")
-        line(s.wm.stderr,b"entered")
+        line(events, b"entered")
         s.pixels((160,120,255))
         s.finish("Alt")
 
-    with session("--mod", "alt", config=f"""terminal = {HELPER} 95
-launcher = {HELPER} 255
+    with session("--mod", "alt", config=f"""terminal = {client} 95
+launcher = {client} 255
 keybinds {{
     Mod+T = terminal
     Mod+L = launcher
@@ -115,22 +140,22 @@ keybinds {{
     F8 = exit
 }}""") as s:
         s.send("Alt+T")
-        line(s.wm.stderr, b"entered")
+        line(events, b"entered")
         s.pixels((16,16,95))
         s.send("Alt+L")
-        line(s.wm.stderr, b"entered")
+        line(events, b"entered")
         s.pixels((160,120,255))
         s.finish("Alt")
 
-    with session("--launcher", f"{HELPER} 127", config="") as s:
+    with session("--launcher", f"{client} 127", config="") as s:
         config_path = Path(s.env["XDG_CONFIG_HOME"]) / "stilra/config"
-        config_path.write_text(f"terminal = {HELPER} 31\nlauncher = {HELPER} 63\n")
+        config_path.write_text(f"terminal = {client} 31\nlauncher = {client} 63\n")
         line(s.wm.stderr, b"^config ok$")
         s.send("Super+Return")
-        line(s.wm.stderr, b"entered")
+        line(events, b"entered")
         s.pixels((16,16,31))
         s.send("Super+Space")
-        line(s.wm.stderr, b"entered")
+        line(events, b"entered")
         s.pixels((16,16,127))
         s.finish()
 

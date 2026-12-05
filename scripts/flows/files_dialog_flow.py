@@ -1,7 +1,9 @@
 """Open files with another application and inspect file properties."""
 
+import signal
+
 from files_app_flow import files_session
-from flow_session import line
+from flow_session import line, lines_with_log
 
 
 def files_open_with():
@@ -36,15 +38,21 @@ def files_open_with():
     with files_session(prepare=prepare, app_env=env) as (display, app, home, _):
         line(app.stderr, b"files-ready")
         display.send("Down", "Return")
-        expected = f"Default {home / 'file one.s13'}\n".encode()
-        assert line(app.stdout, b"^Default ") == expected
+        line(app.stderr, rb"category=launch .*\bDefault\b.*msg=exit status: 0$")
         display.send("Down", "Return")
         line(app.stderr, rb"files-open-with mime=text/x-s14 handlers=0")
         line(app.stderr, rb"<- xdg_popup@\d+\.configure,")
         display.send("Return", "s", "Down", "Return", "Down", "Return")
-        line(app.stderr, b"files-default-saved")
-        expected = f"Second {home / 'file two.s14'}\n".encode()
-        assert line(app.stdout, b"^Second ") == expected
+        lines_with_log(
+            app.stderr,
+            rb"category=launch .*\bSecond\b.*msg=exit status: 0$",
+            b"files-default-saved",
+        )
+        app.send_signal(signal.SIGTERM)
+        assert app.wait(timeout=2) == 0
+        logs = home.parent / "app-state/stilra/logs/apps"
+        assert (logs / "Default.log").read_text() == f"Default {home / 'file one.s13'}\n"
+        assert (logs / "Second.log").read_text() == f"Second {home / 'file two.s14'}\n"
         defaults = home.parent / "app-config/mimeapps.list"
         assert "text/x-s14=Second.desktop;" in defaults.read_text()
 
