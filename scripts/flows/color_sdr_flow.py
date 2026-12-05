@@ -3,7 +3,15 @@
 import struct
 import subprocess as sp
 
-from color_icc_flow import P3, lut_profile, matrix_profile, profile, reverse_profile, xyz_tag
+from color_icc_flow import (
+    P3,
+    assert_lut_patches,
+    lut_profile,
+    matrix_profile,
+    profile,
+    reverse_profile,
+    xyz_tag,
+)
 from color_night_flow import ON, clock
 from color_tuning_flow import PATCH, reconfigure, show_patch
 from flow_session import HELPER, line, session
@@ -115,7 +123,10 @@ def color_sdr_icc():
         write_profile(s, "lut.icc", lut_profile(P3, interaction=0.25))
         mixed = s.frame().pixel(*PATCH)
         assert mixed[0] + 8 < additive[0], (mixed, additive)
+        assert_lut_patches(s, [(157, 255, 21), (119, 165, 15), (19, 100, 221),
+                               (42, 2, 43), (0, 0, 0), (245, 243, 244)])
 
+        show_patch(s, "255 255 0")
         write_profile(s, "lut.icc", reverse_profile())
         red, green, blue = s.frame().pixel(*PATCH)
         assert 0 < red < green == blue, (red, green, blue)

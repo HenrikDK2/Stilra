@@ -6,6 +6,7 @@ import capture_hdr_flow
 import color_sdr_flow
 import yuv_flow
 import gpu_hdr_flow
+from share_flow import share_hdr
 from contextlib import contextmanager
 import subprocess as sp
 from pathlib import Path
@@ -370,6 +371,7 @@ if __name__ == "__main__":
         "capture-shm", lambda: vulkan_only(since="capture-session")
     )
     flows["capture-pq"] = lambda: capture_hdr_flow.capture_hdr_negotiated(vulkan_only)
+    flows["share-pq"] = lambda: share_hdr("--renderer", "vulkan", env={"WM_VK_RENDER_NODE": "0"})
     flows["sdr-capture"] = sdr_capture
     flows["sdr-response"] = lambda: color_sdr_flow.color_sdr_response(vulkan_only)
 

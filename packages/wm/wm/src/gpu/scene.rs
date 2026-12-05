@@ -33,8 +33,6 @@ pub(super) fn software(state: &State) -> bool {
         || (state.capture.reads_frame()
             && (state.veil_active() || !state.capture.exclude.layout.restored.is_empty()))
         || state.banner.is_some()
-        || state.sdr_output.as_ref().is_some_and(|output| output.has_cube())
-        || state.output_color.as_ref().is_some_and(|output| output.needs_icc_pass())
 }
 
 pub(super) fn paint(state: &State, frame: &mut Paint<'_>, backdrops: &Backdrops) -> Result<()> {

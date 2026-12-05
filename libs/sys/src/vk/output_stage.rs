@@ -220,7 +220,11 @@ impl Light<'_> {
     }
 
     /// Ends the light pass, PQ-encodes `damage` and submits the frame.
-    pub fn submit(self, damage: impl IntoIterator<Item = Area>) -> Result<OwnedFd> {
+    pub fn submit(
+        self,
+        damage: impl IntoIterator<Item = Area>,
+        icc: Option<(u32, &shaders::Color)>,
+    ) -> Result<OwnedFd> {
         let Paint { canvas, extent, .. } = self.paint;
         let graphics = canvas.target.graphics.clone();
         let functions = &graphics.functions;
@@ -248,24 +252,40 @@ impl Light<'_> {
 
         begin(canvas, graphics.hdr.pass, framebuffer, render_area);
 
-        // SAFETY: the code pass is active, the set samples the finished light
-        // image, and ENCODE reads no push constants.
+        let cube = icc.map(|(texture, _)| canvas.textures[&texture].set);
+        let sets = [light, cube.unwrap_or(null_mut())];
+
+        let (pipeline, layout) = if cube.is_some() {
+            (graphics.hdr.icc_pq, graphics.hdr.sdr_layout)
+        } else {
+            (graphics.hdr.encode, graphics.layout)
+        };
+
+        // SAFETY: the active code pass matches the pipeline. The sets sample
+        // the finished light and the optional cube and live through submission.
         unsafe {
-            (functions.bind_pipeline)(
-                command,
-                VK_PIPELINE_BIND_POINT_GRAPHICS,
-                graphics.hdr.encode,
-            );
+            (functions.bind_pipeline)(command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
             (functions.bind_set)(
                 command,
                 VK_PIPELINE_BIND_POINT_GRAPHICS,
-                graphics.layout,
+                layout,
                 0,
-                1,
-                &light,
+                if cube.is_some() { 2 } else { 1 },
+                sets.as_ptr(),
                 0,
                 null(),
             );
+
+            if let Some((_, params)) = icc {
+                (functions.push)(
+                    command,
+                    layout,
+                    STAGE_FRAGMENT,
+                    0,
+                    size_of::<shaders::Color>() as u32,
+                    from_ref(params).cast(),
+                );
+            }
         }
 
         let mut paint = Paint {

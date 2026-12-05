@@ -1,8 +1,10 @@
 //! Publish completed GPU scene pixels to screencopy and portal readers.
 use super::COMPLETE;
+use crate::backend::kms::Pixels;
 use crate::state::State;
 use std::io::Result;
 use std::os::fd::{AsFd, OwnedFd};
+use std::sync::Arc;
 use stilra_sys::event::Poll;
 use wm_core::layout::Rect;
 
@@ -92,13 +94,34 @@ impl State {
             let stride = self.w as usize * 4;
             let width = damage.w as usize * 4;
 
+            let mut stream_words = if codes.is_some() && self.capture.reads_pq_stream() {
+                self.output_color.as_mut().and_then(|output| {
+                    let Pixels::Memory(words) = &mut output.pixels else {
+                        return None;
+                    };
+
+                    Some(Arc::make_mut(words).as_mut_slice())
+                })
+            } else {
+                None
+            };
+
             for y in damage.y..damage.y + damage.h {
                 let offset = y as usize * stride + damage.x as usize * 4;
                 self.frame[offset..offset + width].copy_from_slice(&bytes[offset..offset + width]);
 
                 if let Some(codes) = codes {
-                    self.capture.hdr_bytes[offset..offset + width]
-                        .copy_from_slice(&codes[offset..offset + width]);
+                    let row = &codes[offset..offset + width];
+                    self.capture.hdr_bytes[offset..offset + width].copy_from_slice(row);
+
+                    if let Some(words) = stream_words.as_deref_mut() {
+                        for (word, code) in words[offset / 4..(offset + width) / 4]
+                            .iter_mut()
+                            .zip(row.as_chunks::<4>().0)
+                        {
+                            *word = u32::from_le_bytes(*code);
+                        }
+                    }
                 }
             }
         }

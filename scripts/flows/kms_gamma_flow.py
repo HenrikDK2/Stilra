@@ -46,7 +46,7 @@ def run(wm):
         lines = plan(wm, root, "")
         assert "GAMMA_LUT unused: software stage or neutral" in lines, lines
         assert "restore: GAMMA_LUT id=51 value=7" in lines, lines
-        assert "DPMS dry-run: ACTIVE id=53 off=0 on=1 restore=1" in lines, lines
+        assert "DPMS dry-run: ACTIVE id=56 off=0 on=1 restore=1" in lines, lines
 
         # Brightness 50% scales light: the top entry is 0.5^(1/2.2) of full drive.
         top = round(65535 * 0.5 ** (1 / 2.2))

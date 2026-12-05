@@ -213,6 +213,14 @@ impl OutputColor {
         self.icc.is_some()
     }
 
+    pub(crate) fn icc_grid(&self) -> Option<&std::sync::Arc<stilra_sys::color_lut::Grid>> {
+        self.icc.as_ref().map(|icc| &icc.grid)
+    }
+
+    pub(crate) fn icc_peak(&self) -> f32 {
+        self.description.luminance.max.clamp(1., 10_000.)
+    }
+
     pub(crate) fn resize_memory(&mut self, width: i32, height: i32) {
         if let Pixels::Memory(words) = &mut self.pixels {
             std::sync::Arc::make_mut(words).resize(width as usize * height as usize, 0);

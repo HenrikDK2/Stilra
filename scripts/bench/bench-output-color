@@ -158,20 +158,20 @@ def idle():
         current.finish()
 
 
-def measure_icc(smoke):
+def measure_icc(smoke, renderer="software", threads=1):
     with tempfile.TemporaryDirectory(prefix="wm-bench-icc-") as directory:
         profile = Path(directory) / "display.icc"
         profile.write_bytes(lut_profile(P3, interaction=0.15))
         config = f"output {{\n icc = {profile}\n}}\n"
         TUNINGS[config] = "icc-lut"
 
-        for size in ("1920x1080", OUTPUT_SIZE):
+        for size in ("1920x1080", "5120x1440"):
             print(f"Output {size}")
             print(TABLE_HEADER)
 
             for hdr in HDR_MODES:
                 signal.alarm(SCENARIO_ALARM_SECONDS)
-                measure(hdr, WORKLOAD_FULL, 1, config, size=size, smoke=smoke)
+                measure(hdr, WORKLOAD_FULL, threads, config, renderer, size=size, smoke=smoke)
                 signal.alarm(0)
 
 
@@ -184,8 +184,11 @@ def main():
         idle()
         return
 
-    if sys.argv[2:] in (["icc-lut"], ["icc-lut", "--smoke"]):
-        measure_icc("--smoke" in sys.argv[2:])
+    if sys.argv[2:3] == ["icc-lut"]:
+        flags = sys.argv[3:]
+        assert set(flags) <= {"--smoke", "--vulkan", "--parallel"}, flags
+        renderer = "vulkan" if "--vulkan" in flags else "software"
+        measure_icc("--smoke" in flags, renderer, 4 if "--parallel" in flags else 1)
         return
 
     print(TABLE_HEADER)

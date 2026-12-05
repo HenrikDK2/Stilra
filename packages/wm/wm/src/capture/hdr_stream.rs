@@ -22,6 +22,12 @@ impl State {
     }
 }
 
+impl super::Capture {
+    pub(crate) fn reads_pq_stream(&self) -> bool {
+        self.streams.iter().any(|stream| stream.pq_offered)
+    }
+}
+
 impl Stream {
     pub(crate) fn offers_pq(&self, readable: bool) -> bool {
         readable

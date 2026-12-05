@@ -97,11 +97,11 @@ def share_pool():
     assert any(row[0] == "capture-idle" for row in events), events
 
 
-def share_hdr():
+def share_hdr(*extra, env=None):
     """The portal protocol offers packed PQ and delivers the composed HDR frame."""
     from color_tuning_flow import PATCH, show_patch
 
-    with portal_session("--hdr", "on") as (s, portal):
+    with portal_session("--hdr", "on", *extra, env=env) as (s, portal):
         show_patch(s, "255 40 170")
         portal.ok("source output output WM-1")
         offer = portal.negotiate("session pq output 1 0 0 0")

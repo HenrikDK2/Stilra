@@ -20,6 +20,8 @@ pub(in crate::vk) struct HdrPipelines {
     pub(super) encode: Handle,
     pub(super) sdr: Handle,
     pub(super) sdr_layout: Handle,
+    pub(super) icc_sdr: Handle,
+    pub(super) icc_pq: Handle,
 }
 
 impl Default for HdrPipelines {
@@ -30,6 +32,8 @@ impl Default for HdrPipelines {
             encode: null_mut(),
             sdr: null_mut(),
             sdr_layout: null_mut(),
+            icc_sdr: null_mut(),
+            icc_pq: null_mut(),
         }
     }
 }
@@ -46,6 +50,8 @@ impl HdrPipelines {
             (functions.destroy_pipeline)(device, self.color, null());
             (functions.destroy_pipeline)(device, self.encode, null());
             (functions.destroy_pipeline)(device, self.sdr, null());
+            (functions.destroy_pipeline)(device, self.icc_sdr, null());
+            (functions.destroy_pipeline)(device, self.icc_pq, null());
             (functions.destroy_layout)(device, self.sdr_layout, null());
             (functions.destroy_pass)(device, self.pass, null());
         }
@@ -79,6 +85,18 @@ impl QuadPipelines {
         // SAFETY: pipeline creation has returned, so the module is no longer needed.
         unsafe { (self.functions.destroy_shader)(self.device.device, sdr, null()) };
         self.hdr.sdr = result?;
+
+        let icc = self.module(shaders::ICC)?;
+        let layout = self.hdr.sdr_layout;
+        let sdr = self.pipeline_with(vertex, icc, layout);
+        let pq = self.build_pipeline(vertex, icc, self.hdr.pass, layout);
+
+        // SAFETY: both pipeline creation calls have returned.
+        unsafe { (self.functions.destroy_shader)(self.device.device, icc, null()) };
+        // Store both results before returning any error so Drop owns them.
+        self.hdr.icc_sdr = sdr.as_ref().copied().unwrap_or(null_mut());
+        self.hdr.icc_pq = pq?;
+        sdr?;
 
         Ok(())
     }

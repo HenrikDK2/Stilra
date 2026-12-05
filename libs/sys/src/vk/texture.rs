@@ -64,6 +64,7 @@ pub(super) struct Texture {
     pub dimensions: (u32, u32, bool),
     /// Vulkan format of four-byte texels: BGRA8 or A2R10G10B10.
     pub format: u32,
+    pub pixel_bytes: usize,
 }
 
 impl Texture {
@@ -87,6 +88,7 @@ impl Texture {
             set: null_mut(),
             dimensions: (width, height, alpha),
             format: format.raw(),
+            pixel_bytes: format.planes()[0].bytes as usize,
         };
 
         texture.allocate()?;

@@ -64,6 +64,7 @@ shader!(ROUNDED, "rounded.frag.spv");
 shader!(BLUR, "blur.frag.spv");
 shader!(COLOR, "color.frag.spv");
 shader!(ENCODE, "encode.frag.spv");
+shader!(ICC, "icc.frag.spv");
 
 /// Premultiplied source, opacity in [0, 1]. All pushes are fragment stage, offset zero.
 #[repr(C)]

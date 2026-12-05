@@ -9,7 +9,13 @@
 use super::output_icc::read_profile;
 use crate::state::State;
 use std::rc::Rc;
+use std::sync::Arc;
 use stilra_color::{ColorDescription, IccProfile, Options, Rows, Transform};
+use stilra_sys::{
+    color_lut::{Grid, SdrMatrix},
+    pool::Pool,
+};
+
 use wm_core::config::ColorTuning;
 
 const BYTES_PER_PIXEL: usize = 4;
@@ -22,6 +28,8 @@ pub(crate) struct SdrOutput {
     rows: Rows,
     pub(crate) transform: Transform,
     pub(crate) lut: Rc<[u8; 1024]>,
+    pub(crate) cube: Option<Arc<Grid>>,
+    matrix: Option<SdrMatrix>,
     /// Per channel remap from converted codes to device codes (ICC tone response).
     correction: Option<[[u8; 256]; 3]>,
     /// Tuned copy of the composed frame, XRGB8888 little endian.
@@ -65,13 +73,12 @@ pub(crate) fn transform(
 }
 
 impl SdrOutput {
-    pub(crate) fn has_cube(&self) -> bool {
-        self.profile.as_ref().is_some_and(IccProfile::has_lut)
-    }
-
     fn new(tuning: ColorTuning, temperature: Option<f32>, profile: Option<IccProfile>) -> Self {
         let transform = transform(&tuning, temperature, &profile);
-        let correction = profile.as_ref().filter(|p| !p.has_lut()).and_then(IccProfile::gamma22_correction);
+        let correction = profile
+            .as_ref()
+            .filter(|p| !p.has_lut())
+            .and_then(IccProfile::gamma22_correction);
         let lut = Rc::new(std::array::from_fn(|byte| {
             let code = byte / 4;
 
@@ -83,11 +90,23 @@ impl SdrOutput {
             }
         }));
 
+        let cube = profile
+            .as_ref()
+            .and_then(|p| p.lut_grid(false))
+            .map(|(side, nodes)| {
+                let signals: [f32; 256] = std::array::from_fn(|code| code as f32 / 255.);
+                Arc::new(Grid::new(side, nodes, &signals))
+            });
+        let rows = transform.rows();
+        let matrix = cube.as_ref().map(|_| matrix(&transform, &rows));
+
         Self {
-            rows: transform.rows(),
+            rows,
             transform,
             correction,
             lut,
+            cube,
+            matrix,
             tuning,
             profile,
             temperature,
@@ -97,7 +116,35 @@ impl SdrOutput {
         }
     }
 
-    fn rect(&mut self, composed: &[u8], width: usize, area: wm_core::layout::Rect) {
+    fn rect(
+        &mut self,
+        composed: &[u8],
+        width: usize,
+        area: wm_core::layout::Rect,
+        pool: Option<&Pool>,
+    ) {
+        if let (Some(grid), Some(matrix)) = (&self.cube, &self.matrix) {
+            let stride = width * BYTES_PER_PIXEL;
+            let top = area.y as usize;
+            let x = area.x as usize * BYTES_PER_PIXEL;
+            let end = x + area.w as usize * BYTES_PER_PIXEL;
+            let band = &mut self.frame[top * stride..(top + area.h as usize) * stride];
+            let convert = |first, rows: &mut [u8]| {
+                for (offset, row) in rows.chunks_exact_mut(stride).enumerate() {
+                    let start = (top + first + offset) * stride;
+                    grid.sdr(&composed[start + x..start + end], &mut row[x..end], matrix);
+                }
+            };
+
+            if let Some((pool, min_rows)) = pool.zip(super::parallel::min_rows(area)) {
+                pool.run_rows_mut(band, stride, min_rows, convert);
+            } else {
+                convert(0, band);
+            }
+
+            return;
+        }
+
         for y in area.y..area.y + area.h {
             self.span(
                 composed,
@@ -122,26 +169,8 @@ impl SdrOutput {
 
         self.rows.argb8888(input, output, false);
 
-        let profile = self.profile.as_ref().filter(|profile| profile.has_lut());
-        let mut previous = None;
-        let mut corrected = [0; 4];
-
         for (word, pixel) in output.iter().zip(self.frame[bytes].as_chunks_mut::<4>().0) {
             let [blue, green, red, alpha] = word.to_le_bytes();
-
-            if let Some(profile) = profile {
-                if previous != Some(*word) {
-                    previous = Some(*word);
-                    let rgb = [red, green, blue].map(|code| f32::from(code) / 255.);
-                    let [red, green, blue] = profile
-                        .correct_rgb(rgb, false)
-                        .map(|value| (value * 255.).round() as u8);
-                    corrected = [blue, green, red, alpha];
-                }
-
-                *pixel = corrected;
-                continue;
-            }
 
             *pixel = match &self.correction {
                 Some(tables) => [
@@ -154,6 +183,17 @@ impl SdrOutput {
             };
         }
     }
+}
+
+fn matrix(transform: &Transform, rows: &Rows) -> SdrMatrix {
+    let shader = transform.shader();
+    SdrMatrix::new(
+        transform.linear_matrix(),
+        shader.src[0],
+        shader.dst[0].min(shader.dst[1]),
+        shader.dst_y,
+        |light| rows.sdr_code(light),
+    )
 }
 
 impl State {
@@ -210,6 +250,10 @@ pub(crate) fn set_temperature(state: &mut State, kelvin: Option<f32>) {
     output.temperature = kelvin;
     output.transform = transform(&output.tuning, kelvin, &output.profile);
     output.rows = output.transform.rows();
+    output.matrix = output
+        .cube
+        .as_ref()
+        .map(|_| matrix(&output.transform, &output.rows));
     state.dirty.add(state.bounds());
 }
 
@@ -247,11 +291,11 @@ pub(crate) fn convert(state: &mut State) {
 
     for target in targets {
         if full {
-            output.rect(&state.frame, width, target);
+            output.rect(&state.frame, width, target, state.pixel_pool.as_ref());
         } else {
             for area in state.dirty.iter().map(|area| area.clip(target)) {
                 if area.w > 0 && area.h > 0 {
-                    output.rect(&state.frame, width, area);
+                    output.rect(&state.frame, width, area, state.pixel_pool.as_ref());
                 }
             }
         }

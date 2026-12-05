@@ -2,6 +2,7 @@ mod callbacks;
 mod capture;
 pub(crate) use capture::CAPTURE;
 mod coalesce;
+mod color;
 pub(crate) mod dmabuf;
 mod effects;
 mod hdr;
@@ -21,12 +22,10 @@ pub use options::Selection;
 use std::collections::HashMap;
 use std::io::Result;
 use std::os::fd::{AsFd, OwnedFd};
-use std::rc::Rc;
 use stilra_sys::{event::Poll, vk::Canvas};
 use wm_core::layout::Rect;
 
 pub const COMPLETE: u64 = 1 << 60;
-const SDR_LUT: u32 = u32::MAX;
 
 pub struct Renderer {
     canvas: Canvas,
@@ -41,7 +40,7 @@ pub struct Renderer {
     merged: Vec<Rect>,
     imports: dmabuf::Imports,
     native: hdr::NativeImages,
-    sdr_lut: Option<Rc<[u8; 1024]>>,
+    color: color::Textures,
     /// Start of the measured frame in flight, for its GPU-inclusive compose time.
     measured_ns: Option<u64>,
 }
@@ -60,7 +59,7 @@ impl Renderer {
             merged: Vec::new(),
             imports: dmabuf::Imports::default(),
             native: hdr::NativeImages::default(),
-            sdr_lut: None,
+            color: color::Textures::default(),
             measured_ns: None,
         }
     }
@@ -116,12 +115,15 @@ impl Renderer {
                 .any(|surf| surf.id == id && surf.mapped)
         };
 
+        let uses_lut = state.sdr_output.is_some() || color::cube(state).is_some();
         uploads.retain(|id| {
-            (id == SDR_LUT && state.sdr_output.is_some())
+            (id == color::LUT && uses_lut)
                 || mapped(id)
                 || scene::ghost_shown(state, id)
                 || hdr::native_shown(state, id)
         });
+
+        self.color.upload(state, &mut uploads)?;
         self.damage.retain(|id, _| mapped(*id));
         self.native.retain(mapped);
         scene::upload_ghosts(state, &mut uploads)?;
@@ -172,21 +174,6 @@ impl Renderer {
         let (backdrops, refiltered) = effects::prepare(state, &mut uploads, &mut self.caches)?;
 
         if let Some(output) = &state.sdr_output {
-            if uploads.texture(SDR_LUT, 256, 1, false)?
-                || self
-                    .sdr_lut
-                    .as_ref()
-                    .is_none_or(|lut| !Rc::ptr_eq(lut, &output.lut))
-            {
-                uploads.write(
-                    SDR_LUT,
-                    scene::area(Rect::new(0, 0, 256, 1)),
-                    output.lut.as_slice(),
-                    &[],
-                )?;
-                self.sdr_lut = Some(output.lut.clone());
-            }
-
             let damage = state
                 .dirty
                 .iter()
@@ -194,7 +181,7 @@ impl Renderer {
                 .filter(|r| scene::visible(*r))
                 .map(scene::area);
             let fd = uploads.tuned_output(
-                SDR_LUT,
+                color::LUT,
                 &hdr::shader(&output.transform, true),
                 damage,
                 |paint| {

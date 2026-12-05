@@ -63,6 +63,8 @@ pub enum Format {
     YUYV,
     /// Y'CbCr 4:2:0 in three planes: Y, Cb, Cr.
     YU12,
+    /// Internal upload format for sampled RGBA32F color tables.
+    Rgba32Float,
 }
 
 /// Geometry of one format plane: bytes per stored sample and the subsampling
@@ -94,6 +96,7 @@ impl PlaneShape {
 }
 
 const PACKED: [PlaneShape; 1] = [PlaneShape::new(4, 1, 1)];
+const RGBA_FLOAT: [PlaneShape; 1] = [PlaneShape::new(16, 1, 1)];
 const NV12: [PlaneShape; 2] = [PlaneShape::new(1, 1, 1), PlaneShape::new(2, 2, 2)];
 const P010: [PlaneShape; 2] = [PlaneShape::new(2, 1, 1), PlaneShape::new(4, 2, 2)];
 const YUYV: [PlaneShape; 1] = [PlaneShape::new(2, 1, 1)];
@@ -126,6 +129,7 @@ impl Format {
             Format::P010 => VK_FORMAT_G10X6_B10X6R10X6_2PLANE_420_UNORM_3PACK16,
             Format::YUYV => VK_FORMAT_G8B8G8R8_422_UNORM,
             Format::YU12 => VK_FORMAT_G8_B8_R8_3PLANE_420_UNORM,
+            Format::Rgba32Float => 109, // VK_FORMAT_R32G32B32A32_SFLOAT
         }
     }
 
@@ -157,6 +161,7 @@ impl Format {
             Format::P010 => &P010,
             Format::YUYV => &YUYV,
             Format::YU12 => &YU12,
+            Format::Rgba32Float => &RGBA_FLOAT,
         }
     }
 }

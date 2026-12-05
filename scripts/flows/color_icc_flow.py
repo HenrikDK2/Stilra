@@ -14,6 +14,15 @@ NARROW = [(0.40, 0.22, 0.01), (0.30, 0.55, 0.10), (0.15, 0.06, 0.70)]
 # sRGB red in Display P3 linear light, and the colorimetric BT.2020 result.
 RED_IN_P3 = (0.8225, 0.0332, 0.0171)
 RED_IN_2020 = (0.6274, 0.0691, 0.0164)
+LUT_PATCHES = ("255 255 0", "210 200 30", "23 169 245", "124 3 117", "2 1 4", "254 249 250")
+
+
+def assert_lut_patches(s, expected):
+    """Compare output codes against the reference ICC conversion to one LSB."""
+    for color, reference in zip(LUT_PATCHES, expected, strict=True):
+        show_patch(s, color)
+        actual = s.frame().pixel(*PATCH)
+        assert all(abs(a - b) <= 1 for a, b in zip(actual, reference)), (color, actual, reference)
 
 
 def fixed(values):
@@ -143,4 +152,6 @@ def color_icc():
         apply(s, path, reverse_profile())
         red, green, blue = s.frame().pixel(*PATCH)
         assert 0 < red < green == blue, (red, green, blue)
+        assert_lut_patches(s, [(203, 264, 264), (141, 189, 189), (98, 132, 132),
+                               (17, 26, 26), (0, 0, 0), (211, 267, 267)])
         s.finish()

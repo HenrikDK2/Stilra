@@ -2,49 +2,47 @@
 
 use super::{output_color::OutputColor, visibility};
 use crate::state::State;
+use std::sync::Arc;
 use stilra_color::{IccProfile, pq_decode, pq_encode};
+use stilra_sys::color_lut::Grid;
 
 const PQ_CODES: usize = 1024;
 const ENCODE_SIZE: usize = 16_384;
 
 pub(super) struct HdrIcc {
     profile: IccProfile,
-    decode: [f32; PQ_CODES],
-    encode: Vec<u16>,
+    pub(super) grid: Arc<Grid>,
+    encode: Box<[u16; ENCODE_SIZE]>,
 }
 
 impl HdrIcc {
     pub fn new(profile: IccProfile, peak: f32) -> Option<Self> {
         let peak = peak.clamp(1., 10_000.);
 
-        profile.has_lut().then(|| Self {
+        let (side, nodes) = profile.lut_grid(true)?;
+        let signals: [f32; PQ_CODES] = std::array::from_fn(|code| {
+            let light = pq_decode(code as f32 / (PQ_CODES - 1) as f32);
+            (light / peak).clamp(0., 1.).powf(1. / 2.2)
+        });
+        let grid = Arc::new(Grid::new(side, nodes, &signals));
+
+        Some(Self {
             profile,
-            decode: std::array::from_fn(|code| {
-                let light = pq_decode(code as f32 / (PQ_CODES - 1) as f32);
-                (light / peak).clamp(0., 1.).powf(1. / 2.2)
-            }),
+            grid,
             encode: (0..ENCODE_SIZE)
                 .map(|code| {
                     let light = (code as f32 / (ENCODE_SIZE - 1) as f32).powf(2.2) * peak;
                     (pq_encode(light) * (PQ_CODES - 1) as f32).round() as u16
                 })
-                .collect(),
+                .collect::<Vec<_>>()
+                .into_boxed_slice()
+                .try_into()
+                .expect("PQ encoder table length"),
         })
     }
 
     pub fn profile(&self) -> &IccProfile {
         &self.profile
-    }
-
-    fn pixel(&self, word: u32) -> u32 {
-        let input = [20, 10, 0].map(|shift| self.decode[(word >> shift) as usize & (PQ_CODES - 1)]);
-        let result = self.profile.correct_rgb(input, true);
-        let [red, green, blue] = result.map(|value| {
-            let index = (value * (ENCODE_SIZE - 1) as f32).round() as usize;
-            u32::from(self.encode[index.min(ENCODE_SIZE - 1)])
-        });
-
-        (word & 0xc000_0000) | red << 20 | green << 10 | blue
     }
 }
 
@@ -61,20 +59,30 @@ pub(super) fn convert(state: &mut State) {
 
     for (index, rect) in state.dirty.iter().enumerate() {
         for area in visibility::pieces(rect, &[], state.dirty.previous(index)) {
-            let mut previous = None;
-            let mut corrected = 0;
-
-            for y in area.y..area.y + area.h {
-                let start = y as usize * state.w as usize + area.x as usize;
-
-                for word in &mut pixels[start..start + area.w as usize] {
-                    if previous != Some(*word) {
-                        previous = Some(*word);
-                        corrected = icc.pixel(*word);
-                    }
-
-                    *word = corrected;
+            let stride = state.w as usize;
+            let top = area.y as usize;
+            let x = area.x as usize;
+            let end = x + area.w as usize;
+            let band = &mut pixels[top * stride..(top + area.h as usize) * stride];
+            let convert = |_, rows: &mut [u32]| {
+                if x == 0 && end == stride {
+                    icc.grid.pq(rows, &icc.encode);
+                    return;
                 }
+
+                for row in rows.chunks_exact_mut(stride) {
+                    icc.grid.pq(&mut row[x..end], &icc.encode);
+                }
+            };
+
+            if let Some((pool, min_rows)) = state
+                .pixel_pool
+                .as_ref()
+                .zip(super::parallel::min_rows(area))
+            {
+                pool.run_rows_mut(band, stride, min_rows, convert);
+            } else {
+                convert(0, band);
             }
         }
     }

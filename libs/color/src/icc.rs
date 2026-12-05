@@ -95,6 +95,14 @@ impl IccProfile {
         self.pipeline.is_some()
     }
 
+    /// Trilinear grid in RGB order, with blue varying fastest.
+    pub fn lut_grid(&self, hdr: bool) -> Option<(usize, &[[f32; 3]])> {
+        let pipeline = self.pipeline.as_ref()?;
+        let grid = if hdr { &pipeline.hdr } else { &pipeline.sdr };
+
+        Some((grid.grid[0], grid.nodes.as_chunks::<3>().0))
+    }
+
     /// Corrects display RGB in gamma 2.2 signal space. HDR retains its PQ
     /// transfer by applying only the multidimensional residual of the ICC LUT.
     pub fn correct_rgb(&self, rgb: [f32; 3], hdr: bool) -> [f32; 3] {
