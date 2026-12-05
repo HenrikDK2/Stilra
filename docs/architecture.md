@@ -29,7 +29,7 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
       src/damage.rs  changed pixel bounds for slide transitions
       src/paint.rs   transition progress and frame drawing
   panel/             the panel package
-    panel/           bin `panel`: layer-shell panel; desktop.rs tracks Wayland snapshots, services.rs dispatches service fds; blur.rs sets the glass blur region; live.rs + live/ hold capture state from wm_panel_v1 (LIVE chip rail widget, Sharing popover layout, saved permissions), painted by paint/live.rs
+    panel/           bin `panel`: layer-shell panel; desktop.rs tracks Wayland snapshots (desktop/actions.rs: workspace switch, window activate), dock.rs plans the app section from installed `.desktop` files and launches apps, rail_actions.rs runs rail clicks, widgets.rs lays out the rail from a Plan (switcher pills, app tiles), services.rs dispatches service fds; blur.rs sets the glass blur region; live.rs + live/ hold capture state from wm_panel_v1 (LIVE chip rail widget, Sharing popover layout, saved permissions), painted by paint/live.rs
                       popup.rs owns layer-parented detail surfaces; popup/events.rs dispatches their protocol
                       popup/control.rs maps service controls to icons and descriptions; paint/cards.rs draws notification cards
                       details.rs selects service actions; input/keyboard.rs handles focus and replies

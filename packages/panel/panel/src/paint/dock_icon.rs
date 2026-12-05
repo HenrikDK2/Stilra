@@ -1,13 +1,12 @@
-//! Dock app icons: theme raster, built-in symbol or generic glyph.
+//! App tile icons: the theme icon, else the app's initial on a round badge.
 
 use super::Painter;
-use crate::dock::AppIcon;
+use crate::text::Style;
 use stilra_color::Rgba;
 use stilra_icons::Icons;
-use stilra_raster::{IconKind, Rect as Clip};
-use stilra_ui::Rect;
+use stilra_ui::{Rect, Text};
 
-/// Logical size of an app icon inside its 44 px dock tile.
+/// Logical size of an app icon inside its 44 px tile.
 const DOCK_ICON_SIZE: i32 = 32;
 /// Space between a smaller tile's edge and its icon.
 const MIN_INSET: i32 = 6;
@@ -20,16 +19,30 @@ fn icon_size(tile: Rect) -> i32 {
 }
 
 impl Painter<'_> {
-    /// Theme icon when cached, else the built-in symbol, else a generic glyph.
-    pub(super) fn dock_icon(
+    /// Draws the icon of rail widget `index` when it is an app tile.
+    pub(super) fn app_icon(
         &mut self,
+        rail: &crate::widgets::Rail,
         index: usize,
-        rect: Rect,
-        app: (AppIcon, &str),
-        icons: &mut Icons,
+        (icons, text): (&mut Icons, &mut Text),
         glyph: Rgba,
     ) {
-        let (art, app_id) = app;
+        if let Some(app) = rail.app_at(index) {
+            let rect = rail.widgets[index].rect;
+
+            self.dock_icon(rect, &app.key, icons, text, glyph);
+        }
+    }
+
+    /// Theme icon when cached, else the first letter of the app ID on a round badge.
+    pub(super) fn dock_icon(
+        &mut self,
+        rect: Rect,
+        app_id: &str,
+        icons: &mut Icons,
+        text: &mut Text,
+        glyph: Rgba,
+    ) {
         let scale = self.scale;
         let icon = icon_size(rect);
         let x = rect.x + (rect.width - icon) / 2;
@@ -45,12 +58,15 @@ impl Painter<'_> {
             return;
         }
 
-        // Built-in art sits in the same inner square as theme icons, on the shared tile.
-        let side = (icon * scale) as u32;
-        let inner = Clip::new(x * scale, y * scale, side, side);
+        let badge = Rect::new(x, y, icon, icon);
+        let initial: String = app_id
+            .chars()
+            .next()
+            .map(|letter| letter.to_uppercase().collect())
+            .unwrap_or_default();
 
-        if !art.draw(&mut self.ui.canvas, inner) {
-            self.icon(index, IconKind::GridLauncher, rect, 20, glyph);
-        }
+        self.round(badge, icon / 2, glyph, 1);
+        self.ui
+            .label(text, &initial, Style::Workspace, badge, glyph);
     }
 }

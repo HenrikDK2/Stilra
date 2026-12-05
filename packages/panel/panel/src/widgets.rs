@@ -1,25 +1,33 @@
 mod colors;
 mod overflow;
 pub use colors::Colors;
-use overflow::{DOCK_TOP, LAUNCHER_HEIGHT, TILE_PITCH};
+use overflow::TILE_PITCH;
 
-use crate::{config::Config, dock::AppIcon, providers::*};
+use crate::{dock::AppSlot, providers::*};
 use stilra_ui::{
     Rect,
     interact::{Focus, Interact},
 };
 
-/// Index of the first dock widget: dock widget `n` shows `config.dock[n - FIRST_DOCK_WIDGET]`.
-pub const FIRST_DOCK_WIDGET: usize = 11;
+/// Top of the switcher, and the pill size and pitch (design px).
+const CELL_TOP: i32 = 12;
+const CELL_PITCH: i32 = 30;
+const CELL_SIZE: (i32, i32) = (40, 24);
+
+/// What the rail's variable sections show; a different plan rebuilds the rail.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Plan {
+    /// Workspace numbers (1..=10) of the switcher pills.
+    pub numbers: Vec<usize>,
+    pub apps: Vec<AppSlot>,
+}
 
 #[derive(Clone, Copy)]
 pub enum Kind {
-    Mode {
-        floating: bool,
-    },
+    /// A switcher pill; its workspace number is `Rail::plan.numbers[index]`.
     Cell(Workspace),
-    Dock(AppIcon, AppWindows),
-    Launcher,
+    /// An app tile; its app is `Rail::plan.apps[index - numbers.len()]`.
+    Dock(AppWindows),
     /// LIVE chip with its session count; 0 hides it.
     Live(u16),
     Status(Indicator),
@@ -38,14 +46,18 @@ pub struct Widget {
     pub rect: Rect,
     pub kind: Kind,
     pub caption: Option<String>,
-    /// A dock tile or the launcher that does not fit above the status group.
+    /// An app tile that does not fit above the status group.
     pub overflow: bool,
 }
 
 pub struct Rail {
     pub widgets: Vec<Widget>,
     pub status: Rect,
+    /// Line between the switcher and the app section; empty without apps.
     pub separator: Rect,
+    /// Top of the first app tile.
+    pub dock_top: i32,
+    pub plan: Plan,
     pub pointer: Interact,
     pub focus: Focus,
     pub live_open: bool,
@@ -54,13 +66,12 @@ pub struct Rail {
 impl Rail {
     pub fn new(
         h: i32,
-        config: &Config,
-        workspaces: &impl Workspaces,
-        windows: &impl Windows,
+        plan: Plan,
+        desktop: &crate::desktop::Desktop,
         status: &impl Status,
     ) -> Self {
         let mut widgets = Vec::new();
-        // Every control keeps its design size; on short outputs `fit_dock` hides the dock
+        // Every control keeps its design size; on short outputs `fit_dock` hides the app
         // tiles that would reach the status group.
         let rect = Rect::new;
         let mut add = |rect, kind| {
@@ -72,36 +83,29 @@ impl Rail {
             });
         };
 
-        add(
-            rect(7, 12, 58, 26),
-            Kind::Mode {
-                floating: workspaces.floating(),
-            },
-        );
-
-        for i in 0..10 {
+        for (row, number) in plan.numbers.iter().enumerate() {
             add(
-                rect(7 + (i % 2) * 32, 48 + (i / 2) * 32, 26, 26),
-                Kind::Cell(workspaces.workspace(i as usize)),
+                rect(
+                    16,
+                    CELL_TOP + row as i32 * CELL_PITCH,
+                    CELL_SIZE.0,
+                    CELL_SIZE.1,
+                ),
+                Kind::Cell(desktop.workspace(number - 1)),
             )
         }
 
-        for (i, id) in config.dock.iter().enumerate() {
+        let switcher_end = CELL_TOP + plan.numbers.len() as i32 * CELL_PITCH;
+        let separator_top = switcher_end + 2;
+        let dock_top = separator_top + 13;
+
+        for (row, app) in plan.apps.iter().enumerate() {
             add(
-                rect(14, DOCK_TOP + i as i32 * TILE_PITCH, 44, 44),
-                Kind::Dock(AppIcon::from_id(id), windows.windows(id)),
+                rect(14, dock_top + row as i32 * TILE_PITCH, 44, 44),
+                Kind::Dock(desktop.windows_matching(&app.ids)),
             )
         }
 
-        add(
-            rect(
-                14,
-                DOCK_TOP + config.dock.len() as i32 * TILE_PITCH,
-                44,
-                LAUNCHER_HEIGHT,
-            ),
-            Kind::Launcher,
-        );
         // Hidden until a capture session exists; `live/rail.rs` places it above the status group.
         add(rect(9, 0, 54, 44), Kind::Live(0));
         let base = h - 377;
@@ -115,7 +119,13 @@ impl Rail {
         let mut rail = Self {
             widgets,
             status: group,
-            separator: rect(18, 214, 36, 1),
+            separator: if plan.apps.is_empty() {
+                Rect::default()
+            } else {
+                rect(18, separator_top, 36, 1)
+            },
+            dock_top,
+            plan,
             pointer: Interact::default(),
             focus: Focus::default(),
             live_open: false,
@@ -207,28 +217,44 @@ impl Rail {
         }
     }
 
-    pub fn update_desktop(
-        &mut self,
-        config: &Config,
-        desktop: &crate::desktop::Desktop,
-        dirty: &mut [bool],
-    ) {
+    /// Index of the first app tile; the pills come before it.
+    pub fn dock_start(&self) -> usize {
+        self.plan.numbers.len()
+    }
+
+    /// Workspace number (1..=10) of widget `index` when it is a switcher pill.
+    pub fn workspace_at(&self, index: usize) -> Option<usize> {
+        self.plan.numbers.get(index).copied()
+    }
+
+    /// App of widget `index` when it is an app tile.
+    pub fn app_at(&self, index: usize) -> Option<&AppSlot> {
+        self.plan.apps.get(index.checked_sub(self.dock_start())?)
+    }
+
+    /// Refreshes workspace states and window marks of an unchanged plan.
+    pub fn update_desktop(&mut self, desktop: &crate::desktop::Desktop, dirty: &mut [bool]) {
+        let start = self.dock_start();
+
         for (index, widget) in self.widgets.iter_mut().enumerate() {
             let next = match widget.kind {
-                Kind::Mode { floating } if floating != desktop.floating() => Kind::Mode {
-                    floating: !floating,
-                },
-                Kind::Cell(old) if old != desktop.workspace(index - 1) => {
-                    Kind::Cell(desktop.workspace(index - 1))
-                }
-                Kind::Dock(icon, old) => {
-                    let new = desktop.windows(&config.dock[index - 11]);
+                Kind::Cell(old) => {
+                    let new = desktop.workspace(self.plan.numbers[index] - 1);
 
                     if old == new {
                         continue;
                     }
 
-                    Kind::Dock(icon, new)
+                    Kind::Cell(new)
+                }
+                Kind::Dock(old) => {
+                    let new = desktop.windows_matching(&self.plan.apps[index - start].ids);
+
+                    if old == new {
+                        continue;
+                    }
+
+                    Kind::Dock(new)
                 }
                 _ => continue,
             };

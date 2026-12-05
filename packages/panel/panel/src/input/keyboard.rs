@@ -125,27 +125,29 @@ fn navigate(screen: &mut crate::Screen, key: u32) {
         KEY_UP | KEY_DOWN | KEY_LEFT | KEY_RIGHT | KEY_TAB if rail.focus.current().is_none() => {
             Some(0)
         }
-        KEY_UP => Some(pos.saturating_sub(if (3..=10).contains(&pos) { 2 } else { 1 })),
-        KEY_DOWN => {
-            Some((pos + if (1..=8).contains(&pos) { 2 } else { 1 }).min(rail.widgets.len() - 1))
-        }
-        KEY_LEFT => Some(pos.saturating_sub(1)),
-        KEY_RIGHT | KEY_TAB => Some((pos + 1).min(rail.widgets.len() - 1)),
+        KEY_UP | KEY_LEFT => Some(pos.saturating_sub(1)),
+        KEY_DOWN | KEY_RIGHT | KEY_TAB => Some((pos + 1).min(rail.widgets.len() - 1)),
         KEY_ESCAPE => None,
         _ => return,
     };
 
-    let index = index.map(|mut index| {
-        while rail.widgets[index].invisible() {
-            if index < pos {
-                index -= 1;
-            } else {
-                index += 1;
-            }
-        }
+    // Skip hidden widgets in the direction of travel; stay put at either end.
+    let index = match index {
+        Some(mut index) => {
+            let forward = index >= pos;
 
-        index
-    });
+            while rail.widgets[index].invisible() {
+                match (forward, index) {
+                    (true, i) if i + 1 < rail.widgets.len() => index += 1,
+                    (false, i) if i > 0 => index -= 1,
+                    _ => return,
+                }
+            }
+
+            Some(index)
+        }
+        None => None,
+    };
 
     screen.focus_rail(index)
 }

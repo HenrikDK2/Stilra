@@ -20,11 +20,6 @@ impl Widget {
 
         match self.kind {
             Kind::Hidden => {}
-            Kind::Mode { .. } => {
-                colors.fill = theme.card;
-                colors.icon = theme.accent_text;
-                colors.text = theme.text2;
-            }
             Kind::Cell(state) => match state {
                 Workspace::Empty => {
                     colors.fill = theme.empty;
@@ -41,7 +36,7 @@ impl Widget {
                     colors.text = theme.ink;
                 }
             },
-            Kind::Dock(_, windows) => {
+            Kind::Dock(windows) => {
                 colors.fill = if windows.focused {
                     theme.soft
                 } else {
@@ -60,11 +55,6 @@ impl Widget {
                 colors.text = theme.on_rec;
                 colors.detail = theme.badge;
                 colors.outline = theme.on_rec;
-            }
-            Kind::Launcher => {
-                colors.fill = theme.card;
-                colors.icon = theme.text3;
-                colors.outline = theme.separator;
             }
             Kind::Status(indicator) => {
                 colors.icon = if indicator.available {

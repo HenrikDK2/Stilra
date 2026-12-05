@@ -55,21 +55,22 @@ def panel_rail():
 
             raise AssertionError(b"".join(log[-10:]))
 
-        def check_cell(color, x=24):
+        def check_cell(color, y=32):
             frame = dump_frame(current.fd, current.path / "frame")
             pixels = frame.split(b"\n255\n", 1)[1]
-            # Inside the active cell with either compositor margin policy.
-            offset = 3 * (320 * 62 + x)
+            # Inside the active pill, left of its number, with either compositor margin policy.
+            offset = 3 * (320 * y + 30)
             actual = pixels[offset : offset + 3]
             assert actual == bytes.fromhex(color), (color, actual.hex())
 
         full = re.compile(rb"wl_surface.*\.damage\(0, 0, 72,")
         wait_paint(full)
         check_cell("2367ba")
-        cell = re.compile(rb"wl_surface.*\.damage\(3, 44, 34, 34\)")
+        cell = re.compile(rb"wl_surface.*\.damage\(12, 38, 48, 32\)")
+        first = re.compile(rb"wl_surface.*\.damage\(12, 8, 48, 32\)")
         current.send("Super+2")
         wait_paint(cell)
-        check_cell("2367ba", x=56)
+        check_cell("2367ba", y=62)
         current.send("Super+1")
         wait_paint(cell)
         check_cell("2367ba")
@@ -77,30 +78,30 @@ def panel_rail():
         replacement = path.with_suffix(".new")
         replacement.write_text(config("e86735"))
         replacement.replace(path)
-        wait_paint(cell)
+        wait_paint(first)
         check_cell("e86735")
 
         # Invalid override falls back to the configured light palette.
         path.write_text(config("invalid"))
-        wait_paint(cell)
+        wait_paint(first)
         check_cell("e8930c")
         assert any(b"invalid setting" in record and b"ws-active" in record for record in log)
         assert any(b"set_blur_region" in record for record in log)
 
         pointer = current.process(
-            [BIN / "wm-bench", "pointer", "move", "24", "62"],
+            [BIN / "wm-bench", "pointer", "move", "30", "32"],
             stdout=subprocess.DEVNULL,
         )
         assert pointer.wait() == 0
-        wait_paint(cell)
+        wait_paint(first)
         check_cell("6fc512")
         wait_paint(re.compile(rb"wl_surface.*\.damage\(0, 0, 242, 136\)"))
         preview = dump_frame(current.fd, current.path / "frame").split(b"\n255\n", 1)[1]
         offset = 3 * (320 * 60 + 110)
         assert preview[offset : offset + 3] == bytes.fromhex("493366")
         # Notch tip touches the popup edge at the anchor; rows above it stay clear.
-        tip = 3 * (320 * 68 + 82)
-        above = 3 * (320 * 52 + 82)
+        tip = 3 * (320 * 50 + 82)
+        above = 3 * (320 * 34 + 82)
         assert preview[tip : tip + 3] == bytes.fromhex("493366")
         assert preview[above : above + 3] != bytes.fromhex("493366")
 
@@ -112,10 +113,10 @@ def panel_rail():
             assert clicked.wait() == 0
 
         current.send("Tab")
-        wait_paint(re.compile(rb"wl_surface.*\.damage\(3, 8, 66, 34\)"))
+        wait_paint(first)
         pixels = dump_frame(current.fd, current.path / "frame").split(b"\n255\n", 1)[1]
-        # Center of the mode focus ring, accounting for optional compositor margins.
-        focus_samples = [3 * (320 * y + x) for x, y in ((36, 8), (44, 16))]
+        # Left edge of the first pill's focus ring, accounting for optional compositor margins.
+        focus_samples = [3 * (320 * y + x) for x, y in ((13, 24), (21, 32))]
         assert any(pixels[offset : offset + 3].hex() == "ef148b" for offset in focus_samples)
         check_cell("6fc512")
 
@@ -260,10 +261,10 @@ def panel_notification_pixels():
         call("GetServerInformation")
         line(panel.stderr, b"panel-frame-ready")
         pointer = current.process(
-            [BIN / "wm-bench", "pointer", "move", "24", "62"], stdout=subprocess.DEVNULL
+            [BIN / "wm-bench", "pointer", "move", "30", "32"], stdout=subprocess.DEVNULL
         )
         assert pointer.wait() == 0
-        line(panel.stderr, rb"\.damage\(3, 44, 34, 34\)")
+        line(panel.stderr, rb"\.damage\(12, 8, 48, 32\)")
 
         empty = status_frame(current, panel, changed=False)
         _, identifier = call(

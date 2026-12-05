@@ -1,5 +1,7 @@
 # Rail interaction design
 
+Reference render (apps: one bookmark running with two windows, workspaces 1 active, 2 empty slot): [rail.png](rail.png).
+
 Scope: rail column, workspace switcher, app section, their popups. Dashboard, clock, calendar: `dashboard.md`. Status group popovers: `README.md`. Status column: `now` = implemented, `next` = specified, not built yet.
 
 ## Rail
