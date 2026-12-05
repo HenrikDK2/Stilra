@@ -1,12 +1,7 @@
 use std::{
-    fs::File,
     io,
     ops::Range,
-    os::{
-        fd::{AsFd, BorrowedFd, OwnedFd},
-        unix::fs::FileExt,
-    },
-    sync::Arc,
+    os::fd::{AsFd, BorrowedFd, OwnedFd},
 };
 
 use stilra_sys::{dmabuf, shared_mapping::SharedMapping};
@@ -34,8 +29,9 @@ pub(crate) struct Target {
 }
 
 enum Destination {
-    /// shm pool that may shrink: positioned writes cannot fault wm when the client truncates it.
-    File(Arc<File>),
+    /// shm pool that may shrink, mapped once; writes run under a fault guard,
+    /// so a client truncating it fails the copy instead of faulting wm.
+    PeerShm(SharedMapping),
     /// shm pool sealed against shrinking, mapped once.
     SealedShm(SharedMapping),
     /// Linear dma-buf, mapped once; CPU access is bracketed by DMA_BUF_IOCTL_SYNC.
@@ -77,12 +73,13 @@ impl Target {
             let end =
                 shm.offset + shm.stride * (height as usize - 1) + width as usize * BYTES_PER_PIXEL;
 
-            let destination = if stilra_sys::memory::shareable_pool(&shm.file, end) {
-                SharedMapping::read_write(&*shm.file, end)
-                    .map(Destination::SealedShm)
-                    .map_err(|_| Refused::Unusable)?
+            let sealed = stilra_sys::memory::shareable_pool(&shm.file, end);
+            let map = SharedMapping::read_write(&*shm.file, end).map_err(|_| Refused::Unusable)?;
+
+            let destination = if sealed {
+                Destination::SealedShm(map)
             } else {
-                Destination::File(shm.file.clone())
+                Destination::PeerShm(map)
             };
 
             return Ok(Self {
@@ -131,11 +128,6 @@ impl Target {
         }
     }
 
-    /// Byte offset where row 0, column 0 of a copy lands; moves a copy inside the buffer.
-    pub(crate) fn set_offset(&mut self, offset: usize) {
-        self.offset = offset;
-    }
-
     /// Write `source` at absolute byte `offset` of the buffer.
     pub(crate) fn write_at(&self, offset: usize, source: &[u8]) -> io::Result<()> {
         self.write(offset, source)
@@ -143,7 +135,7 @@ impl Target {
 
     pub(crate) fn kind(&self) -> Kind {
         match self.destination {
-            Destination::File(_) | Destination::SealedShm(_) => Kind::Shm,
+            Destination::PeerShm(_) | Destination::SealedShm(_) => Kind::Shm,
             Destination::Dmabuf { .. } => Kind::Dmabuf,
         }
     }
@@ -178,6 +170,21 @@ impl Target {
         }
     }
 
+    /// Run `writes` against the buffer; on a shrinkable pool under a fault guard.
+    ///
+    /// `Err` when the client truncated the pool meanwhile: the target then
+    /// writes into private pages and must be dropped.
+    pub(crate) fn guarded(&self, writes: impl FnOnce() -> io::Result<()>) -> io::Result<()> {
+        let Destination::PeerShm(map) = &self.destination else {
+            return writes();
+        };
+
+        let guard = map.guard()?;
+        let written = writes();
+
+        guard.finish().and(written)
+    }
+
     /// Descriptor of a dma-buf target; `None` for shm.
     ///
     /// Fails once the client destroyed the buffer.
@@ -202,6 +209,7 @@ impl Target {
         frame_stride: usize,
         rect: Rect,
         rows: Range<usize>,
+        shift: usize,
     ) -> io::Result<()> {
         let width = rect.w as usize * BYTES_PER_PIXEL;
         let column = rect.x as usize * BYTES_PER_PIXEL;
@@ -209,16 +217,17 @@ impl Target {
         let count = rows.len();
         let to_column = (rect.x - self.origin.0) as usize * BYTES_PER_PIXEL;
         let to_first = first - self.origin.1 as usize;
+        let base = self.offset + shift;
 
         // Full-width bands with matching strides are one contiguous run on both sides.
         if column == 0 && width == frame_stride && self.stride == frame_stride {
             let source = &frame[first * frame_stride..(first + count) * frame_stride];
-            return self.write(self.offset + to_first * self.stride, source);
+            return self.write(base + to_first * self.stride, source);
         }
 
         for y in 0..count {
             let from = (first + y) * frame_stride + column;
-            let to = self.offset + (to_first + y) * self.stride + to_column;
+            let to = base + (to_first + y) * self.stride + to_column;
             self.write(to, &frame[from..from + width])?;
         }
 
@@ -235,10 +244,9 @@ impl Target {
 
     fn write(&self, offset: usize, source: &[u8]) -> io::Result<()> {
         match &self.destination {
-            Destination::File(file) => file.write_all_at(source, offset as u64),
-            Destination::SealedShm(map) | Destination::Dmabuf { map, .. } => {
-                map.write(offset, source)
-            }
+            Destination::PeerShm(map)
+            | Destination::SealedShm(map)
+            | Destination::Dmabuf { map, .. } => map.write(offset, source),
         }
     }
 }

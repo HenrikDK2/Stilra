@@ -9,6 +9,8 @@ mod damage;
 mod exclude;
 mod flush;
 mod frame;
+mod handoff;
+mod jobs;
 mod lifecycle;
 mod overlay;
 mod pace;
@@ -16,6 +18,7 @@ pub(crate) mod policy;
 pub(crate) mod ring;
 mod scale;
 mod session;
+mod slot_write;
 pub(crate) mod source;
 pub(crate) mod stream;
 mod target;
@@ -39,7 +42,7 @@ use crate::render::Damage;
 /// Live sessions at most; more are stopped at creation. Bounds mappings per client buffer.
 pub(crate) const MAX_SESSIONS: usize = 16;
 
-/// Epoll token for write fences of busy dma-buf capture targets.
+/// Epoll token for write fences of busy dma-buf capture targets and capture worker completions.
 pub(crate) const TOKEN: u64 = 12;
 
 /// What a capture source shows.
@@ -69,6 +72,10 @@ pub(crate) struct Capture {
     /// Content no capture shows, and the pixels saved under the hidden part.
     pub(crate) exclude: exclude::Exclusions,
     underlay: underlay::Underlay,
+    /// Copies running on the capture worker.
+    jobs: jobs::Jobs,
+    /// Results the worker returned, kept to reuse the allocation.
+    finished: Vec<jobs::Finished>,
 }
 
 impl Capture {

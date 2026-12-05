@@ -9,6 +9,7 @@ use std::{
     fs::File,
     io,
     os::fd::{AsFd, OwnedFd},
+    sync::Arc,
 };
 
 use stilra_sys::{
@@ -35,7 +36,7 @@ pub(crate) struct Slot {
     pub(crate) file: File,
     /// udmabuf over `file`, for DmaBuf pools.
     pub(crate) dmabuf: Option<OwnedFd>,
-    pub(crate) target: Target,
+    pub(crate) target: Arc<Target>,
     pub(crate) damage: FrameDamage,
     /// Arm order while a `capture` is pending; the oldest armed slot fills first.
     armed: Option<u64>,
@@ -97,7 +98,7 @@ impl Ring {
             slots.push(Slot {
                 file,
                 dmabuf,
-                target: Target::mapped(map, stride),
+                target: Arc::new(Target::mapped(map, stride)),
                 damage: full,
                 armed: None,
             });
@@ -166,12 +167,26 @@ impl Ring {
             .filter(|index| self.slots[*index].writable())
     }
 
-    /// Clear the pending capture and damage of a slot just written.
-    pub(crate) fn written(&mut self, index: usize) {
-        let slot = &mut self.slots[index];
-        slot.armed = None;
-        slot.damage.clear();
+    /// Take the damage a slot write is about to copy. Damage arriving during
+    /// the write collects for the next one.
+    pub(crate) fn begin_write(&mut self, index: usize) -> FrameDamage {
         self.fresh = false;
+
+        std::mem::take(&mut self.slots[index].damage)
+    }
+
+    /// A write stopped early: its damage is pending again.
+    pub(crate) fn restore(&mut self, index: usize, damage: &FrameDamage) {
+        for rect in damage.rects() {
+            self.slots[index].damage.add(*rect);
+        }
+
+        self.fresh = true;
+    }
+
+    /// Clear the pending capture of a slot whose write finished.
+    pub(crate) fn written(&mut self, index: usize) {
+        self.slots[index].armed = None;
     }
 
     /// Drop every pending capture; returns their slot indices, oldest first.

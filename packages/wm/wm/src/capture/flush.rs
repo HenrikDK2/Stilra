@@ -3,6 +3,7 @@ use super::{
     copy::{self, Source},
     cursor,
     damage::FrameDamage,
+    handoff::{self, Lender},
     overlay::Overlay,
     target::Refused,
     underlay,
@@ -49,12 +50,14 @@ impl State {
             frame: &self.frame,
             stride: self.w as usize * 4,
             pool: self.pixel_pool.as_ref(),
+            lease: None,
         };
 
         let sprite = Source {
             frame: &cursor::SPRITE,
             stride: cursor::STRIDE,
             pool: None,
+            lease: None,
         };
 
         let overlay = underlay::overlay(
@@ -98,6 +101,10 @@ impl State {
                 prepare_ns: 0,
                 trace: &mut self.trace,
                 poll: &self.dma_poll,
+                lender: (session.content != Content::Cursor).then_some(Lender {
+                    jobs: &mut self.capture.jobs,
+                    frame: &self.frame,
+                }),
             };
 
             if deliver(session, delivery).is_err() {
@@ -106,18 +113,26 @@ impl State {
         }
 
         for id in failed {
-            if let Some(session) = self.capture.session_mut(id)
-                && let Some(object) = &session.object
-            {
-                object.stopped();
-            }
-
-            self.end_capture(id, StopReason::Error);
+            self.stop_failed_session(id);
         }
     }
 
-    /// A busy dma-buf target finished its reads: retry delivery on this loop pass.
+    /// Stop a session whose delivery failed: `stopped`, then the error stop reason.
+    pub(crate) fn stop_failed_session(&mut self, id: u32) {
+        if let Some(session) = self.capture.session_mut(id)
+            && let Some(object) = &session.object
+        {
+            object.stopped();
+        }
+
+        self.end_capture(id, StopReason::Error);
+    }
+
+    /// A busy dma-buf target finished its reads, or worker copies finished:
+    /// retry delivery on this loop pass and complete the copied frames.
     pub(crate) fn capture_fence_ready(&mut self) {
+        self.capture_jobs_ready();
+
         for session in &mut self.capture.sessions {
             let ready = session.fence.as_ref().is_some_and(|fence| {
                 stilra_sys::dmabuf::sync_file_ready(fence.as_fd()).unwrap_or(true)
@@ -144,11 +159,13 @@ pub(super) struct Delivery<'a> {
     pub(super) prepare_ns: u64,
     pub(super) trace: &'a mut Trace,
     pub(super) poll: &'a Poll,
+    /// Hands the copy to the capture worker; `None` copies here.
+    pub(super) lender: Option<Lender<'a>>,
 }
 
 /// Fill the session's captured frame if it has damage. `Err` means the session must stop.
 pub(super) fn deliver(session: &mut Session, delivery: Delivery<'_>) -> Result<(), ()> {
-    if session.fence.is_some() || session.held {
+    if session.fence.is_some() || session.held || session.copying.is_some() {
         return Ok(());
     }
 
@@ -232,6 +249,32 @@ pub(super) fn deliver(session: &mut Session, delivery: Delivery<'_>) -> Result<(
         }
     }
 
+    let draw = match (cursor, wanted) {
+        (Some((sprite, _)), Some(clipped)) => Some((sprite, clipped)),
+        _ => None,
+    };
+
+    let job = handoff::Job {
+        index,
+        damage,
+        draw,
+        stride: delivery.source.stride,
+        composed_ns: delivery.composed_ns,
+    };
+
+    match delivery.lender {
+        Some(lender) if delivery.overlay.is_none() => {
+            handoff::submit(session, job, lender, delivery.poll)
+        }
+        _ => copy_here(session, &job, delivery),
+    }
+}
+
+/// Copy on the main thread: window sources and copies drawing excluded content.
+fn copy_here(session: &mut Session, job: &handoff::Job, delivery: Delivery<'_>) -> Result<(), ()> {
+    let index = job.index;
+    let damage = &job.damage;
+    let target = &session.slots[index].target;
     let start = stilra_sys::time::monotonic_ns();
 
     let copied = copy::run_then(delivery.source, damage.rects(), target, |target| {
@@ -239,9 +282,9 @@ pub(super) fn deliver(session: &mut Session, delivery: Delivery<'_>) -> Result<(
             overlay.apply(target, damage.rects())?;
         }
 
-        match (cursor, wanted) {
-            (Some((sprite, _)), Some(clipped)) => cursor::draw(target, sprite, clipped),
-            _ => Ok(()),
+        match job.draw {
+            Some((sprite, clipped)) => cursor::draw(target, sprite, clipped),
+            None => Ok(()),
         }
     });
 
@@ -251,7 +294,8 @@ pub(super) fn deliver(session: &mut Session, delivery: Delivery<'_>) -> Result<(
     }
 
     let copy_ns = stilra_sys::time::monotonic_ns() - start + delivery.prepare_ns;
-    session.slots[index].cursor = wanted;
+    let crop = session.slots[index].crop;
+    session.slots[index].cursor = job.draw.map(|(_, clipped)| clipped);
     session.seq += 1;
     session.mark_used(index);
 
@@ -260,7 +304,7 @@ pub(super) fn deliver(session: &mut Session, delivery: Delivery<'_>) -> Result<(
         let report = frame.wait_for_damage;
         frame
             .object
-            .ready(&damage, origin, report, delivery.composed_ns);
+            .ready(damage, origin, report, delivery.composed_ns);
     }
 
     delivery.trace.push(Event::Capture(CaptureEvent::Frame {
@@ -270,6 +314,7 @@ pub(super) fn deliver(session: &mut Session, delivery: Delivery<'_>) -> Result<(
         width: crop.w,
         height: crop.h,
         copy_ns,
+        worker_ns: 0,
     }));
 
     Ok(())
@@ -302,7 +347,7 @@ fn trace_idle(session: &mut Session, trace: &mut Trace) {
     }
 }
 
-fn fail(session: &mut Session, reason: FailureReason) {
+pub(super) fn fail(session: &mut Session, reason: FailureReason) {
     if let Some(frame) = session.frame.take() {
         frame.object.fail(reason);
     }

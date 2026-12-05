@@ -5,7 +5,7 @@ use super::{
 };
 
 use ext::ext_image_copy_capture_session_v1::ExtImageCopyCaptureSessionV1;
-use std::os::fd::OwnedFd;
+use std::{os::fd::OwnedFd, sync::Arc};
 use wayland_protocols::ext::image_copy_capture::v1::server as ext;
 
 use wayland_protocols_wlr::screencopy::v1::server::zwlr_screencopy_frame_v1::ZwlrScreencopyFrameV1;
@@ -18,14 +18,14 @@ pub(crate) const SLOTS: usize = 4;
 /// One client buffer known to a session, with damage since its last write.
 pub(crate) struct Slot {
     pub(crate) buffer: WlBuffer,
-    pub(crate) target: Target,
+    pub(crate) target: Arc<Target>,
     pub(crate) damage: FrameDamage,
     /// Part of the output this buffer holds, in output pixels.
-    crop: Rect,
+    pub(crate) crop: Rect,
     /// Where the buffer last received the embedded cursor sprite.
     pub(crate) cursor: Option<Rect>,
     /// Session frame sequence of the last write, for least-recently-used replacement.
-    used: u64,
+    pub(crate) used: u64,
 }
 
 /// What a session's frames show.
@@ -77,6 +77,10 @@ pub(crate) struct Session {
     pub(crate) window: Option<Box<super::window::Window>>,
     /// Waiting for the portal to answer a consent dialog: no frames until released.
     pub(crate) held: bool,
+    /// Copy running on the capture worker; frames wait until it finishes.
+    pub(crate) copying: Option<InFlight>,
+    /// The last worker copy stopped early: the next runs to the end.
+    pub(crate) protect: bool,
 }
 
 impl Session {
@@ -97,6 +101,8 @@ impl Session {
             detached: false,
             window: None,
             held: false,
+            copying: None,
+            protect: false,
         }
     }
 
@@ -131,7 +137,7 @@ impl Session {
 
         let slot = Slot {
             buffer: buffer.clone(),
-            target: Target::new(buffer, crop, self.content.fourcc())?,
+            target: Arc::new(Target::new(buffer, crop, self.content.fourcc())?),
             damage: FrameDamage::full(crop),
             crop,
             cursor: None,
@@ -160,4 +166,16 @@ impl Session {
         self.slots[index].used = self.seq;
         self.slots[index].damage.clear();
     }
+}
+
+/// A worker copy into one slot, and what its frame reports once it lands.
+pub(crate) struct InFlight {
+    pub(crate) index: usize,
+    /// Rectangles the copy writes; they return to the slot if it stops early.
+    pub(crate) damage: FrameDamage,
+    /// Where the copy draws the cursor sprite, in buffer crop terms.
+    pub(crate) cursor: Option<Rect>,
+    pub(crate) composed_ns: u64,
+    /// Main-thread time spent submitting the copy.
+    pub(crate) submit_ns: u64,
 }

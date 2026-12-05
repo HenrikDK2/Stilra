@@ -27,7 +27,7 @@ const MIN_PIXELS_PER_JOB: usize = 16384;
 const RECIPROCAL_SHIFT: u32 = 16;
 
 /// Source footprint of each destination column and row for one size pair.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Scaler {
     source: (i32, i32),
     destination: (i32, i32),

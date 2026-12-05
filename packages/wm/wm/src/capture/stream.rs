@@ -4,6 +4,7 @@
 //! `handlers/share/session.rs`, frame delivery in `pace.rs`.
 
 use super::{
+    pace::StreamCopy,
     ring::Ring,
     scale::Scaler,
     source::{Resolved, ShareSource},
@@ -14,6 +15,7 @@ use crate::handlers::share::protocol::{
     wm_share_session_v1::{State as Shown, WmShareSessionV1},
 };
 
+use std::sync::Arc;
 use wayland_server::backend::ClientId;
 use wm_core::{config::StreamSize, layout::Rect};
 
@@ -45,7 +47,7 @@ pub(crate) struct Placement {
 
 #[expect(
     clippy::struct_excessive_bools,
-    reason = "independent stream flags: size mode, pause, renegotiation, idle trace"
+    reason = "independent stream flags: size mode, pause, renegotiation, idle trace, protected copy"
 )]
 pub(crate) struct Stream {
     pub(crate) id: u32,
@@ -63,7 +65,8 @@ pub(crate) struct Stream {
     /// Resize mode keeps the creation scale: content = source * size / initial source.
     scale: ((i32, i32), (i32, i32)),
     pub(crate) placement: Option<Placement>,
-    pub(crate) scaler: Scaler,
+    /// Shared with a running worker copy.
+    pub(crate) scaler: Arc<Scaler>,
     pub(crate) serial: u32,
     pub(crate) paused: bool,
     /// Effective state last sent with `state`.
@@ -78,6 +81,10 @@ pub(crate) struct Stream {
     pub(crate) idle_traced: bool,
     /// The portal app's `share-dmabuf`: pools may add udmabuf dma-bufs while `/dev/udmabuf` opens.
     pub(crate) dmabuf: bool,
+    /// Copy running on the capture worker; the next slot waits until it finishes.
+    pub(crate) copying: Option<StreamCopy>,
+    /// The last worker copy stopped early: the next runs to the end.
+    pub(crate) protect: bool,
 }
 
 /// Size a new stream requests: the portal's choice, or `setting` applied to the source.
@@ -170,7 +177,7 @@ impl Stream {
             max,
             scale: (size, (area.w, area.h)),
             placement: None,
-            scaler: Scaler::default(),
+            scaler: Arc::default(),
             serial: 0,
             paused: false,
             shown: Shown::Live,
@@ -179,6 +186,8 @@ impl Stream {
             renegotiated: false,
             seq: 0,
             idle_traced: false,
+            copying: None,
+            protect: false,
             dmabuf: false,
         };
 
@@ -297,8 +306,8 @@ impl Stream {
             )
         };
 
-        self.scaler
-            .prepare((source.w, source.h), (content.w, content.h));
+        // A worker copy may still hold the old tables; it keeps them.
+        Arc::make_mut(&mut self.scaler).prepare((source.w, source.h), (content.w, content.h));
         self.placement = Some(Placement { source, content });
     }
 

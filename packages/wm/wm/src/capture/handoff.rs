@@ -1,0 +1,165 @@
+//! Output capture copies on the capture worker: submit after compose, finish on completion.
+//!
+//! The main thread opens CPU access and hands the worker a frame lease and
+//! the client buffer; the worker copies and draws the cursor. On completion
+//! the main thread closes access and sends `ready`. Damage arriving meanwhile
+//! collects in the slots, so the next frame copies the newest content.
+
+use super::{
+    CaptureEvent, Session,
+    copy::{self, Source},
+    cursor,
+    damage::FrameDamage,
+    flush::fail,
+    jobs::{Finished, Jobs, Outcome, Owner},
+    session::InFlight,
+};
+
+use crate::{
+    state::PixelStorage,
+    trace::{Event, Trace},
+};
+
+use ext::ext_image_copy_capture_frame_v1::FailureReason;
+use stilra_sys::{event::Poll, time::monotonic_ns};
+use wayland_protocols::ext::image_copy_capture::v1::server as ext;
+use wm_core::layout::Rect;
+
+/// What lets a delivery run on the worker: the queue and the frame to lend.
+pub(super) struct Lender<'a> {
+    pub(super) jobs: &'a mut Jobs,
+    pub(super) frame: &'a PixelStorage,
+}
+
+/// One output copy, decided on the main thread.
+pub(super) struct Job {
+    pub(super) index: usize,
+    pub(super) damage: FrameDamage,
+    /// Cursor sprite (unclipped) and its part inside the buffer.
+    pub(super) draw: Option<(Rect, Rect)>,
+    pub(super) stride: usize,
+    pub(super) composed_ns: u64,
+}
+
+/// Start `job` on the worker. `Err` means the session must stop.
+pub(super) fn submit(
+    session: &mut Session,
+    job: Job,
+    lender: Lender<'_>,
+    poll: &Poll,
+) -> Result<(), ()> {
+    let start = monotonic_ns();
+    let slot = &mut session.slots[job.index];
+
+    if slot.target.begin().is_err() {
+        fail(session, FailureReason::Unknown);
+        return Ok(());
+    }
+
+    let target = slot.target.clone();
+    let lease = lender.frame.lend();
+    let protected = std::mem::take(&mut session.protect);
+    let Job {
+        index,
+        damage,
+        draw,
+        stride,
+        composed_ns,
+    } = job;
+
+    // Damage arriving during the copy belongs to the next frame.
+    slot.damage.clear();
+
+    let copy = move || {
+        let source = Source {
+            frame: lease.bytes(),
+            stride,
+            pool: None,
+            lease: (!protected).then_some(&lease),
+        };
+
+        target.guarded(|| {
+            copy::run(&source, damage.rects(), &target, 0)?;
+
+            match draw {
+                Some((sprite, clipped)) => cursor::draw(&target, sprite, clipped),
+                None => Ok(()),
+            }
+        })
+    };
+
+    lender
+        .jobs
+        .spawn(poll, Owner::Session(session.id), copy)
+        .map_err(|_| ())?;
+
+    session.copying = Some(InFlight {
+        index,
+        damage,
+        cursor: draw.map(|(_, clipped)| clipped),
+        composed_ns,
+        submit_ns: monotonic_ns() - start,
+    });
+
+    Ok(())
+}
+
+/// Finish the session's worker copy. `Err` means the session must stop: the
+/// copy failed, typically because the client truncated its buffer.
+pub(super) fn finish(session: &mut Session, done: &Finished, trace: &mut Trace) -> Result<(), ()> {
+    let Some(copy) = session.copying.take() else {
+        return Ok(());
+    };
+
+    let start = monotonic_ns();
+    let index = copy.index;
+    let ended = session.slots[index].target.end();
+
+    match done.outcome {
+        Outcome::Copied if ended.is_ok() => {}
+        Outcome::Revoked => {
+            // A newer frame replaced the one being copied: copy it next, to the end.
+            for rect in copy.damage.rects() {
+                session.slots[index].damage.add(*rect);
+            }
+
+            session.protect = true;
+            return Ok(());
+        }
+        _ => {
+            // The buffer may be truncated; a new frame maps it afresh or refuses it.
+            session.slots.remove(index);
+            fail(session, FailureReason::Unknown);
+            return Err(());
+        }
+    }
+
+    session.slots[index].cursor = copy.cursor;
+    session.seq += 1;
+    session.slots[index].used = session.seq;
+
+    let crop = session.slots[index].crop;
+
+    if let Some(frame) = session.frame.take() {
+        let origin = Rect::new(crop.x, crop.y, 0, 0);
+        let report = frame.wait_for_damage;
+
+        if frame.object.is_alive() {
+            frame
+                .object
+                .ready(&copy.damage, origin, report, copy.composed_ns);
+        }
+    }
+
+    trace.push(Event::Capture(CaptureEvent::Frame {
+        id: session.id,
+        seq: session.seq,
+        rects: copy.damage.rects().len(),
+        width: crop.w,
+        height: crop.h,
+        copy_ns: copy.submit_ns + (monotonic_ns() - start),
+        worker_ns: done.worker_ns,
+    }));
+
+    Ok(())
+}

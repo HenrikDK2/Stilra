@@ -69,7 +69,7 @@ impl Overlay<'_> {
                 let part = piece.rect.clip(*rect);
 
                 if !part.is_empty() {
-                    target.write_rows(self.underlay, self.stride, part, 0..part.h as usize)?;
+                    target.write_rows(self.underlay, self.stride, part, 0..part.h as usize, 0)?;
                 }
             }
         }
