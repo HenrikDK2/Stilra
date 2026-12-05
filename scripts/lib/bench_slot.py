@@ -5,7 +5,7 @@ cores stay free for builds, checks and agents. A bench holds a per-slot lock fil
 life and pins itself with `sched_setaffinity`; children (wm, clients, wallpaper) inherit the pin.
 GPU, memory bandwidth and L3 stay shared between slots.
 
-    WM_BENCH_SLOT unset   claim the first free slot, block only when every slot is taken
+    WM_BENCH_SLOT unset   take the first compatible free slot when this request reaches the head
     WM_BENCH_SLOT=<n>     claim slot n
     WM_BENCH_SLOT=none    exclusive whole-machine mode: waits for every slot bench, blocks new ones
 
@@ -16,14 +16,19 @@ Example:
     claim()  # after the cargo build, before starting any wm
 """
 
+from contextlib import contextmanager
 import fcntl
 import os
 from pathlib import Path
 import sys
+import time
 
 LOCK_DIRECTORY = os.environ.get("WM_BENCH_LOCK_DIR", "/tmp")
 MACHINE_LOCK = f"{LOCK_DIRECTORY}/wm-bench.lock"
 SLOT_LOCK = f"{LOCK_DIRECTORY}/wm-bench-slot-{{}}.lock"
+QUEUE_LOCK = f"{LOCK_DIRECTORY}/wm-bench-queue.lock"
+QUEUE_DIRECTORY = Path(LOCK_DIRECTORY) / "wm-bench-queue"
+QUEUE_POLL_SECONDS = 0.05
 CORES_PER_SLOT = 2
 ACTIVE = "WM_BENCH_SLOT_ACTIVE"
 SELECTOR = "WM_BENCH_SLOT"
@@ -70,14 +75,14 @@ def slots():
     cores = physical_cores()
     count = len(cores) // CORES_PER_SLOT - 1
     first = len(cores) - count * CORES_PER_SLOT
-    result = []
+    result = {}
 
     for index in range(max(count, 0)):
         start = first + index * CORES_PER_SLOT
         cpus = set().union(*cores[start : start + CORES_PER_SLOT]) & allowed
 
         if cpus:
-            result.append(cpus)
+            result[index] = cpus
 
     return result
 
@@ -92,31 +97,77 @@ def lock(path, operation):
         handle.close()
         return None
 
-    held.append(handle)
-
     return handle
 
 
-def claim_exclusive():
-    lock(MACHINE_LOCK, fcntl.LOCK_EX)
-    os.environ[ACTIVE] = EXCLUSIVE
-    print("bench slot: exclusive, whole machine", file=sys.stderr, flush=True)
+@contextmanager
+def ticket():
+    """Reserve a FIFO position. The kernel drops the ticket lock on process death."""
+    with lock(QUEUE_LOCK, fcntl.LOCK_EX):
+        QUEUE_DIRECTORY.mkdir(exist_ok=True)
+        sequence = max((int(path.name) for path in QUEUE_DIRECTORY.iterdir()), default=0) + 1
+        path = QUEUE_DIRECTORY / str(sequence)
+        owner = lock(path, fcntl.LOCK_EX)
+
+    try:
+        yield path
+    finally:
+        with lock(QUEUE_LOCK, fcntl.LOCK_EX):
+            path.unlink()
+            owner.close()
 
 
-def claim_slot(choice, available):
-    """Take a free slot, or block on one when all are busy; pin this process to its CPUs."""
-    lock(MACHINE_LOCK, fcntl.LOCK_SH)
-    order = range(len(available)) if choice is None else [choice]
+def at_head(own):
+    """Called under the queue lock. Reap abandoned tickets before checking our turn."""
+    for path in sorted(QUEUE_DIRECTORY.iterdir(), key=lambda entry: int(entry.name)):
+        if path == own:
+            return True
 
-    for index in order:
-        if lock(SLOT_LOCK.format(index), fcntl.LOCK_EX | fcntl.LOCK_NB):
+        if stale := lock(path, fcntl.LOCK_EX | fcntl.LOCK_NB):
+            with stale:
+                path.unlink()
+        else:
+            return False
+
+    raise RuntimeError("benchmark ticket disappeared")
+
+
+def try_claim(candidates):
+    mode = fcntl.LOCK_SH if candidates else fcntl.LOCK_EX
+    machine = lock(MACHINE_LOCK, mode | fcntl.LOCK_NB)
+
+    if machine is None:
+        return None
+
+    if not candidates:
+        held.append(machine)
+        return EXCLUSIVE
+
+    for index in candidates:
+        if slot := lock(SLOT_LOCK.format(index), fcntl.LOCK_EX | fcntl.LOCK_NB):
+            held.extend((machine, slot))
             return index
 
-    # Every candidate is taken: wait for one, spread by pid so waiters do not all queue on slot 0.
-    index = order[os.getpid() % len(order)]
-    lock(SLOT_LOCK.format(index), fcntl.LOCK_EX)
+    machine.close()
 
-    return index
+    return None
+
+
+def claim_queued(candidates):
+    start = time.monotonic()
+    announced = False
+
+    with ticket() as own:
+        while True:
+            with lock(QUEUE_LOCK, fcntl.LOCK_EX):
+                if at_head(own) and (index := try_claim(candidates)) is not None:
+                    return index, time.monotonic() - start
+
+            if not announced:
+                print(f"bench pid {os.getpid()} queued for slot", file=sys.stderr, flush=True)
+                announced = True
+
+            time.sleep(QUEUE_POLL_SECONDS)
 
 
 def claim(exclusive=False):
@@ -131,13 +182,25 @@ def claim(exclusive=False):
     selector = os.environ.get(SELECTOR, "")
     available = slots()
 
-    if exclusive or selector == EXCLUSIVE or not available:
-        claim_exclusive()
+    if exclusive or selector == EXCLUSIVE:
+        candidates = ()
+    elif selector:
+        choice = int(selector)
+
+        if choice not in available:
+            raise SystemExit(f"bench slot {choice} unavailable in current CPU affinity")
+
+        candidates = (choice,)
+    else:
+        candidates = tuple(available)
+
+    index, elapsed = claim_queued(candidates)
+    os.environ[ACTIVE] = str(index)
+
+    if index == EXCLUSIVE:
+        print(f"bench slot: exclusive, waited {elapsed:.3f}s", file=sys.stderr, flush=True)
         return
 
-    choice = int(selector) if selector else None
-    index = claim_slot(choice, available)
     os.sched_setaffinity(0, available[index])
-    os.environ[ACTIVE] = str(index)
     cpus = format_cpu_list(available[index])
-    print(f"bench slot {index}: cpus {cpus}", file=sys.stderr, flush=True)
+    print(f"bench slot {index}: cpus {cpus}, waited {elapsed:.3f}s", file=sys.stderr, flush=True)
