@@ -18,6 +18,7 @@ impl State {
                     .find(|s| s.id == id && (s.xwindow.is_some() || s.top.is_some()))
             }),
         };
+
         let Some(surface) = target else {
             return;
         };

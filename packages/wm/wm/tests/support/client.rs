@@ -59,6 +59,7 @@ mod blur_client;
 mod capture_client;
 mod capture_cursor_client;
 mod capture_window;
+mod client_clipboard;
 mod client_events;
 mod color_client;
 mod control_client;
