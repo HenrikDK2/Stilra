@@ -2,10 +2,10 @@
 use super::{
     data::Catalog,
     model::{Model, Setting, Tab},
-    ui::{dialog, grid::Grid, widgets::segments},
+    ui::{dialog, widgets::segments},
 };
 
-use stilra_ui::Rect;
+use stilra_ui::{Rect, ViewportGrid};
 
 use crate::grants::source::UltrawidePart;
 
@@ -25,7 +25,7 @@ pub struct Layout {
     pub icon: Rect,
     pub filter: Rect,
     pub tabs: [Rect; 3],
-    pub grid: Grid,
+    pub grid: ViewportGrid,
     pub scroll: i32,
     pub max_scroll: i32,
     /// Display tiles in catalog order (Screens tab).
@@ -67,12 +67,10 @@ impl Layout {
         );
 
         let tabs = tabs(dialog.x + PAD, header.bottom());
-        let grid = Grid {
-            area: left,
-            columns: 3,
-            cell_height: CARD_HEIGHT,
-            gap: 14,
-        };
+        let grid = ViewportGrid::in_rect(left)
+            .columns(3)
+            .row_height(CARD_HEIGHT)
+            .gap(14);
 
         let count = model.cards(catalog).len();
         let max_scroll = grid.max_scroll(count);

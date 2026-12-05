@@ -1,0 +1,146 @@
+use super::{ACTIVE, AP, AP_FLAG_PRIVACY, NM, Network, ROOT, WIFI};
+use stilra_dbus::{
+    Value,
+    object_manager::{Objects, Properties},
+};
+
+/// Network state borrowed from the system snapshot.
+///
+/// ```
+/// fn active(snapshot: &stilra_network::Snapshot<'_>) -> bool {
+///     snapshot.wifi_enabled
+/// }
+/// ```
+pub struct Snapshot<'a> {
+    pub wifi_enabled: bool,
+    /// True while NetworkManager lists a wireless device.
+    pub has_wifi_device: bool,
+    /// None when no wired device exists.
+    pub ethernet_connected: Option<bool>,
+    pub(super) objects: &'a Objects,
+    profiles: &'a Objects,
+}
+
+/// A discovered wireless network.
+///
+/// ```
+/// fn active(snapshot: &stilra_network::AccessPoint<'_>) -> bool {
+///     snapshot.open
+/// }
+/// ```
+pub struct AccessPoint<'a> {
+    pub path: &'a str,
+    pub strength: u8,
+    /// True when the access point needs no key.
+    pub open: bool,
+    ssid: &'a [Value],
+}
+
+impl AccessPoint<'_> {
+    pub fn ssid(&self) -> impl Iterator<Item = u8> + '_ {
+        self.ssid.iter().filter_map(|value| match value {
+            Value::Byte(byte) => Some(*byte),
+            _ => None,
+        })
+    }
+}
+
+/// Saved VPN or WireGuard profile.
+///
+/// ```
+/// fn active(snapshot: &stilra_network::Vpn<'_>) -> bool {
+///     snapshot.active.is_some()
+/// }
+/// ```
+pub struct Vpn<'a> {
+    pub path: &'a str,
+    pub name: &'a str,
+    /// Path of the active connection using this profile.
+    pub active: Option<&'a str>,
+}
+
+impl<'a> Snapshot<'a> {
+    /// Read one access point; None while its properties are incomplete.
+    pub(super) fn ap(&self, path: &'a str) -> Option<AccessPoint<'a>> {
+        let props = self.objects.get(path, AP)?;
+        let Value::Array(_, ssid) = props.get("Ssid")? else {
+            return None;
+        };
+
+        let Value::Byte(strength) = props.get("Strength")? else {
+            return None;
+        };
+
+        Some(AccessPoint {
+            path,
+            ssid,
+            strength: *strength,
+            open: props.number("Flags")? & AP_FLAG_PRIVACY == 0
+                && props.number("RsnFlags") == Some(0)
+                && props.number("WpaFlags") == Some(0),
+        })
+    }
+
+    pub fn active_wifi(&self) -> Option<AccessPoint<'a>> {
+        self.objects
+            .all(WIFI)
+            .find_map(|(_, device)| self.ap(device.string("ActiveAccessPoint")?))
+    }
+
+    pub fn access_points(&self) -> impl Iterator<Item = AccessPoint<'a>> + '_ {
+        self.objects
+            .all(WIFI)
+            .flat_map(|(_, device)| device.paths("AccessPoints"))
+            .filter_map(|path| self.ap(path))
+    }
+
+    pub fn saved_profile(&self, point: &AccessPoint<'_>) -> Option<&'a str> {
+        self.profiles
+            .all("802-11-wireless")
+            .find(|(_, profile)| matching_ssid(profile, point.ssid))
+            .map(|(path, _)| path)
+    }
+
+    pub fn vpns(&self) -> impl Iterator<Item = Vpn<'a>> + '_ {
+        self.profiles
+            .all("connection")
+            .filter(|(_, profile)| matches!(profile.string("type"), Some("vpn" | "wireguard")))
+            .filter_map(|(path, profile)| {
+                let active = self
+                    .objects
+                    .all(ACTIVE)
+                    .find(|(_, active)| active.string("Connection") == Some(path))
+                    .map(|(active_path, _)| active_path);
+
+                Some(Vpn {
+                    path,
+                    name: profile.string("id")?,
+                    active,
+                })
+            })
+    }
+}
+
+impl Network {
+    pub fn current(&self) -> Option<Snapshot<'_>> {
+        let objects = self.mirror.objects();
+        let props = objects.get(ROOT, NM)?;
+        let mut network = Snapshot {
+            wifi_enabled: props.flag("WirelessEnabled")?,
+            has_wifi_device: objects.all(WIFI).next().is_some(),
+            ethernet_connected: None,
+            profiles: &self.profiles,
+            objects,
+        };
+
+        network.ethernet_connected = network
+            .wired_device()
+            .map(|(path, _)| network.wired_active(path).is_some());
+
+        Some(network)
+    }
+}
+
+fn matching_ssid(props: &Properties, ssid: &[Value]) -> bool {
+    matches!(props.get("ssid"), Some(Value::Array(_, bytes)) if bytes == ssid)
+}

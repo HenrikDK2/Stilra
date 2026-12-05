@@ -1,11 +1,12 @@
 //! What each power menu item does once chosen.
 
 use super::menu::Item;
-use crate::logind::{self, Transition};
 use std::{
     io,
     process::{Command, Stdio},
 };
+
+use stilra_login::{PowerAction, RequestKind};
 
 /// Program started by Lock; overridden by this environment variable.
 const LOCK_PROGRAM: &str = "lock";
@@ -16,10 +17,18 @@ pub fn run(item: Item, compositor: Option<u32>) -> io::Result<()> {
     match item {
         Item::Lock => lock(),
         Item::Logout => end_session(compositor),
-        Item::Suspend => logind::power(Transition::Suspend),
-        Item::Reboot => logind::power(Transition::Reboot),
-        Item::PowerOff => logind::power(Transition::PowerOff),
+        Item::Suspend => power(PowerAction::Suspend),
+        Item::Reboot => power(PowerAction::Reboot),
+        Item::PowerOff => power(PowerAction::PowerOff),
     }
+}
+
+fn power(action: PowerAction) -> io::Result<()> {
+    RequestKind::Power {
+        action,
+        interactive: true,
+    }
+    .run()
 }
 
 /// Starts the lock program; without one, asks logind to lock the session.
@@ -29,7 +38,7 @@ fn lock() -> io::Result<()> {
 
     match started {
         Ok(_) => Ok(()),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => logind::lock_session(),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => RequestKind::Lock.run(),
         Err(error) => Err(error),
     }
 }

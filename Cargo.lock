@@ -59,6 +59,7 @@ dependencies = [
  "stilra-config",
  "stilra-dbus",
  "stilra-image",
+ "stilra-login",
  "stilra-os",
  "stilra-time",
  "stilra-ui",
@@ -75,7 +76,8 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 name = "osd"
 version = "0.1.0"
 dependencies = [
- "stilra-dbus",
+ "stilra-backlight",
+ "stilra-login",
  "stilra-os",
  "stilra-pulse",
  "stilra-sys",
@@ -123,9 +125,14 @@ dependencies = [
 name = "panel-system"
 version = "0.1.0"
 dependencies = [
+ "stilra-backlight",
+ "stilra-bluetooth",
  "stilra-dbus",
+ "stilra-login",
+ "stilra-network",
  "stilra-sys",
  "stilra-time",
+ "stilra-upower",
 ]
 
 [[package]]
@@ -196,6 +203,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "stilra-backlight"
+version = "0.1.0"
+
+[[package]]
+name = "stilra-bluetooth"
+version = "0.1.0"
+dependencies = [
+ "stilra-dbus",
+]
+
+[[package]]
 name = "stilra-color"
 version = "0.1.0"
 dependencies = [
@@ -262,7 +280,23 @@ name = "stilra-keymap"
 version = "0.1.0"
 
 [[package]]
+name = "stilra-login"
+version = "0.1.0"
+dependencies = [
+ "stilra-dbus",
+ "stilra-os",
+ "stilra-sys",
+]
+
+[[package]]
 name = "stilra-mpris"
+version = "0.1.0"
+dependencies = [
+ "stilra-dbus",
+]
+
+[[package]]
+name = "stilra-network"
 version = "0.1.0"
 dependencies = [
  "stilra-dbus",
@@ -350,6 +384,13 @@ dependencies = [
  "stilra-raster",
  "stilra-scale",
  "stilra-wlclient",
+]
+
+[[package]]
+name = "stilra-upower"
+version = "0.1.0"
+dependencies = [
+ "stilra-dbus",
 ]
 
 [[package]]
@@ -494,6 +535,7 @@ dependencies = [
  "stilra-desktop",
  "stilra-input",
  "stilra-keymap",
+ "stilra-login",
  "stilra-os",
  "stilra-panel-protocol",
  "stilra-scale",

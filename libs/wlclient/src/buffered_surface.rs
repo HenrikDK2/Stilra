@@ -17,6 +17,7 @@ use crate::{
 };
 
 const DAMAGE_BUFFER_VERSION: u32 = 4;
+const BUFFER_SCALE_VERSION: u32 = 3;
 
 /// Damage submitted with a frame. Buffer rectangles must lie within the lease.
 ///
@@ -75,6 +76,7 @@ impl<T: Default> BufferedSurfaceBuilder<T> {
     pub fn build(self) -> BufferedSurface<T> {
         BufferedSurface {
             scaling: self.scale,
+            integer_scale: None,
             ring: SlotRing::new(self.format).with_slots(self.slots),
             clock: None,
         }
@@ -110,6 +112,7 @@ impl<T: Default> BufferedSurfaceBuilder<T> {
 /// ```
 pub struct BufferedSurface<T = ()> {
     scaling: Option<SurfaceScale>,
+    integer_scale: Option<i32>,
     ring: SlotRing<T>,
     clock: Option<FrameClock>,
 }
@@ -125,9 +128,15 @@ impl<T: Default> BufferedSurface<T> {
     }
 
     pub fn scale(&self) -> Scale {
-        self.scaling
-            .as_ref()
-            .map_or(Scale::ONE, SurfaceScale::scale)
+        self.scaling.as_ref().map_or_else(
+            || Scale::from_integer(self.integer_scale.unwrap_or(1)),
+            SurfaceScale::scale,
+        )
+    }
+
+    /// Scale a surface whose integer scale is selected by the caller.
+    pub fn set_integer_scale(&mut self, scale: i32) {
+        self.integer_scale = Some(scale.max(1));
     }
 
     pub fn set_fallback(&self, scale: Scale) {
@@ -137,9 +146,10 @@ impl<T: Default> BufferedSurface<T> {
     }
 
     pub fn physical(&self, logical: Size) -> Size {
-        self.scaling
-            .as_ref()
-            .map_or(logical, |scale| scale.physical(logical))
+        self.scaling.as_ref().map_or_else(
+            || logical.scaled(self.integer_scale.unwrap_or(1) as u32),
+            |scale| scale.physical(logical),
+        )
     }
 
     /// Whether a paced frame can start. Unpaced repaints can acquire while
@@ -183,6 +193,7 @@ impl<T: Default> BufferedSurface<T> {
             logical,
             queue,
             scaling: self.scaling.as_ref(),
+            integer_scale: self.integer_scale,
             clock: &mut self.clock,
         }))
     }
@@ -207,6 +218,7 @@ pub struct BufferedFrame<'a, T, D> {
     logical: Size,
     queue: &'a QueueHandle<D>,
     scaling: Option<&'a SurfaceScale>,
+    integer_scale: Option<i32>,
     clock: &'a mut Option<FrameClock>,
 }
 
@@ -218,6 +230,11 @@ impl<T, D: Dispatch<WlCallback, FrameTicket> + 'static> BufferedFrame<'_, T, D> 
     /// Pixels and per-slot paint history.
     pub fn pixels(&mut self) -> (&mut OutputMemory, &mut T) {
         self.slot.split()
+    }
+
+    /// Upload pixels starting at the first pixel of the buffer.
+    pub fn write_pixels(&mut self, pixels: &[u32]) {
+        self.slot.memory().copy_pixels(0, pixels);
     }
 
     /// Copy at most one row's worth of pixels, starting at its left edge.
@@ -232,6 +249,17 @@ impl<T, D: Dispatch<WlCallback, FrameTicket> + 'static> BufferedFrame<'_, T, D> 
         self.present_with(damage, false, |_| {});
     }
 
+    /// Commit the entire buffer, using logical damage on older surfaces.
+    pub fn present_full_buffer(self) {
+        let size = self.size();
+        self.present(SurfaceDamage::Buffer {
+            x: 0,
+            y: 0,
+            width: size.width as i32,
+            height: size.height as i32,
+        });
+    }
+
     /// Optionally pace the next frame and issue app-specific requests before commit.
     pub fn present_with(
         self,
@@ -241,6 +269,10 @@ impl<T, D: Dispatch<WlCallback, FrameTicket> + 'static> BufferedFrame<'_, T, D> 
     ) {
         if let Some(scale) = self.scaling {
             scale.place(self.surface, self.logical);
+        } else if let Some(scale) = self.integer_scale
+            && self.surface.version() >= BUFFER_SCALE_VERSION
+        {
+            self.surface.set_buffer_scale(scale);
         }
 
         self.slot.attach(self.surface);
@@ -277,7 +309,10 @@ impl<T, D: Dispatch<WlCallback, FrameTicket> + 'static> BufferedFrame<'_, T, D> 
                 width,
                 height,
             } => {
-                let scale = self.scaling.map_or(Scale::ONE, SurfaceScale::scale);
+                let scale = self.scaling.map_or_else(
+                    || Scale::from_integer(self.integer_scale.unwrap_or(1)),
+                    SurfaceScale::scale,
+                );
                 let left = (scale.logical_ceil(x) - 1).max(0);
                 let top = (scale.logical_ceil(y) - 1).max(0);
                 let right = scale.logical_ceil(x + width);

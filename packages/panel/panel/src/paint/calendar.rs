@@ -19,8 +19,9 @@ impl Painter<'_> {
         self.round(body, 18, theme.border, 1);
 
         self.calendar_time(content, &geometry);
-        self.ui.label_left(
-            &mut content.text,
+        let theme = &content.config.theme;
+
+        self.brush(&mut content.text, theme).label_left(
             &content.clock.full_date,
             Style::Workspace,
             geometry.date(),
@@ -63,8 +64,7 @@ impl Painter<'_> {
         let theme = &content.config.theme;
         let hovered = |target| calendar.hover == Some(target);
 
-        self.ui.label_left(
-            &mut content.text,
+        self.brush(&mut content.text, theme).label_left(
             &calendar.shown().month_year(),
             Style::Workspace,
             geometry.title(),

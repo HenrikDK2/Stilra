@@ -1,0 +1,10 @@
+[package]
+name = "stilra-network"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+stilra-dbus = { workspace = true, features = ["object-manager"] }
+
+[lints]
+workspace = true

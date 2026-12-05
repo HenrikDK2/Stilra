@@ -15,14 +15,12 @@ use std::os::fd::AsFd;
 use stilra_sys::{event::Signals, peercred};
 use stilra_ui::{Look, Text};
 use stilra_wlclient::{
-    Deadline, Poll, Size,
+    ClientWait, Poll, Size, Wake,
     layer::{Anchor, KeyboardInteractivity},
     monotonic_ns, seat,
 };
 
-const TOKEN_WAYLAND: u64 = 1;
 const TOKEN_TERMINATION: u64 = 2;
-const TOKEN_REPEAT: u64 = 3;
 
 pub fn run() -> Result<()> {
     let (item, compositor) = choose()?;
@@ -36,7 +34,7 @@ pub fn run() -> Result<()> {
 /// Shows the menu until it ends. Returns the chosen item and the compositor's pid.
 fn choose() -> Result<(Option<menu::Item>, Option<u32>)> {
     let signals = Signals::new()?;
-    let (mut source, mut app) = App::connect(true)?;
+    let (source, mut app) = App::connect(true)?;
     let compositor = peercred::peer_credentials(source.as_fd())
         .ok()
         .map(|peer| peer.pid);
@@ -44,8 +42,7 @@ fn choose() -> Result<(Option<menu::Item>, Option<u32>)> {
     let look = Look::load();
     let mut text = Text::from_look(&look);
     let mut menu = Menu::new();
-    let mut repeat = Deadline::new()?;
-    let poll = Poll::new()?;
+    let mut wait = ClientWait::new(source, Poll::new()?)?;
 
     app.open(
         &queue,
@@ -59,12 +56,11 @@ fn choose() -> Result<(Option<menu::Item>, Option<u32>)> {
         },
     );
 
-    source.watch(&poll, TOKEN_WAYLAND)?;
-    poll.watch(signals.termination.as_fd(), TOKEN_TERMINATION)?;
-    repeat.watch(&poll, TOKEN_REPEAT)?;
+    wait.poll()
+        .watch(signals.termination.as_fd(), TOKEN_TERMINATION)?;
 
     while menu.outcome == Outcome::Open && !app.closed {
-        source.dispatch(&mut app)?;
+        wait.dispatch_pending(&mut app)?;
 
         let layout = Layout::new(app.size.width as i32, app.size.height as i32);
 
@@ -85,30 +81,10 @@ fn choose() -> Result<(Option<menu::Item>, Option<u32>)> {
             menu.dirty = !drawn;
         }
 
-        repeat.set(app.seat.next_repeat())?;
-
-        let Ok(armed) = source.prepare(&poll) else {
-            break;
-        };
-
-        if !armed {
-            continue;
-        }
-
-        let token = poll.wait()?;
-
-        match source.ready(token) {
-            Ok(true) => continue,
-            Ok(false) => (),
-            Err(_) => break,
-        }
-
-        match token {
-            TOKEN_TERMINATION => break,
-            TOKEN_REPEAT => {
-                repeat.fire()?;
-                seat::dispatch_repeats(&mut app, monotonic_ns());
-            }
+        match wait.next(app.seat.next_repeat(), false)? {
+            Wake::Dispatch => continue,
+            Wake::External(TOKEN_TERMINATION) | Wake::Disconnected(_) => break,
+            Wake::Deadline => seat::dispatch_repeats(&mut app, monotonic_ns()),
             _ => unreachable!(),
         }
     }

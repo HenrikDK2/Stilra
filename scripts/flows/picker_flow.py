@@ -20,6 +20,7 @@ F_SETPIPE_SZ = 1031  # Linux: grow a pipe buffer
 from frame_pixels import Frame
 from flow_session import BIN, HELPER, line, session
 from policy_flow import ASK, Client
+from private_bus import private_bus
 from session_io import dump_frame
 
 SIZE = (640, 480)
@@ -27,30 +28,18 @@ SIZE = (640, 480)
 # An explicit font file skips discovery of the system's thousands of fonts.
 FONT = Path(__file__).resolve().parents[2] / "libs/font/tests/fixtures/NotoSans.ttf"
 FONT_CONFIG = f"panel {{\n    font = {FONT}\n    mono = {FONT}\n}}\n"
-BUS_CONFIG = """<busconfig><type>session</type><listen>unix:path={socket}</listen>
-<auth>EXTERNAL</auth><policy context="default"><allow send_destination="*" eavesdrop="true"/>
-<allow eavesdrop="true"/><allow own="*"/></policy></busconfig>"""
+BUS_POLICY = """<allow send_destination="*" eavesdrop="true"/>
+<allow eavesdrop="true"/><allow own="*"/>"""
 
 
 @contextmanager
 def bus():
     """A private session bus; yields its address."""
-    with tempfile.TemporaryDirectory(prefix="wm-bus-") as directory:
-        path = Path(directory)
-        config = path / "bus.conf"
-        config.write_text(BUS_CONFIG.format(socket=path / "bus"))
-        daemon = sp.Popen(
-            ["dbus-daemon", "--config-file", str(config), "--nofork", "--print-address=1"],
-            stdout=sp.PIPE,
-            start_new_session=True,
-        )
-
-        try:
-            line(daemon.stdout, b"unix:")
-            yield f"unix:path={path / 'bus'}"
-        finally:
-            daemon.kill()
-            daemon.wait()
+    with (
+        tempfile.TemporaryDirectory(prefix="wm-bus-") as directory,
+        private_bus(Path(directory), policy=BUS_POLICY) as address,
+    ):
+        yield address
 
 
 @contextmanager

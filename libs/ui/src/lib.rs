@@ -20,6 +20,7 @@
 //! ```
 
 pub mod damage;
+pub mod grid;
 #[cfg(feature = "icons")]
 pub mod icon;
 pub mod interact;
@@ -34,6 +35,7 @@ pub mod theme;
 pub mod widgets;
 
 pub use damage::Damage;
+pub use grid::ViewportGrid;
 pub use look::Look;
 pub use painter::{Painter, wash};
 pub use rect::Rect;

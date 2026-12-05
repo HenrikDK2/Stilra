@@ -63,21 +63,11 @@ impl<'a> Painter<'a> {
     }
 
     pub fn label(&mut self, text: &str, style: Style, x: i32, y: i32, rgba: Rgba) {
-        let scale = self.ui.scale();
-        let at = (scale.physical(x), scale.physical(y));
-        let style = style.scaled(scale);
-
-        self.text.draw(&mut self.ui.canvas, text, style, at, rgba);
+        self.brush().label_at(text, style, x, y, rgba);
     }
 
     pub fn label_centered(&mut self, text: &str, style: Style, area: Rect, rgba: Rgba) {
-        let scale = self.ui.scale();
-        let (center_x, _) = area.center();
-        let y = area.y + (area.height - style.line()) / 2;
-        let at = (scale.physical(center_x), scale.physical(y));
-
-        self.text
-            .draw_centered(&mut self.ui.canvas, text, style.scaled(scale), at, rgba);
+        self.brush().caption(text, style, area, rgba);
     }
 
     /// Wrapped paragraph; returns the height used.
@@ -89,22 +79,12 @@ impl<'a> Painter<'a> {
         max_lines: usize,
         rgba: Rgba,
     ) -> i32 {
-        let scale = self.ui.scale();
-        let style = style.scaled(scale);
-        let used = self.text.draw_wrapped(
-            &mut self.ui.canvas,
-            text,
-            style,
-            (area.scaled(scale), max_lines),
-            rgba,
-        );
-
-        scale.logical_ceil(used)
+        self.brush().paragraph(text, style, area, max_lines, rgba)
     }
 
     /// 2 px focus outline, 2 px outside the widget.
     pub fn focus_ring(&mut self, rect: Rect, radius: i32) {
-        self.ui.focus_ring(rect, radius, self.theme);
+        self.brush().focus_ring(rect, radius);
     }
 
     /// Source-over tint of the hover overlay.

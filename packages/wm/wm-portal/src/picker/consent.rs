@@ -4,12 +4,16 @@ use super::{
     ui::{
         dialog,
         input::{Key, Pointer},
-        painter::{Painter, State},
-        widgets::{Kind, SMALL, segments},
+        painter::Painter,
+        widgets::{SMALL, segments},
     },
 };
 
-use stilra_ui::{Rect, text::Style};
+use stilra_ui::{
+    Rect,
+    text::Style,
+    widgets::{ConfirmDialog, Decision as Choice},
+};
 
 use stilra_keymap::keysyms::{ESCAPE, KP_ENTER, LEFT, RETURN, RIGHT, TAB};
 
@@ -25,8 +29,7 @@ pub struct Consent {
     /// "Screen" or "Window".
     pub kind: &'static str,
     pub label: String,
-    pub armed: bool,
-    pub allow_focused: bool,
+    confirm: ConfirmDialog,
     /// Remember segment: 0 this time, 1 while client runs, 2 always.
     pub remember: usize,
     hover: Option<Button>,
@@ -34,8 +37,7 @@ pub struct Consent {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Button {
-    Deny,
-    Allow,
+    Confirm(Choice),
     Remember(usize),
 }
 
@@ -47,8 +49,7 @@ pub enum Decision {
 struct Areas {
     dialog: Rect,
     remember: Rect,
-    deny: Rect,
-    allow: Rect,
+    footer: Rect,
 }
 
 fn areas(width: i32, height: i32) -> Areas {
@@ -57,13 +58,12 @@ fn areas(width: i32, height: i32) -> Areas {
     Areas {
         dialog,
         remember: Rect::new(dialog.x + 24, dialog.y + 196, 360, 32),
-        deny: Rect::new(
+        footer: Rect::new(
             dialog.right() - 24 - 110 - 12 - 110,
             dialog.bottom() - 62,
-            110,
+            232,
             40,
         ),
-        allow: Rect::new(dialog.right() - 24 - 110, dialog.bottom() - 62, 110, 40),
     }
 }
 
@@ -74,11 +74,14 @@ impl Consent {
             app_id,
             kind,
             label,
-            armed: false,
-            allow_focused: false,
+            confirm: ConfirmDialog::new().gap(12).accept_enabled(false),
             remember: 0,
             hover: None,
         }
+    }
+
+    pub fn arm(&mut self) {
+        self.confirm = self.confirm.accept_enabled(true);
     }
 
     /// Name shown for the client: its app id, else the executable name.
@@ -94,24 +97,23 @@ impl Consent {
 
     pub fn key(&mut self, key: &Key) -> (Reply, Option<Decision>) {
         let decision = match key.sym {
-            ESCAPE => Some(Decision::Deny),
-            RETURN | KP_ENTER => self.activate(self.allow_focused),
+            ESCAPE => Some(Choice::Cancel),
+            RETURN | KP_ENTER => self.confirm.activate(),
             TAB | LEFT | RIGHT => {
-                self.allow_focused = !self.allow_focused;
+                self.confirm.move_focus();
 
                 None
             }
             _ => None,
         };
 
-        (Reply::Redraw, decision)
+        (Reply::Redraw, decision.map(|choice| self.answer(choice)))
     }
 
-    fn activate(&self, allow: bool) -> Option<Decision> {
-        match (allow, self.armed) {
-            (false, _) => Some(Decision::Deny),
-            (true, true) => Some(Decision::Allow(self.remember)),
-            (true, false) => None,
+    fn answer(&self, choice: Choice) -> Decision {
+        match choice {
+            Choice::Cancel => Decision::Deny,
+            Choice::Accept => Decision::Allow(self.remember),
         }
     }
 
@@ -123,10 +125,8 @@ impl Consent {
     ) -> (Reply, Option<Decision>) {
         let areas = areas(width, height);
         let at = |x: i32, y: i32| {
-            if areas.deny.contains(x, y) {
-                Some(Button::Deny)
-            } else if areas.allow.contains(x, y) {
-                Some(Button::Allow)
+            if let Some(choice) = self.confirm.hit(x, y, areas.footer) {
+                Some(Button::Confirm(choice))
             } else {
                 segments(areas.remember, 3)
                     .iter()
@@ -145,8 +145,12 @@ impl Consent {
                 (if changed { Reply::Redraw } else { Reply::None }, None)
             }
             Pointer::Down(x, y) => match at(x, y) {
-                Some(Button::Deny) => (Reply::Redraw, self.activate(false)),
-                Some(Button::Allow) => (Reply::Redraw, self.activate(true)),
+                Some(Button::Confirm(choice)) => (
+                    Reply::Redraw,
+                    self.confirm
+                        .choose(choice)
+                        .map(|choice| self.answer(choice)),
+                ),
                 Some(Button::Remember(index)) => {
                     self.remember = index;
 
@@ -212,20 +216,12 @@ impl Consent {
             theme.text3,
         );
 
-        let deny = State {
-            hover: self.hover == Some(Button::Deny),
-            focus: !self.allow_focused,
-            ..State::default()
+        let hover = match self.hover {
+            Some(Button::Confirm(choice)) => Some(choice),
+            _ => None,
         };
 
-        let allow = State {
-            hover: self.hover == Some(Button::Allow),
-            focus: self.allow_focused,
-            disabled: !self.armed,
-            ..State::default()
-        };
-
-        painter.button(areas.deny, "Deny", Kind::Secondary, deny);
-        painter.button(areas.allow, "Allow", Kind::Primary, allow);
+        self.confirm
+            .paint(&mut painter.brush(), areas.footer, ["Deny", "Allow"], hover);
     }
 }

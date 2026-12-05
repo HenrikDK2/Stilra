@@ -1,14 +1,19 @@
 //! Wired link details NetworkManager reports: interface, speed, MAC and IPv4 setup.
 
-use super::{NM, Network, ROOT, WIRED};
-use crate::{Change, Pending, System, objects::Properties, unavailable};
+use super::{NM, Network, Pending, ROOT, Snapshot, WIRED, unavailable};
 use std::io;
-use stilra_dbus::{Message, Value};
+use stilra_dbus::{Connection, Message, Value, object_manager::Properties};
 
 const DEVICE: &str = "org.freedesktop.NetworkManager.Device";
 const IP4: &str = "org.freedesktop.NetworkManager.IP4Config";
 
 /// Details of the wired device selected by the Ethernet control.
+///
+/// ```
+/// fn speed(link: &stilra_network::Ethernet<'_>) -> Option<u32> {
+///     link.speed
+/// }
+/// ```
 pub struct Ethernet<'a> {
     pub interface: &'a str,
     pub connected: bool,
@@ -21,7 +26,7 @@ pub struct Ethernet<'a> {
     pub dns: Vec<&'a str>,
 }
 
-impl<'a> Network<'a> {
+impl<'a> Snapshot<'a> {
     pub(super) fn wired_active(&self, path: &str) -> Option<&'a str> {
         self.objects
             .get(path, DEVICE)?
@@ -66,11 +71,11 @@ impl<'a> Network<'a> {
     }
 }
 
-impl System {
-    /// Toggles the wired device shown in the panel. NetworkManager selects a
+impl Network {
+    /// Toggles the wired device preferred for Ethernet. NetworkManager selects a
     /// compatible profile when activating the device.
-    pub fn toggle_ethernet(&mut self) -> io::Result<()> {
-        let network = self.network().ok_or_else(unavailable)?;
+    pub fn toggle_ethernet(&mut self, bus: &mut Connection) -> io::Result<()> {
+        let network = self.current().ok_or_else(unavailable)?;
         let (device, _) = network.wired_device().ok_or_else(unavailable)?;
 
         let (member, body) = if let Some(active) = network.wired_active(device) {
@@ -85,9 +90,9 @@ impl System {
                 ],
             )
         };
-        let message = Message::call(self.owner(Change::Network)?, ROOT, NM, member, body);
+        let message = Message::call(self.owner()?, ROOT, NM, member, body);
 
-        self.send(Change::Network, message, Pending::Command)
+        self.send(bus, message, Pending::Command)
     }
 }
 

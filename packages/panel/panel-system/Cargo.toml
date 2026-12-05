@@ -4,7 +4,12 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
-stilra-dbus = { workspace = true, features = ["object-manager"] }
+stilra-backlight = { workspace = true }
+stilra-dbus = { workspace = true }
+stilra-login = { workspace = true }
+stilra-network = { workspace = true }
+stilra-bluetooth = { workspace = true }
+stilra-upower = { workspace = true }
 stilra-time = { workspace = true }
 
 [lints]

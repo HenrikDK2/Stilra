@@ -1,0 +1,12 @@
+[package]
+name = "stilra-login"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+stilra-dbus = { workspace = true, features = ["object-manager"] }
+stilra-sys = { workspace = true }
+stilra-os = { workspace = true }
+
+[lints]
+workspace = true

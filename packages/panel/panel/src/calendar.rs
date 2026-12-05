@@ -1,13 +1,14 @@
 //! Calendar popup state and geometry. Painting lives in `paint/calendar.rs`.
 
 use panel_system::Date;
-use stilra_ui::Rect;
+use stilra_ui::{Rect, ViewportGrid};
 
 /// Popup size including the 12 px notch on its left edge.
 pub const SIZE: (i32, i32) = (316, 340);
 const PAD: i32 = 14;
 const BUTTON: i32 = 28;
 const ROWS: i32 = 6;
+const COLUMNS: usize = 7;
 const ROW_HEIGHT: i32 = 28;
 const GRID_TOP: i32 = 150;
 /// Width of the week-number column shown when `iso` is configured.
@@ -141,16 +142,18 @@ impl Geometry {
         self.body.x + PAD
     }
 
-    fn grid_width(&self) -> i32 {
-        self.body.width - 2 * PAD
-    }
+    fn grid(&self) -> ViewportGrid {
+        let gutter = if self.week_numbers { WEEK_COLUMN } else { 0 };
+        let area = Rect::new(
+            self.grid_x() + gutter,
+            self.body.y + GRID_TOP,
+            self.body.width - 2 * PAD - gutter,
+            ROWS * ROW_HEIGHT,
+        );
 
-    fn column_offset(&self) -> i32 {
-        if self.week_numbers { WEEK_COLUMN } else { 0 }
-    }
-
-    fn column_width(&self) -> i32 {
-        (self.grid_width() - self.column_offset()) / 7
+        ViewportGrid::in_rect(area)
+            .columns(COLUMNS as i32)
+            .row_height(ROW_HEIGHT)
     }
 
     pub fn week_number(&self, row: usize) -> Rect {
@@ -163,21 +166,12 @@ impl Geometry {
     }
 
     pub fn column(&self, column: usize) -> Rect {
-        Rect::new(
-            self.grid_x() + self.column_offset() + column as i32 * self.column_width(),
-            self.body.y + 128,
-            self.column_width(),
-            20,
-        )
+        let cell = self.cell(0, column);
+        Rect::new(cell.x, self.body.y + 128, cell.width, 20)
     }
 
     pub fn cell(&self, row: usize, column: usize) -> Rect {
-        Rect::new(
-            self.grid_x() + self.column_offset() + column as i32 * self.column_width(),
-            self.body.y + GRID_TOP + row as i32 * ROW_HEIGHT,
-            self.column_width(),
-            ROW_HEIGHT,
-        )
+        self.grid().cell(row * COLUMNS + column, 0)
     }
 
     /// What lies under `(x, y)`; the today pill counts only while `away`.
@@ -194,10 +188,9 @@ impl Geometry {
             return Some(Target::Today);
         }
 
-        (0..ROWS as usize)
-            .flat_map(|row| (0..7).map(move |column| (row, column)))
-            .find(|&(row, column)| self.cell(row, column).contains(x, y))
-            .map(|(row, column)| Target::Day(row, column))
+        self.grid()
+            .hit(x, y, 0, ROWS as usize * COLUMNS)
+            .map(|index| Target::Day(index / COLUMNS, index % COLUMNS))
     }
 }
 

@@ -1,0 +1,145 @@
+use super::{NM, Network, Pending, ROOT, WIFI, unavailable};
+use std::io;
+use stilra_dbus::{Connection, Message, Type, Value, object_manager::PROPS};
+
+impl Network {
+    pub fn toggle_wifi(&mut self, bus: &mut Connection) -> io::Result<()> {
+        let enabled = !self.current().ok_or_else(unavailable)?.wifi_enabled;
+        let msg = Message::call(
+            self.owner()?,
+            ROOT,
+            PROPS,
+            "Set",
+            vec![
+                Value::String(NM.into()),
+                Value::String("WirelessEnabled".into()),
+                Value::Variant(Box::new(Value::Bool(enabled))),
+            ],
+        );
+
+        self.send(bus, msg, Pending::Command)
+    }
+
+    pub fn request_scan(&mut self, bus: &mut Connection) -> io::Result<()> {
+        let (device, _) = self
+            .mirror
+            .objects()
+            .all(WIFI)
+            .next()
+            .ok_or_else(unavailable)?;
+        let msg = Message::call(
+            self.owner()?,
+            device,
+            WIFI,
+            "RequestScan",
+            vec![Value::dict_sv([])],
+        );
+
+        self.send(bus, msg, Pending::Command)
+    }
+
+    /// Connects to `access_point` with its saved profile, or as an open network.
+    pub fn connect(&mut self, bus: &mut Connection, access_point: &str) -> io::Result<()> {
+        self.connect_with(bus, access_point, None)
+    }
+
+    /// Connects to a secured `access_point` that has no saved profile, creating one
+    /// that stores `password` as its WPA key.
+    pub fn connect_secured(
+        &mut self,
+        bus: &mut Connection,
+        access_point: &str,
+        password: &str,
+    ) -> io::Result<()> {
+        self.connect_with(bus, access_point, Some(password))
+    }
+
+    fn connect_with(
+        &mut self,
+        bus: &mut Connection,
+        access_point: &str,
+        password: Option<&str>,
+    ) -> io::Result<()> {
+        let network = self.current().ok_or_else(unavailable)?;
+        let point = network.ap(access_point).ok_or_else(unavailable)?;
+        let (device, _) = network
+            .objects
+            .all(WIFI)
+            .find(|(_, device)| {
+                device
+                    .paths("AccessPoints")
+                    .any(|path| path == access_point)
+            })
+            .ok_or_else(unavailable)?;
+        let (member, first) = if let Some(profile) = network.saved_profile(&point) {
+            ("ActivateConnection", Value::Path(profile.into()))
+        } else if point.open {
+            ("AddAndActivateConnection", settings(None)?)
+        } else if let Some(password) = password {
+            ("AddAndActivateConnection", settings(Some(password))?)
+        } else {
+            return Err(io::Error::other(
+                "secured access point needs a saved profile or a password",
+            ));
+        };
+        let msg = Message::call(
+            self.owner()?,
+            ROOT,
+            NM,
+            member,
+            vec![
+                first,
+                Value::Path(device.into()),
+                Value::Path(access_point.into()),
+            ],
+        );
+
+        self.send(bus, msg, Pending::Command)
+    }
+
+    pub fn toggle_vpn(&mut self, bus: &mut Connection, path: &str) -> io::Result<()> {
+        let network = self.current().ok_or_else(unavailable)?;
+        let vpn = network
+            .vpns()
+            .find(|vpn| vpn.path == path)
+            .ok_or_else(unavailable)?;
+        let (member, body) = if let Some(active) = vpn.active {
+            ("DeactivateConnection", vec![Value::Path(active.into())])
+        } else {
+            (
+                "ActivateConnection",
+                vec![
+                    Value::Path(path.into()),
+                    Value::Path("/".into()),
+                    Value::Path("/".into()),
+                ],
+            )
+        };
+        let msg = Message::call(self.owner()?, ROOT, NM, member, body);
+
+        self.send(bus, msg, Pending::Command)
+    }
+}
+
+/// Connection settings (`a{sa{sv}}`) for a new profile: empty for an open network,
+/// or a WPA key for a secured one. NetworkManager fills in the rest from the access point.
+fn settings(password: Option<&str>) -> io::Result<Value> {
+    let Type::Array(entry) = Type::parse("a{sa{sv}}")?.remove(0) else {
+        unreachable!()
+    };
+
+    let Some(password) = password else {
+        return Ok(Value::Array(*entry, vec![]));
+    };
+
+    let security = Value::dict_sv([
+        ("key-mgmt".into(), Value::String("wpa-psk".into())),
+        ("psk".into(), Value::String(password.into())),
+    ]);
+    let section = Value::Entry(
+        Box::new(Value::String("802-11-wireless-security".into())),
+        Box::new(security),
+    );
+
+    Ok(Value::Array(*entry, vec![section]))
+}

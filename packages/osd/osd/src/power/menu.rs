@@ -2,6 +2,7 @@
 
 use super::layout::{Layout, Target};
 use crate::app::Input;
+use stilra_ui::widgets::{ConfirmDialog, Decision};
 use stilra_wlclient::{BUTTON_LEFT, KeyEvent, PointerEvent};
 
 // Linux evdev key codes.
@@ -67,10 +68,6 @@ pub enum View {
     Confirm(Item),
 }
 
-/// Confirm buttons, left to right.
-pub const CANCEL: usize = 0;
-pub const CONFIRM: usize = 1;
-
 /// How the menu ended, or that it is still open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
@@ -81,8 +78,9 @@ pub enum Outcome {
 
 pub struct Menu {
     pub view: View,
-    /// Focused list row, or confirm button in the confirm view.
+    /// Focused list row.
     pub focus: usize,
+    pub confirm: ConfirmDialog,
     pub outcome: Outcome,
     pub dirty: bool,
 }
@@ -92,6 +90,7 @@ impl Menu {
         Self {
             view: View::List,
             focus: 0,
+            confirm: ConfirmDialog::new().destructive(),
             outcome: Outcome::Open,
             dirty: true,
         }
@@ -105,31 +104,29 @@ impl Menu {
     }
 
     fn key(&mut self, event: KeyEvent) {
-        let count = match self.view {
-            View::List => ITEMS.len(),
-            View::Confirm(_) => 2,
-        };
-
         match event.key {
             KEY_ESC if !event.repeated => self.back(),
-            KEY_UP => self.move_focus(count, false),
-            KEY_DOWN => self.move_focus(count, true),
-            KEY_LEFT if matches!(self.view, View::Confirm(_)) => self.move_focus(count, false),
-            KEY_RIGHT if matches!(self.view, View::Confirm(_)) => self.move_focus(count, true),
-            KEY_TAB => self.move_focus(count, !event.mods.shift()),
-            KEY_ENTER | KEY_KEYPAD_ENTER | KEY_SPACE if !event.repeated => {
-                self.activate(self.focus)
-            }
+            KEY_UP => self.move_focus(false),
+            KEY_DOWN => self.move_focus(true),
+            KEY_LEFT | KEY_RIGHT if matches!(self.view, View::Confirm(_)) => self.move_focus(true),
+            KEY_TAB => self.move_focus(!event.mods.shift()),
+            KEY_ENTER | KEY_KEYPAD_ENTER | KEY_SPACE if !event.repeated => match self.view {
+                View::List => self.activate_row(self.focus),
+                View::Confirm(_) => self.decide(self.confirm.activate()),
+            },
             _ => {}
         }
     }
 
-    fn move_focus(&mut self, count: usize, forward: bool) {
-        self.focus = if forward {
-            (self.focus + 1) % count
+    fn move_focus(&mut self, forward: bool) {
+        if matches!(self.view, View::Confirm(_)) {
+            self.confirm.move_focus();
         } else {
-            (self.focus + count - 1) % count
-        };
+            let count = ITEMS.len();
+            let step = if forward { 1 } else { count - 1 };
+            self.focus = (self.focus + step) % count;
+        }
+
         self.dirty = true;
     }
 
@@ -137,53 +134,54 @@ impl Menu {
     fn back(&mut self) {
         match self.view {
             View::List => self.outcome = Outcome::Closed,
-            View::Confirm(item) => {
+            View::Confirm(_) => {
                 self.view = View::List;
-                self.focus = ITEMS
-                    .iter()
-                    .position(|&candidate| candidate == item)
-                    .unwrap_or(0);
                 self.dirty = true;
             }
         }
     }
 
-    /// Runs the list row or confirm button `index`.
-    fn activate(&mut self, index: usize) {
-        match self.view {
-            View::List => {
-                let item = ITEMS[index];
+    fn activate_row(&mut self, index: usize) {
+        let item = ITEMS[index];
 
-                if item.confirms() {
-                    self.view = View::Confirm(item);
-                    self.focus = CANCEL;
-                    self.dirty = true;
-                } else {
-                    self.outcome = Outcome::Run(item);
-                }
-            }
-            View::Confirm(item) if index == CONFIRM => self.outcome = Outcome::Run(item),
-            View::Confirm(_) => self.back(),
+        if item.confirms() {
+            self.view = View::Confirm(item);
+            self.focus = index;
+            self.confirm.focus_on(Decision::Cancel);
+            self.dirty = true;
+        } else {
+            self.outcome = Outcome::Run(item);
+        }
+    }
+
+    fn decide(&mut self, decision: Option<Decision>) {
+        match (self.view, decision) {
+            (View::Confirm(item), Some(Decision::Accept)) => self.outcome = Outcome::Run(item),
+            (_, Some(Decision::Cancel)) => self.back(),
+            _ => {}
         }
     }
 
     fn pointer(&mut self, event: PointerEvent, layout: &Layout) {
         match event {
             PointerEvent::Enter { x, y } | PointerEvent::Move { x, y } => {
-                if let Target::Control(index) = layout.target(self.view, x, y)
-                    && self.focus != index
-                {
-                    self.focus = index;
-                    self.dirty = true;
-                }
+                self.dirty |= match layout.target(self.view, self.confirm, x, y) {
+                    Target::Row(index) if self.focus != index => {
+                        self.focus = index;
+                        true
+                    }
+                    Target::Confirm(choice) => self.confirm.focus_on(choice),
+                    _ => false,
+                };
             }
             PointerEvent::Button {
                 button: BUTTON_LEFT,
                 pressed: true,
                 x,
                 y,
-            } => match layout.target(self.view, x, y) {
-                Target::Control(index) => self.activate(index),
+            } => match layout.target(self.view, self.confirm, x, y) {
+                Target::Row(index) => self.activate_row(index),
+                Target::Confirm(choice) => self.decide(self.confirm.choose(choice)),
                 Target::Card => {}
                 Target::Outside => self.outcome = Outcome::Closed,
             },

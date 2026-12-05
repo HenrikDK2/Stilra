@@ -7,25 +7,19 @@
 use std::{
     error::Error,
     io::{BufRead, BufReader, Read, Write},
-    os::{
-        fd::{AsFd, OwnedFd},
-        unix::net::UnixStream,
-    },
+    os::{fd::AsFd, unix::net::UnixStream},
     process::{Command, Stdio},
     sync::{Arc, Mutex},
 };
 
-use stilra_dbus::{Connection, Kind, Message, NameWatch, Value};
+use stilra_dbus::{Connection, Message};
+use stilra_login::{SessionControl, SessionEvent};
 use stilra_wlclient::Poll;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
 const TOKEN_BUS: u64 = 1;
 const TOKEN_CHILD: u64 = 2;
-const LOGIN: &str = "org.freedesktop.login1";
-const MANAGER: &str = "org.freedesktop.login1.Manager";
-const PATH: &str = "/org/freedesktop/login1";
-
 /// How the watcher is configured (`lock { sleep = on|off }`).
 pub struct Options {
     pub lock_on_sleep: bool,
@@ -42,10 +36,7 @@ struct Watcher {
     options: Options,
     screen: Arc<Mutex<Screen>>,
     wake: UnixStream,
-    inhibitor: Option<Arc<OwnedFd>>,
-    pending_inhibitor: Option<u32>,
-    session_query: Option<u32>,
-    session: Option<String>,
+    session: SessionControl,
     sleeping: bool,
 }
 
@@ -91,52 +82,18 @@ impl Watcher {
         Ok(())
     }
 
-    fn handle(&mut self, bus: &mut Connection, message: Message) -> Result<()> {
-        if self.session_query.is_some()
-            && message.reply_serial == self.session_query
-            && message.kind == Kind::Return
-            && let [Value::Path(path)] = message.body.as_slice()
-        {
-            self.session = Some(path.clone());
-        }
-
-        if self.pending_inhibitor.is_some() && self.pending_inhibitor == message.reply_serial {
-            self.pending_inhibitor = None;
-
-            if message.kind == Kind::Return
-                && let [Value::Fd(index)] = message.body.as_slice()
-            {
-                self.inhibitor = message.fds.get(*index as usize).cloned();
+    fn handle(&mut self, bus: &mut Connection, mut message: Message) -> Result<()> {
+        match self.session.dispatch(bus, &mut message)? {
+            Some(SessionEvent::OwnerChanged | SessionEvent::PreparingForSleep(false)) => {
+                self.sleeping = false;
             }
-
-            self.release_sleep();
-        }
-
-        if message.kind != Kind::Signal {
-            return Ok(());
-        }
-
-        match (message.interface.as_deref(), message.member.as_deref()) {
-            (Some("org.freedesktop.login1.Session"), Some("Lock"))
-                if self.session.is_some() && message.path == self.session =>
-            {
-                self.try_lock()
+            Some(SessionEvent::Lock) => self.try_lock(),
+            Some(SessionEvent::PreparingForSleep(true)) if self.options.lock_on_sleep => {
+                self.sleeping = true;
+                self.try_lock();
+                self.release_sleep();
             }
-
-            (Some(MANAGER), Some("PrepareForSleep")) if message.path.as_deref() == Some(PATH) => {
-                match message.body.first() {
-                    Some(Value::Bool(true)) if self.options.lock_on_sleep => {
-                        self.sleeping = true;
-                        self.try_lock();
-                        self.release_sleep();
-                    }
-                    Some(Value::Bool(false)) => {
-                        self.sleeping = false;
-                        self.hold_sleep(bus)?;
-                    }
-                    _ => {}
-                }
-            }
+            Some(SessionEvent::DelayChanged) => self.release_sleep(),
             _ => {}
         }
 
@@ -149,46 +106,10 @@ impl Watcher {
         }
     }
 
-    fn logind_changed(&mut self, bus: &mut Connection, owner: Option<&str>) -> Result<()> {
-        self.inhibitor = None;
-        self.pending_inhibitor = None;
-        self.session = None;
-        self.session_query = None;
-        self.sleeping = false;
-
-        if let Some(owner) = owner {
-            self.session_query = Some(bus.send(Message::call(
-                owner,
-                PATH,
-                MANAGER,
-                "GetSessionByPID",
-                vec![Value::U32(std::process::id())],
-            ))?);
-            self.hold_sleep(bus)?;
-        }
-
-        Ok(())
-    }
-
-    fn hold_sleep(&mut self, bus: &mut Connection) -> Result<()> {
-        if self.options.lock_on_sleep
-            && self.inhibitor.is_none()
-            && self.pending_inhibitor.is_none()
-        {
-            let args = ["sleep", "lock", "Lock the screen before suspend", "delay"]
-                .map(|arg| Value::String(arg.into()))
-                .to_vec();
-            self.pending_inhibitor =
-                Some(bus.send(Message::call(LOGIN, PATH, MANAGER, "Inhibit", args))?);
-        }
-
-        Ok(())
-    }
-
     /// Lets suspend proceed once the screen is locked.
     fn release_sleep(&mut self) {
         if self.sleeping && self.screen.lock().is_ok_and(|state| state.drawn) {
-            self.inhibitor = None;
+            self.session.release_delay();
         }
     }
 }
@@ -202,25 +123,17 @@ fn set(screen: &Mutex<Screen>, change: impl FnOnce(&mut Screen)) {
 /// Watches logind until the bus goes away.
 pub fn run(options: Options) -> Result<()> {
     let mut bus = Connection::system_with_fds()?;
-    let mut owners = NameWatch::name(&mut bus, LOGIN)?;
-    bus.add_match(concat!(
-        "type='signal',sender='org.freedesktop.login1',",
-        "interface='org.freedesktop.login1.Session',member='Lock'",
-    ))?;
-    bus.add_match(concat!(
-        "type='signal',sender='org.freedesktop.login1',",
-        "interface='org.freedesktop.login1.Manager',member='PrepareForSleep'",
-    ))?;
+    let session = SessionControl::builder()
+        .watch_lock(true)
+        .sleep_delay(options.lock_on_sleep)
+        .attach(&mut bus)?;
 
     let (mut wake_reader, wake) = UnixStream::pair()?;
     let mut watcher = Watcher {
         options,
         screen: Arc::default(),
         wake,
-        inhibitor: None,
-        pending_inhibitor: None,
-        session_query: None,
-        session: None,
+        session,
         sleeping: false,
     };
 
@@ -236,15 +149,7 @@ pub fn run(options: Options) -> Result<()> {
         match poll.wait()? {
             TOKEN_BUS => {
                 for message in bus.poll_read()? {
-                    if let Some(change) = owners.handle(&mut bus, &message)? {
-                        watcher.logind_changed(&mut bus, change.owner.as_deref())?;
-                    }
-
-                    if owners.owner(LOGIN).is_some()
-                        && message.sender.as_deref() == owners.owner(LOGIN)
-                    {
-                        watcher.handle(&mut bus, message)?;
-                    }
+                    watcher.handle(&mut bus, message)?;
                 }
             }
             _ => {

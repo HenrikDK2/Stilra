@@ -1,0 +1,166 @@
+use crate::{AUTO_SESSION, MANAGER, MANAGER_PATH, SERVICE, SESSION};
+use std::{io, os::fd::AsFd, time::Duration};
+use stilra_dbus::{Connection, Kind, Message, Value};
+use stilra_sys::event::{Poll, Timer};
+
+/// System transition requested through logind.
+///
+/// ```
+/// let request = stilra_login::RequestKind::Power {
+///     action: stilra_login::PowerAction::Suspend,
+///     interactive: false,
+/// };
+/// ```
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PowerAction {
+    Suspend,
+    Reboot,
+    PowerOff,
+}
+
+/// An action directed to logind or this process's session.
+///
+/// ```no_run
+/// stilra_login::RequestKind::Lock.run()?;
+/// # Ok::<(), std::io::Error>(())
+/// ```
+pub enum RequestKind<'a> {
+    Power {
+        action: PowerAction,
+        interactive: bool,
+    },
+    Lock,
+    Brightness {
+        device: &'a str,
+        raw: u32,
+    },
+}
+
+impl RequestKind<'_> {
+    /// Send on a caller-owned bus. Check the returned request on bus readiness.
+    pub fn send(self, bus: &mut Connection) -> io::Result<Request> {
+        Ok(Request {
+            serial: bus.send(self.message())?,
+        })
+    }
+
+    /// Issue a one-shot request and wait for its reply on a private connection.
+    pub fn run(self) -> io::Result<()> {
+        Self::run_message(self.message())
+    }
+
+    /// Issue a one-shot request on a background thread.
+    pub fn spawn(self, completed: impl FnOnce(io::Result<()>) + Send + 'static) {
+        let message = self.message();
+        std::thread::spawn(move || completed(Self::run_message(message)));
+    }
+
+    fn message(self) -> Message {
+        match self {
+            Self::Power {
+                action,
+                interactive,
+            } => Message::call(
+                SERVICE,
+                MANAGER_PATH,
+                MANAGER,
+                match action {
+                    PowerAction::Suspend => "Suspend",
+                    PowerAction::Reboot => "Reboot",
+                    PowerAction::PowerOff => "PowerOff",
+                },
+                vec![Value::Bool(interactive)],
+            ),
+            Self::Lock => Message::call(SERVICE, AUTO_SESSION, SESSION, "Lock", vec![]),
+            Self::Brightness { device, raw } => brightness(SERVICE, AUTO_SESSION, device, raw),
+        }
+    }
+
+    fn run_message(message: Message) -> io::Result<()> {
+        const BUS: u64 = 1;
+        const TIMEOUT: u64 = 2;
+        const WAIT: Duration = Duration::from_secs(5);
+
+        let mut bus = Connection::system()?;
+        let poll = Poll::new()?;
+        let timeout = Timer::new()?;
+        timeout.set(WAIT.as_nanos() as u64 / u64::from(stilra_os::time::scale()))?;
+        poll.watch(timeout.as_fd(), TIMEOUT)?;
+        let request = Request {
+            serial: bus.send(message)?,
+        };
+
+        loop {
+            poll.watch_service(bus.as_fd(), BUS, true, bus.wants_write(), false)?;
+
+            if poll.wait()? == TIMEOUT {
+                return Err(io::ErrorKind::TimedOut.into());
+            }
+
+            if let Some(reply) = request.read_reply(&mut bus)? {
+                return match reply.kind {
+                    Kind::Error => Err(io::Error::other(error_text(&reply))),
+                    _ => Ok(()),
+                };
+            }
+        }
+    }
+}
+
+/// A pending reply to one of this client's requests.
+///
+/// ```no_run
+/// # fn ready(bus: &mut stilra_dbus::Connection) -> std::io::Result<()> {
+/// let request = stilra_login::RequestKind::Lock.send(bus)?;
+/// // Once the bus is ready:
+/// let finished = request.read_ready(bus)?;
+/// # Ok(())
+/// # }
+/// ```
+pub struct Request {
+    serial: u32,
+}
+
+impl Request {
+    /// Flush requests and check for the reply on a dedicated connection.
+    pub fn read_ready(&self, bus: &mut Connection) -> io::Result<bool> {
+        match self.read_reply(bus)? {
+            Some(reply) if reply.kind == Kind::Error => {
+                Err(io::Error::other(reply.error_name.unwrap_or_default()))
+            }
+            Some(_) => Ok(true),
+            None => Ok(false),
+        }
+    }
+
+    fn read_reply(&self, bus: &mut Connection) -> io::Result<Option<Message>> {
+        bus.flush()?;
+        Ok(bus
+            .poll_read()?
+            .into_iter()
+            .find(|reply| reply.reply_serial == Some(self.serial)))
+    }
+}
+
+fn error_text(reply: &Message) -> String {
+    let name = reply.error_name.as_deref().unwrap_or("error");
+
+    match reply.body.first() {
+        Some(Value::String(text)) => format!("{name}: {text}"),
+        _ => name.to_owned(),
+    }
+}
+
+pub(super) fn brightness(owner: &str, path: &str, device: &str, raw: u32) -> Message {
+    Message::call(
+        owner,
+        path,
+        SESSION,
+        "SetBrightness",
+        vec![
+            Value::String("backlight".into()),
+            Value::String(device.into()),
+            Value::U32(raw),
+        ],
+    )
+}

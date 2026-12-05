@@ -1,4 +1,6 @@
-use crate::{Painter, Text, Theme};
+use crate::{Painter, Rect, Rgba, Text, Theme, text::Style};
+
+const SHADOW_DEPTH: i32 = 14;
 
 /// What a widget paints with: the surface painter, the shared text cache and
 /// the theme tokens. Borrows only; build one per frame or per widget group.
@@ -26,6 +28,94 @@ impl<'a, 'p> Brush<'a, 'p> {
             painter,
             text,
             theme,
+        }
+    }
+
+    /// Paint a natural-size label at a logical origin.
+    pub fn label_at(&mut self, value: &str, style: Style, x: i32, y: i32, color: Rgba) {
+        let scale = self.painter.scale();
+        let at = (scale.physical(x), scale.physical(y));
+
+        self.text.draw(
+            &mut self.painter.canvas,
+            value,
+            style.scaled(scale),
+            at,
+            color,
+        );
+    }
+
+    /// Align a natural-size label to the center of the logical line box.
+    pub fn caption(&mut self, value: &str, style: Style, area: Rect, color: Rgba) {
+        let scale = self.painter.scale();
+        let (center_x, _) = area.center();
+        let y = area.y + (area.height - style.line()) / 2;
+        let at = (scale.physical(center_x), scale.physical(y));
+
+        self.text.draw_centered(
+            &mut self.painter.canvas,
+            value,
+            style.scaled(scale),
+            at,
+            color,
+        );
+    }
+
+    /// Paint a left-aligned label, fitting height and ellipsizing to the width.
+    pub fn label_left(&mut self, value: &str, style: impl Into<Style>, area: Rect, color: Rgba) {
+        self.painter
+            .label_left(self.text, value, style, area, color);
+    }
+
+    /// Paint wrapped lines and return their height in logical pixels.
+    pub fn paragraph(
+        &mut self,
+        value: &str,
+        style: Style,
+        area: Rect,
+        max_lines: usize,
+        color: Rgba,
+    ) -> i32 {
+        let scale = self.painter.scale();
+        let used = self.text.draw_wrapped(
+            &mut self.painter.canvas,
+            value,
+            style.scaled(scale),
+            (area.scaled(scale), max_lines),
+            color,
+        );
+
+        scale.logical_ceil(used)
+    }
+
+    pub fn focus_ring(&mut self, rect: Rect, radius: i32) {
+        self.painter.focus_ring(rect, radius, self.theme);
+    }
+
+    /// Fade the viewport edges wherever rows continue out of view.
+    pub fn scroll_shadows(&mut self, area: Rect, scroll: i32, max_scroll: i32) {
+        let strength = self.theme.shadow;
+
+        for step in 0..SHADOW_DEPTH {
+            let fade = (SHADOW_DEPTH - step) as u32;
+            let alpha = (u32::from(strength.alpha) * fade / SHADOW_DEPTH as u32 / 2).min(255);
+            let color = Rgba {
+                alpha: alpha as u8,
+                ..strength
+            };
+
+            if scroll > 0 {
+                self.painter
+                    .fill(Rect::new(area.x, area.y + step, area.width, 1), 0, color);
+            }
+
+            if scroll < max_scroll {
+                self.painter.fill(
+                    Rect::new(area.x, area.bottom() - 1 - step, area.width, 1),
+                    0,
+                    color,
+                );
+            }
         }
     }
 }

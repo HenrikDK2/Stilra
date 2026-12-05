@@ -21,6 +21,8 @@ mod duration;
 mod edit;
 mod file;
 mod lexer;
+#[cfg(feature = "watch")]
+mod watch;
 mod word;
 
 pub use color::{Alpha, Color};
@@ -29,4 +31,6 @@ pub use duration::{DurationError, DurationRule, Units, parse_nanos};
 pub use edit::{EditError, set_block_settings};
 pub use file::{create_default, default_path, edit_file, ensure_block, load_block};
 pub use lexer::{block_header, block_settings, first_word, uncomment, uncomment_color_value};
+#[cfg(feature = "watch")]
+pub use watch::WatchedConfig;
 pub use word::{Line, Word};

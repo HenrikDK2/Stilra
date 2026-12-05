@@ -26,13 +26,13 @@ impl Notice {
     pub fn watch(
         &self,
         poll: &stilra_sys::event::Poll,
-        config: Option<&stilra_sys::inotify::Watch>,
+        config: Option<&stilra_config::WatchedConfig>,
     ) -> io::Result<()> {
         use std::os::fd::AsFd;
         poll.watch(self.timer.as_fd(), 10)?;
 
         if let Some(w) = config {
-            poll.watch(w.as_fd(), 8)?;
+            w.register(poll, 8)?;
         }
 
         Ok(())

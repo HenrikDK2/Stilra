@@ -11,7 +11,6 @@ mod brightness;
 mod command;
 mod indicator;
 mod instance;
-mod logind;
 mod power;
 mod reading;
 

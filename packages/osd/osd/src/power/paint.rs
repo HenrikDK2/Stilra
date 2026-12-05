@@ -2,14 +2,12 @@
 
 use super::{
     layout::Layout,
-    menu::{CANCEL, CONFIRM, ITEMS, Item, Menu, View},
+    menu::{ITEMS, Item, Menu, View},
 };
 
 use stilra_ui::{
-    Brush, IconKind, Painter, Rect, Rgba, Text, Theme,
-    interact::State,
-    text::Style,
-    widgets::{Button, Kind},
+    Brush, IconKind, Painter, Rect, Rgba, Text, Theme, interact::State, text::Style,
+    widgets::Button,
 };
 
 const CARD_RADIUS: i32 = 18;
@@ -98,12 +96,10 @@ fn confirm(brush: &mut Brush, item: Item, menu: &Menu, layout: &Layout) {
         .painter
         .label_ellipsized(brush.text, item.warning(), WARNING, warning, text2);
 
-    let cancel = Button::new(layout.button(CANCEL, menu.view), "Cancel");
-    let danger = brush.theme.danger;
-    let accept = Button::new(layout.button(CONFIRM, menu.view), item.label())
-        .kind(Kind::Plain)
-        .fill(danger);
-
-    cancel.paint(brush, highlighted(menu.focus == CANCEL));
-    accept.paint(brush, highlighted(menu.focus == CONFIRM));
+    menu.confirm.paint(
+        brush,
+        layout.footer(menu.view),
+        ["Cancel", item.label()],
+        Some(menu.confirm.focus()),
+    );
 }

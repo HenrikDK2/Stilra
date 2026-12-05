@@ -78,7 +78,7 @@ impl Host {
             .is_some_and(|at| std::time::Instant::now() >= at);
 
         if let (true, Some(consent)) = (due, &mut self.consent) {
-            consent.consent.armed = true;
+            consent.consent.arm();
             self.arm_at = None;
             self.paint_consent();
         }
