@@ -65,6 +65,9 @@ undocumented_unsafe_blocks = "deny"
 allow_attributes_without_reason = "deny"
 allow_attributes = "deny"
 
+[profile.dev]
+debug = "line-tables-only"
+
 [profile.release]
 opt-level = 3
 lto = "fat"
@@ -82,5 +85,5 @@ strip = false
 # Keep dev assertions and incremental builds while optimizing the code they run.
 [profile.flow]
 inherits = "dev"
-opt-level = 2
+opt-level = 1
 debug = 0
