@@ -164,8 +164,7 @@ impl<'a> Session<'a> {
         }
 
         let hotplug = hotplug::watch(poll)?;
-        let timer = Timer::new()?;
-        poll.watch(timer.as_fd(), 7)?;
+        let timer = Timer::registered(poll, 7)?;
         poll.watch(card.as_fd(), 6)?;
         Ok(Self {
             poll,

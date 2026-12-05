@@ -88,10 +88,9 @@ impl Memory {
                 let file = harness::shm_file(BYTES)?;
                 file.write_all_at(&pixels, 0)?;
 
-                let pool = shm.create_pool(file.as_fd(), BYTES as i32, handle, ());
-                let format = wl_shm::Format::Argb8888;
-                let buffer = pool.create_buffer(0, width, height, STRIDE, format, handle, ());
-                pool.destroy();
+                let pool = stilra_wlclient::ShmPool::from_file(shm, handle, &file, BYTES as i32);
+                let buffer = pool.buffer(0, (width, height), STRIDE, wl_shm::Format::Argb8888, ());
+                drop(pool);
 
                 Ok((buffer, Box::new(file)))
             }

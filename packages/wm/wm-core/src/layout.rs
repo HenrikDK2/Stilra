@@ -1,8 +1,9 @@
 //! Column layouts: named column weights, slot order and tile rectangles.
 
-mod rect;
+pub use stilra_scale::{Rect, Remainder};
 
-pub use rect::{BORDER, Rect, Remainder};
+/// Window border width in logical pixels on each side of a tile.
+pub const BORDER: i32 = 2;
 
 /// Smallest tile size in pixels that gaps may not squeeze below.
 const MIN_TILE: i32 = 5;

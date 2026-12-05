@@ -1,6 +1,7 @@
 //! Shm buffer allocation and damage copies for nested output windows.
 
 use super::*;
+use stilra_wlclient::ShmPool;
 
 impl Window {
     pub(super) fn attach(
@@ -86,16 +87,15 @@ fn create_slot(
     tag: (u64, u64, usize),
 ) -> io::Result<Slot> {
     let bytes = area.w * area.h * 4;
-    let (memory, file) = stilra_sys::memory::OutputMemory::wayland_pool(bytes as usize)?;
-    let pool = shm.create_pool(file.as_fd(), bytes, queue, ());
+    let (memory, pool) = ShmPool::mapped(shm, queue, bytes as usize)?;
 
     let format = if hdr {
         wl_shm::Format::Xrgb2101010
     } else {
         wl_shm::Format::Xrgb8888
     };
-    let buffer = pool.create_buffer(0, area.w, area.h, area.w * 4, format, queue, tag);
-    pool.destroy();
+    let buffer = pool.packed_buffer((area.w, area.h), format, tag);
+    drop(pool);
 
     Ok(Slot {
         buffer,

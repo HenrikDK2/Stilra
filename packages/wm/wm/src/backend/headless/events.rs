@@ -21,9 +21,7 @@ impl Events {
         dump: Option<std::path::PathBuf>,
         mut clock: Option<fake_clock::Clock>,
     ) -> io::Result<Self> {
-        use std::os::fd::AsFd;
-        let timer = stilra_sys::event::Timer::new()?;
-        poll.watch(timer.as_fd(), 5)?;
+        let timer = stilra_sys::event::Timer::registered(poll, 5)?;
 
         if let Some(clock) = &mut clock {
             clock.watch(poll)?;

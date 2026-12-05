@@ -20,7 +20,11 @@
 
 #![forbid(unsafe_code)]
 
+mod rect;
+mod region;
 mod transform;
+pub use rect::{Rect, Remainder};
+pub use region::Region;
 pub use transform::Transform;
 
 /// Units per 1.0, as in `wp_fractional_scale_v1`.

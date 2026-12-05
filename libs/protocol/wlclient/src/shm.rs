@@ -1,11 +1,8 @@
 //! Shared-memory buffers recycled through compositor release.
 
-use std::{
-    os::fd::AsFd,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
 };
 
 use wayland_client::{
@@ -19,6 +16,8 @@ use wayland_client::{
 };
 
 use stilra_sys::memory::OutputMemory;
+
+use crate::ShmPool;
 
 use crate::{Error, Size};
 
@@ -341,21 +340,11 @@ where
         return Err(out_of_range);
     }
 
-    let (memory, file) = OutputMemory::wayland_pool(bytes as usize)?;
+    let (memory, pool) = ShmPool::mapped(shm, queue, bytes as usize)?;
     let state = Arc::new(BufferData::default());
-    let pool = shm.create_pool(file.as_fd(), bytes, queue, ());
-    let buffer = pool.create_buffer(
-        0,
-        size.width as i32,
-        size.height as i32,
-        stride,
-        format,
-        queue,
-        state.clone(),
-    );
-
-    // The buffer keeps the pool's memory; the pool object is not needed again.
-    pool.destroy();
+    let dimensions = (size.width as i32, size.height as i32);
+    let buffer = pool.buffer(0, dimensions, stride, format, state.clone());
+    drop(pool);
 
     Ok(Slot {
         buffer,

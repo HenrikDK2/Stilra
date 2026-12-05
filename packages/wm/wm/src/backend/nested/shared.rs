@@ -1,6 +1,7 @@
 use super::*;
 use crate::render::direct::DirectPresent;
 use std::sync::Mutex;
+use stilra_wlclient::ShmPool;
 
 pub(super) fn damage_host_buffer(surface: &wl_surface::WlSurface, rect: wm_core::layout::Rect) {
     if surface.version() >= 4 {
@@ -39,18 +40,14 @@ pub(super) fn shared_buffer(
     frame: &DirectPresent,
 ) -> wl_buffer::WlBuffer {
     let buffer = frame.shm();
-    let pool = shm.create_pool(buffer.file.as_fd(), pool_size(buffer) as i32, queue, ());
-    let host_buffer = pool.create_buffer(
+    let pool = ShmPool::from_file(shm, queue, &buffer.file, pool_size(buffer) as i32);
+    pool.buffer(
         buffer.offset as i32,
-        buffer.w,
-        buffer.h,
+        (buffer.w, buffer.h),
         buffer.stride as i32,
         wl_shm::Format::Xrgb8888,
-        queue,
         Mutex::new(Some(frame.clone())),
-    );
-    pool.destroy();
-    host_buffer
+    )
 }
 
 impl Dispatch<wl_buffer::WlBuffer, Mutex<Option<DirectPresent>>> for State {

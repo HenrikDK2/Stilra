@@ -28,8 +28,7 @@ impl Notice {
         poll: &stilra_sys::event::Poll,
         config: Option<&stilra_config::WatchedConfig>,
     ) -> io::Result<()> {
-        use std::os::fd::AsFd;
-        poll.watch(self.timer.as_fd(), 10)?;
+        self.timer.watch(poll, 10)?;
 
         if let Some(w) = config {
             w.register(poll, 8)?;

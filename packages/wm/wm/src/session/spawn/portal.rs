@@ -1,10 +1,5 @@
 use std::{
-    ffi::OsString,
-    io,
-    os::{fd::AsFd, unix::net::UnixStream},
-    process::Child,
-    sync::Arc,
-    time::Duration,
+    ffi::OsString, io, os::unix::net::UnixStream, process::Child, sync::Arc, time::Duration,
 };
 
 use stilra_desktop::Launch;
@@ -56,7 +51,7 @@ impl Portal {
     }
 
     pub fn watch(&self, poll: &Poll) -> io::Result<()> {
-        poll.watch(self.timer.as_fd(), TOKEN)
+        self.timer.watch(poll, TOKEN)
     }
 
     pub fn words(&self) -> Option<&[OsString]> {

@@ -1,5 +1,4 @@
 use crate::handlers::*;
-use std::os::fd::AsFd;
 use stilra_sys::{event::Timer, time::monotonic_ns};
 use wayland_protocols::wp::{
     commit_timing::v1::server::{
@@ -94,8 +93,7 @@ impl State {
         if deadline != scheduler.armed {
             if let Some(deadline) = deadline {
                 if scheduler.timer.is_none() {
-                    let timer = Timer::new()?;
-                    self.dma_poll.watch(timer.as_fd(), TOKEN)?;
+                    let timer = Timer::registered(&self.dma_poll, TOKEN)?;
                     scheduler.timer = Some(timer);
                 }
 

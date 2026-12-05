@@ -3,7 +3,6 @@
 use crate::{state::State, trace::Event};
 use std::{
     io,
-    os::fd::AsFd,
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -58,7 +57,7 @@ impl Night {
     }
 
     pub(crate) fn watch(&self, poll: &Poll) -> io::Result<()> {
-        poll.watch(self.timer.as_fd(), TOKEN)
+        self.timer.watch(poll, TOKEN)
     }
 
     /// Divides schedule and fade times by `scale`; `WM_TEST_CLOCK` starts the clock at a unix time.

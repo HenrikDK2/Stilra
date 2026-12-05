@@ -25,7 +25,7 @@ use crate::{
 };
 
 use session::{Retired, Stream};
-use std::{collections::HashMap, io, os::fd::AsFd};
+use std::{collections::HashMap, io};
 use stilra_sys::event::{Poll, Timer};
 
 /// First epoll token of the producer; tokens below belong to the portal.
@@ -181,7 +181,7 @@ impl Streams for Producer {
 
     fn watch(&mut self, poll: &Poll) -> io::Result<()> {
         if !self.timer_watched {
-            poll.watch(self.timer.as_fd(), TIMER_TOKEN)?;
+            self.timer.watch(poll, TIMER_TOKEN)?;
             self.timer_watched = true;
         }
 

@@ -87,6 +87,7 @@ mod output;
 pub mod scale;
 pub mod seat;
 mod shm;
+mod shm_pool;
 mod size;
 mod source;
 pub mod xdg;
@@ -107,6 +108,7 @@ pub use seat::{
 
 pub use scale::{Scale, ScaleHandler, Scaling, SurfaceScale};
 pub use shm::{BufferData, Slot, SlotRing};
+pub use shm_pool::ShmPool;
 pub use size::Size;
 pub use source::Source;
 pub use xdg::{Configure, Popup, Window, XdgData, XdgHandler};

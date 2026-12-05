@@ -52,7 +52,7 @@ impl Flow {
         let timeout = Timer::new().unwrap();
 
         timeout.set(TIMEOUT_NS).unwrap();
-        poll.watch(timeout.as_fd(), TIMEOUT_TOKEN).unwrap();
+        timeout.watch(&poll, TIMEOUT_TOKEN).unwrap();
 
         Self {
             children: Vec::new(),
