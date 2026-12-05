@@ -5,12 +5,20 @@ use crate::codes::*;
 /// Contacts tracked at once; further slots are ignored.
 pub(super) const MAX_SLOTS: usize = 5;
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum Contact {
+    #[default]
+    Finger,
+    Thumb,
+    /// Palm, edge contact or touch while typing.
+    Rejected,
+}
+
 /// One finger on the pad, positions in device units.
 #[derive(Debug, Clone, Copy, Default)]
 pub(super) struct Slot {
     pub active: bool,
-    /// Ignored for good: palm, edge contact or touch while typing.
-    pub palm: bool,
+    pub contact: Contact,
     /// Touched down since the last frame.
     pub fresh: bool,
     pub x: i32,
@@ -23,7 +31,7 @@ pub(super) struct Slot {
 impl Slot {
     /// Counts as a finger for gestures.
     pub fn live(&self) -> bool {
-        self.active && !self.palm
+        self.active && self.contact == Contact::Finger
     }
 }
 
@@ -68,7 +76,7 @@ impl Slots {
             ABS_MT_TRACKING_ID => slot.active = false,
             ABS_MT_POSITION_X => slot.x = value,
             ABS_MT_POSITION_Y => slot.y = value,
-            ABS_MT_TOOL_TYPE => slot.palm |= value == MT_TOOL_PALM,
+            ABS_MT_TOOL_TYPE if value == MT_TOOL_PALM => slot.contact = Contact::Rejected,
             _ => {}
         }
     }

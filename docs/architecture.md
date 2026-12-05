@@ -148,7 +148,7 @@ handlers/commit_timing.rs  FIFO barriers and timestamp gates for the deferred co
 handlers/dnd.rs, dnd_offer.rs, toplevel_drag.rs  pointer drag grab, target offers and xdg attachment
 handlers/output.rs, viewporter.rs, positioner.rs  wl_output and xdg-output; wp_viewporter and wp_fractional_scale_v1 surface state; xdg_positioner placement
 handlers/background_effect.rs  ext_background_effect_v1 blur regions (protocol from `wayland-protocols` staging; no vendored XML)
-animation.rs   window animations (open, close, retile, workspace slide, outline fade) on the frame clock; animation/ owns paths, per-frame advance, start hooks and close snapshots
+animation.rs   window animations (open, close, retile, workspace slide, outline fade) on the frame clock; animation/ owns paths, per-frame advance, start hooks, workspace swipe previews and close snapshots
 drag.rs        floating transitions and interactive move/resize; floating tiles hug the committed buffer (`Surface::tile`, state/window.rs); drag/tile.rs owns the preview toggle and drop; animation/preview.rs animates the highlight; render/tile_preview.rs supplies rounded spans to both renderers
 handlers/session_lock.rs  ext-session-lock-v1: lock state, lock surfaces; arrange (state/arrange.rs) hides everything else, `shortcuts_inhibited` and `execute` gate input while locked
 handlers/input_lock.rs  keyboard shortcut inhibit, pointer constraints and relative pointer (input_lock/)
@@ -160,7 +160,7 @@ cursor_theme.rs  Xcursor theme lookup and image loading (no wm state); kms/plan/
 input.rs       keyboard routing (input/pass.rs: `global-keys`/`exclusive-keys`); input/layouts.rs validates configured XKB maps and tracks the selected group; commands.rs applies wm-core actions
 input_devices.rs  device registry (`Devices`: decoders, per-device `Settings` from `input` blocks, live reload, key repeat); input_devices/apply.rs delivers events to clients, source.rs feeds fake devices from evdev FIFOs, kms/routed.rs feeds KMS pointing and touch devices
 input_devices/touch.rs  wl_touch contact routing and focus, with device coordinates normalized by libs/input/src/touchscreen.rs
-handlers/tablet.rs  tablet seat, pen and pad resources; libs/input/src/tablet.rs decodes pen reports
+handlers/tablet.rs  tablet seat, tool and pad resources; libs/input/src/tablet.rs decodes tool and pad reports
 handlers/pointer_gestures.rs  zwp_pointer_gestures_v1 (swipe, pinch, hold to the client under the pointer) and the workspace swipe
 pointer.rs     pointer focus and button delivery; pointer/follow.rs focus follows mouse and output; pointer/space.rs logical pointer space across outputs
 overlay.rs     config error panel and embedded overlay/font.rs glyphs

@@ -112,12 +112,37 @@ def input_tablet():
         line(client.stderr, rb"^pad button 1 Value\(Pressed\)$")
         line(client.stderr, rb"^pad button 1 Value\(Released\)$")
 
+        pad.send(3_100, (EV_ABS, 0x08, 250), (EV_ABS, 0x03, 500))
+        line(client.stderr, rb"^ring angle 90$")
+        line(client.stderr, rb"^ring frame$")
+        line(client.stderr, rb"^strip position 32768$")
+        line(client.stderr, rb"^strip frame$")
+        pad.send(3_200, (EV_ABS, 0x08, -1), (EV_ABS, 0x03, 0))
+        line(client.stderr, rb"^ring stop$")
+        line(client.stderr, rb"^strip stop$")
+
+        pad.send(3_300, (EV_ABS, 0x28, 1), (EV_ABS, 0x08, 0))
+        line(client.stderr, rb"^ring angle 0$")
+        pad.send(3_400, (EV_ABS, 0x08, 0), (EV_ABS, 0x28, 0))
+        line(client.stderr, rb"^ring stop$")
+
         pen.send(4_000, (EV_KEY, BTN_TOOL_PEN, 0))
         line(client.stderr, rb"^tablet up$")
         line(client.stderr, rb"^tablet button 331 Value\(Released\)$")
         line(client.stderr, rb"^tablet out$")
         line(client.stderr, rb"^tablet frame$")
         line(client.stderr, rb"^pad leave$")
+
+        for index, (code, kind) in enumerate(
+            ((0x141, "Eraser"), (0x144, "Airbrush"), (0x146, "Mouse"), (0x147, "Lens"))
+        ):
+            pen.send(5_000 + index, (EV_KEY, code, 1))
+            line(client.stderr, rf"^tablet type Value\({kind}\)$".encode())
+            line(client.stderr, rb"^tablet in$")
+            line(client.stderr, rb"^tablet frame$")
+            pen.send(5_100 + index, (EV_KEY, code, 0))
+            line(client.stderr, rb"^tablet out$")
+
         s.finish()
 
 
@@ -224,7 +249,35 @@ def input_buttons():
         line(client.stderr, rb"^button 273 down$")
 
 
+def input_relative_scaled():
+    config = "output {\n scale = 2\n}\ninput *combo {\n speed = 1\n left-handed = yes\n}\n"
+
+    with devices(config, ("keyboard-mouse", "Test Combo")) as (s, client, fakes):
+        mouse = fakes["keyboard-mouse"]
+        pointer_to_window(client, mouse)
+        mouse.send(2_000, (EV_REL, REL_X, 3))
+        line(client.stderr, rb"^relative 6\.00 0\.00 3\.00 0\.00$")
+        before, _ = motion(client)
+        mouse.send(3_000, (EV_REL, REL_X, 3))
+        line(client.stderr, rb"^relative 6\.00 0\.00 3\.00 0\.00$")
+        after, _ = motion(client)
+        assert after - before == 6, (before, after)
+
+        mouse.send(4_000, (EV_REL, REL_X, 200))
+        line(client.stderr, rb"^relative 400\.00 0\.00 200\.00 0\.00$")
+        motion(client)
+        mouse.send(5_000, (EV_REL, REL_X, 3))
+        line(client.stderr, rb"^relative 6\.00 0\.00 3\.00 0\.00$")
+        mouse.send(6_000, (EV_KEY, BTN_LEFT, 1), (EV_KEY, BTN_LEFT, 0))
+        line(client.stderr, rb"^button 273 down$")
+        line(client.stderr, rb"^button 273 up$")
+        type_y(mouse)
+        trace = s.finish()
+        assert ["key_in", "21:1"] in trace, trace
+
+
 INPUT_FLOWS = (
+    input_relative_scaled,
     input_accel,
     input_scroll,
     input_buttons,

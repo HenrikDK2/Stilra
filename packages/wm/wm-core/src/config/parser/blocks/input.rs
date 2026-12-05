@@ -21,6 +21,43 @@ impl Block<'_> {
 
         config.input.push(rule);
     }
+
+    pub(super) fn finish_gestures(self, config: &mut Config, errors: &mut Vec<Diagnostic>) {
+        use crate::config::SwipeAction;
+
+        const KEYS: [&str; 4] = [
+            "swipe-3-left",
+            "swipe-3-right",
+            "swipe-4-left",
+            "swipe-4-right",
+        ];
+
+        for (key, value) in self.fields {
+            let Some(index) = KEYS.iter().position(|name| *name == key) else {
+                errors.push(value.error(format!("Unknown gesture {key}."), KEYS.join(", ")));
+                continue;
+            };
+
+            let action = match value.text {
+                "workspace" => Some(SwipeAction::Workspace),
+                "client" => Some(SwipeAction::Client),
+                "none" => Some(SwipeAction::Ignore),
+                text => {
+                    let words: Vec<_> = text.split_whitespace().collect();
+                    crate::config::action(&words).map(SwipeAction::Run)
+                }
+            };
+
+            if action.is_none() {
+                errors.push(value.error(
+                    "Unknown swipe action.",
+                    "workspace, client, none or a keybinding action",
+                ));
+            }
+
+            config.swipe_actions[index / 2][index % 2] = action;
+        }
+    }
 }
 
 fn yes_no(value: Word, kind: &str, errors: &mut Vec<Diagnostic>) -> Option<bool> {
@@ -59,6 +96,18 @@ fn apply_input_setting(rule: &mut InputRule, key: &str, value: Word, errors: &mu
         "output" => rule.output = Some(value.text.to_owned()),
         "natural-scroll" => rule.natural_scroll = yes_no(value, "a scroll setting", errors),
         "tap" => rule.tap = yes_no(value, "a tap setting", errors),
+        "tap-drag" => rule.tap_drag = yes_no(value, "a tap-drag setting", errors),
+        "drag-lock" => rule.drag_lock = yes_no(value, "a drag lock setting", errors),
+        "thumb-detection" => rule.thumb_detection = yes_no(value, "a thumb setting", errors),
+        "click-method" => {
+            rule.button_areas = value
+                .choice(
+                    "a click method",
+                    &[("button-areas", true), ("clickfinger", false)],
+                )
+                .map_err(|problem| errors.push(problem))
+                .ok();
+        }
         "left-handed" => rule.left_handed = yes_no(value, "a handedness setting", errors),
         "disable-while-typing" => {
             rule.disable_while_typing = yes_no(value, "a typing setting", errors);

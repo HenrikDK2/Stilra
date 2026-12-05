@@ -6,7 +6,7 @@ mod tap;
 
 use crate::{Accel, Event, Raw, Settings, codes::*};
 use modes::Mode;
-use slots::Slots;
+use slots::{Contact, Slots};
 use tap::Tap;
 
 /// Pointer pixels for one millimetre of finger travel at unit gain.
@@ -42,6 +42,9 @@ pub struct Touchpad {
     geometry: Geometry,
     slots: Slots,
     tap: Tap,
+    drag: tap::Drag,
+    vertical: Option<crate::touchscreen::Range>,
+    dropped: bool,
     mode: Mode,
     /// Live fingers at the last frame.
     fingers: usize,
@@ -64,12 +67,21 @@ impl Touchpad {
             },
             slots: Slots::default(),
             tap: Tap::default(),
+            drag: tap::Drag::default(),
+            vertical: None,
+            dropped: false,
             mode: Mode::Idle,
             fingers: 0,
             last_frame_us: 0,
             typing_until_us: 0,
             click: None,
         }
+    }
+
+    /// Adds the measured vertical range for bottom-edge detection.
+    pub fn with_vertical_range(mut self, range: Option<crate::touchscreen::Range>) -> Self {
+        self.vertical = range;
+        self
     }
 
     /// Applies new settings at once; fingers on the pad keep their gesture.
@@ -87,6 +99,17 @@ impl Touchpad {
 
     pub fn event(&mut self, raw: Raw, out: &mut impl FnMut(Event)) {
         match (raw.kind, raw.code) {
+            (EV_SYN, SYN_DROPPED) => {
+                self.end_mode(true, out);
+                self.drag.release(out);
+                self.click(0, out);
+                self.slots = Slots::default();
+                self.fingers = 0;
+                self.mode = Mode::Idle;
+                self.dropped = true;
+            }
+            (EV_SYN, SYN_REPORT) if self.dropped => self.dropped = false,
+            _ if self.dropped => {}
             (EV_ABS, code) => self.slots.absolute(code, raw.value),
             (EV_KEY, BTN_LEFT) => self.click(raw.value, out),
             (EV_KEY, code @ (BTN_RIGHT | BTN_MIDDLE)) if raw.value != 2 => out(Event::Button {
@@ -102,10 +125,16 @@ impl Touchpad {
     fn click(&mut self, value: i32, out: &mut impl FnMut(Event)) {
         match (value, self.click) {
             (1, None) => {
-                let code = match self.fingers {
-                    2 => BTN_RIGHT,
-                    3 => BTN_MIDDLE,
-                    _ => BTN_LEFT,
+                self.drag.release(out);
+
+                let code = if self.settings.button_areas {
+                    self.area_button()
+                } else {
+                    match self.slots.live().count() {
+                        2 => BTN_RIGHT,
+                        3 => BTN_MIDDLE,
+                        _ => BTN_LEFT,
+                    }
                 };
 
                 self.click = Some(code);
@@ -125,6 +154,10 @@ impl Touchpad {
         self.last_frame_us = time_us;
         self.reject_palms(time_us);
 
+        if !self.settings.tap || !self.settings.tap_drag {
+            self.drag.release(out);
+        }
+
         let count = self.slots.live().count();
 
         if count != self.fingers {
@@ -139,6 +172,26 @@ impl Touchpad {
         }
     }
 
+    fn area_button(&self) -> u16 {
+        let contact = self
+            .slots
+            .items
+            .iter()
+            .filter(|slot| slot.active && slot.contact != Contact::Rejected)
+            .max_by_key(|slot| slot.y);
+
+        if let Some(slot) = contact
+            && self
+                .vertical
+                .is_some_and(|range| range.normalize(slot.y) >= 0.88)
+            && f64::from(slot.x) >= self.geometry.width * 0.5
+        {
+            BTN_RIGHT
+        } else {
+            BTN_LEFT
+        }
+    }
+
     /// Marks new contacts at the borders or during typing as palms.
     fn reject_palms(&mut self, time_us: u64) {
         let typing = time_us < self.typing_until_us;
@@ -150,7 +203,17 @@ impl Touchpad {
         for slot in self.slots.items.iter_mut().filter(|slot| slot.fresh) {
             let edge = f64::from(slot.x) < low || f64::from(slot.x) > high;
 
-            slot.palm |= typing || edge;
+            let thumb = self.settings.thumb_detection
+                && self
+                    .vertical
+                    .is_some_and(|range| range.normalize(slot.y) >= 0.88);
+
+            if typing || edge {
+                slot.contact = Contact::Rejected;
+            } else if thumb && slot.contact == Contact::Finger {
+                slot.contact = Contact::Thumb;
+            }
+
             slot.start_x = slot.x;
             slot.last_x = slot.x;
             slot.last_y = slot.y;
@@ -166,11 +229,13 @@ impl Touchpad {
             self.tap.fingers(previous == 0, count, time_us);
         }
 
-        if count == 0
-            && let Some(code) = self.tap.lifted(self.settings.tap, time_us)
-        {
-            out(Event::Button { code, down: true });
-            out(Event::Button { code, down: false });
+        if count == 1 && previous == 0 {
+            self.drag.touch(self.settings, time_us, out);
+        } else if count > 1 {
+            self.drag.release(out);
+        } else if count == 0 {
+            let button = self.tap.lifted(self.settings.tap, time_us);
+            self.drag.lift(self.settings, time_us, button, out);
         }
 
         self.slots.reset_reference();

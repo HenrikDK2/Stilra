@@ -167,8 +167,40 @@ def touchpad_palm():
         assert clicks(client, r"^button 272 up$") == ["button 272 down", "button 272 up"]
 
 
+def touchpad_drag_and_areas():
+    config = (
+        "input *touchpad {\n accel = flat\n tap-drag = yes\n drag-lock = yes\n"
+        " thumb-detection = yes\n click-method = button-areas\n}\n"
+    )
+
+    with devices(config, MOUSE, PAD) as (s, client, fakes):
+        pad = fakes["touchpad"]
+        pointer_to_window(client, fakes["mouse"])
+        tap(pad, 1_000 * MS, (0, 500, 300))
+        assert clicks(client, r"^button 272 up$") == ["button 272 down", "button 272 up"]
+        pad.down(1_100 * MS, (0, 500, 300), (1, 660, 580))
+        line(client.stderr, rb"^button 272 down$")
+        pad.move(1_110 * MS, (0, 530, 300), (1, 750, 580))
+        line(client.stderr, rb"^relative 45\.00 0\.00 45\.00 0\.00$")
+        pad.up(1_120 * MS, 0)
+        pad.down(1_400 * MS, (0, 530, 300))
+        pad.move(1_410 * MS, (0, 555, 300))
+        assert not clicks(client, r"^relative 37\.50 ")
+        pad.up(1_420 * MS, 0)
+        tap(pad, 1_600 * MS, (0, 550, 300))
+        line(client.stderr, rb"^button 272 up$")
+
+        pad.send(1_700 * MS, (EV_KEY, BTN_LEFT, 1))
+        assert clicks(client, r"^button 273 down$") == ["button 273 down"]
+        pad.send(1_710 * MS, (EV_KEY, BTN_LEFT, 0))
+        line(client.stderr, rb"^button 273 up$")
+        pad.up(1_720 * MS, 1)
+        s.finish()
+
+
 TOUCHPAD_FLOWS = (
     touchpad_tap,
+    touchpad_drag_and_areas,
     touchpad_scroll,
     touchpad_accel,
     touchpad_typing,

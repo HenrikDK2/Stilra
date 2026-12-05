@@ -1,5 +1,5 @@
 //! `zwp_relative_pointer_manager_v1`: pointer motion deltas, sent also while a lock holds
-//! the pointer in place. Backends deliver unaccelerated motion, so both deltas match.
+//! the pointer in place.
 
 use super::*;
 use wayland_protocols::wp::relative_pointer::zv1::server::{
@@ -21,10 +21,10 @@ impl InputLock {
         &mut self,
         over: Option<&wl_surface::WlSurface>,
         time: u32,
-        dx: f64,
-        dy: f64,
+        (dx, dy): (f64, f64),
+        (raw_x, raw_y): (f64, f64),
     ) {
-        if dx == 0.0 && dy == 0.0 {
+        if dx == 0.0 && dy == 0.0 && raw_x == 0.0 && raw_y == 0.0 {
             return;
         }
 
@@ -39,7 +39,7 @@ impl InputLock {
 
         for pointer in &self.relative {
             if pointer.id().same_client_as(&surface.id()) {
-                pointer.relative_motion(high, low, dx, dy, dx, dy);
+                pointer.relative_motion(high, low, dx, dy, raw_x, raw_y);
             }
         }
     }

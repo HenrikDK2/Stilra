@@ -41,11 +41,16 @@ impl Default for Scroll {
 /// assert_eq!(settings.profile, Profile::Adaptive);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[expect(clippy::struct_excessive_bools, reason = "independent device options")]
 pub struct Settings {
     pub profile: Profile,
     /// -1 (slowest) to 1 (fastest).
     pub speed: f64,
     pub tap: bool,
+    pub tap_drag: bool,
+    pub drag_lock: bool,
+    pub thumb_detection: bool,
+    pub button_areas: bool,
     pub left_handed: bool,
     pub scroll: Scroll,
     pub disable_while_typing: bool,
@@ -71,6 +76,10 @@ impl Default for Settings {
             profile: Profile::Adaptive,
             speed: 0.0,
             tap: true,
+            tap_drag: false,
+            drag_lock: false,
+            thumb_detection: false,
+            button_areas: false,
             left_handed: false,
             scroll: Scroll::default(),
             disable_while_typing: true,

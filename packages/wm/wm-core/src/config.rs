@@ -23,7 +23,7 @@ pub use app::{App, Effects, Window, command_words};
 pub use color::{ColorTuning, Moment, NightLight, Phase, TimeOfYear};
 pub use combo::{Combo, HostKey};
 pub use input::{
-    DEFAULT_REPEAT, InputRule, output as input_output, repeat as key_repeat,
+    DEFAULT_REPEAT, InputRule, SwipeAction, output as input_output, repeat as key_repeat,
     resolve as resolve_input,
 };
 
@@ -159,6 +159,8 @@ pub struct Config {
     pub keyboard_keymap: Option<String>,
     /// `workspace-swipe`: whether three- and four-finger swipes switch workspaces; default yes.
     pub workspace_swipe: Option<bool>,
+    /// Horizontal left/right actions for three and four fingers.
+    pub swipe_actions: [[Option<SwipeAction>; 2]; 2],
     pub idle: Idle,
     pub apps: Vec<App>,
     pub layouts: Vec<Layout>,

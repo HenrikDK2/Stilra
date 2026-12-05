@@ -11,7 +11,12 @@ use std::{
     os::{fd::AsFd, unix::fs::OpenOptionsExt},
 };
 
-use stilra_input::{Raw, tablet::TabletAxes, touchscreen::Range};
+use stilra_input::{
+    Raw,
+    tablet::{PadAxes, TabletAxes},
+    touchscreen::Range,
+};
+
 use stilra_sys::event::Poll;
 
 /// Poll tokens of fake devices: `FIRST_TOKEN + index`.
@@ -27,6 +32,10 @@ const O_NONBLOCK: i32 = 0o4000;
 /// Touchpad of fake devices: 100 mm by 60 mm at 10 units per millimetre.
 const FAKE_PAD: PadGeometry = PadGeometry {
     width: 1000,
+    vertical: Some(Range {
+        minimum: 0,
+        maximum: 600,
+    }),
     units_per_mm_x: 10,
     units_per_mm_y: 10,
 };
@@ -94,8 +103,20 @@ impl FakeDevices {
                     y: FAKE_SCREEN,
                     pressure: Some(FAKE_SCREEN),
                 }),
-                "tablet-pad" => Spec::TabletPad(0b1111),
+                "tablet-pad" => Spec::TabletPad(PadAxes {
+                    buttons: 0b1111,
+                    axes: [
+                        Some(Range {
+                            minimum: 0,
+                            maximum: 999,
+                        }),
+                        None,
+                        Some(FAKE_SCREEN),
+                        Some(FAKE_SCREEN),
+                    ],
+                }),
                 "keyboard" => Spec::Keyboard,
+                "keyboard-mouse" => Spec::KeyboardMouse,
                 _ => return Err(io::Error::other(format!("bad device kind {kind}"))),
             };
 

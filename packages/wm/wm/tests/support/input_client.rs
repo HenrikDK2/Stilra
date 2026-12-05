@@ -7,6 +7,35 @@ use wayland_protocols::wp::pointer_gestures::zv1::client::{
     zwp_pointer_gesture_swipe_v1 as swipe, zwp_pointer_gestures_v1 as gestures,
 };
 
+use wayland_protocols::wp::relative_pointer::zv1::client::{
+    zwp_relative_pointer_manager_v1 as relative_manager, zwp_relative_pointer_v1 as relative,
+};
+
+delegate_noop!(Logger: ignore relative_manager::ZwpRelativePointerManagerV1);
+
+impl Dispatch<relative::ZwpRelativePointerV1, ()> for Logger {
+    fn event(
+        _: &mut Self,
+        _: &relative::ZwpRelativePointerV1,
+        event: relative::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        let relative::Event::RelativeMotion {
+            dx,
+            dy,
+            dx_unaccel,
+            dy_unaccel,
+            ..
+        } = event
+        else {
+            return;
+        };
+        eprintln!("relative {dx:.2} {dy:.2} {dx_unaccel:.2} {dy_unaccel:.2}");
+    }
+}
+
 struct Logger {
     configured: bool,
 }
@@ -197,6 +226,9 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let seat = globals.bind::<wl_seat::WlSeat, _, _>(handle, 1..=5, ())?;
     let pointer = seat.get_pointer(handle, ());
     seat.get_touch(handle, ());
+    let relative =
+        globals.bind::<relative_manager::ZwpRelativePointerManagerV1, _, _>(handle, 1..=1, ())?;
+    relative.get_relative_pointer(&pointer, handle, ());
     tablet::bind(&globals, handle, &seat)?;
     let gestures = globals.bind::<gestures::ZwpPointerGesturesV1, _, _>(handle, 1..=3, ())?;
     gestures.get_swipe_gesture(&pointer, handle, ());

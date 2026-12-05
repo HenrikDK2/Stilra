@@ -16,6 +16,7 @@ pub enum Event {
     Motion {
         dx: f64,
         dy: f64,
+        unaccelerated: (f64, f64),
     },
     Button {
         code: u16,
@@ -80,6 +81,7 @@ pub enum Event {
     TouchFrame,
     TouchCancel,
     Tablet(crate::tablet::TabletFrame),
+    TabletPadMotion(crate::tablet::PadMotion),
     TabletPadButton {
         button: u32,
         down: bool,

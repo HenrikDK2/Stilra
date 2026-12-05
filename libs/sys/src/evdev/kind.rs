@@ -9,7 +9,7 @@ use std::io;
 
 // linux/input-event-codes.h buttons that tell device classes apart.
 const BTN_0: usize = 0x100;
-const BTN_TOOL_PEN: usize = 0x140;
+const TABLET_TOOLS: [usize; 5] = [0x140, 0x141, 0x144, 0x146, 0x147];
 const BTN_TOOL_FINGER: usize = 0x145;
 const BTN_TOUCH: usize = 0x14a;
 const INPUT_PROP_DIRECT: usize = 1;
@@ -44,7 +44,7 @@ impl Capabilities {
         let positions = self.has_absolute(ABS_X) && self.has_absolute(ABS_Y)
             || self.has_absolute(ABS_MT_POSITION_X) && self.has_absolute(ABS_MT_POSITION_Y);
 
-        if positions && self.has_key(BTN_TOOL_PEN) {
+        if positions && TABLET_TOOLS.iter().any(|&code| self.has_key(code)) {
             return Some(Kind::Tablet);
         }
 

@@ -5,12 +5,12 @@ mod tool;
 
 use self::pad::Pad;
 use super::*;
-use stilra_input::tablet::TabletFrame;
+use stilra_input::tablet::{PadAxes, PadMotion, TabletFrame};
 use tool::Tool;
 use wayland_protocols::wp::tablet::zv2::server::{
     zwp_tablet_manager_v2 as manager, zwp_tablet_pad_group_v2 as group,
-    zwp_tablet_pad_v2 as pad_v2, zwp_tablet_seat_v2 as seat, zwp_tablet_tool_v2 as tool_v2,
-    zwp_tablet_v2 as tablet,
+    zwp_tablet_pad_ring_v2 as ring, zwp_tablet_pad_strip_v2 as strip, zwp_tablet_pad_v2 as pad_v2,
+    zwp_tablet_seat_v2 as seat, zwp_tablet_tool_v2 as tool_v2, zwp_tablet_v2 as tablet,
 };
 
 global!(manager::ZwpTabletManagerV2);
@@ -19,6 +19,8 @@ requests!(tablet::ZwpTabletV2);
 requests!(tool_v2::ZwpTabletToolV2);
 requests!(pad_v2::ZwpTabletPadV2);
 requests!(group::ZwpTabletPadGroupV2);
+requests!(ring::ZwpTabletPadRingV2);
+requests!(strip::ZwpTabletPadStripV2);
 
 impl Dispatch<manager::ZwpTabletManagerV2, ()> for State {
     fn request(
@@ -45,7 +47,7 @@ pub fn register(display: &DisplayHandle) {
 #[derive(Clone, Copy)]
 pub(crate) enum Hardware {
     Pen { pressure: bool },
-    Pad { buttons: u32 },
+    Pad(PadAxes),
 }
 
 struct Device {
@@ -75,8 +77,8 @@ impl Subscription {
                     self.tools.push((device.id, tool));
                 }
             }
-            Hardware::Pad { buttons } => {
-                if let Some(pad) = Pad::announce(&self.seat, &client, &self.display, buttons) {
+            Hardware::Pad(axes) => {
+                if let Some(pad) = Pad::announce(&self.seat, &client, &self.display, axes) {
                     self.pads.push((device.id, pad));
                 }
             }
@@ -132,7 +134,7 @@ impl Tablets {
         for subscription in &mut self.subscriptions {
             subscription.pads.retain_mut(|(id, pad)| {
                 if *id == device || self.active.is_none() {
-                    pad.leave(serial);
+                    pad.leave(serial, time);
                 }
 
                 if *id == device {
@@ -143,9 +145,7 @@ impl Tablets {
             });
             subscription.tools.retain_mut(|(id, tool)| {
                 if *id == device {
-                    tool.leave(serial, time);
-                    tool.object.removed();
-                    tool.tablet.removed();
+                    tool.remove(serial, time);
                 }
 
                 *id != device
@@ -161,6 +161,14 @@ impl Tablets {
         }
     }
 
+    pub fn pad_motion(&mut self, device: usize, time: u32, motion: PadMotion) {
+        for subscription in &mut self.subscriptions {
+            if let Some((_, pad)) = subscription.pads.iter_mut().find(|(id, _)| *id == device) {
+                pad.motion(time, motion);
+            }
+        }
+    }
+
     pub fn clear_focus(&mut self, serial: u32, time: u32) {
         self.active = None;
 
@@ -170,7 +178,7 @@ impl Tablets {
             }
 
             for (_, pad) in &mut subscription.pads {
-                pad.leave(serial);
+                pad.leave(serial, time);
             }
         }
     }
@@ -202,13 +210,14 @@ impl State {
             f64::from(rect.y) + frame.y * f64::from(rect.h - 1),
         );
         let target = frame
-            .near
+            .tool
+            .is_some()
             .then(|| self.input_target(point).map(|surface| surface.obj.clone()))
             .flatten();
         self.serial = self.serial.wrapping_add(1);
         let serial = self.serial;
 
-        if frame.near {
+        if frame.tool.is_some() {
             self.tablets.active = Some(device);
         } else if self.tablets.active == Some(device) {
             self.tablets.active = None;
@@ -219,12 +228,26 @@ impl State {
             else {
                 continue;
             };
+
+            if let Some(kind) = frame.tool
+                && !tool.select(
+                    kind,
+                    &subscription.seat,
+                    &subscription.display,
+                    serial,
+                    time,
+                )
+            {
+                continue;
+            }
+
             let focus = tool
                 .grab()
                 .or(target.as_ref())
                 .filter(|surface| tool.owns(surface));
             let place = frame
-                .near
+                .tool
+                .is_some()
                 .then(|| {
                     let surface = self
                         .surfaces

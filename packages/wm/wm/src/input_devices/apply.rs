@@ -17,9 +17,7 @@ impl State {
             Spec::Tablet(axes) => Some(Hardware::Pen {
                 pressure: axes.pressure.is_some(),
             }),
-            Spec::TabletPad(mask) => Some(Hardware::Pad {
-                buttons: mask.count_ones(),
-            }),
+            Spec::TabletPad(axes) => Some(Hardware::Pad(axes)),
             _ => None,
         };
 
@@ -58,11 +56,15 @@ impl State {
                 Event::TouchUp { .. } | Event::TouchFrame | Event::TouchCancel => {
                     self.touch_event(id, time, 0, event);
                 }
+                Event::TabletPadMotion(motion) => {
+                    self.note_input();
+                    self.tablets.pad_motion(id, time, motion);
+                }
                 Event::TabletPadButton { button, down } => {
                     self.note_input();
                     self.tablets.pad_button(id, time, button, down)
                 }
-                _ => self.apply_input(time, event),
+                _ => self.apply_input(id, time, raw.time_us, event),
             });
         }
 
@@ -70,9 +72,15 @@ impl State {
     }
 
     /// Applies `input` blocks at startup and on reload, including key repeat.
-    pub(crate) fn configure_input(&mut self, rules: Vec<wm_core::config::InputRule>, swipe: bool) {
+    pub(crate) fn configure_input(
+        &mut self,
+        rules: Vec<wm_core::config::InputRule>,
+        swipe: bool,
+        actions: [[Option<wm_core::config::SwipeAction>; 2]; 2],
+    ) {
         self.cancel_touches();
-        self.gestures.workspace_swipe = swipe;
+        self.cancel_workspace_swipe();
+        self.gestures.configure(swipe, actions);
         self.devices.configure(rules);
 
         let (rate, delay) = self.devices.repeat();
@@ -82,10 +90,16 @@ impl State {
         }
     }
 
-    pub(crate) fn apply_input(&mut self, time: u32, event: Event) {
+    fn apply_input(&mut self, id: usize, time: u32, raw_time: u64, event: Event) {
         match event {
             Event::Key { code, down } => self.key(time, u32::from(code), down),
-            Event::Motion { dx, dy } => self.pointer_relative(time, dx, dy),
+            Event::Motion {
+                dx,
+                dy,
+                unaccelerated,
+            } => {
+                self.pointer_relative(time, (dx, dy), unaccelerated);
+            }
             Event::Button { code, down } => {
                 let state = if down {
                     ButtonState::Pressed
@@ -100,18 +114,19 @@ impl State {
             Event::ScrollEnd => self.pointer_scroll_end(time),
             gesture => {
                 self.note_input();
-                self.gesture_event(time, gesture);
+                self.gesture_event(id, time, raw_time, gesture);
             }
         }
     }
 
-    /// Moves the pointer by `dx`, `dy` pixels, kept on the output.
-    pub(crate) fn pointer_relative(&mut self, time: u32, dx: f64, dy: f64) {
-        let (x, y) = self.host.position;
-        let x = (x + dx).clamp(0.0, f64::from(self.w - 1));
-        let y = (y + dy).clamp(0.0, f64::from(self.h - 1));
-
-        self.motion(time, x, y);
+    /// Moves the pointer by a logical delta, kept within the output layout.
+    pub(crate) fn pointer_relative(
+        &mut self,
+        time: u32,
+        delta: (f64, f64),
+        unaccelerated: (f64, f64),
+    ) {
+        self.motion_with_delta(time, self.pointer_moved_by(delta), delta, unaccelerated);
     }
 
     fn pointer_scroll(&mut self, time: u32, dx: f64, dy: f64, source: AxisSource) {

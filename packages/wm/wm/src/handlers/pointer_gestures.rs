@@ -1,7 +1,4 @@
 //! `zwp_pointer_gestures_v1`: swipe, pinch and hold from touchpads.
-//!
-//! Three- and four-finger horizontal swipes switch workspaces instead of
-//! reaching clients, unless `workspace-swipe = no`.
 
 use super::*;
 use stilra_input::Event as Input;
@@ -11,21 +8,51 @@ use wayland_protocols::wp::pointer_gestures::zv1::server::{
 };
 
 use wayland_server::protocol::wl_pointer::WlPointer;
-use wm_core::action::Action;
+use wm_core::{action::Action, config::SwipeAction};
 
 /// Finger travel in pixels that switches a workspace.
 const SWITCH_PX: f64 = 80.0;
 
-/// Who owns the swipe in progress.
+const FLICK_PX: f64 = 24.0;
+const FLICK_PX_PER_MS: f64 = 0.6;
+const FLICK_AGE_US: u64 = 50_000;
+
 #[derive(Default)]
 enum Swipe {
     #[default]
     Idle,
-    /// Begun; the first movement decides who gets it.
-    Pending(u32),
+    Pending(u32, u64),
     Client,
-    /// The compositor switches workspaces; `true` once it did.
-    Workspace(f64, bool),
+    Local(SwipeAction, Travel),
+}
+
+struct Travel {
+    distance: f64,
+    velocity: f64,
+    at: u64,
+}
+
+impl Travel {
+    fn update(&mut self, dx: f64, time: u64) {
+        let elapsed = time.saturating_sub(self.at);
+
+        if dx != 0.0 {
+            self.distance += dx;
+            self.velocity = if (1..=FLICK_AGE_US).contains(&elapsed) {
+                dx * 1000.0 / elapsed as f64
+            } else {
+                0.0
+            };
+            self.at = time;
+        }
+    }
+
+    fn commits(&self, time: u64) -> bool {
+        self.distance.abs() >= SWITCH_PX
+            || self.distance.abs() >= FLICK_PX
+                && time.saturating_sub(self.at) <= FLICK_AGE_US
+                && self.velocity * self.distance.signum() >= FLICK_PX_PER_MS
+    }
 }
 
 #[derive(Default)]
@@ -34,8 +61,19 @@ pub(crate) struct Gestures {
     pinches: Vec<(WlPointer, pinch::ZwpPointerGesturePinchV1)>,
     holds: Vec<(WlPointer, hold::ZwpPointerGestureHoldV1)>,
     route: Swipe,
-    /// Whether three- and four-finger horizontal swipes switch workspaces.
-    pub(crate) workspace_swipe: bool,
+    device: Option<usize>,
+    actions: [[SwipeAction; 2]; 2],
+}
+
+impl Gestures {
+    pub fn configure(&mut self, workspace: bool, actions: [[Option<SwipeAction>; 2]; 2]) {
+        let fallback = if workspace {
+            SwipeAction::Workspace
+        } else {
+            SwipeAction::Client
+        };
+        self.actions = actions.map(|pair| pair.map(|action| action.unwrap_or(fallback)));
+    }
 }
 
 global!(gestures::ZwpPointerGesturesV1);
@@ -76,16 +114,24 @@ fn focused(state: &State, pointer: &WlPointer) -> bool {
 }
 
 impl State {
-    pub(crate) fn gesture_event(&mut self, time: u32, event: Input) {
+    pub(crate) fn gesture_event(&mut self, device: usize, time: u32, raw_time: u64, event: Input) {
         self.serial = self.serial.wrapping_add(1);
         self.gestures.swipes.retain(|(_, g)| g.is_alive());
         self.gestures.pinches.retain(|(_, g)| g.is_alive());
         self.gestures.holds.retain(|(_, g)| g.is_alive());
 
         match event {
-            Input::SwipeBegin { fingers } => self.gestures.route = Swipe::Pending(fingers),
-            Input::SwipeUpdate { dx, dy } => self.swipe_update(time, dx, dy),
-            Input::SwipeEnd { cancelled } => self.swipe_end(time, cancelled),
+            Input::SwipeBegin { fingers } => {
+                self.swipe_end(time, raw_time, true);
+                self.gestures.device = Some(device);
+                self.gestures.route = Swipe::Pending(fingers, raw_time);
+            }
+            Input::SwipeUpdate { dx, dy } if self.gestures.device == Some(device) => {
+                self.swipe_update(time, raw_time, dx, dy);
+            }
+            Input::SwipeEnd { cancelled } if self.gestures.device == Some(device) => {
+                self.swipe_end(time, raw_time, cancelled);
+            }
             Input::PinchBegin { .. } | Input::PinchUpdate { .. } | Input::PinchEnd { .. } => {
                 self.pinch_event(time, event);
             }
@@ -94,59 +140,118 @@ impl State {
         }
     }
 
-    fn swipe_update(&mut self, time: u32, dx: f64, dy: f64) {
+    pub(crate) fn cancel_device_swipe(&mut self, device: usize, time: u32) {
+        if self.gestures.device == Some(device) {
+            self.swipe_end(time, 0, true);
+        }
+    }
+
+    pub(crate) fn cancel_workspace_swipe(&mut self) {
+        if matches!(self.gestures.route, Swipe::Local(..)) {
+            self.gestures.route = Swipe::Idle;
+            self.gestures.device = None;
+            self.end_workspace_preview(false, false);
+        }
+    }
+
+    fn swipe_update(&mut self, time: u32, raw_time: u64, dx: f64, dy: f64) {
         let route = std::mem::take(&mut self.gestures.route);
 
+        let route = match route {
+            Swipe::Pending(fingers, start) => {
+                let action = self.swipe_action(fingers, dx, dy);
+
+                if action == SwipeAction::Client {
+                    self.swipe_to_clients(|g, serial, surface| {
+                        g.begin(serial, time, surface, fingers)
+                    });
+                    Swipe::Client
+                } else {
+                    Swipe::Local(
+                        action,
+                        Travel {
+                            distance: 0.0,
+                            velocity: 0.0,
+                            at: start,
+                        },
+                    )
+                }
+            }
+            route => route,
+        };
+
         self.gestures.route = match route {
-            Swipe::Pending(_) if self.gestures.workspace_swipe && dx.abs() > dy.abs() => {
-                Swipe::Workspace(0.0, false)
-            }
-            Swipe::Pending(fingers) => {
-                self.swipe_to_clients(|g, serial, surface| g.begin(serial, time, surface, fingers));
-                self.swipe_to_clients(|g, _, _| g.update(time, dx, dy));
-                Swipe::Client
-            }
             Swipe::Client => {
                 self.swipe_to_clients(|g, _, _| g.update(time, dx, dy));
                 Swipe::Client
             }
-            Swipe::Workspace(total, switched) => return self.workspace_swipe(total + dx, switched),
-            Swipe::Idle => Swipe::Idle,
-        };
+            Swipe::Local(action, mut travel) => {
+                travel.update(dx, raw_time);
 
-        if let Swipe::Workspace(..) = self.gestures.route {
-            self.workspace_swipe(dx, false);
+                if action == SwipeAction::Workspace {
+                    if let Some(target) = self.swipe_target(travel.distance) {
+                        self.preview_workspace(target, travel.distance);
+                    } else {
+                        self.end_workspace_preview(false, false);
+                    }
+                }
+
+                Swipe::Local(action, travel)
+            }
+            route => route,
+        };
+    }
+
+    fn swipe_action(&self, fingers: u32, dx: f64, dy: f64) -> SwipeAction {
+        if self.session_lock.locked() || dx.abs() <= dy.abs() {
+            return SwipeAction::Client;
+        }
+
+        self.gestures
+            .actions
+            .get(fingers.wrapping_sub(3) as usize)
+            .map_or(SwipeAction::Client, |pair| pair[usize::from(dx > 0.0)])
+    }
+
+    fn swipe_target(&self, delta: f64) -> Option<usize> {
+        let active = self.model.active_workspace();
+
+        if delta < 0.0 {
+            (active + 1 < wm_core::focus::WORKSPACES).then_some(active + 1)
+        } else if delta > 0.0 {
+            active.checked_sub(1)
+        } else {
+            None
         }
     }
 
-    /// Switches one workspace once the fingers travelled far enough, left for next.
-    fn workspace_swipe(&mut self, total: f64, switched: bool) {
-        let switched = switched
-            || total.abs() >= SWITCH_PX && {
-                let active = self.model.active_workspace();
-
-                let target = if total < 0.0 {
-                    active + 1
-                } else {
-                    active.saturating_sub(1)
-                };
-
-                if target < wm_core::focus::WORKSPACES {
-                    self.execute(Action::Workspace(target));
-                }
-
-                true
-            };
-
-        self.gestures.route = Swipe::Workspace(total, switched);
-    }
-
-    fn swipe_end(&mut self, time: u32, cancelled: bool) {
+    fn swipe_end(&mut self, time: u32, raw_time: u64, cancelled: bool) {
+        self.gestures.device = None;
         let route = std::mem::take(&mut self.gestures.route);
 
-        if let Swipe::Client = route {
-            let serial = self.serial;
-            self.swipe_to_clients(|g, _, _| g.end(serial, time, i32::from(cancelled)));
+        match route {
+            Swipe::Client => {
+                let serial = self.serial;
+                self.swipe_to_clients(|g, _, _| g.end(serial, time, i32::from(cancelled)));
+            }
+            Swipe::Local(action, travel) => {
+                let commit = !cancelled && travel.commits(raw_time);
+
+                let action = match action {
+                    SwipeAction::Workspace if commit => {
+                        self.swipe_target(travel.distance).map(Action::Workspace)
+                    }
+                    SwipeAction::Run(action) if commit => Some(action),
+                    _ => None,
+                };
+
+                self.end_workspace_preview(action.is_some(), action.is_none());
+
+                if let Some(action) = action {
+                    self.execute(action);
+                }
+            }
+            _ => {}
         }
     }
 

@@ -14,6 +14,7 @@ impl State {
     }
 
     pub fn arrange(&mut self) {
+        self.cancel_workspace_swipe();
         self.assign_surface_scales();
         self.foreign.changed();
         self.panel.dirty = true;

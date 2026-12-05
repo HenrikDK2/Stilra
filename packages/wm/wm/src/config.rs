@@ -134,7 +134,11 @@ impl State {
         self.apply_output_states(&config.named_outputs);
         self.apply_window_settings(config.window, config.outline, config.animations);
         self.apply_apps(config.apps, config.screenshare);
-        self.configure_input(config.input, config.workspace_swipe.unwrap_or(true));
+        self.configure_input(
+            config.input,
+            config.workspace_swipe.unwrap_or(true),
+            config.swipe_actions,
+        );
 
         for surface in &mut self.surfaces {
             surface.settings = self.window.resolve(&self.apps, surface.window());
