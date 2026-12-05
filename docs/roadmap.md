@@ -17,11 +17,11 @@ Behavior lives in `phase1.md`, history in git. Slice done: remove it from **Now*
 | OSD + power menu | shell |
 | Panel bugs: detail card collapse jump, Ethernet disconnect, calendar focus, outside click closes popups | panel |
 | Qt clients: outputs at startup, text-input enter/leave order | wm |
-| Flaky flows under load (panel-rail-menu, panel-scroll-brightness, strict wallpaper sync) | tests |
 | Tooling speed round 2 (optimization rounds) | tooling |
 
 ## Next (unblocked, not started)
 
+- **Tests:** Rail menu and right-click flows exceed the 0.5 s budget under CPU contention.
 - **Panel:** Bluetooth pairing and connect; Sound inputs; calendar month scroll flow; card flows for notification inline reply and media title paging; flows for app icon and muted glyph; slider keyboard focus; incremental repaint on workspace switch; flows for wheel window cycling and X11 urgency.
 - **Screen sharing:** shortcut manage UI (D-Bus entry exists); Num Lock from keyboard LED; shortcut dialog search/scroll; embedded cursor scaled with the stream; free slot for metadata cursor moves.
 - **GPU renderer:** GPU captures (captures fall back to software); KMS overlay planes for YUV; bottom-sited chroma on the GPU path; Vulkan SDR tuning (tuned SDR uses the CPU stage).
@@ -46,6 +46,7 @@ Behavior lives in `phase1.md`, history in git. Slice done: remove it from **Now*
 
 ## Done
 
+- **Tests:** Rail menu preserves the input press serial, brightness wheel waits for the updated gauge, and wallpaper scale waits for the painted buffer's Wayland frame callback.
 - **Panel:** rail (clicks, installed apps, switcher, menu, tooltips, urgency), dashboard accordion (inline cards, per-app volume with icon and mute), calendar popup, sharp small text.
 - **Panel system controls:** external output brightness, Night light toggle with schedule state, clickable keyboard layout indicator.
 - **Screen sharing:** portal screencast/screenshot, LIVE chip, PickColor, GlobalShortcuts with approval dialog, cursor modes, data-control, primary selection.
