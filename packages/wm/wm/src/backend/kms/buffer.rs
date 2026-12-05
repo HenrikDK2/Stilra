@@ -55,13 +55,18 @@ impl Buffer {
 
     /// Copies a presented dma-buf into this buffer. Damage reaches here only when the
     /// scanout request could not put the dma-buf on the primary plane (`Session::scan_out`
-    /// clears it otherwise).
+    /// clears it otherwise). A GPU dma-buf has no CPU view: the buffer keeps its old
+    /// pixels for this frame, and the next frame composes the surface once the Vulkan
+    /// import lands (`State::restore_lease`).
     fn copy_dmabuf(&mut self, frame: &DirectPresent) {
         let Pixels::Scanout { map, .. } = &mut self.target else {
             unreachable!()
         };
 
-        let source = frame.source();
+        let Some(source) = frame.source() else {
+            return;
+        };
+
         let bytes = map.bytes_mut();
 
         for r in self.damage.iter() {

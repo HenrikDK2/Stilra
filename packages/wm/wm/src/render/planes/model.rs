@@ -3,7 +3,8 @@
 //! `--planes default` models a typical desktop GPU: a primary and one overlay plane for
 //! LINEAR XR24, AR24, XR30 and AR30 (the overlay also scales and takes NV12), and a
 //! 64x64 AR24 cursor plane. Comma-separated keys change the defaults:
-//! `overlays=N` (0..=4), `cursor=off|SIZE`, `primary=FMT+FMT` and `noscale`.
+//! `overlays=N` (0..=4), `cursor=off|SIZE`, `primary=FMT+FMT`, `noscale`, and `tiled`
+//! (planes accept every modifier of their formats).
 use super::{Format, MAX_OVERLAYS, PlaneCaps, PlaneModel};
 
 const SCANOUT_FORMATS: [&[u8; 4]; 4] = [b"XR24", b"AR24", b"XR30", b"AR30"];
@@ -53,6 +54,7 @@ impl std::str::FromStr for PlaneModel {
     fn from_str(spec: &str) -> Result<Self, String> {
         let mut overlays = 1;
         let mut scale = true;
+        let mut any_modifier = false;
         let mut cursor = Some(CURSOR_SIZE);
         let mut primary = linear_formats(&SCANOUT_FORMATS);
 
@@ -76,6 +78,7 @@ impl std::str::FromStr for PlaneModel {
                         .collect::<Result<_, _>>()?;
                 }
                 None if key == "noscale" => scale = false,
+                None if key == "tiled" => any_modifier = true,
                 _ => return Err(format!("unknown --planes key {key:?}")),
             }
         }
@@ -90,6 +93,7 @@ impl std::str::FromStr for PlaneModel {
             overlays: (0..overlays).map(|_| overlay_caps(scale)).collect(),
             cursor: cursor.map(cursor_caps),
             rejected: Vec::new(),
+            any_modifier,
         })
     }
 }

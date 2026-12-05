@@ -7,12 +7,16 @@ use wayland_protocols::wp::linux_dmabuf::zv1::server::{
     zwp_linux_dmabuf_v1 as manager,
 };
 
+#[path = "linux_dmabuf_commit.rs"]
+mod commit;
 #[path = "linux_dmabuf_copier.rs"]
 pub(crate) mod copier;
 #[path = "linux_dmabuf_fence.rs"]
 pub(crate) mod fence;
 #[path = "linux_dmabuf_import.rs"]
 mod import;
+#[path = "linux_dmabuf_lease.rs"]
+mod lease;
 #[path = "linux_dmabuf_params.rs"]
 mod parameters;
 pub(crate) use parameters::Image;

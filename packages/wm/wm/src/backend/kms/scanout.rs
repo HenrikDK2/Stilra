@@ -148,6 +148,8 @@ impl State {
                         planner.reject(slot, format);
                     }
 
+                    // The next frame composes the refused surface; its lease is imported then.
+                    self.dirty.add(self.bounds());
                     self.plan_planes();
                 }
             }

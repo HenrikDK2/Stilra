@@ -5,7 +5,7 @@
 //! and hidden windows composite like visible ones.
 
 use super::tree::Member;
-use crate::state::Surface;
+use crate::{render::direct::DirectPresent, state::Surface};
 use wm_core::layout::Rect;
 
 const BYTES_PER_PIXEL: usize = 4;
@@ -199,13 +199,14 @@ fn paint(canvas: &mut Canvas<'_>, area: Rect, surface: &Surface, image: Rect) {
     let width = area.w as usize * BYTES_PER_PIXEL;
 
     // Direct scanout keeps the client buffer instead of copying it into `pixels`.
-    if let Some(held) = &surface.held {
+    // GPU leases have no CPU view; captures force composition before they are read.
+    if let Some(source) = surface.held.as_ref().and_then(DirectPresent::source) {
         let first = (area.y - image.y) as usize;
         let stride = canvas.width as usize * BYTES_PER_PIXEL;
         let start = (area.y as usize * canvas.width as usize + area.x as usize) * BYTES_PER_PIXEL;
 
         // A truncated client pool leaves the area black rather than faulting wm.
-        let _ = held.source().copy_rows(
+        let _ = source.copy_rows(
             (column / BYTES_PER_PIXEL, first),
             &mut canvas.pixels[start..],
             stride,

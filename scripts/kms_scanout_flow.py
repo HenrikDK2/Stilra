@@ -104,7 +104,7 @@ def kms_scanout():
     last_client = max(
         index for index, row in enumerate(trace) if row[:2] == ["kms", "primary=client"]
     )
-    assert not counted(trace[:last_client], "dmabuf-import"), trace
+    assert not counted(trace, "dmabuf-import"), trace
     assert counted(trace, "dmabuf-scanout-latch"), trace
 
     with session("--planes", "default", "--kms-fake", "default") as s:

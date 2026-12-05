@@ -95,6 +95,7 @@ scripts/missing_flow.py
 scripts/hooks/no-heredoc-patch.py
 scripts/bench-screenshot
 scripts/bench-planes
+scripts/kms_gpu_flow.py
 scripts/kms_scanout_flow.py
 scripts/planes_flow.py
 packages/wm/wm-bench/src/desktop_zero_copy.py

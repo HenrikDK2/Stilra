@@ -1,9 +1,12 @@
 use super::*;
-use std::rc::Rc;
+use std::{os::fd::OwnedFd, rc::Rc};
 use stilra_sys::vk::{
     Device, Format, Modifier,
     external::producer::{Content, export_image},
 };
+
+#[path = "dmabuf_tiled_client.rs"]
+mod tiled;
 
 fn buffer(
     dev: &Rc<Device>,
@@ -13,24 +16,48 @@ fn buffer(
     size: (u32, u32),
     content: Content,
 ) -> Result<wl_buffer::WlBuffer> {
+    let (buffer, _) = export(dev, (b"AR24", modifier), manager, handle, size, content)?;
+
+    Ok(buffer)
+}
+
+/// A device image shared as a `wl_buffer` of `fourcc` (same memory layout as AR24),
+/// and its dma-buf.
+fn export(
+    dev: &Rc<Device>,
+    (fourcc, modifier): (&[u8; 4], Modifier),
+    manager: &manager::ZwpLinuxDmabufV1,
+    handle: &QueueHandle<Client>,
+    size: (u32, u32),
+    content: Content,
+) -> Result<(wl_buffer::WlBuffer, OwnedFd)> {
     let (width, height) = size;
     let (fd, layouts) = export_image(dev, modifier, width, height, content)?;
     let params = manager.create_params(handle, ());
+    let (high, low) = ((modifier.value >> 32) as u32, modifier.value as u32);
 
     for (index, (offset, stride)) in layouts.into_iter().enumerate() {
-        params.add(fd.as_fd(), index as u32, offset.try_into()?, stride, 0, 0);
+        params.add(
+            fd.as_fd(),
+            index as u32,
+            offset.try_into()?,
+            stride,
+            high,
+            low,
+        );
     }
 
     let buffer = params.create_immed(
         width as i32,
         height as i32,
-        u32::from_le_bytes(*b"AR24"),
+        u32::from_le_bytes(*fourcc),
         params::Flags::empty(),
         handle,
         (),
     );
     params.destroy();
-    Ok(buffer)
+
+    Ok((buffer, fd))
 }
 
 pub(super) fn exercise(
@@ -48,6 +75,11 @@ pub(super) fn exercise(
         std::fs::metadata("/dev/dri/renderD128")?.rdev()
     };
     let dev = Rc::new(Device::open(node)?);
+
+    if mode.starts_with("dma-gpu-tiled") {
+        return tiled::exercise(mode, client, manager, queue, role, &dev);
+    }
+
     let modifier = dev
         .modifiers(Format::AR24)?
         .into_iter()

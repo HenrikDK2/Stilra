@@ -1,0 +1,117 @@
+//! GPU dma-bufs leaving a KMS plane: an asynchronous Vulkan import into surface pixels.
+//!
+//! While a plane shows a GPU dma-buf, wm neither waits for its fence nor copies it.
+//! When composition needs the surface again, the copier imports the buffer: the device
+//! waits on the client's fence, and its completion fd wakes the event loop
+//! (`State::ready_dma`). The main thread never blocks on either.
+use super::Image;
+use crate::{
+    state::{PixelStorage, State},
+    trace::Event,
+};
+
+use stilra_sys::{dmabuf::sync_file_ready, vk::external::Copy};
+use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
+
+impl State {
+    /// Starts importing `buffer`, the GPU dma-buf surface `index` showed on a plane.
+    /// Until the copy lands the surface shows its previous pixels, or black.
+    pub(crate) fn import_lease(&mut self, index: usize, buffer: &WlBuffer) {
+        let surface = &mut self.surfaces[index];
+        let bytes = surface.image_w as usize * 4 * surface.image_h as usize;
+
+        if surface.pixels.len() != bytes {
+            surface.pixels = PixelStorage::new(bytes);
+        }
+
+        // The landed copy repaints the whole image.
+        surface.dma.placeholder = true;
+
+        // A queued or copying commit brings its own, newer buffer.
+        let busy = surface.dma.active_copy.is_some() || !surface.dma.queue_empty();
+
+        if surface.dma.restoring || busy {
+            return;
+        }
+
+        let Some(image) = buffer.data::<Image>() else {
+            return;
+        };
+
+        let spare = surface.dma.spare.take();
+        surface.dma.active_copy = self.copier.start(image, spare, &self.dma_poll);
+        surface.dma.restoring = surface.dma.active_copy.is_some();
+
+        let id = surface.id.into();
+        self.trace.push(Event::Number("dmabuf-lease-import", id));
+    }
+
+    /// A lease import is in flight; frame dumps wait for it to land.
+    pub(crate) fn lease_import_pending(&self) -> bool {
+        self.surfaces.iter().any(|surface| surface.dma.restoring)
+    }
+
+    /// Reads a GPU dma-buf for a frame dump with a blocking Vulkan copy; dumps are test
+    /// and screenshot paths, never the frame path. Rows are tightly packed.
+    pub(crate) fn read_lease(&mut self, buffer: &WlBuffer) -> Option<Vec<u8>> {
+        let image = buffer.data::<Image>()?;
+        let poll = stilra_sys::event::Poll::new().ok()?;
+        let copy = self.copier.start(image, None, &poll)?;
+        poll.wait().ok()?;
+
+        Some(copy.pixels().ok()??.to_vec())
+    }
+
+    /// Applies surface `index`'s finished lease import. True while it is still running:
+    /// later commits of the surface wait behind it.
+    pub(super) fn finish_lease_import(&mut self, index: usize) -> bool {
+        let surface = &mut self.surfaces[index];
+
+        if !surface.dma.restoring {
+            return false;
+        }
+
+        if let Some(copy) = &surface.dma.active_copy {
+            match sync_file_ready(copy.completion()) {
+                Ok(false) => return true,
+                Ok(true) => {
+                    let _ = self.dma_poll.unwatch(copy.completion());
+                }
+                Err(_) => {
+                    self.copier.lost();
+                    surface.dma.active_copy = None;
+                }
+            }
+        }
+
+        surface.dma.restoring = false;
+
+        let Some(buffer) = surface.dma.current.clone() else {
+            surface.dma.active_copy = None;
+            return false;
+        };
+
+        let image = buffer.data::<Image>().expect("leases hold dma-bufs");
+        let (width, height) = (surface.image_w, surface.image_h);
+
+        // The placeholder flag set at start makes this a full-image copy.
+        if image.import(surface, width, height, false) {
+            crate::render::direct::trace_import(&mut self.trace, surface.id);
+        }
+
+        surface.dma.spare = surface.dma.active_copy.take().and_then(Copy::recycle);
+
+        if let Some(rect) = surface.rect {
+            self.dirty.add(rect);
+        }
+
+        if let Some(gpu) = &mut self.gpu {
+            gpu.damage(&self.surfaces[index]);
+        }
+
+        crate::render::hdr_surface::import(self, index);
+        self.surfaces[index].damage.clear();
+
+        false
+    }
+}

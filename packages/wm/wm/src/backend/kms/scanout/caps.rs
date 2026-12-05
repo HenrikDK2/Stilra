@@ -156,6 +156,7 @@ pub(crate) fn model(
             overlays: overlay_caps,
             cursor: cursor_caps,
             rejected: refused,
+            any_modifier: false,
         },
         planes: kms_planes,
     })
