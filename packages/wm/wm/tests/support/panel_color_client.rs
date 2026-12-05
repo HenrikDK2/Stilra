@@ -7,7 +7,7 @@
 use stilra_panel_protocol::panel::wm_panel_v1::{self as panel, WmPanelV1};
 use std::io::BufRead;
 use wayland_client::{
-    Connection, Dispatch, QueueHandle, delegate_noop,
+    Connection, Dispatch, QueueHandle,
     globals::GlobalListContents,
     protocol::wl_registry::WlRegistry,
 };

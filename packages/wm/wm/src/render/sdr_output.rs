@@ -28,11 +28,16 @@ pub(crate) struct SdrOutput {
 }
 
 /// The stage changes pixels: dimmed, night shifted or profiled.
-fn needed(tuning: &ColorTuning, profile: &Option<IccProfile>) -> bool {
+pub(crate) fn needed(tuning: &ColorTuning, profile: &Option<IccProfile>) -> bool {
     tuning.brightness < 100 || tuning.night.is_some() || profile.is_some()
 }
 
-fn build_rows(tuning: &ColorTuning, temperature: Option<f32>, profile: &Option<IccProfile>) -> Rows {
+/// Content (gamma 2.2 sRGB) to output transform of the tuning.
+pub(crate) fn transform(
+    tuning: &ColorTuning,
+    temperature: Option<f32>,
+    profile: &Option<IccProfile>,
+) -> Transform {
     let content = ColorDescription::default();
     let white = content.luminance.reference_white;
 
@@ -53,7 +58,11 @@ fn build_rows(tuning: &ColorTuning, temperature: Option<f32>, profile: &Option<I
         display: None,
     };
 
-    Transform::new(&content, &display, options).rows()
+    Transform::new(&content, &display, options)
+}
+
+fn build_rows(tuning: &ColorTuning, temperature: Option<f32>, profile: &Option<IccProfile>) -> Rows {
+    transform(tuning, temperature, profile).rows()
 }
 
 impl SdrOutput {

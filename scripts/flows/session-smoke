@@ -13,6 +13,7 @@ import missing_flow
 import panel_flows
 import animation_flow
 import gaps_flow
+import kms_gamma_flow
 import kms_hdr_flow
 import panel_flow
 import focus_flows
@@ -307,6 +308,7 @@ if __name__ == "__main__":
     flows.update(effects_flow.named_flows(session, BIN / "wallpaper", BIN / "wm-bench", line))
     flows.update(
         {
+            "kms-gamma": lambda: kms_gamma_flow.run(BIN / "wm"),
             "kms-hdr": lambda: kms_hdr_flow.run(BIN / "wm"),
             "background-blur": background_effect_flow.background_blur,
             "gaps": lambda: gaps_flow.run(session, line, BG, FOCUS, DIM),

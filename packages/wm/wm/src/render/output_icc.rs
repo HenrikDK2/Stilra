@@ -9,7 +9,7 @@ const PROBE_WHITE: u16 = 203;
 
 /// The configured profile. An unreadable or unsupported file logs why and
 /// leaves the output uncorrected.
-pub(super) fn read_profile(tuning: &ColorTuning) -> Option<IccProfile> {
+pub(crate) fn read_profile(tuning: &ColorTuning) -> Option<IccProfile> {
     let path = tuning.icc.as_deref()?;
 
     let profile = std::fs::read(path)

@@ -36,6 +36,7 @@ scripts/flows/files_flow.py
 scripts/flows/flow_runner.py
 scripts/flows/flow_session.py
 scripts/flows/gaps_flow.py
+scripts/flows/kms_gamma_flow.py
 scripts/flows/kms_hdr_flow.py
 scripts/flows/layout_flow.py
 scripts/flows/capture_hdr_flow.py
