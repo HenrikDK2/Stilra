@@ -1,4 +1,5 @@
 mod companion;
+mod polkit;
 mod portal;
 use companion::Companion;
 pub(crate) use portal::{PortalPeer, TOKEN as PORTAL_TOKEN};
@@ -52,6 +53,7 @@ pub struct Programs {
     layout_indicators: Vec<Launch>,
     children: Children,
     socket: String,
+    polkit: polkit::Agent,
     wallpaper: Companion,
     panel: Companion,
     lock: Companion,
@@ -80,6 +82,7 @@ impl Programs {
             layout_indicators: Vec::new(),
             children: Children::default(),
             socket: socket.clone(),
+            polkit: polkit::Agent::default(),
             wallpaper: Companion::new("wallpaper"),
             panel: Companion::new("panel"),
             lock: Companion::new("lock"),
@@ -260,6 +263,10 @@ impl Programs {
 
     /// Runs the `lock --watch` service, which locks on logind requests; absent binary: off.
     pub fn lock_watch(&mut self, run: bool) -> std::io::Result<()> {
+        if let Err(error) = self.polkit.configure(run, &self.socket, &self.signals) {
+            eprintln!("polkit agent launch failed: {error}");
+        }
+
         self.lock.configure(
             run.then(|| vec!["--watch".into()]),
             &self.socket,
@@ -340,7 +347,9 @@ impl Programs {
     }
 
     pub fn reap(&mut self) -> [(&'static str, std::io::Result<()>); 3] {
+        self.polkit.reap();
         self.children.reap();
+
         [
             (
                 "Wallpaper",

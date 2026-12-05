@@ -11,6 +11,10 @@
 
 For the login smoke test, run `stilra-session` from a local TTY login. For the optional per-feature traces below, `nix develop -c scripts/dev/tty-check` accepts wm options and prints its trace directory.
 
+## Polkit authentication (owner only)
+
+Enable host polkit and install the Stilra agent. In the graphical session run `pkexec true` using an account and policy that require authentication. Check the message and action ID, enter the password and check exit status zero. Use fresh challenges after any cached authorization expires. Try a wrong password followed by the correct one, cancel a challenge, then submit three wrong answers. Check that the last two commands fail and keyboard focus returns to the terminal. Check scaling and both theme palettes. Record the distribution, helper path and result without recording credentials or cookies.
+
 ## Recovery
 
 If input fails, use the other VT or SSH and terminate the Stilra session with `loginctl terminate-session ID`. Select Plasma at the greeter. Save `journalctl -b -t stilra-session` and `${XDG_STATE_HOME:-$HOME/.local/state}/stilra/session.log`, plus the display manager, seat, connector and mode.

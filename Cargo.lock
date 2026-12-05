@@ -400,6 +400,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "stilra-polkit"
+version = "0.1.0"
+dependencies = [
+ "stilra-app",
+ "stilra-dbus",
+ "stilra-polkit-agent",
+ "stilra-sys",
+ "stilra-ui",
+ "stilra-wlclient",
+]
+
+[[package]]
+name = "stilra-polkit-agent"
+version = "0.1.0"
+dependencies = [
+ "stilra-dbus",
+ "stilra-sys",
+]
+
+[[package]]
 name = "stilra-pulse"
 version = "0.1.0"
 dependencies = [

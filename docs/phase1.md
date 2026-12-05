@@ -654,6 +654,12 @@ Password text follows the compositor's XKB keymap and active group.
 - Fingerprint verification through fprintd runs alongside the password field when the user's default reader is available. The lock claims the reader, starts verification for any enrolled finger, retries failed matches and releases the reader when it exits. An unavailable reader leaves password entry available.
 - `lock --watch [--sleep on|off]`: wm starts this system-bus watcher as a companion. The user's logind `Session.Lock` signal starts `lock`. By default the watcher holds a logind `Inhibit("sleep", …, "delay")` file descriptor. On `PrepareForSleep(true)` it starts the lock and releases the descriptor after the client reports `drawn`. On `PrepareForSleep(false)` it reacquires the inhibitor. If the watcher cannot confirm the lock frame, logind's own delay timeout applies.
 
+## Polkit agent
+
+wm starts `stilra-polkit` when installed. The agent finds its logind session and registers with the system PolicyKit authority. Without an authority it exits quietly. Each challenge opens a scaled, keyboard-exclusive layer dialog. Concurrent challenges wait in arrival order. The account control selects among local users accepted by the authority, including primary and supplementary group members. The title’s info button reveals the action ID and supplied metadata. A single account appears as a caption. Multiple accounts open a picker. The dialog reserves space for nonstandard PAM prompts, messages and errors only when needed. Hidden answers show dots and echo-on answers show text.
+
+Only the distribution helper verifies credentials. Failed authentication starts a fresh helper, up to three attempts per challenge. Escape, Cancel, authority cancellation and session teardown discard the answer and stop the helper. Closing the last dialog releases the surface. The idle agent waits on descriptors. A clean session shutdown unregisters the agent. See [Polkit setup and design](design/polkit/README.md).
+
 ## Greeter
 
 `wm --greeter /absolute/path/to/stilra-greeter` runs the login screen on a private inherited Wayland connection. It uses fixed compositor settings and disables the public socket, Xwayland, application shortcuts, desktop companions, user configuration, and idle actions. wm exits with the greeter and stops it on compositor teardown. The live greeter uses the compositor's logind-managed KMS backend.

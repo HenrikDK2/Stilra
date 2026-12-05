@@ -21,7 +21,7 @@ from pathlib import Path
 LIBS = "libs"
 ROLES = {
     "compositor": {"wm"},
-    "shell": {"wm", "panel", "osd", "lock", "greeter"},
+    "shell": {"wm", "panel", "osd", "lock", "greeter", "polkit"},
     "portals": {"wm"},
     "tools": {"wm"},
     "apps": {"files"},

@@ -18,6 +18,10 @@ FILES = (("files", "--bin", "files"),)
 FILES_FIXTURES = (("files", "--example", "files-devices-fixture"),)
 LOCK = (("lock", "--bin", "lock"),)
 GREETER = (("stilra-greeter", "--bin", "stilra-greeter"),)
+POLKIT = (
+    ("stilra-polkit", "--bin", "stilra-polkit"),
+    ("stilra-polkit", "--example", "fixture-helper"),
+)
 CALIBRATE = (("wm-calibrate", "--bin", "wm-calibrate"),)
 PORTAL_FRONTEND = (("wm-portal", "--example", "portal-frontend"),)
 PANEL_PLAYER = (("panel", "--example", "panel-player"),)
@@ -32,6 +36,7 @@ ALL = (
     + FILES_FIXTURES
     + LOCK
     + GREETER
+    + POLKIT
     + CALIBRATE
     + PORTAL_FRONTEND
     + PANEL_PLAYER
@@ -62,6 +67,7 @@ MODULE_EXTRAS = {
     "files_devices_flow": FILES + FILES_FIXTURES,
     "files_ops_flow": FILES,
     "files_extract_flow": FILES,
+    "polkit_flow": POLKIT,
     "greeter_flow": GREETER,
     "greeter_accounts_flow": GREETER,
     "lock_flow": LOCK + PANEL + WALLPAPER,

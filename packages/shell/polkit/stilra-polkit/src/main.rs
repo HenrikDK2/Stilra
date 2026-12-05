@@ -1,0 +1,237 @@
+mod dialog;
+mod registration;
+mod view;
+
+use dialog::{Dialog, Outcome};
+use registration::Registration;
+use std::{collections::VecDeque, io, ops::ControlFlow, os::fd::AsFd, rc::Rc};
+use stilra_app::overlay::Overlay;
+use stilra_dbus::{Connection, Kind, Message, Value};
+use stilra_polkit_agent::{AGENT, CANCELLED, FAILED, PATH, authority::Challenge};
+use stilra_sys::event::{Poll, SignalEvent, SignalWatch};
+const BUS: u64 = 1;
+const SIGNAL: u64 = 2;
+const HELPER: u64 = 3;
+const PARENT: u64 = 4;
+
+struct Request {
+    call: Message,
+    challenge: Challenge,
+}
+
+struct Agent {
+    bus: Connection,
+    registration: Registration,
+    poll: Rc<Poll>,
+    signals: SignalWatch,
+    queue: VecDeque<Request>,
+    active: Option<Dialog>,
+    stop: bool,
+}
+
+impl Agent {
+    fn dispatch(&mut self, mut call: Message) -> io::Result<()> {
+        if self.registration.ending(&call) {
+            self.stop = true;
+            return Ok(());
+        }
+
+        if call.kind != Kind::Call {
+            return Ok(());
+        }
+
+        if call.sender.as_deref() != Some(&self.registration.owner)
+            || call.path.as_deref() != Some(PATH)
+            || call.interface.as_deref() != Some(AGENT)
+        {
+            self.bus
+                .send(call.error("org.freedesktop.DBus.Error.AccessDenied", "Access denied"))?;
+            return Ok(());
+        }
+
+        match (call.member.as_deref(), call.body.as_slice()) {
+            (Some("BeginAuthentication"), body) => {
+                if let Some(challenge) = Challenge::parse(body) {
+                    call.body.clear();
+                    self.queue.push_back(Request { call, challenge });
+                } else {
+                    self.bus
+                        .send(call.error(FAILED, "Unsupported authentication request"))?;
+                }
+            }
+            (Some("CancelAuthentication"), [Value::String(cookie)]) => {
+                if let Some(active) = &mut self.active
+                    && active.request.challenge.cookie == *cookie
+                {
+                    active.finish(Outcome::Cancelled);
+                } else if let Some(index) = self
+                    .queue
+                    .iter()
+                    .position(|r| r.challenge.cookie == *cookie)
+                {
+                    let request = self.queue.remove(index).unwrap();
+                    self.bus.send(request.call.error(CANCELLED, "Cancelled"))?;
+                }
+
+                self.bus.send(call.reply(vec![]))?;
+            }
+            _ => {
+                self.bus.send(
+                    call.error("org.freedesktop.DBus.Error.UnknownMethod", "Unknown method"),
+                )?;
+            }
+        }
+
+        Ok(())
+    }
+
+    fn events(&mut self, token: u64) -> io::Result<()> {
+        match token {
+            BUS => {
+                self.bus.flush()?;
+
+                for msg in self.bus.poll_read()? {
+                    self.dispatch(msg)?;
+                }
+            }
+            SIGNAL => {
+                while let Some(signal) = self.signals.read()? {
+                    if signal == SignalEvent::Stop {
+                        self.stop = true;
+                    }
+                }
+            }
+            HELPER => {
+                if let Some(dialog) = &mut self.active {
+                    dialog.ready(&self.signals, &self.poll);
+                }
+            }
+            PARENT => self.stop = true,
+            _ => {}
+        }
+
+        self.poll
+            .watch_service(self.bus.as_fd(), BUS, true, self.bus.wants_write(), false)
+    }
+
+    fn run(&mut self) -> io::Result<()> {
+        while let Some(msg) = self.registration.pending.pop_front() {
+            self.dispatch(msg)?;
+        }
+
+        self.events(BUS)?;
+
+        while !self.stop {
+            if let Some(request) = self.queue.pop_front() {
+                let mut dialog = Dialog::new(request);
+                dialog.start(&self.signals, &self.poll);
+                self.active = Some(dialog);
+                let poll = self.poll.clone();
+                let hitboxes = std::cell::Cell::new(view::Layout::default());
+                let result = Overlay::menu("stilra-polkit")
+                    .wake_on(poll.as_fd())
+                    .background(|theme| theme.overlay_scrim)
+                    .bounds(view::bounds)
+                    .run(
+                        self,
+                        |size| size,
+                        |agent, event, _| {
+                            let dialog = agent.active.as_mut().unwrap();
+
+                            if dialog.outcome == Outcome::Open {
+                                dialog.input(event, &hitboxes.get(), &agent.signals, &agent.poll);
+                            }
+                        },
+                        |agent| agent.update(),
+                        |agent, brush, size| {
+                            hitboxes.set(view::paint(agent.active.as_ref().unwrap(), brush, *size));
+                        },
+                    );
+                let dialog = self.active.take().unwrap();
+
+                let reply = match dialog.outcome {
+                    Outcome::Success => dialog.request.call.reply(vec![]),
+                    Outcome::Failed => dialog.request.call.error(FAILED, "Authentication failed"),
+                    _ if result.is_err() => dialog.request.call.error(FAILED, "Dialog unavailable"),
+                    _ => dialog.request.call.error(CANCELLED, "Cancelled"),
+                };
+
+                self.bus.send(reply)?;
+                self.events(BUS)?;
+            } else {
+                self.events(self.poll.wait()?)?;
+            }
+        }
+
+        Ok(())
+    }
+
+    fn update(&mut self) -> ControlFlow<(), bool> {
+        loop {
+            match self.poll.try_wait() {
+                Ok(Some(token)) if self.events(token).is_ok() && !self.stop => {}
+                Ok(None) => break,
+                _ => {
+                    self.stop = true;
+                    break;
+                }
+            }
+        }
+
+        let dialog = self.active.as_mut().unwrap();
+
+        if self.stop || dialog.outcome != Outcome::Open {
+            ControlFlow::Break(())
+        } else {
+            ControlFlow::Continue(std::mem::take(&mut dialog.dirty))
+        }
+    }
+}
+
+fn run() -> io::Result<()> {
+    stilra_sys::secret::disable_dumps()?;
+    let signals = SignalWatch::new()?;
+    let Ok(mut bus) = Connection::system() else {
+        return Ok(());
+    };
+
+    let Some(registration) = Registration::open(&mut bus)? else {
+        return Ok(());
+    };
+
+    let poll = Rc::new(Poll::new()?);
+    poll.watch(signals.as_fd(), SIGNAL)?;
+
+    if std::env::args().nth(1).as_deref() == Some("--watch-parent") {
+        poll.watch(std::io::stdin().as_fd(), PARENT)?;
+    }
+
+    let mut agent = Agent {
+        bus,
+        registration,
+        poll,
+        signals,
+        queue: VecDeque::new(),
+        active: None,
+        stop: false,
+    };
+
+    let result = agent.run();
+    agent.active.take();
+
+    for request in agent.queue.drain(..) {
+        let _ = agent
+            .bus
+            .send(request.call.error(CANCELLED, "Session ended"));
+    }
+
+    let closed = agent.registration.close(&mut agent.bus);
+
+    result.and(closed)
+}
+
+fn main() {
+    if run().is_err() {
+        eprintln!("stilra-polkit: session connection closed");
+    }
+}
