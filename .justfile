@@ -66,7 +66,7 @@ session *args:
     @cargo build --quiet --locked --release -p wm
     ./scripts/dev/session "$@"
 
-# Long mutation run of parser robustness tests. Target: config, wm-config, dbus, pipewire, keymap, icc, image or svg; empty runs all.
+# Long mutation run of parser robustness tests. Target: config, wm-config, dbus, pipewire, keymap, icc, image, webp or svg; empty runs all.
 robustness target="" iterations="20000":
     #!/usr/bin/env bash
     set -euo pipefail
@@ -79,11 +79,12 @@ robustness target="" iterations="20000":
         keymap) packages="-p stilra-keymap" ;;
         icc) packages="-p stilra-color" ;;
         image) packages="-p stilra-image" ;;
+        webp) packages="-p stilra-image"; filter=webp_survives_damaged_files ;;
         svg) packages="-p stilra-svg" ;;
         *) echo "unknown target {{target}}" >&2; exit 2 ;;
     esac
     STILRA_ROBUSTNESS_ITERATIONS={{iterations}} \
-        cargo flow-test --quiet $packages --test robustness
+        cargo flow-test --quiet $packages --test robustness ${filter:-}
 
 [private]
 flow-tools:
@@ -155,6 +156,12 @@ bench-help:
 bench-files *args:
     @cargo build --quiet --locked --release -p files -p wm -p wm-bench --bins
     python3 scripts/bench/bench-files "${CARGO_TARGET_DIR:-.target}/release" "$@"
+
+# Measure archive creation through the headless file manager.
+[positional-arguments]
+bench-files-compress *formats:
+    @cargo build --quiet --locked --release -p files -p wm -p wm-bench --bins
+    python3 scripts/bench/bench-files-compress "${CARGO_TARGET_DIR:-.target}/release" "$@"
 
 # Compare two headless releases in alternating pairs.
 [positional-arguments]

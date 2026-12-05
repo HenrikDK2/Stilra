@@ -6,10 +6,7 @@ impl App {
     pub(super) fn reply(&mut self, reply: Reply) {
         match reply {
             Reply::Operation(job, notice) => self.operation_reply(job, notice),
-            Reply::Started(Ok(child)) => {
-                self.services.children.push(child);
-                self.services.reap();
-            }
+            Reply::Started(Ok(child)) => self.instance.track(child),
             Reply::Started(Err(error)) => self.report(format!("Could not launch: {error}")),
             Reply::Loaded {
                 worker,
@@ -24,6 +21,8 @@ impl App {
 
     fn loaded(&mut self, token: u64, result: Loaded) {
         match result {
+            Loaded::ArchiveProbe(path, archive) => self.archive_probe_reply(token, path, archive),
+            Loaded::Archiver(command, found) => self.archiver_reply(command, found),
             Loaded::BookmarkEdited(result) => self.bookmark_edited(result),
             Loaded::Clipboard(result) => self.clipboard_reply(token, result),
             Loaded::Thumbnail(result) => self.thumbnail_reply(result),
@@ -65,17 +64,8 @@ impl App {
                     self.queue_places();
                 }
             }
-            Loaded::Devices(drives) => {
-                self.sidebar.drives = drives;
-                self.sidebar.spaces.retain(|point, _| {
-                    self.sidebar
-                        .drives
-                        .iter()
-                        .any(|drive| drive.points.contains(point))
-                });
-                self.damage.add(self.layout.sidebar);
-                self.queue_space();
-            }
+            Loaded::Devices(drives) => self.mounted_devices(drives),
+            Loaded::BusyDevice(process) => self.device_busy(process),
             Loaded::Space(path, Some(space)) => {
                 self.trace.emit(format_args!(
                     "files-free mount={} free={}",

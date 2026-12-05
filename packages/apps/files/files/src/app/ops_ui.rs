@@ -1,13 +1,16 @@
 mod clipboard;
-pub(super) use clipboard::wayland::WaylandClipboard;
+mod compress;
 mod dialog;
+mod extract;
 mod names;
+
+pub(super) use clipboard::wayland::WaylandClipboard;
 
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     ffi::OsString,
     path::{Path, PathBuf},
-    sync::{Arc, atomic::Ordering},
+    sync::Arc,
 };
 
 use files_ops::fileops::{Answer, Job, Kind, Notice, Progress, clipboard::Selection};
@@ -16,6 +19,7 @@ use stilra_app::ui::{Brush, Rect, text::Style};
 
 use super::{App, bindings::Action, layout::Layout};
 use dialog::Dialog;
+pub(super) use extract::{ArchiveIntent, paint_archiver_hint};
 use names::NameEdit;
 
 const QUEUE_LIMIT: usize = 64;
@@ -37,6 +41,8 @@ pub(super) struct Operations {
     dialog: Option<Dialog>,
     confirmation: Option<Dialog>,
     name: Option<NameEdit>,
+    compress: Option<compress::CompressEdit>,
+    archive: extract::ArchiveUi,
     sheet: bool,
     progress_due: Option<u64>,
     close_due: Option<u64>,
@@ -45,7 +51,7 @@ pub(super) struct Operations {
 impl Drop for Operations {
     fn drop(&mut self) {
         if let Some(active) = &self.active {
-            active.progress.cancel.store(true, Ordering::Relaxed);
+            active.progress.cancel();
         }
     }
 }
@@ -59,7 +65,7 @@ impl App {
         }
 
         let active = self.ops.active.as_ref()?;
-        active.progress.cancel.store(true, Ordering::Relaxed);
+        active.progress.cancel();
         let due = *self.ops.close_due.get_or_insert(now + 300_000_000);
 
         (now < due).then_some(due)
@@ -67,6 +73,14 @@ impl App {
 
     pub(super) fn operation_action(&mut self, action: Action) {
         match action {
+            Action::ExtractTo => {
+                if let Some((path, kind)) = self.list.cursor.and_then(|row| self.row_path(row))
+                    && !kind.is_directory()
+                    && !self.input.sidebar_focused
+                {
+                    self.probe_archive(path, ArchiveIntent::Folder);
+                }
+            }
             Action::Copy | Action::Cut => {
                 let paths = self.selected_paths();
 
@@ -167,6 +181,7 @@ impl App {
 
     pub(super) fn operation_reply(&mut self, job: Box<Job>, notice: Notice) {
         match notice {
+            Notice::ConfirmExtract => self.ops.dialog = Some(Dialog::large_extract()),
             Notice::Conflict(details) => {
                 self.trace.emit(format_args!("files-op-conflict"));
                 self.ops.dialog = Some(Dialog::conflict(details));
@@ -175,7 +190,7 @@ impl App {
                 self.trace.emit(format_args!("files-op-error {error}"));
                 self.ops.dialog = Some(Dialog::error(
                     error,
-                    matches!(job.kind, Kind::Undo | Kind::Redo),
+                    matches!(job.kind, Kind::Undo | Kind::Redo | Kind::Extract),
                 ));
             }
             Notice::Done(status) => {
@@ -186,6 +201,11 @@ impl App {
                 self.ops.active = None;
                 self.ops.dialog = None;
                 self.space_after_change();
+
+                if job.kind == Kind::Extract {
+                    self.report_skipped_extract(&job.progress);
+                }
+
                 self.start_operation();
                 self.ops.sheet &= self.ops.active.is_some() || self.ops.confirmation.is_some();
                 self.operation_damage();
@@ -226,13 +246,29 @@ impl App {
     }
 
     pub(super) fn operation_deadline(&mut self, now: u64) -> Option<u64> {
-        if !self.ops.sheet || self.ops.visible_dialog().is_some() || self.ops.active.is_none() {
+        let archive = self
+            .ops
+            .active
+            .as_ref()
+            .is_some_and(|active| matches!(active.label, "extract" | "compress"));
+
+        if !(self.ops.sheet || archive)
+            || self.ops.visible_dialog().is_some()
+            || self.ops.active.is_none()
+        {
             self.ops.progress_due = None;
             return None;
         }
 
         if self.ops.progress_due.is_some_and(|due| now >= due) {
-            self.damage.add(dialog::sheet(self.layout));
+            if self.ops.sheet {
+                self.damage.add(dialog::sheet(self.layout));
+            }
+
+            if archive {
+                self.damage.add(self.layout.footer);
+            }
+
             self.ops.progress_due = None;
         }
 
@@ -250,7 +286,11 @@ impl Operations {
     }
 
     pub fn overlays_list(&self) -> bool {
-        self.sheet || self.name.is_some()
+        if self.compress.is_some() {
+            return true;
+        }
+
+        self.sheet || self.name.is_some() || self.extract_overlay()
     }
 
     fn pill(&self, layout: Layout) -> Option<Rect> {
@@ -266,6 +306,8 @@ impl Operations {
     }
 
     pub fn paint(&self, brush: &mut Brush, layout: Layout, scroll: i32) {
+        self.paint_extract(brush, layout);
+
         if let Some(name) = &self.name {
             name.paint(brush, layout, scroll);
         }
@@ -274,7 +316,11 @@ impl Operations {
             && pill.intersects(brush.painter.clip())
             && let Some(active) = &self.active
         {
-            let label = format!("{} · {} queued", active.label, self.waiting.len());
+            let label = if matches!(active.label, "extract" | "compress") {
+                compress::archive_pill(active)
+            } else {
+                format!("{} · {} queued", active.label, self.waiting.len())
+            };
             brush.painter.fill(pill, 8, brush.theme.soft);
             brush.caption(&label, Style::new(12, 550), pill, brush.theme.accent_text);
         }
@@ -282,5 +328,7 @@ impl Operations {
         if self.sheet && layout.list.area().intersects(brush.painter.clip()) {
             self.paint_sheet(brush, layout);
         }
+
+        self.paint_compress(brush, layout);
     }
 }

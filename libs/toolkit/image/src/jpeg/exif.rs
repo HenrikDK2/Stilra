@@ -76,7 +76,10 @@ struct Tiff<'a> {
 impl<'a> Tiff<'a> {
     fn parse(segment: &'a [u8]) -> Option<Self> {
         let data = segment.strip_prefix(EXIF_HEADER)?;
+        Self::from_tiff(data)
+    }
 
+    fn from_tiff(data: &'a [u8]) -> Option<Self> {
         let little_endian = match data.get(..2)? {
             b"II" => true,
             b"MM" => false,
@@ -196,6 +199,10 @@ impl<'a> Tiff<'a> {
 
 /// Returns the orientation (1 to 8) from the first image file directory, if present and valid.
 pub(super) fn orientation(segment: &[u8]) -> Option<u8> {
-    let tiff = Tiff::parse(segment)?;
+    tiff_orientation(segment.strip_prefix(EXIF_HEADER)?)
+}
+
+pub(crate) fn tiff_orientation(bytes: &[u8]) -> Option<u8> {
+    let tiff = Tiff::from_tiff(bytes.strip_prefix(EXIF_HEADER).unwrap_or(bytes))?;
     tiff.orientation(tiff.offset(4)?)
 }

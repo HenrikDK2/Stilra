@@ -15,6 +15,7 @@ impl Operations {
         let line = |offset| Rect::new(card.x + 16, card.y + offset, card.width - 32, 28);
 
         let title = match self.visible_dialog() {
+            Some(Dialog::LargeExtract { .. }) => "Extract a large archive?",
             Some(Dialog::Conflict { .. }) => "Name already in use",
             Some(Dialog::Error { .. }) => "File operation stopped",
             Some(Dialog::Delete(..)) => "Delete permanently?",
@@ -24,6 +25,14 @@ impl Operations {
         brush.label_left(title, Style::new(17, 650), line(12), brush.theme.text1);
 
         match self.visible_dialog() {
+            Some(Dialog::LargeExtract { .. }) => {
+                brush.label_left(
+                    "Expanded size exceeds 1 GiB and is over 1,000 times the archive size.",
+                    Style::new(13, 450),
+                    line(50),
+                    brush.theme.text2,
+                );
+            }
             Some(Dialog::Conflict { details, all, .. }) => {
                 paint_conflict(brush, card, details, *all);
             }
@@ -55,15 +64,31 @@ impl Operations {
 
     fn paint_progress(&self, brush: &mut Brush, description: Rect, footer: Rect) {
         if let Some(active) = &self.active {
-            let completed = active.progress.completed.load(Ordering::Relaxed);
+            let archiving = matches!(active.label, "extract" | "compress");
+
+            let (completed, total) = if archiving {
+                (
+                    active.progress.archive_done.load(Ordering::Relaxed),
+                    active.progress.archive_files.load(Ordering::Relaxed),
+                )
+            } else {
+                (
+                    active.progress.completed.load(Ordering::Relaxed),
+                    active.total,
+                )
+            };
             let bytes = active.progress.bytes.load(Ordering::Relaxed);
-            let label = format!(
-                "{} · {completed} of {} items · {} MiB copied · {} queued",
-                active.label,
-                active.total,
-                bytes / (1024 * 1024),
-                self.waiting.len()
-            );
+
+            let label = if archiving {
+                super::super::extract::progress_text(&active.progress, active.label == "compress")
+            } else {
+                format!(
+                    "{} · {completed} of {total} items · {} MiB copied · {} queued",
+                    active.label,
+                    bytes / (1024 * 1024),
+                    self.waiting.len()
+                )
+            };
             brush.label_left(&label, Style::new(13, 450), description, brush.theme.text2);
             let bar = Rect::new(
                 description.x,
@@ -73,8 +98,17 @@ impl Operations {
             );
             brush.painter.fill(bar, 3, brush.theme.track);
 
-            let filled =
-                (bar.width as usize * completed.min(active.total)).checked_div(active.total);
+            let archive_bytes = active.progress.archive_total.load(Ordering::Relaxed);
+
+            let filled = if archiving && archive_bytes != 0 {
+                (bar.width as u64)
+                    .saturating_mul(bytes.min(archive_bytes))
+                    .checked_div(archive_bytes)
+            } else {
+                (bar.width as u64)
+                    .saturating_mul(completed.min(total) as u64)
+                    .checked_div(total as u64)
+            };
 
             if let Some(fill) = filled {
                 brush.painter.fill(

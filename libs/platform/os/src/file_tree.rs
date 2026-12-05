@@ -22,8 +22,20 @@ impl Stage {
         let parent = destination
             .parent()
             .ok_or_else(|| io::Error::other("Destination has no parent"))?;
+        Self::with_prefix(parent, ".files-part-")
+    }
+
+    /// Create staging with a caller-provided hidden filename prefix.
+    pub fn with_prefix(parent: &Path, prefix: &str) -> io::Result<Self> {
+        if !prefix.starts_with('.') || prefix.contains('/') {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "Invalid staging prefix",
+            ));
+        }
+
         loop {
-            let path = parent.join(format!(".files-part-{}", crate::random::hex(12)?));
+            let path = parent.join(format!("{prefix}{}", crate::random::hex(12)?));
 
             match DirBuilder::new().mode(0o700).create(&path) {
                 Ok(()) => return Ok(Self(path)),

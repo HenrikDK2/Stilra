@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""Measure a single extract per generated archive format on headless Files."""
+
+import json
+import os
+import random
+import shutil
+import signal
+import sys
+import time
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+sys.dont_write_bytecode = True
+import bench_paths
+from bench_stats import cpu_time, sample
+from files_app_flow import CONFIG, files_session
+from files_extract_flow import extract_ready, make_archive, write_program
+from flow_session import line
+
+FORMATS = ("zip", "tar", "tar.gz", "tar.xz", "tar.bz2", "tar.zst", "7z", "rar")
+PAYLOAD_MIB = 64
+WRAPPER = """
+import os
+import sys
+from pathlib import Path
+
+tool, *args = sys.argv[1:]
+pid = os.posix_spawn(tool, [tool, *args], os.environ)
+_, status, usage = os.wait4(pid, 0)
+if args[0] == "-x":
+    Path(__file__).with_suffix(".rss").write_text(str(usage.ru_maxrss))
+raise SystemExit(os.waitstatus_to_exitcode(status))
+"""
+
+
+def measure(tool, suffix):
+    with TemporaryDirectory() as root:
+        path = Path(root)
+        wrapper = path / "measure"
+        write_program(wrapper, WRAPPER)
+        home = path / "home"
+        config = CONFIG + f'files {{\n    archiver = "{wrapper}" "{tool}"\n}}\n'
+
+        def prepare(destination):
+            (destination / "browse").mkdir()
+            source = path / "archive-source"
+            source.mkdir()
+            chunk = random.Random(12).randbytes(128 * 1024)
+
+            with (source / "payload").open("wb") as stream:
+                for _ in range(PAYLOAD_MIB * 8):
+                    stream.write(chunk)
+
+            make_archive(tool, destination, f"sample.{suffix}", ["payload"])
+
+        with files_session(config=config, home=home, prepare=prepare) as (display, app, _, _):
+            extract_ready(app)
+            before = sample(app.pid)
+            cpu = cpu_time(app.pid)
+            start = time.monotonic_ns()
+            display.send("Down", "Down", "Return")
+            line(app.stderr, b"files-op-start kind=extract")
+            display.send("Up", "Return")
+            result = line(app.stderr, rb"files-listed n=0\b|files-op-done kind=extract")
+            listed_first = b"files-listed" in result
+
+            if listed_first:
+                line(app.stderr, b"files-op-done kind=extract status=ok")
+            else:
+                assert b"status=ok" in result
+                line(app.stderr, rb"files-listed n=0\b")
+
+            elapsed = (time.monotonic_ns() - start) / 1e9
+            after = sample(app.pid)
+            assert (home / "sample" / "payload").stat().st_size == PAYLOAD_MIB * 1048576
+            print(
+                json.dumps(
+                    dict(
+                        format=suffix,
+                        mb_s=round(PAYLOAD_MIB * 1.048576 / elapsed, 1),
+                        app_cpu_ms=round((cpu_time(app.pid) - cpu) / 1e6, 2),
+                        app_pss_before_kib=before["pss_kib"],
+                        app_pss_after_kib=after["pss_kib"],
+                        child_peak_rss_kib=int(wrapper.with_suffix(".rss").read_text()),
+                        listed_before_extract_done=listed_first,
+                    )
+                ),
+                flush=True,
+            )
+
+
+if __name__ == "__main__":
+    tool = shutil.which("bsdtar")
+
+    if tool is None:
+        raise SystemExit("Install libarchive (bsdtar)")
+
+    for suffix in FORMATS:
+        signal.alarm(120)
+        measure(tool, suffix)
+        signal.alarm(0)

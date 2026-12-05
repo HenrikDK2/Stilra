@@ -13,6 +13,7 @@ mod names;
 pub mod object_manager;
 mod owner;
 mod server;
+mod source;
 mod types;
 
 #[cfg(feature = "test-support")]
@@ -24,6 +25,7 @@ pub use owner::DO_NOT_QUEUE;
 pub use owner::{NameWatch, OwnedName, OwnerChange, Ownership};
 pub use owner::{own_name, owner_changed_rule};
 pub use server::{Interface, MethodError, ObjectServer};
+pub use source::BusSource;
 pub use types::{Type, Value};
 
 use std::io::{Error, ErrorKind};

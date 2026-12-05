@@ -11,6 +11,7 @@
 //! assert_eq!(token.len(), 16);
 //! ```
 
+pub mod archive;
 mod atomic;
 pub mod file_tree;
 pub mod file_uri;

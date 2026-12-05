@@ -68,6 +68,7 @@ pub fn set_block_settings<V: AsRef<str>>(
         out: String::with_capacity(source.len()),
         seen: vec![false; settings.len()],
         inside: false,
+        nested: 0,
         found: false,
     };
 
@@ -88,6 +89,7 @@ struct Editor<'a, V> {
     seen: Vec<bool>,
     /// The cursor is between the block's `{` and `}`.
     inside: bool,
+    nested: usize,
     found: bool,
 }
 
@@ -96,16 +98,24 @@ impl<V: AsRef<str>> Editor<'_, V> {
         let code = uncomment(line.trim_end_matches(['\r', '\n']));
         let text = code.trim();
 
-        if let Some(header) = block_header(text)
-            && header.trim() == self.block
-        {
-            return self.open(line, code, text.ends_with('}'));
+        if let Some(header) = block_header(text) {
+            let closed = text.ends_with('}');
+
+            if !self.inside && self.nested == 0 && header.trim() == self.block {
+                return self.open(line, code, closed);
+            }
+
+            self.nested += usize::from(!closed);
         }
 
-        if self.inside && text == "}" {
-            self.append_missing();
-            self.inside = false;
-        } else if self.inside && self.assign(line, code) {
+        if text == "}" {
+            if self.nested > 0 {
+                self.nested -= 1;
+            } else if self.inside {
+                self.append_missing();
+                self.inside = false;
+            }
+        } else if self.inside && self.nested == 0 && self.assign(line, code) {
             return Ok(());
         }
 
