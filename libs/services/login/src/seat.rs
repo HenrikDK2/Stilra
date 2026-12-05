@@ -138,17 +138,38 @@ impl Seat {
     }
 
     pub fn take(&mut self, device: DeviceId) -> io::Result<OwnedFd> {
+        if let Some(fd) = self.take_input_or_active_device(device)? {
+            return Ok(fd);
+        }
+
+        self.release(device)?;
+
+        Err(io::Error::other("logind device paused"))
+    }
+
+    /// Retains a paused lease until ResumeDevice supplies an active descriptor.
+    pub fn take_input_or_active_device(&mut self, device: DeviceId) -> io::Result<Option<OwnedFd>> {
         let reply = self.call("TakeDevice", device.args())?;
-        let [Value::Fd(index), Value::Bool(false)] = reply.body.as_slice() else {
+        let [Value::Fd(index), Value::Bool(paused)] = reply.body.as_slice() else {
             self.release(device)?;
-            return Err(io::Error::other("logind device unavailable or paused"));
+            return Err(io::Error::other("invalid logind device reply"));
         };
 
-        reply
+        if *paused {
+            return Ok(None);
+        }
+
+        let descriptor = reply
             .fds
             .get(*index as usize)
-            .ok_or_else(|| io::Error::other("missing device fd"))?
-            .try_clone()
+            .ok_or_else(|| io::Error::other("missing device fd"))
+            .and_then(|fd| fd.try_clone());
+
+        if descriptor.is_err() {
+            self.release(device)?;
+        }
+
+        descriptor.map(Some)
     }
 
     pub fn release(&mut self, device: DeviceId) -> io::Result<()> {

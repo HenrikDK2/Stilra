@@ -82,7 +82,16 @@ impl Registration {
         )?;
 
         if reply.kind != Kind::Return {
-            eprintln!("stilra-polkit: session agent registration declined");
+            let name = reply.error_name.as_deref().unwrap_or("unknown error");
+
+            let detail = match reply.body.first() {
+                Some(Value::String(message)) => message.as_str(),
+                _ => "no reason supplied",
+            };
+
+            eprintln!(
+                "stilra-polkit: session {session} agent registration declined: {name}: {detail}"
+            );
             return Ok(None);
         }
 

@@ -78,7 +78,14 @@ impl Session<'_> {
     pub(crate) fn open_inputs(&mut self, state: &mut State) -> plan::Result<()> {
         self.reconcile_inputs(state)?;
 
-        if !self.inputs.iter().flatten().any(|input| input.is_keyboard) {
+        let inputs = || self.inputs.iter().flatten();
+        let keyboards = inputs().filter(|input| input.is_keyboard).count();
+        let routes = || inputs().filter_map(|input| input.routed.as_ref());
+        let pointers = routes().filter(|route| route.pointer()).count();
+        let touch = routes().filter(|route| route.touch()).count();
+        eprintln!("KMS input: pointer={pointers} keyboard={keyboards} touch={touch}");
+
+        if keyboards == 0 {
             return Err("no accessible evdev keyboard for emergency exit".into());
         }
 
@@ -113,6 +120,10 @@ impl Session<'_> {
             keyboard,
         } = input;
         let Some(mut routed) = Routed::classify(kind, &name, &device) else {
+            eprintln!(
+                "skipping {} ({name}): invalid {kind:?} axis ranges",
+                path.display()
+            );
             return Ok(());
         };
 
@@ -135,7 +146,12 @@ impl Session<'_> {
             .iter()
             .position(Option::is_none)
             .unwrap_or(self.inputs.len());
-        self.poll.watch(device.as_fd(), 16 + slot as u64)?;
+        self.poll
+            .watch(device.as_fd(), super::INPUT_TOKEN_BASE + slot as u64)?;
+        eprintln!(
+            "KMS input slot={slot} {} ({name}) kind={kind:?}",
+            path.display()
+        );
         let mut pressed = [false; 280];
 
         for code in [29, 97, 56, 100, 42, 54, 125, 126] {

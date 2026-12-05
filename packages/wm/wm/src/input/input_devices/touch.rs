@@ -49,6 +49,10 @@ impl State {
         };
 
         match event {
+            Event::AbsoluteMotion { x, y } => {
+                let (x, y) = point(x, y);
+                self.motion(time, x, y);
+            }
             Event::TouchDown { slot, x, y } => self.touch_down(device, slot, time, point(x, y)),
             Event::TouchMotion { slot, x, y } => self.touch_motion(device, slot, time, point(x, y)),
             Event::TouchUp { slot } => self.touch_up(device, slot, time),

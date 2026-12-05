@@ -38,7 +38,10 @@ impl State {
 
         for &raw in records {
             devices.feed(id, raw, &mut |event, devices_output| match event {
-                Event::TouchDown { .. } | Event::TouchMotion { .. } | Event::Tablet(_) => {
+                Event::AbsoluteMotion { .. }
+                | Event::TouchDown { .. }
+                | Event::TouchMotion { .. }
+                | Event::Tablet(_) => {
                     self.note_input();
                     let index = *output_index.get_or_insert_with(|| {
                         self.outputs

@@ -620,7 +620,7 @@ Design: `docs/design/screenshare/README.md`. Decision: `docs/decisions/0004-scre
 
 ## Input devices
 
-Mice, touchpads and touchscreens (`libs/platform/input`, `input/input_devices/`) are decoded by wm from evdev records. Keyboards keep their own key path. Relative motion, wheels and pointer buttons from a keyboard with relative X/Y use the same per-device pointer options as a mouse.
+Mice, touchpads and touchscreens (`libs/platform/input`, `input/input_devices/`) are decoded by wm from evdev records. Keyboards keep their own key path. Split motion, wheel and mouse-button nodes use the same pointer options as a mouse, including nodes shared with a keyboard. Absolute mice map their axis ranges to the output. High-resolution wheel events take precedence over legacy detents on the same axis in one report.
 
 `input <pattern> { ... }` blocks set options for devices whose name matches (lowercase wildcard `*` at either end, no spaces; later blocks win). Keys: `accel = flat|adaptive`, `speed = -1..1`, `natural-scroll`, `tap`, `left-handed`, `disable-while-typing` (yes/no), `scroll-method = two-finger|edge|on-button-down|none`, `repeat-rate = 1..200`, `repeat-delay = 50..5000` (seat keyboard; last block setting them wins). Defaults: mice flat, no accel change, wheel only; touchpads adaptive, tap on, two-finger scroll, typing protection on. Changes apply live on reload, including `repeat_info` to bound keyboards. Left-handed swaps left and right buttons of that device. Relative pointer events report motion in logical units across output scales, including while locked or at an output edge. Decoders supply separate accelerated and pre-acceleration deltas. Absolute backends derive both deltas from consecutive positions.
 

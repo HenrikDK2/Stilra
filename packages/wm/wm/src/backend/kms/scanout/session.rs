@@ -6,7 +6,6 @@ use crate::{
 };
 
 use stilra_sys::drm;
-use wm_core::layout::Rect;
 
 /// Adds the plane request to `out`, after the primary framebuffer was set, so a client
 /// framebuffer replaces the composed one.
@@ -30,6 +29,12 @@ impl Session<'_> {
         state: &mut State,
         software_cursor: bool,
     ) -> Result<bool> {
+        // A plane-only request cannot be validated on an inactive CRTC.
+        // Use the initial modeset request and its composed buffer first.
+        if self.modeset {
+            return Ok(false);
+        }
+
         let Some(scanout) = &state.scanout else {
             return Ok(false);
         };
@@ -40,20 +45,13 @@ impl Session<'_> {
         }
 
         let device = self.scanout_device.as_mut().expect("device created above");
-        let hotspot = state.cursor.image().hotspot;
         let cursor = self.cursor_plane.as_ref().map(|plane| CursorImage {
             fb: plane.images.fb(),
-            rect: Rect::new(
-                self.cursor.x - hotspot.0 as i32,
-                self.cursor.y - hotspot.1 as i32,
-                plane.images.size().0 as i32,
-                plane.images.size().1 as i32,
-            ),
+            rect: state
+                .kms_cursor_rect((plane.images.size().0 as i32, plane.images.size().1 as i32)),
         });
 
-        // A plane-only TEST_ONLY cannot validate a target on an inactive CRTC.
-        // Establish the mode with the dumb buffer first.
-        let (client, gpu) = state.kms_compose(device, cursor, software_cursor || self.modeset);
+        let (client, gpu) = state.kms_compose(device, cursor, software_cursor);
 
         if client {
             // The composed buffers are hidden; leaving scanout repaints them in full.

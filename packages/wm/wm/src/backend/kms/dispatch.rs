@@ -68,7 +68,10 @@ impl Session<'_> {
             return self.input_nodes_changed(s);
         }
 
-        let Some(slot) = token.checked_sub(16).map(|slot| slot as usize) else {
+        let Some(slot) = token
+            .checked_sub(super::INPUT_TOKEN_BASE)
+            .map(|slot| slot as usize)
+        else {
             return Ok(());
         };
 
@@ -229,11 +232,7 @@ impl Session<'_> {
 
                         // Deltas are logical; the pointer stays on the outputs.
                         let delta = if code == 0 { (delta, 0.) } else { (0., delta) };
-                        self.cursor_moved = true;
                         s.pointer_relative(time, delta, delta);
-                        // Pointer constraints may hold or clamp the position.
-                        self.cursor.x = s.host.position.0 as i32;
-                        self.cursor.y = s.host.position.1 as i32;
                     }
                     (2, code @ (6 | 8)) => {
                         s.note_input();

@@ -28,6 +28,9 @@ use stilra_sys::{
 pub(crate) use target::Pixels;
 use wm_core::layout::Rect;
 
+// Keep evdev slots below KMS control tokens and above fixed event-loop tokens.
+const INPUT_TOKEN_BASE: u64 = 1 << 54;
+
 struct CursorPlane {
     id: u32,
     fb: drm::ScalarProperty,

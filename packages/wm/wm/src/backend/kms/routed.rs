@@ -32,16 +32,18 @@ impl Routed {
     /// the session decodes itself.
     pub fn classify(kind: Kind, name: &str, device: &evdev::Device) -> Option<Option<Self>> {
         let spec = match kind {
-            Kind::Keyboard
-                if device
-                    .capabilities()
-                    .is_ok_and(|caps| caps.relative[0] & 3 == 3) =>
-            {
+            Kind::Keyboard if device.capabilities().is_ok_and(|caps| caps.mouse_events()) => {
                 Spec::Mouse
             }
 
             Kind::Keyboard => return Some(None),
-            Kind::Mouse => Spec::Mouse,
+            Kind::Mouse => match (
+                axis_range(device, codes::ABS_X),
+                axis_range(device, codes::ABS_Y),
+            ) {
+                (Some(x), Some(y)) => Spec::AbsoluteMouse([x, y]),
+                _ => Spec::Mouse,
+            },
             Kind::Touchpad => Spec::Touchpad(pad_geometry(device)),
             Kind::Touchscreen => screen_geometry(device)?,
             Kind::Tablet => Spec::Tablet(TabletAxes {
@@ -72,6 +74,17 @@ impl Routed {
 
     pub fn register(&mut self, state: &mut State) {
         self.id = Some(state.add_input_device(&self.name, self.spec));
+    }
+
+    pub fn pointer(&self) -> bool {
+        matches!(
+            self.spec,
+            Spec::Mouse | Spec::AbsoluteMouse(_) | Spec::Touchpad(_)
+        )
+    }
+
+    pub fn touch(&self) -> bool {
+        matches!(self.spec, Spec::Touchscreen { .. } | Spec::Touchpad(_))
     }
 }
 
@@ -158,14 +171,7 @@ impl Session<'_> {
             return;
         };
 
-        let pointer = matches!(routed.spec, Spec::Mouse | Spec::Touchpad(_));
         state.device_records(id, &records[..batch.len().min(records.len())]);
-
-        if pointer {
-            self.cursor_moved = true;
-            self.cursor.x = state.host.position.0 as i32;
-            self.cursor.y = state.host.position.1 as i32;
-        }
     }
 
     /// Releases the buttons a routed device held when it went away.

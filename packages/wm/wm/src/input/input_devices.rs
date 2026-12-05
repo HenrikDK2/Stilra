@@ -31,6 +31,7 @@ pub(crate) enum Spec {
         single: bool,
     },
     Mouse,
+    AbsoluteMouse([Range; 2]),
     Tablet(TabletAxes),
     TabletPad(PadAxes),
     /// Fake keyboard; real keyboards have a dedicated backend path.
@@ -84,6 +85,10 @@ impl Device {
             }
             Spec::Mouse | Spec::KeyboardMouse => (
                 Decoder::Mouse(Mouse::new(Settings::mouse())),
+                Settings::mouse(),
+            ),
+            Spec::AbsoluteMouse(axes) => (
+                Decoder::Mouse(Mouse::new(Settings::mouse()).with_absolute_axes(axes)),
                 Settings::mouse(),
             ),
             Spec::Tablet(axes) => (Decoder::Tablet(Tablet::new(axes)), Settings::default()),

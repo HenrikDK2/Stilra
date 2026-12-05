@@ -137,8 +137,18 @@ impl State {
 
         CursorImage {
             fb: 1000,
-            rect: Rect::new(0, 0, side.0, side.1),
+            rect: self.kms_cursor_rect(side),
         }
+    }
+
+    pub(super) fn kms_cursor_rect(&self, size: (i32, i32)) -> Rect {
+        let hotspot = self.cursor.image().hotspot;
+        Rect::new(
+            self.host.position.0 as i32 - hotspot.0 as i32,
+            self.host.position.1 as i32 - hotspot.1 as i32,
+            size.0,
+            size.1,
+        )
     }
 
     /// Builds this frame's plane request on `device`.

@@ -5,7 +5,7 @@ import pwd
 import subprocess
 from contextlib import closing
 
-from jeepney import DBusAddress, HeaderFields, new_method_call, new_method_return
+from jeepney import DBusAddress, HeaderFields, new_error, new_method_call, new_method_return
 from jeepney.bus_messages import message_bus
 from jeepney.io.blocking import open_dbus_connection
 
@@ -99,6 +99,17 @@ def run(case):
                 "unexpected registration subject"
             )
             assert locale and path == PATH, "registration omitted locale or used wrong agent path"
+
+            if case == "declined":
+                reason = "An authentication agent already exists for the given subject"
+                error = SERVICE + ".Error.Failed"
+                peer.send(new_error(registration, error, "s", (reason,)))
+                _, log = proc.communicate(timeout=3)
+                assert error.encode() in log and reason.encode() in log, log
+                wm.finish()
+                return
+
+            assert registration.header.fields[HeaderFields.signature] == "(sa{sv})ss"
             agent = DBusAddress(PATH, registration.header.fields[HeaderFields.sender], AGENT)
             peer.send(new_method_return(registration))
             first = begin(peer, agent, case, case == "identity")
@@ -167,6 +178,7 @@ def run(case):
 
             proc.terminate()
             unregister = method(peer, "UnregisterAuthenticationAgent")
+            assert unregister.header.fields[HeaderFields.signature] == "(sa{sv})s"
             assert unregister.body == (subject, PATH), "unregister did not match registration"
             peer.send(new_method_return(unregister))
             status = proc.wait(timeout=3)
@@ -188,6 +200,7 @@ FLOWS = {
     "polkit-" + case: (lambda case=case: run(case))
     for case in (
         "success",
+        "declined",
         "legacy",
         "retry",
         "failure",
