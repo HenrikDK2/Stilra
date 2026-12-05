@@ -77,6 +77,7 @@ Static clients default to a terminal or browser. Animated load and commit client
 ### Stage 2 rounds
 
 - App frames: `nix develop -c scripts/bench/bench-app-frames AFTER BEFORE calibrate`. Build both revisions in release mode with `cargo build --locked --release --workspace --bins --example flow-client` and pass their release directories. Repeat with `osd`, `picker` and `thumbnail`. The app bench verifies frame bytes and alternates 100 pairs at each output size. First commits start at configure acknowledgment; thumbnail repaints start at the share-pool ready event. Calibrate and OSD start a process per sample, while the picker reopens in the same portal process.
+- Solid surfaces: run the same app-frame bench with `solid-software` and `solid-vulkan`. Each sample times a fresh fullscreen single-pixel commit through a Wayland roundtrip. The Vulkan row uses lavapipe.
 - Capture: `nix develop -c just bench-stage2 --output /tmp/after.json`. Use `--smoke` for a path check, or `--software-only` for hosts without Vulkan. Omit `--output` to write `stage2-<host hash>.json` beside this file, with a suffix for either variant.
 - Compare: `nix develop -c just bench-gate BEFORE.json AFTER.json`. Exit 0 means no regression, 1 means at least one regression, and 2 means invalid or incompatible reports. The gate runs separately from `just check`.
 - For a shorter round, collect with `--only resize --output /tmp/after.json` (repeat `--only` for more scenarios). Both comparison commands accept partial reports when you name the matching rows explicitly with `--row`.
