@@ -13,17 +13,14 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 
 | Work | Area |
 | --- | --- |
-| Panel header buttons (lock, power), OSD layout-change popup, initial Caps Lock state | panel, shell |
-| Flow budgets at default scale, `bench-panel` icon stall | tests |
-| Intermittent flows: touchpad-workspace-swipe broken pipe, panel-ethernet-collapse hang | tests |
-| Per-output capture source and picker | outputs, screen sharing |
-| Reuse wave 1 (audit `research/2026-12-05-reuse-audit.md`): dbus ObjectMirror + FixtureObjects, `libs/mpris`, BackdropBlur, wlclient ClientWait + BufferedSurface + Seat | libs |
-| Panel incremental repaint as shared `libs/` API | panel, libs |
-| `CTM` + `DEGAMMA_LUT` (dry run), ICC LUT pipelines, HDR portal capture | color |
+| Reuse wave 2: Network, Bluetooth, BatteryMonitor, SessionControl, Backlight, WatchedConfig; panel/OSD/portal on BufferedSurface + ClientWait (audit 1) | libs |
+| Reuse wave 3: audit 2 slices (`research/2026-12-05-reuse-audit-2.md`) | libs, tests |
+| Rotated outputs: output-state transform, capture and picker on rotated heads | outputs |
 
 ## Next (unblocked, not started)
 
-- **Reuse wave 2** (after wave 1): Network, Bluetooth, BatteryMonitor, SessionControl, Backlight, ViewportGrid + ThemedBrush + ConfirmDialog, WatchedConfig, private_bus; panel/OSD/portal migrations to BufferedSurface + ClientWait.
+- None.
+
 
 ## Blocked
 
@@ -38,6 +35,11 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 
 - **Config:** readable defaults installed on first start, component blocks appended on demand, read-only validation.
 - **Agent tooling:** token cuts: `just read`, `just review`, quiet build and flow output, read guard for Git, slimmer AGENTS.md, Codex compaction at 120k, lead-owned roadmap edits.
+- **Shared libs (reuse audit 1):** `stilra-mpris` Players, `stilra-ui::retained` repaint, dbus ObjectMirror + FixtureObjects, image BackdropBlur, wlclient ClientWait + BufferedSurface + Seat (wallpaper, lock, calibrate), ViewportGrid + ThemedBrush + ConfirmDialog, private_bus, ui IconButton + TimedIndicator.
+- **Tests:** flake fixes (lock outputs, swipe, ethernet collapse, rail geometry).
+- **Shell:** dashboard Lock and Power buttons, OSD layout-change popup, initial Caps Lock state.
+- **Screen sharing (outputs):** per-output capture sources at output scale, picker with output previews.
+- **Color:** KMS `CTM` + `DEGAMMA_LUT` (dry run), cached A2B/B2A ICC LUTs (Vulkan), 10-bit PQ portal streams.
 - **Qt compatibility:** xdg-output v3 startup metadata and text-input v3 focus pairs on window close.
 - **Tests:** flake fixes: menu press serial, brightness gauge wait, wallpaper frame callback.
 - **Panel fixes:** anchored detail collapse, Ethernet tile toggle, calendar selection clearing, outside-click dismissal.
@@ -71,6 +73,6 @@ Method:
 
 Stop rule (owner): per area, rounds of several tweaks; a round whose % gains summed over all metrics stay under 10 % ends the area. Rows at a proven hardware floor are excluded.
 
-Areas to optimize: resample on GPU, SDR stage speed, night-shift kernel, staging copy, submit floor, panel repaint (slider focus repaint p99 2.3 ms), swipe preview under load.
+Areas to optimize: software ICC LUT composition (22 ms at 1080p), panel geometry repaint (target 250 µs), resample on GPU, SDR stage speed, night-shift kernel, staging copy, submit floor, panel repaint (slider focus repaint p99 2.3 ms), swipe preview under load.
 
 Known starting points: fixed-refresh KMS p99 at 5120x1440 swings 15-33 ms on the fake device (game path, first); losing rows vs sway (CPU per callback, PSS with one client, key latency at 1920x1080); bench-overfit audit re-measure (`research/2026-12-04-bench-overfit-audit.md`); game path (newest-ready-buffer latch, repaint just before vblank, direct scanout, VRR); input path (forward each evdev batch at once, cursor plane by its own update); XWayland first start and key delivery; physical key-to-photon rig; p99-capable baselines and a regression gate.
