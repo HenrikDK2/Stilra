@@ -33,7 +33,9 @@ def metrics(frame):
 
 
 @contextmanager
-def greeter(*, system_bus=None, wallpaper=False, users="alice bob", state=None, pointer=False):
+def greeter(
+    *, system_bus=None, wallpaper=False, users="alice bob", state=None, pointer=False, motion=None
+):
     with scratch() as directory, socket.socket(socket.AF_UNIX) as server:
         server.settimeout(2)
         address = directory / "greetd"
@@ -69,12 +71,21 @@ def greeter(*, system_bus=None, wallpaper=False, users="alice bob", state=None, 
         if state is not None:
             env["XDG_STATE_HOME"] = str(state)
 
+        settings = ""
+
+        if motion is not None:
+            env["WM_TEST_ANIMATIONS"] = None
+            settings += f"animations {{\n enabled = {motion}\n speed = 3\n}}\n"
+
         if wallpaper:
             picture = directory / "wallpaper.ppm"
             pixels = bytes((40, 100, 220)) * 128 + bytes((90, 35, 155)) * 128
             picture.write_bytes(b"P6\n16 16\n255\n" + pixels)
+            settings += f"wallpaper {{\n path = {picture}\n}}\n"
+
+        if settings:
             default = directory / "default.conf"
-            default.write_text(f"wallpaper {{\n path = {picture}\n}}\n")
+            default.write_text(settings)
             env["STILRA_DEFAULT_CONFIG"] = str(default)
 
         stream = recorded_frames(frames)
@@ -293,7 +304,7 @@ def wrong():
 
 def conversation():
     with greeter() as (s, fake, server, frames, _):
-        keys(fake, TAB, TAB, RIGHT, DOWN, ENTER, TAB, TAB, TAB, ENTER, DOWN, ENTER, ENTER)
+        keys(fake, RIGHT, TAB, TAB, TAB, ENTER, DOWN, ENTER, ENTER)
 
         with server.accept()[0] as peer, peer.makefile("rb") as stream:
             request(stream, "create_session", username="bob")

@@ -175,8 +175,8 @@ impl SeatHandler for App {
         match event.key {
             TAB => self.traverse(event.mods.shift()),
             ENTER | KEYPAD_ENTER => self.activate(),
-            LEFT | RIGHT if matches!(self.focus, Control::User | Control::Session) => {
-                self.activate();
+            LEFT | RIGHT if self.stage == Stage::Choose => {
+                self.move_account(if event.key == LEFT { -1 } else { 1 });
             }
             ESCAPE => self.escape(),
             _ => self.edit(event),
@@ -221,6 +221,18 @@ impl SeatHandler for App {
             }
 
             self.screens.invalidate();
+            return;
+        }
+
+        if self.stage == Stage::Choose
+            && self.other.is_none()
+            && let Some(position) = self
+                .screens
+                .view(output)
+                .and_then(|view| view.account_position())
+            && let Some(index) = layout.account_at(x, y, position, self.users.len())
+        {
+            self.switch_account(index);
             return;
         }
 

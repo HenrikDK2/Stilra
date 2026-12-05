@@ -316,6 +316,7 @@ name = "stilra-greeter"
 version = "0.1.0"
 dependencies = [
  "stilra-app",
+ "stilra-config",
  "stilra-desktop",
  "stilra-greetd",
  "stilra-login",

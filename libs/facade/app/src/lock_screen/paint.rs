@@ -94,7 +94,8 @@ impl Painting {
                 sessions: &[],
                 menu: None,
                 accounts: None,
-                switch_user: false,
+                row: None,
+                account_control: None,
                 sleep: false,
                 failed: view.failed,
                 shake: view.shake,
@@ -110,8 +111,8 @@ pub(super) fn blend_avatar(
     pixels: &mut [u32],
     stride: usize,
     rect: Rect,
-    radius: i32,
     picture: &[u32],
+    opacity: f32,
 ) {
     if stride == 0 || rect.is_empty() || picture.len() != AVATAR * AVATAR {
         return;
@@ -119,7 +120,7 @@ pub(super) fn blend_avatar(
 
     let output = Rect::new(0, 0, stride as i32, (pixels.len() / stride) as i32);
     let clip = rect.intersection(output);
-    let radius = radius.min(rect.width / 2).min(rect.height / 2) as f32;
+    let radius = rect.width.min(rect.height) as f32 / 2.0;
     let inside = (radius - 0.5).powi(2);
     let outside = (radius + 0.5).powi(2);
 
@@ -140,10 +141,12 @@ pub(super) fn blend_avatar(
             if distance < outside {
                 let top = picture[source_y * AVATAR + source_x];
                 let below = &mut pixels[row_start + column as usize];
-                *below = if distance <= inside {
+                *below = if distance <= inside && opacity == 1.0 {
                     top
+                } else if distance <= inside {
+                    mix(*below, top, opacity)
                 } else {
-                    mix(*below, top, radius + 0.5 - distance.sqrt())
+                    mix(*below, top, (radius + 0.5 - distance.sqrt()) * opacity)
                 };
             }
         }

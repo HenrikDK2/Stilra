@@ -1,10 +1,10 @@
 //! Greeter frame state and wallpaper worker.
 
 use super::{App, Result, Stage};
-use std::{ops::ControlFlow, thread};
+use std::{ops::ControlFlow, path::PathBuf, thread};
 use stilra_app::lock_screen::{
     Identity,
-    sign_in::{Answer, Control, Surface, View},
+    sign_in::{Account, AccountRow, Answer, Control, Surface, View},
     wallpaper::Wallpaper,
 };
 
@@ -24,16 +24,24 @@ const CHOICES: &[Control] = &[
 /// One worker at a time loads the latest selected account's backdrop.
 #[derive(Default)]
 pub(super) struct Background {
-    assets: Appearance,
+    home: Option<Option<PathBuf>>,
+    wallpaper: Option<Wallpaper>,
+    wallpaper_revision: u64,
+    portraits: Vec<(usize, Option<Vec<u32>>)>,
+    manual_picture: Option<Vec<u32>>,
     revision: u64,
     loading: bool,
 }
 
 #[derive(Default)]
 pub(super) struct Appearance {
-    wallpaper: Option<Wallpaper>,
-    picture: Option<Vec<u32>>,
+    wallpaper: Option<(Option<PathBuf>, Option<Wallpaper>)>,
+    portraits: Vec<(usize, Option<Vec<u32>>)>,
+    manual_picture: Option<Vec<u32>>,
 }
+
+// Keep nearby portraits alive while the row is scrolling.
+const PORTRAIT_RADIUS: usize = AccountRow::CAPACITY + 2;
 
 impl App {
     pub(super) fn enabled(&self) -> impl Iterator<Item = Control> + '_ {
@@ -53,7 +61,7 @@ impl App {
 
     pub(super) fn load_wallpaper(&mut self) {
         self.background.revision += 1;
-        self.background.assets = Appearance::default();
+        self.background.manual_picture = None;
         self.screens.invalidate();
         self.start_wallpaper();
     }
@@ -63,17 +71,45 @@ impl App {
             return;
         }
 
-        let user = self.selected_user();
-        let home = user.and_then(|user| user.home.clone());
-        let name = user.map(|user| user.name.clone());
+        let home = self.selected_user().and_then(|user| user.home.as_ref());
+        let change_wallpaper = self
+            .background
+            .home
+            .as_ref()
+            .is_none_or(|loaded| loaded.as_ref() != home);
+        let home = home.cloned();
+        let manual = self.other.as_ref().map(|user| user.name.clone());
+        let portraits: Vec<_> = (self.user.saturating_sub(PORTRAIT_RADIUS)
+            ..(self.user + PORTRAIT_RADIUS + 1).min(self.users.len()))
+            .filter(|&index| {
+                !self
+                    .background
+                    .portraits
+                    .iter()
+                    .any(|(loaded, _)| *loaded == index)
+            })
+            .map(|index| (index, self.users[index].name.clone()))
+            .collect();
+
+        if !change_wallpaper && manual.is_none() && portraits.is_empty() {
+            return;
+        }
+
         let revision = self.background.revision;
         let mail = self.appearance.clone();
         self.background.loading = thread::Builder::new()
             .name("wallpaper".into())
             .spawn(move || {
                 let assets = Appearance {
-                    wallpaper: Wallpaper::load(home.as_deref()),
-                    picture: name.as_deref().and_then(Identity::account_picture),
+                    wallpaper: change_wallpaper.then(|| {
+                        let wallpaper = Wallpaper::load(home.as_deref());
+                        (home, wallpaper)
+                    }),
+                    manual_picture: manual.as_deref().and_then(Identity::account_picture),
+                    portraits: portraits
+                        .into_iter()
+                        .map(|(index, name)| (index, Identity::account_picture(&name)))
+                        .collect(),
                 };
 
                 let _ = mail.send((revision, assets));
@@ -83,14 +119,24 @@ impl App {
 
     pub(super) fn appearance_loaded(&mut self, revision: u64, assets: Appearance) {
         self.background.loading = false;
+        self.background.portraits.extend(assets.portraits);
+        self.background
+            .portraits
+            .retain(|(index, _)| index.abs_diff(self.user) <= PORTRAIT_RADIUS);
 
         if revision != self.background.revision {
             self.start_wallpaper();
-        } else if assets.wallpaper.is_some() || assets.picture.is_some() {
-            self.background.assets = assets;
-            self.background.revision += 1;
-            self.screens.invalidate();
+        } else {
+            if let Some((home, wallpaper)) = assets.wallpaper {
+                self.background.home = Some(home);
+                self.background.wallpaper = wallpaper;
+                self.background.wallpaper_revision += 1;
+            }
+
+            self.background.manual_picture = assets.manual_picture;
         }
+
+        self.screens.invalidate();
     }
 
     pub(super) fn answer(
@@ -119,6 +165,11 @@ impl App {
             self.screens.invalidate();
         }
 
+        let (position, moving, changed) = self.motion.frame(now);
+        if changed {
+            self.screens.invalidate();
+        }
+
         let mut enabled = [Control::Answer; Control::ALL.len()];
         let mut count = 0;
 
@@ -128,6 +179,29 @@ impl App {
         }
 
         let user = self.other.as_ref().or_else(|| self.users.get(self.user));
+        let mut entries = [Account::default(); AccountRow::CAPACITY];
+        let visible = AccountRow::visible(position, self.users.len());
+        let row = if self.other.is_none() && !visible.is_empty() {
+            for (index, entry) in visible.clone().zip(&mut entries) {
+                *entry = Account {
+                    name: &self.users[index].label,
+                    picture: self
+                        .background
+                        .portraits
+                        .iter()
+                        .find_map(|(account, picture)| {
+                            (*account == index).then_some(picture.as_deref()).flatten()
+                        }),
+                };
+            }
+            Some(AccountRow::new(
+                position,
+                self.users.len(),
+                &entries[..visible.len()],
+            ))
+        } else {
+            None
+        };
         let view = View {
             time: &self.time,
             user: user.map_or("Sign in", |user| &user.label),
@@ -138,13 +212,20 @@ impl App {
                 .picker
                 .as_ref()
                 .map(|picker| picker.view(&self.user_labels)),
-            switch_user: self.stage == Stage::Choose,
+            row,
+            account_control: (self.stage == Stage::Choose).then_some(
+                if self.users.len() > AccountRow::CAPACITY {
+                    "Switch user"
+                } else {
+                    "Other user…"
+                },
+            ),
             answer: if user.is_some() {
                 Self::answer(self.stage, &self.secret, self.caps)
             } else {
                 Answer::Hidden
             },
-            picture: self.background.assets.picture.as_deref(),
+            picture: self.background.manual_picture.as_deref(),
             sleep: self.suspend,
             shake: 0,
             note: &self.note,
@@ -155,14 +236,14 @@ impl App {
 
         let painting = &mut self.painting;
         let backdrop = (
-            self.background.revision,
-            self.background.assets.wallpaper.as_ref(),
+            self.background.wallpaper_revision,
+            self.background.wallpaper.as_ref(),
         );
-        let painted = self
-            .screens
-            .paint_scaled(|_, screen, size, scale, memory| {
-                screen.draw(Surface { size, scale }, memory, painting, &view, backdrop);
-            })?;
+        let painted =
+            self.screens
+                .paint_scaled_paced(moving, |_, screen, size, scale, memory| {
+                    screen.draw(Surface { size, scale }, memory, painting, &view, backdrop);
+                })?;
 
         Ok(ControlFlow::Continue((self.deadline, painted > 0)))
     }

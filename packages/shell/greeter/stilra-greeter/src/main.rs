@@ -4,6 +4,7 @@ mod accounts;
 mod auth;
 mod choices;
 mod input;
+mod motion;
 mod remember;
 mod view;
 
@@ -48,6 +49,7 @@ struct App {
     user_labels: Vec<String>,
     other: Option<choices::User>,
     picker: Option<accounts::Picker>,
+    motion: motion::Motion,
     remember: remember::Remember,
     sessions: Vec<choices::Session>,
     user: usize,
@@ -223,6 +225,7 @@ fn run() -> Result<i32> {
         user_labels,
         other: None,
         picker: None,
+        motion: motion::Motion::new(user),
         remember,
         sessions,
         session_labels,
