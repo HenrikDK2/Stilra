@@ -11,6 +11,7 @@ from pathlib import Path
 
 from flow_session import BIN, line, scratch, session
 from frame_pixels import Frame
+from pointer_flows import NESTED_FLOAT
 from session_io import recorded_frames
 
 FONT = Path(__file__).resolve().parents[1] / "libs/font/tests/fixtures/NotoSans.ttf"
@@ -59,7 +60,7 @@ def nested_panel():
         env = {"WM_TEST_ANIMATION_FRAMES": str(frames_dir)}
         size = f"{HOST[0]}x{HOST[1]}"
 
-        with session("--size", size, env=env) as s:
+        with session("--size", size, env=env, config=NESTED_FLOAT) as s:
             session_bus(s)
             take_notifications(s)
             config = s.path / "nested-config/stilra/config"
