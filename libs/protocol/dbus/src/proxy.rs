@@ -1,4 +1,4 @@
-use crate::{Connection, Kind, Message, Value, object_manager::PROPS};
+use crate::{Connection, Kind, Message, Value, server::PROPS};
 use std::io;
 
 /// An interface at a fixed path or at a path supplied by discovery.
