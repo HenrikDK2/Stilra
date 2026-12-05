@@ -11,21 +11,20 @@ from flow_session import BIN, line, scratch, session
 from osd_fixture import (
     FONT_CONFIG,
     LOGIND,
-    SET_SINK_MUTE,
-    SET_SOURCE_MUTE,
     endpoint,
     logind,
     maybe_dump,
     osd,
     pulse,
 )
+from panel_audio_fixture import SET_SINK_MUTE, SET_SOURCE_MUTE
 from panel_drawer_flow import click, hover
 
 # Colors painted by osd (stilra-ui dark theme).
 ACCENT = (245, 165, 36)
 
-# Indicator popup: 300x64 at the bottom center of a 320x240 output, 64 px above the edge.
-POPUP_DRAWN = rb"damage_buffer\(0, 0, 300, 64\)"
+# Wait until the compositor has consumed the popup buffer before dumping pixels.
+POPUP_READY = rb"<- wl_buffer@.*\.release"
 FILL_PROBE = (100, 144)
 
 # Power menu on a 640x480 output: the 320 px card is centered; rows are 52 px apart.
@@ -61,7 +60,7 @@ def osd_volume():
         with pulse(listener) as peer:
             # 50% + 5%.
             assert peer.volume_request() == 55 * 65536 // 100
-            line(popup.stderr, POPUP_DRAWN)
+            line(popup.stderr, POPUP_READY)
             frame = s.frame()
             assert frame.pixel(*FILL_PROBE) == ACCENT
             assert bytes(frame.data) != before
@@ -118,7 +117,7 @@ def osd_brightness():
         with session(config=FONT_CONFIG, env=env) as s:
             popup = osd(s, "brightness-up", debug=True)
             call("SetBrightness", ['string "backlight"', 'string "fake"', "uint32 45"])
-            line(popup.stderr, POPUP_DRAWN)
+            line(popup.stderr, POPUP_READY)
             assert s.frame().pixel(*FILL_PROBE) != (0, 0, 0)
             maybe_dump(s, "osd-brightness")
 
@@ -127,13 +126,12 @@ def osd_caps_layout():
     """Caps Lock and layout name popups draw without a device."""
     with session(config=FONT_CONFIG) as s:
         popup = osd(s, "caps", "on", debug=True)
-        line(popup.stderr, POPUP_DRAWN)
+        line(popup.stderr, POPUP_READY)
         caps = s.frame()
         maybe_dump(s, "osd-caps")
 
         assert osd(s, "layout", "English (US)").wait() == 0
-        # The second frame is drawn into the other buffer of the ring.
-        line(popup.stderr, POPUP_DRAWN)
+        line(popup.stderr, POPUP_READY)
         assert s.frame() != caps
         maybe_dump(s, "osd-layout")
 
