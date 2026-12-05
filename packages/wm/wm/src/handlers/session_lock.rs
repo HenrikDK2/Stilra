@@ -16,6 +16,60 @@ use wayland_protocols::ext::session_lock::v1::server::{
 /// Protocol version advertised.
 const VERSION: u32 = 1;
 
+/// A surface's permanent role and the lock and output it was created for.
+pub(crate) struct LockSurface {
+    role: lock_surface::ExtSessionLockSurfaceV1,
+    owner: lock::ExtSessionLockV1,
+    /// Cleared permanently when the output is removed.
+    output: Option<u32>,
+    configured: Option<(i32, i32)>,
+}
+
+impl LockSurface {
+    pub(crate) fn is_alive(&self) -> bool {
+        self.role.is_alive()
+    }
+
+    pub(crate) fn output<'a>(
+        &self,
+        session: &SessionLock,
+        outputs: &'a [crate::state::Output],
+    ) -> Option<&'a crate::state::Output> {
+        if !self.role.is_alive() || !session.owns(&self.owner) {
+            return None;
+        }
+
+        let id = self.output?;
+        outputs.iter().find(|output| output.id == id)
+    }
+
+    pub(crate) fn arrange(
+        &mut self,
+        session: &SessionLock,
+        outputs: &[crate::state::Output],
+        serial: &mut u32,
+    ) -> Option<wm_core::layout::Rect> {
+        let Some(output) = self.output(session, outputs) else {
+            self.output = None;
+            return None;
+        };
+
+        self.configure(output.logical_size(), serial);
+
+        Some(output.canvas)
+    }
+
+    fn configure(&mut self, size: (i32, i32), serial: &mut u32) {
+        if self.configured == Some(size) {
+            return;
+        }
+
+        *serial = serial.wrapping_add(1);
+        self.role.configure(*serial, size.0 as u32, size.1 as u32);
+        self.configured = Some(size);
+    }
+}
+
 /// Whether the session is locked, and which client holds the lock.
 #[derive(Default)]
 pub struct SessionLock {
@@ -65,11 +119,20 @@ impl Dispatch<lock::ExtSessionLockV1, ()> for State {
         init: &mut DataInit<'_, Self>,
     ) {
         match req {
-            lock::Request::GetLockSurface { id, surface, .. } => {
+            lock::Request::GetLockSurface {
+                id,
+                surface,
+                output,
+            } => {
                 let role = init.init(id, surface.clone());
 
                 if state.session_lock.owns(object) {
-                    state.attach_lock_surface(object, role, &surface);
+                    state.attach_lock_surface(
+                        object,
+                        role,
+                        &surface,
+                        super::output::output_id(&output),
+                    );
                 }
             }
             lock::Request::UnlockAndDestroy => state.unlock_from(object),
@@ -96,37 +159,31 @@ impl Dispatch<lock::ExtSessionLockV1, ()> for State {
         if state.session_lock.owns(object) {
             state.session_lock.owner = None;
             state.trace.push(Event::Number("lock-client", 0));
+            state.arrange();
         }
     }
 }
 
-requests!(
-    lock_surface::ExtSessionLockSurfaceV1,
-    wl_surface::WlSurface,
-    |_state, _object, _req, _data, _init| {}
-);
-
-/// Tells a lock surface its size when it changed since the last configure.
-pub(crate) fn configure(
-    surface: &mut crate::state::Surface,
-    rect: wm_core::layout::Rect,
-    scale: crate::scale::Scale,
-    serial: &mut u32,
-) {
-    let Some(role) = &surface.lock else {
-        return;
-    };
-
-    let configured = (rect.w, rect.h, false, false);
-
-    if surface.configured == Some(configured) {
-        return;
+impl Dispatch<lock_surface::ExtSessionLockSurfaceV1, wl_surface::WlSurface> for State {
+    fn request(
+        _: &mut Self,
+        _: &Client,
+        _: &lock_surface::ExtSessionLockSurfaceV1,
+        _: lock_surface::Request,
+        _: &wl_surface::WlSurface,
+        _: &DisplayHandle,
+        _: &mut DataInit<'_, Self>,
+    ) {
     }
 
-    *serial = serial.wrapping_add(1);
-    let (width, height) = scale.size_to_logical((rect.w, rect.h));
-    role.configure(*serial, width as u32, height as u32);
-    surface.configured = Some(configured);
+    fn destroyed(
+        state: &mut Self,
+        _: wayland_server::backend::ClientId,
+        _: &lock_surface::ExtSessionLockSurfaceV1,
+        _: &wl_surface::WlSurface,
+    ) {
+        state.arrange();
+    }
 }
 
 impl State {
@@ -173,16 +230,19 @@ impl State {
         object: &lock::ExtSessionLockV1,
         role: lock_surface::ExtSessionLockSurfaceV1,
         surface: &wl_surface::WlSurface,
+        output: u32,
     ) {
-        let duplicate = self.surfaces.iter().any(|s| s.lock.is_some());
-        let (width, height) = self.logical_size();
-
         if self.surface_mut(surface).is_some_and(|s| s.has_role()) {
             object.post_error(lock::Error::Role, "surface already has a role");
             return;
         }
 
-        if duplicate {
+        if self
+            .surfaces
+            .iter()
+            .filter_map(|s| s.lock.as_ref())
+            .any(|lock| lock.output == Some(output) && lock.owner == *object && lock.is_alive())
+        {
             object.post_error(
                 lock::Error::DuplicateOutput,
                 "output already has a lock surface",
@@ -190,23 +250,29 @@ impl State {
             return;
         }
 
-        self.serial = self.serial.wrapping_add(1);
-        role.configure(self.serial, width as u32, height as u32);
-
-        let configured = (self.w, self.h, false, false);
-
         if let Some(surf) = self.prepare(surface) {
             surf.stack = 2;
-            surf.lock = Some(role);
-            surf.configured = Some(configured);
+            surf.lock = Some(LockSurface {
+                role,
+                owner: object.clone(),
+                output: Some(output),
+                configured: None,
+            });
         }
+
+        self.arrange();
     }
 
     /// Surface id of the mapped lock surface, which takes keyboard focus while locked.
     pub(crate) fn lock_surface_id(&self) -> Option<u32> {
         self.surfaces
             .iter()
-            .find(|s| s.mapped && s.lock.is_some())
+            .find(|s| {
+                s.mapped
+                    && s.lock.as_ref().is_some_and(|lock| {
+                        lock.output(&self.session_lock, &self.outputs).is_some()
+                    })
+            })
             .map(|s| s.id)
     }
 

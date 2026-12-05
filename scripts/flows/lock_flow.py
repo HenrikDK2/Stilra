@@ -139,6 +139,37 @@ def session_lock_password():
         s.finish()
 
 
+def session_lock_outputs():
+    disabled = "output WM-2 {\n enabled = no\n}\n"
+
+    with (
+        scratch() as directory,
+        session("--outputs", "2", env=lock_env(directory), config=disabled) as s,
+    ):
+        lock = s.process([BIN / "lock"], env={"WAYLAND_DEBUG": "1"}, stdout=sp.PIPE, stderr=sp.PIPE)
+        wait_drawn(lock)
+        line(lock.stderr, rb"<- ext_session_lock_surface_v1@.*\.configure,")
+        first = s.frame()
+        config = s.path / "config/stilra/config"
+
+        for settings in ("", disabled, ""):
+            config.write_text(settings)
+            line(s.wm.stderr, b"config ok$")
+
+            if settings:
+                assert s.frame().width == 320
+            else:
+                line(lock.stderr, rb"<- ext_session_lock_surface_v1@.*\.configure,")
+                line(lock.stderr, rb"<- wl_buffer@.*\.release,")
+                both = s.frame()
+                assert both.width == 640
+                assert both.pixel(325, 5) == first.pixel(5, 5)
+
+        s.send("s", "e", "c", "r", "e", "t", "Return")
+        assert lock.wait() == 0
+        s.finish()
+
+
 def session_lock_crash():
     with scratch() as directory, session(env=lock_env(directory)) as s:
         s.client(CLIENT)
