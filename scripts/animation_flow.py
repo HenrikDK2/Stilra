@@ -2,7 +2,10 @@
 workspace slides reach their end state, recorded frames in between stay sane,
 `animations = off` is instant, and input reaches a window while it animates."""
 
-from flow_session import line, scratch
+import os
+import subprocess as sp
+
+from flow_session import HELPER, line, scratch
 from frame_pixels import Frame
 
 LEFT, RIGHT = 90, 200
@@ -171,6 +174,44 @@ def input_during(session):
     assert ended is None or pressed < ended, (pressed, ended)
 
 
+def drawing(session, bg, memory, *args):
+    """A window that commits buffers while it opens shows its two-gray content
+    in every frame from the first that shows it: never a solid fill, never the
+    background again. Its close animation shows the content too."""
+    if memory == "dma" and not os.access("/dev/udmabuf", os.R_OK | os.W_OK):
+        print("SKIP open animation dma-buf: /dev/udmabuf unavailable", flush=True)
+        return
+
+    env = {"WM_TEST_ANIMATIONS": None, "WM_TEST_TIME_SCALE": "2"}
+
+    if memory == "gpu":
+        env.update(WM_COPY_FLOW_NODE="0", VK_LOADER_LAYERS_DISABLE="*")
+
+    with scratch() as directory:
+        env["WM_TEST_ANIMATION_FRAMES"] = str(directory)
+
+        with session(config="", env=env) as s:
+            p = s.process([HELPER, "open", memory, *args], stderr=sp.PIPE)
+            line(p.stderr, b"settled")
+            s.frame((160, 60, 100), (160, 180, 200))
+            opening = recorded(directory)
+
+            s.send("Super+d")
+            line(p.stderr, b"closed")
+            s.frame((160, 60, bg), (160, 180, bg))
+            closing = recorded(directory)
+            s.finish()
+
+    blank = Frame.solid(320, 240, bg).data
+    opening = [frame for frame in opening if frame.data != blank]
+    closing = [frame for frame in closing if frame.data != blank]
+    assert len(opening) >= 4 and closing, (len(opening), len(closing))
+
+    for i, frame in enumerate(opening + closing):
+        top, bottom = frame.pixel(160, 60), frame.pixel(160, 180)
+        assert all(a < b for a, b in zip(top, bottom)), (i, len(opening), top, bottom)
+
+
 def named_flows(session, bg, focus, dim):
     """Animation flows by name, for the session-smoke runner."""
     return {
@@ -178,4 +219,10 @@ def named_flows(session, bg, focus, dim):
         "animations-off": lambda: off(session, focus),
         "animation-input": lambda: input_during(session),
         "animation-outline": lambda: outline(session),
+        "animation-open-shm": lambda: drawing(session, bg, "shm"),
+        "animation-open-dma": lambda: drawing(session, bg, "dma"),
+        "animation-open-resize": lambda: drawing(session, bg, "shm", "resize"),
+        "animation-open-dma-resize": lambda: drawing(session, bg, "dma", "resize"),
+        "animation-open-gpu": lambda: drawing(session, bg, "gpu"),
+        "animation-open-gpu-resize": lambda: drawing(session, bg, "gpu", "resize"),
     }

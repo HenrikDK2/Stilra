@@ -8,6 +8,8 @@ use stilra_sys::opacity::{Backdrop, blend};
 /// A window image in its logical (unanimated) geometry.
 pub(crate) struct Picture<'a> {
     pub pixels: &'a [u8],
+    /// Rows of one color, which `pixels` may not hold (`Surface::solid_rows`).
+    pub solid_rows: &'a [Option<[u8; 4]>],
     pub width: i32,
     pub height: i32,
     pub alpha: bool,
@@ -26,6 +28,7 @@ impl<'a> Picture<'a> {
 
         Self {
             pixels: &surface.pixels,
+            solid_rows: &surface.solid_rows,
             width: surface.image_w,
             height: surface.image_h,
             alpha: surface.alpha,
@@ -163,10 +166,15 @@ pub(crate) fn paint(
 
     for y in area.y..area.y + area.h {
         let source_row = (source.y + sample(y - target.y, target.h, source.h)) as usize;
-        let row = &pixels[source_row * source_stride..(source_row + 1) * source_stride];
 
-        for (out, &column) in scratch.row.iter_mut().zip(&scratch.columns) {
-            *out = row[column];
+        if let Some(color) = picture.solid_rows.get(source_row).copied().flatten() {
+            scratch.row.fill(color);
+        } else {
+            let row = &pixels[source_row * source_stride..(source_row + 1) * source_stride];
+
+            for (out, &column) in scratch.row.iter_mut().zip(&scratch.columns) {
+                *out = row[column];
+            }
         }
 
         let start = (y as usize * stride + area.x as usize) * 4;

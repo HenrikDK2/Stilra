@@ -67,6 +67,7 @@ mod effect_client;
 mod foreign_client;
 mod harness;
 mod icon_client;
+mod open_client;
 mod panel_client;
 mod policy_client;
 mod popup_client;
@@ -116,6 +117,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     if mode == "resize" {
         return resize_client::run();
+    }
+
+    if mode == "open" {
+        return open_client::run();
     }
 
     if mode == "blur" {
