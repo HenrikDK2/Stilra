@@ -9,6 +9,7 @@ use std::rc::Rc;
 
 // `VkImageUsageFlagBits` used by output targets.
 const VK_IMAGE_USAGE_TRANSFER_SRC_BIT: u32 = 0x1;
+const VK_IMAGE_USAGE_SAMPLED_BIT: u32 = 0x4;
 const VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT: u32 = 0x10;
 
 /// `VK_EXTERNAL_MEMORY_FEATURE_EXPORTABLE_BIT` from vulkan_core.h.
@@ -21,7 +22,10 @@ const VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT: u32 = 0x200;
 const VK_IMAGE_TILING_DRM_FORMAT_MODIFIER_EXT: u32 = 1_000_158_000;
 
 /// Usage of every output target image.
-const OUTPUT_USAGE: u32 = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+/// Sampled by the HDR output stage, which converts the SDR frame to output light.
+const OUTPUT_USAGE: u32 = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT
+    | VK_IMAGE_USAGE_TRANSFER_SRC_BIT
+    | VK_IMAGE_USAGE_SAMPLED_BIT;
 
 /// Persistent BGRA8 attachment. CPU access requires an explicit transfer.
 ///
@@ -31,7 +35,7 @@ pub struct OutputTarget {
     pub(super) graphics: Rc<QuadPipelines>,
     pub(super) image: Handle,
     pub(super) memory: Handle,
-    view: Handle,
+    pub(super) view: Handle,
     /// Framebuffer of `view` for `graphics.pass`.
     pub(super) framebuffer: Handle,
     pub(super) extent: Extent2D,

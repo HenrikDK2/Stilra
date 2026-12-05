@@ -5,6 +5,7 @@ use super::pipelines::{
 
 use super::dmabuf_frame::DmabufFrame;
 use super::effect_pool::EffectImages;
+use super::output_stage::OutputStage;
 use super::staging::Staging;
 use super::submission::Submission;
 use super::texture::{
@@ -68,6 +69,8 @@ pub struct Canvas {
     pub(super) created: Vec<u32>,
     /// Y'CbCr pipelines per (format, modifier, conversion), created on first use.
     pub(super) ycbcr: std::cell::RefCell<Vec<(YcbcrKey, Rc<YcbcrPipelines>)>>,
+    /// Light and PQ images of the HDR output stage, made by its first frame.
+    pub(super) hdr: Option<OutputStage>,
 }
 
 impl Canvas {
@@ -84,6 +87,7 @@ impl Canvas {
             uploads: UploadRing::default(),
             created: Vec::new(),
             ycbcr: Default::default(),
+            hdr: None,
         })
     }
 
@@ -243,7 +247,7 @@ impl Canvas {
     }
 
     /// Records a barrier making transfer writes visible to host reads.
-    fn record_host_read_barrier(&self) {
+    pub(super) fn record_host_read_barrier(&self) {
         let host = MemoryBarrier {
             src_access_mask: VK_ACCESS_TRANSFER_WRITE_BIT,
             dst_access_mask: VK_ACCESS_HOST_READ_BIT,
@@ -370,15 +374,23 @@ impl Paint<'_> {
 
         // SAFETY: begin entered exactly one inline subpass.
         unsafe { (canvas.target.graphics.functions.end_pass)(canvas.slot.command) };
-        canvas.leave_attachment();
-        canvas
-            .dmabufs
-            .release(&canvas.target.graphics, canvas.slot.command);
 
-        let (waits, stages) = canvas.dmabufs.waits();
-        let fd = canvas.slot.submit_waiting(waits, stages)?;
-        canvas.dmabufs.publish(fd.as_fd());
-        canvas.created.clear();
+        canvas.submit_frame()
+    }
+}
+
+impl Canvas {
+    /// Submits the recorded frame outside any pass; it waits for and then
+    /// releases the client dma-bufs it samples.
+    pub(super) fn submit_frame(&mut self) -> Result<OwnedFd> {
+        self.leave_attachment();
+        self.dmabufs
+            .release(&self.target.graphics, self.slot.command);
+
+        let (waits, stages) = self.dmabufs.waits();
+        let fd = self.slot.submit_waiting(waits, stages)?;
+        self.dmabufs.publish(fd.as_fd());
+        self.created.clear();
 
         Ok(fd)
     }

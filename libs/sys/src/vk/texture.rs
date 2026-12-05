@@ -62,10 +62,18 @@ pub(super) struct Texture {
     /// Width, height and whether the alpha channel is sampled.
     /// Without alpha the view swizzles alpha to one (XRGB).
     pub dimensions: (u32, u32, bool),
+    /// Vulkan format of four-byte texels: BGRA8 or A2R10G10B10.
+    pub format: u32,
 }
 
 impl Texture {
-    pub fn new(graphics: Rc<QuadPipelines>, width: u32, height: u32, alpha: bool) -> Result<Self> {
+    pub fn new(
+        graphics: Rc<QuadPipelines>,
+        width: u32,
+        height: u32,
+        alpha: bool,
+        format: Format,
+    ) -> Result<Self> {
         if width == 0 || height == 0 || width > MAX_TEXTURE_EDGE || height > MAX_TEXTURE_EDGE {
             return Err(Error::other("invalid surface texture dimensions"));
         }
@@ -78,6 +86,7 @@ impl Texture {
             pool: null_mut(),
             set: null_mut(),
             dimensions: (width, height, alpha),
+            format: format.raw(),
         };
 
         texture.allocate()?;
@@ -94,7 +103,7 @@ impl Texture {
 
         let info = ImageCreateInfo {
             image_type: VK_IMAGE_TYPE_2D,
-            format: Format::AR24.raw(),
+            format: self.format,
             extent: Extent3D {
                 width,
                 height,
@@ -109,7 +118,7 @@ impl Texture {
 
         let mut requirements = MemoryRequirements::default();
 
-        // SAFETY: `info` describes a nonempty BGRA8 2D image with one level and
+        // SAFETY: `info` describes a nonempty four-byte-texel 2D image with one level and
         // one layer and lives through the call; `self.image` receives the handle.
         unsafe {
             check(

@@ -5,6 +5,7 @@
 //! own image for the frame and keeps images across frames, so steady effects
 //! allocate nothing.
 use super::ffi::*;
+use super::hdr_pipelines::VK_FORMAT_A2R10G10B10_UNORM_PACK32;
 use super::pipelines::{
     VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_FORMAT_R16G16B16A16_SFLOAT, VK_IMAGE_VIEW_TYPE_2D,
 };
@@ -21,6 +22,7 @@ use std::ptr::{null, null_mut};
 use std::rc::Rc;
 
 // `VkImageUsageFlagBits` used by effect images.
+const VK_IMAGE_USAGE_TRANSFER_SRC_BIT: u32 = 0x1;
 const VK_IMAGE_USAGE_SAMPLED_BIT: u32 = 0x4;
 const VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT: u32 = 0x10;
 
@@ -45,6 +47,8 @@ pub(super) enum Kind {
     Layer,
     /// RGBA16F blur intermediates.
     Float,
+    /// Ten-bit PQ output codes, readable by transfers for frame dumps.
+    Pq,
 }
 
 impl Kind {
@@ -52,6 +56,7 @@ impl Kind {
         match self {
             Self::Layer => super::pipelines::VK_FORMAT_B8G8R8A8_UNORM,
             Self::Float => VK_FORMAT_R16G16B16A16_SFLOAT,
+            Self::Pq => VK_FORMAT_A2R10G10B10_UNORM_PACK32,
         }
     }
 
@@ -59,6 +64,16 @@ impl Kind {
         match self {
             Self::Layer => 4,
             Self::Float => 8,
+            Self::Pq => 4,
+        }
+    }
+
+    fn usage(self) -> u32 {
+        let drawn = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+
+        match self {
+            Self::Layer | Self::Float => drawn,
+            Self::Pq => drawn | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
         }
     }
 
@@ -66,6 +81,7 @@ impl Kind {
         match self {
             Self::Layer => graphics.layer_pass,
             Self::Float => graphics.float_pass,
+            Self::Pq => graphics.hdr.pass,
         }
     }
 }
@@ -76,7 +92,7 @@ impl Kind {
 /// releases a partially constructed value correctly.
 pub(super) struct EffectImage {
     graphics: Rc<QuadPipelines>,
-    image: Handle,
+    pub(super) image: Handle,
     memory: Handle,
     view: Handle,
     pub(super) framebuffer: Handle,
@@ -133,7 +149,7 @@ impl EffectImage {
             mip_levels: 1,
             array_layers: 1,
             samples: VK_SAMPLE_COUNT_1_BIT,
-            usage: VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
+            usage: self.kind.usage(),
             ..Default::default()
         };
 
@@ -201,60 +217,7 @@ impl EffectImage {
 
     /// Creates a one-set descriptor pool and points its set at the view.
     fn bind(&mut self) -> Result<()> {
-        let device = self.graphics.device.device;
-        let functions = &self.graphics.functions;
-
-        let size = DescriptorPoolSize {
-            descriptor_type: VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-            descriptor_count: 1,
-        };
-
-        let pool = DescriptorPoolCreateInfo {
-            max_sets: 1,
-            pool_size_count: 1,
-            p_pool_sizes: &size,
-            ..Default::default()
-        };
-
-        // SAFETY: pool and set layout both describe one combined image sampler,
-        // so one set fits. The view and sampler outlive the set, and the image
-        // is in GENERAL layout whenever a shader samples it.
-        unsafe {
-            check(
-                (functions.create_descriptors)(device, &pool, null(), &mut self.pool),
-                "vkCreateDescriptorPool",
-            )?;
-
-            let set = DescriptorSetAllocateInfo {
-                descriptor_pool: self.pool,
-                descriptor_set_count: 1,
-                p_set_layouts: &self.graphics.set_layout,
-                ..Default::default()
-            };
-
-            check(
-                (functions.allocate_set)(device, &set, &mut self.set),
-                "vkAllocateDescriptorSets",
-            )?;
-
-            let image = DescriptorImageInfo {
-                sampler: self.graphics.sampler,
-                image_view: self.view,
-                image_layout: VK_IMAGE_LAYOUT_GENERAL,
-            };
-
-            let write = WriteDescriptorSet {
-                dst_set: self.set,
-                descriptor_count: 1,
-                descriptor_type: VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-                p_image_info: &image,
-                ..Default::default()
-            };
-
-            (functions.update_set)(device, 1, &write, 0, null());
-        }
-
-        Ok(())
+        bind_general_view(&self.graphics, self.view, &mut self.pool, &mut self.set)
     }
 
     /// Records the barrier for `stage` of a render pass into this image.
@@ -309,4 +272,80 @@ impl Drop for EffectImage {
             (functions.free_memory)(device, self.memory, null());
         }
     }
+}
+
+/// Creates a one-set descriptor pool in `pool` and points its `set` at `view`,
+/// sampled in `GENERAL` layout. Handles are written as they are created, so the
+/// caller frees a partial result.
+pub(super) fn bind_general_view(
+    graphics: &QuadPipelines,
+    view: Handle,
+    pool: &mut Handle,
+    set: &mut Handle,
+) -> Result<()> {
+    let device = graphics.device.device;
+    let functions = &graphics.functions;
+
+    let size = DescriptorPoolSize {
+        descriptor_type: VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+        descriptor_count: 1,
+    };
+
+    let pool_info = DescriptorPoolCreateInfo {
+        max_sets: 1,
+        pool_size_count: 1,
+        p_pool_sizes: &size,
+        ..Default::default()
+    };
+
+    // SAFETY: pool and set layout both describe one combined image sampler,
+    // so one set fits. The view and sampler outlive the set, and the image
+    // is in GENERAL layout whenever a shader samples it.
+    unsafe {
+        check(
+            (functions.create_descriptors)(device, &pool_info, null(), pool),
+            "vkCreateDescriptorPool",
+        )?;
+
+        let set_info = DescriptorSetAllocateInfo {
+            descriptor_pool: *pool,
+            descriptor_set_count: 1,
+            p_set_layouts: &graphics.set_layout,
+            ..Default::default()
+        };
+
+        check(
+            (functions.allocate_set)(device, &set_info, set),
+            "vkAllocateDescriptorSets",
+        )?;
+    }
+
+    // SAFETY: the set was just allocated; no command uses it yet.
+    unsafe { point_set(graphics, *set, view) };
+
+    Ok(())
+}
+
+/// Points combined image sampler `set` at `view`, sampled in `GENERAL` layout.
+///
+/// # Safety
+///
+/// No pending command may use `set`.
+pub(super) unsafe fn point_set(graphics: &QuadPipelines, set: Handle, view: Handle) {
+    let image = DescriptorImageInfo {
+        sampler: graphics.sampler,
+        image_view: view,
+        image_layout: VK_IMAGE_LAYOUT_GENERAL,
+    };
+
+    let write = WriteDescriptorSet {
+        dst_set: set,
+        descriptor_count: 1,
+        descriptor_type: VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+        p_image_info: &image,
+        ..Default::default()
+    };
+
+    // SAFETY: `set` and `view` belong to the device; the caller keeps the set idle.
+    unsafe { (graphics.functions.update_set)(graphics.device.device, 1, &write, 0, null()) };
 }

@@ -1,4 +1,7 @@
 #version 450
+// stilra-color Transform::pixel up to destination light: decode, HLG OOTF,
+// matrix, BT.2390 roll-off and chroma compression. Writes premultiplied
+// destination-linear light in cd/m², so "over" blending mixes in light.
 layout(location=0) in vec2 uv;
 layout(location=0) out vec4 pixel;
 layout(set=0,binding=0) uniform sampler2D source;
@@ -14,6 +17,12 @@ layout(push_constant) uniform Color {
 } p;
 
 const uint SRGB = 0, PQ = 1, HLG = 2, GAMMA22 = 3, LINEAR = 4;
+// Bit of src_tf: the source is opaque, its alpha channel undefined.
+const uint OPAQUE = 256;
+
+// Source transfer code without flags.
+#define SRC_TF (p.src_tf & 255u)
+
 const float m1 = 2610.0/16384.0, m2 = 2523.0/32.0;
 const float c1 = 3424.0/4096.0, c2 = 2413.0/128.0, c3 = 2392.0/128.0;
 const float A = 0.17883277, B = 0.28466892, C = 0.5599107;
@@ -35,26 +44,14 @@ float pqDecode(float v) {
 }
 
 float decode(float v) {
-    if (p.src_tf == PQ) return pqDecode(v);
-    if (p.src_tf == HLG) {
+    if (SRC_TF == PQ) return pqDecode(v);
+    if (SRC_TF == HLG) {
         float e = mix(p.src.w, 1.0, v);
         return e <= 0.5 ? e * e / 3.0 : (exp((e - C) / A) + B) / 12.0;
     }
-    if (p.src_tf == LINEAR) return v * p.src.x;
-    if (p.src_tf == GAMMA22) return pow(v, 2.2) * p.src.x;
+    if (SRC_TF == LINEAR) return v * p.src.x;
+    if (SRC_TF == GAMMA22) return pow(v, 2.2) * p.src.x;
     return p.src.x * (v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4));
-}
-
-float encode(float v) {
-    if (p.dst_tf == PQ) return pqEncode(v);
-    if (p.dst_tf == HLG) {
-        float e = v <= 1.0/12.0 ? sqrt(3.0 * max(v, 0.0)) : A * log(12.0*v - B) + C;
-        return (e - p.dst.w) / (1.0 - p.dst.w);
-    }
-    float x = max(v, 0.0) / p.dst.x;
-    if (p.dst_tf == LINEAR) return x;
-    if (p.dst_tf == GAMMA22) return pow(x, 1.0/2.2);
-    return x <= 0.0031308 ? 12.92 * x : 1.055 * pow(x, 1.0/2.4) - 0.055;
 }
 
 float mapNits(float y) {
@@ -71,10 +68,11 @@ float mapNits(float y) {
 
 void main() {
     vec4 texel = texture(source, uv);
+    if ((p.src_tf & OPAQUE) != 0u) texel.a = 1.0;
     if (texel.a == 0.0) { pixel = vec4(0.0); return; }
     vec3 signal = clamp(texel.rgb / texel.a, 0.0, 1.0);
     vec3 light = vec3(decode(signal.r), decode(signal.g), decode(signal.b));
-    if (p.src_tf == HLG) {
+    if (SRC_TF == HLG) {
         float y = dot(p.src_y, light);
         light *= y > 0.0 ? p.src.y * pow(y, p.src.z - 1.0) : 0.0;
     }
@@ -87,17 +85,15 @@ void main() {
         y = mapped;
     }
     float peak = p.dst_tf != PQ && p.dst_tf != HLG ? min(p.dst.x, p.dst.y) : p.dst.y;
-    float neutral = clamp(y, 0.0, peak);
-    float gain = 1.0;
-    for (int i = 0; i < 3; ++i) {
-        if (rgb[i] < 0.0 && y > rgb[i]) gain = min(gain, neutral / (y - rgb[i]));
-        if (rgb[i] > peak && rgb[i] > y) gain = min(gain, (peak - neutral) / (rgb[i] - y));
+    bool inside = all(greaterThanEqual(rgb, vec3(0.0))) && all(lessThanEqual(rgb, vec3(peak)));
+    if (!inside) {
+        float neutral = clamp(y, 0.0, peak);
+        float gain = 1.0;
+        for (int i = 0; i < 3; ++i) {
+            if (rgb[i] < 0.0) gain = min(gain, neutral / (y - rgb[i]));
+            else if (rgb[i] > peak) gain = min(gain, (peak - neutral) / (rgb[i] - y));
+        }
+        rgb = clamp(neutral + gain * (rgb - y), 0.0, peak);
     }
-    rgb = clamp(neutral + gain * (rgb - y), 0.0, peak);
-    if (p.dst_tf == HLG) {
-        y = dot(p.dst_y, rgb);
-        rgb *= y > 0.0 ? pow(y / p.dst.y, 1.0 / p.dst.z) / y : 0.0;
-    }
-    vec3 encoded = clamp(vec3(encode(rgb.r), encode(rgb.g), encode(rgb.b)), 0.0, 1.0);
-    pixel = vec4(encoded * texel.a, texel.a);
+    pixel = vec4(rgb * texel.a, texel.a);
 }

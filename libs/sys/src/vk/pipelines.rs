@@ -3,6 +3,7 @@ use super::texture::{
     VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL, VK_SAMPLE_COUNT_1_BIT,
 };
 
+use super::hdr_pipelines::HdrPipelines;
 use super::{Device, check};
 use crate::shaders;
 use std::io::Result;
@@ -55,7 +56,7 @@ pub struct QuadPipelines {
     /// Nearest-filter, clamp-to-edge sampler shared by all textures.
     pub(super) sampler: Handle,
     /// Pipeline layout: `set_layout` plus one fragment push range sized for
-    /// `shaders::Rounded`, the largest push payload.
+    /// `shaders::Color`, the largest push payload (128 bytes, the guaranteed limit).
     pub(super) layout: Handle,
     /// FILL, BLIT, ROUNDED and BLUR pipelines, in that order.
     pub(super) pipelines: [Handle; 4],
@@ -66,6 +67,8 @@ pub struct QuadPipelines {
     pub(super) float_pass: Handle,
     /// BLUR pipeline for `float_pass`.
     pub(super) float_blur: Handle,
+    /// Render pass and pipelines of the HDR output stage.
+    pub(super) hdr: HdrPipelines,
 }
 
 impl QuadPipelines {
@@ -82,6 +85,7 @@ impl QuadPipelines {
             layer_pass: null_mut(),
             float_pass: null_mut(),
             float_blur: null_mut(),
+            hdr: HdrPipelines::default(),
         };
 
         let attachment = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
@@ -93,7 +97,9 @@ impl QuadPipelines {
         state.create_sampler()?;
 
         let vertex = state.module(shaders::QUAD)?;
-        let result = state.create_pipelines(vertex);
+        let result = state
+            .create_pipelines(vertex)
+            .and_then(|()| state.create_hdr_pipelines(vertex));
 
         // SAFETY: `vertex` is a live module of this device, and pipeline creation
         // has returned; it consumes shader code synchronously.
@@ -105,7 +111,7 @@ impl QuadPipelines {
 
     /// Creates a single-subpass render pass that loads and stores one color
     /// attachment of `format`, kept in `layout` throughout.
-    fn render_pass(&self, format: u32, layout: u32) -> Result<Handle> {
+    pub(super) fn render_pass(&self, format: u32, layout: u32) -> Result<Handle> {
         let attachment = AttachmentDescription {
             format,
             samples: VK_SAMPLE_COUNT_1_BIT,
@@ -184,7 +190,7 @@ impl QuadPipelines {
         let range = PushConstantRange {
             stage_flags: VK_SHADER_STAGE_FRAGMENT_BIT,
             offset: 0,
-            size: size_of::<shaders::Rounded>().max(size_of::<shaders::Blur>()) as u32,
+            size: size_of::<shaders::Color>() as u32,
         };
 
         let info = PipelineLayoutCreateInfo {
@@ -281,7 +287,12 @@ impl QuadPipelines {
     /// Creates one quad pipeline for `pass`: no vertex input, premultiplied-alpha
     /// blending, and dynamic viewport and scissor. BLUR writes alpha one, so
     /// blending leaves its output unchanged.
-    fn pipeline(&self, vertex: Handle, fragment: Handle, pass: Handle) -> Result<Handle> {
+    pub(super) fn pipeline(
+        &self,
+        vertex: Handle,
+        fragment: Handle,
+        pass: Handle,
+    ) -> Result<Handle> {
         self.build_pipeline(vertex, fragment, pass, self.layout)
     }
 
@@ -310,6 +321,7 @@ impl Drop for QuadPipelines {
             }
 
             (self.functions.destroy_pipeline)(device, self.float_blur, null());
+            self.hdr.destroy(device, &self.functions);
             (self.functions.destroy_layout)(device, self.layout, null());
             (self.functions.destroy_set_layout)(device, self.set_layout, null());
 
