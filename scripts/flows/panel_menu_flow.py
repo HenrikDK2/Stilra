@@ -20,8 +20,12 @@ from panel_rail_flow import (
     WIDTH,
     WINDOW,
     pill_y,
+    rail_icon,
+    rail_session,
+    rail_window_count,
     settle,
     tile_y,
+    wait_rail_frame,
     window_visible,
 )
 
@@ -88,9 +92,9 @@ def install_app(share, quiet=False, app_id=APP):
     if quiet:
         command = f'/bin/sh -c "exec {command} 2>/dev/null"'
 
-    (share / "applications" / f"{app_id}.desktop").write_text(
-        f"[Desktop Entry]\nName={name}\nType=Application\nExec={command}\n"
-    )
+    entry = share / f"{app_id}.desktop"
+    entry.write_text(f"[Desktop Entry]\nName={name}\nType=Application\nExec={command}\n")
+    entry.rename(share / "applications" / entry.name)
 
 
 def start_panel(current, share, installed=True, debug=False, dock=APP):
@@ -192,21 +196,18 @@ def panel_rail_menu_dismiss():
 
 def panel_rail_installed():
     """An app installed while the panel runs gets its bookmarked tile without a restart."""
-    env = {"WM_PANEL_MEASURE": "1", "WM_BENCH_SIZE": SIZE}
-
-    with scratch("rail-installed-") as share, session("--size", SIZE, env=env) as current:
-        panel, _ = start_panel(current, share, installed=False)
-        settle(panel, b"full-redraw")
-        before = frame(current)
+    with scratch("rail-installed-") as share, rail_session(share) as (current, frames):
+        start_panel(current, share, installed=False)
+        first_pill = pill_y(0)
+        before = wait_rail_frame(frames, lambda shot: rail_icon(shot, first_pill), "initial rail")
+        tile = tile_y(0, 2)
+        assert not rail_icon(before, tile)
 
         install_app(share)
-        line(panel.stderr, rb" msg=applications reloaded$")
-        line(panel.stderr, b"rail-layout ")
-        settle(panel, b"widget-redraw")
-        assert frame(current) != before
+        wait_rail_frame(frames, lambda shot: rail_icon(shot, tile), "installed app tile")
 
-        click(current, CENTER_X, tile_y(0, 2))
-        line(panel.stderr, rb"^app \d+ rail-app")
+        click(current, CENTER_X, tile)
+        wait_rail_frame(frames, lambda shot: rail_window_count(shot) == 1, "installed app window")
         current.finish()
 
 

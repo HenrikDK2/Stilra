@@ -4,13 +4,16 @@ The app is a fake `.desktop` entry in a private `XDG_DATA_DIRS` that starts the 
 """
 
 import subprocess as sp
+from contextlib import closing, contextmanager
 from pathlib import Path
 
 from flow_session import BIN, HELPER, line, scratch, session
 from color_tuning_flow import reconfigure
+from frame_pixels import Frame
 from panel_drawer_flow import click, frame, pixel
 from panel_fixture import started
 from panel_geometry import chevron_center, level_center
+from session_io import recorded_frames
 
 FONT = Path(__file__).resolve().parents[2] / "libs/toolkit/font/tests/fixtures/NotoSans.ttf"
 APP = "rail-app"
@@ -41,11 +44,49 @@ def window_visible(current):
     return pixel(frame(current), 220, 120, WIDTH) == bytes([WINDOW]) * 3
 
 
+@contextmanager
+def rail_session(share):
+    """Subscribe to private headless frames before starting the compositor."""
+    directory = share / "frames"
+    directory.mkdir()
+    env = {"WM_TEST_ANIMATION_FRAMES": str(directory), "WM_BENCH_SIZE": SIZE}
+
+    with closing(recorded_frames(directory)) as frames, session("--size", SIZE, env=env) as current:
+        yield current, map(Frame.parse, frames)
+
+
+def wait_rail_frame(frames, predicate, state):
+    try:
+        return next(shot for shot in frames if predicate(shot))
+    except TimeoutError as error:
+        error.add_note(f"waiting for {state}")
+        raise
+
+
+def rail_icon(shot, center_y):
+    """An icon varies in color near its center, inside the rail cell edges."""
+    x, y = int(CENTER_X), int(center_y)
+    center = shot.pixel(x, y)
+
+    return any(shot.pixel(x + dx, y + dy) != center for dy in range(-5, 6) for dx in range(-5, 6))
+
+
+def rail_window_count(shot):
+    """Count runs of window pixels across the two-column tiled layout."""
+    fill = (WINDOW,) * 3
+    was_window = False
+    count = 0
+
+    for x in range(100, shot.width):
+        is_window = shot.pixel(x, 120) == fill
+        count += is_window and not was_window
+        was_window = is_window
+
+    return count
+
+
 def panel_rail_clicks():
-
-    env = {"WM_PANEL_MEASURE": "1", "WM_BENCH_SIZE": SIZE}
-
-    with scratch("rail-share-") as share, session("--size", SIZE, env=env) as current:
+    with scratch("rail-share-") as share, rail_session(share) as (current, frames):
         applications = share / "applications"
         applications.mkdir()
         (applications / f"{APP}.desktop").write_text(
@@ -53,7 +94,7 @@ def panel_rail_clicks():
         )
         config = current.path / "panel-config"
         config.write_text(f"panel {{\n    font = {FONT}\n    mono = {FONT}\n    dock = {APP}\n}}\n")
-        panel = current.process(
+        current.process(
             [BIN / "panel", "--config", config],
             env={
                 "HOME": str(share / "home"),
@@ -61,32 +102,32 @@ def panel_rail_clicks():
                 "XDG_DATA_DIRS": str(share),
                 "XDG_CACHE_HOME": str(current.path / "cache"),
             },
-            stderr=sp.PIPE,
+            stderr=sp.DEVNULL,
         )
-        settle(panel, b"full-redraw")
-        assert not window_visible(current)
+        first_tile = tile_y(0, 2)
+        initial = wait_rail_frame(frames, lambda shot: rail_icon(shot, first_tile), "initial tile")
+        assert rail_window_count(initial) == 0
 
         # A bookmarked app that is not running starts on click; its window takes focus.
-        click(current, CENTER_X, tile_y(0, 2))
-        line(panel.stderr, rb"^app \d+ rail-app")
-        settle(panel, b"redraw")
-        assert window_visible(current)
+        click(current, CENTER_X, first_tile)
+        wait_rail_frame(frames, lambda shot: rail_window_count(shot) == 1, "first window")
 
         # A middle click starts another window of the same app.
-        sp_pointer = click_middle(current, CENTER_X, tile_y(0, 2))
-        assert sp_pointer == 0
-        line(panel.stderr, rb"^app \d+ rail-app")
+        assert click_middle(current, CENTER_X, first_tile) == 0
+        wait_rail_frame(frames, lambda shot: rail_window_count(shot) == 2, "second window")
 
-        # Clicking workspace 2 leaves the window behind.
+        # Clicking workspace 2 leaves the windows behind and moves the tile down.
         click(current, CENTER_X, pill_y(1))
-        line(panel.stderr, b"rail-reflow")
-        settle(panel, b"widget-redraw")
-        assert not window_visible(current)
+        moved_tile = tile_y(0, 3)
+        wait_rail_frame(
+            frames,
+            lambda shot: rail_window_count(shot) == 0 and rail_icon(shot, moved_tile),
+            "empty workspace with the reflowed tile",
+        )
 
-        # The running app's tile brings its window back, switching workspace.
-        click(current, CENTER_X, tile_y(0, 3))
-        settle(panel, b"redraw")
-        assert window_visible(current)
+        # The running app's tile brings its windows back, switching workspace.
+        click(current, CENTER_X, moved_tile)
+        wait_rail_frame(frames, lambda shot: rail_window_count(shot) == 2, "original workspace")
 
         events = current.finish()
         assert ["action", "workspace"] in events, events
