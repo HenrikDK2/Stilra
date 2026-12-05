@@ -118,3 +118,34 @@ def background_blur():
         # (one event per damaged tile), then two cold rebuilds after the cache
         # was dropped with the effect.
         assert counts == [2, 2, 1, 1, 2, 2], counts
+
+
+def kde_blur():
+    with session() as s:
+        bg = s.process([HELPER, "0", "patch"], stdin=sp.PIPE, stderr=sp.PIPE)
+        line(bg.stderr, b"background ready")
+        bg.stdin.write(b"160 0 160 240 255\n")
+        bg.stdin.flush()
+        line(bg.stderr, b"patch shown")
+        glass = s.process([HELPER, "kde-blur"], stdin=sp.PIPE, stderr=sp.PIPE)
+        line(glass.stderr, b"blur ready")
+
+        def apply(command):
+            glass.stdin.write(f"{command}\n".encode())
+            glass.stdin.flush()
+            line(glass.stderr, b"blur applied")
+
+        frame = s.pixels()
+        assert 0 < gray(frame, 159, 120) < 255
+        assert gray(frame, 159, 80) == 0
+        apply("stage-full")
+        apply("surface-commit")
+        assert s.pixels() == frame
+        apply("blur-commit")
+        assert s.pixels() == frame
+        apply("surface-commit")
+        assert 0 < gray(s.pixels(), 159, 80) < 255
+        apply("unset")
+        frame = s.pixels()
+        assert gray(frame, 159, 120) == 0 and gray(frame, 160, 120) == 255
+        s.finish()

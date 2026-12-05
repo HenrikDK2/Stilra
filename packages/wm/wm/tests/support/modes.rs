@@ -52,8 +52,8 @@ pub(super) fn run(mode: &str) -> Option<Result<(), Box<dyn std::error::Error>>> 
         return Some(input_client::run(mode == "input-layer-child"));
     }
 
-    if mode == "blur" {
-        return Some(blur_client::run());
+    if matches!(mode, "blur" | "kde-blur") {
+        return Some(blur_client::run(mode == "kde-blur"));
     }
 
     if mode == "security-context" {

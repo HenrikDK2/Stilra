@@ -2,7 +2,7 @@
 
 import shutil
 
-from flow_session import BIN, scratch, session
+from flow_session import BIN, line, scratch, session
 
 
 def missing_components():
@@ -39,3 +39,25 @@ def missing_components():
             s.finish()
             output.extend(s.wm.stderr.read())
             assert b"failed" not in output and b"not found:" not in output, output
+
+
+def default_terminal():
+    with scratch("wm-terminal-") as root:
+        shell = shutil.which("sh")
+        assert shell
+
+        for name in ("alacritty", "foot"):
+            program = root / name
+            program.write_text(f"#!{shell}\nprintf 'launched {name}\\n' >&2\n")
+            program.chmod(0o755)
+
+        env = {"PATH": str(root), "WM_TERMINAL": None}
+
+        for name, mode in ((b"alacritty", 0o755), (b"foot", 0o644)):
+            (root / "alacritty").chmod(mode)
+
+            with session(env=env) as s:
+                s.send("Super+Return")
+                launch = line(s.wm.stderr, rb"^launched (alacritty|foot)$")
+                assert launch.strip() == b"launched " + name
+                s.finish()

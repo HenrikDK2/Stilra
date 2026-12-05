@@ -5,12 +5,11 @@ use companion::Companion;
 pub(crate) use portal::{PortalPeer, TOKEN as PORTAL_TOKEN};
 use std::{
     ffi::{OsStr, OsString},
-    os::unix::fs::PermissionsExt,
-    path::{Path, PathBuf},
+    path::PathBuf,
     process::Stdio,
 };
 
-use stilra_desktop::{Children, Launch};
+use stilra_desktop::{Children, Launch, executable, is_executable};
 use stilra_sys::event::{Poll, Signals};
 use wayland_server::DisplayHandle;
 
@@ -21,22 +20,6 @@ pub(crate) const SESSION_ENV: [(&str, &str); 4] = [
     ("NIXOS_OZONE_WL", "1"),
     ("ELECTRON_OZONE_PLATFORM_HINT", "auto"),
 ];
-
-fn is_executable(path: &Path) -> bool {
-    path.metadata()
-        .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-}
-
-/// Resolves a command word like the shell: paths as given, bare names through PATH.
-fn executable(word: &str) -> Option<PathBuf> {
-    if word.contains('/') {
-        return Some(PathBuf::from(word));
-    }
-
-    std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
-        .map(|dir| dir.join(word))
-        .find(|path| is_executable(path))
-}
 
 /// Shortest time between two `bell` command starts, so a client cannot fork-bomb the session.
 const BELL_INTERVAL: std::time::Duration = std::time::Duration::from_millis(100);

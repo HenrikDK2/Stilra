@@ -4,12 +4,56 @@
 use std::{
     ffi::OsStr,
     io,
+    os::unix::fs::PermissionsExt,
+    path::{Path, PathBuf},
     process::{Child, Command, Stdio},
 };
 
 use stilra_sys::inherit::new_session;
 
 use super::DesktopEntry;
+
+/// Tests whether a path names a regular file with an executable bit.
+///
+/// ```
+/// use std::path::Path;
+/// use stilra_desktop::is_executable;
+/// let installed = is_executable(Path::new("/usr/bin/editor"));
+/// ```
+pub fn is_executable(path: &Path) -> bool {
+    path.metadata()
+        .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+}
+
+/// Returns a command path as given, or finds an executable bare name in PATH.
+///
+/// ```
+/// use stilra_desktop::executable;
+/// let editor = executable("editor");
+/// ```
+pub fn executable(word: &str) -> Option<PathBuf> {
+    if word.contains('/') {
+        return Some(PathBuf::from(word));
+    }
+
+    std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+        .map(|dir| dir.join(word))
+        .find(|path| is_executable(path))
+}
+
+/// Selects Alacritty from PATH, falling back to foot.
+///
+/// ```
+/// use stilra_desktop::default_terminal;
+/// let command = default_terminal();
+/// ```
+pub fn default_terminal() -> &'static str {
+    if executable("alacritty").is_some() {
+        "alacritty"
+    } else {
+        "foot"
+    }
+}
 
 /// Variables that belong to the launching process and must never leak into a child.
 const PRIVATE_ENV: [&str; 3] = [

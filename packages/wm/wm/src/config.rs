@@ -227,7 +227,7 @@ pub fn commands(
             .as_ref()
             .or(c.terminal.as_ref())
             .cloned()
-            .unwrap_or_else(|| "foot".into()),
+            .unwrap_or_else(|| stilra_desktop::default_terminal().into()),
         launcher
             .as_ref()
             .or(c.launcher.as_ref())

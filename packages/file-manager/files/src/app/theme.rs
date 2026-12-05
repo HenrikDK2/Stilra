@@ -55,7 +55,7 @@ impl Settings {
             hidden: false,
             single_click: false,
             translucent: false,
-            terminal: vec!["foot".into()],
+            terminal: vec![stilra_desktop::default_terminal().into()],
             archiver: vec!["bsdtar".into()],
             extract_here: HereMode::Smart,
             bookmarks: xdg::config_home().map(|path| path.join("gtk-3.0/bookmarks")),

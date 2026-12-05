@@ -43,7 +43,7 @@ Top level:
 - `allow-tearing = on|off`: see Tearing control. `focus-follows-mouse = yes|no`: see Behavior.
 - `workspace-swipe`, `keyboard-layouts`, `keyboard-keymap`, `input NAME { }`, `gestures { }`: see Input devices.
 - `files { }`: see Files. wm accepts the block and skips its body, nested blocks included, without diagnostics.
-- `terminal`, `launcher`: command lines with flags, quoted like `start`. CLI beats environment beats config beats built-in.
+- `terminal`, `launcher`: command lines with flags, quoted like `start`. CLI beats environment beats config beats built-in. The built-in terminal is `alacritty` when found on `PATH`, otherwise `foot`. Use `terminal = foot` to select foot explicitly.
 - `bell`: command line started when a client rings `xdg_system_bell_v1` (quoted like `terminal`); none by default, a missing program means no bell. See Small protocols.
 - `bell-flash`: `on` flashes the output on a system bell. Default `off`. See Small protocols.
 - `nested-host-key = <key>`: key that releases input capture when nested (default `Right Ctrl`); key names as in `keybinds` plus `left-|right-ctrl|shift|alt|super`, `menu`, `scroll-lock`, `pause`; spaces count as `-`. See Backends.
@@ -98,7 +98,7 @@ Tooling:
 
 | Keys | Action |
 | --- | --- |
-| Mod+Return | terminal (`foot`; `--terminal`, `WM_TERMINAL`) |
+| Mod+Return | terminal (`alacritty`, then `foot`; `--terminal`, `WM_TERMINAL`) |
 | Mod+Space | launcher (`lookapp`; `--launcher`, `WM_LAUNCHER`, e.g. `wofi --show drun`) |
 | Mod+E | spawn files (see Files) |
 | Mod+L | spawn lock (see Session lock) |
@@ -189,6 +189,8 @@ app foot {
 - Fullscreen windows are always opaque, unblurred. Transparent client pixels composite over black.
 - Borders stay opaque. Focus recolors only visible borders. Blur samples the neutral border underneath the focus highlight.
 - Blur regions: `ext_background_effect_manager_v1` (blur capability) lets any surface (layer surface, popup, subsurface, window) set a surface-local blur region; double-buffered, applied on commit, clipped to the surface, removed by `set_blur_region(null)` or destroying the effect object (next commit). Pixels in the region get the blurred backdrop behind them, radius 28, no frost. A window `blur`/`frost` setting outranks the region; fullscreen windows ignore it. Samples clamp to the region's bounding box: what lies beside the region never changes the blur and never recomputes it. Errors: `background_effect_exists` for a second object on one surface, `surface_destroyed` for a request after it. Saturation boost: not implemented.
+- KDE blur: `org_kde_kwin_blur_manager` v1 uses the same surface blur. A blur object's `commit` stages its region for the next surface commit. An empty or unset region covers the whole surface. `unset` or `release` clears the effect on the next surface commit. One blur object can own a surface at a time across both protocols.
+- For a translucent Alacritty window with blur, set `opacity = 0.7` and `blur = true` under `[window]` in `alacritty.toml`.
 - Cost rules: blurred backdrop is cached per window and recomputed only where the content behind it changes; a static desktop composes with zero blur work. Frame budget at 5120x1440@120 holds while a blurred window moves or its backdrop animates; if it cannot in software, blur quality drops (smaller internal resolution) before frames are missed.
 - When running with the software renderer, a large blur over one opaque wallpaper can run in the background. Cold blur uses the solid desktop background beneath the translucent surface while the filter runs. A large wallpaper update uses the current unblurred wallpaper until the filter catches up. Completion repaints the affected area when the filtered backdrop generation matches.
 
@@ -254,7 +256,7 @@ panel {
     mono      = Noto Sans Mono
     clock     = 24h             # 24h | 12h
     week      = iso             # iso | none: week numbers in the calendar
-    dock      = foot firefox files      # bookmarked apps (desktop file IDs, in order); unset: first installed terminal, browser, file manager (prefers files)
+    dock      = Alacritty firefox files      # bookmarked apps (desktop file IDs, in order); unset: first installed terminal, browser, file manager (prefers files)
     icon-theme = Papirus-Dark   # freedesktop icon theme for app icons
     enabled   = yes             # no: wm does not start the panel; `panel = off` at top level does the same
 }

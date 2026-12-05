@@ -270,7 +270,6 @@ mod tests {
         for modifier in [ALT, keymap::SUPER] {
             let layout_text = include_str!("config/default-layouts.conf");
             let mut defaults = parser::parse(layout_text, modifier, Config::default()).unwrap();
-            defaults.terminal = Some("foot".to_owned());
             defaults.launcher = Some("lookapp".to_owned());
             let shipped = Config::parse(DEFAULT_CONFIG, modifier).unwrap();
 
