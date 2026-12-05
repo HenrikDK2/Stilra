@@ -104,6 +104,11 @@ impl<V: OutputModel> LayerViews<V> {
         self.screens.get_mut(&id).map(|screen| &mut screen.model)
     }
 
+    /// Borrow each output's model in output ID order.
+    pub fn iter(&self) -> impl Iterator<Item = (OutputId, &V)> {
+        self.screens.iter().map(|(&id, entry)| (id, &entry.model))
+    }
+
     pub fn iter_mut(&mut self) -> impl Iterator<Item = (OutputId, &mut V)> {
         self.screens
             .iter_mut()
@@ -250,6 +255,17 @@ where
         + Dispatch<WlCallback, FrameTicket>
         + 'static,
 {
+    /// Configured surface extent in logical coordinates.
+    pub fn logical_size(&self) -> Size {
+        self.logical
+    }
+
+    /// Effective scale used to compute this frame's buffer dimensions.
+    pub fn scale(&self) -> Scale {
+        self.target.scale()
+    }
+
+    /// Buffer extent in physical pixels.
     pub fn size(&self) -> Size {
         self.target.physical(self.logical)
     }
