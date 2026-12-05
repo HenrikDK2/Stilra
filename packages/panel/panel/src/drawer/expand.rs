@@ -1,0 +1,79 @@
+//! Height animation of the dashboard detail card.
+
+use std::time::{Duration, Instant};
+
+/// Time the card takes to open or close at time scale 1.
+const DURATION: Duration = Duration::from_millis(180);
+
+/// The card that is open or closing, and its animated height.
+#[derive(Default)]
+pub struct Expand {
+    /// Slot of the control whose card shows; kept while it closes.
+    pub slot: Option<usize>,
+    pub height: i32,
+    pub target: i32,
+    from: i32,
+    start: Option<Instant>,
+}
+
+impl Expand {
+    /// Moves towards `wanted` (slot and full card height) at `now`. Returns true while
+    /// the card still moves and needs another frame.
+    pub fn step(&mut self, wanted: Option<(usize, i32)>, now: Instant) -> bool {
+        let goal = wanted.map_or(0, |(_, height)| height);
+
+        match wanted {
+            Some((slot, height)) if self.slot != Some(slot) => {
+                // A different card opens from nothing; the old one goes at once.
+                self.slot = Some(slot);
+                self.height = 0;
+                self.retarget(height, now);
+            }
+            _ if goal != self.target => self.retarget(goal, now),
+            _ => {}
+        }
+
+        let Some(start) = self.start else {
+            return false;
+        };
+
+        let duration = DURATION / stilra_os::time::scale();
+        let elapsed = now.saturating_duration_since(start);
+
+        if !animated() || elapsed >= duration {
+            self.finish();
+            return false;
+        }
+
+        let t = elapsed.as_secs_f32() / duration.as_secs_f32();
+        // Ease out cubic: fast start, gentle stop.
+        let eased = 1. - (1. - t).powi(3);
+        let span = (self.target - self.from) as f32;
+
+        self.height = self.from + (span * eased).round() as i32;
+
+        true
+    }
+
+    fn retarget(&mut self, target: i32, now: Instant) {
+        self.from = self.height;
+        self.target = target;
+        self.start = Some(now);
+    }
+
+    fn finish(&mut self) {
+        self.height = self.target;
+        self.start = None;
+
+        if self.target == 0 {
+            self.slot = None;
+        }
+    }
+}
+
+/// Flows set `WM_TEST_ANIMATIONS=off`: the card then jumps to its final height.
+fn animated() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+
+    *ON.get_or_init(|| std::env::var_os("WM_TEST_ANIMATIONS").is_none_or(|value| value != "off"))
+}

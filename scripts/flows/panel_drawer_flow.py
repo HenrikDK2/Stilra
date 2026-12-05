@@ -84,13 +84,14 @@ def panel_drawer_tiles():
             assert row_top > top - 20
 
             # The row's chevron expands the detail card inline, Escape closes it.
-            click(current, "391", str(row_top + 36))
+            click(current, "378", str(row_top + 34))
             line(panel.stderr, rb"wl_surface.*damage\((94|0),")
             line(panel.stderr, b"panel-frame-ready")
             shot = frame(current)
             detail_top = glass_top(shot, closed, width, height)
-            popover = bytes.fromhex("493366")
-            assert popover in band(shot, detail_top, width)
+
+            # The card opens under the row: the glass grows by the card height.
+            assert detail_top < row_top - 60, (detail_top, row_top)
             current.send("Escape")
             line(panel.stderr, rb"wl_surface.*damage\((94|0),")
             line(panel.stderr, b"panel-frame-ready")

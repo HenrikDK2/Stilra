@@ -205,7 +205,8 @@ impl Network {
         }
 
         self.scanned = true;
-        self.points.push(point(4, "Fresh", 72, true));
+        // Weakest of all: it lists last, so rows already shown keep their places.
+        self.points.push(point(4, "Fresh", 30, true));
         bus.send(added(Self::point_object(self.points.last().unwrap())))
             .unwrap();
         bus.send(changed("/wifi", WIFI, self.wifi_properties()))

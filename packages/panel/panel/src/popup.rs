@@ -49,9 +49,6 @@ pub struct Popup {
     requested: (i32, i32),
     configured: bool,
     pub dirty: bool,
-    description: String,
-    pages: Vec<usize>,
-    next_page: Option<usize>,
     pub slot: Option<Slot>,
     pixels: Vec<u32>,
 }
@@ -60,15 +57,6 @@ impl Screen {
     fn popup_anchor(&self, detail: Detail) -> Option<Rect> {
         let rail = self.rail.as_ref()?;
 
-        if let (Some(_), Detail::Status(control)) = (self.drawer, detail)
-            && let Some(index) = crate::drawer::CONTROLS
-                .iter()
-                .position(|item| *item == control)
-        {
-            let rect = self.drawer_layout().controls[index];
-            return Some(Rect::new(0, rect.y, 412, rect.height));
-        }
-
         let widget = match detail {
             Detail::Workspace(number) => rail
                 .plan
@@ -76,10 +64,8 @@ impl Screen {
                 .iter()
                 .position(|shown| *shown == number)
                 .and_then(|index| rail.widgets.get(index)),
-            Detail::Status(control) => rail.widgets.iter().find(|widget| {
-                matches!(widget.kind,
-                crate::widgets::Kind::Status(i) if Control::from_icon(i.icon) == Some(control))
-            }),
+            // Detail cards open inside the dashboard, never as a popup.
+            Detail::Status(_) => None,
             Detail::Calendar => rail
                 .widgets
                 .iter()
@@ -102,11 +88,6 @@ impl Screen {
         queue: &QueueHandle<State>,
         live: &mut crate::live::Capture,
     ) {
-        if self.inline_detail() {
-            self.popup.take();
-            return;
-        }
-
         if !matches!(self.detail, Some(Detail::AppMenu(_))) {
             self.app_menu = None;
         }
@@ -198,9 +179,6 @@ impl Screen {
             requested: (width, height),
             configured: false,
             dirty: true,
-            description: String::new(),
-            pages: vec![0],
-            next_page: None,
             slot: None,
             pixels: Vec::new(),
         });
@@ -226,7 +204,6 @@ impl Screen {
 
         let data = crate::details::DetailData {
             desktop,
-            options: &self.options,
             menu: self.app_menu.as_ref(),
             tip: self.tip.as_ref(),
             calendar: &self.calendar,
@@ -286,11 +263,6 @@ impl Popup {
             painter.app_tip(body, tip, content);
         } else if self.detail == Detail::Calendar {
             painter.calendar_popup(content, data.calendar, body);
-        } else if self.detail == Detail::Status(Control::Media) {
-            let offset = *self.pages.last().unwrap();
-            self.next_page = painter.media_title(body, content, offset);
-        } else if !data.options.rows.is_empty() {
-            painter.options(body, data.options, content);
         } else {
             painter.detail(body, self.detail, content, data.desktop);
         }

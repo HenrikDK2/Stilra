@@ -161,6 +161,22 @@ impl Dispatch<wl_buffer::WlBuffer, u32> for State {
     }
 }
 
+/// Frame callback of a detail card animation step; its arrival wakes the main loop,
+/// which paints the next step.
+pub struct CardFrame;
+
+impl Dispatch<wayland_client::protocol::wl_callback::WlCallback, CardFrame> for State {
+    fn event(
+        _: &mut Self,
+        _: &wayland_client::protocol::wl_callback::WlCallback,
+        _: wayland_client::protocol::wl_callback::Event,
+        _: &CardFrame,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
+}
+
 impl Dispatch<wayland_client::protocol::wl_callback::WlCallback, ()> for State {
     fn event(
         _: &mut Self,

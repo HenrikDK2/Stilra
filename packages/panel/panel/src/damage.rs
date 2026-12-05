@@ -20,8 +20,7 @@ pub fn bounds(
 
         match index - rail.widgets.len() {
             1 => Rect::new(80, 0, 332, height),
-            // Reserved: the drawer header slot, kept so slot numbers stay stable.
-            2 => Rect::default(),
+            2 => layout.header,
             3 => layout.detail,
             i => layout.controls[i - 4].inset(-2),
         }

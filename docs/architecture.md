@@ -33,7 +33,7 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
                       popup.rs owns layer-parented detail surfaces; popup/events.rs dispatches their protocol
                       popup/control.rs maps service controls to icons and descriptions; paint/cards.rs draws notification cards
                       details.rs selects service actions; input/keyboard.rs handles focus and replies
-                      screen/paint.rs submits damaged buffers; drawer.rs lays out controls; paint/drawer.rs paints them
+                      screen/paint.rs submits damaged buffers; drawer.rs + drawer/ lay out the dashboard (layout.rs rows, card.rs inline detail card, expand.rs its height animation, actions.rs card and rail-icon input); paint/drawer.rs and paint/card.rs paint them
     panel-media/     lib `panel-media`: notification history, MPRIS players, Pulse native audio controls with inotify reconnect
     panel-system/    lib `panel-system`: service state and controls; re-exports `stilra-time`
   lock/              the lock screen package

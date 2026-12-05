@@ -91,9 +91,8 @@ impl SeatHandler for State {
                     return;
                 }
 
-                if let Some(row) = screen.option_hover {
-                    screen.options.selected = row;
-                    screen.choose();
+                if let Some(hit) = screen.card_hit.filter(|_| !key.popup) {
+                    screen.click_card(hit);
                 } else if !key.popup {
                     activate_drawer(screen, false);
                 }
@@ -172,31 +171,19 @@ impl State {
                 return;
             }
 
-            if popup || screen.inline_detail() {
-                let area = if popup {
-                    screen.popup.as_ref().map(crate::popup::Popup::bounds)
-                } else {
-                    screen.drawer.map(|_| screen.drawer_layout().detail)
-                };
-                screen.option_hover = area.zip(position).and_then(|(area, (x, y))| {
-                    (0..3)
-                        .find(|row| {
-                            crate::details::Options::row_rect(area, *row)
-                                .contains(x as i32, y as i32)
-                        })
-                        .map(|row| screen.options.first() + row)
-                        .filter(|row| *row < screen.options.rows.len())
-                });
+            if popup {
+                return;
+            }
 
-                if popup || screen.option_hover.is_some() {
-                    return;
-                }
-            } else {
-                screen.option_hover = None;
+            if screen.hover_card(position) {
+                screen.hover_drawer(None);
+                return;
             }
 
             if let (Some((index, last)), Some((x, _))) = (screen.slider_drag, position) {
-                let track = crate::drawer::slider_track(screen.drawer_layout().controls[index]);
+                let control = crate::drawer::CONTROLS[index];
+                let row = screen.drawer_layout().controls[index];
+                let track = crate::drawer::slider_track(row, crate::drawer::has_chevron(control));
                 let percent = stilra_ui::widgets::Slider::percent_at(track, x as i32);
 
                 if percent != last {
@@ -287,12 +274,10 @@ fn activate_drawer(screen: &mut crate::Screen, keyboard: bool) {
             return;
         }
         Kind::Status(indicator) if indicator.icon != stilra_raster::IconKind::ChevronRight => {
-            let Some(control) = crate::popup::Control::from_icon(indicator.icon) else {
-                return;
-            };
+            if let Some(control) = crate::popup::Control::from_icon(indicator.icon) {
+                screen.open_from_rail(control);
+            }
 
-            let detail = crate::popup::Detail::Status(control);
-            screen.detail = (screen.detail != Some(detail)).then_some(detail);
             return;
         }
         Kind::Status(_) => Origin::Status,

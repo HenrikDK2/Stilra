@@ -207,10 +207,6 @@ impl State {
         for screen in self.screens.values_mut() {
             screen.refresh_details(services, true);
 
-            if let Some(popup) = &mut screen.popup {
-                popup.update_status(services);
-            }
-
             if let Some(rail) = &mut screen.rail {
                 rail.update_status(indicators, |index| screen.dirty[index] = true);
             }

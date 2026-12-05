@@ -14,6 +14,10 @@ pub enum Style {
     Title,
     /// Dashboard tile state line.
     Caption,
+    /// Detail card title.
+    Heading,
+    /// Detail card list row.
+    Row,
 }
 
 impl From<Style> for stilra_ui::text::Style {
@@ -26,6 +30,8 @@ impl From<Style> for stilra_ui::text::Style {
             Style::Date => Self::mono(10).with_weight(WEIGHT),
             Style::Title => Self::new(13, WEIGHT),
             Style::Caption => Self::new(11, 500),
+            Style::Heading => Self::new(15, 700),
+            Style::Row => Self::new(13, 500),
         }
     }
 }

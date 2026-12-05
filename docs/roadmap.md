@@ -18,7 +18,8 @@ Feature order: finish one before starting the next (its optimization phase inclu
 Spec `phase1.md#panel`, interaction design `design/panel/rail.md`, `design/panel/dashboard.md`. Done: rail, drawer, LIVE chip, calendar popup, tiles hidden without hardware, close never kills layer surfaces.
 
 - Done: working rail clicks, installed apps only (bookmarks + running), switcher redesign, TILE and app grid removed, app menu, tooltips, wheel, urgency, live app list; dashboard tile grid, status group redesign, Ethernet detail, slider drag/scroll, media skip, Wi-Fi password, Clear all.
-- In flight: dashboard part 3 (service fixtures + flows, Bluetooth pair, per-app volume, Wi-Fi scan, visual polish).
+- Done: dashboard accordion (inline detail cards under their row, pill split toggles, header battery pill, per-app volume rows, VPN "Off", mute and Sound flows).
+- Missing: Bluetooth pairing and paired-device connect (fixture `panel-fixtures bluez` agent ready; panel needs a BlueZ agent object and device list), Sound inputs (no Pulse source parsing), header action buttons (no lock or power component), calendar month scroll flow, Night light tile (wm IPC).
 - Missing: incremental repaint on workspace switch (a plan change resets buffers and shape caches; needs layout-diff damage), flows for window cycling by wheel and X11 urgency, optimization phase after the rework.
 
 ### Screen sharing
@@ -65,7 +66,7 @@ Spec `phase1.md#session-lock`. Done: `ext-session-lock-v1` in wm (hidden content
 
 ### Other missing features
 
-In flight: XWayland native scaling + X11 floating hug; multi-output phase 2; GlobalShortcuts approval UI; YCbCr; S12 GPU HDR + Vulkan output-color stage; SDR output stage, ICC curves, HDR capture negotiation, brightness/night light IPC; dashboard accordion; per-app volume. Queued: panel brightness/night light hooks (after panel). Added by owner, in flight: idle notify/inhibit + output power + suspend, OSD + power menu, touchpad gestures/tablet/touch/keyboard layouts/input config. Queued: DRM lease.
+In flight: XWayland native scaling + X11 floating hug; multi-output phase 2; GlobalShortcuts approval UI; YCbCr; S12 GPU HDR + Vulkan output-color stage; SDR output stage, ICC curves, HDR capture negotiation, brightness/night light IPC; per-app volume. Queued: panel brightness/night light hooks (after panel). Added by owner, in flight: idle notify/inhibit + output power + suspend, OSD + power menu, touchpad gestures/tablet/touch/keyboard layouts/input config. Queued: DRM lease.
 
 - YCbCr surface rendering, remaining: KMS overlay planes for YUV (planner `render/planes/scene.rs`, COLOR_ENCODING/COLOR_RANGE, fake device / dry-run); disjoint-plane import verified on lavapipe only as refused (it sizes each plane like the whole image), untested on hardware. Done: CPU decode of udmabuf NV12/P010/YUYV/YU12 (`libs/color` `yuv`); Vulkan `VkSamplerYcbcrConversion` sampling of GPU Y'CbCr buffers, pipelines cached per conversion; copier plane readback for everything else, so no advertised buffer is refused; reconversion on representation change without attach.
 

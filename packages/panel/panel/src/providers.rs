@@ -31,9 +31,6 @@ pub struct Indicator {
 
 pub trait Status {
     fn indicators(&self) -> [Option<Indicator>; 10];
-    fn track_title(&self) -> &str {
-        ""
-    }
 }
 
 #[cfg(test)]

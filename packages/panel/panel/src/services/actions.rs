@@ -21,12 +21,16 @@ impl Services {
                 Ok(())
             }
             Control::Vpn => {
-                let first = self
-                    .system
-                    .network()
-                    .and_then(|network| network.vpns().next().map(|vpn| vpn.path.to_owned()));
+                // The active profile goes down; with none active the first comes up.
+                let target = self.system.network().and_then(|network| {
+                    let active = network.vpns().find(|vpn| vpn.active.is_some());
 
-                match first {
+                    active
+                        .or_else(|| network.vpns().next())
+                        .map(|vpn| vpn.path.to_owned())
+                });
+
+                match target {
                     Some(path) => self.system.toggle_vpn(&path),
                     None => Ok(()),
                 }

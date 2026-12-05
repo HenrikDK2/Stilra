@@ -5,10 +5,11 @@ import queue
 import re
 import subprocess
 import threading
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 from flow_session import BIN, line, session
+from panel_audio_fixture import connected, endpoint
 from session_io import dump_frame
 
 SIZE = "800x720"
@@ -172,11 +173,15 @@ def broker(current, address):
 
 
 @contextmanager
-def started(*fixtures, size=SIZE, extra_env=None):
-    """Session with both buses, the named fixtures and a panel. Yields a `Fixture`."""
+def started(*fixtures, size=SIZE, extra_env=None, audio=None):
+    """Session with both buses, the named fixtures and a panel. Yields a `Fixture`.
+
+    `audio` (bytes of `sink_input` streams, possibly empty) adds a Pulse endpoint with
+    one output; the fixture keeps it as `pulse`."""
     env = {"WM_PANEL_MEASURE": "1", "WM_BENCH_SIZE": size, **(extra_env or {})}
 
-    with session("--size", size, env=env) as current:
+    with session("--size", size, env=env) as current, ExitStack() as stack:
+        listener = audio is not None and stack.enter_context(endpoint(current))
         current.env["WM_PANEL_BACKLIGHT_ROOT"] = str(current.path / "lights")
         broker(current, current.env["DBUS_SESSION_BUS_ADDRESS"])
         broker(current, current.env["DBUS_SYSTEM_BUS_ADDRESS"])
@@ -197,4 +202,7 @@ def started(*fixtures, size=SIZE, extra_env=None):
             ["env", "WAYLAND_DEBUG=1", BIN / "panel", "--config", path], stderr=subprocess.PIPE
         )
 
-        yield Fixture(current, services, panel, int(size.split("x")[0]))
+        fixture = Fixture(current, services, panel, int(size.split("x")[0]))
+        fixture.pulse = listener and stack.enter_context(connected(listener, audio))
+
+        yield fixture

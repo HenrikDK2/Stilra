@@ -43,7 +43,6 @@ impl Services {
                     Action::Vpn(path) => self.system.toggle_vpn(&path)?,
                     Action::Dismiss(id) => self.media.dismiss(id)?,
                     Action::Notify(id, key) => self.media.invoke(id, &key)?,
-                    Action::Dnd(enabled) => self.media.set_dnd(enabled),
                     Action::ClearAll => self.clear_notifications()?,
                     Action::Reply(_) | Action::Secure(_) => {}
                 }
@@ -55,18 +54,7 @@ impl Services {
                 self.media.set_dnd(!self.media.notifications().dnd())
             }
             Command::Activate(Control::Bluetooth) => self.system.toggle_bluetooth()?,
-            Command::Activate(Control::Notifications) => {
-                if let Some(id) = self
-                    .media
-                    .notifications()
-                    .history()
-                    .iter()
-                    .find(|entry| entry.open)
-                    .map(|entry| entry.id)
-                {
-                    self.media.dismiss(id)?;
-                }
-            }
+            Command::Activate(Control::Vpn) => self.secondary(Control::Vpn)?,
             Command::Activate(Control::Volume) => {
                 if let Some(sink) = self.media.audio().default_sink() {
                     self.media.audio_command(AudioCommand::Mute(!sink.muted))?;
@@ -79,6 +67,12 @@ impl Services {
             Command::Secondary(control) => self.secondary(control)?,
             Command::Transport(button) => self.media.transport(button)?,
             Command::Step(control, direction) => self.step(control, direction)?,
+            Command::StreamLevel(index, level) => {
+                let volume = u32::from(level) * 65536 / 100;
+
+                self.media
+                    .audio_command(AudioCommand::StreamVolume { index, volume })?
+            }
             _ => {}
         }
 
@@ -172,13 +166,6 @@ impl Services {
 }
 
 impl Status for Services {
-    fn track_title(&self) -> &str {
-        self.media
-            .players()
-            .active()
-            .map_or("", |player| player.title.as_str())
-    }
-
     fn indicators(&self) -> [Option<Indicator>; 10] {
         let indicator = |icon, available| Indicator {
             icon,

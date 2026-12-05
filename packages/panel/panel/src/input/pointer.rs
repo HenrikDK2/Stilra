@@ -53,6 +53,10 @@ impl State {
             return;
         }
 
+        if screen.scroll_card(direction) {
+            return;
+        }
+
         let control = match screen.drawer_click {
             Some(hit) if SLIDERS.contains(&hit.index) => Some(crate::drawer::CONTROLS[hit.index]),
             Some(_) => None,

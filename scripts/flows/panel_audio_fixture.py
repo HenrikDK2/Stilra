@@ -21,6 +21,8 @@ SINKS = 22
 STREAMS = 30
 SUBSCRIBE = 35
 SUBSCRIPTION_EVENT = 66
+SET_STREAM_VOLUME = 37
+SET_SINK_MUTE = 39
 SAMPLE_SPEC = b"a\x03\x02" + struct.pack(">I", 48000)
 
 
@@ -49,9 +51,38 @@ def sink(volume):
     )
 
 
+def sink_input(index, app, volume):
+    """One playing application stream named `app` at `volume` (65536 = 100 %)."""
+    channels = b"v\x02" + struct.pack(">II", volume, volume)
+    latency = b"U" + bytes(8)
+    name = app + b"\0"
+    blob = b"x" + struct.pack(">I", len(name)) + name
+    proplist = b"P" + string(b"application.name") + number(len(name)) + blob + b"N"
+
+    return b"".join(
+        [
+            number(index),
+            string(b"playback"),
+            number(0),
+            number(1),
+            number(1),
+            SAMPLE_SPEC,
+            b"m\x02\x01\x02",
+            channels,
+            latency,
+            latency,
+            string(b"speex"),
+            string(b"PipeWire"),
+            b"0",
+            proplist,
+        ]
+    )
+
+
 class Pulse:
-    def __init__(self, stream):
+    def __init__(self, stream, streams=b""):
         self.stream = stream
+        self.streams = streams
 
     def request(self, command):
         header = self.stream.read(20)
@@ -77,7 +108,7 @@ class Pulse:
         server = b"".join(map(string, [b"PipeWire", b"1", b"user", b"host"]))
         self.answer(SERVER_INFO, server + SAMPLE_SPEC + string(b"analog") + b"N" + number(335))
         self.answer(SINKS, sink(65536))
-        self.answer(STREAMS, b"")
+        self.answer(STREAMS, self.streams)
 
     def update(self, volume):
         self.send(SUBSCRIPTION_EVENT, 0xFFFFFFFF, number(0x10) + number(1))
@@ -93,10 +124,11 @@ def endpoint(current):
 
 
 @contextmanager
-def connected(listener):
+def connected(listener, streams=b""):
+    """Accepts the panel and answers its first queries; `streams` holds `sink_input`s."""
     connection, _ = listener.accept()
 
     with connection, connection.makefile("rwb") as stream:
-        peer = Pulse(stream)
+        peer = Pulse(stream, streams)
         peer.initialize()
         yield peer
