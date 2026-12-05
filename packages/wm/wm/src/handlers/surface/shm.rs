@@ -158,7 +158,8 @@ requests!(wl_shm::WlShm, (), |_s, obj, req, _ud, init| {
                     }),
                 );
             }
-            Err(_) => {
+            Err(error) => {
+                eprintln!("wm: cannot map SHM pool of {size} bytes: {error}");
                 init.post_error(id, wl_shm::Error::InvalidFd, "cannot map pool");
             }
         }
@@ -179,11 +180,18 @@ requests!(
                     return;
                 }
 
-                if let Ok(map) = Mapping::new(&p.fd, size as usize) {
-                    p.map = Arc::new(map);
-                    p.len = size as usize
-                } else {
-                    obj.post_error(wl_shm::Error::InvalidFd, "cannot grow pool")
+                match Mapping::new(&p.fd, size as usize) {
+                    Ok(map) => {
+                        p.map = Arc::new(map);
+                        p.len = size as usize;
+                    }
+                    Err(error) => {
+                        eprintln!(
+                            "wm: cannot resize SHM pool from {} to {size}: {error}",
+                            p.len
+                        );
+                        obj.post_error(wl_shm::Error::InvalidFd, "cannot grow pool");
+                    }
                 }
             }
             wl_shm_pool::Request::CreateBuffer {
@@ -216,6 +224,11 @@ requests!(
                         + i64::from(width) * 4
                         > p.len as i64
                 {
+                    eprintln!(
+                        "wm: invalid SHM buffer {width}x{height}: \
+                         offset={offset} stride={stride} pool={}",
+                        p.len
+                    );
                     init.post_error(id, wl_shm::Error::InvalidStride, "invalid buffer bounds");
                     return;
                 }

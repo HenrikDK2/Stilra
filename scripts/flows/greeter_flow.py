@@ -2,6 +2,7 @@
 
 import json
 import os
+import shlex
 import socket
 import struct
 import subprocess
@@ -36,7 +37,14 @@ PROMPT = {"type": "auth_message", "auth_message_type": "secret", "auth_message":
 
 @contextmanager
 def greeter(
-    *, system_bus=None, wallpaper=False, users="alice bob", state=None, pointer=False, motion=None
+    *,
+    system_bus=None,
+    wallpaper=False,
+    users="alice bob",
+    state=None,
+    pointer=False,
+    motion=None,
+    scanout_fault=False,
 ):
     with scratch() as directory, socket.socket(socket.AF_UNIX) as server:
         server.settimeout(2)
@@ -93,14 +101,28 @@ def greeter(
         stream = recorded_frames(frames)
         args = (
             "--size",
-            os.getenv("STILRA_GREETER_SIZE", "800x600"),
+            "5120x1440" if scanout_fault else os.getenv("STILRA_GREETER_SIZE", "800x600"),
             "--greeter",
             BIN / "stilra-greeter",
         )
         config = "panel = on\nkeybinds {\n Mod+Return = exit\n}\n"
 
+        wm = BIN / "wm"
+
+        if scanout_fault:
+            # Model a scanout destination that the kernel cannot pin. Disable
+            # the optional NOWAIT fast path to exercise the guarded row copy.
+            wrapper = directory / "wm"
+            wrapper.write_text(
+                "#!/bin/sh\nexec strace -D -qq -o /dev/null "
+                "-e trace=preadv2,process_vm_writev -e inject=preadv2:error=EOPNOTSUPP "
+                f'-e inject=process_vm_writev:error=EFAULT {shlex.quote(str(wm))} "$@"\n'
+            )
+            wrapper.chmod(0o700)
+            wm = wrapper
+
         try:
-            with session(*args, env=env, config=config) as s:
+            with session(*args, env=env, config=config, wm=wm) as s:
                 fake = Fake(keyboard)
                 cursor = Fake(mouse) if pointer else None
 
@@ -165,6 +187,14 @@ def prompt(peer, frames, message=PROMPT, previous=None):
             and text_area(frame) != previous
         ),
     )
+
+
+def scanout_shm():
+    with greeter(scanout_fault=True) as (_, fake, server, _, _):
+        keys(fake, *SECRET, ENTER)
+
+        with server.accept()[0] as peer, peer.makefile("rb") as stream:
+            request(stream, "create_session", username="alice")
 
 
 def success():
@@ -315,6 +345,7 @@ def power_idle():
 
 
 FLOWS = {
+    "greeter-scanout-shm": scanout_shm,
     "greeter-success": success,
     "greeter-wrong-password": wrong,
     "greeter-conversation": conversation,

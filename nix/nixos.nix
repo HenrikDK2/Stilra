@@ -43,6 +43,7 @@ in {
     services.greetd.settings.default_session = {
       user = "greeter";
       command = lib.escapeShellArgs ([
+        "${pkgs.systemd}/bin/systemd-cat" "--identifier=stilra-greeter"
         "${pkgs.coreutils}/bin/env"
         "XDG_STATE_HOME=/var/lib/stilra-greeter"
         "XDG_DATA_DIRS=${config.services.displayManager.sessionData.desktops}/share:/run/current-system/sw/share:/usr/share"
