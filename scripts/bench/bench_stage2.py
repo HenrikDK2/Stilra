@@ -22,7 +22,7 @@ import bench_session as bench
 from desktop import keys, resize
 from desktop_commit import client_frames, client_frames_scaled
 from desktop_core import EFFECTS, OUTPUT_SIZES
-from desktop_zero_copy import game_latency, gpu_steps
+from desktop_zero_copy import game_fixed_input, game_latency, gpu_steps
 
 SAMPLES = 1000
 REPEATS = 3
@@ -110,6 +110,14 @@ def game_loaded(count):
     return game_latency(count, direct=True, kms=True, load=True)
 
 
+def game_fixed(count):
+    return game_latency(count, direct=True, kms="clock")
+
+
+def game_fixed_loaded(count):
+    return game_latency(count, direct=True, kms="clock", load=True)
+
+
 def workloads(renderer):
     yield idle, "off"
     yield client_frames, "off"
@@ -122,6 +130,9 @@ def workloads(renderer):
         yield resize, "on"
         yield game, "off"
         yield game_loaded, "off"
+        yield game_fixed, "off"
+        yield game_fixed_loaded, "off"
+        yield game_fixed_input, "off"
 
 
 def measure_gpu(config, count, repeats):

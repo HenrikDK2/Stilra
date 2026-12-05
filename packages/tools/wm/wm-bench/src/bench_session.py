@@ -213,8 +213,12 @@ class Session:
             args += ["--hdr", "on"]
 
         # KMS plane scanout against the fake device: the game path of the KMS backend.
-        if self.env.get("WM_BENCH_KMS_FAKE"):
-            args += ["--planes", "default", "--kms-fake", "default"]
+        if fake := self.env.get("WM_BENCH_KMS_FAKE"):
+            profile = "clock" if fake == "clock" else "default"
+            args += ["--planes", "default", "--kms-fake", profile]
+
+            if profile == "clock":
+                args += ["--refresh", "120", "--vrr", "off"]
         elif planes := self.env.get("WM_BENCH_PLANES"):
             args += ["--planes", planes]
 

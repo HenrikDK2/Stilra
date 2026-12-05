@@ -102,6 +102,7 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 - Measure slot copies apart from paint before changing buffer history (panel volume smoke 0.84–1.14 µs copy vs 41–49 µs rail paint).
 - Realistic content and a neighbour scenario; synthetic only as labelled extras; no benchmark-only tricks (b33492c revert).
 - Time end to end: GPU from recording to fence (0.94 vs 1.90 ms), commit to frame callback (frame 308 -> 67 ms); compose time alone misses import, conversion, reclaims.
+- Split each refresh interval at client commit and end it at flip completion. At 5120x1440 under CPU load, 1327 of 1524 missed first vblanks preceded the client commit. Only five had a repaint timer armed for that vblank.
 - A GPU frame has a ~120 µs kernel floor (empty submit to sync_file wake).
 - Idle samples start after the last frame settles (panel idle 8 -> 0 wakes/10 s); subscriptions: idle sample with a peer connected.
 - Loaded machine: alternate old/new ≥ 8 times, compare minimums (8d6cf10); never build or lint during a bench (p99 1657 -> 14 µs).

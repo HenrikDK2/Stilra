@@ -4,8 +4,10 @@ Each workload runs on one renderer (`WM_BENCH_RENDERER`) and one client buffer k
 (`WM_BENCH_BUFFER`); `scripts/bench/bench-zero-copy` loops over both.
 """
 
+from bisect import bisect_left
 import os
 import subprocess as sp
+import sys
 import time
 from unittest.mock import patch
 
@@ -18,6 +20,53 @@ FULLSCREEN_ENV = {"WM_BENCH_CONTENT": "video", "WM_BENCH_DAMAGE": "full"}
 KMS_ENV = {"WM_BENCH_KMS_FAKE": "1"}
 # GPU clients open Vulkan, which requires implicit layers off (stilra-sys loader).
 GPU_ENV = {"VK_LOADER_LAYERS_DISABLE": "*"}
+
+
+def fixed_flips(trace, starts):
+    """Match one simulated flip to each span between consecutive timestamps."""
+    modes = {arg for _, event, arg in trace if event == "kms-vrr"}
+    paths = [arg for _, event, arg in trace if event == "present" and arg.startswith("path=")]
+
+    if modes != {"0"} or paths[-1:] != ["path=direct"]:
+        raise ValueError(f"expected fixed-refresh direct presentation, saw {modes} and {paths}")
+
+    completions = (int(arg) for _, event, arg in trace if event == "present_kernel_ns")
+    flips = [stamp for stamp in completions if starts[0] <= stamp < starts[-1]]
+
+    if len(flips) != len(starts) - 1 or any(
+        not begin <= stamp < limit for begin, stamp, limit in zip(starts, flips, starts[1:])
+    ):
+        raise ValueError("expected one fixed-refresh flip per measured span")
+
+    return flips
+
+
+def fixed_frames(trace, starts):
+    """Split each fake flip interval at the client's commit stamp."""
+    starts = starts[WARMUP - 1 :]
+    flips = fixed_flips(trace, starts)
+    intervals = [b - a for a, b in zip(flips, flips[1:])]
+    prepare = [begin - stamp for begin, stamp in zip(starts[1:-1], flips)]
+    # Fake DRM reports timestamps in whole microseconds.
+    period = 1_000_000 // 120 * 1000
+    missed = [stamp for stamp, cost in zip(flips, intervals) if cost > period + 1000]
+    late = sum(cost >= period + 1000 for cost in prepare)
+    deadlines = [int(arg) for _, event, arg in trace if event == "kms-repaint-deadline"]
+    armed = sum(
+        bisect_left(deadlines, start) < bisect_left(deadlines, start + period) for start in missed
+    )
+    fps = len(intervals) * 1_000_000_000 / sum(intervals)
+    print(
+        f"{fps:.2f} fps, missed first vblank: {len(missed)}/{len(intervals)}, "
+        f"commit already late: {late}, repaint timer armed for missed vblank: {armed}",
+        file=sys.stderr,
+    )
+
+    return {
+        "flip": [stamp - begin for stamp, begin in zip(flips[1:], starts[1:])],
+        "interval": intervals,
+        "prepare": prepare,
+    }
 
 
 def fullscreen_frames(count, compose, buffer, kms=False, syncobj=False, load=False):
@@ -39,6 +88,9 @@ def fullscreen_frames(count, compose, buffer, kms=False, syncobj=False, load=Fal
     if kms:
         environment.update(KMS_ENV)
 
+        if kms == "clock":
+            environment["WM_BENCH_KMS_FAKE"] = "clock"
+
     if syncobj:
         environment["WM_BENCH_SYNCOBJ"] = "1"
 
@@ -57,6 +109,9 @@ def fullscreen_frames(count, compose, buffer, kms=False, syncobj=False, load=Fal
 
         trace = list(events(s))
 
+    if kms == "clock":
+        return fixed_frames(trace, starts)
+
     paths = [arg for _, name, arg in trace if name == "present"]
     compose_ns = [int(arg) for _, name, arg in trace if name == "compose-ns"]
     gpu_compose_ns = [int(arg) for _, name, arg in trace if name == "gpu-compose-ns"]
@@ -74,6 +129,15 @@ def game_latency(count, direct, buffer="shm", kms=False, syncobj=False, load=Fal
     result = fullscreen_frames(
         count, compose=not direct, buffer=buffer, kms=kms, syncobj=syncobj, load=load
     )
+
+    if kms == "clock":
+        suffix = " (CPU load)" if load else ""
+        return {
+            "Fixed game commit->flip" + suffix: result["flip"],
+            "Fixed game flip interval" + suffix: result["interval"],
+            "Fixed game previous flip->client commit" + suffix: result["prepare"],
+        }
+
     expected = "path=direct" if direct else "path=compose"
 
     # The wallpaper presents directly before the client maps; the game path is the last one.
@@ -83,6 +147,29 @@ def game_latency(count, direct, buffer="shm", kms=False, syncobj=False, load=Fal
     name = "Game commit->present (CPU load)" if load else "Game commit->present"
 
     return {name: result["latency"]}
+
+
+def game_fixed_input(count):
+    """Virtual key press to the simulated flip of the client's response under CPU load."""
+    environment = dict(FULLSCREEN_ENV, WM_BENCH_KMS_FAKE="clock", WM_BENCH_BUFFER="shm")
+
+    with patch.dict(os.environ, environment), session(trace=count + WARMUP) as s:
+        s.workers()
+        client = s.process([s.bench, "surface", "key-frames", "fullscreen"], stdout=sp.PIPE)
+        receive(client, "shown")
+        presses = []
+
+        for _ in range(count + WARMUP):
+            presses.append(s.send("a"))
+            receive(client, "shown")
+
+        end = time.monotonic_ns()
+        trace = list(events(s))
+
+    presses = presses[WARMUP:]
+    flips = fixed_flips(trace, presses + [end])
+
+    return {"Fixed game virtual key->flip (CPU load)": [b - a for a, b in zip(presses, flips)]}
 
 
 def output_write(count, buffer="shm"):
