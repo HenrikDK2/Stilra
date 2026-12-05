@@ -173,14 +173,14 @@ def broker(current, address):
 
 
 @contextmanager
-def started(*fixtures, size=SIZE, extra_env=None, audio=None):
+def started(*fixtures, size=SIZE, extra_env=None, audio=None, config=None):
     """Session with both buses, the named fixtures and a panel. Yields a `Fixture`.
 
     `audio` (bytes of `sink_input` streams, possibly empty) adds a Pulse endpoint with
     one output; the fixture keeps it as `pulse`."""
     env = {"WM_PANEL_MEASURE": "1", "WM_BENCH_SIZE": size, **(extra_env or {})}
 
-    with session("--size", size, env=env) as current, ExitStack() as stack:
+    with session("--size", size, env=env, config=config) as current, ExitStack() as stack:
         listener = audio is not None and stack.enter_context(endpoint(current))
         current.env["WM_PANEL_BACKLIGHT_ROOT"] = str(current.path / "lights")
         broker(current, current.env["DBUS_SESSION_BUS_ADDRESS"])

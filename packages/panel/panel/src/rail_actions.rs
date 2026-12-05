@@ -14,6 +14,7 @@ pub enum RailAction {
     Cycle(Vec<String>, bool),
     /// Go to the next (`true`) or previous shown workspace.
     StepWorkspace(bool),
+    NextLayout,
     /// Open the context menu of the app tile at this widget index.
     OpenMenu(usize),
     Menu(MenuAction),
@@ -72,6 +73,13 @@ impl State {
                     self.desktop.cycle_app(&ids, forward);
                 }
                 RailAction::StepWorkspace(forward) => self.desktop.step_workspace(forward),
+                RailAction::NextLayout => {
+                    if let Some(panel) = &self.panel
+                        && self.desktop.layout.is_some()
+                    {
+                        panel.next_keyboard_layout();
+                    }
+                }
                 RailAction::OpenMenu(index) => self.open_app_menu(output, index),
                 RailAction::Menu(action) => self.run_menu_action(action, dock, config),
             }

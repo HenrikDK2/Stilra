@@ -27,7 +27,6 @@ mod text;
 mod widgets;
 
 use clock::{ClockReading, ClockSource};
-use providers::Status;
 use screen::Screen;
 use std::{collections::BTreeMap, error::Error, os::fd::AsFd};
 use stilra_ui::Text;
@@ -49,6 +48,8 @@ struct State {
     blur: blur::Blur,
     desktop: desktop::Desktop,
     live: live::Capture,
+    panel: Option<stilra_panel_protocol::panel::wm_panel_v1::WmPanelV1>,
+    color: services::Color,
     compositor: Option<WlCompositor>,
     shell: Option<ZwlrLayerShellV1>,
     xdg: Option<wayland_protocols::xdg::shell::client::xdg_wm_base::XdgWmBase>,
@@ -149,8 +150,8 @@ impl State {
 
         for screen in self.screens.values_mut() {
             for command in screen.commands.drain(..) {
-                match services.command(poll, command) {
-                    Ok(()) => changed = true,
+                match services.command(poll, self.panel.as_ref(), command) {
+                    Ok(update) => changed |= update,
                     Err(error) => eprintln!("panel control: {error}"),
                 }
             }
@@ -200,20 +201,6 @@ impl State {
             }
         }
     }
-
-    fn update_status(&mut self, services: &services::Services) {
-        let indicators = services.indicators();
-
-        for screen in self.screens.values_mut() {
-            screen.refresh_details(services, true);
-
-            if let Some(rail) = &mut screen.rail {
-                rail.update_status(indicators, |index| screen.dirty[index] = true);
-            }
-
-            screen.update_controls(services, &indicators);
-        }
-    }
 }
 
 fn run() -> Result<()> {
@@ -258,6 +245,8 @@ fn run() -> Result<()> {
 
     loop {
         queue.dispatch_pending(&mut state)?;
+
+        state.update_panel_status(&mut content.services);
         state.apply_commands(&mut content.services, &poll);
         state.apply_rail_actions(&mut content.dock, path.as_deref());
         state.arm_tooltip(&tooltip)?;

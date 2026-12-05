@@ -226,6 +226,15 @@ impl<'a> Painter<'a> {
                     label(hour, Style::Time, hours, colors.text);
                     label(&clock.minute, Style::Time, minutes, colors.text);
                 }
+                Kind::Layout(layout) => {
+                    self.ui.label(
+                        &mut content.text,
+                        layout.as_str(),
+                        Style::Caption,
+                        rect,
+                        colors.text,
+                    );
+                }
                 _ => {}
             }
 

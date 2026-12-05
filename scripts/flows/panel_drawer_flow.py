@@ -61,7 +61,7 @@ def band(shot, top, width):
 
 
 def panel_drawer_tiles():
-    """Drawer tiles exist only with their device; a hotplugged sink adds the volume row."""
+    """A hotplugged sink adds the volume row above the wm color controls."""
     size = "640x720"
     width, height = 640, 720
     env = {"WM_PANEL_MEASURE": "1", "WM_BENCH_SIZE": size}
@@ -77,10 +77,9 @@ def panel_drawer_tiles():
         current.send("Super+s")
         line(panel.stderr, rb"wl_surface.*damage\(0, 0, 412,")
         line(panel.stderr, b"panel-frame-ready")
-        empty = frame(current)
-        # The empty dashboard is a glass note; a narrow output reserves room for details.
-        top = glass_top(empty, closed, width, height)
-        bare = band(empty, top, width)
+        color = frame(current)
+        top = glass_top(color, closed, width, height)
+        bare = band(color, top, width)
 
         # No device, no tile: a hotplugged sink adds the volume row in place.
         with connected(listener) as pulse:
@@ -96,8 +95,8 @@ def panel_drawer_tiles():
 
             assert band(shot, row_top, width) != bare
 
-            # The glass fits its content: one row, no room reserved for a detail.
-            assert row_top > top - 20
+            # One 40 px slider and an 8 px gap, no room reserved for a detail.
+            assert row_top == top - 48
 
             # The row's chevron expands the detail card inline, Escape closes it.
             click(current, "378", str(row_top + 34))
@@ -122,7 +121,7 @@ def panel_drawer_tiles():
 
 
 def panel_drawer_pixels():
-    """The dashboard opens from the status group; without devices it shows an empty note."""
+    """The dashboard opens from the status group and shows the wm color controls."""
     size = "640x720"
     env = {"WM_BENCH_SIZE": size, "WAYLAND_DEBUG": "client"}
 
@@ -133,7 +132,7 @@ def panel_drawer_pixels():
         line(current.wm.stderr, rb"wl_surface.*damage\(0, 0, 412,")
         line(current.wm.stderr, rb"wl_buffer.*release")
         opened = frame(current)
-        # Drawer glass covers the desktop; the headless desktop has no controls.
+        # Drawer glass covers the desktop below the first color control.
         top = glass_top(opened, closed, 640, 720)
         assert pixel(opened, 250, top + 20, 640) != pixel(closed, 250, top + 20, 640)
         current.send("Escape")

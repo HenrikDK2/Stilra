@@ -72,11 +72,7 @@ impl Painter<'_> {
                 continue;
             }
 
-            let indicator = indicators
-                .iter()
-                .flatten()
-                .find(|item| Control::from_icon(item.icon) == Some(control))
-                .copied();
+            let indicator = crate::drawer::indicator(&content.services, &indicators, control);
             let state = State {
                 hover: marks.hover == Some(slot),
                 focus: marks.focus == Some(slot),

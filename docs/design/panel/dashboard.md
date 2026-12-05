@@ -22,7 +22,7 @@ Terms. Rail: 72 px strip. Dashboard: the drawer (332 px glass, 8 px right of the
 
 ## Rail status group
 
-One icon per present service, vertical, 28 px hit height. Order: Wi-Fi, Ethernet, VPN, Bluetooth, volume, brightness, notifications, battery, media, chevron.
+One cell per present service, vertical, 28 px hit height. Order: Wi-Fi, Ethernet, VPN, Bluetooth, volume, brightness, notifications, battery, media, keyboard layout, chevron.
 
 | Element | Hover | Left click | Right click | Scroll | Status |
 |---|---|---|---|---|---|
@@ -34,6 +34,7 @@ One icon per present service, vertical, 28 px hit height. Order: Wi-Fi, Ethernet
 | Brightness icon | tint | Dashboard | none | Up/down: ±5 % | now |
 | Notifications icon | tint | Dashboard, notifications card open | Toggle Do not disturb | none | now |
 | Battery icon | tint | Dashboard (header shows percent) | none | none | now |
+| Keyboard layout | tint | Cycle to the next layout | none | none | now |
 | Chevron | tint | Opens or closes the dashboard | none | none | now |
 | Rail clock | tint | Opens or closes the calendar popup | none | none | now |
 
@@ -49,6 +50,7 @@ One icon per present service, vertical, 28 px hit height. Order: Wi-Fi, Ethernet
 | Brightness | Sun icon with the same ring. |
 | Battery | Battery glyph with fill level; percent only in its detail. Low (< 15 %, not charging): danger color. |
 | Notifications | Bell; unread: 6 px accent dot top-right of the cell. |
+| Keyboard layout | Centered short name (up to three characters, e.g. `us` or `de`). Hidden unless wm has multiple configured layouts. |
 | Divider | 1 px separator line, 24 px wide, between network group (Wi-Fi, Ethernet, VPN, Bluetooth) and level group (volume, brightness, notifications, battery, media). |
 | Chevron cell | Last cell, full card width, 24 px high, separator line above, text-3 chevron pointing up while closed and down while open. This is the affordance: the whole card bottom row reads as "expand". Hover tint, origin tint while the dashboard is open. |
 | Clock | Below the card, 8 px gap, stacked HH / MM mono 20 px semibold, text-1, no card. Open calendar: accent soft tint behind it. |
@@ -104,6 +106,8 @@ Esc closes the popup. Super+N or a click on the clock closes it. The selection r
 
 Volume, then brightness. 40 px, no card: round 32 px icon button left, full-width 6 px track with 16 px knob, no percent text. Volume adds a round chevron button at the right end.
 
+Brightness uses the hardware backlight when available. Without a backlight, the row uses wm's SDR output brightness (10–100 %).
+
 | Element | Input | Result |
 |---|---|---|
 | Icon | Click | Volume: mute toggle. Brightness: none |
@@ -122,9 +126,11 @@ Two columns of 148 x 52 px pills (radius 26); a lone last tile spans the row. Ic
 | VPN | Toggle the active profile, else bring the first up | VPN card | Active profile name or Off |
 | Bluetooth | Toggle adapter power | Bluetooth card | Connected device, On, Off |
 | Do not disturb | Toggle (single pill, no chevron) | none | On, Off |
-| Night light | Absent until wm IPC lands; then a single pill | none | |
+| Night light | Toggle wm night light (single pill) | none | On, Off, Scheduled |
 
 Split tiles show a 1 px divider before the 36 px chevron part. Chevron points down while closed, up while its card is open. Hover tint 9 %. Space or Enter on a focused tile = left part; Right = chevron.
+
+Scheduled uses the active tile fill even outside the night period. Toggling sets a manual override until wm reloads its config.
 
 ### Media card, notifications row
 

@@ -46,6 +46,7 @@ class Session:
             DBUS_SESSION_BUS_ADDRESS=f"unix:path={path}/session-bus",
             DBUS_SYSTEM_BUS_ADDRESS=f"unix:path={path}/system-bus",
             PULSE_SERVER=f"unix:{path}/pulse",
+            WM_PANEL_BACKLIGHT_ROOT=str(path / "backlight"),
             # Flows run without wm-portal unless their env names one.
             WM_PORTAL="",
             # Direct capture clients are allowed unless a flow tests the policy.

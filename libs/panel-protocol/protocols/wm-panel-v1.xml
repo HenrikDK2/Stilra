@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <protocol name="wm_panel">
-  <interface name="wm_panel_v1" version="4">
+  <interface name="wm_panel_v1" version="5">
     <description summary="workspace previews and drawer shortcuts">
       Workspace numbers are 1 through 10, matching ext_workspace_handle_v1 names.
       Binding sends all workspaces. Later batches replace only changed workspaces.
@@ -147,6 +147,26 @@
       </description>
       <arg name="index" type="uint"/>
       <arg name="name" type="string" allow-null="true"/>
+    </event>
+    <event name="night_light_schedule" since="5">
+      <description summary="night light follows a schedule">
+        Sent alongside night_light. Scheduled is 1 when the current setting
+        follows a clock or sun schedule, and 0 otherwise.
+      </description>
+      <arg name="scheduled" type="uint"/>
+    </event>
+    <request name="next_keyboard_layout" since="5">
+      <description summary="cycle configured layouts">
+        Selects the next configured layout, wrapping to the first. Has no
+        effect if the seat has fewer than two configured layouts.
+      </description>
+    </request>
+    <event name="keyboard_layout_switchable" since="5">
+      <description summary="whether the seat has multiple layouts">
+        Switchable is 1 when the seat has at least two configured layouts.
+        Sent immediately before keyboard_layout.
+      </description>
+      <arg name="switchable" type="uint"/>
     </event>
   </interface>
 </protocol>

@@ -30,7 +30,8 @@ impl Screen {
     ) {
         if self.rail.is_none() {
             let rail = content.rail(self.logical.1 as i32, desktop);
-            self.tiles = crate::drawer::Tiles::from_indicators(
+            self.tiles = crate::drawer::Tiles::from_services(
+                &content.services,
                 &crate::providers::Status::indicators(&content.services),
             );
             self.dirty = vec![false; rail.widgets.len() + 4 + crate::drawer::CONTROLS.len()];

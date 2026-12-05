@@ -81,6 +81,15 @@ impl State {
 
             (index, Some(name.to_owned()))
         });
+
+        if obj.version() >= 5 {
+            let switchable = self
+                .keyboard_layouts
+                .as_ref()
+                .is_some_and(|layout| layout.switchable());
+            obj.keyboard_layout_switchable(u32::from(switchable));
+        }
+
         obj.keyboard_layout(index, name);
     }
 
@@ -207,7 +216,7 @@ impl State {
 }
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, WmPanelV1, _>(4, ());
+    display.create_global::<State, WmPanelV1, _>(5, ());
 }
 restricted!(WmPanelV1, |state, obj| {
     state.flush_panel();
@@ -253,6 +262,7 @@ impl Dispatch<WmPanelV1, ()> for State {
             wm_panel_v1::Request::SetNightLight { on, kelvin } => {
                 state.set_night_light(on != 0, kelvin);
             }
+            wm_panel_v1::Request::NextKeyboardLayout => state.next_keyboard_layout(),
             _ => {}
         }
     }

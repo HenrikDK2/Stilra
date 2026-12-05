@@ -89,12 +89,17 @@ impl Backlight {
 pub enum Brightness {
     /// No backlight or no logind session yet.
     Unavailable,
-    /// External outputs cannot be controlled.
+    /// This system service controls hardware backlights only.
     Unsupported,
     Percent(u8),
 }
 
 impl System {
+    /// Whether a usable hardware backlight was found, independent of logind.
+    pub fn has_backlight(&self) -> bool {
+        self.backlight.is_some()
+    }
+
     pub fn brightness(&self, external: bool) -> Brightness {
         if external {
             return Brightness::Unsupported;

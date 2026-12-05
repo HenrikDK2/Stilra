@@ -81,6 +81,29 @@ pub fn slot_of(control: Control) -> Option<usize> {
     CONTROLS.iter().position(|item| *item == control)
 }
 
+pub fn indicator(
+    services: &crate::services::Services,
+    indicators: &[Option<crate::providers::Indicator>],
+    control: Control,
+) -> Option<crate::providers::Indicator> {
+    if control == Control::Brightness
+        && let Some(level) = services.output_brightness()
+    {
+        return Some(crate::providers::Indicator {
+            icon: stilra_raster::IconKind::Brightness,
+            available: true,
+            badge: None,
+            percent: Some(level.into()),
+        });
+    }
+
+    indicators
+        .iter()
+        .flatten()
+        .copied()
+        .find(|item| Control::from_icon(item.icon) == Some(control))
+}
+
 pub fn fallback_icon(control: Control) -> stilra_raster::IconKind {
     use stilra_raster::IconKind;
 
@@ -109,7 +132,7 @@ impl crate::Screen {
             return;
         }
 
-        self.set_tiles(Tiles::from_indicators(indicators));
+        self.set_tiles(Tiles::from_services(services, indicators));
 
         let battery = services
             .system
@@ -125,11 +148,7 @@ impl crate::Screen {
         }
 
         for (index, control) in CONTROLS.into_iter().enumerate() {
-            let indicator = indicators
-                .iter()
-                .flatten()
-                .copied()
-                .find(|item| Control::from_icon(item.icon) == Some(control));
+            let indicator = indicator(services, indicators, control);
             let subtitle = control.subtitle(services);
             let active = control.active(services);
             let old = &mut self.control_values[index];
@@ -158,7 +177,12 @@ impl crate::Screen {
             Some(Zone::Icon) if control == Control::Brightness => {}
             _ if matches!(
                 control,
-                Control::Wifi | Control::Dnd | Control::Bluetooth | Control::Volume | Control::Vpn
+                Control::Wifi
+                    | Control::Dnd
+                    | Control::NightLight
+                    | Control::Bluetooth
+                    | Control::Volume
+                    | Control::Vpn
             ) =>
             {
                 self.commands.push(Command::Activate(control));

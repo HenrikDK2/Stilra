@@ -12,6 +12,28 @@ impl Dispatch<WmPanelV1, ()> for State {
         _: &QueueHandle<Self>,
     ) {
         match event {
+            panel::Event::Brightness { percent } => {
+                state.color.brightness = u8::try_from(percent).ok();
+            }
+            panel::Event::NightLight { on, .. } => state.color.night_light = Some(on != 0),
+            panel::Event::NightLightSchedule { scheduled } => {
+                state.color.scheduled = scheduled != 0;
+            }
+            panel::Event::KeyboardLayoutSwitchable { switchable } => {
+                state.desktop.layout_switchable = switchable != 0;
+            }
+            panel::Event::KeyboardLayout { name, .. } => {
+                let desktop = &mut state.desktop;
+                let next = name
+                    .as_deref()
+                    .filter(|_| desktop.layout_switchable)
+                    .map(crate::widgets::status::LayoutLabel::new);
+
+                if desktop.layout != next {
+                    desktop.layout = next;
+                    desktop.layout_changed = true;
+                }
+            }
             panel::Event::Show {
                 origin: wayland_client::WEnum::Value(origin),
             } => {

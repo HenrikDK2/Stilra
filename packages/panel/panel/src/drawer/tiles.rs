@@ -22,9 +22,11 @@ impl Tiles {
         }
     }
 
-    /// Tiles whose device or service reports an indicator. Night light has
-    /// no backend yet and stays absent.
-    pub fn from_indicators(indicators: &[Option<Indicator>]) -> Self {
+    /// Tiles whose device or service reports state.
+    pub fn from_services(
+        services: &crate::services::Services,
+        indicators: &[Option<Indicator>],
+    ) -> Self {
         let reported = |wanted: Control| {
             indicators
                 .iter()
@@ -34,7 +36,10 @@ impl Tiles {
 
         Self {
             shown: std::array::from_fn(|slot| match CONTROLS[slot] {
-                Control::NightLight => false,
+                Control::NightLight => services.color.night_light.is_some(),
+                Control::Brightness => {
+                    super::indicator(services, indicators, Control::Brightness).is_some()
+                }
                 Control::Dnd | Control::Notifications => reported(Control::Notifications),
                 control => reported(control),
             }),

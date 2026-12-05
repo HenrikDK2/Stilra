@@ -9,6 +9,7 @@ use std::{
 
 use stilra_raster::IconKind::*;
 
+use stilra_panel_protocol::panel::wm_panel_v1::WmPanelV1;
 use stilra_sys::event::{Poll, Timer};
 
 mod actions;
@@ -17,19 +18,38 @@ const SYSTEM: u64 = 1 << 32;
 const MEDIA: u64 = 2 << 32;
 const EXPIRY: u64 = 3 << 32;
 
+/// Color settings last reported by wm. Absent values mean the protocol lacks the control.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Color {
+    pub brightness: Option<u8>,
+    pub night_light: Option<bool>,
+    pub scheduled: bool,
+}
+
 /// Service sockets own their snapshots and disappear from epoll on close.
 pub struct Services {
     pub system: System,
     pub(crate) media: Media,
+    pub(crate) color: Color,
     expiry: Timer,
     deadline: Option<Instant>,
     system_changes: Vec<panel_system::Change>,
 }
 
 impl Services {
-    pub fn command(&mut self, poll: &Poll, command: crate::drawer::Command) -> io::Result<()> {
+    pub fn command(
+        &mut self,
+        poll: &Poll,
+        panel: Option<&WmPanelV1>,
+        command: crate::drawer::Command,
+    ) -> io::Result<bool> {
         use crate::{drawer::Command, popup::Control};
         use panel_media::AudioCommand;
+
+        if self.output_command(panel, &command) {
+            // The Wayland event will refresh the displayed value.
+            return Ok(false);
+        }
 
         match command {
             Command::Choose(action) => {
@@ -81,7 +101,9 @@ impl Services {
 
         self.watch_system(poll)?;
 
-        self.watch_media(poll)
+        self.watch_media(poll)?;
+
+        Ok(true)
     }
 
     pub fn new(poll: &Poll) -> io::Result<Self> {
@@ -90,6 +112,7 @@ impl Services {
                 System::with_bus(None, std::path::Path::new("/sys/class/backlight"))
             })?,
             media: Media::new(),
+            color: Color::default(),
             expiry: Timer::new()?,
             deadline: None,
             system_changes: Vec::with_capacity(4),

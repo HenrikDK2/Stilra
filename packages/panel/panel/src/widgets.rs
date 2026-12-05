@@ -23,7 +23,7 @@ pub struct Plan {
     pub apps: Vec<AppSlot>,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub enum Kind {
     /// A switcher pill; its workspace number is `Rail::plan.numbers[index]`.
     Cell(Workspace),
@@ -32,6 +32,7 @@ pub enum Kind {
     /// LIVE chip with its session count; 0 hides it.
     Live(u16),
     Status(Indicator),
+    Layout(status::LayoutLabel),
     Hidden,
     Clock,
 }
@@ -110,7 +111,7 @@ impl Rail {
         // Hidden until a capture session exists; `live/rail.rs` places it above the status group.
         add(rect(9, 0, 54, 44), Kind::Live(0));
 
-        for _ in 0..10 {
+        for _ in 0..status::SLOTS {
             add(Rect::default(), Kind::Hidden)
         }
 
@@ -132,31 +133,39 @@ impl Rail {
             live_open: false,
         };
 
-        rail.update_status(status.indicators(), |_| {});
+        rail.update_status(status.indicators(), desktop.layout, |_| {});
 
         rail
     }
 
     /// Shows `values` in the status slots, packed against the clock, and moves the
     /// card, its separators and the cells when the visible set changes.
-    pub fn update_status(&mut self, values: [Option<Indicator>; 10], mut dirty: impl FnMut(usize)) {
+    pub fn update_status(
+        &mut self,
+        values: [Option<Indicator>; 10],
+        layout: Option<status::LayoutLabel>,
+        mut dirty: impl FnMut(usize),
+    ) {
         let end = self.widgets.len() - 1;
-        let start = end - values.len();
-        let mut visible = values.into_iter().flatten().rev();
+        let start = end - status::SLOTS;
+        let (chevron, icons) = values.split_last().expect("status includes a chevron");
+        let mut visible = chevron
+            .map(Kind::Status)
+            .into_iter()
+            .chain(layout.map(Kind::Layout))
+            .chain(icons.iter().rev().flatten().copied().map(Kind::Status));
 
         for index in (start..end).rev() {
             let widget = &mut self.widgets[index];
-            let value = visible.next();
+            let kind = visible.next().unwrap_or(Kind::Hidden);
 
-            match (widget.kind, value) {
-                (Kind::Hidden, None) => continue,
-                (Kind::Status(old), Some(new)) if old == new => continue,
-                _ => {}
+            if widget.kind == kind {
+                continue;
             }
 
-            widget.kind = value.map_or(Kind::Hidden, Kind::Status);
+            widget.kind = kind;
 
-            if value.is_none() {
+            if kind.invisible() {
                 self.pointer.forget(index);
                 self.focus.forget(index);
             }
@@ -164,10 +173,7 @@ impl Rail {
             dirty(index + 1);
         }
 
-        let slots = std::array::from_fn(|slot| match self.widgets[start + slot].kind {
-            Kind::Status(indicator) => Some(indicator),
-            _ => None,
-        });
+        let slots = std::array::from_fn(|slot| self.widgets[start + slot].kind);
         let clock_top = self.widgets[end].rect.y;
         let placement = status::place(clock_top, &slots);
         let mut moved = self.status != placement.card || self.status_lines != placement.lines;
@@ -253,7 +259,7 @@ impl Widget {
         match self.kind {
             Kind::Hidden => return Rect::default(),
             // Full card width: rings, dots and the focus outline stay inside.
-            Kind::Status(_) => {
+            Kind::Status(_) | Kind::Layout(_) => {
                 return Rect::new(8, self.rect.y - 2, 56, self.rect.height + 4);
             }
             _ => {}

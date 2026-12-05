@@ -1,6 +1,6 @@
 """Dashboard tile, slider, media and notification interactions against the service fixtures.
 
-Each flow starts only the fixtures it needs; the dashboard then holds just their rows.
+Each flow starts only the fixtures it needs, alongside the wm color controls.
 Detail cards open inline under their row (accordion).
 """
 
@@ -14,7 +14,7 @@ from panel_dashboard_geometry import (
     card_height,
 )
 from panel_fixture import HEIGHT, started
-from panel_geometry import chevron_center
+from panel_geometry import chevron_center, level_center
 
 ALL_SERVICES = ("nm", "bluez", "power", "mpris", "notify")
 # Fixture networks: Home, Guest, Neighbor.
@@ -49,7 +49,7 @@ def panel_dashboard_shot():
     """Review frame: the collapsed dashboard with header, slider, tiles, media, notifications."""
     with started(*ALL_SERVICES) as fixture:
         fixture.event(rb"^notify sent")
-        layout = Dashboard(HEIGHT, toggles=5, sliders=1, header=True)
+        layout = Dashboard(HEIGHT, toggles=6, sliders=1, header=True)
         open_dashboard(
             fixture,
             layout,
@@ -72,10 +72,10 @@ def panel_detail_shot():
     """Review frames: Wi-Fi with the password field, Bluetooth and notifications cards."""
     with started(*ALL_SERVICES) as fixture:
         fixture.event(rb"^notify sent")
-        closed = Dashboard(HEIGHT, toggles=5, sliders=1, header=True)
+        closed = Dashboard(HEIGHT, toggles=6, sliders=1, header=True)
         open_dashboard(fixture, closed, closed.tile(0), closed.row_center("notifications"))
 
-        rows = {"toggles": 5, "sliders": 1, "header": True}
+        rows = {"toggles": 6, "sliders": 1, "header": True}
         fixture.pointer.click(closed.tile_chevron(0))
         fixture.key("Down", "Down", "Return", *"secret")
         # The password field opens under Neighbor (row 2); its bottom border shows.
@@ -103,7 +103,7 @@ def panel_sound_card():
     streams = sink_input(5, b"Music", 32768) + sink_input(6, b"Browser", 65536)
 
     with started("power", audio=streams) as fixture:
-        rows = {"toggles": 1, "sliders": 2, "volume": True, "header": True, "media": False}
+        rows = {"toggles": 2, "sliders": 2, "volume": True, "header": True, "media": False}
         closed = Dashboard(HEIGHT, **rows)
         open_dashboard(fixture, closed, closed.slider_icon(0), closed.slider_icon(1))
         height = card_height(rows=1, sections=1, levels=2)
@@ -129,9 +129,9 @@ def panel_sound_card():
 
 def open_wifi_detail(fixture):
     """Dashboard with the Wi-Fi card open: Home, Guest, Neighbor."""
-    closed = Dashboard(HEIGHT, toggles=4, media=False)
+    closed = Dashboard(HEIGHT, toggles=5, sliders=1, media=False)
     open_dashboard(fixture, closed, closed.tile(0), closed.tile(1))
-    layout = wifi_layout(toggles=4, media=False)
+    layout = wifi_layout(toggles=5, sliders=1, media=False)
     fixture.pointer.click(closed.tile_chevron(0))
     fixture.until(lambda frame: fixture.has_icon(frame, row_icon(layout, WIFI_ROWS - 1)))
 
@@ -157,11 +157,16 @@ def panel_clear_all():
     """Mark read closes one notification, Clear all the rest; each sends NotificationClosed."""
     with started("notify") as fixture:
         fixture.event(rb"^notify sent")
-        layout = Dashboard(HEIGHT, toggles=1, media=False)
+        layout = Dashboard(HEIGHT, toggles=2, sliders=1, media=False)
         open_dashboard(fixture, layout, layout.row_center("notifications"))
         fixture.pointer.click(layout.row_center("notifications"))
         notes = Dashboard(
-            HEIGHT, toggles=1, media=False, card="notifications", card_height=card_height(rows=6)
+            HEIGHT,
+            toggles=2,
+            sliders=1,
+            media=False,
+            card="notifications",
+            card_height=card_height(rows=6),
         )
         fixture.until(lambda frame: fixture.has_icon(frame, row_icon(notes, 0)))
 
@@ -175,7 +180,7 @@ def panel_clear_all():
 def panel_dashboard_media():
     """The media card buttons send Previous, PlayPause and Next to the player."""
     with started("mpris") as fixture:
-        layout = Dashboard(HEIGHT, toggles=1)
+        layout = Dashboard(HEIGHT, toggles=2, sliders=1)
         play = layout.media_button("play")
         open_dashboard(fixture, layout, play)
 
@@ -194,7 +199,7 @@ def panel_dashboard_tiles():
     """Tile switch parts toggle Wi-Fi, Bluetooth and Do not disturb; VPN brings its
     profile up."""
     with started("nm", "bluez") as fixture:
-        layout = Dashboard(HEIGHT, toggles=5, media=False)
+        layout = Dashboard(HEIGHT, toggles=6, sliders=1, media=False)
         wifi, vpn, bluetooth, dnd = (layout.tile(rank) for rank in (0, 2, 3, 4))
         open_dashboard(fixture, layout, wifi, bluetooth)
 
@@ -210,7 +215,7 @@ def panel_dashboard_tiles():
 def panel_dashboard_slider():
     """Dragging the brightness track sets the level live; the wheel moves it by 5 %."""
     with started("power") as fixture:
-        layout = Dashboard(HEIGHT, toggles=1, sliders=1, media=False, header=True)
+        layout = Dashboard(HEIGHT, toggles=2, sliders=1, media=False, header=True)
         open_dashboard(fixture, layout, layout.slider_icon())
 
         def level():
@@ -239,3 +244,33 @@ def panel_dashboard_slider():
         up = level()
         assert up == dragged + 5, (dragged, up)
         fixture.until(lambda frame: knob_x(frame) > before + 4)
+
+
+def panel_dashboard_color():
+    """Without a backlight, the slider sets output light and the tile switches night light."""
+    config = "output {\n night-temperature = 3400\n night-from = 19:00\n night-to = 07:00\n}\n"
+
+    # Noon UTC is outside the configured schedule. The tile still shows Scheduled.
+    env = {"TZ": "UTC", "WM_TEST_CLOCK": "43200"}
+
+    with started("notify", size="448x360", config=config, extra_env=env) as fixture:
+        fixture.event(rb"^notify sent")
+        fixture.panel.wait(rb"wm_panel_v1.*night_light_schedule, \(1\)")
+        layout = Dashboard(360, toggles=2, sliders=1, media=False)
+        night = layout.tile(1)
+        x, y, _, height = layout.tile_rect(1)
+        fixture.rail_ready(chevron_center(360), level_center(360, 0))
+        fixture.key("Super+s")
+        fixture.until(lambda shot: fixture.has_icon(shot, (x + 23, y + height // 2)))
+        fixture.pointer.click(layout.track(fraction=0.5))
+        report = fixture.panel.wait(rb"wm_panel_v1.*\.brightness, \([1-9][0-9]\)")
+        percent = int(report.rsplit(b"(", 1)[1].split(b")")[0])
+        assert 40 <= percent <= 50, percent
+
+        fixture.pointer.click(night)
+        fixture.panel.wait(rb"wm_panel_v1.*\.night_light, \(0, 0\)")
+        fixture.panel.wait(rb"wm_panel_v1.*night_light_schedule, \(0\)")
+        fixture.pointer.click(night)
+        fixture.panel.wait(rb"wm_panel_v1.*\.night_light, \(1, 3400\)")
+        events = fixture.current.finish()
+        assert ["panel-brightness", str(percent)] in events, events

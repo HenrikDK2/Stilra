@@ -1,7 +1,7 @@
 //! Geometry of the rail status group: one neutral card of 28 px icon cells, a divider
 //! between the network and level groups, and the dashboard chevron as its last row.
 
-use crate::providers::Indicator;
+use super::Kind;
 use stilra_raster::IconKind;
 use stilra_ui::Rect;
 
@@ -25,11 +25,37 @@ pub const CLOCK_HEIGHT: i32 = 48;
 pub const CLOCK_BOTTOM: i32 = 12;
 const CLOCK_GAP: i32 = 8;
 
+/// Ten icon slots (including the chevron), plus the keyboard layout label.
+pub const SLOTS: usize = 11;
+
+/// Up to three characters of a configured keyboard layout name.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct LayoutLabel([u8; 12]);
+
+impl LayoutLabel {
+    pub fn new(name: &str) -> Self {
+        let end = name
+            .char_indices()
+            .nth(3)
+            .map_or(name.len(), |(index, _)| index);
+        let mut bytes = [0; 12];
+        bytes[..end].copy_from_slice(&name.as_bytes()[..end]);
+
+        Self(bytes)
+    }
+
+    pub fn as_str(&self) -> &str {
+        std::str::from_utf8(&self.0)
+            .unwrap_or_default()
+            .trim_end_matches('\0')
+    }
+}
+
 /// Where every status slot and the card sit for the visible indicators.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Placement {
     /// Cell rectangle per slot; an empty rectangle for a hidden slot.
-    pub cells: [Rect; 10],
+    pub cells: [Rect; SLOTS],
     pub card: Rect,
     /// Separator above the chevron row, and between the network and level groups.
     /// An empty rectangle when not shown.
@@ -50,19 +76,19 @@ pub fn is_network(icon: IconKind) -> bool {
 }
 
 /// Packs the visible slots upward from the clock. The last slot is the chevron row.
-pub fn place(clock_top: i32, slots: &[Option<Indicator>; 10]) -> Placement {
+pub fn place(clock_top: i32, slots: &[Kind; SLOTS]) -> Placement {
     let card_bottom = clock_top - CLOCK_GAP;
     let mut cursor = card_bottom - PADDING;
-    let mut cells = [Rect::default(); 10];
+    let mut cells = [Rect::default(); SLOTS];
     let mut lines = [Rect::default(); 2];
     let last = slots.len() - 1;
 
-    if slots[last].is_some() {
+    if !slots[last].invisible() {
         cursor -= CHEVRON_HEIGHT;
         cells[last] = Rect::new(CHEVRON_X, cursor, CHEVRON_WIDTH, CHEVRON_HEIGHT);
     }
 
-    let has_cells = slots[..last].iter().any(Option::is_some);
+    let has_cells = slots[..last].iter().any(|kind| !kind.invisible());
 
     if has_cells {
         cursor -= 4;
@@ -73,11 +99,11 @@ pub fn place(clock_top: i32, slots: &[Option<Indicator>; 10]) -> Placement {
     let mut below_is_level = false;
 
     for slot in (0..last).rev() {
-        let Some(indicator) = slots[slot] else {
+        if slots[slot].invisible() {
             continue;
-        };
+        }
 
-        let network = is_network(indicator.icon);
+        let network = matches!(slots[slot], Kind::Status(indicator) if is_network(indicator.icon));
 
         if network && below_is_level {
             cursor -= 2;

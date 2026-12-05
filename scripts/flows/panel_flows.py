@@ -50,10 +50,12 @@ def named_flows():
         panel_dashboard_flow.panel_dashboard_media,
         panel_dashboard_flow.panel_dashboard_tiles,
         panel_dashboard_flow.panel_dashboard_slider,
+        panel_dashboard_flow.panel_dashboard_color,
     ):
         flows[flow.__name__.replace("_", "-")] = flow
 
     flows["panel-rail-clicks"] = panel_rail_flow.panel_rail_clicks
+    flows["panel-rail-layout"] = panel_rail_flow.panel_rail_layout
     flows["panel-rail-menu"] = panel_menu_flow.panel_rail_menu
     flows["panel-rail-wheel"] = panel_menu_flow.panel_rail_wheel
     flows["panel-rail-installed"] = panel_menu_flow.panel_rail_installed

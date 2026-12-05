@@ -86,6 +86,7 @@ impl Widget {
                 colors.text = theme.text1;
                 colors.detail = theme.text2;
             }
+            Kind::Layout(_) => colors.text = theme.accent_text,
         }
 
         colors
