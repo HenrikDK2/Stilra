@@ -565,7 +565,8 @@ Panics and fatal errors write a crash report with build information, backtrace
 and up to 64 recent records, then print its path to stderr. A saturated
 logging queue counts dropped records and reports the count once it drains.
 
-`just logs` shows recent records. `--follow` follows rotation of current files,
+`stilra-logs` shows recent records. From a checkout, `just logs` runs the same
+tool. `--follow` follows rotation of current files,
 `--component` matches a component or category, `--level` matches one severity,
 and `--since` takes a date understood by GNU date. `--bundle FILE.tar.gz`
 includes current and rotated logs, crash files, and system information.
