@@ -10,6 +10,7 @@ import effects_flow
 import effects_reference
 import files_flow
 import missing_flow
+import panel_flows
 import animation_flow
 import gaps_flow
 import kms_hdr_flow
@@ -19,14 +20,6 @@ import pointer_flows
 import nested_flows
 import client_protocol_flows
 import scale_flow
-from panel_icons_flow import panel_icons
-from panel_app_flow import (
-    panel_rail,
-    panel_arrangement,
-    panel_service_pixels,
-    panel_notification_pixels,
-)
-from panel_drawer_flow import panel_drawer_pixels
 
 from flow_session import (
     BIN,
@@ -43,7 +36,6 @@ from layout_flow import (
     retile,
     terminals,
 )
-from companion_flow import default_companions, panel_config
 from config_flow import (
     autostart,
     invalid,
@@ -223,11 +215,6 @@ if __name__ == "__main__":
             tearing_control,
             layer_popup,
             panel,
-            panel_rail,
-            panel_service_pixels,
-            panel_notification_pixels,
-            panel_drawer_pixels,
-            panel_arrangement,
             policy_allow,
             policy_always,
             policy_cancelled,
@@ -242,7 +229,6 @@ if __name__ == "__main__":
             policy_session,
             policy_window,
             policy_wlr,
-            panel_icons,
             popup,
             reopen,
             retile,
@@ -282,8 +268,6 @@ if __name__ == "__main__":
             "focus-disabled": lambda: focus_flows.disabled(session, line, BIN, FOCUS, DIM),
             "focus-layer": lambda: focus_flows.layer(session, line, BIN, HELPER, FOCUS),
             "layer-zones": panel_flow.zones,
-            "default-companions": default_companions,
-            "panel-config": panel_config,
             "screenshare-config": screenshare_config,
             "screenshare-settings": screenshare_settings,
             "screenshare-dmabuf": screenshare_dmabuf,
@@ -293,6 +277,7 @@ if __name__ == "__main__":
         }
     )
     flows.update(wallpaper_flow.named_flows(session, BIN, line))
+    flows.update(panel_flows.named_flows())
     flows.update(animation_flow.named_flows(session, BG, FOCUS, DIM))
     flows.update(client_protocol_flows.named_flows())
     flows.update(scale_flow.named_flows())

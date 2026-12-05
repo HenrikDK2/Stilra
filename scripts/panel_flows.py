@@ -1,0 +1,35 @@
+"""Registry of the panel process flows (rail, services, drawer, icons, layout, companions)."""
+
+import nested_panel_flow
+import panel_layout_flow
+from companion_flow import default_companions, panel_config
+from panel_app_flow import (
+    panel_arrangement,
+    panel_notification_pixels,
+    panel_rail,
+    panel_service_pixels,
+)
+from panel_drawer_flow import panel_drawer_pixels
+from panel_icons_flow import panel_icons
+
+
+def named_flows():
+    """Flow name -> flow, for `session-smoke`."""
+    flows = {
+        f.__name__.replace("_", "-"): f
+        for f in (
+            panel_rail,
+            panel_service_pixels,
+            panel_notification_pixels,
+            panel_drawer_pixels,
+            panel_arrangement,
+            panel_icons,
+            default_companions,
+            panel_config,
+        )
+    }
+    flows["nested-in-headless"] = nested_panel_flow.nested_panel
+    flows["panel-layout-800x600"] = panel_layout_flow.small
+    flows["panel-layout-1920x1080"] = panel_layout_flow.large
+
+    return flows

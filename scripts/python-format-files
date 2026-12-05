@@ -108,3 +108,6 @@ scripts/bench_slot.py
 scripts/nested_flows.py
 scripts/desktop
 scripts/scale_flow.py
+scripts/nested_panel_flow.py
+scripts/panel_layout_flow.py
+scripts/panel_flows.py

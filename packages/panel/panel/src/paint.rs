@@ -192,7 +192,7 @@ impl<'a> Painter<'a> {
         );
 
         for (i, widget) in rail.widgets.iter().enumerate() {
-            if widget.kind.invisible() || !self.clip.intersects(widget.paint_bounds()) {
+            if widget.invisible() || !self.clip.intersects(widget.paint_bounds()) {
                 continue;
             }
 
