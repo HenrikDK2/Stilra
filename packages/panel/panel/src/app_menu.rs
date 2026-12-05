@@ -165,7 +165,7 @@ impl AppMenu {
 
 impl State {
     /// Opens the menu of app tile `index` on `output`, replacing any rail popup.
-    pub fn open_app_menu(&mut self, output: u32, index: usize) {
+    pub fn open_app_menu(&mut self, output: u32, index: usize, serial: u32) {
         let Some(screen) = self.screens.get_mut(&output) else {
             return;
         };
@@ -185,11 +185,7 @@ impl State {
         let windows = self.desktop.app_windows(&app.ids);
         let mut menu = AppMenu::new(index, app, &bookmarks, &windows);
 
-        menu.grab = self
-            .seat
-            .wl_seat()
-            .cloned()
-            .map(|seat| (seat, self.seat.serial()));
+        menu.grab = self.seat.wl_seat().cloned().map(|seat| (seat, serial));
         screen.app_menu = Some(menu);
         screen.detail = Some(Detail::AppMenu(index));
         screen.tip_hover = None;
@@ -278,7 +274,7 @@ impl Screen {
     }
 
     /// Queues the menu of the keyboard-focused app tile; `false` when focus is elsewhere.
-    pub fn menu_for_focus(&mut self) -> bool {
+    pub fn menu_for_focus(&mut self, serial: u32) -> bool {
         let Some(index) = self.rail.as_ref().and_then(|rail| rail.focus.current()) else {
             return false;
         };
@@ -287,7 +283,8 @@ impl Screen {
             return false;
         }
 
-        self.rail_actions.push(RailAction::OpenMenu(index));
+        self.rail_actions
+            .push(RailAction::OpenMenu { index, serial });
 
         true
     }

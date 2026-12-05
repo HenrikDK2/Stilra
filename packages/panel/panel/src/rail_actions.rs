@@ -16,7 +16,10 @@ pub enum RailAction {
     StepWorkspace(bool),
     NextLayout,
     /// Open the context menu of the app tile at this widget index.
-    OpenMenu(usize),
+    OpenMenu {
+        index: usize,
+        serial: u32,
+    },
     Menu(MenuAction),
 }
 
@@ -80,7 +83,7 @@ impl State {
                         panel.next_keyboard_layout();
                     }
                 }
-                RailAction::OpenMenu(index) => self.open_app_menu(output, index),
+                RailAction::OpenMenu { index, serial } => self.open_app_menu(output, index, serial),
                 RailAction::Menu(action) => self.run_menu_action(action, dock, config),
             }
         }

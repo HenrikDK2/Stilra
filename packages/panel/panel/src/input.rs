@@ -109,7 +109,7 @@ impl SeatHandler for State {
 
     fn key_event(&mut self, key: SurfaceKey, event: KeyEvent) {
         if let Some(screen) = self.screens.get_mut(&key.output) {
-            keyboard::press(screen, event);
+            keyboard::press(screen, event, self.seat.serial());
         }
     }
 

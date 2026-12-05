@@ -21,7 +21,7 @@ const KEY_COMPOSE: u32 = 127;
 const KEY_MENU: u32 = 139;
 
 /// Applies one key press to the screen that has keyboard focus.
-pub fn press(screen: &mut crate::Screen, event: KeyEvent) {
+pub fn press(screen: &mut crate::Screen, event: KeyEvent, serial: u32) {
     let key = event.key;
 
     if screen.app_menu.is_some() {
@@ -29,7 +29,7 @@ pub fn press(screen: &mut crate::Screen, event: KeyEvent) {
         return;
     }
 
-    if is_menu_key(&event) && screen.menu_for_focus() {
+    if is_menu_key(&event) && screen.menu_for_focus(serial) {
         return;
     }
 
