@@ -8,7 +8,7 @@ use crate::state::{PixelStorage, State, Surface};
 use crate::trace::{Event, Trace};
 use std::collections::{HashMap, HashSet};
 use stilra_sys::vk::{
-    Canvas, DmabufTexture, Uploads,
+    Canvas, DmabufTexture, Uploads, WriteFence,
     external::{ImageSize, Plane},
 };
 
@@ -89,7 +89,7 @@ impl Imports {
             return Ok(false);
         };
 
-        uploads.dmabuf(surface.id, texture, alpha)?;
+        uploads.dmabuf(surface.id, texture, alpha, WriteFence::Implicit)?;
 
         Ok(true)
     }

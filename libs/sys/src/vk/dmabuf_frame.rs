@@ -18,6 +18,16 @@ const FRAGMENT_SHADER: u32 = 0x80;
 /// `VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT`.
 const BOTTOM_OF_PIPE: u32 = 0x2000;
 
+/// What the frame waits on before sampling a client dma-buf.
+#[derive(Clone, Copy)]
+pub enum WriteFence<'a> {
+    /// The dma-buf's implicit write fences.
+    Implicit,
+    /// The client's explicit acquire fence (a sync_file), or `None` once it
+    /// signaled; implicit fences are ignored.
+    Explicit(Option<BorrowedFd<'a>>),
+}
+
 /// Device objects for fence waits, created at the first dma-buf frame.
 struct Sync {
     graphics: Rc<QuadPipelines>,
@@ -66,8 +76,13 @@ impl DmabufFrame {
         &mut self,
         graphics: &Rc<QuadPipelines>,
         texture: &DmabufTexture,
+        writes: WriteFence<'_>,
     ) -> Result<()> {
-        let fence = export_sync_file(texture.0.fd(), Access::Read)?;
+        let fence = match writes {
+            WriteFence::Implicit => export_sync_file(texture.0.fd(), Access::Read)?,
+            WriteFence::Explicit(Some(fence)) => fence.try_clone_to_owned()?,
+            WriteFence::Explicit(None) => return Ok(()),
+        };
 
         if sync_file_ready(fence.as_fd())? {
             return Ok(());
@@ -192,7 +207,13 @@ impl Uploads<'_> {
     /// Draws surface `id` from `texture` this frame instead of an uploaded
     /// texture. The submission waits on the client's pending writes on the GPU,
     /// and the frame becomes the dma-buf's implicit read fence.
-    pub fn dmabuf(&mut self, id: u32, texture: &DmabufTexture, alpha: bool) -> Result<()> {
+    pub fn dmabuf(
+        &mut self,
+        id: u32,
+        texture: &DmabufTexture,
+        alpha: bool,
+        writes: WriteFence<'_>,
+    ) -> Result<()> {
         let canvas = &mut self.canvas;
 
         if let Some(uploaded) = canvas.textures.remove(&id) {
@@ -201,7 +222,7 @@ impl Uploads<'_> {
         }
 
         let graphics = canvas.target.graphics.clone();
-        canvas.dmabufs.wait_for_writes(&graphics, texture)?;
+        canvas.dmabufs.wait_for_writes(&graphics, texture, writes)?;
 
         let image = &texture.0.image;
         let barrier = ImageMemoryBarrier {

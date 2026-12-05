@@ -7,6 +7,7 @@ mod blur_passes;
 mod canvas;
 mod command;
 mod dmabuf_frame;
+pub use dmabuf_frame::WriteFence;
 mod dmabuf_texture;
 pub use dmabuf_texture::DmabufTexture;
 mod effect_pool;
