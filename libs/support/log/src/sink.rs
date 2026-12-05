@@ -7,7 +7,7 @@ use std::{
     sync::{
         Arc,
         atomic::{AtomicUsize, Ordering},
-        mpsc::Sender,
+        mpsc::{Receiver, Sender, TryRecvError},
     },
 };
 
@@ -44,7 +44,22 @@ impl Sink {
         }
     }
 
-    pub(super) fn handle(&mut self, message: Message) {
+    pub(super) fn run(mut self, receiver: Receiver<Message>) {
+        while let Ok(message) = receiver.recv() {
+            self.handle(message);
+
+            for _ in 1..super::QUEUE_SIZE {
+                match receiver.try_recv() {
+                    Ok(message) => self.handle(message),
+                    Err(TryRecvError::Empty | TryRecvError::Disconnected) => break,
+                }
+            }
+
+            self.flush();
+        }
+    }
+
+    fn handle(&mut self, message: Message) {
         match message {
             Message::Line(line, urgent) => {
                 self.pending.push(line);
@@ -84,7 +99,7 @@ impl Sink {
         }
     }
 
-    pub(super) fn flush(&mut self) {
+    fn flush(&mut self) {
         let dropped = self.dropped.swap(0, Ordering::Relaxed);
 
         if dropped != 0 {

@@ -11,6 +11,21 @@ pub(super) fn create_directory(path: &Path) -> io::Result<()> {
     DirBuilder::new().recursive(true).mode(0o700).create(path)
 }
 
+pub(super) fn open_at_launch(directory: &Path, name: &str) -> io::Result<File> {
+    let base = directory.join(format!("{name}.log"));
+    let lock = append_file(&directory.join(format!(".{name}.lock")))?;
+    lock.lock()?;
+
+    match fs::metadata(&base) {
+        Ok(metadata) if metadata.len() > ROTATE_BYTES => rotate(&base)?,
+        Ok(_) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error),
+    }
+
+    append_file(&base)
+}
+
 pub(super) fn append<'a>(
     directory: &Path,
     name: &str,
@@ -30,14 +45,7 @@ pub(super) fn append<'a>(
 
         if size + length > ROTATE_BYTES {
             writer.flush()?;
-            let older = base.with_extension("log.1");
-
-            match fs::rename(&older, base.with_extension("log.2")) {
-                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-                result => result?,
-            }
-
-            fs::rename(&base, older)?;
+            rotate(&base)?;
             writer = BufWriter::new(append_file(&base)?);
             size = 0;
         }
@@ -47,6 +55,17 @@ pub(super) fn append<'a>(
     }
 
     writer.flush()
+}
+
+fn rotate(base: &Path) -> io::Result<()> {
+    let older = base.with_extension("log.1");
+
+    match fs::rename(&older, base.with_extension("log.2")) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        result => result?,
+    }
+
+    fs::rename(base, older)
 }
 
 fn append_file(path: &Path) -> io::Result<File> {
