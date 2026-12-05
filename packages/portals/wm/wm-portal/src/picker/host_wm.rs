@@ -91,6 +91,7 @@ impl Host {
             kind,
             app_id: String::new(),
             types: crate::grants::source::SOURCE_MONITOR | crate::grants::source::SOURCE_WINDOW,
+            preselect: None,
             remember: false,
         });
     }

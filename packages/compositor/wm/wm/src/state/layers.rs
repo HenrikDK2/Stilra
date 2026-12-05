@@ -3,6 +3,12 @@ use wayland_protocols_wlr::layer_shell::v1::server::zwlr_layer_surface_v1::{
     Anchor, KeyboardInteractivity,
 };
 
+impl Surface {
+    pub(crate) fn is_notification(&self) -> bool {
+        self.layer.is_some() && self.layer_namespace == wm_core::config::NOTIFICATIONS_LAYER
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct LayerLayout {
     pub stack: i8,
@@ -224,6 +230,7 @@ impl State {
     /// Layer surfaces of output `index`: returns its usable area and its
     /// keyboard focus candidate with rank.
     fn arrange_output_layers(&mut self, index: usize) -> (Rect, Option<(u32, FocusRank)>) {
+        let hold_notifications = self.notification_hold();
         let outputs = &self.outputs;
         let bounds = outputs[index].canvas;
         let mut area = bounds;
@@ -246,6 +253,11 @@ impl State {
                 .filter(|s| s.mapped && s.layer.is_some() && s.stack == stack && on_output(s))
             {
                 let layout = s.layer_layout.to_physical(s.scale);
+
+                if hold_notifications && s.is_notification() {
+                    s.layer_bounds = area;
+                    continue;
+                }
 
                 if let Some(edge) = layout.exclusive_edge() {
                     s.layer_bounds = area;

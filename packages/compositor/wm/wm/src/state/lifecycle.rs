@@ -42,6 +42,8 @@ impl State {
             blur: Default::default(),
             opaque: Default::default(),
             pending_opaque: None,
+            input_region: None,
+            pending_input_region: None,
             settings: self.window,
             effects: Default::default(),
             force_opaque: false,

@@ -113,6 +113,32 @@ def open_dialog(s, portal, shortcuts):
     first_release_of_new_buffer(s)
 
 
+def portal_picker_preselection():
+    """A prior output beats the default window for the same app after confirmation."""
+    with picker_session(env={"WM_TEST_PORTAL_STREAMS": "1"}) as s:
+        s.client(120, "tile", "org.example.Window")
+
+        with frontend(s) as portal:
+            for index, app in enumerate(["org.example.A", "org.example.B", "org.example.A"]):
+                handle = f"{SESSION}{index}"
+
+                for command in ["create", "select"]:
+                    portal.send(f"{command} {handle} {app}")
+                    assert portal.expect(rb"^session ") == ["session", "0"]
+
+                portal.send(f"share {handle} {app}")
+                first_release_of_new_buffer(s)
+
+                if index == 0:
+                    s.send("Ctrl+1")
+
+                s.send("Return")
+                actual = portal.expect(rb"^shared ")
+                assert actual == ["shared", "2" if index == 1 else "1"], actual
+
+        s.finish()
+
+
 def portal_shortcuts_allow():
     """Allow binds the proposed triggers; the combo then reaches the app."""
     with picker_session() as s:

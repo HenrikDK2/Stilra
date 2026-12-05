@@ -221,7 +221,7 @@ impl State {
 }
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, WmPanelV1, _>(6, ());
+    display.create_global::<State, WmPanelV1, _>(7, ());
 }
 restricted!(WmPanelV1, |state, obj| {
     state.flush_panel();

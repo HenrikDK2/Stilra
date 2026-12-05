@@ -15,7 +15,7 @@ const PASSWORD_MANAGERS: &[&str] = &[
 ];
 
 /// Layer-shell namespace of the `notifications` preset.
-const NOTIFICATIONS_LAYER: &str = "notifications";
+pub const NOTIFICATIONS_LAYER: &str = "notifications";
 
 /// Settings from the `screenshare { }` block.
 #[derive(Clone, Debug, Default, PartialEq)]

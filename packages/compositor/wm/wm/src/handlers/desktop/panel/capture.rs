@@ -55,7 +55,13 @@ pub(crate) fn source_text(label: &Label) -> String {
 
 impl Panel {
     fn capture_batch(&self, obj: &WmPanelV1, state: &State) {
+        use wayland_server::Resource;
+
         obj.capture_reset();
+
+        if obj.version() >= 7 {
+            obj.notification_hold(state.notification_hold().into());
+        }
 
         let now = Instant::now();
         let age_ms = |session: u32| {
@@ -126,6 +132,21 @@ impl Panel {
 }
 
 impl State {
+    pub(crate) fn notification_hold(&self) -> bool {
+        self.share.settings.hide_notifications && !self.panel.live.started.is_empty()
+    }
+
+    fn update_notification_hold(&mut self, was_held: bool) {
+        if self.notification_hold() != was_held
+            && self
+                .surfaces
+                .iter()
+                .any(|surface| surface.is_notification())
+        {
+            self.arrange();
+        }
+    }
+
     /// Sends the current capture state to a client that just bound.
     pub(super) fn send_capture_state(&self, obj: &WmPanelV1) {
         use wayland_server::Resource;
@@ -153,13 +174,14 @@ impl State {
         }
     }
 
-    fn panel_capture_changed(&mut self) {
+    pub(crate) fn panel_capture_changed(&mut self) {
         self.panel.live.changed = true;
         self.panel.dirty = true;
     }
 
     /// A portal stream with its app name and source row text started.
     pub(crate) fn panel_stream_started(&mut self, session: u32, app: String, source: String) {
+        let was_held = self.notification_hold();
         self.panel.live.started.push((session, Instant::now()));
         self.panel.live.named.push(Named {
             session,
@@ -167,23 +189,28 @@ impl State {
             source,
         });
         self.panel_capture_changed();
+        self.update_notification_hold(was_held);
     }
 
     /// A direct capture session started.
     pub(crate) fn panel_session_started(&mut self, session: u32, content: Content) {
         if content != Content::Cursor {
+            let was_held = self.notification_hold();
             self.panel.live.started.push((session, Instant::now()));
             self.panel_capture_changed();
+            self.update_notification_hold(was_held);
         }
     }
 
     /// A stream or direct session ended.
     pub(crate) fn panel_capture_ended(&mut self, session: u32) {
+        let was_held = self.notification_hold();
         let live = &mut self.panel.live;
         live.started.retain(|(id, _)| *id != session);
         live.named.retain(|named| named.session != session);
         live.viewers.retain(|viewer| viewer.session != session);
         self.panel_capture_changed();
+        self.update_notification_hold(was_held);
     }
 
     /// A stream's pause state changed.

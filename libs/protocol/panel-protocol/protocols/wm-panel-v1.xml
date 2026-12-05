@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <protocol name="wm_panel">
-  <interface name="wm_panel_v1" version="6">
+  <interface name="wm_panel_v1" version="7">
     <description summary="workspace previews and drawer shortcuts">
       Workspace numbers are 1 through 10, matching ext_workspace_handle_v1 names.
       Binding sends all workspaces. Later batches replace only changed workspaces.
@@ -185,5 +185,12 @@
       </description>
       <arg name="action" type="uint" enum="session_action"/>
     </request>
+    <event name="notification_hold" since="7">
+      <description summary="hold notification toasts during capture">
+        Sent on bind and in updated capture batches. A nonzero value holds
+        toasts until a later event clears the hold.
+      </description>
+      <arg name="held" type="uint"/>
+    </event>
   </interface>
 </protocol>

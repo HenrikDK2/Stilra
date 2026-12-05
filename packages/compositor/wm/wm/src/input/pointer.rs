@@ -198,6 +198,7 @@ impl State {
         self.surfaces
             .iter()
             .filter(|s| s.rect.is_some_and(|r| r.clip(point) == point))
+            .filter(|s| s.accepts_input_at((x, y)))
             .filter(|s| !s.drag_icon && !self.modal_blocks_pointer(s))
             .filter(|s| excluded_root.is_none_or(|id| s.id != id && s.stack_root != Some(id)))
             .max_by_key(|s| {
@@ -206,5 +207,22 @@ impl State {
                     self.model.stack().position(|id| Some(id) == s.stack_root),
                 )
             })
+    }
+}
+
+impl Surface {
+    fn accepts_input_at(&self, point: (f64, f64)) -> bool {
+        let Some(region) = &self.input_region else {
+            return true;
+        };
+
+        if region.is_empty() {
+            return false;
+        }
+
+        let rect = self.buffer_rect();
+        let (x, y) = self.scale.local_point(point, (rect.x, rect.y));
+
+        region.covers(Rect::new(x.floor() as i32, y.floor() as i32, 1, 1))
     }
 }

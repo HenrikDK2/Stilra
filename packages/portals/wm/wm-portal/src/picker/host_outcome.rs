@@ -48,6 +48,7 @@ impl Host {
                 output: name.clone(),
                 part: *part,
             }),
+            Some(Choice::Region(source)) => Some(source.clone()),
             None => None,
         };
 

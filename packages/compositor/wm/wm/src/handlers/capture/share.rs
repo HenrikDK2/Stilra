@@ -134,7 +134,12 @@ impl State {
             return;
         }
 
+        let held = self.notification_hold();
         self.share.settings = settings;
+
+        if held != self.notification_hold() {
+            self.panel_capture_changed();
+        }
 
         for bind in &self.share.binds {
             send_config(bind, &settings);

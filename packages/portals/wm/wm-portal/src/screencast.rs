@@ -6,7 +6,7 @@ mod session;
 
 use crate::{
     bus::Bus,
-    grants::{Grant, Grants, Persist},
+    grants::{Grant, Grants, Persist, source::Source},
     picker::{PickKind, PickRequest, Picker},
     streams::{StreamRequest, Streams},
 };
@@ -60,6 +60,7 @@ pub struct Services<'a> {
 pub struct ScreenCast {
     sessions: BTreeMap<String, Session>,
     next_ticket: u64,
+    last_source: BTreeMap<String, Source>,
 }
 
 impl ScreenCast {
@@ -193,6 +194,7 @@ impl ScreenCast {
                 kind: PickKind::ScreenCast,
                 app_id: session.app_id.clone(),
                 types: request.types,
+                preselect: self.last_source.get(&session.app_id).cloned(),
                 remember: session.remember_allowed(services.remember),
             });
         }

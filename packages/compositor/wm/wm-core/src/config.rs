@@ -32,8 +32,8 @@ pub use named_output::{Mode, NamedOutput, Vrr};
 pub use outline::Outline;
 pub use parser::Diagnostic;
 pub use screenshare::{
-    Direct, ExcludeMatch, ExcludeMode, ExcludeRule, Remember, ResizeMode, Screenshare,
-    ShareSettings, StreamSize,
+    Direct, ExcludeMatch, ExcludeMode, ExcludeRule, NOTIFICATIONS_LAYER, Remember, ResizeMode,
+    Screenshare, ShareSettings, StreamSize,
 };
 
 /// Built-in configuration printed by `--default-config`.

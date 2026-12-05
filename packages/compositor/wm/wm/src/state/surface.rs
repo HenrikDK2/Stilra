@@ -32,6 +32,8 @@ pub struct Surface {
     pub blur: crate::effects::BackgroundBlur,
     pub opaque: crate::effects::Region,
     pub pending_opaque: Option<crate::effects::Region>,
+    pub(crate) input_region: Option<crate::effects::Region>,
+    pub(crate) pending_input_region: Option<Option<crate::effects::Region>>,
     pub settings: wm_core::config::Effects,
     pub effects: wm_core::config::Effects,
     pub force_opaque: bool,

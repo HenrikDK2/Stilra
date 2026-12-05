@@ -55,6 +55,7 @@ pub struct Notification {
     /// When the popup expires; none for sticky or closed entries.
     pub deadline: Option<Instant>,
     pub open: bool,
+    popup: bool,
     owner: String,
     /// Resident notifications stay open after an action is invoked.
     resident: bool,
@@ -67,6 +68,7 @@ pub struct Notifications {
     pub(crate) dnd: bool,
     history: VecDeque<Notification>,
     next_id: u32,
+    held_since: Option<Instant>,
 }
 
 impl Notifications {
@@ -83,7 +85,39 @@ impl Notifications {
     }
 
     pub fn deadline(&self) -> Option<Instant> {
-        self.history.iter().filter_map(|n| n.deadline).min()
+        self.history
+            .iter()
+            .filter_map(|item| self.running_deadline(item))
+            .min()
+    }
+
+    pub fn toasts(&self) -> impl Iterator<Item = &Notification> {
+        self.history
+            .iter()
+            .filter(|item| item.open && item.popup && !self.dnd && self.held_since.is_none())
+    }
+
+    pub(crate) fn running_deadline(&self, item: &Notification) -> Option<Instant> {
+        item.deadline
+            .filter(|_| !item.popup || self.held_since.is_none())
+    }
+
+    pub(crate) fn hold_toasts(&mut self, held: bool, now: Instant) {
+        if held == self.held_since.is_some() {
+            return;
+        }
+
+        if held {
+            self.held_since = Some(now);
+        } else if let Some(start) = self.held_since.take() {
+            let elapsed = now.saturating_duration_since(start);
+
+            for item in self.history.iter_mut().filter(|item| item.popup) {
+                if let Some(deadline) = &mut item.deadline {
+                    *deadline += elapsed;
+                }
+            }
+        }
     }
 
     pub(crate) fn close(&mut self, id: u32, reason: CloseReason) -> Option<Message> {
@@ -207,8 +241,12 @@ impl Notifications {
         };
 
         let scale = stilra_os::time::scale();
-        let deadline =
-            (delay_ms > 0).then(|| Instant::now() + Duration::from_millis(delay_ms as u64) / scale);
+        let popup = !self.dnd;
+        let deadline = (delay_ms > 0).then(|| {
+            let start = if popup { self.held_since } else { None }.unwrap_or_else(Instant::now);
+
+            start + Duration::from_millis(delay_ms as u64) / scale
+        });
 
         self.history.push_front(Notification {
             id,
@@ -222,12 +260,13 @@ impl Notifications {
             resident: matches!(hints.get("resident"), Some(Value::Bool(true))),
             owner,
             open: true,
+            popup,
             deadline,
         });
 
         changes.push(Change::Notifications);
 
-        if !self.dnd {
+        if popup {
             changes.push(Change::Popup(id));
         }
 

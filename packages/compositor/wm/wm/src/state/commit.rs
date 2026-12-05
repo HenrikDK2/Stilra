@@ -36,6 +36,10 @@ impl State {
             s.opaque = region;
         }
 
+        if let Some(region) = s.pending_input_region.take() {
+            s.input_region = region;
+        }
+
         let blur_changed = s
             .blur
             .commit_slot(s.sub.is_some())

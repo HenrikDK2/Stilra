@@ -24,6 +24,7 @@ const OBJECT: &str = "/org/freedesktop/portal/desktop";
 const SHORTCUTS: &str = "org.freedesktop.impl.portal.GlobalShortcuts";
 const MANAGE: &str = "org.stilra.PortalShortcuts";
 const SCREENSHOT: &str = "org.freedesktop.impl.portal.Screenshot";
+const SCREENCAST: &str = "org.freedesktop.impl.portal.ScreenCast";
 const APP: &str = "org.example.Flow";
 const REQUEST: &str = "/org/freedesktop/portal/desktop/request/1_1/flow";
 
@@ -37,6 +38,7 @@ enum Answer {
     Session,
     Bind,
     Manage,
+    Share,
 }
 
 fn options(items: Vec<(&str, Value)>) -> Value {
@@ -125,6 +127,22 @@ fn describe(answer: Answer, reply: &Message) -> String {
             format!("bound{}", listed(entries))
         }
         Answer::Session => format!("session {code}"),
+        Answer::Share if *code == 0 => {
+            let Some(Value::Array(_, streams)) = results.get("streams") else {
+                return "missing streams".into();
+            };
+
+            let Some(Value::Struct(fields)) = streams.first() else {
+                return "missing stream".into();
+            };
+
+            let properties = fields[1].as_dict_sv().unwrap();
+
+            match properties.get("source_type") {
+                Some(Value::U32(source_type)) => format!("shared {source_type}"),
+                _ => "missing source_type".into(),
+            }
+        }
         _ => format!("response {code}"),
     }
 }
@@ -244,6 +262,29 @@ fn main() -> io::Result<()> {
 /// The call a stdin command stands for.
 fn command(words: &[&str]) -> Option<(Answer, Message)> {
     let pair = match words {
+        ["create" | "select" | "share", handle, app] => {
+            let mut args = vec![
+                Value::Path(REQUEST.into()),
+                Value::Path((*handle).into()),
+                string(app),
+            ];
+
+            let (answer, member, choices) = match words[0] {
+                "create" => (Answer::Session, "CreateSession", vec![]),
+                "select" => (
+                    Answer::Session,
+                    "SelectSources",
+                    vec![("types", Value::U32(3))],
+                ),
+                _ => {
+                    args.push(string(""));
+                    (Answer::Share, "Start", vec![])
+                }
+            };
+
+            args.push(options(choices));
+            (answer, call(SCREENCAST, member, args))
+        }
         ["manage"] => (Answer::Manage, call(MANAGE, "Manage", vec![string(APP)])),
         ["pickcolor"] => (
             Answer::Color,

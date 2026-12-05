@@ -23,7 +23,7 @@ pub fn side(painter: &mut Painter<'_>, view: &View<'_>) {
         Some(Choice::Output(name) | Choice::Ultrawide(name, _)) => {
             Some(Subject::Output(name.clone()))
         }
-        None => None,
+        Some(Choice::Region(_)) | None => None,
     };
 
     if let Some(image) = subject
@@ -180,6 +180,7 @@ fn facts(view: &View<'_>) -> (String, String, String) {
             "—".into(),
             "SDR".into(),
         ),
+        Some(Choice::Region(source)) => (source.label(), "—".into(), "SDR".into()),
         None => ("Nothing selected".into(), "—".into(), "—".into()),
     }
 }

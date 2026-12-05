@@ -31,6 +31,7 @@ impl crate::State {
         }
 
         if changed {
+            services.toast_dirty = true;
             self.update_status(services);
         }
     }
@@ -55,6 +56,7 @@ pub struct Services {
     pub(crate) color: Color,
     expiry: Timer,
     deadline: Option<Instant>,
+    pub(crate) toast_dirty: bool,
     system_changes: Vec<panel_system::Change>,
 }
 
@@ -171,6 +173,7 @@ impl Services {
             color: Color::default(),
             expiry: Timer::new()?,
             deadline: None,
+            toast_dirty: false,
             system_changes: Vec::with_capacity(4),
         })
     }
@@ -192,21 +195,31 @@ impl Services {
             return Ok(false);
         }
 
-        let changed = if token == EXPIRY {
+        let changes = if token == EXPIRY {
             self.expiry.consume()?;
-            !self
-                .media
-                .expire(Instant::now())
-                .unwrap_or_default()
-                .is_empty()
+            self.media.expire(Instant::now()).unwrap_or_default()
         } else {
             let fd = self
                 .media
                 .fds()
                 .find(|source| (source.key << 2) | MEDIA == token)
                 .map(|source| source.fd.as_raw_fd());
-            fd.is_some_and(|fd| !self.media.dispatch(fd).is_empty())
+            fd.map_or_else(Vec::new, |fd| self.media.dispatch(fd))
         };
+        self.toast_dirty |= changes.contains(&panel_media::Change::Notifications);
+        self.arm_expiry()?;
+
+        Ok(!changes.is_empty())
+    }
+
+    pub(crate) fn hold_toasts(&mut self, held: bool) -> io::Result<()> {
+        self.media.hold_toasts(held, Instant::now());
+        self.toast_dirty = true;
+
+        self.arm_expiry()
+    }
+
+    fn arm_expiry(&mut self) -> io::Result<()> {
         let deadline = self.media.notifications().deadline();
 
         if deadline != self.deadline {
@@ -219,7 +232,7 @@ impl Services {
             self.deadline = deadline;
         }
 
-        Ok(changed)
+        Ok(())
     }
 }
 

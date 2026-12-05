@@ -45,6 +45,7 @@ impl Screenshots {
             kind: PickKind::Color,
             app_id: app_id.into(),
             types: 0,
+            preselect: None,
             remember: false,
         });
 

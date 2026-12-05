@@ -50,6 +50,8 @@ impl Host {
 
         link.state.thumbs.dirty = false;
 
+        redraw |= self.preselect();
+
         for event in events {
             redraw |= self.handle(event);
         }
@@ -203,7 +205,10 @@ impl Host {
         let (width, height) = (size.width as i32, size.height as i32);
 
         match kind {
-            Kind::Picker | Kind::Consent => {}
+            Kind::Picker => {
+                self.preselect();
+            }
+            Kind::Consent => {}
             Kind::Bind => {
                 if let Some(bind) = &mut self.bind {
                     bind.ui.resize(height);
