@@ -12,7 +12,9 @@ use stilra_app::{EventService, Interest};
 use stilra_panel_protocol::panel::wm_panel_v1::WmPanelV1;
 use stilra_sys::event::Timer;
 
+#[path = "services/actions.rs"]
 mod actions;
+#[path = "services/status.rs"]
 mod status;
 
 impl crate::State {

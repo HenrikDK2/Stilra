@@ -1,5 +1,8 @@
+#[path = "screen/paint.rs"]
 mod paint;
+#[path = "screen/rail.rs"]
 mod rail;
+#[path = "screen/reflow.rs"]
 mod reflow;
 use crate::{
     Content, Result, State,

@@ -1,12 +1,19 @@
 use crate::popup::{Control, Detail};
 use stilra_ui::interact::Change;
 
+#[path = "drawer/actions.rs"]
 mod actions;
+#[path = "drawer/card.rs"]
 mod card;
+#[path = "drawer/expand.rs"]
 mod expand;
+#[path = "drawer/header.rs"]
 mod header;
+#[path = "drawer/layout.rs"]
 mod layout;
+#[path = "drawer/slider_keys.rs"]
 mod slider_keys;
+#[path = "drawer/tiles.rs"]
 mod tiles;
 
 pub use card::{Card, CardHit, has_switch, level_icon, level_mute, level_track};

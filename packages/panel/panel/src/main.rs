@@ -1,30 +1,54 @@
 #![forbid(unsafe_code)]
+#[path = "rail/app_menu.rs"]
 mod app_menu;
+#[path = "rail/app_tip.rs"]
 mod app_tip;
+#[path = "render/blur.rs"]
 mod blur;
+#[path = "dashboard/calendar.rs"]
 mod calendar;
+#[path = "status/clock.rs"]
 mod clock;
 mod config;
 mod content;
+#[path = "render/damage.rs"]
 mod damage;
+#[path = "session/desktop.rs"]
 mod desktop;
+#[path = "dashboard/details.rs"]
 mod details;
+#[path = "rail/dock.rs"]
 mod dock;
+#[path = "dashboard/drawer.rs"]
 mod drawer;
+#[path = "rail/icon_idle.rs"]
 mod icon_idle;
 mod input;
+#[path = "dashboard/live.rs"]
 mod live;
+#[path = "render/paint.rs"]
 mod paint;
+#[path = "rail/pin.rs"]
 mod pin;
+#[path = "dashboard/popup.rs"]
 mod popup;
+#[path = "session/protocol.rs"]
 mod protocol;
+#[path = "status/providers.rs"]
 mod providers;
+#[path = "rail/rail_actions.rs"]
 mod rail_actions;
+#[path = "render/scale.rs"]
 mod scale;
+#[path = "render/screen.rs"]
 mod screen;
+#[path = "status/services.rs"]
 mod services;
+#[path = "render/sync.rs"]
 mod sync;
+#[path = "render/text.rs"]
 mod text;
+#[path = "rail/widgets.rs"]
 mod widgets;
 
 use clock::ClockSource;

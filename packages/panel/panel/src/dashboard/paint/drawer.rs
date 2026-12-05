@@ -9,6 +9,7 @@ use crate::{
 use stilra_raster::IconKind;
 use stilra_ui::{interact::State, widgets::Slider};
 
+#[path = "drawer/header.rs"]
 mod header;
 
 const GLYPH: i32 = 18;
