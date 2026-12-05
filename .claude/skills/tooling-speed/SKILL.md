@@ -12,7 +12,7 @@ Goal: faster internal tools with identical results. Every check, lint rule, flow
 | Area | Entry points |
 | --- | --- |
 | Full gate | `just check` / `check-local`, `scripts/dev/lead-merge` |
-| Lint | `just lint` (shaders, quality, docs, policy, rust), `scripts/checks/*.py` |
+| Lint | `just lint` (scoped fixes, policy, Clippy), read-only gate lint stages, `scripts/checks/*.py` |
 | Flows and tests | `just test`, `smoke`, `gpu-flow`, `workspace-tests`, `flow-tools`, `just flow <name>`, `scripts/flows/`, the flow runner and its fixtures |
 | Builds | `just build`, `build-dev`, release profile, cargo incremental/codegen settings, `nix develop` startup |
 | Benchmarks | `just bench`, `bench-stage2`, `bench-gate`, `bench-round`, `scripts/bench/*` (setup, warmup, session start) |

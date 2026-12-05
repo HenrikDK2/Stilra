@@ -72,7 +72,7 @@ Budget per slice: 60 tool calls by default (40 for planning and review, 10 for e
 1. Plan: read brief's spec sections and code (`outline`/`show`), trace callers, state ownership, event order and teardown. Write file-by-file plan before editing.
 2. Write: whole slice in one pass, flows and docs included. Prefer types, exhaustive matches and existing helpers so compiler catches mistakes. No builds, tests or flows while writing.
 3. Review: `just review`, then check diff against brief, spec, code style, performance rules, error/teardown paths. Fix all findings before running anything.
-4. Verify, max 3 rounds: `cargo clippy -p <touched crates>`, then touched/new flows once (bug fix: new flow fails on base first). Batch names and share one dev shell per round. After a failure, read log once, fix every failure, rerun only failed items. Repeat a passing check only if its inputs changed. Round 3 still failing: report blocker.
+4. Verify, max 3 rounds: `just lint` fixes changed-file spacing and Rust format and runs scoped Clippy. Use `cargo clippy -p <crate>` for explicit crate-only checks. Run touched/new flows once (bug fix: new flow fails on base first). Share one dev shell per round. Read failures once, fix all, rerun failed items or checks with changed inputs. Report round 3 blockers.
 5. Commit, rebase, hand off with SHA (lead batch-merges under one full gate).
 Track runs; handoff gives planning/review, edit/handoff and verify call counts, build/test runs, and verification wall time.
 
@@ -82,6 +82,6 @@ Track runs; handoff gives planning/review, edit/handoff and verify call counts, 
 - No rereads or unchanged read-only reruns. AGENTS.md is already in context. After edit/rebase use `just review` for changed paths. Images once per change, ≤1000 px wide, crop changed region.
 - Use Edit for patches; no heredoc rewrites (hook blocks them) or unchanged failed patch retries.
 - Batch independent read-only commands in one call, e.g. `git status --short; git worktree list`. Redirect long output to `/tmp/<name>.log`; use `rg`/`tail` for logs, diffs, tool dumps.
-- `just lint` and `check-quality.py --fix` once per commit, not per edit. Chain steps in one `nix develop -c sh -c '…'`.
+- Run `just lint` once per commit. Batch steps in one `nix develop -c sh -c '…'`.
 - Long jobs: `run_in_background`, unique `/tmp/<branch>-<step>.log` captures stdout/stderr and `EXIT=$?`. Read code while running. Wait for notification or poll once per wait with tool max (300 s or more where supported). No status-only calls, sleep, until/pgrep loops, Monitor or ScheduleWakeup. After exit, read log once with `rg 'EXIT|error|FAILED|panicked'`.
 - Correctness and verification beat token limits. Lint requires each doc linked from AGENTS.md or architecture Docs. Delete done/superseded docs. Agent docs terse, one fact once, no rationale; link instead of repeat. Research and dated reports exempt.

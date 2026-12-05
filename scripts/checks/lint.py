@@ -18,6 +18,7 @@ def preflight(cache, mode):
 
     attribution = import_module("check-attribution")
     perf_doc = import_module("check-perf-doc")
+    quality = import_module("check-quality")
 
     if attribution.main(cache) or perf_doc.main(cache):
         return 1
@@ -26,10 +27,31 @@ def preflight(cache, mode):
     deps = import_module("check-deps")
     metadata = deps.metadata()
     deps.check(metadata, cache)
+    changes = changed_files() if mode == "lint" else None
+
+    for path in sorted(set(paths).intersection(changes or ())):
+        if not path.is_symlink():
+            quality.inspect(path, True)
+            cache.digests.pop(path, None)
+
     import_module("check-python").check(cache, paths)
 
-    if mode != "docs" and import_module("check-quality").check(cache, paths):
+    if mode != "docs" and quality.check(cache, paths):
         return 1
+
+    if mode == "lint":
+        directories = crate_directories(metadata)
+        formatted = run_format(changes, directories)
+
+        if formatted:
+            for path in formatted:
+                cache.digests.pop(path, None)
+
+            # Rustfmt can add lines and change the layout around statements.
+            import_module("check-lines").check(cache, code)
+
+            if quality.check(cache, paths):
+                return 1
 
     import_module("check-docs").check(cache, names)
     references = import_module("check-crates").check(cache, metadata)
@@ -38,9 +60,6 @@ def preflight(cache, mode):
         subprocess.run(["./scripts/checks/shaders"], check=True)
 
     if mode == "lint":
-        directories = crate_directories(metadata)
-        changes = changed_files()
-        run_format(changes, directories)
         run_clippy(changes, directories, references)
 
     return 0

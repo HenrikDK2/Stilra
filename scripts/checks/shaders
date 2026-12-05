@@ -4,13 +4,45 @@ set -euo pipefail
 cd libs/platform/sys/shaders
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-for source in *.vert *.frag; do
-    binary=$source.spv
+check_shader() {
+    local source=$1 binary=$1.spv
     glslangValidator --quiet --target-env vulkan1.0 -V "$source" -o "$tmp/$binary"
     spirv-val --target-env vulkan1.0 "$tmp/$binary"
-    if [[ ${1:-} == --write ]]; then
-        cp "$tmp/$binary" "$binary"
-    else
-        cmp "$tmp/$binary" "$binary"
+}
+
+sources=(*.vert *.frag)
+if [[ ${1:-} == --write ]]; then
+    for source in "${sources[@]}"; do
+        check_shader "$source"
+        cp "$tmp/$source.spv" "$source.spv"
+    done
+    exit
+fi
+
+compare_shader() {
+    check_shader "$1"
+    cmp "$tmp/$1.spv" "$1.spv"
+}
+
+for ((index = 0; index < ${#sources[@]}; index += 2)); do
+    compare_shader "${sources[index]}" &
+    first=$!
+    second=
+    if ((index + 1 < ${#sources[@]})); then
+        compare_shader "${sources[index + 1]}" &
+        second=$!
+    fi
+
+    status=0
+    second_status=0
+    wait "$first" || status=$?
+    if [[ -n $second ]]; then
+        wait "$second" || second_status=$?
+    fi
+    if ((status != 0)); then
+        exit "$status"
+    fi
+    if ((second_status != 0)); then
+        exit "$second_status"
     fi
 done
