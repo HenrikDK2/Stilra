@@ -25,19 +25,13 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 from flow_session import BIN, HELPER, line, session
-from share_portal import portal_session
+from bench_capture_portal import CONTENT, WARMUP, portal_copies, portal_idle, share_compose
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "packages/wm/wm-bench/src"))
 from bench_session import sample, stats
 
 SIZES = ("1920x1080", "5120x1440")
-CONTENT = {
-    "full": {"WM_BENCH_CONTENT": "photo", "WM_BENCH_DAMAGE": "full"},
-    "window": {"WM_BENCH_CONTENT": "text", "WM_BENCH_DAMAGE": "25%"},
-    "typing": {"WM_BENCH_CONTENT": "text", "WM_BENCH_DAMAGE": "cell"},
-}
 SOURCES = ("output", "window", "hidden")
-WARMUP = 8
 
 
 def buffers():
@@ -102,36 +96,6 @@ def copies(size, content, kind, frames, source="output"):
     nanos = [int(row[5].removeprefix("copy-ns=")) for row in delivered]
 
     return [n / 1000 for n in nanos]
-
-
-def portal_copies(size, content, stream, frames):
-    """Main-thread copy microseconds per wm_share_v1 frame at `stream` size (native or half)."""
-    environment = {"WM_BENCH_SIZE": size, **CONTENT[content]}
-    width, height = (int(n) for n in size.split("x"))
-
-    if stream == "half":
-        width, height = width // 2, height // 2
-
-    with portal_session("--size", size, env=environment, config="") as (s, portal):
-        surface = s.process(
-            [BIN / "wm-bench", "surface", "animate"], stdout=sp.PIPE, stderr=sp.DEVNULL
-        )
-        line(surface.stdout, b"enter")
-        portal.ok("source out output WM-1")
-        offer = portal.negotiate(f"session bench out 1 0 {width} {height}")
-        assert offer["stream"] == f"{width}x{height}", offer
-        portal.cmd("pool bench 4")
-
-        for index in range(frames + WARMUP):
-            portal.ok(f"arm bench {index % 4}")
-            portal.frame("bench")
-
-        events = s.finish()
-
-    delivered = [row for row in events if row[0] == "capture-frame"][WARMUP:]
-    assert len(delivered) == frames, len(delivered)
-
-    return [int(row[5].removeprefix("copy-ns=")) / 1000 for row in delivered]
 
 
 def display(size, captured, frames):
@@ -213,29 +177,6 @@ def idle(size, kind):
         events = s.finish()
 
     assert ["capture-idle", "id=1"] in events
-
-    return after["voluntary"] - before["voluntary"], after["pss_kib"]
-
-
-def portal_idle(size):
-    """Wakeups per second and PSS while a portal capture is armed on static content."""
-    with portal_session("--size", size, env={"WM_BENCH_SIZE": size}, config="") as (s, portal):
-        surface = s.process(
-            [BIN / "wm-bench", "surface", "still"], stdout=sp.PIPE, stderr=sp.DEVNULL
-        )
-        line(surface.stdout, b"enter")
-        portal.ok("source out output WM-1")
-        portal.negotiate("session idle out 1 0 0 0")
-        portal.cmd("pool idle 4")
-        portal.ok("arm idle 0")
-        portal.frame("idle")
-        portal.ok("arm idle 0")
-        before = sample(s.wm.pid)
-        time.sleep(1)
-        after = sample(s.wm.pid)
-        events = s.finish()
-
-    assert any(row[0] == "capture-idle" for row in events), events
 
     return after["voluntary"] - before["voluntary"], after["pss_kib"]
 
@@ -326,6 +267,16 @@ def main():
             row = stats(display(size, captured, frames))
             signal.alarm(0)
             state = "on" if captured else "off"
+            print(f"| {size} | {state} | {row['p50']:.1f} | {row['p99']:.1f} |", flush=True)
+
+    print("\n| Output | Output share | Compose p50 µs | p99 µs |\n| --- | --- | ---: | ---: |")
+
+    for size in SIZES:
+        for shared in (False, True):
+            signal.alarm(120)
+            row = stats(share_compose(size, shared, frames))
+            signal.alarm(0)
+            state = "on" if shared else "off"
             print(f"| {size} | {state} | {row['p50']:.1f} | {row['p99']:.1f} |", flush=True)
 
     print("\n| Output | Content | Portal stream | Copy p50 µs | p99 µs | max µs |")
