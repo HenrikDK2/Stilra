@@ -99,6 +99,7 @@ def run(case):
                 "unexpected registration subject"
             )
             assert locale and path == PATH, "registration omitted locale or used wrong agent path"
+            assert registration.header.fields[HeaderFields.signature] == "(sa{sv})ss"
             agent = DBusAddress(PATH, registration.header.fields[HeaderFields.sender], AGENT)
             peer.send(new_method_return(registration))
             first = begin(peer, agent, case, case == "identity")
@@ -167,6 +168,7 @@ def run(case):
 
             proc.terminate()
             unregister = method(peer, "UnregisterAuthenticationAgent")
+            assert unregister.header.fields[HeaderFields.signature] == "(sa{sv})s"
             assert unregister.body == (subject, PATH), "unregister did not match registration"
             peer.send(new_method_return(unregister))
             status = proc.wait(timeout=3)

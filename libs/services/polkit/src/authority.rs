@@ -17,7 +17,7 @@ pub fn registration(owner: &str, session: &str, locale: Option<&str>) -> Message
         None => "UnregisterAuthenticationAgent",
     };
 
-    body.push(Value::Path(PATH.into()));
+    body.push(Value::String(PATH.into()));
 
     stilra_dbus::Proxy::new(
         "/org/freedesktop/PolicyKit1/Authority",
