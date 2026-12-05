@@ -75,15 +75,34 @@ def outputs_wallpaper():
     with session("--outputs", "2", config=SCALE_2) as s:
         wallpaper = s.process(
             [BIN / "wallpaper", "-m", "solid", "-c", "#010203"],
-            env={"WAYLAND_DEBUG": "1"},
+            env={
+                "WAYLAND_DEBUG": "1",
+                "WM_WALLPAPER_MEASURE": "1",
+                # Installing a default block in wm's config would start its companion.
+                "XDG_CONFIG_HOME": str(s.path / "wallpaper-config"),
+            },
             stderr=sp.PIPE,
         )
         enter = rb"wl_surface@(\d+)\.enter, \(wl_output@(\d+)\)"
-        first = re.search(enter, line(wallpaper.stderr, enter)).groups()
-        second = re.search(enter, line(wallpaper.stderr, enter)).groups()
+        request = rb"wl_surface@(\d+)\.frame\(wl_callback@(\d+)\)"
+        done = rb"wl_callback@(\d+)\.done,"
+        events = re.compile(b"|".join((enter, request, done)))
+        outputs, callbacks, painted = {}, {}, set()
 
-        # Two surfaces, two outputs.
-        assert first[0] != second[0] and first[1] != second[1], (first, second)
+        # Enter reports output membership. Wait for a buffer frame callback
+        # from each surface before sampling the composed pixels.
+        while len(outputs) < 2 or not outputs.keys() <= painted:
+            surface, output, owner, callback, completed = events.search(
+                line(wallpaper.stderr, events)
+            ).groups()
+
+            if surface is not None:
+                assert surface not in outputs and output not in outputs.values(), outputs
+                outputs[surface] = output
+            elif owner is not None:
+                callbacks[callback] = owner
+            elif completed in callbacks:
+                painted.add(callbacks.pop(completed))
 
         color = bytes.fromhex("010203")
         s.frame((0, 0, color), (319, 239, color), (320, 0, color), (639, 239, color))
