@@ -1,7 +1,7 @@
 use super::*;
 impl Manager {
     pub fn sync(&mut self, s: &mut State, poll: &Poll) -> io::Result<()> {
-        self.publish_dpi(s)?;
+        self.publish_settings(s)?;
 
         let Some(a) = &self.atoms else {
             return self.flush(poll);
@@ -182,7 +182,7 @@ impl Manager {
                     requested
                 } else {
                     // Client-drawn shadow lies outside the window: the tile hugs the rest.
-                    let [left, right, top, bottom] = w.extents.unwrap_or_default();
+                    let [left, right, top, bottom] = w.extents().unwrap_or_default();
                     let shadow_w = xscale.to_physical(left + right);
                     let shadow_h = xscale.to_physical(top + bottom);
                     let width = (requested.w - shadow_w).clamp(1, p.w.max(1));
@@ -309,7 +309,8 @@ fn configure_managed(
     let content = surface.content();
     let (left, top, width, height) =
         scale.rect_to_logical((content.x, content.y, content.w, content.h));
-    let [shadow_left, shadow_right, shadow_top, shadow_bottom] = window.extents.unwrap_or_default();
+    let [shadow_left, shadow_right, shadow_top, shadow_bottom] =
+        window.extents().unwrap_or_default();
     let rect = Rect::new(
         left - shadow_left,
         top - shadow_top,
@@ -336,7 +337,7 @@ fn configure_managed(
     Ok(())
 }
 
-/// Copies a changed `_GTK_FRAME_EXTENTS` to the surface so its window
+/// Copies changed frame extents to the surface so its window
 /// geometry (border, hit test, layout) excludes the client-drawn shadow, and
 /// forces the X window to be configured again with the margins added.
 fn apply_extents(
@@ -348,7 +349,7 @@ fn apply_extents(
         return;
     }
 
-    surface.xextents = window.extents;
+    surface.xextents = window.extents();
     window.rect = None;
 
     if surface.refresh_geometry()

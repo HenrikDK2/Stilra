@@ -69,7 +69,7 @@ impl Manager {
                 parent,
                 geometry: g,
                 override_redirect,
-            } if parent == self.root && window != self.owner => {
+            } if parent == self.root && window != self.owner && window != self.settings.owner => {
                 let w = self.windows.entry(window).or_default();
                 w.override_redirect = override_redirect;
                 w.requested = Rect::new(g.x.into(), g.y.into(), g.width.into(), g.height.into());
@@ -114,6 +114,20 @@ impl Manager {
 
                 self.conn.map_window(window)?;
             }
+            Event::Property {
+                window,
+                atom,
+                time,
+                deleted: false,
+            } if window == self.settings.owner && atom == a.xsettings => {
+                self.claim_settings(time)?;
+            }
+            Event::SelectionClear {
+                owner, selection, ..
+            } if owner == self.settings.owner && selection == a.xsettings_selection => {
+                self.close_settings()?;
+            }
+
             Event::Property { window, atom, .. }
                 if self.windows.contains_key(&window) && a.window_properties().contains(&atom) =>
             {

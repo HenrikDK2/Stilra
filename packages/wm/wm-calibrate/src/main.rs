@@ -8,7 +8,7 @@ mod step;
 use std::error::Error;
 
 use step::Step;
-use stilra_wlclient::{Size, SlotRing, Source, Window};
+use stilra_wlclient::{Scaling, Size, SlotRing, Source, SurfaceScale, Window};
 use wayland_client::QueueHandle;
 use wayland_client::protocol::{wl_compositor, wl_keyboard, wl_seat, wl_shm};
 
@@ -31,6 +31,7 @@ const SEAT_VERSIONS: std::ops::RangeInclusive<u32> = 3..=4;
 
 struct State {
     shm: wl_shm::WlShm,
+    scale: SurfaceScale,
     window: Window,
     keyboard: Option<wl_keyboard::WlKeyboard>,
     size: (usize, usize),
@@ -80,8 +81,9 @@ impl State {
             return Ok(());
         }
 
-        let (width, height) = self.size;
-        let buffer_size = Size::new(width as u32, height as u32);
+        let logical_size = Size::new(self.size.0 as u32, self.size.1 as u32);
+        let buffer_size = self.scale.physical(logical_size);
+        let (width, height) = (buffer_size.width as usize, buffer_size.height as usize);
 
         let Some(slot) = self.ring.acquire(&self.shm, queue, buffer_size)? else {
             return Ok(());
@@ -101,7 +103,8 @@ impl State {
 
         slot.memory().copy_pixels(0, &self.pixels);
         slot.attach(surface);
-        surface.damage(0, 0, width as i32, height as i32);
+        self.scale.place(surface, logical_size);
+        surface.damage(0, 0, logical_size.width as i32, logical_size.height as i32);
         surface.commit();
         self.dirty = false;
 
@@ -117,13 +120,16 @@ fn run() -> Result<()> {
     let wm_base = globals.bind(&queue_handle, CORE_VERSION)?;
     let _seat: wl_seat::WlSeat = globals.bind_range(&queue_handle, SEAT_VERSIONS)?;
     let shm = globals.bind(&queue_handle, CORE_VERSION)?;
+    let scaling = Scaling::bind(&globals, &queue_handle);
     let window = Window::builder()
         .app_id("wm-calibrate")
         .title("Output calibration")
         .fullscreen()
         .build(&compositor, &wm_base, &queue_handle, ());
     let color = color::configure_color(globals.list(), window.surface(), &queue_handle);
+    let scale = SurfaceScale::new(&scaling, window.surface(), &queue_handle, ());
     let mut state = State {
+        scale,
         window,
         shm,
         keyboard: None,
