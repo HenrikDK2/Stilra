@@ -75,7 +75,7 @@ impl Archiver {
         true
     }
 
-    fn command(&self) -> Command {
+    pub(super) fn command(&self) -> Command {
         let mut command = if self.fallback {
             Command::new(self.unrar.as_ref().expect("RAR fallback selected"))
         } else {
@@ -220,7 +220,11 @@ pub(super) fn normalized(path: &Path) -> PathBuf {
         .collect()
 }
 
-fn run(output: &ProcessOutput, command: Command, mut line: impl FnMut(&[u8])) -> io::Result<()> {
+pub(super) fn run(
+    output: &ProcessOutput,
+    command: Command,
+    mut line: impl FnMut(&[u8]),
+) -> io::Result<()> {
     let mut last = Vec::new();
     let mut encrypted = false;
     let status = output.run(command, |bytes| {

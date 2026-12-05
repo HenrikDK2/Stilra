@@ -1,4 +1,5 @@
 mod clipboard;
+mod compress;
 mod dialog;
 mod extract;
 mod names;
@@ -7,7 +8,7 @@ use std::{
     collections::{HashMap, HashSet, VecDeque},
     ffi::OsString,
     path::{Path, PathBuf},
-    sync::{Arc, atomic::Ordering},
+    sync::Arc,
 };
 
 use files_ops::fileops::{
@@ -41,6 +42,7 @@ pub(super) struct Operations {
     dialog: Option<Dialog>,
     confirmation: Option<Dialog>,
     name: Option<NameEdit>,
+    compress: Option<compress::CompressEdit>,
     archive: extract::ArchiveUi,
     sheet: bool,
     progress_due: Option<u64>,
@@ -245,13 +247,13 @@ impl App {
     }
 
     pub(super) fn operation_deadline(&mut self, now: u64) -> Option<u64> {
-        let extract = self
+        let archive = self
             .ops
             .active
             .as_ref()
-            .is_some_and(|active| active.label == "extract");
+            .is_some_and(|active| matches!(active.label, "extract" | "compress"));
 
-        if !(self.ops.sheet || extract)
+        if !(self.ops.sheet || archive)
             || self.ops.visible_dialog().is_some()
             || self.ops.active.is_none()
         {
@@ -264,7 +266,7 @@ impl App {
                 self.damage.add(dialog::sheet(self.layout));
             }
 
-            if extract {
+            if archive {
                 self.damage.add(self.layout.footer);
             }
 
@@ -285,6 +287,10 @@ impl Operations {
     }
 
     pub fn overlays_list(&self) -> bool {
+        if self.compress.is_some() {
+            return true;
+        }
+
         self.sheet || self.name.is_some() || self.extract_overlay()
     }
 
@@ -311,9 +317,8 @@ impl Operations {
             && pill.intersects(brush.painter.clip())
             && let Some(active) = &self.active
         {
-            let label = if active.label == "extract" {
-                let count = active.progress.archive_done.load(Ordering::Relaxed);
-                format!("Extracting · {count} entries")
+            let label = if matches!(active.label, "extract" | "compress") {
+                compress::archive_pill(active)
             } else {
                 format!("{} · {} queued", active.label, self.waiting.len())
             };
@@ -324,5 +329,7 @@ impl Operations {
         if self.sheet && layout.list.area().intersects(brush.painter.clip()) {
             self.paint_sheet(brush, layout);
         }
+
+        self.paint_compress(brush, layout);
     }
 }

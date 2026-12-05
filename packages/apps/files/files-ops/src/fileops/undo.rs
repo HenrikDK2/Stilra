@@ -32,7 +32,7 @@ impl Change {
     }
 }
 
-pub(super) struct Copied {
+pub(crate) struct Copied {
     path: PathBuf,
     identity: (u64, u64),
     stored: RefCell<Option<trash::Stored>>,

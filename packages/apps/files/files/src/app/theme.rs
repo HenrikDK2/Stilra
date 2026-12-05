@@ -4,7 +4,11 @@ use std::{
 };
 
 use files_core::{Column, Sort};
-use files_ops::extract::HereMode;
+use files_ops::{
+    compress::{ArchiveFormat, Levels},
+    extract::HereMode,
+};
+
 use stilra_app::ui::Look;
 use stilra_config::{block_header, uncomment};
 use stilra_os::xdg;
@@ -27,6 +31,8 @@ pub(super) struct Settings {
     pub bookmarks: Option<PathBuf>,
     pub hidden_mounts: Vec<String>,
     pub bindings: Vec<(Binding, Option<Action>)>,
+    pub compress_format: ArchiveFormat,
+    pub compress_levels: Levels,
 }
 
 impl Settings {
@@ -48,6 +54,8 @@ impl Settings {
             bookmarks: xdg::config_home().map(|path| path.join("gtk-3.0/bookmarks")),
             hidden_mounts: Vec::new(),
             bindings: Vec::new(),
+            compress_format: ArchiveFormat::default(),
+            compress_levels: Levels::default(),
         };
 
         let mut blocks = Vec::new();
@@ -99,6 +107,7 @@ impl Settings {
                 }
                 ["files", "devices"] if key == "show-unmounted" => yes_no(value).is_some(),
                 ["files", "keys"] => settings.add_binding(key, value),
+                ["files", "compress-level"] => settings.compress_levels.set(key, value),
                 _ => true,
             };
 
@@ -165,6 +174,14 @@ impl Settings {
             "translucent" => &mut self.translucent,
             "folders-first" => &mut self.sort.folders_first,
             "sort" => return self.sort(value),
+            "compress-format" => {
+                let Some(format) = ArchiveFormat::parse(value) else {
+                    return false;
+                };
+
+                self.compress_format = format;
+                return true;
+            }
             "bookmarks" if value == "gtk" || value == "own" => {
                 self.bookmarks = if value == "gtk" {
                     xdg::config_home().map(|path| path.join("gtk-3.0/bookmarks"))
@@ -175,7 +192,6 @@ impl Settings {
             }
             "view" | "grid-size" | "thumbnails" | "thumbnail-max" | "thumbnail-pixels"
             | "thumbnail-cache" => return self.grid.setting(key, value),
-            "compress-format" => return true,
             _ => return false,
         };
 

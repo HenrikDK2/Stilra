@@ -2,6 +2,7 @@
 
 pub mod archiver;
 mod archiver_progress;
+pub mod compress;
 pub mod devices;
 mod extract_verify;
 pub use fileops::extract;

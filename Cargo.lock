@@ -61,6 +61,7 @@ version = "0.1.0"
 dependencies = [
  "files-core",
  "stilra-app",
+ "stilra-config",
  "stilra-desktop",
  "stilra-image",
  "stilra-os",

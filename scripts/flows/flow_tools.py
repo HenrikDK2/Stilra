@@ -55,6 +55,7 @@ MODULE_EXTRAS = {
     "color_sdr_flow": PANEL + PANEL_FIXTURES,
     "default_config_flow": PANEL,
     "files_app_flow": FILES,
+    "files_compress_flow": FILES,
     "files_ops_flow": FILES,
     "files_extract_flow": FILES,
     "greeter_flow": GREETER,

@@ -56,7 +56,7 @@ packages/<role>/<component>/<crate>/   folder = cargo crate name; libs/<layer>/<
       src/app/sidebar/bookmarks/  bookmark input and GTK file edit transactions on the loader lane
     files-core/      lib `files-core`: compact directory listings, views and selection, navigation history, undo, bookmarks and operation names
     files-ops/       lib `files-ops`: loader and operations lanes; directory enumeration, metadata, Places and mounted devices; thumb owns thumbnail eligibility and source reads; fileops owns filesystem jobs, the internal clipboard and undo execution
-      src/archiver*.rs, src/extract*.rs  external archive listing and progress, extraction guards, staging and publication through fileops
+      src/archiver*.rs, src/extract*.rs, src/compress.rs  external archive listing and progress, extraction guards, archive staging and publication through fileops
 libs/                shared libraries
   platform/
     sys/             lib `stilra-sys`: syscall wrappers; only crate with unsafe

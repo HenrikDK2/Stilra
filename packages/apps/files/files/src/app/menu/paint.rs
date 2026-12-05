@@ -1,6 +1,6 @@
 use stilra_app::{
     Size,
-    ui::{Brush, Painter, Rect, Text},
+    ui::{Brush, Painter, Rect, Text, widgets::MenuItem},
     wl::Error,
 };
 
@@ -9,15 +9,44 @@ use super::{
     MenuKind, PopupMenu,
 };
 
+pub(super) fn height(kind: MenuKind, target: bool, compress: Option<MenuItem<'_>>) -> u32 {
+    let rows = match kind {
+        MenuKind::More => 108,
+        MenuKind::GridMore | MenuKind::Sort => 136,
+        MenuKind::Context if target => 166,
+        MenuKind::Context => 136,
+        MenuKind::Archive(true, _) => 204,
+        MenuKind::Archive(false, _) => 236,
+        MenuKind::Folder => 256,
+        MenuKind::Place | MenuKind::Bookmark(false, _) => 76,
+        MenuKind::Bookmark(true, _) => 136,
+        MenuKind::Shortcuts => 204,
+    };
+
+    let compression = match compress {
+        None => 0,
+        Some(MenuItem::Disabled(_)) if !matches!(kind, MenuKind::Archive(false, _)) => 64,
+        Some(_) => 32,
+    };
+
+    rows + compression
+}
+
 impl PopupMenu {
     pub fn hover(&mut self, at: Option<(i32, i32)>) {
-        if !matches!(self.kind, MenuKind::Archive(false, _)) {
+        let missing_extract = matches!(self.kind, MenuKind::Archive(false, _));
+        let missing_compress = matches!(self.compress, Some(MenuItem::Disabled(_)));
+
+        if !missing_extract && !missing_compress {
             return;
         }
 
         let hint = at
             .and_then(|(x, y)| self.model.item_at(self.area, x, y))
-            .is_some_and(|index| index < 2);
+            .is_some_and(|index| {
+                let (_, count) = self.items(false);
+                (missing_extract && index < 2) || (missing_compress && index + 1 == count)
+            });
 
         if hint != self.archiver_hint {
             self.archiver_hint = hint;

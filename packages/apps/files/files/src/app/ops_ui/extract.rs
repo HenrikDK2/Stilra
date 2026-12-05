@@ -70,6 +70,10 @@ impl App {
         }
     }
 
+    pub(in crate::app) fn archiver_available(&self) -> bool {
+        self.ops.archive.available
+    }
+
     pub(in crate::app) fn archiver_reply(&mut self, command: String, found: bool) {
         if self.settings.archiver.first() == Some(&command) {
             self.ops.archive.available = found;
@@ -274,7 +278,7 @@ impl App {
     }
 }
 
-pub(super) fn progress_text(progress: &Progress) -> String {
+pub(super) fn progress_text(progress: &Progress, compressing: bool) -> String {
     let files = progress.archive_files.load(Ordering::Relaxed);
     let done = progress.archive_done.load(Ordering::Relaxed);
     let total = progress.archive_total.load(Ordering::Relaxed);
@@ -282,10 +286,20 @@ pub(super) fn progress_text(progress: &Progress) -> String {
     let eta = progress.archive_eta.load(Ordering::Relaxed);
 
     if files == 0 {
-        return "Reading archive…".into();
+        return if compressing {
+            "Reading input…"
+        } else {
+            "Reading archive…"
+        }
+        .into();
     }
 
-    let mut label = format!("Extracting · {done}/{files} entries");
+    let action = if compressing {
+        "Compressing"
+    } else {
+        "Extracting"
+    };
+    let mut label = format!("{action} · {done}/{files} entries");
 
     if let Some(percent) = bytes.saturating_mul(100).checked_div(total) {
         use std::fmt::Write as _;

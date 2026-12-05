@@ -139,6 +139,7 @@ impl App {
             Some(Command::Operation(action)) => self.operation_action(action),
             Some(Command::PasteInto(path)) => self.paste_into(path),
             Some(Command::Extract(path, folder)) => self.begin_extract(path, folder),
+            Some(Command::Compress(path)) => self.begin_compress(path),
             Some(Command::Bookmark(action, path)) => self.bookmark_menu(action, path),
             None => {}
         }

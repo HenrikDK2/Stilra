@@ -13,6 +13,7 @@ use std::{
     sync::{Arc, atomic::Ordering},
 };
 
+use crate::compress::Compression;
 use extract::Extraction;
 use stilra_os::file_tree::Stage;
 use transfer::{Conflict, Transfer};
@@ -20,6 +21,7 @@ use undo::{Change, History};
 
 pub use progress::Progress;
 pub use transfer::Details;
+pub(crate) use undo::Copied;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -30,6 +32,7 @@ pub enum Kind {
     Rename,
     Folder,
     Extract,
+    Compress,
     Undo,
     Redo,
 }
@@ -44,6 +47,7 @@ impl Kind {
             Self::Rename => "rename",
             Self::Folder => "new-folder",
             Self::Extract => "extract",
+            Self::Compress => "compress",
             Self::Undo => "undo",
             Self::Redo => "redo",
         }
@@ -85,6 +89,7 @@ pub struct Job {
     answer: Option<Answer>,
     extract: Option<Extraction>,
     stage: Option<Stage>,
+    pub(crate) compress: Option<Box<Compression>>,
     answers: [Option<Answer>; 2],
 }
 
@@ -117,6 +122,7 @@ impl Job {
             answers: [None; 2],
             extract: None,
             stage: None,
+            compress: None,
         }
     }
 
@@ -129,11 +135,7 @@ impl Job {
     }
 
     fn checkpoint(&self) -> io::Result<()> {
-        if self.progress.cancel.load(Ordering::Relaxed) {
-            Err(io::Error::new(io::ErrorKind::Interrupted, "Cancelled"))
-        } else {
-            Ok(())
-        }
+        self.progress.checkpoint()
     }
 
     fn step(&mut self, item: &Item, answer: Option<Answer>) -> io::Result<Option<Box<Details>>> {
@@ -165,7 +167,7 @@ impl Job {
                     answer,
                 );
             }
-            Kind::Undo | Kind::Redo => unreachable!(),
+            Kind::Undo | Kind::Redo | Kind::Compress => unreachable!(),
         }
 
         Ok(None)
@@ -257,6 +259,17 @@ impl Engine {
         if matches!(job.kind, Kind::Undo | Kind::Redo) {
             return match self.0.replay(job.kind == Kind::Redo) {
                 Ok(()) => Notice::Done("ok"),
+                Err(error) => Notice::Error(error.to_string()),
+            };
+        }
+
+        if let Some(compress) = &job.compress {
+            return match compress.run(&job.progress) {
+                Ok(archive) => {
+                    job.changes.push(Change::Copy(archive));
+                    Notice::Done("ok")
+                }
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => Notice::Done("cancel"),
                 Err(error) => Notice::Error(error.to_string()),
             };
         }
