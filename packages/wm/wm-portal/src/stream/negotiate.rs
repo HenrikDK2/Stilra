@@ -29,22 +29,7 @@ impl Stream {
             return self.end(Some(reason::ERROR), requests);
         };
 
-        let formats: Vec<VideoFormat> = self
-            .offer
-            .fourccs
-            .iter()
-            .filter_map(|fourcc| format_of(*fourcc))
-            .collect();
-
-        // DmaBuf pod modifiers: wm's modifiers of formats it also offers.
-        let mut modifiers: Vec<u64> = Vec::new();
-
-        for (fourcc, modifier) in &self.offer.modifiers {
-            if self.offer.fourccs.contains(fourcc) && !modifiers.contains(modifier) {
-                modifiers.push(*modifier);
-            }
-        }
-
+        let (formats, modifiers) = self.offered_formats();
         let node_name = format!("wm-share-{}", self.key);
         let description = format!("wm: {}", self.request.selection.source.label());
         let config = Config {
@@ -68,6 +53,7 @@ impl Stream {
         match pipewire::connect(path, &config) {
             Ok(node) => {
                 self.node = Some(node);
+                self.advertised = (formats, modifiers);
                 self.phase = Phase::Binding;
             }
             Err(error) => {
@@ -75,6 +61,50 @@ impl Stream {
                 self.end(Some(reason::ERROR), requests);
             }
         }
+    }
+
+    /// wm's current formats, and the modifiers of those it also offers
+    /// (the DmaBuf pod modifiers).
+    fn offered_formats(&self) -> (Vec<VideoFormat>, Vec<u64>) {
+        let formats = self
+            .offer
+            .fourccs
+            .iter()
+            .filter_map(|fourcc| format_of(*fourcc))
+            .collect();
+
+        let mut modifiers: Vec<u64> = Vec::new();
+
+        for (fourcc, modifier) in &self.offer.modifiers {
+            if self.offer.fourccs.contains(fourcc) && !modifiers.contains(modifier) {
+                modifiers.push(*modifier);
+            }
+        }
+
+        (formats, modifiers)
+    }
+
+    /// wm renegotiated while connected: re-advertise its current formats
+    /// and modifiers so the consumer renegotiates against them.
+    pub(super) fn refresh_formats(&mut self, requests: &mut Vec<WmRequest>) {
+        let offered = self.offered_formats();
+
+        // Same list: the consumer keeps its format and buffers.
+        if offered == self.advertised {
+            return;
+        }
+
+        let Some(node) = &mut self.node else {
+            return;
+        };
+
+        if let Err(error) = node.set_formats(&offered.0, &offered.1) {
+            eprintln!("wm-portal: format refresh failed: {error:?}");
+            return self.end(Some(reason::ERROR), requests);
+        }
+
+        self.advertised = offered;
+        self.drain_node(requests);
     }
 
     /// PipeWire wants buffers: reuse the wm pool when it fits, else ask

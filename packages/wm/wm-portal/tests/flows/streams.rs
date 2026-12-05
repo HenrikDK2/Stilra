@@ -5,12 +5,12 @@ use crate::support::{
     pipewire::DaemonOptions,
     screencast::{PICK_OUTPUT, Session},
     string,
-    wm_capture::{FORMAT_XRGB8888, Rect},
+    wm_capture::{FORMAT_ARGB8888, FORMAT_XRGB8888, Rect},
     wm_frames::FrameSpec,
 };
 
 use stilra_dbus::{Kind, Message, Value};
-use stilra_pipewire::meta::Region;
+use stilra_pipewire::{meta::Region, node::VideoFormat};
 
 pub(super) const APP: &str = "com.discordapp.Discord";
 
@@ -262,6 +262,32 @@ fn extra_viewers_reported_and_suspend_keeps_the_pool() {
 
     assert_eq!(received.buffer_id, slot);
     assert_eq!(flow.wm().session(0).pools.len(), 1, "no wm reallocation");
+}
+
+#[test]
+fn wm_renegotiation_refreshes_the_announced_formats() {
+    let (mut flow, _, _, started) = shared(DaemonOptions::default(), PICK_OUTPUT, &[]);
+
+    assert_eq!(started.code, 0);
+
+    let stream = flow.pipewire_stream(0);
+
+    wait_armed(&mut flow);
+
+    let announced = |stream: &crate::support::pipewire::Stream| {
+        stream.announced().map(|params| params.format_ids())
+    };
+
+    assert_eq!(
+        announced(flow.pipewire().stream(stream)),
+        Some(vec![VideoFormat::Bgrx.spa_id()])
+    );
+
+    // wm now also offers ARGB8888: the consumer sees both.
+    flow.wm().renegotiate_formats(0, vec![FORMAT_ARGB8888]);
+    flow.wait_stream(stream, |stream| {
+        announced(stream) == Some(vec![VideoFormat::Bgrx.spa_id(), VideoFormat::Bgra.spa_id()])
+    });
 }
 
 #[test]

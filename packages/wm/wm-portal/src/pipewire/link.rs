@@ -7,7 +7,9 @@ use std::os::fd::{AsFd, BorrowedFd};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 
-use stilra_pipewire::node::{ClientNode, Config, Event, NegotiatedFormat, Outbox, Plane};
+use stilra_pipewire::node::{
+    ClientNode, Config, Event, NegotiatedFormat, Outbox, Plane, VideoFormat,
+};
 
 use stilra_pipewire::{Error, Result};
 use stilra_sys::eventfd::EventFd;
@@ -107,6 +109,15 @@ impl NodeLink {
     /// that modifier and re-announce the remaining formats (MemFd at least).
     pub(crate) fn modifier_failed(&mut self) -> Result<()> {
         self.node.modifier_failed(&mut self.outbox)?;
+
+        self.flush()
+            .map_err(|_| Error::State("PipeWire connection write failed"))
+    }
+
+    /// Replaces the announced formats and modifiers and re-announces them.
+    pub(crate) fn set_formats(&mut self, formats: &[VideoFormat], modifiers: &[u64]) -> Result<()> {
+        self.node
+            .set_formats(formats, modifiers, &mut self.outbox)?;
 
         self.flush()
             .map_err(|_| Error::State("PipeWire connection write failed"))

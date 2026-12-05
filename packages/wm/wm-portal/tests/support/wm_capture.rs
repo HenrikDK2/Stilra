@@ -9,6 +9,9 @@ use std::fs::File;
 /// DRM fourcc XR24 (BGRx in memory), the one format the fake wm produces.
 pub const FORMAT_XRGB8888: u32 = 0x3432_5258;
 
+/// DRM fourcc AR24 (BGRA in memory), offered only when a flow adds it.
+pub const FORMAT_ARGB8888: u32 = 0x3432_5241;
+
 /// `wm_share_picker_v1.output` scale is 120ths.
 pub const SCALE_ONE: u32 = 120;
 
@@ -182,6 +185,8 @@ pub struct CaptureConfig {
     pub toplevels: Vec<ToplevelSpec>,
     pub constraints: Constraints,
     pub keepalive_ms: u32,
+    /// Formats offered after XRGB8888.
+    pub extra_formats: Vec<u32>,
 }
 
 impl CaptureConfig {

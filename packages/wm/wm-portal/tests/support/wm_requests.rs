@@ -212,6 +212,11 @@ pub(super) fn negotiate(link: &mut SessionLink, config: &CaptureConfig) {
         constraints.max_height,
     );
     link.resource.format(FORMAT_XRGB8888);
+
+    for fourcc in &config.extra_formats {
+        link.resource.format(*fourcc);
+    }
+
     link.resource.policy(0, config.keepalive_ms);
     link.resource.done(link.serial);
 }

@@ -64,6 +64,22 @@ impl Params {
         range_max(value).as_rectangle().ok()
     }
 
+    /// SPA video format ids of the first EnumFormat, default first.
+    pub fn format_ids(&self) -> Vec<u32> {
+        let Some(value) = self.enum_format_value(ids::format::VIDEO_FORMAT) else {
+            return Vec::new();
+        };
+
+        match value.as_choice() {
+            Ok(choice) => choice
+                .values()
+                .skip(1)
+                .map(|element| element.as_id().unwrap())
+                .collect(),
+            Err(_) => vec![value.as_id().unwrap()],
+        }
+    }
+
     /// Largest maxFramerate of the first EnumFormat.
     pub fn max_framerate(&self) -> Option<Fraction> {
         let value = self.enum_format_value(ids::format::VIDEO_MAX_FRAMERATE)?;

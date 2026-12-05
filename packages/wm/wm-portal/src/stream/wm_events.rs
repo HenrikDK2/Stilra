@@ -11,6 +11,18 @@ use std::os::fd::OwnedFd;
 use stilra_pipewire::meta::Region;
 
 impl Stream {
+    /// End of wm's offer: the first one connects the node, later ones
+    /// refresh the formats the consumer sees.
+    fn offer_done(&mut self, serial: u32, requests: &mut Vec<WmRequest>) {
+        self.offer.serial = Some(serial);
+
+        if self.phase == Phase::Offering {
+            self.connect(requests);
+        } else {
+            self.refresh_formats(requests);
+        }
+    }
+
     pub fn capture_event(
         &mut self,
         event: CaptureEvent,
@@ -35,13 +47,7 @@ impl Stream {
                 self.offer.modifiers.push((fourcc, modifier));
             }
             CaptureEvent::Policy { keepalive_ms, .. } => self.offer.keepalive_ms = keepalive_ms,
-            CaptureEvent::Done { serial } => {
-                self.offer.serial = Some(serial);
-
-                if self.phase == Phase::Offering {
-                    self.connect(requests);
-                }
-            }
+            CaptureEvent::Done { serial } => self.offer_done(serial, requests),
             CaptureEvent::Stopped { .. } => self.end(None, requests),
             CaptureEvent::SlotMemfd {
                 slot,
