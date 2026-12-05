@@ -53,6 +53,23 @@ impl Screen {
         }
     }
 
+    /// Repaints the surface when the dashboard glass grows or shrinks, for example
+    /// when an inline detail opens.
+    fn sync_glass(&mut self) {
+        let glass = match self.drawer {
+            Some(_) => self.drawer_layout().glass,
+            None => Default::default(),
+        };
+
+        if glass != self.glass {
+            self.glass = glass;
+
+            if let Some(first) = self.dirty.first_mut() {
+                *first = true;
+            }
+        }
+    }
+
     /// Measure mode: dirty bit count, paint time in ns and pixel storage in bytes.
     fn report_paint(dirty: &[bool], start: std::time::Instant, backing_bytes: usize) {
         let message = if dirty[0] {
@@ -91,6 +108,7 @@ impl Screen {
             .ok_or("panel too large")?;
         self.prepare_rail(content, desktop, len);
         self.sync_clock_tint();
+        self.sync_glass();
 
         if !self.dirty.iter().any(|d| *d) {
             return Ok(());

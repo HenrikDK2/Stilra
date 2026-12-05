@@ -95,7 +95,7 @@ Esc closes the popup. Super+N or a click on the clock closes it. The selection r
 | Position, size | Right of the rail, bottom-anchored. 332 px wide, 14 px padding, 8 px gaps, height fits content, scaled down proportionally when taller than the output. Only present tiles take space. |
 | Content, top to bottom | Toggle tile grid; slider rows; media card; notifications row. No clock, no calendar, no System row (power and session actions belong to a separate surface, not this dashboard). |
 | Empty state | No present control: the dashboard still opens (same trigger, same Esc) and shows one 36 px glass note, "No controls available". It never resizes the layer surface differently from the populated case. |
-| Narrow outputs | Below 734 px the glass reserves 178 px so an inline detail card fits; the detail covers the top of the dashboard body. |
+| Narrow outputs | Below 734 px an inline detail covers the top of the dashboard body; the glass grows to 178 px only while it is open. |
 
 ### Toggle tile grid
 

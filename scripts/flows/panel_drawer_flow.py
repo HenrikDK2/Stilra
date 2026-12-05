@@ -69,16 +69,30 @@ def panel_drawer_tiles():
         # No device, no tile: a hotplugged sink adds the volume row in place.
         with connected(listener) as pulse:
             line(panel.stderr, b"panel-frame-ready")
-            assert band(frame(current), top, width) != bare
+            shot = frame(current)
+            row_top = glass_top(shot, closed, width, height)
 
-            # The row's chevron expands the detail card inline, a second click closes it.
-            click(current, "391", str(top + 36))
-            line(panel.stderr, rb"wl_surface.*damage\(94,")
+            if row_top == top:
+                # The device change and the glass resize paint as two frames.
+                line(panel.stderr, b"panel-frame-ready")
+                shot = frame(current)
+                row_top = glass_top(shot, closed, width, height)
+
+            assert band(shot, row_top, width) != bare
+
+            # The glass fits its content: one row, no room reserved for a detail.
+            assert row_top > top - 20
+
+            # The row's chevron expands the detail card inline, Escape closes it.
+            click(current, "391", str(row_top + 36))
+            line(panel.stderr, rb"wl_surface.*damage\((94|0),")
             line(panel.stderr, b"panel-frame-ready")
+            shot = frame(current)
+            detail_top = glass_top(shot, closed, width, height)
             popover = bytes.fromhex("493366")
-            assert popover in band(frame(current), top, width)
-            click(current, "391", str(top + 36))
-            line(panel.stderr, rb"wl_surface.*damage\(94,")
+            assert popover in band(shot, detail_top, width)
+            current.send("Escape")
+            line(panel.stderr, rb"wl_surface.*damage\((94|0),")
             line(panel.stderr, b"panel-frame-ready")
             pulse.update(16384)
 

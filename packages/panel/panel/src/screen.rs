@@ -36,6 +36,8 @@ pub struct Screen {
     pub calendar: crate::calendar::Calendar,
     /// Whether the rail clock is painted as the calendar popup owner.
     clock_open: bool,
+    /// Dashboard glass painted last; a change repaints the surface.
+    glass: stilra_ui::Rect,
     pub drawer_pointer: Interact,
     pub drawer_focus: Focus,
     pub tiles: crate::drawer::Tiles,
@@ -76,6 +78,7 @@ impl Screen {
                 day: 1,
             }),
             clock_open: false,
+            glass: Default::default(),
             drawer_pointer: Interact::default(),
             drawer_focus: Focus::default(),
             tiles: crate::drawer::Tiles::all(),

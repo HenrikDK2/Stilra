@@ -202,8 +202,8 @@ impl crate::Screen {
             && matches!(self.detail, Some(crate::popup::Detail::Status(_)))
     }
 
-    /// Dashboard geometry for the current output; narrow outputs reserve room for an inline detail.
+    /// Dashboard geometry for the current output; the glass grows only while an inline detail is open.
     pub fn drawer_layout(&self) -> Layout {
-        Layout::new(self.logical.1 as i32, &self.tiles, self.narrow())
+        Layout::new(self.logical.1 as i32, &self.tiles, self.inline_detail())
     }
 }
