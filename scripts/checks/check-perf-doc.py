@@ -55,7 +55,33 @@ def touches_performance_doc(sha):
     return PERFORMANCE_DOC in changed
 
 
+# File paths, source files and Rust paths do not belong in generic rules.
+SPECIFIC_NAME = re.compile(r"\b[\w-]+\.(?:rs|py|toml|md)\b|::|\b(?:src|libs|crates|scripts)/")
+
+
+def specific_rule_lines():
+    """Return rule lines in the performance doc that name files or functions."""
+    flagged = []
+
+    with open(PERFORMANCE_DOC, encoding="utf-8") as doc:
+        for number, line in enumerate(doc, start=1):
+            if line.startswith("- ") and SPECIFIC_NAME.search(line):
+                flagged.append(number)
+
+    return flagged
+
+
 def main():
+    flagged = specific_rule_lines()
+
+    if flagged:
+        lines = ", ".join(str(number) for number in flagged)
+        print(
+            f"perf doc: {PERFORMANCE_DOC} lines {lines} name files or functions. "
+            "Write rules as principles any component can apply."
+        )
+        return 1
+
     commits = branch_commits()
     measured = [sha for sha, message in commits if MEASUREMENT.search(message)]
 
