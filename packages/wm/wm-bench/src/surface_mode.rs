@@ -13,6 +13,8 @@ const DEFAULT_PROGRESS_FRAMES: u32 = 512;
 pub(crate) enum Mode {
     /// Commit one frame and then only react to configure events.
     Still,
+    /// Like `Still`, with a `shown` report for every committed size.
+    ResizeFrames,
     /// Commit a new frame on every frame callback.
     Animate,
     /// Animate and print the frame count once `progress_frames` callbacks arrived.
@@ -33,6 +35,7 @@ impl Mode {
     pub(crate) fn parse(name: Option<&str>) -> Self {
         match name {
             Some("animate") => Self::Animate,
+            Some("resize-frames") => Self::ResizeFrames,
             Some("progress") => Self::Progress,
             Some("gated") => Self::Gated,
             Some("commits") => Self::Commits,

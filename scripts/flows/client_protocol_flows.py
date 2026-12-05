@@ -35,6 +35,23 @@ def pointer_stream(s):
     return send
 
 
+def bench_resize_frames():
+    """A still bench client reports each new buffer after wm paints it."""
+    with session(env={"WM_BENCH_SIZE": "320x240", "WM_BENCH_CONTENT": "browser"}) as s:
+        pointer = pointer_stream(s)
+        client = s.process([BIN / "wm-bench", "surface", "resize-frames"], stdout=sp.PIPE)
+        line(client.stdout, rb"^shown$")
+
+        pointer("drag", "right", 160, 120)
+
+        for x in (145, 130, 140):
+            pointer("move", x, 120)
+            line(client.stdout, rb"^shown$")
+
+        pointer("button", "right", "up")
+        s.finish()
+
+
 def cursor_shape():
     with scratch() as icons:
         # `test` has no cursors of its own and inherits `text` from `base`.
