@@ -17,9 +17,9 @@ use wayland_client::{
         wl_surface::WlSurface,
     },
 };
-use wayland_protocols::wp::single_pixel_buffer::v1::client as pixel;
-use wayland_protocols::wp::viewporter::client::{
-    wp_viewport::WpViewport, wp_viewporter::WpViewporter,
+use wayland_protocols::wp::{
+    single_pixel_buffer::v1::client as pixel,
+    viewporter::client::{wp_viewport::WpViewport, wp_viewporter::WpViewporter},
 };
 
 /// Optional globals for a view with a solid backdrop. Missing protocols leave
@@ -104,6 +104,7 @@ impl SolidProtocols {
 
             Child { role, surface }
         };
+
         let content = child();
         let pieces = std::array::from_fn(|_| {
             let child = child();
@@ -226,8 +227,7 @@ impl SolidOverlay {
 
     pub(crate) fn paint<D>(
         &mut self,
-        logical: Size,
-        region: Rect,
+        (logical, region): (Size, Rect),
         scale: Scale,
         shm: &WlShm,
         queue: &QueueHandle<D>,

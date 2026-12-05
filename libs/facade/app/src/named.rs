@@ -263,8 +263,7 @@ impl<K: Copy + Send + Sync + 'static> NamedView<K> {
             .filter(|solid| solid.supports(self.logical, scale, backdrop))
         {
             if !solid.paint(
-                self.logical,
-                backdrop.region,
+                (self.logical, backdrop.region),
                 scale,
                 shm,
                 queue,
