@@ -7,8 +7,29 @@ use crate::{
 use stilra_sys::drm;
 use wm_core::layout::Rect;
 
+/// Removes this framebuffer when its scanout allocation leaves the session.
+pub(super) struct OwnedFramebuffer {
+    card: drm::Card,
+    pub id: u32,
+}
+
+impl OwnedFramebuffer {
+    pub fn new(card: &drm::Card, description: drm::Framebuffer) -> std::io::Result<Self> {
+        Ok(Self {
+            card: card.clone(),
+            id: card.add_fb2(description)?,
+        })
+    }
+}
+
+impl Drop for OwnedFramebuffer {
+    fn drop(&mut self) {
+        let _ = self.card.remove_fb(self.id);
+    }
+}
+
 pub(super) struct Buffer {
-    pub(super) fb: u32,
+    pub(super) fb: OwnedFramebuffer,
     pitch: usize,
     format: u32,
     target: Pixels,
@@ -25,14 +46,17 @@ impl Buffer {
             return Err("invalid dumb buffer layout".into());
         }
 
-        let fb = plan.card.add_fb2(drm::Framebuffer {
-            width: w,
-            height: h,
-            pixel_format: format,
-            handles: [dumb.handle(), 0, 0, 0],
-            pitches: [pitch, 0, 0, 0],
-            ..Default::default()
-        })?;
+        let fb = OwnedFramebuffer::new(
+            &plan.card,
+            drm::Framebuffer {
+                width: w,
+                height: h,
+                pixel_format: format,
+                handles: [dumb.handle(), 0, 0, 0],
+                pitches: [pitch, 0, 0, 0],
+                ..Default::default()
+            },
+        )?;
         let mut damage = Damage::new(w as i32, h as i32);
         damage.add(Rect::new(0, 0, w as i32, h as i32));
 

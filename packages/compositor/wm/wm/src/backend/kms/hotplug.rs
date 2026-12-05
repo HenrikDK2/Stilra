@@ -53,7 +53,7 @@ impl Session<'_> {
         Ok(())
     }
 
-    fn reconcile_inputs(&mut self, state: &mut State) -> plan::Result<()> {
+    pub(crate) fn reconcile_inputs(&mut self, state: &mut State) -> plan::Result<()> {
         for slot in 0..self.inputs.len() {
             let replaced = self.inputs[slot]
                 .as_ref()
@@ -66,14 +66,16 @@ impl Session<'_> {
 
         let known = |path: &Path| self.inputs.iter().flatten().any(|input| input.path == path);
 
-        for input in plan::open_new_inputs(false, known)? {
+        for input in
+            plan::open_new_inputs(false, |path| self.devices.borrow_mut().input(path), known)?
+        {
             self.add_input(input, state)?;
         }
 
         Ok(())
     }
 
-    pub(super) fn open_inputs(&mut self, state: &mut State) -> plan::Result<()> {
+    pub(crate) fn open_inputs(&mut self, state: &mut State) -> plan::Result<()> {
         self.reconcile_inputs(state)?;
 
         if !self.inputs.iter().flatten().any(|input| input.is_keyboard) {
@@ -87,7 +89,7 @@ impl Session<'_> {
             .filter(|input| input.is_keyboard)
             .find_map(|input| input.device.num_lock_led().ok().flatten());
 
-        if let Some(enabled) = num_lock.or_else(|| self.tty.num_lock_led().ok()) {
+        if let Some(enabled) = num_lock {
             state.set_num_lock(enabled);
         }
 
@@ -97,7 +99,6 @@ impl Session<'_> {
                 .flatten()
                 .filter(|input| input.is_keyboard)
                 .find_map(|input| input.device.caps_lock_led().ok().flatten())
-                .or_else(|| self.tty.caps_lock_led().ok())
         });
 
         Ok(())
@@ -107,17 +108,13 @@ impl Session<'_> {
         let plan::ReadableInput {
             path,
             name,
-            mut device,
+            device,
             kind,
             keyboard,
         } = input;
         let Some(mut routed) = Routed::classify(kind, &name, &device) else {
             return Ok(());
         };
-
-        if keyboard && let Ok(writable) = evdev::Device::open_with_led_control(&path) {
-            device = writable;
-        }
 
         if matches!(
             kind,
@@ -172,9 +169,29 @@ impl Session<'_> {
         Ok(())
     }
 
+    pub fn pause_input(&mut self, device: stilra_login::DeviceId, state: &mut State) {
+        let slot = self.inputs.iter().position(|input| {
+            input.as_ref().is_some_and(|input| {
+                input
+                    .device
+                    .metadata()
+                    .is_ok_and(|meta| stilra_login::DeviceId::from(meta.rdev()) == device)
+            })
+        });
+
+        if let Some(slot) = slot {
+            self.remove_input(slot, state);
+        }
+    }
+
     pub(super) fn remove_input(&mut self, slot: usize, state: &mut State) {
         self.release_pressed(slot, state);
-        self.inputs[slot] = None;
+
+        if let Some(input) = self.inputs[slot].take() {
+            let _ = self.poll.unwatch(input.device.as_fd());
+            let _ = input.device.grab(false);
+        }
+
         state
             .trace
             .push(Event::Number("kms-input-remove", slot as u64));

@@ -22,9 +22,9 @@ let
 
   # One installable component: builds `crates` (cargo -p names) and nothing else.
   # Tests run through `just check`, never inside a nix build.
-  component = { pname, crates, inputs ? [ ], postInstall ? "" }:
+  component = { pname, crates, inputs ? [ ], postInstall ? "", passthru ? {} }:
     platform.buildRustPackage {
-      inherit pname version src postInstall;
+      inherit pname version src postInstall passthru;
       cargoLock.lockFile = ../Cargo.lock;
       cargoBuildFlags = pkgs.lib.concatMap (crate: [ "-p" crate ]) crates;
       doCheck = false;
@@ -37,6 +37,13 @@ let
     pname = "wm";
     crates = [ "wm" "wm-calibrate" ];
     inputs = buildInputs;
+    passthru.providedSessions = [ "stilra" ];
+    postInstall = ''
+      install -Dm644 packages/compositor/wm/stilra.desktop "$out/share/wayland-sessions/stilra.desktop"
+      install -Dm755 packages/compositor/wm/stilra-session "$out/bin/stilra-session"
+      wrapProgram "$out/bin/stilra-session" \
+        --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.coreutils pkgs.dbus pkgs.systemd ]}
+    '';
   };
 
   wallpaper = component { pname = "wallpaper"; crates = [ "wm-wallpaper" ]; };

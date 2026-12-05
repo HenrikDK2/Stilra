@@ -16,6 +16,7 @@ pub(in crate::backend::kms) struct ReadableInput {
 
 pub(in crate::backend::kms) fn open_new_inputs(
     verbose: bool,
+    mut open: impl FnMut(&std::path::Path) -> std::io::Result<Device>,
     known: impl Fn(&std::path::Path) -> bool,
 ) -> Result<Vec<ReadableInput>> {
     let mut devices = Vec::new();
@@ -28,8 +29,8 @@ pub(in crate::backend::kms) fn open_new_inputs(
             continue;
         }
 
-        let opened =
-            Device::open(&input.node).and_then(|d| Ok((d.capabilities()?, d.identity()?, d)));
+        let opened = open(&input.node).and_then(|d| Ok((d.capabilities()?, d.identity()?, d)));
+
         match opened {
             Ok((caps, id, d)) if caps.kind().is_some() => {
                 // The Steam Controller Puck emulates a USB keyboard even with no controller paired.
@@ -65,7 +66,7 @@ pub(in crate::backend::kms) fn open_new_inputs(
 }
 
 pub(in crate::backend::kms) fn readable_inputs(verbose: bool) -> Result<()> {
-    let devices = open_new_inputs(verbose, |_| false)?;
+    let devices = open_new_inputs(verbose, |path| Device::open(path), |_| false)?;
 
     if !devices.iter().any(|d| d.keyboard) {
         return Err("no readable keyboard; join the input group and log in again, or install a udev uaccess rule".into());

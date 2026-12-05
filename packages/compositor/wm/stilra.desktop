@@ -1,0 +1,5 @@
+[Desktop Entry]
+Name=Stilra
+Type=Application
+Exec=stilra-session
+DesktopNames=wm

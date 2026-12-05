@@ -1,0 +1,155 @@
+"""Login tests use a private bus, pipe-backed device leases and the fake KMS clock."""
+
+import os
+import shutil
+import subprocess as sp
+from pathlib import Path
+
+from jeepney import DBusAddress, HeaderFields, new_method_return, new_signal
+from jeepney.bus_messages import message_bus
+from jeepney.fds import FileDescriptor
+from jeepney.io.blocking import open_dbus_connection
+
+from flow_session import BIN, line, scratch
+from picker_flow import bus
+
+SESSION = DBusAddress("/test/session", interface="org.freedesktop.login1.Session")
+
+
+def live_session(outcome="exit"):
+    with (
+        scratch() as root,
+        bus() as address,
+        open_dbus_connection(address, enable_fds=True) as peer,
+    ):
+        assert peer.send_and_get_reply(
+            message_bus.RequestName("org.freedesktop.login1", 4)
+        ).body == (1,)
+        env = dict(
+            os.environ,
+            XDG_RUNTIME_DIR=str(root),
+            XDG_CONFIG_HOME=str(root),
+            XDG_STATE_HOME=str(root),
+            DBUS_SYSTEM_BUS_ADDRESS=address,
+            DBUS_SESSION_BUS_ADDRESS=f"unix:path={root}/bus",
+            WM_TEST_COMPANIONS="off",
+            WM_TEST_IDLE="off",
+            WM_PORTAL="",
+            WM_TEST_KMS_SEAT="1",
+            WM_TEST_KMS_NODES=str(root),
+            WM_TEST_TIME_SCALE="50" if outcome == "watchdog" else "1",
+        )
+
+        if outcome == "watchdog":
+            (root / "hold-flip").touch()
+
+        args = [
+            BIN / "wm",
+            "--backend",
+            "headless",
+            "--socket",
+            "wm-test",
+            "--size",
+            "320x240",
+            "--kms-fake",
+            "clock",
+            "--planes",
+            "default",
+            "--renderer",
+            "software",
+            "--xwayland",
+            "off",
+        ]
+
+        def call(member):
+            message = peer.receive(timeout=3)
+            assert message.header.fields.get(HeaderFields.member) == member, message
+
+            return message
+
+        wm = sp.Popen(args, env=env, stdout=sp.PIPE, stderr=sp.PIPE)
+
+        try:
+            peer.send(new_method_return(call("GetSessionByPID"), "o", (SESSION.object_path,)))
+            peer.send(new_method_return(call("Get"), "v", (("(so)", ("seat-test", "/test/seat")),)))
+            control = call("TakeControl")
+            assert control.body == (False,)
+            peer.send(new_method_return(control))
+            device = call("TakeDevice")
+            assert device.body == (0, 0)
+            read_fd, write_fd = os.pipe()
+
+            with os.fdopen(read_fd, "rb") as lease, FileDescriptor(write_fd) as fd:
+                peer.send(new_method_return(device, "hb", (fd, False)))
+                fd.close()
+                line(wm.stdout, b"wm-test")
+
+                if outcome == "watchdog":
+                    line(wm.stderr, b"startup watchdog: no output presented")
+                    assert wm.wait(timeout=2) != 0
+                else:
+                    line(wm.stderr, b"fake seat presented")
+                    kind = "gone" if outcome == "error" else "pause"
+                    peer.send(new_signal(SESSION, "PauseDevice", "uus", (0, 0, kind)))
+
+                    if outcome == "error":
+                        line(wm.stderr, b"display device removed")
+                        assert wm.wait(timeout=2) != 0
+                    else:
+                        ack = call("PauseDeviceComplete")
+                        assert lease.read() == b""
+                        peer.send(new_method_return(ack))
+                        resume_output(peer, wm)
+
+                assert lease.read() == b""
+        finally:
+            if wm.poll() is None:
+                wm.kill()
+
+            wm.wait()
+
+
+def resume_output(peer, wm):
+    read_fd, write_fd = os.pipe()
+
+    with os.fdopen(read_fd, "rb") as lease, FileDescriptor(write_fd) as fd:
+        peer.send(new_signal(SESSION, "ResumeDevice", "uuh", (0, 0, fd)))
+        fd.close()
+        line(wm.stderr, b"fake KMS resumed")
+        line(wm.stderr, b"fake seat presented")
+        wm.terminate()
+        assert wm.wait(timeout=2) == 0
+        assert lease.read() == b""
+
+
+def session_wrapper():
+    source = Path(__file__).resolve().parents[2] / "packages/compositor/wm/stilra-session"
+
+    with scratch() as root:
+        shutil.copy(source, root)
+
+        for name, script in {
+            "dbus-update-activation-environment": 'echo "import $*"',
+            "systemd-cat": 'cat > "$XDG_STATE_HOME/journal"',
+            "wm": 'echo "$XDG_SESSION_TYPE $XDG_CURRENT_DESKTOP $WAYLAND_DISPLAY $*"; exit 42',
+        }.items():
+            path = root / name
+            path.write_text("#!/bin/sh\n" + script + "\n")
+            path.chmod(0o755)
+
+        env = dict(os.environ, PATH=f"{root}:{os.environ['PATH']}", XDG_STATE_HOME=str(root))
+        result = sp.run(["bash", root / source.name], env=env, capture_output=True)
+        assert result.returncode == 42
+        log = (root / "stilra/session.log").read_text()
+        assert log == (root / "journal").read_text()
+        imported = log.splitlines()[0].split()
+        assert imported[:2] == ["import", "--systemd"]
+        assert {
+            "WAYLAND_DISPLAY",
+            "XDG_CURRENT_DESKTOP",
+            "XDG_SESSION_TYPE",
+            "XDG_SESSION_DESKTOP",
+        }.issubset(imported[2:])
+        session_type, desktop, display, *args = log.splitlines()[-1].split()
+        assert (session_type, desktop) == ("wayland", "wm")
+        assert args == ["--backend", "kms", "--socket", display]

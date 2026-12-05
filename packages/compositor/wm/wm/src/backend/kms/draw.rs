@@ -170,7 +170,7 @@ impl Session<'_> {
         } else {
             &mut self.flip
         };
-        req.set(self.plan.plane, &self.fb, b.fb.into())?;
+        req.set(self.plan.plane, &self.fb, b.fb.id.into())?;
         super::scanout::apply(self.scanout_device.as_ref(), s, req)?;
 
         if let Some(prop) = &self.vrr {
@@ -231,15 +231,13 @@ impl Session<'_> {
                 }
 
                 let sdr = [
-                    super::Buffer::new(self.plan, super::plan::FORMAT)?,
-                    super::Buffer::new(self.plan, super::plan::FORMAT)?,
+                    super::Buffer::new(&self.plan, super::plan::FORMAT)?,
+                    super::Buffer::new(&self.plan, super::plan::FORMAT)?,
                 ];
                 let old_buffers = std::mem::replace(&mut self.buffers, sdr);
                 self.draw(s)?;
 
-                for old in old_buffers {
-                    self.plan.card.remove_fb(old.fb)?;
-                }
+                drop(old_buffers);
 
                 return Ok(());
             }
@@ -270,7 +268,7 @@ impl Session<'_> {
 
         if self.modeset {
             self.modeset = false;
-            self.open_inputs(s)?;
+            self.reconcile_inputs(s)?;
         }
 
         self.cursor_moved = false;

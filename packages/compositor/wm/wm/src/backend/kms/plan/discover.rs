@@ -18,7 +18,10 @@ impl Plan {
         clippy::cognitive_complexity,
         reason = "quality backlog: simplify branches"
     )]
-    pub fn discover(opts: &Options) -> Result<Self> {
+    pub fn discover(
+        opts: &Options,
+        mut open: impl FnMut(&std::path::Path) -> io::Result<Card>,
+    ) -> Result<Self> {
         if !opts.dry
             && opts.named.iter().any(|output| {
                 output.enabled
@@ -29,13 +32,9 @@ impl Plan {
             return Err("KMS output transforms require --dry-run".into());
         }
 
-        let input_check = readable_inputs(opts.dry);
-
         let dry_input_check = if opts.dry {
-            input_check
+            readable_inputs(true)
         } else {
-            input_check?;
-            device::vt::Console::check()?;
             Ok(())
         };
 
@@ -52,12 +51,21 @@ impl Plan {
                 continue;
             }
 
-            let card = Card::open(&node.node, !opts.dry).map_err(|e| {
-                format!(
-                    "{}: {e}; requires DRM seat access (video group)",
-                    node.node.display()
-                )
-            })?;
+            let card = match open(&node.node) {
+                Ok(card) => card,
+                Err(error) if !opts.dry && opts.card.is_none() => {
+                    eprintln!("skipping {}: {error}", node.node.display());
+                    continue;
+                }
+                Err(error) => {
+                    return Err(format!(
+                        "{}: {error}; requires DRM seat access (video group)",
+                        node.node.display()
+                    )
+                    .into());
+                }
+            };
+
             card.atomic()?;
 
             if !card.monotonic_timestamps()? {

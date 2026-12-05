@@ -2,9 +2,11 @@
 #![forbid(unsafe_code)]
 
 mod call;
+mod seat;
 mod session;
 
 pub use call::{PowerAction, Request, RequestKind};
+pub use seat::{DeviceEvent, DeviceId, Seat};
 pub use session::{SessionBuilder, SessionControl, SessionEvent};
 
 const SERVICE: &str = "org.freedesktop.login1";

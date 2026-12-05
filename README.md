@@ -53,14 +53,16 @@ for a full example and the nixpkgs license policy.
 
 ## First start
 
-Log in to your existing Wayland desktop from your display manager, or start that
-desktop as usual after logging in on a TTY. Then open a terminal in it and run
-`nix run .#nested` from the Stilra checkout, or `wm --backend nested` if you
-installed Stilra in your profile. A standalone Stilra login from a TTY
-or display manager is still pending. The direct display backend (`--backend kms`)
-currently requires `--dry-run` and only checks a display setup.
+With the NixOS Stilra module enabled, choose **Stilra** in SDDM, GDM or LightDM.
+In a greetd session chooser select Stilra, or enter `stilra-session` as the command.
+From a local text-console login, run `stilra-session`. The session uses one connected
+output and your usual config. Press Ctrl+Alt+Backspace for an emergency logout, or
+Mod+Shift+E to quit normally. Select Plasma at the next login to switch back.
+Read `$XDG_STATE_HOME/stilra/session.log` (default `~/.local/state/stilra/session.log`)
+or `journalctl -t stilra-session -b` for startup errors. See the [first hardware test](docs/hardware-test.md).
 
-Stilra opens in its own resizable window. The left rail shows workspaces, apps,
+For a preview inside an existing Wayland desktop, run `nix run .#nested` from the
+checkout or `wm --backend nested`. Stilra opens in its own resizable window. The left rail shows workspaces, apps,
 status controls and a clock. Open an app to see it tile into the workspace.
 Click inside the window to capture input when the host supports shortcut
 inhibition. Press Right Ctrl to release it (`nested-host-key` in the config).

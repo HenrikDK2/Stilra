@@ -28,13 +28,13 @@ pub(crate) trait Device {
 }
 
 /// A DRM card whose plane properties were validated once at startup.
-pub(crate) struct CardDevice<'a> {
-    card: &'a drm::Card,
-    properties: Vec<(u32, Prop, drm::ScalarProperty<'a>)>,
+pub(crate) struct CardDevice {
+    card: drm::Card,
+    properties: Vec<(u32, Prop, drm::ScalarProperty)>,
 }
 
-impl<'a> CardDevice<'a> {
-    pub(crate) fn new(card: &'a drm::Card, planes: &[KmsPlane]) -> io::Result<Self> {
+impl CardDevice {
+    pub(crate) fn new(card: &drm::Card, planes: &[KmsPlane]) -> io::Result<Self> {
         let mut properties = Vec::new();
 
         for plane in planes {
@@ -47,7 +47,10 @@ impl<'a> CardDevice<'a> {
             }
         }
 
-        Ok(Self { card, properties })
+        Ok(Self {
+            card: card.clone(),
+            properties,
+        })
     }
 
     /// Copies `request` into `out`, the request the backend commits.
@@ -71,7 +74,7 @@ impl<'a> CardDevice<'a> {
     }
 }
 
-impl Device for CardDevice<'_> {
+impl Device for CardDevice {
     fn add_fb(&mut self, image: &Image) -> io::Result<u32> {
         let mut framebuffer = drm::Framebuffer {
             width: image.width as u32,

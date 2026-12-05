@@ -104,6 +104,12 @@ impl Device {
             .write(write)
             .custom_flags(O_NONBLOCK)
             .open(path)?;
+        Self::from_file(file)
+    }
+
+    /// Adopt an evdev file description leased by the session manager.
+    pub fn from_file(file: File) -> io::Result<Self> {
+        crate::inherit::nonblocking(&file)?;
         super::device::check_node(&file, INPUT_MAJOR)?;
 
         Ok(Self(file))

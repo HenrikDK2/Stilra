@@ -6,6 +6,7 @@
 //! it. Pointer motion only moves the plane. An image larger than the buffers
 //! leaves the plane; the software cursor draws it until a smaller one shows.
 
+use super::buffer::OwnedFramebuffer;
 use super::{CursorPlane, Plan, Session, plan::Result};
 use crate::backend::sprite::sprite_rect;
 use crate::cursor_theme::Image;
@@ -18,7 +19,7 @@ const LEGACY_SIZE: (u32, u32) = (64, 64);
 
 pub(super) struct CursorImages {
     size: (u32, u32),
-    fbs: [u32; 2],
+    fbs: [OwnedFramebuffer; 2],
     maps: [drm::DumbMapping<'static>; 2],
     pitch: usize,
     shown: usize,
@@ -47,7 +48,7 @@ impl CursorImages {
 
     /// Framebuffer the plane shows.
     pub(super) fn fb(&self) -> u32 {
-        self.fbs[self.shown]
+        self.fbs[self.shown].id
     }
 
     /// Plane buffer size in pixels.
@@ -106,7 +107,7 @@ impl CursorImages {
 
 /// The cursor plane with its properties and images; `None` without a plane or
 /// when its buffers cannot be made (software cursor).
-pub(super) fn plane(plan: &Plan) -> Result<Option<CursorPlane<'_>>> {
+pub(super) fn plane(plan: &Plan) -> Result<Option<CursorPlane>> {
     let card = &plan.card;
 
     let Some(id) = plan.cursor else {
@@ -145,7 +146,7 @@ pub(super) fn plane(plan: &Plan) -> Result<Option<CursorPlane<'_>>> {
     }))
 }
 
-impl CursorPlane<'_> {
+impl CursorPlane {
     /// Whether the plane can show the pointer's current image.
     pub(super) fn fits(&self, cursor: &Cursor) -> bool {
         self.images.fits(cursor.image())
@@ -225,18 +226,21 @@ impl Session<'_> {
 fn plane_buffer(
     card: &drm::Card,
     size: (u32, u32),
-) -> Result<((u32, drm::DumbMapping<'static>), usize)> {
+) -> Result<((OwnedFramebuffer, drm::DumbMapping<'static>), usize)> {
     let dumb = card.create_dumb(size.0, size.1, 32)?;
     let pitch = dumb.pitch();
 
-    let fb = card.add_fb2(drm::Framebuffer {
-        width: size.0,
-        height: size.1,
-        pixel_format: u32::from_le_bytes(*b"AR24"),
-        handles: [dumb.handle(), 0, 0, 0],
-        pitches: [pitch, 0, 0, 0],
-        ..Default::default()
-    })?;
+    let fb = OwnedFramebuffer::new(
+        card,
+        drm::Framebuffer {
+            width: size.0,
+            height: size.1,
+            pixel_format: u32::from_le_bytes(*b"AR24"),
+            handles: [dumb.handle(), 0, 0, 0],
+            pitches: [pitch, 0, 0, 0],
+            ..Default::default()
+        },
+    )?;
 
     Ok(((fb, dumb.into_mapping()?), pitch as usize))
 }

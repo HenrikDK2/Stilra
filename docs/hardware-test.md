@@ -1,34 +1,19 @@
 # Single-output KMS acceptance
 
-Current CLI supports KMS discovery and planning only. Live launch fails with
-`--backend kms requires --dry-run`, including through `scripts/dev/tty-check`.
-Run the dry-run commands now. Use the live VT steps after live KMS is enabled.
+## First login (owner only)
 
-## Owner prerequisites
-
-Review found SysRq disabled, sshd inactive and the seat owner outside the input group.
-
-1. Run `sudo usermod -aG input "$USER"`, log out and log in again. Declarative NixOS users can lose this membership on rebuild. Add `"input"` to the existing groups in `configuration.nix` (for example, `users.users.<name>.extraGroups = [ "input" ];`), run `sudo nixos-rebuild switch`, and log in again. Confirm with `id -nG`. Alternatively, install a seat-specific udev uaccess rule for the keyboard and relative pointer event nodes.
-2. Run `sudo systemctl start sshd`. From a second device, run `ssh <user>@<host>`, confirm `sudo -v` works and keep the login open.
-3. Run `sudo sysctl -w kernel.sysrq=1`. Record the KDE VT with `loginctl show-session "$XDG_SESSION_ID" -p VTNr --value`.
-4. Enable Adaptive Sync in the monitor OSD. Switch to a free text VT, log in, and record its number with `tty`.
-5. Run `nix develop -c scripts/dev/tty-check --dry-run`. Read-only discovery reports one connector per run. Pass `--card` and `--output` to choose it. Confirm the intended keyboard and pointer are readable and check connector, timing, planes and VRR floor.
+1. Keep Plasma installed and confirm you can log in on a second text VT. Enable the Stilra NixOS module. Record the active seat and VT with `loginctl session-status`.
+2. Log out and choose Stilra in SDDM, GDM, LightDM or a greetd chooser. For a greetd command prompt or local TTY login, run `stilra-session`. The login must have a local logind seat.
+3. Check that the selected output lights at its preferred mode, the pointer moves, and typing works in a terminal. Switch to another VT and back. Confirm the same terminal repaints and accepts input.
+4. Press Ctrl+Alt+Backspace. Confirm the greeter or calling shell returns. Repeat with Mod+Shift+E. A startup without a first presentation should exit with a watchdog line within ten seconds of wm startup.
 
 ## Run on the text VT
 
-    nix develop -c scripts/dev/tty-check --card card1 --output DP-1 --mode 5120x1440@119.97 --vrr auto --launcher 'wofi --show drun'
-
-- Check background, cursor and OSD timing. Open two terminals with Super+Return. Check typing, repeat, pointer focus, clicks, scroll and launcher dismissal. Exercise the [Phase 1 bindings](phase1.md#keybindings).
-- Run the VRR, timing, input and session checks below.
-- Exit with Super+Shift+E. Verify shell echo, keyboard and KDE. Repeat with Ctrl+Alt+Backspace and remote SIGTERM.
+For the login smoke test, run `stilra-session` from a local TTY login. For the optional per-feature traces below, `nix develop -c scripts/dev/tty-check` accepts wm options and prints its trace directory.
 
 ## Recovery
 
-For a responsive compositor, try Ctrl+Alt+Backspace or Super+Shift+E. For a stall, use SSH first.
-
-1. From the verified SSH login, run `kill -TERM <test-wm-pid>`.
-2. After two seconds, if still running, use `kill -KILL <test-wm-pid>`. Run `sudo chvt <KDE-VT>`. Restore keyboard translation on the test VT with `sudo kbd_mode -u -C /dev/ttyN`, substituting its recorded number.
-3. EVIOCGRAB keeps SysRq keystrokes from the kernel. Once the grab is released (for example, after SIGKILL), try Alt+SysRq+R, release the keys, then Ctrl+Alt+Fn. As a last resort use Alt+SysRq+S, U, B for sync, read-only remount and reboot.
+If input fails, use the other VT or SSH and terminate the Stilra session with `loginctl terminate-session ID`. Select Plasma at the greeter. Save `journalctl -b -t stilra-session` and `${XDG_STATE_HOME:-$HOME/.local/state}/stilra/session.log`, plus the display manager, seat, connector and mode.
 
 ## VRR, timing, input and session
 

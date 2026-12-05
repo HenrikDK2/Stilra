@@ -192,10 +192,6 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
         return Err("backend unavailable".into());
     }
 
-    if backend == "kms" && !kms_options.dry {
-        return Err("--backend kms requires --dry-run".into());
-    }
-
     if outputs > 1 && backend == "kms" {
         return Err("--outputs needs the headless or nested backend".into());
     }

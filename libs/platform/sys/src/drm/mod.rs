@@ -175,6 +175,12 @@ impl Card {
             .write(writable)
             .custom_flags(O_NONBLOCK)
             .open(path)?;
+        Self::from_file(file)
+    }
+
+    /// Adopt a DRM file description leased by the session manager.
+    pub fn from_file(file: File) -> io::Result<Self> {
+        crate::inherit::nonblocking(&file)?;
         super::device::check_node(&file, DRM_MAJOR)?;
 
         Ok(Self {

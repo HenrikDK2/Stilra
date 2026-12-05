@@ -1,0 +1,239 @@
+use super::{Options, Plan, plan::Result};
+use std::{
+    collections::HashMap,
+    fs, io,
+    os::{
+        fd::{AsFd, OwnedFd},
+        unix::fs::MetadataExt,
+    },
+    path::Path,
+};
+
+use stilra_login::{DeviceEvent, DeviceId, Seat};
+use stilra_sys::{drm::Card, evdev::Device};
+
+pub(crate) const TOKEN: u64 = (1 << 55) + 3;
+
+pub(crate) struct Devices {
+    pub seat: Seat,
+    _console: stilra_sys::device::vt::ManagedConsole,
+    card: Option<DeviceId>,
+    inputs: HashMap<DeviceId, Option<OwnedFd>>,
+}
+
+fn id(path: &Path) -> io::Result<DeviceId> {
+    Ok(fs::metadata(path)?.rdev().into())
+}
+
+impl Devices {
+    pub fn new() -> io::Result<Self> {
+        let seat = Seat::acquire()?;
+        let console = stilra_sys::device::vt::ManagedConsole::guard(&seat)?;
+
+        Ok(Self {
+            seat,
+            _console: console,
+            card: None,
+            inputs: HashMap::new(),
+        })
+    }
+
+    pub fn discover(&mut self, options: &Options) -> Result<Plan> {
+        Plan::discover(options, |path| {
+            if let Some(previous) = self.card.take() {
+                self.seat.release(previous)?;
+            }
+
+            let device = id(path)?;
+            let fd = self.seat.take(device)?;
+            self.card = Some(device);
+            Card::from_file(fd.into())
+        })
+    }
+
+    pub fn resume(&self, options: &Options, fd: OwnedFd) -> Result<Plan> {
+        let mut file = Some(fd);
+        Plan::discover(options, |path| {
+            if Some(id(path)?) != self.card {
+                return Err(io::ErrorKind::NotFound.into());
+            }
+
+            Card::from_file(file.take().ok_or(io::ErrorKind::NotFound)?.into())
+        })
+    }
+
+    pub fn input(&mut self, path: &Path) -> io::Result<Device> {
+        let device = id(path)?;
+
+        if let std::collections::hash_map::Entry::Vacant(slot) = self.inputs.entry(device) {
+            slot.insert(Some(self.seat.take(device)?));
+        }
+
+        let fd = self.inputs[&device]
+            .as_ref()
+            .ok_or(io::ErrorKind::WouldBlock)?;
+
+        Device::from_file(fd.as_fd().try_clone_to_owned()?.into())
+    }
+
+    pub(super) fn take_fixture(&mut self) -> io::Result<OwnedFd> {
+        let device = DeviceId(0, 0);
+        let fd = self.seat.take(device)?;
+        self.card = Some(device);
+
+        Ok(fd)
+    }
+
+    pub fn is_card(&self, device: DeviceId) -> bool {
+        self.card == Some(device)
+    }
+
+    pub fn update_input(&mut self, event: DeviceEvent) {
+        match event {
+            DeviceEvent::Pause(device, kind) if kind == "gone" => {
+                self.inputs.remove(&device);
+            }
+            DeviceEvent::Pause(device, _) => {
+                self.inputs.insert(device, None);
+            }
+            DeviceEvent::Resume(device, fd) => {
+                self.inputs.insert(device, Some(fd));
+            }
+        }
+    }
+}
+
+pub(super) enum Change {
+    Pause { cooperative: bool },
+    Resume(OwnedFd),
+    RemoveInput(DeviceId),
+    RefreshInputs,
+}
+
+pub(super) fn changes(
+    devices: &std::cell::RefCell<Devices>,
+    mut apply: impl FnMut(Change) -> Result<()>,
+) -> Result<()> {
+    let events = devices.borrow_mut().seat.events()?;
+
+    for event in events {
+        match event {
+            DeviceEvent::Pause(id, kind) => {
+                if devices.borrow().is_card(id) {
+                    if kind == "gone" {
+                        return Err("display device removed".into());
+                    }
+
+                    apply(Change::Pause {
+                        cooperative: kind == "pause",
+                    })?;
+                } else {
+                    apply(Change::RemoveInput(id))?;
+                    devices
+                        .borrow_mut()
+                        .update_input(DeviceEvent::Pause(id, kind.clone()));
+                }
+
+                if kind == "pause" {
+                    devices.borrow_mut().seat.paused(id)?;
+                }
+            }
+            DeviceEvent::Resume(id, fd) if devices.borrow().is_card(id) => {
+                apply(Change::Resume(fd))?
+            }
+            resume => {
+                devices.borrow_mut().update_input(resume);
+                apply(Change::RefreshInputs)?;
+            }
+        }
+    }
+
+    Ok(())
+}
+
+pub(crate) fn start<'a>(
+    plan: Option<Plan>,
+    devices: Option<&'a std::cell::RefCell<Devices>>,
+    poll: &'a stilra_sys::event::Poll,
+    watchdog: Option<&'a stilra_sys::event::StallWatchdog>,
+) -> Result<Option<super::Session<'a>>> {
+    let Some(devices) = devices else {
+        return Ok(None);
+    };
+
+    poll.watch(devices.borrow().seat.as_fd(), TOKEN)?;
+    let plan = plan.ok_or("missing output plan")?;
+    let watchdog = watchdog.ok_or("missing display watchdog")?;
+    Ok(Some(super::Session::new(plan, devices, poll, watchdog)?))
+}
+
+pub(crate) fn dispatch<'a>(
+    devices: &'a std::cell::RefCell<Devices>,
+    kms: &mut Option<super::Session<'a>>,
+    options: &mut Options,
+    poll: &'a stilra_sys::event::Poll,
+    watchdog: &'a stilra_sys::event::StallWatchdog,
+    state: &mut crate::state::State,
+) -> Result<()> {
+    changes(devices, |change| {
+        match change {
+            Change::Pause { cooperative } => {
+                if let Some(mut active) = kms.take() {
+                    active.pause(state, cooperative)?;
+                    state.scanout = None;
+                    state.planes = None;
+                }
+            }
+            Change::RemoveInput(id) => {
+                if let Some(active) = kms {
+                    active.pause_input(id, state);
+                }
+            }
+            Change::Resume(fd) => {
+                if kms.is_some() {
+                    return Err("unexpected display resume".into());
+                }
+
+                let output = devices.borrow().resume(options, fd)?;
+
+                if (
+                    i32::from(output.mode.hdisplay),
+                    i32::from(output.mode.vdisplay),
+                ) != (state.w, state.h)
+                {
+                    return Err("display size changed on resume".into());
+                }
+
+                options.start_planes(state, None, Some(&output))?;
+                options.start_color(state, Some(&output), "kms", 1);
+                *kms = Some(super::Session::new(output, devices, poll, watchdog)?);
+                state.dirty.add(state.bounds());
+                state
+                    .trace
+                    .push(crate::trace::Event::Number("kms-resume", state.seq));
+            }
+            Change::RefreshInputs => {
+                if let Some(active) = kms {
+                    active.reconcile_inputs(state)?;
+                }
+            }
+        }
+
+        Ok(())
+    })
+}
+
+pub(crate) fn wait(
+    devices: Option<&std::cell::RefCell<Devices>>,
+    watchdog: Option<&stilra_sys::event::StallWatchdog>,
+    poll: &stilra_sys::event::Poll,
+) -> io::Result<u64> {
+    if devices.is_some_and(|devices| devices.borrow().seat.has_events()) {
+        return Ok(TOKEN);
+    }
+
+    match watchdog {
+        Some(watchdog) => watchdog.wait(poll),
+        None => poll.wait(),
+    }
+}

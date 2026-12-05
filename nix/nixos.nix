@@ -1,18 +1,6 @@
 { config, lib, pkgs, stilraPackages, ... }:
 let
   cfg = config.programs.stilra;
-  session = pkgs.writeTextFile {
-    name = "stilra-session";
-    destination = "/share/wayland-sessions/stilra.desktop";
-    passthru.providedSessions = [ "stilra" ];
-    text = ''
-      [Desktop Entry]
-      Name=Stilra
-      Exec=${stilraPackages.compositor}/bin/wm --backend kms
-      Type=Application
-      DesktopNames=wm
-    '';
-  };
 in {
   imports = [ ./options.nix ];
 
@@ -22,7 +10,7 @@ in {
     environment.systemPackages = [ stilraPackages.compositor ]
       ++ lib.mapAttrsToList (name: _: stilraPackages.${name})
         (lib.filterAttrs (name: enabled: enabled && name != "portal") cfg.components);
-    services.displayManager.sessionPackages = [ session ];
+    services.displayManager.sessionPackages = [ stilraPackages.compositor ];
     xdg.portal = lib.mkIf cfg.components.portal {
       enable = true;
       extraPortals = [ stilraPackages.portal ];
