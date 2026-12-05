@@ -1,6 +1,64 @@
 use super::*;
 
 impl Surface {
+    pub fn buffer_rect(&self) -> Rect {
+        self.buffer_rect_in(self.content())
+    }
+
+    /// Buffer rectangle when the content area is `c`.
+    pub fn buffer_rect_in(&self, content: Rect) -> Rect {
+        let x = if self.border && self.anchor_buffer.0 {
+            content.x + content.w - self.image_w
+        } else {
+            content.x
+        };
+
+        let y = if self.border && self.anchor_buffer.1 {
+            content.y + content.h - self.image_h
+        } else {
+            content.y
+        };
+
+        Rect::new(x, y, self.image_w, self.image_h)
+    }
+
+    /// Configured border color for a focus state.
+    pub fn outline_color(&self, active: bool) -> [u8; 4] {
+        if active {
+            self.outline.active
+        } else {
+            self.outline.inactive
+        }
+    }
+
+    pub fn content(&self) -> Rect {
+        self.content_in(self.rect.unwrap_or_default())
+    }
+
+    /// Content area when the tile is `tile`.
+    pub fn content_in(&self, tile: Rect) -> Rect {
+        if self.border { tile.inset() } else { tile }
+    }
+
+    /// The client destroyed the surface or its role; cleanup drops it.
+    pub(crate) fn gone(&self) -> bool {
+        !self.obj.is_alive()
+            || self.dead_sub()
+            || self.popup.as_ref().is_some_and(|p| !p.role.is_alive())
+            || self.top.as_ref().is_some_and(|o| !o.is_alive())
+            || self.layer.as_ref().is_some_and(|o| !o.is_alive())
+    }
+
+    /// Resolves border colors from config and app rules; the border shows them at once.
+    pub(crate) fn resolve_outline(
+        &mut self,
+        outline: wm_core::config::Outline,
+        apps: &[wm_core::config::App],
+    ) {
+        self.outline = outline.resolve(apps, self.app_id.as_deref());
+        self.border_color = self.outline_color(self.active);
+    }
+
     fn placement<'a>(&self, apps: &'a [wm_core::config::App]) -> Option<&'a wm_core::config::App> {
         self.app_id
             .as_deref()

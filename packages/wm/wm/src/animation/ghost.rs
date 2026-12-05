@@ -1,0 +1,53 @@
+//! Snapshots of closed windows: the last buffer, kept only while it animates.
+
+use super::{Clock, path::Path};
+use crate::{render::animated::Picture, state::PixelStorage};
+use wm_core::layout::Rect;
+
+/// A closed window's last buffer and where it was drawn.
+pub(crate) struct Ghost {
+    /// Id of the closed surface, for tracing.
+    pub id: u32,
+    pub(super) clock: Clock,
+    pub(super) path: Path,
+    pixels: PixelStorage,
+    width: i32,
+    height: i32,
+    alpha: bool,
+    buffer: Rect,
+    content: Rect,
+    border: Option<[u8; 4]>,
+    /// Rectangle drawn by the latest frame.
+    pub drawn: Option<super::Visual>,
+}
+
+impl Ghost {
+    /// Takes the pixels of a closing surface; the surface itself goes at once.
+    pub(super) fn take(surface: &mut crate::state::Surface, clock: Clock, path: Path) -> Self {
+        Self {
+            id: surface.id,
+            clock,
+            path,
+            pixels: std::mem::take(&mut surface.pixels),
+            width: surface.image_w,
+            height: surface.image_h,
+            alpha: surface.alpha,
+            buffer: surface.buffer_rect(),
+            content: surface.content(),
+            border: surface.border.then_some(surface.border_color),
+            drawn: None,
+        }
+    }
+
+    pub(crate) fn picture(&self) -> Picture<'_> {
+        Picture {
+            pixels: &self.pixels,
+            width: self.width,
+            height: self.height,
+            alpha: self.alpha,
+            buffer: self.buffer,
+            content: self.content,
+            border: self.border,
+        }
+    }
+}

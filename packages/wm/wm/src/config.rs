@@ -134,6 +134,30 @@ impl State {
         }
     }
 
+    /// Window appearance and animation settings, at startup and on reload.
+    pub(crate) fn apply_window_settings(
+        &mut self,
+        window: wm_core::config::Effects,
+        outline: wm_core::config::Outline,
+        animations: wm_core::config::Animations,
+    ) {
+        self.window = window;
+        self.outline = outline;
+        self.anim.configure(animations);
+    }
+
+    /// App rules and screen sharing settings, at startup and on reload.
+    pub(crate) fn apply_apps(
+        &mut self,
+        apps: Vec<wm_core::config::App>,
+        screenshare: wm_core::config::Screenshare,
+    ) {
+        self.policy.configure(screenshare.direct, &apps);
+        self.configure_share(screenshare.settings);
+        self.apps = apps;
+        self.capture.exclude.set_rules(screenshare.exclude);
+    }
+
     pub fn reload(&mut self, config: wm_core::config::Config) {
         for (&pressed, route) in self.pressed.iter().zip(&mut self.routes) {
             if pressed && *route == KeyRoute::Focus {
@@ -146,15 +170,21 @@ impl State {
             (config.reference_white, config.peak_nits, config.min_nits),
         );
         self.model.replace_layouts(config.layouts);
-        self.window = config.window;
-        self.policy
-            .configure(config.screenshare.direct, &config.apps);
-        self.configure_share(config.screenshare.settings);
-        self.apps = config.apps;
-        self.capture.exclude.set_rules(config.screenshare.exclude);
+        self.apply_window_settings(config.window, config.outline, config.animations);
+        self.apply_apps(config.apps, config.screenshare);
 
         for surface in &mut self.surfaces {
             surface.settings = self.window.resolve(&self.apps, surface.app_id.as_deref());
+            let shown = surface.border_color;
+            surface.resolve_outline(self.outline, &self.apps);
+
+            // An unchanged reload draws nothing.
+            if surface.border
+                && surface.border_color != shown
+                && let Some(r) = surface.rect
+            {
+                self.dirty.borders(r);
+            }
         }
 
         if self.keys.pass != config.keys.pass {

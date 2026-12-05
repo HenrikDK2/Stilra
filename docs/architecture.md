@@ -129,13 +129,14 @@ backend/       backend entry points; nested/ shares client shm with the host; km
 handlers/      protocol entry points; color_management/ owns parametric descriptions and surface color state; color_representation.rs owns surface buffer metadata; presentation.rs owns commit feedback; linux_dmabuf* owns feedback, params, acquire fences, Vulkan copies and software imports
 handlers/panel.rs, handlers/workspace.rs  workspace previews, controls and notifications
 handlers/background_effect.rs  ext_background_effect_v1 blur regions (protocol from `wayland-protocols` staging; no vendored XML)
+animation.rs   window animations (open, close, retile, workspace slide, outline fade) on the frame clock; animation/ owns paths, per-frame advance, start hooks and close snapshots
 drag.rs        floating transitions and interactive move/resize; floating tiles hug the committed buffer (`Surface::tile`, state/window.rs)
 input.rs       keyboard routing; commands.rs applies wm-core actions
 pointer.rs     pointer focus and button delivery
 overlay.rs     config error panel and embedded overlay/font.rs glyphs
 gpu/           headless Vulkan selection, texture damage, scene batches and sync_file completion
 render.rs      composition, damage (latency-critical)
-render/        region-limited blur painting (limited.rs), surface painting, edge padding while a resize is owed (pad.rs), staged shm imports, direct presentation and client buffer lifetime, pure plane planner with headless fake caps (planes/), frame-backed surface images, damage storage and visible background damage projection, HDR output conversion, surface path selection and pixel transforms
+render/        animated window drawing, scaled and faded, plus GPU placement (animated.rs), region-limited blur painting (limited.rs), surface painting, edge padding while a resize is owed (pad.rs), staged shm imports, direct presentation and client buffer lifetime, pure plane planner with headless fake caps (planes/), frame-backed surface images, damage storage and visible background damage projection, HDR output conversion, surface path selection and pixel transforms
 effects/       surface effects, stack sampling, shared backdrop tiles, opaque image sampling and Gaussian filtering; area.rs holds blur regions
 effects/cache/ tile building and cold wallpaper tile batches
 autostart.rs   schedule configured starts at readiness and reload

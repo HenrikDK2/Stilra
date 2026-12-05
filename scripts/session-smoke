@@ -10,6 +10,7 @@ import effects_flow
 import effects_reference
 import files_flow
 import missing_flow
+import animation_flow
 import gaps_flow
 import kms_hdr_flow
 import panel_flow
@@ -287,11 +288,10 @@ if __name__ == "__main__":
             "files-config": files_flow.files_config,
             "spawn": files_flow.spawn,
             "missing-components": missing_flow.missing_components,
-            "wallpaper": lambda: wallpaper_flow.wallpaper(session, BIN / "wallpaper", line),
-            "wallpaper-config": lambda: wallpaper_flow.configured(session, BIN / "wm", line),
-            "wallpaper-formats": lambda: wallpaper_flow.formats(session, BIN / "wallpaper", line),
         }
     )
+    flows.update(wallpaper_flow.named_flows(session, BIN, line))
+    flows.update(animation_flow.named_flows(session, BG, FOCUS, DIM))
     for radius in (4, 12, 24, 48):
         for frost in (0, 20):
             flows[f"checker-{radius}-{frost}"] = lambda r=radius, f=frost: effects_reference.check(

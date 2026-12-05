@@ -62,8 +62,11 @@ impl State {
             commit_generation: 0,
             traced_map: false,
             rect: None,
+            visual: None,
             active: false,
             border: false,
+            outline: Default::default(),
+            border_color: wm_core::config::Outline::default().inactive,
             pending: None,
             presentation: Default::default(),
             callbacks: Vec::with_capacity(4),
@@ -115,6 +118,8 @@ impl State {
             return false;
         }
 
+        self.animate_close(index);
+        let s = &mut self.surfaces[index];
         crate::input::release_window(
             &mut self.keyboards,
             s.id,
@@ -155,13 +160,16 @@ impl State {
         self.pointers.retain(Resource::is_alive);
         let mut changed = false;
         let mut has_alpha = false;
+
+        // A destroyed window leaves a snapshot that animates after the client is gone.
+        for index in 0..self.surfaces.len() {
+            if self.surfaces[index].mapped && self.surfaces[index].gone() {
+                self.animate_close(index);
+            }
+        }
+
         self.surfaces.retain_mut(|s| {
-            if !s.obj.is_alive()
-                || s.dead_sub()
-                || s.popup.as_ref().is_some_and(|p| !p.role.is_alive())
-                || s.top.as_ref().is_some_and(|o| !o.is_alive())
-                || s.layer.as_ref().is_some_and(|o| !o.is_alive())
-            {
+            if s.gone() {
                 if let Some(gpu) = &mut self.gpu {
                     gpu.forget(s.id);
                 }
@@ -237,6 +245,8 @@ impl State {
 
     pub fn pending_callbacks(&self) -> bool {
         self.dma_release.pending()
+            // Running animations advance on the frame clock.
+            || self.anim.active()
             || self
                 .surfaces
                 .iter()

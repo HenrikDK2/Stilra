@@ -1,5 +1,6 @@
 //! Per-app rules: wildcard matching, placement, autostart, and window effects.
 
+use super::outline::OutlineOverrides;
 use std::time::Duration;
 
 /// Window effects: opacity and frost in percent, blur radius in pixels.
@@ -53,6 +54,7 @@ impl Overrides {
 #[derive(Default)]
 pub struct App {
     pub(super) effects: Overrides,
+    pub(super) outline: OutlineOverrides,
     pub pattern: String,
     pub start: Option<Vec<String>>,
     pub delay: Duration,

@@ -7,13 +7,17 @@ use crate::{
 
 use std::collections::BTreeMap;
 
+mod animations;
 mod app;
 mod combo;
+mod outline;
 mod parser;
 mod screenshare;
 
+pub use animations::{Animations, Curve, Motion};
 pub use app::{App, Effects, command_words};
 pub use combo::Combo;
+pub use outline::Outline;
 pub use parser::Diagnostic;
 pub use screenshare::{
     Direct, ExcludeMatch, ExcludeMode, ExcludeRule, Remember, ResizeMode, Screenshare,
@@ -114,6 +118,8 @@ pub struct Config {
     /// Top-level gaps; layouts without their own gaps inherit them.
     gaps: Gaps,
     pub window: Effects,
+    pub outline: Outline,
+    pub animations: Animations,
     pub apps: Vec<App>,
     pub layouts: Vec<Layout>,
     pub keys: Keys,

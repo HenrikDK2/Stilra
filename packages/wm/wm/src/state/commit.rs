@@ -69,6 +69,7 @@ impl State {
         let became_fixed = !s.limits.fixed() && s.pending_limits.fixed();
         s.limits = s.pending_limits;
         let mut map_change = s.layer.is_some() && s.layer_layout != s.pending_layer;
+        let mut opened = None;
 
         if map_change {
             if s.stack != s.pending_layer.stack
@@ -166,6 +167,7 @@ impl State {
 
                         if !s.mapped {
                             s.settings = self.window.resolve(&self.apps, s.app_id.as_deref());
+                            s.resolve_outline(self.outline, &self.apps);
                             s.map_generation += 1;
                             s.mapped = true;
                             map_change = true;
@@ -179,6 +181,7 @@ impl State {
                             {
                                 self.trace.push(Event::Number("map", s.id.into()));
                                 s.traced_map = true;
+                                opened = Some(s.id);
                             }
 
                             for out in &self.outputs {
@@ -282,6 +285,10 @@ impl State {
 
         if map_change {
             self.arrange()
+        }
+
+        if let Some(id) = opened {
+            self.animate_open(id);
         }
     }
 }

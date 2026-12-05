@@ -2,6 +2,7 @@ pub(crate) mod hdr_surface;
 pub(crate) mod visibility;
 use crate::state::{State, Surface};
 use wm_core::layout::Rect;
+pub(crate) mod animated;
 mod damage;
 pub(crate) mod direct;
 pub(crate) mod output_color;
@@ -12,8 +13,8 @@ mod fill;
 mod first_buffer;
 mod frame_image;
 mod margins;
-pub(crate) use fill::edges;
 use fill::{BACKGROUND, clear_around, fill};
+pub(crate) use fill::{edges, strips};
 fn image_rect(s: &Surface) -> Rect {
     let c = s.content();
     s.buffer_rect().clip(c)
@@ -117,12 +118,20 @@ impl State {
                         return false;
                     }
 
+                    // Animated windows blend and move; they never cover.
+                    if s.visual.is_some() {
+                        return false;
+                    }
+
+                    let opaque_border = !s.border || s.border_color[3] == 255;
+
                     if !EFFECTS
                         && s.stack_root.is_some()
                         && let Some(tile) = s.rect
                     {
                         let inside = r.clip(s.content());
                         return tile.clip(r) == r
+                            && (opaque_border || inside == r)
                             && (inside.w == 0
                                 || inside.h == 0
                                 || image_rect(s).clip(inside) == inside
@@ -137,7 +146,10 @@ impl State {
                         && s.rect.is_some_and(|tile| {
                             let image = image_rect(s);
                             image.clip(r) == r
-                                || s.border && tile.clip(r) == r && image == tile.inset()
+                                || s.border
+                                    && opaque_border
+                                    && tile.clip(r) == r
+                                    && image == tile.inset()
                         })
                 })
                 .last()
@@ -154,10 +166,33 @@ impl State {
                         }
                     }
 
-                    let Some(tile) = s.rect else { continue };
+                    let Some(tile) = s.visual.map(|v| v.tile).or(s.rect) else {
+                        continue;
+                    };
+
                     let area = tile.clip(r);
 
                     if area.w == 0 || area.h == 0 {
+                        continue;
+                    }
+
+                    if let Some(visual) = s.visual {
+                        let opacity = if EFFECTS { s.effects.opacity } else { 100 };
+                        let under = animated::beneath(&mut self.frame, stride, r, painted);
+                        self.capture.stash(s.id, area, &self.frame, self.w, false);
+                        animated::paint(
+                            &mut self.frame,
+                            stride,
+                            &animated::Picture::of(s, visual.base),
+                            animated::Visual {
+                                opacity: (u16::from(visual.opacity) * u16::from(opacity) / 100)
+                                    as u8,
+                                ..visual
+                            },
+                            area,
+                            &mut self.anim.scratch,
+                        );
+                        painted = Some(animated::union(under, area));
                         continue;
                     }
 
@@ -228,6 +263,29 @@ impl State {
                             )
                         }
                     });
+                }
+
+                // Closing snapshots sit above the windows they leave behind.
+                if layer == 0 && !covered {
+                    for ghost in &self.anim.ghosts {
+                        let Some(visual) = ghost.drawn else { continue };
+                        let area = visual.tile.clip(r);
+
+                        if area.w == 0 || area.h == 0 {
+                            continue;
+                        }
+
+                        let under = animated::beneath(&mut self.frame, stride, r, painted);
+                        animated::paint(
+                            &mut self.frame,
+                            stride,
+                            &ghost.picture(),
+                            visual,
+                            area,
+                            &mut self.anim.scratch,
+                        );
+                        painted = Some(animated::union(under, area));
+                    }
                 }
             }
 

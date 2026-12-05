@@ -1,3 +1,4 @@
+mod animation;
 mod args;
 mod autostart;
 mod backend;
@@ -167,11 +168,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     s.pointer_focus.follows_mouse = !config.click_to_focus;
     s.programs.configure_spawns(&config.keys.commands);
     s.keys = config.keys;
-    s.window = config.window;
-    s.policy.configure(config.screenshare.direct, &config.apps);
-    s.configure_share(config.screenshare.settings);
-    s.apps = config.apps;
-    s.capture.exclude.set_rules(config.screenshare.exclude);
+    s.anim.set_time_scale(scale);
+    s.apply_window_settings(config.window, config.outline, config.animations);
+    s.apply_apps(config.apps, config.screenshare);
     s.show_errors(&errors)?;
     s.xkeys = xkeys;
     let poll = s.dma_poll.clone();

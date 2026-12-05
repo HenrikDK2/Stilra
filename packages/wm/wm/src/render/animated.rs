@@ -1,0 +1,217 @@
+//! Software drawing of animated windows: the buffer scaled into its animated
+//! tile, blended at the animation's opacity, plus the border.
+
+use super::{Rect, Surface, fill::blend_strips};
+pub(crate) use crate::animation::Visual;
+use stilra_sys::opacity::{Backdrop, blend};
+
+/// A window image in its logical (unanimated) geometry.
+pub(crate) struct Picture<'a> {
+    pub pixels: &'a [u8],
+    pub width: i32,
+    pub height: i32,
+    pub alpha: bool,
+    /// Logical buffer rectangle.
+    pub buffer: Rect,
+    /// Logical content rectangle the buffer is clipped to.
+    pub content: Rect,
+    /// Straight RGBA border color, if the window has a border.
+    pub border: Option<[u8; 4]>,
+}
+
+impl<'a> Picture<'a> {
+    /// The surface laid out in tile `base`; windows sliding out keep no tile.
+    pub(crate) fn of(surface: &'a Surface, base: Rect) -> Self {
+        let content = surface.content_in(base);
+
+        Self {
+            pixels: &surface.pixels,
+            width: surface.image_w,
+            height: surface.image_h,
+            alpha: surface.alpha,
+            buffer: surface.buffer_rect_in(content),
+            content,
+            border: surface.border.then_some(surface.border_color),
+        }
+    }
+}
+
+/// Where a GPU scene draws a window this frame, animated or not.
+pub(crate) struct Placement {
+    pub tile: Rect,
+    /// Content clip on screen.
+    pub content: Rect,
+    /// Rectangle the whole buffer is stretched over.
+    pub image: Rect,
+    /// Animation opacity, 0.0..=1.0; window effects multiply on top.
+    pub opacity: f32,
+    /// Premultiplied RGBA border color.
+    pub border: Option<[f32; 4]>,
+}
+
+impl Placement {
+    pub(crate) fn of(surface: &Surface) -> Option<Self> {
+        let Some(visual) = surface.visual else {
+            let tile = surface.rect?;
+            let picture = Picture::of(surface, tile);
+
+            return Some(Self {
+                tile,
+                content: picture.content,
+                image: picture.buffer,
+                opacity: 1.0,
+                border: picture.border.map(|color| premultiplied(color, 1.0)),
+            });
+        };
+
+        let picture = Picture::of(surface, visual.base);
+        let resized = (picture.width, picture.height) != (picture.content.w, picture.content.h);
+        let content = crate::animation::map(picture.content, visual.base, visual.tile);
+
+        let image = if visual.stretch && resized {
+            content
+        } else {
+            crate::animation::map(picture.buffer, visual.base, visual.tile)
+        };
+
+        let opacity = f32::from(visual.opacity) / 100.0;
+
+        Some(Self {
+            tile: visual.tile,
+            content,
+            image,
+            opacity,
+            border: picture.border.map(|color| premultiplied(color, opacity)),
+        })
+    }
+}
+
+/// Straight 8-bit RGBA at `opacity` as premultiplied float RGBA.
+fn premultiplied(color: [u8; 4], opacity: f32) -> [f32; 4] {
+    let alpha = f32::from(color[3]) / 255.0 * opacity;
+    let [r, g, b, _] = color.map(|c| f32::from(c) / 255.0 * alpha);
+
+    [r, g, b, alpha]
+}
+
+/// Buffers reused across frames so drawing does not allocate per frame.
+#[derive(Default)]
+pub(crate) struct Scratch {
+    columns: Vec<usize>,
+    row: Vec<[u8; 4]>,
+}
+
+/// Draws `picture` as `visual` (at `visual.opacity`) inside `damage`. The frame under `damage` must
+/// already hold whatever lies beneath.
+pub(crate) fn paint(
+    frame: &mut [u8],
+    stride: usize,
+    picture: &Picture<'_>,
+    visual: Visual,
+    damage: Rect,
+    scratch: &mut Scratch,
+) {
+    let opacity = visual.opacity;
+
+    if let Some(color) = picture.border {
+        let alpha = (u16::from(color[3]) * u16::from(opacity) / 100) as u8;
+        blend_strips(
+            frame,
+            stride,
+            visual.tile,
+            damage,
+            [color[0], color[1], color[2], alpha],
+        );
+    }
+
+    let resized = (picture.width, picture.height) != (picture.content.w, picture.content.h);
+
+    let (source, target) = if visual.stretch && resized {
+        let source = Rect::new(0, 0, picture.width, picture.height);
+        let target = crate::animation::map(picture.content, visual.base, visual.tile);
+        (source, target)
+    } else {
+        let shown = picture.buffer.clip(picture.content);
+        let source = Rect::new(
+            shown.x - picture.buffer.x,
+            shown.y - picture.buffer.y,
+            shown.w,
+            shown.h,
+        );
+        let target = crate::animation::map(shown, visual.base, visual.tile);
+        (source, target)
+    };
+
+    let area = target.clip(damage);
+    let needed = picture.width as usize * picture.height as usize * 4;
+
+    if area.w <= 0 || area.h <= 0 || source.w <= 0 || source.h <= 0 || picture.pixels.len() < needed
+    {
+        return;
+    }
+
+    // Nearest source column for each destination column, sampled at pixel centers.
+    scratch.columns.clear();
+    scratch.columns.extend((area.x..area.x + area.w).map(|x| {
+        let column = sample(x - target.x, target.w, source.w);
+        (source.x + column) as usize
+    }));
+    scratch.row.resize(area.w as usize, [0; 4]);
+
+    let source_stride = picture.width as usize;
+    let pixels = picture.pixels.as_chunks::<4>().0;
+
+    for y in area.y..area.y + area.h {
+        let source_row = (source.y + sample(y - target.y, target.h, source.h)) as usize;
+        let row = &pixels[source_row * source_stride..(source_row + 1) * source_stride];
+
+        for (out, &column) in scratch.row.iter_mut().zip(&scratch.columns) {
+            *out = row[column];
+        }
+
+        let start = (y as usize * stride + area.x as usize) * 4;
+        let dest = frame[start..start + area.w as usize * 4]
+            .as_chunks_mut::<4>()
+            .0;
+
+        if opacity >= 100 && !picture.alpha {
+            dest.copy_from_slice(&scratch.row);
+        } else if opacity >= 100 {
+            stilra_sys::memory::blend_argb(dest, &scratch.row, None);
+        } else {
+            blend(dest, &scratch.row, Backdrop::Frame, opacity, picture.alpha);
+        }
+    }
+}
+
+/// Extent painted beneath an animated layer in damage `r`. With nothing painted
+/// yet, `r` is cleared to the background first so the layer can blend over it.
+pub(super) fn beneath(
+    frame: &mut [u8],
+    stride: usize,
+    damage: Rect,
+    painted: Option<Rect>,
+) -> Rect {
+    painted.unwrap_or_else(|| {
+        super::fill(frame, stride, damage, super::BACKGROUND);
+        damage
+    })
+}
+
+/// Smallest rectangle holding `a` and `b`.
+pub(super) fn union(first: Rect, second: Rect) -> Rect {
+    let x = first.x.min(second.x);
+    let y = first.y.min(second.y);
+    let right = (first.x + first.w).max(second.x + second.w);
+    let bottom = (first.y + first.h).max(second.y + second.h);
+
+    Rect::new(x, y, right - x, bottom - y)
+}
+
+/// Source index for destination offset `offset` when `target` pixels show
+/// `source` pixels.
+fn sample(offset: i32, target: i32, source: i32) -> i32 {
+    let scaled = (i64::from(offset) * 2 + 1) * i64::from(source) / (i64::from(target.max(1)) * 2);
+
+    (scaled as i32).clamp(0, source - 1)
+}

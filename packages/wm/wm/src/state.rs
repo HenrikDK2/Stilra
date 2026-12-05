@@ -99,8 +99,14 @@ pub struct Surface {
     pub commit_generation: u64,
     traced_map: bool,
     pub rect: Option<Rect>,
+    /// Animated geometry and opacity this frame; `None` draws at `rect`.
+    pub visual: Option<crate::animation::Visual>,
     pub active: bool,
     pub border: bool,
+    /// Border colors from config and app rules.
+    pub outline: wm_core::config::Outline,
+    /// Border color drawn now (straight RGBA); fades between the outline colors.
+    pub border_color: [u8; 4],
     pub pending: Option<Option<WlBuffer>>,
     pub presentation: crate::handlers::presentation::Feedback,
     pub callbacks: Vec<WlCallback>,
@@ -121,32 +127,6 @@ pub struct Surface {
     pub(crate) next_configure: Option<(i32, i32, bool, bool)>,
     pub(crate) configured: Option<(i32, i32, bool, bool)>,
     pub(crate) size: SizeSync,
-}
-
-impl Surface {
-    pub fn buffer_rect(&self) -> Rect {
-        let c = self.content();
-
-        let x = if self.border && self.anchor_buffer.0 {
-            c.x + c.w - self.image_w
-        } else {
-            c.x
-        };
-
-        let y = if self.border && self.anchor_buffer.1 {
-            c.y + c.h - self.image_h
-        } else {
-            c.y
-        };
-
-        Rect::new(x, y, self.image_w, self.image_h)
-    }
-
-    pub fn content(&self) -> Rect {
-        let r = self.rect.unwrap_or_default();
-
-        if self.border { r.inset() } else { r }
-    }
 }
 
 #[expect(
@@ -213,6 +193,8 @@ pub struct State {
     pub pressed: [bool; 768],
     pub routes: [crate::input::KeyRoute; 768],
     pub window: wm_core::config::Effects,
+    pub outline: wm_core::config::Outline,
+    pub anim: crate::animation::Animations,
     pub backdrop: crate::effects::Cache,
     pub effects_enabled: bool,
     pub apps: Vec<wm_core::config::App>,
@@ -299,6 +281,8 @@ impl State {
             pressed: [false; 768],
             routes: [crate::input::KeyRoute::Focus; 768],
             window: Default::default(),
+            outline: Default::default(),
+            anim: Default::default(),
             backdrop: Default::default(),
             effects_enabled: false,
             apps: Vec::new(),

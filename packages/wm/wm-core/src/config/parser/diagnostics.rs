@@ -42,7 +42,8 @@ pub(super) const HEADER: (&str, &str) = (
     "Check the name before '{'.",
     concat!(
         "layout <name> {, app <app-id> {, keybinds {, gaps {, window {, output {, ",
-        "panel {, theme {, wallpaper {, screenshare {, or exclude [preset] { inside screenshare",
+        "panel {, theme {, wallpaper {, animations {, screenshare {, ",
+        "or exclude [preset] { inside screenshare",
     ),
 );
 pub(super) const NESTED_ONLY: (&str, &str) = (

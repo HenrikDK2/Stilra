@@ -47,6 +47,9 @@ pub(super) fn code(source: &str, block: Option<BlockKind>) -> &str {
         Some(BlockKind::Wallpaper) => source
             .split_once('=')
             .is_some_and(|(key, _)| key.trim() == "color"),
+        Some(BlockKind::Window | BlockKind::App) => source
+            .split_once('=')
+            .is_some_and(|(key, _)| key.trim().starts_with("outline-")),
         _ => false,
     };
 

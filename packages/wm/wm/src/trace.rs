@@ -18,6 +18,8 @@ pub enum Event {
     Config(&'static str),
     Action(&'static str),
     Number(&'static str, u64),
+    /// Animation kind, window id, started (true) or finished (false).
+    Animation(&'static str, u32, bool),
     Capture(crate::capture::CaptureEvent),
     Text(Box<str>),
 }
@@ -102,6 +104,11 @@ impl Trace {
                     Event::Action(name) => writeln!(out, "{ns} action {name}")?,
                     Event::Number(k, n) => writeln!(out, "{ns} {k} {n}")?,
                     Event::Text(text) => writeln!(out, "{ns} {text}")?,
+                    Event::Animation(kind, id, started) => writeln!(
+                        out,
+                        "{ns} animation {kind}:{id}:{}",
+                        if *started { "start" } else { "end" }
+                    )?,
                 }
             }
 
