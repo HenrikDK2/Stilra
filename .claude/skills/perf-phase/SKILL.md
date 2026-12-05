@@ -30,7 +30,7 @@ Goal: the fastest compositor with every feature on. Games and input latency come
 
 ## Agent brief template
 
-> Work loop brief fields: `<owned paths; exact spec headings; caller entry points; named flows or docs check>`.
+> Work loop brief fields: `<owned paths; exact spec headings; caller entry points; journey steps or docs check>`.
 >
 > Stage 2 optimization, area `<area>`, branch `s2-<area>` from `<main sha>`. Follow AGENTS.md and docs/performance.md. Context: `<baseline numbers, earlier rounds and their commits, files and benches to read>`. Goal: `<metric and target>`, with exact pixels where rendering is involved and no regression in other renderers or idle.
 > Method:
