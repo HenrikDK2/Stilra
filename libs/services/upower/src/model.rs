@@ -1,4 +1,16 @@
-use stilra_dbus::{Value, object_manager::Properties};
+use stilra_dbus::{object_manager::Properties, proxy_properties};
+
+proxy_properties! {
+    struct DeviceFields {
+        present: bool = "IsPresent" => Bool,
+        kind: u32 = "Type" => U32,
+        percent: f64 = "Percentage" => Double,
+        state: u32 = "State" => U32,
+        warning_level: u32 = "WarningLevel" => U32,
+        time_to_empty: i64 = "TimeToEmpty" => I64,
+        time_to_full: i64 = "TimeToFull" => I64,
+    }
+}
 
 /// UPower `Type` of a battery device.
 const TYPE_BATTERY: u32 = 2;
@@ -30,35 +42,17 @@ pub struct Battery {
 }
 
 pub(super) fn decode(props: &Properties) -> Option<Battery> {
-    if props.flag("IsPresent") == Some(false) {
+    let device = DeviceFields::read(props);
+
+    if device.present == Some(false) || device.kind.is_some_and(|kind| kind != TYPE_BATTERY) {
         return None;
     }
-
-    // The aggregate reports a non-battery type (line power, unknown) without a battery.
-    if props
-        .number("Type")
-        .is_some_and(|kind| kind != TYPE_BATTERY)
-    {
-        return None;
-    }
-
-    let Value::Double(percent) = props.get("Percentage")? else {
-        return None;
-    };
-
-    let positive_seconds = |key| match props.get(key) {
-        Some(Value::I64(seconds)) if *seconds > 0 => Some(*seconds),
-        _ => None,
-    };
-
-    let state = props.number("State");
-    let warning_level = props.number("WarningLevel");
 
     Some(Battery {
-        percent: *percent,
-        charging: matches!(state, Some(STATE_CHARGING | STATE_PENDING_CHARGE)),
-        low: matches!(warning_level, Some(WARNING_LOW..=WARNING_ACTION)),
-        time_to_empty: positive_seconds("TimeToEmpty"),
-        time_to_full: positive_seconds("TimeToFull"),
+        percent: device.percent?,
+        charging: matches!(device.state, Some(STATE_CHARGING | STATE_PENDING_CHARGE)),
+        low: matches!(device.warning_level, Some(WARNING_LOW..=WARNING_ACTION)),
+        time_to_empty: device.time_to_empty.filter(|seconds| *seconds > 0),
+        time_to_full: device.time_to_full.filter(|seconds| *seconds > 0),
     })
 }

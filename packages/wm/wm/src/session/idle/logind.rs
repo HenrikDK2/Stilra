@@ -1,51 +1,9 @@
 //! Readiness-driven logind suspend request.
 
 use crate::State;
-use std::{io, os::fd::AsFd};
-use stilra_dbus::Connection;
-use stilra_login::{PowerAction, Request, RequestKind};
-use stilra_sys::event::Poll;
+use stilra_login::{PowerAction, RequestKind};
 
 pub(crate) const SUSPEND_TOKEN: u64 = 1 << 57;
-
-pub(super) struct Suspend {
-    bus: Connection,
-    request: Request,
-}
-
-impl Suspend {
-    fn request(poll: &Poll) -> io::Result<Self> {
-        let mut bus = Connection::system()?;
-        let request = RequestKind::Power {
-            action: PowerAction::Suspend,
-            interactive: false,
-        }
-        .send(&mut bus)?;
-
-        poll.watch_service(bus.as_fd(), SUSPEND_TOKEN, true, bus.wants_write(), false)?;
-
-        Ok(Self { bus, request })
-    }
-
-    fn ready(&mut self, poll: &Poll) -> io::Result<bool> {
-        let writing = self.bus.wants_write();
-
-        if self.request.read_ready(&mut self.bus)? {
-            return Ok(true);
-        }
-
-        if writing != self.bus.wants_write() {
-            poll.interest(
-                self.bus.as_fd(),
-                SUSPEND_TOKEN,
-                true,
-                self.bus.wants_write(),
-            )?;
-        }
-
-        Ok(false)
-    }
-}
 
 impl State {
     pub(super) fn request_suspend(&mut self) {
@@ -53,7 +11,12 @@ impl State {
             && self.idle.suspend.is_none()
             && self.programs.lock_watcher_running()
         {
-            match Suspend::request(&self.dma_poll) {
+            let request = RequestKind::Power {
+                action: PowerAction::Suspend,
+                interactive: false,
+            };
+
+            match request.connect(&self.dma_poll, SUSPEND_TOKEN) {
                 Ok(suspend) => self.idle.suspend = Some(suspend),
                 Err(error) => eprintln!("idle suspend: {error}"),
             }

@@ -54,6 +54,19 @@ impl RequestKind<'_> {
         })
     }
 
+    /// Send a one-shot command and watch the private bus on the supplied poll.
+    pub fn connect(self, poll: &Poll, token: u64) -> io::Result<PendingRequest> {
+        let mut bus = Connection::system()?;
+        let request = self.send(&mut bus)?;
+        poll.watch_service(bus.as_fd(), token, true, bus.wants_write(), false)?;
+
+        Ok(PendingRequest {
+            bus,
+            request,
+            token,
+        })
+    }
+
     /// Issue a one-shot request and wait for its reply on a private connection.
     pub fn run(self) -> io::Result<()> {
         Self::run_message(self.message()).map(|_| ())
@@ -149,6 +162,40 @@ impl Request {
             .poll_read()?
             .into_iter()
             .find(|reply| reply.reply_serial == Some(self.serial)))
+    }
+}
+
+/// One command waiting for a logind reply on a dedicated bus.
+///
+/// ```no_run
+/// # fn example(poll: &stilra_sys::event::Poll) -> std::io::Result<()> {
+/// let mut request = stilra_login::RequestKind::Lock.connect(poll, 1)?;
+/// if poll.wait()? == 1 && request.ready(poll)? {
+///     println!("Lock request accepted");
+/// }
+/// # Ok(())
+/// # }
+/// ```
+pub struct PendingRequest {
+    bus: Connection,
+    request: Request,
+    token: u64,
+}
+
+impl PendingRequest {
+    /// Use the poll provided at connection time. Drop this request once it completes.
+    pub fn ready(&mut self, poll: &Poll) -> io::Result<bool> {
+        let writing = self.bus.wants_write();
+
+        if self.request.read_ready(&mut self.bus)? {
+            return Ok(true);
+        }
+
+        if writing != self.bus.wants_write() {
+            poll.interest(self.bus.as_fd(), self.token, true, self.bus.wants_write())?;
+        }
+
+        Ok(false)
     }
 }
 

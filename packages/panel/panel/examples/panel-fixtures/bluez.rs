@@ -207,6 +207,10 @@ impl Bluez {
     }
 
     fn call(&mut self, bus: &mut Connection, msg: &Message) -> Result<Vec<Value>, String> {
+        if let Some(body) = self.objects.body(msg) {
+            return Ok(body);
+        }
+
         let member = msg.member.as_deref().unwrap_or("");
         let target = self
             .devices
@@ -214,7 +218,6 @@ impl Bluez {
             .position(|d| Some(d.path.as_str()) == msg.path.as_deref());
 
         match (member, target) {
-            ("GetManagedObjects", _) => Ok(vec![self.objects.snapshot()]),
             ("Set", Some(index)) => {
                 let [_, Value::String(property), Value::Variant(value)] = msg.body.as_slice()
                 else {

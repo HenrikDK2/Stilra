@@ -1,20 +1,14 @@
 use super::{NM, Network, Pending, ROOT, WIFI, unavailable};
 use std::io;
-use stilra_dbus::{Connection, Message, Type, Value, object_manager::PROPS};
+use stilra_dbus::{Connection, Message, Type, Value};
 
 impl Network {
     pub fn toggle_wifi(&mut self, bus: &mut Connection) -> io::Result<()> {
         let enabled = !self.current().ok_or_else(unavailable)?.wifi_enabled;
-        let msg = Message::call(
+        let msg = stilra_dbus::Proxy::new(ROOT, NM).set(
             self.owner()?,
-            ROOT,
-            PROPS,
-            "Set",
-            vec![
-                Value::String(NM.into()),
-                Value::String("WirelessEnabled".into()),
-                Value::Variant(Box::new(Value::Bool(enabled))),
-            ],
+            "WirelessEnabled",
+            Value::Bool(enabled),
         );
 
         self.pending.call(bus, msg, Pending::Command)

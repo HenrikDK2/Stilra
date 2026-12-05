@@ -60,9 +60,8 @@ impl Service for Battery {
     }
 
     fn handle(&mut self, bus: &mut Connection, msg: &Message) {
-        if msg.kind == Kind::Call && msg.member.as_deref() == Some("GetAll") {
-            let properties = self.0.properties(DISPLAY, DEVICE).unwrap();
-            bus.send(msg.reply(vec![properties])).unwrap();
+        if let Some(reply) = self.0.reply(msg) {
+            bus.send(reply).unwrap();
         }
     }
 }

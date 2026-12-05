@@ -1,13 +1,13 @@
 use crate::{Change, System, brightness};
 use std::io;
-use stilra_dbus::{Kind, Message};
+use stilra_dbus::{Kind, Message, Service};
 use stilra_login::SessionEvent;
 
 impl System {
     /// Apply one bus message and report which service snapshot changed.
     pub(super) fn event(&mut self, mut msg: Message) -> io::Result<Option<Change>> {
         if let (Some(network), Some(bus)) = (&mut self.network, &mut self.bus)
-            && network.dispatch(bus, &mut msg)?
+            && network.on_message(bus, &mut msg)?
         {
             if msg.kind == Kind::Error {
                 self.last_error = network.take_error();
@@ -17,7 +17,7 @@ impl System {
         }
 
         if let (Some(bluetooth), Some(bus)) = (&mut self.bluetooth, &mut self.bus)
-            && bluetooth.dispatch(bus, &mut msg)?
+            && bluetooth.on_message(bus, &mut msg)?
         {
             if msg.kind == Kind::Error {
                 self.last_error = bluetooth.take_error();
@@ -27,7 +27,7 @@ impl System {
         }
 
         if let (Some(battery), Some(bus)) = (&mut self.battery, &mut self.bus)
-            && battery.dispatch(bus, &mut msg)?
+            && battery.on_message(bus, &mut msg)?
         {
             if msg.kind == Kind::Error {
                 self.last_error = battery.take_error();
@@ -37,7 +37,7 @@ impl System {
         }
 
         if let (Some(session), Some(bus)) = (&mut self.session, &mut self.bus)
-            && let Some(event) = session.dispatch(bus, &mut msg)?
+            && let Some(event) = session.on_message(bus, &mut msg)?
         {
             if msg.kind == Kind::Error {
                 self.last_error = session.take_error();

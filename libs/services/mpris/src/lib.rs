@@ -11,24 +11,7 @@ use stilra_dbus::{Connection, Kind, Message, NameWatch, OwnerChange, ReplyTracke
 const NAMESPACE: &str = "org.mpris.MediaPlayer2";
 const PATH: &str = "/org/mpris/MediaPlayer2";
 const INTERFACE: &str = "org.mpris.MediaPlayer2.Player";
-const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
-
-/// Match rules that deliver player property and seek signals.
-const MATCH_RULES: [&str; 2] = [
-    concat!(
-        "type='signal',",
-        "path='/org/mpris/MediaPlayer2',",
-        "interface='org.freedesktop.DBus.Properties',",
-        "member='PropertiesChanged',",
-        "arg0='org.mpris.MediaPlayer2.Player'",
-    ),
-    concat!(
-        "type='signal',",
-        "path='/org/mpris/MediaPlayer2',",
-        "interface='org.mpris.MediaPlayer2.Player',",
-        "member='Seeked'",
-    ),
-];
+const PLAYER: stilra_dbus::Proxy = stilra_dbus::Proxy::new(PATH, INTERFACE);
 
 /// A `GetAll` call on the owner of a player whose reply is still awaited, keyed by serial in
 /// `Players::pending`.
@@ -116,9 +99,8 @@ impl PlayersBuilder {
 
     /// Queue discovery on the application's session bus.
     pub fn attach(self, bus: &mut Connection) -> io::Result<Players> {
-        for rule in MATCH_RULES {
-            bus.add_match(rule)?;
-        }
+        PLAYER.watch_properties(bus)?;
+        PLAYER.watch_signal(bus, "Seeked", None)?;
 
         Ok(Players {
             owners: Some(NameWatch::namespace(bus, NAMESPACE)?),
@@ -163,20 +145,14 @@ impl Players {
             Transport::Previous => "Previous",
         };
 
-        let call = Message::call(&player.owner, PATH, INTERFACE, member, vec![]);
+        let call = PLAYER.call(&player.owner, member, vec![]);
         bus.send(call)?;
 
         Ok(())
     }
 
     fn refresh(&mut self, bus: &mut Connection, name: &str, owner: &str) -> io::Result<()> {
-        let call = Message::call(
-            owner,
-            PATH,
-            PROPERTIES,
-            "GetAll",
-            vec![Value::String(INTERFACE.into())],
-        );
+        let call = PLAYER.get_all(owner);
         self.pending.call_with(bus, call, || Request {
             name: name.into(),
             owner: owner.into(),
@@ -268,34 +244,19 @@ impl Players {
             .values_mut()
             .filter(|player| Some(&player.owner) == msg.sender.as_ref())
         {
-            match (
-                msg.interface.as_deref(),
-                msg.member.as_deref(),
-                msg.body.as_slice(),
-            ) {
-                (Some(INTERFACE), Some("Seeked"), [Value::I64(position_us)]) => {
-                    player.seek(*position_us);
-                }
-                (
-                    Some(PROPERTIES),
-                    Some("PropertiesChanged"),
-                    [
-                        Value::String(interface),
-                        props,
-                        Value::Array(_, invalidated),
-                    ],
-                ) if interface == INTERFACE => {
-                    player.update(props, self.artwork_filter);
+            if let Some([Value::I64(position_us)]) = PLAYER.signal(msg, "Seeked") {
+                player.seek(*position_us);
+            } else if let Some((props, invalidated)) = PLAYER.property_change(msg) {
+                player.update(props, self.artwork_filter);
 
-                    // Invalidated properties carry no value; fetch them all again.
-                    if !invalidated.is_empty() {
-                        refetches.push(Refetch {
-                            name: player.name.clone(),
-                            owner: player.owner.clone(),
-                        });
-                    }
+                if !invalidated.is_empty() {
+                    refetches.push(Refetch {
+                        name: player.name.clone(),
+                        owner: player.owner.clone(),
+                    });
                 }
-                _ => continue,
+            } else {
+                continue;
             }
 
             changed = true;
@@ -306,5 +267,21 @@ impl Players {
         }
 
         Ok(changed)
+    }
+}
+
+impl stilra_dbus::Service for Players {
+    type Event = bool;
+
+    fn connect(bus: &mut Connection) -> io::Result<Self> {
+        Self::attach(bus)
+    }
+
+    fn on_message(
+        &mut self,
+        bus: &mut Connection,
+        message: &mut Message,
+    ) -> io::Result<Self::Event> {
+        self.dispatch(bus, message)
     }
 }

@@ -14,7 +14,7 @@ use std::{
 
 use stilra_backlight::{Backlight, SYSFS};
 
-use stilra_dbus::Connection;
+use stilra_dbus::{Connection, Service};
 use stilra_login::SessionControl;
 
 /// Service whose snapshot changed.
@@ -90,14 +90,14 @@ impl System {
         };
 
         if let Some(bus) = system.bus.as_mut() {
-            system.network = Some(stilra_network::Network::attach(bus)?);
+            system.network = Some(Service::connect(bus)?);
             system.bluetooth = Some(
                 stilra_bluetooth::Bluetooth::builder()
                     .agent_path("/org/stilra/Panel/Agent")
                     .attach(bus)?,
             );
-            system.battery = Some(stilra_upower::BatteryMonitor::attach(bus)?);
-            system.session = Some(SessionControl::attach(bus)?);
+            system.battery = Some(Service::connect(bus)?);
+            system.session = Some(Service::connect(bus)?);
         }
 
         Ok(system)

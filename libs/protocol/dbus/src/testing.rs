@@ -98,12 +98,7 @@ pub struct ScriptedPeer {
 impl ScriptedPeer {
     /// Wait for a GetManagedObjects call at this fixture's root and send its current tree.
     pub fn reply_to_snapshot(&mut self, objects: &FixtureObjects) -> std::io::Result<u32> {
-        let call = self.receive(|message| {
-            message.kind == Kind::Call
-                && message.path.as_deref() == Some(objects.root())
-                && message.interface.as_deref() == Some("org.freedesktop.DBus.ObjectManager")
-                && message.member.as_deref() == Some("GetManagedObjects")
-        });
+        let call = self.receive(|message| objects.is_snapshot_call(message));
 
         self.bus.send(call.reply(vec![objects.snapshot()]))
     }

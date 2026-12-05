@@ -257,7 +257,7 @@ impl Network {
         };
 
         Ok(match msg.member.as_deref().unwrap_or("") {
-            "GetManagedObjects" => vec![self.objects.snapshot()],
+            "GetManagedObjects" => self.objects.body(msg).expect("snapshot call"),
             "GetSettings" => vec![self.settings(msg.path.as_deref().unwrap_or(""))],
             "Set" => {
                 let Some(Value::Variant(value)) = msg.body.get(2) else {

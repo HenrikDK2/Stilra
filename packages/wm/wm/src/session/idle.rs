@@ -72,7 +72,7 @@ pub(crate) struct Idle {
     pub(crate) portal_inhibits:
         std::collections::HashSet<(wayland_server::backend::ObjectId, String)>,
     pub(crate) screensaver_inhibited: bool,
-    suspend: Option<logind::Suspend>,
+    suspend: Option<stilra_login::PendingRequest>,
     pub(crate) suspend_enabled: bool,
     pub(crate) watches: Vec<Watch>,
     pub(crate) veil: Veil,

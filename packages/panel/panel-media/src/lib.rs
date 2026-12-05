@@ -126,8 +126,7 @@ impl Media {
     pub fn audio(&self) -> &Audio {
         self.pulse
             .as_ref()
-            .and_then(|pulse| pulse.client.as_ref())
-            .map(|client| &client.snapshot)
+            .and_then(stilra_pulse::Link::current)
             .unwrap_or(&self.unavailable)
     }
 
@@ -175,7 +174,7 @@ impl Media {
         let bus = self.bus.as_mut().unwrap();
         bus.flush()?;
 
-        for msg in bus.poll_read()? {
+        for mut msg in bus.poll_read()? {
             if let Some(ownership) = self.name.as_mut().and_then(|name| name.handle(&msg)) {
                 self.notifications.available = ownership == Ownership::Acquired;
                 changes.push(Change::Notifications);
@@ -196,7 +195,7 @@ impl Media {
                     let error = msg.error(ERROR_UNKNOWN_INTERFACE, "Unknown interface");
                     bus.send(error)?;
                 }
-            } else if self.players.dispatch(bus, &msg)? {
+            } else if self.players.dispatch(bus, &mut msg)? {
                 changes.push(Change::Players);
             }
         }
@@ -222,7 +221,6 @@ impl Media {
     pub fn audio_command(&mut self, command: AudioCommand) -> io::Result<()> {
         self.pulse
             .as_mut()
-            .and_then(|pulse| pulse.client.as_mut())
             .ok_or(io::ErrorKind::NotConnected)?
             .command(command)
     }
