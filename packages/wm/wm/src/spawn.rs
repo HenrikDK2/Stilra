@@ -53,6 +53,7 @@ pub struct Programs {
     socket: String,
     wallpaper: Companion,
     panel: Companion,
+    lock: Companion,
     pub signals: Signals,
     display: Option<(String, PathBuf)>,
     portal: portal::Portal,
@@ -79,6 +80,7 @@ impl Programs {
             socket: socket.clone(),
             wallpaper: Companion::new("wallpaper"),
             panel: Companion::new("panel"),
+            lock: Companion::new("lock"),
             signals,
             display: display.map(|(name, auth)| (name.to_owned(), auth.to_owned())),
             portal: portal::Portal::new(scale)?,
@@ -221,6 +223,15 @@ impl Programs {
         )
     }
 
+    /// Runs the `lock --watch` service, which locks on logind requests; absent binary: off.
+    pub fn lock_watch(&mut self, run: bool) -> std::io::Result<()> {
+        self.lock.configure(
+            run.then(|| vec!["--watch".into()]),
+            &self.socket,
+            &self.signals,
+        )
+    }
+
     /// `None` stops the panel; `Some(path)` runs it, with `--config` when a file exists.
     pub fn panel(&mut self, run: Option<Option<&std::path::Path>>) -> std::io::Result<()> {
         self.panel.configure(
@@ -283,7 +294,7 @@ impl Programs {
         }
     }
 
-    pub fn reap(&mut self) -> [(&'static str, std::io::Result<()>); 2] {
+    pub fn reap(&mut self) -> [(&'static str, std::io::Result<()>); 3] {
         self.children.reap();
         [
             (
@@ -291,6 +302,7 @@ impl Programs {
                 self.wallpaper.reap(&self.socket, &self.signals),
             ),
             ("Panel", self.panel.reap(&self.socket, &self.signals)),
+            ("Lock", self.lock.reap(&self.socket, &self.signals)),
         ]
     }
 }
@@ -298,8 +310,11 @@ impl Programs {
 impl crate::state::State {
     pub fn reap_programs(&mut self) {
         for (name, result) in self.programs.reap() {
-            if let Err(e) = result {
-                self.companion_error(name, e);
+            match result {
+                // The lock watcher is optional: a failure keeps its feature off without a banner.
+                Err(e) if name == "Lock" => eprintln!("lock watcher failed: {e}"),
+                Err(e) => self.companion_error(name, e),
+                Ok(()) => {}
             }
         }
 

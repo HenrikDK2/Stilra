@@ -187,6 +187,7 @@ Tooling:
 - Portal started but not ready yet: scope requests wait for `ready` (at most 64). No portal running (crashed, respawn pending): dropped.
 - Portal command: `WM_PORTAL` (command words); unset: sibling `wm-portal`, else `wm-portal` in `PATH`, else none: one stderr line, screen sharing and `screenshot` stay off, no retries; empty: no portal (flows).
 - `wallpaper` and `panel` companions: sibling binary, else `PATH`. Both start with built-in defaults even without a config file; `panel = off` and `wallpaper = off` disable them (`panel { enabled = no }` too). Absent: one stderr line, feature off, no notice, no retry, wm keeps running.
+- `lock --watch` companion (lock screen service): same rules; started with the panel, off under `WM_TEST_COMPANIONS=off`. The idle `lock` stage runs plain `lock`. `lock --idle` needs no wm support: the stage covers it.
 
 ## Floating
 

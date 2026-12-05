@@ -44,6 +44,10 @@ pub(crate) struct Inhibitor {
     pub(crate) surface: WlSurface,
 }
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "quality backlog: group the input, inhibit and timer flags"
+)]
 pub(crate) struct Idle {
     pub(crate) config: IdleConfig,
     timer: Timer,

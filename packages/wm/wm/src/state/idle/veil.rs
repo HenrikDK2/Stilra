@@ -96,7 +96,7 @@ impl Veil {
             let start = ((y * width + area.x) * 4) as usize;
             let end = start + area.w as usize * 4;
 
-            for pixel in frame[start..end].chunks_exact_mut(4) {
+            for pixel in frame[start..end].as_chunks_mut::<4>().0 {
                 for channel in &mut pixel[..3] {
                     *channel = ((u32::from(*channel) * keep + OPAQUE / 2) / OPAQUE) as u8;
                 }
