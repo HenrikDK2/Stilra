@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Fail if the crate graph breaks the modular component rule.
 
-Layout: packages/<group>/<crate> and libs/<crate>. `libs` is the shared group; every other group
-is a component.
+Layout: packages/<role>/<component>/<crate> and libs/<crate>. Components own their
+crates across roles. All libraries share one owner.
 
 Rules (AGENTS.md "Modular"):
 - A component crate depends on crates of its own group and libs crates.
@@ -19,6 +19,13 @@ import sys
 from pathlib import Path
 
 LIBS = "libs"
+ROLES = {
+    "compositor": {"wm"},
+    "shell": {"wm", "panel", "osd", "lock"},
+    "portals": {"wm"},
+    "tools": {"wm"},
+    "apps": {"files"},
+}
 
 # Dev-dependency edges allowed for tests only: (crate, dependency) -> reason.
 TEST_ONLY = {}
@@ -54,7 +61,11 @@ def group_of(path):
     if relative.parts[0] == LIBS:
         return LIBS
 
-    return relative.parts[1]
+    match relative.parts:
+        case ("packages", role, component, _, *_) if component in ROLES.get(role, ()):
+            return component
+        case _:
+            sys.exit(f"invalid package path: {relative}")
 
 
 groups = {name: group_of(p["manifest_path"]) for name, p in packages.items()}

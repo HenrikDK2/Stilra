@@ -299,7 +299,7 @@ window {
 
 ## Panel
 
-Separate process `panel` (`packages/panel/panel`), a left-docked rail and drawer on the `zwlr_layer_shell_v1` top layer. Layout, sizes, states and interactions: `design/panel/README.md`; reference renders `design/panel/dark.png`, `expanded.png`. Default theme is the dark palette. Interaction design: `design/panel/rail.md`. Rail top to bottom: workspace switcher (one column of pills: occupied and active workspaces plus the lowest empty one), separator, app section, status group, clock. Every rail control keeps its design size on any output height: app tiles that would reach the status group (or the LIVE chip) are hidden from the end.
+Separate process `panel` (`packages/shell/panel/panel`), a left-docked rail and drawer on the `zwlr_layer_shell_v1` top layer. Layout, sizes, states and interactions: `design/panel/README.md`; reference renders `design/panel/dark.png`, `expanded.png`. Default theme is the dark palette. Interaction design: `design/panel/rail.md`. Rail top to bottom: workspace switcher (one column of pills: occupied and active workspaces plus the lowest empty one), separator, app section, status group, clock. Every rail control keeps its design size on any output height: app tiles that would reach the status group (or the LIVE chip) are hidden from the end.
 
 ```
 panel {

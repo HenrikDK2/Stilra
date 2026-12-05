@@ -16,7 +16,7 @@ REC = bytes.fromhex("d23a40")
 POPOVER = bytes.fromhex("493366")
 GRANT = "0123456789abcdef0123456789abcdef"
 
-# Body-space button rectangles of the popover pages (packages/panel/panel/src/live/popover.rs).
+# Popover button rectangles from packages/shell/panel/panel/src/dashboard/live/popover.rs.
 SESSION_STOP = (252, 50, 56, 22)
 VIEWER_STOP = (260, 90, 48, 20)
 FIRST_REVOKE = (244, 54, 64, 24)

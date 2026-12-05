@@ -174,7 +174,7 @@ Every color is a token of the shared `theme { }` block (`docs/phase1.md` Panel; 
 
 ## Architecture
 
-New component group `packages/files/` (own process, talks to wm only over Wayland):
+New component group `packages/apps/files/` (own process, talks to wm only over Wayland):
 
 | Crate | Kind | Holds |
 | --- | --- | --- |
@@ -300,7 +300,7 @@ Flows only: headless wm, `files` as client, private `$HOME` and `$XDG_*` per tes
 - `files_list_10k`: flow creates 10k files, navigates, waits for `files-listed n=10000`, frame dump of the first rows; creates/deletes one file, asserts one update.
 - `files_list_during_copy`: starts a large copy, navigates, asserts `files-listed` arrives before `files-op-done`.
 - `files_bookmark_drag`: drags a folder to the sidebar, asserts the GTK bookmarks file; rename and reorder by keyboard.
-- Archive fixtures: small, checked in under `packages/files/files/tests/fixtures/` (built once with `bsdtar -P`, never at test time): zip (stored + deflate entries, one `../` entry, one absolute entry, one symlink to `/etc`, one entry under `foo/` where the destination holds `foo -> outside`), the same tree as tar.gz and tar.xz, a two-top-level 7z, and a RAR5 file from libarchive's BSD-licensed test suite. bsdtar comes from the devshell (`libarchive`); flows that need it print `skip: bsdtar not on PATH (devshell package libarchive)` and pass when it is absent.
+- Archive fixtures: small, checked in under `packages/apps/files/files/tests/fixtures/` (built once with `bsdtar -P`, never at test time): zip (stored + deflate entries, one `../` entry, one absolute entry, one symlink to `/etc`, one entry under `foo/` where the destination holds `foo -> outside`), the same tree as tar.gz and tar.xz, a two-top-level 7z, and a RAR5 file from libarchive's BSD-licensed test suite. bsdtar comes from the devshell (`libarchive`); flows that need it print `skip: bsdtar not on PATH (devshell package libarchive)` and pass when it is absent.
 - `files_extract_conflict`: Extract here on the zip; asserts tree, skipped evil entries, nothing written outside, no temp folder left, conflict answer applied to all; repeated for tar.gz, tar.xz, 7z (smart folder), RAR5.
 - `files_extract_cancel`: cancel during a large generated tar (bsdtar creates it in the flow's private dir); asserts child gone, temp folder removed, destination unchanged.
 - `files_rar_fallback`: `archiver` set to a stub that exits 1, `unrar` stub on `PATH` records its arguments; asserts the retry and the moved tree.
@@ -311,17 +311,17 @@ Flows only: headless wm, `files` as client, private `$HOME` and `$XDG_*` per tes
 
 ## Implementation slices
 
-Contract first; each slice own worktree and branch. Done (merged): S0. S7 creates the module split so later slices own disjoint paths: `app/{window,list,filter,pathbar,menu,input,theme}`, `app/sidebar/{places,bookmarks,devices}`, `app/{ops_ui,grid,open_with,properties,instance,clipboard}`, `ops/{lanes,listing,statvfs,fileops,thumb,extract,devices,apps}`. Shared files take one-line hooks only. Each slice that touches a latency/resource path adds its bench rows (`packages/wm/wm-bench/`, `scripts/`).
+Contract first; each slice own worktree and branch. Done (merged): S0. S7 creates the module split so later slices own disjoint paths: `app/{window,list,filter,pathbar,menu,input,theme}`, `app/sidebar/{places,bookmarks,devices}`, `app/{ops_ui,grid,open_with,properties,instance,clipboard}`, `ops/{lanes,listing,statvfs,fileops,thumb,extract,devices,apps}`. Shared files take one-line hooks only. Each slice that touches a latency/resource path adds its bench rows (`packages/tools/wm/wm-bench/`, `scripts/`).
 
 | Slice | Paths | Depends on |
 | --- | --- | --- |
-| S0 contract: phase1 `## Files`, config grammar, architecture entries; wm-core accepts `files { }` and skips its body including nested blocks, flow proves no banner | `docs/`, `packages/wm/wm-core/src/config/parser*` | none |
-| S1 `stilra-config` (documented syntax, nested blocks, diagnostics, theme tokens), panel switched over, no behavior change | `libs/config/`, `packages/panel/panel/src/{config,theme}.rs` | S0 |
+| S0 contract: phase1 `## Files`, config grammar, architecture entries; wm-core accepts `files { }` and skips its body including nested blocks, flow proves no banner | `docs/`, `packages/compositor/wm/wm-core/src/config/parser*` | none |
+| S1 `stilra-config` (documented syntax, nested blocks, diagnostics, theme tokens), panel switched over, no behavior change | `libs/config/`, `packages/shell/panel/panel/src/{config,theme}.rs` | S0 |
 | S2 `stilra-keymap`: XKB v1 text keymap → keysyms, UTF-8, levels, repeat | `libs/keymap/` | none |
 | S3 `stilra-sys`: `statvfs`; inotify with names and multiple watches; `EPOLLPRI` interest; `renameat2(RENAME_NOREPLACE)` + `mkdirat` | `libs/sys/` | none |
-| S5 `files-core` model | `packages/files/files-core/` | S0 |
+| S5 `files-core` model | `packages/apps/files/files-core/` | S0 |
 | S6 `stilra-image`: JPEG DCT downscale, EXIF thumbnail + Model + DateTimeOriginal, worker-count parameter | `libs/image/` | none |
-| S7 app skeleton: window, header, list, navigation, keyboard, filter, path bar, theme + live reload, loader + operations lanes, inotify, sidebar Places + Bookmarks (read-only) + Devices (mounted, statvfs via loader), Open in terminal, menu framework, module split; bench: start, navigate 10k, scroll, filter typing, idle, PSS | `packages/files/files/`, `packages/files/files-ops/{lanes,listing,statvfs}`, bench | S1, S2, S3, S5 |
+| S7 app skeleton: window, header, list, navigation, keyboard, filter, path bar, theme + live reload, loader + operations lanes, inotify, sidebar Places + Bookmarks (read-only) + Devices (mounted, statvfs via loader), Open in terminal, menu framework, module split; bench: start, navigate 10k, scroll, filter typing, idle, PSS | `packages/apps/files/files/`, `packages/apps/files/files-ops/{lanes,listing,statvfs}`, bench | S1, S2, S3, S5 |
 | S8 file operations: copy, move, trash, delete, rename, new folder, conflict dialog, footer queue, undo; bench: navigate during copy | `app/ops_ui*`, `ops/fileops*`, bench | S7 |
 | S9 grid view, thumbnail pipeline (lanes, disk index, LRU, cancel) for PNG + JPEG; bench: thumbnail fill cold/warm | `app/grid*`, `ops/thumb*`, bench | S7, S6 |
 | S17 thumbnail decoders, one slice per format, each decodes into `stilra-image`'s pixel buffer and plugs into `ops/thumb*`: WebP (lossy + lossless + alpha), GIF (first frame), BMP + ICO, TIFF (baseline), SVG (static: basic shapes, paths, gradients), AVIF (last, larger decoder) | `libs/image/` (one module per format) | S6, S9 |
@@ -331,7 +331,7 @@ Contract first; each slice own worktree and branch. Done (merged): S0. S7 create
 | S13 Open with (MIME globs, .desktop, mimeapps) and Properties popover | `app/{open_with,properties}*`, `ops/apps*` | S7 |
 | S14 FileManager1 + single instance, multiple windows | `app/instance*` | S7 |
 | S15 clipboard and drag to other apps (`text/uri-list`); wm MIME forwarding + drag-and-drop | `app/clipboard*`; wm `handlers/selection/data_device.rs` (wm owner) | S8 |
-| S16 panel dock default gains `files` | `packages/panel/` config default | S7 |
+| S16 panel dock default gains `files` | `packages/shell/panel/` config default | S7 |
 | S22 compress via `bsdtar -a -c` subprocess: Compress… menu item, name + format dialog, temp name + rename, cancel, footer pill, `compress-format` and `compress-level` config, undo (removes the created archive); bench: MB/s per format, app CPU, child peak RSS | `app/ops_ui/compress*`, `ops/compress*`, bench | S8, S10 (`ops/archiver*`) |
 
 Order: S0, S2, S3 → S1, S5, S6 → S7 → S8, S9, S11, S12, S13, S14, S16 (parallel, disjoint paths) → S10, S15 → S22, S17 → optimization agent. First usable: S7 (browse, terminal). Owner's list complete: S9 + S10 + S11 + S12 + S22.

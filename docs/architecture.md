@@ -5,8 +5,8 @@
 ## Map
 
 ```
-packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `stilra-<part>`, code several packages use
-  wm/                the window manager package: compositor and the programs it ships
+packages/<role>/<component>/<crate>/   folder = cargo crate name; libs/<part>/: crate `stilra-<part>`, code several packages use
+  compositor/wm/     compositor and its private libraries
     wm/              bin `wm`: compositor process (I/O, protocols, wiring)
       tests/support/  flow clients, with invalid session-lock requests in session_lock_client.rs
       src/state/pixel_storage.rs  page-aligned shared-memory pixel storage
@@ -19,17 +19,20 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
       src/events/     X11 wire packet decoding
       src/wm/         atoms, EWMH messages, decoded window metadata
       tests/flows/    private X11 flows; tests/support/ runs isolated Xvfb servers
+  tools/wm/
     wm-bench/        bin `wm-bench`: key and pointer injection, latency/resource measurement; bench_drag.py measures held grabs; bench_session.py runs private sessions, bench_proc.py samples their resource windows
     wm-calibrate/    bin `wm-calibrate`: fullscreen output calibration client
       src/step.rs    calibration step order, value ranges and increments
+  portals/wm/
     wm-portal/       bin `wm-portal`: xdg-desktop-portal backend (ScreenCast, Screenshot, GlobalShortcuts), grants, PipeWire stream producer, picker; decision 0004
       src/picker.rs  picker seam (`Picker` trait, test hook); picker/ holds the UI: host*.rs lifecycle (host_bind.rs, bind_ui.rs and bind_ui/, bind_keys.rs, bind.rs: GlobalShortcuts approval and management dialogs and their test script), events, paint, outcome; surface.rs configures one-slot `stilra_app::NamedView` overlays; session.rs and input.rs Wayland state; feed.rs, thumbs.rs wm_share_v1 data and live thumbnails
       src/shortcuts/manage/dialog.rs  per-app shortcut management over org.stilra.PortalShortcuts
       src/picker/ui/ painter context (toolkit painter + text + theme; widgets are thin wrappers over `stilra_ui::widgets`), dialog, region scrim and guides over `stilra_ui::RegionSelection`, input
       data/          portal registration files (`wm.portal`, `wm-portals.conf`, D-Bus service, NixOS snippet)
+  shell/wm/
     wm-wallpaper/    bin `wallpaper` (crate `wm-wallpaper`): layer-shell background client, slideshow, transitions
       src/screen.rs  per-output slideshow; `libs/image/src/transition/` draws and tracks damage
-  panel/             the panel package
+  shell/panel/             the panel package
     panel/           bin `panel`: layer-shell panel
       src/main.rs    stilra-app Runtime wiring for reloads, deadlines, service events and idle icons
       src/input/     rail and dashboard input routing, keyboard focus and replies
@@ -42,9 +45,9 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
       src/config/    panel config and embedded defaults
     panel-media/     lib `panel-media`: notification history, active-player and artwork policy over `stilra-mpris`, audio via `stilra-pulse`
     panel-system/    lib `panel-system`: service state and controls over `stilra-network`, `stilra-bluetooth` and `stilra-upower`; re-exports `stilra-time`
-  osd/               the osd package
+  shell/osd/               the osd package
     osd/             bin `osd`: command and device policy for TimedOverlay indicators and an Overlay power menu
-  lock/              the lock screen package
+  shell/lock/              the lock screen package
     lock/            bin `lock`: session lock on stilra-app LockViews and Runtime::run_lock; app.rs handles editing, auth verdicts and unlock policy, app/seat.rs routes input, background.rs selects wallpaper, auth.rs runs `unix_chkpwd`, fingerprint.rs verifies through fprintd
   libs/            code used by several packages
     app/             lib `stilra-app`: shell client facade, named popup and per-output layer views, session-lock views, paced repaint and deadlines, input, ordered single-instance command sockets, optional settings schemas, timed cards and fullscreen menus, Pulse subscriptions, worker delivery and mailboxes; lock_screen provides account and frame rendering, lock_watch launches the screen and holds the logind delay until its first acknowledged commit
@@ -103,7 +106,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose; run
 Flake outputs (`nix build .#<name>`); each builds only its crates with `cargo -p`:
 
 - `lock`: `lock` (lock screen, optional; password auth needs setuid `unix_chkpwd`).
-- `wm`: `wm`, `wm-wallpaper` (bin `wallpaper`), `wm-calibrate`, `wm-portal` and the portal/D-Bus data of `packages/wm/wm-portal/data`; wallpaper and `wm-portal` are optional at runtime.
+- `wm`: `wm`, `wm-wallpaper` (bin `wallpaper`), `wm-calibrate`, `wm-portal` and the portal/D-Bus data of `packages/portals/wm/wm-portal/data`; wallpaper and `wm-portal` are optional at runtime.
 - `panel`: `panel`, wrapped with the Papirus icon theme on `XDG_DATA_DIRS`.
 - `osd`: `osd`; wm key bindings start it, absent binary shows the missing-program notice.
 - `files` is planned.
@@ -114,7 +117,7 @@ wm runs with any other package or optional program absent: wallpaper, panel and 
 
 ## Crate graph
 
-`scripts/checks/check-crates.py` (in `just lint`) enforces: a package crate (`packages/<package>/*`) depends only on crates of its own package and `libs/*`; `libs/*` crates depend only on `libs/*` crates. Dev-dependencies, file includes and wayland-scanner XML paths count; test-only exceptions are listed in the script's `TEST_ONLY` with a reason. Packages talk through protocols and D-Bus.
+`scripts/checks/check-crates.py` (in `just lint`) enforces: a package crate (`packages/<role>/<component>/*`) depends only on crates of its own component across roles and `libs/*`; `libs/*` crates depend only on `libs/*` crates. Dev-dependencies, file includes and wayland-scanner XML paths count; test-only exceptions are listed in the script's `TEST_ONLY` with a reason. Packages talk through protocols and D-Bus.
 
 ## Docs
 
@@ -148,7 +151,7 @@ wm runs with any other package or optional program absent: wallpaper, panel and 
 - `stilra-keymap` depends on nothing; tests compare against libxkbcommon output checked in as fixtures.
 - Tools and components talk to `wm` over protocols, never by linking it.
 
-## `packages/wm/wm/src`
+## `packages/compositor/wm/wm/src`
 
 One concern per file, named after what it handles. `handlers/surface/tearing_control.rs` owns surface hint state, `render/direct.rs` selects flip policy, and `backend/kms/draw.rs` handles driver fallback.
 
@@ -232,7 +235,7 @@ trace.rs       preallocated event recording
 
 `libs/sys/src/ancillary.rs` sends and receives descriptors with `SCM_RIGHTS` (stack control buffer, CLOEXEC, truncation flags). `eventfd.rs` nonblocking counter or semaphore. `peercred.rs` reads `SO_PEERCRED`. `shared_mapping.rs` maps memfd/shm `MAP_SHARED` with copy-only bounds-checked access; `fault_guard.rs` lets writes survive a peer truncating the file (SIGBUS swaps in private pages). `memory/pixels.rs` lends pixel ranges to other threads (`PixelLease`).
 
-## `packages/wm/wm-core/src`
+## `packages/compositor/wm/wm-core/src`
 
 ```
 config.rs      binding overrides, spawn command table and pass rules
@@ -244,7 +247,7 @@ focus.rs       per-workspace focus, slots, stack and fullscreen; focus/navigatio
 floating.rs    preferred geometry, size constraints and drag anchors
 ```
 
-## `packages/wm/wm-portal/src`
+## `packages/portals/wm/wm-portal/src`
 
 ```
 main.rs        `wm-portal [--ensure]`
@@ -274,9 +277,9 @@ config/              embedded screenshare defaults
 | Shortcut or command | variant in `wm-core` `action.rs`, entry in `keymap.rs`, match arm in `wm` `input.rs` |
 | Config setting | extend `config/parser.rs` (new value kind: `stilra-config`); X11 class and Wayland app ID use `PassRule::matches` |
 | Layout or focus behavior | module in `wm-core` |
-| Protocol | one file in `packages/wm/wm/src/handlers/<family>/` |
-| Backend (e.g. DRM/KMS) | one file in `packages/wm/wm/src/backend/` |
-| Desktop program (panel, launcher, daemon) | new package `packages/<name>/`, own process |
+| Protocol | one file in `packages/compositor/wm/wm/src/handlers/<family>/` |
+| Backend (e.g. DRM/KMS) | one file in `packages/compositor/wm/wm/src/backend/` |
+| Desktop program (panel, launcher, daemon) | new package `packages/<role>/<component>/<crate>/`, own process |
 | Syscall or kernel interface | safe wrapper in `libs/sys` |
 | Code shared across components | `libs/<part>/` |
 | GUI widget, popup, menu, dialog | `libs/<part>/`; apps only compose |
