@@ -2,10 +2,14 @@
 
 use std::io;
 use stilra_greetd::{Client, Prompt, Reply};
+use stilra_ui::widgets::Secret;
 
 pub enum Request {
-    Create(String),
-    Answer(Option<String>),
+    Create {
+        user: String,
+        password: Secret,
+    },
+    Answer(Option<Secret>),
     Start {
         command: Vec<String>,
         desktop: String,
@@ -27,22 +31,21 @@ pub struct Result {
 }
 
 impl Request {
-    pub fn run(mut self, client: Option<Client>) -> Result {
+    pub fn run(self, client: Option<Client>) -> Result {
         let result = client
             .map_or_else(Client::connect, Ok)
             .and_then(|mut client| {
-                let response = match &mut self {
-                    Self::Create(user) => client.create(user),
-                    Self::Answer(answer) => {
-                        let result = client.answer(answer.as_deref());
+                let response = match &self {
+                    Self::Create { user, password } => {
+                        let reply = client.create(user)?;
 
-                        if let Some(text) = answer {
-                            let mut bytes = std::mem::take(text).into_bytes();
-                            bytes.fill(0);
+                        if !password.is_empty() && matches!(&reply, Reply::Message { kind: Prompt::Secret, text } if standard_password(text)) {
+                            respond(&mut client, Some(password))
+                        } else {
+                            Ok(reply)
                         }
-
-                        result
                     }
+                    Self::Answer(answer) => respond(&mut client, answer.as_ref()),
                     Self::Start { command, desktop } => client.start(command, desktop),
                     Self::Cancel => client.cancel(),
                 }?;
@@ -78,4 +81,23 @@ impl Request {
             outcome: Outcome::Failed(format!("Cannot reach greetd: {error}")),
         })
     }
+}
+
+fn respond(client: &mut Client, answer: Option<&Secret>) -> io::Result<Reply> {
+    let Some(answer) = answer else {
+        return client.answer(None);
+    };
+
+    let mut bytes = answer.reveal().into_bytes();
+    let result = client.answer(Some(std::str::from_utf8(&bytes).expect("UTF-8 secret")));
+    bytes.fill(0);
+
+    result
+}
+
+// Only the conventional password prompt can consume a pre-entered password.
+pub fn standard_password(text: &str) -> bool {
+    text.trim()
+        .trim_end_matches(':')
+        .eq_ignore_ascii_case("password")
 }

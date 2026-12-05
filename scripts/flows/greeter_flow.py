@@ -18,17 +18,19 @@ from input_devices import EV_KEY, Fake
 from picker_flow import bus
 from session_io import recorded_frames
 
-ENTER, TAB, LEFT_SHIFT, RIGHT = 28, 15, 42, 106
+ENTER, TAB, RIGHT, DOWN, ESCAPE, CAPS = 28, 15, 106, 108, 1, 58
 SECRET = (31, 18, 46, 19, 18, 20)
 SUCCESS = {"type": "success"}
 PROMPT = {"type": "auth_message", "auth_message_type": "secret", "auth_message": "Password:"}
-NOTE = (220, 348, 360, 54)
-ANSWER_FOCUS = (217, 423)
-SUBMIT_FOCUS = (217, 474)
+
+
+def metrics(frame):
+    top = max(frame.height // 2 - 48, min(frame.height // 10, max(frame.height - 420, 0)) + 146)
+    return frame.width // 2, top + 140
 
 
 @contextmanager
-def greeter(*, system_bus=None):
+def greeter(*, system_bus=None, wallpaper=False):
     with scratch() as directory, socket.socket(socket.AF_UNIX) as server:
         server.settimeout(2)
         address = directory / "greetd"
@@ -55,8 +57,22 @@ def greeter(*, system_bus=None):
             "WM_TEST_ANIMATION_FRAMES": str(frames),
             "DBUS_SYSTEM_BUS_ADDRESS": system_bus or f"unix:path={directory}/unused-bus",
         }
+
+        if wallpaper:
+            picture = directory / "wallpaper.ppm"
+            pixels = bytes((40, 100, 220)) * 128 + bytes((90, 35, 155)) * 128
+            picture.write_bytes(b"P6\n16 16\n255\n" + pixels)
+            default = directory / "default.conf"
+            default.write_text(f"wallpaper {{\n path = {picture}\n}}\n")
+            env["STILRA_DEFAULT_CONFIG"] = str(default)
+
         stream = recorded_frames(frames)
-        args = ("--size", "800x600", "--greeter", BIN / "stilra-greeter")
+        args = (
+            "--size",
+            os.getenv("STILRA_GREETER_SIZE", "800x600"),
+            "--greeter",
+            BIN / "stilra-greeter",
+        )
         config = "panel = on\nkeybinds {\n Mod+Return = exit\n}\n"
 
         try:
@@ -66,7 +82,16 @@ def greeter(*, system_bus=None):
                 try:
                     line(s.wm.stdout, rb"^drawn$")
                     assert not (s.path / "wm-test").exists()
-                    frame_matching(stream, lambda frame: focused(frame, SUBMIT_FOCUS))
+                    initial = frame_matching(
+                        stream,
+                        lambda frame: (
+                            focused(frame, answer=True) and (not wallpaper or blurred(frame))
+                        ),
+                    )
+
+                    if wallpaper:
+                        reference("STILRA_GREETER_SCREENSHOT", initial)
+
                     yield s, fake, server, stream
                 finally:
                     fake.close()
@@ -100,7 +125,9 @@ def frame_matching(frames, predicate):
 
 
 def text_area(frame):
-    return frame.crop(*NOTE).data
+    center, field = metrics(frame)
+
+    return frame.crop(center - 156, field + 52, 312, 44).data
 
 
 def danger(frame):
@@ -109,8 +136,35 @@ def danger(frame):
     return any(red > 145 and red > green + 35 for red, green in zip(pixels[::3], pixels[1::3]))
 
 
-def focused(frame, point):
-    return max(frame.pixel(*point)) > 80
+def blurred(frame):
+    top = frame.pixel(0, 0)
+    middle = frame.pixel(0, frame.height // 2)
+    bottom = frame.pixel(0, frame.height - 1)
+
+    return top[2] > middle[2] > bottom[2] > 45 and top[2] < 120
+
+
+def focused(frame, *, answer):
+    center, field = metrics(frame)
+    point = (center, field) if answer else (center + 132, field + 3)
+    red, green, blue = frame.pixel(*point)
+
+    return red > 180 and green > 100 and green > blue + 25
+
+
+def caps_hint(frame):
+    center, field = metrics(frame)
+    pixels = frame.crop(center + 18, field + 10, 82, 26).data
+
+    return any(
+        red > 180 and green > 100 and green > blue + 25
+        for red, green, blue in zip(pixels[::3], pixels[1::3], pixels[2::3])
+    )
+
+
+def reference(name, frame):
+    if path := os.getenv(name):
+        Path(path).write_bytes(f"P6\n{frame.width} {frame.height}\n255\n".encode() + frame.data)
 
 
 def prompt(peer, frames, message=PROMPT, previous=None):
@@ -119,28 +173,31 @@ def prompt(peer, frames, message=PROMPT, previous=None):
     # Disabled choices are drawn during IO. The answer focus or acknowledgment
     # focus is drawn only once the next authentication message can be answered.
     needs_answer = message["auth_message_type"] in ("visible", "secret")
-    control = ANSWER_FOCUS if needs_answer else SUBMIT_FOCUS
+
+    if message["auth_message_type"] == "error":
+        return frame_matching(frames, danger)
+
+    requires_note = message != PROMPT
 
     return frame_matching(
-        frames, lambda frame: focused(frame, control) and text_area(frame) != previous
+        frames,
+        lambda frame: (
+            focused(frame, answer=needs_answer)
+            and (not requires_note or max(text_area(frame)) > 110)
+            and text_area(frame) != previous
+        ),
     )
 
 
 def success():
-    with greeter() as (s, fake, server, frames):
-        keys(fake, ENTER)
+    with greeter(wallpaper=True) as (s, fake, server, frames):
+        keys(fake, 30, ESCAPE, CAPS)
+        frame_matching(frames, caps_hint)
+        keys(fake, CAPS, *SECRET, ENTER)
 
         with server.accept()[0] as peer, peer.makefile("rb") as stream:
             request(stream, "create_session", username="alice")
-            shot = prompt(peer, frames)
-            screenshot = os.getenv("STILRA_GREETER_SCREENSHOT")
-
-            if screenshot:
-                Path(screenshot).write_bytes(
-                    f"P6\n{shot.width} {shot.height}\n255\n".encode() + shot.data
-                )
-
-            keys(fake, *SECRET, ENTER)
+            reply(peer, PROMPT)
             request(stream, "post_auth_message_response", response="secret")
             reply(peer, SUCCESS)
             start = request(
@@ -175,7 +232,10 @@ def wrong():
             request(stream, "cancel_session")
             reply(peer, SUCCESS)
             error = frame_matching(frames, danger)
-            assert text_area(error).count(0) < len(text_area(error))
+            center, field = metrics(error)
+            red, green, _ = error.pixel(center, field)
+            assert red > green + 35
+            reference("STILRA_GREETER_ERROR_SCREENSHOT", error)
             assert s.wm.poll() is None
 
             # Retry on the same connection after the failed transaction is cancelled.
@@ -185,16 +245,7 @@ def wrong():
 
 def conversation():
     with greeter() as (s, fake, server, frames):
-        fake.send(
-            1000,
-            (EV_KEY, LEFT_SHIFT, 1),
-            (EV_KEY, TAB, 1),
-            (EV_KEY, TAB, 0),
-            (EV_KEY, TAB, 1),
-            (EV_KEY, TAB, 0),
-            (EV_KEY, LEFT_SHIFT, 0),
-        )
-        keys(fake, RIGHT, TAB, RIGHT, TAB, ENTER)
+        keys(fake, TAB, TAB, RIGHT, TAB, TAB, TAB, ENTER, DOWN, ENTER, ENTER)
 
         with server.accept()[0] as peer, peer.makefile("rb") as stream:
             request(stream, "create_session", username="bob")
@@ -246,6 +297,16 @@ def power_idle():
         assert claimed.body == (1,)
 
         with greeter(system_bus=address) as (s, fake, _, frames):
+            message = logind.receive(timeout=2)
+            assert message.header.fields[HeaderFields.member] == "CanSuspend"
+            logind.send(new_method_return(message, signature="s", body=("yes",)))
+
+            frame_matching(
+                frames,
+                lambda frame: (
+                    max(frame.crop(frame.width - 149, frame.height - 57, 36, 36).data) > 110
+                ),
+            )
             children = Path(f"/proc/{s.wm.pid}/task/{s.wm.pid}/children")
             (child,) = map(int, children.read_text().split())
 
@@ -255,18 +316,14 @@ def power_idle():
             (clock,) = [(value, interval) for value, interval in timers(child) if value != "(0, 0)"]
             assert clock[1] == "(0, 0)"
 
-            keys(fake, TAB, ENTER)
-            message = logind.receive(timeout=2)
-            assert message.header.fields[HeaderFields.member] == "Reboot"
-            assert message.body == (False,)
-            logind.send(new_method_return(message))
-            frame_matching(frames, lambda frame: focused(frame, SUBMIT_FOCUS))
-
-            keys(fake, TAB, TAB, ENTER)
-            message = logind.receive(timeout=2)
-            assert message.header.fields[HeaderFields.member] == "PowerOff"
-            assert message.body == (False,)
-            logind.send(new_method_return(message))
+            for tabs, method in ((4, "Reboot"), (5, "PowerOff"), (6, "Suspend")):
+                keys(fake, *([TAB] * tabs), ENTER)
+                message = logind.receive(timeout=2)
+                assert message.header.fields[HeaderFields.member] == method
+                assert message.body == (False,)
+                frame_matching(frames, lambda frame: max(text_area(frame)) > 110)
+                logind.send(new_method_return(message))
+                frame_matching(frames, lambda frame: focused(frame, answer=True))
 
 
 FLOWS = {

@@ -161,7 +161,7 @@ and completion live in `capture/pace_copy.rs`.
 - [Desktop API reuse audit](research/2026-12-05-reuse-audit.md): shared API proposals, estimates and slice order
 - [Second desktop API reuse audit](research/2026-12-05-reuse-audit-2.md): server handlers, app policies, capture fixtures and benchmark tooling
 - decisions: [0001](decisions/0001-dependency-policy.md), [0004](decisions/0004-screen-sharing.md), [0005](decisions/0005-files-worker-lanes.md)
-- designs and mockups: [files](design/files/README.md), [multi-output](design/multi-output.md), [panel](design/panel/README.md), [screenshare](design/screenshare/README.md)
+- designs and mockups: [greeter](design/greeter.md), [files](design/files/README.md), [multi-output](design/multi-output.md), [panel](design/panel/README.md), [screenshare](design/screenshare/README.md)
 - [Phase 1 flow coverage gaps](research/2026-12-05-flow-coverage-gaps.md): audit and closure status
 - [Agent tool use](research/2026-12-05-agent-tool-minimum.md): worker call and wall-time baseline
 - research: [stack-evaluation](research/stack-evaluation.md), [code-quality audit](research/2026-12-04-code-quality-audit.md), [bench-overfit audit](research/2026-12-04-bench-overfit-audit.md), [XDP portal contract](research/2026-12-04-xdp-portal-contract.md), [zero-copy GPU plan](research/2026-12-04-zero-copy-gpu-plan.md)
@@ -177,7 +177,7 @@ and completion live in `capture/pace_copy.rs`.
 - Portal wire codec: `stilra-pipewire` depends on nothing and forbids unsafe. Direct dependencies are in crate manifests.
 - `stilra-svg` -> `stilra-raster`; `stilra-desktop` -> `stilra-os`, `stilra-sys`; `stilra-icons` -> `stilra-image`, `stilra-svg`, `stilra-raster`, `stilra-os`, `stilra-desktop`; `panel` -> `stilra-os` (tooltip time scale), `stilra-icons` (themes are installed at runtime, never vendored), `stilra-ui` (feature `icons`); `stilra-ui` -> `stilra-raster`, `stilra-font`, `stilra-config`, `stilra-color`, optional `stilra-icons`.
 - `lock` -> `stilra-wlclient`, `stilra-ui`, `stilra-image`, `stilra-time`, `stilra-os`, `stilra-config`, `stilra-dbus`. Package `lock` (flake output, in `desktop`); wm runs without it.
-- `stilra-greeter` -> `stilra-app`, `stilra-desktop`, `stilra-greetd`, `stilra-login`, `stilra-time`, `stilra-ui`, `stilra-wlclient`. Package `greeter` (flake output, in `desktop`); wm connects it through `session/greeter.rs` only in greeter mode.
+- `stilra-greeter` -> `stilra-app`, `stilra-desktop`, `stilra-greetd`, `stilra-login`, `stilra-time`, `stilra-ui`, `stilra-wlclient`. Package `greeter` (flake output, in `desktop`); wm connects it through `session/greeter.rs` only in greeter mode. Shared sign-in painting and wallpaper loading live in `stilra-app::lock_screen`.
 - `stilra-os`, `stilra-time` depend on nothing. `stilra-os` users: `stilra-config`, `wm-wallpaper`, `panel-media`, `stilra-font`, `wm-x11` (dev). `stilra-time` users: `panel-system`, `wm-portal`.
 - `stilra-test` -> `stilra-sys`; dev-dependency of tests, plus optional dependency of `stilra-dbus` behind `test-support`.
 - `stilra-wlclient` -> `stilra-sys` (unsafe stays there), `stilra-keymap`, `stilra-scale`; `stilra-ui` -> also `stilra-scale`; `wm-wallpaper`, `wm-calibrate`, `panel`, `wm-portal` -> `stilra-wlclient`.

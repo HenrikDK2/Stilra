@@ -99,10 +99,11 @@ impl Painting {
             }
         };
 
-        Self::with_look(look)
+        Self::from_look(look)
     }
 
-    pub(super) fn with_look(look: Look) -> Self {
+    /// Use the caller’s theme and fonts.
+    pub fn from_look(look: Look) -> Self {
         let text = Text::from_look(&look);
 
         Self {

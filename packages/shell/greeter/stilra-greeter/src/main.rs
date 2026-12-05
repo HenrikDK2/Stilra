@@ -3,14 +3,16 @@
 mod auth;
 mod choices;
 mod input;
+mod view;
 
-use std::{error::Error, ops::ControlFlow, thread};
+use std::{error::Error, thread};
 
 use stilra_app::{
-    LockViews, Mailbox, PixelCanvas, Runtime,
+    LockViews, Mailbox, Runtime,
     lock_screen::{
         Painting,
-        sign_in::{Answer, Control, View},
+        sign_in::{Control, Screen},
+        wallpaper::Wallpaper,
     },
     lock_views,
 };
@@ -23,16 +25,6 @@ use stilra_wlclient::{OutputId, Seat, Source, wayland_client::protocol::wl_seat:
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
-const CHOICES: &[Control] = &[
-    Control::User,
-    Control::Session,
-    Control::Submit,
-    Control::Reboot,
-    Control::PowerOff,
-];
-const PROMPT: &[Control] = &[Control::Answer, Control::Submit];
-const ACKNOWLEDGE: &[Control] = &[Control::Submit];
-
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum Stage {
     Locking,
@@ -44,7 +36,7 @@ enum Stage {
 
 /// The UI owns each conversation; one request at a time borrows the socket.
 struct App {
-    screens: LockViews<Self, PixelCanvas>,
+    screens: LockViews<Self, Screen>,
     seat: Seat<OutputId>,
     stage: Stage,
     focus: Control,
@@ -55,6 +47,11 @@ struct App {
     sessions: Vec<choices::Session>,
     user: usize,
     session: usize,
+    session_labels: Vec<String>,
+    menu: Option<usize>,
+    suspend: bool,
+    background: view::Background,
+    appearance: Mailbox<(u64, Option<Wallpaper>)>,
     secret: Secret,
     caps: bool,
     note: String,
@@ -70,6 +67,7 @@ stilra_wlclient::delegate_seat!(App);
 impl App {
     fn granted(&mut self) {
         self.choose();
+        self.load_wallpaper();
     }
 
     fn finished(&mut self) {
@@ -78,8 +76,10 @@ impl App {
 
     fn choose(&mut self) {
         self.stage = Stage::Choose;
-        self.focus = Control::Submit;
+        self.focus = Control::Answer;
         self.failed = false;
+        self.menu = None;
+        self.secret.clear();
         self.note = if self.users.is_empty() {
             "No login accounts found".into()
         } else {
@@ -122,7 +122,11 @@ impl App {
                     Prompt::Info | Prompt::Error => Control::Submit,
                 };
                 self.failed = kind == Prompt::Error;
-                self.note = text;
+                self.note = if kind == Prompt::Secret && auth::standard_password(&text) {
+                    String::new()
+                } else {
+                    text
+                };
             }
             auth::Outcome::Failed(error) => self.failure(error),
             auth::Outcome::Cancelled => self.choose(),
@@ -153,71 +157,10 @@ impl App {
             let _ = mail.send(result);
         });
     }
-
-    fn enabled(&self) -> &'static [Control] {
-        match self.stage {
-            Stage::Choose => CHOICES,
-            Stage::Prompt(Prompt::Secret | Prompt::Visible) => PROMPT,
-            Stage::Prompt(_) => ACKNOWLEDGE,
-            _ => &[],
-        }
-    }
-
-    fn frame(&mut self, now: u64) -> Result<ControlFlow<i32, (u64, bool)>> {
-        if let Stage::Exit(status) = self.stage {
-            return Ok(ControlFlow::Break(status));
-        }
-
-        if now >= self.deadline {
-            self.time = LocalTime::now();
-            self.deadline = now + (60 - u64::from(self.time.second)) * 1_000_000_000;
-            self.screens.invalidate();
-        }
-
-        let visible;
-
-        let answer = match self.stage {
-            Stage::Prompt(Prompt::Visible) => {
-                visible = self.secret.reveal();
-                Answer::Visible(&visible)
-            }
-            Stage::Prompt(Prompt::Secret) => Answer::Secret {
-                dots: self.secret.len(),
-                caps: self.caps,
-            },
-            _ => Answer::Hidden,
-        };
-
-        let view = View {
-            time: &self.time,
-            user: self
-                .users
-                .get(self.user)
-                .map_or("User: —", |user| &user.label),
-            session: &self.sessions[self.session].label,
-            answer,
-            note: &self.note,
-            submit: if matches!(self.stage, Stage::Prompt(_)) {
-                "Continue"
-            } else {
-                "Sign in"
-            },
-            failed: self.failed,
-            focus: self.focus,
-            enabled: self.enabled(),
-        };
-
-        let painting = &mut self.painting;
-        let painted = self.screens.paint(|_, canvas, size, memory| {
-            canvas.paint(size, memory, |pixels| painting.sign_in(pixels, size, &view));
-        })?;
-
-        Ok(ControlFlow::Continue((self.deadline, painted > 0)))
-    }
 }
 
 fn run() -> Result<i32> {
-    let sessions = choices::sessions();
+    let (sessions, session_labels): (Vec<_>, Vec<_>) = choices::sessions().into_iter().unzip();
 
     if sessions.is_empty() {
         return Err("No Wayland sessions found".into());
@@ -229,16 +172,35 @@ fn run() -> Result<i32> {
     let mut seat = Seat::<OutputId>::builder().keyboard().pointer().build();
     seat.attach(globals.bind::<WlSeat, App>(&queue, 5)?);
 
+    let suspend = runtime.mailbox(|app: &mut App, available| {
+        app.suspend = available;
+        app.screens.invalidate();
+        Ok(())
+    })?;
+    thread::spawn(move || {
+        if PowerAction::can_suspend().unwrap_or(false) {
+            let _ = suspend.send(true);
+        }
+    });
+
     let mut app = App {
-        screens: LockViews::request(&globals, &queue)?,
+        screens: LockViews::request(&globals, &queue)?.native_scale(),
         seat,
         stage: Stage::Locking,
-        focus: Control::Submit,
-        painting: Painting::fixed(),
+        focus: Control::Answer,
+        painting: Painting::from_look(stilra_ui::Look::load()),
         time: LocalTime::now(),
         deadline: 0,
         users: choices::users(),
         sessions,
+        session_labels,
+        menu: None,
+        suspend: false,
+        background: view::Background::default(),
+        appearance: runtime.mailbox(|app: &mut App, (revision, wallpaper)| {
+            app.wallpaper_loaded(revision, wallpaper);
+            Ok(())
+        })?,
         user: 0,
         session: 0,
         secret: Secret::default(),
