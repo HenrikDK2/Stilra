@@ -25,16 +25,12 @@ mod frame_image;
 mod margins;
 use fill::{BACKGROUND, clear_around, fill};
 pub(crate) use fill::{edges, strips};
-fn image_rect(s: &Surface) -> Rect {
-    let c = s.content();
-    s.buffer_rect().clip(c)
-}
 
 mod limited;
 mod pad;
 mod paint;
 pub(crate) mod tile_preview;
-use paint::paint;
+use paint::{clear_background, image_rect, paint};
 use tile_preview::paint_tile_preview;
 
 impl State {
@@ -244,16 +240,8 @@ impl State {
                         let overlap = prev.clip(area);
                         overlap.w == 0 || overlap.h == 0
                     } else {
-                        let content = s.content();
-
-                        let cover = if s.buffer_rect().clip(content) == content {
-                            area
-                        } else {
-                            s.buffer_rect().clip(content).clip(area)
-                        };
-
                         if EFFECTS || first.is_none() {
-                            clear_around(&mut self.frame, stride, r, cover, BACKGROUND);
+                            clear_background(&mut self.frame, stride, r, area, s);
                         }
 
                         true
