@@ -102,6 +102,7 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 - A GPU frame has a ~120 µs kernel floor (empty submit to sync_file wake).
 - Idle samples start after the last frame settles (panel idle 8 -> 0 wakes/10 s); subscriptions: idle sample with a peer connected.
 - Loaded machine: alternate old/new ≥ 8 times, compare minimums (8d6cf10); never build or lint during a bench (p99 1657 -> 14 µs).
+- Separate cold and warm verification measurements. Keep build artifacts when optimizing repeated verification (7b10dd9a, release build 54.778 s cold, 0.045 s warm).
 - Report cost vs target; a miss becomes a leftover with a profile hint.
 
 ## Keeping this file current
