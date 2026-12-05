@@ -32,6 +32,9 @@ def rows(count):
         yield f"{buffer}/compose", lambda b=buffer: game_latency(count, False, b)
         yield f"{buffer}", lambda b=buffer: output_write(count, b)
 
+    # The KMS game path: a fullscreen dma-buf on the primary plane of the fake device.
+    yield "udmabuf/kms-plane", lambda: game_latency(count, True, "udmabuf", kms=True)
+
 
 def report(binary, count, runs):
     os.environ["WM_BENCH_EXE"] = str(binary.resolve())
