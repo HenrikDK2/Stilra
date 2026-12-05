@@ -19,6 +19,7 @@ pub enum Event {
     Action(&'static str),
     Number(&'static str, u64),
     Capture(crate::capture::CaptureEvent),
+    Text(Box<str>),
 }
 
 pub struct Trace {
@@ -40,6 +41,11 @@ impl Trace {
             path,
             lost: false,
         })
+    }
+
+    /// Whether events are recorded; callers skip building costly events otherwise.
+    pub fn enabled(&self) -> bool {
+        self.buf.is_some()
     }
 
     pub fn push(&mut self, event: Event) {
@@ -95,6 +101,7 @@ impl Trace {
                     Event::Key(k, p) => writeln!(out, "{ns} key_in {k}:{}", u8::from(*p))?,
                     Event::Action(name) => writeln!(out, "{ns} action {name}")?,
                     Event::Number(k, n) => writeln!(out, "{ns} {k} {n}")?,
+                    Event::Text(text) => writeln!(out, "{ns} {text}")?,
                 }
             }
 

@@ -40,6 +40,9 @@ pub(crate) struct PlaneCaps {
     pub scale: bool,
     /// Largest destination the plane shows; cursor planes are small.
     pub max_size: (i32, i32),
+    /// The plane can show shm buffers. KMS overlay and cursor planes need a dma-buf; the
+    /// KMS primary plane shows shm by copying it into the scanout buffer.
+    pub shm: bool,
 }
 
 impl PlaneCaps {
@@ -48,13 +51,23 @@ impl PlaneCaps {
     }
 }
 
+/// One plane of an output's [`PlaneModel`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Slot {
+    Primary,
+    /// Index into [`PlaneModel::overlays`].
+    Overlay(u8),
+    Cursor,
+}
+
 /// The planes of one output.
 pub(crate) struct PlaneModel {
     pub primary: PlaneCaps,
+    /// Overlay planes, topmost (highest zpos) first.
     pub overlays: Vec<PlaneCaps>,
     pub cursor: Option<PlaneCaps>,
-    /// Formats the device refused at commit time; never planned again.
-    pub rejected: Vec<Format>,
+    /// Formats a plane refused at import or test time; never planned on that plane again.
+    pub rejected: Vec<(Slot, Format)>,
 }
 
 /// One visible surface image, in output coordinates.
@@ -69,6 +82,8 @@ pub(crate) struct Layer {
     pub opaque: bool,
     /// The display can show the buffer as is: no effects, transform or colour conversion.
     pub plain: bool,
+    /// The buffer is a client dma-buf, not shm.
+    pub dmabuf: bool,
 }
 
 /// The pointer sprite.
@@ -111,13 +126,14 @@ pub(crate) struct Plan {
 }
 
 impl PlaneModel {
-    /// Whether `caps` can show `layer` unchanged.
-    fn fits(&self, caps: &PlaneCaps, layer: &Layer) -> bool {
+    /// Whether plane `slot` with `caps` can show `layer` unchanged.
+    fn fits(&self, slot: Slot, caps: &PlaneCaps, layer: &Layer) -> bool {
         let same_size = layer.source == (layer.rect.w, layer.rect.h);
 
         layer.plain
+            && (caps.shm || layer.dmabuf)
             && caps.accepts(layer.format)
-            && !self.rejected.contains(&layer.format)
+            && !self.rejected.contains(&(slot, layer.format))
             && (caps.scale || same_size)
             && layer.rect.w <= caps.max_size.0
             && layer.rect.h <= caps.max_size.1
@@ -130,7 +146,7 @@ impl PlaneModel {
 
         let on_plane = self.cursor.as_ref().is_some_and(|caps| {
             caps.accepts(cursor.format)
-                && !self.rejected.contains(&cursor.format)
+                && !self.rejected.contains(&(Slot::Cursor, cursor.format))
                 && cursor.rect.w <= caps.max_size.0
                 && cursor.rect.h <= caps.max_size.1
         });
@@ -142,19 +158,24 @@ impl PlaneModel {
         }
     }
 
-    /// The first overlay plane not yet used whose caps fit `layer`.
+    /// The first overlay plane below every used one whose caps fit `layer`.
+    ///
+    /// Layers are assigned top to bottom and overlays are sorted topmost first, so a
+    /// lower layer must take a later plane to keep the stacking order.
     fn free_overlay(&self, layer: &Layer, used: &[Option<Overlay>]) -> Option<u8> {
-        let taken = |index: usize| {
-            used.iter()
-                .flatten()
-                .any(|overlay| usize::from(overlay.plane) == index)
-        };
+        let first_free = used
+            .iter()
+            .flatten()
+            .map(|overlay| usize::from(overlay.plane) + 1)
+            .max()
+            .unwrap_or(0);
 
         self.overlays
             .iter()
             .take(MAX_OVERLAYS)
             .enumerate()
-            .find(|&(index, caps)| !taken(index) && self.fits(caps, layer))
+            .skip(first_free)
+            .find(|&(index, caps)| self.fits(Slot::Overlay(index as u8), caps, layer))
             .map(|(index, _)| index as u8)
     }
 }
@@ -204,7 +225,7 @@ pub(crate) fn plan(
 
         // A covering opaque layer hides everything below it.
         if layer.opaque && layer.rect == bounds {
-            if !hidden_by_composition && model.fits(&model.primary, layer) {
+            if !hidden_by_composition && model.fits(Slot::Primary, &model.primary, layer) {
                 result.primary = Primary::Scanout(layer.id);
             } else {
                 result.composed += 1;

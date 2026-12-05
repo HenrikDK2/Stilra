@@ -94,6 +94,7 @@ impl Session<'_> {
             |_| PresentPath::Compose
         };
         s.prepare_present();
+        self.scan_out(s)?;
 
         if s.presented.is_some() || s.output_color.is_none() {
             for r in s.dirty.iter() {
@@ -147,6 +148,7 @@ impl Session<'_> {
             &mut self.flip
         };
         req.set(self.plan.plane, &self.fb, b.fb.into())?;
+        super::scanout::apply(self.scanout_device.as_ref(), s, req)?;
 
         if let Some(prop) = &self.vrr {
             req.set(self.plan.crtc, prop, enabled.into())?
@@ -248,6 +250,11 @@ impl Session<'_> {
         s.trace.push(Event::Number("frame", s.seq));
         Self::submit_callbacks(s);
         self.pending = Some(s.seq);
+
+        if let Some(scanout) = &mut s.scanout {
+            scanout.committed();
+        }
+
         self.next ^= 1;
         self.driver = driver;
         self.due = false;

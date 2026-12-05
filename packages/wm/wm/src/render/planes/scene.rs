@@ -1,5 +1,5 @@
 //! Feeds the planner from the scene and records each change of plan in the trace.
-use super::{Cursor, Format, Layer, Plan, PlaneModel, Primary, plan};
+use super::{Cursor, Format, Layer, Plan, PlaneModel, Primary, Slot, plan};
 use crate::{
     handlers::linux_dmabuf::Image,
     state::{State, Surface},
@@ -33,6 +33,23 @@ impl Planner {
             measure: std::env::var_os("WM_BENCH_COMPOSE").is_some(),
         })
     }
+
+    /// The plan traced last, if the planner ran.
+    pub(crate) fn current(&self) -> Option<Plan> {
+        self.current
+    }
+
+    /// The layer of surface `id` in the last plan.
+    pub(crate) fn layer(&self, id: u32) -> Option<&Layer> {
+        self.layers.iter().find(|layer| layer.id == id)
+    }
+
+    /// Never plan `format` on plane `slot` again; the next [`State::plan_planes`] replans.
+    pub(crate) fn reject(&mut self, slot: Slot, format: Format) {
+        if !self.model.rejected.contains(&(slot, format)) {
+            self.model.rejected.push((slot, format));
+        }
+    }
 }
 
 fn shm_format(alpha: bool, ten_bit: bool) -> Format {
@@ -46,7 +63,8 @@ fn shm_format(alpha: bool, ten_bit: bool) -> Format {
     Format::linear(fourcc)
 }
 
-fn buffer_format(surface: &Surface) -> (Format, bool) {
+/// The buffer format, whether it is shown upside down, and whether it is a dma-buf.
+fn buffer_format(surface: &Surface) -> (Format, bool, bool) {
     let image = surface
         .dma
         .current
@@ -60,9 +78,9 @@ fn buffer_format(surface: &Surface) -> (Format, bool) {
                 modifier: image.modifier,
             };
 
-            (format, image.inverted)
+            (format, image.inverted, true)
         }
-        None => (shm_format(surface.alpha, surface.ten_bit), false),
+        None => (shm_format(surface.alpha, surface.ten_bit), false, false),
     }
 }
 
@@ -70,7 +88,7 @@ impl State {
     fn plane_layer(&self, surface: &Surface, bounds: Rect) -> Layer {
         let image = super::super::image_rect(surface);
         let rect = image.clip(bounds);
-        let (format, inverted) = buffer_format(surface);
+        let (format, inverted, dmabuf) = buffer_format(surface);
 
         let output_ten_bit = self.output_color.is_some();
         let output_description = self
@@ -91,6 +109,7 @@ impl State {
                 && !inverted
                 && surface.effects == Default::default()
                 && surface.representation.is_none(),
+            dmabuf,
         }
     }
 
@@ -136,6 +155,7 @@ impl State {
                 format: Format::linear(b"AR24"),
                 opaque: false,
                 plain: false,
+                dmabuf: false,
             });
         }
 

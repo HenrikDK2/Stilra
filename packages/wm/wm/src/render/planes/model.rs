@@ -28,6 +28,7 @@ fn overlay_caps(scale: bool) -> PlaneCaps {
         formats,
         scale,
         max_size: MAX_PLANE_SIZE,
+        shm: true,
     }
 }
 
@@ -36,6 +37,7 @@ fn cursor_caps(size: i32) -> PlaneCaps {
         formats: linear_formats(&[b"AR24"]),
         scale: false,
         max_size: (size, size),
+        shm: true,
     }
 }
 
@@ -83,6 +85,7 @@ impl std::str::FromStr for PlaneModel {
                 formats: primary,
                 scale: false,
                 max_size: MAX_PLANE_SIZE,
+                shm: true,
             },
             overlays: (0..overlays).map(|_| overlay_caps(scale)).collect(),
             cursor: cursor.map(cursor_caps),

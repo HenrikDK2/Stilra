@@ -124,6 +124,14 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
             "--trace-events" => trace_events = v.parse()?,
             "--renderer" => renderer = v.parse()?,
             "--planes" => planes = Some(v.parse()?),
+            "--kms-fake" => kms_options.fake = Some(v.parse()?),
+            "--scanout" => {
+                kms_options.scanout = match v.as_str() {
+                    "auto" => true,
+                    "off" => false,
+                    _ => return Err("expected --scanout auto|off".into()),
+                }
+            }
             "--render-threads" => render_threads = v.parse::<std::num::NonZeroUsize>()?.get(),
             "--refresh" => {
                 refresh = v.parse()?;
@@ -169,6 +177,14 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
 
     if planes.is_some() && backend != "headless" {
         return Err("--planes needs the headless backend".into());
+    }
+
+    if kms_options.fake.is_some() && planes.is_none() {
+        return Err("--kms-fake needs --planes".into());
+    }
+
+    if kms_options.scanout && backend != "kms" {
+        return Err("--scanout needs the kms backend".into());
     }
 
     Ok(Some(Options {

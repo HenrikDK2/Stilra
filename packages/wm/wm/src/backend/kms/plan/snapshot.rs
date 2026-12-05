@@ -51,5 +51,10 @@ pub(super) fn print(dir: &Path, opts: &Options) -> Result<()> {
     color.print();
     color.print_restore();
 
+    if opts.scanout {
+        let planes = std::fs::read_to_string(dir.join("planes"))?;
+        crate::backend::kms::scanout::setup::print_snapshot(&planes)?;
+    }
+
     Ok(())
 }

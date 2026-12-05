@@ -16,6 +16,8 @@ pub struct Options {
     pub hdr: bool,
     pub dry: bool,
     pub snapshot: Option<PathBuf>,
+    pub fake: Option<super::scanout::FakeDevice>,
+    pub scanout: bool,
     pub overrides: wm_display::Overrides,
 }
 

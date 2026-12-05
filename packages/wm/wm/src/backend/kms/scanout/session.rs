@@ -1,0 +1,70 @@
+//! KMS session glue: builds the plane request each frame and merges it into the commit.
+use super::{CardDevice, CursorImage};
+use crate::{
+    backend::kms::{Session, plan::Result},
+    state::State,
+};
+
+use stilra_sys::drm;
+use wm_core::layout::Rect;
+
+/// Adds the plane request to `out`, after the primary framebuffer was set, so a client
+/// framebuffer replaces the composed one.
+pub(in crate::backend::kms) fn apply(
+    device: Option<&CardDevice<'_>>,
+    state: &State,
+    out: &mut drm::AtomicRequest,
+) -> Result<()> {
+    if let (Some(scanout), Some(device)) = (&state.scanout, device) {
+        device.apply(scanout.request(), out)?;
+    }
+
+    Ok(())
+}
+
+/// The compositor cursor sprite is 64x64 (`buffer::cursor_image`).
+const CURSOR_SIZE: i32 = 64;
+
+impl Session<'_> {
+    /// Plans this frame's planes. While a client buffer is on the primary plane nothing
+    /// is composed; the first composed frame after it repaints the whole output.
+    pub(in crate::backend::kms) fn scan_out(&mut self, state: &mut State) -> Result<()> {
+        let Some(scanout) = &state.scanout else {
+            return Ok(());
+        };
+
+        if self.scanout_device.is_none() {
+            let device = CardDevice::new(&self.plan.card, &scanout.planes)?;
+            self.scanout_device = Some(device);
+        }
+
+        let device = self.scanout_device.as_mut().expect("device created above");
+        let cursor = self.cursor_plane.as_ref().map(|plane| CursorImage {
+            fb: plane.image,
+            rect: Rect::new(self.cursor.x, self.cursor.y, CURSOR_SIZE, CURSOR_SIZE),
+        });
+
+        let client = state.scan_out(device, cursor).is_some();
+
+        if client {
+            state.dirty.clear();
+        } else if self.scanned_out {
+            state.dirty.add(state.bounds());
+
+            for buffer in &mut self.buffers {
+                buffer.damage.add(state.bounds());
+            }
+        }
+
+        self.scanned_out = client;
+
+        Ok(())
+    }
+
+    /// A page flip completed: framebuffers the old frame showed may be freed.
+    pub(in crate::backend::kms) fn scanout_flipped(&mut self, state: &mut State) {
+        if let (Some(scanout), Some(device)) = (&mut state.scanout, &mut self.scanout_device) {
+            scanout.flipped(device);
+        }
+    }
+}

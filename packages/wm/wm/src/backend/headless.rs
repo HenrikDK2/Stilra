@@ -90,6 +90,7 @@ pub fn compose(s: &mut crate::state::State, measure: bool) {
     }
 
     s.prepare_present();
+    s.scan_out_fake();
     let changed = s.compose();
     s.dma_release.submit();
     s.finish_dma_release();

@@ -159,7 +159,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     )?;
     s.gpu = renderer.open(&backend, size)?;
     s.pixel_pool = args::pixel_pool(render_threads)?;
-    s.planes = planes.map(render::planes::Planner::new);
+    kms_options.start_planes(&mut s, planes, plan.as_ref())?;
     s.share.refresh_mhz = refresh_mhz as u32;
     s.notice.duration_ns /= u64::from(scale);
     kms_options.start_color(&mut s, plan.as_ref(), &backend, config.reference_white);
