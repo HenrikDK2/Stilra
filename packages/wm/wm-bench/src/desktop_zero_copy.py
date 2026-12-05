@@ -39,7 +39,7 @@ def fullscreen_frames(count, compose, buffer):
 
         trace = list(events(s))
 
-    paths = {arg for _, name, arg in trace if name == "present"}
+    paths = [arg for _, name, arg in trace if name == "present"]
     compose_ns = [int(arg) for _, name, arg in trace if name == "compose-ns"]
 
     return {
@@ -54,8 +54,9 @@ def game_latency(count, direct, buffer="shm"):
     result = fullscreen_frames(count, compose=not direct, buffer=buffer)
     expected = "path=direct" if direct else "path=compose"
 
-    if expected not in result["paths"]:
-        raise ValueError(f"expected {expected}, saw {sorted(result['paths'])}")
+    # The wallpaper presents directly before the client maps; the game path is the last one.
+    if result["paths"][-1:] != [expected]:
+        raise ValueError(f"expected {expected} last, saw {result['paths']}")
 
     return {"Game commit->present": result["latency"]}
 

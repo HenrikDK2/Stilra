@@ -158,6 +158,9 @@ pub struct State {
     pub gpu: Option<crate::gpu::Renderer>,
     pub(crate) presented: Option<crate::render::direct::DirectPresent>,
     pub(crate) direct_target: fn(&Buffer) -> crate::render::direct::PresentPath,
+    /// The backend presents CPU-readable dma-bufs without a copy: headless only,
+    /// until KMS scanout imports them.
+    pub(crate) direct_dmabuf: bool,
     pub(crate) allow_tearing: bool,
     pub(crate) pointer_focus: crate::pointer::PointerFocus,
     pub(crate) async_flip: bool,
@@ -246,6 +249,7 @@ impl State {
             gpu: None,
             presented: None,
             direct_target: |_| crate::render::direct::PresentPath::Direct,
+            direct_dmabuf: false,
             allow_tearing: true,
             pointer_focus: Default::default(),
             async_flip: false,

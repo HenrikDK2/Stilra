@@ -200,16 +200,13 @@ fn paint(canvas: &mut Canvas<'_>, area: Rect, surface: &Surface, image: Rect) {
 
     // Direct scanout keeps the client buffer instead of copying it into `pixels`.
     if let Some(held) = &surface.held {
-        let buffer = held.shm();
         let first = (area.y - image.y) as usize;
-        let offset = buffer.offset + first * buffer.stride + column;
         let stride = canvas.width as usize * BYTES_PER_PIXEL;
         let start = (area.y as usize * canvas.width as usize + area.x as usize) * BYTES_PER_PIXEL;
 
         // A truncated client pool leaves the area black rather than faulting wm.
-        let _ = buffer.map.copy_rows(
-            offset,
-            buffer.stride,
+        let _ = held.source().copy_rows(
+            (column / BYTES_PER_PIXEL, first),
             &mut canvas.pixels[start..],
             stride,
             width,

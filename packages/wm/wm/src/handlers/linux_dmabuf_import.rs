@@ -1,5 +1,6 @@
 use super::Image;
 use crate::{
+    render::direct::DirectPresent,
     state::{PixelStorage, State, Surface},
     trace::Event,
 };
@@ -56,7 +57,23 @@ impl Image {
                 {
                     row.as_chunks_mut::<4>().0.fill(color);
                 }
+            }
 
+            // One kernel copy per rectangle: a call per row costs a syscall per row,
+            // 3.5 ms for a 1080p frame.
+            if let Some(map) = &self.map
+                && !self.inverted
+            {
+                let start = self.offset + self.stride * rect.y as usize + rect.x as usize * 4;
+                let dest = &mut surface.pixels[rect.y as usize * stride + rect.x as usize * 4..];
+                let width = rect.w as usize * 4;
+
+                ok &= map.copy_rows(start, self.stride, dest, stride, width, rect.h as usize);
+                continue;
+            }
+
+            for y in rect.y..rect.y + rect.h {
+                let row = &mut surface.pixels[y as usize * stride..(y as usize + 1) * stride];
                 let dest = &mut row[rect.x as usize * 4..(rect.x + rect.w) as usize * 4];
 
                 let source_y = if self.inverted {
@@ -90,7 +107,8 @@ impl Image {
 }
 
 impl State {
-    pub(crate) fn import_dma(&mut self, index: usize, buffer: &WlBuffer) -> bool {
+    /// `retain` keeps the buffer as a direct-present lease instead of copying its pixels.
+    pub(crate) fn import_dma(&mut self, index: usize, buffer: &WlBuffer, retain: bool) -> bool {
         let Some(image) = buffer.data::<Image>() else {
             return false;
         };
@@ -116,12 +134,16 @@ impl State {
         surface.image_w = w;
         surface.image_h = h;
 
-        if !std::mem::take(&mut surface.dma.retain_pixels)
-            && !image.import(surface, w, h, new_image)
-        {
+        let retain_pixels = std::mem::take(&mut surface.dma.retain_pixels);
+
+        if retain {
+            self.hold_dma(index, buffer, new_image);
+        } else if !retain_pixels && !image.import(surface, w, h, new_image) {
             surface.obj.post_error(0u32, "unreadable dma-buffer");
             return false;
         }
+
+        let surface = &self.surfaces[index];
 
         if surface.dma.placeholder {
             self.trace
@@ -137,5 +159,32 @@ impl State {
         ));
 
         true
+    }
+
+    /// Lease a direct-present candidate instead of copying it; readers copy only when
+    /// they need pixels (`Surface::restore_direct`, dumps, window capture).
+    fn hold_dma(&mut self, index: usize, buffer: &WlBuffer, new_image: bool) {
+        let output = self.bounds();
+        let surface = &mut self.surfaces[index];
+        let recovered = std::mem::take(&mut surface.dma.placeholder);
+
+        if new_image || recovered {
+            surface.damage.clear();
+            surface
+                .damage
+                .add(Rect::new(0, 0, surface.image_w, surface.image_h));
+        }
+
+        let replaced = surface
+            .held
+            .as_ref()
+            .is_none_or(|old| old.buffer() != buffer);
+
+        if replaced && surface.damage.is_empty() {
+            self.dirty.add(output);
+        }
+
+        surface.held = DirectPresent::from_dmabuf(buffer);
+        surface.hdr = None;
     }
 }

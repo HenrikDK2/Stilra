@@ -133,7 +133,7 @@ impl State {
                         || s.sub.is_some()
                         || s.popup.is_some();
                     let dma = role && buf.data::<crate::handlers::linux_dmabuf::Image>().is_some();
-                    let imported = dma && self.import_dma(index, &buf);
+                    let imported = dma && self.import_dma(index, &buf, retain);
 
                     if let Some(attachment) = lease.as_ref().filter(|_| role)
                         && !self.import_shm(index, attachment, direct, retain)
