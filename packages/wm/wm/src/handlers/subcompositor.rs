@@ -179,6 +179,10 @@ impl State {
                 s.blur.cached = Some(region);
             }
 
+            if let Some(factor) = s.alpha_modifier.pending.take() {
+                s.alpha_modifier.cached = Some(factor);
+            }
+
             sub.cached = true;
             sub.callbacks = s.callbacks.len() - s.committed_callbacks;
             s.cache_feedback(&mut self.trace);

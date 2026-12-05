@@ -15,6 +15,7 @@ impl State {
             map_generation: 0,
             color: None,
             tearing: Default::default(),
+            alpha_modifier: Default::default(),
             scaling: Default::default(),
             representation: None,
             held: None,

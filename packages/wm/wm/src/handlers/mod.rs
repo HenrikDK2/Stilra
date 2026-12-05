@@ -37,6 +37,7 @@ macro_rules! requests {
 }
 
 pub(crate) mod activation;
+pub mod alpha_modifier;
 pub mod background_effect;
 pub mod color_management;
 pub mod color_representation;
@@ -80,6 +81,7 @@ mod workspace;
 mod xwayland_shell;
 pub fn register(d: &DisplayHandle) -> std::io::Result<()> {
     activation::register(d);
+    alpha_modifier::register(d);
     background_effect::register(d);
     color_management::register(d);
     linux_dmabuf::register(d)?;

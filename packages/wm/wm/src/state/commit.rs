@@ -50,6 +50,12 @@ impl State {
             .take()
             .is_some_and(|region| s.blur.apply(&region));
 
+        let alpha_changed = s
+            .alpha_modifier
+            .commit_slot(s.sub.is_some())
+            .take()
+            .is_some_and(|factor| s.alpha_modifier.apply(factor));
+
         let lease = self.surfaces[index]
             .pending
             .as_ref()
@@ -274,6 +280,7 @@ impl State {
         s.damage.clear();
         let effect_change = old_format.0 != s.alpha
             || blur_changed
+            || alpha_changed
             || s.force_opaque && (old_format.1, old_format.2) != (s.image_w, s.image_h);
         let id = s.id;
         let limits = s.limits;

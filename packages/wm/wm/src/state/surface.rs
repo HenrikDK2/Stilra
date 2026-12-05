@@ -11,6 +11,7 @@ pub struct Surface {
     pub(crate) held: Option<crate::render::direct::DirectPresent>,
     pub has_committed_buffer: bool,
     pub tearing: crate::handlers::tearing_control::Hints,
+    pub alpha_modifier: crate::handlers::alpha_modifier::AlphaModifier,
     pub scaling: crate::handlers::viewporter::SurfaceScale,
     pub representation: Option<Box<crate::handlers::color_representation::RepresentationState>>,
     pub color: Option<Box<crate::handlers::color_management::SurfaceColor>>,

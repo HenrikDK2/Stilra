@@ -59,9 +59,46 @@ def single_pixel():
         s.finish()
 
 
+def alpha_modifier():
+    with session() as s:
+        client = s.process([HELPER, "single-pixel"], stdin=sp.PIPE, stderr=sp.PIPE)
+
+        def send(command):
+            client.stdin.write(f"{command}\n".encode())
+            client.stdin.flush()
+            line(client.stderr, b"solid applied")
+
+        def assert_mix(percent):
+            pixel = s.frame().pixel(160, 120)
+
+            for got, under in zip(pixel, BG):
+                expected = (90 * percent + under * (100 - percent)) / 100
+                assert abs(got - expected) <= 2, (percent, pixel)
+
+        send(f"color {90 << 24} {90 << 24} {90 << 24} {255 << 24}")
+        assert_mix(100)
+
+        # The factor takes effect on the commit, as a share of full opacity.
+        send(f"alpha {1 << 31}")
+        assert_mix(50)
+        send(f"alpha {(1 << 32) // 4}")
+        assert_mix(25)
+        send("alpha 0")
+        assert_mix(0)
+
+        # Removing the modifier restores the surface at the next commit.
+        send("alpha-destroy")
+        assert_mix(100)
+
+        client.stdin.close()
+        assert client.wait() == 0
+        s.finish()
+
+
 def named_flows():
     """Protocol batch flows by name, for the session-smoke runner."""
     return {
         "decoration": decoration,
         "single-pixel": single_pixel,
+        "alpha-modifier": alpha_modifier,
     }

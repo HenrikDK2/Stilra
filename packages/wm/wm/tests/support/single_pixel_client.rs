@@ -1,10 +1,14 @@
 //! A layer surface filled by a `wp_single_pixel_buffer_v1` buffer stretched with
 //! `wp_viewport`, driven by stdin commands: `color <r> <g> <b> <a>` (32-bit
-//! premultiplied channels) attaches a new buffer. Each command prints
+//! premultiplied channels) attaches a new buffer; `alpha <factor>` sets the
+//! `wp_alpha_modifier_v1` multiplier and `alpha-destroy` removes the modifier. Each command prints
 //! `solid applied` once the compositor has processed it.
 use super::*;
 use std::io::BufRead;
 use wayland_protocols::wp::single_pixel_buffer::v1::client::wp_single_pixel_buffer_manager_v1 as manager;
+use wayland_protocols::wp::alpha_modifier::v1::client::{
+    wp_alpha_modifier_surface_v1 as modifier, wp_alpha_modifier_v1 as alpha_manager,
+};
 use wayland_protocols::wp::viewporter::client::{wp_viewport, wp_viewporter};
 
 const SIZE: i32 = 100;
@@ -20,6 +24,8 @@ delegate_noop!(Solid: ignore shell::ZwlrLayerShellV1);
 delegate_noop!(Solid: ignore manager::WpSinglePixelBufferManagerV1);
 delegate_noop!(Solid: ignore wp_viewporter::WpViewporter);
 delegate_noop!(Solid: ignore wp_viewport::WpViewport);
+delegate_noop!(Solid: ignore alpha_manager::WpAlphaModifierV1);
+delegate_noop!(Solid: ignore modifier::WpAlphaModifierSurfaceV1);
 
 impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Solid {
     fn event(
@@ -57,7 +63,9 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let viewporter = globals.bind::<wp_viewporter::WpViewporter, _, _>(handle, 1..=1, ())?;
     let pixels = globals.bind::<manager::WpSinglePixelBufferManagerV1, _, _>(handle, 1..=1, ())?;
 
+    let alpha = globals.bind::<alpha_manager::WpAlphaModifierV1, _, _>(handle, 1..=1, ())?;
     let surface = compositor.create_surface(handle, ());
+    let mut modifier = Some(alpha.get_surface(&surface, handle, ()));
     let role = shell.get_layer_surface(
         &surface,
         None,
@@ -93,6 +101,14 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 surface.damage(0, 0, SIZE, SIZE);
                 surface.commit();
                 buffer.destroy();
+            }
+            ("alpha", &[factor]) => {
+                modifier.as_ref().unwrap().set_multiplier(factor);
+                surface.commit();
+            }
+            ("alpha-destroy", []) => {
+                modifier.take().unwrap().destroy();
+                surface.commit();
             }
             _ => return Err(format!("unknown command {line}").into()),
         }
