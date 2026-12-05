@@ -1,6 +1,7 @@
 use super::*;
 
 impl State {
+    #[expect(clippy::too_many_lines, reason = "one line per Surface field")]
     pub fn new_surface(&mut self, obj: WlSurface) {
         let id = self.next_id;
         self.next_id += 1;
