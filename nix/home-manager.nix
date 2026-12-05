@@ -1,12 +1,15 @@
 { config, lib, pkgs, stilraPackages, ... }:
 let
   cfg = config.programs.stilra;
+  pointerCursor = config.home.pointerCursor or null;
+  pointerCursorEnabled = pointerCursor != null && (pointerCursor.enable or true);
 in {
   imports = [ ./options.nix ];
   config = lib.mkIf cfg.enable {
-    home.sessionVariables = {
+    # home.pointerCursor exports the same variables (size as an integer); it owns them when enabled.
+    home.sessionVariables = lib.mkIf (!pointerCursorEnabled) {
       XCURSOR_THEME = lib.mkDefault cfg.cursor.theme;
-      XCURSOR_SIZE = lib.mkDefault (toString cfg.cursor.size);
+      XCURSOR_SIZE = lib.mkDefault cfg.cursor.size;
     };
     home.packages = [ stilraPackages.compositor ]
       ++ lib.mapAttrsToList (name: _: stilraPackages.${name})
