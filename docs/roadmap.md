@@ -17,9 +17,9 @@ Feature order: finish one before starting the next (its optimization phase inclu
 
 Spec `phase1.md#panel`, interaction design `design/panel/rail.md`, `design/panel/dashboard.md`. Done: rail, drawer, LIVE chip, calendar popup, tiles hidden without hardware, close never kills layer surfaces.
 
-- Done: working rail clicks, installed apps only (bookmarks + running), switcher redesign, TILE and app grid removed; dashboard tile grid, status group redesign, Ethernet detail, slider drag/scroll, media skip, Wi-Fi password, Clear all.
-- In flight: rail part 2 (app menu, tooltips, scroll, urgency, live app list); dashboard part 3 (service fixtures + flows, Bluetooth pair, per-app volume, Wi-Fi scan, visual polish).
-- Missing: optimization phase after the rework; fractional scale in `stilra-wlclient` (see Output scale).
+- Done: working rail clicks, installed apps only (bookmarks + running), switcher redesign, TILE and app grid removed, app menu, tooltips, wheel, urgency, live app list; dashboard tile grid, status group redesign, Ethernet detail, slider drag/scroll, media skip, Wi-Fi password, Clear all.
+- In flight: dashboard part 3 (service fixtures + flows, Bluetooth pair, per-app volume, Wi-Fi scan, visual polish).
+- Missing: incremental repaint on workspace switch (a plan change resets buffers and shape caches; needs layout-diff damage), flows for window cycling by wheel and X11 urgency, optimization phase after the rework; fractional scale in `stilra-wlclient` (see Output scale).
 
 ### Screen sharing
 
