@@ -91,6 +91,8 @@ impl Canvas {
     }
 
     pub(super) fn begin_pass(&mut self) -> Paint<'_> {
+        self.flush_uploads();
+
         // Serialize preserved attachment data with prior rendering.
         let old_layout = if self.initialized {
             VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL

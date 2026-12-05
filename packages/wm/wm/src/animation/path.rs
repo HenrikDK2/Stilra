@@ -42,11 +42,6 @@ pub(super) enum Path {
 }
 
 impl Path {
-    /// The window leaves with its workspace: it has no live tile any more.
-    pub(super) fn leaving(self) -> bool {
-        matches!(self, Self::Slide { base: Some(_), .. })
-    }
-
     /// Visual at eased progress `t`; `None` without a tile to animate.
     pub(super) fn visual(self, progress: f32, live: Option<Rect>) -> Option<Visual> {
         match self {

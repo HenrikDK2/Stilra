@@ -245,16 +245,36 @@ impl Paint<'_> {
 
 /// Push constants of `pass` for `spec`; origins and sizes are zero.
 pub(super) fn push(spec: BlurSpec, pass: i32) -> shaders::Blur {
+    let (ratio, norm) = kernel(spec);
+
     shaders::Blur {
         dst_origin: [0; 2],
         src_origin: [0; 2],
         src_size: [0; 2],
         scale: spec.scale,
-        sigma: spec.sigma,
+        ratio,
         reach: spec.reach,
         pass,
         frost: i32::from(spec.frost),
+        norm,
     }
+}
+
+/// The Gaussian kernel of `spec` as the shader walks it: the weight ratio of
+/// tap 1 to tap 0, and the reciprocal of all `2 * reach + 1` weights summed.
+/// Computed once per pass, so the shader evaluates no `exp` per tap.
+fn kernel(spec: BlurSpec) -> (f32, f32) {
+    let sigma = f64::from(spec.sigma);
+
+    let ratio = if spec.reach == 0 || sigma <= 0.0 {
+        0.0
+    } else {
+        (-0.5 / (sigma * sigma)).exp()
+    };
+
+    let total: f64 = (-spec.reach..=spec.reach).map(|k| ratio.powi(k * k)).sum();
+
+    (ratio as f32, (1.0 / total) as f32)
 }
 
 /// Begins `pass` on `framebuffer` over `render_area`.
@@ -264,6 +284,8 @@ pub(super) fn begin(
     framebuffer: Handle,
     render_area: Rect2D,
 ) {
+    canvas.flush_uploads();
+
     let graphics = &canvas.target.graphics;
 
     let info = RenderPassBeginInfo {

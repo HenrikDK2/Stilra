@@ -143,8 +143,8 @@ impl Uploads<'_> {
         self.canvas.effects.retain_caches(keep);
     }
 
-    /// Records pass 0: cell averages and the horizontal kernel for `size`
-    /// cells from `first`, plus `reach` rows above and below.
+    /// Records pass 0, the horizontal kernel for `size` cells from `first`
+    /// plus `reach` rows above and below, after the cell averages it reads.
     fn horizontal(
         &mut self,
         layer: &LayerImage,
@@ -152,6 +152,7 @@ impl Uploads<'_> {
         size: [i32; 2],
         spec: BlurSpec,
     ) -> Result<usize> {
+        let (source, src_origin, src_size) = self.cells(layer, first, size, spec)?;
         let rows = [size[0], size[1] + 2 * spec.reach];
         let canvas = &mut *self.canvas;
         let graphics = canvas.target.graphics.clone();
@@ -159,11 +160,10 @@ impl Uploads<'_> {
             canvas
                 .effects
                 .acquire(&graphics, Kind::Float, rows[0] as u32, rows[1] as u32)?;
-        let source = canvas.effects.get(layer.image).set;
         let push = shaders::Blur {
             dst_origin: [first[0], first[1] - spec.reach],
-            src_origin: [layer.area.x, layer.area.y],
-            src_size: [layer.area.width as i32, layer.area.height as i32],
+            src_origin,
+            src_size,
             ..push(spec, 0)
         };
 
@@ -177,6 +177,52 @@ impl Uploads<'_> {
         );
 
         Ok(image)
+    }
+
+    /// Records pass 3, one average per grid cell that pass 0 reads: `size`
+    /// cells from `first` plus `reach` on every side. Returns the set pass 0
+    /// samples with its source origin and size. At scale 1 a cell is one
+    /// pixel, so pass 0 reads the layer itself.
+    fn cells(
+        &mut self,
+        layer: &LayerImage,
+        first: [i32; 2],
+        size: [i32; 2],
+        spec: BlurSpec,
+    ) -> Result<(Handle, [i32; 2], [i32; 2])> {
+        let canvas = &mut *self.canvas;
+        let layer_set = canvas.effects.get(layer.image).set;
+        let layer_origin = [layer.area.x, layer.area.y];
+        let layer_size = [layer.area.width as i32, layer.area.height as i32];
+
+        if spec.scale == 1 {
+            return Ok((layer_set, layer_origin, layer_size));
+        }
+
+        let origin = [first[0] - spec.reach, first[1] - spec.reach];
+        let cells = [size[0] + 2 * spec.reach, size[1] + 2 * spec.reach];
+        let graphics = canvas.target.graphics.clone();
+        let image =
+            canvas
+                .effects
+                .acquire(&graphics, Kind::Float, cells[0] as u32, cells[1] as u32)?;
+        let push = shaders::Blur {
+            dst_origin: origin,
+            src_origin: layer_origin,
+            src_size: layer_size,
+            ..push(spec, 3)
+        };
+
+        record(
+            canvas,
+            image_ref(canvas, image),
+            origin_area(cells),
+            layer_set,
+            &push,
+            Stage::Discard,
+        );
+
+        Ok((canvas.effects.get(image).set, origin, cells))
     }
 }
 

@@ -1,4 +1,5 @@
 mod callbacks;
+mod coalesce;
 mod effects;
 mod options;
 mod propagation;
@@ -26,6 +27,8 @@ pub struct Renderer {
     completed_callbacks: bool,
     propagation: propagation::Propagation,
     caches: effects::BlurCaches,
+    /// Scratch list of merged damage rects, reused across frames.
+    merged: Vec<Rect>,
     /// Start of the measured frame in flight, for its GPU-inclusive compose time.
     measured_ns: Option<u64>,
 }
@@ -40,6 +43,7 @@ impl Renderer {
             completed_callbacks: false,
             propagation: propagation::Propagation::default(),
             caches: effects::BlurCaches::default(),
+            merged: Vec::new(),
             measured_ns: None,
         }
     }
@@ -68,6 +72,19 @@ impl Renderer {
         }
     }
 
+    /// Replaces the output damage with fewer, larger rects: the frame then
+    /// records a few draws per surface instead of a few per damaged line.
+    /// Grown damage repaints unchanged pixels identically, and effects
+    /// refilter stale cells under it before painting.
+    fn merge_dirty(&mut self, state: &mut State) {
+        coalesce::coalesce(state.dirty.iter(), coalesce::PAINT, &mut self.merged);
+        state.dirty.clear();
+
+        for &rect in &self.merged {
+            state.dirty.add(rect);
+        }
+    }
+
     /// Records and submits a frame; returns its fence and how many backdrop rects it filtered.
     fn draw(&mut self, state: &State) -> Result<(OwnedFd, usize)> {
         let mut uploads = self.canvas.uploads()?;
@@ -78,11 +95,15 @@ impl Renderer {
                 .any(|surf| surf.id == id && surf.mapped)
         };
 
-        uploads.retain(mapped);
+        uploads.retain(|id| mapped(id) || scene::ghost_shown(state, id));
         self.damage.retain(|id, _| mapped(*id));
+        scene::upload_ghosts(state, &mut uploads)?;
 
         for surf in &state.surfaces {
-            if surf.rect.is_none() || surf.image_w <= 0 || surf.image_h <= 0 {
+            // Hidden workspaces defer uploads; windows sliding out of one still draw.
+            let shown = surf.rect.is_some() || surf.visual.is_some();
+
+            if !shown || surf.image_w <= 0 || surf.image_h <= 0 {
                 continue;
             }
 
@@ -97,9 +118,10 @@ impl Renderer {
             if fresh {
                 uploads.write(surf.id, scene::area(bounds), &surf.pixels, &surf.solid_rows)?;
             } else if let Some((_, damage)) = self.damage.get(&surf.id) {
-                for r in damage.iter() {
-                    let r = r.clip(bounds);
+                let clipped = damage.iter().map(|r| r.clip(bounds));
+                coalesce::coalesce(clipped, coalesce::UPLOAD, &mut self.merged);
 
+                for &r in &self.merged {
                     if scene::visible(r) {
                         uploads.write(surf.id, scene::area(r), &surf.pixels, &surf.solid_rows)?;
                     }
@@ -180,6 +202,7 @@ impl State {
             } else {
                 let start = measure.then(stilra_sys::time::monotonic_ns);
                 gpu.propagation.apply(self, &mut gpu.caches);
+                gpu.merge_dirty(self);
                 let (fd, refiltered) = gpu.draw(self)?;
 
                 if refiltered != 0 {

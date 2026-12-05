@@ -1,12 +1,18 @@
 use super::effects::{self, Backdrops};
+use crate::animation::Ghost;
+use crate::render::animated::{Picture, Placement};
 use crate::state::{State, Surface};
 use std::io::{Error, Result};
-use stilra_sys::vk::{Area, Paint};
+use stilra_sys::vk::{Area, Paint, Uploads};
 use wm_core::layout::Rect;
 
 const BACKGROUND: [f32; 4] = [21.0 / 255.0, 24.0 / 255.0, 30.0 / 255.0, 1.0];
 /// Border color effects/sample.rs gives every window in a backdrop.
 const INACTIVE_BORDER: [f32; 4] = [54.0 / 255.0, 62.0 / 255.0, 68.0 / 255.0, 1.0];
+/// Stacking layers, bottom to top, as `Scene::ordered` walks them.
+const LAYERS: std::ops::RangeInclusive<i8> = -2..=2;
+/// High bit of a closing snapshot texture id; surface ids count up from 1.
+const GHOST_TEXTURE: u32 = 1 << 31;
 
 pub(super) fn area(rect: Rect) -> Area {
     Area {
@@ -26,9 +32,8 @@ pub(super) fn software(state: &State) -> bool {
         || state.capture.reads_frame()
         || state.output_color.is_some()
         || state.banner.is_some()
-        || state.anim.needs_software()
         || state.surfaces.iter().any(|surface| {
-            surface.rect.is_some()
+            (surface.rect.is_some() || surface.visual.is_some())
                 && (surface.hdr.is_some() || surface.ten_bit || surface.color.is_some())
         })
 }
@@ -45,12 +50,88 @@ pub(super) fn paint(state: &State, frame: &mut Paint<'_>, backdrops: &Backdrops)
 
         frame.fill(area(damage), BACKGROUND)?;
 
-        for surface in scene.ordered() {
-            draw(state, frame, surface, damage, backdrops, true)?;
+        for layer in LAYERS {
+            for surface in scene.layer(layer) {
+                draw(state, frame, surface, damage, backdrops, true)?;
+            }
+
+            // Closing snapshots sit above the windows they leave behind.
+            if layer == 0 {
+                for ghost in &state.anim.ghosts {
+                    draw_ghost(frame, ghost, damage)?;
+                }
+            }
         }
     }
 
     Ok(())
+}
+
+/// Texture id of a closing snapshot, apart from every surface id.
+pub(super) fn ghost_texture(id: u32) -> u32 {
+    id | GHOST_TEXTURE
+}
+
+/// Whether texture `id` holds a closing snapshot still animating.
+pub(super) fn ghost_shown(state: &State, id: u32) -> bool {
+    state
+        .anim
+        .ghosts
+        .iter()
+        .any(|ghost| ghost_texture(ghost.id) == id)
+}
+
+/// Uploads each new closing snapshot once; its pixels never change.
+pub(super) fn upload_ghosts(state: &State, uploads: &mut Uploads<'_>) -> Result<()> {
+    for ghost in &state.anim.ghosts {
+        let picture = ghost.picture();
+
+        if !complete(&picture) {
+            continue;
+        }
+
+        let id = ghost_texture(ghost.id);
+        let width = picture.width as u32;
+        let height = picture.height as u32;
+
+        if uploads.texture(id, width, height, picture.alpha)? {
+            let bounds = Rect::new(0, 0, picture.width, picture.height);
+            uploads.write(id, area(bounds), picture.pixels, picture.solid_rows)?;
+        }
+    }
+
+    Ok(())
+}
+
+/// Draws closing snapshot `ghost` at its latest animated rectangle.
+fn draw_ghost(frame: &mut Paint<'_>, ghost: &Ghost, damage: Rect) -> Result<()> {
+    let Some(visual) = ghost.drawn else {
+        return Ok(());
+    };
+
+    let picture = ghost.picture();
+    let place = Placement::animated(&picture, visual);
+    let clip = place.tile.clip(damage);
+
+    if !visible(clip) {
+        return Ok(());
+    }
+
+    border(frame, place.tile, clip, place.border)?;
+
+    if !complete(&picture) {
+        return Ok(());
+    }
+
+    blit(frame, ghost_texture(ghost.id), &place, clip, place.opacity)
+}
+
+/// Whether `picture` holds its whole image; like the software snapshot, one
+/// without draws only its border.
+fn complete(picture: &Picture<'_>) -> bool {
+    let bytes = picture.width as usize * picture.height as usize * 4;
+
+    picture.width > 0 && picture.height > 0 && picture.pixels.len() >= bytes
 }
 
 /// Paints what lies below `target` inside `source` the way effects/sample.rs
@@ -85,31 +166,22 @@ fn draw(
     focus: bool,
 ) -> Result<()> {
     // Animated windows draw at their animated rectangle and opacity.
-    let Some(place) = crate::render::animated::Placement::of(surface) else {
+    let Some(place) = Placement::of(surface) else {
         return Ok(());
     };
 
-    let tile = place.tile;
-    let clip = tile.clip(damage);
+    let clip = place.tile.clip(damage);
 
     if !visible(clip) {
         return Ok(());
     }
 
     // Backdrops show every border in the inactive color.
-    let border = place
+    let color = place
         .border
         .map(|color| if focus { color } else { INACTIVE_BORDER });
 
-    if let Some(color) = border {
-        for strip in crate::render::strips(tile) {
-            let rect = strip.clip(clip);
-
-            if visible(rect) {
-                frame.fill(area(rect), color)?;
-            }
-        }
-    }
+    border(frame, place.tile, clip, color)?;
 
     let content = place.content.clip(clip);
 
@@ -126,16 +198,45 @@ fn draw(
         }
     }
 
-    let image = place.image;
-    let scissor = image.clip(content);
+    let opacity = if state.effects_enabled {
+        place.opacity * f32::from(surface.effects.opacity) / 100.0
+    } else {
+        place.opacity
+    };
+
+    blit(frame, surface.id, &place, clip, opacity)
+}
+
+/// Fills the border strips of `tile` inside `clip` with `color`, if any.
+fn border(frame: &mut Paint<'_>, tile: Rect, clip: Rect, color: Option<[f32; 4]>) -> Result<()> {
+    let Some(color) = color else {
+        return Ok(());
+    };
+
+    for strip in crate::render::strips(tile) {
+        let rect = strip.clip(clip);
+
+        if visible(rect) {
+            frame.fill(area(rect), color)?;
+        }
+    }
+
+    Ok(())
+}
+
+/// Draws texture `texture` stretched over the placed image, clipped to its
+/// content inside `clip`.
+fn blit(
+    frame: &mut Paint<'_>,
+    texture: u32,
+    place: &Placement,
+    clip: Rect,
+    opacity: f32,
+) -> Result<()> {
+    let scissor = place.image.clip(place.content).clip(clip);
 
     if visible(scissor) {
-        let opacity = if state.effects_enabled {
-            place.opacity * f32::from(surface.effects.opacity) / 100.0
-        } else {
-            place.opacity
-        };
-        frame.blit(surface.id, area(image), area(scissor), opacity)?;
+        frame.blit(texture, area(place.image), area(scissor), opacity)?;
     }
 
     Ok(())

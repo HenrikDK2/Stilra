@@ -67,7 +67,11 @@ impl Placement {
             });
         };
 
-        let picture = Picture::of(surface, visual.base);
+        Some(Self::animated(&Picture::of(surface, visual.base), visual))
+    }
+
+    /// Where `picture` draws as `visual`: a moving window or a closing snapshot.
+    pub(crate) fn animated(picture: &Picture<'_>, visual: Visual) -> Self {
         let resized = (picture.width, picture.height) != (picture.content.w, picture.content.h);
         let content = crate::animation::map(picture.content, visual.base, visual.tile);
 
@@ -79,13 +83,13 @@ impl Placement {
 
         let opacity = f32::from(visual.opacity) / 100.0;
 
-        Some(Self {
+        Self {
             tile: visual.tile,
             content,
             image,
             opacity,
             border: picture.border.map(|color| premultiplied(color, opacity)),
-        })
+        }
     }
 }
 

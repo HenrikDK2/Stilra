@@ -82,7 +82,8 @@ def run(session, bg, focus, dim):
             s.send("Super+1")
             s.frame((160, 120, LEFT), (0, 0, focus))
             sane(recorded(directory), bg, (LEFT,))
-            left.kill()
+            # Left stays mapped: no event marks the end of a last snapshot
+            # before exit, so a close here would race the exit key.
             trace = s.finish()
 
     for kind in ("open", "retile", "close", "workspace"):

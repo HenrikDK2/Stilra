@@ -276,7 +276,7 @@ window {
 - Workspace switch: the old workspace's windows slide out and the new one's slide in horizontally, from the right for a higher number, from the left for a lower one.
 - Focus: the border color fades between `outline-inactive` and `outline-active`; only border strips are redrawn, window content and blur caches are untouched. Translucent outline colors blend over what lies beneath.
 - No animation while an interactive move or resize follows the pointer, or for fullscreen windows (enter, exit, open, workspace): direct presentation starts at once. Floating windows do not retile.
-- Animations advance once per frame on the existing frame clock; input never waits on them. With none running, nothing wakes. Each frame damages only the old and new animated rectangles (border strips for focus). While a window moves, direct presentation and frame-image composition stay off. Vulkan draws moving and fading windows; closing snapshots and windows sliding out compose in software.
+- Animations advance once per frame on the existing frame clock; input never waits on them. With none running, nothing wakes. Each frame damages only the old and new animated rectangles (border strips for focus). While a window moves, direct presentation and frame-image composition stay off. Vulkan draws moving and fading windows, closing snapshots and windows sliding out.
 - `outline-active`, `outline-inactive` also work per `app` block; later matching rules win.
 - Tests: `WM_TEST_TIME_SCALE` divides durations; `WM_TEST_ANIMATIONS=off` forces animations off (flow default); `WM_TEST_ANIMATION_FRAMES=<dir>` writes every software frame as PPM; `--dump` requests wait until animations rest.
 

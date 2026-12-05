@@ -1,8 +1,11 @@
 """Full-frame comparisons against software, including committed partial damage."""
 
+import animation_flow
+from contextlib import contextmanager
 import subprocess as sp
 from flow_session import HELPER, line, session
 from flow_runner import run
+from layout_flow import BG, DIM, FOCUS
 import sys
 
 
@@ -156,6 +159,38 @@ def feedback():
         s.finish()
 
 
+@contextmanager
+def vulkan_only(*args, env=None, **options):
+    """A Vulkan session whose trace must hold no software-composed frame: every
+    measured compose but one still in flight at exit has a GPU completion
+    before the next compose."""
+    env = {"WM_VK_RENDER_NODE": "0", "WM_BENCH_COMPOSE": "1", **(env or {})}
+
+    with session("--renderer", "vulkan", *args, env=env, **options) as s:
+        finish = s.finish
+
+        def checked():
+            rows = finish()
+            in_flight = False
+
+            for index, row in enumerate(rows):
+                if row[0] == "compose-ns":
+                    assert not in_flight, f"software frame before trace row {index}"
+                    in_flight = True
+                elif row[0] == "gpu-compose-ns":
+                    in_flight = False
+
+            return rows
+
+        s.finish = checked
+        yield s
+
+
+def animations():
+    """Open, close (snapshot), retile and workspace slides stay on the GPU."""
+    animation_flow.run(vulkan_only, BG, FOCUS, DIM)
+
+
 def auto_without_device():
     with session("--renderer", "auto", env={"WM_VK_RENDER_NODE": "/no-render-device"}) as s:
         s.client(95)
@@ -166,5 +201,5 @@ def auto_without_device():
 if __name__ == "__main__":
     scenarios = ("tiles", "popup", "subsurface", "effects", "nested", "region", "direct")
     flows = {name: lambda name=name: compare(name) for name in scenarios}
-    flows.update(hdr=hdr, auto=auto_without_device, feedback=feedback)
+    flows.update(hdr=hdr, auto=auto_without_device, feedback=feedback, animations=animations)
     sys.exit(run(flows, sys.argv[2:]))
