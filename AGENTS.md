@@ -7,6 +7,8 @@ Read [architecture](docs/architecture.md) before adding files; update it last wh
 Prefix `nix develop -c`.
 - `just check`: lint + test + release build. Also `just lint|test|build|build-dev|size`.
 - `just flow <name>...`: build once, run named flows.
+- `just flow-list [hint]`: list registered flow names and source modules without building; match name or module.
+- `just dependents <crate>`: list direct workspace users, including build and dev edges, without building.
 - `just bench [quick]`: headless latency/resource report.
 - `just robustness [target] [iterations]`: long parser mutation run.
 - `just session [start|launch|dump|stop]`: private headless wm.
@@ -63,12 +65,14 @@ Prefix `nix develop -c`.
 ## Work loop
 
 Tools run only to verify finished code; reading and reasoning replace trial runs.
+Brief fields: base SHA, owned paths, exact spec headings, caller entry points, named flows or docs check, baseline and target if measured, lead contact.
+Budget per slice: 60 tool calls by default (40 for planning and review, 10 for edits and handoff, 10 for verification). Batch independent reads and use scope from the brief. Raise the target when required work needs it; report why.
 1. Plan: read brief's spec sections and code (`outline`/`show`), trace callers, state ownership, event order and teardown. Write file-by-file plan before editing.
 2. Write: whole slice in one pass, flows and docs included. Prefer types, exhaustive matches and existing helpers so compiler catches mistakes. No builds, tests or flows while writing.
 3. Review: `just review`, then check diff against brief, spec, code style, performance rules, error/teardown paths. Fix all findings before running anything.
-4. Verify, max 3 rounds: `cargo clippy -p <touched crates>`, then touched/new flows once (bug fix: new flow fails on base first). Failure: read log once, fix every failure, rerun only failed items. Round 3 still failing: report blocker.
+4. Verify, max 3 rounds: `cargo clippy -p <touched crates>`, then touched/new flows once (bug fix: new flow fails on base first). Batch names and share one dev shell per round. After a failure, read log once, fix every failure, rerun only failed items. Repeat a passing check only if its inputs changed. Round 3 still failing: report blocker.
 5. Commit, rebase, hand off with SHA (lead batch-merges under one full gate).
-Track runs; handoff lists builds/test runs used.
+Track runs; handoff gives planning/review, edit/handoff and verify call counts, build/test runs, and verification wall time.
 
 ## Tokens
 

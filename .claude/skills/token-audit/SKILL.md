@@ -25,6 +25,8 @@ Goal: find distinct, actionable changes that cut token usage without hurting ans
 
 ## Agent brief (fill in the paths and the window)
 
+Implementation follow-up brief: fill AGENTS.md Work loop fields, including exact spec headings, owned paths, caller entry points and named flows or docs check.
+
 Keep source sessions read-only. Scratch space is `/tmp/token-audit/`. Measurement agents stop after returning findings.
 
 - Measure with `python3 -I` or `jq`. Never read a whole transcript.
