@@ -21,8 +21,6 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 pub struct HostEvents {
     pub position: (f64, f64),
     configured: bool,
-    /// `--size` was given: the host window is pinned to it and never resized.
-    pub fixed_size: bool,
     /// Size the host window asked for, applied at the next dispatch.
     requested: Option<(i32, i32)>,
     /// Bumped when the host buffers are rebuilt; release events of older ones are stale.

@@ -6,8 +6,10 @@ import sys
 
 from flow_session import scratch
 from frame_pixels import Frame
-from pointer_flows import pointer_stream
+from pointer_flows import NESTED_FLOAT, pointer_stream
 from session_io import recorded_frames
+
+FLOAT = NESTED_FLOAT
 
 # The nested window is 200x120, centered on the 320x240 host output at (60, 60).
 WINDOW_POINT = (76, 76)
@@ -46,7 +48,7 @@ def click(pointer, x, y):
 
 def capture(session, line, BIN, HELPER):
     """A click captures: the host pointer stays locked and Super reaches the nested wm."""
-    with session() as host:
+    with session(config=FLOAT) as host:
         child, window = start_nested(host, line, BIN, HELPER, "--size", "200x120")
         pointer = pointer_stream(host, line, BIN)
         click(pointer, *WINDOW_POINT)
@@ -67,7 +69,7 @@ def capture(session, line, BIN, HELPER):
 
 def release(session, line, BIN, HELPER):
     """Right Ctrl releases the capture; Super then goes to the host until the next click."""
-    with session() as host:
+    with session(config=FLOAT) as host:
         child, _ = start_nested(host, line, BIN, HELPER, "--size", "200x120")
         pointer = pointer_stream(host, line, BIN)
         click(pointer, *WINDOW_POINT)
@@ -100,7 +102,7 @@ def cursor(session, line, BIN, HELPER):
     with scratch("wm-frames-") as frames_dir:
         env = {"WM_TEST_ANIMATION_FRAMES": str(frames_dir)}
 
-        with session(env=env) as host:
+        with session(config=FLOAT, env=env) as host:
             frames = recorded_frames(frames_dir)
             child, window = start_nested(host, line, BIN, HELPER, "--size", "200x120")
             pointer = pointer_stream(host, line, BIN)
@@ -153,7 +155,7 @@ def cursor(session, line, BIN, HELPER):
 
 def fallback(session, line, BIN, HELPER):
     """Without shortcut inhibit on the host, Mod is Alt and the window takes 80% of the host."""
-    with session(env={"WM_TEST_NO_SHORTCUTS_INHIBIT": "1"}) as host:
+    with session(config=FLOAT, env={"WM_TEST_NO_SHORTCUTS_INHIBIT": "1"}) as host:
         child, _ = start_nested(host, line, BIN, HELPER)
         line(child.stderr, b"host lacks keyboard shortcut inhibit; Mod is Alt")
         # A 256x192 window centered on the 320x240 host spans (32, 24) to (287, 215);
@@ -168,7 +170,7 @@ def desktop(session, line, BIN, HELPER):
     """`scripts/desktop` runs wm nested in a fresh runtime dir and removes it on exit."""
     script = Path(__file__).with_name("desktop")
 
-    with session() as host:
+    with session(config=FLOAT) as host:
         pointer = pointer_stream(host, line, BIN)
 
         for bus in ([], ["--private-bus"]):

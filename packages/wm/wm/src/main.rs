@@ -172,7 +172,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     s.programs.configure_spawns(&config.keys.commands);
     s.keys = config.keys;
     s.host.capture.host_key = config.nested_host_key;
-    s.host.fixed_size = size_given;
     s.apply_window_settings(config.window, config.outline, config.animations);
     s.apply_apps(config.apps, config.screenshare);
     s.show_errors(&errors)?;

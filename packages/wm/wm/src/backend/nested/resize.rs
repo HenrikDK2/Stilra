@@ -6,15 +6,10 @@ use super::*;
 /// Smallest size the host window may be dragged to.
 pub(super) const MIN_SIZE: (i32, i32) = (320, 200);
 
-/// `--size` pins the window to the output size; otherwise the host may resize it
-/// down to `MIN_SIZE`.
+/// Lets the host resize the window down to `MIN_SIZE`, or less when the initial
+/// size (`--size`) is smaller. No maximum: `--size` only picks the initial size.
 pub(super) fn limit_host_size(top: &xdg_toplevel::XdgToplevel, state: &State) {
-    if state.host.fixed_size {
-        top.set_min_size(state.w, state.h);
-        top.set_max_size(state.w, state.h);
-    } else {
-        top.set_min_size(MIN_SIZE.0, MIN_SIZE.1);
-    }
+    top.set_min_size(MIN_SIZE.0.min(state.w), MIN_SIZE.1.min(state.h));
 }
 
 impl Slot {
@@ -63,7 +58,7 @@ pub(super) fn buffer_released(state: &mut State, tag: usize) {
 
 /// A host configure; zero means the host leaves the size to the client.
 pub(super) fn request_size(state: &mut State, width: i32, height: i32) {
-    if width > 0 && height > 0 && !state.host.fixed_size {
+    if width > 0 && height > 0 {
         state.host.requested = Some((width, height));
     }
 }
