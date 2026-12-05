@@ -13,7 +13,6 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 
 | Work | Area |
 | --- | --- |
-| Stage 2: blur round 2: wide fallback paint during prewarm, async live/other backdrops | wm effects |
 | Stage 2 #9: callback CPU vs sway (guarded SHM import; paused, owner decision) | wm |
 | Stage 2: Vulkan vs software every row, then `--renderer auto` default | wm render |
 | Stage 2: software ICC round 2: 1080p full-damage p99 under 8.33 ms | wm color |
@@ -24,6 +23,7 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 ## Next (unblocked, not started)
 
 - Upstream Wayland dispatch epoll `Vec` (384 B per key turn).
+- Wide cold frame setup/restore before paint (~14 ms at 5120x1440) and remaining wide fade late frames (30 per run).
 - Upstream Xwayland: compiled-keymap input and deferred GLX probing (cache trial 57.6 -> 46.4 ms cold map, needs patched Xwayland).
 
 
@@ -58,6 +58,7 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 - **Stage 2 GPU resample (#5, area closed at +2.29% round 3):** Vulkan uploads scaled SHM at native size and filters at draw: scaled commit p99 11.19 -> 4.21 ms (1080p), 34.78 -> 4.35 ms (5120x1440); max RGB delta 1 (+5032 B). Round 3 staging trial dropped (uploads already damage-staged); wide tail source unresolved.
 - **Stage 2 software ICC (round 1, +40.8%):** exact SDR interpolation cache: 1080p full-damage p99 17.55 -> 15.34 ms, 5120x1440 68.0 -> 62.4 ms (pinned 2-CPU runs); exact frames; 1.13 MiB per active profile (-376 B).
 - **Stage 2 underlay repaint (round 1, +21.91%):** fullscreen underlay pixels reused under layer scrims: software picker p50 4.72 -> 2.78 ms (1080p), 9.24 -> 5.38 ms (5120x1440); exact frames; idle wakes 0 (+208 B).
+- **Stage 2 blur (area closed at +8.78% round 2):** row fallback and wallpaper fade blur off-thread: software fade p99 28.3 -> 4.6 ms, late frames 75 -> 0 (1080p); 103.8 -> 16.0 ms, 73 -> 30 (5120x1440); settled pixels exact (+2712 B).
 - **Stage 2 blur prewarm:** static wallpaper blur builds off-thread: software cold compose 49.5 -> 9.1 ms (1080p), 170.4 -> 31.9 ms (5120x1440); Vulkan unchanged (prewarm off); settled pixels exact (+13,992 B).
 - **Stage 2 Vulkan idle memory:** release cold SHM pages after the first Vulkan import: idle PSS 73.3 -> 65.6 MiB (1080p), 114.8 -> 95.3 MiB (5120x1440), key p99 unchanged (+408 B).
 - **Stage 2 layer composition (area closed at +4.73% round):** SIMD translucent solid scrim rows: software fresh OSD p50 22.4 -> 5.1 ms, picker 14.3 -> 2.0 ms at 5120x1440; exact pixels (+176 B).
