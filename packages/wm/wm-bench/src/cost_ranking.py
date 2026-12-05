@@ -369,7 +369,7 @@ def main():
     parser.add_argument("--competitors", action="store_true", help="include saved peer comparisons")
     args = parser.parse_args()
     usage = profile(args.profile)
-    directory = Path(__file__).resolve().parents[5] / "docs/benchmarks"
+    directory = Path(__file__).resolve().parents[4] / "docs/benchmarks"
     latest = (
         max(directory.glob("????-??-??-competitors.json"), default=None)
         if args.competitors

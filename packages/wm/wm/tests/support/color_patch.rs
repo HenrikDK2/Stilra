@@ -1,4 +1,4 @@
-#[path = "../../../../../tools/wm/wm-bench/src/content.rs"]
+#[path = "../../../wm-bench/src/content.rs"]
 mod content;
 use super::*;
 use std::{

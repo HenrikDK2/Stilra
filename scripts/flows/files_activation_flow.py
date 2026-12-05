@@ -11,7 +11,7 @@ from panel_fixture import panel_config
 from private_bus import private_bus
 
 FILE_MANAGER = "org.freedesktop.FileManager1"
-FILES_DATA = Path(__file__).resolve().parents[2] / "packages/apps/files/files/data"
+FILES_DATA = Path(__file__).resolve().parents[2] / "packages/file-manager/files/data"
 
 
 def file_manager_call(display, method, *uris):

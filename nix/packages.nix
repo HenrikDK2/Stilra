@@ -39,8 +39,8 @@ let
     inputs = buildInputs;
     passthru.providedSessions = [ "stilra" ];
     postInstall = ''
-      install -Dm644 packages/compositor/wm/stilra.desktop "$out/share/wayland-sessions/stilra.desktop"
-      install -Dm755 packages/compositor/wm/stilra-session "$out/bin/stilra-session"
+      install -Dm644 packages/wm/stilra.desktop "$out/share/wayland-sessions/stilra.desktop"
+      install -Dm755 packages/wm/stilra-session "$out/bin/stilra-session"
       wrapProgram "$out/bin/stilra-session" \
         --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.coreutils pkgs.dbus pkgs.systemd ]}
     '';
@@ -51,12 +51,12 @@ let
   portal = component {
     pname = "wm-portal";
     crates = [ "wm-portal" ];
-    # Portal registration (packages/portals/wm/wm-portal/data, docs/phase1.md Screen sharing).
+    # Portal registration (packages/wm/wm-portal/data, docs/phase1.md Screen sharing).
     postInstall = ''
-      install -Dm644 packages/portals/wm/wm-portal/data/wm.portal -t $out/share/xdg-desktop-portal/portals
-      install -Dm644 packages/portals/wm/wm-portal/data/wm-portals.conf -t $out/share/xdg-desktop-portal
+      install -Dm644 packages/wm/wm-portal/data/wm.portal -t $out/share/xdg-desktop-portal/portals
+      install -Dm644 packages/wm/wm-portal/data/wm-portals.conf -t $out/share/xdg-desktop-portal
       service=$out/share/dbus-1/services/org.freedesktop.impl.portal.desktop.wm.service
-      install -Dm644 packages/portals/wm/wm-portal/data/org.freedesktop.impl.portal.desktop.wm.service $service
+      install -Dm644 packages/wm/wm-portal/data/org.freedesktop.impl.portal.desktop.wm.service $service
       substituteInPlace $service --replace-fail @bindir@ $out/bin
     '';
   };
@@ -101,7 +101,7 @@ let
     pname = "files";
     crates = [ "files" ];
     postInstall = ''
-      data=packages/apps/files/files/data
+      data=packages/file-manager/files/data
       install -Dm644 "$data/files.desktop" "$out/share/applications/files.desktop"
       service=org.freedesktop.FileManager1.service
       install -Dm644 "$data/$service" "$out/share/dbus-1/services/$service"

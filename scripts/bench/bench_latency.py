@@ -17,7 +17,7 @@ DRAG_SCENARIOS = ("drag", "drag-over-tile", "drag-tile-preview", "resize-visible
 RANKED_DRAG = ("drag", "5120x1440")
 RANKED_DRAG_REPEATS = 3
 SYNTHETIC_BLANK_LAUNCH = "synthetic-blank"
-DRIVER = Path(__file__).resolve().parents[2] / "packages/tools/wm/wm-bench/src/driver.py"
+DRIVER = Path(__file__).resolve().parents[2] / "packages/wm/wm-bench/src/driver.py"
 
 
 @dataclass

@@ -2,21 +2,9 @@
 
 Baseline: tracked files at `cd202f2d`. Counts include tests, fixtures and data, exclude new module declarations, and count a file again if a later commit moves its parent crate. Refresh counts after the app ports.
 
-## Package roles
+## Package layout
 
-Use `packages/<role>/<component>/<crate>`. Keep component identity separate from directory role and keep Cargo crate names, binaries, features and installation paths stable.
-
-| Destination under `packages/` | Current crates | Tracked files |
-| --- | --- | ---: |
-| `compositor/wm/` | `wm`, `wm-core`, `wm-display`, `wm-x11` | 468 |
-| `shell/wm/` | `wm-wallpaper` | 16 |
-| `shell/panel/` | `panel`, `panel-media`, `panel-system` | 93 |
-| `shell/osd/`, `shell/lock/` | `osd`, `lock` | 26 |
-| `portals/wm/` | `wm-portal` including `data/` | 144 |
-| `tools/wm/` | `wm-calibrate`, `wm-bench` | 36 |
-| `apps/files/` | Planned `files`, `files-core`, `files-ops` | 0 |
-
-Keep the current flake boundary. `wm` ships compositor, wallpaper, calibration and portal registration. `panel`, `osd`, `lock` and future `files` each build and install on their own. `desktop` bundles them. Each product builds from its own crates and shared libraries, and communicates with peer products over protocols or D-Bus. Preserve current optional-program discovery and missing-program behavior. Bench stays developer tooling within the wm owner because it depends on wm-x11. Portal stays within the wm owner because it reads the compositor's launcher XML. Keep those existing private edges across role folders. Grouping by role must never allow edges between peer components or from libs into packages.
+See [Architecture](../architecture.md#layout) for component folders and dependency rules.
 
 Use `libs/<layer>/<part>`. Layers describe purpose. Keep the existing dependency graph and feature gates.
 
@@ -83,7 +71,7 @@ Keep panel `main.rs` and `input` as wiring and input routing. Keep portal `main.
 
 ## Commit order and checks
 
-Start-now means no source ownership overlap with the two app waves. Land shared architecture or lint-file edits serially. Package roles wait for both waves because Cargo and lint discovery are shared. Source slices may land independently before their corresponding package moves. Each row is one commit. Estimates describe extra check work beyond the full check. Warm and cold indicate expected build-cache reuse, with no timings measured.
+Start-now means no source ownership overlap with the two app waves. Land shared architecture or lint-file edits serially. Source slices may land independently before their corresponding package moves. Estimates describe extra check work beyond the full check. Warm and cold indicate expected build-cache reuse, with no timings measured.
 
 | Slice | Gate | Files moved | Risk | Extra check cost |
 | --- | --- | ---: | --- | --- |
@@ -91,13 +79,13 @@ Start-now means no source ownership overlap with the two app waves. Land shared 
 | 2. Compositor handler families | Start now | 97 | High, protocol registration, macro imports and XML | Warm, named protocol and capture flows |
 | 3. Panel concerns | After reuse-wave-2b | ~59 | Medium, default config and UI dispatch | Warm, panel flows |
 | 4. Portal concerns | After reuse-wave-2b | ~45 | Medium, picker seam and request routing | Warm, portal flows |
-| 5. Package roles and owner lookup | After both waves | 783 | High, crate ownership, XML and install paths | Cold, flake component builds and desktop bundle |
+| 5. Package folders and owner lookup | Pure moves, then references | 901 | High, crate ownership, XML and install paths | Cold, desktop bundle |
 | 6. Library layers | After both waves and slice 5 | 538 | High, workspace-wide path changes and shader/fixture discovery | Cold, workspace and flake rebuilds |
 
 Use `git mv` and only path, module declaration, visibility and import changes needed to keep existing callers working. Update architecture paths last in each commit. Keep behavior, tests, protocol XML content, lockfiles, traces, event order and render/input work intact. Review rename detection and changed hunks before commit.
 
-For slice 5, switch Cargo member globs, workspace dependency paths and portal data exclusion together. Update scanner paths relative to crate manifests and Rust include paths relative to their source files. Change `scripts/checks/check-crates.py` to validate the role and component prefix, then derive the package owner from the component. Treat early layouts and unknown roles as invalid after the atomic move. Keep `TEST_ONLY` keyed by crate names with its current entries and keep cross-component include checks. For slice 6, update the libs glob and dependency paths while retaining a single shared library owner.
+For slice 5, switch Cargo member globs, workspace dependency paths and portal data exclusion together. Update scanner paths relative to crate manifests and Rust include paths relative to their source files. Validate component folders in `scripts/checks/check-crates.py` and derive the package owner from the component. Keep `TEST_ONLY` keyed by crate names and keep cross-component include checks. For slice 6, update the libs glob and dependency paths while retaining a single shared library owner.
 
 Search tracked paths and literal references in each slice. Check `.justfile` recipe inputs, flake post-install portal paths and planned files stub, shell/CI entry points, benchmark imports and fixture roots, `scripts/checks/shaders`, `python-format-files`, `quality-baseline` and `line-limit-exempt`. Move baseline paths with their files. Check documentation and AGENTS.md path examples and fix stale links. Keep existing recipe names and flake attributes.
 
-Run `nix develop -c just check` at each commit, with headless flows only. For path splits, exercise the affected existing flows and verify the graph and include lint. For package moves, also run `nix build --no-link .#wm .#panel .#osd .#lock .#desktop` and inspect standalone binaries, portal registration and the panel wrapper. Use the existing `missing-components` flow to verify wm starts with peers absent. Finish with the full check after any final rebase that changes the tested tree.
+For source splits, exercise affected headless flows and verify the graph and include lint. For the package move, run locked Cargo metadata, lint, one desktop bundle build and headless component smoke flows after updating references.

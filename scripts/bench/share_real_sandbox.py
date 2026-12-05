@@ -20,7 +20,7 @@ from flow_session import line
 from share_real_portal import DESKTOP, Bus
 
 REPO = Path(__file__).resolve().parents[2]
-PORTAL_DATA = REPO / "packages/portals/wm/wm-portal/data"
+PORTAL_DATA = REPO / "packages/wm/wm-portal/data"
 BACKEND = "org.freedesktop.impl.portal.desktop.wm"
 SOCKET = "wm-real"
 TIMEOUT = 10

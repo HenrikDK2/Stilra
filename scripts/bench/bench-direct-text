@@ -34,7 +34,7 @@ def compositor_cpu_ns(pid):
 
 
 def measure():
-    source = Path(__file__).resolve().parents[2] / "packages/compositor/wm/wm-core/src/layout.rs"
+    source = Path(__file__).resolve().parents[2] / "packages/wm/wm-core/src/layout.rs"
     lines = itertools.cycle(source.read_bytes().splitlines(keepends=True))
 
     with session("--size", "1920x1080", config="") as s:

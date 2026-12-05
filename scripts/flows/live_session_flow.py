@@ -123,7 +123,7 @@ def resume_output(peer, wm):
 
 
 def session_wrapper():
-    source = Path(__file__).resolve().parents[2] / "packages/compositor/wm/stilra-session"
+    source = Path(__file__).resolve().parents[2] / "packages/wm/stilra-session"
 
     with scratch() as root:
         shutil.copy(source, root)
