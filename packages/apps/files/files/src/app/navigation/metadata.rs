@@ -89,7 +89,7 @@ impl App {
 
                         if let Some(index) = visible
                             .clone()
-                            .find(|&index| entries.visible()[index] == id)
+                            .find(|&index| entries.visible().get(index) == Some(&id))
                         {
                             let row = self.layout.list.cell(index, self.list.scroll);
                             self.damage.add(row.intersection(self.layout.list.area()));

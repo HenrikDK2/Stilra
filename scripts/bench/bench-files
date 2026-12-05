@@ -8,6 +8,7 @@ import signal
 import statistics
 import subprocess as sp
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -15,6 +16,7 @@ sys.dont_write_bytecode = True
 import bench_paths
 from bench_stats import cpu_time, sample
 from files_app_flow import files_session
+from files_ops_flow import done, navigate_during_copy, prepare_copy
 from flow_session import BIN, line
 
 
@@ -135,9 +137,79 @@ def measure(size, floating, mode, check_pixels):
         return checksum
 
 
+def measure_copy(size, floating, payload):
+    config = "app files {\n    floating = yes\n}\n" if floating else ""
+    pair_count = int(os.environ.get("WM_FILES_BENCH_PAIRS", "8"))
+    modes = ("baseline", "during-copy")
+    results = {mode: [] for mode in modes}
+
+    for pair in range(pair_count):
+        for mode in modes[:: 1 if pair % 2 == 0 else -1]:
+            signal.alarm(40)
+
+            with files_session(
+                size=size,
+                prepare=lambda home: prepare_copy(home, 1024, payload=payload),
+                wm_config=config,
+            ) as (display, app, home, _):
+                copying = mode == "during-copy"
+                line(app.stderr, b"files-ready")
+                app_start = cpu_time(app.pid)
+                wm_start = cpu_time(display.wm.pid)
+                elapsed = millis(navigate_during_copy(display, app, copying=copying))
+                app_cpu = (cpu_time(app.pid) - app_start) / 1e6
+                wm_cpu = (cpu_time(display.wm.pid) - wm_start) / 1e6
+                memory = sample(app.pid)["pss_kib"]
+                results[mode].append((elapsed, app_cpu, wm_cpu, memory))
+
+                if copying:
+                    done(app, "copy")
+                    destination = home / "destination" / "payload"
+                    assert destination.stat().st_size == 1024**3
+
+                    with destination.open("rb") as stream:
+                        stream.seek(-4, os.SEEK_END)
+                        assert stream.read() == b"tail"
+
+            signal.alarm(0)
+
+    for mode, rows in results.items():
+        latency, app_cpu, wm_cpu, memory = zip(*rows)
+        print(
+            json.dumps(
+                dict(
+                    output=size,
+                    workload=mode,
+                    samples_ms=latency,
+                    p50_ms=statistics.median_low(latency),
+                    p99_ms=max(latency),
+                    app_cpu_p50_ms=round(statistics.median_low(app_cpu), 3),
+                    wm_cpu_p50_ms=round(statistics.median_low(wm_cpu), 3),
+                    pss_p50_kib=statistics.median_low(memory),
+                    files_bytes=(BIN / "files").stat().st_size,
+                )
+            ),
+            flush=True,
+        )
+
+
 if __name__ == "__main__":
     signal.signal(signal.SIGALRM, lambda *args: sys.exit("files benchmark stalled"))
     os.environ.setdefault("WM_TEST_ANIMATIONS", "off")
+    if "--during-copy" in sys.argv:
+        with tempfile.TemporaryDirectory(prefix="files-copy-bench-") as directory:
+            payload = Path(directory) / "payload"
+            block = os.urandom(8 * 1024 * 1024)
+            with payload.open("wb") as stream:
+                for _ in range(128):
+                    stream.write(block)
+                stream.seek(-4, os.SEEK_END)
+                stream.write(b"tail")
+
+            measure_copy("1920x1080", True, payload)
+            measure_copy("5120x1440", False, payload)
+        sys.exit(0)
+
     modes = ("redraw", "copy", "reuse", "viewport")
     for pair in range(int(os.environ.get("WM_FILES_BENCH_PAIRS", "1"))):
         for output, floating in (("1920x1080", True), ("5120x1440", False)):

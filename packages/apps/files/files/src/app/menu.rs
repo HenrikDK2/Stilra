@@ -14,6 +14,7 @@ use stilra_app::{
 
 use super::{
     App,
+    bindings::Action,
     window::{Role, Window},
 };
 
@@ -21,6 +22,8 @@ use super::{
 pub(super) enum MenuKind {
     More,
     Context,
+    Folder,
+    Place,
     Shortcuts,
 }
 
@@ -30,6 +33,8 @@ pub(super) enum Command {
     Shortcuts,
     Terminal(Option<PathBuf>),
     Open(PathBuf),
+    Operation(Action),
+    PasteInto(PathBuf),
 }
 
 pub(super) struct PopupMenu {
@@ -37,6 +42,7 @@ pub(super) struct PopupMenu {
     kind: MenuKind,
     model: Menu,
     target: Option<PathBuf>,
+    paste: bool,
     pub role: Popup,
     buffer: DamageSurface,
     shapes: Shapes,
@@ -48,8 +54,10 @@ impl PopupMenu {
     pub fn new(app: &App, kind: MenuKind, at: (i32, i32), target: Option<PathBuf>) -> Self {
         let height = match kind {
             MenuKind::More => 108,
-            MenuKind::Context if target.is_some() => 76,
-            MenuKind::Context => 44,
+            MenuKind::Context if target.is_some() => 166,
+            MenuKind::Context => 106,
+            MenuKind::Folder => 226,
+            MenuKind::Place => 76,
             MenuKind::Shortcuts => 204,
         };
 
@@ -82,6 +90,7 @@ impl PopupMenu {
             kind,
             model: Menu::default(),
             target,
+            paste: app.can_paste(),
             role,
             damage,
             buffer: DamageSurface::new(Some(scale)),
@@ -90,20 +99,39 @@ impl PopupMenu {
         }
     }
 
-    fn items(kind: MenuKind, has_target: bool, hidden: bool) -> ([MenuItem<'static>; 6], usize) {
+    fn items(&self, hidden: bool) -> ([MenuItem<'static>; 7], usize) {
         let blank = MenuItem::Row("");
-        let mut items = [blank; 6];
+        let mut items = [blank; 7];
+        let paste = MenuItem::Row;
 
-        let values: &[MenuItem<'static>] = match kind {
+        let values: &[MenuItem<'static>] = match self.kind {
             MenuKind::More => &[
                 MenuItem::Row("New window"),
                 MenuItem::Toggle("Show hidden files", hidden),
                 MenuItem::Row("Keyboard shortcuts"),
             ],
-            MenuKind::Context if has_target => {
-                &[MenuItem::Row("Open"), MenuItem::Row("Open in terminal")]
-            }
-            MenuKind::Context => &[MenuItem::Row("Open in terminal")],
+            MenuKind::Context if self.target.is_some() => &[
+                MenuItem::Row("Open"),
+                MenuItem::Row("Cut"),
+                MenuItem::Row("Copy"),
+                MenuItem::Row("Rename"),
+                MenuItem::Row("Move to Trash"),
+            ],
+            MenuKind::Context => &[
+                MenuItem::Row("New folder"),
+                paste("Paste"),
+                MenuItem::Row("Open in terminal"),
+            ],
+            MenuKind::Folder => &[
+                MenuItem::Row("Open"),
+                MenuItem::Row("Open in terminal"),
+                MenuItem::Row("Cut"),
+                MenuItem::Row("Copy"),
+                paste("Paste into"),
+                MenuItem::Row("Rename"),
+                MenuItem::Row("Move to Trash"),
+            ],
+            MenuKind::Place => &[MenuItem::Row("Open"), MenuItem::Row("Open in terminal")],
             MenuKind::Shortcuts => &[
                 MenuItem::Row("Edit path     Ctrl+L"),
                 MenuItem::Row("Filter     Ctrl+F"),
@@ -120,12 +148,12 @@ impl PopupMenu {
     }
 
     pub fn key(&mut self, key: u32, hidden: bool) -> MenuAction {
-        let (items, count) = Self::items(self.kind, self.target.is_some(), hidden);
+        let (items, count) = self.items(hidden);
         self.model.key(key, &items[..count])
     }
 
     pub fn click(&mut self, x: i32, y: i32, hidden: bool) -> MenuAction {
-        let (items, count) = Self::items(self.kind, self.target.is_some(), hidden);
+        let (items, count) = self.items(hidden);
         self.model.click(self.area, &items[..count], x, y)
     }
 
@@ -134,10 +162,46 @@ impl PopupMenu {
             (MenuKind::More, MenuAction::Activate(0)) => Some(Command::NewWindow),
             (MenuKind::More, MenuAction::Toggle(1, hidden)) => Some(Command::Hidden(hidden)),
             (MenuKind::More, MenuAction::Activate(2)) => Some(Command::Shortcuts),
-            (MenuKind::Context, MenuAction::Activate(0)) if let Some(target) = &self.target => {
+            (MenuKind::Context | MenuKind::Folder | MenuKind::Place, MenuAction::Activate(0))
+                if let Some(target) = &self.target =>
+            {
                 Some(Command::Open(target.clone()))
             }
-            (MenuKind::Context, MenuAction::Activate(_)) => {
+
+            (MenuKind::Context, MenuAction::Activate(index)) => {
+                let action = if self.target.is_some() {
+                    [
+                        Action::Open,
+                        Action::Cut,
+                        Action::Copy,
+                        Action::Rename,
+                        Action::Trash,
+                    ]
+                    .get(index)
+                    .copied()
+                } else {
+                    [Action::NewFolder, Action::Paste].get(index).copied()
+                };
+
+                match action {
+                    Some(Action::Paste) if !self.paste => None,
+                    _ => Some(action.map_or(Command::Terminal(None), Command::Operation)),
+                }
+            }
+            (MenuKind::Folder, MenuAction::Activate(4)) if self.paste => {
+                self.target.clone().map(Command::PasteInto)
+            }
+            (MenuKind::Folder, MenuAction::Activate(index @ (2 | 3 | 5 | 6))) => {
+                let action = match index {
+                    2 => Action::Cut,
+                    3 => Action::Copy,
+                    5 => Action::Rename,
+                    _ => Action::Trash,
+                };
+
+                Some(Command::Operation(action))
+            }
+            (MenuKind::Place | MenuKind::Folder, MenuAction::Activate(1)) => {
                 Some(Command::Terminal(self.target.clone()))
             }
             _ => None,
@@ -157,7 +221,7 @@ impl PopupMenu {
         let area = self.area;
         let scale = self.buffer.scale();
         let size = Size::new(area.width as u32, area.height as u32);
-        let (items, count) = Self::items(self.kind, self.target.is_some(), settings.hidden);
+        let (items, count) = self.items(settings.hidden);
         let model = &mut self.model;
         let shapes = &mut self.shapes;
         self.buffer.paint(

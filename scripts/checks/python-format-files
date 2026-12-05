@@ -43,6 +43,7 @@ scripts/flows/effects_flow.py
 scripts/flows/effects_reference.py
 scripts/flows/files_flow.py
 scripts/flows/files_app_flow.py
+scripts/flows/files_ops_flow.py
 scripts/flows/flow_runner.py
 scripts/flows/flow_session.py
 scripts/flows/gaps_flow.py

@@ -373,7 +373,7 @@ The optional `osd` component shows a bottom-center indicator for volume, brightn
 
 ## Files
 
-The standalone `files` client implements list browsing, navigation, path entry and completion, filtering, theme reload, Places, read-only bookmarks, mounted devices, and terminal launch. Later behavior is tracked by slice in `design/files/README.md`. Threads: `decisions/0005-files-worker-lanes.md`.
+The standalone `files` client implements list browsing, navigation, path entry and completion, filtering, theme reload, Places, read-only bookmarks, mounted devices, terminal launch, and background file operations. Later behavior is tracked by slice in `design/files/README.md`. Threads: `decisions/0005-files-worker-lanes.md`.
 
 - Start: `Mod+E` (`spawn files`), panel dock, or `files [--config FILE] [path]`. wm starts it on demand. Each invocation opens a window. S14 adds single-instance routing through `org.freedesktop.FileManager1` (`ShowFolders`, `ShowItems`, `ShowItemProperties`).
 - Reads `files`, `theme`, `panel.theme` and top-level `terminal` from the wm config file (same path rules and syntax as `## Config`, `stilra-config` reader). Unknown keys or bad values: warning on stderr, default kept. Config change: re-read and redraw, no restart. Colors: `theme` tokens only (design Colors table).
@@ -417,6 +417,8 @@ files {
 - Data sources, all in-house except the archiver (details: design Data sources): `read_dir` + batched `statx` on the loader lane; inotify on the shown folder and Trash; `$XDG_CONFIG_HOME/user-dirs.dirs`; `/proc/self/mountinfo` re-read on `EPOLLPRI`; `/sys/class/block` and `/dev/disk/by-label` for drives; `statvfs` on the loader; UDisks2 on the system bus for unmounted drives, mount, unmount, eject; freedesktop Trash spec; `globs2`, `.desktop` and `mimeapps.list` for Open with; thumbnails via `stilra-image` with a disk cache under `$XDG_CACHE_HOME/wm/files`.
 - Archives: external `bsdtar` (`archiver`); RAR retried with `unrar` from `PATH` when bsdtar fails. Extract lists first (`bsdtar -tvf`), extracts into a fresh temp folder inside the destination (`-x -v -C`, never `-P`), removes escaping symlinks, then renames into place without replacing; progress sums listed sizes of completed entries; cancel sends SIGTERM and removes the temp folder. Compress: `bsdtar -a -c` to a temp name beside the items, renamed when complete. Archiver missing: archive menu items disabled, tooltip "Install libarchive (bsdtar)". Details: design Archive extraction.
 - Idle: zero wakeups. Wake sources: Wayland fd, inotify, mountinfo, D-Bus, completion eventfd, signalfd. Timers armed only while needed (key repeat, drag hover-open, tooltip, free-space coalescing, slow-disk notice, second-buffer release). No polling. Main loop file I/O: config, fonts at start, procfs mountinfo only; the rest runs on worker lanes.
+- Copy and cut populate the internal clipboard, shared by windows opened with New window. Paste and Paste into queue a copy or move. Cut rows dim until paste or Escape. System clipboard integration is S15.
+- Copy, move, rename, new folder, trash and confirmed permanent delete run on the operations lane. The footer opens the queue sheet. Name conflicts pause the queue for Skip, Keep both, Replace, or Merge for two folders. Undo and redo cover copy, move, rename, new folder and trash. A new copy publishes only after its complete tree has been staged. Undo sends the copy to Trash so redo can restore it.
 - Keyboard (full table and `keys { }` action names: design Keyboard): Enter open, Shift+Enter extract to folder, Backspace/Alt+Left back, Alt+Up parent, Ctrl+L path, typing filters, Ctrl+1/2 list/grid, Ctrl+H hidden, F2 rename, Del trash, Shift+Del delete (confirm), Ctrl+Z undo, Ctrl+D bookmark, Ctrl+Alt+T terminal here, Alt+Enter properties, Esc closes the innermost.
 
 `WM_FILES_TRACE=1`: trace lines on stderr, one per event.
@@ -426,7 +428,7 @@ files {
 | `files-ready` | first frame presented |
 | `files-listed n=<entries>` | listing of the shown folder complete |
 | `files-update n=<changes>` | coalesced inotify changes applied (at most one per frame) |
-| `files-op-done kind=<copy\|move\|trash\|delete\|extract\|compress> status=<ok\|error\|cancel>` | operation job finished |
+| `files-op-done kind=<copy\|move\|trash\|delete\|rename\|new-folder\|undo\|redo\|extract\|compress> status=<ok\|error\|cancel>` | operation job finished |
 | `files-archiver <ok\|missing>` | archiver looked up (loader lane) at start and on config change |
 | `files-free mount=<path> free=<bytes>` | statvfs result applied |
 | `files-idle timers=<armed>` | main loop blocks |

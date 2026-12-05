@@ -50,19 +50,20 @@ packages/<role>/<component>/<crate>/   folder = cargo crate name; libs/<layer>/<
   shell/lock/              the lock screen package
     lock/            bin `lock`: session lock on stilra-app LockViews and Runtime::run_lock; app.rs handles editing, auth verdicts and unlock policy, app/seat.rs routes input, background.rs selects wallpaper, auth.rs runs `unix_chkpwd`, fingerprint.rs verifies through fprintd
   apps/files/
-    files/           bin `files`: standalone file manager; app modules own window, list, filter, path bar, menus, theme, input and sidebar
+    files/           bin `files`: standalone file manager; app modules own window, list, filter, path bar, menus, theme, input and sidebar; ops_ui owns the operation queue, dialogs and inline names
     files-core/      lib `files-core`: compact directory listings, views and selection, navigation history, undo, bookmarks and operation names
-    files-ops/       lib `files-ops`: loader and operations lanes; directory enumeration, metadata, Places and mounted devices
+    files-ops/       lib `files-ops`: loader and operations lanes; directory enumeration, metadata, Places and mounted devices; fileops owns filesystem jobs, the internal clipboard and undo execution
 libs/                shared libraries
   platform/
     sys/             lib `stilra-sys`: syscall wrappers; only crate with unsafe
-      src/fs.rs             filesystem capacity and directory-relative creation
-      src/inotify/          directory watch sets and borrowed named events
+      src/fs.rs             filesystem capacity, regular file opening and directory-relative creation
+      src/inotify/          directory watch sets, descriptor write notifications and borrowed named events
       shaders/              GPU compositor GLSL, checked-in SPIR-V, Rust shader ABI
       src/memory/fade.rs     scalar and AVX2 wallpaper blend
       src/vk/external.rs     asynchronous dma-buf copy to private host pages; external/ owns import, transfer, and mapping; sampled.rs imports for in-place sampling; planes.rs validates planes, lays out plane-by-plane host copies and binds disjoint planes
       src/pool/              fixed workers for disjoint pixel rows; background.rs one worker for owned jobs, eventfd completion
     os/              lib `stilra-os`: XDG base dirs, atomic file write (`AtomicWrite`), random bytes/hex, test time scale (`time::scale`); std only
+      src/file_tree.rs  private staging, chunked cancellable tree copy and removal
       src/filename.rs  native natural ordering and Unicode filename search
       src/file_uri.rs  local file URI and percent-encoded path bytes
       src/mountinfo.rs  Linux mount table parser
@@ -83,7 +84,7 @@ libs/                shared libraries
     wlclient/        lib `stilra-wlclient`: app-owned Wayland loops (`Source`, `Deadline`, `ClientWait`); seat input (`Seat`, `SeatHandler`, raw keys or keymap via `stilra-keymap`, optional repeat); fractional scale and viewport (`SurfaceScale`, `Scaling`, `ScaleHandler`)
       src/           globals, outputs, layer/xdg/lock roles, `BufferedSurface` frame leases over shm `SlotRing` and `FrameClock`, delegate macros, clipboard.rs (blocking `copy` over ext-data-control)
   toolkit/
-    image/           lib `stilra-image`: in-house PNG/JPEG/PPM decoding, PNG encoding (`Png::encode`, banded multithreaded deflate), scaling, opaque backdrop blur (`BackdropBlur`) and optional slideshow rendering
+    image/           lib `stilra-image`: in-house PNG/JPEG/PPM decoding, PNG encoding (`Png::encode`, banded multithreaded deflate), scaling, bounded PNG/JPEG previews, opaque backdrop blur (`BackdropBlur`) and optional slideshow rendering
       src/jpeg/      baseline and progressive decode with reduced DCT previews and worker cap; borrowed EXIF orientation, camera, date and thumbnail
       src/png/       PNG row filtering and sample conversion
     raster/          lib `stilra-raster`: anti-aliased path fill/stroke, rounded rects, shadows, icon set, premultiplied blits
@@ -92,6 +93,7 @@ libs/                shared libraries
     font/            lib `stilra-font`: TrueType/OpenType parsing, variable weights, glyph cache, line layout
     ui/              lib `stilra-ui`: GUI toolkit: `Rect`, `ViewportGrid`, `Damage` (rect list), `Theme` tokens and `Look` (config), `Painter` + `Shapes` cache, `BoxShadow`, `interact` (`Interact` hover/press, `Focus`, `State`), `widgets` (`Brush`, `Button`, `ConfirmDialog`, `IconButton` with availability layout, `Indicator` card, `Toggle`, `Slider`, `Row`, `Tab`, `Segmented`), `Text` label cache (LRU, ellipsis, wrap), glyphs; feature `timed`: `TimedIndicator` via `stilra-wlclient` deadlines; feature `icons`: theme app icons via `stilra-icons`
       src/retained.rs  widget layout diff, in-place row reuse and exposed repaint clips
+      src/text_edit.rs  single-line UTF-8 edits and selection
     color/           lib `stilra-color`: pure color model and transforms (HDR/SDR); color temperature gains (`temperature.rs`), ICC display profiles (`icc.rs`: matrix and LUT, v2/v4; `icc/pipeline.rs`: SDR and HDR correction grids); `Rgba` straight 8-bit color (hex, premultiply, lerp) shared by raster, svg, config
   services/
     desktop/         lib `stilra-desktop`: key-file parser (`ini`), `.desktop` entries (localized Name, NoDisplay, Exec field codes, StartupWMClass), `Applications` (app ID lookup, menu, MIME handlers), `MimeGlobs` (globs2), `Launch` + `Children` (clean-env spawn, optional setsid and activation token, reaping)

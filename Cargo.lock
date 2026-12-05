@@ -62,6 +62,7 @@ dependencies = [
  "files-core",
  "stilra-app",
  "stilra-desktop",
+ "stilra-image",
  "stilra-os",
  "stilra-sys",
  "stilra-time",

@@ -11,12 +11,14 @@ use stilra_time::TimeZone;
 
 use crate::{
     devices::{self, Drive},
+    fileops::clipboard::{Clipboard, Request, Updated},
     listing::{self, Metadata},
     places::{self, Place},
     statvfs,
 };
 
 pub enum Task {
+    Clipboard(Clipboard, Request),
     TimeZone,
     List(PathBuf),
     Complete(PathBuf),
@@ -28,6 +30,7 @@ pub enum Task {
 }
 
 pub enum Loaded {
+    Clipboard(io::Result<Updated>),
     TimeZone(Option<TimeZone>),
     Listed(io::Result<Entries>, Option<WatchId>),
     Completed(io::Result<Option<PathBuf>>),
@@ -41,6 +44,7 @@ pub enum Loaded {
 impl Task {
     pub fn run(self, watch: &Arc<DirectoryWatch>) -> Loaded {
         match self {
+            Self::Clipboard(clipboard, request) => Loaded::Clipboard(clipboard.run(request)),
             Self::TimeZone => Loaded::TimeZone(TimeZone::load().ok()),
             Self::List(path) => {
                 let id = watch.add(&path).ok();

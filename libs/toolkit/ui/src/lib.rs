@@ -49,3 +49,5 @@ pub use stilra_scale::Scale;
 pub use text::Text;
 pub use theme::Theme;
 pub use widgets::Brush;
+mod text_edit;
+pub use text_edit::TextEdit;

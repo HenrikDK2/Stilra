@@ -6,6 +6,7 @@ mod list;
 mod menu;
 mod mounts;
 mod navigation;
+mod ops_ui;
 mod paint;
 mod pathbar;
 mod services;
@@ -48,6 +49,8 @@ struct App {
     input: Input,
     filter: Filter,
     menu: Option<PopupMenu>,
+    ops: ops_ui::Operations,
+    clipboard: files_ops::fileops::clipboard::Clipboard,
     watch: Arc<DirectoryWatch>,
     lanes: Lanes,
     services: Services,
@@ -75,7 +78,9 @@ impl Trace {
 
     fn emit(&self, message: std::fmt::Arguments<'_>) {
         if self.enabled {
-            eprintln!("{message}");
+            // Windows can inherit the same stderr pipe from their parent.
+            let line = format!("{message}\n");
+            let _ = std::io::Write::write_all(&mut std::io::stderr().lock(), line.as_bytes());
         }
     }
 }

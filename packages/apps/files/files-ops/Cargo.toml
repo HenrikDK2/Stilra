@@ -7,6 +7,7 @@ edition.workspace = true
 files-core.workspace = true
 stilra-app.workspace = true
 stilra-desktop.workspace = true
+stilra-image.workspace = true
 stilra-os.workspace = true
 stilra-sys.workspace = true
 stilra-time.workspace = true

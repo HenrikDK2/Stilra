@@ -68,6 +68,31 @@ const ZIGZAG: [usize; 64] = [
     52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63,
 ];
 
+pub(super) fn frame_size(source: &[u8]) -> Result<(usize, usize), Error> {
+    let mut input = source
+        .strip_prefix(crate::JPEG_SOI)
+        .ok_or("missing JPEG signature")?;
+
+    loop {
+        let code = marker(&mut input)?;
+
+        if matches!(code, SOS | EOI) {
+            return Err("missing JPEG frame");
+        }
+
+        let length = word(&mut input)?
+            .checked_sub(2)
+            .ok_or("invalid JPEG segment")?;
+        let mut segment = take(&mut input, length)?;
+
+        if matches!(code, SOF0 | SOF2) {
+            byte(&mut segment)?;
+            let height = word(&mut segment)?;
+            return Ok((word(&mut segment)?, height));
+        }
+    }
+}
+
 /// Canonical Huffman table as stored in a DHT segment.
 #[derive(Default)]
 struct HuffmanTable {

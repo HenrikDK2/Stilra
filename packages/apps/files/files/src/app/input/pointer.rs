@@ -106,19 +106,47 @@ impl App {
     }
 
     fn context(&mut self, (x, y): (i32, i32), row: Option<usize>) {
-        let target = if self.layout.sidebar.contains(x, y) {
-            self.sidebar.target(self.layout.sidebar, (x, y))
+        let (kind, target) = if self.layout.sidebar.contains(x, y) {
+            let Some(path) = self.sidebar.target(self.layout.sidebar, (x, y)) else {
+                return;
+            };
+
+            (MenuKind::Place, Some(path))
         } else if self.layout.list.area().contains(x, y) {
-            row.and_then(|index| self.row_path(index))
-                .filter(|(_, kind)| kind.is_directory())
-                .map(|(path, _)| path)
+            self.input.sidebar_focused = false;
+
+            if let Some(index) = row
+                && let Some((path, kind)) = self.row_path(index)
+            {
+                if !self
+                    .list
+                    .entries
+                    .selected(self.list.entries.visible()[index])
+                {
+                    self.list.choose(index, self.layout, false, false);
+                    self.list_changed();
+                }
+
+                let menu = if kind.is_directory() {
+                    MenuKind::Folder
+                } else {
+                    MenuKind::Context
+                };
+                (menu, Some(path))
+            } else {
+                (MenuKind::Context, None)
+            }
         } else {
             return;
         };
-        self.show_menu(MenuKind::Context, (x, y), target);
+        self.show_menu(kind, (x, y), target);
     }
 
     fn primary_click(&mut self, (x, y): (i32, i32), row: Option<usize>) {
+        if self.operation_click(x, y) {
+            return;
+        }
+
         if self.layout.header.contains(x, y) {
             self.header_click(x, y);
         } else if self.layout.sidebar.contains(x, y) {

@@ -2,16 +2,35 @@
 
 use std::{
     ffi::{CString, c_char},
+    fs::{File, OpenOptions},
     io,
     mem::MaybeUninit,
     os::{
         fd::{AsRawFd, BorrowedFd},
-        unix::ffi::OsStrExt,
+        unix::{ffi::OsStrExt, fs::OpenOptionsExt},
     },
     path::{Component, Path},
 };
 
-use crate::syscall::check;
+use crate::syscall::{O_NONBLOCK, check};
+
+const O_NOFOLLOW: i32 = 0o400000;
+
+/// Open a regular file for reading. A final symlink or special file is rejected.
+pub fn open_regular(path: &Path) -> io::Result<File> {
+    let file = OpenOptions::new()
+        .read(true)
+        .custom_flags(O_NOFOLLOW | O_NONBLOCK)
+        .open(path)?;
+    if file.metadata()?.is_file() {
+        Ok(file)
+    } else {
+        Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Not a regular file",
+        ))
+    }
+}
 
 // glibc struct statvfs on Linux x86_64 LP64.
 #[repr(C)]

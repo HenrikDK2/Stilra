@@ -1,5 +1,6 @@
 use std::{path::PathBuf, process::Stdio};
 
+use files_ops::fileops::clipboard::Clipboard;
 use stilra_desktop::Launch;
 
 use super::App;
@@ -25,15 +26,25 @@ impl App {
 
     pub fn spawn_window(&mut self, path: PathBuf) {
         // Resolve the running executable when the operations lane spawns it.
-        let launch = Launch::new("/proc/self/exe")
+        let mut launch = Launch::new("/proc/self/exe")
             .arg("--config")
             .arg(&self.config)
             .arg(path)
             .detached();
-        self.launch(launch);
+        if let Err(error) = self.clipboard.share(launch.command_mut()) {
+            self.report(format!("Could not share clipboard: {error}"));
+            return;
+        }
+
+        self.launch_prepared(launch);
     }
 
     pub fn launch(&mut self, mut launch: Launch) {
+        Clipboard::detach(launch.command_mut());
+        self.launch_prepared(launch);
+    }
+
+    fn launch_prepared(&mut self, mut launch: Launch) {
         if let Some(signals) = &self.services.signals {
             signals.restore_in_child(launch.command_mut());
         }

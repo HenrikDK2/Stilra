@@ -5,6 +5,7 @@ use super::{App, Direction};
 impl App {
     pub(super) fn reply(&mut self, reply: Reply) {
         match reply {
+            Reply::Operation(job, notice) => self.operation_reply(job, notice),
             Reply::Started(Ok(child)) => {
                 self.services.children.push(child);
                 self.services.reap();
@@ -23,6 +24,7 @@ impl App {
 
     fn loaded(&mut self, token: u64, result: Loaded) {
         match result {
+            Loaded::Clipboard(result) => self.clipboard_reply(token, result),
             Loaded::TimeZone(Some(zone)) => {
                 self.zone = zone;
                 self.damage.add(self.layout.list.area());

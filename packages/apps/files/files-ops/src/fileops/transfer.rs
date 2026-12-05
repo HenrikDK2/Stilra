@@ -1,0 +1,276 @@
+use std::{
+    fs::{self, Metadata},
+    io::{self, Read},
+    os::unix::fs::MetadataExt,
+    path::{Path, PathBuf},
+    sync::atomic::{AtomicBool, Ordering},
+};
+
+use stilra_image::Preview;
+use stilra_os::file_tree::{self, CopyOptions, Stage};
+use stilra_sys::rename::exclusive;
+
+use super::{
+    Answer, Kind, Progress, trash,
+    undo::{Change, Copied},
+};
+
+/// Metadata collected off the UI thread for a single conflict.
+pub struct Details {
+    pub destination: PathBuf,
+    pub existing: Metadata,
+    pub incoming: Metadata,
+    pub same_file: bool,
+    pub existing_preview: Option<Preview>,
+    pub incoming_preview: Option<Preview>,
+    pub other_conflicts: usize,
+}
+
+impl Details {
+    pub fn folders(&self) -> bool {
+        self.existing.is_dir() && self.incoming.is_dir()
+    }
+
+    pub fn newer(&self) -> bool {
+        matches!((self.incoming.modified(), self.existing.modified()), (Ok(a), Ok(b)) if a > b)
+    }
+
+    pub fn existing_is_newer(&self) -> bool {
+        matches!((self.incoming.modified(), self.existing.modified()), (Ok(a), Ok(b)) if a < b)
+    }
+}
+
+pub(super) enum Conflict {
+    Ask(Box<Details>),
+    Changed(Vec<Change>),
+    Merged,
+    Skipped,
+}
+
+pub(super) struct Transfer<'a> {
+    kind: Kind,
+    source: &'a Path,
+    destination: &'a Path,
+    progress: &'a Progress,
+    metadata: Metadata,
+}
+
+impl<'a> Transfer<'a> {
+    pub fn new(
+        kind: Kind,
+        source: &'a Path,
+        destination: &'a Path,
+        progress: &'a Progress,
+    ) -> io::Result<Self> {
+        let metadata = fs::symlink_metadata(source)?;
+        let parent = destination
+            .parent()
+            .ok_or_else(|| io::Error::other("Destination has no parent"))?;
+        if metadata.is_dir() && parent.canonicalize()?.starts_with(source.canonicalize()?) {
+            return Err(io::Error::other("Cannot put a folder inside itself"));
+        }
+
+        Ok(Self {
+            kind,
+            source,
+            destination,
+            progress,
+            metadata,
+        })
+    }
+
+    pub fn run(
+        self,
+        answer: Option<Answer>,
+        answers: &[Option<Answer>; 2],
+    ) -> io::Result<Conflict> {
+        if self.kind == Kind::Move && self.source == self.destination {
+            return Ok(Conflict::Skipped);
+        }
+
+        let existing = match fs::symlink_metadata(self.destination) {
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                return self.publish(self.destination).map(Conflict::Changed);
+            }
+            Err(error) => return Err(error),
+        };
+
+        let same_file =
+            (existing.dev(), existing.ino()) == (self.metadata.dev(), self.metadata.ino());
+        let mut details = Details {
+            destination: self.destination.into(),
+            existing,
+            incoming: self.metadata.clone(),
+            same_file,
+            existing_preview: None,
+            incoming_preview: None,
+            other_conflicts: 0,
+        };
+
+        let folders = details.folders();
+
+        match answer.or(answers[usize::from(folders)]) {
+            Some(Answer::Skip) => Ok(Conflict::Skipped),
+            Some(Answer::Keep) => self.keep_both(),
+            Some(Answer::Merge) if folders && !same_file => Ok(Conflict::Merged),
+            Some(Answer::Replace) if !folders && !same_file => self.replace(),
+            _ => {
+                details.existing_preview = preview(self.destination, &details.existing);
+                details.incoming_preview = preview(self.source, &details.incoming);
+                Ok(Conflict::Ask(Box::new(details)))
+            }
+        }
+    }
+
+    fn keep_both(&self) -> io::Result<Conflict> {
+        let names = files_core::conflict_names(self.destination).skip(2);
+
+        for candidate in names {
+            if candidate.symlink_metadata().is_ok() {
+                continue;
+            }
+
+            match self.publish(&candidate) {
+                Ok(changes) => return Ok(Conflict::Changed(changes)),
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+                Err(error) => return Err(error),
+            }
+        }
+
+        Err(io::Error::other("No available name"))
+    }
+
+    fn replace(&self) -> io::Result<Conflict> {
+        let stage = if self.kind == Kind::Copy {
+            Some(prepare(
+                self.source,
+                self.destination,
+                &self.progress.cancel,
+                |bytes| {
+                    self.progress.bytes.fetch_add(bytes, Ordering::Relaxed);
+                },
+            )?)
+        } else {
+            None
+        };
+        let backup = trash::put(self.destination, &self.progress.cancel)?;
+
+        let result = if let Some(stage) = &stage {
+            publish_copy(stage, self.destination)
+        } else {
+            self.publish(self.destination)
+        };
+
+        match result {
+            Ok(mut changes) => {
+                changes.insert(0, Change::Trash(backup));
+                Ok(Conflict::Changed(changes))
+            }
+            Err(error) => {
+                backup.apply(false)?;
+                Err(error)
+            }
+        }
+    }
+
+    fn publish(&self, destination: &Path) -> io::Result<Vec<Change>> {
+        match self.kind {
+            Kind::Copy => {
+                let stage = prepare(self.source, destination, &self.progress.cancel, |bytes| {
+                    self.progress.bytes.fetch_add(bytes, Ordering::Relaxed);
+                })?;
+                publish_copy(&stage, destination)
+            }
+            Kind::Rename => {
+                exclusive(self.source, destination)?;
+                Ok(vec![Change::Move(self.source.into(), destination.into())])
+            }
+            _ => {
+                move_path(self.source, destination, &self.progress.cancel)?;
+                Ok(vec![Change::Move(self.source.into(), destination.into())])
+            }
+        }
+    }
+}
+
+fn publish_copy(stage: &Stage, destination: &Path) -> io::Result<Vec<Change>> {
+    let payload = stage.path().join("payload");
+    let copied = Copied::new(&payload, destination)?;
+    exclusive(&payload, destination)?;
+
+    Ok(vec![Change::Copy(copied)])
+}
+
+fn preview(path: &Path, metadata: &Metadata) -> Option<Preview> {
+    const LIMIT: u64 = 16 * 1024 * 1024;
+
+    if !metadata.is_file() || metadata.len() > LIMIT {
+        return None;
+    }
+
+    let mut file = stilra_sys::fs::open_regular(path).ok()?;
+    let mut bytes = vec![0; 8];
+    file.read_exact(&mut bytes).ok()?;
+
+    if !bytes.starts_with(b"\xff\xd8") && bytes != b"\x89PNG\r\n\x1a\n" {
+        return None;
+    }
+
+    file.take(LIMIT - 8).read_to_end(&mut bytes).ok()?;
+
+    Preview::decode(&bytes, 56).ok()
+}
+
+pub(super) fn move_path(source: &Path, destination: &Path, cancel: &AtomicBool) -> io::Result<()> {
+    checkpoint(cancel)?;
+
+    match exclusive(source, destination) {
+        Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
+            copy(source, destination, cancel, |_| {})?;
+            // Once published, finish the move even if cancellation arrives.
+            file_tree::remove(source)
+        }
+        result => result,
+    }
+}
+
+fn copy(
+    source: &Path,
+    destination: &Path,
+    cancel: &AtomicBool,
+    advance: impl Fn(u64),
+) -> io::Result<()> {
+    let stage = prepare(source, destination, cancel, advance)?;
+    exclusive(&stage.path().join("payload"), destination)
+}
+
+fn prepare(
+    source: &Path,
+    destination: &Path,
+    cancel: &AtomicBool,
+    advance: impl Fn(u64),
+) -> io::Result<Stage> {
+    let stage = Stage::beside(destination)?;
+    let payload = stage.path().join("payload");
+    let mut options = CopyOptions::default();
+
+    if crate::devices::removable(stage.path().metadata()?.dev()) {
+        options = options.removable();
+    }
+
+    file_tree::copy(source, &payload, &options, &|bytes| {
+        advance(bytes);
+        checkpoint(cancel)
+    })?;
+    checkpoint(cancel)?;
+    Ok(stage)
+}
+
+pub(super) fn checkpoint(cancel: &AtomicBool) -> io::Result<()> {
+    if cancel.load(Ordering::Relaxed) {
+        Err(io::Error::new(io::ErrorKind::Interrupted, "Cancelled"))
+    } else {
+        Ok(())
+    }
+}

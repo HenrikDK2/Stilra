@@ -18,7 +18,7 @@ use stilra_config::WatchedConfig;
 use stilra_os::mountinfo::Mount;
 use stilra_sys::{
     event::{SignalEvent, SignalWatch},
-    inotify::DirectoryWatch,
+    inotify::{DirectoryWatch, WatchId},
     time::monotonic_ns,
 };
 
@@ -69,6 +69,8 @@ pub(super) fn run(config: PathBuf, path: PathBuf) -> Result<()> {
     seat.attach(globals.bind_range(&queue, 3..=4)?);
     let window = window::Window::new(&globals, queue)?;
     let watch = Arc::new(DirectoryWatch::with_attributes(&[])?);
+    let clipboard = files_ops::fileops::clipboard::Clipboard::open()?;
+    let watch_clipboard = clipboard.watch(&watch).ok();
     let (lanes, completions) = Lanes::new(watch.clone())?;
     let app_watch = watch.clone();
     let text = Text::from_look(&settings.look);
@@ -98,6 +100,8 @@ pub(super) fn run(config: PathBuf, path: PathBuf) -> Result<()> {
         input: Default::default(),
         filter: Default::default(),
         menu: None,
+        ops: Default::default(),
+        clipboard,
         status: String::new(),
         services: Services {
             signals: Some(signals),
@@ -118,9 +122,8 @@ pub(super) fn run(config: PathBuf, path: PathBuf) -> Result<()> {
     app.relayout();
 
     let mut runtime = Runtime::new(source)?;
-    runtime.on_readable(app_watch, |app, watch| {
-        watch.drain(|event| app.watch_change(event))?;
-        Ok(true)
+    runtime.on_readable(app_watch, move |app, watch| {
+        watched(app, watch, watch_clipboard)
     })?;
     runtime.on_readable(completions, |app, completions| {
         completions.drain(|reply| app.reply(reply))?;
@@ -157,6 +160,24 @@ pub(super) fn run(config: PathBuf, path: PathBuf) -> Result<()> {
     runtime.run_until(&mut app, App::update)
 }
 
+fn watched(app: &mut App, watch: &DirectoryWatch, clipboard: Option<WatchId>) -> Result<bool> {
+    let mut clipboard_changed = false;
+    watch.drain(|event| {
+        if clipboard.is_some() && event.watch == clipboard {
+            clipboard_changed = true;
+        } else {
+            clipboard_changed |= event.overflow();
+            app.watch_change(event);
+        }
+    })?;
+
+    if clipboard_changed {
+        app.refresh_clipboard();
+    }
+
+    Ok(true)
+}
+
 impl Services {
     fn reap(&mut self) {
         self.children
@@ -166,11 +187,15 @@ impl Services {
 
 impl App {
     fn update(&mut self) -> Result<ControlFlow<(), Option<u64>>> {
+        let now = monotonic_ns();
+
         if self.window.closed {
-            return Ok(ControlFlow::Break(()));
+            return Ok(match self.finish_operations_on_close(now) {
+                Some(due) => ControlFlow::Continue(Some(due)),
+                None => ControlFlow::Break(()),
+            });
         }
 
-        let now = monotonic_ns();
         let listing_due = self.slow_listing_due(now);
         wl::seat::dispatch_repeats(self, now);
 
@@ -232,6 +257,7 @@ impl App {
             listing_due,
             self.services.trim_due,
             self.services.space_due,
+            self.operation_deadline(now),
         ];
         let next = timers.into_iter().flatten().min();
         self.trace.emit(format_args!(
@@ -290,7 +316,7 @@ impl App {
         self.trace.emit(format_args!("files-config-reloaded"));
     }
 
-    fn report(&mut self, message: String) {
+    pub(super) fn report(&mut self, message: String) {
         self.status = message;
         self.damage.add(self.layout.footer);
     }
