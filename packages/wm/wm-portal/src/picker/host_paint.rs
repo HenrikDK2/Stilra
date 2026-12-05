@@ -1,8 +1,7 @@
 //! Painting of the host's overlays into shm buffers.
 use super::{
     host::Host,
-    layout::{DIALOG_SIZE, Layout},
-    model::Purpose,
+    layout::Layout,
     paint::{self, View},
     session::State,
     surface::{Kind, Surface},
@@ -52,19 +51,8 @@ impl Host {
                     let (width, height) = (size.width as i32, size.height as i32);
                     let layout = Layout::new(width, height, &active.model, catalog);
                     let surface_bounds = Rect::new(0, 0, width, height);
-                    let dialog = layout.dialog.inset(-24);
-
-                    // Other picker titles can contain arbitrarily long app labels.
-                    let bounds = if active.model.context.purpose == Purpose::Screenshot {
-                        dialog
-                    } else {
-                        Rect::new(0, dialog.y, width, dialog.height)
-                    };
-                    let bounds = bounds.intersection(surface_bounds);
-
-                    let bounds = ((layout.dialog.width, layout.dialog.height) == DIALOG_SIZE)
-                        .then_some(bounds);
-                    paint.view(surface, bounds, dim, |painter, _, _| {
+                    let bounds = layout.dialog.inset(-8).intersection(surface_bounds);
+                    paint.view(surface, Some(bounds), dim, |painter, _, _| {
                         let view = View {
                             model: &active.model,
                             catalog,
@@ -158,7 +146,7 @@ impl OverlayPaint<'_> {
         let (width, height) = (size.width as i32, size.height as i32);
         let scale = surface.scale();
         let look = self.look.get_or_insert_with(Look::load);
-        // Opening on a key press must avoid a system font scan.
+        // Opening the overlay must avoid a system font scan.
         let text = self
             .text
             .get_or_insert_with(|| Text::from_look(look).without_fallback_discovery());

@@ -1,8 +1,7 @@
 //! Bodies of the Windows, Screens and Region tabs.
 use super::{
     hit::Hit,
-    images::{Image, Subject},
-    layout::CARD_THUMB,
+    images::{Subject, show_image},
     model::{Card, Choice, Zone, ultrawide_name},
     paint::View,
     ui::{
@@ -60,7 +59,12 @@ fn window_card(
 ) {
     let (toplevel, asking) = (card.toplevel, card.asking);
     let theme = painter.theme;
-    let thumb = Rect::new(rect.x + 8, rect.y + 8, rect.width - 16, CARD_THUMB - 8);
+    let thumb = Rect::new(
+        rect.x + 8,
+        rect.y + 8,
+        rect.width - 16,
+        view.layout.thumb_height - 8,
+    );
 
     if state.selected {
         painter.fill(rect, RADIUS, theme.soft);
@@ -121,11 +125,13 @@ fn window_card(
     };
     let tag_width = painter.text.measure(tag, SMALL) + 18;
 
-    painter.chip(
-        Rect::new(thumb.right() - tag_width - 6, thumb.y + 6, tag_width, 22),
-        tag,
-        theme.text2,
-    );
+    if tag_width + 38 <= thumb.width {
+        painter.chip(
+            Rect::new(thumb.right() - tag_width - 6, thumb.y + 6, tag_width, 22),
+            tag,
+            theme.text2,
+        );
+    }
 
     let text_width = rect.width - 24;
     let title_area = Rect::new(
@@ -157,29 +163,6 @@ fn window_card(
     }
 }
 
-/// Aspect-fit blit of a thumbnail centered in `area`.
-fn show_image(painter: &mut Painter<'_>, image: Option<&Image>, area: Rect) {
-    let Some(image) = image else {
-        return;
-    };
-
-    let scale =
-        (area.width as f32 / image.width as f32).min(area.height as f32 / image.height as f32);
-    let (width, height) = (
-        (image.width as f32 * scale) as i32,
-        (image.height as f32 * scale) as i32,
-    );
-    let at = area.place(width, height, 0.5, 0.5);
-    let output_scale = painter.scale();
-
-    painter.canvas.blit(
-        &image.pixels,
-        image.width,
-        image.height,
-        at.scaled(output_scale).raster(),
-    );
-}
-
 fn empty(painter: &mut Painter<'_>, view: &View<'_>) {
     let layout = view.layout;
     let theme = painter.theme;
@@ -187,7 +170,7 @@ fn empty(painter: &mut Painter<'_>, view: &View<'_>) {
     let area = layout
         .grid
         .area()
-        .place(layout.grid.area().width - 80, 70, 0.5, 0.35);
+        .place(layout.grid.area().width, 52, 0.5, 0.16);
 
     painter.paragraph(&message, BIG, area, 3, theme.text2);
 
@@ -200,12 +183,9 @@ fn empty(painter: &mut Painter<'_>, view: &View<'_>) {
             ..State::default()
         };
 
-        painter.button(
-            layout.empty[first + slot],
-            action.label(),
-            Kind::Secondary,
-            state,
-        );
+        let rect = layout.empty[first + slot];
+        let label = painter.text.ellipsize(action.label(), BODY, rect.width - 8);
+        painter.button(rect, &label, Kind::Secondary, state);
     }
 }
 
@@ -235,11 +215,13 @@ pub fn screens(painter: &mut Painter<'_>, view: &View<'_>) {
             painter.ring(*rect, 10, 2, theme.accent);
         }
 
-        painter.pill(
-            Rect::new(rect.x + 12, rect.y + 12, 22, 20),
-            &(index + 1).to_string(),
-            selected,
-        );
+        if rect.width >= 30 && rect.height >= 28 {
+            painter.pill(
+                Rect::new(rect.x + 4, rect.y + 4, 22, 20),
+                &(index + 1).to_string(),
+                selected,
+            );
+        }
 
         let mode = output.mode;
         let hertz = (mode.refresh_mhz + 500) / 1000;
@@ -263,13 +245,19 @@ pub fn screens(painter: &mut Painter<'_>, view: &View<'_>) {
         }
     }
 
-    painter.label(
-        "Or share part of a display",
-        BODY,
-        layout.chips_label.x,
-        layout.chips_label.y,
-        theme.text2,
-    );
+    if !layout.chips.is_empty() {
+        let label = "Or share part of a display";
+        let label = painter
+            .text
+            .ellipsize(label, BODY, layout.chips_label.width);
+        painter.label(
+            &label,
+            BODY,
+            layout.chips_label.x,
+            layout.chips_label.y,
+            theme.text2,
+        );
+    }
 
     for (slot, (output, part, rect)) in layout.chips.iter().enumerate() {
         let name = view.catalog.outputs[*output].name.clone();
@@ -286,31 +274,6 @@ pub fn screens(painter: &mut Painter<'_>, view: &View<'_>) {
             painter.ring(*rect, 10, 2, theme.accent);
         }
     }
-
-    if layout.chips.is_empty() {
-        painter.label(
-            "Ultrawide parts appear on displays wider than 16:9",
-            SMALL,
-            layout.chips_label.x,
-            layout.chips_label.bottom() + 12,
-            theme.text3,
-        );
-    }
-
-    let virtual_row = Rect::new(
-        layout.chips_label.x,
-        layout.chips_label.bottom() + 60,
-        300,
-        20,
-    );
-
-    painter.label(
-        "Virtual screen · Not available yet",
-        SMALL,
-        virtual_row.x,
-        virtual_row.y,
-        theme.text3,
-    );
 }
 
 pub fn region(painter: &mut Painter<'_>, view: &View<'_>) {
@@ -319,7 +282,7 @@ pub fn region(painter: &mut Painter<'_>, view: &View<'_>) {
     let area = layout
         .grid
         .area()
-        .place(layout.grid.area().width - 80, 60, 0.5, 0.3);
+        .place(layout.grid.area().width, 54, 0.5, 0.15);
 
     painter.paragraph(
         "Draw a region on this display. The picker hides while you drag.",

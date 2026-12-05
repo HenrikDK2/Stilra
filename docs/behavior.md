@@ -64,7 +64,7 @@ Top level:
 - Windows in a column stack vertically, equally split. Each workspace remembers its layout.
 
 `keybinds`:
-- `<combo> = <action>`. Actions: `terminal`, `launcher`, `spawn <command>`, `focus|move left|right|up|down`, `fullscreen`, `float`, `layout next|prev`, `keyboard-layout next`, `panel clock|status`, `workspace|send 1..10`, `close`, `exit`, `share switch|private|stop`, `screenshot`, `none`.
+- `<combo> = <action>`. Actions: `terminal`, `launcher`, `spawn <command>`, `focus|move left|right|up|down`, `fullscreen`, `float`, `layout next|prev`, `keyboard-layout next`, `panel clock|status`, `workspace|send 1..10`, `close`, `exit`, `share private|stop`, `none`.
 - `spawn <command>`: runs the rest of the line as a command with flags, quoted like `start`; no shell. The program is looked up in `PATH` at config load; missing: notice as for `terminal`. Each press starts a new process.
 - Combo: modifiers `Mod`, `Super`, `Alt`, `Ctrl`, `Shift` joined by `+`, then a US key name (including `Print`, `volume-up`, `volume-down`, `mute`, `mic-mute`, `brightness-up`, `brightness-down` or their XF86 names) or `code<N>` (evdev). `Mod` follows `--mod`.
 
@@ -117,10 +117,8 @@ Tooling:
 | Mod+Shift+1..9, Mod+Shift+0 | send window to workspace 1..9, 10 |
 | Mod+D, Alt+F4 | close focused window; only toplevels (xdg, X11) close: with a layer surface focused it closes the current workspace window, or nothing |
 | Mod+Shift+E | exit wm |
-| Mod+Shift+S | share switch: picker in switch mode for the newest switchable session |
 | Mod+Shift+P | share private: toggle private mode |
 | Mod+Shift+X | share stop: stop every capture session |
-| Print | screenshot: picker in screenshot mode; the choice is saved as PNG |
 
 ## XWayland
 
@@ -400,6 +398,8 @@ A Y'CbCr dma-buf is converted to electrical RGB with the committed matrix (BT.60
 ## Screen sharing
 
 See [capture behavior](design/screenshare/README.md#capture-behavior), [controls](design/screenshare/README.md#capture-controls), [restore data](design/screenshare/README.md#restore-data) and [decision 0004](decisions/0004-screen-sharing.md).
+
+- The screenshare picker opens on an app's ScreenCast portal request. Print and Shift+Print are unbound by default. The separate Screenshot portal API supports interactive and non-interactive captures.
 
 - Capture ring: each live portal output, crop or toplevel share and each allowed ext-image-copy-capture toplevel session draws a four-physical-pixel inset ring on the display. The `rec` token colors bands of 2 px and 1 px around a 1 px `share-separator`. Square corners keep the window's focus outline outside the ring. The ring follows moves, resizes and workspace transitions, disappears when the source leaves view, and is hidden when paused, private, closed, stopped or locked. Captures read the scene beneath the ring, including screenshots and other concurrent streams.
 

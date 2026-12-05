@@ -55,8 +55,6 @@ const KEY_L: u32 = 38;
 const KEY_N: u32 = 49;
 pub(crate) const KEY_SPACE: u32 = 57;
 const KEY_F4: u32 = 62;
-/// Print Screen (`KEY_SYSRQ`).
-const KEY_PRINT: u32 = 99;
 pub(crate) const KEY_UP: u32 = 103;
 pub(crate) const KEY_LEFT: u32 = 105;
 pub(crate) const KEY_RIGHT: u32 = 106;
@@ -65,17 +63,12 @@ pub(crate) const KEY_DOWN: u32 = 108;
 /// Returns the default action for a key press.
 ///
 /// `binding_mod` is the configured main modifier. Bindings fire on exactly
-/// `binding_mod` or `binding_mod | SHIFT`; Alt+F4 always closes and a bare
-/// Print takes a screenshot.
+/// `binding_mod` or `binding_mod | SHIFT`; Alt+F4 always closes.
 pub fn lookup(binding_mod: u32, modifiers: u32, key: u32) -> Option<Action> {
     use Action::*;
 
     if modifiers == ALT && key == KEY_F4 {
         return Some(Close);
-    }
-
-    if modifiers == 0 && key == KEY_PRINT {
-        return Some(Screenshot);
     }
 
     if modifiers == 0
@@ -122,7 +115,6 @@ pub fn lookup(binding_mod: u32, modifiers: u32, key: u32) -> Option<Action> {
         (false, KEY_E) => Some(Spawn(FILES_COMMAND)),
         (false, KEY_ESC) => Some(Spawn(POWER_COMMAND)),
         (true, KEY_E) => Some(Exit),
-        (true, KEY_S) => Some(ShareSwitch),
         (true, KEY_P) => Some(SharePrivate),
         (true, KEY_X) => Some(ShareStop),
         _ => None,

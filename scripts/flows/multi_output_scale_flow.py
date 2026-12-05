@@ -11,7 +11,8 @@ from flow_session import BIN, HELPER, line, session
 from capture_flow import Capture, FULL, background
 from frame_pixels import Frame
 from input_devices import EV_REL, REL_X, devices, motion
-from picker_flow import FONT_CONFIG, open_picker, picker_session, read_png, released
+from picker_flow import FONT_CONFIG, picker_session, read_png, released
+from portal_overlay_flow import open_picker, request_picker
 from screencopy_flow import Screencopy
 
 SCALE_2 = "output WM-2 {\n scale = 2\n}\n"
@@ -249,11 +250,11 @@ def picker_second_output(transform="normal", expected_size=(320, 240)):
             line(listener.stderr, b"control ready")
 
             if transform == "90":
-                s.send("Print")
+                request_picker(s, screenshot=True)
                 line(s.portal_log, rb'wm_share_picker_v1@\d+\.output_transform.*"WM-2"\), 1')
                 released(s)
             else:
-                open_picker(s)
+                open_picker(s, screenshot=True)
 
             s.send("ctrl+1")
             line(s.portal_log, rb'-> wm_share_v1@\d+\.output_source.*"WM-2"')

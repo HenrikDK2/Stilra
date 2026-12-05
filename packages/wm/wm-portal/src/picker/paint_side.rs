@@ -1,12 +1,12 @@
 //! Right column: what the app sees, source facts and stream options.
 use super::{
     hit::Hit,
-    images::Subject,
+    images::{Subject, show_image},
     model::{Choice, FRAME_RATES, STREAM_SIZES, Setting, Zone, ultrawide_name},
     paint::View,
     ui::{
         painter::{Painter, State},
-        widgets::{BODY, SMALL},
+        widgets::SMALL,
     },
 };
 
@@ -14,53 +14,18 @@ use stilra_ui::Rect;
 
 pub fn side(painter: &mut Painter<'_>, view: &View<'_>) {
     let layout = view.layout;
-    let theme = painter.theme;
 
-    painter.fill(layout.preview, 10, theme.off);
-
-    let subject = match &view.model.choice {
-        Some(Choice::Window(handle)) => Some(Subject::Window(*handle)),
-        Some(Choice::Output(name) | Choice::Ultrawide(name, _)) => {
-            Some(Subject::Output(name.clone()))
-        }
-        Some(Choice::Region(_)) | None => None,
-    };
-
-    if let Some(image) = subject
-        .as_ref()
-        .and_then(|subject| view.images.get(subject))
-    {
-        let scale = (layout.preview.width as f32 / image.width as f32)
-            .min(layout.preview.height as f32 / image.height as f32);
-        let size = (
-            (image.width as f32 * scale) as i32,
-            (image.height as f32 * scale) as i32,
-        );
-        let at = layout.preview.place(size.0, size.1, 0.5, 0.5);
-        let output_scale = painter.scale();
-
-        painter.canvas.blit(
-            &image.pixels,
-            image.width,
-            image.height,
-            at.scaled(output_scale).raster(),
-        );
+    if layout.preview.height > 0 {
+        preview(painter, view);
     }
 
-    let caption = format!("What {} sees", view.model.context.app_label());
-    let width = painter.text.measure(&caption, SMALL) + 20;
+    if layout.kv.height > 0 {
+        let (source, size, color) = facts(view);
+        let rows = [("Source", source), ("Size", size), ("Color", color)];
 
-    painter.chip(
-        Rect::new(layout.preview.x + 8, layout.preview.y + 8, width, 22),
-        &caption,
-        theme.text1,
-    );
-
-    let (source, size, color) = facts(view);
-    let rows = [("Source", source), ("Size", size), ("Color", color)];
-
-    for (row, (label, value)) in rows.iter().enumerate() {
-        painter.row(layout.kv.offset(0, row as i32 * 20), label, value);
+        for (row, (label, value)) in rows.iter().enumerate() {
+            painter.row(layout.kv.offset(0, row as i32 * 20), label, value);
+        }
     }
 
     for (slot, (setting, rect)) in layout.settings.iter().enumerate() {
@@ -72,16 +37,32 @@ pub fn side(painter: &mut Painter<'_>, view: &View<'_>) {
 
         setting_row(painter, view, *setting, *rect, state);
     }
+}
 
-    if let Some((_, last)) = layout.settings.last() {
-        painter.label(
-            "Notifications hidden · change in panel",
-            SMALL,
-            last.x,
-            last.bottom() + 10,
-            theme.text3,
-        );
-    }
+fn preview(painter: &mut Painter<'_>, view: &View<'_>) {
+    let preview = view.layout.preview;
+
+    let subject = match &view.model.choice {
+        Some(Choice::Window(handle)) => Some(Subject::Window(*handle)),
+        Some(Choice::Output(name) | Choice::Ultrawide(name, _)) => {
+            Some(Subject::Output(name.clone()))
+        }
+        Some(Choice::Region(_)) | None => None,
+    };
+
+    let image = subject
+        .as_ref()
+        .and_then(|subject| view.images.get(subject));
+    show_image(painter, image, preview);
+    let caption = format!("What {} sees", view.model.context.app_label());
+    let caption = painter.text.ellipsize(&caption, SMALL, preview.width - 36);
+    let width = painter.text.measure(&caption, SMALL) + 20;
+
+    painter.chip(
+        Rect::new(preview.x + 8, preview.y + 8, width, 22),
+        &caption,
+        painter.theme.text1,
+    );
 }
 
 fn setting_row(
@@ -102,14 +83,6 @@ fn setting_row(
         Setting::Switchable => "Switch source later",
     };
 
-    painter.label(
-        label,
-        BODY,
-        rect.x,
-        rect.y + (rect.height - BODY.line()) / 2,
-        theme.text1,
-    );
-
     let value = match setting {
         Setting::StreamSize => Some(STREAM_SIZES[settings.stream_size].to_owned()),
         Setting::FrameRate => {
@@ -126,9 +99,27 @@ fn setting_row(
         Setting::HideCursor | Setting::Switchable => None,
     };
 
+    let control_width = if value.is_some() {
+        (rect.width / 2).min(120)
+    } else {
+        36
+    };
+    let label = painter
+        .text
+        .ellipsize(label, SMALL, rect.width - control_width - 6);
+    painter.label(
+        &label,
+        SMALL,
+        rect.x,
+        rect.y + (rect.height - SMALL.line()) / 2,
+        theme.text1,
+    );
+
     match value {
         Some(value) => {
-            let box_rect = Rect::new(rect.right() - 120, rect.y + 3, 120, rect.height - 6);
+            let control_x = rect.right() - control_width;
+            let box_rect = Rect::new(control_x, rect.y + 1, control_width, rect.height - 2);
+            let value = painter.text.ellipsize(&value, SMALL, control_width - 6);
 
             painter.fill(box_rect, 8, theme.card);
             painter.ring(box_rect, 8, 1, theme.border);

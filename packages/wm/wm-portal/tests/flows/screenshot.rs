@@ -189,22 +189,3 @@ fn closing_the_request_cancels_a_pending_pick() {
     assert_eq!(response(&flow.reply_to(frontend, serial)).code, 1);
     assert!(flow.wm().sessions().is_empty());
 }
-
-#[test]
-fn print_key_saves_the_picked_output_without_a_call() {
-    let (mut flow, _frontend) = portal(PICK_OUTPUT);
-
-    flow.wm().screenshot_request();
-    produce(&mut flow, FULL);
-
-    // Print has no reply: wm's session ends after the file is written.
-    flow.until(|flow| flow.wm.as_ref().unwrap().session(0).stopped == Some(REASON_CLIENT));
-
-    assert_opaque(&saved_image(&flow), ORANGE);
-    assert_still_of(
-        &mut flow,
-        SourceSpec::Output {
-            name: OUTPUT.into(),
-        },
-    );
-}

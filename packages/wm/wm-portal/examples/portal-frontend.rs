@@ -39,6 +39,7 @@ enum Answer {
     Bind,
     Manage,
     Share,
+    Screenshot,
 }
 
 fn options(items: Vec<(&str, Value)>) -> Value {
@@ -286,6 +287,22 @@ fn command(words: &[&str]) -> Option<(Answer, Message)> {
             (answer, call(SCREENCAST, member, args))
         }
         ["manage"] => (Answer::Manage, call(MANAGE, "Manage", vec![string(APP)])),
+        ["screenshot"] => (
+            Answer::Screenshot,
+            call(
+                SCREENSHOT,
+                "Screenshot",
+                vec![
+                    Value::Path(REQUEST.into()),
+                    string(APP),
+                    string(""),
+                    options(vec![
+                        ("interactive", Value::Bool(true)),
+                        ("clipboard", Value::Bool(true)),
+                    ]),
+                ],
+            ),
+        ),
         ["pickcolor"] => (
             Answer::Color,
             call(

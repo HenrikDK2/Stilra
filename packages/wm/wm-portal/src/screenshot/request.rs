@@ -87,7 +87,7 @@ impl Screenshots {
     fn job_of_handle(&self, handle: &str) -> Option<Key> {
         self.jobs
             .iter()
-            .find(|job| job.origin.handle() == Some(handle))
+            .find(|job| job.origin.handle() == handle)
             .map(|job| job.key)
     }
 

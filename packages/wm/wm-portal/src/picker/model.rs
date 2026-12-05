@@ -25,7 +25,6 @@ impl Tab {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Purpose {
     ScreenCast,
-    Switch,
     Screenshot,
 }
 
@@ -33,7 +32,7 @@ pub enum Purpose {
 #[derive(Clone, Debug)]
 pub struct Context {
     pub purpose: Purpose,
-    /// Requesting app id; empty for wm-initiated pickers.
+    /// Requesting app id.
     pub app_id: String,
     /// ScreenCast source type mask.
     pub types: u32,

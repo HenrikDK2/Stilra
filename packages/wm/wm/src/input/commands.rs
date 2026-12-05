@@ -65,9 +65,7 @@ impl State {
             }
             Action::PanelClock | Action::PanelStatus => self.show_panel(action),
             Action::NextKeyboardLayout => self.next_keyboard_layout(),
-            Action::ShareSwitch | Action::SharePrivate | Action::ShareStop | Action::Screenshot => {
-                self.share_action(action)
-            }
+            Action::SharePrivate | Action::ShareStop => self.share_action(action),
             Action::Exit => self.exit = true,
             Action::Close => self.close_toplevel(),
             Action::Focus(d) | Action::Swap(d) => {

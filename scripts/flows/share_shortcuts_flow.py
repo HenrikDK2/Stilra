@@ -6,23 +6,15 @@ from share_portal import portal_session
 
 
 def share_actions():
-    """Share key actions reach the portal: picker requests, private mode, stop."""
+    """Share key actions send private mode and stop to the portal."""
     with portal_session() as (s, portal):
         background(s, 40)
         portal.ok("ready")
         portal.ok("source out output WM-1")
         portal.negotiate("session plain out 1 0 0 0")
 
-        # No switchable session yet: the switch picker names none.
-        s.send("Super+Shift+s")
-        assert "picker:0:-" in portal.poll()
-
         portal.ok("source sw switchable out")
         portal.negotiate("session sw sw 1 0 160 120")
-        s.send("Super+Shift+s")
-        assert "picker:0:sw" in portal.poll()
-        s.send("Print")
-        assert "picker:1:-" in portal.poll()
 
         s.send("Super+Shift+p")
         events = portal.poll()
@@ -38,13 +30,24 @@ def share_actions():
     assert stops and all("reason=user" in row for row in stops), stops
 
 
+def picker_print_unbound():
+    """Former picker shortcuts never request a picker."""
+    with portal_session() as (s, portal):
+        portal.ok("ready")
+        s.send("Print", "Shift+Print", "Super+Shift+s", "Super+Shift+p")
+        events = portal.poll()
+        assert "private:1" in events, events
+        assert not any(event.startswith("picker:") for event in events), events
+        s.finish()
+
+
 def share_shortcuts():
     """Bound combos reach the portal; wm binds, duplicates and bad triggers are rejected."""
     with portal_session() as (s, portal):
         portal.ok("ready")
 
         portal.ok("shortcut sess a ctrl+alt+a")
-        portal.ok("shortcut sess wm print")
+        portal.ok("shortcut sess wm super+shift+x")
         portal.ok("shortcut sess twin ctrl+alt+a")
         portal.ok("shortcut sess bad ctrl+alt+nonsense")
         events = portal.poll()
@@ -72,10 +75,9 @@ def share_shortcuts():
         events = portal.poll()
         assert "shortcut:sess:num:1" in events, events
 
-        # The wm key bind of Print still wins: it opens the picker.
-        s.send("Print")
+        # A compositor binding still wins.
+        s.send("Super+Shift+x")
         events = portal.poll()
-        assert "picker:1:-" in events, events
         assert not [token for token in events if token.startswith("shortcut:")], events
 
         # An unbound session no longer receives its combo.

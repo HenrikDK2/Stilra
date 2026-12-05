@@ -85,7 +85,7 @@ MODULE_EXTRAS = {
     "panel_layout_flow": PANEL,
     "panel_menu_flow": PANEL,
     "panel_rail_flow": PANEL,
-    "picker_flow": PORTAL,
+    "picker_flow": PORTAL + PORTAL_FRONTEND,
     "portal_overlay_flow": PORTAL + PORTAL_FRONTEND,
     "share_live_flow": PANEL,
 }
@@ -137,6 +137,9 @@ NAME_EXTRAS = {
 
 def extra_targets(name, flow):
     module = flow.__module__
+
+    if module == "multi_output_scale_flow" and name.startswith("picker-"):
+        return PORTAL + PORTAL_FRONTEND
 
     if name in NAME_EXTRAS:
         return NAME_EXTRAS[name]

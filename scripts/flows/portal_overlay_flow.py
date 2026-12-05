@@ -46,6 +46,31 @@ def frontend(s):
     yield p
 
 
+def request_picker(s, screenshot=False, index=0):
+    """Ask the real portal to open its picker."""
+    if not hasattr(s, "picker_frontend"):
+        s.picker_frontend = s.stack.enter_context(frontend(s))
+
+    portal = s.picker_frontend
+
+    if screenshot:
+        portal.send("screenshot")
+    else:
+        target = f"{SESSION}{index} org.example.Picker"
+
+        for command in ["create", "select"]:
+            portal.send(f"{command} {target}")
+            assert portal.expect(rb"^session ") == ["session", "0"]
+
+        portal.send(f"share {target}")
+
+
+def open_picker(s, screenshot=False):
+    """Request the picker and wait for its first frame."""
+    request_picker(s, screenshot=screenshot)
+    released(s)
+
+
 def changed(before, after, left, top, width, height):
     """Pixels of the rectangle that differ between two frames."""
     return sum(
@@ -127,7 +152,8 @@ def portal_picker_preselection():
                     assert portal.expect(rb"^session ") == ["session", "0"]
 
                 portal.send(f"share {handle} {app}")
-                first_release_of_new_buffer(s)
+                line(s.portal_log, rb'-> zwlr_layer_shell_v1@\d+\.get_layer_surface.*"wm-share"')
+                released(s)
 
                 if index == 0:
                     s.send("Ctrl+1")

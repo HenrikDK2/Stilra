@@ -101,7 +101,7 @@ pub enum WmRequest {
         label: String,
     },
     /// Creates a `still_source` session over `source`: one native-size frame
-    /// for Screenshot or Print, no capture ring, LIVE entry or trace.
+    /// for Screenshot, no capture ring, LIVE entry or trace.
     CreateStill {
         key: Key,
         source: CaptureSource,
