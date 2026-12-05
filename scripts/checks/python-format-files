@@ -116,3 +116,4 @@ scripts/flows/panel_layout_flow.py
 scripts/flows/panel_flows.py
 scripts/hooks/reload-instructions.py
 scripts/hooks/strip-attribution
+scripts/flows/panel_rail_flow.py

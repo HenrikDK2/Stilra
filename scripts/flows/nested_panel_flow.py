@@ -115,6 +115,7 @@ def nested_panel():
 
                     if last.pixel(*spot) != before:
                         break
+
             # A click on the second workspace pill, through the host pointer into the nested
             # wm, makes that pill the active (accent) one.
             before = last.pixel(*PILL)
