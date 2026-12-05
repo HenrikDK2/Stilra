@@ -21,6 +21,12 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 pub struct HostEvents {
     pub position: (f64, f64),
     configured: bool,
+    /// `--size` was given: the host window is pinned to it and never resized.
+    pub fixed_size: bool,
+    /// Size the host window asked for, applied at the next dispatch.
+    requested: Option<(i32, i32)>,
+    /// Bumped when the host buffers are rebuilt; release events of older ones are stale.
+    generation: usize,
     paced: bool,
     displayed: Option<crate::render::direct::DirectPresent>,
     busy: [bool; 2],
@@ -50,6 +56,7 @@ mod capture;
 mod cursor;
 mod overlay;
 pub mod probe;
+mod resize;
 mod shared;
 use shared::shared_buffer;
 impl Nested {
@@ -68,28 +75,19 @@ impl Nested {
         let top = xdg.get_toplevel(q, ());
         top.set_app_id("wm".into());
         s.host.capture.bind(&g, q, &surface, &top, &seat);
-        top.set_min_size(s.w, s.h);
-        top.set_max_size(s.w, s.h);
+        resize::limit_host_size(&top, s);
         surface.commit();
-        let slot = |i: usize| -> io::Result<Slot> {
-            let (memory, file) = stilra_sys::memory::OutputMemory::wayland_pool(s.frame.len())?;
-            let pool = shm.create_pool(file.as_fd(), s.frame.len() as i32, q, ());
-            let buffer = pool.create_buffer(0, s.w, s.h, s.w * 4, wl_shm::Format::Xrgb8888, q, i);
-            pool.destroy();
-            let mut dirty = Damage::new(s.w, s.h);
-            dirty.add(s.bounds());
-            Ok(Slot {
-                buffer,
-                memory,
-                dirty,
-            })
-        };
-
-        let slots = [slot(0)?, slot(1)?];
 
         while !s.host.configured {
             queue.blocking_dispatch(s)?;
         }
+
+        // The host picks the first size; the output starts at it.
+        if let Some((w, h)) = s.host.requested.take() {
+            s.resize_output(w, h);
+        }
+
+        let slots = resize::create_slots(&shm, q, s)?;
 
         Ok(Self {
             conn,
@@ -114,7 +112,7 @@ impl Nested {
 
         self.queue.dispatch_pending(s)?;
 
-        Ok(())
+        self.follow_host_size(s)
     }
 
     pub fn draw(&mut self, s: &mut State) -> Result<()> {
@@ -221,12 +219,16 @@ events!(xdg_surface::XdgSurface, (), |s, o, e, _d, _q| {
     }
 });
 events!(xdg_toplevel::XdgToplevel, (), |s, _o, e, _d, _q| {
-    if let xdg_toplevel::Event::Close = e {
-        s.exit = true
+    match e {
+        xdg_toplevel::Event::Close => s.exit = true,
+        xdg_toplevel::Event::Configure { width, height, .. } => {
+            resize::request_size(s, width, height)
+        }
+        _ => {}
     }
 });
-events!(wl_buffer::WlBuffer, usize, |s, _o, _e, i, _q| {
-    s.host.busy[*i] = false
+events!(wl_buffer::WlBuffer, usize, |s, _o, _e, tag, _q| {
+    resize::buffer_released(s, *tag)
 });
 events!(wl_callback::WlCallback, u64, |s, _o, _e, seq, _q| {
     s.host.displayed = s.presented.clone();

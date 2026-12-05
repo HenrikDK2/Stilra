@@ -7,6 +7,7 @@ mod geometry;
 pub(crate) mod layers;
 mod lifecycle;
 mod output_scale;
+mod output_size;
 mod pass;
 mod scaled;
 mod shm;

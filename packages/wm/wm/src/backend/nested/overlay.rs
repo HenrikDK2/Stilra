@@ -18,6 +18,11 @@ pub(super) struct Overlay {
 }
 
 impl Overlay {
+    /// Forgets the shown sprite; the whole output is damaged after a resize anyway.
+    pub(super) fn reset(&mut self) {
+        self.shown = None;
+    }
+
     /// Damages the old and the new sprite rectangle when the cursor appeared, moved,
     /// changed image or disappeared. Returns whether anything was damaged.
     pub(super) fn damage(&mut self, state: &mut State, captured: bool) -> bool {

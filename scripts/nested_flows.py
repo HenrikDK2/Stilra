@@ -188,3 +188,37 @@ def desktop(session, line, BIN, HELPER):
             assert not list(host.path.glob("stilra-nested-*")), bus
 
         host.finish()
+
+
+def layer_width(line, layer):
+    """Width of the next `layer buffer WxH` line: the layer surface spans the output."""
+    text = line(layer.stderr, rb"^layer buffer \d+x20")
+
+    return int(text.split()[2].split(b"x")[0])
+
+
+def resize(session, line, BIN, HELPER):
+    """The host resizes the nested window: the output follows and a layer surface
+    (panel, wallpaper) gets the new width, smaller then larger again."""
+    with session() as host:
+        child, _ = start_nested(host, line, BIN, HELPER)
+        layer = host.process(
+            ["env", "WAYLAND_DISPLAY=inner", HELPER, "scale-layer"], stderr=sp.PIPE
+        )
+        full = layer_width(line, layer)
+
+        # A second host window halves the nested window's tile.
+        other = host.client(40)
+        half = layer_width(line, layer)
+        assert half < full, (half, full)
+
+        # Closing it gives the tile, and the nested output, back.
+        other.terminate()
+        assert layer_width(line, layer) == full
+
+        child.terminate()
+        assert child.wait() == 0
+        host.finish()
+        nested = (host.path / "nested.trace").read_text()
+
+    assert f"output-size {half}x" in nested
