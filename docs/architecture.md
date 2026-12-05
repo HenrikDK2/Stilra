@@ -52,6 +52,7 @@ packages/<role>/<component>/<crate>/   folder = cargo crate name; libs/<layer>/<
     lock/            bin `lock`: session lock on stilra-app LockViews and Runtime::run_lock; app.rs handles editing, auth verdicts and unlock policy, app/seat.rs routes input, background.rs selects wallpaper, auth.rs runs `unix_chkpwd`, fingerprint.rs verifies through fprintd
   apps/files/
     files/           bin `files`: standalone file manager; app modules own window, list, filter, path bar, menus, theme, input and sidebar; ops_ui owns the operation queue, dialogs and inline names
+      src/app/instance/  FileManager1 routing and shared process state for window runtimes
       src/app/sidebar/bookmarks/  bookmark input and GTK file edit transactions on the loader lane
     files-core/      lib `files-core`: compact directory listings, views and selection, navigation history, undo, bookmarks and operation names
     files-ops/       lib `files-ops`: loader and operations lanes; directory enumeration, metadata, Places and mounted devices; fileops owns filesystem jobs, the internal clipboard and undo execution
@@ -78,7 +79,7 @@ libs/                shared libraries
   protocol/
     panel-protocol/  lib `stilra-panel-protocol`: client bindings for wm_panel_v1; protocols/ holds its XML (compositor builds the server side)
     share-protocol/  lib `stilra-share-protocol`: wm_share_v1 bindings, `client` and `server` features; protocols/ holds its XML (compositor still generates its own server side); picker.rs shares the output catalog and optional thumbnail cache
-    dbus/            lib `stilra-dbus`: D-Bus wire client with optional Unix FD passing and object server; owner.rs: `own_name` (claim a name), `NameWatch` (follow NameOwnerChanged for a name or namespace)
+    dbus/            lib `stilra-dbus`: D-Bus wire client with optional Unix FD passing and object server; `BusSource` drives a connection on epoll; owner.rs: `own_name` (claim a name), `NameWatch` (follow NameOwnerChanged for a name or namespace)
       src/object_manager.rs feature `object-manager`: ObjectMirror follows owner generations and applies snapshots and signals
       src/testing.rs feature `test-support`: TestBus (private dbus-daemon), ScriptedPeer, FixtureObjects
     pipewire/        lib `stilra-pipewire`: pure PipeWire native protocol codec and client-node state machine; no fds, no syscalls

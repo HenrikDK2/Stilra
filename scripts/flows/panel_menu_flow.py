@@ -77,26 +77,27 @@ def popup_differs(before, after, tile):
     )
 
 
-def install_app(share, quiet=False):
-    command = shlex.join([str(HELPER), str(WINDOW), "--app-id", APP])
+def install_app(share, quiet=False, app_id=APP):
+    command = shlex.join([str(HELPER), str(WINDOW), "--app-id", app_id])
+    name = "Rail" if app_id == APP else app_id
 
     # Keep client diagnostics out of the panel's protocol event stream.
     if quiet:
         command = f'/bin/sh -c "exec {command} 2>/dev/null"'
 
-    (share / "applications" / f"{APP}.desktop").write_text(
-        f"[Desktop Entry]\nName=Rail\nType=Application\nExec={command}\n"
+    (share / "applications" / f"{app_id}.desktop").write_text(
+        f"[Desktop Entry]\nName={name}\nType=Application\nExec={command}\n"
     )
 
 
-def start_panel(current, share, installed=True, debug=False):
-    (share / "applications").mkdir()
+def start_panel(current, share, installed=True, debug=False, dock=APP):
+    (share / "applications").mkdir(exist_ok=True)
 
     if installed:
         install_app(share, quiet=debug)
 
     config = current.path / "panel-config"
-    config.write_text(f"panel {{\n    font = {FONT}\n    mono = {FONT}\n    dock = {APP}\n}}\n")
+    config.write_text(f"panel {{\n    font = {FONT}\n    mono = {FONT}\n    dock = {dock}\n}}\n")
     panel = current.process(
         [BIN / "panel", "--config", config],
         env={
@@ -203,6 +204,20 @@ def panel_rail_installed():
 
         click(current, CENTER_X, tile_y(0, 2))
         line(panel.stderr, rb"^app \d+ rail-app")
+        current.finish()
+
+
+def panel_rail_default_files():
+    env = {"WM_PANEL_MEASURE": "1", "WM_BENCH_SIZE": SIZE}
+
+    with scratch("rail-default-files-") as share, session("--size", SIZE, env=env) as current:
+        (share / "applications").mkdir()
+        install_app(share, app_id="thunar")
+        install_app(share, app_id="files")
+        panel, _ = start_panel(current, share, installed=False, dock="@default")
+        settle(panel, b"full-redraw")
+        click(current, CENTER_X, tile_y(0, 2))
+        line(panel.stderr, rb"^app \d+ files\b")
         current.finish()
 
 

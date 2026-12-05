@@ -208,7 +208,7 @@ Threads:
 - Terminal: command from `files.terminal`, else wm's resolution order (`WM_TERMINAL`, config `terminal`, `foot`). Spawned with `std::process::Command::current_dir(path)`, `PWD` set to the path, stdin/stdout null, `process_group(0)`; reaped via `SIGCHLD` signalfd. No per-terminal flags: common terminals start in the inherited cwd.
 - Clipboard and drag to other apps: `wl_data_device` with `text/uri-list` and `x-special/gnome-copied-files` (cut vs copy). Needs wm to forward those MIME types (today text only) and to support drag-and-drop: wm-side slice (S15).
 - Archives: external `bsdtar` (`archiver`), `unrar` fallback for RAR; see Archive extraction. Spawned with `std::process::Command`, stdin null, `process_group(0)`, own pid waited on by the operations lane (the main loop's SIGCHLD handler reaps only terminal pids it spawned).
-- FileManager1: session bus `org.freedesktop.FileManager1` `ShowFolders`, `ShowItems`, `ShowItemProperties`. A second `files` invocation calls it and exits.
+- FileManager1: session bus `org.freedesktop.FileManager1` at `/org/freedesktop/FileManager1`. A second `files` invocation sends `ShowFolders` and exits. `ShowItems` and `ShowItemProperties` group local file URIs by parent folder, reveal the items and, for properties, show a summary from listing metadata.
 
 ## Archive formats
 
@@ -309,6 +309,7 @@ Flows only: headless wm, `files` as client, private `$HOME` and `$XDG_*` per tes
 - `files_compress`: Compress… to each format, then `bsdtar -tf` on the result lists the inputs; cancel removes the temp archive.
 - `files_archiver_missing`: `archiver = /nonexistent`; archive menu items disabled with the install tooltip (trace line).
 - `files_terminal_here`: `terminal` set to a tiny test client that reports its cwd; asserts the path.
+- `files-instance`: private FileManager1 bus, forwarded CLI, URI validation, item reveal, properties and opening another window after close.
 - `files_devices`: root filesystem row present, free text matches `statvfs`; UDisks2 behavior against an in-test D-Bus stub of `org.freedesktop.UDisks2`, which also emits a `Drive.Ata` `PropertiesChanged` that must not wake the app (no trace line).
 
 ## Implementation slices

@@ -313,7 +313,7 @@ panel {
     mono      = Noto Sans Mono
     clock     = 24h             # 24h | 12h
     week      = iso             # iso | none: week numbers in the calendar
-    dock      = foot firefox files      # bookmarked apps (desktop file IDs, in order); unset: first installed terminal, browser, file manager
+    dock      = foot firefox files      # bookmarked apps (desktop file IDs, in order); unset: first installed terminal, browser, file manager (prefers files)
     icon-theme = Papirus-Dark   # freedesktop icon theme for app icons
     enabled   = yes             # no: wm does not start the panel; `panel = off` at top level does the same
 }
@@ -377,7 +377,7 @@ The optional `osd` component shows a bottom-center indicator for volume, brightn
 
 The standalone `files` client implements list browsing, navigation, path entry and completion, filtering, theme reload, Places, editable bookmarks with GTK file sync, mounted devices, terminal launch, and background file operations. Later behavior is tracked by slice in `design/files/README.md`. Threads: `decisions/0005-files-worker-lanes.md`.
 
-- Start: `Mod+E` (`spawn files`), panel dock, or `files [--config FILE] [path]`. wm starts it on demand. Each invocation opens a window. S14 adds single-instance routing through `org.freedesktop.FileManager1` (`ShowFolders`, `ShowItems`, `ShowItemProperties`).
+- Start: `Mod+E` (`spawn files`), panel dock, or `files [--config FILE] [path]`. wm starts it on demand. The first instance owns `org.freedesktop.FileManager1` on the session bus while windows are open. Later invocations send `ShowFolders` to that owner and use its config. `ShowItems` reveals local file URIs in their parent folders. `ShowItemProperties` also displays a properties summary. Without a session bus, CLI launches run independently.
 - Reads `files`, `theme`, `panel.theme` and top-level `terminal` from the wm config file (same path rules and syntax as `## Config`, `stilra-config` reader). Unknown keys or bad values: warning on stderr, default kept. Config change: re-read and redraw, no restart. Colors: `theme` tokens only (design Colors table).
 
 ```

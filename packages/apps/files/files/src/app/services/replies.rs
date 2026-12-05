@@ -6,10 +6,7 @@ impl App {
     pub(super) fn reply(&mut self, reply: Reply) {
         match reply {
             Reply::Operation(job, notice) => self.operation_reply(job, notice),
-            Reply::Started(Ok(child)) => {
-                self.services.children.push(child);
-                self.services.reap();
-            }
+            Reply::Started(Ok(child)) => self.instance.track(child),
             Reply::Started(Err(error)) => self.report(format!("Could not launch: {error}")),
             Reply::Loaded {
                 worker,

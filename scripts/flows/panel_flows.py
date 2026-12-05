@@ -82,6 +82,7 @@ def named_flows():
     flows["panel-rail-tooltip"] = panel_menu_flow.panel_rail_tooltip
     flows["panel-rail-wheel"] = panel_menu_flow.panel_rail_wheel
     flows["panel-rail-installed"] = panel_menu_flow.panel_rail_installed
+    flows["panel-rail-default-files"] = panel_menu_flow.panel_rail_default_files
     flows["panel-rail-urgent"] = panel_menu_flow.panel_rail_urgent
     flows["panel-rail-x11-urgent"] = panel_menu_flow.panel_rail_x11_urgent
     flows["panel-rail-window-wheel"] = panel_menu_flow.panel_rail_window_wheel
