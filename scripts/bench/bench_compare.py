@@ -20,13 +20,14 @@ FLOORS = {
     "gpu_ns": 100_000,
     "binary_bytes": 0,
 }
+# Metrics summed by the round stop rule. Binary size is reported but never
+# counted (owner decision): disk size does not decide whether an area is done.
 PRIMARY = {
     "p99": "latency",
     "cpu_ns": "CPU",
     "pss_kib": "RAM",
     "gpu_ns": "GPU",
     "wakeups": "wakeups",
-    "binary_bytes": "binary size",
 }
 RESOURCE_METRICS = ("cpu_ns", "rss_kib", "pss_kib", "wakeups", "gpu_ns")
 
