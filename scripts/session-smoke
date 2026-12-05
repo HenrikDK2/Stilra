@@ -270,6 +270,7 @@ if __name__ == "__main__":
             "focus-held-button": lambda: focus_flows.held_button(session, line, BIN, FOCUS, DIM),
             "focus-disabled": lambda: focus_flows.disabled(session, line, BIN, FOCUS, DIM),
             "focus-layer": lambda: focus_flows.layer(session, line, BIN, HELPER, FOCUS),
+            "focus-close-layer": lambda: focus_flows.close_spares_layer(session, line, BIN, HELPER),
             "layer-zones": panel_flow.zones,
             "screenshare-config": screenshare_config,
             "screenshare-settings": screenshare_settings,

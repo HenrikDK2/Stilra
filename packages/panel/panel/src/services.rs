@@ -183,13 +183,16 @@ impl Status for Services {
 
         let network = self.system.network();
         let notifications = self.media.notifications();
-        let wifi = network.as_ref().map(|network| {
-            let icon = network
-                .active_wifi()
-                .filter(|_| network.wifi_enabled)
-                .map_or(WifiOff, |point| Wifi(point.strength.min(100).div_ceil(34)));
-            indicator(icon, network.wifi_enabled)
-        });
+        let wifi = network
+            .as_ref()
+            .filter(|network| network.has_wifi_device)
+            .map(|network| {
+                let icon = network
+                    .active_wifi()
+                    .filter(|_| network.wifi_enabled)
+                    .map_or(WifiOff, |point| Wifi(point.strength.min(100).div_ceil(34)));
+                indicator(icon, network.wifi_enabled)
+            });
         let ethernet = network
             .as_ref()
             .and_then(|network| network.ethernet_connected)

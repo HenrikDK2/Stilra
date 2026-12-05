@@ -1,5 +1,36 @@
 use crate::state::State;
 use wm_core::action::Action;
+
+impl State {
+    /// Closes the focused toplevel. A focused layer surface (panel, launcher)
+    /// is never closed; the current workspace window is closed instead.
+    fn close_toplevel(&mut self) {
+        let focused_toplevel = self
+            .surfaces
+            .iter()
+            .find(|s| Some(&s.obj) == self.focused.as_ref())
+            .filter(|s| s.xwindow.is_some() || s.top.is_some());
+        let target = match focused_toplevel {
+            Some(surface) => Some(surface),
+            None => self.model.current().and_then(|id| {
+                self.surfaces
+                    .iter()
+                    .find(|s| s.id == id && (s.xwindow.is_some() || s.top.is_some()))
+            }),
+        };
+
+        let Some(surface) = target else {
+            return;
+        };
+
+        if let Some(id) = surface.xwindow {
+            self.xclose.push(id);
+        } else if let Some(top) = &surface.top {
+            top.close()
+        }
+    }
+}
+
 impl State {
     pub fn execute(&mut self, action: Action) {
         match action {
@@ -32,21 +63,7 @@ impl State {
                 self.share_action(action)
             }
             Action::Exit => self.exit = true,
-            Action::Close => {
-                if let Some(s) = self
-                    .surfaces
-                    .iter()
-                    .find(|s| Some(&s.obj) == self.focused.as_ref())
-                {
-                    if let Some(id) = s.xwindow {
-                        self.xclose.push(id);
-                    } else if let Some(layer) = &s.layer {
-                        layer.closed()
-                    } else if let Some(top) = &s.top {
-                        top.close()
-                    }
-                }
-            }
+            Action::Close => self.close_toplevel(),
             Action::Focus(d) | Action::Swap(d) => {
                 self.model.navigate(d, matches!(action, Action::Swap(_)));
 

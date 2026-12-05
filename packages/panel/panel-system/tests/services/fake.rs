@@ -128,6 +128,33 @@ fn changed(path: &str, interface: &str, properties: Vec<(&str, Value)>) -> Messa
     )
 }
 
+/// NetworkManager drops the wireless device object.
+pub fn wifi_removed() -> Message {
+    Message::signal(
+        "/org/freedesktop",
+        "org.freedesktop.DBus.ObjectManager",
+        "InterfacesRemoved",
+        vec![
+            path("/wifi"),
+            Value::Array(Type::Basic('s'), vec![string(WIFI)]),
+        ],
+    )
+}
+
+/// NetworkManager lists a wireless device again.
+pub fn wifi_added() -> Message {
+    added(object(
+        "/wifi",
+        WIFI,
+        vec![("AccessPoints", Value::Array(Type::Basic('o'), vec![]))],
+    ))
+}
+
+/// UPower aggregate device `Type` change (2 battery, 1 line power).
+pub fn battery_type(kind: u32) -> Message {
+    changed(DISPLAY, BATTERY, vec![("Type", Value::U32(kind))])
+}
+
 pub fn saved_wifi() -> Message {
     added(object("/saved", PROFILE, vec![]))
 }
@@ -170,6 +197,7 @@ pub fn respond(index: usize, msg: Message, backlight: &std::path::Path) -> Vec<M
         )],
         (2, "GetAll") => vec![props(vec![
             ("IsPresent", Value::Bool(true)),
+            ("Type", Value::U32(2)),
             ("Percentage", Value::Double(20.0)),
             ("State", Value::U32(2)),
             ("WarningLevel", Value::U32(3)),

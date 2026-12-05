@@ -20,6 +20,8 @@ pub(crate) const PROFILE: &str = "org.freedesktop.NetworkManager.Settings.Connec
 /// Network state borrowed from the system snapshot.
 pub struct Network<'a> {
     pub wifi_enabled: bool,
+    /// True while NetworkManager lists a wireless device.
+    pub has_wifi_device: bool,
     /// None when no wired device exists.
     pub ethernet_connected: Option<bool>,
     objects: &'a Objects,
@@ -126,6 +128,7 @@ impl System {
 
         Some(Network {
             wifi_enabled: props.flag("WirelessEnabled")?,
+            has_wifi_device: objects.all(WIFI).next().is_some(),
             ethernet_connected,
             profiles: &self.profiles,
             objects,

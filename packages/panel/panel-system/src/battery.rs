@@ -5,6 +5,9 @@ use stilra_dbus::Value;
 pub(crate) const DISPLAY: &str = "/org/freedesktop/UPower/devices/DisplayDevice";
 pub(crate) const DEVICE: &str = "org.freedesktop.UPower.Device";
 
+/// UPower `Type` of a battery device.
+const TYPE_BATTERY: u32 = 2;
+
 /// UPower `State` values.
 const STATE_CHARGING: u32 = 1;
 const STATE_PENDING_CHARGE: u32 = 5;
@@ -30,6 +33,14 @@ impl System {
         let props = self.objects(Change::Battery).get(DISPLAY, DEVICE)?;
 
         if props.flag("IsPresent") == Some(false) {
+            return None;
+        }
+
+        // The aggregate reports a non-battery type (line power, unknown) without a battery.
+        if props
+            .number("Type")
+            .is_some_and(|kind| kind != TYPE_BATTERY)
+        {
             return None;
         }
 
