@@ -11,7 +11,7 @@ from contextlib import contextmanager, ExitStack
 from pathlib import Path
 
 from frame_pixels import Frame
-from session_io import dump_frame
+from session_io import dump_frame, phase
 
 BIN = Path(sys.argv[1]).resolve()
 HELPER = BIN / "examples/flow-client"
@@ -19,13 +19,19 @@ HELPER = BIN / "examples/flow-client"
 
 def line(stream, pattern):
     tail = deque(maxlen=48)
+    name = {
+        b"entered": "client_startup",
+        b"frame done": "first_frame",
+        b"panel-frame-ready": "first_frame",
+    }.get(pattern)
 
     try:
-        for raw in stream:
-            tail.append(raw)
+        with phase(name):
+            for raw in stream:
+                tail.append(raw)
 
-            if re.search(pattern, raw):
-                return raw
+                if re.search(pattern, raw):
+                    return raw
     except TimeoutError as error:
         error.add_note(f"waiting for {pattern!r}\n" + b"".join(tail).decode(errors="replace"))
         raise
@@ -34,6 +40,7 @@ def line(stream, pattern):
 
 
 class Session:
+    @phase("wm_startup")
     def __init__(self, path, stack, extra, env, config, wm):
         self.path, self.stack = path, stack
         self.env = dict(
@@ -77,6 +84,17 @@ class Session:
         for var in ("WAYLAND_SOCKET", "DISPLAY"):
             self.env.pop(var, None)
 
+        selection = "VK_LOADER_DRIVERS_SELECT"
+        driver_override = self.env.keys() & {selection, "VK_DRIVER_FILES", "VK_ICD_FILENAMES"}
+        wm_env = {"VK_LOADER_LAYERS_DISABLE": "*"}
+
+        # Skip hardware ICD initialization when a fixture explicitly requests lavapipe.
+        if not driver_override:
+            if self.env.get("WM_COPY_FLOW_NODE") == "0":
+                self.env[selection] = "lvp_icd*"
+            elif self.env.get("WM_VK_RENDER_NODE") == "0":
+                wm_env[selection] = "lvp_icd*"
+
         self.wm = self.process(
             [
                 wm,
@@ -92,6 +110,7 @@ class Session:
                 path / "trace",
                 *extra,
             ],
+            env=wm_env,
             stdout=sp.PIPE,
             stderr=sp.PIPE,
         )
@@ -106,8 +125,11 @@ class Session:
         """
         merged = dict(self.env, **(env or {}))
         merged = {name: value for name, value in merged.items() if value is not None}
-        p = sp.Popen(args, env=merged, start_new_session=True, **kw)
 
+        with phase(None if Path(args[0]).name == "wm" else "client_startup"):
+            p = sp.Popen(args, env=merged, start_new_session=True, **kw)
+
+        @phase("teardown")
         def stop():
             try:
                 os.killpg(p.pid, signal.SIGKILL)
@@ -154,6 +176,7 @@ class Session:
 
         return p
 
+    @phase("teardown")
     def finish(self, mod="Super"):
         # The stream sends without a roundtrip after the exit key.
         p = self.process([BIN / "wm-bench", "stream"], stdin=sp.PIPE, stdout=sp.PIPE)

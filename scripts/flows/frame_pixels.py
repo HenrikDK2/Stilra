@@ -138,6 +138,9 @@ class Frame:
         """Largest per-channel difference to a frame of the same size and depth."""
         assert (self.width, self.height, self.maxval) == (other.width, other.height, other.maxval)
 
+        if self.data == other.data:
+            return 0
+
         return max((abs(a - b) for a, b in zip(self._values(), other._values())), default=0)
 
     def _values(self):

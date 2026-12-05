@@ -68,3 +68,10 @@ debug = false
 inherits = "release"
 debug = true
 strip = false
+
+# Interaction flows exercise rendering and startup within wall-clock budgets.
+# Keep dev assertions and incremental builds while optimizing the code they run.
+[profile.flow]
+inherits = "dev"
+opt-level = 2
+debug = 0

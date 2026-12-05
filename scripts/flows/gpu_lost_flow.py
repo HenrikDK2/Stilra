@@ -1,5 +1,6 @@
 """Simulated Vulkan device loss: frames go on in software with the same pixels."""
 
+import os
 import subprocess as sp
 import sys
 import tempfile
@@ -137,7 +138,11 @@ def restored(scenario):
 
 def dmabuf_frame(renderer, point, lose):
     """Last frame and trace of a GPU dma-buf client; None when no GPU buffer exists."""
-    with lost_session(renderer, point, "--gpu-retry", "0") as (s, trigger):
+    # Lavapipe composes, but the dma-buf copier opens the hardware render node.
+    selection = "VK_LOADER_DRIVERS_SELECT"
+    env = {selection: os.environ.get(selection, "*")}
+
+    with lost_session(renderer, point, "--gpu-retry", "0", env=env) as (s, trigger):
         client = s.process([HELPER, "95", "dma-gpu-sampled"], stdin=sp.PIPE, stderr=sp.PIPE)
 
         if line(client.stderr, rb"^gpu (ready|skip)").startswith(b"gpu skip"):

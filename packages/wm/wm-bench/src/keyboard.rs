@@ -168,21 +168,14 @@ fn send_command(
     Ok(())
 }
 
-/// Upload the keymap through an unlinked file in the runtime directory.
+/// Upload the keymap through anonymous shared memory.
 fn upload_keymap(virtual_keyboard: &ZwpVirtualKeyboardV1) -> Result<()> {
-    let runtime = PathBuf::from(env::var("XDG_RUNTIME_DIR")?);
-    let path = runtime.join(format!(".wm-keymap-{}", std::process::id()));
-    let mut file = fs::OpenOptions::new()
-        .create_new(true)
-        .write(true)
-        .read(true)
-        .mode(0o600)
-        .open(&path)?;
-    fs::remove_file(path)?;
+    let mut file = stilra_sys::memory::anonymous_file()?;
     // `wl_keyboard` requires the keymap text NUL-terminated.
-    let keymap = format!("{}\0", stilra_keymap::US_XKB);
-    file.write_all(keymap.as_bytes())?;
-    virtual_keyboard.keymap(KEYMAP_FORMAT_XKB_V1, file.as_fd(), keymap.len() as u32);
+    let keymap = stilra_keymap::US_XKB.as_bytes();
+    file.write_all(keymap)?;
+    file.write_all(b"\0")?;
+    virtual_keyboard.keymap(KEYMAP_FORMAT_XKB_V1, file.as_fd(), keymap.len() as u32 + 1);
 
     Ok(())
 }
@@ -197,9 +190,9 @@ pub(super) fn run(args: &[String], stream: bool) -> Result<()> {
     let manager = globals.bind::<ZwpVirtualKeyboardManagerV1, _, _>(&queue_handle, 1..=1, ())?;
     let virtual_keyboard = manager.create_virtual_keyboard(&seat, &queue_handle, ());
     upload_keymap(&virtual_keyboard)?;
-    queue.roundtrip(&mut State)?;
 
     if stream {
+        queue.roundtrip(&mut State)?;
         println!("ready");
 
         for line in io::stdin().lock().lines() {

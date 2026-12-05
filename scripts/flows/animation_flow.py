@@ -188,7 +188,8 @@ def drawing(session, bg, memory, *args):
         print("SKIP open animation dma-buf: /dev/udmabuf unavailable", flush=True)
         return
 
-    env = {"WM_TEST_ANIMATIONS": None, "WM_TEST_TIME_SCALE": "2"}
+    # Keep the same number of repaint deadlines per animation on a faster output.
+    env = {"WM_TEST_ANIMATIONS": None, "WM_TEST_TIME_SCALE": "4"}
 
     if memory == "gpu":
         env.update(WM_COPY_FLOW_NODE="0", VK_LOADER_LAYERS_DISABLE="*")
@@ -196,7 +197,7 @@ def drawing(session, bg, memory, *args):
     with scratch() as directory:
         env["WM_TEST_ANIMATION_FRAMES"] = str(directory)
 
-        with session(config="", env=env) as s:
+        with session("--refresh", "120", config="", env=env) as s:
             p = s.process([HELPER, "open", memory, *args], stderr=sp.PIPE)
             line(p.stderr, b"settled")
             s.frame((160, 60, 100), (160, 180, 200))

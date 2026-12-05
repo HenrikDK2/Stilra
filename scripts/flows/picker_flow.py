@@ -70,7 +70,7 @@ def picker_session(config=FONT_CONFIG, env=None, size=SIZE, outputs=1):
         environment = {
             "WM_PORTAL": f'sh -c "WAYLAND_DEBUG=1 exec {portal} 2>{fifo}"',
             "DBUS_SESSION_BUS_ADDRESS": address,
-            "WAYLAND_DEBUG": "1",
+            "WAYLAND_DEBUG": "server",
             "WM_TEST_TIME_SCALE": "100",
             **(env or {}),
         }

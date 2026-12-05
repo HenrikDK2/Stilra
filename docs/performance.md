@@ -84,6 +84,7 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 ## Compute faster
 
 - Run independent verification steps in parallel and share expensive inputs (3f91b76e, 10.96 -> 3.41 s).
+- Run wall-budget interaction flows with optimized code and dev assertions. Serialize full checks across worktrees so their builds and flows do not overlap (d4a86a86, panel detail 910 -> 183 ms).
 - Complexity first (2aa4c4a 228 -> 58 µs); precompute per row, span or table, not per element per frame (2b2c9e3).
 - Filter candidates before searching for matches (3f91b76e, 1.59 -> 0.23 s).
 - Reuse existing kernels, pools, caches (5375da2); parse in one streaming pass into borrowed slices (3.10 -> 2.73 ms).

@@ -16,11 +16,7 @@ use std::{
     io::{self, BufRead, Write},
     os::{
         fd::AsFd,
-        unix::{
-            fs::{MetadataExt, OpenOptionsExt},
-            net::UnixStream,
-            process::CommandExt,
-        },
+        unix::{fs::MetadataExt, net::UnixStream, process::CommandExt},
     },
     path::PathBuf,
     process::Command,
