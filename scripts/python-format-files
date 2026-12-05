@@ -106,3 +106,4 @@ scripts/share_live_flow.py
 scripts/companion_flow.py
 scripts/bench_slot.py
 scripts/nested_flows.py
+scripts/desktop

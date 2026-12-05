@@ -31,11 +31,14 @@ lint:
 # Verify formatting, lints, tests and release compilation.
 check: lint test build
 
-# Run a nested compositor with Alt shortcuts.
+# Run the whole desktop nested in a window on your session: owner only, never agents.
+# Options: --size WxH, --config FILE, --private-bus.
 [positional-arguments]
-run *args:
-    cargo build --locked --release -p wm -p panel -p wm-wallpaper -p wm-portal --bins
-    cargo run --locked --release -p wm -- --backend nested --mod alt "$@"
+desktop *args:
+    cargo build --locked --release -p wm -p panel -p wm-wallpaper -p wm-portal -p wm-calibrate --bins
+    ./scripts/desktop --wm "${CARGO_TARGET_DIR:-.target}/release/wm" "$@"
+
+alias run := desktop
 
 # Start or operate a private headless compositor.
 [positional-arguments]

@@ -1,6 +1,8 @@
-"""Nested input capture: a click captures host input, Right Ctrl releases it."""
+"""Nested input capture (a click captures host input, Right Ctrl releases it) and launcher."""
 
+from pathlib import Path
 import subprocess as sp
+import sys
 
 from pointer_flows import pointer_stream
 
@@ -92,4 +94,30 @@ def fallback(session, line, BIN, HELPER):
         host.pixels((40, 32, 95), (276, 204, 95))
         host.send("Alt+Shift+E")
         assert child.wait() == 0
+        host.finish()
+
+
+def desktop(session, line, BIN, HELPER):
+    """`scripts/desktop` runs wm nested in a fresh runtime dir and removes it on exit."""
+    script = Path(__file__).with_name("desktop")
+
+    with session() as host:
+        pointer = pointer_stream(host, line, BIN)
+
+        for bus in ([], ["--private-bus"]):
+            child = host.process(
+                [sys.executable, script, "--wm", BIN / "wm", "--size", "200x120", *bus],
+                stdout=sp.PIPE,
+                stderr=sp.PIPE,
+            )
+            name = child.stdout.readline().decode().strip()
+            (runtime,) = host.path.glob("stilra-nested-*")
+            assert (runtime / name).is_socket(), (bus, name)
+
+            click(pointer, *WINDOW_POINT)
+            line(child.stderr, b"input captured")
+            host.send("Super+Shift+E")
+            assert child.wait() == 0, bus
+            assert not list(host.path.glob("stilra-nested-*")), bus
+
         host.finish()
