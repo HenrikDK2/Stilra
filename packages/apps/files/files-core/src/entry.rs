@@ -319,6 +319,11 @@ impl Entries {
     pub fn visible(&self) -> &[EntryId] {
         &self.visible
     }
+
+    pub fn retain_folders(&mut self) {
+        self.visible
+            .retain(|id| self.entries[id.0 as usize].kind.is_directory());
+    }
 }
 
 impl Entry {

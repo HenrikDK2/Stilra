@@ -15,8 +15,12 @@ impl Filter {
         }
     }
 
-    pub fn apply(&self, entries: &mut Entries, sort: Sort, hidden: bool) {
+    pub fn apply(&self, entries: &mut Entries, sort: Sort, hidden: bool, folders_only: bool) {
         entries.view(sort, hidden, self.query.as_deref().unwrap_or_default());
+
+        if folders_only {
+            entries.retain_folders();
+        }
     }
 
     pub fn close(&mut self, entries: &mut Entries) -> bool {

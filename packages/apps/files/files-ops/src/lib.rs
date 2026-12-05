@@ -1,6 +1,10 @@
 //! File manager worker requests and filesystem reads.
 
+pub mod archiver;
+mod archiver_progress;
 pub mod devices;
+mod extract_verify;
+pub use fileops::extract;
 pub mod fileops;
 pub mod lanes;
 pub mod listing;

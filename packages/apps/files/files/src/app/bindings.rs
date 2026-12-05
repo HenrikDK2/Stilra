@@ -3,6 +3,7 @@ use stilra_app::wl::KeyEvent;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Action {
     Open,
+    ExtractTo,
     Back,
     Forward,
     Parent,
@@ -64,6 +65,7 @@ impl Action {
     pub fn from_name(name: &str) -> Option<Self> {
         Some(match name {
             "open" => Self::Open,
+            "extract-to" => Self::ExtractTo,
             "back" => Self::Back,
             "forward" => Self::Forward,
             "parent" => Self::Parent,
@@ -137,6 +139,7 @@ impl Binding {
     pub fn default_action(self) -> Option<Action> {
         Some(match (self.mods, self.sym) {
             (0, ENTER) => Action::Open,
+            (SHIFT, ENTER) => Action::ExtractTo,
             (0, BACKSPACE) | (ALT, LEFT) => Action::Back,
             (ALT, RIGHT) => Action::Forward,
             (ALT, UP) => Action::Parent,

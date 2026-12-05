@@ -4,6 +4,7 @@ use std::{
 };
 
 use files_core::{Column, Sort};
+use files_ops::extract::HereMode;
 use stilra_app::ui::Look;
 use stilra_config::{block_header, uncomment};
 use stilra_os::xdg;
@@ -17,6 +18,8 @@ pub(super) struct Settings {
     pub single_click: bool,
     pub translucent: bool,
     pub terminal: Vec<String>,
+    pub archiver: Vec<String>,
+    pub extract_here: HereMode,
     pub bookmarks: Option<PathBuf>,
     pub hidden_mounts: Vec<String>,
     pub bindings: Vec<(Binding, Option<Action>)>,
@@ -35,6 +38,8 @@ impl Settings {
             single_click: false,
             translucent: false,
             terminal: vec!["foot".into()],
+            archiver: vec!["bsdtar".into()],
+            extract_here: HereMode::Smart,
             bookmarks: xdg::config_home().map(|path| path.join("gtk-3.0/bookmarks")),
             hidden_mounts: Vec::new(),
             bindings: Vec::new(),
@@ -148,7 +153,24 @@ impl Settings {
     }
 
     fn apply(&mut self, key: &str, value: &str) -> bool {
+        if key == "archiver" {
+            let Some(arguments) = command(value).filter(|arguments| !arguments.is_empty()) else {
+                return false;
+            };
+
+            self.archiver = arguments;
+            return true;
+        }
+
         let toggle = match key {
+            "extract-here" if matches!(value, "smart" | "flat") => {
+                self.extract_here = if value == "flat" {
+                    HereMode::Flat
+                } else {
+                    HereMode::Smart
+                };
+                return true;
+            }
             "hidden" => &mut self.hidden,
             "single-click" => &mut self.single_click,
             "translucent" => &mut self.translucent,
@@ -163,7 +185,7 @@ impl Settings {
                 return true;
             }
             "view" | "grid-size" | "thumbnails" | "thumbnail-max" | "thumbnail-pixels"
-            | "thumbnail-cache" | "extract-here" | "compress-format" | "archiver" => return true,
+            | "thumbnail-cache" | "compress-format" => return true,
             _ => return false,
         };
 

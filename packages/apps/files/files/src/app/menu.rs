@@ -22,6 +22,7 @@ use super::{
 pub(super) enum MenuKind {
     More,
     Context,
+    Archive(bool, u32),
     Folder,
     Place,
     Bookmark(bool, Option<u32>),
@@ -36,6 +37,7 @@ pub(super) enum Command {
     Open(PathBuf),
     Operation(Action),
     PasteInto(PathBuf),
+    Extract(PathBuf, bool),
     Bookmark(super::sidebar::bookmarks::MenuAction, PathBuf),
 }
 
@@ -45,6 +47,7 @@ pub(super) struct PopupMenu {
     model: Menu,
     target: Option<PathBuf>,
     paste: bool,
+    archiver_hint: bool,
     pub role: Popup,
     buffer: DamageSurface,
     shapes: Shapes,
@@ -58,6 +61,8 @@ impl PopupMenu {
             MenuKind::More => 108,
             MenuKind::Context if target.is_some() => 166,
             MenuKind::Context => 136,
+            MenuKind::Archive(true, _) => 204,
+            MenuKind::Archive(false, _) => 236,
             MenuKind::Folder => 256,
             MenuKind::Place => 76,
             MenuKind::Bookmark(available, _) => {
@@ -78,6 +83,7 @@ impl PopupMenu {
             .gravity(Gravity::BottomRight)
             .constraints(ConstraintAdjustment::FlipY | ConstraintAdjustment::SlideX);
         let serial = match kind {
+            MenuKind::Archive(_, press) => press,
             MenuKind::Bookmark(_, Some(press)) => press,
             _ => app.seat.serial(),
         };
@@ -105,6 +111,7 @@ impl PopupMenu {
             model: Menu::default(),
             target,
             paste: app.can_paste(),
+            archiver_hint: false,
             role,
             damage,
             buffer: DamageSurface::new(Some(scale)),
@@ -119,6 +126,23 @@ impl PopupMenu {
         let paste = MenuItem::Row;
 
         let values: &[MenuItem<'static>] = match self.kind {
+            MenuKind::Archive(enabled, _) => {
+                let extract = if enabled {
+                    MenuItem::Row
+                } else {
+                    MenuItem::Disabled
+                };
+                items[..6].copy_from_slice(&[
+                    extract("Extract here"),
+                    extract("Extract to folder…"),
+                    MenuItem::Row("Cut"),
+                    MenuItem::Row("Copy"),
+                    MenuItem::Row("Rename"),
+                    MenuItem::Row("Move to Trash"),
+                ]);
+
+                return (items, 6);
+            }
             MenuKind::More => &[
                 MenuItem::Row("New window"),
                 MenuItem::Toggle("Show hidden files", hidden),
@@ -178,6 +202,15 @@ impl PopupMenu {
         use super::sidebar::bookmarks::{MenuAction as Bookmark, menu_command};
 
         match (self.kind, action) {
+            (MenuKind::Archive(true, _), MenuAction::Activate(index @ (0 | 1))) => self
+                .target
+                .clone()
+                .map(|path| Command::Extract(path, index == 1)),
+            (MenuKind::Archive(..), MenuAction::Activate(index @ 2..=5)) => {
+                Some(Command::Operation(
+                    [Action::Cut, Action::Copy, Action::Rename, Action::Trash][index - 2],
+                ))
+            }
             (MenuKind::Bookmark(available, _), MenuAction::Activate(index)) => {
                 menu_command(available, index, self.target.clone()?)
             }
@@ -236,6 +269,25 @@ impl PopupMenu {
         }
     }
 
+    pub fn hover(&mut self, at: Option<(i32, i32)>) {
+        if !matches!(self.kind, MenuKind::Archive(false, _)) {
+            return;
+        }
+
+        let hint = at
+            .and_then(|(x, y)| self.model.item_at(self.area, x, y))
+            .is_some_and(|index| index < 2);
+
+        if hint != self.archiver_hint {
+            self.archiver_hint = hint;
+            self.damage.add(self.hint_area());
+        }
+    }
+
+    fn hint_area(&self) -> Rect {
+        Rect::new(8, self.area.bottom() - 34, self.area.width - 16, 28)
+    }
+
     pub fn paint(
         &mut self,
         window: &Window,
@@ -250,6 +302,7 @@ impl PopupMenu {
         let scale = self.buffer.scale();
         let size = Size::new(area.width as u32, area.height as u32);
         let (items, count) = self.items(settings.hidden);
+        let hint = self.archiver_hint.then(|| self.hint_area());
         let model = &mut self.model;
         let shapes = &mut self.shapes;
         self.buffer.paint(
@@ -261,6 +314,10 @@ impl PopupMenu {
                 let mut painter = Painter::in_region(pixels, clip, scale, shapes);
                 let mut brush = Brush::new(&mut painter, text, &settings.look.theme);
                 model.paint(&mut brush, area, &items[..count]);
+
+                if let Some(hint) = hint {
+                    super::ops_ui::paint_archiver_hint(&mut brush, hint);
+                }
             },
         )?;
         Ok(())

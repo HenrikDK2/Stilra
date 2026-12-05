@@ -44,6 +44,8 @@ scripts/flows/effects_reference.py
 scripts/flows/files_flow.py
 scripts/flows/files_app_flow.py
 scripts/flows/files_ops_flow.py
+scripts/flows/files_extract_flow.py
+scripts/bench/bench-files-extract
 scripts/flows/flow_runner.py
 scripts/flows/flow_session.py
 scripts/flows/gaps_flow.py

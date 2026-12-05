@@ -24,6 +24,8 @@ impl App {
 
     fn loaded(&mut self, token: u64, result: Loaded) {
         match result {
+            Loaded::ArchiveProbe(path, archive) => self.archive_probe_reply(token, path, archive),
+            Loaded::Archiver(command, found) => self.archiver_reply(command, found),
             Loaded::BookmarkEdited(result) => self.bookmark_edited(result),
             Loaded::Clipboard(result) => self.clipboard_reply(token, result),
             Loaded::TimeZone(Some(zone)) => {

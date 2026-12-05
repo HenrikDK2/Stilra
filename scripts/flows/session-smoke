@@ -12,6 +12,7 @@ import files_app_flow
 import missing_flow
 import files_flow
 import files_ops_flow
+import files_extract_flow
 import osd_flow
 import panel_flows
 import animation_flow
@@ -442,6 +443,7 @@ if __name__ == "__main__":
     flows.update(osd_flow.named_flows())
     flows.update(files_app_flow.named_flows())
     flows.update(files_ops_flow.named_flows())
+    flows.update(files_extract_flow.named_flows())
     flows.update(animation_flow.named_flows(session, BG, FOCUS, DIM))
     flows.update(client_protocol_flows.named_flows())
     flows.update(protocol_batch_flows.named_flows())
