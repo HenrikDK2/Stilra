@@ -1,6 +1,7 @@
 //! Rail pointer, keyboard and invalidation state of a screen.
 
 use super::*;
+use crate::popup::Detail;
 
 impl Screen {
     /// Repaints the dock widgets that show `app_id`.
@@ -47,6 +48,15 @@ impl Screen {
 
     /// Keyboard focus left the surface: no rail focus ring.
     pub fn lose_keyboard(&mut self) {
+        // A grabbed app menu takes focus from its parent when it maps.
+        if self.app_menu.is_none() {
+            self.set_drawer(None);
+
+            if matches!(self.detail, Some(Detail::Calendar | Detail::Live)) {
+                self.detail = None;
+            }
+        }
+
         let Some(rail) = &mut self.rail else { return };
         let change = rail.focus.sync(false);
 

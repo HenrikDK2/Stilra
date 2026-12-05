@@ -10,7 +10,7 @@ Terms. Rail: 72 px strip. Dashboard: the drawer (332 px glass, 8 px right of the
 |---|---|
 | Click empty area inside a popup or the dashboard glass | Nothing. Stays open. |
 | Click on the rail while a popup or the dashboard is open | Acts on the rail control as usual. Opening another popup replaces the current one. |
-| Click outside the panel (other client) | Dashboard and popups stay open until Esc or toggle. The layer surface is not grabbed: outside clicks reach the other client. |
+| Click outside | Dismisses the dashboard or popup. Outside clicks reach the other client when the popup has no grab. |
 | Esc | Closes the innermost surface: detail, then calendar or dashboard. Never skips a level. |
 | Same trigger again (click the same rail control or Super key) | Closes the surface it opened. |
 | Pointer leaves a popup | Stays open (no leave timer). Workspace previews are the only hover popups (rail.md). |
@@ -86,7 +86,7 @@ Anchor: rail clock. Position: 10 px right of the rail, bottom aligned to the clo
 | Today cell | Accent fill, ink text, only while the current month shows | Select | | |
 | Empty popup area | | Clear the day selection | | |
 
-Esc closes the popup. Super+N or a click on the clock closes it. The selection resets on close. Month navigation repaints the popup only, never the rail.
+Escape, a click on the clock or a click outside closes the popup and clears the selection. Month navigation repaints the popup only.
 
 ## Dashboard
 

@@ -2,7 +2,7 @@
 //! right click on app tiles and the scroll wheel over pills and tiles.
 
 use super::SurfaceKey;
-use crate::{State, rail_actions::RailAction, widgets::Kind};
+use crate::{State, popup::Detail, rail_actions::RailAction, widgets::Kind};
 use stilra_wlclient::{BUTTON_LEFT, BUTTON_RIGHT, PointerEvent};
 
 /// Scroll distance in logical pixels that makes one step; one wheel notch exceeds it.
@@ -19,6 +19,13 @@ impl State {
 
         if let PointerEvent::Button { pressed: true, .. } = event {
             screen.close_tip();
+
+            if !key.popup
+                && screen.app_menu.is_none()
+                && dismiss_outside(screen, x.floor() as i32, y.floor() as i32)
+            {
+                return true;
+            }
         }
 
         if screen.app_menu.is_some() {
@@ -63,6 +70,35 @@ impl State {
             _ => false,
         }
     }
+}
+
+/// Dismisses over the layer surface, where a click keeps keyboard focus.
+fn dismiss_outside(screen: &mut crate::Screen, x: i32, y: i32) -> bool {
+    let kind = screen
+        .rail
+        .as_ref()
+        .and_then(|rail| rail.hit(x, y).map(|index| rail.widgets[index].kind));
+
+    match screen.detail {
+        Some(Detail::Calendar) => {
+            screen.detail = None;
+            return matches!(kind, Some(Kind::Clock));
+        }
+        Some(Detail::Live) => {
+            screen.detail = None;
+            return matches!(kind, Some(Kind::Live(_)));
+        }
+        _ => {}
+    }
+
+    if screen.drawer.is_some()
+        && !screen.drawer_layout().glass.contains(x, y)
+        && !matches!(kind, Some(Kind::Status(_) | Kind::Clock))
+    {
+        screen.close_drawer();
+    }
+
+    false
 }
 
 /// Pointer events while the app menu is open: rows react in the popup, a click anywhere

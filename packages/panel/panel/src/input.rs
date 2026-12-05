@@ -216,7 +216,10 @@ impl State {
                 .zip(screen.rail.as_ref())
                 .and_then(|(index, rail)| rail.workspace_at(index));
 
-            if screen.app_menu.is_some() {
+            if screen.drawer.is_some()
+                || screen.app_menu.is_some()
+                || matches!(screen.detail, Some(Detail::Calendar | Detail::Live))
+            {
                 return;
             }
 
@@ -293,5 +296,9 @@ fn activate_drawer(screen: &mut crate::Screen, keyboard: bool) {
         _ => return,
     };
 
-    screen.set_drawer((screen.drawer != Some(origin)).then_some(origin));
+    if screen.drawer == Some(origin) {
+        screen.close_drawer();
+    } else {
+        screen.set_drawer(Some(origin));
+    }
 }
