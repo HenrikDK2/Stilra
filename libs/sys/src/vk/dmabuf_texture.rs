@@ -3,8 +3,9 @@ use super::external::{ImageSize, Plane, SampledImage};
 use super::ffi::*;
 use super::pipelines::{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_IMAGE_VIEW_TYPE_2D};
 use super::texture::{VK_IMAGE_LAYOUT_GENERAL, color_range};
+use super::ycbcr::{Ycbcr, YcbcrPipelines};
 use super::{Canvas, Format, QuadPipelines, check};
-use std::io::Result;
+use std::io::{Error, Result};
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::ptr::{null, null_mut};
 use std::rc::Rc;
@@ -39,6 +40,9 @@ pub(super) struct Imported {
     pool: Handle,
     /// Combined image sampler sets over `views`, same indices.
     sets: [Handle; 2],
+    /// Conversion and pipelines of a Y'CbCr image: one view and one set,
+    /// sampled through the conversion's immutable sampler.
+    ycbcr: Option<Rc<YcbcrPipelines>>,
 }
 
 impl Imported {
@@ -51,14 +55,39 @@ impl Imported {
         self.sets[if alpha { ALPHA } else { OPAQUE }]
     }
 
-    /// Creates one view per alpha mode.
+    /// Graphics state of a Y'CbCr texture; `None` for packed RGB.
+    pub fn ycbcr(&self) -> Option<&YcbcrPipelines> {
+        self.ycbcr.as_deref()
+    }
+
+    /// Creates one view per alpha mode. Y'CbCr views sample through the
+    /// conversion, which requires identity swizzles; Y'CbCr has no alpha, so
+    /// both views read alpha as one.
     fn create_views(&mut self, format: Format) -> Result<()> {
         let device = self.graphics.device.device;
         let functions = &self.graphics.functions;
-        let swizzles = [VK_COMPONENT_SWIZZLE_ONE, VK_COMPONENT_SWIZZLE_IDENTITY];
+
+        let swizzles = match &self.ycbcr {
+            Some(_) => [VK_COMPONENT_SWIZZLE_IDENTITY; 2],
+            None => [VK_COMPONENT_SWIZZLE_ONE, VK_COMPONENT_SWIZZLE_IDENTITY],
+        };
+
+        let conversion = SamplerYcbcrConversionInfo {
+            conversion: self
+                .ycbcr
+                .as_ref()
+                .map_or(null_mut(), |ycbcr| ycbcr.conversion),
+            ..Default::default()
+        };
+
+        let chain = match &self.ycbcr {
+            Some(_) => std::ptr::from_ref(&conversion).cast(),
+            None => null(),
+        };
 
         for (view, alpha) in self.views.iter_mut().zip(swizzles) {
             let info = ImageViewCreateInfo {
+                p_next: chain,
                 image: self.image.image(),
                 view_type: VK_IMAGE_VIEW_TYPE_2D,
                 format: format.raw(),
@@ -88,9 +117,11 @@ impl Imported {
         let device = self.graphics.device.device;
         let functions = &self.graphics.functions;
 
+        // A Y'CbCr descriptor may take one sampler per plane, up to three.
+        let per_set = if self.ycbcr.is_some() { 3 } else { 1 };
         let size = DescriptorPoolSize {
             descriptor_type: VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-            descriptor_count: 2,
+            descriptor_count: 2 * per_set,
         };
 
         let pool = DescriptorPoolCreateInfo {
@@ -100,11 +131,16 @@ impl Imported {
             ..Default::default()
         };
 
-        let layouts = [self.graphics.set_layout; 2];
+        let set_layout = self
+            .ycbcr
+            .as_ref()
+            .map_or(self.graphics.set_layout, |ycbcr| ycbcr.set_layout);
+        let layouts = [set_layout; 2];
 
-        // SAFETY: the pool holds two combined image samplers, as many as the two
+        // SAFETY: the pool holds as many combined image samplers as the two
         // sets need. The views and the sampler outlive the sets, and frames
-        // sample the image in GENERAL layout.
+        // sample the image in GENERAL layout. Y'CbCr sets ignore the written
+        // sampler: their layout holds the immutable conversion sampler.
         unsafe {
             check(
                 (functions.create_descriptors)(device, &pool, null(), &mut self.pool),
@@ -152,17 +188,27 @@ impl Canvas {
         (self.target.extent.width, self.target.extent.height)
     }
 
-    /// Imports the modifier `planes` of one packed RGB dma-buf for sampling in
-    /// place. Fails when the device cannot sample this format, modifier, plane
-    /// count or size from a dma-buf; callers then copy the pixels instead.
+    /// Imports the modifier `planes` of one dma-buf for sampling in place.
+    /// Y'CbCr formats need `ycbcr`, the conversion to R'G'B'; packed RGB
+    /// ignores it. Fails when the device cannot sample this format, modifier,
+    /// plane count, conversion or size from a dma-buf; callers then copy the
+    /// pixels instead.
     pub fn import_dmabuf(
         &self,
         size: ImageSize,
         format: Format,
         modifier: u64,
         planes: &[Plane<'_>],
+        ycbcr: Option<Ycbcr>,
     ) -> Result<DmabufTexture> {
         let graphics = self.target.graphics.clone();
+
+        let ycbcr = match ycbcr.filter(|_| format.is_ycbcr()) {
+            Some(ycbcr) => Some(self.ycbcr_pipelines(format, modifier, ycbcr)?),
+            None if format.is_ycbcr() => return Err(Error::other("Y'CbCr without conversion")),
+            None => None,
+        };
+
         let image = SampledImage::import(&graphics.device, &size, format, modifier, planes)?;
         let fd = planes[0].fd.try_clone_to_owned()?;
 
@@ -173,12 +219,34 @@ impl Canvas {
             views: [null_mut(); 2],
             pool: null_mut(),
             sets: [null_mut(); 2],
+            ycbcr,
         };
 
         imported.create_views(format)?;
         imported.bind()?;
 
         Ok(DmabufTexture(Rc::new(imported)))
+    }
+
+    /// The cached pipelines sampling `format` with `ycbcr`, created on first use.
+    fn ycbcr_pipelines(
+        &self,
+        format: Format,
+        modifier: u64,
+        ycbcr: Ycbcr,
+    ) -> Result<Rc<YcbcrPipelines>> {
+        let key = (format, modifier, ycbcr);
+        let mut cache = self.ycbcr.borrow_mut();
+
+        if let Some((_, pipelines)) = cache.iter().find(|(held, _)| *held == key) {
+            return Ok(pipelines.clone());
+        }
+
+        let graphics = self.target.graphics.clone();
+        let pipelines = Rc::new(YcbcrPipelines::new(graphics, format, modifier, ycbcr)?);
+        cache.push((key, pipelines.clone()));
+
+        Ok(pipelines)
     }
 }
 

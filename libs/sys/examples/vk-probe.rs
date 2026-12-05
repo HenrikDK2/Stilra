@@ -51,7 +51,20 @@ fn main() -> Result<()> {
         init.as_secs_f64() * 1000.
     );
 
-    for format in [Format::XR24, Format::AR24, Format::XR30, Format::AR30] {
+    println!("Y'CbCr sampling: {}", device.samples_ycbcr());
+
+    let formats = [
+        Format::XR24,
+        Format::AR24,
+        Format::XR30,
+        Format::AR30,
+        Format::NV12,
+        Format::P010,
+        Format::YUYV,
+        Format::YU12,
+    ];
+
+    for format in formats {
         print!("{format:?}:");
 
         for modifier in device.modifiers(format)? {

@@ -1,8 +1,8 @@
 //! Import of dma-buf planes as a Vulkan image, and device memory allocation.
 use super::*;
+use planes::{PlaneFiles, VK_FORMAT_FEATURE_DISJOINT_BIT, VK_IMAGE_CREATE_DISJOINT_BIT};
 use std::ffi::c_void;
-use std::fs::{File, Metadata};
-use std::os::unix::fs::MetadataExt;
+use std::fs::File;
 
 /// Memory type property flags when any memory type will do.
 const ANY_MEMORY_PROPERTIES: u32 = 0;
@@ -12,12 +12,13 @@ type ImportedSource<'p> = (BorrowedFd<'p>, OwnedFd);
 
 impl Work {
     /// Create `image` with modifier tiling and dma-buf external memory.
-    /// `modifier` is the head of a DRM format modifier create-info chain.
+    /// `modifier` is the head of a DRM format modifier create-info chain;
+    /// `flags` are `VkImageCreateFlags`.
     pub(super) fn create_image(
         &mut self,
         width: u32,
         height: u32,
-        format: u32,
+        (format, flags): (u32, u32),
         usage: u32,
         modifier: *const c_void,
     ) -> Result<()> {
@@ -29,6 +30,7 @@ impl Work {
 
         let info = ImageCreateInfo {
             p_next: from_ref(&ext).cast(),
+            flags,
             image_type: VK_IMAGE_TYPE_2D,
             format,
             extent: Extent3D {
@@ -53,7 +55,7 @@ impl Work {
         }
     }
 
-    /// Import `planes` of one packed RGB dma-buf as `image` with bound memory.
+    /// Import `planes` of one dma-buf as `image` with bound memory.
     /// Returns the dma-buf and its current implicit write fence.
     pub(super) fn import<'p>(
         &mut self,
@@ -65,7 +67,7 @@ impl Work {
     ) -> Result<ImportedSource<'p>> {
         let size = ImageSize { width, height };
         let usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
-        self.import_image(&size, format.raw(), modifier, planes, usage)?;
+        self.import_image(&size, format, modifier, planes, usage)?;
 
         let fd = planes[0].fd;
         let wait = export_sync_file(fd, Access::Read)?;
@@ -73,25 +75,26 @@ impl Work {
         Ok((fd, wait))
     }
 
-    /// Create `image` with `usage` over `planes` of one packed RGB dma-buf and
-    /// bind its memory. Fails for combinations the device cannot import.
+    /// Create `image` with `usage` over `planes` and bind its memory: one
+    /// dma-buf, or one per Y'CbCr plane (a disjoint image). Fails for
+    /// combinations the device cannot import.
     pub(super) fn import_image(
         &mut self,
         size: &ImageSize,
-        format: u32,
+        format: Format,
         modifier: u64,
         planes: &[Plane<'_>],
         usage: u32,
     ) -> Result<()> {
         let ImageSize { width, height } = *size;
-        self.check_import_support(size, format, modifier, planes, usage)?;
+        let files = PlaneFiles::new(planes)?;
+        let flags = files.create_flags();
+        self.check_import_support(size, (format.raw(), flags), modifier, planes, usage)?;
 
-        let file = File::from(planes[0].fd.try_clone_to_owned()?);
-        let meta = file.metadata()?;
-        let layouts = plane_layouts(planes, &meta)?;
+        let layouts = files.layouts(format, planes)?;
 
         if modifier == DRM_FORMAT_MOD_LINEAR {
-            check_linear_bounds(width, height, &planes[0], meta.len())?;
+            files.check_linear_bounds(size, format, planes)?;
         }
 
         let explicit = ImageDrmFormatModifierExplicitCreateInfoEXT {
@@ -101,24 +104,39 @@ impl Work {
             ..Default::default()
         };
 
+        let format = (format.raw(), flags);
         self.create_image(width, height, format, usage, from_ref(&explicit).cast())?;
 
-        self.bind_dmabuf_memory(file, meta.len())
+        if files.disjoint {
+            return self.bind_disjoint_memory(files);
+        }
+
+        let len = files.metas[0].len();
+        let file = files.files.into_iter().next().expect("one plane at least");
+
+        self.bind_dmabuf_memory(file, len)
     }
 
-    /// Reject sizes, modifiers and plane counts the device cannot import with `usage`.
+    /// Reject sizes, modifiers and plane counts the device cannot import with
+    /// `usage` and image create `flags`.
     fn check_import_support(
         &self,
         size: &ImageSize,
-        format: u32,
+        (format, flags): (u32, u32),
         modifier: u64,
         planes: &[Plane<'_>],
         usage: u32,
     ) -> Result<()> {
-        let (features, max) = self.dev.image_support(format, modifier, usage)?;
+        let (features, max) = self
+            .dev
+            .image_support_with(format, modifier, usage, flags)?;
+        let disjoint = flags & VK_IMAGE_CREATE_DISJOINT_BIT != 0;
         let advertised = |properties: &DrmFormatModifierPropertiesEXT| {
+            let tiling = properties.drm_format_modifier_tiling_features;
+
             properties.drm_format_modifier == modifier
                 && properties.drm_format_modifier_plane_count as usize == planes.len()
+                && (!disjoint || tiling & VK_FORMAT_FEATURE_DISJOINT_BIT != 0)
         };
 
         // Evaluated in order: the modifier list query runs only for plausible requests.
@@ -234,44 +252,4 @@ impl Work {
 
         Ok(memory)
     }
-}
-
-/// Validate that every plane lies in the same dma-buf as `meta` and describe its layout.
-fn plane_layouts(planes: &[Plane<'_>], meta: &Metadata) -> Result<Vec<SubresourceLayout>> {
-    let mut layouts = Vec::with_capacity(planes.len());
-
-    for plane in planes {
-        let other = File::from(plane.fd.try_clone_to_owned()?).metadata()?;
-        let same_file = (other.dev(), other.ino()) == (meta.dev(), meta.ino());
-
-        if !same_file || plane.offset >= meta.len() || plane.stride == 0 {
-            return Err(Error::other("invalid packed RGB modifier plane"));
-        }
-
-        layouts.push(SubresourceLayout {
-            offset: plane.offset,
-            row_pitch: plane.stride.into(),
-            ..Default::default()
-        });
-    }
-
-    Ok(layouts)
-}
-
-/// Check that a linear plane holds `height` rows of `width` pixels within `file_len`.
-fn check_linear_bounds(width: u32, height: u32, plane: &Plane<'_>, file_len: u64) -> Result<()> {
-    let row = u64::from(width) * PACKED_RGB_BYTES_PER_PIXEL as u64;
-    let last_row_end = || {
-        plane
-            .offset
-            .checked_add(u64::from(height - 1) * u64::from(plane.stride))
-            .and_then(|n| n.checked_add(row))
-    };
-
-    // The last row is computed only once the stride is known to fit a row.
-    if u64::from(plane.stride) < row || last_row_end().is_none_or(|end| end > file_len) {
-        return Err(Error::other("linear plane exceeds allocation"));
-    }
-
-    Ok(())
 }

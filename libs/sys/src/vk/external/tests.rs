@@ -71,7 +71,7 @@ fn system_source(dev: &Rc<Device>) -> Result<()> {
         let (_, fence) = work.import(64, 32, Format::AR24, DRM_FORMAT_MOD_LINEAR, &[plane(512)])?;
         work.host_buffer(64 * 32 * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT)?;
         work.begin()?;
-        work.record_copy(64, 32);
+        work.record_copy(&[record::full_image_region(64, 32)]);
 
         if submit {
             work.submit(Some(fence))?;

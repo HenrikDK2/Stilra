@@ -1,0 +1,129 @@
+//! Creation of one quad graphics pipeline: fixed-function state shared by every
+//! quad pipeline, for a given render pass and pipeline layout.
+use super::QuadPipelines;
+use super::check;
+use super::ffi::*;
+use super::pipelines::VK_SHADER_STAGE_FRAGMENT_BIT;
+use super::texture::VK_SAMPLE_COUNT_1_BIT;
+use std::io::Result;
+use std::ptr::{null, null_mut};
+
+/// `VK_SHADER_STAGE_VERTEX_BIT` from vulkan_core.h.
+const VK_SHADER_STAGE_VERTEX_BIT: u32 = 0x1;
+
+/// `VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP` from vulkan_core.h.
+const VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP: u32 = 4;
+
+// `VkBlendFactor` values from vulkan_core.h.
+const VK_BLEND_FACTOR_ONE: u32 = 1;
+const VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA: u32 = 7;
+
+/// `VkColorComponentFlagBits` R | G | B | A from vulkan_core.h.
+const VK_COLOR_COMPONENT_RGBA: u32 = 0xF;
+
+// `VkDynamicState` values from vulkan_core.h.
+const VK_DYNAMIC_STATE_VIEWPORT: u32 = 0;
+const VK_DYNAMIC_STATE_SCISSOR: u32 = 1;
+
+impl QuadPipelines {
+    /// Creates one quad pipeline: no vertex input, premultiplied-alpha blending,
+    /// and dynamic viewport and scissor.
+    pub(super) fn build_pipeline(
+        &self,
+        vertex: Handle,
+        fragment: Handle,
+        pass: Handle,
+        layout: Handle,
+    ) -> Result<Handle> {
+        let stages = [
+            (VK_SHADER_STAGE_VERTEX_BIT, vertex),
+            (VK_SHADER_STAGE_FRAGMENT_BIT, fragment),
+        ]
+        .map(|(stage, module)| PipelineShaderStageCreateInfo {
+            stage,
+            module,
+            p_name: c"main".as_ptr(),
+            ..Default::default()
+        });
+        let input = PipelineVertexInputStateCreateInfo::default();
+        let assembly = PipelineInputAssemblyStateCreateInfo {
+            topology: VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP,
+            ..Default::default()
+        };
+
+        let viewport = PipelineViewportStateCreateInfo {
+            viewport_count: 1,
+            scissor_count: 1,
+            ..Default::default()
+        };
+
+        let raster = PipelineRasterizationStateCreateInfo {
+            line_width: 1.0,
+            ..Default::default()
+        };
+
+        let samples = PipelineMultisampleStateCreateInfo {
+            rasterization_samples: VK_SAMPLE_COUNT_1_BIT,
+            ..Default::default()
+        };
+
+        // Premultiplied "over": result = source + destination * (1 - source alpha).
+        let attachment = PipelineColorBlendAttachmentState {
+            blend_enable: 1,
+            src_color_blend_factor: VK_BLEND_FACTOR_ONE,
+            dst_color_blend_factor: VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
+            src_alpha_blend_factor: VK_BLEND_FACTOR_ONE,
+            dst_alpha_blend_factor: VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
+            color_write_mask: VK_COLOR_COMPONENT_RGBA,
+            ..Default::default()
+        };
+
+        let blend = PipelineColorBlendStateCreateInfo {
+            attachment_count: 1,
+            p_attachments: &attachment,
+            ..Default::default()
+        };
+
+        let dynamic_states = [VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR];
+        let dynamic = PipelineDynamicStateCreateInfo {
+            dynamic_state_count: dynamic_states.len() as u32,
+            p_dynamic_states: dynamic_states.as_ptr().cast(),
+            ..Default::default()
+        };
+
+        let info = GraphicsPipelineCreateInfo {
+            stage_count: stages.len() as u32,
+            p_stages: stages.as_ptr(),
+            p_vertex_input_state: &input,
+            p_input_assembly_state: &assembly,
+            p_viewport_state: &viewport,
+            p_rasterization_state: &raster,
+            p_multisample_state: &samples,
+            p_color_blend_state: &blend,
+            p_dynamic_state: &dynamic,
+            layout,
+            render_pass: pass,
+            ..Default::default()
+        };
+
+        let mut handle = null_mut();
+
+        // SAFETY: all create structures and code modules live through this call.
+        // A null pipeline cache is allowed.
+        unsafe {
+            check(
+                (self.functions.create_pipelines)(
+                    self.device.device,
+                    null_mut(),
+                    1,
+                    &info,
+                    null(),
+                    &mut handle,
+                ),
+                "vkCreateGraphicsPipelines",
+            )?
+        };
+
+        Ok(handle)
+    }
+}

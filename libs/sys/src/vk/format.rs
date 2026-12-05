@@ -9,6 +9,18 @@ const VK_FORMAT_B8G8R8A8_UNORM: u32 = 44;
 /// `VK_FORMAT_A2R10G10B10_UNORM_PACK32`, layout of DRM `XRGB2101010` / `ARGB2101010`.
 const VK_FORMAT_A2R10G10B10_UNORM_PACK32: u32 = 58;
 
+/// `VK_FORMAT_G8B8G8R8_422_UNORM`, memory layout of DRM `YUYV`.
+const VK_FORMAT_G8B8G8R8_422_UNORM: u32 = 1000156000;
+
+/// `VK_FORMAT_G8_B8_R8_3PLANE_420_UNORM`, memory layout of DRM `YUV420` (`YU12`).
+const VK_FORMAT_G8_B8_R8_3PLANE_420_UNORM: u32 = 1000156002;
+
+/// `VK_FORMAT_G8_B8R8_2PLANE_420_UNORM`, memory layout of DRM `NV12`.
+const VK_FORMAT_G8_B8R8_2PLANE_420_UNORM: u32 = 1000156003;
+
+/// `VK_FORMAT_G10X6_B10X6R10X6_2PLANE_420_UNORM_3PACK16`, memory layout of DRM `P010`.
+const VK_FORMAT_G10X6_B10X6R10X6_2PLANE_420_UNORM_3PACK16: u32 = 1000156013;
+
 /// `VK_IMAGE_USAGE_TRANSFER_SRC_BIT`.
 const USAGE_TRANSFER_SRC: u32 = 0x1;
 
@@ -37,13 +49,59 @@ const VK_IMAGE_TILING_DRM_FORMAT_MODIFIER_EXT: u32 = 1000158000;
 const VK_ERROR_FORMAT_NOT_SUPPORTED: i32 = -11;
 
 /// DRM fourcc formats the renderer handles; names follow `drm_fourcc.h`.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Format {
     XR24,
     AR24,
     XR30,
     AR30,
+    /// Y'CbCr 4:2:0: a luma plane and an interleaved CbCr plane, 8 bits.
+    NV12,
+    /// Like `NV12` with 16-bit samples holding 10 bits in the high bits.
+    P010,
+    /// Y'CbCr 4:2:2 in one plane, packed as Y0 Cb Y1 Cr.
+    YUYV,
+    /// Y'CbCr 4:2:0 in three planes: Y, Cb, Cr.
+    YU12,
 }
+
+/// Geometry of one format plane: bytes per stored sample and the subsampling
+/// divisors of its width and height.
+pub(super) struct PlaneShape {
+    pub bytes: u32,
+    pub x_div: u32,
+    pub y_div: u32,
+}
+
+impl PlaneShape {
+    const fn new(bytes: u32, x_div: u32, y_div: u32) -> Self {
+        Self {
+            bytes,
+            x_div,
+            y_div,
+        }
+    }
+
+    /// Bytes of one tightly packed row of a `width` pixel image.
+    pub fn row_bytes(&self, width: u32) -> u64 {
+        u64::from(width / self.x_div) * u64::from(self.bytes)
+    }
+
+    /// Rows of a `height` pixel image.
+    pub fn rows(&self, height: u32) -> u32 {
+        height / self.y_div
+    }
+}
+
+const PACKED: [PlaneShape; 1] = [PlaneShape::new(4, 1, 1)];
+const NV12: [PlaneShape; 2] = [PlaneShape::new(1, 1, 1), PlaneShape::new(2, 2, 2)];
+const P010: [PlaneShape; 2] = [PlaneShape::new(2, 1, 1), PlaneShape::new(4, 2, 2)];
+const YUYV: [PlaneShape; 1] = [PlaneShape::new(2, 1, 1)];
+const YU12: [PlaneShape; 3] = [
+    PlaneShape::new(1, 1, 1),
+    PlaneShape::new(1, 2, 2),
+    PlaneShape::new(1, 2, 2),
+];
 
 /// DRM format modifier and its dma-buf capabilities for one format.
 #[derive(Clone, Copy, Debug)]
@@ -64,6 +122,41 @@ impl Format {
         match self {
             Format::XR24 | Format::AR24 => VK_FORMAT_B8G8R8A8_UNORM,
             Format::XR30 | Format::AR30 => VK_FORMAT_A2R10G10B10_UNORM_PACK32,
+            Format::NV12 => VK_FORMAT_G8_B8R8_2PLANE_420_UNORM,
+            Format::P010 => VK_FORMAT_G10X6_B10X6R10X6_2PLANE_420_UNORM_3PACK16,
+            Format::YUYV => VK_FORMAT_G8B8G8R8_422_UNORM,
+            Format::YU12 => VK_FORMAT_G8_B8_R8_3PLANE_420_UNORM,
+        }
+    }
+
+    /// The format with DRM fourcc `code`, if the renderer handles it.
+    pub fn from_fourcc(code: [u8; 4]) -> Option<Self> {
+        Some(match &code {
+            b"XR24" => Format::XR24,
+            b"AR24" => Format::AR24,
+            b"XR30" => Format::XR30,
+            b"AR30" => Format::AR30,
+            b"NV12" => Format::NV12,
+            b"P010" => Format::P010,
+            b"YUYV" => Format::YUYV,
+            b"YU12" => Format::YU12,
+            _ => return None,
+        })
+    }
+
+    /// Y'CbCr formats, sampled through a conversion or copied plane by plane.
+    pub fn is_ycbcr(self) -> bool {
+        self.planes().len() > 1 || matches!(self, Format::YUYV)
+    }
+
+    /// Plane geometry; host copies store the planes tightly packed, in order.
+    pub(super) fn planes(self) -> &'static [PlaneShape] {
+        match self {
+            Format::XR24 | Format::AR24 | Format::XR30 | Format::AR30 => &PACKED,
+            Format::NV12 => &NV12,
+            Format::P010 => &P010,
+            Format::YUYV => &YUYV,
+            Format::YU12 => &YU12,
         }
     }
 }
@@ -150,6 +243,17 @@ impl Device {
         modifier: u64,
         usage: u32,
     ) -> Result<(u32, Extent3D)> {
+        self.image_support_with(format, modifier, usage, 0)
+    }
+
+    /// Like `image_support`, for images created with `flags` (`VkImageCreateFlags`).
+    pub(super) fn image_support_with(
+        &self,
+        format: u32,
+        modifier: u64,
+        usage: u32,
+        flags: u32,
+    ) -> Result<(u32, Extent3D)> {
         let drm = PhysicalDeviceImageDrmFormatModifierInfoEXT {
             drm_format_modifier: modifier,
             ..Default::default()
@@ -167,6 +271,7 @@ impl Device {
             image_type: VK_IMAGE_TYPE_2D,
             tiling: VK_IMAGE_TILING_DRM_FORMAT_MODIFIER_EXT,
             usage,
+            flags,
             ..Default::default()
         };
 
@@ -176,7 +281,7 @@ impl Device {
             ..Default::default()
         };
 
-        // SAFETY: valid single-plane color format, 2D image query, live input and output chains.
+        // SAFETY: valid format, 2D image query, live input and output chains.
         let result = unsafe { (self.instance.functions.image)(self.physical, &info, &mut props) };
 
         if result == VK_ERROR_FORMAT_NOT_SUPPORTED {

@@ -18,6 +18,7 @@ pub(super) const VK_QUEUE_FAMILY_FOREIGN_EXT: u32 = u32::MAX - 2;
 pub(super) const VK_FORMAT_B8G8R8A8_UNORM: u32 = 44;
 
 /// Bytes per pixel of packed 8-bit RGB formats.
+#[cfg(any(test, feature = "flow-client"))]
 pub(super) const PACKED_RGB_BYTES_PER_PIXEL: usize = 4;
 
 /// Most memory planes a DRM format modifier can describe.
@@ -53,7 +54,6 @@ pub(super) const VK_BUFFER_USAGE_TRANSFER_DST_BIT: u32 = 0x2;
 pub(super) const VK_IMAGE_ASPECT_COLOR_BIT: u32 = 0x1;
 
 /// `VK_IMAGE_ASPECT_MEMORY_PLANE_0_BIT_EXT`; plane `n` is this bit shifted left by `n`.
-#[cfg(any(test, feature = "flow-client"))]
 pub(super) const VK_IMAGE_ASPECT_MEMORY_PLANE_0_BIT_EXT: u32 = 0x80;
 
 /// `VK_IMAGE_LAYOUT_UNDEFINED`.

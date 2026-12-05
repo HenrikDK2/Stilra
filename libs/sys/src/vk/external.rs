@@ -1,4 +1,5 @@
-//! Asynchronous copies of packed RGB dma-bufs, including modifier metadata planes.
+//! Asynchronous copies of dma-bufs to host memory: packed RGB, including modifier
+//! metadata planes, and Y'CbCr planes stored one after another.
 use super::{Device, Format, check, ffi::*};
 use crate::dmabuf::{Access, export_sync_file, import_sync_file};
 use std::io::{Error, Result};
@@ -14,6 +15,8 @@ pub use host::HostBuffer;
 
 mod memory;
 
+mod planes;
+
 #[cfg(any(test, feature = "flow-client"))]
 pub mod producer;
 
@@ -28,13 +31,14 @@ pub(super) use submit::import_wait;
 #[cfg(test)]
 mod tests;
 
-/// Dimensions of a packed RGB image.
+/// Dimensions of an image in pixels.
 pub struct ImageSize {
     pub width: u32,
     pub height: u32,
 }
 
-/// One modifier memory plane. Packed RGB planes must describe the same dma-buf.
+/// One modifier memory plane. Packed RGB planes must describe the same dma-buf;
+/// Y'CbCr planes may each have their own.
 pub struct Plane<'a> {
     pub fd: BorrowedFd<'a>,
     pub offset: u64,
@@ -107,6 +111,8 @@ struct Work {
     /// Image bound to the imported or exported dma-buf memory.
     image: Handle,
     image_mem: Handle,
+    /// Per-plane memory of a disjoint image, bound instead of `image_mem`.
+    plane_mem: [Handle; 3],
     /// Transfer buffer bound to `host`.
     buffer: Handle,
     buffer_mem: Handle,
@@ -133,6 +139,7 @@ impl Work {
             functions: CopyFns::load(dev.instance.functions.device_proc, dev.device)?,
             image: null_mut(),
             image_mem: null_mut(),
+            plane_mem: [null_mut(); 3],
             buffer: null_mut(),
             buffer_mem: null_mut(),
             host: None,
@@ -161,26 +168,45 @@ impl Work {
     }
 }
 
-/// Row stride and total byte length of a tightly packed host copy.
+/// First-plane row stride and total byte length of a tightly packed host copy.
 struct HostLayout {
     stride: usize,
     len: usize,
 }
 
 impl HostLayout {
-    fn new(size: &ImageSize) -> Result<Self> {
-        let stride = size.width as usize * PACKED_RGB_BYTES_PER_PIXEL;
-        let len = stride
-            .checked_mul(size.height as usize)
+    fn new(size: &ImageSize, format: Format) -> Result<Self> {
+        let invalid = || Error::other("invalid copy dimensions");
+        let shapes = format.planes();
+        let mut len: u64 = 0;
+
+        // Subsampled planes need whole chroma samples.
+        if shapes.iter().any(|shape| {
+            !size.width.is_multiple_of(shape.x_div) || !size.height.is_multiple_of(shape.y_div)
+        }) {
+            return Err(invalid());
+        }
+
+        for shape in shapes {
+            let bytes = shape
+                .row_bytes(size.width)
+                .checked_mul(u64::from(shape.rows(size.height)))
+                .ok_or_else(invalid)?;
+            len = len.checked_add(bytes).ok_or_else(invalid)?;
+        }
+
+        let len = usize::try_from(len)
+            .ok()
             .filter(|n| *n > 0 && *n <= isize::MAX as usize)
-            .ok_or_else(|| Error::other("invalid copy dimensions"))?;
+            .ok_or_else(invalid)?;
+        let stride = shapes[0].row_bytes(size.width) as usize;
 
         Ok(Self { stride, len })
     }
 }
 
 impl Device {
-    /// Import modifier planes of one packed RGB allocation and publish an implicit read fence.
+    /// Import the planes of one allocation and publish an implicit read fence.
     pub fn copy_dmabuf(
         self: &Rc<Self>,
         width: u32,
@@ -201,7 +227,7 @@ impl Device {
         planes: &[Plane<'_>],
         previous: Option<HostBuffer>,
     ) -> Result<Copy> {
-        let HostLayout { stride, len } = HostLayout::new(&size)?;
+        let HostLayout { stride, len } = HostLayout::new(&size, format)?;
         let ImageSize { width, height } = size;
 
         let mut work = Work::new(self)?;
@@ -209,7 +235,7 @@ impl Device {
         work.adopt_host_buffer(previous, len)?;
 
         work.begin()?;
-        work.record_copy(width, height);
+        work.record_copy(&planes::copy_regions(format, &size));
         let completion = work.submit(Some(producer_fence))?;
 
         // Readers of the dma-buf now see this copy as an implicit read fence.

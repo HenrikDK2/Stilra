@@ -87,7 +87,7 @@ impl Work {
         self.create_image(
             width,
             height,
-            VK_FORMAT_B8G8R8A8_UNORM,
+            (VK_FORMAT_B8G8R8A8_UNORM, 0),
             VK_IMAGE_USAGE_TRANSFER_DST_BIT,
             from_ref(&modifiers).cast(),
         )?;

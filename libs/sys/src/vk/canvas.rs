@@ -16,12 +16,16 @@ use super::texture::{
 };
 
 use super::upload::{UploadRing, Uploads};
-use super::{OutputTarget, QuadPipelines};
+use super::ycbcr::{Ycbcr, YcbcrPipelines};
+use super::{Format, OutputTarget, QuadPipelines};
 use std::collections::HashMap;
 use std::io::{Error, Result};
 use std::os::fd::{AsFd, OwnedFd};
 use std::ptr::null;
 use std::rc::Rc;
+
+/// Format, modifier and conversion of cached Y'CbCr pipelines.
+type YcbcrKey = (Format, u64, Ycbcr);
 
 /// `VK_SUBPASS_CONTENTS_INLINE` from vulkan_core.h.
 const VK_SUBPASS_CONTENTS_INLINE: u32 = 0;
@@ -59,6 +63,8 @@ pub struct Canvas {
     /// Texture ids created by a frame that was never submitted; removed on
     /// the next `uploads` call.
     pub(super) created: Vec<u32>,
+    /// Y'CbCr pipelines per (format, modifier, conversion), created on first use.
+    pub(super) ycbcr: std::cell::RefCell<Vec<(YcbcrKey, Rc<YcbcrPipelines>)>>,
 }
 
 impl Canvas {
@@ -73,6 +79,7 @@ impl Canvas {
             dmabufs: DmabufFrame::default(),
             uploads: UploadRing::default(),
             created: Vec::new(),
+            ycbcr: Default::default(),
         })
     }
 
