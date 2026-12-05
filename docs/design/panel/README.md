@@ -2,6 +2,8 @@
 
 Files: `mockup.html` (open with `?theme=light|dark`, `?state=expanded` or `?state=rail`), `dark.png` and `light.png` (drawer opened from the status group), and `expanded.png` (drawer opened from the clock, with a volume popover).
 
+Interaction spec for status group, clock, calendar popup, dashboard and detail views: [dashboard.md](dashboard.md).
+
 **Layout.** A 72 px rail sits 8 px from the left, top and bottom edges with 20 px corners. Its exclusive zone is 80 px, about 4% of a 1920 px screen. From top to bottom it holds:
 - a Tiling/Floating mode chip
 - a 2x5 workspace grid of 26 px cells with 6 px gaps
