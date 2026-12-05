@@ -60,7 +60,10 @@ fn snapshot_plane(fields: &[&str]) -> Result<drm::Plane> {
         _ => return Err("invalid snapshot plane type".into()),
     };
 
-    let zpos = zpos.strip_prefix("zpos=").ok_or("expected zpos=N")?.parse()?;
+    let zpos = zpos
+        .strip_prefix("zpos=")
+        .ok_or("expected zpos=N")?
+        .parse()?;
 
     let mut properties = drm::Properties::new();
     properties.insert("type".into(), property(kind));
@@ -108,8 +111,14 @@ pub(crate) fn print_snapshot(text: &str) -> Result<()> {
     }
 
     let kind = |plane: &&drm::Plane, value| plane.properties["type"].value == value;
-    let primary = planes.iter().find(|plane| kind(plane, 1)).ok_or("no primary plane")?;
-    let cursor = planes.iter().find(|plane| kind(plane, 2)).map(|plane| plane.id);
+    let primary = planes
+        .iter()
+        .find(|plane| kind(plane, 1))
+        .ok_or("no primary plane")?;
+    let cursor = planes
+        .iter()
+        .find(|plane| kind(plane, 2))
+        .map(|plane| plane.id);
 
     let device = caps::model(&planes, 0, primary.id, cursor, cursor_size, (5120, 1440))
         .ok_or("primary plane missing")?;

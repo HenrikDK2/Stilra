@@ -165,7 +165,10 @@ impl std::str::FromStr for FakeDevice {
             ..Self::default()
         };
 
-        for key in spec.split(',').filter(|key| !key.is_empty() && *key != "default") {
+        for key in spec
+            .split(',')
+            .filter(|key| !key.is_empty() && *key != "default")
+        {
             match key.split_once('=') {
                 Some(("reject", value)) => {
                     let mut fields = value.split(':');

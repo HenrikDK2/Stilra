@@ -86,7 +86,11 @@ impl Imports {
         std::mem::swap(&mut self.queued, &mut self.displayed);
         self.queued.clear();
 
-        if self.entries.iter().any(|(buffer, fb)| !buffer.is_alive() && !self.in_use(*fb)) {
+        if self
+            .entries
+            .iter()
+            .any(|(buffer, fb)| !buffer.is_alive() && !self.in_use(*fb))
+        {
             self.sweep(device);
         }
     }

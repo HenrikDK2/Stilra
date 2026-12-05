@@ -462,7 +462,7 @@ Exception: surfaces in a captured toplevel's tree that are hidden (covered, othe
 | `flip` | `vsync\|async` | direct presentation policy changes or first frame |
 | `planes` | `primary=scanout:<id>\|compose overlays=-\|<plane>:<id>,… cursor=plane\|compose\|hidden composed=<n>` | `--planes` plan changes; overlays topmost first |
 | `kms` | `primary=client\|composed <plane>#<id>:<PROP>=<value>,…` | `--kms-fake` request changes; `IN_FENCE_FD=fence\|-1` |
-| `kms-test` | `<assignments>` | TEST_ONLY of a new plane layout |
+| `kms-test` | `<assignment count>` | TEST_ONLY of a new plane layout |
 | `kms-reject` | `<plane> <fourcc>:<modifier>` | import or TEST_ONLY refusal, blacklisted |
 | `color-repr` | `surface=<id> alpha=<m> coeffs=<c> range=<r>` | commit changes effective color representation |
 | `color` | `surface=<id> primaries=<p> tf=<tf> max=<nits>` | commit changes effective color description |

@@ -181,7 +181,10 @@ pub(crate) fn describe(device: &DevicePlanes) -> Vec<String> {
         let caps = match plane.slot {
             Slot::Primary => &model.primary,
             Slot::Overlay(index) => &model.overlays[usize::from(index)],
-            Slot::Cursor => model.cursor.as_ref().expect("cursor caps with cursor plane"),
+            Slot::Cursor => model
+                .cursor
+                .as_ref()
+                .expect("cursor caps with cursor plane"),
         };
 
         let fence = if plane.fence { "fence" } else { "no-fence" };

@@ -14,7 +14,6 @@ mod session;
 pub(in crate::backend::kms) use session::apply;
 pub(crate) mod setup;
 
-use wayland_server::Resource;
 use crate::{
     render::planes::{CursorPath, Format, MAX_OVERLAYS, PlaneModel, Primary, Slot},
     state::State,
@@ -25,6 +24,7 @@ use caps::KmsPlane;
 pub(crate) use device::{CardDevice, Device, FakeDevice};
 use request::{Assignment, Shown};
 use std::os::fd::OwnedFd;
+use wayland_server::Resource;
 use wm_core::layout::Rect;
 
 /// Primary, overlays and cursor.
@@ -154,7 +154,11 @@ impl State {
         }
 
         if scanout.request != scanout.traced && self.trace.enabled() {
-            let source = if primary.is_some() { "client" } else { "composed" };
+            let source = if primary.is_some() {
+                "client"
+            } else {
+                "composed"
+            };
             let planes = request::describe(&scanout.request, &scanout.planes);
             let text = format!("kms primary={source}{planes}");
             self.trace.push(Event::Text(text.into()));
@@ -167,7 +171,10 @@ impl State {
 
     /// Fake-device frame for headless runs: build, commit and flip at once.
     pub(crate) fn scan_out_fake(&mut self) {
-        let Some(mut device) = self.scanout.as_mut().and_then(|scanout| scanout.fake.take())
+        let Some(mut device) = self
+            .scanout
+            .as_mut()
+            .and_then(|scanout| scanout.fake.take())
         else {
             return;
         };
@@ -249,7 +256,8 @@ impl State {
         }
 
         if scanout.tested != Some(scanout.keys) {
-            self.trace.push(Event::Number("kms-test", scanout.request.len() as u64));
+            self.trace
+                .push(Event::Number("kms-test", scanout.request.len() as u64));
 
             if device.test(&scanout.request).is_err() {
                 return Err(scanout.culprit());
