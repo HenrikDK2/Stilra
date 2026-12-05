@@ -2,6 +2,15 @@
 
 Read before designing or optimizing a hot path: input, dispatch, commit, render, effects, decode, panel/wallpaper drawing, service events, startup. Base rules: [phase1 Performance rules](phase1.md#performance-rules). Threads: [ADR 0002](decisions/0002-pixel-worker-threads.md). GPU/zero-copy: [ADR 0003](decisions/0003-zero-copy-and-gpu-renderer.md). Bench: [benchmarks/README](benchmarks/README.md). Speed comes from algorithms, data layout and skipped work, never denser code ([code-style.md](code-style.md)).
 
+## Hot-path checklist
+
+- Read the applicable design, behavior and architecture rules before changing the path.
+- Trace ownership, event order and teardown from source to destination. Count copies, conversions, allocations and retained bytes.
+- Reuse readiness signals and buffers. Skip unchanged, hidden and off-view work. Give each wake an fd or deadline.
+- Keep blocking work off latency threads. Bound queues, memory and work per dispatch. Check disconnects and partial setup.
+- Verify behavior in headless flows. Measure baseline and change with matched workloads, builds and affinity.
+- Report latency at 1080p and 5120x1440 where applicable, plus CPU, memory, wakeups and release size. Include tail latency, regressions and tradeoffs.
+
 ## Design checklist (answer in report)
 
 - Data flow: source -> each copy/convert -> destination. Target one copy of large data.
