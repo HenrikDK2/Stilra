@@ -4,7 +4,7 @@ Expected behavior and configuration for Stilra components.
 
 ## Behavior
 
-- Tiling per workspace using the workspace's current layout (see Config).
+- Each workspace tiles using its current layout.
 - New window: focused, takes slot 1. Close: focus the next.
 - Border 2 logical px (`round(2 * scale)` physical, at least 1): `outline-active` when focused, `outline-inactive` otherwise (see Animations). It surrounds the window geometry: `xdg_surface.set_window_geometry` (applied on commit, size > 0 else `invalid_size`, clamped to the buffer) marks the window inside the buffer, so CSD shadows lie outside the border and are never drawn. Layout, focus outline, hit testing (pointer enters only inside the border), animations, snapshots and popup placement use the geometry; surface-local pointer and subsurface coordinates still count from the buffer corner. Without a geometry the whole buffer is the window.
 - Layout never waits for the client: a new window maps on its first buffer (configured for its predicted slot); a retiled window shows its last buffer in its new tile at once, cropped, and until it commits after acking the new size, its edge pixels repeat to fill the tile (never a blank area).
@@ -17,46 +17,20 @@ Expected behavior and configuration for Stilra components.
 
 ## Config
 
-wm reads `--config <file>`, else `$XDG_CONFIG_HOME/stilra/config` (default `~/.config/stilra/config`). On startup it creates missing parent directories, atomically installs its embedded default text if the default file is absent, then loads the file. An existing file stays intact. If installation fails, wm prints one stderr line and parses the embedded text in memory. An explicit missing file is an error.
+wm reads `--config <file>` or `$XDG_CONFIG_HOME/stilra/config` (default `~/.config/stilra/config`). A missing explicit path is an error. For a missing default path, wm creates parents and installs embedded defaults atomically. Installation failure logs once and parses the embedded text in memory.
 
-`wm --default-config` prints the compositor's default file. The parser takes defaults from that text and applies user settings over them. Comments describe each setting. Where shown, `@default` keeps an optional value unset or follows the backend or base palette. Named rules need a name or match before they apply.
+`wm --default-config` prints documented defaults. User settings override them. `@default` keeps an optional value unset or follows the backend or base palette. Named rules require a name or match.
 
 When the user path has no entry, `STILRA_DEFAULT_CONFIG` can name an existing system default. Restart the session to pick up a newly added user file when wm started with the system default.
 
 Panel, wallpaper and the portal install their own missing blocks in writable files when they start. Read-only files use component defaults for missing blocks. All components share the `theme` color tokens. Appending a block preserves existing text and uses an atomic replacement. A standalone component can start a file at the default path with its own block. The portal reads its initial settings from `screenshare` and receives live changes from wm. Calibrate saves to the compositor's `output` block.
 
 ```
-terminal = foot
-launcher = wofi --show drun
-allow-tearing = on    # honor fullscreen presentation hints (on by default)
-focus-follows-mouse = yes    # yes | no; see Behavior
-
-gaps {
-    inner = 8     # px between windows
-    outer = 12    # px between windows and the screen edge
-}
-
 layout centered {
     columns = 25% 50% 25%
-    fill    = middle, left, right   # where windows 1, 2, 3 go
-    extra   = right                 # where further windows stack
-    empty   = keep                  # keep | collapse
-}
-
-keybinds {
-    Super+Return = terminal
-    Super+Left   = focus left
-    Super+1      = workspace 1
-    Super+D      = none             # remove a default binding
-}
-
-app discord {
-    global-keys    = F13, Ctrl+Shift+M
-    exclusive-keys = F14
-    start          = discord --start-minimized   # run at wm start, with flags
-    delay          = 5s
-    workspace      = 3
-    silent         = yes            # stay on the current workspace
+    fill = middle, left, right
+    extra = right
+    empty = keep
 }
 ```
 
@@ -64,7 +38,7 @@ Syntax: `name = value` settings; `name [label] { ... }` blocks; `#` comments to 
 
 Top level:
 - `panel = on|off|@default`, `panel { }`: see Panel. Unknown panel keys warn.
-- `theme { }`: shared color overrides in `#rrggbb` or `#rrggbbaa` form. Omitted tokens keep their built-in defaults. See the table in Panel. Unknown tokens warn.
+- `theme { }`: shared color overrides in `#rrggbb` or `#rrggbbaa` form. Omitted tokens keep their built-in defaults. See the [default theme](../libs/toolkit/ui/src/default-theme.conf). Unknown tokens warn.
 - `wallpaper = on|off`, `wallpaper { }`, `window { }`: see Translucency, blur, frost and Floating.
 - `allow-tearing = on|off`: see Tearing control. `focus-follows-mouse = yes|no`: see Behavior.
 - `workspace-swipe`, `keyboard-layouts`, `keyboard-keymap`, `input NAME { }`, `gestures { }`: see Input devices.
@@ -78,7 +52,7 @@ Top level:
 - `layout <name> { }`: any number; the first is the default. Defining any layout replaces the built-ins (`master-stack`, `centered`).
 - `keybinds { }`: one block; entries override the default table below.
 - `app <app-id> { }`: one per application; `*` allowed at either end of the id; case-sensitive. X11 windows match by class. `app tag:<name> { }` matches toplevels by their `xdg_toplevel_tag_v1` tag instead of the app id (same `*` rules) for floating, workspace, silent, effects and border colors; keyboard `pass` rules and `start` use app ids only.
-- `screenshare { }`: one block; see `screenshare` below and Screen sharing.
+- `screenshare { }`: one block; see [screen sharing configuration](design/screenshare/README.md#configuration).
 - `animations { }`, `animations = on|off`: see Animations.
 - `idle { }`: one block; see Idle and power.
 
@@ -99,8 +73,8 @@ Top level:
 - `exclusive-keys`: as above, but hidden from the focused client and winning over wm bindings.
 - `floating = yes`: the app's windows start floating. Default `no` leaves dialog and fixed-size rules active.
 - `opacity`, `blur`, `frost`: see Translucency.
-- `start = <command> [flags...]`: run the command with its flags when wm starts, e.g. `start = discord --start-minimized --profile "My Profile"`. Words split on spaces; double quotes keep spaces; `\"` and `\\` escape. No shell. Absent: not started. Starts with equal deadlines run in config order. Reload schedules new app/command pairs once, cancels removed pending starts and leaves running children alone.
-- `delay = <duration>` (`500ms`, `5s`, `2m`): wait that long after wm is ready before `start`. Newly added starts count from the valid reload. Default: none.
+- `start = <command> [flags...]`: run the command with its flags when wm starts, Words split on spaces; double quotes keep spaces; `\"` and `\\` escape. No shell. Absent: not started. Starts with equal deadlines run in config order. Reload schedules new app/command pairs once, cancels removed pending starts and leaves running children alone.
+- `delay = <duration>` (ms, s or m): wait that long after wm is ready before `start`. Newly added starts count from the valid reload. Default: none.
 - `workspace = 1..10`: the app's windows open on that workspace. Reloaded rules apply at the next map. Default: the workspace current at map time.
 - `silent = yes`: do not switch to that workspace when the window opens. Keep existing focus. Default `no`: wm switches to the destination and focuses the window at map time.
 - Press and release reach each matching client's keyboards once; releases follow the press recipients through focus and modifier changes; unmap releases held keys.
@@ -108,47 +82,15 @@ Top level:
 - `share-direct = ask|allow|deny`: overrides `screenshare.direct` for direct capture clients. For this key the label matches the client's executable basename (`/proc/<pid>/exe`, e.g. `app obs`), not its app id. Precedence: `share-direct`, then a saved `always` answer, then `screenshare.direct`.
 - `share-dmabuf = yes`: portal sessions of this frontend app id are also offered DmaBuf (udmabuf) buffers. Default `no`: MemFd only.
 
-`screenshare` (see Screen sharing):
-```
-screenshare {
-    direct             = ask    # ask | allow | deny
-    max-fps            = auto   # auto | 15..240
-    resize             = fit    # fit | resize
-    stream-size        = auto   # auto | native | half | 1080p
-    border             = yes
-    hide-notifications = yes
-    remember           = ask    # ask | never
-    keepalive          = off    # off | <duration>
-    exclude password-managers { }
-    exclude notifications { }
-    exclude {
-        app-id = org.keepassxc.*
-        mode   = blur
-    }
-    exclude {
-        title = *Private Browsing*
-    }
-}
-```
-- Unknown `screenshare` settings are ignored. Reload sends the settings to the portal (`config` event) and new streams and negotiations use them. wm applies `stream-size`, `keepalive`, `hide-notifications` and `border`; the portal applies `max-fps`, `resize` and `remember`. `border = yes` is the default and reload applies it to existing shares.
-- `direct`: policy for ext-image-copy-capture and wlr-screencopy clients. Default `ask`.
-- `max-fps`: upper frame rate for every stream. `auto`: no user cap.
-- `resize`: default window stream size mode. `fit`: fixed stream size, content scaled down and letterboxed. `resize`: stream follows the window up to its pool maximum.
-- `stream-size`: default size of output, region and ultrawide streams. `auto`: `half` for sources wider than 3840 buffer px, else `native`. `1080p`: fit inside 1920x1080. Downscaling is a box filter in wm.
-- `hide-notifications`: while any LIVE capture session exists, wm hides surfaces in the `notifications` layer namespace and panel pauses toast display and expiry. After the last session ends, still-open panel toasts return with their remaining display time. Reload applies this setting immediately.
-- `remember`: `never` hides the picker's Remember control; persist_mode is always 0.
-- `keepalive`: the portal resends the last buffer after this long without a frame. Default `off`.
-- `exclude [preset] { }`: any number. Exactly one match key: `app-id`, `title` or `layer` (layer-shell namespace); `*` at either end; case-sensitive. Double quotes around the value are dropped and keep a `#` in it from starting a comment (`title = "*# draft*"`). `mode = mask` (default, solid fill) or `blur` (cosmetic frost; `app-id` rules only, else an error). Presets take no match key and only `mode = mask`: `password-managers` (app ids `org.keepassxc.KeePassXC`, `com.bitwarden.desktop`, `Bitwarden`, `1Password`, `org.gnome.World.Secrets`), `notifications` (layer namespace `notifications` and panel toasts). The rule name shown in the picker is the preset name or the match value.
-
 Tooling:
-- Errors: `file:line:column`, the source line with the word underlined, what was expected, and the nearest valid name when one is close. All errors in the file are reported, not only the first.
+- Report all errors with `file:line:column`, underlined source and expected or nearest valid name.
 - `wm --check-config [file]` (alias `--check`): validate and exit 0/1. Starts nothing and writes nothing.
 - Reload on save (inotify, no polling): a valid save or replacement of the config symlink applies at once. Workspaces keep their layout by name; a removed layout falls back to the first.
 - Invalid file at startup: wm starts with the embedded default file. Validation mode exits with a failure.
 - Invalid file on save: the running config stays; wm shows an on-screen banner (in-house bitmap font) and prints the same text to stderr. The banner lists each error in plain words: line number, the offending line with the word marked, what is wrong, and the fix or nearest valid name. It shows up to eight errors and a remaining count. Every save updates it; a valid file clears it.
 - Banner: centered at the top, at most 70% of output width. Glyph scale 2 through 2560 px, 3 above. Headline gives the count; wrapped error groups have one blank line between them. Source is dimmed; the offending word uses the accent color.
 - Missing launcher or terminal on shortcut: show the program name, setting and config path for three seconds, then restore any config errors.
-- Wording: say what the user should type, not parser terms (`'colums' is not a setting here. Did you mean 'columns'?`, not `unexpected identifier`).
+- Diagnostics use setting names and suggested fixes.
 
 ## Keybindings
 
@@ -306,7 +248,7 @@ theme {
 
 ## Panel
 
-Separate process `panel` (`packages/panel/panel`), a left-docked rail and drawer on the `zwlr_layer_shell_v1` top layer. Layout, sizes, states and interactions: `design/panel/README.md`; reference renders `design/panel/dark.png`, `expanded.png`. Interaction design: `design/panel/rail.md`. Rail top to bottom: workspace switcher (one column of pills: occupied and active workspaces plus the lowest empty one), separator, app section, status group, clock. Every rail control keeps its design size on any output height: app tiles that would reach the status group (or the LIVE chip) are hidden from the end.
+The standalone `panel` owns the rail and drawer.
 
 ```
 panel {
@@ -318,70 +260,11 @@ panel {
     icon-theme = Papirus-Dark   # freedesktop icon theme for app icons
     enabled   = yes             # no: wm does not start the panel; `panel = off` at top level does the same
 }
-
-theme {                         # shared UI colors; #rrggbb or #rrggbbaa
-    accent         = #f5a524
-    accent-ink     = #1c1200    # text/icons on accent fill
-    accent-text    = #f7b54a
-    accent-soft    = #f5a52429
-    text-1         = #eceef2
-    text-2         = #b6bcc8
-    text-3         = #8e95a3
-    glass          = #14161cc7
-    popover        = #14161ceb
-    card           = #ffffff0e
-    hover          = #ffffff17
-    separator      = #ffffff17
-    border         = #ffffff1f  # 1 px hairline
-    highlight      = #ffffff14  # 1 px inner top highlight
-    shadow         = #00000073
-    focus          = #f7b54a
-    ws-empty       = #ffffff09
-    ws-occupied    = #ffffff1c
-    ws-active      = #f5a524
-    toggle-off     = #ffffff0e
-    slider-track   = #ffffff24
-    badge          = #f5a524
-    danger         = #ff6b5e    # low battery, errors
-    rec            = #f2555a    # LIVE chip
-    on-rec         = #ffffff
-    success        = #4cc38a
-    outline-active    = #44a4da
-    outline-inactive  = #363e44
-    banner-text       = #f0ede7
-    banner-muted      = #aaaeb1
-    banner-accent     = #ffbf5a
-    banner-background = #1e2128
-    lock-background   = #14161c
-    greeter-background = #161922
-    lock-scrim        = #00000060
-    overlay-scrim     = #00000066
-    region-scrim      = #0000008c
-    region-guides     = #ffffff55
-    loupe-outer       = #000000
-    loupe-inner       = #ffffff
-    share-separator   = #181818
-    desktop-background = #15181e
-    bell-flash        = #ffffff30
-}
 ```
 
 - Panel reads the `panel` and `theme` blocks from the wm config file (same path rules and syntax as `## Config`). Unknown keys or bad colors: warning on stderr, default kept.
 - Config change (file rename/write completion): panel re-reads and redraws without restarting. wm starts the sibling `panel` executable (else `PATH`) unless `panel = off` or `enabled = no`, passing `--config <path>` when a config file exists. Turning it off stops the child. Editing either block keeps its PID. Exit and retry follow the wallpaper rules. Panel starts and draws when `org.freedesktop.Notifications` has another owner; notifications stay off until the name frees.
-- Surfaces: rail reserves 80 px (margin 8 + `exclusive_zone` 72; wm adds the anchored-edge margin to the zone like sway and Hyprland), LEFT|TOP|BOTTOM anchor. Drawer opens by resizing the same layer surface (no reflow). Popovers and workspace preview are `xdg_popup` children. Blur behind glass: the rail sets the rounded glass (20 px corners, rows of rectangles) as `ext_background_effect_manager_v1` blur region when blur is advertised, else plain glass; it re-sets it when the surface height or the capability changes.
-- Data: workspaces from `ext_workspace_manager_v1`; windows, focus and activation from `zwlr_foreign_toplevel_manager_v1`; read-only title, app ID and stable per-map identifier from `ext_foreign_toplevel_list_v1`. Both list native and managed XWayland windows. Minimize requests are ignored (wm has no minimized state); per-workspace layout sketch and tiling mode (plus mode toggle) from `wm_panel_v1` (wm private protocol, `libs/protocol/panel-protocol/protocols/`). Clock, calendar from `/etc/localtime` (TZif, in-house). Network (NetworkManager), Bluetooth (BlueZ), battery (UPower), brightness (logind + sysfs backlight), media (MPRIS), notifications (panel owns `org.freedesktop.Notifications`) over in-house D-Bus (`libs/protocol/dbus`). Volume via the PipeWire Pulse socket; on hangup the volume control hides, and the panel reconnects and resyncs when the socket reappears (also when absent at start), watched by inotify: no timers, no retries, 0 wakeups while down. A rail control shows only while its hardware or service exists, and appears or vanishes live from the existing D-Bus signals and watches (no timers, no polling); the rail reflows without gaps. Wi-Fi: NetworkManager lists a wireless device (wired-only machines show the Ethernet state only). Ethernet: a wired device. Bluetooth: an adapter. Battery: UPower aggregate device present with battery type. Brightness: a backlight. Volume: a PipeWire sink. Media: an MPRIS player. Missing service: its controls are hidden; panel keeps running. Drawer tiles follow the same rule (Do not disturb and notifications need the notification service; the system tile always exists): absent tiles take no space, the rest pack, and tiles appear or disappear live on hotplug.
-- Dashboard (drawer, status group chevron or Super+S): header with the battery pill (only with a battery); full-width volume and brightness sliders (icon button left mutes volume, track click or drag sets, wheel steps 5 %); two-column pill toggles (Wi-Fi, Ethernet, VPN, Bluetooth, Do not disturb, Night light; a lone last tile spans the row) whose left part switches and whose chevron part expands; media card and notifications row; with no controls a "No controls available" note. Active tiles take the accent fill. A chevron opens the detail card inline as a full-width card directly under that row, pushing rows below (accordion: one card, chevron points up while open, height animates); cards hold a header (round icon, title, switch for Wi-Fi, Bluetooth, notifications) and list rows (Wi-Fi networks with signal, lock, check, inline password field; Bluetooth discovery, device state, pairing with passkey confirmation or PIN entry, connect, disconnect and trust; Sound output and microphone selection, default microphone volume and mute, and per-app volume sliders; VPN profiles; Ethernet link info; notifications with actions, Mark read, Clear all). A rail status icon opens the dashboard with its card expanded. No clock or calendar. Esc closes the card, then the dashboard. Interaction spec: `design/panel/dashboard.md`.
-- Dashboard header (`wm_panel_v1` v6): Lock and Power appear when their commands are available and run the same actions as the default shortcuts.
-- Color control (`wm_panel_v1` v3): events `brightness(percent)` and `night_light(on, kelvin)` on bind, after a request and after a config reload; requests `set_brightness(percent 10..100)` and `set_night_light(on, kelvin 1700..6500, 0 = configured or 3400)`. Out of range requests are ignored. A request overrides the config (night light always on, no schedule) until the next config reload, which restores the config and sends the events. The dashboard slider uses logind for a hardware backlight, or wm output brightness when no backlight exists. The Night light tile shows On, Off, or Scheduled (v5 schedule event). Trace: `panel-brightness <percent>`.
-- Calendar popup: the rail clock or Super+N opens an `xdg_popup` with big time, long date and the current month (week numbers with `iso`). Prev/next buttons, wheel up/down and Left/Right/PageUp/PageDown change month. The Today pill returns to the current month. A click on a day selects it. A click on empty space clears the selection. Escape or the clock closes it. Opening it closes the dashboard and the reverse.
-- Outside clicks dismiss open panel popups and the dashboard.
-- Dashboard header: the battery pill sits on the left when a battery exists. Lock and Power sit on the right, with no gaps for unavailable helpers. `wm_panel_v1` v6 advertises availability on bind and accepts session action requests. Lock starts `lock`, and Power opens `osd power`. Click or use keyboard focus and Enter/Space. Both actions close the dashboard.
-- Clicking the rail playback icon opens its popover. It wraps the MPRIS title in pages of three lines. Up and Down change page. A new track title returns to page one. The dashboard media card shows the track and transport buttons.
-- Rail input: left click on a pill switches workspace (`ext_workspace` activate and commit, wm traces `action workspace`); left click on an app tile starts the installed app when it has no window (`stilra-desktop` launch, detached), else focuses its first window, the next one when it already has focus (`zwlr_foreign_toplevel` activate); middle click starts another instance. Bookmarks not installed are skipped; running apps without a bookmark follow the bookmarks, no `.desktop` entry: round badge with the app initial and no launch.
-- App icons: app tile icons from the installed freedesktop theme (`icon-theme`, default Papirus-Dark, then Papirus, `Inherits`, hicolor); theme files never in the repo. Lookup: app ID -> `<id>.desktop` in XDG data dirs (case-insensitive, reverse-DNS suffix) -> `Icon=` -> theme dirs ranked by Size/Scale/Type, then `pixmaps`; no entry: app ID is the name. Lookup and cache live in `libs/toolkit/icons`; PNG (`stilra-image`), SVG (`stilra-svg`: no filters, text, masks, dashes), drawn at 32 px x scale. Index read when the first icon is wanted; a theme root with a valid `icon-theme.cache` (GTK format, not older than the root) is searched through it and is authoritative; roots without one skip missing directories. Loading runs in steps of about 100 `stat`s, one step per idle turn (no threads), so a miss never stalls input for more than a step; the finished icon repaints its widgets only. Cache: 128 entries, 4 MiB, LRU, remembers misses. Not loaded or missing: built-in symbol, else generic glyph. Every app icon, theme or built-in, sits centered in the 32 px inner square of the shared 44 px tile background. `icon-theme` change rebuilds the dock, no restart.
-- Rendering: in-house anti-aliased vector rasterizer and icon set (`libs/toolkit/raster`), in-house TrueType/OpenType text with variable-weight support (`libs/toolkit/font`). Small text on integer glyph origins aligns its dominant vertical edge to the physical pixel grid. Premultiplied ARGB8888 `wl_shm` buffers, damage per changed widget. Desktop layout changes move reusable pill and tile pixels in place and repaint changed widgets and exposed areas.
-- Idle: zero wakeups except the minute tick (clock) and service events. Redraw only damaged widgets. No polling of sysfs or services.
-- Keyboard: Super+N opens the calendar popup, Super+S the dashboard (wm keybind actions `panel clock` and `panel status`, delivered over `wm_panel_v1`); arrows move focus, Enter/Space toggles, Esc closes innermost surface. Tab and Shift+Tab move dashboard and card focus. Focused sliders show the theme focus ring. Arrows step 5 %, Page Up and Page Down step 10 %, and Home and End set the endpoints.
+See [Panel behavior](design/panel/README.md#panel-behavior).
 
 ## OSD
 
@@ -393,10 +276,10 @@ The optional `osd` component shows a bottom-center indicator for volume, brightn
 
 ## Files
 
-The standalone `files` client implements list and grid browsing with thumbnails, navigation, path entry and completion, filtering, theme reload, Places, editable bookmarks with GTK file sync, drive discovery and operations, terminal launch, and background file operations. Later behavior is tracked by slice in `design/files/README.md`. Threads: `decisions/0005-files-worker-lanes.md`.
+See [Files design](design/files/README.md) and [worker lanes](decisions/0005-files-worker-lanes.md).
 
 - Start: `Mod+E` (`spawn files`), panel dock (`files.desktop`), or `files [--config FILE] [path]`. The first instance owns `org.freedesktop.FileManager1` on the session bus. Later invocations send `ShowFolders` to that owner and use its config. The installed D-Bus service starts `files --dbus-activate` when needed. It opens only the windows requested by callers and exits when the last window closes. `ShowItems` reveals local file URIs in their parent folders. `ShowItemProperties` also displays a properties summary. Without a session bus, CLI launches run independently.
-- Reads `files`, `theme`, panel font settings and top-level `terminal` from the wm config file (same path rules and syntax as `## Config`, `stilra-config` reader). Unknown keys or bad values: warning on stderr, default kept. Config change: re-read and redraw, no restart. Colors: `theme` tokens only (design Colors table).
+- Reads `files`, `theme`, panel font settings and top-level `terminal` from the wm config file (same path rules and syntax as `## Config`, `stilra-config` reader). Unknown keys or bad values: warning on stderr, default kept. Config change: re-read and redraw, no restart. Colors use shared `theme` tokens.
 
 ```
 files {
@@ -432,19 +315,7 @@ files {
 }
 ```
 
-- State, not config: `$XDG_STATE_HOME/wm/files` (window size, sidebar width, collapsed sections, per-folder view/sort for 512 folders, LRU).
-- View: use the header switch or Ctrl+1/2 for list/grid. Grid uses two-line filenames and arrow-key movement by tile. Ctrl++/− or Ctrl+wheel changes the grid size. The grid background menu offers sorting.
-- Thumbnails: PNG, JPEG, PPM, GIF (first frame), BMP, ICO (largest entry with supported headers) and still WebP (lossy and lossless with alpha), with glyphs for excluded, oversized or undecodable images. Local scope skips network and removable mounts. Every scope skips the cache and Trash. The loader serves visible items before prefetching one screen in the travel direction. A change to a source file invalidates its tile.
-- Devices groups filesystems by drive and opens the largest mounted filesystem, or mounts the largest filesystem on an unmounted drive. Unmount detaches the drive's filesystems. Eject detaches them and powers off a removable drive when supported. An inline busy error shows a blocking process when visible in procfs and offers a terminal at the affected mount point.
-- Data sources, all in-house except the archiver (details: design Data sources): `read_dir` + batched `statx` on the loader lane; inotify on the shown folder and Trash; `$XDG_CONFIG_HOME/user-dirs.dirs`; `/proc/self/mountinfo` re-read on `EPOLLPRI`; `/sys/class/block` and `/dev/disk/by-label` for drives; `statvfs` on the loader; UDisks2 on the system bus for unmounted drives, mount, unmount, eject; freedesktop Trash spec; `globs2`, `.desktop` and `mimeapps.list` for Open with; thumbnails via `stilra-image` with a disk cache under `$XDG_CACHE_HOME/wm/files`.
-- Archives: external `bsdtar` (`archiver`); RAR retried with `unrar` from `PATH` when bsdtar fails. Extract lists first (`bsdtar -tvf`), extracts into a fresh temp folder inside the destination (`-x -v -C`, never `-P`), removes escaping symlinks, then renames into place without replacing. Compress creates zip, tar.gz, tar.xz or tar with `bsdtar -a -c` and renames into place without replacing. Undo removes the created archive. Both jobs report progress in the footer and clean staging after SIGTERM cancellation. Archiver missing: archive menu items disabled, tooltip "Install libarchive (bsdtar)". Details: design Dialogs and Archive extraction.
-- Flash to drive: right-click a regular `.iso` or `.img` file, or `.img.xz` when `xz` is on PATH. Compressed images expand to an unnamed temporary file before target selection. The dialog shows image name and expanded size, tracks eligible removable drives as they connect, excludes system and protected mounts, and disables targets smaller than the image. Confirm the named drive before UDisks2 unmounts it and opens it exclusively. Writing and byte-for-byte read-back report progress, speed and time remaining. Cancel stops further work at a chunk boundary, leaving any bytes already written. A disconnected target fails the job. The result offers safe eject when supported.
-- Idle: zero wakeups. Wake sources: Wayland fd, inotify, mountinfo, D-Bus, completion eventfd, signalfd. Timers armed only while needed (key repeat, drag hover-open, tooltip, free-space coalescing, slow-disk notice, second-buffer release). No polling. Main loop file I/O: config, fonts at start, procfs mountinfo only; the rest runs on worker lanes.
-- Copy and cut publish local file URIs as `text/uri-list` and `x-special/gnome-copied-files`. Paste and Paste into queue a copy or move based on the clipboard data. Cut rows dim until paste, Escape or selection replacement. Dragging files between Wayland windows offers local URIs. Files accepts drops in the list and on sidebar folder or device targets. Ctrl requests copy and Shift requests move. Device targets copy.
-- Open extracts archives and uses the configured MIME handler for other files, or shows Open with when no handler is configured. Open with lists registered handlers with the default first. Other application filters the installed applications by name and can save the selection in the user's `mimeapps.list`. The loader resolves handlers and the operations lane saves defaults and launches applications.
-- Properties shows the path, size, item counts, modification time, read-only permissions, filesystem, mount and available drive model. PNG and JPEG show header dimensions and JPEG adds available EXIF date and camera. The loader sums directories without following symlinks. Change notifications refresh the popover for the first 1024 directories watched during each scan.
-- Copy, move, rename, new folder, trash, confirmed permanent delete, extraction and compression run on the operations lane. The footer opens the queue sheet. Name conflicts pause the queue for Skip, Keep both, Replace, or Merge for two folders. Extraction offers Skip, Keep both and Merge. Undo and redo cover copy, move, rename, new folder, trash, extraction and compression. Copy, extraction and compression stage their output before publication. Undo sends each created item to Trash so redo can restore it.
-- Keyboard (full table and `keys { }` action names: design Keyboard): Enter open, Shift+Enter extract to folder, Backspace/Alt+Left back, Alt+Up parent, Ctrl+L path, typing filters, Ctrl+1/2 list/grid, Ctrl+H hidden, F2 rename, Del trash, Shift+Del delete (confirm), Ctrl+Z undo, Ctrl+D bookmark, Ctrl+Alt+T terminal here, Alt+Enter properties, Esc closes the innermost.
+See [Files behavior](design/files/README.md#files-behavior).
 
 `WM_FILES_TRACE=1`: trace lines on stderr, one per event.
 
@@ -525,88 +396,21 @@ A Y'CbCr dma-buf is converted to electrical RGB with the committed matrix (BT.60
 
 ## Screen sharing
 
+See [capture behavior](design/screenshare/README.md#capture-behavior), [controls](design/screenshare/README.md#capture-controls), [restore data](design/screenshare/README.md#restore-data) and [decision 0004](decisions/0004-screen-sharing.md).
+
 - Capture ring: each live portal output, crop or toplevel share and each allowed ext-image-copy-capture toplevel session draws a four-physical-pixel inset ring on the display. The `rec` token colors bands of 2 px and 1 px around a 1 px `share-separator`. Square corners keep the window's focus outline outside the ring. The ring follows moves, resizes and workspace transitions, disappears when the source leaves view, and is hidden when paused, private, closed, stopped or locked. Captures read the scene beneath the ring, including screenshots and other concurrent streams.
-
-Design: `docs/design/screenshare/README.md`. Decision: `docs/decisions/0004-screen-sharing.md`. Config: `screenshare` under Config.
-
-- Processes: wm does all capture pixel work. wm spawns `wm-portal` before accepting clients, on a private `WAYLAND_SOCKET`; respawn backoff 1, 2, 4 … 30 s, reset when the portal sends `ready`. `wm-portal` owns `org.freedesktop.impl.portal.desktop.wm` (ScreenCast v6, Screenshot v3), PipeWire nodes, picker, consent dialog and grants.
-- Protocols: private `wm_share_v1` (`libs/protocol/share-protocol/protocols/wm-share-v1.xml`), v4, portal connection only. Public `wm_share_launcher_v1` (`wm-share-launcher-v1.xml`): `ensure_portal` for `wm-portal --ensure`, grants nothing. Public direct capture: `ext_output_image_capture_source_manager_v1` and `ext_foreign_toplevel_image_capture_source_manager_v1`, `ext_image_copy_capture_manager_v1` with cursor sessions (shm, linux-dmabuf; damage, presentation time), `ext_foreign_toplevel_list_v1`, `zwlr_screencopy_manager_v1` v3. ext and wlr track damage per client buffer.
-- Portal overlays use the fractional scale and viewport when both protocols are available. Otherwise they use the surface's `preferred_buffer_scale` as the integer buffer scale.
-- The picker lists each output by name with its own live thumbnail and lists windows from every workspace. The selected output supplies the physical source size for the stream's `stream-size` setting.
-- wlr-screencopy: `capture_output`, `capture_output_region` (clipped to the output; empty: `failed`), shm and linux-dmabuf buffers (size and format must match the `buffer`/`linux_dmabuf` events, else protocol error `invalid_buffer`). `copy` fills the whole region at once, no `damage` event; `copy_with_damage` waits for damage on that buffer, then sends `damage` in buffer coordinates. Frames of one manager overlapping in time use separate sessions. `overlay_cursor` is accepted and ignored until cursor capture lands.
-- Sources: output; toplevel (its surface tree rendered off screen: covered and other-workspace windows stay live, no other window appears; size = toplevel buffer, direct sessions re-advertise buffer constraints on resize and stop with `source-gone` on unmap, portal resize-mode sessions re-advertise constraints on resize and portal sessions enter `source_gone` on unmap; popups only while the window is shown); region (logical px, output-local, picker minimum 64x64, optionally pinned to a toplevel); ultrawide `center` (16:9 at full height), `left`, `right` half; switchable (always fit, retarget keeps size); thumbnail (picker only, ≤ 320x200, 2-4 fps); still (Screenshot, Print, PickColor; one frame). Thumbnail and still: no ring, no LIVE entry, no trace. Retarget works on any portal session and switches it to fit at the kept size.
-- Screenshots: Print and an interactive Screenshot call open the picker in screenshot mode; the choice is captured as one still, encoded as PNG (opaque: RGB) and saved as `<XDG pictures>/Screenshots/Screenshot from YYYY-MM-DD HH-MM-SS.png` (local time; ` (n)` suffix on collision). A call answers `uri` (`file://`, response 1 on cancel or Request.Close, 2 on failure); Print logs one stderr line. Non-interactive calls skip the picker and capture the first output. `target` option narrows the picker tabs. Print also makes the PNG the clipboard selection (`image/png`, ext-data-control, until another client copies). A Screenshot call does so only with the boolean option `clipboard` (wm extension, default false). PickColor: the picker opens a transparent overlay on one output; wm captures that output as one still (SDR sRGB, HDR tone-mapped) before any loupe shows, so the overlay never appears in it. A magnifier loupe (11x11 pixels, hex readout) follows the cursor; click answers `color` as `(ddd)` in 0.0-1.0 (response 0), Esc or Request.Close answers 1, failure 2.
-- GlobalShortcuts (`org.freedesktop.impl.portal.GlobalShortcuts` v1): CreateSession, BindShortcuts, ListShortcuts, Session.Close; signals Activated and Deactivated. BindShortcuts opens an approval dialog (overlay like the consent dialog) listing the app id and each shortcut with its description and proposed trigger: the app's `preferred_trigger` (modifiers CTRL ALT SHIFT NUM LOGO plus an XKB key name, joined by `+`), shown as `trigger_description` (`Ctrl+Alt+A`). Search by description or shortcut id with Ctrl+F or the search button. Scroll the visible rows with the wheel or arrow keys. Rows start focused; Enter or a click on a trigger captures the next key press as the new trigger (keys wm's combo parser knows; Escape gives up; Delete clears; wm key binds never reach the dialog), Tab reaches Deny and Allow, `R` or a click toggles Remember (default on), Escape or Deny answers response 1 and wm drops the proposed triggers. Triggers are bound in wm before the dialog opens, tentatively and silent: a refused trigger (see below) shows "Taken by wm or another app"; Allow with a changed, refused trigger reopens the dialog. Remember writes each bound trigger per app id and shortcut id to `$XDG_STATE_HOME/stilra/share-shortcuts`; an app whose shortcuts all have a remembered trigger skips the dialog and gets them restored instead of its preference. Without Remember the stored trigger is forgotten. `NUM` means Num Lock on: KMS reads and tracks the evdev Num Lock LED. The active VT provides a fallback when the device LED cannot be read or set. Nested and virtual keyboards report Num Lock through the locked Mod2 modifier. A `NUM` trigger fires only while Num Lock is on; triggers without `NUM` ignore it. Manage entry `org.stilra.PortalShortcuts` on the portal object (any peer of the session bus): `List()` returns an array of (app id, shortcut id, description, trigger) for live and remembered shortcuts. `Manage(app_id)` opens the shortcut dialog for that app, including entries saved by apps that have exited. Edit a trigger by clicking it or pressing Enter, and remove it with Delete or Remove. Save applies edits and Cancel discards them. `Revoke(app_id, shortcut_id)` forgets the trigger, `SetTrigger(app_id, shortcut_id, trigger)` remembers a new one (error `InvalidArgs` when it does not parse; wm refusing it keeps the old trigger); each live shortcut that changes sends `ShortcutsChanged(session, shortcuts)`; a revoked shortcut stays listed with empty `trigger_description`. wm rejects triggers it cannot parse, that a wm key bind owns (wm wins) or that another portal shortcut holds; rejected shortcuts are omitted from the BindShortcuts answer. A shortcut without trigger is listed with empty `trigger_description`. wm sends the press and the release of a bound combo (the release even after modifiers changed); the portal turns them into Activated and Deactivated. A focused shortcuts inhibitor disables them like wm key binds. Without wm or with a wm lacking `wm_share_v1` v2 nothing with a trigger binds. A closed session, a lost portal connection or a new frontend owner drops its shortcuts.
-- Buffers: wm allocates each session's ring once at the source's maximum size; never per frame. Content below the maximum: VideoCrop, no realloc. MemFd for every consumer; DmaBuf only per `share-dmabuf`. A slot is reused only when no consumer read is pending on it; busy: skip, never block.
-- Frames: an armed slot with damage is filled at once from the current composed frame, else after the next compose that damages the source (or moves the embedded cursor). The portal paces by arming no faster than min(`max-fps`, consumer maxFramerate, output refresh), with a one-shot timer only while throttling; wm adds no timers. Damage accumulates per slot. ≤ 16 damage rects per frame, more: one bounding box. Full damage after start (PipeWire Start: `refresh`), new pool, retarget or state change. Static content: 0 frames, 0 wakeups in wm and portal. No session: no per-frame work beyond one empty-list check.
-- Copies: output captures and streams copy on a worker thread after compose; `ready` follows when the copy lands. A compose during a copy stops it and the newest frame is copied next, to the end. A client shrinking its shm pool under a copy stops its session (`error`).
-- Screenshots and SDR streams use untuned BGRx with tone-mapped HDR surfaces. For a readable HDR output with no active exclusions, a portal output stream with cursor hidden or sent as metadata also offers MemFd XRGB2101010 with full-range BT.2020 RGB and ST 2084 PQ. A worker copies the tuned PQ output into the chosen slots. Reduced slots use nearest sampling. If PQ becomes unavailable, the stream offers SDR and masks the old PQ slot content. wlr-screencopy (v3) and ext-image-copy-capture offer the same two pixel formats on a readable HDR output, with cursor-free PQ copied on the main thread (flows `capture-hdr*`). Active SDR output or region captures can force the HDR surface tone-mapped fallback. Active output captures keep direct scanout off.
-- Cursor: the app's `cursor_mode` is honored: hidden, embedded or metadata (wm offers all three; `AvailableCursorModes` = 7). Picker offers "Hide cursor" only. Embedded streams draw the pointer image (as for direct captures) over the slot pixels with hotspot and sprite dimensions scaled into the slot, only while the hotspot is over the source area (window and region sources: over that window or region); pointer-only motion or a new image fills a slot with damage = old + new sprite rectangles. Metadata streams carry no sprite in the pixels: wm sends `cursor_image` when the image changes (at most 256x256, larger images count as hidden) and `cursor` (position relative to the crop, serial 0 hidden), at most once per loop pass and only on change. The portal writes `SPA_META_Cursor` (position, hotspot; bitmap only when the image changed, repeated until a frame carrying it was published) into every frame; a position change with static video publishes a cursor-only buffer (chunk size 0, no damage) paced to the rate cap, never resent by keepalive, using a reserved PipeWire buffer that wm never arms for video. If that buffer is held by the consumer, the next video frame can carry the update. Paused, private and closed states show no cursor.
-- Embedded cursor (`paint_cursors` for direct clients): the pointer image (theme shape or client cursor surface, premultiplied alpha blended) is drawn over the copied frame at pointer minus hotspot, never into the on-screen frame. Pointer-only motion or a new image delivers a cursor-only frame: damage = old + new sprite rectangles, at most one per loop pass and capture request. Cursor sessions send `enter`, `hotspot` (again when it changes) and `position` (coalesced per loop pass) and deliver the image as ARGB8888 at its size; a size change sends new buffer constraints and a frame of the old size fails `buffer_constraints`; a cursor session alone keeps direct scanout. Toplevel sources: sprite and cursor-session position relative to the window's buffer, only while the window is on screen with the hotspot over it (else `leave`). `deny` clients: cursor sessions send no events, their capture sessions stop; `ask`: no events until one of the client's sessions is allowed, capture sessions join the consent dialog.
-- States: pause (per session) and private mode (every session, portal and direct; `share private`) stream one card frame and keep sessions. A shared toplevel closing or its output being removed streams the closed card; the session waits for Switch source or Stop (a returning output resumes it). Precedence: private, closed, paused. `share stop` ends every session.
-- Exclusions: apply to every capture path, including thumbnails and screenshots. Topmost excluded surfaces are removed (pixels underneath restored); covered ones are masked or blurred. An excluded surface (or one whose toplevel or layer surface matches) is topmost when no other non-excluded surface overlaps it; damage under it is never culled. Mask: solid desktop background colour over the parts no opaque surface covers. Blur: mean of 16 px blocks on an output-fixed grid; a blurred piece overlapping removed content is masked instead. Any change in what is excluded damages old and new rectangles. Toplevel source whose toplevel matches a rule: the whole image masked (or blurred), from the next frame. Never captured: wm overlays, portal surfaces (picker, region overlay, consent dialog), the panel LIVE popover.
-- Panel protocol v3: `urgent` event after the `window` event of a window that asked for attention without focus (xdg-activation with an invalid token, X11 `UrgencyHint`); cleared on focus.
-- Panel: LIVE chip visible while any session exists (portal or direct), not hideable; every session and every extra PipeWire viewer listed in the popover. Data over `wm_panel_v1` (panel spec); the portal reports viewers, transport and grants to wm over `wm_share_v1`, and wm relays panel Stop viewer, Switch source and Revoke back. Panel protocol v2: `capture_reset`, `capture_session`, `capture_viewer`, `capture_done` batches on every change (a batch with no session hides the chip); `grant` and `grant_removed` mirror saved permissions; requests `stop_capture`, `stop_all_captures`, `stop_viewer`, `revoke_grant`. The popover has a Sessions page (Stop all, Stop per session and Other viewer, footer "Saved permissions · n") and a Saved page (Back, Revoke per grant); Pause, Switch source, details, undo snackbar and the hidden-from-streams section are not built yet. Chip tokens `rec` and `on-rec`.
-- Portal access: impl.portal calls only from the current owner of `org.freedesktop.portal.Desktop`; others get `org.freedesktop.DBus.Error.AccessDenied`. Start replies after core BoundProps for the node (global id, `object.serial`). Start always returns `persist_mode` = min(requested, user choice), 0 when Remember is hidden; `restore_data` only when `persist_mode` > 0.
-- Direct clients: identity is the executable from `SO_PEERCRED` (`/proc/<pid>/exe`); toplevel app id shown only. Usability gate, not a sandbox. `deny`: session stopped, `ext_foreign_toplevel_list_v1` not advertised. `ask`: session inactive, list empty until allowed, consent dialog (Deny focused, Allow arms after 500 ms, never autofocused while typing). One dialog per client at a time: its other sessions and lists wait on it. Answers: once (the waiting sessions), session (until the client disconnects), always (exe path appended to `$XDG_STATE_HOME/wm/share-direct`, one per line, mode 0600), deny (`stopped`; the connection's later sessions stop at creation, no second dialog). A client that disconnects while asked cancels its dialog. No portal ready, or portal lost while asking: deny. Excluded toplevels are never listed. At most 16 direct sessions live at once; more are stopped at creation.
-- Config load and reload set `screenshare.direct` and the `share-direct` rules. `WM_TEST_SHARE_DIRECT=ask|allow|deny` is a test override: it replaces `direct` only while the config omits it (flows set `allow`).
-- Product timeouts (respawn backoff, Allow arming, toasts, keepalive) follow `WM_TEST_TIME_SCALE`; `wm-portal` reads the inherited variable at startup.
 
 ### Restore data
 
-- Format: `("wm", 2, v)`, `v` is `a{sv}`:
-  - `grant` `s`, required: 32 lowercase hex digits (128 random bits).
-  - `label` `s`, optional: source name for the restored toast before the grant is read.
-  - Other keys ignored.
-- The source always comes from the grant entry, never from the blob.
-- Restore (no picker, restored toast) only when SelectSources carries restore_data, vendor is `wm`, version is 2, `grant` is well formed, and a live entry with that id has the same app key. Anything else: picker.
-- App key: frontend app id only (scope or Flatpak). Empty: Remember hidden, persist_mode 0, restore_data ignored.
-- persist_mode 1: entry in portal memory only; portal restart forgets it. persist_mode 2: entry also in the grants file. The frontend owns tokens and app lifetime.
-- Grants file `$XDG_STATE_HOME/stilra/share-grants`, mode 0600, replaced atomically (temp file + rename). First line `wm-share-grants 1`; other header, unreadable or not UTF-8: file ignored and never overwritten (fail closed). Save failed, or source not representable (`:` in a name): persist_mode 0. A new grant replaces any grant with the same app key and source/options. Then one grant per line, tab-separated: `<id>`, `<app key>`, `<source>`, `<options>`, `<last used, unix s>`. Tab, newline and backslash in fields escape as `\t`, `\n`, `\\`. Malformed lines are skipped.
-  - `<source>`: `output:<name>`, `region:<output>:<x>,<y>,<w>,<h>[:pin=<app id>]`, `ultrawide:<output>:center|left|right`, `toplevel:<app id>:<title glob>` (restores the match with the highest picker `focus_serial`; none: picker).
-  - `<options>`: comma list of `cursor=hidden|embedded|metadata`, `resize=fit|resize`, `size=native|half|1080p|<w>x<h>`, `fps=<n>`, `switch=yes` (restore as switchable); missing: config default.
-- Revoke and Forget (portal toast or panel via `revoke_grant`) delete the entry, then PermissionStore: `List("screencast")`, `Lookup` each id, and `DeletePermission("screencast", id, <app key>)` where the data is `(suv)` with vendor `wm` and `grant` equal to the id. Old tokens then fall back to the picker.
-- The portal remembers the last successfully started source per nonempty app key until it restarts. When the picker opens, it preselects that source if available and allowed by the request. The user still confirms the selection.
+See [restore data](design/screenshare/README.md#restore-data).
 
 ## Scale
 
-- `output { scale = 1 | 1.25 | 1.5 | 2 | ... }`: multiple of 1/120 from 0.5 to 4; other values are errors. Default is the host scale when nested, or 1 otherwise; scale 1 changes nothing. `output NAME { scale }` wins for that output.
-- Each surface uses the scale of the output its window overlaps most (no overlap: its workspace's output; layer surfaces: their output; subsurfaces and popups: their root). Its buffers are placed, its configure sizes sent and its border drawn at that scale; moving onto an output with another scale resends the preferred scale, rebuilds the resampled image and reconfigures.
-- Logical units (physical / scale): gaps, configure sizes, popups and positioners, subsurface offsets, layer shell (sizes, margins, exclusive zone), Wayland pointer coordinates. Physical pixels: tiling, buffers, render, damage, capture, frame dumps; window borders are 2 logical px (`scale/border.rs`). Conversions live in one module (`scale.rs`): positions and rect edges `round(v * scale)`, sizes `round(size * scale)`, physical to logical `round(v / scale)` (output size too).
-- `wl_output.scale`: ceil(scale). `wl_output.mode`: physical size. `zxdg_output_manager_v1` v3: each output’s logical position and size, then `wl_output.done`.
-- `wl_surface.set_buffer_scale` (≥ 1, else `invalid_scale`) and `set_buffer_transform` (else `invalid_transform`) apply on commit. Surface size: buffer size, rotated by the transform, divided by the buffer scale; a viewport overrides it.
-- `wp_viewporter`: `set_source` crops (wl_fixed rect in surface-scaled buffer coordinates; all -1 unsets; other negatives `bad_value`); `set_destination` sets the surface size (-1,-1 unsets; other non-positive `bad_value`). Source without destination: size = source size, `bad_size` if not whole. Source outside the buffer at commit: `out_of_buffer`. Requests after the surface died: `no_surface`. Second viewport per surface: `viewport_exists`.
-- `wp_fractional_scale_manager_v1`: `preferred_scale` = surface scale × 120 on creation and on change. Second object per surface: `fractional_scale_exists`. `wl_compositor` v6: `wl_surface.preferred_buffer_scale` = ceil(surface scale) on creation and on change; `wl_surface.offset` and attach offsets are ignored.
-- Drawing: a surface fills its logical rect × scale. If the (cropped) buffer has exactly that physical size and no transform, pixels copy 1:1 (fractional client with viewport, integer client with buffer scale = scale, scale 1). Else the compositor scales: bilinear on Vulkan, the software resample kernels on software. Direct scanout and direct present take only 1:1 buffers covering the output, so a fullscreen game at native size keeps them.
-- Own clients (`panel`, `wm-wallpaper`, `wm-portal` picker, region, loupe and consent overlays) render at the exact scale: `stilra-wlclient` binds `wp_fractional_scale_manager_v1` and `wp_viewporter` when offered, draws buffers of `round(logical * preferred_scale / 120)` per axis (`stilra-scale`: same rounding as the compositor) and sets the viewport destination to the logical size. A preferred-scale change repaints the surface. Without either protocol: integer buffer scale (`ceil`, from `wl_output.scale` where the app tracks outputs; the portal overlays stay at 1). Layout, hit testing, damage, regions and pointer coordinates stay logical; `stilra-ui` paints at the scale (fonts `round(px * scale)`, icons looked up at the scaled size, line and ring widths, edges rounded so touching rects touch).
-- `wm-calibrate` draws its fullscreen patterns into physical-sized buffers at the preferred scale and uses a viewport to keep the surface at its configured logical size. Scale changes repaint the current pattern.
-- XWayland uses one scale across the packed canvas. In `native` mode (default), it sees each output at scale 1 in canvas pixels. The X root, window geometry, configure events and pointer coordinates use those pixels, and buffers draw 1:1. In `upscale` mode, the compositor divides the canvas by the primary output's scale for X coordinates and scales X buffers by that same factor. Output focus does not change it. Reload applies the mode live.
-- The XWayland manager owns `_XSETTINGS_S0`. In native mode it publishes `Xft/DPI` at 96 × the primary output scale in 1/1024 DPI units, `Gdk/WindowScalingFactor` at that scale rounded down (minimum 1), and `Gdk/UnscaledDPI` at DPI divided by that factor. `Gtk/CursorThemeName` uses `XCURSOR_THEME` (default `default`) and `Gtk/CursorThemeSize` uses `XCURSOR_SIZE` (default 24) × the same scale, rounded to the nearest pixel. In upscale mode the settings use scale 1. Root `RESOURCE_MANAGER` also carries `Xft.dpi`, `Xcursor.theme` and `Xcursor.size`. The manager republishes when the settings scale changes. X cursor surfaces use the X root coordinate conversion.
-- Cursor: theme shapes load at `XCURSOR_SIZE` × scale of the output under the pointer, the arrow scales with it; hotspots scale too. Client cursor surfaces scale by output scale / buffer scale.
-- Reload with a changed scale or position: every `wl_output` resends geometry, scale, mode and `done`; xdg-output resends logical position and size; surfaces whose scale changed get `preferred_scale`, are reconfigured at their new logical size and have resampled images rebuilt from the last buffer.
+See [output and client scaling](design/multi-output.md#scale).
 
 ## Outputs
 
-- `--outputs N` (headless or nested, 1–8): N outputs `WM-1`..`WM-N`, each initially `--size`, side by side in the logical space (x = right edge of the outputs before it, y 0) unless `output NAME { position = X,Y }` places it. One `wl_output` global per output (name, logical position in `geometry`, physical mode); xdg-output reports each logical position and size.
-- Canvas: outputs pack left to right into one frame (physical pixels); window rectangles and damage use displayed canvas coordinates.
-- `output NAME { transform = normal|90|180|270|flipped|flipped-90|flipped-180|flipped-270 }` sets the panel orientation. Quarter turns swap the logical axes. `wl_output` reports the native mode and configured transform, and xdg-output reports the displayed logical size. Software and Vulkan compose in displayed orientation. Headless dumps pack native output pixels left to right. Nested host windows receive displayed pixels and use displayed axes for geometry and pointer input.
-- Each output shows one workspace; output `i` starts on workspace `i + 1`. `Mod+N`: workspace shown on another output focuses that output, else it replaces the focused output's workspace. New windows open on the focused output.
-- Each output has one ext-workspace group. Its visible workspace is active. Hidden workspaces stay in their last group, or the primary group until first shown. Removing an output moves its workspaces to the primary group.
-- Directional focus or swap past the last window in that direction moves focus, or the window, to the neighbour output (nearest whose center lies that way); the window follows into the first tiled slot.
-- The pointer focuses the output it moves onto (not while buttons are held, during drags, popup grabs or an exclusive layer surface). A floating window dropped with its center on another output joins that output's workspace.
-- Pointer: logical position; motion deltas (KMS, relative virtual pointer, relative-pointer events) are logical units of the output under the pointer. It moves inside the union of output rectangles: crosses where outputs touch, slides along edges where they do not. Absolute virtual pointer extent spans the logical bounding box of all outputs. X11 root coordinates follow the XWayland scaling mode.
-- Native pointer motion and touch coordinates follow the transform of their output. Virtual pointer coordinates and deltas use displayed logical axes.
-- Fullscreen fills the window's output. Layer surfaces sit on their requested output (null: focused output) and reserve its usable area; their first configure is sized for that output.
-- Subsurfaces inherit their parent's layer stack for painting and pointer hit testing.
-- `wl_surface.enter`/`leave`: a mapped surface is on every output its rectangle overlaps; hidden or unmapped, on none. A `wl_output` bound later gets `enter` for surfaces already on it. Foreign toplevel `output_enter`/`output_leave` follow the same outputs.
-- Companions: panel and wallpaper create one layer surface per `wl_output` and follow global add/remove.
-- `output NAME { enabled = yes|no, scale, position = X,Y, mode = WxH[@Hz], hdr = yes|no, vrr = off|on|auto, transform }`: one output; unknown keys are errors. Named HDR switches override `--hdr` on headless and nested outputs with HDR support. HDR conversion covers HDR output rectangles; SDR outputs keep SDR color. Mixed headless dumps use a ten-bit PPM range, with SDR codes scaled to that range.
-- `output NAME { enabled = no }`: output off. Its workspaces stay with their windows, hidden, reachable with `Mod+N`; its layer surfaces move to the primary output. Re-enabled, it shows the lowest workspace no output shows. One output always stays.
-- Damage is clipped to each output. Frame callbacks and presentation use the output with the largest surface overlap. Headless outputs share a refresh grid. Nested multi-output opens one resizable host window per output, uses software buffers, and paces each window on its own host frame callbacks. It sends XR30 to hosts that support XR30 shared buffers and BT.2020/PQ descriptions.
-- KMS snapshots can supply a `connectors` file with one line per connected connector: `NAME CRTC_MASK MODE [MODE ...]`. The mask uses hexadecimal CRTC index bits, and modes use `WxH@Hz` in preference order. The planner assigns compatible CRTCs and uses each named mode and logical position.
-- KMS rotation is planned only in `--dry-run`. The plan uses primary-plane rotation when supported and composition otherwise. A saved `properties` file can describe the plane bitmask with `rotation ID CURRENT rotate-0=0 rotate-90=1 rotate-180=2 rotate-270=3 reflect-x=4`.
-- Output capture selects the named output (portal) or the requested `wl_output` (wlr-screencopy and ext-image-capture). Regions use output-local logical coordinates and are converted at that output's scale. Captures read the composed canvas crop in the output's displayed orientation and report only damage inside that crop, in buffer coordinates. Direct sessions stop if the selected output is removed or its canvas rectangle changes.
-- Portal streams and thumbnails use displayed orientation too. Picker topology reports the native output transform, and ext-image-copy-capture reports `normal` for the upright pixels it delivers.
+See [output setup and lifecycle](design/multi-output.md#outputs).
 
 ## Tearing control
 
@@ -667,11 +471,7 @@ The NixOS greetd session sends compositor and greeter diagnostics to the journal
 
 `wm --greeter /absolute/path/to/stilra-greeter` runs the login screen on a private inherited Wayland connection. It uses fixed compositor settings and disables the public socket, Xwayland, application shortcuts, desktop companions, user configuration, and idle actions. wm exits with the greeter and stops it on compositor teardown. The live greeter uses the compositor's logind-managed KMS backend.
 
-`stilra-greeter` shows a mono clock and date above a row of circular account portraits directly on blurred wallpaper. The active portrait and name are larger and brighter at the center above the inset password field. Click a portrait or name, or press Left or Right, to move that account to the center and clear and refocus the password field. Wayland frame callbacks pace the slide and resize. The greeter reads `animations { }` enabled and speed settings from `/etc/stilra/config`, with defaults from `STILRA_DEFAULT_CONFIG`. It switches instantly when animations are disabled. The selected local account supplies a readable wallpaper from its Stilra config, with a theme gradient fallback.
-
-The row shows up to five accounts at a time. Longer lists use the bottom-center Switch user control as a fallback, with pointer selection, arrow keys and Enter, and type-to-filter by username or display name. `STILRA_GREETER_USERS` restricts the listed accounts. Other user… accepts a manual username for greetd and is available from the bottom center or the fallback list, including with an empty list. The lower-left picker lists installed Wayland sessions and defaults to Stilra. After a successful start, the greeter remembers the account and per-account session IDs in its private `$XDG_STATE_HOME/stilra/greeter` file, using the greeter's home state directory when unset. It restores the last account if currently listed and the session if still installed. Power controls sit in the lower right and show their labels on keyboard focus. Sleep appears when authorized. Power actions use logind. The login screen reads `theme { }` from `/etc/stilra/config`. See [greeter design](design/greeter.md).
-
-Focus starts in the password field. Tab and Shift+Tab traverse controls, Enter activates the focused control, and Escape clears the answer or cancels an empty authentication prompt. The greeter sends authentication and the selected session to greetd through `GREETD_SOCK`. It submits a pre-entered password to a conventional first password prompt and presents other secret and visible prompts, informational messages, and errors inline. Authentication errors return focus to the password field and use the danger token for the field border. After greetd accepts the session command, the greeter exits and greetd starts the authenticated session. The idle clock uses one deadline per minute.
+See [greeter behavior](design/greeter.md#sign-in).
 
 ## Input methods
 
@@ -751,88 +551,4 @@ idle {
 
 ## Trace contract
 
-`wm --trace <file>` buffers events and writes them on exit: `<CLOCK_MONOTONIC ns> <event> <arg>` per line.
-
-| Event | Arg | When |
-| --- | --- | --- |
-| `dmabuf` | `surface=<id> fmt=<fourcc> mod=<hex> exporter=<name> path=cpu\|gpu-needed` | surface imports a DMA-BUF |
-| `activation` | `surface=<id> focus\|urgent` | `xdg_activation_v1.activate` on a toplevel |
-| `cursor-shape` | `<name> size=<w>x<h> hotspot=<x>,<y>` | pointer cursor shape changes |
-| `cursor-surface` | `size=<w>x<h> hotspot=<x>,<y> pixel=<argb hex>` | a client cursor surface became the pointer image (`set_cursor`, or a commit of that surface) |
-| `pointer-cursor` | `shape\|surface\|hidden` | the client under the pointer asked for a cursor: `wp_cursor_shape_v1.set_shape`, or `wl_pointer.set_cursor` with or without surface; every request |
-| `pointer-hint` | `<x> <y>` | `zwp_locked_pointer_v1.set_cursor_position_hint` (not used by the wm; traced for nested tests) |
-| `flip` | `vsync\|async` | direct presentation policy changes or first frame |
-| `security-context` | `app=<id> engine=<name> instance=<id> listen\|close` | sandbox listener started on commit, or stopped on close fd hangup |
-| `bell` | `surface=<id\|->` | `xdg_system_bell_v1.ring` |
-| `content-type` | `surface=<id> none\|photo\|video\|game` | `wp_content_type_v1` hint changes on commit |
-| `idle` | `dim\|lock\|screen-off\|suspend\|resume`, `notify <ms> idled\|resumed` | idle stage ran, input or an inhibitor ended idle, a client notification changed state |
-| `output-power` | `on\|off` | output power changed (stage, client request or wake) |
-| `toplevel-icon` | `surface=<id> name=<name\|-> sizes=<list\|->` | `xdg_toplevel_icon_manager_v1.set_icon` on a toplevel |
-| `planes` | `primary=scanout:<id>\|compose overlays=-\|<plane>:<id>,… cursor=plane\|compose\|hidden composed=<n>` | `--planes` plan changes; overlays topmost first |
-| `kms` | `primary=client\|gpu\|composed <plane>#<id>:<PROP>=<value>,…` | `--kms-fake` request changes; `IN_FENCE_FD=fence\|-1` |
-| `kms-gpu-targets` | `<FOURCC>:<MOD> <count>\|off: <reason>` | GPU scanout targets created, or refused for good |
-| `dmabuf-import` | surface id | dma-buf pixels copied into surface pixels |
-| `dmabuf-scanout-latch` | surface id | dma-buf commit latched for a KMS plane (primary or overlay), no CPU fence wait, no Vulkan copy |
-| `syncobj-wait` | surface id | explicit sync commit queued until its acquire point (or its fence) signals on epoll |
-| `dmabuf-lease-import` | surface id | GPU dma-buf left its plane; asynchronous Vulkan import into surface pixels started |
-| `dmabuf-gpu-texture` | surface id | Vulkan renderer imports a client dma-buf for sampling in place |
-| `gpu-device-lost` | frame seq | Vulkan renderer dropped after a lost device; software composes |
-| `gpu-restored` | frame seq | Vulkan reopened after the retry delay |
-| `kms-test` | `<assignment count>` | TEST_ONLY of a new plane layout |
-| `kms-reject` | `<plane> <fourcc>:<modifier>` | import or TEST_ONLY refusal, blacklisted |
-| `color-repr` | `surface=<id> alpha=<m> coeffs=<c> range=<r>` | commit changes effective color representation |
-| `color` | `surface=<id> primaries=<p> tf=<tf> max=<nits>` | commit changes effective color description |
-| `output-scale` | `<scale>@<logical w>x<h>` | primary output scale at startup, and each reload that changes a scale or position |
-| `surface-scale` | `<surface id> <scale>` | a surface moved to another scale (output change or reload) |
-| `output` | `<name> canvas <x>,<y> <w>x<h> logical <x>,<y> scale <scale>` | per output after the output set changed (`--outputs`, enable, disable) |
-| `output-focus` | output name | pointer crossed onto another output, which takes keyboard focus |
-| `output-move` | `<window id> <output name>` | floating window dropped on another output joined its workspace |
-| `output-removed` / `output-added` | output name | output turned off / on (`output NAME { enabled }`) |
-| `key_in` | `<evdev keycode>:<0\|1>` | key read from backend |
-| `config` | `ok` or `error` | saved configuration applied or rejected |
-| `pass` | window id | key forwarded to an unfocused keyboard |
-| `action` | action name | dispatch finished (spawn: `exec` requested); also a workspace activate committed over `ext_workspace_manager_v1` (`workspace`) |
-| `spawn` | child pid | child created |
-| `autostart` | child pid | configured start command spawned |
-| `session-lock` | `1\|0` | session locked, unlocked by the owner |
-| `lock-client` | `1\|0` | a lock client took the lock, its connection ended |
-| `x_map_request` | XID | WM received X11 MapRequest |
-| `map` | window id | first buffer commit of a new toplevel |
-| `animation` | `<kind>:<window id>:start\|end` | animation started or finished; kinds `open`, `close`, `retile`, `workspace`, `focus` |
-| `focus` | surface id, or 0 for no focus | keyboard focus changed |
-| `float` | window id:0 or 1 | returned to tiling or became floating |
-| `tile-drop` | `<window id> <x> <y> <width> <height>` | interactive drop placed a tile in canvas pixels |
-| `blur` | surface id | backdrop recomputed for the surface |
-| `blur-tiles` | count | output-aligned 128 × 128 tiles built for that paint |
-| `blur-quality` | cache row spacing | costly damage enables compact blur rows |
-| `compose-ns`, `compose-idle-ns` | ns | measured headless composition with damage or idle, respectively (`WM_BENCH_COMPOSE=1`) |
-| `blur-ns`, `blur-bytes` | ns, bytes | tile construction time and retained tile storage on measured rebuilds |
-| `blur-prewarm-pending` | surface id | a software paint used the solid backdrop while a wallpaper build ran |
-| `blur-prewarm-ns` | ns | snapshot and filter time for a published wallpaper batch |
-| `frame` | frame seq | composed frame handed to backend |
-| `callback-tick` | scheduled CLOCK_MONOTONIC ns | headless callback timer consumed |
-| `present` | frame seq | host presentation/frame done or KMS flip completion |
-| `presentation-presented` | surface id | a feedback object reports presentation |
-| `presentation-discarded` | surface id | a feedback object reports discard |
-| `capture-session` | `id=<n> src=output:<name>\|toplevel:<id>\|region:<x,y,w,h> via=portal\|direct` | session created (ultrawide traces as its region; switchable as its current source; thumbnail and still not traced) |
-| `capture-format` | `id=<n> fmt=<fourcc> max=<w>x<h> mod=<hex>\|shm` | buffers pooled or renegotiated; `shm` for memfd and shm buffers, `<hex>` for dma-buf |
-| `capture-frame` | `id=<n> seq=<seq> rects=<k> crop=<w>x<h> copy-ns=<main-thread ns> worker-ns=<ns>` | `ready` (or direct-protocol equivalent) sent |
-| `capture-idle` | `id=<n>` | capture pending, no damage, nothing scheduled |
-| `capture-skip` | `id=<n> reason=busy` | frame skipped: no free slot (rate caps are the portal's) |
-| `capture-stop` | `id=<n> reason=client\|user\|denied\|source-gone\|version\|error` | session ended |
-| `capture-consent` | `id=<n> exe=<path> answer=once\|session\|always\|deny` | consent answered (`id`: the direct session) |
-
-KMS records `present_kernel_ns` immediately after `present`, with the DRM event timestamp in monotonic nanoseconds.
-
-`wm-bench` injects via virtual keyboard and stamps sends with `stilra_sys::time::monotonic_ns()`.
-
-| Metric | Span |
-| --- | --- |
-| Shortcut dispatch | `key_in` -> `action` |
-| Focus, key to visible | send -> first `frame` after `focus` |
-| Launch, key to first frame | send -> first `frame` after `map` |
-| Launch: dispatch | `key_in` -> `spawn` |
-| Launch: terminal startup | `spawn` -> `map` |
-| Launch: composition | `map` -> `frame` |
-
-Software timing proxies: exclude keyboard hardware, kernel input, scanout, panel response. Reports must say so.
+See [trace format and events](trace.md).

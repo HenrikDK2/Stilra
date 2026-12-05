@@ -34,62 +34,14 @@ while running. Make changes in Nix when using a managed config.
 {
   programs.stilra = {
     enable = true;
-    components = {
-      panel = true;
-      files = true;
-      wallpaper = true;
-      osd = true;
-      lock = true;
-      portal = true;
-    };
+    components.portal = true;
 
     settings = {
       terminal._words = [ "${pkgs.foot}/bin/foot" "--title" "My terminal" ];
-      launcher = "${pkgs.wofi}/bin/wofi --show drun";
-      allow-tearing = true;
-      focus-follows-mouse = true;
-      keyboard-layouts = [ "us" "de" ];
-      output = { scale = 1.25; reference-white = 203; };
-      outputs = {
-        "DP-1" = { position = [ 0 0 ]; vrr = "auto"; };
-        "HDMI-A-1" = { enabled = false; };
-      };
-      keybinds = {
-        "Super+Return" = "terminal";
-        "Super+D" = null;
-      };
-      panel = { clock = "24h"; dock = [ "foot" "firefox" "files" ]; };
-      wallpaper = { mode = "solid"; color = "#1e1e2e"; };
-      theme.accent = "#f5a524";
-      gaps = { inner = 8; outer = 12; };
-      window.opacity = "100%";
-      animations = { enabled = true; open = "ease-out 160ms"; };
-      idle = { dim = "4m"; lock = "5m"; screen-off = "10m"; suspend = "off"; };
-      gestures.swipe-3-left = "layout next";
-      files = {
-        view = "grid";
-        compress-level.zip = 6;
-        devices = { hide = [ "/boot" "/efi" ]; show-unmounted = true; };
-        keys."Ctrl+D" = "none";
-      };
-      screenshare = {
-        direct = "ask";
-        "exclude password-managers" = {};
-        exclude = [
-          { app-id = "org.keepassxc.*"; mode = "blur"; }
-          { title._quote = "*# draft*"; }
-        ];
-      };
+      outputs."DP-1" = { position = [ 0 0 ]; vrr = "auto"; };
+      keybinds."Super+D" = null;
       _entries = [
-        { name = "layout centered"; value = {
-            columns = [ "25%" "50%" "25%" ];
-            fill = [ "middle" "left" "right" ];
-            gaps.inner = 4;
-          };
-        }
-        { name = "layout stack"; value.columns = [ 1 ]; }
-        { name = "input *touchpad*"; value.tap = true; }
-        { name = "app discord"; value = { workspace = 3; silent = true; }; }
+        { name = "layout centered"; value.columns = [ "25%" "50%" "25%" ]; }
       ];
     };
 

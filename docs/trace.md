@@ -1,0 +1,87 @@
+# Trace contract
+
+`wm --trace <file>` buffers events and writes them on exit: `<CLOCK_MONOTONIC ns> <event> <arg>` per line.
+
+| Event | Arg | When |
+| --- | --- | --- |
+| `dmabuf` | `surface=<id> fmt=<fourcc> mod=<hex> exporter=<name> path=cpu\|gpu-needed` | surface imports a DMA-BUF |
+| `activation` | `surface=<id> focus\|urgent` | `xdg_activation_v1.activate` on a toplevel |
+| `cursor-shape` | `<name> size=<w>x<h> hotspot=<x>,<y>` | pointer cursor shape changes |
+| `cursor-surface` | `size=<w>x<h> hotspot=<x>,<y> pixel=<argb hex>` | a client cursor surface became the pointer image (`set_cursor`, or a commit of that surface) |
+| `pointer-cursor` | `shape\|surface\|hidden` | the client under the pointer asked for a cursor: `wp_cursor_shape_v1.set_shape`, or `wl_pointer.set_cursor` with or without surface; every request |
+| `pointer-hint` | `<x> <y>` | `zwp_locked_pointer_v1.set_cursor_position_hint` (not used by the wm; traced for nested tests) |
+| `flip` | `vsync\|async` | direct presentation policy changes or first frame |
+| `security-context` | `app=<id> engine=<name> instance=<id> listen\|close` | sandbox listener started on commit, or stopped on close fd hangup |
+| `bell` | `surface=<id\|->` | `xdg_system_bell_v1.ring` |
+| `content-type` | `surface=<id> none\|photo\|video\|game` | `wp_content_type_v1` hint changes on commit |
+| `idle` | `dim\|lock\|screen-off\|suspend\|resume`, `notify <ms> idled\|resumed` | idle stage ran, input or an inhibitor ended idle, a client notification changed state |
+| `output-power` | `on\|off` | output power changed (stage, client request or wake) |
+| `toplevel-icon` | `surface=<id> name=<name\|-> sizes=<list\|->` | `xdg_toplevel_icon_manager_v1.set_icon` on a toplevel |
+| `planes` | `primary=scanout:<id>\|compose overlays=-\|<plane>:<id>,… cursor=plane\|compose\|hidden composed=<n>` | `--planes` plan changes; overlays topmost first |
+| `kms` | `primary=client\|gpu\|composed <plane>#<id>:<PROP>=<value>,…` | `--kms-fake` request changes; `IN_FENCE_FD=fence\|-1` |
+| `kms-gpu-targets` | `<FOURCC>:<MOD> <count>\|off: <reason>` | GPU scanout targets created, or refused for good |
+| `dmabuf-import` | surface id | dma-buf pixels copied into surface pixels |
+| `dmabuf-scanout-latch` | surface id | dma-buf commit latched for a KMS plane (primary or overlay), no CPU fence wait, no Vulkan copy |
+| `syncobj-wait` | surface id | explicit sync commit queued until its acquire point (or its fence) signals on epoll |
+| `dmabuf-lease-import` | surface id | GPU dma-buf left its plane; asynchronous Vulkan import into surface pixels started |
+| `dmabuf-gpu-texture` | surface id | Vulkan renderer imports a client dma-buf for sampling in place |
+| `gpu-device-lost` | frame seq | Vulkan renderer dropped after a lost device; software composes |
+| `gpu-restored` | frame seq | Vulkan reopened after the retry delay |
+| `kms-test` | `<assignment count>` | TEST_ONLY of a new plane layout |
+| `kms-reject` | `<plane> <fourcc>:<modifier>` | import or TEST_ONLY refusal, blacklisted |
+| `color-repr` | `surface=<id> alpha=<m> coeffs=<c> range=<r>` | commit changes effective color representation |
+| `color` | `surface=<id> primaries=<p> tf=<tf> max=<nits>` | commit changes effective color description |
+| `output-scale` | `<scale>@<logical w>x<h>` | primary output scale at startup, and each reload that changes a scale or position |
+| `surface-scale` | `<surface id> <scale>` | a surface moved to another scale (output change or reload) |
+| `output` | `<name> canvas <x>,<y> <w>x<h> logical <x>,<y> scale <scale>` | per output after the output set changed (`--outputs`, enable, disable) |
+| `output-focus` | output name | pointer crossed onto another output, which takes keyboard focus |
+| `output-move` | `<window id> <output name>` | floating window dropped on another output joined its workspace |
+| `output-removed` / `output-added` | output name | output turned off / on (`output NAME { enabled }`) |
+| `key_in` | `<evdev keycode>:<0\|1>` | key read from backend |
+| `config` | `ok` or `error` | saved configuration applied or rejected |
+| `pass` | window id | key forwarded to an unfocused keyboard |
+| `action` | action name | dispatch finished (spawn: `exec` requested); also a workspace activate committed over `ext_workspace_manager_v1` (`workspace`) |
+| `spawn` | child pid | child created |
+| `autostart` | child pid | configured start command spawned |
+| `session-lock` | `1\|0` | session locked, unlocked by the owner |
+| `lock-client` | `1\|0` | a lock client took the lock, its connection ended |
+| `x_map_request` | XID | WM received X11 MapRequest |
+| `map` | window id | first buffer commit of a new toplevel |
+| `animation` | `<kind>:<window id>:start\|end` | animation started or finished; kinds `open`, `close`, `retile`, `workspace`, `focus` |
+| `focus` | surface id, or 0 for no focus | keyboard focus changed |
+| `float` | window id:0 or 1 | returned to tiling or became floating |
+| `tile-drop` | `<window id> <x> <y> <width> <height>` | interactive drop placed a tile in canvas pixels |
+| `blur` | surface id | backdrop recomputed for the surface |
+| `blur-tiles` | count | output-aligned 128 × 128 tiles built for that paint |
+| `blur-quality` | cache row spacing | costly damage enables compact blur rows |
+| `compose-ns`, `compose-idle-ns` | ns | measured headless composition with damage or idle, respectively (`WM_BENCH_COMPOSE=1`) |
+| `blur-ns`, `blur-bytes` | ns, bytes | tile construction time and retained tile storage on measured rebuilds |
+| `blur-prewarm-pending` | surface id | a software paint used the solid backdrop while a wallpaper build ran |
+| `blur-prewarm-ns` | ns | snapshot and filter time for a published wallpaper batch |
+| `frame` | frame seq | composed frame handed to backend |
+| `callback-tick` | scheduled CLOCK_MONOTONIC ns | headless callback timer consumed |
+| `present` | frame seq | host presentation/frame done or KMS flip completion |
+| `presentation-presented` | surface id | a feedback object reports presentation |
+| `presentation-discarded` | surface id | a feedback object reports discard |
+| `capture-session` | `id=<n> src=output:<name>\|toplevel:<id>\|region:<x,y,w,h> via=portal\|direct` | session created (ultrawide traces as its region; switchable as its current source; thumbnail and still not traced) |
+| `capture-format` | `id=<n> fmt=<fourcc> max=<w>x<h> mod=<hex>\|shm` | buffers pooled or renegotiated; `shm` for memfd and shm buffers, `<hex>` for dma-buf |
+| `capture-frame` | `id=<n> seq=<seq> rects=<k> crop=<w>x<h> copy-ns=<main-thread ns> worker-ns=<ns>` | `ready` (or direct-protocol equivalent) sent |
+| `capture-idle` | `id=<n>` | capture pending, no damage, nothing scheduled |
+| `capture-skip` | `id=<n> reason=busy` | frame skipped: no free slot (rate caps are the portal's) |
+| `capture-stop` | `id=<n> reason=client\|user\|denied\|source-gone\|version\|error` | session ended |
+| `capture-consent` | `id=<n> exe=<path> answer=once\|session\|always\|deny` | consent answered (`id`: the direct session) |
+
+KMS records `present_kernel_ns` immediately after `present`, with the DRM event timestamp in monotonic nanoseconds.
+
+`wm-bench` injects via virtual keyboard and stamps sends with `stilra_sys::time::monotonic_ns()`.
+
+| Metric | Span |
+| --- | --- |
+| Shortcut dispatch | `key_in` -> `action` |
+| Focus, key to visible | send -> first `frame` after `focus` |
+| Launch, key to first frame | send -> first `frame` after `map` |
+| Launch: dispatch | `key_in` -> `spawn` |
+| Launch: terminal startup | `spawn` -> `map` |
+| Launch: composition | `map` -> `frame` |
+
+Software timing proxies: exclude keyboard hardware, kernel input, scanout, panel response. Reports must say so.
