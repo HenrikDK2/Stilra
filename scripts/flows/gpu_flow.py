@@ -15,6 +15,7 @@ from flow_runner import run
 from idle_flow import idle_dim, output_power
 from layout_flow import BG, DIM, FOCUS
 from multi_output_scale_flow import rotated_pixels
+from protocol_batch_flows import single_pixel_vk
 import sys
 
 
@@ -378,6 +379,7 @@ if __name__ == "__main__":
     flows["share-pq"] = lambda: share_hdr("--renderer", "vulkan", env={"WM_VK_RENDER_NODE": "0"})
     flows["sdr-capture"] = sdr_capture
     flows["sdr-response"] = lambda: color_sdr_flow.color_sdr_response(vulkan_only)
+    flows["single-pixel"] = single_pixel_vk
     flows["rotated-90"] = lambda: rotated_pixels(90, vulkan_only)
 
     for name in gpu_hdr_flow.SCENARIOS:

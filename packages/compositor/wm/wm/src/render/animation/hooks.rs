@@ -214,7 +214,7 @@ impl State {
 
         let surface = &mut self.surfaces[index];
 
-        if surface.pixels.len() < surface.image_w as usize * surface.image_h as usize * 4 {
+        if !crate::render::animated::Picture::of(surface, base).complete() {
             return;
         }
 

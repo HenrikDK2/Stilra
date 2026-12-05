@@ -208,6 +208,14 @@ fn fill(canvas: &mut Canvas<'_>, rect: Rect) {
 
 /// Composite `area` (window coordinates) of `surface`, whose image lies at `image`.
 fn paint(canvas: &mut Canvas<'_>, area: Rect, surface: &Surface, image: Rect) {
+    if let Some(color) = surface.solid_pixel {
+        for y in area.y..area.y + area.h {
+            blend_color(canvas_row(canvas, area, y).as_chunks_mut::<4>().0, color);
+        }
+
+        return;
+    }
+
     let image_width = surface.image_w as usize;
     let column = (area.x - image.x) as usize * BYTES_PER_PIXEL;
     let width = area.w as usize * BYTES_PER_PIXEL;

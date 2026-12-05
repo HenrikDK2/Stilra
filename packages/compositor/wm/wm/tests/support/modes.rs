@@ -64,8 +64,8 @@ pub(super) fn run(mode: &str) -> Option<Result<(), Box<dyn std::error::Error>>> 
         return Some(bell_client::hook());
     }
 
-    if mode == "single-pixel" {
-        return Some(single_pixel_client::run());
+    if matches!(mode, "single-pixel" | "single-pixel-full") {
+        return Some(single_pixel_client::run(mode == "single-pixel-full"));
     }
 
     if mode == "panel-color" {

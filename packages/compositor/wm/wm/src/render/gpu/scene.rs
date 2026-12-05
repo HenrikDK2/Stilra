@@ -1,6 +1,6 @@
 use super::effects::{self, Backdrops};
 use crate::animation::Ghost;
-use crate::render::animated::{Picture, Placement};
+use crate::render::animated::Placement;
 use crate::state::{State, Surface};
 use std::io::{Error, Result};
 use stilra_sys::vk::{Area, Paint, Uploads};
@@ -137,7 +137,7 @@ pub(super) fn upload_ghosts(state: &State, uploads: &mut Uploads<'_>) -> Result<
     for ghost in &state.anim.ghosts {
         let picture = ghost.picture();
 
-        if !complete(&picture) {
+        if !picture.complete() || picture.solid.is_some() {
             continue;
         }
 
@@ -170,25 +170,17 @@ fn draw_ghost(frame: &mut Paint<'_>, ghost: &Ghost, damage: Rect) -> Result<()> 
 
     border(frame, place.tile, clip, place.border, place.border_width)?;
 
-    if !complete(&picture) {
+    if !picture.complete() {
         return Ok(());
     }
 
-    blit(
-        frame,
-        ghost_texture(ghost.id),
-        &place,
-        clip,
-        place.opacity * (picture.multiplier as f32 / u32::MAX as f32),
-    )
-}
+    let opacity = place.opacity * (picture.multiplier as f32 / u32::MAX as f32);
 
-/// Whether `picture` holds its whole image; like the software snapshot, one
-/// without draws only its border.
-fn complete(picture: &Picture<'_>) -> bool {
-    let bytes = picture.width as usize * picture.height as usize * 4;
-
-    picture.width > 0 && picture.height > 0 && picture.pixels.len() >= bytes
+    if let Some(color) = picture.solid {
+        solid(frame, &place, clip, color, opacity)
+    } else {
+        blit(frame, ghost_texture(ghost.id), &place, clip, opacity)
+    }
 }
 
 /// Paints what lies below `target` inside `source` the way effects/sample.rs
@@ -266,7 +258,33 @@ fn draw(
         place.opacity
     };
 
-    blit(frame, surface.id, &place, clip, opacity)
+    if let Some(mut color) = surface.solid_pixel {
+        if state.effects_enabled && surface.force_opaque {
+            color[3] = 255;
+        }
+
+        solid(frame, &place, clip, color, opacity)
+    } else {
+        blit(frame, surface.id, &place, clip, opacity)
+    }
+}
+
+#[inline(never)]
+fn solid(
+    frame: &mut Paint<'_>,
+    place: &Placement,
+    clip: Rect,
+    [blue, green, red, alpha]: [u8; 4],
+    opacity: f32,
+) -> Result<()> {
+    let scissor = place.image.clip(place.content).clip(clip);
+    let color = [red, green, blue, alpha].map(|channel| f32::from(channel) * opacity / 255.0);
+
+    if visible(scissor) && color != [0.0; 4] {
+        frame.fill(area(scissor), color)?;
+    }
+
+    Ok(())
 }
 
 /// Fills the border strips of `tile` inside `clip` with `color`, if any.

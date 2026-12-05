@@ -75,6 +75,12 @@ impl Renderer {
         }
 
         self.propagation.commit(surface);
+
+        if surface.solid_pixel.is_some() {
+            self.damage.remove(&surface.id);
+            return;
+        }
+
         let size = (surface.image_w, surface.image_h);
         let entry = self
             .damage
@@ -120,7 +126,9 @@ impl Renderer {
         let uses_lut = state.sdr_output.is_some() || color::cube(state).is_some();
         uploads.retain(|id| {
             (id == color::LUT && uses_lut)
-                || mapped(id)
+                || state.surfaces.iter().any(|surface| {
+                    surface.id == id && surface.mapped && surface.solid_pixel.is_none()
+                })
                 || scene::ghost_shown(state, id)
                 || hdr::native_shown(state, id)
         });
@@ -136,6 +144,10 @@ impl Renderer {
             let shown = surf.rect.is_some() || surf.visual.is_some();
 
             if !shown || state.overlay_shows(surf.id) || surf.image_w <= 0 || surf.image_h <= 0 {
+                continue;
+            }
+
+            if surf.solid_pixel.is_some() {
                 continue;
             }
 

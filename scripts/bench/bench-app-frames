@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compare headless app frame latency from two release binary directories.
 
-Usage: bench-app-frames AFTER BEFORE {calibrate,osd,picker,thumbnail} [pairs]
+Usage: bench-app-frames AFTER BEFORE SCENARIO [pairs]
 Both directories need the app binaries; AFTER also needs wm, wm-bench and
 examples/flow-client. Pin the caller to its assigned CPUs before running.
 """
@@ -13,19 +13,20 @@ import re
 import signal
 import statistics
 import subprocess
+from time import perf_counter_ns
 
 import bench_paths
 from bench_slot import claim
-from flow_session import line, session
+from flow_session import HELPER, line, session
 from osd_fixture import FONT_CONFIG
 import picker_flow
 
 SIZES = [(1920, 1080), (5120, 1440)]
 CONFIGURE = rb"\.ack_configure\("
-ATTACH = rb"wl_surface@\d+\.attach\(wl_buffer"
-COMMIT = rb"wl_surface@\d+\.commit\("
+SURFACE_ROLE = rb"\.(?:get_layer_surface\(zwlr_layer_surface_v1|get_xdg_surface\(xdg_surface)@\d+, wl_surface@(\d+)"
 RELEASE = rb"wl_buffer@\d+\.release"
 THUMBNAIL = rb"wm_share_pool_v1@\d+\.ready,"
+SOLID = ["solid-software", "solid-vulkan"]
 
 
 def fail(*_args):
@@ -36,10 +37,13 @@ def timestamp(event):
     return float(re.search(rb"\[\s*([\d.]+)\]", event).group(1))
 
 
-def commit_after(log, event):
+def root_surface(log):
+    return re.search(SURFACE_ROLE, line(log, SURFACE_ROLE)).group(1)
+
+
+def commit_after(log, event, surface):
     start = line(log, event)
-    line(log, ATTACH)
-    commit = line(log, COMMIT)
+    commit = line(log, rb"wl_surface@" + surface + rb"\.commit\(")
 
     return timestamp(commit) - timestamp(start)
 
@@ -51,7 +55,7 @@ def app_frame(display, binaries, scenario, compare_pixels):
         command = [binaries / "osd", "power"]
 
     app = display.process(command, env={"WAYLAND_DEBUG": "1"}, stderr=subprocess.PIPE)
-    latency = commit_after(app.stderr, CONFIGURE)
+    latency = commit_after(app.stderr, CONFIGURE, root_surface(app.stderr))
     line(app.stderr, rb"wl_keyboard@\d+\.enter")
     image = bytes(display.frame().data) if compare_pixels else None
     display.send("Escape")
@@ -63,11 +67,12 @@ def app_frame(display, binaries, scenario, compare_pixels):
 def picker_frame(display, scenario, compare_pixels):
     log = display.portal_log
     display.send("Print")
-    latency = commit_after(log, CONFIGURE)
+    surface = root_surface(log)
+    latency = commit_after(log, CONFIGURE, surface)
     line(log, RELEASE)
 
     if scenario == "thumbnail":
-        latency = commit_after(log, THUMBNAIL)
+        latency = commit_after(log, THUMBNAIL, surface)
         line(log, RELEASE)
 
     image = bytes(display.frame().data) if compare_pixels else None
@@ -77,9 +82,40 @@ def picker_frame(display, scenario, compare_pixels):
     return latency, image
 
 
+def solid_frame(display, compare_pixels):
+    app = display.process(
+        [HELPER, "single-pixel-full"], stdin=subprocess.PIPE, stderr=subprocess.PIPE
+    )
+    line(app.stderr, rb"solid configured")
+    start = perf_counter_ns()
+    app.stdin.write(b"color 0 0 0 1711276032\n")
+    app.stdin.flush()
+    line(app.stderr, rb"solid applied")
+    latency = (perf_counter_ns() - start) / 1e6
+    image = bytes(display.frame().data) if compare_pixels else None
+    app.stdin.close()
+    assert app.wait(timeout=5) == 0
+
+    return latency, image
+
+
 def runs(stack, size, versions, scenario):
+    width, height = size
+
+    if scenario in SOLID:
+        renderer = scenario.removeprefix("solid-")
+        displays = [
+            stack.enter_context(
+                session(
+                    "--size", f"{width}x{height}", "--renderer", renderer,
+                    env={"WM_VK_RENDER_NODE": "0"}, wm=binaries / "wm",
+                )
+            )
+            for binaries in versions
+        ]
+        return [lambda verify, display=display: solid_frame(display, verify) for display in displays]
+
     if scenario in ("calibrate", "osd"):
-        width, height = size
         display = stack.enter_context(session("--size", f"{width}x{height}", config=FONT_CONFIG))
 
         return [
@@ -137,7 +173,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("after", type=Path)
     parser.add_argument("before", type=Path)
-    parser.add_argument("scenario", choices=["calibrate", "osd", "picker", "thumbnail"])
+    parser.add_argument("scenario", choices=["calibrate", "osd", "picker", "thumbnail", *SOLID])
     parser.add_argument("pairs", type=int, nargs="?", default=100)
     args = parser.parse_args()
 

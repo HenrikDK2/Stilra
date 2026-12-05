@@ -1,8 +1,9 @@
 //! A layer surface filled by a `wp_single_pixel_buffer_v1` buffer stretched with
 //! `wp_viewport`, driven by stdin commands: `color <r> <g> <b> <a>` (32-bit
 //! premultiplied channels) attaches a new buffer; `alpha <factor>` sets the
-//! `wp_alpha_modifier_v1` multiplier and `alpha-destroy` removes the modifier. Each command prints
-//! `solid applied` once the compositor has processed it.
+//! `wp_alpha_modifier_v1` multiplier, `alpha-destroy` removes the modifier, and
+//! `viewport <width> <height>` changes the destination of the attached pixel.
+//! Each command prints `solid applied` once the compositor has processed it.
 use super::*;
 use std::io::BufRead;
 use wayland_protocols::wp::alpha_modifier::v1::client::{
@@ -16,7 +17,7 @@ use wayland_protocols::wp::viewporter::client::{wp_viewport, wp_viewporter};
 const SIZE: i32 = 100;
 
 struct Solid {
-    configured: bool,
+    size: Option<(u32, u32)>,
 }
 
 delegate_noop!(Solid: ignore wl_compositor::WlCompositor);
@@ -50,14 +51,19 @@ impl Dispatch<layer::ZwlrLayerSurfaceV1, ()> for Solid {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        if let layer::Event::Configure { serial, .. } = event {
+        if let layer::Event::Configure {
+            serial,
+            width,
+            height,
+        } = event
+        {
             role.ack_configure(serial);
-            solid.configured = true;
+            solid.size = Some((width, height));
         }
     }
 }
 
-pub fn run() -> Result<(), Box<dyn std::error::Error>> {
+pub fn run(full: bool) -> Result<(), Box<dyn std::error::Error>> {
     let (_, globals, mut queue) = harness::connect::<Solid>()?;
     let handle = &queue.handle();
     let compositor = globals.bind::<wl_compositor::WlCompositor, _, _>(handle, 1..=4, ())?;
@@ -76,19 +82,30 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         handle,
         (),
     );
-    role.set_size(SIZE as u32, SIZE as u32);
-    role.set_anchor(layer::Anchor::Left | layer::Anchor::Top);
-    role.set_margin(70, 0, 0, 110);
-    viewporter
-        .get_viewport(&surface, handle, ())
-        .set_destination(SIZE, SIZE);
+    if full {
+        role.set_size(0, 0);
+        role.set_anchor(
+            layer::Anchor::Left | layer::Anchor::Top | layer::Anchor::Right | layer::Anchor::Bottom,
+        );
+    } else {
+        role.set_size(SIZE as u32, SIZE as u32);
+        role.set_anchor(layer::Anchor::Left | layer::Anchor::Top);
+        role.set_margin(70, 0, 0, 110);
+    }
+
+    let viewport = viewporter.get_viewport(&surface, handle, ());
     surface.commit();
 
-    let mut solid = Solid { configured: false };
+    let mut solid = Solid { size: None };
 
-    while !solid.configured {
+    while solid.size.is_none() {
         queue.blocking_dispatch(&mut solid)?;
     }
+
+    let (width, height) = solid.size.unwrap_or_default();
+    let (mut width, mut height) = (i32::try_from(width)?, i32::try_from(height)?);
+    viewport.set_destination(width, height);
+    eprintln!("solid configured");
 
     for line in std::io::stdin().lock().lines() {
         let line = line?;
@@ -100,7 +117,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             ("color", &[r, g, b, a]) => {
                 let buffer = pixels.create_u32_rgba_buffer(r, g, b, a, handle, ());
                 surface.attach(Some(&buffer), 0, 0);
-                surface.damage(0, 0, SIZE, SIZE);
+                surface.damage(0, 0, width, height);
                 surface.commit();
                 buffer.destroy();
             }
@@ -110,6 +127,11 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
             ("alpha-destroy", []) => {
                 modifier.take().unwrap().destroy();
+                surface.commit();
+            }
+            ("viewport", &[next_width, next_height]) => {
+                (width, height) = (next_width.try_into()?, next_height.try_into()?);
+                viewport.set_destination(width, height);
                 surface.commit();
             }
             _ => return Err(format!("unknown command {line}").into()),
