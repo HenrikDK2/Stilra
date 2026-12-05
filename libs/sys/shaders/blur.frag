@@ -6,10 +6,11 @@ layout(push_constant) uniform Blur {
     ivec2 src_origin;
     ivec2 src_size;
     int scale;
-    float sigma;
+    float ratio;
     int reach;
     int pass;
     int frost;
+    float norm;
 } p;
 
 // effects/frost.rs xorshift noise: 256 nibbles (value + 8), eight per word.
@@ -61,14 +62,21 @@ void main() {
         pixel = vec4(frost(color, pos) / 255.0, 1.0);
         return;
     }
-    vec3 sum = vec3(0.0);
-    float weights = 0.0;
-    for (int k = -p.reach; k <= p.reach; ++k) {
-        float t = p.reach == 0 ? 0.0 : float(k) / p.sigma;
-        float w = exp(-0.5 * t * t);
-        vec3 tap = p.pass == 0 ? cell(pos + ivec2(k, 0)) : fetch(pos + ivec2(0, k));
-        sum += w * tap;
-        weights += w;
+    if (p.pass == 3) {
+        pixel = vec4(cell(pos), 1.0);
+        return;
     }
-    pixel = vec4(sum / weights, 1.0);
+    // Gaussian weights by recurrence: w(k) = ratio^(k*k), so each step
+    // multiplies the weight by the ratio and the ratio by ratio^2.
+    ivec2 axis = p.pass == 0 ? ivec2(1, 0) : ivec2(0, 1);
+    vec3 sum = fetch(pos);
+    float weight = 1.0;
+    float ratio = p.ratio;
+    float growth = p.ratio * p.ratio;
+    for (int k = 1; k <= p.reach; ++k) {
+        weight *= ratio;
+        ratio *= growth;
+        sum += weight * (fetch(pos - k * axis) + fetch(pos + k * axis));
+    }
+    pixel = vec4(sum * p.norm, 1.0);
 }

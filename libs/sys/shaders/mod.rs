@@ -84,7 +84,8 @@ pub struct Rounded {
     pub opacity: f32,
 }
 
-/// Draw pass 0 (cell average + horizontal), 1 (vertical), then 2 (reconstruct).
+/// Draw pass 3 (cell averages, only when scale > 1), 0 (horizontal), 1
+/// (vertical), then 2 (reconstruct).
 /// Use floating-point intermediates and include the convolution halo plus the
 /// next grid row/column for reconstruction, even beyond output edges. Only
 /// the original scene clamps to output bounds. Output-aligned grid per effects/blur.rs:
@@ -92,19 +93,23 @@ pub struct Rounded {
 /// (radius/(2*scale))^2 - (scale > 1 ? 0.25 : 0))); reach = ceil(3.5*sigma).
 #[repr(C)]
 pub struct Blur {
-    /// Global coordinate of framebuffer texel (0,0), in grid cells for passes 0/1,
+    /// Global coordinate of framebuffer texel (0,0), in grid cells for passes 0/1/3,
     /// output pixels for pass 2.
     pub dst_origin: [i32; 2],
-    /// Global coordinate of source texel (0,0), in pixels for pass 0, cells otherwise.
+    /// Global coordinate of source texel (0,0), in pixels for pass 3 (and pass
+    /// 0 at scale 1), cells otherwise.
     pub src_origin: [i32; 2],
     /// Source texels in use from (0,0); reads clamp into them.
     pub src_size: [i32; 2],
     pub scale: i32,
-    pub sigma: f32,
+    /// Weight of kernel tap 1 relative to tap 0: exp(-0.5 / sigma^2).
+    pub ratio: f32,
     pub reach: i32,
     pub pass: i32,
     /// Frost strength in percent, applied by pass 2 per effects/frost.rs.
     pub frost: i32,
+    /// Reciprocal of the summed kernel weights.
+    pub norm: f32,
 }
 
 /// Parameters from stilra-color Transform::new. Transfer codes: 0 sRGB, 1 PQ, 2 HLG,
@@ -130,6 +135,6 @@ const _: () = {
     use std::mem::{offset_of, size_of};
     assert!(size_of::<Blit>() == 4 && size_of::<Fill>() == 16);
     assert!(size_of::<Rounded>() == 36 && offset_of!(Rounded, opacity) == 32);
-    assert!(size_of::<Blur>() == 44 && offset_of!(Blur, frost) == 40);
+    assert!(size_of::<Blur>() == 48 && offset_of!(Blur, norm) == 44);
     assert!(size_of::<Color>() == 128 && offset_of!(Color, tone) == 112);
 };
