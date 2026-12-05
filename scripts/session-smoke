@@ -16,6 +16,7 @@ import kms_hdr_flow
 import panel_flow
 import focus_flows
 import pointer_flows
+from client_protocol_flows import cursor_shape
 from panel_icons_flow import panel_icons
 from panel_app_flow import (
     panel_rail,
@@ -208,6 +209,7 @@ if __name__ == "__main__":
             *PRIMARY_FLOWS,
             color_management,
             color_representation,
+            cursor_shape,
             foreign_toplevel,
             global_keys,
             invalid,

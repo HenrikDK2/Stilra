@@ -27,6 +27,7 @@ pub struct HostEvents {
     keyboard: Option<wl_keyboard::WlKeyboard>,
     pointer: Option<wl_pointer::WlPointer>,
     pub(crate) over: Option<WlSurface>,
+    pub(crate) cursor: cursor::HostCursor,
 }
 
 struct Slot {
@@ -43,6 +44,7 @@ pub struct Nested {
     shm: wl_shm::WlShm,
 }
 
+mod cursor;
 mod shared;
 use shared::shared_buffer;
 impl Nested {
@@ -55,6 +57,7 @@ impl Nested {
         let shm = g.bind::<wl_shm::WlShm, _, _>(q, 1..=1, ())?;
         let base = g.bind::<xdg_wm_base::XdgWmBase, _, _>(q, 1..=3, ())?;
         let _seat = g.bind::<wl_seat::WlSeat, _, _>(q, 1..=5, ())?;
+        s.host.cursor.bind(&g, q);
         let surface = comp.create_surface(q, ());
         let xdg = base.get_xdg_surface(&surface, q, ());
         let top = xdg.get_toplevel(q, ());
@@ -109,6 +112,8 @@ impl Nested {
     }
 
     pub fn draw(&mut self, s: &mut State) -> Result<()> {
+        s.host.cursor.sync(s.cursor.shape());
+
         if s.host.paced {
             return Ok(());
         }

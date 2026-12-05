@@ -114,8 +114,29 @@ impl Buffer {
         }
 
         self.damage.clear();
-        let Some(cursor) = cursor else { return Ok(()) };
-        let cursor = cursor.clip(s.bounds());
+        let Some(pointer) = cursor else { return Ok(()) };
+
+        if s.output_color.is_none() && self.format != drm::XR30 {
+            let image = s.cursor.image();
+            let sprite = super::cursor::sprite_rect(pointer, image);
+            let shown = sprite.clip(s.bounds());
+
+            for y in shown.y..shown.y + shown.h {
+                // Logical scanline index; the target maps it through its pitch.
+                let start = (y * s.w + shown.x) as usize;
+                let pixels = &mut self.target[start..start + shown.w as usize];
+                let row = (y - sprite.y) as usize;
+                let column = (shown.x - sprite.x) as usize;
+                super::cursor::blend_row(image, row, column, pixels);
+            }
+
+            self.damage.add(shown);
+
+            return Ok(());
+        }
+
+        // 10-bit outputs keep the built-in arrow.
+        let cursor = Rect::new(pointer.x, pointer.y, 12, 20).clip(s.bounds());
         let white = s
             .output_color
             .as_ref()
@@ -139,34 +160,4 @@ impl Buffer {
 
         Ok(())
     }
-}
-
-pub(super) fn cursor_image(card: &drm::Card) -> Result<u32> {
-    let mut dumb = card.create_dumb(64, 64, 32)?;
-    let pitch = dumb.pitch();
-    {
-        let mut map = dumb.map()?;
-
-        for y in 0..64 {
-            let mut row = [0; 256];
-
-            if y < 20 {
-                for x in 0..=y / 2 {
-                    let c = if x == 0 || x == y / 2 { 0 } else { 255 };
-                    row[4 * x..4 * x + 4].copy_from_slice(&[c, c, c, 255])
-                }
-            }
-
-            map.write(y * pitch as usize, &row)?
-        }
-    }
-
-    Ok(card.add_fb2(drm::Framebuffer {
-        width: 64,
-        height: 64,
-        pixel_format: u32::from_le_bytes(*b"AR24"),
-        handles: [dumb.handle(), 0, 0, 0],
-        pitches: [pitch, 0, 0, 0],
-        ..Default::default()
-    })?)
 }

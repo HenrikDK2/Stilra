@@ -19,7 +19,9 @@ events!(wl_seat::WlSeat, (), |s, o, e, _d, q| {
 
         if c.contains(wl_seat::Capability::Pointer) {
             if s.host.pointer.is_none() {
-                s.host.pointer = Some(o.get_pointer(q, ()))
+                let pointer = o.get_pointer(q, ());
+                s.host.cursor.attach(&pointer, q);
+                s.host.pointer = Some(pointer);
             }
         } else if let Some(p) = s.host.pointer.take()
             && p.version() >= 3
@@ -60,10 +62,14 @@ events!(wl_pointer::WlPointer, (), |s, _o, e, _d, _q| {
 
     match e {
         Enter {
+            serial,
             surface_x,
             surface_y,
             ..
-        } => s.repoint(0, surface_x, surface_y),
+        } => {
+            s.host.cursor.entered(serial);
+            s.repoint(0, surface_x, surface_y);
+        }
         Motion {
             time,
             surface_x,

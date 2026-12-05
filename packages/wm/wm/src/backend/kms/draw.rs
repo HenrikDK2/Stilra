@@ -67,6 +67,7 @@ impl Session<'_> {
                 || (self.plan.policy == "fullscreen"
                     && id.is_some_and(|id| s.model.fullscreen(id))));
         let changed = enabled != self.enabled;
+        self.note_cursor_image(&s.cursor);
 
         if !self.modeset && !changed && !self.due {
             if enabled && driver == self.driver {
@@ -154,9 +155,8 @@ impl Session<'_> {
             req.set(self.plan.crtc, prop, enabled.into())?
         }
 
-        if let Some(p) = &self.cursor_plane {
-            req.set(p.id, &p.x, self.cursor.x as u64)?;
-            req.set(p.id, &p.y, self.cursor.y as u64)?
+        if let Some(p) = &mut self.cursor_plane {
+            p.place(req, self.cursor, &s.cursor)?;
         }
 
         let flags = drm::PAGE_FLIP_EVENT

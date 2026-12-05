@@ -22,6 +22,7 @@ pub enum Event {
     Animation(&'static str, u32, bool),
     Capture(crate::capture::CaptureEvent),
     Text(Box<str>),
+    Protocol(crate::handlers::protocol_trace::ProtocolEvent),
 }
 
 pub struct Trace {
@@ -98,6 +99,7 @@ impl Trace {
                     Event::ColorRepresentation(change) => writeln!(out, "{ns} {change}")?,
                     Event::Color(change) => writeln!(out, "{ns} {change}")?,
                     Event::Capture(event) => writeln!(out, "{ns} {event}")?,
+                    Event::Protocol(event) => writeln!(out, "{ns} {event}")?,
                     Event::Config(status) => writeln!(out, "{ns} config {status}")?,
                     Event::Float(id, on) => writeln!(out, "{ns} float {id}:{}", u8::from(*on))?,
                     Event::Key(k, p) => writeln!(out, "{ns} key_in {k}:{}", u8::from(*p))?,

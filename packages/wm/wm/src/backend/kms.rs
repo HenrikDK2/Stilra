@@ -1,11 +1,12 @@
 mod buffer;
+mod cursor;
 mod dispatch;
 mod draw;
 pub(crate) mod plan;
 pub(crate) mod scanout;
 mod target;
 use crate::state::State;
-use buffer::{Buffer, cursor_image};
+use buffer::Buffer;
 use plan::Result;
 pub use plan::{Options, Plan};
 use std::{io, os::fd::AsFd};
@@ -19,13 +20,12 @@ pub(crate) use target::Pixels;
 use wm_core::layout::Rect;
 
 struct CursorPlane<'a> {
-    /// Framebuffer of the cursor sprite.
-    image: u32,
     id: u32,
     fb: drm::ScalarProperty<'a>,
     crtc: drm::ScalarProperty<'a>,
     x: drm::ScalarProperty<'a>,
     y: drm::ScalarProperty<'a>,
+    images: cursor::CursorImages,
 }
 
 struct KeyboardPointer {
@@ -70,6 +70,7 @@ pub struct Session<'a> {
     scanout_device: Option<scanout::CardDevice<'a>>,
     /// A client buffer was on the primary plane last frame.
     scanned_out: bool,
+    cursor_generation: u64,
 }
 
 #[derive(PartialEq, Eq)]
@@ -80,10 +81,6 @@ enum FlipMode {
 }
 
 impl<'a> Session<'a> {
-    #[expect(
-        clippy::too_many_lines,
-        reason = "quality backlog: extract named steps"
-    )]
     pub fn new(
         plan: &'a Plan,
         tty: &'a Console,
@@ -106,28 +103,8 @@ impl<'a> Session<'a> {
         let mut flip = card.atomic_request();
         let mut fb = None;
         let mut vrr = None;
-        let image = plan.cursor.and_then(|_| cursor_image(card).ok());
-        let mut cursor_plane = None;
-
-        if let (Some(id), Some(image)) = (plan.cursor, image) {
-            let prop = |key: &str| -> Result<_> {
-                let p = plan
-                    .props
-                    .iter()
-                    .find(|p| p.0 == id && p.1 == key)
-                    .ok_or("missing cursor property")?;
-                Ok(card.scalar_property(p.2)?)
-            };
-
-            cursor_plane = Some(CursorPlane {
-                image,
-                id,
-                fb: prop("FB_ID")?,
-                crtc: prop("CRTC_ID")?,
-                x: prop("CRTC_X")?,
-                y: prop("CRTC_Y")?,
-            });
-        }
+        let cursor_plane = cursor::plane(plan)?;
+        let image = cursor_plane.as_ref().map(|plane| plane.images.fb());
 
         for (obj, key, id, value) in &plan.props {
             let prop = card.scalar_property(*id)?;
@@ -202,6 +179,7 @@ impl<'a> Session<'a> {
             cursor_moved: false,
             scanout_device: None,
             scanned_out: false,
+            cursor_generation: 0,
             cursor: Rect::new(0, 0, 12, 20),
         })
     }

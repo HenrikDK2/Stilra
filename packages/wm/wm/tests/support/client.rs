@@ -70,6 +70,7 @@ mod policy_client;
 mod popup_client;
 mod presentation_client;
 mod primary_client;
+mod protocols_client;
 mod resize_client;
 mod screencopy_client;
 mod share_client;
@@ -121,6 +122,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     if mode == "panel" {
         return panel_client::run();
+    }
+
+    if mode.starts_with("proto-") {
+        return protocols_client::run(&mode);
     }
 
     if mode.starts_with("color-") {

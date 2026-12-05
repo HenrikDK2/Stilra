@@ -39,9 +39,15 @@ impl Session<'_> {
         }
 
         let device = self.scanout_device.as_mut().expect("device created above");
+        let hotspot = state.cursor.image().hotspot;
         let cursor = self.cursor_plane.as_ref().map(|plane| CursorImage {
-            fb: plane.image,
-            rect: Rect::new(self.cursor.x, self.cursor.y, CURSOR_SIZE, CURSOR_SIZE),
+            fb: plane.images.fb(),
+            rect: Rect::new(
+                self.cursor.x - hotspot.0 as i32,
+                self.cursor.y - hotspot.1 as i32,
+                CURSOR_SIZE,
+                CURSOR_SIZE,
+            ),
         });
 
         let client = state.scan_out(device, cursor).is_some();

@@ -5,6 +5,7 @@ mod backend;
 mod capture;
 mod commands;
 mod config;
+mod cursor_theme;
 mod drag;
 mod effects;
 mod gpu;

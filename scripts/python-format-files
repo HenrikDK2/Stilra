@@ -101,3 +101,4 @@ packages/wm/wm-bench/src/desktop_zero_copy.py
 scripts/bench-zero-copy
 scripts/animation_flow.py
 scripts/bench-animations
+scripts/client_protocol_flows.py
