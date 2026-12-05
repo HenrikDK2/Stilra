@@ -47,7 +47,7 @@ lint-policy:
 [private]
 lint-rust:
     @cargo fmt --all -- --check
-    @cargo clippy --quiet --locked --workspace --all-targets -- -D warnings
+    @cargo clippy --quiet --locked --profile flow --workspace --all-targets -- -D warnings
 
 # Verify formatting, lints, tests and release compilation.
 check: lint-preflight
