@@ -14,9 +14,7 @@ See the [behavior specification](behavior.md). After merge, lead alone clears th
 | Work | Area |
 | --- | --- |
 | Owner live trial of the desktop | owner |
-| Screenshot tool design (owner approval), screenshare picker UI | live-screenshot |
-| Firefox gets no window in session | live-firefox |
-| Session teardown: Plasma froze after Stilra | live-session-exit |
+| Screenshot package (approved design) | live-screenshot |
 
 ## Next (unblocked, not started)
 
@@ -50,7 +48,7 @@ See the [behavior specification](behavior.md). After merge, lead alone clears th
 - Files: list and grid, thumbnails, bookmarks, archive operations, removable drives, clipboard and drag, FileManager1 activation and image flashing.
 - Shared APIs: shell client facade, GUI, services, platform and protocol libraries; component crates own app policy.
 - Tooling: scoped lint, cached builds, named headless flows, parser robustness and paired benchmark gate.
-- Live trial fixes: greeter exec, mouse, shm, polkit, local logs and crash files, evdev roles, login env and shell, Look rendering (software dma-buf copy), dark Sunity cursor default.
+- Live trial fixes: greeter exec, mouse, shm, polkit, local logs and crash files, evdev roles, login env and shell, Look rendering (software dma-buf copy), dark Sunity cursor default, Firefox dma-buf release, session teardown, portal-only screenshare picker, Alacritty default with KDE blur.
 - Stage 2: [cost ranking](benchmarks/cost-ranking.md) and [renderer baseline](benchmarks/2026-12-05-s2-renderer-comparison.md).
 
 ## Stage 2: bug fixing and performance
