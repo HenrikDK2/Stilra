@@ -17,6 +17,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::{
 };
 
 use stilra_sys::memory::OutputMemory;
+use stilra_wlclient::{Scale, Scaling, Size, SurfaceScale};
 
 use super::session::State;
 
@@ -47,6 +48,7 @@ pub struct Surface {
     pub kind: Kind,
     pub surface: WlSurface,
     role: ZwlrLayerSurfaceV1,
+    scale: SurfaceScale,
     /// Logical size from the last configure; zero until mapped.
     pub size: (i32, i32),
     slot: Option<Slot>,
@@ -63,9 +65,11 @@ impl Surface {
         compositor: &WlCompositor,
         shell: &ZwlrLayerShellV1,
         output: Option<&WlOutput>,
+        scaling: &Scaling,
         queue: &QueueHandle<State>,
     ) -> Self {
         let surface = compositor.create_surface(queue, kind);
+        let scale = SurfaceScale::new(scaling, &surface, queue, kind);
         let role = shell.get_layer_surface(
             &surface,
             output,
@@ -84,6 +88,7 @@ impl Surface {
             kind,
             surface,
             role,
+            scale,
             size: (0, 0),
             slot: None,
             busy: false,
@@ -110,14 +115,33 @@ impl Surface {
         self.busy
     }
 
-    /// Copies `pixels` (premultiplied ARGB, `size` wide) into the buffer and commits.
+    /// Scale the overlay is drawn at.
+    pub fn scale(&self) -> Scale {
+        self.scale.scale()
+    }
+
+    /// Buffer size in pixels at the current scale.
+    fn buffer_size(&self) -> (i32, i32) {
+        let scale = self.scale();
+
+        (scale.physical(self.size.0), scale.physical(self.size.1))
+    }
+
+    /// Pixels a frame for this surface holds.
+    pub fn pixel_count(&self) -> usize {
+        let (width, height) = self.buffer_size();
+
+        width.max(0) as usize * height.max(0) as usize
+    }
+
+    /// Copies `pixels` (premultiplied ARGB, `pixel_count` of them) into the buffer and commits.
     pub fn present(&mut self, pixels: &[u32], shm: &WlShm, queue: &QueueHandle<State>) {
-        let (width, height) = self.size;
+        let (width, height) = self.buffer_size();
 
         if self
             .slot
             .as_ref()
-            .is_none_or(|slot| (slot.width, slot.height) != self.size)
+            .is_none_or(|slot| (slot.width, slot.height) != (width, height))
         {
             let bytes = width as usize * height as usize * 4;
             let Ok((memory, file)) = OutputMemory::wayland_pool(bytes) else {
@@ -149,6 +173,8 @@ impl Surface {
         };
 
         slot.memory.copy_pixels(0, pixels);
+        self.scale
+            .place(&self.surface, Size::new(self.size.0 as u32, self.size.1 as u32));
         self.surface.attach(Some(&slot.buffer), 0, 0);
         self.surface.damage_buffer(0, 0, width, height);
         self.surface.commit();

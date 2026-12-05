@@ -60,7 +60,7 @@ impl Host {
         let (width, height) = surface.size;
 
         self.pixels.clear();
-        self.pixels.resize(width as usize * height as usize, 0);
+        self.pixels.resize(surface.pixel_count(), 0);
         scrim(&mut self.pixels, PICKER_SCRIM);
 
         let catalog = &link.state.feed.catalog;
@@ -75,7 +75,7 @@ impl Host {
 
         let mut painter = Painter::new(
             &mut self.pixels,
-            (width, height),
+            ((width, height), surface.scale()),
             &mut self.shapes,
             text,
             &look.theme,
@@ -112,12 +112,12 @@ impl Host {
         let (width, height) = surface.size;
 
         self.pixels.clear();
-        self.pixels.resize(width as usize * height as usize, 0);
-        region.paint_scrim(&mut self.pixels, region_scrim(&look));
+        self.pixels.resize(surface.pixel_count(), 0);
+        region.paint_scrim(&mut self.pixels, surface.scale(), region_scrim(&look));
 
         let mut painter = Painter::new(
             &mut self.pixels,
-            (width, height),
+            ((width, height), surface.scale()),
             &mut self.shapes,
             text,
             &look.theme,
@@ -152,12 +152,12 @@ impl Host {
         let (width, height) = surface.size;
 
         self.pixels.clear();
-        self.pixels.resize(width as usize * height as usize, 0);
+        self.pixels.resize(surface.pixel_count(), 0);
         wash(&mut self.pixels, PICKER_SCRIM);
 
         let mut painter = Painter::new(
             &mut self.pixels,
-            (width, height),
+            ((width, height), surface.scale()),
             &mut self.shapes,
             text,
             &look.theme,

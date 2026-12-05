@@ -62,6 +62,15 @@ impl Style {
         Self { weight, ..self }
     }
 
+    /// The style with its size in buffer pixels at `scale`: for the `Text::draw*`
+    /// methods, which work in buffer pixels.
+    pub fn scaled(self, scale: Scale) -> Self {
+        Self {
+            px: scale.physical(self.px),
+            ..self
+        }
+    }
+
     /// Height of a line box.
     pub const fn line(self) -> i32 {
         self.px * 14 / 10

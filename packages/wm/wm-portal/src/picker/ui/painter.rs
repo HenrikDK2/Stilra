@@ -2,7 +2,7 @@
 //! every picker widget reads. Shapes, lines and clipping come from
 //! [`stilra_ui::Painter`] through `Deref`.
 use std::ops::{Deref, DerefMut};
-use stilra_ui::{Brush, Rect, Rgba, Shapes, Text, Theme, text::Style};
+use stilra_ui::{Brush, Rect, Rgba, Scale, Shapes, Text, Theme, text::Style};
 
 pub struct Painter<'a> {
     pub ui: stilra_ui::Painter<'a>,
@@ -27,16 +27,16 @@ impl DerefMut for Painter<'_> {
 }
 
 impl<'a> Painter<'a> {
-    /// Painter over a `size` buffer of tightly packed pixels at scale 1.
+    /// Painter over a buffer of tightly packed pixels for a surface of logical `size` at `scale`.
     pub fn new(
         pixels: &'a mut [u32],
-        size: (i32, i32),
+        (size, scale): ((i32, i32), Scale),
         shapes: &'a mut Shapes,
         text: &'a mut Text,
         theme: &'a Theme,
     ) -> Self {
         Self {
-            ui: stilra_ui::Painter::new(pixels, size, 1, shapes),
+            ui: stilra_ui::Painter::new(pixels, size, scale, shapes),
             text,
             theme,
         }
@@ -63,16 +63,21 @@ impl<'a> Painter<'a> {
     }
 
     pub fn label(&mut self, text: &str, style: Style, x: i32, y: i32, rgba: Rgba) {
-        self.text
-            .draw(&mut self.ui.canvas, text, style, (x, y), rgba);
+        let scale = self.ui.scale();
+        let at = (scale.physical(x), scale.physical(y));
+        let style = style.scaled(scale);
+
+        self.text.draw(&mut self.ui.canvas, text, style, at, rgba);
     }
 
     pub fn label_centered(&mut self, text: &str, style: Style, area: Rect, rgba: Rgba) {
+        let scale = self.ui.scale();
         let (center_x, _) = area.center();
         let y = area.y + (area.height - style.line()) / 2;
+        let at = (scale.physical(center_x), scale.physical(y));
 
         self.text
-            .draw_centered(&mut self.ui.canvas, text, style, (center_x, y), rgba);
+            .draw_centered(&mut self.ui.canvas, text, style.scaled(scale), at, rgba);
     }
 
     /// Wrapped paragraph; returns the height used.
@@ -84,8 +89,17 @@ impl<'a> Painter<'a> {
         max_lines: usize,
         rgba: Rgba,
     ) -> i32 {
-        self.text
-            .draw_wrapped(&mut self.ui.canvas, text, style, (area, max_lines), rgba)
+        let scale = self.ui.scale();
+        let style = style.scaled(scale);
+        let used = self.text.draw_wrapped(
+            &mut self.ui.canvas,
+            text,
+            style,
+            (area.scaled(scale), max_lines),
+            rgba,
+        );
+
+        scale.logical_ceil(used)
     }
 
     /// 2 px focus outline, 2 px outside the widget.

@@ -7,7 +7,7 @@ use super::{
     ui::input::{Key, Pointer},
 };
 
-use stilra_wlclient::Seat;
+use stilra_wlclient::{Scale, ScaleHandler, Scaling, Seat};
 use wayland_client::{
     Connection, Dispatch, QueueHandle,
     protocol::{
@@ -34,6 +34,8 @@ pub enum Event {
     /// The surface entered an output (`State::output_of` knows it).
     Entered(Kind),
     Released(Kind),
+    /// The compositor prefers a new scale for the surface: repaint at its size.
+    Scale,
     Key(Kind, Key),
     Pointer(Kind, Pointer),
 }
@@ -49,6 +51,7 @@ pub struct Globals {
     pub shm: Option<WlShm>,
     pub shell: Option<ZwlrLayerShellV1>,
     pub outputs: Vec<OutputName>,
+    pub scaling: Scaling,
 }
 
 #[derive(Default)]
@@ -102,6 +105,12 @@ impl Dispatch<WlRegistry, ()> for State {
                 globals.compositor = Some(registry.bind(name, version.min(5), queue, ()))
             }
             "wl_shm" => globals.shm = Some(registry.bind(name, 1, queue, ())),
+            "wp_fractional_scale_manager_v1" => globals
+                .scaling
+                .set_fractional_manager(registry.bind(name, 1, queue, ())),
+            "wp_viewporter" => globals
+                .scaling
+                .set_viewporter(registry.bind(name, 1, queue, ())),
             "zwlr_layer_shell_v1" => {
                 globals.shell = Some(registry.bind(name, version.min(4), queue, ()))
             }
@@ -118,6 +127,16 @@ impl Dispatch<WlRegistry, ()> for State {
             }
             _ => {}
         }
+    }
+}
+
+stilra_wlclient::delegate_scaling!(State);
+
+impl ScaleHandler for State {
+    type Key = Kind;
+
+    fn scale_changed(&mut self, _: Kind, _: Scale) {
+        self.events.push(Event::Scale);
     }
 }
 
