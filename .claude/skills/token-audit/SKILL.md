@@ -1,6 +1,6 @@
 ---
 name: token-audit
-description: Token audit phase. Owner says "run the token audit/token phase" or "/token-audit [hours]". Spawns one read-only analysis agent over recent lead, subagent and Codex worker sessions and returns ranked, data-grounded token-saving changes. Default window 4 hours.
+description: Token audit phase. Owner says "run the token audit/token phase" or "/token-audit [hours]". Measures recent lead, subagent and Codex worker sessions and implements safe token savings. Default window 4 hours.
 ---
 
 # Token audit phase
@@ -11,7 +11,7 @@ Goal: find distinct, actionable changes that cut token usage without hurting ans
 
 0. Ask the owner how many agents to use (AskUserQuestion: 1 (Recommended), 2, 3, 4). Go on once answered.
    - 1 agent: it runs the whole brief.
-   - N agents: N-1 measurement agents get disjoint session groups (lead plus subagents, then the Codex workers split evenly) and return raw findings with evidence. The last agent gets their findings and writes the report. Spawn the measurement agents in one message.
+   - N agents: N-1 read-only measurement agents get disjoint session groups (lead plus subagents, then the Codex workers split evenly) and return findings with evidence. The last agent writes the report and implements safe recommendations. Spawn the measurement agents in one message.
 1. Window: the argument in hours (default 4). Find the sessions modified within it:
    - lead and subagent transcripts: `~/.claude/projects/-home-henrik-Documents-DE/**/*.jsonl`
    - Codex worker rollouts: `~/.codex/sessions/<yyyy>/<mm>/<dd>/rollout-*.jsonl`
@@ -21,11 +21,11 @@ Goal: find distinct, actionable changes that cut token usage without hurting ans
 4. When the report arrives:
    - Save it as `token-audits/<yyyy-mm-dd-hhmm>.md` in the memory project directory, not in the repo.
    - Give the owner the summary, the shortlist and the estimate. Keep the full list in the file.
-   - Ask before changing AGENTS.md, hooks or settings. Lead-behavior changes go to memory at once.
+   - Review the audit branch and its check-ok SHA before merging. Route owner-level settings to the owner.
 
 ## Agent brief (fill in the paths and the window)
 
-Read-only. Do not edit the repo, commit, build, message agents or contact external services. Scratch space is `/tmp/token-audit/`.
+Keep source sessions read-only. Scratch space is `/tmp/token-audit/`. Measurement agents stop after returning findings.
 
 - Measure with `python3 -I` or `jq`. Never read a whole transcript.
 - Reuse `.claude/skills/token-audit/measure.py` if it exists. Otherwise write one consolidated script, and at the end save it there as a single file, under 300 lines, with a usage docstring. The lead commits it.
@@ -57,4 +57,6 @@ Return:
 5. An overall estimate with its assumptions and no false precision.
 6. Limits: what could not be read or measured.
 
-Describe the patterns abstractly. Never quote emails, names or other personal data.
+Describe patterns abstractly. Never quote emails, names or other personal data.
+
+The audit agent implements every safe recommendation in its own worktree branch from main. Follow AGENTS.md and commit each change. Skip and report changes that could lower code-output quality, including correctness, required reading or review depth. Ask the owner only when genuinely uncertain. Run `just check` on the final SHA and hand it to the lead with the applied and skipped recommendations.

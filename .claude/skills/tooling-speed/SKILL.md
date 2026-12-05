@@ -50,4 +50,7 @@ Goal: faster internal tools with identical results. Every check, lint rule, flow
 > - Prove identical coverage: flow, test and lint counts before and after, plus one deliberately broken input still failing.
 > Deps rule: workspace crates plus `wayland-*` only; tooling stays Python stdlib, just and nix.
 > Messages: none for progress. Message the lead only for a decision or blocker, or with one final handoff.
+> Use the lead’s agent ID and server ID from the brief.
+> Call Paseo `send_agent_prompt` with `{agentId: "<lead agent ID>", prompt: "<message>", notifyOnFinish: false}`.
+> Include `serverId: "<lead server ID>"` if the lead is on another host; include the check-ok SHA in the final handoff.
 > Handoff: check-ok SHA, before/after table, round score, coverage proof, rejected trials, and a `roadmap:` line. Headless only: never the live session, no KMS.
