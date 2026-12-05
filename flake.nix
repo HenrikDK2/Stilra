@@ -38,6 +38,7 @@
         inherit buildInputs;
         packages = with pkgs; [
           rust pkg-config mold foot just hyperfine perf strace bpftrace heaptrack glslang spirv-tools
+          (writeShellScriptBin "mold-linker" (builtins.readFile ./scripts/dev/mold-linker))
           dbus wayland-utils wlr-randr grim wtype weston cage cargo-bloat cargo-nextest python3 ruff
           libarchive  # bsdtar: files archive extract and compress flows
           papirus-icon-theme  # panel app icons (GPL-3.0): installed theme on XDG_DATA_DIRS, never vendored
@@ -52,6 +53,11 @@
           pkgs.pipewire pkgs.gst_all_1.gstreamer pkgs.gst_all_1.gst-plugins-base
         ];
         LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath libraries + ":/run/opengl-driver/lib";
+        shellHook = ''
+          if [ -f scripts/dev/seed-target.py ]; then
+            python3 scripts/dev/seed-target.py
+          fi
+        '';
       };
 
       packages.${system} = packages;
