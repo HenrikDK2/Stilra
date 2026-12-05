@@ -52,6 +52,11 @@
           pkgs.pipewire pkgs.gst_all_1.gstreamer pkgs.gst_all_1.gst-plugins-base
         ];
         LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath libraries + ":/run/opengl-driver/lib";
+        shellHook = ''
+          if [ -f scripts/dev/seed-target.py ]; then
+            python3 scripts/dev/seed-target.py
+          fi
+        '';
       };
 
       packages.${system} = packages;
