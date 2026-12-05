@@ -1,6 +1,7 @@
 mod callbacks;
 mod effects;
 mod options;
+mod propagation;
 mod scene;
 use crate::{
     render::Damage,
@@ -23,7 +24,8 @@ pub struct Renderer {
     pending: Option<OwnedFd>,
     software: bool,
     completed_callbacks: bool,
-    propagation: effects::Propagation,
+    propagation: propagation::Propagation,
+    caches: effects::BlurCaches,
     /// Start of the measured frame in flight, for its GPU-inclusive compose time.
     measured_ns: Option<u64>,
 }
@@ -36,7 +38,8 @@ impl Renderer {
             pending: None,
             software: true,
             completed_callbacks: false,
-            propagation: effects::Propagation::default(),
+            propagation: propagation::Propagation::default(),
+            caches: effects::BlurCaches::default(),
             measured_ns: None,
         }
     }
@@ -108,7 +111,7 @@ impl Renderer {
             }
         }
 
-        let backdrops = effects::prepare(state, &mut uploads)?;
+        let backdrops = effects::prepare(state, &mut uploads, &mut self.caches)?;
         let mut paint = uploads.paint();
         scene::paint(state, &mut paint, &backdrops)?;
 
@@ -172,10 +175,11 @@ impl State {
 
             if software {
                 gpu.propagation.clear();
+                gpu.caches.clear();
                 crate::backend::headless::compose(self, measure);
             } else {
                 let start = measure.then(stilra_sys::time::monotonic_ns);
-                gpu.propagation.apply(self);
+                gpu.propagation.apply(self, &mut gpu.caches);
                 let (fd, backdrops) = gpu.draw(self)?;
 
                 if backdrops != 0 {

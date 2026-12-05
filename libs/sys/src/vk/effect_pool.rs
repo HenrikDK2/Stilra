@@ -1,0 +1,143 @@
+//! Per-canvas pool of effect images and the blur caches kept across frames.
+use super::QuadPipelines;
+use super::layers::{EffectImage, Kind};
+use std::collections::HashMap;
+use std::io::Result;
+use std::rc::Rc;
+
+/// Image edges round up to this many pixels, so nearby sizes share images.
+const SIZE_STEP: u32 = 64;
+
+/// Frames an unused image survives before it is freed.
+const IDLE_FRAMES: u64 = 32;
+
+/// A float image kept across frames, holding blurred grid cells.
+pub(super) struct CacheImage {
+    pub image: EffectImage,
+    /// Grid cell of texel (0, 0) and cells in use.
+    pub cells: [i32; 2],
+    pub size: [i32; 2],
+    /// Whether a pass wrote it, so later passes preserve its texels.
+    pub written: bool,
+}
+
+/// Effect images of one canvas, reused across frames.
+#[derive(Default)]
+pub(super) struct EffectImages {
+    images: Vec<EffectImage>,
+    frame: u64,
+    /// Blurred grid caches by caller id, kept until the caller drops them.
+    caches: HashMap<u32, CacheImage>,
+    /// Dropped caches, kept until the frame that may have read them completes.
+    retired: Vec<CacheImage>,
+}
+
+impl EffectImages {
+    /// Starts a frame: every image is free again, and images idle for
+    /// `IDLE_FRAMES` frames are freed. The previous frame has completed.
+    pub fn rewind(&mut self) {
+        self.frame += 1;
+        let frame = self.frame;
+        self.images.retain(|image| image.used + IDLE_FRAMES > frame);
+        self.retired.clear();
+    }
+
+    /// Frees every image no request of this frame uses. The previous frame
+    /// has completed.
+    pub fn release_idle(&mut self) {
+        let frame = self.frame;
+        self.images.retain(|image| image.used == frame);
+    }
+
+    /// Returns the index of an image of `kind` at least `width` x `height`
+    /// that serves no other request this frame, creating one if needed.
+    pub fn acquire(
+        &mut self,
+        graphics: &Rc<QuadPipelines>,
+        kind: Kind,
+        width: u32,
+        height: u32,
+    ) -> Result<usize> {
+        let frame = self.frame;
+        let free = self.images.iter().position(|image| {
+            image.used != frame
+                && image.kind == kind
+                && image.width >= width
+                && image.height >= height
+        });
+
+        let index = match free {
+            Some(index) => index,
+            None => {
+                let round = |edge: u32| edge.div_ceil(SIZE_STEP) * SIZE_STEP;
+                let image = EffectImage::new(graphics.clone(), kind, round(width), round(height))?;
+                self.images.push(image);
+                self.images.len() - 1
+            }
+        };
+
+        self.images[index].used = frame;
+
+        Ok(index)
+    }
+
+    pub fn get(&self, index: usize) -> &EffectImage {
+        &self.images[index]
+    }
+
+    /// Bytes held by effect images and caches.
+    pub fn bytes(&self) -> usize {
+        let pool: usize = self.images.iter().map(EffectImage::bytes).sum();
+        let caches: usize = self.caches.values().map(|cache| cache.image.bytes()).sum();
+
+        pool + caches
+    }
+
+    /// Makes cache `id` hold exactly `size` cells from `cells`. Returns true
+    /// when its texels are new and must all be written.
+    pub fn cache(
+        &mut self,
+        graphics: &Rc<QuadPipelines>,
+        id: u32,
+        cells: [i32; 2],
+        size: [i32; 2],
+    ) -> Result<bool> {
+        if let Some(cache) = self.caches.get(&id)
+            && cache.cells == cells
+            && cache.size == size
+        {
+            return Ok(false);
+        }
+
+        let image = EffectImage::new(
+            graphics.clone(),
+            Kind::Float,
+            size[0] as u32,
+            size[1] as u32,
+        )?;
+        let cache = CacheImage {
+            image,
+            cells,
+            size,
+            written: false,
+        };
+
+        self.retired.extend(self.caches.insert(id, cache));
+
+        Ok(true)
+    }
+
+    pub fn cached(&self, id: u32) -> Option<&CacheImage> {
+        self.caches.get(&id)
+    }
+
+    pub fn cached_mut(&mut self, id: u32) -> Option<&mut CacheImage> {
+        self.caches.get_mut(&id)
+    }
+
+    /// Frees caches whose id `keep` rejects once this frame completes.
+    pub fn retain_caches(&mut self, keep: impl Fn(u32) -> bool) {
+        let dropped = self.caches.extract_if(|id, _| !keep(*id));
+        self.retired.extend(dropped.map(|(_, cache)| cache));
+    }
+}

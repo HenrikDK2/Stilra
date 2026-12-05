@@ -1,9 +1,9 @@
 //! Offscreen images for effects: backdrop layers and blur intermediates.
 //!
 //! Images stay in `GENERAL` layout, so one descriptor set samples them after
-//! any render pass that wrote them. A pool hands each request its own image
-//! for the frame and keeps images across frames, so steady effects allocate
-//! nothing.
+//! any render pass that wrote them. effect_pool.rs hands each request its
+//! own image for the frame and keeps images across frames, so steady effects
+//! allocate nothing.
 use super::ffi::*;
 use super::pipelines::{
     VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_FORMAT_R16G16B16A16_SFLOAT, VK_IMAGE_VIEW_TYPE_2D,
@@ -27,11 +27,16 @@ const VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT: u32 = 0x10;
 /// `VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT` from vulkan_core.h.
 const VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT: u32 = 0x100;
 
-/// Image edges round up to this many pixels, so nearby sizes share images.
-const SIZE_STEP: u32 = 64;
-
-/// Frames an unused image survives before it is freed.
-const IDLE_FRAMES: u64 = 32;
+/// Barrier points around a render pass into an effect image.
+#[derive(Clone, Copy)]
+pub(super) enum Stage {
+    /// Before a pass that overwrites what is read later: drop old contents.
+    Discard,
+    /// Before a pass into part of an image whose other texels stay valid.
+    Preserve,
+    /// After a pass: make the color writes visible to fragment shader reads.
+    Written,
+}
 
 /// Pixel formats of effect images.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -81,11 +86,16 @@ pub(super) struct EffectImage {
     pub(super) width: u32,
     pub(super) height: u32,
     /// Frame number of the last request served by this image.
-    used: u64,
+    pub(super) used: u64,
 }
 
 impl EffectImage {
-    fn new(graphics: Rc<QuadPipelines>, kind: Kind, width: u32, height: u32) -> Result<Self> {
+    pub(super) fn new(
+        graphics: Rc<QuadPipelines>,
+        kind: Kind,
+        width: u32,
+        height: u32,
+    ) -> Result<Self> {
         let mut image = Self {
             graphics,
             image: null_mut(),
@@ -247,23 +257,18 @@ impl EffectImage {
         Ok(())
     }
 
-    /// Records a barrier before (`written == false`) or after a render pass
-    /// into this image. Before: drop old contents, wait for earlier work.
-    /// After: make the color writes visible to fragment shader reads.
-    pub(super) fn barrier(&self, command: Handle, written: bool) {
-        let (src_access_mask, dst_access_mask) = if written {
-            (
-                VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
-                VK_ACCESS_SHADER_READ_BIT,
-            )
-        } else {
-            (0, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT)
-        };
+    /// Records the barrier for `stage` of a render pass into this image.
+    pub(super) fn barrier(&self, command: Handle, stage: Stage) {
+        let written = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
 
-        let old_layout = if written {
-            VK_IMAGE_LAYOUT_GENERAL
-        } else {
-            VK_IMAGE_LAYOUT_UNDEFINED
+        let (src_access_mask, dst_access_mask, old_layout) = match stage {
+            Stage::Discard => (0, written, VK_IMAGE_LAYOUT_UNDEFINED),
+            Stage::Preserve => (
+                written | VK_ACCESS_SHADER_READ_BIT,
+                written,
+                VK_IMAGE_LAYOUT_GENERAL,
+            ),
+            Stage::Written => (written, VK_ACCESS_SHADER_READ_BIT, VK_IMAGE_LAYOUT_GENERAL),
         };
 
         let barrier = ImageMemoryBarrier {
@@ -278,13 +283,13 @@ impl EffectImage {
             ..Default::default()
         };
 
-        // SAFETY: callers record outside a render pass. UNDEFINED discards
-        // contents, which every pass overwrites before reading; after a pass
-        // the image is in GENERAL.
+        // SAFETY: callers record outside a render pass. Discard is used only
+        // where the pass overwrites everything later read; preserving and
+        // written images are in GENERAL after their first pass.
         unsafe { record_image_barrier(&self.graphics, command, &barrier) };
     }
 
-    fn bytes(&self) -> usize {
+    pub(super) fn bytes(&self) -> usize {
         self.width as usize * self.height as usize * self.kind.bytes_per_pixel()
     }
 }
@@ -303,70 +308,5 @@ impl Drop for EffectImage {
             (functions.destroy_image)(device, self.image, null());
             (functions.free_memory)(device, self.memory, null());
         }
-    }
-}
-
-/// Effect images of one canvas, reused across frames.
-#[derive(Default)]
-pub(super) struct EffectImages {
-    images: Vec<EffectImage>,
-    frame: u64,
-}
-
-impl EffectImages {
-    /// Starts a frame: every image is free again, and images idle for
-    /// `IDLE_FRAMES` frames are freed. The previous frame has completed.
-    pub fn rewind(&mut self) {
-        self.frame += 1;
-        let frame = self.frame;
-        self.images.retain(|image| image.used + IDLE_FRAMES > frame);
-    }
-
-    /// Frees every image no request of this frame uses. The previous frame
-    /// has completed.
-    pub fn release_idle(&mut self) {
-        let frame = self.frame;
-        self.images.retain(|image| image.used == frame);
-    }
-
-    /// Returns the index of an image of `kind` at least `width` x `height`
-    /// that serves no other request this frame, creating one if needed.
-    pub fn acquire(
-        &mut self,
-        graphics: &Rc<QuadPipelines>,
-        kind: Kind,
-        width: u32,
-        height: u32,
-    ) -> Result<usize> {
-        let frame = self.frame;
-        let free = self.images.iter().position(|image| {
-            image.used != frame
-                && image.kind == kind
-                && image.width >= width
-                && image.height >= height
-        });
-
-        let index = match free {
-            Some(index) => index,
-            None => {
-                let round = |edge: u32| edge.div_ceil(SIZE_STEP) * SIZE_STEP;
-                let image = EffectImage::new(graphics.clone(), kind, round(width), round(height))?;
-                self.images.push(image);
-                self.images.len() - 1
-            }
-        };
-
-        self.images[index].used = frame;
-
-        Ok(index)
-    }
-
-    pub fn get(&self, index: usize) -> &EffectImage {
-        &self.images[index]
-    }
-
-    /// Bytes held by effect images.
-    pub fn bytes(&self) -> usize {
-        self.images.iter().map(EffectImage::bytes).sum()
     }
 }

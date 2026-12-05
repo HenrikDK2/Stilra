@@ -120,7 +120,7 @@ fn draw(
     if effects::filtered(state.effects_enabled, surface) {
         for rect in effects::pieces(surface, clip) {
             let blurred = backdrops
-                .get(&effects::key(surface, rect))
+                .get(&surface.id)
                 .ok_or_else(|| Error::other("backdrop not prepared"))?;
             frame.blurred(blurred, area(rect))?;
         }

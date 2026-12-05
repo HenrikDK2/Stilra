@@ -1,23 +1,24 @@
 //! Backdrop blur and frost on the Vulkan renderer.
 //!
 //! Like effects/cache, a filtered surface rebuilds its backdrop from the
-//! surfaces below it, never from the output it draws into. All backdrops of
-//! a frame are recorded before its paint pass begins; lower filtered surfaces
-//! that show through a backdrop get their own backdrops first.
+//! surfaces below it, never from the output it draws into. Each filtered
+//! surface keeps its blurred grid cells in a GPU cache; only cells whose
+//! backdrop changed (propagation.rs marks them stale) are filtered again.
+//! All filtering of a frame is recorded before its paint pass begins; lower
+//! filtered surfaces that show through a backdrop are brought up to date first.
 use super::scene::{self, area, visible};
-use crate::effects::{Grid, History, Scene};
+use crate::effects::{Grid, Scene};
 use crate::state::{State, Surface};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{Error, Result};
 use stilra_sys::vk::{BlurSpec, Blurred, Uploads};
 use wm_core::layout::Rect;
 
-/// Blurred backdrops of one frame, by surface id and output rect.
-pub(super) type Backdrops = HashMap<(u32, [i32; 4]), Blurred>;
+/// Stale rects kept per cache before they merge into their bounding box.
+const STALE_LIMIT: usize = 16;
 
-pub(super) fn key(surface: &Surface, rect: Rect) -> (u32, [i32; 4]) {
-    (surface.id, [rect.x, rect.y, rect.w, rect.h])
-}
+/// Blurred backdrops of one frame, by surface id.
+pub(super) type Backdrops = HashMap<u32, Blurred>;
 
 /// Whether `surface` shows a filtered backdrop: an opaque surface at full
 /// opacity hides it.
@@ -43,7 +44,7 @@ pub(super) fn pieces(surface: &Surface, clip: Rect) -> impl Iterator<Item = Rect
         .filter(|rect| visible(*rect))
 }
 
-fn expand(rect: Rect, by: i32) -> Rect {
+pub(super) fn expand(rect: Rect, by: i32) -> Rect {
     Rect::new(
         rect.x.saturating_sub(by),
         rect.y.saturating_sub(by),
@@ -61,91 +62,90 @@ pub(super) fn scene(state: &State) -> Scene<'_> {
     }
 }
 
-/// Damage that reaches filtered surfaces through their backdrops.
-#[derive(Default)]
-pub(super) struct Propagation {
-    history: History,
-    /// Output areas that changed under whatever lies above their surface.
-    changes: Vec<(u32, Rect)>,
+/// What a cache's cells depend on besides the backdrop pixels.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Key {
+    /// Output area whose backdrop the cache holds.
+    area: Rect,
+    /// Bounds that samples clamp into.
+    clamp: Rect,
+    radius: u16,
 }
 
-impl Propagation {
-    /// Records the committed damage of `surface`.
-    pub fn commit(&mut self, surface: &Surface) {
-        if surface.rect.is_none() {
+struct Entry {
+    key: Key,
+    /// Output rects whose cells must be filtered again.
+    stale: Vec<Rect>,
+}
+
+/// Wm-side state of the per-surface GPU blur caches.
+#[derive(Default)]
+pub(super) struct BlurCaches {
+    entries: HashMap<u32, Entry>,
+}
+
+impl BlurCaches {
+    /// Marks the cells under output `rect` of surface `id` stale.
+    pub fn stale(&mut self, id: u32, rect: Rect) {
+        let Some(entry) = self.entries.get_mut(&id) else {
+            return;
+        };
+
+        if entry.stale.iter().any(|old| old.clip(rect) == rect) {
             return;
         }
 
-        let buffer = surface.buffer_rect();
+        entry.stale.push(rect);
 
-        for r in surface.damage.iter() {
-            let rect = Rect::new(
-                buffer.x.saturating_add(r.x),
-                buffer.y.saturating_add(r.y),
-                r.w,
-                r.h,
-            );
-            self.changes
-                .push((surface.id, rect.clip(surface.content())));
+        if entry.stale.len() > STALE_LIMIT {
+            let bounds = entry.stale.iter().copied().reduce(bounding).unwrap();
+            entry.stale = vec![bounds];
         }
     }
 
-    /// Software frames propagate through effects/cache instead.
+    /// Forgets every cache, so each one is filtered again in full. Changes
+    /// on software frames do not reach the caches.
     pub fn clear(&mut self) {
-        self.changes.clear();
-    }
-
-    /// Adds each change, widened by the blur halo, to the filtered surfaces
-    /// above it, and their own changes to the surfaces above them.
-    pub fn apply(&mut self, state: &mut State) {
-        let enabled = state.effects_enabled;
-        let scene = Scene {
-            surfaces: &state.surfaces,
-            model: &state.model,
-            bounds: state.bounds(),
-            pixel_pool: None,
-        };
-
-        let changes = &mut self.changes;
-
-        self.history.update(scene, &mut state.dirty, |id, area, _| {
-            changes.push((id, area))
-        });
-
-        let mut next = 0;
-
-        while let Some(&(source, area)) = changes.get(next) {
-            next += 1;
-
-            for above in scene.ordered().skip_while(|s| s.id != source).skip(1) {
-                let Some(tile) = above.rect.filter(|_| filtered(enabled, above)) else {
-                    continue;
-                };
-
-                let reach = expand(area, Grid::new(above.effects.blur).halo()).clip(tile);
-
-                if visible(reach) {
-                    state.dirty.add(reach);
-                    changes.push((above.id, reach));
-                }
-            }
-        }
-
-        changes.clear();
+        self.entries.clear();
     }
 }
 
-/// Records the backdrop of every filtered surface piece under this frame's damage.
-pub(super) fn prepare(state: &State, uploads: &mut Uploads<'_>) -> Result<Backdrops> {
+fn bounding(first: Rect, second: Rect) -> Rect {
+    let left = first.x.min(second.x);
+    let top = first.y.min(second.y);
+    let right = (first.x + first.w).max(second.x + second.w);
+    let bottom = (first.y + first.h).max(second.y + second.h);
+
+    Rect::new(left, top, right - left, bottom - top)
+}
+
+/// Brings the caches of filtered surfaces under this frame's damage up to
+/// date and returns their backdrops.
+pub(super) fn prepare(
+    state: &State,
+    uploads: &mut Uploads<'_>,
+    caches: &mut BlurCaches,
+) -> Result<Backdrops> {
     let scene = scene(state);
+    let enabled = state.effects_enabled;
+    let live: HashSet<u32> = scene
+        .ordered()
+        .filter(|s| filtered(enabled, s))
+        .map(|s| s.id)
+        .collect();
+
+    caches.entries.retain(|id, _| live.contains(id));
+    uploads.retain_blur_caches(|id| live.contains(&id));
+
     let mut frame = Frame {
         state,
         scene,
         uploads,
+        caches,
         backdrops: Backdrops::new(),
     };
 
-    if !scene.ordered().any(|s| filtered(state.effects_enabled, s)) {
+    if live.is_empty() {
         frame.uploads.release_effects();
         return Ok(frame.backdrops);
     }
@@ -161,10 +161,11 @@ struct Frame<'a, 'u, 'c> {
     state: &'a State,
     scene: Scene<'a>,
     uploads: &'u mut Uploads<'c>,
+    caches: &'u mut BlurCaches,
     backdrops: Backdrops,
 }
 
-impl<'a> Frame<'a, '_, '_> {
+impl Frame<'_, '_, '_> {
     /// Prepares the backdrops that painting `area` needs, for surfaces below
     /// `target` or for all surfaces.
     fn under(&mut self, area: Rect, target: Option<&Surface>) -> Result<()> {
@@ -180,21 +181,17 @@ impl<'a> Frame<'a, '_, '_> {
         for surface in lower.filter(|s| filtered(self.state.effects_enabled, s)) {
             let clip = surface.rect.unwrap().clip(area);
 
-            if !visible(clip) {
-                continue;
-            }
-
-            for rect in pieces(surface, clip) {
-                self.backdrop(surface, rect)?;
+            if pieces(surface, clip).next().is_some() {
+                self.backdrop(surface)?;
             }
         }
 
         Ok(())
     }
 
-    /// Records the filtered backdrop of `surface` behind output `rect`.
-    fn backdrop(&mut self, surface: &'a Surface, rect: Rect) -> Result<()> {
-        if self.backdrops.contains_key(&key(surface, rect)) {
+    /// Filters the stale cells of `surface`'s cache and records its backdrop.
+    fn backdrop(&mut self, surface: &Surface) -> Result<()> {
+        if self.backdrops.contains_key(&surface.id) {
             return Ok(());
         }
 
@@ -202,20 +199,14 @@ impl<'a> Frame<'a, '_, '_> {
         let bounds = self.scene.bounds;
 
         // A blur region clamps samples to its bounds, like effects/cache.
-        let clamp = surface
-            .blur_bounds()
-            .map_or(bounds, |region| region.clip(bounds));
-        let source = expand(rect, grid.halo()).clip(clamp);
-
-        if !visible(source) {
-            return Err(Error::other("backdrop outside its sample bounds"));
-        }
-
-        self.under(source, Some(surface))?;
-
-        let mut layer = self.uploads.layer(area(source))?;
-        scene::paint_below(self.state, &mut layer, surface, source, &self.backdrops)?;
-        let image = layer.finish();
+        let region = surface.blur_bounds();
+        let clamp = region.map_or(bounds, |region| region.clip(bounds));
+        let shown = surface.buffer_rect().clip(surface.content());
+        let key = Key {
+            area: shown.clip(clamp),
+            clamp,
+            radius: surface.effects.blur,
+        };
 
         let spec = BlurSpec {
             scale: grid.scale,
@@ -224,8 +215,47 @@ impl<'a> Frame<'a, '_, '_> {
             frost: surface.effects.frost,
         };
 
-        let blurred = self.uploads.blur(image, area(rect), spec)?;
-        self.backdrops.insert(key(surface, rect), blurred);
+        if !visible(key.area) {
+            return Err(Error::other("filtered surface without an area"));
+        }
+
+        let fresh = self.uploads.blur_cache(surface.id, area(key.area), spec)?;
+        let entry = self.caches.entries.entry(surface.id).or_insert(Entry {
+            key,
+            stale: vec![key.area],
+        });
+
+        if fresh || entry.key != key {
+            *entry = Entry {
+                key,
+                stale: vec![key.area],
+            };
+        }
+
+        let stale = std::mem::take(&mut entry.stale);
+
+        for rect in stale {
+            let rect = rect.clip(key.area);
+
+            if !visible(rect) {
+                continue;
+            }
+
+            let source = expand(rect, grid.halo()).clip(clamp);
+            self.under(source, Some(surface))?;
+
+            let mut layer = self.uploads.layer(area(source))?;
+            scene::paint_below(self.state, &mut layer, surface, source, &self.backdrops)?;
+            let image = layer.finish();
+            self.uploads
+                .blur_into(surface.id, image, area(rect), spec)?;
+        }
+
+        let blurred = self
+            .uploads
+            .cached(surface.id, spec)
+            .ok_or_else(|| Error::other("blur cache not written"))?;
+        self.backdrops.insert(surface.id, blurred);
 
         Ok(())
     }

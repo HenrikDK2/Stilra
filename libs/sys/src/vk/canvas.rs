@@ -3,7 +3,7 @@ use super::pipelines::{
     FILL_PIPELINE, QUAD_VERTEX_COUNT, VK_PIPELINE_BIND_POINT_GRAPHICS, VK_SHADER_STAGE_FRAGMENT_BIT,
 };
 
-use super::layers::EffectImages;
+use super::effect_pool::EffectImages;
 use super::staging::Staging;
 use super::submission::Submission;
 use super::texture::{

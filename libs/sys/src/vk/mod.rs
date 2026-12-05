@@ -3,8 +3,10 @@
 //! process environment from safe, potentially multithreaded Rust callers.
 //! No display, surface, or swapchain extensions are enabled.
 mod blur;
+mod blur_passes;
 mod canvas;
 mod command;
+mod effect_pool;
 mod layers;
 mod staging;
 mod texture;
