@@ -17,13 +17,13 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 | Flow budgets at default scale, `bench-panel` icon stall | tests |
 | KMS fake/dry-run: VRR, timing, input hotplug, device-lost | KMS |
 | Per-output capture source and picker | outputs, screen sharing |
-| Reuse deep dive: shared friendly APIs (report) | libs |
+| Reuse wave 1 (audit `research/2026-12-05-reuse-audit.md`): dbus ObjectMirror + FixtureObjects, `libs/mpris`, BackdropBlur, wlclient ClientWait + BufferedSurface + Seat | libs |
 | Panel incremental repaint as shared `libs/` API | panel, libs |
 | `CTM` + `DEGAMMA_LUT` (dry run), ICC LUT pipelines, HDR portal capture | color |
 
 ## Next (unblocked, not started)
 
-- None; owner queue is all started.
+- **Reuse wave 2** (after wave 1): Network, Bluetooth, BatteryMonitor, SessionControl, Backlight, ViewportGrid + ThemedBrush + ConfirmDialog, WatchedConfig, private_bus; panel/OSD/portal migrations to BufferedSurface + ClientWait.
 
 ## Blocked
 
