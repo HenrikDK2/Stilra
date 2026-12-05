@@ -34,7 +34,8 @@ impl Bluetooth {
                     "GetAll",
                     vec![Value::String(interface.clone())],
                 )?;
-                self.send(bus, call, Pending::Properties(path, interface))?;
+                self.pending
+                    .call(bus, call, Pending::Properties(path, interface))?;
             }
 
             if msg.kind == Kind::Error {
@@ -50,10 +51,6 @@ impl Bluetooth {
     }
 
     fn reply(&mut self, bus: &mut Connection, msg: &mut Message) -> io::Result<bool> {
-        let Some(serial) = msg.reply_serial else {
-            return Ok(false);
-        };
-
         let success = msg.kind == Kind::Return;
         let sender = msg.sender.as_deref();
         let trusted = self.owner().is_ok_and(|owner| sender == Some(owner))
@@ -62,7 +59,7 @@ impl Bluetooth {
             return Ok(false);
         }
 
-        let Some(pending) = self.pending.remove(&serial) else {
+        let Some(pending) = self.pending.take_awaiting(msg) else {
             return Ok(false);
         };
 

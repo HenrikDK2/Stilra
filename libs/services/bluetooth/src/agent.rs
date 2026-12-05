@@ -49,7 +49,7 @@ impl Bluetooth {
                 Value::String("KeyboardDisplay".into()),
             ],
         )?;
-        self.send(bus, call, Pending::RegisterAgent)?;
+        self.pending.call(bus, call, Pending::RegisterAgent)?;
         self.bluetooth_agent.pairing = Some(path.to_owned());
 
         Ok(())
@@ -57,7 +57,7 @@ impl Bluetooth {
 
     fn send_pair(&mut self, bus: &mut Connection, path: String) -> io::Result<()> {
         let call = self.bluez_call(&path, super::DEVICE, "Pair", vec![])?;
-        self.send(bus, call, Pending::Pair)?;
+        self.pending.call(bus, call, Pending::Pair)?;
         self.bluetooth_agent.pairing = Some(path);
 
         Ok(())
@@ -129,7 +129,7 @@ impl Bluetooth {
             let call = self.bluez_call(path, super::DEVICE, "CancelPairing", vec![])?;
             self.bluetooth_agent.display = None;
 
-            return self.send(bus, call, Pending::Command);
+            return self.pending.call(bus, call, Pending::Command);
         }
 
         let Some((request, _)) = self.bluetooth_agent.request.take() else {

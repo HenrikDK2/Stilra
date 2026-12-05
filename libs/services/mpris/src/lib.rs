@@ -4,9 +4,9 @@
 mod player;
 
 pub use player::{Playback, Player};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::io;
-use stilra_dbus::{Connection, Kind, Message, NameWatch, OwnerChange, Value};
+use stilra_dbus::{Connection, Kind, Message, NameWatch, OwnerChange, ReplyTracker, Value};
 
 const NAMESPACE: &str = "org.mpris.MediaPlayer2";
 const PATH: &str = "/org/mpris/MediaPlayer2";
@@ -68,7 +68,7 @@ struct Refetch {
 #[derive(Default)]
 pub struct Players {
     players: BTreeMap<String, Player>,
-    pending: HashMap<u32, Request>,
+    pending: ReplyTracker<Request>,
     /// Who owns each player name; absent in the disconnected default snapshot.
     owners: Option<NameWatch>,
     artwork_filter: Option<fn(&str) -> bool>,
@@ -170,27 +170,23 @@ impl Players {
     }
 
     fn refresh(&mut self, bus: &mut Connection, name: &str, owner: &str) -> io::Result<()> {
-        let serial = bus.send(Message::call(
+        let call = Message::call(
             owner,
             PATH,
             PROPERTIES,
             "GetAll",
             vec![Value::String(INTERFACE.into())],
-        ))?;
-        let request = Request {
+        );
+        self.pending.call_with(bus, call, || Request {
             name: name.into(),
             owner: owner.into(),
-        };
-
-        self.pending.insert(serial, request);
-
-        Ok(())
+        })
     }
 
     fn replace(&mut self, bus: &mut Connection, change: OwnerChange) -> io::Result<()> {
         let name = change.name;
 
-        self.pending.retain(|_, request| request.name != name);
+        self.pending.retain(|request| request.name != name);
         self.players.remove(&name);
 
         // No owner means the player left the bus.
@@ -215,11 +211,7 @@ impl Players {
             return Ok(msg.kind == Kind::Signal);
         }
 
-        if matches!(msg.kind, Kind::Return | Kind::Error)
-            && let Some(request) = msg
-                .reply_serial
-                .and_then(|serial| self.pending.remove(&serial))
-        {
+        if let Some(request) = self.pending.take_awaiting(msg) {
             if msg.kind == Kind::Error {
                 return Ok(false);
             }

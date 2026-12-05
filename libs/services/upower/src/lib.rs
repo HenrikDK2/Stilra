@@ -1,9 +1,9 @@
 //! Aggregate battery state from UPower on a caller-owned system bus.
 #![forbid(unsafe_code)]
 
-use std::{collections::HashMap, io};
+use std::io;
 use stilra_dbus::{
-    Connection, Kind, Message, Value,
+    Connection, Kind, Message, ReplyTracker, Value,
     object_manager::{MirrorBuilder, ObjectChange, ObjectMirror, PROPS},
 };
 
@@ -31,7 +31,7 @@ const BROKER: &str = "org.freedesktop.DBus";
 /// ```
 pub struct BatteryMonitor {
     mirror: ObjectMirror,
-    pending: HashMap<u32, (String, String)>,
+    pending: ReplyTracker<(String, String)>,
     battery: Option<Battery>,
     last_error: Option<String>,
 }
@@ -40,7 +40,7 @@ impl BatteryMonitor {
     pub fn attach(bus: &mut Connection) -> io::Result<Self> {
         Ok(Self {
             mirror: MirrorBuilder::new(SERVICE).properties_only().start(bus)?,
-            pending: HashMap::new(),
+            pending: ReplyTracker::default(),
             battery: None,
             last_error: None,
         })
@@ -112,20 +112,11 @@ impl BatteryMonitor {
             "GetAll",
             vec![Value::String(interface.clone())],
         );
-        self.pending.insert(bus.send(msg)?, (path, interface));
 
-        Ok(())
+        self.pending.call(bus, msg, (path, interface))
     }
 
     fn reply(&mut self, msg: &mut Message) -> bool {
-        if !matches!(msg.kind, Kind::Return | Kind::Error) {
-            return false;
-        }
-
-        let Some(serial) = msg.reply_serial else {
-            return false;
-        };
-
         let sender = msg.sender.as_deref();
         let trusted = self
             .mirror
@@ -136,7 +127,7 @@ impl BatteryMonitor {
             return false;
         }
 
-        let Some((path, interface)) = self.pending.remove(&serial) else {
+        let Some((path, interface)) = self.pending.take_awaiting(msg) else {
             return false;
         };
 

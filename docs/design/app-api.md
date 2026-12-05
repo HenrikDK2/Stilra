@@ -151,6 +151,10 @@ Panel starts with `Runtime::connect`, binds state with `runtime.queue()` and
 dispatches initial replies with `runtime.roundtrip(&mut state)` before
 attaching service sources.
 
+NetworkManager, BlueZ, UPower and MPRIS use `ReplyTracker` to match their own
+requests on shared D-Bus connections, after applying each service's reply
+checks. `ReplyBus` bundles the same tracker with an owned connection.
+
 Panel extraction order weighs removable source lines against likely reuse:
 
 1. App grouping and launches (~130 lines). Files can use detached launches.

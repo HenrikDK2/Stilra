@@ -1,9 +1,9 @@
 //! NetworkManager snapshots and commands over a caller-owned system bus.
 #![forbid(unsafe_code)]
 
-use std::{collections::HashMap, io};
+use std::io;
 use stilra_dbus::{
-    Connection, Message,
+    Connection, ReplyTracker,
     object_manager::{ObjectMirror, Objects},
 };
 
@@ -43,7 +43,7 @@ enum Pending {
 pub struct Network {
     mirror: ObjectMirror,
     profiles: Objects,
-    pending: HashMap<u32, Pending>,
+    pending: ReplyTracker<Pending>,
     last_error: Option<String>,
 }
 
@@ -52,7 +52,7 @@ impl Network {
         Ok(Self {
             mirror: ObjectMirror::watch(bus, NM, "/org/freedesktop")?,
             profiles: Objects::default(),
-            pending: HashMap::new(),
+            pending: ReplyTracker::default(),
             last_error: None,
         })
     }
@@ -63,12 +63,6 @@ impl Network {
 
     fn owner(&self) -> io::Result<&str> {
         self.mirror.owner().ok_or_else(unavailable)
-    }
-
-    fn send(&mut self, bus: &mut Connection, msg: Message, pending: Pending) -> io::Result<()> {
-        self.pending.insert(bus.send(msg)?, pending);
-
-        Ok(())
     }
 }
 
