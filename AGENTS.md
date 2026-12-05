@@ -46,7 +46,7 @@ Prefix `nix develop -c`.
 
 ## Commits
 
-- Commit each complete logical change after checks by default; task instructions win. Keep commits small, focused, independently reviewable/revertible, with clear change messages. Separate prep refactor from fix; include regression test with fix.
+- Commit each complete logical change after targeted checks (touched flows, crate clippy) by default; task instructions win. Keep commits small, focused, independently reviewable/revertible, with clear change messages. Separate prep refactor from fix; include regression test with fix.
 - Before commit: `git status --short`, review pending edits in scope, read new files in full. Commit intended paths only (`git commit -- <paths>`; `git add <paths>` first for new files). Never `git add -A` or `git commit -a`. Exclude paths with unrelated edits; report blockers.
 - No `Co-Authored-By` or tool attribution in commits, docs, PRs, even tool defaults. Lint rejects it. Install stripping hook: `cp scripts/hooks/commit-msg "$(git rev-parse --git-common-dir)/hooks/"`.
 
@@ -57,7 +57,8 @@ Prefix `nix develop -c`.
 - No network, builds or `nix` in tests. Parallel, private socket/state per flow. Small output, lightest client, real terminal only if under test.
 - Runner allows 0.5 s/flow × `WM_FLOW_BUDGET_SCALE` (default 1). Only for budget overrun, retry once at higher scale. Investigate if repeated at scale 4 or own flow.
 - Prefer extending flows; bug fix must have flow failing before and passing after. Reuse existing flow if it can hit regression.
-- Iterate with `just flow <name>` or `cargo clippy -p <crate>`. Lint/test required. Full `just check` at slice end after final rebase; never twice unchanged or immediately after standalone lint. Markdown-only change: `just check-docs` only, no tests or builds.
+- Iterate with `just flow <name>` or `cargo clippy -p <crate>`; commit steps without full checks. Full `just check` once per slice, at end after final rebase; never twice unchanged or immediately after standalone lint. Markdown-only change: `just check-docs` only, no tests or builds.
+- Benchmarks: smoke rows while iterating; batch tweaks into one candidate, full paired run once per round; rerun only flagged rows. One handoff per slice, no partial handoffs.
 
 ## Tokens
 
