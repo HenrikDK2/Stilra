@@ -16,6 +16,7 @@ import threading
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "packages/wm/wm-bench/src"))
 from bench_session import stats
+from bench_slot import claim
 from flow_session import line, session
 from wallpaper_flow import launch
 
@@ -277,6 +278,7 @@ def stalled(*_):
 
 def main():
     args = parse_args()
+    claim()
     signal.signal(signal.SIGALRM, stalled)
     run_count = RANKING_RUNS if args.ranking else 1
 

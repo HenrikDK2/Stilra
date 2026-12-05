@@ -14,6 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from bench_slot import claim
 from flow_session import line
 from picker_flow import open_picker, picker_session, released
 
@@ -40,6 +41,7 @@ def once(size):
 
 
 def main():
+    claim()
     repeats = int(sys.argv[2]) if len(sys.argv) > 2 else 5
 
     for size in SIZES:

@@ -7,6 +7,7 @@ import subprocess as sp
 import sys
 
 sys.dont_write_bytecode = True
+from bench_slot import claim
 from flow_session import BIN, HELPER, line, session
 from session_io import dump_frame
 from wallpaper_flow import launch
@@ -115,6 +116,7 @@ def stalled(*_):
 
 
 def main():
+    claim()
     signal.signal(signal.SIGALRM, stalled)
     print("| Path | Compose p50 ms | p95 ms |\n| --- | ---: | ---: |")
     frames = SMOKE_FRAMES if "--smoke" in sys.argv else DEFAULT_FRAMES

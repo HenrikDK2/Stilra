@@ -3,7 +3,6 @@
 
 import argparse
 from contextlib import ExitStack
-import fcntl
 import json
 import os
 from pathlib import Path
@@ -19,6 +18,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "packages/wm/wm-bench/src"))
 
 import bench_session as bench
+from bench_slot import claim
 from bench_drag import GRAB_SCENARIOS, drag_latency
 from desktop import EFFECTS, commit_frames
 from driver import latency
@@ -31,7 +31,6 @@ SIDE_LETTERS = "AB"
 OUTPUT_SIZE_PATTERN = r"[1-9]\d{0,3}x[1-9]\d{0,3}"
 MIN_OUTPUT_DIMENSION = 5
 MAX_OUTPUT_DIMENSION = 8192
-LOCK_PATH = "/tmp/wm-bench.lock"
 
 
 def release(spec, directory, stack):
@@ -246,8 +245,7 @@ def main():
     args = parse_args()
 
     with ExitStack() as stack:
-        lock = stack.enter_context(open(LOCK_PATH, "a"))
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        claim()
         directory = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="wm-bench-ab-")))
         compare(args, directory, stack)
 

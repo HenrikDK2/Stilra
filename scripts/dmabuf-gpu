@@ -7,6 +7,7 @@ import sys
 import time
 from pathlib import Path
 
+from bench_slot import claim
 from flow_session import BIN, HELPER, line, session
 from session_io import dump_frame
 
@@ -167,6 +168,9 @@ def profile(env, width, height):
             f"CPU {cpu:.3f} ms PSS {pss} KiB idle voluntary switches {idle}/s"
         )
 
+
+if sys.argv[2:] == ["profile"]:
+    claim()
 
 signal.signal(signal.SIGALRM, timeout)
 signal.alarm(120 if sys.argv[2:] == ["profile"] else 20)

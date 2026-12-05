@@ -9,6 +9,7 @@ import sys
 import time
 
 sys.dont_write_bytecode = True
+from bench_slot import claim
 from flow_session import BIN, line, session
 
 OUTPUT_SIZE = "5120x1440"
@@ -133,6 +134,7 @@ def idle():
 
 
 def main():
+    claim()
     signal.signal(signal.SIGALRM, stalled)
 
     if sys.argv[2:] == ["idle"]:

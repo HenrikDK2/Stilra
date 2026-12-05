@@ -12,6 +12,13 @@ Tool: [wm-bench](../../packages/wm/wm-bench/).
 
 Default output: 1920x1080. Override with `WM_BENCH_SIZE=5120x1440 just bench` or `wm-bench latency --size 5120x1440 ...`. Load uses two spin workers and a photo-like video surface with full damage on each callback.
 
+## Slots
+
+- `scripts/bench_slot.py`: every bench entry point calls `claim()` after its cargo build. Slot = 2 physical cores (4 logical CPUs, both SMT siblings), cut from the CPUs in the current affinity mask. The lowest cores stay free for builds, checks and agents (slots = cores / 2 - 1).
+- Claim = non-blocking flock over `/tmp/wm-bench-slot-N.lock`, then `sched_setaffinity`; wm and all clients inherit the pin and see its CPU count. Blocks only when all slots are taken.
+- `WM_BENCH_SLOT=<n>` picks slot n. `WM_BENCH_SLOT=none`: exclusive, waits for every slot bench and blocks new ones (final quiet runs). `WM_BENCH_LOCK_DIR` moves the lock files.
+- GPU, memory bandwidth and L3 stay shared between slots. Rows needing exclusive mode: see Slot drift below.
+
 ## Scenarios
 
 - Focus: alternate Super+Right / Super+Left between two shm windows; paced by focus acknowledgements.

@@ -29,6 +29,7 @@ from bench_capture_portal import CONTENT, WARMUP, portal_copies, portal_idle, sh
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "packages/wm/wm-bench/src"))
 from bench_session import sample, stats
+from bench_slot import claim
 
 SIZES = ("1920x1080", "5120x1440")
 SOURCES = ("output", "window", "hidden")
@@ -239,6 +240,7 @@ def timeout(*_):
 
 
 def main():
+    claim()
     smoke = "--smoke" in sys.argv
     frames = 2 if smoke else 120
     signal.signal(signal.SIGALRM, timeout)
