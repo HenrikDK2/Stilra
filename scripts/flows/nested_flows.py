@@ -15,7 +15,7 @@ FLOAT = NESTED_FLOAT
 WINDOW_POINT = (76, 76)
 
 
-def start_nested(host, line, BIN, HELPER, *extra):
+def start_nested(host, line, BIN, HELPER, *extra, client_args=("95",)):
     """Start a nested wm inside `host` with one client window; return both processes."""
     child = host.process(
         [
@@ -34,7 +34,12 @@ def start_nested(host, line, BIN, HELPER, *extra):
         stderr=sp.PIPE,
     )
     assert child.stdout.readline() == b"inner\n"
-    window = host.process(["env", "WAYLAND_DISPLAY=inner", HELPER, "95"], stderr=sp.PIPE)
+    window = host.process(
+        [HELPER, *client_args],
+        env={"WAYLAND_DISPLAY": "inner"},
+        stdin=sp.PIPE,
+        stderr=sp.PIPE,
+    )
     line(window.stderr, b"frame done")
 
     return child, window
@@ -162,6 +167,32 @@ def fallback(session, line, BIN, HELPER):
         # the default 200x120 would end at (259, 179).
         host.pixels((40, 32, 95), (276, 204, 95))
         host.send("Alt+Shift+E")
+        assert child.wait() == 0
+        host.finish()
+
+
+def rotated(session, line, BIN, HELPER):
+    """A rotated nested output presents its displayed pixels upright to the host."""
+    with session() as host:
+        config = host.path / "inner.config"
+        config.write_text("output WM-1 {\n transform = 90\n}\n")
+        child, patch = start_nested(
+            host,
+            line,
+            BIN,
+            HELPER,
+            "--size",
+            "240x320",
+            "--config",
+            config,
+            client_args=("95", "patch"),
+        )
+        line(patch.stderr, b"background ready")
+        patch.stdin.write(b"48 36 96 72 200\n")
+        patch.stdin.flush()
+        line(patch.stderr, b"patch shown")
+        host.pixels((72, 96, 200), (32, 120, 95), (223, 72, 95))
+        child.terminate()
         assert child.wait() == 0
         host.finish()
 

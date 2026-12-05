@@ -59,7 +59,6 @@ pub struct Nested {
     pub conn: Connection,
     queue: EventQueue<State>,
     surface: wl_surface::WlSurface,
-    transform: stilra_scale::Transform,
     slot_size: (i32, i32),
     slots: [Slot; 2],
     shm: wl_shm::WlShm,
@@ -89,9 +88,7 @@ impl Nested {
         let seat = g.bind::<wl_seat::WlSeat, _, _>(q, 1..=5, ())?;
         s.host.cursor.bind(g, q);
         let surface = comp.create_surface(q, ());
-        s.host
-            .scaling
-            .bind(&globals, &surface, q, s.outputs[0].native_size());
+        s.host.scaling.bind(&globals, &surface, q, (s.w, s.h));
         let xdg = base.get_xdg_surface(&surface, q, ());
         let top = xdg.get_toplevel(q, ());
         top.set_app_id("wm".into());
@@ -116,7 +113,6 @@ impl Nested {
             conn,
             queue,
             surface,
-            transform: Default::default(),
             slot_size: (s.w, s.h),
             slots,
             shm,
@@ -199,7 +195,6 @@ impl Nested {
             self.attach_software(s, i)?;
         }
 
-        shared::place_transform(&self.surface, &mut self.transform, s.outputs[0].transform);
         s.host.scaling.place(&self.surface);
 
         if self.surface.version() < 4 {

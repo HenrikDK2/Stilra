@@ -13,12 +13,15 @@ impl State {
             .and_then(|token| self.host.multi.iter().find(|head| head.token == token))
             .and_then(|head| self.output_by_id(head.id))
         {
-            return output.native_to_canvas((x, y));
+            return (
+                x + f64::from(output.canvas.x),
+                y + f64::from(output.canvas.y),
+            );
         }
 
         let scale = self.host.output_scale().factor();
 
-        self.outputs[0].native_to_canvas((x * scale, y * scale))
+        (x * scale, y * scale)
     }
 
     pub(super) fn apply_nested_head_sizes(&mut self) {
@@ -27,9 +30,10 @@ impl State {
         for head in self.host.multi.iter_mut().filter(|head| head.configured) {
             if let Some((w, h)) = head.size.take()
                 && let Some(output) = self.outputs.iter_mut().find(|output| output.id == head.id)
-                && output.native_size() != (w, h)
+                && (output.canvas.w, output.canvas.h) != (w, h)
             {
-                output.set_native_size((w, h));
+                output.canvas.w = w;
+                output.canvas.h = h;
                 changed = true;
             }
         }

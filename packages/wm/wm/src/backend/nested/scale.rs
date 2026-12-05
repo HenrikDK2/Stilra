@@ -113,19 +113,16 @@ impl State {
 }
 
 impl HostEvents {
+    pub(crate) fn has_windows(&self) -> bool {
+        self.configured || !self.multi.is_empty()
+    }
+
     pub(crate) fn output_scale(&self) -> Scale {
         self.scaling.applied
     }
 
-    pub(super) fn logical_pointer(
-        &self,
-        transform: stilra_scale::Transform,
-        size: (i32, i32),
-    ) -> (f64, f64) {
-        let (x, y) = transform.inverse().point(
-            self.position,
-            (f64::from(size.0 - 1), f64::from(size.1 - 1)),
-        );
+    pub(super) fn logical_pointer(&self) -> (f64, f64) {
+        let (x, y) = self.position;
         let scale = self.output_scale();
 
         (scale.to_logical_f64(x), scale.to_logical_f64(y))
