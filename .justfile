@@ -9,9 +9,15 @@ build-dev:
 # Keep compilation and the software GPU suite out of the smoke flows' wall budgets.
 test: smoke gpu-flow workspace-tests
 
+workspace_test := 'RUST_TEST_THREADS="${RUST_TEST_THREADS:-2}" cargo test --quiet --locked --profile flow --workspace'
+
 [private]
 workspace-tests: flow-tools
-    @RUST_TEST_THREADS="${RUST_TEST_THREADS:-2}" cargo test --quiet --locked --profile flow --workspace
+    @{{workspace_test}}
+
+[private]
+workspace-test-artifacts:
+    @{{workspace_test}} --no-run --message-format=json
 
 # Check formatting, the dependency policy and lint all targets.
 [parallel]
@@ -56,18 +62,16 @@ lint-clippy:
     @cargo clippy --quiet --locked --profile flow --workspace --all-targets -- -D warnings
 
 # Verify formatting, lints, tests and release compilation.
-check: check-preflight
+check:
     @python3 scripts/dev/check-gate.py
 
 [private]
-check-local: check-preflight check-locked
+check-local:
+    @python3 scripts/dev/check-gate.py --local
 
 [private]
 [parallel]
 check-preflight: lint-preflight lint-format
-
-[private]
-check-locked: lint-clippy test build
 
 # Run the whole desktop nested in a window on your session: owner only, never agents.
 # Options: --size WxH, --config FILE, --private-bus.
