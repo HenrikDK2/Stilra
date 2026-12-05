@@ -13,7 +13,6 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 
 | Work | Area |
 | --- | --- |
-| Stage 2: 1080p key delivery p99 vs sway (153.8 vs 90.8 µs) | wm loop, input |
 | Stage 2 #2 round 2: resize compositor stages (commit delivery, callback, SHM import, cold blur) | wm resize, compose |
 | Stage 2 #5 round 2: native-size Vulkan uploads, GPU scaling | wm render |
 | Stage 2 #8: capture costs (rotated capture, ring, portal window worker allocation) | wm capture |
@@ -55,6 +54,7 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 - **Stage 2 resize (#2, round 1):** profiled per stage; no code kept; client SHM writes dominate; unpaired runs too noisy.
 - **Tests:** `invalid` split into four flows (548 -> 256 ms); `panel-outside-click` waits for compositor frames (popup vs panel frame-ready race).
 - **Stage 2 color (#3, #6):** software night shift 60 -> 2.1 ms at 1080p (214 -> 10 ms at 5120x1440), software ICC 19.8 -> 10.2 ms at 1080p (2 threads, packed quantization), exact pixels; +1728 B accepted.
+- **Stage 2 key delivery (closed):** 1080p key p50/p99 wm 22.9/36.8 µs vs sway 23.4/37.4 µs in 8 clean pairs; earlier gap was load noise. Leftover: one 384 B allocation per key turn.
 - **Stage 2 game path (#1, closed):** flip timing, missed-refresh counts, key-driven redraw bench rows; loaded 5120x1440 misses are late client commits; 1 ms repaint lead kept (+1.75% round). Key-to-flip under load is one refresh (8.27 ms) once the client damages only what changed; fake-flip timestamps fixed (flips never predate submission); `bench-layer-callback`, `--input-trace`. Fake KMS clock works with Vulkan; Vulkan full-damage game 82.8 vs 77.4 fps software (+1224 B).
 - **Stage 2 app first frames (area closed):** p99 at 5120x1440: calibrate 18.1 -> 7.3 ms, OSD 30.6 -> 2.3 ms, picker 28.4 -> 8.5 ms, thumbnail 13.7 -> 5.9 ms; single-pixel buffers drawn as solid rects (software solid 12.2 -> 4.4 ms); layer subsurfaces inherit layer stacking (+3472 B accepted). Picker reopen 7.4 -> 5.0 ms via one cached SHM slot with 30 s idle expiry (idle PSS back to baseline). Cold picker 8.5 ms left (font/masks, SHM copy).
 - **Stage 2 panel (#7, area closed at 4.9% round):** geometry paint p99 113-134 µs (target 250), slider focus p99 ~64 µs (was 2.3 ms), 0 idle wakeups in 10 s; shared `Painter` clipping.
