@@ -23,6 +23,10 @@ use wayland_protocols::wp::{
     viewporter::client::{wp_viewport::WpViewport, wp_viewporter::WpViewporter},
 };
 
+mod piece;
+
+use piece::{Child, Piece};
+
 /// Optional globals for a view with a solid backdrop. Missing protocols leave
 /// the view on the normal single-buffer path.
 /// ```ignore
@@ -152,54 +156,6 @@ macro_rules! delegate_solid_overlay {
             $crate::wl::wayland_protocols::wp::single_pixel_buffer::v1::client
                 ::wp_single_pixel_buffer_manager_v1::WpSinglePixelBufferManagerV1);
     };
-}
-
-struct Child {
-    role: WlSubsurface,
-    surface: WlSurface,
-}
-
-impl Drop for Child {
-    fn drop(&mut self) {
-        self.role.destroy();
-        self.surface.destroy();
-    }
-}
-
-struct Piece {
-    child: Child,
-    viewport: WpViewport,
-    rect: Option<Rect>,
-}
-
-impl Piece {
-    fn place(&mut self, rect: Rect, color: &WlBuffer) {
-        let next = (!rect.is_empty()).then_some(rect);
-
-        if self.rect == next {
-            return;
-        }
-
-        let surface = &self.child.surface;
-
-        if let Some(rect) = next {
-            self.child.role.set_position(rect.x, rect.y);
-            self.viewport.set_destination(rect.width, rect.height);
-            surface.attach(Some(color), 0, 0);
-            surface.damage(0, 0, rect.width, rect.height);
-        } else {
-            surface.attach(None, 0, 0);
-        }
-
-        surface.commit();
-        self.rect = next;
-    }
-}
-
-impl Drop for Piece {
-    fn drop(&mut self) {
-        self.viewport.destroy();
-    }
 }
 
 pub(crate) struct SolidOverlay {
