@@ -222,18 +222,3 @@ pub(crate) fn dispatch<'a>(
         Ok(())
     })
 }
-
-pub(crate) fn wait(
-    devices: Option<&std::cell::RefCell<Devices>>,
-    watchdog: Option<&stilra_sys::event::StallWatchdog>,
-    poll: &stilra_sys::event::Poll,
-) -> io::Result<u64> {
-    if devices.is_some_and(|devices| devices.borrow().seat.has_events()) {
-        return Ok(TOKEN);
-    }
-
-    match watchdog {
-        Some(watchdog) => watchdog.wait(poll),
-        None => poll.wait(),
-    }
-}

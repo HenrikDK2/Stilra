@@ -4,6 +4,7 @@ import subprocess as sp
 
 from capture_flow import background
 from flow_session import HELPER, line
+from directory_events import CREATE, DirectoryEvents
 from share_portal import fields, portal_session
 
 FULL = "0,0,320,240"
@@ -338,14 +339,17 @@ def share_launch():
         config = s.path / "config/stilra/config"
         config.write_text(f'app foo-bar {{\n start = "{HELPER}" 31 --app-id foo\n}}\n')
         pid = line(s.wm.stderr, rb"^app \d+ foo$").split()[1].decode()
+        # Autostart children inherit wm's stderr. Use private events for readiness.
+        markers = s.path / "scope-markers"
+        markers.mkdir()
+        started = s.stack.enter_context(DirectoryEvents(markers, CREATE)).names()
+        marker_dir = r"\"$XDG_RUNTIME_DIR\"/scope-markers"
         entries = "".join(
-            f'app scope-{index} {{\n start = /bin/sh -c "echo scope-started {index} >&2"\n}}\n'
+            f'app scope-{index} {{\n start = /bin/sh -c ": > {marker_dir}/{index}"\n}}\n'
             for index in range(64)
         )
         config.write_text(config.read_text() + entries)
-
-        for _ in range(64):
-            line(s.wm.stderr, rb"^scope-started \d+$")
+        assert {next(started) for _ in range(64)} == {str(index).encode() for index in range(64)}
 
         assert not [token for token in portal.poll() if token.startswith("scope:")]
         portal.ok("ready")
@@ -355,9 +359,9 @@ def share_launch():
 
         # A portal that exits is respawned after the scaled 1 s backoff.
         portal.exit()
-        start = '/bin/sh -c "echo downtime-started >&2"'
+        start = f'/bin/sh -c ": > {marker_dir}/downtime"'
         config.write_text(config.read_text() + f"app downtime {{\n start = {start}\n}}\n")
-        line(s.wm.stderr, rb"^downtime-started$")
+        assert next(started) == b"downtime"
         portal.connect()
         assert portal.env["XDG_CURRENT_DESKTOP"] == "wm", portal.env
         assert portal.bound.startswith("portal bound "), portal.bound

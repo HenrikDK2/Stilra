@@ -178,7 +178,7 @@ def build(targets=None):
 
 
 def build_for(flows, names):
-    if not names or any(name not in flows for name in names):
+    if not names:
         build()
         return
 

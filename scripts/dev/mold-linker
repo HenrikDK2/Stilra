@@ -1,2 +1,3 @@
 #!/bin/sh
-exec cc -fuse-ld=mold "$@"
+# rustc may pass -fuse-ld=lld. The compiler driver uses the last linker flag.
+exec cc "$@" -fuse-ld=mold

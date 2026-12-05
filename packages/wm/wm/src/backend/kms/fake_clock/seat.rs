@@ -47,6 +47,10 @@ impl Fixture {
         }
     }
 
+    pub fn has_events(&self) -> bool {
+        self.devices.borrow().seat.has_events()
+    }
+
     pub fn dispatch(
         &mut self,
         clock: &mut super::Clock,

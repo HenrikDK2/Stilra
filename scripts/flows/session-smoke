@@ -484,7 +484,6 @@ if __name__ == "__main__":
     if names[:1] == ["--build"]:
         from flow_tools import build_for
 
-        names = names[1:]
-        build_for(flows, names)
+        sys.exit(run(flows, names[1:], build=build_for))
 
     sys.exit(run(flows, names))

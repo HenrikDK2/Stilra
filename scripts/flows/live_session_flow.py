@@ -98,8 +98,7 @@ def live_session(outcome="exit"):
                     else:
                         ack = call("PauseDeviceComplete")
                         assert lease.read() == b""
-                        peer.send(new_method_return(ack))
-                        resume_output(peer, wm)
+                        resume_output(peer, wm, ack)
 
                 assert lease.read() == b""
         finally:
@@ -109,11 +108,13 @@ def live_session(outcome="exit"):
             wm.wait()
 
 
-def resume_output(peer, wm):
+def resume_output(peer, wm, ack):
     read_fd, write_fd = os.pipe()
 
     with os.fdopen(read_fd, "rb") as lease, FileDescriptor(write_fd) as fd:
+        # Send resume before the reply so wm must dispatch the signal buffered by the call.
         peer.send(new_signal(SESSION, "ResumeDevice", "uuh", (0, 0, fd)))
+        peer.send(new_method_return(ack))
         fd.close()
         line(wm.stderr, b"fake KMS resumed")
         line(wm.stderr, b"fake seat presented")

@@ -34,7 +34,31 @@
         exec ${pkgs.python3}/bin/python3 ${./scripts/dev/desktop} --wm ${desktop}/bin/wm "$@"
       '';
     in {
-      devShells.${system}.default = pkgs.mkShell {
+      devShells.${system}.default = let
+        flowClippy = pkgs.writeShellScriptBin "cargo-clippy" ''
+          # Match flow-build's Cargo fingerprint for host tools.
+          profile=
+          profile_option=
+          for arg do
+            case "$arg" in
+              --) break ;;
+              --profile=flow) profile=flow; break ;;
+              flow)
+                if [ "$profile_option" = --profile ]; then
+                  profile=flow
+                  break
+                fi
+                ;;
+            esac
+            profile_option=$arg
+          done
+          if [ "$profile" = flow ] && [ "$1" = clippy ]; then
+            shift
+            set -- clippy --config "target.x86_64-unknown-linux-gnu.linker='mold-linker'" "$@"
+          fi
+          exec ${rust}/bin/cargo-clippy "$@"
+        '';
+      in pkgs.mkShell {
         inherit buildInputs;
         packages = with pkgs; [
           rust pkg-config mold foot just hyperfine perf strace bpftrace heaptrack glslang spirv-tools
@@ -54,10 +78,17 @@
         ];
         LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath libraries + ":/run/opengl-driver/lib";
         shellHook = ''
+          export PATH=${flowClippy}/bin:$PATH
           # A seeded target can have profile directories without a cache tag.
           if [ -f scripts/dev/seed-target.py ] && [ ! -e .target/CACHEDIR.TAG ] &&
              [ ! -e .target/flow ] && [ ! -e .target/debug ]; then
             python3 scripts/dev/seed-target.py
+          elif [ -f .git ] && [ -d .target/flow/build ]; then
+            IFS= read -r worktree_gitdir < .git
+            worktree_gitdir=''${worktree_gitdir#gitdir: }
+            if [ "$worktree_gitdir/HEAD" -nt .target/.seed-head ]; then
+              python3 scripts/dev/seed-target.py
+            fi
           fi
         '';
       };

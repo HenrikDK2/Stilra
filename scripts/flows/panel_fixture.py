@@ -160,7 +160,6 @@ def broker(current, address):
         private_bus(
             current.path,
             address,
-            config=current.env.get("DBUS_TEST_SESSION_CONFIG"),
             env=current.env,
             stderr=subprocess.DEVNULL,
         )

@@ -4,6 +4,7 @@ import os
 import shutil
 import subprocess
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -11,6 +12,7 @@ from files_app_flow import CONFIG, files_session
 from files_ops_flow import done
 from flow_session import line
 from panel_fixture import Pointer
+from directory_events import CREATE, DirectoryEvents
 
 FORMATS = ("zip", "tar.gz", "tar.xz", "tar")
 
@@ -21,8 +23,30 @@ def traces(app, *patterns):
         patterns = [pattern for pattern in patterns if pattern not in event]
 
 
-def archiver_ready(app):
-    traces(app, b"files-ready", b"files-listed n=", b"files-archiver ok")
+@contextmanager
+def compression_session(**options):
+    with TemporaryDirectory(prefix="files-archiver-") as root:
+        marker = Path(root) / "ready"
+
+        with DirectoryEvents(root, CREATE) as events:
+            names = events.names()
+
+            def wait_for_archiver():
+                try:
+                    for name in names:
+                        if name == b"ready":
+                            marker.unlink()
+                            return
+                except TimeoutError as error:
+                    error.add_note("waiting for the Files archiver readiness marker")
+                    raise
+
+            env = {"WM_FILES_TRACE_ARCHIVER_READY": str(marker)}
+
+            with files_session(app_env=env, **options) as (display, app, home, config):
+                traces(app, b"files-ready", b"files-listed n=")
+                wait_for_archiver()
+                yield display, app, home, config, wait_for_archiver
 
 
 def open_compression(display, app, pointer):
@@ -52,18 +76,27 @@ def files_compress():
         "}\n"
     )
 
-    with files_session(config=config, prepare=prepare) as (display, app, home, config_path):
-        archiver_ready(app)
+    with compression_session(config=config, prepare=prepare) as (
+        display,
+        app,
+        home,
+        config_path,
+        wait_for_archiver,
+    ):
         pointer = Pointer(display)
 
         for index, suffix in enumerate(FORMATS):
+            if index:
+                # The previous archive saved its format and triggered an archiver lookup.
+                wait_for_archiver()
+
             open_compression(display, app, pointer)
 
             if index:
                 display.send("Tab", "Right")
 
             display.send("Return")
-            traces(app, b"files-op-done kind=compress status=ok", b"files-archiver ok")
+            done(app, "compress")
             archive = home / ("input (2).zip" if index == 0 else f"input.{suffix}")
             members = subprocess.check_output([tool, "-tf", archive], text=True).splitlines()
             assert {name.removeprefix("./").rstrip("/") for name in members} == {
@@ -103,13 +136,13 @@ root = Path(__file__).parent
         tool = parent / "archiver"
         config = CONFIG + f'files {{\n    archiver = "{tool}"\n}}\n'
 
-        with files_session(config=config, prepare=prepare, home=parent / "home") as (
+        with compression_session(config=config, prepare=prepare, home=parent / "home") as (
             display,
             app,
             home,
             _,
+            _,
         ):
-            archiver_ready(app)
             pointer = Pointer(display)
             open_compression(display, app, pointer)
             display.send("Return")
