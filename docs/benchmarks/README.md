@@ -1,5 +1,18 @@
 # Benchmarks
 
+Record size and before/after numbers with units in the commit message. Keep detailed evidence here or in the roadmap. Merge generic lessons into [performance rules](../performance.md) as one-line bullets.
+
+## Measurement practice
+
+- On a loaded machine, alternate old/new at least eight times and compare minima. Finish builds and lint before measuring.
+- Separate cold first use from steady work. Keep build artifacts for warm verification. Attribute launch costs with traces and time untraced runs.
+- Sample idle after the compositor parks and keep a peer connected for subscription tests.
+- Separate key receipt, client drawing and flip. Use the same fake KMS clock across renderers, schedule composed Vulkan flips after the fence and exclude physical scanout and panel response.
+- Split refresh at client commit and end at flip completion. Time commit through callback with pacing and callback transport split out. Match new layers' first buffered commit to their requested callback.
+- Separate slot copies from paint before changing buffer history, and producer buffer creation from import. Time cold blur and warm cache hits.
+- Measure GPU recording through fence and bulk staging through frame completion. Check software neighbours and benchmark display overlays with readback active.
+- Measure fresh overlay opens, underlay commits and bounded dialog redraws separately. For baseline x86-64 blends, account for SSE2's lack of packed 32-bit multiplication and compare runtime AVX2 dispatch or target flags.
+
 ## Run
 
 Tool: [wm-bench](../../packages/tools/wm/wm-bench/).

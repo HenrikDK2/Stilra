@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Require a docs/performance.md update on branches that record a measured performance change.
+"""Keep the performance rules short and require a branch update for measured changes.
 
 A commit records a measurement when its message contains a before -> after pair
 with a unit, for example "9.95 -> 1.85 ms" or "PSS 29 MiB -> 0.8 MiB".
@@ -11,8 +11,12 @@ docs/performance.md, or when a commit carries the trailer
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 PERFORMANCE_DOC = "docs/performance.md"
+MAX_WORDS = 1200
+MAX_BULLET_CHARS = 200
+EVIDENCE_DESTINATION = "Put numbers in the commit message or docs/benchmarks."
 
 UNIT = r"(?:ns|µs|us|ms|s|B|KiB|MiB|GiB|KB|MB|GB|%|fps|Hz|wakeups?/s)"
 NUMBER = r"\d[\d.,]*"
@@ -24,6 +28,11 @@ MEASUREMENT = re.compile(
 )
 
 EXEMPTION = re.compile(r"^Perf-doc:\s*\S", re.MULTILINE)
+DOC_VALUE = rf"[+−-]?{NUMBER}(?:/[+−-]?{NUMBER})*(?:\s*{UNIT})?"
+DOC_EVIDENCE = re.compile(rf"{DOC_VALUE}\s*(?:->|→)\s*{DOC_VALUE}")
+BULLET = re.compile(r"^\s*(?:[-+*]|\d+[.)])\s+")
+TABLE_CELL = r"\s*:?-+:?\s*"
+TABLE_SEPARATOR = re.compile(rf"^\s*(?=.*\|)\|?{TABLE_CELL}(?:\|{TABLE_CELL})*\|?\s*$")
 
 
 def git(*arguments):
@@ -59,27 +68,38 @@ def touches_performance_doc(sha):
 SPECIFIC_NAME = re.compile(r"\b[\w-]+\.(?:rs|py|toml|md)\b|::|\b(?:src|libs|crates|scripts)/")
 
 
-def specific_rule_lines():
-    """Return rule lines in the performance doc that name files or functions."""
-    flagged = []
+def doc_errors(doc):
+    """Yield fixes for rules that exceed the short-form limits."""
+    word_count = len(doc.split())
 
-    with open(PERFORMANCE_DOC, encoding="utf-8") as doc:
-        for number, line in enumerate(doc, start=1):
-            if line.startswith("- ") and SPECIFIC_NAME.search(line):
-                flagged.append(number)
+    if word_count > MAX_WORDS:
+        yield f"{word_count} words exceeds {MAX_WORDS}. Merge or trim rules. {EVIDENCE_DESTINATION}"
 
-    return flagged
+    for number, line in enumerate(doc.splitlines(), start=1):
+        if TABLE_SEPARATOR.fullmatch(line):
+            yield f"line {number} starts a table. Remove the table. {EVIDENCE_DESTINATION}"
+
+        if DOC_EVIDENCE.search(line):
+            yield f"line {number} has before/after numbers. {EVIDENCE_DESTINATION}"
+
+        if BULLET.match(line):
+            if len(line) > MAX_BULLET_CHARS:
+                yield (
+                    f"line {number} exceeds {MAX_BULLET_CHARS} characters. "
+                    f"Shorten the bullet. {EVIDENCE_DESTINATION}"
+                )
+
+            if SPECIFIC_NAME.search(line):
+                yield f"line {number} names files or functions. Use component-neutral rules."
 
 
 def main():
-    flagged = specific_rule_lines()
+    errors = list(doc_errors(Path(PERFORMANCE_DOC).read_text(encoding="utf-8")))
 
-    if flagged:
-        lines = ", ".join(str(number) for number in flagged)
-        print(
-            f"perf doc: {PERFORMANCE_DOC} lines {lines} name files or functions. "
-            "Write rules as principles any component can apply."
-        )
+    if errors:
+        for error in errors:
+            print(f"perf doc: {PERFORMANCE_DOC}: {error}")
+
         return 1
 
     commits = branch_commits()
@@ -97,7 +117,7 @@ def main():
     short = ", ".join(sha[:7] for sha in measured)
     print(
         f"perf doc: commits {short} record a measured change, but no branch commit updates "
-        f"{PERFORMANCE_DOC}. Add the generic lesson or evidence there, or add the trailer "
+        f"{PERFORMANCE_DOC}. Add a one-line generic rule there, or add the trailer "
         "'Perf-doc: <why it is not generic>' to a commit."
     )
 
