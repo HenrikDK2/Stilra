@@ -21,6 +21,7 @@ const OUTPUT_SETTINGS: &[&str] = &[
     "night-fade",
     "latitude",
     "longitude",
+    "icc",
 ];
 
 /// Output scales accepted, in 120ths (0.5 to 4).
@@ -79,6 +80,12 @@ pub(super) fn setting(key: Word, value: Word, config: &mut Config, errors: &mut 
                 format!("{}% through {}%", range.start(), range.end()),
             )),
         }
+
+        return;
+    }
+
+    if key.text == "icc" {
+        config.color.icc = Some(super::wallpaper::expand_home(value.text));
 
         return;
     }

@@ -15,6 +15,8 @@ pub struct ColorTuning {
     pub brightness: u8,
     /// Color temperature shift, absent when night light is not configured.
     pub night: Option<NightLight>,
+    /// ICC profile path of the display (`icc`), `~` expanded.
+    pub icc: Option<String>,
 }
 
 impl Default for ColorTuning {
@@ -24,6 +26,7 @@ impl Default for ColorTuning {
             vividness: 0,
             brightness: 100,
             night: None,
+            icc: None,
         }
     }
 }

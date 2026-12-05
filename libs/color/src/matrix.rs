@@ -6,10 +6,10 @@ pub(crate) type Matrix = [Rgb; 3];
 pub(crate) const ID: Matrix = [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]];
 
 /// CIE 1931 xy chromaticity of the D65 white point.
-const D65: [f32; 2] = [0.3127, 0.3290];
+pub(crate) const D65: [f32; 2] = [0.3127, 0.3290];
 
 /// Bradford cone response matrix, mapping XYZ to sharpened LMS.
-const BRADFORD: Matrix = [
+pub(crate) const BRADFORD: Matrix = [
     [0.8951, 0.2664, -0.1614],
     [-0.7502, 1.7135, 0.0367],
     [0.0389, -0.0685, 1.0296],
@@ -36,7 +36,7 @@ fn transpose(matrix: Matrix) -> Matrix {
     std::array::from_fn(|column| matrix.map(|row| row[column]))
 }
 
-fn mul(lhs: Matrix, rhs: Matrix) -> Matrix {
+pub(crate) fn mul(lhs: Matrix, rhs: Matrix) -> Matrix {
     let rhs_columns = transpose(rhs);
     lhs.map(|row| rhs_columns.map(|column| dot(row, column)))
 }
@@ -101,15 +101,21 @@ pub(crate) fn conversion(source: Primaries, destination: Primaries) -> Matrix {
     let (destination_to_xyz, destination_white) = basis(destination);
 
     if source_white != destination_white {
-        let source_cones = apply(BRADFORD, source_white);
-        let destination_cones = apply(BRADFORD, destination_white);
-        let scaled = std::array::from_fn(|cone| {
-            BRADFORD[cone].map(|value| value * destination_cones[cone] / source_cones[cone])
-        });
-        source_to_xyz = mul(mul(inverse(BRADFORD), scaled), source_to_xyz);
+        source_to_xyz = mul(adaptation(source_white, destination_white), source_to_xyz);
     }
 
     mul(inverse(destination_to_xyz), source_to_xyz)
+}
+
+/// XYZ matrix that Bradford-adapts colors from one XYZ white to another.
+pub(crate) fn adaptation(from_white: Rgb, to_white: Rgb) -> Matrix {
+    let from_cones = apply(BRADFORD, from_white);
+    let to_cones = apply(BRADFORD, to_white);
+    let scaled = std::array::from_fn(|cone| {
+        BRADFORD[cone].map(|value| value * to_cones[cone] / from_cones[cone])
+    });
+
+    mul(inverse(BRADFORD), scaled)
 }
 
 /// Luma coefficient set (Kr, Kb) for Y'CbCr decoding.

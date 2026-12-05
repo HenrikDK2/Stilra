@@ -77,4 +77,7 @@ pub struct Options {
     pub vividness: f32,
     /// Color temperature in kelvin that the output white shifts to; `None` leaves it neutral.
     pub temperature: Option<f32>,
+    /// Measured primaries of the physical display (ICC profile). Output light in the
+    /// destination primaries is re-expressed in them; white stays white.
+    pub display: Option<Primaries>,
 }
