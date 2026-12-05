@@ -271,9 +271,10 @@ pub(super) fn beneath(
     stride: usize,
     damage: Rect,
     painted: Option<Rect>,
+    background: [u8; 4],
 ) -> Rect {
     painted.unwrap_or_else(|| {
-        super::fill(frame, stride, damage, super::BACKGROUND);
+        super::fill(frame, stride, damage, background);
         damage
     })
 }

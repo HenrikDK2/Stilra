@@ -159,6 +159,7 @@ impl State {
 
     /// Composite the tree's new damage and deliver the armed frame. `Ok(true)`: frame sent.
     fn deliver_window(&mut self, index: usize, root: usize) -> Result<bool, ()> {
+        let mask = self.desktop_pixel();
         let session = &mut self.capture.sessions[index];
         let window = session.window.as_deref_mut().ok_or(())?;
         let bounds = window.bounds;
@@ -209,6 +210,7 @@ impl State {
         };
 
         let overlay = Overlay {
+            mask,
             layout: &exclusion,
             underlay: &[],
             frame,

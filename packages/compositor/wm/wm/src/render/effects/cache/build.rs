@@ -103,7 +103,7 @@ impl Cache {
         let direct = crate::effects::backdrop::Image::from_sources(&sources, input, clamp);
 
         let pixels = if sources.is_empty() {
-            crate::effects::frost::finish(vec![BACKGROUND; TILE as usize], s.effects.frost)
+            crate::effects::frost::finish(vec![scene.background; TILE as usize], s.effects.frost)
         } else if let Some((id, image)) = direct {
             let repeated = image.repeated_rows(id, &mut self.repeated);
             let above = self
@@ -123,7 +123,7 @@ impl Cache {
             let pixels = grid.tile((x, y), row_step, false, columns, |sx, sy| {
                 let sx = sx.clamp(clamp.x, clamp.x + clamp.w - 1);
                 let sy = sy.clamp(clamp.y, clamp.y + clamp.h - 1);
-                let mut out = BACKGROUND;
+                let mut out = scene.background;
 
                 for p in &sources {
                     if (p.effects.blur > 0 || p.effects.frost > 0)

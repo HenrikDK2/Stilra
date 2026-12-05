@@ -148,7 +148,7 @@ pub struct Config {
     /// Top-level gaps; layouts without their own gaps inherit them.
     gaps: Gaps,
     pub window: Effects,
-    pub outline: Outline,
+    pub theme: stilra_config::Theme,
     pub animations: Animations,
     pub input: Vec<InputRule>,
     pub keyboard_layouts: Vec<String>,

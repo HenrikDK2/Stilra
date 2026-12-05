@@ -188,7 +188,7 @@ fn run() -> Result<i32> {
         seat,
         stage: Stage::Locking,
         focus: Control::Answer,
-        painting: Painting::from_look(stilra_ui::Look::load()),
+        painting: Painting::for_greeter(),
         time: LocalTime::now(),
         deadline: 0,
         users: choices::users(),

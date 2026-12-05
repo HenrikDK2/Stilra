@@ -7,23 +7,18 @@ use super::{damage::FrameDamage, exclude::Layout, target::Target};
 use std::io;
 use wm_core::{config::ExcludeMode, layout::Rect};
 
-/// Mask fill, little-endian B, G, R, X: the desktop background.
-pub(super) const MASK: [u8; 4] = [30, 24, 21, 255];
-
 /// Pixels per mask write.
 const MASK_RUN: usize = 256;
-
-static MASK_ROW: [u8; MASK_RUN * 4] = mask_row();
 
 /// Side of the square blocks frost averages, on a grid fixed to the output.
 pub(super) const FROST_BLOCK: i32 = 16;
 
-const fn mask_row() -> [u8; MASK_RUN * 4] {
+fn mask_row(color: [u8; 4]) -> [u8; MASK_RUN * 4] {
     let mut row = [0; MASK_RUN * 4];
     let mut index = 0;
 
     while index < row.len() {
-        row[index] = MASK[index % 4];
+        row[index] = color[index % 4];
         index += 1;
     }
 
@@ -32,6 +27,7 @@ const fn mask_row() -> [u8; MASK_RUN * 4] {
 
 /// What one capture copy draws over the composed pixels.
 pub(crate) struct Overlay<'a> {
+    pub(crate) mask: [u8; 4],
     pub(crate) layout: &'a Layout,
     /// Saved pixels under hidden content, laid out like `frame`.
     pub(crate) underlay: &'a [u8],
@@ -74,6 +70,8 @@ impl Overlay<'_> {
             }
         }
 
+        let mut mask = None;
+
         for covered in &self.layout.covered {
             for rect in damage {
                 let part = covered.rect.clip(*rect);
@@ -83,7 +81,11 @@ impl Overlay<'_> {
                 }
 
                 match covered.mode {
-                    ExcludeMode::Mask => fill(target, part, &MASK_ROW)?,
+                    ExcludeMode::Mask => fill(
+                        target,
+                        part,
+                        mask.get_or_insert_with(|| mask_row(self.mask)),
+                    )?,
                     ExcludeMode::Blur => self.frost(target, covered.rect, part)?,
                 }
             }

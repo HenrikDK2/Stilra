@@ -64,7 +64,7 @@ impl Screen {
                 }
             };
 
-            stilra_ui::wash(samples, paint::SCRIM);
+            stilra_ui::wash(samples, painting.look.theme.lock_scrim);
         }
 
         match &self.background {

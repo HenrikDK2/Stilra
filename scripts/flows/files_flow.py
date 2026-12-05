@@ -11,7 +11,6 @@ from layout_flow import FOCUS
 # The design's full `files` block: nested blocks, quoted values, comments and
 # key = value lines that would be errors anywhere else in the wm config.
 FILES_BLOCK = """files {
-    theme           = inherit    # inherit | light | dark
     view            = list
     sort            = modified desc
     thumbnail-max   = 64MB

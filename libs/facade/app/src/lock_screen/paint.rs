@@ -3,12 +3,8 @@
 use super::identity::{AVATAR, Identity};
 use stilra_time::LocalTime;
 use stilra_ui::{
-    Brush, Look, Painter, Rect, Rgba, Shapes, Text, interact::State, text::Style,
-    widgets::PasswordField,
+    Brush, Look, Painter, Rect, Shapes, Text, interact::State, text::Style, widgets::PasswordField,
 };
-
-/// Darkens the wallpaper so text stays readable.
-pub(super) const SCRIM: Rgba = Rgba::new(0, 0, 0, 96);
 
 const CLOCK: Style = Style::new(96, 300);
 const DATE: Style = Style::new(22, 400);
@@ -111,6 +107,11 @@ impl Painting {
             text,
             shapes: Shapes::default(),
         }
+    }
+
+    /// Background fill behind the lock wallpaper.
+    pub fn background(&self) -> u32 {
+        self.look.theme.lock_background.premultiplied_argb() & 0x00ff_ffff
     }
 
     pub(super) fn frame(&mut self, pixels: &mut [u32], size: (i32, i32), view: &View) {

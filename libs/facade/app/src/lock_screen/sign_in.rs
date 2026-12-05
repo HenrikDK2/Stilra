@@ -117,6 +117,14 @@ fn gradient(pixels: &mut [u32], width: usize, base: Rgba, accent: Rgba) {
 }
 
 impl Painting {
+    /// Use system colors and built-in fonts for the login screen.
+    pub fn for_greeter() -> Self {
+        Self::from_look(stilra_ui::Look {
+            theme: stilra_ui::Theme::for_greeter(),
+            ..stilra_ui::Look::default()
+        })
+    }
+
     /// Draw a sign-in frame over an existing background.
     pub fn sign_in(&mut self, pixels: &mut [u32], size: Size, scale: Scale, view: &View) {
         let layout = Layout::new(size);
