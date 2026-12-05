@@ -1,8 +1,11 @@
 //! Image selection for one output: directory scan, ordering and decoding.
 
-use crate::options::Settings;
-use std::{collections::HashSet, path::PathBuf};
-use stilra_image::Mode;
+use crate::Mode;
+use std::{
+    collections::HashSet,
+    path::{Path, PathBuf},
+};
+
 use stilra_os::random;
 
 /// File extensions the image decoder understands, compared case-insensitively.
@@ -18,6 +21,8 @@ pub struct Playlist {
     /// Xorshift state; never zero.
     rng: u64,
     sorted: bool,
+    mode: Mode,
+    color: u32,
 }
 
 /// Whether `path` has an image file extension.
@@ -71,11 +76,11 @@ fn random_seed() -> u64 {
 }
 
 impl Playlist {
-    pub fn new(settings: &Settings) -> Self {
-        let mut files = match &settings.path {
-            Some(_) if settings.mode == Mode::Solid => Vec::new(),
+    pub fn new(path: Option<&Path>, mode: Mode, color: u32, sorted: bool) -> Self {
+        let mut files = match path {
+            Some(_) if mode == Mode::Solid => Vec::new(),
             Some(root) if root.is_dir() => scan_directory(root),
-            Some(root) => vec![root.clone()],
+            Some(root) => vec![root.to_owned()],
             None => Vec::new(),
         };
 
@@ -86,7 +91,9 @@ impl Playlist {
             index: 0,
             last: None,
             rng: random_seed(),
-            sorted: settings.sorted,
+            sorted,
+            mode,
+            color,
         }
     }
 
@@ -124,39 +131,33 @@ impl Playlist {
     /// Unreadable files are dropped. With no files left, renders the solid color.
     pub fn next(
         &mut self,
-        settings: &Settings,
         width: usize,
         height: usize,
         mut resume: Option<PathBuf>,
+        mut skipped: impl FnMut(&Path, &str),
     ) -> Result<Vec<u32>, String> {
         while !self.files.is_empty() {
             self.choose_index(resume.take());
             let path = &self.files[self.index];
             let decoded = std::fs::read(path)
                 .map_err(|error| error.to_string())
-                .and_then(|bytes| stilra_image::decode(&bytes).map_err(String::from));
+                .and_then(|bytes| crate::decode(&bytes).map_err(String::from));
 
             match decoded {
                 Ok(image) => {
                     self.last = Some(path.clone());
                     self.index += 1;
 
-                    return stilra_image::render(
-                        Some(&image),
-                        width,
-                        height,
-                        settings.mode,
-                        settings.color,
-                    )
-                    .map_err(String::from);
+                    return crate::render(Some(&image), width, height, self.mode, self.color)
+                        .map_err(String::from);
                 }
                 Err(error) => {
-                    eprintln!("wallpaper: {}: {error}", path.display());
+                    skipped(path, &error);
                     self.files.remove(self.index);
                 }
             }
         }
 
-        stilra_image::render(None, width, height, Mode::Solid, settings.color).map_err(String::from)
+        crate::render(None, width, height, Mode::Solid, self.color).map_err(String::from)
     }
 }

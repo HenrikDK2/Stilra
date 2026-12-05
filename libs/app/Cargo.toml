@@ -7,6 +7,10 @@ edition.workspace = true
 workspace = true
 
 [dependencies]
+stilra-config = { workspace = true, optional = true }
 stilra-wlclient.workspace = true
 stilra-sys.workspace = true
 wayland-client = "0.31"
+
+[features]
+config = ["dep:stilra-config"]

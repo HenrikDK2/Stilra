@@ -5,28 +5,17 @@
 
 #![forbid(unsafe_code)]
 
-mod damage;
 mod options;
-mod paint;
-mod playlist;
 mod protocol;
 mod screen;
 
 use options::{Options, Settings};
-use playlist::Playlist;
 use screen::Screen;
-use std::{
-    collections::BTreeMap,
-    error::Error,
-    io::{Read, Write},
-    os::{fd::AsFd, unix::net::UnixStream},
-    path::PathBuf,
-    sync::mpsc::{self, Receiver, Sender},
-    thread::JoinHandle,
-};
+use std::{collections::BTreeMap, error::Error, path::PathBuf, sync::mpsc::Sender};
+use stilra_image::Playlist;
 
 use stilra_wlclient::{
-    ClientWait, OutputId, Outputs, Poll, Scaling, Source, Wake,
+    OutputId, Outputs, Scaling, Source,
     layer::ZwlrLayerShellV1,
     monotonic_ns,
     wayland_client::{
@@ -38,12 +27,6 @@ use stilra_wlclient::{
 use stilra_sys::event::Signals;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
-
-/// Poll token: SIGINT or SIGTERM arrived.
-const TOKEN_TERMINATION: u64 = 2;
-
-/// Poll token: the image worker finished a job.
-const TOKEN_WORKER: u64 = 4;
 
 /// Smallest prefetch lead, in nanoseconds, however fast the worker was.
 const MIN_PREFETCH_LEAD_NS: u64 = 1_000_000_000;
@@ -99,7 +82,7 @@ fn needs_job(screen: &Screen, now: u64, prefetch_at: u64, interval: u64) -> bool
     }
 
     let rotates = interval > 0 && screen.playlist.as_ref().is_some_and(Playlist::multiple);
-    let prefetch_due = screen.started.is_none() && now >= prefetch_at && rotates;
+    let prefetch_due = !screen.transition.running() && now >= prefetch_at && rotates;
 
     screen.current.is_none() || prefetch_due
 }
@@ -112,7 +95,7 @@ fn wake_time(screen: &Screen, now: u64, prefetch_at: u64, interval: u64) -> Opti
         screen.deadline
     };
     let rotates = screen.working || screen.playlist.as_ref().is_some_and(Playlist::multiple);
-    let idle = screen.current.is_some() && screen.started.is_none();
+    let idle = screen.current.is_some() && !screen.transition.running();
 
     (idle && wake > now && interval > 0 && rotates).then_some(wake)
 }
@@ -203,42 +186,43 @@ impl State {
 }
 
 /// Run image jobs until either channel closes, waking the main loop after each.
-fn spawn_image_worker(
-    jobs: Receiver<Job>,
-    results: Sender<Ready>,
-    mut wake: UnixStream,
-) -> std::io::Result<JoinHandle<()>> {
-    std::thread::Builder::new()
-        .name("wallpaper-image".into())
-        .spawn(move || {
-            for job in jobs {
-                let started = monotonic_ns();
-                let mut playlist = job.playlist.unwrap_or_else(|| Playlist::new(&job.settings));
-                let (width, height) = job.size;
-                let pixels = playlist.next(&job.settings, width, height, job.resume);
-                let ready = Ready {
-                    preparation_ns: monotonic_ns() - started,
-                    id: job.id,
-                    generation: job.generation,
-                    playlist,
-                    pixels,
-                };
+fn prepare_image(job: Job) -> Ready {
+    let started = monotonic_ns();
+    let settings = &job.settings;
+    let mut playlist = job.playlist.unwrap_or_else(|| {
+        Playlist::new(
+            settings.path.as_deref(),
+            settings.mode,
+            settings.color,
+            settings.sorted,
+        )
+    });
+    let (width, height) = job.size;
+    let pixels = playlist.next(width, height, job.resume, |path, error| {
+        eprintln!("wallpaper: {}: {error}", path.display());
+    });
 
-                if results.send(ready).is_err() || wake.write_all(&[1]).is_err() {
-                    break;
-                }
-            }
-        })
+    Ready {
+        preparation_ns: monotonic_ns() - started,
+        id: job.id,
+        generation: job.generation,
+        playlist,
+        pixels,
+    }
 }
 
 fn run(options: Options) -> Result<()> {
     let signals = Signals::new()?;
     let (source, globals) = Source::<State>::connect()?;
     let queue = source.handle();
-    let (jobs, job_receiver) = mpsc::channel();
-    let (result_sender, ready) = mpsc::channel();
-    let (mut wake_reader, wake_writer) = UnixStream::pair()?;
-    spawn_image_worker(job_receiver, result_sender, wake_writer)?;
+    let mut runtime = stilra_app::Runtime::new(source)?;
+    runtime.on_readable(&signals.termination, |_, _| Ok(false))?;
+    let jobs = stilra_app::worker(
+        &mut runtime,
+        "wallpaper-image",
+        prepare_image,
+        State::accept_ready,
+    )?;
 
     let mut state = State {
         options,
@@ -252,27 +236,7 @@ fn run(options: Options) -> Result<()> {
         jobs,
     };
 
-    let mut wait = ClientWait::new(source, Poll::new()?)?;
-    wait.poll()
-        .watch(signals.termination.as_fd(), TOKEN_TERMINATION)?;
-    wait.poll().watch(wake_reader.as_fd(), TOKEN_WORKER)?;
-
-    loop {
-        wait.dispatch_pending(&mut state)?;
-
-        let wake = state.update(&queue, monotonic_ns())?;
-
-        match wait.next(wake, false)? {
-            Wake::External(TOKEN_TERMINATION) | Wake::Disconnected(_) => break,
-            Wake::External(TOKEN_WORKER) => {
-                wake_reader.read_exact(&mut [0])?;
-                state.accept_ready(ready.recv()?)?;
-            }
-            _ => {}
-        }
-    }
-
-    Ok(())
+    runtime.run(&mut state, |state| state.update(&queue, monotonic_ns()))
 }
 
 fn main() {
@@ -281,8 +245,5 @@ fn main() {
         std::process::exit(2)
     });
 
-    if let Err(error) = run(options) {
-        eprintln!("wallpaper: {error}");
-        std::process::exit(1);
-    }
+    stilra_app::command("wallpaper", || run(options));
 }

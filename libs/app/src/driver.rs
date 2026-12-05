@@ -118,6 +118,7 @@ macro_rules! shell_client {
                 };
 
                 let mut events = $crate::Events::new(source, &services)?;
+                services.start(&mut driver.model)?;
 
                 loop {
                     if let Some(token) = events.next(&mut driver)? {

@@ -19,14 +19,7 @@ const DEFAULT_COLOR: u32 = 0x001e_1e2e;
 /// Default transition length in nanoseconds.
 const DEFAULT_DURATION_NS: u64 = 600_000_000;
 
-/// Transition between two images.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Effect {
-    None,
-    Fade,
-    Slide,
-    Wipe,
-}
+use stilra_image::transition::Effect;
 
 /// Fully resolved settings for one output.
 #[derive(Clone)]

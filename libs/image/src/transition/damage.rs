@@ -29,10 +29,6 @@ impl Damage {
     pub fn is_full_row(self, width: usize) -> bool {
         self == Self::full(width)
     }
-
-    pub fn is_empty(self) -> bool {
-        self.left >= self.right
-    }
 }
 
 /// One run of a pushed row: where it lands and its pixels before and after.

@@ -1,8 +1,11 @@
 //! Per-output state: layer surface, buffers, playlist and transition progress.
 
-use crate::options::{Effect, Settings};
-use crate::paint::{self, Frame, Progress};
-use crate::{Result, State, playlist::Playlist};
+use crate::options::Settings;
+use crate::{Result, State};
+use stilra_image::{
+    Playlist,
+    transition::{Effect, Slide, Transition},
+};
 
 use stilra_wlclient::{
     BufferedSurface, LayerSurface, OutputId, Scale, Scaling, Size, SurfaceDamage, SurfaceScale,
@@ -45,12 +48,7 @@ pub struct Screen {
     pub deadline: u64,
     /// How long before the deadline to start preparing the next image.
     pub prefetch_lead: u64,
-    /// Monotonic time the running transition began.
-    pub started: Option<u64>,
-    /// Both images are single-color rows, so rows paint as stripes.
-    flat_rows: bool,
-    /// Edge reached by the last transition frame.
-    edge: usize,
+    pub transition: Transition,
 }
 
 impl Screen {
@@ -70,9 +68,7 @@ impl Screen {
             shown: None,
             deadline: 0,
             prefetch_lead: 0,
-            started: None,
-            flat_rows: false,
-            edge: 0,
+            transition: Transition::default(),
         }
     }
 
@@ -138,7 +134,7 @@ impl Screen {
         self.playlist = None;
         self.current = None;
         self.next = None;
-        self.started = None;
+        self.transition = Transition::default();
         self.working = false;
 
         if let Some(target) = &mut self.target {
@@ -182,59 +178,36 @@ impl Screen {
         let width = size.width as usize;
         let settings = self.settings.as_ref().unwrap();
         let (effect, duration, interval) = (settings.effect, settings.duration, settings.interval);
-        let new_pixels = self.next.as_ref().unwrap();
-        let old_pixels = self.current.as_deref();
-
-        let elapsed = match old_pixels {
-            Some(_) if effect != Effect::None => now - self.started.unwrap_or(now),
-            _ => duration,
-        };
-
-        let progress = Progress::new(elapsed, duration, width);
-
-        if let Some(old) = old_pixels
-            && matches!(effect, Effect::Slide | Effect::Fade)
-            && self.started.is_none()
-        {
-            self.flat_rows = paint::rows_are_flat(old, new_pixels, width);
-        }
-
-        let frame = Frame {
-            old: old_pixels,
-            new: new_pixels,
+        let slide = Slide {
+            old: self.current.as_deref(),
+            new: self.next.as_ref().unwrap(),
             width,
             effect,
-            progress,
-            previous_edge: self.started.map_or(0, |_| self.edge),
-            flat_rows: self.flat_rows,
+            duration_ns: duration,
         };
 
-        let (memory, history) = lease.pixels();
-        let damage = paint::draw(memory, history, &frame);
+        let damage = self.transition.paint(lease.pixels(), slide, now);
 
         let damage = if damage.is_empty() {
             SurfaceDamage::None
         } else {
             SurfaceDamage::Buffer {
-                x: damage.left as i32,
+                x: damage.start as i32,
                 y: 0,
-                width: (damage.right - damage.left) as i32,
+                width: damage.len() as i32,
                 height: size.height as i32,
             }
         };
-        self.edge = progress.edge;
 
-        lease.present_with(damage, !progress.finished, |surface| {
+        lease.present_with(damage, self.transition.running(), |surface| {
             if measure {
                 surface.frame(queue, crate::protocol::MeasureFrame);
             }
         });
 
-        if progress.finished {
+        if !self.transition.running() {
             target.free_memory();
             self.finish_transition(now, effect, interval);
-        } else {
-            self.started.get_or_insert(now);
         }
 
         Ok(())
@@ -244,7 +217,6 @@ impl Screen {
     fn finish_transition(&mut self, now: u64, effect: Effect, interval: u64) {
         self.shown = self.playlist.as_ref().and_then(|list| list.last.clone());
         self.current = self.next.take();
-        self.started = None;
         self.deadline = now.saturating_add(interval);
 
         let rotates = self.playlist.as_ref().is_some_and(Playlist::multiple);

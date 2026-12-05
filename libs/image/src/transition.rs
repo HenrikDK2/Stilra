@@ -1,9 +1,76 @@
 //! Draws one transition frame into a buffer slot.
 
-use crate::{
-    damage::{Damage, slide_damage},
-    options::Effect,
-};
+mod damage;
+use damage::{Damage, slide_damage};
+
+/// Effect used to replace one image with another.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Effect {
+    None,
+    Fade,
+    Slide,
+    Wipe,
+}
+
+/// Animation state shared by all buffer slots showing one transition.
+#[derive(Default)]
+pub struct Transition {
+    started: Option<u64>,
+    flat_rows: bool,
+    edge: usize,
+}
+
+/// The two image planes and the transition selected for them.
+pub struct Slide<'a> {
+    pub old: Option<&'a [u32]>,
+    pub new: &'a [u32],
+    pub width: usize,
+    pub effect: Effect,
+    pub duration_ns: u64,
+}
+
+impl Transition {
+    pub fn running(&self) -> bool {
+        self.started.is_some()
+    }
+
+    /// Paint one released slot, updating its edge history and returning changed columns.
+    pub fn paint(
+        &mut self,
+        slot: (&mut OutputMemory, &mut Option<usize>),
+        slide: Slide<'_>,
+        now: u64,
+    ) -> std::ops::Range<usize> {
+        let elapsed = match slide.old {
+            Some(_) if slide.effect != Effect::None => now - self.started.unwrap_or(now),
+            _ => slide.duration_ns,
+        };
+
+        let progress = Progress::new(elapsed, slide.duration_ns, slide.width);
+
+        if self.started.is_none()
+            && let Some(old) = slide.old
+            && matches!(slide.effect, Effect::Slide | Effect::Fade)
+        {
+            self.flat_rows = rows_are_flat(old, slide.new, slide.width);
+        }
+
+        let frame = Frame {
+            old: slide.old,
+            new: slide.new,
+            width: slide.width,
+            effect: slide.effect,
+            progress,
+            previous_edge: self.started.map_or(0, |_| self.edge),
+            flat_rows: self.flat_rows,
+        };
+
+        let damage = draw(slot.0, slot.1, &frame);
+        self.edge = progress.edge;
+        self.started = (!progress.finished).then(|| self.started.unwrap_or(now));
+        damage.left..damage.right
+    }
+}
 
 use stilra_sys::memory::OutputMemory;
 
@@ -12,7 +79,7 @@ pub const ALPHA_OPAQUE: u32 = 256;
 
 /// How far a transition has advanced.
 #[derive(Clone, Copy)]
-pub struct Progress {
+struct Progress {
     pub finished: bool,
     /// Columns of the new image revealed, for wipe and slide.
     pub edge: usize,
@@ -39,7 +106,7 @@ impl Progress {
 }
 
 /// Inputs to draw one frame.
-pub struct Frame<'a> {
+struct Frame<'a> {
     pub old: Option<&'a [u32]>,
     pub new: &'a [u32],
     pub width: usize,
@@ -52,7 +119,7 @@ pub struct Frame<'a> {
 }
 
 /// Whether every row of both images is a single color.
-pub fn rows_are_flat(old: &[u32], new: &[u32], width: usize) -> bool {
+fn rows_are_flat(old: &[u32], new: &[u32], width: usize) -> bool {
     [old, new]
         .iter()
         .all(|image| image.chunks_exact(width).all(row_is_flat))
@@ -63,7 +130,7 @@ fn row_is_flat(row: &[u32]) -> bool {
 }
 
 /// Draw into the slot, tracking the last column it showed during a transition.
-pub fn draw(memory: &mut OutputMemory, drawn: &mut Option<usize>, frame: &Frame) -> Damage {
+fn draw(memory: &mut OutputMemory, drawn: &mut Option<usize>, frame: &Frame) -> Damage {
     match (frame.effect, frame.old) {
         (Effect::Wipe | Effect::Slide, Some(old)) => draw_push(memory, drawn, frame, old),
         (Effect::Fade, Some(old)) if !frame.progress.finished => {

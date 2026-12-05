@@ -197,6 +197,7 @@ checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
 name = "stilra-app"
 version = "0.1.0"
 dependencies = [
+ "stilra-config",
  "stilra-sys",
  "stilra-wlclient",
  "wayland-client",
@@ -270,6 +271,10 @@ dependencies = [
 [[package]]
 name = "stilra-image"
 version = "0.1.0"
+dependencies = [
+ "stilra-os",
+ "stilra-sys",
+]
 
 [[package]]
 name = "stilra-input"
@@ -623,9 +628,9 @@ dependencies = [
 name = "wm-wallpaper"
 version = "0.1.0"
 dependencies = [
+ "stilra-app",
  "stilra-config",
  "stilra-image",
- "stilra-os",
  "stilra-sys",
  "stilra-wlclient",
 ]
