@@ -174,7 +174,12 @@ fn tiled(
     linear: Modifier,
 ) -> Result<()> {
     let handle = &queue.handle();
-    let (width, height) = (320, 240);
+    let dimension =
+        |name: &str, default: u32| std::env::var(name).map_or(Ok(default), |value| value.parse());
+    let (width, height) = (
+        dimension("WM_COPY_WIDTH", 320)?,
+        dimension("WM_COPY_HEIGHT", 240)?,
+    );
     let first = pattern(width, height);
     let mut second = first.clone();
 
