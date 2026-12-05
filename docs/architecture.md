@@ -69,7 +69,7 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
       src/object_manager.rs feature `object-manager`: ObjectMirror follows owner generations and applies snapshots and signals
       src/testing.rs feature `test-support`: TestBus (private dbus-daemon), ScriptedPeer, FixtureObjects
     mpris/           lib `stilra-mpris`: session bus player discovery, borrowed snapshots, on-demand position and transport commands
-    test/            lib `stilra-test` (dev-dependency only): Sandbox (temp dir + XDG env), KillOnDrop, Watchdog, fd waits
+    test/            lib `stilra-test` (dev-dependency only): Sandbox (temp dir + XDG env), KillOnDrop, Watchdog, fd waits, CaptureDump (atomic raw frame fixtures)
     config/          lib `stilra-config`: lexer, diagnostics, value parsers, layout-preserving edits, atomic default file creation and component block insertion
     ui/              lib `stilra-ui`: GUI toolkit: `Rect`, `Damage` (rect list), `Theme` tokens and `Look` (config), `Painter` + `Shapes` cache, `BoxShadow`, `interact` (`Interact` hover/press, `Focus`, `State`), `widgets` (`Brush`, `Button`, `IconButton` with availability layout, `Indicator` card, `Toggle`, `Slider`, `Row`, `Tab`, `Segmented`), `Text` label cache (LRU, ellipsis, wrap), glyphs; feature `timed`: `TimedIndicator` via `stilra-wlclient` deadlines; feature `icons`: theme app icons via `stilra-icons`
       src/retained.rs  widget layout diff, in-place row reuse and exposed repaint clips
@@ -84,8 +84,8 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
       generate.py    offline: keysym table + fixtures and expected lookups from libxkbcommon
 scripts/             entry points behind `just` recipes, grouped by purpose; run from the repo root
   flows/             interaction flows: session-smoke registers them from topic modules (`*_flow.py`, `*_flows.py`); flow_session.py owns headless sessions (spawn, scratch dirs, private dbus env); session_io.py dumps frames; frame_pixels.py parses/builds PPM frames; flow_runner.py enforces flow budgets; dmabuf-gpu GPU copier flow; gpu_flow.py Vulkan vs software frames; gpu_lost_flow.py simulated device loss
-  bench/             bench entry scripts (`bench`, `bench-*`, `share-real`) and their helpers; bench_stats.py reads procfs and summarizes samples; bench_paths.py puts lib/, flows/ and wm-bench/src on sys.path (import it first in an entry script)
-  lib/               helpers shared by flows and bench: bench_slot.py claims a pinned CPU slot per bench
+  bench/             bench entry scripts (`bench`, `bench-*`, `share-real`) and their helpers; bench_stats.py reads procfs and summarizes samples; bench_deadline.py bounds scenarios; bench_paths.py puts lib/, flows/ and wm-bench/src on sys.path (import it first in an entry script)
+  lib/               helpers shared by flows and bench: bench_slot.py claims a pinned CPU slot per bench; directory_events.py watches file arrival
   checks/            `just lint` scripts (`check-*.py`, quality_*.py), shaders check, python-format-files, line-limit-exempt, quality-baseline
   hooks/             Claude hooks (referenced from .claude/settings.json) and git hooks (commit-msg, strip-attribution)
   dev/               human tools: session (private headless wm), desktop (whole desktop nested in a fresh runtime dir; `just desktop`, flake app `nested`), outline, show, section, tty-check, render-design

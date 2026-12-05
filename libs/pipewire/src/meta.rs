@@ -33,6 +33,31 @@ impl Region {
     pub fn is_valid(&self) -> bool {
         self.width != 0 && self.height != 0
     }
+
+    /// Bounding region with extents saturated to the SPA range.
+    ///
+    /// ```
+    /// use stilra_pipewire::meta::Region;
+    ///
+    /// let first = Region { x: -1, y: 0, width: 2, height: 2 };
+    /// let second = Region { x: 2, ..first };
+    /// assert_eq!(first.union(second), Region { width: 5, ..first });
+    /// ```
+    pub fn union(self, other: Self) -> Self {
+        let x = self.x.min(other.x);
+        let y = self.y.min(other.y);
+        let right = (i64::from(self.x) + i64::from(self.width))
+            .max(i64::from(other.x) + i64::from(other.width));
+        let bottom = (i64::from(self.y) + i64::from(self.height))
+            .max(i64::from(other.y) + i64::from(other.height));
+
+        Self {
+            x,
+            y,
+            width: u32::try_from(right - i64::from(x)).unwrap_or(u32::MAX),
+            height: u32::try_from(bottom - i64::from(y)).unwrap_or(u32::MAX),
+        }
+    }
 }
 
 /// `struct spa_meta_header`.
@@ -98,7 +123,7 @@ pub fn write_damage(area: &mut [u8], damage: &[Region]) -> Result<usize> {
     let count = valid().count();
 
     if count > capacity {
-        let bounds = valid().reduce(union).unwrap_or_default();
+        let bounds = valid().reduce(Region::union).unwrap_or_default();
         put_region(area, 0, bounds)?;
         end_marker(area, 1, capacity)?;
         return Ok(1);
@@ -122,23 +147,6 @@ pub fn write_chunk(target: &mut [u8], value: &Chunk) -> Result<()> {
     put_bytes(target, chunk::STRIDE, &value.stride.to_le_bytes())?;
 
     put_bytes(target, chunk::FLAGS, &value.flags.to_le_bytes())
-}
-
-/// Smallest region containing both, saturated to the `spa_region` range.
-fn union(first: Region, second: Region) -> Region {
-    let left = i64::from(first.x).min(i64::from(second.x));
-    let top = i64::from(first.y).min(i64::from(second.y));
-    let right = (i64::from(first.x) + i64::from(first.width))
-        .max(i64::from(second.x) + i64::from(second.width));
-    let bottom = (i64::from(first.y) + i64::from(first.height))
-        .max(i64::from(second.y) + i64::from(second.height));
-
-    Region {
-        x: i32::try_from(left).unwrap_or(i32::MIN),
-        y: i32::try_from(top).unwrap_or(i32::MIN),
-        width: u32::try_from(right - left).unwrap_or(u32::MAX),
-        height: u32::try_from(bottom - top).unwrap_or(u32::MAX),
-    }
 }
 
 /// Zeroes the entry at `index` when it exists.

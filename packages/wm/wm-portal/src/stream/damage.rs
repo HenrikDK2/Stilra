@@ -29,7 +29,7 @@ impl Default for Damage {
 
 impl Damage {
     pub fn add(&mut self, rect: Region) {
-        if rect.width == 0 || rect.height == 0 {
+        if !rect.is_valid() {
             return;
         }
 
@@ -39,12 +39,7 @@ impl Damage {
             return;
         }
 
-        let bounds = self
-            .rects
-            .iter()
-            .fold(rect, |bounds, next| union(bounds, *next));
-
-        self.rects[0] = bounds;
+        self.rects[0] = self.rects.iter().copied().fold(rect, Region::union);
         self.count = 1;
     }
 
@@ -54,19 +49,5 @@ impl Damage {
 
     pub fn clear(&mut self) {
         self.count = 0;
-    }
-}
-
-fn union(first: Region, second: Region) -> Region {
-    let left = first.x.min(second.x);
-    let top = first.y.min(second.y);
-    let right = (first.x + first.width as i32).max(second.x + second.width as i32);
-    let bottom = (first.y + first.height as i32).max(second.y + second.height as i32);
-
-    Region {
-        x: left,
-        y: top,
-        width: (right - left) as u32,
-        height: (bottom - top) as u32,
     }
 }
