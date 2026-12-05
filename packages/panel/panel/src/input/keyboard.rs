@@ -1,4 +1,5 @@
-use super::*;
+use super::activate_drawer;
+use stilra_wlclient::KeyEvent;
 
 // wl_keyboard.key uses Linux evdev keycodes.
 const KEY_ESCAPE: u32 = 1;
@@ -11,114 +12,36 @@ const KEY_LEFT: u32 = 105;
 const KEY_RIGHT: u32 = 106;
 const KEY_DOWN: u32 = 108;
 
-impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
-    fn event(
-        state: &mut Self,
-        _: &wl_keyboard::WlKeyboard,
-        event: wl_keyboard::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        use wl_keyboard::Event::*;
+/// Applies one key press to the screen that has keyboard focus.
+pub fn press(screen: &mut crate::Screen, event: KeyEvent) {
+    let key = event.key;
 
-        match event {
-            Keymap {
-                format: WEnum::Value(wl_keyboard::KeymapFormat::XkbV1),
-                fd,
-                size,
-            } => {
-                use std::os::unix::fs::FileExt;
-                let file = std::fs::File::from(fd);
-                state.keymap = None;
+    if screen.options.reply.is_some() {
+        screen.reply_key(key, event.text);
+        return;
+    }
 
-                if size <= 4 * 1024 * 1024
-                    && file
-                        .metadata()
-                        .is_ok_and(|meta| meta.is_file() && meta.len() >= u64::from(size))
-                {
-                    let mut bytes = vec![0; size as usize];
-
-                    if file.read_exact_at(&mut bytes, 0).is_ok() {
-                        state.keymap = stilra_keymap::Keymap::from_bytes(&bytes).ok();
-                    }
-                }
+    if screen.detail.is_some() && !screen.options.rows.is_empty() {
+        match key {
+            KEY_UP => screen.options.selected = screen.options.selected.saturating_sub(1),
+            KEY_DOWN | KEY_TAB => {
+                screen.options.selected =
+                    (screen.options.selected + 1).min(screen.options.rows.len() - 1)
             }
-            Modifiers {
-                mods_depressed,
-                mods_latched,
-                mods_locked,
-                group,
-                ..
-            } => {
-                state.modifiers = stilra_keymap::ModifierState {
-                    depressed: mods_depressed,
-                    latched: mods_latched,
-                    locked: mods_locked,
-                    group,
-                };
+            KEY_ENTER | KEY_SPACE => {
+                screen.choose();
+                return;
             }
-            Enter { surface, .. } => {
-                state.keyboard_output = state.output(&surface);
-            }
-            Leave { .. } => {
-                if let Some(screen) = state
-                    .keyboard_output
-                    .take()
-                    .and_then(|id| state.screens.get_mut(&id))
-                {
-                    screen.interaction(true, None)
-                }
-            }
-            Key {
-                key,
-                state: WEnum::Value(wl_keyboard::KeyState::Pressed),
-                ..
-            } => {
-                let Some(screen) = state
-                    .keyboard_output
-                    .and_then(|id| state.screens.get_mut(&id))
-                else {
-                    return;
-                };
+            _ => {}
+        }
 
-                if screen.options.reply.is_some() {
-                    let text = state
-                        .keymap
-                        .as_ref()
-                        .and_then(|map| map.lookup(key, &state.modifiers))
-                        .and_then(|lookup| lookup.text);
-                    screen.reply_key(key, text);
-                    return;
-                }
-
-                if screen.detail.is_some() && !screen.options.rows.is_empty() {
-                    match key {
-                        KEY_UP => {
-                            screen.options.selected = screen.options.selected.saturating_sub(1)
-                        }
-                        KEY_DOWN | KEY_TAB => {
-                            screen.options.selected =
-                                (screen.options.selected + 1).min(screen.options.rows.len() - 1)
-                        }
-                        KEY_ENTER | KEY_SPACE => {
-                            screen.choose();
-                            return;
-                        }
-                        _ => {}
-                    }
-
-                    if matches!(key, KEY_UP | KEY_DOWN | KEY_TAB) {
-                        screen.damage_detail();
-                        return;
-                    }
-                }
-
-                navigate(screen, key);
-            }
-            _ => (),
+        if matches!(key, KEY_UP | KEY_DOWN | KEY_TAB) {
+            screen.damage_detail();
+            return;
         }
     }
+
+    navigate(screen, key);
 }
 
 fn navigate(screen: &mut crate::Screen, key: u32) {

@@ -5,6 +5,8 @@
 //! prepare/dispatch steps so the app can poll Wayland beside its own fds;
 //! [`Deadline`] is a timer for the same poll.
 //!
+//! [`Seat`] delivers pointer and keyboard events (keymap, repeat) to a [`SeatHandler`].
+//!
 //! Protocol mechanics (acks, ping/pong, buffer release, version checks)
 //! live here. Apps implement small handler traits ([`OutputHandler`],
 //! [`LayerHandler`], [`XdgHandler`]) for the events they react to, and route
@@ -75,6 +77,7 @@ mod frame;
 mod globals;
 pub mod layer;
 mod output;
+pub mod seat;
 mod shm;
 mod size;
 mod source;
@@ -86,6 +89,11 @@ pub use frame::{FrameClock, FrameTicket};
 pub use globals::Globals;
 pub use layer::{LayerData, LayerHandler, LayerSurface};
 pub use output::{Output, OutputHandler, OutputId, Outputs};
+pub use seat::{
+    BUTTON_LEFT, BUTTON_MIDDLE, BUTTON_RIGHT, KeyEvent, KeyMods, PointerEvent, Seat, SeatBuilder,
+    SeatHandler,
+};
+
 pub use shm::{BufferData, Slot, SlotRing};
 pub use size::Size;
 pub use source::Source;

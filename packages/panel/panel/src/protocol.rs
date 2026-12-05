@@ -36,10 +36,14 @@ impl Dispatch<wl_registry::WlRegistry, ()> for State {
                 "wl_compositor" => {
                     state.compositor = Some(object.bind(name, version.min(4), queue, ()))
                 }
-                "wl_seat" if state.seat.is_none() => {
+                "wl_seat" if !state.seat.is_attached() => {
                     state.seat_name = Some(name);
-                    state.seat =
-                        Some(object.bind::<wl_seat::WlSeat, _, _>(name, version.min(5), queue, ()))
+                    state.seat.attach(object.bind::<wl_seat::WlSeat, _, _>(
+                        name,
+                        version.min(5),
+                        queue,
+                        (),
+                    ))
                 }
                 "wl_shm" => state.shm = Some(object.bind(name, 1, queue, ())),
                 "ext_background_effect_manager_v1" => {
@@ -55,7 +59,8 @@ impl Dispatch<wl_registry::WlRegistry, ()> for State {
                 state.screens.remove(&name);
 
                 if state.seat_name == Some(name) {
-                    state.remove_seat();
+                    stilra_wlclient::seat::remove(state);
+                    state.seat_name = None;
                 }
             }
             _ => (),

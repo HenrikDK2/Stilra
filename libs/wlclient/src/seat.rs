@@ -1,0 +1,370 @@
+//! Seat input: pointer and keyboard with keymap decoding and key repeat.
+//!
+//! An app declares what it wants with [`Seat::builder`], implements
+//! [`SeatHandler`] and routes the protocol objects with
+//! [`delegate_seat!`](crate::delegate_seat). It then receives
+//! [`PointerEvent`]s and [`KeyEvent`]s for the surface under focus.
+//!
+//! Key repeat uses no timer of its own: the app polls
+//! [`Seat::next_repeat`] with its [`Deadline`](crate::Deadline) and calls
+//! [`dispatch_repeats`] when it fires. Events allocate nothing.
+//!
+//! ```no_run
+//! use stilra_wlclient::wayland_client::protocol::{wl_seat::WlSeat, wl_surface::WlSurface};
+//! use stilra_wlclient::{KeyEvent, PointerEvent, Seat, SeatHandler, Source};
+//!
+//! #[derive(Default)]
+//! struct App {
+//!     seat: Seat<u32>,
+//!     clicks: u32,
+//! }
+//!
+//! impl SeatHandler for App {
+//!     type Key = u32;
+//!
+//!     fn seat(&mut self) -> &mut Seat<u32> {
+//!         &mut self.seat
+//!     }
+//!
+//!     fn focus_key(&self, _surface: &WlSurface) -> Option<u32> {
+//!         Some(0) // map the surface to the app's own window id
+//!     }
+//!
+//!     fn pointer_event(&mut self, _window: u32, event: PointerEvent) {
+//!         if let PointerEvent::Button { pressed: true, .. } = event {
+//!             self.clicks += 1;
+//!         }
+//!     }
+//!
+//!     fn key_event(&mut self, _window: u32, event: KeyEvent) {
+//!         println!("typed {:?}", event.text);
+//!     }
+//! }
+//!
+//! stilra_wlclient::delegate_core!(App);
+//! stilra_wlclient::delegate_registry!(App);
+//! stilra_wlclient::delegate_seat!(App);
+//!
+//! # fn main() -> Result<(), stilra_wlclient::Error> {
+//! let (mut source, globals) = Source::<App>::connect()?;
+//! let queue = source.handle();
+//! let mut app = App::default();
+//!
+//! app.seat.attach(globals.bind::<WlSeat, App>(&queue, 5)?);
+//! source.blocking_dispatch(&mut app)?;
+//! # Ok(())
+//! # }
+//! ```
+
+mod event;
+mod keyboard;
+mod pointer;
+
+use wayland_client::{
+    Connection, Dispatch, Proxy, QueueHandle, WEnum,
+    protocol::{
+        wl_keyboard::WlKeyboard,
+        wl_pointer::WlPointer,
+        wl_seat::{self, WlSeat},
+        wl_surface::WlSurface,
+    },
+};
+
+pub use event::{BUTTON_LEFT, BUTTON_MIDDLE, BUTTON_RIGHT, KeyEvent, KeyMods, PointerEvent};
+
+use keyboard::Keys;
+
+/// What the app does with input events; the app state implements it.
+///
+/// `Key` names the app's own windows. [`focus_key`](Self::focus_key) maps a
+/// surface to one, and every event carries the key of the focused window.
+///
+/// ```
+/// use stilra_wlclient::wayland_client::protocol::wl_surface::WlSurface;
+/// use stilra_wlclient::{PointerEvent, Seat, SeatHandler};
+///
+/// struct App {
+///     seat: Seat<u32>,
+///     hovering: bool,
+/// }
+///
+/// impl SeatHandler for App {
+///     type Key = u32;
+///
+///     fn seat(&mut self) -> &mut Seat<u32> {
+///         &mut self.seat
+///     }
+///
+///     fn focus_key(&self, _: &WlSurface) -> Option<u32> {
+///         Some(1)
+///     }
+///
+///     fn pointer_event(&mut self, _: u32, event: PointerEvent) {
+///         self.hovering = !matches!(event, PointerEvent::Leave);
+///     }
+/// }
+/// ```
+pub trait SeatHandler: Sized + 'static {
+    type Key: Copy + PartialEq + 'static;
+
+    /// The app's seat state.
+    fn seat(&mut self) -> &mut Seat<Self::Key>;
+
+    /// The window a surface belongs to; `None` for surfaces the app ignores.
+    fn focus_key(&self, surface: &WlSurface) -> Option<Self::Key>;
+
+    /// The pointer did something over window `key`.
+    fn pointer_event(&mut self, key: Self::Key, event: PointerEvent) {
+        let _ = (key, event);
+    }
+
+    /// A key was pressed (or repeated) while window `key` had keyboard focus.
+    fn key_event(&mut self, key: Self::Key, event: KeyEvent) {
+        let _ = (key, event);
+    }
+
+    /// Keyboard focus left window `key`, or the keyboard went away.
+    /// Called while [`Seat::keyboard_focus`] is still set.
+    fn keyboard_leave(&mut self, key: Self::Key) {
+        let _ = key;
+    }
+}
+
+/// Which devices a [`Seat`] opens.
+///
+/// ```
+/// use stilra_wlclient::Seat;
+///
+/// let seat: Seat<u32> = Seat::<u32>::builder().pointer().keyboard().repeat().build();
+///
+/// assert!(!seat.is_attached());
+/// ```
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SeatBuilder {
+    pointer: bool,
+    keyboard: bool,
+    repeat: bool,
+}
+
+impl SeatBuilder {
+    /// Open the pointer when the seat has one.
+    pub fn pointer(mut self) -> Self {
+        self.pointer = true;
+        self
+    }
+
+    /// Open the keyboard when the seat has one.
+    pub fn keyboard(mut self) -> Self {
+        self.keyboard = true;
+        self
+    }
+
+    /// Repeat held keys per the compositor's rate; implies [`keyboard`](Self::keyboard).
+    pub fn repeat(mut self) -> Self {
+        self.keyboard = true;
+        self.repeat = true;
+
+        self
+    }
+
+    pub fn build<K>(self) -> Seat<K> {
+        Seat {
+            wants: self,
+            seat: None,
+            pointer: None,
+            keyboard: None,
+            pointer_focus: None,
+            keyboard_focus: None,
+            position: (0.0, 0.0),
+            keys: Keys::default(),
+        }
+    }
+}
+
+/// The app's seat: devices, keymap, focus and repeat state.
+///
+/// `K` is the app's window key, see [`SeatHandler`]. `Seat::default()` opens
+/// the pointer and the keyboard without repeat.
+///
+/// ```
+/// use stilra_wlclient::Seat;
+///
+/// let seat = Seat::<u32>::default();
+///
+/// assert_eq!(seat.pointer_focus(), None);
+/// assert_eq!(seat.next_repeat(), None);
+/// ```
+pub struct Seat<K> {
+    wants: SeatBuilder,
+    seat: Option<WlSeat>,
+    pointer: Option<WlPointer>,
+    keyboard: Option<WlKeyboard>,
+    pointer_focus: Option<K>,
+    keyboard_focus: Option<K>,
+    position: (f64, f64),
+    keys: Keys,
+}
+
+impl<K> Default for Seat<K> {
+    fn default() -> Self {
+        Self::builder().pointer().keyboard().build()
+    }
+}
+
+impl<K> Seat<K> {
+    /// Declare the wanted devices; nothing opens until [`attach`](Self::attach).
+    pub fn builder() -> SeatBuilder {
+        SeatBuilder::default()
+    }
+
+    /// Start using a bound `wl_seat` (bind at version 5 or lower).
+    pub fn attach(&mut self, seat: WlSeat) {
+        self.seat = Some(seat);
+    }
+
+    pub fn is_attached(&self) -> bool {
+        self.seat.is_some()
+    }
+
+    /// Window under the pointer.
+    pub fn pointer_focus(&self) -> Option<K>
+    where
+        K: Copy,
+    {
+        self.pointer_focus
+    }
+
+    /// Window that receives keys.
+    pub fn keyboard_focus(&self) -> Option<K>
+    where
+        K: Copy,
+    {
+        self.keyboard_focus
+    }
+
+    /// Monotonic nanosecond time of the next key repeat, for the app's
+    /// [`Deadline`](crate::Deadline). `None` while no key repeats.
+    pub fn next_repeat(&self) -> Option<u64> {
+        self.keys.next_repeat()
+    }
+}
+
+/// Deliver every key repeat due at `now` (monotonic nanoseconds).
+///
+/// Call it when the deadline armed from [`Seat::next_repeat`] fires, then arm
+/// the deadline again.
+///
+/// ```no_run
+/// # use stilra_wlclient::{Seat, SeatHandler, monotonic_ns};
+/// # fn repeat<A: SeatHandler>(app: &mut A) {
+/// stilra_wlclient::seat::dispatch_repeats(app, monotonic_ns());
+/// # }
+/// ```
+pub fn dispatch_repeats<H: SeatHandler>(app: &mut H, now: u64) {
+    let Some(focus) = app.seat().keyboard_focus else {
+        app.seat().keys.release_all();
+        return;
+    };
+
+    while let Some(event) = app.seat().keys.take_repeat(now) {
+        app.key_event(focus, event);
+    }
+}
+
+/// The compositor removed the seat: release devices and end focus.
+///
+/// Handlers get the final [`PointerEvent::Leave`] and
+/// [`SeatHandler::keyboard_leave`] first.
+///
+/// ```no_run
+/// # use stilra_wlclient::SeatHandler;
+/// # fn gone<A: SeatHandler>(app: &mut A) {
+/// stilra_wlclient::seat::remove(app);
+/// # }
+/// ```
+pub fn remove<H: SeatHandler>(app: &mut H) {
+    drop_pointer(app);
+    drop_keyboard(app);
+
+    if let Some(seat) = app.seat().seat.take()
+        && seat.version() >= 5
+    {
+        seat.release();
+    }
+}
+
+fn drop_pointer<H: SeatHandler>(app: &mut H) {
+    if let Some(key) = app.seat().pointer_focus {
+        app.pointer_event(key, PointerEvent::Leave);
+    }
+
+    let seat = app.seat();
+
+    seat.pointer_focus = None;
+
+    if let Some(pointer) = seat.pointer.take()
+        && pointer.version() >= 3
+    {
+        pointer.release();
+    }
+}
+
+fn drop_keyboard<H: SeatHandler>(app: &mut H) {
+    if let Some(key) = app.seat().keyboard_focus {
+        app.keyboard_leave(key);
+    }
+
+    let seat = app.seat();
+
+    seat.keyboard_focus = None;
+    seat.keys.release_all();
+
+    if let Some(keyboard) = seat.keyboard.take()
+        && keyboard.version() >= 3
+    {
+        keyboard.release();
+    }
+}
+
+impl<D> Dispatch<WlSeat, (), D> for Seat<D::Key>
+where
+    D: SeatHandler + Dispatch<WlSeat, ()> + Dispatch<WlPointer, ()> + Dispatch<WlKeyboard, ()>,
+{
+    fn event(
+        app: &mut D,
+        seat: &WlSeat,
+        event: wl_seat::Event,
+        _: &(),
+        _: &Connection,
+        queue: &QueueHandle<D>,
+    ) {
+        let wl_seat::Event::Capabilities {
+            capabilities: WEnum::Value(capabilities),
+        } = event
+        else {
+            return;
+        };
+
+        let wants = app.seat().wants;
+
+        if wants.pointer {
+            let has = capabilities.contains(wl_seat::Capability::Pointer);
+
+            if has && app.seat().pointer.is_none() {
+                app.seat().pointer = Some(seat.get_pointer(queue, ()));
+            } else if !has {
+                drop_pointer(app);
+            }
+        }
+
+        if wants.keyboard {
+            let has = capabilities.contains(wl_seat::Capability::Keyboard);
+
+            if has && app.seat().keyboard.is_none() {
+                app.seat().keyboard = Some(seat.get_keyboard(queue, ()));
+            } else if !has {
+                drop_keyboard(app);
+            }
+        }
+    }
+}

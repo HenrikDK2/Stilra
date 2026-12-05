@@ -70,11 +70,11 @@ dependencies = [
  "stilra-font",
  "stilra-icons",
  "stilra-image",
- "stilra-keymap",
  "stilra-panel-protocol",
  "stilra-raster",
  "stilra-sys",
  "stilra-ui",
+ "stilra-wlclient",
  "wayland-client",
  "wayland-protocols",
  "wayland-protocols-wlr",
@@ -289,6 +289,7 @@ dependencies = [
 name = "stilra-wlclient"
 version = "0.1.0"
 dependencies = [
+ "stilra-keymap",
  "stilra-sys",
  "wayland-client",
  "wayland-protocols",

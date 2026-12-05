@@ -203,8 +203,10 @@ impl Dispatch<WmPanelV1, ()> for State {
                 origin: wayland_client::WEnum::Value(origin),
             } => {
                 let output = state
-                    .keyboard_output
-                    .or(state.pointer_output)
+                    .seat
+                    .keyboard_focus()
+                    .or(state.seat.pointer_focus())
+                    .map(|key| key.output)
                     .or_else(|| state.screens.keys().next().copied());
                 if let Some(screen) = output.and_then(|id| state.screens.get_mut(&id)) {
                     screen.set_drawer(Some(origin));
