@@ -55,7 +55,7 @@ impl State {
 
             let surface = &mut self.surfaces[index];
             surface.submit_captured_feedback();
-            frame.complete(surface, &self.outputs, &mut self.trace);
+            frame.complete(surface, &self.wl_outputs, &mut self.trace);
 
             // Callbacks already submitted to a page flip finish with that flip.
             if surface.submitted_callbacks == 0 {

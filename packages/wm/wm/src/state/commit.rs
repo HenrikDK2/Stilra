@@ -207,7 +207,7 @@ impl State {
                                 opened = Some(s.id);
                             }
 
-                            for out in &self.outputs {
+                            for out in &self.wl_outputs {
                                 if out.id().same_client_as(&s.obj.id()) {
                                     s.obj.enter(out)
                                 }

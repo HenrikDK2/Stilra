@@ -61,7 +61,7 @@ Top level:
 - `files { }`: see Files. wm accepts the block and skips its body, nested blocks included, without diagnostics.
 - `terminal`, `launcher`: command lines with flags, quoted like `start`. CLI beats environment beats config beats built-in.
 - `nested-host-key = <key>`: key that releases input capture when nested (default `Right Ctrl`); key names as in `keybinds` plus `left-|right-ctrl|shift|alt|super`, `menu`, `scroll-lock`, `pause`; spaces count as `-`. See Backends.
-- `output { }`: `reference-white` in whole nits, 80–1000 (default 203), `vividness`, `brightness`, `night-*`, `icc`, see HDR; `scale`, see Scale.
+- `output { }`: `reference-white` in whole nits, 80–1000 (default 203), `vividness`, `brightness`, `night-*`, `icc`, see HDR; `scale`, see Scale. `output NAME { enabled = yes|no }`: one output, see Outputs.
 - `gaps { }`: `inner` and `outer` in px, default 0. `inner` separates neighboring tiled windows (and kept-empty columns); `outer` insets the tiled area from every screen edge. Fullscreen ignores gaps; floating windows are unaffected. A `layout` block may hold its own `gaps { }`, overriding these for that layout.
 - `layout <name> { }`: any number; the first is the default. Defining any layout replaces the built-ins (`master-stack`, `centered`).
 - `keybinds { }`: one block; entries override the default table below.
@@ -507,6 +507,19 @@ Design: `docs/design/screenshare/README.md`. Decision: `docs/decisions/0004-scre
 - Cursor: theme shapes load at `XCURSOR_SIZE` × scale, the arrow scales with it; hotspots scale too. Client cursor surfaces scale by output scale / buffer scale.
 - Reload with a changed scale: every `wl_output` resends scale, mode and `done`; xdg-output resends logical size; fractional-scale objects get `preferred_scale`; every toplevel and layer surface is reconfigured at its new logical size; resampled images are rebuilt from the last buffer.
 
+## Outputs
+
+Design: [multi-output](design/multi-output.md).
+
+- `--outputs N` (headless, 1–8): N outputs `WM-1`..`WM-N`, each `--size`, side by side in the logical space (x = sum of logical widths to the left, y 0). One `wl_output` global per output (name, logical position in `geometry`, physical mode); xdg-output reports each logical position and size.
+- Canvas: outputs pack left to right into one frame (physical pixels); window rectangles, damage and frame dumps use canvas coordinates. Dumps hold the whole canvas.
+- Each output shows one workspace; output `i` starts on workspace `i + 1`. `Mod+N`: workspace shown on another output focuses that output, else it replaces the focused output's workspace. New windows open on the focused output.
+- Directional focus or swap past the last window in that direction moves focus, or the window, to the neighbour output (nearest whose center lies that way); the window follows into the first tiled slot.
+- The pointer focuses the output it moves onto (not while buttons are held, during drags, popup grabs or an exclusive layer surface). A floating window dropped with its center on another output joins that output's workspace.
+- Fullscreen fills the window's output. Layer surfaces sit on their requested output (null: focused output) and reserve its usable area.
+- `output NAME { enabled = no }`: output off. Its workspaces stay with their windows, hidden, reachable with `Mod+N`; its layer surfaces move to the primary output. Re-enabled, it shows the lowest workspace no output shows. One output always stays.
+- Leftovers: per-output scale and position, companions per output, KMS multi-connector, nested window per output (roadmap).
+
 ## Tearing control
 
 `wp_tearing_control_v1` defaults to vsync. A hint change or control destruction (reset to vsync) takes effect on surface commit. With `allow-tearing = on`, only the fullscreen surface supplying a direct frame can request an async flip. Headless and nested trace the chosen policy. KMS uses synchronized modesets and retries a rejected async page flip synchronously. A successful retry disables async for that output session.
@@ -574,6 +587,10 @@ Exception: surfaces in a captured toplevel's tree that are hidden (covered, othe
 | `color-repr` | `surface=<id> alpha=<m> coeffs=<c> range=<r>` | commit changes effective color representation |
 | `color` | `surface=<id> primaries=<p> tf=<tf> max=<nits>` | commit changes effective color description |
 | `output-scale` | `<scale>@<logical w>x<h>` | startup output scale, and each reload that changes it |
+| `output` | `<name> canvas <x>,<y> <w>x<h> logical <x>,<y> scale <scale>` | per output after the output set changed (`--outputs`, enable, disable) |
+| `output-focus` | output name | pointer crossed onto another output, which takes keyboard focus |
+| `output-move` | `<window id> <output name>` | floating window dropped on another output joined its workspace |
+| `output-removed` / `output-added` | output name | output turned off / on (`output NAME { enabled }`) |
 | `key_in` | `<evdev keycode>:<0\|1>` | key read from backend |
 | `config` | `ok` or `error` | saved configuration applied or rejected |
 | `pass` | window id | key forwarded to an unfocused keyboard |

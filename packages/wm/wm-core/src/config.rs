@@ -119,6 +119,8 @@ pub struct Config {
     pub color: ColorTuning,
     /// Output scale in 120ths (`output { scale }`); `None` means 1.
     pub scale_120: Option<u32>,
+    /// Output names with `output NAME { enabled = no }`.
+    pub disabled_outputs: Vec<String>,
     /// Top-level gaps; layouts without their own gaps inherit them.
     gaps: Gaps,
     pub window: Effects,

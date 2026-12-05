@@ -28,7 +28,7 @@ impl Desktop {
     /// Fullscreen windows block navigation. Swapping a floating window
     /// nudges it instead; floating windows never swap with others.
     pub fn navigate(&mut self, direction: Direction, swap: bool) {
-        let space = &mut self.spaces[self.active];
+        let space = &mut self.spaces[self.active()];
 
         if space.windows.get(space.index).is_some_and(|w| w.fullscreen) {
             return;
@@ -37,13 +37,14 @@ impl Desktop {
         let Some(focused) = space.windows.get(space.index).copied() else {
             if !swap {
                 space.index = 0;
+                self.cross(direction, false);
             }
 
             return;
         };
 
         if swap && focused.floating {
-            let nudged = nudge(focused.rect, direction, self.area);
+            let nudged = nudge(focused.rect, direction, space.area);
             self.place(focused.id, nudged);
             return;
         }
@@ -56,6 +57,8 @@ impl Desktop {
             .filter_map(|(index, other)| candidate(&focused, other, index, direction, swap))
             .min();
         let Some(Candidate { index: target, .. }) = best else {
+            // Past the last window: the neighbour output in that direction.
+            self.cross(direction, swap);
             return;
         };
 

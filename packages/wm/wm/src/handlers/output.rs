@@ -1,58 +1,84 @@
 use super::*;
+use crate::state::Output;
 use wayland_protocols::xdg::xdg_output::zv1::server::{
     zxdg_output_manager_v1 as xdg_output_manager, zxdg_output_v1 as xdg_output,
 };
 
 pub(crate) type XdgOutput = xdg_output::ZxdgOutputV1;
 
-pub fn register(d: &DisplayHandle, refresh_mhz: i32) {
-    d.create_global::<State, wl_output::WlOutput, _>(4, refresh_mhz);
-    d.create_global::<State, xdg_output_manager::ZxdgOutputManagerV1, _>(3, ());
+/// Registers the xdg-output manager and one `wl_output` global per output.
+pub fn register(display: &DisplayHandle, state: &mut State) {
+    display.create_global::<State, xdg_output_manager::ZxdgOutputManagerV1, _>(3, ());
+
+    for index in 0..state.outputs.len() {
+        state.register_output(display, index);
+    }
 }
 
-impl GlobalDispatch<wl_output::WlOutput, i32> for State {
+/// Output id carried by a `wl_output` object; 0 for foreign objects.
+pub(crate) fn output_id(object: &wl_output::WlOutput) -> u32 {
+    object.data::<u32>().copied().unwrap_or(0)
+}
+
+impl GlobalDispatch<wl_output::WlOutput, u32> for State {
     fn bind(
         s: &mut State,
         _: &DisplayHandle,
         _: &Client,
         new: New<wl_output::WlOutput>,
-        refresh: &i32,
+        id: &u32,
         init: &mut DataInit<'_, State>,
     ) {
-        let out = init.init(new, *refresh);
-        out.geometry(
-            0,
-            0,
-            s.w * 254 / 960,
-            s.h * 254 / 960,
-            wl_output::Subpixel::Unknown,
-            "wm".into(),
-            "Phase 1".into(),
-            wl_output::Transform::Normal,
-        );
-        out.mode(
-            wl_output::Mode::Current | wl_output::Mode::Preferred,
-            s.w,
-            s.h,
-            *refresh,
-        );
+        let out = init.init(new, *id);
+
+        // A client can bind a global the compositor removed a moment ago.
+        let Some(output) = s.outputs.iter().find(|output| output.id == *id) else {
+            return;
+        };
+
+        send_geometry(output, &out);
+        send_mode(output, &out);
 
         if out.version() >= 4 {
-            out.name("WM-1".into());
-            out.description("wm output".into())
+            out.name(output.name.clone());
+            out.description(format!("wm output {}", output.name));
         }
 
         if out.version() >= 2 {
-            out.scale(s.scale.integer_ceil());
+            out.scale(output.scale.integer_ceil());
             out.done()
         }
 
         s.panel.output_enter(&out);
-        s.outputs.push(out);
+        s.wl_outputs.push(out);
         s.foreign.changed();
     }
 }
-requests!(wl_output::WlOutput, i32, |_s, _obj, _req, _ud, _init| {});
+requests!(wl_output::WlOutput, u32, |_s, _obj, _req, _ud, _init| {});
+
+/// Logical position and physical size in millimeters at 96 dpi.
+fn send_geometry(output: &Output, object: &wl_output::WlOutput) {
+    let (x, y) = output.position;
+    object.geometry(
+        x,
+        y,
+        output.canvas.w * 254 / 960,
+        output.canvas.h * 254 / 960,
+        wl_output::Subpixel::Unknown,
+        "wm".into(),
+        "Phase 1".into(),
+        wl_output::Transform::Normal,
+    );
+}
+
+fn send_mode(output: &Output, object: &wl_output::WlOutput) {
+    object.mode(
+        wl_output::Mode::Current | wl_output::Mode::Preferred,
+        output.canvas.w,
+        output.canvas.h,
+        output.refresh_mhz,
+    );
+}
 
 global!(xdg_output_manager::ZxdgOutputManagerV1);
 
@@ -92,34 +118,53 @@ requests!(
 
 /// Logical position and size, plus name and description on version 2.
 fn send_xdg_output(state: &State, object: &xdg_output::ZxdgOutputV1) {
-    let (width, height) = state.logical_size();
-    object.logical_position(0, 0);
+    let Some(wl) = object.data::<wl_output::WlOutput>() else {
+        return;
+    };
+
+    let Some(output) = state.output_by_id(output_id(wl)) else {
+        return;
+    };
+
+    let (width, height) = output.logical_size();
+    let (x, y) = output.position;
+    object.logical_position(x, y);
     object.logical_size(width, height);
 
     if object.version() == 2 {
-        object.name("WM-1".into());
-        object.description("wm output".into());
+        object.name(output.name.clone());
+        object.description(format!("wm output {}", output.name));
     }
 }
 
 impl State {
-    /// Resends output scale, mode and logical size after the scale changed,
-    /// then the preferred scale of every surface.
+    /// Creates the `wl_output` global of output `index`.
+    pub fn register_output(&mut self, display: &DisplayHandle, index: usize) {
+        let id = self.outputs[index].id;
+        let global = display.create_global::<State, wl_output::WlOutput, _>(4, id);
+        self.outputs[index].global = Some(global);
+    }
+
+    pub fn output_by_id(&self, id: u32) -> Option<&Output> {
+        self.outputs.iter().find(|output| output.id == id)
+    }
+
+    /// Resends output geometry, scale, mode and logical size after the
+    /// layout or a scale changed, then the preferred scale of every surface.
     pub fn announce_scale(&mut self) {
         self.xdg_outputs.retain(Resource::is_alive);
-        self.outputs.retain(Resource::is_alive);
+        self.wl_outputs.retain(Resource::is_alive);
 
-        for output in &self.outputs {
-            let refresh = output.data::<i32>().copied().unwrap_or(60_000);
-            output.mode(
-                wl_output::Mode::Current | wl_output::Mode::Preferred,
-                self.w,
-                self.h,
-                refresh,
-            );
+        for object in &self.wl_outputs {
+            let Some(output) = self.output_by_id(output_id(object)) else {
+                continue;
+            };
 
-            if output.version() >= 2 {
-                output.scale(self.scale.integer_ceil());
+            send_geometry(output, object);
+            send_mode(output, object);
+
+            if object.version() >= 2 {
+                object.scale(output.scale.integer_ceil());
             }
         }
 
@@ -131,7 +176,7 @@ impl State {
             }
         }
 
-        for output in &self.outputs {
+        for output in &self.wl_outputs {
             if output.version() >= 2 {
                 output.done();
             }

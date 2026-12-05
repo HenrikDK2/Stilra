@@ -86,6 +86,7 @@ impl State {
             return;
         }
 
+        self.follow_output((x, y));
         let hovered = self.route_pointer(time, true);
         self.focus_hovered(hovered);
     }

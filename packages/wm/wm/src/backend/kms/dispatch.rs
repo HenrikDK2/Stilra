@@ -53,7 +53,7 @@ impl Session<'_> {
                     );
 
                     for f in &mut s.surfaces {
-                        frame.complete(f, &s.outputs, &mut s.trace);
+                        frame.complete(f, &s.wl_outputs, &mut s.trace);
                         let n = std::mem::take(&mut f.submitted_callbacks);
                         f.committed_callbacks -= n;
 

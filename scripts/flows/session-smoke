@@ -98,6 +98,7 @@ from calibrate_flow import calibrate
 from planes_flow import planes_compose, planes_overlay, planes_scanout
 from data_control_flow import data_control_ext, data_control_wlr
 from primary_flow import PRIMARY_FLOWS
+from multi_output_flow import MULTI_OUTPUT_FLOWS
 from kms_scanout_flow import kms_fence, kms_planes, kms_reject, kms_scanout
 from kms_gpu_flow import kms_gpu_compose, kms_gpu_compose_vulkan, kms_gpu_plane
 from policy_flow import (
@@ -212,6 +213,7 @@ if __name__ == "__main__":
             data_control_ext,
             data_control_wlr,
             *PRIMARY_FLOWS,
+            *MULTI_OUTPUT_FLOWS,
             color_management,
             color_representation,
             foreign_toplevel,

@@ -165,6 +165,9 @@ impl LayerLayout {
     }
 }
 
+/// Keyboard focus rank of a layer surface: exclusive first, then higher layers.
+type FocusRank = (bool, i8);
+
 impl State {
     pub(crate) fn focus_clicked_layer(&mut self) {
         let target = self
@@ -191,60 +194,89 @@ impl State {
         }
     }
 
-    pub(super) fn arrange_layers(&mut self, bounds: Rect) -> Option<u32> {
-        let scale = self.scale;
-        let mut area = bounds;
+    /// Places layer surfaces on their outputs, reserves their exclusive
+    /// zones from each monitor's usable area and returns the layer surface
+    /// that takes keyboard focus, if any.
+    pub(super) fn arrange_layers(&mut self) -> Option<u32> {
         let mut focus = None;
         let mut priority = None;
 
-        if self.surfaces.iter().any(|s| s.mapped && s.layer.is_some()) {
-            for stack in [2, 1, -1, -2] {
-                for s in self
-                    .surfaces
-                    .iter_mut()
-                    .filter(|s| s.mapped && s.layer.is_some() && s.stack == stack)
-                {
-                    let layout = s.layer_layout.to_physical(scale);
+        for index in 0..self.outputs.len() {
+            let (area, candidate) = self.arrange_output_layers(index);
 
-                    if let Some(edge) = layout.exclusive_edge() {
-                        s.layer_bounds = area;
-                        layout.reserve(&mut area, edge);
-                    }
-
-                    let rank = match layout.keyboard {
-                        KeyboardInteractivity::Exclusive => (true, stack),
-                        KeyboardInteractivity::OnDemand if self.demand_focus == Some(s.id) => {
-                            (false, stack)
-                        }
-                        _ => continue,
-                    };
-
-                    if priority.is_none_or(|old| rank >= old) {
-                        focus = Some(s.id);
-                        priority = Some(rank);
-                    }
-                }
-            }
-
-            for s in self
-                .surfaces
-                .iter_mut()
-                .filter(|s| s.layer.is_some() && s.layer_layout.exclusive_edge().is_none())
+            if let Some((id, rank)) = candidate
+                && priority.is_none_or(|old| rank >= old)
             {
-                s.layer_bounds = if s.layer_layout.zone < 0 {
-                    bounds
-                } else {
-                    area
-                };
+                focus = Some(id);
+                priority = Some(rank);
             }
+
+            self.model.set_monitor_area(index, area);
         }
 
         if self.demand_focus != focus {
             self.demand_focus = None;
         }
 
-        self.model.set_usable_area(area);
-
         focus
+    }
+
+    /// Layer surfaces of output `index`: returns its usable area and its
+    /// keyboard focus candidate with rank.
+    fn arrange_output_layers(&mut self, index: usize) -> (Rect, Option<(u32, FocusRank)>) {
+        let scale = self.scale;
+        let outputs = &self.outputs;
+        let bounds = outputs[index].canvas;
+        let mut area = bounds;
+        let mut focus = None;
+
+        // Layer surfaces of removed outputs stay on the primary output.
+        let on_output = |s: &Surface| {
+            let output = outputs.iter().position(|o| o.id == s.layer_output);
+            output.unwrap_or(0) == index
+        };
+
+        if !self.surfaces.iter().any(|s| s.mapped && s.layer.is_some()) {
+            return (area, None);
+        }
+
+        for stack in [2, 1, -1, -2] {
+            for s in self
+                .surfaces
+                .iter_mut()
+                .filter(|s| s.mapped && s.layer.is_some() && s.stack == stack && on_output(s))
+            {
+                let layout = s.layer_layout.to_physical(scale);
+
+                if let Some(edge) = layout.exclusive_edge() {
+                    s.layer_bounds = area;
+                    layout.reserve(&mut area, edge);
+                }
+
+                let rank = match layout.keyboard {
+                    KeyboardInteractivity::Exclusive => (true, stack),
+                    KeyboardInteractivity::OnDemand if self.demand_focus == Some(s.id) => {
+                        (false, stack)
+                    }
+                    _ => continue,
+                };
+
+                if focus.is_none_or(|(_, old)| rank >= old) {
+                    focus = Some((s.id, rank));
+                }
+            }
+        }
+
+        for s in self.surfaces.iter_mut().filter(|s| {
+            s.layer.is_some() && s.layer_layout.exclusive_edge().is_none() && on_output(s)
+        }) {
+            s.layer_bounds = if s.layer_layout.zone < 0 {
+                bounds
+            } else {
+                area
+            };
+        }
+
+        (area, focus)
     }
 }

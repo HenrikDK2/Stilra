@@ -6,9 +6,8 @@ impl State {
         self.panel.dirty = true;
         self.xwindows_changed = true;
         let current = self.model.current();
-        let full = current.filter(|&id| self.model.fullscreen(id));
         let bounds = self.bounds();
-        let focus = self.arrange_layers(bounds).or(current);
+        let focus = self.arrange_layers().or(current);
         let change =
             self.anim
                 .layout_change(self.model.active_workspace(), self.drag.is_some(), self.w);
@@ -19,16 +18,26 @@ impl State {
                 continue;
             }
 
+            // The fullscreen window focused on this surface's monitor, and its output.
+            let monitor = self.model.window_monitor(s.id);
+            let monitor = monitor.unwrap_or(self.model.focused_monitor());
+            let full = self
+                .model
+                .current_on(monitor)
+                .filter(|&id| self.model.fullscreen(id))
+                .map(|id| (id, self.outputs.get(monitor).map_or(bounds, |o| o.canvas)));
+
             let rect = if !s.mapped {
                 None
             } else if s.layer.is_some() {
                 Some(s.layer_layout.to_physical(self.scale).rect(s.layer_bounds))
-            } else if let Some(id) = full {
-                (s.id == id).then_some(bounds)
+            } else if let Some((id, area)) = full {
+                (s.id == id).then_some(area)
             } else {
                 self.model.rect(s.id)
             };
             let active = focus == Some(s.id);
+            let full = full.map(|(id, _)| id);
             let border = s.layer.is_none() && full != Some(s.id);
             // The configured size comes from `wanted`; the drawn tile may hug the buffer.
             let wanted = rect;

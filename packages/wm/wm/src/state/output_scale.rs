@@ -17,6 +17,11 @@ impl State {
         }
 
         self.scale = scale;
+
+        for output in &mut self.outputs {
+            output.scale = scale;
+        }
+
         self.model.set_gap_scale(scale.units_120());
         let client_cursor = self.cursor.source.clone();
         self.cursor.set_scale(scale);

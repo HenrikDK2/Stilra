@@ -124,3 +124,24 @@ pub(super) fn setting(key: Word, value: Word, config: &mut Config, errors: &mut 
         _ => errors.push(value.error("Invalid luminance.", "nits")),
     }
 }
+
+/// Validates a setting of a named `output NAME { }` block. `enabled = no`
+/// turns the output off (unplugged until enabled again).
+pub(super) fn named_setting(
+    name: &str,
+    key: Word,
+    value: Word,
+    config: &mut Config,
+    errors: &mut Vec<Diagnostic>,
+) {
+    if key.text != "enabled" {
+        errors.push(key.unknown(SETTING, &["enabled"]));
+        return;
+    }
+
+    match value.flag("an output state", "yes", "no") {
+        Ok(true) => {}
+        Ok(false) => config.disabled_outputs.push(name.to_owned()),
+        Err(problem) => errors.push(problem),
+    }
+}
