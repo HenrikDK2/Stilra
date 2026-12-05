@@ -1,4 +1,9 @@
-use std::{collections::VecDeque, io, process::Child, sync::Arc};
+use std::{
+    collections::VecDeque,
+    io,
+    process::Child,
+    sync::{Arc, Mutex},
+};
 
 use stilra_app::{Completions, Lane, WorkerPool};
 use stilra_desktop::Launch;
@@ -7,6 +12,7 @@ use stilra_sys::{inotify::DirectoryWatch, time::monotonic_ns};
 use crate::{
     fileops::{Engine, Job as Operation, Notice},
     loader::{Loaded, Task},
+    thumb::Loader as Thumbnails,
 };
 
 const SLOW_NS: u64 = 300_000_000;
@@ -20,6 +26,7 @@ pub enum Priority {
     Listing,
     Visible,
     Metadata,
+    Prefetch,
 }
 
 pub enum Reply {
@@ -53,8 +60,9 @@ pub struct Lanes {
     workers: WorkerPool<Reply>,
     watch: Arc<DirectoryWatch>,
     loaders: [Option<LoadLane>; MAX_LOADERS],
-    waiting: [VecDeque<Job>; 3],
+    waiting: [VecDeque<Job>; 4],
     operations: Lane<Work>,
+    thumbnails: Arc<Mutex<Thumbnails>>,
 }
 
 impl Lanes {
@@ -75,6 +83,7 @@ impl Lanes {
             operations,
             loaders: Default::default(),
             waiting: Default::default(),
+            thumbnails: Arc::default(),
         };
 
         lanes.open_loader(0)?;
@@ -84,12 +93,13 @@ impl Lanes {
 
     fn open_loader(&mut self, index: usize) -> io::Result<()> {
         let watch = self.watch.clone();
+        let thumbnails = self.thumbnails.clone();
         let tasks = self
             .workers
             .lane("files-loader", 1, move |job: Job| Reply::Loaded {
                 worker: index,
                 token: job.token,
-                result: job.task.run(&watch),
+                result: job.task.run(&watch, &thumbnails),
             })?;
         self.loaders[index] = Some(LoadLane {
             tasks,

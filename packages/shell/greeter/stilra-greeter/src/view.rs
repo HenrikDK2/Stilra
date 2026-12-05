@@ -3,6 +3,7 @@
 use super::{App, Result, Stage};
 use std::{ops::ControlFlow, thread};
 use stilra_app::lock_screen::{
+    Identity,
     sign_in::{Answer, Control, Surface, View},
     wallpaper::Wallpaper,
 };
@@ -23,9 +24,15 @@ const CHOICES: &[Control] = &[
 /// One worker at a time loads the latest selected account's backdrop.
 #[derive(Default)]
 pub(super) struct Background {
-    wallpaper: Option<Wallpaper>,
+    assets: Appearance,
     revision: u64,
     loading: bool,
+}
+
+#[derive(Default)]
+pub(super) struct Appearance {
+    wallpaper: Option<Wallpaper>,
+    picture: Option<Vec<u32>>,
 }
 
 impl App {
@@ -38,8 +45,7 @@ impl App {
         };
 
         controls.iter().copied().filter(|control| match control {
-            Control::User => self.users.len() > 1,
-            Control::Answer | Control::Submit => !self.users.is_empty(),
+            Control::Answer | Control::Submit => self.selected_user().is_some(),
             Control::Suspend => self.suspend,
             _ => true,
         })
@@ -47,7 +53,7 @@ impl App {
 
     pub(super) fn load_wallpaper(&mut self) {
         self.background.revision += 1;
-        self.background.wallpaper = None;
+        self.background.assets = Appearance::default();
         self.screens.invalidate();
         self.start_wallpaper();
     }
@@ -57,26 +63,48 @@ impl App {
             return;
         }
 
-        let home = self.users.get(self.user).and_then(|user| user.home.clone());
+        let user = self.selected_user();
+        let home = user.and_then(|user| user.home.clone());
+        let name = user.map(|user| user.name.clone());
         let revision = self.background.revision;
         let mail = self.appearance.clone();
         self.background.loading = thread::Builder::new()
             .name("wallpaper".into())
             .spawn(move || {
-                let _ = mail.send((revision, Wallpaper::load(home.as_deref())));
+                let assets = Appearance {
+                    wallpaper: Wallpaper::load(home.as_deref()),
+                    picture: name.as_deref().and_then(Identity::account_picture),
+                };
+
+                let _ = mail.send((revision, assets));
             })
             .is_ok();
     }
 
-    pub(super) fn wallpaper_loaded(&mut self, revision: u64, wallpaper: Option<Wallpaper>) {
+    pub(super) fn appearance_loaded(&mut self, revision: u64, assets: Appearance) {
         self.background.loading = false;
 
         if revision != self.background.revision {
             self.start_wallpaper();
-        } else if wallpaper.is_some() {
-            self.background.wallpaper = wallpaper;
+        } else if assets.wallpaper.is_some() || assets.picture.is_some() {
+            self.background.assets = assets;
             self.background.revision += 1;
             self.screens.invalidate();
+        }
+    }
+
+    pub(super) fn answer(
+        stage: Stage,
+        secret: &stilra_ui::widgets::Secret,
+        caps: bool,
+    ) -> Answer<'_> {
+        match stage {
+            Stage::Prompt(Prompt::Visible) => Answer::Visible(secret),
+            Stage::Choose | Stage::Prompt(Prompt::Secret) => Answer::Secret {
+                dots: secret.len(),
+                caps,
+            },
+            _ => Answer::Hidden,
         }
     }
 
@@ -91,15 +119,6 @@ impl App {
             self.screens.invalidate();
         }
 
-        let answer = match self.stage {
-            Stage::Prompt(Prompt::Visible) => Answer::Visible(&self.secret),
-            Stage::Choose | Stage::Prompt(Prompt::Secret) => Answer::Secret {
-                dots: self.secret.len(),
-                caps: self.caps,
-            },
-            _ => Answer::Hidden,
-        };
-
         let mut enabled = [Control::Answer; Control::ALL.len()];
         let mut count = 0;
 
@@ -108,17 +127,26 @@ impl App {
             count += 1;
         }
 
+        let user = self.other.as_ref().or_else(|| self.users.get(self.user));
         let view = View {
             time: &self.time,
-            user: self
-                .users
-                .get(self.user)
-                .map_or("Sign in", |user| &user.label),
+            user: user.map_or("Sign in", |user| &user.label),
             session: &self.session_labels[self.session],
             sessions: &self.session_labels,
             menu: self.menu,
-            switch_user: self.users.len() > 1,
-            answer,
+            accounts: self
+                .picker
+                .as_ref()
+                .map(|picker| picker.view(&self.user_labels)),
+            switch_user: self.stage == Stage::Choose,
+            answer: if user.is_some() {
+                Self::answer(self.stage, &self.secret, self.caps)
+            } else {
+                Answer::Hidden
+            },
+            picture: self.background.assets.picture.as_deref(),
+            sleep: self.suspend,
+            shake: 0,
             note: &self.note,
             failed: self.failed,
             focus: self.focus,
@@ -126,7 +154,10 @@ impl App {
         };
 
         let painting = &mut self.painting;
-        let backdrop = (self.background.revision, self.background.wallpaper.as_ref());
+        let backdrop = (
+            self.background.revision,
+            self.background.assets.wallpaper.as_ref(),
+        );
         let painted = self
             .screens
             .paint_scaled(|_, screen, size, scale, memory| {

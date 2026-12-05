@@ -25,12 +25,15 @@ PROMPT = {"type": "auth_message", "auth_message_type": "secret", "auth_message":
 
 
 def metrics(frame):
-    top = max(frame.height // 2 - 48, min(frame.height // 10, max(frame.height - 420, 0)) + 146)
-    return frame.width // 2, top + 140
+    unit = min(frame.height, 1800)
+    top = (frame.height - unit * 338 // 1000) // 2
+    field = top + sum(unit * part // 1000 for part in (24, 100, 12, 36, 19))
+
+    return frame.width // 2, field
 
 
 @contextmanager
-def greeter(*, system_bus=None, wallpaper=False):
+def greeter(*, system_bus=None, wallpaper=False, users="alice bob", state=None, pointer=False):
     with scratch() as directory, socket.socket(socket.AF_UNIX) as server:
         server.settimeout(2)
         address = directory / "greetd"
@@ -38,6 +41,7 @@ def greeter(*, system_bus=None, wallpaper=False):
         server.listen(1)
         keyboard = directory / "keyboard"
         os.mkfifo(keyboard)
+        mouse = directory / "mouse"
         frames = directory / "frames"
         frames.mkdir()
         entries = directory / "wayland-sessions"
@@ -51,12 +55,19 @@ def greeter(*, system_bus=None, wallpaper=False):
         )
         env = {
             "GREETD_SOCK": str(address),
-            "STILRA_GREETER_USERS": "alice bob",
+            "STILRA_GREETER_USERS": users,
             "XDG_DATA_DIRS": str(directory),
             "WM_TEST_EVDEV": f"keyboard:greeter:{keyboard}",
             "WM_TEST_ANIMATION_FRAMES": str(frames),
             "DBUS_SYSTEM_BUS_ADDRESS": system_bus or f"unix:path={directory}/unused-bus",
         }
+
+        if pointer:
+            os.mkfifo(mouse)
+            env["WM_TEST_EVDEV"] += f",mouse:greeter-mouse:{mouse}"
+
+        if state is not None:
+            env["XDG_STATE_HOME"] = str(state)
 
         if wallpaper:
             picture = directory / "wallpaper.ppm"
@@ -78,6 +89,7 @@ def greeter(*, system_bus=None, wallpaper=False):
         try:
             with session(*args, env=env, config=config) as s:
                 fake = Fake(keyboard)
+                cursor = Fake(mouse) if pointer else None
 
                 try:
                     line(s.wm.stdout, rb"^drawn$")
@@ -85,15 +97,21 @@ def greeter(*, system_bus=None, wallpaper=False):
                     initial = frame_matching(
                         stream,
                         lambda frame: (
-                            focused(frame, answer=True) and (not wallpaper or blurred(frame))
+                            (not users or focused(frame, answer=True))
+                            and (not wallpaper or blurred(frame))
                         ),
                     )
+
+                    assert not submit_arrow(initial)
 
                     if wallpaper:
                         reference("STILRA_GREETER_SCREENSHOT", initial)
 
-                    yield s, fake, server, stream
+                    yield s, fake, server, stream, cursor
                 finally:
+                    if cursor is not None:
+                        cursor.close()
+
                     fake.close()
         finally:
             stream.close()
@@ -127,7 +145,11 @@ def frame_matching(frames, predicate):
 def text_area(frame):
     center, field = metrics(frame)
 
-    return frame.crop(center - 156, field + 52, 312, 44).data
+    unit = min(frame.height, 1800)
+
+    return frame.crop(
+        center - unit // 5, field + unit * 55 // 1000 - 1, unit * 2 // 5, unit // 20
+    ).data
 
 
 def danger(frame):
@@ -141,12 +163,20 @@ def blurred(frame):
     middle = frame.pixel(0, frame.height // 2)
     bottom = frame.pixel(0, frame.height - 1)
 
-    return top[2] > middle[2] > bottom[2] > 45 and top[2] < 120
+    return top[2] > middle[2] > bottom[2] > 45 and top[2] < 155
 
 
 def focused(frame, *, answer):
     center, field = metrics(frame)
-    point = (center, field) if answer else (center + 132, field + 3)
+    unit = min(frame.height, 1800)
+    field_width = unit * 408 // 1000 - unit * 52 // 1000
+    submit_height = unit * 49 // 1000 - 2 * (unit * 5 // 1000)
+    submit_x = (frame.width - field_width) // 2 + field_width - unit * 5 // 1000
+    point = (
+        (center, field - 3)
+        if answer
+        else (submit_x - (submit_height + 1) // 2, field + unit * 5 // 1000)
+    )
     red, green, blue = frame.pixel(*point)
 
     return red > 180 and green > 100 and green > blue + 25
@@ -154,12 +184,28 @@ def focused(frame, *, answer):
 
 def caps_hint(frame):
     center, field = metrics(frame)
-    pixels = frame.crop(center + 18, field + 10, 82, 26).data
+    unit = min(frame.height, 1800)
+    pixels = frame.crop(center - 30, field + unit * 55 // 1000 - 1, 60, unit * 19 // 1000).data
 
-    return any(
-        red > 180 and green > 100 and green > blue + 25
-        for red, green, blue in zip(pixels[::3], pixels[1::3], pixels[2::3])
+    return max(pixels) > 160
+
+
+def submit_arrow(frame):
+    _, field = metrics(frame)
+    unit = min(frame.height, 1800)
+    width = unit * 408 // 1000 - unit * 52 // 1000
+    inset = unit * 5 // 1000
+    side = unit * 49 // 1000 - 2 * inset
+    right = (frame.width - width) // 2 + width - inset
+    margin = side // 4
+    glyph = frame.crop(
+        right - side + margin,
+        field + inset + margin,
+        side - 2 * margin,
+        side - 2 * margin,
     )
+
+    return max(glyph.data) > 170
 
 
 def reference(name, frame):
@@ -190,10 +236,12 @@ def prompt(peer, frames, message=PROMPT, previous=None):
 
 
 def success():
-    with greeter(wallpaper=True) as (s, fake, server, frames):
+    with greeter(wallpaper=True) as (s, fake, server, frames, _):
         keys(fake, 30, ESCAPE, CAPS)
         frame_matching(frames, caps_hint)
-        keys(fake, CAPS, *SECRET, ENTER)
+        keys(fake, CAPS, *SECRET)
+        frame_matching(frames, submit_arrow)
+        keys(fake, ENTER)
 
         with server.accept()[0] as peer, peer.makefile("rb") as stream:
             request(stream, "create_session", username="alice")
@@ -213,7 +261,7 @@ def success():
 
 
 def wrong():
-    with greeter() as (s, fake, server, frames):
+    with greeter() as (s, fake, server, frames, _):
         keys(fake, ENTER)
 
         with server.accept()[0] as peer, peer.makefile("rb") as stream:
@@ -244,8 +292,8 @@ def wrong():
 
 
 def conversation():
-    with greeter() as (s, fake, server, frames):
-        keys(fake, TAB, TAB, RIGHT, TAB, TAB, TAB, ENTER, DOWN, ENTER, ENTER)
+    with greeter() as (s, fake, server, frames, _):
+        keys(fake, TAB, TAB, RIGHT, DOWN, ENTER, TAB, TAB, TAB, ENTER, DOWN, ENTER, ENTER)
 
         with server.accept()[0] as peer, peer.makefile("rb") as stream:
             request(stream, "create_session", username="bob")
@@ -291,22 +339,27 @@ def timers(pid):
             yield fields["it_value"].strip(), fields["it_interval"].strip()
 
 
+def sleep_button(frame):
+    unit = min(frame.height, 1800)
+    side = unit * 40 // 1000
+    margin = unit * 20 // 1000
+    right = frame.width - margin - 2 * (side + unit * 7 // 1000)
+    bottom = frame.height - margin
+
+    return max(frame.crop(right - side, bottom - side, side, side).data) > 160
+
+
 def power_idle():
     with bus() as address, open_dbus_connection(address) as logind:
         claimed = logind.send_and_get_reply(message_bus.RequestName("org.freedesktop.login1", 4))
         assert claimed.body == (1,)
 
-        with greeter(system_bus=address) as (s, fake, _, frames):
+        with greeter(system_bus=address) as (s, fake, _, frames, _):
             message = logind.receive(timeout=2)
             assert message.header.fields[HeaderFields.member] == "CanSuspend"
             logind.send(new_method_return(message, signature="s", body=("yes",)))
 
-            frame_matching(
-                frames,
-                lambda frame: (
-                    max(frame.crop(frame.width - 149, frame.height - 57, 36, 36).data) > 110
-                ),
-            )
+            frame_matching(frames, sleep_button)
             children = Path(f"/proc/{s.wm.pid}/task/{s.wm.pid}/children")
             (child,) = map(int, children.read_text().split())
 

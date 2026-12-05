@@ -23,7 +23,7 @@ wm reads `--config <file>`, else `$XDG_CONFIG_HOME/stilra/config` (default `~/.c
 
 When the user path has no entry, `STILRA_DEFAULT_CONFIG` can name an existing system default. Restart the session to pick up a newly added user file when wm started with the system default.
 
-Panel, wallpaper and the portal install their own missing blocks in writable files when they start. Read-only files use component defaults for missing blocks. Panel and lock share the `theme` block. Appending a block preserves existing text and uses an atomic replacement. A standalone component can start a file at the default path with its own block. The portal reads its initial settings from `screenshare` and receives live changes from wm. Calibrate saves to the compositor's `output` block.
+Panel, wallpaper and the portal install their own missing blocks in writable files when they start. Read-only files use component defaults for missing blocks. All components share the `theme` color tokens. Appending a block preserves existing text and uses an atomic replacement. A standalone component can start a file at the default path with its own block. The portal reads its initial settings from `screenshare` and receives live changes from wm. Calibrate saves to the compositor's `output` block.
 
 ```
 terminal = foot
@@ -63,7 +63,8 @@ app discord {
 Syntax: `name = value` settings; `name [label] { ... }` blocks; `#` comments to end of line outside quoted text and color literals; one setting per line. Unknown names are errors except where noted.
 
 Top level:
-- `panel = on|off|@default`, `panel { }`, `theme { }`: see Panel. Unknown panel and theme keys warn.
+- `panel = on|off|@default`, `panel { }`: see Panel. Unknown panel keys warn.
+- `theme { }`: shared color overrides in `#rrggbb` or `#rrggbbaa` form. Omitted tokens keep their built-in defaults. See the table in Panel. Unknown tokens warn.
 - `wallpaper = on|off`, `wallpaper { }`, `window { }`: see Translucency, blur, frost and Floating.
 - `allow-tearing = on|off`: see Tearing control. `focus-follows-mouse = yes|no`: see Behavior.
 - `workspace-swipe`, `keyboard-layouts`, `keyboard-keymap`, `input NAME { }`, `gestures { }`: see Input devices.
@@ -285,7 +286,7 @@ animations {
     focus     = ease 150ms
 }
 
-window {
+theme {
     outline-active   = #44a4da     # #rrggbb or #rrggbbaa
     outline-inactive = #363e44
 }
@@ -299,16 +300,14 @@ window {
 - Focus: the border color fades between `outline-inactive` and `outline-active`; only border strips are redrawn, window content and blur caches are untouched. Translucent outline colors blend over what lies beneath.
 - No animation while an interactive move or resize follows the pointer, or for fullscreen windows (enter, exit, open, workspace): direct presentation starts at once. Floating windows do not retile.
 - Animations advance once per frame on the existing frame clock; input never waits on them. With none running, nothing wakes. Each frame damages only the old and new animated rectangles (border strips for focus). While a window moves, direct presentation and frame-image composition stay off. Vulkan draws moving and fading windows, closing snapshots and windows sliding out.
-- `outline-active`, `outline-inactive` also work per `app` block; later matching rules win.
 - Tests: `WM_TEST_TIME_SCALE` divides durations; `WM_TEST_ANIMATIONS=off` forces animations off (flow default); `WM_TEST_ANIMATION_FRAMES=<dir>` writes every software frame as PPM; `--dump` requests wait until animations rest.
 
 ## Panel
 
-Separate process `panel` (`packages/shell/panel/panel`), a left-docked rail and drawer on the `zwlr_layer_shell_v1` top layer. Layout, sizes, states and interactions: `design/panel/README.md`; reference renders `design/panel/dark.png`, `expanded.png`. Default theme is the dark palette. Interaction design: `design/panel/rail.md`. Rail top to bottom: workspace switcher (one column of pills: occupied and active workspaces plus the lowest empty one), separator, app section, status group, clock. Every rail control keeps its design size on any output height: app tiles that would reach the status group (or the LIVE chip) are hidden from the end.
+Separate process `panel` (`packages/shell/panel/panel`), a left-docked rail and drawer on the `zwlr_layer_shell_v1` top layer. Layout, sizes, states and interactions: `design/panel/README.md`; reference renders `design/panel/dark.png`, `expanded.png`. Interaction design: `design/panel/rail.md`. Rail top to bottom: workspace switcher (one column of pills: occupied and active workspaces plus the lowest empty one), separator, app section, status group, clock. Every rail control keeps its design size on any output height: app tiles that would reach the status group (or the LIVE chip) are hidden from the end.
 
 ```
 panel {
-    theme     = dark            # base palette: dark | light; tokens below override it
     font      = Noto Sans       # family name or path to .ttf/.otf
     mono      = Noto Sans Mono
     clock     = 24h             # 24h | 12h
@@ -318,7 +317,7 @@ panel {
     enabled   = yes             # no: wm does not start the panel; `panel = off` at top level does the same
 }
 
-theme {                         # every color in the panel; #rrggbb or #rrggbbaa
+theme {                         # shared UI colors; #rrggbb or #rrggbbaa
     accent         = #f5a524
     accent-ink     = #1c1200    # text/icons on accent fill
     accent-text    = #f7b54a
@@ -342,13 +341,30 @@ theme {                         # every color in the panel; #rrggbb or #rrggbbaa
     slider-track   = #ffffff24
     badge          = #f5a524
     danger         = #ff6b5e    # low battery, errors
-    rec            = #f2555a    # LIVE chip (light: #d23a40)
+    rec            = #f2555a    # LIVE chip
     on-rec         = #ffffff
     success        = #4cc38a
+    outline-active    = #44a4da
+    outline-inactive  = #363e44
+    banner-text       = #f0ede7
+    banner-muted      = #aaaeb1
+    banner-accent     = #ffbf5a
+    banner-background = #1e2128
+    lock-background   = #14161c
+    greeter-background = #161922
+    lock-scrim        = #00000060
+    overlay-scrim     = #00000066
+    region-scrim      = #0000008c
+    region-guides     = #ffffff55
+    loupe-outer       = #000000
+    loupe-inner       = #ffffff
+    share-separator   = #181818
+    desktop-background = #15181e
+    bell-flash        = #ffffff30
 }
 ```
 
-- Panel reads the `panel` and `theme` blocks from the wm config file (same path rules and syntax as `## Config`). Unknown keys or bad colors: warning on stderr, default kept. `theme = light` switches base tokens to the light column of the design README; set tokens override either base.
+- Panel reads the `panel` and `theme` blocks from the wm config file (same path rules and syntax as `## Config`). Unknown keys or bad colors: warning on stderr, default kept.
 - Config change (file rename/write completion): panel re-reads and redraws without restarting. wm starts the sibling `panel` executable (else `PATH`) unless `panel = off` or `enabled = no`, passing `--config <path>` when a config file exists. Turning it off stops the child. Editing either block keeps its PID. Exit and retry follow the wallpaper rules. Panel starts and draws when `org.freedesktop.Notifications` has another owner; notifications stay off until the name frees.
 - Surfaces: rail reserves 80 px (margin 8 + `exclusive_zone` 72; wm adds the anchored-edge margin to the zone like sway and Hyprland), LEFT|TOP|BOTTOM anchor. Drawer opens by resizing the same layer surface (no reflow). Popovers and workspace preview are `xdg_popup` children. Blur behind glass: the rail sets the rounded glass (20 px corners, rows of rectangles) as `ext_background_effect_manager_v1` blur region when blur is advertised, else plain glass; it re-sets it when the surface height or the capability changes.
 - Data: workspaces from `ext_workspace_manager_v1`; windows, focus and activation from `zwlr_foreign_toplevel_manager_v1`; read-only title, app ID and stable per-map identifier from `ext_foreign_toplevel_list_v1`. Both list native and managed XWayland windows. Minimize requests are ignored (wm has no minimized state); per-workspace layout sketch and tiling mode (plus mode toggle) from `wm_panel_v1` (wm private protocol, `libs/protocol/panel-protocol/protocols/`). Clock, calendar from `/etc/localtime` (TZif, in-house). Network (NetworkManager), Bluetooth (BlueZ), battery (UPower), brightness (logind + sysfs backlight), media (MPRIS), notifications (panel owns `org.freedesktop.Notifications`) over in-house D-Bus (`libs/protocol/dbus`). Volume via the PipeWire Pulse socket; on hangup the volume control hides, and the panel reconnects and resyncs when the socket reappears (also when absent at start), watched by inotify: no timers, no retries, 0 wakeups while down. A rail control shows only while its hardware or service exists, and appears or vanishes live from the existing D-Bus signals and watches (no timers, no polling); the rail reflows without gaps. Wi-Fi: NetworkManager lists a wireless device (wired-only machines show the Ethernet state only). Ethernet: a wired device. Bluetooth: an adapter. Battery: UPower aggregate device present with battery type. Brightness: a backlight. Volume: a PipeWire sink. Media: an MPRIS player. Missing service: its controls are hidden; panel keeps running. Drawer tiles follow the same rule (Do not disturb and notifications need the notification service; the system tile always exists): absent tiles take no space, the rest pack, and tiles appear or disappear live on hotplug.
@@ -375,14 +391,13 @@ The optional `osd` component shows a bottom-center indicator for volume, brightn
 
 ## Files
 
-The standalone `files` client implements list browsing, navigation, path entry and completion, filtering, theme reload, Places, editable bookmarks with GTK file sync, drive discovery and operations, terminal launch, and background file operations. Later behavior is tracked by slice in `design/files/README.md`. Threads: `decisions/0005-files-worker-lanes.md`.
+The standalone `files` client implements list and grid browsing with thumbnails, navigation, path entry and completion, filtering, theme reload, Places, editable bookmarks with GTK file sync, drive discovery and operations, terminal launch, and background file operations. Later behavior is tracked by slice in `design/files/README.md`. Threads: `decisions/0005-files-worker-lanes.md`.
 
 - Start: `Mod+E` (`spawn files`), panel dock, or `files [--config FILE] [path]`. wm starts it on demand. Each invocation opens a window. S14 adds single-instance routing through `org.freedesktop.FileManager1` (`ShowFolders`, `ShowItems`, `ShowItemProperties`).
-- Reads `files`, `theme`, `panel.theme` and top-level `terminal` from the wm config file (same path rules and syntax as `## Config`, `stilra-config` reader). Unknown keys or bad values: warning on stderr, default kept. Config change: re-read and redraw, no restart. Colors: `theme` tokens only (design Colors table).
+- Reads `files`, `theme`, panel font settings and top-level `terminal` from the wm config file (same path rules and syntax as `## Config`, `stilra-config` reader). Unknown keys or bad values: warning on stderr, default kept. Config change: re-read and redraw, no restart. Colors: `theme` tokens only (design Colors table).
 
 ```
 files {
-    theme            = inherit   # inherit (panel's base) | light | dark
     view             = list      # list | grid
     sort             = name      # name | size | modified | type; " desc" reverses
     folders-first    = yes
@@ -416,6 +431,8 @@ files {
 ```
 
 - State, not config: `$XDG_STATE_HOME/wm/files` (window size, sidebar width, collapsed sections, per-folder view/sort for 512 folders, LRU).
+- View: use the header switch or Ctrl+1/2 for list/grid. Grid uses two-line filenames and arrow-key movement by tile. Ctrl++/− or Ctrl+wheel changes the grid size. The grid background menu offers sorting.
+- Thumbnails: PNG, JPEG and PPM, with glyphs for excluded, oversized or undecodable images. Local scope skips network and removable mounts. Every scope skips the cache and Trash. The loader serves visible items before prefetching one screen in the travel direction. A change to a source file invalidates its tile.
 - Devices groups filesystems by drive and opens the largest mounted filesystem, or mounts the largest filesystem on an unmounted drive. Unmount detaches the drive's filesystems. Eject detaches them and powers off a removable drive when supported. An inline busy error shows a blocking process when visible in procfs and offers a terminal at the affected mount point.
 - Data sources, all in-house except the archiver (details: design Data sources): `read_dir` + batched `statx` on the loader lane; inotify on the shown folder and Trash; `$XDG_CONFIG_HOME/user-dirs.dirs`; `/proc/self/mountinfo` re-read on `EPOLLPRI`; `/sys/class/block` and `/dev/disk/by-label` for drives; `statvfs` on the loader; UDisks2 on the system bus for unmounted drives, mount, unmount, eject; freedesktop Trash spec; `globs2`, `.desktop` and `mimeapps.list` for Open with; thumbnails via `stilra-image` with a disk cache under `$XDG_CACHE_HOME/wm/files`.
 - Archives: external `bsdtar` (`archiver`); RAR retried with `unrar` from `PATH` when bsdtar fails. Extract lists first (`bsdtar -tvf`), extracts into a fresh temp folder inside the destination (`-x -v -C`, never `-P`), removes escaping symlinks, then renames into place without replacing; progress sums listed sizes of completed entries; cancel sends SIGTERM and removes the temp folder. Compress: `bsdtar -a -c` to a temp name beside the items, renamed when complete. Archiver missing: archive menu items disabled, tooltip "Install libarchive (bsdtar)". Details: design Archive extraction.
@@ -434,6 +451,9 @@ files {
 | `files-op-done kind=<copy\|move\|trash\|delete\|rename\|new-folder\|undo\|redo\|extract\|compress> status=<ok\|error\|cancel>` | operation job finished |
 | `files-archiver <ok\|missing>` | archiver looked up (loader lane) at start and on config change |
 | `files-free mount=<path> free=<bytes>` | statvfs result applied |
+| `files-thumbnail hit=<0\|1> ns=<duration>` | tile result applied, with elapsed loader time |
+| `files-thumbnails-filled ns=<duration>` | visible thumbnail work complete and last damaged frame presented |
+| `files-thumbnails-flushed` | loader finished the cache flush |
 | `files-idle timers=<armed>` | main loop blocks |
 
 ## Backends
@@ -498,7 +518,7 @@ A Y'CbCr dma-buf is converted to electrical RGB with the committed matrix (BT.60
 
 ## Screen sharing
 
-- Capture ring: each live portal output, crop or toplevel share and each allowed ext-image-copy-capture toplevel session draws a four-physical-pixel inset ring on the display. Opaque rose (`#f2555a`) bands of 2 px and 1 px surround a 1 px dark separator. Square corners keep the window's focus outline outside the ring. The ring follows moves, resizes and workspace transitions, disappears when the source leaves view, and is hidden when paused, private, closed, stopped or locked. Captures read the scene beneath the ring, including screenshots and other concurrent streams.
+- Capture ring: each live portal output, crop or toplevel share and each allowed ext-image-copy-capture toplevel session draws a four-physical-pixel inset ring on the display. The `rec` token colors bands of 2 px and 1 px around a 1 px `share-separator`. Square corners keep the window's focus outline outside the ring. The ring follows moves, resizes and workspace transitions, disappears when the source leaves view, and is hidden when paused, private, closed, stopped or locked. Captures read the scene beneath the ring, including screenshots and other concurrent streams.
 
 Design: `docs/design/screenshare/README.md`. Decision: `docs/decisions/0004-screen-sharing.md`. Config: `screenshare` under Config.
 
@@ -623,7 +643,7 @@ Component `lock` (package `lock`, optional; absent binary: `Mod+L` shows the pro
 
 Password text follows the compositor's XKB keymap and active group.
 
-- `lock`: takes the lock, shows blurred wallpaper (`LOCK_WALLPAPER`, else the `wallpaper { path }` image or first file of its directory; solid dark fill without), clock, date, avatar (`~/.face`, AccountsService icon, else initial) and name (GECOS), password field (`stilra_ui::widgets::PasswordField`): one dot per character, Caps Lock hint, red ring plus shake after a wrong password. Enter checks, Backspace/Escape edit. Exit 0 after unlock. Stdout lines for supervisors: `locked`, `drawn` (first frame sent and acknowledged), `denied`.
+- `lock`: takes the lock, shows blurred wallpaper (`LOCK_WALLPAPER`, else the `wallpaper { path }` image or first file of its directory; solid dark fill without), clock, date, avatar (`~/.face`, AccountsService icon, else initial) and name (GECOS), inset password field shared with the greeter: one dot per character, Caps Lock hint below, danger ring plus shake after a wrong password. Enter checks, Backspace/Escape edit. Exit 0 after unlock. Stdout lines for supervisors: `locked`, `drawn` (first frame sent and acknowledged), `denied`.
 - Auth without libpam: runs the setuid helper `unix_chkpwd <user> nonull` (first of `/run/wrappers/bin`, `/usr/bin`, `/usr/sbin`, `/sbin`, `/bin`), password plus NUL on stdin, exit 0 grants. Requirement: the helper installed setuid root (PAM packages ship it; NixOS: `security.wrappers.unix_chkpwd` or a PAM service). Missing helper: the field says so, the session stays locked. Test hooks: `LOCK_HELPER` (fake helper), `LOCK_USER`.
 - Fingerprint verification through fprintd runs alongside the password field when the user's default reader is available. The lock claims the reader, starts verification for any enrolled finger, retries failed matches and releases the reader when it exits. An unavailable reader leaves password entry available.
 - `lock --watch [--sleep on|off]`: wm starts this system-bus watcher as a companion. The user's logind `Session.Lock` signal starts `lock`. By default the watcher holds a logind `Inhibit("sleep", …, "delay")` file descriptor. On `PrepareForSleep(true)` it starts the lock and releases the descriptor after the client reports `drawn`. On `PrepareForSleep(false)` it reacquires the inhibitor. If the watcher cannot confirm the lock frame, logind's own delay timeout applies.
@@ -632,7 +652,7 @@ Password text follows the compositor's XKB keymap and active group.
 
 `wm --greeter /absolute/path/to/stilra-greeter` runs the login screen on a private inherited Wayland connection. It uses fixed compositor settings and disables the public socket, Xwayland, application shortcuts, desktop companions, user configuration, and idle actions. wm exits with the greeter and stops it on compositor teardown. The live greeter uses the compositor's logind-managed KMS backend.
 
-`stilra-greeter` shows the clock and date above an account avatar and password field. The selected local account supplies a readable wallpaper from its Stilra config, with a blurred theme wash and a theme gradient fallback. The account chevron cycles the configured local users. The session chip opens a list of installed Wayland sessions and preselects Stilra. Power, restart, and authorized suspend use logind and show their labels on keyboard focus. See [greeter design](design/greeter.md).
+`stilra-greeter` shows a mono clock and date above a circular account portrait, name and inset password field directly on blurred wallpaper. The selected local account supplies a readable wallpaper from its Stilra config, with a theme gradient fallback. The bottom-center Switch user button opens a list of accounts with pointer selection, arrow keys and Enter, and type-to-filter by username or display name. `STILRA_GREETER_USERS` restricts the listed accounts. Other user… accepts a manual username for greetd and is available with an empty list. The lower-left picker lists installed Wayland sessions and defaults to Stilra. After a successful start, the greeter remembers the account and per-account session IDs in its private `$XDG_STATE_HOME/stilra/greeter` file, using the greeter's home state directory when unset. It restores the last account if currently listed and the session if still installed. Power controls sit in the lower right and show their labels on keyboard focus. Sleep appears when authorized. Power actions use logind. The login screen reads `theme { }` from `/etc/stilra/config`. See [greeter design](design/greeter.md).
 
 Focus starts in the password field. Tab and Shift+Tab traverse controls, Enter activates the focused control, and Escape clears the answer or cancels an empty authentication prompt. The greeter sends authentication and the selected session to greetd through `GREETD_SOCK`. It submits a pre-entered password to a conventional first password prompt and presents other secret and visible prompts, informational messages, and errors inline. Authentication errors return focus to the password field and use the danger token for the field border. After greetd accepts the session command, the greeter exits and greetd starts the authenticated session. The idle clock uses one deadline per minute.
 
@@ -687,7 +707,7 @@ Exception: surfaces in a captured toplevel's tree that are hidden (covered, othe
 - `wp_security_context_manager_v1`: `create_listener` with `commit` makes wm accept clients on the given listening socket until its close fd hangs up (`set_sandbox_engine`, `set_app_id`, `set_instance_id` once each before commit; later requests are `already_used` or `already_set`). Clients of that socket are sandboxed and never see: `zwlr_screencopy_manager_v1`, `ext_image_copy_capture_manager_v1` and both image capture source managers, `ext_data_control_manager_v1`, `zwlr_data_control_manager_v1`, `zwlr_virtual_pointer_manager_v1`, `zwp_virtual_keyboard_manager_v1`, `zwp_input_method_manager_v2`, `ext_workspace_manager_v1`, `ext_foreign_toplevel_list_v1`, `zwlr_foreign_toplevel_manager_v1`, `zwlr_layer_shell_v1`, `wm_panel_v1`, `wm_share_launcher_v1`, `ext_session_lock_manager_v1` and `wp_security_context_manager_v1` itself (no nesting). XWayland, portal and ordinary socket clients are unaffected. New globals acting on the whole session use `restricted!` in `handlers/mod.rs`. Trace: `security-context app=<id> engine=<name> instance=<id> listen|close`.
 - `zxdg_exporter_v2` and `zxdg_importer_v2`: `export_toplevel` (toplevels only, else `invalid_surface`) returns an unguessable handle string; `import_toplevel` of a known handle gives an imported object, of an unknown or withdrawn one an inert object that gets `destroyed` at once. `set_parent_of` parents the child toplevel to the exported window exactly like `xdg_toplevel.set_parent` (the child floats centered on it; panel and foreign-toplevel parents follow). Destroying the imported object, the export, or the exported surface removes the parent; imports of a withdrawn export get `destroyed`.
 - `xdg_toplevel_tag_manager_v1`: `set_toplevel_tag` stores the tag and re-resolves the window's rules at once (`app tag:<name>` blocks, see Config); the description is dropped.
-- `xdg_system_bell_v1`: `ring` (with or without a surface) starts the configured `bell` command at most once per 100 ms. With `bell-flash = on`, a ring overlays translucent white for 100 ms on the surface's output or the focused output if the surface has no position. A locked session suppresses the flash. Trace: `bell surface=<id|->` per ring.
+- `xdg_system_bell_v1`: `ring` (with or without a surface) starts the configured `bell` command at most once per 100 ms. With `bell-flash = on`, a ring overlays the `theme.bell-flash` color for 100 ms on the surface's output or the focused output if the surface has no position. A locked session suppresses the flash. Trace: `bell surface=<id|->` per ring.
 
 ## Idle and power
 

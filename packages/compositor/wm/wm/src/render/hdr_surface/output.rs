@@ -19,6 +19,7 @@ pub(crate) fn paint(state: &mut State) {
         surfaces: &state.surfaces,
         model: &state.model,
         bounds: state.bounds(),
+        background: state.desktop_pixel(),
         pixel_pool: state.pixel_pool.as_ref(),
     };
 

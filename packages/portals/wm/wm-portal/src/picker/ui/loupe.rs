@@ -68,8 +68,8 @@ impl Painter<'_> {
         );
         let outer = Rect::new(middle.x - 1, middle.y - 1, CELL + 2, CELL + 2);
 
-        self.ring(outer, 0, 1, Rgba::opaque(0, 0, 0));
-        self.ring(middle, 0, 1, Rgba::opaque(255, 255, 255));
+        self.ring(outer, 0, 1, self.theme.loupe_outer);
+        self.ring(middle, 0, 1, self.theme.loupe_inner);
         self.ring(backing, RADIUS, 2, theme.border);
 
         let chip = Rect::new(

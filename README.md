@@ -142,7 +142,6 @@ keybinds {
 }
 
 panel {
-    theme = light
     clock = 24h
 }
 

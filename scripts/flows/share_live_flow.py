@@ -10,8 +10,8 @@ from share_portal import portal_session
 SIZE = "640x720"
 WIDTH = 640
 HEIGHT = 720
-# Light theme `rec` token; the chip fill is opaque.
-REC = bytes.fromhex("d23a40")
+# Default `rec` token; the chip fill is opaque.
+REC = bytes.fromhex("f2555a")
 # `popover` token set by `config()`.
 POPOVER = bytes.fromhex("493366")
 GRANT = "0123456789abcdef0123456789abcdef"
@@ -37,13 +37,13 @@ def capture_batch(current):
     line(current.wm.stderr, rb"wm_panel_v1@\d+\.capture_done")
 
 
-def box(pixels, color, left, right):
-    """Bounding box (x0, y0, x1, y1) of `color` between columns, or None."""
+def chip_box(pixels):
+    """Find the LIVE chip inside the panel rail, clear of the recording outline."""
     found = [
         (x, y)
-        for y in range(HEIGHT)
-        for x in range(left, right)
-        if pixel(pixels, x, y, WIDTH) == color
+        for y in range(8, HEIGHT - 8)
+        for x in range(8, 100)
+        if pixel(pixels, x, y, WIDTH) == REC
     ]
 
     if not found:
@@ -102,12 +102,12 @@ def share_live_chip():
         # Binding sends the empty batch; the rail has no chip.
         capture_batch(s)
         painted(s)
-        assert box(frame(s), REC, 0, 100) is None
+        assert chip_box(frame(s)) is None
 
         start_stream(portal)
         capture_batch(s)
         painted(s)
-        chip = box(frame(s), REC, 0, 100)
+        chip = chip_box(frame(s))
         assert chip is not None
         assert (chip[2] - chip[0] + 1) * (chip[3] - chip[1] + 1) > 1000
 
@@ -126,7 +126,7 @@ def share_live_chip():
         assert portal.cmd("await stopped").startswith("event stopped:main:")
         capture_batch(s)
         painted(s)
-        assert box(frame(s), REC, 0, 100) is None
+        assert chip_box(frame(s)) is None
         trace = s.finish()
 
     stops = [row for row in trace if row[0] == "capture-stop"]
@@ -144,7 +144,7 @@ def share_live_saved():
         start_stream(portal)
         capture_batch(s)
         painted(s)
-        chip = box(frame(s), REC, 0, 100)
+        chip = chip_box(frame(s))
         origin = open_popover(s, chip, 138)
 
         press(s, SAVED_FOOTER, origin)

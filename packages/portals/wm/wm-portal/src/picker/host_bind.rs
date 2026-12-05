@@ -61,7 +61,7 @@ impl Host {
             return;
         };
 
-        let Some(surface) = link.overlay(Kind::Bind, None) else {
+        let Some(surface) = link.overlay(Kind::Bind, None, None) else {
             self.bind_answers.push((request.ticket, BindOutcome::Deny));
             return;
         };

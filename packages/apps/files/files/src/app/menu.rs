@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use files_core::Column;
 use stilra_app::{
     DamageSurface, Size,
     ui::{
@@ -26,12 +27,16 @@ pub(super) enum MenuKind {
     Place,
     Bookmark(bool, Option<u32>),
     Shortcuts,
+    GridMore,
+    Sort,
 }
 
 pub(super) enum Command {
     NewWindow,
     Hidden(bool),
     Shortcuts,
+    SortMenu,
+    Sort(Column),
     Terminal(Option<PathBuf>),
     Open(PathBuf),
     Operation(Action),
@@ -56,6 +61,7 @@ impl PopupMenu {
     pub fn new(app: &App, kind: MenuKind, at: (i32, i32), target: Option<PathBuf>) -> Self {
         let height = match kind {
             MenuKind::More => 108,
+            MenuKind::GridMore | MenuKind::Sort => 136,
             MenuKind::Context if target.is_some() => 166,
             MenuKind::Context => 136,
             MenuKind::Folder => 256,
@@ -119,6 +125,18 @@ impl PopupMenu {
         let paste = MenuItem::Row;
 
         let values: &[MenuItem<'static>] = match self.kind {
+            MenuKind::GridMore => &[
+                MenuItem::Row("New window"),
+                MenuItem::Toggle("Show hidden files", hidden),
+                MenuItem::Row("Keyboard shortcuts"),
+                MenuItem::Row("Sort by ▸"),
+            ],
+            MenuKind::Sort => &[
+                MenuItem::Row("Name"),
+                MenuItem::Row("Size"),
+                MenuItem::Row("Modified"),
+                MenuItem::Row("Type"),
+            ],
             MenuKind::More => &[
                 MenuItem::Row("New window"),
                 MenuItem::Toggle("Show hidden files", hidden),
@@ -187,9 +205,22 @@ impl PopupMenu {
             (MenuKind::Context, MenuAction::Activate(3)) if self.target.is_none() => {
                 Some(Command::Operation(Action::Bookmark))
             }
-            (MenuKind::More, MenuAction::Activate(0)) => Some(Command::NewWindow),
-            (MenuKind::More, MenuAction::Toggle(1, hidden)) => Some(Command::Hidden(hidden)),
-            (MenuKind::More, MenuAction::Activate(2)) => Some(Command::Shortcuts),
+            (MenuKind::More | MenuKind::GridMore, MenuAction::Activate(0)) => {
+                Some(Command::NewWindow)
+            }
+            (MenuKind::More | MenuKind::GridMore, MenuAction::Toggle(1, hidden)) => {
+                Some(Command::Hidden(hidden))
+            }
+            (MenuKind::More | MenuKind::GridMore, MenuAction::Activate(2)) => {
+                Some(Command::Shortcuts)
+            }
+            (MenuKind::GridMore, MenuAction::Activate(3)) => Some(Command::SortMenu),
+            (MenuKind::Sort, MenuAction::Activate(index)) => {
+                [Column::Name, Column::Size, Column::Modified, Column::Type]
+                    .get(index)
+                    .copied()
+                    .map(Command::Sort)
+            }
             (MenuKind::Context | MenuKind::Folder | MenuKind::Place, MenuAction::Activate(0))
                 if let Some(target) = &self.target =>
             {

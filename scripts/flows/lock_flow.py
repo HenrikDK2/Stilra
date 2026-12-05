@@ -239,8 +239,8 @@ def session_lock_password():
             frames = recorded_frames(frames_dir)
             s.send("a", "Return")
 
-            # The error extends left of the shorter "Checking…" hint.
-            area = (120, 430, 60, 20)
+            # This part of the wider error lies outside the shorter "Checking…" hint.
+            area = (146, 272, 50, 16)
             initial_hint = before.crop(*area).data
 
             for data in frames:

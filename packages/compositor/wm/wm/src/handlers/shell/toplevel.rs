@@ -173,7 +173,7 @@ requests!(
                 top.pass_combos.dedup();
                 top.app_id = Some(app_id);
                 top.settings = s.window.resolve(&s.apps, top.window());
-                top.resolve_outline(s.outline, &s.apps);
+                top.set_outline(s.outline);
                 s.foreign.changed();
 
                 if top.mapped {

@@ -115,6 +115,7 @@ from syncobj_flow import FLOWS as SYNCOBJ_FLOWS
 from yuv_flow import FLOWS as YUV_FLOWS
 from calibrate_flow import calibrate, calibrate_fractional, calibrate_integer
 from greeter_flow import FLOWS as GREETER_FLOWS
+from greeter_accounts_flow import FLOWS as GREETER_ACCOUNTS_FLOWS
 from lock_flow import (
     session_lock,
     session_lock_capture,
@@ -383,6 +384,7 @@ if __name__ == "__main__":
     }
     input_flows = INPUT_FLOWS + TOUCHPAD_FLOWS + GESTURE_FLOWS
     flows.update(GREETER_FLOWS)
+    flows.update(GREETER_ACCOUNTS_FLOWS)
     flows.update({f.__name__.replace("_", "-"): f for f in input_flows})
     flows.update(effects_flow.named_flows(session, BIN / "wallpaper", BIN / "wm-bench", line))
     flows.update(

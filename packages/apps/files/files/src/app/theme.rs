@@ -8,10 +8,14 @@ use stilra_app::ui::Look;
 use stilra_config::{block_header, uncomment};
 use stilra_os::xdg;
 
-use super::bindings::{Action, Binding};
+use super::{
+    bindings::{Action, Binding},
+    grid::Grid,
+};
 
 pub(super) struct Settings {
     pub look: Look,
+    pub grid: Grid,
     pub sort: Sort,
     pub hidden: bool,
     pub single_click: bool,
@@ -37,6 +41,7 @@ impl Settings {
     pub fn parse(source: &str) -> Self {
         let mut settings = Self {
             look: Look::parse(source),
+            grid: Grid::default(),
             sort: Sort::default(),
             hidden: false,
             single_click: false,
@@ -49,7 +54,6 @@ impl Settings {
         };
 
         let mut blocks = Vec::new();
-        let mut theme = None;
         let mut terminal = None;
         let mut inherited_terminal = None;
 
@@ -82,17 +86,6 @@ impl Settings {
                     inherited_terminal.is_some()
                 }
                 ["files"] => match key {
-                    "theme" => match value {
-                        "inherit" => {
-                            theme = None;
-                            true
-                        }
-                        "light" | "dark" => {
-                            theme = Some(value == "light");
-                            true
-                        }
-                        _ => false,
-                    },
                     "terminal" if value == "inherit" => {
                         terminal = None;
                         true
@@ -127,10 +120,6 @@ impl Settings {
                     index + 1
                 );
             }
-        }
-
-        if let Some(light) = theme {
-            settings.look = Look::parse_with_base(source, Some(light));
         }
 
         if let Some(terminal) = terminal
@@ -180,7 +169,8 @@ impl Settings {
                 return true;
             }
             "view" | "grid-size" | "thumbnails" | "thumbnail-max" | "thumbnail-pixels"
-            | "thumbnail-cache" | "extract-here" | "compress-format" | "archiver" => return true,
+            | "thumbnail-cache" => return self.grid.setting(key, value),
+            "extract-here" | "compress-format" | "archiver" => return true,
             _ => return false,
         };
 

@@ -28,7 +28,16 @@ pub(super) fn fill(frame: &mut [u8], stride: usize, r: Rect, color: [u8; 4]) {
     }
 }
 
-pub(super) const BACKGROUND: [u8; 4] = [30, 24, 21, 255];
+impl crate::state::State {
+    pub(crate) fn desktop_pixel(&self) -> [u8; 4] {
+        let [blue, green, red, _] = self
+            .theme
+            .desktop_background
+            .premultiplied_argb()
+            .to_le_bytes();
+        [blue, green, red, 255]
+    }
+}
 
 /// Straight RGBA config color as a premultiplied frame pixel (BGRA bytes).
 pub(crate) fn premultiplied(rgba: [u8; 4]) -> [u8; 4] {

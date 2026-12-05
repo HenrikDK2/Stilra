@@ -5,16 +5,16 @@ use super::{
     model::Purpose,
     paint::{self, View},
     session::State,
-    surface::{DIM, Kind, Surface},
+    surface::{Kind, Surface},
     ui::painter::Painter,
 };
 
 use stilra_app::{PixelCanvas, RegionBackdrop};
-use stilra_ui::{Look, Rect, Rgba, Scale, Shapes, Text};
+use stilra_ui::{Look, Rect, Scale, Shapes, Text};
 use wayland_client::{EventQueue, protocol::wl_shm::WlShm};
 
-fn dim(pixels: &mut [u32], _: Scale, _: &Look) {
-    pixels.fill(DIM.premultiplied_argb());
+fn dim(pixels: &mut [u32], _: Scale, look: &Look) {
+    pixels.fill(look.theme.overlay_scrim.premultiplied_argb());
 }
 
 impl Host {
@@ -83,10 +83,8 @@ impl Host {
                     surface,
                     None,
                     |pixels, scale, look| {
-                        let alpha = if look.light { 122 } else { 140 };
-
                         pixels.fill(0);
-                        region.paint_scrim(pixels, scale, Rgba::new(0, 0, 0, alpha));
+                        region.paint_scrim(pixels, scale, look.theme.region_scrim);
                     },
                     |painter, _, _| region.paint(painter),
                 );
@@ -173,7 +171,7 @@ impl OverlayPaint<'_> {
                 self.canvas,
                 RegionBackdrop {
                     region: bounds,
-                    color: DIM.premultiplied_argb(),
+                    color: look.theme.overlay_scrim.premultiplied_argb(),
                 },
                 |pixels| {
                     let mut painter = Painter {

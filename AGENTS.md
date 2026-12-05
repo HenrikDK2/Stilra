@@ -31,6 +31,7 @@ Prefix `nix develop -c`.
 - Apply main's rule changes immediately (AGENTS.md, code style, quality gates).
 - Never test against or send input to live session. Headless only; stop every process you start, by its PID; never `pkill`/`killall` by name or pattern (kills other agents' sessions).
 - Dependencies: workspace crates + `wayland-*` only. Never `libc`/`rustix`/others, even transitive. `just lint` enforces.
+- No from-scratch rewrites of what an existing tool or service does (subprocess, D-Bus, system helper) unless in-house gives meaningful measured performance; state the win in the brief or report.
 - Unsafe: only `libs/platform/sys/`, behind safe wrappers, each block `// SAFETY:` invariants.
 - Follow repo conventions. Make smallest complete change, preserving out-of-scope behavior. Done means brief met, performance rules applied, targets reported, checks passed. Skip extra polish; report leftovers for other agents.
 - Each component builds, installs and runs alone. Flake packages: `wm` (compositor, screenshare portal, wallpaper, calibrate), `panel`, `files`, one per later app; `desktop` bundles all. wm works with components absent, disabling features quietly if binaries are missing. Components depend only on `libs/*/*` and `stilra-sys`, talk via protocols/D-Bus. Lint enforces graph. Small shared crates, one concern, optional heavy parts behind cargo features.
@@ -66,7 +67,7 @@ Prefix `nix develop -c`.
 
 Tools run only to verify finished code; reading and reasoning replace trial runs.
 Brief fields: base SHA, owned paths, exact spec headings, caller entry points, named flows or docs check, baseline and target if measured, lead contact.
-Budget per slice: 60 tool calls by default (40 for planning and review, 10 for edits and handoff, 10 for verification). Batch independent reads and use scope from the brief. Raise the target when required work needs it; report why.
+Budget per slice: 60 tool calls by default (40 for planning and review, 10 for edits and handoff, 10 for verification). Batch independent reads and use scope from the brief. Raise the target when required work needs it; report why. Target never cuts scope: finish the whole brief before handoff.
 1. Plan: read brief's spec sections and code (`outline`/`show`), trace callers, state ownership, event order and teardown. Write file-by-file plan before editing.
 2. Write: whole slice in one pass, flows and docs included. Prefer types, exhaustive matches and existing helpers so compiler catches mistakes. No builds, tests or flows while writing.
 3. Review: `just review`, then check diff against brief, spec, code style, performance rules, error/teardown paths. Fix all findings before running anything.
