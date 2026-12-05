@@ -540,10 +540,12 @@ Design: [multi-output](design/multi-output.md).
 - Directional focus or swap past the last window in that direction moves focus, or the window, to the neighbour output (nearest whose center lies that way); the window follows into the first tiled slot.
 - The pointer focuses the output it moves onto (not while buttons are held, during drags, popup grabs or an exclusive layer surface). A floating window dropped with its center on another output joins that output's workspace.
 - Pointer: logical position; motion deltas (KMS, relative virtual pointer, relative-pointer events) are logical units of the output under the pointer. It moves inside the union of output rectangles: crosses where outputs touch, slides along edges where they do not. Absolute virtual pointer extent spans the logical bounding box of all outputs. X11 root coordinates follow the XWayland scaling mode.
-- Fullscreen fills the window's output. Layer surfaces sit on their requested output (null: focused output) and reserve its usable area.
+- Fullscreen fills the window's output. Layer surfaces sit on their requested output (null: focused output) and reserve its usable area; their first configure is sized for that output.
+- `wl_surface.enter`/`leave`: a mapped surface is on every output its rectangle overlaps; hidden or unmapped, on none. A `wl_output` bound later gets `enter` for surfaces already on it. Foreign toplevel `output_enter`/`output_leave` follow the same outputs.
+- Companions: panel and wallpaper create one layer surface per `wl_output` and follow global add/remove.
 - `output NAME { enabled = yes|no, scale, position = X,Y, mode = WxH[@Hz], hdr = yes|no }`: one output; unknown keys are errors. `mode` and `hdr` are parsed and kept for KMS planning and per-output HDR (roadmap).
 - `output NAME { enabled = no }`: output off. Its workspaces stay with their windows, hidden, reachable with `Mod+N`; its layer surfaces move to the primary output. Re-enabled, it shows the lowest workspace no output shows. One output always stays.
-- Leftovers: companions per output, enter/leave, capture per output, KMS multi-connector, nested window per output, per-output HDR (roadmap).
+- Leftovers: ext-workspace group per output, capture per output, KMS multi-connector, nested window per output, per-output HDR (roadmap).
 
 ## Tearing control
 

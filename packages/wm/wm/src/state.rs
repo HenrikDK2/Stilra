@@ -17,6 +17,8 @@ mod scaled;
 mod shm;
 mod size_sync;
 mod surface;
+mod surface_outputs;
+pub(crate) use surface_outputs::output_bit;
 mod surface_scale;
 pub use size_sync::SizeSync;
 pub use surface::Surface;

@@ -74,6 +74,7 @@ impl State {
             layer_output: 0,
             scale,
             decoration_scale,
+            entered: 0,
             stack: 0,
             mapped: false,
             commit_generation: 0,

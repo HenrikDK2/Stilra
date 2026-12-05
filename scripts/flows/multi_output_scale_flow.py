@@ -2,6 +2,7 @@
 WM-2 at scale 2): buffers at each output's physical size, the preferred scale
 following a window across, and the pointer crossing in logical space."""
 
+import re
 import subprocess as sp
 
 from flow_session import BIN, HELPER, line, session
@@ -62,4 +63,28 @@ def outputs_scale_pointer():
     assert ["output-focus", "WM-2"] in trace, trace
 
 
-MULTI_OUTPUT_SCALE_FLOWS = (outputs_scale_buffers, outputs_scale_pointer)
+def outputs_wallpaper():
+    """The wallpaper covers each output with its own surface, which enters only that output."""
+    with session("--outputs", "2", config=SCALE_2) as s:
+        wallpaper = s.process(
+            [BIN / "wallpaper", "-m", "solid", "-c", "#010203"],
+            env={"WAYLAND_DEBUG": "1"},
+            stderr=sp.PIPE,
+        )
+        enter = rb"wl_surface@(\d+)\.enter, \(wl_output@(\d+)\)"
+        first = re.search(enter, line(wallpaper.stderr, enter)).groups()
+        second = re.search(enter, line(wallpaper.stderr, enter)).groups()
+
+        # Two surfaces, two outputs.
+        assert first[0] != second[0] and first[1] != second[1], (first, second)
+
+        color = bytes.fromhex("010203")
+        s.frame((0, 0, color), (319, 239, color), (320, 0, color), (639, 239, color))
+        s.finish()
+
+    # No surface entered a second output.
+    rest = wallpaper.stderr.read()
+    assert not re.search(enter, rest), rest
+
+
+MULTI_OUTPUT_SCALE_FLOWS = (outputs_scale_buffers, outputs_scale_pointer, outputs_wallpaper)

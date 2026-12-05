@@ -76,6 +76,8 @@ pub struct Surface {
     pub scale: crate::scale::Scale,
     /// Scale of the output, including when X11 buffer units differ.
     pub(super) decoration_scale: crate::scale::Scale,
+    /// Outputs `wl_surface.enter` was sent for, as `output_bit`s.
+    pub(crate) entered: u32,
     pub stack: i8, // background -2, bottom -1, windows 0, top 1, overlay 2
     pub mapped: bool,
     pub commit_generation: u64,

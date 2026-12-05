@@ -258,6 +258,7 @@ impl State {
 
                 self.position_children();
                 self.position_popups();
+                self.sync_surface_outputs();
             }
         }
 

@@ -128,6 +128,7 @@ impl State {
         self.position_children();
         self.position_popups();
         self.position_input_popups();
+        self.sync_surface_outputs();
         crate::render::hdr_surface::visibility(self);
         self.resolve_effects();
         let popup = self.grabbed_popup().filter(|_| !locked);

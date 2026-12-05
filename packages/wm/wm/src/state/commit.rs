@@ -139,14 +139,18 @@ impl State {
                 x.configure(self.serial);
                 s.configured = Some((r.w, r.h, false, false));
             } else if let Some(role) = &s.layer {
-                let r = s
-                    .layer_layout
-                    .to_physical(s.scale)
-                    .rect(if s.layer_layout.zone < 0 {
-                        bounds
-                    } else {
-                        self.model.usable_area()
-                    });
+                // The first configure is sized for the surface's own output.
+                let monitor = self
+                    .outputs
+                    .iter()
+                    .position(|output| output.id == s.layer_output)
+                    .unwrap_or(0);
+                let area = if s.layer_layout.zone < 0 {
+                    self.outputs[monitor].canvas
+                } else {
+                    self.model.monitor_area(monitor)
+                };
+                let r = s.layer_layout.to_physical(s.scale).rect(area);
                 self.serial = self.serial.wrapping_add(1);
                 let (w, h) = s.scale.size_to_logical((r.w, r.h));
                 role.configure(self.serial, w as u32, h as u32);
@@ -234,12 +238,6 @@ impl State {
                                 self.trace.push(Event::Number("map", s.id.into()));
                                 s.traced_map = true;
                                 opened = Some(s.id);
-                            }
-
-                            for out in &self.wl_outputs {
-                                if out.id().same_client_as(&s.obj.id()) {
-                                    s.obj.enter(out)
-                                }
                             }
                         }
                     }

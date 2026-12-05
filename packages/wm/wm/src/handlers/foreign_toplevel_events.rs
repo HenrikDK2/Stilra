@@ -1,4 +1,6 @@
 use super::*;
+use crate::handlers::output::output_id;
+use crate::state::output_bit;
 use wl_output::WlOutput;
 
 pub(super) struct Entry {
@@ -115,7 +117,8 @@ impl Entry {
                     return false;
                 }
 
-                if surface.rect.is_none() {
+                // The window left this output (or is hidden).
+                if surface.entered & output_bit(output_id(output)) == 0 {
                     handle.output_leave(output);
                     changed = true;
                     return false;
@@ -124,16 +127,15 @@ impl Entry {
                 true
             });
 
-            if surface.rect.is_some() {
-                for output in &state.wl_outputs {
-                    if output.is_alive()
-                        && output.id().same_client_as(&handle.id())
-                        && !self.outputs.contains(output)
-                    {
-                        handle.output_enter(output);
-                        self.outputs.push(output.clone());
-                        changed = true;
-                    }
+            for output in &state.wl_outputs {
+                if output.is_alive()
+                    && surface.entered & output_bit(output_id(output)) != 0
+                    && output.id().same_client_as(&handle.id())
+                    && !self.outputs.contains(output)
+                {
+                    handle.output_enter(output);
+                    self.outputs.push(output.clone());
+                    changed = true;
                 }
             }
 
