@@ -25,6 +25,7 @@ pub enum Request {
     Read,
     CancelCut,
     Paste(PathBuf),
+    PasteExternal(PathBuf, Selection),
 }
 
 pub struct Updated {
@@ -105,6 +106,17 @@ impl Clipboard {
                 paste = Some(Box::new(Job::new(kind, paths, Some(destination))));
             }
             Request::Paste(_) => {}
+            Request::PasteExternal(destination, external) => {
+                if external.cut && selection.cut && external.paths == selection.paths {
+                    selection = Selection::default();
+                    write_selection(&file, &selection)?;
+                }
+
+                if !external.paths.is_empty() {
+                    let kind = if external.cut { Kind::Move } else { Kind::Copy };
+                    paste = Some(Box::new(Job::new(kind, external.paths, Some(destination))));
+                }
+            }
         }
 
         Ok(Updated { selection, paste })

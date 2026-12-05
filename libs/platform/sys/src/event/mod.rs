@@ -52,6 +52,12 @@ unsafe extern "C" {
 /// An epoll instance. Callers identify each watched descriptor by a token.
 pub struct Poll(OwnedFd);
 
+impl std::os::fd::AsFd for Poll {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.0.as_fd()
+    }
+}
+
 impl Poll {
     pub fn new() -> io::Result<Self> {
         // SAFETY: epoll_create1 takes no pointers.

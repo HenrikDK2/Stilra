@@ -1,4 +1,5 @@
 mod clipboard;
+pub(super) use clipboard::wayland::WaylandClipboard;
 mod dialog;
 mod names;
 
@@ -9,10 +10,7 @@ use std::{
     sync::{Arc, atomic::Ordering},
 };
 
-use files_ops::fileops::{
-    Answer, Job, Kind, Notice, Progress,
-    clipboard::{Request, Selection},
-};
+use files_ops::fileops::{Answer, Job, Kind, Notice, Progress, clipboard::Selection};
 
 use stilra_app::ui::{Brush, Rect, text::Style};
 
@@ -73,10 +71,10 @@ impl App {
                 let paths = self.selected_paths();
 
                 if !paths.is_empty() {
-                    self.clipboard_request(Request::Set(Selection {
+                    self.set_clipboard(Selection {
                         paths,
                         cut: action == Action::Cut,
-                    }));
+                    });
                 }
             }
             Action::Paste => self.paste_into(self.current().to_owned()),
@@ -110,7 +108,7 @@ impl App {
         }
     }
 
-    fn selected_paths(&self) -> Vec<PathBuf> {
+    pub(super) fn selected_paths(&self) -> Vec<PathBuf> {
         if self.input.sidebar_focused {
             return Vec::new();
         }

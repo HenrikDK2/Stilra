@@ -35,6 +35,17 @@ pub(crate) struct DragDrop {
 }
 
 impl State {
+    pub(crate) fn update_dnd_modifiers(&self) {
+        if let Some(offer) = self
+            .drag_drop
+            .as_ref()
+            .and_then(|drag| drag.target.as_ref())
+            .and_then(|target| target.offer.as_ref())
+        {
+            DragOffer::modifiers(offer, self.mods[0]);
+        }
+    }
+
     pub(super) fn start_dnd(
         &mut self,
         device: &WlDataDevice,
@@ -200,6 +211,7 @@ impl State {
         if let Some(target) = drag.target.take() {
             if dropped {
                 target.device.drop();
+                target.device.leave();
             } else {
                 leave(target);
             }

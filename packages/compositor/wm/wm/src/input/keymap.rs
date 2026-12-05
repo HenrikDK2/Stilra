@@ -30,6 +30,7 @@ impl State {
         }
 
         self.mods = mods;
+        self.update_dnd_modifiers();
         self.update_tile_preview_key();
         self.send_modifiers();
     }

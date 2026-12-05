@@ -206,7 +206,7 @@ Threads:
 - Copy: `std::io::copy` on `File::take(chunk)` per chunk (kernel `copy_file_range`, reflink on btrfs/xfs): 8 MiB chunks, 1 MiB on removable targets; progress per chunk; `fsync` at the end on removable targets; mode and mtime preserved (`File::set_times`).
 - MIME and apps: extension globs from `$XDG_DATA_DIRS/mime/globs2` plus magic for PNG/JPEG/ZIP/PDF/ELF; apps from `$XDG_DATA_DIRS/applications/*.desktop` and `mimeapps.list`. Loader job prefetched once idle after the first frame; refreshed when those directories' mtimes change (stat checked on the loader at menu open).
 - Terminal: command from `files.terminal`, else wm's resolution order (`WM_TERMINAL`, config `terminal`, `foot`). Spawned with `std::process::Command::current_dir(path)`, `PWD` set to the path, stdin/stdout null, `process_group(0)`; reaped via `SIGCHLD` signalfd. No per-terminal flags: common terminals start in the inherited cwd.
-- Clipboard and drag to other apps: `wl_data_device` with `text/uri-list` and `x-special/gnome-copied-files` (cut vs copy). Needs wm to forward those MIME types (today text only) and to support drag-and-drop: wm-side slice (S15).
+- Clipboard and drag to other apps: `wl_data_device` with `text/uri-list` and `x-special/gnome-copied-files` (cut vs copy). Clipboard and drop transfers use readiness-driven I/O.
 - Archives: external `bsdtar` (`archiver`), `unrar` fallback for RAR; see Archive extraction. Spawned with `std::process::Command`, stdin null, `process_group(0)`, own pid waited on by the operations lane (the main loop's SIGCHLD handler reaps only terminal pids it spawned).
 - FileManager1: session bus `org.freedesktop.FileManager1` `ShowFolders`, `ShowItems`, `ShowItemProperties`. A second `files` invocation calls it and exits.
 

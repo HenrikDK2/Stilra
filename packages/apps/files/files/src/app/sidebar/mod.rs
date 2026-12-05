@@ -93,14 +93,18 @@ impl Sidebar {
     }
 
     pub fn target(&self, area: Rect, at: (i32, i32)) -> Option<PathBuf> {
-        let row = self
-            .rows(area)
-            .find(|(rect, _)| rect.contains(at.0, at.1))?
-            .1;
-        match row {
-            Row::Section(..) => None,
-            Row::Place(place) | Row::Bookmark(place) => place.available.then(|| place.path.clone()),
-            Row::Drive(drive) => devices::root(drive, &self.spaces).cloned(),
+        self.drop_target(area, at).0.cloned()
+    }
+
+    pub fn drop_target(&self, area: Rect, at: (i32, i32)) -> (Option<&PathBuf>, bool) {
+        let row = self.rows(area).find(|(rect, _)| rect.contains(at.0, at.1));
+
+        match row.map(|(_, row)| row) {
+            Some(Row::Place(place) | Row::Bookmark(place)) => {
+                (place.available.then_some(&place.path), false)
+            }
+            Some(Row::Drive(drive)) => (devices::root(drive, &self.spaces), true),
+            _ => (None, false),
         }
     }
 

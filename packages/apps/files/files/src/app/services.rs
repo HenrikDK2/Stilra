@@ -67,6 +67,7 @@ pub(super) fn run(config: PathBuf, path: PathBuf) -> Result<()> {
         .repeat()
         .build();
     seat.attach(globals.bind_range(&queue, 3..=4)?);
+    let wayland_clipboard = super::ops_ui::WaylandClipboard::bind(&globals, &queue, &seat)?;
     let window = window::Window::new(&globals, queue)?;
     let watch = Arc::new(DirectoryWatch::with_attributes(&[])?);
     let clipboard = files_ops::fileops::clipboard::Clipboard::open()?;
@@ -102,6 +103,7 @@ pub(super) fn run(config: PathBuf, path: PathBuf) -> Result<()> {
         menu: None,
         ops: Default::default(),
         clipboard,
+        wayland_clipboard,
         status: String::new(),
         services: Services {
             signals: Some(signals),
@@ -122,6 +124,8 @@ pub(super) fn run(config: PathBuf, path: PathBuf) -> Result<()> {
     app.relayout();
 
     let mut runtime = Runtime::new(source)?;
+
+    watch_transfers(&mut runtime, &app)?;
     runtime.on_readable(app_watch, move |app, watch| {
         watched(app, watch, watch_clipboard)
     })?;
@@ -158,6 +162,17 @@ pub(super) fn run(config: PathBuf, path: PathBuf) -> Result<()> {
     })?;
 
     runtime.run_until(&mut app, App::update)
+}
+
+fn watch_transfers(runtime: &mut Runtime<'_, App>, app: &App) -> Result<()> {
+    if let Some(clipboard) = &app.wayland_clipboard {
+        runtime.on_readable(clipboard.readiness(), |app, _| {
+            app.clipboard_ready();
+            Ok(true)
+        })?;
+    }
+
+    Ok(())
 }
 
 fn watched(app: &mut App, watch: &DirectoryWatch, clipboard: Option<WatchId>) -> Result<bool> {

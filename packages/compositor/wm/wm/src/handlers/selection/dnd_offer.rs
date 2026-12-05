@@ -4,6 +4,7 @@ use wl_data_device::WlDataDevice;
 use wl_data_device_manager::DndAction;
 use wl_data_offer::WlDataOffer;
 use wl_data_source::WlDataSource;
+use wm_core::keymap::{CTRL, SHIFT};
 
 #[derive(PartialEq, Eq)]
 enum Phase {
@@ -18,6 +19,8 @@ pub(super) struct DragOffer {
     phase: Phase,
     accepted: bool,
     action: DndAction,
+    target_actions: DndAction,
+    preferred: DndAction,
 }
 
 impl DragOffer {
@@ -49,6 +52,8 @@ impl DragOffer {
                     source: source.clone(),
                     phase: Phase::Hover,
                     accepted: false,
+                    target_actions: DndAction::empty(),
+                    preferred: DndAction::empty(),
                     action: if device.version() < 3 {
                         DndAction::Copy
                     } else {
@@ -100,6 +105,7 @@ impl DragOffer {
         object: &WlDataOffer,
         actions: WEnum<DndAction>,
         preferred: WEnum<DndAction>,
+        modifiers: u32,
     ) {
         let WEnum::Value(actions) = actions else {
             object.post_error(
@@ -125,11 +131,43 @@ impl DragOffer {
             return;
         }
 
-        let common = self.actions() & actions;
-        let action = [preferred, DndAction::Copy, DndAction::Move, DndAction::Ask]
-            .into_iter()
-            .find(|action| !action.is_empty() && common.contains(*action))
-            .unwrap_or_else(DndAction::empty);
+        self.target_actions = actions;
+        self.preferred = preferred;
+        self.negotiate(object, modifiers);
+    }
+
+    pub(super) fn modifiers(object: &WlDataOffer, modifiers: u32) {
+        if object.is_alive() {
+            let mut offer = object.data::<Mutex<Self>>().unwrap().lock().unwrap();
+
+            if offer.phase == Phase::Hover && offer.source.is_alive() && object.version() >= 3 {
+                offer.negotiate(object, modifiers);
+            }
+        }
+    }
+
+    fn negotiate(&mut self, object: &WlDataOffer, modifiers: u32) {
+        let common = self.actions() & self.target_actions;
+
+        let requested = if self.phase != Phase::Hover {
+            DndAction::empty()
+        } else if modifiers & CTRL != 0 {
+            DndAction::Copy
+        } else if modifiers & SHIFT != 0 {
+            DndAction::Move
+        } else {
+            DndAction::empty()
+        };
+        let action = [
+            requested,
+            self.preferred,
+            DndAction::Copy,
+            DndAction::Move,
+            DndAction::Ask,
+        ]
+        .into_iter()
+        .find(|action| !action.is_empty() && common.contains(*action))
+        .unwrap_or_else(DndAction::empty);
 
         if self.action != action {
             self.action = action;
@@ -145,7 +183,7 @@ impl DragOffer {
 requests!(
     wl_data_offer::WlDataOffer,
     Mutex<DragOffer>,
-    |_state, object, message, data, _init| {
+    |state, object, message, data, _init| {
         let mut offer = data.lock().unwrap();
 
         if !offer.source.is_alive() {
@@ -171,7 +209,7 @@ requests!(
             } if offer.phase == Phase::Hover
                 || offer.phase == Phase::Dropped && offer.action == DndAction::Ask =>
             {
-                offer.choose(object, dnd_actions, preferred_action);
+                offer.choose(object, dnd_actions, preferred_action, state.mods[0]);
             }
 
             wl_data_offer::Request::Finish => {

@@ -1,0 +1,295 @@
+mod drag;
+mod events;
+
+use std::{io, os::fd::AsFd, path::PathBuf, sync::Arc};
+
+use files_ops::fileops::{
+    Job, Kind,
+    clipboard::{Request, Selection},
+};
+
+use stilra_app::wl::{
+    Globals, Seat,
+    data_transfer::Transfers,
+    wayland_client::{
+        Proxy, QueueHandle,
+        protocol::{
+            wl_data_device::WlDataDevice,
+            wl_data_device_manager::{DndAction, WlDataDeviceManager},
+            wl_data_offer::WlDataOffer,
+            wl_data_source::WlDataSource,
+        },
+    },
+};
+
+use stilra_os::file_uri::{decode_list, encode_list};
+use stilra_sys::event::Poll;
+
+use super::App;
+
+const URI_LIST: &str = "text/uri-list";
+const GNOME_FILES: &str = "x-special/gnome-copied-files";
+const ACTIONS: DndAction = DndAction::Copy.union(DndAction::Move);
+
+struct Payload {
+    uris: Arc<[u8]>,
+    gnome: Arc<[u8]>,
+}
+
+enum Incoming {
+    Paste {
+        folder: PathBuf,
+        gnome: bool,
+        owner: Option<WlDataSource>,
+    },
+    Drop {
+        folder: PathBuf,
+        action: DndAction,
+        offer: WlDataOffer,
+    },
+}
+
+struct Hover {
+    offer: WlDataOffer,
+    serial: u32,
+    at: (i32, i32),
+    accepted: Option<bool>,
+    actions: Option<(DndAction, DndAction)>,
+}
+
+struct Press {
+    at: (i32, i32),
+    serial: u32,
+    row: usize,
+    generation: u64,
+    folder: bool,
+}
+
+pub(in crate::app) struct WaylandClipboard {
+    manager: WlDataDeviceManager,
+    device: WlDataDevice,
+    transfers: Transfers<Incoming>,
+    selection: Option<WlDataOffer>,
+    publishing: bool,
+    owner: Option<WlDataSource>,
+    cut: bool,
+    pasting: bool,
+    press: Option<Press>,
+    drag: Option<WlDataSource>,
+    drag_device: Option<files_ops::lanes::Device>,
+    hover: Option<Hover>,
+}
+
+impl WaylandClipboard {
+    pub(in crate::app) fn bind(
+        globals: &Globals,
+        queue: &QueueHandle<App>,
+        seat: &Seat<crate::app::window::Role>,
+    ) -> io::Result<Option<Self>> {
+        let Ok(manager) = globals.bind_range::<WlDataDeviceManager, _>(queue, 3..=3) else {
+            return Ok(None);
+        };
+
+        let Some(seat) = seat.wl_seat() else {
+            return Ok(None);
+        };
+
+        let device = manager.get_data_device(seat, queue, ());
+
+        Ok(Some(Self {
+            manager,
+            device,
+            transfers: Transfers::new(16 * 1024 * 1024)?,
+            selection: None,
+            publishing: false,
+            owner: None,
+            cut: false,
+            pasting: false,
+            press: None,
+            drag: None,
+            drag_device: None,
+            hover: None,
+        }))
+    }
+
+    pub(in crate::app) fn readiness(&self) -> Arc<Poll> {
+        self.transfers.readiness()
+    }
+
+    pub(super) fn can_paste(&self) -> bool {
+        self.selection
+            .as_ref()
+            .is_some_and(|offer| events::has(offer, URI_LIST) || events::has(offer, GNOME_FILES))
+    }
+
+    fn source(&self, queue: &QueueHandle<App>, paths: &[PathBuf], cut: bool) -> WlDataSource {
+        let uris = encode_list(paths);
+        let mut gnome = String::from(if cut { "cut\n" } else { "copy\n" });
+
+        for uri in uris.lines() {
+            gnome.push_str(uri);
+            gnome.push('\n');
+        }
+
+        let source = self.manager.create_data_source(
+            queue,
+            Payload {
+                uris: Arc::from(uris.into_bytes()),
+                gnome: Arc::from(gnome.into_bytes()),
+            },
+        );
+        source.offer(URI_LIST.into());
+        source.offer(GNOME_FILES.into());
+
+        source
+    }
+}
+
+impl App {
+    pub(in crate::app) fn set_clipboard(&mut self, selection: Selection) {
+        let cut = selection.cut;
+        let source = self
+            .wayland_clipboard
+            .as_ref()
+            .map(|clipboard| clipboard.source(&self.window.queue, &selection.paths, cut));
+
+        if self.clipboard_request(Request::Set(selection)) {
+            if let Some((clipboard, source)) = self.wayland_clipboard.as_mut().zip(source) {
+                clipboard
+                    .device
+                    .set_selection(Some(&source), self.seat.serial());
+                clipboard.owner = Some(source);
+                clipboard.cut = cut;
+                clipboard.publishing = true;
+            }
+        } else if let Some(source) = source {
+            source.destroy();
+        }
+    }
+
+    pub(super) fn clear_wayland_cut(&mut self) {
+        if let Some(clipboard) = &mut self.wayland_clipboard
+            && clipboard.cut
+            && self.input.keyboard_active
+        {
+            clipboard.device.set_selection(None, self.seat.serial());
+            clipboard.cut = false;
+        }
+    }
+
+    pub(super) fn receive_clipboard(&mut self, folder: PathBuf) -> bool {
+        let Some(clipboard) = &mut self.wayland_clipboard else {
+            return false;
+        };
+
+        if clipboard.pasting {
+            return false;
+        }
+
+        let Some(offer) = clipboard.selection.as_ref() else {
+            return false;
+        };
+
+        let gnome = events::has(offer, GNOME_FILES);
+
+        if !gnome && !events::has(offer, URI_LIST) {
+            return false;
+        }
+
+        match clipboard.transfers.receive(Incoming::Paste {
+            folder,
+            gnome,
+            owner: clipboard.owner.clone(),
+        }) {
+            Ok(fd) => {
+                let mime = if gnome { GNOME_FILES } else { URI_LIST };
+                offer.receive(mime.into(), fd.as_fd());
+                clipboard.pasting = true;
+                true
+            }
+            Err(error) => {
+                self.report(format!("Clipboard: {error}"));
+                false
+            }
+        }
+    }
+
+    pub(in crate::app) fn clipboard_ready(&mut self) {
+        loop {
+            let Some(clipboard) = &mut self.wayland_clipboard else {
+                return;
+            };
+
+            let (incoming, data) = match clipboard.transfers.ready() {
+                Ok(Some(transfer)) => transfer,
+                Ok(None) => return,
+                Err(error) => {
+                    self.report(format!("Data transfer: {error}"));
+                    return;
+                }
+            };
+
+            match incoming {
+                Incoming::Paste {
+                    folder,
+                    gnome,
+                    owner,
+                } => {
+                    clipboard.pasting = false;
+                    let selection = data.map(|data| decode_selection(&data, gnome));
+
+                    if selection
+                        .as_ref()
+                        .is_ok_and(|value| value.cut && !value.paths.is_empty())
+                        && owner.is_some()
+                        && clipboard.owner == owner
+                    {
+                        self.clear_wayland_cut();
+                    }
+
+                    self.finish_external_paste(folder, selection);
+                }
+                Incoming::Drop {
+                    folder,
+                    action,
+                    offer,
+                } => {
+                    if let Ok(data) = data {
+                        let paths = decode_list(&data);
+
+                        let kind = if action == DndAction::Move {
+                            Kind::Move
+                        } else {
+                            Kind::Copy
+                        };
+
+                        if !paths.is_empty() && self.enqueue(Job::new(kind, paths, Some(folder))) {
+                            offer.finish();
+                        }
+                    }
+
+                    offer.destroy();
+                }
+            }
+        }
+    }
+}
+
+fn decode_selection(data: &[u8], gnome: bool) -> Selection {
+    let (cut, bytes) = if gnome {
+        let mut lines = data.splitn(2, |&byte| byte == b'\n');
+
+        match (lines.next(), lines.next()) {
+            (Some(b"cut"), Some(bytes)) => (true, bytes),
+            (Some(b"copy"), Some(bytes)) => (false, bytes),
+            _ => (false, &[][..]),
+        }
+    } else {
+        (false, data)
+    };
+
+    Selection {
+        paths: decode_list(bytes),
+        cut,
+    }
+}

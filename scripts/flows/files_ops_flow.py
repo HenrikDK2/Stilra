@@ -3,9 +3,11 @@
 import fcntl
 import os
 import signal
+import subprocess
 
 from files_app_flow import files_session
-from flow_session import line
+from flow_session import HELPER, line, session
+from panel_fixture import Pointer
 
 
 def done(app, operation, status="ok"):
@@ -71,6 +73,100 @@ def files_copy_paste():
         display.send("Ctrl+Shift+z")
         done(app, "redo")
         assert copied.read_text() == "incoming"
+
+
+def files_wayland_clipboard():
+    with files_session(prepare=prepare_clipboard) as (display, app, home, _):
+        source = home / "item.txt"
+        line(app.stderr, b"files-ready")
+
+        for key, operation in (("Ctrl+c", b"copy"), ("Ctrl+x", b"cut")):
+            display.send("Down", "Down", key)
+            line(app.stderr, b"files-clipboard set")
+
+            probe = display.process([HELPER, "50", "uri"], stderr=subprocess.PIPE)
+            line(probe.stderr, b"^selection$")
+            display.send("v")
+            line(probe.stderr, b"^text/uri-list " + source.as_uri().encode())
+            line(
+                probe.stderr,
+                b"^x-special/gnome-copied-files " + operation + b" " + source.as_uri().encode(),
+            )
+            display.send("Escape")
+            assert probe.wait() == 0
+
+
+def files_wayland_drag():
+    with files_session(prepare=prepare_clipboard) as (display, app, home, _):
+        external = display.path / "external"
+        external.write_text("external")
+        line(app.stderr, b"files-ready")
+        probe = display.process(
+            [HELPER, "50", "uri"],
+            env={"FLOW_FILE_URI": external.as_uri()},
+            stderr=subprocess.PIPE,
+        )
+        line(probe.stderr, b"^entered$")
+        display.send("c")
+        line(probe.stderr, b"^selection$")
+        pointer = Pointer(display)
+        pointer.move((940, 137))
+        display.send("Ctrl+v")
+        done(app, "copy")
+        assert (home / external.name).read_text() == "external"
+
+        pointer.run("move 300 100", "button left down")
+        line(probe.stderr, b"^uri drag started$")
+        pointer.move((940, 103))
+        line(probe.stderr, b"^uri source action.*Copy")
+        pointer.run("button left up")
+        done(app, "copy")
+        line(probe.stderr, b"^uri drag finished$")
+        assert (home / "destination" / external.name).read_text() == "external"
+
+        pointer.run("move 940 171", "button left down", "move 300 100")
+        line(probe.stderr, b"^uri drag entered$")
+        pointer.move((310, 105))
+        line(probe.stderr, b"^uri drag motion$")
+        pointer.run("button left up")
+        line(probe.stderr, b"^uri dropped " + (home / "item.txt").as_uri().encode())
+
+
+def wayland_uri_drag():
+    with session("--size", "640x240", env={"WM_BENCH_SIZE": "640x240"}) as display:
+        uri = (display.path / "uri item").as_uri()
+        owner = display.process(
+            [HELPER, "50", "uri"], env={"FLOW_FILE_URI": uri}, stderr=subprocess.PIPE
+        )
+        line(owner.stderr, b"^entered$")
+        display.send("c")
+        line(owner.stderr, b"^selection$")
+        target = display.process([HELPER, "80", "uri"], stderr=subprocess.PIPE)
+        line(target.stderr, b"^selection$")
+        display.send("v")
+        line(target.stderr, b"^text/uri-list " + uri.encode())
+        line(target.stderr, b"^x-special/gnome-copied-files copy " + uri.encode())
+
+        pointer = Pointer(display)
+        pointer.run("move 350 95", "button left down")
+        line(owner.stderr, b"^uri drag started$")
+        pointer.move((40, 95))
+        line(target.stderr, b"^uri drag entered$")
+        pointer.move((50, 95))
+        line(target.stderr, b"^uri drag motion$")
+        pointer.run("button left up")
+        line(target.stderr, b"^uri dropped " + uri.encode())
+        line(owner.stderr, b"^uri drag finished$")
+        line(target.stderr, b"^uri drag left$")
+
+        pointer.run("move 350 95", "button left down")
+        line(owner.stderr, b"^uri drag started$")
+        pointer.move((40, 95))
+        line(target.stderr, b"^uri drag entered$")
+        display.send("Escape")
+        line(owner.stderr, b"^uri source cancelled$")
+        line(target.stderr, b"^uri drag left$")
+        pointer.run("button left up")
 
 
 def files_paste_across_windows():
@@ -241,6 +337,9 @@ def named_flows():
     return {
         "files-cut-paste": files_cut_paste,
         "files-copy-paste": files_copy_paste,
+        "files-wayland-clipboard": files_wayland_clipboard,
+        "files-wayland-drag": files_wayland_drag,
+        "wayland-uri-drag": wayland_uri_drag,
         "files-paste-across-windows": files_paste_across_windows,
         "files-paste-replace-undo": files_paste_replace_undo,
         "files-edit-trash-delete": files_edit_trash_delete,

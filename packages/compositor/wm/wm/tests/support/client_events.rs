@@ -112,6 +112,10 @@ events!(wl_pointer::WlPointer, |s, _o, e, connection, queue| {
             state: wayland_client::WEnum::Value(wl_pointer::ButtonState::Pressed),
             ..
         } => {
+            if button == 272 {
+                s.uri_start_drag(serial, connection, queue);
+            }
+
             if let Some((top, seat)) = &s.title {
                 if button == 272 {
                     top._move(seat, serial)
@@ -128,10 +132,8 @@ events!(wl_pointer::WlPointer, |s, _o, e, connection, queue| {
         _ => {}
     }
 });
-events!(wl_data_source::WlDataSource, |_s, _o, e| {
-    if let wl_data_source::Event::Send { fd, .. } = e {
-        std::fs::File::from(fd).write_all(b"selected text").unwrap();
-    }
+events!(wl_data_source::WlDataSource, |s, _o, e| {
+    s.uri_source_event(e);
 });
 events!(wl_callback::WlCallback, |s, _o, _e| {
     if effect_client::patch_mode()

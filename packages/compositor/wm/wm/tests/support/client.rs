@@ -41,6 +41,8 @@ struct Client {
     data_device: wl_data_device::WlDataDevice,
     source: wl_data_source::WlDataSource,
     offer: Option<wl_data_offer::WlDataOffer>,
+    drag_offer: Option<wl_data_offer::WlDataOffer>,
+    uri_manager: Option<wl_data_device_manager::WlDataDeviceManager>,
     primary: primary_client::PrimarySide,
     serial: u32,
     popup: Option<(
@@ -122,6 +124,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let data_device = dm.get_data_device(&seat, q, ());
     let source = dm.create_data_source(q, ());
     source.offer("text/plain".into());
+    let uri_manager = client_clipboard::uri_manager(dm, &source);
     let mut file = effect_client::pool_file()?;
     file.write_all(&vec![color; 320 * 240 * 4])?;
     let pool = shm.create_pool(file.as_fd(), 320 * 240 * 4, q, ());
@@ -232,6 +235,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         data_device,
         source,
         offer: None,
+        drag_offer: None,
+        uri_manager,
         primary: primary_client::PrimarySide::bind(&g, q, &seat)?,
         serial: 0,
         popup: None,

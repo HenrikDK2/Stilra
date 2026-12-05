@@ -55,6 +55,14 @@ impl Press {
 
 impl State {
     pub(crate) fn record_key_grab(&mut self, key: u32, delivered: bool) {
+        if self
+            .grab_press
+            .as_ref()
+            .is_some_and(|press| press.held && !matches!(press.grab, Grab::Keyboard(_)))
+        {
+            return;
+        }
+
         if delivered && let Some(surface) = self.focused.clone() {
             self.record_grab(surface, Grab::Keyboard(key));
         }
@@ -72,7 +80,9 @@ impl State {
         }
 
         let held = match press.grab {
-            Grab::Pointer(_) => self.host.over.as_ref() == Some(origin),
+            // The press remains valid when a motion crosses the origin's edge
+            // before the client's start_drag request reaches the compositor.
+            Grab::Pointer(_) => true,
             Grab::Keyboard(key) => {
                 self.focused.as_ref() == Some(origin) && self.pressed[key as usize]
             }

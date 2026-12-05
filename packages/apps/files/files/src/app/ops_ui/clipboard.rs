@@ -8,6 +8,8 @@ use files_ops::{
 
 use super::{App, QUEUE_LIMIT};
 
+pub(in crate::app) mod wayland;
+
 const TOKEN: u64 = u64::MAX - 1;
 const PASTE_TOKEN: u64 = u64::MAX - 2;
 
@@ -15,6 +17,10 @@ impl App {
     pub(in super::super) fn paste_into(&mut self, folder: PathBuf) {
         if self.ops.waiting.len() == QUEUE_LIMIT {
             self.report("Operations queue is full".into());
+        } else if self.wayland_clipboard.is_some() {
+            if self.receive_clipboard(folder) {
+                self.ops.waiting.push_back(None);
+            }
         } else if self.clipboard_request(Request::Paste(folder)) {
             // Reserve the queue position before the loader reads the clipboard.
             self.ops.waiting.push_back(None);
@@ -22,7 +28,11 @@ impl App {
     }
 
     pub(in super::super) fn can_paste(&self) -> bool {
-        self.ops.clipboard_available
+        self.wayland_clipboard
+            .as_ref()
+            .map_or(self.ops.clipboard_available, |clipboard| {
+                clipboard.can_paste()
+            })
     }
 
     pub(in super::super) fn refresh_clipboard(&mut self) {
@@ -30,12 +40,14 @@ impl App {
     }
 
     pub(in super::super) fn cancel_cut(&mut self) -> bool {
+        self.clear_wayland_cut();
         self.clipboard_request(Request::CancelCut);
+
         !self.ops.cut.is_empty()
     }
 
     pub(super) fn clipboard_request(&mut self, request: Request) -> bool {
-        let token = if matches!(request, Request::Paste(_)) {
+        let token = if matches!(request, Request::Paste(_) | Request::PasteExternal(..)) {
             PASTE_TOKEN
         } else {
             TOKEN
@@ -52,6 +64,32 @@ impl App {
         }
 
         true
+    }
+
+    fn finish_external_paste(
+        &mut self,
+        folder: PathBuf,
+        selection: std::io::Result<files_ops::fileops::clipboard::Selection>,
+    ) {
+        match selection {
+            Ok(selection) => {
+                if !self.clipboard_request(Request::PasteExternal(folder, selection)) {
+                    self.discard_external_paste();
+                }
+            }
+            Err(error) => {
+                self.discard_external_paste();
+                self.report(format!("Clipboard: {error}"));
+            }
+        }
+    }
+
+    fn discard_external_paste(&mut self) {
+        if let Some(index) = self.ops.waiting.iter().position(Option::is_none) {
+            self.ops.waiting.remove(index);
+            self.start_operation();
+            self.damage.add(self.layout.footer);
+        }
     }
 
     pub(in super::super) fn clipboard_reply(

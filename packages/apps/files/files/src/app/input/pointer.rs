@@ -9,6 +9,10 @@ const DOUBLE_CLICK_NS: u64 = 400_000_000;
 
 impl App {
     pub fn pointer(&mut self, event: PointerEvent) {
+        if self.file_drag_pointer(event) {
+            return;
+        }
+
         if self.bookmark_pointer(event) {
             return;
         }

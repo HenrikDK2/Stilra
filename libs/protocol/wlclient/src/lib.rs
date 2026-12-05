@@ -72,6 +72,7 @@
 mod buffered_surface;
 mod client_wait;
 pub mod clipboard;
+pub mod data_transfer;
 mod deadline;
 mod delegate;
 mod error;

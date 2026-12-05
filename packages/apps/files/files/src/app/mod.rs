@@ -51,6 +51,7 @@ struct App {
     menu: Option<PopupMenu>,
     ops: ops_ui::Operations,
     clipboard: files_ops::fileops::clipboard::Clipboard,
+    wayland_clipboard: Option<ops_ui::WaylandClipboard>,
     watch: Arc<DirectoryWatch>,
     lanes: Lanes,
     services: Services,

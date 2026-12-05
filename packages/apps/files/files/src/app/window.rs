@@ -184,6 +184,7 @@ impl SeatHandler for App {
 
     fn modifiers_changed(&mut self, role: Role, mods: KeyMods) {
         self.input.mods = mods;
+        self.update_drop_action();
 
         if role == Role::Main && !std::mem::replace(&mut self.input.keyboard_active, true) {
             self.queue_space();

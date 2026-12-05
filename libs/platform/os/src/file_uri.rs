@@ -56,3 +56,26 @@ pub fn decode(uri: &str) -> Option<PathBuf> {
 
     Some(OsString::from_vec(decoded).into())
 }
+
+/// Formats local paths as a `text/uri-list` payload.
+pub fn encode_list(paths: &[PathBuf]) -> String {
+    let mut list = String::new();
+
+    for path in paths {
+        list.push_str("file://");
+        list.push_str(&encode_path(path));
+        list.push_str("\r\n");
+    }
+
+    list
+}
+
+/// Reads local paths from a URI list, skipping comments and unsupported URIs.
+pub fn decode_list(bytes: &[u8]) -> Vec<PathBuf> {
+    bytes
+        .split(|&byte| byte == b'\n')
+        .filter_map(|line| std::str::from_utf8(line).ok())
+        .filter_map(|line| decode(line.trim_end_matches('\r')))
+        .filter(|path| path.file_name().is_some())
+        .collect()
+}

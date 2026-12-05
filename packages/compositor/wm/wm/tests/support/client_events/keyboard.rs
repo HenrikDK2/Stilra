@@ -150,6 +150,10 @@ events!(wl_keyboard::WlKeyboard, |s, _o, e, connection, queue| {
                 s.data_device.set_selection(Some(&s.source), serial);
             }
 
+            if key == 47 && s.uri_manager.is_some() {
+                s.uri_paste(connection).unwrap();
+            }
+
             s.serial = serial;
             eprintln!("key {key}");
 
