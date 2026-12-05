@@ -208,3 +208,41 @@ macro_rules! delegate_xdg {
                 $crate::XdgData<<$app as $crate::XdgHandler>::Key>] => $crate::Popup);
     };
 }
+
+/// Fractional scale and viewports; requires [`ScaleHandler`](crate::ScaleHandler).
+///
+/// ```no_run
+/// use stilra_wlclient::{Scale, ScaleHandler};
+///
+/// struct App;
+///
+/// impl ScaleHandler for App {
+///     type Key = ();
+///
+///     fn scale_changed(&mut self, _: (), _: Scale) {}
+/// }
+///
+/// stilra_wlclient::delegate_core!(App);
+/// stilra_wlclient::delegate_registry!(App);
+/// stilra_wlclient::delegate_scaling!(App);
+/// ```
+#[macro_export]
+macro_rules! delegate_scaling {
+    ($app:ty) => {
+        $crate::wayland_client::delegate_dispatch!($app:
+            [$crate::wayland_protocols::wp::fractional_scale::v1::client::
+                wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1: ()]
+                => $crate::SurfaceScale);
+        $crate::wayland_client::delegate_dispatch!($app:
+            [$crate::wayland_protocols::wp::fractional_scale::v1::client::
+                wp_fractional_scale_v1::WpFractionalScaleV1:
+                $crate::scale::ScaleData<<$app as $crate::ScaleHandler>::Key>]
+                => $crate::SurfaceScale);
+        $crate::wayland_client::delegate_dispatch!($app:
+            [$crate::wayland_protocols::wp::viewporter::client::wp_viewporter::WpViewporter: ()]
+                => $crate::SurfaceScale);
+        $crate::wayland_client::delegate_dispatch!($app:
+            [$crate::wayland_protocols::wp::viewporter::client::wp_viewport::WpViewport: ()]
+                => $crate::SurfaceScale);
+    };
+}

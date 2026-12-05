@@ -244,6 +244,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "stilra-scale"
+version = "0.1.0"
+
+[[package]]
 name = "stilra-share-protocol"
 version = "0.1.0"
 dependencies = [
@@ -292,6 +296,7 @@ name = "stilra-wlclient"
 version = "0.1.0"
 dependencies = [
  "stilra-keymap",
+ "stilra-scale",
  "stilra-sys",
  "wayland-client",
  "wayland-protocols",

@@ -22,7 +22,8 @@ stilra-os = { path = "libs/os" }
 stilra-panel-protocol = { path = "libs/panel-protocol" }
 stilra-pipewire = { path = "libs/pipewire" }
 stilra-raster = { path = "libs/raster" }
-stilra-share-protocol = { path = "libs/share-protocol" }
+stilra-scale = { path = "libs/scale" }
+stilra-share-protocol ={ path = "libs/share-protocol" }
 stilra-svg = { path = "libs/svg" }
 stilra-sys = { path = "libs/sys" }
 stilra-test = { path = "libs/test" }
