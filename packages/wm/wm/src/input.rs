@@ -193,6 +193,7 @@ impl State {
 
         self.pass_xkey(time, key, down);
         self.pressed[i] = down;
+        self.share.shortcuts.track_num_lock(key, down);
         self.update_modifiers(key);
 
         if !down {
