@@ -1,9 +1,19 @@
+mod follow;
+
+pub(crate) use follow::PointerFocus;
+
 use crate::state::State;
 use wayland_server::{Resource, protocol::wl_pointer as server_pointer};
 use wm_core::layout::Rect;
 impl State {
     pub fn pointer_button(&mut self, time: u32, button: u32, value: server_pointer::ButtonState) {
         let down = value == server_pointer::ButtonState::Pressed;
+
+        if down {
+            self.pointer_focus.buttons_held += 1;
+        } else {
+            self.pointer_focus.buttons_held = self.pointer_focus.buttons_held.saturating_sub(1);
+        }
 
         if down && self.drag.is_none() {
             self.route_pointer(time, false);
@@ -61,6 +71,7 @@ impl State {
         self.host.over = None;
     }
 
+    /// Real pointer motion: delivers it, then lets keyboard focus follow.
     pub fn motion(&mut self, time: u32, x: f64, y: f64) {
         self.host.position = (x, y);
 
@@ -68,10 +79,22 @@ impl State {
             return;
         }
 
-        self.route_pointer(time, true);
+        let hovered = self.route_pointer(time, true);
+        self.focus_hovered(hovered);
     }
 
-    fn route_pointer(&mut self, time: u32, send_motion: bool) {
+    /// Re-routes the pointer to a synthetic position: no focus decision.
+    pub(crate) fn repoint(&mut self, time: u32, x: f64, y: f64) {
+        self.host.position = (x, y);
+
+        if !self.drag_motion(x as i32, y as i32) {
+            self.route_pointer(time, true);
+        }
+    }
+
+    /// Delivers enter/motion to the surface under the pointer and returns
+    /// the window it belongs to, if it is a focusable one.
+    fn route_pointer(&mut self, time: u32, send_motion: bool) -> Option<u32> {
         let (x, y) = self.host.position;
         let point = Rect::new(x.floor() as i32, y.floor() as i32, 1, 1);
         let target = self
@@ -84,12 +107,13 @@ impl State {
                     self.model.stack().position(|id| Some(id) == s.stack_root),
                 )
             })
-            .map(|s| (s.obj.clone(), s.content()));
+            .map(|s| (s.obj.clone(), s.content(), s.focusable_window()));
+        let window = target.as_ref().and_then(|(_, _, window)| *window);
 
-        if self.host.over.as_ref() != target.as_ref().map(|(s, _)| s) {
+        if self.host.over.as_ref() != target.as_ref().map(|(s, _, _)| s) {
             self.pointer_leave();
 
-            if let Some((obj, r)) = target {
+            if let Some((obj, r, _)) = target {
                 self.host.over = Some(obj.clone());
 
                 for p in self.pointer_targets() {
@@ -100,7 +124,7 @@ impl State {
                     }
                 }
             }
-        } else if send_motion && let Some((_, r)) = target {
+        } else if send_motion && let Some((_, r, _)) = target {
             for p in self.pointer_targets() {
                 p.motion(time, x - f64::from(r.x), y - f64::from(r.y));
 
@@ -109,5 +133,7 @@ impl State {
                 }
             }
         }
+
+        window
     }
 }

@@ -118,6 +118,8 @@ pub struct Config {
     pub layouts: Vec<Layout>,
     pub keys: Keys,
     pub disable_tearing: bool,
+    /// `focus-follows-mouse = no`: keyboard focus moves only on click.
+    pub click_to_focus: bool,
     pub panel: bool,
     pub wallpaper: Option<Vec<String>>,
     pub terminal: Option<String>,

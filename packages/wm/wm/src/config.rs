@@ -177,6 +177,7 @@ impl State {
         }
 
         self.allow_tearing = !config.disable_tearing;
+        self.pointer_focus.follows_mouse = !config.click_to_focus;
         self.keys = config.keys;
 
         if !self.keys.pass.is_empty() {

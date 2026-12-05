@@ -9,6 +9,7 @@ Minimal tiling Wayland compositor. Deferred: panels, widgets, themes, animations
 - Border 2 px: distinct color when focused, dim otherwise.
 - Layout never waits for the client: a new window maps on its first buffer (configured for its predicted slot); a retiled window shows its last buffer in its new tile at once, cropped, and until it commits after acking the new size, its edge pixels repeat to fill the tile (never a blank area).
 - Focus: prefer perpendicular overlap and nearest facing edge in the arrow's direction; otherwise nearest center. No wraparound.
+- Pointer focus (`focus-follows-mouse = yes`, default; `no` = click only; applies on reload): real pointer motion focuses the window under the pointer (topmost wins, XWayland same). Windows moving under a still pointer (retile, animation, workspace switch, close) never move focus. No focus change while a button is held, during Mod drag/resize, under a popup grab, or while an exclusive-keyboard layer surface (launcher, lock) is mapped. Layer surfaces, popups and X11 override-redirect windows never take focus by hover. No pointer warp. A click focuses the window under it in both modes.
 - Move: swap with that neighbor, focus follows the window.
 - Fullscreen: Mod+F and xdg_toplevel fullscreen requests share per-window state. Fullscreen covers the single output without borders and configures the client with the output size and `fullscreen` state. Leaving fullscreen restores tiled or floating geometry. Directional focus and swap do nothing while fullscreen.
 - Ten workspaces, one visible. Keys 1-9 -> 1-9, key 0 -> 10. Send does not follow.
@@ -22,6 +23,7 @@ File: `--config <file>`, else `$XDG_CONFIG_HOME/wm/config`, else built-in defaul
 terminal = foot
 launcher = wofi --show drun
 allow-tearing = on    # honor fullscreen presentation hints (on by default)
+focus-follows-mouse = yes    # yes | no; see Behavior
 
 gaps {
     inner = 8     # px between windows
