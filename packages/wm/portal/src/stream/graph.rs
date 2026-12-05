@@ -49,6 +49,7 @@ impl Stream {
             Event::BuffersReady { n_buffers } => {
                 self.slots = self.slots.reoffered(n_buffers as usize);
                 self.buffers = Buffers::Ready;
+                self.last_pts = None;
                 self.arm(now_ns, requests);
             }
             Event::BuffersCleared | Event::FormatCleared => {
@@ -59,6 +60,7 @@ impl Stream {
             }
             Event::Started => {
                 self.running = true;
+                self.last_pts = None;
                 requests.push(WmRequest::Refresh { key: self.key });
                 self.arm(now_ns, requests);
             }
