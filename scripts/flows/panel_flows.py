@@ -3,6 +3,7 @@
 import nested_panel_flow
 import panel_layout_flow
 import panel_rail_flow
+import panel_toggle_flow
 from companion_flow import default_companions, panel_config
 from panel_app_flow import (
     panel_arrangement,
@@ -31,6 +32,14 @@ def named_flows():
             panel_config,
         )
     }
+    for flow in (
+        panel_toggle_flow.panel_right_click_network,
+        panel_toggle_flow.panel_right_click_bluetooth,
+        panel_toggle_flow.panel_right_click_dnd,
+        panel_toggle_flow.panel_scroll_brightness,
+    ):
+        flows[flow.__name__.replace("_", "-")] = flow
+
     flows["panel-rail-clicks"] = panel_rail_flow.panel_rail_clicks
     flows["nested-in-headless"] = nested_panel_flow.nested_panel
     flows["panel-layout-800x600"] = panel_layout_flow.small

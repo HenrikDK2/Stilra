@@ -2,7 +2,7 @@
 //! and reports what the panel does with them.
 use crate::wire::*;
 use crate::{Service, log};
-use stilra_dbus::{Connection, Kind, Message, Type, Value};
+use stilra_dbus::{Connection, Kind, Message, Value};
 
 const NAME: &str = "org.freedesktop.Notifications";
 const OBJECT: &str = "/org/freedesktop/Notifications";
@@ -40,18 +40,8 @@ impl Notifier {
         }
 
         for (application, summary, body, actions, critical) in MESSAGES {
-            let hints = if critical {
-                vec![("urgency".to_string(), Value::Variant(Box::new(Value::Byte(URGENCY_CRITICAL))))]
-            } else {
-                vec![]
-            };
-            let hints = Value::Array(
-                Type::parse("{sv}").unwrap().remove(0),
-                hints
-                    .into_iter()
-                    .map(|(key, value)| Value::Entry(Box::new(string(&key)), Box::new(value)))
-                    .collect(),
-            );
+            let urgent = vec![("urgency", Value::Byte(URGENCY_CRITICAL))];
+            let hints = props(if critical { urgent } else { vec![] });
             let call = Message::call(
                 NAME,
                 OBJECT,
