@@ -135,7 +135,8 @@ from picker_flow import (
 )
 from output_color_flow import (
     hdr_blur,
-    hdr_surfaces,
+    HDR_SURFACE_CASES,
+    hdr_surface,
     output_color,
     pixel_panic,
     pixel_pool,
@@ -196,7 +197,6 @@ if __name__ == "__main__":
             layouts,
             overrides,
             hdr_blur,
-            hdr_surfaces,
             output_color,
             picker_consent,
             picker_open_close,
@@ -277,6 +277,8 @@ if __name__ == "__main__":
             flows[f"checker-{radius}-{frost}"] = lambda r=radius, f=frost: effects_reference.check(
                 session, BIN / "wallpaper", line, r, f
             )
+    for hdr, mode in HDR_SURFACE_CASES:
+        flows[f"hdr-surfaces-{hdr}-{mode}"] = lambda h=hdr, m=mode: hdr_surface(h, m)
     for effect in ("none", "fade", "slide", "wipe"):
         flows[f"wallpaper-slideshow-{effect}"] = lambda effect=effect: wallpaper_flow.slideshow(
             session, BIN / "wallpaper", line, effect

@@ -60,8 +60,14 @@ def run(flows, names):
 
     for group in ([n for n in names if n != "pace"], [n for n in names if n == "pace"]):
         if group:
-            with ctx.Pool(len(group), initializer=init_worker, initargs=(flows,)) as pool:
-                timings.extend(pool.map(timed_flow, group))
+            # Each flow runs a compositor, clients and render threads, so one
+            # flow already uses several cores. A worker per core slowed every
+            # flow 2-3x (measured, 16 cores, slowest flow: 190 workers 1.4 s,
+            # 16 workers 0.75 s, 4 workers 0.5 s; whole run 4.9 s).
+            workers = min(len(group), max(2, len(os.sched_getaffinity(0)) // 4))
+
+            with ctx.Pool(workers, initializer=init_worker, initargs=(flows,)) as pool:
+                timings.extend(pool.map(timed_flow, group, chunksize=1))
 
     ok = True
 
