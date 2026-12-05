@@ -15,7 +15,7 @@ use crate::handlers::share::protocol::{
     wm_share_session_v1::{State as Shown, WmShareSessionV1},
 };
 
-use std::sync::Arc;
+use std::{os::fd::OwnedFd, sync::Arc};
 use wayland_server::backend::ClientId;
 use wm_core::{config::StreamSize, layout::Rect};
 
@@ -73,6 +73,8 @@ pub(crate) struct Stream {
     pub(crate) shown: Shown,
     pub(crate) ring: Option<Ring>,
     pub(crate) pool: Option<WmSharePoolV1>,
+    /// A requested pool whose ring the capture worker is still allocating.
+    pub(crate) allocating: Option<WmSharePoolV1>,
     /// Renegotiation sent for the current pool after resize content outgrew it.
     pub(crate) renegotiated: bool,
     /// Frames delivered (`ready` seq).
@@ -83,6 +85,9 @@ pub(crate) struct Stream {
     pub(crate) dmabuf: bool,
     /// Copy running on the capture worker; the next slot waits until it finishes.
     pub(crate) copying: Option<StreamCopy>,
+    /// Consumers still read the oldest armed dma-buf slot; delivery waits for
+    /// this sync_file, watched on the capture token.
+    pub(crate) fence: Option<OwnedFd>,
     /// The last worker copy stopped early: the next runs to the end.
     pub(crate) protect: bool,
 }
@@ -183,10 +188,12 @@ impl Stream {
             shown: Shown::Live,
             ring: None,
             pool: None,
+            allocating: None,
             renegotiated: false,
             seq: 0,
             idle_traced: false,
             copying: None,
+            fence: None,
             protect: false,
             dmabuf: false,
         };

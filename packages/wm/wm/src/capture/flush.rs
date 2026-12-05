@@ -104,6 +104,7 @@ impl State {
                 lender: (session.content != Content::Cursor).then_some(Lender {
                     jobs: &mut self.capture.jobs,
                     frame: &self.frame,
+                    offset: 0,
                 }),
             };
 
@@ -139,6 +140,16 @@ impl State {
             });
 
             if let (true, Some(fence)) = (ready, session.fence.take()) {
+                let _ = self.dma_poll.unwatch(fence.as_fd());
+            }
+        }
+
+        for stream in &mut self.capture.streams {
+            let ready = stream.fence.as_ref().is_some_and(|fence| {
+                stilra_sys::dmabuf::sync_file_ready(fence.as_fd()).unwrap_or(true)
+            });
+
+            if let (true, Some(fence)) = (ready, stream.fence.take()) {
                 let _ = self.dma_poll.unwatch(fence.as_fd());
             }
         }
@@ -260,6 +271,7 @@ pub(super) fn deliver(session: &mut Session, delivery: Delivery<'_>) -> Result<(
         draw,
         stride: delivery.source.stride,
         composed_ns: delivery.composed_ns,
+        prepare_ns: delivery.prepare_ns,
     };
 
     match delivery.lender {
@@ -270,7 +282,7 @@ pub(super) fn deliver(session: &mut Session, delivery: Delivery<'_>) -> Result<(
     }
 }
 
-/// Copy on the main thread: window sources and copies drawing excluded content.
+/// Copy on the main thread: cursor sessions and copies drawing excluded content.
 fn copy_here(session: &mut Session, job: &handoff::Job, delivery: Delivery<'_>) -> Result<(), ()> {
     let index = job.index;
     let damage = &job.damage;

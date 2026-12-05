@@ -9,7 +9,7 @@
 //! the main thread when it finishes. A stream has at most one write running.
 
 use super::{
-    CaptureEvent, StopReason,
+    CaptureEvent, StopReason, TOKEN,
     copy::Source,
     damage::FrameDamage,
     jobs::{Finished, Jobs, Outcome, Owner},
@@ -21,8 +21,8 @@ use super::{
 
 use crate::{handlers::share::negotiate, state::PixelStorage, state::State, trace::Event};
 
-use std::sync::Arc;
-use stilra_sys::{event::Poll, time::monotonic_ns};
+use std::{os::fd::AsFd, sync::Arc};
+use stilra_sys::{dmabuf, event::Poll, time::monotonic_ns};
 use wm_core::layout::Rect;
 
 const BYTES_PER_PIXEL: usize = 4;
@@ -125,7 +125,7 @@ pub(crate) struct StreamCopy {
 
 /// Start filling the stream's oldest armed slot if it has damage; returns the trace event.
 fn deliver(stream: &mut Stream, delivery: Delivery<'_>) -> Result<Option<CaptureEvent>, ()> {
-    if stream.copying.is_some() {
+    if stream.copying.is_some() || stream.fence.is_some() {
         return Ok(None);
     }
 
@@ -144,9 +144,19 @@ fn deliver(stream: &mut Stream, delivery: Delivery<'_>) -> Result<Option<Capture
         return Ok(event);
     }
 
+    // A consumer still reads the slot: its fence wakes the capture token, then
+    // delivery retries without waiting for another compose.
+    if let Some(fence) = ring.slots[index].busy() {
+        delivery.poll.watch(fence.as_fd(), TOKEN).map_err(|_| ())?;
+        stream.fence = Some(fence);
+        let id = stream.id;
+        return Ok(stream.traced().then_some(CaptureEvent::Busy { id }));
+    }
+
     let start = monotonic_ns();
     let damage = ring.begin_write(index);
     let target = ring.slots[index].target.clone();
+    let dmabuf = ring.slots[index].dmabuf.clone();
 
     let picture = Picture {
         placement: stream.placement,
@@ -168,7 +178,17 @@ fn deliver(stream: &mut Stream, delivery: Delivery<'_>) -> Result<Option<Capture
             lease: (!protected).then_some(&lease),
         };
 
-        slot_write::write(&job_target, &damage, &picture, &source)
+        // CPU access to a dma-buf slot is bracketed so the exporter keeps caches
+        // coherent; the busy check above means the start does not wait.
+        let Some(fd) = &dmabuf else {
+            return slot_write::write(&job_target, &damage, &picture, &source);
+        };
+
+        dmabuf::sync_start(fd.as_fd(), dmabuf::Access::Write)?;
+        let written = slot_write::write(&job_target, &damage, &picture, &source);
+        let ended = dmabuf::sync_end(fd.as_fd(), dmabuf::Access::Write);
+
+        written.and(ended)
     };
 
     delivery

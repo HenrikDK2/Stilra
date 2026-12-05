@@ -65,6 +65,7 @@ packages/wm/wm-bench/src/desktop_wallpaper.py
 packages/wm/wm-bench/src/driver_latency.py
 packages/wm/wm-bench/src/driver_resources.py
 scripts/bench_build.py
+scripts/bench_capture_portal.py
 scripts/bench_competitors_measure.py
 scripts/bench_competitors_proc.py
 scripts/bench_competitors_sandbox.py

@@ -34,8 +34,9 @@ pub(crate) fn udmabuf_usable() -> bool {
 /// One ring slot: its memfd, the copy target over it, and damage since its last write.
 pub(crate) struct Slot {
     pub(crate) file: File,
-    /// udmabuf over `file`, for DmaBuf pools.
-    pub(crate) dmabuf: Option<OwnedFd>,
+    /// udmabuf over `file`, for DmaBuf pools; shared with the worker write,
+    /// which brackets its CPU access with DMA_BUF_IOCTL_SYNC.
+    pub(crate) dmabuf: Option<Arc<OwnedFd>>,
     pub(crate) target: Arc<Target>,
     pub(crate) damage: FrameDamage,
     /// Arm order while a `capture` is pending; the oldest armed slot fills first.
@@ -43,13 +44,19 @@ pub(crate) struct Slot {
 }
 
 impl Slot {
-    /// No fence pending on the slot's dma-buf; memfd-only slots always are.
-    /// A failed poll counts as writable: the memfd write itself cannot fault.
-    fn writable(&self) -> bool {
-        match &self.dmabuf {
-            Some(fd) => dmabuf::writable(fd.as_fd()).unwrap_or(true),
-            None => true,
+    /// A sync_file that signals once consumers stop reading the slot's
+    /// dma-buf; `None` when it is writable now or has no dma-buf.
+    ///
+    /// A failed poll or export counts as writable: the memfd write itself
+    /// cannot fault, and the worker's sync start waits for any fence left.
+    pub(crate) fn busy(&self) -> Option<OwnedFd> {
+        let fd = self.dmabuf.as_deref()?.as_fd();
+
+        if dmabuf::writable(fd).unwrap_or(true) {
+            return None;
         }
+
+        dmabuf::export_sync_file(fd, dmabuf::Access::Write).ok()
     }
 }
 
@@ -91,7 +98,7 @@ impl Ring {
 
             // udmabuf needs the shrink seal set above and page-sized ranges.
             let dmabuf = match &device {
-                Some(device) => Some(device.create(file.as_fd(), 0, size as u64)?),
+                Some(device) => Some(Arc::new(device.create(file.as_fd(), 0, size as u64)?)),
                 None => None,
             };
 
@@ -155,16 +162,14 @@ impl Ring {
         self.fresh
     }
 
-    /// The slot armed longest ago and free of consumer fences, if any capture is pending.
+    /// The slot armed longest ago, if any capture is pending.
     ///
     /// A dma-buf slot a consumer still reads (GPU import with a pending fence)
-    /// is skipped, never waited for; it stays armed and is retried after the
-    /// next compose.
+    /// must wait for [`Slot::busy`]'s fence before it is written.
     pub(crate) fn oldest_armed(&self) -> Option<usize> {
         (0..self.slots.len())
             .filter(|index| self.slots[*index].armed.is_some())
             .min_by_key(|index| self.slots[*index].armed)
-            .filter(|index| self.slots[*index].writable())
     }
 
     /// Take the damage a slot write is about to copy. Damage arriving during
