@@ -237,6 +237,18 @@ def retile():
         solid(s.frame((0, 0, FOCUS)), whole, 95)
         s.finish()
 
+    # A new, smaller buffer that does not answer the grown tile is padded too.
+    with session() as s:
+        old = s.client(63)
+        late = s.process([HELPER, "resize", "95", "late"], stderr=PIPE)
+        line(late.stderr, rb"^committed 156x236$")
+        line(late.stderr, b"entered")
+        s.send("Super+Right", "Super+d")
+        assert old.wait() == 0
+        line(late.stderr, rb"^committed 140x236$")
+        solid(s.frame((0, 0, FOCUS), (319, 239, FOCUS)), whole, 95)
+        s.finish()
+
     print("retile without blank window frames passed")
 
 

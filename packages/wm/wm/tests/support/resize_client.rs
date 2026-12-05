@@ -1,12 +1,14 @@
 //! A toplevel that answers resizes like a real terminal, for the resize flows.
 //!
-//! `resize <color> lazy|step` maps an XRGB toplevel filled with `color` and app
+//! `resize <color> lazy|step|late` maps an XRGB toplevel filled with `color` and app
 //! id `resize`, sized by its first configure (80x64 for 0x0). Later configures:
 //!
 //! - `lazy` acks at once but defers the new buffer until the next key press,
 //!   printing `deferred <w>x<h>`.
 //! - `step` commits at once, rounded down to 16 px cells within its 40x30 min
 //!   and 200x150 max size, like a terminal with size increments.
+//! - `late` never acks them: it answers each with a buffer 16 px narrower than
+//!   its last one, like a busy terminal still drawing at its old size.
 //!
 //! Every configure prints `configure <w>x<h>`, every buffer commit
 //! `committed <w>x<h>`; keyboard focus prints `entered`.
@@ -17,14 +19,24 @@ const STRIDE: i32 = 320 * 4;
 const MIN: (i32, i32) = (40, 30);
 const MAX: (i32, i32) = (200, 150);
 
+/// How the window answers configures after it maps.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Lazy,
+    Step,
+    Late,
+}
+
 struct Window {
     surface: wl_surface::WlSurface,
     pool: wl_shm_pool::WlShmPool,
     buffers: Vec<wl_buffer::WlBuffer>,
-    lazy: bool,
+    mode: Mode,
     mapped: bool,
     deferred: bool,
     configured: (i32, i32),
+    /// Size of the last committed buffer.
+    last: (i32, i32),
 }
 
 impl Window {
@@ -32,11 +44,15 @@ impl Window {
     fn size(&self) -> (i32, i32) {
         let (width, height) = self.configured;
 
+        if self.mode == Mode::Late && self.mapped {
+            return (self.last.0 - 16, self.last.1);
+        }
+
         if width == 0 || height == 0 {
             return (80, 64);
         }
 
-        if self.lazy {
+        if self.mode != Mode::Step {
             return (width.min(320), height.min(240));
         }
 
@@ -59,6 +75,7 @@ impl Window {
 
         // Released buffers are not reused; the flow client lives briefly.
         self.buffers.push(buffer);
+        self.last = (width, height);
         self.mapped = true;
         self.deferred = false;
 
@@ -129,10 +146,11 @@ impl Client {
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let color: u8 = std::env::args().nth(2).ok_or("missing color")?.parse()?;
 
-    let lazy = match std::env::args().nth(3).as_deref() {
-        Some("lazy") => true,
-        Some("step") => false,
-        _ => return Err("expected lazy or step".into()),
+    let mode = match std::env::args().nth(3).as_deref() {
+        Some("lazy") => Mode::Lazy,
+        Some("step") => Mode::Step,
+        Some("late") => Mode::Late,
+        _ => return Err("expected lazy, step or late".into()),
     };
 
     let (_, globals, mut queue) = harness::connect::<Window>()?;
@@ -153,7 +171,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let toplevel = xdg.get_toplevel(q, ());
     toplevel.set_app_id("resize".into());
 
-    if !lazy {
+    if mode == Mode::Step {
         toplevel.set_min_size(MIN.0, MIN.1);
         toplevel.set_max_size(MAX.0, MAX.1);
     }
@@ -164,10 +182,11 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         surface,
         pool,
         buffers: Vec::new(),
-        lazy,
+        mode,
         mapped: false,
         deferred: false,
         configured: (0, 0),
+        last: (0, 0),
     };
 
     loop {
@@ -204,9 +223,14 @@ impl Dispatch<xdg_surface::XdgSurface, ()> for Window {
             return;
         };
 
+        if window.mode == Mode::Late && window.mapped {
+            window.commit(handle, connection);
+            return;
+        }
+
         xdg.ack_configure(serial);
 
-        if window.lazy && window.mapped {
+        if window.mode == Mode::Lazy && window.mapped {
             let (width, height) = window.size();
             window.deferred = true;
             eprintln!("deferred {width}x{height}");

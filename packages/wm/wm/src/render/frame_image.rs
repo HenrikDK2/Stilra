@@ -25,6 +25,11 @@ impl super::State {
             return None;
         }
 
+        // Padding repeats the buffer's edge pixels from the surface's own storage.
+        if super::pad::active(top) {
+            return None;
+        }
+
         let visible = super::image_rect(top).clip(scene.bounds);
 
         (top.mapped
