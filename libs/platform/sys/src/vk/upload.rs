@@ -248,7 +248,7 @@ impl Uploads<'_> {
         self.texture_as(id, width, height, alpha, Format::AR24)
     }
 
-    /// Like `texture`, with texels of `format` (AR24 or AR30 word layout).
+    /// Like `texture`, with texels of `format`.
     pub fn texture_as(
         &mut self,
         id: u32,
@@ -257,9 +257,33 @@ impl Uploads<'_> {
         alpha: bool,
         format: Format,
     ) -> Result<bool> {
+        self.configure_texture(id, (width, height), alpha, format, false)
+    }
+
+    /// Like `texture`, but interpolates adjacent texels when drawn at another size.
+    pub fn linear_texture(
+        &mut self,
+        id: u32,
+        width: u32,
+        height: u32,
+        alpha: bool,
+    ) -> Result<bool> {
+        self.configure_texture(id, (width, height), alpha, Format::AR24, true)
+    }
+
+    fn configure_texture(
+        &mut self,
+        id: u32,
+        (width, height): (u32, u32),
+        alpha: bool,
+        format: Format,
+        linear: bool,
+    ) -> Result<bool> {
         let canvas = &mut self.canvas;
         let same = |texture: &Texture| {
-            texture.dimensions == (width, height, alpha) && texture.format == format.raw()
+            texture.dimensions == (width, height, alpha)
+                && texture.format == format.raw()
+                && texture.linear == linear
         };
 
         if canvas.textures.get(&id).is_some_and(same) {
@@ -272,7 +296,7 @@ impl Uploads<'_> {
         }
 
         let graphics = canvas.target.graphics.clone();
-        let texture = Texture::new(graphics, width, height, alpha, format)?;
+        let texture = Texture::new(graphics, width, height, alpha, format, linear)?;
         texture.initialize(canvas.slot.command);
         canvas.created.push(id);
         canvas.textures.insert(id, texture);

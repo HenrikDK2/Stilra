@@ -50,6 +50,8 @@ impl State {
             return changed;
         }
 
+        self.materialize_visible_scaled_pixels();
+
         if self.first_buffer.is_some()
             && let Some(visible) = self.import_first_buffer(true)
         {

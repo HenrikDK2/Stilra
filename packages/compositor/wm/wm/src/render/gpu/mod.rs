@@ -134,19 +134,28 @@ impl Renderer {
                 continue;
             }
 
-            let bounds = Rect::new(0, 0, surf.image_w, surf.image_h);
-            let fresh =
-                uploads.texture(surf.id, surf.image_w as u32, surf.image_h as u32, alpha)?;
+            let native = surf.native_scaled_image();
+            let (width, height) = native.map_or((surf.image_w, surf.image_h), |image| {
+                (image.width, image.height)
+            });
+            let bounds = Rect::new(0, 0, width, height);
+
+            let fresh = if native.is_some() {
+                uploads.linear_texture(surf.id, width as u32, height as u32, alpha)?
+            } else {
+                uploads.texture(surf.id, width as u32, height as u32, alpha)?
+            };
+            let pixels = native.map_or(&surf.pixels, |image| &image.pixels);
 
             if fresh || repaint {
-                uploads.write(surf.id, scene::area(bounds), &surf.pixels, &surf.solid_rows)?;
+                uploads.write(surf.id, scene::area(bounds), pixels, &surf.solid_rows)?;
             } else if let Some((_, damage)) = self.damage.get(&surf.id) {
                 let clipped = damage.iter().map(|r| r.clip(bounds));
                 coalesce::coalesce(clipped, coalesce::UPLOAD, &mut self.merged);
 
                 for &r in &self.merged {
                     if scene::visible(r) {
-                        uploads.write(surf.id, scene::area(r), &surf.pixels, &surf.solid_rows)?;
+                        uploads.write(surf.id, scene::area(r), pixels, &surf.solid_rows)?;
                     }
                 }
             }

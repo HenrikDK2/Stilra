@@ -213,6 +213,7 @@ impl State {
         }
 
         let surface = &mut self.surfaces[index];
+        surface.materialize_scaled_pixels();
 
         if !crate::render::animated::Picture::of(surface, base).complete() {
             return;
