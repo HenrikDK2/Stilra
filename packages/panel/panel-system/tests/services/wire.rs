@@ -16,19 +16,7 @@ pub fn props(items: Vec<(&str, Value)>) -> Value {
     Value::dict_sv(items.into_iter().map(|(key, v)| (key.into(), v)))
 }
 
-pub fn dictionary(signature: &str, items: Vec<(Value, Value)>) -> Value {
-    let Type::Array(entry) = Type::parse(signature).unwrap().remove(0) else {
-        unreachable!()
-    };
-
-    Value::Array(
-        *entry,
-        items
-            .into_iter()
-            .map(|(k, v)| Value::Entry(Box::new(k), Box::new(v)))
-            .collect(),
-    )
-}
+pub use stilra_dbus::testing::dictionary;
 
 /// An `aa{sv}` list of `address` entries, each with a `prefix` when given.
 pub fn address_list(items: &[(&str, Option<u32>)]) -> Value {
@@ -49,17 +37,6 @@ pub fn address_list(items: &[(&str, Option<u32>)]) -> Value {
     Value::Array(item_type, entries)
 }
 
-pub fn object(
-    object_path: &str,
-    interface: &str,
-    properties: Vec<(&str, Value)>,
-) -> (Value, Value) {
-    (
-        path(object_path),
-        dictionary("a{sa{sv}}", vec![(string(interface), props(properties))]),
-    )
-}
-
 pub fn changed(path: &str, interface: &str, properties: Vec<(&str, Value)>) -> Message {
     Message::signal(
         path,
@@ -73,29 +50,10 @@ pub fn changed(path: &str, interface: &str, properties: Vec<(&str, Value)>) -> M
     )
 }
 
-pub fn added((path, interfaces): (Value, Value)) -> Message {
-    Message::signal(
-        "/org/freedesktop",
-        "org.freedesktop.DBus.ObjectManager",
-        "InterfacesAdded",
-        vec![path, interfaces],
-    )
-}
-
 /// An `as` array.
 pub fn strings(items: &[&str]) -> Value {
     Value::Array(
         Type::Basic('s'),
         items.iter().map(|item| string(item)).collect(),
-    )
-}
-
-/// An `ObjectManager.InterfacesRemoved` signal for `object_path`.
-pub fn removed(object_path: &str, interfaces: &[&str]) -> Message {
-    Message::signal(
-        "/org/freedesktop",
-        "org.freedesktop.DBus.ObjectManager",
-        "InterfacesRemoved",
-        vec![path(object_path), strings(interfaces)],
     )
 }

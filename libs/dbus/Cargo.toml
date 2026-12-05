@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [features]
+object-manager = []
 # Private dbus-daemon and scripted peers for tests. Enable from dev-dependencies.
 test-support = ["dep:stilra-test"]
 

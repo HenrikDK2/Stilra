@@ -11,6 +11,9 @@
 //! }
 //! ```
 
+mod fixture_objects;
+pub use fixture_objects::{FixtureObjects, dictionary};
+
 use crate::{Connection, Kind, Message, Value};
 use std::io::ErrorKind;
 use std::os::fd::AsFd;
@@ -93,6 +96,18 @@ pub struct ScriptedPeer {
 }
 
 impl ScriptedPeer {
+    /// Wait for a GetManagedObjects call at this fixture's root and send its current tree.
+    pub fn reply_to_snapshot(&mut self, objects: &FixtureObjects) -> std::io::Result<u32> {
+        let call = self.receive(|message| {
+            message.kind == Kind::Call
+                && message.path.as_deref() == Some(objects.root())
+                && message.interface.as_deref() == Some("org.freedesktop.DBus.ObjectManager")
+                && message.member.as_deref() == Some("GetManagedObjects")
+        });
+
+        self.bus.send(call.reply(vec![objects.snapshot()]))
+    }
+
     /// Connects to `address` and completes the `Hello` handshake.
     pub fn connect(address: &str) -> Self {
         let mut peer = Self {

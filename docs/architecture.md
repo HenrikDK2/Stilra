@@ -66,7 +66,8 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
     input/           lib `stilra-input`: pointing device logic without I/O; evdev `Raw` records in, `Event`s out (`Touchpad`: taps, clicks, two-finger and edge scroll, pinch, swipe, hold, palm and typing rejection; `Mouse`: motion, wheel, scroll-on-button); `Accel` (flat, adaptive), `Settings`
     font/            lib `stilra-font`: TrueType/OpenType parsing, variable weights, glyph cache, line layout
     dbus/            lib `stilra-dbus`: D-Bus wire client with optional Unix FD passing and object server; owner.rs: `own_name` (claim a name), `NameWatch` (follow NameOwnerChanged for a name or namespace)
-      src/testing.rs feature `test-support`: TestBus (private dbus-daemon), ScriptedPeer
+      src/object_manager.rs feature `object-manager`: ObjectMirror follows owner generations and applies snapshots and signals
+      src/testing.rs feature `test-support`: TestBus (private dbus-daemon), ScriptedPeer, FixtureObjects
     mpris/           lib `stilra-mpris`: session bus player discovery, borrowed snapshots, on-demand position and transport commands
     test/            lib `stilra-test` (dev-dependency only): Sandbox (temp dir + XDG env), KillOnDrop, Watchdog, fd waits
     config/          lib `stilra-config`: lexer, diagnostics, value parsers, layout-preserving edits, atomic default file creation and component block insertion

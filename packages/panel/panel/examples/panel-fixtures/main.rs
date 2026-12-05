@@ -9,7 +9,7 @@
 //! `notify ...` lines for every command and signal the panel causes.
 use std::collections::HashMap;
 use std::os::fd::AsFd;
-use stilra_dbus::{Connection, Kind, Message};
+use stilra_dbus::{Connection, DO_NOT_QUEUE, Kind, Message};
 use stilra_sys::event::Poll;
 
 mod bluez;
@@ -19,9 +19,6 @@ mod notify;
 mod power;
 #[path = "../../../panel-system/tests/services/wire.rs"]
 mod wire;
-
-/// Request flag: fail instead of queueing when the name is taken.
-const DO_NOT_QUEUE: u32 = 4;
 
 /// One scripted bus peer.
 pub trait Service {
@@ -81,7 +78,7 @@ fn selected(arguments: &[String]) -> Vec<Box<dyn Service>> {
         Box::new(bluez::Bluez::new()),
         Box::new(mpris::Player::new()),
         Box::new(notify::Notifier::new()),
-        Box::new(power::Battery { percent }),
+        Box::new(power::Battery::new(percent)),
     ];
 
     if arguments.is_empty() || arguments.contains(&"power") {

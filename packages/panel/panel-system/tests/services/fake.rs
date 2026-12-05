@@ -1,5 +1,5 @@
 use super::wire::*;
-use stilra_dbus::{Kind, Message, Type, Value};
+use stilra_dbus::{Kind, Message, Type, Value, testing::FixtureObjects};
 
 pub const NAMES: [&str; 4] = [
     "org.freedesktop.NetworkManager",
@@ -8,135 +8,115 @@ pub const NAMES: [&str; 4] = [
     "org.freedesktop.login1",
 ];
 const ROOT: &str = "/org/freedesktop/NetworkManager";
-const WIFI: &str = "org.freedesktop.NetworkManager.Device.Wireless";
+pub const WIFI: &str = "org.freedesktop.NetworkManager.Device.Wireless";
 const AP: &str = "org.freedesktop.NetworkManager.AccessPoint";
-const PROFILE: &str = "org.freedesktop.NetworkManager.Settings.Connection";
-const BATTERY: &str = "org.freedesktop.UPower.Device";
-const DISPLAY: &str = "/org/freedesktop/UPower/devices/DisplayDevice";
-fn network() -> Value {
-    dictionary(
-        "a{oa{sa{sv}}}",
-        vec![
-            object(ROOT, NAMES[0], vec![("WirelessEnabled", Value::Bool(true))]),
-            object(
-                "/wifi",
-                WIFI,
-                vec![
-                    ("ActiveAccessPoint", path("/ap")),
-                    (
-                        "AccessPoints",
-                        Value::Array(Type::Basic('o'), vec![path("/ap")]),
-                    ),
+pub const PROFILE: &str = "org.freedesktop.NetworkManager.Settings.Connection";
+pub const BATTERY: &str = "org.freedesktop.UPower.Device";
+pub const DISPLAY: &str = "/org/freedesktop/UPower/devices/DisplayDevice";
+pub fn objects(index: usize) -> FixtureObjects {
+    let mut objects = FixtureObjects::new(if index == 0 { "/org/freedesktop" } else { "/" });
+
+    match index {
+        0 => {
+            objects
+                .insert(ROOT, NAMES[0], vec![("WirelessEnabled", Value::Bool(true))])
+                .insert(
+                    "/wifi",
+                    WIFI,
+                    vec![
+                        ("ActiveAccessPoint", path("/ap")),
+                        (
+                            "AccessPoints",
+                            Value::Array(Type::Basic('o'), vec![path("/ap")]),
+                        ),
+                    ],
+                )
+                .insert(
+                    "/ap",
+                    AP,
+                    vec![
+                        (
+                            "Ssid",
+                            Value::Array(Type::Basic('y'), vec![Value::Byte(b'A')]),
+                        ),
+                        ("Strength", Value::Byte(88)),
+                        ("Flags", Value::U32(0)),
+                        ("WpaFlags", Value::U32(0)),
+                        ("RsnFlags", Value::U32(0)),
+                    ],
+                )
+                .insert("/vpn", PROFILE, vec![])
+                .insert(
+                    "/eth",
+                    "org.freedesktop.NetworkManager.Device.Wired",
+                    vec![
+                        ("Carrier", Value::Bool(true)),
+                        ("Speed", Value::U32(2500)),
+                        ("HwAddress", string("52:54:00:12:34:56")),
+                    ],
+                )
+                .insert(
+                    "/eth",
+                    "org.freedesktop.NetworkManager.Device",
+                    vec![
+                        ("Interface", string("enp3s0")),
+                        ("Ip4Config", path("/ip4")),
+                        ("ActiveConnection", path("/active/ethernet")),
+                    ],
+                )
+                .insert(
+                    "/ip4",
+                    "org.freedesktop.NetworkManager.IP4Config",
+                    vec![
+                        ("AddressData", address_list(&[("192.168.1.20", Some(24))])),
+                        ("Gateway", string("192.168.1.1")),
+                        ("NameserverData", address_list(&[("1.1.1.1", None)])),
+                    ],
+                );
+        }
+        1 => {
+            objects
+                .insert(
+                    "/adapter",
+                    "org.bluez.Adapter1",
+                    vec![("Powered", Value::Bool(true))],
+                )
+                .insert(
+                    "/headset",
+                    "org.bluez.Device1",
+                    vec![
+                        ("Connected", Value::Bool(true)),
+                        ("Alias", string("Headset")),
+                        ("Adapter", path("/adapter")),
+                    ],
+                );
+        }
+        2 => {
+            objects.insert(
+                DISPLAY,
+                BATTERY,
+                [
+                    ("IsPresent", Value::Bool(true)),
+                    ("Type", Value::U32(2)),
+                    ("Percentage", Value::Double(20.0)),
+                    ("State", Value::U32(2)),
+                    ("WarningLevel", Value::U32(3)),
+                    ("TimeToEmpty", Value::I64(90)),
                 ],
-            ),
-            object(
-                "/ap",
-                AP,
-                vec![
-                    (
-                        "Ssid",
-                        Value::Array(Type::Basic('y'), vec![Value::Byte(b'A')]),
-                    ),
-                    ("Strength", Value::Byte(88)),
-                    ("Flags", Value::U32(0)),
-                    ("WpaFlags", Value::U32(0)),
-                    ("RsnFlags", Value::U32(0)),
-                ],
-            ),
-            object("/vpn", PROFILE, vec![]),
-            object(
-                "/eth",
-                "org.freedesktop.NetworkManager.Device.Wired",
-                vec![
-                    ("Carrier", Value::Bool(true)),
-                    ("Speed", Value::U32(2500)),
-                    ("HwAddress", string("52:54:00:12:34:56")),
-                ],
-            ),
-            object(
-                "/eth",
-                "org.freedesktop.NetworkManager.Device",
-                vec![
-                    ("Interface", string("enp3s0")),
-                    ("Ip4Config", path("/ip4")),
-                    ("ActiveConnection", path("/active/ethernet")),
-                ],
-            ),
-            object(
-                "/ip4",
-                "org.freedesktop.NetworkManager.IP4Config",
-                vec![
-                    ("AddressData", address_list(&[("192.168.1.20", Some(24))])),
-                    ("Gateway", string("192.168.1.1")),
-                    ("NameserverData", address_list(&[("1.1.1.1", None)])),
-                ],
-            ),
-        ],
-    )
+            );
+        }
+        _ => {}
+    }
+
+    objects
 }
 
-fn bluetooth() -> Value {
-    dictionary(
-        "a{oa{sa{sv}}}",
-        vec![
-            object(
-                "/adapter",
-                "org.bluez.Adapter1",
-                vec![("Powered", Value::Bool(true))],
-            ),
-            object(
-                "/headset",
-                "org.bluez.Device1",
-                vec![
-                    ("Connected", Value::Bool(true)),
-                    ("Alias", string("Headset")),
-                    ("Adapter", path("/adapter")),
-                ],
-            ),
-        ],
-    )
-}
-
-pub fn battery_signal(percent: f64) -> Message {
-    changed(
-        DISPLAY,
-        BATTERY,
-        vec![("Percentage", Value::Double(percent))],
-    )
-}
-
-/// NetworkManager drops the wireless device object.
-pub fn wifi_removed() -> Message {
-    Message::signal(
-        "/org/freedesktop",
-        "org.freedesktop.DBus.ObjectManager",
-        "InterfacesRemoved",
-        vec![
-            path("/wifi"),
-            Value::Array(Type::Basic('s'), vec![string(WIFI)]),
-        ],
-    )
-}
-
-/// NetworkManager lists a wireless device again.
-pub fn wifi_added() -> Message {
-    added(object(
-        "/wifi",
-        WIFI,
-        vec![("AccessPoints", Value::Array(Type::Basic('o'), vec![]))],
-    ))
-}
-
-/// UPower aggregate device `Type` change (2 battery, 1 line power).
-pub fn battery_type(kind: u32) -> Message {
-    changed(DISPLAY, BATTERY, vec![("Type", Value::U32(kind))])
-}
-
-pub fn saved_wifi() -> Message {
-    added(object("/saved", PROFILE, vec![]))
-}
-
-pub fn respond(index: usize, msg: Message, backlight: &std::path::Path) -> Vec<Message> {
+pub fn respond(
+    index: usize,
+    objects: &mut FixtureObjects,
+    msg: Message,
+    backlight: &std::path::Path,
+) -> Vec<Message> {
     if msg.kind != Kind::Call {
         return vec![];
     }
@@ -144,8 +124,7 @@ pub fn respond(index: usize, msg: Message, backlight: &std::path::Path) -> Vec<M
     let mut signals = Vec::new();
 
     let body = match (index, msg.member.as_deref().unwrap()) {
-        (0, "GetManagedObjects") => vec![network()],
-        (1, "GetManagedObjects") => vec![bluetooth()],
+        (0 | 1, "GetManagedObjects") => vec![objects.snapshot()],
         (0, "GetSettings") if msg.path.as_deref() == Some("/saved") => vec![dictionary(
             "a{sa{sv}}",
             vec![(
@@ -163,14 +142,7 @@ pub fn respond(index: usize, msg: Message, backlight: &std::path::Path) -> Vec<M
                 props(vec![("type", string("vpn")), ("id", string("office"))]),
             )],
         )],
-        (2, "GetAll") => vec![props(vec![
-            ("IsPresent", Value::Bool(true)),
-            ("Type", Value::U32(2)),
-            ("Percentage", Value::Double(20.0)),
-            ("State", Value::U32(2)),
-            ("WarningLevel", Value::U32(3)),
-            ("TimeToEmpty", Value::I64(90)),
-        ])],
+        (2, "GetAll") => vec![objects.properties(DISPLAY, BATTERY).unwrap()],
         (3, "GetSessionByPID") => vec![path("/session")],
         (3, "SetBrightness") => {
             assert_eq!(msg.path.as_deref(), Some("/session"));
@@ -191,11 +163,16 @@ pub fn respond(index: usize, msg: Message, backlight: &std::path::Path) -> Vec<M
                 panic!("invalid Set")
             };
             assert_eq!(**value, Value::Bool(false));
-            signals.push(changed(
-                msg.path.as_ref().unwrap(),
-                interface,
-                vec![(key, Value::Bool(false))],
-            ));
+            signals.push(
+                objects
+                    .set(
+                        msg.path.as_ref().unwrap(),
+                        interface,
+                        key,
+                        Value::Bool(false),
+                    )
+                    .unwrap(),
+            );
             vec![]
         }
         (0, "RequestScan") => {
@@ -216,11 +193,11 @@ pub fn respond(index: usize, msg: Message, backlight: &std::path::Path) -> Vec<M
             vec![]
         }
         (0, "ActivateConnection") => {
-            signals.push(added(object(
+            signals.push(objects.add(
                 "/active",
                 "org.freedesktop.NetworkManager.Connection.Active",
-                vec![("Connection", path("/vpn"))],
-            )));
+                [("Connection", path("/vpn"))],
+            ));
             assert_eq!(msg.body, [path("/vpn"), path("/"), path("/")]);
             vec![path("/active")]
         }

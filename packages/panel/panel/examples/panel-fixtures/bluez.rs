@@ -1,7 +1,7 @@
 //! BlueZ fixture: one adapter, paired and discoverable devices, a pairing agent client.
 use crate::wire::*;
 use crate::{Service, log};
-use stilra_dbus::{Connection, Kind, Message, Value};
+use stilra_dbus::{Connection, Kind, Message, Value, testing::FixtureObjects};
 
 const ADAPTER_PATH: &str = "/org/bluez/hci0";
 const ADAPTER: &str = "org.bluez.Adapter1";
@@ -43,8 +43,7 @@ struct Request {
 }
 
 pub struct Bluez {
-    powered: bool,
-    discovering: bool,
+    objects: FixtureObjects,
     devices: Vec<Device>,
     agent: Option<(String, String)>,
     request: Option<Request>,
@@ -70,53 +69,54 @@ impl Bluez {
         numpad.shown = false;
         numpad.pairing = Pairing::Pin;
 
-        Self {
-            powered: true,
-            discovering: false,
-            devices: vec![
-                device("headset", "Headset", "audio-headset", Link::Connected),
-                device("keyboard", "Keyboard", "input-keyboard", Link::Paired),
-                speaker,
-                numpad,
+        let devices = vec![
+            device("headset", "Headset", "audio-headset", Link::Connected),
+            device("keyboard", "Keyboard", "input-keyboard", Link::Paired),
+            speaker,
+            numpad,
+        ];
+        let mut objects = FixtureObjects::new("/");
+        objects.insert(
+            ADAPTER_PATH,
+            ADAPTER,
+            [
+                ("Powered", Value::Bool(true)),
+                ("Discovering", Value::Bool(false)),
             ],
+        );
+
+        for device in devices.iter().filter(|device| device.shown) {
+            objects.insert(&device.path, DEVICE, Self::device_properties(device));
+        }
+
+        Self {
+            objects,
+            devices,
             agent: None,
             request: None,
         }
     }
 
-    fn adapter_properties(&self) -> Vec<(&str, Value)> {
-        vec![
-            ("Powered", Value::Bool(self.powered)),
-            ("Discovering", Value::Bool(self.discovering)),
+    fn device_properties(device: &Device) -> [(&'static str, Value); 7] {
+        let [paired, connected, trusted] = Self::link_properties(device);
+
+        [
+            ("Alias", string(device.alias)),
+            ("Name", string(device.alias)),
+            ("Icon", string(device.icon)),
+            ("Adapter", path(ADAPTER_PATH)),
+            paired,
+            connected,
+            trusted,
         ]
     }
 
-    fn device_object(device: &Device) -> (Value, Value) {
-        object(
-            &device.path,
-            DEVICE,
-            vec![
-                ("Alias", string(device.alias)),
-                ("Name", string(device.alias)),
-                ("Icon", string(device.icon)),
-                ("Adapter", path(ADAPTER_PATH)),
-                ("Paired", Value::Bool(device.link != Link::Unpaired)),
-                ("Connected", Value::Bool(device.link == Link::Connected)),
-                ("Trusted", Value::Bool(device.trusted)),
-            ],
-        )
-    }
-
-    fn objects(&self) -> Value {
-        let mut items = vec![object(ADAPTER_PATH, ADAPTER, self.adapter_properties())];
-        items.extend(
-            self.devices
-                .iter()
-                .filter(|d| d.shown)
-                .map(Self::device_object),
-        );
-
-        dictionary("a{oa{sa{sv}}}", items)
+    fn link_properties(device: &Device) -> [(&'static str, Value); 3] {
+        [
+            ("Paired", Value::Bool(device.link != Link::Unpaired)),
+            ("Connected", Value::Bool(device.link == Link::Connected)),
+            ("Trusted", Value::Bool(device.trusted)),
+        ]
     }
 
     fn set_discovery(&mut self, bus: &mut Connection, on: bool) {
@@ -124,25 +124,34 @@ impl Bluez {
             "bluez",
             format_args!("discovery {}", if on { "on" } else { "off" }),
         );
-        self.discovering = on;
-        bus.send(changed(ADAPTER_PATH, ADAPTER, self.adapter_properties()))
-            .unwrap();
+        bus.send(
+            self.objects
+                .set(ADAPTER_PATH, ADAPTER, "Discovering", Value::Bool(on))
+                .unwrap(),
+        )
+        .unwrap();
 
         for device in self.devices.iter_mut().filter(|d| on && !d.shown) {
             device.shown = true;
-            bus.send(added(Self::device_object(device))).unwrap();
+            bus.send(
+                self.objects
+                    .add(&device.path, DEVICE, Self::device_properties(device)),
+            )
+            .unwrap();
         }
     }
 
-    fn update(&self, bus: &mut Connection, index: usize) {
+    fn update(&mut self, bus: &mut Connection, index: usize) {
         let device = &self.devices[index];
-        let properties = vec![
-            ("Paired", Value::Bool(device.link != Link::Unpaired)),
-            ("Connected", Value::Bool(device.link == Link::Connected)),
-            ("Trusted", Value::Bool(device.trusted)),
-        ];
 
-        bus.send(changed(&device.path, DEVICE, properties)).unwrap();
+        if device.shown {
+            bus.send(
+                self.objects
+                    .update(&device.path, DEVICE, Self::link_properties(device))
+                    .unwrap(),
+            )
+            .unwrap();
+        }
     }
 
     fn pair(&mut self, bus: &mut Connection, call: &Message, index: usize) {
@@ -205,7 +214,7 @@ impl Bluez {
             .position(|d| Some(d.path.as_str()) == msg.path.as_deref());
 
         match (member, target) {
-            ("GetManagedObjects", _) => Ok(vec![self.objects()]),
+            ("GetManagedObjects", _) => Ok(vec![self.objects.snapshot()]),
             ("Set", Some(index)) => {
                 let [_, Value::String(property), Value::Variant(value)] = msg.body.as_slice()
                 else {
@@ -229,14 +238,18 @@ impl Bluez {
             }
             ("Set", None) => {
                 let requested = msg.body.get(2);
-                self.powered =
+                let powered =
                     matches!(requested, Some(Value::Variant(v)) if **v == Value::Bool(true));
                 log(
                     "bluez",
-                    format_args!("power {}", if self.powered { "on" } else { "off" }),
+                    format_args!("power {}", if powered { "on" } else { "off" }),
                 );
-                bus.send(changed(ADAPTER_PATH, ADAPTER, self.adapter_properties()))
-                    .unwrap();
+                bus.send(
+                    self.objects
+                        .set(ADAPTER_PATH, ADAPTER, "Powered", Value::Bool(powered))
+                        .unwrap(),
+                )
+                .unwrap();
                 Ok(vec![])
             }
             ("StartDiscovery", _) => {

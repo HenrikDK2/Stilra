@@ -233,11 +233,14 @@ impl NameWatch {
         };
 
         if !from_bus(message)
+            || message.interface.as_deref() != Some(BUS_NAME)
             || message.member.as_deref() != Some("NameOwnerChanged")
             || !self.scope.covers(name)
         {
             return None;
         }
+
+        self.lookups.retain(|_, pending| pending != name);
 
         self.update(name, (!owner.is_empty()).then_some(owner.as_str()))
     }
@@ -247,6 +250,10 @@ impl NameWatch {
         connection: &mut Connection,
         message: &Message,
     ) -> io::Result<Option<OwnerChange>> {
+        if !from_bus(message) {
+            return Ok(None);
+        }
+
         let serial = message.reply_serial;
 
         if serial.is_some() && serial == self.listing {
