@@ -1,11 +1,10 @@
 mod events;
 mod rows;
-mod service;
 
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
-    rc::Rc,
+    sync::Arc,
 };
 
 use files_ops::devices::Drive;
@@ -24,8 +23,8 @@ const CONTROL_WIDTH: i32 = 24;
 
 #[derive(Default)]
 pub(super) struct Devices {
-    poll: Option<Rc<Poll>>,
-    link: Option<service::Link>,
+    poll: Option<Arc<Poll>>,
+    link: Option<stilra_dbus::ServiceSource<stilra_udisks::Client>>,
     mounted: Vec<Drive>,
     request: Option<Request>,
     error: Option<DeviceError>,

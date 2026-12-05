@@ -121,10 +121,13 @@ pub fn respond(
         return vec![];
     }
 
+    if let Some(reply) = objects.reply(&msg) {
+        return vec![reply];
+    }
+
     let mut signals = Vec::new();
 
     let body = match (index, msg.member.as_deref().unwrap()) {
-        (0 | 1, "GetManagedObjects") => vec![objects.snapshot()],
         (0, "GetSettings") if msg.path.as_deref() == Some("/saved") => vec![dictionary(
             "a{sa{sv}}",
             vec![(
@@ -142,7 +145,6 @@ pub fn respond(
                 props(vec![("type", string("vpn")), ("id", string("office"))]),
             )],
         )],
-        (2, "GetAll") => vec![objects.properties(DISPLAY, BATTERY).unwrap()],
         (3, "GetSessionByPID") => vec![path("/session")],
         (3, "SetBrightness") => {
             assert_eq!(msg.path.as_deref(), Some("/session"));

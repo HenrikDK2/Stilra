@@ -262,3 +262,19 @@ impl Client {
         ))
     }
 }
+
+impl stilra_dbus::Service for Client {
+    type Event = (bool, Option<Outcome>);
+
+    fn connect(bus: &mut Connection) -> io::Result<Self> {
+        Self::attach(bus)
+    }
+
+    fn on_message(
+        &mut self,
+        bus: &mut Connection,
+        message: &mut Message,
+    ) -> io::Result<Self::Event> {
+        self.dispatch(bus, message)
+    }
+}

@@ -1,6 +1,6 @@
 use crate::{SERVICE, authority::registration};
 use std::{collections::VecDeque, env, io, os::fd::AsFd};
-use stilra_dbus::{Connection, Kind, Message, Value, owner_changed_rule};
+use stilra_dbus::{Connection, Kind, Message, Proxy, Value, owner_changed_rule};
 use stilra_sys::event::{Poll, Timer};
 
 const BUS_NAME: &str = "org.freedesktop.DBus";
@@ -29,6 +29,15 @@ pub struct Registration {
 }
 
 impl Registration {
+    /// Open the default system bus and register before returning queued calls.
+    pub fn connect() -> io::Result<Option<(Connection, Self)>> {
+        let Ok(mut bus) = Connection::system() else {
+            return Ok(None);
+        };
+
+        Ok(Self::open(&mut bus)?.map(|registration| (bus, registration)))
+    }
+
     pub fn open(bus: &mut Connection) -> io::Result<Option<Self>> {
         let mut pending = VecDeque::new();
         bus.add_match(&owner_changed_rule(SERVICE))?;
@@ -40,9 +49,7 @@ impl Registration {
             return Ok(None);
         };
 
-        bus.add_match(&format!(
-            "type='signal',sender='{login}',interface='{MANAGER}',member='SessionRemoved'"
-        ))?;
+        Proxy::new("", MANAGER).watch_signal(bus, "SessionRemoved", Some(&login))?;
         let session_path = Message::call(
             &login,
             "/org/freedesktop/login1",

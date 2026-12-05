@@ -69,3 +69,19 @@ impl Network {
 fn unavailable() -> io::Error {
     io::Error::new(io::ErrorKind::NotConnected, "service unavailable")
 }
+
+impl stilra_dbus::Service for Network {
+    type Event = bool;
+
+    fn connect(bus: &mut Connection) -> io::Result<Self> {
+        Self::attach(bus)
+    }
+
+    fn on_message(
+        &mut self,
+        bus: &mut Connection,
+        message: &mut stilra_dbus::Message,
+    ) -> io::Result<Self::Event> {
+        self.dispatch(bus, message)
+    }
+}

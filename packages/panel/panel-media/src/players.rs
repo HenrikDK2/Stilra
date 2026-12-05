@@ -1,6 +1,6 @@
 use crate::{Playback, Player, Transport};
 use std::io;
-use stilra_dbus::{Connection, Message};
+use stilra_dbus::{Connection, Message, Service};
 
 /// Panel view of MPRIS players, with local artwork and selection policy.
 #[derive(Default)]
@@ -36,7 +36,11 @@ impl Players {
         self.0.transport(bus, &player.name, command)
     }
 
-    pub(crate) fn dispatch(&mut self, bus: &mut Connection, message: &Message) -> io::Result<bool> {
-        self.0.dispatch(bus, message)
+    pub(crate) fn dispatch(
+        &mut self,
+        bus: &mut Connection,
+        message: &mut Message,
+    ) -> io::Result<bool> {
+        self.0.on_message(bus, message)
     }
 }

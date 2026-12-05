@@ -1,18 +1,19 @@
-use std::rc::Rc;
+use std::sync::Arc;
 
 use files_ops::{devices::Drive, lanes::Priority, loader::Task};
 use stilra_app::Runtime;
+use stilra_dbus::{Connection, ServiceSource};
 use stilra_sys::event::Poll;
 use stilra_udisks::Outcome;
 
-use super::{DeviceError, Request, rows, service};
+use super::{DeviceError, Request, rows};
 use crate::app::{App, navigation::Direction, theme::DeviceRows};
 
 const BUSY_TOKEN: u64 = u64::MAX - 1;
 
 impl App {
     pub(in crate::app) fn register_devices(&mut self, runtime: &mut Runtime<'_, Self>) {
-        if let Ok(poll) = Poll::new().map(Rc::new)
+        if let Ok(poll) = Poll::new().map(Arc::new)
             && runtime
                 .on_readable(poll.clone(), |app, _| {
                     app.devices_ready();
@@ -28,13 +29,15 @@ impl App {
         let devices = &mut self.sidebar.devices;
 
         if let Some(poll) = devices.poll.take() {
-            devices.link = service::Link::open(poll).ok();
+            devices.link = Connection::system()
+                .and_then(|bus| ServiceSource::connect(bus, poll, 0))
+                .ok();
         }
 
         match devices.request.take() {
             Some(Request::Command(drive, action)) if !devices.busy_scan => {
                 if let Some(link) = &mut devices.link {
-                    match link.start(&drive, action) {
+                    match link.command(|client, bus| client.start(bus, &drive, action)) {
                         Ok(true) => {
                             devices.error = None;
                             self.damage.add(self.layout.sidebar);
@@ -58,7 +61,7 @@ impl App {
         let devices = &self.sidebar.devices;
         self.sidebar.drives = rows::merge(
             &devices.mounted,
-            devices.link.as_ref().map(|link| link.client.disks()),
+            devices.link.as_ref().map(|link| link.model().disks()),
             self.settings.device_rows == DeviceRows::All,
             &self.settings.hidden_mounts,
         );
@@ -87,17 +90,27 @@ impl App {
             return;
         };
 
-        let Ok((changed, outcomes)) = link.ready(|message| {
-            if let Some(stilra_dbus::Value::String(interface)) = message.body.first()
-                && message.member.as_deref() == Some("PropertiesChanged")
-            {
-                self.trace
-                    .emit(format_args!("files-device-property {interface}"));
-            }
-        }) else {
+        let mut changed = false;
+        let mut outcomes = Vec::new();
+        let result = link.ready(
+            |message| {
+                if let Some(stilra_dbus::Value::String(interface)) = message.body.first()
+                    && message.member.as_deref() == Some("PropertiesChanged")
+                {
+                    self.trace
+                        .emit(format_args!("files-device-property {interface}"));
+                }
+            },
+            |(updated, outcome)| {
+                changed |= updated;
+                outcomes.extend(outcome);
+            },
+        );
+
+        if result.is_err() {
             self.device_disconnected();
             return;
-        };
+        }
 
         if changed {
             self.refresh_devices();

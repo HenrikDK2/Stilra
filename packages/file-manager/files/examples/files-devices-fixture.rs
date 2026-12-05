@@ -88,8 +88,11 @@ impl Fixture {
     }
 
     fn handle(&mut self, bus: &mut Connection, call: &Message) -> io::Result<()> {
+        if let Some(reply) = self.objects.reply(call) {
+            return bus.send(reply).map(|_| ());
+        }
+
         let reply = match (call.member.as_deref(), call.path.as_deref()) {
-            (Some("GetManagedObjects"), Some(ROOT)) => call.reply(vec![self.objects.snapshot()]),
             (Some("Mount"), Some(SECOND)) => {
                 bus.send(self.objects.set(
                     DISK,

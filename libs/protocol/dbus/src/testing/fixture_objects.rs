@@ -1,4 +1,4 @@
-use crate::{Message, Type, Value};
+use crate::{Kind, Message, Type, Value};
 use std::{collections::BTreeMap, io};
 
 const MANAGER: &str = "org.freedesktop.DBus.ObjectManager";
@@ -148,8 +148,34 @@ impl FixtureObjects {
         ))
     }
 
-    pub(super) fn root(&self) -> &str {
-        &self.root
+    /// Serve the standard ObjectManager and Properties reads for this fixture.
+    pub fn reply(&self, call: &Message) -> Option<Message> {
+        Some(call.reply(self.body(call)?))
+    }
+
+    pub fn body(&self, call: &Message) -> Option<Vec<Value>> {
+        if self.is_snapshot_call(call) {
+            return Some(vec![self.snapshot()]);
+        }
+
+        match (
+            call.kind,
+            call.interface.as_deref(),
+            call.member.as_deref(),
+            call.body.as_slice(),
+        ) {
+            (Kind::Call, Some(PROPERTIES), Some("GetAll"), [Value::String(interface)]) => {
+                Some(vec![self.properties(call.path.as_deref()?, interface)?])
+            }
+            _ => None,
+        }
+    }
+
+    pub(super) fn is_snapshot_call(&self, call: &Message) -> bool {
+        call.kind == Kind::Call
+            && call.path.as_deref() == Some(&self.root)
+            && call.interface.as_deref() == Some(MANAGER)
+            && call.member.as_deref() == Some("GetManagedObjects")
     }
 }
 

@@ -10,10 +10,7 @@ pub use model::{Device, DeviceAction, Snapshot};
 
 use agent::Agent;
 use std::io;
-use stilra_dbus::{
-    Connection, Message, ReplyTracker, Value,
-    object_manager::{ObjectMirror, PROPS},
-};
+use stilra_dbus::{Connection, Message, ReplyTracker, Value, object_manager::ObjectMirror};
 
 const ADAPTER: &str = "org.bluez.Adapter1";
 const DEVICE: &str = "org.bluez.Device1";
@@ -201,16 +198,8 @@ impl Bluetooth {
         key: &str,
         value: bool,
     ) -> io::Result<()> {
-        let msg = self.bluez_call(
-            path,
-            PROPS,
-            "Set",
-            vec![
-                Value::String(interface.into()),
-                Value::String(key.into()),
-                Value::Variant(Box::new(Value::Bool(value))),
-            ],
-        )?;
+        let msg =
+            stilra_dbus::Proxy::new(path, interface).set(self.owner()?, key, Value::Bool(value));
         self.pending.call(bus, msg, Pending::Command)
     }
 
@@ -222,5 +211,21 @@ impl Bluetooth {
         body: Vec<Value>,
     ) -> io::Result<Message> {
         Ok(Message::call(self.owner()?, path, interface, member, body))
+    }
+}
+
+impl stilra_dbus::Service for Bluetooth {
+    type Event = bool;
+
+    fn connect(bus: &mut Connection) -> io::Result<Self> {
+        Self::attach(bus)
+    }
+
+    fn on_message(
+        &mut self,
+        bus: &mut Connection,
+        message: &mut Message,
+    ) -> io::Result<Self::Event> {
+        self.dispatch(bus, message)
     }
 }

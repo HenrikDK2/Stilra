@@ -1,9 +1,6 @@
 use super::{Bluetooth, Pending};
 use std::io;
-use stilra_dbus::{
-    Connection, Kind, Message, Value,
-    object_manager::{ObjectChange, PROPS},
-};
+use stilra_dbus::{Connection, Kind, Message, object_manager::ObjectChange};
 
 const BROKER: &str = "org.freedesktop.DBus";
 
@@ -28,12 +25,7 @@ impl Bluetooth {
             self.bluetooth_agent = Default::default();
         } else if handled {
             for (path, interface) in followups {
-                let call = self.bluez_call(
-                    &path,
-                    PROPS,
-                    "GetAll",
-                    vec![Value::String(interface.clone())],
-                )?;
+                let call = stilra_dbus::Proxy::new(&path, &interface).get_all(self.owner()?);
                 self.pending
                     .call(bus, call, Pending::Properties(path, interface))?;
             }

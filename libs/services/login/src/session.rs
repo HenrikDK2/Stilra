@@ -1,8 +1,8 @@
 use crate::{MANAGER, MANAGER_PATH, SERVICE, SESSION, call::brightness};
-use std::{collections::HashMap, io, os::fd::OwnedFd, sync::Arc};
+use std::{io, os::fd::OwnedFd, sync::Arc};
 use stilra_dbus::{
     Connection, Kind, Message, NameWatch, Value,
-    object_manager::{MirrorBuilder, ObjectChange, ObjectMirror, PROPS},
+    object_manager::{MirrorBuilder, ObjectChange, ObjectMirror},
 };
 
 const BROKER: &str = "org.freedesktop.DBus";
@@ -55,7 +55,7 @@ pub struct SessionControl {
     owner: Owner,
     watch_lock: bool,
     sleep_delay: bool,
-    pending: HashMap<u32, Pending>,
+    pending: stilra_dbus::ReplyTracker<Pending>,
     session_query: Option<u32>,
     inhibit_query: Option<u32>,
     path: Option<String>,
@@ -99,14 +99,12 @@ impl SessionBuilder {
 
         let owner = if watch_lock {
             let watch = NameWatch::name(bus, SERVICE)?;
-            bus.add_match(concat!(
-                "type='signal',sender='org.freedesktop.login1',",
-                "interface='org.freedesktop.login1.Session',member='Lock'",
-            ))?;
-            bus.add_match(concat!(
-                "type='signal',sender='org.freedesktop.login1',",
-                "interface='org.freedesktop.login1.Manager',member='PrepareForSleep'",
-            ))?;
+            stilra_dbus::Proxy::new("", SESSION).watch_signal(bus, "Lock", Some(SERVICE))?;
+            stilra_dbus::Proxy::new("", MANAGER).watch_signal(
+                bus,
+                "PrepareForSleep",
+                Some(SERVICE),
+            )?;
             Owner::Signals(watch)
         } else {
             Owner::Properties(MirrorBuilder::new(SERVICE).properties_only().start(bus)?)
@@ -116,7 +114,7 @@ impl SessionBuilder {
             owner,
             watch_lock,
             sleep_delay: self.sleep_delay,
-            pending: HashMap::new(),
+            pending: stilra_dbus::ReplyTracker::default(),
             session_query: None,
             inhibit_query: None,
             path: None,
@@ -148,9 +146,7 @@ impl SessionControl {
         let owner = self.owner().ok_or_else(unavailable)?;
         let path = self.path.as_deref().ok_or_else(unavailable)?;
         let call = brightness(owner, path, device, raw);
-        self.pending.insert(bus.send(call)?, Pending::Brightness);
-
-        Ok(())
+        self.pending.call(bus, call, Pending::Brightness)
     }
 
     pub fn release_delay(&mut self) {
@@ -271,7 +267,7 @@ impl SessionControl {
             self.inhibit_query = None;
             Pending::Inhibit
         } else {
-            self.pending.remove(&serial)?
+            self.pending.take_awaiting(message)?
         };
 
         if message.kind == Kind::Error {
@@ -338,16 +334,9 @@ impl SessionControl {
         interface: String,
     ) -> io::Result<()> {
         let owner = self.owner().ok_or_else(unavailable)?;
-        let message = Message::call(
-            owner,
-            &path,
-            PROPS,
-            "GetAll",
-            vec![Value::String(interface.clone())],
-        );
+        let message = stilra_dbus::Proxy::new(&path, &interface).get_all(owner);
         self.pending
-            .insert(bus.send(message)?, Pending::Properties(path, interface));
-        Ok(())
+            .call(bus, message, Pending::Properties(path, interface))
     }
 }
 
@@ -357,4 +346,20 @@ fn manager(destination: &str, member: &str, body: Vec<Value>) -> Message {
 
 fn unavailable() -> io::Error {
     io::Error::new(io::ErrorKind::NotConnected, "service unavailable")
+}
+
+impl stilra_dbus::Service for SessionControl {
+    type Event = Option<SessionEvent>;
+
+    fn connect(bus: &mut Connection) -> io::Result<Self> {
+        Self::attach(bus)
+    }
+
+    fn on_message(
+        &mut self,
+        bus: &mut Connection,
+        message: &mut Message,
+    ) -> io::Result<Self::Event> {
+        self.dispatch(bus, message)
+    }
 }

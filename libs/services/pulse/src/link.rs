@@ -1,4 +1,4 @@
-use super::Client;
+use super::{Audio, AudioCommand, Client};
 use std::{
     os::fd::{AsFd, AsRawFd, BorrowedFd, RawFd},
     path::{Path, PathBuf},
@@ -85,6 +85,17 @@ impl Link {
             generation: 1,
             client,
         }
+    }
+
+    pub fn current(&self) -> Option<&Audio> {
+        self.client.as_ref().map(|client| &client.snapshot)
+    }
+
+    pub fn command(&mut self, command: AudioCommand<'_>) -> std::io::Result<()> {
+        self.client
+            .as_mut()
+            .ok_or(std::io::ErrorKind::NotConnected)?
+            .command(command)
     }
 
     /// Client socket first, then the watch.

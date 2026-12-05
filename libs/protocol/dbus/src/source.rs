@@ -51,6 +51,15 @@ impl BusSource {
         Ok(serial)
     }
 
+    pub(crate) fn command<R>(
+        &mut self,
+        send: impl FnOnce(&mut Connection) -> io::Result<R>,
+    ) -> io::Result<R> {
+        let result = send(&mut self.bus);
+        let interest = self.update_interest();
+        result.and_then(|value| interest.map(|()| value))
+    }
+
     /// Drain incoming messages and flush queued output after a readiness event.
     pub fn dispatch(
         &mut self,

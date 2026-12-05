@@ -7,7 +7,7 @@ mod seat;
 mod session;
 
 pub use accounts::Accounts;
-pub use call::{PowerAction, Request, RequestKind};
+pub use call::{PendingRequest, PowerAction, Request, RequestKind};
 pub use seat::{DeviceEvent, DeviceId, Seat};
 pub use session::{SessionBuilder, SessionControl, SessionEvent};
 

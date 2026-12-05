@@ -192,11 +192,7 @@ impl Agent {
 fn run() -> io::Result<()> {
     stilra_sys::secret::disable_dumps()?;
     let signals = SignalWatch::new()?;
-    let Ok(mut bus) = Connection::system() else {
-        return Ok(());
-    };
-
-    let Some(registration) = Registration::open(&mut bus)? else {
+    let Some((bus, registration)) = Registration::connect()? else {
         return Ok(());
     };
 

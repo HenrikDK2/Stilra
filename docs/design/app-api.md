@@ -185,3 +185,38 @@ Panel's rail menu uses `Menu::actions` for measured rows, hover and keyboard
 navigation. `paint_actions` passes the existing row rectangles and state to
 the rail painter. Panel supplies action labels, commands, styling and the
 Wayland grab.
+
+## Service survey
+
+Baseline `e7780e87`. Scores multiply estimated removable lines per site by
+current sites identified in the survey. Service definitions and fixture data
+remain in their owners.
+
+| Candidate | Lines per site | Sites | Score |
+|---|---:|---:|---:|
+| Bus registration, writable interest and dispatch | 30 | 4 | 120 |
+| Properties calls, signal matches and reply context | 8 | 8 | 64 |
+| ObjectManager and GetAll fixture replies | 4 | 6 | 24 |
+| Scalar property decoding | 4 | 5 | 20 |
+
+NetworkManager, BlueZ, UPower and UDisks use `ObjectMirror`. MPRIS
+uses `NameWatch` plus per-player snapshots. The panel session model and
+lock watcher use different logind subscriptions. Logind seat leases also
+require an FD-capable connection and keep events received alongside replies.
+PolicyKit registration waits for setup replies and retains pending calls.
+Panel and Files clear their models when the bus connection fails.
+
+Pulse watches for socket replacement and OSD opens its client on demand.
+Greetd exchanges ordered replies on the authentication worker. Backlight
+reads sysfs and may expose a priority-ready descriptor. WatchedConfig
+reloads on file events. Desktop application discovery returns a disk
+snapshot and launches through the existing child owner.
+
+`Service::connect` attaches a D-Bus model to an existing connection.
+`ServiceSource::connect` takes a bus, poll and token for a dedicated
+connection. `ServiceSource::ready` delivers model events in receive order
+and `command` reconciles writable interest. Files keeps its receive trace
+and applies disk outcomes after the batch. Panel retains its shared buses
+and signal routing order. `RequestKind::connect` drives a one-shot logind
+request on the supplied poll. Fixtures serve object and property reads
+from their installed tree through `FixtureObjects::reply`.

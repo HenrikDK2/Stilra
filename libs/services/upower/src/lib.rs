@@ -3,8 +3,8 @@
 
 use std::io;
 use stilra_dbus::{
-    Connection, Kind, Message, ReplyTracker, Value,
-    object_manager::{MirrorBuilder, ObjectChange, ObjectMirror, PROPS},
+    Connection, Kind, Message, ReplyTracker,
+    object_manager::{MirrorBuilder, ObjectChange, ObjectMirror},
 };
 
 mod model;
@@ -105,13 +105,7 @@ impl BatteryMonitor {
             .mirror
             .owner()
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotConnected, "service unavailable"))?;
-        let msg = Message::call(
-            owner,
-            &path,
-            PROPS,
-            "GetAll",
-            vec![Value::String(interface.clone())],
-        );
+        let msg = stilra_dbus::Proxy::new(&path, &interface).get_all(owner);
 
         self.pending.call(bus, msg, (path, interface))
     }
@@ -138,5 +132,21 @@ impl BatteryMonitor {
         }
 
         true
+    }
+}
+
+impl stilra_dbus::Service for BatteryMonitor {
+    type Event = bool;
+
+    fn connect(bus: &mut Connection) -> io::Result<Self> {
+        Self::attach(bus)
+    }
+
+    fn on_message(
+        &mut self,
+        bus: &mut Connection,
+        message: &mut Message,
+    ) -> io::Result<Self::Event> {
+        self.dispatch(bus, message)
     }
 }

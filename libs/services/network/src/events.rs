@@ -1,8 +1,8 @@
 use super::{Network, PROFILE, Pending};
 use std::io;
 use stilra_dbus::{
-    Connection, Kind, Message, Value,
-    object_manager::{ObjectChange, Objects, PROPS},
+    Connection, Kind, Message,
+    object_manager::{ObjectChange, Objects},
 };
 
 const BROKER: &str = "org.freedesktop.DBus";
@@ -71,13 +71,9 @@ impl Network {
 
         let msg = match &pending {
             Pending::Profile(path) => Message::call(owner, path, PROFILE, "GetSettings", vec![]),
-            Pending::Properties(path, interface) => Message::call(
-                owner,
-                path,
-                PROPS,
-                "GetAll",
-                vec![Value::String(interface.clone())],
-            ),
+            Pending::Properties(path, interface) => {
+                stilra_dbus::Proxy::new(path, interface).get_all(owner)
+            }
             Pending::Command => unreachable!("command already carries its message"),
         };
 
