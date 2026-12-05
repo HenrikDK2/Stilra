@@ -10,6 +10,7 @@ from pathlib import Path
 
 from flow_session import BIN, line, session
 from panel_audio_fixture import connected, endpoint
+from private_bus import private_bus
 from session_io import dump_frame
 
 SIZE = "800x720"
@@ -158,19 +159,15 @@ class Fixture:
 
 
 def broker(current, address):
-    config_file = current.env.get("DBUS_TEST_SESSION_CONFIG")
-    process = current.process(
-        [
-            "dbus-daemon",
-            f"--config-file={config_file}" if config_file else "--session",
-            "--nofork",
-            "--print-address=1",
-            f"--address={address}",
-        ],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
+    current.stack.enter_context(
+        private_bus(
+            current.path,
+            address,
+            config=current.env.get("DBUS_TEST_SESSION_CONFIG"),
+            env=current.env,
+            stderr=subprocess.DEVNULL,
+        )
     )
-    line(process.stdout, b"unix:path=")
 
 
 @contextmanager
