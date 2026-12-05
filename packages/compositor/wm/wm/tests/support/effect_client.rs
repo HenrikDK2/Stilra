@@ -45,8 +45,11 @@ pub fn setup_layer(
         role.set_size(320, 240);
         Ok(role)
     } else {
-        let role =
-            shell.get_layer_surface(surface, None, shell::Layer::Overlay, "flow".into(), q, ());
+        let namespace = std::env::args()
+            .nth(2)
+            .filter(|mode| mode == "notifications")
+            .unwrap_or_else(|| "flow".into());
+        let role = shell.get_layer_surface(surface, None, shell::Layer::Overlay, namespace, q, ());
         role.set_size(40, 40);
         role.set_keyboard_interactivity(layer::KeyboardInteractivity::Exclusive);
         Ok(role)

@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 from jeepney.bus_messages import message_bus
 from jeepney.io.blocking import open_dbus_connection
 
+from capture_flow import Capture
 from flow_session import BIN, line, session
 from layout_flow import FOCUS
 from panel_audio_fixture import connected, endpoint
@@ -274,4 +275,16 @@ def panel_notification_pixels():
         call("Notify", "susssasa{sv}i", "test", "0", "", "Expiry", "", "0", "0", "60000")
         assert status_frame(current, panel) == badge
         assert status_frame(current, panel) == empty
+
+        sample = (200, 30)
+        clear = current.frame().pixel(*sample)
+        capture = Capture(current, size="320 720")
+        line(panel.stderr, rb"\.notification_hold, \(1\)")
+        call("Notify", "susssasa{sv}i", "test", "0", "", "Held", "", "0", "0", "0")
+        status_frame(current, panel)
+        assert current.frame().pixel(*sample) == clear
+
+        capture.stop()
+        line(panel.stderr, b"toast-frame-ready")
+        assert current.frame().pixel(*sample) != clear
         current.finish()

@@ -208,6 +208,10 @@ impl Media {
         self.notifications.dnd = enabled;
     }
 
+    pub fn hold_toasts(&mut self, held: bool, now: Instant) {
+        self.notifications.hold_toasts(held, now);
+    }
+
     pub fn transport(&mut self, command: Transport) -> io::Result<()> {
         self.players.command(
             self.bus.as_mut().ok_or(io::ErrorKind::NotConnected)?,
@@ -256,8 +260,8 @@ impl Media {
             .history()
             .iter()
             .filter(|notification| {
-                notification
-                    .deadline
+                self.notifications
+                    .running_deadline(notification)
                     .is_some_and(|deadline| deadline <= now)
             })
             .map(|notification| notification.id)

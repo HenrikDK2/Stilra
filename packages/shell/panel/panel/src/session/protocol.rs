@@ -31,6 +31,8 @@ pub(crate) struct State {
     pub(crate) scaling: stilra_wlclient::Scaling,
     pub(crate) screens: LayerViews<Screen>,
     pub(crate) seat: stilra_wlclient::Seat<input::SurfaceKey>,
+    pub(crate) notifications_held: bool,
+    pub(crate) toast: crate::toast::Toasts,
     seat_name: Option<u32>,
 }
 
@@ -49,6 +51,8 @@ impl State {
             scaling: stilra_wlclient::Scaling::bind(globals, queue),
             screens: LayerViews::bind_format(globals, queue, Format::Argb8888)?,
             seat: Default::default(),
+            notifications_held: false,
+            toast: crate::toast::Toasts::new(globals.bind(queue, 4)?),
             seat_name: None,
         };
 
@@ -144,6 +148,14 @@ impl LayerHandler for State {
     type Key = u32;
 
     fn layer_configure(&mut self, id: u32, size: Size) {
+        if id == crate::toast::LAYER_KEY {
+            if let Some(view) = &mut self.toast.view {
+                view.configure(size);
+            }
+
+            return;
+        }
+
         let Some(layer) = self.screens.layer(id) else {
             return;
         };
@@ -169,7 +181,11 @@ impl LayerHandler for State {
     }
 
     fn layer_closed(&mut self, id: u32) {
-        self.remove_view(id);
+        if id == crate::toast::LAYER_KEY {
+            self.toast.view = None;
+        } else {
+            self.remove_view(id);
+        }
     }
 }
 

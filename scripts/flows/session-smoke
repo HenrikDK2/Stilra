@@ -90,6 +90,7 @@ from capture_exclude_flow import (
     capture_exclude_covered,
     capture_exclude_hidden,
     capture_exclude_layer,
+    capture_holds_notifications,
     capture_exclude_subsurface,
     capture_exclude_window,
 )
@@ -182,6 +183,7 @@ from idle_flow import (
 from portal_overlay_flow import (
     portal_integer_scale,
     portal_pick_color,
+    portal_picker_preselection,
     portal_shortcuts_allow,
     portal_shortcuts_deny,
     portal_shortcuts_edit,
@@ -229,6 +231,7 @@ if __name__ == "__main__":
             capture_exclude_covered,
             capture_exclude_hidden,
             capture_exclude_layer,
+            capture_holds_notifications,
             capture_exclude_subsurface,
             capture_exclude_window,
             capture_direct,
@@ -305,6 +308,7 @@ if __name__ == "__main__":
             picker_screenshot,
             picker_windows,
             portal_pick_color,
+            portal_picker_preselection,
             portal_shortcuts_allow,
             portal_shortcuts_deny,
             portal_shortcuts_edit,

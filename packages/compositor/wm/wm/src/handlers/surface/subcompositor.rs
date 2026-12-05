@@ -12,6 +12,7 @@ pub struct Subsurface {
     pub(super) cached: bool,
     scale: crate::scale::surface::Geometry,
     opaque: Option<crate::effects::Region>,
+    input_region: Option<Option<crate::effects::Region>>,
     pub(super) buffer: Option<Option<wl_buffer::WlBuffer>>,
     lease: Option<crate::render::direct::DirectPresent>,
     damage: Damage,
@@ -94,6 +95,7 @@ requests!(
                     cached: false,
                     scale: Default::default(),
                     opaque: None,
+                    input_region: None,
                     buffer: None,
                     lease: None,
                     damage,
@@ -175,6 +177,10 @@ impl State {
                 sub.opaque = s.pending_opaque.take();
             }
 
+            if s.pending_input_region.is_some() {
+                sub.input_region = s.pending_input_region.take();
+            }
+
             super::color_management::cache(&mut s.color);
 
             if let Some(r) = &mut s.representation {
@@ -238,6 +244,7 @@ impl State {
 
         let callbacks = s.committed_callbacks + std::mem::take(&mut sub.callbacks);
         std::mem::swap(&mut s.pending_opaque, &mut sub.opaque);
+        std::mem::swap(&mut s.pending_input_region, &mut sub.input_region);
         std::mem::swap(&mut s.pending, &mut sub.buffer);
         std::mem::swap(&mut s.damage, &mut sub.damage);
         std::mem::swap(&mut s.scaling.pending, &mut sub.scale);
@@ -253,6 +260,7 @@ impl State {
             }
 
             std::mem::swap(&mut s.pending_opaque, &mut sub.opaque);
+            std::mem::swap(&mut s.pending_input_region, &mut sub.input_region);
             std::mem::swap(&mut s.pending, &mut sub.buffer);
             std::mem::swap(&mut s.damage, &mut sub.damage);
             std::mem::swap(&mut s.scaling.pending, &mut sub.scale);

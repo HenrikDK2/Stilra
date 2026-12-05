@@ -10,7 +10,7 @@ use super::{
     surface::{Kind, Surface},
 };
 
-use crate::{protocol::share::wm_share_v1::WmShareV1, wm::WmLink};
+use crate::{grants::source::Source, protocol::share::wm_share_v1::WmShareV1, wm::WmLink};
 use std::{collections::VecDeque, os::fd::AsFd, os::fd::BorrowedFd};
 use wayland_client::{
     Connection, EventQueue, Proxy, backend::ObjectId, protocol::wl_registry::WlRegistry,
@@ -27,6 +27,7 @@ pub const DIRECT_TICKET: u64 = u64::MAX;
 pub(super) struct Active {
     pub ticket: u64,
     pub model: Model,
+    pub preselect: Option<Source>,
     pub surface: Option<Surface>,
     pub region: Option<RegionUi>,
     pub region_surface: Option<Surface>,
@@ -230,6 +231,7 @@ impl Host {
         self.active = Some(Active {
             ticket: request.ticket,
             model: Model::new(context),
+            preselect: request.preselect,
             surface: picker_surface,
             region: None,
             region_surface: None,

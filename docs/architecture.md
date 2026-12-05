@@ -41,9 +41,9 @@ packages/<role>/<component>/<crate>/   folder = cargo crate name; libs/<layer>/<
       src/dashboard/  drawer layout and controls, service details, calendar, capture status and Sharing popover; popup surfaces and dashboard paint
       src/render/    shared painter, blur, scale, text, damage, per-output layout and LayerView buffer submission
       src/session/   Wayland snapshots, desktop actions, wm_panel_v1 events, view and global bindings
-      src/status/    clock, service readiness, indicators and status paint
+      src/status/    clock, service readiness, indicators and status paint; toast.rs presents notifications
       src/config/    panel config and embedded defaults
-    panel-media/     lib `panel-media`: notification history, active-player and artwork policy over `stilra-mpris`, audio via `stilra-pulse`
+    panel-media/     lib `panel-media`: notification history and toast expiry, active-player and artwork policy over `stilra-mpris`, audio via `stilra-pulse`
     panel-system/    lib `panel-system`: service state and controls over `stilra-network`, `stilra-bluetooth` and `stilra-upower`; re-exports `stilra-time`
   shell/osd/               the osd package
     osd/             bin `osd`: command and device policy for TimedOverlay indicators and an Overlay power menu
@@ -264,7 +264,7 @@ dbus/frontend.rs  caller check: unique owner of org.freedesktop.portal.Desktop (
 screencast.rs  impl ScreenCast v6 with Request and Session objects; screencast/ holds session state and Start completion
 screenshot.rs  impl Screenshot v3, Print: picker pick -> wm still -> PNG on worker thread -> `<pictures>/Screenshots` (screenshot/: job, request, stage, save, saver)
 shortcuts.rs   impl GlobalShortcuts v1: sessions, Activated signals (shortcuts/: request.rs call parsing; bind.rs tentative bind, approval dialog seam and answer; manage.rs `org.stilra.PortalShortcuts` Revoke/SetTrigger + ShortcutsChanged; trigger parsing; remembered triggers file)
-picker.rs      seam to the picker UI
+picker.rs      seam to the picker UI; picker/preselect.rs resolves the last source against the current catalog
 permissions/  grant ids, restore_data, grants file and source syntax; PermissionStore cleanup after Revoke or Forget
 session/      environment push and frontend restart, app scopes, systemd calls, `--ensure` activation helper
 compositor/   share protocol bindings and wm_share_v1 control: ready, scopes, grants, config, shortcuts, capture requests and picker topology feed

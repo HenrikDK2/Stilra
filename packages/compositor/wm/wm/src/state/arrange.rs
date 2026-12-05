@@ -22,6 +22,7 @@ impl State {
         let current = self.model.current();
         let bounds = self.bounds();
         let locked = self.session_lock.locked();
+        let hold_notifications = self.notification_hold();
         let focus = self.keyboard_target(current);
         let change =
             self.anim
@@ -71,6 +72,8 @@ impl State {
             let wanted = rect;
             let floating = self.model.floating(s.id);
             let rect = wanted.map(|r| s.tile(r, floating, border));
+            s.configure_arranged_layer(rect, &mut self.serial);
+            let rect = rect.filter(|_| !(hold_notifications && s.is_notification()));
 
             if rect != s.rect || s.border != border {
                 if let Some(r) = s.rect {
@@ -86,10 +89,6 @@ impl State {
             {
                 self.dirty.borders(r, s.border_width())
             }
-
-            s.configure_arranged_layer(rect, &mut self.serial);
-
-            let floating = self.model.floating(s.id);
 
             if !locked && let Some(kind) = self.anim.relayout(s, rect, border, floating, &change) {
                 self.trace.push(Event::Animation(kind, s.id, true));

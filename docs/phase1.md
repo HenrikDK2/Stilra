@@ -127,12 +127,12 @@ screenshare {
     }
 }
 ```
-- Unknown `screenshare` settings are ignored. Reload sends the settings to the portal (`config` event) and new streams and negotiations use them. wm applies `stream-size` and `keepalive` itself; the portal applies `max-fps`, `resize` and `remember`; `border` and `hide-notifications` are sent only until the ring and toast hold land.
+- Unknown `screenshare` settings are ignored. Reload sends the settings to the portal (`config` event) and new streams and negotiations use them. wm applies `stream-size`, `keepalive` and `hide-notifications`; the portal applies `max-fps`, `resize` and `remember`. `border` remains reserved.
 - `direct`: policy for ext-image-copy-capture and wlr-screencopy clients. Default `ask`.
 - `max-fps`: upper frame rate for every stream. `auto`: no user cap.
 - `resize`: default window stream size mode. `fit`: fixed stream size, content scaled down and letterboxed. `resize`: stream follows the window up to its pool maximum.
 - `stream-size`: default size of output, region and ultrawide streams. `auto`: `half` for sources wider than 3840 buffer px, else `native`. `1080p`: fit inside 1920x1080. Downscaling is a box filter in wm.
-- `border`, `hide-notifications`: reserved settings sent to the portal. They do not change the on-screen UI.
+- `hide-notifications`: while any LIVE capture session exists, wm hides surfaces in the `notifications` layer namespace and panel pauses toast display and expiry. After the last session ends, still-open panel toasts return with their remaining display time. Reload applies this setting immediately.
 - `remember`: `never` hides the picker's Remember control; persist_mode is always 0.
 - `keepalive`: the portal resends the last buffer after this long without a frame. Default `off`.
 - `exclude [preset] { }`: any number. Exactly one match key: `app-id`, `title` or `layer` (layer-shell namespace); `*` at either end; case-sensitive. Double quotes around the value are dropped and keep a `#` in it from starting a comment (`title = "*# draft*"`). `mode = mask` (default, solid fill) or `blur` (cosmetic frost; `app-id` rules only, else an error). Presets take no match key and only `mode = mask`: `password-managers` (app ids `org.keepassxc.KeePassXC`, `com.bitwarden.desktop`, `Bitwarden`, `1Password`, `org.gnome.World.Secrets`), `notifications` (layer namespace `notifications` and panel toasts). The rule name shown in the picker is the preset name or the match value.
@@ -534,7 +534,7 @@ Design: `docs/design/screenshare/README.md`. Decision: `docs/decisions/0004-scre
   - `<source>`: `output:<name>`, `region:<output>:<x>,<y>,<w>,<h>[:pin=<app id>]`, `ultrawide:<output>:center|left|right`, `toplevel:<app id>:<title glob>` (restores the match with the highest picker `focus_serial`; none: picker).
   - `<options>`: comma list of `cursor=hidden|embedded|metadata`, `resize=fit|resize`, `size=native|half|1080p|<w>x<h>`, `fps=<n>`, `switch=yes` (restore as switchable); missing: config default.
 - Revoke and Forget (portal toast or panel via `revoke_grant`) delete the entry, then PermissionStore: `List("screencast")`, `Lookup` each id, and `DeletePermission("screencast", id, <app key>)` where the data is `(suv)` with vendor `wm` and `grant` equal to the id. Old tokens then fall back to the picker.
-- Last choice per app key preselects in the picker; it never skips it.
+- The portal remembers the last successfully started source per nonempty app key until it restarts. When the picker opens, it preselects that source if available and allowed by the request. The user still confirms the selection.
 
 ## Scale
 
@@ -655,6 +655,7 @@ Exception: surfaces in a captured toplevel's tree that are hidden (covered, othe
 ## Small protocols
 
 - Core globals: `wl_compositor` v6, `wl_subcompositor` v1, `wl_shm` v1, `wl_seat` v5, `wl_data_device_manager` v3, `xdg_wm_base` v3, `wl_output` v4 per output, `zxdg_output_manager_v1` v3 and `zwlr_layer_shell_v1` v4.
+- `wl_surface.set_input_region`: applies on commit in surface-local coordinates. An empty region passes input through, including on panel toasts. A null region restores the default hit area.
 - `zwlr_virtual_pointer_manager_v1` is headless only. `xwayland_shell_v1` is visible only to the XWayland peer. `wp_fractional_scale_manager_v1` is suppressed by `WM_TEST_NO_FRACTIONAL_SCALE`. `wp_linux_drm_syncobj_manager_v1` requires a timeline-capable DRM device.
 
 - `wp_drm_lease_device_v1`: restricted to ordinary clients in headless `--planes default --kms-fake default` sessions. Advertises the fake non-desktop connector `FAKE-VR-1`. Grant withdraws it, a competing request finishes without a lease, and destroying the lease or disconnecting restores the connector. Device and lease descriptors are fake eventfds. No hardware DRM path.

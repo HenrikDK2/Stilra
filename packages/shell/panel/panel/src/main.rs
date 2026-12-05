@@ -48,6 +48,8 @@ mod services;
 mod sync;
 #[path = "render/text.rs"]
 mod text;
+#[path = "status/toast.rs"]
+mod toast;
 #[path = "rail/widgets.rs"]
 mod widgets;
 
@@ -140,6 +142,7 @@ fn run() -> Result<()> {
             state.apply_rail_actions(&mut content.dock, path.as_deref());
             state.arm_tooltip(&tooltip)?;
             state.sync_desktop(&mut content);
+            state.sync_toasts(&mut content, &handle)?;
             state.sync_screens(&mut content, &handle)?;
             state.report_icons_idle(&mut content);
             state.desktop.changed = false;

@@ -118,6 +118,24 @@ def capture_exclude_layer():
         assert pixels[index * 3 : index * 3 + 3] in (bytes([90] * 3), bytes([40] * 3)), index
 
 
+def capture_holds_notifications():
+    """Keep the toast hidden until the last of two capture sessions stops."""
+    with session() as s:
+        background(s, 40)
+        s.client(255, "notifications")
+        shown = s.pixels()
+        assert where(shown, 255), "toast missing before capture"
+
+        first = Capture(s)
+        second = Capture(s)
+        assert not where(s.pixels(), 255), "toast visible during capture"
+        first.stop()
+        assert not where(s.pixels(), 255), "toast released with capture still active"
+        second.stop()
+        assert s.pixels() == shown, "toast not released after last capture"
+        s.finish()
+
+
 def capture_exclude_subsurface():
     """A subsurface of an excluded window is excluded with it."""
     with session(config=config("app-id = secret.*")) as s:

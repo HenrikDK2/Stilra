@@ -43,6 +43,7 @@ mod paint;
 mod paint_side;
 mod paint_tabs;
 mod pointer;
+mod preselect;
 mod region_ui;
 mod session;
 mod surface;
@@ -81,6 +82,7 @@ pub struct PickRequest {
     pub app_id: String,
     /// ScreenCast source type mask the app asked for.
     pub types: u32,
+    pub preselect: Option<Source>,
     /// Remember control shown (non-empty app id, persist requested, config allows).
     pub remember: bool,
 }

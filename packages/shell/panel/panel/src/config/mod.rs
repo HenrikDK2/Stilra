@@ -28,6 +28,7 @@ impl crate::State {
         }
 
         self.desktop.changed |= next.dock != content.config.dock;
+        content.services.toast_dirty = true;
         content.config = next;
     }
 }

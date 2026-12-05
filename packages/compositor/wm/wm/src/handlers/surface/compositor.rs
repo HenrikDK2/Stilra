@@ -51,6 +51,11 @@ requests!(wl_surface::WlSurface, (), |s, obj, req, _ud, init| {
     };
 
     match req {
+        SetInputRegion { region } => {
+            surf.pending_input_region = Some(
+                region.and_then(|r| r.data::<RegionData>().map(|v| v.lock().unwrap().clone())),
+            );
+        }
         SetOpaqueRegion { region } => {
             let mut region = region
                 .and_then(|r| r.data::<RegionData>().map(|v| v.lock().unwrap().clone()))

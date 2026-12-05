@@ -152,6 +152,7 @@ impl Screenshots {
                 kind: PickKind::Screenshot,
                 app_id: app_id.into(),
                 types: picker_types(options.target),
+                preselect: None,
                 remember: false,
             });
 

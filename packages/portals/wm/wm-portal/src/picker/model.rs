@@ -1,6 +1,6 @@
 //! Picker state: tab, choice, focus, filter, options. No drawing, no I/O.
 use super::data::{Catalog, Toplevel};
-use crate::grants::source::{SOURCE_MONITOR, SOURCE_WINDOW, UltrawidePart};
+use crate::grants::source::{SOURCE_MONITOR, SOURCE_WINDOW, Source, UltrawidePart};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
@@ -73,6 +73,7 @@ pub enum Choice {
     Window(u32),
     Output(String),
     Ultrawide(String, UltrawidePart),
+    Region(Source),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -108,7 +109,7 @@ pub struct Settings {
 #[derive(Clone, Copy, Debug)]
 pub struct Card<'a> {
     pub toplevel: &'a Toplevel,
-    /// Window of the requesting app: last, dashed, never preselected.
+    /// Window of the requesting app: last and dashed.
     pub asking: bool,
 }
 
@@ -184,6 +185,20 @@ impl Model {
                 .toplevel(*handle)
                 .is_some_and(|toplevel| !toplevel.excluded()),
             Choice::Output(name) => catalog.output(name).is_some(),
+            Choice::Region(Source::Region { output, rect, pin }) => {
+                catalog.output(output).is_some_and(|output| {
+                    rect.x >= 0
+                        && rect.y >= 0
+                        && rect.width.saturating_add(rect.x as u32) <= output.mode.width
+                        && rect.height.saturating_add(rect.y as u32) <= output.mode.height
+                }) && pin.as_ref().is_none_or(|app_id| {
+                    catalog
+                        .toplevels
+                        .iter()
+                        .any(|top| &top.app_id == app_id && !top.excluded())
+                })
+            }
+            Choice::Region(_) => false,
             Choice::Ultrawide(name, _) => catalog.output(name).is_some_and(|o| o.mode.ultrawide()),
         }
     }
@@ -277,6 +292,7 @@ impl Model {
                 Some(toplevel) => format!("Share {}", toplevel.app_id_label()),
                 None => "Share".into(),
             },
+            Some(Choice::Region(_)) => "Share region".into(),
             None => "Share".into(),
         }
     }

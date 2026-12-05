@@ -143,6 +143,13 @@ impl ScreenCast {
 
                 let app_key = session.app_id.clone();
 
+                if !app_key.is_empty()
+                    && let Some(selection) = &pending.selection
+                {
+                    self.last_source
+                        .insert(app_key.clone(), selection.source.clone());
+                }
+
                 finish_start(pending, app_key, &streams, services)
             }
             StreamEvent::Failed { .. } if session.phase == Phase::Starting => {

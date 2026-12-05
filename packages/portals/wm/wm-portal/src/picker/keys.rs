@@ -102,7 +102,7 @@ fn character(model: &mut Model, catalog: &Catalog, key: &Key) -> Reply {
 
 fn enter(model: &mut Model, catalog: &Catalog) -> Reply {
     match (model.tab, model.zone, model.footer) {
-        (Tab::Region, Zone::Grid, _) => Reply::DrawRegion,
+        (Tab::Region, Zone::Grid, _) if !model.can_share(catalog) => Reply::DrawRegion,
         (_, Zone::Footer, 1) => Reply::Cancel,
         (_, Zone::Grid, _) if model.choice.is_none() => {
             model.choice = model.item_choice(catalog, model.focus);

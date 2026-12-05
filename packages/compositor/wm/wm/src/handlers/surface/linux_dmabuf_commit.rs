@@ -109,6 +109,7 @@ pub(super) struct Commit {
     pub(super) damage: Vec<wm_core::layout::Rect>,
     pub(super) callbacks: Vec<WlCallback>,
     pub(super) opaque: Option<Region>,
+    pub(super) input_region: Option<Option<Region>>,
     pub(super) limits: wm_core::floating::Limits,
     pub(super) layer: crate::state::layers::LayerLayout,
     pub(super) serial: Option<u64>,
@@ -154,6 +155,7 @@ impl Commit {
             buffer: None,
             damage: Vec::new(),
             opaque: None,
+            input_region: None,
             limits: surface.pending_limits,
             layer: surface.pending_layer,
             serial: None,
@@ -235,6 +237,7 @@ impl Commit {
         }
 
         std::mem::swap(&mut self.opaque, &mut surface.pending_opaque);
+        std::mem::swap(&mut self.input_region, &mut surface.pending_input_region);
         std::mem::swap(&mut self.limits, &mut surface.pending_limits);
         std::mem::swap(&mut self.layer, &mut surface.pending_layer);
         std::mem::swap(&mut self.serial, &mut surface.xpending);

@@ -11,6 +11,7 @@ pub enum ScaleTarget {
     Rail(u32),
     /// The detail popup of the screen.
     Popup(u32),
+    Toast,
 }
 
 stilra_wlclient::delegate_scaling!(State);
@@ -26,6 +27,11 @@ impl ScaleHandler for State {
 
     fn scale_changed(&mut self, target: ScaleTarget, scale: Scale) {
         match target {
+            ScaleTarget::Toast => {
+                if let Some(view) = &mut self.toast.view {
+                    view.invalidate();
+                }
+            }
             ScaleTarget::Rail(id) => {
                 self.screens.scaled(id);
 
