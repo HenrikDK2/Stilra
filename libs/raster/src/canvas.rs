@@ -132,10 +132,8 @@ impl<'a> Canvas<'a> {
             // Long uniform rows are common through the center of panel masks.
             let (blocks, tail) = coverage.as_chunks::<UNIFORM_BLOCK>();
 
-            if blocks
-                .iter()
-                .all(|block| *block == [coverage[0]; UNIFORM_BLOCK])
-                && tail.iter().all(|&value| value == coverage[0])
+            if blocks.iter().all(|block| is_uniform(block, coverage[0]))
+                && is_uniform(tail, coverage[0])
             {
                 blend_run(dst, color, coverage[0]);
                 continue;
@@ -145,7 +143,7 @@ impl<'a> Canvas<'a> {
                 .chunks_mut(UNIFORM_BLOCK)
                 .zip(coverage.chunks(UNIFORM_BLOCK));
             for (dst, coverage) in chunks {
-                if coverage == &[coverage[0]; UNIFORM_BLOCK][..coverage.len()] {
+                if is_uniform(coverage, coverage[0]) {
                     blend_run(dst, color, coverage[0]);
                     continue;
                 }
@@ -158,6 +156,12 @@ impl<'a> Canvas<'a> {
             }
         }
     }
+}
+
+/// Whether every byte of `run` equals `value`. An or-reduction over xors
+/// vectorizes; a slice comparison calls `bcmp` once per block.
+fn is_uniform(run: &[u8], value: u8) -> bool {
+    run.iter().fold(0, |difference, &byte| difference | (byte ^ value)) == 0
 }
 
 /// Blends `color` scaled by one uniform `coverage` over a run of pixels.
