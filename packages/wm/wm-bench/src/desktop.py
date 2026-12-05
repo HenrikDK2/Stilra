@@ -1,9 +1,10 @@
 """Private headless workloads for the desktop cost ranking: input, pointer and window events."""
 
 import subprocess as sp
+import time
 
 import bench_session as bench
-from bench_drag import PointerClient, grab_target, sweep
+from bench_drag import MOTION_PERIOD_SECONDS, PointerClient, grab_target, sweep
 from bench_session import CLOCK, WARMUP, receive, session
 from desktop_core import (  # Re-exported for scripts/bench/bench*.
     EFFECTS,
@@ -52,18 +53,23 @@ def pointer(n, button=None, grab_scenario=None):
         width = int(bench.SIZE.split("x")[0])
 
         for position in sweep(x + offset, width, n + WARMUP):
+            # One motion per frame period, like a mouse.
+            time.sleep(MOTION_PERIOD_SECONDS)
             start = client.command(f"move {position} {y}")
             spans.append((start, CLOCK()))
 
         if button:
+            # Let the last motion's frame happen before the session ends.
+            time.sleep(MOTION_PERIOD_SECONDS * 4)
             client.command(f"button {button} up")
 
         trace = list(events(s))
 
     if button:
+        # The first frame after the motion, however late it lands.
         return [
-            first_event_stamp(trace, "frame", start, end, include_high=True) - start
-            for start, end in spans[WARMUP:]
+            first_event_stamp(trace, "frame", start, float("inf"), include_high=True) - start
+            for start, _ in spans[WARMUP:]
         ]
 
     return [end - start for start, end in spans[WARMUP:]]

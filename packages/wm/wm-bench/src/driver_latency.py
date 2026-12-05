@@ -49,7 +49,8 @@ def parse_trace(trace_text):
 
     for line in trace_text.splitlines():
         try:
-            stamp, name, arg = line.split()
+            # Newer events carry several words after the name; they stay in `arg`.
+            stamp, name, arg = line.split(maxsplit=2)
             events.append(TraceEvent(int(stamp), name, arg))
         except ValueError:
             malformed += 1
