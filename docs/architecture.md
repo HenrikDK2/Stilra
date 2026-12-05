@@ -52,6 +52,8 @@ packages/<role>/<component>/<crate>/   folder = cargo crate name; libs/<layer>/<
 libs/                shared libraries
   platform/
     sys/             lib `stilra-sys`: syscall wrappers; only crate with unsafe
+      src/fs.rs             filesystem capacity and directory-relative creation
+      src/inotify/          directory watch sets and borrowed named events
       shaders/              GPU compositor GLSL, checked-in SPIR-V, Rust shader ABI
       src/memory/fade.rs     scalar and AVX2 wallpaper blend
       src/vk/external.rs     asynchronous dma-buf copy to private host pages; external/ owns import, transfer, and mapping; sampled.rs imports for in-place sampling; planes.rs validates planes, lays out plane-by-plane host copies and binds disjoint planes

@@ -1,0 +1,90 @@
+//! Linux filesystem space and directory operations.
+
+use std::{
+    ffi::{CString, c_char},
+    io,
+    mem::MaybeUninit,
+    os::{
+        fd::{AsRawFd, BorrowedFd},
+        unix::ffi::OsStrExt,
+    },
+    path::{Component, Path},
+};
+
+use crate::syscall::check;
+
+// glibc struct statvfs on Linux x86_64 LP64.
+#[repr(C)]
+struct RawSpace {
+    block_size: u64,
+    fragment_size: u64,
+    blocks: u64,
+    blocks_free: u64,
+    blocks_available: u64,
+    files: u64,
+    files_free: u64,
+    files_available: u64,
+    filesystem_id: u64,
+    flags: u64,
+    name_max: u64,
+    reserved: [i32; 6],
+}
+
+unsafe extern "C" {
+    #[link_name = "statvfs"]
+    fn raw_statvfs(path: *const c_char, result: *mut RawSpace) -> i32;
+    fn mkdirat(directory: i32, name: *const c_char, mode: u32) -> i32;
+}
+
+/// Filesystem capacity and space available to an unprivileged user, in bytes.
+///
+/// ```no_run
+/// let space = stilra_sys::fs::statvfs(std::path::Path::new("/"))?;
+/// println!("{} of {} bytes available", space.available, space.total);
+/// # Ok::<(), std::io::Error>(())
+/// ```
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Space {
+    pub total: u64,
+    pub available: u64,
+}
+
+/// Reads space on the filesystem containing `path`. May block on the filesystem.
+pub fn statvfs(path: &Path) -> io::Result<Space> {
+    let path = CString::new(path.as_os_str().as_bytes())?;
+    let mut result = MaybeUninit::zeroed();
+
+    // SAFETY: path is NUL terminated and result has the size and alignment of struct statvfs.
+    unsafe { check(raw_statvfs(path.as_ptr(), result.as_mut_ptr()))? };
+
+    // SAFETY: the successful call populated result, whose fields accept all bit patterns.
+    let result = unsafe { result.assume_init() };
+
+    Ok(Space {
+        total: result.blocks.saturating_mul(result.fragment_size),
+        available: result.blocks_available.saturating_mul(result.fragment_size),
+    })
+}
+
+/// Creates one direct child of an open directory, with permissions subject to umask.
+///
+/// ```no_run
+/// use std::{fs::File, os::fd::AsFd, path::Path};
+/// let parent = File::open("/tmp")?;
+/// stilra_sys::fs::create_directory_at(parent.as_fd(), Path::new("example"), 0o700)?;
+/// # Ok::<(), std::io::Error>(())
+/// ```
+pub fn create_directory_at(directory: BorrowedFd<'_>, name: &Path, mode: u32) -> io::Result<()> {
+    let mut components = name.components();
+
+    if !matches!(components.next(), Some(Component::Normal(part)) if part == name.as_os_str()) {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+
+    let name = CString::new(name.as_os_str().as_bytes())?;
+
+    // SAFETY: directory is borrowed for the call and name points to a NUL-terminated string.
+    unsafe { check(mkdirat(directory.as_raw_fd(), name.as_ptr(), mode))? };
+
+    Ok(())
+}

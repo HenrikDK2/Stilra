@@ -35,7 +35,9 @@ const EVENT_MASK: Range<usize> = 4..8;
 const EVENT_NAME_LENGTH: Range<usize> = 12..16;
 
 mod directory;
+mod record;
 pub use directory::DirectoryWatch;
+pub use record::{DirectoryEvent, WatchId};
 
 /// Read buffer; holds many events and always at least one whole event.
 const READ_BUFFER_SIZE: usize = 4096;
@@ -162,25 +164,12 @@ impl Watch {
 
     /// Whether any event in `records` overflowed the queue or names the
     /// watched component.
-    fn records_hit(&self, mut records: &[u8]) -> bool {
-        let mut hit = false;
-
-        while records.len() >= EVENT_HEADER_SIZE {
-            let watch = i32::from_ne_bytes(records[EVENT_WATCH].try_into().unwrap());
-            let mask = u32::from_ne_bytes(records[EVENT_MASK].try_into().unwrap());
-            let name_length =
-                u32::from_ne_bytes(records[EVENT_NAME_LENGTH].try_into().unwrap()) as usize;
-            let name_end = EVENT_HEADER_SIZE + name_length;
-            let padded_name = &records[EVENT_HEADER_SIZE..name_end];
-            // Only scanned for events on the current watch.
-            let names_target =
-                || padded_name.split(|&byte| byte == 0).next() == Some(self.name.as_slice());
-
-            hit |= mask & IN_Q_OVERFLOW != 0 || watch == self.descriptor && names_target();
-            records = &records[name_end..];
-        }
-
-        hit
+    fn records_hit(&self, bytes: &[u8]) -> bool {
+        record::records(bytes).any(|event| {
+            event.overflow()
+                || event.watch == Some(WatchId(self.descriptor))
+                    && event.name.is_some_and(|name| name.as_bytes() == self.name)
+        })
     }
 }
 

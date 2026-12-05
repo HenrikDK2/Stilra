@@ -8,18 +8,21 @@ use std::{
         fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd},
         unix::ffi::OsStrExt,
     },
-    path::PathBuf,
+    path::{Path, PathBuf},
 };
 
 use super::{
-    IN_CLOEXEC, IN_CLOSE_WRITE, IN_CREATE, IN_MOVED_TO, IN_NONBLOCK, READ_BUFFER_SIZE,
-    inotify_add_watch, inotify_init1,
+    DirectoryEvent, IN_CLOEXEC, IN_CLOSE_WRITE, IN_CREATE, IN_MOVED_TO, IN_NONBLOCK,
+    READ_BUFFER_SIZE, WatchId, inotify_add_watch, inotify_init1, inotify_rm_watch, record,
 };
+
+use crate::syscall::check;
 
 // linux/inotify.h event masks for entries leaving a directory.
 const IN_MOVED_FROM: u32 = 0x0000_0040;
 const IN_ATTRIB: u32 = 0x0000_0004;
 const IN_DELETE: u32 = 0x0000_0200;
+const IN_ONLYDIR: u32 = 0x0100_0000;
 
 /// Every way an entry can appear, change or go away.
 const ENTRY_EVENTS: u32 = IN_CLOSE_WRITE | IN_CREATE | IN_MOVED_TO | IN_MOVED_FROM | IN_DELETE;
@@ -42,6 +45,7 @@ const ENTRY_EVENTS: u32 = IN_CLOSE_WRITE | IN_CREATE | IN_MOVED_TO | IN_MOVED_FR
 /// ```
 pub struct DirectoryWatch {
     file: File,
+    events: u32,
 }
 
 impl DirectoryWatch {
@@ -65,32 +69,64 @@ impl DirectoryWatch {
         // SAFETY: successful inotify_init1 transferred this fresh descriptor to us.
         let file = unsafe { File::from_raw_fd(fd) };
 
-        for directory in directories {
-            let path = CString::new(directory.as_os_str().as_bytes())?;
+        let watch = Self { file, events };
 
-            // SAFETY: file is live and `path` is NUL terminated for the duration of
-            // the call. A failure (missing directory) leaves it unwatched.
-            unsafe { inotify_add_watch(file.as_raw_fd(), path.as_ptr(), events) };
+        for directory in directories {
+            // Preserve the best-effort initial list. Use add to handle errors per path.
+            let path = CString::new(directory.as_os_str().as_bytes())?;
+            let _ = watch.add_path(&path, events);
         }
 
-        Ok(Self { file })
+        Ok(watch)
+    }
+
+    /// Adds a directory, including changes to the directory itself.
+    /// The same directory inode can return an existing descriptor.
+    pub fn add(&self, directory: &Path) -> io::Result<WatchId> {
+        let path = CString::new(directory.as_os_str().as_bytes())?;
+        self.add_path(
+            &path,
+            self.events | IN_ATTRIB | record::SELF_EVENTS | IN_ONLYDIR,
+        )
+    }
+
+    fn add_path(&self, path: &std::ffi::CStr, events: u32) -> io::Result<WatchId> {
+        // SAFETY: file is live and path is NUL terminated for the duration of the call.
+        check(unsafe { inotify_add_watch(self.file.as_raw_fd(), path.as_ptr(), events) })
+            .map(WatchId)
+    }
+
+    /// Removes a descriptor returned by this watcher. Pending events may still carry it.
+    pub fn remove(&self, watch: WatchId) -> io::Result<()> {
+        // SAFETY: file is live and an invalid watch descriptor returns an error.
+        check(unsafe { inotify_rm_watch(self.file.as_raw_fd(), watch.0) }).map(drop)
+    }
+
+    /// Reads pending notifications for a single consumer, borrowing names during each visit.
+    pub fn drain(&self, mut visit: impl FnMut(DirectoryEvent<'_>)) -> io::Result<()> {
+        self.read_batches(|bytes| record::records(bytes).for_each(&mut visit))
     }
 
     /// Drains pending events; `true` when there were any.
     pub fn changed(&mut self) -> io::Result<bool> {
-        let mut buffer = [0u8; READ_BUFFER_SIZE];
         let mut changed = false;
+        self.read_batches(|_| changed = true)?;
+
+        Ok(changed)
+    }
+
+    fn read_batches(&self, mut visit: impl FnMut(&[u8])) -> io::Result<()> {
+        let mut buffer = [0u8; READ_BUFFER_SIZE];
 
         loop {
-            match self.file.read(&mut buffer) {
-                Ok(_) => changed = true,
-                Err(error) if error.kind() == io::ErrorKind::WouldBlock => break,
+            match (&self.file).read(&mut buffer) {
+                Ok(0) => return Ok(()),
+                Ok(size) => visit(&buffer[..size]),
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Ok(()),
                 Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
                 Err(error) => return Err(error),
             }
         }
-
-        Ok(changed)
     }
 }
 
