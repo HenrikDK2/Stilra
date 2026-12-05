@@ -1,6 +1,7 @@
 """Private session lifecycle, input pacing and procfs sampling."""
 
 from contextlib import contextmanager, ExitStack
+from contextvars import ContextVar
 import os
 from pathlib import Path
 import select
@@ -50,6 +51,7 @@ WALLPAPER_SEED = "29"
 MIN_TRACE_EVENTS = 1 << 18
 TRACE_EVENTS_PER_ITERATION = 64
 LOG_TAIL_CHARS = 2000
+resource_observer = ContextVar("resource_observer", default=None)
 
 
 def stats(values):
@@ -283,6 +285,9 @@ class Session:
 
     def finish(self):
         """Quit the compositor through its keybinding and require a clean exit."""
+        if observer := resource_observer.get():
+            observer(self.wm.pid, "end")
+
         self.send("Super+Shift+E")
 
         if self.wm.wait(timeout=TIMEOUT):
@@ -298,6 +303,9 @@ def session(trace=False, messages=False, hdr=False, wallpaper=True):
     ):
         try:
             current = Session(Path(directory), stack, trace, messages, hdr, wallpaper)
+
+            if observer := resource_observer.get():
+                observer(current.wm.pid, "start")
 
             yield current
             log_text = (Path(directory) / "log").read_text(errors="replace")
