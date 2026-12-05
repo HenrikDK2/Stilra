@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fail if the crate graph breaks the modular component rule.
 
-Layout: packages/<role>/<component>/<crate> and libs/<crate>. Components own their
+Layout: packages/<role>/<component>/<crate> and libs/<layer>/<crate>. Components own their
 crates across roles. All libraries share one owner.
 
 Rules (AGENTS.md "Modular"):

@@ -32,7 +32,7 @@ then go to Stilra. Right Ctrl releases them (`nested-host-key` in
 ## Layout
 
 - `packages/<role>/<component>/<crate>/`: components, folder name = crate name (`packages/compositor/wm/wm` builds binary `wm`).
-- `libs/<part>/`: shared library crates, named `stilra-<part>`.
+- `libs/<layer>/<part>/`: shared library crates, named `stilra-<part>`.
 - `docs/`: [docs/architecture.md](docs/architecture.md) maps the repository.
 - `scripts/`: entry points behind the `.justfile` recipes, grouped in `flows/`, `bench/`, `checks/`, `hooks/`, `dev/`, `lib/`.
 - `nix/`: Rust toolchain pin read by `flake.nix`.

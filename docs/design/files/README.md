@@ -181,8 +181,8 @@ New component group `packages/apps/files/` (own process, talks to wm only over W
 | `files/files` | bin `files` | Wayland client, event loop, views, menus, dialogs, input, config reload, FileManager1 server |
 | `files/files-core` | lib `files-core` | pure model, no I/O: entry table, natural sort, filter, selection, history, undo log, bookmarks file format, user-dirs parse, mountinfo parse, trashinfo format, conflict naming |
 | `files/files-ops` | lib `files-ops` | workers and jobs: listing, stat batches, statvfs, MIME/apps load, thumbnails, copy/move/trash/delete, extract, busy-process scan; job queues + completion eventfd |
-| `libs/keymap` | lib `stilra-keymap` | XKB v1 text keymap parser for clients: keycode → keysym → UTF-8, modifier levels, repeat |
-| `libs/config` | lib `stilra-config` | reader for the documented `## Config` syntax (quoting, comments, nested blocks, diagnostics) and `theme` tokens; replaces the ad-hoc reader in `panel` |
+| `libs/platform/keymap` | lib `stilra-keymap` | XKB v1 text keymap parser for clients: keycode → keysym → UTF-8, modifier levels, repeat |
+| `libs/services/config` | lib `stilra-config` | reader for the documented `## Config` syntax (quoting, comments, nested blocks, diagnostics) and `theme` tokens; replaces the ad-hoc reader in `panel` |
 
 Reuses: `stilra-raster` (shapes, icons), `stilra-font` (text), `stilra-image` (PNG/JPEG/PPM decode, scaling, EXIF orientation), `stilra-dbus` (UDisks2 on the system bus, FileManager1 on the session bus), `stilra-sys` (epoll, eventfd, timers, inotify, signals; new statvfs and `renameat2(RENAME_NOREPLACE)`). Deps stay workspace + `wayland-*`; archives go through the external `bsdtar` program (runtime tool, not a crate). wm-core keeps its own parser (libraries depend on nothing); `stilra-config` is flow-tested against the same config fixtures.
 
@@ -239,7 +239,7 @@ Threads:
 - `stilra-image` additions (S6, required by S9): JPEG DCT-domain downscale (1/2, 1/4, 1/8), EXIF thumbnail, `Model` and `DateTimeOriginal`, worker-count parameter.
 - Disk cache: `$XDG_CACHE_HOME/wm/files/thumbs/<aa>/<hash>` (dir 0700), hash = 64-bit FNV-1a of (st_dev, st_ino, mtime_ns, size, tile size). Header: magic, w, h. Index file (key, bytes, last-use tick) loaded lazily on the loader, ticks updated in memory on hits, written back when idle or at exit, rebuilt by one directory scan if missing or corrupt. When the running total passes `thumbnail-cache`, evict LRU in a batch down to 90 %; no scan per write.
 - Memory cache: LRU of decoded tiles sized from the working set: 2 × (visible + prefetch tiles) × tile bytes for the current grid step and scale, recomputed on resize, grid-size or scale change, capped at 64 MiB.
-- Formats: PNG, JPEG, PPM at S9. S17 adds, in-house, one decoder per format: WebP (lossy, lossless, alpha), GIF (first frame), BMP, ICO, TIFF (baseline), SVG (static; basic shapes, paths, gradients), AVIF (later slice, larger decoder). HEIC not supported: the HEVC decoder is too large for in-house. Unsupported or undecodable files keep the type glyph. Decode runs on the loader lane, never the UI loop; results cached on disk (see below). All decoders live in `libs/image` and share its scaling, EXIF and premultiply code.
+- Formats: PNG, JPEG, PPM at S9. S17 adds, in-house, one decoder per format: WebP (lossy, lossless, alpha), GIF (first frame), BMP, ICO, TIFF (baseline), SVG (static; basic shapes, paths, gradients), AVIF (later slice, larger decoder). HEIC not supported: the HEVC decoder is too large for in-house. Unsupported or undecodable files keep the type glyph. Decode runs on the loader lane, never the UI loop; results cached on disk (see below). All decoders live in `libs/toolkit/image` and share its scaling, EXIF and premultiply code.
 
 ## Performance design
 
@@ -288,7 +288,7 @@ Miss timings assume `stilra-image` with 1 worker; re-measure in S9.
 ## Spec changes (contract slice)
 
 - `phase1.md`: new `## Files` (process, config block, data sources, idle rule, keyboard summary, trace lines); `## Config` top level lists `files { }` (wm accepts and skips it).
-- `architecture.md`: map entries for `files/*`, `libs/keymap`, `libs/config` (planned).
+- `architecture.md`: map entries for `files/*`, `libs/platform/keymap`, `libs/services/config` (planned).
 - wm: `spawn <command>` keybind action; default `Mod+E = spawn files`.
 - `decisions/0005-files-worker-lanes.md`: lanes in the files process.
 - `roadmap.md`: Files under features.
@@ -316,15 +316,15 @@ Contract first; each slice own worktree and branch. Done (merged): S0. S7 create
 | Slice | Paths | Depends on |
 | --- | --- | --- |
 | S0 contract: phase1 `## Files`, config grammar, architecture entries; wm-core accepts `files { }` and skips its body including nested blocks, flow proves no banner | `docs/`, `packages/compositor/wm/wm-core/src/config/parser*` | none |
-| S1 `stilra-config` (documented syntax, nested blocks, diagnostics, theme tokens), panel switched over, no behavior change | `libs/config/`, `packages/shell/panel/panel/src/{config,theme}.rs` | S0 |
-| S2 `stilra-keymap`: XKB v1 text keymap → keysyms, UTF-8, levels, repeat | `libs/keymap/` | none |
-| S3 `stilra-sys`: `statvfs`; inotify with names and multiple watches; `EPOLLPRI` interest; `renameat2(RENAME_NOREPLACE)` + `mkdirat` | `libs/sys/` | none |
+| S1 `stilra-config` (documented syntax, nested blocks, diagnostics, theme tokens), panel switched over, no behavior change | `libs/services/config/`, `packages/shell/panel/panel/src/{config,theme}.rs` | S0 |
+| S2 `stilra-keymap`: XKB v1 text keymap → keysyms, UTF-8, levels, repeat | `libs/platform/keymap/` | none |
+| S3 `stilra-sys`: `statvfs`; inotify with names and multiple watches; `EPOLLPRI` interest; `renameat2(RENAME_NOREPLACE)` + `mkdirat` | `libs/platform/sys/` | none |
 | S5 `files-core` model | `packages/apps/files/files-core/` | S0 |
-| S6 `stilra-image`: JPEG DCT downscale, EXIF thumbnail + Model + DateTimeOriginal, worker-count parameter | `libs/image/` | none |
+| S6 `stilra-image`: JPEG DCT downscale, EXIF thumbnail + Model + DateTimeOriginal, worker-count parameter | `libs/toolkit/image/` | none |
 | S7 app skeleton: window, header, list, navigation, keyboard, filter, path bar, theme + live reload, loader + operations lanes, inotify, sidebar Places + Bookmarks (read-only) + Devices (mounted, statvfs via loader), Open in terminal, menu framework, module split; bench: start, navigate 10k, scroll, filter typing, idle, PSS | `packages/apps/files/files/`, `packages/apps/files/files-ops/{lanes,listing,statvfs}`, bench | S1, S2, S3, S5 |
 | S8 file operations: copy, move, trash, delete, rename, new folder, conflict dialog, footer queue, undo; bench: navigate during copy | `app/ops_ui*`, `ops/fileops*`, bench | S7 |
 | S9 grid view, thumbnail pipeline (lanes, disk index, LRU, cancel) for PNG + JPEG; bench: thumbnail fill cold/warm | `app/grid*`, `ops/thumb*`, bench | S7, S6 |
-| S17 thumbnail decoders, one slice per format, each decodes into `stilra-image`'s pixel buffer and plugs into `ops/thumb*`: WebP (lossy + lossless + alpha), GIF (first frame), BMP + ICO, TIFF (baseline), SVG (static: basic shapes, paths, gradients), AVIF (last, larger decoder) | `libs/image/` (one module per format) | S6, S9 |
+| S17 thumbnail decoders, one slice per format, each decodes into `stilra-image`'s pixel buffer and plugs into `ops/thumb*`: WebP (lossy + lossless + alpha), GIF (first frame), BMP + ICO, TIFF (baseline), SVG (static: basic shapes, paths, gradients), AVIF (last, larger decoder) | `libs/toolkit/image/` (one module per format) | S6, S9 |
 | S10 extract via `bsdtar` subprocess (Archive extraction): magic sniff, listing, guards, temp folder + verify + move, unrar fallback, smart Extract here for all formats, Extract to folder… popover, progress sheet, cancel, conflicts via S8, archiver-missing state; bench: MB/s per format, app CPU and memory, child peak RSS, navigate during extract | `ops/extract*`, `ops/archiver*`, `app/ops_ui/extract*`, fixtures, bench | S3, S8 |
 | S11 bookmarks editing: drag add, reorder, rename, remove, GTK file sync | `app/sidebar/bookmarks*` | S7 |
 | S12 devices: drive grouping, UDisks2 unmounted rows, mount/unmount/eject, busy-process message | `app/sidebar/devices*`, `ops/devices*` | S7 |

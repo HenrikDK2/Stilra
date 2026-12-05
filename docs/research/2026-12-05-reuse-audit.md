@@ -10,7 +10,7 @@ The workspace has wm, wm-core, wm-display, wm-x11, wm-bench, wm-portal, wm-wallp
 
 ## Ranked ownership slices
 
-### 1. BufferedSurface · libs/wlclient
+### 1. BufferedSurface · libs/protocol/wlclient
 
 portal `picker/surface.rs` 150→35, wallpaper `screen.rs` 65→25, lock `screen.rs` 55→20, calibrate `main.rs` 50→20. OSD `app.rs::draw` 42→12. 250 × 5 = 1250.
 
@@ -25,7 +25,7 @@ if let Some(mut frame) = target.acquire(configured_size, &shm, queue)? {
 }
 ```
 
-### 2. SessionControl · libs/login
+### 2. SessionControl · libs/services/login
 
 lock `watch.rs` 115→55, panel-system `events.rs`/`brightness.rs` 55→20, wm `state/idle/logind.rs` 45→20. OSD `logind.rs` 70→20. 170 × 4 = 680.
 
@@ -40,7 +40,7 @@ if session.prepare_for_sleep() {
 session.set_brightness(device, value)?;
 ```
 
-### 3. ClientWait · libs/wlclient
+### 3. ClientWait · libs/protocol/wlclient
 
 panel `main.rs` 55→22, wallpaper `main.rs` 42→15, lock `app.rs` 50→20. OSD `indicator.rs`/`power.rs` 65→25. 130 × 4 = 520.
 
@@ -55,7 +55,7 @@ loop {
 }
 ```
 
-### 4. Network · libs/network
+### 4. Network · libs/services/network
 
 panel-system `network.rs`, `network/ethernet.rs` ~406→40. 366 × 1 = 366. Settings or network picker could reuse it.
 
@@ -70,7 +70,7 @@ let request = network.activate(profile, &mut bus)?;
 drawer.track(request);
 ```
 
-### 5. Players · libs/mpris
+### 5. Players · libs/services/mpris
 
 panel-media `mpris.rs`, `player.rs` ~393→40. 353 × 1 = 353. Later media OSD.
 
@@ -85,7 +85,7 @@ if let Some(player) = players.active() {
 players.transport(id, Transport::Next)?;
 ```
 
-### 6. Bluetooth · libs/bluetooth
+### 6. Bluetooth · libs/services/bluetooth
 
 panel-system `bluetooth.rs`, `bluetooth/agent.rs` ~383→35. 348 × 1 = 348. Later settings UI.
 
@@ -100,7 +100,7 @@ if let Some(prompt) = bluetooth.pending_prompt() {
 bluetooth.answer(prompt_id, decision, &mut bus)?;
 ```
 
-### 7. ViewportGrid · libs/ui
+### 7. ViewportGrid · libs/toolkit/ui
 
 portal `picker/ui/grid.rs` 90→15, panel `calendar.rs` 65→25. 115 × 2 = 230. Files icon view later.
 
@@ -115,7 +115,7 @@ for index in grid.visible(count, scroll) {
 }
 ```
 
-### 8. FixtureObjects · libs/dbus
+### 8. FixtureObjects · libs/protocol/dbus
 
 panel examples `panel-fixtures/{main,bluez,network,power}.rs` 85→35, panel-system `tests/services/{fake,wire}.rs` 95→30. 115 × 2 = 230 test/example lines; zero shipping lines.
 
@@ -129,7 +129,7 @@ let changed = objects.set(path, adapter, "Powered", false)?;
 peer.send(changed)?;
 ```
 
-### 9. ThemedBrush · libs/ui
+### 9. ThemedBrush · libs/toolkit/ui
 
 portal `picker/ui/{painter,widgets}.rs` 105→30, panel `text.rs`/paint adapters 40→20. 95 × 2 = 190.
 
@@ -144,7 +144,7 @@ if focused {
 }
 ```
 
-### 10. Backlight · libs/backlight
+### 10. Backlight · libs/services/backlight
 
 panel-system `brightness.rs` 77→22, OSD `brightness.rs` 52→16. 91 × 2 = 182.
 
@@ -158,7 +158,7 @@ let target = light.step(delta).at_least_raw(1);
 session.set_brightness(light.name(), target.raw())?;
 ```
 
-### 11. ConfirmDialog · libs/ui
+### 11. ConfirmDialog · libs/toolkit/ui
 
 OSD `power/{layout,menu,paint}.rs` 105→45, portal `picker/{consent,ui/dialog}.rs` 35→18. 77 × 2 = 154.
 
@@ -173,7 +173,7 @@ if dialog.handle(input) == Some(Decision::Accept) {
 }
 ```
 
-### 12. ObjectMirror · libs/dbus
+### 12. ObjectMirror · libs/protocol/dbus
 
 panel-system `objects.rs`, generic parts of `events.rs` 185→35. 150 × 1 = 150 at baseline. Both device slices consume it after extraction.
 
@@ -188,7 +188,7 @@ if let Some(adapter) = objects.properties(path, interface) {
 dirty.flush();
 ```
 
-### 13. WatchedConfig · libs/config
+### 13. WatchedConfig · libs/services/config
 
 wm `config/{source,startup}.rs`, `config.rs` 40→17, panel `config.rs`, `main.rs` 45→17. 51 × 2 = 102.
 
@@ -202,7 +202,7 @@ if let Some(result) = config.on_ready()? {
 }
 ```
 
-### 14. BatteryMonitor · libs/upower
+### 14. BatteryMonitor · libs/services/upower
 
 panel-system `battery.rs` and battery-specific event handling ~85→12. 73 × 1 = 73. Potential power menu.
 
@@ -231,7 +231,7 @@ with private_bus(directory, policy=policy) as address:
         assert_visible(current)
 ```
 
-### 16. BackdropBlur · libs/image
+### 16. BackdropBlur · libs/toolkit/image
 
 lock `background.rs` ~70→12. 58 × 1 = 58. Possible thumbnail placeholders in files.
 
@@ -245,7 +245,7 @@ screen.set_background(pixels);
 screen.invalidate();
 ```
 
-### 17. Seat keyboard adapter · libs/wlclient
+### 17. Seat keyboard adapter · libs/protocol/wlclient
 
 calibrate `protocol.rs` ~43→10. 33 × 1 = 33.
 
@@ -262,7 +262,7 @@ fn key_event(&mut self, _: WindowId, event: KeyEvent) {
 ## Boundaries and work already shared
 
 - **Repaint.** The panel-geometry-repaint owner has panel damage, old/new widget bounds and slot history. After that lands, connect its damage output to BufferedSurface and try it on a second real client. Check alternating slots, scale changes, popup dismissal and stale buffer releases. Wallpaper push transitions already derive narrower damage from image movement; keep that calculation. No damage-library rewrite or savings counted here.
-- **Pulse and OSD.** The OSD merge moved panel-media’s native Unix socket client, cookie handling, wire codec, snapshot and commands to `libs/pulse`. Panel-media and `osd/audio.rs` already consume it. Keep OSD's volume-key step, mute captions, single-instance command forwarding and dismiss timer local. OSD indicators pass input through; power menu requests keyboard focus and confirms destructive actions. Preserve those different layer configurations.
+- **Pulse and OSD.** The OSD merge moved panel-media’s native Unix socket client, cookie handling, wire codec, snapshot and commands to `libs/services/pulse`. Panel-media and `osd/audio.rs` already consume it. Keep OSD's volume-key step, mute captions, single-instance command forwarding and dismiss timer local. OSD indicators pass input through; power menu requests keyboard focus and confirms destructive actions. Preserve those different layer configurations.
 - **Registry and roles.** `wlclient::{Globals,Outputs,LayerSurface,Popup,Window,SessionLock,SurfaceScale}` already cover binding, output tracking, role setup and fractional fallback. Panel still binds through `protocol.rs` and creates its own queue. Migrate ordinary globals with ClientWait; keep panel-specific registry events for its protocol. Portal can use the layer builder for its keyboard-exclusive overlay. Keep popup grab serial and parent role in the app, and preserve role-before-surface destruction. A lock screen must acquire its ext-session-lock role before rendering; a generic overlay cannot fulfill that contract.
 - **Seat and callbacks.** Panel `input.rs` and lock `app/seat.rs` use Seat already. Route focus to app IDs locally. Portal picker keys include dialog consent and region selection; those actions stay in the picker. Keep benchmark `wm-bench/src/{slot_buffers,surface,syncobj}.rs` instrumented directly so callback timing, explicit sync and release remain observable.
 - **Theme, text and animation.** `ui::{Look,Theme,Text,Shapes}`, widgets and font shaping already supply shared styling. Portal grid is separable from picker data. Panel calendar month changes already use `stilra-time`. Portal region selection and pixel loupe need capture coordinates; defer moving them until a second editor agrees on those semantics. Lock shake is a scalar offset on an existing deadline. Wallpaper uses transition-specific damage; wm animation also owns scene snapshots and scheduling. A universal animation loop would obscure those ownership differences. Keep the compositor overlay's bitmap font and calibrate's pixel-exact patches lightweight.

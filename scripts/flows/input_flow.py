@@ -63,7 +63,7 @@ def input_keyboard_layout():
         )
         line(client.stderr, rb"^layout text @$")
 
-        keymap = Path(__file__).resolve().parents[2] / "libs/keymap/src/us-de.xkb"
+        keymap = Path(__file__).resolve().parents[2] / "libs/platform/keymap/src/us-de.xkb"
         reconfigure(s, f"keyboard-keymap = {keymap}\nkeyboard-layouts = us,de\n")
         type_y(keyboard)
         line(client.stderr, rb"^layout text z$")

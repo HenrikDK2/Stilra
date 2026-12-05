@@ -26,7 +26,7 @@ No files were edited. Clippy counts come from `nix develop -c cargo clippy --wor
   - `packages/compositor/wm/wm/src/backend/kms/dispatch.rs:100`: `held(29, 97) && held(56, 100)` and `code == 14` encode the emergency-exit chord with raw evdev codes.
   - `packages/compositor/wm/wm/src/render/hdr_surface.rs:218`: the HDR path state machine is `&'static str`, compared against literals in 10 places.
   - `scripts/flows/config_flow.py:86`: one 237-char line holds flags, env and a 7-line config written with `\n` escapes.
-  - `libs/sys/src/memory.rs:47`: seal masks `15`, `0x17`, `0x07` and `fcntl(...,1033,...)` are bare numbers at a security boundary.
+  - `libs/platform/sys/src/memory.rs:47`: seal masks `15`, `0x17`, `0x07` and `fcntl(...,1033,...)` are bare numbers at a security boundary.
 
 ## 2. AGENTS.md rule changes
 

@@ -4,7 +4,7 @@
 Offline tool, never run by tests or builds. Needs libxkbcommon (with its
 development header) and xkeyboard-config, both in the dev shell:
 
-    nix develop -c python3 libs/keymap/generate.py <libxkbcommon.so> <xkbcommon-keysyms.h>
+    nix develop -c python3 libs/platform/keymap/generate.py <libxkbcommon.so> <xkbcommon-keysyms.h>
 
 Writes:
 - src/keysyms.txt: every keysym name with its value and, when the rule in

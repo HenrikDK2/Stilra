@@ -11,7 +11,7 @@ from flow_session import BIN, session
 from frame_pixels import Frame
 from session_io import dump_frame
 
-FONT = Path(__file__).resolve().parents[2] / "libs/font/tests/fixtures/NotoSans.ttf"
+FONT = Path(__file__).resolve().parents[2] / "libs/toolkit/font/tests/fixtures/NotoSans.ttf"
 APPS = [f"app-{n}" for n in range(7)]
 BOOKMARKS = " ".join(APPS)
 CONFIG = f"panel {{\n    font = {FONT}\n    mono = {FONT}\n    dock = {BOOKMARKS}\n}}\n"

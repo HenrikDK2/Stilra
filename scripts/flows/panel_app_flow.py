@@ -16,7 +16,7 @@ from session_io import dump_frame
 
 
 def config(color):
-    font = Path(__file__).resolve().parents[2] / "libs/font/tests/fixtures/NotoSans.ttf"
+    font = Path(__file__).resolve().parents[2] / "libs/toolkit/font/tests/fixtures/NotoSans.ttf"
     return f"""panel {{
     font = {font}
     mono = {font}

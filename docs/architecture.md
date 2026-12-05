@@ -5,7 +5,7 @@
 ## Map
 
 ```
-packages/<role>/<component>/<crate>/   folder = cargo crate name; libs/<part>/: crate `stilra-<part>`, code several packages use
+packages/<role>/<component>/<crate>/   folder = cargo crate name; libs/<layer>/<part>/: crate `stilra-<part>`, code several packages use
   compositor/wm/     compositor and its private libraries
     wm/              bin `wm`: compositor process (I/O, protocols, wiring)
       tests/support/  flow clients, with invalid session-lock requests in session_lock_client.rs
@@ -31,7 +31,7 @@ packages/<role>/<component>/<crate>/   folder = cargo crate name; libs/<part>/: 
       data/          portal registration files (`wm.portal`, `wm-portals.conf`, D-Bus service, NixOS snippet)
   shell/wm/
     wm-wallpaper/    bin `wallpaper` (crate `wm-wallpaper`): layer-shell background client, slideshow, transitions
-      src/screen.rs  per-output slideshow; `libs/image/src/transition/` draws and tracks damage
+      src/screen.rs  per-output slideshow; `libs/toolkit/image/src/transition/` draws and tracks damage
   shell/panel/             the panel package
     panel/           bin `panel`: layer-shell panel
       src/main.rs    stilra-app Runtime wiring for reloads, deadlines, service events and idle icons
@@ -49,49 +49,55 @@ packages/<role>/<component>/<crate>/   folder = cargo crate name; libs/<part>/: 
     osd/             bin `osd`: command and device policy for TimedOverlay indicators and an Overlay power menu
   shell/lock/              the lock screen package
     lock/            bin `lock`: session lock on stilra-app LockViews and Runtime::run_lock; app.rs handles editing, auth verdicts and unlock policy, app/seat.rs routes input, background.rs selects wallpaper, auth.rs runs `unix_chkpwd`, fingerprint.rs verifies through fprintd
-  libs/            code used by several packages
-    app/             lib `stilra-app`: shell client facade, named popup and per-output layer views, session-lock views, paced repaint and deadlines, input, ordered single-instance command sockets, optional settings schemas, timed cards and fullscreen menus, Pulse subscriptions, worker delivery and mailboxes; lock_screen provides account and frame rendering, lock_watch launches the screen and holds the logind delay until its first acknowledged commit
+libs/                shared libraries
+  platform/
     sys/             lib `stilra-sys`: syscall wrappers; only crate with unsafe
       shaders/              GPU compositor GLSL, checked-in SPIR-V, Rust shader ABI
       src/memory/fade.rs     scalar and AVX2 wallpaper blend
       src/vk/external.rs     asynchronous dma-buf copy to private host pages; external/ owns import, transfer, and mapping; sampled.rs imports for in-place sampling; planes.rs validates planes, lays out plane-by-plane host copies and binds disjoint planes
       src/pool/              fixed workers for disjoint pixel rows; background.rs one worker for owned jobs, eventfd completion
+    os/              lib `stilra-os`: XDG base dirs, atomic file write (`AtomicWrite`), random bytes/hex, test time scale (`time::scale`); std only
+    scale/           lib `stilra-scale`: fractional `Scale` (1/120 units), logical <-> physical rounding for clients (`stilra-ui`, `stilra-wlclient`) and output crop edges for wm capture, orthogonal output transforms
+    time/            lib `stilra-time`: TZif zones (`TimeZone`), `LocalTime::now()`, calendar `Date`, clock/file-name formats; std only
+    input/           lib `stilra-input`: pointing device logic without I/O; evdev `Raw` records in, `Event`s out (`Touchpad`: taps, clicks, two-finger and edge scroll, pinch, swipe, hold, palm and typing rejection; `Mouse`: motion, wheel, scroll-on-button); `Accel` (flat, adaptive), `Settings`
+    keymap/          lib `stilra-keymap`: XKB v1 text keymap -> keysym + char per evdev key and modifier state; repeat flags; bundled US and US/German keymaps
+      src/parse/     sections -> definitions; src/compile/ -> flat tables; src/keysyms.txt name/Unicode table
+      generate.py    offline: keysym table + fixtures and expected lookups from libxkbcommon
+  protocol/
     panel-protocol/  lib `stilra-panel-protocol`: client bindings for wm_panel_v1; protocols/ holds its XML (compositor builds the server side)
     share-protocol/  lib `stilra-share-protocol`: wm_share_v1 bindings, `client` and `server` features; protocols/ holds its XML (compositor still generates its own server side); picker.rs shares the output catalog and optional thumbnail cache
+    dbus/            lib `stilra-dbus`: D-Bus wire client with optional Unix FD passing and object server; owner.rs: `own_name` (claim a name), `NameWatch` (follow NameOwnerChanged for a name or namespace)
+      src/object_manager.rs feature `object-manager`: ObjectMirror follows owner generations and applies snapshots and signals
+      src/testing.rs feature `test-support`: TestBus (private dbus-daemon), ScriptedPeer, FixtureObjects
+    pipewire/        lib `stilra-pipewire`: pure PipeWire native protocol codec and client-node state machine; no fds, no syscalls
+      src/node/      client-node v6 video-source state machine and driver cycle
+    wlclient/        lib `stilra-wlclient`: app-owned Wayland loops (`Source`, `Deadline`, `ClientWait`); seat input (`Seat`, `SeatHandler`, raw keys or keymap via `stilra-keymap`, optional repeat); fractional scale and viewport (`SurfaceScale`, `Scaling`, `ScaleHandler`)
+      src/           globals, outputs, layer/xdg/lock roles, `BufferedSurface` frame leases over shm `SlotRing` and `FrameClock`, delegate macros, clipboard.rs (blocking `copy` over ext-data-control)
+  toolkit/
     image/           lib `stilra-image`: in-house PNG/JPEG/PPM decoding, PNG encoding (`Png::encode`, banded multithreaded deflate), scaling, opaque backdrop blur (`BackdropBlur`) and optional slideshow rendering
       src/jpeg/exif.rs  JPEG orientation metadata
       src/png/       PNG row filtering and sample conversion
     raster/          lib `stilra-raster`: anti-aliased path fill/stroke, rounded rects, shadows, icon set, premultiplied blits
     icons/           lib `stilra-icons`: freedesktop icon themes (index.theme, icon-theme.cache, Inherits chain, stepped file search), PNG/SVG loading, bounded raster cache, queued idle loading
-    desktop/         lib `stilra-desktop`: key-file parser (`ini`), `.desktop` entries (localized Name, NoDisplay, Exec field codes, StartupWMClass), `Applications` (app ID lookup, menu, MIME handlers), `MimeGlobs` (globs2), `Launch` + `Children` (clean-env spawn, optional setsid and activation token, reaping)
     svg/             lib `stilra-svg`: static SVG renderer for icons (paths, shapes, gradients, transforms, clip paths, simple CSS) over `stilra-raster`
-    os/              lib `stilra-os`: XDG base dirs, atomic file write (`AtomicWrite`), random bytes/hex, test time scale (`time::scale`); std only
-    scale/           lib `stilra-scale`: fractional `Scale` (1/120 units), logical <-> physical rounding for clients (`stilra-ui`, `stilra-wlclient`) and output crop edges for wm capture, orthogonal output transforms
-    time/            lib `stilra-time`: TZif zones (`TimeZone`), `LocalTime::now()`, calendar `Date`, clock/file-name formats; std only
-    input/           lib `stilra-input`: pointing device logic without I/O; evdev `Raw` records in, `Event`s out (`Touchpad`: taps, clicks, two-finger and edge scroll, pinch, swipe, hold, palm and typing rejection; `Mouse`: motion, wheel, scroll-on-button); `Accel` (flat, adaptive), `Settings`
     font/            lib `stilra-font`: TrueType/OpenType parsing, variable weights, glyph cache, line layout
-    dbus/            lib `stilra-dbus`: D-Bus wire client with optional Unix FD passing and object server; owner.rs: `own_name` (claim a name), `NameWatch` (follow NameOwnerChanged for a name or namespace)
-      src/object_manager.rs feature `object-manager`: ObjectMirror follows owner generations and applies snapshots and signals
-      src/testing.rs feature `test-support`: TestBus (private dbus-daemon), ScriptedPeer, FixtureObjects
+    ui/              lib `stilra-ui`: GUI toolkit: `Rect`, `ViewportGrid`, `Damage` (rect list), `Theme` tokens and `Look` (config), `Painter` + `Shapes` cache, `BoxShadow`, `interact` (`Interact` hover/press, `Focus`, `State`), `widgets` (`Brush`, `Button`, `ConfirmDialog`, `IconButton` with availability layout, `Indicator` card, `Toggle`, `Slider`, `Row`, `Tab`, `Segmented`), `Text` label cache (LRU, ellipsis, wrap), glyphs; feature `timed`: `TimedIndicator` via `stilra-wlclient` deadlines; feature `icons`: theme app icons via `stilra-icons`
+      src/retained.rs  widget layout diff, in-place row reuse and exposed repaint clips
+    color/           lib `stilra-color`: pure color model and transforms (HDR/SDR); color temperature gains (`temperature.rs`), ICC display profiles (`icc.rs`: matrix and LUT, v2/v4; `icc/pipeline.rs`: SDR and HDR correction grids); `Rgba` straight 8-bit color (hex, premultiply, lerp) shared by raster, svg, config
+  services/
+    desktop/         lib `stilra-desktop`: key-file parser (`ini`), `.desktop` entries (localized Name, NoDisplay, Exec field codes, StartupWMClass), `Applications` (app ID lookup, menu, MIME handlers), `MimeGlobs` (globs2), `Launch` + `Children` (clean-env spawn, optional setsid and activation token, reaping)
     mpris/           lib `stilra-mpris`: session bus player discovery, borrowed snapshots, on-demand position and transport commands
     network/         lib `stilra-network`: NetworkManager mirror, borrowed Wi-Fi, Ethernet and VPN models, and asynchronous commands
     bluetooth/       lib `stilra-bluetooth`: BlueZ mirror, borrowed adapter and device models, and outgoing pairing agent
     upower/          lib `stilra-upower`: aggregate battery snapshot and ownership tracking
     login/           lib `stilra-login`: session lookup, sleep inhibitors and logind action requests
     backlight/       lib `stilra-backlight`: sysfs discovery, cached brightness, level conversion and change FD
-    test/            lib `stilra-test` (dev-dependency only): Sandbox (temp dir + XDG env), KillOnDrop, Watchdog, fd waits, CaptureDump (atomic raw frame fixtures), `robustness` (seeded mutation check for parsers with per-input allocation cap via `AllocationProbe` from sys; `just robustness`)
     config/          lib `stilra-config`: lexer, diagnostics, value parsers, layout-preserving edits, atomic default file creation and component block insertion; feature `watch`: readiness-driven config reload
-    ui/              lib `stilra-ui`: GUI toolkit: `Rect`, `ViewportGrid`, `Damage` (rect list), `Theme` tokens and `Look` (config), `Painter` + `Shapes` cache, `BoxShadow`, `interact` (`Interact` hover/press, `Focus`, `State`), `widgets` (`Brush`, `Button`, `ConfirmDialog`, `IconButton` with availability layout, `Indicator` card, `Toggle`, `Slider`, `Row`, `Tab`, `Segmented`), `Text` label cache (LRU, ellipsis, wrap), glyphs; feature `timed`: `TimedIndicator` via `stilra-wlclient` deadlines; feature `icons`: theme app icons via `stilra-icons`
-      src/retained.rs  widget layout diff, in-place row reuse and exposed repaint clips
     pulse/           lib `stilra-pulse`: Pulse native sinks, sources and playback streams; command.rs encodes controls; link.rs handles inotify reconnect
-    pipewire/        lib `stilra-pipewire`: pure PipeWire native protocol codec and client-node state machine; no fds, no syscalls
-      src/node/      client-node v6 video-source state machine and driver cycle
-    wlclient/        lib `stilra-wlclient`: app-owned Wayland loops (`Source`, `Deadline`, `ClientWait`); seat input (`Seat`, `SeatHandler`, raw keys or keymap via `stilra-keymap`, optional repeat); fractional scale and viewport (`SurfaceScale`, `Scaling`, `ScaleHandler`)
-      src/           globals, outputs, layer/xdg/lock roles, `BufferedSurface` frame leases over shm `SlotRing` and `FrameClock`, delegate macros, clipboard.rs (blocking `copy` over ext-data-control)
-    color/           lib `stilra-color`: pure color model and transforms (HDR/SDR); color temperature gains (`temperature.rs`), ICC display profiles (`icc.rs`: matrix and LUT, v2/v4; `icc/pipeline.rs`: SDR and HDR correction grids); `Rgba` straight 8-bit color (hex, premultiply, lerp) shared by raster, svg, config
-    keymap/          lib `stilra-keymap`: XKB v1 text keymap -> keysym + char per evdev key and modifier state; repeat flags; bundled US and US/German keymaps
-      src/parse/     sections -> definitions; src/compile/ -> flat tables; src/keysyms.txt name/Unicode table
-      generate.py    offline: keysym table + fixtures and expected lookups from libxkbcommon
+  facade/
+    app/             lib `stilra-app`: shell client facade, named popup and per-output layer views, session-lock views, paced repaint and deadlines, input, ordered single-instance command sockets, optional settings schemas, timed cards and fullscreen menus, Pulse subscriptions, worker delivery and mailboxes; lock_screen provides account and frame rendering, lock_watch launches the screen and holds the logind delay until its first acknowledged commit
+  support/
+    test/            lib `stilra-test` (dev-dependency only): Sandbox (temp dir + XDG env), KillOnDrop, Watchdog, fd waits, CaptureDump (atomic raw frame fixtures), `robustness` (seeded mutation check for parsers with per-input allocation cap via `AllocationProbe` from sys; `just robustness`)
 scripts/             entry points behind `just` recipes, grouped by purpose; run from the repo root
   flows/             interaction flows: session-smoke registers them from topic modules (`*_flow.py`, `*_flows.py`); policy_portal_flow.py checks consent when a client or portal disconnects; flow_session.py owns headless sessions (spawn, scratch dirs, private dbus env); private_bus.py owns test D-Bus daemons; session_io.py dumps frames; frame_pixels.py parses/builds PPM frames; flow_runner.py enforces flow budgets; dmabuf-gpu GPU copier flow; gpu_flow.py Vulkan vs software frames; gpu_lost_flow.py simulated device loss
   bench/             bench entry scripts (`bench`, `bench-*`, `share-real`); bench_stage2.py captures repeat baselines, bench_compare.py gates regressions and reports round gains; bench_stats.py reads procfs and summarizes samples; bench_deadline.py bounds scenarios; bench_paths.py puts lib/, flows/ and wm-bench/src on sys.path (import it first in an entry script)
@@ -117,7 +123,7 @@ wm runs with any other package or optional program absent: wallpaper, panel and 
 
 ## Crate graph
 
-`scripts/checks/check-crates.py` (in `just lint`) enforces: a package crate (`packages/<role>/<component>/*`) depends only on crates of its own component across roles and `libs/*`; `libs/*` crates depend only on `libs/*` crates. Dev-dependencies, file includes and wayland-scanner XML paths count; test-only exceptions are listed in the script's `TEST_ONLY` with a reason. Packages talk through protocols and D-Bus.
+`scripts/checks/check-crates.py` (in `just lint`) enforces: a package crate (`packages/<role>/<component>/*`) depends only on crates of its own component across roles and `libs/*/*`; `libs/*/*` crates depend only on `libs/*/*` crates. Dev-dependencies, file includes and wayland-scanner XML paths count; test-only exceptions are listed in the script's `TEST_ONLY` with a reason. Packages talk through protocols and D-Bus.
 
 ## Docs
 
@@ -168,7 +174,7 @@ backend/headless/events.rs  schedules callbacks and handles fake device events a
 handlers/shell/decoration.rs, handlers/surface/single_pixel_buffer.rs, handlers/surface/alpha_modifier.rs, handlers/surface/content_type.rs, handlers/shell/xdg_dialog.rs, handlers/session/system_bell.rs, handlers/shell/toplevel_tag.rs, handlers/shell/xdg_foreign.rs, handlers/session/security_context.rs  small protocols ([phase1](phase1.md#small-protocols)); staged.rs is the shared double-buffered surface value; `restricted!` (mod.rs) marks globals hidden from sandboxed clients, whose listeners `handlers/session/security_context.rs` accepts on poll tokens from `BASE`
 handlers/mod.rs  protocol registration and dispatch macros; staged.rs and protocol_trace.rs are shared
 handlers/{seat,selection,shell,output,session,capture,desktop}/  protocol families
-handlers/surface/  surface protocols; color_management/ owns parametric descriptions and surface color state; handlers/surface/color_representation.rs owns surface buffer metadata; handlers/surface/presentation.rs owns commit feedback; linux_dmabuf* owns feedback, params, deferred commits, acquire fences, Vulkan copies, plane-lease imports (lease), software imports and the CPU Y'CbCr decode (yuv: plane scratch, mapped or copier host copy, `libs/color` `YuvDecoder`; yuv_conversion: representation to conversion key for decoder and Vulkan sampler, reconversion without attach); linux_drm_syncobj* owns explicit sync (surface points, acquire wait kinds, release points)
+handlers/surface/  surface protocols; color_management/ owns parametric descriptions and surface color state; handlers/surface/color_representation.rs owns surface buffer metadata; handlers/surface/presentation.rs owns commit feedback; linux_dmabuf* owns feedback, params, deferred commits, acquire fences, Vulkan copies, plane-lease imports (lease), software imports and the CPU Y'CbCr decode (yuv: plane scratch, mapped or copier host copy, `libs/toolkit/color` `YuvDecoder`; yuv_conversion: representation to conversion key for decoder and Vulkan sampler, reconversion without attach); linux_drm_syncobj* owns explicit sync (surface points, acquire wait kinds, release points)
 handlers/desktop/panel.rs, handlers/desktop/workspace.rs  workspace previews, controls and notifications; handlers/desktop/panel/color.rs sends brightness and night light state; handlers/desktop/panel/capture.rs sends capture sessions, viewers and grants to the panel and runs its Stop, Stop viewer and Revoke requests
 handlers/output/drm_lease.rs  fake KMS lease global, connector availability and lease lifetime
 handlers/surface/commit_timing.rs, handlers/surface/subsurface_commit.rs  FIFO barriers, timestamp gates and synchronized commit groups; linux_dmabuf_fence/ready.rs applies ready groups and individual deferred commits
@@ -187,8 +193,8 @@ handlers/seat/cursor_surface.rs  `wl_pointer.set_cursor` surfaces: pixels of rol
 input/cursor_theme.rs  Xcursor theme lookup and image loading (no wm state); kms/plan/gamma.rs plans the SDR GAMMA_LUT for the dry run, kms/cursor.rs cursor plane buffers (device cap size, software fallback for larger images) and software blend, nested/cursor.rs forwards the shape to the host
 input.rs       keyboard routing (input/pass.rs: `global-keys`/`exclusive-keys`); input/layouts.rs validates configured XKB maps and tracks the selected group; input/commands.rs applies wm-core actions
 input/input_devices.rs  device registry (`Devices`: decoders, per-device `Settings` from `input` blocks, live reload, key repeat); input/input_devices/apply.rs delivers events to clients, source.rs feeds fake devices from evdev FIFOs, kms/routed.rs feeds KMS pointing and touch devices
-input/input_devices/touch.rs  wl_touch contact routing and focus, with device coordinates normalized by libs/input/src/touchscreen.rs
-handlers/seat/tablet.rs  tablet seat, tool and pad resources; libs/input/src/tablet.rs decodes tool and pad reports
+input/input_devices/touch.rs  wl_touch contact routing and focus, with device coordinates normalized by libs/platform/input/src/touchscreen.rs
+handlers/seat/tablet.rs  tablet seat, tool and pad resources; libs/platform/input/src/tablet.rs decodes tool and pad reports
 handlers/seat/pointer_gestures.rs  zwp_pointer_gestures_v1 (swipe, pinch, hold to the client under the pointer) and the workspace swipe
 input/pointer.rs     pointer focus and button delivery; input/pointer/follow.rs focus follows mouse and output; input/pointer/space.rs logical pointer space across outputs
 config/overlay.rs     config error panel and embedded config/overlay/font.rs glyphs
@@ -215,25 +221,25 @@ capture/       HDR XRGB2101010 offer and PQ copy (hdr.rs), main-thread copy (mai
 trace.rs       preallocated event recording
 ```
 
-`libs/sys/src/vk/` owns graphics pipelines, exportable attachments, persistent upload staging and command submission; layers.rs pools effect images, blur.rs records backdrop layers, blur passes and frost reconstruction; dmabuf_texture.rs wraps imported client dma-bufs, ycbcr.rs caches Y'CbCr sampler conversions with their immutable-sampler pipelines, pipeline_build.rs creates quad pipelines, dmabuf_frame.rs waits on their write fences, acquires/releases them and publishes the frame as read fence.; output_stage.rs (pipelines in hdr_pipelines.rs) converts the frame to output light and PQ codes.
+`libs/platform/sys/src/vk/` owns graphics pipelines, exportable attachments, persistent upload staging and command submission; layers.rs pools effect images, blur.rs records backdrop layers, blur passes and frost reconstruction; dmabuf_texture.rs wraps imported client dma-bufs, ycbcr.rs caches Y'CbCr sampler conversions with their immutable-sampler pipelines, pipeline_build.rs creates quad pipelines, dmabuf_frame.rs waits on their write fences, acquires/releases them and publishes the frame as read fence.; output_stage.rs (pipelines in hdr_pipelines.rs) converts the frame to output light and PQ codes.
 
-`libs/sys/src/vk/sdr.rs` applies output tuning and per-channel response curves. `libs/color/src/icc_output.rs` prepares shared SDR and PQ ICC corrections. The compositor's `render/gpu/color.rs` caches the shared grids as textures, which `libs/sys/shaders/icc.frag` samples in the SDR and PQ output passes. `libs/sys/src/color_lut.rs` applies the prepared tables to software rows with SIMD. `readback.rs` records scene and PQ transfers. The compositor's `render/gpu/capture.rs` publishes completed pixels to capture readers.
+`libs/platform/sys/src/vk/sdr.rs` applies output tuning and per-channel response curves. `libs/toolkit/color/src/icc_output.rs` prepares shared SDR and PQ ICC corrections. The compositor's `render/gpu/color.rs` caches the shared grids as textures, which `libs/platform/sys/shaders/icc.frag` samples in the SDR and PQ output passes. `libs/platform/sys/src/color_lut.rs` applies the prepared tables to software rows with SIMD. `readback.rs` records scene and PQ transfers. The compositor's `render/gpu/capture.rs` publishes completed pixels to capture readers.
 
-`libs/sys/src/vk/scanout.rs`: scanout swapchain on the canvas (exported images, modifier and plane layout for ADDFB2, foreign queue release per frame). `canvas/resize.rs` rebuilds the off-screen attachment when the output size changes.
+`libs/platform/sys/src/vk/scanout.rs`: scanout swapchain on the canvas (exported images, modifier and plane layout for ADDFB2, foreign queue release per frame). `canvas/resize.rs` rebuilds the off-screen attachment when the output size changes.
 
-`libs/sys/src/syscall.rs` (private): shared libc declarations, ioctl encoders, fcntl/seal/mman constants.
+`libs/platform/sys/src/syscall.rs` (private): shared libc declarations, ioctl encoders, fcntl/seal/mman constants.
 
-`libs/sys/src/drm/syncobj.rs`: timeline syncobjs on a render node (import, point state and sync_file export, eventfd, CPU or fence signal).
+`libs/platform/sys/src/drm/syncobj.rs`: timeline syncobjs on a render node (import, point state and sync_file export, eventfd, CPU or fence signal).
 
-`libs/sys/src/memory/scatter.rs` imports shm rows into visible and clipped spans. `memory/blend.rs` blends ARGB rows. `memory/pixels.rs` owns anonymous compositor pixel storage.
+`libs/platform/sys/src/memory/scatter.rs` imports shm rows into visible and clipped spans. `memory/blend.rs` blends ARGB rows. `memory/pixels.rs` owns anonymous compositor pixel storage.
 
-`libs/sys/src/color_hdr/table.rs`: binned HDR table lookup and PQ encode.
+`libs/platform/sys/src/color_hdr/table.rs`: binned HDR table lookup and PQ encode.
 
-`libs/sys/src/opacity.rs` blends premultiplied surfaces with sampled backdrop rows (AVX2 and scalar).
+`libs/platform/sys/src/opacity.rs` blends premultiplied surfaces with sampled backdrop rows (AVX2 and scalar).
 
-`libs/sys/src/inherit.rs` passes descriptors across exec and configures nonblocking transfers. `event/interest.rs` changes epoll subscriptions. `event/watchdog.rs` guards dispatch stalls. `event/signal.rs` routes signals and shutdown. `event/timer.rs` wraps timerfd.
+`libs/platform/sys/src/inherit.rs` passes descriptors across exec and configures nonblocking transfers. `event/interest.rs` changes epoll subscriptions. `event/watchdog.rs` guards dispatch stalls. `event/signal.rs` routes signals and shutdown. `event/timer.rs` wraps timerfd.
 
-`libs/sys/src/ancillary.rs` sends and receives descriptors with `SCM_RIGHTS` (stack control buffer, CLOEXEC, truncation flags). `eventfd.rs` nonblocking counter or semaphore. `peercred.rs` reads `SO_PEERCRED`. `shared_mapping.rs` maps memfd/shm `MAP_SHARED` with copy-only bounds-checked access; `fault_guard.rs` lets writes survive a peer truncating the file (SIGBUS swaps in private pages). `memory/pixels.rs` lends pixel ranges to other threads (`PixelLease`).
+`libs/platform/sys/src/ancillary.rs` sends and receives descriptors with `SCM_RIGHTS` (stack control buffer, CLOEXEC, truncation flags). `eventfd.rs` nonblocking counter or semaphore. `peercred.rs` reads `SO_PEERCRED`. `shared_mapping.rs` maps memfd/shm `MAP_SHARED` with copy-only bounds-checked access; `fault_guard.rs` lets writes survive a peer truncating the file (SIGBUS swaps in private pages). `memory/pixels.rs` lends pixel ranges to other threads (`PixelLease`).
 
 ## `packages/compositor/wm/wm-core/src`
 
@@ -280,9 +286,9 @@ config/              embedded screenshare defaults
 | Protocol | one file in `packages/compositor/wm/wm/src/handlers/<family>/` |
 | Backend (e.g. DRM/KMS) | one file in `packages/compositor/wm/wm/src/backend/` |
 | Desktop program (panel, launcher, daemon) | new package `packages/<role>/<component>/<crate>/`, own process |
-| Syscall or kernel interface | safe wrapper in `libs/sys` |
-| Code shared across components | `libs/<part>/` |
-| GUI widget, popup, menu, dialog | `libs/<part>/`; apps only compose |
+| Syscall or kernel interface | safe wrapper in `libs/platform/sys` |
+| Code shared across components | `libs/<layer>/<part>/` |
+| GUI widget, popup, menu, dialog | `libs/<layer>/<part>/`; apps only compose |
 | Test | interaction flow against headless `wm` |
 | Idle stage or protocol | `wm` `session/idle/` and `handlers/session/`; settings in `wm-core` `config/idle.rs` |
 | Measurement | `wm-bench`, via `just bench`; `wm-bench xwayland` for mixed-client latency, map time and event CPU; `scripts/bench/bench-zero-copy` for udmabuf and GPU clients (`WM_BENCH_BUFFER=udmabuf|gpu|yuv`), output-write and fullscreen game rows per renderer |
