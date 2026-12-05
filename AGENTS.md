@@ -56,9 +56,9 @@ Prefix `nix develop -c`.
 
 ## Tests
 
-- Whole flows only: start headless `wm`, drive as user, assert outcomes via traces, frames, exit status. Assert order/exact traces only if specified.
+- Whole flows only: start headless `wm`, run real apps (ours: panel, files, greeter, screenshot…; third-party: Alacritty, foot, GTK, Qt, Firefox), drive them by real input like a user, assert outcomes via frames, traces, files, exit status. Synthetic test clients only for protocol paths no real app reaches; say why in the flow. Assert order/exact traces only if specified.
 - No sleeps, fixed waits, polling or retries. Block on socket readiness, protocol event or exit; timeout only to fail hangs. Scale product timeouts with `WM_TEST_TIME_SCALE`.
-- No network, builds or `nix` in tests. Parallel, private socket/state per flow. Small output, lightest client, real terminal only if under test.
+- No network, builds or `nix` in tests. Parallel, private socket/state per flow. Small output. Real Mesa EGL/Vulkan (llvmpipe/lavapipe) for GPU clients; both renderers; include fractional scale.
 - Runner allows 0.5 s/flow × `WM_FLOW_BUDGET_SCALE` (default 1). Only for budget overrun, retry once at higher scale. Investigate if repeated at scale 4 or own flow.
 - Prefer extending flows; bug fix must have flow failing before and passing after. Reuse existing flow if it can hit regression.
 - Verify per Work loop. Agents skip full `just check` unless brief asks. Markdown-only change: `just check-docs` only, no tests or builds.
