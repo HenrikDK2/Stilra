@@ -116,26 +116,21 @@ pub(super) fn paint<const EFFECTS: bool>(
 
 #[inline(never)]
 fn blend_solid(dest: &mut [u8], color: [u8; 4], on_background: bool) {
-    let remaining = 255 - u16::from(color[3]);
-    let blend = |pixel: &mut [u8; 4]| {
-        for i in 0..3 {
-            pixel[i] = color[i].saturating_add((u16::from(pixel[i]) * remaining / 255) as u8);
-        }
-    };
-
     let pixels = dest.as_chunks_mut::<4>().0;
 
     if on_background {
-        let mut out = BACKGROUND;
-        blend(&mut out);
-        pixels.fill(out);
+        let mut out = [BACKGROUND];
+        stilra_sys::memory::blend_argb(&mut out, &[color], None);
+        pixels.fill(out[0]);
     } else if color[3] == 255 {
         for pixel in pixels {
             pixel[..3].copy_from_slice(&color[..3]);
         }
     } else {
-        for pixel in pixels {
-            blend(pixel);
+        let source = [color; 128];
+
+        for target in pixels.chunks_mut(source.len()) {
+            stilra_sys::memory::blend_argb(target, &source[..target.len()], None);
         }
     }
 }
