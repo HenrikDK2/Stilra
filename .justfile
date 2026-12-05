@@ -114,6 +114,12 @@ size: build
 read +args:
     @python3 scripts/dev/read.py "$@"
 
+# Review branch changes against main, optionally scoped to paths.
+[no-exit-message]
+[positional-arguments]
+review *paths:
+    @python3 scripts/dev/review.py "$@"
+
 # List declarations with line numbers.
 [positional-arguments]
 outline *files:

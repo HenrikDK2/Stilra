@@ -55,6 +55,7 @@ scripts/flows/protocol_flow.py
 scripts/flows/screenshare_config_flow.py
 scripts/dev/session
 scripts/dev/read.py
+scripts/dev/review.py
 scripts/flows/session-smoke
 scripts/flows/session_io.py
 scripts/flows/timing_flows.py
