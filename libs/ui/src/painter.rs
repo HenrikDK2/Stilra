@@ -1,0 +1,233 @@
+//! Drawing context for one frame of a surface: canvas, retained shapes, scale.
+
+use crate::{Rect, Rgba, Shapes, Text, Theme, text::Style};
+use stilra_raster::{Canvas, Color, IconKind};
+
+/// Draws in logical pixels into a premultiplied ARGB buffer of `width * scale`
+/// x `height * scale` pixels. Shapes and glyphs come from the surface's
+/// [`Shapes`] cache, so steady-state frames rasterize nothing new and allocate
+/// nothing. Drawing outside the clip rectangle is discarded.
+///
+/// ```
+/// use stilra_ui::{Painter, Rect, Shapes, Text, Theme, text::Style};
+///
+/// let theme = Theme::base(false);
+/// let mut shapes = Shapes::default();
+/// let mut pixels = vec![0; 200 * 2 * 80 * 2];
+/// let mut painter = Painter::new(&mut pixels, (200, 80), 2, &mut shapes)
+///     .with_clip(Rect::new(0, 0, 100, 80));
+///
+/// let button = Rect::new(8, 8, 80, 28);
+/// painter.fill(button, 8, theme.card);
+/// painter.ring(button, 8, 1, theme.border);
+/// painter.focus_ring(button, 8, &theme);
+/// ```
+pub struct Painter<'a> {
+    /// Underlying canvas in buffer pixels, for drawing the toolkit lacks.
+    pub canvas: Canvas<'a>,
+    shapes: &'a mut Shapes,
+    scale: i32,
+    clip: Rect,
+}
+
+impl<'a> Painter<'a> {
+    /// `pixels` holds `(width * scale) * (height * scale)` rows of tightly
+    /// packed pixels; `size` is the surface in logical pixels.
+    pub fn new(
+        pixels: &'a mut [u32],
+        (width, height): (i32, i32),
+        scale: i32,
+        shapes: &'a mut Shapes,
+    ) -> Self {
+        let scale = scale.max(1);
+        let stride = (width.max(0) * scale) as usize;
+        let canvas = Canvas::new(
+            pixels,
+            stride as u32,
+            (height.max(0) * scale) as u32,
+            stride,
+        );
+
+        Self {
+            canvas,
+            shapes,
+            scale,
+            clip: Rect::new(0, 0, width, height),
+        }
+    }
+
+    /// Restricts drawing to the logical `clip` rectangle.
+    pub fn with_clip(mut self, clip: Rect) -> Self {
+        self.set_clip(clip);
+        self
+    }
+
+    pub fn set_clip(&mut self, clip: Rect) {
+        self.clip = clip;
+        self.canvas.set_clip(clip.scaled(self.scale).raster());
+    }
+
+    /// Current clip in logical pixels; skip widgets that miss it.
+    pub fn clip(&self) -> Rect {
+        self.clip
+    }
+
+    pub fn scale(&self) -> i32 {
+        self.scale
+    }
+
+    /// Rounded rectangle filled with straight RGBA `rgba`.
+    pub fn fill(&mut self, rect: Rect, radius: i32, rgba: Rgba) {
+        if rgba.alpha == 0 || rect.is_empty() {
+            return;
+        }
+
+        let rect = rect.scaled(self.scale);
+        let mask = self
+            .shapes
+            .rounded(rect.width, rect.height, radius * self.scale, 0);
+
+        self.canvas
+            .composite(mask, rect.x, rect.y, Color::from(rgba));
+    }
+
+    /// Ring `width` logical pixels wide inside the rounded `rect`.
+    pub fn ring(&mut self, rect: Rect, radius: i32, width: i32, rgba: Rgba) {
+        if rgba.alpha == 0 || rect.width <= 2 * width || rect.height <= 2 * width {
+            return;
+        }
+
+        let rect = rect.scaled(self.scale);
+        let mask = self.shapes.rounded(
+            rect.width,
+            rect.height,
+            radius * self.scale,
+            width * self.scale,
+        );
+
+        self.canvas
+            .composite(mask, rect.x, rect.y, Color::from(rgba));
+    }
+
+    /// Focus indicator: a 2 px `focus` ring 2 px outside `rect`.
+    pub fn focus_ring(&mut self, rect: Rect, radius: i32, theme: &Theme) {
+        self.ring(rect.inset(-4), radius + 4, 2, theme.focus);
+    }
+
+    /// Hover tint over `rect`.
+    pub fn hover(&mut self, rect: Rect, radius: i32, theme: &Theme) {
+        self.fill(rect, radius, theme.hover);
+    }
+
+    /// Solid rectangle without antialiasing (separators, rulers).
+    pub fn line(&mut self, rect: Rect, rgba: Rgba) {
+        let rect = rect.scaled(self.scale);
+        let color = Color::from(rgba);
+
+        for row in 0..rect.height {
+            self.canvas
+                .hairline(rect.x, rect.y + row, rect.width.max(0) as u32, false, color);
+        }
+    }
+
+    /// Dashed one pixel border along the edges of `rect`.
+    pub fn dashed(&mut self, rect: Rect, rgba: Rgba) {
+        let rect = rect.scaled(self.scale);
+        let color = Color::from(rgba);
+        let (dash, gap) = (5 * self.scale, 3 * self.scale);
+
+        for at in (0..rect.width.max(0)).step_by((dash + gap) as usize) {
+            let length = dash.min(rect.width - at) as u32;
+
+            self.canvas
+                .hairline(rect.x + at, rect.y, length, false, color);
+            self.canvas
+                .hairline(rect.x + at, rect.bottom() - 1, length, false, color);
+        }
+
+        for at in (0..rect.height.max(0)).step_by((dash + gap) as usize) {
+            let length = dash.min(rect.height - at) as u32;
+
+            self.canvas
+                .hairline(rect.x, rect.y + at, length, true, color);
+            self.canvas
+                .hairline(rect.right() - 1, rect.y + at, length, true, color);
+        }
+    }
+
+    /// Diagonal stripes over `rect`, marking excluded or unavailable content.
+    pub fn hatch(&mut self, rect: Rect, rgba: Rgba) {
+        let rect = rect.scaled(self.scale);
+        let color = Color::from(rgba);
+        let step = 8 * self.scale;
+
+        for y in 0..rect.height {
+            let first = (step - y % step) % step;
+
+            for x in (first..rect.width).step_by(step as usize) {
+                self.canvas
+                    .hairline(rect.x + x, rect.y + y, 1, false, color);
+            }
+        }
+    }
+
+    /// Built-in glyph `kind`, a `size` square centered in `rect` (shrunk to fit).
+    /// `slot` names the widget drawing it, so its raster survives across frames.
+    pub fn glyph(&mut self, slot: usize, kind: IconKind, rect: Rect, size: i32, rgba: Rgba) {
+        let size = size.min(rect.width).min(rect.height);
+        let square = rect.place(size, size, 0.5, 0.5).scaled(self.scale);
+
+        self.shapes.glyph(slot, kind).paint(
+            &mut self.canvas,
+            kind,
+            square.raster(),
+            Color::from(rgba),
+        );
+    }
+
+    /// One line of `text` centered in `rect`, shrunk to fit its height.
+    pub fn label(&mut self, text: &mut Text, value: &str, style: Style, rect: Rect, rgba: Rgba) {
+        if let Some(label) = text.label(value, style, rect.height, self.scale) {
+            label.draw(&mut self.canvas, rect, rgba, self.scale);
+        }
+    }
+
+    /// Like [`Painter::label`], cut with an ellipsis to `rect`'s width.
+    pub fn label_ellipsized(
+        &mut self,
+        text: &mut Text,
+        value: &str,
+        style: Style,
+        rect: Rect,
+        rgba: Rgba,
+    ) {
+        if let Some(label) = text.ellipsized(value, style, rect, self.scale) {
+            label.draw(&mut self.canvas, rect, rgba, self.scale);
+        }
+    }
+}
+
+/// Blends straight RGBA `rgba` over every pixel of a premultiplied buffer:
+/// a full-surface scrim behind dialogs and overlays.
+///
+/// ```
+/// let mut pixels = vec![0xffff_ffff; 4];
+/// stilra_ui::wash(&mut pixels, stilra_ui::Rgba::new(0, 0, 0, 0x80));
+/// assert_eq!(pixels[0], 0xff7f_7f7f);
+/// ```
+pub fn wash(pixels: &mut [u32], rgba: Rgba) {
+    let Color(source) = Color::from(rgba);
+    let inverse = 255 - (source >> 24);
+
+    for pixel in pixels {
+        let mut blended = 0;
+
+        for shift in [0, 8, 16, 24] {
+            let channel = ((*pixel >> shift) & 255) * inverse / 255 + ((source >> shift) & 255);
+
+            blended |= channel.min(255) << shift;
+        }
+
+        *pixel = blended;
+    }
+}

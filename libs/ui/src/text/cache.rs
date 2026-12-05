@@ -1,0 +1,92 @@
+//! Bounded least-recently-used cache keyed by small parameters plus a string.
+
+use std::{collections::HashMap, hash::Hash};
+
+struct Slot<V> {
+    value: V,
+    /// Tick of the last lookup; the smallest is evicted first.
+    used: u64,
+}
+
+/// Values per `(params, text)`. Lookups take `&str` and never allocate; only an
+/// insert copies the text. Past `capacity` entries the least recently used goes.
+pub(crate) struct Lru<P, V> {
+    buckets: HashMap<P, HashMap<String, Slot<V>>>,
+    len: usize,
+    capacity: usize,
+    tick: u64,
+}
+
+impl<P: Copy + Eq + Hash, V> Lru<P, V> {
+    pub(crate) fn new(capacity: usize) -> Self {
+        Self {
+            buckets: HashMap::new(),
+            len: 0,
+            capacity: capacity.max(1),
+            tick: 0,
+        }
+    }
+
+    /// The cached value, building it with `make` on a miss.
+    pub(crate) fn get_or_insert_with(
+        &mut self,
+        params: P,
+        text: &str,
+        make: impl FnOnce() -> V,
+    ) -> &V {
+        self.tick += 1;
+
+        let tick = self.tick;
+
+        let slot = self
+            .buckets
+            .get_mut(&params)
+            .and_then(|bucket| bucket.get_mut(text));
+
+        if let Some(slot) = slot {
+            slot.used = tick;
+        } else {
+            if self.len >= self.capacity {
+                self.evict();
+            }
+
+            let value = make();
+
+            self.buckets
+                .entry(params)
+                .or_default()
+                .insert(text.to_owned(), Slot { value, used: tick });
+            self.len += 1;
+        }
+
+        &self.buckets[&params][text].value
+    }
+
+    fn evict(&mut self) {
+        let oldest = self
+            .buckets
+            .iter()
+            .flat_map(|(params, bucket)| {
+                bucket
+                    .iter()
+                    .map(move |(text, slot)| (slot.used, *params, text))
+            })
+            .min_by_key(|(used, _, _)| *used)
+            .map(|(_, params, text)| (params, text.clone()));
+
+        let Some((params, text)) = oldest else {
+            return;
+        };
+
+        let Some(bucket) = self.buckets.get_mut(&params) else {
+            return;
+        };
+
+        bucket.remove(&text);
+        self.len -= 1;
+
+        if bucket.is_empty() {
+            self.buckets.remove(&params);
+        }
+    }
+}

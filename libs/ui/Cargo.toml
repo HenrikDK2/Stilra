@@ -1,0 +1,18 @@
+[package]
+name = "stilra-ui"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Freedesktop theme icons through `stilra-icons` (PNG/SVG decoding, theme lookup).
+icons = ["dep:stilra-icons"]
+
+[dependencies]
+stilra-color = { workspace = true }
+stilra-config = { workspace = true }
+stilra-font = { workspace = true }
+stilra-raster = { workspace = true }
+stilra-icons = { workspace = true, optional = true }
