@@ -229,7 +229,5 @@ fn print_dpms(active: Option<&stilra_sys::drm::Property>) {
             "DPMS dry-run: ACTIVE id={} off=0 on=1 restore={}",
             active.id, active.value
         );
-    } else {
-        println!("DPMS dry-run: ACTIVE unavailable");
     }
 }
