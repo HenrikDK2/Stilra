@@ -1,12 +1,76 @@
 //! Scatter shm pool rows into several destination slices per row.
 
-use super::{Mapping, process_vm_writev};
+use super::Mapping;
 use crate::syscall::IoVec;
 
 use std::os::fd::{AsFd, AsRawFd};
 
 unsafe extern "C" {
     fn preadv2(fd: i32, vecs: *const IoVec, count: i32, offset: i64, flags: i32) -> isize;
+    fn process_vm_writev(
+        pid: i32,
+        local: *const IoVec,
+        nlocal: usize,
+        remote: *const IoVec,
+        nremote: usize,
+        flags: usize,
+    ) -> isize;
+    fn process_vm_readv(
+        pid: i32,
+        local: *const IoVec,
+        nlocal: usize,
+        remote: *const IoVec,
+        nremote: usize,
+        flags: usize,
+    ) -> isize;
+}
+
+/// Copy between this process's mappings. Both vector lists must cover
+/// `total` bytes and the destinations must stay exclusively borrowed.
+pub(super) unsafe fn copy_vectors(source: &[IoVec], target: &[IoVec], total: usize) -> bool {
+    let pid = std::process::id() as i32;
+    // SAFETY: the caller checked both lists and keeps their mappings alive.
+    let written = unsafe {
+        process_vm_writev(
+            pid,
+            source.as_ptr(),
+            source.len(),
+            target.as_ptr(),
+            target.len(),
+            0,
+        )
+    };
+
+    if written == total as isize {
+        return true;
+    }
+
+    let write_error = (written < 0).then(std::io::Error::last_os_error);
+    // Device-backed scanout pages can be writable but impossible to pin.
+    // Pin the SHM source instead and let the kernel write the local target.
+    // SAFETY: the same spans remain valid. The kernel handles source faults.
+    let read = unsafe {
+        process_vm_readv(
+            pid,
+            target.as_ptr(),
+            target.len(),
+            source.as_ptr(),
+            source.len(),
+            0,
+        )
+    };
+
+    if read == total as isize {
+        return true;
+    }
+
+    let read_error = (read < 0).then(std::io::Error::last_os_error);
+    eprintln!(
+        "SHM copy failed: expected {total} bytes, process_vm_writev={written} {write_error:?}, \
+         process_vm_readv={read} {read_error:?}"
+    );
+
+    false
 }
 
 /// `RWF_NOWAIT` from `<linux/fs.h>`: fail instead of waiting for uncached data.
@@ -44,6 +108,10 @@ impl Mapping {
 
             for (source, row) in sources.iter_mut().zip(rows.by_ref()) {
                 if offset.checked_add(width).is_none_or(|end| end > self.len) {
+                    eprintln!(
+                        "SHM source out of range: pool={} offset={offset} width={width}",
+                        self.len
+                    );
                     return false;
                 }
 
@@ -59,6 +127,7 @@ impl Mapping {
                 }
 
                 if len != width {
+                    eprintln!("SHM destination row has {len} bytes, expected {width}");
                     return false;
                 }
 
@@ -102,18 +171,7 @@ impl Mapping {
             // client source and reports a short copy or EFAULT on truncation.
             // SAFETY: source spans were checked, and destination slices stay
             // live and exclusively borrowed throughout this synchronous copy.
-            let copied = unsafe {
-                process_vm_writev(
-                    std::process::id() as i32,
-                    sources.as_ptr(),
-                    source_count,
-                    targets.as_ptr(),
-                    target_count,
-                    0,
-                )
-            };
-
-            if copied != total as isize {
+            if !unsafe { copy_vectors(&sources[..source_count], &targets[..target_count], total) } {
                 return false;
             }
         }

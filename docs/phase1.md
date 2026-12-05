@@ -663,6 +663,8 @@ Only the distribution helper verifies credentials. Failed authentication starts 
 
 ## Greeter
 
+The NixOS greetd session sends compositor and greeter diagnostics to the journal under `stilra-greeter`.
+
 `wm --greeter /absolute/path/to/stilra-greeter` runs the login screen on a private inherited Wayland connection. It uses fixed compositor settings and disables the public socket, Xwayland, application shortcuts, desktop companions, user configuration, and idle actions. wm exits with the greeter and stops it on compositor teardown. The live greeter uses the compositor's logind-managed KMS backend.
 
 `stilra-greeter` shows a mono clock and date above a row of circular account portraits directly on blurred wallpaper. The active portrait and name are larger and brighter at the center above the inset password field. Click a portrait or name, or press Left or Right, to move that account to the center and clear and refocus the password field. Wayland frame callbacks pace the slide and resize. The greeter reads `animations { }` enabled and speed settings from `/etc/stilra/config`, with defaults from `STILRA_DEFAULT_CONFIG`. It switches instantly when animations are disabled. The selected local account supplies a readable wallpaper from its Stilra config, with a theme gradient fallback.

@@ -15,14 +15,6 @@ use std::{
 unsafe extern "C" {
     fn memfd_create(name: *const i8, flags: u32) -> i32;
     fn madvise(addr: *mut c_void, len: usize, advice: i32) -> i32;
-    fn process_vm_writev(
-        pid: i32,
-        local: *const IoVec,
-        local_count: usize,
-        remote: *const IoVec,
-        remote_count: usize,
-        flags: usize,
-    ) -> isize;
 }
 
 /// `MFD_CLOEXEC` from `<linux/memfd.h>`.
@@ -160,12 +152,21 @@ impl Mapping {
         let source_end =
             rectangle_span(rows, src_stride, width).and_then(|span| offset.checked_add(span));
         if source_end.is_none_or(|end| end > self.len) {
+            eprintln!(
+                "SHM source out of range: pool={} offset={offset} \
+                 stride={src_stride} width={width} rows={rows}",
+                self.len
+            );
             return false;
         }
 
         let target_span = rectangle_span(rows, dst_stride, width);
 
         if target_span.is_none_or(|span| span > dst.len()) {
+            eprintln!(
+                "SHM destination too small: len={} stride={dst_stride} width={width} rows={rows}",
+                dst.len()
+            );
             return false;
         }
 
@@ -179,7 +180,6 @@ impl Mapping {
 
         let mut target = [IoVec::default(); ROWS_PER_COPY];
         let mut source = target;
-        let pid = std::process::id() as i32;
 
         for first in (0..rows).step_by(target.len()) {
             let count = target.len().min(rows - first);
@@ -198,11 +198,8 @@ impl Mapping {
 
             // SAFETY: checked spans cover all iovecs. Only the kernel accesses the foreign bytes.
             // dst remains exclusively borrowed and both arrays live until the call returns.
-            let copied = unsafe {
-                process_vm_writev(pid, source.as_ptr(), count, target.as_ptr(), count, 0)
-            };
-
-            if copied < 0 || Some(copied as usize) != width.checked_mul(count) {
+            if !unsafe { scatter::copy_vectors(&source[..count], &target[..count], width * count) }
+            {
                 return false;
             }
         }
