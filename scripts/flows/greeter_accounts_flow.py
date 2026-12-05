@@ -9,15 +9,12 @@ from greeter_flow import (
     SECRET,
     SUCCESS,
     TAB,
-    danger,
-    frame_matching,
-    focused,
     greeter,
     keys,
     reply,
     request,
-    submit_arrow,
 )
+from greeter_frames import danger, focused, frame_matching, submit_arrow
 from input_devices import BTN_LEFT, EV_KEY, EV_REL, REL_X, REL_Y
 
 FIXTURES = "alice bob carol"
