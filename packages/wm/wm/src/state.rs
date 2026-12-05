@@ -10,6 +10,7 @@ mod pass;
 mod shm;
 mod size_sync;
 pub use size_sync::SizeSync;
+mod time_scale;
 mod window;
 
 use crate::{
