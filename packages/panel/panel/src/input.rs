@@ -96,7 +96,7 @@ impl State {
                 .flatten();
                 Some(crate::drawer::Hit {
                     index,
-                    percent: (x as i32 - rect.x) * 100 / rect.w,
+                    percent: (x as i32 - rect.x) * 100 / rect.width,
                     notification_button,
                 })
             });

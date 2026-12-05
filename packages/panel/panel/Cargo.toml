@@ -13,6 +13,7 @@ stilra-sys = { workspace = true }
 stilra-config = { workspace = true }
 stilra-color = { workspace = true }
 stilra-raster = { workspace = true }
+stilra-ui = { workspace = true, features = ["icons"] }
 stilra-image = { workspace = true }
 stilra-icons = { workspace = true }
 stilra-font = { workspace = true }

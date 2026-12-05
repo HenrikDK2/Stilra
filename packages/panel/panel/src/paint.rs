@@ -6,24 +6,37 @@ use crate::{
     Content,
     providers::Workspace,
     text::Style,
-    widgets::{Colors, FIRST_DOCK_WIDGET, Kind, Rail, Rect, Widget},
+    widgets::{Colors, FIRST_DOCK_WIDGET, Kind, Rail, Widget},
 };
 
-use std::collections::BTreeMap;
 use stilra_color::Rgba;
-use stilra_raster::{Canvas, Color, FillRule, Icon, IconKind, Mask, Path, Rect as Clip};
+use stilra_raster::{IconKind, Mask};
+use stilra_ui::{BoxShadow, Rect};
 
-#[derive(Default)]
+/// Retained rasterizations of one panel surface.
 pub struct Shapes {
+    ui: stilra_ui::Shapes,
     notch: Option<Mask>,
-    icons: BTreeMap<(usize, u8), Icon>,
-    shadow: crate::shadow::RailShadow,
-    masks: BTreeMap<(i32, i32, i32, i32), Mask>,
+    /// Drawn only outside the rounded glass, inside the surface. The glass
+    /// interior stays transparent to the compositor so changing its opacity
+    /// never reveals an underlying black fill.
+    shadow: BoxShadow,
+}
+
+impl Default for Shapes {
+    fn default() -> Self {
+        Self {
+            ui: stilra_ui::Shapes::default(),
+            notch: None,
+            shadow: BoxShadow::new(20).blur(25).offset(0, 18),
+        }
+    }
 }
 
 pub struct Painter<'a> {
-    canvas: Canvas<'a>,
-    shapes: &'a mut Shapes,
+    ui: stilra_ui::Painter<'a>,
+    notch: &'a mut Option<Mask>,
+    shadow: &'a mut BoxShadow,
     clip: Rect,
     scale: i32,
     height: i32,
@@ -38,99 +51,51 @@ impl<'a> Painter<'a> {
         clip: Rect,
         shapes: &'a mut Shapes,
     ) -> Self {
-        let stride = (width * scale) as usize;
-        let mut canvas = Canvas::new(pixels, stride as u32, (height * scale) as u32, stride);
-        canvas.set_clip(Clip::new(
-            clip.x * scale,
-            clip.y * scale,
-            (clip.w * scale) as u32,
-            (clip.h * scale) as u32,
-        ));
+        let Shapes { ui, notch, shadow } = shapes;
+
         Self {
-            canvas,
-            shapes,
+            ui: stilra_ui::Painter::new(pixels, (width, height), scale, ui).with_clip(clip),
+            notch,
+            shadow,
             clip,
             scale,
             height,
         }
     }
 
+    /// Filled rounded rectangle, or a ring `stroke` pixels wide when positive.
     fn round(&mut self, rect: Rect, radius: i32, rgba: Rgba, stroke: i32) {
-        if rgba.alpha == 0 || rect.w <= 0 || rect.h <= 0 {
-            return;
+        if stroke > 0 {
+            self.ui.ring(rect, radius, stroke, rgba);
+        } else {
+            self.ui.fill(rect, radius, rgba);
         }
-
-        let width = rect.w * self.scale;
-        let height = rect.h * self.scale;
-        let radius = radius * self.scale;
-        let stroke = stroke * self.scale;
-        let mask = self
-            .shapes
-            .masks
-            .entry((width, height, radius, stroke))
-            .or_insert_with(|| {
-                let mut path = Path::new();
-                path.rounded_rect(0., 0., width as f32, height as f32, [radius as f32; 4]);
-
-                if stroke > 0 {
-                    path.rounded_rect(
-                        stroke as f32,
-                        stroke as f32,
-                        (width - 2 * stroke) as f32,
-                        (height - 2 * stroke) as f32,
-                        [(radius - stroke).max(0) as f32; 4],
-                    );
-                }
-
-                let mut mask = Mask::new(width as usize, height as usize);
-                mask.fill(&path, FillRule::EvenOdd);
-                mask
-            });
-        self.canvas.composite(
-            mask,
-            rect.x * self.scale,
-            rect.y * self.scale,
-            Color::from(rgba),
-        );
     }
 
+    /// Glyph for widget `index`; each widget keeps its rasters across frames.
     fn icon(&mut self, index: usize, kind: IconKind, rect: Rect, size: i32, color: Rgba) {
-        let size = size.min(rect.w).min(rect.h);
-        let x = rect.x + (rect.w - size) / 2;
-        let y = rect.y + (rect.h - size) / 2;
-        let extent = (size * self.scale) as u32;
-
-        // Keep each speaker shape across level changes. The rasterizer also
-        // checks its pixel extent, so output-scale changes remain correct.
-        let variant = match kind {
-            IconKind::VolumeLow => 1,
-            IconKind::VolumeHigh => 2,
-            _ => 0,
-        };
-
-        self.shapes
-            .icons
-            .entry((index, variant))
-            .or_default()
-            .paint(
-                &mut self.canvas,
-                kind,
-                Clip::new(x * self.scale, y * self.scale, extent, extent),
-                Color::from(color),
-            );
+        self.ui.glyph(index, kind, rect, size, color);
     }
 
     fn status_rects(rect: Rect, indicator: crate::providers::Indicator) -> (Rect, Rect) {
         if indicator.badge.is_some() {
-            let size = 15.min(rect.h);
-            return (rect, Rect::new(rect.x + rect.w - size, rect.y, size, size));
+            let size = 15.min(rect.height);
+            return (
+                rect,
+                Rect::new(rect.x + rect.width - size, rect.y, size, size),
+            );
         }
 
-        let icon_height = rect.h * 2 / 3;
+        let icon_height = rect.height * 2 / 3;
 
         (
-            Rect::new(rect.x, rect.y, rect.w, icon_height),
-            Rect::new(rect.x, rect.y + icon_height, rect.w, rect.h - icon_height),
+            Rect::new(rect.x, rect.y, rect.width, icon_height),
+            Rect::new(
+                rect.x,
+                rect.y + icon_height,
+                rect.width,
+                rect.height - icon_height,
+            ),
         )
     }
 
@@ -145,7 +110,7 @@ impl<'a> Painter<'a> {
                 } else {
                     IconKind::Tile
                 },
-                Rect::new(rect.x + 5, rect.y, 16, rect.h),
+                Rect::new(rect.x + 5, rect.y, 16, rect.height),
                 16,
                 colors.icon,
             ),
@@ -154,7 +119,7 @@ impl<'a> Painter<'a> {
                 self.icon(index, IconKind::GridLauncher, rect, 20, colors.icon);
             }
             Kind::Cell(Workspace::Occupied) => self.round(
-                Rect::new(rect.x + rect.w - 7, rect.y + 3, 4, 4),
+                Rect::new(rect.x + rect.width - 7, rect.y + 3, 4, 4),
                 2,
                 colors.detail,
                 0,
@@ -163,7 +128,7 @@ impl<'a> Painter<'a> {
             Kind::Dock(_, windows) if windows.count > 0 => {
                 let h = if windows.focused { 20 } else { 6 };
                 self.round(
-                    Rect::new(1, rect.y + (rect.h - h) / 2, 3, h),
+                    Rect::new(1, rect.y + (rect.height - h) / 2, 3, h),
                     2,
                     colors.icon,
                     0,
@@ -171,7 +136,7 @@ impl<'a> Painter<'a> {
 
                 if windows.count > 1 {
                     self.round(
-                        Rect::new(1, rect.y + rect.h / 2 - 9, 3, 4),
+                        Rect::new(1, rect.y + rect.height / 2 - 9, 3, 4),
                         2,
                         colors.detail,
                         0,
@@ -203,9 +168,8 @@ impl<'a> Painter<'a> {
         use stilra_panel_protocol::panel::wm_panel_v1::Origin;
         let theme = &content.config.theme;
         let glass = Rect::new(0, 0, 72, self.height);
-        self.shapes
-            .shadow
-            .draw(&mut self.canvas, self.height, self.scale, theme.shadow);
+        self.shadow
+            .draw(&mut self.ui, Rect::new(0, 0, 72, self.height), theme.shadow);
         self.round(glass, 20, theme.glass, 0);
         self.round(glass, 20, theme.border, 1);
         self.round(Rect::new(20, 1, 32, 1), 0, theme.highlight, 0);
@@ -248,8 +212,8 @@ impl<'a> Painter<'a> {
 
             self.decoration(i, widget, &colors, radius);
             let mut label = |text, style, rect: Rect, color| {
-                if let Some(label) = content.text.label(text, style, rect.h, self.scale) {
-                    label.draw(&mut self.canvas, rect, color, self.scale);
+                if let Some(label) = content.text.label(text, style, rect.height, self.scale) {
+                    label.draw(&mut self.ui.canvas, rect, color, self.scale);
                 }
             };
 
@@ -257,7 +221,7 @@ impl<'a> Painter<'a> {
                 Kind::Mode { floating } => label(
                     if floating { "FLOAT" } else { "TILE" },
                     Style::Mode,
-                    Rect::new(rect.x + 22, rect.y, rect.w - 24, rect.h),
+                    Rect::new(rect.x + 22, rect.y, rect.width - 24, rect.height),
                     colors.text,
                 ),
                 Kind::Cell(_) => {
@@ -272,9 +236,9 @@ impl<'a> Painter<'a> {
                         if let Some(label) =
                             content
                                 .text
-                                .shortened(value, Style::Date, caption, self.scale)
+                                .ellipsized(value, Style::Date, caption, self.scale)
                         {
-                            label.draw(&mut self.canvas, caption, colors.text, self.scale);
+                            label.draw(&mut self.ui.canvas, caption, colors.text, self.scale);
                         }
                     } else {
                         label(value, Style::Date, caption, colors.text);
@@ -291,9 +255,9 @@ impl<'a> Painter<'a> {
                     let band = |top: i32, height: i32| {
                         Rect::new(
                             rect.x,
-                            rect.y + rect.h * top / 70,
-                            rect.w,
-                            (rect.h * height / 70).max(1),
+                            rect.y + rect.height * top / 70,
+                            rect.width,
+                            (rect.height * height / 70).max(1),
                         )
                     };
 

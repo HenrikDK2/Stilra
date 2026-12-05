@@ -74,6 +74,7 @@ dependencies = [
  "stilra-panel-protocol",
  "stilra-raster",
  "stilra-sys",
+ "stilra-ui",
  "wayland-client",
  "wayland-protocols",
  "wayland-protocols-wlr",

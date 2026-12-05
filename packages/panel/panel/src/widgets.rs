@@ -1,34 +1,6 @@
-use crate::{config::Config, dock::AppIcon, providers::*, theme::Theme};
+use crate::{config::Config, dock::AppIcon, providers::*};
 use stilra_color::Rgba;
-
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-pub struct Rect {
-    pub x: i32,
-    pub y: i32,
-    pub w: i32,
-    pub h: i32,
-}
-
-impl Rect {
-    pub fn new(x: i32, y: i32, w: i32, h: i32) -> Self {
-        Self { x, y, w, h }
-    }
-
-    pub fn inset(self, n: i32) -> Self {
-        Self::new(self.x + n, self.y + n, self.w - 2 * n, self.h - 2 * n)
-    }
-
-    pub fn intersects(self, other: Self) -> bool {
-        self.x < other.x + other.w
-            && other.x < self.x + self.w
-            && self.y < other.y + other.h
-            && other.y < self.y + self.h
-    }
-
-    pub fn contains(self, x: i32, y: i32) -> bool {
-        x >= self.x && y >= self.y && x < self.x + self.w && y < self.y + self.h
-    }
-}
+use stilra_ui::{Rect, Theme};
 
 /// Index of the first dock widget: dock widget `n` shows `config.dock[n - FIRST_DOCK_WIDGET]`.
 pub const FIRST_DOCK_WIDGET: usize = 11;
@@ -156,7 +128,7 @@ impl Rail {
                 }
             }
 
-            self.status.h += self.status.y - top;
+            self.status.height += self.status.y - top;
             self.status.y = top;
         }
 
@@ -262,7 +234,7 @@ impl Widget {
 
         if matches!(self.kind, Kind::Dock(..)) {
             // Running indicators sit at the rail edge, outside the app tile.
-            bounds.w += bounds.x;
+            bounds.width += bounds.x;
             bounds.x = 0;
         }
 
