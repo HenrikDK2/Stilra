@@ -221,7 +221,7 @@ def panel_media_title_pages():
 
 def panel_notification_reply():
     """An inline reply sends only the edited text and the selected notification ID."""
-    with started("notify") as fixture:
+    with started("notify", size=f"416x{HEIGHT}", debug=False) as fixture:
         fixture.event(rb"^notify sent")
         layout = Dashboard(HEIGHT, toggles=2, sliders=1, media=False)
         row = layout.row_center("notifications")
@@ -236,9 +236,8 @@ def panel_notification_reply():
             card_height=card_height(rows=6),
         )
         fixture.until(lambda frame: fixture.has_icon(frame, row_icon(notes, 0)))
-        # The newest two notifications appear first; Reply follows Updates' Open.
-        fixture.key("Up", "Up", "Down", "Down", "Down", "Down", "Return")
-        fixture.key(*"yesx", "BackSpace", "Return")
+        # Tab selects Backup's Mark read. Updates' Open and Reply come next.
+        fixture.key("Tab", "Down", "Down", "Return", *"yesx", "BackSpace", "Return")
         fixture.event(rb"^notify reply 2 yes$")
 
 
