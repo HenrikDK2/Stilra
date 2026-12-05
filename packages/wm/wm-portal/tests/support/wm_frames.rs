@@ -9,7 +9,10 @@ use super::{
     wm_session::{BYTES_PER_PIXEL, fail_armed},
 };
 
-use std::os::unix::fs::FileExt;
+use std::{
+    io::{Seek, Write},
+    os::{fd::AsFd, unix::fs::FileExt},
+};
 
 /// More damage rectangles than this are sent as one bounding box.
 const MAX_DAMAGE_EVENTS: usize = 16;
@@ -86,6 +89,21 @@ impl FakeWm {
         self.flush();
 
         slot
+    }
+
+    pub fn cursor_image(&mut self, index: usize) {
+        let mut file = stilra_sys::memory::anonymous_file().unwrap();
+        file.write_all(&[255; 4]).unwrap();
+        file.rewind().unwrap();
+        stilra_sys::memory::seal(&file).unwrap();
+        self.state.capture.links[index]
+            .resource
+            .cursor_image(file.as_fd(), 1, 1, 0, 0, 1);
+    }
+
+    pub fn cursor_move(&mut self, index: usize, x: i32, y: i32) {
+        self.state.capture.links[index].resource.cursor(x, y, 1);
+        self.flush();
     }
 
     /// wm ends the session: pending captures fail stale, then `stopped`.

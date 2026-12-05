@@ -52,7 +52,9 @@ impl Stream {
             }
             Event::AllocateBuffers(request) => self.allocate(request, requests),
             Event::BuffersReady { n_buffers } => {
-                self.slots = self.slots.reoffered(n_buffers as usize);
+                self.slots = self
+                    .slots
+                    .reoffered(n_buffers as usize, self.pointer.enabled);
                 self.buffers = Buffers::Ready;
                 self.last_pts = None;
                 self.pointer.resend_sprite();

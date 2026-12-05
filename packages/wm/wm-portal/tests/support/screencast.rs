@@ -18,6 +18,7 @@ pub struct Session {
     pub handle: String,
     pub app_id: String,
     requests: u32,
+    pub cursor_mode: Option<u32>,
 }
 
 pub fn method(member: &str, body: Vec<Value>) -> Message {
@@ -31,6 +32,7 @@ impl Session {
             handle: format!("/org/freedesktop/portal/desktop/session/1_1/{name}"),
             app_id: app_id.into(),
             requests: 0,
+            cursor_mode: None,
         }
     }
 
@@ -69,6 +71,10 @@ impl Session {
             ("types", Value::U32(MONITOR)),
             ("persist_mode", Value::U32(persist_mode)),
         ];
+
+        if let Some(mode) = self.cursor_mode {
+            choices.push(("cursor_mode", Value::U32(mode)));
+        }
 
         if let Some(restore) = restore {
             choices.push(("restore_data", restore));

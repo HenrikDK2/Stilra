@@ -210,10 +210,11 @@ fn write_format(builder: &mut Builder<'_>, negotiated: &NegotiatedFormat) {
 /// stream so a resize needs no new buffers.
 fn write_buffers(builder: &mut Builder<'_>, settings: &Settings, kind: MemoryKind) {
     let data_types = 1i32 << kind.data_type();
+    let cursor = i32::from(settings.cursor_meta);
 
     let frame = builder.push_object(object_type::PARAM_BUFFERS, param::BUFFERS);
     builder.prop(buffers::BUFFERS, 0);
-    builder.choice_range(BUFFERS_DEFAULT, BUFFERS_MIN, BUFFERS_MAX);
+    builder.choice_range(BUFFERS_DEFAULT + cursor, BUFFERS_MIN + cursor, BUFFERS_MAX);
     builder.prop(buffers::BLOCKS, 0);
     builder.int(PLANES as i32);
     builder.prop(buffers::SIZE, 0);
