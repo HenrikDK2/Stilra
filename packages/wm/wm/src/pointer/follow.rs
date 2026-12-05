@@ -59,6 +59,9 @@ impl State {
             return;
         }
 
+        // Cursor images follow the scale of the output under the pointer.
+        self.follow_cursor_scale();
+
         let index = self.output_at(position);
 
         if index == self.model.focused_monitor() || self.focus_locked() {

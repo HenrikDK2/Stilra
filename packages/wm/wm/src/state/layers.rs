@@ -224,7 +224,6 @@ impl State {
     /// Layer surfaces of output `index`: returns its usable area and its
     /// keyboard focus candidate with rank.
     fn arrange_output_layers(&mut self, index: usize) -> (Rect, Option<(u32, FocusRank)>) {
-        let scale = self.scale;
         let outputs = &self.outputs;
         let bounds = outputs[index].canvas;
         let mut area = bounds;
@@ -246,7 +245,7 @@ impl State {
                 .iter_mut()
                 .filter(|s| s.mapped && s.layer.is_some() && s.stack == stack && on_output(s))
             {
-                let layout = s.layer_layout.to_physical(scale);
+                let layout = s.layer_layout.to_physical(s.scale);
 
                 if let Some(edge) = layout.exclusive_edge() {
                     s.layer_bounds = area;

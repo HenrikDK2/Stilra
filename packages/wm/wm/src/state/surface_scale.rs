@@ -1,0 +1,172 @@
+//! Per-surface scale: each surface takes the scale of the output it
+//! overlaps most; subsurfaces and popups follow their root. A change
+//! resamples the shown image, resends the preferred scale and reconfigures.
+
+use super::{State, Surface, outputs};
+use crate::scale::Scale;
+use crate::trace::Event;
+use wayland_server::Resource;
+
+impl Surface {
+    /// Sends the surface scale as `wp_fractional_scale_v1.preferred_scale`
+    /// and `wl_surface.preferred_buffer_scale` (rounded up).
+    pub(crate) fn send_preferred_scale(&self) {
+        if let Some(object) = &self.scaling.fractional {
+            object.preferred_scale(self.scale.units_120());
+        }
+
+        if self.obj.version() >= 6 {
+            self.obj.preferred_buffer_scale(self.scale.integer_ceil());
+        }
+    }
+
+    /// Root surfaces place themselves; subsurfaces and popups follow their parent.
+    fn is_child(&self) -> bool {
+        self.sub.is_some() || self.popup.is_some()
+    }
+}
+
+impl State {
+    /// Scale of the focused output, where new surfaces appear.
+    pub(crate) fn focused_output_scale(&self) -> Scale {
+        let index = self.model.focused_monitor();
+
+        self.outputs
+            .get(index)
+            .map_or(self.scale, |output| output.scale)
+    }
+
+    /// Output index root surface `index` is on: layer surfaces their output
+    /// (the primary one once it is gone), windows the output their tile
+    /// overlaps most (else their workspace's output), anything else the
+    /// output its rectangle overlaps most.
+    fn root_output(&self, index: usize) -> usize {
+        let surface = &self.surfaces[index];
+        let focused = self.model.focused_monitor();
+
+        if surface.layer.is_some() {
+            return self
+                .outputs
+                .iter()
+                .position(|output| output.id == surface.layer_output)
+                .unwrap_or(0);
+        }
+
+        let rect = self.model.rect(surface.id).or(surface.rect);
+        let overlap = rect.and_then(|rect| outputs::most_overlap(&self.outputs, rect));
+
+        overlap
+            .or_else(|| self.model.window_monitor(surface.id))
+            .unwrap_or(focused)
+    }
+
+    /// Root of surface `index`: its parent chain followed to the end.
+    fn root_of(&self, index: usize) -> usize {
+        let mut current = index;
+
+        for _ in 0..self.surfaces.len() {
+            let surface = &self.surfaces[current];
+            let parent = surface
+                .sub
+                .as_ref()
+                .map(|sub| &sub.parent)
+                .or_else(|| surface.popup.as_ref().map(|popup| &popup.parent));
+            let parent = parent.and_then(|obj| self.surfaces.iter().position(|p| p.obj == *obj));
+
+            let Some(parent) = parent else {
+                break;
+            };
+
+            current = parent;
+        }
+
+        current
+    }
+
+    /// Scale surface `index` belongs at: its output's, or its root's for
+    /// subsurfaces and popups.
+    fn target_scale(&self, index: usize) -> Scale {
+        if self.outputs.len() == 1 {
+            return self.outputs[0].scale;
+        }
+
+        if let Some(output) = self.surfaces[index]
+            .lock
+            .as_ref()
+            .and_then(|lock| lock.output(&self.session_lock, &self.outputs))
+        {
+            return output.scale;
+        }
+
+        if self.surfaces[index].is_child() {
+            return self.surfaces[self.root_of(index)].decoration_scale;
+        }
+
+        self.outputs[self.root_output(index)].scale
+    }
+
+    /// Moves surface `index` to the scale it belongs at, if it changed.
+    /// Commits run it first, so a new popup or layer surface is placed at
+    /// its output's scale from its first buffer.
+    pub(super) fn sync_surface_scale(&mut self, index: usize) {
+        let decoration_scale = self.target_scale(index);
+
+        let scale = if self.surfaces[index].xclient.is_some() {
+            self.xscale()
+        } else {
+            decoration_scale
+        };
+        let surface = &mut self.surfaces[index];
+
+        if surface.decoration_scale != decoration_scale {
+            surface.decoration_scale = decoration_scale;
+
+            if surface.border
+                && let Some(rect) = surface.rect
+            {
+                self.dirty.add(rect);
+            }
+        }
+
+        if surface.scale != scale {
+            self.change_surface_scale(index, scale);
+        }
+    }
+
+    /// Gives every surface the scale of its output: roots first, then
+    /// children from their roots. Runs before each arrange.
+    pub(crate) fn assign_surface_scales(&mut self) {
+        for index in 0..self.surfaces.len() {
+            if !self.surfaces[index].is_child() {
+                self.sync_surface_scale(index);
+            }
+        }
+
+        for index in 0..self.surfaces.len() {
+            if self.surfaces[index].is_child() {
+                self.sync_surface_scale(index);
+            }
+        }
+    }
+
+    /// Moves surface `index` to `scale`: resamples its image, recomputes its
+    /// window geometry, resends the preferred scale and forgets the last
+    /// configure, whose size was in the old logical units.
+    fn change_surface_scale(&mut self, index: usize, scale: Scale) {
+        self.surfaces[index].scale = scale;
+        self.rescale_image(index);
+
+        let surface = &mut self.surfaces[index];
+        surface.refresh_geometry();
+        surface.configured = None;
+        surface.send_preferred_scale();
+
+        if let Some(rect) = surface.rect {
+            self.dirty.add(rect);
+            self.backdrop.damage(surface.id, rect, &mut self.dirty);
+        }
+
+        let text = format!("surface-scale {} {}", surface.id, scale.label());
+        self.trace.push(Event::Text(text.into()));
+    }
+}

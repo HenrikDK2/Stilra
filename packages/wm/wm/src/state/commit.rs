@@ -26,6 +26,8 @@ impl State {
             self.import_first_buffer(false);
         }
 
+        self.sync_surface_scale(index);
+
         let bounds = self.bounds();
         let s = &self.surfaces[index];
         let popup_rect = s.popup.as_ref().and_then(|_| self.popup_rect(s.id));
@@ -126,7 +128,7 @@ impl State {
 
         if !s.mapped && s.configured.is_none() {
             if let (Some(p), Some(x), Some((parent, r))) = (&s.popup, &s.xdg, popup_rect) {
-                let (local_x, local_y, w, h) = self.scale.rect_to_logical((
+                let (local_x, local_y, w, h) = s.scale.rect_to_logical((
                     r.x.saturating_sub(parent.x),
                     r.y.saturating_sub(parent.y),
                     r.w,
@@ -137,16 +139,20 @@ impl State {
                 x.configure(self.serial);
                 s.configured = Some((r.w, r.h, false, false));
             } else if let Some(role) = &s.layer {
-                let r = s
-                    .layer_layout
-                    .to_physical(self.scale)
-                    .rect(if s.layer_layout.zone < 0 {
-                        bounds
-                    } else {
-                        self.model.usable_area()
-                    });
+                // The first configure is sized for the surface's own output.
+                let monitor = self
+                    .outputs
+                    .iter()
+                    .position(|output| output.id == s.layer_output)
+                    .unwrap_or(0);
+                let area = if s.layer_layout.zone < 0 {
+                    self.outputs[monitor].canvas
+                } else {
+                    self.model.monitor_area(monitor)
+                };
+                let r = s.layer_layout.to_physical(s.scale).rect(area);
                 self.serial = self.serial.wrapping_add(1);
-                let (w, h) = self.scale.size_to_logical((r.w, r.h));
+                let (w, h) = s.scale.size_to_logical((r.w, r.h));
                 role.configure(self.serial, w as u32, h as u32);
                 s.configured = Some((r.w, r.h, false, false));
             } else if s.top.is_some() {
@@ -188,7 +194,7 @@ impl State {
                         // A resampled image is still buffer-sized here; the
                         // geometry is refreshed after the resample.
                         if !s.scaling.resample {
-                            s.refresh_geometry(self.scale);
+                            s.refresh_geometry();
                         }
 
                         let (w, h) = (s.geometry_rect().w, s.geometry_rect().h);
@@ -198,7 +204,7 @@ impl State {
                                 let rect = s.limits.centered(
                                     (r.x + r.w / 2, r.y + r.h / 2),
                                     (w, h),
-                                    crate::scale::border::width(),
+                                    s.border_width(),
                                 );
                                 self.model.place(s.id, rect);
 
@@ -233,12 +239,6 @@ impl State {
                                 s.traced_map = true;
                                 opened = Some(s.id);
                             }
-
-                            for out in &self.wl_outputs {
-                                if out.id().same_client_as(&s.obj.id()) {
-                                    s.obj.enter(out)
-                                }
-                            }
                         }
                     }
                 }
@@ -250,7 +250,7 @@ impl State {
 
         self.finish_scaled_import(index);
 
-        if self.surfaces[index].refresh_geometry(self.scale)
+        if self.surfaces[index].refresh_geometry()
             && let Some(rect) = self.surfaces[index].rect
         {
             self.dirty.add(rect);
@@ -305,6 +305,7 @@ impl State {
             || s.force_opaque && (old_format.1, old_format.2) != (s.image_w, s.image_h);
         let id = s.id;
         let limits = s.limits;
+        let border = s.border_width();
 
         if became_fixed && s.mapped && !self.model.floating(id) {
             self.set_floating(id, true, None);
@@ -314,7 +315,6 @@ impl State {
             && self.model.floating(id)
             && let Some(r) = self.model.rect(id)
         {
-            let border = crate::scale::border::width();
             let rect = limits.centered(
                 (r.x + r.w / 2, r.y + r.h / 2),
                 (r.w - 2 * border, r.h - 2 * border),

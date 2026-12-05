@@ -223,7 +223,7 @@ impl State {
         }
 
         let mut gpu = self.gpu.take().unwrap();
-        gpu.imports.begin_compose(&mut self.trace, self.scale);
+        gpu.imports.begin_compose(&mut self.trace);
 
         if gpu.imports.lost {
             return self.gpu_lost_compose(gpu, lost::import_error(), poll, measure);

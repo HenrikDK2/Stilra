@@ -59,7 +59,7 @@ impl Desktop {
     pub fn tile_drop_rect(&self, target: TileDrop) -> Rect {
         if target.hover.is_none() {
             let space = &self.spaces[target.workspace];
-            return self.layouts[space.layout].full_tile(space.area, self.gap_scale);
+            return self.layouts[space.layout].full_tile(space.area, space.gap_scale);
         }
 
         self.new_tile_rect(target.workspace, target.slot())

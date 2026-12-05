@@ -31,10 +31,9 @@ impl State {
     /// and puts the buffer-size image back where importers expect it.
     /// Returns false when the commit raised a protocol error.
     pub(super) fn begin_scaled_import(&mut self, index: usize) -> bool {
-        let output_scale = self.scale;
         let buffer = self.pending_buffer_size(index);
         let surface = &mut self.surfaces[index];
-        let scale = surface.output_scale(output_scale);
+        let scale = surface.scale;
         surface.scaling.commit();
 
         // Role-less surfaces (cursors) import nothing, so there is nothing to resample.
@@ -184,14 +183,13 @@ impl State {
 }
 
 impl State {
-    /// After an output scale change: rebuilds the shown image of surface
+    /// After a surface scale change: rebuilds the shown image of surface
     /// `index` from its buffer-size pixels at the new physical size.
     /// Surfaces without CPU pixels catch up on their next commit.
     pub(super) fn rescale_image(&mut self, index: usize) {
-        let output_scale = self.scale;
         let first_buffer = self.first_buffer.as_ref().map(|(id, _)| *id);
         let surface = &mut self.surfaces[index];
-        let scale = surface.output_scale(output_scale);
+        let scale = surface.scale;
 
         if surface.held.is_some()
             || surface.hdr.is_some()

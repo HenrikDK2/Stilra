@@ -1,6 +1,6 @@
 # Multiple outputs
 
-Status: phases 1-3 and hotplug off/on done; `roadmap.md` (Multiple outputs) lists the rest.
+Status: phases 1-5 (ext-workspace groups excepted) and hotplug off/on done; `roadmap.md` (Multiple outputs) lists the rest.
 
 ## Starting point
 

@@ -46,7 +46,7 @@ impl State {
 
     pub(crate) fn nested_gpu_draw(&mut self, index: usize, image: BorrowedFd<'_>) -> bool {
         let mut gpu = self.gpu.take().expect("renderer selected");
-        gpu.imports.begin_compose(&mut self.trace, self.scale);
+        gpu.imports.begin_compose(&mut self.trace);
 
         if gpu.software {
             self.dirty.add(self.bounds());

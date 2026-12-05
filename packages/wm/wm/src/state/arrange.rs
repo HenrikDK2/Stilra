@@ -14,6 +14,7 @@ impl State {
     }
 
     pub fn arrange(&mut self) {
+        self.assign_surface_scales();
         self.foreign.changed();
         self.panel.dirty = true;
         self.xwindows_changed = true;
@@ -51,7 +52,7 @@ impl State {
                 // Locked: only lock surfaces show. Unlocked: lock surfaces are gone.
                 lock_output
             } else if s.layer.is_some() {
-                Some(s.layer_layout.to_physical(self.scale).rect(s.layer_bounds))
+                Some(s.layer_layout.to_physical(s.scale).rect(s.layer_bounds))
             } else if let Some((id, area)) = full {
                 (s.id == id).then_some(area)
             } else {
@@ -77,19 +78,10 @@ impl State {
                 && border
                 && let Some(r) = rect
             {
-                self.dirty.borders(r)
+                self.dirty.borders(r, s.border_width())
             }
 
-            if let (Some(role), Some(r)) = (&s.layer, rect) {
-                let cfg = (r.w, r.h, false, false);
-
-                if s.configured != Some(cfg) {
-                    self.serial = self.serial.wrapping_add(1);
-                    let (w, h) = self.scale.size_to_logical((r.w, r.h));
-                    role.configure(self.serial, w as u32, h as u32);
-                    s.configured = Some(cfg);
-                }
-            }
+            s.configure_arranged_layer(rect, &mut self.serial);
 
             let floating = self.model.floating(s.id);
 
@@ -110,7 +102,7 @@ impl State {
                 && s.top.is_some()
             {
                 let r = if border {
-                    wanted.inset_by(crate::scale::border::width())
+                    wanted.inset_by(s.border_width())
                 } else {
                     wanted
                 };
@@ -127,6 +119,7 @@ impl State {
         self.position_children();
         self.position_popups();
         self.position_input_popups();
+        self.sync_surface_outputs();
         crate::render::hdr_surface::visibility(self);
         self.resolve_effects();
         let popup = self.grabbed_popup().filter(|_| !locked);
@@ -180,7 +173,7 @@ impl State {
                 states.extend((xdg_toplevel::State::Activated as u32).to_ne_bytes())
             }
 
-            let (logical_w, logical_h) = self.scale.size_to_logical((w, h));
+            let (logical_w, logical_h) = s.scale.size_to_logical((w, h));
             top.configure(logical_w, logical_h, states);
             self.serial = self.serial.wrapping_add(1);
             xdg.configure(self.serial);
@@ -192,6 +185,23 @@ impl State {
             }
 
             s.configured = Some(cfg);
+        }
+    }
+}
+
+impl Surface {
+    fn configure_arranged_layer(&mut self, rect: Option<Rect>, serial: &mut u32) {
+        let (Some(role), Some(rect)) = (&self.layer, rect) else {
+            return;
+        };
+
+        let size = (rect.w, rect.h, false, false);
+
+        if self.configured != Some(size) {
+            *serial = serial.wrapping_add(1);
+            let (width, height) = self.scale.size_to_logical((rect.w, rect.h));
+            role.configure(*serial, width as u32, height as u32);
+            self.configured = Some(size);
         }
     }
 }

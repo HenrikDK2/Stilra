@@ -148,8 +148,9 @@ impl Damage {
         self.add(Rect::new(right, i.y, r.x + r.w - right, i.h));
     }
 
-    pub fn borders(&mut self, r: Rect) {
-        for edge in edges(r) {
+    /// Damages the border strips of tile `r`, `border_width` pixels wide.
+    pub fn borders(&mut self, r: Rect, border_width: i32) {
+        for edge in edges(r, border_width) {
             self.add(edge)
         }
     }

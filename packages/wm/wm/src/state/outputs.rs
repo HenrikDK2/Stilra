@@ -16,6 +16,8 @@ pub struct Output {
     pub canvas: Rect,
     /// Top-left corner in the global logical space.
     pub position: (i32, i32),
+    /// `output NAME { position }`; `None` places it right of the previous output.
+    pub configured_position: Option<(i32, i32)>,
     pub scale: Scale,
     pub refresh_mhz: i32,
     /// The `wl_output` global, once registered.
@@ -30,6 +32,7 @@ impl Output {
             name: format!("WM-{id}"),
             canvas: Rect::new(0, 0, w, h),
             position: (0, 0),
+            configured_position: None,
             scale: Scale::ONE,
             refresh_mhz: 60_000,
             global: None,
@@ -40,6 +43,74 @@ impl Output {
     pub fn logical_size(&self) -> (i32, i32) {
         self.scale.size_to_logical((self.canvas.w, self.canvas.h))
     }
+
+    /// Rectangle in the global logical space.
+    pub fn logical_rect(&self) -> Rect {
+        let (w, h) = self.logical_size();
+        Rect::new(self.position.0, self.position.1, w, h)
+    }
+
+    /// Canvas point to global logical space.
+    pub fn to_logical(&self, (x, y): (f64, f64)) -> (f64, f64) {
+        let factor = self.scale.factor();
+        let logical_x = f64::from(self.position.0) + (x - f64::from(self.canvas.x)) / factor;
+        let logical_y = f64::from(self.position.1) + (y - f64::from(self.canvas.y)) / factor;
+
+        (logical_x, logical_y)
+    }
+
+    /// Global logical point to canvas through this output's mapping; points
+    /// outside it land outside its canvas rectangle.
+    pub fn to_canvas(&self, (x, y): (f64, f64)) -> (f64, f64) {
+        let factor = self.scale.factor();
+        let canvas_x = f64::from(self.canvas.x) + (x - f64::from(self.position.0)) * factor;
+        let canvas_y = f64::from(self.canvas.y) + (y - f64::from(self.position.1)) * factor;
+
+        (canvas_x, canvas_y)
+    }
+
+    /// Global logical point to canvas, clamped into this output.
+    pub fn to_canvas_inside(&self, point: (f64, f64)) -> (f64, f64) {
+        let (x, y) = self.to_canvas(point);
+        let r = self.canvas;
+
+        (
+            x.clamp(f64::from(r.x), f64::from(r.x + r.w) - 1.),
+            y.clamp(f64::from(r.y), f64::from(r.y + r.h) - 1.),
+        )
+    }
+}
+
+/// Index of the output whose canvas rectangle holds the point, else the
+/// nearest one.
+pub fn index_at(outputs: &[Output], (x, y): (f64, f64)) -> usize {
+    let distance = |output: &Output| {
+        let r = output.canvas;
+        let dx = (f64::from(r.x) - x)
+            .max(x - f64::from(r.x + r.w - 1))
+            .max(0.);
+        let dy = (f64::from(r.y) - y)
+            .max(y - f64::from(r.y + r.h - 1))
+            .max(0.);
+        dx * dx + dy * dy
+    };
+
+    (0..outputs.len())
+        .min_by(|&a, &b| distance(&outputs[a]).total_cmp(&distance(&outputs[b])))
+        .unwrap_or(0)
+}
+
+/// Index of the output `rect` (canvas) overlaps most; `None` when it
+/// overlaps none.
+pub fn most_overlap(outputs: &[Output], rect: Rect) -> Option<usize> {
+    let area = |index: &usize| {
+        let overlap = outputs[*index].canvas.clip(rect);
+        i64::from(overlap.w.max(0)) * i64::from(overlap.h.max(0))
+    };
+
+    (0..outputs.len())
+        .filter(|index| area(index) > 0)
+        .max_by_key(|index| (area(index), std::cmp::Reverse(*index)))
 }
 
 /// Places `outputs` in the canvas left to right in order of logical position
@@ -62,14 +133,14 @@ pub fn pack(outputs: &mut [Output]) -> (i32, i32) {
     (x, height)
 }
 
-/// Places outputs without a configured position right of each other, in
-/// list order, top aligned at logical y 0.
+/// Places outputs at their configured position; the others right of every
+/// output before them in list order, top aligned at logical y 0.
 pub fn place_in_row(outputs: &mut [Output]) {
     let mut x = 0;
 
     for output in outputs {
-        output.position = (x, 0);
-        x += output.logical_size().0;
+        output.position = output.configured_position.unwrap_or((x, 0));
+        x = x.max(output.position.0 + output.logical_size().0);
     }
 }
 
@@ -122,21 +193,8 @@ impl super::State {
 
     /// Index of the output whose canvas rectangle holds the point, else the
     /// nearest one.
-    pub fn output_at(&self, (x, y): (f64, f64)) -> usize {
-        let distance = |output: &Output| {
-            let r = output.canvas;
-            let dx = (f64::from(r.x) - x)
-                .max(x - f64::from(r.x + r.w - 1))
-                .max(0.);
-            let dy = (f64::from(r.y) - y)
-                .max(y - f64::from(r.y + r.h - 1))
-                .max(0.);
-            dx * dx + dy * dy
-        };
-
-        (0..self.outputs.len())
-            .min_by(|&a, &b| distance(&self.outputs[a]).total_cmp(&distance(&self.outputs[b])))
-            .unwrap_or(0)
+    pub fn output_at(&self, point: (f64, f64)) -> usize {
+        index_at(&self.outputs, point)
     }
 
     /// A floating window dropped with its center on another output joins

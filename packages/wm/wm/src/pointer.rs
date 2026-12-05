@@ -1,4 +1,5 @@
 mod follow;
+mod space;
 
 pub(crate) use follow::PointerFocus;
 
@@ -117,10 +118,10 @@ impl State {
     ) -> Option<(
         wayland_server::protocol::wl_surface::WlSurface,
         Rect,
-        Option<u32>,
+        crate::scale::Scale,
     )> {
         self.surface_at(self.host.position, excluded_root)
-            .map(|s| (s.obj.clone(), s.buffer_rect(), s.focusable_window()))
+            .map(|s| (s.obj.clone(), s.buffer_rect(), s.scale))
     }
 
     /// Delivers enter/motion to the surface under the pointer and returns
@@ -132,7 +133,7 @@ impl State {
                 s.obj.clone(),
                 s.buffer_rect(),
                 s.focusable_window(),
-                s.output_scale(self.scale),
+                s.scale,
             )
         });
         let window = target.as_ref().and_then(|(_, _, window, _)| *window);

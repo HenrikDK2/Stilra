@@ -242,7 +242,11 @@ impl Desktop {
                 .find(|&w| !self.shown(w))
                 .expect("more workspaces than monitors");
             let area = areas[self.monitors.len()];
-            self.monitors.push(Monitor { area, workspace });
+            self.monitors.push(Monitor {
+                area,
+                workspace,
+                gap_scale: self.gap_scale,
+            });
         }
 
         self.focused = self.focused.min(self.monitors.len() - 1);

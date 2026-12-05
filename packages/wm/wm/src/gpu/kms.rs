@@ -16,7 +16,7 @@ impl State {
             return (self.scan_out(device, cursor).is_some(), false);
         };
 
-        gpu.imports.begin_compose(&mut self.trace, self.scale);
+        gpu.imports.begin_compose(&mut self.trace);
         let eligible = !software_cursor
             && !scene::software(self)
             && self.presented.is_none()

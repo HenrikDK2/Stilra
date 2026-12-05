@@ -3,6 +3,7 @@
 
 use super::State;
 use wayland_server::DisplayHandle;
+use wm_core::config::NamedOutput;
 
 impl State {
     /// Startup output set: `count` outputs at `refresh_mhz`, the disabled
@@ -12,25 +13,26 @@ impl State {
         display: &DisplayHandle,
         refresh_mhz: i32,
         count: usize,
-        disabled: &[String],
+        named: &[NamedOutput],
     ) {
         self.outputs[0].refresh_mhz = refresh_mhz;
         self.add_outputs(count - 1);
-        self.apply_output_states(disabled);
+        self.apply_output_states(named);
         crate::handlers::output::register(display, self);
     }
 
-    /// Unplugs outputs named in `disabled` and plugs back unplugged outputs
-    /// no longer named. One output always stays.
+    /// Unplugs outputs with `enabled = no` and plugs back unplugged outputs
+    /// no longer disabled. One output always stays.
     ///
     /// Windows stay on their workspaces: workspaces of an unplugged output
     /// become hidden and can be switched to on the remaining outputs. Layer
     /// surfaces of an unplugged output move to the primary output.
-    pub fn apply_output_states(&mut self, disabled: &[String]) {
+    pub fn apply_output_states(&mut self, named: &[NamedOutput]) {
+        let disabled = |name: &str| named.iter().any(|o| o.name == name && !o.enabled);
         let mut changed = false;
 
         while self.outputs.len() > 1 {
-            let Some(index) = self.outputs.iter().position(|o| disabled.contains(&o.name)) else {
+            let Some(index) = self.outputs.iter().position(|o| disabled(&o.name)) else {
                 break;
             };
 
@@ -43,11 +45,7 @@ impl State {
             changed = true;
         }
 
-        while let Some(index) = self
-            .unplugged
-            .iter()
-            .position(|o| !disabled.contains(&o.name))
-        {
+        while let Some(index) = self.unplugged.iter().position(|o| !disabled(&o.name)) {
             let output = self.unplugged.remove(index);
             let text = format!("output-added {}", output.name);
             self.trace.push(crate::trace::Event::Text(text.into()));

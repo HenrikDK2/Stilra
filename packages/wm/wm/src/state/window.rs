@@ -86,7 +86,7 @@ impl Surface {
             return rect;
         }
 
-        let border = crate::scale::border::width();
+        let border = self.border_width();
         let geometry = self.geometry_rect();
         let width = geometry.w + 2 * border;
         let height = geometry.h + 2 * border;
@@ -122,7 +122,7 @@ impl Surface {
             self.limits.centered(
                 (center.x + center.w / 2, center.y + center.h / 2),
                 (self.geometry_rect().w, self.geometry_rect().h),
-                crate::scale::border::width(),
+                self.border_width(),
             )
         });
         model.insert_with_geometry(self.id, rule, geometry);

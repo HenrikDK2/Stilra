@@ -3,7 +3,6 @@
 //! on the GPU (`Uploads::dmabuf`).
 use super::{Renderer, lost};
 use crate::handlers::linux_dmabuf::{Image, copier, yuv::conversion::Key};
-use crate::scale::Scale;
 use crate::state::{PixelStorage, State, Surface};
 use crate::trace::{Event, Trace};
 use std::collections::{HashMap, HashSet};
@@ -24,8 +23,8 @@ pub(super) struct Imports {
     /// Import outcome and surface id per first use, until the next compose
     /// moves them to the trace.
     events: Vec<(&'static str, u32)>,
-    /// Output scale at the last compose; `None` before the first.
-    scale: Option<Scale>,
+    /// A compose ran; before the first, commits keep the copier path.
+    composed: bool,
     /// Surfaces whose pixels do not hold the buffer the renderer samples.
     stale: HashSet<u32>,
     /// An import reported a lost device; the next compose falls back to software.
@@ -67,10 +66,9 @@ impl Imports {
         sampled
     }
 
-    /// Moves import outcomes since the last compose to `trace` and records the
-    /// output scale later commits are placed at.
-    pub(super) fn begin_compose(&mut self, trace: &mut Trace, scale: Scale) {
-        self.scale = Some(scale);
+    /// Moves import outcomes since the last compose to `trace`.
+    pub(super) fn begin_compose(&mut self, trace: &mut Trace) {
+        self.composed = true;
 
         for (event, surface) in self.events.drain(..) {
             trace.push(Event::Number(event, surface.into()));
@@ -172,11 +170,10 @@ pub(crate) fn needs_copy(gpu: &mut Option<Renderer>, surface: &Surface) -> bool 
     let size = (image.width, image.height);
 
     // Resampled buffers (`State::begin_scaled_import`) need their pixels.
-    let unscaled = gpu.imports.scale.is_some_and(|output| {
-        let scale = surface.output_scale(output);
-        let placement = surface.scaling.pending.place(size, scale);
+    let unscaled = gpu.imports.composed && {
+        let placement = surface.scaling.pending.place(size, surface.scale);
         placement.is_ok_and(|placement| placement.is_identity(size))
-    });
+    };
 
     let key = image.next_key(surface);
 

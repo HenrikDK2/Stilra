@@ -18,6 +18,7 @@ pub(crate) struct Ghost {
     buffer: Rect,
     content: Rect,
     border: Option<[u8; 4]>,
+    border_width: i32,
     /// Rectangle drawn by the latest frame.
     pub drawn: Option<super::Visual>,
 }
@@ -37,6 +38,7 @@ impl Ghost {
             buffer: surface.buffer_rect(),
             content: surface.content(),
             border: surface.border.then_some(surface.border_color),
+            border_width: surface.border_width(),
             drawn: None,
         }
     }
@@ -51,6 +53,7 @@ impl Ghost {
             buffer: self.buffer,
             content: self.content,
             border: self.border,
+            border_width: self.border_width,
         }
     }
 }

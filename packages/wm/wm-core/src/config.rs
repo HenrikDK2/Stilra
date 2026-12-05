@@ -13,6 +13,7 @@ mod color;
 mod combo;
 mod idle;
 mod input;
+mod named_output;
 mod outline;
 mod parser;
 mod screenshare;
@@ -27,6 +28,7 @@ pub use input::{
 };
 
 pub use idle::Idle;
+pub use named_output::{Mode, NamedOutput};
 pub use outline::Outline;
 pub use parser::Diagnostic;
 pub use screenshare::{
@@ -144,8 +146,8 @@ pub struct Config {
     pub scale_120: Option<u32>,
     /// How X11 clients are scaled (`output { xwayland-scale }`).
     pub xwayland_scale: XwaylandScale,
-    /// Output names with `output NAME { enabled = no }`.
-    pub disabled_outputs: Vec<String>,
+    /// `output NAME { ... }` blocks.
+    pub named_outputs: Vec<NamedOutput>,
     /// Top-level gaps; layouts without their own gaps inherit them.
     gaps: Gaps,
     pub window: Effects,

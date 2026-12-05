@@ -153,3 +153,4 @@ scripts/flows/touchpad_flow.py
 scripts/flows/gesture_flow.py
 scripts/flows/gpu_hdr_flow.py
 scripts/flows/share_cursor_flow.py
+scripts/flows/multi_output_scale_flow.py

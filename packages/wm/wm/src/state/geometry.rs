@@ -34,10 +34,10 @@ impl Surface {
         Rect::new(x, y, self.image_w, self.image_h)
     }
 
-    /// Sets `geometry` from the committed logical window geometry at `scale`,
-    /// clamped to the image. Returns whether it changed.
-    pub fn refresh_geometry(&mut self, output: crate::scale::Scale) -> bool {
-        let scale = self.output_scale(output);
+    /// Sets `geometry` from the committed logical window geometry at the
+    /// surface scale, clamped to the image. Returns whether it changed.
+    pub fn refresh_geometry(&mut self) -> bool {
+        let scale = self.scale;
         let image = Rect::new(0, 0, self.image_w, self.image_h);
 
         // X11 clients state their shadow as `_GTK_FRAME_EXTENTS`; the
@@ -67,14 +67,9 @@ impl Surface {
         changed
     }
 
-    /// Scale this surface's logical units have: native X11 clients count
-    /// output pixels, everything else uses the output scale.
-    pub fn output_scale(&self, output: crate::scale::Scale) -> crate::scale::Scale {
-        if self.xnative {
-            crate::scale::Scale::ONE
-        } else {
-            output
-        }
+    /// Border width at the scale of the output this surface is on.
+    pub fn border_width(&self) -> i32 {
+        crate::scale::border::width(self.decoration_scale)
     }
 
     pub fn content(&self) -> Rect {
@@ -84,7 +79,7 @@ impl Surface {
     /// Content area when the tile is `tile`.
     pub fn content_in(&self, tile: Rect) -> Rect {
         if self.border {
-            tile.inset_by(crate::scale::border::width())
+            tile.inset_by(self.border_width())
         } else {
             tile
         }

@@ -64,14 +64,13 @@ impl State {
     /// Places every popup by the active text field's cursor, or hides it.
     pub(crate) fn position_input_popups(&mut self) {
         let bounds = self.bounds();
-        let scale = self.scale;
         let cursor = self.ime.cursor().and_then(|(surface, rectangle)| {
-            let origin = self
+            let field = self
                 .surfaces
                 .iter()
-                .find(|s| s.obj == *surface && s.rect.is_some())?
-                .buffer_rect();
-            let (x, y, w, h) = scale.rect_to_physical(rectangle);
+                .find(|s| s.obj == *surface && s.rect.is_some())?;
+            let origin = field.buffer_rect();
+            let (x, y, w, h) = field.scale.rect_to_physical(rectangle);
 
             Some(Rect::new(origin.x + x, origin.y + y, w, h))
         });
@@ -103,7 +102,7 @@ impl State {
                 continue;
             };
 
-            let local = scale.rect_to_logical((
+            let local = s.scale.rect_to_logical((
                 cursor.x - placed.x,
                 cursor.y - placed.y,
                 cursor.w,

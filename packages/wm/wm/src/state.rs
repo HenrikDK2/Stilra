@@ -17,6 +17,9 @@ mod scaled;
 mod shm;
 mod size_sync;
 mod surface;
+mod surface_outputs;
+pub(crate) use surface_outputs::output_bit;
+mod surface_scale;
 pub use size_sync::SizeSync;
 pub use surface::Surface;
 mod time_scale;
@@ -285,11 +288,6 @@ impl State {
 
     pub fn bounds(&self) -> Rect {
         Rect::new(0, 0, self.w, self.h)
-    }
-
-    /// Output size in logical units.
-    pub fn logical_size(&self) -> (i32, i32) {
-        self.scale.size_to_logical((self.w, self.h))
     }
 
     pub fn surface_mut(&mut self, obj: &WlSurface) -> Option<&mut Surface> {

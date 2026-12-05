@@ -19,6 +19,8 @@ pub(crate) struct Picture<'a> {
     pub content: Rect,
     /// Straight RGBA border color, if the window has a border.
     pub border: Option<[u8; 4]>,
+    /// Border width in physical pixels at the window's scale.
+    pub border_width: i32,
 }
 
 impl<'a> Picture<'a> {
@@ -35,6 +37,7 @@ impl<'a> Picture<'a> {
             buffer: surface.buffer_rect_in(content),
             content,
             border: surface.border.then_some(surface.border_color),
+            border_width: surface.border_width(),
         }
     }
 }
@@ -50,6 +53,7 @@ pub(crate) struct Placement {
     pub opacity: f32,
     /// Premultiplied RGBA border color.
     pub border: Option<[f32; 4]>,
+    pub border_width: i32,
 }
 
 impl Placement {
@@ -64,6 +68,7 @@ impl Placement {
                 image: picture.buffer,
                 opacity: 1.0,
                 border: picture.border.map(|color| premultiplied(color, 1.0)),
+                border_width: picture.border_width,
             });
         };
 
@@ -89,6 +94,7 @@ impl Placement {
             image,
             opacity,
             border: picture.border.map(|color| premultiplied(color, opacity)),
+            border_width: picture.border_width,
         }
     }
 }
@@ -128,6 +134,7 @@ pub(crate) fn paint(
             visual.tile,
             damage,
             [color[0], color[1], color[2], alpha],
+            picture.border_width,
         );
     }
 

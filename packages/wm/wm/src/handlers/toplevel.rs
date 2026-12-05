@@ -67,7 +67,7 @@ impl Surface {
         let rect = if full {
             bounds
         } else {
-            model.next_window().inset_by(crate::scale::border::width())
+            model.next_window().inset_by(self.border_width())
         };
         self.next_configure = Some((rect.w.max(1), rect.h.max(1), true, full));
     }
@@ -149,7 +149,6 @@ requests!(
         else {
             return;
         };
-        let scale = s.scale;
         let top = &mut s.surfaces[index];
 
         match req {
@@ -190,10 +189,10 @@ requests!(
                 }
             }
             xdg_toplevel::Request::SetMinSize { width, height } => {
-                top.pending_limits.min = scale.size_to_physical((width, height))
+                top.pending_limits.min = top.scale.size_to_physical((width, height))
             }
             xdg_toplevel::Request::SetMaxSize { width, height } => {
-                top.pending_limits.max = scale.size_to_physical((width, height))
+                top.pending_limits.max = top.scale.size_to_physical((width, height))
             }
             xdg_toplevel::Request::SetMaximized => {
                 top.initial_float = Some(false);

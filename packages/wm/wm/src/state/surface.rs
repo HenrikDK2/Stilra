@@ -25,8 +25,6 @@ pub struct Surface {
     pub xrole: bool,
     pub xfloating: bool,
     pub xoverride: bool,
-    /// X11 client at native scale: buffer pixels are output pixels.
-    pub xnative: bool,
     /// `_GTK_FRAME_EXTENTS` of the X11 window (left, right, top, bottom, X units).
     pub xextents: Option<[i32; 4]>,
     pub xowner: u32,
@@ -73,6 +71,13 @@ pub struct Surface {
     pub layer_bounds: Rect,
     /// Output id a layer surface sits on; 0 for other roles.
     pub layer_output: u32,
+    /// Scale of the output this surface is on (largest overlap; children
+    /// follow their root). Buffers are placed and sizes sent at it.
+    pub scale: crate::scale::Scale,
+    /// Scale of the output, including when X11 buffer units differ.
+    pub(super) decoration_scale: crate::scale::Scale,
+    /// Outputs `wl_surface.enter` was sent for, as `output_bit`s.
+    pub(crate) entered: u32,
     pub stack: i8, // background -2, bottom -1, windows 0, top 1, overlay 2
     pub mapped: bool,
     pub commit_generation: u64,

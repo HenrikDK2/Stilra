@@ -517,30 +517,35 @@ Design: `docs/design/screenshare/README.md`. Decision: `docs/decisions/0004-scre
 
 ## Scale
 
-- `output { scale = 1 | 1.25 | 1.5 | 2 | ... }`: multiple of 1/120 from 0.5 to 4; other values are errors. Default 1; scale 1 changes nothing.
+- `output { scale = 1 | 1.25 | 1.5 | 2 | ... }`: multiple of 1/120 from 0.5 to 4; other values are errors. Default is the host scale when nested, or 1 otherwise; scale 1 changes nothing. `output NAME { scale }` wins for that output.
+- Each surface uses the scale of the output its window overlaps most (no overlap: its workspace's output; layer surfaces: their output; subsurfaces and popups: their root). Its buffers are placed, its configure sizes sent and its border drawn at that scale; moving onto an output with another scale resends the preferred scale, rebuilds the resampled image and reconfigures.
 - Logical units (physical / scale): gaps, configure sizes, popups and positioners, subsurface offsets, layer shell (sizes, margins, exclusive zone), Wayland pointer coordinates. Physical pixels: tiling, buffers, render, damage, capture, frame dumps; window borders are 2 logical px (`scale/border.rs`). Conversions live in one module (`scale.rs`): positions and rect edges `round(v * scale)`, sizes `round(size * scale)`, physical to logical `round(v / scale)` (output size too).
-- `wl_output.scale`: ceil(scale). `wl_output.mode`: physical size. `zxdg_output_manager_v1` v3: each output's logical position and size, then `wl_output.done`.
+- `wl_output.scale`: ceil(scale). `wl_output.mode`: physical size. `zxdg_output_manager_v1` v3: each output’s logical position and size, then `wl_output.done`.
 - `wl_surface.set_buffer_scale` (≥ 1, else `invalid_scale`) and `set_buffer_transform` (else `invalid_transform`) apply on commit. Surface size: buffer size, rotated by the transform, divided by the buffer scale; a viewport overrides it.
 - `wp_viewporter`: `set_source` crops (wl_fixed rect in surface-scaled buffer coordinates; all -1 unsets; other negatives `bad_value`); `set_destination` sets the surface size (-1,-1 unsets; other non-positive `bad_value`). Source without destination: size = source size, `bad_size` if not whole. Source outside the buffer at commit: `out_of_buffer`. Requests after the surface died: `no_surface`. Second viewport per surface: `viewport_exists`.
-- `wp_fractional_scale_manager_v1`: `preferred_scale` = scale × 120 on creation and on change. Second object per surface: `fractional_scale_exists`.
+- `wp_fractional_scale_manager_v1`: `preferred_scale` = surface scale × 120 on creation and on change. Second object per surface: `fractional_scale_exists`. `wl_compositor` v6: `wl_surface.preferred_buffer_scale` = ceil(surface scale) on creation and on change; `wl_surface.offset` and attach offsets are ignored.
 - Drawing: a surface fills its logical rect × scale. If the (cropped) buffer has exactly that physical size and no transform, pixels copy 1:1 (fractional client with viewport, integer client with buffer scale = scale, scale 1). Else the compositor scales: bilinear on Vulkan, the software resample kernels on software. Direct scanout and direct present take only 1:1 buffers covering the output, so a fullscreen game at native size keeps them.
 - Own clients (`panel`, `wm-wallpaper`, `wm-portal` picker, region, loupe and consent overlays) render at the exact scale: `stilra-wlclient` binds `wp_fractional_scale_manager_v1` and `wp_viewporter` when offered, draws buffers of `round(logical * preferred_scale / 120)` per axis (`stilra-scale`: same rounding as the compositor) and sets the viewport destination to the logical size. A preferred-scale change repaints the surface. Without either protocol: integer buffer scale (`ceil`, from `wl_output.scale` where the app tracks outputs; the portal overlays stay at 1). Layout, hit testing, damage, regions and pointer coordinates stay logical; `stilra-ui` paints at the scale (fonts `round(px * scale)`, icons looked up at the scaled size, line and ring widths, edges rounded so touching rects touch).
-- XWayland uses one scale across the packed canvas. In `native` mode (default), it sees each output at scale 1 in canvas pixels. The X root, window geometry, configure events and pointer coordinates use those pixels, and buffers draw 1:1. In `upscale` mode, the compositor divides the canvas by the global `output { scale }` for X coordinates and scales X buffers by that same factor. Output focus does not change it. Reload applies the mode live. Root `RESOURCE_MANAGER` carries `Xft.dpi` = 96 × the global configured scale in native mode, or 96 in upscale mode. Missing: XSETTINGS and X cursor size.
-- Cursor: theme shapes load at `XCURSOR_SIZE` × scale, the arrow scales with it; hotspots scale too. Client cursor surfaces scale by output scale / buffer scale.
-- Reload with a changed scale: every `wl_output` resends scale, mode and `done`; xdg-output resends logical size; fractional-scale objects get `preferred_scale`; every toplevel and layer surface is reconfigured at its new logical size; resampled images are rebuilt from the last buffer.
+- XWayland uses one scale across the packed canvas. In `native` mode (default), it sees each output at scale 1 in canvas pixels. The X root, window geometry, configure events and pointer coordinates use those pixels, and buffers draw 1:1. In `upscale` mode, the compositor divides the canvas by the primary output's scale for X coordinates and scales X buffers by that same factor. Output focus does not change it. Reload applies the mode live. Root `RESOURCE_MANAGER` carries `Xft.dpi` = 96 × the primary output's scale in native mode, or 96 in upscale mode. Missing: XSETTINGS and X cursor size.
+- Cursor: theme shapes load at `XCURSOR_SIZE` × scale of the output under the pointer, the arrow scales with it; hotspots scale too. Client cursor surfaces scale by output scale / buffer scale.
+- Reload with a changed scale or position: every `wl_output` resends geometry, scale, mode and `done`; xdg-output resends logical position and size; surfaces whose scale changed get `preferred_scale`, are reconfigured at their new logical size and have resampled images rebuilt from the last buffer.
 
 ## Outputs
 
 Design: [multi-output](design/multi-output.md).
 
-- `--outputs N` (headless, 1–8): N outputs `WM-1`..`WM-N`, each `--size`, side by side in the logical space (x = sum of logical widths to the left, y 0). One `wl_output` global per output (name, logical position in `geometry`, physical mode); xdg-output reports each logical position and size.
+- `--outputs N` (headless, 1–8): N outputs `WM-1`..`WM-N`, each `--size`, side by side in the logical space (x = right edge of the outputs before it, y 0) unless `output NAME { position = X,Y }` places it. One `wl_output` global per output (name, logical position in `geometry`, physical mode); xdg-output reports each logical position and size.
 - Canvas: outputs pack left to right into one frame (physical pixels); window rectangles, damage and frame dumps use canvas coordinates. Dumps hold the whole canvas.
 - Each output shows one workspace; output `i` starts on workspace `i + 1`. `Mod+N`: workspace shown on another output focuses that output, else it replaces the focused output's workspace. New windows open on the focused output.
 - Directional focus or swap past the last window in that direction moves focus, or the window, to the neighbour output (nearest whose center lies that way); the window follows into the first tiled slot.
 - The pointer focuses the output it moves onto (not while buttons are held, during drags, popup grabs or an exclusive layer surface). A floating window dropped with its center on another output joins that output's workspace.
-- Fullscreen fills the window's output. Layer surfaces sit on their requested output (null: focused output) and reserve its usable area.
+- Pointer: logical position; motion deltas (KMS, relative virtual pointer, relative-pointer events) are logical units of the output under the pointer. It moves inside the union of output rectangles: crosses where outputs touch, slides along edges where they do not. Absolute virtual pointer extent spans the logical bounding box of all outputs. X11 root coordinates follow the XWayland scaling mode.
+- Fullscreen fills the window's output. Layer surfaces sit on their requested output (null: focused output) and reserve its usable area; their first configure is sized for that output.
+- `wl_surface.enter`/`leave`: a mapped surface is on every output its rectangle overlaps; hidden or unmapped, on none. A `wl_output` bound later gets `enter` for surfaces already on it. Foreign toplevel `output_enter`/`output_leave` follow the same outputs.
+- Companions: panel and wallpaper create one layer surface per `wl_output` and follow global add/remove.
+- `output NAME { enabled = yes|no, scale, position = X,Y, mode = WxH[@Hz], hdr = yes|no }`: one output; unknown keys are errors. `mode` and `hdr` are parsed and kept for KMS planning and per-output HDR (roadmap).
 - `output NAME { enabled = no }`: output off. Its workspaces stay with their windows, hidden, reachable with `Mod+N`; its layer surfaces move to the primary output. Re-enabled, it shows the lowest workspace no output shows. One output always stays.
-- Leftovers: per-output scale and position, companions per output, KMS multi-connector, nested window per output (roadmap).
+- Leftovers: ext-workspace group per output, capture per output, KMS multi-connector, nested window per output, per-output HDR (roadmap).
 
 ## Tearing control
 
@@ -686,7 +691,8 @@ idle {
 | `kms-reject` | `<plane> <fourcc>:<modifier>` | import or TEST_ONLY refusal, blacklisted |
 | `color-repr` | `surface=<id> alpha=<m> coeffs=<c> range=<r>` | commit changes effective color representation |
 | `color` | `surface=<id> primaries=<p> tf=<tf> max=<nits>` | commit changes effective color description |
-| `output-scale` | `<scale>@<logical w>x<h>` | startup output scale, and each reload that changes it |
+| `output-scale` | `<scale>@<logical w>x<h>` | primary output scale at startup, and each reload that changes a scale or position |
+| `surface-scale` | `<surface id> <scale>` | a surface moved to another scale (output change or reload) |
 | `output` | `<name> canvas <x>,<y> <w>x<h> logical <x>,<y> scale <scale>` | per output after the output set changed (`--outputs`, enable, disable) |
 | `output-focus` | output name | pointer crossed onto another output, which takes keyboard focus |
 | `output-move` | `<window id> <output name>` | floating window dropped on another output joined its workspace |

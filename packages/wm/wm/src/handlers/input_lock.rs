@@ -57,10 +57,9 @@ impl State {
     /// Applies pointer constraints to real motion towards `(x, y)` and sends the motion
     /// delta to relative pointers of the client under the pointer.
     pub(crate) fn constrain_motion(&mut self, time: u32, x: f64, y: f64) -> Motion {
-        let (old_x, old_y) = self.host.position;
+        let (dx, dy) = self.logical_delta(self.host.position, (x, y));
         let over = self.host.over.clone();
-        self.input_lock
-            .relative_motion(over.as_ref(), time, x - old_x, y - old_y);
+        self.input_lock.relative_motion(over.as_ref(), time, dx, dy);
         self.input_lock.sync_constraints(over.as_ref());
 
         let Some(kind) = self.input_lock.active_constraint() else {

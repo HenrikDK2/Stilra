@@ -48,6 +48,8 @@ struct Workspace {
     tile_revision: u64,
     /// A manual first tile fills even layouts that reserve empty columns.
     full_tile: Option<u32>,
+    /// Gap scale (120ths) the workspace was last tiled with: its monitor's.
+    gap_scale: u32,
 }
 
 impl Workspace {
@@ -85,7 +87,7 @@ pub struct Desktop {
     focused: usize,
     /// Never empty.
     layouts: Vec<Layout>,
-    /// Output scale in 120ths; configured gaps are logical and grow with it.
+    /// Gap scale (120ths) new monitors start with.
     gap_scale: u32,
 }
 
@@ -94,6 +96,8 @@ pub struct Desktop {
 struct Monitor {
     area: Rect,
     workspace: usize,
+    /// Output scale in 120ths; configured gaps are logical and grow with it.
+    gap_scale: u32,
 }
 
 impl Desktop {
@@ -104,11 +108,16 @@ impl Desktop {
 
         for space in &mut spaces {
             space.area = area;
+            space.gap_scale = 120;
         }
 
         Self {
             spaces,
-            monitors: vec![Monitor { area, workspace: 0 }],
+            monitors: vec![Monitor {
+                area,
+                workspace: 0,
+                gap_scale: 120,
+            }],
             focused: 0,
             layouts,
             gap_scale: 120,
@@ -120,18 +129,45 @@ impl Desktop {
         self.monitors[self.focused].workspace
     }
 
-    /// Sets the output scale (120ths) that multiplies configured gaps, and
-    /// retiles every workspace when it changed.
+    /// Sets the output scale (120ths) that multiplies configured gaps on
+    /// every monitor, and retiles every workspace when it changed.
     pub fn set_gap_scale(&mut self, units_120: u32) {
-        if units_120 == self.gap_scale {
+        let unchanged =
+            units_120 == self.gap_scale && self.monitors.iter().all(|m| m.gap_scale == units_120);
+
+        if unchanged {
             return;
         }
 
         self.gap_scale = units_120;
 
+        for monitor in &mut self.monitors {
+            monitor.gap_scale = units_120;
+        }
+
+        for space in &mut self.spaces {
+            space.gap_scale = units_120;
+        }
+
         for i in 0..self.spaces.len() {
             self.retile(i)
         }
+    }
+
+    /// Sets one monitor's output scale (120ths) for gaps and retiles the
+    /// workspace it shows when it changed.
+    pub fn set_monitor_gap_scale(&mut self, monitor: usize, units_120: u32) {
+        let Some(shown) = self.monitors.get_mut(monitor) else {
+            return;
+        };
+
+        if shown.gap_scale == units_120 {
+            return;
+        }
+
+        shown.gap_scale = units_120;
+        let workspace = shown.workspace;
+        self.retile(workspace);
     }
 
     pub fn active_workspace(&self) -> usize {
@@ -166,13 +202,18 @@ impl Desktop {
     }
 
     fn retile(&mut self, workspace: usize) {
+        // Shown workspaces take their monitor's gap scale; hidden ones keep theirs.
+        if let Some(monitor) = self.monitor_of_workspace(workspace) {
+            self.spaces[workspace].gap_scale = self.monitors[monitor].gap_scale;
+        }
+
         let space = &mut self.spaces[workspace];
         space.tile_revision = space.tile_revision.wrapping_add(1);
         let area = space.area;
         let layout = &self.layouts[space.layout];
 
         if space.tiled() == 1 && space.full_tile == Some(space.windows[0].id) {
-            space.windows[0].rect = layout.full_tile(area, self.gap_scale);
+            space.windows[0].rect = layout.full_tile(area, space.gap_scale);
             return;
         }
 
@@ -181,7 +222,7 @@ impl Desktop {
             area.w,
             area.h,
             space.tiled(),
-            self.gap_scale,
+            space.gap_scale,
             |i, mut rect| {
                 rect.x += area.x;
                 rect.y += area.y;
@@ -204,7 +245,7 @@ impl Desktop {
             area.w,
             area.h,
             space.tiled() + 1,
-            self.gap_scale,
+            self.monitors[self.focused].gap_scale,
             |i, tile| {
                 if i == slot {
                     rect = tile

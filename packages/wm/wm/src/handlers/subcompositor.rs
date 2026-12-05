@@ -312,12 +312,12 @@ impl State {
                     .surfaces
                     .iter()
                     .find(|w| w.obj == sub.parent)
-                    .and_then(|p| p.rect.map(|_| p.buffer_rect()))
+                    .and_then(|p| p.rect.map(|_| (p.buffer_rect(), p.scale)))
                     .filter(|_| s.mapped)
-                    .map(|p| {
+                    .map(|(p, scale)| {
                         Rect::new(
-                            p.x.saturating_add(self.scale.to_physical(sub.offset.0)),
-                            p.y.saturating_add(self.scale.to_physical(sub.offset.1)),
+                            p.x.saturating_add(scale.to_physical(sub.offset.0)),
+                            p.y.saturating_add(scale.to_physical(sub.offset.1)),
                             s.image_w,
                             s.image_h,
                         )

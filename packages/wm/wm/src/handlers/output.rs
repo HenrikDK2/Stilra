@@ -51,6 +51,7 @@ impl GlobalDispatch<wl_output::WlOutput, u32> for State {
         }
 
         s.panel.output_enter(&out);
+        s.enter_bound_output(&out);
         s.wl_outputs.push(out);
         s.foreign.changed();
     }
@@ -181,7 +182,8 @@ impl State {
     }
 
     /// Resends output geometry, scale, mode and logical size after the
-    /// layout or a scale changed, then the preferred scale of every surface.
+    /// layout or a scale changed. Surfaces get their preferred scale on the
+    /// next arrange (`State::assign_surface_scales`).
     pub fn announce_scale(&mut self) {
         self.xdg_outputs.retain(Resource::is_alive);
         self.wl_outputs.retain(Resource::is_alive);
@@ -211,12 +213,6 @@ impl State {
         for output in &self.wl_outputs {
             if output.version() >= 2 {
                 output.done();
-            }
-        }
-
-        for surface in &self.surfaces {
-            if let Some(object) = &surface.scaling.fractional {
-                object.preferred_scale(surface.output_scale(self.scale).units_120());
             }
         }
     }

@@ -13,13 +13,13 @@ Behavior lives in `phase1.md`, history in git. Slice done: remove it from **Now*
 
 | Work | Area |
 | --- | --- |
-| Multi-output phase 2: per-output scale, `output NAME { scale, position, mode, hdr }`, panel/wallpaper per output, per-output capture and damage | outputs |
 | OSD + power menu | shell |
 | Qt clients: outputs at startup, text-input enter/leave order | wm |
 | Tooling speed round 2 (optimization rounds) | tooling |
 
 ## Next (unblocked, not started)
 
+- **Outputs:** ext-workspace group per output; per-output capture source, picker, damage and frame callbacks; KMS multi-connector planning (`mode`); nested host window per output; per-output HDR/color (`hdr`); panel-per-output flow.
 - **Tests:** Rail menu and right-click flows exceed the 0.5 s budget under CPU contention.
 - **Panel:** Bluetooth pairing and connect; Sound inputs; calendar month scroll flow; card flows for notification inline reply and media title paging; flows for app icon and muted glyph; slider keyboard focus; incremental repaint on workspace switch; flows for wheel window cycling and X11 urgency.
 - **Screen sharing:** shortcut manage UI (D-Bus entry exists); Num Lock from keyboard LED; shortcut dialog search/scroll; embedded cursor scaled with the stream; free slot for metadata cursor moves.
@@ -54,6 +54,7 @@ Behavior lives in `phase1.md`, history in git. Slice done: remove it from **Now*
 - **Scale:** nested window at host scale (no host resample), output scale, fractional scale in wm and `stilra-wlclient`, viewporter, XWayland native scaling, window geometry, client cursors, KMS cursor plane.
 - **Nested:** host-scale buffers and sharp text, live scale and resize, inner scale override, scaled input. Bench row `client_frames_nested_scaled`.
 - **Outputs:** multi-output phase 1 (output list, per-output workspaces, hotplug, crossing, layer shell).
+- **Outputs:** per-output scale and position, output enter/leave for surfaces and foreign toplevels, panel and wallpaper per output ([design](design/multi-output.md)).
 - **Color:** vividness, brightness, night light, ICC on HDR and SDR outputs; HDR capture offer; panel color IPC.
 - **Window management and input:** Shift-drag tiling preview (`window { tile-drag-key }`), animations, focus follows mouse, IME, nested desktop, input blocks, touchpad, gestures, workspace swipe, touchscreen, tablet basics, XKB layouts.
 - **Session:** session lock + `lock` component, lock surface per output, captures blank while locked, lock follows XKB layouts.

@@ -1,12 +1,19 @@
 use super::*;
 
 impl State {
+    #[expect(clippy::too_many_lines, reason = "one line per Surface field")]
     pub fn new_surface(&mut self, obj: WlSurface) {
         let id = self.next_id;
         self.next_id += 1;
         self.child_queue.reserve(self.surfaces.len() + 1);
         let xclient = self.track_xclient(&obj);
-        let xclient_native = self.xnative && xclient.is_some();
+        let decoration_scale = self.focused_output_scale();
+
+        let scale = if xclient.is_some() {
+            self.xscale()
+        } else {
+            decoration_scale
+        };
 
         self.surfaces.push(Surface {
             dma: Default::default(),
@@ -29,7 +36,6 @@ impl State {
             xrole: false,
             xfloating: false,
             xoverride: false,
-            xnative: xclient_native,
             xextents: None,
             xowner: 0,
             xpressed: [0; 4],
@@ -68,6 +74,9 @@ impl State {
             pending_layer: Default::default(),
             layer_bounds: Rect::default(),
             layer_output: 0,
+            scale,
+            decoration_scale,
+            entered: 0,
             stack: 0,
             mapped: false,
             commit_generation: 0,
@@ -102,6 +111,11 @@ impl State {
             next_configure: None,
             size: SizeSync::default(),
         });
+
+        // Clients draw their first buffer at the focused output's scale.
+        if let Some(surface) = self.surfaces.last() {
+            surface.send_preferred_scale();
+        }
     }
 
     fn track_xclient(&mut self, obj: &WlSurface) -> Option<wayland_server::backend::ClientId> {

@@ -240,7 +240,7 @@ impl Manager {
                 s.panel.dirty = true;
             }
 
-            apply_extents(w, surf, s.scale, &mut s.dirty);
+            apply_extents(w, surf, &mut s.dirty);
 
             if std::mem::take(&mut w.class_changed) {
                 s.panel.dirty = true;
@@ -342,7 +342,6 @@ fn configure_managed(
 fn apply_extents(
     window: &mut Window,
     surface: &mut crate::state::Surface,
-    output: crate::scale::Scale,
     dirty: &mut crate::render::Damage,
 ) {
     if !std::mem::take(&mut window.extents_changed) {
@@ -352,7 +351,7 @@ fn apply_extents(
     surface.xextents = window.extents;
     window.rect = None;
 
-    if surface.refresh_geometry(output)
+    if surface.refresh_geometry()
         && let Some(rect) = surface.rect
     {
         dirty.add(rect);
