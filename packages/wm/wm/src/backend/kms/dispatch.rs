@@ -107,7 +107,7 @@ impl Session<'_> {
                 let down = e.value == 1;
                 let device = self.inputs[slot].as_mut().unwrap();
 
-                if e.kind == 1 && down && e.code < 256 {
+                if device.typing_keyboard && e.kind == 1 && down && e.code < 256 {
                     let at = e.seconds * 1_000_000 + e.microseconds;
                     s.devices.typing(at as u64);
                 }
@@ -141,7 +141,7 @@ impl Session<'_> {
                 match (e.kind, e.code) {
                     (0, 3) => device.dropped = true,
                     // EV_LED / LED_NUML reports the kernel's effective indicator.
-                    (0x11, 0) if device.is_keyboard => s.set_num_lock(e.value != 0),
+                    (0x11, 0) if device.typing_keyboard => s.set_num_lock(e.value != 0),
                     (1, code) if matches!(code, 0..=255 | 272..=279) && (down || e.value == 0) => {
                         let i = usize::from(code);
                         let pressed = &mut device.pressed[i];

@@ -92,7 +92,7 @@ impl Session<'_> {
         );
         stilra_log::debug!("input", opened = inputs().count(), "Probed evdev devices");
 
-        if keyboards == 0 {
+        if !inputs().any(|input| input.typing_keyboard) {
             return Err("no accessible evdev keyboard for emergency exit".into());
         }
 
@@ -100,7 +100,7 @@ impl Session<'_> {
             .inputs
             .iter()
             .flatten()
-            .filter(|input| input.is_keyboard)
+            .filter(|input| input.typing_keyboard)
             .find_map(|input| input.device.num_lock_led().ok().flatten());
 
         if let Some(enabled) = num_lock {
@@ -111,7 +111,7 @@ impl Session<'_> {
             self.inputs
                 .iter()
                 .flatten()
-                .filter(|input| input.is_keyboard)
+                .filter(|input| input.typing_keyboard)
                 .find_map(|input| input.device.caps_lock_led().ok().flatten())
         });
 
@@ -124,9 +124,9 @@ impl Session<'_> {
             name,
             device,
             kind,
-            keyboard,
+            capabilities,
         } = input;
-        let Some(mut routed) = Routed::classify(kind, &name, &device) else {
+        let Some(mut routed) = Routed::classify(kind, &name, &device, &capabilities) else {
             stilra_log::warn!(
                 "input",
                 "skipping {} ({name}): invalid {kind:?} axis ranges",
@@ -160,10 +160,18 @@ impl Session<'_> {
             .unwrap_or(self.inputs.len());
         self.poll
             .watch(device.as_fd(), super::INPUT_TOKEN_BASE + slot as u64)?;
-        stilra_log::warn!(
+        let keyboard = kind == evdev::Kind::Keyboard;
+        let typing_keyboard = keyboard && capabilities.keyboard();
+        stilra_log::info!(
             "input",
-            "KMS input slot={slot} {} ({name}) kind={kind:?}",
-            path.display()
+            slot = slot,
+            device = path,
+            name = name,
+            kind = kind,
+            keyboard = keyboard,
+            pointer = routed.as_ref().is_some_and(Routed::pointer),
+            touch = routed.as_ref().is_some_and(Routed::touch),
+            "opened KMS input device"
         );
         let mut pressed = [false; 280];
 
@@ -181,6 +189,7 @@ impl Session<'_> {
             .push(Event::Number("kms-input-add", slot as u64));
         let input = Some(KeyboardPointer {
             is_keyboard: keyboard,
+            typing_keyboard,
             path,
             node: metadata.into(),
             device,
