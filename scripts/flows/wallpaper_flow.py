@@ -9,6 +9,7 @@ from pathlib import Path
 
 from flow_session import scratch
 from frame_pixels import Frame
+from session_io import recorded_frames
 
 
 def png(kind, depth, interlace):
@@ -296,6 +297,48 @@ def slideshow(session, binary, line, effect):
         if effect in ("slide","wipe"):
             assert partial_damage, effect
 
+        retire(p)
+        s.finish()
+
+    if effect != "none":
+        return
+
+    with scratch() as frames_dir, session(
+        "--size", "64x64", env={"WM_TEST_ANIMATION_FRAMES": str(frames_dir)}
+    ) as s:
+        folder = s.path / "slides"
+        folder.mkdir()
+        paths = [folder / f"{value}.ppm" for value in (45, 205)]
+
+        for path, value in zip(paths, (45, 205)):
+            path.write_bytes(Frame.solid(1, 1, value).ppm())
+
+        p = launch(s, binary, line, "-i", folder, "--order", "random", "--interval",
+                   "25ms", "--transition", "none", "-c", "#123456")
+        previous = None
+
+        for _ in range(8):
+            line(p.stderr, rb"wl_buffer.*\.release,")
+            sample = s.frame().pixel(0, 0)[0]
+            assert sample in (45, 205) and sample != previous, (previous, sample)
+            previous = sample
+
+        frames = recorded_frames(frames_dir)
+
+        for path in paths:
+            path.unlink()
+
+        errors = set()
+
+        while len(errors) < len(paths):
+            error = line(p.stderr, rb"wallpaper: .*\.ppm:")
+            errors.add(error.split(b":", 2)[1])
+
+        for data in frames:
+            if Frame.parse(data).pixel(0, 0) == (18, 52, 86):
+                break
+
+        frames.close()
         retire(p)
         s.finish()
 

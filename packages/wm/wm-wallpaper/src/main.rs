@@ -78,10 +78,12 @@ fn wake_time(screen: &Screen, now: u64, prefetch_at: u64, interval: u64) -> Opti
     } else {
         screen.deadline
     };
-    let rotates = screen.working || screen.playlist.as_ref().is_some_and(Playlist::multiple);
+    let active = screen.next.is_some()
+        || screen.working
+        || screen.playlist.as_ref().is_some_and(Playlist::multiple);
     let idle = screen.current.is_some() && !screen.transition.running();
 
-    (idle && wake > now && interval > 0 && rotates).then_some(wake)
+    (idle && wake > now && interval > 0 && active).then_some(wake)
 }
 
 impl State {
