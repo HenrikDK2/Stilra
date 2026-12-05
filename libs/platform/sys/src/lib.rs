@@ -29,6 +29,7 @@ pub mod opacity;
 pub mod peercred;
 pub mod pool;
 pub mod rename;
+pub mod secret;
 #[path = "../shaders/mod.rs"]
 pub mod shaders;
 pub mod shared_mapping;
