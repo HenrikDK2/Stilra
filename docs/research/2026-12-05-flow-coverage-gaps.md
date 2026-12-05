@@ -15,8 +15,8 @@ Baseline `e1dabf7a`. References are line numbers in `docs/phase1.md` at that rev
 | Translucency | 243 → Duplicate background effect object is rejected without disturbing other clients. | `background_effect_flow` covers region updates and destruction | Closed by `background-blur` |
 | Wallpaper | 264 → Random selection avoids consecutive repeats and an exhausted directory falls back to solid color. | `wallpaper_flow.slideshow` | Closed — fixed the final prepared frame losing its paint deadline |
 | Animations | 290 → Close during drag or direct presentation removes the frame without a closing snapshot. | `animation_flow`, `kms_scanout_flow` | Closed by `animations` |
-| Panel | 346 → Panel stays usable when a peer owns the notification name and takes over when that peer exits. | `panel_flow`, `panel_devices_flow`, `companion_flow` | Open |
-| Panel | 357 → Track change resets playback title pagination to page one. | `panel_rail_flow`, `panel_dashboard_flow` | Open |
+| Panel | 346 → Panel stays usable when a peer owns the notification name and takes over when that peer exits. | `panel_flow`, `panel_devices_flow`, `companion_flow` | Closed by `panel-notification-pixels` |
+| Panel | 357 → Track change resets playback title pagination to page one. | `panel_rail_flow`, `panel_dashboard_flow` | Closed by `panel-media-title-pages` |
 | OSD | 366 → Initial locked Caps Lock state sync opens no popup. | `osd-caps-key` | Open |
 | Files | 412 → Per-folder view and sort survive a process restart and old entries are evicted at 512. | `files_flow`, files component tests | Open |
 | Backends | 440 → A real KMS session restores the previous HDR property values on exit. Hardware acceptance. | `kms_hdr_flow` exercises the property plan | Skipped — requires real KMS hardware |

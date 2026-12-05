@@ -4,6 +4,9 @@ Each flow starts only the fixtures it needs, alongside the wm color controls.
 Detail cards open inline under their row (accordion).
 """
 
+from jeepney import DBusAddress, new_method_call
+from jeepney.io.blocking import open_dbus_connection
+
 from panel_audio_fixture import SET_STREAM_MUTE, SET_STREAM_VOLUME, sink_input
 from panel_dashboard_geometry import (
     CARD_LEVEL,
@@ -206,15 +209,34 @@ def panel_media_title_pages():
         fixture.key("Down")
         fixture.panel.wait(rb"^popup-frame-ready$")
         second = fixture.frame()
-        fixture.key("Up")
-        fixture.panel.wait(rb"^popup-frame-ready$")
-        last = fixture.frame()
 
         def title(frame):
             return frame[3 * fixture.width * (media[1] - 33) : 3 * fixture.width * (media[1] + 20)]
 
         assert title(first) != title(second)
-        assert title(first) == title(last)
+
+        player = DBusAddress(
+            "/org/mpris/MediaPlayer2", bus_name="org.mpris.MediaPlayer2.PanelFixture",
+            interface="org.mpris.MediaPlayer2.Player",
+        )
+        with open_dbus_connection(fixture.current.env["DBUS_SESSION_BUS_ADDRESS"]) as connection:
+            connection.send_and_get_reply(new_method_call(player, "Next"))
+            fixture.panel.wait(rb"^popup-frame-ready$")
+            changed = fixture.frame()
+            fixture.key("Down")
+            fixture.panel.wait(rb"^popup-frame-ready$")
+            changed_second = fixture.frame()
+            assert title(changed) != title(changed_second)
+
+            connection.send_and_get_reply(new_method_call(player, "Previous"))
+            fixture.panel.wait(rb"^popup-frame-ready$")
+            assert title(first) == title(fixture.frame())
+
+        fixture.key("Down")
+        fixture.panel.wait(rb"^popup-frame-ready$")
+        fixture.key("Up")
+        fixture.panel.wait(rb"^popup-frame-ready$")
+        assert title(first) == title(fixture.frame())
         fixture.key("Escape")
         fixture.panel.wait(rb"xdg_popup@\d+\.destroy\(")
 
