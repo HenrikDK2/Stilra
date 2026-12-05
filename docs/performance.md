@@ -32,6 +32,8 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 - Clamp an effect's input to the area it fills (rail blur 335 -> 4.6 µs/frame).
 - Reconcile only changed objects; build tables and indexes once, keep them across unchanged reloads (73074b9).
 - Specialize exact ratios and unscaled cases: own loop, blend straight from source, no per-row gather (software retile 4365 -> 1987 µs).
+- Mostly-empty masks (rings, outlines): blend the edge and corner parts only, never scan the interior (ring 912x80 px 24 -> 6.5 µs).
+- Key files read by many consumers: keep only the group and keys used, drop other-locale keys unallocated (182 `.desktop` full scan 4.2 -> 2.75 ms).
 
 ## Caches and lazy resources
 
@@ -56,6 +58,7 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 
 - Reuse scratch while active; shrink when the consumer leaves (fb40dde 28.13 -> 0.02 MiB).
 - Bound every cache by entries and bytes; report retained bytes (33b57b7 31.5 -> 4.0 MB).
+- One loaded copy per font file, shared by every family that falls back to it (panel PSS 11150 -> 8884 KiB, startup min 13.6 -> 12.8 ms).
 - Free large data after its last consumer; dedicated mappings return pages, heap may not (44933b5 29 -> 0.8 MiB).
 - Prepare large data just in time; drop cold source pages after import (a5e8134 57 -> 1 MiB).
 - Retain only what output does not already preserve; reclaim only storage the next update will not rewrite (f201ce90 2463 -> 713 µs).
@@ -84,6 +87,8 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 - Reuse existing kernels, pools, caches (5375da2); parse in one streaming pass into borrowed slices (3.10 -> 2.73 ms).
 - Full-frame kernels: SIMD with scalar tail and identical output first; check asm for leftover calls (1820b42 16.6 -> 1.35 ms).
 - Pass hot-kernel inputs as separate arguments, not a struct (b167ceb1 +5 % rejected).
+- Slice `==` on small blocks calls `bcmp` each; an xor/or fold vectorizes inline.
+- Baseline x86-64 (SSE2) has no vector 32-bit multiply: the packed-lane translucent blend runs scalar. `-C target-cpu=x86-64-v3` cut a 912x80 px fill 47 -> 18 µs (frame 1187 -> 392 µs); per-channel u16 (47 -> 68 µs) and two-pixel u64 (47 -> 77 µs) rewrites lost. Fix needs a `libs/sys` AVX2 kernel or a build flag.
 - Re-time readability refactors of inner loops; hoist invariant fields (bbf277e).
 
 ## Measure honestly
