@@ -74,12 +74,12 @@ const GLASS_WIDTH: i32 = 332;
 pub const EMPTY_HEIGHT: i32 = 36;
 
 /// The detail card open under its row: control slot, current height (animated) and the
-/// height it grows towards.
+/// full height used to scale the gap during both animation directions.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Opened {
     pub slot: usize,
     pub height: i32,
-    pub target: i32,
+    pub full_height: i32,
 }
 
 /// Dashboard geometry in logical coordinates relative to the parent layer surface.
@@ -218,7 +218,7 @@ impl Layout {
             };
 
             stack.card = Rect::new(CONTENT_X, *cursor, CONTENT_WIDTH, opened.height);
-            *cursor += opened.height + GAP * opened.height / opened.target.max(1);
+            *cursor += opened.height + GAP * opened.height / opened.full_height.max(1);
         };
 
         for slot in tiles.slots().filter(|slot| SLIDERS.contains(slot)) {

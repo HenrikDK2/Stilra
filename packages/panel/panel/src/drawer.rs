@@ -249,7 +249,7 @@ impl crate::Screen {
         let opened = self.expand.slot.map(|slot| Opened {
             slot,
             height: self.expand.height,
-            target: self.expand.target,
+            full_height: self.expand.full_height,
         });
 
         Layout::new(
