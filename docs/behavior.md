@@ -426,6 +426,8 @@ See [output setup and lifecycle](design/multi-output.md#outputs).
 
 Mice, touchpads and touchscreens (`libs/platform/input`, `input/input_devices/`) are decoded by wm from evdev records. Keyboards keep their own key path. Split motion, wheel and mouse-button nodes use the same pointer options as a mouse, including nodes shared with a keyboard. Absolute mice map their axis ranges to the output. High-resolution wheel events take precedence over legacy detents on the same axis in one report.
 
+Relative axes with a left mouse button identify a mouse even when its node advertises keyboard keys. Consumer control keys use the keyboard path. KMS requires a typing keyboard for emergency exit and reports the pointer, keyboard and touch roles of each opened node.
+
 `input <pattern> { ... }` blocks set options for devices whose name matches (lowercase wildcard `*` at either end, no spaces; later blocks win). Keys: `accel = flat|adaptive`, `speed = -1..1`, `natural-scroll`, `tap`, `left-handed`, `disable-while-typing` (yes/no), `scroll-method = two-finger|edge|on-button-down|none`, `repeat-rate = 1..200`, `repeat-delay = 50..5000` (seat keyboard; last block setting them wins). Defaults: mice flat, no accel change, wheel only; touchpads adaptive, tap on, two-finger scroll, typing protection on. Changes apply live on reload, including `repeat_info` to bound keyboards. Left-handed swaps left and right buttons of that device. Relative pointer events report motion in logical units across output scales, including while locked or at an output edge. Decoders supply separate accelerated and pre-acceleration deltas. Absolute backends derive both deltas from consecutive positions.
 
 Touchpad: a tap (touch under 200 ms, travel under 2 mm) clicks left, two fingers right, three middle. With `click-method = clickfinger` (default), a physical click picks the button by finger count. With `button-areas`, a contact in the bottom 12% on the right half gives a right click; other contacts give a left click. `thumb-detection = yes` ignores contacts starting in the bottom 12% for motion, gestures and taps, while keeping them eligible for button areas. `tap-drag = yes` presses the primary button when a finger returns within 200 ms of a primary tap and releases it on lift. With `drag-lock = yes`, lift keeps the button held so a new stroke can continue the drag. A stationary tap or physical click ends the lock. These three options default to no. Two fingers scroll (`axis_source finger`, `axis_stop` at the end), natural scroll inverts. `edge`: one finger starting in the right 12% scrolls vertically. Two fingers choose between scroll and pinch by whichever travels 2 mm first. Contacts starting in the outer 4% of the width, reported as palm (`MT_TOOL_PALM`), or starting within 500 ms of a key press are ignored. Motion is 15 px per mm, then flat or adaptive gain (adaptive: 0.8 + 0.25 per px/ms, up to 2.5).
@@ -556,6 +558,9 @@ Each component writes to stderr and to its own append-only log under
 `STILRA_LOG_DIR` overrides the directory. The NixOS greeter service sets it to
 `/var/lib/stilra-greeter/logs`. A component retains its current log and two
 rotations of up to 2 MiB each.
+
+One-shot `wm` commands, including `--check-config`, `--default-config` and
+`--dry-run`, send diagnostics to stderr only and create no crash reports.
 
 Records carry Unix wall time in seconds, monotonic nanoseconds, PID, level,
 component and category. `STILRA_LOG` accepts a level or comma-separated level
