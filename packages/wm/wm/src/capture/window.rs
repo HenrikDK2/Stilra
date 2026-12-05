@@ -21,11 +21,16 @@ use super::{
     damage::FrameDamage,
     exclude::Layout,
     flush::{Delivery, deliver},
+    handoff::Lender,
     lifecycle::send_constraints,
     overlay::Overlay,
 };
 
-use crate::{state::State, trace::Event};
+use crate::{
+    state::{PixelStorage, State},
+    trace::Event,
+};
+
 use composite::{Canvas, FrameSpan, Image, single_image};
 use tree::Members;
 use wayland_protocols::ext::image_copy_capture::v1::server as ext;
@@ -44,7 +49,7 @@ pub(crate) struct Window {
     /// Tree damage not yet composited into `staging`.
     fresh: FrameDamage,
     /// Composited window image; allocated only when the tree is more than one opaque surface.
-    staging: Vec<u8>,
+    staging: PixelStorage,
     /// `staging` holds the window everywhere outside `fresh`.
     staged: bool,
     /// Armed frame whose hidden-surface frame callbacks already fired without a delivery.
@@ -85,7 +90,7 @@ impl State {
             bounds,
             layout: 0,
             fresh: FrameDamage::full(bounds),
-            staging: Vec::new(),
+            staging: PixelStorage::default(),
             staged: false,
             fired: None,
             exclusion: Layout::default(),
@@ -154,6 +159,11 @@ impl State {
             return Pass::Live;
         };
 
+        // A copy still running on the worker already counted as this frame's delivery.
+        if session.copying.is_some() {
+            return Pass::Live;
+        }
+
         let delivered = match self.deliver_window(index, root) {
             Ok(delivered) => delivered,
             Err(()) => return Pass::Failed,
@@ -204,7 +214,7 @@ impl State {
         window.bounds = bounds;
         window.fresh = FrameDamage::full(bounds);
         window.staged = false;
-        window.staging = Vec::new();
+        window.staging = PixelStorage::default();
 
         if let Some(object) = &session.object {
             send_constraints(object, (bounds.w, bounds.h), session.content);
@@ -271,11 +281,16 @@ impl State {
         let staging = std::mem::take(&mut window.staging);
         let exclusion = std::mem::take(&mut window.exclusion);
 
-        let (frame, stride) = match image {
-            Image::Pixels => (&toplevel.pixels[..], bounds.w as usize * BYTES_PER_PIXEL),
-            Image::Frame(offset) => (&self.frame[offset..], self.w as usize * BYTES_PER_PIXEL),
-            Image::Staging => (&staging[..], bounds.w as usize * BYTES_PER_PIXEL),
+        let window_stride = bounds.w as usize * BYTES_PER_PIXEL;
+
+        // The pixels the copy reads, the byte offset of the window origin, the stride.
+        let (pixels, offset, stride) = match image {
+            Image::Pixels => (&toplevel.pixels, 0, window_stride),
+            Image::Frame(offset) => (&self.frame, offset, self.w as usize * BYTES_PER_PIXEL),
+            Image::Staging => (&staging, 0, window_stride),
         };
+
+        let frame = &pixels[offset..];
 
         let source = Source {
             frame,
@@ -308,7 +323,11 @@ impl State {
             prepare_ns,
             trace: &mut self.trace,
             poll: &self.dma_poll,
-            lender: None,
+            lender: Some(Lender {
+                jobs: &mut self.capture.jobs,
+                frame: pixels,
+                offset,
+            }),
         };
 
         let result = deliver(session, delivery);
@@ -318,7 +337,8 @@ impl State {
             window.exclusion = exclusion;
         }
 
-        result.map(|()| session.seq != seq)
+        // A copy handed to the worker delivers the frame when it lands.
+        result.map(|()| session.seq != seq || session.copying.is_some())
     }
 
     fn toplevel_index(&self, surface: u32, generation: u64) -> Option<usize> {
@@ -349,7 +369,7 @@ impl Window {
 
         // Sized once per window size; steady-state frames reuse it.
         if self.staging.len() != bytes {
-            self.staging = vec![0; bytes];
+            self.staging = PixelStorage::new(bytes);
             self.staged = false;
         }
 

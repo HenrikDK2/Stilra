@@ -25,13 +25,16 @@ use stilra_sys::{event::Poll, time::monotonic_ns};
 use wayland_protocols::ext::image_copy_capture::v1::server as ext;
 use wm_core::layout::Rect;
 
-/// What lets a delivery run on the worker: the queue and the frame to lend.
+/// What lets a delivery run on the worker: the queue and the pixels to lend.
 pub(super) struct Lender<'a> {
     pub(super) jobs: &'a mut Jobs,
+    /// The composed frame, a toplevel's buffer or a window's staging image.
     pub(super) frame: &'a PixelStorage,
+    /// Byte offset of the copy's source origin in `frame`.
+    pub(super) offset: usize,
 }
 
-/// One output copy, decided on the main thread.
+/// One output or window copy, decided on the main thread.
 pub(super) struct Job {
     pub(super) index: usize,
     pub(super) damage: FrameDamage,
@@ -39,6 +42,8 @@ pub(super) struct Job {
     pub(super) draw: Option<(Rect, Rect)>,
     pub(super) stride: usize,
     pub(super) composed_ns: u64,
+    /// Main-thread time spent preparing the source (window composite).
+    pub(super) prepare_ns: u64,
 }
 
 /// Start `job` on the worker. `Err` means the session must stop.
@@ -58,6 +63,7 @@ pub(super) fn submit(
 
     let target = slot.target.clone();
     let lease = lender.frame.lend();
+    let offset = lender.offset;
     let protected = std::mem::take(&mut session.protect);
     let Job {
         index,
@@ -65,6 +71,7 @@ pub(super) fn submit(
         draw,
         stride,
         composed_ns,
+        prepare_ns,
     } = job;
 
     // Damage arriving during the copy belongs to the next frame.
@@ -72,7 +79,7 @@ pub(super) fn submit(
 
     let copy = move || {
         let source = Source {
-            frame: lease.bytes(),
+            frame: &lease.bytes()[offset..],
             stride,
             pool: None,
             lease: (!protected).then_some(&lease),
@@ -98,7 +105,7 @@ pub(super) fn submit(
         damage,
         cursor: draw.map(|(_, clipped)| clipped),
         composed_ns,
-        submit_ns: monotonic_ns() - start,
+        submit_ns: monotonic_ns() - start + prepare_ns,
     });
 
     Ok(())
