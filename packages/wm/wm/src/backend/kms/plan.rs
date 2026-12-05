@@ -57,6 +57,11 @@ impl Options {
                 settings,
                 super::Pixels::Memory(vec![0; s.frame.len() / 4]),
             );
+        } else {
+            let night = tuning.night.clone();
+
+            crate::render::sdr_output::configure(s, &tuning);
+            s.night_configure(night);
         }
     }
 

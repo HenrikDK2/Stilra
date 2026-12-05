@@ -112,7 +112,9 @@ impl State {
             .map(|output| output.description)
             .unwrap_or_default();
         let color_matches =
-            surface.ten_bit == output_ten_bit && *self.surface_color(surface) == output_description;
+            self.sdr_output.is_none()
+            && surface.ten_bit == output_ten_bit
+            && *self.surface_color(surface) == output_description;
 
         Layer {
             id: surface.id,

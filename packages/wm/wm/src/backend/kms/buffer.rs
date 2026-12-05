@@ -50,7 +50,7 @@ impl Buffer {
     }
 
     pub(super) fn matches_output(&self, state: &State) -> bool {
-        (self.format == drm::XR30) == state.output_color.is_some()
+        state.sdr_output.is_none() && (self.format == drm::XR30) == state.output_color.is_some()
     }
 
     /// Copies a presented dma-buf into this buffer. Damage reaches here only when the
@@ -131,7 +131,7 @@ impl Buffer {
                         let expand = |v: u8| (u32::from(v) << 2) | (u32::from(v) >> 6);
 
                         for (pixel, &[b, g, r, _]) in
-                            row.iter_mut().zip(s.frame[from..].as_chunks::<4>().0)
+                            row.iter_mut().zip(s.shown_frame()[from..].as_chunks::<4>().0)
                         {
                             *pixel = expand(r) << 20 | expand(g) << 10 | expand(b);
                         }
@@ -141,7 +141,7 @@ impl Buffer {
 
                     self.target.write(
                         y as usize * self.pitch + 4 * r.x as usize,
-                        &s.frame[from..from + 4 * r.w as usize],
+                        &s.shown_frame()[from..from + 4 * r.w as usize],
                     )?
                 }
             }

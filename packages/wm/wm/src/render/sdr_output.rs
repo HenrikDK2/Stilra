@@ -1,0 +1,194 @@
+//! SDR output stage: brightness, night light and ICC profile on outputs that
+//! show plain 8-bit sRGB (headless, nested, KMS without hardware LUTs).
+//!
+//! The composed frame stays untouched, so captures see the untuned image. The
+//! stage converts damaged rows into `frame`, which backends present instead of
+//! the composed one. Vividness stretches sRGB toward the display gamut, so it
+//! acts only together with an ICC profile of a wider display.
+
+use super::output_icc::read_profile;
+use crate::state::State;
+use stilra_color::{ColorDescription, IccProfile, Options, Rows, Transform};
+use wm_core::config::ColorTuning;
+
+const BYTES_PER_PIXEL: usize = 4;
+
+pub(crate) struct SdrOutput {
+    tuning: ColorTuning,
+    profile: Option<IccProfile>,
+    /// Night light color temperature in kelvin; `None` is neutral.
+    temperature: Option<f32>,
+    rows: Rows,
+    /// Per channel remap from converted codes to device codes (ICC tone response).
+    correction: Option<[[u8; 256]; 3]>,
+    /// Tuned copy of the composed frame, XRGB8888 little endian.
+    pub(crate) frame: Vec<u8>,
+    input: Vec<u32>,
+    output: Vec<u32>,
+}
+
+/// The stage changes pixels: dimmed, night shifted or profiled.
+fn needed(tuning: &ColorTuning, profile: &Option<IccProfile>) -> bool {
+    tuning.brightness < 100 || tuning.night.is_some() || profile.is_some()
+}
+
+fn build_rows(tuning: &ColorTuning, temperature: Option<f32>, profile: &Option<IccProfile>) -> Rows {
+    let content = ColorDescription::default();
+    let white = content.luminance.reference_white;
+
+    // Output white is the content white divided by the brightness share, so a
+    // signal of 1.0 lands at that share of full drive.
+    let output_white = white * 100. / f32::from(tuning.brightness.max(1));
+    let mut display = content;
+    display.luminance.reference_white = output_white;
+    display.luminance.max = output_white.max(white);
+
+    if let Some(profile) = profile {
+        display.primaries = profile.primaries();
+    }
+
+    let options = Options {
+        vividness: f32::from(tuning.vividness) / 100.,
+        temperature,
+        display: None,
+    };
+
+    Transform::new(&content, &display, options).rows()
+}
+
+impl SdrOutput {
+    fn new(tuning: ColorTuning, temperature: Option<f32>, profile: Option<IccProfile>) -> Self {
+        Self {
+            rows: build_rows(&tuning, temperature, &profile),
+            correction: profile.as_ref().and_then(IccProfile::gamma22_correction),
+            tuning,
+            profile,
+            temperature,
+            frame: Vec::new(),
+            input: Vec::new(),
+            output: Vec::new(),
+        }
+    }
+
+    fn rect(&mut self, composed: &[u8], width: usize, r: wm_core::layout::Rect) {
+        for y in r.y..r.y + r.h {
+            self.span(composed, y as usize * width + r.x as usize, r.w as usize);
+        }
+    }
+
+    /// Converts `len` pixels starting at pixel `start` of the composed frame.
+    fn span(&mut self, composed: &[u8], start: usize, len: usize) {
+        let bytes = start * BYTES_PER_PIXEL..(start + len) * BYTES_PER_PIXEL;
+        let input = &mut self.input[..len];
+        let output = &mut self.output[..len];
+
+        for (word, pixel) in input
+            .iter_mut()
+            .zip(composed[bytes.clone()].as_chunks::<4>().0)
+        {
+            *word = u32::from_le_bytes(*pixel);
+        }
+
+        self.rows.argb8888(input, output, false);
+
+        for (word, pixel) in output
+            .iter()
+            .zip(self.frame[bytes].as_chunks_mut::<4>().0)
+        {
+            let [blue, green, red, alpha] = word.to_le_bytes();
+
+            *pixel = match &self.correction {
+                Some(tables) => [
+                    tables[2][usize::from(blue)],
+                    tables[1][usize::from(green)],
+                    tables[0][usize::from(red)],
+                    alpha,
+                ],
+                None => [blue, green, red, alpha],
+            };
+        }
+    }
+}
+
+impl State {
+    /// The frame backends present: the tuned copy while the SDR stage runs.
+    pub fn shown_frame(&self) -> &[u8] {
+        match &self.sdr_output {
+            Some(output) if output.frame.len() == self.frame.len() => &output.frame,
+            _ => &self.frame,
+        }
+    }
+}
+
+/// Starts, updates or stops the stage for `tuning`; PQ outputs never use it.
+pub(crate) fn configure(s: &mut State, tuning: &ColorTuning) {
+    if s.output_color.is_some() {
+        s.sdr_output = None;
+
+        return;
+    }
+
+    let profile = read_profile(tuning);
+
+    if !needed(tuning, &profile) {
+        if s.sdr_output.take().is_some() {
+            s.dirty.add(s.bounds());
+        }
+
+        return;
+    }
+
+    if let Some(output) = &s.sdr_output
+        && output.tuning == *tuning
+        && output.profile == profile
+    {
+        return;
+    }
+
+    let temperature = s.night_temperature();
+
+    s.sdr_output = Some(Box::new(SdrOutput::new(tuning.clone(), temperature, profile)));
+    s.dirty.add(s.bounds());
+}
+
+/// Applies the night light color temperature and repaints the output.
+pub(crate) fn set_temperature(s: &mut State, kelvin: Option<f32>) {
+    let Some(output) = &mut s.sdr_output else {
+        return;
+    };
+
+    output.temperature = kelvin;
+    output.rows = build_rows(&output.tuning, kelvin, &output.profile);
+    s.dirty.add(s.bounds());
+}
+
+/// Converts the damaged rows of the composed frame.
+pub(crate) fn convert(s: &mut State) {
+    let width = s.w as usize;
+    let bounds = s.bounds();
+
+    let Some(output) = &mut s.sdr_output else {
+        return;
+    };
+
+    let full = output.frame.len() != s.frame.len();
+
+    if full {
+        output.frame.resize(s.frame.len(), 0);
+    }
+
+    if output.input.len() != width {
+        output.input.resize(width, 0);
+        output.output.resize(width, 0);
+    }
+
+    if full {
+        output.rect(&s.frame, width, bounds);
+
+        return;
+    }
+
+    for r in s.dirty.iter() {
+        output.rect(&s.frame, width, r);
+    }
+}

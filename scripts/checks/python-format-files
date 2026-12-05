@@ -41,6 +41,7 @@ scripts/flows/layout_flow.py
 scripts/flows/capture_hdr_flow.py
 scripts/flows/color_icc_flow.py
 scripts/flows/color_night_flow.py
+scripts/flows/color_sdr_flow.py
 scripts/flows/color_tuning_flow.py
 scripts/flows/output_color_flow.py
 scripts/flows/focus_flows.py

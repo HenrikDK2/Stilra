@@ -120,6 +120,7 @@ pub(crate) fn start_with_target(s: &mut State, settings: Settings, pixels: Pixel
 pub(crate) fn reload(s: &mut State, settings: Settings) {
     let mut description = description(&settings);
     let night = settings.tuning.night.clone();
+    let tuning = settings.tuning.clone();
     let display = load_profile(&settings.tuning);
 
     if let Some(output) = &s.output_color
@@ -153,12 +154,15 @@ pub(crate) fn reload(s: &mut State, settings: Settings) {
         }
     }
 
+    super::sdr_output::configure(s, &tuning);
     s.night_configure(night);
 }
 
 /// Applies the night light color temperature and repaints the output.
 pub(crate) fn set_temperature(state: &mut State, kelvin: Option<f32>) {
     let Some(output) = &mut state.output_color else {
+        super::sdr_output::set_temperature(state, kelvin);
+
         return;
     };
 
@@ -244,6 +248,8 @@ pub(crate) fn convert(s: &mut State) {
     }
 
     let Some(output) = &mut s.output_color else {
+        super::sdr_output::convert(s);
+
         return;
     };
 

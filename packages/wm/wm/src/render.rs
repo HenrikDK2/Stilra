@@ -9,6 +9,7 @@ pub(crate) mod direct_source;
 pub(crate) mod night_light;
 pub(crate) mod output_color;
 mod output_icc;
+pub(crate) mod sdr_output;
 mod parallel;
 mod plane_lease;
 pub(crate) mod planes;
