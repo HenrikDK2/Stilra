@@ -230,7 +230,7 @@ fn run() -> Result<()> {
         icons: stilra_icons::Icons::new(&config.icon_theme),
         dock: dock::Dock::new(),
         config,
-        clock: services.system.clock.arm_minute(&timer)?,
+        clock: services.system.clock.start(&timer)?,
         services,
         measure: std::env::var_os("WM_PANEL_MEASURE").is_some(),
         profile: std::env::var_os("WM_PANEL_PROFILE").is_some(),

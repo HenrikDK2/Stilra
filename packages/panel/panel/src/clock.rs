@@ -13,6 +13,15 @@ pub struct ClockReading {
 pub trait ClockSource {
     fn read(&self, now: SystemTime) -> ClockReading;
 
+    /// Starts the minute clock. Pixel comparison flows can use a fixed reading without a timer.
+    fn start(&self, timer: &stilra_sys::event::Timer) -> std::io::Result<ClockReading> {
+        if std::env::var_os("WM_TEST_FREEZE_PANEL_CLOCK").is_some() {
+            return Ok(self.read(UNIX_EPOCH));
+        }
+
+        self.arm_minute(timer)
+    }
+
     fn arm_minute(&self, timer: &stilra_sys::event::Timer) -> std::io::Result<ClockReading> {
         let now = SystemTime::now();
         let start = stilra_sys::time::monotonic_ns();

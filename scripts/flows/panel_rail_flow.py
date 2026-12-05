@@ -125,7 +125,7 @@ def geometry_redraw(panel, expected):
 
 def panel_rail_geometry():
     """Growing and shrinking the switcher moves two distinct app badges intact."""
-    env = {"WM_PANEL_MEASURE": "1", "WM_BENCH_SIZE": SIZE}
+    env = {"WM_PANEL_MEASURE": "1", "WM_BENCH_SIZE": SIZE, "WM_TEST_FREEZE_PANEL_CLOCK": "1"}
 
     with session("--size", SIZE, env=env) as current:
         alpha = current.client(57, "--app-id", "geometry-alpha")
@@ -134,22 +134,24 @@ def panel_rail_geometry():
         alias = current.path / "same-font.ttf"
         alias.symlink_to(FONT)
 
-        def verify_full(font):
+        def verify_full(step, font):
             incremental = frame(current)
             replacement = config.with_suffix(".new")
             replacement.write_text(f"panel {{\n font = {font}\n mono = {FONT}\n dock =\n}}\n")
             replacement.replace(config)
             settle(panel, b"full-redraw")
-            assert frame(current) == incremental
+            assert frame(current) == incremental, (
+                f"{step}: incremental and full repaint pixels differ"
+            )
 
         geometry_step(current, panel, "Super+2", 4)
-        verify_full(alias)
+        verify_full("workspace growth", alias)
         geometry_step(current, panel, "Super+1", 3)
-        verify_full(FONT)
+        verify_full("workspace shrink", FONT)
         alpha.terminate()
         alpha.wait()
         geometry_redraw(panel, 0)
-        verify_full(alias)
+        verify_full("app removal", alias)
         current.finish()
 
 
