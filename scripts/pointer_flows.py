@@ -174,8 +174,12 @@ def floating(session, line, BIN, BG, FOCUS):
         assert ["float", "3:1"] in trace
 
 
+# `--size` only sets the initial size: the host floats the nested window so it keeps it.
+NESTED_FLOAT = "app wm {\n floating = yes\n}\n"
+
+
 def nested(session, line, BIN, HELPER, BG):
-    with session() as host:
+    with session(config=NESTED_FLOAT) as host:
         child = host.process(
             [
                 BIN / "wm",
@@ -208,7 +212,7 @@ def nested(session, line, BIN, HELPER, BG):
         host.finish()
 
     for pool in ("sealed-pool", "plain-pool"):
-        with session() as host:
+        with session(config=NESTED_FLOAT) as host:
             child = host.process(
                 [
                     BIN / "wm",
