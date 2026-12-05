@@ -82,6 +82,7 @@ pub struct State {
     pub output_color: Option<Box<crate::render::output_color::OutputColor>>,
     pub(crate) night: crate::render::night_light::Night,
     pub gpu: Option<crate::gpu::Renderer>,
+    pub(crate) gpu_recovery: Option<crate::gpu::lost::Recovery>,
     pub(crate) presented: Option<crate::render::direct::DirectPresent>,
     pub(crate) direct_target: fn(&Buffer) -> crate::render::direct::PresentPath,
     /// The backend presents CPU-readable dma-bufs without a copy: headless always, KMS
@@ -181,6 +182,7 @@ impl State {
             output_color: None,
             hdr_active: false,
             gpu: None,
+            gpu_recovery: None,
             presented: None,
             direct_target: |_| crate::render::direct::PresentPath::Direct,
             direct_dmabuf: false,

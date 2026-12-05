@@ -31,7 +31,7 @@ impl Copier {
         self.device.as_ref().and(self.feedback.as_ref())
     }
 
-    pub(super) fn lost(&mut self) {
+    pub(crate) fn lost(&mut self) {
         if self.device.take().is_some()
             && self.feedback.is_some()
             && let Some(linear) = &self.linear
@@ -39,6 +39,13 @@ impl Copier {
             for obj in &self.listeners {
                 linear.send(obj.clone());
             }
+        }
+    }
+
+    /// Allows opening again after a loss; `prepare` re-advertises the modifiers.
+    pub(crate) fn reset(&mut self) {
+        if self.device.is_none() {
+            self.tried = false;
         }
     }
 
@@ -118,16 +125,18 @@ impl Copier {
             };
         }
 
-        let result = device.copy_dmabuf_reusing(
-            ImageSize {
-                width: image.width as u32,
-                height: image.height as u32,
-            },
-            format(image.format),
-            image.modifier,
-            &planes[..1 + image.metadata.len()],
-            previous,
-        );
+        let result = crate::gpu::lost::check(crate::gpu::lost::Point::Copy).and_then(|_| {
+            device.copy_dmabuf_reusing(
+                ImageSize {
+                    width: image.width as u32,
+                    height: image.height as u32,
+                },
+                format(image.format),
+                image.modifier,
+                &planes[..1 + image.metadata.len()],
+                previous,
+            )
+        });
 
         if result
             .as_ref()

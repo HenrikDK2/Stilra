@@ -11,8 +11,8 @@ pub(super) fn submit(state: &mut State) {
 }
 
 /// A fence can finish several frames between two refresh ticks.
-pub(super) fn complete(state: &mut State, refresh: u32) -> bool {
-    let frame = Frame::software(&mut state.presentation_seq, Some(refresh));
+pub(super) fn complete(state: &mut State, refresh: Option<u32>) -> bool {
+    let frame = Frame::software(&mut state.presentation_seq, refresh);
     let mut callbacks = false;
 
     for surface in &mut state.surfaces {

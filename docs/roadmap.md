@@ -34,9 +34,9 @@ Design `design/screenshare/`, decision 0004, contract `research/2026-12-04-xdp-p
 Plan `research/2026-12-04-zero-copy-gpu-plan.md`. Vulkan renderer (`--renderer`) behind software default.
 
 - Done: S4 bench rows, S7 plane planner, S8 KMS scanout (hardware unverified), S10 renderer, S11 GPU effects + optimization phase, udmabuf direct present, KMS dmabuf latch (no CPU fence wait on planes), tiled game dmabufs on planes with async lease import, client dmabufs sampled in place on Vulkan.
-- Done also: game path bench rows, software-fallback pixels for sampled dma-bufs.
-- In flight: S14 device-lost fallback, YCbCr surfaces. Optimizations paused until stage 2 (staging copy, submit floor, overlay repaint).
-- Missing, in order: S12 GPU HDR, S13 KMS GPU targets, S14 device-lost fallback, `--renderer auto` as default only after it wins every row.
+- Done also: game path bench rows, software-fallback pixels for sampled dma-bufs. S14 device-lost fallback (software repaint, copier restore, retry; `--gpu-retry`, `WM_TEST_DEVICE_LOST` hook).
+- In flight: YCbCr surfaces. Optimizations paused until stage 2 (staging copy, submit floor, overlay repaint).
+- Missing, in order: device-lost on real hardware (flows simulate it; GPU-only dma-bufs show black until their next commit when the copier device died too), S12 GPU HDR, S13 KMS GPU targets (fallback must cover them), `--renderer auto` as default only after it wins every row.
 
 ### Output scale
 

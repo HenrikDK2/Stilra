@@ -1,7 +1,7 @@
 //! Client GPU dma-bufs the Vulkan renderer samples in place: no copier pass,
 //! no host copy, no texture upload. The frame waits for the client's writes
 //! on the GPU (`Uploads::dmabuf`).
-use super::Renderer;
+use super::{Renderer, lost};
 use crate::handlers::linux_dmabuf::{Image, copier};
 use crate::scale::Scale;
 use crate::state::{PixelStorage, State, Surface};
@@ -27,6 +27,8 @@ pub(super) struct Imports {
     scale: Option<Scale>,
     /// Surfaces whose pixels do not hold the buffer the renderer samples.
     stale: HashSet<u32>,
+    /// An import reported a lost device; the next compose falls back to software.
+    pub(super) lost: bool,
 }
 
 impl Imports {
@@ -36,7 +38,10 @@ impl Imports {
             return entry.is_some();
         }
 
-        let texture = import(canvas, image).ok();
+        let texture = lost::check(lost::Point::Import)
+            .and_then(|_| import(canvas, image))
+            .map_err(|error| self.lost |= lost::is_lost(&error))
+            .ok();
 
         let event = if texture.is_some() {
             "dmabuf-gpu-texture"
@@ -200,7 +205,8 @@ impl Imports {
     /// filled: starts the asynchronous copier import of each shown surface with
     /// stale pixels (`State::import_lease`). Until it lands the surface shows its
     /// previous pixels, or black; later commits take the copier path.
-    pub(super) fn restore_pixels(&mut self, state: &mut State) {
+    /// `shown_only` leaves hidden surfaces stale; leaving Vulkan for good restores them all.
+    pub(super) fn restore_pixels(&mut self, state: &mut State, shown_only: bool) {
         if self.stale.is_empty() {
             return;
         }
@@ -209,7 +215,7 @@ impl Imports {
             let surface = &state.surfaces[index];
             let shown = surface.rect.is_some() || surface.visual.is_some();
 
-            if !shown || !self.stale.remove(&surface.id) {
+            if shown_only && !shown || !self.stale.remove(&surface.id) {
                 continue;
             }
 

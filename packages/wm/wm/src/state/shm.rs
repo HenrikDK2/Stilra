@@ -63,7 +63,7 @@ impl State {
         // Initial layout decides which pixels can go straight into the output frame.
         let defer = new_image
             && !surface.scaling.resample
-            && self.gpu.is_none()
+            && crate::gpu::lost::absent(&self.gpu, &self.gpu_recovery)
             && !buffer.alpha
             && !buffer.ten_bit
             && surface.color.is_none()

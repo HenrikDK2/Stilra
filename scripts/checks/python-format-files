@@ -55,6 +55,7 @@ scripts/checks/quality_sources.py
 scripts/flows/dmabuf-gpu
 scripts/bench/bench-gpu
 scripts/flows/gpu_flow.py
+scripts/flows/gpu_lost_flow.py
 scripts/flows/panel_flow.py
 scripts/checks/quality_spacing.py
 scripts/bench/bench-direct-text
