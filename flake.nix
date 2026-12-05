@@ -54,7 +54,9 @@
         ];
         LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath libraries + ":/run/opengl-driver/lib";
         shellHook = ''
-          if [ -f scripts/dev/seed-target.py ]; then
+          # A seeded target can have profile directories without a cache tag.
+          if [ -f scripts/dev/seed-target.py ] && [ ! -e .target/CACHEDIR.TAG ] &&
+             [ ! -e .target/flow ] && [ ! -e .target/debug ]; then
             python3 scripts/dev/seed-target.py
           fi
         '';
