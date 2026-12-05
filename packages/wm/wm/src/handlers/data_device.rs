@@ -1,4 +1,5 @@
 use super::data_control::{ControlDevice, ControlSource, Owner};
+use super::dnd::{Source, source};
 use super::*;
 use std::sync::{Arc, Mutex};
 use wl_data_device::WlDataDevice;
@@ -42,7 +43,7 @@ requests!(
                 s.clipboard.devices.push(dev);
             }
             wl_data_device_manager::Request::CreateDataSource { id } => {
-                init.init(id, Mutex::new(Vec::<String>::new()));
+                init.init(id, Mutex::new(Source::default()));
             }
             _ => {}
         }
@@ -50,13 +51,28 @@ requests!(
 );
 requests!(
     wl_data_source::WlDataSource,
-    Mutex<Vec<String>>,
-    |_s, _obj, req, mimes, _init| {
-        if let wl_data_source::Request::Offer { mime_type } = req {
-            mimes
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .push(mime_type)
+    Mutex<Source>,
+    |_s, object, req, data, _init| {
+        let mut data = data.lock().unwrap();
+
+        match req {
+            wl_data_source::Request::Offer { mime_type } => data.mimes.push(mime_type),
+            wl_data_source::Request::SetActions { dnd_actions } => {
+                if data.used || data.actions.is_some() {
+                    object.post_error(
+                        wl_data_source::Error::InvalidSource,
+                        "actions already set or source used",
+                    );
+                } else if let WEnum::Value(actions) = dnd_actions {
+                    data.actions = Some(actions);
+                } else {
+                    object.post_error(
+                        wl_data_source::Error::InvalidActionMask,
+                        "invalid source actions",
+                    );
+                }
+            }
+            _ => {}
         }
     }
 );
@@ -64,13 +80,48 @@ requests!(
     wl_data_device::WlDataDevice,
     (),
     |s, dev, req, _ud, _init| {
-        if let wl_data_device::Request::SetSelection { source, .. } = req
+        if let wl_data_device::Request::StartDrag {
+            source,
+            origin,
+            serial,
+            ..
+        } = req
+        {
+            s.start_dnd(dev, origin, source, serial);
+            return;
+        }
+
+        if let wl_data_device::Request::SetSelection {
+            source: selected, ..
+        } = req
             && s.focused
                 .as_ref()
                 .is_some_and(|f| f.id().same_client_as(&dev.id()))
         {
-            if source == s.clipboard.source && s.clipboard.x_text.is_none() {
+            if selected == s.clipboard.source && s.clipboard.x_text.is_none() {
                 return;
+            }
+
+            if let Some(object) = &selected {
+                let mut data = source(object).lock().unwrap();
+
+                if data.extension.requested || data.actions.is_some() {
+                    object.post_error(
+                        wl_data_source::Error::InvalidSource,
+                        "source reserved for drag and drop",
+                    );
+                    return;
+                }
+
+                if data.used {
+                    dev.post_error(
+                        wl_data_device::Error::UsedSource,
+                        "data source already used",
+                    );
+                    return;
+                }
+
+                data.used = true;
             }
 
             if let Some(old) = s.clipboard.source.take()
@@ -85,7 +136,7 @@ requests!(
 
             s.clipboard.x_text = None;
             s.clipboard.native_changed = true;
-            s.clipboard.source = source;
+            s.clipboard.source = selected;
             s.clipboard_focus();
             s.announce_controls();
         }
@@ -107,12 +158,19 @@ requests!(
     }
 );
 impl Clipboard {
+    pub(super) fn drag_device(&self, surface: &wl_surface::WlSurface) -> Option<&WlDataDevice> {
+        self.devices
+            .iter()
+            .rev()
+            .find(|device| device.is_alive() && device.id().same_client_as(&surface.id()))
+    }
+
     pub fn native_text(&self) -> Option<(&WlDataSource, String)> {
         let source = self.source.as_ref().filter(|s| s.is_alive())?;
-        let mimes = source.data::<Mutex<Vec<String>>>()?.lock().ok()?;
+        let data = super::dnd::source(source).lock().ok()?;
         let mime = ["text/plain;charset=utf-8", "text/plain"]
             .into_iter()
-            .find(|t| mimes.iter().any(|m| m == t))?;
+            .find(|t| data.mimes.iter().any(|m| m == t))?;
 
         Some((source, mime.to_owned()))
     }

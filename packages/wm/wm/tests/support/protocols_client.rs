@@ -21,6 +21,7 @@ pub(super) struct Probe {
     pub(super) configured: bool,
     /// Serial of the latest pointer enter.
     pub(super) entered: Option<u32>,
+    pub(super) dnd: toplevel_drag_client::Events,
     /// Print pointer enter, motion and leave on stderr.
     pub(super) pointer_trace: bool,
     /// Surface with keyboard focus.
@@ -80,6 +81,7 @@ pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
         "proto-urgent" => activation_client::run(&globals, &mut queue, &mut probe, true),
         "proto-decoration" => decoration_client::run(&conn, &globals, &mut queue, &mut probe),
         "proto-dialog" => dialog_client::run(&conn, &globals, &mut queue, &mut probe),
+        "proto-toplevel-drag" => toplevel_drag_client::run(&globals, &mut queue, &mut probe),
         "proto-bell" => bell_client::run(&globals, &mut queue, &mut probe),
         "proto-export" => foreign_export_client::run(&globals, &mut queue, &mut probe),
         "proto-activate-env" => activation_client::env(&globals, &mut queue, &mut probe),
@@ -165,6 +167,11 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Probe {
                 ..
             } if probe.pointer_trace => eprintln!("pointer motion {surface_x:.2} {surface_y:.2}"),
             wl_pointer::Event::Leave { .. } if probe.pointer_trace => eprintln!("pointer leave"),
+            wl_pointer::Event::Button {
+                serial,
+                state: WEnum::Value(wl_pointer::ButtonState::Pressed),
+                ..
+            } => probe.dnd.pressed = Some(serial),
             _ => {}
         }
     }

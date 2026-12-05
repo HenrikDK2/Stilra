@@ -277,6 +277,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 2 => {
                     d.dispatch_clients(&mut s)?;
                     s.cleanup();
+                    s.update_dnd(0);
                 }
                 4 => nested.as_mut().unwrap().dispatch(&mut s)?,
                 3 => match s.programs.signals.read()? {

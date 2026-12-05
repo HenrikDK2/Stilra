@@ -28,7 +28,8 @@ def pointer_stream(s):
     def send(*args):
         process.stdin.write((" ".join(map(str, args)) + "\n").encode())
         process.stdin.flush()
-        line(process.stdout, rb"^\d+$")
+
+        return int(line(process.stdout, rb"^\d+$"))
 
     return send
 

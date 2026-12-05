@@ -1,0 +1,235 @@
+use super::{dnd_offer::DragOffer, toplevel_drag::Extension, *};
+use std::sync::Mutex;
+use wl_data_device::WlDataDevice;
+use wl_data_device_manager::DndAction;
+use wl_data_offer::WlDataOffer;
+use wl_data_source::WlDataSource;
+use wl_surface::WlSurface;
+
+#[derive(Default)]
+pub(super) struct Source {
+    pub(super) mimes: Vec<String>,
+    pub(super) actions: Option<DndAction>,
+    pub(super) used: bool,
+    pub(super) extension: Extension,
+}
+
+pub(super) fn source(object: &WlDataSource) -> &Mutex<Source> {
+    object.data().expect("data source state")
+}
+
+struct Target {
+    device: WlDataDevice,
+    surface: WlSurface,
+    offer: Option<WlDataOffer>,
+}
+
+pub(crate) struct DragDrop {
+    source: Option<WlDataSource>,
+    origin: WlSurface,
+    button: u32,
+    moving: Option<u32>,
+    target: Option<Target>,
+}
+
+impl State {
+    pub(super) fn start_dnd(
+        &mut self,
+        device: &WlDataDevice,
+        origin: WlSurface,
+        offered: Option<WlDataSource>,
+        serial: u32,
+    ) {
+        let Some((_, button, press)) = self.pressed_button else {
+            return;
+        };
+
+        if serial != press
+            || self.host.over.as_ref() != Some(&origin)
+            || self.drag.is_some()
+            || self.drag_drop.is_some()
+            || self.session_lock.locked()
+        {
+            return;
+        }
+
+        if let Some(object) = &offered {
+            let mut source = source(object).lock().unwrap();
+
+            if source.used {
+                device.post_error(
+                    wl_data_device::Error::UsedSource,
+                    "data source already used",
+                );
+                return;
+            }
+
+            source.used = true;
+        }
+
+        self.pointer_leave();
+        self.drag_drop = Some(DragDrop {
+            source: offered,
+            origin,
+            button,
+            moving: None,
+            target: None,
+        });
+        self.update_dnd(0);
+    }
+
+    pub(crate) fn update_dnd(&mut self, time: u32) -> bool {
+        let Some(mut drag) = self.drag_drop.take() else {
+            return false;
+        };
+
+        if !drag.origin.is_alive()
+            || self.session_lock.locked()
+            || drag.source.as_ref().is_some_and(|s| !s.is_alive())
+        {
+            self.end_dnd(drag, false);
+            return false;
+        }
+
+        self.move_dnd_toplevel(&mut drag);
+        let hit = self.pointer_hit(drag.moving).filter(|(surface, ..)| {
+            drag.source.is_some() || drag.origin.id().same_client_as(&surface.id())
+        });
+
+        if drag.target.as_ref().is_some_and(|target| {
+            !target.device.is_alive()
+                || hit
+                    .as_ref()
+                    .is_none_or(|(surface, ..)| *surface != target.surface)
+        }) {
+            leave(drag.target.take().unwrap());
+
+            if let Some(source) = &drag.source {
+                source.target(None);
+            }
+        }
+
+        if let Some((surface, rect, _)) = hit {
+            let (x, y) = self.scale.local_point(self.host.position, (rect.x, rect.y));
+
+            if let Some(target) = &drag.target {
+                if time != 0 {
+                    target.device.motion(time, x, y);
+                }
+            } else if let Some(device) = self.clipboard.drag_device(&surface) {
+                let offer = drag
+                    .source
+                    .as_ref()
+                    .and_then(|source| DragOffer::create(device, source));
+                self.serial = self.serial.wrapping_add(1);
+                device.enter(self.serial, &surface, x, y, offer.as_ref());
+                drag.target = Some(Target {
+                    device: device.clone(),
+                    surface,
+                    offer,
+                });
+            }
+        }
+
+        self.drag_drop = Some(drag);
+
+        true
+    }
+
+    fn move_dnd_toplevel(&mut self, drag: &mut DragDrop) {
+        let attached = drag
+            .source
+            .as_ref()
+            .and_then(|object| source(object).lock().unwrap().extension.attached.clone());
+        let Some(attached) = attached else { return };
+        let Some(surface) = attached.surface(self).filter(|surface| surface.mapped) else {
+            if drag.moving.take().is_some() {
+                self.drag = None;
+            }
+
+            return;
+        };
+
+        let id = surface.id;
+        let (x, y) = self.host.position;
+        let position = (x as i32, y as i32);
+
+        if drag.moving != Some(id) {
+            let offset = (
+                self.scale.to_physical(attached.offset.0),
+                self.scale.to_physical(attached.offset.1),
+            );
+            self.start_attached_move(id, drag.button, position, offset);
+            drag.moving = Some(id);
+        }
+
+        self.drag_motion(position.0, position.1);
+    }
+
+    pub(crate) fn dnd_button(&mut self, button: u32, down: bool) -> bool {
+        let Some(drag) = &self.drag_drop else {
+            return false;
+        };
+
+        if !down && button == drag.button {
+            let drag = self.drag_drop.take().unwrap();
+            self.pressed_button = None;
+            self.end_dnd(drag, true);
+            self.repoint(0, self.host.position.0, self.host.position.1);
+        }
+
+        true
+    }
+
+    fn end_dnd(&mut self, mut drag: DragDrop, drop: bool) {
+        let dropped = drop
+            && drag.target.as_ref().is_some_and(|target| {
+                target.device.is_alive()
+                    && target
+                        .offer
+                        .as_ref()
+                        .map_or(drag.source.is_none(), DragOffer::drop)
+            });
+
+        if let Some(target) = drag.target.take() {
+            if dropped {
+                target.device.drop();
+            } else {
+                leave(target);
+            }
+        }
+
+        if let Some(id) = drag.moving {
+            self.drag = None;
+
+            if drop {
+                self.drop_on_output(id);
+            }
+        }
+
+        if let Some(object) = drag.source.filter(Resource::is_alive) {
+            source(&object).lock().unwrap().extension.ended = true;
+            let detached = drop && drag.moving.is_some() && !dropped;
+
+            if object.version() >= 3 && (dropped || detached) {
+                object.dnd_drop_performed();
+
+                if detached {
+                    object.dnd_finished();
+                }
+            } else if !dropped {
+                object.cancelled();
+            }
+        }
+    }
+}
+
+fn leave(target: Target) {
+    if let Some(offer) = target.offer {
+        DragOffer::leave(&offer);
+    }
+
+    if target.device.is_alive() {
+        target.device.leave();
+    }
+}

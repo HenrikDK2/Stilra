@@ -144,6 +144,7 @@ handlers/decoration.rs, single_pixel_buffer.rs, alpha_modifier.rs, content_type.
 handlers/      protocol entry points; color_management/ owns parametric descriptions and surface color state; color_representation.rs owns surface buffer metadata; presentation.rs owns commit feedback; linux_dmabuf* owns feedback, params, deferred commits, acquire fences, Vulkan copies, plane-lease imports (lease), software imports and the CPU Y'CbCr decode (yuv: plane scratch, mapped or copier host copy, `libs/color` `YuvDecoder`; yuv_conversion: representation to conversion key for decoder and Vulkan sampler, reconversion without attach); linux_drm_syncobj* owns explicit sync (surface points, acquire wait kinds, release points)
 handlers/drm_lease.rs  fake KMS lease global, connector availability and lease lifetime
 handlers/commit_timing.rs  FIFO barriers and timestamp gates for the deferred commit queue
+handlers/dnd.rs, dnd_offer.rs, toplevel_drag.rs  pointer drag grab, target offers and xdg attachment
 handlers/panel.rs, handlers/workspace.rs  workspace previews, controls and notifications; handlers/panel/capture.rs sends capture sessions, viewers and grants to the panel and runs its Stop, Stop viewer and Revoke requests
 handlers/output.rs, viewporter.rs, positioner.rs  wl_output and xdg-output; wp_viewporter and wp_fractional_scale_v1 surface state; xdg_positioner placement
 handlers/background_effect.rs  ext_background_effect_v1 blur regions (protocol from `wayland-protocols` staging; no vendored XML)

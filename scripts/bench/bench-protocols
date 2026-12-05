@@ -1,0 +1,34 @@
+#!/usr/bin/env python3
+"""Measure headless drag composition, FIFO frame spacing and timestamp lateness.
+
+Usage: bench-protocols BIN_DIR [--smoke]
+BIN_DIR contains wm, wm-bench and examples/flow-client.
+"""
+
+import json
+import statistics
+import sys
+
+sys.dont_write_bytecode = True
+import bench_paths
+from bench_slot import claim
+from protocol_batch_flows import commit_timing, drag_window, fifo
+
+
+def measure(size, count):
+    rows = {
+        "drag_compose": [value for _ in range(count) for value in drag_window(False, size)],
+        "fifo_frame_interval": [fifo(size) for _ in range(count)],
+        "commit_timestamp_lateness": [commit_timing(size) for _ in range(count)],
+    }
+
+    for name, samples in rows.items():
+        median_us = statistics.median(samples) / 1000
+        print(json.dumps({"size": size, "row": name, "median_us": median_us}))
+
+
+claim()
+smoke = "--smoke" in sys.argv
+
+for size in ("640x480",) if smoke else ("1920x1080", "5120x1440"):
+    measure(size, 1 if smoke else 10)

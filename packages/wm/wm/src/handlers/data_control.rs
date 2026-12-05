@@ -69,10 +69,7 @@ const TEXT_MIMES: [&str; 2] = ["text/plain;charset=utf-8", "text/plain"];
 impl Owner {
     pub(crate) fn mimes(&self) -> Vec<String> {
         match self {
-            Self::Wl(source) => source
-                .data::<Mutex<Vec<String>>>()
-                .map(|mimes| lock(mimes).clone())
-                .unwrap_or_default(),
+            Self::Wl(source) => lock(super::dnd::source(source)).mimes.clone(),
             Self::Control(source) => source.mimes(),
             Self::Primary(source) => source
                 .data::<Mutex<Vec<String>>>()

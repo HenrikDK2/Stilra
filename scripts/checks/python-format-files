@@ -63,6 +63,7 @@ scripts/checks/quality_spacing.py
 scripts/bench/bench-direct-text
 scripts/bench/bench-panel
 scripts/bench/bench-tearing
+scripts/bench/bench-protocols
 scripts/flows/panel_app_flow.py
 scripts/flows/panel_audio_fixture.py
 packages/wm/wm-bench/src/desktop_commit.py

@@ -95,6 +95,7 @@ mod share_client;
 mod single_pixel_client;
 mod subsurface_client;
 mod tag_client;
+mod toplevel_drag_client;
 mod window_client;
 #[expect(clippy::too_many_lines, reason = "quality backlog: client setup")]
 fn main() -> Result<(), Box<dyn std::error::Error>> {

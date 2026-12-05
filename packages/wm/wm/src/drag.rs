@@ -96,6 +96,25 @@ impl State {
         });
     }
 
+    pub(crate) fn start_attached_move(
+        &mut self,
+        id: u32,
+        button: u32,
+        position: (i32, i32),
+        offset: (i32, i32),
+    ) {
+        self.start_interactive(id, button, false, false);
+
+        if let Some(drag) = &mut self.drag
+            && let Some(mut rect) = self.model.rect(id)
+        {
+            let border = crate::scale::border::width();
+            rect.x = position.0 - offset.0.clamp(0, rect.w) - border;
+            rect.y = position.1 - offset.1.clamp(0, rect.h) - border;
+            drag.geometry.rebase(position, rect);
+        }
+    }
+
     pub fn drag_button(&mut self, button: u32, down: bool) -> bool {
         let mask = match button {
             272 => 1,
