@@ -178,6 +178,7 @@ impl State {
         self.wl_outputs.retain(Resource::is_alive);
         self.pointers.retain(Resource::is_alive);
         self.cleanup_touch();
+        self.tablets.cleanup();
         let mut changed = false;
         let mut has_alpha = false;
 

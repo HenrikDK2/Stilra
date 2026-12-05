@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Measure fake evdev FIFO write to touch motion on a private headless seat."""
+"""Measure fake evdev FIFO write to absolute motion on a private headless seat."""
 
 import argparse
 import sys
@@ -11,20 +11,35 @@ sys.path[:0] = [str(scripts / "flows"), str(scripts / "lib")]
 
 from bench_slot import claim
 from flow_session import line
-from input_devices import devices
+from input_devices import EV_ABS, EV_KEY, devices
+from input_flow import ABS_X, ABS_Y, BTN_TOOL_PEN
 
 
-def touch_motion(size, count):
-    with devices("", ("touchscreen", "Bench Screen"), size=size) as (session, client, fakes):
-        screen = fakes["touchscreen"]
-        screen.down(0, (0, 500, 500))
-        line(client.stderr, rb"^touch frame$")
+def motion(device, size, count):
+    with devices("", (device, "Bench Device"), size=size) as (session, client, fakes):
+        source = fakes[device]
+
+        if device == "tablet":
+            source.send(0, (EV_KEY, BTN_TOOL_PEN, 1), (EV_ABS, ABS_X, 500), (EV_ABS, ABS_Y, 500))
+            line(client.stderr, rb"^tablet frame$")
+            pattern = rb"^tablet motion "
+        else:
+            source.down(0, (0, 500, 500))
+            line(client.stderr, rb"^touch frame$")
+            pattern = rb"^touch motion 0 "
+
         samples = []
 
         for index in range(count):
             start = monotonic_ns()
-            screen.move(start // 1000, (0, 501 + index % 2, 500))
-            line(client.stderr, rb"^touch motion 0 ")
+            x = 501 + index % 2
+
+            if device == "tablet":
+                source.send(start // 1000, (EV_ABS, ABS_X, x))
+            else:
+                source.move(start // 1000, (0, x, 500))
+
+            line(client.stderr, pattern)
             samples.append(monotonic_ns() - start)
 
         session.finish()
@@ -35,15 +50,16 @@ def touch_motion(size, count):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("bin", help="Directory containing wm and examples/flow-client")
+    parser.add_argument("--device", choices=("touchscreen", "tablet"), default="touchscreen")
     parser.add_argument("--smoke", action="store_true")
     args = parser.parse_args()
     claim()
 
     for size in ("1920x1080", "5120x1440"):
-        samples = touch_motion(size, 3 if args.smoke else 100)
+        samples = motion(args.device, size, 3 if args.smoke else 100)
         p50 = samples[(len(samples) - 1) // 2]
         p99 = samples[(99 * len(samples) + 99) // 100 - 1]
-        print(f"Touch motion {size}: p50 {p50 / 1000:.1f} µs, p99 {p99 / 1000:.1f} µs")
+        print(f"{args.device} motion {size}: p50 {p50 / 1000:.1f} µs, p99 {p99 / 1000:.1f} µs")
 
 
 if __name__ == "__main__":

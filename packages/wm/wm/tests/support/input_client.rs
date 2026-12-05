@@ -1,6 +1,7 @@
 //! A full-output layer surface that prints every pointer, gesture, touch and
 //! tablet event it receives on stderr, one line each.
 use super::*;
+mod tablet;
 use wayland_protocols::wp::pointer_gestures::zv1::client::{
     zwp_pointer_gesture_hold_v1 as hold, zwp_pointer_gesture_pinch_v1 as pinch,
     zwp_pointer_gesture_swipe_v1 as swipe, zwp_pointer_gestures_v1 as gestures,
@@ -196,6 +197,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let seat = globals.bind::<wl_seat::WlSeat, _, _>(handle, 1..=5, ())?;
     let pointer = seat.get_pointer(handle, ());
     seat.get_touch(handle, ());
+    tablet::bind(&globals, handle, &seat)?;
     let gestures = globals.bind::<gestures::ZwpPointerGesturesV1, _, _>(handle, 1..=3, ())?;
     gestures.get_swipe_gesture(&pointer, handle, ());
     gestures.get_pinch_gesture(&pointer, handle, ());

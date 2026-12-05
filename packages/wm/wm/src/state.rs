@@ -125,6 +125,7 @@ pub struct State {
     pub keyboards: Vec<crate::input::Keyboard>,
     pub pointers: Vec<WlPointer>,
     pub(crate) touches: Vec<crate::input_devices::touch::Touch>,
+    pub(crate) tablets: crate::handlers::tablet::Tablets,
     /// Never empty; index 0 is the primary output.
     pub outputs: Vec<Output>,
     /// Outputs turned off or unplugged, kept to come back with their id.
@@ -234,6 +235,7 @@ impl State {
             keyboards: vec![],
             pointers: vec![],
             touches: vec![],
+            tablets: Default::default(),
             foreign: Default::default(),
             outputs: vec![Output::new(1, w, h)],
             unplugged: Vec::new(),

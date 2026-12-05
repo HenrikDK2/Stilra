@@ -79,4 +79,9 @@ pub enum Event {
     /// End of one device report: clients apply the touch changes together.
     TouchFrame,
     TouchCancel,
+    Tablet(crate::tablet::TabletFrame),
+    TabletPadButton {
+        button: u32,
+        down: bool,
+    },
 }

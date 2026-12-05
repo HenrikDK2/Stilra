@@ -6,6 +6,7 @@ from multi_output_flow import pointer
 from input_devices import (
     BTN_LEFT,
     BTN_RIGHT,
+    EV_ABS,
     EV_KEY,
     EV_REL,
     REL_WHEEL,
@@ -18,6 +19,48 @@ from input_devices import (
 
 MOUSE = ("mouse", "Test Mouse")
 SCREEN = ("touchscreen", "Test Screen")
+TABLET = ("tablet", "Test Pen")
+TABLET_PAD = ("tablet-pad", "Test Pad")
+
+ABS_X, ABS_Y, ABS_PRESSURE = 0, 1, 0x18
+BTN_0, BTN_TOOL_PEN, BTN_TOUCH, BTN_STYLUS = 0x100, 0x140, 0x14A, 0x14B
+
+
+def input_tablet():
+    with devices("", TABLET, TABLET_PAD) as (s, client, fakes):
+        pen, pad = fakes["tablet"], fakes["tablet-pad"]
+        pen.send(
+            1_000,
+            (EV_KEY, BTN_TOOL_PEN, 1),
+            (EV_ABS, ABS_X, 500),
+            (EV_ABS, ABS_Y, 500),
+        )
+        line(client.stderr, rb"^tablet in$")
+        line(client.stderr, rb"^tablet motion 160 120$")
+        line(client.stderr, rb"^tablet frame$")
+        line(client.stderr, rb"^pad enter$")
+
+        pen.send(
+            2_000,
+            (EV_ABS, ABS_PRESSURE, 500),
+            (EV_KEY, BTN_TOUCH, 1),
+            (EV_KEY, BTN_STYLUS, 1),
+        )
+        line(client.stderr, rb"^tablet pressure 32768$")
+        line(client.stderr, rb"^tablet down$")
+        line(client.stderr, rb"^tablet button 331 Value\(Pressed\)$")
+        line(client.stderr, rb"^tablet frame$")
+        pad.send(3_000, (EV_KEY, BTN_0 + 1, 1), (EV_KEY, BTN_0 + 1, 0))
+        line(client.stderr, rb"^pad button 1 Value\(Pressed\)$")
+        line(client.stderr, rb"^pad button 1 Value\(Released\)$")
+
+        pen.send(4_000, (EV_KEY, BTN_TOOL_PEN, 0))
+        line(client.stderr, rb"^tablet up$")
+        line(client.stderr, rb"^tablet button 331 Value\(Released\)$")
+        line(client.stderr, rb"^tablet out$")
+        line(client.stderr, rb"^tablet frame$")
+        line(client.stderr, rb"^pad leave$")
+        s.finish()
 
 
 def input_touchscreen():
@@ -129,4 +172,5 @@ INPUT_FLOWS = (
     input_buttons,
     input_touchscreen,
     input_touchscreen_output,
+    input_tablet,
 )

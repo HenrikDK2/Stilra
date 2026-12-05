@@ -104,6 +104,7 @@ mod single_pixel_buffer;
 pub mod staged;
 mod subcompositor;
 mod system_bell;
+pub(crate) mod tablet;
 pub mod tearing_control;
 mod toplevel;
 pub(crate) mod toplevel_icon;
@@ -119,6 +120,7 @@ pub(crate) mod xdg_foreign;
 mod xwayland_shell;
 pub fn register(d: &DisplayHandle, headless: bool) -> std::io::Result<()> {
     pointer_gestures::register(d);
+    tablet::register(d);
 
     if headless {
         virtual_pointer::register(d);

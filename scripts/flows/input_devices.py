@@ -103,7 +103,14 @@ def devices(config, *specs, window=True, outputs=1, size="320x240"):
         env = {"WM_TEST_EVDEV": ",".join(entries)}
 
         with session("--outputs", str(outputs), "--size", size, env=env, config=config) as s:
-            classes = {"touchpad": Pad, "touchscreen": Pad, "mouse": Fake, "keyboard": Fake}
+            classes = {
+                "touchpad": Pad,
+                "touchscreen": Pad,
+                "mouse": Fake,
+                "keyboard": Fake,
+                "tablet": Fake,
+                "tablet-pad": Fake,
+            }
             fakes = {
                 kind: classes[kind](directory / f"{kind}-{index}")
                 for index, (kind, _) in enumerate(specs)

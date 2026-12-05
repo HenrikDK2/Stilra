@@ -1,6 +1,7 @@
 //! Device events delivered to clients and the compositor.
 
-use super::Devices;
+use super::{Devices, Spec};
+use crate::handlers::tablet::Hardware;
 use crate::state::State;
 use stilra_input::{Event, Raw};
 use wayland_server::{
@@ -9,6 +10,26 @@ use wayland_server::{
 };
 
 impl State {
+    pub(crate) fn add_input_device(&mut self, name: &str, spec: Spec) -> usize {
+        let id = self.devices.add(name, spec);
+
+        let hardware = match spec {
+            Spec::Tablet(axes) => Some(Hardware::Pen {
+                pressure: axes.pressure.is_some(),
+            }),
+            Spec::TabletPad(mask) => Some(Hardware::Pad {
+                buttons: mask.count_ones(),
+            }),
+            _ => None,
+        };
+
+        if let Some(hardware) = hardware {
+            self.tablets.add(id, name, hardware);
+        }
+
+        id
+    }
+
     /// Decodes `records` of device `id` and delivers the events they produce.
     pub(crate) fn device_records(&mut self, id: usize, records: &[Raw]) {
         let time = (stilra_sys::time::monotonic_ns() / 1_000_000) as u32;
@@ -19,17 +40,25 @@ impl State {
 
         for &raw in records {
             devices.feed(id, raw, &mut |event, devices_output| match event {
-                Event::TouchDown { .. } | Event::TouchMotion { .. } => {
+                Event::TouchDown { .. } | Event::TouchMotion { .. } | Event::Tablet(_) => {
                     let index = *output_index.get_or_insert_with(|| {
                         self.outputs
                             .iter()
                             .position(|output| Some(output.name.as_str()) == devices_output)
                             .unwrap_or(0)
                     });
-                    self.touch_event(id, time, index, event);
+
+                    if let Event::Tablet(frame) = event {
+                        self.tablet_frame(id, time, index, frame);
+                    } else {
+                        self.touch_event(id, time, index, event);
+                    }
                 }
                 Event::TouchUp { .. } | Event::TouchFrame | Event::TouchCancel => {
                     self.touch_event(id, time, 0, event);
+                }
+                Event::TabletPadButton { button, down } => {
+                    self.tablets.pad_button(id, time, button, down)
                 }
                 _ => self.apply_input(time, event),
             });

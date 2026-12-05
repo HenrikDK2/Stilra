@@ -9,6 +9,7 @@ use stilra_input::{
     Event, Mouse, Raw, Settings, Touchpad, Touchscreen, codes::*, touchscreen::Range,
 };
 
+use stilra_input::tablet::{PAD_BUTTON_COUNT, PAD_BUTTON_FIRST, Tablet, TabletAxes};
 use wm_core::config::{InputRule, input_output, key_repeat, resolve_input};
 
 /// Touchpad axis ranges, from the device or a flow.
@@ -29,6 +30,8 @@ pub(crate) enum Spec {
         single: bool,
     },
     Mouse,
+    Tablet(TabletAxes),
+    TabletPad(u16),
     /// Only reports typing, for disable-while-typing.
     Keyboard,
 }
@@ -36,6 +39,8 @@ pub(crate) enum Spec {
 enum Decoder {
     Touchpad(Box<Touchpad>),
     Touchscreen(Box<Touchscreen>),
+    Tablet(Tablet),
+    TabletPad(u16),
     Mouse(Mouse),
     Keyboard,
 }
@@ -74,6 +79,8 @@ impl Device {
                 Decoder::Mouse(Mouse::new(Settings::mouse())),
                 Settings::mouse(),
             ),
+            Spec::Tablet(axes) => (Decoder::Tablet(Tablet::new(axes)), Settings::default()),
+            Spec::TabletPad(mask) => (Decoder::TabletPad(mask), Settings::default()),
             Spec::Keyboard => (Decoder::Keyboard, Settings::default()),
         };
 
@@ -97,7 +104,10 @@ impl Device {
         match &mut self.decoder {
             Decoder::Touchpad(pad) => pad.configure(self.settings),
             Decoder::Mouse(mouse) => mouse.configure(self.settings),
-            Decoder::Keyboard | Decoder::Touchscreen(_) => {}
+            Decoder::Keyboard
+            | Decoder::Touchscreen(_)
+            | Decoder::Tablet(_)
+            | Decoder::TabletPad(_) => {}
         }
     }
 }
@@ -191,6 +201,16 @@ impl Devices {
         match &mut device.decoder {
             Decoder::Touchpad(pad) => pad.event(raw, &mut report),
             Decoder::Touchscreen(screen) => screen.event(raw, &mut report),
+            Decoder::Tablet(tablet) => {
+                if let Some(frame) = tablet.event(raw) {
+                    report(Event::Tablet(frame));
+                }
+            }
+            Decoder::TabletPad(mask) => {
+                if let Some(event) = pad_button(*mask, raw) {
+                    report(event);
+                }
+            }
             Decoder::Mouse(mouse) => mouse.event(raw, &mut report),
             Decoder::Keyboard if raw.kind == EV_KEY && raw.value == 1 => {
                 self.typing(raw.time_us);
@@ -198,6 +218,21 @@ impl Devices {
             Decoder::Keyboard => {}
         }
     }
+}
+
+fn pad_button(mask: u16, raw: Raw) -> Option<Event> {
+    let index = raw.code.wrapping_sub(PAD_BUTTON_FIRST);
+
+    if raw.kind != EV_KEY || index >= PAD_BUTTON_COUNT || !(0..=1).contains(&raw.value) {
+        return None;
+    }
+
+    let bit = 1 << index;
+
+    (mask & bit != 0).then_some(Event::TabletPadButton {
+        button: (mask & (bit - 1)).count_ones(),
+        down: raw.value == 1,
+    })
 }
 
 /// Swaps primary and secondary buttons for left-handed devices.

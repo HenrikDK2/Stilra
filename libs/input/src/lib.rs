@@ -27,6 +27,7 @@ pub mod codes;
 pub mod event;
 mod mouse;
 pub mod settings;
+pub mod tablet;
 mod touchpad;
 pub mod touchscreen;
 

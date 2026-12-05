@@ -15,7 +15,7 @@ pub struct Range {
 }
 
 impl Range {
-    fn normalize(self, value: i32) -> f64 {
+    pub(crate) fn normalize(self, value: i32) -> f64 {
         let span = (f64::from(self.maximum) - f64::from(self.minimum)).max(1.0);
 
         ((f64::from(value) - f64::from(self.minimum)) / span).clamp(0.0, 1.0)

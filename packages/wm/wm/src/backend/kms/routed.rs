@@ -6,7 +6,12 @@ use crate::{
     state::State,
 };
 
-use stilra_input::{Raw, codes, touchscreen::Range};
+use stilra_input::{
+    Raw, codes,
+    tablet::{ABS_PRESSURE, PAD_BUTTON_COUNT, PAD_BUTTON_FIRST, TabletAxes},
+    touchscreen::Range,
+};
+
 use stilra_sys::evdev::{self, Kind};
 use wayland_server::protocol::wl_pointer::ButtonState;
 
@@ -30,7 +35,19 @@ impl Routed {
             Kind::Mouse => Spec::Mouse,
             Kind::Touchpad => Spec::Touchpad(pad_geometry(device)),
             Kind::Touchscreen => screen_geometry(device)?,
-            Kind::Tablet | Kind::TabletPad => return None,
+            Kind::Tablet => Spec::Tablet(TabletAxes {
+                x: axis_range(device, codes::ABS_X)?,
+                y: axis_range(device, codes::ABS_Y)?,
+                pressure: axis_range(device, ABS_PRESSURE),
+            }),
+            Kind::TabletPad => {
+                let caps = device.capabilities().ok()?;
+                let mask = (0..PAD_BUTTON_COUNT)
+                    .filter(|&index| caps.has_key(usize::from(PAD_BUTTON_FIRST + index)))
+                    .fold(0, |mask, index| mask | (1 << index));
+
+                Spec::TabletPad(mask)
+            }
         };
 
         Some(Some(Self {
@@ -39,17 +56,23 @@ impl Routed {
             id: None,
         }))
     }
+
+    pub fn register(&mut self, state: &mut State) {
+        self.id = Some(state.add_input_device(&self.name, self.spec));
+    }
+}
+
+fn axis_range(device: &evdev::Device, axis: u16) -> Option<Range> {
+    let axis = device.absolute_range(usize::from(axis)).ok()?;
+
+    (axis.maximum > axis.minimum).then_some(Range {
+        minimum: axis.minimum,
+        maximum: axis.maximum,
+    })
 }
 
 fn screen_geometry(device: &evdev::Device) -> Option<Spec> {
-    let range = |axis| {
-        let axis = device.absolute_range(usize::from(axis)).ok()?;
-
-        (axis.maximum > axis.minimum).then_some(Range {
-            minimum: axis.minimum,
-            maximum: axis.maximum,
-        })
-    };
+    let range = |axis| axis_range(device, axis);
 
     if let (Some(x), Some(y)) = (
         range(codes::ABS_MT_POSITION_X),
@@ -117,9 +140,9 @@ impl Session<'_> {
             return;
         };
 
-        let id = *routed
-            .id
-            .get_or_insert_with(|| state.devices.add(&routed.name, routed.spec));
+        let Some(id) = routed.id else {
+            return;
+        };
 
         let pointer = matches!(routed.spec, Spec::Mouse | Spec::Touchpad(_));
         state.device_records(id, &records[..batch.len().min(records.len())]);
@@ -144,6 +167,8 @@ impl Session<'_> {
 
         let time = (stilra_sys::time::monotonic_ns() / 1_000_000) as u32;
         state.cancel_touch_device(id);
+        state.serial = state.serial.wrapping_add(1);
+        state.tablets.remove(id, state.serial, time);
 
         for code in state.devices.remove(id) {
             state.pointer_button(time, u32::from(code), ButtonState::Released);

@@ -554,7 +554,9 @@ Touchpad: a tap (touch under 200 ms, travel under 2 mm) clicks left, two fingers
 
 Touchscreen: `output = <connector-name>` in a matching input block maps the device to that output. The primary output is used when the mapping is absent or the connector is unavailable. A touch down focuses the hit window without moving the pointer. Each contact delivers `wl_touch` events to its initial surface, batched by evdev report. Device loss and dropped reports cancel affected sequences.
 
-Flows drive fake devices: `WM_TEST_EVDEV=kind:name:fifo,...` (headless only; kind `touchpad`, `touchscreen`, `mouse`, `keyboard`) reads `input_event` records from the FIFOs; no real device is opened.
+`zwp_tablet_manager_v2` v1 announces tablets, pen tools and button pads. The pen uses the same output mapping as touchscreens. Hover tracks the hit surface, with a grab during tip or button holds. The protocol delivers proximity, position, pressure when supported, tip and side buttons per report. Pads expose a single mode and send buttons to the client under the active pen.
+
+Flows drive fake devices: `WM_TEST_EVDEV=kind:name:fifo,...` (headless only; kinds `touchpad`, `touchscreen`, `mouse`, `keyboard`, `tablet`, `tablet-pad`) reads `input_event` records from the FIFOs; no real device is opened.
 
 ## Input lock
 
