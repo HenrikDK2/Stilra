@@ -8,6 +8,7 @@ packages/wm/wm-bench/src/desktop_resources.py
 packages/wm/wm-bench/src/driver.py
 packages/wm/wm/tests/xwayland/split_ready.py
 scripts/bench/bench
+scripts/bench/bench_deadline.py
 scripts/bench/bench-ab
 scripts/bench/bench-capture
 scripts/bench/bench-competitors

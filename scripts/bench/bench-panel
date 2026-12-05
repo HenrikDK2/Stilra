@@ -4,7 +4,6 @@
 import argparse
 import math
 import os
-import signal
 import subprocess
 import sys
 import time
@@ -13,6 +12,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 import bench_paths
+from bench_deadline import scenario_deadline
 from bench_slot import claim
 from flow_session import BIN, line, session
 from panel_audio_fixture import connected, endpoint
@@ -344,10 +344,6 @@ def measure(size, smoke, services, profile):
         measure_popup(pointer, panel, size, smoke)
 
 
-def timeout(*_):
-    raise TimeoutError("panel benchmark stalled")
-
-
 arguments = argparse.ArgumentParser(description=__doc__)
 arguments.add_argument("binaries", type=Path)
 arguments.add_argument("--layout", action="store_true", help="measure layout label redraws")
@@ -361,16 +357,12 @@ arguments.add_argument(
 )
 options = arguments.parse_args()
 claim()
-signal.signal(signal.SIGALRM, timeout)
 for size in ("1920x1080", "5120x1440"):
-    signal.alarm(90)
+    with scenario_deadline(90, label="panel benchmark"):
+        if options.layout or options.workspace:
+            measure_switches(size, options.smoke, options.workspace)
 
-    if options.layout or options.workspace:
-        measure_switches(size, options.smoke, options.workspace)
-
-        if options.workspace:
-            measure_geometry(size, options.smoke)
-    else:
-        measure(size, options.smoke, options.services, options.profile)
-
-    signal.alarm(0)
+            if options.workspace:
+                measure_geometry(size, options.smoke)
+        else:
+            measure(size, options.smoke, options.services, options.profile)

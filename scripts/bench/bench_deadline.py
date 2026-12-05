@@ -1,0 +1,30 @@
+"""Single-owner deadlines for benchmark drivers."""
+
+import signal
+from contextlib import contextmanager
+
+
+@contextmanager
+def scenario_deadline(seconds, *, label):
+    """Raise TimeoutError if a main-thread scenario exceeds its time budget.
+
+    Example: with scenario_deadline(10, label="capture benchmark"):
+                 capture_one_frame()
+    """
+    if seconds <= 0:
+        raise ValueError("scenario deadline must be positive")
+
+    if any(signal.getitimer(signal.ITIMER_REAL)):
+        raise RuntimeError("a scenario deadline is already armed")
+
+    def stalled(*_):
+        raise TimeoutError(f"{label} stalled")
+
+    previous = signal.signal(signal.SIGALRM, stalled)
+
+    try:
+        signal.alarm(seconds)
+        yield
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, previous)
