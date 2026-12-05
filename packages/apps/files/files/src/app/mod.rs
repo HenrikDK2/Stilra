@@ -37,6 +37,7 @@ struct App {
     window: Window,
     seat: stilra_app::wl::Seat<window::Role>,
     settings: Settings,
+    config: PathBuf,
     instance: instance::WindowRequests,
     view_size: Size,
     layout: Layout,
