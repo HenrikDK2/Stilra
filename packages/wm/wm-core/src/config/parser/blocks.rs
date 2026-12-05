@@ -25,6 +25,7 @@ pub(super) enum BlockKind {
     Idle,
     Output,
     Input,
+    Gestures,
     /// Read by the `files` process; the compositor skips the body, nested blocks included.
     Files,
     Screenshare,
@@ -49,6 +50,7 @@ impl BlockKind {
             "idle" => Self::Idle,
             "output" => Self::Output,
             "input" => Self::Input,
+            "gestures" => Self::Gestures,
             "files" => Self::Files,
             "screenshare" => Self::Screenshare,
             "exclude" => Self::Exclude,
@@ -70,6 +72,7 @@ impl BlockKind {
             Self::Idle => "idle",
             Self::Output => "output",
             Self::Input => "input",
+            Self::Gestures => "gestures",
             Self::Files => "files",
             Self::Screenshare => "screenshare",
             Self::Exclude => "exclude",
@@ -231,6 +234,7 @@ impl<'a> Block<'a> {
                 config.color.night = super::night::parse(&self.fields, errors);
             }
             BlockKind::Input => self.finish_input(config, errors),
+            BlockKind::Gestures => self.finish_gestures(config, errors),
             BlockKind::Wallpaper => config.wallpaper = super::wallpaper::parse(self, errors),
             BlockKind::Layout => self.finish_layout(config, errors),
             BlockKind::Exclude => self.finish_exclude(config, errors),

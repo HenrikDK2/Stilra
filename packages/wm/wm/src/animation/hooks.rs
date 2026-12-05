@@ -18,6 +18,7 @@ pub(crate) struct LayoutChange {
     /// Horizontal distance windows slide for a workspace switch: positive moves
     /// the new workspace in from the right.
     slide: Option<i32>,
+    swipe: Option<(i32, Rect)>,
     /// Tiles may animate: no interactive move or resize follows the pointer.
     retile: bool,
 }
@@ -35,6 +36,8 @@ impl Animations {
         dragging: bool,
         width: i32,
     ) -> LayoutChange {
+        let swipe = self.swipe.take_commit();
+        let width = swipe.map_or(width, |(_, clip)| clip.w);
         let slide = (workspace != self.workspace).then(|| {
             if workspace > self.workspace {
                 width
@@ -47,6 +50,7 @@ impl Animations {
         LayoutChange {
             now: stilra_sys::time::monotonic_ns(),
             slide,
+            swipe,
             retile: !dragging,
         }
     }
@@ -68,18 +72,20 @@ impl Animations {
         let (path, kind, motion) = match (surface.rect, rect, change.slide) {
             (Some(old), None, Some(distance)) => {
                 let path = Path::Slide {
-                    from: 0,
+                    from: change.swipe.map_or(0, |(offset, _)| offset),
                     to: -distance,
                     base: Some(old),
+                    clip: change.swipe.map(|(_, clip)| clip),
                 };
 
                 (path, "workspace", self.settings.workspace)
             }
             (None, Some(_), Some(distance)) => {
                 let path = Path::Slide {
-                    from: distance,
+                    from: distance + change.swipe.map_or(0, |(offset, _)| offset),
                     to: 0,
                     base: None,
+                    clip: change.swipe.map(|(_, clip)| clip),
                 };
 
                 (path, "workspace", self.settings.workspace)

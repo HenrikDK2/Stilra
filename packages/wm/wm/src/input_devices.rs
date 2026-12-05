@@ -9,13 +9,14 @@ use stilra_input::{
     Event, Mouse, Raw, Settings, Touchpad, Touchscreen, codes::*, touchscreen::Range,
 };
 
-use stilra_input::tablet::{PAD_BUTTON_COUNT, PAD_BUTTON_FIRST, Tablet, TabletAxes};
+use stilra_input::tablet::{Pad, PadAxes, Tablet, TabletAxes};
 use wm_core::config::{InputRule, input_output, key_repeat, resolve_input};
 
 /// Touchpad axis ranges, from the device or a flow.
 #[derive(Clone, Copy)]
 pub(crate) struct PadGeometry {
     pub width: i32,
+    pub vertical: Option<Range>,
     pub units_per_mm_x: i32,
     pub units_per_mm_y: i32,
 }
@@ -31,16 +32,17 @@ pub(crate) enum Spec {
     },
     Mouse,
     Tablet(TabletAxes),
-    TabletPad(u16),
+    TabletPad(PadAxes),
     /// Fake keyboard; real keyboards have a dedicated backend path.
     Keyboard,
+    KeyboardMouse,
 }
 
 enum Decoder {
     Touchpad(Box<Touchpad>),
     Touchscreen(Box<Touchscreen>),
     Tablet(Tablet),
-    TabletPad(u16),
+    TabletPad(Pad),
     Mouse(Mouse),
     Keyboard,
 }
@@ -49,8 +51,10 @@ struct Device {
     name: String,
     decoder: Decoder,
     settings: Settings,
+    keyboard: bool,
     output: Option<String>,
-    /// Bit `code - BTN_LEFT` for each button held.
+    /// Button masks indexed by the original button code.
+    swapped: u8,
     pressed: u8,
 }
 
@@ -58,12 +62,15 @@ impl Device {
     fn new(name: &str, spec: Spec, rules: &[InputRule]) -> Self {
         let (decoder, base) = match spec {
             Spec::Touchpad(pad) => (
-                Decoder::Touchpad(Box::new(Touchpad::new(
-                    Settings::default(),
-                    pad.width,
-                    pad.units_per_mm_x,
-                    pad.units_per_mm_y,
-                ))),
+                Decoder::Touchpad(Box::new(
+                    Touchpad::new(
+                        Settings::default(),
+                        pad.width,
+                        pad.units_per_mm_x,
+                        pad.units_per_mm_y,
+                    )
+                    .with_vertical_range(pad.vertical),
+                )),
                 Settings::default(),
             ),
             Spec::Touchscreen { x, y, single } => {
@@ -75,12 +82,12 @@ impl Device {
 
                 (Decoder::Touchscreen(Box::new(decoder)), Settings::default())
             }
-            Spec::Mouse => (
+            Spec::Mouse | Spec::KeyboardMouse => (
                 Decoder::Mouse(Mouse::new(Settings::mouse())),
                 Settings::mouse(),
             ),
             Spec::Tablet(axes) => (Decoder::Tablet(Tablet::new(axes)), Settings::default()),
-            Spec::TabletPad(mask) => (Decoder::TabletPad(mask), Settings::default()),
+            Spec::TabletPad(axes) => (Decoder::TabletPad(Pad::new(axes)), Settings::default()),
             Spec::Keyboard => (Decoder::Keyboard, Settings::default()),
         };
 
@@ -88,8 +95,10 @@ impl Device {
             name: name.to_ascii_lowercase(),
             decoder,
             settings: base,
+            keyboard: matches!(spec, Spec::Keyboard | Spec::KeyboardMouse),
             output: None,
             pressed: 0,
+            swapped: 0,
         };
 
         device.configure(rules, base);
@@ -139,11 +148,13 @@ impl Devices {
 
     /// Forgets device `id` and returns the buttons it still held.
     pub fn remove(&mut self, id: usize) -> Vec<u16> {
-        let held = self.list.get_mut(id).and_then(Option::take);
+        let Some(device) = self.list.get_mut(id).and_then(Option::take) else {
+            return Vec::new();
+        };
 
         (0..8)
-            .filter(|bit| held.as_ref().is_some_and(|d| d.pressed & (1 << bit) != 0))
-            .map(|bit| BTN_LEFT + bit)
+            .filter(|bit| device.pressed & (1 << bit) != 0)
+            .map(|bit| handed(device.swapped & (1 << bit) != 0, BTN_LEFT + bit))
             .collect()
     }
 
@@ -186,13 +197,21 @@ impl Devices {
         let pressed = &mut device.pressed;
         let mut report = |event: Event| match event {
             Event::Button { code, down } => {
-                let code = handed(left_handed, code);
                 let bit = code.wrapping_sub(BTN_LEFT);
+                let mut swap = left_handed;
 
                 if bit < 8 {
-                    *pressed = (*pressed & !(1 << bit)) | (u8::from(down) << bit);
+                    let mask = 1 << bit;
+
+                    if *pressed & mask != 0 {
+                        swap = device.swapped & mask != 0;
+                    }
+
+                    *pressed = (*pressed & !mask) | (u8::from(down) << bit);
+                    device.swapped = (device.swapped & !mask) | (u8::from(down && swap) << bit);
                 }
 
+                let code = handed(swap, code);
                 out(Event::Button { code, down }, None);
             }
             other => out(other, device.output.as_deref()),
@@ -206,45 +225,31 @@ impl Devices {
                     report(Event::Tablet(frame));
                 }
             }
-            Decoder::TabletPad(mask) => {
-                if let Some(event) = pad_button(*mask, raw) {
-                    report(event);
-                }
-            }
+            Decoder::TabletPad(pad) => pad.event(raw, &mut report),
             Decoder::Mouse(mouse) => mouse.event(raw, &mut report),
-            Decoder::Keyboard if raw.kind == EV_KEY && (0..=1).contains(&raw.value) => {
-                let down = raw.value == 1;
-
-                if down {
-                    self.typing(raw.time_us);
-                }
-
-                out(
-                    Event::Key {
-                        code: raw.code,
-                        down,
-                    },
-                    None,
-                );
-            }
             Decoder::Keyboard => {}
         }
+
+        if device.keyboard
+            && raw.kind == EV_KEY
+            && raw.code < BTN_LEFT
+            && (0..=1).contains(&raw.value)
+        {
+            let down = raw.value == 1;
+
+            if down {
+                self.typing(raw.time_us);
+            }
+
+            out(
+                Event::Key {
+                    code: raw.code,
+                    down,
+                },
+                None,
+            );
+        }
     }
-}
-
-fn pad_button(mask: u16, raw: Raw) -> Option<Event> {
-    let index = raw.code.wrapping_sub(PAD_BUTTON_FIRST);
-
-    if raw.kind != EV_KEY || index >= PAD_BUTTON_COUNT || !(0..=1).contains(&raw.value) {
-        return None;
-    }
-
-    let bit = 1 << index;
-
-    (mask & bit != 0).then_some(Event::TabletPadButton {
-        button: (mask & (bit - 1)).count_ones(),
-        down: raw.value == 1,
-    })
 }
 
 /// Swaps primary and secondary buttons for left-handed devices.

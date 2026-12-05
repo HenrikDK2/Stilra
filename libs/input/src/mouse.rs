@@ -22,7 +22,7 @@ const LONGEST_FRAME_US: u64 = 100_000;
 ///
 /// feed(EV_REL, REL_X, 5);
 /// feed(EV_SYN, SYN_REPORT, 0);
-/// assert_eq!(events, [Event::Motion { dx: 5.0, dy: 0.0 }]);
+/// assert_eq!(events, [Event::Motion { dx: 5.0, dy: 0.0, unaccelerated: (5.0, 0.0) }]);
 /// ```
 pub struct Mouse {
     settings: Settings,
@@ -120,10 +120,17 @@ impl Mouse {
             return;
         }
 
-        let (dx, dy) =
-            self.accel
-                .apply(f64::from(dx), f64::from(dy), elapsed.min(LONGEST_FRAME_US));
+        let unaccelerated = (f64::from(dx), f64::from(dy));
+        let (dx, dy) = self.accel.apply(
+            unaccelerated.0,
+            unaccelerated.1,
+            elapsed.min(LONGEST_FRAME_US),
+        );
 
-        out(Event::Motion { dx, dy });
+        out(Event::Motion {
+            dx,
+            dy,
+            unaccelerated,
+        });
     }
 }

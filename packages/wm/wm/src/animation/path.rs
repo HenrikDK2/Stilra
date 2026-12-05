@@ -10,6 +10,7 @@ pub(super) const ZOOM: f32 = 0.92;
 pub struct Visual {
     /// Tile rectangle on screen this frame.
     pub tile: Rect,
+    pub clip: Option<Rect>,
     /// Logical tile the buffer is laid out in; `tile` is its animated image.
     pub base: Rect,
     /// Opacity in percent.
@@ -17,6 +18,12 @@ pub struct Visual {
     /// Stretch the whole buffer over the content while the client has not
     /// committed its new size yet.
     pub stretch: bool,
+}
+
+impl Visual {
+    pub fn visible(self) -> Rect {
+        self.clip.map_or(self.tile, |clip| self.tile.clip(clip))
+    }
 }
 
 /// How a track moves its window.
@@ -38,6 +45,7 @@ pub(super) enum Path {
         from: i32,
         to: i32,
         base: Option<Rect>,
+        clip: Option<Rect>,
     },
 }
 
@@ -60,6 +68,7 @@ impl Path {
                     base,
                     opacity: (opacity * 100.0).round() as u8,
                     stretch: false,
+                    clip: None,
                 })
             }
             Self::Move { from } => {
@@ -70,9 +79,15 @@ impl Path {
                     base,
                     opacity: 100,
                     stretch: true,
+                    clip: None,
                 })
             }
-            Self::Slide { from, to, base } => {
+            Self::Slide {
+                from,
+                to,
+                base,
+                clip,
+            } => {
                 let base = base.or(live)?;
                 let offset = mix(from as f32, to as f32, progress).round() as i32;
 
@@ -80,6 +95,7 @@ impl Path {
                     tile: Rect::new(base.x + offset, base.y, base.w, base.h),
                     base,
                     opacity: 100,
+                    clip,
                     stretch: false,
                 })
             }

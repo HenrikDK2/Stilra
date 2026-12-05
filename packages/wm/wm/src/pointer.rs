@@ -82,9 +82,20 @@ impl State {
 
     /// Real pointer motion: delivers it, then lets keyboard focus follow.
     pub fn motion(&mut self, time: u32, x: f64, y: f64) {
+        let delta = self.logical_delta(self.host.position, (x, y));
+        self.motion_with_delta(time, (x, y), delta, delta);
+    }
+
+    pub(crate) fn motion_with_delta(
+        &mut self,
+        time: u32,
+        position: (f64, f64),
+        delta: (f64, f64),
+        unaccelerated: (f64, f64),
+    ) {
         self.note_input();
 
-        let Motion::To(x, y) = self.constrain_motion(time, x, y) else {
+        let Motion::To(x, y) = self.constrain_motion(time, position, delta, unaccelerated) else {
             return;
         };
 

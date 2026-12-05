@@ -11,7 +11,7 @@ sys.path[:0] = [str(scripts / "flows"), str(scripts / "lib")]
 
 from bench_slot import claim
 from flow_session import line
-from input_devices import EV_ABS, EV_KEY, devices
+from input_devices import EV_ABS, EV_KEY, EV_REL, REL_X, devices, pointer_to_window
 from input_flow import ABS_X, ABS_Y, BTN_TOOL_PEN, KEYBOARD, next_layout
 
 
@@ -47,6 +47,26 @@ def motion(device, size, count):
     return sorted(samples)
 
 
+def relative_motion(size, count):
+    config = "output {\n scale = 2\n}\ninput *combo {\n speed = 1\n}\n"
+
+    with devices(config, ("keyboard-mouse", "Bench Combo"), size=size) as (session, client, fakes):
+        mouse = fakes["keyboard-mouse"]
+        pointer_to_window(client, mouse)
+        samples = []
+        patterns = (rb"^relative 2\.00 0\.00 1\.00", rb"^relative -2\.00 0\.00 -1\.00")
+
+        for index in range(count):
+            start = monotonic_ns()
+            mouse.send(start // 1000, (EV_REL, REL_X, 1 if index % 2 == 0 else -1))
+            line(client.stderr, patterns[index % 2])
+            samples.append(monotonic_ns() - start)
+
+        session.finish()
+
+    return sorted(samples)
+
+
 def layout_switch(size, count):
     with devices("keyboard-layouts = us,de\n", KEYBOARD, window=False, size=size) as (
         session,
@@ -72,7 +92,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("bin", help="Directory containing wm and examples/flow-client")
     parser.add_argument(
-        "--device", choices=("touchscreen", "tablet", "keyboard"), default="touchscreen"
+        "--device", choices=("touchscreen", "tablet", "keyboard", "relative"), default="touchscreen"
     )
     parser.add_argument("--smoke", action="store_true")
     args = parser.parse_args()
@@ -81,7 +101,9 @@ def main():
     for size in ("1920x1080", "5120x1440"):
         count = 3 if args.smoke else 100
 
-        if args.device == "keyboard":
+        if args.device == "relative":
+            samples = relative_motion(size, count)
+        elif args.device == "keyboard":
             samples = layout_switch(size, count)
         else:
             samples = motion(args.device, size, count)

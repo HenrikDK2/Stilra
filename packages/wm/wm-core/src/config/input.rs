@@ -16,6 +16,10 @@ pub struct InputRule {
     pub speed: Option<f64>,
     pub natural_scroll: Option<bool>,
     pub tap: Option<bool>,
+    pub tap_drag: Option<bool>,
+    pub drag_lock: Option<bool>,
+    pub thumb_detection: Option<bool>,
+    pub button_areas: Option<bool>,
     pub left_handed: Option<bool>,
     pub scroll_method: Option<ScrollMethod>,
     pub disable_while_typing: Option<bool>,
@@ -34,6 +38,10 @@ impl InputRule {
         settings.scroll.natural = self.natural_scroll.unwrap_or(settings.scroll.natural);
         settings.scroll.method = self.scroll_method.unwrap_or(settings.scroll.method);
         settings.tap = self.tap.unwrap_or(settings.tap);
+        settings.tap_drag = self.tap_drag.unwrap_or(settings.tap_drag);
+        settings.drag_lock = self.drag_lock.unwrap_or(settings.drag_lock);
+        settings.thumb_detection = self.thumb_detection.unwrap_or(settings.thumb_detection);
+        settings.button_areas = self.button_areas.unwrap_or(settings.button_areas);
         settings.left_handed = self.left_handed.unwrap_or(settings.left_handed);
         settings.disable_while_typing = self
             .disable_while_typing
@@ -71,4 +79,14 @@ pub fn output(rules: &[InputRule], name: &str) -> Option<String> {
         .rev()
         .filter(|rule| matches(&rule.pattern, name))
         .find_map(|rule| rule.output.clone())
+}
+
+/// How a horizontal swipe is handled.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SwipeAction {
+    Workspace,
+    #[default]
+    Client,
+    Ignore,
+    Run(crate::action::Action),
 }

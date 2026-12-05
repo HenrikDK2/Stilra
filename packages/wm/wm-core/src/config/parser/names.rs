@@ -31,6 +31,7 @@ pub(super) const TOP: &[&str] = &[
     "screenshare",
     "animations",
     "input",
+    "gestures",
 ];
 pub(super) const BLOCK_NAMES: &[&str] = &[
     "layout",
@@ -46,6 +47,7 @@ pub(super) const BLOCK_NAMES: &[&str] = &[
     "screenshare",
     "animations",
     "input",
+    "gestures",
     "idle",
 ];
 pub(super) const LAYOUT: &[&str] = &["columns", "fill", "extra", "empty"];
@@ -54,6 +56,10 @@ pub(super) const INPUT: &[&str] = &[
     "speed",
     "natural-scroll",
     "tap",
+    "tap-drag",
+    "drag-lock",
+    "thumb-detection",
+    "click-method",
     "left-handed",
     "disable-while-typing",
     "scroll-method",

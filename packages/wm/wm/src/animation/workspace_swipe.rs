@@ -1,0 +1,166 @@
+//! Finger-driven workspace slides reuse the normal animated window path.
+
+use super::{Path, Track};
+use crate::state::State;
+use wm_core::layout::Rect;
+
+struct Tile {
+    id: u32,
+    base: Rect,
+    entrance: i32,
+}
+
+#[derive(Default)]
+pub(crate) struct Preview {
+    tiles: Vec<Tile>,
+    target: Option<usize>,
+    offset: i32,
+    clip: Option<Rect>,
+    commit: Option<(i32, Rect)>,
+}
+
+impl Preview {
+    pub fn active(&self) -> bool {
+        self.clip.is_some()
+    }
+
+    pub fn take_commit(&mut self) -> Option<(i32, Rect)> {
+        self.commit.take()
+    }
+}
+
+impl State {
+    pub(crate) fn preview_workspace(&mut self, target: usize, delta: f64) {
+        if self.model.monitor_of_workspace(target).is_some() {
+            self.end_workspace_preview(false, false);
+            return;
+        }
+
+        let monitor = self.model.focused_monitor();
+        let output = &self.outputs[monitor];
+        let clip = output.canvas;
+        let offset = (delta * output.scale.factor()).round() as i32;
+        let offset = offset.clamp(-clip.w, clip.w);
+        let current = self.model.active_workspace();
+        let preview = &self.anim.swipe;
+
+        if preview.target != Some(target) || preview.clip != Some(clip) {
+            self.end_workspace_preview(false, false);
+            self.restore_frame_image();
+            let entrance = if target > current { clip.w } else { -clip.w };
+            let preview = &mut self.anim.swipe;
+            preview.clip = Some(clip);
+            preview.target = Some(target);
+            preview.offset = 0;
+
+            for (workspace, incoming) in [(current, false), (target, true)] {
+                let entrance = if incoming { entrance } else { 0 };
+
+                for (id, rect) in self.model.workspace_windows(workspace) {
+                    let Some(surface) = self.surfaces.iter().find(|s| s.id == id && s.mapped)
+                    else {
+                        continue;
+                    };
+
+                    let tile = if incoming {
+                        surface
+                            .rect
+                            .is_none()
+                            .then(|| surface.tile(rect, self.model.floating(id), true))
+                    } else {
+                        surface.rect
+                    };
+
+                    if let Some(base) = tile {
+                        preview.tiles.push(Tile { id, base, entrance });
+                    }
+                }
+            }
+
+            self.anim
+                .tracks
+                .retain(|track| !preview.tiles.iter().any(|tile| tile.id == track.id));
+        } else if preview.offset == offset {
+            return;
+        }
+
+        let preview = &mut self.anim.swipe;
+        preview.offset = offset;
+
+        for tile in &preview.tiles {
+            let Some(surface) = self.surfaces.iter_mut().find(|s| s.id == tile.id) else {
+                continue;
+            };
+
+            let shift = offset + tile.entrance;
+            let path = Path::Slide {
+                from: shift,
+                to: shift,
+                base: Some(tile.base),
+                clip: Some(clip),
+            };
+
+            let visual = path.visual(0.0, None);
+
+            if surface.visual != visual {
+                if let Some(old) = surface.visual {
+                    self.dirty.add(old.visible());
+                } else if let Some(rect) = surface.rect {
+                    self.dirty.add(rect);
+                }
+
+                if let Some(next) = visual {
+                    self.dirty.add(next.visible());
+                }
+
+                surface.visual = visual;
+            }
+        }
+    }
+
+    pub(crate) fn end_workspace_preview(&mut self, commit: bool, snap: bool) {
+        let Some(clip) = self.anim.swipe.clip.take() else {
+            return;
+        };
+
+        let offset = self.anim.swipe.offset;
+        self.anim.swipe.commit = commit.then_some((offset, clip));
+        self.anim.swipe.target = None;
+        let clock = snap
+            .then(|| {
+                self.anim.clock(
+                    self.anim.settings.workspace,
+                    stilra_sys::time::monotonic_ns(),
+                )
+            })
+            .flatten();
+
+        for tile in self.anim.swipe.tiles.drain(..) {
+            let Some(surface) = self.surfaces.iter_mut().find(|s| s.id == tile.id) else {
+                continue;
+            };
+
+            if let Some(clock) = clock {
+                self.anim.tracks.push(Track {
+                    id: tile.id,
+                    kind: "workspace",
+                    clock,
+                    path: Path::Slide {
+                        from: offset + tile.entrance,
+                        to: tile.entrance,
+                        base: Some(tile.base),
+                        clip: Some(clip),
+                    },
+                });
+            } else {
+                if let Some(old) = surface.visual.take() {
+                    self.dirty.add(old.visible());
+                }
+
+                if let Some(rect) = surface.rect {
+                    self.dirty.add(rect);
+                }
+            }
+        }
+    }
+}

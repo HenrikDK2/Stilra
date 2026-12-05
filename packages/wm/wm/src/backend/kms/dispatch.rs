@@ -115,10 +115,10 @@ impl Session<'_> {
                 }
             };
 
-            if self.inputs[slot]
-                .as_ref()
-                .is_some_and(|d| d.routed.is_some())
-            {
+            let device = self.inputs[slot].as_ref().unwrap();
+            let routed = device.routed.is_some();
+
+            if device.routed.as_ref().is_some_and(|route| !route.keyboard) {
                 self.route_records(slot, &batch[..count], s);
                 continue;
             }
@@ -137,8 +137,20 @@ impl Session<'_> {
                     if (e.kind, e.code) == (0, 0) {
                         device.dropped = false;
                         self.release_pressed(slot, s);
+
+                        if let Some(route) = self.inputs[slot]
+                            .as_mut()
+                            .and_then(|device| device.routed.as_mut())
+                        {
+                            route.register(s);
+                        }
                     }
 
+                    continue;
+                }
+
+                if routed && matches!((e.kind, e.code), (0, 0) | (2, _) | (1, 272..=279)) {
+                    self.route_records(slot, std::slice::from_ref(e), s);
                     continue;
                 }
 
@@ -224,13 +236,9 @@ impl Session<'_> {
                         let delta = f64::from(e.value);
 
                         // Deltas are logical; the pointer stays on the outputs.
-                        let (x, y) = if code == 0 {
-                            s.pointer_moved_by((delta, 0.))
-                        } else {
-                            s.pointer_moved_by((0., delta))
-                        };
+                        let delta = if code == 0 { (delta, 0.) } else { (0., delta) };
                         self.cursor_moved = true;
-                        s.motion(time, x, y);
+                        s.pointer_relative(time, delta, delta);
                         // Pointer constraints may hold or clamp the position.
                         self.cursor.x = s.host.position.0 as i32;
                         self.cursor.y = s.host.position.1 as i32;

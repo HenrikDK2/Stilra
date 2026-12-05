@@ -9,6 +9,7 @@ mod ghost;
 mod hooks;
 mod path;
 mod preview;
+mod workspace_swipe;
 pub(crate) use preview::Highlight;
 
 pub(crate) use ghost::Ghost;
@@ -73,6 +74,7 @@ pub struct Animations {
     preview: preview::Preview,
     /// Workspace shown at the last arrangement.
     workspace: usize,
+    pub(crate) swipe: workspace_swipe::Preview,
     pub(crate) scratch: crate::render::animated::Scratch,
 }
 
@@ -102,7 +104,10 @@ impl Animations {
     /// Windows are drawn away from their committed geometry; shortcuts that
     /// present or keep a client image 1:1 must stay off.
     pub fn moving(&self) -> bool {
-        !self.tracks.is_empty() || !self.ghosts.is_empty() || self.preview.drawn.is_some()
+        !self.tracks.is_empty()
+            || !self.ghosts.is_empty()
+            || self.preview.drawn.is_some()
+            || self.swipe.active()
     }
 
     /// Clock for a motion starting at `now`; `None` when the motion is off.

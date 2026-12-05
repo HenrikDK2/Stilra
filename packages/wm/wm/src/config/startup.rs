@@ -28,7 +28,11 @@ impl State {
         self.host.capture.host_key = config.nested_host_key;
         self.apply_window_settings(config.window, config.outline, config.animations);
         self.apply_apps(config.apps, config.screenshare);
-        self.configure_input(config.input, config.workspace_swipe.unwrap_or(true));
+        self.configure_input(
+            config.input,
+            config.workspace_swipe.unwrap_or(true),
+            config.swipe_actions,
+        );
         self.configure_keyboard_layouts(keyboard)?;
 
         Ok(Companions {

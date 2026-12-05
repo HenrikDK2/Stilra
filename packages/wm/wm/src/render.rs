@@ -192,7 +192,7 @@ impl State {
                     }
 
                     // An overlay plane shows a surface above the composed frame.
-                    let composed = s.visual.map(|v| v.tile).or(s.rect);
+                    let composed = s.visual.map(animated::Visual::visible).or(s.rect);
 
                     let Some(tile) = composed.filter(|_| !self.overlay_shows(s.id)) else {
                         continue;

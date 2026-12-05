@@ -8,7 +8,7 @@ use crate::{
 
 use stilra_input::{
     Raw, codes,
-    tablet::{ABS_PRESSURE, PAD_BUTTON_COUNT, PAD_BUTTON_FIRST, TabletAxes},
+    tablet::{ABS_PRESSURE, PAD_AXES, PAD_BUTTON_COUNT, PAD_BUTTON_FIRST, PadAxes, TabletAxes},
     touchscreen::Range,
 };
 
@@ -24,6 +24,7 @@ pub(super) struct Routed {
     name: String,
     spec: Spec,
     id: Option<usize>,
+    pub keyboard: bool,
 }
 
 impl Routed {
@@ -31,6 +32,14 @@ impl Routed {
     /// the session decodes itself.
     pub fn classify(kind: Kind, name: &str, device: &evdev::Device) -> Option<Option<Self>> {
         let spec = match kind {
+            Kind::Keyboard
+                if device
+                    .capabilities()
+                    .is_ok_and(|caps| caps.relative[0] & 3 == 3) =>
+            {
+                Spec::Mouse
+            }
+
             Kind::Keyboard => return Some(None),
             Kind::Mouse => Spec::Mouse,
             Kind::Touchpad => Spec::Touchpad(pad_geometry(device)),
@@ -46,7 +55,10 @@ impl Routed {
                     .filter(|&index| caps.has_key(usize::from(PAD_BUTTON_FIRST + index)))
                     .fold(0, |mask, index| mask | (1 << index));
 
-                Spec::TabletPad(mask)
+                Spec::TabletPad(PadAxes {
+                    buttons: mask,
+                    axes: PAD_AXES.map(|axis| axis_range(device, axis)),
+                })
             }
         };
 
@@ -54,6 +66,7 @@ impl Routed {
             name: name.to_owned(),
             spec,
             id: None,
+            keyboard: kind == Kind::Keyboard,
         }))
     }
 
@@ -107,7 +120,8 @@ fn pad_geometry(device: &evdev::Device) -> PadGeometry {
         .unwrap_or_default();
 
     PadGeometry {
-        width,
+        width: range.maximum,
+        vertical: axis_range(device, codes::ABS_MT_POSITION_Y),
         units_per_mm_x: per_mm,
         units_per_mm_y: if vertical.resolution > 0 {
             vertical.resolution
@@ -167,6 +181,7 @@ impl Session<'_> {
 
         let time = (stilra_sys::time::monotonic_ns() / 1_000_000) as u32;
         state.cancel_touch_device(id);
+        state.cancel_device_swipe(id, time);
         state.serial = state.serial.wrapping_add(1);
         state.tablets.remove(id, state.serial, time);
 

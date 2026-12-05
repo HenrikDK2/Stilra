@@ -44,7 +44,9 @@ def touchpad_pinch():
 
 
 def touchpad_hold_swipe():
-    with devices("workspace-swipe = no\n", MOUSE, PAD) as (s, client, fakes):
+    with devices(
+        "gestures {\n swipe-4-left = client\n swipe-4-right = client\n}\n", MOUSE, PAD
+    ) as (s, client, fakes):
         pad = fakes["touchpad"]
         pointer_to_window(client, fakes["mouse"])
 
@@ -68,12 +70,15 @@ def touchpad_hold_swipe():
 
 
 def touchpad_workspace_swipe():
-    def swipe(pad, start_us, step, fingers=(300, 500, 700)):
+    def swipe(pad, start_us, step, fingers=(300, 500, 700), preview=None):
         pad.down(start_us, *[(slot, x, 300) for slot, x in enumerate(fingers)])
 
         for index in range(1, 4):
             moved = [(slot, x + step * index, 300) for slot, x in enumerate(fingers)]
             pad.move(start_us + index * 10 * MS, *moved)
+
+        if preview is not None:
+            preview()
 
         pad.up(start_us + 100 * MS, *range(len(fingers)))
 
@@ -83,7 +88,9 @@ def touchpad_workspace_swipe():
         s.pixels((160, 120, CLIENT_COLOR))
 
         # Dragging three fingers left moves on to the next workspace, empty here.
-        swipe(pad, 1_000 * MS, -40)
+        swipe(
+            pad, 1_000 * MS, -40, preview=lambda: s.pixels((85, 120, CLIENT_COLOR), (260, 120, BG))
+        )
         s.pixels((160, 120, BG))
 
         # Dragging right returns, four fingers as well.
@@ -95,6 +102,15 @@ def touchpad_workspace_swipe():
         pad.move(3_010 * MS, (0, 270, 300), (1, 470, 300), (2, 670, 300))
         pad.move(3_020 * MS, (0, 240, 300), (1, 440, 300), (2, 640, 300))
         pad.up(3_100 * MS, 0, 1, 2)
+        s.pixels((160, 120, CLIENT_COLOR))
+
+        # A fast short swipe commits on release.
+        pad.down(3_200 * MS, (0, 300, 300), (1, 500, 300), (2, 700, 300))
+        pad.move(3_210 * MS, (0, 260, 300), (1, 460, 300), (2, 660, 300))
+        pad.move(3_220 * MS, (0, 240, 300), (1, 440, 300), (2, 640, 300))
+        pad.up(3_230 * MS, 0, 1, 2)
+        s.pixels((160, 120, BG))
+        swipe(pad, 3_400 * MS, 40)
         s.pixels((160, 120, CLIENT_COLOR))
 
         # Switched off, the swipe stays where it is.

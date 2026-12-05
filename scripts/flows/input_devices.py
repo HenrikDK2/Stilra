@@ -108,6 +108,7 @@ def devices(config, *specs, window=True, outputs=1, size="320x240"):
                 "touchscreen": Pad,
                 "mouse": Fake,
                 "keyboard": Fake,
+                "keyboard-mouse": Fake,
                 "tablet": Fake,
                 "tablet-pad": Fake,
             }

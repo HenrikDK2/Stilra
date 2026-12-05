@@ -10,7 +10,7 @@ use wm_core::layout::Rect;
 
 /// Rectangle a window covers on screen: its animated tile, else its tile.
 fn drawn(surface: &Surface) -> Option<Rect> {
-    surface.visual.map(|v| v.tile).or(surface.rect)
+    surface.visual.map(super::Visual::visible).or(surface.rect)
 }
 
 impl State {
@@ -42,7 +42,8 @@ impl State {
                 continue;
             };
 
-            let finished = done || self.model.fullscreen(id);
+            let swipe = matches!(path, super::Path::Slide { clip: Some(_), .. });
+            let finished = done || (!swipe && self.model.fullscreen(id));
 
             let visual = if finished {
                 None

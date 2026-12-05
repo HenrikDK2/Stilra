@@ -58,7 +58,7 @@ impl Touchpad {
 
     pub(super) fn start_mode(&mut self, count: usize, out: &mut impl FnMut(Event)) {
         self.mode = match count {
-            1 if self.edge_scroll_start() => Mode::EdgeScroll,
+            1 if !self.drag.held() && self.edge_scroll_start() => Mode::EdgeScroll,
             1 => Mode::Pointer,
             2 => {
                 let (start_distance, start_angle) =
@@ -104,10 +104,16 @@ impl Touchpad {
         match self.mode {
             Mode::Pointer => {
                 self.tap.travel(travel);
-                let (px, py) = (dx * POINTER_PX_PER_MM, dy * POINTER_PX_PER_MM);
-                let (px, py) = self.accel.apply(px, py, elapsed_us);
+                let unaccelerated = (dx * POINTER_PX_PER_MM, dy * POINTER_PX_PER_MM);
+                let (dx, dy) = self
+                    .accel
+                    .apply(unaccelerated.0, unaccelerated.1, elapsed_us);
 
-                out(Event::Motion { dx: px, dy: py });
+                out(Event::Motion {
+                    dx,
+                    dy,
+                    unaccelerated,
+                });
             }
             Mode::EdgeScroll => self.scroll(0.0, dy, out),
             Mode::Scroll => self.scroll(dx, dy, out),
