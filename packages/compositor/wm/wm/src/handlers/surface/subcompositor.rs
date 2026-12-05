@@ -277,10 +277,9 @@ impl State {
                 };
 
                 let Some(sub) = &s.sub else { continue };
-                let rect = self
-                    .surfaces
-                    .iter()
-                    .find(|w| w.obj == sub.parent)
+                let parent = self.surfaces.iter().find(|w| w.obj == sub.parent);
+                let stack = parent.map_or(0, |parent| parent.stack);
+                let rect = parent
                     .and_then(|p| p.rect.map(|_| (p.buffer_rect(), p.scale)))
                     .filter(|_| s.mapped)
                     .map(|(p, scale)| {
@@ -291,7 +290,7 @@ impl State {
                             s.image_h,
                         )
                     });
-                if s.rect != rect {
+                if s.rect != rect || s.stack != stack {
                     if let Some(r) = s.rect {
                         self.dirty.add(r)
                     }
@@ -301,7 +300,8 @@ impl State {
                     }
 
                     if let Some(s) = self.surfaces.get_mut(i) {
-                        s.rect = rect
+                        s.rect = rect;
+                        s.stack = stack;
                     }
 
                     changed = true;

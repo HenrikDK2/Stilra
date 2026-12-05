@@ -48,8 +48,8 @@ pub(super) fn run(mode: &str) -> Option<Result<(), Box<dyn std::error::Error>>> 
         return Some(open_client::run());
     }
 
-    if mode == "input" {
-        return Some(input_client::run());
+    if matches!(mode, "input" | "input-layer-child") {
+        return Some(input_client::run(mode == "input-layer-child"));
     }
 
     if mode == "blur" {
@@ -64,8 +64,8 @@ pub(super) fn run(mode: &str) -> Option<Result<(), Box<dyn std::error::Error>>> 
         return Some(bell_client::hook());
     }
 
-    if mode == "single-pixel" {
-        return Some(single_pixel_client::run());
+    if matches!(mode, "single-pixel" | "single-pixel-full") {
+        return Some(single_pixel_client::run(mode == "single-pixel-full"));
     }
 
     if mode == "panel-color" {

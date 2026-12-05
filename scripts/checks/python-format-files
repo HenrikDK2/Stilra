@@ -62,6 +62,7 @@ scripts/dev/read.py
 scripts/dev/review.py
 scripts/flows/session-smoke
 scripts/flows/session_io.py
+scripts/flows/solid_buffer_flow.py
 scripts/flows/timing_flows.py
 legacy scripts/flows/wallpaper_flow.py
 scripts/checks/quality_sources.py

@@ -23,6 +23,10 @@ pub(super) fn paint<const EFFECTS: bool>(
         return;
     }
 
+    if surface.solid_pixel == Some([0; 4]) && !on_background && !(EFFECTS && surface.force_opaque) {
+        return;
+    }
+
     let content = surface.buffer_rect();
     let area = damage.clip(surface.content());
     let damage = content.clip(area);
@@ -45,14 +49,13 @@ pub(super) fn paint<const EFFECTS: bool>(
     let src = (damage.y - content.y) as usize * src_stride + (damage.x - content.x) as usize * 4;
     let dst = damage.y as usize * dst_stride + damage.x as usize * 4;
     let width = damage.w as usize * 4;
-    let source = &surface.pixels[src..];
     let target = &mut frame[dst..];
 
     if !EFFECTS && !surface.alpha {
         stilra_sys::memory::copy_opaque(
             target,
             dst_stride,
-            source,
+            &surface.pixels[src..],
             src_stride,
             width,
             damage.h as usize,
@@ -62,7 +65,6 @@ pub(super) fn paint<const EFFECTS: bool>(
 
     for dy in 0..damage.h as usize {
         let y = damage.y + dy as i32;
-        let row = &source[dy * src_stride..dy * src_stride + width];
         let dest = &mut target[dy * dst_stride..dy * dst_stride + width];
 
         if EFFECTS
@@ -75,6 +77,16 @@ pub(super) fn paint<const EFFECTS: bool>(
         {
             continue;
         }
+
+        if surface.alpha
+            && let Some(color) = surface.solid_rows[(y - content.y) as usize]
+        {
+            blend_solid(dest, color, on_background);
+            continue;
+        }
+
+        let start = src + dy * src_stride;
+        let row = &surface.pixels[start..start + width];
 
         if EFFECTS && !surface.full_opacity() {
             let backdrop = if on_background {
@@ -92,40 +104,38 @@ pub(super) fn paint<const EFFECTS: bool>(
             );
         } else if !surface.alpha || EFFECTS && surface.force_opaque {
             dest.copy_from_slice(row)
-        } else if let Some(color) = surface.solid_rows[(y - content.y) as usize] {
-            if on_background {
-                let mut out = BACKGROUND;
-                let a = 255 - u16::from(color[3]);
-
-                for i in 0..3 {
-                    out[i] = color[i].saturating_add((u16::from(out[i]) * a / 255) as u8);
-                }
-
-                dest.as_chunks_mut::<4>().0.fill(out);
-                continue;
-            }
-
-            if color[3] == 255 {
-                for pixel in dest.as_chunks_mut::<4>().0 {
-                    pixel[..3].copy_from_slice(&color[..3]);
-                }
-
-                continue;
-            }
-
-            let a = 255 - u16::from(color[3]);
-
-            for pixel in dest.as_chunks_mut::<4>().0 {
-                for i in 0..3 {
-                    pixel[i] = color[i].saturating_add((u16::from(pixel[i]) * a / 255) as u8);
-                }
-            }
         } else {
             stilra_sys::memory::blend_argb(
                 dest.as_chunks_mut::<4>().0,
                 row.as_chunks::<4>().0,
                 on_background.then_some(BACKGROUND),
             );
+        }
+    }
+}
+
+#[inline(never)]
+fn blend_solid(dest: &mut [u8], color: [u8; 4], on_background: bool) {
+    let remaining = 255 - u16::from(color[3]);
+    let blend = |pixel: &mut [u8; 4]| {
+        for i in 0..3 {
+            pixel[i] = color[i].saturating_add((u16::from(pixel[i]) * remaining / 255) as u8);
+        }
+    };
+
+    let pixels = dest.as_chunks_mut::<4>().0;
+
+    if on_background {
+        let mut out = BACKGROUND;
+        blend(&mut out);
+        pixels.fill(out);
+    } else if color[3] == 255 {
+        for pixel in pixels {
+            pixel[..3].copy_from_slice(&color[..3]);
+        }
+    } else {
+        for pixel in pixels {
+            blend(pixel);
         }
     }
 }

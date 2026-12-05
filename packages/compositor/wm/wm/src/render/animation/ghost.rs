@@ -11,6 +11,7 @@ pub(crate) struct Ghost {
     pub(super) clock: Clock,
     pub(super) path: Path,
     pixels: PixelStorage,
+    solid: Option<[u8; 4]>,
     solid_rows: Vec<Option<[u8; 4]>>,
     width: i32,
     height: i32,
@@ -32,6 +33,7 @@ impl Ghost {
             clock,
             path,
             pixels: std::mem::take(&mut surface.pixels),
+            solid: surface.solid_pixel,
             solid_rows: std::mem::take(&mut surface.solid_rows),
             width: surface.image_w,
             height: surface.image_h,
@@ -48,6 +50,7 @@ impl Ghost {
     pub(crate) fn picture(&self) -> Picture<'_> {
         Picture {
             pixels: &self.pixels,
+            solid: self.solid,
             solid_rows: &self.solid_rows,
             width: self.width,
             height: self.height,

@@ -103,17 +103,11 @@ impl State {
         true
     }
 
-    /// Import a uniform image directly at its physical size.
+    /// Keep a uniform image as a color and its physical extent.
     pub(super) fn import_solid(&mut self, index: usize, color: [u8; 4]) {
         let surface = &mut self.surfaces[index];
         let (width, height) = surface.scaling.placement.map_or((1, 1), |p| p.physical);
-        let size = width as usize * height as usize * 4;
-
-        if surface.pixels.len() != size {
-            surface.pixels = PixelStorage::new(size);
-        }
-
-        surface.pixels.as_chunks_mut::<4>().0.fill(color);
+        surface.pixels = PixelStorage::default();
         surface.solid_rows.clear();
         surface.solid_rows.resize(height as usize, Some(color));
         surface.image_w = width;

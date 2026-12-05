@@ -27,11 +27,22 @@ pub(super) fn paint(frame: &mut [u8], stride: usize, surface: &Surface, area: Re
     let right = (area.x.max(buffer_right), area_right);
 
     for y in area.y..area.y + area.h {
-        let source_y = (y - buffer.y).clamp(0, buffer.h - 1) as usize;
-        let source = &surface.pixels[source_y * source_stride..(source_y + 1) * source_stride];
         let row = &mut frame[y as usize * stride * 4..(y as usize + 1) * stride * 4];
         let inside_rows = y >= buffer.y && y < buffer.y + buffer.h;
 
+        if let Some(color) = surface.solid_pixel {
+            if inside_rows {
+                fill(surface, span(row, left), color);
+                fill(surface, span(row, right), color);
+            } else {
+                fill(surface, span(row, (area.x, area_right)), color);
+            }
+
+            continue;
+        }
+
+        let source_y = (y - buffer.y).clamp(0, buffer.h - 1) as usize;
+        let source = &surface.pixels[source_y * source_stride..(source_y + 1) * source_stride];
         let first = source.first_chunk::<4>().copied().unwrap_or_default();
         let last = source.last_chunk::<4>().copied().unwrap_or_default();
         fill(surface, span(row, left), first);

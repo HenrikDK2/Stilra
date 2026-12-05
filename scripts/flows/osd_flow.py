@@ -5,6 +5,7 @@ for the system. Synchronization: protocol trace lines, bus lines and process exi
 """
 
 import os
+import re
 import stat
 
 from flow_session import BIN, line, scratch, session
@@ -31,8 +32,9 @@ FILL_PROBE = (100, 144)
 SIZE = ("--size", "640x480")
 # The pointer injector maps coordinates onto this extent.
 POINTER_SPACE = {"WM_BENCH_SIZE": "640x480"}
-MENU_DRAWN = rb"damage(?:_buffer)?\(0, 0, 640, 480\)"
+LAYER_ROOT = rb"get_layer_surface\(zwlr_layer_surface_v1@\d+, wl_surface@(\d+)"
 KEYBOARD_ENTERED = rb"wl_keyboard.*enter"
+RETURN_PRESSED = rb"wl_keyboard@\d+\.key, \(\d+, \d+, 28, 1\)"
 POINTER_SEEN = rb"wl_pointer.*(enter|motion)"
 ROW_CENTER_X = 320
 FIRST_ROW_CENTER_Y = 140
@@ -139,10 +141,13 @@ def osd_caps_layout():
 def power_menu(s, env=None):
     """Start `osd power`, wait until it is drawn and holds keyboard focus."""
     menu = osd(s, "power", debug=True, env=env)
-    line(menu.stderr, MENU_DRAWN)
+    root = re.search(LAYER_ROOT, line(menu.stderr, LAYER_ROOT)).group(1)
+    commit = rb"wl_surface@" + root + rb"\.commit\(\)"
+    line(menu.stderr, rb"\.ack_configure\(")
+    line(menu.stderr, commit)
     line(menu.stderr, KEYBOARD_ENTERED)
 
-    return menu
+    return menu, commit
 
 
 def click_menu(s, menu, x, y):
@@ -159,13 +164,14 @@ def row_y(index):
 def osd_power_confirm():
     """Power off asks first; confirming calls logind PowerOff."""
     with logind() as (bus_env, call), session(*SIZE, config=FONT_CONFIG, env=bus_env) as s:
-        menu = power_menu(s)
+        menu, commit = power_menu(s)
         maybe_dump(s, "power-list")
 
         for key in ["Down"] * 4 + ["Return"]:
             s.send(key)
 
-        line(menu.stderr, MENU_DRAWN)
+        line(menu.stderr, RETURN_PRESSED)
+        line(menu.stderr, commit)
         maybe_dump(s, "power-confirm")
         s.send("Right")
         s.send("Return")
@@ -179,7 +185,7 @@ def osd_power_click():
         env = {**bus_env, **POINTER_SPACE}
 
         with session(*SIZE, config=FONT_CONFIG, env=env) as s:
-            menu = power_menu(s)
+            menu, _ = power_menu(s)
             click_menu(s, menu, ROW_CENTER_X, row_y(2))
             call("Suspend", ["boolean true"])
             assert menu.wait() == 0
@@ -189,7 +195,7 @@ def closes_menu(close):
     """The menu covers the screen, `close(s, menu)` ends it with exit 0 and the screen returns."""
     with session(*SIZE, config=FONT_CONFIG, env=POINTER_SPACE) as s:
         before = bytes(s.frame().data)
-        menu = power_menu(s)
+        menu, _ = power_menu(s)
         assert bytes(s.frame().data) != before
 
         close(s, menu)
@@ -217,7 +223,7 @@ def osd_power_lock():
         program.chmod(program.stat().st_mode | stat.S_IXUSR)
 
         with session(*SIZE, config=FONT_CONFIG) as s:
-            menu = power_menu(s, {"OSD_LOCK": str(program)})
+            menu, _ = power_menu(s, {"OSD_LOCK": str(program)})
             s.send("Return")
 
             with open(fifo) as locked:
@@ -276,12 +282,13 @@ def osd_layout_key():
 def osd_power_logout():
     """Log out asks first, then ends the compositor."""
     with session(*SIZE, config=FONT_CONFIG) as s:
-        menu = power_menu(s)
+        menu, commit = power_menu(s)
 
         for key in ["Down", "Return"]:
             s.send(key)
 
-        line(menu.stderr, MENU_DRAWN)
+        line(menu.stderr, RETURN_PRESSED)
+        line(menu.stderr, commit)
         s.send("Right")
         s.send("Return")
         assert menu.wait() == 0

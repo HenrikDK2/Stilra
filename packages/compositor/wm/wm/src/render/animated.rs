@@ -8,6 +8,7 @@ use stilra_sys::opacity::Backdrop;
 /// A window image in its logical (unanimated) geometry.
 pub(crate) struct Picture<'a> {
     pub pixels: &'a [u8],
+    pub solid: Option<[u8; 4]>,
     /// Rows of one color, which `pixels` may not hold (`Surface::solid_rows`).
     pub solid_rows: &'a [Option<[u8; 4]>],
     pub width: i32,
@@ -31,6 +32,7 @@ impl<'a> Picture<'a> {
 
         Self {
             pixels: &surface.pixels,
+            solid: surface.solid_pixel,
             solid_rows: &surface.solid_rows,
             width: surface.image_w,
             height: surface.image_h,
@@ -58,6 +60,13 @@ impl<'a> Picture<'a> {
         let shown = self.buffer.clip(self.content);
 
         crate::animation::map(shown, visual.base, visual.tile).clip(damage)
+    }
+
+    pub(crate) fn complete(&self) -> bool {
+        self.width > 0
+            && self.height > 0
+            && (self.solid.is_some()
+                || self.pixels.len() >= self.width as usize * self.height as usize * 4)
     }
 }
 
@@ -176,10 +185,8 @@ pub(crate) fn paint(
     };
 
     let area = target.clip(damage);
-    let needed = picture.width as usize * picture.height as usize * 4;
 
-    if area.w <= 0 || area.h <= 0 || source.w <= 0 || source.h <= 0 || picture.pixels.len() < needed
-    {
+    if area.w <= 0 || area.h <= 0 || source.w <= 0 || source.h <= 0 || !picture.complete() {
         return;
     }
 

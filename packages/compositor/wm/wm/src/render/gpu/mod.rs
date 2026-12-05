@@ -3,6 +3,7 @@ mod capture;
 pub(crate) use capture::CAPTURE;
 mod coalesce;
 mod color;
+mod damage;
 pub(crate) mod dmabuf;
 mod effects;
 mod hdr;
@@ -12,11 +13,7 @@ mod nested;
 mod options;
 mod propagation;
 mod scene;
-use crate::{
-    render::Damage,
-    state::{State, Surface},
-    trace::Event,
-};
+use crate::{render::Damage, state::State, trace::Event};
 
 pub use options::Selection;
 use std::collections::HashMap;
@@ -69,26 +66,6 @@ impl Renderer {
         self.imports.forget(id);
     }
 
-    pub fn damage(&mut self, surface: &Surface) {
-        if surface.image_w <= 0 || surface.image_h <= 0 || surface.damage.is_empty() {
-            return;
-        }
-
-        self.propagation.commit(surface);
-        let size = (surface.image_w, surface.image_h);
-        let entry = self
-            .damage
-            .entry(surface.id)
-            .or_insert_with(|| (size, Damage::new(size.0, size.1)));
-        if entry.0 != size {
-            *entry = (size, Damage::new(size.0, size.1));
-        }
-
-        for r in surface.damage.iter() {
-            entry.1.add(r);
-        }
-    }
-
     /// Replaces the output damage with fewer, larger rects: the frame then
     /// records a few draws per surface instead of a few per damaged line.
     /// Grown damage repaints unchanged pixels identically, and effects
@@ -120,7 +97,9 @@ impl Renderer {
         let uses_lut = state.sdr_output.is_some() || color::cube(state).is_some();
         uploads.retain(|id| {
             (id == color::LUT && uses_lut)
-                || mapped(id)
+                || state.surfaces.iter().any(|surface| {
+                    surface.id == id && surface.mapped && surface.solid_pixel.is_none()
+                })
                 || scene::ghost_shown(state, id)
                 || hdr::native_shown(state, id)
         });
@@ -136,6 +115,10 @@ impl Renderer {
             let shown = surf.rect.is_some() || surf.visual.is_some();
 
             if !shown || state.overlay_shows(surf.id) || surf.image_w <= 0 || surf.image_h <= 0 {
+                continue;
+            }
+
+            if surf.solid_pixel.is_some() {
                 continue;
             }
 
