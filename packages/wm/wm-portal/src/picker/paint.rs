@@ -12,7 +12,7 @@ use super::{
     },
 };
 
-use stilra_ui::{Rect, text::Style};
+use stilra_ui::{Rect, text::Style, widgets::Breadcrumb};
 
 const TITLE: Style = Style::new(18, 650);
 
@@ -101,17 +101,12 @@ fn filter(painter: &mut Painter<'_>, view: &View<'_>) {
     let theme = painter.theme;
     let model = view.model;
 
-    painter.fill(rect, 10, theme.card);
-    painter.ring(
-        rect,
-        10,
-        1,
-        if model.filtering {
-            theme.accent
-        } else {
-            theme.border
-        },
-    );
+    let border = if model.filtering {
+        theme.accent
+    } else {
+        theme.border
+    };
+    Breadcrumb::paint_entry_frame(&mut painter.brush(), rect, 10, Some(border));
 
     let (text, ink) = match (model.filter.is_empty(), model.filtering) {
         (true, false) => ("Filter windows  /".to_owned(), theme.text3),
