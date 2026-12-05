@@ -5,7 +5,7 @@ workspace slides reach their end state, recorded frames in between stay sane,
 import os
 import subprocess as sp
 
-from flow_session import HELPER, line, scratch
+from flow_session import BIN, HELPER, line, scratch
 from frame_pixels import Frame
 
 LEFT, RIGHT = 90, 200
@@ -157,8 +157,13 @@ def border_pixels(tiles):
 def input_during(session):
     """A new window has focus and keys at once, while it still animates."""
     with session(config="", env={"WM_TEST_ANIMATIONS": None}) as s:
+        # The keyboard is connected before the window opens: starting a process
+        # after it would let a loaded machine outlast the animation.
+        keys = s.process([BIN / "wm-bench", "stream"], stdin=sp.PIPE, stdout=sp.PIPE)
+        line(keys.stdout, b"ready")
         p = s.client(LEFT)
-        s.send("a")
+        keys.stdin.write(b"a\n")
+        keys.stdin.flush()
         line(p.stderr, b"^key 30$")
         s.finish()
         stamped = [raw.split(maxsplit=2) for raw in (s.path / "trace").read_text().splitlines()]
