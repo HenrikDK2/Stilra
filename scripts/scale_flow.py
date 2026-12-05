@@ -45,7 +45,7 @@ def fractional():
         assert_columns(s.frame(), *CONTENT)
         trace = s.finish()
 
-    assert ["output-scale", "1.25", "logical=256x192"] in trace, trace
+    assert ["output-scale", "1.25@256x192"] in trace, trace
 
 
 def legacy():
@@ -101,7 +101,7 @@ def reload():
         window = client(
             s, "scale-fractional", "fractional buffer 316x236 logical 253x189 scale 150"
         )
-        (s.path / "config/wm/config").write_text("output {\n scale = 2\n}\n")
+        (s.path / "config/stilra/config").write_text("output {\n scale = 2\n}\n")
         line(s.wm.stderr, b"^config ok$")
         line(window.stderr, b"fractional buffer 316x236 logical 158x118 scale 240")
         assert_columns(s.frame(), *CONTENT)
@@ -111,7 +111,7 @@ def reload():
         trace = s.finish()
 
     scales = [row[1:] for row in trace if row[0] == "output-scale"]
-    assert scales == [["1.25", "logical=256x192"], ["2", "logical=160x120"]], scales
+    assert scales == [["1.25@256x192"], ["2@160x120"]], scales
 
 
 def game():

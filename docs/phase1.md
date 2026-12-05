@@ -541,7 +541,7 @@ Exception: surfaces in a captured toplevel's tree that are hidden (covered, othe
 | `kms-reject` | `<plane> <fourcc>:<modifier>` | import or TEST_ONLY refusal, blacklisted |
 | `color-repr` | `surface=<id> alpha=<m> coeffs=<c> range=<r>` | commit changes effective color representation |
 | `color` | `surface=<id> primaries=<p> tf=<tf> max=<nits>` | commit changes effective color description |
-| `output-scale` | `<scale> logical=<w>x<h>` | startup output scale, and each reload that changes it |
+| `output-scale` | `<scale>@<logical w>x<h>` | startup output scale, and each reload that changes it |
 | `key_in` | `<evdev keycode>:<0\|1>` | key read from backend |
 | `config` | `ok` or `error` | saved configuration applied or rejected |
 | `pass` | window id | key forwarded to an unfocused keyboard |

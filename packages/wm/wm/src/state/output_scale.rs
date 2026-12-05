@@ -21,7 +21,7 @@ impl State {
         self.cursor.set_scale(scale);
 
         let (width, height) = self.logical_size();
-        let text = format!("output-scale {} logical={width}x{height}", scale.label());
+        let text = format!("output-scale {}@{width}x{height}", scale.label());
         self.trace.push(Event::Text(text.into()));
 
         if startup {
