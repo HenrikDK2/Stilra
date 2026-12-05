@@ -28,7 +28,7 @@ use diagnostics::*;
 use names::*;
 use output::setting as output;
 use output_named::named_setting as output_named;
-use shortcut::combo;
+use shortcut::{combo, equals_position};
 
 /// Identifies a block for duplicate detection.
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
@@ -357,17 +357,4 @@ impl<'a> Parser<'a> {
             Err(errors)
         }
     }
-}
-
-/// Finds the `=` separating key and value.
-/// In `keybinds`, a leading `=` or one after `+` is the `=` key itself, not the separator.
-fn equals_position(text: &str, in_keybinds: bool) -> Option<usize> {
-    let key_end = if in_keybinds {
-        text.find('=')
-            .filter(|&index| index == 0 || text[..index].ends_with('+'))
-            .map_or(0, |index| index + 1)
-    } else {
-        0
-    };
-    text[key_end..].find('=').map(|index| index + key_end)
 }
