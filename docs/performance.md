@@ -91,6 +91,7 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 - Subscriptions: controlled peer, then idle sample with it connected.
 - No benchmark-only tricks (b33492c revert); quote the general case.
 - Loaded machine: alternate old/new ≥ 8 times, compare minimums (8d6cf10).
+- Never build or lint during a bench: 1-2 ms p99 spikes on a 5 µs row were preemption, gone on a quiet rerun (5120x1440 sealed copy p99 1657 -> 14 µs).
 - Report cost vs target; a miss becomes a leftover with a profile hint.
 - "Display path flat" rows time every place the side consumer's waits land; compose-ns misses lease reclaims in commit import (output share 0.2 -> 0.5 µs p50).
 
