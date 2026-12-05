@@ -1,4 +1,6 @@
+#[path = "desktop/actions.rs"]
 mod actions;
+#[path = "desktop/panel_events.rs"]
 mod panel_events;
 pub use actions::WindowInfo;
 

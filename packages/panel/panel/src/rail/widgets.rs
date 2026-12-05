@@ -1,5 +1,8 @@
+#[path = "widgets/colors.rs"]
 mod colors;
+#[path = "widgets/overflow.rs"]
 mod overflow;
+#[path = "widgets/status.rs"]
 pub mod status;
 pub use colors::Colors;
 use overflow::TILE_PITCH;

@@ -21,9 +21,13 @@ use stilra_dbus::{DO_NOT_QUEUE, OwnedName, Ownership, own_name};
 use stilra_dbus::{Kind, Message, ObjectServer, Value};
 use stilra_sys::event::Poll;
 
+#[path = "portal/events.rs"]
 mod events;
+#[path = "portal/inhibit.rs"]
 mod inhibit;
+#[path = "portal/screenshots.rs"]
 mod screenshots;
+#[path = "portal/shortcut_calls.rs"]
 mod shortcut_calls;
 
 pub const NAME: &str = "org.freedesktop.impl.portal.desktop.wm";
@@ -99,7 +103,7 @@ pub fn serve() -> io::Result<()> {
 }
 
 fn initial_config() -> (bool, u32) {
-    const DEFAULT: &str = include_str!("default.conf");
+    const DEFAULT: &str = include_str!("../config/default.conf");
     let path = std::env::var_os("STILRA_CONFIG_FILE").map(std::path::PathBuf::from);
     let source = stilra_config::load_block(path.as_deref(), "screenshare", DEFAULT).unwrap_or_else(
         |error| {

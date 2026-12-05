@@ -33,7 +33,9 @@ pub enum Detail {
     AppMenu(usize),
 }
 
+#[path = "popup/control.rs"]
 mod control;
+#[path = "popup/state.rs"]
 mod state;
 pub use control::Control;
 
@@ -311,4 +313,5 @@ impl Drop for Popup {
     }
 }
 
+#[path = "popup/events.rs"]
 mod events;

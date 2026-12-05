@@ -1,13 +1,21 @@
+#[path = "../rail/paint/app_menu.rs"]
 mod app_menu;
+#[path = "../dashboard/paint/calendar.rs"]
 mod calendar;
+#[path = "../dashboard/paint/card.rs"]
 mod card;
+#[path = "../dashboard/paint/detail.rs"]
 mod detail;
+#[path = "../rail/paint/dock_icon.rs"]
 mod dock_icon;
+#[path = "../dashboard/paint/drawer.rs"]
 mod drawer;
 
 pub use card::CardView;
 pub use drawer::Marks;
+#[path = "../dashboard/paint/live.rs"]
 mod live;
+#[path = "../status/paint/status.rs"]
 mod status;
 use crate::{
     Content,

@@ -1,3 +1,4 @@
+#[path = "details/rows.rs"]
 mod rows;
 
 use crate::{
