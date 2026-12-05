@@ -15,6 +15,7 @@ const VPN_PROFILE: &str = "/vpn";
 const SAVED_PROFILE: &str = "/saved";
 const VPN_ACTIVE: &str = "/active/vpn";
 const WIFI_ACTIVE: &str = "/active/wifi";
+const ETHERNET_ACTIVE: &str = "/active/ethernet";
 /// `Flags` bit and security flags a secured access point reports.
 const PRIVACY: u32 = 1;
 const PSK_FLAGS: u32 = 0x108;
@@ -32,6 +33,7 @@ pub struct Network {
     active: Option<String>,
     vpn_active: bool,
     scanned: bool,
+    ethernet_active: Option<&'static str>,
 }
 
 fn point(index: usize, ssid: &'static str, strength: u8, secured: bool) -> Point {
@@ -83,6 +85,7 @@ impl Network {
             active: Some("/ap/1".into()),
             vpn_active: false,
             scanned: false,
+            ethernet_active: Some(ETHERNET_ACTIVE),
         }
     }
 
@@ -138,11 +141,7 @@ impl Network {
                     ("HwAddress", string("52:54:00:12:34:56")),
                 ],
             ),
-            object(
-                "/eth",
-                DEVICE,
-                vec![("Interface", string("enp3s0")), ("Ip4Config", path("/ip4"))],
-            ),
+            object("/eth", DEVICE, self.ethernet_properties()),
             object(
                 "/ip4",
                 "org.freedesktop.NetworkManager.IP4Config",
@@ -165,6 +164,33 @@ impl Network {
 
     fn vpn_active_object() -> (Value, Value) {
         object(VPN_ACTIVE, ACTIVE, vec![("Connection", path(VPN_PROFILE))])
+    }
+
+    fn ethernet_properties(&self) -> Vec<(&str, Value)> {
+        let ip_config = self.ethernet_active.map_or("/", |_| "/ip4");
+
+        vec![
+            ("Interface", string("enp3s0")),
+            ("Ip4Config", path(ip_config)),
+            (
+                "ActiveConnection",
+                path(self.ethernet_active.unwrap_or("/")),
+            ),
+        ]
+    }
+
+    fn set_ethernet(&mut self, bus: &mut Connection, active: bool) {
+        self.ethernet_active = active.then_some(ETHERNET_ACTIVE);
+        log(
+            "nm",
+            if active {
+                "ethernet up"
+            } else {
+                "ethernet down"
+            },
+        );
+        bus.send(changed("/eth", DEVICE, self.ethernet_properties()))
+            .unwrap();
     }
 
     fn settings(&self, profile: &str) -> Value {
@@ -253,6 +279,10 @@ impl Network {
                 bus.send(added(Self::vpn_active_object())).unwrap();
                 vec![path(VPN_ACTIVE)]
             }
+            "ActivateConnection" if target(1) == "/eth" && target(0) == "/" && target(2) == "/" => {
+                self.set_ethernet(bus, true);
+                vec![path(ETHERNET_ACTIVE)]
+            }
             "ActivateConnection" => {
                 self.connect(bus, &target(2), "saved");
                 vec![path(WIFI_ACTIVE)]
@@ -266,7 +296,11 @@ impl Network {
                 self.connect(bus, &target(2), &how);
                 vec![path("/profile"), path(WIFI_ACTIVE)]
             }
-            "DeactivateConnection" => {
+            "DeactivateConnection" if target(0) == ETHERNET_ACTIVE => {
+                self.set_ethernet(bus, false);
+                vec![]
+            }
+            "DeactivateConnection" if target(0) == VPN_ACTIVE => {
                 log("nm", "vpn down");
                 self.vpn_active = false;
                 bus.send(removed(VPN_ACTIVE, &[ACTIVE])).unwrap();

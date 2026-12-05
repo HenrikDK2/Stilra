@@ -56,7 +56,11 @@ fn network() -> Value {
             object(
                 "/eth",
                 "org.freedesktop.NetworkManager.Device",
-                vec![("Interface", string("enp3s0")), ("Ip4Config", path("/ip4"))],
+                vec![
+                    ("Interface", string("enp3s0")),
+                    ("Ip4Config", path("/ip4")),
+                    ("ActiveConnection", path("/active/ethernet")),
+                ],
             ),
             object(
                 "/ip4",

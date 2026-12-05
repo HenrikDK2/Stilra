@@ -1,12 +1,14 @@
 //! Wired link details NetworkManager reports: interface, speed, MAC and IPv4 setup.
 
-use super::{Network, WIRED};
-use stilra_dbus::Value;
+use super::{NM, Network, ROOT, WIRED};
+use crate::{Change, Pending, System, objects::Properties, unavailable};
+use std::io;
+use stilra_dbus::{Message, Value};
 
 const DEVICE: &str = "org.freedesktop.NetworkManager.Device";
 const IP4: &str = "org.freedesktop.NetworkManager.IP4Config";
 
-/// The wired device that has a cable, or the first wired device.
+/// Details of the wired device selected by the Ethernet control.
 pub struct Ethernet<'a> {
     pub interface: &'a str,
     pub connected: bool,
@@ -20,16 +22,26 @@ pub struct Ethernet<'a> {
 }
 
 impl<'a> Network<'a> {
+    pub(super) fn wired_active(&self, path: &str) -> Option<&'a str> {
+        self.objects
+            .get(path, DEVICE)?
+            .string("ActiveConnection")
+            .filter(|active| *active != "/")
+    }
+
+    pub(super) fn wired_device(&self) -> Option<(&'a str, &'a Properties)> {
+        self.objects.all(WIRED).max_by_key(|(path, wired)| {
+            (
+                self.wired_active(path).is_some(),
+                wired.flag("Carrier") == Some(true),
+            )
+        })
+    }
+
     /// Details of the wired device; None when no wired device exists.
     pub fn ethernet(&self) -> Option<Ethernet<'a>> {
         let objects = self.objects;
-        let carrier = |(_, wired): &(&str, &crate::objects::Properties)| wired.flag("Carrier");
-        let mut devices = objects.all(WIRED);
-        let first = devices.next()?;
-        let (path, wired) = std::iter::once(first)
-            .chain(devices)
-            .find(|device| carrier(device) == Some(true))
-            .unwrap_or(first);
+        let (path, wired) = self.wired_device()?;
         let device = objects.get(path, DEVICE);
         let config = device
             .and_then(|device| device.string("Ip4Config"))
@@ -37,7 +49,7 @@ impl<'a> Network<'a> {
 
         Some(Ethernet {
             interface: device.and_then(|device| device.string("Interface"))?,
-            connected: wired.flag("Carrier") == Some(true),
+            connected: self.wired_active(path).is_some(),
             speed: wired.number("Speed").filter(|speed| *speed > 0),
             mac: wired.string("HwAddress"),
             address: config
@@ -51,6 +63,31 @@ impl<'a> Network<'a> {
                 .map(addresses)
                 .unwrap_or_default(),
         })
+    }
+}
+
+impl System {
+    /// Toggles the wired device shown in the panel. NetworkManager selects a
+    /// compatible profile when activating the device.
+    pub fn toggle_ethernet(&mut self) -> io::Result<()> {
+        let network = self.network().ok_or_else(unavailable)?;
+        let (device, _) = network.wired_device().ok_or_else(unavailable)?;
+
+        let (member, body) = if let Some(active) = network.wired_active(device) {
+            ("DeactivateConnection", vec![Value::Path(active.into())])
+        } else {
+            (
+                "ActivateConnection",
+                vec![
+                    Value::Path("/".into()),
+                    Value::Path(device.into()),
+                    Value::Path("/".into()),
+                ],
+            )
+        };
+        let message = Message::call(self.owner(Change::Network)?, ROOT, NM, member, body);
+
+        self.send(Change::Network, message, Pending::Command)
     }
 }
 

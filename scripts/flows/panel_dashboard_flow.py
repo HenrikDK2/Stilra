@@ -211,6 +211,12 @@ def panel_dashboard_tiles():
         fixture.pointer.click(vpn)
         fixture.event(rb"^nm vpn up")
 
+        ethernet = layout.tile(1)
+        changed(fixture, ethernet, lambda: fixture.pointer.click(ethernet))
+        fixture.event(rb"^nm ethernet down")
+        changed(fixture, ethernet, lambda: fixture.pointer.click(ethernet))
+        fixture.event(rb"^nm ethernet up")
+
 
 def panel_ethernet_collapse():
     """The bottom-anchored dashboard shrinks monotonically as Ethernet folds."""

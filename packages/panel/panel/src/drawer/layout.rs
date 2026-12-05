@@ -22,7 +22,10 @@ pub fn has_chevron(control: Control) -> bool {
 
 /// Tiles split in two: the left part switches, the chevron part expands.
 pub fn is_split(control: Control) -> bool {
-    matches!(control, Control::Wifi | Control::Vpn | Control::Bluetooth)
+    matches!(
+        control,
+        Control::Wifi | Control::Ethernet | Control::Vpn | Control::Bluetooth
+    )
 }
 
 /// Width of one media transport button.
@@ -163,11 +166,10 @@ impl Layout {
         let right_end = x >= rect.x + rect.width - CHEVRON_ZONE;
 
         match control {
-            Control::Ethernet | Control::Notifications => return Zone::Chevron,
-            Control::Wifi | Control::Vpn | Control::Bluetooth if right_end => {
+            Control::Notifications => return Zone::Chevron,
+            _ if right_end && (is_split(control) || control == Control::Volume) => {
                 return Zone::Chevron;
             }
-            Control::Volume if right_end => return Zone::Chevron,
             _ => {}
         }
 

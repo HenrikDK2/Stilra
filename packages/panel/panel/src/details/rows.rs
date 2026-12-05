@@ -126,7 +126,7 @@ fn ethernet(rows: &mut Rows, services: &Services) {
     let state = if link.connected {
         "Connected"
     } else {
-        "Cable unplugged"
+        "Disconnected"
     };
 
     rows.text(format!("Interface: {}", link.interface));

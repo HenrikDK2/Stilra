@@ -178,6 +178,7 @@ impl crate::Screen {
             _ if matches!(
                 control,
                 Control::Wifi
+                    | Control::Ethernet
                     | Control::Dnd
                     | Control::NightLight
                     | Control::Bluetooth

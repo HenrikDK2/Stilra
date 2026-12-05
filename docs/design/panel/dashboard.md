@@ -122,7 +122,7 @@ Two columns of 148 x 52 px pills (radius 26); a lone last tile spans the row. Ic
 | Tile | Left part | Chevron part | Subtitle |
 |---|---|---|---|
 | Wi-Fi | Toggle Wi-Fi | Wi-Fi card | Connected SSID, Not connected, Off |
-| Ethernet | Whole pill opens the card | Ethernet card | Connected, Disconnected |
+| Ethernet | Disconnect the active wired connection, or activate a wired profile | Ethernet card | Connected, Disconnected |
 | VPN | Toggle the active profile, else bring the first up | VPN card | Active profile name or Off |
 | Bluetooth | Toggle adapter power | Bluetooth card | Connected device, On, Off |
 | Do not disturb | Toggle (single pill, no chevron) | none | On, Off |

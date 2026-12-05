@@ -122,20 +122,19 @@ impl System {
     pub fn network(&self) -> Option<Network<'_>> {
         let objects = self.objects(Change::Network);
         let props = objects.get(ROOT, NM)?;
-        let mut wired = objects
-            .all(WIRED)
-            .filter_map(|(_, device)| device.flag("Carrier"));
-        let ethernet_connected = wired
-            .next()
-            .map(|first| first || wired.any(|connected| connected));
-
-        Some(Network {
+        let mut network = Network {
             wifi_enabled: props.flag("WirelessEnabled")?,
             has_wifi_device: objects.all(WIFI).next().is_some(),
-            ethernet_connected,
+            ethernet_connected: None,
             profiles: &self.profiles,
             objects,
-        })
+        };
+
+        network.ethernet_connected = network
+            .wired_device()
+            .map(|(path, _)| network.wired_active(path).is_some());
+
+        Some(network)
     }
 
     pub fn toggle_wifi(&mut self) -> io::Result<()> {
