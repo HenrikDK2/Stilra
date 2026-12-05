@@ -8,6 +8,7 @@ impl State {
         self.child_queue.reserve(self.surfaces.len() + 1);
         let xclient = self.track_xclient(&obj);
         let decoration_scale = self.focused_output_scale();
+
         let scale = if xclient.is_some() {
             self.xscale()
         } else {

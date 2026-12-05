@@ -74,7 +74,7 @@ impl State {
         let window = target.focusable_window();
         let rect = target.buffer_rect();
         let surface = target.obj.clone();
-        let (x, y) = self.scale.local_point(point, (rect.x, rect.y));
+        let (x, y) = target.scale.local_point(point, (rect.x, rect.y));
 
         if let Some(window) = window
             && self.model.current() != Some(window)
@@ -122,7 +122,7 @@ impl State {
                 continue;
             };
             let rect = surface.buffer_rect();
-            let (x, y) = self.scale.local_point(point, (rect.x, rect.y));
+            let (x, y) = surface.scale.local_point(point, (rect.x, rect.y));
 
             touch.object.motion(time, contact.id, x, y);
             touch.pending = true;

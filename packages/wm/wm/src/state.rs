@@ -290,11 +290,6 @@ impl State {
         Rect::new(0, 0, self.w, self.h)
     }
 
-    /// Canvas size in logical units of the primary output.
-    pub fn logical_size(&self) -> (i32, i32) {
-        self.scale.size_to_logical((self.w, self.h))
-    }
-
     pub fn surface_mut(&mut self, obj: &WlSurface) -> Option<&mut Surface> {
         self.surfaces.iter_mut().find(|s| s.obj == *obj)
     }

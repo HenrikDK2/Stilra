@@ -1,4 +1,5 @@
-use crate::{state::{State, Surface}, trace::Event};
+use crate::state::{State, Surface};
+use crate::trace::Event;
 use wm_core::floating::Grab;
 
 mod tile;
@@ -110,10 +111,14 @@ impl State {
     ) {
         self.start_interactive(id, button, false, false);
 
-        let border = self.surfaces.iter().find(|surface| surface.id == id).map_or_else(
-            || crate::scale::border::width(self.focused_output_scale()),
-            Surface::border_width,
-        );
+        let border = self
+            .surfaces
+            .iter()
+            .find(|surface| surface.id == id)
+            .map_or_else(
+                || crate::scale::border::width(self.focused_output_scale()),
+                Surface::border_width,
+            );
         if let Some(drag) = &mut self.drag
             && let Some(mut rect) = self.model.rect(id)
         {

@@ -118,10 +118,10 @@ impl State {
     ) -> Option<(
         wayland_server::protocol::wl_surface::WlSurface,
         Rect,
-        Option<u32>,
+        crate::scale::Scale,
     )> {
         self.surface_at(self.host.position, excluded_root)
-            .map(|s| (s.obj.clone(), s.buffer_rect(), s.focusable_window()))
+            .map(|s| (s.obj.clone(), s.buffer_rect(), s.scale))
     }
 
     /// Delivers enter/motion to the surface under the pointer and returns

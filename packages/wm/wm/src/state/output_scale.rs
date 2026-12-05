@@ -27,6 +27,7 @@ impl State {
         self.xnative = native;
 
         let fallback = self.host.output_scale();
+
         for output in self.outputs.iter_mut().chain(&mut self.unplugged) {
             let settings = named.iter().find(|o| o.name == output.name);
             let units = settings.and_then(|o| o.scale_120).or(scale_120);
@@ -53,6 +54,7 @@ impl State {
 
         if startup {
             self.sync_output_gap_scales();
+
             if changed {
                 self.trace_outputs();
             }
@@ -66,10 +68,13 @@ impl State {
 
     /// Apply host size and scale together before announcing the output geometry.
     pub(crate) fn resize_nested_output(&mut self, (width, height): (i32, i32)) {
-        let scale = self.configured_scale.map_or(self.host.output_scale(), Scale::from_120);
+        let scale = self
+            .configured_scale
+            .map_or(self.host.output_scale(), Scale::from_120);
         let primary = &mut self.outputs[0];
         let resized = (width, height) != (primary.canvas.w, primary.canvas.h);
         let scale_changed = primary.scale != scale;
+
         if !resized && !scale_changed {
             return;
         }
@@ -78,12 +83,15 @@ impl State {
         primary.canvas.h = height;
         primary.scale = scale;
         self.repack_outputs();
+
         if scale_changed {
             self.trace_scale();
         }
+
         if resized {
             self.trace_output_size();
         }
+
         self.outputs_changed();
     }
 
@@ -95,7 +103,8 @@ impl State {
 
     pub(super) fn sync_output_gap_scales(&mut self) {
         for (index, output) in self.outputs.iter().enumerate() {
-            self.model.set_monitor_gap_scale(index, output.scale.units_120());
+            self.model
+                .set_monitor_gap_scale(index, output.scale.units_120());
         }
     }
 

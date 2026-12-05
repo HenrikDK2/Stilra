@@ -90,6 +90,14 @@ impl State {
             return self.outputs[0].scale;
         }
 
+        if let Some(output) = self.surfaces[index]
+            .lock
+            .as_ref()
+            .and_then(|lock| lock.output(&self.session_lock, &self.outputs))
+        {
+            return output.scale;
+        }
+
         if self.surfaces[index].is_child() {
             return self.surfaces[self.root_of(index)].decoration_scale;
         }
@@ -102,15 +110,20 @@ impl State {
     /// its output's scale from its first buffer.
     pub(super) fn sync_surface_scale(&mut self, index: usize) {
         let decoration_scale = self.target_scale(index);
+
         let scale = if self.surfaces[index].xclient.is_some() {
             self.xscale()
         } else {
             decoration_scale
         };
         let surface = &mut self.surfaces[index];
+
         if surface.decoration_scale != decoration_scale {
             surface.decoration_scale = decoration_scale;
-            if surface.border && let Some(rect) = surface.rect {
+
+            if surface.border
+                && let Some(rect) = surface.rect
+            {
                 self.dirty.add(rect);
             }
         }

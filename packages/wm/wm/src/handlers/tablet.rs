@@ -205,7 +205,6 @@ impl State {
             .near
             .then(|| self.input_target(point).map(|surface| surface.obj.clone()))
             .flatten();
-        let scale = self.scale;
         self.serial = self.serial.wrapping_add(1);
         let serial = self.serial;
 
@@ -235,7 +234,7 @@ impl State {
 
                     Some((
                         surface.obj.clone(),
-                        scale.local_point(point, (rect.x, rect.y)),
+                        surface.scale.local_point(point, (rect.x, rect.y)),
                     ))
                 })
                 .flatten();

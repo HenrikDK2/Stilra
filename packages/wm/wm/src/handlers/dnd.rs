@@ -109,8 +109,8 @@ impl State {
             }
         }
 
-        if let Some((surface, rect, _)) = hit {
-            let (x, y) = self.scale.local_point(self.host.position, (rect.x, rect.y));
+        if let Some((surface, rect, scale)) = hit {
+            let (x, y) = scale.local_point(self.host.position, (rect.x, rect.y));
 
             if let Some(target) = &drag.target {
                 if time != 0 {
@@ -156,8 +156,8 @@ impl State {
 
         if drag.moving != Some(id) {
             let offset = (
-                self.scale.to_physical(attached.offset.0),
-                self.scale.to_physical(attached.offset.1),
+                surface.scale.to_physical(attached.offset.0),
+                surface.scale.to_physical(attached.offset.1),
             );
             self.start_attached_move(id, drag.button, position, offset);
             drag.moving = Some(id);
