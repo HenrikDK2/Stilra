@@ -67,6 +67,7 @@ mod effect_client;
 mod foreign_client;
 mod harness;
 mod icon_client;
+mod modes;
 mod open_client;
 mod panel_client;
 mod policy_client;
@@ -85,64 +86,8 @@ mod window_client;
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mode = std::env::args().nth(1).unwrap();
 
-    if mode.starts_with("capture-") {
-        return capture_client::run(&mode);
-    }
-
-    if mode == "cursor-session" {
-        return capture_cursor_client::run();
-    }
-
-    if mode.starts_with("screencopy-") {
-        return screencopy_client::run(&mode);
-    }
-
-    if mode.starts_with("share-") {
-        return share_client::run(&mode);
-    }
-
-    if mode.starts_with("policy-") {
-        return policy_client::run(&mode);
-    }
-
-    if mode.starts_with("control-") {
-        return control_client::run(&mode);
-    }
-
-    if mode.starts_with("foreign-") {
-        return foreign_client::run(&mode);
-    }
-
-    if mode == "shared-window" {
-        return window_client::run();
-    }
-
-    if mode == "resize" {
-        return resize_client::run();
-    }
-
-    if mode == "open" {
-        return open_client::run();
-    }
-
-    if mode == "blur" {
-        return blur_client::run();
-    }
-
-    if mode == "panel" {
-        return panel_client::run();
-    }
-
-    if mode.starts_with("proto-") {
-        return protocols_client::run(&mode);
-    }
-
-    if mode.starts_with("scale-") {
-        return scale_client::run(&mode);
-    }
-
-    if mode.starts_with("color-") {
-        return color_client::run(&mode);
+    if let Some(result) = modes::run(&mode) {
+        return result;
     }
 
     let color: u8 = mode.parse()?;
