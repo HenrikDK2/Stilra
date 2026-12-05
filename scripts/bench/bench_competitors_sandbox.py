@@ -26,11 +26,18 @@ SESSION_BUS_CONFIG = (
 )
 EXTERNAL_COMPOSITORS = {CASE_KWIN: "kwin_wayland", CASE_HYPRLAND: "Hyprland"}
 RENDER_NODE_CASES = (*SWAY_CASES[1:], CASE_KWIN, CASE_HYPRLAND)
+SWAY_DISABLE_SCANOUT = "WLR_SCENE_DISABLE_DIRECT_SCANOUT"
 
 
 def worker_files():
     """Entry script and modules the worker imports; the sandbox binds only these."""
-    return [ENTRY_SCRIPT, *sorted(SCRIPTS.glob("bench_competitors_*.py"))]
+    return [
+        ENTRY_SCRIPT,
+        SCRIPTS / "bench_paths.py",
+        SCRIPTS / "bench_stats.py",
+        SCRIPTS.parent / "lib/bench_slot.py",
+        *sorted(SCRIPTS.glob("bench_competitors_*.py")),
+    ]
 
 
 def compositor_executable(case):
@@ -83,7 +90,7 @@ def sandbox_command(case, tmp):
 
 
 def sandbox_environment(tmp):
-    return dict(
+    environment = dict(
         PATH=os.environ["PATH"],
         HOME=tmp,
         XDG_RUNTIME_DIR=tmp,
@@ -96,6 +103,11 @@ def sandbox_environment(tmp):
         WM_TEST_COMPANIONS="off",
         WM_TEST_SHARE_DIRECT="allow",
     )
+
+    if os.environ.get(SWAY_DISABLE_SCANOUT) == "1":
+        environment[SWAY_DISABLE_SCANOUT] = "1"
+
+    return environment
 
 
 def renderer_log_lines(log):

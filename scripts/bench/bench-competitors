@@ -15,8 +15,8 @@ sys.dont_write_bytecode = True
 import bench_paths
 from bench_slot import claim
 from bench_competitors_measure import measure
-from bench_competitors_sandbox import run
-from bench_competitors_setup import CASES
+from bench_competitors_sandbox import SWAY_DISABLE_SCANOUT, run
+from bench_competitors_setup import CASES, CASE_WM
 
 SIZES = ("1920x1080", "5120x1440")
 RUN_CHOICES = (1, 2, 3)
@@ -43,7 +43,9 @@ def parse_options():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case", choices=CASES, action="append")
     parser.add_argument("--size", choices=SIZES, action="append")
-    parser.add_argument("--runs", type=int, choices=RUN_CHOICES, default=3)
+    schedule = parser.add_mutually_exclusive_group()
+    schedule.add_argument("--runs", type=int, choices=RUN_CHOICES, default=3)
+    schedule.add_argument("--pairs", type=int, help="alternate wm and each selected competitor")
     parser.add_argument("--output", type=Path, default=default_output)
     parser.add_argument(
         "--fullscreen",
@@ -52,8 +54,12 @@ def parse_options():
     )
     options = parser.parse_args()
 
-    if options.fullscreen and options.case != ["wm"]:
+    if options.fullscreen and options.case != [CASE_WM]:
         parser.error("--fullscreen requires --case wm")
+
+    if options.pairs is not None:
+        if options.pairs < 1 or options.fullscreen or set(options.case or CASES) == {CASE_WM}:
+            parser.error("--pairs requires a positive count and at least one competitor")
 
     return options
 
@@ -97,10 +103,41 @@ def collect_rows(options):
     return rows
 
 
+def collect_pairs(options):
+    """Alternate session order and retain errors so readers can identify incomplete pairs."""
+    competitors = dict.fromkeys(case for case in options.case or CASES if case != CASE_WM)
+    rows = []
+
+    for competitor in competitors:
+        for size in options.size or SIZES:
+            for pair in range(1, options.pairs + 1):
+                order = (CASE_WM, competitor) if pair % 2 else (competitor, CASE_WM)
+                failed = False
+
+                for case in order:
+                    result, failed = run_locked(case, size, False)
+                    row = dict(case=case, competitor=competitor, size=size, pair=pair, **result)
+                    rows.append(row)
+                    print(json.dumps(row), flush=True)
+
+                    if failed:
+                        break
+
+                if failed:
+                    break
+
+    return rows
+
+
 def write_report(output, rows):
     """Publish the rows atomically next to the final path."""
+    report_data = {
+        "content": REPORT_CONTENT,
+        "sway_direct_scanout_disabled": os.environ.get(SWAY_DISABLE_SCANOUT) == "1",
+        "runs": rows,
+    }
     with tempfile.NamedTemporaryFile(mode="w", dir=output.parent, delete=False) as report:
-        json.dump({"content": REPORT_CONTENT, "runs": rows}, report, indent=2)
+        json.dump(report_data, report, indent=2)
         report.write("\n")
 
     os.replace(report.name, output)
@@ -114,7 +151,8 @@ def main():
     options = parse_options()
     # Other compositors use every core and the whole GPU: only a quiet machine is a fair race.
     claim(exclusive=True)
-    write_report(options.output, collect_rows(options))
+    rows = collect_pairs(options) if options.pairs else collect_rows(options)
+    write_report(options.output, rows)
 
 
 if __name__ == "__main__":
