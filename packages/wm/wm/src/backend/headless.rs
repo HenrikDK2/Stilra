@@ -139,7 +139,7 @@ pub struct Events {
     period: u64,
     dump: Option<std::path::PathBuf>,
     requested: bool,
-    /// `WM_TEST_ANIMATION_FRAMES`: directory that receives every software frame.
+    /// `WM_TEST_ANIMATION_FRAMES`: directory that receives every completed frame.
     record: Option<std::path::PathBuf>,
     recorded: u64,
 }
@@ -191,7 +191,6 @@ impl Events {
     /// Writes a requested dump once the frame is complete and animations rest.
     pub fn finish_dump(&mut self, state: &mut crate::State) -> io::Result<()> {
         if let Some(directory) = &self.record
-            && state.gpu.is_none()
             && state.seq != self.recorded
         {
             self.recorded = state.seq;

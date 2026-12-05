@@ -95,11 +95,15 @@ impl Renderer {
                 .any(|surf| surf.id == id && surf.mapped)
         };
 
-        uploads.retain(mapped);
+        uploads.retain(|id| mapped(id) || scene::ghost_shown(state, id));
         self.damage.retain(|id, _| mapped(*id));
+        scene::upload_ghosts(state, &mut uploads)?;
 
         for surf in &state.surfaces {
-            if surf.rect.is_none() || surf.image_w <= 0 || surf.image_h <= 0 {
+            // Hidden workspaces defer uploads; windows sliding out of one still draw.
+            let shown = surf.rect.is_some() || surf.visual.is_some();
+
+            if !shown || surf.image_w <= 0 || surf.image_h <= 0 {
                 continue;
             }
 

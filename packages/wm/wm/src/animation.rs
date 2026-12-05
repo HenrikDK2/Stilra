@@ -99,12 +99,6 @@ impl Animations {
         !self.tracks.is_empty() || !self.ghosts.is_empty()
     }
 
-    /// Content the Vulkan scene cannot draw yet: closing snapshots and windows
-    /// that slide out of a hidden workspace.
-    pub fn needs_software(&self) -> bool {
-        !self.ghosts.is_empty() || self.tracks.iter().any(|t| t.path.leaving())
-    }
-
     /// Clock for a motion starting at `now`; `None` when the motion is off.
     fn clock(&self, motion: Motion, now: u64) -> Option<Clock> {
         let duration = self.settings.duration(motion).as_nanos() as u64 / u64::from(self.scale);
