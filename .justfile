@@ -19,7 +19,7 @@ workspace-tests: flow-tools
 workspace-test-artifacts:
     @{{workspace_test}} --no-run --message-format=json
 
-# Check repository policy and lint Rust changes against main.
+# Fix spacing and Rust format in changed files, then check policy and scoped Clippy.
 lint:
     python3 scripts/checks/lint.py lint
 

@@ -57,7 +57,8 @@ class LintCache:
     def get(self, rule, key):
         encoded = json.dumps(key, sort_keys=True, separators=(",", ":"))
         digest = hashlib.sha256(encoded.encode()).hexdigest()
-        entry = self.original.get(rule)
+        # A formatter can trigger another pass before the cache is flushed.
+        entry = self.pending.get(rule, self.original.get(rule))
 
         def remember(result):
             self.pending[rule] = [digest, result]
