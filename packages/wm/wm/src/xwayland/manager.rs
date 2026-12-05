@@ -23,6 +23,7 @@ enum Reply {
     Fixes,
     Text(u32, u32),
     Owner,
+    SettingsOwner(u32),
     Focus(u32),
     Property(u32, u32),
 }
@@ -53,9 +54,16 @@ struct Window {
     /// WM_HINTS asks for attention.
     urgent: bool,
     urgent_changed: bool,
-    /// `_GTK_FRAME_EXTENTS` in X units (left, right, top, bottom).
-    extents: Option<[i32; 4]>,
+    /// X units (left, right, top, bottom).
+    gtk_extents: Option<[i32; 4]>,
+    net_extents: Option<[i32; 4]>,
     extents_changed: bool,
+}
+
+impl Window {
+    fn extents(&self) -> Option<[i32; 4]> {
+        self.gtk_extents.or(self.net_extents)
+    }
 }
 
 pub struct Manager {
@@ -73,8 +81,7 @@ pub struct Manager {
     writable: bool,
     early_events: Vec<Event>,
     scratch: Vec<u8>,
-    /// Last published `Xft.dpi`; zero before the first write.
-    dpi: u32,
+    settings: dpi::Settings,
 }
 
 impl Manager {
@@ -101,7 +108,7 @@ impl Manager {
             writable: false,
             early_events: Vec::new(),
             scratch: Vec::new(),
-            dpi: 0,
+            settings: dpi::Settings::new(),
         };
 
         m.flush(poll)?;
@@ -141,6 +148,7 @@ impl Manager {
                     self.conn.select_input(self.root, wm_x11::ROOT_EVENTS)?;
                     self.owner = self.conn.allocate_id().ok_or(io::ErrorKind::InvalidData)?;
                     self.conn.create_window(self.owner, self.root)?;
+                    self.open_settings()?;
                     self.replies
                         .insert(self.conn.query_extension(b"Composite")?, Reply::Composite);
                     for (i, a) in Atoms::NAMES.iter().enumerate() {
@@ -180,6 +188,7 @@ impl Manager {
                             self.replies
                                 .insert(self.conn.query_extension(b"XFIXES")?, Reply::Fixes);
                             self.atoms = Some(a);
+                            self.publish_settings(s)?;
 
                             for e in std::mem::take(&mut self.early_events) {
                                 self.event(e, s, poll)?;
@@ -233,6 +242,10 @@ impl Manager {
                             self.owner,
                             0,
                         )?;
+                    }
+                    Some(Reply::SettingsOwner(time)) => {
+                        let owner = r.id();
+                        self.announce_settings(owner, time)?;
                     }
                     Some(Reply::Property(w, atom)) => {
                         let a = self.atoms.as_ref().unwrap();

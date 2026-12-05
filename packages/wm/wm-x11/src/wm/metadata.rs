@@ -121,7 +121,7 @@ impl Atoms {
     }
 
     /// Window properties `metadata` decodes and a window manager tracks.
-    pub fn window_properties(&self) -> [u32; 11] {
+    pub fn window_properties(&self) -> [u32; 12] {
         [
             self.class,
             self.net_name,
@@ -133,6 +133,7 @@ impl Atoms {
             self.window_type,
             self.motif,
             self.gtk_frame_extents,
+            self.net_frame_extents,
             self.state,
         ]
     }
@@ -152,9 +153,14 @@ impl Atoms {
             atom if atom == self.pid && kind == ATOM_CARDINAL && word_count == 1 => {
                 Metadata::Pid(value_at(0))
             }
-            atom if atom == self.gtk_frame_extents && kind == ATOM_CARDINAL && word_count == 4 => {
+            atom if (atom == self.gtk_frame_extents || atom == self.net_frame_extents)
+                && kind == ATOM_CARDINAL
+                && word_count == 4
+                && (0..4).all(|index| value_at(index) <= u16::MAX.into()) =>
+            {
                 Metadata::FrameExtents([0, 1, 2, 3].map(|index| value_at(index) as i32))
             }
+
             atom if atom == self.transient && kind == ATOM_WINDOW && word_count == 1 => {
                 Metadata::TransientFor(value_at(0))
             }

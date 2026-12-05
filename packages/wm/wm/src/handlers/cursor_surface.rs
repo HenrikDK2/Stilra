@@ -178,16 +178,27 @@ impl State {
         let image = match &source.surface {
             None => transparent(),
             Some(object) => {
-                let Some(pixels) = self
+                let Some((pixels, xwayland)) = self
                     .surfaces
                     .iter()
                     .find(|s| s.obj == *object)
-                    .and_then(|s| s.cursor_pixels.as_ref())
+                    .and_then(|s| {
+                        s.cursor_pixels
+                            .as_ref()
+                            .map(|pixels| (pixels, s.xclient.is_some()))
+                    })
                 else {
                     return;
                 };
 
-                pixels.sprite(source.hotspot, self.cursor.scale())
+                pixels.sprite(
+                    source.hotspot,
+                    if xwayland {
+                        self.xscale()
+                    } else {
+                        self.cursor.scale()
+                    },
+                )
             }
         };
 

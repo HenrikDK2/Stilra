@@ -1,11 +1,20 @@
 use super::State;
-use stilra_wlclient::{XdgHandler, xdg::Configure};
+use stilra_wlclient::{Scale, ScaleHandler, XdgHandler, xdg::Configure};
 use wayland_client::protocol::{wl_keyboard, wl_seat};
 use wayland_client::{Connection, Dispatch, QueueHandle, WEnum};
 
 stilra_wlclient::delegate_core!(State);
 stilra_wlclient::delegate_registry!(State);
 stilra_wlclient::delegate_xdg!(State);
+stilra_wlclient::delegate_scaling!(State);
+
+impl ScaleHandler for State {
+    type Key = ();
+
+    fn scale_changed(&mut self, _: (), _: Scale) {
+        self.dirty = true;
+    }
+}
 
 impl XdgHandler for State {
     type Key = ();

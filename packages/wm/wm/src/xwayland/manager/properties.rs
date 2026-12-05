@@ -44,13 +44,21 @@ pub(super) fn apply_property(
                     .iter()
                     .any(|id| id == atoms.dialog || id == atoms.utility)
             }
-            Some(Metadata::FrameExtents(extents)) => {
-                window.extents = Some(extents);
-                window.extents_changed = true;
-                state.xwindows_changed = true;
-            }
-            None if atom == atoms.gtk_frame_extents => {
-                window.extents_changed = window.extents.take().is_some();
+            value if atom == atoms.gtk_frame_extents || atom == atoms.net_frame_extents => {
+                let old = window.extents();
+
+                let extents = match value {
+                    Some(Metadata::FrameExtents(extents)) => Some(extents),
+                    _ => None,
+                };
+
+                if atom == atoms.gtk_frame_extents {
+                    window.gtk_extents = extents;
+                } else {
+                    window.net_extents = extents;
+                }
+
+                window.extents_changed |= window.extents() != old;
                 state.xwindows_changed |= window.extents_changed;
             }
             Some(Metadata::Hints { flags, input, .. }) => {

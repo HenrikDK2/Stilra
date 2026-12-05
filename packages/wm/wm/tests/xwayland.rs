@@ -151,6 +151,8 @@ exec /proc/self/fd/7 --exact "$2" --nocapture"#;
             .arg("--config")
             .arg(dir.join("config"))
             .env("XDG_RUNTIME_DIR", dir)
+            .env("XCURSOR_THEME", "default")
+            .env("XCURSOR_SIZE", "24")
             // No wm-portal or companions: the flow counts wm's children.
             .envs([("WM_PORTAL", ""), ("WM_TEST_COMPANIONS", "off")])
             .env("WM_TEST_SHARE_DIRECT", "allow")

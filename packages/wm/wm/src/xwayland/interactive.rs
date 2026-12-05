@@ -45,11 +45,28 @@ pub(super) fn request(s: &mut State, id: u32, direction: u32, button: u32) {
         _ => return,
     };
 
+    // The existing tile already excludes X frame extents. Keep it as the
+    // resize baseline when converting a tiled window to floating.
+    let initial = s.model.rect(id).filter(|_| !s.model.fullscreen(id));
     s.start_interactive(id, button, direction <= 7 || direction == 9, false);
+
+    if direction <= 7
+        && s.drag.is_some()
+        && let Some(rect) = initial
+        && s.model.rect(id) != initial
+    {
+        s.model.place(id, rect);
+        s.arrange();
+    }
 
     if direction <= 7
         && let Some(drag) = &mut s.drag
     {
+        if let Some(rect) = s.model.rect(id) {
+            drag.geometry
+                .rebase((s.host.position.0 as i32, s.host.position.1 as i32), rect);
+        }
+
         drag.geometry.left = matches!(direction, 0 | 6 | 7);
         drag.geometry.top = direction <= 2;
         drag.edge = match direction {

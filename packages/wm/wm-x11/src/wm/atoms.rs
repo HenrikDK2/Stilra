@@ -74,4 +74,7 @@ atoms! {
     surface_id = "WL_SURFACE_ID",
     surface_serial = "WL_SURFACE_SERIAL",
     gtk_frame_extents = "_GTK_FRAME_EXTENTS",
+    net_frame_extents = "_NET_FRAME_EXTENTS",
+    xsettings_selection = "_XSETTINGS_S0",
+    xsettings = "_XSETTINGS_SETTINGS",
 }

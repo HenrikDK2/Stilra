@@ -100,7 +100,7 @@ from capture_window_flow import (
 from dmabuf_flow import FLOWS as DMABUF_FLOWS
 from syncobj_flow import FLOWS as SYNCOBJ_FLOWS
 from yuv_flow import FLOWS as YUV_FLOWS
-from calibrate_flow import calibrate
+from calibrate_flow import calibrate, calibrate_fractional, calibrate_integer
 from lock_flow import (
     session_lock,
     session_lock_capture,
@@ -205,6 +205,8 @@ if __name__ == "__main__":
             default_config_file,
             bench,
             calibrate,
+            calibrate_fractional,
+            calibrate_integer,
             session_lock,
             session_lock_capture,
             session_lock_crash,
