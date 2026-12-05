@@ -1,4 +1,19 @@
+# Build output
 /.target/
+/target/
 /result
+/result-*
+
+# Tool caches
 /.direnv/
 __pycache__/
+*.py[cod]
+/.ruff_cache/
+
+# Agent and editor state
+/.claude/worktrees/
+/.claude/settings.local.json
+*.swp
+*~
+*.orig
+*.rej
