@@ -33,6 +33,7 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 - Reconcile only changed objects; build tables and indexes once, keep them across unchanged reloads (73074b9).
 - Specialize exact ratios and unscaled cases: own loop, blend straight from source, no per-row gather (software retile 4365 -> 1987 µs).
 - Mostly-empty masks (rings, outlines): blend the edge and corner parts only, never scan the interior (ring 912x80 px 24 -> 6.5 µs).
+- Cull clipped shape parts before looking up masks (5120x1440 panel geometry best-of-eight p99 133.75 -> 113.28 µs).
 - Key files read by many consumers: keep only the group and keys used, drop other-locale keys unallocated (182 `.desktop` full scan 4.2 -> 2.75 ms).
 
 ## Caches and lazy resources
@@ -98,6 +99,7 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 
 - Measure in the same slice: timing plus identical-output check; bench row ships with the feature (p50/p99, CPU, PSS, idle wakeups, 1080p and 5120x1440).
 - Rows assert the path their name claims; a stale path hid a 3.6 ms copy.
+- Measure slot copies apart from paint before changing buffer history (panel volume smoke 0.84–1.14 µs copy vs 41–49 µs rail paint).
 - Realistic content and a neighbour scenario; synthetic only as labelled extras; no benchmark-only tricks (b33492c revert).
 - Time end to end: GPU from recording to fence (0.94 vs 1.90 ms), commit to frame callback (frame 308 -> 67 ms); compose time alone misses import, conversion, reclaims.
 - A GPU frame has a ~120 µs kernel floor (empty submit to sync_file wake).

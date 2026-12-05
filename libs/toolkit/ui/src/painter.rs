@@ -81,7 +81,7 @@ impl<'a> Painter<'a> {
 
     /// Rounded rectangle filled with straight RGBA `rgba`.
     pub fn fill(&mut self, rect: Rect, radius: i32, rgba: Rgba) {
-        if rgba.alpha == 0 || rect.is_empty() {
+        if rgba.alpha == 0 || rect.is_empty() || !self.clip.intersects(rect) {
             return;
         }
 
@@ -96,19 +96,15 @@ impl<'a> Painter<'a> {
 
     /// Ring `width` logical pixels wide inside the rounded `rect`.
     pub fn ring(&mut self, rect: Rect, radius: i32, width: i32, rgba: Rgba) {
-        if rgba.alpha == 0 || rect.width <= 2 * width || rect.height <= 2 * width {
+        if rgba.alpha == 0
+            || rect.width <= 2 * width
+            || rect.height <= 2 * width
+            || !self.clip.intersects(rect)
+        {
             return;
         }
 
         let rect = rect.scaled(self.scale);
-        let mask = self.shapes.rounded(
-            rect.width,
-            rect.height,
-            self.scale.physical(radius),
-            self.scale.physical(width),
-        );
-        let color = Color::from(rgba);
-
         // Coverage exists only in the four corner squares and along the edges
         // between them; blend those disjoint parts so the empty interior is
         // never scanned. Rects too small for that are blended whole.
@@ -130,8 +126,26 @@ impl<'a> Painter<'a> {
         let small = w <= 2 * corner || h <= 2 * corner;
         let parts: &[Rect] = if small { &whole } else { &split };
 
-        for &part in parts {
-            self.canvas.set_clip(part.intersection(clip).raster());
+        let mut visible = parts
+            .iter()
+            .map(|&part| part.intersection(clip))
+            .filter(|part| !part.is_empty())
+            .peekable();
+
+        if visible.peek().is_none() {
+            return;
+        }
+
+        let mask = self.shapes.rounded(
+            rect.width,
+            rect.height,
+            self.scale.physical(radius),
+            self.scale.physical(width),
+        );
+        let color = Color::from(rgba);
+
+        for part in visible {
+            self.canvas.set_clip(part.raster());
             self.canvas.composite(mask, x, y, color);
         }
 

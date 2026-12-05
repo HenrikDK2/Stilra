@@ -250,11 +250,13 @@ impl Screen {
             damage
         });
 
-        for &rect in stale.rects() {
-            for row in rows(rect) {
-                memory.copy_pixels(row.start, &self.pixels[row]);
+        content.timed("slot-copy", |_| {
+            for &rect in stale.rects() {
+                for row in rows(rect) {
+                    memory.copy_pixels(row.start, &self.pixels[row]);
+                }
             }
-        }
+        });
 
         stale.clear();
 
