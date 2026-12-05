@@ -9,6 +9,7 @@ use std::io;
 
 // linux/input-event-codes.h buttons that tell device classes apart.
 const BTN_0: usize = 0x100;
+const BTN_LEFT: usize = 0x110;
 const TABLET_TOOLS: [usize; 5] = [0x140, 0x141, 0x144, 0x146, 0x147];
 const BTN_TOOL_FINGER: usize = 0x145;
 const BTN_TOUCH: usize = 0x14a;
@@ -60,12 +61,18 @@ impl Capabilities {
             return Some(Kind::Touchscreen);
         }
 
-        if self.has_key(BTN_0) && !self.keyboard() && !self.pointer() {
-            return Some(Kind::TabletPad);
+        if self.has_key(BTN_LEFT) && self.relative.iter().any(|&byte| byte != 0) {
+            return Some(Kind::Mouse);
         }
 
-        if self.keyboard() {
+        // Key codes below BTN_MISC feed the keyboard path, including the
+        // media keys exposed by a separate HID consumer control interface.
+        if self.keys[..BTN_0 / 8].iter().any(|&byte| byte != 0) {
             return Some(Kind::Keyboard);
+        }
+
+        if self.has_key(BTN_0) && !self.pointer() && !self.mouse_events() {
+            return Some(Kind::TabletPad);
         }
 
         self.mouse_events().then_some(Kind::Mouse)
@@ -77,6 +84,50 @@ impl Capabilities {
             .iter()
             .any(|&code| has_code(&self.relative, code))
             || (0x110..=0x117).any(|code| self.has_key(code))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bitmap<const N: usize>(codes: &[usize]) -> [u8; N] {
+        let mut bits = [0; N];
+
+        for &code in codes {
+            bits[code / 8] |= 1 << (code % 8);
+        }
+
+        bits
+    }
+
+    #[test]
+    fn classifies_mouse_puck_keyboard_and_consumer_control() {
+        for (keys, relative, kind) in [
+            (
+                &[BTN_LEFT, 0x111, 30][..],
+                &[REL_X, REL_Y, 8][..],
+                Kind::Mouse,
+            ),
+            (&[BTN_LEFT, 30, 44], &[REL_X], Kind::Mouse),
+            (&[30, 31, 44], &[], Kind::Keyboard),
+            (&[30, 31, 44], &[8], Kind::Keyboard),
+            (&[113, 114, 115, BTN_0], &[], Kind::Keyboard),
+            (&[BTN_0, BTN_0 + 1], &[], Kind::TabletPad),
+        ] {
+            let caps = Capabilities {
+                keys: bitmap(keys),
+                relative: bitmap(relative),
+                absolute: [0; 8],
+                properties: [0; 4],
+            };
+
+            assert_eq!(
+                caps.kind(),
+                Some(kind),
+                "keys={keys:?} relative={relative:?}"
+            );
+        }
     }
 }
 

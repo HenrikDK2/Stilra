@@ -44,6 +44,7 @@ struct CursorPlane {
 
 struct KeyboardPointer {
     is_keyboard: bool,
+    typing_keyboard: bool,
     path: std::path::PathBuf,
     node: hotplug::Node,
     device: evdev::Device,

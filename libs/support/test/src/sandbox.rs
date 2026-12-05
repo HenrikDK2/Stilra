@@ -84,7 +84,9 @@ impl Sandbox {
             command.env(variable, self.create_dir(directory));
         }
 
-        command.env("XDG_RUNTIME_DIR", runtime)
+        command
+            .env("XDG_RUNTIME_DIR", runtime)
+            .env_remove("STILRA_LOG_DIR")
     }
 }
 

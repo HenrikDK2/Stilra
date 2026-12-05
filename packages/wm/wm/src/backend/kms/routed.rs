@@ -30,11 +30,14 @@ pub(super) struct Routed {
 impl Routed {
     /// `None` for devices wm does not read, `Some(None)` for keyboards, which
     /// the session decodes itself.
-    pub fn classify(kind: Kind, name: &str, device: &evdev::Device) -> Option<Option<Self>> {
+    pub fn classify(
+        kind: Kind,
+        name: &str,
+        device: &evdev::Device,
+        caps: &evdev::Capabilities,
+    ) -> Option<Option<Self>> {
         let spec = match kind {
-            Kind::Keyboard if device.capabilities().is_ok_and(|caps| caps.mouse_events()) => {
-                Spec::Mouse
-            }
+            Kind::Keyboard if caps.mouse_events() => Spec::Mouse,
 
             Kind::Keyboard => return Some(None),
             Kind::Mouse => match (
@@ -52,7 +55,6 @@ impl Routed {
                 pressure: axis_range(device, ABS_PRESSURE),
             }),
             Kind::TabletPad => {
-                let caps = device.capabilities().ok()?;
                 let mask = (0..PAD_BUTTON_COUNT)
                     .filter(|&index| caps.has_key(usize::from(PAD_BUTTON_FIRST + index)))
                     .fold(0, |mask, index| mask | (1 << index));

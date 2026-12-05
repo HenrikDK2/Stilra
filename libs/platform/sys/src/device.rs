@@ -13,7 +13,6 @@ const DEV_DRI: &str = "/dev/dri";
 const DEV_INPUT: &str = "/dev/input";
 
 // linux/input-event-codes.h bits in the lowest capability word.
-const KEY_A_BIT: u64 = 1 << 30;
 const REL_POINTER_BITS: u64 = 0b11 | (1 << 6) | (1 << 8) | (1 << 11) | (1 << 12);
 const ABS_XY_BITS: u64 = 0b11;
 const ABS_MT_XY_BITS: u64 = 0b11 << 0x35;
@@ -27,7 +26,8 @@ pub struct Card {
 
 #[derive(Debug)]
 pub struct Input {
-    pub keyboard: bool,
+    /// Key codes below BTN_MISC, or the first tablet pad button.
+    pub keys_or_pad: bool,
     pub relative_pointer: bool,
     /// Absolute X/Y or multitouch positions: touchpad, touchscreen or tablet.
     pub absolute: bool,
@@ -104,9 +104,15 @@ fn read_input(event_name: &str) -> io::Result<Input> {
     let relative = capability_word(&fs::read_to_string(capabilities.join("rel"))?, 0)?;
     let absolute = capability_word(&fs::read_to_string(capabilities.join("abs"))?, 0)?;
     let buttons = capability_word(&keys, BTN_LEFT / 64)? >> (BTN_LEFT % 64);
+    let keys_or_pad = keys
+        .split_whitespace()
+        .rev()
+        .take(4)
+        .any(|word| word.bytes().any(|byte| byte != b'0'))
+        || capability_word(&keys, 4)? & 1 != 0;
 
     Ok(Input {
-        keyboard: capability_word(&keys, 0)? & KEY_A_BIT != 0,
+        keys_or_pad,
         relative_pointer: relative & REL_POINTER_BITS != 0 || buttons & 0xff != 0,
         absolute: absolute & ABS_XY_BITS == ABS_XY_BITS
             || absolute & ABS_MT_XY_BITS == ABS_MT_XY_BITS,

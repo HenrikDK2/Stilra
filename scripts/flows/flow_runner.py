@@ -18,6 +18,7 @@ import sys
 from tempfile import TemporaryDirectory
 import time
 import traceback
+from unittest.mock import patch
 
 from flow_session import BIN
 import session_io
@@ -56,7 +57,11 @@ def timed_flow(name):
 
     try:
         signal.alarm(12)
-        registry[name]()
+
+        with TemporaryDirectory(prefix="wm-flow-state-") as directory:
+            with patch.dict(os.environ, {"XDG_STATE_HOME": directory}):
+                os.environ.pop("STILRA_LOG_DIR", None)
+                registry[name]()
     except Exception:
         failure = traceback.format_exc()
     finally:

@@ -8,7 +8,7 @@ import tempfile
 import time
 from pathlib import Path
 from session_io import dump_frame
-from flow_session import BIN, HELPER, line, session
+from flow_session import BIN, HELPER, line, lines_with_log, session
 from layout_flow import BG, DIM, FOCUS
 
 
@@ -305,8 +305,7 @@ def config_reload():
         s.send("F1")
         s.pixels((0,0,31))
         path.write_text("colums = 1")
-        line(s.wm.stderr, b"'colums' is not a setting")
-        line(s.wm.stderr, b"^config error$")
+        lines_with_log(s.wm.stderr, rb" category=config msg=.*'colums' is not a setting", rb"^config error$")
         banner(s)
         s.send("F1", "z")
         line(target.stderr, b"key 44")
