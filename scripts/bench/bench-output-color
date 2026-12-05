@@ -83,13 +83,23 @@ def run_focus_damage(current, frames):
 
 
 def measure(
-    hdr, workload, threads, config=None, renderer="software", size=OUTPUT_SIZE, smoke=False
+    hdr,
+    workload,
+    threads,
+    config=None,
+    renderer="software",
+    size=OUTPUT_SIZE,
+    smoke=False,
+    force_compose=False,
 ):
     """Print median and p99 compose time and CPU per frame for one configuration.
     Vulkan rows report the GPU-inclusive compose time."""
     label = workload if config is None else f"{workload}+{TUNINGS[config]}"
     label += "@vulkan" if renderer == "vulkan" else ""
     env = {"WM_BENCH_SIZE": size, "WM_BENCH_COMPOSE": "1"}
+    if force_compose:
+        env["WM_BENCH_SHADOW"] = "1"
+
     frames, reported = (6, 2) if smoke else (FRAMES, REPORTED_SAMPLES)
 
     with session(
@@ -170,6 +180,25 @@ def measure_icc(smoke, renderer="software", threads=1):
                     measure(hdr, WORKLOAD_FULL, threads, config, renderer, size=size, smoke=smoke)
 
 
+def measure_sdr(smoke, renderer):
+    for size in ("1920x1080", "5120x1440"):
+        print(f"Output {size}")
+        print(TABLE_HEADER)
+
+        for config in (None, *list(TUNINGS)[1:]):
+            with scenario_deadline(SCENARIO_ALARM_SECONDS, label="headless benchmark"):
+                measure(
+                    "off",
+                    WORKLOAD_FULL,
+                    1,
+                    config,
+                    renderer,
+                    size=size,
+                    smoke=smoke,
+                    force_compose=True,
+                )
+
+
 def main():
     claim()
 
@@ -184,6 +213,13 @@ def main():
         assert set(flags) <= {"--smoke", "--vulkan", "--parallel"}, flags
         renderer = "vulkan" if "--vulkan" in flags else "software"
         measure_icc("--smoke" in flags, renderer, 4 if "--parallel" in flags else 1)
+        return
+
+    if sys.argv[2:3] == ["sdr"]:
+        flags = sys.argv[3:]
+        assert set(flags) <= {"--smoke", "--vulkan"}, flags
+        renderer = "vulkan" if "--vulkan" in flags else "software"
+        measure_sdr("--smoke" in flags, renderer)
         return
 
     print(TABLE_HEADER)
