@@ -9,6 +9,7 @@
 set -u
 
 branch="$1"
+branch=${branch#refs/heads/}
 scale="${2:-8}"
 log=$(mktemp "/tmp/lead-merge-${branch//\//-}.XXXXXXXX.log") || exit "$?"
 merge_log="$log.merge"
@@ -16,23 +17,18 @@ lines_log="$log.lines"
 union_files=(scripts/checks/python-format-files)
 
 fail() {
-    local step="$1" status="$2" raw_log="$3"
-    echo "$step failed (exit $status). Raw log: $raw_log" >&2
-    awk '
-        NF && fallback_count < 30 { fallback[++fallback_count] = substr($0, 1, 200) }
-        /FAILED|panicked|^error|^fatal|CONFLICT|AssertionError|TimeoutError|^Add new files|^line limit:/ {
-            print substr($0, 1, 200)
-            if (++matches == 30) exit
-        }
-        END {
-            if (!matches)
-                for (line = 1; line <= fallback_count; line++) print fallback[line]
-        }
-    ' "$raw_log" >&2
+    local step="$1" status="$2" raw_log="$3" sha
+    sha=$(git rev-parse HEAD)
+    printf '%s FAIL (%s, exit %s) %s\n' "$sha" "$step" "$status" "$raw_log" >&2
+    awk '/FAILED|panicked|^error|CONFLICT|AssertionError|TimeoutError/ {
+        print substr($0, 1, 160)
+        if (++matches == 12) exit
+    }' "$raw_log" >&2
+    git diff --name-only --diff-filter=U >&2
     exit "$status"
 }
 
-git merge --no-ff --no-edit "$branch" >"$merge_log" 2>&1
+git merge --no-ff --no-edit -- "$branch" >"$merge_log" 2>&1
 merge_status=$?
 
 if [ "$merge_status" -ne 0 ]; then
@@ -40,6 +36,13 @@ if [ "$merge_status" -ne 0 ]; then
     if ! git rev-parse -q --verify MERGE_HEAD >/dev/null; then
         fail "git merge" "$merge_status" "$merge_log"
     fi
+
+    remaining=$(git diff --name-only --diff-filter=U)
+    while IFS= read -r file; do
+        if [[ "$file" != "${union_files[0]}" ]]; then
+            fail "git merge (merge left open)" "$merge_status" "$merge_log"
+        fi
+    done <<< "$remaining"
 
     for file in "${union_files[@]}"; do
         if git diff --name-only --diff-filter=U | grep -qx "$file"; then
@@ -61,10 +64,9 @@ if [ "$merge_status" -ne 0 ]; then
     git commit -q --no-edit >>"$merge_log" 2>&1 || fail "git commit" "$?" "$merge_log"
 fi
 
-git log --oneline -1
+sha=$(git rev-parse HEAD)
 python3 scripts/checks/check-lines.py >"$lines_log" 2>&1 ||
     fail "check-lines.py" "$?" "$lines_log"
-tail -1 "$lines_log"
 
 WM_FLOW_BUDGET_SCALE="$scale" nix develop -c just check >"$log" 2>&1
 status=$?
@@ -74,5 +76,13 @@ if [ "$status" -ne 0 ]; then
     fail "just check" "$status" "$log"
 fi
 
-echo "check EXIT=$status ($log)"
-exit "$status"
+git worktree prune >>"$log" 2>&1
+for candidate in "${branch%-a}" "${branch%-a}-a"; do
+    if git branch --merged "$sha" --format='%(refname:short)' |
+        grep -Fxq -- "$candidate"; then
+        # Git protects checked-out branches and branches with unmerged upstream work.
+        git branch -d -- "$candidate" >>"$log" 2>&1
+    fi
+done
+
+printf '%s check ok %s\n' "$sha" "$log"

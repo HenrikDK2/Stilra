@@ -14,13 +14,18 @@ import sys
 
 # Files longer than this are read in parts (`just outline`, `just show`, `sed -n`).
 LONG_FILE_LINES = 150
+OUTPUT_BYTES = 8 * 1024
 
 # Reading two or more whole source files in one command floods the context.
 SOURCE_SUFFIXES = {".rs", ".py", ".md", ".toml", ".xml", ".nix"}
 
 SLEEP = re.compile(r"(?:^|[;&|(]\s*|\bdo\s+)sleep\s+\d")
 UNTIL_LOOP = re.compile(r"\buntil\b.*\bdo\b")
-READ_SEGMENT = re.compile(r"(?:^|[;&|]|\bthen\b|\bdo\b)\s*(cat|head)\s+([^;&|]*)")
+READ_SEGMENT = re.compile(r"(?:^|[;&|\n]|\bthen\b|\bdo\b)\s*(cat|head|tail)\s+([^;&|\n]*)")
+BROAD_LIST = re.compile(
+    r"(?:^|[;&|\n])\s*(?:rg\s+--files|git\s+ls-files|find\s+\.)(?=\s*(?:[;&|\n>]|$))"
+)
+OUTPUT_SINK = re.compile(r"\s*(?:\|\s*(?:head|tail)(?:\s|$)|(?:[12]?>)?>(?!&))")
 GIT_SEGMENT = re.compile(r"(?:^|[;&|(\n]|\bthen\b|\bdo\b)\s*git\s+([^;&|<>\n)]*)")
 GIT_SUMMARIES = {"--stat", "--name-only", "--name-status", "--shortstat", "--numstat"}
 
@@ -38,40 +43,82 @@ def line_count(path: pathlib.Path) -> int:
         return 0
 
 
-def read_targets(command: str, cwd: pathlib.Path) -> list[tuple[pathlib.Path, bool]]:
-    """Files fed whole to `cat`, or to `head` asking for more than the limit.
-
-    Each entry is (path, whole), where `whole` is false for `head -N` reads.
-    """
+def read_targets(command: str, cwd: pathlib.Path) -> list[tuple[pathlib.Path, str, int]]:
+    """Return each direct file read, read mode, and estimated bytes."""
     targets = []
 
-    for tool, rest in READ_SEGMENT.findall(command):
+    for match in READ_SEGMENT.finditer(command):
+        tool, rest = match.groups()
+
+        if ">" in rest or OUTPUT_SINK.match(command, match.end()):
+            continue
+
         try:
             words = shlex.split(rest)
         except ValueError:
             continue
 
-        head_lines = 10
+        line_limit, byte_limit = 10, None
 
         for index, word in enumerate(words):
-            if tool == "head" and word in ("-n", "-c") and index + 1 < len(words):
-                head_lines = int(words[index + 1]) if words[index + 1].isdigit() else head_lines
-            elif tool == "head" and re.fullmatch(r"-n?\d+", word):
-                head_lines = int(word.lstrip("-n"))
+            if tool == "cat":
+                break
 
-        if tool == "head" and head_lines <= LONG_FILE_LINES:
-            continue
+            if word in ("-n", "-c") and index + 1 < len(words) and words[index + 1].isdigit():
+                if word == "-n":
+                    line_limit = int(words[index + 1])
+                else:
+                    byte_limit = int(words[index + 1])
+            elif re.fullmatch(r"-[nc]?\d+", word):
+                if word.startswith("-c"):
+                    byte_limit = int(word[2:])
+                else:
+                    line_limit = int(word.lstrip("-n"))
 
         for word in words:
             if word.startswith("-") or word.isdigit():
                 continue
 
-            path = (cwd / word).expanduser()
+            path = cwd / pathlib.Path(word).expanduser()
 
-            if path.is_file():
-                targets.append((path, tool == "cat"))
+            if not path.is_file():
+                continue
+
+            try:
+                size = path.stat().st_size
+
+                if tool != "cat":
+                    if byte_limit is not None:
+                        size = min(size, byte_limit)
+                    elif size > OUTPUT_BYTES:
+                        size = line_read_size(path, size, line_limit, tool)
+
+                mode = tool
+
+                if tool == "head" and byte_limit is None and line_limit > LONG_FILE_LINES:
+                    mode = "long head"
+
+                targets.append((path, mode, size))
+            except OSError:
+                continue
 
     return targets
+
+
+def line_read_size(path: pathlib.Path, size: int, limit: int, tool: str) -> int:
+    """Inspect only the first or last budget-sized chunk."""
+    with path.open("rb") as file:
+        if tool == "tail":
+            file.seek(max(0, size - OUTPUT_BYTES - 1))
+
+        lines = file.read(OUTPUT_BYTES + 1).splitlines(keepends=True)
+
+    if limit == 0:
+        return 0
+
+    selected = lines[:limit] if tool == "head" else lines[-limit:]
+
+    return sum(map(len, selected))
 
 
 def broad_git_read(command: str, cwd: pathlib.Path) -> str | None:
@@ -131,8 +178,8 @@ def main() -> None:
 
     if SLEEP.search(command) or UNTIL_LOOP.search(command):
         block(
-            "sleep or until-loop. Start long jobs with run_in_background and wait for "
-            "the completion notification; no polling"
+            "sleep or until-loop. Set `run_in_background: true` "
+            "and wait for the completion notification"
         )
 
     if "# allow-read" in command:
@@ -147,20 +194,34 @@ def main() -> None:
         )
 
     targets = read_targets(command, cwd)
-    long_files = [p for p, _ in targets if line_count(p) > LONG_FILE_LINES]
-    whole_sources = [p for p, whole in targets if whole and p.suffix in SOURCE_SUFFIXES]
+    long_files = [
+        p
+        for p, mode, _ in targets
+        if mode in {"cat", "long head"} and line_count(p) > LONG_FILE_LINES
+    ]
+    whole_sources = [p for p, mode, _ in targets if mode == "cat" and p.suffix in SOURCE_SUFFIXES]
+
+    if sum(size for _, _, size in targets) > OUTPUT_BYTES or any(
+        not OUTPUT_SINK.match(command, match.end()) for match in BROAD_LIST.finditer(command)
+    ):
+        block(
+            "likely output over 8 KiB. Use `just read <file> A B`, `just outline <file>`, "
+            "`just section <doc> <heading>`, `| tail -c 8192` or `rg -m 5 PATTERN FILE`. "
+            "Add `# allow-read` for full output"
+        )
 
     if long_files:
         block(
             f"whole read of {long_files[0].name} (over {LONG_FILE_LINES} lines). Use "
             "`just outline`, `just show <file> <name>`, `just section <doc> <heading>` "
-            "or `sed -n 'A,Bp'`; add `# allow-read` only when the whole file is needed"
+            "or `just read <file> A B`; add `# allow-read` when the whole file is needed"
         )
 
     if len(whole_sources) >= 2:
         block(
             "cat of several source files at once. Read the parts you need with "
-            "`just show` or `sed -n`, one file per call"
+            "`just show <file> <name>` or `just read <file> A B`. "
+            "Add `# allow-read` for full output"
         )
 
 

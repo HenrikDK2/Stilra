@@ -4,6 +4,7 @@
 
 Tool: [wm-bench](../../packages/tools/wm/wm-bench/).
 
+- `nix develop -c just bench-help`: short flag and example reference for bench, Stage 2, gate and round.
 - `nix develop -c just bench`: 20 fresh starts, 30 s idle sample, launch and focus at idle and under load.
 - `nix develop -c just bench quick`: same resource windows, fewer latency iterations; separate filename.
 - One scenario: `nix develop -c .target/release/wm-bench latency --scenario launch --iterations 100 --load --output launch.json` (after `just build`). `resources` takes `--output` too.

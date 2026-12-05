@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build once, run serially, and publish the completed report atomically."""
 
+import argparse
 import json
 import os
 from pathlib import Path
@@ -14,7 +15,6 @@ from bench_build import build_snapshot, cargo_target_directory
 from bench_report import report
 from bench_slot import claim
 
-USAGE = "usage: just bench [quick|effects|output-color|capture]"
 SCRIPTS = Path(__file__).parent
 
 
@@ -84,19 +84,20 @@ def run_report(quick):
 
 
 def main(arguments):
-    if arguments == ["output-color"]:
-        run_output_color()
+    modes = {"output-color": run_output_color, "effects": run_effects, "capture": run_capture}
+    parser = argparse.ArgumentParser(
+        prog="just bench",
+        description="Measure compositor latency and resource usage.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="Examples: just bench quick; just bench capture",
+    )
+    parser.add_argument("mode", nargs="?", choices=("quick", *modes))
+    args = parser.parse_args(arguments)
 
-    if arguments == ["effects"]:
-        run_effects()
-
-    if arguments == ["capture"]:
-        run_capture()
-
-    if arguments not in ([], ["quick"]):
-        sys.exit(USAGE)
-
-    run_report(quick=bool(arguments))
+    if args.mode in modes:
+        modes[args.mode]()
+    else:
+        run_report(quick=args.mode == "quick")
 
 
 if __name__ == "__main__":
