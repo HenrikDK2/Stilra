@@ -73,6 +73,7 @@ impl App {
                 && self.navigation.metadata.is_none()
                 && !self.navigation.inflight_metadata
                 && !self.ops.overlays_list()
+                && !self.flash.open()
                 && cut.is_none(),
         };
 
@@ -130,6 +131,7 @@ impl App {
                 }
 
                 self.ops.paint(&mut brush, layout, list.scroll);
+                self.flash.paint(&mut brush, layout);
             },
         )?;
 

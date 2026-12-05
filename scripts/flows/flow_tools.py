@@ -16,6 +16,7 @@ OSD = (("osd", "--bin", "osd"),)
 PORTAL = (("wm-portal", "--bin", "wm-portal"),)
 FILES = (("files", "--bin", "files"),)
 FILES_FIXTURES = (("files", "--example", "files-devices-fixture"),)
+FLASH_FIXTURE = (("files", "--example", "files-flash-fixture"),)
 LOCK = (("lock", "--bin", "lock"),)
 GREETER = (("stilra-greeter", "--bin", "stilra-greeter"),)
 POLKIT = (
@@ -34,6 +35,7 @@ ALL = (
     + PORTAL
     + FILES
     + FILES_FIXTURES
+    + FLASH_FIXTURE
     + LOCK
     + GREETER
     + POLKIT
@@ -65,6 +67,7 @@ MODULE_EXTRAS = {
     "files_app_flow": FILES,
     "files_compress_flow": FILES,
     "files_devices_flow": FILES + FILES_FIXTURES,
+    "files_flash_flow": FILES + FLASH_FIXTURE,
     "files_ops_flow": FILES,
     "files_extract_flow": FILES,
     "polkit_flow": POLKIT,

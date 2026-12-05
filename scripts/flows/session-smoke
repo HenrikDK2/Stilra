@@ -11,6 +11,7 @@ import effects_reference
 import files_app_flow
 import files_compress_flow
 import files_devices_flow
+import files_flash_flow
 import missing_flow
 import files_flow
 import files_ops_flow
@@ -450,6 +451,7 @@ if __name__ == "__main__":
     flows.update(files_app_flow.named_flows())
     flows.update(files_compress_flow.named_flows())
     flows.update(files_devices_flow.named_flows())
+    flows.update(files_flash_flow.named_flows())
     flows.update(files_ops_flow.named_flows())
     flows.update(files_extract_flow.named_flows())
     flows.update(animation_flow.named_flows(session, BG, FOCUS, DIM))

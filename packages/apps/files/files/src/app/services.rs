@@ -57,6 +57,7 @@ pub(super) fn window(
     request: WindowRequest,
     shared: Shared,
 ) -> Result<(App, Runtime<'static, App>)> {
+    stilra_udisks::flash::discover_decoder();
     let trace = Trace::new();
     let path = request.directory.clone();
     let settings = Settings::load(config);
@@ -105,6 +106,7 @@ pub(super) fn window(
         input: Default::default(),
         filter: Default::default(),
         menu: None,
+        flash: Default::default(),
         property_watch: files_ops::properties::PropertyWatch::new().ok(),
         ops: Default::default(),
         clipboard,
@@ -129,6 +131,7 @@ pub(super) fn window(
     let mut runtime = Runtime::new(source)?;
 
     app.watch_properties(&mut runtime)?;
+    app.register_flash(&mut runtime)?;
 
     app.register_devices(&mut runtime);
     app.watch_transfers(&mut runtime)?;

@@ -98,14 +98,14 @@ pub(super) fn disks(objects: &Objects) -> BTreeMap<String, Disk> {
     disks
 }
 
-fn unsigned(value: Option<&Value>) -> u64 {
+pub(super) fn unsigned(value: Option<&Value>) -> u64 {
     match value {
         Some(Value::U64(value)) => *value,
         _ => 0,
     }
 }
 
-fn byte_path(value: &Value) -> Option<PathBuf> {
+pub(super) fn byte_path(value: &Value) -> Option<PathBuf> {
     let Value::Array(_, bytes) = value else {
         return None;
     };

@@ -19,7 +19,7 @@ impl App {
             return;
         }
 
-        if self.operation_key(event) {
+        if self.flash_key(event) || self.operation_key(event) {
             return;
         }
 

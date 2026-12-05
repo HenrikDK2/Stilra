@@ -1,5 +1,6 @@
 //! Filtered, asynchronous UDisks2 drive discovery and operations.
 
+pub mod flash;
 mod model;
 
 use std::{

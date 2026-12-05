@@ -89,11 +89,16 @@ impl PopupMenu {
         };
 
         items[..values.len()].copy_from_slice(values);
-        let count = values.len();
+        let mut count = values.len();
 
         if let Some(item) = self.compress {
             items[count] = item;
-            return (items, count + 1);
+            count += 1;
+        }
+
+        if self.flash_row.is_some() {
+            items[count] = MenuItem::Row("Flash to drive…");
+            count += 1;
         }
 
         (items, count)
@@ -103,6 +108,10 @@ impl PopupMenu {
         use super::super::sidebar::bookmarks::{MenuAction as Bookmark, menu_command};
 
         match (self.kind, action) {
+            (_, MenuAction::Activate(index)) if self.flash_row == Some(index) => {
+                self.target.clone().map(Command::Flash)
+            }
+
             (MenuKind::Context | MenuKind::Archive(..), MenuAction::Activate(7))
             | (MenuKind::Folder, MenuAction::Activate(9))
                 if matches!(self.compress, Some(MenuItem::Row(_))) =>
@@ -163,27 +172,7 @@ impl PopupMenu {
             | (MenuKind::Folder, MenuAction::Activate(8)) => {
                 self.target.clone().map(Command::Properties)
             }
-            (MenuKind::Context, MenuAction::Activate(index)) => {
-                let action = if self.target.is_some() {
-                    [
-                        Action::Open,
-                        Action::Open,
-                        Action::Cut,
-                        Action::Copy,
-                        Action::Rename,
-                        Action::Trash,
-                    ]
-                    .get(index)
-                    .copied()
-                } else {
-                    [Action::NewFolder, Action::Paste].get(index).copied()
-                };
-
-                match action {
-                    Some(Action::Paste) if !self.paste => None,
-                    _ => Some(action.map_or(Command::Terminal(None), Command::Operation)),
-                }
-            }
+            (MenuKind::Context, MenuAction::Activate(index)) => self.context_operation(index),
             (MenuKind::Folder, MenuAction::Activate(4)) if self.paste => {
                 self.target.clone().map(Command::PasteInto)
             }
@@ -201,6 +190,28 @@ impl PopupMenu {
                 Some(Command::Terminal(self.target.clone()))
             }
             _ => None,
+        }
+    }
+
+    fn context_operation(&self, index: usize) -> Option<Command> {
+        let action = if self.target.is_some() {
+            [
+                Action::Open,
+                Action::Open,
+                Action::Cut,
+                Action::Copy,
+                Action::Rename,
+                Action::Trash,
+            ]
+            .get(index)
+            .copied()
+        } else {
+            [Action::NewFolder, Action::Paste].get(index).copied()
+        };
+
+        match action {
+            Some(Action::Paste) if !self.paste => None,
+            _ => Some(action.map_or(Command::Terminal(None), Command::Operation)),
         }
     }
 }

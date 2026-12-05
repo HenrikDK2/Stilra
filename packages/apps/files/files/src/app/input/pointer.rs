@@ -9,11 +9,7 @@ const DOUBLE_CLICK_NS: u64 = 400_000_000;
 
 impl App {
     pub fn pointer(&mut self, event: PointerEvent) {
-        if self.file_drag_pointer(event) {
-            return;
-        }
-
-        if self.bookmark_pointer(event) {
+        if !self.flash.open() && (self.file_drag_pointer(event) || self.bookmark_pointer(event)) {
             return;
         }
 
@@ -63,6 +59,10 @@ impl App {
     }
 
     fn scroll(&mut self, vertical: f64) {
+        if self.flash_scroll(vertical) {
+            return;
+        }
+
         let (x, y) = self.input.at;
 
         if !self.layout.list.area().contains(x, y) || self.menu.is_some() {
@@ -96,6 +96,10 @@ impl App {
     }
 
     fn click(&mut self, button: u32, x: i32, y: i32) {
+        if self.flash_click(button == BUTTON_LEFT, x, y) {
+            return;
+        }
+
         let at = (x, y);
 
         if self.menu.is_some() {
