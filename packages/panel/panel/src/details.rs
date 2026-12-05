@@ -1,3 +1,5 @@
+mod rows;
+
 use crate::{
     popup::{Control, Detail},
     screen::Screen,
@@ -53,96 +55,6 @@ impl Options {
             height,
         )
     }
-
-    fn snapshot(control: Option<Control>, services: &Services) -> Vec<Row> {
-        let mut rows = Vec::new();
-        let mut add = |label, action, active| {
-            rows.push(Row {
-                label,
-                action,
-                active,
-            })
-        };
-
-        match control {
-            Some(Control::Volume) => {
-                let audio = services.media.audio();
-
-                for sink in &audio.outputs {
-                    add(
-                        sink.label.clone(),
-                        Some(Action::Output(sink.name.clone())),
-                        audio.default_name.as_ref() == Some(&sink.name),
-                    );
-                }
-            }
-            Some(Control::Wifi) => {
-                if let Some(network) = services.system.network() {
-                    let active = network.active_wifi();
-
-                    for ap in network.access_points() {
-                        let ssid: Vec<_> = ap.ssid().collect();
-                        let action = (ap.open || network.saved_profile(&ap).is_some())
-                            .then(|| Action::Network(ap.path.to_owned()));
-                        add(
-                            String::from_utf8_lossy(&ssid).into_owned(),
-                            action,
-                            active.as_ref().is_some_and(|point| point.path == ap.path),
-                        );
-                    }
-                }
-            }
-            Some(Control::Vpn) => {
-                if let Some(network) = services.system.network() {
-                    for vpn in network.vpns() {
-                        add(
-                            vpn.name.to_owned(),
-                            Some(Action::Vpn(vpn.path.to_owned())),
-                            vpn.active.is_some(),
-                        );
-                    }
-                }
-            }
-            Some(Control::Bluetooth) => {
-                if let Some(adapter) = services.system.bluetooth() {
-                    for name in adapter.connected_devices() {
-                        add(name.to_owned(), None, true);
-                    }
-                }
-            }
-            Some(Control::Notifications) => {
-                let notifications = services.media.notifications();
-
-                for entry in notifications.history().iter().filter(|entry| entry.open) {
-                    add(entry.summary.clone(), None, false);
-
-                    if !entry.body.is_empty() {
-                        add(entry.body.clone(), None, false);
-                    }
-
-                    for action in &entry.actions {
-                        let command = if action.key == "inline-reply" {
-                            Action::Reply(entry.id)
-                        } else {
-                            Action::Notify(entry.id, action.key.clone())
-                        };
-                        add(action.label.clone(), Some(command), false);
-                    }
-
-                    add("Mark read".into(), Some(Action::Dismiss(entry.id)), false);
-                }
-
-                add(
-                    "Do not disturb".into(),
-                    Some(Action::Dnd(!notifications.dnd())),
-                    notifications.dnd(),
-                );
-            }
-            _ => {}
-        }
-
-        rows
-    }
 }
 
 impl Screen {
@@ -158,7 +70,7 @@ impl Screen {
             return;
         }
 
-        let rows = Options::snapshot(control, services);
+        let rows = rows::snapshot(control, services);
 
         if switched || rows != self.options.rows {
             self.options.control = control;

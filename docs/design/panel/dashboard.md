@@ -150,7 +150,7 @@ Placement: popup right of the anchoring dashboard tile when the output has room 
 | View | Content | Row click | Extra | Status |
 |---|---|---|---|---|
 | Wi-Fi | Title + switch; networks sorted by strength, signal icon, lock icon on secured; active one with a check | Connect (open or saved profile) | Secured and unsaved: password prompt row (typed text, Enter connects, Esc cancels) | now (list), later (prompt) |
-| Ethernet | Rows: Interface, State, IPv4 address, Speed, MAC where NetworkManager reports them | none | Rows copy nothing | now |
+| Ethernet | Rows: Interface, State, IPv4 address, Gateway, DNS, Speed, MAC where NetworkManager reports them | none | Rows copy nothing | now |
 | VPN | Profiles; active one checked | Toggle that profile | | now |
 | Bluetooth | Switch + connected devices | none | Pair new device: later (needs BlueZ discovery calls) | now (list), later (pair) |
 | Sound | Outputs, active one checked | Make default | Inputs, per-app volume: later (needs PipeWire sources and streams) | now (outputs) |

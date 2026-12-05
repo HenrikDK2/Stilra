@@ -7,6 +7,9 @@ use crate::{
 use std::io;
 use stilra_dbus::{Message, Type, Value};
 
+mod ethernet;
+pub use ethernet::Ethernet;
+
 pub(crate) const NM: &str = "org.freedesktop.NetworkManager";
 pub(crate) const ROOT: &str = "/org/freedesktop/NetworkManager";
 /// Access point `Flags` bit set when the point requires privacy.
