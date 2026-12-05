@@ -37,6 +37,17 @@ impl<T> Mailbox<T> {
 }
 
 impl<'a, M: 'static> Runtime<'a, M> {
+    /// Deliver a worker result to an infallible model update.
+    pub fn model_mailbox<T: Send + 'a>(
+        &mut self,
+        mut update: impl FnMut(&mut M, T) + 'a,
+    ) -> Result<Mailbox<T>, Box<dyn std::error::Error>> {
+        self.mailbox(move |model, value| {
+            update(model, value);
+            Ok(())
+        })
+    }
+
     pub fn mailbox<T: Send + 'a>(
         &mut self,
         mut receive: impl FnMut(&mut M, T) -> Result<(), Box<dyn std::error::Error>> + 'a,

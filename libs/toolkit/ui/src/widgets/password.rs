@@ -94,6 +94,46 @@ pub struct PasswordField {
 }
 
 impl PasswordField {
+    /// Paint an authentication reply. Echoed text is shaped without entering
+    /// the text cache. Hidden text is represented by password dots.
+    pub fn paint_reply(
+        brush: &mut Brush,
+        rect: Rect,
+        text: &str,
+        echo: bool,
+        error: bool,
+        focus: bool,
+    ) {
+        if echo {
+            brush.painter.fill(rect, RADIUS, brush.theme.card);
+            let scale = brush.painter.scale();
+            // Leave room for wide glyphs at the end of the field.
+            let count = (rect.width.saturating_sub(12) / 20).max(0) as usize;
+            let start = text
+                .char_indices()
+                .rev()
+                .take(count)
+                .last()
+                .map_or(text.len(), |(index, _)| index);
+
+            if let Some(label) =
+                brush
+                    .text
+                    .transient_label(&text[start..], Style::new(16, 500), rect.height, scale)
+            {
+                label.draw(&mut brush.painter.canvas, rect, brush.theme.text1, scale);
+            }
+        } else {
+            Self::new(rect, text.chars().count())
+                .error(error)
+                .paint(brush, State::default());
+        }
+
+        if focus {
+            brush.painter.ring(rect, RADIUS, 2, brush.theme.focus);
+        }
+    }
+
     pub fn new(rect: Rect, dots: usize) -> Self {
         Self {
             rect,

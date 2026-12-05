@@ -4,7 +4,6 @@ mod accounts;
 mod auth;
 mod choices;
 mod input;
-mod motion;
 mod remember;
 mod view;
 
@@ -14,7 +13,7 @@ use stilra_app::{
     LockViews, Mailbox, Runtime,
     lock_screen::{
         Painting,
-        sign_in::{Control, Screen},
+        sign_in::{AccountMotion, Control, Screen},
     },
     lock_views,
 };
@@ -23,7 +22,7 @@ use stilra_greetd::{Client, Prompt};
 use stilra_login::{PowerAction, RequestKind};
 use stilra_time::LocalTime;
 use stilra_ui::widgets::Secret;
-use stilra_wlclient::{OutputId, Seat, Source, wayland_client::protocol::wl_seat::WlSeat};
+use stilra_wlclient::{OutputId, Seat};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
@@ -49,7 +48,7 @@ struct App {
     user_labels: Vec<String>,
     other: Option<choices::User>,
     picker: Option<accounts::Picker>,
-    motion: motion::Motion,
+    motion: AccountMotion,
     remember: remember::Remember,
     sessions: Vec<choices::Session>,
     user: usize,
@@ -174,16 +173,16 @@ fn run() -> Result<i32> {
         return Err("No Wayland sessions found".into());
     }
 
-    let (source, globals) = Source::<App>::connect()?;
-    let queue = source.handle();
-    let mut runtime = Runtime::new(source)?;
-    let mut seat = Seat::<OutputId>::builder().keyboard().pointer().build();
-    seat.attach(globals.bind::<WlSeat, App>(&queue, 5)?);
+    let (mut runtime, globals) = Runtime::<App>::connect()?;
+    let queue = runtime.queue();
+    let seat = Seat::<OutputId>::builder()
+        .keyboard()
+        .pointer()
+        .bind(&globals, &queue)?;
 
-    let suspend = runtime.mailbox(|app: &mut App, available| {
+    let suspend = runtime.model_mailbox(|app, available| {
         app.suspend = available;
         app.screens.invalidate();
-        Ok(())
     })?;
     thread::spawn(move || {
         if PowerAction::can_suspend().unwrap_or(false) {
@@ -225,16 +224,15 @@ fn run() -> Result<i32> {
         user_labels,
         other: None,
         picker: None,
-        motion: motion::Motion::new(user),
+        motion: AccountMotion::new(user),
         remember,
         sessions,
         session_labels,
         menu: None,
         suspend: false,
         background: view::Background::default(),
-        appearance: runtime.mailbox(|app: &mut App, (revision, assets)| {
+        appearance: runtime.model_mailbox(|app, (revision, assets)| {
             app.appearance_loaded(revision, assets);
-            Ok(())
         })?,
         user,
         session,
@@ -243,17 +241,10 @@ fn run() -> Result<i32> {
         note: String::new(),
         failed: false,
         client: None,
-        auth: runtime.mailbox(|app: &mut App, result| {
-            app.received(result);
-            Ok(())
-        })?,
-        power: runtime.mailbox(|app: &mut App, result: std::io::Result<()>| {
-            match result {
-                Ok(()) => app.choose(),
-                Err(error) => app.failure(format!("Power action failed: {error}")),
-            }
-
-            Ok(())
+        auth: runtime.model_mailbox(App::received)?,
+        power: runtime.model_mailbox(|app, result: std::io::Result<()>| match result {
+            Ok(()) => app.choose(),
+            Err(error) => app.failure(format!("Power action failed: {error}")),
         })?,
     };
 
@@ -269,11 +260,5 @@ fn run() -> Result<i32> {
 }
 
 fn main() {
-    match run() {
-        Ok(status) => std::process::exit(status),
-        Err(error) => {
-            eprintln!("stilra-greeter: {error}");
-            std::process::exit(1);
-        }
-    }
+    stilra_app::command_status("stilra-greeter", run);
 }

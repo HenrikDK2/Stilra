@@ -14,11 +14,7 @@ mod xsurface;
 use std::{
     env, fs,
     io::{self, BufRead, Write},
-    os::{
-        fd::AsFd,
-        unix::{fs::MetadataExt, net::UnixStream, process::CommandExt},
-    },
-    path::PathBuf,
+    os::{fd::AsFd, unix::process::CommandExt},
     process::Command,
 };
 
@@ -34,6 +30,7 @@ use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::{
 };
 
 use stilra_sys::time::monotonic_ns;
+use stilra_wlclient::connect_private_display as private_connection;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -96,23 +93,6 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for State {
 delegate_noop!(State: ignore wl_seat::WlSeat);
 delegate_noop!(State: ignore ZwpVirtualKeyboardManagerV1);
 delegate_noop!(State: ignore ZwpVirtualKeyboardV1);
-
-/// Connect to the compositor socket, refusing the host's own `wayland-*` socket.
-fn private_connection() -> Result<Connection> {
-    let runtime = PathBuf::from(env::var("XDG_RUNTIME_DIR")?);
-    let path = runtime.join(env::var("WAYLAND_DISPLAY")?).canonicalize()?;
-    let owner = fs::metadata(&path)?.uid();
-    let host_runtime = PathBuf::from(format!("/run/user/{owner}"));
-    let is_host_socket = path.parent() == Some(&host_runtime)
-        && path
-            .file_name()
-            .is_some_and(|name| name.as_encoded_bytes().starts_with(b"wayland-"));
-    if is_host_socket {
-        return Err("select a private compositor socket".into());
-    }
-
-    Ok(Connection::from_socket(UnixStream::connect(path)?)?)
-}
 
 /// Write a deterministic `WxH` wallpaper as binary PPM.
 fn make_wallpaper(args: &[String]) -> Result<()> {

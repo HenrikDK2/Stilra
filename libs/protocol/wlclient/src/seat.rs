@@ -161,8 +161,7 @@ enum KeyboardMode {
 }
 
 impl SeatBuilder {
-    /// Build and attach the seat on the app's queue, with release support and the
-    /// existing pointer and keyboard event set.
+    /// Build and attach the seat with the requested input capabilities.
     pub fn bind<K, D>(
         self,
         globals: &crate::Globals,
@@ -171,9 +170,21 @@ impl SeatBuilder {
     where
         D: Dispatch<WlSeat, ()> + 'static,
     {
-        let mut seat = self.build();
-        seat.attach(globals.bind_range(queue, 3..=4)?);
+        self.bind_with_versions(globals, queue, 1..=5)
+    }
 
+    /// Build and attach a seat within the app's supported protocol versions.
+    pub fn bind_with_versions<K, D>(
+        self,
+        globals: &crate::Globals,
+        queue: &QueueHandle<D>,
+        versions: std::ops::RangeInclusive<u32>,
+    ) -> Result<Seat<K>, crate::Error>
+    where
+        D: Dispatch<WlSeat, ()> + 'static,
+    {
+        let mut seat = self.build();
+        seat.attach(globals.bind_range(queue, versions)?);
         Ok(seat)
     }
 

@@ -682,6 +682,7 @@ version = "0.1.0"
 dependencies = [
  "stilra-keymap",
  "stilra-sys",
+ "stilra-wlclient",
  "wayland-client",
  "wayland-protocols",
  "wayland-protocols-misc",

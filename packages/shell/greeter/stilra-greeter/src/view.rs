@@ -165,9 +165,10 @@ impl App {
             self.screens.invalidate();
         }
 
-        let (position, moving, changed) = self.motion.frame(now);
+        let frame = self.motion.frame(now);
+        let position = frame.position;
 
-        if changed {
+        if frame.changed {
             self.screens.invalidate();
         }
 
@@ -244,7 +245,7 @@ impl App {
         );
         let painted =
             self.screens
-                .paint_scaled_paced(moving, |_, screen, size, scale, memory| {
+                .paint_scaled_paced(frame.moving, |_, screen, size, scale, memory| {
                     screen.draw(Surface { size, scale }, memory, painting, &view, backdrop);
                 })?;
 

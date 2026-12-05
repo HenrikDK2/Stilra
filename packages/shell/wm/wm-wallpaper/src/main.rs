@@ -16,7 +16,7 @@ use stilra_image::Playlist;
 
 use stilra_app::LayerViews;
 use stilra_wlclient::{
-    LayerSurface, Source,
+    LayerSurface,
     layer::{Anchor, Layer},
     monotonic_ns,
     wayland_client::QueueHandle,
@@ -198,9 +198,8 @@ fn prepare_image(job: Job) -> Ready {
 
 fn run(options: Options) -> Result<()> {
     let signals = Signals::new()?;
-    let (source, globals) = Source::<State>::connect()?;
-    let queue = source.handle();
-    let mut runtime = stilra_app::Runtime::new(source)?;
+    let (mut runtime, globals) = stilra_app::Runtime::<State>::connect()?;
+    let queue = runtime.queue();
     runtime.on_readable(&signals.termination, |_, _| Ok(false))?;
     let jobs = stilra_app::worker(
         &mut runtime,
@@ -220,10 +219,7 @@ fn run(options: Options) -> Result<()> {
 }
 
 fn main() {
-    let options = Options::parse().unwrap_or_else(|error| {
-        eprintln!("wallpaper: {error}\n{}", options::USAGE);
-        std::process::exit(2)
-    });
+    let options = stilra_app::usage_or_exit("wallpaper", options::USAGE, Options::parse());
 
     stilra_app::command("wallpaper", || run(options));
 }

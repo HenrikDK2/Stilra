@@ -1,13 +1,14 @@
 mod dialog;
-mod registration;
 mod view;
 
 use dialog::{Dialog, Outcome};
-use registration::Registration;
 use std::{collections::VecDeque, io, ops::ControlFlow, os::fd::AsFd, rc::Rc};
 use stilra_app::overlay::Overlay;
 use stilra_dbus::{Connection, Kind, Message, Value};
-use stilra_polkit_agent::{AGENT, CANCELLED, FAILED, PATH, authority::Challenge};
+use stilra_polkit_agent::{
+    AGENT, CANCELLED, FAILED, PATH, authority::Challenge, registration::Registration,
+};
+
 use stilra_sys::event::{Poll, SignalEvent, SignalWatch};
 const BUS: u64 = 1;
 const SIGNAL: u64 = 2;

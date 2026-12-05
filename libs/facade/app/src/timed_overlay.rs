@@ -50,6 +50,11 @@ pub struct TimedOverlay<'a> {
 }
 
 impl<'a> TimedOverlay<'a> {
+    /// An indicator with the shell's standard 1.5-second visibility timeout.
+    pub fn standard(name: &'a str) -> Self {
+        Self::new(name, Duration::from_millis(1500) / stilra_os::time::scale())
+    }
+
     pub fn new(name: &'a str, duration: Duration) -> Self {
         Self {
             name,

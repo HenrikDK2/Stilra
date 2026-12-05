@@ -8,10 +8,12 @@ use stilra_ui::{Brush, IconKind, Painter, Rect, text::Style, widgets::PasswordFi
 mod account_row;
 mod accounts;
 mod layout;
+mod motion;
 mod screen;
 pub use account_row::{Account, AccountRow};
 pub use accounts::{AccountAction, AccountsMenu};
 pub use layout::{Answer, Control, Layout};
+pub use motion::{AccountFrame, AccountMotion};
 pub use screen::{Screen, Surface};
 
 /// Content for the sign-in panel. The caller owns focus and authentication.

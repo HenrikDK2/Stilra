@@ -66,7 +66,7 @@ pub(super) fn window(
     let seat = Seat::<window::Role>::builder()
         .pointer()
         .repeat()
-        .bind(&globals, &queue)?;
+        .bind_with_versions(&globals, &queue, 3..=4)?;
     let wayland_clipboard = super::ops_ui::WaylandClipboard::bind(&globals, &queue, &seat)?;
     let window = window::Window::new(&globals, queue)?;
     let watch = Arc::new(DirectoryWatch::with_attributes(&[])?);
