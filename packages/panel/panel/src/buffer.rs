@@ -13,7 +13,7 @@ use stilra_sys::memory::OutputMemory;
 pub struct Slot {
     pub buffer: WlBuffer,
     pub memory: OutputMemory,
-    pub stale: Vec<bool>,
+    pub stale: stilra_ui::Damage,
     pub busy: bool,
 }
 
@@ -24,15 +24,6 @@ impl Drop for Slot {
 }
 
 impl Slot {
-    pub fn record_damage(&mut self, index: usize, widgets: usize) {
-        if self.stale.is_empty() {
-            self.stale = vec![false; widgets];
-            self.stale[0] = true;
-        }
-
-        self.stale[index] = true;
-    }
-
     pub fn new(
         width: usize,
         height: usize,
@@ -59,7 +50,7 @@ impl Slot {
         pool.destroy();
         Ok(Self {
             memory,
-            stale: vec![],
+            stale: Default::default(),
             buffer,
             busy: false,
         })

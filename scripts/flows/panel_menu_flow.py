@@ -180,7 +180,8 @@ def panel_rail_menu_dismiss():
         # Unpin rewrites the dock line; the panel reloads and the tile goes away.
         open_menu(panel, cursor, app, 4)
         cursor.click((BODY_X + 100, row_y(tile, 4, 1)))
-        settle(panel, b"full-redraw")
+        line(panel.stderr, b"rail-layout ")
+        settle(panel, b"widget-redraw")
         dock = [text for text in config.read_text().splitlines() if "dock" in text]
         assert dock == ['    dock = ""'], dock
 
@@ -196,7 +197,8 @@ def panel_rail_installed():
 
         install_app(share)
         line(panel.stderr, rb"^applications reloaded$")
-        settle(panel, b"full-redraw")
+        line(panel.stderr, b"rail-layout ")
+        settle(panel, b"widget-redraw")
         assert frame(current) != before
 
         click(current, CENTER_X, tile_y(0, 2))
@@ -220,7 +222,8 @@ def panel_rail_urgent():
 
         # Workspace 2 takes focus away from the pill, so its occupied look shows.
         click(current, CENTER_X, pill_y(1))
-        settle(panel, b"full-redraw")
+        line(panel.stderr, b"rail-layout ")
+        settle(panel, b"widget-redraw")
         assert pixel(frame(current), *dot, WIDTH) == danger
         current.finish()
 
@@ -241,11 +244,13 @@ def panel_rail_wheel():
         # Wheel down over the switcher goes to the next shown workspace, up comes back.
         hover(current, CENTER_X, pill_y(0))
         pointer(current, "scroll", "15")
-        settle(panel, b"full-redraw")
+        line(panel.stderr, b"rail-layout ")
+        settle(panel, b"widget-redraw")
         assert not window_visible(current)
 
         pointer(current, "scroll", "-15")
-        settle(panel, b"full-redraw")
+        line(panel.stderr, b"rail-layout ")
+        settle(panel, b"widget-redraw")
 
         # No wrap: up on the first workspace does nothing.
         pointer(current, "scroll", "-15")
@@ -300,7 +305,8 @@ def panel_rail_x11_urgent():
         line(client.stdout, rb"^enter$")
         line(panel.stderr, rb"^desktop windows 1$")
         current.send("Super+2")
-        settle(panel, b"full-redraw")
+        line(panel.stderr, b"rail-layout ")
+        settle(panel, b"widget-redraw")
         assert pixel(frame(current), *dot, WIDTH) != bytes.fromhex("ff6b5e")
         client.stdin.write(b"start\n")
         client.stdin.flush()

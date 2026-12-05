@@ -72,6 +72,7 @@ def named_flows():
         flows[flow.__name__.replace("_", "-")] = flow
 
     flows["panel-rail-clicks"] = panel_rail_flow.panel_rail_clicks
+    flows["panel-rail-geometry"] = panel_rail_flow.panel_rail_geometry
     flows["panel-rail-layout"] = panel_rail_flow.panel_rail_layout
     flows["panel-rail-menu"] = panel_menu_flow.panel_rail_menu
     flows["panel-rail-menu-dismiss"] = panel_menu_flow.panel_rail_menu_dismiss

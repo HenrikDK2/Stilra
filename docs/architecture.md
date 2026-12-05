@@ -34,7 +34,7 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
                       popup.rs owns layer-parented detail surfaces; popup/events.rs dispatches their protocol
                       popup/control.rs maps service controls to icons and descriptions; paint/cards.rs draws notification cards
                       details.rs selects service actions; input/keyboard.rs handles focus and replies
-                      screen/paint.rs submits damaged buffers; drawer.rs + drawer/ lay out the dashboard (layout.rs rows, card.rs inline detail card, expand.rs its height animation, actions.rs card and rail-icon input, slider_keys.rs keyboard slider controls); paint/drawer.rs and paint/card.rs paint them
+                      screen/reflow.rs declares rail widgets for retained repaint; screen/paint.rs submits damaged buffers; drawer.rs + drawer/ lay out the dashboard (layout.rs rows, card.rs inline detail card, expand.rs its height animation, actions.rs card and rail-icon input, slider_keys.rs keyboard slider controls); paint/drawer.rs and paint/card.rs paint them
     panel-media/     lib `panel-media`: notification history, MPRIS players, Pulse audio state and controls via `stilra-pulse`
     panel-system/    lib `panel-system`: service state and controls; bluetooth/agent.rs handles outgoing BlueZ pairing prompts; re-exports `stilra-time`
   osd/               the osd package
@@ -70,6 +70,7 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
     test/            lib `stilra-test` (dev-dependency only): Sandbox (temp dir + XDG env), KillOnDrop, Watchdog, fd waits
     config/          lib `stilra-config`: lexer, diagnostics, value parsers, layout-preserving edits, atomic default file creation and component block insertion
     ui/              lib `stilra-ui`: GUI toolkit, pure layer: `Rect`, `Damage` (rect list), `Theme` tokens and `Look` (config), `Painter` + `Shapes` cache, `BoxShadow`, `interact` (`Interact` hover/press, `Focus`, `State`), `widgets` (`Brush`, `Button`, `Toggle`, `Slider`, `Row`, `Tab`, `Segmented`), `Text` label cache (LRU, ellipsis, wrap), glyphs; feature `icons`: theme app icons via `stilra-icons`
+      src/retained.rs  widget layout diff, in-place row reuse and exposed repaint clips
     pulse/           lib `stilra-pulse`: Pulse native sinks, sources and playback streams; command.rs encodes controls; link.rs handles inotify reconnect
     pipewire/        lib `stilra-pipewire`: pure PipeWire native protocol codec and client-node state machine; no fds, no syscalls
       src/node/      client-node v6 video-source state machine and driver cycle

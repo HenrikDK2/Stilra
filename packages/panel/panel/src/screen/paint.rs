@@ -18,7 +18,10 @@ impl Screen {
             return Ok(None);
         }
 
-        self.slots.push(Slot::new(width, height, id, shm, queue)?);
+        let mut slot = Slot::new(width, height, id, shm, queue)?;
+        slot.stale
+            .add_all(self.logical.0 as i32, self.logical.1 as i32);
+        self.slots.push(slot);
         Ok(Some(self.slots.len() - 1))
     }
 
@@ -37,6 +40,8 @@ impl Screen {
             self.dirty = vec![false; rail.widgets.len() + 4 + crate::drawer::CONTROLS.len()];
             self.dirty[0] = true;
             self.rail = Some(rail);
+            self.reflow =
+                super::reflow::repaint(self.logical.0 as i32, self.logical.1 as i32, self.scale);
             self.apply_live();
             self.pixels.resize(len, 0);
         }
@@ -121,6 +126,41 @@ impl Screen {
         );
     }
 
+    fn upload(&mut self, changed: stilra_ui::Damage, index: usize, width: usize) {
+        let surface = self.surface.as_ref().unwrap();
+
+        for slot in &mut self.slots {
+            for &rect in changed.rects() {
+                slot.stale.add(rect);
+            }
+        }
+
+        self.place_buffer(surface, Size::new(self.logical.0, self.logical.1));
+        let slot = &mut self.slots[index];
+
+        for &rect in slot.stale.rects() {
+            for row in stilra_ui::damage::pixel_rows(rect, self.scale, width) {
+                slot.memory.copy_pixels(row.start, &self.pixels[row])
+            }
+        }
+
+        slot.stale.clear();
+    }
+
+    fn report_reflow(&self, full: bool) {
+        let moved = self
+            .reflow
+            .moved()
+            .rects()
+            .iter()
+            .map(|rect| rect.height)
+            .max();
+
+        if moved.is_some() || !full && self.reflow.clips().next().is_some() {
+            eprintln!("rail-reflow {}", moved.unwrap_or(0));
+        }
+    }
+
     pub fn paint(
         &mut self,
         id: u32,
@@ -145,7 +185,10 @@ impl Screen {
         let moving = self.sync_card();
         self.sync_glass();
 
-        if !self.dirty.iter().any(|d| *d) {
+        if !self.dirty.iter().any(|d| *d)
+            && self.reflow.clips().next().is_none()
+            && self.reflow.moved().is_empty()
+        {
             return Ok(());
         }
 
@@ -163,14 +206,22 @@ impl Screen {
         let rows = |rect| stilra_ui::damage::pixel_rows(rect, self.scale, width);
 
         let surface = self.surface.as_ref().unwrap();
+        let mut changed = self.reflow.moved();
+        let dirty_rects = self
+            .dirty
+            .iter()
+            .enumerate()
+            .filter(|&(_, dirty)| *dirty)
+            .map(|(index, _)| bounds(index));
+        let full = self.dirty[0];
 
-        for (index, dirty) in self.dirty.iter().enumerate() {
-            if !dirty {
-                continue;
+        if !full {
+            for rect in changed.rects() {
+                surface.damage(rect.x, rect.y, rect.width, rect.height);
             }
+        }
 
-            let rect = bounds(index);
-
+        for rect in dirty_rects.chain(self.reflow.clips()) {
             for row in rows(rect) {
                 self.pixels[row].fill(0)
             }
@@ -197,39 +248,21 @@ impl Screen {
                 }
             }
 
+            changed.add(rect);
             surface.damage(rect.x, rect.y, rect.width, rect.height);
 
-            // Each buffer accumulates changes while the compositor owns it.
-            for slot in &mut self.slots {
-                slot.record_damage(index, self.dirty.len());
-            }
-
-            if index == 0 {
+            if full {
                 break;
             }
         }
 
         let backing_bytes = (self.pixels.capacity() + len * self.slots.len()) * size_of::<u32>();
-        self.place_buffer(surface, Size::new(w, h));
-        let slot = &mut self.slots[i];
-
-        for (j, stale) in slot.stale.iter().enumerate() {
-            if *stale {
-                for row in rows(bounds(j)) {
-                    slot.memory.copy_pixels(row.start, &self.pixels[row])
-                }
-
-                if j == 0 {
-                    break;
-                }
-            }
-        }
-
-        slot.stale.fill(false);
+        self.upload(changed, i, width);
+        let surface = self.surface.as_ref().unwrap();
 
         if let Some(start) = start {
             surface.frame(queue, ());
-
+            self.report_reflow(full);
             Self::report_paint(&self.dirty, start, backing_bytes);
 
             if self.dirty[0]
@@ -240,6 +273,8 @@ impl Screen {
         }
 
         self.dirty.fill(false);
+        self.reflow.clear();
+        let slot = &mut self.slots[i];
         slot.busy = true;
 
         // The next animation step paints when the compositor shows this one.

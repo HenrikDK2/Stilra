@@ -79,7 +79,8 @@ def panel_rail_clicks():
 
         # Clicking workspace 2 leaves the window behind.
         click(current, CENTER_X, pill_y(1))
-        settle(panel, b"full-redraw")
+        line(panel.stderr, b"rail-reflow")
+        settle(panel, b"widget-redraw")
         assert not window_visible(current)
 
         # The running app's tile brings its window back, switching workspace.
@@ -89,6 +90,67 @@ def panel_rail_clicks():
 
         events = current.finish()
         assert ["action", "workspace"] in events, events
+
+
+def geometry_panel(current, font=FONT):
+    """Starts a measured rail with deterministic fonts and fallback app badges."""
+    config = current.path / "geometry-panel"
+    config.write_text(f"panel {{\n font = {font}\n mono = {FONT}\n dock =\n}}\n")
+    panel = current.process(
+        [BIN / "panel", "--config", config],
+        env={"XDG_DATA_HOME": str(current.path), "XDG_DATA_DIRS": str(current.path)},
+        stderr=sp.PIPE,
+    )
+    settle(panel, b"full-redraw")
+
+    return panel, config
+
+
+def geometry_step(current, panel, key, expected):
+    current.send(key)
+    return geometry_redraw(panel, expected)
+
+
+def geometry_redraw(panel, expected):
+    layout = line(panel.stderr, rb"^(rail-layout|full-redraw) ")
+    assert layout.startswith(b"rail-layout "), layout
+    moved = line(panel.stderr, rb"^rail-reflow ")
+    assert int(moved.split()[1]) >= 44, moved
+    redraw = line(panel.stderr, rb"^(widget|full)-redraw ")
+    assert redraw.split()[:2] == [b"widget-redraw", str(expected).encode()], redraw
+    line(panel.stderr, b"panel-frame-ready")
+
+    return int(layout.split()[1]) + int(redraw.split()[2])
+
+
+def panel_rail_geometry():
+    """Growing and shrinking the switcher moves two distinct app badges intact."""
+    env = {"WM_PANEL_MEASURE": "1", "WM_BENCH_SIZE": SIZE}
+
+    with session("--size", SIZE, env=env) as current:
+        alpha = current.client(57, "--app-id", "geometry-alpha")
+        current.client(65, "--app-id", "geometry-beta")
+        panel, config = geometry_panel(current)
+        alias = current.path / "same-font.ttf"
+        alias.symlink_to(FONT)
+
+        def verify_full(font):
+            incremental = frame(current)
+            replacement = config.with_suffix(".new")
+            replacement.write_text(f"panel {{\n font = {font}\n mono = {FONT}\n dock =\n}}\n")
+            replacement.replace(config)
+            settle(panel, b"full-redraw")
+            assert frame(current) == incremental
+
+        geometry_step(current, panel, "Super+2", 4)
+        verify_full(alias)
+        geometry_step(current, panel, "Super+1", 3)
+        verify_full(FONT)
+        alpha.terminate()
+        alpha.wait()
+        geometry_redraw(panel, 0)
+        verify_full(alias)
+        current.finish()
 
 
 def click_middle(current, x, y):
