@@ -212,10 +212,13 @@ impl State {
 
     /// Handles a poll wakeup of the renderer: a frame fence or the retry timer.
     pub fn gpu_wake(&mut self, token: u64, poll: &Poll, refresh: u32) -> Result<()> {
-        if token == RETRY {
-            self.gpu_retry(poll)
-        } else {
-            self.gpu_complete(poll, refresh)
+        match token {
+            RETRY => self.gpu_retry(poll),
+            super::CAPTURE => {
+                self.gpu_capture_wake(poll);
+                Ok(())
+            }
+            _ => self.gpu_complete(poll, refresh),
         }
     }
 

@@ -17,7 +17,6 @@ use crate::{
     trace::Event,
 };
 
-pub use lost::RETRY;
 pub use options::Selection;
 use std::collections::HashMap;
 use std::io::Result;

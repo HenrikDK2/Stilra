@@ -11,7 +11,7 @@ import subprocess as sp
 from pathlib import Path
 from flow_session import HELPER, line, session
 from flow_runner import run
-from idle_flow import idle_dim
+from idle_flow import idle_dim, output_power
 from layout_flow import BG, DIM, FOCUS
 import sys
 
@@ -359,6 +359,9 @@ if __name__ == "__main__":
     flows = {name: lambda name=name: compare(name) for name in scenarios}
     flows.update(hdr=hdr, auto=auto_without_device, feedback=feedback, animations=animations)
     flows["idle-dim"] = lambda: idle_dim(vulkan_only)
+    flows["output-power-capture"] = lambda: output_power(
+        lambda *args: session("--renderer", "vulkan", *args, env={"WM_VK_RENDER_NODE": "0"})
+    )
     flows["dmabuf-tiled"] = dmabuf_tiled
     flows["dmabuf-fallback"] = dmabuf_fallback
     flows["yuv-sampled"] = yuv_sampled
