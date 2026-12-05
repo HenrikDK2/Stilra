@@ -72,7 +72,7 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 - Cache what is drawn, pre-scaled and premultiplied, drawn 1:1 (64 px icon 131 -> 4.4 µs); rasterize vectors once per (source, size, scale).
 - Lookups with borrowed keys allocate nothing on hit; remember misses and search likely places first (icon miss 50 -> 9 ms).
 - Optional heavy resources (icons, fonts, indexes): no startup or draw-time IO; queue misses, show a fallback, load one item per idle turn, repaint dependents (picker open 0.32 -> 0.20 s).
-- Load the driver for the selected device first and fall back to discovery if it is unavailable (eight alternating Vulkan runs, 1080p idle startup 190.275 -> 104.630 ms, 5120x1440 192.456 -> 102.504 ms).
+- Load the driver for the selected device first and fall back to discovery if it is unavailable (eight alternating Vulkan runs, 1080p idle startup 190.275 -> 104.630 ms, 5120x1440 192.456 -> 102.504 ms; +7,536 stripped bytes approved, measured with matching workspace benchmark build flags).
 - Prefer a system-shipped index to probing; walk trees by device and inode, cache per-directory stamps, stat only directories on warm start (font scan 64.1 -> 1.5 ms).
 
 ## Move less data
@@ -98,7 +98,7 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 - Bound every cache by entries and bytes; report retained bytes (33b57b7 31.5 -> 4.0 MB).
 - One loaded copy per font file, shared by every family that falls back to it (panel PSS 11150 -> 8884 KiB, startup min 13.6 -> 12.8 ms).
 - Free large data after its last consumer or its idle deadline; dedicated mappings return pages, heap may not (44933b5 29 -> 0.8 MiB; idle portal PSS 10,800 -> 6,444 KiB).
-- Prepare large data just in time; drop cold source pages after import (a5e8134 57 -> 1 MiB).
+- Prepare large data just in time; drop cold source pages after a complete import (a5e8134 57 -> 1 MiB; 5120x1440 Vulkan idle PSS 114.811 -> 95.262 MiB, +408 stripped bytes approved).
 - Retain only what output does not already preserve; reclaim only storage the next update will not rewrite (f201ce90 2463 -> 713 µs).
 - Release pages a side consumer wrote once when its stream idles (PSS 87.5 -> 59.4 MiB).
 - Store uniform data compactly; size tables by measured bytes and cache fit (3cb3c97 172 -> 30 KB).

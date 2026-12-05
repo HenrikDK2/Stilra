@@ -11,6 +11,28 @@ impl State {
         direct: Option<FrameImage>,
         retain: bool,
     ) -> bool {
+        let discard =
+            self.gpu.is_some() && direct.is_none() && !retain && !self.surfaces[index].mapped;
+
+        if !self.import_shm_image(index, attachment, direct, retain) {
+            return false;
+        }
+
+        if discard {
+            // The surface's pixel storage holds the initial image for rendering.
+            attachment.shm().map.discard_resident_pages();
+        }
+
+        true
+    }
+
+    fn import_shm_image(
+        &mut self,
+        index: usize,
+        attachment: &DirectPresent,
+        direct: Option<FrameImage>,
+        retain: bool,
+    ) -> bool {
         let output = self.bounds();
         let buffer = attachment.shm();
         let (max_w, max_h) = self.import_limit(index);
