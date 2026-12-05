@@ -115,6 +115,21 @@ def alpha_modifier():
         s.finish()
 
 
+def layer_subsurface():
+    with session() as s:
+        panel = s.process([HELPER, "input"], stderr=sp.PIPE)
+        line(panel.stderr, b"input ready")
+        overlay = s.process([HELPER, "input-layer-child"], stderr=sp.PIPE)
+        line(overlay.stderr, b"input ready")
+
+        s.frame((95, 95, 200))
+        pointer = pointer_stream(s)
+        pointer("move", 95, 95)
+        pointer("move", 96, 96)
+        line(overlay.stderr, rb"^motion 16 16$")
+        s.finish()
+
+
 def content_type():
     for kind, config, expected in (
         ("game", None, ["vsync", "async", "vsync"]),
@@ -397,6 +412,7 @@ def named_flows():
         "decoration": decoration,
         "single-pixel": single_pixel,
         "alpha-modifier": alpha_modifier,
+        "layer-subsurface": layer_subsurface,
         "content-type": content_type,
         "dialog": dialog,
         "system-bell": system_bell,

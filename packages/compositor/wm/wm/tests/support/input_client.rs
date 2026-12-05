@@ -67,6 +67,9 @@ delegate_noop!(Logger: ignore wl_shm::WlShm);
 delegate_noop!(Logger: ignore wl_shm_pool::WlShmPool);
 delegate_noop!(Logger: ignore wl_buffer::WlBuffer);
 delegate_noop!(Logger: ignore wl_surface::WlSurface);
+delegate_noop!(Logger: ignore wl_region::WlRegion);
+delegate_noop!(Logger: ignore wl_subcompositor::WlSubcompositor);
+delegate_noop!(Logger: ignore wl_subsurface::WlSubsurface);
 delegate_noop!(Logger: ignore shell::ZwlrLayerShellV1);
 delegate_noop!(Logger: ignore wl_seat::WlSeat);
 
@@ -218,7 +221,7 @@ impl Dispatch<hold::ZwpPointerGestureHoldV1, ()> for Logger {
     }
 }
 
-pub fn run() -> Result<(), Box<dyn std::error::Error>> {
+pub fn run(subsurface: bool) -> Result<(), Box<dyn std::error::Error>> {
     let (connection, globals, mut queue) = harness::connect::<Logger>()?;
     let handle = &queue.handle();
     let compositor = globals.bind::<wl_compositor::WlCompositor, _, _>(handle, 1..=4, ())?;
@@ -239,7 +242,11 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let role = shell.get_layer_surface(
         &surface,
         None,
-        shell::Layer::Top,
+        if subsurface {
+            shell::Layer::Overlay
+        } else {
+            shell::Layer::Top
+        },
         "input".into(),
         handle,
         (),
@@ -258,6 +265,26 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     file.write_all(&vec![40; 320 * 240 * 4])?;
     let format = wl_shm::Format::Argb8888;
     let buffer = harness::file_buffer(&globals, handle, &file, 320, 240, format)?;
+
+    if subsurface {
+        let input = compositor.create_region(handle, ());
+        surface.set_input_region(Some(&input));
+        input.destroy();
+
+        let manager = globals.bind::<wl_subcompositor::WlSubcompositor, _, _>(handle, 1..=1, ())?;
+        let child = compositor.create_surface(handle, ());
+        let role = manager.get_subsurface(&child, &surface, handle, ());
+        role.set_position(80, 80);
+
+        let mut pixels = harness::shm_file(32 * 32 * 4)?;
+        pixels.write_all(&[200; 32 * 32 * 4])?;
+        let child_buffer =
+            harness::file_buffer(&globals, handle, &pixels, 32, 32, wl_shm::Format::Xrgb8888)?;
+        child.attach(Some(&child_buffer), 0, 0);
+        child.damage(0, 0, 32, 32);
+        child.commit();
+    }
+
     surface.attach(Some(&buffer), 0, 0);
     surface.damage(0, 0, 320, 240);
     surface.commit();
