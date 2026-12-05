@@ -73,6 +73,8 @@ pub(crate) struct Stream {
     pub(crate) shown: Shown,
     pub(crate) ring: Option<Ring>,
     pub(crate) pool: Option<WmSharePoolV1>,
+    /// A requested pool whose ring the capture worker is still allocating.
+    pub(crate) allocating: Option<WmSharePoolV1>,
     /// Renegotiation sent for the current pool after resize content outgrew it.
     pub(crate) renegotiated: bool,
     /// Frames delivered (`ready` seq).
@@ -183,6 +185,7 @@ impl Stream {
             shown: Shown::Live,
             ring: None,
             pool: None,
+            allocating: None,
             renegotiated: false,
             seq: 0,
             idle_traced: false,

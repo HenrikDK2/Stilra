@@ -12,7 +12,7 @@ use std::{io, os::fd::AsFd};
 
 use stilra_sys::{event::Poll, pool::Background};
 
-use super::{StopReason, handoff, pace};
+use super::{StopReason, handoff, pace, ring::Ring};
 use crate::{state::State, trace::Event};
 
 /// The worker's completion eventfd shares the capture token on `State.dma_poll`.
@@ -25,6 +25,10 @@ pub(crate) enum Owner {
     Session(u32),
     /// A portal stream.
     Stream(u32),
+    /// A portal stream's slot ring allocation: stream id, pool protocol id.
+    Pool(u32, u32),
+    /// Memory released off the main thread; nobody waits.
+    Release,
 }
 
 /// How a job ended.
@@ -41,6 +45,8 @@ pub(crate) struct Finished {
     pub(crate) outcome: Outcome,
     /// Worker time spent in the job.
     pub(crate) worker_ns: u64,
+    /// The ring an allocation job built.
+    pub(crate) ring: Option<Ring>,
 }
 
 impl State {
@@ -49,8 +55,10 @@ impl State {
         let mut finished = std::mem::take(&mut self.capture.finished);
         self.capture.jobs.finished(&mut finished);
 
-        for done in finished.drain(..) {
+        for mut done in finished.drain(..) {
             match done.owner {
+                Owner::Pool(id, pool) => self.pool_allocated(id, pool, done.ring.take()),
+                Owner::Release => {}
                 Owner::Session(id) => {
                     let Some(session) = self.capture.session_mut(id) else {
                         continue;
@@ -95,6 +103,37 @@ impl Jobs {
         owner: Owner,
         job: impl FnOnce() -> io::Result<()> + Send + 'static,
     ) -> io::Result<()> {
+        self.start(poll, owner, move || job().map(|()| None))
+    }
+
+    /// Queue a job that builds a slot ring; it arrives in [`Finished::ring`].
+    pub(crate) fn allocate(
+        &mut self,
+        poll: &Poll,
+        owner: Owner,
+        job: impl FnOnce() -> io::Result<Ring> + Send + 'static,
+    ) -> io::Result<()> {
+        self.start(poll, owner, move || job().map(Some))
+    }
+
+    /// Drop `value` on the worker: unmapping and unpinning large buffers stays
+    /// off the main thread. Without a worker it drops here.
+    pub(crate) fn release(&mut self, poll: &Poll, value: impl Send + 'static) {
+        let queued = self.spawn(poll, Owner::Release, move || {
+            drop(value);
+            Ok(())
+        });
+
+        // A worker that cannot start already dropped the job, and the value with it.
+        drop(queued);
+    }
+
+    fn start(
+        &mut self,
+        poll: &Poll,
+        owner: Owner,
+        job: impl FnOnce() -> io::Result<Option<Ring>> + Send + 'static,
+    ) -> io::Result<()> {
         if self.worker.is_none() {
             let worker = Background::new("capture")?;
             poll.watch(worker.as_fd(), TOKEN)?;
@@ -106,8 +145,13 @@ impl Jobs {
         worker.spawn(move || {
             let start = stilra_sys::time::monotonic_ns();
 
+            let mut ring = None;
+
             let outcome = match job() {
-                Ok(()) => Outcome::Copied,
+                Ok(built) => {
+                    ring = built;
+                    Outcome::Copied
+                }
                 Err(error) if error.kind() == io::ErrorKind::Interrupted => Outcome::Revoked,
                 Err(_) => Outcome::Failed,
             };
@@ -116,6 +160,7 @@ impl Jobs {
                 owner,
                 outcome,
                 worker_ns: stilra_sys::time::monotonic_ns() - start,
+                ring,
             }
         });
 

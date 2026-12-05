@@ -156,6 +156,10 @@ impl State {
         let mut stream = self.capture.streams.remove(index);
         fail_pending(&mut stream);
 
+        // Unmapping and unpinning the slots runs on the capture worker.
+        let ring = stream.ring.take();
+        self.capture.jobs.release(&self.dma_poll, ring);
+
         if stream.traced() {
             self.trace
                 .push(Event::Capture(CaptureEvent::Stop { id, reason }));

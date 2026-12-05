@@ -15,6 +15,7 @@ use super::super::*;
 use crate::{
     capture::{
         CaptureEvent,
+        jobs::Owner,
         ring::{ArmError, Ring, SLOT_RANGE},
     },
     trace::Event,
@@ -76,15 +77,62 @@ impl State {
         }
 
         let with_dmabuf = request.memory & dmabuf != 0;
+        let slots = request.slots;
+        let owner = Owner::Pool(id, pool.id().protocol_id());
 
-        let Ok(mut ring) = Ring::allocate(request.slots, width as i32, height as i32, with_dmabuf)
-        else {
+        // udmabuf pins every page at creation (about 2 ms per 8 MB slot): the
+        // worker allocates, `pool_allocated` announces the slots.
+        let allocate = move || Ring::allocate(slots, width as i32, height as i32, with_dmabuf);
+
+        // A pool requested before the previous one finished allocating replaces it.
+        if let Some(superseded) = stream.allocating.replace(pool.clone()) {
+            superseded.alloc_failed();
+        }
+
+        if self
+            .capture
+            .jobs
+            .allocate(&self.dma_poll, owner, allocate)
+            .is_err()
+        {
+            pool.alloc_failed();
+
+            if let Some(stream) = self.capture.stream_mut(id) {
+                stream.allocating = None;
+            }
+        }
+    }
+
+    /// The worker allocated the ring of pool `pool_id`: send its slots and `done`.
+    pub(crate) fn pool_allocated(&mut self, id: u32, pool_id: u32, ring: Option<Ring>) {
+        let Some(stream) = self.capture.stream_mut(id) else {
+            self.capture.jobs.release(&self.dma_poll, ring);
+            return;
+        };
+
+        let current = stream
+            .allocating
+            .as_ref()
+            .is_some_and(|pool| pool.id().protocol_id() == pool_id);
+
+        if !current {
+            self.capture.jobs.release(&self.dma_poll, ring);
+            return;
+        }
+
+        let pool = stream.allocating.take().expect("checked above");
+
+        let Some(mut ring) = ring else {
             pool.alloc_failed();
             return;
         };
 
+        let (width, height) = (ring.width as u32, ring.height as u32);
+        let with_dmabuf = ring.slots.iter().any(|slot| slot.dmabuf.is_some());
+
         // The previous pool turns inert; its pending captures fail.
         fail_pending(stream);
+        let previous = stream.ring.take();
 
         for (index, slot) in ring.slots.iter().enumerate() {
             pool.slot_memfd(
@@ -107,7 +155,10 @@ impl State {
         stream.renegotiated = false;
         stream.pool = Some(pool);
 
-        if stream.traced() {
+        let traced = stream.traced();
+        self.capture.jobs.release(&self.dma_poll, previous);
+
+        if traced {
             self.trace.push(Event::Capture(CaptureEvent::Format {
                 id,
                 kind: if with_dmabuf {
@@ -162,10 +213,18 @@ impl Dispatch<WmSharePoolV1, PoolData> for State {
             return;
         };
 
-        // Pending captures of a destroyed pool are dropped without events.
-        if stream.pool.as_ref() == Some(object) {
-            stream.pool = None;
-            stream.ring = None;
+        // A pool destroyed while allocating never announces its slots.
+        if stream.allocating.as_ref() == Some(object) {
+            stream.allocating = None;
         }
+
+        // Pending captures of a destroyed pool are dropped without events.
+        if stream.pool.as_ref() != Some(object) {
+            return;
+        }
+
+        stream.pool = None;
+        let ring = stream.ring.take();
+        state.capture.jobs.release(&state.dma_poll, ring);
     }
 }

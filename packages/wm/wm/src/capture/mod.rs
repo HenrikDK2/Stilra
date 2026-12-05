@@ -10,7 +10,7 @@ mod exclude;
 mod flush;
 mod frame;
 mod handoff;
-mod jobs;
+pub(crate) mod jobs;
 mod lifecycle;
 mod overlay;
 mod pace;
@@ -73,7 +73,7 @@ pub(crate) struct Capture {
     pub(crate) exclude: exclude::Exclusions,
     underlay: underlay::Underlay,
     /// Copies running on the capture worker.
-    jobs: jobs::Jobs,
+    pub(crate) jobs: jobs::Jobs,
     /// Results the worker returned, kept to reuse the allocation.
     finished: Vec<jobs::Finished>,
 }
