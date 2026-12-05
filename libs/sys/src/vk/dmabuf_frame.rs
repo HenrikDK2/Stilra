@@ -1,0 +1,249 @@
+//! Per-frame use of client dma-bufs: wait on their write fences, acquire them
+//! from the foreign queue family, release them after the pass, and publish the
+//! frame as their implicit read fence.
+use super::dmabuf_texture::DmabufTexture;
+use super::external::{FOREIGN_FAMILY, import_wait};
+use super::ffi::*;
+use super::texture::{VK_ACCESS_SHADER_READ_BIT, VK_IMAGE_LAYOUT_GENERAL, color_range};
+use super::{QuadPipelines, Uploads, check};
+use crate::dmabuf::{Access, export_sync_file, import_sync_file, sync_file_ready};
+use std::io::Result;
+use std::os::fd::{AsFd, BorrowedFd};
+use std::ptr::null;
+use std::rc::Rc;
+
+/// `VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT`: the only stage reading client images.
+const FRAGMENT_SHADER: u32 = 0x80;
+
+/// `VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT`.
+const BOTTOM_OF_PIPE: u32 = 0x2000;
+
+/// Device objects for fence waits, created at the first dma-buf frame.
+struct Sync {
+    graphics: Rc<QuadPipelines>,
+    functions: CopyFns,
+    /// Binary semaphores carrying client write fences; reused every frame.
+    semaphores: Vec<Handle>,
+}
+
+/// Client dma-bufs drawn by the frame being recorded or in flight.
+#[derive(Default)]
+pub(super) struct DmabufFrame {
+    sync: Option<Sync>,
+    /// Surface id, texture and the descriptor set its quads bind.
+    entries: Vec<(u32, DmabufTexture, Handle)>,
+    /// Semaphores of `sync` the submission waits on, from the front.
+    waiting: usize,
+    /// Wait stage per waited semaphore; all `FRAGMENT_SHADER`.
+    stages: Vec<u32>,
+}
+
+impl DmabufFrame {
+    /// Forgets the previous frame's textures. Call only after it completed.
+    pub fn rewind(&mut self) {
+        self.entries.clear();
+        self.stages.clear();
+        self.waiting = 0;
+    }
+
+    /// Descriptor set of the dma-buf drawn as surface `id` this frame.
+    pub fn set(&self, id: u32) -> Option<Handle> {
+        self.entries
+            .iter()
+            .find(|(entry, _, _)| *entry == id)
+            .map(|(_, _, set)| *set)
+    }
+
+    /// Semaphores and stage masks the frame's submission waits on.
+    pub fn waits(&self) -> (&[Handle], &[u32]) {
+        let semaphores = self.sync.as_ref().map_or(&[][..], |sync| &sync.semaphores);
+        (&semaphores[..self.waiting], &self.stages)
+    }
+
+    /// Makes the next submission wait for the client's pending writes to
+    /// `texture`. Signalled fences cost no semaphore.
+    fn wait_for_writes(
+        &mut self,
+        graphics: &Rc<QuadPipelines>,
+        texture: &DmabufTexture,
+    ) -> Result<()> {
+        let fence = export_sync_file(texture.0.fd(), Access::Read)?;
+
+        if sync_file_ready(fence.as_fd())? {
+            return Ok(());
+        }
+
+        if self.sync.is_none() {
+            let device = &graphics.device;
+            let functions = CopyFns::load(device.instance.functions.device_proc, device.device)?;
+
+            self.sync = Some(Sync {
+                graphics: graphics.clone(),
+                functions,
+                semaphores: Vec::new(),
+            });
+        }
+
+        let sync = self.sync.as_mut().unwrap();
+        let device = &sync.graphics.device;
+
+        if self.waiting == sync.semaphores.len() {
+            let mut semaphore = std::ptr::null_mut();
+
+            // SAFETY: create info and output live through the call; `Sync`
+            // destroys the semaphore after the canvas drained its submissions.
+            unsafe {
+                check(
+                    (device.functions.semaphore)(
+                        device.device,
+                        &SemaphoreCreateInfo::default(),
+                        null(),
+                        &mut semaphore,
+                    ),
+                    "vkCreateSemaphore",
+                )?;
+            }
+
+            sync.semaphores.push(semaphore);
+        }
+
+        import_wait(
+            device,
+            &sync.functions,
+            sync.semaphores[self.waiting],
+            fence,
+        )?;
+        self.waiting += 1;
+        self.stages.push(FRAGMENT_SHADER);
+
+        Ok(())
+    }
+
+    /// Records the release of every drawn dma-buf back to its foreign owner.
+    /// Call outside a render pass, after the last draw.
+    pub fn release(&self, graphics: &QuadPipelines, command: Handle) {
+        for (_, texture, _) in &self.entries {
+            let image = &texture.0.image;
+            let barrier = ImageMemoryBarrier {
+                src_access_mask: VK_ACCESS_SHADER_READ_BIT,
+                old_layout: VK_IMAGE_LAYOUT_GENERAL,
+                new_layout: VK_IMAGE_LAYOUT_GENERAL,
+                src_queue_family_index: image.family(),
+                dst_queue_family_index: FOREIGN_FAMILY,
+                image: image.image(),
+                subresource_range: color_range(),
+                ..Default::default()
+            };
+
+            // SAFETY: recording outside a render pass on the owning queue; the
+            // frame acquired this image in GENERAL layout.
+            unsafe {
+                record(
+                    graphics,
+                    command,
+                    (FRAGMENT_SHADER, BOTTOM_OF_PIPE),
+                    &barrier,
+                )
+            };
+        }
+    }
+
+    /// Publishes `completion` as an implicit read fence on every drawn dma-buf,
+    /// so client writes wait for the frame.
+    pub fn publish(&self, completion: BorrowedFd<'_>) {
+        for (_, texture, _) in &self.entries {
+            // Best effort: the buffer stays unreleased until the frame completes,
+            // so a failed import only loses protection against misbehaving clients.
+            let _ = import_sync_file(texture.0.fd(), Access::Read, completion);
+        }
+    }
+}
+
+/// Records one image barrier between the `(source, destination)` stages.
+///
+/// # Safety
+///
+/// `command` must be recording outside a render pass, and `barrier.image`
+/// must be in `barrier.old_layout` when the barrier executes.
+unsafe fn record(
+    graphics: &QuadPipelines,
+    command: Handle,
+    stages: (u32, u32),
+    barrier: &ImageMemoryBarrier,
+) {
+    // SAFETY: upheld by the caller; no memory or buffer barriers are passed.
+    unsafe {
+        (graphics.functions.barrier)(
+            command,
+            stages.0,
+            stages.1,
+            0,
+            0,
+            null(),
+            0,
+            null(),
+            1,
+            barrier,
+        )
+    };
+}
+
+impl Uploads<'_> {
+    /// Draws surface `id` from `texture` this frame instead of an uploaded
+    /// texture. The submission waits on the client's pending writes on the GPU,
+    /// and the frame becomes the dma-buf's implicit read fence.
+    pub fn dmabuf(&mut self, id: u32, texture: &DmabufTexture, alpha: bool) -> Result<()> {
+        let canvas = &mut self.canvas;
+
+        if let Some(uploaded) = canvas.textures.remove(&id) {
+            // Recorded commands may still reference the replaced texture.
+            canvas.retired.push(uploaded);
+        }
+
+        let graphics = canvas.target.graphics.clone();
+        canvas.dmabufs.wait_for_writes(&graphics, texture)?;
+
+        let image = &texture.0.image;
+        let barrier = ImageMemoryBarrier {
+            dst_access_mask: VK_ACCESS_SHADER_READ_BIT,
+            old_layout: VK_IMAGE_LAYOUT_GENERAL,
+            new_layout: VK_IMAGE_LAYOUT_GENERAL,
+            src_queue_family_index: FOREIGN_FAMILY,
+            dst_queue_family_index: image.family(),
+            image: image.image(),
+            subresource_range: color_range(),
+            ..Default::default()
+        };
+
+        // SAFETY: the upload phase records outside a render pass. The foreign
+        // owner left the image in GENERAL layout; the wait above covers the
+        // fragment stage this acquire synchronizes with.
+        unsafe {
+            record(
+                &graphics,
+                canvas.slot.command,
+                (FRAGMENT_SHADER, FRAGMENT_SHADER),
+                &barrier,
+            )
+        };
+
+        let set = texture.0.set(alpha);
+        canvas.dmabufs.entries.push((id, texture.clone(), set));
+
+        Ok(())
+    }
+}
+
+impl Drop for Sync {
+    fn drop(&mut self) {
+        let device = &self.graphics.device;
+
+        // SAFETY: the canvas drops its command slot first, which drains every
+        // submission that waited on these semaphores.
+        unsafe {
+            for semaphore in &self.semaphores {
+                (device.functions.drop_semaphore)(device.device, *semaphore, null());
+            }
+        }
+    }
+}

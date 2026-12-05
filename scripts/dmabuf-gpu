@@ -54,6 +54,29 @@ def bench(env):
         print(f"5120x1440 commit→frame {wall:.3f} ms, wm CPU {cpu:.3f} ms")
 
 
+def tiled_bench(env, size, renderer):
+    """Tiled client dma-bufs on the render node: Vulkan samples them, software copies."""
+    width, height = size.split("x")
+    env = {**env, "WM_COPY_WIDTH": width, "WM_COPY_HEIGHT": height}
+
+    with session("--size", size, "--renderer", renderer, env=env) as s:
+        p = client(s, "dma-gpu-sampled")
+        samples = []
+
+        # First buffer imported, second imported, first reused.
+        for _ in range(3):
+            samples.append(frame(s, p))
+
+        advance(p)
+        assert p.wait() == 0
+        trace = s.finish()
+        sampled = any(row[0] == "dmabuf-gpu-texture" for row in trace)
+        copied = any(row[0] == "dmabuf-import" for row in trace)
+        assert (sampled, copied) == (renderer == "vulkan", renderer == "software"), trace
+        rows = ", ".join(f"{wall:.3f} ms CPU {cpu:.3f} ms" for wall, cpu in samples)
+        print(f"{size} tiled {renderer} commit→frame [new, new, reused]: {rows}")
+
+
 def pixels_and_disconnect(env):
     red = bytes((255, 0, 0))
     green = bytes((0, 255, 0))
@@ -169,7 +192,7 @@ def profile(env, width, height):
         )
 
 
-if sys.argv[2:] == ["profile"]:
+if sys.argv[2:] in (["profile"], ["tiled"]):
     claim()
 
 signal.signal(signal.SIGALRM, timeout)
@@ -177,6 +200,12 @@ signal.alarm(120 if sys.argv[2:] == ["profile"] else 20)
 environment = {"VK_LOADER_LAYERS_DISABLE": "*"}
 if sys.argv[2:] == ["bench"]:
     bench(environment)
+elif sys.argv[2:] in (["tiled"], ["smoke-tiled"]):
+    sizes = ["320x240"] if sys.argv[2] == "smoke-tiled" else ["1920x1080", "5120x1440"]
+
+    for output in sizes:
+        for renderer in ("software", "vulkan"):
+            tiled_bench(environment, output, renderer)
 elif sys.argv[2:] == ["smoke-profile"]:
     profile(environment, 320, 240)
 elif sys.argv[2:] == ["profile"]:

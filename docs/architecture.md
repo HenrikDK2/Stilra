@@ -44,7 +44,7 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
     sys/             lib `stilra-sys`: syscall wrappers; only crate with unsafe
       shaders/              GPU compositor GLSL, checked-in SPIR-V, Rust shader ABI
       src/memory/fade.rs     scalar and AVX2 wallpaper blend
-      src/vk/external.rs     asynchronous dma-buf copy to private host pages; external/ owns import, transfer, and mapping
+      src/vk/external.rs     asynchronous dma-buf copy to private host pages; external/ owns import, transfer, and mapping; sampled.rs imports for in-place sampling
       src/pool/              fixed workers for disjoint pixel rows; background.rs one worker for owned jobs, eventfd completion
     panel-protocol/  lib `stilra-panel-protocol`: client bindings for wm_panel_v1; protocols/ holds its XML (compositor builds the server side)
     share-protocol/  lib `stilra-share-protocol`: wm_share_v1 bindings, `client` and `server` features; protocols/ holds its XML (compositor still generates its own server side)
@@ -140,7 +140,7 @@ cursor_theme.rs  Xcursor theme lookup and image loading (no wm state); kms/curso
 input.rs       keyboard routing (input/pass.rs: `global-keys`/`exclusive-keys`); commands.rs applies wm-core actions
 pointer.rs     pointer focus and button delivery
 overlay.rs     config error panel and embedded overlay/font.rs glyphs
-gpu/           headless Vulkan selection, texture damage, scene batches and sync_file completion; effects.rs records blur/frost backdrops before the paint pass and propagates damage through blur halos
+gpu/           headless Vulkan selection, texture damage, scene batches and sync_file completion; effects.rs records blur/frost backdrops before the paint pass and propagates damage through blur halos; dmabuf.rs imports client GPU dma-bufs per wl_buffer and binds them instead of uploads
 render.rs      composition, damage (latency-critical)
 render/        animated window drawing, scaled and faded, plus GPU placement (animated.rs), region-limited blur painting (limited.rs), surface painting, edge padding while a resize is owed (pad.rs), staged shm imports, direct presentation and client buffer lifetime (direct_source.rs reads leased shm and dma-buf pixels), pure plane planner with headless fake caps (planes/), plane leases and what composition skips under KMS planes (plane_lease.rs), frame-backed surface images, damage storage and visible background damage projection, HDR output conversion, surface path selection and pixel transforms
 effects/       surface effects, stack sampling, shared backdrop tiles, opaque image sampling and Gaussian filtering; area.rs holds blur regions
@@ -159,7 +159,7 @@ capture/       capture sessions (lifecycle.rs start/stop, constraints), copy, da
 trace.rs       preallocated event recording
 ```
 
-`libs/sys/src/vk/` owns graphics pipelines, exportable attachments, persistent upload staging and command submission; layers.rs pools effect images, blur.rs records backdrop layers, blur passes and frost reconstruction.
+`libs/sys/src/vk/` owns graphics pipelines, exportable attachments, persistent upload staging and command submission; layers.rs pools effect images, blur.rs records backdrop layers, blur passes and frost reconstruction; dmabuf_texture.rs wraps imported client dma-bufs, dmabuf_frame.rs waits on their write fences, acquires/releases them and publishes the frame as read fence.
 
 `libs/sys/src/syscall.rs` (private): shared libc declarations, ioctl encoders, fcntl/seal/mman constants.
 

@@ -434,7 +434,7 @@ Save updates `reference-white`, `peak` and `min` in the config’s `output` bloc
 ## Linux DMA-BUF
 
 `zwp_linux_dmabuf_v1` v4 default and surface feedback advertise LINEAR XR24, AR24, XR30 and AR30. The main and tranche device use the render node device number, or zero without a render node. Each client may hold 256 imported plane descriptors.
-The software renderer waits for the writer’s sync_file on epoll and brackets mapped udmabuf reads with DMA_BUF_IOCTL_SYNC. Other exporters open the Vulkan copier on first use. Feedback then includes supported transfer-source modifiers in the render tranche. GPU copies transfer the full image and update damaged software pixels. An unchanged, undamaged reattach reuses the retained image. Copies wait on epoll and apply in surface commit order. Failed copies render opaque black and trace `dmabuf-copy-failed <surface>`. Release follows presentation of the replacing frame.
+The software renderer waits for the writer’s sync_file on epoll and brackets mapped udmabuf reads with DMA_BUF_IOCTL_SYNC. Other exporters open the Vulkan copier on first use. Feedback then includes supported transfer-source modifiers in the render tranche. GPU copies transfer the full image and update damaged software pixels. An unchanged, undamaged reattach reuses the retained image. Copies wait on epoll and apply in surface commit order. Failed copies render opaque black and trace `dmabuf-copy-failed <surface>`. Release follows presentation of the replacing frame. Under `--renderer vulkan` the copier opens at startup, and an 8-bit GPU buffer no larger than the output, not inverted, is imported once per wl_buffer as a sampled image and drawn in place: no copy, the commit applies in order without waiting, the frame waits for the writer's sync_file on the GPU and becomes the buffer's implicit read fence. First import traces `dmabuf-gpu-texture <surface>`; a failed import traces `dmabuf-gpu-texture-failed <surface>` and that buffer keeps the copier. While a software frame composes, commits take the copier.
 
 ## Color management
 
@@ -538,6 +538,7 @@ Exception: surfaces in a captured toplevel's tree that are hidden (covered, othe
 | `dmabuf-import` | surface id | dma-buf pixels copied into surface pixels |
 | `dmabuf-scanout-latch` | surface id | dma-buf commit latched for a KMS plane (primary or overlay), no CPU fence wait, no Vulkan copy |
 | `dmabuf-lease-import` | surface id | GPU dma-buf left its plane; asynchronous Vulkan import into surface pixels started |
+| `dmabuf-gpu-texture` | surface id | Vulkan renderer imports a client dma-buf for sampling in place |
 | `kms-test` | `<assignment count>` | TEST_ONLY of a new plane layout |
 | `kms-reject` | `<plane> <fourcc>:<modifier>` | import or TEST_ONLY refusal, blacklisted |
 | `color-repr` | `surface=<id> alpha=<m> coeffs=<c> range=<r>` | commit changes effective color representation |

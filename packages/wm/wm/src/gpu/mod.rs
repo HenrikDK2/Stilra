@@ -1,5 +1,6 @@
 mod callbacks;
 mod coalesce;
+pub(crate) mod dmabuf;
 mod effects;
 mod options;
 mod propagation;
@@ -29,6 +30,7 @@ pub struct Renderer {
     caches: effects::BlurCaches,
     /// Scratch list of merged damage rects, reused across frames.
     merged: Vec<Rect>,
+    imports: dmabuf::Imports,
     /// Start of the measured frame in flight, for its GPU-inclusive compose time.
     measured_ns: Option<u64>,
 }
@@ -44,6 +46,7 @@ impl Renderer {
             propagation: propagation::Propagation::default(),
             caches: effects::BlurCaches::default(),
             merged: Vec::new(),
+            imports: dmabuf::Imports::default(),
             measured_ns: None,
         }
     }
@@ -98,6 +101,7 @@ impl Renderer {
         uploads.retain(|id| mapped(id) || scene::ghost_shown(state, id));
         self.damage.retain(|id, _| mapped(*id));
         scene::upload_ghosts(state, &mut uploads)?;
+        self.imports.purge(&state.surfaces);
 
         for surf in &state.surfaces {
             // Hidden workspaces defer uploads; windows sliding out of one still draw.
@@ -107,13 +111,17 @@ impl Renderer {
                 continue;
             }
 
+            let alpha = surf.alpha && !(state.effects_enabled && surf.force_opaque);
+
+            // Client dma-bufs are sampled in place; nothing to upload.
+            if self.imports.bind(&mut uploads, surf, alpha)? {
+                self.damage.remove(&surf.id);
+                continue;
+            }
+
             let bounds = Rect::new(0, 0, surf.image_w, surf.image_h);
-            let fresh = uploads.texture(
-                surf.id,
-                surf.image_w as u32,
-                surf.image_h as u32,
-                surf.alpha && !(state.effects_enabled && surf.force_opaque),
-            )?;
+            let fresh =
+                uploads.texture(surf.id, surf.image_w as u32, surf.image_h as u32, alpha)?;
 
             if fresh {
                 uploads.write(surf.id, scene::area(bounds), &surf.pixels, &surf.solid_rows)?;
@@ -184,6 +192,7 @@ impl State {
         }
 
         let mut gpu = self.gpu.take().unwrap();
+        gpu.imports.begin_compose(&mut self.trace, self.scale);
 
         if compose_now {
             // A direct frame skips composition on the software path; returning
@@ -248,6 +257,7 @@ impl State {
 
 pub fn initial_frame(state: &mut State, poll: &Poll) -> Result<()> {
     if state.gpu.is_some() {
+        state.copier.prepare();
         state.headless_compose(poll, false)?;
     } else {
         state.prepare_present();

@@ -131,8 +131,19 @@ impl Submission {
 
     /// Ends recording and submits. The returned sync_file signals on completion.
     pub fn submit(&mut self) -> Result<OwnedFd> {
+        self.submit_waiting(&[], &[])
+    }
+
+    /// Like `submit`, but the commands wait for each of `waits` at the matching
+    /// stage of `stages`.
+    pub fn submit_waiting(&mut self, waits: &[Handle], stages: &[u32]) -> Result<OwnedFd> {
+        assert_eq!(waits.len(), stages.len(), "one wait stage per semaphore");
+
         let dev = &self.graphics.device;
         let info = SubmitInfo {
+            wait_semaphore_count: waits.len() as u32,
+            p_wait_semaphores: waits.as_ptr(),
+            p_wait_dst_stage_mask: stages.as_ptr(),
             command_buffer_count: 1,
             p_command_buffers: &self.command,
             signal_semaphore_count: 1,
