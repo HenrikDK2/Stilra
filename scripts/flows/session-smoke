@@ -178,6 +178,7 @@ from idle_flow import (
     idle_policy,
     output_power,
     portal_idle_inhibit,
+    screensaver_disconnect,
     screensaver_inhibit,
 )
 from portal_overlay_flow import (
@@ -298,6 +299,7 @@ if __name__ == "__main__":
             output_color,
             output_power,
             portal_idle_inhibit,
+            screensaver_disconnect,
             screensaver_inhibit,
             picker_consent,
             picker_open_close,

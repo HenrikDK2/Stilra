@@ -18,7 +18,13 @@ def primary_select():
         owner = s.client(95)
         s.send("p")
         line(owner.stderr, b"primary")
+        listener = s.process([HELPER, "control-ext", "listen"], stderr=sp.PIPE)
+        line(listener.stderr, b"control primary text/plain primary text")
         paste_primary(s, b"primary text")
+
+        owner.kill()
+        owner.wait()
+        line(listener.stderr, b"control primary none")
         s.finish()
 
 
