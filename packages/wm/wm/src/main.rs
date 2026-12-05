@@ -321,6 +321,11 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
 
     drop(greeter);
     drop(kms);
+
+    if restricted && let Some(devices) = devices {
+        devices.into_inner().release()?;
+    }
+
     s.trace.write()?;
 
     Ok(())

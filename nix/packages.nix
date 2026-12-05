@@ -53,7 +53,7 @@ let
       install -Dm644 packages/wm/stilra.desktop "$out/share/wayland-sessions/stilra.desktop"
       wrapProgram "$out/bin/wm" --run ${cursorEnvironment}
       wrapProgram "$out/bin/stilra-session" \
-        --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.coreutils pkgs.dbus ]} \
+        --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.coreutils pkgs.dbus pkgs.systemd ]} \
         --run ${cursorEnvironment}
       install -Dm755 ${../scripts/dev/stilra-logs} "$out/bin/stilra-logs"
       substituteInPlace "$out/bin/stilra-logs" \

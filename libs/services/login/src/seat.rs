@@ -176,6 +176,11 @@ impl Seat {
         self.call("ReleaseDevice", device.args()).map(drop)
     }
 
+    /// Wait for logind to release session control and all remaining device leases.
+    pub fn release_control(mut self) -> io::Result<()> {
+        self.call("ReleaseControl", Vec::new()).map(drop)
+    }
+
     pub fn paused(&mut self, device: DeviceId) -> io::Result<()> {
         self.call("PauseDeviceComplete", device.args()).map(drop)
     }

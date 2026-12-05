@@ -39,6 +39,11 @@ impl Devices {
         })
     }
 
+    pub fn release(self) -> io::Result<()> {
+        drop(self.inputs);
+        self.seat.release_control()
+    }
+
     pub fn discover(&mut self, options: &Options) -> Result<Plan> {
         Plan::discover(options, |path| {
             if let Some(previous) = self.card.take() {

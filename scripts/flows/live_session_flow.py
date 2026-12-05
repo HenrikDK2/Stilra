@@ -3,6 +3,7 @@
 import os
 import pwd
 import shutil
+import signal
 import subprocess as sp
 from pathlib import Path
 
@@ -131,12 +132,17 @@ def session_wrapper():
 
         for name, script in {
             "dbus-update-activation-environment": (
-                'echo "import $*"; printf "%s\\n" "$SHELL" "$XDG_RUNTIME_DIR"'
+                'echo "dbus $*"; if [ "$1" = --systemd ]; then\n'
+                'printf "profile %s %s\\n" "$SHELL" "$XDG_RUNTIME_DIR"; fi'
             ),
-            "wm": (
-                'printf "%s\\n" "$SHELL" "$XDG_RUNTIME_DIR"; '
-                'echo "$XDG_SESSION_TYPE $XDG_CURRENT_DESKTOP $WAYLAND_DISPLAY $*"; exit 42'
-            ),
+            "systemctl": 'echo "systemctl $*"',
+            "wm": """printf "profile %s %s\\n" "$SHELL" "$XDG_RUNTIME_DIR"
+echo "$XDG_SESSION_TYPE $XDG_CURRENT_DESKTOP $WAYLAND_DISPLAY $*"
+case "$OUTCOME" in
+    exit) exit 0 ;;
+    crash) kill -KILL "$$" ;;
+    *) trap 'exit 0' TERM; echo ready; read -r unused ;;
+esac""",
         }.items():
             path = root / name
             path.write_text("#!/bin/sh\n" + script + "\n")
@@ -146,17 +152,56 @@ def session_wrapper():
             os.environ,
             PATH=f"{root}:{os.environ['PATH']}",
             XDG_RUNTIME_DIR=str(root),
-            XDG_STATE_HOME=str(root),
             LOGNAME=account.pw_name,
             SHELL="/wrong-shell",
         )
-        result = sp.run([root / "stilra-session"], env=env, capture_output=True, timeout=2)
-        assert result.returncode == 42
-        log = (root / "stilra/logs/stilra-session.log").read_bytes()
-        assert b"component=stilra-session" in log and log in result.stderr
-        records = result.stdout.decode().splitlines()
-        imported = records[0].split()
-        assert imported[:2] == ["import", "--systemd"]
+        env.pop("STILRA_LOG_DIR", None)
+        profile = f"profile {account.pw_shell} {root}\n".encode()
+
+        for outcome, stop, status in (
+            ("exit", None, 0),
+            ("crash", None, 137),
+            ("term", signal.SIGTERM, 0),
+            ("hup", signal.SIGHUP, 0),
+        ):
+            check_session_exit(
+                root,
+                dict(env, OUTCOME=outcome, XDG_STATE_HOME=str(root / outcome)),
+                profile,
+                stop,
+                status,
+            )
+
+
+def check_session_exit(root, env, profile, stop, status):
+    with sp.Popen(
+        [root / "stilra-session"],
+        env=env,
+        stdin=sp.PIPE,
+        stdout=sp.PIPE,
+        stderr=sp.PIPE,
+        bufsize=0,
+    ) as session:
+        try:
+            imported = line(session.stdout, b"^dbus ").decode().split()
+            assert line(session.stdout, b"^profile ") == profile
+            assert line(session.stdout, b"^profile ") == profile
+            started = line(session.stdout, b"^wayland ").decode().split()
+
+            if stop is not None:
+                line(session.stdout, b"^ready$")
+                session.send_signal(stop)
+
+            assert session.wait(timeout=2) == status
+            output, stderr = session.communicate(timeout=2)
+            cleanup = output.decode().splitlines()
+        finally:
+            if session.poll() is None:
+                session.kill()
+
+        log = (Path(env["XDG_STATE_HOME"]) / "stilra/logs/stilra-session.log").read_bytes()
+        assert b"component=stilra-session" in log and log in stderr
+        assert imported[:2] == ["dbus", "--systemd"]
         assert {
             "WAYLAND_DISPLAY",
             "XDG_CURRENT_DESKTOP",
@@ -166,7 +211,11 @@ def session_wrapper():
             "SHELL",
             "PATH",
         }.issubset(imported[2:])
-        assert records[1:5] == [account.pw_shell, str(root)] * 2
-        session_type, desktop, display, *args = records[-1].split()
+        session_type, desktop, display, *args = started
         assert (session_type, desktop) == ("wayland", "wm")
         assert args == ["--backend", "kms", "--socket", display]
+        assert cleanup == [
+            "systemctl --user stop graphical-session.target",
+            "dbus " + " ".join(f"{name}=" for name in imported[2:]),
+            "systemctl --user unset-environment " + " ".join(imported[2:]),
+        ]

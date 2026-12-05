@@ -3,7 +3,7 @@ use std::{
     io,
     marker::PhantomData,
     os::fd::{AsFd, BorrowedFd},
-    process::Command,
+    process::{Child, Command, ExitStatus},
     rc::Rc,
 };
 
@@ -11,6 +11,15 @@ use super::{
     SIG_BLOCK, SIG_SETMASK, SIGCHLD, SIGHUP, SIGINT, SIGTERM, SignalSet, change_mask, read_signal,
     restore_child_mask, signal_file,
 };
+
+use crate::event::{Poll, Timer};
+
+const SIGNAL: u64 = 0;
+const DEADLINE: u64 = 1;
+
+unsafe extern "C" {
+    fn kill(pid: i32, signal: i32) -> i32;
+}
 
 /// A process lifecycle event delivered through [`SignalWatch`].
 ///
@@ -73,6 +82,44 @@ impl SignalWatch {
 
     pub fn restore_in_child(&self, command: &mut Command) {
         restore_child_mask(command, self.previous_mask);
+    }
+
+    /// Reap a child, forwarding shutdown as SIGTERM and bounding its grace period.
+    /// Restore the signal mask in the child before spawning it.
+    pub fn wait_child(&mut self, mut child: Child, grace_ns: u64) -> io::Result<ExitStatus> {
+        let result = self.wait_child_exit(&mut child, grace_ns);
+
+        if result.is_err() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+
+        result
+    }
+
+    fn wait_child_exit(&mut self, child: &mut Child, grace_ns: u64) -> io::Result<ExitStatus> {
+        let poll = Poll::new()?;
+        poll.watch(self.as_fd(), SIGNAL)?;
+        let deadline = Timer::registered(&poll, DEADLINE)?;
+        let mut stopping = false;
+
+        loop {
+            if let Some(status) = child.try_wait()? {
+                return Ok(status);
+            }
+
+            if poll.wait()? == DEADLINE {
+                child.kill()?;
+                return child.wait();
+            }
+
+            if self.read()? == Some(SignalEvent::Stop) && !stopping {
+                // SAFETY: this PID belongs to our child until we reap it.
+                unsafe { kill(child.id() as i32, SIGTERM) };
+                deadline.set(grace_ns.max(1))?;
+                stopping = true;
+            }
+        }
     }
 }
 
