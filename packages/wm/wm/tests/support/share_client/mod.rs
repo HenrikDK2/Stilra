@@ -21,6 +21,7 @@ use stilra_sys::shared_mapping::SharedMapping;
 
 mod commands;
 mod events;
+mod notifications;
 mod picker;
 
 use picker::PickerView;

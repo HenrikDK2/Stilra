@@ -198,9 +198,7 @@ impl Dispatch<WmShareV1, Bind> for State {
                 id,
                 trigger,
             } => state.bind_shortcut(bind, session, id, &trigger),
-            manager::Request::UnbindShortcuts { session } => {
-                state.unbind_shortcuts(bind, &session)
-            }
+            manager::Request::UnbindShortcuts { session } => state.unbind_shortcuts(bind, &session),
             _ => {}
         }
     }

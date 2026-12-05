@@ -161,17 +161,8 @@ impl State {
         self.modifiers([0; 4])
     }
 
-    pub fn key(&mut self, time: u32, key: u32, down: bool) {
-        self.trace.push(Event::Key(key, down));
-        let i = key as usize;
-
-        if i >= self.pressed.len() {
-            return;
-        }
-
-        self.pass_xkey(time, key, down);
-        self.pressed[i] = down;
-
+    /// Recomputes the depressed modifier mask when `key` is a modifier key.
+    fn update_modifiers(&mut self, key: u32) {
         let modifier = match key {
             42 | 54 => Some((SHIFT, 42, 54)),
             56 | 100 => Some((ALT, 56, 100)),
@@ -190,6 +181,19 @@ impl State {
 
             self.modifiers(mods)
         }
+    }
+
+    pub fn key(&mut self, time: u32, key: u32, down: bool) {
+        self.trace.push(Event::Key(key, down));
+        let i = key as usize;
+
+        if i >= self.pressed.len() {
+            return;
+        }
+
+        self.pass_xkey(time, key, down);
+        self.pressed[i] = down;
+        self.update_modifiers(key);
 
         if !down {
             match std::mem::take(&mut self.routes[i]) {

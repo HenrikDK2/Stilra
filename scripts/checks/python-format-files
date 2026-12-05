@@ -81,6 +81,7 @@ libs/keymap/generate.py
 scripts/flows/screencopy_flow.py
 scripts/flows/share_flow.py
 scripts/flows/share_portal.py
+scripts/flows/share_shortcuts_flow.py
 scripts/bench/share-real
 scripts/bench/share_real_portal.py
 scripts/bench/share_real_sandbox.py
