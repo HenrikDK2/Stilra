@@ -161,6 +161,20 @@ enum KeyboardMode {
 }
 
 impl SeatBuilder {
+    /// Build and attach the seat with the requested input capabilities.
+    pub fn bind<K, D>(
+        self,
+        globals: &crate::Globals,
+        queue: &QueueHandle<D>,
+    ) -> Result<Seat<K>, crate::Error>
+    where
+        D: Dispatch<WlSeat, ()> + 'static,
+    {
+        let mut seat = self.build();
+        seat.attach(globals.bind(queue, 5)?);
+        Ok(seat)
+    }
+
     /// Open the pointer when the seat has one.
     pub fn pointer(mut self) -> Self {
         self.pointer = true;

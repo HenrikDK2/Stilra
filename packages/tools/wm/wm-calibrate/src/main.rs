@@ -69,8 +69,8 @@ impl Calibration {
     }
 }
 
-fn run() -> Result<()> {
-    let options = config::Options::parse()?;
+fn run(args: std::env::ArgsOs) -> Result<()> {
+    let options = config::Options::parse(args)?;
     let app = App::fullscreen_keyboard("wm-calibrate", "Output calibration", Size::new(640, 480));
     let model = State::run(app, |globals, surface, queue| Calibration {
         save: false,
@@ -87,5 +87,5 @@ fn run() -> Result<()> {
 }
 
 fn main() {
-    stilra_app::command("wm-calibrate", run);
+    stilra_app::cli("wm-calibrate", run);
 }

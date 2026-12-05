@@ -175,6 +175,28 @@ pub fn command(name: &str, run: impl FnOnce() -> Result<(), Box<dyn std::error::
     }
 }
 
+/// Run a command that determines its own process exit status.
+pub fn command_status(
+    name: &str,
+    run: impl FnOnce() -> Result<i32, Box<dyn std::error::Error>>,
+) -> ! {
+    match run() {
+        Ok(status) => std::process::exit(status),
+        Err(error) => {
+            log(name, error);
+            std::process::exit(1);
+        }
+    }
+}
+
+/// Read a parsed command or print the supplied usage and exit with status two.
+pub fn usage_or_exit<T>(name: &str, usage: &str, options: Result<T, impl std::fmt::Display>) -> T {
+    options.unwrap_or_else(|error| {
+        eprintln!("{name}: {error}\n{usage}");
+        std::process::exit(2)
+    })
+}
+
 use wayland_client::protocol::wl_surface::WlSurface;
 use wl::{LayerSurface, Window, layer::LayerBuilder, xdg::WindowBuilder};
 

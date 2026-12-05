@@ -2,6 +2,7 @@
 pub mod authority;
 pub mod helper;
 pub mod identity;
+pub mod registration;
 
 pub const SERVICE: &str = "org.freedesktop.PolicyKit1";
 pub const AGENT: &str = "org.freedesktop.PolicyKit1.AuthenticationAgent";

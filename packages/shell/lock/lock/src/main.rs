@@ -50,21 +50,9 @@ fn watch_options(args: &[String]) -> Result<Option<watch::Options>, String> {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
 
-    let options = watch_options(&args).unwrap_or_else(|error| {
-        eprintln!("lock: {error}\n{USAGE}");
-        std::process::exit(2)
-    });
-
-    let result = match options {
+    let options = stilra_app::usage_or_exit("lock", USAGE, watch_options(&args));
+    stilra_app::command_status("lock", || match options {
         Some(options) => options.run().map(|()| 0),
         None => app::run(),
-    };
-
-    match result {
-        Ok(status) => std::process::exit(status),
-        Err(error) => {
-            eprintln!("lock: {error}");
-            std::process::exit(1);
-        }
-    }
+    });
 }

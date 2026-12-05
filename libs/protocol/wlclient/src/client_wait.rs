@@ -78,6 +78,11 @@ impl<D: 'static> ClientWait<D> {
         &self.poll
     }
 
+    /// Create protocol objects on the queue dispatched by this wait loop.
+    pub fn queue(&self) -> wayland_client::QueueHandle<D> {
+        self.source.handle()
+    }
+
     pub fn dispatch_pending(&mut self, app: &mut D) -> Result<usize, Error> {
         self.source.dispatch(app)
     }
