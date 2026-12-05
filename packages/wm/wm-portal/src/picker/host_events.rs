@@ -183,12 +183,7 @@ impl Host {
                 if active.region.is_none() {
                     let name = active.region_output.clone().or(output).unwrap_or_default();
                     let last = catalog_last.filter(|last| last.output == name).map(|last| {
-                        super::ui::geom::Rect::new(
-                            last.x,
-                            last.y,
-                            last.width as i32,
-                            last.height as i32,
-                        )
+                        stilra_ui::Rect::new(last.x, last.y, last.width as i32, last.height as i32)
                     });
 
                     active.region = Some(RegionUi::new(

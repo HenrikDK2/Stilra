@@ -1,5 +1,6 @@
-use crate::{popup::Control, widgets::Rect};
+use crate::popup::Control;
 use stilra_panel_protocol::panel::wm_panel_v1::Origin;
+use stilra_ui::Rect;
 
 pub enum Command {
     Choose(crate::details::Action),
@@ -24,11 +25,11 @@ pub struct Hit {
 }
 
 pub fn notification_buttons(card: Rect) -> [Rect; 2] {
-    let height = (card.h / 4).min(26);
+    let height = (card.height / 4).min(26);
     std::array::from_fn(|i| {
         Rect::new(
             card.x + 14 + i as i32 * 94,
-            card.y + card.h - height - 4,
+            card.y + card.height - height - 4,
             88,
             height,
         )
@@ -91,7 +92,7 @@ impl Layout {
             height_needed.min(height),
         );
         let section = |x, top: i32, width, row_height: i32| {
-            let y = |offset: i32| glass.y + offset * glass.h / height_needed;
+            let y = |offset: i32| glass.y + offset * glass.height / height_needed;
             Rect::new(x, y(top), width, y(top + row_height) - y(top))
         };
 

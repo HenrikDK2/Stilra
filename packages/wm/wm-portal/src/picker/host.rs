@@ -7,7 +7,6 @@ use super::{
     region_ui::RegionUi,
     session::State,
     surface::Surface,
-    ui::{brush::Brush, text::Text, theme::Look},
 };
 
 use crate::{protocol::share::wm_share_v1::WmShareV1, wm::WmLink};
@@ -17,6 +16,7 @@ use wayland_client::{
 };
 
 use stilra_sys::event::Timer;
+use stilra_ui::{Look, Shapes, Text};
 
 /// Ticket of pickers wm opened itself (switch, screenshot); no D-Bus session waits.
 pub const DIRECT_TICKET: u64 = u64::MAX;
@@ -58,7 +58,7 @@ pub struct Host {
     pub(super) outcomes: Vec<(u64, PickOutcome)>,
     pub(super) look: Option<Look>,
     pub(super) text: Option<Text>,
-    pub(super) brush: Brush,
+    pub(super) shapes: Shapes,
     pub(super) pixels: Vec<u32>,
     pub(super) registry: Option<WlRegistry>,
     /// Next thumbnail arming and consent arming deadlines.
@@ -78,7 +78,7 @@ impl Host {
             outcomes: Vec::new(),
             look: None,
             text: None,
-            brush: Brush::default(),
+            shapes: Shapes::default(),
             pixels: Vec::new(),
             registry: None,
             next_tick: None,

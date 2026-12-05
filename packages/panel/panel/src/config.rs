@@ -1,10 +1,14 @@
-use crate::theme::Theme;
 use std::{
     env, fs,
     path::{Path, PathBuf},
 };
 
 use stilra_config::{Alpha, Color, block_header, default_path, uncomment, uncomment_color_value};
+use stilra_ui::{
+    Theme,
+    look::{DEFAULT_FONT, DEFAULT_MONO},
+    theme::Token,
+};
 
 pub fn path() -> Result<Option<PathBuf>, &'static str> {
     let mut args = env::args_os().skip(1);
@@ -55,8 +59,8 @@ pub fn load(path: Option<&Path>) -> Config {
             .map(str::to_owned)
             .collect(),
         icon_theme: stilra_icons::DEFAULT_THEME.into(),
-        font: "Noto Sans".into(),
-        mono: "Noto Sans Mono".into(),
+        font: DEFAULT_FONT.into(),
+        mono: DEFAULT_MONO.into(),
         clock12: false,
         iso: true,
     };
@@ -100,7 +104,11 @@ pub fn load(path: Option<&Path>) -> Config {
 
         if blocks == ["theme"] {
             if let Some(color) = Color::parse(v, Alpha::Optional) {
-                overrides.push((key, color.as_rgba(), i + 1))
+                overrides.push(Token {
+                    key,
+                    rgba: color.as_rgba(),
+                    line: i + 1,
+                })
             } else {
                 warn()
             }
@@ -122,16 +130,11 @@ pub fn load(path: Option<&Path>) -> Config {
         }
     }
 
-    let explicit_active = overrides.iter().any(|(k, _, _)| *k == "ws-active");
-
-    for (k, v, line) in overrides {
-        if k == "accent" && !explicit_active {
-            config.theme.active = v
-        }
-
-        if !config.theme.set(k, v) {
-            eprintln!("panel: line {line}: unknown theme token {k}")
-        }
+    for unknown in config.theme.apply(&overrides) {
+        eprintln!(
+            "panel: line {}: unknown theme token {}",
+            unknown.line, unknown.key
+        )
     }
 
     config

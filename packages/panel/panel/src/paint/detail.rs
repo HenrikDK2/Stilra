@@ -11,7 +11,7 @@ impl Painter<'_> {
             return;
         }
 
-        let mask = self.shapes.notch.get_or_insert_with(|| {
+        let mask = self.notch.get_or_insert_with(|| {
             let mut path = Path::new();
             let side = extent as f32;
             path.move_to(side, 0.);
@@ -22,7 +22,8 @@ impl Painter<'_> {
             mask.fill(&path, FillRule::NonZero);
             mask
         });
-        self.canvas
+        self.ui
+            .canvas
             .composite(mask, 0, center * self.scale - extent / 2, Color::from(rgba));
     }
 
@@ -40,13 +41,13 @@ impl Painter<'_> {
         };
 
         let (title, _) = control.description(&content.services);
-        let heading = Rect::new(area.x + 12, area.y + 2, area.w - 24, 22);
+        let heading = Rect::new(area.x + 12, area.y + 2, area.width - 24, 22);
 
         if let Some(label) = content
             .text
-            .label(title, Style::Workspace, heading.h, self.scale)
+            .label(title, Style::Workspace, heading.height, self.scale)
         {
-            label.draw(&mut self.canvas, heading, theme.text1, self.scale);
+            label.draw(&mut self.ui.canvas, heading, theme.text1, self.scale);
         }
 
         for (index, row) in options
@@ -81,9 +82,9 @@ impl Painter<'_> {
             if let Some(label) =
                 content
                     .text
-                    .shortened(text, Style::Workspace, rect.inset(2), self.scale)
+                    .ellipsized(text, Style::Workspace, rect.inset(2), self.scale)
             {
-                label.draw(&mut self.canvas, rect, theme.text1, self.scale);
+                label.draw(&mut self.ui.canvas, rect, theme.text1, self.scale);
             }
         }
     }
@@ -108,29 +109,29 @@ impl Painter<'_> {
                 return None;
             }
 
-            let area = Rect::new(rect.x + 14, 14 + row * 22, rect.w - 28, 22);
+            let area = Rect::new(rect.x + 14, 14 + row * 22, rect.width - 28, 22);
             let end = content
                 .text
                 .line_end(line, Style::Workspace, area, self.scale);
             if let Some(label) =
                 content
                     .text
-                    .label(&line[..end], Style::Workspace, area.h, self.scale)
+                    .label(&line[..end], Style::Workspace, area.height, self.scale)
             {
-                label.draw(&mut self.canvas, area, theme.text1, self.scale);
+                label.draw(&mut self.ui.canvas, area, theme.text1, self.scale);
             }
 
             start += end;
         }
 
         if start < title.len() {
-            let area = Rect::new(rect.x + 14, rect.h - 23, rect.w - 28, 18);
+            let area = Rect::new(rect.x + 14, rect.height - 23, rect.width - 28, 18);
 
             if let Some(label) = content
                 .text
-                .label("↓ More", Style::Date, area.h, self.scale)
+                .label("↓ More", Style::Date, area.height, self.scale)
             {
-                label.draw(&mut self.canvas, area, theme.accent_text, self.scale);
+                label.draw(&mut self.ui.canvas, area, theme.accent_text, self.scale);
             }
 
             Some(start)
@@ -162,16 +163,16 @@ impl Painter<'_> {
         for (row, text) in [title, value].into_iter().enumerate() {
             let rect = Rect::new(
                 area.x + 8,
-                area.y + area.h / 4 * (1 + row as i32),
-                area.w - 16,
+                area.y + area.height / 4 * (1 + row as i32),
+                area.width - 16,
                 24,
             );
 
             if let Some(label) = content
                 .text
-                .label(text, Style::Workspace, rect.h, self.scale)
+                .label(text, Style::Workspace, rect.height, self.scale)
             {
-                label.draw(&mut self.canvas, rect, theme.text1, self.scale);
+                label.draw(&mut self.ui.canvas, rect, theme.text1, self.scale);
             }
         }
     }
@@ -188,13 +189,14 @@ impl Painter<'_> {
         self.round(rect, 18, theme.popover, 0);
         self.round(rect, 18, theme.border, 1);
         let mut label = |value: &str, y, color| {
-            let area = Rect::new(rect.x + 12, y, rect.w - 24, 24);
+            let area = Rect::new(rect.x + 12, y, rect.width - 24, 24);
 
-            if let Some(label) = content
-                .text
-                .label(value, Style::Workspace, area.h, self.scale)
+            if let Some(label) =
+                content
+                    .text
+                    .label(value, Style::Workspace, area.height, self.scale)
             {
-                label.draw(&mut self.canvas, area, color, self.scale);
+                label.draw(&mut self.ui.canvas, area, color, self.scale);
             }
         };
 
@@ -213,16 +215,16 @@ impl Painter<'_> {
                     6,
                     theme.text1,
                 );
-                label(SHORTCUTS[number - 1], rect.h - 30, theme.text2);
-                let area = Rect::new(rect.x + 40, 35, rect.w - 80, rect.h - 70);
+                label(SHORTCUTS[number - 1], rect.height - 30, theme.text2);
+                let area = Rect::new(rect.x + 40, 35, rect.width - 80, rect.height - 70);
                 self.round(area, 4, theme.card, 0);
 
                 for window in &desktop.sketch[number - 1] {
                     let tile = Rect::new(
-                        area.x + window.x * area.w / 65535,
-                        area.y + window.y * area.h / 65535,
-                        (window.w * area.w / 65535).max(1),
-                        (window.h * area.h / 65535).max(1),
+                        area.x + window.x * area.width / 65535,
+                        area.y + window.y * area.height / 65535,
+                        (window.width * area.width / 65535).max(1),
+                        (window.height * area.height / 65535).max(1),
                     );
                     self.round(tile, 2, theme.accent_text, 1);
                 }

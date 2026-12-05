@@ -3,13 +3,13 @@ use super::{
     keys::Reply,
     ui::{
         dialog,
-        geom::Rect,
         input::{Key, Pointer},
         painter::{Painter, State},
-        text::Style,
         widgets::{Kind, SMALL, segments},
     },
 };
+
+use stilra_ui::{Rect, text::Style};
 
 use stilra_keymap::keysyms::{ESCAPE, KP_ENTER, LEFT, RETURN, RIGHT, TAB};
 

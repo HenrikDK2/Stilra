@@ -33,8 +33,8 @@ pub struct Desktop {
     pending_modes: [bool; 10],
     pub modes: [bool; 10],
     pending_workspace: usize,
-    pending_sketch: [Vec<crate::widgets::Rect>; 10],
-    pub sketch: [Vec<crate::widgets::Rect>; 10],
+    pending_sketch: [Vec<stilra_ui::Rect>; 10],
+    pub sketch: [Vec<stilra_ui::Rect>; 10],
     changed_sketch: [bool; 10],
     pub changed: bool,
 }
@@ -226,7 +226,7 @@ impl Dispatch<WmPanelV1, ()> for State {
                 ..
             } => {
                 state.desktop.pending_sketch[state.desktop.pending_workspace].push(
-                    crate::widgets::Rect::new(x as i32, y as i32, width as i32, height as i32),
+                    stilra_ui::Rect::new(x as i32, y as i32, width as i32, height as i32),
                 );
             }
             panel::Event::Done => {

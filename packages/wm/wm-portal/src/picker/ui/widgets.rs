@@ -1,9 +1,6 @@
 //! Buttons, segmented controls, toggles, key pills, chips and tabs.
-use super::{
-    geom::Rect,
-    painter::{Painter, State},
-    text::Style,
-};
+use super::painter::{Painter, State};
+use stilra_ui::{Rect, Rgba, text::Style};
 
 pub const BODY: Style = Style::new(13, 500);
 pub const SMALL: Style = Style::new(12, 500);
@@ -110,7 +107,7 @@ impl Painter<'_> {
     }
 
     /// Solid glass pill with text (state tags, size readouts, notices).
-    pub fn chip(&mut self, rect: Rect, label: &str, ink: u32) {
+    pub fn chip(&mut self, rect: Rect, label: &str, ink: Rgba) {
         self.fill(rect, rect.height / 2, self.theme.popover);
         self.ring(rect, rect.height / 2, 1, self.theme.border);
         self.label_centered(label, SMALL, rect, ink);

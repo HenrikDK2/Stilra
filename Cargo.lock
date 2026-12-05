@@ -74,6 +74,7 @@ dependencies = [
  "stilra-panel-protocol",
  "stilra-raster",
  "stilra-sys",
+ "stilra-ui",
  "wayland-client",
  "wayland-protocols",
  "wayland-protocols-wlr",
@@ -272,6 +273,17 @@ dependencies = [
 [[package]]
 name = "stilra-time"
 version = "0.1.0"
+
+[[package]]
+name = "stilra-ui"
+version = "0.1.0"
+dependencies = [
+ "stilra-color",
+ "stilra-config",
+ "stilra-font",
+ "stilra-icons",
+ "stilra-raster",
+]
 
 [[package]]
 name = "stilra-wlclient"
@@ -476,6 +488,7 @@ dependencies = [
  "stilra-share-protocol",
  "stilra-sys",
  "stilra-time",
+ "stilra-ui",
  "wayland-backend",
  "wayland-client",
  "wayland-protocols-wlr",

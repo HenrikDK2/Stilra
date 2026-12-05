@@ -1,5 +1,5 @@
 use super::{Painter, Rect, Style};
-use crate::{text::Text, theme::Theme};
+use stilra_ui::{Text, Theme};
 
 /// What a notification card shows; the caller extracts it from service state.
 pub struct Card<'a> {
@@ -41,9 +41,9 @@ impl Painter<'_> {
         let band = |row: i32| {
             Rect::new(
                 card.x + 8,
-                card.y + row * card.h / 4,
-                card.w - 16,
-                card.h / 4,
+                card.y + row * card.height / 4,
+                card.width - 16,
+                card.height / 4,
             )
         };
 
@@ -59,9 +59,9 @@ impl Painter<'_> {
         {
             let rect = band(row as i32);
 
-            if let Some(label) = text.shortened(value, Style::Workspace, rect, self.scale) {
+            if let Some(label) = text.ellipsized(value, Style::Workspace, rect, self.scale) {
                 label.draw(
-                    &mut self.canvas,
+                    &mut self.ui.canvas,
                     rect,
                     if row == 2 { theme.text2 } else { theme.text1 },
                     self.scale,
@@ -86,8 +86,8 @@ impl Painter<'_> {
             };
             self.round(rect, 8, fill, 0);
 
-            if let Some(label) = text.label(title, Style::Workspace, rect.h, self.scale) {
-                label.draw(&mut self.canvas, rect, ink, self.scale);
+            if let Some(label) = text.label(title, Style::Workspace, rect.height, self.scale) {
+                label.draw(&mut self.ui.canvas, rect, ink, self.scale);
             }
         }
     }

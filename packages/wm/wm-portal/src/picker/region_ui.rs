@@ -2,14 +2,14 @@
 use super::{
     keys::Reply,
     ui::{
-        geom::Rect,
         input::{Key, Pointer},
         painter::{Painter, State},
         region::{MIN_SIZE, Tool, scrim_outside},
-        text::Style,
         widgets::{Kind, SMALL},
     },
 };
+
+use stilra_ui::{Rect, Rgba, text::Style};
 
 use stilra_keymap::keysyms::{DOWN, ESCAPE, KP_ENTER, LEFT, RETURN, RIGHT, UP};
 
@@ -134,7 +134,7 @@ impl RegionUi {
     }
 
     /// Writes the scrim into a cleared buffer.
-    pub fn paint_scrim(&self, pixels: &mut [u32], scrim: u32) {
+    pub fn paint_scrim(&self, pixels: &mut [u32], scrim: Rgba) {
         scrim_outside(pixels, self.width, self.tool.rect(), scrim);
     }
 

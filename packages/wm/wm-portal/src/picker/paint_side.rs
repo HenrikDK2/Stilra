@@ -5,11 +5,12 @@ use super::{
     model::{Choice, FRAME_RATES, STREAM_SIZES, Setting, Zone, ultrawide_name},
     paint::View,
     ui::{
-        geom::Rect,
         painter::{Painter, State},
         widgets::{BODY, SMALL},
     },
 };
+
+use stilra_ui::Rect;
 
 pub fn side(painter: &mut Painter<'_>, view: &View<'_>) {
     let layout = view.layout;

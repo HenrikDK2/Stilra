@@ -7,12 +7,12 @@ use super::{
     layout::Layout,
     model::{Model, Tab, Zone},
     ui::{
-        geom::Rect,
         painter::{Painter, State},
-        text::Style,
         widgets::{BODY, Kind, SMALL},
     },
 };
+
+use stilra_ui::{Rect, text::Style};
 
 const TITLE: Style = Style::new(18, 650);
 

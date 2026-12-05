@@ -15,16 +15,14 @@ mod protocol;
 mod providers;
 mod screen;
 mod services;
-mod shadow;
 mod text;
-mod theme;
 mod widgets;
 
 use clock::{ClockReading, ClockSource};
 use providers::Status;
 use screen::Screen;
 use std::{collections::BTreeMap, error::Error, os::fd::AsFd};
-use text::Text;
+use stilra_ui::Text;
 use wayland_client::{
     Connection,
     protocol::{
@@ -110,7 +108,7 @@ impl State {
         }
 
         if next.font != content.config.font || next.mono != content.config.mono {
-            content.text = Text::new(&next);
+            content.text = Text::new(&next.font, &next.mono);
         }
 
         for screen in self.screens.values_mut() {
@@ -205,7 +203,7 @@ fn run() -> Result<()> {
     let poll = Poll::new()?;
     let services = services::Services::new(&poll)?;
     let mut content = Content {
-        text: Text::new(&config),
+        text: Text::new(&config.font, &config.mono),
         icons: stilra_icons::Icons::new(&config.icon_theme),
         config,
         clock: services.system.clock.arm_minute(&timer)?,

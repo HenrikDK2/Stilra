@@ -2,8 +2,9 @@ use crate::{
     Content, Result, Screen, State,
     buffer::Slot,
     paint::{Painter, Shapes},
-    widgets::Rect,
 };
+
+use stilra_ui::Rect;
 
 use wayland_client::{
     Connection, Dispatch, QueueHandle, delegate_noop,
@@ -50,7 +51,7 @@ impl Screen {
                 .position(|item| *item == control)
         {
             let rect = crate::drawer::Layout::new(self.logical.1 as i32, origin).controls[index];
-            return Some(Rect::new(0, rect.y, 412, rect.h));
+            return Some(Rect::new(0, rect.y, 412, rect.height));
         }
 
         let widget = match detail {
@@ -61,7 +62,7 @@ impl Screen {
             }),
         }?;
 
-        Some(Rect::new(0, widget.rect.y, 72, widget.rect.h))
+        Some(Rect::new(0, widget.rect.y, 72, widget.rect.height))
     }
 
     pub fn update_popup(
@@ -101,12 +102,12 @@ impl Screen {
         };
         let position = shell.create_positioner(queue, ());
         position.set_size(316, height);
-        position.set_anchor_rect(anchor.x, anchor.y, anchor.w, anchor.h);
+        position.set_anchor_rect(anchor.x, anchor.y, anchor.width, anchor.height);
         position.set_anchor(xdg_positioner::Anchor::Right);
         position.set_gravity(xdg_positioner::Gravity::Right);
 
         let offset_y = if matches!(detail, Detail::Workspace(_)) {
-            (24 + height / 2 - anchor.y - anchor.h / 2).max(0)
+            (24 + height / 2 - anchor.y - anchor.height / 2).max(0)
         } else {
             0
         };

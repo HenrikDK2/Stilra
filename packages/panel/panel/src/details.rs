@@ -2,8 +2,9 @@ use crate::{
     popup::{Control, Detail},
     screen::Screen,
     services::Services,
-    widgets::Rect,
 };
+
+use stilra_ui::Rect;
 
 pub struct DetailData<'a> {
     pub desktop: &'a crate::desktop::Desktop,
@@ -42,11 +43,11 @@ impl Options {
     }
 
     pub fn row_rect(area: Rect, row: usize) -> Rect {
-        let height = ((area.h - 30) / 3).clamp(1, 32);
+        let height = ((area.height - 30) / 3).clamp(1, 32);
         Rect::new(
             area.x + 12,
             area.y + 26 + row as i32 * height,
-            area.w - 24,
+            area.width - 24,
             height,
         )
     }

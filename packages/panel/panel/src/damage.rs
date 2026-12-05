@@ -1,5 +1,5 @@
-use crate::widgets::{Rail, Rect};
-use std::ops::Range;
+use crate::widgets::Rail;
+use stilra_ui::Rect;
 
 /// Dirty bit zero represents the entire surface. Child bits include the focus outline.
 pub fn bounds(
@@ -29,18 +29,8 @@ pub fn bounds(
     };
     let left = rect.x.clamp(0, width);
     let top = rect.y.clamp(0, height);
-    let right = (rect.x + rect.w).clamp(left, width);
-    let bottom = (rect.y + rect.h).clamp(top, height);
+    let right = (rect.x + rect.width).clamp(left, width);
+    let bottom = (rect.y + rect.height).clamp(top, height);
 
     Rect::new(left, top, right - left, bottom - top)
-}
-
-pub fn rows(rect: Rect, scale: usize, stride: usize) -> impl Iterator<Item = Range<usize>> {
-    let top = rect.y as usize * scale;
-    let bottom = (rect.y + rect.h) as usize * scale;
-
-    (top..bottom).map(move |row| {
-        let start = row * stride + rect.x as usize * scale;
-        start..start + rect.w as usize * scale
-    })
 }

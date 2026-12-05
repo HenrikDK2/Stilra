@@ -85,7 +85,7 @@ impl Screen {
             .map(|origin| crate::drawer::Layout::new(h as i32, origin));
         let bounds = |index| damage::bounds(index, rail, w as i32, h as i32, drawer);
 
-        let rows = |rect| damage::rows(rect, scale, width);
+        let rows = |rect| stilra_ui::damage::pixel_rows(rect, scale, width);
 
         let surface = self.surface.as_ref().unwrap();
 
@@ -127,7 +127,7 @@ impl Screen {
                 }
             }
 
-            surface.damage(rect.x, rect.y, rect.w, rect.h);
+            surface.damage(rect.x, rect.y, rect.width, rect.height);
 
             // Each buffer accumulates changes while the compositor owns it.
             for slot in &mut self.slots {

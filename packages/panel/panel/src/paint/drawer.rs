@@ -82,7 +82,7 @@ impl Painter<'_> {
                     100 + i,
                     indicator
                         .map_or_else(|| crate::drawer::fallback_icon(control), |item| item.icon),
-                    Rect::new(rect.x + 4, rect.y, 26, rect.h),
+                    Rect::new(rect.x + 4, rect.y, 26, rect.height),
                     18,
                     if indicator.is_some() {
                         theme.accent_text
@@ -93,7 +93,7 @@ impl Painter<'_> {
                 self.icon(
                     120 + i,
                     stilra_raster::IconKind::ChevronRight,
-                    Rect::new(rect.x + rect.w - 24, rect.y, 18, rect.h),
+                    Rect::new(rect.x + rect.width - 24, rect.y, 18, rect.height),
                     12,
                     theme.text3,
                 );
@@ -105,16 +105,16 @@ impl Painter<'_> {
                 } else {
                     title
                 };
-                let area = Rect::new(rect.x + 30, rect.y, rect.w - 56, rect.h);
+                let area = Rect::new(rect.x + 30, rect.y, rect.width - 56, rect.height);
 
                 if !compact
                     && let Some(label) =
                         content
                             .text
-                            .shortened(title, Style::Workspace, area, self.scale)
+                            .ellipsized(title, Style::Workspace, area, self.scale)
                 {
                     label.draw(
-                        &mut self.canvas,
+                        &mut self.ui.canvas,
                         area,
                         if indicator.is_some() {
                             theme.text1
@@ -126,14 +126,15 @@ impl Painter<'_> {
                 }
 
                 if let Some(level) = indicator.and_then(|indicator| indicator.percent) {
-                    let track = Rect::new(rect.x + 36, rect.y + rect.h - 5, rect.w - 48, 3);
+                    let track =
+                        Rect::new(rect.x + 36, rect.y + rect.height - 5, rect.width - 48, 3);
                     self.round(track, 1, theme.track, 0);
                     self.round(
                         Rect::new(
                             track.x,
                             track.y,
-                            track.w * i32::from(level.min(100)) / 100,
-                            track.h,
+                            track.width * i32::from(level.min(100)) / 100,
+                            track.height,
                         ),
                         1,
                         theme.accent,
@@ -158,14 +159,14 @@ impl Painter<'_> {
             (42, ":", theme.accent_text),
             (84, &content.clock.minute, theme.text1),
         ] {
-            let height = rect.h * 3 / 4;
+            let height = rect.height * 3 / 4;
 
             if let Some(label) = content
                 .text
                 .label(text, Style::DrawerTime, height, self.scale)
             {
                 label.draw(
-                    &mut self.canvas,
+                    &mut self.ui.canvas,
                     Rect::new(rect.x + offset, rect.y, 64, height),
                     color,
                     self.scale,
@@ -176,12 +177,12 @@ impl Painter<'_> {
         if let Some(label) = content.text.label(
             &content.clock.full_date,
             Style::Workspace,
-            rect.h / 4,
+            rect.height / 4,
             self.scale,
         ) {
             label.draw(
-                &mut self.canvas,
-                Rect::new(rect.x, rect.y + rect.h * 3 / 4, 150, rect.h / 4),
+                &mut self.ui.canvas,
+                Rect::new(rect.x, rect.y + rect.height * 3 / 4, 150, rect.height / 4),
                 theme.text2,
                 self.scale,
             );
@@ -201,8 +202,8 @@ impl Painter<'_> {
             }
         };
 
-        let header = 46.min(glass.h / 2);
-        let step = (glass.h - header - 6).max(1) / weeks.iter().filter(visible).count() as i32;
+        let header = 46.min(glass.height / 2);
+        let step = (glass.height - header - 6).max(1) / weeks.iter().filter(visible).count() as i32;
         let first = glass.y + header;
 
         for (row, week) in weeks.iter().filter(visible).enumerate() {
@@ -220,15 +221,15 @@ impl Painter<'_> {
         let mut label = |text: &str, rect: Rect, color| {
             if let Some(label) = content
                 .text
-                .label(text, Style::Workspace, rect.h, self.scale)
+                .label(text, Style::Workspace, rect.height, self.scale)
             {
-                label.draw(&mut self.canvas, rect, color, self.scale);
+                label.draw(&mut self.ui.canvas, rect, color, self.scale);
             }
         };
 
         label(
             &content.clock.month,
-            Rect::new(98, glass.y + 2, 146, glass.h.min(24)),
+            Rect::new(98, glass.y + 2, 146, glass.height.min(24)),
             theme.text1,
         );
 

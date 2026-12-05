@@ -208,7 +208,7 @@ impl Screen {
             self.dirty[rail.widgets.len() + 1] = true;
         }
 
-        let background = |theme: &crate::theme::Theme| {
+        let background = |theme: &stilra_ui::Theme| {
             (
                 theme.shadow,
                 theme.glass,
