@@ -50,7 +50,7 @@ Plan `research/2026-12-04-zero-copy-gpu-plan.md`. Vulkan renderer (`--renderer`)
 
 ### Other missing features
 
-In flight: `stilra-wlclient` fractional scale; XWayland native scaling + X11 floating hug; multi-output + per-output scales; client cursor leftovers; GlobalShortcuts approval UI; S14 device-lost; YCbCr.
+In flight: `stilra-wlclient` fractional scale; XWayland native scaling + X11 floating hug; multi-output + per-output scales; client cursor leftovers; GlobalShortcuts approval UI; S14 device-lost; YCbCr; S12 GPU HDR + Vulkan output-color stage; SDR output stage, ICC curves, HDR capture negotiation, brightness/night light IPC. Queued: S13 (after S14), panel brightness/night light hooks (after panel). Added by owner, in flight: session lock + `lock` component, idle notify/inhibit + output power + suspend, OSD + power menu, small protocols batch, explicit sync + DRM lease, touchpad gestures/tablet/touch/keyboard layouts/input config.
 
 - YCbCr surface rendering (`wp_color_representation_v1` with dmabuf).
 
