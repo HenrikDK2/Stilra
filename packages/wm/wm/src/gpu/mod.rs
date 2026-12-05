@@ -68,7 +68,7 @@ impl Renderer {
         }
     }
 
-    /// Records and submits a frame; returns its fence and how many backdrops it filtered.
+    /// Records and submits a frame; returns its fence and how many backdrop rects it filtered.
     fn draw(&mut self, state: &State) -> Result<(OwnedFd, usize)> {
         let mut uploads = self.canvas.uploads()?;
         let mapped = |id| {
@@ -111,11 +111,11 @@ impl Renderer {
             }
         }
 
-        let backdrops = effects::prepare(state, &mut uploads, &mut self.caches)?;
+        let (backdrops, refiltered) = effects::prepare(state, &mut uploads, &mut self.caches)?;
         let mut paint = uploads.paint();
         scene::paint(state, &mut paint, &backdrops)?;
 
-        Ok((paint.submit()?, backdrops.len()))
+        Ok((paint.submit()?, refiltered))
     }
 }
 
@@ -180,10 +180,11 @@ impl State {
             } else {
                 let start = measure.then(stilra_sys::time::monotonic_ns);
                 gpu.propagation.apply(self, &mut gpu.caches);
-                let (fd, backdrops) = gpu.draw(self)?;
+                let (fd, refiltered) = gpu.draw(self)?;
 
-                if backdrops != 0 {
-                    self.trace.push(Event::Number("gpu-blur", backdrops as u64));
+                if refiltered != 0 {
+                    self.trace
+                        .push(Event::Number("gpu-blur", refiltered as u64));
                 }
 
                 poll.watch(fd.as_fd(), COMPLETE)?;

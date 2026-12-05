@@ -120,12 +120,12 @@ fn bounding(first: Rect, second: Rect) -> Rect {
 }
 
 /// Brings the caches of filtered surfaces under this frame's damage up to
-/// date and returns their backdrops.
+/// date. Returns their backdrops and how many stale rects were filtered.
 pub(super) fn prepare(
     state: &State,
     uploads: &mut Uploads<'_>,
     caches: &mut BlurCaches,
-) -> Result<Backdrops> {
+) -> Result<(Backdrops, usize)> {
     let scene = scene(state);
     let enabled = state.effects_enabled;
     let live: HashSet<u32> = scene
@@ -143,18 +143,19 @@ pub(super) fn prepare(
         uploads,
         caches,
         backdrops: Backdrops::new(),
+        refiltered: 0,
     };
 
     if live.is_empty() {
         frame.uploads.release_effects();
-        return Ok(frame.backdrops);
+        return Ok((frame.backdrops, 0));
     }
 
     for damage in state.dirty.iter() {
         frame.under(damage.clip(scene.bounds), None)?;
     }
 
-    Ok(frame.backdrops)
+    Ok((frame.backdrops, frame.refiltered))
 }
 
 struct Frame<'a, 'u, 'c> {
@@ -163,6 +164,7 @@ struct Frame<'a, 'u, 'c> {
     uploads: &'u mut Uploads<'c>,
     caches: &'u mut BlurCaches,
     backdrops: Backdrops,
+    refiltered: usize,
 }
 
 impl Frame<'_, '_, '_> {
@@ -249,6 +251,7 @@ impl Frame<'_, '_, '_> {
             let image = layer.finish();
             self.uploads
                 .blur_into(surface.id, image, area(rect), spec)?;
+            self.refiltered += 1;
         }
 
         let blurred = self

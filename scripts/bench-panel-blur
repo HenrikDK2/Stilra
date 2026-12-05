@@ -106,8 +106,9 @@ def static_background(size, smoke):
         time.sleep(1 if smoke else 10)
         wakes = schedules(current.wm.pid) - before
         pss = metric(current.wm.pid, "Pss", "smaps_rollup")
-        events = current.finish()
+        # Before finish: the panel exits once the compositor is gone.
         assert panel.poll() is None or smoke
+        events = current.finish()
 
     frames = compose_frames(events)
     built = [i for i, frame in enumerate(frames) if frame[1] > 0]
