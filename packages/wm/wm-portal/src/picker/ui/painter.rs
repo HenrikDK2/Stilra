@@ -2,7 +2,7 @@
 //! every picker widget reads. Shapes, lines and clipping come from
 //! [`stilra_ui::Painter`] through `Deref`.
 use std::ops::{Deref, DerefMut};
-use stilra_ui::{Rect, Rgba, Shapes, Text, Theme, text::Style};
+use stilra_ui::{Brush, Rect, Rgba, Shapes, Text, Theme, text::Style};
 
 pub struct Painter<'a> {
     pub ui: stilra_ui::Painter<'a>,
@@ -10,15 +10,7 @@ pub struct Painter<'a> {
     pub theme: &'a Theme,
 }
 
-/// Interaction flags a widget is drawn in; independent, so plain bools.
-#[expect(clippy::struct_excessive_bools, reason = "independent widget flags")]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct State {
-    pub hover: bool,
-    pub focus: bool,
-    pub selected: bool,
-    pub disabled: bool,
-}
+pub use stilra_ui::interact::State;
 
 impl<'a> Deref for Painter<'a> {
     type Target = stilra_ui::Painter<'a>;
@@ -51,7 +43,12 @@ impl<'a> Painter<'a> {
     }
 }
 
-impl Painter<'_> {
+impl<'a> Painter<'a> {
+    /// Bundle for toolkit widgets.
+    pub fn brush(&mut self) -> Brush<'_, 'a> {
+        Brush::new(&mut self.ui, &mut *self.text, self.theme)
+    }
+
     pub fn clip(&mut self, rect: Rect) {
         self.ui.set_clip(rect);
     }

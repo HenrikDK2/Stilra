@@ -66,7 +66,7 @@ impl SeatHandler for State {
 
     fn keyboard_leave(&mut self, key: SurfaceKey) {
         if let Some(screen) = self.screens.get_mut(&key.output) {
-            screen.interaction(true, None);
+            screen.lose_keyboard();
         }
     }
 }
@@ -128,18 +128,18 @@ impl State {
                 .flatten();
                 Some(crate::drawer::Hit {
                     index,
-                    percent: (x as i32 - rect.x) * 100 / rect.width,
+                    percent: i32::from(stilra_ui::widgets::Slider::percent_at(rect, x as i32)),
                     notification_button,
                 })
             });
-            screen.drawer_interaction(false, screen.drawer_click.map(|hit| hit.index));
+            screen.hover_drawer(screen.drawer_click.map(|hit| hit.index));
             let index = position.and_then(|(x, y)| {
                 screen
                     .rail
                     .as_ref()?
                     .hit(x.floor() as i32, y.floor() as i32)
             });
-            screen.interaction(false, index);
+            screen.hover_rail(index);
             let workspace = index.filter(|i| (1..=10).contains(i));
 
             if workspace.is_some()
@@ -174,7 +174,12 @@ fn activate_drawer(screen: &mut crate::Screen, keyboard: bool) {
     }
 
     let Some(rail) = &screen.rail else { return };
-    let index = if keyboard { rail.focus } else { rail.hover };
+
+    let index = if keyboard {
+        rail.focus.current()
+    } else {
+        rail.pointer.hovered()
+    };
     let Some(index) = index else { return };
 
     let origin = match rail.widgets[index].kind {

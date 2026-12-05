@@ -23,7 +23,7 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
       src/step.rs    calibration step order, value ranges and increments
     wm-portal/       bin `wm-portal`: xdg-desktop-portal backend (ScreenCast, Screenshot), grants, PipeWire stream producer, picker; decision 0004
       src/picker.rs  picker seam (`Picker` trait, test hook); picker/ holds the UI: host*.rs lifecycle, events, paint, outcome; session.rs and input.rs Wayland state; feed.rs, thumbs.rs wm_share_v1 data and live thumbnails
-      src/picker/ui/ generic GUI parts without portal state, for extraction into `stilra-ui`: painter context (toolkit painter + text + theme), widgets, dialog, grid, region tool, input
+      src/picker/ui/ generic GUI parts without portal state, for extraction into `stilra-ui`: painter context (toolkit painter + text + theme; widgets are thin wrappers over `stilra_ui::widgets`), dialog, grid, region tool, input
       data/          portal registration files (`wm.portal`, `wm-portals.conf`, D-Bus service, NixOS snippet)
     wm-wallpaper/    bin `wallpaper` (crate `wm-wallpaper`): layer-shell background client, slideshow, transitions
       src/damage.rs  changed pixel bounds for slide transitions
@@ -62,7 +62,7 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
       src/testing.rs feature `test-support`: TestBus (private dbus-daemon), ScriptedPeer
     test/            lib `stilra-test` (dev-dependency only): Sandbox (temp dir + XDG env), KillOnDrop, Watchdog, fd waits
     config/          lib `stilra-config`: config lexer (`Line`, `Word`, `uncomment`, `block_header`), `Diagnostic`, value parsers (`Color`, `DurationRule`, `Word::flag/choice/int`), layout-preserving edits (`set_block_settings`, `edit_file`)
-    ui/              lib `stilra-ui`: GUI toolkit, pure layer: `Rect`, `Damage` (rect list), `Theme` tokens and `Look` (config), `Painter` + `Shapes` cache, `BoxShadow`, `Text` label cache (LRU, ellipsis, wrap), glyphs; feature `icons`: theme app icons via `stilra-icons`
+    ui/              lib `stilra-ui`: GUI toolkit, pure layer: `Rect`, `Damage` (rect list), `Theme` tokens and `Look` (config), `Painter` + `Shapes` cache, `BoxShadow`, `interact` (`Interact` hover/press, `Focus`, `State`), `widgets` (`Brush`, `Button`, `Toggle`, `Slider`, `Row`, `Tab`, `Segmented`), `Text` label cache (LRU, ellipsis, wrap), glyphs; feature `icons`: theme app icons via `stilra-icons`
     pipewire/        lib `stilra-pipewire`: pure PipeWire native protocol codec and client-node state machine; no fds, no syscalls
       src/node/      client-node v6 video-source state machine and driver cycle
     wlclient/        lib `stilra-wlclient`: Wayland client parts; app owns the loop (Source fd + prepare/dispatch, Deadline timerfd); seat input (`Seat`, `SeatHandler`, keymap via `stilra-keymap`, key repeat via `Seat::next_repeat`)

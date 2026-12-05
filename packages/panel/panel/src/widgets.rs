@@ -1,6 +1,9 @@
 use crate::{config::Config, dock::AppIcon, providers::*};
 use stilra_color::Rgba;
-use stilra_ui::{Rect, Theme};
+use stilra_ui::{
+    Rect, Theme,
+    interact::{Focus, Interact},
+};
 
 /// Index of the first dock widget: dock widget `n` shows `config.dock[n - FIRST_DOCK_WIDGET]`.
 pub const FIRST_DOCK_WIDGET: usize = 11;
@@ -26,8 +29,8 @@ pub struct Rail {
     pub widgets: Vec<Widget>,
     pub status: Rect,
     pub separator: Rect,
-    pub hover: Option<usize>,
-    pub focus: Option<usize>,
+    pub pointer: Interact,
+    pub focus: Focus,
 }
 
 impl Rail {
@@ -95,8 +98,8 @@ impl Rail {
             widgets,
             status: group,
             separator: rect(18, 214, 36, 1),
-            hover: None,
-            focus: None,
+            pointer: Interact::default(),
+            focus: Focus::default(),
         };
 
         rail.update_status(status.indicators(), status.track_title(), |_| {});
@@ -169,8 +172,8 @@ impl Rail {
             });
 
             if value.is_none() {
-                self.hover = self.hover.filter(|hover| *hover != index);
-                self.focus = self.focus.filter(|focus| *focus != index);
+                self.pointer.forget(index);
+                self.focus.forget(index);
             }
 
             dirty(index + 1);

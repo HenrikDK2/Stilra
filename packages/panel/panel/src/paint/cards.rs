@@ -59,14 +59,10 @@ impl Painter<'_> {
         {
             let rect = band(row as i32);
 
-            if let Some(label) = text.ellipsized(value, Style::Workspace, rect, self.scale) {
-                label.draw(
-                    &mut self.ui.canvas,
-                    rect,
-                    if row == 2 { theme.text2 } else { theme.text1 },
-                    self.scale,
-                );
-            }
+            let ink = if row == 2 { theme.text2 } else { theme.text1 };
+
+            self.ui
+                .label_ellipsized(text, value, Style::Workspace, rect, ink);
         }
 
         let Some(entry) = entry else { return };
@@ -85,10 +81,7 @@ impl Painter<'_> {
                 ("Mark read", theme.card, theme.text1)
             };
             self.round(rect, 8, fill, 0);
-
-            if let Some(label) = text.label(title, Style::Workspace, rect.height, self.scale) {
-                label.draw(&mut self.ui.canvas, rect, ink, self.scale);
-            }
+            self.ui.label(text, title, Style::Workspace, rect, ink);
         }
     }
 }

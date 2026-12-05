@@ -1,6 +1,6 @@
 use crate::popup::Control;
 use stilra_panel_protocol::panel::wm_panel_v1::Origin;
-use stilra_ui::Rect;
+use stilra_ui::{Rect, interact::Change};
 
 pub enum Command {
     Choose(crate::details::Action),
@@ -213,24 +213,20 @@ impl crate::Screen {
         }
     }
 
-    pub fn drawer_interaction(&mut self, focus: bool, next: Option<usize>) {
-        let field = if focus {
-            &mut self.drawer_focus
-        } else {
-            &mut self.drawer_hover
-        };
+    /// Pointer moved over drawer control `index`.
+    pub fn hover_drawer(&mut self, index: Option<usize>) {
+        let change = self.drawer_pointer.hover(index);
 
-        if *field == next {
-            return;
+        self.mark_drawer(change);
+    }
+
+    /// Repaints the drawer controls a hover or focus move touched.
+    pub fn mark_drawer(&mut self, change: Option<Change>) {
+        let Some(rail) = &self.rail else { return };
+
+        for index in change.into_iter().flat_map(Change::ids) {
+            self.dirty[rail.widgets.len() + 4 + index] = true;
         }
-
-        if let Some(rail) = &self.rail {
-            for index in [*field, next].into_iter().flatten() {
-                self.dirty[rail.widgets.len() + 4 + index] = true;
-            }
-        }
-
-        *field = next;
     }
 
     pub fn drawer_detail(&mut self, index: usize) {

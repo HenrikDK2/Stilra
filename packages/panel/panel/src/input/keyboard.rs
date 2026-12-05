@@ -69,16 +69,15 @@ fn navigate(screen: &mut crate::Screen, key: u32) {
     }
 
     if screen.drawer.is_some() {
-        let index = screen.drawer_focus.unwrap_or(0);
+        let index = screen.drawer_focus.current().unwrap_or(0);
 
-        let next = match key {
-            KEY_UP | KEY_LEFT => index.saturating_sub(1),
+        let change = match key {
+            KEY_UP | KEY_LEFT => screen.drawer_focus.previous(),
             KEY_RIGHT => {
                 screen.drawer_detail(index);
                 return;
             }
-            KEY_DOWN | KEY_TAB if screen.drawer_focus.is_none() => 0,
-            KEY_DOWN | KEY_TAB => (index + 1) % crate::drawer::CONTROLS.len(),
+            KEY_DOWN | KEY_TAB => screen.drawer_focus.next(crate::drawer::CONTROLS.len()),
             28 | 57 => {
                 screen.activate_control(index, None);
                 return;
@@ -86,7 +85,7 @@ fn navigate(screen: &mut crate::Screen, key: u32) {
             _ => return,
         };
 
-        screen.drawer_interaction(true, Some(next));
+        screen.mark_drawer(change);
         return;
     }
 
@@ -95,10 +94,12 @@ fn navigate(screen: &mut crate::Screen, key: u32) {
         return;
     }
 
-    let pos = rail.focus.unwrap_or(0);
+    let pos = rail.focus.current().unwrap_or(0);
 
     let index = match key {
-        KEY_UP | KEY_DOWN | KEY_LEFT | KEY_RIGHT | KEY_TAB if rail.focus.is_none() => Some(0),
+        KEY_UP | KEY_DOWN | KEY_LEFT | KEY_RIGHT | KEY_TAB if rail.focus.current().is_none() => {
+            Some(0)
+        }
         KEY_UP => Some(pos.saturating_sub(if (3..=10).contains(&pos) { 2 } else { 1 })),
         KEY_DOWN => {
             Some((pos + if (1..=8).contains(&pos) { 2 } else { 1 }).min(rail.widgets.len() - 1))
@@ -121,7 +122,7 @@ fn navigate(screen: &mut crate::Screen, key: u32) {
         index
     });
 
-    screen.interaction(true, index)
+    screen.focus_rail(index)
 }
 
 impl crate::Screen {

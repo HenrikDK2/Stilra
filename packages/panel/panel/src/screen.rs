@@ -8,6 +8,7 @@ use crate::{
     widgets::{FIRST_DOCK_WIDGET, Rail},
 };
 
+use stilra_ui::interact::{Change, Focus, Interact};
 use wayland_client::{
     Proxy, QueueHandle,
     protocol::{
@@ -30,8 +31,8 @@ pub struct Screen {
     pub commands: Vec<crate::drawer::Command>,
     pub control_values: [crate::drawer::Value; crate::drawer::CONTROLS.len()],
     pub output_width: i32,
-    pub drawer_hover: Option<usize>,
-    pub drawer_focus: Option<usize>,
+    pub drawer_pointer: Interact,
+    pub drawer_focus: Focus,
     pub detail: Option<crate::popup::Detail>,
     pub popup: Option<crate::popup::Popup>,
     pub drawer: Option<stilra_panel_protocol::panel::wm_panel_v1::Origin>,
@@ -60,8 +61,8 @@ impl Screen {
             commands: Vec::new(),
             control_values: Default::default(),
             output_width: 0,
-            drawer_hover: None,
-            drawer_focus: None,
+            drawer_pointer: Interact::default(),
+            drawer_focus: Focus::default(),
             detail: None,
             popup: None,
             drawer: None,
@@ -144,8 +145,8 @@ impl Screen {
         let resize = self.drawer.is_some() != origin.is_some();
         self.detail = None;
         self.drawer = origin;
-        self.drawer_focus = None;
-        self.drawer_hover = None;
+        self.drawer_focus = Focus::default();
+        self.drawer_pointer = Interact::default();
 
         if resize {
             if origin.is_none()
@@ -229,8 +230,8 @@ impl Screen {
 
         for (index, widget) in rail.widgets.iter().enumerate() {
             self.dirty[index + 1] |= widget.colors(&old.theme) != widget.colors(&next.theme)
-                || rail.hover == Some(index) && old.theme.hover != next.theme.hover
-                || rail.focus == Some(index) && old.theme.focus != next.theme.focus;
+                || rail.pointer.hovered() == Some(index) && old.theme.hover != next.theme.hover
+                || rail.focus.current() == Some(index) && old.theme.focus != next.theme.focus;
         }
 
         if old.clock12 != next.clock12 {
@@ -273,21 +274,33 @@ impl Screen {
         }
     }
 
-    pub fn interaction(&mut self, focus: bool, index: Option<usize>) {
+    /// Pointer moved over rail widget `index`.
+    pub fn hover_rail(&mut self, index: Option<usize>) {
         let Some(rail) = &mut self.rail else { return };
+        let change = rail.pointer.hover(index);
 
-        let field = if focus {
-            &mut rail.focus
-        } else {
-            &mut rail.hover
-        };
+        self.mark_rail(change);
+    }
 
-        if *field != index {
-            for i in [*field, index].into_iter().flatten() {
-                self.dirty[i + 1] = true
-            }
+    /// Keyboard focus moved to rail widget `index`.
+    pub fn focus_rail(&mut self, index: Option<usize>) {
+        let Some(rail) = &mut self.rail else { return };
+        let change = rail.focus.set(index);
 
-            *field = index
+        self.mark_rail(change);
+    }
+
+    /// Keyboard focus left the surface: no rail focus ring.
+    pub fn lose_keyboard(&mut self) {
+        let Some(rail) = &mut self.rail else { return };
+        let change = rail.focus.sync(false);
+
+        self.mark_rail(change);
+    }
+
+    fn mark_rail(&mut self, change: Option<Change>) {
+        for index in change.into_iter().flat_map(Change::ids) {
+            self.dirty[index + 1] = true;
         }
     }
 }

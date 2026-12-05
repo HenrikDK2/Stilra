@@ -11,7 +11,7 @@ use crate::{
 
 use stilra_color::Rgba;
 use stilra_raster::{IconKind, Mask};
-use stilra_ui::{BoxShadow, Rect};
+use stilra_ui::{BoxShadow, Brush, Rect, Text, Theme, interact::State, widgets::Button};
 
 /// Retained rasterizations of one panel surface.
 pub struct Shapes {
@@ -61,6 +61,11 @@ impl<'a> Painter<'a> {
             scale,
             height,
         }
+    }
+
+    /// Paint bundle for toolkit widgets over this surface.
+    fn brush<'b>(&'b mut self, text: &'b mut Text, theme: &'b Theme) -> Brush<'b, 'a> {
+        Brush::new(&mut self.ui, text, theme)
     }
 
     /// Filled rounded rectangle, or a ring `stroke` pixels wide when positive.
@@ -203,7 +208,13 @@ impl<'a> Painter<'a> {
                 _ => 8,
             };
 
-            self.round(rect, radius, colors.fill, 0);
+            let tile = Button::tile(rect, colors.fill).radius(radius);
+            let state = State {
+                focus: rail.focus.current() == Some(i),
+                ..rail.pointer.state(i)
+            };
+
+            tile.backdrop(&mut self.brush(&mut content.text, theme), state);
 
             if let Kind::Dock(art, _) = widget.kind {
                 let app_id = &content.config.dock[i - FIRST_DOCK_WIDGET];
@@ -212,9 +223,7 @@ impl<'a> Painter<'a> {
 
             self.decoration(i, widget, &colors, radius);
             let mut label = |text, style, rect: Rect, color| {
-                if let Some(label) = content.text.label(text, style, rect.height, self.scale) {
-                    label.draw(&mut self.ui.canvas, rect, color, self.scale);
-                }
+                self.ui.label(&mut content.text, text, style, rect, color);
             };
 
             match widget.kind {
@@ -233,13 +242,13 @@ impl<'a> Painter<'a> {
                     let value = widget.caption.as_deref().unwrap();
 
                     if matches!(indicator.icon, IconKind::Play | IconKind::Pause) {
-                        if let Some(label) =
-                            content
-                                .text
-                                .ellipsized(value, Style::Date, caption, self.scale)
-                        {
-                            label.draw(&mut self.ui.canvas, caption, colors.text, self.scale);
-                        }
+                        self.ui.label_ellipsized(
+                            &mut content.text,
+                            value,
+                            Style::Date,
+                            caption,
+                            colors.text,
+                        );
                     } else {
                         label(value, Style::Date, caption, colors.text);
                     }
@@ -268,13 +277,10 @@ impl<'a> Painter<'a> {
                 _ => {}
             }
 
-            if rail.hover == Some(i) {
-                self.round(rect, radius, theme.hover, 0)
-            }
+            let mut brush = self.brush(&mut content.text, theme);
 
-            if rail.focus == Some(i) {
-                self.round(rect.inset(-4), radius + 4, theme.focus, 2)
-            }
+            tile.hover(&mut brush, state);
+            tile.focus(&mut brush, state);
         }
     }
 }
