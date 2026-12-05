@@ -5,6 +5,7 @@ import subprocess as sp
 from pathlib import Path
 from statistics import mean, pvariance
 
+from capture_flow import Capture
 from frame_pixels import Frame
 from wallpaper_flow import launch
 
@@ -62,6 +63,42 @@ def cache_flow(session, binary, line):
         assert final.pixel(183, 93)[0] < after.pixel(183, 93)[0]
         counts = [int(n) for e, n in s.finish() if e == "blur-tiles"]
         assert counts == [6, 1], counts
+
+
+def prewarm_flow(session, binary, line):
+    size = 1024
+    config = "app tool {\n floating = yes\n opacity = 0%\n blur = 24\n}\n"
+
+    with session("--size", f"{size}x{size}", env={"WM_BENCH_COMPOSE": "1"}, config=config) as s:
+        image = Frame.solid(8, 8, 180)
+        image.fill(0, 0, 1, 1, 40)
+        wallpaper = s.path / "prewarm.ppm"
+        wallpaper.write_bytes(image.ppm())
+        launch(s, binary, line, "-i", str(wallpaper), "-m", "stretch")
+
+        capture = Capture(s, size=f"{size} {size}")
+        capture.request()
+        capture.frame()
+        capture.request()
+        s.client(80, "float", "tool")
+        _, pixels = capture.frame()
+        center = (size // 2 * size + size // 2) * 3
+
+        # Capture each damage frame until the desktop replaces the fallback.
+        while pixels[center : center + 3] == bytes((21, 24, 30)):
+            capture.request()
+            _, pixels = capture.frame()
+
+        observed = tuple(pixels[center : center + 3])
+        capture.stop()
+
+        events = s.finish()
+        assert observed == (180, 180, 180), (observed, events[-35:])
+        names = [event[0] for event in events]
+        start = names.index("blur-prewarm-pending")
+        end = names.index("blur-prewarm-ns")
+        compose = [int(event[1]) for event in events[start:end] if event[0] == "compose-ns"]
+        assert compose and max(compose) <= 8_333_333, compose
 
 
 def alpha_flow(session, binary, line):
@@ -215,6 +252,7 @@ def named_flows(session, wallpaper, bench, line):
     return {
         "effects": lambda: opacity_flow(session, wallpaper, line),
         "effects-cache": lambda: cache_flow(session, wallpaper, line),
+        "effects-prewarm": lambda: prewarm_flow(session, wallpaper, line),
         "effects-focus": lambda: focus_flow(session, bench, line),
         "effects-alpha": lambda: alpha_flow(session, wallpaper, line),
         "effects-frost": lambda: frost_flow(session, wallpaper, line),

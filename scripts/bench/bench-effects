@@ -59,6 +59,8 @@ class TraceSamples:
     compose_ns: list = field(default_factory=list)
     blur_ms: list = field(default_factory=list)
     blur_events: int = 0
+    cold_compose_ns: int | None = None
+    prewarm_ns: int | None = None
     idle_compose_ns: list = field(default_factory=list)
     blur_cache_bytes: list = field(default_factory=list)
 
@@ -224,7 +226,7 @@ def collect_samples(events, mode, ranking, renderer):
     """
     samples = TraceSamples()
     blurred = False
-    mapped = not ranking
+    mapped = False
     vulkan = renderer == "vulkan"
     blur_event = "gpu-blur" if vulkan else "blur"
     compose_event = "gpu-compose-ns" if vulkan else "compose-ns"
@@ -237,12 +239,17 @@ def collect_samples(events, mode, ranking, renderer):
             samples.blur_events += 1
         elif event == "blur-ns":
             samples.blur_ms.append(int(value) / 1e6)
+        elif event == "blur-prewarm-ns" and samples.prewarm_ns is None:
+            samples.prewarm_ns = int(value)
         elif event == "blur-bytes":
             samples.blur_cache_bytes.append(int(value))
         elif event == "compose-idle-ns":
             samples.idle_compose_ns.append(int(value))
         elif event == compose_event:
-            if mapped and (mode != MODE_ANIMATE or blurred):
+            if mapped and samples.cold_compose_ns is None:
+                samples.cold_compose_ns = int(value)
+
+            if (mapped or not ranking) and (mode != MODE_ANIMATE or blurred):
                 samples.compose_ns.append(int(value))
 
             blurred = False
@@ -278,6 +285,12 @@ def print_summary_row(size, mode, focus_us, resources, samples):
         blur_events=samples.blur_events,
         **resources,
     )
+
+    if samples.cold_compose_ns is not None:
+        result["cold_compose_ms"] = round(samples.cold_compose_ns / 1e6, 3)
+
+    if samples.prewarm_ns is not None:
+        result["cold_prewarm_ms"] = round(samples.prewarm_ns / 1e6, 3)
 
     if samples.idle_compose_ns:
         result["static_ns"] = statistics.median(samples.idle_compose_ns)

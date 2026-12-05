@@ -220,6 +220,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 handlers::linux_dmabuf::fence::TOKEN => s.ready_dma(),
                 handlers::commit_timing::TOKEN => s.timing_wake()?,
                 capture::TOKEN => s.capture_fence_ready(),
+                effects::PREWARM_TOKEN => s.backdrop.prewarm_ready(&mut s.dirty),
                 token @ gpu::COMPLETE..=gpu::CAPTURE => s.gpu_wake(token, &poll, refresh)?,
                 token @ (10 | handlers::system_bell::TOKEN) => s.expire_overlay(token)?,
                 autostart::TOKEN => starts.fired(&mut s, name)?,

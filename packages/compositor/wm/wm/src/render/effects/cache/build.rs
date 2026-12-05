@@ -176,9 +176,19 @@ impl Cache {
             sources: dependencies,
             input,
         });
+        self.store(key, entry.clone());
+
+        (entry, true)
+    }
+
+    pub(super) fn store(&mut self, key: Key, entry: std::rc::Rc<Entry>) {
         let bytes = entry.bytes();
 
         if bytes <= BYTE_LIMIT {
+            if let Some(previous) = self.tiles.remove(&key) {
+                self.retained -= previous.bytes();
+            }
+
             while self.retained + bytes > BYTE_LIMIT {
                 let oldest = self
                     .tiles
@@ -190,9 +200,7 @@ impl Cache {
             }
 
             self.retained += bytes;
-            self.tiles.insert(key, entry.clone());
+            self.tiles.insert(key, entry);
         }
-
-        (entry, true)
     }
 }
