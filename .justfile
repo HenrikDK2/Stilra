@@ -157,9 +157,10 @@ bench-files *args:
     python3 scripts/bench/bench-files "${CARGO_TARGET_DIR:-.target}/release" "$@"
 
 # Measure archive creation through the headless file manager.
-bench-files-compress:
+[positional-arguments]
+bench-files-compress *formats:
     @cargo build --quiet --locked --release -p files -p wm -p wm-bench --bins
-    python3 scripts/bench/bench-files-compress "${CARGO_TARGET_DIR:-.target}/release"
+    python3 scripts/bench/bench-files-compress "${CARGO_TARGET_DIR:-.target}/release" "$@"
 
 # Compare two headless releases in alternating pairs.
 [positional-arguments]

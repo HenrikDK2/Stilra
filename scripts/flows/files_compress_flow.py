@@ -22,12 +22,13 @@ def traces(app, *patterns):
 
 
 def archiver_ready(app):
-    traces(app, b"files-ready", b"files-archiver ok")
+    traces(app, b"files-ready", b"files-listed n=", b"files-archiver ok")
 
 
 def open_compression(display, app, pointer):
-    pointer.click((300, 103), button="right")
+    pointer.run("move 300 103", "button right down")
     line(app.stderr, b"files-menu-ready")
+    pointer.run("button right up")
     display.send("End", "Return")
     line(app.stderr, b"files-compress-dialog")
 

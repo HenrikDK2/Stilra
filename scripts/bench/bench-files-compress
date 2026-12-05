@@ -73,18 +73,27 @@ sys.exit(os.waitstatus_to_exitcode(status))
         )
 
 
+def deadline(*_):
+    raise TimeoutError("files compression benchmark stalled")
+
+
 if __name__ == "__main__":
     tool = shutil.which("bsdtar")
 
     if tool is None:
         sys.exit("bsdtar not on PATH")
 
+    formats = sys.argv[2:] or FORMATS
+
+    if any(suffix not in FORMATS for suffix in formats):
+        sys.exit(f"Choose an archive format from {', '.join(FORMATS)}")
+
     os.environ.setdefault("WM_TEST_ANIMATIONS", "off")
-    signal.signal(signal.SIGALRM, lambda *args: sys.exit("files compression benchmark stalled"))
+    signal.signal(signal.SIGALRM, deadline)
     signal.alarm(120)
 
     with tempfile.TemporaryDirectory(prefix="files-compress-bench-") as directory:
-        for suffix in FORMATS:
+        for suffix in formats:
             measure(Path(directory), tool, suffix)
 
     signal.alarm(0)
