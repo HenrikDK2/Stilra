@@ -100,13 +100,6 @@ mod toplevel_drag_client;
 mod window_client;
 #[expect(clippy::too_many_lines, reason = "quality backlog: client setup")]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    if let Some(mode) = std::env::args()
-        .nth(1)
-        .filter(|mode| mode.starts_with("drm-lease-"))
-    {
-        return drm_lease_client::run(mode == "drm-lease-fake");
-    }
-
     let mode = std::env::args().nth(1).unwrap();
 
     if let Some(result) = modes::run(&mode) {
