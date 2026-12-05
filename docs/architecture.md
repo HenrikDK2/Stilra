@@ -22,7 +22,8 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
     wm-calibrate/    bin `wm-calibrate`: fullscreen output calibration client
       src/step.rs    calibration step order, value ranges and increments
     wm-portal/       bin `wm-portal`: xdg-desktop-portal backend (ScreenCast, Screenshot, GlobalShortcuts), grants, PipeWire stream producer, picker; decision 0004
-      src/picker.rs  picker seam (`Picker` trait, test hook); picker/ holds the UI: host*.rs lifecycle (host_bind.rs, bind_ui.rs, bind_keys.rs, bind.rs: GlobalShortcuts approval dialog and its test script), events, paint, outcome; session.rs and input.rs Wayland state; feed.rs, thumbs.rs wm_share_v1 data and live thumbnails
+      src/picker.rs  picker seam (`Picker` trait, test hook); picker/ holds the UI: host*.rs lifecycle (host_bind.rs, bind_ui.rs and bind_ui/, bind_keys.rs, bind.rs: GlobalShortcuts approval and management dialogs and their test script), events, paint, outcome; session.rs and input.rs Wayland state; feed.rs, thumbs.rs wm_share_v1 data and live thumbnails
+      src/shortcuts/manage/dialog.rs  per-app shortcut management over org.stilra.PortalShortcuts
       src/picker/ui/ generic GUI parts without portal state, for extraction into `stilra-ui`: painter context (toolkit painter + text + theme; widgets are thin wrappers over `stilra_ui::widgets`), dialog, grid, region tool, input
       data/          portal registration files (`wm.portal`, `wm-portals.conf`, D-Bus service, NixOS snippet)
     wm-wallpaper/    bin `wallpaper` (crate `wm-wallpaper`): layer-shell background client, slideshow, transitions

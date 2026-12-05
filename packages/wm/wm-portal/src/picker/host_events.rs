@@ -81,6 +81,10 @@ impl Host {
             Event::Entered(kind) => kind == Kind::Color,
             Event::Released(kind) => self.released(kind),
             Event::Scale => true,
+            Event::BufferScale(kind, proxy, factor) => self
+                .surface_mut(kind)
+                .filter(|surface| surface.surface == proxy)
+                .is_some_and(|surface| surface.preferred_buffer_scale(factor)),
             Event::Key(Kind::Color, key) => {
                 let reply = self
                     .active
@@ -99,27 +103,12 @@ impl Host {
 
                 self.color_reply(reply)
             }
-            Event::Key(Kind::Bind, key) => {
-                let Some(bind) = &mut self.bind else {
-                    return false;
-                };
-
-                let (reply, outcome) = bind.ui.key(&key);
-
-                self.bind_decide(outcome);
-                reply == Reply::Redraw
-            }
-            Event::Pointer(Kind::Bind, pointer) => {
-                let Some(bind) = &mut self.bind else {
-                    return false;
-                };
-
+            Event::Key(Kind::Bind, key) => self.bind_input(|bind| bind.ui.key(&key)),
+            Event::Pointer(Kind::Bind, pointer) => self.bind_input(|bind| {
                 let (width, height) = bind.surface.size;
-                let (reply, outcome) = bind.ui.pointer(width, height, pointer);
 
-                self.bind_decide(outcome);
-                reply == Reply::Redraw
-            }
+                bind.ui.pointer(width, height, pointer)
+            }),
             Event::Key(Kind::Consent, key) => {
                 let Some(consent) = &mut self.consent else {
                     return false;
@@ -177,7 +166,11 @@ impl Host {
     }
 
     fn released(&mut self, kind: Kind) -> bool {
-        let surface = match kind {
+        self.surface_mut(kind).is_some_and(Surface::released)
+    }
+
+    fn surface_mut(&mut self, kind: Kind) -> Option<&mut Surface> {
+        match kind {
             Kind::Picker => self
                 .active
                 .as_mut()
@@ -192,9 +185,7 @@ impl Host {
                 .and_then(|active| active.color_surface.as_mut()),
             Kind::Consent => self.consent.as_mut().map(|consent| &mut consent.surface),
             Kind::Bind => self.bind.as_mut().map(|bind| &mut bind.surface),
-        };
-
-        surface.is_some_and(Surface::released)
+        }
     }
 
     fn configure(&mut self, kind: Kind, width: i32, height: i32, serial: u32) {
@@ -226,6 +217,7 @@ impl Host {
             Kind::Bind => {
                 if let Some(bind) = &mut self.bind {
                     bind.surface.configure(width, height, serial);
+                    bind.ui.resize(height);
                 }
             }
             Kind::Color => {

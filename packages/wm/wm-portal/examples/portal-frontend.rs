@@ -22,6 +22,7 @@ use stilra_sys::event::Poll;
 const PORTAL: &str = "org.freedesktop.impl.portal.desktop.wm";
 const OBJECT: &str = "/org/freedesktop/portal/desktop";
 const SHORTCUTS: &str = "org.freedesktop.impl.portal.GlobalShortcuts";
+const MANAGE: &str = "org.stilra.PortalShortcuts";
 const SCREENSHOT: &str = "org.freedesktop.impl.portal.Screenshot";
 const APP: &str = "org.example.Flow";
 const REQUEST: &str = "/org/freedesktop/portal/desktop/request/1_1/flow";
@@ -35,6 +36,7 @@ enum Answer {
     Color,
     Session,
     Bind,
+    Manage,
 }
 
 fn options(items: Vec<(&str, Value)>) -> Value {
@@ -82,6 +84,10 @@ fn call(interface: &str, member: &str, body: Vec<Value>) -> Message {
 
 /// One line for a reply.
 fn describe(answer: Answer, reply: &Message) -> String {
+    if matches!(answer, Answer::Manage) && reply.kind == Kind::Return {
+        return "managed".into();
+    }
+
     let [Value::U32(code), results] = reply.body.as_slice() else {
         return format!("error {:?}", reply.error_name);
     };
@@ -238,6 +244,7 @@ fn main() -> io::Result<()> {
 /// The call a stdin command stands for.
 fn command(words: &[&str]) -> Option<(Answer, Message)> {
     let pair = match words {
+        ["manage"] => (Answer::Manage, call(MANAGE, "Manage", vec![string(APP)])),
         ["pickcolor"] => (
             Answer::Color,
             call(

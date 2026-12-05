@@ -36,6 +36,7 @@ pub enum Event {
     Released(Kind),
     /// The compositor prefers a new scale for the surface: repaint at its size.
     Scale,
+    BufferScale(Kind, WlSurface, i32),
     Key(Kind, Key),
     Pointer(Kind, Pointer),
 }
@@ -102,12 +103,16 @@ impl Dispatch<WlRegistry, ()> for State {
 
         match interface.as_str() {
             "wl_compositor" => {
-                globals.compositor = Some(registry.bind(name, version.min(5), queue, ()))
+                globals.compositor = Some(registry.bind(name, version.min(6), queue, ()))
             }
             "wl_shm" => globals.shm = Some(registry.bind(name, 1, queue, ())),
-            "wp_fractional_scale_manager_v1" => globals
-                .scaling
-                .set_fractional_manager(registry.bind(name, 1, queue, ())),
+            "wp_fractional_scale_manager_v1"
+                if std::env::var_os("WM_TEST_PORTAL_INTEGER_SCALE").is_none() =>
+            {
+                globals
+                    .scaling
+                    .set_fractional_manager(registry.bind(name, 1, queue, ()))
+            }
             "wp_viewporter" => globals
                 .scaling
                 .set_viewporter(registry.bind(name, 1, queue, ())),
@@ -182,12 +187,18 @@ impl Dispatch<WlOutput, ()> for State {
 impl Dispatch<WlSurface, Kind> for State {
     fn event(
         state: &mut Self,
-        _: &WlSurface,
+        surface: &WlSurface,
         event: wl_surface::Event,
         kind: &Kind,
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
+        if let wl_surface::Event::PreferredBufferScale { factor } = event {
+            state
+                .events
+                .push(Event::BufferScale(*kind, surface.clone(), factor));
+        }
+
         if let wl_surface::Event::Enter { output } = event
             && let Some(known) = state
                 .globals

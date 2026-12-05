@@ -177,3 +177,51 @@ def portal_shortcuts_edit():
             assert portal.expect(rb"^signal Activated")[2] == "id=toggle"
 
         s.finish()
+
+
+def portal_shortcuts_manage():
+    """Scroll and search shortcuts, rebind two, and clear one from the app."""
+    with picker_session(size=(640, 640)) as s:
+        with frontend(s) as portal:
+            shortcuts = " ".join(
+                f"item{index}|Action{index}|CTRL+ALT+{index}" for index in range(8)
+            )
+            open_dialog(s, portal, shortcuts)
+            s.send("Tab", "Tab", "Return")
+            assert len(portal.expect(rb"^bound")) == 9
+
+            portal.send("manage")
+            portal.expect(rb"^managed")
+            first_release_of_new_buffer(s)
+            pointer(s, "move 300 230")
+            line(s.portal_log, rb"<- wl_pointer@\d+\.enter")
+            pointer(s, "scroll down 1")
+            released(s)
+            s.send("Return", "Ctrl+Shift+j")
+            s.send("Ctrl+f", "7", "Return", "Return", "Ctrl+Shift+k")
+            s.send("Ctrl+f", "BackSpace", "0", "Return", "BackSpace")
+            s.send("Tab", "Tab", "Return")
+
+            for changed in ("item0=", "item1=Ctrl+Shift+J", "item7=Ctrl+Shift+K"):
+                assert portal.expect(rb"^signal ShortcutsChanged")[2] == changed
+
+            s.send("Ctrl+Shift+k")
+            assert portal.expect(rb"^signal Activated")[2] == "id=item7"
+
+        s.finish()
+
+
+def portal_integer_scale():
+    """Overlay uses wl_surface's preferred scale when fractional scaling is absent."""
+    config = "output {\n scale = 1.25\n}\n"
+
+    with picker_session(config=config, env={"WM_TEST_PORTAL_INTEGER_SCALE": "1"}) as s:
+        with frontend(s) as portal:
+            portal.send("pickcolor")
+            line(s.portal_log, rb"<- wl_surface@\d+\.preferred_buffer_scale, \(2\)")
+            line(s.portal_log, rb"-> wl_surface@\d+\.set_buffer_scale\(2\)")
+            released(s)
+            s.send("Escape")
+            assert portal.expect(rb"^response ")[1] == "1"
+
+        s.finish()
