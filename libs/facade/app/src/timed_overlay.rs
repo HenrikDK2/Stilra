@@ -97,7 +97,7 @@ impl<'a> TimedOverlay<'a> {
             .exclusive_zone(-1)
             .input_passthrough();
 
-        Overlay::open(role, false)
+        Overlay::open(role, false, None)
     }
 }
 

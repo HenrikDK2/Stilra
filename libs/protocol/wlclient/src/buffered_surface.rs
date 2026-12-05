@@ -148,6 +148,11 @@ impl<T: Default> BufferedSurface<T> {
         self.scaling = Some(scale);
     }
 
+    /// Access the role's scale before attaching an externally managed buffer.
+    pub fn surface_scale_mut(&mut self) -> Option<&mut SurfaceScale> {
+        self.scaling.as_mut()
+    }
+
     pub fn physical(&self, logical: Size) -> Size {
         self.scaling.as_ref().map_or_else(
             || logical.scaled(self.integer_scale.unwrap_or(1) as u32),

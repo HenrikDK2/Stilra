@@ -211,6 +211,24 @@ impl SurfaceScale {
         )
     }
 
+    /// Use a viewport even without a fractional scale manager.
+    pub fn enable_viewport<D>(
+        &mut self,
+        surface: &WlSurface,
+        viewporter: &WpViewporter,
+        queue: &QueueHandle<D>,
+    ) where
+        D: Dispatch<WpViewport, ()> + 'static,
+    {
+        if self.viewport.is_none() {
+            self.viewport = Some(viewporter.get_viewport(surface, queue, ()));
+
+            if surface.version() >= SURFACE_VERSION_BUFFER_SCALE {
+                surface.set_buffer_scale(1);
+            }
+        }
+    }
+
     /// Tell the compositor the surface is `logical` big: viewport destination,
     /// or the integer buffer scale without a viewport. Call before the commit
     /// that attaches a buffer of [`physical`](Self::physical) size.

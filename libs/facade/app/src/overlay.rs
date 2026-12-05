@@ -3,7 +3,7 @@
 
 use std::error::Error;
 
-use crate::{NamedView, PixelCanvas, RegionBackdrop, Runtime};
+use crate::{NamedView, PixelCanvas, RegionBackdrop, Runtime, SolidProtocols};
 use std::{ops::ControlFlow, os::fd::AsFd};
 use stilra_sys::{event::Signals, peercred};
 use stilra_ui::{Painter, Shapes};
@@ -67,6 +67,7 @@ stilra_wlclient::delegate_outputs!(Overlay);
 stilra_wlclient::delegate_layer!(Overlay);
 stilra_wlclient::delegate_seat!(Overlay);
 stilra_wlclient::delegate_scaling!(Overlay);
+crate::delegate_solid_overlay!(Overlay);
 
 impl OutputHandler for Overlay {
     fn outputs(&mut self) -> &mut Outputs {
@@ -205,7 +206,7 @@ impl Menu<'_> {
             .anchor(Anchor::all())
             .exclusive_zone(-1)
             .keyboard(KeyboardInteractivity::Exclusive);
-        let mut session = Overlay::open(role, true)?;
+        let mut session = Overlay::open(role, true, self.bounds.map(|_| self.background))?;
         session.window.background = self.background;
         let pid = session.compositor_pid;
         let look = stilra_ui::Look::load();
@@ -238,9 +239,13 @@ impl Menu<'_> {
 }
 
 impl Overlay {
-    pub(crate) fn open<'a>(role: LayerBuilder<'_>, with_seat: bool) -> Result<OverlaySession<'a>> {
+    pub(crate) fn open<'a>(
+        role: LayerBuilder<'_>,
+        with_seat: bool,
+        solid: Option<u32>,
+    ) -> Result<OverlaySession<'a>> {
         let signals = Signals::new()?;
-        let (source, window) = Self::connect(role, with_seat)?;
+        let (source, window) = Self::connect(role, with_seat, solid)?;
 
         let compositor_pid = if with_seat {
             peercred::peer_credentials(source.as_fd())
@@ -261,7 +266,11 @@ impl Overlay {
     }
 
     /// Connects and opens an overlay on the compositor's focused output.
-    fn connect(role: LayerBuilder<'_>, with_seat: bool) -> Result<(Source<Self>, Self)> {
+    fn connect(
+        role: LayerBuilder<'_>,
+        with_seat: bool,
+        solid: Option<u32>,
+    ) -> Result<(Source<Self>, Self)> {
         let (mut source, globals) = Source::<Self>::connect()?;
         let queue = source.handle();
         let compositor: WlCompositor = globals.bind(&queue, COMPOSITOR_VERSION)?;
@@ -292,7 +301,13 @@ impl Overlay {
 
         let layer = role.build(&compositor, &shell, &queue, ());
         // The OSD scales at the largest integer scale of the known outputs.
-        app.view = Some(NamedView::new((), layer, &Scaling::default(), &queue));
+        let view = NamedView::new((), layer, &Scaling::default(), &queue);
+        app.view = Some(if let Some(color) = solid {
+            let protocols = SolidProtocols::bind(&globals, &queue);
+            view.with_solid_backdrop(&protocols, &compositor, color, &queue)
+        } else {
+            view
+        });
 
         Ok((source, app))
     }

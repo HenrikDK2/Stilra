@@ -10,6 +10,7 @@ use super::{
 use stilra_wlclient::{
     Scale, ScaleHandler, Scaling, Seat, Size,
     layer::{LayerHandler, ZwlrLayerShellV1},
+    wayland_protocols::wp::viewporter::client::wp_viewporter::WpViewporter,
 };
 
 use wayland_client::{
@@ -49,6 +50,7 @@ pub struct Globals {
     pub shell: Option<ZwlrLayerShellV1>,
     pub outputs: Vec<OutputName>,
     pub scaling: Scaling,
+    pub solid: stilra_app::SolidProtocols,
 }
 
 #[derive(Default)]
@@ -109,9 +111,11 @@ impl Dispatch<WlRegistry, ()> for State {
                     .scaling
                     .set_fractional_manager(registry.bind(name, 1, queue, ()))
             }
-            "wp_viewporter" => globals
-                .scaling
-                .set_viewporter(registry.bind(name, 1, queue, ())),
+            "wp_viewporter" => {
+                let viewport: WpViewporter = registry.bind(name, 1, queue, ());
+                globals.scaling.set_viewporter(viewport.clone());
+                globals.solid.set_viewporter(viewport);
+            }
             "zwlr_layer_shell_v1" => {
                 globals.shell = Some(registry.bind(name, version.min(4), queue, ()))
             }
@@ -126,12 +130,13 @@ impl Dispatch<WlRegistry, ()> for State {
                     name: String::new(),
                 });
             }
-            _ => {}
+            _ => globals.solid.announced(registry, name, &interface, queue),
         }
     }
 }
 
 stilra_wlclient::delegate_scaling!(State);
+stilra_app::delegate_solid_overlay!(State);
 
 impl ScaleHandler for State {
     type Key = Kind;

@@ -35,6 +35,8 @@ mod named;
 #[cfg(feature = "ui")]
 pub mod overlay;
 #[cfg(feature = "ui")]
+mod solid_overlay;
+#[cfg(feature = "ui")]
 pub mod timed_overlay;
 #[cfg(feature = "config")]
 pub use config::{Config, ConfigModel};
@@ -43,6 +45,8 @@ pub use lock_views::LockViews;
 #[cfg(feature = "ui")]
 pub use named::RegionBackdrop;
 pub use named::{NamedView, ViewRole};
+#[cfg(feature = "ui")]
+pub use solid_overlay::SolidProtocols;
 mod mailbox;
 pub use mailbox::Mailbox;
 mod runtime;
@@ -82,6 +86,13 @@ impl PixelCanvas {
     }
 
     #[cfg(feature = "ui")]
+    fn fill_region(&mut self, len: usize, color: u32) {
+        self.0.truncate(len);
+        self.0.fill(color);
+        self.0.resize(len, color);
+    }
+
+    #[cfg(feature = "ui")]
     fn write_region(
         &mut self,
         size: Size,
@@ -107,9 +118,7 @@ impl PixelCanvas {
         let top = region.y as usize;
         let width = region.width as usize;
         let len = width * region.height as usize;
-        self.0.truncate(len);
-        self.0.fill(color);
-        self.0.resize(len, color);
+        self.fill_region(len, color);
         paint(&mut self.0);
 
         if width == stride {

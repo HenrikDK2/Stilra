@@ -1,7 +1,7 @@
 //! Keyed input routing and buffered presentation for transient views.
-#[cfg(feature = "ui")]
-use crate::PixelCanvas;
 use crate::{OutputMemory, wl::*};
+#[cfg(feature = "ui")]
+use crate::{PixelCanvas, SolidProtocols, solid_overlay::SolidOverlay};
 use std::sync::Arc;
 #[cfg(feature = "ui")]
 use stilra_ui::Rect;
@@ -56,6 +56,8 @@ impl ViewRole {
 /// ```
 pub struct NamedView<K> {
     key: K,
+    #[cfg(feature = "ui")]
+    solid: Option<SolidOverlay>,
     target: BufferedSurface<Option<RegionBackdrop>>,
     role: ViewRole,
     logical: Size,
@@ -118,7 +120,42 @@ impl<K: Copy + Send + Sync + 'static> NamedView<K> {
             role,
             logical: Size::default(),
             dirty: true,
+            #[cfg(feature = "ui")]
+            solid: None,
         }
+    }
+
+    /// Use synchronized solid subsurfaces when painting a bounded region.
+    /// ```ignore
+    /// let view = view.with_solid_backdrop(&protocols, &compositor, 0x66000000, &queue);
+    /// ```
+    #[cfg(feature = "ui")]
+    pub fn with_solid_backdrop<D>(
+        mut self,
+        protocols: &SolidProtocols,
+        compositor: &wayland_client::protocol::wl_compositor::WlCompositor,
+        color: u32,
+        queue: &QueueHandle<D>,
+    ) -> Self
+    where
+        D: Dispatch<WlBuffer, ()>
+            + Dispatch<wayland_client::protocol::wl_region::WlRegion, ()>
+            + Dispatch<wayland_client::protocol::wl_subsurface::WlSubsurface, ()>
+            + Dispatch<WlSurface, ()>
+            + Dispatch<WpViewport, ()>
+            + 'static,
+    {
+        let surface = self.role.surface();
+        self.solid = protocols.create(compositor, surface, color, queue);
+
+        if self.solid.is_some()
+            && let Some(viewport) = protocols.viewporter()
+            && let Some(scale) = self.target.surface_scale_mut()
+        {
+            scale.enable_viewport(surface, viewport, queue);
+        }
+
+        self
     }
 
     pub fn hit(&self, surface: &WlSurface) -> Option<K> {
@@ -135,6 +172,11 @@ impl<K: Copy + Send + Sync + 'static> NamedView<K> {
     }
 
     pub fn available(&self) -> bool {
+        #[cfg(feature = "ui")]
+        if self.solid.as_ref().is_some_and(SolidOverlay::available) {
+            return true;
+        }
+
         self.target.available()
     }
 
@@ -209,7 +251,43 @@ impl<K: Copy + Send + Sync + 'static> NamedView<K> {
             + Dispatch<WlCallback, FrameTicket>
             + 'static,
     {
-        backdrop.region = backdrop.region.scaled(self.scale());
+        if !self.pending() {
+            return Ok(false);
+        }
+
+        let scale = self.scale();
+
+        if let Some(solid) = self
+            .solid
+            .as_mut()
+            .filter(|solid| solid.supports(self.logical, scale, backdrop))
+        {
+            if !solid.paint(
+                self.logical,
+                backdrop.region,
+                scale,
+                shm,
+                queue,
+                |size, memory| {
+                    canvas.fill_region(size.area(), backdrop.color);
+                    draw(&mut canvas.0);
+                    memory.copy_pixels(0, &canvas.0);
+                },
+            )? {
+                return Ok(false);
+            }
+
+            let surface = self.role.surface();
+            solid.commit(surface, self.logical, backdrop.region, || {
+                if let Some(scale) = self.target.surface_scale_mut() {
+                    scale.place(surface, self.logical);
+                }
+            });
+            self.dirty = false;
+            return Ok(true);
+        }
+
+        backdrop.region = backdrop.region.scaled(scale);
         self.paint_slot(shm, queue, |size, memory, previous| {
             let fill_surroundings = *previous != Some(backdrop);
             canvas.write_region(size, memory, backdrop, fill_surroundings, draw);
@@ -242,6 +320,12 @@ impl<K: Copy + Send + Sync + 'static> NamedView<K> {
         let size = slot.size();
         let (memory, backdrop) = slot.pixels();
         draw(size, memory, backdrop);
+
+        #[cfg(feature = "ui")]
+        if let Some(solid) = &mut self.solid {
+            solid.detach();
+        }
+
         slot.present(SurfaceDamage::Full);
         self.dirty = false;
         Ok(true)

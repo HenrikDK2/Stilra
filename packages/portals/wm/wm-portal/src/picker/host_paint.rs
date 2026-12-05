@@ -5,15 +5,13 @@ use super::{
     model::Purpose,
     paint::{self, View},
     session::State,
-    surface::{Kind, Surface},
+    surface::{DIM, Kind, Surface},
     ui::painter::Painter,
 };
 
 use stilra_app::{PixelCanvas, RegionBackdrop};
 use stilra_ui::{Look, Rect, Rgba, Scale, Shapes, Text};
 use wayland_client::{EventQueue, protocol::wl_shm::WlShm};
-
-const DIM: Rgba = Rgba::new(0, 0, 0, 0x66);
 
 fn dim(pixels: &mut [u32], _: Scale, _: &Look) {
     pixels.fill(DIM.premultiplied_argb());
