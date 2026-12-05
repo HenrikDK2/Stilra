@@ -27,6 +27,7 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 - Process only what changed; a move or resize touches old + new area (d5e9bcf 170 -> 10 µs).
 - Unchanged input sends no update, damage or request (65b8155 45 -> 0 requests).
 - Write a buffer slot only for damage not yet written to it (portal CPU 32.0 -> 20.5 µs/frame).
+- Retain a uniform backdrop per buffer slot when its color and content bounds match (b595af2a 5120x1440 thumbnail repaint p99 13.473 -> 7.926 ms).
 - A fast path checks every condition that forces the slow path; a mismatch flips state and drops caches each frame (45e4f3e7 319 -> 5.1 ms).
 - Fast paths for special content need a size threshold and ~0 cost on miss (24d8186).
 - Clamp an effect's input to the area it fills (rail blur 335 -> 4.6 µs/frame).
@@ -47,6 +48,8 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 ## Move less data
 
 - Data flow is source -> destination with one copy of large data; write into the final destination, no staging (5396d0d 19.8 -> 5.7 ms).
+- Limit scratch allocation and upload to the area content can touch; fill uniform surroundings directly (bb211c16 5120x1440 menu first commit p99 33.037 -> 20.119 ms).
+- Leave fresh zeroed pixels untouched where content never writes (cbf90662 5120x1440 calibration first commit p99 20.527 -> 8.368 ms).
 - Reuse matching input storage as output, for every buffer type (d707a86 482 -> 26 µs).
 - Stream large inputs in rows or chunks (f523004); align bulk-copy destinations like the source (4d0bdd4 10.11 -> 1.70 ms).
 - Batch syscalls, never by widening data; no helper call per row (9cb8e8e p99 3210 -> 20 µs after revert).
