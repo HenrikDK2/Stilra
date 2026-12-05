@@ -68,7 +68,10 @@ impl State {
             }
         }
 
-        if !self.idle.inhibitors.is_empty() || self.idle.was_inhibited {
+        if !self.idle.inhibitors.is_empty()
+            || self.idle.was_inhibited
+            || self.idle.config.inhibit_fullscreen
+        {
             let inhibited = self.idle_inhibited();
 
             if inhibited != self.idle.was_inhibited {

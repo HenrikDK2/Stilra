@@ -583,8 +583,7 @@ Password text follows the compositor's XKB keymap and active group.
 
 - `lock`: takes the lock, shows blurred wallpaper (`LOCK_WALLPAPER`, else the `wallpaper { path }` image or first file of its directory; solid dark fill without), clock, date, avatar (`~/.face`, AccountsService icon, else initial) and name (GECOS), password field (`stilra_ui::widgets::PasswordField`): one dot per character, Caps Lock hint, red ring plus shake after a wrong password. Enter checks, Backspace/Escape edit. Exit 0 after unlock. Stdout lines for supervisors: `locked`, `drawn` (first frame sent and acknowledged), `denied`.
 - Auth without libpam: runs the setuid helper `unix_chkpwd <user> nonull` (first of `/run/wrappers/bin`, `/usr/bin`, `/usr/sbin`, `/sbin`, `/bin`), password plus NUL on stdin, exit 0 grants. Requirement: the helper installed setuid root (PAM packages ship it; NixOS: `security.wrappers.unix_chkpwd` or a PAM service). Missing helper: the field says so, the session stays locked. Test hooks: `LOCK_HELPER` (fake helper), `LOCK_USER`.
-- `lock --watch [--sleep on|off]`: resident watcher on the system bus: logind `Session.Lock` signal (`loginctl lock-session`) and `Manager.PrepareForSleep(true)` start `lock`; before suspend it holds a delay inhibitor (`systemd-inhibit`, since `stilra-dbus` cannot receive the `Inhibit` fd) and releases it once `lock` printed `locked`. wm does not start it yet: run it from autostart or a systemd user unit.
-- Idle: `--idle <seconds>` is accepted as the hook point; no idle source exists yet (needs `ext-idle-notify-v1` in wm).
+- `lock --watch [--sleep on|off]`: resident watcher on the system bus: logind `Session.Lock` signal (`loginctl lock-session`) and `Manager.PrepareForSleep(true)` start `lock`; before suspend it holds a delay inhibitor (`systemd-inhibit`, since `stilra-dbus` cannot receive the `Inhibit` fd) and releases it once `lock` printed `locked`. wm starts the watcher as a companion.
 
 ## Input methods
 
@@ -632,7 +631,7 @@ Exception: surfaces in a captured toplevel's tree that are hidden (covered, othe
 
 ## Idle and power
 
-Idle time counts from the last key, button, motion or scroll. One timerfd serves every deadline and is re-armed lazily: input only sets a flag (no clock read or syscall per event); the timer fires at its old deadline, re-checks the last input time and re-arms. A pass that saw input while a stage or notification had fired ends it (wake).
+Idle time counts from the last key, button, motion, scroll, gesture, touch or tablet action. One timerfd serves every deadline and is re-armed lazily: input only sets a flag (no clock read or syscall per event); the timer fires at its old deadline, re-checks the last input time and re-arms. A pass that saw input while a stage or notification had fired ends it (wake).
 
 ```
 idle {

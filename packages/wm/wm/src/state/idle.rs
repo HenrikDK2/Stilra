@@ -24,7 +24,7 @@ use wm_core::config::Idle as IdleConfig;
 
 pub(crate) use veil::Veil;
 
-pub(crate) const TOKEN: u64 = 15;
+pub(crate) const TOKEN: u64 = 1 << 59;
 
 const NANOS_PER_MILLISECOND: u64 = 1_000_000;
 
