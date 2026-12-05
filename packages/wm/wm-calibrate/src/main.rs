@@ -7,7 +7,7 @@ mod step;
 use std::error::Error;
 
 use step::Step;
-use stilra_app::{Action, App, Model, OutputMemory, PixelCanvas, Size};
+use stilra_app::{Action, App, Model, OutputMemory, Size};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
@@ -22,7 +22,6 @@ const INITIAL_VALUES: [i32; 3] = [203, 1000, 50];
 stilra_app::shell_client!(State, Calibration);
 
 struct Calibration {
-    canvas: PixelCanvas,
     save: bool,
     step: Step,
     /// Paper white nits, peak nits, and black level in thousandths of a nit.
@@ -56,9 +55,7 @@ impl Model for Calibration {
     fn paint(&mut self, size: Size, memory: &mut OutputMemory) {
         let (width, height) = (size.width as usize, size.height as usize);
 
-        self.canvas.paint(size, memory, |pixels| {
-            pattern::paint(pixels, width, height, self.step, self.values, self.color.pq)
-        });
+        pattern::paint(memory, width, height, self.step, self.values, self.color.pq);
     }
 }
 
@@ -76,7 +73,6 @@ fn run() -> Result<()> {
     let options = config::Options::parse()?;
     let app = App::fullscreen_keyboard("wm-calibrate", "Output calibration", Size::new(640, 480));
     let model = State::run(app, |globals, surface, queue| Calibration {
-        canvas: PixelCanvas::default(),
         save: false,
         step: Step::PaperWhite,
         values: INITIAL_VALUES,
