@@ -9,11 +9,9 @@ use super::output_stage::OutputStage;
 use super::staging::Staging;
 use super::submission::Submission;
 use super::texture::{
-    Texture, VK_ACCESS_HOST_READ_BIT, VK_ACCESS_MEMORY_READ_BIT, VK_ACCESS_MEMORY_WRITE_BIT,
-    VK_ACCESS_TRANSFER_WRITE_BIT, VK_IMAGE_ASPECT_COLOR_BIT,
+    Texture, VK_ACCESS_MEMORY_READ_BIT, VK_ACCESS_MEMORY_WRITE_BIT, VK_IMAGE_ASPECT_COLOR_BIT,
     VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-    VK_IMAGE_LAYOUT_UNDEFINED, VK_PIPELINE_STAGE_HOST_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
-    VK_QUEUE_FAMILY_IGNORED, color_range, record_image_barrier,
+    VK_IMAGE_LAYOUT_UNDEFINED, VK_QUEUE_FAMILY_IGNORED, color_range, record_image_barrier,
 };
 
 use super::target::Layout;
@@ -23,7 +21,6 @@ use super::{Format, OutputTarget, QuadPipelines};
 use std::collections::HashMap;
 use std::io::{Error, Result};
 use std::os::fd::{AsFd, OwnedFd};
-use std::ptr::null;
 use std::rc::Rc;
 
 /// Format, modifier and conversion of cached Y'CbCr pipelines.
@@ -242,32 +239,6 @@ impl Canvas {
                 staging.buffer,
                 1,
                 &copy,
-            )
-        };
-    }
-
-    /// Records a barrier making transfer writes visible to host reads.
-    pub(super) fn record_host_read_barrier(&self) {
-        let host = MemoryBarrier {
-            src_access_mask: VK_ACCESS_TRANSFER_WRITE_BIT,
-            dst_access_mask: VK_ACCESS_HOST_READ_BIT,
-            ..Default::default()
-        };
-
-        // SAFETY: transfer writes become visible to host reads after fence
-        // completion. One memory barrier, no buffer or image barriers.
-        unsafe {
-            (self.target.graphics.functions.barrier)(
-                self.slot.command,
-                VK_PIPELINE_STAGE_TRANSFER_BIT,
-                VK_PIPELINE_STAGE_HOST_BIT,
-                0,
-                1,
-                &host,
-                0,
-                null(),
-                0,
-                null(),
             )
         };
     }
