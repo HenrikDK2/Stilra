@@ -26,8 +26,6 @@ pub enum Command {
     Secondary(Control),
     /// Scroll over a slider: one step up (1) or down (-1).
     Step(Control, i8),
-    /// Ask NetworkManager to rescan access points (the Wi-Fi card opened).
-    Scan,
     /// Volume of one application stream, in percent.
     StreamLevel(u32, u8),
     /// Media card button.
@@ -200,10 +198,6 @@ impl crate::Screen {
         if self.detail.is_some() {
             self.options.reply = None;
             self.options.keyboard = false;
-
-            if control == Control::Wifi {
-                self.commands.push(Command::Scan);
-            }
         }
 
         if let Some(rail) = &self.rail {

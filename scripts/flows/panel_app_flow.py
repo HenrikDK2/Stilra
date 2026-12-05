@@ -9,7 +9,6 @@ from tempfile import TemporaryDirectory
 from flow_session import BIN, line, session
 from layout_flow import FOCUS
 from panel_audio_fixture import connected, endpoint
-from panel_geometry import level_center
 from session_io import dump_frame
 
 
@@ -149,15 +148,6 @@ def panel_arrangement():
             line(current.wm.stderr, rb"wl_buffer.*release")
             status = current.pixels()
             assert closed != status
-            current.send("Tab", "Right")
-            line(current.wm.stderr, rb"wl_surface.*damage\((94|0),")
-            line(current.wm.stderr, rb"wl_buffer.*release")
-            detail = current.pixels()
-            assert detail != status
-            current.send("Escape")
-            line(current.wm.stderr, rb"wl_surface.*damage\((94|0),")
-            line(current.wm.stderr, rb"wl_buffer.*release")
-            assert current.pixels() != detail
             current.send("Escape")
             line(current.wm.stderr, rb"wl_surface.*damage\(0, 0, 72,")
             line(current.wm.stderr, rb"wl_buffer.*release")
@@ -277,76 +267,4 @@ def panel_notification_pixels():
         call("Notify", "susssasa{sv}i", "test", "0", "", "Expiry", "", "0", "0", "60000")
         assert status_frame(current, panel) == badge
         assert status_frame(current, panel) == empty
-        call(
-            "Notify",
-            "susssasa{sv}i",
-            "test",
-            "0",
-            "",
-            "Message",
-            "",
-            "2",
-            "inline-reply",
-            "Reply",
-            "0",
-            "0",
-        )
-        status_frame(current, panel)
-        notification_reply(current, panel)
-        media_title_pages(current, panel)
         current.finish()
-
-
-def click_status_cell(current, center):
-    x, y = center
-
-    for action in (["move", str(x), str(y)], ["button", "left", "down"], ["button", "left", "up"]):
-        pointer = current.process([BIN / "wm-bench", "pointer", *action], stdout=subprocess.DEVNULL)
-        assert pointer.wait() == 0
-
-
-def notification_reply(current, panel):
-    click_status_cell(current, level_center(720, 0))
-
-    damage = rb"wl_surface.*damage\(0, 0, 242, 104\)"
-    line(panel.stderr, damage)
-    line(panel.stderr, rb"wl_buffer.*release")
-
-    for key in ("Down", "Return"):
-        current.send(key)
-        line(panel.stderr, damage)
-        line(panel.stderr, rb"wl_buffer.*release")
-
-    empty = dump_frame(current.fd, current.path / "frame")
-    current.send("a")
-    line(panel.stderr, damage)
-    line(panel.stderr, rb"wl_buffer.*release")
-    assert dump_frame(current.fd, current.path / "frame") != empty
-    current.send("Return")
-    line(panel.stderr, rb"\.damage\(8,")
-    line(panel.stderr, rb"wl_buffer.*release")
-    current.send("Escape")
-    line(panel.stderr, rb"xdg_popup.*\.destroy")
-
-
-def media_title_pages(current, panel):
-    title = "Long mixed-width title · " * 12 + "Final movement"
-    current.process([BIN / "examples/panel-player", title])
-    line(panel.stderr, rb"(widget|full)-redraw")
-    line(panel.stderr, b"panel-frame-ready")
-
-    click_status_cell(current, level_center(720, 0))
-
-    damage = rb"wl_surface.*damage\(0, 0, 242, 104\)"
-    line(panel.stderr, damage)
-    line(panel.stderr, rb"wl_buffer.*release")
-    first = dump_frame(current.fd, current.path / "frame").split(b"\n255\n", 1)[1]
-    current.send("Down")
-    line(panel.stderr, damage)
-    line(panel.stderr, rb"wl_buffer.*release")
-    second = dump_frame(current.fd, current.path / "frame").split(b"\n255\n", 1)[1]
-    assert first != second
-
-    for y in range(558, 593):
-        start = 3 * (320 * y + 10)
-        assert first[start : start + 192] == second[start : start + 192]

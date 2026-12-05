@@ -67,7 +67,6 @@ impl Services {
             Command::Secondary(control) => self.secondary(control)?,
             Command::Transport(button) => self.media.transport(button)?,
             Command::Step(control, direction) => self.step(control, direction)?,
-            Command::Scan => self.system.request_scan()?,
             Command::StreamLevel(index, level) => {
                 let volume = u32::from(level) * 65536 / 100;
 

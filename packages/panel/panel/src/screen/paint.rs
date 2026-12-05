@@ -235,10 +235,6 @@ impl Screen {
         self.dirty.fill(false);
         slot.busy = true;
 
-        if surface.version() >= 3 {
-            surface.set_buffer_scale(self.scale)
-        }
-
         // The next animation step paints when the compositor shows this one.
         if moving {
             surface.frame(queue, crate::protocol::CardFrame);

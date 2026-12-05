@@ -17,8 +17,8 @@ from panel_fixture import HEIGHT, started
 from panel_geometry import chevron_center
 
 ALL_SERVICES = ("nm", "bluez", "power", "mpris", "notify")
-# Fixture networks after the scan the opened card asks for: Home, Guest, Neighbor, Fresh.
-WIFI_ROWS = 4
+# Fixture networks: Home, Guest, Neighbor.
+WIFI_ROWS = 3
 
 
 def open_dashboard(fixture, layout, *probes):
@@ -77,7 +77,6 @@ def panel_detail_shot():
 
         rows = {"toggles": 5, "sliders": 1, "header": True}
         fixture.pointer.click(closed.tile_chevron(0))
-        fixture.event(rb"^nm scan")
         fixture.key("Down", "Down", "Return", *"secret")
         # The password field opens under Neighbor (row 2); its bottom border shows.
         x, y, width, _ = wifi_layout(entry=True, **rows).card_rect()
@@ -119,13 +118,11 @@ def panel_sound_card():
 
 
 def open_wifi_detail(fixture):
-    """Dashboard with the Wi-Fi card open after its scan: Home, Guest, Neighbor, Fresh."""
+    """Dashboard with the Wi-Fi card open: Home, Guest, Neighbor."""
     closed = Dashboard(HEIGHT, toggles=4, media=False)
     open_dashboard(fixture, closed, closed.tile(0), closed.tile(1))
     layout = wifi_layout(toggles=4, media=False)
     fixture.pointer.click(closed.tile_chevron(0))
-    fixture.event(rb"^nm scan")
-    # The scan result lists last; earlier rows keep their places.
     fixture.until(lambda frame: fixture.has_icon(frame, row_icon(layout, WIFI_ROWS - 1)))
 
 

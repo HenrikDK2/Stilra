@@ -136,7 +136,7 @@ Accordion: a chevron opens a full-width card (card fill, radius 18) directly und
 
 | Card | Switch | Rows | Row click | Status |
 |---|---|---|---|---|
-| Wi-Fi | Wi-Fi on/off | Networks strongest first: signal bars, lock on secured, check on the connected one. Opening rescans; new networks list in place | Connect (open or saved); secured unsaved: password field inline under the row (Enter connects, Esc cancels) | now |
+| Wi-Fi | Wi-Fi on/off | Networks strongest first: signal bars, lock on secured, check on the connected one. New networks list in place | Connect (open or saved); secured unsaved: password field inline under the row (Enter connects, Esc cancels) | now |
 | Bluetooth | Adapter power | Connected devices, "Connected" note and check | none | now; pairing and paired devices later |
 | Sound | none | Outputs (check on default), "Applications" section, one volume slider per stream | Output: make default. App track: click sets, wheel ±5 % | now; inputs later (no Pulse sources) |
 | VPN | none | Profiles, check on active | Toggle profile | now |
