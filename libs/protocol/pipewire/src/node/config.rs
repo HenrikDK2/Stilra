@@ -74,6 +74,13 @@ impl VideoFormat {
 }
 
 /// What the caller tells [`super::ClientNode::connect`].
+///
+/// ```
+/// use stilra_pipewire::{node::Config, pod::Rectangle};
+///
+/// let size = Rectangle { width: 1920, height: 1080 };
+/// let config = Config::video("recorder", size, 60).cursor_metadata(true);
+/// ```
 #[derive(Clone, Copy, Debug)]
 pub struct Config<'a> {
     /// Client properties sent with Client UpdateProperties, for example
@@ -100,6 +107,47 @@ pub struct Config<'a> {
     pub dmabuf_modifiers: &'a [u64],
     /// Offer the Cursor meta (metadata cursor mode).
     pub cursor_meta: bool,
+}
+
+impl<'a> Config<'a> {
+    /// Fixed-size BGRx video over MemFd, with cursor metadata disabled.
+    pub fn video(node_name: &'a str, size: Rectangle, refresh_hz: u32) -> Self {
+        Self {
+            client_props: &[],
+            node_name,
+            node_description: node_name,
+            formats: &[VideoFormat::Bgrx],
+            stream_size: size,
+            max_size: size,
+            max_framerate: refresh_hz,
+            dmabuf_modifiers: &[],
+            cursor_meta: false,
+        }
+    }
+
+    pub fn identity(mut self, description: &'a str, client_props: Props<'a>) -> Self {
+        self.node_description = description;
+        self.client_props = client_props;
+
+        self
+    }
+
+    pub fn buffers(
+        mut self,
+        max_size: Rectangle,
+        formats: &'a [VideoFormat],
+        modifiers: &'a [u64],
+    ) -> Self {
+        self.max_size = max_size;
+        self.formats = formats;
+        self.dmabuf_modifiers = modifiers;
+        self
+    }
+
+    pub fn cursor_metadata(mut self, enabled: bool) -> Self {
+        self.cursor_meta = enabled;
+        self
+    }
 }
 
 /// Owned copy of [`Config`].

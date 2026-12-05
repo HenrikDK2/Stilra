@@ -4,18 +4,18 @@
 use std::io;
 use std::os::fd::{AsFd, BorrowedFd};
 
-use stilra_pipewire::node::CycleOutcome;
-use stilra_pipewire::shm::io_buffers::IoBuffersState;
-use stilra_pipewire::{Error, Result};
+use crate::node::CycleOutcome;
+use crate::shm::io_buffers::IoBuffersState;
+use crate::{Error, Result};
 use stilra_sys::eventfd::EventFd;
 
-use super::link::NodeLink;
+use super::transport::NodeLink;
 use super::{Wake, codec_error};
 
 impl NodeLink {
     /// The own wake fd (Transport read fd) to watch; `None` before
     /// Transport.
-    pub(crate) fn cycle_fd(&self) -> Option<BorrowedFd<'_>> {
+    pub fn cycle_fd(&self) -> Option<BorrowedFd<'_>> {
         self.transport
             .as_ref()
             .map(|transport| transport.read.as_fd())
@@ -23,24 +23,20 @@ impl NodeLink {
 
     /// Whether this node drives its graph; `false` before Transport and
     /// on error.
-    pub(crate) fn is_driving(&mut self) -> bool {
+    pub fn is_driving(&mut self) -> bool {
         self.node.is_driving(&mut self.memory).unwrap_or(false)
     }
 
     /// The consumer's `spa_io_buffers`: whether it took the last buffer
     /// and which one it handed back. `None` without a linked consumer or
     /// on error.
-    pub(crate) fn recycle_state(&mut self) -> Option<IoBuffersState> {
+    pub fn recycle_state(&mut self) -> Option<IoBuffersState> {
         self.node.recycle_state(&mut self.memory).ok().flatten()
     }
 
     /// Runs one driver cycle at `now_ns` publishing `buffer_id`, then
     /// signals every node the cycle triggered.
-    pub(crate) fn driver_cycle(
-        &mut self,
-        now_ns: u64,
-        buffer_id: Option<u32>,
-    ) -> Result<CycleOutcome> {
+    pub fn driver_cycle(&mut self, now_ns: u64, buffer_id: Option<u32>) -> Result<CycleOutcome> {
         let outcome = self
             .node
             .driver_cycle(&mut self.memory, now_ns, buffer_id)?;
@@ -52,7 +48,7 @@ impl NodeLink {
 
     /// Handles readiness of [`cycle_fd`](Self::cycle_fd): drains it, then
     /// completes the cycle when driving or reports [`Wake::Follower`].
-    pub(crate) fn on_cycle_wake(&mut self, now_ns: u64) -> io::Result<Wake> {
+    pub fn on_cycle_wake(&mut self, now_ns: u64) -> io::Result<Wake> {
         let Some(transport) = &self.transport else {
             return Ok(Wake::Spurious);
         };
@@ -80,7 +76,7 @@ impl NodeLink {
     /// Runs a follower cycle after [`Wake::Follower`], publishing
     /// `buffer_id`, then signals the triggered nodes. `None` for a
     /// spurious wakeup.
-    pub(crate) fn follower_cycle(
+    pub fn follower_cycle(
         &mut self,
         now_ns: u64,
         buffer_id: Option<u32>,

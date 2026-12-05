@@ -5,7 +5,7 @@ use std::io;
 use std::ops::Range;
 use std::os::fd::{BorrowedFd, OwnedFd};
 
-use stilra_pipewire::frame::{self, FdCursor, Frame, HEADER_SIZE, MAX_PAYLOAD_SIZE};
+use crate::frame::{self, FdCursor, Frame, HEADER_SIZE, MAX_PAYLOAD_SIZE};
 use stilra_sys::ancillary;
 
 use super::invalid_data;
@@ -22,7 +22,7 @@ const INITIAL_FD_CAPACITY: usize = 64;
 
 /// Result of one [`Receiver::fill`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Fill {
+pub(super) enum Fill {
     /// Bytes arrived; decode, then read again.
     Data,
     /// The socket has nothing more for now.
@@ -33,7 +33,7 @@ pub(crate) enum Fill {
 ///
 /// Invariant: `start <= filled <= buffer.len()`; `fds` holds the
 /// [`FdCursor`]'s queue, an entry becomes `None` once taken.
-pub(crate) struct Receiver {
+pub(super) struct Receiver {
     buffer: Vec<u8>,
     /// First byte of the next undecoded message.
     start: usize,
@@ -46,7 +46,7 @@ pub(crate) struct Receiver {
 }
 
 impl Receiver {
-    pub(crate) fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self {
             buffer: vec![0; INITIAL_BUFFER_SIZE],
             start: 0,
@@ -59,7 +59,7 @@ impl Receiver {
 
     /// Reads once from `socket`. End of stream and read errors are
     /// errors; `WouldBlock` is [`Fill::Drained`].
-    pub(crate) fn fill(&mut self, socket: BorrowedFd<'_>) -> io::Result<Fill> {
+    pub(super) fn fill(&mut self, socket: BorrowedFd<'_>) -> io::Result<Fill> {
         self.make_room()?;
 
         let received =
@@ -93,7 +93,7 @@ impl Receiver {
 
     /// The next complete message whose fds have arrived, with the queue
     /// range of its fds for [`take_fd`](Self::take_fd).
-    pub(crate) fn next_frame(&mut self) -> io::Result<Option<(Frame<'_>, Range<usize>)>> {
+    pub(super) fn next_frame(&mut self) -> io::Result<Option<(Frame<'_>, Range<usize>)>> {
         let pending = &self.buffer[self.start..self.filled];
 
         let Some(frame) = frame::decode(pending, MAX_PAYLOAD_SIZE)
@@ -121,7 +121,7 @@ impl Receiver {
     }
 
     /// Takes fd `index` of the message whose fds are `message_fds`.
-    pub(crate) fn take_fd(
+    pub(super) fn take_fd(
         &mut self,
         message_fds: &Range<usize>,
         index: usize,
@@ -140,7 +140,7 @@ impl Receiver {
 
     /// Drops handled bytes and fds (closing fds no event took). Call only
     /// between messages: fd ranges handed out before become invalid.
-    pub(crate) fn compact(&mut self) {
+    pub(super) fn compact(&mut self) {
         self.buffer.copy_within(self.start..self.filled, 0);
         self.filled -= self.start;
         self.start = 0;

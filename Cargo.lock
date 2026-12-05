@@ -405,6 +405,7 @@ dependencies = [
 name = "stilra-pipewire"
 version = "0.1.0"
 dependencies = [
+ "stilra-sys",
  "stilra-test",
 ]
 

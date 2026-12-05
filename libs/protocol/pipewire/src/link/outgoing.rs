@@ -9,8 +9,8 @@
 use std::io;
 use std::os::fd::BorrowedFd;
 
-use stilra_pipewire::frame::{self, MAX_FDS_PER_SEND, MAX_PAYLOAD_SIZE};
-use stilra_pipewire::node::Outbox;
+use crate::frame::{self, MAX_FDS_PER_SEND, MAX_PAYLOAD_SIZE};
+use crate::node::Outbox;
 use stilra_sys::ancillary;
 
 use super::invalid_data;
@@ -19,7 +19,7 @@ use super::slot_fds::SlotFds;
 /// Progress through the outbox. The outbox keeps growing while a send is
 /// partial; it is cleared once every byte and fd went out.
 #[derive(Debug, Default)]
-pub(crate) struct Sender {
+pub(super) struct Sender {
     sent_bytes: usize,
     sent_fds: usize,
     /// Every message starting before this offset has its fds assigned to
@@ -38,13 +38,13 @@ struct Chunk {
 }
 
 impl Sender {
-    pub(crate) fn wants_write(&self) -> bool {
+    pub(super) fn wants_write(&self) -> bool {
         self.wants_write
     }
 
     /// Sends as much of `outbox` as the socket takes. `WouldBlock` keeps
     /// the rest and sets [`wants_write`](Self::wants_write).
-    pub(crate) fn flush(
+    pub(super) fn flush(
         &mut self,
         socket: BorrowedFd<'_>,
         outbox: &mut Outbox,

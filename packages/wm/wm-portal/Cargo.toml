@@ -19,7 +19,7 @@ stilra-image = { workspace = true }
 stilra-os = { workspace = true }
 stilra-time = { workspace = true }
 stilra-wlclient = { workspace = true }
-stilra-pipewire = { workspace = true }
+stilra-pipewire = { workspace = true, features = ["node-link"] }
 stilra-sys = { workspace = true }
 stilra-raster = { workspace = true }
 stilra-ui = { workspace = true }

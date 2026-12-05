@@ -1,17 +1,24 @@
 //! Cursor metadata of a graph buffer (`SPA_META_Cursor`): position, hotspot
 //! and, when the sprite changed, the bitmap.
 
-use stilra_pipewire::abi::meta;
-use stilra_pipewire::meta::{CursorBitmap, CursorMeta, Point, write_cursor};
-use stilra_pipewire::node::VideoFormat;
-use stilra_pipewire::{Error, Result};
+use crate::abi::meta;
+use crate::meta::{CursorBitmap, CursorMeta, Point, write_cursor};
+use crate::node::VideoFormat;
+use crate::{Error, Result};
 
-use super::link::NodeLink;
+use super::transport::NodeLink;
 
 const BYTES_PER_PIXEL: usize = 4;
 
 /// The pointer one buffer reports.
-pub(crate) struct CursorFrame<'a> {
+///
+/// ```
+/// use stilra_pipewire::link::CursorFrame;
+/// let hidden = CursorFrame {
+///     id: 1, position: (0, 0), hotspot: (0, 0), visible: false, bitmap: None,
+/// };
+/// ```
+pub struct CursorFrame<'a> {
     /// Sprite serial; never 0 (the meta id 0 means "no cursor data").
     pub id: u32,
     pub position: (i32, i32),
@@ -25,7 +32,7 @@ pub(crate) struct CursorFrame<'a> {
 impl NodeLink {
     /// Writes `cursor` into graph buffer `buffer_id`; a buffer the consumer
     /// negotiated no cursor meta for is skipped.
-    pub(crate) fn write_cursor(&mut self, buffer_id: u32, cursor: &CursorFrame<'_>) -> Result<()> {
+    pub fn write_cursor(&mut self, buffer_id: u32, cursor: &CursorFrame<'_>) -> Result<()> {
         let layout = *self
             .node
             .buffer_layout(buffer_id)

@@ -19,8 +19,6 @@ mod frontend;
 #[path = "permissions/grants.rs"]
 pub mod grants;
 pub mod picker;
-#[path = "capture/pipewire/mod.rs"]
-mod pipewire;
 #[path = "dbus/portal.rs"]
 mod portal;
 #[path = "compositor/protocol.rs"]

@@ -10,11 +10,11 @@ use super::{
 
 use crate::{
     capture::{Key, WmRequest, reason},
-    pipewire::NodeLink,
     streams::{StreamEvent, StreamRequest},
 };
 
 use std::{io, os::fd::OwnedFd, path::PathBuf};
+use stilra_pipewire::link::NodeLink;
 use stilra_pipewire::node::{Event, VideoFormat};
 use stilra_sys::event::Poll;
 

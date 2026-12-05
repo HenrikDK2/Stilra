@@ -12,6 +12,7 @@ mod names;
 #[cfg(feature = "object-manager")]
 pub mod object_manager;
 mod owner;
+mod reply_bus;
 mod server;
 mod session_instance;
 mod source;
@@ -25,6 +26,7 @@ pub use message::{Kind, Message};
 pub use owner::DO_NOT_QUEUE;
 pub use owner::{NameWatch, OwnedName, OwnerChange, Ownership};
 pub use owner::{own_name, owner_changed_rule};
+pub use reply_bus::ReplyBus;
 pub use server::{Interface, MethodError, ObjectServer};
 pub use session_instance::{SessionInstance, SessionLaunch};
 pub use source::BusSource;
