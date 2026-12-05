@@ -63,6 +63,7 @@ pub(super) fn run(
             MOUNTS => service.refresh()?,
             CANCEL => {
                 poll.unwatch(cancel.as_fd())?;
+
                 if !service.operation.as_ref().is_some_and(|job| job.writing) {
                     service.updates.send(Update::Cancelled);
                     break;

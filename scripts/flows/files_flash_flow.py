@@ -69,6 +69,7 @@ def exercise(address, fixture, target, size, mode):
         pointer.run("button right up")
         display.send("End", "Return")
         ready = {b"files-flash-targets count=1", b"files-flash-image bytes="}
+
         while ready:
             event = line(app.stderr, b"|".join(ready))
             ready = {mark for mark in ready if mark not in event}
