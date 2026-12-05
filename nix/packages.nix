@@ -90,9 +90,14 @@ let
   # On-screen indicators and power menu.
   osd = component { pname = "osd"; crates = [ "osd" ]; };
 
+  greeter = component {
+    pname = "stilra-greeter";
+    crates = [ "stilra-greeter" ];
+  };
+
   files = component { pname = "files"; crates = [ "files" ]; };
 
-  components = { inherit wm panel lock osd files; };
+  components = { inherit wm panel lock osd files greeter; };
   desktop = pkgs.symlinkJoin {
     name = "desktop-${version}";
     paths = builtins.attrValues components;

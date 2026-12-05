@@ -1,7 +1,43 @@
 //! The Wayland listening socket; a panic removes it and its lock file.
 
-use std::{ffi::OsStr, path::PathBuf};
-use wayland_server::ListeningSocket;
+use std::{ffi::OsStr, os::fd::AsFd, path::PathBuf};
+use stilra_sys::event::Poll;
+use wayland_server::{Display, ListeningSocket};
+
+use crate::State;
+
+pub fn open(
+    requested: Option<String>,
+    runtime: &OsStr,
+    restricted: bool,
+) -> Result<(Option<ListeningSocket>, String), Box<dyn std::error::Error>> {
+    if restricted {
+        return Ok((None, requested.unwrap_or_else(|| "stilra-greeter".into())));
+    }
+
+    let socket = bind(requested, runtime)?;
+    let name = socket
+        .socket_name()
+        .and_then(OsStr::to_str)
+        .unwrap_or_default()
+        .into();
+    Ok((Some(socket), name))
+}
+
+pub fn watch(
+    poll: &Poll,
+    socket: Option<&ListeningSocket>,
+    display: &Display<State>,
+    state: &State,
+) -> std::io::Result<()> {
+    if let Some(socket) = socket {
+        poll.watch(socket.as_fd(), 1)?;
+    }
+
+    poll.watch(display.as_fd(), 2)?;
+    poll.watch(state.programs.signals.as_fd(), 3)?;
+    poll.watch(state.programs.signals.termination.as_fd(), 9)
+}
 
 /// Accepts every waiting client on `socket` into the display.
 pub fn accept_clients(
@@ -18,7 +54,7 @@ pub fn accept_clients(
 }
 
 /// Binds `name`, else the first free `wayland-N`, in `runtime`.
-pub fn bind(
+fn bind(
     name: Option<String>,
     runtime: &OsStr,
 ) -> Result<ListeningSocket, Box<dyn std::error::Error>> {

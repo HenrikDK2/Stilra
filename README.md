@@ -81,6 +81,10 @@ separate. By default it uses your usual Stilra config. From a checkout,
 `nix develop -c just desktop` also starts a nested preview and accepts the same
 options.
 
+## Login
+
+On NixOS, enable `services.stilra.greeter.enable` in `nixosModules.stilra` for Stilra’s greetd login screen. It preselects Stilra and lets you choose another installed Wayland session. With the option disabled, you can select Stilra from your existing display manager, including SDDM or GDM. The greetd login screen uses the compositor’s live KMS backend.
+
 ## Default shortcuts
 
 Mod is Super (usually the Windows key), or Alt when the nested host cannot

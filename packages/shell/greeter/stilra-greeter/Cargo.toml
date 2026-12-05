@@ -1,0 +1,16 @@
+[package]
+name = "stilra-greeter"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+stilra-app = { workspace = true, features = ["lock-screen"] }
+stilra-desktop.workspace = true
+stilra-greetd.workspace = true
+stilra-login.workspace = true
+stilra-time.workspace = true
+stilra-ui.workspace = true
+stilra-wlclient.workspace = true
+
+[lints]
+workspace = true

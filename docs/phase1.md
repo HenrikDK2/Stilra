@@ -627,6 +627,14 @@ Password text follows the compositor's XKB keymap and active group.
 - Fingerprint verification through fprintd runs alongside the password field when the user's default reader is available. The lock claims the reader, starts verification for any enrolled finger, retries failed matches and releases the reader when it exits. An unavailable reader leaves password entry available.
 - `lock --watch [--sleep on|off]`: wm starts this system-bus watcher as a companion. The user's logind `Session.Lock` signal starts `lock`. By default the watcher holds a logind `Inhibit("sleep", …, "delay")` file descriptor. On `PrepareForSleep(true)` it starts the lock and releases the descriptor after the client reports `drawn`. On `PrepareForSleep(false)` it reacquires the inhibitor. If the watcher cannot confirm the lock frame, logind's own delay timeout applies.
 
+## Greeter
+
+`wm --greeter /absolute/path/to/stilra-greeter` runs the login screen on a private inherited Wayland connection. It uses fixed compositor settings and disables the public socket, Xwayland, application shortcuts, desktop companions, user configuration, and idle actions. wm exits with the greeter and stops it on compositor teardown. Display-manager use requires live KMS support.
+
+`stilra-greeter` draws the shared lock screen clock and password field. It lists local accounts in the configured UID range or the accounts listed by `services.stilra.greeter.users`. The Wayland session picker searches system and NixOS session directories and preselects Stilra. Tab moves between controls, arrow keys and clicks cycle choices, Enter activates the selected control, and Escape cancels authentication. Reboot and Power off use logind.
+
+The greeter sends authentication and the selected session to greetd through `GREETD_SOCK`. It shows secret and visible prompts, informational messages, and errors inline. Authentication errors return to account and session selection. After greetd accepts the session command, the greeter exits and greetd starts the authenticated session. The idle clock uses one deadline per minute.
+
 ## Input methods
 
 `zwp_text_input_manager_v3` v1 (text fields, e.g. foot, GTK, Qt), `zwp_input_method_manager_v2` v1 (fcitx5, ibus-wayland) with `zwp_input_popup_surface_v2` and `zwp_input_method_keyboard_grab_v2`; `zwp_virtual_keyboard_manager_v1` carries the input method's own keys back.

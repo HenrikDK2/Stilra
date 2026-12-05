@@ -9,6 +9,7 @@ pub struct Options {
     pub refresh: u32,
     pub name: Option<String>,
     pub config: Option<PathBuf>,
+    pub greeter: Option<PathBuf>,
     pub size: (i32, i32),
     /// `--size` was given; otherwise nested picks a size from the host output.
     pub size_given: bool,
@@ -77,6 +78,7 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
     let mut refresh = 120u32;
     let mut name = None;
     let mut config = None;
+    let mut greeter = None;
     let mut size = (1920, 1080);
     let mut size_given = false;
     let mut outputs = 1;
@@ -115,6 +117,7 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
 
         match k.as_str() {
             "--config" => config = Some(PathBuf::from(v)),
+            "--greeter" if PathBuf::from(&v).is_absolute() => greeter = Some(PathBuf::from(v)),
             "--kms-snapshot" => kms_options.snapshot = Some(v.into()),
             "--card" => kms_options.card = Some(v.into()),
             "--output" => kms_options.output = Some(v),
@@ -208,6 +211,16 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
         return Err("--scanout needs the kms backend".into());
     }
 
+    if greeter.is_some() {
+        if backend == "nested" || check {
+            return Err("--greeter requires headless or kms".into());
+        }
+
+        xmode = xwayland::Mode::Off;
+        terminal = Some(String::new());
+        launcher = Some(String::new());
+    }
+
     Ok(Some(Options {
         trace_events,
         xkeys,
@@ -215,6 +228,7 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
         refresh,
         name,
         config,
+        greeter,
         size,
         size_given,
         outputs,

@@ -13,7 +13,7 @@
       pkgs = import nixpkgs {
         inherit system;
         config.allowUnfreePredicate = pkg: builtins.elem (nixpkgs.lib.getName pkg) [
-          "wm" "wallpaper" "wm-portal" "panel" "lock" "osd" "files" "desktop"
+          "wm" "wallpaper" "wm-portal" "panel" "lock" "osd" "files" "desktop" "stilra-greeter"
         ];
       };
       packagesFor = pkgs: pkgs.callPackage ./nix/packages.nix {
@@ -60,9 +60,13 @@
       homeManagerModules.stilra = mkModule ./nix/home-manager.nix;
       nixosModules.stilra = mkModule ./nix/nixos.nix;
 
-      checks.${system}.config = import ./nix/config-check.nix {
-        inherit pkgs;
-        wm = compositor;
+      checks.${system} = {
+        config = import ./nix/config-check.nix { inherit pkgs; wm = compositor; };
+        greeter-module = import ./nix/greeter-check.nix {
+          inherit nixpkgs pkgs system;
+          module = mkModule ./nix/nixos.nix;
+          inherit packages;
+        };
       };
 
       apps.${system}.nested = {

@@ -46,7 +46,7 @@ impl State {
     /// The focused surface asked for every key, compositor shortcuts included,
     /// or the session is locked and only the lock client may see keys.
     pub(crate) fn shortcuts_inhibited(&self) -> bool {
-        self.session_lock.locked() || self.input_lock.inhibited()
+        self.greeter || self.session_lock.locked() || self.input_lock.inhibited()
     }
 
     /// The pointer left its surface: deactivate that surface's lock or confinement.
