@@ -7,5 +7,6 @@ impl State {
         self.activation.set_time_scale(scale);
         self.anim.set_time_scale(scale);
         self.night.set_time_scale(scale);
+        self.idle.set_time_scale(scale);
     }
 }

@@ -1,0 +1,112 @@
+//! Idle tracking: one timerfd, re-armed lazily, drives `ext-idle-notify`, the built-in idle
+//! policy (dim, lock, screen off, suspend) and output power.
+//!
+//! Input only sets a flag. The main loop reads the clock once per pass that saw input, so an
+//! input event costs no syscall. The timer is never pulled forward or pushed back on input: it
+//! fires at its old deadline, re-checks the last input time and re-arms.
+
+mod battery;
+mod evaluate;
+mod stages;
+mod veil;
+
+use std::{io, os::fd::AsFd};
+
+use stilra_sys::event::{Poll, Timer};
+use wayland_protocols::{
+    ext::idle_notify::v1::server::ext_idle_notification_v1::ExtIdleNotificationV1,
+    wp::idle_inhibit::zv1::server::zwp_idle_inhibitor_v1::ZwpIdleInhibitorV1,
+};
+
+use wayland_protocols_wlr::output_power_management::v1::server::zwlr_output_power_v1 as power;
+use wayland_server::protocol::wl_surface::WlSurface;
+use wm_core::config::Idle as IdleConfig;
+
+pub(crate) use veil::Veil;
+
+pub(crate) const TOKEN: u64 = 15;
+
+const NANOS_PER_MILLISECOND: u64 = 1_000_000;
+
+/// One `ext_idle_notification_v1`.
+pub(crate) struct Watch {
+    pub(crate) object: ExtIdleNotificationV1,
+    pub(crate) timeout_ms: u32,
+    pub(crate) timeout_ns: u64,
+    /// `get_idle_notification`: idle is held back while an inhibitor is active.
+    pub(crate) respects_inhibitors: bool,
+    pub(crate) idled: bool,
+}
+
+/// One `zwp_idle_inhibitor_v1` and the surface it belongs to.
+pub(crate) struct Inhibitor {
+    pub(crate) object: ZwpIdleInhibitorV1,
+    pub(crate) surface: WlSurface,
+}
+
+pub(crate) struct Idle {
+    pub(crate) config: IdleConfig,
+    timer: Timer,
+    /// `WM_TEST_TIME_SCALE`: divides every timeout.
+    scale: u32,
+    /// Monotonic time of the last input seen by the loop.
+    last_input_ns: u64,
+    /// Input arrived since the loop last read the clock.
+    pub(crate) input_seen: bool,
+    /// Monotonic time the session last stopped being inhibited; idle counts from here.
+    released_ns: u64,
+    was_inhibited: bool,
+    /// The timer holds a deadline.
+    armed: bool,
+    /// Stages that already ran since the last input.
+    fired: [bool; stages::COUNT],
+    pub(crate) inhibitors: Vec<Inhibitor>,
+    /// Inhibits held over D-Bus through the portal.
+    pub(crate) external_inhibits: u32,
+    pub(crate) watches: Vec<Watch>,
+    pub(crate) veil: Veil,
+    /// The output is on; `false` between a screen-off stage or client request and the next input.
+    pub(crate) powered: bool,
+    pub(crate) power_objects: Vec<power::ZwlrOutputPowerV1>,
+}
+
+impl Idle {
+    pub(crate) fn new() -> io::Result<Self> {
+        Ok(Self {
+            config: IdleConfig::default(),
+            timer: Timer::new()?,
+            scale: 1,
+            last_input_ns: stilra_sys::time::monotonic_ns(),
+            input_seen: false,
+            released_ns: 0,
+            was_inhibited: false,
+            armed: false,
+            fired: [false; stages::COUNT],
+            inhibitors: Vec::new(),
+            external_inhibits: 0,
+            watches: Vec::new(),
+            veil: Veil::default(),
+            powered: true,
+            power_objects: Vec::new(),
+        })
+    }
+
+    pub(crate) fn watch(&self, poll: &Poll) -> io::Result<()> {
+        poll.watch(self.timer.as_fd(), TOKEN)
+    }
+
+    /// Divides every timeout by `scale`.
+    pub(crate) fn set_time_scale(&mut self, scale: u32) {
+        self.scale = scale.max(1);
+    }
+
+    /// A client notification timeout in milliseconds, as monotonic nanoseconds.
+    pub(crate) fn watch_timeout_ns(&self, milliseconds: u32) -> u64 {
+        u64::from(milliseconds) * NANOS_PER_MILLISECOND / u64::from(self.scale)
+    }
+
+    /// Whether any stage, notification or client power request left the awake state.
+    fn away(&self) -> bool {
+        self.fired.contains(&true) || !self.powered || self.watches.iter().any(|w| w.idled)
+    }
+}

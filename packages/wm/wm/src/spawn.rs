@@ -183,6 +183,14 @@ impl Programs {
         self.children.spawn(&mut launch)
     }
 
+    /// Starts a helper program with the session environment, such as the idle lock.
+    pub fn run_session(&mut self, words: &[&str]) -> std::io::Result<u32> {
+        let words: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
+        let socket = self.socket.clone();
+
+        self.start(&words, &socket)
+    }
+
     pub fn launch(&mut self, terminal: bool) -> std::io::Result<u32> {
         let launch = if terminal {
             &mut self.terminal

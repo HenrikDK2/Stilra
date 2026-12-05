@@ -236,6 +236,8 @@ impl Session<'_> {
                         self.cursor.y = s.host.position.1 as i32;
                     }
                     (2, code @ (6 | 8)) => {
+                        s.note_input();
+
                         for p in s.pointer_targets() {
                             p.axis(
                                 time,

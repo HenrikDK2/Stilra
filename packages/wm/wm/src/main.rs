@@ -158,7 +158,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     s.set_time_scale(scale);
     kms_options.start_color(&mut s, plan.as_ref(), &backend, &config.color);
     s.set_output_scale(config.scale_120, config.xwayland_scale, true);
-    s.apply_policies(config.disable_tearing, config.click_to_focus);
+    s.apply_policies(config.disable_tearing, config.click_to_focus, config.idle);
     s.programs.configure_spawns(&config.keys.commands);
     s.programs.configure_bell(config.bell.as_deref());
     s.keys = config.keys;
@@ -174,8 +174,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     s.configure_wallpaper(config.wallpaper, config.wallpaper_off);
     s.configure_panel(config.panel, config_path.as_deref());
     s.notice.watch(&poll, watch.as_ref())?;
-    s.night.watch(&poll)?;
     s.open_fake_input(&poll)?;
+    s.watch_timers(&poll)?;
     poll.watch(socket.as_fd(), 1)?;
     poll.watch(d.as_fd(), 2)?;
     poll.watch(s.programs.signals.as_fd(), 3)?;
@@ -238,6 +238,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 10 => s.expire_notice()?,
                 autostart::TOKEN => starts.fired(&mut s, name)?,
                 render::night_light::TOKEN => s.night_fired()?,
+                state::idle::TOKEN => s.idle_timer_fired()?,
                 spawn::PORTAL_TOKEN => s.programs.portal_fired(&mut handle),
                 9 => break,
                 8 => {

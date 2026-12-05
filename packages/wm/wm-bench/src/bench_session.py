@@ -119,6 +119,7 @@ def private_environment(path):
         WM_TEST_SHARE_DIRECT="allow",
         # Latency rows time one input to one frame; animations add frames of their own.
         WM_TEST_ANIMATIONS="off",
+        WM_TEST_IDLE="off",
     )
 
     for name in XDG_DIRECTORY_VARIABLES:

@@ -205,6 +205,7 @@ impl State {
     }
 
     pub fn key(&mut self, time: u32, key: u32, down: bool) {
+        self.note_input();
         self.trace.push(Event::Key(key, down));
         let i = key as usize;
 

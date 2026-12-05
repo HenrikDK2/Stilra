@@ -123,6 +123,8 @@ events!(wl_pointer::WlPointer, (), |s, o, e, _d, q| {
             axis: WEnum::Value(axis),
             value,
         } => {
+            s.note_input();
+
             for p in s.pointer_targets() {
                 p.axis(
                     time,

@@ -53,6 +53,8 @@ class Session:
             WM_TEST_SHARE_DIRECT="allow",
             # Frames settle at once unless a flow tests animations.
             WM_TEST_ANIMATIONS="off",
+            # No idle stages unless a flow tests them.
+            WM_TEST_IDLE="off",
             # The panel starts by default; flows opt in with a `panel` setting.
             WM_TEST_COMPANIONS="off",
         )

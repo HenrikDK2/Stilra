@@ -205,6 +205,7 @@ pub(crate) fn plan(s: &mut State) {
             && surface.effects.blur == 0
             && surface.effects.frost == 0
             && !s.banner.as_ref().is_some_and(|b| intersects(b.rect))
+            && !s.idle.veil.active()
             && !s.capture.covers(area);
         let over = direct && !visibility::opaque_image(surface, area);
         let copy = direct
