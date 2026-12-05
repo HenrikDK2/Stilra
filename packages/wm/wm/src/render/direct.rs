@@ -179,7 +179,8 @@ impl State {
     fn direct_surface(&self) -> Option<usize> {
         let surface = self
             .top_candidate()
-            .filter(|_| !self.capture.blocks_direct())?;
+            .filter(|_| !self.capture.blocks_direct())
+            .filter(|surface| self.primary_allows(surface.id))?;
         let buffer = surface.held.as_ref()?.shm();
 
         (visibility::opaque_image(surface, self.bounds()) && self.matches_output(surface, buffer))
@@ -192,6 +193,14 @@ impl State {
     }
 
     pub(crate) fn prepare_present(&mut self) {
+        let replan = self.planes.is_some()
+            && (!self.dirty.is_empty()
+                || self.surfaces.iter().any(|surface| surface.held.is_some()));
+
+        if replan {
+            self.plan_planes();
+        }
+
         if self.present_path == Some(PresentPath::Compose)
             && self.surfaces.iter().all(|surface| surface.held.is_none())
         {

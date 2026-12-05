@@ -1,0 +1,263 @@
+//! Per-frame plane assignment: a pure, device-free planner.
+//!
+//! Each frame the scene becomes a bottom-to-top list of [`Layer`]s. The planner puts a
+//! covering opaque layer on the primary plane (direct scanout), opaque layers above the
+//! composed content on overlay planes, and the pointer sprite on the cursor plane.
+//! Everything else is composed into the primary plane. KMS fills [`PlaneModel`] from
+//! device caps; headless uses the fake model from `--planes` (see `model.rs`).
+use wm_core::layout::Rect;
+
+mod model;
+mod scene;
+
+pub(crate) use scene::Planner;
+
+/// Most overlay planes the planner assigns per output.
+pub(crate) const MAX_OVERLAYS: usize = 4;
+
+pub(crate) const LINEAR: u64 = 0;
+
+/// A buffer layout a plane can scan out: DRM fourcc code (ASCII) and modifier.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Format {
+    pub fourcc: [u8; 4],
+    pub modifier: u64,
+}
+
+impl Format {
+    pub(crate) const fn linear(fourcc: &[u8; 4]) -> Self {
+        Self {
+            fourcc: *fourcc,
+            modifier: LINEAR,
+        }
+    }
+}
+
+/// What one hardware plane accepts.
+pub(crate) struct PlaneCaps {
+    pub formats: Vec<Format>,
+    /// The plane may scale its source to a destination of another size.
+    pub scale: bool,
+    /// Largest destination the plane shows; cursor planes are small.
+    pub max_size: (i32, i32),
+}
+
+impl PlaneCaps {
+    fn accepts(&self, format: Format) -> bool {
+        self.formats.contains(&format)
+    }
+}
+
+/// The planes of one output.
+pub(crate) struct PlaneModel {
+    pub primary: PlaneCaps,
+    pub overlays: Vec<PlaneCaps>,
+    pub cursor: Option<PlaneCaps>,
+    /// Formats the device refused at commit time; never planned again.
+    pub rejected: Vec<Format>,
+}
+
+/// One visible surface image, in output coordinates.
+pub(crate) struct Layer {
+    pub id: u32,
+    /// Destination on the output, clipped to the output bounds.
+    pub rect: Rect,
+    /// Buffer pixels shown in `rect`.
+    pub source: (i32, i32),
+    pub format: Format,
+    /// Every pixel in `rect` is opaque and shown at full opacity.
+    pub opaque: bool,
+    /// The display can show the buffer as is: no effects, transform or colour conversion.
+    pub plain: bool,
+}
+
+/// The pointer sprite.
+#[derive(Clone, Copy)]
+pub(crate) struct Cursor {
+    pub rect: Rect,
+    pub format: Format,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Primary {
+    /// The primary plane scans out this surface's buffer; nothing is composed.
+    Scanout(u32),
+    Compose,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CursorPath {
+    Plane,
+    Compose,
+    Hidden,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Overlay {
+    /// Index into [`PlaneModel::overlays`].
+    pub plane: u8,
+    pub surface: u32,
+}
+
+/// One frame's plane assignment.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Plan {
+    pub primary: Primary,
+    /// Assigned overlays, topmost first; the first `None` ends the list.
+    pub overlays: [Option<Overlay>; MAX_OVERLAYS],
+    pub cursor: CursorPath,
+    /// Layers composed into the primary plane, beside the background.
+    pub composed: u16,
+}
+
+impl PlaneModel {
+    /// Whether `caps` can show `layer` unchanged.
+    fn fits(&self, caps: &PlaneCaps, layer: &Layer) -> bool {
+        let same_size = layer.source == (layer.rect.w, layer.rect.h);
+
+        layer.plain
+            && caps.accepts(layer.format)
+            && !self.rejected.contains(&layer.format)
+            && (caps.scale || same_size)
+            && layer.rect.w <= caps.max_size.0
+            && layer.rect.h <= caps.max_size.1
+    }
+
+    fn cursor_path(&self, cursor: Option<Cursor>) -> CursorPath {
+        let Some(cursor) = cursor else {
+            return CursorPath::Hidden;
+        };
+
+        let on_plane = self.cursor.as_ref().is_some_and(|caps| {
+            caps.accepts(cursor.format)
+                && !self.rejected.contains(&cursor.format)
+                && cursor.rect.w <= caps.max_size.0
+                && cursor.rect.h <= caps.max_size.1
+        });
+
+        if on_plane {
+            CursorPath::Plane
+        } else {
+            CursorPath::Compose
+        }
+    }
+
+    /// The first overlay plane not yet used whose caps fit `layer`.
+    fn free_overlay(&self, layer: &Layer, used: &[Option<Overlay>]) -> Option<u8> {
+        let taken = |index: usize| {
+            used.iter()
+                .flatten()
+                .any(|overlay| usize::from(overlay.plane) == index)
+        };
+
+        self.overlays
+            .iter()
+            .take(MAX_OVERLAYS)
+            .enumerate()
+            .find(|&(index, caps)| !taken(index) && self.fits(caps, layer))
+            .map(|(index, _)| index as u8)
+    }
+}
+
+fn overlaps(first: Rect, second: Rect) -> bool {
+    !first.clip(second).is_empty()
+}
+
+/// Assigns `layers` (bottom to top) to the planes of `model` for an output of `bounds`.
+///
+/// `composed_above` is caller-owned scratch, reused across frames so planning does not
+/// allocate. A layer may leave composition only when no composed content above it
+/// overlaps it: planes stack above the primary plane, so composed pixels on top of an
+/// overlay would be hidden.
+pub(crate) fn plan(
+    model: &PlaneModel,
+    bounds: Rect,
+    layers: &[Layer],
+    cursor: Option<Cursor>,
+    composed_above: &mut Vec<Rect>,
+) -> Plan {
+    composed_above.clear();
+
+    let cursor_path = model.cursor_path(cursor);
+
+    if cursor_path == CursorPath::Compose {
+        composed_above.extend(cursor.map(|cursor| cursor.rect));
+    }
+
+    let mut result = Plan {
+        primary: Primary::Compose,
+        overlays: [None; MAX_OVERLAYS],
+        cursor: cursor_path,
+        composed: 0,
+    };
+
+    let mut overlay_count = 0;
+
+    for layer in layers.iter().rev() {
+        if layer.rect.is_empty() {
+            continue;
+        }
+
+        let hidden_by_composition = composed_above
+            .iter()
+            .any(|&rect| overlaps(rect, layer.rect));
+
+        // A covering opaque layer hides everything below it.
+        if layer.opaque && layer.rect == bounds {
+            if !hidden_by_composition && model.fits(&model.primary, layer) {
+                result.primary = Primary::Scanout(layer.id);
+            } else {
+                result.composed += 1;
+            }
+
+            break;
+        }
+
+        let overlay = (layer.opaque && !hidden_by_composition && overlay_count < MAX_OVERLAYS)
+            .then(|| model.free_overlay(layer, &result.overlays))
+            .flatten();
+
+        if let Some(plane) = overlay {
+            result.overlays[overlay_count] = Some(Overlay {
+                plane,
+                surface: layer.id,
+            });
+            overlay_count += 1;
+        } else {
+            result.composed += 1;
+            composed_above.push(layer.rect);
+        }
+    }
+
+    result
+}
+
+impl std::fmt::Display for Plan {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.primary {
+            Primary::Scanout(id) => write!(out, "primary=scanout:{id}")?,
+            Primary::Compose => write!(out, "primary=compose")?,
+        }
+
+        write!(out, " overlays=")?;
+
+        let mut overlays = self.overlays.iter().flatten().peekable();
+
+        if overlays.peek().is_none() {
+            write!(out, "-")?;
+        }
+
+        for (index, overlay) in overlays.enumerate() {
+            let separator = if index == 0 { "" } else { "," };
+            write!(out, "{separator}{}:{}", overlay.plane, overlay.surface)?;
+        }
+
+        let cursor = match self.cursor {
+            CursorPath::Plane => "plane",
+            CursorPath::Compose => "compose",
+            CursorPath::Hidden => "hidden",
+        };
+
+        write!(out, " cursor={cursor} composed={}", self.composed)
+    }
+}

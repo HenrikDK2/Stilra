@@ -363,6 +363,7 @@ files {
 
 - `--backend headless [--size WxH]`: renders to memory; input via `zwp_virtual_keyboard_v1`. Used by agents, tests, benchmarks.
 - `--renderer software|vulkan|auto` defaults to software. Explicit Vulkan renders headless SDR quads and falls back per frame for direct frames, blur, frost, HDR and diagnostic overlays. Dumps transfer through staging. `WM_VK_RENDER_NODE` selects a render-node path or `0` for lavapipe. Automatic selection follows ADR 0003.
+- `--planes default[,overlays=N][,cursor=off|SIZE][,primary=FMT+FMT][,noscale]` (headless only): plane planner against fake caps. Default: primary and 1 overlay take LINEAR XR24/AR24/XR30/AR30 (overlay also NV12, scaling), 64x64 AR24 cursor plane, at most 4 overlays. Per frame, top down: an opaque plain layer covering the output goes to primary scanout when nothing composed is above it, the primary accepts its format and the cursor is on its plane; else composed, layers below hidden. Other opaque plain layers with no composed content above them take free overlays. Translucent layers, effects (cover the output), colour mismatch, inverted buffers, colour representation, banner: composed. The direct path presents only the planned primary surface.
 - Headless reads `WM_TEST_TIME_SCALE` once at startup (positive integer divisor, default 1). Scales shortcut notices, shutdown deadline, stall watchdog, autostart delays and screen sharing timeouts (see Screen sharing). Frame pacing uses real time.
 - `--backend kms`: single text-VT output, atomic flips and physical seat; [options and acceptance](hardware-test.md).
 - KMS HDR scanout (hardware unverified): `--dry-run --hdr on` reports PQ/BT.2020 XR30 properties, previous values and SDR fallback reasons. Live scanout converts directly into XR30 buffers, supports VRR, and retries in SDR if the HDR modeset fails. VT release and exit restore the saved connector values.
@@ -456,6 +457,7 @@ Exception: surfaces in a captured toplevel's tree that are hidden (covered, othe
 | --- | --- | --- |
 | `dmabuf` | `surface=<id> fmt=<fourcc> mod=<hex> exporter=<name> path=cpu\|gpu-needed` | surface imports a DMA-BUF |
 | `flip` | `vsync\|async` | direct presentation policy changes or first frame |
+| `planes` | `primary=scanout:<id>\|compose overlays=-\|<plane>:<id>,… cursor=plane\|compose\|hidden composed=<n>` | `--planes` plan changes; overlays topmost first |
 | `color-repr` | `surface=<id> alpha=<m> coeffs=<c> range=<r>` | commit changes effective color representation |
 | `color` | `surface=<id> primaries=<p> tf=<tf> max=<nits>` | commit changes effective color description |
 | `key_in` | `<evdev keycode>:<0\|1>` | key read from backend |

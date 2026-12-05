@@ -100,6 +100,7 @@ from dmabuf_flow import (
     dmabuf_fence,
 )
 from calibrate_flow import calibrate
+from planes_flow import planes_compose, planes_overlay, planes_scanout
 from policy_flow import (
     policy_allow,
     policy_always,
@@ -187,6 +188,9 @@ if __name__ == "__main__":
             dmabuf_pixels,
             dmabuf_disconnect,
             dmabuf_fence,
+            planes_compose,
+            planes_overlay,
+            planes_scanout,
             clipboard,
             color_management,
             color_representation,
