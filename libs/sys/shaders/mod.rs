@@ -58,6 +58,7 @@ macro_rules! shader {
 shader!(QUAD, "quad.vert.spv");
 shader!(BLIT, "blit.frag.spv");
 shader!(BOTTOM, "bottom.frag.spv");
+shader!(SDR, "sdr.frag.spv");
 shader!(FILL, "fill.frag.spv");
 shader!(ROUNDED, "rounded.frag.spv");
 shader!(BLUR, "blur.frag.spv");

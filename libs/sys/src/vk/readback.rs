@@ -47,6 +47,12 @@ impl Uploads<'_> {
 impl Canvas {
     pub(super) fn record_capture(&self) {
         if let Some(staging) = &self.capture {
+            if let Some(scene) = &self.sdr {
+                self.record_codes(scene.image, staging);
+                self.record_host_read_barrier();
+                return;
+            }
+
             self.transition(
                 VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                 VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,

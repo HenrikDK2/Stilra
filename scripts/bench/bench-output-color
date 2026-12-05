@@ -13,9 +13,9 @@ import bench_paths
 from bench_slot import claim
 from flow_session import BIN, line, session
 
-OUTPUT_SIZE = "5120x1440"
-FRAMES = 36
-REPORTED_SAMPLES = 32
+OUTPUT_SIZE = "1920x1080" if "--smoke" in sys.argv else "5120x1440"
+FRAMES = 3 if "--smoke" in sys.argv else 36
+REPORTED_SAMPLES = 2 if "--smoke" in sys.argv else 32
 WORKLOAD_FULL = "full"
 WORKLOAD_FOCUS = "focus"
 HDR_MODES = ("off", "on")
@@ -163,6 +163,13 @@ def main():
         return
 
     print(TABLE_HEADER)
+
+    if "sdr-vulkan" in sys.argv[2:]:
+        for config in list(TUNINGS)[1:]:
+            signal.alarm(SCENARIO_ALARM_SECONDS)
+            measure("off", WORKLOAD_FULL, 1, config, "vulkan")
+
+        return
 
     if sys.argv[2:] == ["vulkan"]:
         for config in (None, *TUNINGS):

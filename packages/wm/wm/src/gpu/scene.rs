@@ -31,7 +31,6 @@ pub(super) fn visible(rect: Rect) -> bool {
 pub(super) fn software(state: &State) -> bool {
     (state.capture.reads_frame() && !state.capture.exclude.layout.restored.is_empty())
         || state.banner.is_some()
-        || state.sdr_output.is_some()
         || state.idle.veil.active()
 }
 

@@ -8,6 +8,7 @@
 
 use super::output_icc::read_profile;
 use crate::state::State;
+use std::rc::Rc;
 use stilra_color::{ColorDescription, IccProfile, Options, Rows, Transform};
 use wm_core::config::ColorTuning;
 
@@ -19,6 +20,8 @@ pub(crate) struct SdrOutput {
     /// Night light color temperature in kelvin; `None` is neutral.
     temperature: Option<f32>,
     rows: Rows,
+    pub(crate) transform: Transform,
+    pub(crate) lut: Rc<[u8; 1024]>,
     /// Per channel remap from converted codes to device codes (ICC tone response).
     correction: Option<[[u8; 256]; 3]>,
     /// Tuned copy of the composed frame, XRGB8888 little endian.
@@ -61,19 +64,26 @@ pub(crate) fn transform(
     Transform::new(&content, &display, options)
 }
 
-fn build_rows(
-    tuning: &ColorTuning,
-    temperature: Option<f32>,
-    profile: &Option<IccProfile>,
-) -> Rows {
-    transform(tuning, temperature, profile).rows()
-}
-
 impl SdrOutput {
     fn new(tuning: ColorTuning, temperature: Option<f32>, profile: Option<IccProfile>) -> Self {
+        let transform = transform(&tuning, temperature, &profile);
+        let correction = profile.as_ref().and_then(IccProfile::gamma22_correction);
+        let lut = Rc::new(std::array::from_fn(|byte| {
+            let code = byte / 4;
+
+            match byte % 4 {
+                3 => 255,
+                channel => correction
+                    .as_ref()
+                    .map_or(code as u8, |table| table[2 - channel][code]),
+            }
+        }));
+
         Self {
-            rows: build_rows(&tuning, temperature, &profile),
-            correction: profile.as_ref().and_then(IccProfile::gamma22_correction),
+            rows: transform.rows(),
+            transform,
+            correction,
+            lut,
             tuning,
             profile,
             temperature,
@@ -176,7 +186,8 @@ pub(crate) fn set_temperature(state: &mut State, kelvin: Option<f32>) {
     };
 
     output.temperature = kelvin;
-    output.rows = build_rows(&output.tuning, kelvin, &output.profile);
+    output.transform = transform(&output.tuning, kelvin, &output.profile);
+    output.rows = output.transform.rows();
     state.dirty.add(state.bounds());
 }
 

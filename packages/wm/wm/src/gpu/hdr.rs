@@ -115,7 +115,7 @@ fn native_texture(id: u32) -> u32 {
 }
 
 /// Push constants for `transform`; an `opaque` source ignores its alpha channel.
-fn shader(transform: &Transform, opaque: bool) -> Color {
+pub(super) fn shader(transform: &Transform, opaque: bool) -> Color {
     let params = transform.shader();
 
     Color {

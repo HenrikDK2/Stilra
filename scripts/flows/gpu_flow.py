@@ -3,6 +3,7 @@
 import animation_flow
 import capture_flow
 import capture_hdr_flow
+import color_sdr_flow
 import yuv_flow
 import gpu_hdr_flow
 from contextlib import contextmanager
@@ -332,6 +333,20 @@ def yuv_bottom():
     assert sum(row[0] == "dmabuf-gpu-texture" for row in rows) == 2, rows
 
 
+def sdr_capture():
+    with vulkan_only(config="output {\n brightness = 50%\n}\n") as s:
+        color = color_sdr_flow
+        color.assert_near(color.patch_pixel(s, "255 255 255"), (color.code(0.5),) * 3)
+        capture = capture_flow.Capture(s)
+        capture.request()
+        _, pixels = capture.frame()
+        x, y = color.PATCH
+        offset = (y * 320 + x) * 3
+        assert pixels[offset : offset + 3] == bytes([255] * 3)
+        capture.stop()
+        s.finish()
+
+
 def auto_without_device():
     with session("--renderer", "auto", env={"WM_VK_RENDER_NODE": "/no-render-device"}) as s:
         s.client(95)
@@ -352,6 +367,8 @@ if __name__ == "__main__":
         "capture-shm", lambda: vulkan_only(since="capture-session")
     )
     flows["capture-pq"] = lambda: capture_hdr_flow.capture_hdr_negotiated(vulkan_only)
+    flows["sdr-capture"] = sdr_capture
+    flows["sdr-response"] = lambda: color_sdr_flow.color_sdr_response(vulkan_only)
 
     for name in gpu_hdr_flow.SCENARIOS:
         flows[name] = lambda name=name: gpu_hdr_flow.compare(name, vulkan_only)

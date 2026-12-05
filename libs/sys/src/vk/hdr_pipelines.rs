@@ -18,6 +18,8 @@ pub(in crate::vk) struct HdrPipelines {
     pub(super) color: Handle,
     /// ENCODE on `pass`.
     pub(super) encode: Handle,
+    pub(super) sdr: Handle,
+    pub(super) sdr_layout: Handle,
 }
 
 impl Default for HdrPipelines {
@@ -26,6 +28,8 @@ impl Default for HdrPipelines {
             pass: null_mut(),
             color: null_mut(),
             encode: null_mut(),
+            sdr: null_mut(),
+            sdr_layout: null_mut(),
         }
     }
 }
@@ -41,6 +45,8 @@ impl HdrPipelines {
         unsafe {
             (functions.destroy_pipeline)(device, self.color, null());
             (functions.destroy_pipeline)(device, self.encode, null());
+            (functions.destroy_pipeline)(device, self.sdr, null());
+            (functions.destroy_layout)(device, self.sdr_layout, null());
             (functions.destroy_pass)(device, self.pass, null());
         }
     }
@@ -65,6 +71,14 @@ impl QuadPipelines {
         // SAFETY: as above.
         unsafe { (self.functions.destroy_shader)(self.device.device, encode, null()) };
         self.hdr.encode = result?;
+
+        self.hdr.sdr_layout = self.pipeline_layout_sets(&[self.set_layout, self.set_layout])?;
+        let sdr = self.module(shaders::SDR)?;
+        let result = self.pipeline_with(vertex, sdr, self.hdr.sdr_layout);
+
+        // SAFETY: pipeline creation has returned, so the module is no longer needed.
+        unsafe { (self.functions.destroy_shader)(self.device.device, sdr, null()) };
+        self.hdr.sdr = result?;
 
         Ok(())
     }

@@ -70,6 +70,7 @@ pub struct Canvas {
     pub(super) ycbcr: std::cell::RefCell<Vec<(YcbcrKey, Rc<YcbcrPipelines>)>>,
     /// Light and PQ images of the HDR output stage, made by its first frame.
     pub(super) hdr: Option<OutputStage>,
+    pub(super) sdr: Option<super::layers::EffectImage>,
     pub(super) capture: Option<Staging>,
     pub(super) capture_ready: bool,
     pub(super) capture_codes: Option<Staging>,
@@ -92,6 +93,7 @@ impl Canvas {
             created: Vec::new(),
             ycbcr: Default::default(),
             hdr: None,
+            sdr: None,
             capture: None,
             capture_ready: false,
             capture_codes: None,

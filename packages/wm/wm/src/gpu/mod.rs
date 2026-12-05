@@ -22,10 +22,12 @@ pub use options::Selection;
 use std::collections::HashMap;
 use std::io::Result;
 use std::os::fd::{AsFd, OwnedFd};
+use std::rc::Rc;
 use stilra_sys::{event::Poll, vk::Canvas};
 use wm_core::layout::Rect;
 
 pub const COMPLETE: u64 = 1 << 60;
+const SDR_LUT: u32 = u32::MAX;
 
 pub struct Renderer {
     canvas: Canvas,
@@ -40,6 +42,7 @@ pub struct Renderer {
     merged: Vec<Rect>,
     imports: dmabuf::Imports,
     native: hdr::NativeImages,
+    sdr_lut: Option<Rc<[u8; 1024]>>,
     /// Start of the measured frame in flight, for its GPU-inclusive compose time.
     measured_ns: Option<u64>,
 }
@@ -58,6 +61,7 @@ impl Renderer {
             merged: Vec::new(),
             imports: dmabuf::Imports::default(),
             native: hdr::NativeImages::default(),
+            sdr_lut: None,
             measured_ns: None,
         }
     }
@@ -114,7 +118,10 @@ impl Renderer {
         };
 
         uploads.retain(|id| {
-            mapped(id) || scene::ghost_shown(state, id) || hdr::native_shown(state, id)
+            (id == SDR_LUT && state.sdr_output.is_some())
+                || mapped(id)
+                || scene::ghost_shown(state, id)
+                || hdr::native_shown(state, id)
         });
         self.damage.retain(|id, _| mapped(*id));
         self.native.retain(mapped);
@@ -164,6 +171,41 @@ impl Renderer {
         }
 
         let (backdrops, refiltered) = effects::prepare(state, &mut uploads, &mut self.caches)?;
+
+        if let Some(output) = &state.sdr_output {
+            if uploads.texture(SDR_LUT, 256, 1, false)?
+                || self
+                    .sdr_lut
+                    .as_ref()
+                    .is_none_or(|lut| !Rc::ptr_eq(lut, &output.lut))
+            {
+                uploads.write(
+                    SDR_LUT,
+                    scene::area(Rect::new(0, 0, 256, 1)),
+                    output.lut.as_slice(),
+                    &[],
+                )?;
+                self.sdr_lut = Some(output.lut.clone());
+            }
+
+            let damage = state
+                .dirty
+                .iter()
+                .map(|r| r.clip(state.bounds()))
+                .filter(|r| scene::visible(*r))
+                .map(scene::area);
+            let fd = uploads.tuned_output(
+                SDR_LUT,
+                &hdr::shader(&output.transform, true),
+                damage,
+                |paint| {
+                    scene::paint(state, paint, &backdrops)?;
+                    lost::check(lost::Point::Submit)
+                },
+            )?;
+            return Ok((fd, refiltered));
+        }
+
         let mut paint = uploads.paint();
         scene::paint(state, &mut paint, &backdrops)?;
         lost::check(lost::Point::Submit)?;
