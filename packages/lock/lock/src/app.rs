@@ -1,5 +1,7 @@
 //! The lock client: Wayland state, input handling and the event loop.
 
+mod seat;
+
 use crate::{
     auth::{Auth, Verdict},
     identity::Identity,
@@ -19,15 +21,13 @@ use std::{
 use stilra_time::LocalTime;
 use stilra_ui::widgets::Secret;
 use stilra_wlclient::{
-    Deadline, KeyEvent, KeyMods, LockHandler, OutputHandler, OutputId, Outputs, Poll, Seat,
-    SeatHandler, SessionLock, Size, Source,
+    Deadline, KeyEvent, LockHandler, OutputHandler, OutputId, Outputs, Poll, Seat, SessionLock,
+    Size, Source,
     lock::ExtSessionLockManagerV1,
     monotonic_ns,
     wayland_client::{
         QueueHandle,
-        protocol::{
-            wl_compositor::WlCompositor, wl_seat::WlSeat, wl_shm::WlShm, wl_surface::WlSurface,
-        },
+        protocol::{wl_compositor::WlCompositor, wl_seat::WlSeat, wl_shm::WlShm},
     },
 };
 
@@ -252,32 +252,6 @@ impl OutputHandler for App {
 
     fn output_removed(&mut self, id: OutputId) {
         self.screens.remove(&id);
-    }
-}
-
-impl SeatHandler for App {
-    type Key = OutputId;
-
-    fn seat(&mut self) -> &mut Seat<OutputId> {
-        &mut self.seat
-    }
-
-    fn focus_key(&self, surface: &WlSurface) -> Option<OutputId> {
-        self.screens
-            .iter()
-            .find(|(_, screen)| screen.surface() == surface)
-            .map(|(id, _)| *id)
-    }
-
-    fn key_event(&mut self, _: OutputId, event: KeyEvent) {
-        self.type_key(event);
-    }
-
-    fn modifiers_changed(&mut self, _: OutputId, mods: KeyMods) {
-        if self.caps != mods.caps() {
-            self.caps = mods.caps();
-            self.redraw();
-        }
     }
 }
 
