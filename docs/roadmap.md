@@ -15,16 +15,16 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 | --- | --- |
 | OSD + power menu | shell |
 | Flow budgets at default scale, `bench-panel` icon stall | tests |
-| `session-lock-outputs` intermittent broken pipe | tests |
 | KMS fake/dry-run: VRR, timing, input hotplug, device-lost | KMS |
-| GPU captures, YUV overlay planes, bottom-sited chroma, Vulkan SDR tuning, GPU-only dma-buf cursors | GPU |
+| Per-output capture source and picker | outputs, screen sharing |
+| Reuse deep dive: shared friendly APIs (report) | libs |
+| Panel incremental repaint as shared `libs/` API | panel, libs |
 | `CTM` + `DEGAMMA_LUT` (dry run), ICC LUT pipelines, HDR portal capture | color |
 | ext-workspace group per output, per-output damage and frame callbacks, KMS multi-connector planning (dry run), nested host window per output, per-output `hdr` | outputs |
 
 ## Next (unblocked, not started)
 
-- **Outputs:** per-output capture source and picker (after screen sharing and GPU slices).
-- **Panel:** incremental repaint when workspace switch changes rail geometry.
+- None; owner queue is all started.
 
 ## Blocked
 
@@ -46,7 +46,7 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 - **Panel:** rail (clicks, installed apps, switcher, menu, tooltips, urgency), dashboard accordion (inline cards, per-app volume with icon and mute), calendar popup, sharp small text, Bluetooth pairing and device controls, microphone controls, slider keyboard focus, flows for calendar scroll/cards/icons/glyphs/wheel cycling/X11 urgency, incremental repaint on stable-geometry workspace switch.
 - **Panel system controls:** external output brightness, Night light toggle with schedule state, clickable keyboard layout indicator.
 - **Screen sharing:** portal screencast/screenshot, LIVE chip, PickColor, GlobalShortcuts with approval dialog, cursor modes, data-control, primary selection, shortcut management with search, Num Lock LED, stream-scaled cursor, metadata cursor slot, portal overlay integer-scale fallback.
-- **GPU (decision 0003):** Vulkan renderer, effects, planes, KMS scanout and GPU targets (fake device), Vulkan KMS draw, HDR output stage with XR30/PQ scanout, zero-copy dma-bufs, udmabuf, explicit sync, device-lost fallback, YCbCr sampling.
+- **GPU (decision 0003):** Vulkan renderer, effects, planes, KMS scanout and GPU targets (fake device), Vulkan KMS draw, HDR output stage with XR30/PQ scanout, zero-copy dma-bufs, udmabuf, explicit sync, device-lost fallback, YCbCr sampling, GPU captures, YUV overlay planes (fake device), bottom-sited chroma, tuned SDR on GPU, GPU-only dma-buf cursors.
 - **Scale:** nested window at host scale (no host resample), output scale, fractional scale in wm and `stilra-wlclient`, viewporter, XWayland native scaling, window geometry, client cursors, KMS cursor plane, XSETTINGS and X cursor size, frame-aware X resize, `wm-calibrate` at scale.
 - **Nested:** host-scale buffers and sharp text, live scale and resize, inner scale override, scaled input. Bench row `client_frames_nested_scaled`.
 - **Outputs:** multi-output phase 1 (output list, per-output workspaces, hotplug, crossing, layer shell).
