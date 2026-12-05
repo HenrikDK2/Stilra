@@ -50,6 +50,32 @@ pub(crate) struct Finished {
 }
 
 impl State {
+    /// Keep a copy that crossed the lock boundary from announcing old pixels.
+    pub(crate) fn capture_lock_changed(&mut self) {
+        let locked = self.session_lock.locked();
+        self.capture.sprite_generation = None;
+
+        for session in &mut self.capture.sessions {
+            if let Some(copy) = &mut session.copying {
+                copy.masked |= locked;
+            }
+
+            if let Some(bounds) = session.window.as_deref().map(super::window::Window::bounds) {
+                session.damage(bounds);
+            }
+        }
+
+        for stream in &mut self.capture.streams {
+            if let Some(copy) = &mut stream.copying {
+                copy.masked |= locked;
+            }
+
+            stream.damage_all();
+        }
+
+        self.sync_stream_states();
+    }
+
     /// The worker finished copies: complete their frames, stop what failed.
     pub(crate) fn capture_jobs_ready(&mut self) {
         let mut finished = std::mem::take(&mut self.capture.finished);

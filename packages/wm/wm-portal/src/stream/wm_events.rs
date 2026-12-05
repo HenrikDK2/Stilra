@@ -10,6 +10,7 @@ use crate::capture::{CaptureEvent, WmRequest};
 
 use std::os::fd::OwnedFd;
 use stilra_pipewire::meta::Region;
+use stilra_share_protocol::client::wm_share_session_v1::State;
 
 impl Stream {
     /// End of wm's offer: the first one connects the node, later ones
@@ -126,12 +127,25 @@ impl Stream {
             CaptureEvent::SlotDmabuf {
                 slot, plane: 0, fd, ..
             } => self.slot_dmabuf(slot, fd),
-            // Card states (frames show them) and extra viewer unlinking
-            // (no link control without a registry).
+            CaptureEvent::State { state } if state == State::Private as u32 => {
+                self.discard_live_frames(now_ns, requests);
+            }
+            // Extra viewer unlinking needs registry link control.
             CaptureEvent::SlotDmabuf { .. }
             | CaptureEvent::State { .. }
             | CaptureEvent::StopViewer { .. } => {}
         }
+    }
+
+    fn discard_live_frames(&mut self, now_ns: u64, requests: &mut Vec<WmRequest>) {
+        if let Some(slot) = self.slots.queued() {
+            self.slots.release_queued(slot);
+        }
+
+        // Stop keepalives from republishing the last desktop frame.
+        self.last_published = None;
+        self.last_pts = None;
+        self.arm(now_ns, requests);
     }
 
     /// Topology known: resolve the selection and create the wm session.

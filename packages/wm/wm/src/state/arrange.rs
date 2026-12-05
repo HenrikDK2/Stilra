@@ -93,12 +93,12 @@ impl State {
 
             let floating = self.model.floating(s.id);
 
-            if let Some(kind) = self.anim.relayout(s, rect, border, floating, &change) {
+            if !locked && let Some(kind) = self.anim.relayout(s, rect, border, floating, &change) {
                 self.trace.push(Event::Animation(kind, s.id, true));
                 animated = true;
             }
 
-            if self.anim.focus(s, active, &change) {
+            if !locked && self.anim.focus(s, active, &change) {
                 self.trace.push(Event::Animation("focus", s.id, true));
             }
 

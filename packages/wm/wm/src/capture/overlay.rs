@@ -83,7 +83,7 @@ impl Overlay<'_> {
                 }
 
                 match covered.mode {
-                    ExcludeMode::Mask => mask(target, part)?,
+                    ExcludeMode::Mask => fill(target, part, &MASK_ROW)?,
                     ExcludeMode::Blur => self.frost(target, covered.rect, part)?,
                 }
             }
@@ -145,13 +145,21 @@ impl Overlay<'_> {
     }
 }
 
-fn mask(target: &Target, part: Rect) -> io::Result<()> {
+pub(super) fn black(target: &Target, damage: &[Rect]) -> io::Result<()> {
+    static BLACK_ROW: [u8; MASK_RUN * 4] = [0; MASK_RUN * 4];
+
+    damage
+        .iter()
+        .try_for_each(|rect| fill(target, *rect, &BLACK_ROW))
+}
+
+fn fill(target: &Target, part: Rect, row: &[u8; MASK_RUN * 4]) -> io::Result<()> {
     for y in part.y..part.y + part.h {
         let mut x = part.x;
 
         while x < part.x + part.w {
             let run = (part.x + part.w - x).min(MASK_RUN as i32);
-            target.write_span(x, y, &MASK_ROW[..run as usize * 4])?;
+            target.write_span(x, y, &row[..run as usize * 4])?;
             x += run;
         }
     }

@@ -19,7 +19,12 @@ pub(super) fn copy_here(
     let target = &session.slots[index].target;
     let start = stilra_sys::time::monotonic_ns();
 
-    let copied = copy::run_then(delivery.source, damage.rects(), target, |target| {
+    let copy_rects = if delivery.masked { &[] } else { damage.rects() };
+    let copied = copy::run_then(delivery.source, copy_rects, target, |target| {
+        if delivery.masked {
+            return super::overlay::black(target, damage.rects());
+        }
+
         if let Some(overlay) = delivery.overlay {
             overlay.apply(target, damage.rects())?;
         }

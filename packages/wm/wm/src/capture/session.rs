@@ -195,6 +195,8 @@ impl Session {
 
 /// A worker copy into one slot, and what its frame reports once it lands.
 pub(crate) struct InFlight {
+    /// The lock began while the copy was pending; retry without publishing it.
+    pub(crate) masked: bool,
     pub(crate) index: usize,
     /// Rectangles the copy writes; they return to the slot if it stops early.
     pub(crate) damage: FrameDamage,

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Measure output and window capture copy cost on private headless outputs.
 
-Usage: bench-capture RELEASE_DIR [--smoke] [--hdr] [KIND ...] with KIND one of shm, sealed, dmabuf
-(ext-image-copy-capture) or wlr-shm, wlr-sealed, wlr-dmabuf (wlr-screencopy
-copy_with_damage). Reports
+Usage: bench-capture RELEASE_DIR [--smoke] [--hdr|--locked] [KIND ...]
+KIND is shm, sealed or dmabuf for ext-image-copy-capture, or wlr-shm, wlr-sealed or wlr-dmabuf for
+wlr-screencopy copy_with_damage. Reports
 main-thread copy time per delivered frame (p50/p99 µs) for full-damage photo
 content, a quarter-output terminal window and cell-damage terminal typing, per
 client buffer kind, at 1920x1080 and 5120x1440, for the output source, the
@@ -25,8 +25,9 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 import bench_paths
-from flow_session import BIN, HELPER, line, session
+from flow_session import BIN, HELPER, line, scratch, session
 from bench_capture_portal import CONTENT, WARMUP, portal_copies, portal_idle, share_compose
+from lock_flow import lock_client, lock_env, wait_drawn
 
 from bench_session import sample, stats
 from bench_slot import claim
@@ -245,6 +246,31 @@ def timeout(*_):
     raise TimeoutError("capture benchmark stalled")
 
 
+def locked_table(frames):
+    """Whole-output screencopy while the lock screen is mapped."""
+    for size in SIZES:
+        signal.alarm(120)
+
+        with scratch() as directory, session("--size", size, env=lock_env(directory)) as s:
+            lock = lock_client(s)
+            wait_drawn(lock)
+            client = capture_client(s, "wlr-sealed")
+
+            for _ in range(frames + WARMUP):
+                client.stdin.write(b"c\n")
+                client.stdin.flush()
+                line(client.stderr, b"captured ")
+
+            s.send("s", "e", "c", "r", "e", "t", "Return")
+            assert lock.wait() == 0
+            events = s.finish()
+
+        signal.alarm(0)
+        copies = [int(row[5].split("=")[1]) / 1000 for row in events if row[0] == "capture-frame"]
+        row = stats(copies[WARMUP:])
+        print(f"locked output {size}: copy p50 {row['p50']:.1f} µs, p99 {row['p99']:.1f} µs")
+
+
 def hdr_table(frames):
     print("\n| Output | HDR surface path | Compose p50 µs | p99 µs | Frame p50 µs | p99 µs |")
     print("| --- | --- | ---: | ---: | ---: | ---: |")
@@ -267,6 +293,10 @@ def main():
     smoke = "--smoke" in sys.argv
     frames = 2 if smoke else 120
     signal.signal(signal.SIGALRM, timeout)
+
+    if "--locked" in sys.argv:
+        locked_table(frames)
+        return
 
     # --hdr runs only the HDR surface table.
     if "--hdr" in sys.argv:

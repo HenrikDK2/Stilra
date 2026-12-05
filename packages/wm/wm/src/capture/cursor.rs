@@ -359,6 +359,11 @@ impl State {
         let size = Rect::new(0, 0, image.width as i32, image.height as i32);
         let resized = self.capture.sprite_size != (size.w, size.h);
         self.capture.sprite = sprite_bytes(image);
+
+        if self.session_lock.locked() {
+            self.capture.sprite.fill(0);
+        }
+
         self.capture.sprite_size = (size.w, size.h);
 
         for session in &mut self.capture.sessions {

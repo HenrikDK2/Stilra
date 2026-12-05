@@ -35,7 +35,13 @@ impl State {
 
         let bounds = Rect::new(0, 0, self.w, self.h);
         self.refresh_cursor_sprite();
-        let pointer = cursor::sprite_rect(self.host.position, bounds, &self.cursor);
+        let locked = self.session_lock.locked();
+
+        let pointer = if locked {
+            None
+        } else {
+            cursor::sprite_rect(self.host.position, bounds, &self.cursor)
+        };
         let moved_ns = self.capture.pointer.update(pointer.as_ref());
         self.report_cursors(pointer.as_ref());
         self.flush_window_capture();
@@ -75,12 +81,16 @@ impl State {
             lease: None,
         };
 
-        let overlay = underlay::overlay(
-            &self.capture.exclude,
-            &self.capture.underlay,
-            &self.frame,
-            self.w,
-        );
+        let overlay = if locked {
+            None
+        } else {
+            underlay::overlay(
+                &self.capture.exclude,
+                &self.capture.underlay,
+                &self.frame,
+                self.w,
+            )
+        };
 
         let mut failed = Vec::new();
 
@@ -117,6 +127,7 @@ impl State {
                 bounds,
                 cursor,
                 overlay,
+                masked: false,
                 composed_ns,
                 prepare_ns: 0,
                 trace: &mut self.trace,
@@ -186,6 +197,8 @@ pub(super) struct Delivery<'a> {
     pub(super) cursor: Option<cursor::Placed>,
     /// Excluded content drawn over the copy; `None` without exclusions.
     pub(super) overlay: Option<&'a Overlay<'a>>,
+    /// Fill the damaged pixels with black without reading the source.
+    pub(super) masked: bool,
     pub(super) composed_ns: u64,
     /// Time spent preparing the source image (window composite), reported with the copy.
     pub(super) prepare_ns: u64,
@@ -195,6 +208,18 @@ pub(super) struct Delivery<'a> {
     pub(super) lender: Option<Lender<'a>>,
     /// The output's PQ pixels for XRGB2101010 buffers; `None` when unavailable.
     pub(super) hdr: Option<&'a Source<'a>>,
+}
+
+impl<'a> Delivery<'a> {
+    /// XRGB2101010 receives PQ pixels without a sprite, overlay or worker copy.
+    fn use_hdr(&mut self) -> Option<()> {
+        self.source = self.hdr?;
+        self.cursor = None;
+        self.overlay = None;
+        self.lender = None;
+
+        Some(())
+    }
 }
 
 /// Fill the session's captured frame if it has damage. `Err` means the session must stop.
@@ -240,19 +265,11 @@ pub(super) fn deliver(session: &mut Session, delivery: Delivery<'_>) -> Result<(
 
     trace_format(session, index, delivery.bounds, delivery.trace);
 
-    // An XRGB2101010 buffer receives the PQ pixels: no sprite, mask or worker copy.
     let mut delivery = delivery;
 
-    if session.slots[index].hdr {
-        let Some(source) = delivery.hdr else {
-            fail(session, FailureReason::BufferConstraints);
-            return Ok(());
-        };
-
-        delivery.source = source;
-        delivery.cursor = None;
-        delivery.overlay = None;
-        delivery.lender = None;
+    if session.slots[index].hdr && delivery.use_hdr().is_none() {
+        fail(session, FailureReason::BufferConstraints);
+        return Ok(());
     }
 
     // The sprite as this buffer shows it: clipped to the crop, hotspot at its origin.
@@ -300,10 +317,9 @@ pub(super) fn deliver(session: &mut Session, delivery: Delivery<'_>) -> Result<(
         Ok(Some(fence)) => {
             delivery.poll.watch(fence.as_fd(), TOKEN).map_err(|_| ())?;
             session.fence = Some(fence);
-            let id = session.id;
             delivery
                 .trace
-                .push(Event::Capture(CaptureEvent::Busy { id }));
+                .push(Event::Capture(CaptureEvent::Busy { id: session.id }));
             return Ok(());
         }
         Err(_) => {
@@ -315,6 +331,7 @@ pub(super) fn deliver(session: &mut Session, delivery: Delivery<'_>) -> Result<(
     let job = handoff::Job {
         index,
         damage,
+        masked: delivery.masked,
         draw,
         stride: delivery.source.stride,
         composed_ns: delivery.composed_ns,
@@ -322,7 +339,7 @@ pub(super) fn deliver(session: &mut Session, delivery: Delivery<'_>) -> Result<(
     };
 
     match delivery.lender {
-        Some(lender) if delivery.overlay.is_none() => {
+        Some(lender) if delivery.overlay.is_none() || delivery.masked => {
             handoff::submit(session, job, lender, delivery.poll)
         }
         _ => copy_here(session, &job, delivery),

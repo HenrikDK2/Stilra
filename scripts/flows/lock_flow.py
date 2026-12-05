@@ -5,7 +5,11 @@ import signal
 import stat
 import subprocess as sp
 
+from capture_flow import Capture
+from capture_window_flow import SharedWindow, WindowCapture
 from flow_session import BIN, line, scratch, session
+from screencopy_flow import Screencopy
+from share_portal import portal_session
 
 CLIENT = 200
 
@@ -167,6 +171,43 @@ def session_lock_outputs():
 
         s.send("s", "e", "c", "r", "e", "t", "Return")
         assert lock.wait() == 0
+        s.finish()
+
+
+def session_lock_capture():
+    with scratch() as directory, portal_session(env=lock_env(directory)) as (s, portal):
+        SharedWindow(s, CLIENT, plain=True)
+        captures = (Capture(s), Screencopy(s, "screencopy-shm"), WindowCapture(s))
+        window_pixels = bytes((CLIENT,)) * (32 * 3)
+
+        for capture in captures:
+            capture.request()
+            assert window_pixels in capture.frame()[1]
+
+        portal.ok("source out output WM-1")
+        portal.negotiate("session main out 1 0 0 0")
+        portal.cmd("pool main 2")
+        portal.ok("arm main 0")
+        assert window_pixels in portal.frame("main")[1]
+
+        lock = lock_client(s)
+        wait_drawn(lock)
+        screen = s.pixels()
+        assert window_pixels not in screen
+
+        for capture in captures:
+            capture.request()
+            _, pixels = capture.frame()
+            expected = bytes(len(screen)) if isinstance(capture, WindowCapture) else screen
+            assert pixels == expected
+
+        portal.ok("arm main 0")
+        assert portal.frame("main")[1] == bytes(len(screen))
+        s.send("s", "e", "c", "r", "e", "t", "Return")
+        assert lock.wait() == 0
+
+        portal.ok("arm main 0")
+        assert window_pixels in portal.frame("main")[1]
         s.finish()
 
 

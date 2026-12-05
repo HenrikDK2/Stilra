@@ -205,6 +205,8 @@ impl State {
         self.trace.push(Event::Number("lock-client", 1));
 
         if !was_locked {
+            self.cancel_animations_for_lock();
+            self.capture_lock_changed();
             self.trace.push(Event::Number("session-lock", 1));
         }
 
@@ -220,6 +222,7 @@ impl State {
 
         self.session_lock.locked = false;
         self.session_lock.owner = None;
+        self.capture_lock_changed();
         self.trace.push(Event::Number("session-lock", 0));
         self.session_changed();
     }

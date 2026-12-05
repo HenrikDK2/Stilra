@@ -102,6 +102,7 @@ from yuv_flow import FLOWS as YUV_FLOWS
 from calibrate_flow import calibrate
 from lock_flow import (
     session_lock,
+    session_lock_capture,
     session_lock_crash,
     session_lock_outputs,
     session_lock_password,
@@ -193,6 +194,7 @@ if __name__ == "__main__":
             bench,
             calibrate,
             session_lock,
+            session_lock_capture,
             session_lock_crash,
             session_lock_outputs,
             session_lock_password,
