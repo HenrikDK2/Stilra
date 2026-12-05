@@ -89,7 +89,12 @@ impl Imports {
             return Ok(false);
         };
 
-        uploads.dmabuf(surface.id, texture, alpha, WriteFence::Implicit)?;
+        let writes = match surface.explicit_acquire() {
+            Some(fence) => WriteFence::Explicit(fence),
+            None => WriteFence::Implicit,
+        };
+
+        uploads.dmabuf(surface.id, texture, alpha, writes)?;
 
         Ok(true)
     }

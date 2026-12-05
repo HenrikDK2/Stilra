@@ -23,7 +23,7 @@ fn buffer(
 
 /// A device image shared as a `wl_buffer` of `fourcc` (same memory layout as AR24),
 /// and its dma-buf.
-fn export(
+pub(super) fn export(
     dev: &Rc<Device>,
     (fourcc, modifier): (&[u8; 4], Modifier),
     manager: &manager::ZwpLinuxDmabufV1,

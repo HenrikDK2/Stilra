@@ -1,6 +1,8 @@
 use super::*;
 #[path = "dmabuf_gpu_client.rs"]
 mod gpu;
+#[path = "dmabuf_syncobj_client.rs"]
+mod syncobj;
 use std::fs::File;
 use std::os::unix::fs::{FileExt, MetadataExt};
 use wayland_client::{Proxy, globals::GlobalList};
@@ -102,6 +104,16 @@ pub(super) fn exercise(
 ) -> Result<()> {
     let q = &queue.handle();
     let manager: manager::ZwpLinuxDmabufV1 = g.bind(q, 4..=4, ())?;
+
+    if mode.starts_with("dma-syncobj") {
+        let context = syncobj::Context {
+            globals: g,
+            manager: &manager,
+            conn,
+        };
+
+        return syncobj::exercise(mode, s, queue, &context);
+    }
 
     if mode.starts_with("dma-gpu") {
         return gpu::exercise(mode, s, &manager, queue, role);

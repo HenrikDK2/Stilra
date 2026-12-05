@@ -21,6 +21,8 @@ pub(super) struct Commit {
     pub(super) color: Color,
     pub(super) fence: Option<OwnedFd>,
     pub(super) needs_copy: bool,
+    /// The buffer came with an explicit acquire point (`fence` waits on it).
+    pub(super) explicit: bool,
     pub(super) buffer: Option<Option<WlBuffer>>,
     pub(super) damage: Vec<wm_core::layout::Rect>,
     pub(super) callbacks: Vec<WlCallback>,

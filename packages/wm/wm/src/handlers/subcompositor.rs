@@ -23,6 +23,11 @@ impl Subsurface {
         self.offset
     }
 
+    /// Whether a cached commit waiting for the parent attaches `buffer`.
+    pub(crate) fn caches(&self, buffer: &wl_buffer::WlBuffer) -> bool {
+        self.buffer.as_ref().and_then(Option::as_ref) == Some(buffer)
+    }
+
     fn replace_buffer(&mut self, next: Option<wl_buffer::WlBuffer>) {
         if self.buffer.as_ref() == Some(&next) {
             return;
@@ -138,6 +143,10 @@ impl State {
         let Some(s) = self.surfaces.iter_mut().find(|s| s.obj == *obj) else {
             return;
         };
+
+        if !s.commit_sync(&mut self.dma_release.syncobj) {
+            return;
+        }
 
         if s.representation.is_some()
             && !s.validate_representation(

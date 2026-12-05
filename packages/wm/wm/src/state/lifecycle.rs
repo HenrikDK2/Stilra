@@ -14,6 +14,7 @@ impl State {
             dma: Default::default(),
             map_generation: 0,
             color: None,
+            sync: None,
             tearing: Default::default(),
             scaling: Default::default(),
             representation: None,

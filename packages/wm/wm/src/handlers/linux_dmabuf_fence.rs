@@ -3,6 +3,7 @@ use super::{
     commit::{Color, Commit},
 };
 
+use crate::handlers::linux_drm_syncobj::Acquire;
 use crate::state::State;
 
 use std::{
@@ -32,9 +33,13 @@ pub(crate) struct Pending {
 
 impl State {
     pub(crate) fn defer_dma(&mut self, index: usize, callbacks: Option<usize>) -> bool {
-        if self.latch_for_scanout(index) {
+        let Ok(acquire) = self.take_acquire(index) else {
+            return true;
+        };
+
+        let Some(acquire) = self.latch_with(index, acquire) else {
             return false;
-        }
+        };
 
         let surface = &mut self.surfaces[index];
         let image = surface
@@ -42,22 +47,23 @@ impl State {
             .as_ref()
             .and_then(Option::as_ref)
             .and_then(|buffer| buffer.data::<Image>());
-        let acquire = || -> io::Result<Option<OwnedFd>> {
-            let Some(image) = image.filter(|image| image.map.is_some()) else {
-                return Ok(None);
-            };
+        let gpu_image = image.filter(|image| {
+            image.map.is_none() && crate::gpu::dmabuf::needs_copy(&mut self.gpu, surface)
+        });
+        let idle = surface.dma.queue.is_empty() && !surface.dma.restoring;
 
-            let fd = export_sync_file(image.fd.as_fd(), Access::Read)?;
+        // Vulkan samples a GPU buffer in place when the commit applies now: it waits on
+        // a pending acquire fence itself.
+        let gpu_reader =
+            idle && gpu_image.is_none() && image.is_some_and(|image| image.map.is_none());
 
-            if sync_file_ready(fd.as_fd())? {
-                return Ok(None);
-            }
-
-            self.dma_poll.watch(fd.as_fd(), TOKEN)?;
-            Ok(Some(fd))
+        let (fence, shown) = match acquire.wait(gpu_reader, &self.dma_poll) {
+            Ok(Some(explicit)) => (Ok(explicit.wait), Some(explicit.shown)),
+            Ok(None) => (implicit_fence(image, &self.dma_poll), None),
+            Err(error) => (Err(error), None),
         };
 
-        let fence = match acquire() {
+        let fence = match fence {
             Ok(fence) => fence,
             Err(_) => {
                 surface
@@ -72,11 +78,10 @@ impl State {
             return true;
         }
 
-        let gpu_image = image.filter(|image| {
-            image.map.is_none() && crate::gpu::dmabuf::needs_copy(&mut self.gpu, surface)
-        });
-        let idle = surface.dma.queue.is_empty() && !surface.dma.restoring;
-        let needs_copy = gpu_image.is_some() && !idle;
+        // The copier waits on implicit fences only: behind a pending acquire point it
+        // starts once the point signaled.
+        let explicit_wait = shown.is_some() && fence.is_some();
+        let needs_copy = gpu_image.is_some() && (!idle || explicit_wait);
 
         if idle {
             if let Some(image) = gpu_image {
@@ -90,17 +95,27 @@ impl State {
                     && surface.pending.as_ref().and_then(Option::as_ref)
                         == surface.dma.current.as_ref();
                 if surface.dma.retain_pixels {
+                    surface.show_acquire(shown);
                     return false;
                 }
 
-                surface.dma.active_copy =
-                    self.copier
-                        .start(image, surface.dma.spare.take(), &self.dma_poll);
+                if !explicit_wait {
+                    surface.dma.active_copy =
+                        self.copier
+                            .start(image, surface.dma.spare.take(), &self.dma_poll);
+                }
             }
 
             if fence.is_none() && surface.dma.active_copy.is_none() {
+                surface.show_acquire(shown);
                 return false;
             }
+        }
+
+        if explicit_wait {
+            let id = surface.id.into();
+            self.trace
+                .push(crate::trace::Event::Number("syncobj-wait", id));
         }
 
         let shm_lease = surface
@@ -116,6 +131,7 @@ impl State {
             color: Color::default(),
             fence,
             needs_copy,
+            explicit: shown.is_some(),
             buffer: None,
             damage: Vec::new(),
             opaque: None,
@@ -134,11 +150,31 @@ impl State {
         true
     }
 
+    /// Latches the commit for a KMS plane with its acquire fence (`None`), or hands
+    /// `acquire` back. KMS can wait on an acquire point's fence, but not on a point
+    /// no fence was submitted for.
+    fn latch_with(&mut self, index: usize, acquire: Acquire) -> Option<Acquire> {
+        let unsubmitted = matches!(acquire, Acquire::Unsubmitted(_));
+
+        if unsubmitted || !self.latch_for_scanout(index) {
+            return Some(acquire);
+        }
+
+        let shown = match acquire.wait(true, &self.dma_poll) {
+            Ok(explicit) => explicit.map(|explicit| explicit.shown),
+            Err(_) => None,
+        };
+
+        self.surfaces[index].show_acquire(shown);
+
+        None
+    }
+
     /// A dma-buf bound for a KMS plane (primary or overlay) latches at once: KMS waits on
     /// its acquire fence (`IN_FENCE_FD`, `Scanout::show`) instead of the compositor, and
     /// GPU dma-bufs skip the Vulkan copier while on the plane. Composed buffers keep the
-    /// CPU wait until the renderer can wait on fences. Explicit sync
-    /// (`linux-drm-syncobj-v1`) adds its acquire point here.
+    /// CPU wait until the renderer can wait on fences. With explicit sync
+    /// (`linux-drm-syncobj-v1`) KMS waits on the acquire point's fence instead.
     ///
     /// A CPU-readable buffer qualifies only on a mapped surface already on a plane: one
     /// that ends up composed waits for its fence when its pixels are read. A GPU buffer
@@ -229,6 +265,8 @@ impl State {
 
                 let mut commit = surface.dma.queue.pop_front().unwrap();
                 commit.swap(surface);
+                // Its acquire point signaled before it got here.
+                surface.show_acquire(commit.explicit.then_some(None));
                 let mut pending_callbacks =
                     surface.callbacks.split_off(surface.committed_callbacks);
                 surface.callbacks.append(&mut commit.callbacks);
@@ -246,6 +284,26 @@ impl State {
     }
 }
 
+/// The implicit write fence of a CPU-readable dma-buf, watched by `poll`, or `None`
+/// once its rendering finished.
+fn implicit_fence(
+    image: Option<&Image>,
+    poll: &stilra_sys::event::Poll,
+) -> io::Result<Option<OwnedFd>> {
+    let Some(image) = image.filter(|image| image.map.is_some()) else {
+        return Ok(None);
+    };
+
+    let fd = export_sync_file(image.fd.as_fd(), Access::Read)?;
+
+    if sync_file_ready(fd.as_fd())? {
+        return Ok(None);
+    }
+
+    poll.watch(fd.as_fd(), TOKEN)?;
+    Ok(Some(fd))
+}
+
 impl Pending {
     pub(crate) fn leave_copy_path(&mut self) {
         self.spare = None;
@@ -257,7 +315,7 @@ impl Pending {
         self.queue.is_empty()
     }
 
-    pub(super) fn holds(&self, buffer: &WlBuffer) -> bool {
+    pub(crate) fn holds(&self, buffer: &WlBuffer) -> bool {
         self.current.as_ref() == Some(buffer)
             || self
                 .queue

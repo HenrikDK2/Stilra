@@ -55,6 +55,7 @@ pub(crate) mod input_lock;
 pub(crate) mod input_method;
 mod layer_shell;
 pub(crate) mod linux_dmabuf;
+pub(crate) mod linux_drm_syncobj;
 pub mod output;
 pub mod panel;
 mod positioner;
@@ -82,6 +83,7 @@ pub fn register(d: &DisplayHandle) -> std::io::Result<()> {
     background_effect::register(d);
     color_management::register(d);
     linux_dmabuf::register(d)?;
+    linux_drm_syncobj::register(d);
     color_representation::register(d);
     cursor_shape::register(d);
     presentation::register(d);

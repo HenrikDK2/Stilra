@@ -322,7 +322,11 @@ impl State {
             destination.h,
         );
 
-        let fence = import::acquire_fence(image);
+        let fence = match surface.explicit_acquire() {
+            Some(acquire) => acquire.and_then(|fence| fence.try_clone_to_owned().ok()),
+            None => import::acquire_fence(image),
+        };
+
         let fence_fd = fence.as_ref().map(AsRawFd::as_raw_fd);
         scanout.fences.extend(fence);
 
