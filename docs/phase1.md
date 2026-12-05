@@ -1,12 +1,12 @@
 # Phase 1 spec
 
-Minimal tiling Wayland compositor. Deferred: panels, widgets, themes, animations, GPU composition, KMS backend.
+Minimal tiling Wayland compositor. Deferred: panels, widgets, themes, GPU composition, KMS backend.
 
 ## Behavior
 
 - Tiling per workspace using the workspace's current layout (see Config).
 - New window: focused, takes slot 1. Close: focus the next.
-- Border 2 px: distinct color when focused, dim otherwise.
+- Border 2 px: `outline-active` when focused, `outline-inactive` otherwise (see Animations).
 - Layout never waits for the client: a new window maps on its first buffer (configured for its predicted slot); a retiled window shows its last buffer in its new tile at once, cropped, and until it commits after acking the new size, its edge pixels repeat to fill the tile (never a blank area).
 - Focus: prefer perpendicular overlap and nearest facing edge in the arrow's direction; otherwise nearest center. No wraparound.
 - Pointer focus (`focus-follows-mouse = yes`, default; `no` = click only; applies on reload): real pointer motion focuses the window under the pointer (topmost wins, XWayland same). Windows moving under a still pointer (retile, animation, workspace switch, close) never move focus. No focus change while a button is held, during Mod drag/resize, under a popup grab, or while an exclusive-keyboard layer surface (launcher, lock) is mapped. Layer surfaces, popups and X11 override-redirect windows never take focus by hover. No pointer warp. A click focuses the window under it in both modes.
@@ -66,6 +66,7 @@ Top level:
 - `keybinds { }`: one block; entries override the default table below.
 - `app <app-id> { }`: one per application; `*` allowed at either end of the id; case-sensitive. X11 windows match by class.
 - `screenshare { }`: one block; see `screenshare` below and Screen sharing.
+- `animations { }`, `animations = on|off`: see Animations.
 
 `layout`:
 - `columns`: widths left to right, as percentages or bare weights; normalized to the output width.
@@ -247,6 +248,36 @@ wallpaper {
 - Slideshow interval starts after presentation of each completed image. Slide pushes left; wipe reveals from the left.
 - wm starts the sibling `wallpaper` executable or searches PATH. A changed block restarts it, removal stops it, and an unchanged block preserves it. A failed child gets one retry, then stderr and an on-screen notice.
 - Idle: zero wakeups between slideshow changes; no redraw outside transitions.
+
+## Animations
+
+```
+animations {
+    enabled   = yes            # yes | no; `animations = off` is the same as enabled = no
+    speed     = 1.0            # 0.1..10; durations are divided by it
+    open      = ease-out 160ms # <curve> <duration> | off
+    close     = ease-out 140ms
+    retile    = ease-out 180ms
+    workspace = ease-out 200ms
+    focus     = ease 150ms
+}
+
+window {
+    outline-active   = #44a4da     # #rrggbb or #rrggbbaa
+    outline-inactive = #363e44
+}
+```
+
+- Curves: `linear`, `ease`, `ease-in`, `ease-out`, `ease-in-out` (CSS cubic-bezier). `off` or `enabled = no` makes that change instant. A valid reload applies to animations started after it.
+- Open: the window fades 0 -> 1 and scales 92 % -> 100 % about its tile center, starting at its first buffer. It has keyboard focus and input from that moment.
+- Close: the client and surface go at once; a snapshot of the last buffer fades out and shrinks to 92 %. Windows hidden from screen sharing, held for direct presentation, fullscreen or being dragged close instantly.
+- Retile: when a tiled window's rectangle changes (open, close, swap, layout switch, reserved space), it moves from the rectangle drawn now to the new one. While it animates and the client has not committed the new size, its current buffer is stretched over the animated content area; after the animation, edge padding applies as in Behavior.
+- Workspace switch: the old workspace's windows slide out and the new one's slide in horizontally, from the right for a higher number, from the left for a lower one.
+- Focus: the border color fades between `outline-inactive` and `outline-active`; only border strips are redrawn, window content and blur caches are untouched. Translucent outline colors blend over what lies beneath.
+- No animation while an interactive move or resize follows the pointer, or for fullscreen windows (enter, exit, open, workspace): direct presentation starts at once. Floating windows do not retile.
+- Animations advance once per frame on the existing frame clock; input never waits on them. With none running, nothing wakes. Each frame damages only the old and new animated rectangles (border strips for focus). While a window moves, direct presentation and frame-image composition stay off. Vulkan draws moving and fading windows; closing snapshots and windows sliding out compose in software.
+- `outline-active`, `outline-inactive` also work per `app` block; later matching rules win.
+- Tests: `WM_TEST_TIME_SCALE` divides durations; `WM_TEST_ANIMATIONS=off` forces animations off (flow default); `WM_TEST_ANIMATION_FRAMES=<dir>` writes every software frame as PPM; `--dump` requests wait until animations rest.
 
 ## Panel
 
@@ -480,6 +511,7 @@ Exception: surfaces in a captured toplevel's tree that are hidden (covered, othe
 | `autostart` | child pid | configured start command spawned |
 | `x_map_request` | XID | WM received X11 MapRequest |
 | `map` | window id | first buffer commit of a new toplevel |
+| `animation` | `<kind>:<window id>:start\|end` | animation started or finished; kinds `open`, `close`, `retile`, `workspace`, `focus` |
 | `focus` | surface id, or 0 for no focus | keyboard focus changed |
 | `float` | window id:0 or 1 | returned to tiling or became floating |
 | `blur` | surface id | backdrop recomputed for the surface |
