@@ -16,6 +16,7 @@ impl State {
         };
 
         self.surfaces.push(Surface {
+            log: Default::default(),
             dma: Default::default(),
             map_generation: 0,
             color: None,
@@ -223,6 +224,8 @@ impl State {
 
         self.surfaces.retain_mut(|s| {
             if s.gone() {
+                s.cancel_map_timeout(&mut self.mapping_log);
+
                 if let Some(gpu) = &mut self.gpu {
                     gpu.forget(s.id);
                 }

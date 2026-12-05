@@ -11,6 +11,63 @@ use stilra_os::AtomicWrite;
 use stilra_ui::Rect;
 use stilra_wlclient::clipboard;
 
+use super::{Command, Editor, Selection};
+
+impl Editor {
+    pub(super) fn apply_pending(&mut self) {
+        let Some(command) = self.pending.take() else {
+            return;
+        };
+
+        let (operation, path) = match &command {
+            Command::Window(..) => ("window", None),
+            Command::Copy => ("copy", None),
+            Command::Save(folder) => ("save", Some(folder.clone())),
+        };
+
+        let result = match command {
+            Command::Window(output, rect, id, border) => self.capture.window(&id).map(|still| {
+                if let Some(bounds) = self.bounds(output) {
+                    let mut selection = Selection::new(output, bounds);
+                    selection.crop.set(rect);
+                    selection.window = selection
+                        .crop
+                        .rect()
+                        .map(|area| (area, border.surround(still)));
+                    selection.confirmed = true;
+                    self.selection = Some(selection);
+                }
+            }),
+            Command::Copy => self.png().and_then(|png| {
+                self.clipboard = Some(copy(png)?);
+                self.notice = Some("PNG copied".into());
+                Ok(())
+            }),
+            Command::Save(folder) => self.png().and_then(|png| {
+                write(&png, &folder)?;
+                self.closed = true;
+                Ok(())
+            }),
+        };
+
+        if let Err(error) = result {
+            let errno = error
+                .downcast_ref::<io::Error>()
+                .and_then(io::Error::raw_os_error);
+            stilra_log::warn!(
+                "action",
+                operation = operation,
+                path = path,
+                errno = errno,
+                "screenshot action failed: {error}"
+            );
+            self.notice = Some(error.to_string());
+        }
+
+        self.change();
+    }
+}
+
 pub(super) fn png(pixels: &[u32], stride: usize, crop: Rect) -> io::Result<Vec<u8>> {
     let width = crop.width as usize;
     let height = crop.height as usize;

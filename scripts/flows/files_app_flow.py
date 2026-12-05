@@ -22,12 +22,15 @@ def files_session(
     config=CONFIG,
     prepare=lambda _: None,
     wm_config="",
+    wm_env=None,
     app_env=None,
     home=None,
     session_bus=False,
     start_path=None,
 ):
-    with session("--size", size, config=wm_config, env={"WM_BENCH_SIZE": size}) as display:
+    with session(
+        "--size", size, config=wm_config, env={"WM_BENCH_SIZE": size, **(wm_env or {})}
+    ) as display:
         home = home or display.path / "home"
         home.mkdir()
         prepare(home)

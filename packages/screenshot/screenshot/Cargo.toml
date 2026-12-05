@@ -8,4 +8,5 @@ workspace = true
 
 [dependencies]
 stilra-app = { workspace = true, features = ["screenshot"] }
+stilra-log.workspace = true
 stilra-os.workspace = true

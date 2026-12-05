@@ -41,7 +41,9 @@ impl Devices {
 
     pub fn release(self) -> io::Result<()> {
         drop(self.inputs);
-        self.seat.release_control()
+        self.seat.release_control().inspect(|()| {
+            stilra_log::info!("logind", "seat control released");
+        })
     }
 
     pub fn discover(&mut self, options: &Options) -> Result<Plan> {

@@ -21,9 +21,21 @@ impl Resolver {
     /// `requested` lists the configured theme and its fallbacks in priority order.
     pub fn build(requested: &[&str]) -> Self {
         let icon_dirs = dirs::icon_dirs();
+        let chain = theme::chain(requested, &icon_dirs);
+
+        if let Some(name) = requested.first()
+            && !chain.iter().any(|theme| theme.name == *name)
+        {
+            stilra_log::warn!(
+                "icon",
+                requested = name,
+                fallback = chain.first().map(|theme| theme.name.as_str()),
+                "icon theme unavailable"
+            );
+        }
 
         Self {
-            chain: theme::chain(requested, &icon_dirs),
+            chain,
             applications: Applications::installed(),
             pixmaps: dirs::pixmap_dirs(),
         }

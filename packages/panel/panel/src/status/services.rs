@@ -23,9 +23,16 @@ impl crate::State {
 
         for (_, screen) in self.screens.iter_mut() {
             for command in screen.commands.drain(..) {
+                let operation = command.operation();
+
                 match services.command(self.panel.as_ref(), command) {
                     Ok(update) => changed |= update,
-                    Err(error) => stilra_log::warn!("app", "panel control: {error}"),
+                    Err(error) => stilra_log::warn!(
+                        "action",
+                        operation = operation,
+                        errno = error.raw_os_error(),
+                        "panel control failed: {error}"
+                    ),
                 }
             }
         }

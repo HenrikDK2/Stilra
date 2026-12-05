@@ -11,7 +11,7 @@ packages/<component>/<crate>/
     stilra.desktop   Wayland session entry
     wm/              bin `wm`: compositor process (I/O, protocols, wiring)
       src/bin/stilra-session.rs  session launcher and activation environment import
-      src/diagnostics.rs  startup output and Wayland protocol error reporting
+      src/diagnostics.rs and diagnostics/  renderer, output, client, surface and frame diagnostics
       protocols/blur.xml  KDE blur protocol from plasma-wayland-protocols (LGPL-2.1-or-later)
     wm-core/         lib `wm-core`: pure WM model (no I/O, no deps, no unsafe)
     wm-bench/        bin `wm-bench`: key and pointer injection, latency/resource measurement

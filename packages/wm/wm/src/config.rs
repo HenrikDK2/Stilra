@@ -51,6 +51,12 @@ pub fn saved(
         };
 
         s.trace.push(crate::trace::Event::Config(status));
+        stilra_log::info!(
+            "config",
+            result = status,
+            path = path,
+            "configuration reload finished"
+        );
         // Child processes share stderr. Emit the complete record in one write.
         eprint!("{message}");
     }

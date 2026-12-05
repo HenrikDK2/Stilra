@@ -14,11 +14,26 @@ use wayland_server::{DisplayHandle, backend::ClientData};
 struct Peer;
 
 impl ClientData for Peer {
+    fn initialized(&self, client: wayland_server::backend::ClientId) {
+        stilra_log::info!(
+            "client",
+            client = client,
+            app_id = "stilra-greeter",
+            "client connected"
+        );
+    }
+
     fn disconnected(
         &self,
         client: wayland_server::backend::ClientId,
         reason: wayland_server::backend::DisconnectReason,
     ) {
+        stilra_log::info!(
+            "client",
+            client = client,
+            app_id = "stilra-greeter",
+            "disconnected"
+        );
         crate::diagnostics::disconnected(client, reason);
     }
 }

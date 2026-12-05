@@ -24,11 +24,24 @@ fn main() -> ExitCode {
     let _logs = stilra_log::init("stilra-session");
 
     match signals.and_then(launch) {
-        Ok(status) => ExitCode::from(
-            status
+        Ok(status) => {
+            let code = status
                 .code()
-                .unwrap_or_else(|| 128 + status.signal().unwrap_or_default()) as u8,
-        ),
+                .unwrap_or_else(|| 128 + status.signal().unwrap_or_default());
+
+            if status.success() {
+                stilra_log::info!("session", exit_code = code, "session exited");
+            } else {
+                stilra_log::warn!(
+                    "session",
+                    exit_code = code,
+                    signal = status.signal(),
+                    "session exited: {status}"
+                );
+            }
+
+            ExitCode::from(code as u8)
+        }
         Err(error) => {
             stilra_log::fatal(error);
             ExitCode::FAILURE

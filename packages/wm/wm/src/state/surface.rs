@@ -7,6 +7,7 @@ use super::*;
     reason = "quality backlog: surface state"
 )]
 pub struct Surface {
+    pub(crate) log: crate::diagnostics::SurfaceLog,
     pub(crate) dma: crate::handlers::linux_dmabuf::fence::Pending,
     pub(crate) held: Option<crate::render::direct::DirectPresent>,
     pub has_committed_buffer: bool,

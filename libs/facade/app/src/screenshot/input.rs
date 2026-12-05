@@ -299,9 +299,18 @@ impl Editor {
     }
 
     fn choose_folder(&mut self, path: std::path::PathBuf) {
-        match FolderPicker::open(path) {
+        match FolderPicker::open(path.clone()) {
             Ok(picker) => self.picker = Some(picker),
-            Err(error) => self.notice = Some(format!("Open folder: {error}")),
+            Err(error) => {
+                stilra_log::warn!(
+                    "action",
+                    operation = "open-folder",
+                    path = path,
+                    errno = error.raw_os_error(),
+                    "open folder failed: {error}"
+                );
+                self.notice = Some(format!("Open folder: {error}"));
+            }
         }
     }
 }

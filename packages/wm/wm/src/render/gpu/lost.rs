@@ -163,7 +163,11 @@ impl State {
     /// dma-buf feedback (`Copier::lost`). The whole output repaints on the next
     /// compose.
     pub(super) fn gpu_lost(&mut self, mut gpu: Renderer, cause: Error, poll: &Poll) {
-        stilra_log::warn!("app", "gpu: device lost ({cause}); software rendering");
+        stilra_log::warn!(
+            "renderer",
+            renderer = "software",
+            "Vulkan device lost: {cause}"
+        );
         self.trace.push(Event::Number("gpu-device-lost", self.seq));
 
         if let Some(fence) = gpu.pending.take() {

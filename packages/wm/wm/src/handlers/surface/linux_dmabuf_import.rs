@@ -11,6 +11,17 @@ use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 use wm_core::layout::Rect;
 
 impl Image {
+    fn warn_copy(&self, surface: u32, reason: &str) {
+        stilra_log::warn!(
+            "dmabuf",
+            surface = surface,
+            format = self.format,
+            modifier = self.modifier,
+            planes = self.metadata.len() + 1,
+            "dma-buf copy failed: {reason}"
+        );
+    }
+
     pub(crate) fn import(&self, surface: &mut Surface, w: i32, h: i32, new_image: bool) -> bool {
         let stride = w as usize * 4;
 
@@ -25,6 +36,10 @@ impl Image {
             .and_then(|copy| Some((copy.pixels().ok()??, copy.stride())));
         let fallback = self.map.is_none() && copied.is_none();
         let recovered = std::mem::replace(&mut surface.dma.placeholder, fallback);
+
+        if fallback && !recovered {
+            self.warn_copy(surface.id, "no readable mapping or completed host copy");
+        }
 
         if new_image || fallback || recovered {
             surface.damage.clear();
@@ -154,6 +169,7 @@ impl State {
             self.hold_dma(index, buffer, new_image);
         } else if !retain_pixels && !crate::gpu::dmabuf::sampled(&mut self.gpu, surface, buffer) {
             if !image.import(surface, w, h, new_image) {
+                image.warn_copy(surface.id, "buffer or synchronization is unreadable");
                 surface.obj.post_error(0u32, "unreadable dma-buffer");
                 return false;
             }

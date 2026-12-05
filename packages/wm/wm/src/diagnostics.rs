@@ -1,6 +1,24 @@
 use std::process::ExitCode;
 use wayland_server::backend::{ClientId, DisconnectReason};
 
+mod frames;
+mod mapping;
+pub(crate) use frames::Frames;
+pub(crate) use mapping::{MAP_TIMEOUT, Mapping, SurfaceLog};
+
+pub(crate) fn session(name: &str, backend: &str) {
+    stilra_log::info!(
+        "startup",
+        session = name,
+        backend = backend,
+        "Wayland session"
+    );
+}
+
+pub(crate) fn private_client(client: &ClientId, app_id: &str, message: &str) {
+    stilra_log::info!("client", client = client, app_id = app_id, "{message}");
+}
+
 pub(crate) fn run(
     start: impl FnOnce(crate::args::Options) -> Result<(), Box<dyn std::error::Error>>,
 ) -> ExitCode {
@@ -37,23 +55,36 @@ pub(crate) fn disconnected(client: ClientId, reason: DisconnectReason) {
             "{}",
             error.message
         );
+
+        if error.object_interface.starts_with("wl_shm") || error.message.contains("shm buffer") {
+            stilra_log::warn!(
+                "shm",
+                client = client,
+                object = error.object_id,
+                code = error.code,
+                "{}",
+                error.message
+            );
+        }
     }
 }
 
 pub(crate) fn outputs(state: &crate::State) {
-    let renderer = if state.gpu.is_some() {
-        "vulkan"
-    } else {
-        "software"
-    };
-    stilra_log::info!("startup", renderer = renderer, "renderer ready");
+    stilra_log::info!(
+        "output",
+        count = state.outputs.len(),
+        "output configuration"
+    );
 
     for output in &state.outputs {
+        let (width, height) = output.native_size();
         stilra_log::info!(
             "output",
             name = output.name,
-            size = output.native_size(),
+            width = width,
+            height = height,
             refresh_mhz = output.refresh_mhz,
+            scale_120 = output.scale.units_120(),
             hdr = output.hdr,
             "output ready"
         );

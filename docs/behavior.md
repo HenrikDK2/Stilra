@@ -592,12 +592,28 @@ Panics and fatal errors write a crash report with build information, backtrace
 and up to 64 recent records, then print its path to stderr. A saturated
 logging queue counts dropped records and reports the count once it drains.
 
+The compositor records renderer selection and device fallback, output geometry
+and scale, client lifecycle and protocol errors, buffer failures and config
+reload results. Client app IDs arrive after connection and share the same client
+identifier as the connection record. Toplevel and layer roles record their
+first commit and map. A toplevel still waiting five seconds after its first
+commit emits one warning. Slow compose calls are grouped into ten-second
+windows against the fastest active output's refresh budget. The summary gives
+approximate p50/p99 over slow calls. The next frame that paints a surface
+samples surface paint time and reports the most expensive paint call in that
+sample. Vulkan compose time measures CPU recording and submission.
+The greeter records its remembered and chosen sessions and greetd handoff.
+The Stilra session launcher records its exit status.
+
 `stilra-logs` shows recent records. From a checkout, `just logs` runs the same
 tool. `--follow` follows rotation of current files,
 `--component` matches a component or category, `--level` matches one severity,
 and `--since` takes a date understood by GNU date. `--bundle FILE.tar.gz`
 includes current and rotated component and app logs, crash files, and system
 information.
+`--problems` scans current and rotated component logs in the selected directory.
+It prints the latest Wayland session, build commit, renderer and outputs,
+then groups warnings and errors by category with newest records first.
 
 ## Trace contract
 

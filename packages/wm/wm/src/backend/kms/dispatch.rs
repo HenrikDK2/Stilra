@@ -213,7 +213,10 @@ impl Session<'_> {
                                 s.trace.push(Event::Key(code.into(), true));
                                 self.vt_keys |= bit;
                                 stilra_log::info!("logind", vt = vt, "switch VT");
-                                self.devices.borrow_mut().seat.switch_vt(vt.into())?;
+                                let result = self.devices.borrow_mut().seat.switch_vt(vt.into());
+                                result.inspect_err(|error| {
+                                    stilra_log::warn!("logind", vt = vt, "VT failed: {error}");
+                                })?;
                                 continue;
                             }
 

@@ -52,12 +52,10 @@ impl Family {
         if !self.has_fallbacks && needs_discovery {
             let index = index.get_or_insert_with(FontIndex::discover);
 
-            if index.resolve(&self.name, "Regular").is_none() {
-                eprintln!(
-                    "{}: font '{}' unavailable; using fallback",
-                    program_name(),
-                    self.name
-                );
+            if self.fonts.is_empty() && index.resolve(&self.name, "Regular").is_none() {
+                stilra_log::warn!("font", requested = self.name, "requested font unavailable");
+            } else if !self.fonts.is_empty() {
+                stilra_log::debug!("font", requested = self.name, "using fallback glyphs");
             }
 
             self.fonts = index.panel_fonts(&self.name, self.mono);
@@ -66,14 +64,6 @@ impl Family {
 
         &self.fonts
     }
-}
-
-/// Executable name for diagnostics, as other Stilra programs prefix them.
-fn program_name() -> String {
-    std::env::args()
-        .next()
-        .and_then(|path| path.rsplit('/').next().map(str::to_owned))
-        .unwrap_or_else(|| "stilra-ui".into())
 }
 
 /// Fonts and glyph cache; turns text into coverage masks and measurements.

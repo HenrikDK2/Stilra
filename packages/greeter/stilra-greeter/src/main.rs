@@ -117,6 +117,12 @@ impl App {
         match result.outcome {
             auth::Outcome::Ready => {
                 let session = &self.sessions[self.session];
+                stilra_log::info!(
+                    "session",
+                    session = session.id,
+                    exec = session.command,
+                    "session selected"
+                );
                 self.request(auth::Request::Start {
                     command: session.command.clone(),
                     desktop: session.desktop.clone(),
@@ -201,6 +207,14 @@ fn run() -> Result<i32> {
         .and_then(|user| remember.session(&user.name))
         .and_then(|id| sessions.iter().position(|session| session.id == id))
         .unwrap_or(0);
+    stilra_log::info!(
+        "session",
+        remembered = users
+            .get(user)
+            .and_then(|user| remember.session(&user.name)),
+        session = sessions[session].id,
+        "session default"
+    );
     let user_labels = users
         .iter()
         .map(|user| {

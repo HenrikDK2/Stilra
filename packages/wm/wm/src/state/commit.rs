@@ -148,8 +148,15 @@ impl State {
                 role.configure(self.serial, w as u32, h as u32);
                 s.configured = Some((r.w, r.h, false, false));
             } else if s.top.is_some() {
-                s.prefer_size = s.starts_floating(&self.apps, &self.model);
-                s.queue_initial_toplevel_configure(&self.model, bounds);
+                #[cfg(debug_assertions)]
+                let withhold = std::env::var_os("WM_TEST_WITHHOLD_CONFIGURE").is_some();
+                #[cfg(not(debug_assertions))]
+                let withhold = false;
+
+                if !withhold {
+                    s.prefer_size = s.starts_floating(&self.apps, &self.model);
+                    s.queue_initial_toplevel_configure(&self.model, bounds);
+                }
             }
         }
 
@@ -230,6 +237,7 @@ impl State {
                             s.set_outline(self.outline);
                             s.map_generation += 1;
                             s.mapped = true;
+                            s.log_first_map(&mut self.mapping_log);
                             map_change = true;
 
                             if s.top.is_some() || (s.xwindow.is_some() && !s.xfloating) {
@@ -265,33 +273,7 @@ impl State {
             crate::render::hdr_surface::import(self, index);
         }
 
-        let s = &self.surfaces[index];
-
-        if self.effects_enabled {
-            if s.rect.is_some() {
-                let buffer = s.buffer_rect();
-
-                for r in s.damage.iter() {
-                    let area = Rect::new(
-                        buffer.x.saturating_add(r.x),
-                        buffer.y.saturating_add(r.y),
-                        r.w,
-                        r.h,
-                    )
-                    .clip(s.content());
-                    self.dirty.add(area);
-                    self.backdrop.damage(s.id, area, &mut self.dirty);
-                }
-            }
-        } else {
-            crate::render::visibility::project(
-                &mut self.dirty,
-                &self.surfaces,
-                index,
-                self.model.stack().next().is_some(),
-                self.capture.exclude.hidden(),
-            );
-        }
+        self.damage_committed_surface(index);
 
         self.damage_padding(index);
         self.capture_commit(index);

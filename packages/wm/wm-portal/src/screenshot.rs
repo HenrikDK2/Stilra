@@ -166,7 +166,10 @@ impl Screenshots {
             ),
             Outcome::Color(color) => (RESPONSE_SUCCESS, color::color_results(color)),
             Outcome::Cancelled => (RESPONSE_CANCELLED, vec![]),
-            Outcome::Failed => (RESPONSE_OTHER, vec![]),
+            Outcome::Failed => {
+                stilra_log::warn!("action", operation = call.member, "portal capture failed");
+                (RESPONSE_OTHER, vec![])
+            }
         };
 
         env.bus.send(response(&call, code, results))

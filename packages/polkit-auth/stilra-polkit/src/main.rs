@@ -150,6 +150,16 @@ impl Agent {
                     );
                 let dialog = self.active.take().unwrap();
 
+                if dialog.outcome == Outcome::Failed || result.is_err() {
+                    stilra_log::warn!(
+                        "action",
+                        operation = "authenticate",
+                        action = dialog.request.challenge.action,
+                        error = result.as_ref().err(),
+                        "authorization failed"
+                    );
+                }
+
                 let reply = match dialog.outcome {
                     Outcome::Success => dialog.request.call.reply(vec![]),
                     Outcome::Failed => dialog.request.call.error(FAILED, "Authentication failed"),

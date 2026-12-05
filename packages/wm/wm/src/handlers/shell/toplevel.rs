@@ -171,6 +171,17 @@ requests!(
                 );
                 top.pass_combos.sort_unstable();
                 top.pass_combos.dedup();
+
+                if top.app_id.as_deref() != Some(&app_id) {
+                    stilra_log::info!(
+                        "client",
+                        client = top.obj.client().map(|client| client.id()),
+                        surface = top.id,
+                        app_id = app_id,
+                        "client set app ID"
+                    );
+                }
+
                 top.app_id = Some(app_id);
                 top.settings = s.window.resolve(&s.apps, top.window());
                 top.set_outline(s.outline);
