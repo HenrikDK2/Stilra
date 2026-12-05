@@ -11,8 +11,7 @@ struct List {
 }
 
 pub(super) fn run() -> Result<(), Box<dyn std::error::Error>> {
-    let connection = Connection::connect_to_env()?;
-    let (globals, mut queue) = registry_queue_init::<List>(&connection)?;
+    let (_, globals, mut queue) = crate::harness::connect::<List>()?;
     let mut state = List::default();
 
     let advertised = globals.contents().with_list(|globals| {

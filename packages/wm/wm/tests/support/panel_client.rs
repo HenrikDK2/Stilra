@@ -1,7 +1,7 @@
 use stilra_panel_protocol::panel::wm_panel_v1::{self as panel, WmPanelV1};
 use wayland_client::{
     Connection, Dispatch, QueueHandle, delegate_noop,
-    globals::{GlobalListContents, registry_queue_init},
+    globals::GlobalListContents,
     protocol::{wl_output::WlOutput, wl_registry::WlRegistry},
 };
 
@@ -153,8 +153,7 @@ impl Dispatch<WmPanelV1, ()> for Monitor {
 }
 
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
-    let conn = Connection::connect_to_env()?;
-    let (globals, mut queue) = registry_queue_init::<Monitor>(&conn)?;
+    let (_, globals, mut queue) = crate::harness::connect::<Monitor>()?;
     let q = queue.handle();
     let manager: Manager = globals.bind(&q, 1..=1, ())?;
     let _output: WlOutput = globals.bind(&q, 1..=1, ())?;

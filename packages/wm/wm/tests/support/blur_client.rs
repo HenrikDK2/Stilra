@@ -97,11 +97,9 @@ fn region(
 }
 
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
-    let connection = Connection::connect_to_env()?;
-    let (globals, mut queue) = registry_queue_init::<Glass>(&connection)?;
+    let (_, globals, mut queue) = harness::connect::<Glass>()?;
     let handle = &queue.handle();
     let compositor = globals.bind::<wl_compositor::WlCompositor, _, _>(handle, 1..=4, ())?;
-    let shm = globals.bind::<wl_shm::WlShm, _, _>(handle, 1..=1, ())?;
     let shell = globals.bind::<shell::ZwlrLayerShellV1, _, _>(handle, 1..=4, ())?;
     let manager = globals.bind::<manager::ExtBackgroundEffectManagerV1, _, _>(handle, 1..=1, ())?;
 
@@ -127,16 +125,9 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     let mut file = super::harness::shm_file(SIZE * SIZE * 4)?;
     file.write_all(&glass_pixels())?;
-    let pool = shm.create_pool(file.as_fd(), (SIZE * SIZE * 4) as i32, handle, ());
-    let buffer = pool.create_buffer(
-        0,
-        SIZE as i32,
-        SIZE as i32,
-        (SIZE * 4) as i32,
-        wl_shm::Format::Argb8888,
-        handle,
-        (),
-    );
+    let format = wl_shm::Format::Argb8888;
+    let size = SIZE as u32;
+    let buffer = super::harness::file_buffer(&globals, handle, &file, size, size, format)?;
     let initial = region(&compositor, &[20, 20, 60, 60], handle);
     effect.as_ref().unwrap().set_blur_region(Some(&initial));
     initial.destroy();

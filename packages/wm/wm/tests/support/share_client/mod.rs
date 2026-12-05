@@ -18,7 +18,6 @@ use std::{
 };
 
 use stilra_sys::shared_mapping::SharedMapping;
-use wayland_client::{Connection, globals::registry_queue_init};
 
 mod commands;
 mod events;
@@ -186,8 +185,7 @@ pub fn run(mode: &str) -> Outcome<()> {
     let mut replies = File::options().write(true).open(replies)?;
     reply(&mut replies, &environment())?;
 
-    let connection = Connection::connect_to_env()?;
-    let (globals, mut queue) = registry_queue_init::<Portal>(&connection)?;
+    let (_, globals, mut queue) = crate::harness::connect::<Portal>()?;
     let mut state = Portal::default();
     let handle = queue.handle();
 
@@ -268,8 +266,7 @@ fn reply(replies: &mut File, text: &str) -> Outcome<()> {
 }
 
 fn globals() -> Outcome<()> {
-    let connection = Connection::connect_to_env()?;
-    let (globals, _queue) = registry_queue_init::<Portal>(&connection)?;
+    let (_, globals, _queue) = crate::harness::connect::<Portal>()?;
     let listed = globals.contents().clone_list();
     let visible =
         |interface: &str| u8::from(listed.iter().any(|global| global.interface == interface));

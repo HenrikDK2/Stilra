@@ -7,7 +7,7 @@ use std::{
 use wayland_client::protocol::wl_pointer;
 use wayland_client::{
     Connection, Dispatch, QueueHandle, delegate_noop,
-    globals::{GlobalListContents, registry_queue_init},
+    globals::GlobalListContents,
     protocol::{
         wl_buffer, wl_callback, wl_compositor, wl_data_device, wl_data_device_manager,
         wl_data_offer, wl_data_source, wl_keyboard, wl_output, wl_region, wl_registry, wl_seat,
@@ -118,11 +118,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let color: u8 = mode.parse()?;
-    let harness::Connected {
-        connection: conn,
-        globals: g,
-        mut queue,
-    } = harness::connect::<Client>()?;
+    let (conn, g, mut queue) = harness::connect::<Client>()?;
     let q = &queue.handle();
     let comp = g.bind::<wl_compositor::WlCompositor, _, _>(q, 1..=4, ())?;
     let shm = g.bind::<wl_shm::WlShm, _, _>(q, 1..=1, ())?;

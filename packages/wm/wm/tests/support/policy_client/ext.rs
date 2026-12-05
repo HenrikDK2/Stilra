@@ -20,8 +20,7 @@ struct Ext {
 }
 
 pub(super) fn run() -> Result<(), Box<dyn std::error::Error>> {
-    let connection = Connection::connect_to_env()?;
-    let (globals, mut queue) = registry_queue_init::<Ext>(&connection)?;
+    let (_, globals, mut queue) = crate::harness::connect::<Ext>()?;
     let handle = &queue.handle();
     let output: wl_output::WlOutput = globals.bind(handle, 1..=4, ())?;
     let sources: sources::ExtOutputImageCaptureSourceManagerV1 = globals.bind(handle, 1..=1, ())?;

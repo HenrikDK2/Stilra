@@ -21,8 +21,7 @@ struct Window {
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let app_id = std::env::args().nth(2).ok_or("missing app id")?;
     let color: u8 = std::env::args().nth(3).ok_or("missing color")?.parse()?;
-    let conn = Connection::connect_to_env()?;
-    let (globals, mut queue) = registry_queue_init::<Window>(&conn)?;
+    let (_, globals, mut queue) = harness::connect::<Window>()?;
     let q = &queue.handle();
     let compositor: wl_compositor::WlCompositor = globals.bind(q, 1..=4, ())?;
     let shm: wl_shm::WlShm = globals.bind(q, 1..=1, ())?;

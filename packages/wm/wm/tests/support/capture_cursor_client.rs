@@ -36,8 +36,7 @@ struct Cursor {
 
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let out = std::env::args().nth(2).ok_or("missing output path")?;
-    let conn = Connection::connect_to_env()?;
-    let (globals, mut queue) = registry_queue_init::<Cursor>(&conn)?;
+    let (_, globals, mut queue) = harness::connect::<Cursor>()?;
     let handle = &queue.handle();
     let output: wl_output::WlOutput = globals.bind(handle, 1..=4, ())?;
     let seat: wl_seat::WlSeat = globals.bind(handle, 1..=5, ())?;
@@ -61,22 +60,10 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     let (width, height) = state.size.ok_or("no buffer size")?;
     assert!(state.shm_argb, "ARGB8888 shm not advertised");
-    let stride = width as i32 * 4;
     let len = width as usize * height as usize * 4;
-    let file = stilra_sys::memory::anonymous_file()?;
-    file.set_len(len as u64)?;
-    let shm: wl_shm::WlShm = globals.bind(handle, 1..=1, ())?;
-    let pool = shm.create_pool(file.as_fd(), len as i32, handle, ());
-    let buffer = pool.create_buffer(
-        0,
-        width as i32,
-        height as i32,
-        stride,
-        wl_shm::Format::Argb8888,
-        handle,
-        (),
-    );
-    pool.destroy();
+    let file = crate::harness::shm_file(len)?;
+    let format = wl_shm::Format::Argb8888;
+    let buffer = crate::harness::file_buffer(&globals, handle, &file, width, height, format)?;
     eprintln!("cursor ready {width} {height}");
     let mut seq = 0;
 

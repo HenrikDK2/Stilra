@@ -9,8 +9,7 @@ pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
     use repr::{AlphaMode::*, Coefficients::*, Range::*};
     use wayland_client::Proxy;
 
-    let conn = Connection::connect_to_env()?;
-    let (globals, mut queue) = registry_queue_init::<Probe>(&conn)?;
+    let (conn, globals, mut queue) = crate::harness::connect::<Probe>()?;
     let q = &queue.handle();
     let mut probe = Probe::default();
     let manager =

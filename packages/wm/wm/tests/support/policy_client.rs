@@ -39,25 +39,8 @@ where
         + Dispatch<wl_buffer::WlBuffer, ()>
         + 'static,
 {
-    let stride = width * 4;
-    let len = stride as usize * height as usize;
-    let file = stilra_sys::memory::anonymous_file()?;
-    file.set_len(len as u64)?;
-
-    let shm: wl_shm::WlShm = globals.bind(handle, 1..=1, ())?;
-    let pool = shm.create_pool(std::os::fd::AsFd::as_fd(&file), len as i32, handle, ());
-
-    let buffer = pool.create_buffer(
-        0,
-        width as i32,
-        height as i32,
-        stride as i32,
-        wl_shm::Format::Xrgb8888,
-        handle,
-        (),
-    );
-
-    pool.destroy();
+    let format = wl_shm::Format::Xrgb8888;
+    let (buffer, _file) = crate::harness::solid_buffer(globals, handle, width, height, format, 0)?;
 
     Ok(buffer)
 }
