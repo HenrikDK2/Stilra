@@ -24,6 +24,7 @@ impl Damage {
     pub fn full(w: i32, h: i32) -> Self {
         let mut damage = Self::new(w, h);
         damage.add(Rect::new(0, 0, w, h));
+
         damage
     }
 
