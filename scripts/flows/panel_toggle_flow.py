@@ -24,7 +24,7 @@ def toggle(fixture, cell, event, active):
     """Wait for the service call and the requested accent or dim glyph."""
     fixture.pointer.click(cell, "right")
     fixture.event(event)
-    color = bytes.fromhex("965000" if active else "5d6473")
+    color = bytes.fromhex("f7b54a" if active else "8e95a3")
 
     def painted(frame):
         return any(

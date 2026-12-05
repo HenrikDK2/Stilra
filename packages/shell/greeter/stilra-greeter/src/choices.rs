@@ -12,6 +12,7 @@ pub struct User {
 }
 
 pub struct Session {
+    pub id: String,
     pub command: Vec<String>,
     pub desktop: String,
 }
@@ -68,6 +69,7 @@ pub fn sessions() -> Vec<(Session, String)> {
         .filter_map(|entry| {
             Some((
                 Session {
+                    id: entry.id.clone(),
                     command: entry.command(&[])?,
                     desktop: if entry.desktop_names.is_empty() {
                         entry.id

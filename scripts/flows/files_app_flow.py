@@ -74,19 +74,21 @@ def files_navigate():
 def files_theme_terminal():
     with files_session() as (display, app, home, config):
         line(app.stderr, b"files-ready")
-        before = display.frame().pixel(280, 220)
+        assert display.frame().pixel(280, 220) == (0x14, 0x16, 0x1C)
         report = home.parent / "terminal-cwd"
         os.mkfifo(report)
         command = f'{os.environ["SHELL"]} -c "pwd > {report}"'
         replacement = config.with_suffix(".new")
         replacement.write_text(
             CONFIG + f"files {{\n    theme = light\n    terminal = {command}\n}}\n"
+            "theme {\n    popover = #493366\n}\n"
         )
         replacement.replace(config)
+        line(app.stderr, b"invalid setting theme = light")
         line(app.stderr, b"files-config-reloaded")
         line(app.stderr, b"files-frame")
         line(app.stderr, b"files-presented")
-        assert display.frame().pixel(280, 220) != before
+        assert display.frame().pixel(280, 220) == (0x49, 0x33, 0x66)
         display.send("Ctrl+Alt+t")
 
         with report.open() as stream:

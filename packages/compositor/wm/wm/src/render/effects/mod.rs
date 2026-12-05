@@ -90,7 +90,7 @@ pub fn solid_effect_row(
     s: &crate::state::Surface,
     y: usize,
     dest: &mut [u8],
-    background: bool,
+    background: Option<[u8; 4]>,
 ) -> bool {
     if !s.alpha || (s.full_opacity() && !s.force_opaque) {
         return false;
@@ -108,11 +108,10 @@ pub fn solid_effect_row(
     } else {
         let source = [color; blur::TILE as usize];
 
-        let under = if background {
-            stilra_sys::opacity::Backdrop::Solid([30, 24, 21, 255])
-        } else {
-            stilra_sys::opacity::Backdrop::Frame
-        };
+        let under = background.map_or(
+            stilra_sys::opacity::Backdrop::Frame,
+            stilra_sys::opacity::Backdrop::Solid,
+        );
 
         for part in dest.chunks_mut(source.len()) {
             crate::handlers::alpha_modifier::blend(

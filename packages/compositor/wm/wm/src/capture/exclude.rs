@@ -102,6 +102,7 @@ pub(crate) struct Scene<'a> {
     pub(crate) model: &'a wm_core::focus::Desktop,
     pub(crate) banner: Option<Rect>,
     pub(crate) bounds: Rect,
+    pub(crate) background: [u8; 4],
 }
 
 impl Exclusions {
@@ -207,6 +208,7 @@ impl Exclusions {
             surfaces: scene.surfaces,
             model: scene.model,
             bounds: scene.bounds,
+            background: scene.background,
             pixel_pool: None,
         };
 

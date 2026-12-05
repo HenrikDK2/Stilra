@@ -90,6 +90,7 @@ pub struct PasswordField {
     error: bool,
     offset: i32,
     reserved: i32,
+    scaled: bool,
 }
 
 impl PasswordField {
@@ -101,6 +102,7 @@ impl PasswordField {
             error: false,
             offset: 0,
             reserved: 0,
+            scaled: false,
         }
     }
 
@@ -128,6 +130,12 @@ impl PasswordField {
         self
     }
 
+    /// Scale the corners, text and dots with the field height.
+    pub fn scaled(mut self) -> Self {
+        self.scaled = true;
+        self
+    }
+
     /// Where the field is drawn, shake included.
     pub fn bounds(&self) -> Rect {
         self.rect.offset(self.offset, 0)
@@ -143,16 +151,28 @@ impl PasswordField {
             theme.border
         };
 
-        brush.painter.fill(rect, RADIUS, theme.card);
-        brush.painter.ring(rect, RADIUS, 1, ring);
+        let radius = if self.scaled {
+            (rect.height / 5).max(1)
+        } else {
+            RADIUS
+        };
+        brush.painter.fill(rect, radius, theme.card);
+        brush.painter.ring(rect, radius, 1, ring);
 
         if self.dots == 0 {
             let hint = rect.inset(14);
-            let style = Style::new(14, 400);
 
-            brush
-                .painter
-                .label_left(brush.text, "Password", style, hint, theme.text3);
+            let (placeholder, size, ink) = if self.scaled {
+                (
+                    "Enter Password",
+                    (rect.height * 36 / 100).max(10),
+                    theme.text2,
+                )
+            } else {
+                ("Password", 14, theme.text3)
+            };
+
+            brush.label_left(placeholder, Style::new(size, 400), hint, ink);
         } else {
             self.paint_dots(brush, rect);
         }
@@ -167,23 +187,34 @@ impl PasswordField {
         }
 
         if state.focus {
-            brush.painter.focus_ring(rect, RADIUS, theme);
+            brush.painter.focus_ring(rect, radius, theme);
         }
     }
 
     /// Dots from the left edge; the newest ones stay visible when the row overflows.
     fn paint_dots(&self, brush: &mut Brush, rect: Rect) {
-        let room = (rect.width - self.reserved - 28 - if self.caps { 92 } else { 0 }).max(DOT);
-        let fit = ((room + GAP) / (DOT + GAP)).max(1) as usize;
+        let dot = if self.scaled {
+            (rect.height / 5).max(2)
+        } else {
+            DOT
+        };
+
+        let gap = if self.scaled {
+            (dot * 3 / 4).max(1)
+        } else {
+            GAP
+        };
+        let room = (rect.width - self.reserved - 28 - if self.caps { 92 } else { 0 }).max(dot);
+        let fit = ((room + gap) / (dot + gap)).max(1) as usize;
         let hidden = self.dots.saturating_sub(fit);
-        let y = rect.y + (rect.height - DOT) / 2;
+        let y = rect.y + (rect.height - dot) / 2;
 
         for slot in 0..self.dots - hidden {
-            let x = rect.x + 14 + slot as i32 * (DOT + GAP);
+            let x = rect.x + 14 + slot as i32 * (dot + gap);
 
             brush
                 .painter
-                .fill(Rect::new(x, y, DOT, DOT), DOT / 2, brush.theme.text1);
+                .fill(Rect::new(x, y, dot, dot), dot / 2, brush.theme.text1);
         }
     }
 }

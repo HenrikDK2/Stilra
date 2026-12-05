@@ -47,6 +47,7 @@ impl Propagation {
             surfaces: &state.surfaces,
             model: &state.model,
             bounds: state.bounds(),
+            background: state.desktop_pixel(),
             pixel_pool: None,
         };
 

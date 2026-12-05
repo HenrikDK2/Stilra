@@ -136,7 +136,16 @@ impl State {
         self.apply_output_states(&config.named_outputs);
         self.set_named_hdr(&config.named_outputs, &color);
         crate::render::output_color::reload(self, color);
-        self.apply_window_settings(config.window, config.outline, config.animations);
+        let inactive_changed = self.theme.outline_inactive != config.theme.outline_inactive;
+
+        if inactive_changed || self.theme.desktop_background != config.theme.desktop_background {
+            self.backdrop.reset();
+            self.dirty = crate::render::Damage::full(self.w, self.h);
+        }
+
+        self.theme = config.theme;
+        self.capture.indicator.configure(&self.theme);
+        self.apply_window_settings(config.window, (&self.theme).into(), config.animations);
         self.apply_apps(config.apps, config.screenshare);
         self.configure_input(
             config.input,
@@ -147,11 +156,11 @@ impl State {
         for surface in &mut self.surfaces {
             surface.settings = self.window.resolve(&self.apps, surface.window());
             let shown = surface.border_color;
-            surface.resolve_outline(self.outline, &self.apps);
+            surface.set_outline(self.outline);
 
             // An unchanged reload draws nothing.
             if surface.border
-                && surface.border_color != shown
+                && (surface.border_color != shown || inactive_changed)
                 && let Some(r) = surface.rect
             {
                 self.dirty.borders(r, surface.border_width());
@@ -199,7 +208,7 @@ impl State {
         }
 
         if !errors.is_empty() {
-            let banner = crate::overlay::Banner::new(self.w, self.h, errors);
+            let banner = crate::overlay::Banner::new(self.w, self.h, errors, &self.theme);
             self.dirty.add(banner.rect);
             self.banner = Some(banner);
         }

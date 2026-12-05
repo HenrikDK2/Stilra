@@ -32,7 +32,7 @@ requests!(
         let surface = &mut state.surfaces[index];
         surface.tag = Some(tag);
         surface.settings = state.window.resolve(&state.apps, surface.window());
-        surface.resolve_outline(state.outline, &state.apps);
+        surface.set_outline(state.outline);
 
         if surface.mapped {
             state.panel.dirty = true;

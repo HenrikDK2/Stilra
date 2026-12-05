@@ -71,14 +71,7 @@ pub(super) const INPUT: &[&str] = &[
 ];
 pub(super) const SCREENSHARE_DIRECT: &[&str] = &["ask", "allow", "deny"];
 pub(super) const EXCLUDE: &[&str] = &["app-id", "title", "layer", "mode"];
-pub(super) const WINDOW: &[&str] = &[
-    "opacity",
-    "blur",
-    "frost",
-    "outline-active",
-    "outline-inactive",
-    "tile-drag-key",
-];
+pub(super) const WINDOW: &[&str] = &["opacity", "blur", "frost", "tile-drag-key"];
 pub(super) const IDLE: &[&str] = &[
     "dim",
     "lock",
@@ -109,8 +102,6 @@ pub(super) const APP: &[&str] = &[
     "opacity",
     "blur",
     "frost",
-    "outline-active",
-    "outline-inactive",
 ];
 pub(super) const ACTIONS: &[&str] = &[
     "terminal",

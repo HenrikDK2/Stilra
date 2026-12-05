@@ -61,7 +61,7 @@ fn picture(path: &Path) -> Option<Wallpaper> {
     decode(&read(path, 64 * 1024 * 1024)?).ok().map(Wallpaper)
 }
 
-fn read(path: &Path, limit: u64) -> Option<Vec<u8>> {
+pub(super) fn read(path: &Path, limit: u64) -> Option<Vec<u8>> {
     let metadata = fs::metadata(path).ok()?;
 
     if !metadata.is_file() || metadata.len() > limit {

@@ -1,5 +1,4 @@
 use super::{backdrop::Image, blur::TILE, cache::Pixel};
-use crate::render::fill::BACKGROUND;
 use crate::state::Surface;
 use stilra_sys::opacity::Backdrop;
 use wm_core::layout::Rect;
@@ -15,6 +14,7 @@ pub(super) fn paint_pending(
     frame: &mut [u8],
     stride: usize,
     backdrop: PendingBackdrop<'_>,
+    background: Pixel,
 ) {
     let opacity = surface.effects.opacity;
     let factor = surface.alpha_modifier.current();
@@ -37,7 +37,7 @@ pub(super) fn paint_pending(
             if let Some(backdrop) = backdrop {
                 dest.copy_from_slice(backdrop);
             } else {
-                dest.fill(BACKGROUND);
+                dest.fill(background);
             }
 
             continue;
@@ -48,7 +48,7 @@ pub(super) fn paint_pending(
             crate::handlers::alpha_modifier::blend(
                 dest,
                 &surface.pixels.as_chunks::<4>().0[start..start + width],
-                backdrop.map_or(Backdrop::Solid(BACKGROUND), |row| {
+                backdrop.map_or(Backdrop::Solid(background), |row| {
                     Backdrop::Rows(row, row, 0)
                 }),
                 opacity,
@@ -59,11 +59,11 @@ pub(super) fn paint_pending(
         };
 
         let Some(backdrop) = backdrop else {
-            let mut pixel = BACKGROUND;
+            let mut pixel = background;
             crate::handlers::alpha_modifier::blend(
                 std::slice::from_mut(&mut pixel),
                 std::slice::from_ref(&color),
-                Backdrop::Solid(BACKGROUND),
+                Backdrop::Solid(background),
                 opacity,
                 factor,
                 surface.alpha,

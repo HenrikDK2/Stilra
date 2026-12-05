@@ -5,7 +5,7 @@ use super::blur::{Grid, TILE};
 use super::sample::{opaque, sample, translucent};
 use super::tile::{Entry, PendingBackdrop};
 use crate::{
-    render::{Damage, fill::BACKGROUND},
+    render::Damage,
     state::Surface,
     trace::{Event, Trace},
 };
@@ -167,7 +167,7 @@ impl Cache {
 
         if let Some(backdrop) = self.defer_wallpaper(scene, s, area, tiles) {
             trace.push(Event::Number("blur-prewarm-pending", s.id.into()));
-            super::tile::paint_pending(s, area, frame, stride, backdrop);
+            super::tile::paint_pending(s, area, frame, stride, backdrop, scene.background);
             return true;
         }
 

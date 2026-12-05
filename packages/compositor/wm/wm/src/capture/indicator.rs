@@ -10,12 +10,29 @@ use crate::{
     state::{State, Surface},
 };
 
+use stilra_color::{ColorDescription, Primaries, Rgba, Transfer, Transform};
+use stilra_config::Theme;
 use wm_core::layout::Rect;
+
+type Pixels = [u32; 3];
+
+/// Pack each display encoding once on config load, outside the paint loop.
+fn encodings(color: Rgba, transform: &Transform) -> Pixels {
+    let pixel = color.premultiplied_argb() | 0xff00_0000;
+    let [blue, green, red, _] = pixel.to_le_bytes();
+    let rgb = [red, green, blue].map(|value| f32::from(value) / 255.);
+    let pack = |rgb: [f32; 3]| {
+        let [red, green, blue] = rgb.map(|value| (value * 1023.).round() as u32);
+        red << 20 | green << 10 | blue
+    };
+
+    [pixel, pack(rgb), pack(transform.pixel(rgb))]
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Strip {
     pub(crate) rect: Rect,
-    rose: bool,
+    pixels: Pixels,
 }
 
 impl Strip {
@@ -33,21 +50,9 @@ impl Strip {
     }
 
     pub(crate) fn pixel(self, pq: bool, ten_bit: bool) -> u32 {
-        let [red, green, blue] = match (self.rose, pq, ten_bit) {
-            // sRGB decoded into BT.2020, then PQ-encoded at 203 nits of white.
-            (true, true, _) => [539, 401, 378],
-            (false, true, _) => [188, 188, 188],
-            (true, false, true) => [971, 341, 361],
-            (false, false, true) => [96, 96, 96],
-            (true, false, false) => [242, 85, 90],
-            (false, false, false) => [24, 24, 24],
-        };
+        let index = if pq { 2 } else { usize::from(ten_bit) };
 
-        if ten_bit {
-            red << 20 | green << 10 | blue
-        } else {
-            0xff00_0000 | red << 16 | green << 8 | blue
-        }
+        self.pixels[index]
     }
 
     pub(crate) fn rows(self, clip: Rect, stride: i32) -> impl Iterator<Item = (usize, usize)> {
@@ -61,6 +66,22 @@ impl Strip {
 }
 
 impl Indicator {
+    pub(crate) fn configure(&mut self, theme: &Theme) {
+        let source = ColorDescription {
+            transfer: Transfer::Srgb,
+            ..ColorDescription::default()
+        };
+
+        let target = ColorDescription {
+            primaries: Primaries::Bt2020,
+            transfer: Transfer::Pq,
+            ..source
+        };
+
+        let transform = Transform::new(&source, &target, Default::default());
+        self.colors = [theme.share_separator, theme.rec].map(|color| encodings(color, &transform));
+    }
+
     pub(crate) fn pixel_at(&self, x: i32, y: i32, pq: bool, ten_bit: bool) -> Option<u32> {
         self.strips
             .iter()
@@ -89,6 +110,7 @@ impl Indicator {
 pub(crate) struct Indicator {
     pub(crate) strips: Vec<Strip>,
     next: Vec<Strip>,
+    colors: [Pixels; 2],
 }
 
 impl State {
@@ -97,7 +119,7 @@ impl State {
 
         if idle && self.capture.indicator.strips.is_empty() {
             if self.capture.indicator.next.capacity() != 0 {
-                self.capture.indicator = Indicator::default();
+                self.capture.indicator.next = Vec::new();
             }
 
             return;
@@ -133,10 +155,10 @@ impl State {
                                 .is_none()
                         })
                     {
-                        append_window(&mut indicator.next, surface, bounds);
+                        append_window(&mut indicator.next, surface, bounds, indicator.colors);
                     }
                 } else if let Resolved::Area(area) = stream.source.resolve(&desktop) {
-                    append(&mut indicator.next, area, bounds);
+                    append(&mut indicator.next, area, bounds, indicator.colors);
                 }
             }
 
@@ -154,7 +176,7 @@ impl State {
                         && surface.map_generation == window.generation
                         && surface.mapped
                 }) {
-                    append_window(&mut indicator.next, surface, bounds);
+                    append_window(&mut indicator.next, surface, bounds, indicator.colors);
                 }
             }
         }
@@ -180,30 +202,34 @@ impl State {
         indicator.next.clear();
 
         if idle {
-            *indicator = Indicator::default();
+            indicator.strips = Vec::new();
+            indicator.next = Vec::new();
         }
     }
 }
 
-fn append_window(ring: &mut Vec<Strip>, surface: &Surface, bounds: Rect) {
+fn append_window(ring: &mut Vec<Strip>, surface: &Surface, bounds: Rect, colors: [Pixels; 2]) {
     if let Some(visual) = surface.visual {
         let clip = visual.clip.map_or(bounds, |clip| bounds.clip(clip));
 
-        append(ring, surface.content_in(visual.tile), clip);
+        append(ring, surface.content_in(visual.tile), clip, colors);
     } else if let Some(tile) = surface.rect {
-        append(ring, surface.content_in(tile), bounds);
+        append(ring, surface.content_in(tile), bounds, colors);
     }
 }
 
-fn append(ring: &mut Vec<Strip>, area: Rect, bounds: Rect) {
-    for (inset, width, rose) in [(0, 2, true), (2, 1, false), (3, 1, true)] {
+fn append(ring: &mut Vec<Strip>, area: Rect, bounds: Rect, colors: [Pixels; 2]) {
+    for (inset, width, color) in [(0, 2, 1), (2, 1, 0), (3, 1, 1)] {
         let band = area.inset_by(inset);
 
         if band.w < width * 2 || band.h < width * 2 {
             let rect = band.clip(bounds);
 
             if !rect.is_empty() {
-                ring.push(Strip { rect, rose });
+                ring.push(Strip {
+                    rect,
+                    pixels: colors[color],
+                });
             }
 
             break;
@@ -211,7 +237,10 @@ fn append(ring: &mut Vec<Strip>, area: Rect, bounds: Rect) {
 
         for rect in strips(band, width).map(|rect| rect.clip(bounds)) {
             if !rect.is_empty() {
-                ring.push(Strip { rect, rose });
+                ring.push(Strip {
+                    rect,
+                    pixels: colors[color],
+                });
             }
         }
     }

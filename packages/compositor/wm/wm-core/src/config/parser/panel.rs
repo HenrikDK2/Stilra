@@ -1,10 +1,9 @@
-//! Panel and theme blocks, read by the panel process; the compositor only validates them.
+//! Panel and theme blocks, read by the panel process; the compositor also consumes theme colors.
 
 use super::{BlockKind, Diagnostic, Word};
-use stilra_config::{Alpha, uncomment, uncomment_color_value};
+use stilra_config::{Alpha, Theme, uncomment, uncomment_color_value};
 
 const PANEL: &[&str] = &[
-    "theme",
     "font",
     "mono",
     "clock",
@@ -12,34 +11,6 @@ const PANEL: &[&str] = &[
     "dock",
     "icon-theme",
     "enabled",
-];
-const THEME: &[&str] = &[
-    "accent",
-    "accent-ink",
-    "accent-text",
-    "accent-soft",
-    "text-1",
-    "text-2",
-    "text-3",
-    "glass",
-    "popover",
-    "card",
-    "hover",
-    "separator",
-    "border",
-    "highlight",
-    "shadow",
-    "focus",
-    "ws-empty",
-    "ws-occupied",
-    "ws-active",
-    "toggle-off",
-    "slider-track",
-    "badge",
-    "danger",
-    "rec",
-    "on-rec",
-    "success",
 ];
 
 /// Returns `source` without its comment. Color values begin with `#`, so a leading
@@ -50,9 +21,6 @@ pub(super) fn code(source: &str, block: Option<BlockKind>) -> &str {
         Some(BlockKind::Wallpaper) => source
             .split_once('=')
             .is_some_and(|(key, _)| key.trim() == "color"),
-        Some(BlockKind::Window | BlockKind::App) => source
-            .split_once('=')
-            .is_some_and(|(key, _)| key.trim().starts_with("outline-")),
         _ => false,
     };
 
@@ -74,7 +42,7 @@ pub(super) fn setting(
     let known = if kind == BlockKind::Panel {
         PANEL
     } else {
-        THEME
+        Theme::KEYS
     };
 
     if !known.contains(&key.text) {

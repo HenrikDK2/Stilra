@@ -55,7 +55,6 @@ in {
           "Map key combinations to actions. A null action removes the binding.";
         panel = optional (types.either (types.either types.bool (enum [ "on" "off" "@default" ])) (block {
           enabled = optional types.bool "Start the panel with the compositor.";
-          theme = optional (enum [ "dark" "light" ]) "Panel base palette.";
           font = text "Panel proportional font family or path.";
           mono = text "Panel monospace font family or path.";
           clock = optional (enum [ "12h" "24h" ]) "Clock format.";
@@ -72,12 +71,7 @@ in {
           transition = optional (enum [ "none" "fade" "slide" "wipe" ]) "Slideshow transition.";
           duration = text "Transition duration with a time unit.";
         })) "Wallpaper settings or a top-level wallpaper switch.";
-        theme = optionalBlock (lib.genAttrs [
-          "accent" "accent-ink" "accent-text" "accent-soft" "text-1" "text-2" "text-3"
-          "glass" "popover" "card" "hover" "separator" "border" "highlight" "shadow"
-          "focus" "ws-empty" "ws-occupied" "ws-active" "toggle-off" "slider-track"
-          "badge" "danger" "rec" "on-rec" "success"
-        ] (name: optional color "Theme color for ${name}.")) "Shared palette overrides.";
+        theme = optional (types.attrsOf color) "Shared color token overrides.";
       };
     };
 

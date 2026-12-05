@@ -64,7 +64,7 @@ impl Screen {
                 }
             };
 
-            stilra_ui::wash(samples, paint::SCRIM);
+            stilra_ui::wash(samples, painting.look.theme.lock_scrim);
         }
 
         match &self.background {
@@ -75,8 +75,7 @@ impl Screen {
             Backdrop::Image(image) => self.pixels.clone_from(image),
         }
 
-        let bounds = (size.width as i32, size.height as i32);
-        painting.frame(&mut self.pixels, bounds, view);
+        painting.frame(&mut self.pixels, size, view);
         memory.copy_pixels(0, &self.pixels);
     }
 }

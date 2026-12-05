@@ -199,9 +199,14 @@ impl<'a> Block<'a> {
             BlockKind::Panel if !self.fields.contains_key("enabled") => {
                 config.panel.get_or_insert(true);
             }
+            BlockKind::Theme => config.theme.apply(
+                self.fields
+                    .into_iter()
+                    .map(|(key, value)| (key, value.text)),
+                |_, _| {},
+            ),
             BlockKind::Window => {
                 self.effects(errors).apply(&mut config.window);
-                self.outline(errors).apply(&mut config.outline);
 
                 if let Some(value) = self.fields.get("tile-drag-key")
                     && !value.text.eq_ignore_ascii_case("shift")

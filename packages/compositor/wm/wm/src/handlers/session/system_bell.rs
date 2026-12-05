@@ -7,7 +7,6 @@ use wayland_protocols::xdg::system_bell::v1::server::xdg_system_bell_v1 as bell;
 use wm_core::layout::Rect;
 
 pub(crate) const TOKEN: u64 = (1 << 57) + 1;
-pub(crate) const ALPHA: u8 = 48;
 
 pub(crate) struct Flash {
     enabled: bool,

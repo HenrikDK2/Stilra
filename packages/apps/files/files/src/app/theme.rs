@@ -41,7 +41,6 @@ impl Settings {
         };
 
         let mut blocks = Vec::new();
-        let mut theme = None;
         let mut terminal = None;
         let mut inherited_terminal = None;
 
@@ -74,17 +73,6 @@ impl Settings {
                     inherited_terminal.is_some()
                 }
                 ["files"] => match key {
-                    "theme" => match value {
-                        "inherit" => {
-                            theme = None;
-                            true
-                        }
-                        "light" | "dark" => {
-                            theme = Some(value == "light");
-                            true
-                        }
-                        _ => false,
-                    },
                     "terminal" if value == "inherit" => {
                         terminal = None;
                         true
@@ -110,10 +98,6 @@ impl Settings {
                     index + 1
                 );
             }
-        }
-
-        if let Some(light) = theme {
-            settings.look = Look::parse_with_base(source, Some(light));
         }
 
         if let Some(terminal) = terminal

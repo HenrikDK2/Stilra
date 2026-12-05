@@ -25,13 +25,15 @@ pub(super) fn erase_indicator(state: &mut State) {
     }
 }
 
-const BACKGROUND: [f32; 4] = [21.0 / 255.0, 24.0 / 255.0, 30.0 / 255.0, 1.0];
-/// Border color effects/sample.rs gives every window in a backdrop.
-const INACTIVE_BORDER: [f32; 4] = [54.0 / 255.0, 62.0 / 255.0, 68.0 / 255.0, 1.0];
 /// Stacking layers, bottom to top, as `Scene::ordered` walks them.
 const LAYERS: std::ops::RangeInclusive<i8> = -2..=3;
 /// High bit of a closing snapshot texture id; surface ids count up from 1.
 const GHOST_TEXTURE: u32 = 1 << 31;
+
+fn background(pixel: [u8; 4]) -> [f32; 4] {
+    let [blue, green, red, _] = pixel.map(|channel| f32::from(channel) / 255.0);
+    [red, green, blue, 1.0]
+}
 
 pub(super) fn area(rect: Rect) -> Area {
     Area {
@@ -56,6 +58,7 @@ pub(super) fn software(state: &State) -> bool {
 
 pub(super) fn paint(state: &State, frame: &mut Paint<'_>, backdrops: &Backdrops) -> Result<()> {
     let scene = effects::scene(state);
+    let background = background(scene.background);
     let highlight = state.tile_highlight();
     let split = highlight.is_some();
 
@@ -66,7 +69,7 @@ pub(super) fn paint(state: &State, frame: &mut Paint<'_>, backdrops: &Backdrops)
             continue;
         }
 
-        frame.fill(area(damage), BACKGROUND)?;
+        frame.fill(area(damage), background)?;
 
         for layer in *LAYERS.start()..=*LAYERS.end() + i8::from(split) {
             if layer == 1
@@ -104,8 +107,10 @@ pub(super) fn paint(state: &State, frame: &mut Paint<'_>, backdrops: &Backdrops)
             .map(|rect| rect.clip(damage))
             .filter(|rect| visible(*rect))
         {
-            let alpha = f32::from(crate::handlers::system_bell::ALPHA) / 255.0;
-            frame.fill(area(flash), [alpha; 4])?;
+            frame.fill(
+                area(flash),
+                premultiplied(state.theme.bell_flash.to_u32().to_be_bytes()),
+            )?;
         }
 
         if state.veil_active() {
@@ -193,9 +198,10 @@ pub(super) fn paint_below(
     source: Rect,
     backdrops: &Backdrops,
 ) -> Result<()> {
-    frame.fill(area(source), BACKGROUND)?;
+    let scene = effects::scene(state);
+    frame.fill(area(source), background(scene.background))?;
 
-    let lower = effects::scene(state)
+    let lower = scene
         .ordered()
         .take_while(|surface| surface.id != target.id);
 
@@ -230,9 +236,13 @@ fn draw(
     }
 
     // Backdrops show every border in the inactive color.
-    let color = place
-        .border
-        .map(|color| if focus { color } else { INACTIVE_BORDER });
+    let color = place.border.map(|color| {
+        if focus {
+            color
+        } else {
+            premultiplied(surface.outline.inactive)
+        }
+    });
 
     border(frame, place.tile, clip, color, place.border_width)?;
 
@@ -285,6 +295,13 @@ fn solid(
     }
 
     Ok(())
+}
+
+fn premultiplied([red, green, blue, alpha]: [u8; 4]) -> [f32; 4] {
+    let alpha = f32::from(alpha) / 255.0;
+    let [red, green, blue] = [red, green, blue].map(|channel| f32::from(channel) / 255.0 * alpha);
+
+    [red, green, blue, alpha]
 }
 
 /// Fills the border strips of `tile` inside `clip` with `color`, if any.

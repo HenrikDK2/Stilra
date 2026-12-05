@@ -4,10 +4,10 @@ use wm_core::layout::Rect;
 pub(super) fn paint_tile_preview(
     highlight: Option<Highlight>,
     scale: Scale,
-    frame: &mut [u8],
-    stride: usize,
+    target: (&mut [u8], usize),
     damage: Rect,
     painted: &mut Option<Rect>,
+    background: [u8; 4],
 ) {
     let Some(highlight) = highlight else { return };
     let area = highlight.rect.clip(damage);
@@ -16,7 +16,8 @@ pub(super) fn paint_tile_preview(
         return;
     }
 
-    let under = super::animated::beneath(frame, stride, damage, *painted);
+    let (frame, stride) = target;
+    let under = super::animated::beneath(frame, stride, damage, *painted, background);
     let result: Result<(), std::convert::Infallible> =
         spans(highlight, scale, area, |rect, color| {
             super::fill::blend_rect(frame, stride, rect, color);

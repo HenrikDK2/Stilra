@@ -4,20 +4,17 @@ use std::path::{Path, PathBuf};
 use stilra_app::lock_screen::Backdrop;
 use stilra_image::{BackdropBlur, Image, decode};
 
-/// Fill when no wallpaper can be read, as 0xRRGGBB.
-const FALLBACK: u32 = 0x0014_161c;
-
 /// Opaque `w` x `h` pixels: the blurred wallpaper, or a solid color.
-pub fn blurred(w: usize, h: usize) -> Backdrop {
+pub fn blurred(w: usize, h: usize, fallback: u32) -> Backdrop {
     let Some(image) = wallpaper_path().and_then(|path| load(&path)) else {
-        return Backdrop::Solid(FALLBACK);
+        return Backdrop::Solid(fallback);
     };
 
     BackdropBlur::default()
-        .background(FALLBACK)
+        .background(fallback)
         .render(&image, (w, h))
         .map(Backdrop::Image)
-        .unwrap_or(Backdrop::Solid(FALLBACK))
+        .unwrap_or(Backdrop::Solid(fallback))
 }
 
 fn load(path: &Path) -> Option<Image> {

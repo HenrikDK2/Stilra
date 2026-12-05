@@ -16,13 +16,14 @@ from panel_audio_fixture import connected, endpoint
 from session_io import dump_frame
 
 
-def config(color):
+def config(color, legacy=False):
     font = Path(__file__).resolve().parents[2] / "libs/toolkit/font/tests/fixtures/NotoSans.ttf"
+    old_theme = "    theme = light\n" if legacy else ""
+
     return f"""panel {{
     font = {font}
     mono = {font}
-    theme = light
-    dock = flow-client
+{old_theme}    dock = flow-client
 }}
 theme {{
     ws-active = #{color}
@@ -37,7 +38,7 @@ def panel_rail():
     with session("--size", "320x720", env={"WM_BENCH_SIZE": "320x720"}) as current:
         # Keep the manually launched panel independent of wm's child supervision.
         path = current.path / "panel-config"
-        path.write_text(config("2367ba"))
+        path.write_text(config("2367ba", legacy=True))
         current.env["XDG_CACHE_HOME"] = str(current.path / "cache")
         process = current.process(
             ["env", "WAYLAND_DEBUG=1", BIN / "panel", "--config", path],
@@ -85,11 +86,12 @@ def panel_rail():
         wait_paint(full)
         check_cell("e86735")
 
-        # Invalid override falls back to the configured light palette.
+        # Invalid override falls back to the default workspace color.
         path.write_text(config("invalid"))
         wait_paint(full)
-        check_cell("e8930c")
+        check_cell("f5a524")
         assert any(b"invalid setting" in record and b"ws-active" in record for record in log)
+        assert any(b"invalid setting: theme = light" in record for record in log)
         assert any(b"set_blur_region" in record for record in log)
 
         pointer = current.process(
@@ -177,7 +179,7 @@ def panel_service_pixels():
 
     with session("--size", size, env=env) as current, endpoint(current) as listener:
         path = current.path / "panel-config"
-        path.write_text(config("2367ba"))
+        path.write_text(config("2367ba", legacy=True))
         panel = current.process(
             ["env", "WAYLAND_DEBUG=1", BIN / "panel", "--config", path], stderr=subprocess.PIPE
         )
@@ -232,7 +234,7 @@ def panel_notification_pixels():
             assert peer.send_and_get_reply(message_bus.RequestName(name, 4)).body == (1,)
             line(monitor.stdout, name.encode())
             path = current.path / "panel-config"
-            path.write_text(config("2367ba"))
+            path.write_text(config("2367ba", legacy=True))
             panel = current.process(
                 ["env", "WAYLAND_DEBUG=1", BIN / "panel", "--config", path],
                 stderr=subprocess.PIPE,
