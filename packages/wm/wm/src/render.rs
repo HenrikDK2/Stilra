@@ -165,7 +165,7 @@ impl State {
                                 || s.border
                                     && opaque_border
                                     && tile.clip(r) == r
-                                    && image == tile.inset_by(crate::scale::border::width())
+                                    && image == tile.inset_by(s.border_width())
                         })
                 })
                 .last()

@@ -1,8 +1,9 @@
-//! Applying the configured output scale at startup and on reload.
+//! Applying configured output scales and positions at startup and on reload.
 
 use super::State;
 use crate::scale::Scale;
 use crate::trace::Event;
+use wm_core::config::{NamedOutput, XwaylandScale};
 
 impl State {
     /// X root units use one scale across the packed canvas.
@@ -10,59 +11,103 @@ impl State {
         if self.xnative { Scale::ONE } else { self.scale }
     }
 
-    /// Sets the override from `output { scale }` (120ths).
-    /// A change after startup resends output state, resamples shown images
-    /// and reconfigures every surface at its new logical size.
-    pub fn set_output_scale(
+    /// Sets each output's scale (`output NAME { scale }`, else `output { scale }`,
+    /// else the host scale) and logical position (`output NAME { position }`). A change
+    /// re-places the outputs, resends output state, and moves every surface
+    /// to its output's scale on the next arrange.
+    pub fn set_output_scales(
         &mut self,
-        units_120: Option<u32>,
-        xwayland: wm_core::config::XwaylandScale,
+        scale_120: Option<u32>,
+        named: &[NamedOutput],
+        xwayland: XwaylandScale,
         startup: bool,
     ) {
-        self.configured_scale = units_120;
-        let native = xwayland == wm_core::config::XwaylandScale::Native;
+        let native = xwayland == XwaylandScale::Native;
+        let mut changed = native != self.xnative;
+        self.xnative = native;
 
-        self.apply_output_scale(native, startup, false);
-    }
+        let fallback = self.host.output_scale();
+        for output in self.outputs.iter_mut().chain(&mut self.unplugged) {
+            let settings = named.iter().find(|o| o.name == output.name);
+            let units = settings.and_then(|o| o.scale_120).or(scale_120);
+            let scale = units.map_or(fallback, Scale::from_120);
+            let position = settings.and_then(|o| o.position);
 
-    /// Apply host size and scale together before announcing the output geometry.
-    pub(crate) fn resize_nested_output(&mut self, (width, height): (i32, i32)) {
-        let primary = &mut self.outputs[0].canvas;
-        let resized = (width, height) != (primary.w, primary.h);
-        primary.w = width;
-        primary.h = height;
-        self.apply_output_scale(self.xnative, false, resized);
-    }
+            changed |= scale != output.scale || position != output.configured_position;
+            output.scale = scale;
+            output.configured_position = position;
+        }
 
-    fn apply_output_scale(&mut self, native: bool, startup: bool, resized: bool) {
-        let scale = self
-            .configured_scale
-            .map_or(self.host.output_scale(), Scale::from_120);
-        let changed = scale != self.scale || native != self.xnative;
+        self.configured_scale = named
+            .iter()
+            .find(|output| output.name == self.outputs[0].name)
+            .and_then(|output| output.scale_120)
+            .or(scale_120);
 
         if !changed && !startup {
-            if resized {
-                self.repack_outputs();
-                self.trace_output_size();
-                self.outputs_changed();
+            return;
+        }
+
+        self.repack_outputs();
+        self.trace_scale();
+
+        if startup {
+            self.sync_output_gap_scales();
+            if changed {
+                self.trace_outputs();
             }
 
             return;
         }
 
-        self.scale = scale;
-        self.xnative = native;
+        self.trace_outputs();
+        self.outputs_changed();
+    }
 
-        for output in self.outputs.iter_mut().chain(&mut self.unplugged) {
-            output.scale = scale;
+    /// Apply host size and scale together before announcing the output geometry.
+    pub(crate) fn resize_nested_output(&mut self, (width, height): (i32, i32)) {
+        let scale = self.configured_scale.map_or(self.host.output_scale(), Scale::from_120);
+        let primary = &mut self.outputs[0];
+        let resized = (width, height) != (primary.canvas.w, primary.canvas.h);
+        let scale_changed = primary.scale != scale;
+        if !resized && !scale_changed {
+            return;
         }
 
-        for surface in &mut self.surfaces {
-            surface.xnative = native && surface.xclient.is_some();
-        }
-
+        primary.canvas.w = width;
+        primary.canvas.h = height;
+        primary.scale = scale;
         self.repack_outputs();
-        self.model.set_gap_scale(scale.units_120());
+        if scale_changed {
+            self.trace_scale();
+        }
+        if resized {
+            self.trace_output_size();
+        }
+        self.outputs_changed();
+    }
+
+    fn trace_scale(&mut self) {
+        let (width, height) = self.outputs[0].logical_size();
+        let text = format!("output-scale {}@{width}x{height}", self.scale.label());
+        self.trace.push(Event::Text(text.into()));
+    }
+
+    pub(super) fn sync_output_gap_scales(&mut self) {
+        for (index, output) in self.outputs.iter().enumerate() {
+            self.model.set_monitor_gap_scale(index, output.scale.units_120());
+        }
+    }
+
+    /// Loads cursor images for the scale of the output under the pointer.
+    pub(crate) fn follow_cursor_scale(&mut self) {
+        let index = self.output_at(self.host.position);
+        let scale = self.outputs[index].scale;
+
+        if scale == self.cursor.scale() {
+            return;
+        }
+
         let client_cursor = self.cursor.source.clone();
         self.cursor.set_scale(scale);
 
@@ -70,41 +115,5 @@ impl State {
             self.cursor.source = client_cursor;
             self.apply_client_cursor();
         }
-
-        crate::scale::border::set(scale);
-
-        let (width, height) = self.logical_size();
-        let text = format!("output-scale {}@{width}x{height}", scale.label());
-        self.trace.push(Event::Text(text.into()));
-
-        if startup {
-            return;
-        }
-
-        for index in 0..self.surfaces.len() {
-            self.rescale_image(index);
-            self.surfaces[index].refresh_geometry(scale);
-
-            // Sizes sent before were in the old logical units.
-            self.surfaces[index].configured = None;
-        }
-
-        if resized {
-            self.trace_output_size();
-            self.outputs_changed();
-            return;
-        }
-
-        self.announce_scale();
-
-        // Every image changed size: drop blur tiles built from the old ones.
-        let bounds = self.bounds();
-        self.dirty.add(bounds);
-
-        for surface in &self.surfaces {
-            self.backdrop.damage(surface.id, bounds, &mut self.dirty);
-        }
-
-        self.arrange();
     }
 }

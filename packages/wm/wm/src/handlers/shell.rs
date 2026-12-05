@@ -21,10 +21,10 @@ impl State {
         let parent = self
             .surfaces
             .iter()
-            .find(|s| s.obj == popup.parent && s.rect.is_some())?
-            .content();
+            .find(|s| s.obj == popup.parent && s.rect.is_some())?;
 
-        let placement = popup.placement.to_physical(self.scale);
+        let placement = popup.placement.to_physical(parent.scale);
+        let parent = parent.content();
 
         Some((parent, placement.rect(parent, self.bounds())))
     }
@@ -185,10 +185,11 @@ requests!(
                         .lock()
                         .unwrap_or_else(std::sync::PoisonError::into_inner);
                     let id = w.id;
+                    let scale = w.scale;
 
                     if let Some((parent, r)) = s.popup_rect(id) {
                         role.repositioned(token);
-                        let (local_x, local_y, w, h) = s.scale.rect_to_logical((
+                        let (local_x, local_y, w, h) = scale.rect_to_logical((
                             r.x.saturating_sub(parent.x),
                             r.y.saturating_sub(parent.y),
                             r.w,

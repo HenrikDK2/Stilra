@@ -148,7 +148,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         modifier,
         config.layouts,
     )?;
-    s.start_outputs(&handle, refresh_mhz, outputs, &config.disabled_outputs);
+    s.start_outputs(&handle, refresh_mhz, outputs, &config.named_outputs);
     let canvas = (s.w, s.h);
     renderer.open_into(&mut s, gpu_retry, &backend, canvas, scale)?;
     s.pixel_pool = args::pixel_pool(render_threads)?;
@@ -157,7 +157,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     s.share.refresh_mhz = refresh_mhz as u32;
     s.set_time_scale(scale);
     kms_options.start_color(&mut s, plan.as_ref(), &backend, &config.color);
-    s.set_output_scale(config.scale_120, config.xwayland_scale, true);
+    s.set_output_scales(config.scale_120, &config.named_outputs, config.xwayland_scale, true);
     s.apply_policies(config.disable_tearing, config.click_to_focus, config.idle);
     s.programs.configure_spawns(&config.keys.commands);
     s.programs.configure_bell(config.bell.as_deref());

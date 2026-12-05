@@ -24,14 +24,19 @@ requests!(
                 y,
                 x_extent,
                 y_extent,
-            } if x_extent > 0 && y_extent > 0 => s.motion(
-                time,
-                f64::from(x) * f64::from(s.w) / f64::from(x_extent),
-                f64::from(y) * f64::from(s.h) / f64::from(y_extent),
-            ),
+            } if x_extent > 0 && y_extent > 0 => {
+                // The extent spans every output in the logical space.
+                let bounds = s.logical_bounds();
+                let logical_x =
+                    f64::from(bounds.x) + f64::from(x) * f64::from(bounds.w) / f64::from(x_extent);
+                let logical_y =
+                    f64::from(bounds.y) + f64::from(y) * f64::from(bounds.h) / f64::from(y_extent);
+                let (x, y) = s.logical_to_canvas((logical_x, logical_y));
+                s.motion(time, x, y)
+            }
             Motion { time, dx, dy } => {
-                let (x, y) = s.host.position;
-                s.motion(time, x + dx, y + dy)
+                let (x, y) = s.pointer_moved_by((dx, dy));
+                s.motion(time, x, y)
             }
             Button {
                 time,

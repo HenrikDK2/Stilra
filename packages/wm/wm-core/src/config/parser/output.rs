@@ -30,7 +30,7 @@ const SCALE_120: std::ops::RangeInclusive<u32> = 60..=480;
 
 /// Parses a decimal scale into 120ths; `None` unless it is an exact
 /// multiple of 1/120 inside `SCALE_120`.
-fn scale_120(text: &str) -> Option<u32> {
+pub(super) fn scale_120(text: &str) -> Option<u32> {
     let scale = text.parse::<f64>().ok()?;
 
     if !scale.is_finite() {
@@ -133,26 +133,5 @@ pub(super) fn setting(key: Word, value: Word, config: &mut Config, errors: &mut 
             *setting = Some(nits);
         }
         _ => errors.push(value.error("Invalid luminance.", "nits")),
-    }
-}
-
-/// Validates a setting of a named `output NAME { }` block. `enabled = no`
-/// turns the output off (unplugged until enabled again).
-pub(super) fn named_setting(
-    name: &str,
-    key: Word,
-    value: Word,
-    config: &mut Config,
-    errors: &mut Vec<Diagnostic>,
-) {
-    if key.text != "enabled" {
-        errors.push(key.unknown(SETTING, &["enabled"]));
-        return;
-    }
-
-    match value.flag("an output state", "yes", "no") {
-        Ok(true) => {}
-        Ok(false) => config.disabled_outputs.push(name.to_owned()),
-        Err(problem) => errors.push(problem),
     }
 }

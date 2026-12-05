@@ -1,4 +1,4 @@
-use crate::{state::State, trace::Event};
+use crate::{state::{State, Surface}, trace::Event};
 use wm_core::floating::Grab;
 
 mod tile;
@@ -53,7 +53,7 @@ impl State {
         let r = s.limits.centered(
             (cx, cy),
             (s.geometry_rect().w, s.geometry_rect().h),
-            crate::scale::border::width(),
+            s.border_width(),
         );
         let first = on && !s.ever_floated && s.top.is_some();
 
@@ -110,10 +110,13 @@ impl State {
     ) {
         self.start_interactive(id, button, false, false);
 
+        let border = self.surfaces.iter().find(|surface| surface.id == id).map_or_else(
+            || crate::scale::border::width(self.focused_output_scale()),
+            Surface::border_width,
+        );
         if let Some(drag) = &mut self.drag
             && let Some(mut rect) = self.model.rect(id)
         {
-            let border = crate::scale::border::width();
             rect.x = position.0 - offset.0.clamp(0, rect.w) - border;
             rect.y = position.1 - offset.1.clamp(0, rect.h) - border;
             drag.geometry.rebase(position, rect);
@@ -201,12 +204,9 @@ impl State {
         else {
             return true;
         };
-        let r = d.geometry.motion(
-            d.edge.point(x, y),
-            d.resize,
-            s.limits,
-            crate::scale::border::width(),
-        );
+        let r = d
+            .geometry
+            .motion(d.edge.point(x, y), d.resize, s.limits, s.border_width());
         let old_buffer = s.buffer_rect();
         let old_content = s.content();
 
@@ -250,6 +250,12 @@ impl State {
             if d.resize {
                 self.arrange()
             } else {
+                // Dragged onto another output: the window takes its scale now;
+                // the configure in its new logical units goes out on drop.
+                if self.outputs.len() > 1 {
+                    self.assign_surface_scales();
+                }
+
                 self.position_children();
                 self.position_popups();
             }

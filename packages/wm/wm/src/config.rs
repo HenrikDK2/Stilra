@@ -206,8 +206,8 @@ impl State {
         );
         self.model.replace_layouts(config.layouts);
         self.host.capture.host_key = config.nested_host_key;
-        self.set_output_scale(config.scale_120, config.xwayland_scale, false);
-        self.apply_output_states(&config.disabled_outputs);
+        self.set_output_scales(config.scale_120, &config.named_outputs, config.xwayland_scale, false);
+        self.apply_output_states(&config.named_outputs);
         self.apply_window_settings(config.window, config.outline, config.animations);
         self.apply_apps(config.apps, config.screenshare);
         self.configure_input(config.input, config.workspace_swipe.unwrap_or(true));
@@ -222,7 +222,7 @@ impl State {
                 && surface.border_color != shown
                 && let Some(r) = surface.rect
             {
-                self.dirty.borders(r);
+                self.dirty.borders(r, surface.border_width());
             }
         }
 

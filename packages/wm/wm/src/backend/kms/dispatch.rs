@@ -221,13 +221,13 @@ impl Session<'_> {
                         }
                     }
                     (2, code @ 0..=1) => {
-                        let (ox, oy) = s.host.position;
                         let delta = f64::from(e.value);
 
+                        // Deltas are logical; the pointer stays on the outputs.
                         let (x, y) = if code == 0 {
-                            ((ox + delta).clamp(0., f64::from(s.w - 1)), oy)
+                            s.pointer_moved_by((delta, 0.))
                         } else {
-                            (ox, (oy + delta).clamp(0., f64::from(s.h - 1)))
+                            s.pointer_moved_by((0., delta))
                         };
                         self.cursor_moved = true;
                         s.motion(time, x, y);

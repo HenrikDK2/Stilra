@@ -14,6 +14,7 @@ impl State {
     }
 
     pub fn arrange(&mut self) {
+        self.assign_surface_scales();
         self.foreign.changed();
         self.panel.dirty = true;
         self.xwindows_changed = true;
@@ -51,7 +52,7 @@ impl State {
                 // Locked: only lock surfaces show. Unlocked: lock surfaces are gone.
                 lock_output
             } else if s.layer.is_some() {
-                Some(s.layer_layout.to_physical(self.scale).rect(s.layer_bounds))
+                Some(s.layer_layout.to_physical(s.scale).rect(s.layer_bounds))
             } else if let Some((id, area)) = full {
                 (s.id == id).then_some(area)
             } else {
@@ -77,7 +78,7 @@ impl State {
                 && border
                 && let Some(r) = rect
             {
-                self.dirty.borders(r)
+                self.dirty.borders(r, s.border_width())
             }
 
             if let (Some(role), Some(r)) = (&s.layer, rect) {
@@ -85,7 +86,7 @@ impl State {
 
                 if s.configured != Some(cfg) {
                     self.serial = self.serial.wrapping_add(1);
-                    let (w, h) = self.scale.size_to_logical((r.w, r.h));
+                    let (w, h) = s.scale.size_to_logical((r.w, r.h));
                     role.configure(self.serial, w as u32, h as u32);
                     s.configured = Some(cfg);
                 }
@@ -110,7 +111,7 @@ impl State {
                 && s.top.is_some()
             {
                 let r = if border {
-                    wanted.inset_by(crate::scale::border::width())
+                    wanted.inset_by(s.border_width())
                 } else {
                     wanted
                 };
@@ -180,7 +181,7 @@ impl State {
                 states.extend((xdg_toplevel::State::Activated as u32).to_ne_bytes())
             }
 
-            let (logical_w, logical_h) = self.scale.size_to_logical((w, h));
+            let (logical_w, logical_h) = s.scale.size_to_logical((w, h));
             top.configure(logical_w, logical_h, states);
             self.serial = self.serial.wrapping_add(1);
             xdg.configure(self.serial);

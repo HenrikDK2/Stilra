@@ -22,6 +22,9 @@ impl State {
         if (w, h) != (self.w, self.h) {
             self.resize_canvas(w, h);
         }
+
+        self.scale = self.outputs[0].scale;
+        self.follow_cursor_scale();
     }
 
     fn resize_canvas(&mut self, w: i32, h: i32) {
@@ -68,6 +71,7 @@ impl State {
 
         let areas: Vec<_> = self.outputs.iter().map(|output| output.canvas).collect();
         self.model.set_monitors(&areas);
+        self.sync_output_gap_scales();
         self.arrange();
     }
 }

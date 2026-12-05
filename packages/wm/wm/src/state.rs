@@ -17,6 +17,7 @@ mod scaled;
 mod shm;
 mod size_sync;
 mod surface;
+mod surface_scale;
 pub use size_sync::SizeSync;
 pub use surface::Surface;
 mod time_scale;
@@ -287,7 +288,7 @@ impl State {
         Rect::new(0, 0, self.w, self.h)
     }
 
-    /// Output size in logical units.
+    /// Canvas size in logical units of the primary output.
     pub fn logical_size(&self) -> (i32, i32) {
         self.scale.size_to_logical((self.w, self.h))
     }

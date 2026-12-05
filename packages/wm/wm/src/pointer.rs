@@ -1,4 +1,5 @@
 mod follow;
+mod space;
 
 pub(crate) use follow::PointerFocus;
 
@@ -132,7 +133,7 @@ impl State {
                 s.obj.clone(),
                 s.buffer_rect(),
                 s.focusable_window(),
-                s.output_scale(self.scale),
+                s.scale,
             )
         });
         let window = target.as_ref().and_then(|(_, _, window, _)| *window);

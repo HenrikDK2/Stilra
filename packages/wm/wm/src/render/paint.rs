@@ -141,9 +141,16 @@ fn paint_border<const EFFECTS: bool>(
         let color = super::fill::premultiplied(surface.border_color);
 
         if color[3] < 255 {
-            super::fill::blend_strips(frame, stride, tile, damage, surface.border_color);
+            super::fill::blend_strips(
+                frame,
+                stride,
+                tile,
+                damage,
+                surface.border_color,
+                surface.border_width(),
+            );
         } else if EFFECTS {
-            for edge in edges(tile) {
+            for edge in edges(tile, surface.border_width()) {
                 fill(frame, stride, edge.clip(damage), color)
             }
         } else {

@@ -134,7 +134,7 @@ fn draw_ghost(frame: &mut Paint<'_>, ghost: &Ghost, damage: Rect) -> Result<()> 
         return Ok(());
     }
 
-    border(frame, place.tile, clip, place.border)?;
+    border(frame, place.tile, clip, place.border, place.border_width)?;
 
     if !complete(&picture) {
         return Ok(());
@@ -202,7 +202,7 @@ fn draw(
         .border
         .map(|color| if focus { color } else { INACTIVE_BORDER });
 
-    border(frame, place.tile, clip, color)?;
+    border(frame, place.tile, clip, color, place.border_width)?;
 
     let content = place.content.clip(clip);
 
@@ -229,12 +229,18 @@ fn draw(
 }
 
 /// Fills the border strips of `tile` inside `clip` with `color`, if any.
-fn border(frame: &mut Paint<'_>, tile: Rect, clip: Rect, color: Option<[f32; 4]>) -> Result<()> {
+fn border(
+    frame: &mut Paint<'_>,
+    tile: Rect,
+    clip: Rect,
+    color: Option<[f32; 4]>,
+    width: i32,
+) -> Result<()> {
     let Some(color) = color else {
         return Ok(());
     };
 
-    for strip in crate::render::strips(tile) {
+    for strip in crate::render::strips(tile, width) {
         let rect = strip.clip(clip);
 
         if visible(rect) {

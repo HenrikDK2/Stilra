@@ -1,14 +1,13 @@
 //! Solid fills and border rectangles for the software frame.
 use wm_core::layout::Rect;
 
-pub(crate) fn edges(r: Rect) -> [Rect; 4] {
-    let b = crate::scale::border::width();
-
+/// Border strips of `tile`, `width` pixels wide; corners overlap.
+pub(crate) fn edges(tile: Rect, width: i32) -> [Rect; 4] {
     [
-        Rect::new(r.x, r.y, r.w, b),
-        Rect::new(r.x, r.y + r.h - b, r.w, b),
-        Rect::new(r.x, r.y, b, r.h),
-        Rect::new(r.x + r.w - b, r.y, b, r.h),
+        Rect::new(tile.x, tile.y, tile.w, width),
+        Rect::new(tile.x, tile.y + tile.h - width, tile.w, width),
+        Rect::new(tile.x, tile.y, width, tile.h),
+        Rect::new(tile.x + tile.w - width, tile.y, width, tile.h),
     ]
 }
 
@@ -39,15 +38,18 @@ pub(crate) fn premultiplied(rgba: [u8; 4]) -> [u8; 4] {
     [scale(b), scale(g), scale(r), a as u8]
 }
 
-/// Border strips of `r` that do not overlap, so blending touches each pixel once.
-pub(crate) fn strips(tile: Rect) -> [Rect; 4] {
-    let b = crate::scale::border::width();
-
+/// Border strips of `tile` that do not overlap, so blending touches each pixel once.
+pub(crate) fn strips(tile: Rect, width: i32) -> [Rect; 4] {
     [
-        Rect::new(tile.x, tile.y, tile.w, b),
-        Rect::new(tile.x, tile.y + tile.h - b, tile.w, b),
-        Rect::new(tile.x, tile.y + b, b, tile.h - 2 * b),
-        Rect::new(tile.x + tile.w - b, tile.y + b, b, tile.h - 2 * b),
+        Rect::new(tile.x, tile.y, tile.w, width),
+        Rect::new(tile.x, tile.y + tile.h - width, tile.w, width),
+        Rect::new(tile.x, tile.y + width, width, tile.h - 2 * width),
+        Rect::new(
+            tile.x + tile.w - width,
+            tile.y + width,
+            width,
+            tile.h - 2 * width,
+        ),
     ]
 }
 
@@ -59,8 +61,9 @@ pub(crate) fn blend_strips(
     tile: Rect,
     damage: Rect,
     rgba: [u8; 4],
+    border_width: i32,
 ) {
-    for strip in strips(tile) {
+    for strip in strips(tile, border_width) {
         blend_rect(frame, stride, strip.clip(damage), rgba);
     }
 }

@@ -18,6 +18,7 @@ mod names;
 mod night;
 mod outline;
 mod output;
+mod output_named;
 mod panel;
 mod shortcut;
 mod wallpaper;
@@ -25,7 +26,8 @@ mod wallpaper;
 use blocks::{Block, BlockKind};
 use diagnostics::*;
 use names::*;
-use output::{named_setting as output_named, setting as output};
+use output::setting as output;
+use output_named::named_setting as output_named;
 use shortcut::combo;
 
 /// Identifies a block for duplicate detection.
