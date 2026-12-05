@@ -33,6 +33,8 @@ Goal: faster internal tools with identical results. Every check, lint rule, flow
 
 ## Agent brief template
 
+> Work loop brief fields: `<owned paths; exact spec headings; named flows or docs check>`.
+>
 > Tooling speed, area `<area>`, branch `tool-<area>` from `<main sha>`. Follow AGENTS.md. Entry points: `<list>`. Baseline: `<numbers or "measure first">`.
 > Goal: cut wall time (then CPU and peak RSS) with identical coverage. Same flows, tests, lint rules and assertions; the same failures still caught; no new sleeps, retries or polling; flow timing budgets untouched.
 > Ideas to test, keeping only wins:

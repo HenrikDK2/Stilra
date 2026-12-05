@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Claude Code PreToolUse hook: reject Bash commands that waste context tokens.
+"""Claude Code and Codex PreToolUse hook for avoidable Bash calls.
 
 AGENTS.md Tokens: no whole-file reads of long files, no sleep or poll loops.
 A command containing `# allow-read` skips the read checks (when the whole
@@ -7,6 +7,7 @@ file is really needed).
 """
 
 import json
+from itertools import islice
 import pathlib
 import re
 import shlex
@@ -21,6 +22,7 @@ SOURCE_SUFFIXES = {".rs", ".py", ".md", ".toml", ".xml", ".nix"}
 
 SLEEP = re.compile(r"(?:^|[;&|(]\s*|\bdo\s+)sleep\s+\d")
 UNTIL_LOOP = re.compile(r"\buntil\b.*\bdo\b")
+PID_POLL = re.compile(r"(?:^|[;&|\n])\s*while\s+(?:!\s+)?(?:pgrep\b|kill\s+-0\b)")
 READ_SEGMENT = re.compile(r"(?:^|[;&|\n]|\bthen\b|\bdo\b)\s*(cat|head|tail)\s+([^;&|\n]*)")
 BROAD_LIST = re.compile(
     r"(?:^|[;&|\n])\s*(?:rg\s+--files|git\s+ls-files|find\s+\.)(?=\s*(?:[;&|\n>]|$))"
@@ -35,12 +37,12 @@ def block(reason: str) -> None:
     sys.exit(2)
 
 
-def line_count(path: pathlib.Path) -> int:
+def exceeds_line_limit(path: pathlib.Path) -> bool:
     try:
         with path.open("rb") as file:
-            return sum(1 for _ in file)
+            return sum(1 for _ in islice(file, LONG_FILE_LINES + 1)) > LONG_FILE_LINES
     except OSError:
-        return 0
+        return False
 
 
 def read_targets(command: str, cwd: pathlib.Path) -> list[tuple[pathlib.Path, str, int]]:
@@ -176,11 +178,8 @@ def main() -> None:
     command = event.get("tool_input", {}).get("command", "")
     cwd = pathlib.Path(event.get("cwd") or ".")
 
-    if SLEEP.search(command) or UNTIL_LOOP.search(command):
-        block(
-            "sleep or until-loop. Set `run_in_background: true` "
-            "and wait for the completion notification"
-        )
+    if SLEEP.search(command) or UNTIL_LOOP.search(command) or PID_POLL.search(command):
+        block("sleep or polling loop. Use a background job and a completion notification or wait")
 
     if "# allow-read" in command:
         return
@@ -195,9 +194,7 @@ def main() -> None:
 
     targets = read_targets(command, cwd)
     long_files = [
-        p
-        for p, mode, _ in targets
-        if mode in {"cat", "long head"} and line_count(p) > LONG_FILE_LINES
+        p for p, mode, _ in targets if mode in {"cat", "long head"} and exceeds_line_limit(p)
     ]
     whole_sources = [p for p, mode, _ in targets if mode == "cat" and p.suffix in SOURCE_SUFFIXES]
 

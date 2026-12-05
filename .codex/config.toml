@@ -1,4 +1,5 @@
-# Project overrides for Codex agents working in this repo (trusted project).
+# Trusted project overrides. Codex loads AGENTS.md at startup.
+# The host chooses approval and sandbox policy for each worktree.
 # Compact long sessions before they reach the 200k agent cap, and clip huge
 # tool results; agents redirect long logs to /tmp and grep them instead.
 model_auto_compact_token_limit = 120000
@@ -11,3 +12,11 @@ multi_agent_v2 = false
 default_mode_request_user_input = false
 recommended_plugins = false
 apps = false
+
+[[hooks.PreToolUse]]
+matcher = "^Bash$"
+
+[[hooks.PreToolUse.hooks]]
+type = "command"
+command = 'python3 "$(git rev-parse --show-toplevel)/scripts/hooks/token-guard.py"'
+timeout = 3

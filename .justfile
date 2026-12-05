@@ -116,6 +116,16 @@ smoke: flow-tools
 flow +names: flow-tools
     ./scripts/flows/session-smoke "${CARGO_TARGET_DIR:-.target}/flow" "$@"
 
+# List registered flows and their source modules without building.
+[positional-arguments]
+flow-list hint="":
+    ./scripts/flows/session-smoke "${CARGO_TARGET_DIR:-.target}/flow" --list "$1"
+
+# Show direct workspace users of a crate without building.
+[positional-arguments]
+dependents crate:
+    cargo tree --locked --offline --workspace --invert "$1" --depth 1
+
 # Exercise Vulkan dma-buf import on lavapipe, or measure a render-node commit.
 dmabuf-gpu mode="": flow-tools
     ./scripts/flows/dmabuf-gpu "${CARGO_TARGET_DIR:-.target}/flow" {{mode}}

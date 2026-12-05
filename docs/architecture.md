@@ -116,7 +116,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose; run
   bench/             bench entry scripts (`bench`, `bench-*`, `share-real`); bench_stage2.py captures repeat baselines, bench_compare.py gates regressions and reports round gains; bench_stats.py reads procfs and summarizes samples; bench_deadline.py bounds scenarios; bench_paths.py puts lib/, flows/ and wm-bench/src on sys.path (import it first in an entry script)
   lib/               helpers shared by flows and bench: bench_slot.py claims a pinned CPU slot per bench; directory_events.py watches file arrival
   checks/            `just lint` scripts (`check-*.py`, quality_*.py), shaders check, python-format-files, line-limit-exempt, quality-baseline
-  hooks/             Claude hooks (referenced from .claude/settings.json) and git hooks (commit-msg, strip-attribution)
+  hooks/             Claude and Codex shell guards and git hooks (commit-msg, strip-attribution)
   dev/               check-gate.py schedules the full gate; lead-merge merges and checks batches; session (private headless wm), desktop (whole desktop nested in a fresh runtime dir; `just desktop`, flake app `nested`), outline, show, section, tty-check, render-design
 ```
 
@@ -159,6 +159,7 @@ and completion live in `capture/pace_copy.rs`.
 - decisions: [0001](decisions/0001-dependency-policy.md), [0004](decisions/0004-screen-sharing.md), [0005](decisions/0005-files-worker-lanes.md)
 - designs and mockups: [files](design/files/README.md), [multi-output](design/multi-output.md), [panel](design/panel/README.md), [screenshare](design/screenshare/README.md)
 - [Phase 1 flow coverage gaps](research/2026-12-05-flow-coverage-gaps.md): audit and closure status
+- [Agent tool use](research/2026-12-05-agent-tool-minimum.md): worker call and wall-time baseline
 - research: [stack-evaluation](research/stack-evaluation.md), [code-quality audit](research/2026-12-04-code-quality-audit.md), [bench-overfit audit](research/2026-12-04-bench-overfit-audit.md), [XDP portal contract](research/2026-12-04-xdp-portal-contract.md), [zero-copy GPU plan](research/2026-12-04-zero-copy-gpu-plan.md)
 - [benchmarks/README.md](benchmarks/README.md): bench tool, scenarios, method; [usage profile](benchmarks/usage-profile.md), [cost ranking](benchmarks/cost-ranking.md)
 
