@@ -3,18 +3,16 @@
 
 use std::error::Error;
 
+use stilra_app::{NamedView, PixelCanvas};
 use stilra_ui::{Painter, Shapes};
 use stilra_wlclient::{
-    BufferedSurface, KeyEvent, LayerHandler, LayerSurface, OutputHandler, OutputId, Outputs,
-    PointerEvent, Seat, SeatHandler, Size, Source,
-    layer::{Anchor, KeyboardInteractivity, Layer, ZwlrLayerShellV1},
+    KeyEvent, LayerHandler, OutputHandler, OutputId, Outputs, PointerEvent, Scale, ScaleHandler,
+    Scaling, Seat, SeatHandler, Size, Source,
+    layer::{LayerBuilder, ZwlrLayerShellV1},
     wayland_client::{
         QueueHandle,
         protocol::{
-            wl_compositor::WlCompositor,
-            wl_seat::WlSeat,
-            wl_shm::{Format, WlShm},
-            wl_surface::WlSurface,
+            wl_compositor::WlCompositor, wl_seat::WlSeat, wl_shm::WlShm, wl_surface::WlSurface,
         },
     },
 };
@@ -33,31 +31,14 @@ pub enum Input {
     Pointer(PointerEvent),
 }
 
-/// How the overlay window is created.
-pub struct Window {
-    pub namespace: &'static str,
-    pub anchor: Anchor,
-    /// Logical size; zero in an axis stretches to the anchored edges.
-    pub size: Size,
-    /// Distance from the bottom edge when anchored there.
-    pub bottom_margin: i32,
-    pub keyboard: KeyboardInteractivity,
-    /// Pointer input falls through to the windows below.
-    pub passthrough: bool,
-}
-
 pub struct App {
-    compositor: WlCompositor,
-    shell: ZwlrLayerShellV1,
     shm: WlShm,
-    pub outputs: Outputs,
+    queue: QueueHandle<Self>,
+    outputs: Outputs,
     pub seat: Seat<()>,
-    layer: Option<LayerSurface>,
-    buffer: BufferedSurface,
-    pixels: Vec<u32>,
+    view: Option<NamedView<()>>,
+    canvas: PixelCanvas,
     shapes: Shapes,
-    /// Logical size from the last configure; empty until then.
-    pub size: Size,
     /// The compositor closed the surface.
     pub closed: bool,
     input: Vec<Input>,
@@ -67,6 +48,7 @@ stilra_wlclient::delegate_core!(App);
 stilra_wlclient::delegate_outputs!(App);
 stilra_wlclient::delegate_layer!(App);
 stilra_wlclient::delegate_seat!(App);
+stilra_wlclient::delegate_scaling!(App);
 
 impl OutputHandler for App {
     fn outputs(&mut self) -> &mut Outputs {
@@ -82,11 +64,21 @@ impl LayerHandler for App {
     type Key = ();
 
     fn layer_configure(&mut self, _: (), size: Size) {
-        self.size = size;
+        if let Some(view) = &mut self.view {
+            view.configure(size);
+        }
     }
 
     fn layer_closed(&mut self, _: ()) {
         self.closed = true;
+    }
+}
+
+impl ScaleHandler for App {
+    type Key = ();
+
+    fn scale_changed(&mut self, _: (), _: Scale) {
+        self.invalidate();
     }
 }
 
@@ -98,7 +90,7 @@ impl SeatHandler for App {
     }
 
     fn focus_key(&self, surface: &WlSurface) -> Option<()> {
-        (self.layer.as_ref()?.surface() == surface).then_some(())
+        self.view.as_ref()?.hit(surface)
     }
 
     fn pointer_event(&mut self, _: (), event: PointerEvent) {
@@ -111,21 +103,20 @@ impl SeatHandler for App {
 }
 
 impl App {
-    /// Connects, binds globals and waits until outputs and the seat are known.
-    pub fn connect(with_seat: bool) -> Result<(Source<Self>, Self)> {
+    /// Connects and opens an overlay on the compositor's focused output.
+    pub fn connect(role: LayerBuilder<'_>, with_seat: bool) -> Result<(Source<Self>, Self)> {
         let (mut source, globals) = Source::<Self>::connect()?;
         let queue = source.handle();
+        let compositor: WlCompositor = globals.bind(&queue, COMPOSITOR_VERSION)?;
+        let shell: ZwlrLayerShellV1 = globals.bind(&queue, SHELL_VERSION)?;
         let mut app = Self {
-            compositor: globals.bind(&queue, COMPOSITOR_VERSION)?,
-            shell: globals.bind(&queue, SHELL_VERSION)?,
             shm: globals.bind(&queue, 1)?,
+            queue: queue.clone(),
             outputs: Outputs::new(&globals, &queue),
             seat: Seat::<()>::builder().pointer().keyboard().repeat().build(),
-            layer: None,
-            buffer: BufferedSurface::builder().format(Format::Argb8888).build(),
-            pixels: Vec::new(),
+            view: None,
+            canvas: PixelCanvas::default(),
             shapes: Shapes::default(),
-            size: Size::default(),
             closed: false,
             input: Vec::new(),
         };
@@ -138,29 +129,23 @@ impl App {
         // Globals first, then the outputs and seat capabilities they announce.
         source.roundtrip(&mut app)?;
         source.roundtrip(&mut app)?;
+        let layer = role.build(&compositor, &shell, &queue, ());
+        // The OSD scales at the largest integer scale of the known outputs.
+        app.view = Some(NamedView::new((), layer, &Scaling::default(), &queue));
 
         Ok((source, app))
     }
 
-    /// Creates the overlay surface; a configure follows.
-    pub fn open(&mut self, queue: &QueueHandle<Self>, window: &Window) {
-        // No output: the compositor picks the focused one.
-        let mut builder = LayerSurface::builder(Layer::Overlay)
-            .namespace(window.namespace)
-            .anchor(window.anchor)
-            .size(window.size)
-            .exclusive_zone(-1)
-            .keyboard(window.keyboard);
+    pub fn size(&self) -> Size {
+        self.view
+            .as_ref()
+            .map_or_else(Size::default, NamedView::size)
+    }
 
-        if window.bottom_margin > 0 {
-            builder = builder.margin(0, 0, window.bottom_margin, 0);
+    pub fn invalidate(&mut self) {
+        if let Some(view) = &mut self.view {
+            view.invalidate();
         }
-
-        if window.passthrough {
-            builder = builder.input_passthrough();
-        }
-
-        self.layer = Some(builder.build(&self.compositor, &self.shell, queue, ()));
     }
 
     /// Input events since the last call, oldest first.
@@ -168,46 +153,32 @@ impl App {
         std::mem::take(&mut self.input)
     }
 
-    /// Output scale for new buffers: the largest scale of any output.
-    pub fn scale(&self) -> i32 {
-        self.outputs
+    /// Paints the dirty overlay once the compositor has released a slot.
+    pub fn draw(&mut self, paint: impl FnOnce(&mut Painter, Size)) -> Result<()> {
+        let Some(view) = self.view.as_mut().filter(|view| view.pending()) else {
+            return Ok(());
+        };
+
+        let fallback = self
+            .outputs
             .iter()
             .map(|output| output.scale())
             .max()
-            .unwrap_or(1)
-            .max(1)
-    }
+            .unwrap_or(1);
+        view.set_fallback(Scale::from_integer(fallback));
+        let scale = view.scale();
+        let size = view.size();
+        let logical = (size.width as i32, size.height as i32);
+        view.paint(&self.shm, &self.queue, |physical, memory| {
+            self.canvas.paint(physical, memory, |pixels| {
+                pixels.fill(0);
+                paint(
+                    &mut Painter::new(pixels, logical, scale, &mut self.shapes),
+                    size,
+                );
+            });
+        })?;
 
-    /// Paints one frame and commits it. `Ok(false)` when the window is not configured yet or
-    /// both buffers are still held by the compositor: call again after the next dispatch.
-    pub fn draw(
-        &mut self,
-        queue: &QueueHandle<Self>,
-        paint: impl FnOnce(&mut Painter, Size),
-    ) -> Result<bool> {
-        let (Some(layer), false) = (&self.layer, self.size.is_empty()) else {
-            return Ok(false);
-        };
-
-        let scale = self.scale();
-        self.buffer.set_integer_scale(scale);
-        let Some(mut frame) = self
-            .buffer
-            .acquire(layer.surface(), self.size, &self.shm, queue)?
-        else {
-            return Ok(false);
-        };
-        let buffer_size = frame.size();
-
-        self.pixels.clear();
-        self.pixels.resize(buffer_size.area(), 0);
-
-        let logical = (self.size.width as i32, self.size.height as i32);
-        let mut painter = Painter::new(&mut self.pixels, logical, scale, &mut self.shapes);
-        paint(&mut painter, self.size);
-        frame.write_pixels(&self.pixels);
-        frame.present_full_buffer();
-
-        Ok(true)
+        Ok(())
     }
 }
