@@ -4,6 +4,7 @@
 import fcntl
 import functools
 import io
+import json
 import os
 import shutil
 import stat
@@ -145,20 +146,46 @@ def rebase_fingerprints(build, primary, worktree, donor_packages, local_packages
             info.unlink()
 
 
-def ignore_artifacts(profile, directory, names, donor_packages):
-    output = Path(directory)
+def check_units(build, workspace_packages):
+    """Keep local metadata-only targets and the host units they depend on."""
+    entries = {}
+    pending = []
 
-    if output.name == "out" and profile == "debug" and not (output.parent / "root-output").exists():
-        # Clippy needs metadata and its host dependencies. Large debug executables
-        # and workspace rlibs are unnecessary. Cargo rebuilds missing outputs.
-        return [
-            name
-            for name in names
-            if (not Path(name).suffix and not name.startswith("build-script-"))
-            or (Path(name).suffix == ".rlib" and output.parents[1].name in donor_packages)
-        ]
+    for metadata in build.glob("*/*/fingerprint/*.json"):
+        unit = metadata.parents[1]
 
-    return []
+        try:
+            checksum = int.from_bytes(bytes.fromhex(metadata.with_suffix("").read_text()), "little")
+            dependencies = [dep[3] for dep in json.loads(metadata.read_text())["deps"]]
+        except (OSError, ValueError, KeyError, IndexError, TypeError):
+            continue
+
+        entries[checksum] = (unit, dependencies)
+
+        if unit.parent.name in workspace_packages and (unit / "out").is_dir():
+            outputs = list((unit / "out").iterdir())
+
+            if any(path.suffix == ".rmeta" for path in outputs) and all(
+                path.suffix in (".rmeta", ".d") for path in outputs
+            ):
+                pending.append(checksum)
+
+    seen = set()
+    keep = {build: set()}
+
+    while pending:
+        checksum = pending.pop()
+
+        if checksum in seen or checksum not in entries:
+            continue
+
+        seen.add(checksum)
+        unit, dependencies = entries[checksum]
+        keep[build].add(unit.parent.name)
+        keep.setdefault(unit.parent, set()).add(unit.name)
+        pending.extend(dependencies)
+
+    return keep
 
 
 def seed(primary, worktree, profile, donor_packages, local_packages, source_roots):
@@ -177,15 +204,23 @@ def seed(primary, worktree, profile, donor_packages, local_packages, source_root
     with (donor / ".cargo-build-lock").open("rb") as donor_lock:
         fcntl.flock(donor_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         build = donor / "build"
+        # A dev build can occupy gigabytes without providing Clippy metadata.
+        # Follow Cargo's stored dependency hashes so host tools stay available.
+        keep = check_units(build, donor_packages) if profile == "debug" else {}
+
+        if keep and not keep[build]:
+            return
+
+        def ignore(directory, names):
+            included = keep.get(Path(directory))
+            return set(names) - included if included is not None else []
 
         with tempfile.TemporaryDirectory(prefix=".seed-", dir=target) as staging:
             staged_profile = Path(staging) / profile
             shutil.copytree(
                 build,
                 staged_profile / "build",
-                ignore=lambda directory, names: ignore_artifacts(
-                    profile, directory, names, donor_packages
-                ),
+                ignore=ignore,
                 symlinks=True,
             )
 
