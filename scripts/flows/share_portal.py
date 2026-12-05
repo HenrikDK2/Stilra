@@ -10,6 +10,7 @@ answers each with exactly one line. Commands (names are flow-chosen labels):
 - `arm NAME SLOT`, `wait NAME` -> `ready NAME slot= crop= seq= rects=` (pixels in DIR/NAME.rgb)
   | `failed NAME slot= reason=`
 - `poll` -> `events TOKEN...`; `retarget`, `pause`, `refresh`, `private`, `stop`, `destroy`
+- `shortcut SESSION ID TRIGGER`, `unshortcuts SESSION`: GlobalShortcuts; events `shortcut-status:S:ID:BOUND`, `shortcut:S:ID:PRESSED`.
 - `viewer NAME ID LABEL`, `unviewer NAME ID`, `ungrant ID`, `grant ID APPKEY LABEL MODE`:
   panel feed. Events `stop-viewer:NAME:ID`, `revoke:ID`, `stopped:NAME:REASON`.
 - `await PREFIX` blocks for one event -> `event TOKEN`

@@ -189,7 +189,7 @@ pub fn run(mode: &str) -> Outcome<()> {
     let mut state = Portal::default();
     let handle = queue.handle();
 
-    let Ok(share) = globals.bind::<WmShareV1, _, _>(&handle, 1..=1, ()) else {
+    let Ok(share) = globals.bind::<WmShareV1, _, _>(&handle, 1..=2, ()) else {
         reply(&mut replies, "portal unbound")?;
 
         return serve_exit_only(commands, &mut replies);

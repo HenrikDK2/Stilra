@@ -57,7 +57,7 @@ pub struct Combo {
 impl Combo {
     /// Parses case-insensitive shortcut text; `mod` stands for `binding_mod`.
     /// Returns `None` for unknown or repeated modifiers and unknown keys.
-    pub(super) fn parse(text: &str, binding_mod: u32) -> Option<Self> {
+    pub fn parse(text: &str, binding_mod: u32) -> Option<Self> {
         let lowercase;
 
         let lower = if text.bytes().any(|byte| byte.is_ascii_uppercase()) {

@@ -102,6 +102,15 @@ impl Driver {
                 self.share.grant_removed((*id).to_owned());
                 self.acknowledge()
             }
+            ["shortcut", session, id, trigger] => {
+                let (session, id) = ((*session).to_owned(), (*id).to_owned());
+                self.share.bind_shortcut(session, id, (*trigger).to_owned());
+                self.acknowledge()
+            }
+            ["unshortcuts", session] => {
+                self.share.unbind_shortcuts((*session).to_owned());
+                self.acknowledge()
+            }
             ["destroy", name] => {
                 self.sources
                     .remove(*name)

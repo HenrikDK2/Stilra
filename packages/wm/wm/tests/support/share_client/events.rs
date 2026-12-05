@@ -104,6 +104,17 @@ impl Dispatch<WmShareV1, ()> for Portal {
                 state.consents.push_back(id);
             }
             share::Event::RevokeGrant { id } => state.events.push(format!("revoke:{id}")),
+            share::Event::ShortcutStatus { session, id, bound } => state
+                .events
+                .push(format!("shortcut-status:{session}:{id}:{bound}")),
+            share::Event::ShortcutActivated {
+                session,
+                id,
+                pressed,
+                ..
+            } => state
+                .events
+                .push(format!("shortcut:{session}:{id}:{pressed}")),
             other => panic!("unexpected wm_share_v1 event {other:?}"),
         }
     }

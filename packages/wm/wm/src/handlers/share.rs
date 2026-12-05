@@ -15,6 +15,7 @@ pub(crate) mod consent;
 mod picker;
 mod pool;
 mod session;
+mod shortcuts;
 
 pub(crate) use session::negotiate;
 mod sources;
@@ -65,6 +66,8 @@ pub(crate) struct Share {
     pub(crate) refresh_mhz: u32,
     /// `screenshare` stream settings; sent to the portal at bind and on change.
     pub(crate) settings: wm_core::config::ShareSettings,
+    /// GlobalShortcuts triggers of the portal (`shortcuts.rs`).
+    pub(crate) shortcuts: shortcuts::Shortcuts,
 }
 
 /// Per-bind state: whether the portal owns its D-Bus name.
@@ -74,7 +77,7 @@ pub(crate) struct Bind {
 }
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, WmShareV1, _>(1, ());
+    display.create_global::<State, WmShareV1, _>(2, ());
 }
 
 impl GlobalDispatch<WmShareV1, ()> for State {
@@ -190,6 +193,14 @@ impl Dispatch<WmShareV1, Bind> for State {
                 persist_mode,
             } => state.panel_grant(id, app_key, source_label, persist_mode),
             manager::Request::GrantRemoved { id } => state.panel_grant_removed(&id),
+            manager::Request::BindShortcut {
+                session,
+                id,
+                trigger,
+            } => state.bind_shortcut(bind, session, id, &trigger),
+            manager::Request::UnbindShortcuts { session } => {
+                state.unbind_shortcuts(bind, &session)
+            }
             _ => {}
         }
     }
@@ -201,6 +212,7 @@ impl Dispatch<WmShareV1, Bind> for State {
         _: &Bind,
     ) {
         state.share.binds.retain(|held| held != bind);
+        state.share.shortcuts.drop_bind(bind);
 
         if state.share.binds.is_empty() {
             state.panel_grants_clear();

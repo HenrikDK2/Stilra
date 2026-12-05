@@ -154,6 +154,7 @@ impl State {
             }
         }
 
+        self.portal_shortcuts_release_all();
         self.pressed.fill(false);
         self.routes.fill(KeyRoute::Focus);
 
@@ -192,7 +193,10 @@ impl State {
 
         if !down {
             match std::mem::take(&mut self.routes[i]) {
-                KeyRoute::Binding => return,
+                KeyRoute::Binding => {
+                    self.portal_shortcut_release(time, key);
+                    return;
+                }
                 KeyRoute::Pass => {
                     self.release_pass(time, key);
                     return;
@@ -231,6 +235,12 @@ impl State {
             self.routes[i] = KeyRoute::Binding;
             self.execute(action);
             self.trace.push(Event::Action(action.name()));
+            return;
+        }
+
+        // No wm action: a portal GlobalShortcuts trigger may own the combo.
+        if shortcuts && self.portal_shortcut_press(time, key, combo) {
+            self.routes[i] = KeyRoute::Binding;
             return;
         }
 
