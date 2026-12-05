@@ -4,6 +4,7 @@ import json
 import os
 import socket
 import struct
+import subprocess
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -39,8 +40,11 @@ def greeter(*, system_bus=None):
         frames.mkdir()
         entries = directory / "wayland-sessions"
         entries.mkdir()
-        (entries / "other.desktop").write_text(
-            '[Desktop Entry]\nName=Other session\nExec=/other "two words" "\'quoted"\n'
+        (entries / "stilra.desktop").write_text(
+            '[Desktop Entry]\nName=Stilra\nExec=sh -c "printf signed-in"\nDesktopNames=wm\n'
+        )
+        (entries / "!greeter-test.desktop").write_text(
+            '[Desktop Entry]\nName=! Test session\nExec=/other "two words" "\'quoted"\n'
             'DesktopNames=Other;Test;\n'
         )
         env = {
@@ -81,7 +85,10 @@ def reply(peer, data):
 
 def request(stream, kind, **fields):
     size = struct.unpack("=I", stream.read(4))[0]
-    assert json.loads(stream.read(size)) == {"type": kind, **fields}
+    message = json.loads(stream.read(size))
+    assert message == {"type": kind, **fields}
+
+    return message
 
 
 def frame_matching(frames, predicate):
@@ -133,12 +140,13 @@ def success():
             keys(fake, *SECRET, ENTER)
             request(stream, "post_auth_message_response", response="secret")
             reply(peer, SUCCESS)
-            request(
-                stream, "start_session", cmd=["'wm'", "'--backend'", "'kms'"],
+            start = request(
+                stream, "start_session", cmd=["'sh'", "'-c'", "'printf signed-in'"],
                 env=["XDG_SESSION_TYPE=wayland", "XDG_CURRENT_DESKTOP=wm"],
             )
             reply(peer, SUCCESS)
             assert s.wm.wait(timeout=2) == 0
+            assert subprocess.check_output(["sh", "-c", " ".join(start["cmd"])], timeout=2) == b"signed-in"
 
 
 def wrong():
