@@ -281,6 +281,7 @@ impl State {
             frame,
             stride,
             pool: self.pixel_pool.as_ref(),
+            lease: None,
         };
 
         let overlay = Overlay {
@@ -307,6 +308,7 @@ impl State {
             prepare_ns,
             trace: &mut self.trace,
             poll: &self.dma_poll,
+            lender: None,
         };
 
         let result = deliver(session, delivery);

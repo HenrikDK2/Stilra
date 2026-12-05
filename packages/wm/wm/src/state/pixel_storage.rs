@@ -20,6 +20,11 @@ impl PixelStorage {
         }
     }
 
+    /// Let a background copy read the pixels; the next mutable access waits for it.
+    pub(crate) fn lend(&self) -> stilra_sys::memory::PixelLease {
+        self.bytes.lend(self.region.clone())
+    }
+
     /// Match the source page offset at the first visible output pixel.
     pub(crate) fn align_view(&mut self, destination: usize, source: usize) {
         let start = source.wrapping_sub(destination) % 4096;

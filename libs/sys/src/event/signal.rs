@@ -83,20 +83,25 @@ const EXIT_STATUS_SIGNAL_BASE: i32 = 128;
 
 /// glibc `sigset_t`: 1024 signal bits.
 #[repr(C)]
-#[derive(Default)]
-struct SignalSet([u64; 16]);
+#[derive(Clone, Copy, Default)]
+pub(crate) struct SignalSet([u64; 16]);
 
 /// glibc x86_64 `struct sigaction`.
 #[repr(C)]
-struct SignalAction {
-    handler: extern "C" fn(i32),
-    mask: SignalSet,
-    flags: u32,
-    restorer: usize,
+#[derive(Clone, Copy)]
+pub(crate) struct SignalAction {
+    pub(crate) handler: usize,
+    pub(crate) mask: SignalSet,
+    pub(crate) flags: u32,
+    pub(crate) restorer: usize,
 }
 
 unsafe extern "C" {
-    fn sigaction(signal: i32, action: *const SignalAction, old: *mut SignalAction) -> i32;
+    pub(crate) fn sigaction(
+        signal: i32,
+        action: *const SignalAction,
+        old: *mut SignalAction,
+    ) -> i32;
     fn raise(signal: i32) -> i32;
     fn sigwait(set: *const SignalSet, signal: *mut i32) -> i32;
     fn eventfd(initial_value: u32, flags: i32) -> i32;
@@ -155,7 +160,7 @@ extern "C" fn fault(signal: i32) {
 /// Restore the console on synchronous faults, then die with the default action.
 pub(crate) fn install_fault_handlers() -> io::Result<()> {
     let action = SignalAction {
-        handler: fault,
+        handler: fault as extern "C" fn(i32) as usize,
         mask: SignalSet::default(),
         flags: SA_ONSTACK | SA_RESETHAND,
         restorer: 0,

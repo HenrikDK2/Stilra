@@ -46,7 +46,10 @@ pub(crate) enum CaptureEvent {
         rects: usize,
         width: i32,
         height: i32,
+        /// Main-thread time spent on the frame's copy.
         copy_ns: u64,
+        /// Capture worker time; 0 when the copy ran on the main thread.
+        worker_ns: u64,
     },
     Idle {
         id: u32,
@@ -114,9 +117,13 @@ impl fmt::Display for CaptureEvent {
                 width,
                 height,
                 copy_ns,
+                worker_ns,
             } => {
                 write!(out, "capture-frame id={id} seq={seq} rects={rects} ")?;
-                write!(out, "crop={width}x{height} copy-ns={copy_ns}")
+                write!(
+                    out,
+                    "crop={width}x{height} copy-ns={copy_ns} worker-ns={worker_ns}"
+                )
             }
             Self::Idle { id } => write!(out, "capture-idle id={id}"),
             Self::Busy { id } => write!(out, "capture-skip id={id} reason=busy"),

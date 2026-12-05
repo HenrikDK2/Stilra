@@ -1,7 +1,8 @@
 //! Output capture client over ext-image-copy-capture for the capture flows.
 //!
 //! Modes `capture-shm`, `capture-cursor` (sealed, cursor embedded), `capture-sealed`,
-//! `capture-small`, `capture-dmabuf` and `capture-dmabuf-fence`, each with an
+//! `capture-small`, `capture-truncate` (shm; stdin `t` truncates the pool to
+//! zero and prints `truncated`), `capture-dmabuf` and `capture-dmabuf-fence`, each with an
 //! `OUT` path, open an output session; `capture-window[-cursor|-sealed|-dmabuf] OUT APP_ID`
 //! opens a toplevel session. Prints `capture ready <w> <h>`, then reads stdin
 //! lines: `f` captures one frame, prints `captured <seq> rects=<x,y,w,h;...>`
@@ -109,6 +110,12 @@ pub fn run(requested: &str) -> Result<(), Box<dyn std::error::Error>> {
     for command in std::io::stdin().lock().lines() {
         match command?.as_str() {
             "f" => {}
+
+            "t" if mode == "capture-truncate" => {
+                file.set_len(0)?;
+                eprintln!("truncated");
+                continue;
+            }
             "x" => break,
             other => return Err(format!("unknown command {other}").into()),
         }
@@ -159,7 +166,11 @@ pub fn run(requested: &str) -> Result<(), Box<dyn std::error::Error>> {
     }
 
     // A window session stops when its toplevel closes.
-    assert!(!state.stopped || window, "session stopped");
+    // A truncated pool stops the session too.
+    assert!(
+        !state.stopped || window || mode == "capture-truncate",
+        "session stopped"
+    );
     session.destroy();
     source.destroy();
     queue.roundtrip(&mut state)?;

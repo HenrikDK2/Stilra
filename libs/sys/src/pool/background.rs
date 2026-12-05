@@ -1,0 +1,150 @@
+//! One persistent thread for owned jobs whose results the event loop collects.
+//!
+//! The pool's row workers serve one blocking dispatch at a time; a job here
+//! runs while the caller goes on, and its result wakes the caller's poll
+//! through an eventfd.
+
+use std::{
+    collections::VecDeque,
+    io,
+    os::fd::{AsFd, BorrowedFd},
+    panic::{AssertUnwindSafe, catch_unwind, resume_unwind},
+    sync::{Arc, Condvar, Mutex},
+    thread::{self, Builder, JoinHandle},
+};
+
+use crate::eventfd::EventFd;
+
+/// A queued job: runs once on the worker thread and returns its result.
+type Job<T> = Box<dyn FnOnce() -> T + Send>;
+
+/// Jobs waiting for the worker, and the stop request.
+struct Inbox<T> {
+    jobs: VecDeque<Job<T>>,
+    stop: bool,
+}
+
+/// State shared by the owner and the worker thread.
+struct Shared<T> {
+    inbox: Mutex<Inbox<T>>,
+    /// Signals a new job or the stop request.
+    wake: Condvar,
+    /// Results of finished jobs, oldest first; `Err` holds a job's panic.
+    done: Mutex<Vec<thread::Result<T>>>,
+    /// Readable while `done` holds results.
+    ready: EventFd,
+}
+
+/// A worker thread that runs jobs in submission order.
+///
+/// Watch the descriptor behind `AsFd` in the event loop; when it is readable,
+/// [`Background::finished`] collects the results.
+///
+/// ```no_run
+/// use stilra_sys::pool::Background;
+///
+/// let worker = Background::new("example")?;
+/// worker.spawn(|| 6 * 7);
+/// // ... poll worker.as_fd() for readability ...
+/// let mut results = Vec::new();
+/// worker.finished(&mut results);
+/// # Ok::<(), std::io::Error>(())
+/// ```
+pub struct Background<T: Send + 'static> {
+    shared: Arc<Shared<T>>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl<T: Send + 'static> Background<T> {
+    /// Start the worker thread, named `wm-{name}`.
+    pub fn new(name: &str) -> io::Result<Self> {
+        let shared = Arc::new(Shared {
+            inbox: Mutex::new(Inbox {
+                jobs: VecDeque::new(),
+                stop: false,
+            }),
+            wake: Condvar::new(),
+            done: Mutex::new(Vec::new()),
+            ready: EventFd::new(0, false)?,
+        });
+
+        let worker = shared.clone();
+        let thread = Builder::new()
+            .name(format!("wm-{name}"))
+            .spawn(move || work(&worker))?;
+
+        Ok(Self {
+            shared,
+            thread: Some(thread),
+        })
+    }
+
+    /// Queue `job`; it runs after every job queued before it.
+    pub fn spawn(&self, job: impl FnOnce() -> T + Send + 'static) {
+        let mut inbox = self.shared.inbox.lock().unwrap();
+        inbox.jobs.push_back(Box::new(job));
+        drop(inbox);
+
+        self.shared.wake.notify_one();
+    }
+
+    /// Take the results of every job finished so far, oldest first.
+    ///
+    /// Also resets the descriptor's readiness; results that arrive later make
+    /// it readable again. A job's panic resumes here, on the owner's thread.
+    ///
+    /// Results are appended to `into`; reusing it keeps steady state free of allocations.
+    pub fn finished(&self, into: &mut Vec<T>) {
+        let _ = self.shared.ready.read();
+        let mut done = self.shared.done.lock().unwrap();
+
+        for result in done.drain(..) {
+            match result {
+                Ok(value) => into.push(value),
+                Err(payload) => resume_unwind(payload),
+            }
+        }
+    }
+}
+
+impl<T: Send + 'static> AsFd for Background<T> {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.shared.ready.as_fd()
+    }
+}
+
+impl<T: Send + 'static> Drop for Background<T> {
+    /// Finish queued jobs, then join the thread; results nobody took are dropped.
+    fn drop(&mut self) {
+        self.shared.inbox.lock().unwrap().stop = true;
+        self.shared.wake.notify_one();
+
+        if let Some(thread) = self.thread.take() {
+            thread.join().expect("background worker terminated");
+        }
+    }
+}
+
+/// Worker loop: run queued jobs in order until stopped with an empty queue.
+fn work<T>(shared: &Shared<T>) {
+    loop {
+        let job = {
+            let inbox = shared.inbox.lock().unwrap();
+            let mut inbox = shared
+                .wake
+                .wait_while(inbox, |inbox| inbox.jobs.is_empty() && !inbox.stop)
+                .unwrap();
+
+            match inbox.jobs.pop_front() {
+                Some(job) => job,
+                None => return,
+            }
+        };
+
+        let result = catch_unwind(AssertUnwindSafe(job));
+        shared.done.lock().unwrap().push(result);
+
+        // Overflow needs 2^64 unread signals; a failed signal only delays the wake.
+        let _ = shared.ready.signal(1);
+    }
+}

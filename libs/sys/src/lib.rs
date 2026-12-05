@@ -18,6 +18,7 @@ pub mod drm;
 pub mod evdev;
 pub mod event;
 pub mod eventfd;
+mod fault_guard;
 pub mod inherit;
 pub mod inotify;
 pub mod memory;

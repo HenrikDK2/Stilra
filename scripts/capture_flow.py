@@ -94,6 +94,30 @@ def capture_sealed():
     frames("capture-sealed")
 
 
+def capture_truncate():
+    """A client shrinks its shm pool under a capture: wm survives the copy's
+    fault, fails the frame and stops the session with reason error."""
+    with session() as s:
+        patch = background(s, 40)
+        capture = Capture(s, "capture-truncate")
+        capture.request()
+        rects, _ = capture.frame()
+        assert rects == FULL, rects
+
+        capture.process.stdin.write(b"t\n")
+        capture.process.stdin.flush()
+        line(capture.process.stderr, b"truncated")
+
+        # Pending damage: the next capture copies at once, into the shrunk pool.
+        patch(0, 0, 320, 240, 90)
+        capture.request()
+        line(capture.process.stderr, b"capture failed")
+        capture.stop()
+        trace = s.finish()
+
+    assert ["capture-stop", "id=1", "reason=error"] in trace, trace
+
+
 def capture_constraints():
     """A buffer below the advertised size fails with buffer_constraints; the session goes on."""
     with session() as s:
