@@ -23,6 +23,23 @@ pub(super) fn clear_background(
     clear_around(frame, stride, damage, cover, BACKGROUND);
 }
 
+// Full damage has one rectangle. Before the first paint, the restored image is untouched.
+pub(super) fn reuses_frame(
+    restored: Option<u32>,
+    painted: Option<Rect>,
+    area: Rect,
+    bounds: Rect,
+    surface: &Surface,
+) -> bool {
+    restored == Some(surface.id)
+        && painted.is_none()
+        && area == bounds
+        && !surface.alpha
+        && !surface.border
+        && surface.content() == bounds
+        && surface.buffer_rect() == bounds
+}
+
 #[expect(
     clippy::too_many_arguments,
     reason = "quality backlog: group related parameters"

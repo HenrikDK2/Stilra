@@ -51,8 +51,10 @@ impl State {
         if self.first_buffer.is_some()
             && let Some(visible) = self.import_first_buffer(true)
         {
-            return self.compose_scene::<false>(Some(visible));
+            return self.compose_scene::<false>(Some(visible), None);
         }
+
+        let frame_image = self.frame_image;
 
         if self.compose_frame_image() {
             return true;
@@ -61,9 +63,12 @@ impl State {
         hdr_surface::plan(self);
 
         if self.effects_enabled {
-            self.compose_scene::<true>(None)
+            self.compose_scene::<true>(None, None)
         } else {
-            self.compose_scene::<false>(None)
+            self.compose_scene::<false>(
+                None,
+                frame_image.and_then(|image| image.full_window(self.bounds())),
+            )
         }
     }
 
@@ -75,7 +80,11 @@ impl State {
         clippy::excessive_nesting,
         reason = "quality backlog: flatten nested branches"
     )]
-    fn compose_scene<const EFFECTS: bool>(&mut self, imported: Option<Rect>) -> bool {
+    fn compose_scene<const EFFECTS: bool>(
+        &mut self,
+        imported: Option<Rect>,
+        restored: Option<u32>,
+    ) -> bool {
         if EFFECTS && self.dirty.is_empty() {
             return false;
         }
@@ -259,7 +268,7 @@ impl State {
                             trace: &mut self.trace,
                         }
                         .paint(s, tile, area, on_background);
-                    } else {
+                    } else if EFFECTS || !paint::reuses_frame(restored, painted, area, bounds, s) {
                         let prepared = EFFECTS
                             && (s.effects.blur != 0 || s.effects.frost != 0)
                             && self.backdrop.paint(

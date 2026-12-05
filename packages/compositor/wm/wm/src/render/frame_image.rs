@@ -1,5 +1,12 @@
 use super::visibility::FrameImage;
 
+impl FrameImage {
+    // Restoring the surface's storage leaves the same opaque image in the frame.
+    pub(super) fn full_window(self, bounds: super::Rect) -> Option<u32> {
+        (self.buffer == bounds && self.visible == bounds).then_some(self.id)
+    }
+}
+
 impl super::State {
     pub(super) fn top_frame_image(&self) -> Option<FrameImage> {
         if self.gpu.is_some()
