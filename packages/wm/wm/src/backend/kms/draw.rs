@@ -98,6 +98,14 @@ impl Session<'_> {
 
         let enabled = self.plan.vrr.enabled(s);
         let changed = enabled != self.enabled;
+        // The seat also moves on pointer warps and survives a VT switch.
+        let position = (s.host.position.0 as i32, s.host.position.1 as i32);
+
+        if (self.cursor.x, self.cursor.y) != position {
+            (self.cursor.x, self.cursor.y) = position;
+            self.cursor_moved = true;
+        }
+
         self.note_cursor_image(&s.cursor);
 
         if !self.modeset && !changed {
@@ -256,6 +264,7 @@ impl Session<'_> {
             s.compose();
             b.damage.add(s.bounds());
             b.paint(s, Some(self.cursor))?;
+            req.set(self.plan.plane, &self.fb, b.fb.id.into())?;
             commit(req)?;
             self.buffers[self.next ^ 1].damage.add(s.bounds());
         }

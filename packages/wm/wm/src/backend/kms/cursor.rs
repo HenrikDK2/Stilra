@@ -61,11 +61,10 @@ impl CursorImages {
         image.width <= self.size.0 && image.height <= self.size.1
     }
 
-    /// Write `image` to the hidden buffer when `generation` is new; returns the
-    /// framebuffer to show then.
-    pub(super) fn update(&mut self, image: &Image, generation: u64) -> Result<Option<u32>> {
+    /// Write `image` to the hidden buffer when `generation` is new.
+    pub(super) fn update(&mut self, image: &Image, generation: u64) -> Result<()> {
         if generation == self.generation {
-            return Ok(None);
+            return Ok(());
         }
 
         let hidden = self.shown ^ 1;
@@ -73,7 +72,7 @@ impl CursorImages {
         self.shown = hidden;
         self.generation = generation;
 
-        Ok(Some(self.fb()))
+        Ok(())
     }
 
     fn write(&mut self, index: usize, image: &Image) -> Result<()> {
@@ -175,17 +174,11 @@ impl CursorPlane {
 
         let image = cursor.image();
         let sprite = sprite_rect(pointer, image);
-        let changed = self.images.update(image, cursor.generation())?;
-
-        if let Some(fb) = changed {
-            req.set(self.id, &self.fb, fb.into())?;
-        }
-
-        if !self.visible {
-            req.set(self.id, &self.fb, self.images.fb().into())?;
-            req.set(self.id, &self.crtc, crtc.into())?;
-            self.visible = true;
-        }
+        self.images.update(image, cursor.generation())?;
+        // Scanout planning may have detached this plane in the same request.
+        req.set(self.id, &self.fb, self.images.fb().into())?;
+        req.set(self.id, &self.crtc, crtc.into())?;
+        self.visible = true;
 
         req.set(self.id, &self.x, sprite.x as u64)?;
         req.set(self.id, &self.y, sprite.y as u64)?;

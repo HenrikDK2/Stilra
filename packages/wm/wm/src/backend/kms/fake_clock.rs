@@ -31,6 +31,7 @@ pub(crate) struct Clock {
     refresh_mhz: i32,
     wake: Option<Wake>,
     sequence: u32,
+    cursor: Option<wm_core::layout::Rect>,
     measure: bool,
 }
 
@@ -52,6 +53,7 @@ impl Options {
             refresh_mhz,
             wake: None,
             sequence: 0,
+            cursor: None,
             measure: std::env::var_os("WM_BENCH_COMPOSE").is_some(),
         })
     }
@@ -169,7 +171,9 @@ impl Clock {
         }
 
         let enabled = self.vrr.enabled(state);
-        let flip = enabled != self.enabled || !state.dirty.is_empty();
+        let flip = enabled != self.enabled
+            || !state.dirty.is_empty()
+            || self.cursor != Some(state.kms_cursor_rect((0, 0)));
 
         if !flip && !state.pending_callbacks() {
             return Ok(());
@@ -208,6 +212,8 @@ impl Clock {
                     .trace
                     .push(Event::Number("kms-vrr", u64::from(enabled)));
             }
+
+            self.cursor = Some(state.kms_cursor_rect((0, 0)));
 
             #[cfg(feature = "input-trace")]
             state

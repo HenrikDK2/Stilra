@@ -160,14 +160,7 @@ impl Session<'_> {
             return;
         };
 
-        let pointer = matches!(routed.spec, Spec::Mouse | Spec::AbsoluteMouse(_) | Spec::Touchpad(_));
         state.device_records(id, &records[..batch.len().min(records.len())]);
-
-        if pointer {
-            self.cursor_moved = true;
-            self.cursor.x = state.host.position.0 as i32;
-            self.cursor.y = state.host.position.1 as i32;
-        }
     }
 
     /// Releases the buttons a routed device held when it went away.

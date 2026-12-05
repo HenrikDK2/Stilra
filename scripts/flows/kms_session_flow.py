@@ -7,6 +7,7 @@ import time
 from flow_session import BIN, HELPER, line, scratch, session
 from input_devices import BTN_LEFT, EV_KEY, EV_REL, Fake, REL_X, pointer_to_window
 from kms_hdr_flow import edid
+from capture_cursor_flow import move
 
 ARGS = ("--planes", "default", "--kms-fake", "clock", "--renderer", "software")
 
@@ -138,6 +139,25 @@ def check_flip_times(path):
             checked += 1
 
     assert checked, raw
+
+
+def kms_cursor_motion():
+    for vrr in ("off", "on"):
+        with session(*ARGS, "--vrr", vrr) as s:
+            s.pixels()
+            move(s, 100, 50)
+            s.pixels()
+            move(s, 140, 80)
+            s.pixels()
+            trace = s.finish()
+
+        requests = [" ".join(row) for row in trace if row[0] == "kms"]
+
+        for x, y in ((100, 50), (140, 80)):
+            assert any(
+                "cursor#40:FB_ID=1000,CRTC_ID=7" in request and f"CRTC_X={x},CRTC_Y={y}," in request
+                for request in requests
+            ), requests
 
 
 def kms_session_hotplug():
