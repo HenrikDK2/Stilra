@@ -1,4 +1,5 @@
 mod callbacks;
+mod coalesce;
 mod effects;
 mod options;
 mod propagation;
@@ -26,6 +27,8 @@ pub struct Renderer {
     completed_callbacks: bool,
     propagation: propagation::Propagation,
     caches: effects::BlurCaches,
+    /// Scratch list of merged damage rects, reused across frames.
+    merged: Vec<Rect>,
     /// Start of the measured frame in flight, for its GPU-inclusive compose time.
     measured_ns: Option<u64>,
 }
@@ -40,6 +43,7 @@ impl Renderer {
             completed_callbacks: false,
             propagation: propagation::Propagation::default(),
             caches: effects::BlurCaches::default(),
+            merged: Vec::new(),
             measured_ns: None,
         }
     }
@@ -65,6 +69,19 @@ impl Renderer {
 
         for r in surface.damage.iter() {
             entry.1.add(r);
+        }
+    }
+
+    /// Replaces the output damage with fewer, larger rects: the frame then
+    /// records a few draws per surface instead of a few per damaged line.
+    /// Grown damage repaints unchanged pixels identically, and effects
+    /// refilter stale cells under it before painting.
+    fn merge_dirty(&mut self, state: &mut State) {
+        coalesce::coalesce(state.dirty.iter(), coalesce::PAINT, &mut self.merged);
+        state.dirty.clear();
+
+        for &rect in &self.merged {
+            state.dirty.add(rect);
         }
     }
 
@@ -97,9 +114,10 @@ impl Renderer {
             if fresh {
                 uploads.write(surf.id, scene::area(bounds), &surf.pixels, &surf.solid_rows)?;
             } else if let Some((_, damage)) = self.damage.get(&surf.id) {
-                for r in damage.iter() {
-                    let r = r.clip(bounds);
+                let clipped = damage.iter().map(|r| r.clip(bounds));
+                coalesce::coalesce(clipped, coalesce::UPLOAD, &mut self.merged);
 
+                for &r in &self.merged {
                     if scene::visible(r) {
                         uploads.write(surf.id, scene::area(r), &surf.pixels, &surf.solid_rows)?;
                     }
@@ -180,6 +198,7 @@ impl State {
             } else {
                 let start = measure.then(stilra_sys::time::monotonic_ns);
                 gpu.propagation.apply(self, &mut gpu.caches);
+                gpu.merge_dirty(self);
                 let (fd, refiltered) = gpu.draw(self)?;
 
                 if refiltered != 0 {
