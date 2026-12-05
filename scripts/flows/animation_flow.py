@@ -4,10 +4,12 @@ workspace slides reach their end state, recorded frames in between stay sane,
 
 import os
 import subprocess as sp
+from contextlib import closing
 
 from flow_session import BIN, HELPER, line, scratch
 from frame_pixels import Frame
 from pointer_flows import pointer_stream
+from session_io import recorded_frames
 
 LEFT, RIGHT = 90, 200
 
@@ -95,9 +97,16 @@ def run(session, bg, focus, dim, *, check_snapshot_exceptions=False):
 
                 fullscreen = s.client(95, "fullscreen-initial")
                 s.frame((160, 120, 95))
-                fullscreen.kill()
-                fullscreen.wait()
-                s.frame((160, 120, bg))
+
+                # Process exit can precede the compositor handling the disconnect.
+                # Check the first repaint after the fullscreen frame.
+                with closing(recorded_frames(directory)) as frames:
+                    fullscreen.kill()
+                    fullscreen.wait()
+                    closed = Frame.parse(next(frames))
+
+                expected = (bg,) * 3 if isinstance(bg, int) else tuple(bg)
+                assert closed.pixel(160, 120) == expected, closed.pixel(160, 120)
 
             trace = s.finish()
 
