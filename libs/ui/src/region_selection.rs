@@ -1,0 +1,197 @@
+use crate::Rect;
+
+const GRAB: i32 = 9;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Edge {
+    Low,
+    None,
+    High,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Drag {
+    /// Corner opposite the pointer stays fixed.
+    New {
+        anchor: (i32, i32),
+    },
+    Move {
+        grab: (i32, i32),
+        start: Rect,
+    },
+    Resize {
+        horizontal: Edge,
+        vertical: Edge,
+        start: Rect,
+    },
+}
+
+/// Bounded drag, resize and keyboard nudge selection.
+///
+/// ```
+/// use stilra_ui::{Rect, RegionSelection};
+/// let mut selection = RegionSelection::new(Rect::new(0, 0, 320, 200));
+/// selection.press(10, 20);
+/// selection.motion(70, 80);
+/// selection.release();
+/// assert_eq!(selection.rect(), Some(Rect::new(10, 20, 60, 60)));
+/// ```
+pub struct RegionSelection {
+    /// Surface-local area the rectangle must stay inside.
+    bounds: Rect,
+    rect: Option<Rect>,
+    drag: Option<Drag>,
+}
+
+impl RegionSelection {
+    pub fn new(bounds: Rect) -> Self {
+        Self {
+            bounds,
+            rect: None,
+            drag: None,
+        }
+    }
+
+    pub fn rect(&self) -> Option<Rect> {
+        self.rect
+    }
+
+    pub fn set(&mut self, rect: Rect) {
+        self.rect = (!self.bounds.is_empty()).then(|| self.clamp(rect));
+    }
+
+    pub fn dragging(&self) -> bool {
+        self.drag.is_some()
+    }
+
+    /// Below the minimum in either edge (or nothing drawn yet).
+    pub fn too_small(&self, minimum: i32) -> bool {
+        self.rect
+            .is_none_or(|rect| rect.width < minimum || rect.height < minimum)
+    }
+
+    fn clamp(&self, rect: Rect) -> Rect {
+        let width = rect.width.clamp(1, self.bounds.width);
+        let height = rect.height.clamp(1, self.bounds.height);
+        let x = rect.x.clamp(self.bounds.x, self.bounds.right() - width);
+        let y = rect.y.clamp(self.bounds.y, self.bounds.bottom() - height);
+
+        Rect::new(x, y, width, height)
+    }
+
+    fn clamp_point(&self, x: i32, y: i32) -> (i32, i32) {
+        (
+            x.clamp(self.bounds.x, self.bounds.right()),
+            y.clamp(self.bounds.y, self.bounds.bottom()),
+        )
+    }
+
+    pub fn press(&mut self, x: i32, y: i32) {
+        if self.bounds.is_empty() {
+            return;
+        }
+
+        self.drag = Some(match self.rect.and_then(|rect| grab(rect, x, y)) {
+            Some((horizontal, vertical)) if (horizontal, vertical) != (Edge::None, Edge::None) => {
+                Drag::Resize {
+                    horizontal,
+                    vertical,
+                    start: self.rect.unwrap_or_default(),
+                }
+            }
+            Some(_) => Drag::Move {
+                grab: (x, y),
+                start: self.rect.unwrap_or_default(),
+            },
+            None => {
+                self.rect = None;
+
+                Drag::New {
+                    anchor: self.clamp_point(x, y),
+                }
+            }
+        });
+    }
+
+    pub fn motion(&mut self, x: i32, y: i32) {
+        let Some(drag) = self.drag else {
+            return;
+        };
+
+        let (px, py) = self.clamp_point(x, y);
+
+        self.rect = Some(match drag {
+            Drag::New { anchor } => corners(anchor, (px, py)),
+            Drag::Move { grab, start } => self.clamp(start.offset(x - grab.0, y - grab.1)),
+            Drag::Resize {
+                horizontal,
+                vertical,
+                start,
+            } => {
+                let (left, right) = span(start.x, start.right(), horizontal, px);
+                let (top, bottom) = span(start.y, start.bottom(), vertical, py);
+
+                corners((left, top), (right, bottom))
+            }
+        });
+    }
+
+    pub fn release(&mut self) {
+        self.drag = None;
+    }
+
+    /// Arrow key: moves by `delta`, or resizes the bottom-right corner when `resize`.
+    pub fn nudge(&mut self, dx: i32, dy: i32, resize: bool) {
+        let Some(rect) = self.rect else {
+            return;
+        };
+
+        let moved = if resize {
+            Rect::new(rect.x, rect.y, rect.width + dx, rect.height + dy)
+        } else {
+            rect.offset(dx, dy)
+        };
+
+        self.rect = Some(self.clamp(moved));
+    }
+}
+
+fn corners(first: (i32, i32), second: (i32, i32)) -> Rect {
+    Rect::new(
+        first.0.min(second.0),
+        first.1.min(second.1),
+        (first.0 - second.0).abs(),
+        (first.1 - second.1).abs(),
+    )
+}
+
+/// New span of an axis whose `edge` follows the pointer at `at`.
+fn span(low: i32, high: i32, edge: Edge, at: i32) -> (i32, i32) {
+    match edge {
+        Edge::Low => (at, high),
+        Edge::High => (low, at),
+        Edge::None => (low, high),
+    }
+}
+
+/// Handle (edge pair) or interior under a point; `None` outside.
+fn grab(rect: Rect, x: i32, y: i32) -> Option<(Edge, Edge)> {
+    if !rect.inset(-GRAB).contains(x, y) {
+        return None;
+    }
+
+    let axis = |at: i32, low: i32, high: i32| {
+        if (at - low).abs() <= GRAB {
+            Edge::Low
+        } else if (at - high).abs() <= GRAB {
+            Edge::High
+        } else {
+            Edge::None
+        }
+    };
+
+    Some((
+        axis(x, rect.x, rect.right()),
+        axis(y, rect.y, rect.bottom()),
+    ))
+}

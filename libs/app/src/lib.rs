@@ -13,10 +13,12 @@ mod driver;
 mod layer_dispatch;
 mod layers;
 mod lock_views;
+mod named;
 #[cfg(feature = "config")]
 pub use config::{Config, ConfigModel};
 pub use layers::{LayerViews, OutputModel, ViewFrame};
 pub use lock_views::LockViews;
+pub use named::{NamedView, ViewRole};
 mod runtime;
 mod services;
 mod subscription;

@@ -87,6 +87,8 @@ These intervals include first allocation and pattern generation. The 5120×1440 
 
 With the audio feature, pass `pulse::Link::new(&path)` to `Runtime::attach` for Pulse changes and commands. Pass `CommandSocket::new(listener)?` to receive ordered UTF-8 messages on EOF. Each sender has 200 ms to finish and may send up to 64 KiB.
 
+Transient overlays can wrap their configured layer or popup in `NamedView::new(key, role, &scaling, &queue)`. Route pointer surfaces with `hit`, apply logical extents with `configure`, invalidate after scale or content changes, and call `paint` after dispatch. The closure receives writable memory only when a slot is available. The picker can use `stilra_ui::RegionSelection` for drag, resize and arrow-key nudges.
+
 ## Migration slices
 
 1. Calibrate proves configure, raw keyboard, fullscreen, scale and color feedback. Keep blocking dispatch for a Wayland-only client. Acquire on dirty configured surfaces, retain damage when slots are busy and present once. Keep existing pixel storage and copy count.
