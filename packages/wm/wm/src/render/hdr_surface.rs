@@ -1,3 +1,5 @@
+#[path = "hdr_mirror.rs"]
+mod mirror;
 #[path = "hdr_pixels.rs"]
 mod pixels;
 use super::{image_rect, visibility};
@@ -7,8 +9,10 @@ use crate::{
     trace::Event,
 };
 
+use mirror::{Shadow, mirror};
 use std::cell::{Cell, RefCell};
 use stilra_color::ColorDescription;
+use stilra_sys::pool::Pool;
 use wm_core::layout::Rect;
 
 pub(crate) struct Image {
@@ -61,7 +65,8 @@ pub(crate) fn import(s: &mut State, index: usize) {
     } else {
         *s.surface_color(w)
     };
-    finish(&mut s.surfaces[index], src, &mut s.hdr_active);
+    let pool = s.pixel_pool.as_ref();
+    finish(&mut s.surfaces[index], src, &mut s.hdr_active, pool);
 }
 
 // Restore the native image before shm applies possibly partial damage.
@@ -71,7 +76,7 @@ pub(crate) fn begin(s: &mut Surface) {
     }
 }
 
-fn finish(s: &mut Surface, src: ColorDescription, active: &mut bool) {
+fn finish(s: &mut Surface, src: ColorDescription, active: &mut bool, pool: Option<&Pool>) {
     if !s.mapped {
         s.hdr = None;
         return;
@@ -115,70 +120,21 @@ fn finish(s: &mut Surface, src: ColorDescription, active: &mut bool) {
 
     if src == ColorDescription::default() || image.path.get() == Some("fallback") {
         for area in s.damage.iter() {
-            mirror(
-                image,
-                &mut s.pixels,
-                &mut s.solid_rows,
+            let shadow = Shadow {
+                pixels: &mut s.pixels,
+                solid_rows: &mut s.solid_rows,
                 stride,
-                area.clip(full),
-                s.ten_bit,
-                s.alpha,
-            );
+                ten_bit: s.ten_bit,
+                alpha: s.alpha,
+            };
+
+            mirror(image, shadow, area.clip(full), pool);
         }
     } else if !s.damage.is_empty() {
         image.stale = true;
     }
 
     *active |= src != ColorDescription::default();
-}
-
-#[expect(
-    clippy::too_many_arguments,
-    reason = "quality backlog: group related parameters"
-)]
-fn mirror(
-    image: &mut Image,
-    pixels: &mut PixelStorage,
-    solid_rows: &mut [Option<[u8; 4]>],
-    stride: usize,
-    r: Rect,
-    ten_bit: bool,
-    alpha: bool,
-) {
-    if r.w == 0 {
-        return;
-    }
-
-    let rows = pixels::Output::get(
-        &mut image.fallback,
-        image.source,
-        ColorDescription::default(),
-        ten_bit,
-    );
-
-    for y in r.y as usize..(r.y + r.h) as usize {
-        let at = y * stride + r.x as usize;
-
-        if let Some(color) = image.raw_rows.get(y).copied().flatten() {
-            let mut out = [0];
-            rows.argb8888(&[u32::from_le_bytes(color)], &mut out, alpha);
-            let color = out[0].to_le_bytes();
-            pixels.as_chunks_mut::<4>().0[y * stride..(y + 1) * stride].fill(color);
-            solid_rows[y] = Some(color);
-            continue;
-        }
-
-        if let Some(solid) = solid_rows.get_mut(y) {
-            *solid = None;
-        }
-
-        let bytes = at * 4..(at + r.w as usize) * 4;
-        rows.argb8888(
-            stilra_sys::color_hdr::words(&image.raw[bytes.clone()]),
-            stilra_sys::color_hdr::words_mut(&mut pixels[bytes]),
-            alpha,
-        );
-    }
 }
 
 pub(crate) fn plan(s: &mut State) {
@@ -273,15 +229,16 @@ pub(crate) fn plan(s: &mut State) {
             && h.stale
             && h.path.get() == Some("fallback")
         {
-            mirror(
-                h,
-                &mut w.pixels,
-                &mut w.solid_rows,
-                w.image_w as usize,
-                Rect::new(0, 0, w.image_w, w.image_h),
-                w.ten_bit,
-                w.alpha,
-            );
+            let shadow = Shadow {
+                pixels: &mut w.pixels,
+                solid_rows: &mut w.solid_rows,
+                stride: w.image_w as usize,
+                ten_bit: w.ten_bit,
+                alpha: w.alpha,
+            };
+
+            let full = Rect::new(0, 0, w.image_w, w.image_h);
+            mirror(h, shadow, full, s.pixel_pool.as_ref());
             h.stale = false;
         }
     }

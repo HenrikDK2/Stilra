@@ -188,6 +188,16 @@ def capture_hdr():
         capture.request()
         rects, pixels = capture.frame()
         shown = dump_frame(s.fd, s.path / "frame").split(b"\n1023\n", 1)[1]
+
+        # Output-sized commits under capture keep the fallback image; none
+        # may restart path planning or a full reconversion.
+        for _ in range(2):
+            capture.request()
+            client.stdin.write(b"frame\n")
+            client.stdin.flush()
+            line(client.stderr, b"patch shown")
+            capture.frame()
+
         capture.stop()
         dump_frame(s.fd, s.path / "frame")
         trace = s.finish()

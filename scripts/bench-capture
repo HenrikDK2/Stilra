@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Measure output and window capture copy cost on private headless outputs.
 
-Usage: bench-capture RELEASE_DIR [--smoke] [KIND ...] with KIND one of shm, sealed, dmabuf
+Usage: bench-capture RELEASE_DIR [--smoke] [--hdr] [KIND ...] with KIND one of shm, sealed, dmabuf
 (ext-image-copy-capture) or wlr-shm, wlr-sealed, wlr-dmabuf (wlr-screencopy
 copy_with_damage). Reports
 main-thread copy time per delivered frame (p50/p99 µs) for full-damage photo
@@ -182,7 +182,9 @@ def idle(size, kind):
 
 
 def hdr(size, captured, frames):
-    """Compose microseconds of a fullscreen 10-bit PQ surface, with or without capture."""
+    """Compose and client frame microseconds of a fullscreen 10-bit PQ surface, with or
+    without capture. Frame time spans commit to frame callback: import, conversion,
+    compose and pacing."""
     config = "output {\n peak = 600\n}\n"
 
     with session("--size", size, "--hdr", "on", env={"WM_BENCH_COMPOSE": "1"}, config=config) as s:
@@ -191,13 +193,17 @@ def hdr(size, captured, frames):
         s.send("Super+f")
         client = capture_client(s, "sealed") if captured else None
 
+        shown = []
+
         for _ in range(frames + WARMUP):
             if client:
                 request(client)
 
+            start = time.monotonic_ns()
             patch.stdin.write(b"frame\n")
             patch.stdin.flush()
             line(patch.stderr, b"patch shown")
+            shown.append(time.monotonic_ns() - start)
 
             if client:
                 line(client.stderr, b"captured ")
@@ -208,7 +214,7 @@ def hdr(size, captured, frames):
     assert paths[-1] == ("path=fallback" if captured else "path=copy"), paths
     nanos = [int(row[1]) for row in events if row[0] == "compose-ns"][-frames:]
 
-    return [n / 1000 for n in nanos]
+    return [n / 1000 for n in nanos], [n / 1000 for n in shown[-frames:]]
 
 
 def portal_stream_cost():
@@ -238,10 +244,33 @@ def timeout(*_):
     raise TimeoutError("capture benchmark stalled")
 
 
+def hdr_table(frames):
+    print("\n| Output | HDR surface path | Compose p50 µs | p99 µs | Frame p50 µs | p99 µs |")
+    print("| --- | --- | ---: | ---: | ---: | ---: |")
+
+    for size in SIZES:
+        for captured in (False, True):
+            signal.alarm(120)
+            compose, frame = (stats(samples) for samples in hdr(size, captured, frames))
+            signal.alarm(0)
+            path = "fallback (captured)" if captured else "copy"
+            print(
+                f"| {size} | {path} | {compose['p50']:.0f} | {compose['p99']:.0f} "
+                f"| {frame['p50']:.0f} | {frame['p99']:.0f} |",
+                flush=True,
+            )
+
+
 def main():
     smoke = "--smoke" in sys.argv
     frames = 2 if smoke else 120
     signal.signal(signal.SIGALRM, timeout)
+
+    # --hdr runs only the HDR surface table.
+    if "--hdr" in sys.argv:
+        hdr_table(frames)
+        return
+
     print("| Output | Source | Content | Buffer | Copy p50 µs | p99 µs | max µs |")
     print("| --- | --- | --- | --- | ---: | ---: | ---: |")
 
@@ -294,16 +323,7 @@ def main():
                     flush=True,
                 )
 
-    print("\n| Output | HDR surface path | Compose p50 µs | p99 µs |\n| --- | --- | ---: | ---: |")
-
-    for size in SIZES:
-        for captured in (False, True):
-            signal.alarm(120)
-            row = stats(hdr(size, captured, frames))
-            signal.alarm(0)
-            path = "fallback (captured)" if captured else "copy"
-            print(f"| {size} | {path} | {row['p50']:.0f} | {row['p99']:.0f} |", flush=True)
-
+    hdr_table(frames)
     print("\n| Output | Cursor-only copy p50 µs | p99 µs | max µs |\n| --- | ---: | ---: | ---: |")
 
     for size in SIZES:
