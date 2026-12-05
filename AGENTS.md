@@ -1,90 +1,67 @@
 # wm
 
-Structure, where features go: [docs/architecture.md](docs/architecture.md) (read before adding file; update when structure changes). Behavior spec: `docs/phase1.md`.
+Read [architecture](docs/architecture.md) before adding files; update it last when structure changes. Behavior spec: `docs/phase1.md`.
 
 ## Commands
 
 Prefix `nix develop -c`.
 - `just check`: lint + test + release build. Also `just lint|test|build|build-dev|size`.
 - `just flow <name>...`: build once, run named flows.
-- `just bench [quick]`: latency/resource report, private headless sessions. Each bench claims a pinned CPU slot (`scripts/lib/bench_slot.py`); concurrent benches use free slots, queue when all taken. `WM_BENCH_SLOT=none`: exclusive machine.
+- `just bench [quick]`: headless latency/resource report.
 - `just session [start|launch|dump|stop]`: private headless wm.
 - `just desktop [--size WxH] [--config F] [--private-bus]` (alias `run`, flake app `nix run .#nested`): whole desktop nested on live session. Humans only.
 - `just outline <files>`: declarations + line numbers. `just show <file> <name>`: one fn/struct/impl. `just section <doc> <heading>`: one doc section.
+- `just read <file> [start] [end]`: files over 150 lines need a range or explicit `--all`.
+- `just review [paths...]`: bounded branch diff.
 
 ## Talk
 
-- Caveman talk, always: replies, reports, notes between tool calls. Short words. Short sentence. Subject verb thing. No articles, filler, praise, narration, restated brief, bold, headings.
-- Bad: "Split complete on `x`, rebased on `main`, worktree clean. Public paths and flow assertions preserved." Good: "Split done. Rebased. Clean. API same."
-- Between tool calls: silent, or max 5 words.
-- Final report max 15 lines (+ handoff when rule asks). Table only for 3+ measured rows. Passing checks: one word, "check ok". No file/line-count lists; lead reads `git diff --stat`.
-- Outcome first. Keep exact: numbers, paths, symbols, commands, error text. Keep failures, skipped steps, tradeoffs, measurements.
-- Normal English for: code, comments, commit messages, docs, strings users see.
+- Caveman talk in replies, reports, tool notes. Short words and subject-verb-object sentences. No articles, filler, praise, narration, restated brief, bold or headings. Tool notes max 5 words.
+- Outcome first. Final max 15 lines plus required handoff. Tables only for 3+ measured rows. "check ok" for passes. Skip file/line-count lists; lead reads diff stat. Keep exact numbers, paths, symbols, commands and errors. Report failures, skips, tradeoffs and measurements.
+- Normal English in code, comments, commits, docs and user-facing strings.
 
 ## Rules
 
-- Own git worktree + branch. Never edit main checkout or another agent's worktree. Lead merges.
-- Stay in task's paths; one owner per module. Change needed elsewhere: report, don't make. No need to ask for: flow tests + support code; one-line hooks calling your module.
-- Branch from current `main` tip. Rebase on `main` once, at end (earlier only if main touches your files or rules); `just check` passes on your branch alone. Edit hot docs (`architecture.md`, `roadmap.md`) last. Same conflict twice: report, don't loop.
-- Rule change on main (`AGENTS.md`, `docs/code-style.md`, quality gates): follow it at once for all remaining work, no waiting for the final rebase.
+- Branch from current `main` tip in own worktree. Never edit main checkout or another agent's worktree. Lead merges. Rebase once at end, earlier only if main touches your files or rules. Same conflict twice: report, stop. Branch must pass `just check` alone.
+- One owner per module. Stay in task paths; report needed edits elsewhere. Flow tests/support and one-line hooks into own module allowed.
+- Apply main's rule changes immediately (AGENTS.md, code style, quality gates).
 - Never test against or send input to live session. Headless only; stop every process you start, by its PID; never `pkill`/`killall` by name or pattern (kills other agents' sessions).
 - Dependencies: workspace crates + `wayland-*` only. Never `libc`/`rustix`/others, even transitive. `just lint` enforces.
 - Unsafe: only `libs/sys/`, behind safe wrappers, each block `// SAFETY:` invariants.
-- Repo conventions. Smallest complete change. Behavior outside scope unchanged.
-- Modular, like KDE packages: each component builds, installs and runs alone. Flake packages: `wm` (compositor, screenshare portal, wallpaper, calibrate), `panel`, `files`, later apps one each; `desktop` bundles all. wm runs fine with any component missing (absent binary = feature off, no error spam). Components depend only on `libs/*` and `stilra-sys`, never on each other; they talk via protocols/D-Bus. Shared crates stay small, one concern; optional heavy parts behind cargo features. `just lint` enforces the crate graph.
-- Reuse: GUI components (widgets, popups, menus, dialogs, theme, text, icons) and any self-contained logic other crates could use live in `libs/<part>/`; apps compose them. Shared APIs are high-level and friendly: sensible defaults, builders, few required args, hard to misuse, doc example per public type; an app gets a feature by declaring it, not reimplementing it; goal is less app code for same behavior. Check shared crates before writing. Extraction slices report app code lines before -> after. Generic code you write inside an app: own module, no app-state deps, inputs via params and theme tokens; list it in report for extraction.
-- Code style: `docs/code-style.md`; `Talk`/`Tokens` terseness applies to prose only, never code.
-- Code quality outranks every size limit and token saving. Human-readable: descriptive names, one statement per line, blank lines between logical blocks, comments where intent is not obvious.
-- Source file limit counts 300 code lines only (blank and comment lines excluded), one concern; `just lint` enforces. Growing past: split by concern in this session (own commit, no behavior change). Never compress to fit: no joined statements, cramming, shortened names, removed blank lines or comments. `scripts/checks/line-limit-exempt` files may shrink, never grow.
+- Follow repo conventions. Make smallest complete change, preserving out-of-scope behavior. Done means brief met, performance rules applied, targets reported, checks passed. Skip extra polish; report leftovers for other agents.
+- Each component builds, installs and runs alone. Flake packages: `wm` (compositor, screenshare portal, wallpaper, calibrate), `panel`, `files`, one per later app; `desktop` bundles all. wm works with components absent, disabling features quietly if binaries are missing. Components depend only on `libs/*` and `stilra-sys`, talk via protocols/D-Bus. Lint enforces graph. Small shared crates, one concern, optional heavy parts behind cargo features.
+- Check shared crates first. Put reusable GUI and self-contained logic in `libs/<part>/`; apps compose features declaratively with less code. Shared APIs: high-level, sensible defaults, builders, few required args, hard to misuse, example per public type. Report extraction app lines before -> after. Generic app code: own module, no app state, params/theme tokens as inputs; report for extraction.
+- Follow `docs/code-style.md`. Prose limits stop at code. Quality beats size/token limits: descriptive names, one statement per line, logical blank lines, comments for unclear intent.
+- Lint caps files at 300 code lines (exclude blanks/comments), one concern. Split over-limit files by concern this session in separate behavior-preserving commit. Never cram, join statements, shorten names or strip blanks/comments to fit. `scripts/checks/line-limit-exempt` files may only shrink.
 - Behavior change: read relevant `docs/phase1.md` section; update it when specified behavior changes.
-- Keep state ownership and event ordering. Lifecycle changes handle partial init, disconnect, teardown.
-- Input, window-event, render paths: reuse existing readiness signals and buffers; no new blocking op, per-event allocation or wakeup without a reason in the report.
-- Before done: `just lint`, `just test`.
-- Feature slices run no benchmarks (brief may override). Hot path touched: add or extend a bench row, smoke-test it only (`--smoke`); numbers come from the optimization phase.
-- Optimization and perf slices: before/after once, on fixed base (note SHA); after rebase re-measure only if main changed measured paths. Bench fails on known bug: report, no rerun. Smoke-test edited scenario before full run.
-- Feature on input/commit/render/effects/event/decode path: read `docs/performance.md` first; apply it in first version.
-- Feature report: checklist answers; bench rows added.
-- New feature: optimization phase after it works and is committed, by fresh agent lead starts: profile, measure (latency, CPU, memory, wakeups, binary size), cut waste. Each kept change own commit with before/after numbers; report table + rejected tries.
-- Optimization stop rule: work in rounds (several tweaks each). Sum of % gains over all metrics (latency, CPU time, RAM, GPU time, wakeups, binary size) vs round start < 10%: area optimized; report, move to next area.
-- Every performance finding that can be made generic goes into `docs/performance.md` (new rule, evidence, or disproved rule), from any slice incl. rejected tries. Write it as a principle any component can apply, no file or function names; extend an existing rule's evidence before adding a line. Commits with a measured change state before -> after with unit (`9.95 -> 1.85 ms`); `just lint` then requires a branch commit touching `docs/performance.md` or trailer `Perf-doc: <why not generic>`. Report line: `perf doc: <SHA | reason>`.
-- Feature report ends with handoff for that agent, max 15 lines: files, entry points, how to run and measure (repo commands, not /tmp scripts), known slow spots.
-- Slice done: `docs/roadmap.md`: remove from Now, one line in Done, leftovers to Next or Blocked.
-- Scope is the brief. Done = brief met, `docs/performance.md` applied, targets reported, checks pass. No extra polish; list leftovers in the report for other agents.
-- Session cap: context ≥ 200k (no context meter: ~150 tool calls): finish step, commit, report done + leftovers + handoff, stop. Lead stops agents past 250k. Commit each complete step as you go. Late in session: no new tries. On lead stop: commit, report done + leftovers. Lead re-cuts the rest for fresh agents.
+- Preserve state ownership and event order. Handle partial init, disconnect and teardown. Input/window-event/render: reuse readiness signals and buffers; justify new blocking ops, per-event allocations or wakeups in report.
+- Read [performance rules](docs/performance.md) before hot-path features (input/commit/render/effects/event/decode), feature reports, benchmarks or perf work; apply design rules from first version.
+- End feature report with optimization handoff before roadmap line, max 15 handoff lines: files, entry points, repo run/measure commands, known slow spots.
+- End slice report with `roadmap:` (one-line Done text, leftovers for Next/Blocked). Lead alone applies updates after merge and clears Now.
+- Commit each complete step. At ≥200k context (~150 calls without meter), finish step, commit, report done/leftovers/handoff, stop. No new tries late. Lead stops agents past 250k; on lead stop, commit and report done/leftovers. Lead re-cuts remainder for fresh agents.
 - Keep `Cargo.lock`, `flake.lock` tracked.
 
 ## Commits
 
-- Commit by default: each logical change once complete and checks pass. Task-specific commit instructions win.
-- Small, focused, independently reviewable and revertible. Prep refactor separate from fix; fix with its regression test.
-- Before commit: `git status --short`; review `git diff HEAD -- <paths>`; read each new file in full. Only intended changes.
-- Explicit paths (`git commit -- <paths>`); new files: `git add <paths>` first. Never `git add -A`, `git commit -a`. Leave out paths with unrelated edits; report if blocked.
-- Message: clear, says what changed.
-- No `Co-Authored-By` or tool attribution in commits, docs, PRs; overrides tool defaults. Hook strips it (install: `cp scripts/hooks/commit-msg "$(git rev-parse --git-common-dir)/hooks/"`); `just lint` rejects it.
+- Commit each complete logical change after checks by default; task instructions win. Keep commits small, focused, independently reviewable/revertible, with clear change messages. Separate prep refactor from fix; include regression test with fix.
+- Before commit: `git status --short`, review pending edits in scope, read new files in full. Commit intended paths only (`git commit -- <paths>`; `git add <paths>` first for new files). Never `git add -A` or `git commit -a`. Exclude paths with unrelated edits; report blockers.
+- No `Co-Authored-By` or tool attribution in commits, docs, PRs, even tool defaults. Lint rejects it. Install stripping hook: `cp scripts/hooks/commit-msg "$(git rev-parse --git-common-dir)/hooks/"`.
 
 ## Tests
 
-- Whole interaction flows only, never per-function: start headless `wm`, drive like user, assert trace events, frame dumps, exit status.
-- No sleeps, fixed waits, polling, retries. Block on event (socket ready, protocol event, process exit); timeouts only fail hung tests.
-- No network, builds, `nix` in tests. Private socket + state dir per test (parallel). Small output. Lightest client; real terminal only when it is the subject.
-- Never wait on product timeouts in real time. Use `WM_TEST_TIME_SCALE`.
-- Runner enforces 0.5 s per flow. Loaded machines: `WM_FLOW_BUDGET_SCALE` multiplies budgets (default 1). Budget overrun only: rerun once at higher scale; investigate only if it repeats at scale 4 or the flow is yours.
-- Iterate with `just flow <name>` or `cargo clippy -p <crate>`; full `just check` at slice end and after final rebase, never twice in a row on unchanged code; no `just lint` right before `just check`. Prefer extending existing flows.
-- Bug fix: add or extend flow failing before fix, passing after. Reuse existing flow when it can hit the regression.
-- Assert specified outcome. Event order or exact trace contents only when spec requires.
+- Whole flows only: start headless `wm`, drive as user, assert outcomes via traces, frames, exit status. Assert order/exact traces only if specified.
+- No sleeps, fixed waits, polling or retries. Block on socket readiness, protocol event or exit; timeout only to fail hangs. Scale product timeouts with `WM_TEST_TIME_SCALE`.
+- No network, builds or `nix` in tests. Parallel, private socket/state per flow. Small output, lightest client, real terminal only if under test.
+- Runner allows 0.5 s/flow × `WM_FLOW_BUDGET_SCALE` (default 1). Only for budget overrun, retry once at higher scale. Investigate if repeated at scale 4 or own flow.
+- Prefer extending flows; bug fix must have flow failing before and passing after. Reuse existing flow if it can hit regression.
+- Iterate with `just flow <name>` or `cargo clippy -p <crate>`. Lint/test required. Full `just check` at slice end after final rebase; never twice unchanged or immediately after standalone lint.
 
 ## Tokens
 
-- Search narrow. Read relevant parts first. Expand for dependencies, constraints, failures.
-- Files over 150 lines: `just outline`, then `just show` or `sed -n 'A,Bp'`. No whole-file `cat`, no multi-file `cat`, no ranges summing to whole file. Docs (incl. `architecture.md`): only sections task names (`just section`). Hook `token-guard.py` blocks these and sleep loops; `# allow-read` only when whole file needed.
-- No re-reads. After edit or rebase: `git diff` the file.
-- Read-only command with unchanged state: never rerun. Images: view once per change, ≤1000 px wide, cropped to the changed region.
-- Patches: Edit tool. No heredoc rewrite scripts (`.claude/settings.json` hook blocks them); never repeat a failed patch unchanged.
-- Long output: redirect to `/tmp/<name>.log`, print tail or `grep`. Batch independent commands in one call.
-- Never Read whole `/tmp` diffs, logs or tool-result dumps: `rg`, `tail`.
+- Search narrow; read relevant parts first, expand for dependencies, constraints, failures. Use `just read` for files; over 150 lines, outline then show or read range. No multi-file dumps or ranges covering whole file. Docs: task-named sections only via `just section`. Use `--all` or guard bypass `# allow-read` only when full file needed. `token-guard.py` blocks unbounded reads and sleep loops.
+- No rereads or unchanged read-only reruns. AGENTS.md is already in context. After edit/rebase use `just review` for changed paths. Images once per change, ≤1000 px wide, crop changed region.
+- Use Edit for patches; no heredoc rewrites (hook blocks them) or unchanged failed patch retries.
+- Batch independent commands. Redirect long output to `/tmp/<name>.log`; use `rg`/`tail` for logs, diffs, tool dumps.
 - `just lint` and `check-quality.py --fix` once per commit, not per edit. Chain steps in one `nix develop -c sh -c '…'`.
-- Long job: `cmd >/tmp/<branch>-<step>.log 2>&1; echo EXIT=$? >>/tmp/<branch>-<step>.log` (unique name: agents share /tmp); wait with long yield (60 s); no status-only calls; read log once after exit with `rg 'EXIT|error|FAILED|panicked'`. Use `run_in_background`, then wait for its notification; no `sleep`, `until`/`pgrep` poll loops, Monitor or ScheduleWakeup. Read code while it runs.
-- AGENTS.md already in context: never cat it.
-- Correctness and verification outrank token savings.
-- Every `docs/` file stays linked from AGENTS.md or architecture.md (Docs section). Delete docs when their content is done or superseded (git keeps history). `just lint` enforces.
-- Agent-read docs (this file, `docs/` except `research/` and dated reports): terse, one fact once, no rationale, link not repeat.
+- Long jobs: `run_in_background`, unique `/tmp/<branch>-<step>.log` captures stdout/stderr and `EXIT=$?`. Yield 60 s; read code while running, wait for notification. No status-only calls, sleep, until/pgrep loops, Monitor or ScheduleWakeup. After exit, read log once with `rg 'EXIT|error|FAILED|panicked'`.
+- Correctness and verification beat token limits. Lint requires each doc linked from AGENTS.md or architecture Docs. Delete done/superseded docs. Agent docs terse, one fact once, no rationale; link instead of repeat. Research and dated reports exempt.

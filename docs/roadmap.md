@@ -1,6 +1,6 @@
 # Roadmap
 
-Behavior lives in `phase1.md`, history in git. Slice done: remove it from **Now**, add a one-line entry to **Done**, put leftovers under **Next** or **Blocked**.
+Behavior lives in `phase1.md`, history in git. After merge, lead alone clears the slice from **Now** and applies the slice report's `roadmap:` line to **Done**, **Next**, and **Blocked** as applicable.
 
 | Stage | Outcome | Status |
 | --- | --- | --- |
