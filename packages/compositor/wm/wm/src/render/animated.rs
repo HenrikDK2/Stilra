@@ -42,6 +42,23 @@ impl<'a> Picture<'a> {
             border_width: surface.border_width(),
         }
     }
+
+    /// Opaque pixels a workspace swipe will overwrite, clipped to damage.
+    pub(super) fn swipe_cover(&self, visual: Visual, damage: Rect) -> Rect {
+        if visual.clip.is_none()
+            || visual.stretch
+            || visual.opacity != 100
+            || self.alpha
+            || self.multiplier != u32::MAX
+            || self.pixels.len() < self.width as usize * self.height as usize * 4
+        {
+            return Rect::default();
+        }
+
+        let shown = self.buffer.clip(self.content);
+
+        crate::animation::map(shown, visual.base, visual.tile).clip(damage)
+    }
 }
 
 /// Where a GPU scene draws a window this frame, animated or not.

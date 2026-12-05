@@ -24,6 +24,7 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 ## Damage and redraw
 
 - Cull covered or off-view work first (a35617a 9.95 -> 1.85 ms/frame).
+- Skip background writes under opaque swipe pixels when capture needs no underlay. With a committing video client, software compose p50 fell from 348 to 217 µs at 1920x1080 and 2104 to 1259 µs at 5120x1440. The lead accepted 336 extra executable bytes for the 38–40% gain.
 - Process only what changed; a move or resize touches old + new area (d5e9bcf 170 -> 10 µs).
 - Unchanged input sends no update, damage or request (65b8155 45 -> 0 requests).
 - Write a buffer slot only for damage not yet written to it (portal CPU 32.0 -> 20.5 µs/frame).
