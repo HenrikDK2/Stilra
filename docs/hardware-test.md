@@ -1,5 +1,9 @@
 # Single-output KMS acceptance
 
+Current CLI supports KMS discovery and planning only. Live launch fails with
+`--backend kms requires --dry-run`, including through `scripts/dev/tty-check`.
+Run the dry-run commands now. Use the live VT steps after live KMS is enabled.
+
 ## Owner prerequisites
 
 Review found SysRq disabled, sshd inactive and the seat owner outside the input group.
@@ -65,7 +69,7 @@ Check XR30 in the dry run and HDR in the panel OSD. Open `wm-calibrate` and chec
 
 ## GPU scanout targets (unverified on hardware)
 
-Vulkan frames render into exported images shown on the primary plane (`just gpu-flow`, flows `kms-gpu-*` on the fake device). Runs once `--backend kms --renderer vulkan` is wired (roadmap).
+Vulkan frames render into exported images shown on the primary plane (`just gpu-flow`, flows `kms-gpu-*` on the fake device).
 
 1. On the prepared text VT, start with `--renderer vulkan`. The trace must show one `kms-gpu-targets XR24:<MOD> 3` row with a DCC modifier from the primary plane's `--dry-run` list, then `kms primary=gpu` rows whose `FB_ID` cycles through three ids and whose `IN_FENCE_FD=fence`.
 2. In `/sys/kernel/debug/dri/1/state`, the primary plane's framebuffer has that modifier at 5120x1440.

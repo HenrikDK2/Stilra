@@ -1,6 +1,6 @@
 # Desktop API reuse audit, 2026-12-05
 
-Snapshot `3750724b`. Start with a surface that owns buffer submission and a logind client shared by four packages. The [extraction plan](../design/reuse/README.md) describes the lower-level primitives. Most already exist.
+Snapshot `3750724b`. Start with a surface that owns buffer submission and a logind client shared by four packages. Most lower-level primitives already exist in this snapshot.
 
 ## Scope and accounting
 
