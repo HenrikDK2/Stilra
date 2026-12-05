@@ -114,6 +114,21 @@ def reload():
     assert scales == [["1.25", "logical=256x192"], ["2", "logical=160x120"]], scales
 
 
+def game():
+    """A fullscreen game at native size keeps direct presentation; a scale-1
+    fullscreen buffer is upscaled by composition instead."""
+    for mode, size, direct in (
+        ("scale-game", "320x240", True),
+        ("scale-game-legacy", "256x192", False),
+    ):
+        with session(config=SCALE_125) as s:
+            client(s, mode, f"game buffer {size}")
+            assert s.pixels() == bytes([95]) * (320 * 240 * 3)
+            presents = [row[1] for row in s.finish() if row[0] == "present"]
+
+        assert ("path=direct" in presents) == direct, (mode, presents)
+
+
 def named_flows():
     """Scale flows by name, for the session-smoke runner."""
     return {
@@ -123,4 +138,5 @@ def named_flows():
         "scale-popup": popup,
         "scale-layer": layer,
         "scale-reload": reload,
+        "scale-game": game,
     }

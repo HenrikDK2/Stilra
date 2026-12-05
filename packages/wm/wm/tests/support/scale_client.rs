@@ -8,6 +8,8 @@
 //! `scale-legacy`: toplevel drawn with scale-1 buffers at the logical size,
 //! left half gray 50, right half 200; prints `legacy buffer <w>x<h>` and
 //! `motion <x> <y>` (logical, two decimals) for pointer motion.
+//! `scale-game`, `scale-game-legacy`: fullscreen toplevel in gray 95 at the
+//! exact physical size or at the logical size; prints `game buffer <w>x<h>`.
 //! `scale-popup`: fractional toplevel (gray 95) with a 20x20 popup anchored at
 //! 10,10 (gray 200); prints `popup configure <x> <y> <w> <h>` and `popup drawn`.
 //! `scale-layer`: fractional top panel, 20 tall with exclusive zone 20 (gray
@@ -110,7 +112,7 @@ pub(super) fn run(mode: &str) -> Result<(), Error> {
     let viewporter: wp_viewporter::WpViewporter = globals.bind(handle, 1..=1, ())?;
     let fractions: fractional::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1 =
         globals.bind(handle, 1..=1, ())?;
-    let legacy = mode == "scale-legacy";
+    let legacy = mode.ends_with("legacy");
 
     if legacy {
         let seat: wl_seat::WlSeat = globals.bind(handle, 1..=5, ())?;
@@ -209,6 +211,14 @@ fn draw_window(
             eprintln!("legacy buffer {}x{}", logical.0, logical.1);
         }
         "scale-popup" => canvas.draw(globals, handle, exact, logical, |_, _| 95)?,
+        "scale-game" => {
+            canvas.draw(globals, handle, exact, logical, |_, _| 95)?;
+            eprintln!("game buffer {}x{}", exact.0, exact.1);
+        }
+        "scale-game-legacy" => {
+            canvas.draw(globals, handle, logical, logical, |_, _| 95)?;
+            eprintln!("game buffer {}x{}", logical.0, logical.1);
+        }
         _ => {
             canvas.draw(globals, handle, exact, logical, |x, _| {
                 if x % 2 == 0 { 40 } else { 200 }
@@ -260,7 +270,12 @@ fn assign_role(
 > {
     if mode != "scale-layer" {
         let xdg = base.get_xdg_surface(surface, handle, Role::Window);
-        xdg.get_toplevel(handle, ());
+        let toplevel = xdg.get_toplevel(handle, ());
+
+        if mode.starts_with("scale-game") {
+            toplevel.set_fullscreen(None);
+        }
+
         return Ok((Some(xdg), None));
     }
 

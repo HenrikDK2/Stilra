@@ -3,6 +3,9 @@
 
 use super::Scale;
 
+/// Damage covering any buffer; importers clip it to the buffer size.
+const WHOLE_BUFFER: i32 = 1 << 16;
+
 /// `wl_output.transform` value; 0 is normal, 4..=7 are flipped.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Transform(pub u32);
@@ -81,7 +84,7 @@ impl Geometry {
         (x, y, w, h): (i32, i32, i32, i32),
     ) -> (i32, i32, i32, i32) {
         if self.source.is_some() || self.destination.is_some() || !self.transform.is_normal() {
-            return (0, 0, i32::MAX, i32::MAX);
+            return (0, 0, WHOLE_BUFFER, WHOLE_BUFFER);
         }
 
         let factor = self.buffer_scale.max(1);
