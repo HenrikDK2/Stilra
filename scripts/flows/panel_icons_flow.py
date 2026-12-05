@@ -7,6 +7,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from flow_session import BIN, line, session
+from panel_audio_fixture import sink_input
+from panel_dashboard_flow import open_dashboard
+from panel_dashboard_geometry import CARD_LEVEL, CARD_ROW, CARD_SECTION, Dashboard, card_height
+from panel_fixture import HEIGHT, started
 from session_io import dump_frame
 
 SIZE = "320x1000"
@@ -233,3 +237,38 @@ def panel_icons():
         panel.terminate()
         panel.communicate()
         current.finish()
+
+
+def panel_dashboard_app_icon():
+    """The rail and the dashboard's app volume row both draw the installed theme icon."""
+    with TemporaryDirectory() as directory:
+        share = Path(directory)
+        fixture(share)
+        (share / "applications/flow-client.desktop").write_text(
+            "[Desktop Entry]\nName=Flow client\nIcon=shared-icon\nType=Application\n"
+        )
+        env = {
+            "HOME": str(share / "home"),
+            "XDG_DATA_HOME": str(share / "data-home"),
+            "XDG_DATA_DIRS": str(share),
+        }
+        stream = sink_input(5, b"flow-client", 32768)
+
+        with started(
+            "power", audio=stream, extra_env=env, size=f"432x{HEIGHT}", debug=False
+        ) as panel:
+            green = bytes.fromhex(GREEN)
+            panel.until(lambda shot: panel.pixel(shot, CENTER_X, center(0)) == green)
+            rows = {"toggles": 2, "sliders": 2, "volume": True, "header": True, "media": False}
+            closed = Dashboard(HEIGHT, **rows)
+            open_dashboard(panel, closed, closed.slider_icon())
+            panel.pointer.click(closed.slider_chevron())
+            sound = Dashboard(
+                HEIGHT,
+                card=("slider", 0),
+                card_height=card_height(rows=1, sections=1, levels=1),
+                **rows,
+            )
+            x, _, _, _ = sound.card_rect()
+            _, y = sound.card_row(2, [CARD_ROW, CARD_SECTION, CARD_LEVEL])
+            panel.until(lambda shot: panel.pixel(shot, x + 26, y) == green)

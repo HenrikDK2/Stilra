@@ -5,7 +5,7 @@ import subprocess
 from flow_session import BIN, line, session
 from panel_app_flow import config
 from panel_audio_fixture import connected, endpoint
-from panel_fixture import HEIGHT, started
+from panel_fixture import HEIGHT, Pointer, started
 from panel_geometry import chevron_center
 from session_io import dump_frame
 
@@ -187,10 +187,18 @@ def panel_calendar_pixels():
         line(current.wm.stderr, rb"wl_buffer.*release")
         assert accent_cells(frame(current)) > 100
 
-        # Pick an in-month day. Moving away leaves its selection ring until a click.
-        hover(current, "200", str(top + 205))
+        # Scroll over the grid in both directions.
+        cursor = Pointer(current)
+        cursor.move((200, top + 205))
         line(current.wm.stderr, popup)
         line(current.wm.stderr, rb"wl_buffer.*release")
+        for direction, today in (("down", False), ("up", True)):
+            cursor.run(f"scroll {direction} 1")
+            line(current.wm.stderr, popup)
+            line(current.wm.stderr, rb"wl_buffer.*release")
+            assert (accent_cells(frame(current)) > 100) == today
+
+        # Pick an in-month day. Moving away leaves its selection ring until a click.
         click(current, "200", str(top + 205))
         line(current.wm.stderr, popup)
         line(current.wm.stderr, rb"wl_buffer.*release")

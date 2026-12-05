@@ -20,7 +20,7 @@ from panel_drawer_flow import (
     panel_drawer_tiles,
     panel_outside_click,
 )
-from panel_icons_flow import panel_icons
+from panel_icons_flow import panel_dashboard_app_icon, panel_icons
 
 
 def named_flows():
@@ -37,6 +37,7 @@ def named_flows():
             panel_outside_click,
             panel_arrangement,
             panel_icons,
+            panel_dashboard_app_icon,
             default_companions,
             panel_config,
         )
@@ -58,8 +59,10 @@ def named_flows():
         panel_dashboard_flow.panel_wifi_connect_open,
         panel_dashboard_flow.panel_wifi_password,
         panel_dashboard_flow.panel_clear_all,
+        panel_dashboard_flow.panel_notification_reply,
         panel_dashboard_flow.panel_detail_shot,
         panel_dashboard_flow.panel_dashboard_media,
+        panel_dashboard_flow.panel_media_title_pages,
         panel_dashboard_flow.panel_dashboard_tiles,
         panel_dashboard_flow.panel_ethernet_collapse,
         panel_dashboard_flow.panel_dashboard_slider,
@@ -70,9 +73,12 @@ def named_flows():
     flows["panel-rail-clicks"] = panel_rail_flow.panel_rail_clicks
     flows["panel-rail-layout"] = panel_rail_flow.panel_rail_layout
     flows["panel-rail-menu"] = panel_menu_flow.panel_rail_menu
+    flows["panel-rail-tooltip"] = panel_menu_flow.panel_rail_tooltip
     flows["panel-rail-wheel"] = panel_menu_flow.panel_rail_wheel
     flows["panel-rail-installed"] = panel_menu_flow.panel_rail_installed
     flows["panel-rail-urgent"] = panel_menu_flow.panel_rail_urgent
+    flows["panel-rail-x11-urgent"] = panel_menu_flow.panel_rail_x11_urgent
+    flows["panel-rail-window-wheel"] = panel_menu_flow.panel_rail_window_wheel
     flows["nested-in-headless"] = nested_panel_flow.nested_panel
     flows["nested-host-scale-150"] = lambda: nested_panel_flow.scaled_panel(1.5)
     flows["nested-host-scale-200"] = lambda: nested_panel_flow.scaled_panel(2)

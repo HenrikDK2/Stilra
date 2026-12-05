@@ -1,4 +1,8 @@
-use crate::{State, popup::Detail};
+use crate::{
+    State,
+    popup::{Control, Detail},
+};
+
 use stilra_wlclient::{
     BUTTON_LEFT, BUTTON_MIDDLE, BUTTON_RIGHT, KeyEvent, PointerEvent, Seat, SeatHandler,
     wayland_client::protocol::wl_surface::WlSurface,
@@ -218,7 +222,10 @@ impl State {
 
             if screen.drawer.is_some()
                 || screen.app_menu.is_some()
-                || matches!(screen.detail, Some(Detail::Calendar | Detail::Live))
+                || matches!(
+                    screen.detail,
+                    Some(Detail::Calendar | Detail::Live | Detail::Status(Control::Media))
+                )
             {
                 return;
             }
@@ -274,8 +281,13 @@ fn activate_drawer(screen: &mut crate::Screen, keyboard: bool) {
             return;
         }
         Kind::Status(indicator) if indicator.icon != stilra_raster::IconKind::ChevronRight => {
-            if let Some(control) = crate::popup::Control::from_icon(indicator.icon) {
-                screen.open_from_rail(control);
+            if let Some(control) = Control::from_icon(indicator.icon) {
+                if control == Control::Media {
+                    screen.set_drawer(None);
+                    screen.detail = Some(Detail::Status(control));
+                } else {
+                    screen.open_from_rail(control);
+                }
             }
 
             return;

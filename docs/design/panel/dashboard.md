@@ -33,6 +33,7 @@ One cell per present service, vertical, 28 px hit height. Order: Wi-Fi, Ethernet
 | Volume icon | tint | Dashboard, Sound card open | Mute toggle | Up/down: volume ±5 % per notch, clamp 0..100 | now |
 | Brightness icon | tint | Dashboard | none | Up/down: ±5 % | now |
 | Notifications icon | tint | Dashboard, notifications card open | Toggle Do not disturb | none | now |
+| Media icon | tint | Track title popup, Up/Down change page | none | none | now |
 | Battery icon | tint | Dashboard (header shows percent) | none | none | now |
 | Keyboard layout | tint | Cycle to the next layout | none | none | now |
 | Chevron | tint | Opens or closes the dashboard | none | none | now |
@@ -46,7 +47,7 @@ One cell per present service, vertical, 28 px hit height. Order: Wi-Fi, Ethernet
 | Icons | One size: 18 px glyph centered in a 28 x 28 hit cell, 2 px gap between cells. Same stroke weight everywhere. |
 | Icon colors | Active or connected: accent text. Off, disconnected: text-3. Never accent fill on the card. |
 | Volume | Speaker icon only, no percent text. Level shows as a 2 px arc ring around the icon (accent over track), so the narrow rail never truncates text. Muted: slash icon, no ring. |
-| Media | Play or pause icon only, no title text. Playback position: same ring style when the player reports length; no ring otherwise. Hover popup text is the click detail (full title, paged). |
+| Media | Play or pause icon only, no title text. Playback position: same ring style when the player reports length; no ring otherwise. The click popup wraps the track title in pages of three lines. |
 | Brightness | Sun icon with the same ring. |
 | Battery | Battery glyph with fill level; percent only in its detail. Low (< 15 %, not charging): danger color. |
 | Notifications | Bell; unread: 6 px accent dot top-right of the cell. |

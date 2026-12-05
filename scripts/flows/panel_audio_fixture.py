@@ -34,8 +34,8 @@ SET_SINK_MUTE = 39
 SAMPLE_SPEC = b"a\x03\x02" + struct.pack(">I", 48000)
 
 
-def sink(volume):
-    return device(1, b"analog", b"Speakers", volume, 8, string(b"monitor"))
+def sink(volume, muted=False):
+    return device(1, b"analog", b"Speakers", volume, 8, string(b"monitor"), muted)
 
 
 def source(index, name, label, volume, muted=False):
@@ -153,9 +153,9 @@ class Pulse:
         self.send(SUBSCRIPTION_EVENT, 0xFFFFFFFF, event)
         self.answer(STREAMS, streams)
 
-    def update(self, volume):
+    def update(self, volume, muted=False):
         self.send(SUBSCRIPTION_EVENT, 0xFFFFFFFF, number(0x10) + number(1))
-        self.answer(SINKS, sink(volume))
+        self.answer(SINKS, sink(volume, muted))
 
 
 @contextmanager

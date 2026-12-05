@@ -4,8 +4,8 @@ use super::*;
 use crate::popup::Detail;
 
 impl Screen {
-    /// Repaints the dock widgets that show `app_id`.
-    pub fn invalidate_dock(&mut self, app_id: &str) {
+    /// Repaints the dock widgets and open detail card that show `app_id`.
+    pub fn invalidate_app_icon(&mut self, app_id: &str) {
         let Some(rail) = &self.rail else { return };
 
         for (position, app) in rail.plan.apps.iter().enumerate() {
@@ -14,6 +14,16 @@ impl Screen {
             {
                 *dirty = true;
             }
+        }
+
+        if self.drawer.is_some()
+            && self
+                .options
+                .rows
+                .iter()
+                .any(|row| row.app_icon.as_deref() == Some(app_id))
+        {
+            self.damage_detail();
         }
     }
 
@@ -52,7 +62,12 @@ impl Screen {
         if self.app_menu.is_none() {
             self.set_drawer(None);
 
-            if matches!(self.detail, Some(Detail::Calendar | Detail::Live)) {
+            if matches!(
+                self.detail,
+                Some(
+                    Detail::Calendar | Detail::Live | Detail::Status(crate::popup::Control::Media)
+                )
+            ) {
                 self.detail = None;
             }
         }

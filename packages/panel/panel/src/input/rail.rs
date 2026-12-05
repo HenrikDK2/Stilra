@@ -92,6 +92,11 @@ fn dismiss_outside(screen: &mut crate::Screen, x: i32, y: i32) -> bool {
             screen.detail = None;
             return matches!(kind, Some(Kind::Live(_)));
         }
+        Some(Detail::Status(crate::popup::Control::Media)) if screen.drawer.is_none() => {
+            screen.detail = None;
+            return matches!(kind, Some(Kind::Status(indicator))
+                if crate::popup::Control::from_icon(indicator.icon) == Some(crate::popup::Control::Media));
+        }
         _ => {}
     }
 

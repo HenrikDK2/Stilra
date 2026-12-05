@@ -34,6 +34,9 @@ const ATOM_WM_CLASS: u32 = 67;
 const ATOM_STRING: u32 = 31;
 const PROPERTY_FORMAT_BYTES: u8 = 8;
 const WM_CLASS_VALUES: [&[u8]; 2] = [b"wm-bench\0BenchA\0", b"wm-bench\0BenchB\0"];
+const ATOM_WM_HINTS: u32 = 35;
+const URGENCY_HINT: u32 = 1 << 8;
+const PROPERTY_FORMAT_WORDS: u8 = 32;
 
 /// Length of the MIT-MAGIC-COOKIE-1 secret at the end of an authority file.
 const COOKIE_LENGTH: usize = 16;
@@ -46,14 +49,16 @@ enum Workload {
     /// After a `start` stdin line, update WM_CLASS and wait for the WM's response
     /// `count` times.
     Properties,
+    /// Once the flow sends `start`, set the ICCCM urgency hint.
+    Urgency,
 }
 
 impl Workload {
     fn parse(name: &str) -> Self {
-        if name == "properties" {
-            Self::Properties
-        } else {
-            Self::Keys
+        match name {
+            "properties" => Self::Properties,
+            "urgency" => Self::Urgency,
+            _ => Self::Keys,
         }
     }
 }
@@ -261,7 +266,7 @@ impl Client {
     fn handle_focus_in(&mut self) -> super::Result<()> {
         println!("enter");
 
-        if self.workload == Workload::Properties && !self.properties_measured {
+        if self.workload != Workload::Keys && !self.properties_measured {
             self.properties_measured = true;
             self.run_property_updates()?;
         }
@@ -290,6 +295,20 @@ impl Client {
         }
 
         let window = self.canvas.window;
+
+        if self.workload == Workload::Urgency {
+            let mut hints = [0; 36];
+            hints[..4].copy_from_slice(&URGENCY_HINT.to_le_bytes());
+            self.conn.change_property(
+                window,
+                ATOM_WM_HINTS,
+                ATOM_WM_HINTS,
+                PROPERTY_FORMAT_WORDS,
+                &hints,
+            )?;
+
+            return Ok(());
+        }
 
         for update in 0..self.property_updates {
             let class = WM_CLASS_VALUES[update % WM_CLASS_VALUES.len()];

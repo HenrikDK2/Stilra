@@ -171,7 +171,7 @@ impl State {
     }
 
     /// Advances the queued icon loads by one bounded step on an idle turn; repaints the
-    /// dock widgets showing an icon once it is cached.
+    /// dock widgets and detail cards showing an icon once it is cached.
     fn load_icon(&mut self, content: &mut Content) {
         let start = std::time::Instant::now();
         let finished = content.icons.load_next();
@@ -181,7 +181,7 @@ impl State {
 
         if let Some(app_id) = loaded {
             for screen in self.screens.values_mut() {
-                screen.invalidate_dock(app_id);
+                screen.invalidate_app_icon(app_id);
             }
         }
 

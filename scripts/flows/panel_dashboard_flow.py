@@ -148,7 +148,7 @@ def panel_wifi_password():
     """A secured unsaved network asks for its password inline; Enter connects with it."""
     with started("nm") as fixture:
         open_wifi_detail(fixture)
-        fixture.key("Down", "Down", "Return")
+        fixture.key("Up", "Up", "Down", "Down", "Return")
         fixture.key(*"hunterpw", "Return")
         fixture.event(rb"^nm connect Neighbor psk=hunterpw")
 
@@ -193,6 +193,53 @@ def panel_dashboard_media():
             fixture.event(event)
             # The player answers with its new state; the card repaints before the next click.
             fixture.frame_ready()
+
+
+def panel_media_title_pages():
+    """The rail opens a long title and arrow keys page through it."""
+    with started("mpris") as fixture:
+        media = level_center(HEIGHT, 0)
+        fixture.rail_ready(media)
+        fixture.pointer.click(media)
+        fixture.panel.wait(rb"^popup-frame-ready$")
+        first = fixture.frame()
+        fixture.key("Down")
+        fixture.panel.wait(rb"^popup-frame-ready$")
+        second = fixture.frame()
+        fixture.key("Up")
+        fixture.panel.wait(rb"^popup-frame-ready$")
+        last = fixture.frame()
+
+        def title(frame):
+            return frame[3 * fixture.width * (media[1] - 33) : 3 * fixture.width * (media[1] + 20)]
+
+        assert title(first) != title(second)
+        assert title(first) == title(last)
+        fixture.key("Escape")
+        fixture.panel.wait(rb"xdg_popup@\d+\.destroy\(")
+
+
+def panel_notification_reply():
+    """An inline reply sends only the edited text and the selected notification ID."""
+    with started("notify") as fixture:
+        fixture.event(rb"^notify sent")
+        layout = Dashboard(HEIGHT, toggles=2, sliders=1, media=False)
+        row = layout.row_center("notifications")
+        open_dashboard(fixture, layout, row)
+        fixture.pointer.click(row)
+        notes = Dashboard(
+            HEIGHT,
+            toggles=2,
+            sliders=1,
+            media=False,
+            card="notifications",
+            card_height=card_height(rows=6),
+        )
+        fixture.until(lambda frame: fixture.has_icon(frame, row_icon(notes, 0)))
+        # The newest two notifications appear first; Reply follows Updates' Open.
+        fixture.key("Up", "Up", "Down", "Down", "Down", "Down", "Return")
+        fixture.key(*"yesx", "BackSpace", "Return")
+        fixture.event(rb"^notify reply 2 yes$")
 
 
 def panel_dashboard_tiles():

@@ -7,7 +7,10 @@ const NAME: &str = "org.mpris.MediaPlayer2.PanelFixture";
 const PLAYER: &str = "org.mpris.MediaPlayer2.Player";
 const OBJECT: &str = "/org/mpris/MediaPlayer2";
 const TRACKS: [(&str, &str); 3] = [
-    ("Fixture Song", "Fixture Artist"),
+    (
+        "Fixture Song: A recording of the orchestra rehearsing in an empty hall at dawn, followed by a quiet interlude for piano, a bright fanfare for brass, and a final movement played by the full ensemble",
+        "Fixture Artist",
+    ),
     ("Second Song", "Another Artist"),
     ("Third Song", "Third Artist"),
 ];
