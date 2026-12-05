@@ -64,3 +64,36 @@ pub fn data_dirs() -> Vec<PathBuf> {
 pub fn runtime_dir() -> Option<PathBuf> {
     non_empty("XDG_RUNTIME_DIR").map(PathBuf::from)
 }
+
+/// `$XDG_PICTURES_DIR`, else the entry of `user-dirs.dirs`, else `~/Pictures`.
+///
+/// ```no_run
+/// let shots = shared_os::xdg::pictures_dir().map(|dir| dir.join("Screenshots"));
+/// ```
+pub fn pictures_dir() -> Option<PathBuf> {
+    non_empty("XDG_PICTURES_DIR")
+        .map(PathBuf::from)
+        .or_else(|| user_dirs_entry("XDG_PICTURES_DIR"))
+        .or_else(|| home().map(|home| home.join("Pictures")))
+}
+
+/// Directory named `variable` in `$XDG_CONFIG_HOME/user-dirs.dirs`: an
+/// absolute path, or one below `$HOME`.
+fn user_dirs_entry(variable: &str) -> Option<PathBuf> {
+    let text = std::fs::read_to_string(config_home()?.join("user-dirs.dirs")).ok()?;
+    let home = home()?;
+
+    text.lines().find_map(|line| {
+        let value = line
+            .trim()
+            .strip_prefix(variable)?
+            .strip_prefix('=')?
+            .trim()
+            .trim_matches('"');
+
+        match value.strip_prefix("$HOME") {
+            Some(rest) => Some(home.join(rest.trim_start_matches('/'))),
+            None => value.starts_with('/').then(|| PathBuf::from(value)),
+        }
+    })
+}

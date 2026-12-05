@@ -1,13 +1,16 @@
-//! Still image decoding (PNG, JPEG, PNM) and wallpaper scaling.
+//! Still image decoding (PNG, JPEG, PNM), PNG encoding and wallpaper scaling.
 
 #![forbid(unsafe_code)]
 
+mod crc;
+mod encode;
 mod inflate;
 mod jpeg;
 mod png;
 mod pnm;
 mod scale;
 
+pub use encode::{Level, Png};
 pub use scale::{Mode, render};
 
 /// Static description of why decoding or rendering failed.

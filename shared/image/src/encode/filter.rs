@@ -1,0 +1,98 @@
+//! PNG row filters with a per-row adaptive choice.
+
+const FILTER_NONE: u8 = 0;
+const FILTER_SUB: u8 = 1;
+const FILTER_UP: u8 = 2;
+const FILTER_AVERAGE: u8 = 3;
+const FILTER_PAETH: u8 = 4;
+
+/// Scratch rows for the candidate filters of one row.
+pub(super) struct Candidates {
+    sub: Vec<u8>,
+    up: Vec<u8>,
+    average: Vec<u8>,
+    paeth: Vec<u8>,
+}
+
+impl Candidates {
+    pub(super) fn new(stride: usize) -> Self {
+        Self {
+            sub: vec![0; stride],
+            up: vec![0; stride],
+            average: vec![0; stride],
+            paeth: vec![0; stride],
+        }
+    }
+
+    /// Appends the filter type byte and the best filtered form of `raw` to
+    /// `output`. `above` is the previous raw row, zeros for the first row.
+    ///
+    /// The best filter minimizes the sum of absolute filtered byte values
+    /// (bytes read as signed), the usual heuristic for compressible output.
+    pub(super) fn filter_row(
+        &mut self,
+        bytes_per_pixel: usize,
+        raw: &[u8],
+        above: &[u8],
+        output: &mut Vec<u8>,
+    ) {
+        for index in 0..raw.len() {
+            let left = if index >= bytes_per_pixel {
+                raw[index - bytes_per_pixel]
+            } else {
+                0
+            };
+
+            let upper_left = if index >= bytes_per_pixel {
+                above[index - bytes_per_pixel]
+            } else {
+                0
+            };
+            let up = above[index];
+            let value = raw[index];
+
+            self.sub[index] = value.wrapping_sub(left);
+            self.up[index] = value.wrapping_sub(up);
+            self.average[index] = value.wrapping_sub(((u16::from(left) + u16::from(up)) / 2) as u8);
+            self.paeth[index] = value.wrapping_sub(paeth(left, up, upper_left));
+        }
+
+        let choices: [(u8, &[u8]); 5] = [
+            (FILTER_NONE, raw),
+            (FILTER_SUB, &self.sub),
+            (FILTER_UP, &self.up),
+            (FILTER_AVERAGE, &self.average),
+            (FILTER_PAETH, &self.paeth),
+        ];
+
+        let (kind, row) = choices
+            .into_iter()
+            .min_by_key(|(_, row)| magnitude(row))
+            .expect("five choices");
+
+        output.push(kind);
+        output.extend_from_slice(row);
+    }
+}
+
+/// Sum of absolute values of `row` read as signed bytes.
+fn magnitude(row: &[u8]) -> u64 {
+    row.iter()
+        .map(|&byte| u64::from((byte as i8).unsigned_abs()))
+        .sum()
+}
+
+fn paeth(left: u8, up: u8, upper_left: u8) -> u8 {
+    let estimate = i16::from(left) + i16::from(up) - i16::from(upper_left);
+    let left_distance = (estimate - i16::from(left)).abs();
+    let up_distance = (estimate - i16::from(up)).abs();
+    let corner_distance = (estimate - i16::from(upper_left)).abs();
+
+    if left_distance <= up_distance && left_distance <= corner_distance {
+        left
+    } else if up_distance <= corner_distance {
+        up
+    } else {
+        upper_left
+    }
+}

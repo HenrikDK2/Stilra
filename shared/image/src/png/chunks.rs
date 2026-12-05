@@ -1,43 +1,12 @@
 //! PNG chunk stream: framing, CRC checks and chunk ordering rules.
 
 use super::Header;
-use crate::Error;
+use crate::{Error, crc::crc32};
 
 /// Bit 5 of a chunk type's first byte marks an ancillary (skippable) chunk.
 const ANCILLARY_BIT: u8 = 0x20;
 /// A palette holds at most 256 RGB entries.
 const MAX_PALETTE_LEN: usize = 256 * 3;
-const CRC_POLYNOMIAL: u32 = 0xedb8_8320;
-const CRC_TABLE: [u32; 256] = crc_table();
-
-const fn crc_table() -> [u32; 256] {
-    let mut table = [0; 256];
-    let mut index = 0;
-
-    while index < 256 {
-        let mut value = index as u32;
-        let mut bit = 0;
-
-        while bit < 8 {
-            value = (value >> 1) ^ (CRC_POLYNOMIAL & 0u32.wrapping_sub(value & 1));
-            bit += 1;
-        }
-
-        table[index] = value;
-        index += 1;
-    }
-
-    table
-}
-
-/// CRC-32 of `bytes` as stored in a PNG chunk.
-fn crc32(bytes: &[u8]) -> u32 {
-    let register = bytes.iter().fold(!0u32, |register, byte| {
-        (register >> 8) ^ CRC_TABLE[((register as u8) ^ byte) as usize]
-    });
-    !register
-}
-
 /// Reads a big-endian 32-bit integer from exactly four bytes.
 pub(super) fn be_u32(bytes: &[u8]) -> Result<u32, Error> {
     let array = bytes.try_into().map_err(|_| "invalid PNG integer")?;
