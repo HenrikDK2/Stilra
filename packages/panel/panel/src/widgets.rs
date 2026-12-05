@@ -15,7 +15,7 @@ const CELL_TOP: i32 = 12;
 const CELL_PITCH: i32 = 30;
 const CELL_SIZE: (i32, i32) = (40, 24);
 
-/// What the rail's variable sections show; a different plan rebuilds the rail.
+/// What the rail's variable sections show.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Plan {
     /// Workspace numbers (1..=10) of the switcher pills.
@@ -210,16 +210,21 @@ impl Rail {
         self.plan.apps.get(index.checked_sub(self.dock_start())?)
     }
 
-    /// Refreshes workspace states and window marks of an unchanged plan.
-    pub fn update_desktop(&mut self, desktop: &crate::desktop::Desktop, dirty: &mut [bool]) {
+    /// Refreshes workspace labels and states, and app marks, when their positions stay put.
+    pub fn update_desktop(
+        &mut self,
+        numbers: &[usize],
+        desktop: &crate::desktop::Desktop,
+        dirty: &mut [bool],
+    ) {
         let start = self.dock_start();
 
         for (index, widget) in self.widgets.iter_mut().enumerate() {
             let next = match widget.kind {
                 Kind::Cell(old) => {
-                    let new = desktop.workspace(self.plan.numbers[index] - 1);
+                    let new = desktop.workspace(numbers[index] - 1);
 
-                    if old == new {
+                    if old == new && self.plan.numbers[index] == numbers[index] {
                         continue;
                     }
 
@@ -240,6 +245,8 @@ impl Rail {
             widget.kind = next;
             dirty[index + 1] = true;
         }
+
+        self.plan.numbers.copy_from_slice(numbers);
     }
 
     pub fn hit(&self, x: i32, y: i32) -> Option<usize> {
