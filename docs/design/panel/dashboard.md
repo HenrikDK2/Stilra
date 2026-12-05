@@ -2,7 +2,7 @@
 
 Scope: rail status group, rail clock, calendar popup, dashboard drawer, detail views. Rail workspaces, dock and mode chip: `rail.md`. Visual tokens: `README.md`. Status column: `now` = built by this slice, `later` = needs a backend or protocol not present, specified so the hook is stable.
 
-Terms. Rail: 72 px strip. Dashboard: the drawer (332 px glass, 8 px right of the rail, bottom-anchored, height fits content). Popup: `xdg_popup` child of the layer surface, 10 px right of its anchor, 12 px notch aimed at the anchor. Anchor: the rail control or dashboard tile that opened it. Surface stack, innermost first: detail, calendar, dashboard.
+Terms. Rail: 72 px strip. Dashboard: the drawer (332 px glass, 8 px right of the rail, bottom-anchored, height fits content). Detail card: inline card inside the dashboard under its row. Popup: `xdg_popup` child of the layer surface, 10 px right of its anchor, 12 px notch aimed at the anchor (calendar, workspace, app menu). Surface stack, innermost first: detail card, calendar or dashboard.
 
 ## Global rules
 
@@ -17,23 +17,23 @@ Terms. Rail: 72 px strip. Dashboard: the drawer (332 px glass, 8 px right of the
 | Opening the calendar while the dashboard is open | Dashboard closes first; one big surface at a time. The calendar replaces it. |
 | Opening the dashboard while the calendar is open | Calendar closes. |
 | Hidden hardware or service | Control and tile absent, no placeholder, rest repacks. Open detail of a vanished device closes. Live, no restart. |
-| Nested mode (wm inside a window) | Same behavior. Layout uses the nested output size. Detail renders inline in the dashboard when the output is narrower than 734 px (existing rule). Calendar popup constrained to the output: slides on Y, flips to the dashboard-width column when no room on the right. |
+| Nested mode (wm inside a window) | Same behavior. Layout uses the nested output size. Detail cards are always inline. Calendar popup constrained to the output: slides on Y, flips to the dashboard-width column when no room on the right. |
 | Keyboard focus | Surfaces take keyboard on demand when opened by key or click. Focus ring (2 px accent, 2 px gap) shows only for keyboard-driven focus. |
 
 ## Rail status group
 
-One icon per present service, vertical, 28 px hit height. Order: Wi-Fi, Ethernet, VPN, Bluetooth, volume, brightness, notifications, battery, chevron.
+One icon per present service, vertical, 28 px hit height. Order: Wi-Fi, Ethernet, VPN, Bluetooth, volume, brightness, notifications, battery, media, chevron.
 
 | Element | Hover | Left click | Right click | Scroll | Status |
 |---|---|---|---|---|---|
-| Wi-Fi icon | Hover tint; tooltip later | Detail popup: network list | Toggle Wi-Fi on/off | none | now |
-| Ethernet icon | tint | Detail popup: link info | none | none | now |
-| VPN icon | tint | Detail popup: VPN list | Toggle the first VPN profile | none | now |
-| Bluetooth icon | tint | Detail popup: device list | Toggle adapter power | none | now |
-| Volume icon | tint | Detail popup: output list | Mute toggle | Up/down: volume ±5 % per notch, clamp 0..100 | now |
-| Brightness icon | tint | Detail popup: level | none | Up/down: ±5 % | now |
-| Notifications icon | tint | Detail popup: notification list | Toggle Do not disturb | none | now |
-| Battery icon | tint | Detail popup: percent, state, time left | none | none | now |
+| Wi-Fi icon | Hover tint; tooltip later | Dashboard, Wi-Fi card open | Toggle Wi-Fi on/off | none | now |
+| Ethernet icon | tint | Dashboard, Ethernet card open | none | none | now |
+| VPN icon | tint | Dashboard, VPN card open | Toggle the active VPN profile, else the first | none | now |
+| Bluetooth icon | tint | Dashboard, Bluetooth card open | Toggle adapter power | none | now |
+| Volume icon | tint | Dashboard, Sound card open | Mute toggle | Up/down: volume ±5 % per notch, clamp 0..100 | now |
+| Brightness icon | tint | Dashboard | none | Up/down: ±5 % | now |
+| Notifications icon | tint | Dashboard, notifications card open | Toggle Do not disturb | none | now |
+| Battery icon | tint | Dashboard (header shows percent) | none | none | now |
 | Chevron | tint | Opens or closes the dashboard | none | none | now |
 | Rail clock | tint | Opens or closes the calendar popup | none | none | now |
 
@@ -49,7 +49,7 @@ One icon per present service, vertical, 28 px hit height. Order: Wi-Fi, Ethernet
 | Brightness | Sun icon with the same ring. |
 | Battery | Battery glyph with fill level; percent only in its detail. Low (< 15 %, not charging): danger color. |
 | Notifications | Bell; unread: 6 px accent dot top-right of the cell. |
-| Divider | 1 px separator line, 24 px wide, between network group (Wi-Fi, Ethernet, VPN, Bluetooth) and level group (volume, brightness, media, battery, notifications). |
+| Divider | 1 px separator line, 24 px wide, between network group (Wi-Fi, Ethernet, VPN, Bluetooth) and level group (volume, brightness, notifications, battery, media). |
 | Chevron cell | Last cell, full card width, 24 px high, separator line above, text-3 chevron pointing up while closed and down while open. This is the affordance: the whole card bottom row reads as "expand". Hover tint, origin tint while the dashboard is open. |
 | Clock | Below the card, 8 px gap, stacked HH / MM mono 20 px semibold, text-1, no card. Open calendar: accent soft tint behind it. |
 | Absent hardware | Cell and its divider removed; cells repack with no gaps. A group with no cells drops its divider. |
@@ -90,87 +90,75 @@ Esc closes the popup. Super+N or a click on the clock closes it. The selection r
 
 | Item | Spec |
 |---|---|
-| Open | Click the status chevron; Super+S. |
-| Close | Same trigger; Esc (after closing any detail); calendar opening. |
-| Position, size | Right of the rail, bottom-anchored. 332 px wide, 14 px padding, 8 px gaps, height fits content, scaled down proportionally when taller than the output. Only present tiles take space. |
-| Content, top to bottom | Toggle tile grid; slider rows; media card; notifications row. No clock, no calendar, no System row (power and session actions belong to a separate surface, not this dashboard). |
-| Empty state | No present control: the dashboard still opens (same trigger, same Esc) and shows one 36 px glass note, "No controls available". It never resizes the layer surface differently from the populated case. |
-| Narrow outputs | Below 734 px an inline detail covers the top of the dashboard body; the glass grows to 178 px only while it is open. |
+| Open | Click the status chevron; Super+S; left click on a rail status icon (opens with that control's card expanded). |
+| Close | Same trigger; Esc (after closing an open card); calendar opening. |
+| Position, size | Right of the rail, bottom-anchored. 332 px wide, 14 px padding, 8 px gaps, height fits content and animates with the card, scaled down proportionally when taller than the output. Only present controls take space. |
+| Content, top to bottom | Header; slider rows; toggle grid; media card; notifications row. The open detail card sits directly under its row. No clock, no calendar. |
+| Empty state | No present control and no battery: one 36 px note, "No controls available". |
 
-### Toggle tile grid
+### Header
 
-Two columns, 52 px tiles, 14 px corners. A lone last tile spans the full width. Tile: 28 px icon square (accent-soft fill and accent icon when on, neutral when off), title 13 px, state 11 px text-2, chevron when a detail exists. Tiles: Wi-Fi, Ethernet, VPN, Bluetooth, Do not disturb. Night light: absent (no backend).
-
-| Tile | Body click | Chevron click | Right or Enter on tile | Details |
-|---|---|---|---|---|
-| Wi-Fi | Toggle Wi-Fi | Network list | Network list | State: connected SSID or Off |
-| Ethernet | Open Ethernet info | Same | Same | No toggle (no cable control). State: Connected, Disconnected |
-| VPN | VPN list | VPN list | VPN list | State: active profile name or Off. Toggling a profile happens in the list. No profiles: tile absent |
-| Bluetooth | Toggle adapter power | Device list | Device list | State: On, Off, or connected device name |
-| Do not disturb | Toggle | none | none | State: On, Off |
-
-Space or Enter on a focused tile = body click. Hover tint 9 %.
+32 px row. Left: battery pill (battery glyph + `72 %`, card fill, danger color below 15 % while discharging), only with a battery. Right: round 32 px action buttons for installed session components (lock, power); none exist yet, so none show. No battery and no buttons: no header.
 
 ### Slider rows
 
-Volume and brightness, 44 px rows: icon button, 6 px track with 14 px knob, percent text. Volume adds a chevron for outputs.
+Volume, then brightness. 40 px, no card: round 32 px icon button left, full-width 6 px track with 16 px knob, no percent text. Volume adds a round chevron button at the right end.
 
 | Element | Input | Result |
 |---|---|---|
 | Icon | Click | Volume: mute toggle. Brightness: none |
-| Track | Click or drag | Set level to pointer position, live while dragging, clamp 0..100 |
+| Track | Click or drag | Set level to pointer position, live while dragging |
 | Track | Scroll | ±5 % per notch |
-| Track | Left/Right keys when focused | ±5 % (later: now only via pointer; focus is per row, Enter toggles mute) |
-| Volume chevron | Click | Output list detail |
-| Percent text | none | |
+| Volume chevron | Click | Sound card under the row |
 
-### Media card
+### Toggle grid
 
-Shown while an MPRIS player exists. 64 px card: 40 px art square (generic note icon until art is provided by the service), title (13 px), player or artist line (11 px), previous, play or pause, next buttons.
+Two columns of 148 x 52 px pills (radius 26); a lone last tile spans the row. Icon 18 px, title 13 px, subtitle 11 px. On: accent fill, ink text. Off: card fill.
 
-| Element | Click | Notes |
-|---|---|---|
-| Card body, art, title | Open full title detail (paged long titles) | existing detail |
-| Play/pause | Toggle playback | |
-| Previous, next | Skip | |
+| Tile | Left part | Chevron part | Subtitle |
+|---|---|---|---|
+| Wi-Fi | Toggle Wi-Fi | Wi-Fi card | Connected SSID, Not connected, Off |
+| Ethernet | Whole pill opens the card | Ethernet card | Connected, Disconnected |
+| VPN | Toggle the active profile, else bring the first up | VPN card | Active profile name or Off |
+| Bluetooth | Toggle adapter power | Bluetooth card | Connected device, On, Off |
+| Do not disturb | Toggle (single pill, no chevron) | none | On, Off |
+| Night light | Absent until wm IPC lands; then a single pill | none | |
 
-### Notifications row
+Split tiles show a 1 px divider before the 36 px chevron part. Chevron points down while closed, up while its card is open. Hover tint 9 %. Space or Enter on a focused tile = left part; Right = chevron.
 
-44 px row: bell icon, summary of the newest open notification or "No notifications", count badge later.
+### Media card, notifications row
 
-| Input | Result |
-|---|---|
-| Click | Notification list detail |
-| Chevron | Same |
+Media (only with an MPRIS player): 60 px card, 36 px art square, title, player line, previous, play or pause, next. Notifications: 48 px card, bell square, newest open summary or "No notifications"; the whole row opens the notifications card.
 
-## Detail views
+## Detail cards
 
-Placement: popup right of the anchoring dashboard tile when the output has room (>= 734 px), else inline over the dashboard body with a back chevron row at its top. Rail-icon popups use the same content. All details: Esc or back goes up one level, click empty area does nothing, opening another tile replaces it.
+Accordion: a chevron opens a full-width card (card fill, radius 18) directly under that row and pushes the rows below down; one card at a time, opening another closes the current one, the same chevron or Esc closes it. Height animates 180 ms ease-out (jumps under `WM_TEST_ANIMATIONS=off`, divided by `WM_TEST_TIME_SCALE`). No separate floating detail surface. Card layout: 56 px header (36 px round icon, accent when on; 15 px title; switch at the right where meaningful), list rows 36 px (sections 28 px, app sliders 40 px), at most 216 px of rows then the list scrolls with the selection, 8 px bottom. No bottom link row: no settings target exists.
 
-| View | Content | Row click | Extra | Status |
+| Card | Switch | Rows | Row click | Status |
 |---|---|---|---|---|
-| Wi-Fi | Title + switch; networks sorted by strength, signal icon, lock icon on secured; active one with a check | Connect (open or saved profile) | Secured and unsaved: password prompt row (typed text, Enter connects, Esc cancels) | now |
-| Ethernet | Rows: Interface, State, IPv4 address, Gateway, DNS, Speed, MAC where NetworkManager reports them | none | Rows copy nothing | now |
-| VPN | Profiles; active one checked | Toggle that profile | | now |
-| Bluetooth | Switch + connected devices | none | Pair new device: later (needs BlueZ discovery calls) | now (list), later (pair) |
-| Sound | Outputs, active one checked | Make default | Inputs, per-app volume: later (needs PipeWire sources and streams) | now (outputs) |
-| Brightness | Level text | none | | now |
-| Notifications | Open entries: summary, body, actions (Reply, custom, Mark read), Do not disturb switch row | Action runs; Reply opens inline entry | Clear all (two or more open) | now |
-| Media | Full title text, paged with Up/Down | none | | now |
+| Wi-Fi | Wi-Fi on/off | Networks strongest first: signal bars, lock on secured, check on the connected one. Opening rescans; new networks list in place | Connect (open or saved); secured unsaved: password field inline under the row (Enter connects, Esc cancels) | now |
+| Bluetooth | Adapter power | Connected devices, "Connected" note and check | none | now; pairing and paired devices later |
+| Sound | none | Outputs (check on default), "Applications" section, one volume slider per stream | Output: make default. App track: click sets, wheel ±5 % | now; inputs later (no Pulse sources) |
+| VPN | none | Profiles, check on active | Toggle profile | now |
+| Ethernet | none | Interface, State, IPv4, Gateway, DNS, Speed, MAC | none | now |
+| Notifications | Notifications shown (off = Do not disturb) | Per open entry: summary, body, actions, Mark read; Clear all with two or more | Action runs (NotificationClosed reason 2 on Mark read and Clear all); Reply opens an inline field | now |
+
+Empty list: one text3 line ("No networks found", "No connected devices", ...). Rows hover-tint under the pointer; the keyboard selection is tinted only after Up or Down.
 
 ## Keyboard (dashboard)
 
 | Key | Result |
 |---|---|
-| Up / Down / Tab | Move focus through tiles, sliders, rows in visual order, wrapping at the end |
-| Left / Right | Right: open detail of the focused item. Left: previous item (existing) |
-| Enter / Space | Body click of the focused item |
-| Esc | Close detail, then dashboard |
+| Up / Down / Tab | No card: move focus through rows in visual order. Card open: move the selection over its selectable rows |
+| Right | Open the focused row's card |
+| Enter / Space | Focused row's left part; in a card, the selected row's action |
+| Esc | Close the inline field, then the card, then the dashboard |
 
-Super+S dashboard, Super+N calendar. Details: Up/Down moves the selected row, Enter chooses.
+Super+S dashboard, Super+N calendar.
 
 ## Implementation notes
 
 - `Origin::Clock` from wm (Super+N) opens the calendar popup, not the dashboard. Protocol unchanged.
 - Calendar state (shown month, selected day) lives in the panel screen state, reset on close.
-- Still `later`: Bluetooth pairing (BlueZ discovery calls) and per-app volume (PipeWire streams).
+- The selection follows its row by label when the list reorders.
+- Bottom anchoring: rows above an opening card move up, rows below stay.

@@ -4,6 +4,7 @@ Each flow starts only the fixtures it needs, so the rail holds just those cells:
 network group counts from the bottom, then the level cells above the chevron.
 """
 
+from panel_audio_fixture import SET_SINK_MUTE
 from panel_fixture import HEIGHT, started
 from panel_geometry import level_center, network_center
 
@@ -47,6 +48,16 @@ def panel_right_click_dnd():
         before = fixture.region(fixture.frame(), bell)
         fixture.pointer.click(bell, "right")
         fixture.until(lambda frame: fixture.region(frame, bell) != before)
+
+
+def panel_right_click_mute():
+    """Right click on the speaker mutes the default output."""
+    with started(audio=b"") as fixture:
+        # Level cells from the chevron: notifications, volume.
+        volume = level_center(HEIGHT, 1)
+        fixture.rail_ready(volume)
+        fixture.pointer.click(volume, "right")
+        fixture.pulse.request(SET_SINK_MUTE)
 
 
 def panel_scroll_brightness():

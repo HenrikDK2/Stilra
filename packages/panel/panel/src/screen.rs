@@ -33,7 +33,8 @@ use wayland_protocols_wlr::layer_shell::v1::client::{
 
 pub struct Screen {
     blur: Option<crate::blur::Effect>,
-    pub option_hover: Option<usize>,
+    /// Part of the open detail card under the pointer.
+    pub card_hit: Option<crate::drawer::CardHit>,
     pub options: crate::details::Options,
     pub drawer_click: Option<crate::drawer::Hit>,
     /// Slider row held by the pointer, and the last level sent while dragging it.
@@ -60,6 +61,10 @@ pub struct Screen {
     pub drawer_pointer: Interact,
     pub drawer_focus: Focus,
     pub tiles: crate::drawer::Tiles,
+    /// The detail card under its dashboard row and its height animation.
+    pub expand: crate::drawer::Expand,
+    /// Battery level and charging state shown in the dashboard header.
+    pub battery: Option<(u8, bool)>,
     pub detail: Option<crate::popup::Detail>,
     /// Live capture sessions, shown on the LIVE chip.
     pub live_count: u16,
@@ -86,7 +91,7 @@ impl Screen {
     pub fn new(output: WlOutput) -> Self {
         Self {
             blur: None,
-            option_hover: None,
+            card_hit: None,
             options: Default::default(),
             drawer_click: None,
             slider_drag: None,
@@ -109,6 +114,8 @@ impl Screen {
             drawer_pointer: Interact::default(),
             drawer_focus: Focus::default(),
             tiles: crate::drawer::Tiles::all(),
+            expand: Default::default(),
+            battery: None,
             detail: None,
             live_count: 0,
             popup: None,
@@ -195,6 +202,7 @@ impl Screen {
         let resize = self.drawer.is_some() != origin.is_some();
         self.detail = None;
         self.drawer = origin;
+        self.expand = Default::default();
         self.drawer_focus = Focus::default();
         self.drawer_pointer = Interact::default();
 

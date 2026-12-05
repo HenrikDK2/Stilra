@@ -3,9 +3,9 @@ use crate::popup::Control;
 use crate::providers::Indicator;
 use std::ops::Range;
 
-/// Slots of the toggle grid, slider rows and the rest, in `CONTROLS` order.
-pub const TOGGLES: Range<usize> = 0..6;
-pub const SLIDERS: Range<usize> = 6..8;
+/// Slots of the slider rows, the toggle grid and the rest, in `CONTROLS` order.
+pub const SLIDERS: Range<usize> = 0..2;
+pub const TOGGLES: Range<usize> = 2..8;
 pub const MEDIA: usize = 8;
 
 /// Which drawer tiles currently exist. A slot index stays the tile's identity
@@ -23,7 +23,7 @@ impl Tiles {
     }
 
     /// Tiles whose device or service reports an indicator. Night light has
-    /// no backend yet and stays absent; the system tile always exists.
+    /// no backend yet and stays absent.
     pub fn from_indicators(indicators: &[Option<Indicator>]) -> Self {
         let reported = |wanted: Control| {
             indicators
@@ -48,16 +48,6 @@ impl Tiles {
     /// Visible slots in order.
     pub fn slots(&self) -> impl Iterator<Item = usize> + '_ {
         (0..CONTROLS.len()).filter(|&slot| self.shown[slot])
-    }
-
-    /// Visible slots inside `group`.
-    pub fn count(&self, group: Range<usize>) -> usize {
-        group.filter(|&slot| self.shown[slot]).count()
-    }
-
-    /// Position of `slot` among the visible slots of `group`.
-    pub fn rank(&self, group: Range<usize>, slot: usize) -> usize {
-        self.count(group.start..slot)
     }
 
     /// Next visible slot after `from`, wrapping; the first when nothing has focus.

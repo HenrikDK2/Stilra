@@ -1,0 +1,103 @@
+//! Pointer input on the detail card and rail icons that open the dashboard.
+
+use super::{CONTROLS, CardHit, Command, has_chevron, has_switch, slot_of};
+use crate::details::Kind;
+use crate::popup::{Control, Detail};
+use stilra_panel_protocol::panel::wm_panel_v1::Origin;
+
+/// Level change of one scroll notch on an application volume row, in percent.
+const STEP: i16 = 5;
+
+impl crate::Screen {
+    /// Tracks the card part under the pointer. True when the pointer is over the card,
+    /// so the rows under it get no hover.
+    pub fn hover_card(&mut self, position: Option<(f64, f64)>) -> bool {
+        let control = self.expand.slot.map(|slot| CONTROLS[slot]);
+        let hit = self
+            .drawer_card()
+            .zip(position)
+            .filter(|(card, (x, y))| card.rect.contains(*x as i32, *y as i32))
+            .map(|(card, (x, y))| card.hit(&self.options, x as i32, y as i32))
+            .map(|hit| {
+                hit.filter(|hit| *hit != CardHit::Switch || control.is_some_and(has_switch))
+            });
+
+        let over = hit.is_some();
+        let hit = hit.flatten();
+
+        if hit.and_then(CardHit::row) != self.card_hit.and_then(CardHit::row) {
+            self.damage_detail();
+        }
+
+        if hit.is_some_and(|hit| hit.row().is_some()) && self.options.keyboard {
+            self.options.keyboard = false;
+            self.damage_detail();
+        }
+
+        self.card_hit = hit;
+
+        over
+    }
+
+    /// Click on the card: the switch toggles the service, a row runs its action, an
+    /// application track sets that volume.
+    pub fn click_card(&mut self, hit: CardHit) {
+        let Some(control) = self.expand.slot.map(|slot| CONTROLS[slot]) else {
+            return;
+        };
+
+        match hit {
+            CardHit::Switch => {
+                let target = match control {
+                    Control::Notifications => Control::Dnd,
+                    control => control,
+                };
+
+                self.commands.push(Command::Activate(target));
+            }
+            CardHit::Row(row) => {
+                self.options.selected = row;
+                self.choose();
+            }
+            CardHit::Level {
+                stream, percent, ..
+            } => self.commands.push(Command::StreamLevel(stream, percent)),
+        }
+    }
+
+    /// Wheel over an application volume row: one notch up or down.
+    pub fn scroll_card(&mut self, direction: i8) -> bool {
+        let Some(CardHit::Level { row, stream, .. }) = self.card_hit else {
+            return false;
+        };
+
+        if let Some(Kind::Level(_, percent)) = self.options.rows.get(row).map(|row| row.kind) {
+            let level = (i16::from(percent) + STEP * i16::from(direction)).clamp(0, 100);
+
+            self.commands
+                .push(Command::StreamLevel(stream, level as u8));
+        }
+
+        true
+    }
+
+    /// Left click on a rail status icon: opens the dashboard with that control's card
+    /// expanded. The same icon again closes the dashboard it opened.
+    pub fn open_from_rail(&mut self, control: Control) {
+        let detail = Detail::Status(control);
+        let card = slot_of(control).is_some_and(|slot| has_chevron(CONTROLS[slot]));
+
+        if self.drawer.is_some() && (!card || self.detail == Some(detail)) {
+            self.set_drawer(None);
+            return;
+        }
+
+        if self.drawer.is_none() {
+            self.set_drawer(Some(Origin::Status));
+        }
+
+        if card && let Some(slot) = slot_of(control) {
+            self.drawer_detail(slot);
+        }
+    }
+}

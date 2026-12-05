@@ -1,4 +1,6 @@
-#[derive(Clone, Copy, PartialEq, Eq)]
+use std::borrow::Cow;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Control {
     Dnd,
     NightLight,
@@ -52,7 +54,7 @@ impl Control {
                 system
                     .network()
                     .and_then(|net| net.vpns().find(|vpn| vpn.active.is_some()))
-                    .map_or("Disconnected", |vpn| vpn.name),
+                    .map_or("Off", |vpn| vpn.name),
             ),
             Self::Bluetooth => (
                 "Bluetooth",
@@ -94,6 +96,56 @@ impl Control {
                     .active()
                     .map_or("", |player| player.title.as_str()),
             ),
+        }
+    }
+
+    /// Second line of a dashboard tile: the connected network or device, else the state.
+    pub fn subtitle(self, services: &crate::services::Services) -> Cow<'_, str> {
+        let system = &services.system;
+
+        match self {
+            Self::Wifi => {
+                let Some(network) = system.network() else {
+                    return "Unavailable".into();
+                };
+
+                match network.active_wifi() {
+                    Some(point) => {
+                        let ssid: Vec<u8> = point.ssid().collect();
+
+                        String::from_utf8_lossy(&ssid).into_owned().into()
+                    }
+                    None if network.wifi_enabled => "Not connected".into(),
+                    None => "Off".into(),
+                }
+            }
+            Self::Bluetooth => match system.bluetooth() {
+                Some(adapter) if adapter.powered => {
+                    let device = adapter.connected_devices().next().map(str::to_owned);
+
+                    device.map_or("On".into(), Cow::Owned)
+                }
+                _ => "Off".into(),
+            },
+            _ => self.description(services).1.into(),
+        }
+    }
+
+    /// The tile shows the accent fill: the service is switched on or connected.
+    pub fn active(self, services: &crate::services::Services) -> bool {
+        let system = &services.system;
+
+        match self {
+            Self::Wifi => system.network().is_some_and(|network| network.wifi_enabled),
+            Self::Ethernet => system
+                .network()
+                .is_some_and(|network| network.ethernet_connected == Some(true)),
+            Self::Vpn => system
+                .network()
+                .is_some_and(|network| network.vpns().any(|vpn| vpn.active.is_some())),
+            Self::Bluetooth => system.bluetooth().is_some_and(|adapter| adapter.powered),
+            Self::Dnd => services.media.notifications().dnd(),
+            _ => false,
         }
     }
 

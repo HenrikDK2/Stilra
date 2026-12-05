@@ -54,8 +54,42 @@ impl Screen {
         }
     }
 
+    /// Advances the detail card animation; true while it needs another frame. Each
+    /// animation frame repaints the whole surface because the rows move.
+    fn sync_card(&mut self) -> bool {
+        let wanted = self.wanted_card();
+        let moving = self.expand.step(wanted, std::time::Instant::now());
+
+        if moving && let Some(first) = self.dirty.first_mut() {
+            *first = true;
+        }
+
+        moving
+    }
+
+    fn drawer_marks(&self) -> crate::paint::Marks {
+        crate::paint::Marks {
+            hover: self.drawer_pointer.hovered(),
+            focus: self.drawer_focus.current(),
+            open: self.drawer.and(self.expand.slot),
+            battery: self.battery,
+        }
+    }
+
+    /// What the open detail card paints, while one shows.
+    fn card_view(&self) -> Option<crate::paint::CardView> {
+        let card = self.drawer.and(self.drawer_card())?;
+        let slot = self.expand.slot?;
+
+        Some(crate::paint::CardView {
+            card,
+            control: crate::drawer::CONTROLS[slot],
+            hover: self.card_hit.and_then(crate::drawer::CardHit::row),
+        })
+    }
+
     /// Repaints the surface when the dashboard glass grows or shrinks, for example
-    /// when an inline detail opens.
+    /// when a detail card opens.
     fn sync_glass(&mut self) {
         let glass = match self.drawer {
             Some(_) => self.drawer_layout().glass,
@@ -107,6 +141,7 @@ impl Screen {
             .ok_or("panel too large")?;
         self.prepare_rail(content, desktop, len);
         self.sync_clock_tint();
+        let moving = self.sync_card();
         self.sync_glass();
 
         if !self.dirty.iter().any(|d| *d) {
@@ -119,8 +154,9 @@ impl Screen {
 
         let start = content.measure.then(std::time::Instant::now);
         let rail = self.rail.as_ref().unwrap();
-        let inline = self.inline_detail();
         let drawer = self.drawer.map(|_| self.drawer_layout());
+        let marks = self.drawer_marks();
+        let view = self.card_view();
         let bounds = |index| damage::bounds(index, rail, w as i32, h as i32, drawer);
 
         let rows = |rect| stilra_ui::damage::pixel_rows(rect, self.scale, width);
@@ -150,19 +186,13 @@ impl Screen {
                 painter.rail(rail, content, self.drawer, self.clock_open)
             });
 
-            if let (Some(_), Some(layout)) = (self.drawer, drawer) {
-                painter.drawer(
-                    content,
-                    layout,
-                    self.drawer_pointer.hovered(),
-                    self.drawer_focus.current(),
-                );
+            if let Some(layout) = drawer {
+                painter.drawer(content, layout, marks);
 
-                if inline
-                    && rect.intersects(layout.detail)
-                    && let Some(detail) = self.detail
+                if let Some(view) = &view
+                    && rect.intersects(view.card.rect)
                 {
-                    painter.inline_detail(layout.detail, detail, &self.options, content);
+                    painter.card(content, *view, &self.options);
                 }
             }
 
@@ -204,6 +234,15 @@ impl Screen {
 
         self.dirty.fill(false);
         slot.busy = true;
+
+        if surface.version() >= 3 {
+            surface.set_buffer_scale(self.scale)
+        }
+
+        // The next animation step paints when the compositor shows this one.
+        if moving {
+            surface.frame(queue, crate::protocol::CardFrame);
+        }
 
         surface.attach(Some(&slot.buffer), 0, 0);
         surface.commit();

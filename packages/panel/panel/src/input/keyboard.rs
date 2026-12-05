@@ -44,10 +44,9 @@ pub fn press(screen: &mut crate::Screen, event: KeyEvent) {
 
     if screen.detail.is_some() && !screen.options.rows.is_empty() {
         match key {
-            KEY_UP => screen.options.selected = screen.options.selected.saturating_sub(1),
+            KEY_UP => screen.options.selected = screen.options.step(screen.options.selected, false),
             KEY_DOWN | KEY_TAB => {
-                screen.options.selected =
-                    (screen.options.selected + 1).min(screen.options.rows.len() - 1)
+                screen.options.selected = screen.options.step(screen.options.selected, true)
             }
             KEY_ENTER | KEY_SPACE => {
                 screen.choose();
@@ -57,6 +56,7 @@ pub fn press(screen: &mut crate::Screen, event: KeyEvent) {
         }
 
         if matches!(key, KEY_UP | KEY_DOWN | KEY_TAB) {
+            screen.options.keyboard = true;
             screen.damage_detail();
             return;
         }
@@ -88,14 +88,6 @@ fn calendar_key(screen: &mut crate::Screen, key: u32) -> bool {
 
 fn navigate(screen: &mut crate::Screen, key: u32) {
     let Some(rail) = &screen.rail else { return };
-
-    if matches!(key, KEY_DOWN | KEY_UP)
-        && let Some(popup) = &mut screen.popup
-        && popup.detail == crate::popup::Detail::Status(crate::popup::Control::Media)
-    {
-        popup.page(key == KEY_DOWN);
-        return;
-    }
 
     if key == KEY_ESCAPE && screen.detail.take().is_some() {
         if screen.drawer.is_some() {

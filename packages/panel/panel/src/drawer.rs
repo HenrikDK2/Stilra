@@ -1,10 +1,18 @@
-use crate::popup::Control;
+use crate::popup::{Control, Detail};
 use stilra_ui::interact::Change;
 
+mod actions;
+mod card;
+mod expand;
 mod layout;
 mod tiles;
 
-pub use layout::{EMPTY_HEIGHT, Layout, has_chevron, media_buttons, slider_track};
+pub use card::{Card, CardHit, has_switch, level_track};
+pub use expand::Expand;
+pub use layout::{
+    CHEVRON_ZONE, EMPTY_HEIGHT, Layout, Opened, has_chevron, is_split, media_buttons, slider_track,
+};
+
 pub use tiles::{SLIDERS, Tiles};
 
 pub enum Command {
@@ -18,15 +26,20 @@ pub enum Command {
     Secondary(Control),
     /// Scroll over a slider: one step up (1) or down (-1).
     Step(Control, i8),
+    /// Ask NetworkManager to rescan access points (the Wi-Fi card opened).
+    Scan,
+    /// Volume of one application stream, in percent.
+    StreamLevel(u32, u8),
     /// Media card button.
     Transport(panel_media::Transport),
 }
 
+/// What a dashboard row showed when it was last painted.
 #[derive(Default)]
 pub struct Value {
     indicator: Option<crate::providers::Indicator>,
-    description: String,
-    body: String,
+    subtitle: String,
+    active: bool,
 }
 
 /// Part of a dashboard row under the pointer.
@@ -38,7 +51,7 @@ pub enum Zone {
     Icon,
     /// The slider track, with the level under the pointer.
     Track(u8),
-    /// The right edge that opens the detail view.
+    /// The right end that opens the detail card.
     Chevron,
     /// A transport button of the media card.
     Transport(panel_media::Transport),
@@ -50,18 +63,23 @@ pub struct Hit {
     pub zone: Zone,
 }
 
+/// Dashboard rows in visual order: sliders, toggle tiles, media, notifications.
 pub const CONTROLS: [Control; 10] = [
+    Control::Volume,
+    Control::Brightness,
     Control::Wifi,
     Control::Ethernet,
     Control::Vpn,
     Control::Bluetooth,
     Control::Dnd,
     Control::NightLight,
-    Control::Brightness,
-    Control::Volume,
     Control::Media,
     Control::Notifications,
 ];
+
+pub fn slot_of(control: Control) -> Option<usize> {
+    CONTROLS.iter().position(|item| *item == control)
+}
 
 pub fn fallback_icon(control: Control) -> stilra_raster::IconKind {
     use stilra_raster::IconKind;
@@ -93,6 +111,13 @@ impl crate::Screen {
 
         self.set_tiles(Tiles::from_indicators(indicators));
 
+        let battery = services
+            .system
+            .battery()
+            .map(|battery| (battery.percent.round() as u8, battery.charging));
+
+        self.set_header(battery);
+
         let Some(rail) = &self.rail else { return };
 
         if self.drawer.is_none() {
@@ -105,32 +130,16 @@ impl crate::Screen {
                 .flatten()
                 .copied()
                 .find(|item| Control::from_icon(item.icon) == Some(control));
-            let (_, description) = control.description(services);
+            let subtitle = control.subtitle(services);
+            let active = control.active(services);
             let old = &mut self.control_values[index];
 
-            let entry = if control == Control::Notifications {
-                services
-                    .media
-                    .notifications()
-                    .history()
-                    .iter()
-                    .find(|entry| entry.open)
-            } else {
-                None
-            };
-            let body = entry.map_or("", |entry| entry.body.as_str());
-
-            if old.indicator != indicator || old.description != description || old.body != body {
+            if old.indicator != indicator || old.subtitle != subtitle || old.active != active {
                 old.indicator = indicator;
-                old.description.clear();
-                old.description.push_str(description);
-                old.body.clear();
-                old.body.push_str(body);
+                old.subtitle.clear();
+                old.subtitle.push_str(&subtitle);
+                old.active = active;
                 self.dirty[rail.widgets.len() + 4 + index] = true;
-
-                if self.detail == Some(crate::popup::Detail::Status(control)) {
-                    self.dirty[rail.widgets.len() + 3] = true;
-                }
             }
         }
     }
@@ -149,13 +158,14 @@ impl crate::Screen {
             Some(Zone::Icon) if control == Control::Brightness => {}
             _ if matches!(
                 control,
-                Control::Wifi | Control::Dnd | Control::Bluetooth | Control::Volume
+                Control::Wifi | Control::Dnd | Control::Bluetooth | Control::Volume | Control::Vpn
             ) =>
             {
                 self.commands.push(Command::Activate(control));
             }
 
-            _ => self.drawer_detail(index),
+            _ if has_chevron(control) => self.drawer_detail(index),
+            _ => {}
         }
     }
 
@@ -175,30 +185,86 @@ impl crate::Screen {
         }
     }
 
+    /// Opens the detail card under control `index`, or closes it when it is open. One
+    /// card at a time: opening another closes the current one.
     pub fn drawer_detail(&mut self, index: usize) {
-        let detail = crate::popup::Detail::Status(CONTROLS[index]);
+        let control = CONTROLS[index];
+
+        if !has_chevron(control) {
+            return;
+        }
+
+        let detail = Detail::Status(control);
         self.detail = (self.detail != Some(detail)).then_some(detail);
 
+        if self.detail.is_some() {
+            self.options.reply = None;
+            self.options.keyboard = false;
+
+            if control == Control::Wifi {
+                self.commands.push(Command::Scan);
+            }
+        }
+
         if let Some(rail) = &self.rail {
-            self.dirty[rail.widgets.len() + 3] = true;
             self.dirty[rail.widgets.len() + 4 + index] = true;
         }
     }
 
-    /// True on outputs too narrow for detail popups: details expand inside the dashboard.
-    fn narrow(&self) -> bool {
-        self.scale.logical_ceil(self.output_width) < 734
+    /// The card that should show: slot of the open control and its full height.
+    pub fn wanted_card(&self) -> Option<(usize, i32)> {
+        self.drawer?;
+
+        let Some(Detail::Status(control)) = self.detail else {
+            return None;
+        };
+
+        let slot = slot_of(control).filter(|slot| self.tiles.shown(*slot))?;
+
+        Some((slot, Card::height(&self.options)))
     }
 
-    pub fn inline_detail(&self) -> bool {
-        self.drawer.is_some()
-            && self.narrow()
-            && matches!(self.detail, Some(crate::popup::Detail::Status(_)))
-    }
-
-    /// Dashboard geometry for the current output. The glass grows only while an inline
-    /// detail is open.
+    /// Dashboard geometry for the current output and card animation.
     pub fn drawer_layout(&self) -> Layout {
-        Layout::new(self.logical.1 as i32, &self.tiles, self.inline_detail())
+        let opened = self.expand.slot.map(|slot| Opened {
+            slot,
+            height: self.expand.height,
+            target: self.expand.target,
+        });
+
+        Layout::new(
+            self.logical.1 as i32,
+            &self.tiles,
+            self.battery.is_some(),
+            opened,
+        )
+    }
+
+    /// The open card's geometry, while one shows.
+    pub fn drawer_card(&self) -> Option<Card> {
+        self.expand.slot?;
+
+        let layout = self.drawer_layout();
+
+        Some(Card::new(layout.detail, &self.options))
+    }
+
+    /// Keeps the header battery pill current: a new level repaints the header, a battery
+    /// that comes or goes repaints the whole dashboard because rows move.
+    fn set_header(&mut self, battery: Option<(u8, bool)>) {
+        if self.battery == battery {
+            return;
+        }
+
+        let moved = self.battery.is_some() != battery.is_some();
+        self.battery = battery;
+
+        let Some(rail) = &self.rail else { return };
+
+        if moved {
+            self.dirty[0] = true;
+        } else {
+            self.dirty[rail.widgets.len() + 2] = true;
+        }
     }
 }

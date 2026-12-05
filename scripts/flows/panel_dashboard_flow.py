@@ -1,13 +1,24 @@
 """Dashboard tile, slider, media and notification interactions against the service fixtures.
 
 Each flow starts only the fixtures it needs; the dashboard then holds just their rows.
+Detail cards open inline under their row (accordion).
 """
 
-from panel_dashboard_geometry import Dashboard
+from panel_audio_fixture import SET_STREAM_VOLUME, sink_input
+from panel_dashboard_geometry import (
+    CARD_LEVEL,
+    CARD_ROW,
+    CARD_SECTION,
+    CONTENT_X,
+    Dashboard,
+    card_height,
+)
 from panel_fixture import HEIGHT, started
 from panel_geometry import chevron_center
 
 ALL_SERVICES = ("nm", "bluez", "power", "mpris", "notify")
+# Fixture networks after the scan the opened card asks for: Home, Guest, Neighbor, Fresh.
+WIFI_ROWS = 4
 
 
 def open_dashboard(fixture, layout, *probes):
@@ -27,11 +38,18 @@ def changed(fixture, point, act):
     fixture.until(lambda frame: fixture.region(frame, point) != before)
 
 
+def row_icon(layout, index):
+    """Leading icon of card row `index`."""
+    _, y = layout.card_row(index)
+
+    return CONTENT_X + 26, y
+
+
 def panel_dashboard_shot():
-    """Review frame: the dashboard with every tile, the slider, media and notifications."""
+    """Review frame: the collapsed dashboard with header, slider, tiles, media, notifications."""
     with started(*ALL_SERVICES) as fixture:
         fixture.event(rb"^notify sent")
-        layout = Dashboard(HEIGHT, toggles=5, sliders=1)
+        layout = Dashboard(HEIGHT, toggles=5, sliders=1, header=True)
         open_dashboard(
             fixture,
             layout,
@@ -41,35 +59,74 @@ def panel_dashboard_shot():
             layout.media_button("play"),
             layout.row_center("notifications"),
         )
-        fixture.shot("dashboard-full")
+        fixture.shot("dashboard-collapsed")
+
+
+def wifi_layout(entry=False, **rows):
+    height = card_height(rows=WIFI_ROWS, entry=entry)
+
+    return Dashboard(HEIGHT, card=("tile", 0), card_height=height, **rows)
 
 
 def panel_detail_shot():
-    """Review frames: Wi-Fi and notification details next to the dashboard."""
+    """Review frames: Wi-Fi with the password field, Bluetooth and notifications cards."""
     with started(*ALL_SERVICES) as fixture:
         fixture.event(rb"^notify sent")
-        layout = Dashboard(HEIGHT, toggles=5, sliders=1)
-        probes = (layout.tile(0), layout.tile(3), layout.row_center("notifications"))
-        open_dashboard(fixture, layout, *probes)
-        wifi = layout.tile_chevron(0)
-        fixture.pointer.click(wifi)
-        fixture.until(lambda frame: fixture.has_icon(frame, (500, layout.tile(0)[1])))
-        fixture.shot("detail-wifi")
+        closed = Dashboard(HEIGHT, toggles=5, sliders=1, header=True)
+        open_dashboard(fixture, closed, closed.tile(0), closed.row_center("notifications"))
 
-        fixture.key("Escape")
-        fixture.pointer.click(layout.row_center("notifications"))
-        row_y = layout.row_center("notifications")[1]
-        fixture.until(lambda frame: fixture.has_icon(frame, (500, row_y)))
-        fixture.shot("detail-notifications")
+        rows = {"toggles": 5, "sliders": 1, "header": True}
+        fixture.pointer.click(closed.tile_chevron(0))
+        fixture.event(rb"^nm scan")
+        fixture.key("Down", "Down", "Return", *"secret")
+        # The password field opens under Neighbor (row 2); its bottom border shows.
+        x, y, width, _ = wifi_layout(entry=True, **rows).card_rect()
+        border = (x + width - 60, y + 56 + 3 * 36 + 35)
+        fixture.until(lambda frame: len(fixture.region(frame, border, half=2)) > 1)
+        fixture.shot("wifi-expanded")
+
+        changed(fixture, closed.tile(0), lambda: fixture.key("Escape", "Escape"))
+        bluetooth = Dashboard(HEIGHT, card=("tile", 2), card_height=card_height(rows=1), **rows)
+        click = closed.tile_chevron(3)
+        changed(fixture, row_icon(bluetooth, 0), lambda: fixture.pointer.click(click))
+        fixture.shot("bluetooth-expanded")
+
+        changed(fixture, closed.tile(0), lambda: fixture.pointer.click(bluetooth.tile_chevron(3)))
+        notes = Dashboard(HEIGHT, card="notifications", card_height=card_height(rows=6), **rows)
+        click = closed.row_center("notifications")
+        changed(fixture, row_icon(notes, 0), lambda: fixture.pointer.click(click))
+        fixture.shot("notifications-expanded")
+
+
+def panel_sound_card():
+    """The volume chevron opens Sound under the slider: outputs, then one slider per
+    application; a click on an application track sets that stream's volume."""
+    streams = sink_input(5, b"Music", 32768) + sink_input(6, b"Browser", 65536)
+
+    with started("power", audio=streams) as fixture:
+        rows = {"toggles": 1, "sliders": 2, "volume": True, "header": True, "media": False}
+        closed = Dashboard(HEIGHT, **rows)
+        open_dashboard(fixture, closed, closed.slider_icon(0), closed.slider_icon(1))
+        height = card_height(rows=1, sections=1, levels=2)
+        sound = Dashboard(HEIGHT, card=("slider", 0), card_height=height, **rows)
+        chevron = closed.slider_chevron(0)
+        changed(fixture, row_icon(sound, 0), lambda: fixture.pointer.click(chevron))
+        fixture.shot("sound-expanded")
+
+        _, music = sound.card_row(2, [CARD_ROW, CARD_SECTION, CARD_LEVEL, CARD_LEVEL])
+        fixture.pointer.click((CONTENT_X + 6 + 110 + 85, music))
+        fixture.pulse.request(SET_STREAM_VOLUME)
 
 
 def open_wifi_detail(fixture):
-    """Dashboard with the Wi-Fi network list open; the list holds Home, Guest, Neighbor."""
-    layout = Dashboard(HEIGHT, toggles=4, media=False)
-    open_dashboard(fixture, layout, layout.tile(0), layout.tile(1))
-    fixture.pointer.click(layout.tile_chevron(0))
-    row = (500, layout.tile(0)[1])
-    fixture.until(lambda frame: fixture.has_icon(frame, row))
+    """Dashboard with the Wi-Fi card open after its scan: Home, Guest, Neighbor, Fresh."""
+    closed = Dashboard(HEIGHT, toggles=4, media=False)
+    open_dashboard(fixture, closed, closed.tile(0), closed.tile(1))
+    layout = wifi_layout(toggles=4, media=False)
+    fixture.pointer.click(closed.tile_chevron(0))
+    fixture.event(rb"^nm scan")
+    # The scan result lists last; earlier rows keep their places.
+    fixture.until(lambda frame: fixture.has_icon(frame, row_icon(layout, WIFI_ROWS - 1)))
 
 
 def panel_wifi_connect_open():
@@ -81,7 +138,7 @@ def panel_wifi_connect_open():
 
 
 def panel_wifi_password():
-    """A secured unsaved network asks for its password; Enter connects with it."""
+    """A secured unsaved network asks for its password inline; Enter connects with it."""
     with started("nm") as fixture:
         open_wifi_detail(fixture)
         fixture.key("Down", "Down", "Return")
@@ -90,22 +147,22 @@ def panel_wifi_password():
 
 
 def panel_clear_all():
-    """Clear all dismisses every open notification."""
+    """Mark read closes one notification, Clear all the rest; each sends NotificationClosed."""
     with started("notify") as fixture:
         fixture.event(rb"^notify sent")
         layout = Dashboard(HEIGHT, toggles=1, media=False)
         open_dashboard(fixture, layout, layout.row_center("notifications"))
         fixture.pointer.click(layout.row_center("notifications"))
-        # The popup is bottom aligned: its selected first entry sits above the row center.
-        row = (570, layout.row_center("notifications")[1] - 22)
-        fixture.until(lambda frame: fixture.has_icon(frame, row))
-        # Each entry is a summary, an optional body, its actions and Mark read: Backup 3
-        # rows, Updates 5, Mail 3. Clear all follows them.
-        fixture.key(*["Down"] * 11)
+        notes = Dashboard(
+            HEIGHT, toggles=1, media=False, card="notifications", card_height=card_height(rows=6)
+        )
+        fixture.until(lambda frame: fixture.has_icon(frame, row_icon(notes, 0)))
 
-        # The notifications row shows the newest open entry until Clear all empties it.
-        title = (200, layout.row_center("notifications")[1] - 9)
-        changed(fixture, title, lambda: fixture.key("Return"))
+        # Clear all is the last selectable row; Down stops there.
+        fixture.key(*["Down"] * 20, "Return")
+
+        for _ in range(3):
+            fixture.event(rb"^notify closed \d+ reason=2")
 
 
 def panel_dashboard_media():
@@ -127,10 +184,11 @@ def panel_dashboard_media():
 
 
 def panel_dashboard_tiles():
-    """Tile bodies toggle Wi-Fi, Bluetooth and Do not disturb."""
+    """Tile switch parts toggle Wi-Fi, Bluetooth and Do not disturb; VPN brings its
+    profile up."""
     with started("nm", "bluez") as fixture:
         layout = Dashboard(HEIGHT, toggles=5, media=False)
-        wifi, bluetooth, dnd = layout.tile(0), layout.tile(3), layout.tile(4)
+        wifi, vpn, bluetooth, dnd = (layout.tile(rank) for rank in (0, 2, 3, 4))
         open_dashboard(fixture, layout, wifi, bluetooth)
 
         changed(fixture, wifi, lambda: fixture.pointer.click(wifi))
@@ -138,12 +196,14 @@ def panel_dashboard_tiles():
         changed(fixture, bluetooth, lambda: fixture.pointer.click(bluetooth))
         fixture.event(rb"^bluez power off")
         changed(fixture, dnd, lambda: fixture.pointer.click(dnd))
+        fixture.pointer.click(vpn)
+        fixture.event(rb"^nm vpn up")
 
 
 def panel_dashboard_slider():
     """Dragging the brightness track sets the level live; the wheel moves it by 5 %."""
     with started("power") as fixture:
-        layout = Dashboard(HEIGHT, toggles=1, sliders=1, media=False)
+        layout = Dashboard(HEIGHT, toggles=1, sliders=1, media=False, header=True)
         open_dashboard(fixture, layout, layout.slider_icon())
 
         def level():

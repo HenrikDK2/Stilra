@@ -40,6 +40,8 @@ def named_flows():
         panel_toggle_flow.panel_right_click_bluetooth,
         panel_toggle_flow.panel_right_click_dnd,
         panel_toggle_flow.panel_scroll_brightness,
+        panel_toggle_flow.panel_right_click_mute,
+        panel_dashboard_flow.panel_sound_card,
         panel_dashboard_flow.panel_dashboard_shot,
         panel_dashboard_flow.panel_wifi_connect_open,
         panel_dashboard_flow.panel_wifi_password,

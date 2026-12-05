@@ -18,7 +18,8 @@ Feature order: finish one before starting the next (its optimization phase inclu
 Spec `phase1.md#panel`, interaction design `design/panel/rail.md`, `design/panel/dashboard.md`. Done: rail, drawer, LIVE chip, calendar popup, tiles hidden without hardware, close never kills layer surfaces.
 
 - Done: working rail clicks, installed apps only (bookmarks + running), switcher redesign, TILE and app grid removed, app menu, tooltips, wheel, urgency, live app list; dashboard tile grid, status group redesign, Ethernet detail, slider drag/scroll, media skip, Wi-Fi password, Clear all.
-- In flight: dashboard part 3 (service fixtures + flows, Bluetooth pair, per-app volume, Wi-Fi scan, visual polish).
+- Done: dashboard accordion (inline detail cards under their row, pill split toggles, header battery pill, VPN "Off", mute and Sound flows).
+- Missing: per-app volume (branch panel-app-volume), Bluetooth pairing and paired-device connect (fixture `panel-fixtures bluez` agent ready; panel needs a BlueZ agent object and device list), Sound inputs (no Pulse source parsing), header action buttons (no lock or power component), calendar month scroll flow, Night light tile (wm IPC).
 - Missing: incremental repaint on workspace switch (a plan change resets buffers and shape caches; needs layout-diff damage), flows for window cycling by wheel and X11 urgency, optimization phase after the rework.
 
 ### Screen sharing
