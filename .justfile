@@ -132,6 +132,17 @@ gpu-flow: flow-tools
 bench mode="":
     ./scripts/bench/bench {{mode}}
 
+# Show benchmark flags and examples without building.
+bench-help:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    {
+        ./scripts/bench/bench --help
+        python3 scripts/bench/bench_stage2.py --help
+        python3 scripts/bench/bench_compare.py gate --help
+        python3 scripts/bench/bench_compare.py round --help
+    } | sed -n '/^usage:/,/^$/p; /^Examples:/p'
+
 # Capture a pinned, repeated Stage 2 run.
 [positional-arguments]
 bench-stage2 *args:

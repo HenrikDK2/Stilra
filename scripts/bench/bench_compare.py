@@ -155,10 +155,21 @@ def round_report(metrics):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("gate", "round"))
-    parser.add_argument("before", type=Path)
-    parser.add_argument("after", type=Path)
-    parser.add_argument("--row", action="append", default=[], help="exact row label, repeatable")
+    modes = parser.add_subparsers(dest="mode", required=True)
+
+    for mode in ("gate", "round"):
+        command = modes.add_parser(
+            mode,
+            prog=f"just bench-{mode}",
+            formatter_class=argparse.RawDescriptionHelpFormatter,
+            epilog=f'Examples: just bench-{mode} before.json after.json --row "exact row label"',
+        )
+        command.add_argument("before", type=Path)
+        command.add_argument("after", type=Path)
+        command.add_argument(
+            "--row", action="append", default=[], help="exact row label, repeatable"
+        )
+
     args = parser.parse_args()
 
     try:

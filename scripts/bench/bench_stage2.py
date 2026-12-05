@@ -252,7 +252,12 @@ def collect(out, snapshot, renderers, count, repeats, only, gpu_dmabuf):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        prog="just bench-stage2",
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="Examples: just bench-stage2 --software-only --smoke --output /tmp/stage2.json",
+    )
     parser.add_argument("--output", type=Path)
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--software-only", action="store_true")
@@ -262,7 +267,13 @@ def main():
         "--input-trace", action="store_true", help="trace key queue, flush and latch"
     )
     scenarios = sorted({scenario.__name__ for scenario, _ in workloads("software")})
-    parser.add_argument("--only", action="append", choices=scenarios, help="scenario, repeatable")
+    parser.add_argument(
+        "--only",
+        action="append",
+        choices=scenarios,
+        metavar="SCENARIO",
+        help=f"repeatable, requires --output. Choices: {', '.join(scenarios)}",
+    )
     args = parser.parse_args()
     renderers = ["software"] if args.software_only else ["software", "vulkan"]
     count, repeats = (8, 1) if args.smoke else (SAMPLES, REPEATS)
