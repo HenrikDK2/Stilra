@@ -166,11 +166,7 @@ impl State {
         binding_mod: u32,
         layouts: Vec<Layout>,
     ) -> io::Result<Self> {
-        let mut keymap = stilra_sys::memory::anonymous_file()?;
-        let us = stilra_keymap::US_XKB;
-        keymap.write_all(us.as_bytes())?;
-        keymap.write_all(&[0])?;
-        stilra_sys::memory::seal(&keymap)?;
+        let (keymap, keymap_size) = sealed_us_keymap()?;
         let mut dirty = Damage::new(w, h);
         dirty.add(Rect::new(0, 0, w, h));
         Ok(Self {
@@ -251,7 +247,7 @@ impl State {
             demand_focus: None,
             focused: None,
             keymap,
-            keymap_size: us.len() as u32 + 1,
+            keymap_size,
             mods: [0; 4],
             pressed: [false; 768],
             routes: [crate::input::KeyRoute::Focus; 768],
@@ -281,4 +277,16 @@ impl State {
     pub fn surface_mut(&mut self, obj: &WlSurface) -> Option<&mut Surface> {
         self.surfaces.iter_mut().find(|s| s.obj == *obj)
     }
+}
+
+/// The US keymap in a sealed anonymous file, and its size with the trailing NUL
+/// that `wl_keyboard.keymap` expects.
+fn sealed_us_keymap() -> io::Result<(File, u32)> {
+    let mut keymap = stilra_sys::memory::anonymous_file()?;
+    let us = stilra_keymap::US_XKB;
+    keymap.write_all(us.as_bytes())?;
+    keymap.write_all(&[0])?;
+    stilra_sys::memory::seal(&keymap)?;
+
+    Ok((keymap, us.len() as u32 + 1))
 }
