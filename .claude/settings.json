@@ -1,4 +1,16 @@
 {
+  "permissions": {
+    "deny": [
+      "Workflow",
+      "ScheduleWakeup",
+      "ReportFindings",
+      "NotebookEdit",
+      "CronCreate",
+      "CronDelete",
+      "CronList",
+      "RemoteTrigger"
+    ]
+  },
   "hooks": {
     "PreToolUse": [
       {

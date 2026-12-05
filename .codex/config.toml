@@ -1,0 +1,5 @@
+# Project overrides for Codex agents working in this repo (trusted project).
+# Compact long sessions before they reach the 200k agent cap, and clip huge
+# tool results; agents redirect long logs to /tmp and grep them instead.
+model_auto_compact_token_limit = 120000
+tool_output_token_limit = 6000
