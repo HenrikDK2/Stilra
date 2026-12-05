@@ -3,6 +3,20 @@
 use std::{ffi::OsStr, path::PathBuf};
 use wayland_server::ListeningSocket;
 
+/// Accepts every waiting client on `socket` into the display.
+pub fn accept_clients(
+    socket: &ListeningSocket,
+    policy: &crate::capture::policy::Policy,
+    handle: &mut wayland_server::DisplayHandle,
+) -> Result<(), Box<dyn std::error::Error>> {
+    while let Some(client) = socket.accept()? {
+        let origin = crate::capture::policy::Origin::new(&client, policy);
+        handle.insert_client(client, std::sync::Arc::new(origin))?;
+    }
+
+    Ok(())
+}
+
 /// Binds `name`, else the first free `wayland-N`, in `runtime`.
 pub fn bind(
     name: Option<String>,

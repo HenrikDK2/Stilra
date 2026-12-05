@@ -65,6 +65,10 @@ pub fn register(display: &DisplayHandle) {
 }
 
 impl GlobalDispatch<Manager, ()> for State {
+    fn can_view(client: Client, _: &()) -> bool {
+        super::security_context::unrestricted(&client)
+    }
+
     fn bind(
         state: &mut State,
         dh: &DisplayHandle,

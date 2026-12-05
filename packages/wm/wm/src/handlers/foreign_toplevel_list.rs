@@ -20,7 +20,7 @@ pub fn register(display: &DisplayHandle) {
     display.create_global::<State, ExtForeignToplevelImageCaptureSourceManagerV1, _>(1, ());
 }
 
-global!(ExtForeignToplevelImageCaptureSourceManagerV1);
+restricted!(ExtForeignToplevelImageCaptureSourceManagerV1);
 
 impl Dispatch<ExtForeignToplevelImageCaptureSourceManagerV1, ()> for State {
     fn request(

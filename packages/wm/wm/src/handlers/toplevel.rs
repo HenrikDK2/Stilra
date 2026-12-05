@@ -9,9 +9,13 @@ use std::sync::{
 use wm_core::{focus::Desktop, layout::Rect};
 
 pub(super) struct Toplevel {
-    surface: wl_surface::WlSurface,
+    pub(super) surface: wl_surface::WlSurface,
     // The desktop owns fullscreen state once the first buffer maps the window.
     initial_fullscreen: AtomicBool,
+    // Set while a decoration object exists for this toplevel.
+    pub(super) decorated: AtomicBool,
+    // Set once an xdg_dialog_v1 object was made for this toplevel.
+    pub(super) dialog: AtomicBool,
 }
 
 impl Toplevel {
@@ -19,6 +23,8 @@ impl Toplevel {
         Self {
             surface,
             initial_fullscreen: AtomicBool::new(false),
+            decorated: AtomicBool::new(false),
+            dialog: AtomicBool::new(false),
         }
     }
 }
@@ -158,8 +164,8 @@ requests!(
                 );
                 top.pass_combos.sort_unstable();
                 top.pass_combos.dedup();
-                top.settings = s.window.resolve(&s.apps, Some(&app_id));
                 top.app_id = Some(app_id);
+                top.settings = s.window.resolve(&s.apps, top.window());
                 top.resolve_outline(s.outline, &s.apps);
                 s.foreign.changed();
 

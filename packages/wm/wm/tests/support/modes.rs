@@ -48,6 +48,18 @@ pub(super) fn run(mode: &str) -> Option<Result<(), Box<dyn std::error::Error>>> 
         return Some(blur_client::run());
     }
 
+    if mode == "security-context" {
+        return Some(security_client::run());
+    }
+
+    if mode == "bell-hook" {
+        return Some(bell_client::hook());
+    }
+
+    if mode == "single-pixel" {
+        return Some(single_pixel_client::run());
+    }
+
     if mode == "panel" {
         return Some(panel_client::run());
     }

@@ -11,7 +11,10 @@ use wayland_protocols::wp::cursor_shape::v1::client::{
     wp_cursor_shape_device_v1 as shape_device, wp_cursor_shape_manager_v1 as shape_manager,
 };
 
-use super::{activation_client, cursor_surface_client, geometry_client, icon_client, ime_client};
+use super::{
+    activation_client, cursor_surface_client, decoration_client, dialog_client, geometry_client,
+    icon_client, ime_client,
+};
 
 #[derive(Default)]
 pub(super) struct Probe {
@@ -75,6 +78,10 @@ pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
         "proto-cursor-surface" => cursor_surface_client::run(&globals, &mut queue, &mut probe),
         "proto-activate" => activation_client::run(&globals, &mut queue, &mut probe, false),
         "proto-urgent" => activation_client::run(&globals, &mut queue, &mut probe, true),
+        "proto-decoration" => decoration_client::run(&conn, &globals, &mut queue, &mut probe),
+        "proto-dialog" => dialog_client::run(&conn, &globals, &mut queue, &mut probe),
+        "proto-bell" => bell_client::run(&globals, &mut queue, &mut probe),
+        "proto-export" => foreign_export_client::run(&globals, &mut queue, &mut probe),
         "proto-activate-env" => activation_client::env(&globals, &mut queue, &mut probe),
         "proto-icon" => icon_client::run(&conn, &globals, &mut queue, &mut probe),
         "proto-text-input" => ime_client::text_input(&globals, &mut queue, &mut probe),

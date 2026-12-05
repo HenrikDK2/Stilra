@@ -5,6 +5,7 @@ pub(super) const TOP: &[&str] = &[
     "focus-follows-mouse",
     "terminal",
     "launcher",
+    "bell",
     "nested-host-key",
     "layout",
     "keybinds",

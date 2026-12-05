@@ -94,6 +94,8 @@ pub struct State {
     /// while plane scanout runs (set each frame by the KMS draw).
     pub(crate) direct_dmabuf: bool,
     pub(crate) allow_tearing: bool,
+    pub(crate) security: crate::handlers::security_context::Listeners,
+    pub(crate) foreign_links: crate::handlers::xdg_foreign::Registry,
     pub(crate) pointer_focus: crate::pointer::PointerFocus,
     pub(crate) async_flip: bool,
     pub(crate) present_path: Option<crate::render::direct::PresentPath>,
@@ -197,6 +199,8 @@ impl State {
             direct_target: |_| crate::render::direct::PresentPath::Direct,
             direct_dmabuf: false,
             allow_tearing: true,
+            security: Default::default(),
+            foreign_links: Default::default(),
             pointer_focus: Default::default(),
             async_flip: false,
             present_path: None,

@@ -65,7 +65,7 @@ impl Session<'_> {
             && driver.is_some()
             && (self.plan.policy == "always"
                 || (self.plan.policy == "fullscreen"
-                    && id.is_some_and(|id| s.model.fullscreen(id))));
+                    && id.is_some_and(|id| s.model.fullscreen(id) && s.allows_adaptive_sync(id))));
         let changed = enabled != self.enabled;
         self.note_cursor_image(&s.cursor);
 

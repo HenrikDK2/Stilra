@@ -11,6 +11,8 @@ pub struct Surface {
     pub(crate) held: Option<crate::render::direct::DirectPresent>,
     pub has_committed_buffer: bool,
     pub tearing: crate::handlers::tearing_control::Hints,
+    pub alpha_modifier: crate::handlers::staged::Staged<u32>,
+    pub content_type: crate::handlers::staged::Staged<crate::handlers::content_type::Kind>,
     pub scaling: crate::handlers::viewporter::SurfaceScale,
     pub representation: Option<Box<crate::handlers::color_representation::RepresentationState>>,
     pub color: Option<Box<crate::handlers::color_management::SurfaceColor>>,
@@ -42,10 +44,14 @@ pub struct Surface {
     pub anchor_buffer: (bool, bool),
     pub stack_root: Option<u32>,
     pub parent_id: Option<u32>,
+    /// An `xdg_dialog_v1` marked this toplevel modal for its parent.
+    pub modal: bool,
     pub resize_serial: Option<u32>,
     pub ever_floated: bool,
     pub prefer_size: bool,
     pub app_id: Option<String>,
+    /// `xdg_toplevel_tag_v1` tag; app rules labeled `tag:<name>` match it.
+    pub tag: Option<String>,
     pub title: String,
     pub map_generation: u64,
     pub pass_combos: Vec<wm_core::config::Combo>,

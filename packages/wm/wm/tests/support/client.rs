@@ -55,6 +55,7 @@ struct Client {
 }
 
 mod activation_client;
+mod bell_client;
 mod blur_client;
 mod capture_client;
 mod capture_cursor_client;
@@ -62,11 +63,15 @@ mod capture_window;
 mod client_clipboard;
 mod client_events;
 mod color_client;
+mod content_type_client;
 mod control_client;
 mod cursor_surface_client;
+mod decoration_client;
+mod dialog_client;
 mod dmabuf_client;
 mod effect_client;
 mod foreign_client;
+mod foreign_export_client;
 mod geometry_client;
 mod harness;
 mod icon_client;
@@ -83,8 +88,11 @@ mod resize_client;
 mod scale_client;
 mod scale_events;
 mod screencopy_client;
+mod security_client;
 mod share_client;
+mod single_pixel_client;
 mod subsurface_client;
+mod tag_client;
 mod window_client;
 #[expect(clippy::too_many_lines, reason = "quality backlog: client setup")]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -132,6 +140,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         presentation_client::set_hint(&g, &surface, q, &hint)?;
     }
 
+    if let Some(kind) = std::env::args()
+        .nth(3)
+        .filter(|arg| content_type_client::is_kind(arg))
+    {
+        content_type_client::set_kind(&g, &surface, q, &kind)?;
+    }
+
     effect_client::region(&comp, &surface, q);
     let mut role = None;
     let mut layer = None;
@@ -149,6 +164,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
 
             top.set_app_id(app_id);
+        }
+
+        if std::env::args().nth(2).as_deref() == Some("--tag") {
+            tag_client::set_tag(&g, &top, q, &std::env::args().nth(3).unwrap_or_default())?;
         }
 
         if small {

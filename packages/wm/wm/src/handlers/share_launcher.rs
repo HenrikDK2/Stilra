@@ -16,7 +16,7 @@ pub fn register(display: &DisplayHandle) {
     display.create_global::<State, WmShareLauncherV1, _>(1, ());
 }
 
-global!(WmShareLauncherV1);
+restricted!(WmShareLauncherV1);
 
 impl Dispatch<WmShareLauncherV1, ()> for State {
     fn request(

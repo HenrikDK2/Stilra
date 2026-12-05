@@ -39,6 +39,10 @@ pub fn register(display: &DisplayHandle) {
 }
 
 impl GlobalDispatch<ZwlrScreencopyManagerV1, ()> for State {
+    fn can_view(client: Client, _: &()) -> bool {
+        super::security_context::unrestricted(&client)
+    }
+
     fn bind(
         _: &mut Self,
         _: &DisplayHandle,

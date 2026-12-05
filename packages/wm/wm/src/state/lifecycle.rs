@@ -15,6 +15,10 @@ impl State {
             map_generation: 0,
             color: None,
             tearing: Default::default(),
+            alpha_modifier: crate::handlers::staged::Staged::new(
+                crate::handlers::alpha_modifier::OPAQUE,
+            ),
+            content_type: crate::handlers::staged::Staged::new(Default::default()),
             scaling: Default::default(),
             representation: None,
             held: None,
@@ -46,10 +50,12 @@ impl State {
             anchor_buffer: (false, false),
             stack_root: None,
             parent_id: None,
+            modal: false,
             ever_floated: false,
             resize_serial: None,
             prefer_size: false,
             app_id: None,
+            tag: None,
             title: String::new(),
             pass_combos: Vec::new(),
             top: None,
@@ -106,6 +112,7 @@ impl State {
         surface.anchor_buffer = (false, false);
         surface.resize_serial = None;
         surface.parent_id = None;
+        surface.modal = false;
         surface.ever_floated = false;
         surface.prefer_size = false;
         surface.traced_map = false;
@@ -165,6 +172,7 @@ impl State {
         self.clipboard_cleanup();
         self.cursor_cleanup();
         self.activation_cleanup();
+        self.foreign_links.prune();
         self.keyboards.retain(|k| k.object.is_alive());
         self.wl_outputs.retain(Resource::is_alive);
         self.pointers.retain(Resource::is_alive);
@@ -228,6 +236,7 @@ impl State {
 
                 s.pass_combos.clear();
                 s.app_id = None;
+                s.tag = None;
                 s.title.clear();
                 s.top = None;
                 s.layer = None;

@@ -112,6 +112,7 @@ scripts/bench/bench-zero-copy
 scripts/flows/animation_flow.py
 scripts/bench/bench-animations
 scripts/flows/client_protocol_flows.py
+scripts/flows/protocol_batch_flows.py
 scripts/flows/share_live_flow.py
 scripts/flows/companion_flow.py
 scripts/lib/bench_slot.py

@@ -60,12 +60,13 @@ Top level:
 - `panel = on|off`, `wallpaper = on|off`, `panel { }`, `theme { }`: see Panel. Unknown panel and theme keys warn.
 - `files { }`: see Files. wm accepts the block and skips its body, nested blocks included, without diagnostics.
 - `terminal`, `launcher`: command lines with flags, quoted like `start`. CLI beats environment beats config beats built-in.
+- `bell`: command line started when a client rings `xdg_system_bell_v1` (quoted like `terminal`); none by default, a missing program means no bell. See Small protocols.
 - `nested-host-key = <key>`: key that releases input capture when nested (default `Right Ctrl`); key names as in `keybinds` plus `left-|right-ctrl|shift|alt|super`, `menu`, `scroll-lock`, `pause`; spaces count as `-`. See Backends.
 - `output { }`: `reference-white` in whole nits, 80–1000 (default 203), `vividness`, `brightness`, `night-*`, `icc`, see HDR; `scale`, see Scale. `output NAME { enabled = yes|no }`: one output, see Outputs.
 - `gaps { }`: `inner` and `outer` in px, default 0. `inner` separates neighboring tiled windows (and kept-empty columns); `outer` insets the tiled area from every screen edge. Fullscreen ignores gaps; floating windows are unaffected. A `layout` block may hold its own `gaps { }`, overriding these for that layout.
 - `layout <name> { }`: any number; the first is the default. Defining any layout replaces the built-ins (`master-stack`, `centered`).
 - `keybinds { }`: one block; entries override the default table below.
-- `app <app-id> { }`: one per application; `*` allowed at either end of the id; case-sensitive. X11 windows match by class.
+- `app <app-id> { }`: one per application; `*` allowed at either end of the id; case-sensitive. X11 windows match by class. `app tag:<name> { }` matches toplevels by their `xdg_toplevel_tag_v1` tag instead of the app id (same `*` rules) for floating, workspace, silent, effects and border colors; keyboard `pass` rules and `start` use app ids only.
 - `screenshare { }`: one block; see `screenshare` below and Screen sharing.
 - `animations { }`, `animations = on|off`: see Animations.
 
@@ -572,6 +573,18 @@ Component `lock` (package `lock`, optional; absent binary: `Mod+L` shows the pro
 
 Exception: surfaces in a captured toplevel's tree that are hidden (covered, other workspace) get frame callbacks and presented feedback at stream rate, timed by the capture frame that contains the commit; they are never sent `suspended`.
 
+## Small protocols
+
+- `zxdg_decoration_manager_v1`: wm draws every border, so each toplevel gets `server_side`, again after every `set_mode` and `unset_mode`. A second decoration object for one toplevel is `already_constructed`; destroying it allows a new one.
+- `wp_single_pixel_buffer_manager_v1`: `create_u32_rgba_buffer` makes a 1x1 premultiplied Argb8888 `wl_buffer` (high byte of each channel). It is a shm buffer over one memfd page, so it commits, releases and survives `wl_buffer.destroy` like any shm buffer; with a `wp_viewport` destination the viewport resample fills the surface with the color (rows of one color are expanded before resampling).
+- `wp_alpha_modifier_v1`: `set_multiplier` (32-bit, applied on commit like the buffer; subsurfaces cache it) multiplies the surface's window opacity (rules and animation included) in every compose path; the factor is rounded to whole percent. Destroying the object restores full opacity on the next commit. Second object for a surface: `already_constructed`. Applies to its own surface only, not subsurfaces.
+- `wp_content_type_manager_v1`: `set_content_type` (`none`, `photo`, `video`, `game`; applied on commit, destroying the object resets to `none`; second object `already_constructed`). A fullscreen `game` surface without a `wp_tearing_control_v1` object may present with async flips (`allow-tearing = on`); a tearing-control object always decides alone. KMS VRR under `--vrr fullscreen` skips fullscreen `photo` and `video` surfaces; `always` and `off` ignore the hint. Trace: `content-type surface=<id> <kind>` per change.
+- `xdg_wm_dialog_v1`: `set_modal` and `unset_modal` apply at once. A modal toplevel with a parent floats centered on it (as any child window) and, while mapped, blocks the parent window and its popups and subsurfaces: keyboard focus goes to the dialog (nested dialogs: the innermost), and the pointer passes over the blocked surfaces without enter, motion or buttons. Unset, unmap or destroy unblocks. A second dialog object for one toplevel is `already_used`.
+- `wp_security_context_manager_v1`: `create_listener` with `commit` makes wm accept clients on the given listening socket until its close fd hangs up (`set_sandbox_engine`, `set_app_id`, `set_instance_id` once each before commit; later requests are `already_used` or `already_set`). Clients of that socket are sandboxed and never see: `zwlr_screencopy_manager_v1`, `ext_image_copy_capture_manager_v1` and both image capture source managers, `ext_data_control_manager_v1`, `zwlr_data_control_manager_v1`, `zwlr_virtual_pointer_manager_v1`, `zwp_virtual_keyboard_manager_v1`, `zwp_input_method_manager_v2`, `ext_workspace_manager_v1`, `ext_foreign_toplevel_list_v1`, `zwlr_foreign_toplevel_manager_v1`, `zwlr_layer_shell_v1`, `wm_panel_v1`, `wm_share_launcher_v1`, `ext_session_lock_manager_v1` and `wp_security_context_manager_v1` itself (no nesting). XWayland, portal and ordinary socket clients are unaffected. New globals acting on the whole session use `restricted!` in `handlers/mod.rs`. Trace: `security-context app=<id> engine=<name> instance=<id> listen|close`.
+- `zxdg_exporter_v2` and `zxdg_importer_v2`: `export_toplevel` (toplevels only, else `invalid_surface`) returns an unguessable handle string; `import_toplevel` of a known handle gives an imported object, of an unknown or withdrawn one an inert object that gets `destroyed` at once. `set_parent_of` parents the child toplevel to the exported window exactly like `xdg_toplevel.set_parent` (the child floats centered on it; panel and foreign-toplevel parents follow). Destroying the imported object, the export, or the exported surface removes the parent; imports of a withdrawn export get `destroyed`.
+- `xdg_toplevel_tag_manager_v1`: `set_toplevel_tag` stores the tag and re-resolves the window's rules at once (`app tag:<name>` blocks, see Config); the description is dropped.
+- `xdg_system_bell_v1`: `ring` (with or without a surface) starts the `bell` config command, at most once per 100 ms; no command means no sound or flash. Trace: `bell surface=<id|->` per ring.
+
 ## Trace contract
 
 `wm --trace <file>` buffers events and writes them on exit: `<CLOCK_MONOTONIC ns> <event> <arg>` per line.
@@ -585,6 +598,9 @@ Exception: surfaces in a captured toplevel's tree that are hidden (covered, othe
 | `pointer-cursor` | `shape\|surface\|hidden` | the client under the pointer asked for a cursor: `wp_cursor_shape_v1.set_shape`, or `wl_pointer.set_cursor` with or without surface; every request |
 | `pointer-hint` | `<x> <y>` | `zwp_locked_pointer_v1.set_cursor_position_hint` (not used by the wm; traced for nested tests) |
 | `flip` | `vsync\|async` | direct presentation policy changes or first frame |
+| `security-context` | `app=<id> engine=<name> instance=<id> listen\|close` | sandbox listener started on commit, or stopped on close fd hangup |
+| `bell` | `surface=<id\|->` | `xdg_system_bell_v1.ring` |
+| `content-type` | `surface=<id> none\|photo\|video\|game` | `wp_content_type_v1` hint changes on commit |
 | `toplevel-icon` | `surface=<id> name=<name\|-> sizes=<list\|->` | `xdg_toplevel_icon_manager_v1.set_icon` on a toplevel |
 | `planes` | `primary=scanout:<id>\|compose overlays=-\|<plane>:<id>,… cursor=plane\|compose\|hidden composed=<n>` | `--planes` plan changes; overlays topmost first |
 | `kms` | `primary=client\|composed <plane>#<id>:<PROP>=<value>,…` | `--kms-fake` request changes; `IN_FENCE_FD=fence\|-1` |

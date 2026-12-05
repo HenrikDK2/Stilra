@@ -46,7 +46,7 @@ pub fn register(display: &DisplayHandle) {
     display.create_global::<State, ExtImageCopyCaptureManagerV1, _>(1, ());
 }
 
-global!(ExtImageCopyCaptureManagerV1);
+restricted!(ExtImageCopyCaptureManagerV1);
 
 impl Dispatch<ExtImageCopyCaptureManagerV1, ()> for State {
     fn request(

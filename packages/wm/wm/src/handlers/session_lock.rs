@@ -40,7 +40,8 @@ pub fn register(display: &DisplayHandle) {
     display.create_global::<State, manager::ExtSessionLockManagerV1, _>(VERSION, ());
 }
 
-global!(manager::ExtSessionLockManagerV1);
+// Sandboxed clients must not lock the session.
+restricted!(manager::ExtSessionLockManagerV1);
 
 requests!(
     manager::ExtSessionLockManagerV1,

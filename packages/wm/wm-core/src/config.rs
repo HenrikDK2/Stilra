@@ -16,7 +16,7 @@ mod parser;
 mod screenshare;
 
 pub use animations::{Animations, Curve, Motion};
-pub use app::{App, Effects, command_words};
+pub use app::{App, Effects, Window, command_words};
 pub use color::{ColorTuning, Moment, NightLight, Phase, TimeOfYear};
 pub use combo::{Combo, HostKey};
 pub use outline::Outline;
@@ -142,6 +142,8 @@ pub struct Config {
     pub wallpaper_off: bool,
     pub terminal: Option<String>,
     pub launcher: Option<String>,
+    /// `bell`: command started when a client rings the system bell.
+    pub bell: Option<String>,
     /// `nested-host-key`: releases input capture in a nested session.
     pub nested_host_key: HostKey,
     pub screenshare: Screenshare,

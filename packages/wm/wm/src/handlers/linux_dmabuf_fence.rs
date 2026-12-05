@@ -113,6 +113,8 @@ impl State {
             presentation: Vec::new(),
             hint: None,
             blur: None,
+            alpha: None,
+            content: None,
             color: Color::default(),
             fence,
             needs_copy,

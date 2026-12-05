@@ -25,7 +25,6 @@ use state::State;
 use std::{
     io::{self, Write},
     os::fd::AsFd,
-    sync::Arc,
 };
 
 use wayland_server::Display;
@@ -169,6 +168,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     s.set_output_scale(config.scale_120, true);
     s.apply_policies(config.disable_tearing, config.click_to_focus);
     s.programs.configure_spawns(&config.keys.commands);
+    s.programs.configure_bell(config.bell.as_deref());
     s.keys = config.keys;
     s.host.capture.host_key = config.nested_host_key;
     s.apply_window_settings(config.window, config.outline, config.animations);
@@ -259,6 +259,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
 
+                handlers::security_context::BASE..xwayland::LISTENER => {
+                    s.security_ready(token, &mut handle)?;
+                }
                 xwayland::WIRE | xwayland::TRANSFER.. => {}
                 xwayland::LISTENER => {
                     let x = xserver.as_mut().unwrap();
@@ -270,12 +273,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 xwayland::READY => xserver.as_mut().unwrap().ready(&mut s, &poll)?,
                 5 => headless.tick(&mut s, refresh)?,
-                1 => {
-                    while let Some(client) = socket.accept()? {
-                        let origin = capture::policy::Origin::new(&client, &s.policy);
-                        handle.insert_client(client, Arc::new(origin))?;
-                    }
-                }
+                1 => socket::accept_clients(&socket, &s.policy, &mut handle)?,
                 2 => {
                     d.dispatch_clients(&mut s)?;
                     s.cleanup();

@@ -110,6 +110,8 @@ impl State {
         reason = "quality backlog: rename local bindings"
     )]
     pub fn change_focus(&mut self, id: Option<u32>) {
+        // A window with a modal dialog hands its keyboard to the dialog.
+        let id = id.map(|id| self.modal_child(id).unwrap_or(id));
         let target = id.and_then(|id| self.surfaces.iter().find(|s| s.id == id));
         let next = target.map(|s| s.obj.clone());
 

@@ -9,7 +9,7 @@ fn stack(layer: zwlr_layer_shell_v1::Layer) -> i8 {
         _ => 1,
     }
 }
-global!(zwlr_layer_shell_v1::ZwlrLayerShellV1);
+restricted!(zwlr_layer_shell_v1::ZwlrLayerShellV1);
 requests!(
     zwlr_layer_shell_v1::ZwlrLayerShellV1,
     (),

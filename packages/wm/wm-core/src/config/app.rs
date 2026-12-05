@@ -23,11 +23,11 @@ impl Default for Effects {
 
 impl Effects {
     /// Applies every app rule matching `id` in configuration order; later rules win.
-    pub fn resolve(mut self, apps: &[App], id: Option<&str>) -> Self {
-        if let Some(id) = id {
-            for app in apps.iter().filter(|app| matches(&app.pattern, id)) {
-                app.effects.apply(&mut self);
-            }
+    pub fn resolve<'a>(mut self, apps: &[App], window: impl Into<Window<'a>>) -> Self {
+        let window = window.into();
+
+        for app in apps.iter().filter(|app| window.matches(&app.pattern)) {
+            app.effects.apply(&mut self);
         }
 
         self
@@ -67,16 +67,59 @@ pub struct App {
     pub share_dmabuf: Option<bool>,
 }
 
+/// What `app` rules match a window by: its app id, and its toplevel tag
+/// (`xdg_toplevel_tag_v1`) for rules labeled `tag:<name>`.
+///
+/// ```
+/// use wm_core::config::Window;
+///
+/// let window = Window { app_id: Some("org.example.Settings"), tag: Some("prefs") };
+/// assert!(window.matches("org.example.*"));
+/// assert!(window.matches("tag:prefs"));
+/// assert!(!window.matches("tag:other"));
+/// ```
+#[derive(Clone, Copy, Default)]
+pub struct Window<'a> {
+    pub app_id: Option<&'a str>,
+    pub tag: Option<&'a str>,
+}
+
+impl Window<'_> {
+    /// Whether an `app` block label matches: `tag:<pattern>` the tag, else the app id.
+    pub fn matches(&self, label: &str) -> bool {
+        match label.strip_prefix("tag:") {
+            Some(pattern) => self.tag.is_some_and(|tag| matches(pattern, tag)),
+            None => self.app_id.is_some_and(|id| matches(label, id)),
+        }
+    }
+}
+
+impl<'a> From<Option<&'a str>> for Window<'a> {
+    fn from(app_id: Option<&'a str>) -> Self {
+        Self { app_id, tag: None }
+    }
+}
+
+impl<'a> From<&'a str> for Window<'a> {
+    fn from(app_id: &'a str) -> Self {
+        Some(app_id).into()
+    }
+}
+
 impl App {
-    pub fn floats(apps: &[Self], id: &str) -> bool {
+    pub fn floats<'a>(apps: &[Self], window: impl Into<Window<'a>>) -> bool {
+        let window = window.into();
+
         apps.iter()
-            .any(|app| app.floating && matches(&app.pattern, id))
+            .any(|app| app.floating && window.matches(&app.pattern))
     }
 
-    pub fn placement<'a>(apps: &'a [Self], id: &str) -> Option<&'a Self> {
+    pub fn placement<'a, 'b>(apps: &'a [Self], window: impl Into<Window<'b>>) -> Option<&'a Self> {
+        let window = window.into();
+
         apps.iter()
             .rev()
-            .find(|app| (app.workspace.is_some() || app.silent) && matches(&app.pattern, id))
+            .find(|app| (app.workspace.is_some() || app.silent) && window.matches(&app.pattern))
     }
 
     /// `share-dmabuf` of the last block matching frontend app id `id` that sets it; default no.

@@ -91,6 +91,7 @@ pub fn saved(
                 let (term, launch) = commands(&c);
                 s.programs.configure(&term, &launch, name);
                 s.programs.configure_spawns(&c.keys.commands);
+                s.programs.configure_bell(c.bell.as_deref());
                 s.notice.configure(term, launch, path);
                 s.reload(c);
                 s.show_errors(&[])?;
@@ -185,7 +186,7 @@ impl State {
         self.apply_apps(config.apps, config.screenshare);
 
         for surface in &mut self.surfaces {
-            surface.settings = self.window.resolve(&self.apps, surface.app_id.as_deref());
+            surface.settings = self.window.resolve(&self.apps, surface.window());
             let shown = surface.border_color;
             surface.resolve_outline(self.outline, &self.apps);
 

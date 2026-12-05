@@ -27,14 +27,20 @@ impl Surface {
         outline: wm_core::config::Outline,
         apps: &[wm_core::config::App],
     ) {
-        self.outline = outline.resolve(apps, self.app_id.as_deref());
+        self.outline = outline.resolve(apps, self.window());
         self.border_color = self.outline_color(self.active);
     }
 
+    /// What app rules match this window by.
+    pub(crate) fn window(&self) -> wm_core::config::Window<'_> {
+        wm_core::config::Window {
+            app_id: self.app_id.as_deref(),
+            tag: self.tag.as_deref(),
+        }
+    }
+
     fn placement<'a>(&self, apps: &'a [wm_core::config::App]) -> Option<&'a wm_core::config::App> {
-        self.app_id
-            .as_deref()
-            .and_then(|id| wm_core::config::App::placement(apps, id))
+        wm_core::config::App::placement(apps, self.window())
     }
 
     pub(super) fn starts_floating(&self, apps: &[wm_core::config::App], model: &Desktop) -> bool {
@@ -46,14 +52,10 @@ impl Surface {
             return true;
         }
 
-        self.initial_float.unwrap_or(
-            self.limits.starts_floating(
-                self.parent_id.is_some(),
-                self.app_id
-                    .as_deref()
-                    .is_some_and(|id| wm_core::config::App::floats(apps, id)),
-            ),
-        )
+        self.initial_float.unwrap_or(self.limits.starts_floating(
+            self.parent_id.is_some(),
+            wm_core::config::App::floats(apps, self.window()),
+        ))
     }
 
     /// Whether the surface plays a role: toplevel, popup, layer, subsurface,

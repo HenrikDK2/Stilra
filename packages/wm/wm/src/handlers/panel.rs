@@ -189,7 +189,7 @@ impl State {
 pub fn register(display: &DisplayHandle) {
     display.create_global::<State, WmPanelV1, _>(3, ());
 }
-global!(WmPanelV1, |state, obj| {
+restricted!(WmPanelV1, |state, obj| {
     state.flush_panel();
 
     for i in 0..10 {

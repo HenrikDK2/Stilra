@@ -260,7 +260,7 @@ impl<'a> Parser<'a> {
     }
 
     fn top_level_setting(&mut self, key: Word<'a>, value: Word<'a>) {
-        let is_command = matches!(key.text, "terminal" | "launcher");
+        let is_command = matches!(key.text, "terminal" | "launcher" | "bell");
 
         if is_command && let Err(message) = command_words(value.text) {
             self.errors.push(value.error(message, COMMAND_EXPECTED));
@@ -287,6 +287,7 @@ impl<'a> Parser<'a> {
             },
             "terminal" => self.config.terminal = Some(value.text.into()),
             "launcher" => self.config.launcher = Some(value.text.into()),
+            "bell" => self.config.bell = Some(value.text.into()),
             "nested-host-key" => match super::HostKey::parse(value.text) {
                 Some(key) => self.config.nested_host_key = key,
                 None => self.errors.push(value.problem(HOST_KEY)),

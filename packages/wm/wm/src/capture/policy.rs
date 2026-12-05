@@ -48,9 +48,24 @@ pub(crate) struct Origin {
     /// Consent was denied: later sessions stop at creation, no second dialog.
     denied: AtomicBool,
     gone: AtomicBool,
+    /// Set for clients that connected through a `wp_security_context_v1` socket.
+    sandbox: Option<std::sync::Arc<crate::handlers::security_context::Sandbox>>,
 }
 
 impl Origin {
+    /// Marks the client as sandboxed: session-wide globals stay hidden from it.
+    pub(crate) fn sandboxed(
+        mut self,
+        sandbox: std::sync::Arc<crate::handlers::security_context::Sandbox>,
+    ) -> Self {
+        self.sandbox = Some(sandbox);
+        self
+    }
+
+    pub(crate) fn sandbox(&self) -> Option<&crate::handlers::security_context::Sandbox> {
+        self.sandbox.as_deref()
+    }
+
     pub(crate) fn new(stream: &UnixStream, policy: &Policy) -> Self {
         let exe = stilra_sys::peercred::peer_credentials(stream)
             .ok()
@@ -64,6 +79,7 @@ impl Origin {
             allowed: AtomicBool::new(false),
             denied: AtomicBool::new(false),
             gone: AtomicBool::new(false),
+            sandbox: None,
         }
     }
 

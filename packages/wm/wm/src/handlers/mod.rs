@@ -28,6 +28,34 @@ macro_rules! global {
     };
 }
 
+/// Like `global!`, for globals that act on the whole session (capture, input
+/// injection, window control, shell roles): hidden from sandboxed clients
+/// that connected through `wp_security_context_v1`.
+macro_rules! restricted {
+    ($iface:ty,|$s:ident,$obj:ident|$body:block) => {
+        impl GlobalDispatch<$iface, ()> for State {
+            fn bind(
+                $s: &mut Self,
+                _: &DisplayHandle,
+                _: &Client,
+                new: New<$iface>,
+                _: &(),
+                init: &mut DataInit<'_, Self>,
+            ) {
+                let $obj = init.init(new, ());
+                $body
+            }
+
+            fn can_view(client: Client, _: &()) -> bool {
+                security_context::unrestricted(&client)
+            }
+        }
+    };
+    ($iface:ty) => {
+        restricted!($iface, |_s, _obj| {});
+    };
+}
+
 macro_rules! requests {
  ($module:ident::$iface:ident,$data:ty,|$s:ident,$obj:ident,$req:ident,$ud:ident,$init:ident|$body:block)=>{
  impl Dispatch<$module::$iface,$data> for State{
@@ -37,10 +65,12 @@ macro_rules! requests {
 }
 
 pub(crate) mod activation;
+pub mod alpha_modifier;
 pub mod background_effect;
 pub mod color_management;
 pub mod color_representation;
 mod compositor;
+pub mod content_type;
 pub(crate) mod cursor_shape;
 pub(crate) mod cursor_surface;
 mod data_control;
@@ -63,24 +93,33 @@ mod primary_selection;
 pub(crate) mod protocol_trace;
 mod seat;
 pub(crate) mod session_lock;
+pub(crate) mod security_context;
 pub(crate) mod share;
 mod share_launcher;
 mod shell;
 mod shm;
+mod single_pixel_buffer;
+pub mod staged;
 mod subcompositor;
+mod system_bell;
 pub mod tearing_control;
 mod toplevel;
 pub(crate) mod toplevel_icon;
+mod toplevel_tag;
 pub(crate) mod viewporter;
 mod virtual_keyboard;
 pub mod virtual_pointer;
 mod wlr_data_control;
 mod wlr_screencopy;
 mod workspace;
+mod xdg_dialog;
+pub(crate) mod xdg_foreign;
 mod xwayland_shell;
 pub fn register(d: &DisplayHandle) -> std::io::Result<()> {
     activation::register(d);
+    alpha_modifier::register(d);
     background_effect::register(d);
+    content_type::register(d);
     color_management::register(d);
     linux_dmabuf::register(d)?;
     color_representation::register(d);
@@ -91,6 +130,8 @@ pub fn register(d: &DisplayHandle) -> std::io::Result<()> {
     toplevel_icon::register(d);
     panel::register(d);
     workspace::register(d);
+    xdg_dialog::register(d);
+    xdg_foreign::register(d);
     xwayland_shell::register(d);
     foreign_toplevel::register(d);
     image_capture_source::register(d);
@@ -105,6 +146,10 @@ pub fn register(d: &DisplayHandle) -> std::io::Result<()> {
     share::register(d);
     share_launcher::register(d);
     session_lock::register(d);
+    single_pixel_buffer::register(d);
+    security_context::register(d);
+    system_bell::register(d);
+    toplevel_tag::register(d);
     macro_rules! add{($($t:ty=>$v:expr),*)=>{$(d.create_global::<State,$t,_>($v,());)*}}
     add!(wl_subcompositor::WlSubcompositor=>1,wl_compositor::WlCompositor=>4,wl_shm::WlShm=>1,wl_seat::WlSeat=>5,wl_data_device_manager::WlDataDeviceManager=>3,xdg_wm_base::XdgWmBase=>3,zxdg_decoration_manager_v1::ZxdgDecorationManagerV1=>1,zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1=>1,zwlr_layer_shell_v1::ZwlrLayerShellV1=>4);
 

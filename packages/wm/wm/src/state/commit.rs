@@ -50,7 +50,26 @@ impl State {
             .take()
             .is_some_and(|region| s.blur.apply(&region));
 
-        let lease = self.surfaces[index]
+        let alpha_changed = s
+            .alpha_modifier
+            .commit_slot(s.sub.is_some())
+            .take()
+            .is_some_and(|factor| s.alpha_modifier.apply(factor));
+
+        if let Some(kind) = s
+            .content_type
+            .commit_slot(s.sub.is_some())
+            .take()
+            .filter(|kind| s.content_type.apply(*kind))
+        {
+            let surface = s.id;
+            self.trace.push(Event::Protocol(
+                crate::handlers::protocol_trace::ProtocolEvent::ContentType { surface, kind },
+            ));
+        }
+
+        let s = &self.surfaces[index];
+        let lease = s
             .pending
             .as_ref()
             .and_then(Option::as_ref)
@@ -189,7 +208,7 @@ impl State {
                         }
 
                         if !s.mapped {
-                            s.settings = self.window.resolve(&self.apps, s.app_id.as_deref());
+                            s.settings = self.window.resolve(&self.apps, s.window());
                             s.resolve_outline(self.outline, &self.apps);
                             s.map_generation += 1;
                             s.mapped = true;
@@ -274,6 +293,7 @@ impl State {
         s.damage.clear();
         let effect_change = old_format.0 != s.alpha
             || blur_changed
+            || alpha_changed
             || s.force_opaque && (old_format.1, old_format.2) != (s.image_w, s.image_h);
         let id = s.id;
         let limits = s.limits;
