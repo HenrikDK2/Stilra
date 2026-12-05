@@ -19,6 +19,7 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 | Stage 2 #8: capture costs (rotated capture, ring, portal window worker allocation) | wm capture |
 | Stage 2 #9: losing rows vs sway (callback CPU, PSS, key latency), with overfit re-measure | wm |
 | Stage 2 #10: XWayland first start and key delivery | wm XWayland, wm-x11 |
+| Stage 2: Vulkan vs software every row, then `--renderer auto` default | wm render |
 
 ## Next (unblocked, not started)
 
@@ -31,7 +32,7 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 | --- | --- |
 | Files view persistence (flow gap) | file manager |
 | Flow gaps: Caps Lock LED, HDR restore, DRM copy fences, touchscreen hotplug, resource measurement | owner hardware run |
-| `--renderer auto` as default | Vulkan wins every bench row (stage 2) |
+
 | Live KMS acceptance (`tty-check`; agents gated by `--dry-run`) | owner hardware run |
 | KMS session, live `GAMMA_LUT`, HDR scanout, VRR, KMS timing, device-lost, explicit sync, DRM lease, disjoint YUV import, KMS input hotplug | hardware run (`hardware-test.md`) |
 | File manager (`design/files/`, S3 onward) | owner |
