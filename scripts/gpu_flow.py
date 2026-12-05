@@ -160,7 +160,7 @@ def feedback():
 def tiled_frames(renderer):
     """Frames of a client committing tiled dma-bufs, and the trace; None without a modifier."""
     with session("--renderer", renderer, env={"VK_LOADER_LAYERS_DISABLE": "*"}) as s:
-        client = s.process([HELPER, "95", "dma-gpu-tiled"], stdin=sp.PIPE, stderr=sp.PIPE)
+        client = s.process([HELPER, "95", "dma-gpu-sampled"], stdin=sp.PIPE, stderr=sp.PIPE)
 
         if line(client.stderr, rb"^gpu (ready|skip)").startswith(b"gpu skip"):
             assert client.wait() == 0

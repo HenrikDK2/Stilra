@@ -89,7 +89,7 @@ pub(super) fn exercise(
         return profile(client, manager, queue, &dev, modifier);
     }
 
-    if mode == "dma-gpu-tiled" {
+    if mode == "dma-gpu-sampled" {
         return tiled(client, manager, queue, &dev, modifier);
     }
 

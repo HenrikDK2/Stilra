@@ -60,7 +60,7 @@ def tiled_bench(env, size, renderer):
     env = {**env, "WM_COPY_WIDTH": width, "WM_COPY_HEIGHT": height}
 
     with session("--size", size, "--renderer", renderer, env=env) as s:
-        p = client(s, "dma-gpu-tiled")
+        p = client(s, "dma-gpu-sampled")
         samples = []
 
         # First buffer imported, second imported, first reused.
