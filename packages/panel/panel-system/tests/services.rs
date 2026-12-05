@@ -182,6 +182,8 @@ fn service_controls_and_recovery() {
             == 2
     });
     assert!(flow.calls.iter().any(|name| name == "DeactivateConnection"));
+
+    hotplug(&mut flow);
     flow.peers = Default::default();
     flow.until(|f| {
         f.system.network().is_none()
@@ -194,6 +196,47 @@ fn service_controls_and_recovery() {
         flow.appear(i);
     }
 
+    recovery(flow);
+}
+
+/// Wireless devices and battery type come and go while the services stay.
+fn hotplug(flow: &mut Flow) {
+    // Wireless device hotplug: only a wired device left, then wifi returns.
+    assert!(flow.system.network().unwrap().has_wifi_device);
+    flow.peers[0]
+        .as_mut()
+        .unwrap()
+        .send(fake::wifi_removed())
+        .unwrap();
+    flow.until(|f| !f.system.network().unwrap().has_wifi_device);
+    assert_eq!(
+        flow.system.network().unwrap().ethernet_connected,
+        Some(true)
+    );
+    flow.peers[0]
+        .as_mut()
+        .unwrap()
+        .send(fake::wifi_added())
+        .unwrap();
+    flow.until(|f| f.system.network().unwrap().has_wifi_device);
+
+    // A non-battery aggregate device hides the battery.
+    flow.peers[2]
+        .as_mut()
+        .unwrap()
+        .send(fake::battery_type(1))
+        .unwrap();
+    flow.until(|f| f.system.battery().is_none());
+    flow.peers[2]
+        .as_mut()
+        .unwrap()
+        .send(fake::battery_type(2))
+        .unwrap();
+    flow.until(|f| f.system.battery().is_some());
+}
+
+/// Every service is back: state resyncs, then signals stream cheaply.
+fn recovery(mut flow: Flow) {
     flow.until(|f| {
         f.system.network().is_some_and(|n| n.vpns().count() == 1)
             && f.system.battery().is_some()
