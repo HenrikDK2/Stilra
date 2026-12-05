@@ -13,14 +13,13 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 
 | Work | Area |
 | --- | --- |
-| OSD + power menu | shell |
+| Panel header buttons (lock, power), OSD layout-change popup, initial Caps Lock state | panel, shell |
 | Flow budgets at default scale, `bench-panel` icon stall | tests |
 | KMS fake/dry-run: VRR, timing, input hotplug, device-lost | KMS |
 | Per-output capture source and picker | outputs, screen sharing |
 | Reuse deep dive: shared friendly APIs (report) | libs |
 | Panel incremental repaint as shared `libs/` API | panel, libs |
 | `CTM` + `DEGAMMA_LUT` (dry run), ICC LUT pipelines, HDR portal capture | color |
-| ext-workspace group per output, per-output damage and frame callbacks, KMS multi-connector planning (dry run), nested host window per output, per-output `hdr` | outputs |
 
 ## Next (unblocked, not started)
 
@@ -30,7 +29,6 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 
 | Work | Waits for |
 | --- | --- |
-| Panel header action buttons (lock, power) | OSD + power menu merge |
 | Structure moves: packages by role, src by concern | all running agents done |
 | `--renderer auto` as default | Vulkan wins every bench row (stage 2) |
 | KMS session, live `GAMMA_LUT`, HDR scanout, VRR, KMS timing, device-lost, explicit sync, DRM lease, disjoint YUV import, KMS input hotplug | hardware run (`hardware-test.md`) |
@@ -50,7 +48,8 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 - **Scale:** nested window at host scale (no host resample), output scale, fractional scale in wm and `stilra-wlclient`, viewporter, XWayland native scaling, window geometry, client cursors, KMS cursor plane, XSETTINGS and X cursor size, frame-aware X resize, `wm-calibrate` at scale.
 - **Nested:** host-scale buffers and sharp text, live scale and resize, inner scale override, scaled input. Bench row `client_frames_nested_scaled`.
 - **Outputs:** multi-output phase 1 (output list, per-output workspaces, hotplug, crossing, layer shell).
-- **Outputs:** per-output scale and position, output enter/leave for surfaces and foreign toplevels, panel and wallpaper per output ([design](design/multi-output.md)).
+- **Outputs:** per-output scale and position, output enter/leave for surfaces and foreign toplevels, panel and wallpaper per output, workspace group per output, per-output damage and frame pacing, nested host window per output, per-output `hdr`, KMS layout planning (dry run) ([design](design/multi-output.md)).
+- **Shell:** OSD popups, power menu, media keys, shared Pulse client.
 - **Color:** vividness, brightness, night light, ICC on HDR and SDR outputs; HDR capture offer; panel color IPC.
 - **Window management and input:** Shift-drag tiling preview (`window { tile-drag-key }`), animations, focus follows mouse, IME, nested desktop, input blocks, touchpad, gestures, workspace swipe, touchscreen, tablet basics, XKB layouts, logical relative pointer, finger-follow swipe, tap-drag/thumb/click areas, tablet pads and tools, `gestures` config.
 - **Session:** session lock + `lock` component, lock surface per output, captures blank while locked, lock follows XKB layouts.
