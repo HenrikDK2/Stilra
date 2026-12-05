@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Print one item (fn, struct, enum, impl, trait, mod) by name with line numbers: scripts/dev/show <file> <name>
+# Prints from the declaration to the line that closes it at the same indentation.
+exec awk -v want="$2" '
+function indent(s) { match(s, /^[ \t]*/); return RLENGTH }
+!on && $0 ~ "^[ \t]*(pub(\\([a-z]+\\))? )?(unsafe )?(async )?(fn|struct|enum|trait|impl|mod|const|static|type|macro_rules!)[ !]" && index($0, want) {
+    on = 1; lvl = indent($0); print NR ": " $0
+    if ($0 ~ /;[ \t]*$/ && $0 !~ /\{/) exit
+    next
+}
+on { print NR ": " $0; if (indent($0) == lvl && $0 ~ /^[ \t]*[}\])]/) exit }
+' "$1"

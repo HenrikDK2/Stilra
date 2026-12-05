@@ -16,15 +16,15 @@ workspace-tests: flow-tools
 
 # Check formatting, the dependency policy and lint all targets.
 lint:
-    ./scripts/shaders
-    ./scripts/check-deps.py
-    ./scripts/check-crates.py
-    ./scripts/check-lines.py
-    python3 scripts/check-quality.py
-    python3 scripts/check-perf-doc.py
-    python3 scripts/check-attribution.py
-    python3 scripts/check-docs.py
-    python3 scripts/check-python.py
+    ./scripts/checks/shaders
+    ./scripts/checks/check-deps.py
+    ./scripts/checks/check-crates.py
+    ./scripts/checks/check-lines.py
+    python3 scripts/checks/check-quality.py
+    python3 scripts/checks/check-perf-doc.py
+    python3 scripts/checks/check-attribution.py
+    python3 scripts/checks/check-docs.py
+    python3 scripts/checks/check-python.py
     cargo fmt --all -- --check
     cargo clippy --quiet --locked --workspace --all-targets -- -D warnings
 
@@ -36,7 +36,7 @@ check: lint test build
 [positional-arguments]
 desktop *args:
     cargo build --locked --release -p wm -p panel -p wm-wallpaper -p wm-portal -p wm-calibrate --bins
-    ./scripts/desktop --wm "${CARGO_TARGET_DIR:-.target}/release/wm" "$@"
+    ./scripts/dev/desktop --wm "${CARGO_TARGET_DIR:-.target}/release/wm" "$@"
 
 alias run := desktop
 
@@ -44,7 +44,7 @@ alias run := desktop
 [positional-arguments]
 session *args:
     cargo build --locked --release -p wm
-    ./scripts/session "$@"
+    ./scripts/dev/session "$@"
 
 [private]
 flow-tools:
@@ -52,39 +52,39 @@ flow-tools:
 
 # Independent, event-driven compositor flows.
 smoke: flow-tools
-    ./scripts/session-smoke "${CARGO_TARGET_DIR:-.target}/debug"
+    ./scripts/flows/session-smoke "${CARGO_TARGET_DIR:-.target}/debug"
 
 # Run selected interaction flows.
 [positional-arguments]
 flow +names: flow-tools
-    ./scripts/session-smoke "${CARGO_TARGET_DIR:-.target}/debug" "$@"
+    ./scripts/flows/session-smoke "${CARGO_TARGET_DIR:-.target}/debug" "$@"
 
 # Exercise Vulkan dma-buf import on lavapipe, or measure a render-node commit.
 dmabuf-gpu mode="": flow-tools
-    ./scripts/dmabuf-gpu "${CARGO_TARGET_DIR:-.target}/debug" {{mode}}
+    ./scripts/flows/dmabuf-gpu "${CARGO_TARGET_DIR:-.target}/debug" {{mode}}
 
 # Measure fullscreen tearing policy on private headless outputs.
 bench-tearing *args:
     cargo build --quiet --locked --release -p wm -p wm-bench
-    python3 scripts/bench-tearing "${CARGO_TARGET_DIR:-.target}/release" {{args}}
+    python3 scripts/bench/bench-tearing "${CARGO_TARGET_DIR:-.target}/release" {{args}}
 
 # Measure plane planner cost per frame on private headless outputs.
 bench-planes *args:
     cargo build --quiet --locked --release -p wm -p wm-bench --bins --example flow-client
-    python3 scripts/bench-planes "${CARGO_TARGET_DIR:-.target}/release" {{args}}
+    python3 scripts/bench/bench-planes "${CARGO_TARGET_DIR:-.target}/release" {{args}}
 
 # Profile partial photo updates in a release compositor at both output sizes.
 dmabuf-gpu-profile:
     cargo build --quiet --locked --release -p wm -p wm-bench --bins --example flow-client
-    ./scripts/dmabuf-gpu "${CARGO_TARGET_DIR:-.target}/release" profile
+    ./scripts/flows/dmabuf-gpu "${CARGO_TARGET_DIR:-.target}/release" profile
 
 # Compare complete headless Vulkan frames to software on lavapipe.
 gpu-flow: flow-tools
-    python3 scripts/gpu_flow.py "${CARGO_TARGET_DIR:-.target}/debug"
+    python3 scripts/flows/gpu_flow.py "${CARGO_TARGET_DIR:-.target}/debug"
 
 # Measure compositor latency and resource usage.
 bench mode="":
-    ./scripts/bench {{mode}}
+    ./scripts/bench/bench {{mode}}
 
 # Report stripped bytes and analyze a separate profiling build with symbols.
 size: build
@@ -94,28 +94,28 @@ size: build
 # List declarations with line numbers; read ranges with `sed -n` instead of whole files.
 [positional-arguments]
 outline *files:
-    @./scripts/outline "$@"
+    @./scripts/dev/outline "$@"
 
 # Print one section of a Markdown doc by heading text.
 [positional-arguments]
 section file heading:
-    @./scripts/section "$@"
+    @./scripts/dev/section "$@"
 
 # Print one fn/struct/impl by name, with line numbers.
 [positional-arguments]
 show file name:
-    @./scripts/show "$@"
+    @./scripts/dev/show "$@"
 
 # Measure panel startup, one widget redraw, PSS and idle wakeups.
 bench-panel: build
-    ./scripts/bench-panel "${CARGO_TARGET_DIR:-.target}/release" --services
+    ./scripts/bench/bench-panel "${CARGO_TARGET_DIR:-.target}/release" --services
 
 # Measure rail blur: cold build, hover redraws, fading wallpaper behind it, neighbour window.
 bench-panel-blur: build
-    ./scripts/bench-panel-blur "${CARGO_TARGET_DIR:-.target}/release"
+    ./scripts/bench/bench-panel-blur "${CARGO_TARGET_DIR:-.target}/release"
 
 # Check portal streams against real PipeWire, xdg-desktop-portal and libpipewire consumers
 # in a private sandbox. Manual: needs daemons, so not part of `check`. `--bench` adds rows.
 share-real *args:
     cargo build --quiet --locked --release -p wm -p wm-portal -p wm-bench --bins --example flow-client
-    ./scripts/share-real "${CARGO_TARGET_DIR:-.target}/release" {{args}}
+    ./scripts/bench/share-real "${CARGO_TARGET_DIR:-.target}/release" {{args}}

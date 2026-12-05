@@ -8,11 +8,11 @@ Review found SysRq disabled, sshd inactive and the seat owner outside the input 
 2. Run `sudo systemctl start sshd`. From a second device, run `ssh <user>@<host>`, confirm `sudo -v` works and keep the login open.
 3. Run `sudo sysctl -w kernel.sysrq=1`. Record the KDE VT with `loginctl show-session "$XDG_SESSION_ID" -p VTNr --value`.
 4. Enable Adaptive Sync in the monitor OSD. Switch to a free text VT, log in, and record its number with `tty`.
-5. Run `nix develop -c scripts/tty-check --dry-run`. Confirm the intended keyboard and pointer are readable and check connector, timing, planes and VRR floor.
+5. Run `nix develop -c scripts/dev/tty-check --dry-run`. Confirm the intended keyboard and pointer are readable and check connector, timing, planes and VRR floor.
 
 ## Run on the text VT
 
-    nix develop -c scripts/tty-check --card card1 --output DP-1 --mode 5120x1440@119.97 --vrr fullscreen --launcher 'wofi --show drun'
+    nix develop -c scripts/dev/tty-check --card card1 --output DP-1 --mode 5120x1440@119.97 --vrr fullscreen --launcher 'wofi --show drun'
 
 - Check background, cursor and OSD timing. Open two terminals with Super+Return. Check typing, repeat, pointer focus, clicks, scroll and launcher dismissal. Exercise the [Phase 1 bindings](phase1.md#keybindings).
 - Run a continuous redraw in foot. Compare tiled and fullscreen OSD refresh. Stop drawing and check the floor near 48 Hz or a panel-reported multiple. Repeat with fixed cadence under `--vrr off` and tiled adaptive cadence under `--vrr always`.
@@ -38,7 +38,7 @@ Use `wm --backend kms --dry-run --hdr on` to inspect the primary plane format, c
 
 On the prepared text VT, run:
 
-    nix develop -c scripts/tty-check --card card1 --output DP-1 --mode 5120x1440@119.97 --hdr on --vrr fullscreen
+    nix develop -c scripts/dev/tty-check --card card1 --output DP-1 --mode 5120x1440@119.97 --hdr on --vrr fullscreen
 
 Check XR30 in the dry run and HDR in the panel OSD. Open `wm-calibrate` and check paper white, highlight clipping and near-black steps. Check fullscreen VRR during continuous redraw. Switch to KDE and back, then exit and verify the prior color mode returns. A rejected HDR modeset logs its reason and retries in SDR. For a blank screen, follow [Recovery](#recovery) from the prepared SSH session.
 
@@ -47,7 +47,7 @@ Check XR30 in the dry run and HDR in the panel OSD. Open `wm-calibrate` and chec
 `--scanout auto` puts client dma-bufs on KMS planes. `just flow kms-planes kms-scanout kms-reject` covers the plane model and the requests against a fake device.
 
 1. Run `wm --backend kms --dry-run --scanout auto`. Check one `scanout` row each for the primary, overlays (highest zpos first) and the cursor, the DCC modifiers listed for the primary, the cursor `max=` and the `refused` rows.
-2. On the prepared text VT, add `--scanout auto` to the `scripts/tty-check` command from [Run on the text VT](#run-on-the-text-vt). Start a fullscreen Vulkan game or `mpv --vo=gpu-next --fs`. The trace must show `planes primary=scanout:<id>`. In `/sys/kernel/debug/dri/1/state`, the primary plane's framebuffer must have the client's size and modifier.
+2. On the prepared text VT, add `--scanout auto` to the `scripts/dev/tty-check` command from [Run on the text VT](#run-on-the-text-vt). Start a fullscreen Vulkan game or `mpv --vo=gpu-next --fs`. The trace must show `planes primary=scanout:<id>`. In `/sys/kernel/debug/dri/1/state`, the primary plane's framebuffer must have the client's size and modifier.
 3. Check for tearing, black frames and stutter at 5120x1440@120 with VRR: while the cursor moves over the scanned-out window, while a popup opens over it, and through a VT switch and back.
 4. Under GPU load, `present` events must keep the refresh rate (`IN_FENCE_FD` must not stall flips).
 5. Look for `kms-reject` in the trace. A refused modifier must compose from then on without black frames.

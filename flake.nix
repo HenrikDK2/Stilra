@@ -77,7 +77,7 @@
       # wm finds panel on PATH; wallpaper and wm-portal sit next to it.
       nested = pkgs.writeShellScriptBin "stilra-nested" ''
         export PATH=${desktop}/bin:${pkgs.dbus}/bin:$PATH
-        exec ${pkgs.python3}/bin/python3 ${./scripts/desktop} --wm ${desktop}/bin/wm "$@"
+        exec ${pkgs.python3}/bin/python3 ${./scripts/dev/desktop} --wm ${desktop}/bin/wm "$@"
       '';
     in {
       devShells.${system}.default = pkgs.mkShell {

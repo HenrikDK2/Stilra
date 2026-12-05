@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Render design mockup states to PNG with headless Chromium and the fonts the CSS names.
+# Usage: nix develop -c scripts/dev/render-design <docs/design/dir> <state>...
+# Needs network only to fetch nixpkgs chromium, inter, noto-fonts on first use.
+set -euo pipefail
+
+design_dir=$1
+shift
+
+chromium_out=$(nix build --no-link --print-out-paths nixpkgs#chromium)
+inter_out=$(nix build --no-link --print-out-paths nixpkgs#inter)
+noto_out=$(nix build --no-link --print-out-paths nixpkgs#noto-fonts)
+
+work_dir=$(mktemp -d)
+trap 'rm -rf "$work_dir"' EXIT
+
+fonts_conf=$work_dir/fonts.conf
+{
+    echo '<?xml version="1.0"?><fontconfig>'
+    echo "<dir>$inter_out/share/fonts</dir><dir>$noto_out/share/fonts</dir>"
+    echo "<cachedir>$work_dir/cache</cachedir>"
+    echo '</fontconfig>'
+} >"$fonts_conf"
+
+export FONTCONFIG_FILE=$fonts_conf
+fontconfig_out=$(nix build --no-link --print-out-paths nixpkgs#fontconfig.bin)
+resolved=$("$fontconfig_out/bin/fc-match" Inter)
+case $resolved in
+    Inter*) ;;
+    *)
+        echo "fc-match Inter resolved to: $resolved" >&2
+        exit 1
+        ;;
+esac
+
+design_dir=$(cd "$design_dir" && pwd)
+for state in "$@"; do
+    "$chromium_out/bin/chromium" --headless --hide-scrollbars --no-sandbox \
+        --user-data-dir="$work_dir/profile" --window-size=1920,1080 \
+        --screenshot="$design_dir/$state.png" \
+        "file://$design_dir/mockup.html?state=$state"
+done

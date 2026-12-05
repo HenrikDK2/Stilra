@@ -5,7 +5,7 @@ import subprocess as sp
 import bench_session as bench
 from bench_drag import PointerClient, grab_target, sweep
 from bench_session import CLOCK, WARMUP, receive, session
-from desktop_core import (  # Re-exported for scripts/bench*.
+from desktop_core import (  # Re-exported for scripts/bench/bench*.
     EFFECTS,
     events,
     first_event_stamp,
