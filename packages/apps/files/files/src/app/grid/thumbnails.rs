@@ -331,11 +331,13 @@ fn image_name(name: &OsStr) -> bool {
         return false;
     };
 
-    ["png", "jpg", "jpeg", "jfif", "ppm", "pgm", "pnm"]
-        .iter()
-        .any(|format| {
-            extension
-                .as_encoded_bytes()
-                .eq_ignore_ascii_case(format.as_bytes())
-        })
+    [
+        "png", "jpg", "jpeg", "jfif", "ppm", "pgm", "pnm", "gif", "bmp", "ico",
+    ]
+    .iter()
+    .any(|format| {
+        extension
+            .as_encoded_bytes()
+            .eq_ignore_ascii_case(format.as_bytes())
+    })
 }

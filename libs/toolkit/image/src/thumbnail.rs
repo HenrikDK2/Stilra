@@ -1,6 +1,6 @@
 //! Cover-cropped, premultiplied thumbnails.
 
-use crate::{Error, Image, JPEG_SOI, JpegScale, PNG_SIGNATURE, jpeg, pnm, preview};
+use crate::{Error, Image, JPEG_SOI, JpegScale, jpeg};
 
 mod memory;
 pub use memory::TileCache;
@@ -29,13 +29,7 @@ impl Tile {
     pub fn decode(bytes: &[u8], size: (usize, usize), limit: usize) -> Result<Self, Error> {
         let is_jpeg = bytes.starts_with(JPEG_SOI);
 
-        let (width, height) = if is_jpeg {
-            jpeg::frame_size(bytes)?
-        } else if bytes.starts_with(PNG_SIGNATURE) {
-            preview::png_size(bytes)?
-        } else {
-            pnm::size(bytes)?
-        };
+        let (width, height) = crate::source_size(bytes)?;
 
         let source_pixels = crate::dimensions(width, height)?;
 

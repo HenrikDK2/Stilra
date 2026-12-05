@@ -1,7 +1,10 @@
-//! Damaged PNG, JPEG and PNM files fail cleanly: no panic, hang or huge allocation.
+//! Damaged image files fail cleanly: no panic, hang or huge allocation.
 
 use stilra_image::{Image, Png, decode};
 use stilra_test::{AllocationCap, AllocationProbe, robustness_capped};
+
+#[path = "support/legacy.rs"]
+mod legacy;
 
 /// Header dimensions legitimately size the output: up to 64 Mpixel x 4 bytes
 /// (`MAX_PIXELS`) or 2 Mi JPEG coefficient blocks x 128 bytes, so the cap is the
@@ -42,5 +45,30 @@ fn decoders_survive_damaged_files() {
 
     robustness_capped("image", &samples, IMAGE_CAP, |bytes| {
         let _ = decode(bytes);
+    });
+}
+
+#[test]
+fn legacy_decoders_survive_damaged_files() {
+    let png = png_sample();
+    let png_icon = legacy::ico(&[((5, 3), &png)]);
+    let rle4 = legacy::rle4();
+    let rle8 = legacy::rle8();
+    let bitfields = legacy::bitfields();
+    let masked = legacy::masked_icon();
+    let samples = [legacy::GIF, &rle4, &rle8, &bitfields, &masked, &png_icon];
+
+    // Check seed validity as well as mutations.
+    for bytes in samples {
+        assert!(decode(bytes).is_ok());
+    }
+
+    assert_eq!(
+        decode(&bitfields).unwrap().pixels,
+        [legacy::RED, legacy::GREEN, legacy::BLUE]
+    );
+    robustness_capped("gif-bmp-ico", &samples, IMAGE_CAP, |bytes| {
+        let _ = decode(bytes);
+        let _ = stilra_image::thumbnail::Tile::decode(bytes, (4, 4), 1024);
     });
 }

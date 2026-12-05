@@ -230,7 +230,7 @@ def files_menu():
 
 
 def named_flows():
-    from files_thumbnail_flow import files_thumbnails
+    from files_thumbnail_flow import files_legacy_thumbnails, files_thumbnails
 
     return {
         "files-navigate": files_navigate,
@@ -240,4 +240,5 @@ def named_flows():
         "files-list-10k": files_large_listing,
         "files-menu": files_menu,
         "files-thumbnails": files_thumbnails,
+        "files-legacy-thumbnails": files_legacy_thumbnails,
     }

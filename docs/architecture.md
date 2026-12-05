@@ -86,7 +86,7 @@ libs/                shared libraries
     wlclient/        lib `stilra-wlclient`: app-owned Wayland loops (`Source`, `Deadline`, `ClientWait`); seat input (`Seat`, `SeatHandler`, raw keys or keymap via `stilra-keymap`, optional repeat); fractional scale and viewport (`SurfaceScale`, `Scaling`, `ScaleHandler`)
       src/           globals, outputs, layer/xdg/lock roles, `BufferedSurface` frame leases over shm `SlotRing` and `FrameClock`, delegate macros, clipboard.rs (blocking `copy` over ext-data-control)
   toolkit/
-    image/           lib `stilra-image`: in-house PNG/JPEG/PPM decoding, PNG encoding (`Png::encode`, banded multithreaded deflate), scaling, bounded PNG/JPEG previews, opaque backdrop blur (`BackdropBlur`) and optional slideshow rendering
+    image/           lib `stilra-image`: in-house PNG/JPEG/PPM/GIF/BMP/ICO decoding, PNG encoding (`Png::encode`, banded multithreaded deflate), scaling, bounded PNG/JPEG previews, opaque backdrop blur (`BackdropBlur`) and optional slideshow rendering
       src/jpeg/      baseline and progressive decode with reduced DCT previews and worker cap; borrowed EXIF orientation, camera, date and thumbnail
       src/png/       PNG row filtering and sample conversion
       src/thumbnail/ cover tiles and bounded memory LRU; optional `thumbnail-cache` adds a disk LRU

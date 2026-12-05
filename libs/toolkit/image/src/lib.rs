@@ -1,10 +1,13 @@
-//! Still image decoding (PNG, JPEG, PNM), PNG encoding and wallpaper scaling.
+//! Still image decoding, PNG encoding and wallpaper scaling.
 
 #![forbid(unsafe_code)]
 
 mod backdrop_blur;
+mod bmp;
 mod crc;
 mod encode;
+mod gif;
+mod ico;
 mod inflate;
 mod jpeg;
 mod png;
@@ -59,13 +62,35 @@ fn dimensions(w: usize, h: usize) -> Result<usize, Error> {
         .ok_or("unsupported image dimensions")
 }
 
-/// Decodes a PNG, JPEG or PNM file, chosen by its leading bytes.
+/// Decodes a PNG, JPEG, GIF, BMP, ICO or PNM file, chosen by its leading bytes.
 pub fn decode(bytes: &[u8]) -> Result<Image, Error> {
     if let Some(chunks) = bytes.strip_prefix(PNG_SIGNATURE) {
         png::decode(chunks)
     } else if bytes.starts_with(JPEG_SOI) {
         jpeg::decode(bytes)
+    } else if gif::matches(bytes) {
+        gif::decode(bytes)
+    } else if bytes.starts_with(b"BM") {
+        bmp::decode(bytes)
+    } else if bytes.starts_with(ico::SIGNATURE) {
+        ico::decode(bytes)
     } else {
         pnm::decode(bytes)
+    }
+}
+
+fn source_size(bytes: &[u8]) -> Result<(usize, usize), Error> {
+    if bytes.starts_with(JPEG_SOI) {
+        jpeg::frame_size(bytes)
+    } else if bytes.starts_with(PNG_SIGNATURE) {
+        preview::png_size(bytes)
+    } else if gif::matches(bytes) {
+        gif::size(bytes)
+    } else if bytes.starts_with(b"BM") {
+        bmp::size(bytes)
+    } else if bytes.starts_with(ico::SIGNATURE) {
+        ico::size(bytes)
+    } else {
+        pnm::size(bytes)
     }
 }
