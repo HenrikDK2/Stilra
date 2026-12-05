@@ -23,6 +23,7 @@ use std::{
 const EVDEV_IOCTL_TYPE: u8 = b'E';
 const EVIOCGID_NUMBER: usize = 0x02;
 const EVIOCGNAME_NUMBER: usize = 0x06;
+const EVIOCGPROP_NUMBER: usize = 0x09;
 const EVIOCGKEY_NUMBER: usize = 0x18;
 /// `EVIOCGBIT(ev, len)` uses request number `0x20 + ev`.
 const EVIOCGBIT_NUMBER_BASE: usize = 0x20;
@@ -137,11 +138,14 @@ impl Device {
             keys: [0; KEY_BITMAP_BYTES],
             relative: [0; RELATIVE_BITMAP_BYTES],
             absolute: [0; ABSOLUTE_BITMAP_BYTES],
+            properties: [0; 4],
         };
 
         self.query(EVIOCGBIT_NUMBER_BASE + EV_KEY, &mut capabilities.keys)?;
         self.query(EVIOCGBIT_NUMBER_BASE + EV_REL, &mut capabilities.relative)?;
         self.query(EVIOCGBIT_NUMBER_BASE + EV_ABS, &mut capabilities.absolute)?;
+        // Older drivers can lack property bits; capability checks still work.
+        let _ = self.query(EVIOCGPROP_NUMBER, &mut capabilities.properties);
 
         Ok(capabilities)
     }
@@ -189,6 +193,7 @@ pub struct Capabilities {
     pub keys: [u8; KEY_BITMAP_BYTES],
     pub relative: [u8; RELATIVE_BITMAP_BYTES],
     pub absolute: [u8; ABSOLUTE_BITMAP_BYTES],
+    properties: [u8; 4],
 }
 
 fn has_code(bitmap: &[u8], code: usize) -> bool {

@@ -48,6 +48,7 @@ pub(super) const INPUT: &[&str] = &[
     "scroll-method",
     "repeat-rate",
     "repeat-delay",
+    "output",
 ];
 pub(super) const SCREENSHARE_DIRECT: &[&str] = &["ask", "allow", "deny"];
 pub(super) const EXCLUDE: &[&str] = &["app-id", "title", "layer", "mode"];

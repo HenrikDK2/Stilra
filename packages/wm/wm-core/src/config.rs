@@ -20,7 +20,11 @@ pub use animations::{Animations, Curve, Motion};
 pub use app::{App, Effects, Window, command_words};
 pub use color::{ColorTuning, Moment, NightLight, Phase, TimeOfYear};
 pub use combo::{Combo, HostKey};
-pub use input::{DEFAULT_REPEAT, InputRule, repeat as key_repeat, resolve as resolve_input};
+pub use input::{
+    DEFAULT_REPEAT, InputRule, output as input_output, repeat as key_repeat,
+    resolve as resolve_input,
+};
+
 pub use outline::Outline;
 pub use parser::Diagnostic;
 pub use screenshare::{

@@ -3,9 +3,13 @@
 
 mod apply;
 pub(crate) mod source;
+pub(crate) mod touch;
 
-use stilra_input::{Event, Mouse, Raw, Settings, Touchpad, codes::*};
-use wm_core::config::{InputRule, key_repeat, resolve_input};
+use stilra_input::{
+    Event, Mouse, Raw, Settings, Touchpad, Touchscreen, codes::*, touchscreen::Range,
+};
+
+use wm_core::config::{InputRule, input_output, key_repeat, resolve_input};
 
 /// Touchpad axis ranges, from the device or a flow.
 #[derive(Clone, Copy)]
@@ -19,6 +23,11 @@ pub(crate) struct PadGeometry {
 #[derive(Clone, Copy)]
 pub(crate) enum Spec {
     Touchpad(PadGeometry),
+    Touchscreen {
+        x: Range,
+        y: Range,
+        single: bool,
+    },
     Mouse,
     /// Only reports typing, for disable-while-typing.
     Keyboard,
@@ -26,6 +35,7 @@ pub(crate) enum Spec {
 
 enum Decoder {
     Touchpad(Box<Touchpad>),
+    Touchscreen(Box<Touchscreen>),
     Mouse(Mouse),
     Keyboard,
 }
@@ -34,6 +44,7 @@ struct Device {
     name: String,
     decoder: Decoder,
     settings: Settings,
+    output: Option<String>,
     /// Bit `code - BTN_LEFT` for each button held.
     pressed: u8,
 }
@@ -50,6 +61,15 @@ impl Device {
                 ))),
                 Settings::default(),
             ),
+            Spec::Touchscreen { x, y, single } => {
+                let decoder = if single {
+                    Touchscreen::single_touch(x, y)
+                } else {
+                    Touchscreen::new(x, y)
+                };
+
+                (Decoder::Touchscreen(Box::new(decoder)), Settings::default())
+            }
             Spec::Mouse => (
                 Decoder::Mouse(Mouse::new(Settings::mouse())),
                 Settings::mouse(),
@@ -58,9 +78,10 @@ impl Device {
         };
 
         let mut device = Self {
-            name: name.to_owned(),
+            name: name.to_ascii_lowercase(),
             decoder,
             settings: base,
+            output: None,
             pressed: 0,
         };
 
@@ -71,11 +92,12 @@ impl Device {
 
     fn configure(&mut self, rules: &[InputRule], base: Settings) {
         self.settings = resolve_input(rules, &self.name, base);
+        self.output = input_output(rules, &self.name);
 
         match &mut self.decoder {
             Decoder::Touchpad(pad) => pad.configure(self.settings),
             Decoder::Mouse(mouse) => mouse.configure(self.settings),
-            Decoder::Keyboard => {}
+            Decoder::Keyboard | Decoder::Touchscreen(_) => {}
         }
     }
 }
@@ -145,7 +167,7 @@ impl Devices {
     }
 
     /// Decodes one record of device `id`; `out` receives what it produced.
-    pub fn feed(&mut self, id: usize, raw: Raw, out: &mut impl FnMut(Event)) {
+    pub fn feed(&mut self, id: usize, raw: Raw, out: &mut impl FnMut(Event, Option<&str>)) {
         let Some(Some(device)) = self.list.get_mut(id) else {
             return;
         };
@@ -161,13 +183,14 @@ impl Devices {
                     *pressed = (*pressed & !(1 << bit)) | (u8::from(down) << bit);
                 }
 
-                out(Event::Button { code, down });
+                out(Event::Button { code, down }, None);
             }
-            other => out(other),
+            other => out(other, device.output.as_deref()),
         };
 
         match &mut device.decoder {
             Decoder::Touchpad(pad) => pad.event(raw, &mut report),
+            Decoder::Touchscreen(screen) => screen.event(raw, &mut report),
             Decoder::Mouse(mouse) => mouse.event(raw, &mut report),
             Decoder::Keyboard if raw.kind == EV_KEY && raw.value == 1 => {
                 self.typing(raw.time_us);

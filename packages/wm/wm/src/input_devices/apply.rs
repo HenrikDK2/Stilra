@@ -15,8 +15,24 @@ impl State {
         // The registry leaves the state while events apply, so applying cannot reach it.
         let mut devices: Devices = std::mem::take(&mut self.devices);
 
+        let mut output_index = None;
+
         for &raw in records {
-            devices.feed(id, raw, &mut |event| self.apply_input(time, event));
+            devices.feed(id, raw, &mut |event, devices_output| match event {
+                Event::TouchDown { .. } | Event::TouchMotion { .. } => {
+                    let index = *output_index.get_or_insert_with(|| {
+                        self.outputs
+                            .iter()
+                            .position(|output| Some(output.name.as_str()) == devices_output)
+                            .unwrap_or(0)
+                    });
+                    self.touch_event(id, time, index, event);
+                }
+                Event::TouchUp { .. } | Event::TouchFrame | Event::TouchCancel => {
+                    self.touch_event(id, time, 0, event);
+                }
+                _ => self.apply_input(time, event),
+            });
         }
 
         self.devices = devices;
@@ -24,6 +40,7 @@ impl State {
 
     /// Applies `input` blocks at startup and on reload, including key repeat.
     pub(crate) fn configure_input(&mut self, rules: Vec<wm_core::config::InputRule>, swipe: bool) {
+        self.cancel_touches();
         self.gestures.workspace_swipe = swipe;
         self.devices.configure(rules);
 

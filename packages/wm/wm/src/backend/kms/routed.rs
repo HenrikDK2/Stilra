@@ -1,4 +1,4 @@
-//! Mice and touchpads: evdev records go to the shared device decoders.
+//! Pointing and touch devices: evdev records go to shared decoders.
 
 use super::Session;
 use crate::{
@@ -6,7 +6,7 @@ use crate::{
     state::State,
 };
 
-use stilra_input::Raw;
+use stilra_input::{Raw, codes, touchscreen::Range};
 use stilra_sys::evdev::{self, Kind};
 use wayland_server::protocol::wl_pointer::ButtonState;
 
@@ -29,7 +29,8 @@ impl Routed {
             Kind::Keyboard => return Some(None),
             Kind::Mouse => Spec::Mouse,
             Kind::Touchpad => Spec::Touchpad(pad_geometry(device)),
-            Kind::Touchscreen | Kind::Tablet | Kind::TabletPad => return None,
+            Kind::Touchscreen => screen_geometry(device)?,
+            Kind::Tablet | Kind::TabletPad => return None,
         };
 
         Some(Some(Self {
@@ -38,6 +39,34 @@ impl Routed {
             id: None,
         }))
     }
+}
+
+fn screen_geometry(device: &evdev::Device) -> Option<Spec> {
+    let range = |axis| {
+        let axis = device.absolute_range(usize::from(axis)).ok()?;
+
+        (axis.maximum > axis.minimum).then_some(Range {
+            minimum: axis.minimum,
+            maximum: axis.maximum,
+        })
+    };
+
+    if let (Some(x), Some(y)) = (
+        range(codes::ABS_MT_POSITION_X),
+        range(codes::ABS_MT_POSITION_Y),
+    ) {
+        return Some(Spec::Touchscreen {
+            x,
+            y,
+            single: false,
+        });
+    }
+
+    Some(Spec::Touchscreen {
+        x: range(codes::ABS_X)?,
+        y: range(codes::ABS_Y)?,
+        single: true,
+    })
 }
 
 /// Reads the pad size and resolution; both axes share the horizontal range if one fails.
@@ -92,10 +121,14 @@ impl Session<'_> {
             .id
             .get_or_insert_with(|| state.devices.add(&routed.name, routed.spec));
 
+        let pointer = matches!(routed.spec, Spec::Mouse | Spec::Touchpad(_));
         state.device_records(id, &records[..batch.len().min(records.len())]);
-        self.cursor_moved = true;
-        self.cursor.x = state.host.position.0 as i32;
-        self.cursor.y = state.host.position.1 as i32;
+
+        if pointer {
+            self.cursor_moved = true;
+            self.cursor.x = state.host.position.0 as i32;
+            self.cursor.y = state.host.position.1 as i32;
+        }
     }
 
     /// Releases the buttons a routed device held when it went away.
@@ -110,6 +143,7 @@ impl Session<'_> {
         };
 
         let time = (stilra_sys::time::monotonic_ns() / 1_000_000) as u32;
+        state.cancel_touch_device(id);
 
         for code in state.devices.remove(id) {
             state.pointer_button(time, u32::from(code), ButtonState::Released);

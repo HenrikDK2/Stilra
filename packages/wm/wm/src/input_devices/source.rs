@@ -1,7 +1,7 @@
 //! Fake input devices for flows: FIFOs carrying raw `input_event` records.
 //!
 //! `WM_TEST_EVDEV` lists `kind:name:path` entries separated by commas, with
-//! kind `touchpad`, `mouse` or `keyboard`. No real device is opened.
+//! kind `touchpad`, `touchscreen`, `mouse` or `keyboard`. No real device is opened.
 
 use super::{Devices, PadGeometry, Spec};
 use crate::state::State;
@@ -11,7 +11,7 @@ use std::{
     os::{fd::AsFd, unix::fs::OpenOptionsExt},
 };
 
-use stilra_input::Raw;
+use stilra_input::{Raw, touchscreen::Range};
 use stilra_sys::event::Poll;
 
 /// Poll tokens of fake devices: `FIRST_TOKEN + index`.
@@ -29,6 +29,11 @@ const FAKE_PAD: PadGeometry = PadGeometry {
     width: 1000,
     units_per_mm_x: 10,
     units_per_mm_y: 10,
+};
+
+const FAKE_SCREEN: Range = Range {
+    minimum: 0,
+    maximum: 1000,
 };
 
 /// Whether `token` belongs to a fake device.
@@ -78,6 +83,11 @@ impl FakeDevices {
 
             let spec = match kind {
                 "touchpad" => Spec::Touchpad(FAKE_PAD),
+                "touchscreen" => Spec::Touchscreen {
+                    x: FAKE_SCREEN,
+                    y: FAKE_SCREEN,
+                    single: false,
+                },
                 "mouse" => Spec::Mouse,
                 "keyboard" => Spec::Keyboard,
                 _ => return Err(io::Error::other(format!("bad device kind {kind}"))),

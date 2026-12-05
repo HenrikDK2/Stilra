@@ -56,6 +56,7 @@ fn apply_input_setting(rule: &mut InputRule, key: &str, value: Word, errors: &mu
                 .ok();
         }
         "speed" => rule.speed = number(value, &SPEED, "-1 to 1", errors),
+        "output" => rule.output = Some(value.text.to_owned()),
         "natural-scroll" => rule.natural_scroll = yes_no(value, "a scroll setting", errors),
         "tap" => rule.tap = yes_no(value, "a tap setting", errors),
         "left-handed" => rule.left_handed = yes_no(value, "a handedness setting", errors),

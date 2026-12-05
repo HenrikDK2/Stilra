@@ -155,6 +155,7 @@ handlers/cursor_surface.rs  `wl_pointer.set_cursor` surfaces: pixels of role-les
 cursor_theme.rs  Xcursor theme lookup and image loading (no wm state); kms/cursor.rs cursor plane buffers (device cap size, software fallback for larger images) and software blend, nested/cursor.rs forwards the shape to the host
 input.rs       keyboard routing (input/pass.rs: `global-keys`/`exclusive-keys`); commands.rs applies wm-core actions
 input_devices.rs  device registry (`Devices`: decoders, per-device `Settings` from `input` blocks, live reload, key repeat); input_devices/apply.rs delivers events to pointer/clients, source.rs fake devices for flows (`WM_TEST_EVDEV`, FIFOs of input_event records; scripts/flows/input_devices.py); kms/routed.rs feeds mice and touchpads of the KMS session into it
+input_devices/touch.rs  wl_touch contact routing and focus, with device coordinates normalized by libs/input/src/touchscreen.rs
 handlers/pointer_gestures.rs  zwp_pointer_gestures_v1 (swipe, pinch, hold to the client under the pointer) and the workspace swipe
 pointer.rs     pointer focus and button delivery
 overlay.rs     config error panel and embedded overlay/font.rs glyphs

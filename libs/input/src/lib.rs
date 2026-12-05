@@ -28,9 +28,11 @@ pub mod event;
 mod mouse;
 pub mod settings;
 mod touchpad;
+pub mod touchscreen;
 
 pub use accel::{Accel, Profile};
 pub use event::{Event, Raw};
 pub use mouse::Mouse;
 pub use settings::{Scroll, ScrollMethod, Settings};
 pub use touchpad::Touchpad;
+pub use touchscreen::Touchscreen;

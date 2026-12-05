@@ -212,6 +212,7 @@ impl State {
 
     /// Lock state changed: redraw everything, move focus and pointer.
     fn session_changed(&mut self) {
+        self.cancel_touches();
         self.dirty.add(self.bounds());
         self.arrange();
         self.pointer_leave();

@@ -177,6 +177,7 @@ impl State {
         self.keyboards.retain(|k| k.object.is_alive());
         self.wl_outputs.retain(Resource::is_alive);
         self.pointers.retain(Resource::is_alive);
+        self.cleanup_touch();
         let mut changed = false;
         let mut has_alpha = false;
 

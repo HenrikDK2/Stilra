@@ -10,6 +10,28 @@ struct Logger {
     configured: bool,
 }
 
+impl Dispatch<wl_touch::WlTouch, ()> for Logger {
+    fn event(
+        _: &mut Self,
+        _: &wl_touch::WlTouch,
+        event: wl_touch::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        use wl_touch::Event::*;
+
+        match event {
+            Down { id, x, y, .. } => eprintln!("touch down {id} {x:.0} {y:.0}"),
+            Motion { id, x, y, .. } => eprintln!("touch motion {id} {x:.0} {y:.0}"),
+            Up { id, .. } => eprintln!("touch up {id}"),
+            Cancel => eprintln!("touch cancel"),
+            Frame => eprintln!("touch frame"),
+            _ => {}
+        }
+    }
+}
+
 delegate_noop!(Logger: ignore wl_compositor::WlCompositor);
 delegate_noop!(Logger: ignore wl_shm::WlShm);
 delegate_noop!(Logger: ignore wl_shm_pool::WlShmPool);
@@ -173,6 +195,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let shell = globals.bind::<shell::ZwlrLayerShellV1, _, _>(handle, 1..=4, ())?;
     let seat = globals.bind::<wl_seat::WlSeat, _, _>(handle, 1..=5, ())?;
     let pointer = seat.get_pointer(handle, ());
+    seat.get_touch(handle, ());
     let gestures = globals.bind::<gestures::ZwpPointerGesturesV1, _, _>(handle, 1..=3, ())?;
     gestures.get_swipe_gesture(&pointer, handle, ());
     gestures.get_pinch_gesture(&pointer, handle, ());

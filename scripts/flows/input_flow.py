@@ -2,6 +2,7 @@
 
 from color_tuning_flow import reconfigure
 from flow_session import line
+from multi_output_flow import pointer
 from input_devices import (
     BTN_LEFT,
     BTN_RIGHT,
@@ -16,6 +17,40 @@ from input_devices import (
 )
 
 MOUSE = ("mouse", "Test Mouse")
+SCREEN = ("touchscreen", "Test Screen")
+
+
+def input_touchscreen():
+    with devices("", SCREEN) as (s, client, fakes):
+        screen = fakes["touchscreen"]
+        screen.down(1_000, (0, 500, 500), (1, 250, 250))
+        line(client.stderr, rb"^touch down 0 160 120$")
+        line(client.stderr, rb"^touch down 1 80 60$")
+        line(client.stderr, rb"^touch frame$")
+        screen.move(2_000, (0, 750, 750))
+        line(client.stderr, rb"^touch motion 0 239 179$")
+        line(client.stderr, rb"^touch frame$")
+        screen.up(3_000, 0)
+        line(client.stderr, rb"^touch up 0$")
+        line(client.stderr, rb"^touch frame$")
+        screen.send(4_000, (0, 3, 0))
+        line(client.stderr, rb"^touch cancel$")
+        s.finish()
+
+
+def input_touchscreen_output():
+    config = "animations = off\ninput *screen {\n output = WM-2\n}\n"
+
+    with devices(config, SCREEN, window=False, outputs=2) as (s, _, fakes):
+        s.client(31)
+        pointer(s, "move", 480, 120)
+        right = s.client(63)
+        s.send("Super+1")
+        s.frame((0, 0, bytes([68, 164, 218])), (480, 120, 63))
+        fakes["touchscreen"].down(1_000, (0, 500, 500))
+        line(right.stderr, rb"entered")
+        s.frame((320, 0, bytes([68, 164, 218])))
+        s.finish()
 
 
 def moved(client, mouse, dx, gap_us):
@@ -88,4 +123,10 @@ def input_buttons():
         line(client.stderr, rb"^button 273 down$")
 
 
-INPUT_FLOWS = (input_accel, input_scroll, input_buttons)
+INPUT_FLOWS = (
+    input_accel,
+    input_scroll,
+    input_buttons,
+    input_touchscreen,
+    input_touchscreen_output,
+)

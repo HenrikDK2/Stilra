@@ -62,4 +62,21 @@ pub enum Event {
     HoldEnd {
         cancelled: bool,
     },
+    /// A touchscreen contact began; `x` and `y` are 0..1 across the screen.
+    TouchDown {
+        slot: u32,
+        x: f64,
+        y: f64,
+    },
+    TouchMotion {
+        slot: u32,
+        x: f64,
+        y: f64,
+    },
+    TouchUp {
+        slot: u32,
+    },
+    /// End of one device report: clients apply the touch changes together.
+    TouchFrame,
+    TouchCancel,
 }

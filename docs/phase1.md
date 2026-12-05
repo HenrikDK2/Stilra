@@ -544,7 +544,7 @@ Design: [multi-output](design/multi-output.md).
 
 ## Input devices
 
-Mice and touchpads (`libs/input`, `input_devices/`) are decoded by wm itself from evdev records; KMS reads every mouse and touchpad, keyboards keep their own path. Touchscreens, tablets and extra keyboard layouts are not read yet.
+Mice, touchpads and touchscreens (`libs/input`, `input_devices/`) are decoded by wm from evdev records. Keyboards keep their own path.
 
 `input <pattern> { ... }` blocks set options for devices whose name matches (lowercase wildcard `*` at either end, no spaces; later blocks win). Keys: `accel = flat|adaptive`, `speed = -1..1`, `natural-scroll`, `tap`, `left-handed`, `disable-while-typing` (yes/no), `scroll-method = two-finger|edge|on-button-down|none`, `repeat-rate = 1..200`, `repeat-delay = 50..5000` (seat keyboard; last block setting them wins). Defaults: mice flat, no accel change, wheel only; touchpads adaptive, tap on, two-finger scroll, typing protection on. Changes apply live on reload, including `repeat_info` to bound keyboards. Left-handed swaps left and right buttons of that device.
 
@@ -552,7 +552,9 @@ Touchpad: a tap (touch under 200 ms, travel under 2 mm) clicks left, two fingers
 
 `zwp_pointer_gestures_v1` v3 sends pinch (two fingers: scale, rotation), hold (three or four fingers resting) and swipe (three or four fingers, after 3 mm; a hold ends cancelled) to the client under the pointer. Three- and four-finger swipes that start horizontal switch workspace after 80 px (left = next, right = previous) and do not reach clients; `workspace-swipe = no` sends them to clients. Leftover: the slide does not follow the fingers; it is the normal timed workspace slide.
 
-Flows drive fake devices: `WM_TEST_EVDEV=kind:name:fifo,...` (headless only; kind `touchpad`, `mouse`, `keyboard`) reads `input_event` records from the FIFOs; no real device is opened.
+Touchscreen: `output = <connector-name>` in a matching input block maps the device to that output. The primary output is used when the mapping is absent or the connector is unavailable. A touch down focuses the hit window without moving the pointer. Each contact delivers `wl_touch` events to its initial surface, batched by evdev report. Device loss and dropped reports cancel affected sequences.
+
+Flows drive fake devices: `WM_TEST_EVDEV=kind:name:fifo,...` (headless only; kind `touchpad`, `touchscreen`, `mouse`, `keyboard`) reads `input_event` records from the FIFOs; no real device is opened.
 
 ## Input lock
 

@@ -206,7 +206,11 @@ impl<'a> Session<'a> {
                 continue;
             };
 
-            if let Err(e) = d.grab(true) {
+            if matches!(
+                kind,
+                evdev::Kind::Keyboard | evdev::Kind::Mouse | evdev::Kind::Touchpad
+            ) && let Err(e) = d.grab(true)
+            {
                 eprintln!("skipping {}: {e}", path.display());
                 continue;
             }

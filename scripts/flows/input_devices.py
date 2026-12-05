@@ -86,10 +86,10 @@ class Pad(Fake):
 
 
 @contextmanager
-def devices(config, *specs, window=True):
+def devices(config, *specs, window=True, outputs=1, size="320x240"):
     """A session with fake devices; yields `(s, client, fakes)`.
 
-    `specs` are `(kind, name)` with kind `touchpad`, `mouse` or `keyboard`;
+    `specs` are `(kind, name)` with kind `touchpad`, `touchscreen`, `mouse` or `keyboard`;
     `fakes` maps each kind to its device. `client` is the logging window.
     """
     with scratch() as directory:
@@ -102,8 +102,8 @@ def devices(config, *specs, window=True):
 
         env = {"WM_TEST_EVDEV": ",".join(entries)}
 
-        with session(env=env, config=config) as s:
-            classes = {"touchpad": Pad, "mouse": Fake, "keyboard": Fake}
+        with session("--outputs", str(outputs), "--size", size, env=env, config=config) as s:
+            classes = {"touchpad": Pad, "touchscreen": Pad, "mouse": Fake, "keyboard": Fake}
             fakes = {
                 kind: classes[kind](directory / f"{kind}-{index}")
                 for index, (kind, _) in enumerate(specs)
