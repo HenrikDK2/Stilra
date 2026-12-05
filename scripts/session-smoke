@@ -35,6 +35,7 @@ from layout_flow import (
     FOCUS,
     layout,
     layouts,
+    retile,
     terminals,
 )
 from config_flow import (
@@ -245,6 +246,7 @@ if __name__ == "__main__":
             panel_icons,
             popup,
             reopen,
+            retile,
             share_actions,
             share_launch,
             share_pacing,

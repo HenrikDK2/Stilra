@@ -103,9 +103,10 @@ def floating(session, line, BIN, BG, FOCUS):
         os.waitid(os.P_PID, slow.pid, os.WSTOPPED)
         pointer("drag", "right", 121, 91)
         pointer("move", 111, 81)
-        s.pixels((108, 78, FOCUS), (112, 82, BG), (120, 90, 63), (199, 149, 63))
+        # The stopped client owes the new size: its last buffer pads the grown tile.
+        s.pixels((108, 78, FOCUS), (112, 82, 63), (120, 90, 63), (199, 149, 63))
         pointer("move", 101, 71)
-        s.pixels((98, 68, FOCUS), (103, 73, BG), (120, 90, 63), (199, 149, 63))
+        s.pixels((98, 68, FOCUS), (103, 73, 63), (120, 90, 63), (199, 149, 63))
         pointer("button", "right", "up")
         os.kill(slow.pid, signal.SIGCONT)
         s.finish()

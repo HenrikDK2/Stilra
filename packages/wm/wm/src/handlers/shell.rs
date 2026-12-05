@@ -216,10 +216,12 @@ requests!(
     |s, _obj, req, surface, init| {
         match req {
             xdg_surface::Request::AckConfigure { serial } => {
-                if let Some(top) = s.surface_mut(surface)
-                    && top.resize_serial == Some(serial)
-                {
-                    top.resize_serial = None;
+                if let Some(top) = s.surface_mut(surface) {
+                    top.size.acked(serial);
+
+                    if top.resize_serial == Some(serial) {
+                        top.resize_serial = None;
+                    }
                 }
             }
             xdg_surface::Request::GetToplevel { id } => {

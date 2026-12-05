@@ -67,6 +67,7 @@ mod panel_client;
 mod policy_client;
 mod popup_client;
 mod presentation_client;
+mod resize_client;
 mod screencopy_client;
 mod share_client;
 mod subsurface_client;
@@ -105,6 +106,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     if mode == "shared-window" {
         return window_client::run();
+    }
+
+    if mode == "resize" {
+        return resize_client::run();
     }
 
     if mode == "blur" {

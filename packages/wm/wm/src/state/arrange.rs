@@ -116,6 +116,8 @@ impl State {
             top.configure(w, h, states);
             self.serial = self.serial.wrapping_add(1);
             xdg.configure(self.serial);
+            let size_changed = s.configured.is_none_or(|old| (old.0, old.1) != (w, h));
+            s.size.configured(size_changed, self.serial);
 
             if self.model.floating(s.id) {
                 s.resize_serial = Some(self.serial);

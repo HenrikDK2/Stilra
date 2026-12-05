@@ -20,6 +20,7 @@ fn image_rect(s: &Surface) -> Rect {
 }
 
 mod limited;
+mod pad;
 mod paint;
 use paint::paint;
 
