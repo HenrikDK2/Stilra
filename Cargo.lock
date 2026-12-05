@@ -49,6 +49,7 @@ dependencies = [
  "stilra-sys",
  "stilra-time",
  "stilra-udisks",
+ "stilra-ui",
 ]
 
 [[package]]
@@ -66,6 +67,7 @@ dependencies = [
  "stilra-app",
  "stilra-config",
  "stilra-desktop",
+ "stilra-icons",
  "stilra-image",
  "stilra-log",
  "stilra-os",
@@ -360,6 +362,7 @@ version = "0.1.0"
 dependencies = [
  "stilra-desktop",
  "stilra-image",
+ "stilra-log",
  "stilra-os",
  "stilra-raster",
  "stilra-svg",

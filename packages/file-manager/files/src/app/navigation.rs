@@ -155,7 +155,7 @@ impl App {
             Ok(entries) => self.install_listing(visit, entries, watch),
             Err(error) => {
                 self.navigation.retired.extend(watch);
-                self.status = format!("Could not open {}: {error}", visit.path.display());
+                self.report(format!("Could not open {}: {error}", visit.path.display()));
                 self.pathbar.failed = self.pathbar.edit.is_some();
                 self.started = true;
                 self.invalidate();

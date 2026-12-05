@@ -65,8 +65,27 @@ def files_properties():
         display.send("Escape")
 
 
+def files_trash_error():
+    def prepare(home):
+        (home / "shot.png").touch(mode=0o600)
+        trash = home.parent / "app-data" / "Trash"
+        (trash / "info").mkdir(parents=True)
+        (trash / "info").chmod(0o777)
+
+    with files_session(prepare=prepare) as (display, app, home, _):
+        line(app.stderr, b"files-ready")
+        display.send("Down", "code111")
+        line(app.stderr, rb"files-op-error .*Unsafe Trash directory")
+        line(app.stderr, rb"category=app .*Could not trash: .*Unsafe Trash directory")
+        assert (home / "shot.png").exists()
+        line(app.stderr, b"files-presented")
+        display.send("Tab", "Tab", "Return")
+        line(app.stderr, b"files-op-done kind=trash status=cancel")
+
+
 def named_flows():
     return {
         "files-open-with": files_open_with,
         "files-properties": files_properties,
+        "files-trash-error": files_trash_error,
     }

@@ -12,3 +12,4 @@ stilra-image = { workspace = true }
 stilra-svg = { workspace = true }
 stilra-os = { workspace = true }
 stilra-desktop = { workspace = true }
+stilra-log = { workspace = true }

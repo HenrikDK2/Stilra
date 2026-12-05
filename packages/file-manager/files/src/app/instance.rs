@@ -54,7 +54,20 @@ impl Shared {
         self.0
             .children
             .borrow_mut()
-            .retain_mut(|child| matches!(child.try_wait(), Ok(None)));
+            .retain_mut(|child| match child.try_wait() {
+                Ok(None) => true,
+                Ok(Some(status)) => {
+                    if !status.success() {
+                        stilra_log::warn!("launch", "Child {} exited with {status}", child.id());
+                    }
+
+                    false
+                }
+                Err(error) => {
+                    stilra_log::warn!("launch", "Could not wait for child {}: {error}", child.id());
+                    false
+                }
+            });
     }
 }
 

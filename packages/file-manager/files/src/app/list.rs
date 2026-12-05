@@ -228,8 +228,8 @@ impl List {
 pub(super) fn preview(kind: Kind, tile: Option<&Tile>) -> ItemPreview<'_> {
     match tile {
         Some(tile) => ItemPreview::Image(tile.size, &tile.pixels),
-        None if kind.is_directory() => ItemPreview::Glyph("▱", true),
-        None => ItemPreview::Glyph("▤", false),
+        None if kind.is_directory() => ItemPreview::Icon(stilra_app::ui::IconKind::Folder, true),
+        None => ItemPreview::Icon(stilra_app::ui::IconKind::File, false),
     }
 }
 

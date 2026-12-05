@@ -240,6 +240,7 @@ def files_menu():
 
 def named_flows():
     import files_thumbnail_flow as thumbnails
+    import files_visual_flow as visuals
 
     return {
         "files-navigate": files_navigate,
@@ -248,6 +249,8 @@ def named_flows():
         "files-bookmark-drag": files_bookmark_drag,
         "files-list-10k": files_large_listing,
         "files-menu": files_menu,
+        "files-fractional-menu": visuals.files_fractional_menu,
+        "files-theme-icons": visuals.files_theme_icons,
         "files-instance": files_instance,
         "files-activation": files_activation,
         "files-thumbnails": thumbnails.files_thumbnails,

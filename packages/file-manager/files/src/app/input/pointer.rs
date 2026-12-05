@@ -154,22 +154,22 @@ impl App {
                 let menu = if kind.is_directory() {
                     MenuKind::Folder
                 } else {
-                    MenuKind::Context
+                    MenuKind::Context(self.seat.serial())
                 };
                 (menu, Some(path))
             } else {
-                (MenuKind::Context, None)
+                (MenuKind::Context(self.seat.serial()), None)
             }
         } else {
             return;
         };
 
-        if let MenuKind::Context = kind
+        if let MenuKind::Context(serial) = kind
             && let Some(path) = target
         {
             self.probe_archive(
                 path,
-                crate::app::ops_ui::ArchiveIntent::Menu((x, y), self.seat.serial()),
+                crate::app::ops_ui::ArchiveIntent::Menu((x, y), serial),
             );
         } else {
             self.show_menu(kind, (x, y), target);

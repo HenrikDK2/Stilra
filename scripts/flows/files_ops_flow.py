@@ -240,12 +240,20 @@ def files_edit_trash_delete():
         done(app, "rename")
         source = home / "r.txt"
         assert source.read_text() == "incoming"
+        source.chmod(0o600)
+        trash = home.parent / "app-data" / "Trash"
+
+        for directory in (trash, trash / "files", trash / "info"):
+            directory.mkdir(parents=True, exist_ok=True)
+            directory.chmod(0o755)
+
         display.send("F5")
         listed(app, 2)
         display.send("Down", "Down", "code111")
-        done(app, "trash")
-        trash = home.parent / "app-data" / "Trash"
+        outcome = line(app.stderr, rb"files-op-(done kind=trash status=ok|error)")
+        assert b"status=ok" in outcome, outcome
         assert (trash / "files" / source.name).read_text() == "incoming"
+        assert (trash / "files" / source.name).stat().st_mode & 0o777 == 0o600
         assert "DeletionDate=" in (trash / "info" / "r.txt.trashinfo").read_text()
         display.send("Ctrl+z")
         done(app, "undo")

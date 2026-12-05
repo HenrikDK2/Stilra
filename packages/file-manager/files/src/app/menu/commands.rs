@@ -23,13 +23,13 @@ impl PopupMenu {
                 MenuItem::Row("Copy"),
                 MenuItem::Row("Rename"),
                 MenuItem::Row("Move to Trash"),
-                MenuItem::Row("Open with ▸"),
+                MenuItem::Submenu("Open with"),
             ],
             MenuKind::GridMore => &[
                 MenuItem::Row("New window"),
                 MenuItem::Toggle("Show hidden files", hidden),
                 MenuItem::Row("Keyboard shortcuts"),
-                MenuItem::Row("Sort by ▸"),
+                MenuItem::Submenu("Sort by"),
             ],
             MenuKind::Sort => &[
                 MenuItem::Row("Name"),
@@ -42,16 +42,16 @@ impl PopupMenu {
                 MenuItem::Toggle("Show hidden files", hidden),
                 MenuItem::Row("Keyboard shortcuts"),
             ],
-            MenuKind::Context if self.target.is_some() => &[
+            MenuKind::Context(_) if self.target.is_some() => &[
                 MenuItem::Row("Open"),
-                MenuItem::Row("Open with ▸"),
+                MenuItem::Submenu("Open with"),
                 MenuItem::Row("Cut"),
                 MenuItem::Row("Copy"),
                 MenuItem::Row("Rename"),
                 MenuItem::Row("Move to Trash"),
                 MenuItem::Row("Properties"),
             ],
-            MenuKind::Context => &[
+            MenuKind::Context(_) => &[
                 MenuItem::Row("New folder"),
                 paste("Paste"),
                 MenuItem::Row("Open in terminal"),
@@ -112,7 +112,7 @@ impl PopupMenu {
                 self.target.clone().map(Command::Flash)
             }
 
-            (MenuKind::Context | MenuKind::Archive(..), MenuAction::Activate(7))
+            (MenuKind::Context(_) | MenuKind::Archive(..), MenuAction::Activate(7))
             | (MenuKind::Folder, MenuAction::Activate(9))
                 if matches!(self.compress, Some(MenuItem::Row(_))) =>
             {
@@ -134,7 +134,7 @@ impl PopupMenu {
             (MenuKind::Folder, MenuAction::Activate(7)) => {
                 Some(Command::Bookmark(Bookmark::Add, self.target.clone()?))
             }
-            (MenuKind::Context, MenuAction::Activate(3)) if self.target.is_none() => {
+            (MenuKind::Context(_), MenuAction::Activate(3)) if self.target.is_none() => {
                 Some(Command::Operation(Action::Bookmark))
             }
             (MenuKind::More | MenuKind::GridMore, MenuAction::Activate(0)) => {
@@ -154,11 +154,11 @@ impl PopupMenu {
                     .map(Command::Sort)
             }
             (
-                MenuKind::Context | MenuKind::Folder | MenuKind::Place | MenuKind::Device,
+                MenuKind::Context(_) | MenuKind::Folder | MenuKind::Place | MenuKind::Device,
                 MenuAction::Activate(0),
             ) if let Some(target) = &self.target => Some(Command::Open(target.clone())),
 
-            (MenuKind::Context, MenuAction::Activate(1))
+            (MenuKind::Context(_), MenuAction::Activate(1))
             | (MenuKind::Archive(..), MenuAction::Activate(6))
                 if self.target.is_some() =>
             {
@@ -168,11 +168,11 @@ impl PopupMenu {
             (MenuKind::Device, MenuAction::Activate(2)) => {
                 self.target.clone().map(Command::DeviceProperties)
             }
-            (MenuKind::Context, MenuAction::Activate(6))
+            (MenuKind::Context(_), MenuAction::Activate(6))
             | (MenuKind::Folder, MenuAction::Activate(8)) => {
                 self.target.clone().map(Command::Properties)
             }
-            (MenuKind::Context, MenuAction::Activate(index)) => self.context_operation(index),
+            (MenuKind::Context(_), MenuAction::Activate(index)) => self.context_operation(index),
             (MenuKind::Folder, MenuAction::Activate(4)) if self.paste => {
                 self.target.clone().map(Command::PasteInto)
             }

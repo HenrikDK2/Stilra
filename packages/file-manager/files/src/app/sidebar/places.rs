@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use files_ops::places::Place;
-use stilra_app::ui::{Brush, Rect, widgets::SectionList};
+use stilra_app::ui::{Brush, IconKind, Rect, widgets::SectionList};
 
 pub(super) fn paint(brush: &mut Brush, area: Rect, place: &Place, current: &Path) {
     paint_row(
@@ -10,23 +10,30 @@ pub(super) fn paint(brush: &mut Brush, area: Rect, place: &Place, current: &Path
         place,
         current,
         match place.name.as_str() {
-            "Home" => "⌂",
-            "Desktop" => "▣",
-            "Downloads" => "↓",
-            "Music" => "♫",
-            "Pictures" => "▧",
-            "Videos" => "▷",
-            name if name.starts_with("Trash") => "♲",
-            _ => "▱",
+            "Home" => IconKind::Home,
+            "Desktop" => IconKind::Monitor,
+            "Downloads" => IconKind::Download,
+            "Music" => IconKind::Headphones,
+            "Pictures" => IconKind::Picture,
+            "Videos" => IconKind::Play,
+            name if name.starts_with("Trash") => IconKind::Trash,
+            _ => IconKind::Folder,
         },
     );
 }
 
-pub(super) fn paint_row(brush: &mut Brush, area: Rect, place: &Place, current: &Path, icon: &str) {
-    SectionList::<3>::paint_link(
+pub(super) fn paint_row(
+    brush: &mut Brush,
+    area: Rect,
+    place: &Place,
+    current: &Path,
+    icon: IconKind,
+) {
+    SectionList::<3>::paint_icon_link(
         brush,
         area,
-        [icon, &place.name],
+        icon,
+        &place.name,
         place.path == current,
         place.available,
     );

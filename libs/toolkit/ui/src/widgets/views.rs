@@ -103,6 +103,7 @@ impl ListView {
 pub enum ItemPreview<'a> {
     Image((usize, usize), &'a [u32]),
     Glyph(&'a str, bool),
+    Icon(crate::IconKind, bool),
 }
 
 impl ItemPreview<'_> {
@@ -117,6 +118,14 @@ impl ItemPreview<'_> {
                 };
                 brush.caption(glyph, Style::new(size, 500), area, ink);
             }
+            Self::Icon(kind, accent) => {
+                let ink = if accent {
+                    brush.theme.accent_text
+                } else {
+                    brush.theme.text2
+                };
+                brush.painter.file_symbol(kind, area, size, ink);
+            }
         }
     }
 
@@ -125,7 +134,7 @@ impl ItemPreview<'_> {
 
         let preview = match self {
             Self::Image(..) => Rect::new(icon.x + 1, icon.y + (icon.height - 22) / 2, 22, 22),
-            Self::Glyph(..) => icon,
+            Self::Glyph(..) | Self::Icon(..) => icon,
         };
 
         self.paint(brush, preview, 4, 20);

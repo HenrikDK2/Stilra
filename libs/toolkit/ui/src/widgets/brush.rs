@@ -186,6 +186,24 @@ impl<'a, 'p> Brush<'a, 'p> {
         );
     }
 
+    /// Paint a popover with a soft edge extending into its transparent margin.
+    pub fn shadowed_popover(&mut self, area: Rect, radius: i32, margin: i32) {
+        let strength = self.theme.shadow;
+
+        for spread in [margin, margin / 2, margin / 4] {
+            self.painter.fill(
+                area.inset(-spread),
+                radius + spread,
+                Rgba {
+                    alpha: strength.alpha / 5,
+                    ..strength
+                },
+            );
+        }
+
+        self.popover(area, radius, true);
+    }
+
     /// Paint a rounded fill and an optional one-pixel stroke.
     pub fn frame(&mut self, area: Rect, radius: i32, fill: Rgba, border: Option<Rgba>) {
         self.painter.fill(area, radius, fill);

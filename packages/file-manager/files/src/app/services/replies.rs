@@ -39,6 +39,16 @@ impl App {
                 self.zone = zone;
                 self.damage.add(self.layout.list.area());
             }
+            Loaded::FileSymbols(symbols) => {
+                self.window.shapes.set_file_symbols(symbols);
+
+                if let Some(viewport) = &mut self.window.viewport {
+                    viewport.invalidate();
+                }
+
+                self.invalidate();
+                self.trace.emit(format_args!("files-symbols-ready"));
+            }
             Loaded::Listed(result, watch) => self.listed(token, result, watch),
             Loaded::Completed(result) if token == self.navigation.generation => {
                 self.path_completion(result)

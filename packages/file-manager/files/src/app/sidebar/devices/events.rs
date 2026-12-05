@@ -132,6 +132,7 @@ impl App {
                 outcome.drive
             )),
             Err(error) => {
+                stilra_log::warn!("operation", "Drive {}: {}", outcome.drive, error.message);
                 let terminal = error.busy.then(|| error.mounts.first().cloned()).flatten();
 
                 let text = if error.busy {

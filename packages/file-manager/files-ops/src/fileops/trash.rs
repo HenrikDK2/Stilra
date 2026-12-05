@@ -44,7 +44,7 @@ impl Stored {
 pub(super) fn put(source: &Path, cancel: &AtomicBool) -> io::Result<Stored> {
     checkpoint(cancel)?;
     let uid = effective_uid()?;
-    let (root, original) = location(source, uid)?;
+    let (root, original, home) = location(source, uid)?;
     let files = root.join("files");
     let info = root.join("info");
 
@@ -53,7 +53,7 @@ pub(super) fn put(source: &Path, cancel: &AtomicBool) -> io::Result<Stored> {
     }
 
     for directory in [&root, &files, &info] {
-        private_directory(directory, uid)?;
+        trash_directory(directory, uid, home)?;
     }
 
     if source.symlink_metadata()?.is_dir()
@@ -111,7 +111,7 @@ pub(super) fn put(source: &Path, cancel: &AtomicBool) -> io::Result<Stored> {
     Err(io::Error::other("No available Trash name"))
 }
 
-fn location(source: &Path, uid: u32) -> io::Result<(PathBuf, PathBuf)> {
+fn location(source: &Path, uid: u32) -> io::Result<(PathBuf, PathBuf, bool)> {
     let data = stilra_os::xdg::data_home()
         .ok_or_else(|| io::Error::other("Trash location unavailable"))?;
     fs::create_dir_all(&data)?;
@@ -119,7 +119,7 @@ fn location(source: &Path, uid: u32) -> io::Result<(PathBuf, PathBuf)> {
     let metadata = source.symlink_metadata()?;
 
     if metadata.dev() == data.metadata()?.dev() {
-        return Ok((data.join("Trash"), source.to_owned()));
+        return Ok((data.join("Trash"), source.to_owned(), true));
     }
 
     let absolute = source
@@ -147,7 +147,7 @@ fn location(source: &Path, uid: u32) -> io::Result<(PathBuf, PathBuf)> {
     {
         let private = shared.join(uid.to_string());
 
-        if private_directory(&private, uid).is_ok() {
+        if trash_directory(&private, uid, false).is_ok() {
             private
         } else {
             fallback
@@ -156,16 +156,20 @@ fn location(source: &Path, uid: u32) -> io::Result<(PathBuf, PathBuf)> {
         fallback
     };
 
-    Ok((root, original.to_owned()))
+    Ok((root, original.to_owned(), false))
 }
 
-fn private_directory(path: &Path, uid: u32) -> io::Result<()> {
+fn trash_directory(path: &Path, uid: u32, home: bool) -> io::Result<()> {
     match DirBuilder::new().mode(0o700).create(path) {
         Ok(()) => Ok(()),
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
             let metadata = path.symlink_metadata()?;
 
-            if metadata.is_dir() && metadata.uid() == uid && metadata.mode() & 0o077 == 0 {
+            // Existing home trashes may have been created with the desktop's umask.
+            // Top-directory trashes still have to be private on a shared filesystem.
+            let forbidden = if home { 0o022 } else { 0o077 };
+
+            if metadata.is_dir() && metadata.uid() == uid && metadata.mode() & forbidden == 0 {
                 Ok(())
             } else {
                 Err(io::Error::new(

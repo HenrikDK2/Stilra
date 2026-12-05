@@ -35,6 +35,7 @@ use super::{
 const PLACES_TOKEN: u64 = 0;
 const DEVICES_TOKEN: u64 = 1;
 const TIME_ZONE_TOKEN: u64 = u64::MAX;
+const FILE_SYMBOLS_TOKEN: u64 = u64::MAX - 14;
 const QUIET_NS: u64 = 1_000_000_000;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -191,6 +192,12 @@ impl App {
 
             if self.window.first_frame == window::FirstFrame::Submitted {
                 self.window.first_frame = window::FirstFrame::Presented;
+                self.lanes.load(
+                    FILE_SYMBOLS_TOKEN,
+                    None,
+                    Priority::Prefetch,
+                    Task::FileSymbols,
+                );
                 self.trace
                     .emit(format_args!("files-ready ns={}", now - self.trace.start));
             }
@@ -318,6 +325,7 @@ impl App {
     }
 
     pub(super) fn report(&mut self, message: String) {
+        stilra_log::warn!("app", "{message}");
         self.status = message;
         self.damage.add(self.layout.footer);
     }

@@ -56,8 +56,8 @@ libs/                shared libraries
     wlclient/        lib `stilra-wlclient`: app-owned Wayland loops (`Source`, `Deadline`, `ClientWait`)
   toolkit/
     image/           lib `stilra-image`: image codecs, scaling, previews, backdrop blur and slideshows
-    raster/          lib `stilra-raster`: anti-aliased path fill/stroke, rounded rects, shadows, icon set, premultiplied blits with optional masks
-    icons/           lib `stilra-icons`: freedesktop icon themes (index.theme, icon-theme.cache, Inherits chain, stepped file search), PNG/SVG loading, cached canvas paint and queued idle loading
+    raster/          lib `stilra-raster`: anti-aliased path fill/stroke, rounded rects, shadows, bundled interface icons, premultiplied blits with optional masks
+    icons/           lib `stilra-icons`: freedesktop icon themes including NixOS profiles, PNG/SVG loading, cached app icon paint and worker-loaded file symbols
     svg/             lib `stilra-svg`: static SVG renderer for icons (paths, shapes, gradients, transforms, clip paths, simple CSS) over `stilra-raster`
     font/            lib `stilra-font`: TrueType/OpenType parsing, variable weights, glyph cache, line layout
     ui/              lib `stilra-ui`: geometry, damage, theme, painting, input, widgets and text

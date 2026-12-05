@@ -255,6 +255,24 @@ impl<'a> Painter<'a> {
         );
     }
 
+    /// File or place icon with optional theme artwork and a built-in fallback.
+    pub fn file_symbol(&mut self, kind: IconKind, rect: Rect, size: i32, rgba: Rgba) {
+        #[cfg(feature = "icons")]
+        {
+            let size = size.min(rect.width).min(rect.height);
+
+            if size > 0 && self.clip.intersects(rect) {
+                let area = rect.place(size, size, 0.5, 0.5).scaled(self.scale).raster();
+
+                if self.shapes.paint_file_symbol(&mut self.canvas, kind, area) {
+                    return;
+                }
+            }
+        }
+
+        self.glyph(0, kind, rect, size, rgba);
+    }
+
     /// One line of `text` centered in `rect`, shrunk to fit its height.
     pub fn label(
         &mut self,
