@@ -274,6 +274,9 @@ if __name__ == "__main__":
             "gaps": lambda: gaps_flow.run(session, line, BG, FOCUS, DIM),
             "neighbors": lambda: gaps_flow.neighbors(session, FOCUS),
             "floating": lambda: pointer_flows.floating(session, line, BIN, BG, FOCUS),
+            "float-border": lambda: pointer_flows.float_border(
+                session, line, BIN, HELPER, BG, FOCUS
+            ),
             "nested": lambda: pointer_flows.nested(session, line, BIN, HELPER, BG),
             "layer-zones": panel_flow.zones,
             "panel-config": panel_config,

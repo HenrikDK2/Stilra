@@ -192,6 +192,7 @@ Tooling:
 - Limits: client min/max size respected; at least 32 px of the window stays on the output.
 - `Mod+Arrow` picks floating and tiled windows alike by geometry. For overlapping windows, use center direction; ties prefer the nearer center. `Mod+Shift+Arrow` on a floating window moves it by 5 % of the output. Fullscreen works on floating windows.
 - Drags never wait for the client: the window moves with the last committed buffer; resize configures are throttled to one in flight.
+- The border hugs the committed buffer, not the configured size: a resize drag asks for a size clamped to the client's min/max, and the border follows once the client commits its answer (size increments may make it smaller).
 - Trace: `float <window id>:<0|1>`.
 
 ## Translucency, blur, frost

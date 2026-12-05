@@ -26,6 +26,10 @@ impl State {
             };
             let active = focus == Some(s.id);
             let border = s.layer.is_none() && full != Some(s.id);
+            // The configured size comes from `wanted`; the drawn tile may hug the buffer.
+            let wanted = rect;
+            let floating = self.model.floating(s.id);
+            let rect = wanted.map(|r| s.tile(r, floating, border));
 
             if rect != s.rect || s.border != border {
                 if let Some(r) = s.rect {
@@ -56,8 +60,10 @@ impl State {
             s.active = active;
             s.border = border;
 
-            if rect.is_some() && s.top.is_some() {
-                let r = s.content();
+            if let Some(wanted) = wanted
+                && s.top.is_some()
+            {
+                let r = if border { wanted.inset() } else { wanted };
                 s.next_configure = Some((r.w.max(1), r.h.max(1), active, full == Some(s.id)))
             }
         }

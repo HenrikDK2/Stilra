@@ -4,21 +4,69 @@ import os
 import signal
 import subprocess as sp
 
+from frame_pixels import Frame
+
+
+def pointer_stream(s, line, BIN):
+    """A `send(*args)` that drives `wm-bench pointer` in session `s`."""
+    process = s.process([BIN / "wm-bench", "pointer"], stdin=sp.PIPE, stdout=sp.PIPE)
+    line(process.stdout, rb"^ready$")
+
+    def send(*args):
+        process.stdin.write((" ".join(map(str, args)) + "\n").encode())
+        process.stdin.flush()
+        line(process.stdout, rb"^\d+$")
+
+    return send
+
+
+def float_border(session, line, BIN, HELPER, BG, FOCUS):
+    """The border hugs the size a floating client commits, not the size wm asked for."""
+
+    def window(frame, width, height):
+        # The window starts centered, its 80x64 content at (120, 88), and grows
+        # to the bottom right.
+        content = frame.crop(120, 88, width, height)
+        assert content == Frame.solid(width, height, 127), (width, height)
+        right, bottom = 120 + width, 88 + height
+
+        for x, y, color in [
+            (right, 88, FOCUS),
+            (right + 1, bottom + 1, FOCUS),
+            (right + 2, 88, BG),
+            (120, bottom, FOCUS),
+            (120, bottom + 2, BG),
+        ]:
+            assert frame.pixel(x, y) == tuple(color), (x, y, frame.pixel(x, y), color)
+
+    with session(config="app resize {\n floating = yes\n}") as s:
+        pointer = pointer_stream(s, line, BIN)
+        client = s.process([HELPER, "resize", "127", "step"], stderr=sp.PIPE)
+        line(client.stderr, rb"^committed 80x64$")
+        line(client.stderr, b"entered")
+        window(s.frame(), 80, 64)
+
+        # Asked for 117x93, the client answers in 16 px cells.
+        pointer("drag", "right", 198, 150)
+        pointer("move", 235, 179)
+        line(client.stderr, rb"^configure 117x93$")
+        line(client.stderr, rb"^committed 112x80$")
+        window(s.frame(), 112, 80)
+
+        # The drag clamps to the client's 200x150 maximum.
+        pointer("move", 319, 239)
+        line(client.stderr, rb"^configure 200x150$")
+        line(client.stderr, rb"^committed 192x144$")
+        pointer("button", "right", "up")
+        window(s.frame(), 192, 144)
+        s.finish()
+
+    print("floating border hugs committed size, drag clamps to max passed")
+
 
 def floating(session, line, BIN, BG, FOCUS):
-    def pointer_stream(s):
-        process = s.process([BIN / "wm-bench", "pointer"], stdin=sp.PIPE, stdout=sp.PIPE)
-        line(process.stdout, rb"^ready$")
-
-        def send(*args):
-            process.stdin.write((" ".join(map(str, args)) + "\n").encode())
-            process.stdin.flush()
-            line(process.stdout, rb"^\d+$")
-
-        return send
-
     with session(config="app tool* {\n floating = yes\n}") as s:
-        pointer = pointer_stream(s)
+        pointer = pointer_stream(s, line, BIN)
         s.client(31)
         b = s.client(63, "fullscreen-float")
         s.send("Super+t")
@@ -73,7 +121,7 @@ def floating(session, line, BIN, BG, FOCUS):
         assert sum(event == ["float", "2:1"] for event in trace) == 2 and ["float", "2:0"] in trace
 
     with session() as s:
-        pointer = pointer_stream(s)
+        pointer = pointer_stream(s, line, BIN)
         client = s.client(31, "title")
         pointer("move", 80, 60)
         pointer("button", "left", "down")
@@ -97,16 +145,17 @@ def floating(session, line, BIN, BG, FOCUS):
         assert [e[1] for e in trace if e[0] == "float"] == ["1:1", "1:0", "1:1"]
 
     with session(config="app tool {\n floating = yes\n}") as s:
-        pointer = pointer_stream(s)
+        pointer = pointer_stream(s, line, BIN)
         slow = s.client(63, "float", "tool")
         os.kill(slow.pid, signal.SIGSTOP)
         os.waitid(os.P_PID, slow.pid, os.WSTOPPED)
         pointer("drag", "right", 121, 91)
         pointer("move", 111, 81)
-        # The stopped client owes the new size: its last buffer pads the grown tile.
-        s.pixels((108, 78, FOCUS), (112, 82, 63), (120, 90, 63), (199, 149, 63))
+        # The stopped client has not answered: the border keeps hugging its buffer.
+        hugging = (119, 89, FOCUS), (201, 151, FOCUS), (120, 90, 63), (199, 149, 63)
+        s.pixels((108, 78, BG), (112, 82, BG), *hugging)
         pointer("move", 101, 71)
-        s.pixels((98, 68, FOCUS), (103, 73, 63), (120, 90, 63), (199, 149, 63))
+        s.pixels((98, 68, BG), (103, 73, BG), *hugging)
         pointer("button", "right", "up")
         os.kill(slow.pid, signal.SIGCONT)
         s.finish()

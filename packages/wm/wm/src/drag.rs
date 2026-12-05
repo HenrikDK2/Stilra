@@ -175,10 +175,18 @@ impl State {
             s.prefer_size = false;
         }
 
+        let before = self.model.rect(d.id);
         self.model.place(d.id, r);
-        let new = self.model.rect(d.id);
+        let wanted = self.model.rect(d.id);
+        let new = wanted.map(|r| s.tile(r, true, s.border));
 
-        if s.rect != new {
+        if s.rect == new {
+            // A resize the client has not answered yet moves no pixels, but its
+            // configure still has to go out.
+            if d.resize && wanted != before {
+                self.arrange();
+            }
+        } else {
             self.panel.dirty = true;
             self.xwindows_changed |= s.xwindow.is_some();
             let old = s.rect.unwrap();

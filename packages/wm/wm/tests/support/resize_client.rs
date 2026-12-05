@@ -1,14 +1,15 @@
 //! A toplevel that answers resizes like a real terminal, for the resize flows.
 //!
 //! `resize <color> lazy|step` maps an XRGB toplevel filled with `color` and app
-//! id `resize`, sized by its first configure (80x60 for 0x0). Later configures:
+//! id `resize`, sized by its first configure (80x64 for 0x0). Later configures:
 //!
 //! - `lazy` acks at once but defers the new buffer until the next key press,
 //!   printing `deferred <w>x<h>`.
 //! - `step` commits at once, rounded down to 16 px cells within its 40x30 min
 //!   and 200x150 max size, like a terminal with size increments.
 //!
-//! Every buffer commit prints `committed <w>x<h>`; keyboard focus prints `entered`.
+//! Every configure prints `configure <w>x<h>`, every buffer commit
+//! `committed <w>x<h>`; keyboard focus prints `entered`.
 use super::*;
 use std::os::unix::fs::FileExt;
 
@@ -32,7 +33,7 @@ impl Window {
         let (width, height) = self.configured;
 
         if width == 0 || height == 0 {
-            return (80, 60);
+            return (80, 64);
         }
 
         if self.lazy {
@@ -45,7 +46,7 @@ impl Window {
         (width, height)
     }
 
-    fn commit(&mut self, handle: &QueueHandle<Self>) {
+    fn commit(&mut self, handle: &QueueHandle<Self>, connection: &Connection) {
         let (width, height) = self.size();
         let format = wl_shm::Format::Xrgb8888;
         let buffer = self
@@ -60,7 +61,68 @@ impl Window {
         self.buffers.push(buffer);
         self.mapped = true;
         self.deferred = false;
+
+        // The flow reads this line as "wm has the commit": send it first.
+        if connection.flush().is_err() {
+            std::process::exit(1);
+        }
+
         eprintln!("committed {width}x{height}");
+    }
+}
+
+/// Lets the small `float`, `fullscreen-float` and `title` windows of the main flow
+/// client follow their configured size within their 40x30 to 120x90 limits, like
+/// real apps; fullscreen ignores the limits.
+pub(super) struct Follow {
+    pub(super) pool: wl_shm_pool::WlShmPool,
+    pub(super) format: wl_shm::Format,
+    pub(super) size: (i32, i32),
+}
+
+impl Follow {
+    /// A new buffer when the configure changes the size this window draws.
+    pub(super) fn configure(
+        &mut self,
+        (width, height): (i32, i32),
+        fullscreen: bool,
+        handle: &QueueHandle<Client>,
+    ) -> Option<wl_buffer::WlBuffer> {
+        // 0x0 asks for the preferred size.
+        let size = if width == 0 || height == 0 {
+            (80, 60)
+        } else if fullscreen {
+            (width.min(320), height.min(240))
+        } else {
+            (width.clamp(40, 120), height.clamp(30, 90))
+        };
+
+        if size == self.size {
+            return None;
+        }
+
+        self.size = size;
+
+        Some(
+            self.pool
+                .create_buffer(0, size.0, size.1, STRIDE, self.format, handle, ()),
+        )
+    }
+}
+
+impl Client {
+    /// Draw the next frames at the configured size when this window follows it.
+    pub(super) fn follow_configure(
+        &mut self,
+        size: (i32, i32),
+        fullscreen: bool,
+        handle: &QueueHandle<Self>,
+    ) {
+        if let Some(follow) = &mut self.follow
+            && let Some(buffer) = follow.configure(size, fullscreen, handle)
+        {
+            self.buffer = buffer;
+        }
     }
 }
 
@@ -124,6 +186,7 @@ impl Dispatch<xdg_toplevel::XdgToplevel, ()> for Window {
     ) {
         if let xdg_toplevel::Event::Configure { width, height, .. } = event {
             window.configured = (width, height);
+            eprintln!("configure {width}x{height}");
         }
     }
 }
@@ -134,7 +197,7 @@ impl Dispatch<xdg_surface::XdgSurface, ()> for Window {
         xdg: &xdg_surface::XdgSurface,
         event: xdg_surface::Event,
         _: &(),
-        _: &Connection,
+        connection: &Connection,
         handle: &QueueHandle<Self>,
     ) {
         let xdg_surface::Event::Configure { serial } = event else {
@@ -148,7 +211,7 @@ impl Dispatch<xdg_surface::XdgSurface, ()> for Window {
             window.deferred = true;
             eprintln!("deferred {width}x{height}");
         } else {
-            window.commit(handle);
+            window.commit(handle, connection);
         }
     }
 }
@@ -159,7 +222,7 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Window {
         _: &wl_keyboard::WlKeyboard,
         event: wl_keyboard::Event,
         _: &(),
-        _: &Connection,
+        connection: &Connection,
         handle: &QueueHandle<Self>,
     ) {
         match event {
@@ -167,7 +230,7 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Window {
             wl_keyboard::Event::Key {
                 state: wayland_client::WEnum::Value(wl_keyboard::KeyState::Pressed),
                 ..
-            } if window.deferred => window.commit(handle),
+            } if window.deferred => window.commit(handle, connection),
             _ => {}
         }
     }
