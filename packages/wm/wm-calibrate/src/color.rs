@@ -64,12 +64,12 @@ impl Dispatch<feedback::WpColorManagementSurfaceFeedbackV1, ()> for State {
         if let feedback::Event::PreferredChanged { .. } = event {
             let fresh = surface_feedback.get_preferred(queue, ());
 
-            if let Some(old) = state.color.preferred.replace(fresh) {
+            if let Some(old) = state.model.color.preferred.replace(fresh) {
                 old.destroy();
             }
 
-            state.color.bt2020 = false;
-            state.color.st2084 = false;
+            state.model.color.bt2020 = false;
+            state.model.color.st2084 = false;
         }
     }
 }
@@ -83,7 +83,7 @@ impl Dispatch<image::WpImageDescriptionV1, ()> for State {
         _: &Connection,
         queue: &QueueHandle<Self>,
     ) {
-        if state.color.preferred.as_ref() != Some(description) {
+        if state.model.color.preferred.as_ref() != Some(description) {
             return;
         }
 
@@ -100,19 +100,19 @@ impl Dispatch<image::WpImageDescriptionV1, ()> for State {
 impl State {
     /// Tags the surface with the preferred description when `pq`, or clears a previous tag.
     fn apply_description(&mut self, pq: bool) {
-        let surface = self.color.surface.as_ref().unwrap();
+        let surface = self.model.color.surface.as_ref().unwrap();
 
         if pq {
             surface.set_image_description(
-                self.color.preferred.as_ref().unwrap(),
+                self.model.color.preferred.as_ref().unwrap(),
                 manager::RenderIntent::Perceptual,
             );
-        } else if self.color.pq {
+        } else if self.model.color.pq {
             surface.unset_image_description();
         }
 
-        self.dirty |= pq || self.color.pq;
-        self.color.pq = pq;
+        self.dirty |= pq || self.model.color.pq;
+        self.model.color.pq = pq;
     }
 }
 
@@ -125,19 +125,19 @@ impl Dispatch<info::WpImageDescriptionInfoV1, image::WpImageDescriptionV1> for S
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        if state.color.preferred.as_ref() != Some(description) {
+        if state.model.color.preferred.as_ref() != Some(description) {
             return;
         }
 
         match event {
             info::Event::PrimariesNamed { primaries } => {
-                state.color.bt2020 = primaries == WEnum::Value(manager::Primaries::Bt2020);
+                state.model.color.bt2020 = primaries == WEnum::Value(manager::Primaries::Bt2020);
             }
             info::Event::TfNamed { tf } => {
-                state.color.st2084 = tf == WEnum::Value(manager::TransferFunction::St2084Pq);
+                state.model.color.st2084 = tf == WEnum::Value(manager::TransferFunction::St2084Pq);
             }
             info::Event::Done => {
-                let is_pq = state.color.bt2020 && state.color.st2084;
+                let is_pq = state.model.color.bt2020 && state.model.color.st2084;
 
                 state.apply_description(is_pq);
             }

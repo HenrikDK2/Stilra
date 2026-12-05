@@ -1,0 +1,12 @@
+[package]
+name = "stilra-app"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-wlclient.workspace = true
+stilra-sys.workspace = true
+wayland-client = "0.31"
