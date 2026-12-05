@@ -223,6 +223,7 @@ def security_context():
         "wm_panel_v1",
         "wm_share_launcher_v1",
         "wp_security_context_manager_v1",
+        "wp_drm_lease_device_v1",
         "zwlr_data_control_manager_v1",
         "zwlr_foreign_toplevel_manager_v1",
         "zwlr_layer_shell_v1",
@@ -233,7 +234,7 @@ def security_context():
     }
     ordinary = {"wl_compositor", "wl_seat", "wl_shm", "xdg_wm_base", "wp_viewporter"}
 
-    with session() as s:
+    with session("--planes", "default", "--kms-fake", "default") as s:
         client = s.process([HELPER, "security-context"], stderr=sp.PIPE)
         sandbox = line(client.stderr, b"^globals sandbox ").split()[2:]
         normal = line(client.stderr, b"^globals normal ").split()[2:]
@@ -246,6 +247,7 @@ def security_context():
     normal = {name.decode() for name in normal}
     assert ordinary <= sandbox, sandbox
     assert not privileged & sandbox, privileged & sandbox
+    assert "wp_drm_lease_device_v1" in normal
     # An ordinary connection still sees them.
     visible = {
         "ext_data_control_manager_v1",
@@ -279,6 +281,16 @@ def foreign_export():
     assert len(floats) == 1 and floats[0].endswith(":1"), floats
 
 
+def drm_lease():
+    with session() as s:
+        assert s.process([HELPER, "drm-lease-absent"]).wait() == 0
+        s.finish()
+
+    with session("--planes", "default", "--kms-fake", "default") as s:
+        assert s.process([HELPER, "drm-lease-fake"]).wait() == 0
+        s.finish()
+
+
 def named_flows():
     """Protocol batch flows by name, for the session-smoke runner."""
     return {
@@ -291,4 +303,5 @@ def named_flows():
         "toplevel-tag": toplevel_tag,
         "security-context": security_context,
         "foreign-export": foreign_export,
+        "drm-lease": drm_lease,
     }

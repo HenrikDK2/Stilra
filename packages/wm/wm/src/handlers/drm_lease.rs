@@ -1,0 +1,202 @@
+//! Device-free DRM lease simulation for the headless fake KMS device.
+use super::*;
+use std::{os::fd::AsFd, sync::Mutex};
+use stilra_sys::eventfd::EventFd;
+use wayland_protocols::wp::drm_lease::v1::server::{
+    wp_drm_lease_connector_v1 as connector, wp_drm_lease_device_v1 as device,
+    wp_drm_lease_request_v1 as request, wp_drm_lease_v1 as lease,
+};
+
+const CONNECTOR_ID: u32 = 91;
+
+struct Binding {
+    device: device::WpDrmLeaseDeviceV1,
+    connector: Option<connector::WpDrmLeaseConnectorV1>,
+}
+
+#[derive(Default)]
+pub(crate) struct FakeLeases {
+    bindings: Vec<Binding>,
+    active: Option<lease::WpDrmLeaseV1>,
+}
+
+impl Binding {
+    fn advertise(&mut self, display: &DisplayHandle) {
+        let Some(client) = self.device.client() else {
+            return;
+        };
+
+        if let Ok(connector) = client.create_resource::<connector::WpDrmLeaseConnectorV1, _, State>(
+            display,
+            1,
+            self.device.clone(),
+        ) {
+            self.device.connector(&connector);
+            connector.name("FAKE-VR-1".into());
+            connector.description("Fake non-desktop connector".into());
+            connector.connector_id(CONNECTOR_ID);
+            connector.done();
+            self.connector = Some(connector);
+        }
+    }
+}
+
+impl FakeLeases {
+    fn reap(&mut self, display: &DisplayHandle) {
+        self.bindings.retain(|binding| binding.device.is_alive());
+
+        if self.active.as_ref().is_some_and(|lease| !lease.is_alive()) {
+            self.restore(display);
+        }
+    }
+
+    fn restore(&mut self, display: &DisplayHandle) {
+        self.active = None;
+
+        for binding in &mut self.bindings {
+            binding.advertise(display);
+            binding.device.done();
+        }
+    }
+}
+
+pub(super) fn register(display: &DisplayHandle) {
+    display.create_global::<State, device::WpDrmLeaseDeviceV1, _>(1, ());
+}
+
+restricted!(device::WpDrmLeaseDeviceV1, |state, object| {
+    let Ok(fd) = EventFd::new(0, false) else {
+        object.post_error(0u32, "cannot allocate fake DRM descriptor");
+        return;
+    };
+
+    let display = object.handle().upgrade().expect("bound global").into();
+    state.fake_leases.reap(&display);
+    object.drm_fd(fd.as_fd());
+    let mut binding = Binding {
+        device: object,
+        connector: None,
+    };
+
+    if state.fake_leases.active.is_none() {
+        binding.advertise(&display);
+    }
+
+    binding.device.done();
+    state.fake_leases.bindings.push(binding);
+});
+
+struct LeaseRequest {
+    device: device::WpDrmLeaseDeviceV1,
+    connector: Mutex<Option<connector::WpDrmLeaseConnectorV1>>,
+}
+
+requests!(
+    device::WpDrmLeaseDeviceV1,
+    (),
+    |_state, object, message, _data, init| {
+        match message {
+            device::Request::CreateLeaseRequest { id } => {
+                init.init(
+                    id,
+                    LeaseRequest {
+                        device: object.clone(),
+                        connector: Mutex::default(),
+                    },
+                );
+            }
+            device::Request::Release => object.released(),
+            _ => {}
+        }
+    }
+);
+
+requests!(
+    connector::WpDrmLeaseConnectorV1,
+    device::WpDrmLeaseDeviceV1,
+    |_state, _object, _message, _data, _init| {}
+);
+
+requests!(
+    request::WpDrmLeaseRequestV1,
+    LeaseRequest,
+    |state, object, message, data, init| {
+        let mut selected = data.connector.lock().unwrap();
+
+        match message {
+            request::Request::RequestConnector { connector } => {
+                if connector.data::<device::WpDrmLeaseDeviceV1>() != Some(&data.device) {
+                    object.post_error(
+                        request::Error::WrongDevice,
+                        "connector belongs to another device",
+                    );
+                } else if selected.is_some() {
+                    object.post_error(
+                        request::Error::DuplicateConnector,
+                        "connector already requested",
+                    );
+                } else {
+                    *selected = Some(connector);
+                }
+            }
+            request::Request::Submit { id } => {
+                let Some(connector) = selected.take() else {
+                    init.post_error(id, request::Error::EmptyLease, "no connector requested");
+                    return;
+                };
+
+                let lease = init.init(id, ());
+                let display = lease.handle().upgrade().expect("new lease").into();
+                state.fake_leases.reap(&display);
+                let available = state
+                    .fake_leases
+                    .bindings
+                    .iter()
+                    .any(|binding| binding.connector.as_ref() == Some(&connector));
+
+                if available && let Ok(fd) = EventFd::new(0, false) {
+                    for binding in &mut state.fake_leases.bindings {
+                        if let Some(connector) = binding.connector.take().filter(Resource::is_alive)
+                        {
+                            connector.withdrawn();
+                        }
+
+                        binding.device.done();
+                    }
+
+                    lease.lease_fd(fd.as_fd());
+                    state.fake_leases.active = Some(lease);
+                } else {
+                    lease.finished();
+                }
+            }
+            _ => {}
+        }
+    }
+);
+
+impl Dispatch<lease::WpDrmLeaseV1, ()> for State {
+    fn request(
+        _: &mut Self,
+        _: &Client,
+        _: &lease::WpDrmLeaseV1,
+        _: lease::Request,
+        _: &(),
+        _: &DisplayHandle,
+        _: &mut DataInit<'_, Self>,
+    ) {
+    }
+
+    fn destroyed(
+        state: &mut Self,
+        _: wayland_server::backend::ClientId,
+        object: &lease::WpDrmLeaseV1,
+        _: &(),
+    ) {
+        if state.fake_leases.active.as_ref() == Some(object)
+            && let Some(handle) = object.handle().upgrade()
+        {
+            state.fake_leases.restore(&handle.into());
+        }
+    }
+}

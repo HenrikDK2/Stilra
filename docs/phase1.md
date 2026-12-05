@@ -597,6 +597,8 @@ Exception: surfaces in a captured toplevel's tree that are hidden (covered, othe
 
 ## Small protocols
 
+- `wp_drm_lease_device_v1`: restricted to ordinary clients in headless `--planes default --kms-fake default` sessions. Advertises the fake non-desktop connector `FAKE-VR-1`. Grant withdraws it, a competing request finishes without a lease, and destroying the lease or disconnecting restores the connector. Device and lease descriptors are fake eventfds. No hardware DRM path.
+
 - `zxdg_decoration_manager_v1`: wm draws every border, so each toplevel gets `server_side`, again after every `set_mode` and `unset_mode`. A second decoration object for one toplevel is `already_constructed`; destroying it allows a new one.
 - `wp_single_pixel_buffer_manager_v1`: `create_u32_rgba_buffer` makes a 1x1 premultiplied Argb8888 `wl_buffer` (high byte of each channel). It is a shm buffer over one memfd page, so it commits, releases and survives `wl_buffer.destroy` like any shm buffer; with a `wp_viewport` destination the viewport resample fills the surface with the color (rows of one color are expanded before resampling).
 - `wp_alpha_modifier_v1`: `set_multiplier` (32-bit, applied on commit like the buffer; subsurfaces cache it) multiplies the surface's window opacity (rules and animation included) in every compose path; the factor is rounded to whole percent. Destroying the object restores full opacity on the next commit. Second object for a surface: `already_constructed`. Applies to its own surface only, not subsurfaces.

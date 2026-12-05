@@ -76,6 +76,7 @@ pub(crate) mod cursor_surface;
 mod data_control;
 mod data_device;
 mod decoration;
+pub(crate) mod drm_lease;
 mod ext_data_control;
 pub mod foreign_toplevel;
 mod foreign_toplevel_list;
@@ -117,7 +118,11 @@ mod workspace;
 mod xdg_dialog;
 pub(crate) mod xdg_foreign;
 mod xwayland_shell;
-pub fn register(d: &DisplayHandle, headless: bool) -> std::io::Result<()> {
+pub fn register(d: &DisplayHandle, headless: bool, fake_kms: bool) -> std::io::Result<()> {
+    if headless && fake_kms {
+        drm_lease::register(d);
+    }
+
     pointer_gestures::register(d);
 
     if headless {

@@ -105,7 +105,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let name = socket.socket_name().unwrap().to_str().unwrap();
     let mut d = Display::new()?;
     let mut handle = d.handle();
-    handlers::register(&handle, backend == "headless")?;
+    handlers::register(&handle, backend == "headless", kms_options.fake.is_some())?;
 
     let commands = |c: &Config| config::commands(c, &terminal, &launcher);
     let (term, launch) = commands(&config);
