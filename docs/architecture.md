@@ -75,8 +75,8 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
     pulse/           lib `stilra-pulse`: Pulse native sinks, sources and playback streams; command.rs encodes controls; link.rs handles inotify reconnect
     pipewire/        lib `stilra-pipewire`: pure PipeWire native protocol codec and client-node state machine; no fds, no syscalls
       src/node/      client-node v6 video-source state machine and driver cycle
-    wlclient/        lib `stilra-wlclient`: Wayland client parts; app owns the loop (Source fd + prepare/dispatch, Deadline timerfd); seat input (`Seat`, `SeatHandler`, keymap via `stilra-keymap`, key repeat via `Seat::next_repeat`); `scale.rs` fractional scale + viewport per surface (`SurfaceScale`, `Scaling`, `ScaleHandler`)
-      src/           globals (version caps), output tracker, shm SlotRing, layer and xdg window/popup surfaces, frame clock, delegate macros, clipboard.rs (blocking `copy` over ext-data-control)
+    wlclient/        lib `stilra-wlclient`: app-owned Wayland loops (`Source`, `Deadline`, `ClientWait`); seat input (`Seat`, `SeatHandler`, raw keys or keymap via `stilra-keymap`, optional repeat); fractional scale and viewport (`SurfaceScale`, `Scaling`, `ScaleHandler`)
+      src/           globals, outputs, layer/xdg/lock roles, `BufferedSurface` frame leases over shm `SlotRing` and `FrameClock`, delegate macros, clipboard.rs (blocking `copy` over ext-data-control)
     color/           lib `stilra-color`: pure color model and transforms (HDR/SDR); color temperature gains (`temperature.rs`), ICC display profiles to primaries (`icc.rs`: matrix and LUT, v2/v4); `Rgba` straight 8-bit color (hex, premultiply, lerp) shared by raster, svg, config
     keymap/          lib `stilra-keymap`: XKB v1 text keymap -> keysym + char per evdev key and modifier state; repeat flags; bundled US and US/German keymaps
       src/parse/     sections -> definitions; src/compile/ -> flat tables; src/keysyms.txt name/Unicode table

@@ -1,12 +1,15 @@
 use super::State;
-use stilra_wlclient::{Scale, ScaleHandler, XdgHandler, xdg::Configure};
-use wayland_client::protocol::{wl_keyboard, wl_seat};
-use wayland_client::{Connection, Dispatch, QueueHandle, WEnum};
+use stilra_wlclient::{
+    KeyEvent, Scale, ScaleHandler, Seat, SeatHandler, XdgHandler, xdg::Configure,
+};
+
+use wayland_client::protocol::wl_surface::WlSurface;
 
 stilra_wlclient::delegate_core!(State);
 stilra_wlclient::delegate_registry!(State);
 stilra_wlclient::delegate_xdg!(State);
 stilra_wlclient::delegate_scaling!(State);
+stilra_wlclient::delegate_seat!(State);
 
 impl ScaleHandler for State {
     type Key = ();
@@ -38,46 +41,18 @@ impl XdgHandler for State {
     }
 }
 
-impl Dispatch<wl_seat::WlSeat, ()> for State {
-    fn event(
-        state: &mut Self,
-        seat: &wl_seat::WlSeat,
-        event: wl_seat::Event,
-        _: &(),
-        _: &Connection,
-        queue: &QueueHandle<Self>,
-    ) {
-        if let wl_seat::Event::Capabilities {
-            capabilities: WEnum::Value(cap),
-        } = event
-        {
-            if cap.contains(wl_seat::Capability::Keyboard) {
-                state
-                    .keyboard
-                    .get_or_insert_with(|| seat.get_keyboard(queue, ()));
-            } else if let Some(keyboard) = state.keyboard.take() {
-                keyboard.release();
-            }
-        }
-    }
-}
+impl SeatHandler for State {
+    type Key = ();
 
-impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
-    fn event(
-        state: &mut Self,
-        _: &wl_keyboard::WlKeyboard,
-        event: wl_keyboard::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let wl_keyboard::Event::Key {
-            key,
-            state: WEnum::Value(wl_keyboard::KeyState::Pressed),
-            ..
-        } = event
-        {
-            state.key(key);
-        }
+    fn seat(&mut self) -> &mut Seat<()> {
+        &mut self.seat
+    }
+
+    fn focus_key(&self, surface: &WlSurface) -> Option<()> {
+        (surface == self.window.surface()).then_some(())
+    }
+
+    fn key_event(&mut self, _: (), event: KeyEvent) {
+        self.key(event.key);
     }
 }

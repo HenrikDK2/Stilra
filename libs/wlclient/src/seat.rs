@@ -148,8 +148,16 @@ pub trait SeatHandler: Sized + 'static {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SeatBuilder {
     pointer: bool,
-    keyboard: bool,
-    repeat: bool,
+    keyboard: KeyboardMode,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum KeyboardMode {
+    #[default]
+    Disabled,
+    Raw,
+    Translated,
+    Repeat,
 }
 
 impl SeatBuilder {
@@ -161,14 +169,27 @@ impl SeatBuilder {
 
     /// Open the keyboard when the seat has one.
     pub fn keyboard(mut self) -> Self {
-        self.keyboard = true;
+        if self.keyboard == KeyboardMode::Disabled {
+            self.keyboard = KeyboardMode::Translated;
+        }
+
+        self
+    }
+
+    /// Deliver physical key presses without reading a keymap.
+    ///
+    /// Events carry evdev codes with empty text, zero keysyms and no modifiers.
+    /// Raw input disables client-side repeat.
+    pub fn raw_keyboard(mut self) -> Self {
+        self.keyboard = KeyboardMode::Raw;
+
         self
     }
 
     /// Repeat held keys per the compositor's rate; implies [`keyboard`](Self::keyboard).
+    /// Uses keymap translation.
     pub fn repeat(mut self) -> Self {
-        self.keyboard = true;
-        self.repeat = true;
+        self.keyboard = KeyboardMode::Repeat;
 
         self
     }
@@ -380,7 +401,7 @@ where
             }
         }
 
-        if wants.keyboard {
+        if wants.keyboard != KeyboardMode::Disabled {
             let has = capabilities.contains(wl_seat::Capability::Keyboard);
 
             if has && app.seat().keyboard.is_none() {

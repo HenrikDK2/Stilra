@@ -9,11 +9,12 @@ use std::error::Error;
 
 use step::Step;
 use stilra_wlclient::{
-    BufferedSurface, Scaling, Size, Source, SurfaceDamage, SurfaceScale, Window,
+    BufferedSurface, Scaling, Seat, Size, Source, SurfaceDamage, SurfaceScale, Window,
 };
+
 use wayland_client::QueueHandle;
 use wayland_client::protocol::wl_shm;
-use wayland_client::protocol::{wl_compositor, wl_keyboard, wl_seat};
+use wayland_client::protocol::{wl_compositor, wl_seat};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
@@ -36,7 +37,7 @@ struct State {
     shm: wl_shm::WlShm,
     target: BufferedSurface,
     window: Window,
-    keyboard: Option<wl_keyboard::WlKeyboard>,
+    seat: Seat<()>,
     size: (usize, usize),
     pixels: Vec<u32>,
     configured: bool,
@@ -117,7 +118,8 @@ fn run() -> Result<()> {
     let queue_handle = source.handle();
     let compositor: wl_compositor::WlCompositor = globals.bind(&queue_handle, CORE_VERSION)?;
     let wm_base = globals.bind(&queue_handle, CORE_VERSION)?;
-    let _seat: wl_seat::WlSeat = globals.bind_range(&queue_handle, SEAT_VERSIONS)?;
+    let mut seat = Seat::<()>::builder().raw_keyboard().build();
+    seat.attach(globals.bind_range::<wl_seat::WlSeat, State>(&queue_handle, SEAT_VERSIONS)?);
     let shm = globals.bind(&queue_handle, CORE_VERSION)?;
     let scaling = Scaling::bind(&globals, &queue_handle);
     let window = Window::builder()
@@ -131,7 +133,7 @@ fn run() -> Result<()> {
         target: BufferedSurface::builder().scale(scale).build(),
         window,
         shm,
-        keyboard: None,
+        seat,
         size: INITIAL_SIZE,
         pixels: Vec::new(),
         configured: false,

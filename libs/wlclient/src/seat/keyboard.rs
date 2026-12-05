@@ -9,7 +9,7 @@ use wayland_client::{
     protocol::wl_keyboard::{self, WlKeyboard},
 };
 
-use super::{KeyEvent, KeyMods, Seat, SeatHandler};
+use super::{KeyEvent, KeyMods, KeyboardMode, Seat, SeatHandler};
 
 /// Largest keymap text accepted from the compositor.
 const MAX_KEYMAP_BYTES: u32 = 4 * 1024 * 1024;
@@ -134,14 +134,19 @@ where
         _: &QueueHandle<D>,
     ) {
         match event {
-            wl_keyboard::Event::Keymap { fd, size, .. } => app.seat().keys.load_keymap(fd, size),
+            wl_keyboard::Event::Keymap { fd, size, .. }
+                if app.seat().wants.keyboard != KeyboardMode::Raw =>
+            {
+                app.seat().keys.load_keymap(fd, size);
+            }
+
             wl_keyboard::Event::Modifiers {
                 mods_depressed,
                 mods_latched,
                 mods_locked,
                 group,
                 ..
-            } => {
+            } if app.seat().wants.keyboard != KeyboardMode::Raw => {
                 app.seat().keys.modifiers = ModifierState {
                     depressed: mods_depressed,
                     latched: mods_latched,
@@ -196,7 +201,7 @@ where
 
                 let event = seat.keys.event(key, false);
 
-                if seat.wants.repeat {
+                if seat.wants.keyboard == KeyboardMode::Repeat {
                     seat.keys.hold(key);
                 }
 
