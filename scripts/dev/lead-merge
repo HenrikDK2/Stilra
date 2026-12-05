@@ -5,48 +5,73 @@
 #
 # Conflicts in plain file lists (python-format-files) are resolved as a union.
 # Any other conflict stops the script with the merge left open for a manual fix.
-# The check log goes to /tmp/lead-merge-<branch>.log; only failure lines print.
+# Raw logs stay under /tmp/lead-merge-<branch>.*.log and related step files.
 set -u
 
 branch="$1"
 scale="${2:-8}"
-log="/tmp/lead-merge-${branch//\//-}.log"
+log=$(mktemp "/tmp/lead-merge-${branch//\//-}.XXXXXXXX.log") || exit "$?"
+merge_log="$log.merge"
+lines_log="$log.lines"
 union_files=(scripts/checks/python-format-files)
 
-if ! git merge --no-ff --no-edit "$branch" >/tmp/lead-merge-git.log 2>&1; then
+fail() {
+    local step="$1" status="$2" raw_log="$3"
+    echo "$step failed (exit $status). Raw log: $raw_log" >&2
+    awk '
+        NF && fallback_count < 30 { fallback[++fallback_count] = substr($0, 1, 200) }
+        /FAILED|panicked|^error|^fatal|CONFLICT|AssertionError|TimeoutError|^Add new files|^line limit:/ {
+            print substr($0, 1, 200)
+            if (++matches == 30) exit
+        }
+        END {
+            if (!matches)
+                for (line = 1; line <= fallback_count; line++) print fallback[line]
+        }
+    ' "$raw_log" >&2
+    exit "$status"
+}
+
+git merge --no-ff --no-edit "$branch" >"$merge_log" 2>&1
+merge_status=$?
+
+if [ "$merge_status" -ne 0 ]; then
     # A failure without a merge in progress (unknown branch, dirty tree) is not a conflict.
     if ! git rev-parse -q --verify MERGE_HEAD >/dev/null; then
-        tail -3 /tmp/lead-merge-git.log
-        exit 1
+        fail "git merge" "$merge_status" "$merge_log"
     fi
 
     for file in "${union_files[@]}"; do
         if git diff --name-only --diff-filter=U | grep -qx "$file"; then
-            sed -i -E '/^(<<<<<<< .*|=======|>>>>>>> .*)$/d' "$file"
-            git add "$file"
+            sed -i -E '/^(<<<<<<< .*|=======|>>>>>>> .*)$/d' "$file" 2>>"$merge_log" ||
+                fail "resolve $file" "$?" "$merge_log"
+            git add "$file" >>"$merge_log" 2>&1 || fail "git add" "$?" "$merge_log"
         fi
     done
 
     remaining=$(git diff --name-only --diff-filter=U)
 
     if [ -n "$remaining" ]; then
-        echo "CONFLICT (merge left open):"
-        echo "$remaining"
-        exit 1
+        while IFS= read -r file; do
+            echo "CONFLICT: $file"
+        done <<< "$remaining" >>"$merge_log"
+        fail "git merge (merge left open)" "$merge_status" "$merge_log"
     fi
 
-    git commit -q --no-edit
+    git commit -q --no-edit >>"$merge_log" 2>&1 || fail "git commit" "$?" "$merge_log"
 fi
 
 git log --oneline -1
-python3 scripts/checks/check-lines.py | tail -1
+python3 scripts/checks/check-lines.py >"$lines_log" 2>&1 ||
+    fail "check-lines.py" "$?" "$lines_log"
+tail -1 "$lines_log"
 
 WM_FLOW_BUDGET_SCALE="$scale" nix develop -c just check >"$log" 2>&1
 status=$?
 echo "EXIT=$status" >>"$log"
 
 if [ "$status" -ne 0 ]; then
-    grep -E 'FAILED|panicked|^error|AssertionError|budget|TimeoutError|^Add new files' "$log" | cut -c1-200 | tail -12
+    fail "just check" "$status" "$log"
 fi
 
 echo "check EXIT=$status ($log)"

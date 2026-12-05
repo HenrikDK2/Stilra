@@ -1,10 +1,10 @@
 # Build the stripped release binary.
 build:
-    cargo build --quiet --locked --release
+    @cargo build --quiet --locked --release
 
 # Build for development using mold.
 build-dev:
-    cargo rustc --locked -p wm -- -C link-arg=-fuse-ld=mold
+    @cargo rustc --quiet --locked -p wm -- -C link-arg=-fuse-ld=mold
 
 # Run workspace tests.
 [parallel]
@@ -12,7 +12,7 @@ test: smoke workspace-tests gpu-flow
 
 [private]
 workspace-tests: flow-tools
-    cargo test --quiet --locked --workspace
+    @cargo test --quiet --locked --workspace
 
 # Check formatting, the dependency policy and lint all targets.
 [parallel]
@@ -40,8 +40,8 @@ lint-policy:
 
 [private]
 lint-rust:
-    cargo fmt --all -- --check
-    cargo clippy --quiet --locked --workspace --all-targets -- -D warnings
+    @cargo fmt --all -- --check
+    @cargo clippy --quiet --locked --workspace --all-targets -- -D warnings
 
 # Verify formatting, lints, tests and release compilation.
 check: lint test build
@@ -50,7 +50,7 @@ check: lint test build
 # Options: --size WxH, --config FILE, --private-bus.
 [positional-arguments]
 desktop *args:
-    cargo build --locked --release -p wm -p panel -p wm-wallpaper -p wm-portal -p wm-calibrate --bins
+    @cargo build --quiet --locked --release -p wm -p panel -p wm-wallpaper -p wm-portal -p wm-calibrate --bins
     ./scripts/dev/desktop --wm "${CARGO_TARGET_DIR:-.target}/release/wm" "$@"
 
 alias run := desktop
@@ -58,12 +58,12 @@ alias run := desktop
 # Start or operate a private headless compositor.
 [positional-arguments]
 session *args:
-    cargo build --locked --release -p wm
+    @cargo build --quiet --locked --release -p wm
     ./scripts/dev/session "$@"
 
 [private]
 flow-tools:
-    cargo build --locked -p wm -p wm-bench -p wm-portal -p wm-wallpaper -p panel -p wm-calibrate -p lock --bins --example flow-client --example panel-player --example panel-fixtures --example portal-frontend
+    @cargo build --quiet --locked -p wm -p wm-bench -p wm-portal -p wm-wallpaper -p panel -p wm-calibrate -p lock --bins --example flow-client --example panel-player --example panel-fixtures --example portal-frontend
 
 # Independent, event-driven compositor flows.
 smoke: flow-tools
@@ -80,17 +80,17 @@ dmabuf-gpu mode="": flow-tools
 
 # Measure fullscreen tearing policy on private headless outputs.
 bench-tearing *args:
-    cargo build --quiet --locked --release -p wm -p wm-bench
+    @cargo build --quiet --locked --release -p wm -p wm-bench
     python3 scripts/bench/bench-tearing "${CARGO_TARGET_DIR:-.target}/release" {{args}}
 
 # Measure plane planner cost per frame on private headless outputs.
 bench-planes *args:
-    cargo build --quiet --locked --release -p wm -p wm-bench --bins --example flow-client
+    @cargo build --quiet --locked --release -p wm -p wm-bench --bins --example flow-client
     python3 scripts/bench/bench-planes "${CARGO_TARGET_DIR:-.target}/release" {{args}}
 
 # Profile partial photo updates in a release compositor at both output sizes.
 dmabuf-gpu-profile:
-    cargo build --quiet --locked --release -p wm -p wm-bench --bins --example flow-client
+    @cargo build --quiet --locked --release -p wm -p wm-bench --bins --example flow-client
     ./scripts/flows/dmabuf-gpu "${CARGO_TARGET_DIR:-.target}/release" profile
 
 # Compare complete headless Vulkan frames to software on lavapipe.
@@ -108,7 +108,19 @@ size: build
     wc -c "${CARGO_TARGET_DIR:-.target}/release/wm"
     cargo bloat --profile profiling --crates
 
-# List declarations with line numbers; read ranges with `sed -n` instead of whole files.
+# Print a numbered file or inclusive line range.
+[no-exit-message]
+[positional-arguments]
+read +args:
+    @python3 scripts/dev/read.py "$@"
+
+# Review branch changes against main, optionally scoped to paths.
+[no-exit-message]
+[positional-arguments]
+review *paths:
+    @python3 scripts/dev/review.py "$@"
+
+# List declarations with line numbers.
 [positional-arguments]
 outline *files:
     @./scripts/dev/outline "$@"
@@ -134,5 +146,5 @@ bench-panel-blur: build
 # Check portal streams against real PipeWire, xdg-desktop-portal and libpipewire consumers
 # in a private sandbox. Manual: needs daemons, so not part of `check`. `--bench` adds rows.
 share-real *args:
-    cargo build --quiet --locked --release -p wm -p wm-portal -p wm-bench --bins --example flow-client
+    @cargo build --quiet --locked --release -p wm -p wm-portal -p wm-bench --bins --example flow-client
     ./scripts/bench/share-real "${CARGO_TARGET_DIR:-.target}/release" {{args}}

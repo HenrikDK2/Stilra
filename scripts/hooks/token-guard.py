@@ -21,6 +21,8 @@ SOURCE_SUFFIXES = {".rs", ".py", ".md", ".toml", ".xml", ".nix"}
 SLEEP = re.compile(r"(?:^|[;&|(]\s*|\bdo\s+)sleep\s+\d")
 UNTIL_LOOP = re.compile(r"\buntil\b.*\bdo\b")
 READ_SEGMENT = re.compile(r"(?:^|[;&|]|\bthen\b|\bdo\b)\s*(cat|head)\s+([^;&|]*)")
+GIT_SEGMENT = re.compile(r"(?:^|[;&|(\n]|\bthen\b|\bdo\b)\s*git\s+([^;&|<>\n)]*)")
+GIT_SUMMARIES = {"--stat", "--name-only", "--name-status", "--shortstat", "--numstat"}
 
 
 def block(reason: str) -> None:
@@ -72,6 +74,56 @@ def read_targets(command: str, cwd: pathlib.Path) -> list[tuple[pathlib.Path, bo
     return targets
 
 
+def broad_git_read(command: str, cwd: pathlib.Path) -> str | None:
+    for segment in GIT_SEGMENT.findall(command):
+        try:
+            words = shlex.split(segment, comments=True)
+        except ValueError:
+            continue
+
+        git_cwd = cwd
+
+        # Git accepts global options before the subcommand.
+        while words and words[0].startswith("-"):
+            option = words.pop(0)
+
+            if option in {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env"}:
+                if not words:
+                    break
+
+                value = words.pop(0)
+
+                if option == "-C":
+                    git_cwd = git_cwd / value
+
+        if not words or words[0] not in {"diff", "log", "show"}:
+            continue
+
+        subcommand, *args = words
+        separator = args.index("--") if "--" in args else len(args)
+        options = args[:separator]
+
+        if subcommand == "log" and not any(
+            word.startswith(("--patch", "--unified"))
+            or re.fullmatch(r"-[a-zA-Z]*[pu][a-zA-Z]*", word)
+            for word in options
+        ):
+            continue
+
+        if args[separator + 1 :] or any(
+            word.partition("=")[0] in GIT_SUMMARIES
+            or re.fullmatch(r"-(?:n\d*|\d+)|--max-count(?:=\d+)?", word)
+            or (not word.startswith("-") and (git_cwd / word).exists())
+            or (subcommand == "show" and re.match(r"[^-:\s][^:]*:.+", word))
+            for word in options
+        ):
+            continue
+
+        return f"git {subcommand}"
+
+    return None
+
+
 def main() -> None:
     event = json.load(sys.stdin)
     command = event.get("tool_input", {}).get("command", "")
@@ -85,6 +137,14 @@ def main() -> None:
 
     if "# allow-read" in command:
         return
+
+    git_read = broad_git_read(command, cwd)
+
+    if git_read:
+        block(
+            f"unbounded `{git_read}`. Use `just review [paths...]`, pass a path or limit, "
+            "or add `# allow-read` when the full output is needed"
+        )
 
     targets = read_targets(command, cwd)
     long_files = [p for p, _ in targets if line_count(p) > LONG_FILE_LINES]
