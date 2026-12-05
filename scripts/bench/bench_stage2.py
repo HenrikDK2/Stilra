@@ -118,6 +118,18 @@ def game_fixed_loaded(count):
     return game_latency(count, direct=True, kms="clock", load=True)
 
 
+def game_input_idle(count):
+    return game_fixed_input(count, load=False)
+
+
+def game_input_cell(count):
+    return game_fixed_input(count, load=False, damage="cell")
+
+
+def game_input_cell_loaded(count):
+    return game_fixed_input(count, damage="cell")
+
+
 def workloads(renderer):
     yield idle, "off"
     yield client_frames, "off"
@@ -133,6 +145,9 @@ def workloads(renderer):
         yield game_fixed, "off"
         yield game_fixed_loaded, "off"
         yield game_fixed_input, "off"
+        yield game_input_idle, "off"
+        yield game_input_cell, "off"
+        yield game_input_cell_loaded, "off"
 
 
 def measure_gpu(config, count, repeats):
@@ -240,6 +255,9 @@ def main():
     group.add_argument("--software-only", action="store_true")
     group.add_argument("--gpu-dmabuf", action="store_true", help="render-node DMA-BUF supplement")
     parser.add_argument("--smoke", action="store_true")
+    parser.add_argument(
+        "--input-trace", action="store_true", help="trace key queue, flush and latch"
+    )
     scenarios = sorted({scenario.__name__ for scenario, _ in workloads("software")})
     parser.add_argument("--only", action="append", choices=scenarios, help="scenario, repeatable")
     args = parser.parse_args()
@@ -265,7 +283,7 @@ def main():
     with tempfile.TemporaryDirectory() as directory:
         out = Path(directory)
         os.sched_setaffinity(0, os.sched_getaffinity(0) - {0, 8})
-        snapshot = build_snapshot(out)
+        snapshot = build_snapshot(out, input_trace=args.input_trace)
         claim()
 
         if os.environ.get(ACTIVE) in (None, "none"):

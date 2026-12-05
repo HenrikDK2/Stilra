@@ -147,6 +147,13 @@ impl Clock {
             return Ok(());
         }
 
+        #[cfg(feature = "input-trace")]
+        if flip {
+            state
+                .trace
+                .push(Event::Number("kms-ready", self.sequence.into()));
+        }
+
         if flip
             && !enabled
             && enabled == self.enabled
@@ -174,6 +181,10 @@ impl Clock {
                     .push(Event::Number("kms-vrr", u64::from(enabled)));
             }
 
+            #[cfg(feature = "input-trace")]
+            state
+                .trace
+                .push(Event::Number("kms-latch", self.sequence.into()));
             state.prepare_present();
             state.scan_out_fake();
             state.compose();
@@ -186,6 +197,7 @@ impl Clock {
 
         // A repaint can cross a refresh boundary before the frame is ready.
         let submitted = monotonic_ns();
+
         let at = if enabled {
             // A variable-refresh fake accepts the next frame as soon as it is submitted.
             submitted

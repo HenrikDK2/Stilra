@@ -54,7 +54,7 @@ class Snapshot:
         }
 
 
-def build_snapshot(out):
+def build_snapshot(out, *, input_trace=False):
     """Build the workspace in release mode and copy the binaries below `out/release`."""
     sp.run(
         [
@@ -64,6 +64,7 @@ def build_snapshot(out):
             "--release",
             "--workspace",
             "--bins",
+            *(["--features", "wm/input-trace"] if input_trace else []),
             "--example",
             "flow-client",
         ],
