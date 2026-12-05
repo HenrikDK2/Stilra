@@ -7,7 +7,7 @@ use stilra_sys::vk::{
 
 use wayland_server::Resource;
 
-pub(super) fn format(bytes: [u8; 4]) -> Format {
+pub(crate) fn format(bytes: [u8; 4]) -> Format {
     match &bytes {
         b"XR24" => Format::XR24,
         b"AR24" => Format::AR24,
@@ -39,6 +39,15 @@ impl Copier {
             for obj in &self.listeners {
                 linear.send(obj.clone());
             }
+        }
+    }
+
+    /// Opens the device now so clients see its modifiers from the first bind.
+    /// The Vulkan renderer samples those dma-bufs without a copy, so no first
+    /// copy would open it; the copier stays their fallback.
+    pub(crate) fn prepare(&mut self) {
+        if !self.tried {
+            let _ = self.open();
         }
     }
 

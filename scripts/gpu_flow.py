@@ -1,6 +1,7 @@
 """Full-frame comparisons against software, including committed partial damage."""
 
 import subprocess as sp
+from pathlib import Path
 from flow_session import HELPER, line, session
 from flow_runner import run
 import sys
@@ -156,6 +157,56 @@ def feedback():
         s.finish()
 
 
+def tiled_frames(renderer):
+    """Frames of a client committing tiled dma-bufs, and the trace; None without a modifier."""
+    with session("--renderer", renderer, env={"VK_LOADER_LAYERS_DISABLE": "*"}) as s:
+        client = s.process([HELPER, "95", "dma-gpu-tiled"], stdin=sp.PIPE, stderr=sp.PIPE)
+
+        if line(client.stderr, rb"^gpu (ready|skip)").startswith(b"gpu skip"):
+            assert client.wait() == 0
+            s.finish()
+            return None
+
+        frames = []
+
+        for index in range(3):
+            if index:
+                line(client.stderr, b"gpu ready")
+
+            client.stdin.write(b"x")
+            client.stdin.flush()
+            line(client.stderr, b"gpu frame")
+            frames.append(s.frame())
+
+        client.stdin.write(b"x")
+        client.stdin.flush()
+        assert client.wait() == 0
+
+        return frames, s.finish()
+
+
+def dmabuf_tiled():
+    """Vulkan samples tiled client dma-bufs in place and matches the software copy."""
+    if not Path("/dev/dri/renderD128").exists():
+        return
+
+    reference = tiled_frames("software")
+
+    if reference is None:
+        return
+
+    actual, rows = tiled_frames("vulkan")
+    imports = [row for row in rows if row[0] == "dmabuf-gpu-texture"]
+
+    # Warm-up and two tiled buffers, each imported once; the reused one hits the cache.
+    assert len(imports) == 3, rows
+    assert all(row[0] not in ("dmabuf-import", "dmabuf-gpu-texture-failed") for row in rows), rows
+    assert any(row[0] == "dmabuf-import" for row in reference[1]), reference[1]
+
+    for index, (a, b) in enumerate(zip(reference[0], actual, strict=True)):
+        assert a.max_difference(b) == 0, (index, a.max_difference(b))
+
+
 def auto_without_device():
     with session("--renderer", "auto", env={"WM_VK_RENDER_NODE": "/no-render-device"}) as s:
         s.client(95)
@@ -167,4 +218,5 @@ if __name__ == "__main__":
     scenarios = ("tiles", "popup", "subsurface", "effects", "nested", "region", "direct")
     flows = {name: lambda name=name: compare(name) for name in scenarios}
     flows.update(hdr=hdr, auto=auto_without_device, feedback=feedback)
+    flows["dmabuf-tiled"] = dmabuf_tiled
     sys.exit(run(flows, sys.argv[2:]))

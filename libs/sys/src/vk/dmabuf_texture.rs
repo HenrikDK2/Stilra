@@ -1,0 +1,202 @@
+//! Client dma-bufs the canvas samples in place: no upload, no copy.
+use super::external::{ImageSize, Plane, SampledImage};
+use super::ffi::*;
+use super::pipelines::{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_IMAGE_VIEW_TYPE_2D};
+use super::texture::{VK_IMAGE_LAYOUT_GENERAL, color_range};
+use super::{Canvas, Format, QuadPipelines, check};
+use std::io::Result;
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+use std::ptr::{null, null_mut};
+use std::rc::Rc;
+
+// `VkComponentSwizzle` values from vulkan_core.h.
+const VK_COMPONENT_SWIZZLE_IDENTITY: u32 = 0;
+const VK_COMPONENT_SWIZZLE_ONE: u32 = 2;
+
+/// Index of the view and set that sample alpha as one (XRGB).
+const OPAQUE: usize = 0;
+
+/// Index of the view and set that sample the alpha channel.
+const ALPHA: usize = 1;
+
+/// A client dma-buf imported as a sampled image, shared by every frame that
+/// draws it. Clones are cheap; the image is freed with the last clone, and the
+/// canvas keeps a clone until each frame that drew it completes.
+///
+/// Between frames the image belongs to the foreign queue family, in `GENERAL`
+/// layout; each frame acquires and releases it (`Uploads::dmabuf`).
+#[derive(Clone)]
+pub struct DmabufTexture(pub(super) Rc<Imported>);
+
+pub(super) struct Imported {
+    graphics: Rc<QuadPipelines>,
+    pub image: SampledImage,
+    /// The dma-buf, for its implicit fences.
+    fd: OwnedFd,
+    /// Views indexed by `OPAQUE` and `ALPHA`.
+    views: [Handle; 2],
+    /// Descriptor pool holding exactly `sets`.
+    pool: Handle,
+    /// Combined image sampler sets over `views`, same indices.
+    sets: [Handle; 2],
+}
+
+impl Imported {
+    pub fn fd(&self) -> BorrowedFd<'_> {
+        self.fd.as_fd()
+    }
+
+    /// Descriptor set sampling the alpha channel, or alpha as one.
+    pub fn set(&self, alpha: bool) -> Handle {
+        self.sets[if alpha { ALPHA } else { OPAQUE }]
+    }
+
+    /// Creates one view per alpha mode.
+    fn create_views(&mut self, format: Format) -> Result<()> {
+        let device = self.graphics.device.device;
+        let functions = &self.graphics.functions;
+        let swizzles = [VK_COMPONENT_SWIZZLE_ONE, VK_COMPONENT_SWIZZLE_IDENTITY];
+
+        for (view, alpha) in self.views.iter_mut().zip(swizzles) {
+            let info = ImageViewCreateInfo {
+                image: self.image.image(),
+                view_type: VK_IMAGE_VIEW_TYPE_2D,
+                format: format.raw(),
+                components: ComponentMapping {
+                    a: alpha,
+                    ..Default::default()
+                },
+                subresource_range: color_range(),
+                ..Default::default()
+            };
+
+            // SAFETY: the image has bound memory, one color level and one layer;
+            // `view` receives the handle and this texture destroys it.
+            unsafe {
+                check(
+                    (functions.create_view)(device, &info, null(), view),
+                    "vkCreateImageView",
+                )?;
+            }
+        }
+
+        Ok(())
+    }
+
+    /// Creates a two-set descriptor pool and points each set at its view.
+    fn bind(&mut self) -> Result<()> {
+        let device = self.graphics.device.device;
+        let functions = &self.graphics.functions;
+
+        let size = DescriptorPoolSize {
+            descriptor_type: VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+            descriptor_count: 2,
+        };
+
+        let pool = DescriptorPoolCreateInfo {
+            max_sets: 2,
+            pool_size_count: 1,
+            p_pool_sizes: &size,
+            ..Default::default()
+        };
+
+        let layouts = [self.graphics.set_layout; 2];
+
+        // SAFETY: the pool holds two combined image samplers, as many as the two
+        // sets need. The views and the sampler outlive the sets, and frames
+        // sample the image in GENERAL layout.
+        unsafe {
+            check(
+                (functions.create_descriptors)(device, &pool, null(), &mut self.pool),
+                "vkCreateDescriptorPool",
+            )?;
+
+            let allocate = DescriptorSetAllocateInfo {
+                descriptor_pool: self.pool,
+                descriptor_set_count: 2,
+                p_set_layouts: layouts.as_ptr(),
+                ..Default::default()
+            };
+
+            check(
+                (functions.allocate_set)(device, &allocate, self.sets.as_mut_ptr()),
+                "vkAllocateDescriptorSets",
+            )?;
+
+            for (set, view) in self.sets.iter().zip(self.views) {
+                let image = DescriptorImageInfo {
+                    sampler: self.graphics.sampler,
+                    image_view: view,
+                    image_layout: VK_IMAGE_LAYOUT_GENERAL,
+                };
+
+                let write = WriteDescriptorSet {
+                    dst_set: *set,
+                    descriptor_count: 1,
+                    descriptor_type: VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+                    p_image_info: &image,
+                    ..Default::default()
+                };
+
+                (functions.update_set)(device, 1, &write, 0, null());
+            }
+        }
+
+        Ok(())
+    }
+}
+
+impl Canvas {
+    /// Output size in pixels.
+    pub fn size(&self) -> (u32, u32) {
+        (self.target.extent.width, self.target.extent.height)
+    }
+
+    /// Imports the modifier `planes` of one packed RGB dma-buf for sampling in
+    /// place. Fails when the device cannot sample this format, modifier, plane
+    /// count or size from a dma-buf; callers then copy the pixels instead.
+    pub fn import_dmabuf(
+        &self,
+        size: ImageSize,
+        format: Format,
+        modifier: u64,
+        planes: &[Plane<'_>],
+    ) -> Result<DmabufTexture> {
+        let graphics = self.target.graphics.clone();
+        let image = SampledImage::import(&graphics.device, &size, format, modifier, planes)?;
+        let fd = planes[0].fd.try_clone_to_owned()?;
+
+        let mut imported = Imported {
+            graphics,
+            image,
+            fd,
+            views: [null_mut(); 2],
+            pool: null_mut(),
+            sets: [null_mut(); 2],
+        };
+
+        imported.create_views(format)?;
+        imported.bind()?;
+
+        Ok(DmabufTexture(Rc::new(imported)))
+    }
+}
+
+impl Drop for Imported {
+    fn drop(&mut self) {
+        let device = self.graphics.device.device;
+        let functions = &self.graphics.functions;
+
+        // SAFETY: the canvas keeps a clone until every frame that drew this
+        // texture completes, or construction failed before use. Destroy calls
+        // accept null handles. The image and its memory drop after this, with
+        // the `image` field.
+        unsafe {
+            (functions.destroy_descriptors)(device, self.pool, null());
+
+            for view in self.views {
+                (functions.destroy_view)(device, view, null());
+            }
+        }
+    }
+}

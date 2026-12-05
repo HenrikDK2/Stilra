@@ -3,6 +3,7 @@ use super::pipelines::{
     FILL_PIPELINE, QUAD_VERTEX_COUNT, VK_PIPELINE_BIND_POINT_GRAPHICS, VK_SHADER_STAGE_FRAGMENT_BIT,
 };
 
+use super::dmabuf_frame::DmabufFrame;
 use super::effect_pool::EffectImages;
 use super::staging::Staging;
 use super::submission::Submission;
@@ -18,7 +19,7 @@ use super::upload::{UploadRing, Uploads};
 use super::{OutputTarget, QuadPipelines};
 use std::collections::HashMap;
 use std::io::{Error, Result};
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsFd, OwnedFd};
 use std::ptr::null;
 use std::rc::Rc;
 
@@ -52,6 +53,8 @@ pub struct Canvas {
     pub(super) textures: HashMap<u32, Texture>,
     /// Replaced textures kept alive until the in-flight command completes.
     pub(super) retired: Vec<Texture>,
+    /// Client dma-bufs the frame samples in place, kept until it completes.
+    pub(super) dmabufs: DmabufFrame,
     pub(super) uploads: UploadRing,
     /// Texture ids created by a frame that was never submitted; removed on
     /// the next `uploads` call.
@@ -67,6 +70,7 @@ impl Canvas {
             initialized: false,
             textures: HashMap::new(),
             retired: Vec::new(),
+            dmabufs: DmabufFrame::default(),
             uploads: UploadRing::default(),
             created: Vec::new(),
         })
@@ -84,6 +88,7 @@ impl Canvas {
         }
 
         self.retired.clear();
+        self.dmabufs.rewind();
         self.uploads.rewind();
         self.effects.rewind();
 
@@ -348,7 +353,13 @@ impl Paint<'_> {
 
         // SAFETY: begin entered exactly one inline subpass.
         unsafe { (canvas.target.graphics.functions.end_pass)(canvas.slot.command) };
-        let fd = canvas.slot.submit()?;
+        canvas
+            .dmabufs
+            .release(&canvas.target.graphics, canvas.slot.command);
+
+        let (waits, stages) = canvas.dmabufs.waits();
+        let fd = canvas.slot.submit_waiting(waits, stages)?;
+        canvas.dmabufs.publish(fd.as_fd());
         canvas.created.clear();
         canvas.initialized = true;
 

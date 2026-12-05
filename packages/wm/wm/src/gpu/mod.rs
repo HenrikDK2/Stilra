@@ -1,4 +1,5 @@
 mod callbacks;
+pub(crate) mod dmabuf;
 mod effects;
 mod options;
 mod propagation;
@@ -26,6 +27,7 @@ pub struct Renderer {
     completed_callbacks: bool,
     propagation: propagation::Propagation,
     caches: effects::BlurCaches,
+    imports: dmabuf::Imports,
     /// Start of the measured frame in flight, for its GPU-inclusive compose time.
     measured_ns: Option<u64>,
 }
@@ -40,6 +42,7 @@ impl Renderer {
             completed_callbacks: false,
             propagation: propagation::Propagation::default(),
             caches: effects::BlurCaches::default(),
+            imports: dmabuf::Imports::default(),
             measured_ns: None,
         }
     }
@@ -80,19 +83,24 @@ impl Renderer {
 
         uploads.retain(mapped);
         self.damage.retain(|id, _| mapped(*id));
+        self.imports.purge(&state.surfaces);
 
         for surf in &state.surfaces {
             if surf.rect.is_none() || surf.image_w <= 0 || surf.image_h <= 0 {
                 continue;
             }
 
+            let alpha = surf.alpha && !(state.effects_enabled && surf.force_opaque);
+
+            // Client dma-bufs are sampled in place; nothing to upload.
+            if self.imports.bind(&mut uploads, surf, alpha)? {
+                self.damage.remove(&surf.id);
+                continue;
+            }
+
             let bounds = Rect::new(0, 0, surf.image_w, surf.image_h);
-            let fresh = uploads.texture(
-                surf.id,
-                surf.image_w as u32,
-                surf.image_h as u32,
-                surf.alpha && !(state.effects_enabled && surf.force_opaque),
-            )?;
+            let fresh =
+                uploads.texture(surf.id, surf.image_w as u32, surf.image_h as u32, alpha)?;
 
             if fresh {
                 uploads.write(surf.id, scene::area(bounds), &surf.pixels, &surf.solid_rows)?;
@@ -162,6 +170,7 @@ impl State {
         }
 
         let mut gpu = self.gpu.take().unwrap();
+        gpu.imports.trace(&mut self.trace);
 
         if compose_now {
             // A direct frame skips composition on the software path; returning
@@ -225,6 +234,7 @@ impl State {
 
 pub fn initial_frame(state: &mut State, poll: &Poll) -> Result<()> {
     if state.gpu.is_some() {
+        state.copier.prepare();
         state.headless_compose(poll, false)?;
     } else {
         state.prepare_present();

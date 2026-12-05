@@ -47,9 +47,10 @@ impl Paint<'_> {
     ) -> Result<()> {
         self.set_area(viewport, scissor)?;
         let canvas = &self.canvas;
-        let texture = canvas
-            .textures
-            .get(&id)
+        let set = canvas
+            .dmabufs
+            .set(id)
+            .or_else(|| canvas.textures.get(&id).map(|texture| texture.set))
             .ok_or_else(|| Error::other("unknown texture"))?;
         let graphics = &canvas.target.graphics;
         let functions = &graphics.functions;
@@ -79,7 +80,7 @@ impl Paint<'_> {
                 layout,
                 first_set,
                 set_count,
-                &texture.set,
+                &set,
                 0,
                 null(),
             );
