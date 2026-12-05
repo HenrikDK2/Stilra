@@ -2,11 +2,13 @@
 
 import argparse
 from collections import defaultdict
+from contextlib import nullcontext
 import json
 import math
 from pathlib import Path
 from statistics import median
 import sys
+import tempfile
 
 ROW_FIELDS = ("operation", "size", "renderer", "effects")
 LATENCY = ("p50", "p95", "p99", "max")
@@ -153,6 +155,20 @@ def round_report(metrics):
     return 0
 
 
+def measure_pair(before, after, out, software_only):
+    sys.dont_write_bytecode = True
+    from bench_stage2 import paired_reports
+
+    renderers = ["software"] if software_only else ["software", "vulkan"]
+    reports = paired_reports(out, (before, after), renderers)
+    paths = (out / "before.json", out / "after.json")
+
+    for path, report in zip(paths, reports):
+        path.write_text(json.dumps(report, allow_nan=False))
+
+    return paths
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_subparsers(dest="mode", required=True)
@@ -167,13 +183,29 @@ def main():
         command.add_argument("before", type=Path)
         command.add_argument("after", type=Path)
         command.add_argument(
+            "--release-dirs", action="store_true", help="measure two prepared releases in pairs"
+        )
+        command.add_argument(
+            "--software-only", action="store_true", help="restrict paired measurement to software"
+        )
+        command.add_argument(
             "--row", action="append", default=[], help="exact row label, repeatable"
         )
 
     args = parser.parse_args()
 
+    if args.software_only and not args.release_dirs:
+        parser.error("--software-only requires --release-dirs")
+
     try:
-        metrics = list(comparison(args.before, args.after, args.row))
+        with tempfile.TemporaryDirectory() if args.release_dirs else nullcontext() as directory:
+            paths = (args.before, args.after)
+
+            if directory is not None:
+                paths = measure_pair(*paths, Path(directory), args.software_only)
+
+            metrics = list(comparison(*paths, args.row))
+
         return (gate if args.mode == "gate" else round_report)(metrics)
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(f"bench {args.mode}: {error}", file=sys.stderr)

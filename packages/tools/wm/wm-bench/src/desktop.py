@@ -24,7 +24,7 @@ def keys(n):
         receive(client, "enter")
         samples = []
 
-        for _ in range(n + WARMUP):
+        for _ in s.trials(n):
             sent = s.send("a")
             event, timestamp = receive(client).split()
 
@@ -50,7 +50,7 @@ def pointer(n, button=None, grab_scenario=None):
         spans = []
         width = int(bench.SIZE.split("x")[0])
 
-        for position in sweep(x + 1, width, n + WARMUP):
+        for _, position in zip(s.trials(n), sweep(x + 1, width, n + WARMUP)):
             # One motion per frame period, like a mouse.
             time.sleep(MOTION_PERIOD_SECONDS)
             start = client.command(f"move {position} {y}")
@@ -58,6 +58,7 @@ def pointer(n, button=None, grab_scenario=None):
 
         if button:
             # Let the last motion's frame happen before the session ends.
+            s.mark("idle-gap")
             time.sleep(MOTION_PERIOD_SECONDS * 4)
             client.command(f"button {button} up")
 
@@ -96,13 +97,13 @@ def resize(n):
         env = dict(s.env)
         env.setdefault("WM_BENCH_CONTENT", "browser")
         surface = s.process([s.bench, "surface", "resize-frames"], env=env, stdout=sp.PIPE)
-        receive(surface, "shown")
         pointer_client = PointerClient(s)
+        receive(surface, "shown")
         pointer_client.command(f"drag right {x} {y}")
         starts = []
 
         # Wait for the resized buffer before sending the next motion or quitting.
-        for position in sweep(x - 8, width, n + WARMUP):
+        for _, position in zip(s.trials(n), sweep(x - 8, width, n + WARMUP)):
             starts.append(pointer_client.command(f"move {position} {y}"))
             receive(surface, "shown")
 

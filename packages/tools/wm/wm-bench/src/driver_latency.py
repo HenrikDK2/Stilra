@@ -168,7 +168,7 @@ def latency(scenario, n, load, measure_cpu=False):
         trials = []
         cpu = 0
 
-        for index in range(n + WARMUP):
+        for index in s.trials(n):
             step = next_step(index, anchor, other)
             record_cpu = measure_cpu and index >= WARMUP
 

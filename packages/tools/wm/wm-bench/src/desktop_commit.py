@@ -21,6 +21,7 @@ def commit_frames(n, hdr=False, pq=False, measure_cpu=False):
 
         client = s.process(command, stdout=sp.PIPE)
         starts = []
+        s.mark("warmup")
 
         while len(starts) < n + WARMUP + 1:
             line = receive(client)
@@ -28,8 +29,11 @@ def commit_frames(n, hdr=False, pq=False, measure_cpu=False):
             if line.startswith("commit "):
                 starts.append(int(line.split()[1]))
 
-                if measure_cpu and len(starts) == WARMUP + 1:
-                    before = bench.cpu_time(s.wm.pid)
+                if len(starts) == WARMUP + 1:
+                    s.mark("measured")
+
+                    if measure_cpu:
+                        before = bench.cpu_time(s.wm.pid)
 
         cpu = (bench.cpu_time(s.wm.pid) - before) / n if measure_cpu else None
         trace = list(events(s))

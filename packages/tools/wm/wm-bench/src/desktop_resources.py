@@ -22,7 +22,7 @@ def focus(n):
         receive(left, "leave")
         starts = []
 
-        for index in range(n + WARMUP):
+        for index in s.trials(n):
             client, key = (right, "Super+Left") if index % 2 else (left, "Super+Right")
             starts.append(s.send(key))
             receive(client, "enter")
@@ -50,6 +50,7 @@ def idle(n):
 
     with session() as s:
         s.surface()
+        s.mark("measured")
 
         for _ in range(min(n, MAX_RESOURCE_SAMPLES)):
             counters = bench.window({"wm": [s.wm.pid]}, lambda: time.sleep(IDLE_WINDOW_SECONDS))
@@ -73,11 +74,13 @@ def active_cpu(n, hdr=False):
                 [s.bench, "surface", "gated", str(ACTIVE_FRAMES)], stdin=sp.PIPE, stdout=sp.PIPE
             )
             receive(client, "enter")
+            s.mark("measured")
             before = bench.cpu_time(s.wm.pid)
             start = CLOCK()
             client.stdin.write(b"start\n")
             receive(client, f"{ACTIVE_FRAMES} frames", timeout=ACTIVE_TIMEOUT_SECONDS)
             elapsed = CLOCK() - start
+            s.mark("teardown")
             used = bench.cpu_time(s.wm.pid) - before
             samples.append(used * NS_PER_SECOND / elapsed)
             bench.stop(client)

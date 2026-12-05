@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager, ExitStack
 from contextvars import ContextVar
+import hashlib
 import os
 from pathlib import Path
 import select
@@ -15,6 +16,7 @@ import sys
 import time
 
 from bench_proc import cpu_time as cpu_time
+from bench_proc import PhaseTimes
 from bench_proc import descendants as descendants
 from bench_proc import fields as fields
 from bench_proc import sample as sample
@@ -52,6 +54,32 @@ MIN_TRACE_EVENTS = 1 << 18
 TRACE_EVENTS_PER_ITERATION = 64
 LOG_TAIL_CHARS = 2000
 resource_observer = ContextVar("resource_observer", default=None)
+WALLPAPER_CACHE = "WM_BENCH_WALLPAPER_CACHE"
+
+
+def wallpaper_image(binary, directory, size):
+    """Reuse an immutable PPM within a run. Every session still loads its own client."""
+    cache = os.environ.get(WALLPAPER_CACHE)
+
+    if not cache:
+        image = directory / "desktop.ppm"
+        sp.run([binary, "wallpaper", size, WALLPAPER_SEED, image], check=True)
+        return image
+
+    identity = binary.stat()
+    inputs = (binary.resolve(), identity.st_dev, identity.st_ino, identity.st_mtime_ns, size)
+    key = hashlib.sha256(repr((inputs, WALLPAPER_SEED)).encode()).hexdigest()
+    cache_dir = Path(cache)
+    cache_dir.mkdir(exist_ok=True)
+    image = cache_dir / f"{key}.ppm"
+
+    if not image.exists():
+        with tempfile.TemporaryDirectory(dir=cache_dir) as scratch:
+            generated = Path(scratch) / "desktop.ppm"
+            sp.run([binary, "wallpaper", size, WALLPAPER_SEED, generated], check=True)
+            generated.replace(image)
+
+    return image
 
 
 def stats(values):
@@ -167,11 +195,12 @@ class Session:
     `startup_ns` is the time from spawn to a connectable socket.
     """
 
-    def __init__(self, path, stack, trace, messages, hdr, wallpaper):
+    def __init__(self, path, stack, trace, messages, hdr, wallpaper, timing):
         self.path = path
         self.stack = stack
         self.bench = Path(os.environ["WM_BENCH_EXE"])
         self.env = private_environment(path)
+        self.timing = timing
         terminal = write_terminal_launcher(path, self.env)
         self.log = stack.enter_context((path / "log").open("w+"))
         args = self.compositor_arguments(terminal, trace, hdr)
@@ -185,12 +214,38 @@ class Session:
             probe.connect(str(path / WM_SOCKET_NAME))
 
         self.startup_ns = CLOCK() - start
+        self.mark("client-start")
 
         if wallpaper and self.env.get("WM_BENCH_WALLPAPER") != "synthetic-none":
-            self.show_wallpaper()
+            wallpaper = self.start_wallpaper()
+        else:
+            wallpaper = None
 
         self.keyboard = self.process([self.bench, "stream"], stdin=sp.PIPE, stdout=sp.PIPE)
+
+        if wallpaper is not None:
+            self.wait_wallpaper(wallpaper)
+
         receive(self.keyboard, "ready")
+
+    def mark(self, name):
+        if self.timing is not None:
+            self.timing.mark(name)
+
+    def trials(self, count, warmup=WARMUP):
+        """Return trial indices with optional phase boundaries for an untouched sample count."""
+        if self.timing is None:
+            return range(count + warmup)
+
+        def timed_trials():
+            if warmup:
+                self.mark("warmup")
+                yield from range(warmup)
+
+            self.mark("measured")
+            yield from range(warmup, count + warmup)
+
+        return timed_trials()
 
     def compositor_arguments(self, terminal, trace, hdr):
         """Command line of the headless compositor under test."""
@@ -231,15 +286,15 @@ class Session:
 
         return args
 
-    def show_wallpaper(self):
-        """Start the wallpaper client and wait until it enters the output."""
-        image = self.path / "desktop.ppm"
-        sp.run([self.bench, "wallpaper", SIZE, WALLPAPER_SEED, image], check=True)
-        wallpaper = self.process(
+    def start_wallpaper(self):
+        image = wallpaper_image(self.bench, self.path, SIZE)
+
+        return self.process(
             ["env", "WAYLAND_DEBUG=client", self.bench.with_name("wallpaper"), "-i", image],
             stderr=sp.PIPE,
         )
 
+    def wait_wallpaper(self, wallpaper):
         for message in wallpaper.stderr:
             if b"wl_surface" in message and b".enter" in message:
                 return
@@ -294,6 +349,7 @@ class Session:
         if observer := resource_observer.get():
             observer(self.wm.pid, "end")
 
+        self.mark("teardown")
         self.send("Super+Shift+E")
 
         if self.wm.wait(timeout=TIMEOUT):
@@ -303,17 +359,25 @@ class Session:
 @contextmanager
 def session(trace=False, messages=False, hdr=False, wallpaper=True):
     """Run a private session; echo `content ` log lines and attach the log tail to errors."""
+    timing = PhaseTimes() if os.environ.get("WM_BENCH_PHASES") else None
+
     with (
+        ExitStack() as profile,
         tempfile.TemporaryDirectory(prefix="wm-bench-") as directory,
         ExitStack() as stack,
     ):
         try:
-            current = Session(Path(directory), stack, trace, messages, hdr, wallpaper)
+            if timing is not None:
+                profile.callback(timing.report)
+                timing.mark("session-start")
+
+            current = Session(Path(directory), stack, trace, messages, hdr, wallpaper, timing)
 
             if observer := resource_observer.get():
                 observer(current.wm.pid, "start")
 
             yield current
+            current.mark("teardown")
             log_text = (Path(directory) / "log").read_text(errors="replace")
 
             for line in dict.fromkeys(log_text.splitlines()):
