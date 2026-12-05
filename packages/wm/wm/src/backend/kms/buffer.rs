@@ -1,5 +1,9 @@
 use super::{Pixels, Plan, plan::Result};
-use crate::{render::Damage, state::State};
+use crate::{
+    render::{Damage, direct::DirectPresent},
+    state::State,
+};
+
 use stilra_sys::drm;
 use wm_core::layout::Rect;
 
@@ -49,12 +53,37 @@ impl Buffer {
         (self.format == drm::XR30) == state.output_color.is_some()
     }
 
+    /// Copies a presented dma-buf into this buffer. Damage reaches here only when the
+    /// scanout request could not put the dma-buf on the primary plane (`Session::scan_out`
+    /// clears it otherwise).
+    fn copy_dmabuf(&mut self, frame: &DirectPresent) {
+        let Pixels::Scanout { map, .. } = &mut self.target else {
+            unreachable!()
+        };
+
+        let source = frame.source();
+        let bytes = map.bytes_mut();
+
+        for r in self.damage.iter() {
+            let start = r.y as usize * self.pitch + r.x as usize * 4;
+            let width = r.w as usize * 4;
+            let origin = (r.x as usize, r.y as usize);
+
+            if !source.copy_rows(origin, &mut bytes[start..], self.pitch, width, r.h as usize) {
+                frame.fault();
+                break;
+            }
+        }
+    }
+
     #[expect(
         clippy::excessive_nesting,
         reason = "quality backlog: flatten nested branches"
     )]
     pub(super) fn paint(&mut self, s: &mut State, cursor: Option<Rect>) -> Result<()> {
-        if let Some(frame) = &s.presented {
+        if let Some(frame) = s.presented.as_ref().filter(|frame| !frame.is_shm()) {
+            self.copy_dmabuf(frame);
+        } else if let Some(frame) = &s.presented {
             let b = frame.shm();
             let Pixels::Scanout { map, .. } = &mut self.target else {
                 unreachable!()

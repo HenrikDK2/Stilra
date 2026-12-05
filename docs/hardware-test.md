@@ -51,4 +51,6 @@ Check XR30 in the dry run and HDR in the panel OSD. Open `wm-calibrate` and chec
 3. Check for tearing, black frames and stutter at 5120x1440@120 with VRR: while the cursor moves over the scanned-out window, while a popup opens over it, and through a VT switch and back.
 4. Under GPU load, `present` events must keep the refresh rate (`IN_FENCE_FD` must not stall flips).
 5. Look for `kms-reject` in the trace. A refused modifier must compose from then on without black frames.
-6. Exit and check the KDE session. For a blank screen, follow [Recovery](#recovery).
+6. CPU-mappable dma-bufs skip the CPU copy and fence wait (`just flow kms-scanout kms-fence`). In the session, run `WM_BENCH_BUFFER=udmabuf WM_BENCH_CONTENT=video wm-bench surface commits fullscreen`. While `kms primary=client` rows show, the trace must have one `dmabuf-scanout-latch <id>` per commit and no `dmabuf-import <id>`. Primary `IN_FENCE_FD` is `-1` unless the client's fence is still pending; the picture must not tear or show half-drawn frames.
+7. Toggle fullscreen off and on (`Super+f`) on that client: the window must show its latest frame at once, with no stale or black frame.
+8. Exit and check the KDE session. For a blank screen, follow [Recovery](#recovery).

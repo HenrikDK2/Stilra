@@ -1,10 +1,11 @@
 """KMS scanout requests against the fake device (`--planes default --kms-fake ...`)."""
 
+import os
 import subprocess as sp
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from dmabuf_flow import available
+from dmabuf_flow import available, signal_fence, sw_sync, unsignaled_fence
 from flow_session import BIN, HELPER, line, session
 from kms_hdr_flow import edid
 
@@ -28,13 +29,17 @@ def requests(trace):
     return result
 
 
+def counted(trace, name):
+    return sum(row[0] == name for row in trace)
+
+
 def rejections(trace):
     return [" ".join(row[1:]) for row in trace if row[0] == "kms-reject"]
 
 
 def fullscreen_dma(s):
     """A fullscreen 320x240 XR24 dma-buf client that replaces its buffer once, then
-    exits."""
+    exits. The replacement's one damaged pixel shows, whichever plane shows it."""
     client = s.process([HELPER, "95", "dma-fullscreen"], stdin=sp.PIPE, stderr=sp.PIPE)
     line(client.stderr, b"dma frame")
     s.frame()
@@ -42,7 +47,7 @@ def fullscreen_dma(s):
     client.stdin.flush()
     line(client.stderr, b"buffer released")
     line(client.stderr, b"dma replaced")
-    s.frame()
+    s.pixels((10, 10, bytes((23, 22, 21))))
     client.stdin.write(b"x")
     client.stdin.flush()
     assert client.wait() == 0
@@ -94,6 +99,14 @@ def kms_scanout():
     assert len(tests) <= len(sent) - 1, (tests, sent)
     assert not rejections(trace), rejections(trace)
 
+    # Scanned-out buffers are not copied into surface pixels until the window closes,
+    # and the replacement latched without waiting for its fence on the CPU.
+    last_client = max(
+        index for index, row in enumerate(trace) if row[:2] == ["kms", "primary=client"]
+    )
+    assert not counted(trace[:last_client], "dmabuf-import"), trace
+    assert counted(trace, "dmabuf-scanout-latch"), trace
+
     with session("--planes", "default", "--kms-fake", "default") as s:
         client = s.process([HELPER, "95", "dma-pixels"], stdin=sp.PIPE, stderr=sp.PIPE)
         line(client.stderr, b"dma frame")
@@ -107,6 +120,48 @@ def kms_scanout():
     assert overlay, requests(trace)
     assert overlay[0]["CRTC_X"] == "2" and overlay[0]["CRTC_W"] == "316", overlay[0]
     assert overlay[0]["SRC_W"] == str(316 << 16), overlay[0]
+
+
+def kms_fence():
+    """A replacement dma-buf on the primary plane latches before its acquire fence
+    signals: its frame completes while the fence is pending and the request carries the
+    fence as IN_FENCE_FD, so the kernel waits instead of the compositor."""
+    if not available():
+        return
+
+    path = sw_sync()
+
+    if path is None:
+        return
+
+    kms = ("--planes", "default", "--kms-fake", "default")
+
+    with path.open("r+b", buffering=0) as timeline, session(*kms) as s:
+        fd = unsignaled_fence(timeline)
+
+        try:
+            client = s.process(
+                [HELPER, "95", "dma-fullscreen-fence"], stdin=sp.PIPE, stdout=fd, stderr=sp.PIPE
+            )
+            line(client.stderr, b"dma frame")
+            client.stdin.write(b"r")
+            client.stdin.flush()
+            # The replacement's frame callback arrives while its fence is pending.
+            line(client.stderr, b"dma replaced")
+            signal_fence(timeline)
+        finally:
+            os.close(fd)
+
+        # A frame dump reads the buffer, which waits for the fence; signaled above.
+        s.pixels((10, 10, bytes((23, 22, 21))))
+        client.kill()
+        client.wait()
+        trace = s.finish()
+
+    client = [planes["primary"] for source, planes in requests(trace) if source == "client"]
+    assert client[-1]["IN_FENCE_FD"] != "-1", requests(trace)
+    assert counted(trace, "dmabuf-scanout-latch"), trace
+    assert not counted(trace, "dmabuf-import"), trace
 
 
 def kms_reject():
@@ -126,6 +181,9 @@ def kms_reject():
 
         plans = [row[1] for row in trace if row[0] == "planes"]
         assert plans[-1] == "primary=compose", (reason, plans)
+
+        # Composition copies the buffer into surface pixels (`fullscreen_dma` checks them).
+        assert counted(trace, "dmabuf-import"), (reason, trace)
 
 
 def kms_planes():

@@ -179,7 +179,8 @@ pub(super) fn exercise(
             p.create(1, 1, XR24, params::Flags::from_bits_retain(8));
             Some(4)
         }
-        "dma-pixels" | "dma-fence" | "dma-disconnect" | "dma-fullscreen" => None,
+        "dma-pixels" | "dma-fence" | "dma-disconnect" | "dma-fullscreen"
+        | "dma-fullscreen-fence" => None,
         _ => return Err("unknown dma test".into()),
     };
 
@@ -204,7 +205,7 @@ pub(super) fn exercise(
         import_sync_file(fd.as_fd(), Access::Write, std::io::stdout().as_fd())?;
     }
 
-    if mode == "dma-fullscreen" {
+    if mode == "dma-fullscreen" || mode == "dma-fullscreen-fence" {
         // An output-sized opaque dma-buf on a fullscreen window can be presented directly.
         role.ok_or("dma-fullscreen needs a toplevel")?
             .set_fullscreen(None);
@@ -247,10 +248,24 @@ pub(super) fn exercise(
     second.add(next_fd.as_fd(), 0, 0, stride, 0, 0);
     let replacement = second.create_immed(320, 240, XR24, flags, q, ());
     second_backing.copy(1280 * 10 + 40, &[21, 22, 23, 255])?;
+    let fenced = mode == "dma-fullscreen-fence";
+
+    if fenced {
+        // The replacement's acquire fence stays pending until the flow signals it.
+        import_sync_file(next_fd.as_fd(), Access::Write, std::io::stdout().as_fd())?;
+        s.surface.frame(q, ());
+        s.done = false;
+    }
+
     s.surface.attach(Some(&replacement), 0, 0);
     s.surface.damage(10, 10, 1, 1);
     s.surface.commit();
     queue.roundtrip(s)?;
+
+    while fenced && !s.done {
+        queue.blocking_dispatch(s)?;
+    }
+
     eprintln!("dma replaced");
     std::io::stdin().read_exact(&mut go)?;
 

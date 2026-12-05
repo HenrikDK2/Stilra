@@ -138,9 +138,13 @@ impl State {
 
         if retain {
             self.hold_dma(index, buffer, new_image);
-        } else if !retain_pixels && !image.import(surface, w, h, new_image) {
-            surface.obj.post_error(0u32, "unreadable dma-buffer");
-            return false;
+        } else if !retain_pixels {
+            if !image.import(surface, w, h, new_image) {
+                surface.obj.post_error(0u32, "unreadable dma-buffer");
+                return false;
+            }
+
+            crate::render::direct::trace_import(&mut self.trace, surface.id);
         }
 
         let surface = &self.surfaces[index];

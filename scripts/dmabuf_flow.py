@@ -167,10 +167,8 @@ def dmabuf_disconnect():
         s.finish()
 
 
-def dmabuf_fence():
-    if not available():
-        return
-
+def sw_sync():
+    """The sw_sync timeline device, or None (printing a skip) when it is unavailable."""
     path = next(
         (
             p
@@ -182,15 +180,36 @@ def dmabuf_fence():
 
     if path is None:
         print("SKIP unsignaled sync_file: sw_sync unavailable", flush=True)
+
+    return path
+
+
+def unsignaled_fence(timeline):
+    """A sync_file fd on `timeline` that signals at `signal_fence(timeline)`."""
+    request = bytearray(struct.pack("I32si", 1, b"wm-flow", -1))
+    fcntl.ioctl(timeline, 0xC0285700, request)
+
+    return struct.unpack_from("i", request, 36)[0]
+
+
+def signal_fence(timeline):
+    fcntl.ioctl(timeline, 0x40045701, struct.pack("I", 1))
+
+
+def dmabuf_fence():
+    if not available():
+        return
+
+    path = sw_sync()
+
+    if path is None:
         return
 
     with path.open("r+b", buffering=0) as timeline, session() as s:
-        request = bytearray(struct.pack("I32si", 1, b"wm-flow", -1))
-        fcntl.ioctl(timeline, 0xC0285700, request)
-        fd = struct.unpack_from("i", request, 36)[0]
+        fd = unsignaled_fence(timeline)
 
         try:
-            pixels(s, fd, lambda: fcntl.ioctl(timeline, 0x40045701, struct.pack("I", 1)))
+            pixels(s, fd, lambda: signal_fence(timeline))
         finally:
             os.close(fd)
 
