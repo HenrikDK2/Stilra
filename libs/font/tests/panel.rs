@@ -61,6 +61,69 @@ fn discovery_from_names_and_paths() {
 }
 
 #[test]
+fn warm_cache_follows_added_and_removed_fonts() {
+    let sandbox = Sandbox::new("wm-font-index-changes");
+    let root = sandbox.join("fonts");
+    let nested = root.join("nested");
+    let cache = sandbox.join("index");
+    std::fs::create_dir_all(&nested).unwrap();
+    let find = || {
+        FontIndex::scan(std::slice::from_ref(&root), Some(&cache))
+            .resolve("Noto Sans", "Regular")
+            .map(|path| path.to_owned())
+    };
+
+    // A directory modified just now is never trusted; age the changes, with
+    // a different time each round so the cache sees them.
+    let age = |directory: &std::path::Path, hours: u64| {
+        let past = std::time::SystemTime::now() - std::time::Duration::from_secs(3600 * hours);
+        std::fs::File::open(directory)
+            .unwrap()
+            .set_modified(past)
+            .unwrap();
+    };
+
+    age(&nested, 1);
+    age(&root, 1);
+    assert_eq!(find(), None);
+    assert_eq!(find(), None, "an empty tree stays empty when warm");
+
+    let font = nested.join("a.ttf");
+    std::fs::write(&font, FIXTURE).unwrap();
+    age(&nested, 2);
+    assert_eq!(find().as_deref(), Some(font.as_path()), "added font");
+    assert_eq!(find().as_deref(), Some(font.as_path()), "warm");
+
+    // Unchanged directories are trusted: the file itself is not stat'd.
+    std::fs::write(&font, b"not a font").unwrap();
+    assert_eq!(
+        find().as_deref(),
+        Some(font.as_path()),
+        "warm, no file stat"
+    );
+
+    std::fs::remove_file(&font).unwrap();
+    age(&nested, 3);
+    assert_eq!(find(), None, "removed font");
+
+    // A root that appears later is picked up as well.
+    let other = sandbox.join("later");
+    let roots = [root.clone(), other.clone()];
+    assert!(
+        FontIndex::scan(&roots, Some(&cache))
+            .resolve("Noto Sans", "Regular")
+            .is_none()
+    );
+    std::fs::create_dir_all(&other).unwrap();
+    std::fs::write(other.join("b.ttf"), FIXTURE).unwrap();
+    assert!(
+        FontIndex::scan(&roots, Some(&cache))
+            .resolve("Noto Sans", "Regular")
+            .is_some()
+    );
+}
+
+#[test]
 fn fallback_across_unicode_maps() {
     // Limit the primary face to the fixture's BMP cmap. The fallback retains
     // the same outlines and full Unicode coverage, including U+1DF1E.

@@ -1,3 +1,4 @@
+mod cache;
 mod names;
 
 use crate::{Font, read::table};
@@ -5,12 +6,13 @@ use names::{
     NAME_FAMILY, NAME_SUBFAMILY, NAME_TYPOGRAPHIC_FAMILY, NAME_TYPOGRAPHIC_SUBFAMILY, name,
 };
 
+use cache::{DirStamp, Record, Snapshot};
 use std::env;
-use stilra_os::{AtomicWrite, xdg};
+use stilra_os::xdg;
 
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
-use std::io::{self, Write};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -18,7 +20,7 @@ use std::time::UNIX_EPOCH;
 const NIXOS_FONT_CONFIG: &str = "/etc/fonts/conf.d/00-nixos-cache.conf";
 
 /// Cache file below the cache home; bump the version when the format changes.
-const CACHE_FILE: &str = "wm/font-index-v1";
+const CACHE_FILE: &str = "wm/font-index-v2";
 
 /// Font roots of the NixOS system and default profiles.
 const SYSTEM_PROFILE_ROOTS: [&str; 3] = [
@@ -27,18 +29,7 @@ const SYSTEM_PROFILE_ROOTS: [&str; 3] = [
     "/nix/var/nix/profiles/default/share/fonts",
 ];
 
-/// Indexed names of one font file.
-#[derive(Clone)]
-struct Record {
-    /// File size and modification time; a changed stamp invalidates the record.
-    stamp: String,
-    family: String,
-    style: String,
-    /// Legacy family name, which may include the style for non-RIBBI faces.
-    aliases: String,
-}
-
-/// Font files by canonical path, with their family and style names.
+/// Font files by path, with their family and style names.
 pub struct FontIndex {
     records: BTreeMap<PathBuf, Record>,
 }
@@ -51,93 +42,26 @@ impl FontIndex {
         Self::scan(&roots, cache.as_deref())
     }
 
+    /// Index the fonts below `roots`. A cache whose directories are all
+    /// unchanged is loaded without statting any font file.
     pub fn scan(roots: &[PathBuf], cache: Option<&Path>) -> Self {
-        let mut previous = cache.map(read_cache).unwrap_or_default();
-        let mut records = BTreeMap::new();
-        let mut pending = roots.to_vec();
-        let mut visited = HashSet::new();
+        let mut previous = cache.and_then(Snapshot::read);
 
-        while let Some(path) = pending.pop() {
-            let Ok(path) = fs::canonicalize(path) else {
-                continue;
+        if let Some(snapshot) = previous.take_if(|snapshot| snapshot.is_current(roots)) {
+            return Self {
+                records: snapshot.records,
             };
-
-            if !visited.insert(path.clone()) {
-                continue;
-            }
-
-            let Ok(meta) = fs::metadata(&path) else {
-                continue;
-            };
-
-            if meta.is_dir() {
-                if let Ok(entries) = fs::read_dir(path) {
-                    pending.extend(entries.flatten().map(|entry| entry.path()));
-                }
-
-                continue;
-            }
-
-            if !meta.is_file() || !has_font_extension(&path) {
-                continue;
-            }
-
-            // Reuse the cached names while the file is unchanged.
-            let stamp = file_stamp(&meta);
-            let record = previous
-                .remove(&path)
-                .filter(|record| record.stamp == stamp)
-                .or_else(|| read_record(&path, stamp));
-
-            if let Some(record) = record {
-                records.insert(path, record);
-            }
         }
 
-        let index = Self { records };
+        let snapshot = walk(roots, previous.map(|snapshot| snapshot.records));
 
         if let Some(path) = cache {
-            let _ = index.save(path);
+            let _ = snapshot.save(path);
         }
 
-        index
-    }
-
-    /// Write the cache atomically through a temporary file.
-    fn save(&self, path: &Path) -> io::Result<()> {
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)?;
+        Self {
+            records: snapshot.records,
         }
-
-        // A lost cache only costs a rescan, so skip the fsync.
-        AtomicWrite::new(path)
-            .without_sync()
-            .write_with(|file| self.write_records(file))
-    }
-
-    /// Write one tab-separated line per record, skipping unrepresentable ones.
-    fn write_records(&self, file: &mut fs::File) -> io::Result<()> {
-        for (path, record) in &self.records {
-            let Some(path) = path.to_str() else { continue };
-            let fields = [
-                path,
-                &record.stamp,
-                &record.family,
-                &record.style,
-                &record.aliases,
-            ];
-
-            if fields
-                .iter()
-                .any(|field| field.contains(['\n', '\t', '\r']))
-            {
-                continue;
-            }
-
-            writeln!(file, "{}", fields.join("\t"))?;
-        }
-
-        file.flush()
     }
 
     pub fn resolve<'a>(&'a self, family_or_path: &'a str, style: &str) -> Option<&'a Path> {
@@ -241,30 +165,63 @@ fn nixos_store_roots() -> Vec<PathBuf> {
         .collect()
 }
 
-/// Records from a previous scan's cache file; malformed lines are skipped.
-fn read_cache(path: &Path) -> BTreeMap<PathBuf, Record> {
-    let mut records = BTreeMap::new();
-    let Ok(content) = fs::read_to_string(path) else {
-        return records;
+/// Walk `roots` and read the names of every font file once per inode.
+///
+/// One stat per directory entry that can matter replaces canonicalizing every
+/// path; `(device, inode)` drops roots, links and loops that repeat a file.
+/// Names of files whose stamp matches `previous` are reused.
+fn walk(roots: &[PathBuf], mut previous: Option<BTreeMap<PathBuf, Record>>) -> Snapshot {
+    let mut snapshot = Snapshot {
+        roots: roots.to_vec(),
+        ..Snapshot::default()
     };
 
-    for line in content.lines() {
-        let fields: Vec<_> = line.split('\t').collect();
+    let mut pending = roots.to_vec();
+    let mut seen = HashSet::new();
 
-        if let [path, stamp, family, style, aliases] = fields[..] {
-            records.insert(
-                PathBuf::from(path),
-                Record {
-                    stamp: stamp.into(),
-                    family: family.into(),
-                    style: style.into(),
-                    aliases: aliases.into(),
-                },
-            );
+    while let Some(path) = pending.pop() {
+        let Ok(meta) = fs::metadata(&path) else {
+            continue;
+        };
+
+        if meta.is_dir() {
+            snapshot.dirs.push(DirStamp::new(path.clone(), &meta));
+
+            if !seen.insert((meta.dev(), meta.ino())) {
+                continue;
+            }
+
+            if let Ok(entries) = fs::read_dir(&path) {
+                // A regular file without a font extension needs no stat.
+                pending.extend(entries.flatten().filter_map(|entry| {
+                    let is_plain_file = entry.file_type().is_ok_and(|kind| kind.is_file());
+                    let path = entry.path();
+
+                    (!is_plain_file || has_font_extension(&path)).then_some(path)
+                }));
+            }
+
+            continue;
+        }
+
+        if !meta.is_file() || !has_font_extension(&path) || !seen.insert((meta.dev(), meta.ino())) {
+            continue;
+        }
+
+        // Reuse the cached names while the file is unchanged.
+        let stamp = file_stamp(&meta);
+        let record = previous
+            .as_mut()
+            .and_then(|records| records.remove(&path))
+            .filter(|record| record.stamp == stamp)
+            .or_else(|| read_record(&path, stamp));
+
+        if let Some(record) = record {
+            snapshot.records.insert(path, record);
         }
     }
 
-    records
+    snapshot
 }
 
 fn has_font_extension(path: &Path) -> bool {
