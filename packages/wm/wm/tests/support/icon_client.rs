@@ -1,5 +1,6 @@
 //! `proto-icon`: sets a named 32 px icon on a toplevel, removes it, then
-//! changes the used icon and expects `immutable`. Prints `icon sizes <list>`.
+//! changes the used icon and expects `immutable`; `proto-icon-retire` destroys
+//! the toplevel while it still owns the icon.
 use super::protocols_client::{Probe, map_window};
 use super::*;
 use wayland_client::globals::GlobalList;
@@ -15,6 +16,7 @@ pub(super) fn run(
     globals: &GlobalList,
     queue: &mut Queue,
     probe: &mut Probe,
+    retire: bool,
 ) -> Result<(), Error> {
     let q = &queue.handle();
     let icons: manager::XdgToplevelIconManagerV1 = globals.bind(q, 1..=1, ())?;
@@ -27,6 +29,14 @@ pub(super) fn run(
     object.set_name("utilities-terminal".into());
     object.add_buffer(&buffer, 1);
     icons.set_icon(&toplevel, Some(&object));
+
+    if retire {
+        toplevel.destroy();
+        queue.roundtrip(probe)?;
+
+        return Ok(());
+    }
+
     icons.set_icon(&toplevel, None);
     queue.roundtrip(probe)?;
 

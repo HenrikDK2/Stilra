@@ -41,7 +41,7 @@ Baseline `e1dabf7a`. References are line numbers in `docs/phase1.md` at that rev
 | Session lock | 623 → Missing password helper displays the error and keeps the session locked. | `session-lock-password` uses a fake helper | Open |
 | Input methods | 633 → A real IM client disconnect frees the seat so a different process can bind and receive activation. | `input-method`, `text-input-focus` | Closed by `input-method-disconnect` |
 | Activation | 641 → A token older than the scaled ten-second deadline marks the toplevel urgent without moving focus. | `activation` checks valid, invalid and reused tokens | Open |
-| Toplevel icons | 645 → Toplevel teardown drops the stored icon with the window. | `toplevel-icon` checks setting and replacing icons | Open |
+| Toplevel icons | 645 → Toplevel teardown drops the stored icon with the window. | `toplevel-icon` checks setting and replacing icons | Closed — fixed stale icons surviving toplevel teardown |
 | Presentation feedback | 651 → A synchronized child's FIFO wait is ignored. | `timed-tree`, `fifo` | Open |
 | Small protocols | 659 → Disconnecting a DRM lease client restores the connector to a separate live client. | `drm-lease` | Closed by `drm-lease` |
 | Idle and power | 694 → ScreenSaver owner disconnect releases its inhibitor and respecting notifications resume counting. | `screensaver-inhibit` (explicit UnInhibit), `portal-idle-inhibit` (Request.Close) | Closed by `screensaver-disconnect` |

@@ -110,13 +110,15 @@ def toplevel_icon():
         client = s.process([HELPER, "proto-icon"], stderr=sp.PIPE)
         line(client.stderr, rb"icon sizes \[32, 64\]")
         assert client.wait() == 0
-        events = [row[2:] for row in s.finish() if row[0] == "toplevel-icon"]
+        retired = s.process([HELPER, "proto-icon-retire"], stderr=sp.PIPE)
+        assert retired.wait() == 0, retired.stderr.read()
+        events = [row[1:] for row in s.finish() if row[0] == "toplevel-icon"]
 
-    # Set, then removed; the rejected change after use leaves no record.
-    assert events == [
-        ["name=utilities-terminal", "sizes=32"],
-        ["name=-", "sizes=-"],
-    ], events
+    # Both explicit clearing and the death of a toplevel remove its icon.
+    set_icon = ["name=utilities-terminal", "sizes=32"]
+    cleared = ["name=-", "sizes=-"]
+    assert [row[1:] for row in events] == [set_icon, cleared, set_icon, cleared], events
+    assert events[0][0] == events[1][0] and events[2][0] == events[3][0], events
 
 
 def input_method():

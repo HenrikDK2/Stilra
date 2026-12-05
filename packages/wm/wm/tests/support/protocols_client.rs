@@ -87,7 +87,13 @@ pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
         }
         "proto-export" => foreign_export_client::run(&globals, &mut queue, &mut probe),
         "proto-activate-env" => activation_client::env(&globals, &mut queue, &mut probe),
-        "proto-icon" => icon_client::run(&conn, &globals, &mut queue, &mut probe),
+        "proto-icon" | "proto-icon-retire" => icon_client::run(
+            &conn,
+            &globals,
+            &mut queue,
+            &mut probe,
+            mode == "proto-icon-retire",
+        ),
         "proto-idle-notify" => idle_client::notify(&globals, &mut queue, &mut probe),
         "proto-idle-inhibit" => idle_client::inhibit(&globals, &mut queue, &mut probe),
         "proto-output-power" => idle_client::output_power(&globals, &mut queue, &mut probe),
