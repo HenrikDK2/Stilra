@@ -56,7 +56,7 @@ from config_flow import (
     printed_config_startup,
 )
 from screenshare_config_flow import screenshare_config, screenshare_dmabuf, screenshare_settings
-from default_config_flow import default_config_file
+from default_config_flow import default_config_file, symlinked_config
 from protocol_flow import (
     clipboard,
     color_management,
@@ -220,6 +220,7 @@ if __name__ == "__main__":
         for f in (
             autostart,
             default_config_file,
+            symlinked_config,
             bench,
             calibrate,
             calibrate_fractional,

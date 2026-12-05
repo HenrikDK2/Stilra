@@ -7,6 +7,7 @@ import tempfile
 import time
 
 from flow_session import BIN, line, session
+from layout_flow import FOCUS
 
 
 def default_config_file():
@@ -82,3 +83,42 @@ def default_config_file():
             line(current.wm.stderr, b"wm: could not create ")
             current.finish()
             assert b"could not create" not in current.wm.stderr.read()
+
+
+def symlinked_config():
+    with tempfile.TemporaryDirectory(prefix="wm-symlink-config-") as directory:
+        root = Path(directory)
+        config = root / "stilra/config"
+        config.parent.mkdir()
+        targets = [root / "old-config", root / "new-config"]
+
+        for key, target in zip(["F1", "F2"], targets, strict=True):
+            target.write_text(f"keybinds {{\n {key} = fullscreen\n}}\n")
+            target.chmod(0o444)
+
+        config.symlink_to(targets[0])
+
+        with session(env={"XDG_CONFIG_HOME": directory}) as current:
+            assert config.readlink() == targets[0]
+            current.client(31, "listener", "editor")
+            current.send("F1")
+            current.pixels((0, 0, 31))
+            current.send("F1")
+            current.pixels((0, 0, FOCUS))
+            panel = current.process(
+                [BIN / "panel", "--config", config],
+                env={"WM_PANEL_MEASURE": "1"},
+                stderr=sp.PIPE,
+            )
+            line(panel.stderr, b"panel-frame-ready")
+            panel.terminate()
+            panel.wait()
+            assert config.readlink() == targets[0]
+            assert targets[0].read_text() == "keybinds {\n F1 = fullscreen\n}\n"
+            replacement = config.with_suffix(".new")
+            replacement.symlink_to(targets[1])
+            replacement.replace(config)
+            line(current.wm.stderr, b"^config ok$")
+            current.send("F2")
+            current.pixels((0, 0, 31))
+            current.finish()

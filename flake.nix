@@ -7,79 +7,24 @@
     rust-overlay.inputs.nixpkgs.follows = "nixpkgs";
   };
 
-  outputs = { self, nixpkgs, rust-overlay, ... }:
+  outputs = { nixpkgs, rust-overlay, ... }:
     let
       system = "x86_64-linux";
-      pkgs = import nixpkgs { inherit system; overlays = [ rust-overlay.overlays.default ]; };
-      rust = pkgs.rust-bin.fromRustupToolchainFile ./nix/rust-toolchain.toml;
-      platform = pkgs.makeRustPlatform { cargo = rust; rustc = rust; };
-      # Keep the provisional Smithay backend dependencies together.
-      libraries = with pkgs; [
-        wayland libxkbcommon libinput seatd systemd libgbm mesa libdrm pixman libGL
-      ];
-      buildInputs = libraries ++ [ pkgs.wayland-protocols ];
-
-      version = (builtins.fromTOML (builtins.readFile ./Cargo.toml)).workspace.package.version;
-      # Every package sees the whole workspace but compiles only its own crates.
-      src = pkgs.lib.fileset.toSource {
-        root = ./.;
-        fileset = pkgs.lib.fileset.unions [ ./Cargo.toml ./Cargo.lock ./packages ./libs ];
+      pkgs = import nixpkgs {
+        inherit system;
+        config.allowUnfreePredicate = pkg: builtins.elem (nixpkgs.lib.getName pkg) [
+          "wm" "wallpaper" "wm-portal" "panel" "lock" "osd" "files" "desktop"
+        ];
       };
-
-      # One installable component: builds `crates` (cargo -p names) and nothing else.
-      # Tests run through `just check`, never inside a nix build.
-      component = { pname, crates, inputs ? [ ], postInstall ? "" }:
-        platform.buildRustPackage {
-          inherit pname version src postInstall;
-          cargoLock.lockFile = ./Cargo.lock;
-          cargoBuildFlags = pkgs.lib.concatMap (crate: [ "-p" crate ]) crates;
-          doCheck = false;
-          nativeBuildInputs = [ pkgs.pkg-config pkgs.makeWrapper ];
-          buildInputs = inputs;
-        };
-
-      # The compositor and the programs it ships: wallpaper, output calibration and the
-      # screen sharing portal backend (wm-portal, optional at runtime).
-      wm = component {
-        pname = "wm";
-        crates = [ "wm" "wm-wallpaper" "wm-calibrate" "wm-portal" ];
-        inputs = buildInputs;
-        # Portal registration (packages/portals/wm/wm-portal/data, docs/phase1.md Screen sharing).
-        postInstall = ''
-          install -Dm644 packages/portals/wm/wm-portal/data/wm.portal -t $out/share/xdg-desktop-portal/portals
-          install -Dm644 packages/portals/wm/wm-portal/data/wm-portals.conf -t $out/share/xdg-desktop-portal
-          service=$out/share/dbus-1/services/org.freedesktop.impl.portal.desktop.wm.service
-          install -Dm644 packages/portals/wm/wm-portal/data/org.freedesktop.impl.portal.desktop.wm.service $service
-          substituteInPlace $service --replace-fail @bindir@ $out/bin
-        '';
+      packagesFor = pkgs: pkgs.callPackage ./nix/packages.nix {
+        rust = (rust-overlay.lib.mkRustBin {} pkgs).fromRustupToolchainFile ./nix/rust-toolchain.toml;
       };
+      inherit (packagesFor pkgs) rust libraries buildInputs packages;
+      inherit (packages) desktop compositor;
 
-      panel = component {
-        pname = "panel";
-        crates = [ "panel" ];
-        # The default icon theme is installed, not part of the source tree.
-        postInstall = ''
-          wrapProgram $out/bin/panel --suffix XDG_DATA_DIRS : ${pkgs.papirus-icon-theme}/share
-        '';
-      };
-
-      # Lock screen and its logind watcher. Checks passwords through the system's setuid
-      # `unix_chkpwd` (NixOS: security.pam.services.<name> or security.wrappers.unix_chkpwd).
-      lock = component {
-        pname = "lock";
-        crates = [ "lock" ];
-      };
-
-      # On-screen indicators and power menu.
-      osd = component { pname = "osd"; crates = [ "osd" ]; };
-
-      files = component { pname = "files"; crates = [ "files" ]; };
-
-      components = { inherit wm panel lock osd files; };
-
-      desktop = pkgs.symlinkJoin {
-        name = "desktop-${version}";
-        paths = builtins.attrValues components;
+      mkModule = file: { pkgs, ... }: {
+        imports = [ file ];
+        _module.args.stilraPackages = pkgs.stilraPackages or (packagesFor pkgs).packages;
       };
 
       # `nix run .#nested`: the whole desktop nested in a window on the current session.
@@ -109,9 +54,15 @@
         LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath libraries + ":/run/opengl-driver/lib";
       };
 
-      packages.${system} = components // {
-        inherit desktop;
-        default = desktop;
+      packages.${system} = packages;
+      overlays.default = final: _: { stilraPackages = (packagesFor final).packages; };
+
+      homeManagerModules.stilra = mkModule ./nix/home-manager.nix;
+      nixosModules.stilra = mkModule ./nix/nixos.nix;
+
+      checks.${system}.config = import ./nix/config-check.nix {
+        inherit pkgs;
+        wm = compositor;
       };
 
       apps.${system}.nested = {

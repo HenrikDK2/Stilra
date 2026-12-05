@@ -34,11 +34,10 @@ Replace `desktop` with `wm`, `panel`, `files`, `osd`, or `lock` to install just
 that package. The `wm` package includes the `wallpaper` and `wm-portal` programs,
 which you can enable or disable independently.
 
-To use Stilra as an input in your own flake, add an input like the following.
-Replace the example path with the absolute path to your Stilra checkout.
+To use Stilra as an input in your own flake, add:
 
 ```nix
-inputs.stilra.url = "path:/absolute/path/to/stilra";
+inputs.stilra.url = "github:HenrikDK2/Stilra";
 ```
 
 With `stilra` in your flake's `outputs` arguments, use
@@ -47,7 +46,10 @@ from the same set.
 
 ### Configure with Nix
 
-Home Manager and NixOS configuration will be documented here and in `docs/nix.md`.
+Import `homeManagerModules.stilra` and set `programs.stilra.enable = true` to
+manage your desktop settings in Nix. Import `nixosModules.stilra` to add the
+Wayland session and portal on NixOS. See [Configure Stilra with Nix](docs/nix.md)
+for a full example and the nixpkgs license policy.
 
 ## First start
 

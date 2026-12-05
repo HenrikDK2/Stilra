@@ -1,0 +1,51 @@
+{
+  allow-tearing = true;
+  animations = { enabled = true; open = "ease-out 160ms"; };
+  files = {
+    view = "grid";
+    compress-level.zip = 6;
+    devices = { hide = [ "/boot" "/efi" ]; show-unmounted = true; };
+    keys."Ctrl+D" = null;
+  };
+  focus-follows-mouse = false;
+  gaps = { inner = 8; outer = 12; };
+  gestures.swipe-3-left = "layout next";
+  idle = { dim = "4m"; lock = "5m"; suspend = false; };
+  keyboard-layouts = [ "us" "de" ];
+  keybinds = { "Super+D" = null; "Super+Return" = "terminal"; };
+  output = { reference-white = 203; scale = 1.25; };
+  outputs = {
+    "DP-1" = { position = [ 0 0 ]; vrr = "auto"; };
+    "HDMI-A-1" = { enabled = false; };
+  };
+  panel = { dock = [ "foot" "firefox" "files" ]; enabled = true; theme = "dark"; };
+  screenshare = {
+    border = true;
+    "exclude password-managers" = {};
+    exclude = [
+      { app-id = "org.keepassxc.*"; mode = "blur"; }
+      { title._quote = "*# draft*"; }
+    ];
+  };
+  terminal._words = [ "foot" "--title" ''Work "files"\docs'' ];
+  theme.accent = "#f5a524";
+  wallpaper = { color = "#1e1e2e"; mode = "solid"; transition = "none"; };
+  window.opacity = "100%";
+  _entries = [
+    { name = "animations"; value = true; }
+    { name = "layout centered"; value = {
+        columns = [ "25%" "50%" "25%" ];
+        fill = [ "middle" "left" "right" ];
+        gaps.inner = 4;
+      };
+    }
+    { name = "layout stack"; value.columns = [ 1 ]; }
+    { name = "app discord"; value = {
+        global-keys = [ "F13" "Ctrl+Shift+M" ];
+        silent = true;
+        workspace = 3;
+      };
+    }
+    { name = "input *touchpad*"; value = { tap = true; natural-scroll = false; }; }
+  ];
+}
