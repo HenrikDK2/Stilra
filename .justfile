@@ -139,8 +139,9 @@ gpu-flow: flow-tools
     WM_FLOW_GPU_SUITE=1 python3 scripts/flows/kms_gpu_target_flow.py "${CARGO_TARGET_DIR:-.target}/flow"
 
 # Measure compositor latency and resource usage.
-bench mode="":
-    ./scripts/bench/bench {{mode}}
+[positional-arguments]
+bench *args:
+    ./scripts/bench/bench "$@"
 
 # Show benchmark flags and examples without building.
 bench-help:

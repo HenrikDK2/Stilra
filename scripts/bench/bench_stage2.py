@@ -14,9 +14,10 @@ from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 import bench_paths  # noqa: F401
-from bench_build import build_snapshot, git_revision
+from bench_build import build_snapshot, snapshot_argument
+from bench_deadline import claim_timed, phase
 from bench_report import hostname_hash
-from bench_slot import ACTIVE, claim
+from bench_slot import ACTIVE
 from bench_stats import counters, fields, stats
 import bench_session as bench
 from desktop import keys, resize
@@ -171,7 +172,8 @@ def measure_gpu(config, count, repeats):
             for operation, options in operations:
                 print(f"{run}/{repeats} {size} {operation}", file=sys.stderr, flush=True)
                 window = ResourceWindow()
-                samples, fences = window.workload(lambda n: gpu_steps(n, **options), count)
+                with phase("row"):
+                    samples, fences = window.workload(lambda n: gpu_steps(n, **options), count)
                 yield dict(
                     operation=operation,
                     size=size,
@@ -204,7 +206,10 @@ def measure(config, renderers, count, repeats, only):
                     config.write_text(EFFECTS if effects == "on" else "")
                     window = ResourceWindow()
 
-                    for operation, samples in window.workload(scenario, count).items():
+                    with phase("row"):
+                        results = window.workload(scenario, count)
+
+                    for operation, samples in results.items():
                         if scenario is not idle and (len(samples) != count or min(samples) < 0):
                             raise ValueError(f"{operation}: invalid sample count or latency")
 
@@ -239,7 +244,7 @@ def collect(out, snapshot, renderers, count, repeats, only, gpu_dmabuf):
 
     return dict(
         schema=1,
-        revision=git_revision(),
+        revision=snapshot.revision(),
         machine=machine,
         recorded_at=datetime.now(timezone.utc).isoformat(),
         samples=count,
@@ -259,6 +264,7 @@ def main():
         epilog="Examples: just bench-stage2 --software-only --smoke --output /tmp/stage2.json",
     )
     parser.add_argument("--output", type=Path)
+    snapshot_argument(parser)
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--software-only", action="store_true")
     group.add_argument("--gpu-dmabuf", action="store_true", help="render-node DMA-BUF supplement")
@@ -275,6 +281,10 @@ def main():
         help=f"repeatable, requires --output. Choices: {', '.join(scenarios)}",
     )
     args = parser.parse_args()
+
+    if args.input_trace and args.release_dir is not None:
+        parser.error("--input-trace builds its own release and cannot use --release-dir")
+
     renderers = ["software"] if args.software_only else ["software", "vulkan"]
     count, repeats = (8, 1) if args.smoke else (SAMPLES, REPEATS)
     suffix = "-software" if args.software_only else ""
@@ -297,8 +307,8 @@ def main():
     with tempfile.TemporaryDirectory() as directory:
         out = Path(directory)
         os.sched_setaffinity(0, os.sched_getaffinity(0) - {0, 8})
-        snapshot = build_snapshot(out, input_trace=args.input_trace)
-        claim()
+        snapshot = build_snapshot(out, input_trace=args.input_trace, release=args.release_dir)
+        claim_timed()
 
         if os.environ.get(ACTIVE) in (None, "none"):
             sys.exit("Stage 2 benchmarks require a pinned CPU slot")

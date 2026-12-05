@@ -3,9 +3,12 @@
 from dataclasses import dataclass
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess as sp
+
+from bench_deadline import phase
 
 SNAPSHOT_BINARIES = ("wm", "wm-bench", "wallpaper")
 FLOW_CLIENT = "examples/flow-client"
@@ -21,6 +24,15 @@ def cargo_target_directory():
     """Return the workspace cargo target directory."""
     metadata = json.loads(command("cargo", "metadata", "--format-version", "1", "--no-deps"))
     return Path(metadata["target_directory"])
+
+
+def snapshot_argument(parser):
+    parser.add_argument(
+        "--release-dir",
+        type=Path,
+        metavar="DIR",
+        help="reuse a completed release build containing wm, wm-bench, wallpaper and flow-client",
+    )
 
 
 def git_revision():
@@ -41,21 +53,27 @@ class Snapshot:
     """Copies of the release binaries, immune to rebuilds during the run."""
 
     directory: Path
+    prebuilt: bool
 
     @property
     def wm_bench(self):
         return self.directory / "wm-bench"
 
+    def revision(self):
+        revision = git_revision()
+        return f"{revision} (harness; prebuilt binaries)" if self.prebuilt else revision
+
     def binary_hashes(self):
         """Map each measured binary to its SHA-256 digest."""
-        return {
-            name: hashlib.sha256((self.directory / name).read_bytes()).hexdigest()
-            for name in HASHED_BINARIES
-        }
+        return {name: binary_hash(self.directory / name) for name in HASHED_BINARIES}
 
 
-def build_snapshot(out, *, input_trace=False):
-    """Build the workspace in release mode and copy the binaries below `out/release`."""
+def binary_hash(path):
+    with path.open("rb") as binary:
+        return hashlib.file_digest(binary, "sha256").hexdigest()
+
+
+def build_release(input_trace):
     sp.run(
         [
             "cargo",
@@ -70,14 +88,26 @@ def build_snapshot(out, *, input_trace=False):
         ],
         check=True,
     )
-    release = cargo_target_directory() / "release"
-    snapshot = Snapshot(out / "release")
+    return cargo_target_directory() / "release"
+
+
+def build_snapshot(out, *, input_trace=False, release=None):
+    """Build or reuse a release, then copy its binaries below `out/release`."""
+    snapshot = Snapshot(out / "release", prebuilt=release is not None)
+
+    if release is None:
+        with phase("build"):
+            release = build_release(input_trace)
+
     snapshot.directory.mkdir()
-
-    for name in SNAPSHOT_BINARIES:
-        shutil.copy2(release / name, snapshot.directory / name)
-
     (snapshot.directory / "examples").mkdir()
-    shutil.copy2(release / FLOW_CLIENT, snapshot.directory / FLOW_CLIENT)
+
+    for name in HASHED_BINARIES:
+        source = release / name
+
+        if not source.is_file() or not os.access(source, os.X_OK):
+            raise SystemExit(f"missing executable: {source}")
+
+        shutil.copy2(source, snapshot.directory / name)
 
     return snapshot

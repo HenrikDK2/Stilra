@@ -11,9 +11,9 @@ import tempfile
 
 sys.dont_write_bytecode = True
 import bench_paths
-from bench_build import build_snapshot, cargo_target_directory
+from bench_build import build_snapshot, cargo_target_directory, snapshot_argument
+from bench_deadline import claim_timed
 from bench_report import report
-from bench_slot import claim
 
 SCRIPTS = Path(__file__).parent
 
@@ -74,12 +74,12 @@ def run_capture():
     os.execv(script, ["bench-capture", str(cargo_target_directory() / "release")])
 
 
-def run_report(quick):
+def run_report(quick, release):
     with tempfile.TemporaryDirectory() as directory:
         out = Path(directory)
-        snapshot = build_snapshot(out)
+        snapshot = build_snapshot(out, release=release)
         # The baseline's 5120x1440 compose rows drift under neighbours; quick stays slot-pinned.
-        claim(exclusive=not quick)
+        claim_timed(exclusive=not quick)
         report(quick, out, snapshot)
 
 
@@ -92,12 +92,16 @@ def main(arguments):
         epilog="Examples: just bench quick; just bench capture",
     )
     parser.add_argument("mode", nargs="?", choices=("quick", *modes))
+    snapshot_argument(parser)
     args = parser.parse_args(arguments)
 
     if args.mode in modes:
+        if args.release_dir is not None:
+            parser.error("--release-dir is only supported for the default and quick reports")
+
         modes[args.mode]()
     else:
-        run_report(quick=args.mode == "quick")
+        run_report(quick=args.mode == "quick", release=args.release_dir)
 
 
 if __name__ == "__main__":
