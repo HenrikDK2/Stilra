@@ -629,7 +629,7 @@ Password text follows the compositor's XKB keymap and active group.
 
 ## Greeter
 
-`wm --greeter /absolute/path/to/stilra-greeter` runs the login screen on a private inherited Wayland connection. It uses fixed compositor settings and disables the public socket, Xwayland, application shortcuts, desktop companions, user configuration, and idle actions. wm exits with the greeter and stops it on compositor teardown. Display-manager use requires live KMS support.
+`wm --greeter /absolute/path/to/stilra-greeter` runs the login screen on a private inherited Wayland connection. It uses fixed compositor settings and disables the public socket, Xwayland, application shortcuts, desktop companions, user configuration, and idle actions. wm exits with the greeter and stops it on compositor teardown. The live greeter uses the compositor's logind-managed KMS backend.
 
 `stilra-greeter` draws the shared lock screen clock and password field. It lists local accounts in the configured UID range or the accounts listed by `services.stilra.greeter.users`. The Wayland session picker searches system and NixOS session directories and preselects Stilra. Tab moves between controls, arrow keys and clicks cycle choices, Enter activates the selected control, and Escape cancels authentication. Reboot and Power off use logind.
 

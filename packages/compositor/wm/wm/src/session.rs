@@ -4,9 +4,11 @@ pub(crate) mod idle;
 pub(crate) mod socket;
 pub(crate) mod spawn;
 
+use std::path::Path;
+
 use stilra_config::WatchedConfig;
 use stilra_sys::event::Poll;
-use wayland_server::{Display, ListeningSocket};
+use wayland_server::{Display, DisplayHandle, ListeningSocket};
 
 use crate::State;
 use idle::screensaver::ScreenSaver;
@@ -27,4 +29,18 @@ pub(crate) fn watch(
     socket::watch(poll, socket, display, state)?;
 
     Ok(screensaver)
+}
+
+pub(crate) fn boot_portal(
+    state: &mut State,
+    poll: &Poll,
+    display: &mut DisplayHandle,
+    config: Option<&Path>,
+) -> std::io::Result<()> {
+    if state.greeter {
+        return Ok(());
+    }
+
+    // The portal connects before any public client is accepted.
+    state.programs.boot_portal(poll, display, config)
 }

@@ -26,6 +26,10 @@ impl Autostart {
     }
 
     pub fn configure(&mut self, state: &State) -> io::Result<()> {
+        if state.greeter {
+            return Ok(());
+        }
+
         let armed = self.pending.first().map(|(time, _)| *time);
         let now = Instant::now();
         let mut pending = Vec::new();

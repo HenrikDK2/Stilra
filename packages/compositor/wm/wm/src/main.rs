@@ -159,11 +159,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     companions.configure(&mut s, config_path.as_deref());
     let mut screensaver = session::watch(&mut s, &poll, watch.as_ref(), socket.as_ref(), &d)?;
 
-    if !restricted {
-        // The portal connects before any public client is accepted.
-        s.programs
-            .boot_portal(&poll, &mut handle, config_path.as_deref())?;
-    }
+    session::boot_portal(&mut s, &poll, &mut handle, config_path.as_deref())?;
 
     if let Some(x) = &mut xserver {
         x.listen(&poll)?;
@@ -206,9 +202,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     io::stdout().flush()?;
     let measure_compose = std::env::var_os("WM_BENCH_COMPOSE").is_some();
 
-    if !restricted {
-        starts.configure(&s)?;
-    }
+    starts.configure(&s)?;
 
     while !s.exit {
         let token = backend::kms::devices::wait(devices.as_ref(), watchdog.as_ref(), &poll)?;
@@ -267,15 +261,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             4 => nested.as_mut().unwrap().dispatch(&mut s)?,
             3 => match s.programs.signals.read()? {
                 (12, _) if devices.is_none() => s.exit = true,
-                (17, _) => {
-                    if let Some(greeter) = &mut greeter {
-                        if greeter.exited()? {
-                            break;
-                        }
-
-                        continue;
+                (17, _) if restricted => {
+                    if greeter.as_mut().unwrap().exited()? {
+                        break;
                     }
-
+                }
+                (17, _) => {
                     s.reap_programs();
 
                     if let Some(x) = &mut xserver {
