@@ -28,6 +28,7 @@ pub(crate) struct SdrOutput {
     icc: Option<IccSdr>,
     /// Per channel remap from converted codes to device codes (ICC tone response).
     correction: Option<[[u8; 256]; 3]>,
+    codes: Option<[[u8; 4]; 256]>,
     /// Tuned copy of the composed frame, XRGB8888 little endian.
     pub(crate) frame: Vec<u8>,
     input: Vec<u32>,
@@ -88,11 +89,13 @@ impl SdrOutput {
 
         let rows = transform.rows();
         let icc = profile.as_ref().and_then(|p| IccSdr::new(p, &transform));
+        let codes = independent_codes(&rows, correction.as_ref());
 
         Self {
             rows,
             transform,
             correction,
+            codes,
             lut,
             icc,
             tuning,
@@ -115,7 +118,7 @@ impl SdrOutput {
         area: wm_core::layout::Rect,
         pool: Option<&Pool>,
     ) {
-        if let Some(icc) = &self.icc {
+        if self.icc.is_some() || self.codes.is_some() {
             let stride = width * BYTES_PER_PIXEL;
             let top = area.y as usize;
             let x = area.x as usize * BYTES_PER_PIXEL;
@@ -124,7 +127,14 @@ impl SdrOutput {
             let convert = |first, rows: &mut [u8]| {
                 for (offset, row) in rows.chunks_exact_mut(stride).enumerate() {
                     let start = (top + first + offset) * stride;
-                    icc.apply(&composed[start + x..start + end], &mut row[x..end]);
+                    let source = &composed[start + x..start + end];
+                    let target = &mut row[x..end];
+
+                    if let Some(icc) = &self.icc {
+                        icc.apply(source, target);
+                    } else if let Some(codes) = &self.codes {
+                        Rows::apply_opaque_sdr_lut(codes, source, target);
+                    }
                 }
             };
 
@@ -175,6 +185,20 @@ impl SdrOutput {
             };
         }
     }
+}
+
+fn independent_codes(rows: &Rows, correction: Option<&[[u8; 256]; 3]>) -> Option<[[u8; 4]; 256]> {
+    let mut codes = rows.opaque_sdr_lut()?;
+
+    if let Some(correction) = correction {
+        for entry in &mut codes {
+            for (device, code) in correction.iter().rev().zip(entry) {
+                *code = device[usize::from(*code)];
+            }
+        }
+    }
+
+    Some(codes)
 }
 
 impl State {
@@ -231,6 +255,7 @@ pub(crate) fn set_temperature(state: &mut State, kelvin: Option<f32>) {
     output.temperature = kelvin;
     output.transform = transform(&output.tuning, kelvin, &output.profile);
     output.rows = output.transform.rows();
+    output.codes = independent_codes(&output.rows, output.correction.as_ref());
 
     if let Some(icc) = &mut output.icc {
         icc.set_transform(&output.transform);

@@ -4,6 +4,73 @@ use super::{
 };
 
 impl Rows {
+    /// Builds a packed BGRA lookup for opaque gamma 2.2 output when channels
+    /// remain independent. Each entry maps the same input code in all channels.
+    ///
+    /// ```
+    /// fn neutral(rows: &stilra_color::Rows) {
+    ///     if let Some(lut) = rows.opaque_sdr_lut() {
+    ///         assert_eq!(lut[0], [0, 0, 0, 255]);
+    ///     }
+    /// }
+    /// ```
+    pub fn opaque_sdr_lut(&self) -> Option<[[u8; 4]; 256]> {
+        let transform = &self.transform;
+
+        if self.format != super::PixelFormat::Argb8888
+            || !crate::icc_output::is_sdr_transform(transform)
+        {
+            return None;
+        }
+
+        let peak = transform.dst.peak.min(transform.dst.white);
+
+        for (channel, row) in transform.matrix.iter().enumerate() {
+            if row.iter().enumerate().any(|(input, &gain)| {
+                if input == channel {
+                    !(0. ..=peak).contains(&(gain * transform.src.white))
+                } else {
+                    gain != 0.
+                }
+            }) {
+                return None;
+            }
+        }
+
+        Some(std::array::from_fn(|code| {
+            let gray = code as u32 * 0x0001_0101;
+            self.argb8888_pixel(gray, false).to_le_bytes()
+        }))
+    }
+
+    /// Applies independent BGRA code tables to one opaque packed span.
+    ///
+    /// ```
+    /// use stilra_color::Rows;
+    /// let mut target = [0; 4];
+    /// Rows::apply_opaque_sdr_lut(&[[0, 0, 0, 255]; 256], &[1, 2, 3, 0], &mut target);
+    /// assert_eq!(target, [0, 0, 0, 255]);
+    /// ```
+    pub fn apply_opaque_sdr_lut(codes: &[[u8; 4]; 256], source: &[u8], target: &mut [u8]) {
+        assert_eq!(source.len(), target.len());
+        assert!(source.len().is_multiple_of(4));
+
+        for (src, dst) in source
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(target.as_chunks_mut::<4>().0)
+        {
+            let [blue, green, red, _] = *src;
+            *dst = [
+                codes[usize::from(blue)][0],
+                codes[usize::from(green)][1],
+                codes[usize::from(red)][2],
+                255,
+            ];
+        }
+    }
+
     /// Preserve surface coverage in a premultiplied 8-bit destination image.
     pub fn argb8888(&self, src: &[u32], dst: &mut [u32], alpha: bool) {
         assert_eq!(src.len(), dst.len());

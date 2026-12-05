@@ -54,8 +54,14 @@ impl Grid {
                 previous = key;
                 let [b, g, r, _] = *src;
                 let codes = matrix.codes([r as usize, g as usize, b as usize]);
-                let rgb = self.sample(codes).map(|value| (value * 255. + 0.5) as u8);
-                result = [rgb[2], rgb[1], rgb[0], 255];
+                // SAFETY: SSE2 is required by the x86-64 ABI.
+                result = unsafe {
+                    let codes = quantize::<255>(self.sample(codes));
+                    let bgr = _mm_shuffle_epi32::<0xc6>(codes);
+                    let words = _mm_packs_epi32(bgr, bgr);
+                    let bytes = _mm_packus_epi16(words, words);
+                    (_mm_cvtsi128_si32(bytes) as u32 | 0xff00_0000).to_le_bytes()
+                };
             }
 
             *dst = result;
@@ -74,10 +80,18 @@ impl Grid {
             if previous != key {
                 previous = key;
                 let input = [20, 10, 0].map(|shift| (key >> shift) as usize & 1023);
-                let [red, green, blue] = self.sample(input).map(|value| {
-                    let index = (value * 16383. + 0.5) as usize;
-                    u32::from(encode[index.min(16383)])
-                });
+                let mut indices = [0; 4];
+
+                // SAFETY: the unaligned store covers the four i32 elements.
+                // SSE2 is required by the x86-64 ABI.
+                unsafe {
+                    _mm_storeu_si128(
+                        indices.as_mut_ptr().cast(),
+                        quantize::<16383>(self.sample(input)),
+                    );
+                }
+
+                let [red, green, blue, _] = indices.map(|index| u32::from(encode[index as usize]));
                 corrected = red << 20 | green << 10 | blue;
             }
 
@@ -86,7 +100,7 @@ impl Grid {
     }
 
     #[inline]
-    fn sample(&self, [red, green, blue]: [usize; 3]) -> [f32; 3] {
+    fn sample(&self, [red, green, blue]: [usize; 3]) -> __m128 {
         // SAFETY: callers derive indices from 8- or 10-bit fields and verify
         // that the grid has the corresponding number of code coordinates. Grid
         // construction bounds each offset so the eight neighboring vertices fit.
@@ -103,11 +117,19 @@ impl Grid {
             let r = _mm_set1_ps(r);
             let along_blue = |i| lerp(load(i), load(i + 1), b);
             let along_green = |i| lerp(along_blue(i), along_blue(i + self.side), g);
-            let value = lerp(along_green(base), along_green(base + plane), r);
-            let mut rgb = [0.; 4];
-            _mm_storeu_ps(rgb.as_mut_ptr(), value);
-            [rgb[0], rgb[1], rgb[2]]
+            lerp(along_green(base), along_green(base + plane), r)
         }
+    }
+}
+
+#[inline]
+fn quantize<const MAX: u16>(value: __m128) -> __m128i {
+    // SAFETY: SSE2 is required by the x86-64 ABI.
+    unsafe {
+        let upper = _mm_set1_ps(f32::from(MAX));
+        let rounded = _mm_add_ps(_mm_mul_ps(value, upper), _mm_set1_ps(0.5));
+        let nonnegative = _mm_max_ps(rounded, _mm_setzero_ps());
+        _mm_cvttps_epi32(_mm_min_ps(nonnegative, upper))
     }
 }
 

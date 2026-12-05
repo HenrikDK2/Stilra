@@ -144,7 +144,7 @@ impl IccPq {
     }
 }
 
-fn is_sdr_transform(transform: &Transform) -> bool {
+pub(crate) fn is_sdr_transform(transform: &Transform) -> bool {
     transform.src.kind == Transfer::Gamma22
         && transform.dst.kind == Transfer::Gamma22
         && transform.tone.is_none()

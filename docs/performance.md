@@ -89,10 +89,13 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 
 - Run independent verification steps in parallel and share expensive inputs (3f91b76e, 10.96 -> 3.41 s).
 - Run wall-budget interaction flows with optimized code and dev assertions. Serialize full checks across worktrees so their builds and flows do not overlap (d4a86a86, panel detail 910 -> 183 ms).
-- Complexity first (2aa4c4a 228 -> 58 µs); precompute per row, span or table, not per element per frame (2b2c9e3).
+- Complexity first (2aa4c4a 228 -> 58 µs); tabulate independent channel transforms once per tuning change (1080p night shift compose p50 60.0 -> 2.1 ms, +1728 B accepted for a 96.5% latency cut).
 - Filter candidates before searching for matches (3f91b76e, 1.59 -> 0.23 s).
 - Reuse existing kernels, pools, caches (5375da2); parse in one streaming pass into borrowed slices (3.10 -> 2.73 ms).
-- Full-frame kernels: SIMD with scalar tail and identical output first; check asm for leftover calls (1820b42 16.6 -> 1.35 ms).
+- Full-frame kernels: SIMD with scalar tail and identical output first; keep vector results packed through quantization (PQ ICC p50 83.0 -> 59.6 ms at 5120x1440).
+- Test pixel caches with flat and high-entropy content (1080p ICC p50 8.0 -> 7.0 ms browser, 20.0 -> 21.4 ms video; rejected).
+- Check exact packed output before adopting approximate interpolation (at 1080p, fixed-point was 17.2 -> 18.9 ms and changed 43,458 pixels).
+- Measure shader lookups against arithmetic on the target GPU (5120x1440 night shift 3.13–3.39 -> 3.88–3.96 ms; rejected).
 - Pass hot-kernel inputs as separate arguments, not a struct (b167ceb1 +5 % rejected).
 - Slice `==` on small blocks calls `bcmp` each; an xor/or fold vectorizes inline.
 - Baseline x86-64 (SSE2) has no vector 32-bit multiply: the packed-lane translucent blend runs scalar. `-C target-cpu=x86-64-v3` cut a 912x80 px fill 47 -> 18 µs (frame 1187 -> 392 µs); per-channel u16 (47 -> 68 µs) and two-pixel u64 (47 -> 77 µs) rewrites lost. Fix needs a runtime-dispatched AVX2 kernel or a build flag.
