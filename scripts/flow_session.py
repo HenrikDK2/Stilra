@@ -52,6 +52,8 @@ class Session:
             WM_TEST_SHARE_DIRECT="allow",
             # Frames settle at once unless a flow tests animations.
             WM_TEST_ANIMATIONS="off",
+            # The panel starts by default; flows opt in with a `panel` setting.
+            WM_TEST_COMPANIONS="off",
         )
         self.env.pop("WM_TERMINAL", None)
         self.env.pop("WM_LAUNCHER", None)
@@ -65,7 +67,7 @@ class Session:
                 self.env[name] = value
 
         if config is not None:
-            config_path = path / "config/wm/config"
+            config_path = path / "config/stilra/config"
             config_path.parent.mkdir(parents=True)
             config_path.write_text(config)
 

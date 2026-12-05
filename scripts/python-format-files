@@ -102,3 +102,4 @@ scripts/bench-zero-copy
 scripts/animation_flow.py
 scripts/bench-animations
 scripts/client_protocol_flows.py
+scripts/companion_flow.py

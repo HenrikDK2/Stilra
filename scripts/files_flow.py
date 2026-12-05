@@ -39,7 +39,7 @@ def files_config():
     config = FILES_BLOCK + f"terminal = {HELPER} 95\n"
 
     with session(config="") as s:
-        (s.path / "config/wm/config").write_text(config)
+        (s.path / "config/stilra/config").write_text(config)
         line(s.wm.stderr, b"^config ok$")
         s.send("Super+Return")
         line(s.wm.stderr, b"entered")
@@ -69,7 +69,7 @@ def spawn():
             line(s.wm.stderr, b"entered")
             s.pixels((16, 16, 95))
             s.send("Super+M")
-            config_path = s.path / "config/wm/config"
+            config_path = s.path / "config/stilra/config"
             notice = (
                 "'missing-spawn-test' was not found. "
                 f"Install it or change its spawn binding in {config_path}."

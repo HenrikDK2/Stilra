@@ -12,8 +12,6 @@ const FIELDS: [&str; 7] = [
     "duration",
 ];
 
-const PATH_EXAMPLE: &str = "path = ~/Pictures/wallpapers";
-
 pub(super) fn setting(key: Word, errors: &mut Vec<Diagnostic>) {
     if !FIELDS.contains(&key.text) {
         errors.push(key.unknown(SETTING, &FIELDS));
@@ -22,12 +20,6 @@ pub(super) fn setting(key: Word, errors: &mut Vec<Diagnostic>) {
 
 /// Validates the block and returns wallpaper arguments, one `--<key> <value>` pair per setting.
 pub(super) fn parse(block: Block<'_>, errors: &mut Vec<Diagnostic>) -> Option<Vec<String>> {
-    if !block.fields.contains_key("path") {
-        let mut diagnostic = block.label.error("Wallpaper needs a path.", PATH_EXAMPLE);
-        diagnostic.suggestion = Some(PATH_EXAMPLE.into());
-        errors.push(diagnostic);
-    }
-
     let mut args = Vec::new();
 
     for (key, value) in block.fields {

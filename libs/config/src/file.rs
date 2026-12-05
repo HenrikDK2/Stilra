@@ -8,16 +8,16 @@ use std::{
 
 use stilra_os::{AtomicWrite, xdg};
 
-/// The user's config file: `wm/config` in the XDG config directory.
+/// The user's config file: `stilra/config` in the XDG config directory.
 /// `None` when neither `XDG_CONFIG_HOME` nor `HOME` is usable.
 ///
 /// ```
 /// if let Some(path) = stilra_config::default_path() {
-///     assert!(path.ends_with("wm/config"));
+///     assert!(path.ends_with("stilra/config"));
 /// }
 /// ```
 pub fn default_path() -> Option<PathBuf> {
-    xdg::config_home().map(|dir| dir.join("wm/config"))
+    xdg::config_home().map(|dir| dir.join("stilra/config"))
 }
 
 /// Sets `settings` in `block` of the file at `path` (see [`set_block_settings`]).

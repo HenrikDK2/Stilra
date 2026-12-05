@@ -101,7 +101,7 @@ pub(crate) struct Policy {
     fallback: Direct,
     /// `share-direct` app rules: executable basename and mode. Set by config reload.
     pub(crate) rules: Vec<(String, Direct)>,
-    /// Executables answered `always`, from `$XDG_STATE_HOME/wm/share-direct`.
+    /// Executables answered `always`, from `$XDG_STATE_HOME/stilra/share-direct`.
     saved: Vec<String>,
     file: Option<PathBuf>,
     pub(crate) pending: Vec<Pending>,
@@ -219,14 +219,14 @@ impl Policy {
     }
 }
 
-/// `$XDG_STATE_HOME/wm/share-direct`, else `$HOME/.local/state/wm/share-direct`.
+/// `$XDG_STATE_HOME/stilra/share-direct`, else `$HOME/.local/state/stilra/share-direct`.
 fn saved_file() -> Option<PathBuf> {
     let state = match std::env::var_os("XDG_STATE_HOME").filter(|value| !value.is_empty()) {
         Some(state) => PathBuf::from(state),
         None => PathBuf::from(std::env::var_os("HOME")?).join(".local/state"),
     };
 
-    Some(state.join("wm/share-direct"))
+    Some(state.join("stilra/share-direct"))
 }
 
 fn append_line(path: &std::path::Path, line: &str) -> io::Result<()> {

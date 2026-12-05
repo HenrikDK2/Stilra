@@ -164,6 +164,13 @@ impl<'a> Block<'a> {
             errors.push(key.problem(DUP_SETTING));
         }
 
+        if self.kind == BlockKind::Panel && key.text == "enabled" {
+            match value.flag("a panel setting", "yes", "no") {
+                Ok(on) => config.panel = Some(on),
+                Err(problem) => errors.push(problem),
+            }
+        }
+
         if matches!(self.kind, BlockKind::Panel | BlockKind::Theme) {
             panel::setting(self.kind, key, value, errors);
         } else {

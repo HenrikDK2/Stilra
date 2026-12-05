@@ -23,8 +23,9 @@ def missing_components():
         shutil.copy(BIN / "wm", wm)
         picture = root / "pic.ppm"
         picture.write_bytes(b"P6 1 1 255 " + bytes.fromhex("ff8800"))
-        config = f"wallpaper {{\n path = {picture}\n}}\npanel {{ }}\n"
-        env = {"PATH": str(empty), "WM_PORTAL": None}
+        config = f"wallpaper {{\n path = {picture}\n}}\n"
+        # No panel setting: the default start finds no binary.
+        env = {"PATH": str(empty), "WM_PORTAL": None, "WM_TEST_COMPANIONS": None}
 
         with session(config=config, env=env, wm=wm) as s:
             pending = set(ABSENT.values())

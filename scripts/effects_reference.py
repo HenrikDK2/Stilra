@@ -59,7 +59,7 @@ def check(session, binary, line, radius, frost):
         frames = {100: pixels()}
 
         for opacity in (75, 50):
-            (s.path / "config/wm/config").write_text(config(opacity))
+            (s.path / "config/stilra/config").write_text(config(opacity))
             line(s.wm.stderr, b"^config ok$")
 
             if two and opacity == 50:

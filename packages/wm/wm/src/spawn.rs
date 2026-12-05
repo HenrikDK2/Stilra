@@ -179,9 +179,13 @@ impl Programs {
         )
     }
 
-    pub fn panel(&mut self, path: Option<&std::path::Path>) -> std::io::Result<()> {
+    /// `None` stops the panel; `Some(path)` runs it, with `--config` when a file exists.
+    pub fn panel(&mut self, run: Option<Option<&std::path::Path>>) -> std::io::Result<()> {
         self.panel.configure(
-            path.map(|p| vec!["--config".into(), p.into()]),
+            run.map(|path| match path {
+                Some(p) => vec!["--config".into(), p.into()],
+                None => Vec::new(),
+            }),
             &self.socket,
             &self.signals,
         )

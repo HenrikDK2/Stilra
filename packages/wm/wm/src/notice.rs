@@ -41,7 +41,7 @@ impl Notice {
     pub fn configure(&mut self, terminal: String, launcher: String, path: Option<&Path>) {
         self.programs = [launcher, terminal];
         self.path = path.map_or_else(
-            || "$XDG_CONFIG_HOME/wm/config".into(),
+            || "$XDG_CONFIG_HOME/stilra/config".into(),
             |p| p.display().to_string(),
         );
     }

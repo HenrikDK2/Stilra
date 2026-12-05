@@ -11,6 +11,7 @@ const PANEL: &[&str] = &[
     "week",
     "dock",
     "icon-theme",
+    "enabled",
 ];
 const THEME: &[&str] = &[
     "accent",

@@ -20,7 +20,7 @@ use std::time::UNIX_EPOCH;
 const NIXOS_FONT_CONFIG: &str = "/etc/fonts/conf.d/00-nixos-cache.conf";
 
 /// Cache file below the cache home; bump the version when the format changes.
-const CACHE_FILE: &str = "wm/font-index-v2";
+const CACHE_FILE: &str = "stilra/font-index-v2";
 
 /// Font roots of the NixOS system and default profiles.
 const SYSTEM_PROFILE_ROOTS: [&str; 3] = [

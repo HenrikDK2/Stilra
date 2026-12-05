@@ -71,7 +71,7 @@ def configured(session, wm, line):
 
         with session(config=layout+block, env={"HOME":str(home), "WAYLAND_DEBUG":"client"}) as s:
             s.env.pop("WAYLAND_DEBUG")
-            path = Path(s.env["XDG_CONFIG_HOME"]) / "wm/config"
+            path = Path(s.env["XDG_CONFIG_HOME"]) / "stilra/config"
 
             def child():
                 return Path(f"/proc/{s.wm.pid}/task/{s.wm.pid}/children").read_text().split()
@@ -92,14 +92,14 @@ def configured(session, wm, line):
             s.pixels((0,0,bytes.fromhex("010203")), (160,120,40))
             s.send("Super+2")
             s.pixels((159,119,bytes.fromhex("ff8800")), (160,120,bytes.fromhex("010203")))
-            save(layout)
+            save(layout + "wallpaper = off\n")
             assert child() == []
 
             # A child can leave a partial debug line on the shared stderr pipe.
             with open(f"/proc/{s.wm.pid}/fd/2", "wb", buffering=0) as stderr:
                 stderr.write(b"[wallpaper]")
 
-            save(layout)
+            save(layout + "wallpaper = off\n")
             save(layout+block)
             line(s.wm.stderr, rb"wl_surface.*\.enter")
             os.kill(int(child()[0]), signal.SIGKILL)
@@ -109,7 +109,7 @@ def configured(session, wm, line):
             assert child() == []
             path.with_suffix(".bad").write_text("wallpaper {\n mode = fil\n color = #abc\n transition = fde\n duration = 600\n order = sortd\n}\n")
             result = sp.run([wm,"--check-config",path.with_suffix(".bad")],env=s.env,capture_output=True,text=True)
-            assert result.returncode and all(t in result.stderr for t in ("did you mean 'fill'", "did you mean 'fade'", "did you mean 'sorted'", "did you mean '#aabbcc'", "did you mean '600ms'", "needs a path")), result.stderr
+            assert result.returncode and all(t in result.stderr for t in ("did you mean 'fill'", "did you mean 'fade'", "did you mean 'sorted'", "did you mean '#aabbcc'", "did you mean '600ms'")), result.stderr
             s.finish()
 
 

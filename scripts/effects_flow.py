@@ -75,7 +75,7 @@ def alpha_flow(session, binary, line):
         data = s.frame((163, 120, 61), (300, 120, 61), (15, 120, 0))
         assert 50 < data.pixel(159, 120)[0] < 180
         assert data.pixel(48, 120) == (32, 24, 16)
-        path = Path(s.env["XDG_CONFIG_HOME"]) / "wm/config"
+        path = Path(s.env["XDG_CONFIG_HOME"]) / "stilra/config"
         path.write_text("window {\n opacity = 75%\n blur = 20\n frost = 100%\n}\n")
         line(s.wm.stderr, b"^config ok$")
         frame = s.frame()
@@ -103,7 +103,7 @@ def alpha_flow(session, binary, line):
 
 def opacity_flow(session, binary, line):
     with session(config="window {\n opacity = 50%\n}\napp glass {\n opacity = 100%\n}\n") as s:
-        path = Path(s.env["XDG_CONFIG_HOME"]) / "wm/config"
+        path = Path(s.env["XDG_CONFIG_HOME"]) / "stilra/config"
 
         def configure(opacity, radius=0, frost=0):
             path.write_text(

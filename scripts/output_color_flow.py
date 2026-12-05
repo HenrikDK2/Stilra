@@ -104,7 +104,7 @@ def output_color():
                     assert all(abs(n - expected) <= (1 if expected else 0) for n in rgb), rgb
 
             check(594)
-            (s.path / "config/wm/config").write_text("output {\n reference-white = 100\n}\n")
+            (s.path / "config/stilra/config").write_text("output {\n reference-white = 100\n}\n")
             line(s.wm.stderr, b"^config ok$")
             check(520)
             events = s.finish()

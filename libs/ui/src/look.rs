@@ -42,7 +42,7 @@ impl Default for Look {
 }
 
 impl Look {
-    /// Reads the default config file (`$XDG_CONFIG_HOME/wm/config`); defaults
+    /// Reads the default config file (`$XDG_CONFIG_HOME/stilra/config`); defaults
     /// when it is missing or unreadable.
     pub fn load() -> Self {
         default_path().map_or_else(Self::default, |path| Self::load_from(&path))

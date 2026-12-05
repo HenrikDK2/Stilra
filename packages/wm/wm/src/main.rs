@@ -176,7 +176,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     s.xkeys = xkeys;
     let poll = s.dma_poll.clone();
     s.notice.configure(term, launch, config_path.as_deref());
-    s.configure_wallpaper(config.wallpaper);
+    s.configure_wallpaper(config.wallpaper, config.wallpaper_off);
     s.configure_panel(config.panel, config_path.as_deref());
     s.notice.watch(&poll, watch.as_ref())?;
     poll.watch(socket.as_fd(), 1)?;

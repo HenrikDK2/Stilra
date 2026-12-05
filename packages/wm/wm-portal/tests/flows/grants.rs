@@ -47,7 +47,7 @@ fn failed_saves_keep_the_portal_alive() {
 
     let saved = Session::new(frontend, "s1", APP).share(&mut flow, 2, None);
     let id = grant_id(&saved.results);
-    let _read_only = ReadOnly::new(flow.sandbox.state_home().join("wm"));
+    let _read_only = ReadOnly::new(flow.sandbox.state_home().join("stilra"));
     let unsaved = Session::new(frontend, "s2", APP).share(&mut flow, 2, None);
 
     assert_eq!(unsaved.code, 0);

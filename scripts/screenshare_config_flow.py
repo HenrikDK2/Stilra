@@ -97,7 +97,7 @@ screenshare {
 
 def screenshare_config():
     with tempfile.TemporaryDirectory(prefix="wm-screenshare-") as directory:
-        config = Path(directory) / "wm/config"
+        config = Path(directory) / "stilra/config"
         config.parent.mkdir()
         check = [BIN / "wm", "--check-config", config]
         env = dict(os.environ, XDG_RUNTIME_DIR=directory)
@@ -148,7 +148,7 @@ def screenshare_settings():
         assert offer["stream"] == "160x120" and offer["max"] == "160x120", offer
         assert offer["policy"] == "0,2000", offer
 
-        config = s.path / "config/wm/config"
+        config = s.path / "config/stilra/config"
         config.write_text(DEFAULTS)
         line(s.wm.stderr, b"^config ok$")
         assert "config" in portal.poll()

@@ -134,7 +134,7 @@ class Sandbox:
         self.bin = Path(bin_dir)
         self.size = size
         self.pick = pick
-        # wm config text, written to $XDG_CONFIG_HOME/wm/config before wm starts.
+        # wm config text, written to $XDG_CONFIG_HOME/stilra/config before wm starts.
         self.config = config
         self.stack = ExitStack()
 
@@ -233,8 +233,8 @@ class Sandbox:
         (root / "bus.conf").write_text(BUS_CONFIG.format(root=root))
 
         if self.config is not None:
-            (root / "config/wm").mkdir()
-            (root / "config/wm/config").write_text(self.config)
+            (root / "config/stilra").mkdir()
+            (root / "config/stilra/config").write_text(self.config)
 
         # With XDG_DESKTOP_PORTAL_DIR set the frontend reads its config from there too.
         shutil.copy(PORTAL_DATA / "wm.portal", root / "portals")

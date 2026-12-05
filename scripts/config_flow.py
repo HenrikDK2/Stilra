@@ -55,7 +55,7 @@ app second* {
         s.pixels((4, 4, 63))
         s.client(95, "--app-id", "first manual")
         s.pixels((0, 0, FOCUS), (4, 4, 95))
-        config = s.path / "config/wm/config"
+        config = s.path / "config/stilra/config"
         extra = f'app third {{\n start = "{HELPER}" 111 --app-id third\n}}\n'
         missing = 'app missing {\n start = /missing/wm-autostart-test\n}\n'
         updated = rules.replace("workspace = 3", "workspace = 4") + extra + missing
@@ -123,7 +123,7 @@ keybinds {{
         s.finish("Alt")
 
     with session("--launcher", f"{HELPER} 127", config="") as s:
-        config_path = Path(s.env["XDG_CONFIG_HOME"]) / "wm/config"
+        config_path = Path(s.env["XDG_CONFIG_HOME"]) / "stilra/config"
         config_path.write_text(f"terminal = {HELPER} 31\nlauncher = {HELPER} 63\n")
         line(s.wm.stderr, b"^config ok$")
         s.send("Super+Return")
@@ -139,7 +139,7 @@ def invalid():
     with session(env={"WM_TEST_TIME_SCALE": "100"}, config="terminal = missing-term-test\nlauncher = missing-launch-test") as s:
         for key, setting, exe in [("Super+Return", "terminal", "missing-term-test"), ("Super+Space", "launcher", "missing-launch-test")]:
             s.send(key)
-            path = Path(s.env["XDG_CONFIG_HOME"]) / "wm/config"
+            path = Path(s.env["XDG_CONFIG_HOME"]) / "stilra/config"
             line(s.wm.stderr, re.escape(f"'{exe}' was not found. Set {setting} = <program> in {path}.".encode()))
             banner(s)
 
@@ -148,7 +148,7 @@ def invalid():
         s.finish()
 
     with tempfile.TemporaryDirectory(prefix="wm-invalid-") as directory:
-        config = Path(directory) / "wm/config"
+        config = Path(directory) / "stilra/config"
         config.parent.mkdir()
         bad = "termnal = foot\nkeybinds {\n Mod+Retun = termnal\n Mod+T fullscreen\n}\n}"
         check = [BIN / "wm", "--check-config", config]
@@ -261,7 +261,7 @@ keybinds {
 
     with session() as s:
         target = s.client(31, "listener", "editor")
-        path = Path(s.env["XDG_CONFIG_HOME"]) / "wm/config"
+        path = Path(s.env["XDG_CONFIG_HOME"]) / "stilra/config"
         path.parent.mkdir(parents=True)
         path.write_text("keybinds {\n F1 = fullscreen\n}")
         line(s.wm.stderr, b"^config ok$")
@@ -291,28 +291,3 @@ def banner(s):
     data = s.pixels((160,16,bytes([30,33,40])))
     assert bytes([240,237,231]) in data
 
-
-def panel_config():
-    config = "panel {\n font = Noto Sans\n}\ntheme {\n accent = #12345678 # accent\n}\n"
-
-    with tempfile.TemporaryDirectory() as directory:
-        wm = Path(directory) / "wm"
-        shutil.copyfile(BIN / "wm", wm)
-        wm.chmod(0o755)
-        stub = wm.with_name("panel")
-        hold = wm.with_name("hold")
-        os.mkfifo(hold)
-        stub.write_text('#!/bin/sh\necho "panel $$ $*" >&2\nexec cat "$PANEL_TEST_FIFO"\n')
-        stub.chmod(0o755)
-
-        with session(wm=wm, config=config, env={"PANEL_TEST_FIFO": str(hold)}) as s:
-            path = s.path / "config/wm/config"
-            pattern = rb"panel (\d+) --config " + re.escape(os.fsencode(path)) + b"$"
-            pid = next(int(match[1]) for row in s.wm.stderr if (match := re.search(pattern, row)))
-            path.write_text(config.replace("Noto Sans", "Sans"))
-            line(s.wm.stderr, b"config ok$")
-            os.kill(pid, 0)
-            path.write_text("")
-            line(s.wm.stderr, b"config ok$")
-            assert not Path(f"/proc/{pid}").exists()
-            s.finish()

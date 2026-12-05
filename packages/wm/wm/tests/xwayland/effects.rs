@@ -3,11 +3,24 @@ use super::*;
 use std::io::Write;
 use wm_x11::wm::Atoms;
 
+/// Keeps the default-started panel and wallpaper out of the flow's child count.
+macro_rules! off {
+    () => {
+        "panel = off\nwallpaper = off\n"
+    };
+}
+
 pub(super) fn config(name: &str) -> &'static str {
     if name == "effects::pixels" {
-        "window {\n opacity = 75%\n blur = 2\n}\napp Probe {\n opacity = 25%\n blur = 12\n}\n"
+        concat!(
+            off!(),
+            "window {\n opacity = 75%\n blur = 2\n}\napp Probe {\n opacity = 25%\n blur = 12\n}\n"
+        )
     } else {
-        "app Probe {\n global-keys = b\n exclusive-keys = e\n}\n"
+        concat!(
+            off!(),
+            "app Probe {\n global-keys = b\n exclusive-keys = e\n}\n"
+        )
     }
 }
 

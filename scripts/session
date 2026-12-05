@@ -26,6 +26,7 @@ env = dict(
     XDG_RUNTIME_DIR=str(root),
     WAYLAND_DISPLAY="wm-session",
     WM_PORTAL="",
+    WM_TEST_COMPANIONS="off",
     WM_TEST_SHARE_DIRECT="allow",
 )
 for key in ("WAYLAND_SOCKET", "DISPLAY"):

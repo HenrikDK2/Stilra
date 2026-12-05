@@ -1,4 +1,4 @@
-//! `$XDG_STATE_HOME/wm/share-grants`: persistent (mode 2) grants.
+//! `$XDG_STATE_HOME/stilra/share-grants`: persistent (mode 2) grants.
 //!
 //! First line `wm-share-grants 1`; any other header ignores the whole file.
 //! An unusable file (unreadable, not UTF-8, unknown header) is never
@@ -25,7 +25,7 @@ pub fn default_path() -> Option<PathBuf> {
         _ => PathBuf::from(std::env::var_os("HOME")?).join(".local/state"),
     };
 
-    Some(state.join("wm/share-grants"))
+    Some(state.join("stilra/share-grants"))
 }
 
 /// Reads every well-formed grant. A missing or empty file is an empty store;

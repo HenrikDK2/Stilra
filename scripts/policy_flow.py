@@ -105,14 +105,14 @@ def policy_rule():
         deliver(ext)
         ext.exit()
 
-        (s.path / "config/wm/config").write_text(share_direct_config("allow", rule="deny"))
+        (s.path / "config/stilra/config").write_text(share_direct_config("allow", rule="deny"))
         line(s.wm.stderr, b"^config ok$")
         ext = Client(s, "policy-ext")
         ext.send("s")
         ext.expect("session 0 stopped")
         ext.exit()
 
-        (s.path / "config/wm/config").write_text(share_direct_config("deny"))
+        (s.path / "config/stilra/config").write_text(share_direct_config("deny"))
         line(s.wm.stderr, b"^config ok$")
         ext = Client(s, "policy-ext")
         ext.send("s")
@@ -219,7 +219,7 @@ def policy_always():
         portal.ok("consent always")
         client.expect("frame 0 ready")
 
-        saved = s.path / "state/wm/share-direct"
+        saved = s.path / "state/stilra/share-direct"
         assert saved.read_text() == f"{EXE}\n"
         assert stat.S_IMODE(saved.stat().st_mode) == 0o600
         client.exit()
@@ -232,7 +232,7 @@ def policy_always():
 def policy_saved():
     """A saved exe path is allowed after a restart; another executable still asks."""
     with tempfile.TemporaryDirectory(prefix="wm-state-") as state:
-        saved = Path(state) / "wm/share-direct"
+        saved = Path(state) / "stilra/share-direct"
         saved.parent.mkdir()
         saved.write_text(f"{EXE}\n")
         other = Path(state) / "other-client"

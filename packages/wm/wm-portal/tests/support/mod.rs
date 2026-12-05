@@ -92,7 +92,7 @@ impl Sandbox {
     }
 
     pub fn grants_path(&self) -> PathBuf {
-        self.state_home().join("wm/share-grants")
+        self.state_home().join("stilra/share-grants")
     }
 }
 

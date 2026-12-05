@@ -153,7 +153,7 @@ def capture_exclude_window():
         assert pixels == bytes(window.image.data)
 
         # A quoted value matches without its quotes; a `#` after it is a comment.
-        (s.path / "config/wm/config").write_text(rule.format('"shared" # note'))
+        (s.path / "config/stilra/config").write_text(rule.format('"shared" # note'))
         line(s.wm.stderr, b"^config ok$")
         capture.request()
         rects, pixels = capture.frame()

@@ -30,7 +30,7 @@ def signals():
         # Atomic config replacement wakes epoll and blocks dispatch opening the FIFO.
         fifo = stalled.path / "stalled-config"
         os.mkfifo(fifo)
-        fifo.replace(stalled.path / "config/wm/config")
+        fifo.replace(stalled.path / "config/stilra/config")
         shutdown_status = s.wm.wait()
         assert shutdown_status == 128 + signal.SIGTERM, shutdown_status
         watchdog_status = stalled.wm.wait()
