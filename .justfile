@@ -108,7 +108,13 @@ size: build
     wc -c "${CARGO_TARGET_DIR:-.target}/release/wm"
     cargo bloat --profile profiling --crates
 
-# List declarations with line numbers; read ranges with `sed -n` instead of whole files.
+# Print a numbered file or inclusive line range.
+[no-exit-message]
+[positional-arguments]
+read +args:
+    @python3 scripts/dev/read.py "$@"
+
+# List declarations with line numbers.
 [positional-arguments]
 outline *files:
     @./scripts/dev/outline "$@"
