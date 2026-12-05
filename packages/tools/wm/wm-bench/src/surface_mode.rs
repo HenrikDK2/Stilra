@@ -34,6 +34,21 @@ pub(crate) enum Mode {
 }
 
 impl Mode {
+    /// External drivers wait for this frame before issuing the next resize or key.
+    pub(crate) fn report_driven_frame(self) -> bool {
+        if !matches!(self, Self::ResizeFrames | Self::KeyFrames) {
+            return false;
+        }
+
+        if self == Self::KeyFrames {
+            println!("callback {}", stilra_sys::time::monotonic_ns());
+        }
+
+        println!("shown");
+
+        true
+    }
+
     pub(crate) fn parse(name: Option<&str>) -> Self {
         match name {
             Some("animate") => Self::Animate,

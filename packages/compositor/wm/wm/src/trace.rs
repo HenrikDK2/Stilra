@@ -29,6 +29,8 @@ pub struct Trace {
     buf: Option<Vec<(u64, Event)>>,
     path: Option<PathBuf>,
     lost: bool,
+    #[cfg(feature = "input-trace")]
+    keyboard_flush_pending: bool,
 }
 
 impl Trace {
@@ -43,12 +45,29 @@ impl Trace {
             buf: path.as_ref().map(|_| buf),
             path,
             lost: false,
+            #[cfg(feature = "input-trace")]
+            keyboard_flush_pending: false,
         })
     }
 
     /// Whether events are recorded; callers skip building costly events otherwise.
     pub fn enabled(&self) -> bool {
         self.buf.is_some()
+    }
+
+    #[cfg(feature = "input-trace")]
+    pub fn keyboard_queued(&mut self, key: u32) {
+        if self.enabled() {
+            self.push(Event::Number("keyboard-queued", key.into()));
+            self.keyboard_flush_pending = true;
+        }
+    }
+
+    #[cfg(feature = "input-trace")]
+    pub fn before_client_flush(&mut self) {
+        if std::mem::take(&mut self.keyboard_flush_pending) {
+            self.push(Event::Number("keyboard-flush", 1));
+        }
     }
 
     pub fn push(&mut self, event: Event) {

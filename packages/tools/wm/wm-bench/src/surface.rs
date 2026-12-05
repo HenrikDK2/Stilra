@@ -64,7 +64,8 @@ impl Surface {
             sync.points().expect("syncobj points");
         }
 
-        let commit_stamp = (self.mode == Mode::Commits).then(stilra_sys::time::monotonic_ns);
+        let commit_stamp = matches!(self.mode, Mode::Commits | Mode::KeyFrames)
+            .then(stilra_sys::time::monotonic_ns);
         self.surface.commit();
 
         if let Some(commit_stamp) = commit_stamp {
@@ -156,8 +157,7 @@ impl Dispatch<wl_callback::WlCallback, ()> for Surface {
         _: &Connection,
         queue_handle: &QueueHandle<Self>,
     ) {
-        if matches!(state.mode, Mode::ResizeFrames | Mode::KeyFrames) {
-            println!("shown");
+        if state.mode.report_driven_frame() {
             return;
         }
 
@@ -261,7 +261,11 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Surface {
             wl_keyboard::Event::Key {
                 state: wayland_client::WEnum::Value(wl_keyboard::KeyState::Pressed),
                 ..
-            } if state.mode == Mode::KeyFrames => state.frame(queue_handle),
+            } if state.mode == Mode::KeyFrames => {
+                let received = stilra_sys::time::monotonic_ns();
+                state.frame(queue_handle);
+                println!("received {received}");
+            }
             wl_keyboard::Event::Key {
                 state: wayland_client::WEnum::Value(wl_keyboard::KeyState::Pressed),
                 ..

@@ -302,6 +302,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
             s.flush_capture();
             headless.finish_dump(&mut s)?;
+            #[cfg(feature = "input-trace")]
+            s.trace.before_client_flush();
             d.flush_clients()?;
         }
 

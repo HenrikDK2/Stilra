@@ -338,7 +338,12 @@ impl State {
                     } else {
                         KeyState::Released
                     },
-                )
+                );
+
+                #[cfg(feature = "input-trace")]
+                if down {
+                    self.trace.keyboard_queued(key);
+                }
             }
         }
     }

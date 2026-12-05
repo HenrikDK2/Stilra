@@ -15,6 +15,24 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 
 ## Latency thread
 
+- At 120 Hz, measure key receipt separately from client drawing and flip. In the 5120×1440 fixed-refresh software fixture, the key handler immediately rewrites 29.5 MB for full damage. Under CPU load its draw alone took 9.3–9.7 ms p50 in repeated captures, longer than the 8.33 ms refresh. Updating 8×16 pixels in the same handler put key-to-modeled-flip near 8.27 ms. Keys arrive just after the previous callback in this fixture.
+- For a new layer, match its requested callback object to its first buffered commit. In 100 opens per size at 1080p and 5120×1440 each, the small control, OSD probe and portal picker probe all scheduled the first tick on the first refresh boundary after composition. At 5120×1440 the OSD took 14.030/23.206 ms p50/p99 from commit to callback, including 3.113/7.135 ms composition and 4.103/8.152 ms from frame submission to tick. Picker composition took 14.095/30.918 ms. The probes explicitly request a callback.
+- With fake flips constrained to occur after submission, the 5120×1440 trace below used three sessions of 1,000 key presses on CPUs 1,9. Values are median session p50/p99 in ms. Across the loaded full-damage sessions, 1,040 keys missed their first refresh. The client issued 584 commits after that boundary. Only four of the 1,040 frames reached the fake backend before that boundary. The client-to-backend span includes transport, scheduling and commit processing.
+
+| Key response stage | Idle | CPU load |
+|---|---:|---:|
+| Virtual key → wm dispatch | 0.014/0.019 | 0.012/0.037 |
+| Dispatch → keyboard event queued | 0.001/0.002 | 0.001/0.002 |
+| Queued → flush entry | 0.006/0.006 | 0.003/0.004 |
+| Flush entry → client receives key | 0.015/0.021 | 0.010/0.339 |
+| Client receives key → client commit | 3.549/5.747 | 7.096/8.582 |
+| Client commit → backend ready | 0.029/0.071 | 0.076/1.699 |
+| Backend ready → latch | 3.649/4.109 | 1.230/7.299 |
+| Latch → modeled flip | 0.993/0.994 | 0.994/0.995 |
+| Modeled flip → client receives callback | 0.017/0.032 | 0.015/1.335 |
+| Key → modeled flip, full damage | 8.261/8.266 | 8.269/16.603 |
+| Key → modeled flip, 8×16 damage | 8.263/8.267 | 8.271/8.277 |
+
 - Move blocking, size-scaled or rewritable-source work (copies, pinning, unmaps, encode, scans) to a worker over a revocable lease; the latency thread validates, then announces on completion via a readiness fd (main thread 1769 -> 5 µs/frame).
 - Never wait on the latency thread: watch completion fds in the existing loop, never retry on the next unrelated event (DmaBuf share p99 17068 -> 3586 µs).
 - Split idle-turn jobs into bounded steps with a resumable cursor (stall 8.67 -> 0.26 ms).

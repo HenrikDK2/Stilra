@@ -6,6 +6,9 @@ edition.workspace = true
 [lints]
 workspace = true
 
+[features]
+input-trace = []
+
 [dependencies]
 stilra-dbus.workspace = true
 stilra-login.workspace = true
