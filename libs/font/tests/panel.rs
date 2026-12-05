@@ -5,6 +5,30 @@ use stilra_test::Sandbox;
 const FIXTURE: &[u8] = include_bytes!("fixtures/NotoSans.ttf");
 
 #[test]
+fn panel_stem_has_a_solid_pixel() {
+    let font = Font::parse(FIXTURE).unwrap();
+    let glyph = font.glyph('l').unwrap();
+
+    // The dashboard caption at output scales 1, 1.25, 1.5 and 2.
+    for physical_size in [11., 14., 17., 22.] {
+        let face = Face::new(&font, physical_size, 500, true).unwrap();
+        let bitmap = face.raster(glyph, 0, true).unwrap();
+        let mask = &bitmap.mask;
+        let middle = mask.height / 2 * mask.width;
+        let stem = &mask.pixels[middle..middle + mask.width];
+
+        assert!(stem.contains(&255), "{physical_size}px: {stem:?}");
+        assert!(
+            stem.iter()
+                .filter(|&&alpha| alpha > 0 && alpha < 255)
+                .count()
+                <= 1,
+            "{physical_size}px: {stem:?}",
+        );
+    }
+}
+
+#[test]
 fn panel_text() {
     let font = Font::parse(FIXTURE).unwrap();
     assert_eq!(font.units_per_em(), 1000);
