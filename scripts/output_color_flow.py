@@ -64,7 +64,7 @@ def output_color():
                 fd = next(
                     p
                     for p in Path(f"/proc/{bg.pid}/fd").iterdir()
-                    if f"/shm-{bg.pid} " in os.readlink(p)
+                    if "/memfd:wm " in os.readlink(p)
                 )
 
                 with open(fd, "r+b", buffering=0) as backing:

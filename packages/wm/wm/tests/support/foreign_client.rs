@@ -148,8 +148,7 @@ impl Dispatch<wlr_handle::ZwlrForeignToplevelHandleV1, ()> for Probe {
 }
 
 pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
-    let connection = Connection::connect_to_env()?;
-    let (globals, mut queue) = registry_queue_init::<Probe>(&connection)?;
+    let (_, globals, mut queue) = harness::connect::<Probe>()?;
     let q = &queue.handle();
     let seat = globals.bind::<wl_seat::WlSeat, _, _>(q, 1..=5, ())?;
     globals.bind::<wl_output::WlOutput, _, _>(q, 1..=4, ())?;

@@ -50,8 +50,7 @@ struct Held {
 
 pub fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
     let out = std::env::args().nth(2).ok_or("missing output path")?;
-    let conn = Connection::connect_to_env()?;
-    let (globals, mut queue) = registry_queue_init::<Screencopy>(&conn)?;
+    let (_, globals, mut queue) = harness::connect::<Screencopy>()?;
     let handle = &queue.handle();
     let output: wl_output::WlOutput = globals.bind(handle, 1..=4, ())?;
     let manager: manager::ZwlrScreencopyManagerV1 = globals.bind(handle, 3..=3, ())?;
@@ -219,23 +218,11 @@ fn allocate(
     let file = if mode == "screencopy-sealed" {
         OutputMemory::wayland_pool(len)?.1
     } else {
-        let file = stilra_sys::memory::anonymous_file()?;
-        file.set_len(len as u64)?;
-        file
+        crate::harness::shm_file(len)?
     };
 
-    let shm: wl_shm::WlShm = globals.bind(handle, 1..=1, ())?;
-    let pool = shm.create_pool(file.as_fd(), len as i32, handle, ());
-    let buffer = pool.create_buffer(
-        0,
-        width as i32,
-        height as i32,
-        stride,
-        wl_shm::Format::Xrgb8888,
-        handle,
-        (),
-    );
-    pool.destroy();
+    let format = wl_shm::Format::Xrgb8888;
+    let buffer = crate::harness::file_buffer(globals, handle, &file, width, height, format)?;
 
     Ok(Held {
         size,

@@ -8,7 +8,7 @@ pub fn pool_file() -> Result<std::fs::File, Box<dyn std::error::Error>> {
         return Ok(stilra_sys::memory::OutputMemory::wayland_pool(320 * 240 * 4)?.1);
     }
 
-    shm_file()
+    Ok(super::harness::shm_file(320 * 240 * 4)?)
 }
 
 pub fn patch_mode() -> bool {
@@ -210,16 +210,3 @@ pub fn region(
     }
 }
 delegate_noop!(Client: ignore wayland_client::protocol::wl_region::WlRegion);
-
-pub fn shm_file() -> Result<std::fs::File, Box<dyn std::error::Error>> {
-    let path = std::path::Path::new(&std::env::var("XDG_RUNTIME_DIR")?)
-        .join(format!("shm-{}", std::process::id()));
-    let file = std::fs::OpenOptions::new()
-        .create_new(true)
-        .read(true)
-        .write(true)
-        .open(&path)?;
-    std::fs::remove_file(&path)?;
-
-    Ok(file)
-}

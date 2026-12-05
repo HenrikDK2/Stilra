@@ -120,13 +120,6 @@ pub(super) fn run(
     } else {
         (320, 240)
     };
-    let path = std::path::Path::new(&std::env::var("XDG_RUNTIME_DIR")?).join("hdr-shm");
-    let mut file = std::fs::OpenOptions::new()
-        .create_new(true)
-        .read(true)
-        .write(true)
-        .open(&path)?;
-    std::fs::remove_file(path)?;
     let kind = std::env::var("WM_BENCH_CONTENT").unwrap_or_else(|_| "video".into());
     let realistic = (bench
         || (big
@@ -137,6 +130,7 @@ pub(super) fn run(
         && kind != "synthetic-patch";
     let offsets = content::offsets(&kind, realistic);
     let rows = h as usize + offsets.iter().max().unwrap();
+    let mut file = crate::harness::shm_file(w as usize * rows * 4)?;
 
     if realistic {
         let format = if mode == "color-patch-dense" {

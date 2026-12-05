@@ -21,8 +21,7 @@ struct Window {
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let app_id = std::env::args().nth(2).ok_or("missing app id")?;
     let color: u8 = std::env::args().nth(3).ok_or("missing color")?.parse()?;
-    let conn = Connection::connect_to_env()?;
-    let (globals, mut queue) = registry_queue_init::<Window>(&conn)?;
+    let (_, globals, mut queue) = harness::connect::<Window>()?;
     let q = &queue.handle();
     let compositor: wl_compositor::WlCompositor = globals.bind(q, 1..=4, ())?;
     let shm: wl_shm::WlShm = globals.bind(q, 1..=1, ())?;
@@ -35,8 +34,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     let image_bytes = (stride * height) as usize;
     let child_bytes = (CHILD_SIZE * CHILD_SIZE * 4) as usize;
-    let file = effect_client::shm_file()?;
-    file.set_len((image_bytes + child_bytes) as u64)?;
+    let file = super::harness::shm_file(image_bytes + child_bytes)?;
     file.write_all_at(&vec![color; image_bytes], 0)?;
     file.write_all_at(&vec![CHILD_VALUE; child_bytes], image_bytes as u64)?;
 

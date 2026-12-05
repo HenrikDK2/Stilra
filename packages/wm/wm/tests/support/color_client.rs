@@ -1,7 +1,7 @@
 use wayland_client::protocol::{wl_subcompositor, wl_subsurface};
 use wayland_client::{
     Connection, Dispatch, QueueHandle, WEnum, delegate_noop,
-    globals::{GlobalListContents, registry_queue_init},
+    globals::GlobalListContents,
     protocol::{wl_compositor, wl_output, wl_registry, wl_surface},
 };
 
@@ -153,8 +153,7 @@ pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
         return representation::run(mode);
     }
 
-    let conn = Connection::connect_to_env()?;
-    let (globals, mut queue) = registry_queue_init::<Probe>(&conn)?;
+    let (conn, globals, mut queue) = crate::harness::connect::<Probe>()?;
     let q = &queue.handle();
     let mut probe = Probe::default();
     let manager = globals.bind::<manager::WpColorManagerV1, _, _>(q, 1..=1, ())?;
