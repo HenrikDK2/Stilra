@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en" data-state="region">
+<meta charset="utf-8">
+<title>Screenshot tool</title>
+<style>
+:root {
+  color-scheme: dark;
+  --text: #eceef2;
+  --muted: #b6bcc8;
+  --accent: #f5a524;
+  --border: #ffffff19;
+  --glass: #181a21f5;
+  --shadow: 0 14px 36px #0008, 0 2px 6px #0005;
+}
+* { box-sizing: border-box }
+html, body { width: 1000px; height: 640px; overflow: hidden }
+body {
+  margin: 0; color: var(--text); font: 14px Inter, "Noto Sans", sans-serif;
+  background: radial-gradient(ellipse at 87% 14%, #53533a, transparent 53%),
+              radial-gradient(ellipse at 16% 90%, #224b53, transparent 66%), #171b27;
+}
+button {
+  font: inherit; color: inherit; border: 1px solid transparent;
+  background: #ffffff0e; border-radius: 8px; padding: 8px 12px; white-space: nowrap;
+}
+button[aria-pressed=true] { color: #ffbf5b; background: #f5a52428; border-color: #f5a52450 }
+button:disabled { color: #8e95a3; background: transparent }
+button.primary { color: #211405; background: var(--accent); font-weight: 650 }
+.desktop-bar,.titlebar { display: flex; align-items: center; justify-content: space-between }
+.desktop-bar { height: 35px; padding: 0 18px; background: #14161cda }
+.app {
+  position: absolute; inset: 118px 204px 126px 124px; overflow: hidden;
+  background: #171b23; border: 1px solid var(--border); border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+.titlebar { height: 37px; padding: 0 16px; background: #21252f; border-bottom: 1px solid var(--border) }
+.page { padding: 28px 34px }
+.page h1 { margin: 0 0 6px; font-size: 24px }
+.page p { margin: 0 0 21px; color: var(--muted) }
+.chart { display: block; width: 100%; height: 181px; background: #202630; border-radius: 10px }
+.legend { color: #a4bbc8; margin-top: 12px; font-size: 12px }
+.output-edge { display: none; position: absolute; inset: 0 0 0 70%; background: #323345; border-left: 4px solid #111318 }
+.second-bar { padding: 8px 18px; background: #21222d }
+.terminal { margin: 187px 24px 0; padding: 18px; background: #20222d; border: 1px solid var(--border); border-radius: 10px; font: 12px monospace }
+.card {
+  position: absolute; display: flex; align-items: center; gap: 5px;
+  padding: 6px; background: var(--glass); border: 1px solid var(--border);
+  border-radius: 14px; box-shadow: var(--shadow);
+}
+.modes { top: 53px; left: 50%; transform: translateX(-50%) }
+.cancel { margin-left: 5px }
+kbd { color: var(--muted); font: 11px monospace; margin-left: 5px }
+.crop {
+  position: absolute; inset: 163px 255px 162px 170px; outline: 2px solid var(--accent);
+  box-shadow: 0 0 0 1200px #05070a9c;
+}
+.size {
+  position: absolute; bottom: calc(100% + 10px); left: 0; padding: 5px 9px;
+  background: #14161eea; border: 1px solid var(--border); border-radius: 7px;
+  font: 12px monospace; white-space: nowrap;
+}
+.handle {
+  position: absolute; width: 8px; height: 8px; border-radius: 2px;
+  background: #ffe0aa; box-shadow: 0 0 0 1px #7f541f; transform: translate(-50%, -50%);
+}
+.marks { position: absolute; inset: 0; width: 100%; height: 100% }
+.tools {
+  position: absolute; top: 491px; left: 50%; transform: translateX(-50%);
+  width: max-content;
+}
+.tools button { padding: 7px 8px }
+.tools .symbol { min-width: 33px; font-size: 17px; line-height: 20px }
+.tool-icon { display: block; width: 18px; height: 18px; margin: 1px auto; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round }
+.divider { height: 24px; width: 1px; margin: 0 3px; background: var(--border) }
+.swatch { display: inline-block; vertical-align: middle; width: 14px; height: 14px; background: var(--accent); border: 1px solid #fff4; border-radius: 50%; margin-right: 4px }
+.hint { display: none; top: 531px; left: 50%; transform: translateX(-50%); padding: 9px 14px; color: var(--muted) }
+.tip { position: absolute; left: 50%; top: 558px; transform: translateX(-50%); color: var(--muted); white-space: nowrap; font-size: 12px }
+.modal-scrim { display: none; position: absolute; inset: 0; background: #05070a8c }
+.folder {
+  width: 444px; display: block; top: 147px; left: calc(50% - 222px); padding: 18px;
+}
+.folder h2 { font-size: 18px; margin: 0 0 14px }
+.folder-path { color: var(--muted); margin: 0 0 8px; border: 1px solid var(--border); border-radius: 9px; padding: 9px 11px }
+.folder-list { list-style: none; padding: 0; margin: 0 0 15px }
+.folder-list li { padding: 9px 11px; border-bottom: 1px solid var(--border) }
+.folder-list .focus { color: #ffbf5b; background: #f5a52418; border-radius: 7px }
+.folder-actions { display: flex; justify-content: flex-end; gap: 8px }
+[data-state=window] .crop { inset: 118px 204px 126px 124px }
+[data-state=output] .crop { inset: 2px calc(30% + 4px) 2px 2px }
+[data-state=output] .size { top: 104px; bottom: auto; left: 14px }
+[data-state=output] .modes, [data-state=output] .hint { left: 35% }
+[data-state=output] .app { right: 33%; left: 6% }
+[data-state=output] .output-edge, [data-state=save-as] .modal-scrim { display: block }
+:is([data-state=window], [data-state=output]) :is(.handle, .marks, .tools, .tip) { display: none }
+:is([data-state=window], [data-state=output]) .hint { display: block }
+</style>
+
+<header class="desktop-bar"><span>◈ &nbsp; 1 &nbsp; 2 &nbsp; 3</span><strong>10:42</strong><span>Wi-Fi &nbsp; 83%</span></header>
+<div class="output-edge"><div class="second-bar">HDMI-A-1</div><div class="terminal">build finished<br>12 checks passed</div></div>
+<article class="app">
+  <header class="titlebar"><span>◈ &nbsp; Field notes</span><span>− &nbsp; □ &nbsp; ×</span></header>
+  <section class="page">
+    <h1>River monitoring</h1>
+    <p>Water level · North station · 7 days</p>
+    <svg class="chart" viewBox="0 0 600 181" preserveAspectRatio="none" aria-label="Water level rising from Monday to Sunday">
+      <path d="M22 30H580 M22 70H580 M22 110H580 M22 150H580" stroke="#424c5d" fill="none"/>
+      <path d="M22 127L114 118L206 126L298 87L390 94L482 40L578 51V151H22Z" fill="#489d9b40"/>
+      <path d="M22 127L114 118L206 126L298 87L390 94L482 40L578 51" stroke="#80d2cf" stroke-width="3" fill="none"/>
+    </svg>
+    <div class="legend">Mon &nbsp; · &nbsp; Tue &nbsp; · &nbsp; Wed &nbsp; · &nbsp; Thu &nbsp; · &nbsp; Fri &nbsp; · &nbsp; Sat &nbsp; · &nbsp; Sun</div>
+  </section>
+</article>
+
+<div class="crop">
+  <span class="size">1150 × 630 px</span>
+  <svg class="marks" viewBox="0 0 575 315" aria-label="An amber arrow and a text annotation mark the chart peak">
+    <path d="M471 100L422 146M445 142L422 146L427 123" stroke="#f5a524" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="456" y="71" width="93" height="27" rx="6" fill="#1c1710"/>
+    <text x="467" y="89" font-size="13" fill="#ffbf5b">Weekly peak</text>
+  </svg>
+</div>
+<nav class="card modes" aria-label="Capture target">
+  <button data-mode="region">Region</button>
+  <button data-mode="window">Window</button>
+  <button data-mode="output">Output</button>
+  <button class="cancel">Cancel <kbd>Esc</kbd></button>
+</nav>
+<nav class="card tools" aria-label="Annotation and export">
+  <span id="draw-tools"></span>
+  <span class="divider"></span>
+  <button title="Color"><span class="swatch"></span>⌄</button>
+  <button title="Stroke width">4 px ⌄</button>
+  <button title="Undo">↶</button>
+  <button title="Redo" disabled>↷</button>
+  <span class="divider"></span>
+  <button>Copy</button>
+  <button>Save</button>
+  <button aria-label="Save options" title="Save As…">⌄</button>
+  <button class="primary">Copy &amp; Save</button>
+</nav>
+<div class="card hint"></div>
+<div class="tip">Arrows move &nbsp;·&nbsp; Shift + arrows resize &nbsp;·&nbsp; Ctrl+C copy &nbsp;·&nbsp; Ctrl+S save</div>
+
+<div class="modal-scrim">
+  <section class="card folder" role="dialog" aria-labelledby="folder-title">
+    <h2 id="folder-title">Save screenshot to folder</h2>
+    <p class="folder-path">Home &nbsp;›&nbsp; Pictures</p>
+    <ul class="folder-list">
+      <li>↑ &nbsp; Parent folder</li>
+      <li>▱ &nbsp; Field notes</li>
+      <li class="focus">▱ &nbsp; Screenshots</li>
+    </ul>
+    <div class="folder-actions"><button>Cancel</button><button class="primary">Save here</button></div>
+  </section>
+</div>
+<script>
+const state = new URLSearchParams(location.search).get("state") || "region";
+document.documentElement.dataset.state = state;
+const mode = state === "save-as" ? "region" : state;
+document.querySelector(`[data-mode="${mode}"]`).setAttribute("aria-pressed", "true");
+const crop = document.querySelector(".crop");
+for (const [x, y] of [[0,0],[50,0],[100,0],[0,50],[100,50],[0,100],[50,100],[100,100]]) {
+  const handle = document.createElement("span");
+  handle.className = "handle";
+  handle.style.cssText = `left:${x}%;top:${y}%`;
+  crop.append(handle);
+}
+const labels = {
+  window: ["Field notes · 1344 × 792 px", "Click or press Enter to select this window"],
+  output: ["DP-1 · 2560 × 1440 px", "Click or press Enter to select this output"],
+};
+if (labels[state]) {
+  document.querySelector(".size").textContent = labels[state][0];
+  document.querySelector(".hint").textContent = labels[state][1];
+}
+const icons = [
+  ["Move / Resize", "M9 2v14M2 9h14M7 4l2-2 2 2M7 14l2 2 2-2M4 7L2 9l2 2m10-4 2 2-2 2"],
+  ["Arrow", "M3 15L15 3M8 3h7v7"],
+  ["Rectangle", "M3 4h12v10H3z"],
+  ["Ellipse", "M2 9a7 5 0 1 0 14 0 7 5 0 1 0-14 0"],
+  ["Pen", "M3 15l1-4L13 2l3 3-9 9zM11 4l3 3"],
+  ["Highlighter", "M4 12l8-8 3 3-8 8H4zM2 16h6M10 6l3 3"],
+  ["Text", "M3 5V3h12v2M9 3v12M6 15h6"],
+  ["Blur / Pixelate", "M3 3h4v4H3zM11 3h4v4h-4zM3 11h4v4H3zM11 11h4v4h-4z"],
+];
+document.querySelector("#draw-tools").innerHTML = icons.map(([name, path]) =>
+  `<button class="symbol" title="${name}" aria-label="${name}" aria-pressed="${name === 'Arrow'}"><svg class="tool-icon" viewBox="0 0 18 18" aria-hidden="true"><path d="${path}"/></svg></button>`
+).join(" ");
+</script>
