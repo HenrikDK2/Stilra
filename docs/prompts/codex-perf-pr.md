@@ -2,13 +2,26 @@
 
 Start a Codex cloud task on the GitHub repo (branch `main`) and paste the block below. The task runs entirely in the cloud container and delivers a pull request; nothing runs on the owner's machine.
 
-Environment setup script (Codex cloud environment settings):
+Environment (Codex → Environments → this repo → Edit). Turn internet access on for setup, and paste this into "Setup script". It only runs when the container is created; after editing, start a new task (not a retry). The agent phase may be offline, so the script also prefetches everything:
 
 ```sh
-curl -fsSL https://install.determinate.systems/nix | sh -s -- install linux --no-confirm --init none
-. /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
-nix develop -c true   # warm the dev shell once
+set -eux
+if ! command -v nix >/dev/null 2>&1 && [ ! -e /nix/var/nix/profiles/default/bin/nix ]; then
+  curl -fsSL https://install.determinate.systems/nix -o /tmp/nix-installer
+  sh /tmp/nix-installer install linux --no-confirm --init none \
+    --extra-conf "sandbox = false" --extra-conf "filter-syscalls = false"
+fi
+# Make nix visible to every later shell, including the agent's.
+ln -sf /nix/var/nix/profiles/default/bin/* /usr/local/bin/
+echo '. /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh' > /etc/profile.d/nix.sh
+nix --version
+# Warm the dev shell, Cargo dependencies and one flow build while internet is on.
+nix develop -c true
+nix develop -c cargo fetch --locked
+nix develop -c just build-dev
 ```
+
+The first line of the task log should show `nix --version`. If setup fails, the task log names the failing line.
 
 Prompt:
 
