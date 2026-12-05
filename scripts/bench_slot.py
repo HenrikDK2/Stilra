@@ -50,21 +50,23 @@ def format_cpu_list(cpus):
 
 
 def physical_cores():
-    """Return the allowed physical cores, lowest first, each as the set of its logical CPUs."""
-    allowed = os.sched_getaffinity(0)
+    """Return every physical core, lowest first, each as the set of its logical CPUs."""
     cores = {}
 
     for path in Path("/").glob(TOPOLOGY.lstrip("/")):
-        siblings = frozenset(parse_cpu_list(path.read_text())) & allowed
-
-        if siblings:
-            cores[min(siblings)] = siblings
+        siblings = frozenset(parse_cpu_list(path.read_text()))
+        cores[min(siblings)] = siblings
 
     return [cores[first] for first in sorted(cores)]
 
 
 def slots():
-    """Split the cores into slots; the leading cores stay reserved (slots = cores / 2 - 1)."""
+    """Split the cores into slots; the leading cores stay reserved (slots = cores / 2 - 1).
+
+    Slots shrink to the CPUs in the inherited affinity mask (for example the owner's desktop
+    core is excluded); a slot left with no CPU is dropped.
+    """
+    allowed = os.sched_getaffinity(0)
     cores = physical_cores()
     count = len(cores) // CORES_PER_SLOT - 1
     first = len(cores) - count * CORES_PER_SLOT
@@ -72,7 +74,10 @@ def slots():
 
     for index in range(max(count, 0)):
         start = first + index * CORES_PER_SLOT
-        result.append(set().union(*cores[start : start + CORES_PER_SLOT]))
+        cpus = set().union(*cores[start : start + CORES_PER_SLOT]) & allowed
+
+        if cpus:
+            result.append(cpus)
 
     return result
 
@@ -88,6 +93,7 @@ def lock(path, operation):
         return None
 
     held.append(handle)
+
     return handle
 
 
@@ -109,6 +115,7 @@ def claim_slot(choice, available):
     # Every candidate is taken: wait for one, spread by pid so waiters do not all queue on slot 0.
     index = order[os.getpid() % len(order)]
     lock(SLOT_LOCK.format(index), fcntl.LOCK_EX)
+
     return index
 
 
@@ -132,4 +139,5 @@ def claim(exclusive=False):
     index = claim_slot(choice, available)
     os.sched_setaffinity(0, available[index])
     os.environ[ACTIVE] = str(index)
-    print(f"bench slot {index}: cpus {format_cpu_list(available[index])}", file=sys.stderr, flush=True)
+    cpus = format_cpu_list(available[index])
+    print(f"bench slot {index}: cpus {cpus}", file=sys.stderr, flush=True)

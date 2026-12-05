@@ -30,6 +30,7 @@ COMMIT = (COMMIT_SDR, COMMIT_HDR_SDR, COMMIT_PQ)
 SIDE_LETTERS = "AB"
 OUTPUT_SIZE_PATTERN = r"[1-9]\d{0,3}x[1-9]\d{0,3}"
 MIN_OUTPUT_DIMENSION = 5
+WIDE_OUTPUT_WIDTH = 5120
 MAX_OUTPUT_DIMENSION = 8192
 
 
@@ -245,7 +246,8 @@ def main():
     args = parse_args()
 
     with ExitStack() as stack:
-        claim()
+        # Compose at 5120x1440 drifts under neighbours (docs/benchmarks/README.md, Slots).
+        claim(exclusive=int(args.size.split("x")[0]) >= WIDE_OUTPUT_WIDTH)
         directory = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="wm-bench-ab-")))
         compare(args, directory, stack)
 

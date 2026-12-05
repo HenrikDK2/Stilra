@@ -77,7 +77,8 @@ def run_report(quick):
     with tempfile.TemporaryDirectory() as directory:
         out = Path(directory)
         snapshot = build_snapshot(out)
-        claim()
+        # The baseline's 5120x1440 compose rows drift under neighbours; quick stays slot-pinned.
+        claim(exclusive=not quick)
         report(quick, out, snapshot)
 
 

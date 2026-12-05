@@ -17,7 +17,17 @@ Default output: 1920x1080. Override with `WM_BENCH_SIZE=5120x1440 just bench` or
 - `scripts/bench_slot.py`: every bench entry point calls `claim()` after its cargo build. Slot = 2 physical cores (4 logical CPUs, both SMT siblings), cut from the CPUs in the current affinity mask. The lowest cores stay free for builds, checks and agents (slots = cores / 2 - 1).
 - Claim = non-blocking flock over `/tmp/wm-bench-slot-N.lock`, then `sched_setaffinity`; wm and all clients inherit the pin and see its CPU count. Blocks only when all slots are taken.
 - `WM_BENCH_SLOT=<n>` picks slot n. `WM_BENCH_SLOT=none`: exclusive, waits for every slot bench and blocks new ones (final quiet runs). `WM_BENCH_LOCK_DIR` moves the lock files.
-- GPU, memory bandwidth and L3 stay shared between slots. Rows needing exclusive mode: see Slot drift below.
+- GPU, memory bandwidth and L3 stay shared between slots.
+- Machine (5800X3D, owner keeps core 0, mask CPUs 1-7,9-15): 3 slots on cores 2-7; core 1 is left for builds. Cores in the mask but outside slots only matter if builds are pinned; unpinned builds spill onto slots.
+
+### Slot drift
+
+`just bench quick` rows (median of 6 runs vs 4 alone files in slot 0; 8 samples per run, so single-file noise is ±10-90%, p99 worse):
+
+- 2 identical benches in the other slots: median drift over 40 rows p50 +43%, p99 +71%. Worst: 5120x1440 Workspace switch +149..287%, Wallpaper transition frame +31..161%, Client commit +44..107%, Layout change off +99%, Float drag +57..89%. 1920x1080 input rows (key, pointer, focus): +10..80%, within noise for most.
+- `just check` (lint, tests, release build) beside it: median drift p50 +12%, p99 +8%, inside noise.
+- Slot numbers compare only against runs under the same neighbour load. Absolute baselines need `WM_BENCH_SLOT=none`: full `just bench` and `scripts/bench-ab` at width >= 5120 request it automatically. Other benches with 5120x1440 rows (planes, tearing, zero-copy, effects, capture, panel-blur) stay slot-pinned: use them for before/after under quiet neighbours, not absolutes.
+- Cause not isolated (shared L3, DRAM bandwidth, lower boost clock with more cores busy).
 
 ## Scenarios
 
