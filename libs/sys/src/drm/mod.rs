@@ -143,6 +143,7 @@ mod hdr;
 pub mod prime;
 mod properties;
 mod resources;
+pub mod syncobj;
 
 pub use atomic::*;
 pub use events::*;

@@ -14,6 +14,7 @@ impl State {
             dma: Default::default(),
             map_generation: 0,
             color: None,
+            sync: None,
             tearing: Default::default(),
             alpha_modifier: crate::handlers::staged::Staged::new(
                 crate::handlers::alpha_modifier::OPAQUE,

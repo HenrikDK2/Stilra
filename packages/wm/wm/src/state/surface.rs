@@ -16,6 +16,8 @@ pub struct Surface {
     pub scaling: crate::handlers::viewporter::SurfaceScale,
     pub representation: Option<Box<crate::handlers::color_representation::RepresentationState>>,
     pub color: Option<Box<crate::handlers::color_management::SurfaceColor>>,
+    /// Explicit sync (`wp_linux_drm_syncobj_surface_v1`) points and shown acquire fence.
+    pub(crate) sync: Option<Box<crate::handlers::linux_drm_syncobj::SurfaceSync>>,
     pub xclient: Option<wayland_server::backend::ClientId>,
     pub xwindow: Option<u32>,
     pub xserial: Option<u64>,

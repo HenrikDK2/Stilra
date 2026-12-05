@@ -137,3 +137,4 @@ scripts/flows/panel_toggle_flow.py
 scripts/flows/multi_output_flow.py
 scripts/flows/lock_flow.py
 scripts/flows/client_scale_flow.py
+scripts/flows/syncobj_flow.py

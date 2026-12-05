@@ -447,6 +447,14 @@ Save updates `reference-white`, `peak` and `min` in the config’s `output` bloc
 `zwp_linux_dmabuf_v1` v4 default and surface feedback advertise LINEAR XR24, AR24, XR30 and AR30. The main and tranche device use the render node device number, or zero without a render node. Each client may hold 256 imported plane descriptors.
 The software renderer waits for the writer’s sync_file on epoll and brackets mapped udmabuf reads with DMA_BUF_IOCTL_SYNC. Other exporters open the Vulkan copier on first use. Feedback then includes supported transfer-source modifiers in the render tranche. GPU copies transfer the full image and update damaged software pixels. An unchanged, undamaged reattach reuses the retained image. Copies wait on epoll and apply in surface commit order. Failed copies render opaque black and trace `dmabuf-copy-failed <surface>`. Release follows presentation of the replacing frame. Under `--renderer vulkan` the copier opens at startup, and an 8-bit GPU buffer no larger than the output, not inverted, is imported once per wl_buffer as a sampled image and drawn in place: no copy, the commit applies in order without waiting, the frame waits for the writer's sync_file on the GPU and becomes the buffer's implicit read fence. First import traces `dmabuf-gpu-texture <surface>`; a failed import traces `dmabuf-gpu-texture-failed <surface>` and that buffer keeps the copier. While a software frame composes, commits take the copier.
 
+### Explicit sync
+
+`wp_linux_drm_syncobj_manager_v1` v1 is advertised only when a render node (`/dev/dri/renderD*`, first in name order) supports timeline syncobjs. Errors per spec: `surface_exists`, `invalid_timeline` (fd not a syncobj), `no_surface`, `unsupported_buffer` (not a dma-buf), `no_buffer`, `no_acquire_point`, `no_release_point`, `conflicting_points` (same timeline object, acquire ≥ release). Points are double-buffered; a synchronized subsurface caches them with its buffer. While the syncobj object lives, buffers with points ignore implicit fences:
+- Acquire point signaled: the commit applies as without a fence.
+- Fence submitted, not signaled: a commit latched for a KMS plane passes it as `IN_FENCE_FD`; a GPU buffer Vulkan samples in place waits for it on the GPU; both apply at once. The fence is also added to the dma-buf's implicit fences, so a later copier import waits for it. Other commits wait for it on epoll.
+- No fence submitted yet: the commit waits on epoll for the point to signal (syncobj eventfd), traced `syncobj-wait <surface>`; later commits queue behind it.
+- Release point: signaled once wm no longer holds the buffer (not shown, queued, cached by a subsurface, read by a copy or retired by an unfinished frame), where `wl_buffer.release` would be sent; after the buffer's pending implicit read fences (a Vulkan frame) when there are any. A cached subsurface commit replaced before it applied signals its release point at once. `wl_buffer.release` is still sent.
+
 ## Color management
 
 `wp_color_manager_v1` version 1 accepts named parametric descriptions with perceptual intent. Surface commits apply color state, including synchronized subsurface commits. Unset and XWayland surfaces use SDR sRGB. Preferred descriptions follow the output, initially SDR sRGB.
@@ -607,6 +615,7 @@ Exception: surfaces in a captured toplevel's tree that are hidden (covered, othe
 | `kms` | `primary=client\|composed <plane>#<id>:<PROP>=<value>,…` | `--kms-fake` request changes; `IN_FENCE_FD=fence\|-1` |
 | `dmabuf-import` | surface id | dma-buf pixels copied into surface pixels |
 | `dmabuf-scanout-latch` | surface id | dma-buf commit latched for a KMS plane (primary or overlay), no CPU fence wait, no Vulkan copy |
+| `syncobj-wait` | surface id | explicit sync commit queued until its acquire point (or its fence) signals on epoll |
 | `dmabuf-lease-import` | surface id | GPU dma-buf left its plane; asynchronous Vulkan import into surface pixels started |
 | `dmabuf-gpu-texture` | surface id | Vulkan renderer imports a client dma-buf for sampling in place |
 | `gpu-device-lost` | frame seq | Vulkan renderer dropped after a lost device; software composes |

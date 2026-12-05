@@ -170,6 +170,7 @@ pub(crate) struct Release {
     next: Vec<wl_buffer::WlBuffer>,
     submitted: Vec<wl_buffer::WlBuffer>,
     orphans: Vec<(stilra_sys::vk::external::Copy, wl_buffer::WlBuffer)>,
+    pub(crate) syncobj: super::linux_drm_syncobj::Releases,
 }
 
 impl Release {
@@ -202,6 +203,13 @@ impl Release {
         }
     }
 
+    /// Whether a frame or a copy may still read `buffer` before it is released.
+    pub(crate) fn holds(&self, buffer: &wl_buffer::WlBuffer) -> bool {
+        self.next.contains(buffer)
+            || self.submitted.contains(buffer)
+            || self.orphans.iter().any(|(_, orphan)| orphan == buffer)
+    }
+
     pub(crate) fn submit(&mut self) {
         std::mem::swap(&mut self.next, &mut self.submitted)
     }
@@ -222,5 +230,7 @@ impl State {
                 b.release()
             }
         }
+
+        self.signal_release_points();
     }
 }

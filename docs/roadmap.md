@@ -34,9 +34,9 @@ Design `design/screenshare/`, decision 0004, contract `research/2026-12-04-xdp-p
 Plan `research/2026-12-04-zero-copy-gpu-plan.md`. Vulkan renderer (`--renderer`) behind software default.
 
 - Done: S4 bench rows, S7 plane planner, S8 KMS scanout (hardware unverified), S10 renderer, S11 GPU effects + optimization phase, udmabuf direct present, KMS dmabuf latch (no CPU fence wait on planes), tiled game dmabufs on planes with async lease import, client dmabufs sampled in place on Vulkan.
-- Done also: game path bench rows, software-fallback pixels for sampled dma-bufs. S14 device-lost fallback (software repaint, copier restore, retry; `--gpu-retry`, `WM_TEST_DEVICE_LOST` hook).
+- Done also: game path bench rows, software-fallback pixels for sampled dma-bufs, explicit sync (`linux-drm-syncobj-v1`: KMS `IN_FENCE_FD` and Vulkan wait on acquire fences, eventfd wait for unsubmitted points, release points; bench row `udmabuf-syncobj/kms-plane`). S14 device-lost fallback (software repaint, copier restore, retry; `--gpu-retry`, `WM_TEST_DEVICE_LOST` hook).
 - In flight: YCbCr surfaces. Optimizations paused until stage 2 (staging copy, submit floor, overlay repaint).
-- Missing, in order: device-lost on real hardware (flows simulate it; GPU-only dma-bufs show black until their next commit when the copier device died too), S12 GPU HDR, S13 KMS GPU targets (fallback must cover them), `--renderer auto` as default only after it wins every row.
+- Missing, in order: device-lost on real hardware (flows simulate it; GPU-only dma-bufs show black until their next commit when the copier device died too), S12 GPU HDR, S13 KMS GPU targets (fallback must cover them), `--renderer auto` as default only after it wins every row; explicit sync on hardware (pending-fence flows need sw_sync, skipped without), `wp_drm_lease_device_v1` (VR headsets).
 
 ### Output scale
 
@@ -97,7 +97,7 @@ First gate: every comparable row beats the best competitor (`scripts/bench/bench
 - Known losing rows (last quiet run): CPU per callback vs sway pixman, PSS with one client, key p50/p99 at 1920x1080.
 - Physical key-to-photon rig; record gap to software proxies.
 - Tail-capable baselines (p99 noise under 5 %); regression gate in `just check`.
-- Game latency path: direct scanout of the fullscreen game buffer (S8) and overlay planes for windowed games; latch the newest ready buffer at the last moment (fence-aware, non-blocking, drop superseded frames, mailbox semantics); repaint scheduling from measured compose time to just before vblank; VRR fullscreen; explicit sync (`linux-drm-syncobj-v1`); no compositor copy or extra queued frame on the game path; input-to-photon rig.
+- Game latency path: direct scanout of the fullscreen game buffer (S8) and overlay planes for windowed games; latch the newest ready buffer at the last moment (fence-aware, non-blocking, drop superseded frames, mailbox semantics); repaint scheduling from measured compose time to just before vblank; VRR fullscreen; no compositor copy or extra queued frame on the game path; input-to-photon rig.
 - Input latency path: read evdev on readiness and forward each event to the focused client immediately (never held until the next frame), batch by SYN_REPORT only; hardware cursor plane moved by its own KMS update, not by compose; relative pointer and pointer constraints for games; high-rate mice without per-event allocation or extra wakeups; realtime priority for the input thread of the main loop if measured.
 - Candidates (rank by measurement): KMS evdev-to-commit; remaining copy for nonuniform translucent surfaces; wayland-rs dispatch allocations and flush batching; wallpaper decode/scale/transition peaks; XWayland first start (57 ms) and key delivery (27 µs vs 15 µs native); memory per window/output; binary size; hostile/slow clients, memory pressure, realtime priority.
 
