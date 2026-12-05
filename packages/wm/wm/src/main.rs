@@ -170,7 +170,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     s.host.capture.host_key = config.nested_host_key;
     s.apply_window_settings(config.window, config.outline, config.animations);
     s.apply_apps(config.apps, config.screenshare);
-    s.configure_input(config.input);
+    s.configure_input(config.input, config.workspace_swipe.unwrap_or(true));
     s.show_errors(&errors)?;
     s.xkeys = xkeys;
     let poll = s.dma_poll.clone();

@@ -1,6 +1,10 @@
 //! A full-output layer surface that prints every pointer, gesture, touch and
 //! tablet event it receives on stderr, one line each.
 use super::*;
+use wayland_protocols::wp::pointer_gestures::zv1::client::{
+    zwp_pointer_gesture_hold_v1 as hold, zwp_pointer_gesture_pinch_v1 as pinch,
+    zwp_pointer_gesture_swipe_v1 as swipe, zwp_pointer_gestures_v1 as gestures,
+};
 
 struct Logger {
     configured: bool,
@@ -105,13 +109,74 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Logger {
     }
 }
 
+delegate_noop!(Logger: ignore gestures::ZwpPointerGesturesV1);
+
+impl Dispatch<swipe::ZwpPointerGestureSwipeV1, ()> for Logger {
+    fn event(
+        _: &mut Self,
+        _: &swipe::ZwpPointerGestureSwipeV1,
+        event: swipe::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        match event {
+            swipe::Event::Begin { fingers, .. } => eprintln!("swipe begin {fingers}"),
+            swipe::Event::Update { dx, dy, .. } => eprintln!("swipe update {dx:.0} {dy:.0}"),
+            swipe::Event::End { cancelled, .. } => eprintln!("swipe end {}", cancelled != 0),
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<pinch::ZwpPointerGesturePinchV1, ()> for Logger {
+    fn event(
+        _: &mut Self,
+        _: &pinch::ZwpPointerGesturePinchV1,
+        event: pinch::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        match event {
+            pinch::Event::Begin { fingers, .. } => eprintln!("pinch begin {fingers}"),
+            pinch::Event::Update {
+                scale, rotation, ..
+            } => eprintln!("pinch update {scale:.2} {rotation:.0}"),
+            pinch::Event::End { cancelled, .. } => eprintln!("pinch end {}", cancelled != 0),
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<hold::ZwpPointerGestureHoldV1, ()> for Logger {
+    fn event(
+        _: &mut Self,
+        _: &hold::ZwpPointerGestureHoldV1,
+        event: hold::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        match event {
+            hold::Event::Begin { fingers, .. } => eprintln!("hold begin {fingers}"),
+            hold::Event::End { cancelled, .. } => eprintln!("hold end {}", cancelled != 0),
+            _ => {}
+        }
+    }
+}
+
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let (connection, globals, mut queue) = harness::connect::<Logger>()?;
     let handle = &queue.handle();
     let compositor = globals.bind::<wl_compositor::WlCompositor, _, _>(handle, 1..=4, ())?;
     let shell = globals.bind::<shell::ZwlrLayerShellV1, _, _>(handle, 1..=4, ())?;
     let seat = globals.bind::<wl_seat::WlSeat, _, _>(handle, 1..=5, ())?;
-    seat.get_pointer(handle, ());
+    let pointer = seat.get_pointer(handle, ());
+    let gestures = globals.bind::<gestures::ZwpPointerGesturesV1, _, _>(handle, 1..=3, ())?;
+    gestures.get_swipe_gesture(&pointer, handle, ());
+    gestures.get_pinch_gesture(&pointer, handle, ());
+    gestures.get_hold_gesture(&pointer, handle, ());
 
     let surface = compositor.create_surface(handle, ());
     let role = shell.get_layer_surface(

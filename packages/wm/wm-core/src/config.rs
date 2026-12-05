@@ -131,6 +131,8 @@ pub struct Config {
     pub outline: Outline,
     pub animations: Animations,
     pub input: Vec<InputRule>,
+    /// `workspace-swipe`: whether three- and four-finger swipes switch workspaces; default yes.
+    pub workspace_swipe: Option<bool>,
     pub apps: Vec<App>,
     pub layouts: Vec<Layout>,
     pub keys: Keys,

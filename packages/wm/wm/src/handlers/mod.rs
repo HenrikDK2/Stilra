@@ -57,6 +57,7 @@ mod layer_shell;
 pub(crate) mod linux_dmabuf;
 pub mod output;
 pub mod panel;
+pub(crate) mod pointer_gestures;
 mod positioner;
 pub mod presentation;
 mod primary_selection;
@@ -79,6 +80,8 @@ mod wlr_screencopy;
 mod workspace;
 mod xwayland_shell;
 pub fn register(d: &DisplayHandle, headless: bool) -> std::io::Result<()> {
+    pointer_gestures::register(d);
+
     if headless {
         virtual_pointer::register(d);
     }

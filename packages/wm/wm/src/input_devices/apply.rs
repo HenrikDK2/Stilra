@@ -23,7 +23,8 @@ impl State {
     }
 
     /// Applies `input` blocks at startup and on reload, including key repeat.
-    pub(crate) fn configure_input(&mut self, rules: Vec<wm_core::config::InputRule>) {
+    pub(crate) fn configure_input(&mut self, rules: Vec<wm_core::config::InputRule>, swipe: bool) {
+        self.gestures.workspace_swipe = swipe;
         self.devices.configure(rules);
 
         let (rate, delay) = self.devices.repeat();
@@ -48,7 +49,7 @@ impl State {
             Event::Scroll { dx, dy } => self.pointer_scroll(time, dx, dy, AxisSource::Finger),
             Event::Wheel { dx, dy } => self.pointer_scroll(time, dx, dy, AxisSource::Wheel),
             Event::ScrollEnd => self.pointer_scroll_end(time),
-            _ => {}
+            gesture => self.gesture_event(time, gesture),
         }
     }
 

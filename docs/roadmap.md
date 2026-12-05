@@ -57,6 +57,10 @@ Plan `research/2026-12-04-zero-copy-gpu-plan.md`. Vulkan renderer (`--renderer`)
 
 Spec `phase1.md#session-lock`. Done: `ext-session-lock-v1` in wm (hidden content incl. captures, input only to the lock client, crash stays locked, relaunch), component `lock` (UI, `unix_chkpwd` auth, logind `Lock` and suspend watcher `lock --watch`), `Mod+L`, `PasswordField` in `stilra-ui`, Caps Lock modifier. Flows `session-lock*`.
 - Missing: idle locking (`ext-idle-notify-v1` in wm, then `lock --idle`), `lock { }` config block and wm-supervised `lock --watch`, multi-output lock surfaces beyond one, lock surface capture flow (output and window), fingerprint/other auth, lock client keyboard layout, delay inhibitor via a real `Inhibit` fd (needs `SCM_RIGHTS` in `stilra-dbus`).
+### Input devices
+
+- Done: `input <pattern>` blocks with live reload (accel flat/adaptive, speed, natural scroll, tap, left-handed, scroll method, typing protection, key repeat); touchpad (tap, click by finger count, two-finger and edge scroll, palm and typing rejection); `zwp_pointer_gestures_v1` (swipe, pinch, hold); three/four-finger workspace swipe; fake-device flows (`WM_TEST_EVDEV`).
+- Missing: touchscreen (`wl_touch`, output mapping); `zwp_tablet_manager_v2`; multiple xkb layouts, layout switch key and indicator event for the panel; workspace swipe that follows the fingers (needs per-window offsets in the renderer); tap-and-drag, thumb detection, click areas; device hotplug in the KMS session; per-device options for keyboards that also have a pointer; gesture config (finger count, overview swipe).
 
 ### Other missing features
 

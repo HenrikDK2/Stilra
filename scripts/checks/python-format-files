@@ -138,3 +138,4 @@ scripts/flows/lock_flow.py
 scripts/flows/input_devices.py
 scripts/flows/input_flow.py
 scripts/flows/touchpad_flow.py
+scripts/flows/gesture_flow.py

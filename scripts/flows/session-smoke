@@ -119,6 +119,7 @@ from policy_flow import (
     policy_wlr,
 )
 from input_flow import INPUT_FLOWS
+from gesture_flow import GESTURE_FLOWS
 from touchpad_flow import TOUCHPAD_FLOWS
 from share_live_flow import share_live_chip, share_live_saved
 from share_shortcuts_flow import share_shortcuts
@@ -285,7 +286,8 @@ if __name__ == "__main__":
             terminals,
         )
     }
-    flows.update({f.__name__.replace("_", "-"): f for f in INPUT_FLOWS + TOUCHPAD_FLOWS})
+    input_flows = INPUT_FLOWS + TOUCHPAD_FLOWS + GESTURE_FLOWS
+    flows.update({f.__name__.replace("_", "-"): f for f in input_flows})
     flows.update(effects_flow.named_flows(session, BIN / "wallpaper", BIN / "wm-bench", line))
     flows.update(
         {

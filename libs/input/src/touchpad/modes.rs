@@ -21,6 +21,9 @@ pub(super) enum Mode {
     Undecided {
         scrolled_mm: f64,
         spread_mm: f64,
+        /// Finger distance and angle when the second finger touched down.
+        start_distance: f64,
+        start_angle: f64,
     },
     Scroll,
     Pinch {
@@ -57,10 +60,17 @@ impl Touchpad {
         self.mode = match count {
             1 if self.edge_scroll_start() => Mode::EdgeScroll,
             1 => Mode::Pointer,
-            2 => Mode::Undecided {
-                scrolled_mm: 0.0,
-                spread_mm: 0.0,
-            },
+            2 => {
+                let (start_distance, start_angle) =
+                    self.slots.pair().map_or((1.0, 0.0), separation);
+
+                Mode::Undecided {
+                    scrolled_mm: 0.0,
+                    spread_mm: 0.0,
+                    start_distance,
+                    start_angle,
+                }
+            }
             3 | 4 => {
                 let fingers = count as u32;
                 out(Event::HoldBegin { fingers });
@@ -135,21 +145,25 @@ impl Touchpad {
         let Mode::Undecided {
             scrolled_mm,
             spread_mm,
+            start_distance,
+            start_angle,
         } = &mut self.mode
         else {
             return;
         };
 
         let (distance, _) = separation(now);
-        let (start_distance, start_angle) = separation(before);
+        let (last_distance, _) = separation(before);
         *scrolled_mm += dx.hypot(dy);
-        *spread_mm += (distance - start_distance).abs() / self.geometry.units_per_mm_x;
+        *spread_mm += (distance - last_distance).abs() / self.geometry.units_per_mm_x;
 
         if *scrolled_mm < DECIDE_MM && *spread_mm < DECIDE_MM {
             return;
         }
 
         if *spread_mm > *scrolled_mm {
+            let (start_distance, start_angle) = (*start_distance, *start_angle);
+
             self.tap.spend();
             self.mode = Mode::Pinch {
                 start_distance,
