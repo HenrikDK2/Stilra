@@ -16,6 +16,7 @@ impl Rows {
     /// ```
     pub fn opaque_sdr_lut(&self) -> Option<[[u8; 4]; 256]> {
         let transform = &self.transform;
+
         if self.format != super::PixelFormat::Argb8888
             || !crate::icc_output::is_sdr_transform(transform)
         {
@@ -23,6 +24,7 @@ impl Rows {
         }
 
         let peak = transform.dst.peak.min(transform.dst.white);
+
         for (channel, row) in transform.matrix.iter().enumerate() {
             if row.iter().enumerate().any(|(input, &gain)| {
                 if input == channel {

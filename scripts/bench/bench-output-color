@@ -97,6 +97,7 @@ def measure(
     label = workload if config is None else f"{workload}+{TUNINGS[config]}"
     label += "@vulkan" if renderer == "vulkan" else ""
     env = {"WM_BENCH_SIZE": size, "WM_BENCH_COMPOSE": "1"}
+
     if force_compose:
         env["WM_BENCH_SHADOW"] = "1"
 
