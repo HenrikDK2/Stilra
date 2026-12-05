@@ -4,15 +4,15 @@
 
 #![allow(dead_code, reason = "each test file uses a different subset")]
 
-use shared_pipewire::Result;
-use shared_pipewire::abi::{data_type, io_type, meta};
-use shared_pipewire::frame::{self, begin_message, end_message};
-use shared_pipewire::pod::{Builder, ids};
-use shared_pipewire::protocol::opcode::{
+use stilra_pipewire::Result;
+use stilra_pipewire::abi::{data_type, io_type, meta};
+use stilra_pipewire::frame::{self, begin_message, end_message};
+use stilra_pipewire::pod::{Builder, ids};
+use stilra_pipewire::protocol::opcode::{
     client_event, client_node_event, core_event, registry_event,
 };
 
-use shared_pipewire::protocol::{
+use stilra_pipewire::protocol::{
     ClientMessage, DaemonMessage, Encoder, ID_INVALID, Interface, decode,
 };
 

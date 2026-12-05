@@ -13,7 +13,7 @@ static COUNTER: AtomicU32 = AtomicU32::new(0);
 /// parallel test binaries never share a directory.
 ///
 /// ```
-/// use shared_test::Sandbox;
+/// use stilra_test::Sandbox;
 ///
 /// let sandbox = Sandbox::new("example");
 /// let file = sandbox.join("note.txt");

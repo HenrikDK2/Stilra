@@ -99,8 +99,8 @@ impl Control {
         }
     }
 
-    pub fn from_icon(icon: shared_raster::IconKind) -> Option<Self> {
-        use shared_raster::IconKind::*;
+    pub fn from_icon(icon: stilra_raster::IconKind) -> Option<Self> {
+        use stilra_raster::IconKind::*;
         Some(match icon {
             Wifi(_) | WifiOff => Self::Wifi,
             Ethernet | EthernetOff => Self::Ethernet,

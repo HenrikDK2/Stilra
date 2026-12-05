@@ -1,9 +1,9 @@
 use panel_media::{AudioCommand, Change, Media};
-use shared_test::Sandbox;
 use std::io::{Read, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::time::{Duration, Instant};
+use stilra_test::Sandbox;
 
 fn num(n: u32) -> Vec<u8> {
     [&b"L"[..], &n.to_be_bytes()].concat()

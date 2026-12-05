@@ -5,8 +5,8 @@
 
 use super::{damage::FrameDamage, target::Target};
 use std::{fs::File, io};
+use stilra_sys::shared_mapping::SharedMapping;
 use wm_core::layout::Rect;
-use wm_sys::shared_mapping::SharedMapping;
 
 const BYTES_PER_PIXEL: usize = 4;
 
@@ -50,9 +50,9 @@ impl Ring {
         let mut slots = Vec::with_capacity(count as usize);
 
         for _ in 0..count {
-            let file = wm_sys::memory::anonymous_file()?;
+            let file = stilra_sys::memory::anonymous_file()?;
             file.set_len(size as u64)?;
-            wm_sys::memory::seal_size(&file)?;
+            stilra_sys::memory::seal_size(&file)?;
             let map = SharedMapping::read_write(&file, size)?;
 
             slots.push(Slot {

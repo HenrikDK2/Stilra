@@ -4,7 +4,7 @@
 //! to their `$HOME` default; [`runtime_dir`] has none.
 //!
 //! ```no_run
-//! let config = shared_os::xdg::config_home().map(|dir| dir.join("wm/config"));
+//! let config = stilra_os::xdg::config_home().map(|dir| dir.join("wm/config"));
 //! ```
 
 use std::{
@@ -68,7 +68,7 @@ pub fn runtime_dir() -> Option<PathBuf> {
 /// `$XDG_PICTURES_DIR`, else the entry of `user-dirs.dirs`, else `~/Pictures`.
 ///
 /// ```no_run
-/// let shots = shared_os::xdg::pictures_dir().map(|dir| dir.join("Screenshots"));
+/// let shots = stilra_os::xdg::pictures_dir().map(|dir| dir.join("Screenshots"));
 /// ```
 pub fn pictures_dir() -> Option<PathBuf> {
     non_empty("XDG_PICTURES_DIR")

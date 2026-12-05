@@ -3,8 +3,8 @@ use crate::{
     providers::{AppWindows, Windows, Workspace, Workspaces},
 };
 
-use panel_protocol::panel::wm_panel_v1::{self as panel, WmPanelV1};
 use std::collections::HashMap;
+use stilra_panel_protocol::panel::wm_panel_v1::{self as panel, WmPanelV1};
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, backend::ObjectId, delegate_noop};
 use wayland_protocols::ext::workspace::v1::client::{
     ext_workspace_group_handle_v1::ExtWorkspaceGroupHandleV1 as Group,

@@ -7,8 +7,8 @@ use super::{
 
 use crate::{capture::WmRequest, pipewire::FrameMeta};
 
-use shared_pipewire::meta::Region;
 use std::slice;
+use stilra_pipewire::meta::Region;
 
 impl Stream {
     /// wm filled `slot`: write its metas, queue it and publish when the

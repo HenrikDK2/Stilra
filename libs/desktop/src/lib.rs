@@ -1,10 +1,10 @@
 //! Desktop entries and key files: app ID to `.desktop`, `Exec` field codes, localized names,
 //! `StartupWMClass`, `NoDisplay`, and file name to MIME type.
 //!
-//! Standard library plus `shared-os` only. Nothing here reads a directory before the first query.
+//! Standard library plus `stilra-os` only. Nothing here reads a directory before the first query.
 //!
 //! ```no_run
-//! use shared_desktop::{Applications, MimeGlobs};
+//! use stilra_desktop::{Applications, MimeGlobs};
 //!
 //! let globs = MimeGlobs::installed();
 //! let mime = globs.lookup("notes.md").unwrap_or("application/octet-stream");

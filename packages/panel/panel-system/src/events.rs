@@ -3,8 +3,8 @@ use crate::{
     objects::{MANAGER, PROPS, entries},
 };
 
-use shared_dbus::{Kind, Message, Value};
 use std::io;
+use stilra_dbus::{Kind, Message, Value};
 
 const NAME_OWNER_CHANGED: &str = "NameOwnerChanged";
 const INTERFACES_ADDED: &str = "InterfacesAdded";

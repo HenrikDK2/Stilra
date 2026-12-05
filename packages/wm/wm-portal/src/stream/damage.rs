@@ -1,7 +1,7 @@
 //! Damage of the next frame, as wm reports it before `ready`: up to
 //! [`MAX_RECTS`] rectangles, more collapse into one bounding box (the
 //! VideoDamage meta holds 16 regions). Fixed storage, no allocation.
-use shared_pipewire::meta::Region;
+use stilra_pipewire::meta::Region;
 
 pub const MAX_RECTS: usize = 16;
 

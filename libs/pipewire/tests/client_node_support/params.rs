@@ -2,11 +2,11 @@
 //! negotiation shortcuts.
 
 use super::{Harness, NODE_ID, Sent, format_message};
-use shared_pipewire::node::VideoFormat;
-use shared_pipewire::pod::ids::{format, object_type, param, prop_flag};
-use shared_pipewire::pod::{ChoiceKind, Object, Pod, Rectangle};
-use shared_pipewire::protocol::flags::port_flag;
-use shared_pipewire::protocol::opcode::client_node_method;
+use stilra_pipewire::node::VideoFormat;
+use stilra_pipewire::pod::ids::{format, object_type, param, prop_flag};
+use stilra_pipewire::pod::{ChoiceKind, Object, Pod, Rectangle};
+use stilra_pipewire::protocol::flags::port_flag;
+use stilra_pipewire::protocol::opcode::client_node_method;
 
 /// Stream size the scripted consumer asks for.
 pub const STREAM_SIZE: Rectangle = Rectangle {

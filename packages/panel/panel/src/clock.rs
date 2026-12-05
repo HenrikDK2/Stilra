@@ -14,9 +14,9 @@ pub struct ClockReading {
 pub trait ClockSource {
     fn read(&self, now: SystemTime) -> ClockReading;
 
-    fn arm_minute(&self, timer: &wm_sys::event::Timer) -> std::io::Result<ClockReading> {
+    fn arm_minute(&self, timer: &stilra_sys::event::Timer) -> std::io::Result<ClockReading> {
         let now = SystemTime::now();
-        let start = wm_sys::time::monotonic_ns();
+        let start = stilra_sys::time::monotonic_ns();
         let clock = self.read(now);
         timer.set_at(start + clock.next_tick.as_nanos() as u64)?;
 

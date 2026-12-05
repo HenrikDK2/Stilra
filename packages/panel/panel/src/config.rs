@@ -1,9 +1,10 @@
 use crate::theme::Theme;
-use shared_config::{Alpha, Color, block_header, default_path, uncomment, uncomment_color_value};
 use std::{
     env, fs,
     path::{Path, PathBuf},
 };
+
+use stilra_config::{Alpha, Color, block_header, default_path, uncomment, uncomment_color_value};
 
 pub fn path() -> Result<Option<PathBuf>, &'static str> {
     let mut args = env::args_os().skip(1);
@@ -53,7 +54,7 @@ pub fn load(path: Option<&Path>) -> Config {
             .split_whitespace()
             .map(str::to_owned)
             .collect(),
-        icon_theme: shared_icons::DEFAULT_THEME.into(),
+        icon_theme: stilra_icons::DEFAULT_THEME.into(),
         font: "Noto Sans".into(),
         mono: "Noto Sans Mono".into(),
         clock12: false,

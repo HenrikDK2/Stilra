@@ -9,7 +9,7 @@ use super::{
     records::ClientRecord,
 };
 
-use shared_pipewire::{
+use stilra_pipewire::{
     abi::activation,
     node::{NODE_ID, VideoFormat},
     pod::{Rectangle, ids::node_command},
@@ -18,7 +18,7 @@ use shared_pipewire::{
 };
 
 use std::{net::Shutdown, os::fd::AsFd};
-use wm_sys::time::monotonic_ns;
+use stilra_sys::time::monotonic_ns;
 
 impl Stream {
     /// Runs the next automatic step once the portal answered the last.

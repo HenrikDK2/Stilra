@@ -1,6 +1,6 @@
 //! Helpers shared by the SVG rendering tests.
 
-use shared_svg::{Pixmap, render};
+use stilra_svg::{Pixmap, render};
 
 pub const SIZE: u32 = 16;
 

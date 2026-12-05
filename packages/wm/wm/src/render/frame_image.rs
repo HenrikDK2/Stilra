@@ -54,7 +54,7 @@ impl super::State {
         let dst = ((r.y - image.buffer.y) as usize * image.buffer.w as usize
             + (r.x - image.buffer.x) as usize)
             * 4;
-        wm_sys::memory::copy_opaque(
+        stilra_sys::memory::copy_opaque(
             &mut s.pixels[dst..],
             image.buffer.w as usize * 4,
             &self.frame[src..],

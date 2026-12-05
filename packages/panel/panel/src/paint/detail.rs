@@ -3,7 +3,7 @@ use crate::Content;
 
 impl Painter<'_> {
     pub fn notch(&mut self, width: i32, center: i32, rgba: u32) {
-        use shared_raster::{Color, FillRule, Mask, Path};
+        use stilra_raster::{Color, FillRule, Mask, Path};
         let extent = width * self.scale;
 
         if extent <= 0 {

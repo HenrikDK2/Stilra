@@ -13,7 +13,7 @@ pub struct Line<'a> {
 /// Invariant: `text` lies inside `line.source`.
 ///
 /// ```
-/// use shared_config::{Line, Word};
+/// use stilra_config::{Line, Word};
 ///
 /// let line = Line { number: 1, source: "gap = four" };
 /// let value = Word { line, text: &line.source[6..] };

@@ -1,4 +1,4 @@
-use shared_raster::{Canvas, Cap, Color, FillRule, Icon, IconKind::*, Mask, Path, Rect};
+use stilra_raster::{Canvas, Cap, Color, FillRule, Icon, IconKind::*, Mask, Path, Rect};
 
 /// Icon sheet layout: rows of 24 px cells.
 const ICON_CELL: usize = 24;

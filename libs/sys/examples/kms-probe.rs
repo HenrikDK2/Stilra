@@ -1,6 +1,6 @@
 //! Inspect cached KMS state and evdev capabilities without consuming input.
 use std::{io, path::Path};
-use wm_sys::{device, drm, evdev};
+use stilra_sys::{device, drm, evdev};
 
 /// drm/drm_mode.h `DRM_MODE_CONNECTOR_*` names, indexed by connector type.
 const CONNECTOR_TYPE_NAMES: [&str; 21] = [

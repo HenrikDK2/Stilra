@@ -1,8 +1,8 @@
 //! Buffer negotiation shortcuts and a PortBuffers reader.
 
 use super::{BUFFER_MEM, Harness, STREAM_SIZE, Sent, config, format_message, mix_info};
-use shared_pipewire::node::{FdToken, Plane, VideoFormat};
-use shared_pipewire::protocol::opcode::client_node_method;
+use stilra_pipewire::node::{FdToken, Plane, VideoFormat};
+use stilra_pipewire::protocol::opcode::client_node_method;
 
 /// Bytes of a max-size (1920x1080) BGRx buffer.
 pub const BUFFER_SIZE: u32 = 1920 * 4 * 1080;

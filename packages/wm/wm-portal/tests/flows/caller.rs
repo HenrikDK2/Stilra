@@ -5,7 +5,7 @@ use crate::support::{
     string,
 };
 
-use shared_dbus::{Kind, Message, Value};
+use stilra_dbus::{Kind, Message, Value};
 
 #[test]
 fn only_the_frontend_may_call() {

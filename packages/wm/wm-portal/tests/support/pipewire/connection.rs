@@ -8,7 +8,7 @@ use super::{
     records::{self, BufferPlane, ClientRecord, Params},
 };
 
-use shared_pipewire::frame::{self, MAX_PAYLOAD_SIZE};
+use stilra_pipewire::frame::{self, MAX_PAYLOAD_SIZE};
 
 use std::{
     collections::VecDeque,
@@ -19,7 +19,7 @@ use std::{
     },
 };
 
-use wm_sys::{ancillary, eventfd::EventFd};
+use stilra_sys::{ancillary, eventfd::EventFd};
 
 /// Bytes read per readiness.
 const READ_CHUNK: usize = 64 * 1024;

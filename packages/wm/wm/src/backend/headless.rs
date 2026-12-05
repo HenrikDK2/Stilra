@@ -64,14 +64,14 @@ pub fn dump(path: &Path, s: &mut crate::state::State) -> io::Result<()> {
 }
 
 pub fn arm_callbacks(
-    timer: &wm_sys::event::Timer,
+    timer: &stilra_sys::event::Timer,
     tick: &mut u64,
     period: u64,
     pending: bool,
 ) -> io::Result<()> {
     if pending != (*tick != 0) {
         *tick = if pending {
-            let now = wm_sys::time::monotonic_ns();
+            let now = stilra_sys::time::monotonic_ns();
             now + period - now % period
         } else {
             0
@@ -83,7 +83,7 @@ pub fn arm_callbacks(
 }
 
 pub fn compose(s: &mut crate::state::State, measure: bool) {
-    let start = measure.then(wm_sys::time::monotonic_ns);
+    let start = measure.then(stilra_sys::time::monotonic_ns);
 
     if measure {
         s.backdrop.build_ns = 0;
@@ -95,7 +95,7 @@ pub fn compose(s: &mut crate::state::State, measure: bool) {
     s.finish_dma_release();
 
     if let Some(start) = start {
-        let elapsed = wm_sys::time::monotonic_ns() - start;
+        let elapsed = stilra_sys::time::monotonic_ns() - start;
 
         if s.backdrop.build_ns > 0 {
             s.trace.push(crate::trace::Event::Number(
@@ -123,7 +123,7 @@ pub fn compose(s: &mut crate::state::State, measure: bool) {
 }
 
 pub struct Events {
-    timer: wm_sys::event::Timer,
+    timer: stilra_sys::event::Timer,
     tick: u64,
     period: u64,
     dump: Option<std::path::PathBuf>,
@@ -132,12 +132,12 @@ pub struct Events {
 
 impl Events {
     pub fn new(
-        poll: &wm_sys::event::Poll,
+        poll: &stilra_sys::event::Poll,
         refresh: u32,
         dump: Option<std::path::PathBuf>,
     ) -> io::Result<Self> {
         use std::os::fd::AsFd;
-        let timer = wm_sys::event::Timer::new()?;
+        let timer = stilra_sys::event::Timer::new()?;
         poll.watch(timer.as_fd(), 5)?;
         Ok(Self {
             timer,

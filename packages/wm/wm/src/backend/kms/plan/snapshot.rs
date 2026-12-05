@@ -1,7 +1,7 @@
 //! Device-free dry run using a saved EDID and primary-plane/connector properties.
 use super::{Options, Result, hdr::ConnectorPlan};
 use std::path::Path;
-use wm_sys::drm::{self, Property};
+use stilra_sys::drm::{self, Property};
 
 pub(super) fn print(dir: &Path, opts: &Options) -> Result<()> {
     let mut caps = wm_display::parse(&std::fs::read(dir.join("edid"))?)?;

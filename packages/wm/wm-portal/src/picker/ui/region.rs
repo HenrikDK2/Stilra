@@ -1,7 +1,7 @@
 //! Region tool: drag out, move, resize and nudge a rectangle inside bounds;
 //! scrim, thirds grid, handles and size pill. Knows nothing of sharing.
 use super::{geom::Rect, painter::Painter, text::Style};
-use shared_raster::Color;
+use stilra_raster::Color;
 
 /// Smallest shareable region edge.
 pub const MIN_SIZE: i32 = 64;

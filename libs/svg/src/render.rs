@@ -11,7 +11,7 @@ use crate::{
     xml::Element,
 };
 
-use shared_raster::{Cap, FillRule, Mask, Path};
+use stilra_raster::{Cap, FillRule, Mask, Path};
 
 /// Nested `use` and group depth that stops reference cycles.
 const MAX_DEPTH: usize = 24;

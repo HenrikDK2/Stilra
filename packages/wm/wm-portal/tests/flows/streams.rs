@@ -9,8 +9,8 @@ use crate::support::{
     wm_frames::FrameSpec,
 };
 
-use shared_dbus::{Kind, Message, Value};
-use shared_pipewire::meta::Region;
+use stilra_dbus::{Kind, Message, Value};
+use stilra_pipewire::meta::Region;
 
 pub(super) const APP: &str = "com.discordapp.Discord";
 
@@ -245,7 +245,7 @@ fn extra_viewers_reported_and_suspend_keeps_the_pool() {
     flow.pipewire().stream(stream).suspend();
     flow.pipewire()
         .stream(stream)
-        .send_format(shared_pipewire::pod::Rectangle {
+        .send_format(stilra_pipewire::pod::Rectangle {
             width: 1920,
             height: 1080,
         });

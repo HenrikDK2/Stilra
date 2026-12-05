@@ -33,7 +33,7 @@ use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::{
     zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1,
 };
 
-use wm_sys::time::monotonic_ns;
+use stilra_sys::time::monotonic_ns;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 

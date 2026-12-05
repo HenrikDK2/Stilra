@@ -7,7 +7,7 @@ use std::{
     },
 };
 
-use wm_sys::{
+use stilra_sys::{
     ancillary::{self, MAX_FDS},
     event::Poll,
     eventfd::EventFd,

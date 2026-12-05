@@ -14,8 +14,8 @@ use crate::{
 use session::{PendingStart, Phase, Session, SourceRequest};
 pub use session::{RESPONSE_CANCELLED, RESPONSE_OTHER, RESPONSE_SUCCESS, response};
 
-use shared_dbus::{Message, Value};
 use std::{collections::BTreeMap, io};
+use stilra_dbus::{Message, Value};
 
 pub const INTERFACE: &str = "org.freedesktop.impl.portal.ScreenCast";
 pub const REQUEST: &str = "org.freedesktop.impl.portal.Request";

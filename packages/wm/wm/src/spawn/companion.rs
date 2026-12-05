@@ -4,7 +4,7 @@ use std::{
     process::{Child, Command, Stdio},
 };
 
-use wm_sys::event::Signals;
+use stilra_sys::event::Signals;
 
 pub struct Companion {
     name: &'static str,

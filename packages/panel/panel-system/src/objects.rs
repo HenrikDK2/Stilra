@@ -1,5 +1,5 @@
-use shared_dbus::Value;
 use std::collections::BTreeMap;
+use stilra_dbus::Value;
 
 pub(crate) const MANAGER: &str = "org.freedesktop.DBus.ObjectManager";
 pub(crate) const PROPS: &str = "org.freedesktop.DBus.Properties";

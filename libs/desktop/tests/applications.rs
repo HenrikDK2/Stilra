@@ -1,8 +1,8 @@
 //! A fixture applications directory and MIME database, queried like a panel and a file manager do.
 
-use shared_desktop::{Applications, DesktopEntry, Locale, MimeGlobs};
-use shared_test::Sandbox;
 use std::{fs, path::Path};
+use stilra_desktop::{Applications, DesktopEntry, Locale, MimeGlobs};
+use stilra_test::Sandbox;
 
 const GLOBS: &str = "\
 # comment
@@ -137,7 +137,7 @@ fn assert_mime(globs: &MimeGlobs) {
 
 #[test]
 fn applications_and_mime_flow() {
-    let sandbox = Sandbox::new("shared-desktop");
+    let sandbox = Sandbox::new("stilra-desktop");
     let applications_dir = sandbox.create_dir("applications");
     let mime_dir = sandbox.create_dir("mime");
     install(&applications_dir);

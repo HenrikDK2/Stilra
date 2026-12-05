@@ -2,12 +2,12 @@
 //! tests.
 
 use super::*;
-use shared_pipewire::abi::{activation, position};
-use shared_pipewire::node::{FdToken, Plane, VideoFormat};
-use shared_pipewire::pod::Rectangle;
-use shared_pipewire::pod::ids::node_command;
-use shared_pipewire::protocol::{ID_INVALID, flags::use_buffers::ALLOC};
-use shared_pipewire::shm::SharedWords;
+use stilra_pipewire::abi::{activation, position};
+use stilra_pipewire::node::{FdToken, Plane, VideoFormat};
+use stilra_pipewire::pod::Rectangle;
+use stilra_pipewire::pod::ids::node_command;
+use stilra_pipewire::protocol::{ID_INVALID, flags::use_buffers::ALLOC};
+use stilra_pipewire::shm::SharedWords;
 
 /// Global id the daemon gives the node.
 pub const OWN_ID: u32 = 42;

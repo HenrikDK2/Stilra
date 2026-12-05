@@ -1,8 +1,8 @@
 //! Random bytes from the kernel (`/dev/urandom`).
 //!
 //! ```no_run
-//! let seed = u64::from_ne_bytes(shared_os::random::bytes().unwrap());
-//! let id = shared_os::random::hex(16).unwrap();
+//! let seed = u64::from_ne_bytes(stilra_os::random::bytes().unwrap());
+//! let id = stilra_os::random::hex(16).unwrap();
 //! ```
 
 use std::{

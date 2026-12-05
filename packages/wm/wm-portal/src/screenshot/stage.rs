@@ -9,8 +9,8 @@ use crate::{
     stream::resolve,
 };
 
-use shared_image::Image;
 use std::io;
+use stilra_image::Image;
 
 /// Cursor mode hint for `resolve`; stills never show the cursor.
 const CURSOR_HIDDEN: u32 = 1;

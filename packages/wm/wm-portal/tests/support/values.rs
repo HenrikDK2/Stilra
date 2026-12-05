@@ -1,6 +1,6 @@
 //! D-Bus value builders and readers shared by the flows.
-use shared_dbus::{Message, Type, Value};
 use std::collections::BTreeMap;
+use stilra_dbus::{Message, Type, Value};
 
 pub fn string(text: &str) -> Value {
     Value::String(text.into())

@@ -7,7 +7,7 @@ use crate::{
     streams::{StreamEvent, StreamInfo},
 };
 
-use shared_pipewire::{Error, node::Event};
+use stilra_pipewire::{Error, node::Event};
 
 impl Stream {
     pub fn socket_ready(&mut self, now_ns: u64, requests: &mut Vec<WmRequest>) {

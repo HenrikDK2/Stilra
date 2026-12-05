@@ -6,7 +6,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use wm_sys::{dmabuf, memory::Mapping};
+use stilra_sys::{dmabuf, memory::Mapping};
 
 pub(super) type Account = Arc<std::sync::atomic::AtomicUsize>;
 struct Descriptor(Account);

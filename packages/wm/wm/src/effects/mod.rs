@@ -106,13 +106,13 @@ pub fn solid_effect_row(
         let source = [color; blur::TILE as usize];
 
         let under = if background {
-            wm_sys::opacity::Backdrop::Solid([30, 24, 21, 255])
+            stilra_sys::opacity::Backdrop::Solid([30, 24, 21, 255])
         } else {
-            wm_sys::opacity::Backdrop::Frame
+            stilra_sys::opacity::Backdrop::Frame
         };
 
         for part in dest.chunks_mut(source.len()) {
-            wm_sys::opacity::blend(part, &source[..part.len()], under, s.effects.opacity, true);
+            stilra_sys::opacity::blend(part, &source[..part.len()], under, s.effects.opacity, true);
         }
     }
 

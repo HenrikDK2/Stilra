@@ -1,5 +1,5 @@
 use crate::{backend::kms::Pixels, state::State, trace::Event};
-use shared_color::{ColorDescription, Primaries, SdrPqRows, Transfer, Transform};
+use stilra_color::{ColorDescription, Primaries, SdrPqRows, Transfer, Transform};
 
 pub(crate) struct OutputColor {
     pub(super) description: ColorDescription,
@@ -23,7 +23,7 @@ fn kernel(white: u16) -> SdrPqRows {
     Transform::new(&src, &dst, Default::default())
         .sdr_pq_rows()
         .expect("SDR fits the BT.2020 PQ output")
-        .with_kernel(wm_sys::color::sdr)
+        .with_kernel(stilra_sys::color::sdr)
 }
 
 type Settings = (Option<u16>, Option<f64>, Option<f64>);
@@ -37,7 +37,7 @@ fn description((white, peak, min): Settings) -> ColorDescription {
     ColorDescription {
         primaries: Primaries::Bt2020,
         transfer: Transfer::Pq,
-        luminance: shared_color::Luminance {
+        luminance: stilra_color::Luminance {
             reference_white: white.unwrap_or(203).into(),
             max: peak,
             min: if min < peak { min } else { 0. },

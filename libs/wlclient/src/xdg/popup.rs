@@ -160,8 +160,8 @@ impl<'a> PopupBuilder<'a> {
 /// An `xdg_popup`; destroyed on drop. Drop child popups first.
 ///
 /// ```no_run
-/// use shared_wlclient::xdg::{Anchor, Configure, ConstraintAdjustment, Gravity};
-/// use shared_wlclient::{Popup, Size, Source, Window, XdgHandler};
+/// use stilra_wlclient::xdg::{Anchor, Configure, ConstraintAdjustment, Gravity};
+/// use stilra_wlclient::{Popup, Size, Source, Window, XdgHandler};
 ///
 /// #[derive(Clone, Copy)]
 /// enum Key {
@@ -179,11 +179,11 @@ impl<'a> PopupBuilder<'a> {
 ///     fn xdg_close(&mut self, key: Key) {}
 /// }
 ///
-/// shared_wlclient::delegate_core!(App);
-/// shared_wlclient::delegate_registry!(App);
-/// shared_wlclient::delegate_xdg!(App);
+/// stilra_wlclient::delegate_core!(App);
+/// stilra_wlclient::delegate_registry!(App);
+/// stilra_wlclient::delegate_xdg!(App);
 ///
-/// # fn main() -> Result<(), shared_wlclient::Error> {
+/// # fn main() -> Result<(), stilra_wlclient::Error> {
 /// let (source, globals) = Source::<App>::connect()?;
 /// let queue = source.handle();
 /// let compositor = globals.bind(&queue, 4)?;

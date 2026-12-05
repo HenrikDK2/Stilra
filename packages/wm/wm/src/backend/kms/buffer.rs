@@ -1,7 +1,7 @@
 use super::{Pixels, Plan, plan::Result};
 use crate::{render::Damage, state::State};
+use stilra_sys::drm;
 use wm_core::layout::Rect;
-use wm_sys::drm;
 
 pub(super) struct Buffer {
     pub(super) fb: u32,

@@ -1,6 +1,6 @@
 use super::{Painter, Rect, Style};
 use crate::Content;
-use panel_protocol::panel::wm_panel_v1::Origin;
+use stilra_panel_protocol::panel::wm_panel_v1::Origin;
 
 impl Painter<'_> {
     pub fn drawer(
@@ -92,7 +92,7 @@ impl Painter<'_> {
                 );
                 self.icon(
                     120 + i,
-                    shared_raster::IconKind::ChevronRight,
+                    stilra_raster::IconKind::ChevronRight,
                     Rect::new(rect.x + rect.w - 24, rect.y, 18, rect.h),
                     12,
                     theme.text3,

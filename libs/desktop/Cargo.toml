@@ -1,5 +1,5 @@
 [package]
-name = "shared-desktop"
+name = "stilra-desktop"
 version.workspace = true
 edition.workspace = true
 
@@ -7,7 +7,7 @@ edition.workspace = true
 workspace = true
 
 [dependencies]
-shared-os = { path = "../os" }
+stilra-os = { workspace = true }
 
 [dev-dependencies]
-shared-test = { path = "../test" }
+stilra-test = { workspace = true }

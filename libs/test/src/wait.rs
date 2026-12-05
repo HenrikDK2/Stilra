@@ -1,7 +1,7 @@
 use std::io;
 use std::os::fd::{AsFd, BorrowedFd};
 use std::time::Duration;
-use wm_sys::event::{Poll, Timer};
+use stilra_sys::event::{Poll, Timer};
 
 /// How long a wait blocks before the test is declared hung.
 pub const HANG_TIMEOUT: Duration = Duration::from_secs(5);
@@ -21,7 +21,7 @@ pub enum Ready {
 /// Blocks until `fd` is readable. Panics after [`HANG_TIMEOUT`].
 ///
 /// ```
-/// use shared_test::wait_readable;
+/// use stilra_test::wait_readable;
 /// use std::io::Write;
 /// use std::os::fd::AsFd;
 /// use std::os::unix::net::UnixStream;
@@ -41,7 +41,7 @@ pub fn wait_readable(fd: BorrowedFd) {
 /// wait and the caller can flush.
 ///
 /// ```
-/// use shared_test::{Ready, wait_ready};
+/// use stilra_test::{Ready, wait_ready};
 /// use std::os::fd::AsFd;
 /// use std::os::unix::net::UnixStream;
 ///
@@ -61,7 +61,7 @@ pub fn wait_ready(fd: BorrowedFd, want_write: bool) -> Ready {
 /// without a wait.
 ///
 /// ```
-/// use shared_test::wait_until;
+/// use stilra_test::wait_until;
 /// use std::io::{Read, Write};
 /// use std::os::fd::AsFd;
 /// use std::os::unix::net::UnixStream;

@@ -7,5 +7,5 @@ edition.workspace = true
 workspace = true
 
 [dev-dependencies]
-shared-os = { path = "../../../libs/os" }
-shared-test = { path = "../../../libs/test" }
+stilra-os = { workspace = true }
+stilra-test = { workspace = true }

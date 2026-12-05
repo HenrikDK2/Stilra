@@ -34,7 +34,7 @@ pub struct Screen {
     pub drawer_focus: Option<usize>,
     pub detail: Option<crate::popup::Detail>,
     pub popup: Option<crate::popup::Popup>,
-    pub drawer: Option<panel_protocol::panel::wm_panel_v1::Origin>,
+    pub drawer: Option<stilra_panel_protocol::panel::wm_panel_v1::Origin>,
     output: WlOutput,
     pub surface: Option<WlSurface>,
     pub(crate) role: Option<ZwlrLayerSurfaceV1>,
@@ -133,7 +133,10 @@ impl Screen {
         }
     }
 
-    pub fn set_drawer(&mut self, origin: Option<panel_protocol::panel::wm_panel_v1::Origin>) {
+    pub fn set_drawer(
+        &mut self,
+        origin: Option<stilra_panel_protocol::panel::wm_panel_v1::Origin>,
+    ) {
         if self.drawer == origin {
             return;
         }

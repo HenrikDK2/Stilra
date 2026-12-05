@@ -161,8 +161,8 @@ impl<'a> LayerBuilder<'a> {
 /// A `wl_surface` with the layer-shell role; destroyed on drop.
 ///
 /// ```no_run
-/// use shared_wlclient::layer::{Anchor, KeyboardInteractivity, Layer};
-/// use shared_wlclient::{LayerHandler, LayerSurface, Size, Source};
+/// use stilra_wlclient::layer::{Anchor, KeyboardInteractivity, Layer};
+/// use stilra_wlclient::{LayerHandler, LayerSurface, Size, Source};
 ///
 /// struct App;
 ///
@@ -174,11 +174,11 @@ impl<'a> LayerBuilder<'a> {
 ///     fn layer_closed(&mut self, output: u32) {}
 /// }
 ///
-/// shared_wlclient::delegate_core!(App);
-/// shared_wlclient::delegate_registry!(App);
-/// shared_wlclient::delegate_layer!(App);
+/// stilra_wlclient::delegate_core!(App);
+/// stilra_wlclient::delegate_registry!(App);
+/// stilra_wlclient::delegate_layer!(App);
 ///
-/// # fn main() -> Result<(), shared_wlclient::Error> {
+/// # fn main() -> Result<(), stilra_wlclient::Error> {
 /// let (source, globals) = Source::<App>::connect()?;
 /// let queue = source.handle();
 /// let compositor = globals.bind(&queue, 4)?;

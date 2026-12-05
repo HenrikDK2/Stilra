@@ -2,7 +2,7 @@
 
 use std::os::fd::{AsFd, BorrowedFd};
 
-use wm_sys::event::{Poll, Timer};
+use stilra_sys::event::{Poll, Timer};
 
 use crate::Error;
 
@@ -15,12 +15,12 @@ const EARLIEST_EXPIRY_NS: u64 = 1;
 /// an unarmed deadline never wakes the loop.
 ///
 /// ```no_run
-/// use shared_wlclient::Deadline;
-/// use shared_wlclient::{Poll, monotonic_ns};
+/// use stilra_wlclient::Deadline;
+/// use stilra_wlclient::{Poll, monotonic_ns};
 ///
 /// const TIMER: u64 = 2;
 ///
-/// # fn main() -> Result<(), shared_wlclient::Error> {
+/// # fn main() -> Result<(), stilra_wlclient::Error> {
 /// let poll = Poll::new()?;
 /// let mut deadline = Deadline::new()?;
 /// deadline.watch(&poll, TIMER)?;

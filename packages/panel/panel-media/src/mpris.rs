@@ -1,7 +1,7 @@
 use crate::{Playback, Player};
-use shared_dbus::{Connection, Kind, Message, Value};
 use std::collections::{BTreeMap, HashMap};
 use std::io;
+use stilra_dbus::{Connection, Kind, Message, Value};
 
 const PREFIX: &str = "org.mpris.MediaPlayer2.";
 const PATH: &str = "/org/mpris/MediaPlayer2";

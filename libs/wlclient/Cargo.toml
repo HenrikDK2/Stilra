@@ -1,5 +1,5 @@
 [package]
-name = "shared-wlclient"
+name = "stilra-wlclient"
 version.workspace = true
 edition.workspace = true
 
@@ -10,4 +10,4 @@ workspace = true
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client"] }
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }
-wm-sys = { path = "../sys" }
+stilra-sys = { workspace = true }

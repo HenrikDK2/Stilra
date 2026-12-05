@@ -52,7 +52,7 @@ pub(crate) struct Origin {
 
 impl Origin {
     pub(crate) fn new(stream: &UnixStream, policy: &Policy) -> Self {
-        let exe = wm_sys::peercred::peer_credentials(stream)
+        let exe = stilra_sys::peercred::peer_credentials(stream)
             .ok()
             .and_then(|credentials| fs::read_link(format!("/proc/{}/exe", credentials.pid)).ok())
             .map(|path| path.to_string_lossy().into_owned())

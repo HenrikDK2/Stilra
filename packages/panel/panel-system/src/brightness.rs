@@ -1,7 +1,7 @@
 use crate::{Change, Pending, System, unavailable};
-use shared_dbus::{Message, Value};
 use std::os::unix::fs::FileExt;
 use std::{fs, io, path::Path};
+use stilra_dbus::{Message, Value};
 
 /// Sysfs backlight device, read through one long-lived file handle.
 #[derive(Debug)]

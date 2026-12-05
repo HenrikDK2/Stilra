@@ -1,12 +1,12 @@
 //! Driver cycle over plain byte regions, checked field by field against
 //! libpipewire 1.6.11 `node_ready` / `trigger_target_v1` semantics.
 
-use shared_pipewire::abi::{activation, clock, position, status};
-use shared_pipewire::activation::{
+use stilra_pipewire::abi::{activation, clock, position, status};
+use stilra_pipewire::activation::{
     Activation, ClockUpdate, CycleStart, Driver, Fraction, TargetState,
 };
 
-use shared_pipewire::shm::SharedWords;
+use stilra_pipewire::shm::SharedWords;
 
 const DRIVER_ID: u32 = 42;
 

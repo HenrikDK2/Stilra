@@ -161,7 +161,7 @@ fn upload_keymap(virtual_keyboard: &ZwpVirtualKeyboardV1) -> Result<()> {
         .open(&path)?;
     fs::remove_file(path)?;
     // `wl_keyboard` requires the keymap text NUL-terminated.
-    let keymap = format!("{}\0", shared_keymap::US_XKB);
+    let keymap = format!("{}\0", stilra_keymap::US_XKB);
     file.write_all(keymap.as_bytes())?;
     virtual_keyboard.keymap(KEYMAP_FORMAT_XKB_V1, file.as_fd(), keymap.len() as u32);
 

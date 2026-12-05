@@ -3,11 +3,11 @@
 mod client_node_support;
 
 use client_node_support::*;
-use shared_pipewire::Error;
-use shared_pipewire::abi::data_type;
-use shared_pipewire::node::{Event, MAX_EXTRA_VIEWERS};
-use shared_pipewire::protocol::ID_INVALID;
-use shared_pipewire::protocol::opcode::{client_node_event, client_node_method};
+use stilra_pipewire::Error;
+use stilra_pipewire::abi::data_type;
+use stilra_pipewire::node::{Event, MAX_EXTRA_VIEWERS};
+use stilra_pipewire::protocol::ID_INVALID;
+use stilra_pipewire::protocol::opcode::{client_node_event, client_node_method};
 
 #[test]
 fn transport_gates_activation_and_sets_active() {

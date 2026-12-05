@@ -1,6 +1,6 @@
 use super::*;
 use std::rc::Rc;
-use wm_sys::vk::{
+use stilra_sys::vk::{
     Device, Format, Modifier,
     external::producer::{Content, export_image},
 };

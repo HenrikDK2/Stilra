@@ -1,5 +1,5 @@
-use shared_dbus::testing::{ScriptedPeer, TestBus};
-use shared_dbus::{Interface, Kind, Message, ObjectServer, Type, Value};
+use stilra_dbus::testing::{ScriptedPeer, TestBus};
+use stilra_dbus::{Interface, Kind, Message, ObjectServer, Type, Value};
 
 const NAME: &str = "org.example.Device";
 const PATH: &str = "/device";

@@ -3,7 +3,7 @@
 mod common;
 
 use common::*;
-use shared_svg::render;
+use stilra_svg::render;
 
 #[test]
 fn rectangle_fill_and_default_black() {

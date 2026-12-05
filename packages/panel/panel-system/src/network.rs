@@ -4,8 +4,8 @@ use crate::{
     unavailable,
 };
 
-use shared_dbus::{Message, Type, Value};
 use std::io;
+use stilra_dbus::{Message, Type, Value};
 
 pub(crate) const NM: &str = "org.freedesktop.NetworkManager";
 pub(crate) const ROOT: &str = "/org/freedesktop/NetworkManager";

@@ -18,7 +18,7 @@ use wayland_protocols_wlr::screencopy::v1::client::{
     zwlr_screencopy_frame_v1 as frame, zwlr_screencopy_manager_v1 as manager,
 };
 
-use wm_sys::{dmabuf::Udmabuf, memory::OutputMemory};
+use stilra_sys::{dmabuf::Udmabuf, memory::OutputMemory};
 
 const XR24: u32 = u32::from_le_bytes(*b"XR24");
 
@@ -219,7 +219,7 @@ fn allocate(
     let file = if mode == "screencopy-sealed" {
         OutputMemory::wayland_pool(len)?.1
     } else {
-        let file = wm_sys::memory::anonymous_file()?;
+        let file = stilra_sys::memory::anonymous_file()?;
         file.set_len(len as u64)?;
         file
     };

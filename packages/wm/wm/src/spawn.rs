@@ -9,8 +9,8 @@ use std::{
     process::{Child, Command, Stdio},
 };
 
+use stilra_sys::event::{Poll, Signals};
 use wayland_server::DisplayHandle;
-use wm_sys::event::{Poll, Signals};
 
 /// Session variables every child gets, overriding inherited values (`WAYLAND_DISPLAY` set apart).
 pub(crate) const SESSION_ENV: [(&str, &str); 4] = [

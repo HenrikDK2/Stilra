@@ -9,7 +9,7 @@ use std::io::{Error, Result};
 use std::os::fd::AsFd;
 use std::os::unix::fs::MetadataExt;
 use std::time::Instant;
-use wm_sys::{
+use stilra_sys::{
     dmabuf::Udmabuf,
     event::{Poll, Timer},
     memory::OutputMemory,

@@ -208,7 +208,7 @@ pub(super) fn run(
         wl.attach(frames.next(), 0, 0);
         wl.damage(0, 0, w, h);
         wl.frame(q, ());
-        let stamp = bench.then(wm_sys::time::monotonic_ns);
+        let stamp = bench.then(stilra_sys::time::monotonic_ns);
         wl.commit();
 
         if let Some(stamp) = stamp {

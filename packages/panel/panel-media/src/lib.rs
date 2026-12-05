@@ -14,11 +14,11 @@ pub use mpris::{Players, Transport};
 pub use notifications::{Action, HISTORY_LIMIT, Notification, Notifications};
 use notifications::{CloseReason, NO_REPLY_EXPECTED_FLAG};
 pub use player::{Playback, Player};
-use shared_dbus::{Connection, Kind, Message, Type, Value};
 use std::io;
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, RawFd};
 use std::path::Path;
 use std::time::Instant;
+use stilra_dbus::{Connection, Kind, Message, Type, Value};
 
 const BUS_NAME: &str = "org.freedesktop.DBus";
 const ERROR_UNKNOWN_INTERFACE: &str = "org.freedesktop.DBus.Error.UnknownInterface";

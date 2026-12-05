@@ -9,9 +9,9 @@
 use std::io;
 use std::os::fd::BorrowedFd;
 
-use shared_pipewire::frame::{self, MAX_FDS_PER_SEND, MAX_PAYLOAD_SIZE};
-use shared_pipewire::node::Outbox;
-use wm_sys::ancillary;
+use stilra_pipewire::frame::{self, MAX_FDS_PER_SEND, MAX_PAYLOAD_SIZE};
+use stilra_pipewire::node::Outbox;
+use stilra_sys::ancillary;
 
 use super::invalid_data;
 use super::slot_fds::SlotFds;

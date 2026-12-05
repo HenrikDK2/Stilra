@@ -5,8 +5,8 @@ use super::{
     ui::input::{Key, Pointer},
 };
 
-use shared_keymap::{Keymap, Modifier, ModifierState};
 use std::{os::fd::OwnedFd, os::unix::fs::FileExt};
+use stilra_keymap::{Keymap, Modifier, ModifierState};
 use wayland_client::{
     Connection, Dispatch, Proxy, QueueHandle, WEnum,
     protocol::{
@@ -19,7 +19,7 @@ use wayland_client::{
 
 /// wm's own US layout, used when the compositor's keymap text cannot be
 /// compiled (for example `include`-based keymaps sent by test keyboards).
-const FALLBACK_KEYMAP: &str = shared_keymap::US_XKB;
+const FALLBACK_KEYMAP: &str = stilra_keymap::US_XKB;
 
 /// Devices and the keyboard/pointer focus bookkeeping of one seat.
 #[derive(Default)]

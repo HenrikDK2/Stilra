@@ -8,7 +8,7 @@ use std::process::{Child, Command, Stdio};
 /// Dereferences to [`Child`].
 ///
 /// ```
-/// use shared_test::KillOnDrop;
+/// use stilra_test::KillOnDrop;
 /// use std::process::Command;
 ///
 /// let child = KillOnDrop::spawn(Command::new("sleep").arg("60")).unwrap();
@@ -31,7 +31,7 @@ impl KillOnDrop {
     /// use it only for processes that print the line once.
     ///
     /// ```
-    /// use shared_test::KillOnDrop;
+    /// use stilra_test::KillOnDrop;
     /// use std::process::Command;
     ///
     /// let (_child, line) =

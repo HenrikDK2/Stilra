@@ -103,7 +103,7 @@ pub struct Blur {
     pub pass: i32,
 }
 
-/// Parameters from shared-color Transform::new. Transfer codes: 0 sRGB, 1 PQ, 2 HLG,
+/// Parameters from stilra-color Transform::new. Transfer codes: 0 sRGB, 1 PQ, 2 HLG,
 /// 3 gamma 2.2, 4 linear.
 /// Curves contain reference white and peak (nits), HLG system gamma and beta.
 /// Input and output use full-range premultiplied electrical RGB.

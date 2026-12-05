@@ -1,6 +1,6 @@
 use super::{FORMAT, Options, Plan, Result, connector_name, hz, readable_inputs, select};
 use std::io;
-use wm_sys::{
+use stilra_sys::{
     device,
     drm::{self, Card, Properties},
 };

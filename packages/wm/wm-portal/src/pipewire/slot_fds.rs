@@ -3,7 +3,7 @@
 use std::io;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 
-use shared_pipewire::node::FdToken;
+use stilra_pipewire::node::FdToken;
 
 /// Duplicated slot fds by token.
 ///

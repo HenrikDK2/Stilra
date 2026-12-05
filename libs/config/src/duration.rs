@@ -52,7 +52,7 @@ pub enum DurationError {
 /// Parses `text` into nanoseconds.
 ///
 /// ```
-/// use shared_config::{Units, parse_nanos};
+/// use stilra_config::{Units, parse_nanos};
 ///
 /// assert_eq!(parse_nanos("600ms", Units::LONG), Ok(600_000_000));
 /// assert_eq!(parse_nanos("2m", Units::SHORT), Ok(120_000_000_000));
@@ -77,7 +77,7 @@ pub fn parse_nanos(text: &str, units: Units) -> Result<u64, DurationError> {
 /// What a duration setting accepts.
 ///
 /// ```
-/// use shared_config::{DurationRule, Line, Units, Word};
+/// use stilra_config::{DurationRule, Line, Units, Word};
 ///
 /// let line = Line { number: 1, source: "interval = 30" };
 /// let value = Word { line, text: &line.source[11..] };

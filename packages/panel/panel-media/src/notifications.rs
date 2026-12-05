@@ -1,10 +1,10 @@
 use crate::image::Image;
 use crate::{Change, strings};
-use shared_dbus::{Message, Value};
 use std::collections::VecDeque;
 use std::num::NonZeroU32;
 use std::sync::LazyLock;
 use std::time::{Duration, Instant};
+use stilra_dbus::{Message, Value};
 
 pub(crate) const NAME: &str = "org.freedesktop.Notifications";
 pub(crate) const PATH: &str = "/org/freedesktop/Notifications";

@@ -3,7 +3,7 @@
 /// Width and height in pixels.
 ///
 /// ```
-/// use shared_wlclient::Size;
+/// use stilra_wlclient::Size;
 ///
 /// let logical = Size::new(1280, 720);
 ///

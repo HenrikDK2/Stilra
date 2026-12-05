@@ -4,9 +4,9 @@
 mod client_node_support;
 
 use client_node_support::*;
-use shared_pipewire::Error;
-use shared_pipewire::abi::{activation, clock};
-use shared_pipewire::shm::SharedWords;
+use stilra_pipewire::Error;
+use stilra_pipewire::abi::{activation, clock};
+use stilra_pipewire::shm::SharedWords;
 
 /// Mem id of the driving node's activation.
 const DRIVER_MEM: u32 = 4;

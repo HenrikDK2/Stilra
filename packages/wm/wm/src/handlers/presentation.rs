@@ -122,7 +122,7 @@ impl Frame {
     pub fn software(seq: &mut u64, headless_hz: Option<u32>) -> Self {
         *seq += 1;
         Self {
-            ns: wm_sys::time::monotonic_ns(),
+            ns: stilra_sys::time::monotonic_ns(),
             seq: *seq,
             refresh: headless_hz.map_or(0, |hz| (SECOND / u64::from(hz)) as u32),
             flags: Kind::empty(),
@@ -134,7 +134,7 @@ impl Frame {
     /// Reports the last sequence without advancing it, so KMS vblank tracking stays exact.
     pub(crate) fn offscreen(seq: u64) -> Self {
         Self {
-            ns: wm_sys::time::monotonic_ns(),
+            ns: stilra_sys::time::monotonic_ns(),
             seq,
             refresh: 0,
             flags: Kind::empty(),

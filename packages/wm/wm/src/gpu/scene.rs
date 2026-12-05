@@ -1,7 +1,7 @@
 use crate::{effects::Scene, state::State};
 use std::io::Result;
+use stilra_sys::vk::{Area, Paint};
 use wm_core::layout::Rect;
-use wm_sys::vk::{Area, Paint};
 
 pub(super) fn area(rect: Rect) -> Area {
     Area {

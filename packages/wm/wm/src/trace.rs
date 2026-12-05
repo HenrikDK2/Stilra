@@ -44,7 +44,7 @@ impl Trace {
     pub fn push(&mut self, event: Event) {
         if let Some(buf) = &mut self.buf {
             if buf.len() < buf.capacity() {
-                buf.push((wm_sys::time::monotonic_ns(), event))
+                buf.push((stilra_sys::time::monotonic_ns(), event))
             } else {
                 self.lost = true
             }

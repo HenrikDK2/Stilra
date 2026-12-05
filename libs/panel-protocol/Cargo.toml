@@ -1,5 +1,5 @@
 [package]
-name = "panel-protocol"
+name = "stilra-panel-protocol"
 version.workspace = true
 edition.workspace = true
 

@@ -16,7 +16,7 @@ use wayland_client::{
     Connection, EventQueue, Proxy, backend::ObjectId, protocol::wl_registry::WlRegistry,
 };
 
-use wm_sys::event::Timer;
+use stilra_sys::event::Timer;
 
 /// Ticket of pickers wm opened itself (switch, screenshot); no D-Bus session waits.
 pub const DIRECT_TICKET: u64 = u64::MAX;

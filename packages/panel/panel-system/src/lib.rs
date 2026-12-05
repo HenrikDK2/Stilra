@@ -12,13 +12,14 @@ mod objects;
 
 use brightness::Backlight;
 use objects::{Objects, PROPS};
-use shared_dbus::{Connection, Message, Value};
 use std::{
     collections::HashMap,
     io,
     os::fd::{AsFd, AsRawFd, BorrowedFd, RawFd},
     path::Path,
 };
+
+use stilra_dbus::{Connection, Message, Value};
 
 /// Service whose snapshot changed.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

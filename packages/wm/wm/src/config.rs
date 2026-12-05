@@ -3,9 +3,9 @@ use std::io;
 use std::path::Path;
 use wm_core::config::{Config, Diagnostic};
 
-pub fn watch(path: Option<&Path>, enabled: bool) -> io::Result<Option<wm_sys::inotify::Watch>> {
+pub fn watch(path: Option<&Path>, enabled: bool) -> io::Result<Option<stilra_sys::inotify::Watch>> {
     path.filter(|_| enabled)
-        .map(wm_sys::inotify::Watch::new)
+        .map(stilra_sys::inotify::Watch::new)
         .transpose()
 }
 
@@ -70,7 +70,7 @@ pub fn read_config(
 }
 
 pub fn saved(
-    watch: &mut wm_sys::inotify::Watch,
+    watch: &mut stilra_sys::inotify::Watch,
     path: Option<&Path>,
     s: &mut State,
     commands: &impl Fn(&Config) -> (String, String),

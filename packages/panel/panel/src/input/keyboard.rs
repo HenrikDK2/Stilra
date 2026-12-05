@@ -40,7 +40,7 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
                     let mut bytes = vec![0; size as usize];
 
                     if file.read_exact_at(&mut bytes, 0).is_ok() {
-                        state.keymap = shared_keymap::Keymap::from_bytes(&bytes).ok();
+                        state.keymap = stilra_keymap::Keymap::from_bytes(&bytes).ok();
                     }
                 }
             }
@@ -51,7 +51,7 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
                 group,
                 ..
             } => {
-                state.modifiers = shared_keymap::ModifierState {
+                state.modifiers = stilra_keymap::ModifierState {
                     depressed: mods_depressed,
                     latched: mods_latched,
                     locked: mods_locked,

@@ -16,11 +16,12 @@ use std::{
     sync::Arc,
 };
 
-use wayland_server::DisplayHandle;
-use wm_sys::{
+use stilra_sys::{
     event::{Poll, Signals},
     inherit::descriptor,
 };
+
+use wayland_server::DisplayHandle;
 
 pub(crate) mod interactive;
 mod manager;

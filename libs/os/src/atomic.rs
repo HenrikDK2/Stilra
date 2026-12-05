@@ -19,7 +19,7 @@ static NEXT_TEMPORARY: AtomicU64 = AtomicU64::new(0);
 /// fsynced unless [`without_sync`](Self::without_sync) is set.
 ///
 /// ```no_run
-/// use shared_os::AtomicWrite;
+/// use stilra_os::AtomicWrite;
 ///
 /// AtomicWrite::new("/tmp/app/state").mode(0o600).write(b"ready\n").unwrap();
 /// AtomicWrite::new("/tmp/app/log")

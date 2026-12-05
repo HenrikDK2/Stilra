@@ -1,21 +1,21 @@
 /// Keep the kernel's destination page-aligned for packed shm copies.
 #[derive(Default)]
 pub struct PixelStorage {
-    bytes: wm_sys::memory::PixelMemory,
+    bytes: stilra_sys::memory::PixelMemory,
     region: std::ops::Range<usize>,
 }
 
 impl PixelStorage {
     pub(crate) fn new(len: usize) -> Self {
         Self {
-            bytes: wm_sys::memory::PixelMemory::new(len),
+            bytes: stilra_sys::memory::PixelMemory::new(len),
             region: 0..len,
         }
     }
 
     pub(super) fn output(len: usize) -> Self {
         Self {
-            bytes: wm_sys::memory::PixelMemory::new(len + 4095),
+            bytes: stilra_sys::memory::PixelMemory::new(len + 4095),
             region: 0..len,
         }
     }

@@ -16,7 +16,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::{
     zwlr_layer_surface_v1::{Anchor, KeyboardInteractivity, ZwlrLayerSurfaceV1},
 };
 
-use wm_sys::memory::OutputMemory;
+use stilra_sys::memory::OutputMemory;
 
 use super::session::State;
 

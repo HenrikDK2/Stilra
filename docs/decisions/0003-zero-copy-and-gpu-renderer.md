@@ -12,6 +12,6 @@
 
 ## Consequences
 
-- New unsafe FFI surface in `wm-sys` (dma-buf ioctls, PRIME, Vulkan); every FFI struct has size and offset asserts.
+- New unsafe FFI surface in `stilra-sys` (dma-buf ioctls, PRIME, Vulkan); every FFI struct has size and offset asserts.
 - GPU flows run as a separate suite (lavapipe) until they fit the per-flow budget.
 - KMS scanout, fences and GPU targets need the owner's hardware run.

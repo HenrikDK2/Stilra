@@ -1,9 +1,9 @@
-use shared_dbus::{Connection, Kind, Value};
-use shared_test::Watchdog;
 use std::io::{BufRead, BufReader, ErrorKind, Write};
 use std::os::linux::net::SocketAddrExt;
 use std::os::unix::net::{SocketAddr, UnixListener};
 use std::time::Duration;
+use stilra_dbus::{Connection, Kind, Value};
+use stilra_test::Watchdog;
 
 // A scripted peer controls write boundaries and byte order, which dbus-daemon
 // normally chooses itself. No scheduler timing is needed on a local socket.
@@ -11,7 +11,7 @@ use std::time::Duration;
 fn fragmented_big_endian_reply_then_invalid_boolean() {
     // `accept` and the reads below block; a stuck peer must fail the test.
     let _watchdog = Watchdog::start("peer wire flow", Duration::from_secs(10));
-    let name = format!("shared-dbus-wire-{}", std::process::id());
+    let name = format!("stilra-dbus-wire-{}", std::process::id());
     let address = SocketAddr::from_abstract_name(name.as_bytes()).unwrap();
     let listener = UnixListener::bind_addr(&address).unwrap();
     let mut client = Connection::connect(&format!("unix:abstract={name}")).unwrap();

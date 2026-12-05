@@ -41,7 +41,7 @@ where
 {
     let stride = width * 4;
     let len = stride as usize * height as usize;
-    let file = wm_sys::memory::anonymous_file()?;
+    let file = stilra_sys::memory::anonymous_file()?;
     file.set_len(len as u64)?;
 
     let shm: wl_shm::WlShm = globals.bind(handle, 1..=1, ())?;

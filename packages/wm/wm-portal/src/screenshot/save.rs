@@ -1,8 +1,8 @@
 //! Where a screenshot goes: `<pictures>/Screenshots/Screenshot from <date> <time>.png`.
 //!
 //! Generic naming and URI code, candidates for extraction into a shared crate.
-use shared_image::{Image, Png};
-use shared_os::AtomicWrite;
+use stilra_image::{Image, Png};
+use stilra_os::AtomicWrite;
 
 use std::{
     io,
@@ -15,7 +15,7 @@ const SECONDS_PER_DAY: u64 = 86_400;
 
 /// The folder screenshots are written to.
 pub(super) fn folder() -> io::Result<PathBuf> {
-    shared_os::xdg::pictures_dir()
+    stilra_os::xdg::pictures_dir()
         .map(|pictures| pictures.join(SUBDIRECTORY))
         .ok_or_else(|| io::Error::other("no home directory"))
 }

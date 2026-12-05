@@ -1,17 +1,17 @@
 use super::Result;
 use std::path::PathBuf;
-use wm_sys::device;
+use stilra_sys::device;
 
 pub(in crate::backend::kms) fn readable_inputs(
     verbose: bool,
-) -> Result<Vec<(PathBuf, wm_sys::evdev::Device, bool)>> {
+) -> Result<Vec<(PathBuf, stilra_sys::evdev::Device, bool)>> {
     let mut devices = Vec::new();
 
     for input in device::inputs()?
         .into_iter()
         .filter(|i| i.keyboard || i.relative_pointer)
     {
-        let opened = wm_sys::evdev::Device::open(&input.node)
+        let opened = stilra_sys::evdev::Device::open(&input.node)
             .and_then(|d| Ok((d.capabilities()?, d.identity()?, d)));
         match opened {
             Ok((caps, id, d)) if caps.keyboard() || caps.relative[0] & 3 == 3 => {

@@ -42,7 +42,7 @@
       # screen sharing portal backend (wm-portal, optional at runtime).
       wm = component {
         pname = "wm";
-        crates = [ "wm" "wallpaper" "wm-calibrate" "wm-portal" ];
+        crates = [ "wm" "wm-wallpaper" "wm-calibrate" "wm-portal" ];
         inputs = buildInputs;
         # Portal registration (packages/wm/wm-portal/data, docs/phase1.md Screen sharing).
         postInstall = ''

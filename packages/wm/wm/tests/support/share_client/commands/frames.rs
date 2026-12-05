@@ -1,7 +1,7 @@
 //! Pool, arm and wait commands, and the slot pixel readback.
 use std::{collections::BTreeMap, os::fd::AsFd};
 
-use wm_sys::shared_mapping::SharedMapping;
+use stilra_sys::shared_mapping::SharedMapping;
 
 use super::super::{Allocation, Delivery, Frame, Outcome, Pool, PoolTag, Rect, Slot};
 use super::Driver;

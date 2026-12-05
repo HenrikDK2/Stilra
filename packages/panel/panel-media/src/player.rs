@@ -1,6 +1,6 @@
-use shared_dbus::Value;
 use std::collections::BTreeMap;
 use std::time::Instant;
+use stilra_dbus::Value;
 
 const MICROS_PER_SECOND: f64 = 1_000_000.0;
 const LOCAL_FILE_PREFIX: &str = "file://";

@@ -3,14 +3,14 @@
 mod client_node_support;
 
 use client_node_support::*;
-use shared_pipewire::Error;
-use shared_pipewire::abi::meta;
-use shared_pipewire::node::{
+use stilra_pipewire::Error;
+use stilra_pipewire::abi::meta;
+use stilra_pipewire::node::{
     DRM_FORMAT_MOD_LINEAR, Event, MemoryKind, NegotiatedFormat, VideoFormat,
 };
 
-use shared_pipewire::pod::ids::{buffers, format, node_command, param, param_info, prop_flag};
-use shared_pipewire::pod::{ChoiceKind, Fraction};
+use stilra_pipewire::pod::ids::{buffers, format, node_command, param, param_info, prop_flag};
+use stilra_pipewire::pod::{ChoiceKind, Fraction};
 
 const OTHER_MODIFIER: u64 = MODIFIERS[1];
 
@@ -103,7 +103,7 @@ fn two_step_modifier_fixation_then_buffers_params() {
     let meta_types: Vec<u32> = params[5..9]
         .iter()
         .map(|object| {
-            value(object, shared_pipewire::pod::ids::meta::TYPE)
+            value(object, stilra_pipewire::pod::ids::meta::TYPE)
                 .as_id()
                 .unwrap()
         })

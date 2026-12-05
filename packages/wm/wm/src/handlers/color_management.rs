@@ -7,7 +7,7 @@ use wayland_protocols::wp::color_management::v1::server::{
     wp_image_description_v1 as image,
 };
 
-use shared_color::{ColorDescription, Primaries, Transfer};
+use stilra_color::{ColorDescription, Primaries, Transfer};
 use wl_surface::WlSurface;
 mod creator;
 mod description;

@@ -1,5 +1,5 @@
 [package]
-name = "shared-os"
+name = "stilra-os"
 version.workspace = true
 edition.workspace = true
 

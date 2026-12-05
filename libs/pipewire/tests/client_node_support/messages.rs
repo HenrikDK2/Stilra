@@ -3,11 +3,11 @@
 
 use super::protocol_support::{self, int, message};
 use super::{BUFFER_MEM, NODE_ID};
-use shared_pipewire::abi::{activation, data_type, meta};
-use shared_pipewire::node::VideoFormat;
-use shared_pipewire::pod::{Builder, Fraction, Rectangle, ids};
-use shared_pipewire::protocol::ID_INVALID;
-use shared_pipewire::protocol::opcode::{client_node_event, core_event};
+use stilra_pipewire::abi::{activation, data_type, meta};
+use stilra_pipewire::node::VideoFormat;
+use stilra_pipewire::pod::{Builder, Fraction, Rectangle, ids};
+use stilra_pipewire::protocol::ID_INVALID;
+use stilra_pipewire::protocol::opcode::{client_node_event, core_event};
 
 pub fn core_info(version: &str) -> Vec<u8> {
     message(0, core_event::INFO, 0, |builder| {
@@ -101,7 +101,7 @@ pub fn port_set_io(mix_id: u32, mem_id: u32, offset: u32) -> Vec<u8> {
         int(builder, 1);
         int(builder, 0);
         int(builder, mix_id);
-        builder.id(shared_pipewire::abi::io_type::BUFFERS);
+        builder.id(stilra_pipewire::abi::io_type::BUFFERS);
         int(builder, mem_id);
         int(builder, offset);
         int(builder, 8);
@@ -111,10 +111,10 @@ pub fn port_set_io(mix_id: u32, mem_id: u32, offset: u32) -> Vec<u8> {
 /// Node SetIo of `spa_io_position` at `offset` in `mem_id`.
 pub fn set_position_io(mem_id: u32, offset: u32) -> Vec<u8> {
     message(NODE_ID, client_node_event::SET_IO, 0, |builder| {
-        builder.id(shared_pipewire::abi::io_type::POSITION);
+        builder.id(stilra_pipewire::abi::io_type::POSITION);
         int(builder, mem_id);
         int(builder, offset);
-        int(builder, shared_pipewire::abi::position::SIZE as u32);
+        int(builder, stilra_pipewire::abi::position::SIZE as u32);
     })
 }
 

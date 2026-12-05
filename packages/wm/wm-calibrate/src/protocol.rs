@@ -1,11 +1,11 @@
 use super::State;
-use shared_wlclient::{XdgHandler, xdg::Configure};
+use stilra_wlclient::{XdgHandler, xdg::Configure};
 use wayland_client::protocol::{wl_keyboard, wl_seat};
 use wayland_client::{Connection, Dispatch, QueueHandle, WEnum};
 
-shared_wlclient::delegate_core!(State);
-shared_wlclient::delegate_registry!(State);
-shared_wlclient::delegate_xdg!(State);
+stilra_wlclient::delegate_core!(State);
+stilra_wlclient::delegate_registry!(State);
+stilra_wlclient::delegate_xdg!(State);
 
 impl XdgHandler for State {
     type Key = ();

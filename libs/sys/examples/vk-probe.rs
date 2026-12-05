@@ -3,7 +3,7 @@ use std::os::unix::fs::MetadataExt;
 use std::os::unix::process::CommandExt;
 use std::process::Command;
 use std::time::Instant;
-use wm_sys::vk::{Device, Format};
+use stilra_sys::vk::{Device, Format};
 
 /// Proportional set size of this process, in KiB.
 fn pss_kib() -> Result<i64> {

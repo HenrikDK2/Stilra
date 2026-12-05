@@ -1,6 +1,6 @@
 use super::{Session, plan::Result};
 use crate::{render::direct::PresentPath, state::State, trace::Event};
-use wm_sys::drm;
+use stilra_sys::drm;
 
 impl super::FlipMode {
     fn submit(

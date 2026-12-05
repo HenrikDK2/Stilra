@@ -7,7 +7,7 @@ use super::{
     HEADER_OFFSET, IO_OFFSET, SKELETON_SIZE, connection::Stream,
 };
 
-use shared_pipewire::{
+use stilra_pipewire::{
     abi::{activation, chunk, data_type, io_buffers, meta, status},
     meta::{Chunk, HeaderMeta, Region},
     protocol::ID_INVALID,
@@ -17,7 +17,7 @@ use shared_pipewire::{
     },
 };
 
-use wm_sys::{shared_mapping::SharedMapping, time::monotonic_ns};
+use stilra_sys::{shared_mapping::SharedMapping, time::monotonic_ns};
 
 /// Bytes of one BGRx pixel.
 const PIXEL_SIZE: usize = 4;

@@ -33,11 +33,12 @@ use wayland_client::{
     },
 };
 
-use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::ZwlrLayerShellV1;
-use wm_sys::{
+use stilra_sys::{
     event::{Poll, Signals, Timer},
     inotify::Watch,
 };
+
+use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::ZwlrLayerShellV1;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 #[derive(Default)]
@@ -55,8 +56,8 @@ struct State {
     keyboard: Option<WlKeyboard>,
     pointer_output: Option<u32>,
     keyboard_output: Option<u32>,
-    keymap: Option<shared_keymap::Keymap>,
-    modifiers: shared_keymap::ModifierState,
+    keymap: Option<stilra_keymap::Keymap>,
+    modifiers: stilra_keymap::ModifierState,
     pointer_popup: bool,
 }
 
@@ -65,7 +66,7 @@ struct Content {
     config: config::Config,
     clock: ClockReading,
     text: Text,
-    icons: shared_icons::Icons,
+    icons: stilra_icons::Icons,
     measure: bool,
     profile: bool,
 }
@@ -94,7 +95,7 @@ impl Content {
     /// Starts an empty icon cache when the configured theme changes.
     fn use_icon_theme(&mut self, theme: &str) {
         if theme != self.config.icon_theme {
-            self.icons = shared_icons::Icons::new(theme);
+            self.icons = stilra_icons::Icons::new(theme);
         }
     }
 }
@@ -205,7 +206,7 @@ fn run() -> Result<()> {
     let services = services::Services::new(&poll)?;
     let mut content = Content {
         text: Text::new(&config),
-        icons: shared_icons::Icons::new(&config.icon_theme),
+        icons: stilra_icons::Icons::new(&config.icon_theme),
         config,
         clock: services.system.clock.arm_minute(&timer)?,
         services,

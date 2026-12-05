@@ -12,7 +12,7 @@ use crate::{
 };
 
 use std::io;
-use wm_sys::event::Poll;
+use stilra_sys::event::Poll;
 
 pub struct StreamRequest {
     /// Session ticket; one stream set per session.

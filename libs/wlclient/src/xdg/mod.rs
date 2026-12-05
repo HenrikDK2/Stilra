@@ -57,7 +57,7 @@ pub struct Configure {
 /// Set of `xdg_toplevel` states from a configure.
 ///
 /// ```
-/// use shared_wlclient::xdg::{State, States};
+/// use stilra_wlclient::xdg::{State, States};
 ///
 /// assert!(!States::default().contains(State::Fullscreen));
 /// ```
@@ -220,8 +220,8 @@ impl<'a> WindowBuilder<'a> {
 /// An `xdg_toplevel` window; destroyed on drop.
 ///
 /// ```no_run
-/// use shared_wlclient::xdg::{Configure, State};
-/// use shared_wlclient::{Source, Window, XdgHandler};
+/// use stilra_wlclient::xdg::{Configure, State};
+/// use stilra_wlclient::{Source, Window, XdgHandler};
 ///
 /// #[derive(Default)]
 /// struct App {
@@ -241,11 +241,11 @@ impl<'a> WindowBuilder<'a> {
 ///     }
 /// }
 ///
-/// shared_wlclient::delegate_core!(App);
-/// shared_wlclient::delegate_registry!(App);
-/// shared_wlclient::delegate_xdg!(App);
+/// stilra_wlclient::delegate_core!(App);
+/// stilra_wlclient::delegate_registry!(App);
+/// stilra_wlclient::delegate_xdg!(App);
 ///
-/// # fn main() -> Result<(), shared_wlclient::Error> {
+/// # fn main() -> Result<(), stilra_wlclient::Error> {
 /// let (mut source, globals) = Source::<App>::connect()?;
 /// let queue = source.handle();
 /// let compositor = globals.bind(&queue, 4)?;

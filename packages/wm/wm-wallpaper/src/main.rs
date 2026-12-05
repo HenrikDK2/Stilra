@@ -25,7 +25,7 @@ use std::{
     thread::JoinHandle,
 };
 
-use shared_wlclient::{
+use stilra_wlclient::{
     Deadline, OutputId, Outputs, Poll, Source,
     layer::ZwlrLayerShellV1,
     monotonic_ns,
@@ -35,7 +35,7 @@ use shared_wlclient::{
     },
 };
 
-use wm_sys::event::Signals;
+use stilra_sys::event::Signals;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 

@@ -4,11 +4,11 @@
 mod protocol_support;
 
 use protocol_support::encode_one;
-use shared_pipewire::Error;
-use shared_pipewire::abi::data_type;
-use shared_pipewire::pod::{Builder, Fraction, Pod, Type, ids};
-use shared_pipewire::protocol::flags::{node_change, node_update, port_change, port_update};
-use shared_pipewire::protocol::{
+use stilra_pipewire::Error;
+use stilra_pipewire::abi::data_type;
+use stilra_pipewire::pod::{Builder, Fraction, Pod, Type, ids};
+use stilra_pipewire::protocol::flags::{node_change, node_update, port_change, port_update};
+use stilra_pipewire::protocol::{
     BufferData, ClientMessage, Direction, Encoder, NodeInfo, ParamInfo, PortInfo,
 };
 

@@ -1,4 +1,4 @@
-use shared_dbus::{Kind, Message, Type, Value};
+use stilra_dbus::{Kind, Message, Type, Value};
 
 pub const NAMES: [&str; 4] = [
     "org.freedesktop.NetworkManager",

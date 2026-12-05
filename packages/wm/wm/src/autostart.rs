@@ -1,6 +1,6 @@
 use crate::{state::State, trace::Event};
 use std::{collections::BTreeSet, io, os::fd::AsFd, time::Instant};
-use wm_sys::event::{Poll, Timer};
+use stilra_sys::event::{Poll, Timer};
 
 pub const TOKEN: u64 = 11;
 type Start = (String, Vec<String>);

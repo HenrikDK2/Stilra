@@ -1,7 +1,7 @@
 //! XDG directories that hold applications and the shared MIME database.
 
-use shared_os::xdg;
 use std::path::PathBuf;
+use stilra_os::xdg;
 
 /// `XDG_DATA_HOME` first, then `XDG_DATA_DIRS`: every data directory, highest priority first.
 pub fn data_dirs() -> Vec<PathBuf> {

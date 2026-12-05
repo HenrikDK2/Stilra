@@ -2,7 +2,6 @@ mod link;
 mod snapshot;
 mod wire;
 pub(crate) use link::Link;
-use shared_os::xdg;
 pub use snapshot::{Audio, Endpoint};
 use std::{
     collections::HashMap,
@@ -11,6 +10,8 @@ use std::{
     os::unix::net::UnixStream,
     path::{Path, PathBuf},
 };
+
+use stilra_os::xdg;
 
 use wire::{
     Fields, TAG_FALSE, TAG_NULL, TAG_PROPLIST, TAG_TRUE, Wire, blob, invalid, number, string,

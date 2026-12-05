@@ -1,5 +1,5 @@
 [package]
-name = "shared-keymap"
+name = "stilra-keymap"
 version.workspace = true
 edition.workspace = true
 

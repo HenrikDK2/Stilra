@@ -1,6 +1,6 @@
 //! What the portal sent the fake daemon, decoded from the client-side
 //! wire format (`*_marshal_*` of core, client and client-node methods).
-use shared_pipewire::{
+use stilra_pipewire::{
     frame::MessageHeader,
     node::NODE_ID,
     pod::{Builder, Fields, Fraction, Object, Pod, Rectangle, ids},

@@ -1,8 +1,8 @@
 //! Text for GUI components: shaped labels cached as coverage masks, width
 //! measuring and wrapping. Fonts load on first use.
-use shared_font::{Face, Font, FontIndex, GlyphCache, Layout};
-use shared_raster::{Canvas, Color, Mask};
 use std::collections::HashMap;
+use stilra_font::{Face, Font, FontIndex, GlyphCache, Layout};
+use stilra_raster::{Canvas, Color, Mask};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Style {

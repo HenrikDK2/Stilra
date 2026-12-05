@@ -11,8 +11,8 @@ pub use options::Selection;
 use std::collections::HashMap;
 use std::io::Result;
 use std::os::fd::{AsFd, OwnedFd};
+use stilra_sys::{event::Poll, vk::Canvas};
 use wm_core::layout::Rect;
-use wm_sys::{event::Poll, vk::Canvas};
 
 pub const COMPLETE: u64 = 1 << 60;
 
@@ -156,7 +156,7 @@ impl State {
             if software {
                 crate::backend::headless::compose(self, measure);
             } else {
-                let start = measure.then(wm_sys::time::monotonic_ns);
+                let start = measure.then(stilra_sys::time::monotonic_ns);
                 let fd = gpu.draw(self)?;
                 poll.watch(fd.as_fd(), COMPLETE)?;
                 callbacks::submit(self);
@@ -167,7 +167,7 @@ impl State {
                 if let Some(start) = start {
                     self.trace.push(Event::Number(
                         "compose-ns",
-                        wm_sys::time::monotonic_ns() - start,
+                        stilra_sys::time::monotonic_ns() - start,
                     ));
                 }
             }

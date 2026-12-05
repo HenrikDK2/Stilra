@@ -1,10 +1,10 @@
 //! Activation view bounds, version gate, scheduling status changes, byte
 //! word access and `spa_io_buffers` writes.
 
-use shared_pipewire::Error;
-use shared_pipewire::abi::{activation, status};
-use shared_pipewire::activation::Activation;
-use shared_pipewire::shm::{SharedWords, io_buffers};
+use stilra_pipewire::Error;
+use stilra_pipewire::abi::{activation, status};
+use stilra_pipewire::activation::Activation;
+use stilra_pipewire::shm::{SharedWords, io_buffers};
 
 fn driver_region() -> Vec<u8> {
     let mut region = vec![0; activation::SIZE];

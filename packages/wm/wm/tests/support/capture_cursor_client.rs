@@ -63,7 +63,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     assert!(state.shm_argb, "ARGB8888 shm not advertised");
     let stride = width as i32 * 4;
     let len = width as usize * height as usize * 4;
-    let file = wm_sys::memory::anonymous_file()?;
+    let file = stilra_sys::memory::anonymous_file()?;
     file.set_len(len as u64)?;
     let shm: wl_shm::WlShm = globals.bind(handle, 1..=1, ())?;
     let pool = shm.create_pool(file.as_fd(), len as i32, handle, ());

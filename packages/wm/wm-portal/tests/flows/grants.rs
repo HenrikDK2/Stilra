@@ -5,8 +5,8 @@ use crate::support::{
     strings,
 };
 
-use shared_dbus::Value;
 use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf};
+use stilra_dbus::Value;
 
 const STORE: &str = "org.freedesktop.impl.portal.PermissionStore";
 const APP: &str = "org.example.App";

@@ -1,4 +1,4 @@
-use shared_raster::{Canvas, Color, FillRule, Mask, Path, Shadow};
+use stilra_raster::{Canvas, Color, FillRule, Mask, Path, Shadow};
 
 /// Retained coverage outside the rounded glass. Keep the glass interior transparent
 /// to the compositor so changing its opacity never reveals an underlying black fill.

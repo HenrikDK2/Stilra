@@ -1,7 +1,7 @@
 //! Daemon-to-client messages with the field order of libpipewire 1.6.11's
-//! `*_marshal_*` functions (adapted from the `shared-pipewire` client-node
+//! `*_marshal_*` functions (adapted from the `stilra-pipewire` client-node
 //! tests). Fd fields are indices into the fds sent with the message.
-use shared_pipewire::{
+use stilra_pipewire::{
     abi::{activation, data_type, io_type, position},
     frame::{begin_message, end_message},
     node::{NODE_ID, VideoFormat},
@@ -146,7 +146,7 @@ pub fn port_set_io(mix_id: u32, mem_id: u32, offset: u32) -> Vec<u8> {
         builder.id(io_type::BUFFERS);
         int(builder, mem_id);
         int(builder, offset);
-        int(builder, shared_pipewire::abi::io_buffers::SIZE as u32);
+        int(builder, stilra_pipewire::abi::io_buffers::SIZE as u32);
     })
 }
 

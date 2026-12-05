@@ -5,7 +5,7 @@ use super::{
     DaemonOptions, EXTRA_IO_OFFSET, GRAPH_SIZE, IO_OFFSET, POSITION_OFFSET, SKELETON_SIZE,
 };
 
-use shared_pipewire::{
+use stilra_pipewire::{
     Error, Result,
     abi::{self, activation, clock, position, status},
     activation::Activation,
@@ -19,7 +19,7 @@ use std::{
     os::fd::{AsFd, BorrowedFd},
 };
 
-use wm_sys::{memory::anonymous_file, shared_mapping::SharedMapping};
+use stilra_sys::{memory::anonymous_file, shared_mapping::SharedMapping};
 
 const PAGE_SIZE: usize = 4096;
 
@@ -58,7 +58,7 @@ impl Block {
     }
 }
 
-/// [`SharedWords`] over a mapping, for the `shared_pipewire` activation
+/// [`SharedWords`] over a mapping, for the `stilra_pipewire` activation
 /// and IO helpers.
 pub struct Words<'a>(&'a SharedMapping);
 

@@ -4,14 +4,14 @@
 mod client_node_support;
 
 use client_node_support::*;
-use shared_pipewire::Error;
-use shared_pipewire::abi::{activation, clock, position};
-use shared_pipewire::activation::Activation;
-use shared_pipewire::node::Event;
-use shared_pipewire::pod::ids::node_command;
-use shared_pipewire::protocol::ID_INVALID;
-use shared_pipewire::protocol::opcode::core_event;
-use shared_pipewire::shm::SharedWords;
+use stilra_pipewire::Error;
+use stilra_pipewire::abi::{activation, clock, position};
+use stilra_pipewire::activation::Activation;
+use stilra_pipewire::node::Event;
+use stilra_pipewire::pod::ids::node_command;
+use stilra_pipewire::protocol::ID_INVALID;
+use stilra_pipewire::protocol::opcode::core_event;
+use stilra_pipewire::shm::SharedWords;
 
 #[test]
 fn failed_node_refuses_cycles_and_layouts() {

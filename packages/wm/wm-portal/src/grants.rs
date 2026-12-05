@@ -6,7 +6,6 @@
 mod file;
 pub mod source;
 
-use shared_dbus::Value;
 use source::Selection;
 use std::{
     collections::BTreeMap,
@@ -14,6 +13,8 @@ use std::{
     path::PathBuf,
     time::{SystemTime, UNIX_EPOCH},
 };
+
+use stilra_dbus::Value;
 
 /// restore_data vendor and version this portal writes and accepts.
 const VENDOR: &str = "wm";

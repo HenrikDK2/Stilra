@@ -4,7 +4,7 @@ use super::{
     response, string,
 };
 
-use shared_dbus::{Message, Value};
+use stilra_dbus::{Message, Value};
 
 /// ScreenCast source type bit for monitors.
 pub const MONITOR: u32 = 1;

@@ -8,7 +8,7 @@
     target_arch = "x86_64",
     target_pointer_width = "64"
 )))]
-compile_error!("wm-sys implements the Linux x86_64 LP64 ABI");
+compile_error!("stilra-sys implements the Linux x86_64 LP64 ABI");
 pub mod ancillary;
 pub mod color;
 pub mod color_hdr;

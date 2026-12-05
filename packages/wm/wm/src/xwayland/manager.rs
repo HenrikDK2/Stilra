@@ -5,9 +5,9 @@ use std::{
     os::{fd::AsFd, unix::net::UnixStream},
 };
 
+use stilra_sys::event::Poll;
 use wayland_server::Resource;
 use wm_core::layout::Rect;
-use wm_sys::event::Poll;
 use wm_x11::{
     Connection, Event, Packet,
     wm::{Atoms, Metadata},

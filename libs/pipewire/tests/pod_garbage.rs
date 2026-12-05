@@ -1,8 +1,8 @@
 //! Malformed POD input fails closed: errors, never panics.
 
-use shared_pipewire::Error;
-use shared_pipewire::pod::ids::{format, object_type, param, prop_flag};
-use shared_pipewire::pod::{Builder, Fraction, Id, MAX_DEPTH, Pod, Rectangle, Type};
+use stilra_pipewire::Error;
+use stilra_pipewire::pod::ids::{format, object_type, param, prop_flag};
+use stilra_pipewire::pod::{Builder, Fraction, Id, MAX_DEPTH, Pod, Rectangle, Type};
 
 /// A valid pod exercising every container kind.
 fn sample() -> Vec<u8> {

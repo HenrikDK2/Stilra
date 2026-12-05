@@ -26,7 +26,7 @@ pub type OutputId = u32;
 /// One bound output and the properties the compositor reported.
 ///
 /// ```no_run
-/// # use shared_wlclient::Outputs;
+/// # use stilra_wlclient::Outputs;
 /// # fn list(outputs: &Outputs) {
 /// for output in outputs.iter() {
 ///     println!("{} {} scale {}", output.id(), output.name(), output.scale());
@@ -70,7 +70,7 @@ impl Output {
 /// scale changed.
 ///
 /// ```no_run
-/// use shared_wlclient::{OutputHandler, OutputId, Outputs, Source};
+/// use stilra_wlclient::{OutputHandler, OutputId, Outputs, Source};
 ///
 /// struct App {
 ///     outputs: Outputs,
@@ -91,10 +91,10 @@ impl Output {
 ///     }
 /// }
 ///
-/// shared_wlclient::delegate_core!(App);
-/// shared_wlclient::delegate_outputs!(App);
+/// stilra_wlclient::delegate_core!(App);
+/// stilra_wlclient::delegate_outputs!(App);
 ///
-/// # fn main() -> Result<(), shared_wlclient::Error> {
+/// # fn main() -> Result<(), stilra_wlclient::Error> {
 /// let (mut source, globals) = Source::<App>::connect()?;
 /// let outputs = Outputs::new(&globals, &source.handle());
 /// let mut app = App { outputs };

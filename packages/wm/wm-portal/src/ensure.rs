@@ -8,8 +8,8 @@ use crate::{
     protocol::launcher::wm_share_launcher_v1::{self, WmShareLauncherV1},
 };
 
-use shared_dbus::{Connection, Kind, Message, Value};
 use std::{error::Error, io, os::fd::AsFd};
+use stilra_dbus::{Connection, Kind, Message, Value};
 use wayland_client::{
     Dispatch, EventQueue, QueueHandle,
     backend::WaylandError,
@@ -19,7 +19,7 @@ use wayland_client::{
     },
 };
 
-use wm_sys::event::{Poll, Timer};
+use stilra_sys::event::{Poll, Timer};
 
 const TIMEOUT_NS: u64 = 5_000_000_000;
 const BUS_TOKEN: u64 = 1;

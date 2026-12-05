@@ -1,9 +1,9 @@
 //! POD builder output decodes back to the same values.
 
-use shared_pipewire::Error;
-use shared_pipewire::pod::ids::{buffers, video_format};
-use shared_pipewire::pod::ids::{format, media_subtype, media_type, object_type, param, prop_flag};
-use shared_pipewire::pod::{Builder, ChoiceKind, Fraction, Id, Pod, Rectangle, Type};
+use stilra_pipewire::Error;
+use stilra_pipewire::pod::ids::{buffers, video_format};
+use stilra_pipewire::pod::ids::{format, media_subtype, media_type, object_type, param, prop_flag};
+use stilra_pipewire::pod::{Builder, ChoiceKind, Fraction, Id, Pod, Rectangle, Type};
 
 fn encode(write: impl FnOnce(&mut Builder)) -> Vec<u8> {
     let mut buffer = Vec::new();

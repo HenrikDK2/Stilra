@@ -1,6 +1,6 @@
-use shared_color::SdrPqRows;
+use stilra_color::SdrPqRows;
+use stilra_sys::pool::Pool;
 use wm_core::layout::Rect;
-use wm_sys::pool::Pool;
 
 pub(super) fn min_rows(damage: Rect) -> Option<usize> {
     let width = damage.w as usize;
@@ -29,7 +29,7 @@ pub(super) fn convert(
         return false;
     };
 
-    let Some(frame) = wm_sys::pool::pixel_words(frame) else {
+    let Some(frame) = stilra_sys::pool::pixel_words(frame) else {
         return false;
     };
 

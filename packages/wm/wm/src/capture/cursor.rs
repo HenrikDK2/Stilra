@@ -160,7 +160,7 @@ impl Pointer {
     pub(crate) fn update(&mut self, rect: Option<Rect>) -> u64 {
         if rect != self.rect {
             self.rect = rect;
-            self.moved_ns = wm_sys::time::monotonic_ns();
+            self.moved_ns = stilra_sys::time::monotonic_ns();
         }
 
         self.moved_ns

@@ -10,8 +10,8 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
 };
 
+use stilra_sys::pool::Pool;
 use wm_core::layout::Rect;
-use wm_sys::pool::Pool;
 
 /// Pixels per pool job; smaller bands cost more in hand-off than they save.
 const MIN_PIXELS_PER_JOB: usize = 16384;

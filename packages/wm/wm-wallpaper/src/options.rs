@@ -1,8 +1,8 @@
 //! Command line parsing and per-output settings resolution.
 
-use shared_config::{Alpha, Color, DurationError, Units, parse_nanos};
-use shared_image::Mode;
 use std::{ffi::OsString, path::PathBuf};
+use stilra_config::{Alpha, Color, DurationError, Units, parse_nanos};
+use stilra_image::Mode;
 
 /// Usage line printed for `--help` and after a parse error.
 pub const USAGE: &str = "wallpaper [-o NAME|*] [-i FILE|DIR] \

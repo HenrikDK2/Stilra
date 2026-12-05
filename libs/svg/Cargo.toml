@@ -1,5 +1,5 @@
 [package]
-name = "shared-svg"
+name = "stilra-svg"
 version.workspace = true
 edition.workspace = true
 
@@ -7,4 +7,4 @@ edition.workspace = true
 workspace = true
 
 [dependencies]
-shared-raster = { path = "../raster" }
+stilra-raster = { workspace = true }

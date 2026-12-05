@@ -1,7 +1,7 @@
 //! Pixels of a wm-allocated memfd slot (`wm_share_pool_v1.slot_memfd`).
-use shared_image::Image;
 use std::{io, os::fd::AsFd};
-use wm_sys::shared_mapping::SharedMapping;
+use stilra_image::Image;
+use stilra_sys::shared_mapping::SharedMapping;
 
 /// Read-only view of one slot: XRGB8888, little-endian bytes B, G, R, X.
 pub struct SlotPixels {

@@ -1,8 +1,8 @@
 use super::*;
 use std::fs::File;
 use std::sync::{Arc, Mutex};
+use stilra_sys::memory::Mapping;
 use wm_core::layout::Rect;
-use wm_sys::memory::Mapping;
 pub struct Buffer {
     pub(crate) file: Arc<File>,
     pub(crate) host_shareable: std::sync::atomic::AtomicBool,

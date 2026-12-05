@@ -31,7 +31,7 @@ pub struct HostEvents {
 
 struct Slot {
     buffer: wl_buffer::WlBuffer,
-    memory: wm_sys::memory::OutputMemory,
+    memory: stilra_sys::memory::OutputMemory,
     dirty: Damage,
 }
 
@@ -64,7 +64,7 @@ impl Nested {
         top.set_max_size(s.w, s.h);
         surface.commit();
         let slot = |i: usize| -> io::Result<Slot> {
-            let (memory, file) = wm_sys::memory::OutputMemory::wayland_pool(s.frame.len())?;
+            let (memory, file) = stilra_sys::memory::OutputMemory::wayland_pool(s.frame.len())?;
             let pool = shm.create_pool(file.as_fd(), s.frame.len() as i32, q, ());
             let buffer = pool.create_buffer(0, s.w, s.h, s.w * 4, wl_shm::Format::Xrgb8888, q, i);
             pool.destroy();

@@ -20,8 +20,8 @@
 /// ```no_run
 /// struct App;
 ///
-/// shared_wlclient::delegate_core!(App);
-/// shared_wlclient::delegate_registry!(App);
+/// stilra_wlclient::delegate_core!(App);
+/// stilra_wlclient::delegate_registry!(App);
 /// ```
 #[macro_export]
 macro_rules! delegate_core {
@@ -50,8 +50,8 @@ macro_rules! delegate_core {
 /// ```no_run
 /// struct App;
 ///
-/// shared_wlclient::delegate_core!(App);
-/// shared_wlclient::delegate_registry!(App);
+/// stilra_wlclient::delegate_core!(App);
+/// stilra_wlclient::delegate_registry!(App);
 /// ```
 #[macro_export]
 macro_rules! delegate_registry {
@@ -66,7 +66,7 @@ macro_rules! delegate_registry {
 /// requires [`OutputHandler`](crate::OutputHandler). Replaces [`delegate_registry!`].
 ///
 /// ```no_run
-/// use shared_wlclient::{OutputHandler, OutputId, Outputs};
+/// use stilra_wlclient::{OutputHandler, OutputId, Outputs};
 ///
 /// struct App {
 ///     outputs: Outputs,
@@ -82,8 +82,8 @@ macro_rules! delegate_registry {
 ///     fn output_removed(&mut self, _: OutputId) {}
 /// }
 ///
-/// shared_wlclient::delegate_core!(App);
-/// shared_wlclient::delegate_outputs!(App);
+/// stilra_wlclient::delegate_core!(App);
+/// stilra_wlclient::delegate_outputs!(App);
 /// ```
 #[macro_export]
 macro_rules! delegate_outputs {
@@ -100,7 +100,7 @@ macro_rules! delegate_outputs {
 /// Layer shell and layer surfaces; requires [`LayerHandler`](crate::LayerHandler).
 ///
 /// ```no_run
-/// use shared_wlclient::{LayerHandler, Size};
+/// use stilra_wlclient::{LayerHandler, Size};
 ///
 /// struct App;
 ///
@@ -112,9 +112,9 @@ macro_rules! delegate_outputs {
 ///     fn layer_closed(&mut self, _: ()) {}
 /// }
 ///
-/// shared_wlclient::delegate_core!(App);
-/// shared_wlclient::delegate_registry!(App);
-/// shared_wlclient::delegate_layer!(App);
+/// stilra_wlclient::delegate_core!(App);
+/// stilra_wlclient::delegate_registry!(App);
+/// stilra_wlclient::delegate_layer!(App);
 /// ```
 #[macro_export]
 macro_rules! delegate_layer {
@@ -130,7 +130,7 @@ macro_rules! delegate_layer {
 /// xdg-shell windows and popups; requires [`XdgHandler`](crate::XdgHandler).
 ///
 /// ```no_run
-/// use shared_wlclient::{XdgHandler, xdg::Configure};
+/// use stilra_wlclient::{XdgHandler, xdg::Configure};
 ///
 /// struct App;
 ///
@@ -142,9 +142,9 @@ macro_rules! delegate_layer {
 ///     fn xdg_close(&mut self, _: ()) {}
 /// }
 ///
-/// shared_wlclient::delegate_core!(App);
-/// shared_wlclient::delegate_registry!(App);
-/// shared_wlclient::delegate_xdg!(App);
+/// stilra_wlclient::delegate_core!(App);
+/// stilra_wlclient::delegate_registry!(App);
+/// stilra_wlclient::delegate_xdg!(App);
 /// ```
 #[macro_export]
 macro_rules! delegate_xdg {

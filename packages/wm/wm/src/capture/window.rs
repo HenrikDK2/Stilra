@@ -258,7 +258,7 @@ impl State {
             visible: image.visible,
         });
 
-        let start = wm_sys::time::monotonic_ns();
+        let start = stilra_sys::time::monotonic_ns();
         let image = single_image(toplevel, members.as_slice().len(), span);
 
         if matches!(image, Image::Staging) {
@@ -267,7 +267,7 @@ impl State {
             window.staged = false;
         }
 
-        let prepare_ns = wm_sys::time::monotonic_ns() - start;
+        let prepare_ns = stilra_sys::time::monotonic_ns() - start;
         let staging = std::mem::take(&mut window.staging);
         let exclusion = std::mem::take(&mut window.exclusion);
 

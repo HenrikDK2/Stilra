@@ -6,7 +6,7 @@ use super::{
     ui::{grid::Step, input::Key},
 };
 
-use shared_keymap::keysyms::{
+use stilra_keymap::keysyms::{
     BACKSPACE, DOWN, ESCAPE, ISO_LEFT_TAB, KP_ENTER, LEFT, RETURN, RIGHT, SPACE, TAB, UP,
 };
 

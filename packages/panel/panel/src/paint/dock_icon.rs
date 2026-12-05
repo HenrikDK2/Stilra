@@ -2,8 +2,8 @@
 
 use super::Painter;
 use crate::{dock::AppIcon, widgets::Rect};
-use shared_icons::Icons;
-use shared_raster::{IconKind, Rect as Clip};
+use stilra_icons::Icons;
+use stilra_raster::{IconKind, Rect as Clip};
 
 /// Logical size of an app icon inside its 44 px dock tile.
 const DOCK_ICON_SIZE: i32 = 32;

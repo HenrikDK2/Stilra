@@ -1,4 +1,4 @@
-use shared_dbus::Value;
+use stilra_dbus::Value;
 
 const MAX_IMAGE_BYTES: usize = 4 * 1024 * 1024;
 const BITS_PER_SAMPLE: i32 = 8;

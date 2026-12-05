@@ -1,5 +1,5 @@
 [package]
-name = "share-protocol"
+name = "stilra-share-protocol"
 version.workspace = true
 edition.workspace = true
 

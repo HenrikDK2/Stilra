@@ -4,10 +4,10 @@
 use std::io;
 use std::os::fd::{AsFd, BorrowedFd};
 
-use shared_pipewire::node::CycleOutcome;
-use shared_pipewire::shm::io_buffers::IoBuffersState;
-use shared_pipewire::{Error, Result};
-use wm_sys::eventfd::EventFd;
+use stilra_pipewire::node::CycleOutcome;
+use stilra_pipewire::shm::io_buffers::IoBuffersState;
+use stilra_pipewire::{Error, Result};
+use stilra_sys::eventfd::EventFd;
 
 use super::link::NodeLink;
 use super::{Wake, codec_error};

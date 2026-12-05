@@ -1,4 +1,4 @@
-use shared_raster::IconKind;
+use stilra_raster::IconKind;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Workspace {

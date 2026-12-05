@@ -1,4 +1,4 @@
-use shared_color::{
+use stilra_color::{
     ColorDescription, Input, Luminance, MasteringDisplay, Options, Primaries, Rows, Transfer,
     Transform,
 };
@@ -86,7 +86,7 @@ fn sdr_pq_rows_match_reference_codes_and_kernel() {
     transform
         .sdr_pq_rows()
         .unwrap()
-        .with_kernel(wm_sys::color::sdr)
+        .with_kernel(stilra_sys::color::sdr)
         .xrgb2101010(&SDR_PATCHES, &mut out);
     assert_eq!(out.map(channels), SDR_PATCH_CODES);
 
@@ -100,7 +100,7 @@ fn sdr_pq_rows_match_reference_codes_and_kernel() {
     transform
         .sdr_pq_rows()
         .unwrap()
-        .with_kernel(wm_sys::color::sdr)
+        .with_kernel(stilra_sys::color::sdr)
         .xrgb2101010(&pixels, &mut simd);
     assert_eq!(scalar, simd);
 
@@ -145,7 +145,7 @@ fn hdr_kernel_matches_scalar_rows() {
     let pixels = mixed_pixels();
     let mut scalar = vec![0; pixels.len()];
     let mut simd = scalar.clone();
-    let fast = tone.rows().with_kernel(wm_sys::color_hdr::hdr);
+    let fast = tone.rows().with_kernel(stilra_sys::color_hdr::hdr);
     let reference = tone.rows();
 
     for input in [Input::Xrgb, Input::ArgbOver(BACKDROP_NITS)] {
@@ -177,7 +177,8 @@ fn over_row_matches_per_pixel_backdrop_blend() {
             );
         }
 
-        let fast = reference.with_kernels(wm_sys::color_hdr::hdr, wm_sys::color_hdr::hdr_over);
+        let fast =
+            reference.with_kernels(stilra_sys::color_hdr::hdr, stilra_sys::color_hdr::hdr_over);
 
         for external in [true, false] {
             if external {
@@ -209,8 +210,8 @@ fn assert_rows10_match_transform(rows: &Rows, tone: &Transform, pixels: &[u32], 
 
         for (i, code) in channels(converted).into_iter().enumerate() {
             let light =
-                opacity * shared_color::pq_decode(mapped[i]) + (1. - opacity) * BACKDROP_NITS[i];
-            let expected = (shared_color::pq_encode(light) * 1023.).round() as u32;
+                opacity * stilra_color::pq_decode(mapped[i]) + (1. - opacity) * BACKDROP_NITS[i];
+            let expected = (stilra_color::pq_encode(light) * 1023.).round() as u32;
             assert!(code.abs_diff(expected) <= 1, "{pixel:x} {code} {expected}");
         }
     }
@@ -223,7 +224,7 @@ fn rows10_match_transform_pixel() {
 
     for rows in [
         tone.rows10(),
-        tone.rows10().with_kernel(wm_sys::color_hdr::hdr),
+        tone.rows10().with_kernel(stilra_sys::color_hdr::hdr),
     ] {
         for input in [Input::Xrgb, Input::ArgbOver(BACKDROP_NITS)] {
             assert_rows10_match_transform(&rows, &tone, &pixels, input);
@@ -281,9 +282,9 @@ fn frame_cost() {
     let compact = sdr_to_pq()
         .sdr_pq_rows()
         .unwrap()
-        .with_kernel(wm_sys::color::sdr);
+        .with_kernel(stilra_sys::color::sdr);
     let tone = hdr_to_pq();
-    let rows = tone.rows().with_kernel(wm_sys::color_hdr::hdr);
+    let rows = tone.rows().with_kernel(stilra_sys::color_hdr::hdr);
     let mut frame: Vec<_> = (0u32..(FRAME_WIDTH * FRAME_HEIGHT) as u32)
         .map(|i| i.wrapping_mul(PIXEL_HASH))
         .collect();
@@ -298,7 +299,7 @@ fn frame_cost() {
     measure_frame(&mut out, "HDR tone map", &frame, &|s, d| {
         rows.xrgb2101010(s, d, Input::Xrgb)
     });
-    let ten = tone.rows10().with_kernel(wm_sys::color_hdr::hdr);
+    let ten = tone.rows10().with_kernel(stilra_sys::color_hdr::hdr);
     measure_frame(&mut out, "HDR10 tone map", &frame, &|s, d| {
         ten.xrgb2101010(s, d, Input::Xrgb)
     });
@@ -319,7 +320,7 @@ fn frame_cost() {
         .collect();
     let dense = tone
         .rows()
-        .with_kernels(wm_sys::color_hdr::hdr, wm_sys::color_hdr::hdr_over);
+        .with_kernels(stilra_sys::color_hdr::hdr, stilra_sys::color_hdr::hdr_over);
     measure_frame(&mut out, "HDR ARGB-over dense backdrop", &frame, &|s, d| {
         dense.over_row(s, d, Some(&backdrop))
     });

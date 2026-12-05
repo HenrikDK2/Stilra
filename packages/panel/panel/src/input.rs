@@ -86,7 +86,8 @@ impl State {
                 let rect = layout.controls[index];
                 let notification_button = (crate::drawer::CONTROLS[index]
                     == crate::popup::Control::Notifications
-                    && screen.drawer == Some(panel_protocol::panel::wm_panel_v1::Origin::Clock))
+                    && screen.drawer
+                        == Some(stilra_panel_protocol::panel::wm_panel_v1::Origin::Clock))
                 .then(|| {
                     crate::drawer::notification_buttons(rect)
                         .iter()
@@ -227,7 +228,7 @@ impl Dispatch<wl_pointer::WlPointer, ()> for State {
 
 fn activate_drawer(screen: &mut crate::Screen, keyboard: bool) {
     use crate::widgets::Kind;
-    use panel_protocol::panel::wm_panel_v1::Origin;
+    use stilra_panel_protocol::panel::wm_panel_v1::Origin;
 
     if !keyboard && let Some(hit) = screen.drawer_click {
         match hit.notification_button {
@@ -253,7 +254,7 @@ fn activate_drawer(screen: &mut crate::Screen, keyboard: bool) {
 
     let origin = match rail.widgets[index].kind {
         Kind::Clock => Origin::Clock,
-        Kind::Status(indicator) if indicator.icon != shared_raster::IconKind::ChevronRight => {
+        Kind::Status(indicator) if indicator.icon != stilra_raster::IconKind::ChevronRight => {
             let Some(control) = crate::popup::Control::from_icon(indicator.icon) else {
                 return;
             };

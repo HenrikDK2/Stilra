@@ -35,7 +35,7 @@ Bench must confirm:
 
 ## 3 Architecture
 
-**Components (unsafe code only in wm-sys):**
+**Components (unsafe code only in stilra-sys):**
 - `sys/dmabuf.rs`: SYNC, EXPORT/IMPORT_SYNC_FILE, udmabuf, and the exporter name from fdinfo `exp_name`.
 - `sys/drm/prime.rs`: PRIME import and ADDFB2 with modifiers, with a refcounted GEM handle map.
 - `sys/vk/*`:

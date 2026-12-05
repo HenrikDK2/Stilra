@@ -1,6 +1,6 @@
 use super::Result;
-use shared_config::{default_path, edit_file, set_block_settings};
 use std::{env, path::PathBuf};
+use stilra_config::{default_path, edit_file, set_block_settings};
 
 pub struct Options {
     path: Option<PathBuf>,

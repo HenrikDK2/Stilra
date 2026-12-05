@@ -7,7 +7,7 @@ pub enum Subject {
     Output(String),
 }
 
-pub use shared_image::Image;
+pub use stilra_image::Image;
 
 #[derive(Default)]
 pub struct Images {

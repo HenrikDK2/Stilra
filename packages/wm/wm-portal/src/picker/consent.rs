@@ -11,7 +11,7 @@ use super::{
     },
 };
 
-use shared_keymap::keysyms::{ESCAPE, KP_ENTER, LEFT, RETURN, RIGHT, TAB};
+use stilra_keymap::keysyms::{ESCAPE, KP_ENTER, LEFT, RETURN, RIGHT, TAB};
 
 const SIZE: (i32, i32) = (560, 330);
 const TITLE: Style = Style::new(17, 650);

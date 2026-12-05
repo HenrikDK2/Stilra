@@ -4,9 +4,7 @@ use ::wayland_server;
 use wm_core::action::Action;
 
 mod __interfaces {
-    wayland_scanner::generate_interfaces!(
-        "../../../libs/panel-protocol/protocols/wm-panel-v1.xml"
-    );
+    wayland_scanner::generate_interfaces!("../../../libs/panel-protocol/protocols/wm-panel-v1.xml");
 }
 
 use __interfaces::*;

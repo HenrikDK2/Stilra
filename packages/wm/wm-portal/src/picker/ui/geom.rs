@@ -1,5 +1,5 @@
 //! Integer rectangles for layout and hit testing.
-use shared_raster::Rect as RasterRect;
+use stilra_raster::Rect as RasterRect;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Rect {

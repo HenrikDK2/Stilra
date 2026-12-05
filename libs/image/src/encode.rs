@@ -67,7 +67,7 @@ impl Level {
 /// PNG encoder settings.
 ///
 /// ```
-/// use shared_image::{Image, Png};
+/// use stilra_image::{Image, Png};
 ///
 /// let image = Image {
 ///     width: 2,
@@ -76,7 +76,7 @@ impl Level {
 /// };
 ///
 /// let bytes = Png::encode(&image).unwrap();
-/// let decoded = shared_image::decode(&bytes).unwrap();
+/// let decoded = stilra_image::decode(&bytes).unwrap();
 ///
 /// assert_eq!(decoded.pixels, image.pixels);
 /// ```

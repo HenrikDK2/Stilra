@@ -12,8 +12,8 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
 };
 
+use stilra_sys::pool::Pool;
 use wm_core::layout::Rect;
-use wm_sys::pool::Pool;
 
 const BYTES_PER_PIXEL: usize = 4;
 

@@ -4,11 +4,11 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
-shared-dbus = { path = "../../../libs/dbus" }
+stilra-dbus = { workspace = true }
 
 [lints]
 workspace = true
 
 [dev-dependencies]
-shared-dbus = { path = "../../../libs/dbus", features = ["test-support"] }
-wm-sys = { path = "../../../libs/sys" }
+stilra-dbus = { workspace = true, features = ["test-support"] }
+stilra-sys = { workspace = true }

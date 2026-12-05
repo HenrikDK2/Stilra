@@ -4,10 +4,10 @@
 mod client_node_support;
 
 use client_node_support::*;
-use shared_pipewire::Error;
-use shared_pipewire::abi::{activation, clock, position, status};
-use shared_pipewire::protocol::ID_INVALID;
-use shared_pipewire::shm::SharedWords;
+use stilra_pipewire::Error;
+use stilra_pipewire::abi::{activation, clock, position, status};
+use stilra_pipewire::protocol::ID_INVALID;
+use stilra_pipewire::shm::SharedWords;
 
 const FRAME_NSEC: u64 = 16_666_666;
 

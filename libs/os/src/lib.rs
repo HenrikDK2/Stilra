@@ -2,7 +2,7 @@
 //! writes and random bytes. Standard library only.
 //!
 //! ```no_run
-//! use shared_os::{random, xdg, AtomicWrite};
+//! use stilra_os::{random, xdg, AtomicWrite};
 //!
 //! let path = xdg::config_home().unwrap().join("app/config");
 //! AtomicWrite::new(&path).mode(0o600).write(b"key = value\n").unwrap();

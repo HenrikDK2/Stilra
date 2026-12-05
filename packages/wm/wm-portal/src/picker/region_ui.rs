@@ -11,7 +11,7 @@ use super::{
     },
 };
 
-use shared_keymap::keysyms::{DOWN, ESCAPE, KP_ENTER, LEFT, RETURN, RIGHT, UP};
+use stilra_keymap::keysyms::{DOWN, ESCAPE, KP_ENTER, LEFT, RETURN, RIGHT, UP};
 
 const NOTICE: Style = Style::new(12, 600);
 

@@ -1,8 +1,8 @@
-//! Optional eight-pixel kernels for shared-color row converters, plus the
+//! Optional eight-pixel kernels for stilra-color row converters, plus the
 //! A2R10G10B10 packing shared with [`crate::color_hdr`].
 //!
 //! Kernels convert the longest prefix that is a multiple of eight pixels and
-//! return its length; shared-color converts the rest in scalar code.
+//! return its length; stilra-color converts the rest in scalar code.
 use core::arch::x86_64::*;
 
 /// Bit position of red and green in XRGB8888 words; blue is at zero.
@@ -34,7 +34,7 @@ type Matrix = [[f32; 3]; 3];
 
 /// Convert opaque XRGB8888 words to XRGB2101010: decode each channel to
 /// linear light, apply `matrix`, and look up output codes in the binned
-/// `codes` table. Signature matches `shared_color::SdrKernel`.
+/// `codes` table. Signature matches `stilra_color::SdrKernel`.
 pub fn sdr(
     src: &[u32],
     dst: &mut [u32],

@@ -8,7 +8,7 @@ use wayland_client::{
     },
 };
 
-use wm_sys::memory::OutputMemory;
+use stilra_sys::memory::OutputMemory;
 
 pub struct Slot {
     pub buffer: WlBuffer,

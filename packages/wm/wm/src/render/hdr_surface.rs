@@ -7,8 +7,8 @@ use crate::{
     trace::Event,
 };
 
-use shared_color::ColorDescription;
 use std::cell::{Cell, RefCell};
+use stilra_color::ColorDescription;
 use wm_core::layout::Rect;
 
 pub(crate) struct Image {
@@ -174,8 +174,8 @@ fn mirror(
 
         let bytes = at * 4..(at + r.w as usize) * 4;
         rows.argb8888(
-            wm_sys::color_hdr::words(&image.raw[bytes.clone()]),
-            wm_sys::color_hdr::words_mut(&mut pixels[bytes]),
+            stilra_sys::color_hdr::words(&image.raw[bytes.clone()]),
+            stilra_sys::color_hdr::words_mut(&mut pixels[bytes]),
             alpha,
         );
     }

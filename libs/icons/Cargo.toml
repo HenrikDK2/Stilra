@@ -1,5 +1,5 @@
 [package]
-name = "shared-icons"
+name = "stilra-icons"
 version.workspace = true
 edition.workspace = true
 
@@ -7,8 +7,8 @@ edition.workspace = true
 workspace = true
 
 [dependencies]
-shared-raster = { path = "../raster" }
-shared-image = { path = "../image" }
-shared-svg = { path = "../svg" }
-shared-os = { path = "../os" }
-shared-desktop = { path = "../desktop" }
+stilra-raster = { workspace = true }
+stilra-image = { workspace = true }
+stilra-svg = { workspace = true }
+stilra-os = { workspace = true }
+stilra-desktop = { workspace = true }

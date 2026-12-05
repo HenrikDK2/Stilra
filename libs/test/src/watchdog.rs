@@ -12,7 +12,7 @@ const HUNG_EXIT_CODE: i32 = 124;
 /// deadline only fails a hung test; it is never waited on in a passing run.
 ///
 /// ```
-/// use shared_test::Watchdog;
+/// use stilra_test::Watchdog;
 /// use std::time::Duration;
 ///
 /// let _watchdog = Watchdog::start("example flow", Duration::from_secs(30));

@@ -11,7 +11,7 @@ use std::{
     time::Instant,
 };
 
-use shared_test::{KillOnDrop, Sandbox};
+use stilra_test::{KillOnDrop, Sandbox};
 use wm_x11::Event;
 
 /// A running private X server: its socket and the cookie, if authenticated.
@@ -177,7 +177,7 @@ fn run_with_xvfb(
     authenticated: bool,
     flow: impl FnOnce(&Server) -> io::Result<()>,
 ) -> io::Result<()> {
-    let cookie = shared_os::random::bytes::<COOKIE_LEN>()?;
+    let cookie = stilra_os::random::bytes::<COOKIE_LEN>()?;
 
     let authority_path = dir.join("auth");
     write_authority(&authority_path, &cookie)?;

@@ -4,10 +4,10 @@
 mod protocol_support;
 
 use protocol_support::{NODE, decode_bytes, every_event, int, message};
-use shared_pipewire::Error;
-use shared_pipewire::frame::{Frame, HEADER_SIZE, MessageHeader};
-use shared_pipewire::protocol::opcode::{client_node_event, core_event};
-use shared_pipewire::protocol::{CoreEvent, DaemonEvent, ID_INVALID, Interface, decode};
+use stilra_pipewire::Error;
+use stilra_pipewire::frame::{Frame, HEADER_SIZE, MessageHeader};
+use stilra_pipewire::protocol::opcode::{client_node_event, core_event};
+use stilra_pipewire::protocol::{CoreEvent, DaemonEvent, ID_INVALID, Interface, decode};
 
 const INTERFACES: [Interface; 4] = [
     Interface::Core,
@@ -31,7 +31,7 @@ fn decode_as_anything(header: MessageHeader, payload: &[u8]) {
 }
 
 fn header_of(bytes: &[u8]) -> MessageHeader {
-    shared_pipewire::frame::decode(bytes, usize::MAX)
+    stilra_pipewire::frame::decode(bytes, usize::MAX)
         .unwrap()
         .unwrap()
         .header

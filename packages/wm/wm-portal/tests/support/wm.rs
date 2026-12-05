@@ -17,7 +17,7 @@ use wayland_server::{
     backend::{ClientData, ClientId, DisconnectReason},
 };
 
-pub(super) use share_protocol::server as protocol;
+pub(super) use stilra_share_protocol::server as protocol;
 
 /// One `grant` request from the portal.
 #[derive(Clone, Debug, PartialEq, Eq)]

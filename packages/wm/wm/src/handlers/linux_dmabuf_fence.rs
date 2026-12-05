@@ -15,8 +15,8 @@ use wayland_server::{
     protocol::{wl_buffer::WlBuffer, wl_callback::WlCallback},
 };
 
-use wm_sys::dmabuf::{Access, export_sync_file, sync_file_ready};
-use wm_sys::vk::external::Copy;
+use stilra_sys::dmabuf::{Access, export_sync_file, sync_file_ready};
+use stilra_sys::vk::external::Copy;
 pub(crate) const TOKEN: u64 = u64::MAX - 1;
 
 #[derive(Default)]
@@ -25,13 +25,13 @@ pub(crate) struct Pending {
     pub(super) placeholder: bool,
     pub(super) retain_pixels: bool,
     pub(super) active_copy: Option<Copy>,
-    spare: Option<wm_sys::vk::external::HostBuffer>,
+    spare: Option<stilra_sys::vk::external::HostBuffer>,
     pub current: Option<WlBuffer>,
 }
 
 #[derive(Default)]
 struct Color {
-    description: Option<Option<shared_color::ColorDescription>>,
+    description: Option<Option<stilra_color::ColorDescription>>,
     pending: Option<crate::handlers::color_representation::PendingRepresentation>,
     cached: Option<crate::handlers::color_representation::SurfaceRepresentation>,
 }

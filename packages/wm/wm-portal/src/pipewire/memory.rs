@@ -1,17 +1,17 @@
 //! Memory blocks the daemon shares with `AddMem`, mapped through
-//! `wm-sys` [`SharedMapping`] and exposed to the client node as
+//! `stilra-sys` [`SharedMapping`] and exposed to the client node as
 //! [`Memory`] regions with real atomics.
 
 use std::fs::File;
 use std::io;
 use std::os::fd::OwnedFd;
 
-use shared_pipewire::abi::data_type;
-use shared_pipewire::node::Memory;
-use shared_pipewire::protocol::flags::mem;
-use shared_pipewire::shm::{SharedWords, word_range};
-use shared_pipewire::{Error, Result};
-use wm_sys::shared_mapping::SharedMapping;
+use stilra_pipewire::abi::data_type;
+use stilra_pipewire::node::Memory;
+use stilra_pipewire::protocol::flags::mem;
+use stilra_pipewire::shm::{SharedWords, word_range};
+use stilra_pipewire::{Error, Result};
+use stilra_sys::shared_mapping::SharedMapping;
 
 const U32_SIZE: usize = size_of::<u32>();
 

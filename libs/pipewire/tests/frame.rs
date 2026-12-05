@@ -1,7 +1,7 @@
 //! Native protocol v3 framing: encode, incremental decode, fd accounting.
 
-use shared_pipewire::Error;
-use shared_pipewire::frame::{
+use stilra_pipewire::Error;
+use stilra_pipewire::frame::{
     FdCursor, HEADER_SIZE, MAX_FDS, MAX_PAYLOAD_SIZE, MessageHeader, begin_message, decode,
     end_message,
 };

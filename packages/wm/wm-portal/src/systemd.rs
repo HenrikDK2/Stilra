@@ -1,6 +1,6 @@
 //! Calls to the systemd user manager. systemd is never bus-activated: a
 //! session without it simply answers with an error.
-use shared_dbus::{Message, Value};
+use stilra_dbus::{Message, Value};
 
 const SYSTEMD: &str = "org.freedesktop.systemd1";
 const MANAGER_PATH: &str = "/org/freedesktop/systemd1";

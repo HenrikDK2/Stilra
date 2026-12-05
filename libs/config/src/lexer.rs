@@ -3,7 +3,7 @@
 /// Returns `line` without its trailing `#` comment; `#` inside double quotes is kept.
 ///
 /// ```
-/// use shared_config::uncomment;
+/// use stilra_config::uncomment;
 ///
 /// assert_eq!(uncomment("gap = 4 # tight"), "gap = 4 ");
 /// assert_eq!(uncomment("title = \"a # b\""), "title = \"a # b\"");
@@ -30,7 +30,7 @@ pub fn uncomment(line: &str) -> &str {
 /// starts the value belongs to the value, so only a later `#` begins a comment.
 ///
 /// ```
-/// use shared_config::uncomment_color_value;
+/// use stilra_config::uncomment_color_value;
 ///
 /// assert_eq!(uncomment_color_value("accent = #3584e4 # blue"), "accent = #3584e4 ");
 /// assert_eq!(uncomment_color_value("# accent = #3584e4"), "");
@@ -53,7 +53,7 @@ pub fn uncomment_color_value(line: &str) -> &str {
 /// Returns the leading word of a line, ending at whitespace, `=` or `{`.
 ///
 /// ```
-/// use shared_config::first_word;
+/// use stilra_config::first_word;
 ///
 /// assert_eq!(first_word("gap=4"), "gap");
 /// assert_eq!(first_word("layout main {"), "layout");
@@ -68,7 +68,7 @@ pub fn first_word(text: &str) -> &str {
 /// A line ending in `}` opens and closes the block.
 ///
 /// ```
-/// use shared_config::block_header;
+/// use stilra_config::block_header;
 ///
 /// assert_eq!(block_header("layout main {"), Some("layout main "));
 /// assert_eq!(block_header("gaps { inner = 4 }"), None);

@@ -5,13 +5,14 @@ use super::{
     root::Root,
 };
 
-use shared_desktop::ini;
 use std::{
     collections::{HashMap, HashSet},
     fs,
     os::unix::fs::MetadataExt,
     path::PathBuf,
 };
+
+use stilra_desktop::ini;
 
 /// Theme every chain ends with.
 const FALLBACK_THEME: &str = "hicolor";

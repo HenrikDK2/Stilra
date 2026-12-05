@@ -4,9 +4,9 @@
 mod protocol_support;
 
 use protocol_support::{NODE, Scripted, decode_bytes, every_event};
-use shared_pipewire::abi::{data_type, io_type, meta};
-use shared_pipewire::pod::ids;
-use shared_pipewire::protocol::{
+use stilra_pipewire::abi::{data_type, io_type, meta};
+use stilra_pipewire::pod::ids;
+use stilra_pipewire::protocol::{
     BufferMeta, ClientEvent, ClientNodeEvent, CoreEvent, DaemonEvent, DataDesc, Direction,
     ID_INVALID, Permission, RegistryEvent,
 };

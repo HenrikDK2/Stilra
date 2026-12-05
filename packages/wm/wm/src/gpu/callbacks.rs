@@ -50,7 +50,7 @@ impl State {
 
         // Newer work may be in flight. Deliver only requests covered by a
         // previous fence and move the in-flight watermark by the same count.
-        let now = (wm_sys::time::monotonic_ns() / 1_000_000) as u32;
+        let now = (stilra_sys::time::monotonic_ns() / 1_000_000) as u32;
 
         for surface in &mut self.surfaces {
             let count = std::mem::take(&mut surface.completed_callbacks);

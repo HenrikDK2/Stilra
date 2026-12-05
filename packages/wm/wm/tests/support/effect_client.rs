@@ -5,7 +5,7 @@ use std::os::unix::fs::FileExt;
 /// The main window pool; `sealed-pool` selects a size-sealed memfd.
 pub fn pool_file() -> Result<std::fs::File, Box<dyn std::error::Error>> {
     if std::env::args().nth(3).as_deref() == Some("sealed-pool") {
-        return Ok(wm_sys::memory::OutputMemory::wayland_pool(320 * 240 * 4)?.1);
+        return Ok(stilra_sys::memory::OutputMemory::wayland_pool(320 * 240 * 4)?.1);
     }
 
     shm_file()

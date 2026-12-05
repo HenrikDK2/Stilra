@@ -12,7 +12,7 @@ use wayland_client::{
     protocol::wl_registry,
 };
 
-use wm_sys::event::Poll;
+use stilra_sys::event::Poll;
 
 use crate::{Error, Globals};
 
@@ -26,16 +26,16 @@ use crate::{Error, Globals};
 /// so an idle connection adds no wakeups and no syscalls beyond the flush.
 ///
 /// ```no_run
-/// use shared_wlclient::Source;
-/// use shared_wlclient::Poll;
+/// use stilra_wlclient::Source;
+/// use stilra_wlclient::Poll;
 ///
 /// struct App;
-/// shared_wlclient::delegate_core!(App);
-/// shared_wlclient::delegate_registry!(App);
+/// stilra_wlclient::delegate_core!(App);
+/// stilra_wlclient::delegate_registry!(App);
 ///
 /// const WAYLAND: u64 = 1;
 ///
-/// # fn main() -> Result<(), shared_wlclient::Error> {
+/// # fn main() -> Result<(), stilra_wlclient::Error> {
 /// let (mut source, _globals) = Source::<App>::connect()?;
 /// let poll = Poll::new()?;
 /// let mut app = App;

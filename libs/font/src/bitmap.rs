@@ -1,7 +1,7 @@
 use crate::{Face, Read, outline::Point};
-use shared_raster::{FillRule, Mask, Path};
 use std::collections::VecDeque;
 use std::sync::Arc;
+use stilra_raster::{FillRule, Mask, Path};
 
 /// Most glyph records one outline may expand to, including composite parts.
 const OUTLINE_GLYPH_BUDGET: usize = 4096;

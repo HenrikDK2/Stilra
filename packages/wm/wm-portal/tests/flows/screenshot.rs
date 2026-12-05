@@ -9,8 +9,8 @@ use crate::support::{
 };
 
 use super::streams::{FULL, wait_armed};
-use shared_dbus::{Message, Value};
 use std::path::PathBuf;
+use stilra_dbus::{Message, Value};
 
 const APP: &str = "org.example.Shooter";
 const REQUEST: &str = "/org/freedesktop/portal/desktop/request/1_1/shot";
@@ -65,7 +65,7 @@ fn screenshots_folder(flow: &Flow) -> PathBuf {
 }
 
 /// The only file in the screenshots folder, decoded.
-fn saved_image(flow: &Flow) -> shared_image::Image {
+fn saved_image(flow: &Flow) -> stilra_image::Image {
     let files: Vec<_> = std::fs::read_dir(screenshots_folder(flow))
         .unwrap()
         .map(|entry| entry.unwrap().path())
@@ -74,10 +74,10 @@ fn saved_image(flow: &Flow) -> shared_image::Image {
     assert_eq!(files.len(), 1, "{files:?}");
     assert!(files[0].extension().is_some_and(|ext| ext == "png"));
 
-    shared_image::decode(&std::fs::read(&files[0]).unwrap()).unwrap()
+    stilra_image::decode(&std::fs::read(&files[0]).unwrap()).unwrap()
 }
 
-fn assert_opaque(image: &shared_image::Image, fill: u32) {
+fn assert_opaque(image: &stilra_image::Image, fill: u32) {
     assert!(
         image
             .pixels

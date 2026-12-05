@@ -1,6 +1,6 @@
-//! Messages for configuration problems; the diagnostic type itself lives in `shared-config`.
+//! Messages for configuration problems; the diagnostic type itself lives in `stilra-config`.
 
-use shared_config::{Diagnostic, Word};
+use stilra_config::{Diagnostic, Word};
 
 /// Reports a layout column width that is not a positive number or percentage.
 pub(super) fn width_error(word: Word) -> Diagnostic {

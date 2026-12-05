@@ -3,13 +3,13 @@
 mod client_node_support;
 
 use client_node_support::*;
-use shared_pipewire::Error;
-use shared_pipewire::abi::{data_flag, data_type};
-use shared_pipewire::node::{BufferRequest, Event, FdToken, MemoryKind, Plane, VideoFormat};
+use stilra_pipewire::Error;
+use stilra_pipewire::abi::{data_flag, data_type};
+use stilra_pipewire::node::{BufferRequest, Event, FdToken, MemoryKind, Plane, VideoFormat};
 
-use shared_pipewire::pod::ids::node_command;
-use shared_pipewire::protocol::opcode::core_method;
-use shared_pipewire::protocol::{ID_INVALID, flags::use_buffers::ALLOC};
+use stilra_pipewire::pod::ids::node_command;
+use stilra_pipewire::protocol::opcode::core_method;
+use stilra_pipewire::protocol::{ID_INVALID, flags::use_buffers::ALLOC};
 
 #[test]
 fn alloc_buffers_answered_with_dmabuf_port_buffers() {

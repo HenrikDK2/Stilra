@@ -1,17 +1,17 @@
 [package]
-name = "shared-dbus"
+name = "stilra-dbus"
 version.workspace = true
 edition.workspace = true
 
 [features]
 # Private dbus-daemon and scripted peers for tests. Enable from dev-dependencies.
-test-support = ["dep:shared-test"]
+test-support = ["dep:stilra-test"]
 
 [dependencies]
-shared-test = { path = "../test", optional = true }
+stilra-test = { workspace = true, optional = true }
 
 [dev-dependencies]
-shared-dbus = { path = ".", features = ["test-support"] }
+stilra-dbus = { workspace = true, features = ["test-support"] }
 
 [lints]
 workspace = true

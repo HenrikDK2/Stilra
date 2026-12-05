@@ -1,10 +1,11 @@
 use super::{FORMATS, Feedback, Image, feedback};
 use std::{io, os::fd::AsFd, rc::Rc};
-use wayland_server::Resource;
-use wm_sys::vk::{
+use stilra_sys::vk::{
     Device, Format,
     external::{Copy, HostBuffer, ImageSize, Plane},
 };
+
+use wayland_server::Resource;
 
 pub(super) fn format(bytes: [u8; 4]) -> Format {
     match &bytes {
@@ -76,7 +77,7 @@ impl Copier {
         &mut self,
         image: &Image,
         previous: Option<HostBuffer>,
-        poll: &wm_sys::event::Poll,
+        poll: &stilra_sys::event::Poll,
     ) -> Option<Copy> {
         let copy = self.copy(image, previous).ok()?;
         poll.watch(copy.completion(), super::fence::TOKEN).ok()?;

@@ -44,7 +44,7 @@ pub(super) fn paint<const EFFECTS: bool>(
     let target = &mut frame[dst..];
 
     if !EFFECTS && !surface.alpha {
-        wm_sys::memory::copy_opaque(
+        stilra_sys::memory::copy_opaque(
             target,
             dst_stride,
             source,
@@ -73,11 +73,11 @@ pub(super) fn paint<const EFFECTS: bool>(
 
         if EFFECTS && surface.effects.opacity < 100 {
             let backdrop = if on_background {
-                wm_sys::opacity::Backdrop::Solid(BACKGROUND)
+                stilra_sys::opacity::Backdrop::Solid(BACKGROUND)
             } else {
-                wm_sys::opacity::Backdrop::Frame
+                stilra_sys::opacity::Backdrop::Frame
             };
-            wm_sys::opacity::blend(
+            stilra_sys::opacity::blend(
                 dest.as_chunks_mut::<4>().0,
                 row.as_chunks::<4>().0,
                 backdrop,
@@ -115,7 +115,7 @@ pub(super) fn paint<const EFFECTS: bool>(
                 }
             }
         } else {
-            wm_sys::memory::blend_argb(
+            stilra_sys::memory::blend_argb(
                 dest.as_chunks_mut::<4>().0,
                 row.as_chunks::<4>().0,
                 on_background.then_some(BACKGROUND),

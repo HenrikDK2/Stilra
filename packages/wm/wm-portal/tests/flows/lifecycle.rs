@@ -6,7 +6,7 @@ use crate::support::{
     string,
 };
 
-use shared_dbus::{Kind, Message};
+use stilra_dbus::{Kind, Message};
 
 const APP: &str = "org.example.App";
 const HOLD: (&str, &str) = ("WM_TEST_PORTAL_PICK", "hold");

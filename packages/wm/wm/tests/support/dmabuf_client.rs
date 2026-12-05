@@ -9,7 +9,7 @@ use wayland_protocols::wp::linux_dmabuf::zv1::client::{
     zwp_linux_dmabuf_v1 as manager,
 };
 
-use wm_sys::{
+use stilra_sys::{
     dmabuf::{Access, Udmabuf, export_sync_file, import_sync_file},
     memory::OutputMemory,
 };

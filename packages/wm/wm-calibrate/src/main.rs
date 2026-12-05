@@ -7,8 +7,8 @@ mod step;
 
 use std::error::Error;
 
-use shared_wlclient::{Size, SlotRing, Source, Window};
 use step::Step;
+use stilra_wlclient::{Size, SlotRing, Source, Window};
 use wayland_client::QueueHandle;
 use wayland_client::protocol::{wl_compositor, wl_keyboard, wl_seat, wl_shm};
 

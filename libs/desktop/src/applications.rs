@@ -17,7 +17,7 @@ struct File {
 /// lookup, or all at once the first time a query needs every entry.
 ///
 /// ```no_run
-/// use shared_desktop::Applications;
+/// use stilra_desktop::Applications;
 ///
 /// let applications = Applications::installed();
 ///

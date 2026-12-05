@@ -1,6 +1,6 @@
-use shared_font::{Face, Font, FontIndex, GlyphCache, Layout};
-use shared_test::Sandbox;
 use std::path::PathBuf;
+use stilra_font::{Face, Font, FontIndex, GlyphCache, Layout};
+use stilra_test::Sandbox;
 
 const FIXTURE: &[u8] = include_bytes!("fixtures/NotoSans.ttf");
 

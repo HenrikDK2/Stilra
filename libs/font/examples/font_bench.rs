@@ -1,5 +1,5 @@
-use shared_font::{Face, Font, Layout};
 use std::{hint::black_box, time::Instant};
+use stilra_font::{Face, Font, Layout};
 
 fn measure(label: &str, count: usize, mut work: impl FnMut(usize)) {
     let start = Instant::now();

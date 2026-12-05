@@ -3,7 +3,7 @@
 //! `src/pipewire/private.h`, `spa/include/spa/node/io.h` and
 //! `spa/include/spa/buffer/{meta,buffer}.h`.
 
-use shared_pipewire::abi::{self, activation, chunk, clock, io_buffers, meta, position};
+use stilra_pipewire::abi::{self, activation, chunk, clock, io_buffers, meta, position};
 
 #[test]
 fn struct_sizes_match_measured_values() {

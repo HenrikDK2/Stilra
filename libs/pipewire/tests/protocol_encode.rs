@@ -4,8 +4,8 @@
 mod protocol_support;
 
 use protocol_support::encode_one;
-use shared_pipewire::pod::Pod;
-use shared_pipewire::protocol::{CLIENT_NODE_FACTORY, ClientMessage, Encoder, Interface};
+use stilra_pipewire::pod::Pod;
+use stilra_pipewire::protocol::{CLIENT_NODE_FACTORY, ClientMessage, Encoder, Interface};
 
 /// Encoded `(opcode << 24) | size` header word.
 fn opcode_word(opcode: u32, size: usize) -> u32 {

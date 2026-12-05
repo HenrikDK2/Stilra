@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regenerate the shared-keymap keysym table and test fixtures from libxkbcommon.
+"""Regenerate the stilra-keymap keysym table and test fixtures from libxkbcommon.
 
 Offline tool, never run by tests or builds. Needs libxkbcommon (with its
 development header) and xkeyboard-config, both in the dev shell:

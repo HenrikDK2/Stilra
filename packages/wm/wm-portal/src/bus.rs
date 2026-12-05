@@ -2,12 +2,13 @@
 //!
 //! Every outgoing call records what its reply means; incoming returns and
 //! errors are matched by reply serial. Write interest follows `wants_write`.
-use shared_dbus::{Connection, Kind, Message};
 use std::{
     collections::HashMap,
     io,
     os::fd::{AsFd, BorrowedFd},
 };
+
+use stilra_dbus::{Connection, Kind, Message};
 
 /// What a pending method call's reply is for.
 #[derive(Debug)]

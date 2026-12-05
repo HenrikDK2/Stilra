@@ -1,7 +1,7 @@
 //! Private MPRIS peer for the panel title pixel flow.
-use shared_dbus::{Connection, Kind, Value};
 use std::os::fd::AsFd;
-use wm_sys::event::Poll;
+use stilra_dbus::{Connection, Kind, Value};
+use stilra_sys::event::Poll;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let title = std::env::args().nth(1).ok_or("missing fixture title")?;

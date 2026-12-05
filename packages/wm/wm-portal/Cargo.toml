@@ -11,20 +11,20 @@ name = "wm-portal"
 path = "src/main.rs"
 
 [dependencies]
-shared-dbus = { path = "../../../libs/dbus" }
-shared-image = { path = "../../../libs/image" }
-shared-os = { path = "../../../libs/os" }
-shared-pipewire = { path = "../../../libs/pipewire" }
-wm-sys = { path = "../../../libs/sys" }
-shared-raster = { path = "../../../libs/raster" }
-shared-font = { path = "../../../libs/font" }
-shared-keymap = { path = "../../../libs/keymap" }
-share-protocol = { path = "../../../libs/share-protocol", features = ["client"] }
+stilra-dbus = { workspace = true }
+stilra-image = { workspace = true }
+stilra-os = { workspace = true }
+stilra-pipewire = { workspace = true }
+stilra-sys = { workspace = true }
+stilra-raster = { workspace = true }
+stilra-font = { workspace = true }
+stilra-keymap = { workspace = true }
+stilra-share-protocol = { workspace = true, features = ["client"] }
 wayland-client = "0.31"
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }
 wayland-backend = "0.3"
 wayland-scanner = "0.31"
 
 [dev-dependencies]
-share-protocol = { path = "../../../libs/share-protocol", features = ["server"] }
+stilra-share-protocol = { workspace = true, features = ["server"] }
 wayland-server = "0.31"

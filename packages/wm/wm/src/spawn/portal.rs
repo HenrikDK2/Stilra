@@ -7,11 +7,12 @@ use std::{
     time::Duration,
 };
 
-use wayland_server::DisplayHandle;
-use wm_sys::{
+use stilra_sys::{
     event::{Poll, Timer},
     inherit::descriptor,
 };
+
+use wayland_server::DisplayHandle;
 
 /// Epoll token of the respawn backoff timer.
 pub const TOKEN: u64 = 13;

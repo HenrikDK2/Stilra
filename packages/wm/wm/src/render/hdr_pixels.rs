@@ -2,7 +2,7 @@ use crate::{
     backend::kms::Pixels, effects::Scene, render::output_color::OutputColor, state::Surface,
 };
 
-use shared_color::{ColorDescription, Input, Rows, Transform};
+use stilra_color::{ColorDescription, Input, Rows, Transform};
 use wm_core::layout::Rect;
 
 pub(super) struct Output {
@@ -21,7 +21,7 @@ impl Output {
         if cache.as_ref().is_none_or(|o| o.dst != dst || o.ten != ten) {
             let t = Transform::new(&src, &dst, Default::default());
             let rows = (if ten { t.rows10() } else { t.rows() })
-                .with_kernels(wm_sys::color_hdr::hdr, wm_sys::color_hdr::hdr_over);
+                .with_kernels(stilra_sys::color_hdr::hdr, stilra_sys::color_hdr::hdr_over);
             *cache = Some(Self { dst, ten, rows });
         }
 
@@ -79,7 +79,7 @@ fn output_row(
     over: bool,
     backdrop: Option<&[u32]>,
 ) {
-    let src = wm_sys::color_hdr::words(row);
+    let src = stilra_sys::color_hdr::words(row);
     let solid = solid.map(u32::from_le_bytes);
     let Some(rows) = rows else {
         if let Some(p) = solid {
@@ -177,7 +177,7 @@ fn backdrop(
     let at = (row.y as usize * scene.bounds.w as usize + row.x as usize) * 4;
     let bytes = &frame[at..at + scratch.len() * 4];
 
-    if let Some(words) = wm_sys::pool::pixel_words(bytes) {
+    if let Some(words) = stilra_sys::pool::pixel_words(bytes) {
         out.rows.xrgb2101010(words, scratch);
     } else {
         for (src, dst) in bytes.as_chunks::<4>().0.iter().zip(scratch.iter_mut()) {

@@ -16,15 +16,15 @@ use crate::Error;
 /// compositor never sends events the app does not know.
 ///
 /// ```no_run
-/// use shared_wlclient::{Globals, Source};
-/// use shared_wlclient::wayland_client::protocol::{wl_compositor::WlCompositor, wl_seat::WlSeat};
+/// use stilra_wlclient::{Globals, Source};
+/// use stilra_wlclient::wayland_client::protocol::{wl_compositor::WlCompositor, wl_seat::WlSeat};
 ///
 /// struct App;
-/// shared_wlclient::delegate_core!(App);
-/// shared_wlclient::delegate_registry!(App);
-/// shared_wlclient::wayland_client::delegate_noop!(App: ignore WlSeat);
+/// stilra_wlclient::delegate_core!(App);
+/// stilra_wlclient::delegate_registry!(App);
+/// stilra_wlclient::wayland_client::delegate_noop!(App: ignore WlSeat);
 ///
-/// # fn main() -> Result<(), shared_wlclient::Error> {
+/// # fn main() -> Result<(), stilra_wlclient::Error> {
 /// let (source, globals) = Source::<App>::connect()?;
 /// let queue = source.handle();
 ///

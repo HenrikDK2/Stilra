@@ -7,7 +7,7 @@ use crate::support::{
     wm::GrantRecord,
 };
 
-use shared_dbus::{Kind, Type, Value};
+use stilra_dbus::{Kind, Type, Value};
 
 const SYSTEMD: &str = "org.freedesktop.systemd1";
 const STORE: &str = "org.freedesktop.impl.portal.PermissionStore";

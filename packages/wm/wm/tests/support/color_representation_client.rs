@@ -76,7 +76,7 @@ pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
         }
         "color-repr-pixel-format" => {
             let shm = globals.bind::<wl_shm::WlShm, _, _>(q, 1..=1, ())?;
-            let file = wm_sys::memory::anonymous_file()?;
+            let file = stilra_sys::memory::anonymous_file()?;
             file.set_len(4)?;
             let pool = shm.create_pool(file.as_fd(), 4, q, ());
             let buffer = pool.create_buffer(0, 1, 1, 4, wl_shm::Format::Xrgb8888, q, ());

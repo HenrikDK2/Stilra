@@ -1,7 +1,7 @@
 //! PQ output storage. The renderer addresses one logical scanline at a time.
 use crate::render::Damage;
 use std::ops::{Index, IndexMut, Range};
-use wm_sys::drm::DumbMapping;
+use stilra_sys::drm::DumbMapping;
 
 pub(crate) enum Pixels {
     Memory(Vec<u32>),

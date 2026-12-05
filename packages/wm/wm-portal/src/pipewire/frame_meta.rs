@@ -2,10 +2,10 @@
 //! chunk, written into the graph buffer's meta block. Stack scratch
 //! only, no allocation.
 
-use shared_pipewire::abi::{chunk, meta};
-use shared_pipewire::meta::{self as writers, Chunk, HeaderMeta};
-use shared_pipewire::node::MetaArea;
-use shared_pipewire::{Error, Result};
+use stilra_pipewire::abi::{chunk, meta};
+use stilra_pipewire::meta::{self as writers, Chunk, HeaderMeta};
+use stilra_pipewire::node::MetaArea;
+use stilra_pipewire::{Error, Result};
 
 use super::FrameMeta;
 use super::link::NodeLink;
@@ -20,7 +20,7 @@ const DATA_PLANE: usize = 0;
 
 impl NodeLink {
     /// Writes `frame`'s metadata into graph buffer `buffer_id`, using the
-    /// offsets of [`shared_pipewire::node::ClientNode::buffer_layout`].
+    /// offsets of [`stilra_pipewire::node::ClientNode::buffer_layout`].
     /// Metas the consumer did not negotiate are skipped.
     pub(crate) fn write_frame(&mut self, buffer_id: u32, frame: &FrameMeta<'_>) -> Result<()> {
         let layout = *self

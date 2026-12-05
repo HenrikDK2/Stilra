@@ -11,7 +11,7 @@
   - operations: copy, move, trash, delete, fsync, and the archiver child (extract, compress).
 - Slow filesystem: a loader job blocked > 300 ms on one filesystem moves that filesystem's pending jobs to an extra lane; at most 2 extra (4 lanes total); an extra lane exits when drained.
 - Lanes block on a futex-backed channel while idle (0 wakeups); results return through a bounded queue plus one completion eventfd watched by the main loop.
-- Pixel work on a lane runs single-threaded: `shared-image` calls pass worker count 1.
+- Pixel work on a lane runs single-threaded: `stilra-image` calls pass worker count 1.
 
 ## Why
 

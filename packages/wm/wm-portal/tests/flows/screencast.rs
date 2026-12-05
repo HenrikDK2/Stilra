@@ -4,8 +4,8 @@ use crate::support::{
     screencast::{MONITOR, PICK_OUTPUT, Session},
 };
 
-use shared_dbus::Value;
 use std::os::unix::fs::PermissionsExt;
+use stilra_dbus::Value;
 
 const APP: &str = "org.example.App";
 const FAKE_STREAMS: (&str, &str) = ("WM_TEST_PORTAL_STREAMS", "1");

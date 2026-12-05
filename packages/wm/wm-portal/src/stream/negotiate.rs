@@ -10,7 +10,7 @@ use crate::{
     pipewire::{self, PlaneFd, SlotPlanes},
 };
 
-use shared_pipewire::{
+use stilra_pipewire::{
     node::{BufferRequest, Config, VideoFormat},
     pod::Rectangle,
 };
@@ -186,7 +186,7 @@ impl Stream {
         let drained = node.take_events(&mut events);
 
         for event in events {
-            self.node_event(event, wm_sys::time::monotonic_ns(), requests);
+            self.node_event(event, stilra_sys::time::monotonic_ns(), requests);
         }
 
         if drained.is_err() {

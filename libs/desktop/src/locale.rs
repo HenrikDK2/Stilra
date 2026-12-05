@@ -5,7 +5,7 @@ use std::env;
 /// A message locale such as `de_DE.UTF-8@euro`; encoding is ignored.
 ///
 /// ```
-/// use shared_desktop::Locale;
+/// use stilra_desktop::Locale;
 ///
 /// let locale = Locale::parse("sr_RS.UTF-8@latin");
 ///

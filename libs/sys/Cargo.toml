@@ -1,5 +1,5 @@
 [package]
-name = "wm-sys"
+name = "stilra-sys"
 version.workspace = true
 edition.workspace = true
 

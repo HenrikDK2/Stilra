@@ -1,8 +1,8 @@
 //! `wm-portal --ensure`: activation fallback without wm.
 use crate::support::{Flow, PORTAL_NAME, PeerId, string};
 
-use shared_dbus::{Kind, Message, Value};
 use std::os::unix::net::UnixListener;
+use stilra_dbus::{Kind, Message, Value};
 
 const ANY_OWNER_CHANGE: &str =
     "type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged'";

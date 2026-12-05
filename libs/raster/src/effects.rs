@@ -263,7 +263,7 @@ fn bilinear(colors: &Neighborhood, x_weight: f64, y_weight: f64) -> u32 {
 }
 
 impl Canvas<'_> {
-    /// Bilinear source-over from tightly packed straight ARGB (shared-image).
+    /// Bilinear source-over from tightly packed straight ARGB (stilra-image).
     pub fn blit(
         &mut self,
         source: &[u32],

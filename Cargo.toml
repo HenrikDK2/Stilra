@@ -8,6 +8,31 @@ resolver = "3"
 version = "0.1.0"
 edition = "2024"
 
+# Every crate-to-crate path lives here; members refer to `workspace = true`.
+[workspace.dependencies]
+stilra-color = { path = "libs/color" }
+stilra-config = { path = "libs/config" }
+stilra-dbus = { path = "libs/dbus" }
+stilra-desktop = { path = "libs/desktop" }
+stilra-font = { path = "libs/font" }
+stilra-icons = { path = "libs/icons" }
+stilra-image = { path = "libs/image" }
+stilra-keymap = { path = "libs/keymap" }
+stilra-os = { path = "libs/os" }
+stilra-panel-protocol = { path = "libs/panel-protocol" }
+stilra-pipewire = { path = "libs/pipewire" }
+stilra-raster = { path = "libs/raster" }
+stilra-share-protocol = { path = "libs/share-protocol" }
+stilra-svg = { path = "libs/svg" }
+stilra-sys = { path = "libs/sys" }
+stilra-test = { path = "libs/test" }
+stilra-wlclient = { path = "libs/wlclient" }
+panel-media = { path = "packages/panel/panel-media" }
+panel-system = { path = "packages/panel/panel-system" }
+wm-core = { path = "packages/wm/wm-core" }
+wm-display = { path = "packages/wm/wm-display" }
+wm-x11 = { path = "packages/wm/wm-x11" }
+
 [workspace.lints.rust]
 unsafe_code = "deny"
 

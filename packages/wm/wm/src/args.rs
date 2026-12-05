@@ -22,20 +22,20 @@ pub struct Options {
     pub check: bool,
 }
 
-pub fn pixel_pool(count: usize) -> std::io::Result<Option<wm_sys::pool::Pool>> {
+pub fn pixel_pool(count: usize) -> std::io::Result<Option<stilra_sys::pool::Pool>> {
     (count > 1)
-        .then(|| wm_sys::pool::Pool::new(count))
+        .then(|| stilra_sys::pool::Pool::new(count))
         .transpose()
 }
 
-pub fn stall_watchdog(backend: &str, scale: u32) -> Option<wm_sys::event::StallWatchdog> {
+pub fn stall_watchdog(backend: &str, scale: u32) -> Option<stilra_sys::event::StallWatchdog> {
     let micros = match backend {
         "kms" => 10_000_000,
         "headless" if std::env::var_os("WM_TEST_STALL_WATCHDOG").is_some() => 1_000_000,
         _ => return None,
     };
 
-    let watchdog = wm_sys::event::StallWatchdog::new(micros / scale);
+    let watchdog = stilra_sys::event::StallWatchdog::new(micros / scale);
 
     // Cover VT acquisition on KMS. Headless starts timing at the first event.
     if backend == "kms" {

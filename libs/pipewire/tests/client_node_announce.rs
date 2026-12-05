@@ -4,10 +4,10 @@
 mod client_node_support;
 
 use client_node_support::*;
-use shared_pipewire::node::{DRM_FORMAT_MOD_LINEAR, VideoFormat};
-use shared_pipewire::pod::ids::{format, media_subtype, media_type, param, param_info, prop_flag};
-use shared_pipewire::pod::{ChoiceKind, Fraction, Rectangle};
-use shared_pipewire::protocol::opcode::core_method;
+use stilra_pipewire::node::{DRM_FORMAT_MOD_LINEAR, VideoFormat};
+use stilra_pipewire::pod::ids::{format, media_subtype, media_type, param, param_info, prop_flag};
+use stilra_pipewire::pod::{ChoiceKind, Fraction, Rectangle};
+use stilra_pipewire::protocol::opcode::core_method;
 
 const OTHER_MODIFIER: u64 = MODIFIERS[1];
 

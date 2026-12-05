@@ -13,7 +13,7 @@ use std::{
 /// An application described by a `.desktop` file.
 ///
 /// ```
-/// use shared_desktop::{DesktopEntry, Locale};
+/// use stilra_desktop::{DesktopEntry, Locale};
 ///
 /// let text = "[Desktop Entry]\nType=Application\nName=Editor\nName[de]=Bearbeiter\n\
 ///             Exec=editor --new-window %F\nStartupWMClass=editor-main\n";

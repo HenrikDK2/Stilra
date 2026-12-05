@@ -7,8 +7,8 @@ use super::{
     theme::{self, Theme},
 };
 
-use shared_desktop::Applications;
 use std::path::{Path, PathBuf};
+use stilra_desktop::Applications;
 
 /// Everything read from disk once, when the first icon is wanted.
 pub struct Resolver {

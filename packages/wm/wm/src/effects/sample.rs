@@ -69,10 +69,10 @@ pub(super) fn sample(s: &Surface, x: i32, y: i32, out: &mut Pixel) {
         return;
     }
 
-    wm_sys::opacity::blend(
+    stilra_sys::opacity::blend(
         std::slice::from_mut(out),
         std::slice::from_ref(&pixel),
-        wm_sys::opacity::Backdrop::Frame,
+        stilra_sys::opacity::Backdrop::Frame,
         s.effects.opacity,
         s.alpha && !s.force_opaque,
     );

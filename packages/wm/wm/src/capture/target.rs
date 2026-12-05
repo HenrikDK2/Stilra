@@ -9,9 +9,9 @@ use std::{
     sync::Arc,
 };
 
+use stilra_sys::{dmabuf, shared_mapping::SharedMapping};
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 use wm_core::layout::Rect;
-use wm_sys::{dmabuf, shared_mapping::SharedMapping};
 
 /// DRM fourcc of output captures: little-endian B, G, R, X bytes, like `State.frame`.
 pub(crate) const XRGB8888: [u8; 4] = *b"XR24";
@@ -77,7 +77,7 @@ impl Target {
             let end =
                 shm.offset + shm.stride * (height as usize - 1) + width as usize * BYTES_PER_PIXEL;
 
-            let destination = if wm_sys::memory::shareable_pool(&shm.file, end) {
+            let destination = if stilra_sys::memory::shareable_pool(&shm.file, end) {
                 SharedMapping::read_write(&*shm.file, end)
                     .map(Destination::SealedShm)
                     .map_err(|_| Refused::Unusable)?

@@ -5,9 +5,9 @@ use crate::{
 };
 
 use std::os::fd::AsFd;
+use stilra_sys::dmabuf::{Access, sync_end, sync_start};
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 use wm_core::layout::Rect;
-use wm_sys::dmabuf::{Access, sync_end, sync_start};
 
 impl Image {
     pub(crate) fn import(&self, surface: &mut Surface, w: i32, h: i32, new_image: bool) -> bool {

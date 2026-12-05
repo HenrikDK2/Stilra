@@ -1,5 +1,5 @@
 [package]
-name = "shared-color"
+name = "stilra-color"
 version.workspace = true
 edition.workspace = true
 
@@ -7,4 +7,4 @@ edition.workspace = true
 workspace = true
 
 [dev-dependencies]
-wm-sys = { path = "../sys" }
+stilra-sys = { workspace = true }

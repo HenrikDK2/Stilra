@@ -14,7 +14,7 @@ pub(super) fn present_path(buffer: &crate::handlers::Buffer) -> crate::render::d
         return PresentPath::Direct;
     }
 
-    if !buffer.ten_bit && wm_sys::memory::shareable_pool(&buffer.file, pool_size(buffer)) {
+    if !buffer.ten_bit && stilra_sys::memory::shareable_pool(&buffer.file, pool_size(buffer)) {
         buffer.host_shareable.store(true, Ordering::Relaxed);
         PresentPath::Direct
     } else {

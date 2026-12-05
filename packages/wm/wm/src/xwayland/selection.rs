@@ -7,7 +7,7 @@ use std::{
     sync::Arc,
 };
 
-use wm_sys::event::Poll;
+use stilra_sys::event::Poll;
 use wm_x11::{Connection, Event, wm::Atoms};
 
 pub const FIRST: u64 = 1 << 63;
@@ -41,7 +41,7 @@ impl Selection {
 
     pub fn writes(&mut self, s: &mut State, poll: &Poll) {
         for (mut file, text) in s.clipboard.writes.drain(..) {
-            if wm_sys::inherit::nonblocking(&file).is_err() {
+            if stilra_sys::inherit::nonblocking(&file).is_err() {
                 continue;
             }
 

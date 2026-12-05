@@ -44,7 +44,7 @@ session *args:
 
 [private]
 flow-tools:
-    cargo build --locked -p wm -p wm-bench -p wm-portal -p wallpaper -p panel -p wm-calibrate --bins --example flow-client --example panel-player
+    cargo build --locked -p wm -p wm-bench -p wm-portal -p wm-wallpaper -p panel -p wm-calibrate --bins --example flow-client --example panel-player
 
 # Independent, event-driven compositor flows.
 smoke: flow-tools

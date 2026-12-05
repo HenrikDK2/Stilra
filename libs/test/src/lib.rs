@@ -6,7 +6,7 @@
 //! their timeouts only turn a hung test into a failure.
 //!
 //! ```
-//! use shared_test::{KillOnDrop, Sandbox};
+//! use stilra_test::{KillOnDrop, Sandbox};
 //! use std::process::Command;
 //!
 //! let sandbox = Sandbox::new("example");

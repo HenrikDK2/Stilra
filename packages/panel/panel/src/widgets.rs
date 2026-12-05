@@ -167,7 +167,7 @@ impl Rail {
             let media = value.is_some_and(|item| {
                 matches!(
                     item.icon,
-                    shared_raster::IconKind::Play | shared_raster::IconKind::Pause
+                    stilra_raster::IconKind::Play | stilra_raster::IconKind::Pause
                 )
             });
 
@@ -191,7 +191,7 @@ impl Rail {
                 _ if indicator.percent.is_some() => {
                     indicator.percent.map(|level| format!("{level}%"))
                 }
-                shared_raster::IconKind::Battery { level, .. } => Some(format!("{level}%")),
+                stilra_raster::IconKind::Battery { level, .. } => Some(format!("{level}%")),
                 _ => indicator.badge.map(|count| count.to_string()),
             });
 

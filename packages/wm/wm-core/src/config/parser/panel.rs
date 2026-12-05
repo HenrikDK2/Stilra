@@ -1,7 +1,7 @@
 //! Panel and theme blocks, read by the panel process; the compositor only validates them.
 
 use super::{BlockKind, Diagnostic, Word};
-use shared_config::{Alpha, uncomment, uncomment_color_value};
+use stilra_config::{Alpha, uncomment, uncomment_color_value};
 
 const PANEL: &[&str] = &[
     "theme",

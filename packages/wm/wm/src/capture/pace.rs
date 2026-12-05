@@ -107,7 +107,7 @@ impl State {
 struct Delivery<'a> {
     frame: &'a [u8],
     stride: usize,
-    pool: Option<&'a wm_sys::pool::Pool>,
+    pool: Option<&'a stilra_sys::pool::Pool>,
     composed_ns: u64,
 }
 
@@ -129,9 +129,9 @@ fn deliver(stream: &mut Stream, delivery: &Delivery<'_>) -> Result<Option<Captur
         return Ok(event);
     }
 
-    let start = wm_sys::time::monotonic_ns();
+    let start = stilra_sys::time::monotonic_ns();
     write(stream, index, &damage, delivery)?;
-    let copy_ns = wm_sys::time::monotonic_ns() - start;
+    let copy_ns = stilra_sys::time::monotonic_ns() - start;
 
     let crop = stream.crop();
     let pool = stream.pool.as_ref().ok_or(())?;

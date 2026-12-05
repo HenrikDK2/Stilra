@@ -3,7 +3,7 @@
 /// A configuration problem at a span of one source line.
 ///
 /// ```
-/// use shared_config::{Line, Word};
+/// use stilra_config::{Line, Word};
 ///
 /// let line = Line { number: 2, source: "mode = fil" };
 /// let problem = Word { line, text: &line.source[7..10] }.unknown("a mode", &["fill", "fit"]);

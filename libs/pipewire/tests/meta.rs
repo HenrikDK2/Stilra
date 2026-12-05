@@ -1,8 +1,8 @@
 //! Meta and chunk writers produce the exact `spa/include/spa/buffer` bytes.
 
-use shared_pipewire::Error;
-use shared_pipewire::abi::meta as layout;
-use shared_pipewire::meta::{
+use stilra_pipewire::Error;
+use stilra_pipewire::abi::meta as layout;
+use stilra_pipewire::meta::{
     Chunk, CursorBitmap, CursorMeta, HeaderMeta, Point, Region, write_chunk, write_crop,
     write_cursor, write_damage, write_header,
 };

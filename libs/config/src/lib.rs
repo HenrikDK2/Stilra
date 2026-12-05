@@ -3,7 +3,7 @@
 //! is reported at the exact text that caused it.
 //!
 //! ```
-//! use shared_config::{Line, Word, uncomment};
+//! use stilra_config::{Line, Word, uncomment};
 //!
 //! let line = Line { number: 3, source: "font = \"Noto #1\"  # main font" };
 //! let code = uncomment(line.source).trim();

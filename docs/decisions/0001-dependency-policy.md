@@ -18,7 +18,7 @@ Owning each layer lets us shape it for latency and footprint.
 
 - Excluded: Smithay, wlroots bindings, calloop, xkbcommon, libinput, DRM/GBM/EGL crates, `libc`, `rustix`.
 - Rendering is in-house software compositing; GPU composition and KMS need in-house kernel interfaces.
-- Syscalls std lacks (epoll, mmap, memfd, fd passing) need unsafe in `wm-sys`.
+- Syscalls std lacks (epoll, mmap, memfd, fd passing) need unsafe in `stilra-sys`.
 - Protocol correctness a library would provide is ours to verify.
 
 Baselines for the excluded stacks: `docs/research/stack-evaluation.md`.

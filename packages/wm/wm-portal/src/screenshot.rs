@@ -22,8 +22,8 @@ use crate::{
 
 use job::{Job, Origin, Stage};
 use saver::Saver;
-use shared_dbus::{Interface, Value};
 use std::{io, os::fd::BorrowedFd};
+use stilra_dbus::{Interface, Value};
 
 pub const INTERFACE: &str = "org.freedesktop.impl.portal.Screenshot";
 

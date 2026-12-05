@@ -1,14 +1,19 @@
 [package]
-name = "wallpaper"
+name = "wm-wallpaper"
 version.workspace = true
 edition.workspace = true
+
+# The installed binary keeps its short name.
+[[bin]]
+name = "wallpaper"
+path = "src/main.rs"
 
 [lints]
 workspace = true
 
 [dependencies]
-shared-config = { path = "../../../libs/config" }
-shared-image = { path = "../../../libs/image" }
-shared-os = { path = "../../../libs/os" }
-shared-wlclient = { path = "../../../libs/wlclient" }
-wm-sys = { path = "../../../libs/sys" }
+stilra-config = { workspace = true }
+stilra-image = { workspace = true }
+stilra-os = { workspace = true }
+stilra-wlclient = { workspace = true }
+stilra-sys = { workspace = true }

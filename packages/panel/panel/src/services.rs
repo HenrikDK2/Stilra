@@ -1,14 +1,15 @@
 use crate::providers::{Indicator, Status};
 use panel_media::{Media, Playback};
 use panel_system::{System, brightness::Brightness};
-use shared_raster::IconKind::*;
 use std::{
     io,
     os::fd::{AsFd, AsRawFd},
     time::Instant,
 };
 
-use wm_sys::event::{Poll, Timer};
+use stilra_raster::IconKind::*;
+
+use stilra_sys::event::{Poll, Timer};
 
 const SYSTEM: u64 = 1 << 32;
 const MEDIA: u64 = 2 << 32;
@@ -246,7 +247,7 @@ impl Status for Services {
             match self.system.brightness(false) {
                 Brightness::Percent(level) => Some(Indicator {
                     percent: Some(level.into()),
-                    ..indicator(shared_raster::IconKind::Brightness, true)
+                    ..indicator(stilra_raster::IconKind::Brightness, true)
                 }),
                 _ => None,
             },

@@ -1,7 +1,7 @@
 use crate::{config::Config, widgets::Rect};
-use shared_font::{Face, Font, FontIndex, GlyphCache, Layout};
-use shared_raster::{Canvas, Color, Mask};
 use std::collections::BTreeMap;
+use stilra_font::{Face, Font, FontIndex, GlyphCache, Layout};
+use stilra_raster::{Canvas, Color, Mask};
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Style {

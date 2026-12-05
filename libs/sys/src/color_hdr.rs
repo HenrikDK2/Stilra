@@ -1,9 +1,9 @@
-//! AVX2 kernels for shared-color rows that convert to PQ output with shared
+//! AVX2 kernels for stilra-color rows that convert to PQ output with shared
 //! primaries: decode, optional BT.2390 tone mapping, optional premultiplied
 //! coverage blending, and PQ encoding into A2R10G10B10 words.
 //!
 //! Each kernel converts the longest prefix that is a multiple of eight pixels
-//! and returns its length. shared-color converts the remaining tail in scalar
+//! and returns its length. stilra-color converts the remaining tail in scalar
 //! code, and the whole row when AVX2 is missing (the kernels return zero).
 use core::arch::x86_64::*;
 
@@ -36,10 +36,10 @@ const ALPHA_MAX_8: f32 = 255.;
 const ALPHA_MAX_10: f32 = 3.;
 
 /// Decode, straight-alpha decode, tone-map and encode tables, respectively.
-/// Same layout as `shared_color::HdrTables`.
+/// Same layout as `stilra_color::HdrTables`.
 pub type Tables<'a> = (&'a [f32], &'a [f32], &'a [f32], &'a [f32]);
 
-/// Lookup tables built by shared-color for one transform.
+/// Lookup tables built by stilra-color for one transform.
 #[derive(Clone, Copy)]
 struct LookupTables<'a> {
     /// Source signal to linear light, indexed by channel code. 256 entries for
@@ -108,7 +108,7 @@ pub fn words_mut(bytes: &mut [u8]) -> &mut [u32] {
 }
 
 /// Convert XRGB/ARGB source words to PQ10, blending over a constant linear
-/// backdrop when `backdrop` is set. Signature matches `shared_color::HdrKernel`.
+/// backdrop when `backdrop` is set. Signature matches `stilra_color::HdrKernel`.
 pub fn hdr(
     src: &[u32],
     dst: &mut [u32],
@@ -123,10 +123,10 @@ pub fn hdr(
 
 /// Convert ARGB source words to PQ10, blending over PQ10 backdrop words
 /// (`backdrop_pixels`, or `dst` itself when `None`) decoded through
-/// `backdrop_decode`. Signature matches `shared_color::HdrOverKernel`.
+/// `backdrop_decode`. Signature matches `stilra_color::HdrOverKernel`.
 #[expect(
     clippy::too_many_arguments,
-    reason = "signature fixed by the shared_color::HdrOverKernel function pointer type"
+    reason = "signature fixed by the stilra_color::HdrOverKernel function pointer type"
 )]
 pub fn hdr_over(
     src: &[u32],

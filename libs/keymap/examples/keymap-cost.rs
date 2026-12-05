@@ -1,11 +1,11 @@
 //! Parse and lookup cost of a keymap and retained table bytes.
 //!
-//! cargo run --release -p shared-keymap --example keymap-cost [keymap.xkb]
+//! cargo run --release -p stilra-keymap --example keymap-cost [keymap.xkb]
 //! Defaults to the German test fixture.
 
-use shared_keymap::{Keymap, ModifierState};
 use std::hint::black_box;
 use std::time::Instant;
+use stilra_keymap::{Keymap, ModifierState};
 
 const PARSE_ROUNDS: u32 = 200;
 const LOOKUP_ROUNDS: u32 = 20_000;

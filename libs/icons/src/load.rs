@@ -1,7 +1,7 @@
 //! Icon files decoded into premultiplied square rasters.
 
-use shared_raster::{Canvas, Rect};
 use std::{fs, path::Path};
+use stilra_raster::{Canvas, Rect};
 
 /// Largest icon file read, in bytes.
 const MAX_FILE: u64 = 4 << 20;
@@ -27,7 +27,7 @@ pub fn load(path: &Path, side: u32) -> Option<Raster> {
     let bytes = fs::read(path).ok()?;
 
     if path.extension().is_some_and(|extension| extension == "svg") {
-        let pixmap = shared_svg::render(std::str::from_utf8(&bytes).ok()?, side, side).ok()?;
+        let pixmap = stilra_svg::render(std::str::from_utf8(&bytes).ok()?, side, side).ok()?;
 
         return Some(Raster {
             side,
@@ -35,13 +35,13 @@ pub fn load(path: &Path, side: u32) -> Option<Raster> {
         });
     }
 
-    let image = shared_image::decode(&bytes).ok()?;
+    let image = stilra_image::decode(&bytes).ok()?;
 
     Some(scale_image(image, side))
 }
 
 /// Fits a straight-alpha image into a `side` square, keeping its aspect ratio.
-fn scale_image(mut image: shared_image::Image, side: u32) -> Raster {
+fn scale_image(mut image: stilra_image::Image, side: u32) -> Raster {
     let side_pixels = side as usize;
 
     // Bilinear sampling alone aliases when shrinking by more than 2x.
@@ -75,7 +75,7 @@ fn scale_image(mut image: shared_image::Image, side: u32) -> Raster {
 }
 
 /// Averages 2x2 blocks in premultiplied space.
-fn halve(image: &shared_image::Image) -> shared_image::Image {
+fn halve(image: &stilra_image::Image) -> stilra_image::Image {
     let width = image.width / 2;
     let height = image.height / 2;
     let mut pixels = Vec::with_capacity(width * height);
@@ -88,7 +88,7 @@ fn halve(image: &shared_image::Image) -> shared_image::Image {
         }
     }
 
-    shared_image::Image {
+    stilra_image::Image {
         width,
         height,
         pixels,

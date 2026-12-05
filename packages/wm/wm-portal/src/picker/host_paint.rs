@@ -6,7 +6,7 @@ use super::{
     ui::{brush::wash, dialog::scrim, painter::Painter, text::Text, theme::Look},
 };
 
-use shared_raster::Canvas;
+use stilra_raster::Canvas;
 
 /// Picker backdrop: 40% black.
 const PICKER_SCRIM: u32 = 0x0000_0066;

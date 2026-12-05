@@ -5,7 +5,7 @@ use crate::options::{Effect, Settings};
 use crate::paint::{self, Frame, Progress};
 use crate::{Result, State, playlist::Playlist};
 
-use shared_wlclient::{
+use stilra_wlclient::{
     FrameClock, LayerSurface, OutputId, Size, SlotRing,
     layer::{Anchor, Layer, ZwlrLayerShellV1},
     wayland_client::{

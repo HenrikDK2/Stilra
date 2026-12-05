@@ -7,8 +7,8 @@ use crate::{
     screenshot::{Env, Screenshots},
 };
 
-use shared_dbus::Message;
 use std::io;
+use stilra_dbus::Message;
 
 impl Portal {
     /// Runs `step` on the screenshot jobs with the services they need.

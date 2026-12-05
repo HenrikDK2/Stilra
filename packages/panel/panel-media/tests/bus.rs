@@ -1,9 +1,9 @@
 use panel_media::{Change, Media, Transport};
-use shared_dbus::testing::TestBus;
-use shared_dbus::{Connection, Kind, Message, Type, Value};
 use std::os::fd::{AsFd, AsRawFd};
 use std::time::{Duration, Instant};
-use wm_sys::event::{Poll, Timer};
+use stilra_dbus::testing::TestBus;
+use stilra_dbus::{Connection, Kind, Message, Type, Value};
+use stilra_sys::event::{Poll, Timer};
 
 const NOTIFY: &str = "org.freedesktop.Notifications";
 const NOTIFY_PATH: &str = "/org/freedesktop/Notifications";

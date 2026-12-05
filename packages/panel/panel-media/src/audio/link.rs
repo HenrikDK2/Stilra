@@ -4,7 +4,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use wm_sys::inotify::Watch;
+use stilra_sys::inotify::Watch;
 
 /// Pulse connection that survives server restarts.
 ///

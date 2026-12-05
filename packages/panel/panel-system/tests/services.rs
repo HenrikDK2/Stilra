@@ -1,8 +1,6 @@
 #[path = "services/fake.rs"]
 mod fake;
 use panel_system::{System, brightness::Brightness};
-use shared_dbus::Connection;
-use shared_dbus::testing::TestBus;
 use std::{
     fs,
     os::fd::{AsFd, AsRawFd},
@@ -10,7 +8,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use wm_sys::event::{Poll, Timer};
+use stilra_dbus::Connection;
+use stilra_dbus::testing::TestBus;
+
+use stilra_sys::event::{Poll, Timer};
 
 struct Flow {
     poll: Poll,
@@ -94,7 +95,7 @@ impl Flow {
                 peer.flush().unwrap();
 
                 for msg in peer.poll_read().unwrap() {
-                    if msg.kind == shared_dbus::Kind::Call {
+                    if msg.kind == stilra_dbus::Kind::Call {
                         self.calls.push(msg.member.clone().unwrap());
                     }
 

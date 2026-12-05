@@ -1,5 +1,5 @@
 use std::{io, os::fd::AsFd};
-use wm_sys::{
+use stilra_sys::{
     dmabuf::{
         Access, Udmabuf, export_sync_file, exporter_name, import_sync_file, map_system_memory,
         sync_end, sync_file_ready, sync_start,

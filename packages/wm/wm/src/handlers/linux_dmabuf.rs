@@ -36,7 +36,7 @@ struct Feedback {
 
 impl Feedback {
     fn with_formats(formats: Vec<([u8; 4], u64, u32)>) -> io::Result<Self> {
-        let mut table = wm_sys::memory::anonymous_file()?;
+        let mut table = stilra_sys::memory::anonymous_file()?;
 
         for &(format, modifier, _) in &formats {
             table.write_all(&u32::from_le_bytes(format).to_ne_bytes())?;
@@ -44,7 +44,7 @@ impl Feedback {
             table.write_all(&modifier.to_ne_bytes())?;
         }
 
-        wm_sys::memory::seal(&table)?;
+        stilra_sys::memory::seal(&table)?;
         let dev = device_number()?;
 
         Ok(Self {
@@ -165,7 +165,7 @@ impl Dispatch<feedback::ZwpLinuxDmabufFeedbackV1, ()> for State {
 pub(crate) struct Release {
     next: Vec<wl_buffer::WlBuffer>,
     submitted: Vec<wl_buffer::WlBuffer>,
-    orphans: Vec<(wm_sys::vk::external::Copy, wl_buffer::WlBuffer)>,
+    orphans: Vec<(stilra_sys::vk::external::Copy, wl_buffer::WlBuffer)>,
 }
 
 impl Release {
@@ -174,7 +174,7 @@ impl Release {
 
         while i < self.orphans.len() {
             if matches!(
-                wm_sys::dmabuf::sync_file_ready(self.orphans[i].0.completion()),
+                stilra_sys::dmabuf::sync_file_ready(self.orphans[i].0.completion()),
                 Ok(false)
             ) {
                 i += 1;

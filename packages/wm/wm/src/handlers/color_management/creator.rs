@@ -1,6 +1,6 @@
 use super::*;
 use params::Error;
-use shared_color::{Luminance, MasteringDisplay};
+use stilra_color::{Luminance, MasteringDisplay};
 
 #[derive(Default)]
 pub(super) struct Params {

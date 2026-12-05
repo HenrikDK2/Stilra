@@ -2,9 +2,9 @@
 
 use super::{App, Combo, Config, Layout, PassRule, action, command_words, workspace_index};
 use crate::layout::Gaps;
-pub use shared_config::Diagnostic;
-use shared_config::{Alpha, DurationRule, Line, Units, Word, block_header, first_word};
 use std::collections::BTreeSet;
+pub use stilra_config::Diagnostic;
+use stilra_config::{Alpha, DurationRule, Line, Units, Word, block_header, first_word};
 
 mod blocks;
 mod diagnostics;

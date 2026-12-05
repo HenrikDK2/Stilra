@@ -1,5 +1,5 @@
 [package]
-name = "shared-raster"
+name = "stilra-raster"
 version.workspace = true
 edition.workspace = true
 

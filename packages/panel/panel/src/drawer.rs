@@ -1,5 +1,5 @@
 use crate::{popup::Control, widgets::Rect};
-use panel_protocol::panel::wm_panel_v1::Origin;
+use stilra_panel_protocol::panel::wm_panel_v1::Origin;
 
 pub enum Command {
     Choose(crate::details::Action),
@@ -49,8 +49,8 @@ pub const CONTROLS: [Control; 11] = [
     Control::System,
 ];
 
-pub fn fallback_icon(control: Control) -> shared_raster::IconKind {
-    use shared_raster::IconKind;
+pub fn fallback_icon(control: Control) -> stilra_raster::IconKind {
+    use stilra_raster::IconKind;
 
     match control {
         Control::Wifi => IconKind::WifiOff,

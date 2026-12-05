@@ -130,8 +130,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     handlers::output::register(&handle, refresh_mhz);
     let scale = args::time_scale(&backend)?;
-    let signals =
-        wm_sys::event::Signals::with_shutdown_deadline(std::time::Duration::from_secs(2) / scale)?;
+    let signals = stilra_sys::event::Signals::with_shutdown_deadline(
+        std::time::Duration::from_secs(2) / scale,
+    )?;
+
     let mut xserver = if xmode == xwayland::Mode::Off {
         None
     } else {
@@ -197,7 +199,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let watchdog = args::stall_watchdog(&backend, scale);
     let tty = plan
         .as_ref()
-        .map(|p| wm_sys::device::vt::Console::enter(&p.card))
+        .map(|p| stilra_sys::device::vt::Console::enter(&p.card))
         .transpose()?;
     let mut kms = plan
         .as_ref()

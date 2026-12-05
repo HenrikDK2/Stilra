@@ -7,8 +7,8 @@ use crate::{
     systemd,
 };
 
-use shared_dbus::{Kind, Message, Type, Value};
 use std::io;
+use stilra_dbus::{Kind, Message, Type, Value};
 
 const SERVICE: &str = "org.freedesktop.systemd1.Service";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";

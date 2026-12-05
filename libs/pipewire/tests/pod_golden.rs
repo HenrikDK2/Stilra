@@ -1,9 +1,9 @@
 //! Byte-exact encodings computed by hand from `spa/pod/pod.h`, plus dict
 //! and builder error handling.
 
-use shared_pipewire::Error;
-use shared_pipewire::pod::ids::{format, media_type, object_type, param};
-use shared_pipewire::pod::{Builder, Id, MAX_DEPTH, MAX_POD_SIZE, Pod, Rectangle};
+use stilra_pipewire::Error;
+use stilra_pipewire::pod::ids::{format, media_type, object_type, param};
+use stilra_pipewire::pod::{Builder, Id, MAX_DEPTH, MAX_POD_SIZE, Pod, Rectangle};
 
 fn encode(write: impl FnOnce(&mut Builder)) -> Vec<u8> {
     let mut buffer = Vec::new();

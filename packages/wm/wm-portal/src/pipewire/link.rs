@@ -7,10 +7,10 @@ use std::os::fd::{AsFd, BorrowedFd};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 
-use shared_pipewire::node::{ClientNode, Config, Event, NegotiatedFormat, Outbox, Plane};
+use stilra_pipewire::node::{ClientNode, Config, Event, NegotiatedFormat, Outbox, Plane};
 
-use shared_pipewire::{Error, Result};
-use wm_sys::eventfd::EventFd;
+use stilra_pipewire::{Error, Result};
+use stilra_sys::eventfd::EventFd;
 
 use super::incoming::{Fill, Receiver};
 use super::memory::MemoryBlocks;

@@ -4,7 +4,7 @@ mod inputs;
 mod snapshot;
 pub(super) use inputs::readable_inputs;
 use std::path::PathBuf;
-use wm_sys::drm::{Card, Connector, Mode};
+use stilra_sys::drm::{Card, Connector, Mode};
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 pub const FORMAT: u32 = u32::from_le_bytes(*b"XR24");
 #[derive(Default)]
@@ -141,7 +141,7 @@ impl Plan {
             .transpose()?;
         let result = (|| {
             for p in &self.color.settings {
-                let value = if p.key == wm_sys::drm::HDR_OUTPUT_METADATA {
+                let value = if p.key == stilra_sys::drm::HDR_OUTPUT_METADATA {
                     blob.unwrap_or(0).into()
                 } else {
                     p.previous
@@ -149,7 +149,7 @@ impl Plan {
                 request.set(self.connector, &self.card.scalar_property(p.id)?, value)?;
             }
 
-            request.commit(wm_sys::drm::ALLOW_MODESET, 0)
+            request.commit(stilra_sys::drm::ALLOW_MODESET, 0)
         })();
 
         if let Some(id) = blob {

@@ -6,7 +6,7 @@ use wayland_server::{
     protocol::wl_pointer::{Axis, ButtonState},
 };
 
-use wm_sys::evdev;
+use stilra_sys::evdev;
 
 impl Session<'_> {
     #[expect(
@@ -67,7 +67,7 @@ impl Session<'_> {
                         let interval = 1_000_000_000 / u64::from(self.plan.floor);
                         self.timer.set(
                             (ns + interval.saturating_sub(1_000_000))
-                                .saturating_sub(wm_sys::time::monotonic_ns())
+                                .saturating_sub(stilra_sys::time::monotonic_ns())
                                 .clamp(1, interval),
                         )?
                     }
@@ -115,7 +115,7 @@ impl Session<'_> {
             };
 
             for e in &batch[..count] {
-                let time = (wm_sys::time::monotonic_ns() / 1_000_000) as u32;
+                let time = (stilra_sys::time::monotonic_ns() / 1_000_000) as u32;
                 let down = e.value == 1;
                 let device = self.inputs[slot].as_mut().unwrap();
 
@@ -244,7 +244,7 @@ impl Session<'_> {
     }
 
     pub(super) fn release_pressed(&mut self, slot: usize, s: &mut State) {
-        let time = (wm_sys::time::monotonic_ns() / 1_000_000) as u32;
+        let time = (stilra_sys::time::monotonic_ns() / 1_000_000) as u32;
 
         for (code, down) in self.inputs[slot]
             .as_mut()

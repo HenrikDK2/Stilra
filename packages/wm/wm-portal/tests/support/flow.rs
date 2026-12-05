@@ -5,9 +5,9 @@ use super::{
     FRONTEND_NAME, PORTAL_NAME, Sandbox, pipewire::FakePipewire, portal::Portal, string, wm::FakeWm,
 };
 
-use shared_dbus::{Connection, Kind, Message, Value};
 use std::os::fd::AsFd;
-use wm_sys::event::{Poll, Timer};
+use stilra_dbus::{Connection, Kind, Message, Value};
+use stilra_sys::event::{Poll, Timer};
 
 const TIMEOUT_TOKEN: u64 = 1;
 pub(super) const WM_TOKEN: u64 = 2;

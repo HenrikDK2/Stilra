@@ -7,4 +7,4 @@ edition.workspace = true
 workspace = true
 
 [dependencies]
-shared-config = { path = "../../../libs/config" }
+stilra-config = { workspace = true }

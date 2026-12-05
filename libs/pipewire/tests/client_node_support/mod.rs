@@ -23,18 +23,18 @@ pub use params::*;
 
 pub use protocol_support::{int, message};
 
-use shared_pipewire::Result;
-use shared_pipewire::abi::{activation, clock};
-use shared_pipewire::frame::{self, MessageHeader};
-use shared_pipewire::node::{
+use stilra_pipewire::Result;
+use stilra_pipewire::abi::{activation, clock};
+use stilra_pipewire::frame::{self, MessageHeader};
+use stilra_pipewire::node::{
     ClientNode, Config, DRM_FORMAT_MOD_LINEAR, Event, Memory, Outbox, VideoFormat,
 };
 
-use shared_pipewire::pod::{Fields, Pod, Rectangle};
-use shared_pipewire::protocol::{ClientMessage, Encoder};
-use shared_pipewire::shm::SharedWords;
+use stilra_pipewire::pod::{Fields, Pod, Rectangle};
+use stilra_pipewire::protocol::{ClientMessage, Encoder};
+use stilra_pipewire::shm::SharedWords;
 
-pub use shared_pipewire::node::NODE_ID;
+pub use stilra_pipewire::node::NODE_ID;
 
 /// Mem id of the block holding the node's own activation.
 pub const OWN_MEM: u32 = 1;

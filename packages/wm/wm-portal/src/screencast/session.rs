@@ -1,6 +1,6 @@
 //! One ScreenCast session and its option parsing.
 use crate::grants::{self, Persist, source::Selection};
-use shared_dbus::{Message, Value};
+use stilra_dbus::{Message, Value};
 
 pub const CURSOR_HIDDEN: u32 = 1;
 

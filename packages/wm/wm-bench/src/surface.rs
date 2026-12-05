@@ -61,7 +61,7 @@ impl Surface {
             self.surface.frame(queue_handle, ());
         }
 
-        let commit_stamp = (self.mode == Mode::Commits).then(wm_sys::time::monotonic_ns);
+        let commit_stamp = (self.mode == Mode::Commits).then(stilra_sys::time::monotonic_ns);
         self.surface.commit();
 
         if let Some(commit_stamp) = commit_stamp {
@@ -253,7 +253,7 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Surface {
                 state: wayland_client::WEnum::Value(wl_keyboard::KeyState::Pressed),
                 ..
             } if state.mode.stamps_keys() => {
-                println!("key {}", wm_sys::time::monotonic_ns());
+                println!("key {}", stilra_sys::time::monotonic_ns());
             }
             wl_keyboard::Event::Leave { .. } => println!("leave"),
             wl_keyboard::Event::Enter { .. } => println!("enter"),

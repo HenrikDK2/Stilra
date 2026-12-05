@@ -26,7 +26,7 @@ use crate::{
 
 use session::{Retired, Stream};
 use std::{collections::HashMap, io, os::fd::AsFd};
-use wm_sys::event::{Poll, Timer};
+use stilra_sys::event::{Poll, Timer};
 
 /// First epoll token of the producer; tokens below belong to the portal.
 pub const FIRST_TOKEN: u64 = 16;
@@ -166,7 +166,7 @@ impl Streams for Producer {
     }
 
     fn capture_event(&mut self, key: Key, event: CaptureEvent) {
-        let now_ns = wm_sys::time::monotonic_ns();
+        let now_ns = stilra_sys::time::monotonic_ns();
 
         if let Some(stream) = self.streams.get_mut(&key) {
             stream.capture_event(event, now_ns, &mut self.requests);
@@ -197,7 +197,7 @@ impl Streams for Producer {
     }
 
     fn ready(&mut self, token: u64) {
-        let now_ns = wm_sys::time::monotonic_ns();
+        let now_ns = stilra_sys::time::monotonic_ns();
 
         if token == TIMER_TOKEN {
             let _ = self.timer.consume();

@@ -1,9 +1,9 @@
 //! Image selection for one output: directory scan, ordering and decoding.
 
 use crate::options::Settings;
-use shared_image::Mode;
-use shared_os::random;
 use std::{collections::HashSet, path::PathBuf};
+use stilra_image::Mode;
+use stilra_os::random;
 
 /// File extensions the image decoder understands, compared case-insensitively.
 const IMAGE_EXTENSIONS: [&str; 6] = ["png", "jpg", "jpeg", "pgm", "ppm", "pnm"];
@@ -134,14 +134,14 @@ impl Playlist {
             let path = &self.files[self.index];
             let decoded = std::fs::read(path)
                 .map_err(|error| error.to_string())
-                .and_then(|bytes| shared_image::decode(&bytes).map_err(String::from));
+                .and_then(|bytes| stilra_image::decode(&bytes).map_err(String::from));
 
             match decoded {
                 Ok(image) => {
                     self.last = Some(path.clone());
                     self.index += 1;
 
-                    return shared_image::render(
+                    return stilra_image::render(
                         Some(&image),
                         width,
                         height,
@@ -157,6 +157,6 @@ impl Playlist {
             }
         }
 
-        shared_image::render(None, width, height, Mode::Solid, settings.color).map_err(String::from)
+        stilra_image::render(None, width, height, Mode::Solid, settings.color).map_err(String::from)
     }
 }

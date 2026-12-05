@@ -1,7 +1,7 @@
 //! PipeWire connection I/O for one exported stream node.
 //!
 //! [`NodeLink`] owns the socket to the daemon and runs the in-house
-//! client node ([`shared_pipewire::node::ClientNode`]) over it: framing,
+//! client node ([`stilra_pipewire::node::ClientNode`]) over it: framing,
 //! fd passing, shared memory blocks, the Transport eventfds and peer
 //! signal eventfds, and the slot fds named in PortBuffers. The caller
 //! watches [`NodeLink::socket`] (readable, and writable while
@@ -23,7 +23,7 @@ use std::os::fd::BorrowedFd;
 use std::path::PathBuf;
 
 pub(crate) use link::{NodeLink, connect};
-use shared_pipewire::meta::Region;
+use stilra_pipewire::meta::Region;
 
 /// Socket name libpipewire connects to without `PIPEWIRE_REMOTE`.
 const DEFAULT_REMOTE: &str = "pipewire-0";
@@ -103,6 +103,6 @@ fn invalid_data(message: &'static str) -> io::Error {
 }
 
 /// Codec errors surfacing on an io path.
-fn codec_error(error: shared_pipewire::Error) -> io::Error {
+fn codec_error(error: stilra_pipewire::Error) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, error)
 }

@@ -1,17 +1,18 @@
 //! The configuration file on disk.
 
 use crate::{EditError, set_block_settings};
-use shared_os::{AtomicWrite, xdg};
 use std::{
     fs, io,
     path::{Path, PathBuf},
 };
 
+use stilra_os::{AtomicWrite, xdg};
+
 /// The user's config file: `wm/config` in the XDG config directory.
 /// `None` when neither `XDG_CONFIG_HOME` nor `HOME` is usable.
 ///
 /// ```
-/// if let Some(path) = shared_config::default_path() {
+/// if let Some(path) = stilra_config::default_path() {
 ///     assert!(path.ends_with("wm/config"));
 /// }
 /// ```
@@ -26,7 +27,7 @@ pub fn default_path() -> Option<PathBuf> {
 /// Returns whether it changed.
 ///
 /// ```no_run
-/// use shared_config::{default_path, edit_file};
+/// use stilra_config::{default_path, edit_file};
 ///
 /// let path = default_path().unwrap();
 /// edit_file(&path, "output", &[("peak", "1000")]).unwrap();

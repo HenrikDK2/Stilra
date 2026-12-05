@@ -43,7 +43,7 @@ impl From<io::Error> for EditError {
 /// appended to the file. Line endings follow the file (`\r\n` if it uses them).
 ///
 /// ```
-/// use shared_config::set_block_settings;
+/// use stilra_config::set_block_settings;
 ///
 /// let source = "output {\n    peak = 800 # nits\n}\n";
 /// let edited = set_block_settings(source, "output", &[("peak", "950"), ("min", "0.1")]).unwrap();

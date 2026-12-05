@@ -4,7 +4,7 @@
 //! `server` for the compositor side:
 //!
 //! ```ignore
-//! use share_protocol::client::wm_share_v1::WmShareV1;
+//! use stilra_share_protocol::client::wm_share_v1::WmShareV1;
 //! ```
 
 #[cfg(feature = "client")]

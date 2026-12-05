@@ -13,8 +13,8 @@ use crate::{
     grants, systemd,
 };
 
-use shared_dbus::{Type, Value};
 use std::io;
+use stilra_dbus::{Type, Value};
 
 const UNIT_NAME_MAX: usize = 255;
 const RANDOM_BYTES: usize = 8;

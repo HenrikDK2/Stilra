@@ -10,7 +10,7 @@ use crate::support::{
 };
 
 use std::{fs, time::Duration};
-use wm_sys::time::monotonic_ns;
+use stilra_sys::time::monotonic_ns;
 
 const APP: &str = "com.discordapp.Discord";
 const SIZES: [(u32, u32); 2] = [(1920, 1080), (5120, 1440)];

@@ -7,7 +7,7 @@ use crate::{
 
 /// A buffer and the column up to which it already shows the new image,
 /// during a transition.
-pub type Slot = shared_wlclient::Slot<Option<usize>>;
+pub type Slot = stilra_wlclient::Slot<Option<usize>>;
 
 /// Alpha value meaning the new image fully replaces the old one.
 pub const ALPHA_OPAQUE: u32 = 256;

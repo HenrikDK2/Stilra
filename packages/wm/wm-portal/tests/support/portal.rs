@@ -58,7 +58,7 @@ impl Flow {
             .stderr(Stdio::piped());
 
         if let Some(socket) = self.wm.as_mut().and_then(|wm| wm.take_portal_end()) {
-            let number = wm_sys::inherit::descriptor(&mut command, &socket).unwrap();
+            let number = stilra_sys::inherit::descriptor(&mut command, &socket).unwrap();
 
             command.env("WAYLAND_SOCKET", number.to_string());
         }

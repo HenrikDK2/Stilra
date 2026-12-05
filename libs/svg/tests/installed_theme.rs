@@ -45,7 +45,7 @@ fn installed_theme_icons_render() {
     for path in &files {
         let source = fs::read_to_string(path).unwrap();
 
-        match shared_svg::render(&source, SIZE, SIZE) {
+        match stilra_svg::render(&source, SIZE, SIZE) {
             Ok(pixmap) if pixmap.pixels.iter().any(|pixel| pixel >> 24 != 0) => rendered += 1,
             Ok(_) => failures.push(format!("{}: blank", path.display())),
             Err(error) => failures.push(format!("{}: {error}", path.display())),

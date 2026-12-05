@@ -26,7 +26,7 @@ pub use consumer::ReceivedFrame;
 pub use records::{BufferPlane, ClientRecord, Params, Props};
 
 use super::flow::{Flow, PIPEWIRE_TOKEN, PIPEWIRE_TOKEN_END};
-use shared_pipewire::{
+use stilra_pipewire::{
     abi::{self, meta},
     pod::Rectangle,
 };

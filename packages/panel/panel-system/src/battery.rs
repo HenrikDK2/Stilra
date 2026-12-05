@@ -1,5 +1,5 @@
 use crate::{Change, System};
-use shared_dbus::Value;
+use stilra_dbus::Value;
 
 /// UPower object that aggregates all batteries.
 pub(crate) const DISPLAY: &str = "/org/freedesktop/UPower/devices/DisplayDevice";

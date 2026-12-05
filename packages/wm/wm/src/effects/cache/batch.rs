@@ -54,7 +54,7 @@ impl Cache {
         } else {
             1
         };
-        let start = wm_sys::time::monotonic_ns();
+        let start = stilra_sys::time::monotonic_ns();
         let mut tiles: Vec<_> = (0..rows)
             .flat_map(|ty| {
                 (0..cols).map(move |tx| {
@@ -80,7 +80,7 @@ impl Cache {
 
         let (signature, _) = scene.backdrop(s, scene.bounds);
         let halo = grid.halo();
-        let elapsed = wm_sys::time::monotonic_ns() - start;
+        let elapsed = stilra_sys::time::monotonic_ns() - start;
         self.build_ns = self.build_ns.saturating_add(elapsed);
 
         for (x, y, pixels) in tiles {

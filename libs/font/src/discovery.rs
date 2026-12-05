@@ -5,8 +5,8 @@ use names::{
     NAME_FAMILY, NAME_SUBFAMILY, NAME_TYPOGRAPHIC_FAMILY, NAME_TYPOGRAPHIC_SUBFAMILY, name,
 };
 
-use shared_os::{AtomicWrite, xdg};
 use std::env;
+use stilra_os::{AtomicWrite, xdg};
 
 use std::collections::{BTreeMap, HashSet};
 use std::fs;

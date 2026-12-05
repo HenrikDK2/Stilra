@@ -10,8 +10,8 @@ use crate::{
     streams::{StreamEvent, StreamInfo, StreamRequest},
 };
 
-use shared_dbus::{Message, Type, Value};
 use std::io;
+use stilra_dbus::{Message, Type, Value};
 
 impl ScreenCast {
     /// Request.Close on a pending Start: abandon it; the session stays selected.

@@ -18,7 +18,7 @@ use wayland_client::{
     },
 };
 
-use wm_sys::memory::OutputMemory;
+use stilra_sys::memory::OutputMemory;
 
 use crate::{Error, Size};
 
@@ -44,16 +44,16 @@ pub struct BufferData {
 /// One `wl_buffer` with its writable mapping and app data `T`.
 ///
 /// ```no_run
-/// # use shared_wlclient::{Size, SlotRing, Source};
-/// # use shared_wlclient::wayland_client::protocol::wl_shm::Format;
+/// # use stilra_wlclient::{Size, SlotRing, Source};
+/// # use stilra_wlclient::wayland_client::protocol::wl_shm::Format;
 /// # struct App;
-/// # shared_wlclient::delegate_core!(App);
-/// # shared_wlclient::delegate_registry!(App);
-/// # fn main() -> Result<(), shared_wlclient::Error> {
+/// # stilra_wlclient::delegate_core!(App);
+/// # stilra_wlclient::delegate_registry!(App);
+/// # fn main() -> Result<(), stilra_wlclient::Error> {
 /// # let (source, globals) = Source::<App>::connect()?;
 /// # let queue = source.handle();
 /// # let shm = globals.bind(&queue, 1)?;
-/// # use shared_wlclient::wayland_client::protocol::wl_compositor::WlCompositor;
+/// # use stilra_wlclient::wayland_client::protocol::wl_compositor::WlCompositor;
 /// # let compositor: WlCompositor = globals.bind(&queue, 4)?;
 /// # let surface = compositor.create_surface(&queue, ());
 /// // `T` keeps per-buffer progress, here the rows already drawn.
@@ -127,12 +127,12 @@ impl<T> Drop for Slot<T> {
 /// old buffers as the compositor releases them.
 ///
 /// ```no_run
-/// # use shared_wlclient::{Size, SlotRing, Source};
-/// # use shared_wlclient::wayland_client::protocol::wl_shm::Format;
+/// # use stilra_wlclient::{Size, SlotRing, Source};
+/// # use stilra_wlclient::wayland_client::protocol::wl_shm::Format;
 /// # struct App;
-/// # shared_wlclient::delegate_core!(App);
-/// # shared_wlclient::delegate_registry!(App);
-/// # fn main() -> Result<(), shared_wlclient::Error> {
+/// # stilra_wlclient::delegate_core!(App);
+/// # stilra_wlclient::delegate_registry!(App);
+/// # fn main() -> Result<(), stilra_wlclient::Error> {
 /// # let (source, globals) = Source::<App>::connect()?;
 /// # let queue = source.handle();
 /// # let shm = globals.bind(&queue, 1)?;

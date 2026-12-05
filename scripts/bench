@@ -27,7 +27,7 @@ def run_output_color():
             "--locked",
             "--release",
             "-p",
-            "shared-color",
+            "stilra-color",
             "--test",
             "patches",
             "pool_cost",
@@ -56,7 +56,7 @@ def run_effects():
             "-p",
             "wm-bench",
             "-p",
-            "wallpaper",
+            "wm-wallpaper",
         ],
         check=True,
     )

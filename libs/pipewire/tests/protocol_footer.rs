@@ -4,8 +4,8 @@
 mod protocol_support;
 
 use protocol_support::{decode_bytes, message_with_footer};
-use shared_pipewire::protocol::opcode::{core_event, footer};
-use shared_pipewire::protocol::{CoreEvent, DaemonEvent, Interface};
+use stilra_pipewire::protocol::opcode::{core_event, footer};
+use stilra_pipewire::protocol::{CoreEvent, DaemonEvent, Interface};
 
 #[test]
 fn footer_generation_is_exposed_and_unknown_entries_skipped() {

@@ -15,9 +15,9 @@ use crate::{
     wm::{WmEvent, WmLink},
 };
 
-use shared_dbus::{Kind, Message, ObjectServer, Value};
 use std::{io, os::fd::AsFd};
-use wm_sys::event::Poll;
+use stilra_dbus::{Kind, Message, ObjectServer, Value};
+use stilra_sys::event::Poll;
 
 mod events;
 mod screenshots;
@@ -98,7 +98,7 @@ pub fn serve() -> io::Result<()> {
 fn portal_objects() -> ObjectServer {
     let mut objects = ObjectServer::default();
 
-    let mut screencast = shared_dbus::Interface::default();
+    let mut screencast = stilra_dbus::Interface::default();
 
     screencast.property(
         "AvailableSourceTypes",

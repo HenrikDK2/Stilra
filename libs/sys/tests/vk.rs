@@ -3,8 +3,8 @@ use std::os::fd::AsFd;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use wm_sys::event::{Poll, Timer};
-use wm_sys::vk::{Device, Format};
+use stilra_sys::event::{Poll, Timer};
+use stilra_sys::vk::{Device, Format};
 
 /// Poll token of submission sync_files.
 const SYNC_FILE_TOKEN: u64 = 1;
@@ -72,7 +72,7 @@ fn run(driver: &str, node: u64) -> Result<()> {
 /// Draws a fill and a rounded texture into a 64x32 canvas and checks sampled pixels.
 fn check_output(device: Device, poll: &Poll) -> Result<()> {
     use std::rc::Rc;
-    use wm_sys::vk::{Area, Canvas, OutputTarget, QuadPipelines};
+    use stilra_sys::vk::{Area, Canvas, OutputTarget, QuadPipelines};
     let graphics = Rc::new(QuadPipelines::new(Rc::new(device))?);
     let output = OutputTarget::new(graphics.clone(), 64, 32)?;
     drop(output.export_dmabuf()?);
@@ -101,7 +101,7 @@ fn check_output(device: Device, poll: &Poll) -> Result<()> {
         1,
         image,
         image,
-        wm_sys::shaders::Rounded {
+        stilra_sys::shaders::Rounded {
             border: [0.0, 1.0, 0.0, 1.0],
             size: [16.0, 16.0],
             radius: 8.0,

@@ -3,7 +3,7 @@ use std::io::{Error, Result};
 use std::os::unix::{fs::MetadataExt, process::CommandExt};
 use std::process::Command;
 use std::rc::Rc;
-use wm_sys::vk::{Canvas, Device, QuadPipelines};
+use stilra_sys::vk::{Canvas, Device, QuadPipelines};
 
 #[derive(Default, PartialEq, Eq)]
 pub enum Selection {

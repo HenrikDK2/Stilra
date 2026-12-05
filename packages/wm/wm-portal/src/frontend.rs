@@ -3,8 +3,8 @@
 //! The owner of `org.freedesktop.portal.Desktop` is read with GetNameOwner at
 //! startup and followed through NameOwnerChanged. Unknown owner: deny all.
 use crate::bus::{Awaiting, Bus};
-use shared_dbus::{Kind, Message, Value};
 use std::io;
+use stilra_dbus::{Kind, Message, Value};
 
 pub const FRONTEND_NAME: &str = "org.freedesktop.portal.Desktop";
 pub const ACCESS_DENIED: &str = "org.freedesktop.DBus.Error.AccessDenied";

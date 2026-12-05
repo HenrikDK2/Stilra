@@ -1,7 +1,7 @@
 //! Encodes and writes screenshots on a worker thread, so the portal loop
 //! keeps serving the bus, wm and PipeWire meanwhile.
 use super::save;
-use shared_image::Image;
+use stilra_image::Image;
 
 use std::{
     io,
@@ -11,7 +11,7 @@ use std::{
     thread,
 };
 
-use wm_sys::eventfd::EventFd;
+use stilra_sys::eventfd::EventFd;
 
 /// A finished write for the job with `key`.
 pub(super) struct Finished {

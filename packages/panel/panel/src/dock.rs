@@ -1,9 +1,9 @@
-use shared_raster::{Canvas, Rect};
 use std::sync::LazyLock;
+use stilra_raster::{Canvas, Rect};
 
 // The seven 44 px app symbols from the design mockup, baked at 2x.
-static ICONS: LazyLock<shared_image::Image> = LazyLock::new(|| {
-    shared_image::decode(include_bytes!("../assets/dock.png")).expect("built-in dock art")
+static ICONS: LazyLock<stilra_image::Image> = LazyLock::new(|| {
+    stilra_image::decode(include_bytes!("../assets/dock.png")).expect("built-in dock art")
 });
 
 #[derive(Clone, Copy)]

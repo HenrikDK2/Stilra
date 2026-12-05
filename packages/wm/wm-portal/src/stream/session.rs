@@ -13,9 +13,9 @@ use crate::{
     streams::{StreamEvent, StreamRequest},
 };
 
-use shared_pipewire::node::Event;
 use std::{io, os::fd::OwnedFd, path::PathBuf};
-use wm_sys::event::Poll;
+use stilra_pipewire::node::Event;
+use stilra_sys::event::Poll;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Phase {

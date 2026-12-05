@@ -19,8 +19,8 @@ use wayland_protocols::ext::image_copy_capture::v1::server as ext;
 
 use wayland_server::Resource;
 
+use stilra_sys::event::Poll;
 use wm_core::layout::Rect;
-use wm_sys::event::Poll;
 
 impl State {
     /// Deliver every captured frame whose buffer has damage.
@@ -120,7 +120,7 @@ impl State {
     pub(crate) fn capture_fence_ready(&mut self) {
         for session in &mut self.capture.sessions {
             let ready = session.fence.as_ref().is_some_and(|fence| {
-                wm_sys::dmabuf::sync_file_ready(fence.as_fd()).unwrap_or(true)
+                stilra_sys::dmabuf::sync_file_ready(fence.as_fd()).unwrap_or(true)
             });
 
             if let (true, Some(fence)) = (ready, session.fence.take()) {
@@ -232,7 +232,7 @@ pub(super) fn deliver(session: &mut Session, delivery: Delivery<'_>) -> Result<(
         }
     }
 
-    let start = wm_sys::time::monotonic_ns();
+    let start = stilra_sys::time::monotonic_ns();
 
     let copied = copy::run_then(delivery.source, damage.rects(), target, |target| {
         if let Some(overlay) = delivery.overlay {
@@ -250,7 +250,7 @@ pub(super) fn deliver(session: &mut Session, delivery: Delivery<'_>) -> Result<(
         return Ok(());
     }
 
-    let copy_ns = wm_sys::time::monotonic_ns() - start + delivery.prepare_ns;
+    let copy_ns = stilra_sys::time::monotonic_ns() - start + delivery.prepare_ns;
     session.slots[index].cursor = wanted;
     session.seq += 1;
     session.mark_used(index);

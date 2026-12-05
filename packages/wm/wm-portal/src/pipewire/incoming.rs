@@ -5,8 +5,8 @@ use std::io;
 use std::ops::Range;
 use std::os::fd::{BorrowedFd, OwnedFd};
 
-use shared_pipewire::frame::{self, FdCursor, Frame, HEADER_SIZE, MAX_PAYLOAD_SIZE};
-use wm_sys::ancillary;
+use stilra_pipewire::frame::{self, FdCursor, Frame, HEADER_SIZE, MAX_PAYLOAD_SIZE};
+use stilra_sys::ancillary;
 
 use super::invalid_data;
 

@@ -6,7 +6,7 @@ use super::{
     theme::Theme,
 };
 
-use shared_raster::Canvas;
+use stilra_raster::Canvas;
 
 pub struct Painter<'a> {
     pub canvas: Canvas<'a>,

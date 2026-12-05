@@ -7,7 +7,7 @@ use wayland_client::{ConnectError, DispatchError, backend::WaylandError, globals
 /// Why connecting, binding, allocating or dispatching failed.
 ///
 /// ```
-/// use shared_wlclient::Error;
+/// use stilra_wlclient::Error;
 ///
 /// let error = Error::MissingGlobal("wl_shm");
 ///

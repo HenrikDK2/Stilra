@@ -15,7 +15,7 @@ use crate::{Error, Result};
 /// [`Builder::finish`].
 ///
 /// ```
-/// use shared_pipewire::pod::{Builder, Pod};
+/// use stilra_pipewire::pod::{Builder, Pod};
 ///
 /// let mut buffer = Vec::new();
 /// let mut builder = Builder::new(&mut buffer);

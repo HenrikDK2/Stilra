@@ -1,7 +1,7 @@
 //! Private bus and scripted peers for tests (feature `test-support`).
 //!
 //! ```
-//! use shared_dbus::testing::TestBus;
+//! use stilra_dbus::testing::TestBus;
 //!
 //! // `start` returns `None` where dbus-daemon is not installed.
 //! if let Some(bus) = TestBus::start() {
@@ -12,10 +12,10 @@
 //! ```
 
 use crate::{Connection, Kind, Message, Value};
-use shared_test::{KillOnDrop, Ready, Sandbox, wait_ready};
 use std::io::ErrorKind;
 use std::os::fd::AsFd;
 use std::process::Command;
+use stilra_test::{KillOnDrop, Ready, Sandbox, wait_ready};
 
 /// A private `dbus-daemon` that dies, with its socket directory, on drop.
 ///
@@ -35,7 +35,7 @@ impl TestBus {
     /// Returns `None`, after printing a SKIP note, when `dbus-daemon` is not
     /// installed.
     pub fn start() -> Option<Self> {
-        let sandbox = Sandbox::new("shared-dbus-bus");
+        let sandbox = Sandbox::new("stilra-dbus-bus");
         let address = format!("unix:path={}", sandbox.join("bus").display());
         let configuration = std::env::var("DBUS_TEST_SESSION_CONFIG")
             .map(|path| format!("--config-file={path}"))

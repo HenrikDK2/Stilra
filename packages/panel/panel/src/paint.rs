@@ -9,8 +9,8 @@ use crate::{
     widgets::{Colors, FIRST_DOCK_WIDGET, Kind, Rail, Rect, Widget},
 };
 
-use shared_raster::{Canvas, Color, FillRule, Icon, IconKind, Mask, Path, Rect as Clip};
 use std::collections::BTreeMap;
+use stilra_raster::{Canvas, Color, FillRule, Icon, IconKind, Mask, Path, Rect as Clip};
 
 #[derive(Default)]
 pub struct Shapes {
@@ -197,9 +197,9 @@ impl<'a> Painter<'a> {
         &mut self,
         rail: &Rail,
         content: &mut Content,
-        origin: Option<panel_protocol::panel::wm_panel_v1::Origin>,
+        origin: Option<stilra_panel_protocol::panel::wm_panel_v1::Origin>,
     ) {
-        use panel_protocol::panel::wm_panel_v1::Origin;
+        use stilra_panel_protocol::panel::wm_panel_v1::Origin;
         let theme = &content.config.theme;
         let glass = Rect::new(0, 0, 72, self.height);
         self.shapes

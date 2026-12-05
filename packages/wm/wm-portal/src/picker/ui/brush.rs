@@ -1,7 +1,7 @@
 //! Filled and stroked rounded shapes with cached coverage masks.
 use super::geom::Rect;
-use shared_raster::{Canvas, Color, FillRule, Mask, Path};
 use std::collections::HashMap;
+use stilra_raster::{Canvas, Color, FillRule, Mask, Path};
 
 /// Mask cache bound; past it the cache restarts.
 const CACHE_LIMIT: usize = 128;

@@ -6,7 +6,7 @@ use std::path::Path;
 
 pub struct Notice {
     pub duration_ns: u64,
-    pub(crate) timer: wm_sys::event::Timer,
+    pub(crate) timer: stilra_sys::event::Timer,
     programs: [String; 2],
     pub(crate) path: String,
     pub(crate) previous: Option<Option<crate::overlay::Banner>>,
@@ -16,7 +16,7 @@ impl Notice {
     pub fn new() -> io::Result<Self> {
         Ok(Self {
             duration_ns: 3_000_000_000,
-            timer: wm_sys::event::Timer::new()?,
+            timer: stilra_sys::event::Timer::new()?,
             programs: Default::default(),
             path: String::new(),
             previous: None,
@@ -25,8 +25,8 @@ impl Notice {
 
     pub fn watch(
         &self,
-        poll: &wm_sys::event::Poll,
-        config: Option<&wm_sys::inotify::Watch>,
+        poll: &stilra_sys::event::Poll,
+        config: Option<&stilra_sys::inotify::Watch>,
     ) -> io::Result<()> {
         use std::os::fd::AsFd;
         poll.watch(self.timer.as_fd(), 10)?;

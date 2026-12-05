@@ -7,7 +7,7 @@ use crate::{
     xml::Element,
 };
 
-use shared_raster::{Cap, FillRule};
+use stilra_raster::{Cap, FillRule};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Paint {

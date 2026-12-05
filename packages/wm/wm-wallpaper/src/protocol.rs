@@ -1,11 +1,11 @@
 //! Wayland event handlers. Each updates `State` and the affected `Screen`.
 
 use crate::{State, screen::Screen};
-use shared_wlclient::{LayerHandler, Output, OutputHandler, OutputId, Outputs, Size};
+use stilra_wlclient::{LayerHandler, Output, OutputHandler, OutputId, Outputs, Size};
 
-shared_wlclient::delegate_core!(State);
-shared_wlclient::delegate_outputs!(State);
-shared_wlclient::delegate_layer!(State);
+stilra_wlclient::delegate_core!(State);
+stilra_wlclient::delegate_outputs!(State);
+stilra_wlclient::delegate_layer!(State);
 
 impl OutputHandler for State {
     fn outputs(&mut self) -> &mut Outputs {

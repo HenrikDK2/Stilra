@@ -9,6 +9,6 @@ workspace = true
 [dependencies]
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }
-shared-config = { path = "../../../libs/config" }
-shared-wlclient = { path = "../../../libs/wlclient" }
-shared-color = { path = "../../../libs/color" }
+stilra-config = { workspace = true }
+stilra-wlclient = { workspace = true }
+stilra-color = { workspace = true }

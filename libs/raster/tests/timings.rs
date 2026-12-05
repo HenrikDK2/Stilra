@@ -1,6 +1,6 @@
-use shared_raster::{Canvas, Color, FillRule, Icon, IconKind, Mask, Path, Rect, Shadow};
 use std::hint::black_box;
 use std::time::Instant;
+use stilra_raster::{Canvas, Color, FillRule, Icon, IconKind, Mask, Path, Rect, Shadow};
 
 /// Panel glass size in pixels and its corner radius.
 const PANEL_WIDTH: usize = 412;

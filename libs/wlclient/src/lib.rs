@@ -14,9 +14,9 @@
 //! allocated once when the object is created.
 //!
 //! ```no_run
-//! use shared_wlclient::{FrameClock, Globals, LayerHandler, LayerSurface, Size, SlotRing, Source};
-//! use shared_wlclient::layer::{Anchor, Layer};
-//! use shared_wlclient::wayland_client::protocol::wl_shm::Format;
+//! use stilra_wlclient::{FrameClock, Globals, LayerHandler, LayerSurface, Size, SlotRing, Source};
+//! use stilra_wlclient::layer::{Anchor, Layer};
+//! use stilra_wlclient::wayland_client::protocol::wl_shm::Format;
 //!
 //! #[derive(Default)]
 //! struct App {
@@ -33,11 +33,11 @@
 //!     fn layer_closed(&mut self, _: ()) {}
 //! }
 //!
-//! shared_wlclient::delegate_core!(App);
-//! shared_wlclient::delegate_registry!(App);
-//! shared_wlclient::delegate_layer!(App);
+//! stilra_wlclient::delegate_core!(App);
+//! stilra_wlclient::delegate_registry!(App);
+//! stilra_wlclient::delegate_layer!(App);
 //!
-//! # fn main() -> Result<(), shared_wlclient::Error> {
+//! # fn main() -> Result<(), stilra_wlclient::Error> {
 //! let (mut source, globals) = Source::<App>::connect()?;
 //! let queue = source.handle();
 //! let compositor = globals.bind(&queue, 4)?;
@@ -90,8 +90,8 @@ pub use size::Size;
 pub use source::Source;
 pub use xdg::{Configure, Popup, Window, XdgData, XdgHandler};
 
-/// The app's poll and clock, so apps need no direct `wm-sys` dependency.
-pub use wm_sys::{event::Poll, time::monotonic_ns};
+/// The app's poll and clock, so apps need no direct `stilra-sys` dependency.
+pub use stilra_sys::{event::Poll, time::monotonic_ns};
 
 /// Re-exported so apps and the `delegate_*` macros name the same crate version.
 pub use wayland_client;

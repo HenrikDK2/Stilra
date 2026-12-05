@@ -67,10 +67,10 @@ impl Entry {
                 } else {
                     &s.pixels.as_chunks::<4>().0[source..source + len]
                 };
-            wm_sys::opacity::blend(
+            stilra_sys::opacity::blend(
                 &mut frame.as_chunks_mut::<4>().0[dst..dst + len],
                 source,
-                wm_sys::opacity::Backdrop::Rows(
+                stilra_sys::opacity::Backdrop::Rows(
                     &self.pixels[src..src + len],
                     &self.pixels[next..next + len],
                     weight,

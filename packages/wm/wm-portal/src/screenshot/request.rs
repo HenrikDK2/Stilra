@@ -11,8 +11,8 @@ use crate::{
     screencast::{REQUEST, response_other},
 };
 
-use shared_dbus::{Message, Value};
 use std::io;
+use stilra_dbus::{Message, Value};
 
 /// `target` option bits, as in `AvailableTargets`.
 const TARGET_SCREEN: u32 = 1;

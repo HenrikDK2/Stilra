@@ -1,4 +1,4 @@
-use panel_protocol::panel::wm_panel_v1::{self as panel, WmPanelV1};
+use stilra_panel_protocol::panel::wm_panel_v1::{self as panel, WmPanelV1};
 use wayland_client::{
     Connection, Dispatch, QueueHandle, delegate_noop,
     globals::{GlobalListContents, registry_queue_init},

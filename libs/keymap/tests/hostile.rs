@@ -1,7 +1,7 @@
 //! Malformed or hostile keymap text: parsing must fail cleanly or stay
 //! bounded, never panic, overflow the stack or allocate without limit.
 
-use shared_keymap::{Keymap, ModifierState, RepeatInfo};
+use stilra_keymap::{Keymap, ModifierState, RepeatInfo};
 
 /// Generous bound on table memory for any keymap with one key.
 const SMALL_TABLES: usize = 64 * 1024;

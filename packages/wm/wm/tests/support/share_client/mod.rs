@@ -17,8 +17,8 @@ use std::{
     path::PathBuf,
 };
 
+use stilra_sys::shared_mapping::SharedMapping;
 use wayland_client::{Connection, globals::registry_queue_init};
-use wm_sys::shared_mapping::SharedMapping;
 
 mod commands;
 mod events;
@@ -32,7 +32,7 @@ use protocol::{
 };
 
 /// Client bindings for the private share protocol.
-pub use share_protocol::client as protocol;
+pub use stilra_share_protocol::client as protocol;
 
 type Outcome<T> = Result<T, Box<dyn Error>>;
 

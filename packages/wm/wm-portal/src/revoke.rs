@@ -11,8 +11,8 @@ use crate::{
     grants,
 };
 
-use shared_dbus::{Kind, Message, Value};
 use std::io;
+use stilra_dbus::{Kind, Message, Value};
 
 const STORE: &str = "org.freedesktop.impl.portal.PermissionStore";
 const STORE_PATH: &str = "/org/freedesktop/impl/portal/PermissionStore";

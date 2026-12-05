@@ -155,7 +155,7 @@ pub struct State {
     pub(crate) share: crate::handlers::share::Share,
     pub(crate) policy: crate::capture::policy::Policy,
     pub(crate) copier: crate::handlers::linux_dmabuf::copier::Copier,
-    pub(crate) dma_poll: std::rc::Rc<wm_sys::event::Poll>,
+    pub(crate) dma_poll: std::rc::Rc<stilra_sys::event::Poll>,
     pub(crate) dma_release: crate::handlers::linux_dmabuf::Release,
     pub foreign: crate::handlers::foreign_toplevel::Lists,
     pub panel: crate::handlers::panel::Panel,
@@ -170,7 +170,7 @@ pub struct State {
     pub w: i32,
     pub h: i32,
     pub hdr_active: bool,
-    pub pixel_pool: Option<wm_sys::pool::Pool>,
+    pub pixel_pool: Option<stilra_sys::pool::Pool>,
     pub output_color: Option<Box<crate::render::output_color::OutputColor>>,
     pub gpu: Option<crate::gpu::Renderer>,
     pub(crate) presented: Option<crate::render::direct::DirectPresent>,
@@ -226,11 +226,11 @@ impl State {
         binding_mod: u32,
         layouts: Vec<Layout>,
     ) -> io::Result<Self> {
-        let mut keymap = wm_sys::memory::anonymous_file()?;
-        let us = shared_keymap::US_XKB;
+        let mut keymap = stilra_sys::memory::anonymous_file()?;
+        let us = stilra_keymap::US_XKB;
         keymap.write_all(us.as_bytes())?;
         keymap.write_all(&[0])?;
-        wm_sys::memory::seal(&keymap)?;
+        stilra_sys::memory::seal(&keymap)?;
         let mut dirty = Damage::new(w, h);
         dirty.add(Rect::new(0, 0, w, h));
         Ok(Self {
@@ -238,7 +238,7 @@ impl State {
             share: Default::default(),
             policy: crate::capture::policy::Policy::load(),
             copier: Default::default(),
-            dma_poll: std::rc::Rc::new(wm_sys::event::Poll::new()?),
+            dma_poll: std::rc::Rc::new(stilra_sys::event::Poll::new()?),
             dma_release: Default::default(),
             panel: Default::default(),
             xkeys: Default::default(),

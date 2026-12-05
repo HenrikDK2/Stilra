@@ -4,14 +4,14 @@
 mod client_node_support;
 
 use client_node_support::*;
-use shared_pipewire::Error;
-use shared_pipewire::abi::PIPEWIRE_VERSION;
-use shared_pipewire::node::{ClientNode, Event, Outbox};
-use shared_pipewire::protocol::opcode::{
+use stilra_pipewire::Error;
+use stilra_pipewire::abi::PIPEWIRE_VERSION;
+use stilra_pipewire::node::{ClientNode, Event, Outbox};
+use stilra_pipewire::protocol::opcode::{
     client_method, client_node_method, core_event, core_method, registry_event,
 };
 
-use shared_pipewire::protocol::{ClientMessage, Interface, flags};
+use stilra_pipewire::protocol::{ClientMessage, Interface, flags};
 
 #[test]
 fn connect_sends_hello_properties_and_creates_node_without_registry() {
@@ -121,7 +121,7 @@ fn transport_before_core_info_fails_closed() {
     let mut harness = Harness::connect(&config());
     harness.add_mem(
         OWN_MEM,
-        activation_block(shared_pipewire::abi::activation::SIZE, 1),
+        activation_block(stilra_pipewire::abi::activation::SIZE, 1),
     );
 
     assert_eq!(

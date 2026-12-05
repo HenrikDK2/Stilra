@@ -1,7 +1,7 @@
 //! Path construction in user space, emitted in device space with a bounding box.
 
 use crate::transform::Matrix;
-use shared_raster::Path;
+use stilra_raster::Path;
 
 /// Axis-aligned box in user space.
 #[derive(Clone, Copy, Debug, Default)]

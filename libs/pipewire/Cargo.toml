@@ -1,5 +1,5 @@
 [package]
-name = "shared-pipewire"
+name = "stilra-pipewire"
 version.workspace = true
 edition.workspace = true
 

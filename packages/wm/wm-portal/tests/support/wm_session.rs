@@ -85,10 +85,10 @@ fn buffer_pool(state: &mut WmState, index: usize, request: PoolRecord, pool: WmS
 
 /// Size-sealed memfd, zero filled.
 fn slot_file(size: u32) -> File {
-    let file = wm_sys::memory::anonymous_file().unwrap();
+    let file = stilra_sys::memory::anonymous_file().unwrap();
 
     file.set_len(u64::from(size)).unwrap();
-    wm_sys::memory::seal_size(&file).unwrap();
+    stilra_sys::memory::seal_size(&file).unwrap();
 
     file
 }

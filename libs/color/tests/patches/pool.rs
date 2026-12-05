@@ -39,7 +39,7 @@ struct PoolCase<'a> {
 
 /// Prints p50 and p99 wall time and mean CPU time per frame as a Markdown row.
 fn measure(case: &PoolCase<'_>, frame: &[u32], out: &mut [u32], ticks_per_sec: f64) {
-    let pool = wm_sys::pool::Pool::new(case.threads).unwrap();
+    let pool = stilra_sys::pool::Pool::new(case.threads).unwrap();
     let rows = &mut out[..FRAME_WIDTH * case.height];
     let mut run = || {
         pool.run_rows_mut(rows, FRAME_WIDTH, 1, |first, band| {
@@ -78,8 +78,8 @@ fn pool_cost() {
     let sdr = sdr_to_pq()
         .sdr_pq_rows()
         .unwrap()
-        .with_kernel(wm_sys::color::sdr);
-    let hdr = hdr_to_pq().rows().with_kernel(wm_sys::color_hdr::hdr);
+        .with_kernel(stilra_sys::color::sdr);
+    let hdr = hdr_to_pq().rows().with_kernel(stilra_sys::color_hdr::hdr);
     let frame: Vec<_> = (0..FRAME_WIDTH * FRAME_HEIGHT)
         .map(|i| (i as u32).wrapping_mul(PIXEL_HASH))
         .collect();

@@ -35,12 +35,12 @@ pub struct FrameTicket {
 /// state: nothing is allocated per frame beyond the protocol object.
 ///
 /// ```no_run
-/// # use shared_wlclient::{FrameClock, Source};
-/// # use shared_wlclient::wayland_client::protocol::wl_compositor::WlCompositor;
+/// # use stilra_wlclient::{FrameClock, Source};
+/// # use stilra_wlclient::wayland_client::protocol::wl_compositor::WlCompositor;
 /// # struct App;
-/// # shared_wlclient::delegate_core!(App);
-/// # shared_wlclient::delegate_registry!(App);
-/// # fn main() -> Result<(), shared_wlclient::Error> {
+/// # stilra_wlclient::delegate_core!(App);
+/// # stilra_wlclient::delegate_registry!(App);
+/// # fn main() -> Result<(), stilra_wlclient::Error> {
 /// # let (mut source, globals) = Source::<App>::connect()?;
 /// # let queue = source.handle();
 /// # let compositor: WlCompositor = globals.bind(&queue, 4)?;

@@ -7,7 +7,7 @@ use super::{
 
 use crate::capture::{CaptureEvent, WmRequest};
 
-use shared_pipewire::meta::Region;
+use stilra_pipewire::meta::Region;
 
 impl Stream {
     pub fn capture_event(

@@ -21,7 +21,7 @@ impl Rule {
 /// Glob rules from the installed MIME database, for typing files by name.
 ///
 /// ```no_run
-/// use shared_desktop::MimeGlobs;
+/// use stilra_desktop::MimeGlobs;
 ///
 /// let globs = MimeGlobs::installed();
 ///

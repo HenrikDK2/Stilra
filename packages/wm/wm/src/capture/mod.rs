@@ -108,7 +108,7 @@ impl Capture {
             return;
         }
 
-        self.composed_ns = wm_sys::time::monotonic_ns();
+        self.composed_ns = stilra_sys::time::monotonic_ns();
 
         for rect in dirty.iter() {
             // Window sessions take damage from their tree's commits instead.

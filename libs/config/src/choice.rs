@@ -8,7 +8,7 @@ impl Word<'_> {
     /// "'x' is not {kind}." for anything else, with a nearest-word suggestion.
     ///
     /// ```
-    /// use shared_config::{Line, Word};
+    /// use stilra_config::{Line, Word};
     ///
     /// let line = Line { number: 1, source: "floating = yes" };
     /// let value = Word { line, text: &line.source[11..] };
@@ -22,7 +22,7 @@ impl Word<'_> {
     /// the names listed and the closest one suggested.
     ///
     /// ```
-    /// use shared_config::{Line, Word};
+    /// use stilra_config::{Line, Word};
     ///
     /// let line = Line { number: 1, source: "week = isp" };
     /// let value = Word { line, text: &line.source[7..] };
@@ -43,7 +43,7 @@ impl Word<'_> {
     /// Parses a whole number inside `range`. `label` completes "Enter {label}."
     ///
     /// ```
-    /// use shared_config::{Line, Word};
+    /// use stilra_config::{Line, Word};
     ///
     /// let line = Line { number: 1, source: "peak = 5000" };
     /// let value = Word { line, text: &line.source[7..] };

@@ -8,13 +8,14 @@ use buffer::{Buffer, cursor_image};
 use plan::Result;
 pub use plan::{Options, Plan};
 use std::{io, os::fd::AsFd};
-pub(crate) use target::Pixels;
-use wm_core::layout::Rect;
-use wm_sys::{
+use stilra_sys::{
     device::vt::Console,
     drm, evdev,
     event::{Poll, StallWatchdog, Timer},
 };
+
+pub(crate) use target::Pixels;
+use wm_core::layout::Rect;
 
 struct CursorPlane<'a> {
     id: u32,
