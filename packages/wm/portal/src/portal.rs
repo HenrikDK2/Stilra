@@ -10,7 +10,7 @@ use crate::{
     picker::{self, Picker},
     revoke,
     screencast::{self, GrantNotice, ScreenCast, Services},
-    screenshot,
+    screenshot::{self, Screenshots},
     streams::{self, Streams},
     wm::{WmEvent, WmLink},
 };
@@ -20,6 +20,7 @@ use std::{io, os::fd::AsFd};
 use wm_sys::event::Poll;
 
 mod events;
+mod screenshots;
 
 pub const NAME: &str = "org.freedesktop.impl.portal.desktop.wm";
 pub const OBJECT_PATH: &str = "/org/freedesktop/portal/desktop";
@@ -29,6 +30,7 @@ const NAME_PRIMARY_OWNER: u32 = 1;
 const BUS_TOKEN: u64 = 1;
 const WM_TOKEN: u64 = 2;
 const PICKER_TOKEN: u64 = 3;
+const SAVED_TOKEN: u64 = 4;
 
 pub struct Portal {
     bus: Bus,
@@ -39,6 +41,7 @@ pub struct Portal {
     grants: Grants,
     picker: Box<dyn Picker>,
     streams: Box<dyn Streams>,
+    screenshots: Screenshots,
     wm: Option<WmLink>,
     /// Grant changes from the last ScreenCast step, mirrored to wm.
     notices: Vec<GrantNotice>,
@@ -77,6 +80,7 @@ pub fn serve() -> io::Result<()> {
         grants: Grants::load(),
         picker: picker::from_environment(),
         streams,
+        screenshots: Screenshots::new()?,
         wm,
         notices: Vec::new(),
         remember: true,
@@ -129,6 +133,8 @@ impl Portal {
             poll.watch(timer, PICKER_TOKEN)?;
         }
 
+        poll.watch(self.screenshots.saved_fd(), SAVED_TOKEN)?;
+
         self.wm_queued()?;
 
         loop {
@@ -150,6 +156,7 @@ impl Portal {
                 WM_TOKEN if !self.wm_ready()? => return Ok(()),
                 WM_TOKEN => {}
                 PICKER_TOKEN => self.picker.dispatch(),
+                SAVED_TOKEN => self.screenshots_saved()?,
                 token => self.streams.ready(token),
             }
 
@@ -203,8 +210,8 @@ impl Portal {
                 .send(call.error(ACCESS_DENIED, "caller is not the portal frontend"));
         }
 
-        if interface == screenshot::INTERFACE {
-            return self.bus.send(screenshot::call(call));
+        if self.screenshots.handles(call) {
+            return self.screenshot_call(call);
         }
 
         let (mut services, screencast) = self.services();

@@ -12,6 +12,8 @@ path = "src/main.rs"
 
 [dependencies]
 shared-dbus = { path = "../../../shared/dbus" }
+shared-image = { path = "../../../shared/image" }
+shared-os = { path = "../../../shared/os" }
 shared-pipewire = { path = "../../../shared/pipewire" }
 wm-sys = { path = "../../../shared/sys" }
 shared-raster = { path = "../../../shared/raster" }

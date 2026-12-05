@@ -1,4 +1,4 @@
-//! Caller check, Screenshot stub and portal properties.
+//! Caller check, Screenshot without wm and portal properties.
 use crate::support::{
     ACCESS_DENIED, Flow, OBJECT_PATH, PORTAL_NAME, SCREENCAST, SCREENSHOT, options, path, response,
     screencast::{PICK_OUTPUT, Session, property},
@@ -26,7 +26,7 @@ fn only_the_frontend_may_call() {
 }
 
 #[test]
-fn start_fails_without_stream_handoff_and_screenshot_is_a_stub() {
+fn start_and_screenshot_fail_without_wm() {
     let mut flow = Flow::new();
     let frontend = flow.frontend();
 

@@ -1,7 +1,7 @@
 //! Live thumbnails: one `thumbnail_source` session per card, paced by the
 //! host timer. wm downscales; this only maps slots and converts rows.
 use super::{
-    images::{Image, Images, Subject},
+    images::{Images, Subject},
     session::State,
 };
 
@@ -12,8 +12,8 @@ use crate::protocol::share::{
     wm_share_v1::{CursorMode, Memory, SizeMode, WmShareV1},
 };
 
+use crate::slot::SlotPixels;
 use wayland_client::{Connection, Dispatch, QueueHandle};
-use wm_sys::shared_mapping::SharedMapping;
 
 pub const MAX_WIDTH: u32 = 320;
 pub const MAX_HEIGHT: u32 = 200;
@@ -22,19 +22,13 @@ const SLOTS: u32 = 2;
 /// Thumbnail refresh interval: 3 frames per second.
 pub const INTERVAL_MS: u64 = 333;
 
-struct Slot {
-    mapping: SharedMapping,
-    offset: usize,
-    stride: usize,
-}
-
 struct Entry {
     subject: Subject,
     session: WmShareSessionV1,
     pool: Option<WmSharePoolV1>,
     fourcc: Option<u32>,
     max: (u32, u32),
-    slots: Vec<Slot>,
+    slots: Vec<SlotPixels>,
     /// Pool ready and no capture pending.
     idle: bool,
     next_slot: usize,
@@ -212,16 +206,12 @@ impl Dispatch<WmSharePoolV1, Subject> for State {
                 stride,
                 size,
             } => {
-                let Ok(mapping) = SharedMapping::read_only(&fd, size as usize) else {
+                let Ok(pixels) = SlotPixels::map(&fd, offset, stride, size) else {
                     return;
                 };
 
                 if slot as usize == entry.slots.len() {
-                    entry.slots.push(Slot {
-                        mapping,
-                        offset: offset as usize,
-                        stride: stride as usize,
-                    });
+                    entry.slots.push(pixels);
                 }
             }
             wm_share_pool_v1::Event::Done { .. } => {
@@ -241,7 +231,7 @@ impl Dispatch<WmSharePoolV1, Subject> for State {
                 let image = entry
                     .slots
                     .get(slot as usize)
-                    .and_then(|slot| read_crop(slot, (crop_x, crop_y, crop_width, crop_height)));
+                    .and_then(|pixels| pixels.read_crop(crop_x, crop_y, crop_width, crop_height));
 
                 entry.idle = true;
                 entry.next_slot = (slot as usize + 1) % SLOTS as usize;
@@ -257,36 +247,6 @@ impl Dispatch<WmSharePoolV1, Subject> for State {
             _ => {}
         }
     }
-}
-
-/// Crop rectangle of a slot as straight ARGB.
-fn read_crop(slot: &Slot, (x, y, width, height): (u32, u32, u32, u32)) -> Option<Image> {
-    let (width, height) = (width as usize, height as usize);
-
-    if width == 0 || height == 0 {
-        return None;
-    }
-
-    let mut pixels = Vec::with_capacity(width * height);
-    let mut row = vec![0u8; width * 4];
-
-    for line in 0..height {
-        let offset = slot.offset + (y as usize + line) * slot.stride + x as usize * 4;
-
-        slot.mapping.read(offset, &mut row).ok()?;
-        pixels.extend(
-            row.as_chunks::<4>()
-                .0
-                .iter()
-                .map(|bytes| 0xff00_0000 | u32::from_le_bytes(*bytes) & 0x00ff_ffff),
-        );
-    }
-
-    Some(Image {
-        width,
-        height,
-        pixels,
-    })
 }
 
 impl Dispatch<WmShareSourceV1, ()> for State {

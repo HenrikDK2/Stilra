@@ -6,7 +6,7 @@
 //! answers, like a user who has not chosen yet), or
 //! `<persist choice 0-2> <source>[ <options>]`, for example `2 output:HEADLESS-1`.
 use crate::{
-    grants::source::{Options, Selection, Source},
+    grants::source::{Options, SOURCE_MONITOR, SOURCE_WINDOW, Selection, Source},
     protocol::share::wm_share_consent_v1::{self, WmShareConsentV1},
     wm::WmLink,
 };
@@ -160,6 +160,11 @@ impl Scripted {
 impl Picker for Scripted {
     fn open(&mut self, request: PickRequest) {
         self.finished.push((request.ticket, request.types));
+    }
+
+    fn direct(&mut self, _kind: PickKind) {
+        self.finished
+            .push((DIRECT_TICKET, SOURCE_MONITOR | SOURCE_WINDOW));
     }
 
     fn close(&mut self, ticket: u64) {

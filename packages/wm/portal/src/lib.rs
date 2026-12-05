@@ -1,6 +1,6 @@
 //! `wm-portal`: xdg-desktop-portal backend for wm (decision 0004).
 //!
-//! D-Bus side of screen sharing: ScreenCast v6, Screenshot v3 (stub),
+//! D-Bus side of screen sharing: ScreenCast v6, Screenshot v3,
 //! Request and Session objects, caller check, grants, PermissionStore cleanup,
 //! session environment push, app scopes and the `--ensure` activation helper.
 //! PipeWire production and the picker plug in behind `streams` and `picker`.
@@ -20,6 +20,7 @@ mod revoke;
 pub mod scope;
 mod screencast;
 mod screenshot;
+mod slot;
 mod stream;
 pub mod streams;
 mod systemd;

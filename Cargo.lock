@@ -449,7 +449,9 @@ version = "0.1.0"
 dependencies = [
  "shared-dbus",
  "shared-font",
+ "shared-image",
  "shared-keymap",
+ "shared-os",
  "shared-pipewire",
  "shared-raster",
  "wayland-backend",

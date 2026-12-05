@@ -7,12 +7,7 @@ pub enum Subject {
     Output(String),
 }
 
-/// Straight ARGB pixels, tightly packed.
-pub struct Image {
-    pub width: usize,
-    pub height: usize,
-    pub pixels: Vec<u32>,
-}
+pub use shared_image::Image;
 
 #[derive(Default)]
 pub struct Images {

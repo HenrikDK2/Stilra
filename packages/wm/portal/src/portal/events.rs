@@ -67,6 +67,9 @@ impl Portal {
                 WmEvent::ConsentCancelled(object) => self.picker.consent_cancelled(&object),
                 WmEvent::Picker(kind) => self.picker.direct(kind),
                 WmEvent::MaxFps(max_fps) => self.streams.set_max_fps(max_fps),
+                WmEvent::Capture { key, event } if self.screenshots.owns_key(key) => {
+                    self.screenshot_capture(key, event)?
+                }
                 WmEvent::Capture { key, event } => self.streams.capture_event(key, event),
             }
         }
@@ -115,6 +118,11 @@ impl Portal {
         self.picker.take_outcomes(&mut outcomes);
 
         for (ticket, outcome) in outcomes {
+            if self.screenshots.owns_ticket(ticket) {
+                self.screenshot_pick(ticket, outcome)?;
+                continue;
+            }
+
             let (mut services, screencast) = self.services();
 
             screencast.pick_outcome(ticket, outcome, &mut services)?;

@@ -63,7 +63,18 @@ impl State {
     fn apply_request(&mut self, share: &WmShareV1, queue: &QueueHandle<Self>, request: WmRequest) {
         match request {
             WmRequest::QueryTopology { key } => self.captures.feeds.query(share, queue, key),
-            session @ WmRequest::CreateSession { .. } => self.create_session(share, queue, session),
+            session @ WmRequest::CreateSession { .. } => {
+                self.create_session(share, queue, session, false)
+            }
+            WmRequest::CreateStill {
+                key,
+                source,
+                app_id,
+            } => {
+                let session = still_session(key, source, app_id);
+
+                self.create_session(share, queue, session, true)
+            }
             pool @ WmRequest::BufferPool { .. } => self.captures.replace_pool(queue, pool),
             WmRequest::Capture { key, slot } => {
                 if let Some(pool) = self.captures.pool(key) {
@@ -107,8 +118,15 @@ impl State {
     /// then destroys the source objects (the session keeps what it
     /// resolved). A key that already has a session stops it first. Values
     /// outside the protocol enums end the capture with [`reason::ERROR`]
-    /// instead of a protocol error.
-    fn create_session(&mut self, share: &WmShareV1, queue: &QueueHandle<Self>, request: WmRequest) {
+    /// instead of a protocol error. `still` wraps the source in a
+    /// `still_source`.
+    fn create_session(
+        &mut self,
+        share: &WmShareV1,
+        queue: &QueueHandle<Self>,
+        request: WmRequest,
+        still: bool,
+    ) {
         let WmRequest::CreateSession {
             key,
             source,
@@ -144,6 +162,11 @@ impl State {
 
             base.destroy();
             wrapper
+        } else if still {
+            let wrapper = share.still_source(&base, queue, ());
+
+            base.destroy();
+            wrapper
         } else {
             base
         };
@@ -169,6 +192,21 @@ impl State {
         };
 
         self.captures.sessions.insert(key, capture);
+    }
+}
+
+/// The session request of a still: hidden cursor, fit, size chosen by wm.
+fn still_session(key: Key, source: CaptureSource, app_id: String) -> WmRequest {
+    WmRequest::CreateSession {
+        key,
+        source,
+        switchable: false,
+        cursor_mode: wm_share_v1::CursorMode::Hidden as u32,
+        size_mode: wm_share_v1::SizeMode::Fit as u32,
+        stream_width: 0,
+        stream_height: 0,
+        app_id,
+        label: String::new(),
     }
 }
 

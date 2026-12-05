@@ -9,6 +9,7 @@ import re
 import subprocess as sp
 import tempfile
 import zlib
+from itertools import accumulate
 from contextlib import contextmanager
 from pathlib import Path
 import struct
@@ -230,6 +231,106 @@ def picker_region():
         s.send("Return")
         line(s.wm.stderr, rb"<- zwlr_layer_surface_v1@\d+\.destroy")
         s.finish()
+
+
+def read_png(path):
+    """Width, height and RGB bytes of an 8-bit truecolor PNG with any row filters."""
+    data = Path(path).read_bytes()
+    assert data[:8] == b"\x89PNG\r\n\x1a\n", data[:8]
+    chunks, at = {}, 8
+
+    while at < len(data):
+        size, kind = struct.unpack(">I4s", data[at : at + 8])
+        chunks.setdefault(kind, b"")
+        chunks[kind] += data[at + 8 : at + 8 + size]
+        assert struct.unpack(">I", data[at + 8 + size : at + 12 + size])[0] == zlib.crc32(
+            kind + data[at + 8 : at + 8 + size]
+        )
+        at += 12 + size
+
+    width, height, depth, color = struct.unpack(">IIBB", chunks[b"IHDR"][:10])
+    assert (depth, color) == (8, 2), (depth, color)
+    raw, stride, rows = zlib.decompress(chunks[b"IDAT"]), width * 3, []
+    above = bytes(stride)
+
+    for y in range(height):
+        kind, row = raw[y * (stride + 1)], bytearray(raw[y * (stride + 1) + 1 :][:stride])
+
+        if kind == 1:
+            row = sub_filter(row)
+        elif kind == 2:
+            row = up_filter(row, above)
+        elif kind != 0:
+            for i in range(stride):
+                left = row[i - 3] if i >= 3 else 0
+                corner = above[i - 3] if i >= 3 else 0
+                guess = (left + above[i]) // 2 if kind == 3 else paeth(left, above[i], corner)
+                row[i] = (row[i] + guess) & 255
+
+        rows.append(bytes(row))
+        above = row
+
+    return width, height, b"".join(rows)
+
+
+def sub_filter(row):
+    """Row with each byte plus the one a pixel to its left (running sum per channel)."""
+    out = bytearray(len(row))
+
+    for channel in range(3):
+        out[channel::3] = bytes(v & 255 for v in accumulate(row[channel::3]))
+
+    return out
+
+
+def up_filter(row, above):
+    """Row plus the row above, per byte modulo 256, on whole integers."""
+    low, high = int.from_bytes(b"\x7f" * len(row)), int.from_bytes(b"\x80" * len(row))
+    left, up = int.from_bytes(row), int.from_bytes(above)
+    total = ((left & low) + (up & low)) ^ ((left ^ up) & high)
+
+    return bytearray(total.to_bytes(len(row)))
+
+
+def paeth(left, up, corner):
+    estimate = left + up - corner
+    best = min((abs(estimate - v), n) for n, v in enumerate((left, up, corner)))
+
+    return (left, up, corner)[best[1]]
+
+
+# Columns the panel may cover when it appears after the first frame.
+PANEL_STRIP = 100
+
+
+def picker_screenshot():
+    """Print, pick the first screen: the saved PNG is the desktop without the picker."""
+    with tempfile.TemporaryDirectory(prefix="wm-shots-") as pictures:
+        with picker_session(env={"XDG_PICTURES_DIR": pictures}) as s:
+            before = frame(s)
+            open_picker(s)
+            s.send("ctrl+1")
+            released(s)
+            s.send("1")
+            released(s)
+            s.send("Return")
+
+            # The still session of the choice ends once the file is written.
+            line(s.portal_log, rb"-> wm_share_v1@\d+\.still_source")
+            line(s.portal_log, rb"-> wm_share_session_v1@\d+\.stop")
+            saved = list((Path(pictures) / "Screenshots").glob("Screenshot from *.png"))
+            assert len(saved) == 1, saved
+            width, height, rgb = read_png(saved[0])
+            assert (width, height) == SIZE, (width, height)
+
+            # Right of the panel strip the file is the bare desktop: no scrim, no dialog.
+            row, strip = SIZE[0] * 3, PANEL_STRIP * 3
+
+            for y in range(SIZE[1]):
+                start = y * row + strip
+                assert rgb[start : y * row + row] == bytes(before.data[start : y * row + row]), y
+
+            s.finish()
 
 
 # Allow button of the consent dialog (560x330 centered in 640x480): its left padding.
