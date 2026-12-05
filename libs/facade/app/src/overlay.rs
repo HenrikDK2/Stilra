@@ -3,7 +3,7 @@
 
 use std::error::Error;
 
-use crate::{NamedView, PixelCanvas, Runtime};
+use crate::{NamedView, PixelCanvas, RegionBackdrop, Runtime};
 use std::{ops::ControlFlow, os::fd::AsFd};
 use stilra_sys::{event::Signals, peercred};
 use stilra_ui::{Painter, Shapes};
@@ -333,25 +333,28 @@ impl Overlay {
         let scale = view.scale();
         let size = view.size();
         let logical = (size.width as i32, size.height as i32);
-        view.paint(&self.shm, &self.queue, |physical, memory| {
-            if let Some(bounds) = bounds {
-                let surface = stilra_ui::Rect::new(0, 0, logical.0, logical.1);
-                let bounds = bounds.intersection(surface);
-                self.canvas.paint_region(
-                    physical,
-                    memory,
-                    bounds.scaled(scale),
-                    self.background,
-                    |pixels| {
-                        paint(
-                            &mut Painter::in_region(pixels, bounds, scale, &mut self.shapes),
-                            size,
-                        )
-                    },
-                );
-                return;
-            }
+        if let Some(bounds) = bounds {
+            let surface = stilra_ui::Rect::new(0, 0, logical.0, logical.1);
+            let bounds = bounds.intersection(surface);
+            view.paint_region(
+                &self.shm,
+                &self.queue,
+                &mut self.canvas,
+                RegionBackdrop {
+                    region: bounds,
+                    color: self.background,
+                },
+                |pixels| {
+                    paint(
+                        &mut Painter::in_region(pixels, bounds, scale, &mut self.shapes),
+                        size,
+                    );
+                },
+            )?;
+            return Ok(());
+        }
 
+        view.paint(&self.shm, &self.queue, |physical, memory| {
             self.canvas.paint(physical, memory, |pixels| {
                 pixels.fill(self.background);
                 paint(

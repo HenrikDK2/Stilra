@@ -1,7 +1,7 @@
 //! Painting of the host's overlays into shm buffers.
 use super::{
     host::Host,
-    layout::Layout,
+    layout::{DIALOG_SIZE, Layout},
     model::Purpose,
     paint::{self, View},
     session::State,
@@ -9,7 +9,7 @@ use super::{
     ui::painter::Painter,
 };
 
-use stilra_app::PixelCanvas;
+use stilra_app::{PixelCanvas, RegionBackdrop};
 use stilra_ui::{Look, Rect, Rgba, Scale, Shapes, Text};
 use wayland_client::{EventQueue, protocol::wl_shm::WlShm};
 
@@ -64,7 +64,8 @@ impl Host {
                     };
                     let bounds = bounds.intersection(surface_bounds);
 
-                    let bounds = (width >= 1920 && height >= 1080).then_some(bounds);
+                    let bounds = ((layout.dialog.width, layout.dialog.height) == DIALOG_SIZE)
+                        .then_some(bounds);
                     paint.view(surface, bounds, dim, |painter, _, _| {
                         let view = View {
                             model: &active.model,
@@ -165,32 +166,29 @@ impl OverlayPaint<'_> {
         let text = self
             .text
             .get_or_insert_with(|| Text::from_look(look).without_fallback_discovery());
-        let committed = surface
-            .paint(self.shm, &self.queue.handle(), |physical, memory| {
-                if let Some(bounds) = bounds {
-                    self.canvas.paint_region(
-                        physical,
-                        memory,
-                        bounds.scaled(scale),
-                        DIM.premultiplied_argb(),
-                        |pixels| {
-                            let mut painter = Painter {
-                                ui: stilra_ui::Painter::in_region(
-                                    pixels,
-                                    bounds,
-                                    scale,
-                                    self.shapes,
-                                ),
-                                text,
-                                theme: &look.theme,
-                            };
+        let queue = self.queue.handle();
 
-                            draw(&mut painter, width, height);
-                        },
-                    );
-                    return;
-                }
+        let committed = if let Some(bounds) = bounds {
+            surface.paint_region(
+                self.shm,
+                &queue,
+                self.canvas,
+                RegionBackdrop {
+                    region: bounds,
+                    color: DIM.premultiplied_argb(),
+                },
+                |pixels| {
+                    let mut painter = Painter {
+                        ui: stilra_ui::Painter::in_region(pixels, bounds, scale, self.shapes),
+                        text,
+                        theme: &look.theme,
+                    };
 
+                    draw(&mut painter, width, height);
+                },
+            )
+        } else {
+            surface.paint(self.shm, &queue, |physical, memory| {
                 self.canvas.paint(physical, memory, |pixels| {
                     backdrop(pixels, scale, look);
 
@@ -205,7 +203,8 @@ impl OverlayPaint<'_> {
                     draw(&mut painter, width, height);
                 });
             })
-            .unwrap_or(false);
+        }
+        .unwrap_or(false);
 
         self.committed |= committed;
         committed

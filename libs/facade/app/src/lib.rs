@@ -40,6 +40,8 @@ pub mod timed_overlay;
 pub use config::{Config, ConfigModel};
 pub use layers::{LayerViews, OutputModel, ViewFrame};
 pub use lock_views::LockViews;
+#[cfg(feature = "ui")]
+pub use named::RegionBackdrop;
 pub use named::{NamedView, ViewRole};
 mod mailbox;
 pub use mailbox::Mailbox;
@@ -79,30 +81,24 @@ impl PixelCanvas {
         target.copy_pixels(0, &self.0);
     }
 
-    /// Paint a packed rectangle in physical pixels and fill its surroundings.
-    ///
-    /// ```
-    /// # use stilra_app::{PixelCanvas, Size, OutputMemory};
-    /// # fn draw(memory: &mut OutputMemory) {
-    /// use stilra_ui::Rect;
-    /// PixelCanvas::default().paint_region(Size::new(8, 8), memory,
-    ///     Rect::new(1, 1, 2, 2), 0, |pixels| pixels.fill(0xffffffff));
-    /// # }
-    /// ```
     #[cfg(feature = "ui")]
-    pub fn paint_region(
+    fn write_region(
         &mut self,
         size: Size,
         target: &mut OutputMemory,
-        region: stilra_ui::Rect,
-        backdrop: u32,
+        backdrop: RegionBackdrop,
+        fill_surroundings: bool,
         paint: impl FnOnce(&mut [u32]),
     ) {
+        let RegionBackdrop { region, color } = backdrop;
         assert!(region.x >= 0 && region.y >= 0);
         assert!(region.right() <= size.width as i32 && region.bottom() <= size.height as i32);
 
         if region.is_empty() {
-            target.fill_pixels(0, size.area(), backdrop);
+            if fill_surroundings {
+                target.fill_pixels(0, size.area(), color);
+            }
+
             return;
         }
 
@@ -112,15 +108,19 @@ impl PixelCanvas {
         let width = region.width as usize;
         let len = width * region.height as usize;
         self.0.truncate(len);
-        self.0.fill(backdrop);
-        self.0.resize(len, backdrop);
+        self.0.fill(color);
+        self.0.resize(len, color);
         paint(&mut self.0);
 
         if width == stride {
-            target.fill_pixels(0, top * stride, backdrop);
             target.copy_pixels(top * stride, &self.0);
-            let end = top * stride + len;
-            target.fill_pixels(end, size.area() - end, backdrop);
+
+            if fill_surroundings {
+                target.fill_pixels(0, top * stride, color);
+                let end = top * stride + len;
+                target.fill_pixels(end, size.area() - end, color);
+            }
+
             return;
         }
 
@@ -128,12 +128,18 @@ impl PixelCanvas {
 
         for (row, pixels) in self.0.chunks_exact(width).enumerate() {
             let start = (top + row) * stride + left;
-            target.fill_pixels(end, start - end, backdrop);
+
+            if fill_surroundings {
+                target.fill_pixels(end, start - end, color);
+            }
+
             target.copy_pixels(start, pixels);
             end = start + width;
         }
 
-        target.fill_pixels(end, size.area() - end, backdrop);
+        if fill_surroundings {
+            target.fill_pixels(end, size.area() - end, color);
+        }
     }
 }
 

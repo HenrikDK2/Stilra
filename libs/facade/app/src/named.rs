@@ -1,6 +1,10 @@
 //! Keyed input routing and buffered presentation for transient views.
+#[cfg(feature = "ui")]
+use crate::PixelCanvas;
 use crate::{OutputMemory, wl::*};
 use std::sync::Arc;
+#[cfg(feature = "ui")]
+use stilra_ui::Rect;
 use wayland_client::{
     Dispatch, QueueHandle,
     protocol::{
@@ -52,11 +56,27 @@ impl ViewRole {
 /// ```
 pub struct NamedView<K> {
     key: K,
-    target: BufferedSurface,
+    target: BufferedSurface<Option<RegionBackdrop>>,
     role: ViewRole,
     logical: Size,
     dirty: bool,
 }
+
+#[cfg(feature = "ui")]
+#[derive(Clone, Copy, PartialEq, Eq)]
+/// The logical content bounds and uniform premultiplied ARGB surrounding them.
+///
+/// ```
+/// use stilra_app::{RegionBackdrop, ui::Rect};
+/// let backdrop = RegionBackdrop { region: Rect::new(10, 10, 40, 40), color: 0x66000000 };
+/// ```
+pub struct RegionBackdrop {
+    pub region: Rect,
+    pub color: u32,
+}
+
+#[cfg(not(feature = "ui"))]
+type RegionBackdrop = ();
 
 impl<K: Copy + Send + Sync + 'static> NamedView<K> {
     pub fn new<D>(
@@ -159,6 +179,56 @@ impl<K: Copy + Send + Sync + 'static> NamedView<K> {
             + Dispatch<WlCallback, FrameTicket>
             + 'static,
     {
+        self.paint_slot(shm, queue, |size, memory, backdrop| {
+            *backdrop = None;
+            draw(size, memory);
+        })
+    }
+
+    /// Paint a logical region over a uniform premultiplied backdrop.
+    /// A slot with the same region and backdrop only needs its content rewritten.
+    ///
+    /// ```ignore
+    /// let backdrop = RegionBackdrop { region: bounds, color: 0x66000000 };
+    /// view.paint_region(shm, queue, &mut canvas, backdrop, |pixels| {
+    ///     pixels.fill(0xffffffff);
+    /// })?;
+    /// ```
+    #[cfg(feature = "ui")]
+    pub fn paint_region<D>(
+        &mut self,
+        shm: &WlShm,
+        queue: &QueueHandle<D>,
+        canvas: &mut PixelCanvas,
+        mut backdrop: RegionBackdrop,
+        draw: impl FnOnce(&mut [u32]),
+    ) -> Result<bool, Error>
+    where
+        D: Dispatch<WlShmPool, ()>
+            + Dispatch<WlBuffer, Arc<BufferData>>
+            + Dispatch<WlCallback, FrameTicket>
+            + 'static,
+    {
+        backdrop.region = backdrop.region.scaled(self.scale());
+        self.paint_slot(shm, queue, |size, memory, previous| {
+            let fill_surroundings = *previous != Some(backdrop);
+            canvas.write_region(size, memory, backdrop, fill_surroundings, draw);
+            *previous = Some(backdrop);
+        })
+    }
+
+    fn paint_slot<D>(
+        &mut self,
+        shm: &WlShm,
+        queue: &QueueHandle<D>,
+        draw: impl FnOnce(Size, &mut OutputMemory, &mut Option<RegionBackdrop>),
+    ) -> Result<bool, Error>
+    where
+        D: Dispatch<WlShmPool, ()>
+            + Dispatch<WlBuffer, Arc<BufferData>>
+            + Dispatch<WlCallback, FrameTicket>
+            + 'static,
+    {
         if !self.pending() {
             return Ok(false);
         }
@@ -169,7 +239,9 @@ impl<K: Copy + Send + Sync + 'static> NamedView<K> {
         else {
             return Ok(false);
         };
-        draw(slot.size(), slot.pixels().0);
+        let size = slot.size();
+        let (memory, backdrop) = slot.pixels();
+        draw(size, memory, backdrop);
         slot.present(SurfaceDamage::Full);
         self.dirty = false;
         Ok(true)
