@@ -8,6 +8,7 @@ workspace = true
 
 [dependencies]
 stilra-color = { workspace = true }
+stilra-desktop = { workspace = true }
 stilra-keymap = { workspace = true }
 stilra-os = { workspace = true }
 wm-x11 = { workspace = true }

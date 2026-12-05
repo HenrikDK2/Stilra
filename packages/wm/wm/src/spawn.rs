@@ -6,9 +6,10 @@ use std::{
     ffi::OsStr,
     os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
-    process::{Child, Command, Stdio},
+    process::Stdio,
 };
 
+use stilra_desktop::{Children, Launch};
 use stilra_sys::event::{Poll, Signals};
 use wayland_server::DisplayHandle;
 
@@ -37,11 +38,11 @@ fn executable(word: &str) -> Option<PathBuf> {
 }
 
 pub struct Programs {
-    terminal: Option<Command>,
-    launcher: Option<Command>,
+    terminal: Option<Launch>,
+    launcher: Option<Launch>,
     /// Resolved `spawn` binding commands, indexed like `Keys::commands`; `None` when not found.
-    spawns: Vec<Option<Command>>,
-    children: Vec<Child>,
+    spawns: Vec<Option<Launch>>,
+    children: Children,
     socket: String,
     wallpaper: Companion,
     panel: Companion,
@@ -63,7 +64,7 @@ impl Programs {
             terminal: None,
             launcher: None,
             spawns: Vec::new(),
-            children: Vec::new(),
+            children: Children::default(),
             socket: socket.clone(),
             wallpaper: Companion::new("wallpaper"),
             panel: Companion::new("panel"),
@@ -90,7 +91,7 @@ impl Programs {
     }
 
     /// Builds the command for a configured command line, or `None` when its program is absent.
-    fn resolve(&self, spec: &str, socket: &str) -> Option<Command> {
+    fn resolve(&self, spec: &str, socket: &str) -> Option<Launch> {
         let words = wm_core::config::command_words(spec).ok()?;
         let mut args = words.iter();
         let exe = args.next()?;
@@ -106,67 +107,56 @@ impl Programs {
         executable: &OsStr,
         args: impl IntoIterator<Item = impl AsRef<OsStr>>,
         socket: &str,
-    ) -> Command {
-        let mut cmd = self.session_command(executable, args, socket);
-        cmd.stdout(Stdio::null());
-        cmd
+    ) -> Launch {
+        let mut launch = self.session_command(executable, args, socket);
+        launch.command_mut().stdout(Stdio::null());
+        launch
     }
 
-    /// A child command with the session environment and default signals; stdout inherited.
+    /// A child with the session environment and default signals; stdout inherited.
     fn session_command(
         &self,
         executable: &OsStr,
         args: impl IntoIterator<Item = impl AsRef<OsStr>>,
         socket: &str,
-    ) -> Command {
-        let mut cmd = Command::new(executable);
-
-        if let Some((display, auth)) = &self.display {
-            cmd.env("DISPLAY", display).env("XAUTHORITY", auth);
-        } else {
-            cmd.env_remove("DISPLAY");
-        }
-
-        cmd.args(args)
+    ) -> Launch {
+        let mut launch = Launch::new(executable)
+            .args(args)
             .envs(SESSION_ENV)
-            .env("WAYLAND_DISPLAY", socket)
-            .env_remove("WAYLAND_SOCKET")
-            .stdin(Stdio::null());
-        self.signals.restore_in_child(&mut cmd);
-        cmd
+            .env("WAYLAND_DISPLAY", socket);
+
+        launch = match &self.display {
+            Some((display, auth)) => launch.env("DISPLAY", display).env("XAUTHORITY", auth),
+            None => launch.env_remove("DISPLAY"),
+        };
+
+        self.signals.restore_in_child(launch.command_mut());
+        launch
     }
 
     pub fn start(&mut self, words: &[String], socket: &str) -> std::io::Result<u32> {
-        let child = self
-            .command(words[0].as_ref(), &words[1..], socket)
-            .spawn()?;
-        let pid = child.id();
-        self.children.push(child);
+        let mut launch = self.command(words[0].as_ref(), &words[1..], socket);
 
-        Ok(pid)
+        self.children.spawn(&mut launch)
     }
 
     pub fn launch(&mut self, terminal: bool) -> std::io::Result<u32> {
-        let cmd = if terminal {
+        let launch = if terminal {
             &mut self.terminal
         } else {
             &mut self.launcher
         };
-        let child = cmd.as_mut().ok_or(std::io::ErrorKind::NotFound)?.spawn()?;
-        let pid = child.id();
-        self.children.push(child);
 
-        Ok(pid)
+        self.children
+            .spawn(launch.as_mut().ok_or(std::io::ErrorKind::NotFound)?)
     }
 
     /// Starts the `spawn` command at `index` of `Keys::commands`.
     pub fn spawn(&mut self, index: usize) -> std::io::Result<u32> {
-        let command = self.spawns.get_mut(index).and_then(Option::as_mut);
-        let child = command.ok_or(std::io::ErrorKind::NotFound)?.spawn()?;
-        let pid = child.id();
-        self.children.push(child);
+        let launch = self.spawns.get_mut(index).and_then(Option::as_mut);
 
-        Ok(pid)
+        self.children
+            .spawn(launch.ok_or(std::io::ErrorKind::NotFound)?)
     }
 
     pub fn wallpaper(&mut self, args: Option<Vec<String>>) -> std::io::Result<()> {
@@ -202,9 +192,9 @@ impl Programs {
             return Ok(());
         };
 
-        let cmd = self.session_command(&words[0], &words[1..], &self.socket);
+        let launch = self.session_command(&words[0], &words[1..], &self.socket);
 
-        self.portal.spawn(cmd, handle)
+        self.portal.spawn(launch, handle)
     }
 
     /// Resets the respawn backoff; the portal sent `wm_share_v1.ready`.
@@ -236,8 +226,7 @@ impl Programs {
     }
 
     pub fn reap(&mut self) -> [(&'static str, std::io::Result<()>); 2] {
-        self.children
-            .retain_mut(|c| matches!(c.try_wait(), Ok(None)));
+        self.children.reap();
         [
             (
                 "Wallpaper",

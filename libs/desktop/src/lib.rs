@@ -1,7 +1,8 @@
 //! Desktop entries and key files: app ID to `.desktop`, `Exec` field codes, localized names,
 //! `StartupWMClass`, `NoDisplay`, and file name to MIME type.
 //!
-//! Standard library plus `stilra-os` only. Nothing here reads a directory before the first query.
+//! Standard library plus `stilra-os` and `stilra-sys` (new sessions for launches).
+//! Nothing here reads a directory before the first query.
 //!
 //! ```no_run
 //! use stilra_desktop::{Applications, MimeGlobs};
@@ -24,11 +25,13 @@ mod dirs;
 mod entry;
 mod exec;
 pub mod ini;
+mod launch;
 mod locale;
 mod mime;
 
 pub use applications::Applications;
 pub use dirs::{application_dirs, data_dirs, mime_dirs};
 pub use entry::DesktopEntry;
+pub use launch::{Children, Launch};
 pub use locale::Locale;
 pub use mime::MimeGlobs;

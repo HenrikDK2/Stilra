@@ -8,6 +8,7 @@ workspace = true
 
 [dependencies]
 stilra-os = { workspace = true }
+stilra-sys = { workspace = true }
 
 [dev-dependencies]
 stilra-test = { workspace = true }
