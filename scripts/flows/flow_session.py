@@ -105,7 +105,7 @@ class Session:
 
         selection = "VK_LOADER_DRIVERS_SELECT"
         driver_override = self.env.keys() & {selection, "VK_DRIVER_FILES", "VK_ICD_FILENAMES"}
-        wm_env = {"VK_LOADER_LAYERS_DISABLE": "*"}
+        wm_env = {"VK_LOADER_LAYERS_DISABLE": (env or {}).get("VK_LOADER_LAYERS_DISABLE", "*")}
 
         # Skip hardware ICD initialization when a fixture explicitly requests lavapipe.
         if not driver_override:

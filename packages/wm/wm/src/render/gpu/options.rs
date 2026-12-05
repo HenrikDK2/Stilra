@@ -26,10 +26,9 @@ impl std::str::FromStr for Selection {
 }
 
 impl Selection {
-    pub fn prepare(&self) -> Result<()> {
-        if *self != Self::Software
-            && std::env::var_os("VK_LOADER_LAYERS_DISABLE").as_deref() != Some("*".as_ref())
-        {
+    pub fn prepare() -> Result<()> {
+        // Software composition also opens Vulkan when a client submits a GPU dma-buf.
+        if std::env::var_os("VK_LOADER_LAYERS_DISABLE").as_deref() != Some("*".as_ref()) {
             return Err(Command::new(std::env::current_exe()?)
                 .args(std::env::args_os().skip(1))
                 .env("VK_LOADER_LAYERS_DISABLE", "*")

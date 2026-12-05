@@ -82,7 +82,9 @@ def pixels_and_disconnect(env):
     red = bytes((255, 0, 0))
     green = bytes((0, 255, 0))
 
-    with session(env=env) as s:
+    # Start wm as a desktop session would. Only the fixture sets up its loader.
+    with session(env={**env, "VK_LOADER_LAYERS_DISABLE": None}) as s:
+        s.env["VK_LOADER_LAYERS_DISABLE"] = "*"
         p = client(s, "dma-gpu")
         frame(s, p)
         s.pixels((16, 16, red), (315, 235, red))
