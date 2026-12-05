@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 from flow_session import BIN, line, session
 from layout_flow import FOCUS
 from panel_audio_fixture import connected, endpoint
+from panel_geometry import level_center
 from session_io import dump_frame
 
 
@@ -149,12 +150,12 @@ def panel_arrangement():
             status = current.pixels()
             assert closed != status
             current.send("Tab", "Right")
-            line(current.wm.stderr, rb"wl_surface.*damage\(94,")
+            line(current.wm.stderr, rb"wl_surface.*damage\((94|0),")
             line(current.wm.stderr, rb"wl_buffer.*release")
             detail = current.pixels()
             assert detail != status
             current.send("Escape")
-            line(current.wm.stderr, rb"wl_surface.*damage\(94,")
+            line(current.wm.stderr, rb"wl_surface.*damage\((94|0),")
             line(current.wm.stderr, rb"wl_buffer.*release")
             assert current.pixels() != detail
             current.send("Escape")
@@ -168,7 +169,7 @@ def panel_arrangement():
 def status_frame(current, panel, changed=True):
     if changed:
         # A concurrent minute tick can also request a frame callback.
-        line(panel.stderr, rb"wl_surface.*\.damage\(8,")
+        line(panel.stderr, rb"wl_surface.*\.damage\((8|0),")
 
     line(panel.stderr, b"panel-frame-ready")
     pixels = dump_frame(current.fd, current.path / "frame").split(b"\n255\n", 1)[1]
@@ -296,10 +297,16 @@ def panel_notification_pixels():
         current.finish()
 
 
-def notification_reply(current, panel):
-    for action in (["move", "35", "576"], ["button", "left", "down"], ["button", "left", "up"]):
+def click_status_cell(current, center):
+    x, y = center
+
+    for action in (["move", str(x), str(y)], ["button", "left", "down"], ["button", "left", "up"]):
         pointer = current.process([BIN / "wm-bench", "pointer", *action], stdout=subprocess.DEVNULL)
         assert pointer.wait() == 0
+
+
+def notification_reply(current, panel):
+    click_status_cell(current, level_center(720, 0))
 
     damage = rb"wl_surface.*damage\(0, 0, 242, 104\)"
     line(panel.stderr, damage)
@@ -325,12 +332,10 @@ def notification_reply(current, panel):
 def media_title_pages(current, panel):
     title = "Long mixed-width title · " * 12 + "Final movement"
     current.process([BIN / "examples/panel-player", title])
-    line(panel.stderr, b"widget-redraw")
+    line(panel.stderr, rb"(widget|full)-redraw")
     line(panel.stderr, b"panel-frame-ready")
 
-    for action in (["move", "35", "576"], ["button", "left", "down"], ["button", "left", "up"]):
-        pointer = current.process([BIN / "wm-bench", "pointer", *action], stdout=subprocess.DEVNULL)
-        assert pointer.wait() == 0
+    click_status_cell(current, level_center(720, 0))
 
     damage = rb"wl_surface.*damage\(0, 0, 242, 104\)"
     line(panel.stderr, damage)

@@ -3,6 +3,7 @@
 use super::{Kind, Widget};
 use crate::providers::Workspace;
 use stilra_color::Rgba;
+use stilra_raster::IconKind;
 use stilra_ui::Theme;
 
 #[derive(Default, PartialEq)]
@@ -57,17 +58,18 @@ impl Widget {
                 colors.outline = theme.on_rec;
             }
             Kind::Status(indicator) => {
-                colors.icon = if indicator.available {
-                    theme.text1
-                } else {
-                    theme.text3
+                // Accent only marks state: active is accent, off is dim, the chevron is
+                // a plain affordance. `detail` colors rings and dots, `outline` ring tracks.
+                colors.icon = match indicator.icon {
+                    IconKind::ChevronRight => theme.text3,
+                    IconKind::Battery { level, charging } if level < 15 && !charging => {
+                        theme.danger
+                    }
+                    _ if indicator.available => theme.accent_text,
+                    _ => theme.text3,
                 };
-                colors.detail = theme.badge;
-                colors.text = if indicator.badge.is_some() {
-                    theme.ink
-                } else {
-                    theme.text2
-                };
+                colors.detail = theme.accent;
+                colors.outline = theme.track;
             }
             Kind::Clock => {
                 colors.text = theme.text1;

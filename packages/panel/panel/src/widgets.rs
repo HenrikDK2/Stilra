@@ -1,5 +1,6 @@
 mod colors;
 mod overflow;
+pub mod status;
 pub use colors::Colors;
 use overflow::TILE_PITCH;
 
@@ -45,7 +46,6 @@ impl Kind {
 pub struct Widget {
     pub rect: Rect,
     pub kind: Kind,
-    pub caption: Option<String>,
     /// An app tile that does not fit above the status group.
     pub overflow: bool,
 }
@@ -53,6 +53,8 @@ pub struct Widget {
 pub struct Rail {
     pub widgets: Vec<Widget>,
     pub status: Rect,
+    /// Separators inside the status card: above the chevron row, between groups.
+    pub status_lines: [Rect; 2],
     /// Line between the switcher and the app section; empty without apps.
     pub separator: Rect,
     /// Top of the first app tile.
@@ -78,7 +80,6 @@ impl Rail {
             widgets.push(Widget {
                 rect,
                 kind,
-                caption: None,
                 overflow: false,
             });
         };
@@ -108,17 +109,17 @@ impl Rail {
 
         // Hidden until a capture session exists; `live/rail.rs` places it above the status group.
         add(rect(9, 0, 54, 44), Kind::Live(0));
-        let base = h - 377;
-        let group = rect(9, base, 54, 287);
 
-        for i in 0..10 {
-            add(rect(15, base + 3 + i * 28, 42, 28), Kind::Hidden)
+        for _ in 0..10 {
+            add(Rect::default(), Kind::Hidden)
         }
 
-        add(rect(9, h - 82, 54, 70), Kind::Clock);
+        let clock_top = h - status::CLOCK_BOTTOM - status::CLOCK_HEIGHT;
+        add(rect(8, clock_top, 56, status::CLOCK_HEIGHT), Kind::Clock);
         let mut rail = Self {
             widgets,
-            status: group,
+            status: Rect::default(),
+            status_lines: [Rect::default(); 2],
             separator: if plan.apps.is_empty() {
                 Rect::default()
             } else {
@@ -131,74 +132,29 @@ impl Rail {
             live_open: false,
         };
 
-        rail.update_status(status.indicators(), status.track_title(), |_| {});
+        rail.update_status(status.indicators(), |_| {});
 
         rail
     }
 
-    pub fn update_status(
-        &mut self,
-        values: [Option<Indicator>; 10],
-        title: &str,
-        mut dirty: impl FnMut(usize),
-    ) {
+    /// Shows `values` in the status slots, packed against the clock, and moves the
+    /// card, its separators and the cells when the visible set changes.
+    pub fn update_status(&mut self, values: [Option<Indicator>; 10], mut dirty: impl FnMut(usize)) {
         let end = self.widgets.len() - 1;
-        // Bound the rail label independently of the complete MPRIS metadata.
-        let short = title.char_indices().nth(6).map(|(end, _)| &title[..end]);
-        let prefix = short.unwrap_or(title);
-        let suffix = if short.is_some() { "…" } else { "" };
         let start = end - values.len();
-        let first = end - values.iter().flatten().count();
-        // The chevron is always present. Changing the first visible row also
-        // moves the rounded top of the shared status background.
-        let top = self.widgets[first].rect.y - 3;
-
-        if self.status.y != top {
-            for (index, widget) in self.widgets[start..end].iter().enumerate() {
-                if widget.rect.y == self.status.y + 3 || start + index == first {
-                    dirty(start + index + 1);
-                }
-            }
-
-            self.status.height += self.status.y - top;
-            self.status.y = top;
-        }
-
         let mut visible = values.into_iter().flatten().rev();
 
         for index in (start..end).rev() {
             let widget = &mut self.widgets[index];
             let value = visible.next();
-            let media = value.is_some_and(|item| {
-                matches!(
-                    item.icon,
-                    stilra_raster::IconKind::Play | stilra_raster::IconKind::Pause
-                )
-            });
 
             match (widget.kind, value) {
                 (Kind::Hidden, None) => continue,
-                (Kind::Status(old), Some(new))
-                    if old == new
-                        && (!media
-                            || widget.caption.as_deref().unwrap_or("").strip_suffix(suffix)
-                                == Some(prefix)) =>
-                {
-                    continue;
-                }
-
+                (Kind::Status(old), Some(new)) if old == new => continue,
                 _ => {}
             }
 
             widget.kind = value.map_or(Kind::Hidden, Kind::Status);
-            widget.caption = value.and_then(|indicator| match indicator.icon {
-                _ if media && !prefix.is_empty() => Some(format!("{prefix}{suffix}")),
-                _ if indicator.percent.is_some() => {
-                    indicator.percent.map(|level| format!("{level}%"))
-                }
-                stilra_raster::IconKind::Battery { level, .. } => Some(format!("{level}%")),
-                _ => indicator.badge.map(|count| count.to_string()),
-            });
 
             if value.is_none() {
                 self.pointer.forget(index);
@@ -208,11 +164,27 @@ impl Rail {
             dirty(index + 1);
         }
 
-        // The chip follows the status group's top edge, and the dock fits above both;
-        // moving either repaints everything.
-        let moved = self.reposition_live();
+        let slots = std::array::from_fn(|slot| match self.widgets[start + slot].kind {
+            Kind::Status(indicator) => Some(indicator),
+            _ => None,
+        });
+        let clock_top = self.widgets[end].rect.y;
+        let placement = status::place(clock_top, &slots);
+        let mut moved = self.status != placement.card || self.status_lines != placement.lines;
 
-        if self.fit_dock() || moved {
+        for (slot, rect) in placement.cells.into_iter().enumerate() {
+            moved |= self.widgets[start + slot].rect != rect;
+            self.widgets[start + slot].rect = rect;
+        }
+
+        self.status = placement.card;
+        self.status_lines = placement.lines;
+
+        // A moved card repaints everything; the chip follows the card's top edge and
+        // the dock fits above both.
+        let live = self.reposition_live();
+
+        if self.fit_dock() || live || moved {
             dirty(0);
         }
     }
@@ -278,8 +250,13 @@ impl Widget {
     }
 
     pub fn paint_bounds(&self) -> Rect {
-        if matches!(self.kind, Kind::Status(_) | Kind::Hidden) {
-            return self.rect.inset(-7);
+        match self.kind {
+            Kind::Hidden => return Rect::default(),
+            // Full card width: rings, dots and the focus outline stay inside.
+            Kind::Status(_) => {
+                return Rect::new(8, self.rect.y - 2, 56, self.rect.height + 4);
+            }
+            _ => {}
         }
 
         let mut bounds = self.rect.inset(-4);

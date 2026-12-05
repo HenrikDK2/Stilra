@@ -3,6 +3,7 @@ mod detail;
 mod dock_icon;
 mod drawer;
 mod live;
+mod status;
 use crate::{
     Content,
     providers::Workspace,
@@ -83,29 +84,14 @@ impl<'a> Painter<'a> {
         self.ui.glyph(index, kind, rect, size, color);
     }
 
-    fn status_rects(rect: Rect, indicator: crate::providers::Indicator) -> (Rect, Rect) {
-        if indicator.badge.is_some() {
-            let size = 15.min(rect.height);
-            return (
-                rect,
-                Rect::new(rect.x + rect.width - size, rect.y, size, size),
-            );
-        }
-
-        let icon_height = rect.height * 2 / 3;
-
-        (
-            Rect::new(rect.x, rect.y, rect.width, icon_height),
-            Rect::new(
-                rect.x,
-                rect.y + icon_height,
-                rect.width,
-                rect.height - icon_height,
-            ),
-        )
-    }
-
-    fn decoration(&mut self, index: usize, widget: &Widget, colors: &Colors, radius: i32) {
+    fn decoration(
+        &mut self,
+        index: usize,
+        widget: &Widget,
+        colors: &Colors,
+        radius: i32,
+        drawer_open: bool,
+    ) {
         let rect = widget.rect;
 
         match widget.kind {
@@ -135,16 +121,7 @@ impl<'a> Painter<'a> {
                 }
             }
             Kind::Status(indicator) => {
-                let (icon, caption) = if widget.caption.is_some() {
-                    Self::status_rects(rect, indicator)
-                } else {
-                    (rect, Rect::default())
-                };
-                self.icon(index, indicator.icon, icon, 20, colors.icon);
-
-                if indicator.badge.is_some() {
-                    self.round(caption, 7, colors.detail, 0)
-                }
+                self.status_cell(index, rect, indicator, colors, drawer_open);
             }
             _ => {}
         }
@@ -170,16 +147,8 @@ impl<'a> Painter<'a> {
             self.round(rail.separator, 0, theme.separator, 0);
         }
 
-        self.round(
-            rail.status,
-            16,
-            if origin == Some(Origin::Status) {
-                theme.soft
-            } else {
-                theme.card
-            },
-            0,
-        );
+        self.status_card(rail, theme);
+        let drawer_open = origin == Some(Origin::Status);
 
         for (i, widget) in rail.widgets.iter().enumerate() {
             if widget.invisible() || !self.clip.intersects(widget.paint_bounds()) {
@@ -188,7 +157,12 @@ impl<'a> Painter<'a> {
 
             let mut colors = widget.colors(theme);
 
-            if matches!(widget.kind, Kind::Clock) && calendar_open {
+            let chevron = matches!(
+                widget.kind,
+                Kind::Status(indicator) if indicator.icon == IconKind::ChevronRight
+            );
+
+            if (matches!(widget.kind, Kind::Clock) && calendar_open) || (chevron && drawer_open) {
                 colors.fill = theme.soft;
             }
 
@@ -216,7 +190,7 @@ impl<'a> Painter<'a> {
                 colors.icon,
             );
 
-            self.decoration(i, widget, &colors, radius);
+            self.decoration(i, widget, &colors, radius, drawer_open);
 
             self.live_chip(&mut content.text, theme, widget, rail.live_open);
 
@@ -230,22 +204,6 @@ impl<'a> Painter<'a> {
                     let number = rail.workspace_at(i).unwrap_or(1);
                     label(numbers[number - 1], Style::Workspace, rect, colors.text);
                 }
-                Kind::Status(indicator) if widget.caption.is_some() => {
-                    let (_, caption) = Self::status_rects(rect, indicator);
-                    let value = widget.caption.as_deref().unwrap();
-
-                    if matches!(indicator.icon, IconKind::Play | IconKind::Pause) {
-                        self.ui.label_ellipsized(
-                            &mut content.text,
-                            value,
-                            Style::Date,
-                            caption,
-                            colors.text,
-                        );
-                    } else {
-                        label(value, Style::Date, caption, colors.text);
-                    }
-                }
                 Kind::Clock => {
                     let clock = &content.clock;
 
@@ -254,18 +212,14 @@ impl<'a> Painter<'a> {
                     } else {
                         &clock.hour24
                     };
-                    let band = |top: i32, height: i32| {
-                        Rect::new(
-                            rect.x,
-                            rect.y + rect.height * top / 70,
-                            rect.width,
-                            (rect.height * height / 70).max(1),
-                        )
-                    };
 
-                    label(hour, Style::Time, band(0, 22), colors.text);
-                    label(&clock.minute, Style::Time, band(22, 22), colors.text);
-                    label(&clock.date, Style::Date, band(49, 16), colors.detail);
+                    // Stacked HH over MM, each in its own half of the clock.
+                    let half = rect.height / 2;
+                    let hours = Rect::new(rect.x, rect.y, rect.width, half);
+                    let minutes = Rect::new(rect.x, rect.y + half, rect.width, half);
+
+                    label(hour, Style::Time, hours, colors.text);
+                    label(&clock.minute, Style::Time, minutes, colors.text);
                 }
                 _ => {}
             }

@@ -1,7 +1,7 @@
 //! Retained rasterizations a surface keeps across frames.
 
 use std::{collections::HashMap, mem::Discriminant};
-use stilra_raster::{FillRule, Icon, IconKind, Mask, Path};
+use stilra_raster::{Cap, FillRule, Icon, IconKind, Mask, Path};
 
 /// Rounded-shape masks kept; past this the cache restarts.
 const MASK_CACHE: usize = 512;
@@ -34,6 +34,7 @@ struct ShapeKey {
 #[derive(Default)]
 pub struct Shapes {
     masks: HashMap<ShapeKey, Mask>,
+    arcs: HashMap<(i32, i32, u16), Mask>,
     glyphs: HashMap<(usize, Discriminant<IconKind>), Icon>,
 }
 
@@ -72,6 +73,42 @@ impl Shapes {
             let mut mask = Mask::new(width as usize, height as usize);
 
             mask.fill(&path, FillRule::EvenOdd);
+
+            mask
+        })
+    }
+
+    /// Coverage of a ring `width` pixels wide in a `size` square, filled clockwise
+    /// from the top for `percent` (0..=100) of the turn.
+    pub(crate) fn arc(&mut self, size: i32, width: i32, percent: u16) -> &Mask {
+        let key = (size, width, percent);
+
+        if !self.arcs.contains_key(&key) && self.arcs.len() >= MASK_CACHE {
+            self.arcs.clear();
+        }
+
+        self.arcs.entry(key).or_insert_with(|| {
+            let center = size as f32 / 2.;
+            let radius = center - width as f32 / 2.;
+            let sweep = std::f32::consts::TAU * f32::from(percent) / 100.;
+            let steps = (percent as usize * 64 / 100).max(2);
+            let mut path = Path::new();
+
+            for step in 0..=steps {
+                let angle = sweep * step as f32 / steps as f32 - std::f32::consts::FRAC_PI_2;
+                let x = center + radius * angle.cos();
+                let y = center + radius * angle.sin();
+
+                if step == 0 {
+                    path.move_to(x, y);
+                } else {
+                    path.line_to(x, y);
+                }
+            }
+
+            let mut mask = Mask::new(size as usize, size as usize);
+
+            mask.stroke(&path, width as f32, Cap::Butt);
 
             mask
         })

@@ -30,6 +30,8 @@ pub struct Painter<'a> {
     clip: Rect,
 }
 
+mod gauge;
+
 impl<'a> Painter<'a> {
     /// `pixels` holds `(width * scale) * (height * scale)` rows of tightly
     /// packed pixels; `size` is the surface in logical pixels.

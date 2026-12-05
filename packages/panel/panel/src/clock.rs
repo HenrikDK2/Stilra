@@ -7,7 +7,6 @@ pub struct ClockReading {
     pub hour24: String,
     pub hour12: String,
     pub minute: String,
-    pub date: String,
     pub next_tick: Duration,
 }
 
@@ -37,7 +36,6 @@ impl ClockSource for TimeZone {
             hour24: local.hour24(),
             hour12: local.hour12(),
             minute: local.minute_text(),
-            date: local.date.short_date(),
             next_tick: Duration::from_secs(until_minute as u64)
                 - Duration::from_nanos(u64::from(elapsed.subsec_nanos())),
         }
