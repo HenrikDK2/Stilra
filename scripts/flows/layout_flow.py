@@ -70,10 +70,11 @@ def layout():
         s.send("b")
         line(c.stderr, b"key 48")
         s.send("Super+space")
-        line(s.wm.stderr, b"entered")
+        launcher_log = s.app_log(HELPER.name)
+        line(launcher_log, b"entered")
         s.pixels((160, 120, 255), (0, 0, DIM))
         s.send("a")
-        line(s.wm.stderr, b"key 30")
+        line(launcher_log, b"key 30")
         s.send("Escape")
         line(c.stderr, b"entered")
         s.pixels((0, 0, FOCUS), (160, 120, 95))
@@ -253,18 +254,20 @@ def retile():
 
 
 def terminals():
-    # WAYLAND_DEBUG belongs to each foot only. The shared pipe observes client-side events.
+    # Both foot processes append their client-side debug events to the env command's log.
     with session("--terminal", "env WAYLAND_DEBUG=1 foot -o cursor.blink=no cat") as s:
+        terminal_log = s.app_log("env")
+
         for i in range(2):
             s.send("Super+Return")
-            line(s.wm.stderr, rb"wl_keyboard#\d+\.enter")
+            line(terminal_log, rb"wl_keyboard#\d+\.enter")
 
         s.pixels((0, 0, FOCUS), (160, 0, DIM))
         s.send("a", "b", "c")
-        line(s.wm.stderr, rb"wl_keyboard#\d+\.key\(\d+, \d+, 46, 1\)")
+        line(terminal_log, rb"wl_keyboard#\d+\.key\(\d+, \d+, 46, 1\)")
         s.send("Super+d")
-        line(s.wm.stderr, rb"xdg_toplevel#\d+\.close")
-        line(s.wm.stderr, rb"xdg_toplevel#\d+\.configure\(316, 236")
+        line(terminal_log, rb"xdg_toplevel#\d+\.close")
+        line(terminal_log, rb"xdg_toplevel#\d+\.configure\(316, 236")
         s.pixels((160, 0, FOCUS))
         events = s.finish()
         assert sum(row[0] == "spawn" for row in events) == 2

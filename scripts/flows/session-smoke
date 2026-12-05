@@ -408,6 +408,7 @@ if __name__ == "__main__":
             "log-crash": logging_flow.crash,
             "log-check-config-stderr": logging_flow.check_config_stderr,
             "log-rotation": logging_flow.rotation,
+            "log-app-exit": logging_flow.app_exit,
             "log-filtering": logging_flow.filtering,
             "log-protocol": logging_flow.protocol,
             "kms-vrr-auto": kms_session_flow.kms_vrr_auto,

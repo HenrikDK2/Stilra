@@ -41,7 +41,7 @@ def files_config():
         (s.path / "config/stilra/config").write_text(config)
         line(s.wm.stderr, b"^config ok$")
         s.send("Super+Return")
-        line(s.wm.stderr, b"entered")
+        line(s.app_log(HELPER.name), b"entered")
         s.pixels((0, 0, FOCUS), (16, 16, 95))
         trace = s.finish()
         assert ["config", "error"] not in trace
@@ -62,10 +62,10 @@ def spawn():
 
         with session(config=config, env={"PATH": path}) as s:
             s.send("Super+E")
-            line(s.wm.stderr, b"entered")
+            line(s.app_log("files"), b"entered")
             s.pixels((16, 16, 63))
             s.send("Super+B")
-            line(s.wm.stderr, b"entered")
+            line(s.app_log(HELPER.name), b"entered")
             s.pixels((16, 16, 95))
             s.send("Super+M")
             config_path = s.path / "config/stilra/config"

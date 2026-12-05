@@ -6,12 +6,12 @@ use std::{
     io,
     os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
-    process::{Child, Command, Stdio},
+    process::{Command, Stdio},
 };
 
 use stilra_sys::inherit::new_session;
 
-use super::DesktopEntry;
+use super::{AppChild, DesktopEntry};
 
 /// Tests whether a path names a regular file with an executable bit.
 ///
@@ -79,6 +79,7 @@ const PRIVATE_ENV: [&str; 3] = [
 /// ```
 pub struct Launch {
     command: Command,
+    app_id: Option<String>,
 }
 
 impl Launch {
@@ -92,7 +93,10 @@ impl Launch {
             command.env_remove(name);
         }
 
-        Self { command }
+        Self {
+            command,
+            app_id: None,
+        }
     }
 
     /// The program is `argv[0]`; `None` for an empty vector.
@@ -156,15 +160,55 @@ impl Launch {
         &mut self.command
     }
 
-    pub fn spawn(&mut self) -> io::Result<Child> {
-        self.command.spawn()
+    /// Use the desktop entry or autostart ID for diagnostics.
+    pub fn app_id(mut self, id: impl Into<String>) -> Self {
+        self.app_id = Some(id.into());
+        self
+    }
+
+    /// Start an app and capture its output when the process logger is active.
+    pub fn spawn(&mut self) -> io::Result<AppChild> {
+        let program = self.command.get_program();
+        let fallback_id = Path::new(program)
+            .file_name()
+            .unwrap_or(program)
+            .to_string_lossy();
+        let id = self.app_id.as_deref().unwrap_or(&fallback_id);
+        let output = stilra_log::capture_app_output(id).and_then(|output| {
+            output
+                .map(|writer| Ok((writer.try_clone()?, writer)))
+                .transpose()
+        });
+
+        let capture = match output {
+            Ok(Some((stdout, stderr))) => {
+                self.command.stdout(stdout).stderr(stderr);
+                true
+            }
+            Ok(None) => false,
+            Err(error) => {
+                stilra_log::warn!("launch", app = id, "Cannot capture app output: {error}");
+                false
+            }
+        };
+
+        let result = self.command.spawn();
+
+        if capture {
+            // Stored commands can be launched again. Release both writer FDs now.
+            self.command
+                .stdout(Stdio::inherit())
+                .stderr(Stdio::inherit());
+        }
+
+        Ok(AppChild::new(result?, &self.command))
     }
 }
 
 impl DesktopEntry {
     /// A launch of the entry with `targets` filling its file codes. `None` without an `Exec`.
     pub fn launch(&self, targets: &[&str]) -> Option<Launch> {
-        Launch::from_argv(&self.command(targets)?)
+        Launch::from_argv(&self.command(targets)?).map(|launch| launch.app_id(&self.id))
     }
 }
 
@@ -181,7 +225,7 @@ impl DesktopEntry {
 /// ```
 #[derive(Default)]
 pub struct Children {
-    running: Vec<Child>,
+    running: Vec<AppChild>,
 }
 
 impl Children {

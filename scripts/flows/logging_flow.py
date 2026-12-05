@@ -3,7 +3,7 @@
 import signal
 import subprocess as sp
 
-from flow_session import BIN, HELPER, scratch, session
+from flow_session import BIN, HELPER, line, scratch, session
 
 
 def _logs(root):
@@ -86,6 +86,23 @@ def filtering():
             assert ("msg=input diagnostics enabled" in body) == input_debug
             assert ("msg=output diagnostics enabled" in body) == output_debug
             assert "level=Info component=wm category=startup" in body
+
+
+def app_exit():
+    with scratch() as root:
+        app = root / "fake-app"
+        app.write_text("#!/bin/sh\nprintf stdout-marker\nprintf stderr-marker >&2\nexit 3\n")
+        app.chmod(0o700)
+
+        with session(config=f'terminal = "{app}"\n') as current:
+            current.send("Super+Return")
+            pattern = rb"category=launch .*child_pid=[0-9]+ msg=exit status: 3$"
+            exit_line = line(current.wm.stderr, pattern)
+            assert b"command=" in exit_line and str(app).encode() in exit_line
+            current.finish()
+            logs = _logs(current.path)
+            assert (logs / "apps/fake-app.log").read_bytes() == b"stdout-markerstderr-marker"
+            assert exit_line.strip() in (logs / "wm.log").read_bytes()
 
 
 def protocol():

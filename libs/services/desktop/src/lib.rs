@@ -20,6 +20,7 @@
 
 #![forbid(unsafe_code)]
 
+mod app_child;
 mod applications;
 mod associations;
 mod dirs;
@@ -33,6 +34,7 @@ mod mime;
 mod sessions;
 pub use sessions::wayland_sessions;
 
+pub use app_child::AppChild;
 pub use applications::Applications;
 pub use associations::MimeHandlers;
 pub use dirs::{application_dirs, data_dirs, mime_dirs};

@@ -273,7 +273,7 @@ def osd_layout_key():
             with open(fifo) as arguments:
                 assert arguments.readline() == "layout de\n"
 
-            line(s.wm.stderr, POPUP_READY)
+            line(s.app_log("osd"), POPUP_READY)
             trace = s.finish()
 
         assert ["keyboard-layout", "1", "de"] in trace, trace

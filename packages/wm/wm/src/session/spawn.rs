@@ -7,7 +7,6 @@ pub(crate) use portal::{PortalPeer, TOKEN as PORTAL_TOKEN};
 use std::{
     ffi::{OsStr, OsString},
     path::PathBuf,
-    process::Stdio,
 };
 
 use stilra_desktop::{Children, Launch, executable, is_executable};
@@ -123,7 +122,7 @@ impl Programs {
             let executable = osd.command_mut().get_program().to_owned();
             self.layout_indicators = layouts
                 .iter()
-                .map(|name| self.command(&executable, ["layout", name], &self.socket))
+                .map(|name| self.session_command(&executable, ["layout", name], &self.socket))
                 .collect();
         }
     }
@@ -137,18 +136,7 @@ impl Programs {
         // Resolve once: an absent program must never incur a fork or PATH search on a shortcut.
         let executable = executable(exe)?;
 
-        Some(self.command(executable.as_os_str(), args, socket))
-    }
-
-    fn command(
-        &self,
-        executable: &OsStr,
-        args: impl IntoIterator<Item = impl AsRef<OsStr>>,
-        socket: &str,
-    ) -> Launch {
-        let mut launch = self.session_command(executable, args, socket);
-        launch.command_mut().stdout(Stdio::null());
-        launch
+        Some(self.session_command(executable.as_os_str(), args, socket))
     }
 
     /// A child with the session environment and default signals; stdout inherited.
@@ -177,8 +165,18 @@ impl Programs {
         self.activation_token = Some(token);
     }
 
-    pub fn start(&mut self, words: &[String], socket: &str) -> std::io::Result<u32> {
-        let mut launch = self.command(words[0].as_ref(), &words[1..], socket);
+    pub fn start(
+        &mut self,
+        words: &[String],
+        socket: &str,
+        app_id: Option<&str>,
+    ) -> std::io::Result<u32> {
+        let mut launch = self.session_command(words[0].as_ref(), &words[1..], socket);
+
+        if let Some(id) = app_id {
+            launch = launch.app_id(id);
+        }
+
         pass_token(&mut self.activation_token, &mut launch);
 
         self.children.spawn(&mut launch)
@@ -189,7 +187,7 @@ impl Programs {
         let words: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
         let socket = self.socket.clone();
 
-        self.start(&words, &socket)
+        self.start(&words, &socket, None)
     }
 
     pub fn launch(&mut self, terminal: bool) -> std::io::Result<u32> {

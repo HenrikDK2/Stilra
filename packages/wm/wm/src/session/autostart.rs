@@ -61,7 +61,7 @@ impl Autostart {
         for (_, key) in self.pending.drain(..due) {
             state.pass_activation_token();
 
-            match state.programs.start(&key.1, socket) {
+            match state.programs.start(&key.1, socket, Some(&key.0)) {
                 Ok(pid) => {
                     state.trace.push(Event::Number("autostart", pid.into()));
                     state.share_scope_request(pid, &key.0);

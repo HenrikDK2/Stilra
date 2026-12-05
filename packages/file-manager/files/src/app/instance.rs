@@ -6,13 +6,13 @@ use std::{
     collections::{BTreeMap, VecDeque},
     os::fd::AsFd,
     path::{Path, PathBuf},
-    process::Child,
     rc::Rc,
     sync::Arc,
 };
 
 use files_ops::fileops::clipboard::Clipboard;
 use stilra_app::Runtime;
+use stilra_desktop::AppChild;
 use stilra_sys::event::{Poll, SignalEvent, SignalWatch};
 
 use super::{App, services};
@@ -32,7 +32,7 @@ pub(super) struct Shared(Rc<Resources>);
 struct Resources {
     signals: RefCell<SignalWatch>,
     clipboard: Clipboard,
-    children: RefCell<Vec<Child>>,
+    children: RefCell<Vec<AppChild>>,
     openings: RefCell<VecDeque<WindowRequest>>,
 }
 

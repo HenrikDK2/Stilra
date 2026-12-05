@@ -8,7 +8,11 @@
 //! log::warn!("input", device = path, "open failed");
 //! ```
 
+mod app;
+mod rotation;
 mod sink;
+
+pub use app::capture_app_output;
 
 use std::{
     backtrace::Backtrace,

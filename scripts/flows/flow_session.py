@@ -11,7 +11,7 @@ from contextlib import contextmanager, ExitStack
 from pathlib import Path
 
 from frame_pixels import Frame
-from session_io import dump_frame, phase
+from session_io import dump_frame, log_lines, phase
 
 BIN = Path(sys.argv[1]).resolve()
 HELPER = BIN / "examples/flow-client"
@@ -137,6 +137,12 @@ class Session:
         assert self.wm.stdout.readline() == b"wm-test\n"
         self.fd = os.pidfd_open(self.wm.pid)
         stack.callback(os.close, self.fd)
+
+    def app_log(self, app_id):
+        """Yield new lines from a private app log, starting at its beginning."""
+        state = self.env.get("STILRA_LOG_DIR") or Path(self.env["XDG_STATE_HOME"]) / "stilra/logs"
+
+        return log_lines(Path(state) / "apps" / f"{app_id}.log", self.stack)
 
     def process(self, args, env=None, **kw):
         """Run `args` in the session environment plus `env`; it is killed when the session ends.

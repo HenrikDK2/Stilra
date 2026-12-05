@@ -105,8 +105,9 @@ def activation():
 
     with session(config=config) as s:
         s.send("Super+y")
-        line(s.wm.stderr, rb"activation env wm-[0-9a-f]{16}-\d+")
-        line(s.wm.stderr, b"activation env done")
+        app_log = s.app_log(HELPER.name)
+        line(app_log, rb"activation env wm-[0-9a-f]{16}-\d+")
+        line(app_log, b"activation env done")
         events = [row[1:] for row in s.finish() if row[0] == "activation"]
 
     # A process the wm started may take focus with its inherited token.

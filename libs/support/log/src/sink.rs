@@ -1,8 +1,8 @@
 use std::{
     collections::VecDeque,
-    fs::{self, DirBuilder, File, OpenOptions},
+    fs::OpenOptions,
     io::{self, BufWriter, Write},
-    os::unix::fs::{DirBuilderExt, OpenOptionsExt},
+    os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
     sync::{
         Arc,
@@ -11,7 +11,6 @@ use std::{
     },
 };
 
-const ROTATE_BYTES: u64 = 2 * 1024 * 1024;
 const HISTORY_LINES: usize = 64;
 
 pub(super) enum Message {
@@ -153,38 +152,17 @@ impl Sink {
             .directory
             .as_deref()
             .ok_or_else(|| io::Error::other("no state directory"))?;
-        DirBuilder::new().recursive(true).mode(0o700).create(path)?;
+        super::rotation::create_directory(path)?;
 
         Ok(path)
     }
 
     fn append(&self) -> io::Result<()> {
-        let directory = self.directory()?;
-        let base = directory.join(format!("{}.log", self.component));
-        // A separate inode serializes append and rotation across instances.
-        let lock = append_file(&directory.join(format!(".{}.lock", self.component)))?;
-        lock.lock()?;
-        let file = append_file(&base)?;
-        let mut size = file.metadata()?.len();
-        let mut writer = BufWriter::new(file);
-
-        for line in &self.pending {
-            let length = line.len() as u64;
-
-            if size + length > ROTATE_BYTES {
-                writer.flush()?;
-                let older = base.with_extension("log.1");
-                rename_if_present(&older, &base.with_extension("log.2"))?;
-                fs::rename(&base, older)?;
-                writer = BufWriter::new(append_file(&base)?);
-                size = 0;
-            }
-
-            writer.write_all(line.as_bytes())?;
-            size += length;
-        }
-
-        writer.flush()
+        super::rotation::append(
+            self.directory()?,
+            self.component,
+            self.pending.iter().map(|line| line.as_bytes()),
+        )
     }
 
     fn write_crash(&self, detail: &str, time: u128) -> io::Result<PathBuf> {
@@ -209,20 +187,5 @@ impl Sink {
         file.flush()?;
 
         Ok(path)
-    }
-}
-
-fn append_file(path: &Path) -> io::Result<File> {
-    OpenOptions::new()
-        .create(true)
-        .append(true)
-        .mode(0o600)
-        .open(path)
-}
-
-fn rename_if_present(from: &Path, to: &Path) -> io::Result<()> {
-    match fs::rename(from, to) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-        result => result,
     }
 }

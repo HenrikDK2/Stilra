@@ -338,8 +338,8 @@ def share_launch():
         # gets an app scope with its label escaped like a systemd unit name.
         config = s.path / "config/stilra/config"
         config.write_text(f'app foo-bar {{\n start = "{HELPER}" 31 --app-id foo\n}}\n')
-        pid = line(s.wm.stderr, rb"^app \d+ foo$").split()[1].decode()
-        # Autostart children inherit wm's stderr. Use private events for readiness.
+        pid = line(s.app_log("foo-bar"), rb"^app \d+ foo$").split()[1].decode()
+        # Use private events to collect readiness from all scope fixtures.
         markers = s.path / "scope-markers"
         markers.mkdir()
         started = s.stack.enter_context(DirectoryEvents(markers, CREATE)).names()

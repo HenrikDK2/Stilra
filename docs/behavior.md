@@ -573,6 +573,14 @@ Each component writes to stderr and to its own append-only log under
 `/var/lib/stilra-greeter/logs`. A component retains its current log and two
 rotations of up to 2 MiB each.
 
+Applications started by wm, the panel dock or the file manager have stdout and
+stderr combined in `apps/<app-id>.log` under the same directory. At launch, a
+log over 2 MiB rotates, keeping two older logs. An app writes to the file it
+opened at launch, which can grow past 2 MiB and remains writable after the
+launcher exits. The ID comes from the desktop entry or autostart rule when
+available, and from the executable name for other commands. The launcher's
+log records the command, child PID and exit status or signal at reap time.
+
 One-shot `wm` commands, including `--check-config`, `--default-config` and
 `--dry-run`, send diagnostics to stderr only and create no crash reports.
 
@@ -588,7 +596,8 @@ logging queue counts dropped records and reports the count once it drains.
 tool. `--follow` follows rotation of current files,
 `--component` matches a component or category, `--level` matches one severity,
 and `--since` takes a date understood by GNU date. `--bundle FILE.tar.gz`
-includes current and rotated logs, crash files, and system information.
+includes current and rotated component and app logs, crash files, and system
+information.
 
 ## Trace contract
 
