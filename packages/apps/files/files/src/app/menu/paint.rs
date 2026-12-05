@@ -22,6 +22,7 @@ pub(super) fn height(kind: MenuKind, target: bool, compress: Option<MenuItem<'_>
         MenuKind::Bookmark(true, _) => 136,
         MenuKind::Shortcuts => 204,
     };
+
     let compression = match compress {
         None => 0,
         Some(MenuItem::Disabled(_)) if !matches!(kind, MenuKind::Archive(false, _)) => 64,
