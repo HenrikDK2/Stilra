@@ -26,13 +26,10 @@ pub fn windows(painter: &mut Painter<'_>, view: &View<'_>) {
         return;
     }
 
-    painter.clip(layout.grid.area);
+    painter.clip(layout.grid.area());
 
-    for (index, card) in cards.iter().enumerate() {
-        if !layout.grid.visible(index, layout.scroll) {
-            continue;
-        }
-
+    for index in layout.grid.visible(cards.len(), layout.scroll) {
+        let card = &cards[index];
         let rect = layout.card(index);
         let selected = view.model.choice == Some(Choice::Window(card.toplevel.handle));
         let state = State {
@@ -47,7 +44,9 @@ pub fn windows(painter: &mut Painter<'_>, view: &View<'_>) {
     }
 
     painter.clip(Rect::new(0, 0, i32::MAX / 2, i32::MAX / 2));
-    painter.scroll_shadows(layout.grid.area, layout.scroll, layout.max_scroll);
+    painter
+        .brush()
+        .scroll_shadows(layout.grid.area(), layout.scroll, layout.max_scroll);
 }
 
 fn window_card(
@@ -186,8 +185,8 @@ fn empty(painter: &mut Painter<'_>, view: &View<'_>) {
     let message = view.model.empty_message(view.catalog);
     let area = layout
         .grid
-        .area
-        .place(layout.grid.area.width - 80, 70, 0.5, 0.35);
+        .area()
+        .place(layout.grid.area().width - 80, 70, 0.5, 0.35);
 
     painter.paragraph(&message, BIG, area, 3, theme.text2);
 
@@ -318,8 +317,8 @@ pub fn region(painter: &mut Painter<'_>, view: &View<'_>) {
     let theme = painter.theme;
     let area = layout
         .grid
-        .area
-        .place(layout.grid.area.width - 80, 60, 0.5, 0.3);
+        .area()
+        .place(layout.grid.area().width - 80, 60, 0.5, 0.3);
 
     painter.paragraph(
         "Draw a region on this display. The picker hides while you drag.",

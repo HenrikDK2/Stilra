@@ -3,12 +3,14 @@ use super::{
     data::Catalog,
     layout::Layout,
     model::{Model, Tab, Zone},
-    ui::{grid::Step, input::Key},
+    ui::input::Key,
 };
 
 use stilra_keymap::keysyms::{
     BACKSPACE, DOWN, ESCAPE, ISO_LEFT_TAB, KP_ENTER, LEFT, RETURN, RIGHT, SPACE, TAB, UP,
 };
+
+use stilra_ui::grid::Step;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reply {
