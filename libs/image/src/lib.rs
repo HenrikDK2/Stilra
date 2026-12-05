@@ -2,6 +2,7 @@
 
 #![forbid(unsafe_code)]
 
+mod backdrop_blur;
 mod crc;
 mod encode;
 mod inflate;
@@ -10,6 +11,7 @@ mod png;
 mod pnm;
 mod scale;
 
+pub use backdrop_blur::BackdropBlur;
 pub use encode::{Level, Png};
 pub use scale::{Mode, render};
 
