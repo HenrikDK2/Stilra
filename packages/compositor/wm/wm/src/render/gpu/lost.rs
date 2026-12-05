@@ -169,13 +169,14 @@ impl State {
 
         if let Some(fence) = gpu.pending.take() {
             let _ = poll.unwatch(fence.as_fd());
-            self.finish_dma_release();
 
-            // The lost frame counts as presented: software repaints it next.
-            callbacks::complete(self, None);
+            if !self.fake_kms_clock {
+                self.finish_dma_release();
+                callbacks::complete(self, None);
 
-            for surface in &mut self.surfaces {
-                surface.completed_callbacks = 0;
+                for surface in &mut self.surfaces {
+                    surface.completed_callbacks = 0;
+                }
             }
         }
 

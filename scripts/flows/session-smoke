@@ -379,6 +379,7 @@ if __name__ == "__main__":
             "kms-vrr-plan": kms_session_flow.kms_vrr_plan,
             "kms-vrr-auto": kms_session_flow.kms_vrr_auto,
             "kms-vblank": kms_session_flow.kms_vblank,
+            "kms-vblank-vulkan": kms_session_flow.kms_vblank_vulkan,
             "kms-session-hotplug": kms_session_flow.kms_session_hotplug,
             "background-blur": background_effect_flow.background_blur,
             "gaps": lambda: gaps_flow.run(session, line, BG, FOCUS, DIM),

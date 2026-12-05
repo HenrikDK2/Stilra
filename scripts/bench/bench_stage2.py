@@ -142,12 +142,13 @@ def workloads(renderer):
         yield resize, "on"
         yield game, "off"
         yield game_loaded, "off"
-        yield game_fixed, "off"
-        yield game_fixed_loaded, "off"
-        yield game_fixed_input, "off"
-        yield game_input_idle, "off"
-        yield game_input_cell, "off"
-        yield game_input_cell_loaded, "off"
+
+    yield game_fixed, "off"
+    yield game_fixed_loaded, "off"
+    yield game_fixed_input, "off"
+    yield game_input_idle, "off"
+    yield game_input_cell, "off"
+    yield game_input_cell_loaded, "off"
 
 
 def measure_gpu(config, count, repeats):
