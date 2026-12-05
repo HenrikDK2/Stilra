@@ -1,6 +1,6 @@
 //! Blocking driver for the standalone probe and its private-server flow.
 use std::{collections::VecDeque, io, os::unix::net::UnixStream};
-use wm_x11::{Connection, Event, Packet, Reply, wm::Atoms};
+use stilra_x11::{Connection, Event, Packet, Reply, wm::Atoms};
 
 /// A connection that blocks for replies and queues events seen meanwhile.
 pub struct Driver {

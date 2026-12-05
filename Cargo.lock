@@ -674,7 +674,7 @@ dependencies = [
  "wayland-server",
  "wm-core",
  "stilra-display",
- "wm-x11",
+ "stilra-x11",
 ]
 
 [[package]]
@@ -688,7 +688,7 @@ dependencies = [
  "wayland-protocols",
  "wayland-protocols-misc",
  "wayland-protocols-wlr",
- "wm-x11",
+ "stilra-x11",
 ]
 
 [[package]]
@@ -754,7 +754,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "wm-x11"
+name = "stilra-x11"
 version = "0.1.0"
 dependencies = [
  "stilra-os",

@@ -4,7 +4,7 @@ use crate::support::{
 
 use std::io;
 use std::os::unix::net::UnixStream;
-use wm_x11::{Event, PropertyRange};
+use stilra_x11::{Event, PropertyRange};
 
 /// Distinct predefined atom IDs let the observer verify every payload.
 const PROPERTIES: u32 = 64;

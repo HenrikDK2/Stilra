@@ -22,7 +22,7 @@ stilra-os = { workspace = true }
 stilra-config = { workspace = true, features = ["watch"] }
 stilra-scale.workspace = true
 stilra-share-protocol.workspace = true
-wm-x11 = { workspace = true }
+stilra-x11 = { workspace = true }
 wm-core = { workspace = true }
 stilra-display = { workspace = true }
 stilra-sys = { workspace = true }

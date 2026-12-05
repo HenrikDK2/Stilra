@@ -78,3 +78,25 @@ atoms! {
     xsettings_selection = "_XSETTINGS_S0",
     xsettings = "_XSETTINGS_SETTINGS",
 }
+
+impl Atoms {
+    /// Queues intern requests in table order as the iterator is consumed.
+    /// Use the index with each reply to fill the slice passed to
+    /// [`Self::from_ids`]. The caller owns its reply routing.
+    ///
+    /// ```
+    /// use stilra_x11::{Connection, wm::Atoms};
+    ///
+    /// fn queue(connection: &mut Connection) -> std::io::Result<Vec<(u16, usize)>> {
+    ///     Atoms::intern(connection).collect()
+    /// }
+    /// ```
+    pub fn intern(
+        connection: &mut crate::Connection,
+    ) -> impl Iterator<Item = std::io::Result<(u16, usize)>> {
+        Self::NAMES.iter().enumerate().map(|(index, name)| {
+            let sequence = connection.intern_atom(name.as_bytes(), false)?;
+            Ok((sequence, index))
+        })
+    }
+}

@@ -1,7 +1,7 @@
 use super::requests::{client, frame, message, pixel, rect};
 use super::*;
 use std::io::Write;
-use wm_x11::wm::Atoms;
+use stilra_x11::wm::Atoms;
 
 /// Keeps the default-started panel and wallpaper out of the flow's child count.
 macro_rules! off {

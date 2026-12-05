@@ -49,7 +49,7 @@ panel-media = { path = "packages/panel/panel-media" }
 panel-system = { path = "packages/panel/panel-system" }
 wm-core = { path = "packages/wm/wm-core" }
 stilra-display = { path = "libs/platform/display" }
-wm-x11 = { path = "packages/wm/wm-x11" }
+stilra-x11 = { path = "libs/protocol/x11" }
 
 [workspace.lints.rust]
 unsafe_code = "deny"

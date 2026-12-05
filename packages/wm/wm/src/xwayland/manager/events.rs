@@ -1,4 +1,5 @@
 use super::*;
+use stilra_x11::PropertyRange;
 
 impl Manager {
     #[expect(
@@ -52,7 +53,7 @@ impl Manager {
                     self.owner,
                     property,
                     a.utf8,
-                    wm_x11::PropertyRange::new(0, (crate::xwayland::selection::LIMIT / 4) as u32),
+                    PropertyRange::new(0, (crate::xwayland::selection::LIMIT / 4) as u32),
                     true,
                 )?;
                 self.replies

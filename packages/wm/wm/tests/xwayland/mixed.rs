@@ -18,7 +18,7 @@ pub(super) fn interactions(
     d: &mut Driver,
     root: u32,
     w: u32,
-    a: &wm_x11::wm::Atoms,
+    a: &stilra_x11::wm::Atoms,
     mode: &str,
 ) -> io::Result<()> {
     let bin = dir.join("bin");

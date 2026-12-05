@@ -9,7 +9,7 @@ pub(super) fn apply_property(
     atoms: &Atoms,
     state: &mut State,
     (id, atom): (u32, u32),
-    reply: &wm_x11::Reply<'_>,
+    reply: &stilra_x11::Reply<'_>,
 ) -> io::Result<()> {
     if let Some(window) = windows.get_mut(&id) {
         let property = reply.property()?;
