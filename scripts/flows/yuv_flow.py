@@ -41,7 +41,14 @@ def show(s, spec, matrix, full, tolerance=1, replace=None, reconvert=None):
     p = s.process([HELPER, "95", f"dma-yuv:{spec}"], stdin=sp.PIPE, stderr=sp.PIPE)
     line(p.stderr, b"dma commit")
     line(p.stderr, b"dma frame")
-    expect(s.frame(), matrix, full, tolerance)
+    frame = s.frame()
+    expect(frame, matrix, full, tolerance)
+
+    if spec.endswith((":t4", ":t5")):
+        # First luma row in the lower half lies midway between the two chroma rows.
+        want = reference(matrix, full, (16, 114, 144))
+        got = frame.pixel(82, 122)
+        assert all(abs(a - b) <= tolerance for a, b in zip(got, want)), (got, want)
 
     if replace:
         p.stdin.write(b"r")

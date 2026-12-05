@@ -103,7 +103,8 @@ impl Key {
 
         let site = |offset: ChromaOffset| match offset {
             ChromaOffset::Start => ChromaSite::CositedEven,
-            _ => ChromaSite::Midpoint,
+            ChromaOffset::Middle => ChromaSite::Midpoint,
+            ChromaOffset::End => ChromaSite::CositedOdd,
         };
 
         let siting = self.siting();

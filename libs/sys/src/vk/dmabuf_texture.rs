@@ -30,6 +30,7 @@ const ALPHA: usize = 1;
 pub struct DmabufTexture(pub(super) Rc<Imported>);
 
 pub(super) struct Imported {
+    pub height: u32,
     graphics: Rc<QuadPipelines>,
     pub image: SampledImage,
     /// The dma-buf, for its implicit fences.
@@ -213,6 +214,7 @@ impl Canvas {
         let fd = planes[0].fd.try_clone_to_owned()?;
 
         let mut imported = Imported {
+            height: size.height,
             graphics,
             image,
             fd,

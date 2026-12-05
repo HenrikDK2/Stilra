@@ -315,6 +315,20 @@ def yuv_sampled():
     assert [row[0] for row in textures] == ["dmabuf-gpu-texture"] * 4, textures
 
 
+def yuv_bottom():
+    if not yuv_flow.available():
+        return
+
+    env = {"WM_VK_RENDER_NODE": "0", "WM_COPY_FLOW_NODE": "0", "VK_LOADER_LAYERS_DISABLE": "*"}
+
+    with session("--renderer", "vulkan", env=env) as s:
+        yuv_flow.show(s, "nv12:bt709:limited:t4", "bt709", False, 2)
+        yuv_flow.show(s, "p010:bt2020:limited:t5", "bt2020", False, 3)
+        rows = s.finish()
+
+    assert sum(row[0] == "dmabuf-gpu-texture" for row in rows) == 2, rows
+
+
 def auto_without_device():
     with session("--renderer", "auto", env={"WM_VK_RENDER_NODE": "/no-render-device"}) as s:
         s.client(95)
@@ -330,6 +344,7 @@ if __name__ == "__main__":
     flows["dmabuf-tiled"] = dmabuf_tiled
     flows["dmabuf-fallback"] = dmabuf_fallback
     flows["yuv-sampled"] = yuv_sampled
+    flows["yuv-bottom"] = yuv_bottom
 
     for name in gpu_hdr_flow.SCENARIOS:
         flows[name] = lambda name=name: gpu_hdr_flow.compare(name, vulkan_only)

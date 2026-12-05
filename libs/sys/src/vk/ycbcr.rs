@@ -48,6 +48,8 @@ pub enum ChromaSite {
     CositedEven,
     /// Halfway between two luma samples.
     Midpoint,
+    /// On the odd luma sample (bottom row of a 4:2:0 block).
+    CositedOdd,
 }
 
 /// How the renderer converts a Y'CbCr image to R'G'B' when sampling it.
@@ -87,6 +89,7 @@ pub(super) struct YcbcrPipelines {
     /// BLIT and ROUNDED, the textured quad pipelines.
     pub blit: Handle,
     pub rounded: Handle,
+    pub bottom: Option<[f32; 2]>,
 }
 
 impl Device {
@@ -119,7 +122,23 @@ impl YcbcrPipelines {
                 properties.drm_format_modifier_tiling_features
             });
 
+        let bottom = if ycbcr.y_site == ChromaSite::CositedOdd && format != Format::YUYV {
+            if features & FEATURE_LINEAR_CHROMA_FILTER == 0 {
+                return Err(Error::other(
+                    "bottom-sited chroma requires linear reconstruction",
+                ));
+            }
+
+            Some(match ycbcr.model {
+                YcbcrModel::Bt601 => [0.299, 0.114],
+                YcbcrModel::Bt709 => [0.2126, 0.0722],
+                YcbcrModel::Bt2020 => [0.2627, 0.0593],
+            })
+        } else {
+            None
+        };
         let mut state = Self {
+            bottom,
             graphics,
             conversion: null_mut(),
             sampler: null_mut(),
@@ -158,7 +177,9 @@ impl YcbcrPipelines {
 
         let info = SamplerYcbcrConversionCreateInfo {
             format: format.raw(),
+            // YCBCR_IDENTITY expands range and leaves Cr, Y and Cb independent.
             ycbcr_model: match ycbcr.model {
+                _ if self.bottom.is_some() => 1,
                 YcbcrModel::Bt601 => MODEL_601,
                 YcbcrModel::Bt709 => MODEL_709,
                 YcbcrModel::Bt2020 => MODEL_2020,
@@ -169,7 +190,17 @@ impl YcbcrPipelines {
                 RANGE_NARROW
             },
             x_chroma_offset: site(ycbcr.x_site)?,
-            y_chroma_offset: site(ycbcr.y_site)?,
+            y_chroma_offset: if self.bottom.is_some() {
+                if features & FEATURE_COSITED_CHROMA == 0 {
+                    return Err(Error::other(
+                        "bottom-sited chroma requires cosited sampling",
+                    ));
+                }
+
+                LOCATION_COSITED_EVEN
+            } else {
+                site(ycbcr.y_site)?
+            },
             chroma_filter: filter,
             ..Default::default()
         };
@@ -251,6 +282,12 @@ impl YcbcrPipelines {
             (shaders::BLIT, &mut self.blit),
             (shaders::ROUNDED, &mut self.rounded),
         ] {
+            let code = if self.bottom.is_some() {
+                shaders::BOTTOM
+            } else {
+                code
+            };
+
             let fragment = match graphics.module(code) {
                 Ok(fragment) => fragment,
                 Err(error) => {
