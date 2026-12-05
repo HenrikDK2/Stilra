@@ -15,7 +15,11 @@ workspace-tests: flow-tools
 
 # Check formatting, the dependency policy and lint all targets.
 [parallel]
-lint: lint-shaders lint-quality lint-docs lint-policy lint-rust
+lint: lint-preflight lint-rust
+
+[private]
+[parallel]
+lint-preflight: lint-shaders lint-quality lint-docs lint-policy
 
 # Check a docs-only change (Markdown files only): doc links and policy, no tests or builds.
 check-docs: lint-docs lint-policy
@@ -46,7 +50,7 @@ lint-rust:
     @cargo clippy --quiet --locked --workspace --all-targets -- -D warnings
 
 # Verify formatting, lints, tests and release compilation.
-check:
+check: lint-preflight
     #!/usr/bin/env python3
     import fcntl
     import os
@@ -54,10 +58,13 @@ check:
 
     with open(f"/tmp/wm-check-{os.getuid()}.lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        raise SystemExit(subprocess.call(["just", "check-local"]))
+        raise SystemExit(subprocess.call(["just", "check-locked"]))
 
 [private]
-check-local: lint test build
+check-local: lint-preflight check-locked
+
+[private]
+check-locked: lint-rust test build
 
 # Run the whole desktop nested in a window on your session: owner only, never agents.
 # Options: --size WxH, --config FILE, --private-bus.
