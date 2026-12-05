@@ -17,25 +17,25 @@ Baseline `e1dabf7a`. References are line numbers in `docs/phase1.md` at that rev
 | Animations | 290 → Close during drag or direct presentation removes the frame without a closing snapshot. | `animation_flow`, `kms_scanout_flow` | Closed by `animations` |
 | Panel | 346 → Panel stays usable when a peer owns the notification name and takes over when that peer exits. | `panel_flow`, `panel_devices_flow`, `companion_flow` | Closed by `panel-notification-pixels` |
 | Panel | 357 → Track change resets playback title pagination to page one. | `panel_rail_flow`, `panel_dashboard_flow` | Closed by `panel-media-title-pages` |
-| OSD | 366 → Initial locked Caps Lock state sync opens no popup. | `osd-caps-key` | Open |
-| Files | 412 → Per-folder view and sort survive a process restart and old entries are evicted at 512. | `files_flow`, files component tests | Open |
+| OSD | 366 → Initial locked Caps Lock state sync opens no popup. | `osd-caps-key` | Skipped — initial state comes from a real evdev LED query on KMS |
+| Files | 412 → Per-folder view and sort survive a process restart and old entries are evicted at 512. | `files_flow`, files component tests | Pending implementation — no files executable in the workspace |
 | Backends | 440 → A real KMS session restores the previous HDR property values on exit. Hardware acceptance. | `kms_hdr_flow` exercises the property plan | Skipped — requires real KMS hardware |
 | HDR | 451 → An unreadable timezone falls back to UTC for the schedule. | `color_night_flow` | Closed by `color-night-schedule` |
 | Calibration | 457 → SDR patterns present the preview-only message. | `calibrate_flow` samples frame pixels and checks config preservation | Closed by `calibrate` |
 | Performance rules | 467–468 → Steady-state key/commit allocation and disabled trace overhead. Measurement or instrumentation. | `bench_flow` | Skipped — resource measurement |
-| Linux DMA-BUF / Explicit sync | 481 → Release point stays unsignaled while a copy still reads a retired buffer. | `syncobj_flow`, `kms_scanout_flow` | Open |
+| Linux DMA-BUF / Explicit sync | 481 → Release point stays unsignaled while a copy still reads a retired buffer. | `syncobj_flow`, `kms_scanout_flow` | Skipped — requires a DRM timeline and control of an in-flight copy fence |
 | Color management | 485 → Unsetting a surface description on commit restores SDR sRGB. | `color_sdr_flow`, `output_color_flow` | Closed by `color-management` |
 | Screen sharing | 499 → Portal crash retries with increasing backoff and resets it after ready. | `policy-portal-lost` verifies pending consent denial | Closed by `policy-portal-lost` |
 | Screen sharing | 513 → Removed output produces closed card and its return resumes the same portal stream. | `share-sources` | Closed — fixed canvas resize stopping portal streams |
 | Screen sharing | 519 → Seventeenth direct session gets stopped and a new one works after a slot frees. | `policy_flow` | Closed by `policy-rule` |
 | Screen sharing config | 128, 134 → Notification toasts are held until the last capture ends. The reload bullet explicitly describes the hold as pending. | `screenshare-config` checks the flag in the portal config event | Pending implementation — see screenshare reload spec |
-| Restore data | 537 → An app's prior source is preselected but still requires confirmation. | `wm-portal/tests/flows/restore.rs`, `grants.rs` | Open |
+| Restore data | 537 → An app's prior source is preselected but still requires confirmation. | `wm-portal/tests/flows/restore.rs`, `grants.rs` | Pending implementation — picker has no per-app last choice; live grants already restore without it |
 | Scale | 554 → A client already bound to wl_output gets updated geometry, mode, scale and done after position-only reload. | `multi_output_scale_flow` | Closed by `outputs-wallpaper` |
 | Outputs | 577 → A live direct output session stops when its output is removed. | `outputs-hotplug`, `capture-window-gone` | Closed by `outputs-hotplug` |
 | Outputs | 577 → A live direct output session stops when its surviving output moves to another canvas rectangle. | `outputs-hotplug`, `multi_output_scale_flow` | Closed by `outputs-hotplug` |
 | Tearing control | 582 → Turning allow-tearing off on reload reinstates vsync for an already-fullscreen async client. | `planes_flow`, `content-type` | Closed by `content-type` |
 | Cursor shape | 586 → An unknown shape raises `invalid_shape` and the client's teardown resets to the default arrow. | `cursor-shape`, `cursor_leftovers_flow` | Closed by `cursor-shape` |
-| Input devices | 602 → Touchscreen disconnect cancels that device's live contacts. | `input-touchscreen` checks cancellation on a dropped report | Open |
+| Input devices | 602 → Touchscreen disconnect cancels that device's live contacts. | `input-touchscreen` checks cancellation on a dropped report | Skipped — touchscreen removal uses real KMS input hotplug; fake hotplug only handles mice |
 | Input lock | 612 → A second live pointer constraint on the same surface raises `already_constrained`. | `pointer_flows` | Closed by `pointer-constraint` |
 | Session lock | 616 → Reject duplicate output or role misuse and leave the session locked after the resulting disconnect. | `session-lock-crash`, `session-lock-outputs` | Closed by `session-lock-crash` |
 | Session lock | 623 → Missing password helper displays the error and keeps the session locked. | `session-lock-password` uses a fake helper | Closed by `session-lock-password` |
