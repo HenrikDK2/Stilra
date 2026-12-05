@@ -13,7 +13,7 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 
 | Work | Area |
 | --- | --- |
-| Screen share: notification toast hold, per-app picker preselect | portal, panel |
+| Screen share: capture border ring (`border = yes`) | wm |
 
 ## Next (unblocked, not started)
 
@@ -42,6 +42,7 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 - **Apps on `stilra-app`:** OSD (setup 240 -> 30 lines; `Overlay::menu`, `TimedOverlay`, typed `CommandSocket`, `Runtime::mailbox`), lock (1352 -> 716 lines; `Runtime::run_lock`, lock painting and watching; session-lock first frame p99 8.4 -> 6.5 ms), portal picker (6088 -> 5542, NamedView + RegionSelection, reopen 8 -> 1 call).
 - **Tests:** parser allocation cap (`AllocationProbe`, `AllocationCap`), PipeWire shm readers; `outputs-wallpaper` flake (private config, per-surface paint wait); `lost-import` one session, 330 -> 193 ms.
 - **Tests:** flow gaps: 34 of 42 untested `phase1.md` behaviors covered ([audit](research/2026-12-05-flow-coverage-gaps.md)); fixed portal streams stopping on output hotplug, wallpaper solid fallback after playlist end, toplevel icons kept after teardown.
+- **Screen sharing:** `hide-notifications` holds panel toasts until the last share ends (`wm_panel_v1` v7), per-app picker preselect, input regions honored for click-through.
 - **Structure:** panel (58 files) and portal (45 files) src grouped by concern; package crates grouped by role with component owner lookup (785 files), shared crates in six library layers (578 files).
 - **Stage 2 prep:** baselines at 1080p and 5120x1440 (`docs/benchmarks/`) including headless GPU DMA-BUF import, update and plane planner rows, cost ranking, `just bench-stage2`, `bench-gate`, `bench-round`.
 - **Tests:** parser robustness (`stilra_test::robustness`, `just robustness`) on config, D-Bus, PipeWire, keymap, ICC, image, SVG: no failures. Teardown flows: screensaver and input-method disconnect, primary-select owner death, capture teardown on hotplug.
