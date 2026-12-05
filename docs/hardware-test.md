@@ -41,3 +41,14 @@ On the prepared text VT, run:
     nix develop -c scripts/tty-check --card card1 --output DP-1 --mode 5120x1440@119.97 --hdr on --vrr fullscreen
 
 Check XR30 in the dry run and HDR in the panel OSD. Open `wm-calibrate` and check paper white, highlight clipping and near-black steps. Check fullscreen VRR during continuous redraw. Switch to KDE and back, then exit and verify the prior color mode returns. A rejected HDR modeset logs its reason and retries in SDR. For a blank screen, follow [Recovery](#recovery) from the prepared SSH session.
+
+## Direct scanout (unverified on hardware)
+
+`--scanout auto` puts client dma-bufs on KMS planes. `just flow kms-planes kms-scanout kms-reject` covers the plane model and the requests against a fake device.
+
+1. Run `wm --backend kms --dry-run --scanout auto`. Check one `scanout` row each for the primary, overlays (highest zpos first) and the cursor, the DCC modifiers listed for the primary, the cursor `max=` and the `refused` rows.
+2. On the prepared text VT, add `--scanout auto` to the `scripts/tty-check` command from [Run on the text VT](#run-on-the-text-vt). Start a fullscreen Vulkan game or `mpv --vo=gpu-next --fs`. The trace must show `planes primary=scanout:<id>`. In `/sys/kernel/debug/dri/1/state`, the primary plane's framebuffer must have the client's size and modifier.
+3. Check for tearing, black frames and stutter at 5120x1440@120 with VRR: while the cursor moves over the scanned-out window, while a popup opens over it, and through a VT switch and back.
+4. Under GPU load, `present` events must keep the refresh rate (`IN_FENCE_FD` must not stall flips).
+5. Look for `kms-reject` in the trace. A refused modifier must compose from then on without black frames.
+6. Exit and check the KDE session. For a blank screen, follow [Recovery](#recovery).
