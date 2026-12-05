@@ -72,6 +72,7 @@ fn socket_path() -> io::Result<PathBuf> {
 fn forward(path: &PathBuf, command: &Command) -> io::Result<()> {
     let mut stream = UnixStream::connect(path)?;
     stream.set_write_timeout(Some(IO_TIMEOUT))?;
+
     stream.write_all(command.line().as_bytes())
 }
 

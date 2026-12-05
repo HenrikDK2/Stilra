@@ -117,7 +117,9 @@ impl Menu {
             KEY_LEFT if matches!(self.view, View::Confirm(_)) => self.move_focus(count, false),
             KEY_RIGHT if matches!(self.view, View::Confirm(_)) => self.move_focus(count, true),
             KEY_TAB => self.move_focus(count, !event.mods.shift()),
-            KEY_ENTER | KEY_KEYPAD_ENTER | KEY_SPACE if !event.repeated => self.activate(self.focus),
+            KEY_ENTER | KEY_KEYPAD_ENTER | KEY_SPACE if !event.repeated => {
+                self.activate(self.focus)
+            }
             _ => {}
         }
     }
@@ -137,7 +139,10 @@ impl Menu {
             View::List => self.outcome = Outcome::Closed,
             View::Confirm(item) => {
                 self.view = View::List;
-                self.focus = ITEMS.iter().position(|&candidate| candidate == item).unwrap_or(0);
+                self.focus = ITEMS
+                    .iter()
+                    .position(|&candidate| candidate == item)
+                    .unwrap_or(0);
                 self.dirty = true;
             }
         }

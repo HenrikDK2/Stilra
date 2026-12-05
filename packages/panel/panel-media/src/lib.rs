@@ -7,7 +7,6 @@ mod image;
 mod mpris;
 mod notifications;
 mod player;
-pub use stilra_pulse::{Audio, AudioCommand, Endpoint};
 pub use image::Image;
 pub use mpris::{Players, Transport};
 pub use notifications::{Action, HISTORY_LIMIT, Notification, Notifications};
@@ -18,6 +17,7 @@ use std::os::fd::{AsFd, AsRawFd, BorrowedFd, RawFd};
 use std::path::Path;
 use std::time::Instant;
 use stilra_dbus::{Connection, Kind, Message, OwnedName, Ownership, Type, Value, own_name};
+pub use stilra_pulse::{Audio, AudioCommand, Endpoint};
 
 const ERROR_UNKNOWN_INTERFACE: &str = "org.freedesktop.DBus.Error.UnknownInterface";
 

@@ -4,12 +4,12 @@ Package `osd` (crate `osd`, bin `osd`, flake package `osd`). wm starts it from k
 
 ## Commands
 
-`osd volume-up|volume-down|mute|mic-mute|brightness-up|brightness-down`, `osd caps [on|off]`, `osd layout <name>`, `osd power`. Default wm bindings: `XF86AudioRaiseVolume`, `XF86AudioLowerVolume`, `XF86AudioMute`, `XF86AudioMicMute`, `XF86MonBrightnessUp`, `XF86MonBrightnessDown`, `Mod+Escape` (power menu). No default binding for `caps` and `layout`: wm cannot observe lock or layout changes without consuming the key.
+`osd volume-up|volume-down|mute|mic-mute|brightness-up|brightness-down`, `osd caps [on|off]`, `osd layout <name>`, `osd power`. Default wm bindings: `XF86AudioRaiseVolume`, `XF86AudioLowerVolume`, `XF86AudioMute`, `XF86AudioMicMute`, `XF86MonBrightnessUp`, `XF86MonBrightnessDown`, `Mod+Escape` (power menu). wm starts `osd caps on|off` on each Caps Lock press (tracked from key presses, starts off, key still reaches the client; silent without `osd`). No layout hook yet: wm does not know layout names.
 
 ## Indicator popup
 
 - Layer-shell overlay, bottom center, 64 px above the edge, 300x64, no keyboard, pointer input falls through. Not clickable.
-- Card: icon, level bar and percent (volume, brightness); icon and text (Caps Lock, microphone dot green on / red off); centered text (layout).
+- Card: icon, level bar and percent (volume, brightness); icon and text (Caps Lock, microphone icon, struck out when muted); centered text (layout).
 - The first command starts the process and serves `$XDG_RUNTIME_DIR/osd.sock`; later commands go to it and update the popup in place. It hides 1.5 s after the last change (`WM_TEST_TIME_SCALE` divides) and the process exits.
 - Volume: steps of 5 % of the default sink, clamped 0..100; volume-up unmutes. Brightness: steps of 5 %, never below 1 raw; written with logind `Session.SetBrightness` on `/org/freedesktop/login1/session/auto`; device from `/sys/class/backlight` (`OSD_BACKLIGHT_ROOT` overrides). Caps without argument reads `/sys/class/leds/*::capslock` (`OSD_LED_ROOT`).
 - No Pulse server or backlight: message on stderr, no popup.

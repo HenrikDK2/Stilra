@@ -4,6 +4,7 @@ use super::{
     layout::Layout,
     menu::{CANCEL, CONFIRM, ITEMS, Item, Menu, View},
 };
+
 use stilra_ui::{
     Brush, IconKind, Painter, Rect, Rgba, Text, Theme,
     interact::State,
@@ -25,9 +26,9 @@ const SCRIM: Rgba = Rgba::from_u32(0x0000_0066);
 fn icon(item: Item) -> IconKind {
     match item {
         Item::Lock => IconKind::Lock,
-        Item::Logout => IconKind::ChevronRight,
+        Item::Logout => IconKind::Logout,
         Item::Suspend => IconKind::Moon,
-        Item::Reboot => IconKind::Next,
+        Item::Reboot => IconKind::Restart,
         Item::PowerOff => IconKind::Power,
     }
 }
@@ -65,10 +66,19 @@ fn rows(brush: &mut Brush, menu: &Menu, layout: &Layout) {
 
         let glyph = Rect::new(rect.x + ICON_INSET, rect.y, ICON_SIZE, rect.height);
         let color = brush.theme.text1;
-        brush.painter.glyph(index, icon(*item), glyph, ICON_SIZE, color);
+        brush
+            .painter
+            .glyph(index, icon(*item), glyph, ICON_SIZE, color);
 
-        let label = Rect::new(rect.x + LABEL_INSET, rect.y, rect.width - LABEL_INSET - ICON_INSET, rect.height);
-        brush.painter.label_left(brush.text, item.label(), ROW_LABEL, label, color);
+        let label = Rect::new(
+            rect.x + LABEL_INSET,
+            rect.y,
+            rect.width - LABEL_INSET - ICON_INSET,
+            rect.height,
+        );
+        brush
+            .painter
+            .label_left(brush.text, item.label(), ROW_LABEL, label, color);
 
         tile.focus(brush, state);
     }
@@ -81,8 +91,12 @@ fn confirm(brush: &mut Brush, item: Item, menu: &Menu, layout: &Layout) {
     let question = format!("{}?", item.label());
     let (text1, text2) = (brush.theme.text1, brush.theme.text2);
 
-    brush.painter.label_ellipsized(brush.text, &question, TITLE, title, text1);
-    brush.painter.label_ellipsized(brush.text, item.warning(), WARNING, warning, text2);
+    brush
+        .painter
+        .label_ellipsized(brush.text, &question, TITLE, title, text1);
+    brush
+        .painter
+        .label_ellipsized(brush.text, item.warning(), WARNING, warning, text2);
 
     let cancel = Button::new(layout.button(CANCEL, menu.view), "Cancel");
     let danger = brush.theme.danger;

@@ -13,13 +13,15 @@ use crate::{
     instance::Server,
     reading::Reading,
 };
+
 use std::{os::fd::AsFd, time::Duration};
 
 use stilra_sys::event::{Poll, Signals};
 use stilra_ui::{Look, Text};
 use stilra_wlclient::{
-    Deadline, Size, monotonic_ns,
+    Deadline, Size,
     layer::{Anchor, KeyboardInteractivity},
+    monotonic_ns,
 };
 
 const TOKEN_WAYLAND: u64 = 1;
@@ -102,7 +104,11 @@ impl Indicator {
                     self.backlight = Backlight::find();
                 }
 
-                match self.backlight.as_mut().map(|backlight| backlight.apply(&command)) {
+                match self
+                    .backlight
+                    .as_mut()
+                    .map(|backlight| backlight.apply(&command))
+                {
                     Some(reading) => self.show(reading),
                     None => eprintln!("osd: no backlight device"),
                 }
@@ -154,7 +160,9 @@ impl Indicator {
     /// Keeps the Pulse socket's write interest current.
     fn watch_audio(&self) {
         if let Some(audio) = &self.audio {
-            let _ = self.poll.watch_service(audio.fd(), TOKEN_AUDIO, true, audio.wants_write(), false);
+            let _ =
+                self.poll
+                    .watch_service(audio.fd(), TOKEN_AUDIO, true, audio.wants_write(), false);
         }
     }
 
@@ -184,9 +192,13 @@ pub fn run(first: Command, server: Server) -> Result<()> {
     );
 
     source.watch(&indicator.poll, TOKEN_WAYLAND)?;
-    indicator.poll.watch(signals.termination.as_fd(), TOKEN_TERMINATION)?;
+    indicator
+        .poll
+        .watch(signals.termination.as_fd(), TOKEN_TERMINATION)?;
     indicator.hide.watch(&indicator.poll, TOKEN_HIDE)?;
-    indicator.poll.watch(server.listener.as_fd(), TOKEN_COMMANDS)?;
+    indicator
+        .poll
+        .watch(server.listener.as_fd(), TOKEN_COMMANDS)?;
     indicator.handle(first);
 
     loop {
@@ -200,7 +212,9 @@ pub fn run(first: Command, server: Server) -> Result<()> {
             && let Some(reading) = indicator.reading.clone()
         {
             let (text, theme) = (&mut indicator.text, &indicator.look.theme);
-            let drawn = app.draw(&queue, |painter, size| paint::paint(painter, size, text, theme, &reading))?;
+            let drawn = app.draw(&queue, |painter, size| {
+                paint::paint(painter, size, text, theme, &reading)
+            })?;
             indicator.dirty = !drawn;
         }
 

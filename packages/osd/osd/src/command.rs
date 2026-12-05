@@ -1,7 +1,12 @@
 //! Command line words: what `osd` is asked to show or do.
 
 /// Usage text printed for unknown words.
-pub const USAGE: &str = "usage: osd volume-up|volume-down|mute|mic-mute|brightness-up|brightness-down\n       osd caps [on|off]\n       osd layout <name>\n       osd power";
+pub const USAGE: &str = concat!(
+    "usage: osd volume-up|volume-down|mute|mic-mute|brightness-up|brightness-down\n",
+    "       osd caps [on|off]\n",
+    "       osd layout <name>\n",
+    "       osd power",
+);
 
 /// One request: an indicator to update, or the power menu.
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -63,18 +63,29 @@ impl Layout {
         let width = (card.width - 2 * PADDING - BUTTON_GAP) / 2;
         let left = card.x + PADDING + index as i32 * (width + BUTTON_GAP);
 
-        Rect::new(left, card.bottom() - PADDING - BUTTON_HEIGHT, width, BUTTON_HEIGHT)
+        Rect::new(
+            left,
+            card.bottom() - PADDING - BUTTON_HEIGHT,
+            width,
+            BUTTON_HEIGHT,
+        )
     }
 
     /// Title and warning area of the confirm view.
     pub fn message(&self, view: View) -> Rect {
         let card = self.card(view);
 
-        Rect::new(card.x + PADDING, card.y + PADDING, card.width - 2 * PADDING, card.height - 3 * PADDING - BUTTON_HEIGHT)
+        Rect::new(
+            card.x + PADDING,
+            card.y + PADDING,
+            card.width - 2 * PADDING,
+            card.height - 3 * PADDING - BUTTON_HEIGHT,
+        )
     }
 
     pub fn target(&self, view: View, x: f64, y: f64) -> Target {
         let (x, y) = (x as i32, y as i32);
+
         let controls = match view {
             View::List => ITEMS.len(),
             View::Confirm(_) => 2,

@@ -15,8 +15,9 @@ use std::os::fd::AsFd;
 use stilra_sys::{event::Signals, peercred};
 use stilra_ui::{Look, Text};
 use stilra_wlclient::{
-    Deadline, Poll, Size, monotonic_ns, seat,
+    Deadline, Poll, Size,
     layer::{Anchor, KeyboardInteractivity},
+    monotonic_ns, seat,
 };
 
 const TOKEN_WAYLAND: u64 = 1;
@@ -36,7 +37,9 @@ pub fn run() -> Result<()> {
 fn choose() -> Result<(Option<menu::Item>, Option<u32>)> {
     let signals = Signals::new()?;
     let (mut source, mut app) = App::connect(true)?;
-    let compositor = peercred::peer_credentials(source.as_fd()).ok().map(|peer| peer.pid);
+    let compositor = peercred::peer_credentials(source.as_fd())
+        .ok()
+        .map(|peer| peer.pid);
     let queue = source.handle();
     let look = Look::load();
     let mut text = Text::from_look(&look);

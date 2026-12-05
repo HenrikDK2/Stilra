@@ -42,6 +42,7 @@ ROW_STEP = 52
 # evdev codes of the hardware keys wm binds by default.
 VOLUME_UP, MUTE = "code115", "code113"
 BRIGHTNESS_UP = "code225"
+CAPS_LOCK = "code58"
 
 LOGIND_ENV = LOGIND.encode()
 
@@ -176,11 +177,14 @@ def osd_power_confirm():
 
 def osd_power_click():
     """A click on Suspend runs it without asking."""
-    with logind() as (bus_env, call), session(*SIZE, config=FONT_CONFIG, env={**bus_env, **POINTER_SPACE}) as s:
-        menu = power_menu(s)
-        click_menu(s, menu, ROW_CENTER_X, row_y(2))
-        call("Suspend", ["boolean true"])
-        assert menu.wait() == 0
+    with logind() as (bus_env, call):
+        env = {**bus_env, **POINTER_SPACE}
+
+        with session(*SIZE, config=FONT_CONFIG, env=env) as s:
+            menu = power_menu(s)
+            click_menu(s, menu, ROW_CENTER_X, row_y(2))
+            call("Suspend", ["boolean true"])
+            assert menu.wait() == 0
 
 
 def closes_menu(close):
@@ -224,6 +228,27 @@ def osd_power_lock():
             assert menu.wait() == 0
 
 
+def osd_caps_key():
+    """Each Caps Lock press starts `osd caps` with the new state; the key is not swallowed."""
+    with scratch("osd-caps-") as root:
+        fifo = root / "arguments"
+        os.mkfifo(fifo)
+        program = root / "osd"
+        program.write_text(f'#!/bin/sh\necho "$@" > {fifo}\n')
+        program.chmod(program.stat().st_mode | stat.S_IXUSR)
+
+        with session(env={"PATH": f"{root}:{os.environ['PATH']}"}) as s:
+            for state in ("on", "off", "on"):
+                s.send(CAPS_LOCK)
+
+                with open(fifo) as arguments:
+                    assert arguments.readline() == f"caps {state}\n"
+
+            trace = s.finish()
+
+        assert trace.count(["key_in", "58:1"]) == 3, trace
+
+
 def osd_power_logout():
     """Log out asks first, then ends the compositor."""
     with session(*SIZE, config=FONT_CONFIG) as s:
@@ -247,6 +272,7 @@ def named_flows():
         osd_keys,
         osd_brightness,
         osd_caps_layout,
+        osd_caps_key,
         osd_power_confirm,
         osd_power_click,
         osd_power_escape,

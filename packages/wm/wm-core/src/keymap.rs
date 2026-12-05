@@ -9,7 +9,7 @@ pub const ALT: u32 = 8;
 pub const SUPER: u32 = 64;
 
 /// Commands of the built-in `spawn` bindings: the first entries of `Keys::commands`.
-pub const DEFAULT_COMMANDS: [&str; 9] = [
+pub const DEFAULT_COMMANDS: [&str; 11] = [
     "files",
     "osd power",
     "osd volume-up",
@@ -18,25 +18,24 @@ pub const DEFAULT_COMMANDS: [&str; 9] = [
     "osd mic-mute",
     "osd brightness-up",
     "osd brightness-down",
-    "lock",
+    "osd caps on",
+    "osd caps off",
+    "lock"
 ];
 
 /// Index of the built-in `files` command in `Keys::commands`.
 pub const FILES_COMMAND: usize = 0;
+/// Started by wm itself when Caps Lock is pressed, not bound to a key.
+pub const CAPS_ON_COMMAND: usize = 8;
+pub const CAPS_OFF_COMMAND: usize = 9;
 const POWER_COMMAND: usize = 1;
 
 /// Hardware media keys without modifiers: evdev code and index in `DEFAULT_COMMANDS`.
-const MEDIA_COMMANDS: [(u32, usize); 6] = [
-    (115, 2),
-    (114, 3),
-    (113, 4),
-    (248, 5),
-    (225, 6),
-    (224, 7),
-];
+const MEDIA_COMMANDS: [(u32, usize); 6] =
+    [(115, 2), (114, 3), (113, 4), (248, 5), (225, 6), (224, 7)];
 
 /// Index of the built-in `lock` command in `Keys::commands`.
-pub const LOCK_COMMAND: usize = 8;
+pub const LOCK_COMMAND: usize = 10;
 
 // Linux evdev key codes (`linux/input-event-codes.h`).
 const KEY_1: u32 = 2;

@@ -4,7 +4,7 @@ use stilra_raster::{Canvas, Cap, Color, FillRule, Icon, IconKind::*, Mask, Path,
 const ICON_CELL: usize = 24;
 const SHEET_COLUMNS: usize = 10;
 const SHEET_WIDTH: usize = 240;
-const SHEET_HEIGHT: usize = 96;
+const SHEET_HEIGHT: usize = 120;
 
 /// 64-bit FNV-1a hash, used to pin rendered output.
 fn fnv1a(bytes: impl IntoIterator<Item = u8>) -> u64 {
@@ -90,6 +90,10 @@ fn icon_sheet() {
         Collapse,
         Check,
         Plus,
+        Microphone,
+        MicrophoneOff,
+        Logout,
+        Restart,
     ];
 
     let mut surface = vec![0xff14161c; SHEET_WIDTH * SHEET_HEIGHT];
@@ -108,7 +112,7 @@ fn icon_sheet() {
     }
 
     let hash = fnv1a(ppm(&surface, SHEET_WIDTH, SHEET_HEIGHT));
-    assert_eq!(hash, 16_101_889_786_879_539_597);
+    assert_eq!(hash, 2_496_892_190_978_372_086);
 }
 
 #[test]

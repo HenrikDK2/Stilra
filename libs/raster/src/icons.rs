@@ -45,6 +45,10 @@ pub enum IconKind {
     Collapse,
     Check,
     Plus,
+    Microphone,
+    MicrophoneOff,
+    Logout,
+    Restart,
 }
 
 /// Side length of the grid that `geometry` draws icons on.

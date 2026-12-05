@@ -4,11 +4,20 @@
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Reading {
     /// Output volume in percent (0 to 100) and whether the sink is muted.
-    Volume { percent: u16, muted: bool },
-    Microphone { muted: bool },
+    Volume {
+        percent: u16,
+        muted: bool,
+    },
+    Microphone {
+        muted: bool,
+    },
     /// Backlight level in percent.
-    Brightness { percent: u16 },
-    Caps { on: bool },
+    Brightness {
+        percent: u16,
+    },
+    Caps {
+        on: bool,
+    },
     Layout(String),
 }
 

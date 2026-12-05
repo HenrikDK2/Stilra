@@ -40,12 +40,30 @@ pub fn paint(painter: &mut Painter, size: Size, text: &mut Text, theme: &Theme, 
     let content_right = card.width - PADDING;
 
     match reading {
-        Reading::Volume { .. } => painter.glyph(ICON_SLOT, volume_icon(reading), icon, ICON_SIZE, theme.text1),
-        Reading::Brightness { .. } => painter.glyph(ICON_SLOT, IconKind::Brightness, icon, ICON_SIZE, theme.text1),
-        Reading::Caps { .. } => painter.glyph(ICON_SLOT, IconKind::Lock, icon, ICON_SIZE, theme.text1),
+        Reading::Volume { .. } => painter.glyph(
+            ICON_SLOT,
+            volume_icon(reading),
+            icon,
+            ICON_SIZE,
+            theme.text1,
+        ),
+        Reading::Brightness { .. } => painter.glyph(
+            ICON_SLOT,
+            IconKind::Brightness,
+            icon,
+            ICON_SIZE,
+            theme.text1,
+        ),
+        Reading::Caps { .. } => {
+            painter.glyph(ICON_SLOT, IconKind::Lock, icon, ICON_SIZE, theme.text1)
+        }
         Reading::Microphone { muted } => {
-            let color = if *muted { theme.danger } else { theme.success };
-            painter.fill(icon.inset(ICON_BOX / 4), ICON_BOX / 4, color);
+            let kind = if *muted {
+                IconKind::MicrophoneOff
+            } else {
+                IconKind::Microphone
+            };
+            painter.glyph(ICON_SLOT, kind, icon, ICON_SIZE, theme.text1);
         }
         Reading::Layout(_) => {}
     }
@@ -53,10 +71,25 @@ pub fn paint(painter: &mut Painter, size: Size, text: &mut Text, theme: &Theme, 
     let caption = reading.caption();
 
     if let Some(level) = reading.level() {
-        let caption_rect = Rect::new(content_right - CAPTION_WIDTH, icon.y, CAPTION_WIDTH, ICON_BOX);
+        let caption_rect = Rect::new(
+            content_right - CAPTION_WIDTH,
+            icon.y,
+            CAPTION_WIDTH,
+            ICON_BOX,
+        );
         let bar_right = caption_rect.x - BAR_GAP;
-        let track = Rect::new(content_left, (card.height - BAR_HEIGHT) / 2, bar_right - content_left, BAR_HEIGHT);
-        let filled = Rect::new(track.x, track.y, track.width * i32::from(level) / 100, track.height);
+        let track = Rect::new(
+            content_left,
+            (card.height - BAR_HEIGHT) / 2,
+            bar_right - content_left,
+            BAR_HEIGHT,
+        );
+        let filled = Rect::new(
+            track.x,
+            track.y,
+            track.width * i32::from(level) / 100,
+            track.height,
+        );
 
         painter.fill(track, BAR_HEIGHT / 2, theme.track);
 

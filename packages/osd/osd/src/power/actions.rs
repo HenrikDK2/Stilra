@@ -25,9 +25,7 @@ pub fn run(item: Item, compositor: Option<u32>) -> io::Result<()> {
 /// Starts the lock program; without one, asks logind to lock the session.
 fn lock() -> io::Result<()> {
     let program = std::env::var(LOCK_VARIABLE).unwrap_or_else(|_| LOCK_PROGRAM.into());
-    let started = Command::new(program)
-        .stdin(Stdio::null())
-        .spawn();
+    let started = Command::new(program).stdin(Stdio::null()).spawn();
 
     match started {
         Ok(_) => Ok(()),

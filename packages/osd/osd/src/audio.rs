@@ -61,7 +61,12 @@ impl Audio {
         match command {
             Command::VolumeUp | Command::VolumeDown => {
                 let sink = sink?;
-                let step = if *command == Command::VolumeUp { STEP } else { -STEP };
+
+                let step = if *command == Command::VolumeUp {
+                    STEP
+                } else {
+                    -STEP
+                };
                 let target = (percent(sink) + step).clamp(0, 100) as u16;
                 let was_muted = sink.muted && *command == Command::VolumeDown;
 

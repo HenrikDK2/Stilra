@@ -86,7 +86,7 @@ Top level:
 `keybinds`:
 - `<combo> = <action>`. Actions: `terminal`, `launcher`, `spawn <command>`, `focus|move left|right|up|down`, `fullscreen`, `float`, `layout next|prev`, `workspace|send 1..10`, `close`, `exit`, `share switch|private|stop`, `screenshot`, `none`.
 - `spawn <command>`: runs the rest of the line as a command with flags, quoted like `start`; no shell. The program is looked up in `PATH` at config load; missing: notice as for `terminal`. Each press starts a new process.
-- Combo: modifiers `Mod`, `Super`, `Alt`, `Ctrl`, `Shift` joined by `+`, then a US key name (including `Print`) or `code<N>` (evdev). `Mod` follows `--mod`.
+- Combo: modifiers `Mod`, `Super`, `Alt`, `Ctrl`, `Shift` joined by `+`, then a US key name (including `Print`, `volume-up`, `volume-down`, `mute`, `mic-mute`, `brightness-up`, `brightness-down` or their XF86 names) or `code<N>` (evdev). `Mod` follows `--mod`.
 
 `app`:
 - `global-keys`: combos the app receives without focus, on any workspace; the focused client still receives them; a wm binding on the same combo wins.
@@ -156,6 +156,9 @@ Tooling:
 | Mod+Space | launcher (`lookapp`; `--launcher`, `WM_LAUNCHER`, e.g. `wofi --show drun`) |
 | Mod+E | spawn files (see Files) |
 | Mod+L | spawn lock (see Session lock) |
+| Mod+Escape | spawn `osd power` (see design/osd.md) |
+| XF86 volume, mute, mic mute, brightness keys | start `osd` to adjust the setting and show its indicator (see design/osd.md) |
+| Caps Lock | reaches the client; wm also starts `osd caps on` or `osd caps off` (tracked from presses, starts off; silent without osd) |
 | Mod+Arrow | focus in direction |
 | Mod+Shift+Arrow | move window in direction |
 | Mod+F | toggle fullscreen |

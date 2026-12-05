@@ -174,7 +174,12 @@ impl App {
 
     /// Output scale for new buffers: the largest scale of any output.
     pub fn scale(&self) -> i32 {
-        self.outputs.iter().map(|output| output.scale()).max().unwrap_or(1).max(1)
+        self.outputs
+            .iter()
+            .map(|output| output.scale())
+            .max()
+            .unwrap_or(1)
+            .max(1)
     }
 
     /// Paints one frame and commits it. `Ok(false)` when the window is not configured yet or

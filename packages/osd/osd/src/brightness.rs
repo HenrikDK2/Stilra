@@ -52,9 +52,15 @@ impl Backlight {
 
     /// Moves one step, asks logind for the new level and returns what to show.
     pub fn apply(&mut self, command: &Command) -> Reading {
-        let direction = if *command == Command::BrightnessUp { 1 } else { -1 };
+        let direction = if *command == Command::BrightnessUp {
+            1
+        } else {
+            -1
+        };
         let target = (i64::from(self.percent(self.current)) + direction * STEP).clamp(0, 100);
-        let raw = (target * self.maximum / 100).max(MINIMUM_RAW).min(self.maximum);
+        let raw = (target * self.maximum / 100)
+            .max(MINIMUM_RAW)
+            .min(self.maximum);
 
         self.current = raw;
         logind::set_brightness(&self.device, raw as u32);
