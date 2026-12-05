@@ -1,5 +1,5 @@
 use crate::state::State;
-use wm_x11::wm::Metadata;
+use stilra_x11::wm::Metadata;
 
 #[derive(Default)]
 pub struct XTitles {

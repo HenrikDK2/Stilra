@@ -2,8 +2,7 @@
 //!
 //! Drawing only reads the cache. A miss queues a request; the caller advances the oldest
 //! queued icon by one bounded step per idle turn (no threads, no blocking IO on the draw
-//! path, no long stalls) and then repaints what shows it. Rasters are premultiplied ARGB,
-//! ready for `Canvas::draw_premultiplied`.
+//! path, no long stalls) and then repaints what shows it.
 
 #![forbid(unsafe_code)]
 
@@ -18,9 +17,10 @@ mod theme;
 mod theme_cache;
 
 use cache::{Cache, Key, Lookup};
-pub use load::Raster;
+use load::Raster;
 use resolver::{Load, Resolver};
 use std::collections::VecDeque;
+use stilra_raster::Canvas;
 
 /// Theme used when the config names none; its fallbacks follow.
 pub const DEFAULT_THEME: &str = "Papirus-Dark";
@@ -28,6 +28,17 @@ const FALLBACK_THEMES: [&str; 1] = ["Papirus"];
 /// Roughly this many `stat`s run in one `load_next` step, about 0.15 ms.
 const STEP_BUDGET: u32 = 100;
 
+/// Retained icon theme cache with deferred loading.
+///
+/// ```
+/// use stilra_icons::Icons;
+/// use stilra_raster::Canvas;
+///
+/// let mut icons = Icons::default();
+/// let mut pixels = [0; 32 * 32];
+/// let mut canvas = Canvas::new(&mut pixels, 32, 32, 32);
+/// let ready = icons.paint(&mut canvas, "firefox", 32, 1, (0, 0));
+/// ```
 pub struct Icons {
     theme: String,
     /// Built when the first icon is loaded, never during startup or paint.
@@ -36,6 +47,12 @@ pub struct Icons {
     requests: VecDeque<Key>,
     /// The request being loaded, which a few steps may span.
     loading: Option<(Key, Load)>,
+}
+
+impl Default for Icons {
+    fn default() -> Self {
+        Self::new(DEFAULT_THEME)
+    }
 }
 
 impl Icons {
@@ -49,8 +66,26 @@ impl Icons {
         }
     }
 
-    /// The cached raster, or `None` while loading or when the app has no icon.
-    pub fn get(&mut self, app_id: &str, size: u32, scale: u32) -> Option<&Raster> {
+    /// Blend the icon at a buffer-pixel origin. Returns false if pending or missing.
+    pub fn paint(
+        &mut self,
+        canvas: &mut Canvas<'_>,
+        app_id: &str,
+        size: u32,
+        scale: u32,
+        (x, y): (i32, i32),
+    ) -> bool {
+        let Some(raster) = self.get(app_id, size, scale) else {
+            return false;
+        };
+
+        let extent = raster.side as usize;
+        canvas.draw_premultiplied(&raster.pixels, extent, extent, x, y);
+
+        true
+    }
+
+    fn get(&mut self, app_id: &str, size: u32, scale: u32) -> Option<&Raster> {
         // Looked up twice so the miss path can borrow `self` mutably.
         match self.cache.get(app_id, size, scale) {
             Lookup::Hit(_) => {}

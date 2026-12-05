@@ -1,5 +1,5 @@
 [package]
-name = "wm-x11"
+name = "stilra-x11"
 version.workspace = true
 edition.workspace = true
 

@@ -10,7 +10,7 @@ mod readiness;
 mod requests;
 #[path = "xwayland/scale.rs"]
 mod scale;
-#[path = "../../wm-x11/examples/support/mod.rs"]
+#[path = "../../../../libs/protocol/x11/examples/support/mod.rs"]
 mod support;
 use std::{
     env, fs,
@@ -22,8 +22,8 @@ use std::{
 };
 
 use events::*;
+use stilra_x11::Event;
 use support::Driver;
-use wm_x11::Event;
 
 struct Session(Child);
 impl Drop for Session {
@@ -228,7 +228,7 @@ exec /proc/self/fd/7 --exact "$2" --nocapture"#;
         );
         d.c.client_message(
             root,
-            wm_x11::ROOT_EVENTS,
+            stilra_x11::ROOT_EVENTS,
             w,
             atoms.state,
             [1, atoms.fullscreen, 0, 1, 0],

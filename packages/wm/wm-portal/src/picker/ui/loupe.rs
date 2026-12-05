@@ -79,8 +79,7 @@ impl Painter<'_> {
             READOUT_HEIGHT,
         );
 
-        self.fill(chip, READOUT_HEIGHT / 2, theme.popover);
-        self.ring(chip, READOUT_HEIGHT / 2, 1, theme.border);
+        self.brush().popover(chip, READOUT_HEIGHT / 2, true);
         self.fill(Rect::new(chip.x + 8, chip.y + 6, 14, 14), 7, swatch);
         self.label_centered(readout, SMALL, chip, theme.text1);
     }

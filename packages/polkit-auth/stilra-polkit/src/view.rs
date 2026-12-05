@@ -93,8 +93,7 @@ pub fn paint(dialog: &Dialog, brush: &mut Brush, size: Size) -> Layout {
         .take((detail_height / 20) as usize)
         .enumerate()
     {
-        brush.painter.label_left(
-            brush.text,
+        brush.label_left(
             line,
             Style::new(12, 400),
             row(PAD + title_height + index as i32 * 20, 20),
@@ -107,8 +106,7 @@ pub fn paint(dialog: &Dialog, brush: &mut Brush, size: Size) -> Layout {
     let answer = row(field_y, CONTROL_HEIGHT);
 
     if let Some(label) = prompt {
-        brush.painter.label_left(
-            brush.text,
+        brush.label_left(
             label,
             Style::new(13, 500),
             row(field_y - 20, 20),
@@ -124,8 +122,7 @@ pub fn paint(dialog: &Dialog, brush: &mut Brush, size: Size) -> Layout {
         } else {
             theme.text2
         };
-        brush.painter.label_left(
-            brush.text,
+        brush.label_left(
             notice,
             Style::new(13, 400),
             row(field_y + CONTROL_HEIGHT + GAP, CAPTION_HEIGHT),
@@ -173,9 +170,7 @@ fn paint_buttons(dialog: &Dialog, brush: &mut Brush, row: Rect) -> [Rect; 2] {
             brush.painter.ring(rect, 8, 1, theme.border);
         }
 
-        brush
-            .painter
-            .label_ellipsized(brush.text, label, style, rect, ink);
+        brush.label_ellipsized(label, style, rect, ink);
     }
 
     [cancel, submit]
@@ -207,13 +202,7 @@ fn paint_picker(dialog: &Dialog, brush: &mut Brush, layout: &Layout) {
                 brush.painter.ring(option, 8, 1, theme.focus);
             }
 
-            brush.painter.label_left(
-                brush.text,
-                name,
-                Style::new(15, 550),
-                option.offset(8, 0),
-                theme.text1,
-            );
+            brush.label_left(name, Style::new(15, 550), option.offset(8, 0), theme.text1);
         }
     }
 }
@@ -228,16 +217,12 @@ fn paint_title(brush: &mut Brush, card: Rect, lines: &[String]) -> Rect {
             (card.width - 2 * PAD - 30).max(1),
             22,
         );
-        brush
-            .painter
-            .label_left(brush.text, line, Style::new(17, 600), title, theme.text1);
+        brush.label_left(line, Style::new(17, 600), title, theme.text1);
     }
 
     let info = Rect::new(card.right() - PAD - 24, card.y + PAD, 24, 24);
     brush.painter.ring(info.inset(4), 8, 1, theme.text3);
-    brush
-        .painter
-        .label_ellipsized(brush.text, "i", Style::new(12, 600), info, theme.text2);
+    brush.label_ellipsized("i", Style::new(12, 600), info, theme.text2);
 
     info
 }
@@ -252,11 +237,5 @@ fn paint_identity(dialog: &Dialog, brush: &mut Brush, identity: Rect) {
         ""
     };
     let name = format!("as {}{arrow}", challenge.users[dialog.user].display);
-    brush.painter.label_left(
-        brush.text,
-        &name,
-        Style::new(14, 400),
-        identity,
-        theme.text2,
-    );
+    brush.label_left(&name, Style::new(14, 400), identity, theme.text2);
 }

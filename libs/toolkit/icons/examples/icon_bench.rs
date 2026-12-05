@@ -3,7 +3,8 @@
 //! --example icon_bench`.
 
 use std::time::Instant;
-use stilra_icons::{DEFAULT_THEME, Icons};
+use stilra_icons::Icons;
+use stilra_raster::Canvas;
 
 const APPS: [&str; 7] = [
     "firefox",
@@ -17,11 +18,13 @@ const APPS: [&str; 7] = [
 const SIZE: u32 = 40;
 
 fn main() {
-    let mut icons = Icons::new(DEFAULT_THEME);
+    let mut icons = Icons::default();
+    let mut pixels = [0; (SIZE * SIZE) as usize];
+    let mut canvas = Canvas::new(&mut pixels, SIZE, SIZE, SIZE as usize);
     let start = Instant::now();
 
     for app in APPS {
-        assert!(icons.get(app, SIZE, 1).is_none());
+        assert!(!icons.paint(&mut canvas, app, SIZE, 1, (0, 0)));
     }
 
     let mut steps = 0;

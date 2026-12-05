@@ -196,8 +196,7 @@ impl PasswordField {
         } else {
             RADIUS
         };
-        brush.painter.fill(rect, radius, theme.card);
-        brush.painter.ring(rect, radius, 1, ring);
+        brush.frame(rect, radius, theme.card, Some(ring));
 
         if self.dots == 0 {
             let hint = Rect::new(rect.x + 14, rect.y, (rect.width - 28).max(0), rect.height);
@@ -221,9 +220,7 @@ impl PasswordField {
             let hint = Rect::new(rect.right() - self.reserved - 92, rect.y, 84, rect.height);
             let style = Style::new(12, 500);
 
-            brush
-                .painter
-                .label_ellipsized(brush.text, "Caps Lock", style, hint, theme.accent_text);
+            brush.label_ellipsized("Caps Lock", style, hint, theme.accent_text);
         }
 
         if state.focus {

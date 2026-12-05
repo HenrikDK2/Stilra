@@ -3,7 +3,7 @@ use crate::content;
 use std::io::Write;
 use std::{env, fs, io, os::unix::net::UnixStream, path::Path};
 use stilra_sys::time::monotonic_ns;
-use wm_x11::{Connection, Event, Packet};
+use stilra_x11::{Connection, Event, Packet};
 
 const WINDOW_WIDTH: usize = 64;
 const MAPPED_HEIGHT: usize = 48;

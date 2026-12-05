@@ -1,6 +1,8 @@
 //! UPower battery and logind brightness fixtures.
 use crate::wire::*;
 use crate::{Service, log};
+use std::fs::OpenOptions;
+use std::os::unix::fs::FileExt;
 use std::path::PathBuf;
 use stilra_dbus::{Connection, Kind, Message, Value, testing::FixtureObjects};
 
@@ -90,8 +92,15 @@ impl Service for Login {
         let body = match (msg.member.as_deref(), msg.body.as_slice()) {
             (Some("GetSessionByPID"), _) => vec![path(SESSION)],
             (Some("SetBrightness"), [_, _, Value::U32(level)]) => {
+                // Panel keeps the file open and can refresh while the next drag write runs.
+                // Replace the fixed-width value in place so a read never sees a truncated file.
+                OpenOptions::new()
+                    .write(true)
+                    .open(&self.backlight)
+                    .unwrap()
+                    .write_all_at(format!("{level:03}").as_bytes(), 0)
+                    .unwrap();
                 log("brightness", level);
-                std::fs::write(&self.backlight, level.to_string()).unwrap();
                 vec![]
             }
             _ => return,

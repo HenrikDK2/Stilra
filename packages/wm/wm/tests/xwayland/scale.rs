@@ -3,7 +3,7 @@
 
 use super::requests::{client, frame, frame_at_width, message, pixel, rect};
 use super::*;
-use wm_x11::wm::Atoms;
+use stilra_x11::wm::Atoms;
 
 /// Output scale 2 on the 320x240 test output, tiles without gaps.
 pub(super) fn config(name: &str) -> Option<&'static str> {

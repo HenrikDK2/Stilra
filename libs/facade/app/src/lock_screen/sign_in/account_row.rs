@@ -70,8 +70,7 @@ impl<'a> AccountRow<'a> {
                 paint_placeholder(brush, tile.avatar, tile.opacity);
             }
 
-            brush.painter.label_ellipsized(
-                brush.text,
+            brush.label_ellipsized(
                 account.name,
                 Style::new(
                     layout.px(16) + (layout.px(8) as f32 * tile.emphasis).round() as i32,

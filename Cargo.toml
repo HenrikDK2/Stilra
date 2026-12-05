@@ -43,13 +43,15 @@ stilra-svg = { path = "libs/toolkit/svg" }
 stilra-sys = { path = "libs/platform/sys" }
 stilra-test = { path = "libs/support/test" }
 stilra-time = { path = "libs/platform/time" }
+stilra-trace = { path = "libs/support/trace" }
 stilra-ui = { path = "libs/toolkit/ui" }
 stilra-wlclient = { path = "libs/protocol/wlclient" }
+stilra-wlserver = { path = "libs/protocol/wlserver" }
 panel-media = { path = "packages/panel/panel-media" }
 panel-system = { path = "packages/panel/panel-system" }
 wm-core = { path = "packages/wm/wm-core" }
-wm-display = { path = "packages/wm/wm-display" }
-wm-x11 = { path = "packages/wm/wm-x11" }
+stilra-display = { path = "libs/platform/display" }
+stilra-x11 = { path = "libs/protocol/x11" }
 
 [workspace.lints.rust]
 unsafe_code = "deny"

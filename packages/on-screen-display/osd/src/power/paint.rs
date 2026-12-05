@@ -35,8 +35,7 @@ fn highlighted(on: bool) -> State {
 
 pub fn paint(menu: &Menu, brush: &mut Brush, layout: &Layout) {
     let card = layout.card(menu.view);
-    brush.painter.fill(card, CARD_RADIUS, brush.theme.popover);
-    brush.painter.ring(card, CARD_RADIUS, 1, brush.theme.border);
+    brush.popover(card, CARD_RADIUS, true);
 
     match menu.view {
         View::List => rows(brush, menu, layout),
@@ -64,9 +63,7 @@ fn rows(brush: &mut Brush, menu: &Menu, layout: &Layout) {
             rect.width - LABEL_INSET - ICON_INSET,
             rect.height,
         );
-        brush
-            .painter
-            .label_left(brush.text, item.label(), ROW_LABEL, label, color);
+        brush.label_left(item.label(), ROW_LABEL, label, color);
 
         tile.focus(brush, state);
     }
@@ -79,12 +76,8 @@ fn confirm(brush: &mut Brush, item: Item, menu: &Menu, layout: &Layout) {
     let question = format!("{}?", item.label());
     let (text1, text2) = (brush.theme.text1, brush.theme.text2);
 
-    brush
-        .painter
-        .label_ellipsized(brush.text, &question, TITLE, title, text1);
-    brush
-        .painter
-        .label_ellipsized(brush.text, item.warning(), WARNING, warning, text2);
+    brush.label_ellipsized(&question, TITLE, title, text1);
+    brush.label_ellipsized(item.warning(), WARNING, warning, text2);
 
     menu.confirm.paint(
         brush,

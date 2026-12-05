@@ -29,7 +29,7 @@ pub struct Options {
     pub tuning: wm_core::config::ColorTuning,
     named: Vec<wm_core::config::NamedOutput>,
     scale_120: u32,
-    pub overrides: wm_display::Overrides,
+    pub overrides: stilra_display::Overrides,
 }
 
 impl Options {
@@ -156,7 +156,7 @@ fn hz(m: &Mode) -> f64 {
 
 fn select(
     modes: &[Mode],
-    caps: Option<&wm_display::Capabilities>,
+    caps: Option<&stilra_display::Capabilities>,
     spec: Option<&str>,
 ) -> Result<Mode> {
     if let Some(spec) = spec {
@@ -174,7 +174,7 @@ fn select(
     let preferred = caps
         .into_iter()
         .flat_map(|c| &c.modes)
-        .filter(|m| m.preferred_by.contains(&wm_display::Source::DisplayId))
+        .filter(|m| m.preferred_by.contains(&stilra_display::Source::DisplayId))
         .find_map(|m| {
             modes.iter().find(|k| {
                 u32::from(k.hdisplay) == m.timing.width

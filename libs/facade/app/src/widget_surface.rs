@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use crate::{
     DamageSurface, Size,
-    ui::{Brush, Damage, Painter, Shapes, Text, Theme},
+    ui::{Brush, Damage, Widgets},
     wl::{
         BufferData, Error, FrameTicket,
         wayland_client::{
@@ -22,7 +22,7 @@ impl DamageSurface {
         target: (&WlSurface, Size),
         backing: (&WlShm, &QueueHandle<D>),
         damage: &mut Damage,
-        (text, theme, shapes): (&mut Text, &Theme, &mut Shapes),
+        mut widgets: Widgets<'_>,
         mut draw: impl FnMut(&mut Brush),
     ) -> Result<Option<usize>, Error>
     where
@@ -34,8 +34,7 @@ impl DamageSurface {
         let scale = self.scale();
         self.paint(target, backing, damage, |pixels, clip| {
             pixels.fill(0);
-            let mut painter = Painter::in_region(pixels, clip, scale, shapes);
-            draw(&mut Brush::new(&mut painter, text, theme));
+            widgets.draw(pixels, clip, scale, &mut draw);
         })
     }
 }

@@ -16,11 +16,6 @@ packages/<component>/<crate>/   folder = cargo crate name; libs/<layer>/<part>/:
       protocols/     share launcher XML
     wm-core/         lib `wm-core`: pure WM model (no I/O, no deps, no unsafe)
       src/config/parser/blocks/columns.rs  layout column names and indices
-    wm-display/      lib `wm-display`: pure EDID/DisplayID parsing, output capabilities
-    wm-x11/          lib `wm-x11`: in-house X11 wire client for the XWayland WM role
-      src/events/     X11 wire packet decoding
-      src/wm/         atoms, EWMH messages, decoded window metadata
-      tests/flows/    private X11 flows; tests/support/ runs isolated Xvfb servers
     wm-bench/        bin `wm-bench`: key and pointer injection, latency/resource measurement; bench_drag.py measures held grabs; bench_session.py runs private sessions, bench_proc.py samples their resource windows
     wm-calibrate/    bin `wm-calibrate`: fullscreen output calibration client
       src/step.rs    calibration step order, value ranges and increments
@@ -63,6 +58,7 @@ packages/<component>/<crate>/   folder = cargo crate name; libs/<layer>/<part>/:
       src/archiver*.rs, src/extract*.rs, src/compress.rs  external archive listing and progress, extraction guards, archive staging and publication through fileops
 libs/                shared libraries
   platform/
+    display/         lib `stilra-display`: EDID, CTA and DisplayID capabilities, luminance overrides and DRM HDR metadata encoding
     disk-image/      lib `stilra-disk-image`: optional xz expansion, cancellable streaming writes and byte-for-byte verification on open descriptors
     sys/             lib `stilra-sys`: syscall wrappers; only crate with unsafe
       src/fs.rs             filesystem capacity, regular file opening and directory-relative creation
@@ -85,6 +81,8 @@ libs/                shared libraries
       src/parse/     sections -> definitions; src/compile/ -> flat tables; src/keysyms.txt name/Unicode table
       generate.py    offline: keysym table + fixtures and expected lookups from libxkbcommon
   protocol/
+    wlserver/        lib `stilra-wlserver`: unit-data global binding, optional client visibility and request dispatch declarations
+    x11/             lib `stilra-x11`: nonblocking X11 connection, wire packets, EWMH/ICCCM atoms and metadata; private Xvfb flows
     panel-protocol/  lib `stilra-panel-protocol`: client bindings for wm_panel_v1; protocols/ holds its XML (compositor builds the server side)
     share-protocol/  lib `stilra-share-protocol`: wm_share_v1 bindings, `client` and `server` features; protocols/ holds its XML (compositor still generates its own server side); picker.rs shares the output catalog and optional thumbnail cache
     dbus/            lib `stilra-dbus`: D-Bus wire client with optional Unix FD passing and object server; `Connection::session_activation` connects to the activating bus; `BusSource` drives a connection on epoll; `Service` declares a model and its events, `ServiceSource` drives a dedicated model on epoll, and `Proxy` builds interface calls and signal subscriptions; `ReplyTracker` matches typed call context on shared connections, and `ReplyBus` owns its connection; owner.rs: `own_name` (claim a name), `NameWatch` (follow NameOwnerChanged for a name or namespace)
@@ -101,10 +99,10 @@ libs/                shared libraries
       src/png/       PNG row filtering and sample conversion
       src/thumbnail/ cover tiles and bounded memory LRU; optional `thumbnail-cache` adds a disk LRU
     raster/          lib `stilra-raster`: anti-aliased path fill/stroke, rounded rects, shadows, icon set, premultiplied blits with optional masks
-    icons/           lib `stilra-icons`: freedesktop icon themes (index.theme, icon-theme.cache, Inherits chain, stepped file search), PNG/SVG loading, bounded raster cache, queued idle loading
+    icons/           lib `stilra-icons`: freedesktop icon themes (index.theme, icon-theme.cache, Inherits chain, stepped file search), PNG/SVG loading, cached canvas paint and queued idle loading
     svg/             lib `stilra-svg`: static SVG renderer for icons (paths, shapes, gradients, transforms, clip paths, simple CSS) over `stilra-raster`
     font/            lib `stilra-font`: TrueType/OpenType parsing, variable weights, glyph cache, line layout
-    ui/              lib `stilra-ui`: GUI toolkit: `Rect`, `ViewportGrid`, `Damage` (rect list), `Look` (shared theme and font config), `Painter` + `Shapes` cache, `BoxShadow`, `interact` (`Interact` hover/press, `Focus`, `State`), `widgets` (controls, menus, modal forms, progress, borrowed list and grid models, breadcrumbs and collapsible sections), `Text` label cache (LRU, ellipsis, wrap), glyphs; feature `timed`: `TimedIndicator` via `stilra-wlclient` deadlines; feature `icons`: theme app icons via `stilra-icons`
+    ui/              lib `stilra-ui`: GUI toolkit: `Rect`, `ViewportGrid`, `Damage` (rect list), `Look` (shared theme and font config), `Painter` + `Shapes` cache, `Widgets` and `Brush` for themed region paint, `BoxShadow`, `interact` (`Interact` hover/press, `Focus`, `State`), `widgets` (controls, menus, modal forms, progress, borrowed list and grid models, breadcrumbs and collapsible sections), `Text` label cache (LRU, ellipsis, wrap), glyphs; feature `timed`: `TimedIndicator` via `stilra-wlclient` deadlines; feature `icons`: theme app icons via `stilra-icons`
       src/retained.rs  widget layout diff, in-place row reuse and exposed repaint clips
       src/text_edit.rs  single-line UTF-8 edits and selection
       src/text_edit/field.rs  focused text field and selection painting
@@ -122,7 +120,7 @@ libs/                shared libraries
     polkit/          lib `stilra-polkit-agent`: authority messages, session registration, local identity expansion and helper conversation
     greetd/          lib `stilra-greetd`: framed greetd JSON requests and PAM conversation replies
     backlight/       lib `stilra-backlight`: sysfs discovery, cached brightness, level conversion and change FD
-    config/          lib `stilra-config`: lexer, diagnostics, value parsers, shared `Theme` tokens and defaults, layout-preserving edits, atomic default file creation and component block insertion; feature `watch`: readiness-driven config reload
+    config/          lib `stilra-config`: lexer, UTF-8 and parser diagnostics, value parsers, shared `Theme` tokens and defaults, layout-preserving edits, atomic default file creation and component block insertion; feature `watch`: readiness-driven config reload
     pulse/           lib `stilra-pulse`: Pulse native sinks, sources and playback streams; command.rs encodes controls; link.rs handles inotify reconnect
   facade/
     app/             lib `stilra-app`: shell client facade, named popup and per-output layer views, session-lock views, paced repaint and deadlines, input, ordered single-instance command sockets, file watches, optional settings schemas and minute clocks, timed cards and fullscreen menus, bounded solid backdrops, Pulse subscriptions, bounded worker lanes and mailboxes; `DamageSurface` tracks repaint history and `CroppedSurface` pans a retained child buffer; lock_screen provides account and frame rendering, shared clocks and sign-in controls, lock_watch launches the screen and holds the logind delay until its first acknowledged commit
@@ -131,6 +129,7 @@ libs/                shared libraries
       src/priority_lanes.rs  bounded priority queues with slow-affinity isolation
       src/keymap.rs          normalized shortcut parsing and declarative defaults
   support/
+    trace/           lib `stilra-trace`: bounded monotonic event recording with explicit file output
     test/            lib `stilra-test` (dev-dependency only): Sandbox (temp dir + XDG env), KillOnDrop, Watchdog, fd waits, CaptureDump (atomic raw frame fixtures), `robustness` (seeded mutation check for parsers with per-input allocation cap via `AllocationProbe` from sys; `just robustness`)
 scripts/             entry points behind `just` recipes, grouped by purpose; run from the repo root
   flows/             interaction flows: session-smoke registers them from topic modules (`*_flow.py`, `*_flows.py`); flow_tools.py maps named flows to build targets; policy_portal_flow.py checks consent when a client or portal disconnects; flow_session.py owns headless sessions (spawn, scratch dirs, private dbus env); private_bus.py owns test D-Bus daemons; session_io.py dumps frames; frame_pixels.py parses/builds PPM frames; greeter_frames.py checks greeter pixels and captures design references; flow_runner.py enforces flow budgets; flow_tools.py maps named flows to the binaries they build; dmabuf-gpu GPU copier flow; gpu_flow.py Vulkan vs software frames; gpu_lost_flow.py simulated device loss
@@ -194,12 +193,12 @@ and completion live in `capture/pace_copy.rs`.
 
 ## Dependencies
 
-- `wm` -> `wm-core`, `stilra-config`, `stilra-sys`, `stilra-color`, `stilra-dbus`, `wm-display`, `wm-x11`; `wm-bench` -> `stilra-sys`, `wm-x11`.
+- `wm` -> `wm-core`, `stilra-config`, `stilra-sys`, `stilra-color`, `stilra-dbus`, `stilra-display`, `stilra-x11`, `stilra-wlserver`, `stilra-trace`; `wm-bench` -> `stilra-sys`, `stilra-x11`.
 - Portal wire codec: `stilra-pipewire` depends on nothing and forbids unsafe. Direct dependencies are in crate manifests.
 - `stilra-svg` -> `stilra-raster`; `stilra-desktop` -> `stilra-os`, `stilra-sys`; `stilra-icons` -> `stilra-image`, `stilra-svg`, `stilra-raster`, `stilra-os`, `stilra-desktop`; `panel` -> `stilra-os` (tooltip time scale), `stilra-icons` (themes are installed at runtime, never vendored), `stilra-ui` (feature `icons`); `stilra-ui` -> `stilra-raster`, `stilra-font`, `stilra-config`, `stilra-color`, optional `stilra-icons`.
 - `lock` -> `stilra-wlclient`, `stilra-ui`, `stilra-image`, `stilra-time`, `stilra-os`, `stilra-config`, `stilra-dbus`. Package `lock` (flake output, in `desktop`); wm runs without it.
 - `stilra-greeter` -> `stilra-app`, `stilra-config`, `stilra-desktop`, `stilra-greetd`, `stilra-login`, `stilra-os`, `stilra-time`, `stilra-ui`, `stilra-wlclient`. Package `greeter` (flake output, in `desktop`); wm connects it through `session/greeter.rs` only in greeter mode. The greeter and lock share credential painting and layout in `stilra-app::lock_screen::sign_in`, which also provides the account row and picker and caches per-output blurred wallpaper. The greeter owns account selection in `accounts.rs`, transition timing in `motion.rs` and per-service session preferences in `remember.rs`.
-- `stilra-os`, `stilra-time` depend on nothing. `stilra-os` users: `stilra-config`, `wm-wallpaper`, `panel-media`, `stilra-font`, `wm-x11` (dev). `stilra-time` users: `panel-system`, `wm-portal`.
+- `stilra-os`, `stilra-time` depend on nothing. `stilra-os` users: `stilra-config`, `wm-wallpaper`, `panel-media`, `stilra-font`, `stilra-x11` (dev). `stilra-time` users: `panel-system`, `wm-portal`.
 - `stilra-test` -> `stilra-sys`; dev-dependency of tests, plus optional dependency of `stilra-dbus` behind `test-support`.
 - `stilra-wlclient` -> `stilra-sys` (unsafe stays there), `stilra-keymap`, `stilra-scale`; `stilra-ui` -> also `stilra-scale`; `wm-wallpaper`, `wm-calibrate`, `panel`, `wm-portal` -> `stilra-wlclient`.
 - `stilra-input` depends on nothing; users: `wm-core` (config types), `wm`.

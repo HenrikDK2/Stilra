@@ -3,7 +3,7 @@
 use super::{Painting, paint::blend_avatar};
 use crate::{Size, wl::Scale};
 use stilra_time::LocalTime;
-use stilra_ui::{Brush, IconKind, Painter, Rect, text::Style, widgets::PasswordField};
+use stilra_ui::{Brush, IconKind, Rect, Widgets, text::Style, widgets::PasswordField};
 
 mod account_row;
 mod accounts;
@@ -53,31 +53,32 @@ impl Painting {
     pub fn sign_in(&mut self, pixels: &mut [u32], size: Size, scale: Scale, view: &View) {
         let layout = Layout::new(size, view.sleep);
 
-        let mut painter = Painter::new(
+        let area = Rect::new(0, 0, size.width as i32, size.height as i32);
+        Widgets::new(&mut self.text, &self.look.theme, &mut self.shapes).draw(
             pixels,
-            (size.width as i32, size.height as i32),
+            area,
             scale,
-            &mut self.shapes,
+            |brush| {
+                paint_clock(brush, &layout, view);
+
+                if let Some(accounts) = &view.accounts {
+                    accounts.paint(brush, &layout);
+                } else {
+                    if let Some(row) = &view.row {
+                        row.paint(brush, &layout);
+                    } else {
+                        paint_identity(brush, &layout, view);
+                    }
+
+                    paint_answer(brush, &layout, view);
+                }
+
+                if !view.session.is_empty() {
+                    paint_switches(brush, &layout, view);
+                    paint_power(brush, &layout, view);
+                }
+            },
         );
-        let mut brush = Brush::new(&mut painter, &mut self.text, &self.look.theme);
-        paint_clock(&mut brush, &layout, view);
-
-        if let Some(accounts) = &view.accounts {
-            accounts.paint(&mut brush, &layout);
-        } else {
-            if let Some(row) = &view.row {
-                row.paint(&mut brush, &layout);
-            } else {
-                paint_identity(&mut brush, &layout, view);
-            }
-
-            paint_answer(&mut brush, &layout, view);
-        }
-
-        if !view.session.is_empty() {
-            paint_switches(&mut brush, &layout, view);
-            paint_power(&mut brush, &layout, view);
-        }
 
         if view.accounts.is_none() {
             if let Some(row) = &view.row {
@@ -119,8 +120,7 @@ fn paint_identity(brush: &mut Brush, layout: &Layout, view: &View) {
         account_row::paint_placeholder(brush, layout.avatar, 1.0);
     }
 
-    brush.painter.label_ellipsized(
-        brush.text,
+    brush.label_ellipsized(
         view.user,
         Style::new(layout.px(24), 650),
         layout.name,
@@ -304,6 +304,5 @@ fn paint_power(brush: &mut Brush, layout: &Layout, view: &View) {
 }
 
 fn tile(brush: &mut Brush, bounds: Rect, radius: i32, surface: stilra_ui::Rgba) {
-    brush.painter.fill(bounds, radius, surface);
-    brush.painter.ring(bounds, radius, 1, brush.theme.border);
+    brush.frame(bounds, radius, surface, Some(brush.theme.border));
 }

@@ -1,5 +1,5 @@
+use stilra_display::{Capabilities, Overrides};
 use stilra_sys::drm::{self, Properties};
-use wm_display::{Capabilities, Overrides};
 
 pub struct HdrPlan {
     pub peak: Option<f64>,

@@ -3,7 +3,7 @@ use crate::support::{
 };
 
 use std::io;
-use wm_x11::wm::{Atoms, Metadata};
+use stilra_x11::wm::{Atoms, Metadata};
 
 /// WM_NORMAL_HINTS words: flags, four unused, min, max, increment, aspects,
 /// base size and gravity.
