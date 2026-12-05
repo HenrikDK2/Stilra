@@ -13,15 +13,13 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 
 | Work | Area |
 | --- | --- |
-| Reuse wave 2: Network, Bluetooth, BatteryMonitor, SessionControl, Backlight, WatchedConfig; panel/OSD/portal on BufferedSurface + ClientWait (audit 1) | libs |
-| Reuse wave 3: audit 2 slices (`research/2026-12-05-reuse-audit-2.md`) | libs, tests |
+| Reuse wave 2: merge 10 done slices (services, grid/brush, dialog, config watch, OSD surface), then `step_row` and app ports onto `stilra-app` (OSD, panel, wallpaper, lock, picker) | libs |
 | Rotated outputs: output-state transform, capture and picker on rotated heads | outputs |
-| Cohesive app API facade (`design/app-api.md`) + first app port | libs |
+| `just bench quick` 5120x1440 resize: no frame event | tests |
 
 ## Next (unblocked, not started)
 
 - None.
-
 
 ## Blocked
 
@@ -37,6 +35,8 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 - **Config:** readable defaults installed on first start, component blocks appended on demand, read-only validation.
 - **Agent tooling:** token cuts: `just read`, `just review`, quiet build and flow output, read guard for Git, slimmer AGENTS.md, Codex compaction at 120k, lead-owned roadmap edits.
 - **Shared libs (reuse audit 1):** `stilra-mpris` Players, `stilra-ui::retained` repaint, dbus ObjectMirror + FixtureObjects, image BackdropBlur, wlclient ClientWait + BufferedSurface + Seat (wallpaper, lock, calibrate), ViewportGrid + ThemedBrush + ConfirmDialog, private_bus, ui IconButton + TimedIndicator.
+- **Shared libs (reuse audit 2):** DirectoryEvents, scenario_deadline, CaptureDump, `surface_extension!`, `Rect::{subtract,union}`, assert_damage_pair, `AtomicWrite::private`, `Region::union`.
+- **App facade:** `stilra-app` (layers/windows, scale, buffers, keys, `App::attach(service)`), calibrate ported ([design](design/app-api.md)).
 - **Tests:** flake fixes (lock outputs, swipe, ethernet collapse, rail geometry). Default flow budgets pass under agent load (optimized test builds, shared fonts, capped workers); `bench-panel` icon readiness.
 - **Shell:** dashboard Lock and Power buttons, OSD layout-change popup, initial Caps Lock state.
 - **Screen sharing (outputs):** per-output capture sources at output scale, picker with output previews.
