@@ -57,8 +57,8 @@ Prefix `nix develop -c`.
 - No network, builds or `nix` in tests. Parallel, private socket/state per flow. Small output, lightest client, real terminal only if under test.
 - Runner allows 0.5 s/flow × `WM_FLOW_BUDGET_SCALE` (default 1). Only for budget overrun, retry once at higher scale. Investigate if repeated at scale 4 or own flow.
 - Prefer extending flows; bug fix must have flow failing before and passing after. Reuse existing flow if it can hit regression.
-- Iterate with `just flow <name>` or `cargo clippy -p <crate>`; commit steps without full checks. Full `just check` once per slice, at end after final rebase; never twice unchanged or immediately after standalone lint. Markdown-only change: `just check-docs` only, no tests or builds.
-- Benchmarks: smoke rows while iterating; batch tweaks into one candidate, full paired run once per round; rerun only flagged rows. One handoff per slice, no partial handoffs.
+- Minimal tool runs. Write the whole change first, then verify in one batch: compile/clippy for build errors, touched flows once. No exploratory or repeated runs; diagnose failures from logs and code. Commit steps without full checks. Full `just check` once per slice, at end after final rebase; never twice unchanged or immediately after standalone lint. Markdown-only change: `just check-docs` only, no tests or builds.
+- Benchmarks: batch all tweaks into one candidate, one paired run per round; rerun only flagged rows. One handoff per slice, no partial handoffs.
 
 ## Tokens
 
