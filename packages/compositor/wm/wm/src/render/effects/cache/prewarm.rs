@@ -18,9 +18,19 @@ struct Request {
     buffer: Rect,
 }
 
+struct WallpaperRequest<'a> {
+    request: Request,
+    source: &'a Surface,
+    image: Image<'a>,
+}
+
 impl Request {
     #[inline(never)]
-    fn new<'a>(scene: Scene<'a>, target: &Surface, reduced: bool) -> Option<(Self, &'a Surface)> {
+    fn for_wallpaper<'a>(
+        scene: Scene<'a>,
+        target: &Surface,
+        reduced: bool,
+    ) -> Option<WallpaperRequest<'a>> {
         if target.blur_limited() || target.full_opacity() {
             return None;
         }
@@ -40,7 +50,7 @@ impl Request {
         }
 
         let tiles = tile_range(area)?;
-        let (source, _) = wallpaper_source(scene, target)?;
+        let (source, image) = wallpaper_source(scene, target)?;
 
         if source.stack >= 0 || source.pixels.len() > BYTE_LIMIT {
             return None;
@@ -54,8 +64,8 @@ impl Request {
         );
         batch.generation = source.commit_generation;
 
-        Some((
-            Self {
+        Some(WallpaperRequest {
+            request: Self {
                 batch,
                 target: target.id,
                 tiles,
@@ -63,7 +73,8 @@ impl Request {
                 buffer: source.buffer_rect(),
             },
             source,
-        ))
+            image,
+        })
     }
 
     fn build(self, lease: PixelLease, width: usize) -> Option<Built> {
@@ -135,11 +146,18 @@ struct Built {
 struct Pending {
     request: Request,
     damage: Rect,
+    live: bool,
 }
 
 struct Worker {
     thread: Background<()>,
     output: Arc<Mutex<Option<Built>>>,
+}
+
+#[derive(PartialEq, Eq)]
+struct Retry {
+    target: u32,
+    source: u32,
 }
 
 #[derive(Default)]
@@ -149,7 +167,7 @@ pub(super) struct Prewarm {
     worker: Option<Worker>,
     result: Option<Option<Built>>,
     pending: Option<Pending>,
-    changed_source: Option<u32>,
+    retry: Option<Retry>,
 }
 
 impl Prewarm {
@@ -169,19 +187,25 @@ impl Prewarm {
         }
     }
 
-    fn queue(&mut self, request: Request, source: &Surface, area: Rect) -> bool {
-        let Some(worker) = &self.worker else {
-            return false;
-        };
+    fn queue(
+        &mut self,
+        request: Request,
+        source: &Surface,
+        area: Rect,
+        live: bool,
+    ) -> Option<bool> {
+        let worker = self.worker.as_ref()?;
 
         if let Some(pending) = &mut self.pending {
             if pending.request.target != request.target
-                || pending.request.batch.generation != request.batch.generation
+                || pending.request.batch.source != request.batch.source
             {
-                return false;
+                return None;
             }
 
             pending.damage = pending.damage.union(area);
+            pending.live |= live || pending.request.batch.generation != request.batch.generation;
+            Some(pending.live)
         } else {
             let width = source.image_w as usize;
             let lease = source.pixels.lend();
@@ -193,10 +217,10 @@ impl Prewarm {
             self.pending = Some(Pending {
                 request,
                 damage: area,
+                live,
             });
+            Some(live)
         }
-
-        true
     }
 
     pub(super) fn ready(&mut self, dirty: &mut Damage) {
@@ -224,36 +248,55 @@ impl Prewarm {
 }
 
 impl Cache {
-    pub(super) fn defer_wallpaper(
+    pub(super) fn defer_wallpaper<'a>(
         &mut self,
-        scene: Scene,
+        scene: Scene<'a>,
         surface: &Surface,
         area: Rect,
         invalidated: usize,
-    ) -> bool {
-        if self.prewarm.worker.is_none() {
-            return false;
-        }
+    ) -> Option<PendingBackdrop<'a>> {
+        self.prewarm.worker.as_ref()?;
 
         let cold_float = surface.stack_root.is_some()
             && !self
                 .warmed
                 .contains(&(surface.id, surface.effects.blur, surface.effects.frost));
 
-        if invalidated != 0
-            || (self.prewarm.pending.is_none() && !cold_float && !self.tiles.is_empty())
+        if self.prewarm.pending.is_none()
+            && self.prewarm.retry.is_none()
+            && invalidated < MIN_TILES as usize
+            && (!cold_float || invalidated != 0)
+            && !self.tiles.is_empty()
         {
-            return false;
+            return None;
         }
 
-        Request::new(scene, surface, self.reduced).is_some_and(|(request, source)| {
-            self.prewarm.changed_source != Some(source.id)
-                && self.prewarm.queue(request, source, area)
+        let WallpaperRequest {
+            request,
+            source,
+            image,
+        } = Request::for_wallpaper(scene, surface, self.reduced)?;
+        let live = invalidated >= MIN_TILES as usize
+            || self.prewarm.retry
+                == Some(Retry {
+                    target: surface.id,
+                    source: source.id,
+                });
+        if self.prewarm.pending.is_none() && !live && invalidated != 0 {
+            return None;
+        }
+
+        let live = self.prewarm.queue(request, source, area, live)?;
+
+        Some(if live {
+            PendingBackdrop::Wallpaper(image)
+        } else {
+            PendingBackdrop::Desktop
         })
     }
 
     pub(super) fn publish_prewarm(&mut self, scene: Scene, trace: &mut Trace) {
-        self.prewarm.changed_source = None;
+        self.prewarm.retry = None;
         let Some(result) = self.prewarm.result.take() else {
             return;
         };
@@ -264,8 +307,10 @@ impl Cache {
                     && source.commit_generation != pending.request.batch.generation
             })
         {
-            // Let the damage-driven cache handle a backdrop that changed mid-build.
-            self.prewarm.changed_source = Some(pending.request.batch.source);
+            self.prewarm.retry = Some(Retry {
+                target: pending.request.target,
+                source: pending.request.batch.source,
+            });
         }
 
         let Some(built) = result else { return };
@@ -277,7 +322,7 @@ impl Cache {
             return;
         };
 
-        if Request::new(scene, surface, self.reduced).map(|(request, _)| request)
+        if Request::for_wallpaper(scene, surface, self.reduced).map(|lookup| lookup.request)
             != Some(built.request)
         {
             return;

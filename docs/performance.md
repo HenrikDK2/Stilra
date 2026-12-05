@@ -138,6 +138,18 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 - Re-time readability refactors of inner loops; hoist invariant fields (bbf277e).
 - Accumulate separable taps across contiguous rows in tap order (5120x1440 cold blur 237.95 -> 147.87 ms, +840 B lead-approved). Time warm hits too (2ffd9788, cached blur compose 4.84 -> 4.85 ms).
 - Prewarm large static wallpaper blur off the software render thread. Repaint with the result only when its backdrop generation still matches. The lead approved an 18,664 B release size allowance. The shared worker and tile construction use 13,992 B of that allowance against `25c06634`.
+- Coalesce broad wallpaper damage behind one background build and show the current unfiltered wallpaper while waiting. Eight alternating software pairs per row on CPUs 7,15 from `3d073b2d` used seeded wallpaper and browser content. Cold and live-update captures matched exactly after blur settled.
+
+| Measure | 1920×1080 | 5120×1440 |
+|---|---:|---:|
+| Cold compose p50 (ms) | 7.43 → 5.60 | 24.38 → 22.11 |
+| Fade compose p50/p99 (ms) | 17.00/28.27 → 1.23/4.63 | 61.97/103.79 → 6.03/15.95 |
+| Fade frames over 8.33 ms per session | 75 → 0 | 73 → 30 |
+| Fade CPU per client frame (ms) | 19.52 → 15.30 | 69.18 → 47.42 |
+| Fade PSS (KiB) | 68,461 → 62,243 | 225,376 → 223,435 |
+
+- Wide pending paint took 6.66 ms in a cold trace. About 14 ms of startup frame setup and restore preceded paint. Cold idle context switches over 250 ms stayed at 1 per run at 1080p and 0 at 5120×1440.
+- Eight alternating wide Stage 2 client-frame pairs with 1,000 samples per run put effects-off p50 at 3.748 → 3.784 ms and effects-on p99 at 22.512 → 22.740 ms. Effects-off sessions had the same thread list and median wake count (2,010) on both builds. The timing and resource gates passed. The lead approved the executable-size exception of +2,728 B (5,314,728 → 5,317,456 B against `3d073b2d`). After rebase, `just build` added 2,712 B (5,314,224 → 5,316,936 B against `d1b73100`). The client-frame round scored +8.78%, below the 10% continuation threshold.
 
 ## Measure honestly
 

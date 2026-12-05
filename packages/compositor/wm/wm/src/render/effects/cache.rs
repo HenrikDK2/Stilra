@@ -3,9 +3,9 @@ mod build;
 mod prewarm;
 use super::blur::{Grid, TILE};
 use super::sample::{opaque, sample, translucent};
-use super::tile::Entry;
+use super::tile::{Entry, PendingBackdrop};
 use crate::{
-    render::Damage,
+    render::{Damage, fill::BACKGROUND},
     state::Surface,
     trace::{Event, Trace},
 };
@@ -16,7 +16,6 @@ use std::collections::{HashMap, HashSet};
 use wm_core::layout::Rect;
 
 pub(super) type Pixel = [u8; 4];
-const BACKGROUND: Pixel = [30, 24, 21, 255];
 const BYTE_LIMIT: usize = 64 * 1024 * 1024;
 const TILE_BYTES: usize = (TILE * TILE * 4) as usize;
 
@@ -166,24 +165,13 @@ impl Cache {
             self.reduced = true;
         }
 
-        let (fallback, mut recomputed) = if self.defer_wallpaper(scene, s, area, tiles) {
+        if let Some(backdrop) = self.defer_wallpaper(scene, s, area, tiles) {
             trace.push(Event::Number("blur-prewarm-pending", s.id.into()));
+            super::tile::paint_pending(s, area, frame, stride, backdrop);
+            return true;
+        }
 
-            let entry = Entry {
-                generation: 0,
-                displaced: Default::default(),
-                used: Default::default(),
-                build_ns: 0,
-                row_step: 1,
-                pixels: vec![BACKGROUND; TILE as usize],
-                sources: Vec::new(),
-                input: area,
-            };
-
-            (Some(entry), 0)
-        } else {
-            (None, self.cold_wallpaper(scene, s, area, tiles))
-        };
+        let mut recomputed = self.cold_wallpaper(scene, s, area, tiles);
 
         for ty in area.y / TILE..(area.y + area.h + TILE - 1) / TILE {
             for tx in area.x / TILE..(area.x + area.w + TILE - 1) / TILE {
@@ -209,11 +197,6 @@ impl Cache {
                         }
                     }
 
-                    continue;
-                }
-
-                if let Some(entry) = &fallback {
-                    entry.blend(s, r, x, y, frame, stride);
                     continue;
                 }
 

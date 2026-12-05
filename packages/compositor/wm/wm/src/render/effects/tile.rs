@@ -1,6 +1,95 @@
-use super::{blur::TILE, cache::Pixel};
+use super::{backdrop::Image, blur::TILE, cache::Pixel};
+use crate::render::fill::BACKGROUND;
 use crate::state::Surface;
+use stilra_sys::opacity::Backdrop;
 use wm_core::layout::Rect;
+
+pub(super) enum PendingBackdrop<'a> {
+    Desktop,
+    Wallpaper(Image<'a>),
+}
+
+pub(super) fn paint_pending(
+    surface: &Surface,
+    area: Rect,
+    frame: &mut [u8],
+    stride: usize,
+    backdrop: PendingBackdrop<'_>,
+) {
+    let opacity = surface.effects.opacity;
+    let factor = surface.alpha_modifier.current();
+    let frame = frame.as_chunks_mut::<4>().0;
+    let buffer = surface.buffer_rect();
+    let width = area.w as usize;
+
+    let wallpaper = match backdrop {
+        PendingBackdrop::Desktop => None,
+        PendingBackdrop::Wallpaper(image) => Some(image),
+    };
+
+    for y in area.y..area.y + area.h {
+        let start = y as usize * stride + area.x as usize;
+        let dest = &mut frame[start..start + width];
+        let row = (y - buffer.y) as usize;
+        let backdrop = wallpaper.as_ref().map(|image| image.row(area.x, y, width));
+
+        if opacity == 0 || factor == 0 {
+            if let Some(backdrop) = backdrop {
+                dest.copy_from_slice(backdrop);
+            } else {
+                dest.fill(BACKGROUND);
+            }
+
+            continue;
+        }
+
+        let Some(color) = surface.solid_rows.get(row).copied().flatten() else {
+            let start = row * surface.image_w as usize + (area.x - buffer.x) as usize;
+            crate::handlers::alpha_modifier::blend(
+                dest,
+                &surface.pixels.as_chunks::<4>().0[start..start + width],
+                backdrop.map_or(Backdrop::Solid(BACKGROUND), |row| {
+                    Backdrop::Rows(row, row, 0)
+                }),
+                opacity,
+                factor,
+                surface.alpha,
+            );
+            continue;
+        };
+
+        let Some(backdrop) = backdrop else {
+            let mut pixel = BACKGROUND;
+            crate::handlers::alpha_modifier::blend(
+                std::slice::from_mut(&mut pixel),
+                std::slice::from_ref(&color),
+                Backdrop::Solid(BACKGROUND),
+                opacity,
+                factor,
+                surface.alpha,
+            );
+            dest.fill(pixel);
+            continue;
+        };
+
+        let source = [color; TILE as usize];
+
+        for (dest, backdrop) in dest
+            .chunks_mut(source.len())
+            .zip(backdrop.chunks(source.len()))
+        {
+            crate::handlers::alpha_modifier::blend(
+                dest,
+                &source[..dest.len()],
+                Backdrop::Rows(backdrop, backdrop, 0),
+                opacity,
+                factor,
+                surface.alpha,
+            );
+        }
+    }
+}
+
 pub(super) struct Entry {
     pub generation: u64,
     pub displaced: std::cell::Cell<bool>,
