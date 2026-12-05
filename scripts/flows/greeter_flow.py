@@ -150,8 +150,6 @@ def request(stream, kind, **fields):
 def prompt(peer, frames, message=PROMPT, previous=None):
     reply(peer, message)
 
-    # Disabled choices are drawn during IO. The answer focus or acknowledgment
-    # focus is drawn only once the next authentication message can be answered.
     needs_answer = message["auth_message_type"] in ("visible", "secret")
 
     if message["auth_message_type"] == "error":
@@ -200,6 +198,9 @@ def wrong():
 
         with server.accept()[0] as peer, peer.makefile("rb") as stream:
             request(stream, "create_session", username="alice")
+            # Hold the reply until the pending frame drains any earlier focus
+            # frames. The initial field and the password prompt look alike.
+            frame_matching(frames, lambda frame: not focused(frame, answer=True))
             prompt(peer, frames)
             keys(fake, 30, ENTER)
             request(stream, "post_auth_message_response", response="a")
