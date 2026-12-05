@@ -1,0 +1,264 @@
+//! BlueZ fixture: one adapter, paired and discoverable devices, a pairing agent client.
+use crate::wire::*;
+use crate::{Service, log};
+use stilra_dbus::{Connection, Kind, Message, Value};
+
+const ADAPTER_PATH: &str = "/org/bluez/hci0";
+const ADAPTER: &str = "org.bluez.Adapter1";
+const DEVICE: &str = "org.bluez.Device1";
+const AGENT: &str = "org.bluez.Agent1";
+/// Passkey shown for numeric-comparison pairing.
+const PASSKEY: u32 = 123_456;
+/// Error a rejected pairing returns.
+const REJECTED: &str = "org.bluez.Error.AuthenticationRejected";
+
+#[derive(Clone, Copy, PartialEq)]
+enum Pairing {
+    Confirm,
+    Pin,
+}
+
+struct Device {
+    path: String,
+    alias: &'static str,
+    icon: &'static str,
+    paired: bool,
+    connected: bool,
+    /// Devices not shown yet appear when discovery starts.
+    shown: bool,
+    pairing: Pairing,
+}
+
+struct Request {
+    call: Message,
+    device: usize,
+    agent_serial: u32,
+}
+
+pub struct Bluez {
+    powered: bool,
+    discovering: bool,
+    devices: Vec<Device>,
+    agent: Option<(String, String)>,
+    request: Option<Request>,
+}
+
+fn device(id: &str, alias: &'static str, icon: &'static str, state: (bool, bool)) -> Device {
+    Device {
+        path: format!("{ADAPTER_PATH}/dev_{id}"),
+        alias,
+        icon,
+        paired: state.0,
+        connected: state.1,
+        shown: true,
+        pairing: Pairing::Confirm,
+    }
+}
+
+impl Bluez {
+    pub fn new() -> Self {
+        let mut speaker = device("speaker", "Speaker", "audio-speakers", (false, false));
+        speaker.shown = false;
+        let mut numpad = device("numpad", "Numpad", "input-keyboard", (false, false));
+        numpad.shown = false;
+        numpad.pairing = Pairing::Pin;
+
+        Self {
+            powered: true,
+            discovering: false,
+            devices: vec![
+                device("headset", "Headset", "audio-headset", (true, true)),
+                device("keyboard", "Keyboard", "input-keyboard", (true, false)),
+                speaker,
+                numpad,
+            ],
+            agent: None,
+            request: None,
+        }
+    }
+
+    fn adapter_properties(&self) -> Vec<(&str, Value)> {
+        vec![
+            ("Powered", Value::Bool(self.powered)),
+            ("Discovering", Value::Bool(self.discovering)),
+        ]
+    }
+
+    fn device_object(device: &Device) -> (Value, Value) {
+        object(
+            &device.path,
+            DEVICE,
+            vec![
+                ("Alias", string(device.alias)),
+                ("Name", string(device.alias)),
+                ("Icon", string(device.icon)),
+                ("Adapter", path(ADAPTER_PATH)),
+                ("Paired", Value::Bool(device.paired)),
+                ("Connected", Value::Bool(device.connected)),
+            ],
+        )
+    }
+
+    fn objects(&self) -> Value {
+        let mut items = vec![object(ADAPTER_PATH, ADAPTER, self.adapter_properties())];
+        items.extend(self.devices.iter().filter(|d| d.shown).map(Self::device_object));
+
+        dictionary("a{oa{sa{sv}}}", items)
+    }
+
+    fn set_discovery(&mut self, bus: &mut Connection, on: bool) {
+        log("bluez", format_args!("discovery {}", if on { "on" } else { "off" }));
+        self.discovering = on;
+        bus.send(changed(ADAPTER_PATH, ADAPTER, self.adapter_properties()))
+            .unwrap();
+
+        for device in self.devices.iter_mut().filter(|d| on && !d.shown) {
+            device.shown = true;
+            bus.send(added(Self::device_object(device))).unwrap();
+        }
+    }
+
+    fn update(&self, bus: &mut Connection, index: usize) {
+        let device = &self.devices[index];
+        let properties = vec![
+            ("Paired", Value::Bool(device.paired)),
+            ("Connected", Value::Bool(device.connected)),
+        ];
+
+        bus.send(changed(&device.path, DEVICE, properties)).unwrap();
+    }
+
+    fn pair(&mut self, bus: &mut Connection, call: &Message, index: usize) {
+        let alias = self.devices[index].alias;
+        log("bluez", format_args!("pair {alias}"));
+
+        let Some((owner, agent_path)) = self.agent.clone() else {
+            bus.send(call.error("org.bluez.Error.AuthenticationFailed", "no agent"))
+                .unwrap();
+            return;
+        };
+
+        let device_path = path(&self.devices[index].path);
+        let (member, body) = match self.devices[index].pairing {
+            Pairing::Confirm => ("RequestConfirmation", vec![device_path, Value::U32(PASSKEY)]),
+            Pairing::Pin => ("RequestPinCode", vec![device_path]),
+        };
+        let ask = Message::call(&owner, &agent_path, AGENT, member, body);
+        let agent_serial = bus.send(ask).unwrap();
+
+        self.request = Some(Request {
+            call: call.clone(),
+            device: index,
+            agent_serial,
+        });
+    }
+
+    /// The agent answered a pairing question: finish or fail the pending `Pair` call.
+    fn agent_answer(&mut self, bus: &mut Connection, answer: &Message) {
+        let Some(request) = self.request.take() else {
+            return;
+        };
+
+        if answer.kind == Kind::Error {
+            log("bluez", "rejected");
+            bus.send(request.call.error(REJECTED, "rejected")).unwrap();
+            return;
+        }
+
+        match answer.body.first() {
+            Some(Value::String(pin)) => log("bluez", format_args!("pin {pin}")),
+            _ => log("bluez", "confirmed"),
+        }
+
+        self.devices[request.device].paired = true;
+        self.update(bus, request.device);
+        bus.send(request.call.reply(vec![])).unwrap();
+    }
+
+    fn call(&mut self, bus: &mut Connection, msg: &Message) -> Result<Vec<Value>, String> {
+        let member = msg.member.as_deref().unwrap_or("");
+        let target = self
+            .devices
+            .iter()
+            .position(|d| Some(d.path.as_str()) == msg.path.as_deref());
+
+        match (member, target) {
+            ("GetManagedObjects", _) => Ok(vec![self.objects()]),
+            ("Set", _) => {
+                self.powered = matches!(msg.body.get(2), Some(Value::Variant(v)) if **v == Value::Bool(true));
+                log("bluez", format_args!("power {}", if self.powered { "on" } else { "off" }));
+                bus.send(changed(ADAPTER_PATH, ADAPTER, self.adapter_properties()))
+                    .unwrap();
+                Ok(vec![])
+            }
+            ("StartDiscovery", _) => {
+                self.set_discovery(bus, true);
+                Ok(vec![])
+            }
+            ("StopDiscovery", _) => {
+                self.set_discovery(bus, false);
+                Ok(vec![])
+            }
+            ("RegisterAgent", _) => {
+                let [Value::Path(agent), Value::String(capability)] = msg.body.as_slice() else {
+                    return Err("bad RegisterAgent".into());
+                };
+
+                log("bluez", format_args!("agent {capability}"));
+                self.agent = Some((msg.sender.clone().unwrap_or_default(), agent.clone()));
+                Ok(vec![])
+            }
+            ("RequestDefaultAgent" | "UnregisterAgent", _) => Ok(vec![]),
+            ("Pair", Some(index)) => {
+                self.pair(bus, msg, index);
+                Err(String::new())
+            }
+            ("Connect" | "Disconnect", Some(index)) => {
+                let connect = member == "Connect";
+                let device = &mut self.devices[index];
+                log("bluez", format_args!("{} {}", member.to_lowercase(), device.alias));
+                device.connected = connect;
+                self.update(bus, index);
+                Ok(vec![])
+            }
+            _ => Err(format!("unexpected {member}")),
+        }
+    }
+}
+
+impl Service for Bluez {
+    fn label(&self) -> &'static str {
+        "bluez"
+    }
+
+    fn bus_name(&self) -> Option<&'static str> {
+        Some("org.bluez")
+    }
+
+    fn system(&self) -> bool {
+        true
+    }
+
+    fn handle(&mut self, bus: &mut Connection, msg: &Message) {
+        let pending = self.request.as_ref().map(|r| r.agent_serial);
+
+        if msg.kind != Kind::Call {
+            if pending.is_some() && msg.reply_serial == pending {
+                self.agent_answer(bus, msg);
+            }
+
+            return;
+        }
+
+        match self.call(bus, msg) {
+            Ok(body) => bus.send(msg.reply(body)).unwrap(),
+            // A deferred reply: `Pair` answers once the agent has.
+            Err(text) if text.is_empty() => 0,
+            Err(text) => {
+                log("bluez", &text);
+                bus.send(msg.error("org.freedesktop.DBus.Error.NotSupported", &text))
+                    .unwrap()
+            }
+        };
+    }
+}

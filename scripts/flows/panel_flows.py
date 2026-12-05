@@ -2,8 +2,10 @@
 
 import nested_panel_flow
 import panel_layout_flow
+import panel_dashboard_flow
 import panel_menu_flow
 import panel_rail_flow
+import panel_toggle_flow
 from companion_flow import default_companions, panel_config
 from panel_app_flow import (
     panel_arrangement,
@@ -32,6 +34,22 @@ def named_flows():
             panel_config,
         )
     }
+    for flow in (
+        panel_toggle_flow.panel_right_click_network,
+        panel_toggle_flow.panel_right_click_bluetooth,
+        panel_toggle_flow.panel_right_click_dnd,
+        panel_toggle_flow.panel_scroll_brightness,
+        panel_dashboard_flow.panel_dashboard_shot,
+        panel_dashboard_flow.panel_wifi_connect_open,
+        panel_dashboard_flow.panel_wifi_password,
+        panel_dashboard_flow.panel_clear_all,
+        panel_dashboard_flow.panel_detail_shot,
+        panel_dashboard_flow.panel_dashboard_media,
+        panel_dashboard_flow.panel_dashboard_tiles,
+        panel_dashboard_flow.panel_dashboard_slider,
+    ):
+        flows[flow.__name__.replace("_", "-")] = flow
+
     flows["panel-rail-clicks"] = panel_rail_flow.panel_rail_clicks
     flows["panel-rail-menu"] = panel_menu_flow.panel_rail_menu
     flows["panel-rail-wheel"] = panel_menu_flow.panel_rail_wheel

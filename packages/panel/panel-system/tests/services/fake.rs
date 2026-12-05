@@ -1,3 +1,4 @@
+use super::wire::*;
 use stilra_dbus::{Kind, Message, Type, Value};
 
 pub const NAMES: [&str; 4] = [
@@ -12,58 +13,6 @@ const AP: &str = "org.freedesktop.NetworkManager.AccessPoint";
 const PROFILE: &str = "org.freedesktop.NetworkManager.Settings.Connection";
 const BATTERY: &str = "org.freedesktop.UPower.Device";
 const DISPLAY: &str = "/org/freedesktop/UPower/devices/DisplayDevice";
-pub fn string(text: &str) -> Value {
-    Value::String(text.into())
-}
-
-fn path(text: &str) -> Value {
-    Value::Path(text.into())
-}
-
-fn props(items: Vec<(&str, Value)>) -> Value {
-    Value::dict_sv(items.into_iter().map(|(key, v)| (key.into(), v)))
-}
-
-fn dictionary(signature: &str, items: Vec<(Value, Value)>) -> Value {
-    let Type::Array(entry) = Type::parse(signature).unwrap().remove(0) else {
-        unreachable!()
-    };
-
-    Value::Array(
-        *entry,
-        items
-            .into_iter()
-            .map(|(k, v)| Value::Entry(Box::new(k), Box::new(v)))
-            .collect(),
-    )
-}
-
-/// An `aa{sv}` list of `address` entries, each with a `prefix` when given.
-fn address_list(items: &[(&str, Option<u32>)]) -> Value {
-    let item_type = Type::parse("a{sv}").unwrap().remove(0);
-    let entries = items
-        .iter()
-        .map(|(address, prefix)| {
-            let mut fields = vec![("address", string(address))];
-
-            if let Some(prefix) = prefix {
-                fields.push(("prefix", Value::U32(*prefix)));
-            }
-
-            props(fields)
-        })
-        .collect();
-
-    Value::Array(item_type, entries)
-}
-
-fn object(object_path: &str, interface: &str, properties: Vec<(&str, Value)>) -> (Value, Value) {
-    (
-        path(object_path),
-        dictionary("a{sa{sv}}", vec![(string(interface), props(properties))]),
-    )
-}
-
 fn network() -> Value {
     dictionary(
         "a{oa{sa{sv}}}",
@@ -152,19 +101,6 @@ pub fn battery_signal(percent: f64) -> Message {
     )
 }
 
-fn changed(path: &str, interface: &str, properties: Vec<(&str, Value)>) -> Message {
-    Message::signal(
-        path,
-        "org.freedesktop.DBus.Properties",
-        "PropertiesChanged",
-        vec![
-            string(interface),
-            props(properties),
-            Value::Array(Type::Basic('s'), vec![]),
-        ],
-    )
-}
-
 /// NetworkManager drops the wireless device object.
 pub fn wifi_removed() -> Message {
     Message::signal(
@@ -194,15 +130,6 @@ pub fn battery_type(kind: u32) -> Message {
 
 pub fn saved_wifi() -> Message {
     added(object("/saved", PROFILE, vec![]))
-}
-
-fn added((path, interfaces): (Value, Value)) -> Message {
-    Message::signal(
-        "/org/freedesktop",
-        "org.freedesktop.DBus.ObjectManager",
-        "InterfacesAdded",
-        vec![path, interfaces],
-    )
 }
 
 pub fn respond(index: usize, msg: Message, backlight: &std::path::Path) -> Vec<Message> {
