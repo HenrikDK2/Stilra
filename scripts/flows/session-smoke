@@ -45,7 +45,10 @@ from layout_flow import (
 )
 from config_flow import (
     autostart,
+    config_banner_scaling,
+    config_reload,
     invalid,
+    missing_shortcuts,
     overrides,
 )
 from screenshare_config_flow import screenshare_config, screenshare_dmabuf, screenshare_settings
@@ -277,6 +280,9 @@ if __name__ == "__main__":
             foreign_toplevel,
             global_keys,
             invalid,
+            config_banner_scaling,
+            config_reload,
+            missing_shortcuts,
             layout,
             layouts,
             overrides,

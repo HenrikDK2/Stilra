@@ -135,7 +135,7 @@ keybinds {{
         s.finish()
 
 
-def invalid():
+def missing_shortcuts():
     with session(env={"WM_TEST_TIME_SCALE": "100"}, config="terminal = missing-term-test\nlauncher = missing-launch-test") as s:
         for key, setting, exe in [("Super+Return", "terminal", "missing-term-test"), ("Super+Space", "launcher", "missing-launch-test")]:
             s.send(key)
@@ -147,6 +147,8 @@ def invalid():
         s.pixels((160,16,BG))
         s.finish()
 
+
+def invalid():
     with tempfile.TemporaryDirectory(prefix="wm-invalid-") as directory:
         config = Path(directory) / "stilra/config"
         config.parent.mkdir()
@@ -170,45 +172,6 @@ def invalid():
             assert f"did you mean '{fix}'?" in result.stderr
 
         assert "termnal = foot\n^^^^^^^" in result.stderr
-        sample = "audit = " + "".join(chr(i) for i in range(32, 127))
-
-        with session("--size", "1920x240", config=sample) as s:
-            frame = dump_frame(s.fd, s.path / "frame").split(b"\n255\n", 1)[1]
-            colors = [bytes(rgb) for rgb in [(30,33,40), (240,237,231), (170,174,177), (255,191,90)]]
-            bg, bright, dim, accent = colors
-            top = frame[16*1920*3:17*1920*3]
-            left = top.index(bg) // 3
-            width = top.count(bg)
-            assert left == (1920-width)//2 and width <= 1920*0.7
-            assert all(color in frame for color in (bright, dim, accent))
-            # First lit row of the headline repeats at 2x scale.
-            start = (32*1920+left+16)*3
-            assert bright in frame[start:start+36]
-            assert frame[start:start+36] == frame[start+1920*3:start+1920*3+36]
-
-            # Source row 7 is below the lowercase baseline.
-            for ch in "gjpqy":
-                x = left + 16 + 12 * sample.index(ch)
-                at = ((92 + 2 * 7) * 1920 + x) * 3
-                assert dim in frame[at:at+10*3], f"missing descender on {ch}"
-
-            s.finish()
-
-        with session("--size", "2561x240", config="audit = " + "x" * 170) as s:
-            frame = s.frame()
-            dark = bytes([30, 33, 40])
-            bright = bytes([240, 237, 231])
-            top = frame.data[24 * 2561 * 3 : 25 * 2561 * 3]
-            left = top.index(dark) // 3
-            width = top.count(dark)
-            assert left == (2561 - width) // 2 and width <= 2561 * 0.7
-            start = (48 * 2561 + left + 24) * 3
-            headline = [frame.data[start + y * 2561 * 3 : start + y * 2561 * 3 + 54]
-                        for y in range(4)]
-            assert bright in headline[0]
-            assert headline[0] == headline[1] == headline[2] != headline[3]
-            s.finish()
-
         defaults = sp.check_output([BIN / "wm", "--default-config"], text=True, env=env)
         config.write_text(defaults)
         sp.run(check, env=env, check=True)
@@ -274,6 +237,49 @@ keybinds {
                 s.pixels((319,239,31))
                 s.finish()
 
+
+def config_banner_scaling():
+    sample = "audit = " + "".join(chr(i) for i in range(32, 127))
+
+    with session("--size", "1920x240", config=sample) as s:
+        frame = dump_frame(s.fd, s.path / "frame").split(b"\n255\n", 1)[1]
+        colors = [bytes(rgb) for rgb in [(30,33,40), (240,237,231), (170,174,177), (255,191,90)]]
+        bg, bright, dim, accent = colors
+        top = frame[16*1920*3:17*1920*3]
+        left = top.index(bg) // 3
+        width = top.count(bg)
+        assert left == (1920-width)//2 and width <= 1920*0.7
+        assert all(color in frame for color in (bright, dim, accent))
+        # First lit row of the headline repeats at 2x scale.
+        start = (32*1920+left+16)*3
+        assert bright in frame[start:start+36]
+        assert frame[start:start+36] == frame[start+1920*3:start+1920*3+36]
+
+        # Source row 7 is below the lowercase baseline.
+        for ch in "gjpqy":
+            x = left + 16 + 12 * sample.index(ch)
+            at = ((92 + 2 * 7) * 1920 + x) * 3
+            assert dim in frame[at:at+10*3], f"missing descender on {ch}"
+
+        s.finish()
+
+    with session("--size", "2561x240", config="audit = " + "x" * 170) as s:
+        frame = s.frame()
+        dark = bytes([30, 33, 40])
+        bright = bytes([240, 237, 231])
+        top = frame.data[24 * 2561 * 3 : 25 * 2561 * 3]
+        left = top.index(dark) // 3
+        width = top.count(dark)
+        assert left == (2561 - width) // 2 and width <= 2561 * 0.7
+        start = (48 * 2561 + left + 24) * 3
+        headline = [frame.data[start + y * 2561 * 3 : start + y * 2561 * 3 + 54]
+                    for y in range(4)]
+        assert bright in headline[0]
+        assert headline[0] == headline[1] == headline[2] != headline[3]
+        s.finish()
+
+
+def config_reload():
     with session() as s:
         target = s.client(31, "listener", "editor")
         path = Path(s.env["XDG_CONFIG_HOME"]) / "stilra/config"
