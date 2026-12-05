@@ -97,3 +97,12 @@ def toplevel_icon():
         ["name=utilities-terminal", "sizes=32"],
         ["name=-", "sizes=-"],
     ], events
+
+
+def named_flows():
+    """Client protocol flows by name, for the session-smoke runner."""
+    return {
+        "cursor-shape": cursor_shape,
+        "activation": activation,
+        "toplevel-icon": toplevel_icon,
+    }
