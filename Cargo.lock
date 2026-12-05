@@ -101,6 +101,7 @@ version = "0.1.0"
 dependencies = [
  "stilra-dbus",
  "stilra-os",
+ "stilra-pulse",
  "stilra-sys",
  "stilra-test",
 ]
@@ -254,6 +255,14 @@ dependencies = [
 [[package]]
 name = "stilra-pipewire"
 version = "0.1.0"
+
+[[package]]
+name = "stilra-pulse"
+version = "0.1.0"
+dependencies = [
+ "stilra-os",
+ "stilra-sys",
+]
 
 [[package]]
 name = "stilra-raster"
