@@ -9,7 +9,7 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
   wm/                the window manager package: compositor and the programs it ships
     wm/              bin `wm`: compositor process (I/O, protocols, wiring)
       src/state/pixel_storage.rs  page-aligned shared-memory pixel storage
-      src/capture/   capture core: sessions (lifecycle), frames (ext and wlr), copy, damage, flush, target, trace; window sources, cursor, exclusions (exclude, overlay, underlay); ring, sources, pacing (decision 0004)
+      src/capture/   capture core: sessions (lifecycle), frames (ext and wlr), copy, damage, flush, target, trace; window sources, pointer image, exclusions (exclude, overlay, underlay); ring, sources, pacing (decision 0004)
       protocols/     private protocol XML: share (portal), share launcher
     wm-core/         lib `wm-core`: pure WM model (no I/O, no deps, no unsafe)
       src/config/parser/blocks/columns.rs  layout column names and indices
@@ -142,8 +142,8 @@ drag.rs        floating transitions and interactive move/resize; floating tiles 
 handlers/input_lock.rs  keyboard shortcut inhibit, pointer constraints and relative pointer (input_lock/)
 handlers/input_method.rs  text-input v3 and input-method v2 relay: focus enter/leave, activation, serials; input_method/ owns text_input.rs (fields, commit), method.rs (seat input method, preedit/commit relay), popup.rs (candidate surface by the cursor rectangle), grab.rs (keyboard grab)
 handlers/cursor_shape.rs, activation.rs, toplevel_icon.rs  wp_cursor_shape_v1 (cursor image state), xdg_activation_v1 (tokens, urgency), xdg_toplevel_icon_v1; protocol_trace.rs their trace records
-handlers/cursor_surface.rs  `wl_pointer.set_cursor` surfaces: pixels of role-less shm surfaces, shown through the shared cursor image
-cursor_theme.rs  Xcursor theme lookup and image loading (no wm state); kms/cursor.rs cursor plane buffers and software blend, nested/cursor.rs forwards the shape to the host
+handlers/cursor_surface.rs  `wl_pointer.set_cursor` surfaces: pixels of role-less shm or linear dma-buf surfaces, shown through the shared cursor image
+cursor_theme.rs  Xcursor theme lookup and image loading (no wm state); kms/cursor.rs cursor plane buffers (device cap size, software fallback for larger images) and software blend, nested/cursor.rs forwards the shape to the host
 input.rs       keyboard routing (input/pass.rs: `global-keys`/`exclusive-keys`); commands.rs applies wm-core actions
 pointer.rs     pointer focus and button delivery
 overlay.rs     config error panel and embedded overlay/font.rs glyphs
@@ -162,7 +162,7 @@ handlers/data_device.rs, primary_selection.rs, data_control.rs, ext_data_control
 handlers/foreign_toplevel*.rs  window lists, handle requests, batched updates and X11 titles
 handlers/image_capture_source.rs, image_copy_capture.rs  ext-image-copy-capture over capture/; foreign_toplevel_list.rs toplevel capture sources
 handlers/share.rs  wm_share_v1 (portal connection); share/ owns sources, sessions and pools, picker feed, share actions, portal shortcut table (shortcuts.rs), direct-capture consent; share_launcher.rs wm_share_launcher_v1
-capture/       capture sessions (lifecycle.rs start/stop, constraints), copy, damage, flush, trace; jobs.rs capture worker (copies, slot ring allocation, releases), handoff.rs output and window copies on it, slot_write.rs stream slot pixels; cursor.rs sprite and cursor sessions; exclude.rs, overlay.rs, underlay.rs exclusions; policy.rs direct-client rules, identity, saved answers; target.rs abstracts software copy and Vulkan blit; source.rs, stream.rs, ring.rs, pace.rs portal streams (sizes, states, slot ring, delivery), scale.rs box-filter downscale; window*.rs toplevel sources (tree, off-screen composite, commit damage, hidden frame pacing)
+capture/       capture sessions (lifecycle.rs start/stop, constraints), copy, damage, flush, trace; jobs.rs capture worker (copies, slot ring allocation, releases), handoff.rs output and window copies on it, slot_write.rs stream slot pixels; cursor.rs pointer image placement, blend over the copy, cursor sessions; exclude.rs, overlay.rs, underlay.rs exclusions; policy.rs direct-client rules, identity, saved answers; target.rs abstracts software copy and Vulkan blit; source.rs, stream.rs, ring.rs, pace.rs portal streams (sizes, states, slot ring, delivery), scale.rs box-filter downscale; window*.rs toplevel sources (tree, off-screen composite, commit damage, hidden frame pacing)
 trace.rs       preallocated event recording
 ```
 

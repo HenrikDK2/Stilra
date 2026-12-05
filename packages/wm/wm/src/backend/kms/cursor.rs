@@ -1,7 +1,10 @@
 //! Cursor images for the KMS cursor plane and the software cursor.
 //!
-//! The plane alternates between two 64x64 buffers: a shape change writes the
-//! hidden one and the next flip shows it. Pointer motion only moves the plane.
+//! The plane alternates between two buffers of the device cursor size
+//! (`DRM_CAP_CURSOR_WIDTH` x `DRM_CAP_CURSOR_HEIGHT`, 64x64 when the driver
+//! reports none): a shape change writes the hidden one and the next flip shows
+//! it. Pointer motion only moves the plane. An image larger than the buffers
+//! leaves the plane; the software cursor draws it until a smaller one shows.
 
 use super::{CursorPlane, Plan, Session, plan::Result};
 use crate::backend::sprite::sprite_rect;
@@ -10,10 +13,11 @@ use crate::handlers::cursor_shape::Cursor;
 use stilra_sys::drm;
 use wm_core::layout::Rect;
 
-/// Cursor plane buffer side in pixels.
-const SIDE: u32 = 64;
+/// Plane buffer size when the driver reports no cursor capability.
+const LEGACY_SIZE: (u32, u32) = (64, 64);
 
 pub(super) struct CursorImages {
+    size: (u32, u32),
     fbs: [u32; 2],
     maps: [drm::DumbMapping<'static>; 2],
     pitch: usize,
@@ -22,12 +26,13 @@ pub(super) struct CursorImages {
 }
 
 impl CursorImages {
-    /// Both plane buffers, the first showing `image`.
-    pub(super) fn new(card: &drm::Card, image: &Image) -> Result<Self> {
-        let (first, pitch) = plane_buffer(card)?;
-        let (second, _) = plane_buffer(card)?;
+    /// Both plane buffers of `size`, the first showing `image`.
+    pub(super) fn new(card: &drm::Card, size: (u32, u32), image: &Image) -> Result<Self> {
+        let (first, pitch) = plane_buffer(card, size)?;
+        let (second, _) = plane_buffer(card, size)?;
 
         let mut images = Self {
+            size,
             fbs: [first.0, second.0],
             maps: [first.1, second.1],
             pitch,
@@ -43,6 +48,16 @@ impl CursorImages {
     /// Framebuffer the plane shows.
     pub(super) fn fb(&self) -> u32 {
         self.fbs[self.shown]
+    }
+
+    /// Plane buffer size in pixels.
+    pub(super) fn size(&self) -> (u32, u32) {
+        self.size
+    }
+
+    /// Whether the plane can show `image` whole.
+    pub(super) fn fits(&self, image: &Image) -> bool {
+        image.width <= self.size.0 && image.height <= self.size.1
     }
 
     /// Write `image` to the hidden buffer when `generation` is new; returns the
@@ -62,10 +77,11 @@ impl CursorImages {
 
     fn write(&mut self, index: usize, image: &Image) -> Result<()> {
         let map = &mut self.maps[index];
-        let width = image.width.min(SIDE) as usize;
-        let mut row = [0; SIDE as usize * 4];
+        let (width, height) = self.size;
+        let shown = image.width.min(width) as usize;
+        let mut row = vec![0; width as usize * 4];
 
-        for y in 0..SIDE as usize {
+        for y in 0..height as usize {
             row.fill(0);
 
             if y < image.height as usize {
@@ -75,7 +91,7 @@ impl CursorImages {
                     .as_chunks_mut::<4>()
                     .0
                     .iter_mut()
-                    .zip(&image.pixels[start..start + width])
+                    .zip(&image.pixels[start..start + shown])
                 {
                     *bytes = pixel.to_le_bytes();
                 }
@@ -97,7 +113,14 @@ pub(super) fn plane(plan: &Plan) -> Result<Option<CursorPlane<'_>>> {
         return Ok(None);
     };
 
-    let Ok(images) = CursorImages::new(card, &Image::arrow()) else {
+    // Drivers without the capability report 64x64, the legacy cursor size.
+    let size = card
+        .cursor_size()
+        .ok()
+        .filter(|size| size.0 > 0 && size.1 > 0)
+        .map_or(LEGACY_SIZE, |size| (size.0 as u32, size.1 as u32));
+
+    let Ok(images) = CursorImages::new(card, size, &Image::arrow()) else {
         return Ok(None);
     };
 
@@ -118,23 +141,49 @@ pub(super) fn plane(plan: &Plan) -> Result<Option<CursorPlane<'_>>> {
         x: prop("CRTC_X")?,
         y: prop("CRTC_Y")?,
         images,
+        visible: true,
     }))
 }
 
 impl CursorPlane<'_> {
+    /// Whether the plane can show the pointer's current image.
+    pub(super) fn fits(&self, cursor: &Cursor) -> bool {
+        self.images.fits(cursor.image())
+    }
+
     /// Move the plane to the sprite for a pointer at `pointer`, switching to a
-    /// new image first when the cursor changed.
+    /// new image first when the cursor changed. An image too large for the
+    /// plane turns it off for the software cursor; the next fitting one turns
+    /// it back on at `crtc`.
     pub(super) fn place(
         &mut self,
         req: &mut drm::AtomicRequest,
         pointer: Rect,
         cursor: &Cursor,
+        crtc: u32,
     ) -> Result<()> {
+        if !self.fits(cursor) {
+            if self.visible {
+                req.set(self.id, &self.fb, 0)?;
+                req.set(self.id, &self.crtc, 0)?;
+                self.visible = false;
+            }
+
+            return Ok(());
+        }
+
         let image = cursor.image();
         let sprite = sprite_rect(pointer, image);
+        let changed = self.images.update(image, cursor.generation())?;
 
-        if let Some(fb) = self.images.update(image, cursor.generation())? {
+        if let Some(fb) = changed {
             req.set(self.id, &self.fb, fb.into())?;
+        }
+
+        if !self.visible {
+            req.set(self.id, &self.fb, self.images.fb().into())?;
+            req.set(self.id, &self.crtc, crtc.into())?;
+            self.visible = true;
         }
 
         req.set(self.id, &self.x, sprite.x as u64)?;
@@ -152,15 +201,37 @@ impl Session<'_> {
             self.cursor_moved = true;
         }
     }
+
+    /// Whether the software cursor draws the pointer this frame: no plane, or an
+    /// image larger than the plane buffers. A switch between plane and software
+    /// repaints both scanout buffers whole: the sprite is baked into them.
+    pub(super) fn cursor_in_software(&mut self, state: &crate::state::State) -> bool {
+        let Some(plane) = &self.cursor_plane else {
+            return true;
+        };
+
+        let software = !plane.fits(&state.cursor);
+
+        if software == plane.visible {
+            for buffer in &mut self.buffers {
+                buffer.damage.add(state.bounds());
+            }
+        }
+
+        software
+    }
 }
 
-fn plane_buffer(card: &drm::Card) -> Result<((u32, drm::DumbMapping<'static>), usize)> {
-    let dumb = card.create_dumb(SIDE, SIDE, 32)?;
+fn plane_buffer(
+    card: &drm::Card,
+    size: (u32, u32),
+) -> Result<((u32, drm::DumbMapping<'static>), usize)> {
+    let dumb = card.create_dumb(size.0, size.1, 32)?;
     let pitch = dumb.pitch();
 
     let fb = card.add_fb2(drm::Framebuffer {
-        width: SIDE,
-        height: SIDE,
+        width: size.0,
+        height: size.1,
         pixel_format: u32::from_le_bytes(*b"AR24"),
         handles: [dumb.handle(), 0, 0, 0],
         pitches: [pitch, 0, 0, 0],

@@ -21,6 +21,7 @@ import nested_flows
 import client_protocol_flows
 import scale_flow
 import geometry_flow
+import cursor_leftovers_flow
 
 from flow_session import (
     BIN,
@@ -314,6 +315,7 @@ if __name__ == "__main__":
     flows.update(client_protocol_flows.named_flows())
     flows.update(scale_flow.named_flows())
     flows.update(geometry_flow.named_flows())
+    flows.update(cursor_leftovers_flow.named_flows())
     for radius in (4, 12, 24, 48):
         for frost in (0, 20):
             flows[f"checker-{radius}-{frost}"] = lambda r=radius, f=frost: effects_reference.check(

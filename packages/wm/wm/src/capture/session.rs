@@ -23,7 +23,7 @@ pub(crate) struct Slot {
     /// Part of the output this buffer holds, in output pixels.
     pub(crate) crop: Rect,
     /// Where the buffer last received the embedded cursor sprite.
-    pub(crate) cursor: Option<Rect>,
+    pub(crate) cursor: Option<super::cursor::Drawn>,
     /// Session frame sequence of the last write, for least-recently-used replacement.
     pub(crate) used: u64,
     /// A worker copy wrote the buffer since its pages were last discarded.
@@ -49,11 +49,11 @@ impl Content {
         }
     }
 
-    /// The image a buffer holds: the output at `output`, or the cursor sprite.
-    pub(crate) fn area(self, output: Rect) -> Rect {
+    /// The image a buffer holds: the output at `output`, or the cursor image (`sprite` size).
+    pub(crate) fn area(self, output: Rect, sprite: (i32, i32)) -> Rect {
         match self {
             Self::Output { .. } => output,
-            Self::Cursor => Rect::new(0, 0, super::cursor::WIDTH, super::cursor::HEIGHT),
+            Self::Cursor => Rect::new(0, 0, sprite.0, sprite.1),
         }
     }
 }
@@ -177,7 +177,7 @@ pub(crate) struct InFlight {
     /// Rectangles the copy writes; they return to the slot if it stops early.
     pub(crate) damage: FrameDamage,
     /// Where the copy draws the cursor sprite, in buffer crop terms.
-    pub(crate) cursor: Option<Rect>,
+    pub(crate) cursor: Option<super::cursor::Drawn>,
     pub(crate) composed_ns: u64,
     /// Main-thread time spent submitting the copy.
     pub(crate) submit_ns: u64,

@@ -17,6 +17,7 @@ scripts/bench/bench-output-color
 scripts/flows/bench_flow.py
 scripts/flows/calibrate_flow.py
 scripts/flows/capture_cursor_flow.py
+scripts/flows/cursor_leftovers_flow.py
 scripts/flows/capture_exclude_flow.py
 scripts/flows/capture_flow.py
 scripts/flows/data_control_flow.py

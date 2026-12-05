@@ -38,8 +38,8 @@ pub(super) struct Lender<'a> {
 pub(super) struct Job {
     pub(super) index: usize,
     pub(super) damage: FrameDamage,
-    /// Cursor sprite (unclipped) and its part inside the buffer.
-    pub(super) draw: Option<(Rect, Rect)>,
+    /// Cursor image and the part of it inside the buffer.
+    pub(super) draw: Option<cursor::Draw>,
     pub(super) stride: usize,
     pub(super) composed_ns: u64,
     /// Main-thread time spent preparing the source (window composite).
@@ -100,6 +100,8 @@ pub(super) fn submit(
         prepare_ns,
     } = job;
 
+    let drawn = draw.as_ref().map(cursor::Draw::drawn);
+
     // Damage arriving during the copy belongs to the next frame.
     slot.damage.clear();
     slot.resident = true;
@@ -115,8 +117,8 @@ pub(super) fn submit(
         target.guarded(|| {
             copy::run(&source, damage.rects(), &target, 0)?;
 
-            match draw {
-                Some((sprite, clipped)) => cursor::draw(&target, sprite, clipped),
+            match &draw {
+                Some(draw) => cursor::draw(&source, &target, draw),
                 None => Ok(()),
             }
         })
@@ -130,7 +132,7 @@ pub(super) fn submit(
     session.copying = Some(InFlight {
         index,
         damage,
-        cursor: draw.map(|(_, clipped)| clipped),
+        cursor: drawn,
         composed_ns,
         submit_ns: monotonic_ns() - start + prepare_ns,
     });

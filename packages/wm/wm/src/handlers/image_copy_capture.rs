@@ -223,6 +223,9 @@ impl Dispatch<ExtImageCopyCaptureSessionV1, SessionData> for State {
             return;
         };
 
+        state.refresh_cursor_sprite();
+        let sprite = state.capture.sprite_size;
+
         let bounds = state.bounds();
 
         let session = match data {
@@ -245,7 +248,9 @@ impl Dispatch<ExtImageCopyCaptureSessionV1, SessionData> for State {
         let crop = session
             .window
             .as_deref()
-            .map_or(session.content.area(bounds), |window| window.bounds());
+            .map_or(session.content.area(bounds, sprite), |window| {
+                window.bounds()
+            });
         let object = init.init(frame, FrameData::new(session.id));
         session.frame = Some(Frame::new(FrameObject::Ext(object), crop));
     }

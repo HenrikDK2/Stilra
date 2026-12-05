@@ -25,7 +25,8 @@ impl State {
         content: Content,
     ) {
         if let Some(object) = &object {
-            let area = content.area(self.bounds());
+            self.refresh_cursor_sprite();
+            let area = content.area(self.bounds(), self.capture.sprite_size);
             send_constraints(object, (area.w, area.h), content);
         }
 

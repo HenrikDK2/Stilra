@@ -40,8 +40,8 @@ Plan `research/2026-12-04-zero-copy-gpu-plan.md`. Vulkan renderer (`--renderer`)
 
 ### Output scale
 
-- Done: per-output `scale`, `wp_fractional_scale_v1`, `wp_viewporter`, buffer scale and transform, xdg-output, commit-time resampling of non-1:1 buffers, reload, scaled window borders (2 logical px), `xdg_surface.set_window_geometry` (border, layout, hit test, animations use the geometry), `wl_pointer.set_cursor` surfaces (software, nested overlay, KMS plane dry-run). Bench row `client_frames_scaled`.
-- Missing: optimization phase (resample cost per commit; GPU-side bilinear sampling instead of the CPU resample on Vulkan), XWayland native scaling; capture cursor sprite and KMS plane (> 64 px) for client cursors, dmabuf cursor buffers, X11 floating hug, multi-output scales, fractional scale in `stilra-wlclient` (panel, wallpaper, portal picker are upscaled today).
+- Done: per-output `scale`, `wp_fractional_scale_v1`, `wp_viewporter`, buffer scale and transform, xdg-output, commit-time resampling of non-1:1 buffers, reload, scaled window borders (2 logical px), `xdg_surface.set_window_geometry` (border, layout, hit test, animations use the geometry), `wl_pointer.set_cursor` surfaces (software, nested overlay, KMS plane dry-run, shm and linear dma-buf pixels), capture cursor image (direct captures, cursor sessions), KMS cursor plane at device cap size with software fallback for larger images. Bench row `client_frames_scaled`.
+- Missing: optimization phase (resample cost per commit; GPU-side bilinear sampling instead of the CPU resample on Vulkan), XWayland native scaling; portal stream cursor modes (embedded, metadata: wm advertises hidden only), GPU-only dma-buf cursor buffers, X11 floating hug, multi-output scales, fractional scale in `stilra-wlclient` (panel, wallpaper, portal picker are upscaled today).
 
 ### Window management and input
 

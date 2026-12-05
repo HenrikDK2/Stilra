@@ -88,7 +88,9 @@ impl Session<'_> {
             }
         }
 
-        let allow = self.cursor_plane.is_some() && self.buffers[self.next].matches_output(s);
+        let software = self.cursor_in_software(s);
+        let allow =
+            self.cursor_plane.is_some() && !software && self.buffers[self.next].matches_output(s);
         s.direct_target = if allow {
             |_| PresentPath::DirectCopy
         } else {
@@ -124,7 +126,7 @@ impl Session<'_> {
         }
 
         let b = &mut self.buffers[self.next];
-        b.paint(s, self.cursor_plane.is_none().then_some(self.cursor))?;
+        b.paint(s, software.then_some(self.cursor))?;
         let mut initial;
 
         let req = if self.modeset {
@@ -160,7 +162,7 @@ impl Session<'_> {
         }
 
         if let Some(p) = &mut self.cursor_plane {
-            p.place(req, self.cursor, &s.cursor)?;
+            p.place(req, self.cursor, &s.cursor, self.plan.crtc)?;
         }
 
         let flags = drm::PAGE_FLIP_EVENT

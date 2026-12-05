@@ -9,9 +9,8 @@ use crate::{
 use wayland_server::Resource;
 use wm_core::layout::Rect;
 
-/// The pointer sprite every backend shows: a 64x64 AR24 image.
+/// The pointer image every backend shows, as an AR24 plane buffer.
 const CURSOR_FORMAT: Format = Format::linear(b"AR24");
-const CURSOR_SIZE: i32 = 64;
 
 pub(crate) struct Planner {
     model: PlaneModel,
@@ -19,6 +18,8 @@ pub(crate) struct Planner {
     layers: Vec<Layer>,
     composed_above: Vec<Rect>,
     current: Option<Plan>,
+    /// `Cursor::generation` the plan was made for: a bigger image leaves the plane.
+    cursor_generation: u64,
     /// Trace planner time per frame (`WM_BENCH_COMPOSE`).
     measure: bool,
 }
@@ -30,8 +31,20 @@ impl Planner {
             layers: Vec::new(),
             composed_above: Vec::new(),
             current: None,
+            cursor_generation: 0,
             measure: std::env::var_os("WM_BENCH_COMPOSE").is_some(),
         })
+    }
+
+    /// Whether the cursor image changed since the last plan; a size change can move the
+    /// cursor between its plane and composition.
+    pub(crate) fn cursor_changed(&self, generation: u64) -> bool {
+        self.cursor_generation != generation
+    }
+
+    /// Size of the cursor plane's buffers; `None` without a cursor plane.
+    pub(crate) fn cursor_buffer_size(&self) -> Option<(i32, i32)> {
+        self.model.cursor.as_ref().map(|caps| caps.max_size)
     }
 
     /// The plan traced last, if the planner ran.
@@ -160,8 +173,9 @@ impl State {
             });
         }
 
+        let image = self.cursor.image();
         let cursor = Cursor {
-            rect: Rect::new(0, 0, CURSOR_SIZE, CURSOR_SIZE),
+            rect: Rect::new(0, 0, image.width as i32, image.height as i32),
             format: CURSOR_FORMAT,
         };
 
@@ -183,7 +197,16 @@ impl State {
             self.trace.push(Event::Number("planes-ns", elapsed));
         }
 
+        planner.cursor_generation = self.cursor.generation();
         self.planes = Some(planner);
+    }
+
+    /// A new cursor image can move the cursor between its plane and composition:
+    /// damage one pixel so the next frame replans (a no-op without the planner).
+    pub(crate) fn cursor_image_changed(&mut self) {
+        if self.planes.is_some() {
+            self.dirty.add(Rect::new(0, 0, 1, 1));
+        }
     }
 
     /// False when the plane planner runs and keeps surface `id` off the primary plane.

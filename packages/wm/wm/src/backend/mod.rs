@@ -1,4 +1,4 @@
 pub mod headless;
 pub mod kms;
 pub mod nested;
-mod sprite;
+pub(crate) mod sprite;
