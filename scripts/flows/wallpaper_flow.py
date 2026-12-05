@@ -233,15 +233,21 @@ def formats(session, binary, line):
 
         try:
             errors = []
+            entered = False
 
             for event in proc.stderr:
-                if event.startswith(b"wallpaper:"):
-                    errors.append(event)
+                _, marker, message = event.partition(b" msg=wallpaper: ")
+
+                if marker:
+                    errors.append(message)
 
                 if b"wl_surface" in event and b".enter" in event:
+                    entered = True
+
+                if entered and len(errors) >= 9:
                     break
 
-            assert len(errors)==9 and len(set(errors))==9, errors
+            assert entered and len(errors) == 9 and len(set(errors)) == 9, errors
             s.pixels((0,0,255))
         finally:
             retire(proc)

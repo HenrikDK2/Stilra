@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from files_activation_flow import file_manager_call, files_activation
-from flow_session import BIN, line, session
+from flow_session import BIN, line, lines_with_log, session
 from panel_fixture import Pointer, broker
 
 FONT = Path(__file__).resolve().parents[2] / "libs/toolkit/font/tests/fixtures/NotoSans.ttf"
@@ -102,10 +102,13 @@ def files_theme_terminal():
             "theme {\n    popover = #493366\n}\n"
         )
         replacement.replace(config)
-        line(app.stderr, b"invalid setting theme = light")
-        line(app.stderr, b"files-config-reloaded")
-        line(app.stderr, b"files-frame")
-        line(app.stderr, b"files-presented")
+        lines_with_log(
+            app.stderr,
+            rb" msg=files: config line \d+: invalid setting theme = light$",
+            b"files-config-reloaded",
+            b"files-frame",
+            b"files-presented",
+        )
         assert display.frame().pixel(280, 220) == (0x49, 0x33, 0x66)
         display.send("Ctrl+Alt+t")
 

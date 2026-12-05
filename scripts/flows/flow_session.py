@@ -39,6 +39,23 @@ def line(stream, pattern):
     raise AssertionError(f"EOF waiting for {pattern!r}\n" + b"".join(tail).decode(errors="replace"))
 
 
+def lines_with_log(stream, diagnostic, *events):
+    """Wait for ordered trace events and one independently buffered log record."""
+    for event in events:
+        if diagnostic is not None:
+            observed = line(stream, b"(?:" + event + b")|(?:" + diagnostic + b")")
+
+            if not re.search(diagnostic, observed):
+                continue
+
+            diagnostic = None
+
+        line(stream, event)
+
+    if diagnostic is not None:
+        line(stream, diagnostic)
+
+
 class Session:
     @phase("wm_startup")
     def __init__(self, path, stack, extra, env, config, wm):

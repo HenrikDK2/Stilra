@@ -3,7 +3,7 @@
 import struct
 
 from color_tuning_flow import PATCH, assert_codes, patch_surface, pq_code, reconfigure, show_patch
-from flow_session import line, session
+from flow_session import lines_with_log, session
 
 from icc_fixture import (
     P3 as P3,
@@ -50,15 +50,18 @@ def codes(rgb):
     return [pq_code(203 * value) for value in rgb]
 
 
+BAD_PROFILE = rb" msg=icc .*bad\.icc: "
+
+
+def await_profile_reload(s, diagnostic=None):
+    lines_with_log(s.wm.stderr, diagnostic, rb"^config ok$")
+
+
 def apply(s, path, data, log=None, tuning=""):
     path.write_bytes(data)
     (s.path / "config/stilra/config").write_text(f"output {{\n icc = {path}\n{tuning}}}\n")
 
-    # wm logs a rejected profile before it reports the reload.
-    if log:
-        line(s.wm.stderr, log)
-
-    line(s.wm.stderr, b"^config ok$")
+    await_profile_reload(s, log)
 
 
 def color_icc():
@@ -75,7 +78,7 @@ def color_icc():
         assert_codes(s.frame(), codes(RED_IN_P3), tolerance=8)
 
         # Unreadable and too narrow profiles are ignored with a log line.
-        apply(s, s.path / "bad.icc", b"not a profile", b"^icc .*bad.icc: ")
+        apply(s, s.path / "bad.icc", b"not a profile", BAD_PROFILE)
         assert_codes(s.frame(), codes(RED_IN_2020))
 
         apply(s, s.path / "narrow.icc", matrix_profile(NARROW), b"does not cover sRGB")
