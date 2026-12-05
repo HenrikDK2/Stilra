@@ -10,8 +10,7 @@ use std::{
 };
 
 use stilra_desktop::{Children, Launch, executable, is_executable};
-use stilra_sys::event::{Poll, Signals};
-use wayland_server::DisplayHandle;
+use stilra_sys::event::Signals;
 
 /// Session variables every child gets, overriding inherited values (`WAYLAND_DISPLAY` set apart).
 pub(crate) const SESSION_ENV: [(&str, &str); 4] = [
@@ -271,62 +270,6 @@ impl Programs {
             &self.socket,
             &self.signals,
         )
-    }
-
-    /// Watches the respawn timer and starts the portal; a failed start only logs.
-    pub fn boot_portal(
-        &mut self,
-        poll: &Poll,
-        handle: &mut DisplayHandle,
-        path: Option<&std::path::Path>,
-    ) -> std::io::Result<()> {
-        self.portal.config = path.map(std::path::Path::to_path_buf);
-        self.portal.watch(poll)?;
-
-        if let Err(e) = self.start_portal(handle) {
-            stilra_log::warn!("app", "wm-portal start failed: {e}");
-        }
-
-        Ok(())
-    }
-
-    /// Spawns `wm-portal` now on a private connection; no-op without a portal command.
-    pub fn start_portal(&mut self, handle: &mut DisplayHandle) -> std::io::Result<()> {
-        let Some(words) = self.portal.words() else {
-            return Ok(());
-        };
-
-        let launch = self.session_command(&words[0], &words[1..], &self.socket);
-
-        self.portal.spawn(launch, handle)
-    }
-
-    /// Resets the respawn backoff; the portal sent `wm_share_v1.ready`.
-    pub fn portal_ready(&mut self) {
-        self.portal.ready();
-    }
-
-    /// Spawns the portal unless it runs or its respawn is pending.
-    pub fn ensure_portal(&mut self, handle: &mut DisplayHandle) -> std::io::Result<()> {
-        if self.portal.busy() {
-            return Ok(());
-        }
-
-        self.start_portal(handle)
-    }
-
-    /// Whether a portal process runs (it may not have sent `ready` yet).
-    pub fn portal_running(&self) -> bool {
-        self.portal.running()
-    }
-
-    /// Respawns the portal when its backoff timer fires; failures log and retry on backoff.
-    pub fn portal_fired(&mut self, handle: &mut DisplayHandle) {
-        let result = self.portal.fired().and_then(|()| self.start_portal(handle));
-
-        if let Err(e) = result {
-            stilra_log::warn!("app", "wm-portal respawn failed: {e}");
-        }
     }
 
     pub fn reap(&mut self) -> [(&'static str, std::io::Result<()>); 3] {
