@@ -29,6 +29,7 @@ mod widgets;
 use clock::{ClockReading, ClockSource};
 use screen::Screen;
 use std::{collections::BTreeMap, error::Error, os::fd::AsFd};
+use stilra_config::WatchedConfig;
 use stilra_ui::Text;
 use wayland_client::{
     Connection,
@@ -37,7 +38,7 @@ use wayland_client::{
 
 use stilra_sys::{
     event::{Poll, Signals, Timer},
-    inotify::{DirectoryWatch, Watch},
+    inotify::DirectoryWatch,
 };
 
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::ZwlrLayerShellV1;
@@ -236,7 +237,7 @@ fn read_events(guard: wayland_client::backend::ReadEventsGuard) -> Result<()> {
 fn run() -> Result<()> {
     let explicit = config::explicit_path()?;
     let (path, config) = config::startup(explicit.as_deref());
-    let mut watch = path.as_deref().map(Watch::new).transpose()?;
+    let mut watch = path.as_deref().map(WatchedConfig::open).transpose()?;
     let mut timer = Timer::new()?;
     let poll = Poll::new()?;
     let services = services::Services::new(&poll)?;
@@ -270,7 +271,7 @@ fn run() -> Result<()> {
     poll.watch(signals.termination.as_fd(), TERMINATE)?;
 
     if let Some(w) = &watch {
-        poll.watch(w.as_fd(), CONFIG)?
+        w.register(&poll, CONFIG)?;
     }
 
     let mut report_icons_idle = false;
@@ -312,8 +313,12 @@ fn run() -> Result<()> {
             Some(CONFIG) => {
                 drop(guard);
 
-                if watch.as_mut().unwrap().changed()? {
-                    state.apply_config(&mut content, config::load(path.as_deref()));
+                if let Some(config) = watch
+                    .as_mut()
+                    .unwrap()
+                    .on_ready(|path| config::load(Some(path)))?
+                {
+                    state.apply_config(&mut content, config);
                 }
             }
             Some(APPLICATIONS) => {

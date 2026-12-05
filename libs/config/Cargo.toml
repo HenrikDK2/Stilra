@@ -3,6 +3,9 @@ name = "stilra-config"
 version.workspace = true
 edition.workspace = true
 
+[features]
+watch = []
+
 [dependencies]
 stilra-color = { workspace = true }
 stilra-os = { workspace = true }

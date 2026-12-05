@@ -36,12 +36,6 @@ pub fn path(explicit: Option<PathBuf>, install: bool) -> io::Result<Option<PathB
     Ok(path)
 }
 
-pub fn watch(path: Option<&Path>, enabled: bool) -> io::Result<Option<stilra_sys::inotify::Watch>> {
-    path.filter(|_| enabled)
-        .map(stilra_sys::inotify::Watch::new)
-        .transpose()
-}
-
 pub(crate) struct Loaded {
     pub config: Config,
     pub keyboard: Option<PreparedLayouts>,

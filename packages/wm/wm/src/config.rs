@@ -7,18 +7,18 @@ mod source;
 pub(crate) mod startup;
 
 use source::read_config;
-pub(crate) use source::{Loaded, load_startup, path, watch};
+pub(crate) use source::{Loaded, load_startup, path};
 
 pub fn saved(
-    watch: &mut stilra_sys::inotify::Watch,
+    watch: &mut stilra_config::WatchedConfig,
     path: Option<&Path>,
     s: &mut State,
     commands: &impl Fn(&Config) -> (String, String),
     starts: &mut crate::autostart::Autostart,
     name: &str,
 ) -> io::Result<()> {
-    if watch.changed()? {
-        let (status, message) = match read_config(path, s.binding_mod, true) {
+    if let Some(result) = watch.on_ready(|path| read_config(Some(path), s.binding_mod, true))? {
+        let (status, message) = match result {
             Ok(Loaded {
                 config: mut c,
                 keyboard,

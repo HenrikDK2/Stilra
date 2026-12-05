@@ -65,7 +65,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     renderer.prepare()?;
     let required = config.is_some();
     let config_path = config::path(config, !check && !kms_options.dry)?;
-    let mut watch = config::watch(config_path.as_deref(), !check && !kms_options.dry)?;
+    let mut watch = config_path
+        .as_deref()
+        .filter(|_| !check && !kms_options.dry)
+        .map(stilra_config::WatchedConfig::open)
+        .transpose()?;
 
     // Bindings parse against `Mod`, so the host decides it before the config loads.
     if backend == "nested" && !check {
