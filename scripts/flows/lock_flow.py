@@ -238,9 +238,11 @@ def session_lock_outputs():
 
         for settings in ("", disabled, ""):
             config.write_text(settings)
-            line(s.wm.stderr, b"config ok$")
 
+            # The lock's theme setup can also reload config. Wait for the
+            # lock surface lifecycle events that follow each output change.
             if settings:
+                line(lock.stderr, rb"-> ext_session_lock_surface_v1@.*\.destroy\(")
                 assert s.frame().width == 320
             else:
                 line(lock.stderr, rb"<- ext_session_lock_surface_v1@.*\.configure,")
