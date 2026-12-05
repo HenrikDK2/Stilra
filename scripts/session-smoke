@@ -16,7 +16,7 @@ import kms_hdr_flow
 import panel_flow
 import focus_flows
 import pointer_flows
-from client_protocol_flows import activation, cursor_shape
+from client_protocol_flows import activation, cursor_shape, toplevel_icon
 from panel_icons_flow import panel_icons
 from panel_app_flow import (
     panel_rail,
@@ -229,6 +229,7 @@ if __name__ == "__main__":
             pace,
             presentation,
             tearing_control,
+            toplevel_icon,
             layer_popup,
             panel,
             panel_rail,

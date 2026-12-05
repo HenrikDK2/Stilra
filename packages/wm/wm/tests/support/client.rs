@@ -66,6 +66,7 @@ mod dmabuf_client;
 mod effect_client;
 mod foreign_client;
 mod harness;
+mod icon_client;
 mod panel_client;
 mod policy_client;
 mod popup_client;

@@ -65,6 +65,7 @@ mod shm;
 mod subcompositor;
 pub mod tearing_control;
 mod toplevel;
+pub(crate) mod toplevel_icon;
 mod virtual_keyboard;
 pub mod virtual_pointer;
 mod wlr_data_control;
@@ -80,6 +81,7 @@ pub fn register(d: &DisplayHandle) -> std::io::Result<()> {
     cursor_shape::register(d);
     presentation::register(d);
     tearing_control::register(d);
+    toplevel_icon::register(d);
     panel::register(d);
     workspace::register(d);
     xwayland_shell::register(d);

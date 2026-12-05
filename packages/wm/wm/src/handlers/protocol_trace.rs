@@ -11,6 +11,12 @@ pub enum ProtocolEvent {
     },
     /// An activation request for toplevel `surface`: focused, or marked urgent.
     Activation { surface: u32, focus: bool },
+    /// Toplevel `surface` set an icon (`None` name and no sizes: icon removed).
+    ToplevelIcon {
+        surface: u32,
+        name: Option<String>,
+        sizes: Vec<i32>,
+    },
 }
 
 impl fmt::Display for ProtocolEvent {
@@ -34,6 +40,24 @@ impl fmt::Display for ProtocolEvent {
                 "activation surface={surface} {}",
                 if *focus { "focus" } else { "urgent" }
             ),
+            Self::ToplevelIcon {
+                surface,
+                name,
+                sizes,
+            } => {
+                let sizes: Vec<String> = sizes.iter().map(i32::to_string).collect();
+
+                write!(
+                    formatter,
+                    "toplevel-icon surface={surface} name={} sizes={}",
+                    name.as_deref().unwrap_or("-"),
+                    if sizes.is_empty() {
+                        "-".into()
+                    } else {
+                        sizes.join(",")
+                    }
+                )
+            }
         }
     }
 }

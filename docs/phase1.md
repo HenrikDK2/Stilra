@@ -491,6 +491,10 @@ Design: `docs/design/screenshare/README.md`. Decision: `docs/decisions/0004-scre
 
 `xdg_activation_v1`. A token is valid when, at `commit`, the client has keyboard focus and set the focused surface, or set a serial among the last 64 input serials while it has keyboard or pointer focus. Every token gets a unique unguessable name; the last 32 are kept. `activate` with a valid token issued at most 10 s earlier (`WM_TEST_TIME_SCALE` divides) focuses the toplevel, switching workspace like a panel activation. Unknown, invalid, used or stale tokens mark the toplevel urgent instead; focus stays. Tokens are single use. Urgency ends when the window gets focus or unmaps; the panel does not show it yet. Processes wm starts (`terminal`, `launcher`, `spawn`, `start`) get a valid token in `XDG_ACTIVATION_TOKEN`; companions and the portal get no new token. Trace: `activation surface=<id> focus|urgent` per `activate` on a toplevel.
 
+## Toplevel icons
+
+`xdg_toplevel_icon_manager_v1` advertises sizes 32 and 64. `add_buffer` copies a square shm buffer (side 1–512, at most 8 per icon; else `invalid_buffer`) at once. `set_icon` stores the icon (theme name and images) for the toplevel, replacing any earlier one; null removes it. An icon used by `set_icon` is immutable (`immutable` error on change). Icons of gone toplevels are dropped. Not shown by the panel yet. Trace: `toplevel-icon surface=<id> name=<name|-> sizes=<list|->` per `set_icon`.
+
 ## Presentation feedback
 
 `wp_presentation` reports CLOCK_MONOTONIC time on the same readiness signal as frame callbacks. Headless software uses the frame tick and refresh period. Vulkan reports submitted feedback on render fence completion and paces completed callbacks on the refresh grid. Nested uses host frame completion with unknown refresh. KMS uses the DRM timestamp and vblank sequence, with zero refresh under VRR. Headless and nested set ZERO_COPY on feedback for the surface supplying the direct frame. Synchronized KMS presentation sets VSYNC, and page flips also set HW_CLOCK and HW_COMPLETION. Replaced unsubmitted commits, hidden surfaces, and destroyed surfaces discard outstanding commit feedback. Disconnect drops the surface and its feedback.
@@ -507,6 +511,7 @@ Exception: surfaces in a captured toplevel's tree that are hidden (covered, othe
 | `activation` | `surface=<id> focus\|urgent` | `xdg_activation_v1.activate` on a toplevel |
 | `cursor-shape` | `<name> size=<w>x<h> hotspot=<x>,<y>` | pointer cursor shape changes |
 | `flip` | `vsync\|async` | direct presentation policy changes or first frame |
+| `toplevel-icon` | `surface=<id> name=<name\|-> sizes=<list\|->` | `xdg_toplevel_icon_manager_v1.set_icon` on a toplevel |
 | `planes` | `primary=scanout:<id>\|compose overlays=-\|<plane>:<id>,… cursor=plane\|compose\|hidden composed=<n>` | `--planes` plan changes; overlays topmost first |
 | `kms` | `primary=client\|composed <plane>#<id>:<PROP>=<value>,…` | `--kms-fake` request changes; `IN_FENCE_FD=fence\|-1` |
 | `kms-test` | `<assignment count>` | TEST_ONLY of a new plane layout |

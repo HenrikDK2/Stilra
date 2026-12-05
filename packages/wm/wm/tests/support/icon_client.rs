@@ -1,0 +1,58 @@
+//! `proto-icon`: sets a named 32 px icon on a toplevel, removes it, then
+//! changes the used icon and expects `immutable`. Prints `icon sizes <list>`.
+use super::protocols_client::{Probe, map_window};
+use super::*;
+use wayland_client::globals::GlobalList;
+use wayland_protocols::xdg::toplevel_icon::v1::client::{
+    xdg_toplevel_icon_manager_v1 as manager, xdg_toplevel_icon_v1 as icon,
+};
+
+type Queue = wayland_client::EventQueue<Probe>;
+type Error = Box<dyn std::error::Error>;
+
+pub(super) fn run(
+    conn: &Connection,
+    globals: &GlobalList,
+    queue: &mut Queue,
+    probe: &mut Probe,
+) -> Result<(), Error> {
+    let q = &queue.handle();
+    let icons: manager::XdgToplevelIconManagerV1 = globals.bind(q, 1..=1, ())?;
+    let (_surface, toplevel, _file) = map_window(globals, queue, probe)?;
+    eprintln!("icon sizes {:?}", probe.icon_sizes);
+
+    let format = wl_shm::Format::Argb8888;
+    let (buffer, _pixels) = harness::solid_buffer(globals, q, 32, 32, format, 0xff20_4060)?;
+    let object = icons.create_icon(q, ());
+    object.set_name("utilities-terminal".into());
+    object.add_buffer(&buffer, 1);
+    icons.set_icon(&toplevel, Some(&object));
+    icons.set_icon(&toplevel, None);
+    queue.roundtrip(probe)?;
+
+    // A toplevel used the icon: it cannot change any more.
+    object.add_buffer(&buffer, 2);
+    assert!(queue.roundtrip(probe).is_err());
+
+    let error = conn.protocol_error().ok_or("no protocol error")?;
+    assert_eq!(error.code, icon::Error::Immutable as u32);
+
+    Ok(())
+}
+
+impl Dispatch<manager::XdgToplevelIconManagerV1, ()> for Probe {
+    fn event(
+        probe: &mut Self,
+        _: &manager::XdgToplevelIconManagerV1,
+        event: manager::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let manager::Event::IconSize { size } = event {
+            probe.icon_sizes.push(size);
+        }
+    }
+}
+
+delegate_noop!(Probe: ignore icon::XdgToplevelIconV1);

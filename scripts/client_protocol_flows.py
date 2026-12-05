@@ -83,3 +83,17 @@ def activation():
 
     # A process the wm started may take focus with its inherited token.
     assert [state for _, state in events] == ["focus"], events
+
+
+def toplevel_icon():
+    with session() as s:
+        client = s.process([HELPER, "proto-icon"], stderr=sp.PIPE)
+        line(client.stderr, rb"icon sizes \[32, 64\]")
+        assert client.wait() == 0
+        events = [row[2:] for row in s.finish() if row[0] == "toplevel-icon"]
+
+    # Set, then removed; the rejected change after use leaves no record.
+    assert events == [
+        ["name=utilities-terminal", "sizes=32"],
+        ["name=-", "sizes=-"],
+    ], events
