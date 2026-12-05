@@ -29,6 +29,10 @@ pub fn resample(source: &Source<'_>, placement: &Placement, target: &mut [u8], a
         return;
     }
 
+    if super::bilinear::normal(source, placement, target, area) {
+        return;
+    }
+
     let oriented = Oriented::new(source, placement.transform);
     let (x0, y0, w, h) = area;
 

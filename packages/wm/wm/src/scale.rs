@@ -1,6 +1,7 @@
 //! Output scale: the only place that converts between logical units (what
 //! clients and layout see) and physical pixels (buffers, render, damage).
 
+mod bilinear;
 pub mod resample;
 pub mod surface;
 
