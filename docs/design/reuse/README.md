@@ -33,5 +33,7 @@ Not shared: capture scale kernel (integer, hot path) vs stilra-image (f64); pane
 | S-I | compositor test harness + shm file; bench buffers.rs before/after | share-cursor, panel-blur, S7 |
 | S-J | stilra-share-protocol | S10, S11, share-cursor, S7 |
 | S-M | stilra-time | files start |
+| S-N | `stilra_desktop::Launch` + `Children` (env cleanup, optional setsid and activation token, reaping); wm spawn, companion, portal use it | none |
+| S-O | `stilra_dbus::own_name` + `NameWatch`; wm-portal frontend and name, panel-media notifications name and MPRIS players use them | none |
 
 Perf: no allocation in configure/frame/input dispatch; no wakeup or syscall beyond the app's existing poll; panel bench row before/after on each panel switch slice.
