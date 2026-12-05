@@ -72,6 +72,9 @@ impl Dispatch<WmSharePickerV1, Key> for State {
             wm_share_picker_v1::Event::OutputRemoved { name } => {
                 topology.outputs.remove(&name);
             }
+            wm_share_picker_v1::Event::OutputTransform { name, transform } => {
+                topology.outputs.set_transform(&name, transform);
+            }
             wm_share_picker_v1::Event::Toplevel {
                 handle,
                 focus_serial,

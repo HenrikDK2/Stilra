@@ -60,15 +60,16 @@ requests!(wl_output::WlOutput, u32, |_s, _obj, _req, _ud, _init| {});
 
 /// Logical position and physical size in millimeters at 96 dpi.
 fn send_geometry(output: &Output, object: &wl_output::WlOutput, (x, y): (i32, i32)) {
+    let (width, height) = output.native_size();
     object.geometry(
         x,
         y,
-        output.canvas.w * 254 / 960,
-        output.canvas.h * 254 / 960,
+        width * 254 / 960,
+        height * 254 / 960,
         wl_output::Subpixel::Unknown,
         "wm".into(),
         "Phase 1".into(),
-        wl_output::Transform::Normal,
+        wl_output::Transform::try_from(output.transform as u32).unwrap(),
     );
 }
 
@@ -103,10 +104,11 @@ fn client_output(state: &State, output: &Output, object: &wl_output::WlOutput) -
 }
 
 fn send_mode(output: &Output, object: &wl_output::WlOutput) {
+    let (width, height) = output.native_size();
     object.mode(
         wl_output::Mode::Current | wl_output::Mode::Preferred,
-        output.canvas.w,
-        output.canvas.h,
+        width,
+        height,
         output.refresh_mhz,
     );
 }

@@ -2,6 +2,25 @@ use super::*;
 use crate::render::direct::DirectPresent;
 use std::sync::Mutex;
 
+pub(super) fn damage_host_buffer(surface: &wl_surface::WlSurface, rect: wm_core::layout::Rect) {
+    if surface.version() >= 4 {
+        surface.damage_buffer(rect.x, rect.y, rect.w, rect.h);
+    }
+}
+
+pub(super) fn place_transform(
+    surface: &wl_surface::WlSurface,
+    applied: &mut stilra_scale::Transform,
+    transform: stilra_scale::Transform,
+) {
+    if *applied != transform && surface.version() >= 2 {
+        surface.set_buffer_transform(
+            wayland_client::protocol::wl_output::Transform::try_from(transform as u32).unwrap(),
+        );
+        *applied = transform;
+    }
+}
+
 fn pool_size(buffer: &crate::handlers::Buffer) -> usize {
     buffer.offset + (buffer.h as usize - 1) * buffer.stride + buffer.w as usize * 4
 }

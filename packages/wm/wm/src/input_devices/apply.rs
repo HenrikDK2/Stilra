@@ -98,7 +98,7 @@ impl State {
                 dy,
                 unaccelerated,
             } => {
-                self.pointer_relative(time, (dx, dy), unaccelerated);
+                self.native_pointer_relative(time, (dx, dy), unaccelerated);
             }
             Event::Button { code, down } => {
                 let state = if down {
@@ -117,6 +117,22 @@ impl State {
                 self.gesture_event(id, time, raw_time, gesture);
             }
         }
+    }
+
+    /// Maps motion measured along the native output axes.
+    pub(crate) fn native_pointer_relative(
+        &mut self,
+        time: u32,
+        delta: (f64, f64),
+        unaccelerated: (f64, f64),
+    ) {
+        let output = self.output_at(self.host.position);
+        let transform = self.outputs[output].transform;
+        self.pointer_relative(
+            time,
+            transform.point(delta, (0.0, 0.0)),
+            transform.point(unaccelerated, (0.0, 0.0)),
+        );
     }
 
     /// Moves the pointer by a logical delta, kept within the output layout.

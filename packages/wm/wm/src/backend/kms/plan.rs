@@ -4,6 +4,7 @@ mod hdr;
 mod inputs;
 mod layout;
 mod matrix;
+mod rotation;
 mod snapshot;
 pub(super) mod vrr;
 pub(super) use inputs::{ReadableInput, open_new_inputs, readable_inputs};

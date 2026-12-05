@@ -210,8 +210,7 @@ impl Dispatch<WlRegistry, ()> for State {
         } = event
             && interface == "wm_share_v1"
         {
-            // An older wm offers version 1: everything but shortcuts works.
-            let version = version.min(3);
+            let version = version.min(4);
 
             state.share = Some(registry.bind(name, version, queue, ()));
             state.share_version = version;

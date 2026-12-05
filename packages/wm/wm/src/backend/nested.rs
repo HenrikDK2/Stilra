@@ -1,4 +1,5 @@
 use crate::{render::Damage, state::State, trace::Event};
+use shared::damage_host_buffer;
 use std::{io, os::fd::AsFd};
 use stilra_wlclient::Globals;
 use wayland_client::{
@@ -58,6 +59,8 @@ pub struct Nested {
     pub conn: Connection,
     queue: EventQueue<State>,
     surface: wl_surface::WlSurface,
+    transform: stilra_scale::Transform,
+    slot_size: (i32, i32),
     slots: [Slot; 2],
     shm: wl_shm::WlShm,
     overlay: overlay::Overlay,
@@ -86,7 +89,9 @@ impl Nested {
         let seat = g.bind::<wl_seat::WlSeat, _, _>(q, 1..=5, ())?;
         s.host.cursor.bind(g, q);
         let surface = comp.create_surface(q, ());
-        s.host.scaling.bind(&globals, &surface, q, (s.w, s.h));
+        s.host
+            .scaling
+            .bind(&globals, &surface, q, s.outputs[0].native_size());
         let xdg = base.get_xdg_surface(&surface, q, ());
         let top = xdg.get_toplevel(q, ());
         top.set_app_id("wm".into());
@@ -111,6 +116,8 @@ impl Nested {
             conn,
             queue,
             surface,
+            transform: Default::default(),
+            slot_size: (s.w, s.h),
             slots,
             shm,
             overlay: overlay::Overlay::default(),
@@ -135,6 +142,8 @@ impl Nested {
     }
 
     pub fn draw(&mut self, s: &mut State) -> Result<()> {
+        self.resize_slots(s)?;
+
         // Captured input: the host cursor is hidden and the wm draws its own into the
         // composed frame, so no client buffer may go to the host directly.
         let captured = s.host.capture.locked();
@@ -190,6 +199,7 @@ impl Nested {
             self.attach_software(s, i)?;
         }
 
+        shared::place_transform(&self.surface, &mut self.transform, s.outputs[0].transform);
         s.host.scaling.place(&self.surface);
 
         if self.surface.version() < 4 {
@@ -284,12 +294,6 @@ impl Slot {
         }
 
         Ok(())
-    }
-}
-
-fn damage_host_buffer(surface: &wl_surface::WlSurface, rect: wm_core::layout::Rect) {
-    if surface.version() >= 4 {
-        surface.damage_buffer(rect.x, rect.y, rect.w, rect.h);
     }
 }
 

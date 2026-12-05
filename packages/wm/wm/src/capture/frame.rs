@@ -75,6 +75,8 @@ impl FrameObject {
                     return;
                 }
 
+                // Output captures read the upright canvas. The output's native
+                // transform is advertised separately in wl_output.geometry.
                 object.transform(Transform::Normal);
 
                 for rect in damage.rects() {

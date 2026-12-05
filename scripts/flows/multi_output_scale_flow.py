@@ -9,6 +9,8 @@ from pathlib import Path
 
 from flow_session import BIN, HELPER, line, session
 from capture_flow import Capture, FULL, background
+from frame_pixels import Frame
+from input_devices import EV_REL, REL_X, devices, motion
 from picker_flow import FONT_CONFIG, open_picker, picker_session, read_png, released
 from screencopy_flow import Screencopy
 
@@ -135,9 +137,73 @@ def outputs_wlr_capture():
     capture_output(Screencopy, "screencopy-shm")
 
 
-def picker_second_output():
+def rotated_config(angle):
+    return f"output WM-1 {{\n transform = {angle}\n}}\n"
+
+
+def rotated_pixels(angle, open_session=session):
+    width, height = (320, 240) if angle == 180 else (240, 320)
+    native = {90: (223, 72), 180: (247, 143), 270: (96, 167)}[angle]
+    native_bg = {90: (199, 32), 180: (287, 119), 270: (120, 207)}[angle]
+
+    with open_session(config=rotated_config(angle)) as s:
+        patch = background(s, 40)
+        patch(48, 36, 96, 72, 200)
+        displayed = s.frame((*native, 200), (*native_bg, 40))
+        assert (displayed.width, displayed.height) == (320, 240)
+
+        for capture_type, mode in ((Capture, "capture-shm"), (Screencopy, "screencopy-shm")):
+            capture = capture_type(s, mode, size=f"{width} {height}")
+            capture.request()
+            damage, pixels = capture.frame()
+            assert damage == f"0,0,{width},{height}", damage
+            upright = Frame(width, height, pixels)
+            assert upright.pixel(72, 96) == (200, 200, 200)
+            assert upright.pixel(32, 120) == (40, 40, 40)
+            capture.stop()
+
+        trace = s.finish()
+
+    assert ["output-transform", "WM-1", str(angle)] in trace
+
+
+def outputs_rotate_90():
+    rotated_pixels(90)
+
+
+def outputs_rotate_180():
+    rotated_pixels(180)
+
+
+def outputs_rotate_270():
+    rotated_pixels(270)
+
+
+def outputs_rotated_pointer():
+    for angle, delta in ((90, (0, -6)), (180, (-6, 0)), (270, (0, 6))):
+        config = rotated_config(angle) + "input *mouse {\n accel = flat\n}\n"
+
+        with devices(config, ("mouse", "Test Mouse")) as (s, client, fakes):
+            mouse = fakes["mouse"]
+            sp.run(
+                [BIN / "wm-bench", "pointer", "move", "120", "120"],
+                env=dict(s.env, WM_BENCH_SIZE="320x240" if angle == 180 else "240x320"),
+                stdout=sp.DEVNULL,
+                check=True,
+            )
+            line(client.stderr, rb"^enter$")
+            mouse.send(10_000, (EV_REL, REL_X, 1))
+            before = motion(client)
+            mouse.send(20_000, (EV_REL, REL_X, 6))
+            after = motion(client)
+            assert (after[0] - before[0], after[1] - before[1]) == delta, (angle, before, after)
+            s.finish()
+
+
+def picker_second_output(transform="normal", expected_size=(320, 240)):
     """Pick WM-2 at scale 2 and save only its pixels at physical size."""
-    config = FONT_CONFIG + "\n" + SCALE_2
+    output = SCALE_2.replace("scale = 2", f"scale = 2\n transform = {transform}")
+    config = FONT_CONFIG + "\n" + output
     size = (320, 240)
 
     with tempfile.TemporaryDirectory(prefix="wm-shots-") as pictures:
@@ -150,7 +216,14 @@ def picker_second_output():
             s.send("Super+1")
             listener = s.process([HELPER, "control-ext", "listen"], stderr=sp.PIPE)
             line(listener.stderr, b"control ready")
-            open_picker(s)
+
+            if transform == "90":
+                s.send("Print")
+                line(s.portal_log, rb'wm_share_picker_v1@\d+\.output_transform.*"WM-2"\), 1')
+                released(s)
+            else:
+                open_picker(s)
+
             s.send("ctrl+1")
             line(s.portal_log, rb'-> wm_share_v1@\d+\.output_source.*"WM-2"')
             released(s)
@@ -163,10 +236,14 @@ def picker_second_output():
             saved = list((Path(pictures) / "Screenshots").glob("*.png"))
             assert len(saved) == 1, saved
             width, height, rgb = read_png(saved[0])
-            assert (width, height) == size, (width, height)
+            assert (width, height) == expected_size, (width, height)
 
             assert rgb.count(bytes([200] * 3)) > 100
             s.finish()
+
+
+def picker_rotated_output():
+    picker_second_output("90", (240, 320))
 
 
 MULTI_OUTPUT_SCALE_FLOWS = (
@@ -175,5 +252,10 @@ MULTI_OUTPUT_SCALE_FLOWS = (
     outputs_wallpaper,
     outputs_ext_capture,
     outputs_wlr_capture,
+    outputs_rotate_90,
+    outputs_rotate_180,
+    outputs_rotate_270,
+    outputs_rotated_pointer,
     picker_second_output,
+    picker_rotated_output,
 )

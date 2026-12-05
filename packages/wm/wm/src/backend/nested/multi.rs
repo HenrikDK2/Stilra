@@ -22,6 +22,7 @@ pub(super) struct HeadEvents {
 struct Window {
     token: u64,
     surface: wl_surface::WlSurface,
+    transform: stilra_scale::Transform,
     xdg: xdg_surface::XdgSurface,
     top: xdg_toplevel::XdgToplevel,
     color: Option<color::Surface>,
@@ -162,6 +163,7 @@ impl Multi {
             self.windows.push(Window {
                 token,
                 surface,
+                transform: Default::default(),
                 xdg,
                 top,
                 area,
@@ -198,6 +200,11 @@ impl Multi {
                 .find(|output| output.id == head.id)
                 .unwrap();
             window.resize(output.canvas, output.hdr, head);
+            super::shared::place_transform(
+                &window.surface,
+                &mut window.transform,
+                output.transform,
+            );
         }
 
         state.compose();

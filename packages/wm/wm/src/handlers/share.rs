@@ -79,7 +79,7 @@ pub(crate) struct Bind {
 }
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, WmShareV1, _>(3, ());
+    display.create_global::<State, WmShareV1, _>(4, ());
 }
 
 impl GlobalDispatch<WmShareV1, ()> for State {

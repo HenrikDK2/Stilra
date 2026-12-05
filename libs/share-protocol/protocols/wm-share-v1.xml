@@ -5,7 +5,7 @@
     design: docs/design/screenshare/README.md.
   </copyright>
 
-  <interface name="wm_share_v1" version="3">
+  <interface name="wm_share_v1" version="4">
     <description summary="screen sharing between wm and wm-portal">
       Advertised only on the private connection wm hands to the wm-portal process
       it spawns (WAYLAND_SOCKET). Any other client never sees this global.
@@ -668,7 +668,7 @@
     </event>
   </interface>
 
-  <interface name="wm_share_picker_v1" version="1">
+  <interface name="wm_share_picker_v1" version="4">
     <description summary="picker data feed">
       On creation wm sends every output and toplevel and last_region, then done.
       Later batches carry only changes, then done. Thumbnail sessions stop when
@@ -737,6 +737,14 @@
     </event>
 
     <event name="done"/>
+    <event name="output_transform" since="4">
+      <description summary="native output orientation">
+        The configured transform, using wl_output.transform values.
+        Output geometry and thumbnail pixels use the displayed orientation.
+      </description>
+      <arg name="name" type="string"/>
+      <arg name="transform" type="uint"/>
+    </event>
   </interface>
 
   <interface name="wm_share_consent_v1" version="1">

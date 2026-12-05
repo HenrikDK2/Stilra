@@ -42,12 +42,10 @@ impl Touch {
 
 impl State {
     pub(super) fn touch_event(&mut self, device: usize, time: u32, output: usize, event: Event) {
-        let rect = self.outputs[output].canvas;
+        let output = &self.outputs[output];
+        let (width, height) = output.native_size();
         let point = |x: f64, y: f64| {
-            (
-                f64::from(rect.x) + x * f64::from(rect.w - 1),
-                f64::from(rect.y) + y * f64::from(rect.h - 1),
-            )
+            output.native_to_canvas((x * f64::from(width - 1), y * f64::from(height - 1)))
         };
 
         match event {

@@ -15,12 +15,6 @@ impl State {
         config: Config,
         keyboard: Option<PreparedLayouts>,
     ) -> io::Result<Companions> {
-        self.set_output_scales(
-            config.scale_120,
-            &config.named_outputs,
-            config.xwayland_scale,
-            true,
-        );
         self.apply_policies(config.disable_tearing, config.click_to_focus, config.idle);
         self.programs
             .configure_spawns(&config.keys.commands, &config.keyboard_layouts);

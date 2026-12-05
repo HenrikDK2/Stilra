@@ -62,7 +62,7 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
     desktop/         lib `stilra-desktop`: key-file parser (`ini`), `.desktop` entries (localized Name, NoDisplay, Exec field codes, StartupWMClass), `Applications` (app ID lookup, menu, MIME handlers), `MimeGlobs` (globs2), `Launch` + `Children` (clean-env spawn, optional setsid and activation token, reaping)
     svg/             lib `stilra-svg`: static SVG renderer for icons (paths, shapes, gradients, transforms, clip paths, simple CSS) over `stilra-raster`
     os/              lib `stilra-os`: XDG base dirs, atomic file write (`AtomicWrite`), random bytes/hex, test time scale (`time::scale`); std only
-    scale/           lib `stilra-scale`: fractional `Scale` (1/120 units), logical <-> physical rounding for clients (`stilra-ui`, `stilra-wlclient`) and output crop edges for wm capture
+    scale/           lib `stilra-scale`: fractional `Scale` (1/120 units), logical <-> physical rounding for clients (`stilra-ui`, `stilra-wlclient`) and output crop edges for wm capture, orthogonal output transforms
     time/            lib `stilra-time`: TZif zones (`TimeZone`), `LocalTime::now()`, calendar `Date`, clock/file-name formats; std only
     input/           lib `stilra-input`: pointing device logic without I/O; evdev `Raw` records in, `Event`s out (`Touchpad`: taps, clicks, two-finger and edge scroll, pinch, swipe, hold, palm and typing rejection; `Mouse`: motion, wheel, scroll-on-button); `Accel` (flat, adaptive), `Settings`
     font/            lib `stilra-font`: TrueType/OpenType parsing, variable weights, glyph cache, line layout
@@ -153,7 +153,7 @@ state.rs       shared state; state/ owns lifecycle, arrangement, the pre-draw pa
 scale.rs       output scale: the only logical <-> physical conversion; scale/surface.rs buffer scale, transform and viewport placement; scale/border.rs border width (2 logical px) at a scale; scale/resample.rs bilinear resampling
 backend/       backend entry points; nested/ shares client shm with the host, host.rs selects the single or multi-window session, multi.rs manages one host window per output, multi/events.rs handles output pacing and resize, multi/slots.rs copies clipped damage into host shm, scanout.rs presents exported Vulkan buffers on host release, color.rs tags XR30 buffers as BT.2020/PQ, probe.rs reads host globals and output size before config, capture.rs holds VirtualBox-style input capture, scale.rs negotiates host scale and window geometry with stilra-wlclient, resize.rs rebuilds host buffers when physical size changes, overlay.rs the software cursor while captured (sprite helpers shared with kms in backend/sprite.rs); kms/ owns buffers, pitch-aware PQ scanout targets, dispatch, drawing, device-free output planning (plan/layout.rs assigns CRTCs and packs connector snapshots, plan/hdr.rs plans HDR) and direct plane scanout (kms/scanout/: device caps to plane model, framebuffer imports, request building, TEST_ONLY blacklist, fake device; composed.rs the composed primary: GPU target or dumb buffer); kms/gpu_target.rs GPU scanout targets (format negotiation, image rotation, buffer-age damage)
 backend/kms/   plan/vrr.rs plans variable refresh per connector, hotplug.rs tracks evdev nodes, timing.rs predicts repaint deadlines and delivers DRM presentation events, fake_clock.rs drives private timing and input fixtures
-backend/headless/events.rs  schedules callbacks and handles fake device events and frame dumps
+backend/headless/events.rs  schedules callbacks and handles fake device events and frame dumps; rotated.rs writes native rows from the upright canvas
 handlers/decoration.rs, single_pixel_buffer.rs, alpha_modifier.rs, content_type.rs, xdg_dialog.rs, system_bell.rs, toplevel_tag.rs, xdg_foreign.rs, security_context.rs  small protocols ([phase1](phase1.md#small-protocols)); staged.rs is the shared double-buffered surface value; `restricted!` (mod.rs) marks globals hidden from sandboxed clients, whose listeners `security_context.rs` accepts on poll tokens from `BASE`
 handlers/      protocol entry points; color_management/ owns parametric descriptions and surface color state; color_representation.rs owns surface buffer metadata; presentation.rs owns commit feedback; linux_dmabuf* owns feedback, params, deferred commits, acquire fences, Vulkan copies, plane-lease imports (lease), software imports and the CPU Y'CbCr decode (yuv: plane scratch, mapped or copier host copy, `libs/color` `YuvDecoder`; yuv_conversion: representation to conversion key for decoder and Vulkan sampler, reconversion without attach); linux_drm_syncobj* owns explicit sync (surface points, acquire wait kinds, release points)
 handlers/panel.rs, handlers/workspace.rs  workspace previews, controls and notifications; handlers/panel/color.rs sends brightness and night light state; handlers/panel/capture.rs sends capture sessions, viewers and grants to the panel and runs its Stop, Stop viewer and Revoke requests
@@ -194,6 +194,7 @@ handlers/data_device.rs, primary_selection.rs, data_control.rs, ext_data_control
 handlers/foreign_toplevel*.rs  window lists, handle requests, batched updates and X11 titles
 handlers/image_capture_source.rs, image_copy_capture.rs  ext-image-copy-capture over capture/; foreign_toplevel_list.rs toplevel capture sources
 backend/kms/plan/matrix.rs  dry-run CRTC CTM and degamma/gamma payloads
+backend/kms/plan/rotation.rs  dry-run primary-plane rotation and composition fallback
 render/hdr_icc.rs  ICC correction wiring for composed HDR damage
 capture/hdr_stream.rs  packed PQ delivery to portal MemFd rings
 handlers/share.rs  wm_share_v1 (portal connection); share/ owns sources, sessions and pools, picker feed (picker/output.rs tracks output changes), share actions, portal shortcut table (shortcuts.rs), direct-capture consent; share_launcher.rs wm_share_launcher_v1
@@ -205,7 +206,7 @@ trace.rs       preallocated event recording
 
 `libs/sys/src/vk/sdr.rs` applies output tuning and per-channel response curves. `libs/color/src/icc_output.rs` prepares shared SDR and PQ ICC corrections. The compositor's `gpu/color.rs` caches the shared grids as textures, which `libs/sys/shaders/icc.frag` samples in the SDR and PQ output passes. `libs/sys/src/color_lut.rs` applies the prepared tables to software rows with SIMD. `readback.rs` records scene and PQ transfers. The compositor's `gpu/capture.rs` publishes completed pixels to capture readers.
 
-`libs/sys/src/vk/scanout.rs`: scanout swapchain on the canvas (exported images, modifier and plane layout for ADDFB2, foreign queue release per frame).
+`libs/sys/src/vk/scanout.rs`: scanout swapchain on the canvas (exported images, modifier and plane layout for ADDFB2, foreign queue release per frame). `canvas/resize.rs` rebuilds the off-screen attachment when the output size changes.
 
 `libs/sys/src/syscall.rs` (private): shared libc declarations, ioctl encoders, fcntl/seal/mman constants.
 

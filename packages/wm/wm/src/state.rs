@@ -86,6 +86,8 @@ pub struct State {
     pub(crate) session_lock: crate::handlers::session_lock::SessionLock,
     pub(crate) ime: crate::handlers::input_method::InputMethod,
     pub host: crate::backend::nested::HostEvents,
+    /// Live KMS scanout uses native orientation. Rotation there is planned offline.
+    pub(crate) output_transforms: bool,
     pub w: i32,
     pub h: i32,
     pub hdr_active: bool,
@@ -231,6 +233,7 @@ impl State {
             present_path: None,
             planes: None,
             scanout: None,
+            output_transforms: true,
             fake_leases: Default::default(),
             commit_scheduler: Default::default(),
             frame_image: None,

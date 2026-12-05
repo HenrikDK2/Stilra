@@ -161,7 +161,9 @@ impl State {
     /// Path the backend would take for `buffer`. Dma-bufs present directly only on
     /// backends that read them without a copy on the frame path (headless, KMS planes).
     pub(crate) fn lease_path(&self, buffer: &WlBuffer) -> PresentPath {
-        if let Some(shm) = buffer.data::<Buffer>() {
+        if self.outputs[0].transform != stilra_scale::Transform::Normal {
+            PresentPath::Compose
+        } else if let Some(shm) = buffer.data::<Buffer>() {
             (self.direct_target)(shm)
         } else if self.direct_dmabuf {
             PresentPath::Direct

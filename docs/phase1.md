@@ -558,12 +558,14 @@ Design: `docs/design/screenshare/README.md`. Decision: `docs/decisions/0004-scre
 Design: [multi-output](design/multi-output.md).
 
 - `--outputs N` (headless or nested, 1–8): N outputs `WM-1`..`WM-N`, each initially `--size`, side by side in the logical space (x = right edge of the outputs before it, y 0) unless `output NAME { position = X,Y }` places it. One `wl_output` global per output (name, logical position in `geometry`, physical mode); xdg-output reports each logical position and size.
-- Canvas: outputs pack left to right into one frame (physical pixels); window rectangles, damage and frame dumps use canvas coordinates. Dumps hold the whole canvas.
+- Canvas: outputs pack left to right into one frame (physical pixels); window rectangles and damage use displayed canvas coordinates.
+- `output NAME { transform = normal|90|180|270|flipped|flipped-90|flipped-180|flipped-270 }` sets the panel orientation. Quarter turns swap the logical axes. `wl_output` reports the native mode and configured transform, and xdg-output reports the displayed logical size. Software and Vulkan compose in displayed orientation. Headless dumps pack native output pixels left to right. Nested presentation applies the transform when the host displays the buffer.
 - Each output shows one workspace; output `i` starts on workspace `i + 1`. `Mod+N`: workspace shown on another output focuses that output, else it replaces the focused output's workspace. New windows open on the focused output.
 - Each output has one ext-workspace group. Its visible workspace is active. Hidden workspaces stay in their last group, or the primary group until first shown. Removing an output moves its workspaces to the primary group.
 - Directional focus or swap past the last window in that direction moves focus, or the window, to the neighbour output (nearest whose center lies that way); the window follows into the first tiled slot.
 - The pointer focuses the output it moves onto (not while buttons are held, during drags, popup grabs or an exclusive layer surface). A floating window dropped with its center on another output joins that output's workspace.
 - Pointer: logical position; motion deltas (KMS, relative virtual pointer, relative-pointer events) are logical units of the output under the pointer. It moves inside the union of output rectangles: crosses where outputs touch, slides along edges where they do not. Absolute virtual pointer extent spans the logical bounding box of all outputs. X11 root coordinates follow the XWayland scaling mode.
+- Native pointer motion and touch coordinates follow the transform of their output. Virtual pointer coordinates and deltas use displayed logical axes.
 - Fullscreen fills the window's output. Layer surfaces sit on their requested output (null: focused output) and reserve its usable area; their first configure is sized for that output.
 - `wl_surface.enter`/`leave`: a mapped surface is on every output its rectangle overlaps; hidden or unmapped, on none. A `wl_output` bound later gets `enter` for surfaces already on it. Foreign toplevel `output_enter`/`output_leave` follow the same outputs.
 - Companions: panel and wallpaper create one layer surface per `wl_output` and follow global add/remove.
@@ -571,7 +573,9 @@ Design: [multi-output](design/multi-output.md).
 - `output NAME { enabled = no }`: output off. Its workspaces stay with their windows, hidden, reachable with `Mod+N`; its layer surfaces move to the primary output. Re-enabled, it shows the lowest workspace no output shows. One output always stays.
 - Damage is clipped to each output. Frame callbacks and presentation use the output with the largest surface overlap. Headless outputs share a refresh grid. Nested multi-output opens one resizable host window per output, uses software buffers, and paces each window on its own host frame callbacks. It sends XR30 to hosts that support XR30 shared buffers and BT.2020/PQ descriptions.
 - KMS snapshots can supply a `connectors` file with one line per connected connector: `NAME CRTC_MASK MODE [MODE ...]`. The mask uses hexadecimal CRTC index bits, and modes use `WxH@Hz` in preference order. The planner assigns compatible CRTCs and uses each named mode and logical position.
+- KMS rotation is planned only in `--dry-run`. The plan uses primary-plane rotation when supported and composition otherwise. A saved `properties` file can describe the plane bitmask with `rotation ID CURRENT rotate-0=0 rotate-90=1 rotate-180=2 rotate-270=3 reflect-x=4`.
 - Output capture selects the named output (portal) or the requested `wl_output` (wlr-screencopy and ext-image-capture). Regions use output-local logical coordinates and are converted at that output's scale. Captures read the composed canvas crop in the output's displayed orientation and report only damage inside that crop, in buffer coordinates. Direct sessions stop if the selected output is removed or its canvas rectangle changes.
+- Portal streams and thumbnails use displayed orientation too. Picker topology reports the native output transform, and ext-image-copy-capture reports `normal` for the upright pixels it delivers.
 
 ## Tearing control
 

@@ -142,7 +142,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         modifier,
         std::mem::take(&mut config.layouts),
     )?;
-    s.start_outputs(&handle, refresh_mhz, outputs, &config.named_outputs);
+    s.start_outputs(&handle, refresh_mhz, outputs, &config, &backend);
     let canvas = (s.w, s.h);
     renderer.open_into(&mut s, gpu_retry, &backend, canvas, scale)?;
     s.pixel_pool = args::pixel_pool(render_threads)?;

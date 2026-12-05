@@ -14,10 +14,13 @@ ARGS = ("--planes", "default", "--kms-fake", "clock", "--renderer", "software")
 def kms_vrr_plan():
     with scratch() as root:
         config = root / "config"
-        config.write_text("output {\n vrr = off\n}\noutput DP-1 {\n vrr = on\n}\n")
+        config.write_text("output {\n vrr = off\n}\noutput DP-1 {\n vrr = on\n transform = 90\n}\n")
         (root / "edid").write_bytes(edid(False))
         properties = root / "properties"
-        properties.write_text("formats XR24\nvrr_capable 50 1\nVRR_ENABLED 51 0\n")
+        properties.write_text(
+            "formats XR24\nvrr_capable 50 1\nVRR_ENABLED 51 0\n"
+            "rotation 52 1 rotate-0=0 rotate-270=3\n"
+        )
         args = [
             BIN / "wm",
             "--backend",
@@ -30,13 +33,17 @@ def kms_vrr_plan():
             "--output",
             "DP-1",
         ]
-        assert "VRR on: VRR_ENABLED id=51 value=1 capable=1" in sp.check_output(args, text=True)
+        planned = sp.check_output(args, text=True)
+        assert "VRR on: VRR_ENABLED id=51 value=1 capable=1" in planned
+        assert "DP-1 transform=90 plane rotation id=52 value=8" in planned
         default = sp.check_output([*args[:-1], "DP-2"], text=True)
         assert "VRR off: VRR_ENABLED id=51 value=0 capable=1" in default
         override = sp.check_output([*args, "--vrr", "auto"], text=True)
         assert "VRR auto: VRR_ENABLED id=51 value=0 capable=1" in override
         properties.write_text("formats XR24\nvrr_capable 50 0\nVRR_ENABLED 51 0\n")
-        assert "VRR on: VRR_ENABLED id=51 value=0 capable=0" in sp.check_output(args, text=True)
+        fallback = sp.check_output(args, text=True)
+        assert "VRR on: VRR_ENABLED id=51 value=0 capable=0" in fallback
+        assert "DP-1 transform=90 composition rotation" in fallback
 
 
 def kms_vrr_auto():

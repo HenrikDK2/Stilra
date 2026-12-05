@@ -1,4 +1,5 @@
 mod events;
+mod rotated;
 
 pub use events::Events;
 
@@ -13,7 +14,12 @@ pub fn dump(path: &Path, s: &mut crate::state::State) -> io::Result<()> {
     let mut out = BufWriter::new(File::create(&tmp)?);
     let (w, h) = (s.w, s.h);
 
-    if let Some(frame) = s.presented.clone() {
+    if s.outputs
+        .iter()
+        .any(|output| output.transform != stilra_scale::Transform::Normal)
+    {
+        rotated::dump(&mut out, s)?;
+    } else if let Some(frame) = s.presented.clone() {
         let ten_bit = frame.ten_bit();
         let mut row = vec![0; w as usize * 4];
         writeln!(out, "P6\n{w} {h}\n{}", if ten_bit { 1023 } else { 255 })?;

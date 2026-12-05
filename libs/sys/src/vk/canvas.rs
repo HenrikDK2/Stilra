@@ -23,6 +23,8 @@ use std::io::{Error, Result};
 use std::os::fd::{AsFd, OwnedFd};
 use std::rc::Rc;
 
+mod resize;
+
 /// Format, modifier and conversion of cached Y'CbCr pipelines.
 type YcbcrKey = (Format, u64, (Ycbcr, bool));
 
