@@ -1,3 +1,5 @@
+#[path = "services/wire.rs"]
+mod wire;
 #[path = "services/fake.rs"]
 mod fake;
 use panel_system::{System, brightness::Brightness};

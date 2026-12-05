@@ -1,6 +1,6 @@
 //! Virtual pointer injection: one command per argument line or per stdin line.
 use super::*;
-use wayland_client::protocol::wl_pointer::ButtonState;
+use wayland_client::protocol::wl_pointer::{Axis, AxisSource, ButtonState};
 use wayland_protocols_wlr::virtual_pointer::v1::client::{
     zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1,
     zwlr_virtual_pointer_v1::ZwlrVirtualPointerV1,
@@ -10,11 +10,14 @@ delegate_noop!(State: ignore ZwlrVirtualPointerManagerV1);
 delegate_noop!(State: ignore ZwlrVirtualPointerV1);
 
 const COMMAND_USAGE: &str =
-    "pointer move X Y | button left|middle|right down|up | drag left|right X Y";
+    "pointer move X Y | button left|middle|right down|up | drag left|right X Y | scroll up|down [NOTCHES]";
 
 const BTN_LEFT: u32 = 272;
 const BTN_RIGHT: u32 = 273;
 const BTN_MIDDLE: u32 = 274;
+
+/// Scroll distance of one wheel notch, in the pointer's axis units.
+const NOTCH_UNITS: f64 = 15.0;
 
 /// Super modifier mask held while a `drag` presses its button.
 const MASK_SUPER: u32 = 64;
@@ -86,6 +89,23 @@ impl Injector {
                 self.keyboard.modifiers(MASK_SUPER, 0, 0, 0);
                 self.pointer.button(time_ms, button, ButtonState::Pressed);
                 self.keyboard.modifiers(0, 0, 0, 0);
+            }
+            ["scroll", direction, notches @ ..] => {
+                let notches: i32 = notches.first().map_or(Ok(1), |count| count.parse())?;
+                let sign = match *direction {
+                    "up" => -1,
+                    "down" => 1,
+                    _ => return Err("expected up or down".into()),
+                };
+
+                self.pointer.axis_source(AxisSource::Wheel);
+
+                for _ in 0..notches {
+                    let units = NOTCH_UNITS * f64::from(sign);
+                    self.pointer.axis(time_ms, Axis::VerticalScroll, units);
+                    self.pointer
+                        .axis_discrete(time_ms, Axis::VerticalScroll, units, sign);
+                }
             }
             _ => return Err(COMMAND_USAGE.into()),
         }
