@@ -254,16 +254,6 @@ pub(super) fn beneath(
     })
 }
 
-/// Smallest rectangle holding `a` and `b`.
-pub(super) fn union(first: Rect, second: Rect) -> Rect {
-    let x = first.x.min(second.x);
-    let y = first.y.min(second.y);
-    let right = (first.x + first.w).max(second.x + second.w);
-    let bottom = (first.y + first.h).max(second.y + second.h);
-
-    Rect::new(x, y, right - x, bottom - y)
-}
-
 /// Source index for destination offset `offset` when `target` pixels show
 /// `source` pixels.
 fn sample(offset: i32, target: i32, source: i32) -> i32 {

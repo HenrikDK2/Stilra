@@ -221,7 +221,7 @@ impl State {
                             area,
                             &mut self.anim.scratch,
                         );
-                        painted = Some(animated::union(under, area));
+                        painted = Some(under.union(area));
                         continue;
                     }
 
@@ -279,19 +279,7 @@ impl State {
                         );
                     }
 
-                    painted = Some(match painted {
-                        None => area,
-                        Some(prev) => {
-                            let x = area.x.min(prev.x);
-                            let y = area.y.min(prev.y);
-                            Rect::new(
-                                x,
-                                y,
-                                (area.x + area.w).max(prev.x + prev.w) - x,
-                                (area.y + area.h).max(prev.y + prev.h) - y,
-                            )
-                        }
-                    });
+                    painted = Some(painted.map_or(area, |prev| prev.union(area)));
                 }
 
                 // Closing snapshots sit above the windows they leave behind.
@@ -313,7 +301,7 @@ impl State {
                             area,
                             &mut self.anim.scratch,
                         );
-                        painted = Some(animated::union(under, area));
+                        painted = Some(under.union(area));
                     }
                 }
             }

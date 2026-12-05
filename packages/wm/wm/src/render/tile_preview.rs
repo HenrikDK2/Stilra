@@ -23,7 +23,7 @@ pub(super) fn paint_tile_preview(
             Ok(())
         });
     result.unwrap();
-    *painted = Some(super::animated::union(under, area));
+    *painted = Some(under.union(area));
 }
 
 /// Draw the rounded interior and outline as disjoint spans shared by both renderers.
