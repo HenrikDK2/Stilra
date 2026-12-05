@@ -140,7 +140,8 @@ impl Painter<'_> {
         };
 
         let text_x = square.x + square.width + 10;
-        let width = rect.x + rect.width - text_x - 30;
+        let reserved = if control == Control::Media { 100 } else { 30 };
+        let width = rect.x + rect.width - text_x - reserved;
         let lines = |top: i32| Rect::new(text_x, rect.y + top, width, rect.height / 2 - 4);
 
         self.ui.label_left(
@@ -161,6 +162,29 @@ impl Painter<'_> {
             lines(rect.height / 2 - 1),
             theme.text2,
         );
+
+        if control == Control::Media {
+            self.transport_buttons(rect, icon, theme.text1, slot);
+        }
+    }
+
+    /// Previous, play or pause (`middle` shows the current state) and next.
+    fn transport_buttons(
+        &mut self,
+        row: Rect,
+        middle: IconKind,
+        color: stilra_ui::Rgba,
+        slot: usize,
+    ) {
+        let icons = [IconKind::Previous, middle, IconKind::Next];
+
+        for (button, (icon, rect)) in icons
+            .into_iter()
+            .zip(crate::drawer::media_buttons(row))
+            .enumerate()
+        {
+            self.icon(140 + slot * 3 + button, icon, rect, GLYPH, color);
+        }
     }
 
     /// Icon, track with knob, percent text.

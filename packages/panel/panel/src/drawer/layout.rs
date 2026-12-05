@@ -1,6 +1,7 @@
 use super::tiles::{MEDIA, SLIDERS, TOGGLES, Tiles};
 use super::{CONTROLS, Zone};
 use crate::popup::Control;
+use panel_media::Transport;
 use stilra_ui::{Rect, widgets::Slider};
 
 /// Right edge strip of a row that opens its detail.
@@ -10,8 +11,25 @@ const CHEVRON_ZONE: i32 = 32;
 pub fn has_chevron(control: Control) -> bool {
     !matches!(
         control,
-        Control::Dnd | Control::NightLight | Control::Brightness
+        Control::Dnd | Control::NightLight | Control::Brightness | Control::Media
     )
+}
+
+/// Width of one media transport button.
+const TRANSPORT_WIDTH: i32 = 28;
+
+/// Previous, play or pause, and next buttons at the right edge of the media card.
+pub fn media_buttons(row: Rect) -> [Rect; 3] {
+    let left = row.x + row.width - 8 - 3 * TRANSPORT_WIDTH;
+
+    std::array::from_fn(|button| {
+        Rect::new(
+            left + button as i32 * TRANSPORT_WIDTH,
+            row.y + (row.height - TRANSPORT_WIDTH) / 2,
+            TRANSPORT_WIDTH,
+            TRANSPORT_WIDTH,
+        )
+    })
 }
 
 /// The draggable track of a slider row: after the icon, before the percent text.
@@ -116,6 +134,17 @@ impl Layout {
 
         if has_chevron(control) && x >= rect.x + rect.width - CHEVRON_ZONE {
             return Zone::Chevron;
+        }
+
+        if control == Control::Media {
+            let [previous, toggle, next] = media_buttons(rect);
+
+            return match x {
+                x if x >= next.x => Zone::Transport(Transport::Next),
+                x if x >= toggle.x => Zone::Transport(Transport::PlayPause),
+                x if x >= previous.x => Zone::Transport(Transport::Previous),
+                _ => Zone::Body,
+            };
         }
 
         if !SLIDERS.contains(&index) {

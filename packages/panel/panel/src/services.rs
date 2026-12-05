@@ -29,7 +29,7 @@ pub struct Services {
 impl Services {
     pub fn command(&mut self, poll: &Poll, command: crate::drawer::Command) -> io::Result<()> {
         use crate::{drawer::Command, popup::Control};
-        use panel_media::{AudioCommand, Transport};
+        use panel_media::AudioCommand;
 
         match command {
             Command::Choose(action) => {
@@ -53,7 +53,6 @@ impl Services {
                 self.media.set_dnd(!self.media.notifications().dnd())
             }
             Command::Activate(Control::Bluetooth) => self.system.toggle_bluetooth()?,
-            Command::Activate(Control::Media) => self.media.transport(Transport::PlayPause)?,
             Command::Activate(Control::Notifications) => {
                 if let Some(id) = self
                     .media
@@ -76,6 +75,7 @@ impl Services {
                 .audio_command(AudioCommand::Volume(u32::from(level) * 65536 / 100))?,
             Command::Level(Control::Brightness, level) => self.system.set_brightness(level)?,
             Command::Secondary(control) => self.secondary(control)?,
+            Command::Transport(button) => self.media.transport(button)?,
             Command::Step(control, direction) => self.step(control, direction)?,
             _ => {}
         }

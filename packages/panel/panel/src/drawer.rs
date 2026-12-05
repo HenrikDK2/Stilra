@@ -4,7 +4,7 @@ use stilra_ui::interact::Change;
 mod layout;
 mod tiles;
 
-pub use layout::{EMPTY_HEIGHT, Layout, has_chevron, slider_track};
+pub use layout::{EMPTY_HEIGHT, Layout, has_chevron, media_buttons, slider_track};
 pub use tiles::{SLIDERS, Tiles};
 
 pub enum Command {
@@ -16,6 +16,8 @@ pub enum Command {
     Secondary(Control),
     /// Scroll over a slider: one step up (1) or down (-1).
     Step(Control, i8),
+    /// Media card button.
+    Transport(panel_media::Transport),
 }
 
 #[derive(Default)]
@@ -36,6 +38,8 @@ pub enum Zone {
     Track(u8),
     /// The right edge that opens the detail view.
     Chevron,
+    /// A transport button of the media card.
+    Transport(panel_media::Transport),
 }
 
 #[derive(Clone, Copy)]
@@ -135,6 +139,7 @@ impl crate::Screen {
 
         match zone {
             Some(Zone::Chevron) => self.drawer_detail(index),
+            Some(Zone::Transport(button)) => self.commands.push(Command::Transport(button)),
             Some(Zone::Track(percent)) => {
                 self.slider_drag = Some((index, percent));
                 self.commands.push(Command::Level(control, percent));
@@ -142,11 +147,7 @@ impl crate::Screen {
             Some(Zone::Icon) if control == Control::Brightness => {}
             _ if matches!(
                 control,
-                Control::Wifi
-                    | Control::Dnd
-                    | Control::Bluetooth
-                    | Control::Media
-                    | Control::Volume
+                Control::Wifi | Control::Dnd | Control::Bluetooth | Control::Volume
             ) =>
             {
                 self.commands.push(Command::Activate(control));
