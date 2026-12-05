@@ -1,22 +1,21 @@
+mod paint;
+
 use std::path::PathBuf;
 
+use files_core::Column;
 use stilra_app::{
     DamageSurface, Size,
     ui::{
-        Brush, Damage, Painter, Rect, Shapes,
+        Damage, Rect, Shapes,
         widgets::{Menu, MenuAction, MenuItem},
     },
     wl::{
-        Error, Popup, SurfaceScale,
+        Popup, SurfaceScale,
         xdg::{Anchor, ConstraintAdjustment, Gravity},
     },
 };
 
-use super::{
-    App,
-    bindings::Action,
-    window::{Role, Window},
-};
+use super::{App, bindings::Action, window::Role};
 
 #[derive(Clone, Copy)]
 pub(super) enum MenuKind {
@@ -27,12 +26,16 @@ pub(super) enum MenuKind {
     Place,
     Bookmark(bool, Option<u32>),
     Shortcuts,
+    GridMore,
+    Sort,
 }
 
 pub(super) enum Command {
     NewWindow,
     Hidden(bool),
     Shortcuts,
+    SortMenu,
+    Sort(Column),
     Terminal(Option<PathBuf>),
     Open(PathBuf),
     Operation(Action),
@@ -59,6 +62,7 @@ impl PopupMenu {
     pub fn new(app: &App, kind: MenuKind, at: (i32, i32), target: Option<PathBuf>) -> Self {
         let height = match kind {
             MenuKind::More => 108,
+            MenuKind::GridMore | MenuKind::Sort => 136,
             MenuKind::Context if target.is_some() => 166,
             MenuKind::Context => 136,
             MenuKind::Archive(true, _) => 204,
@@ -143,6 +147,18 @@ impl PopupMenu {
 
                 return (items, 6);
             }
+            MenuKind::GridMore => &[
+                MenuItem::Row("New window"),
+                MenuItem::Toggle("Show hidden files", hidden),
+                MenuItem::Row("Keyboard shortcuts"),
+                MenuItem::Row("Sort by ▸"),
+            ],
+            MenuKind::Sort => &[
+                MenuItem::Row("Name"),
+                MenuItem::Row("Size"),
+                MenuItem::Row("Modified"),
+                MenuItem::Row("Type"),
+            ],
             MenuKind::More => &[
                 MenuItem::Row("New window"),
                 MenuItem::Toggle("Show hidden files", hidden),
@@ -220,9 +236,22 @@ impl PopupMenu {
             (MenuKind::Context, MenuAction::Activate(3)) if self.target.is_none() => {
                 Some(Command::Operation(Action::Bookmark))
             }
-            (MenuKind::More, MenuAction::Activate(0)) => Some(Command::NewWindow),
-            (MenuKind::More, MenuAction::Toggle(1, hidden)) => Some(Command::Hidden(hidden)),
-            (MenuKind::More, MenuAction::Activate(2)) => Some(Command::Shortcuts),
+            (MenuKind::More | MenuKind::GridMore, MenuAction::Activate(0)) => {
+                Some(Command::NewWindow)
+            }
+            (MenuKind::More | MenuKind::GridMore, MenuAction::Toggle(1, hidden)) => {
+                Some(Command::Hidden(hidden))
+            }
+            (MenuKind::More | MenuKind::GridMore, MenuAction::Activate(2)) => {
+                Some(Command::Shortcuts)
+            }
+            (MenuKind::GridMore, MenuAction::Activate(3)) => Some(Command::SortMenu),
+            (MenuKind::Sort, MenuAction::Activate(index)) => {
+                [Column::Name, Column::Size, Column::Modified, Column::Type]
+                    .get(index)
+                    .copied()
+                    .map(Command::Sort)
+            }
             (MenuKind::Context | MenuKind::Folder | MenuKind::Place, MenuAction::Activate(0))
                 if let Some(target) = &self.target =>
             {
@@ -267,59 +296,5 @@ impl PopupMenu {
             }
             _ => None,
         }
-    }
-
-    pub fn hover(&mut self, at: Option<(i32, i32)>) {
-        if !matches!(self.kind, MenuKind::Archive(false, _)) {
-            return;
-        }
-
-        let hint = at
-            .and_then(|(x, y)| self.model.item_at(self.area, x, y))
-            .is_some_and(|index| index < 2);
-
-        if hint != self.archiver_hint {
-            self.archiver_hint = hint;
-            self.damage.add(self.hint_area());
-        }
-    }
-
-    fn hint_area(&self) -> Rect {
-        Rect::new(8, self.area.bottom() - 34, self.area.width - 16, 28)
-    }
-
-    pub fn paint(
-        &mut self,
-        window: &Window,
-        text: &mut stilra_app::ui::Text,
-        settings: &super::theme::Settings,
-    ) -> Result<(), Error> {
-        if !self.configured {
-            return Ok(());
-        }
-
-        let area = self.area;
-        let scale = self.buffer.scale();
-        let size = Size::new(area.width as u32, area.height as u32);
-        let (items, count) = self.items(settings.hidden);
-        let hint = self.archiver_hint.then(|| self.hint_area());
-        let model = &mut self.model;
-        let shapes = &mut self.shapes;
-        self.buffer.paint(
-            (self.role.surface(), size),
-            (&window.shm, &window.queue),
-            &mut self.damage,
-            |pixels, clip| {
-                pixels.fill(0);
-                let mut painter = Painter::in_region(pixels, clip, scale, shapes);
-                let mut brush = Brush::new(&mut painter, text, &settings.look.theme);
-                model.paint(&mut brush, area, &items[..count]);
-
-                if let Some(hint) = hint {
-                    super::ops_ui::paint_archiver_hint(&mut brush, hint);
-                }
-            },
-        )?;
-        Ok(())
     }
 }

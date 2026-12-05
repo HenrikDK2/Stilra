@@ -50,6 +50,7 @@ pub(super) struct Delivery<'a> {
     pub(super) stride: usize,
     pub(super) pointer: Option<&'a Placed>,
     pub(super) locked: bool,
+    pub(super) mask: [u8; 4],
     pub(super) exclusion: Option<wm_core::config::ExcludeMode>,
     pub(super) composed_ns: u64,
     pub(super) jobs: &'a mut Jobs,
@@ -181,7 +182,7 @@ pub(super) fn deliver(
         } else {
             slot_write::card(stream.shown).or_else(|| {
                 (delivery.exclusion == Some(wm_core::config::ExcludeMode::Mask))
-                    .then_some(super::super::overlay::MASK)
+                    .then_some(delivery.mask)
             })
         },
         scaler: stream.scaler.clone(),

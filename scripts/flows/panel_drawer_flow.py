@@ -151,7 +151,7 @@ def panel_calendar_pixels():
     size = f"{width}x{height}"
     env = {"WM_BENCH_SIZE": size, "WAYLAND_DEBUG": "client"}
     popup = rb"wl_surface.*damage\(0, 0, 316, 340\)"
-    accent = bytes.fromhex("e8930c")
+    accent = bytes.fromhex("f5a524")
     top = height - 340
 
     def accent_cells(shot):

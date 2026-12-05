@@ -1,6 +1,8 @@
 use stilra_app::ui::{Rect, ViewportGrid};
 use stilra_app::wl::Size;
 
+use super::grid::Grid;
+
 const HEADER: i32 = 52;
 const COLUMNS: i32 = 32;
 const FOOTER: i32 = 30;
@@ -18,26 +20,28 @@ pub(super) struct Layout {
 }
 
 impl Layout {
-    pub fn new(size: Size, sidebar: i32) -> Self {
+    pub fn new(size: Size, sidebar: i32, grid: Grid) -> Self {
         let width = size.width as i32;
         let height = size.height as i32;
         let footer = (height - FOOTER).max(HEADER + COLUMNS);
-        let list = Rect::from_edges(sidebar, HEADER + COLUMNS, width, footer);
+        let columns = if grid.active { 0 } else { COLUMNS };
+        let list = Rect::from_edges(sidebar, HEADER + columns, width, footer);
 
         Self {
             full: Rect::new(0, 0, width, height),
             header: Rect::new(0, 0, width, HEADER),
-            path: Rect::new(130, 10, (width - 318).max(1), 32),
+            path: Rect::new(130, 10, (width - 390).max(1), 32),
             sidebar: Rect::from_edges(0, HEADER, sidebar, footer),
-            columns: Rect::new(sidebar, HEADER, width - sidebar, COLUMNS),
+            columns: Rect::new(sidebar, HEADER, width - sidebar, columns),
             footer: Rect::from_edges(0, footer, width, height),
-            list: ViewportGrid::in_rect(list).row_height(ROW),
+            list: grid.viewport(list),
         }
     }
 
     pub fn header_button(self, index: usize) -> Rect {
         let x = match index {
             0..=2 => 10 + 36 * index as i32,
+            7..=8 => self.full.right() - 222 + 36 * (index - 7) as i32,
             _ => self.full.right() - 150 + 36 * (index - 3) as i32,
         };
 
@@ -61,5 +65,13 @@ impl Layout {
                 row.height,
             ),
         ]
+    }
+
+    pub fn name_edit(self, row: Rect) -> Rect {
+        if self.columns.height == 0 {
+            Rect::new(row.x + 8, row.bottom() - 50, row.width - 16, ROW)
+        } else {
+            self.fields(row)[0].inset(3)
+        }
     }
 }

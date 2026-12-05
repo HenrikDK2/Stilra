@@ -16,7 +16,6 @@ mod effects;
 mod idle;
 mod names;
 mod night;
-mod outline;
 mod output;
 mod output_named;
 mod panel;

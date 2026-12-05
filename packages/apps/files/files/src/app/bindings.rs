@@ -30,6 +30,10 @@ pub(super) enum Action {
     Bookmark,
     BookmarkUp,
     BookmarkDown,
+    ViewList,
+    ViewGrid,
+    ZoomIn,
+    ZoomOut,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -92,6 +96,10 @@ impl Action {
             "bookmark" => Self::Bookmark,
             "bookmark-up" => Self::BookmarkUp,
             "bookmark-down" => Self::BookmarkDown,
+            "view-list" => Self::ViewList,
+            "view-grid" => Self::ViewGrid,
+            "zoom-in" => Self::ZoomIn,
+            "zoom-out" => Self::ZoomOut,
             _ => return None,
         })
     }
@@ -150,6 +158,10 @@ impl Binding {
             (CTRL, 104) => Action::Hidden,
             (CTRL, 97) => Action::All,
             (CTRL, 105) => Action::Invert,
+            (CTRL, 49) => Action::ViewList,
+            (CTRL, 50) => Action::ViewGrid,
+            (CTRL, 43 | 61) | (CTRL_SHIFT, 43) => Action::ZoomIn,
+            (CTRL, 45) => Action::ZoomOut,
             (3, 116) => Action::Terminal,
             (CTRL, 110) => Action::NewWindow,
             (CTRL, 119) => Action::Close,
@@ -185,6 +197,8 @@ fn symbol(name: &str) -> Option<u32> {
         "PageDown" => PAGE_DOWN,
         "End" => END,
         "Delete" | "Del" => DELETE,
+        "plus" => u32::from(b'+'),
+        "minus" => u32::from(b'-'),
         value if value.starts_with('F') && value.len() > 1 => {
             let function = value[1..].parse::<u32>().ok()?;
 

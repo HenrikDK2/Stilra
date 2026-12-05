@@ -28,6 +28,8 @@ impl App {
             Loaded::Archiver(command, found) => self.archiver_reply(command, found),
             Loaded::BookmarkEdited(result) => self.bookmark_edited(result),
             Loaded::Clipboard(result) => self.clipboard_reply(token, result),
+            Loaded::Thumbnail(result) => self.thumbnail_reply(result),
+            Loaded::ThumbnailsFlushed => self.thumbnails_flushed(),
             Loaded::TimeZone(Some(zone)) => {
                 self.zone = zone;
                 self.damage.add(self.layout.list.area());

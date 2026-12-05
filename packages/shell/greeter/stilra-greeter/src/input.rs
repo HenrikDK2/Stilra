@@ -9,34 +9,29 @@ use stilra_wlclient::{
     wayland_client::protocol::wl_surface::WlSurface,
 };
 
-const ESCAPE: u32 = 1;
-const BACKSPACE: u32 = 14;
-const TAB: u32 = 15;
-const ENTER: u32 = 28;
-const KEYPAD_ENTER: u32 = 96;
+pub(super) const ESCAPE: u32 = 1;
+pub(super) const BACKSPACE: u32 = 14;
+pub(super) const TAB: u32 = 15;
+pub(super) const ENTER: u32 = 28;
+pub(super) const KEYPAD_ENTER: u32 = 96;
 const LEFT: u32 = 105;
 const RIGHT: u32 = 106;
-const UP: u32 = 103;
-const DOWN: u32 = 108;
+pub(super) const UP: u32 = 103;
+pub(super) const DOWN: u32 = 108;
 const PRIMARY_BUTTON: u32 = 272;
 const MAX_ANSWER: usize = 4096;
 
 impl App {
-    fn activate(&mut self, direction: isize) {
+    fn activate(&mut self) {
         if !self.enabled().any(|control| control == self.focus) {
             return;
         }
 
         match (self.stage, self.focus) {
-            (Stage::Choose, Control::User) => {
-                cycle(&mut self.user, self.users.len(), direction);
-                self.secret.clear();
-                self.choose();
-                self.load_wallpaper();
-            }
+            (Stage::Choose, Control::User) => self.open_accounts(),
             (Stage::Choose, Control::Session) => self.menu = Some(self.session),
             (Stage::Choose, Control::Answer | Control::Submit) => {
-                if let Some(user) = self.users.get(self.user) {
+                if let Some(user) = self.selected_user() {
                     let request = auth::Request::Create {
                         user: user.name.clone(),
                         password: std::mem::take(&mut self.secret),
@@ -59,7 +54,7 @@ impl App {
         self.screens.invalidate();
     }
 
-    fn traverse(&mut self, backwards: bool) {
+    pub(super) fn traverse(&mut self, backwards: bool) {
         let next = if backwards {
             self.enabled()
                 .take_while(|&control| control != self.focus)
@@ -85,7 +80,7 @@ impl App {
                 self.stage,
                 Stage::Choose | Stage::Prompt(Prompt::Secret | Prompt::Visible)
             )
-            || self.users.is_empty()
+            || self.selected_user().is_none()
         {
             return;
         }
@@ -149,7 +144,7 @@ impl App {
     }
 }
 
-fn cycle(index: &mut usize, len: usize, direction: isize) {
+pub(super) fn cycle(index: &mut usize, len: usize, direction: isize) {
     if len != 0 {
         *index = (*index as isize + direction).rem_euclid(len as isize) as usize;
     }
@@ -167,6 +162,11 @@ impl SeatHandler for App {
     }
 
     fn key_event(&mut self, _: OutputId, event: KeyEvent) {
+        if self.picker.is_some() {
+            self.accounts_key(event);
+            return;
+        }
+
         if let Some(cursor) = self.menu {
             self.menu_key(cursor, event);
             return;
@@ -174,9 +174,9 @@ impl SeatHandler for App {
 
         match event.key {
             TAB => self.traverse(event.mods.shift()),
-            ENTER | KEYPAD_ENTER => self.activate(1),
+            ENTER | KEYPAD_ENTER => self.activate(),
             LEFT | RIGHT if matches!(self.focus, Control::User | Control::Session) => {
-                self.activate(if event.key == LEFT { -1 } else { 1 });
+                self.activate();
             }
             ESCAPE => self.escape(),
             _ => self.edit(event),
@@ -204,8 +204,16 @@ impl SeatHandler for App {
             return;
         };
 
-        let layout = Layout::new(size);
+        let layout = Layout::new(size, self.suspend);
         let (x, y) = (x as i32, y as i32);
+
+        if let Some(picker) = &self.picker {
+            if let Some(action) = picker.view(&self.user_labels).hit(&layout, x, y) {
+                self.account_action(action);
+            }
+
+            return;
+        }
 
         if let Some(cursor) = self.menu.take() {
             if let Some(index) = layout.session_at(x, y, cursor, self.sessions.len()) {
@@ -216,7 +224,9 @@ impl SeatHandler for App {
             return;
         }
 
-        if let Some(control) = layout.hit(x, y)
+        let submit_visible = Self::answer(self.stage, &self.secret, self.caps).submit_visible();
+
+        if let Some(control) = layout.hit(x, y, submit_visible)
             && self.enabled().any(|enabled| enabled == control)
         {
             self.focus = control;
@@ -224,7 +234,7 @@ impl SeatHandler for App {
             if control == Control::Answer {
                 self.screens.invalidate();
             } else {
-                self.activate(1);
+                self.activate();
             }
         }
     }

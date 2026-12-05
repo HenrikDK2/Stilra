@@ -226,7 +226,7 @@ impl State {
 
                         if !s.mapped {
                             s.settings = self.window.resolve(&self.apps, s.window());
-                            s.resolve_outline(self.outline, &self.apps);
+                            s.set_outline(self.outline);
                             s.map_generation += 1;
                             s.mapped = true;
                             map_change = true;

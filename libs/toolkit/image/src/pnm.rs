@@ -123,16 +123,25 @@ fn binary_raster(input: &[u8], sample_count: usize, max: usize) -> Result<&[u8],
     Ok(raster)
 }
 
-/// Decodes a complete PNM file.
-pub fn decode(mut input: &[u8]) -> Result<Image, Error> {
-    let (color, encoding) = match token(&mut input)? {
+fn format(input: &mut &[u8]) -> Result<(Color, Encoding), Error> {
+    Ok(match token(input)? {
         b"P2" => (Color::Gray, Encoding::Ascii),
         b"P3" => (Color::Rgb, Encoding::Ascii),
         b"P5" => (Color::Gray, Encoding::Binary),
         b"P6" => (Color::Rgb, Encoding::Binary),
         _ => return Err("unsupported image format"),
-    };
+    })
+}
 
+pub(crate) fn size(mut input: &[u8]) -> Result<(usize, usize), Error> {
+    format(&mut input)?;
+
+    Ok((number(&mut input)?, number(&mut input)?))
+}
+
+/// Decodes a complete PNM file.
+pub fn decode(mut input: &[u8]) -> Result<Image, Error> {
+    let (color, encoding) = format(&mut input)?;
     let width = number(&mut input)?;
     let height = number(&mut input)?;
     let pixel_count = dimensions(width, height)?;

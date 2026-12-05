@@ -148,14 +148,11 @@ impl App {
             shake,
         };
 
+        let background = self.painting.background();
         let painted = self.screens.paint(|_, screen, size, memory| {
-            screen.draw(
-                size,
-                memory,
-                &mut self.painting,
-                &view,
-                crate::background::blurred,
-            );
+            screen.draw(size, memory, &mut self.painting, &view, |width, height| {
+                crate::background::blurred(width, height, background)
+            });
         })?;
 
         let interval = if animating {

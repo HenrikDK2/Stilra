@@ -1,23 +1,13 @@
 //! One frame of the lock screen: scrim, clock, date, avatar, name, password field.
 
-use super::identity::{AVATAR, Identity};
-use stilra_time::LocalTime;
-use stilra_ui::{
-    Brush, Look, Painter, Rect, Rgba, Shapes, Text, interact::State, text::Style,
-    widgets::PasswordField,
+use super::{
+    identity::{AVATAR, Identity},
+    sign_in::{self, Answer, Control},
 };
 
-/// Darkens the wallpaper so text stays readable.
-pub(super) const SCRIM: Rgba = Rgba::new(0, 0, 0, 96);
-
-const CLOCK: Style = Style::new(96, 300);
-const DATE: Style = Style::new(22, 400);
-const NAME: Style = Style::new(18, 500);
-const NOTE: Style = Style::new(14, 400);
-const INITIAL: Style = Style::new(40, 500);
-
-const FIELD_WIDTH: i32 = 280;
-const FIELD_HEIGHT: i32 = 44;
+use crate::Size;
+use stilra_time::LocalTime;
+use stilra_ui::{Look, Rect, Shapes, Text};
 
 /// One frame of lock-screen content.
 ///
@@ -37,38 +27,6 @@ pub struct View<'a> {
     pub failed: bool,
     /// Horizontal field offset of the shake animation.
     pub shake: i32,
-}
-
-/// Where each element sits, from the top of the screen down.
-struct Layout {
-    clock: Rect,
-    date: Rect,
-    avatar: Rect,
-    name: Rect,
-    field: Rect,
-    note: Rect,
-}
-
-impl Layout {
-    fn new(width: i32, height: i32) -> Self {
-        let side = AVATAR as i32;
-        let clock = Rect::new(0, height / 8, width, 110);
-        let date = Rect::new(0, clock.bottom(), width, 30);
-        let avatar = Rect::new(width / 2 - side / 2, date.bottom() + 36, side, side);
-        let name = Rect::new(0, avatar.bottom() + 10, width, 28);
-        let field_x = width / 2 - FIELD_WIDTH / 2;
-        let field = Rect::new(field_x, name.bottom() + 14, FIELD_WIDTH, FIELD_HEIGHT);
-        let note = Rect::new(0, field.bottom() + 10, width, 22);
-
-        Self {
-            clock,
-            date,
-            avatar,
-            name,
-            field,
-            note,
-        }
-    }
 }
 
 /// Fonts, theme and cached shapes shared by every frame.
@@ -113,101 +71,81 @@ impl Painting {
         }
     }
 
-    pub(super) fn frame(&mut self, pixels: &mut [u32], size: (i32, i32), view: &View) {
-        let layout = Layout::new(size.0, size.1);
-
-        if let Some(picture) = &view.identity.picture {
-            blend_circle(pixels, size.0 as usize, layout.avatar, picture);
-        }
-
-        let mut painter = Painter::new(pixels, size, 1, &mut self.shapes);
-        let mut brush = Brush::new(&mut painter, &mut self.text, &self.look.theme);
-
-        paint_text(&mut brush, &layout, view);
-
-        let state = State {
-            focus: true,
-            ..State::default()
-        };
-
-        PasswordField::new(layout.field, view.dots)
-            .caps_lock(view.caps)
-            .error(view.failed)
-            .offset(view.shake)
-            .paint(&mut brush, state);
+    /// Background fill behind the lock wallpaper.
+    pub fn background(&self) -> u32 {
+        self.look.theme.lock_background.premultiplied_argb() & 0x00ff_ffff
     }
-}
 
-/// Shared clock and date.
-pub(super) fn clock(brush: &mut Brush, time: &LocalTime, clock: Rect, date: Rect) {
-    let hours = format!("{:02}:{:02}", time.hour, time.minute);
-    brush.caption(&hours, CLOCK, clock, brush.theme.text1);
-    brush.caption(&time.date.long_date(), DATE, date, brush.theme.text2);
-}
-
-fn paint_text(brush: &mut Brush, layout: &Layout, view: &View) {
-    let theme = brush.theme;
-    clock(brush, view.time, layout.clock, layout.date);
-    brush.painter.caption(
-        brush.text,
-        &view.identity.name,
-        NAME,
-        layout.name,
-        theme.text1,
-    );
-
-    if view.identity.picture.is_none() {
-        let circle = layout.avatar;
-        let initial = view.identity.initial();
-
-        brush.painter.fill(circle, circle.width / 2, theme.accent);
-        brush.painter.caption(
-            brush.text,
-            &initial,
-            INITIAL,
-            circle.offset(0, 8),
-            theme.ink,
+    pub(super) fn frame(&mut self, pixels: &mut [u32], size: Size, view: &View) {
+        self.sign_in(
+            pixels,
+            size,
+            1.into(),
+            &sign_in::View {
+                time: view.time,
+                user: &view.identity.name,
+                picture: view.identity.picture.as_deref(),
+                session: "",
+                answer: Answer::Secret {
+                    dots: view.dots,
+                    caps: view.caps,
+                },
+                note: view.note.unwrap_or_default(),
+                sessions: &[],
+                menu: None,
+                accounts: None,
+                switch_user: false,
+                sleep: false,
+                failed: view.failed,
+                shake: view.shake,
+                focus: Control::Answer,
+                enabled: &[Control::Answer],
+            },
         );
     }
-
-    if let Some(note) = view.note {
-        let color = if view.failed {
-            theme.danger
-        } else {
-            theme.text2
-        };
-
-        brush
-            .painter
-            .caption(brush.text, note, NOTE, layout.note, color);
-    }
 }
 
-/// Blends the square `picture` into `pixels` (`stride` wide) inside `rect`, masked to a circle.
-fn blend_circle(pixels: &mut [u32], stride: usize, rect: Rect, picture: &[u32]) {
-    let radius = AVATAR as f32 / 2.0;
+/// Resample the account picture into a physical-pixel rounded tile.
+pub(super) fn blend_avatar(
+    pixels: &mut [u32],
+    stride: usize,
+    rect: Rect,
+    radius: i32,
+    picture: &[u32],
+) {
+    if stride == 0 || rect.is_empty() || picture.len() != AVATAR * AVATAR {
+        return;
+    }
 
-    for (index, pixel) in picture.iter().enumerate() {
-        let x = (index % AVATAR) as f32 + 0.5;
-        let y = (index / AVATAR) as f32 + 0.5;
-        let distance = ((x - radius).powi(2) + (y - radius).powi(2)).sqrt();
+    let output = Rect::new(0, 0, stride as i32, (pixels.len() / stride) as i32);
+    let clip = rect.intersection(output);
+    let radius = radius.min(rect.width / 2).min(rect.height / 2) as f32;
+    let inside = (radius - 0.5).powi(2);
+    let outside = (radius + 0.5).powi(2);
 
-        // One pixel of edge falloff keeps the circle smooth.
-        let cover = (radius - distance + 0.5).clamp(0.0, 1.0);
+    for row in clip.y..clip.bottom() {
+        let y = row - rect.y;
+        let source_y = y as usize * AVATAR / rect.height as usize;
+        let dy = (radius - y.min(rect.height - 1 - y) as f32 - 0.5)
+            .max(0.0)
+            .powi(2);
+        let row_start = row as usize * stride;
 
-        if cover == 0.0 {
-            continue;
-        }
+        for column in clip.x..clip.right() {
+            let x = column - rect.x;
+            let source_x = x as usize * AVATAR / rect.width as usize;
+            let dx = (radius - x.min(rect.width - 1 - x) as f32 - 0.5).max(0.0);
+            let distance = dx * dx + dy;
 
-        let row = rect.y + (index / AVATAR) as i32;
-        let column = rect.x + (index % AVATAR) as i32;
-
-        if row < 0 || column < 0 || column as usize >= stride {
-            continue;
-        }
-
-        if let Some(below) = pixels.get_mut(row as usize * stride + column as usize) {
-            *below = mix(*below, *pixel, cover);
+            if distance < outside {
+                let top = picture[source_y * AVATAR + source_x];
+                let below = &mut pixels[row_start + column as usize];
+                *below = if distance <= inside {
+                    top
+                } else {
+                    mix(*below, top, radius + 0.5 - distance.sqrt())
+                };
+            }
         }
     }
 }

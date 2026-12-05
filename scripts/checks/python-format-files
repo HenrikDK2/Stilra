@@ -43,12 +43,15 @@ scripts/flows/effects_flow.py
 scripts/flows/effects_reference.py
 scripts/flows/files_flow.py
 scripts/flows/files_app_flow.py
+scripts/flows/files_thumbnail_flow.py
+scripts/bench/bench_files_thumbnails.py
 scripts/flows/files_ops_flow.py
 scripts/flows/files_extract_flow.py
 scripts/bench/bench-files-extract
 scripts/flows/flow_runner.py
 scripts/flows/flow_session.py
 scripts/flows/gaps_flow.py
+scripts/flows/greeter_accounts_flow.py
 scripts/flows/greeter_flow.py
 scripts/flows/kms_gamma_flow.py
 scripts/flows/kms_hdr_flow.py

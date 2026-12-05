@@ -1,4 +1,5 @@
 use files_core::{Column, Entries, EntryId, Kind, Sort};
+use files_ops::thumb::{Tile, TileCache};
 use stilra_app::ui::{Brush, Rect, text::Style};
 use stilra_time::TimeZone;
 
@@ -121,8 +122,15 @@ impl List {
         layout: Layout,
         status: (&str, Option<&str>),
         zone: &TimeZone,
+        tiles: &TileCache<EntryId>,
     ) {
-        self.paint_at(brush, layout, status, zone, (self.scroll, self.hovered));
+        self.paint_at(
+            brush,
+            layout,
+            status,
+            (zone, Some(tiles)),
+            (self.scroll, self.hovered),
+        );
     }
 
     pub fn paint_at(
@@ -130,7 +138,7 @@ impl List {
         brush: &mut Brush,
         layout: Layout,
         status: (&str, Option<&str>),
-        zone: &TimeZone,
+        (zone, tiles): (&TimeZone, Option<&TileCache<EntryId>>),
         (scroll, hovered): (i32, Option<usize>),
     ) {
         let view = layout.list.area();
@@ -177,7 +185,12 @@ impl List {
                 brush.painter.hover(row.inset(2), 8, brush.theme);
             }
 
-            self.paint_entry(brush, layout.fields(row), id, zone);
+            self.paint_entry(
+                brush,
+                layout.fields(row),
+                id,
+                (zone, tiles.and_then(|tiles| tiles.get(id))),
+            );
         }
 
         brush.painter.set_clip(previous);
@@ -188,7 +201,7 @@ impl List {
         brush: &mut Brush,
         [name_area, size_area, date_area, type_area]: [Rect; 4],
         id: EntryId,
-        zone: &TimeZone,
+        (zone, thumbnail): (&TimeZone, Option<&Tile>),
     ) {
         let Some(name) = self.entries.name(id) else {
             return;
@@ -203,16 +216,23 @@ impl List {
             name_area.right() - 6,
             name_area.bottom(),
         );
-        brush.caption(
-            if directory { "▱" } else { "▤" },
-            Style::new(20, 500),
-            icon,
-            if directory {
-                brush.theme.accent_text
-            } else {
-                brush.theme.text2
-            },
-        );
+
+        if let Some(tile) = thumbnail {
+            let area = Rect::new(icon.x + 1, icon.y + (icon.height - 22) / 2, 22, 22);
+            brush.painter.image(area, 4, tile.size, &tile.pixels);
+        } else {
+            brush.caption(
+                if directory { "▱" } else { "▤" },
+                Style::new(20, 500),
+                icon,
+                if directory {
+                    brush.theme.accent_text
+                } else {
+                    brush.theme.text2
+                },
+            );
+        }
+
         brush.label_left(
             &name.to_string_lossy(),
             Style::new(13, 450),

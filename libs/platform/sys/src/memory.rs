@@ -387,3 +387,13 @@ pub fn pixel_bytes(words: &[u32]) -> &[u8] {
     // initialized memory and does not outlive the borrowed words.
     unsafe { std::slice::from_raw_parts(words.as_ptr().cast(), std::mem::size_of_val(words)) }
 }
+
+/// View initialized packed pixel words as writable bytes in native byte order.
+#[cfg(target_endian = "little")]
+pub fn pixel_bytes_mut(words: &mut [u32]) -> &mut [u8] {
+    // SAFETY: u32 has no padding and all byte patterns are valid. The slice
+    // has exclusive access to precisely the memory in the borrowed words.
+    unsafe {
+        std::slice::from_raw_parts_mut(words.as_mut_ptr().cast(), std::mem::size_of_val(words))
+    }
+}

@@ -3,7 +3,7 @@ mod pointer;
 
 use std::path::PathBuf;
 
-use files_core::Kind;
+use files_core::{Column, Kind};
 use files_ops::{lanes::Priority, loader::Task};
 use stilra_app::{
     ui::widgets::MenuAction,
@@ -63,6 +63,15 @@ impl App {
         self.damage.add(self.layout.footer);
     }
 
+    fn sort_by(&mut self, column: Column) {
+        let sort = &mut self.settings.sort;
+        sort.descending = sort.column == column && !sort.descending;
+        sort.column = column;
+        self.apply_filter();
+        self.damage.add(self.layout.columns);
+        self.list_changed();
+    }
+
     pub(super) fn show_menu(&mut self, kind: MenuKind, at: (i32, i32), target: Option<PathBuf>) {
         self.hide_menu();
         self.menu = Some(PopupMenu::new(self, kind, at, target));
@@ -110,6 +119,8 @@ impl App {
             Some(Command::NewWindow) => self.new_window(),
             Some(Command::Hidden(hidden)) => self.show_hidden(hidden),
             Some(Command::Shortcuts) => self.show_menu(MenuKind::Shortcuts, self.input.at, None),
+            Some(Command::SortMenu) => self.show_menu(MenuKind::Sort, self.input.at, None),
+            Some(Command::Sort(column)) => self.sort_by(column),
             Some(Command::Terminal(path)) => {
                 self.terminal(path.unwrap_or_else(|| self.current().to_owned()))
             }

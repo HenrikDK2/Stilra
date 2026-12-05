@@ -1,0 +1,158 @@
+//! Cover-cropped, premultiplied thumbnails.
+
+use crate::{Error, Image, JPEG_SOI, JpegScale, PNG_SIGNATURE, jpeg, pnm, preview};
+
+mod memory;
+pub use memory::TileCache;
+
+#[cfg(feature = "thumbnail-cache")]
+mod disk;
+#[cfg(feature = "thumbnail-cache")]
+pub use disk::{DiskCache, Key};
+
+/// Packed premultiplied ARGB pixels and their dimensions.
+///
+/// ```
+/// use stilra_image::thumbnail::Tile;
+/// let tile = Tile::decode(b"P3 1 1 255 255 0 0", (1, 1), 32)?;
+/// assert_eq!(&*tile.pixels, &[0xffff0000]);
+/// # Ok::<(), stilra_image::Error>(())
+/// ```
+pub struct Tile {
+    pub size: (usize, usize),
+    pub pixels: Box<[u32]>,
+    source_pixels: usize,
+}
+
+impl Tile {
+    /// Decode on one worker, checking the source size before allocating pixels.
+    pub fn decode(bytes: &[u8], size: (usize, usize), limit: usize) -> Result<Self, Error> {
+        let is_jpeg = bytes.starts_with(JPEG_SOI);
+
+        let (width, height) = if is_jpeg {
+            jpeg::frame_size(bytes)?
+        } else if bytes.starts_with(PNG_SIGNATURE) {
+            preview::png_size(bytes)?
+        } else {
+            pnm::size(bytes)?
+        };
+
+        let source_pixels = crate::dimensions(width, height)?;
+
+        if source_pixels > limit {
+            return Err("thumbnail source exceeds pixel limit");
+        }
+
+        crate::dimensions(size.0, size.1)?;
+
+        let image = if is_jpeg {
+            decode_jpeg(bytes, (width, height), size, limit)?
+        } else {
+            crate::decode(bytes)?
+        };
+
+        Ok(Self {
+            size,
+            pixels: cover(&image, size),
+            source_pixels,
+        })
+    }
+
+    pub fn bytes(&self) -> usize {
+        std::mem::size_of_val(&*self.pixels)
+    }
+
+    pub fn source_pixels(&self) -> usize {
+        self.source_pixels
+    }
+}
+
+fn oriented((width, height): (usize, usize), orientation: Option<u8>) -> (usize, usize) {
+    if matches!(orientation, Some(5..=8)) {
+        (height, width)
+    } else {
+        (width, height)
+    }
+}
+
+fn decode_jpeg(
+    bytes: &[u8],
+    source: (usize, usize),
+    size: (usize, usize),
+    limit: usize,
+) -> Result<Image, Error> {
+    let metadata = crate::jpeg_metadata(bytes);
+    let orientation = metadata.as_ref().and_then(|exif| exif.orientation);
+
+    if let Some(embedded) = metadata.and_then(|exif| exif.thumbnail)
+        && let Some(image) = embedded_preview(embedded, orientation, size, limit)
+    {
+        return Ok(image);
+    }
+
+    let (width, height) = oriented(source, orientation);
+    let ratio = (width / size.0).min(height / size.1);
+
+    let scale = match ratio {
+        8.. => JpegScale::Eighth,
+        4.. => JpegScale::Quarter,
+        2.. => JpegScale::Half,
+        _ => JpegScale::Full,
+    };
+
+    crate::decode_jpeg(bytes, scale, 1)
+}
+
+fn embedded_preview(
+    source: &[u8],
+    orientation: Option<u8>,
+    (width, height): (usize, usize),
+    limit: usize,
+) -> Option<Image> {
+    let (source_width, source_height) = oriented(jpeg::frame_size(source).ok()?, orientation);
+
+    if source_width < width
+        || source_height < height
+        || crate::dimensions(source_width, source_height).ok()? > limit
+    {
+        return None;
+    }
+
+    jpeg::decode_oriented(source, JpegScale::Full, 1, orientation).ok()
+}
+
+fn cover(image: &Image, (width, height): (usize, usize)) -> Box<[u32]> {
+    let crop_width = image.width.min(image.height * width / height).max(1);
+    let crop_height = image.height.min(image.width * height / width).max(1);
+    let left = (image.width - crop_width) / 2;
+    let top = (image.height - crop_height) / 2;
+    let mut pixels = Vec::with_capacity(width * height);
+
+    for y in 0..height {
+        let start = top + y * crop_height / height;
+        let end = (top + (y + 1) * crop_height / height).max(start + 1);
+
+        for x in 0..width {
+            let first = left + x * crop_width / width;
+            let last = (left + (x + 1) * crop_width / width).max(first + 1);
+            let mut sums = [0; 4];
+
+            for row in start..end {
+                for &pixel in &image.pixels[row * image.width + first..row * image.width + last] {
+                    let [alpha, red, green, blue] = pixel.to_be_bytes().map(u64::from);
+                    sums[0] += alpha * 255;
+                    sums[1] += alpha * red;
+                    sums[2] += alpha * green;
+                    sums[3] += alpha * blue;
+                }
+            }
+
+            let weight = ((last - first) * (end - start) * 255) as u64;
+            pixels.push(u32::from_be_bytes(
+                sums.map(|sum| ((sum + weight / 2) / weight) as u8),
+            ));
+        }
+    }
+
+    pixels.into_boxed_slice()
+}

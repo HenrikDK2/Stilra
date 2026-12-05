@@ -32,6 +32,8 @@ assert contains "${packages.compositor}/bin/wm";
 assert contains "--greeter";
 assert contains "${packages.greeter}/bin/stilra-greeter";
 assert contains "STILRA_GREETER_USERS=alice bob";
+assert contains "XDG_STATE_HOME=/var/lib/stilra-greeter";
+assert builtins.elem "d /var/lib/stilra-greeter 0700 greeter greeter -" enabled.systemd.tmpfiles.rules;
 assert sddm.services.displayManager.sddm.enable && !sddm.services.greetd.enable;
 assert gdm.services.displayManager.gdm.enable && !gdm.services.greetd.enable;
 assert sddm.services.displayManager.defaultSession == null;

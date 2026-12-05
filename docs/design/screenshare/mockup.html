@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark" data-state="windows">
+<html lang="en" data-state="windows">
 <head>
 <meta charset="utf-8">
 <title>wm screen sharing: final design</title>
@@ -10,7 +10,7 @@
   --mono:"Noto Sans Mono","DejaVu Sans Mono",monospace;
   --r-lg:20px; --r-md:14px; --r-sm:10px;
 }
-html[data-theme=dark]{
+:root{
   --wall-a:#12161e; --wall-b:#0b0e13;
   --blob-1:rgba(245,165,36,.20); --blob-2:rgba(46,150,160,.26); --blob-3:rgba(120,96,200,.16);
   --glass:rgba(20,22,28,.78); --glass-pop:rgba(24,26,33,.92); --glass-border:rgba(255,255,255,.09); --glass-hi:rgba(255,255,255,.05);
@@ -29,26 +29,6 @@ html[data-theme=dark]{
   --scrim:rgba(6,8,12,.40); --dim:rgba(5,7,10,.55);
   --rec:#f2555a; --rec-ring:rgba(242,85,90,.82); --on-rec:#fff; --danger:#ff8a80; --danger-soft:rgba(255,138,128,.14);
   --hatch:repeating-linear-gradient(135deg,rgba(255,255,255,.045) 0 8px,rgba(255,255,255,.015) 8px 16px);
-}
-html[data-theme=light]{
-  --wall-a:#eef0f3; --wall-b:#e2e5ea;
-  --blob-1:rgba(245,165,36,.28); --blob-2:rgba(70,170,180,.24); --blob-3:rgba(150,130,220,.18);
-  --glass:rgba(250,250,252,.80); --glass-pop:rgba(252,252,253,.94); --glass-border:rgba(20,30,50,.10); --glass-hi:rgba(255,255,255,.7);
-  --shadow:0 18px 50px rgba(30,40,60,.18),0 2px 6px rgba(30,40,60,.10);
-  --shadow-pop:0 14px 36px rgba(30,40,60,.22),0 2px 6px rgba(30,40,60,.12);
-  --card:rgba(255,255,255,.66); --card-border:rgba(20,30,50,.08);
-  --inset:rgba(20,30,50,.06); --hover:rgba(20,30,50,.08); --sep:rgba(20,30,50,.10);
-  --cell-empty:rgba(20,30,50,.035); --cell-occ:rgba(20,30,50,.10);
-  --fg-1:#14161b; --fg-2:#424856; --fg-3:#5d6473;
-  --accent:#e8930c; --on-accent:#1c1200; --accent-text:#965000; --accent-soft:rgba(232,147,12,.18);
-  --track:rgba(20,30,50,.13);
-  --win:#fbfbfc; --win-bar:#f1f2f4; --win-border:rgba(20,30,50,.10); --win-fg:#22252c; --win-fg-2:#5d6473;
-  --term:rgba(252,252,253,.88);
-  --code-kw:#b0520f; --code-ty:#11706a; --code-fn:#3b50c4; --code-str:#4f7a12; --code-cm:#7a808c;
-  --skel:rgba(20,30,50,.08);
-  --scrim:rgba(30,36,48,.34); --dim:rgba(20,26,36,.48);
-  --rec:#d23a40; --rec-ring:rgba(210,58,64,.82); --on-rec:#fff; --danger:#b42318; --danger-soft:rgba(180,35,24,.10);
-  --hatch:repeating-linear-gradient(135deg,rgba(20,30,50,.05) 0 8px,rgba(20,30,50,.015) 8px 16px);
 }
 *{box-sizing:border-box;margin:0;padding:0}
 [hidden]{display:none!important}
@@ -352,7 +332,6 @@ svg{display:block}
 .ss .act{display:flex;gap:6px;margin-top:10px}
 .ss .act .btn{flex:1;justify-content:center}
 .btn.stop{color:#ff8a80}
-html[data-theme=light] .btn.stop{color:#b42318}
 .prow{display:flex;align-items:center;gap:10px;padding:0 8px;height:40px;border-radius:10px;font-size:12.5px}
 .prow .tx{flex:1}
 .prow .tx small{display:block;font-size:11px;color:var(--fg-3)}
@@ -995,8 +974,8 @@ html[data-state=closed] #w-editor{display:none}
 <script>
 (function(){
   var q=new URLSearchParams(location.search);
-  var st=q.get('state')||'windows', th=q.get('theme')||'dark';
-  var h=document.documentElement; h.dataset.state=st; h.dataset.theme=th;
+  var st=q.get('state')||'windows';
+  var h=document.documentElement; h.dataset.state=st;
   document.querySelectorAll('[data-show]').forEach(function(e){e.hidden=e.dataset.show.split(' ').indexOf(st)<0;});
   var tab=document.querySelector(/^(screens|multi)$/.test(st)?'.t-screens':'.t-windows'); if(tab) tab.classList.add('on');
   function strip(n){ if(n.removeAttribute){n.removeAttribute('id'); n.removeAttribute('data-show'); n.hidden=false;} for(var c of n.children) strip(c); }

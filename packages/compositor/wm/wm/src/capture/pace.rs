@@ -85,6 +85,8 @@ impl State {
         let pq = self.share_pq_pixels().cloned();
         let mut failed = Vec::new();
 
+        let mask = self.desktop_pixel();
+
         for index in 0..self.capture.streams.len() {
             let stream = &mut self.capture.streams[index];
             let mut window_pixels = None;
@@ -163,6 +165,7 @@ impl State {
                 frame: &self.frame,
                 window_pixels,
                 exclusion,
+                mask,
                 offset,
                 pq: pq.as_ref().filter(|_| stream.pq_offered),
                 stride: frame_stride,
