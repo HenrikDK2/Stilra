@@ -16,6 +16,22 @@ use wayland_protocols::xdg::dialog::v1::client::{
 
 type Queue = wayland_client::EventQueue<Probe>;
 
+pub(super) fn map_child(
+    client: &mut Client,
+    queue: &QueueHandle<Client>,
+    compositor: &wl_compositor::WlCompositor,
+    base: &xdg_wm_base::XdgWmBase,
+    parent: &xdg_toplevel::XdgToplevel,
+    buffer: impl FnOnce() -> wl_buffer::WlBuffer,
+) {
+    let child = compositor.create_surface(queue, ());
+    let xdg = base.get_xdg_surface(&child, queue, ());
+    let top = xdg.get_toplevel(queue, ());
+    top.set_parent(Some(parent));
+    client.dialog = Some((child.clone(), buffer(), xdg));
+    child.commit();
+}
+
 pub(super) fn run(
     connection: &Connection,
     globals: &GlobalList,

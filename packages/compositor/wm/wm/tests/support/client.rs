@@ -281,13 +281,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     if std::env::args().nth(2).as_deref() == Some("dialog") {
         let (base, _, parent) = role.as_ref().unwrap();
-        let child = comp.create_surface(q, ());
-        let xdg = base.get_xdg_surface(&child, q, ());
-        let top = xdg.get_toplevel(q, ());
-        top.set_parent(Some(parent));
-        let buf = pool.create_buffer(0, 40, 30, 1280, format, q, ());
-        s.dialog = Some((child.clone(), buf, xdg));
-        child.commit();
+        let buffer = || pool.create_buffer(0, 40, 30, 1280, format, q, ());
+        dialog_client::map_child(&mut s, q, &comp, base, parent, buffer);
         s.done = false;
 
         while !s.done {
