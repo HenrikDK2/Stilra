@@ -26,6 +26,8 @@ pub(crate) struct Slot {
     pub(crate) cursor: Option<Rect>,
     /// Session frame sequence of the last write, for least-recently-used replacement.
     pub(crate) used: u64,
+    /// A worker copy wrote the buffer since its pages were last discarded.
+    pub(crate) resident: bool,
 }
 
 /// What a session's frames show.
@@ -142,6 +144,7 @@ impl Session {
             crop,
             cursor: None,
             used: self.seq,
+            resident: false,
         };
 
         if let Some(index) = held {

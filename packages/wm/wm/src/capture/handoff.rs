@@ -46,6 +46,32 @@ pub(super) struct Job {
     pub(super) prepare_ns: u64,
 }
 
+/// The stream has no damage to deliver: the worker drops wm's resident pages
+/// of every client buffer it wrote since the last idle. Once per idle spell,
+/// off the main thread; a later copy faults in only the pages it writes.
+pub(super) fn release_idle_pages(session: &mut Session, lender: Lender<'_>, poll: &Poll) {
+    let written: Vec<_> = session
+        .slots
+        .iter_mut()
+        .filter_map(|slot| std::mem::take(&mut slot.resident).then(|| slot.target.clone()))
+        .collect();
+
+    if written.is_empty() {
+        return;
+    }
+
+    let discard = move || {
+        for target in &written {
+            target.discard_pages();
+        }
+
+        Ok(())
+    };
+
+    // A worker that cannot start leaves the pages resident, nothing else.
+    drop(lender.jobs.spawn(poll, Owner::Release, discard));
+}
+
 /// Start `job` on the worker. `Err` means the session must stop.
 pub(super) fn submit(
     session: &mut Session,
@@ -76,6 +102,7 @@ pub(super) fn submit(
 
     // Damage arriving during the copy belongs to the next frame.
     slot.damage.clear();
+    slot.resident = true;
 
     let copy = move || {
         let source = Source {

@@ -53,6 +53,7 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 - Free large data after its last consumer; dedicated mappings return pages, heap may not (44933b5 29 -> 0.8 MiB).
 - Prepare large data just in time; no preloading (a5e8134 57 -> 1 MiB).
 - Retain only regions output doesn't already preserve; drop cold source pages after import (3d25804 114.9 -> 58.7 MiB).
+- Peer pools a side consumer wrote stay resident: when the stream idles, the worker `madvise(DONTNEED)`s them once; no per-frame cost (static 5120x1440 share wm PSS 87.5 -> 59.4 MiB).
 - Store uniform data compactly (a662585 73 -> 47 MiB).
 - Size tables by measured bytes and cache fit (3cb3c97 172 -> 30 KB).
 
