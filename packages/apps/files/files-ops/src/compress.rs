@@ -1,0 +1,219 @@
+use std::{
+    ffi::OsStr,
+    fs, io,
+    os::unix::ffi::OsStrExt,
+    path::{Component, Path, PathBuf},
+};
+
+use stilra_os::{archive::Format, file_tree::Stage};
+use stilra_sys::rename;
+
+use crate::{
+    archiver::{self, Archiver, Listing},
+    archiver_progress::Tally,
+    fileops::{Copied, Job, Kind, Progress},
+};
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub enum ArchiveFormat {
+    #[default]
+    Zip,
+    Gzip,
+    Xz,
+    Tar,
+}
+
+impl ArchiveFormat {
+    pub const ALL: [Self; 4] = [Self::Zip, Self::Gzip, Self::Xz, Self::Tar];
+
+    pub fn suffix(self) -> &'static str {
+        match self {
+            Self::Zip => "zip",
+            Self::Gzip => "tar.gz",
+            Self::Xz => "tar.xz",
+            Self::Tar => "tar",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|format| format.suffix() == value)
+    }
+}
+
+#[derive(Default, Clone, Copy)]
+pub struct Levels {
+    zip: Option<u8>,
+    gzip: Option<u8>,
+    xz: Option<u8>,
+}
+
+impl Levels {
+    pub fn set(&mut self, key: &str, value: &str) -> bool {
+        let Ok(level @ 0..=9) = value.parse::<u8>() else {
+            return false;
+        };
+
+        match key {
+            "zip" => self.zip = Some(level),
+            "gzip" if level > 0 => self.gzip = Some(level),
+            "xz" => self.xz = Some(level),
+            _ => return false,
+        }
+
+        true
+    }
+
+    fn option(self, format: ArchiveFormat) -> Option<String> {
+        let (module, level) = match format {
+            ArchiveFormat::Zip => ("zip", self.zip),
+            ArchiveFormat::Gzip => ("gzip", self.gzip),
+            ArchiveFormat::Xz => ("xz", self.xz),
+            ArchiveFormat::Tar => return None,
+        };
+
+        Some(format!("{module}:compression-level={}", level?))
+    }
+}
+
+pub fn valid_name(name: &OsStr) -> bool {
+    matches!(Path::new(name).components().next(), Some(Component::Normal(part)) if part == name)
+        && !name.as_bytes().contains(&0)
+}
+
+/// One archive creation request, with settings captured when it is queued.
+pub struct Compression {
+    pub sources: Vec<PathBuf>,
+    pub parent: PathBuf,
+    pub name: String,
+    pub format: ArchiveFormat,
+    pub levels: Levels,
+    pub archiver: Vec<String>,
+    pub config: PathBuf,
+}
+
+impl Compression {
+    pub fn into_job(self) -> Job {
+        let mut job = Job::new(Kind::Compress, Vec::new(), None);
+        job.total = self.sources.len();
+        job.compress = Some(Box::new(self));
+
+        job
+    }
+
+    pub(crate) fn run(&self, progress: &Progress) -> io::Result<Copied> {
+        if self.sources.is_empty() || !valid_name(OsStr::new(&self.name)) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "Enter an archive name",
+            ));
+        }
+
+        let archiver = Archiver::new(&self.archiver, Format::Other)?;
+        let format = self.format.suffix();
+        let destination = self.parent.join(format!("{}.{format}", self.name));
+        let stage = Stage::beside(&destination)?;
+        let staged = stage.path().join(format!(".archive.part.{format}"));
+        let members = self.members()?;
+        let listing = self.listing(&members, progress)?;
+        let mut tally = Tally::new(listing, progress);
+        let mut command = archiver.command();
+        command.args(["-a", "-c", "-v", "-f"]).arg(&staged);
+
+        if let Some(option) = self.levels.option(self.format) {
+            command.arg("--options").arg(option);
+        }
+
+        command.arg("-C").arg(&self.parent).arg("--").args(&members);
+        archiver::run(&progress.child, command, |line| {
+            if let Some(member) = line.strip_prefix(b"a ") {
+                tally.entry(Path::new(OsStr::from_bytes(member)));
+            }
+        })?;
+        tally.finish();
+
+        let archive = self.publish(&staged, &destination, progress)?;
+
+        if let Err(error) =
+            stilra_config::edit_file(&self.config, "files", &[("compress-format", format)])
+        {
+            eprintln!("files: could not remember compression format: {error}");
+        }
+
+        Ok(archive)
+    }
+
+    fn members(&self) -> io::Result<Vec<PathBuf>> {
+        self.sources
+            .iter()
+            .map(|source| {
+                source
+                    .strip_prefix(&self.parent)
+                    .ok()
+                    .filter(|name| valid_name(name.as_os_str()))
+                    .map(|name| Path::new(".").join(name))
+                    .ok_or_else(|| {
+                        io::Error::new(io::ErrorKind::InvalidInput, "Invalid archive input")
+                    })
+            })
+            .collect()
+    }
+
+    fn listing(&self, members: &[PathBuf], progress: &Progress) -> io::Result<Listing> {
+        let mut listing = Listing::default();
+        let mut waiting = members.to_vec();
+
+        while let Some(member) = waiting.pop() {
+            progress.checkpoint()?;
+            let path = self.parent.join(&member);
+            let metadata = path.symlink_metadata()?;
+
+            if metadata.is_dir() {
+                for child in fs::read_dir(path)? {
+                    progress.checkpoint()?;
+                    waiting.push(member.join(child?.file_name()));
+                }
+            }
+
+            let size = if metadata.is_file() {
+                metadata.len()
+            } else {
+                0
+            };
+            listing.bytes = listing.bytes.saturating_add(size);
+            listing.entries.push((archiver::normalized(&member), size));
+        }
+
+        Ok(listing)
+    }
+
+    fn publish(
+        &self,
+        staged: &Path,
+        destination: &Path,
+        progress: &Progress,
+    ) -> io::Result<Copied> {
+        let format = self.format.suffix();
+
+        for number in 1..=u32::MAX {
+            progress.checkpoint()?;
+
+            let destination = if number == 1 {
+                destination.to_owned()
+            } else {
+                self.parent
+                    .join(format!("{} ({number}).{format}", self.name))
+            };
+            let created = Copied::new(staged, &destination)?;
+
+            match rename::exclusive(staged, &destination) {
+                Ok(()) => return Ok(created),
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+                Err(error) => return Err(error),
+            }
+        }
+
+        Err(io::Error::other("No available archive name"))
+    }
+}

@@ -157,7 +157,17 @@ impl App {
         } else {
             return;
         };
-        self.show_menu(kind, (x, y), target);
+
+        if let MenuKind::Context = kind
+            && let Some(path) = target
+        {
+            self.probe_archive(
+                path,
+                crate::app::ops_ui::ArchiveIntent::Menu((x, y), self.seat.serial()),
+            );
+        } else {
+            self.show_menu(kind, (x, y), target);
+        }
     }
 
     pub(in crate::app) fn primary_click(&mut self, (x, y): (i32, i32), row: Option<usize>) {

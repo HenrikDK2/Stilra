@@ -2,6 +2,7 @@ mod bindings;
 mod filter;
 mod grid;
 mod input;
+mod instance;
 mod layout;
 mod list;
 mod menu;
@@ -38,7 +39,7 @@ struct App {
     window: Window,
     seat: stilra_app::wl::Seat<window::Role>,
     settings: Settings,
-    config: PathBuf,
+    instance: instance::WindowRequests,
     view_size: Size,
     layout: Layout,
     damage: Damage,
@@ -101,6 +102,7 @@ impl App {
             &mut self.list.entries,
             self.settings.sort,
             self.settings.hidden,
+            self.ops.picking_extract_folder(),
         );
         let count = self.list.entries.visible().len();
         self.list.scroll = self
@@ -125,6 +127,6 @@ impl App {
     }
 }
 
-pub fn run(config: PathBuf, path: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
-    services::run(config, path)
+pub fn run(config: PathBuf, path: Option<PathBuf>) -> Result<(), Box<dyn std::error::Error>> {
+    instance::run(config, path)
 }

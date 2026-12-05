@@ -4,6 +4,11 @@ use std::{
 };
 
 use files_core::{Column, Sort};
+use files_ops::{
+    compress::{ArchiveFormat, Levels},
+    extract::HereMode,
+};
+
 use stilra_app::ui::Look;
 use stilra_config::{block_header, uncomment};
 use stilra_os::xdg;
@@ -21,9 +26,20 @@ pub(super) struct Settings {
     pub single_click: bool,
     pub translucent: bool,
     pub terminal: Vec<String>,
+    pub archiver: Vec<String>,
+    pub extract_here: HereMode,
     pub bookmarks: Option<PathBuf>,
     pub hidden_mounts: Vec<String>,
+    pub device_rows: DeviceRows,
     pub bindings: Vec<(Binding, Option<Action>)>,
+    pub compress_format: ArchiveFormat,
+    pub compress_levels: Levels,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum DeviceRows {
+    All,
+    Mounted,
 }
 
 impl Settings {
@@ -40,9 +56,14 @@ impl Settings {
             single_click: false,
             translucent: false,
             terminal: vec!["foot".into()],
+            archiver: vec!["bsdtar".into()],
+            extract_here: HereMode::Smart,
             bookmarks: xdg::config_home().map(|path| path.join("gtk-3.0/bookmarks")),
             hidden_mounts: Vec::new(),
+            device_rows: DeviceRows::All,
             bindings: Vec::new(),
+            compress_format: ArchiveFormat::default(),
+            compress_levels: Levels::default(),
         };
 
         let mut blocks = Vec::new();
@@ -92,8 +113,18 @@ impl Settings {
                     settings.hidden_mounts = command(value).unwrap_or_default();
                     true
                 }
-                ["files", "devices"] if key == "show-unmounted" => yes_no(value).is_some(),
+                ["files", "devices"] if key == "show-unmounted" => {
+                    yes_no(value).is_some_and(|show| {
+                        settings.device_rows = if show {
+                            DeviceRows::All
+                        } else {
+                            DeviceRows::Mounted
+                        };
+                        true
+                    })
+                }
                 ["files", "keys"] => settings.add_binding(key, value),
+                ["files", "compress-level"] => settings.compress_levels.set(key, value),
                 _ => true,
             };
 
@@ -137,12 +168,37 @@ impl Settings {
     }
 
     fn apply(&mut self, key: &str, value: &str) -> bool {
+        if key == "archiver" {
+            let Some(arguments) = command(value).filter(|arguments| !arguments.is_empty()) else {
+                return false;
+            };
+
+            self.archiver = arguments;
+            return true;
+        }
+
         let toggle = match key {
+            "extract-here" if matches!(value, "smart" | "flat") => {
+                self.extract_here = if value == "flat" {
+                    HereMode::Flat
+                } else {
+                    HereMode::Smart
+                };
+                return true;
+            }
             "hidden" => &mut self.hidden,
             "single-click" => &mut self.single_click,
             "translucent" => &mut self.translucent,
             "folders-first" => &mut self.sort.folders_first,
             "sort" => return self.sort(value),
+            "compress-format" => {
+                let Some(format) = ArchiveFormat::parse(value) else {
+                    return false;
+                };
+
+                self.compress_format = format;
+                return true;
+            }
             "bookmarks" if value == "gtk" || value == "own" => {
                 self.bookmarks = if value == "gtk" {
                     xdg::config_home().map(|path| path.join("gtk-3.0/bookmarks"))
@@ -153,7 +209,6 @@ impl Settings {
             }
             "view" | "grid-size" | "thumbnails" | "thumbnail-max" | "thumbnail-pixels"
             | "thumbnail-cache" => return self.grid.setting(key, value),
-            "extract-here" | "compress-format" | "archiver" => return true,
             _ => return false,
         };
 

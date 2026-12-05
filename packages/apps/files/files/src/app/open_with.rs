@@ -122,7 +122,7 @@ impl OpenWith {
 }
 
 impl App {
-    pub fn open_file(&mut self, path: PathBuf) {
+    pub(super) fn open_with_default(&mut self, path: PathBuf) {
         self.load_choices(self.navigation.generation, path, true);
     }
 

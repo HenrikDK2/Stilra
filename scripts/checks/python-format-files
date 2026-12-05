@@ -42,10 +42,15 @@ scripts/flows/yuv_flow.py
 scripts/flows/effects_flow.py
 scripts/flows/effects_reference.py
 scripts/flows/files_flow.py
+scripts/flows/files_activation_flow.py
 scripts/flows/files_app_flow.py
+scripts/flows/files_devices_flow.py
 scripts/flows/files_thumbnail_flow.py
 scripts/bench/bench_files_thumbnails.py
 scripts/flows/files_ops_flow.py
+scripts/flows/files_extract_flow.py
+scripts/flows/files_compress_flow.py
+scripts/bench/bench-files-extract
 scripts/flows/flow_runner.py
 scripts/flows/flow_session.py
 scripts/flows/gaps_flow.py
@@ -86,6 +91,7 @@ scripts/bench/bench-direct-text
 scripts/bench/bench-panel
 scripts/bench/bench-tearing
 scripts/bench/bench-files
+scripts/bench/bench-files-compress
 scripts/bench/bench-protocols
 scripts/flows/panel_app_flow.py
 scripts/flows/panel_audio_fixture.py

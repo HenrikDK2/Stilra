@@ -312,7 +312,7 @@ panel {
     mono      = Noto Sans Mono
     clock     = 24h             # 24h | 12h
     week      = iso             # iso | none: week numbers in the calendar
-    dock      = foot firefox files      # bookmarked apps (desktop file IDs, in order); unset: first installed terminal, browser, file manager
+    dock      = foot firefox files      # bookmarked apps (desktop file IDs, in order); unset: first installed terminal, browser, file manager (prefers files)
     icon-theme = Papirus-Dark   # freedesktop icon theme for app icons
     enabled   = yes             # no: wm does not start the panel; `panel = off` at top level does the same
 }
@@ -391,9 +391,9 @@ The optional `osd` component shows a bottom-center indicator for volume, brightn
 
 ## Files
 
-The standalone `files` client implements list and grid browsing with thumbnails, navigation, path entry and completion, filtering, theme reload, Places, editable bookmarks with GTK file sync, mounted devices, terminal launch, and background file operations. Later behavior is tracked by slice in `design/files/README.md`. Threads: `decisions/0005-files-worker-lanes.md`.
+The standalone `files` client implements list and grid browsing with thumbnails, navigation, path entry and completion, filtering, theme reload, Places, editable bookmarks with GTK file sync, drive discovery and operations, terminal launch, and background file operations. Later behavior is tracked by slice in `design/files/README.md`. Threads: `decisions/0005-files-worker-lanes.md`.
 
-- Start: `Mod+E` (`spawn files`), panel dock, or `files [--config FILE] [path]`. wm starts it on demand. Each invocation opens a window. S14 adds single-instance routing through `org.freedesktop.FileManager1` (`ShowFolders`, `ShowItems`, `ShowItemProperties`).
+- Start: `Mod+E` (`spawn files`), panel dock (`files.desktop`), or `files [--config FILE] [path]`. The first instance owns `org.freedesktop.FileManager1` on the session bus. Later invocations send `ShowFolders` to that owner and use its config. The installed D-Bus service starts `files --dbus-activate` when needed. It opens only the windows requested by callers and exits when the last window closes. `ShowItems` reveals local file URIs in their parent folders. `ShowItemProperties` also displays a properties summary. Without a session bus, CLI launches run independently.
 - Reads `files`, `theme`, panel font settings and top-level `terminal` from the wm config file (same path rules and syntax as `## Config`, `stilra-config` reader). Unknown keys or bad values: warning on stderr, default kept. Config change: re-read and redraw, no restart. Colors: `theme` tokens only (design Colors table).
 
 ```
@@ -410,7 +410,7 @@ files {
     thumbnail-cache  = 256MB     # disk cache cap, LRU
     terminal         = inherit   # inherit: wm terminal resolution; or a command line
     extract-here     = smart     # smart | flat
-    compress-format  = zip       # zip | tar.gz | tar.xz | tar; last dialog choice written back
+    compress-format  = zip       # zip | tar.gz | tar.xz | tar; successful choice written back
     compress-level {             # unset: bsdtar defaults; no dialog control
         zip  = 6                 # 0..9
         gzip = 6                 # 1..9
@@ -432,14 +432,15 @@ files {
 
 - State, not config: `$XDG_STATE_HOME/wm/files` (window size, sidebar width, collapsed sections, per-folder view/sort for 512 folders, LRU).
 - View: use the header switch or Ctrl+1/2 for list/grid. Grid uses two-line filenames and arrow-key movement by tile. Ctrl++/− or Ctrl+wheel changes the grid size. The grid background menu offers sorting.
-- Thumbnails: PNG, JPEG and PPM, with glyphs for excluded, oversized or undecodable images. Local scope skips network and removable mounts. Every scope skips the cache and Trash. The loader serves visible items before prefetching one screen in the travel direction. A change to a source file invalidates its tile.
+- Thumbnails: PNG, JPEG, PPM, GIF (first frame), BMP, ICO (largest entry with supported headers) and still WebP (lossy and lossless with alpha), with glyphs for excluded, oversized or undecodable images. Local scope skips network and removable mounts. Every scope skips the cache and Trash. The loader serves visible items before prefetching one screen in the travel direction. A change to a source file invalidates its tile.
+- Devices groups filesystems by drive and opens the largest mounted filesystem, or mounts the largest filesystem on an unmounted drive. Unmount detaches the drive's filesystems. Eject detaches them and powers off a removable drive when supported. An inline busy error shows a blocking process when visible in procfs and offers a terminal at the affected mount point.
 - Data sources, all in-house except the archiver (details: design Data sources): `read_dir` + batched `statx` on the loader lane; inotify on the shown folder and Trash; `$XDG_CONFIG_HOME/user-dirs.dirs`; `/proc/self/mountinfo` re-read on `EPOLLPRI`; `/sys/class/block` and `/dev/disk/by-label` for drives; `statvfs` on the loader; UDisks2 on the system bus for unmounted drives, mount, unmount, eject; freedesktop Trash spec; `globs2`, `.desktop` and `mimeapps.list` for Open with; thumbnails via `stilra-image` with a disk cache under `$XDG_CACHE_HOME/wm/files`.
-- Archives: external `bsdtar` (`archiver`); RAR retried with `unrar` from `PATH` when bsdtar fails. Extract lists first (`bsdtar -tvf`), extracts into a fresh temp folder inside the destination (`-x -v -C`, never `-P`), removes escaping symlinks, then renames into place without replacing; progress sums listed sizes of completed entries; cancel sends SIGTERM and removes the temp folder. Compress: `bsdtar -a -c` to a temp name beside the items, renamed when complete. Archiver missing: archive menu items disabled, tooltip "Install libarchive (bsdtar)". Details: design Archive extraction.
+- Archives: external `bsdtar` (`archiver`); RAR retried with `unrar` from `PATH` when bsdtar fails. Extract lists first (`bsdtar -tvf`), extracts into a fresh temp folder inside the destination (`-x -v -C`, never `-P`), removes escaping symlinks, then renames into place without replacing. Compress creates zip, tar.gz, tar.xz or tar with `bsdtar -a -c` and renames into place without replacing. Undo removes the created archive. Both jobs report progress in the footer and clean staging after SIGTERM cancellation. Archiver missing: archive menu items disabled, tooltip "Install libarchive (bsdtar)". Details: design Dialogs and Archive extraction.
 - Idle: zero wakeups. Wake sources: Wayland fd, inotify, mountinfo, D-Bus, completion eventfd, signalfd. Timers armed only while needed (key repeat, drag hover-open, tooltip, free-space coalescing, slow-disk notice, second-buffer release). No polling. Main loop file I/O: config, fonts at start, procfs mountinfo only; the rest runs on worker lanes.
 - Copy and cut populate the internal clipboard, shared by windows opened with New window. Paste and Paste into queue a copy or move. Cut rows dim until paste or Escape. System clipboard integration is S15.
-- Open uses the configured MIME handler or shows Open with. Open with lists registered handlers with the default first. Other application filters the installed applications by name and can save the selection in the user's `mimeapps.list`. The loader resolves handlers and the operations lane saves defaults and launches applications.
+- Open extracts archives and uses the configured MIME handler for other files, or shows Open with when no handler is configured. Open with lists registered handlers with the default first. Other application filters the installed applications by name and can save the selection in the user's `mimeapps.list`. The loader resolves handlers and the operations lane saves defaults and launches applications.
 - Properties shows the path, size, item counts, modification time, read-only permissions, filesystem, mount and available drive model. PNG and JPEG show header dimensions and JPEG adds available EXIF date and camera. The loader sums directories without following symlinks. Change notifications refresh the popover for the first 1024 directories watched during each scan.
-- Copy, move, rename, new folder, trash and confirmed permanent delete run on the operations lane. The footer opens the queue sheet. Name conflicts pause the queue for Skip, Keep both, Replace, or Merge for two folders. Undo and redo cover copy, move, rename, new folder and trash. A new copy publishes only after its complete tree has been staged. Undo sends the copy to Trash so redo can restore it.
+- Copy, move, rename, new folder, trash, confirmed permanent delete, extraction and compression run on the operations lane. The footer opens the queue sheet. Name conflicts pause the queue for Skip, Keep both, Replace, or Merge for two folders. Extraction offers Skip, Keep both and Merge. Undo and redo cover copy, move, rename, new folder, trash, extraction and compression. Copy, extraction and compression stage their output before publication. Undo sends each created item to Trash so redo can restore it.
 - Keyboard (full table and `keys { }` action names: design Keyboard): Enter open, Shift+Enter extract to folder, Backspace/Alt+Left back, Alt+Up parent, Ctrl+L path, typing filters, Ctrl+1/2 list/grid, Ctrl+H hidden, F2 rename, Del trash, Shift+Del delete (confirm), Ctrl+Z undo, Ctrl+D bookmark, Ctrl+Alt+T terminal here, Alt+Enter properties, Esc closes the innermost.
 
 `WM_FILES_TRACE=1`: trace lines on stderr, one per event.
@@ -451,6 +452,8 @@ files {
 | `files-update n=<changes>` | coalesced inotify changes applied (at most one per frame) |
 | `files-op-done kind=<copy\|move\|trash\|delete\|rename\|new-folder\|undo\|redo\|extract\|compress> status=<ok\|error\|cancel>` | operation job finished |
 | `files-archiver <ok\|missing>` | archiver looked up (loader lane) at start and on config change |
+| `files-compress-dialog` | archive name and format dialog opened |
+| `files-menu-ready` | context popup configured |
 | `files-free mount=<path> free=<bytes>` | statvfs result applied |
 | `files-thumbnail hit=<0\|1> ns=<duration>` | tile result applied, with elapsed loader time |
 | `files-thumbnails-filled ns=<duration>` | visible thumbnail work complete and last damaged frame presented |

@@ -3,7 +3,10 @@ use std::{
     error::Error,
     io::{Read, Write},
     ops::ControlFlow,
-    os::{fd::AsFd, unix::net::UnixStream},
+    os::{
+        fd::{AsFd, BorrowedFd},
+        unix::net::UnixStream,
+    },
     sync::mpsc::{self, Sender},
     thread,
 };
@@ -60,6 +63,12 @@ pub struct Runtime<'a, M> {
     pub(crate) wait: ClientWait<M>,
     pub(crate) poll: std::sync::Arc<Poll>,
     pub(crate) callbacks: Vec<Callback<'a, M>>,
+}
+
+impl<M> AsFd for Runtime<'_, M> {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.poll.as_fd()
+    }
 }
 
 impl<'a, M: 'static> Runtime<'a, M> {
@@ -150,6 +159,45 @@ impl<'a, M: 'static> Runtime<'a, M> {
 
     pub(crate) fn dispatch_external(&mut self, model: &mut M, token: u64) -> Result<bool> {
         self.callbacks[(token >> u32::BITS) as usize](model, token as u32)
+    }
+
+    /// Drive this runtime from a parent poll without blocking. Call once at startup
+    /// and again each time the runtime descriptor is readable. Returns false on exit.
+    ///
+    /// ```no_run
+    /// # use stilra_app::{Runtime, wl::Poll};
+    /// # use std::{ops::ControlFlow, os::fd::AsFd};
+    /// # fn example(mut runtime: Runtime<'_, bool>) -> Result<(), Box<dyn std::error::Error>> {
+    /// let parent = Poll::new()?;
+    /// parent.watch(runtime.as_fd(), 0)?;
+    /// let mut state = true;
+    /// while runtime.dispatch_ready(&mut state, |_| Ok(ControlFlow::Continue(None)))? {
+    ///     parent.wait()?;
+    /// }
+    /// # Ok(()) }
+    /// ```
+    pub fn dispatch_ready(
+        &mut self,
+        model: &mut M,
+        mut update: impl FnMut(&mut M) -> Result<ControlFlow<(), Option<u64>>>,
+    ) -> Result<bool> {
+        loop {
+            self.wait.dispatch_pending(model)?;
+            let ControlFlow::Continue(deadline) = update(model)? else {
+                return Ok(false);
+            };
+
+            match self.wait.next(deadline, true)? {
+                Wake::Idle => return Ok(true),
+                Wake::External(token) => {
+                    if !self.dispatch_external(model, token)? {
+                        return Ok(false);
+                    }
+                }
+                Wake::Disconnected(error) => return Err(error.into()),
+                _ => {}
+            }
+        }
     }
 
     fn drive(

@@ -57,6 +57,8 @@ impl PlaceWatch {
 }
 
 pub enum Task {
+    ArchiveProbe(PathBuf),
+    Archiver(String),
     BookmarkEdit(Box<dyn FnOnce() -> BookmarkResult + Send>),
     Applications(PathBuf, bool),
     Properties(PathBuf, Option<Arc<crate::properties::PropertyWatch>>),
@@ -68,12 +70,15 @@ pub enum Task {
     Metadata(PathBuf, Vec<OsString>),
     Places(Option<PathBuf>),
     Devices(Vec<Mount>, Vec<String>),
+    BusyDevice(Vec<PathBuf>),
     Space(PathBuf),
     Thumbnail(thumb::Request),
     FlushThumbnails,
 }
 
 pub enum Loaded {
+    ArchiveProbe(PathBuf, bool),
+    Archiver(String, bool),
     BookmarkEdited(BookmarkResult),
     Applications(PathBuf, bool, Box<crate::apps::Choices>),
     Properties(io::Result<crate::properties::Properties>),
@@ -85,6 +90,7 @@ pub enum Loaded {
     Metadata(Vec<(OsString, Option<Metadata>)>),
     Places(Vec<Place>, Vec<Place>, Vec<PlaceWatch>),
     Devices(Vec<Drive>),
+    BusyDevice(Option<String>),
     Space(PathBuf, Option<Space>),
     Thumbnail(thumb::Result),
     ThumbnailsFlushed,
@@ -97,6 +103,14 @@ impl Task {
         thumbnails: &Mutex<thumb::Loader>,
     ) -> Loaded {
         match self {
+            Self::ArchiveProbe(path) => {
+                let archive = crate::archiver::probe(&path).is_some();
+                Loaded::ArchiveProbe(path, archive)
+            }
+            Self::Archiver(command) => {
+                let found = crate::archiver::executable(command.as_ref()).is_some();
+                Loaded::Archiver(command, found)
+            }
             Self::BookmarkEdit(edit) => Loaded::BookmarkEdited(edit()),
             Self::Applications(path, open) => {
                 let choices = crate::apps::Choices::load(&path);
@@ -138,6 +152,7 @@ impl Task {
                 Loaded::Places(places, bookmarks, watched)
             }
             Self::Devices(mounts, hidden) => Loaded::Devices(devices::group(mounts, &hidden)),
+            Self::BusyDevice(points) => Loaded::BusyDevice(devices::blocking_process(&points)),
             Self::Space(path) => {
                 let space = statvfs::read(&path).ok();
                 Loaded::Space(path, space)

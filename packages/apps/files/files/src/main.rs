@@ -10,6 +10,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = env::args_os().skip(1);
     let mut config = stilra_config::default_path();
     let mut path = None;
+    let mut activate = false;
 
     while let Some(argument) = args.next() {
         match argument.to_str() {
@@ -19,8 +20,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                         .ok_or_else(|| io::Error::other("--config needs a path"))?,
                 ));
             }
+            Some("--dbus-activate") => activate = true,
             Some("--help" | "-h") => {
-                println!("Usage: files [--config FILE] [DIRECTORY]");
+                println!("Usage: files [--config FILE] [DIRECTORY | --dbus-activate]");
                 return Ok(());
             }
             _ if path.is_none() => path = Some(PathBuf::from(argument)),
@@ -28,8 +30,19 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
-    let home = env::var_os("HOME").map_or_else(|| PathBuf::from("/"), PathBuf::from);
-    let directory = env::current_dir()?.join(path.unwrap_or(home));
+    let directory = if activate {
+        if path.is_some() {
+            return Err(io::Error::other("--dbus-activate takes no directory").into());
+        }
+
+        None
+    } else {
+        let path = path.unwrap_or_else(|| {
+            env::var_os("HOME").map_or_else(|| PathBuf::from("/"), PathBuf::from)
+        });
+        Some(env::current_dir()?.join(path))
+    };
+
     let config = config.unwrap_or_else(|| PathBuf::from("/etc/stilra/config"));
     app::run(config, directory)?;
 

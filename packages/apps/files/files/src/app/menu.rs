@@ -1,4 +1,5 @@
 mod commands;
+mod paint;
 
 use std::{
     path::PathBuf,
@@ -9,11 +10,11 @@ use files_core::Column;
 use stilra_app::{
     DamageSurface, Size,
     ui::{
-        Brush, Damage, Painter, Rect, Shapes,
-        widgets::{Menu, MenuAction},
+        Damage, Rect, Shapes,
+        widgets::{Menu, MenuAction, MenuItem},
     },
     wl::{
-        Error, KeyEvent, Popup, SurfaceScale,
+        KeyEvent, Popup, SurfaceScale,
         xdg::{Anchor, ConstraintAdjustment, Gravity},
     },
 };
@@ -22,13 +23,14 @@ use super::{
     App,
     bindings::Action,
     open_with::OpenWith,
-    window::{Role, Window},
+    window::Role,
 };
 
 #[derive(Clone, Copy)]
 pub(super) enum MenuKind {
     More,
     Context,
+    Archive(bool, u32),
     Folder,
     Place,
     Device,
@@ -50,6 +52,8 @@ pub(super) enum Command {
     Open(PathBuf),
     Operation(Action),
     PasteInto(PathBuf),
+    Extract(PathBuf, bool),
+    Compress(PathBuf),
     Bookmark(super::sidebar::bookmarks::MenuAction, PathBuf),
     OpenWith(PathBuf),
     Properties(PathBuf),
@@ -66,6 +70,8 @@ pub(super) struct PopupMenu {
     pub properties: Vec<String>,
     pub property_lease: Option<files_ops::properties::PropertyLease>,
     paste: bool,
+    compress: Option<MenuItem<'static>>,
+    archiver_hint: bool,
     pub role: Popup,
     buffer: DamageSurface,
     shapes: Shapes,
@@ -80,25 +86,20 @@ impl PopupMenu {
     }
 
     pub fn new(app: &App, kind: MenuKind, at: (i32, i32), target: Option<PathBuf>) -> Self {
-        let height = match kind {
-            MenuKind::More => 108,
-            MenuKind::GridMore | MenuKind::Sort => 136,
-            MenuKind::Context if target.is_some() => 230,
-            MenuKind::Context => 136,
-            MenuKind::Folder => 288,
-            MenuKind::Place => 76,
-            MenuKind::Device => 108,
-            MenuKind::Bookmark(available, _) => {
-                if available {
-                    136
-                } else {
-                    76
-                }
+        let compress = (target.is_some()
+            && matches!(
+                kind,
+                MenuKind::Context | MenuKind::Folder | MenuKind::Archive(..)
+            ))
+        .then(|| {
+            if app.archiver_available() {
+                MenuItem::Row("Compress…")
+            } else {
+                MenuItem::Disabled("Compress…")
             }
-            MenuKind::Shortcuts => 204,
-            MenuKind::OpenWith | MenuKind::Properties => 320,
-        };
+        });
 
+        let height = paint::height(kind, target.is_some(), compress);
         let width = if matches!(kind, MenuKind::Properties) {
             440
         } else {
@@ -112,6 +113,7 @@ impl PopupMenu {
             .gravity(Gravity::BottomRight)
             .constraints(ConstraintAdjustment::FlipY | ConstraintAdjustment::SlideX);
         let serial = match kind {
+            MenuKind::Archive(_, press) => press,
             MenuKind::Bookmark(_, Some(press)) => press,
             _ => app.seat.serial(),
         };
@@ -145,6 +147,8 @@ impl PopupMenu {
             properties: Vec::new(),
             property_lease: None,
             paste: app.can_paste(),
+            compress,
+            archiver_hint: false,
             role,
             damage,
             buffer: DamageSurface::new(Some(scale)),
@@ -188,46 +192,5 @@ impl PopupMenu {
         let (items, count) = self.items(hidden);
 
         self.model.click(self.area, &items[..count], x, y)
-    }
-
-    pub fn paint(
-        &mut self,
-        window: &Window,
-        text: &mut stilra_app::ui::Text,
-        settings: &super::theme::Settings,
-    ) -> Result<(), Error> {
-        if !self.configured {
-            return Ok(());
-        }
-
-        let area = self.area;
-        let scale = self.buffer.scale();
-        let size = Size::new(area.width as u32, area.height as u32);
-        let (items, count) = self.items(settings.hidden);
-        let open_with = &self.open_with;
-        let properties = &self.properties;
-        let kind = self.kind;
-        let model = &mut self.model;
-        let shapes = &mut self.shapes;
-        self.buffer.paint(
-            (self.role.surface(), size),
-            (&window.shm, &window.queue),
-            &mut self.damage,
-            |pixels, clip| {
-                pixels.fill(0);
-                let mut painter = Painter::in_region(pixels, clip, scale, shapes);
-                let mut brush = Brush::new(&mut painter, text, &settings.look.theme);
-                brush.painter.fill(area, 14, brush.theme.popover);
-
-                match kind {
-                    MenuKind::OpenWith => model.paint(&mut brush, area, &open_with.items()),
-                    MenuKind::Properties => {
-                        model.paint(&mut brush, area, &super::properties::items(properties))
-                    }
-                    _ => model.paint(&mut brush, area, &items[..count]),
-                }
-            },
-        )?;
-        Ok(())
     }
 }

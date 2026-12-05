@@ -21,6 +21,7 @@ pub struct Details {
     pub existing: Metadata,
     pub incoming: Metadata,
     pub same_file: bool,
+    pub replace_allowed: bool,
     pub existing_preview: Option<Preview>,
     pub incoming_preview: Option<Preview>,
     pub other_conflicts: usize,
@@ -103,6 +104,7 @@ impl<'a> Transfer<'a> {
             existing,
             incoming: self.metadata.clone(),
             same_file,
+            replace_allowed: self.kind != Kind::Extract,
             existing_preview: None,
             incoming_preview: None,
             other_conflicts: 0,
@@ -114,7 +116,9 @@ impl<'a> Transfer<'a> {
             Some(Answer::Skip) => Ok(Conflict::Skipped),
             Some(Answer::Keep) => self.keep_both(),
             Some(Answer::Merge) if folders && !same_file => Ok(Conflict::Merged),
-            Some(Answer::Replace) if !folders && !same_file => self.replace(),
+            Some(Answer::Replace) if !folders && !same_file && self.kind != Kind::Extract => {
+                self.replace()
+            }
             _ => {
                 details.existing_preview = preview(self.destination, &details.existing);
                 details.incoming_preview = preview(self.source, &details.incoming);
@@ -181,6 +185,11 @@ impl<'a> Transfer<'a> {
                     self.progress.bytes.fetch_add(bytes, Ordering::Relaxed);
                 })?;
                 publish_copy(&stage, destination)
+            }
+            Kind::Extract => {
+                let copied = Copied::new(self.source, destination)?;
+                exclusive(self.source, destination)?;
+                Ok(vec![Change::Copy(copied)])
             }
             Kind::Rename => {
                 exclusive(self.source, destination)?;

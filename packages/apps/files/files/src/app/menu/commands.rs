@@ -4,12 +4,27 @@ use stilra_app::ui::widgets::{MenuAction, MenuItem};
 use super::{Action, Command, MenuKind, PopupMenu};
 
 impl PopupMenu {
-    pub(super) fn items(&self, hidden: bool) -> ([MenuItem<'static>; 9], usize) {
+    pub(super) fn items(&self, hidden: bool) -> ([MenuItem<'static>; 10], usize) {
         let blank = MenuItem::Row("");
-        let mut items = [blank; 9];
+        let mut items = [blank; 10];
         let paste = MenuItem::Row;
 
+        let extract = if matches!(self.kind, MenuKind::Archive(true, _)) {
+            MenuItem::Row
+        } else {
+            MenuItem::Disabled
+        };
+
         let values: &[MenuItem<'static>] = match self.kind {
+            MenuKind::Archive(..) => &[
+                extract("Extract here"),
+                extract("Extract to folder…"),
+                MenuItem::Row("Cut"),
+                MenuItem::Row("Copy"),
+                MenuItem::Row("Rename"),
+                MenuItem::Row("Move to Trash"),
+                MenuItem::Row("Open with ▸"),
+            ],
             MenuKind::GridMore => &[
                 MenuItem::Row("New window"),
                 MenuItem::Toggle("Show hidden files", hidden),
@@ -74,14 +89,35 @@ impl PopupMenu {
         };
 
         items[..values.len()].copy_from_slice(values);
+        let count = values.len();
 
-        (items, values.len())
+        if let Some(item) = self.compress {
+            items[count] = item;
+            return (items, count + 1);
+        }
+
+        (items, count)
     }
 
     pub fn command(&self, action: MenuAction) -> Option<Command> {
         use super::super::sidebar::bookmarks::{MenuAction as Bookmark, menu_command};
 
         match (self.kind, action) {
+            (MenuKind::Context | MenuKind::Archive(..), MenuAction::Activate(7))
+            | (MenuKind::Folder, MenuAction::Activate(9))
+                if matches!(self.compress, Some(MenuItem::Row(_))) =>
+            {
+                self.target.clone().map(Command::Compress)
+            }
+            (MenuKind::Archive(true, _), MenuAction::Activate(index @ (0 | 1))) => self
+                .target
+                .clone()
+                .map(|path| Command::Extract(path, index == 1)),
+            (MenuKind::Archive(..), MenuAction::Activate(index @ 2..=5)) => {
+                Some(Command::Operation(
+                    [Action::Cut, Action::Copy, Action::Rename, Action::Trash][index - 2],
+                ))
+            }
             (MenuKind::Bookmark(available, _), MenuAction::Activate(index)) => {
                 menu_command(available, index, self.target.clone()?)
             }
@@ -112,7 +148,10 @@ impl PopupMenu {
                 MenuAction::Activate(0),
             ) if let Some(target) = &self.target => Some(Command::Open(target.clone())),
 
-            (MenuKind::Context, MenuAction::Activate(1)) if self.target.is_some() => {
+            (MenuKind::Context, MenuAction::Activate(1))
+            | (MenuKind::Archive(..), MenuAction::Activate(6))
+                if self.target.is_some() =>
+            {
                 self.target.clone().map(Command::OpenWith)
             }
             (MenuKind::Device, MenuAction::Activate(2)) => {

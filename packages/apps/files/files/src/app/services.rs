@@ -1,7 +1,7 @@
 mod launch;
 mod replies;
 
-use std::{fs::File, io, ops::ControlFlow, os::fd::AsFd, path::PathBuf, process::Child, sync::Arc};
+use std::{fs::File, io, ops::ControlFlow, path::Path, sync::Arc};
 
 use files_ops::{
     lanes::{Lanes, Priority},
@@ -17,7 +17,6 @@ use stilra_app::{
 use stilra_config::WatchedConfig;
 use stilra_os::mountinfo::Mount;
 use stilra_sys::{
-    event::{SignalEvent, SignalWatch},
     inotify::{DirectoryWatch, WatchId},
     time::monotonic_ns,
 };
@@ -26,6 +25,7 @@ use stilra_time::TimeZone;
 
 use super::{
     App, Trace,
+    instance::{Shared, WindowRequest, WindowRequests},
     layout::Layout,
     navigation::{Direction, Navigation},
     theme::Settings,
@@ -50,15 +50,16 @@ pub(super) struct Services {
     pending_mounts: Option<Vec<Mount>>,
     space_due: Option<u64>,
     trim_due: Option<u64>,
-    children: Vec<Child>,
-    signals: Option<SignalWatch>,
 }
 
-pub(super) fn run(config: PathBuf, path: PathBuf) -> Result<()> {
+pub(super) fn window(
+    config: &Path,
+    request: WindowRequest,
+    shared: Shared,
+) -> Result<(App, Runtime<'static, App>)> {
     let trace = Trace::new();
-    let signals = SignalWatch::new()?;
-    let signal_fd = signals.as_fd().try_clone_to_owned()?;
-    let settings = Settings::load(&config);
+    let path = request.directory.clone();
+    let settings = Settings::load(config);
     let (source, globals) = Source::<App>::connect()?;
     let queue = source.handle();
     let mut seat = Seat::<window::Role>::builder()
@@ -69,21 +70,21 @@ pub(super) fn run(config: PathBuf, path: PathBuf) -> Result<()> {
     seat.attach(globals.bind_range(&queue, 3..=4)?);
     let window = window::Window::new(&globals, queue)?;
     let watch = Arc::new(DirectoryWatch::with_attributes(&[])?);
-    let clipboard = files_ops::fileops::clipboard::Clipboard::open()?;
+    let clipboard = shared.clipboard().clone();
     let watch_clipboard = clipboard.watch(&watch).ok();
     let (lanes, completions) = Lanes::new(watch.clone())?;
     let app_watch = watch.clone();
     let text = Text::from_look(&settings.look);
     let layout = Layout::new(window::DEFAULT_SIZE, 240, settings.grid);
     let mut watches = Watches {
-        config: WatchedConfig::open(&config).ok(),
+        config: WatchedConfig::open(config).ok(),
         mounts: File::open("/proc/self/mountinfo")?,
     };
 
     let mut app = App {
         window,
         settings,
-        config,
+        instance: WindowRequests::new(shared, request),
         seat,
         watch,
         lanes,
@@ -106,10 +107,7 @@ pub(super) fn run(config: PathBuf, path: PathBuf) -> Result<()> {
         ops: Default::default(),
         clipboard,
         status: String::new(),
-        services: Services {
-            signals: Some(signals),
-            ..Services::default()
-        },
+        services: Services::default(),
         started: false,
         metadata_for_change: false,
         pending_list_trace: None,
@@ -120,6 +118,7 @@ pub(super) fn run(config: PathBuf, path: PathBuf) -> Result<()> {
     app.update_mounts(&mut watches.mounts)?;
     app.navigate(path, Direction::Reload);
     app.queue_places();
+    app.lookup_archiver();
     app.lanes
         .load(TIME_ZONE_TOKEN, None, Priority::Visible, Task::TimeZone);
     app.relayout();
@@ -128,6 +127,7 @@ pub(super) fn run(config: PathBuf, path: PathBuf) -> Result<()> {
 
     app.watch_properties(&mut runtime)?;
 
+    app.register_devices(&mut runtime);
     runtime.on_readable(app_watch, move |app, watch| {
         watched(app, watch, watch_clipboard)
     })?;
@@ -150,21 +150,7 @@ pub(super) fn run(config: PathBuf, path: PathBuf) -> Result<()> {
         })?;
     }
 
-    runtime.on_readable(signal_fd, |app, _| {
-        if let Some(signals) = app.services.signals.as_mut() {
-            while let Some(event) = signals.read()? {
-                if event == SignalEvent::Stop {
-                    app.window.closed = true;
-                    break;
-                }
-            }
-        }
-
-        app.services.reap();
-        Ok(true)
-    })?;
-
-    runtime.run_until(&mut app, App::update)
+    Ok((app, runtime))
 }
 
 fn watched(app: &mut App, watch: &DirectoryWatch, clipboard: Option<WatchId>) -> Result<bool> {
@@ -192,15 +178,8 @@ fn watched(app: &mut App, watch: &DirectoryWatch, clipboard: Option<WatchId>) ->
     Ok(true)
 }
 
-impl Services {
-    fn reap(&mut self) {
-        self.children
-            .retain_mut(|child| matches!(child.try_wait(), Ok(None)));
-    }
-}
-
 impl App {
-    fn update(&mut self) -> Result<ControlFlow<(), Option<u64>>> {
+    pub(super) fn update(&mut self) -> Result<ControlFlow<(), Option<u64>>> {
         let now = monotonic_ns();
 
         if self.window.closed && !self.sidebar.edits.writing() {
@@ -217,6 +196,7 @@ impl App {
             return Ok(ControlFlow::Break(()));
         }
 
+        self.apply_window_request();
         let listing_due = self.slow_listing_due(now);
         wl::seat::dispatch_repeats(self, now);
 
@@ -243,6 +223,8 @@ impl App {
         }
 
         if self.window.first_frame == window::FirstFrame::Presented {
+            self.update_devices();
+
             if let Some(mounts) = self.services.pending_mounts.take() {
                 self.lanes.cancel(DEVICES_TOKEN);
                 self.lanes.load(
@@ -335,8 +317,15 @@ impl App {
         }
 
         self.text = Text::from_look(&settings.look);
+        let device_rows_changed = self.settings.device_rows != settings.device_rows;
         self.settings = settings;
+        self.lookup_archiver();
         self.reset_thumbnails();
+
+        if device_rows_changed {
+            self.refresh_devices();
+        }
+
         self.apply_filter();
         self.queue_places();
         self.relayout();

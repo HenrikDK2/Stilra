@@ -5,6 +5,7 @@ mod exif;
 mod options;
 mod reduced;
 pub(crate) use exif::header_dimensions;
+pub(crate) use exif::tiff_orientation;
 pub use exif::{Exif, jpeg_metadata};
 pub use options::{JpegScale, decode_jpeg};
 mod pixels;

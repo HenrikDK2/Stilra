@@ -60,6 +60,10 @@ impl App {
         }
     }
 
+    pub fn open_file(&mut self, path: PathBuf) {
+        self.probe_archive(path, super::ops_ui::ArchiveIntent::Open);
+    }
+
     fn list_changed(&mut self) {
         self.damage.add(self.layout.list.area());
         self.damage.add(self.layout.footer);
@@ -86,13 +90,24 @@ impl App {
     }
 
     pub fn popup_pointer(&mut self, event: PointerEvent) {
+        let Some(menu) = self.menu.as_mut() else {
+            return;
+        };
+
+        match event {
+            PointerEvent::Enter { x, y } | PointerEvent::Move { x, y } => {
+                menu.hover(Some((x as i32, y as i32)));
+            }
+            PointerEvent::Leave => menu.hover(None),
+            _ => {}
+        }
+
         if let PointerEvent::Button {
             pressed: true,
             button: BUTTON_LEFT,
             x,
             y,
         } = event
-            && let Some(menu) = self.menu.as_mut()
         {
             let action = menu.click(x as i32, y as i32, self.settings.hidden);
             menu.damage.add(menu.area);
@@ -135,6 +150,8 @@ impl App {
             Some(Command::Operation(Action::Bookmark)) => self.bookmark_current(),
             Some(Command::Operation(action)) => self.operation_action(action),
             Some(Command::PasteInto(path)) => self.paste_into(path),
+            Some(Command::Extract(path, folder)) => self.begin_extract(path, folder),
+            Some(Command::Compress(path)) => self.begin_compress(path),
             Some(Command::Bookmark(action, path)) => self.bookmark_menu(action, path),
             Some(Command::OpenWith(path)) => self.show_open_with(path),
             Some(Command::Properties(path)) => self.show_properties(path),
