@@ -14,6 +14,24 @@ const KEY_F11: u32 = 87;
 const KEY_F12: u32 = 88;
 const KEY_F13: u32 = 183;
 
+/// Modifier and lock keys pressed alone, as a nested session's host key.
+const MODIFIER_KEYS: [(&str, u32); 11] = [
+    ("left-ctrl", 29),
+    ("right-ctrl", 97),
+    ("left-shift", 42),
+    ("right-shift", 54),
+    ("left-alt", 56),
+    ("right-alt", 100),
+    ("left-super", 125),
+    ("right-super", 126),
+    ("menu", 127),
+    ("scroll-lock", 70),
+    ("pause", 119),
+];
+
+/// Evdev `KEY_RIGHTCTRL`: the default host key, as in VirtualBox.
+const KEY_RIGHT_CTRL: u32 = 97;
+
 /// Function keys F1 to F10 have consecutive codes; F11 and F12 sit elsewhere.
 const LOW_FUNCTION_KEYS: std::ops::RangeInclusive<u32> = 1..=10;
 
@@ -99,10 +117,52 @@ fn key_code(name: &str) -> Option<u32> {
         "f13" | "f14" | "f15" | "f16" | "f17" | "f18" | "f19" | "f20" | "f21" | "f22" | "f23"
         | "f24" => KEY_F13 + name[1..].parse::<u32>().unwrap() - 13,
         _ if name.len() == 1 => return printable_key_code(name),
-        _ => return low_function_key_code(name).or_else(|| raw_key_code(name)),
+        _ => {
+            return low_function_key_code(name)
+                .or_else(|| modifier_key_code(name))
+                .or_else(|| raw_key_code(name));
+        }
     };
 
     Some(code)
+}
+
+/// Maps `right-ctrl`, `menu` and the other `MODIFIER_KEYS` names.
+fn modifier_key_code(name: &str) -> Option<u32> {
+    MODIFIER_KEYS
+        .iter()
+        .find(|(key, _)| *key == name)
+        .map(|&(_, code)| code)
+}
+
+/// The key that releases a nested session's input capture (`nested-host-key`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HostKey {
+    /// Evdev key code.
+    pub code: u32,
+    /// The name as written, shown in the nested window title.
+    pub name: String,
+}
+
+impl Default for HostKey {
+    fn default() -> Self {
+        Self {
+            code: KEY_RIGHT_CTRL,
+            name: "Right Ctrl".into(),
+        }
+    }
+}
+
+impl HostKey {
+    /// Parses a key name such as `Right Ctrl`, `right-ctrl` or `F12`; spaces count as `-`.
+    pub(super) fn parse(text: &str) -> Option<Self> {
+        let name = text.to_ascii_lowercase().replace(' ', "-");
+
+        Some(Self {
+            code: key_code(&name)?,
+            name: text.into(),
+        })
+    }
 }
 
 /// Looks up a single printable character on the US keyboard rows.
