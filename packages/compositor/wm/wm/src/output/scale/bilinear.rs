@@ -1,5 +1,5 @@
 //! Fast bilinear path for untransformed 8-bit buffers: per-column taps are
-//! computed once per area, rows are read as packed words and two channels
+//! computed once per area, rows are read as packed words and four channels
 //! blend per multiply.
 
 use super::resample::{Area, Source};
@@ -8,8 +8,9 @@ use super::surface::Placement;
 /// Weight bits; weights run 0..=256.
 const WEIGHT_BITS: u32 = 8;
 const WEIGHT_ONE: u32 = 1 << WEIGHT_BITS;
-/// Even bytes of a pixel word (blue, red); odd bytes shift down onto them.
-const LANES: u32 = 0x00ff_00ff;
+/// The even bytes stay in the low word; the odd bytes move to the high word.
+const EVEN: u32 = 0x00ff_00ff;
+const ODD: u32 = 0xff00_ff00;
 
 /// One destination column or row: the first source index and the weight of
 /// the next one.
@@ -52,11 +53,16 @@ fn taps(
 /// Blends two pixel words: `weight` / 256 of `second` over `first`.
 #[inline]
 fn mix(first: u32, second: u32, weight: u32) -> u32 {
-    let keep = WEIGHT_ONE - weight;
-    let even = ((first & LANES) * keep + (second & LANES) * weight) >> WEIGHT_BITS;
-    let odd = ((first >> 8 & LANES) * keep + (second >> 8 & LANES) * weight) >> WEIGHT_BITS;
+    let expand = |word| u64::from(word & EVEN) | u64::from(word & ODD) << 24;
+    let first = expand(first);
+    let second = expand(second);
+    // Evaluate first * 256 + (second - first) * weight modulo 2^64.
+    // Each weighted sum fits in its 16-bit lane.
+    let weighted = (first << WEIGHT_BITS)
+        .wrapping_add(second.wrapping_sub(first).wrapping_mul(u64::from(weight)));
+    let result = weighted >> WEIGHT_BITS;
 
-    (even & LANES) | (odd & LANES) << 8
+    (result as u32 & EVEN) | ((result >> 24) as u32 & ODD)
 }
 
 /// Writes `area` of the physical image; `false` when this path does not apply.
