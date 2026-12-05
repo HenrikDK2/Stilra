@@ -23,12 +23,17 @@ use wayland_server::backend::ClientId;
 /// DRM fourcc of the only stream format: little-endian B, G, R, X bytes.
 pub(super) const XRGB8888: u32 = u32::from_le_bytes(*b"XR24");
 
+/// DRM_FORMAT_MOD_LINEAR, the only modifier of udmabuf slots.
+pub(super) const LINEAR: u64 = 0;
+
 /// Arguments of `create_session` the stream needs.
 pub(super) struct Create<'a> {
     pub(super) source: &'a WmShareSourceV1,
     pub(super) cursor_mode: WEnum<CursorMode>,
     pub(super) size_mode: WEnum<SizeMode>,
     pub(super) requested: (u32, u32),
+    /// Frontend app id; selects the per-app `share-dmabuf` policy.
+    pub(super) app_id: &'a str,
 }
 
 /// User data of a session: its stream id; 0 for sessions stopped at creation.
@@ -100,6 +105,7 @@ impl State {
         let object = init.init(id, SessionData(stream_id));
         let label = source.label(&self.desktop());
         let mut stream = Stream::new(stream_id, object, client.id(), source, area, fit, size, max);
+        stream.dmabuf = wm_core::config::App::share_dmabuf(&self.apps, request.app_id);
         negotiate(&mut stream, self.share.settings.keepalive_ms);
 
         if stream.traced() {
@@ -162,7 +168,7 @@ impl State {
     }
 }
 
-/// Send constraints, format, policy and done with the next serial.
+/// Send constraints, format, modifier, policy and done with the next serial.
 pub(crate) fn negotiate(stream: &mut Stream, keepalive_ms: u32) {
     let object = &stream.object;
     object.constraints(
@@ -172,8 +178,14 @@ pub(crate) fn negotiate(stream: &mut Stream, keepalive_ms: u32) {
         stream.max.1 as u32,
     );
     object.format(XRGB8888);
-    // Per-app share-dmabuf and keepalive arrive with the app keys.
-    object.policy(0, keepalive_ms);
+
+    // udmabuf slots are plain linear memory.
+    if stream.dmabuf && crate::capture::ring::udmabuf_usable() {
+        object.modifier(XRGB8888, (LINEAR >> 32) as u32, LINEAR as u32);
+    }
+
+    // Per-app keepalive arrives with the app keys.
+    object.policy(stream.dmabuf.into(), keepalive_ms);
     stream.serial += 1;
     object.done(stream.serial);
 }
@@ -214,17 +226,26 @@ impl Dispatch<WmShareSessionV1, SessionData> for State {
             serial,
             slots,
             fourcc,
-            modifiers: _,
+            modifiers,
             memory,
             max_width,
             max_height,
         } = request
         {
             let pool = init.init(id, PoolData(data.0));
+
+            // An array of native-endian u64 modifiers.
+            let linear = modifiers
+                .as_chunks::<{ size_of::<u64>() }>()
+                .0
+                .iter()
+                .any(|word| u64::from_ne_bytes(*word) == LINEAR);
+
             let request = PoolRequest {
                 serial,
                 slots,
                 fourcc,
+                linear,
                 memory,
                 max: (max_width, max_height),
             };

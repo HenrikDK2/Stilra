@@ -1,13 +1,15 @@
 //! `wm_share_pool_v1`: slot ring allocation and arming.
 
 use super::{
-    MEMORY,
     protocol::{
         wm_share_pool_v1::{self as pool, CaptureError, WmSharePoolV1},
         wm_share_session_v1::{self as session, WmShareSessionV1},
+        wm_share_v1::Memory,
     },
     session::{PoolData, XRGB8888, fail_pending},
 };
+
+use std::os::fd::AsFd;
 
 use super::super::*;
 use crate::{
@@ -25,6 +27,8 @@ pub(super) struct PoolRequest {
     pub(super) serial: u32,
     pub(super) slots: u32,
     pub(super) fourcc: u32,
+    /// `modifiers` holds LINEAR.
+    pub(super) linear: bool,
     pub(super) memory: u32,
     pub(super) max: (u32, u32),
 }
@@ -53,18 +57,28 @@ impl State {
         }
 
         let (width, height) = request.max;
+        let memfd = Memory::Memfd as u32;
+        let dmabuf = Memory::Dmabuf as u32;
+
+        // Memfd always; dma-bufs only for share-dmabuf apps that accept LINEAR.
+        let memory_offered = request.memory == memfd
+            || (request.memory == memfd | dmabuf && stream.dmabuf && request.linear);
+
         let valid = SLOT_RANGE.contains(&request.slots)
             && (1..=stream.max.0 as u32).contains(&width)
             && (1..=stream.max.1 as u32).contains(&height)
             && request.fourcc == XRGB8888
-            && request.memory == MEMORY;
+            && memory_offered;
 
         if !valid {
             object.post_error(session::Error::BadPool, "pool outside the constraints");
             return;
         }
 
-        let Ok(mut ring) = Ring::allocate(request.slots, width as i32, height as i32) else {
+        let with_dmabuf = request.memory & dmabuf != 0;
+
+        let Ok(mut ring) = Ring::allocate(request.slots, width as i32, height as i32, with_dmabuf)
+        else {
             pool.alloc_failed();
             return;
         };
@@ -75,11 +89,16 @@ impl State {
         for (index, slot) in ring.slots.iter().enumerate() {
             pool.slot_memfd(
                 index as u32,
-                std::os::fd::AsFd::as_fd(&slot.file),
+                slot.file.as_fd(),
                 0,
                 ring.stride as u32,
                 ring.size as u32,
             );
+
+            // One plane: the dma-buf wraps the same pages as the memfd.
+            if let Some(dmabuf) = &slot.dmabuf {
+                pool.slot_dmabuf(index as u32, 0, dmabuf.as_fd(), 0, ring.stride as u32);
+            }
         }
 
         pool.done(XRGB8888, 0, 0, width, height);
@@ -91,7 +110,11 @@ impl State {
         if stream.traced() {
             self.trace.push(Event::Capture(CaptureEvent::Format {
                 id,
-                kind: crate::capture::Kind::Shm,
+                kind: if with_dmabuf {
+                    crate::capture::Kind::Dmabuf
+                } else {
+                    crate::capture::Kind::Shm
+                },
                 fourcc: crate::capture::XRGB8888,
                 width: width as i32,
                 height: height as i32,

@@ -43,7 +43,7 @@ from config_flow import (
     overrides,
     panel_config,
 )
-from screenshare_config_flow import screenshare_config, screenshare_settings
+from screenshare_config_flow import screenshare_config, screenshare_dmabuf, screenshare_settings
 from protocol_flow import (
     clipboard,
     color_management,
@@ -264,6 +264,7 @@ if __name__ == "__main__":
             "panel-config": panel_config,
             "screenshare-config": screenshare_config,
             "screenshare-settings": screenshare_settings,
+            "screenshare-dmabuf": screenshare_dmabuf,
             "files-config": files_flow.files_config,
             "spawn": files_flow.spawn,
             "missing-components": missing_flow.missing_components,

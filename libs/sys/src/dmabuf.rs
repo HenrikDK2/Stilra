@@ -35,6 +35,7 @@ const UDMABUF_FLAGS_CLOEXEC: u32 = 0x01;
 
 // asm-generic/poll.h events.
 const POLLIN: i16 = 0x0001;
+const POLLOUT: i16 = 0x0004;
 const POLLERR: i16 = 0x0008;
 const POLLHUP: i16 = 0x0010;
 const POLLNVAL: i16 = 0x0020;
@@ -180,9 +181,20 @@ pub fn import_sync_file(
 
 /// Nonblocking readiness check. The same sync_file fd supports EPOLLIN.
 pub fn sync_file_ready(fd: BorrowedFd<'_>) -> io::Result<bool> {
+    poll_now(fd, POLLIN)
+}
+
+/// Nonblocking check that no fence (read or write) is pending on a dma-buf, so the
+/// CPU may overwrite it. One poll syscall; no sync_file is created.
+pub fn writable(fd: BorrowedFd<'_>) -> io::Result<bool> {
+    poll_now(fd, POLLOUT)
+}
+
+/// Poll one fd for `events` without blocking; errors on POLLERR, POLLHUP or POLLNVAL.
+fn poll_now(fd: BorrowedFd<'_>, events: i16) -> io::Result<bool> {
     let mut poll_entry = PollFd {
         fd: fd.as_raw_fd(),
-        events: POLLIN,
+        events,
         revents: 0,
     };
 
@@ -191,10 +203,10 @@ pub fn sync_file_ready(fd: BorrowedFd<'_>) -> io::Result<bool> {
         // live and writable for the whole call; a zero timeout never blocks.
         if unsafe { poll(&mut poll_entry, 1, 0) } >= 0 {
             if poll_entry.revents & (POLLERR | POLLHUP | POLLNVAL) != 0 {
-                return Err(io::Error::other("sync_file poll error"));
+                return Err(io::Error::other("dma-buf poll error"));
             }
 
-            return Ok(poll_entry.revents & POLLIN != 0);
+            return Ok(poll_entry.revents & events != 0);
         }
 
         let error = io::Error::last_os_error();

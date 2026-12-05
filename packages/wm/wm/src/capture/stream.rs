@@ -76,6 +76,8 @@ pub(crate) struct Stream {
     pub(crate) seq: u32,
     /// `capture-idle` traced for the pending capture.
     pub(crate) idle_traced: bool,
+    /// The portal app's `share-dmabuf`: pools may add udmabuf dma-bufs while `/dev/udmabuf` opens.
+    pub(crate) dmabuf: bool,
 }
 
 /// Size a new stream requests: the portal's choice, or `setting` applied to the source.
@@ -177,6 +179,7 @@ impl Stream {
             renegotiated: false,
             seq: 0,
             idle_traced: false,
+            dmabuf: false,
         };
 
         stream.place();

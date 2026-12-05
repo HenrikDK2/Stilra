@@ -296,11 +296,21 @@ fn negotiated(name: &str, serial: u32, offer: &Offer) -> String {
         .map(|fourcc| String::from_utf8_lossy(&fourcc.to_le_bytes()).into_owned())
         .collect();
 
+    let modifiers: Vec<String> = offer
+        .modifiers
+        .iter()
+        .map(|(fourcc, modifier)| {
+            let name = String::from_utf8_lossy(&fourcc.to_le_bytes()).into_owned();
+            format!("{name}:{modifier:#x}")
+        })
+        .collect();
+
     format!(
-        "negotiated {name} serial={serial} stream={} max={} formats={} policy={},{}",
+        "negotiated {name} serial={serial} stream={} max={} formats={} modifiers={} policy={},{}",
         offer.stream,
         offer.max,
         formats.join(","),
+        modifiers.join(","),
         offer.share_dmabuf,
         offer.keepalive_ms
     )

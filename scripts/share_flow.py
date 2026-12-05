@@ -48,7 +48,8 @@ def share_pool():
         assert bound[:2] == ["portal", "bound"], bound
         bound = fields(bound)
         assert int(bound["cursor"]) & 1, bound
-        assert bound["memory"] == "1", bound
+        # Memfd always; dmabuf (2) too where /dev/udmabuf is usable.
+        assert int(bound["memory"]) & 1, bound
         assert bound["private"] == "0", bound
         assert bound["config"] == "0,0,0,0,0,1,1", bound
 

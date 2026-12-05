@@ -1,14 +1,18 @@
 /*
  * Real libpipewire video consumer for `just share-real` (scripts/share-real).
  *
- * Usage: share_real_consumer FD TARGET [X,Y ...]
+ * Usage: share_real_consumer [--dmabuf] FD TARGET [X,Y ...]
  *
  * Connects through FD (from the ScreenCast portal's OpenPipeWireRemote) and
  * links to node TARGET (object.serial) like a browser would: MemFd/MemPtr
- * buffers, Header, VideoCrop and VideoDamage metas. Prints one line per event
- * on stdout:
+ * buffers, Header, VideoCrop and VideoDamage metas. With --dmabuf it offers
+ * a DmaBuf pod first, like OBS: LINEAR modifier, MANDATORY | DONT_FIXATE, so
+ * the producer fixates it; then the MemFd pod as fallback. DmaBuf planes are
+ * mapped once per buffer and read inside DMA_BUF_IOCTL_SYNC. Prints one line
+ * per event on stdout:
  *
- *   format WxH fmt=<spa video format id> modifier=<0|none>
+ *   fixating                      (Format with an unfixed modifier)
+ *   format WxH fmt=<spa video format id> modifier=<0x hex|none>
  *   frame seq=<n> pts=<ns> wake=<ns> size=<bytes> stride=<bytes> crop=x,y,w,h
  *         damage=<n> rects=x,y,w,h;... px=X,Y:RRGGBB;...
  *   state <name> [error]
@@ -24,6 +28,10 @@
 #include <string.h>
 #include <time.h>
 
+#include <linux/dma-buf.h>
+#include <sys/ioctl.h>
+#include <sys/mman.h>
+
 #include <pipewire/pipewire.h>
 #include <spa/debug/types.h>
 #include <spa/param/video/format-utils.h>
@@ -31,6 +39,7 @@
 
 #define MAX_PROBES 16
 #define MAX_DAMAGE 16
+#define DRM_FORMAT_MOD_LINEAR 0
 
 struct probe {
 	int x;
@@ -47,6 +56,14 @@ struct consumer {
 	struct spa_video_info_raw format;
 	struct probe probes[MAX_PROBES];
 	int probe_count;
+	/* --dmabuf: offer the DmaBuf pod first. */
+	int dmabuf;
+};
+
+/* CPU mapping of one DmaBuf plane, kept in pw_buffer.user_data. */
+struct plane_map {
+	void *pixels;
+	size_t size;
 };
 
 static uint64_t monotonic_ns(void)
@@ -126,6 +143,53 @@ static void print_damage(struct spa_buffer *buffer)
 	}
 }
 
+/* Bracket CPU reads of a DmaBuf plane (DMA_BUF_SYNC_START / _END). */
+static void sync_dmabuf(struct spa_buffer *buffer, uint64_t phase)
+{
+	struct dma_buf_sync sync = { .flags = phase | DMA_BUF_SYNC_READ };
+
+	if (ioctl((int)buffer->datas[0].fd, DMA_BUF_IOCTL_SYNC, &sync) < 0)
+		fprintf(stderr, "DMA_BUF_IOCTL_SYNC: %s\n", strerror(errno));
+}
+
+/* Map each DmaBuf plane once, as an importer would import it once. */
+static void on_add_buffer(void *data, struct pw_buffer *pw_buffer)
+{
+	struct spa_data *plane = &pw_buffer->buffer->datas[0];
+	struct plane_map *map;
+
+	if (plane->type != SPA_DATA_DmaBuf)
+		return;
+
+	map = calloc(1, sizeof(*map));
+	map->size = plane->maxsize + plane->mapoffset;
+	map->pixels = mmap(NULL, map->size, PROT_READ, MAP_SHARED, (int)plane->fd, 0);
+
+	if (map->pixels == MAP_FAILED) {
+		fprintf(stderr, "dmabuf mmap: %s\n", strerror(errno));
+		map->pixels = NULL;
+	} else {
+		map->pixels = (uint8_t *)map->pixels + plane->mapoffset;
+	}
+
+	pw_buffer->user_data = map;
+}
+
+static void on_remove_buffer(void *data, struct pw_buffer *pw_buffer)
+{
+	struct spa_data *plane = &pw_buffer->buffer->datas[0];
+	struct plane_map *map = pw_buffer->user_data;
+
+	if (map == NULL)
+		return;
+
+	if (map->pixels)
+		munmap((uint8_t *)map->pixels - plane->mapoffset, map->size);
+
+	free(map);
+	pw_buffer->user_data = NULL;
+}
+
 static void on_process(void *data)
 {
 	struct consumer *self = data;
@@ -147,6 +211,14 @@ static void on_process(void *data)
 	crop = spa_buffer_find_meta_data(buffer, SPA_META_VideoCrop, sizeof(*crop));
 	pixels = buffer->datas[0].data;
 	stride = buffer->datas[0].chunk->stride;
+
+	if (buffer->datas[0].type == SPA_DATA_DmaBuf) {
+		struct plane_map *map = pw_buffer->user_data;
+
+		pixels = map && map->pixels ? (const uint8_t *)map->pixels +
+				buffer->datas[0].chunk->offset : NULL;
+		sync_dmabuf(buffer, DMA_BUF_SYNC_START);
+	}
 
 	printf("frame seq=%" PRIu64 " pts=%" PRIi64 " wake=%" PRIu64 " size=%u stride=%d",
 			header ? header->seq : 0, header ? header->pts : -1, wake,
@@ -178,6 +250,9 @@ static void on_process(void *data)
 		print_probe(self, pixels, stride, &size, index);
 	}
 
+	if (buffer->datas[0].type == SPA_DATA_DmaBuf)
+		sync_dmabuf(buffer, DMA_BUF_SYNC_END);
+
 	printf("\n");
 	fflush(stdout);
 	pw_stream_queue_buffer(self->stream, pw_buffer);
@@ -190,7 +265,10 @@ static void on_param_changed(void *data, uint32_t id, const struct spa_pod *para
 	struct spa_pod_builder builder = SPA_POD_BUILDER_INIT(storage, sizeof(storage));
 	const struct spa_pod *params[4];
 	struct spa_video_info info = { 0 };
+	char modifier_text[24];
 	int32_t frame_bytes;
+	int data_types;
+	int modifier;
 
 	if (param == NULL || id != SPA_PARAM_Format)
 		return;
@@ -203,21 +281,34 @@ static void on_param_changed(void *data, uint32_t id, const struct spa_pod *para
 	if (spa_format_video_raw_parse(param, &self->format) < 0)
 		return;
 
+	modifier = (self->format.flags & SPA_VIDEO_FLAG_MODIFIER) != 0;
+
+	/* The producer fixates the modifier and renegotiates; wait for that Format. */
+	if (modifier && (self->format.flags & SPA_VIDEO_FLAG_MODIFIER_FIXATION_REQUIRED)) {
+		printf("fixating\n");
+		fflush(stdout);
+		return;
+	}
+
+	if (modifier)
+		snprintf(modifier_text, sizeof(modifier_text), "0x%" PRIx64, self->format.modifier);
+
 	printf("format %ux%u fmt=%s modifier=%s\n", self->format.size.width,
 			self->format.size.height,
 			spa_debug_type_find_short_name(spa_type_video_format, self->format.format),
-			(self->format.flags & SPA_VIDEO_FLAG_MODIFIER) ? "set" : "none");
+			modifier ? modifier_text : "none");
 	fflush(stdout);
 
 	frame_bytes = (int32_t)(self->format.size.width * self->format.size.height * 4);
+	data_types = modifier ? 1 << SPA_DATA_DmaBuf :
+			(1 << SPA_DATA_MemFd) | (1 << SPA_DATA_MemPtr);
 
 	params[0] = spa_pod_builder_add_object(&builder,
 			SPA_TYPE_OBJECT_ParamBuffers, SPA_PARAM_Buffers,
 			SPA_PARAM_BUFFERS_buffers, SPA_POD_CHOICE_RANGE_Int(4, 2, 8),
 			SPA_PARAM_BUFFERS_blocks, SPA_POD_Int(1),
 			SPA_PARAM_BUFFERS_size, SPA_POD_CHOICE_RANGE_Int(frame_bytes, 1, INT32_MAX),
-			SPA_PARAM_BUFFERS_dataType,
-			SPA_POD_CHOICE_FLAGS_Int((1 << SPA_DATA_MemFd) | (1 << SPA_DATA_MemPtr)));
+			SPA_PARAM_BUFFERS_dataType, SPA_POD_CHOICE_FLAGS_Int(data_types));
 	params[1] = spa_pod_builder_add_object(&builder,
 			SPA_TYPE_OBJECT_ParamMeta, SPA_PARAM_Meta,
 			SPA_PARAM_META_type, SPA_POD_Id(SPA_META_Header),
@@ -254,6 +345,8 @@ static const struct pw_stream_events stream_events = {
 	PW_VERSION_STREAM_EVENTS,
 	.state_changed = on_state_changed,
 	.param_changed = on_param_changed,
+	.add_buffer = on_add_buffer,
+	.remove_buffer = on_remove_buffer,
 	.process = on_process,
 };
 
@@ -264,10 +357,14 @@ static void on_quit(void *data, int signal_number)
 	pw_main_loop_quit(self->loop);
 }
 
-static const struct spa_pod *enum_format(struct spa_pod_builder *builder)
+/* EnumFormat; with `modifier`, a DmaBuf pod offering LINEAR for the producer to fixate. */
+static const struct spa_pod *enum_format(struct spa_pod_builder *builder, int modifier)
 {
-	return spa_pod_builder_add_object(builder,
-			SPA_TYPE_OBJECT_Format, SPA_PARAM_EnumFormat,
+	struct spa_pod_frame object;
+	struct spa_pod_frame choice;
+
+	spa_pod_builder_push_object(builder, &object, SPA_TYPE_OBJECT_Format, SPA_PARAM_EnumFormat);
+	spa_pod_builder_add(builder,
 			SPA_FORMAT_mediaType, SPA_POD_Id(SPA_MEDIA_TYPE_video),
 			SPA_FORMAT_mediaSubtype, SPA_POD_Id(SPA_MEDIA_SUBTYPE_raw),
 			SPA_FORMAT_VIDEO_format, SPA_POD_CHOICE_ENUM_Id(5,
@@ -283,7 +380,20 @@ static const struct spa_pod *enum_format(struct spa_pod_builder *builder)
 			SPA_FORMAT_VIDEO_framerate, SPA_POD_CHOICE_RANGE_Fraction(
 				&SPA_FRACTION(0, 1),
 				&SPA_FRACTION(0, 1),
-				&SPA_FRACTION(1000, 1)));
+				&SPA_FRACTION(1000, 1)),
+			0);
+
+	if (modifier) {
+		spa_pod_builder_prop(builder, SPA_FORMAT_VIDEO_modifier,
+				SPA_POD_PROP_FLAG_MANDATORY | SPA_POD_PROP_FLAG_DONT_FIXATE);
+		spa_pod_builder_push_choice(builder, &choice, SPA_CHOICE_Enum, 0);
+		/* Default, then the alternatives. */
+		spa_pod_builder_long(builder, DRM_FORMAT_MOD_LINEAR);
+		spa_pod_builder_long(builder, DRM_FORMAT_MOD_LINEAR);
+		spa_pod_builder_pop(builder, &choice);
+	}
+
+	return spa_pod_builder_pop(builder, &object);
 }
 
 static int parse_probes(struct consumer *self, int argc, char **argv)
@@ -307,11 +417,19 @@ int main(int argc, char **argv)
 	struct consumer self = { 0 };
 	uint8_t storage[1024];
 	struct spa_pod_builder builder = SPA_POD_BUILDER_INIT(storage, sizeof(storage));
-	const struct spa_pod *params[1];
+	const struct spa_pod *params[2];
+	uint32_t param_count = 0;
 	int fd;
 
+	if (argc > 1 && strcmp(argv[1], "--dmabuf") == 0) {
+		self.dmabuf = 1;
+		argv[1] = argv[0];
+		argv++;
+		argc--;
+	}
+
 	if (argc < 3 || parse_probes(&self, argc, argv) < 0) {
-		fprintf(stderr, "usage: %s FD TARGET [X,Y ...]\n", argv[0]);
+		fprintf(stderr, "usage: %s [--dmabuf] FD TARGET [X,Y ...]\n", argv[0]);
 		return 2;
 	}
 
@@ -339,11 +457,15 @@ int main(int argc, char **argv)
 				NULL));
 	pw_stream_add_listener(self.stream, &self.stream_listener, &stream_events, &self);
 
-	params[0] = enum_format(&builder);
+	/* DmaBuf pod first, MemFd fallback after it, as OBS orders them. */
+	if (self.dmabuf)
+		params[param_count++] = enum_format(&builder, 1);
+
+	params[param_count++] = enum_format(&builder, 0);
 
 	if (pw_stream_connect(self.stream, PW_DIRECTION_INPUT, PW_ID_ANY,
 			PW_STREAM_FLAG_AUTOCONNECT | PW_STREAM_FLAG_MAP_BUFFERS,
-			params, 1) < 0) {
+			params, param_count) < 0) {
 		fprintf(stderr, "stream connect failed\n");
 		return 1;
 	}

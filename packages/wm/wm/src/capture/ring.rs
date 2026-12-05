@@ -2,10 +2,20 @@
 //!
 //! Allocated once at `buffer_pool` at the pool's maximum size, never per frame.
 //! Pages commit on first write, so slots of a cropped stream cost only what is used.
+//! DmaBuf pools wrap each slot memfd as a linear udmabuf: same pages, no extra copy.
 
 use super::{damage::FrameDamage, target::Target};
-use std::{fs::File, io};
-use stilra_sys::shared_mapping::SharedMapping;
+use std::{
+    fs::File,
+    io,
+    os::fd::{AsFd, OwnedFd},
+};
+
+use stilra_sys::{
+    dmabuf::{self, Udmabuf},
+    shared_mapping::SharedMapping,
+};
+
 use wm_core::layout::Rect;
 
 const BYTES_PER_PIXEL: usize = 4;
@@ -15,13 +25,31 @@ const PAGE_SIZE: usize = 4096;
 /// Slots per pool the protocol allows.
 pub(crate) const SLOT_RANGE: std::ops::RangeInclusive<u32> = 2..=8;
 
+/// Whether `/dev/udmabuf` opens, so pools can add dma-bufs.
+pub(crate) fn udmabuf_usable() -> bool {
+    Udmabuf::open().is_ok()
+}
+
 /// One ring slot: its memfd, the copy target over it, and damage since its last write.
 pub(crate) struct Slot {
     pub(crate) file: File,
+    /// udmabuf over `file`, for DmaBuf pools.
+    pub(crate) dmabuf: Option<OwnedFd>,
     pub(crate) target: Target,
     pub(crate) damage: FrameDamage,
     /// Arm order while a `capture` is pending; the oldest armed slot fills first.
     armed: Option<u64>,
+}
+
+impl Slot {
+    /// No fence pending on the slot's dma-buf; memfd-only slots always are.
+    /// A failed poll counts as writable: the memfd write itself cannot fault.
+    fn writable(&self) -> bool {
+        match &self.dmabuf {
+            Some(fd) => dmabuf::writable(fd.as_fd()).unwrap_or(true),
+            None => true,
+        }
+    }
 }
 
 /// Every slot of one pool, all `width` x `height` XRGB8888 with one stride.
@@ -45,12 +73,14 @@ pub(crate) enum ArmError {
 }
 
 impl Ring {
-    /// Allocate `count` slots of `width` x `height`, each fully damaged.
-    pub(crate) fn allocate(count: u32, width: i32, height: i32) -> io::Result<Self> {
+    /// Allocate `count` slots of `width` x `height`, each fully damaged; with
+    /// `dmabuf`, each slot also gets a udmabuf over its memfd.
+    pub(crate) fn allocate(count: u32, width: i32, height: i32, dmabuf: bool) -> io::Result<Self> {
         let stride = width as usize * BYTES_PER_PIXEL;
         let size = (stride * height as usize).next_multiple_of(PAGE_SIZE);
         let full = FrameDamage::full(Rect::new(0, 0, width, height));
         let mut slots = Vec::with_capacity(count as usize);
+        let device = dmabuf.then(Udmabuf::open).transpose()?;
 
         for _ in 0..count {
             let file = stilra_sys::memory::anonymous_file()?;
@@ -58,8 +88,15 @@ impl Ring {
             stilra_sys::memory::seal_size(&file)?;
             let map = SharedMapping::read_write(&file, size)?;
 
+            // udmabuf needs the shrink seal set above and page-sized ranges.
+            let dmabuf = match &device {
+                Some(device) => Some(device.create(file.as_fd(), 0, size as u64)?),
+                None => None,
+            };
+
             slots.push(Slot {
                 file,
+                dmabuf,
                 target: Target::mapped(map, stride),
                 damage: full,
                 armed: None,
@@ -117,11 +154,16 @@ impl Ring {
         self.fresh
     }
 
-    /// The slot armed longest ago, if any capture is pending.
+    /// The slot armed longest ago and free of consumer fences, if any capture is pending.
+    ///
+    /// A dma-buf slot a consumer still reads (GPU import with a pending fence)
+    /// is skipped, never waited for; it stays armed and is retried after the
+    /// next compose.
     pub(crate) fn oldest_armed(&self) -> Option<usize> {
         (0..self.slots.len())
             .filter(|index| self.slots[*index].armed.is_some())
             .min_by_key(|index| self.slots[*index].armed)
+            .filter(|index| self.slots[*index].writable())
     }
 
     /// Clear the pending capture and damage of a slot just written.
