@@ -128,16 +128,19 @@ impl State {
         self.position_input_popups();
         crate::render::hdr_surface::visibility(self);
         self.resolve_effects();
-        let popup = self
-            .surfaces
+        let popup = self.grabbed_popup().filter(|_| !locked);
+        self.change_focus(popup.or(focus));
+    }
+
+    /// The topmost visible popup holding a grab.
+    fn grabbed_popup(&self) -> Option<u32> {
+        self.surfaces
             .iter()
             .rev()
-            .filter(|_| !locked)
             .find(|s| {
                 s.rect.is_some() && s.popup.as_ref().is_some_and(|p| p.grabbed && !p.dismissed)
             })
-            .map(|s| s.id);
-        self.change_focus(popup.or(focus));
+            .map(|s| s.id)
     }
 
     /// The generated xdg API consumes an owned state array. Serialize it once
