@@ -156,6 +156,7 @@ pub(crate) fn fake_planes(model: &PlaneModel) -> Vec<KmsPlane> {
 /// PLANE is `primary`, `overlayN` or `cursor` and MODIFIER defaults to LINEAR.
 #[derive(Default)]
 pub(crate) struct FakeDevice {
+    pub(crate) clock: bool,
     reject: Vec<(Slot, Format)>,
     noimport: Vec<[u8; 4]>,
     planes: Vec<KmsPlane>,
@@ -194,6 +195,11 @@ impl std::str::FromStr for FakeDevice {
             .split(',')
             .filter(|key| !key.is_empty() && *key != "default")
         {
+            if key == "clock" {
+                device.clock = true;
+                continue;
+            }
+
             match key.split_once('=') {
                 Some(("reject", value)) => {
                     let mut fields = value.split(':');

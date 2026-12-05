@@ -14,13 +14,20 @@ pub(in crate::backend::kms) struct ReadableInput {
     pub keyboard: bool,
 }
 
-pub(in crate::backend::kms) fn readable_inputs(verbose: bool) -> Result<Vec<ReadableInput>> {
+pub(in crate::backend::kms) fn open_new_inputs(
+    verbose: bool,
+    known: impl Fn(&std::path::Path) -> bool,
+) -> Result<Vec<ReadableInput>> {
     let mut devices = Vec::new();
 
     for input in device::inputs()?
         .into_iter()
         .filter(|i| i.keyboard || i.relative_pointer || i.absolute)
     {
+        if known(&input.node) {
+            continue;
+        }
+
         let opened =
             Device::open(&input.node).and_then(|d| Ok((d.capabilities()?, d.identity()?, d)));
         match opened {
@@ -54,9 +61,15 @@ pub(in crate::backend::kms) fn readable_inputs(verbose: bool) -> Result<Vec<Read
         }
     }
 
+    Ok(devices)
+}
+
+pub(in crate::backend::kms) fn readable_inputs(verbose: bool) -> Result<()> {
+    let devices = open_new_inputs(verbose, |_| false)?;
+
     if !devices.iter().any(|d| d.keyboard) {
         return Err("no readable keyboard; join the input group and log in again, or install a udev uaccess rule".into());
     }
 
-    Ok(devices)
+    Ok(())
 }

@@ -9,6 +9,26 @@ pub struct Mode {
     pub refresh_mhz: Option<i32>,
 }
 
+/// Variable refresh policy for a compatible KMS output.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Vrr {
+    Off,
+    On,
+    #[default]
+    Auto,
+}
+
+impl Vrr {
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "off" => Some(Self::Off),
+            "on" => Some(Self::On),
+            "auto" => Some(Self::Auto),
+            _ => None,
+        }
+    }
+}
+
 /// One `output NAME { ... }` block. Unset fields fall back to the
 /// unnamed `output { ... }` block or the backend default.
 ///
@@ -33,6 +53,7 @@ pub struct NamedOutput {
     pub mode: Option<Mode>,
     /// `hdr = yes|no`; `None` follows the output's capabilities.
     pub hdr: Option<bool>,
+    pub vrr: Option<Vrr>,
 }
 
 impl NamedOutput {
@@ -44,6 +65,7 @@ impl NamedOutput {
             position: None,
             mode: None,
             hdr: None,
+            vrr: None,
         }
     }
 }

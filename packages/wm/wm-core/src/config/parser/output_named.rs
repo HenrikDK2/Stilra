@@ -5,7 +5,7 @@ use super::output::scale_120;
 use super::*;
 use crate::config::{Mode, NamedOutput};
 
-const NAMED_OUTPUT_SETTINGS: &[&str] = &["enabled", "scale", "position", "mode", "hdr"];
+const NAMED_OUTPUT_SETTINGS: &[&str] = &["enabled", "scale", "position", "mode", "hdr", "vrr"];
 
 /// Largest logical coordinate accepted for `position`.
 const POSITION_LIMIT: i32 = 65_535;
@@ -37,6 +37,7 @@ pub(super) fn named_setting(
         "enabled" => value
             .flag("an output state", "yes", "no")
             .map(|enabled| output.enabled = enabled),
+        "vrr" => super::output::vrr(value).map(|policy| output.vrr = Some(policy)),
         "hdr" => value
             .flag("an HDR setting", "yes", "no")
             .map(|hdr| output.hdr = Some(hdr)),

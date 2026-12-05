@@ -8,27 +8,33 @@ Review found SysRq disabled, sshd inactive and the seat owner outside the input 
 2. Run `sudo systemctl start sshd`. From a second device, run `ssh <user>@<host>`, confirm `sudo -v` works and keep the login open.
 3. Run `sudo sysctl -w kernel.sysrq=1`. Record the KDE VT with `loginctl show-session "$XDG_SESSION_ID" -p VTNr --value`.
 4. Enable Adaptive Sync in the monitor OSD. Switch to a free text VT, log in, and record its number with `tty`.
-5. Run `nix develop -c scripts/dev/tty-check --dry-run`. Confirm the intended keyboard and pointer are readable and check connector, timing, planes and VRR floor.
+5. Run `nix develop -c scripts/dev/tty-check --dry-run`. Read-only discovery reports one connector per run. Pass `--card` and `--output` to choose it. Confirm the intended keyboard and pointer are readable and check connector, timing, planes and VRR floor.
 
 ## Run on the text VT
 
-    nix develop -c scripts/dev/tty-check --card card1 --output DP-1 --mode 5120x1440@119.97 --vrr fullscreen --launcher 'wofi --show drun'
+    nix develop -c scripts/dev/tty-check --card card1 --output DP-1 --mode 5120x1440@119.97 --vrr auto --launcher 'wofi --show drun'
 
 - Check background, cursor and OSD timing. Open two terminals with Super+Return. Check typing, repeat, pointer focus, clicks, scroll and launcher dismissal. Exercise the [Phase 1 bindings](phase1.md#keybindings).
-- Run a continuous redraw in foot. Compare tiled and fullscreen OSD refresh. Stop drawing and check the floor near 48 Hz or a panel-reported multiple. Repeat with fixed cadence under `--vrr off` and tiled adaptive cadence under `--vrr always`.
-- Switch to KDE and back. Check exclusive input, fresh scanout, cursor and colors. While Ctrl+Alt remain held, try another VT switch.
+- Run the VRR, timing, input and session checks below.
 - Exit with Super+Shift+E. Verify shell echo, keyboard and KDE. Repeat with Ctrl+Alt+Backspace and remote SIGTERM.
-- Inspect the printed directory's log and trace. Match frame and present sequence numbers. Check monotonic kernel timestamps and frame inactivity on an empty workspace.
 
 ## Recovery
 
 For a responsive compositor, try Ctrl+Alt+Backspace or Super+Shift+E. For a stall, use SSH first.
 
-1. From the verified SSH login, run `pkill -TERM -x wm` (target the test PID if multiple sessions exist).
-2. After two seconds, if still running, use `pkill -KILL -x wm`. Run `sudo chvt <KDE-VT>`. Restore keyboard translation on the test VT with `sudo kbd_mode -u -C /dev/ttyN`, substituting its recorded number.
+1. From the verified SSH login, run `kill -TERM <test-wm-pid>`.
+2. After two seconds, if still running, use `kill -KILL <test-wm-pid>`. Run `sudo chvt <KDE-VT>`. Restore keyboard translation on the test VT with `sudo kbd_mode -u -C /dev/ttyN`, substituting its recorded number.
 3. EVIOCGRAB keeps SysRq keystrokes from the kernel. Once the grab is released (for example, after SIGKILL), try Alt+SysRq+R, release the keys, then Ctrl+Alt+Fn. As a last resort use Alt+SysRq+S, U, B for sync, read-only remount and reboot.
 
-Relative pointers only. New devices are enumerated on VT return. HDR-on requires a PQ/BT.2020 scanout pipeline.
+## VRR, timing, input and session
+
+Run `just flow kms-vrr-plan kms-vrr-auto kms-vblank kms-session-hotplug` and `just gpu-flow` before the owner run. These exercise device-free planning and the fake clock, fake input nodes and Vulkan loss fallback.
+
+1. VRR property. With the monitor's Adaptive Sync enabled, run the text-VT command with `--dry-run` and each of `--vrr off`, `--vrr on`, and `--vrr auto`. Check the connector, EDID range, `VRR_ENABLED` property ID and initial values 0, 1 and 0 respectively. If the driver reports `capable=0`, all three must plan 0. For the live run, start under auto and compare a fullscreen Wayland game declaring `content-type=game` with that game tiled, and with a fullscreen terminal. Check the OSD and `kms-vrr` transitions to 1, 0 and 0. Vary the game's frame cap within the EDID range and check that OSD refresh follows commits. Stop rendering and check for no new compositor `frame` rows. Repeat with off and on to check fixed refresh and tiled VRR.
+2. Timing. Run with `--vrr off` at 5120x1440@119.97. From a terminal inside wm, run `nix develop -c sh -c '${CARGO_TARGET_DIR:-.target}/debug/examples/flow-client 75 presentation kms'` from the repo. Check for `clock 1` and `presented` rows with a period near 8.336 ms. Match their timestamps with `present_kernel_ns` for flips and `kms-vblank-ns` for feedback-only submissions. Then run `WM_BENCH_SIZE=5120x1440 nix develop -c sh -c '${CARGO_TARGET_DIR:-.target}/debug/wm-bench surface animate fullscreen'`. Match each `frame` ID to its `present` ID in the trace and compare `kms-repaint-deadline` with the following flip timestamp. The target lead is 1 ms. A roughly 9.3 ms gap indicates a missed refresh. Stop the client and check for no repaint deadline or frame rows after an empty workspace settles.
+3. Input hotplug. Leave the primary keyboard connected. Plug in a second USB keyboard and mouse while wm is active. Type into a terminal and check motion, scroll and clicks. Hold Shift on the second keyboard and unplug it. Type with the primary keyboard and check that Shift cleared. Hold a mouse button while unplugging the mouse and check that the grab ended. Replug both and repeat. Check `kms-input-add` and `kms-input-remove` in the trace and check that the compositor stayed running.
+4. Pause and resume. With the game redrawing, switch to KDE and back. Check a `kms-pause` row after the last in-flight `present`, no frames while away, and `kms-resume` followed by a fresh frame, input, cursor and colors. Plug a mouse in while away and check that it works on return. While Ctrl+Alt remain held, try another VT switch.
+5. Vulkan loss. On the prepared VT, make a private trigger directory with `trigger=$(mktemp -d "$XDG_RUNTIME_DIR/wm-loss.XXXXXXXX")`. Run the text-VT command with `WM_TEST_DEVICE_LOST=submit:$trigger/lose` in its environment, adding `--renderer vulkan --gpu-retry 1:5`. From SSH, touch the printed trigger path (`echo "$trigger/lose"` before launch) while frames are updating. Check one `gpu-device-lost` row, continued frames with matching pixels on the dumb buffer, and `gpu-restored` followed by GPU frames if reopen succeeds. Exit and check input and scanout in KDE.
 
 ## HDR scanout (unverified on hardware)
 

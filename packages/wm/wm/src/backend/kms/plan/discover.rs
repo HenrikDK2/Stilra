@@ -19,13 +19,7 @@ impl Plan {
         reason = "quality backlog: simplify branches"
     )]
     pub fn discover(opts: &Options) -> Result<Self> {
-        let policy = opts.vrr.as_deref().unwrap_or("fullscreen");
-
-        if !matches!(policy, "fullscreen" | "always" | "off") {
-            return Err("expected --vrr off|fullscreen|always".into());
-        }
-
-        let input_check = readable_inputs(opts.dry).map(drop);
+        let input_check = readable_inputs(opts.dry);
 
         let dry_input_check = if opts.dry {
             input_check
@@ -154,29 +148,23 @@ impl Plan {
                 let previous_metadata =
                     card.property_blob(&c.properties, drm::HDR_OUTPUT_METADATA)?;
                 let cp = card.properties(crtc, drm::CRTC)?;
-                let floor = if c
-                    .properties
-                    .get(drm::VRR_CAPABLE)
-                    .is_some_and(|p| p.value != 0)
-                    && cp.contains_key(drm::VRR_ENABLED)
-                {
-                    caps.as_ref()
-                        .and_then(|c| c.vrr.as_ref())
-                        .filter(|f| {
-                            hz(&mode) + 0.5 >= f64::from(f.value.min_hz)
-                                && hz(&mode) - 0.5 <= f64::from(f.value.max_hz)
-                        })
-                        .map_or(0, |f| f.value.min_hz)
-                } else {
-                    0
-                };
+                let vrr = super::vrr::Plan::new(opts, &name, &c.properties, &cp);
                 println!(
-                    "{} {name} {}x{}@{:.2}; VRR {policy}, floor {floor} Hz, initially off",
+                    "{} {name} {}x{}@{:.2}",
                     node.node.display(),
                     mode.hdisplay,
                     mode.vdisplay,
                     hz(&mode)
                 );
+                vrr.print();
+
+                if let Some(range) = caps.as_ref().and_then(|caps| caps.vrr.as_ref()) {
+                    println!(
+                        "EDID VRR range {}–{} Hz",
+                        range.value.min_hz, range.value.max_hz
+                    );
+                }
+
                 let mut props: Vec<(u32, String, u32, u64)> = Vec::new();
                 let mut add = |obj: u32, p: &Properties, key: &str, v: u64| -> Result<()> {
                     let prop = p
@@ -195,8 +183,8 @@ impl Plan {
                 add(crtc, &cp, "ACTIVE", 1)?;
                 add(crtc, &cp, "MODE_ID", 0)?;
 
-                if cp.contains_key("VRR_ENABLED") {
-                    add(crtc, &cp, "VRR_ENABLED", 0)?
+                if cp.contains_key(drm::VRR_ENABLED) {
+                    add(crtc, &cp, drm::VRR_ENABLED, vrr.initial().into())?
                 }
 
                 for key in ["GAMMA_LUT", "DEGAMMA_LUT", "CTM"] {
@@ -311,8 +299,7 @@ impl Plan {
                     plane: plane.id,
                     cursor: cursor.map(|p| p.id),
                     mode,
-                    floor,
-                    policy: policy.into(),
+                    vrr,
                     props,
                 });
             }

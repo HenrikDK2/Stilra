@@ -42,6 +42,8 @@ pub(super) fn print(dir: &Path, opts: &Options) -> Result<()> {
                 drm::MAX_BPC
             }
             ("GAMMA_LUT", []) => "GAMMA_LUT",
+            (drm::VRR_CAPABLE, []) => drm::VRR_CAPABLE,
+            (drm::VRR_ENABLED, []) => drm::VRR_ENABLED,
             ("ACTIVE", []) => "ACTIVE",
             ("GAMMA_LUT_SIZE", [size]) => {
                 p.values = vec![size.parse()?];
@@ -55,6 +57,12 @@ pub(super) fn print(dir: &Path, opts: &Options) -> Result<()> {
 
     let color = ConnectorPlan::new(opts.hdr, Some(&mut caps), &props, &formats, &opts.overrides);
     color.print();
+
+    if props.contains_key(drm::VRR_CAPABLE) || props.contains_key(drm::VRR_ENABLED) {
+        let name = opts.output.as_deref().unwrap_or("snapshot");
+        super::vrr::Plan::new(opts, name, &props, &props).print();
+    }
+
     super::print_dpms(props.get("ACTIVE"));
     print_gamma(&props, opts);
     color.print_restore();

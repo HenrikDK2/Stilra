@@ -60,8 +60,71 @@ def measure(size, policy, count):
     )
 
 
+def measure_kms(size, policy, count):
+    """Measure commit to callback with software pixels and the fake DRM clock."""
+    env = {"WM_BENCH_CONTENT": "video", "WM_BENCH_SIZE": size}
+    args = (
+        "--size",
+        size,
+        "--renderer",
+        "software",
+        "--planes",
+        "default",
+        "--kms-fake",
+        "clock",
+        "--vrr",
+        policy,
+    )
+
+    with session(*args, config="", env=env) as s:
+        client = s.process(
+            [BIN / "wm-bench", "surface", "step", "tearing"], stdin=sp.PIPE, stdout=sp.PIPE
+        )
+        line(client.stdout, b"shown")
+        latency = []
+        cpu = []
+
+        for step in range(count + 4):
+            start_cpu = cpu_time(s.wm.pid)
+            start = time.monotonic_ns()
+            client.stdin.write(b"next\n")
+            client.stdin.flush()
+            line(client.stdout, b"shown")
+
+            if step >= 4:
+                latency.append((time.monotonic_ns() - start) / 1000)
+                cpu.append((cpu_time(s.wm.pid) - start_cpu) / 1000)
+
+        before = sample(s.wm.pid)
+        time.sleep(1)
+        idle = sample(s.wm.pid)
+        events = s.finish()
+
+    assert ["kms-vrr", str(int(policy == "on"))] in events
+    assert any(row[0] == "present_kernel_ns" for row in events)
+    print(
+        json.dumps(
+            dict(
+                size=size,
+                mode=f"kms-fake-vrr-{policy}",
+                callback_p50_us=statistics.median(latency),
+                callback_p99_us=sorted(latency)[int(0.99 * count)],
+                cpu_p50_us=statistics.median(cpu),
+                cpu_p99_us=sorted(cpu)[int(0.99 * count)],
+                pss_kib=idle["pss_kib"],
+                idle_wakeups=idle["voluntary"] - before["voluntary"],
+            )
+        ),
+        flush=True,
+    )
+
+
 claim()
+count = 1 if "--smoke" in sys.argv else 100
 
 for size in ("1920x1080", "5120x1440"):
     for policy in ("off", "on"):
-        measure(size, policy, 1 if "--smoke" in sys.argv else 100)
+        if "--kms-fake" in sys.argv:
+            measure_kms(size, policy, count)
+        else:
+            measure(size, policy, count)

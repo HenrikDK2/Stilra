@@ -28,7 +28,7 @@ pub use input::{
 };
 
 pub use idle::Idle;
-pub use named_output::{Mode, NamedOutput};
+pub use named_output::{Mode, NamedOutput, Vrr};
 pub use outline::Outline;
 pub use parser::Diagnostic;
 pub use screenshare::{
@@ -135,6 +135,7 @@ pub enum XwaylandScale {
 #[derive(Default)]
 #[cfg_attr(test, derive(Debug, PartialEq))]
 pub struct Config {
+    pub vrr: Vrr,
     pub peak_nits: Option<f64>,
     pub min_nits: Option<f64>,
     pub color: ColorTuning,

@@ -1,3 +1,7 @@
+mod events;
+
+pub use events::Events;
+
 use std::{
     fs::File,
     io::{self, BufWriter, Write},
@@ -226,88 +230,5 @@ pub fn compose(s: &mut crate::state::State, measure: bool) {
     if changed {
         s.seq += 1;
         s.trace.push(crate::trace::Event::Number("frame", s.seq));
-    }
-}
-
-pub struct Events {
-    timer: stilra_sys::event::Timer,
-    tick: u64,
-    period: u64,
-    dump: Option<std::path::PathBuf>,
-    requested: bool,
-    /// `WM_TEST_ANIMATION_FRAMES`: directory that receives every completed frame.
-    record: Option<std::path::PathBuf>,
-    recorded: u64,
-}
-
-impl Events {
-    pub fn new(
-        poll: &stilra_sys::event::Poll,
-        refresh: u32,
-        dump: Option<std::path::PathBuf>,
-    ) -> io::Result<Self> {
-        use std::os::fd::AsFd;
-        let timer = stilra_sys::event::Timer::new()?;
-        poll.watch(timer.as_fd(), 5)?;
-        Ok(Self {
-            timer,
-            tick: 0,
-            period: 1_000_000_000 / u64::from(refresh),
-            dump,
-            requested: false,
-            record: std::env::var_os("WM_TEST_ANIMATION_FRAMES").map(Into::into),
-            recorded: 0,
-        })
-    }
-
-    pub fn tick(&mut self, state: &mut crate::State, refresh: u32) -> io::Result<()> {
-        self.timer.consume()?;
-        state
-            .trace
-            .push(crate::trace::Event::Number("callback-tick", self.tick));
-        self.tick = 0;
-        state.headless_tick(refresh);
-
-        Ok(())
-    }
-
-    pub fn arm(&mut self, state: &crate::State) -> io::Result<()> {
-        arm_callbacks(
-            &self.timer,
-            &mut self.tick,
-            self.period,
-            state.needs_headless_tick(),
-        )
-    }
-
-    pub fn request_dump(&mut self) {
-        self.requested = self.dump.is_some();
-    }
-
-    /// Writes a requested dump once the frame is complete and animations rest.
-    pub fn finish_dump(&mut self, state: &mut crate::State) -> io::Result<()> {
-        if let Some(directory) = &self.record
-            && state.seq != self.recorded
-        {
-            self.recorded = state.seq;
-            dump(&directory.join(format!("{:05}.ppm", state.seq)), state)?;
-        }
-
-        if self.requested
-            && !state.anim.active()
-            && !state.night.fading()
-            && !state.idle.veil.fading()
-            && !state.gpu_busy()
-            && !state.lease_import_pending()
-            && (state.gpu.is_none() || state.dirty.is_empty())
-        {
-            if let Some(path) = &self.dump {
-                dump(path, state)?;
-            }
-
-            self.requested = false;
-        }
-
-        Ok(())
     }
 }

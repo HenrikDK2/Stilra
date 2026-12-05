@@ -30,47 +30,25 @@ impl Session<'_> {
                     self.pending = None;
                     s.finish_dma_release();
 
-                    let ns =
-                        u64::from(e.seconds) * 1_000_000_000 + u64::from(e.microseconds) * 1000;
                     if e.page_flip {
                         self.displayed = s.presented.clone();
                         self.scanout_flipped(s);
-                        s.trace.push(Event::Number("present", e.user_data));
-                        s.trace.push(Event::Number("present_kernel_ns", ns));
                     }
 
-                    let frame = crate::handlers::presentation::Frame::kms(
-                        ns,
-                        e.sequence,
-                        &mut s.presentation_seq,
-                        if self.enabled {
-                            0
-                        } else {
-                            self.plan.refresh_mhz()
-                        },
-                        e.page_flip,
-                        e.page_flip && self.flip_mode == super::FlipMode::Async,
-                    );
+                    let asynchronous = e.page_flip && self.flip_mode == super::FlipMode::Async;
 
-                    for f in &mut s.surfaces {
-                        frame.complete(f, &s.wl_outputs, &mut s.trace);
-                        let n = std::mem::take(&mut f.submitted_callbacks);
-                        f.committed_callbacks -= n;
+                    let refresh = if self.enabled {
+                        0
+                    } else {
+                        self.plan.refresh_mhz()
+                    };
+                    self.timing
+                        .observe(super::timing::timestamp(&e), self.enabled || asynchronous);
+                    super::timing::complete(s, &e, refresh, asynchronous);
 
-                        for cb in f.callbacks.drain(..n) {
-                            cb.done((ns / 1_000_000) as u32)
-                        }
-                    }
-
-                    if self.releasing {
-                        self.finish_release()?
-                    } else if self.enabled {
-                        let interval = 1_000_000_000 / u64::from(self.plan.floor);
-                        self.timer.set(
-                            (ns + interval.saturating_sub(1_000_000))
-                                .saturating_sub(stilra_sys::time::monotonic_ns())
-                                .clamp(1, interval),
-                        )?
+                    if self.phase == super::Phase::Draining {
+                        self.finish_release()?;
+                        s.trace.push(Event::Number("kms-pause", s.seq));
                     }
                 }
             }
@@ -80,11 +58,24 @@ impl Session<'_> {
 
         if token == 7 {
             self.timer.consume()?;
-            self.due = true;
+
+            if let Some(deadline) = self.deadline.take() {
+                self.due = true;
+                s.trace
+                    .push(Event::Number("kms-repaint-deadline", deadline));
+            }
+
             return Ok(());
         }
 
-        let slot = (token - 16) as usize;
+        if token == super::hotplug::TOKEN {
+            return self.input_nodes_changed(s);
+        }
+
+        let Some(slot) = token.checked_sub(16).map(|slot| slot as usize) else {
+            return Ok(());
+        };
+
         let mut batch = [evdev::InputEvent::default(); 32];
 
         loop {
@@ -98,18 +89,7 @@ impl Session<'_> {
                 Ok(n) if n > 0 => n,
                 result => {
                     eprintln!("input disconnected: {result:?}");
-                    self.release_pressed(slot, s);
-                    self.inputs[slot] = None;
-
-                    if !self
-                        .inputs
-                        .iter()
-                        .flatten()
-                        .any(|device| device.is_keyboard)
-                    {
-                        eprintln!("last keyboard disconnected; ending KMS session");
-                        s.exit = true;
-                    }
+                    self.remove_input(slot, s);
 
                     return Ok(());
                 }

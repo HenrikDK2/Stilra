@@ -2,13 +2,18 @@ mod buffer;
 mod cursor;
 mod dispatch;
 mod draw;
+pub(crate) mod fake_clock;
 mod gpu_target;
+mod hotplug;
+mod phase;
 pub(crate) mod plan;
 mod routed;
 pub(crate) mod scanout;
 mod target;
-use crate::state::State;
+mod timing;
+use crate::{state::State, trace::Event};
 use buffer::Buffer;
+use phase::Phase;
 use plan::Result;
 pub use plan::{Options, Plan};
 use routed::Routed;
@@ -35,6 +40,8 @@ struct CursorPlane<'a> {
 
 struct KeyboardPointer {
     is_keyboard: bool,
+    path: std::path::PathBuf,
+    node: hotplug::Node,
     device: evdev::Device,
     pressed: [bool; 280],
     dropped: bool,
@@ -51,9 +58,9 @@ pub struct Session<'a> {
     tty: &'a Console,
     poll: &'a Poll,
     watchdog: &'a StallWatchdog,
-    active: bool,
-    releasing: bool,
+    phase: Phase,
     inputs: Vec<Option<KeyboardPointer>>,
+    hotplug: stilra_sys::inotify::DirectoryWatch,
     held: [u32; 280],
     vt_keys: u16,
     buffers: [Buffer; 2],
@@ -67,7 +74,8 @@ pub struct Session<'a> {
     displayed: Option<crate::render::direct::DirectPresent>,
     flip_mode: FlipMode,
     enabled: bool,
-    driver: Option<(u32, u64)>,
+    timing: timing::Timing,
+    deadline: Option<u64>,
     timer: Timer,
     due: bool,
     vblank_cookie: u64,
@@ -154,6 +162,7 @@ impl<'a> Session<'a> {
             }
         }
 
+        let hotplug = hotplug::watch(poll)?;
         let timer = Timer::new()?;
         poll.watch(timer.as_fd(), 7)?;
         poll.watch(card.as_fd(), 6)?;
@@ -162,9 +171,9 @@ impl<'a> Session<'a> {
             watchdog,
             plan,
             tty,
-            active: true,
-            releasing: false,
+            phase: Phase::Active,
             inputs: vec![],
+            hotplug,
             held: [0; 280],
             vt_keys: 0,
             buffers,
@@ -178,7 +187,8 @@ impl<'a> Session<'a> {
             displayed: None,
             flip_mode: FlipMode::Vsync,
             enabled: false,
-            driver: None,
+            timing: timing::Timing::new(plan.refresh_mhz()),
+            deadline: None,
             timer,
             due: false,
             vblank_cookie: u64::MAX,
@@ -189,81 +199,6 @@ impl<'a> Session<'a> {
             cursor_generation: 0,
             cursor: Rect::new(0, 0, 12, 20),
         })
-    }
-
-    fn open_inputs(&mut self, state: &mut State) -> Result<()> {
-        let mut keyboard = false;
-        let mut num_lock = None;
-
-        for input in plan::readable_inputs(false)? {
-            let plan::ReadableInput {
-                path,
-                name,
-                device: mut d,
-                kind,
-                keyboard: is_keyboard,
-            } = input;
-            let Some(mut routed) = Routed::classify(kind, &name, &d) else {
-                continue;
-            };
-
-            if is_keyboard && let Ok(writable) = evdev::Device::open_with_led_control(&path) {
-                d = writable;
-            }
-
-            if matches!(
-                kind,
-                evdev::Kind::Keyboard | evdev::Kind::Mouse | evdev::Kind::Touchpad
-            ) && let Err(e) = d.grab(true)
-            {
-                eprintln!("skipping {}: {e}", path.display());
-                continue;
-            }
-
-            let keys = match d.key_state() {
-                Ok(keys) => keys,
-                Err(e) => {
-                    eprintln!("skipping {}: cannot read key state: {e}", path.display());
-                    continue;
-                }
-            };
-
-            let mut pressed = [false; 280];
-
-            for i in [29, 97, 56, 100, 42, 54, 125, 126] {
-                pressed[i] = keys[i / 8] & (1 << (i % 8)) != 0;
-                self.held[i] += u32::from(pressed[i]);
-            }
-
-            self.poll.watch(d.as_fd(), 16 + self.inputs.len() as u64)?;
-
-            if let Some(device) = &mut routed {
-                device.register(state);
-            }
-
-            if is_keyboard && num_lock.is_none() {
-                num_lock = d.num_lock_led().ok().flatten();
-            }
-
-            keyboard |= is_keyboard;
-            self.inputs.push(Some(KeyboardPointer {
-                is_keyboard,
-                device: d,
-                pressed,
-                dropped: false,
-                routed,
-            }))
-        }
-
-        if !keyboard {
-            return Err("no accessible evdev keyboard for emergency exit".into());
-        }
-
-        if let Some(enabled) = num_lock.or_else(|| self.tty.num_lock_led().ok()) {
-            state.set_num_lock(enabled);
-        }
-
-        Ok(())
     }
 
     fn drop_master(&mut self) -> io::Result<()> {
@@ -289,14 +224,19 @@ impl<'a> Session<'a> {
     fn finish_release(&mut self) -> Result<()> {
         self.drop_master()?;
         self.tty.release()?;
-        self.active = false;
-        self.releasing = false;
+        self.phase = Phase::Paused;
 
         Ok(())
     }
 
     pub fn switch(&mut self, release: bool, s: &mut State) -> Result<()> {
-        if self.active != release || self.releasing || !self.tty.active()? {
+        let required = if release {
+            Phase::Active
+        } else {
+            Phase::Paused
+        };
+
+        if self.phase != required || !self.tty.active()? {
             return Ok(());
         }
 
@@ -311,11 +251,13 @@ impl<'a> Session<'a> {
             self.held.fill(0);
             self.vt_keys = 0;
             s.reset_input();
-            self.timer.set(0)?;
-            self.releasing = true;
+            self.cancel_repaint()?;
 
-            if self.pending.is_none() {
-                self.finish_release()?
+            if self.pending.is_some() {
+                self.phase.pause(true);
+            } else {
+                self.finish_release()?;
+                s.trace.push(Event::Number("kms-pause", s.seq));
             }
         } else {
             self.tty.acquire()?;
@@ -326,10 +268,11 @@ impl<'a> Session<'a> {
             }
 
             self.plan.card.set_master()?;
-            self.active = true;
+            self.phase = Phase::Active;
             self.modeset = true;
-            self.due = false;
-            s.dirty.add(s.bounds())
+            self.timing = timing::Timing::new(self.plan.refresh_mhz());
+            s.dirty.add(s.bounds());
+            s.trace.push(Event::Number("kms-resume", s.seq));
         }
 
         Ok(())
@@ -338,7 +281,7 @@ impl<'a> Session<'a> {
 
 impl Drop for Session<'_> {
     fn drop(&mut self) {
-        if self.active {
+        if self.phase != Phase::Paused {
             let _ = self.drop_master();
         }
     }

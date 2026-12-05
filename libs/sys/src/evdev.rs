@@ -108,6 +108,11 @@ impl Device {
         Ok(Self(file))
     }
 
+    /// Metadata of the open node, which can differ from a replacement at its path.
+    pub fn metadata(&self) -> io::Result<std::fs::Metadata> {
+        self.0.metadata()
+    }
+
     /// Run the evdev read request `number`, which fills `buffer`.
     fn query(&self, number: usize, buffer: &mut [u8]) -> io::Result<usize> {
         let request = io_read(EVDEV_IOCTL_TYPE, number, buffer.len());
