@@ -18,7 +18,6 @@ Behavior lives in `phase1.md`, history in git. Slice done: remove it from **Now*
 | Lock leftovers: lock surface per output, captures blank while locked, lock uses XKB layouts | session |
 | OSD + power menu | shell |
 | Nested window at host scale (no host resample, sharp text) | nested |
-| Panel: brightness on external monitors, night light tile, keyboard layout indicator | panel |
 | Flaky flows under load (floating, animation-input, panel-*, color-night-fade, client-scale-wallpaper) | tests |
 
 ## Next (unblocked, not started)
@@ -46,6 +45,7 @@ Behavior lives in `phase1.md`, history in git. Slice done: remove it from **Now*
 ## Done
 
 - **Panel:** rail (clicks, installed apps, switcher, menu, tooltips, urgency), dashboard accordion (inline cards, per-app volume with icon and mute), calendar popup, sharp small text.
+- **Panel system controls:** external output brightness, Night light toggle with schedule state, clickable keyboard layout indicator.
 - **Screen sharing:** portal screencast/screenshot, LIVE chip, PickColor, GlobalShortcuts with approval dialog, cursor modes, data-control, primary selection.
 - **GPU (decision 0003):** Vulkan renderer, effects, planes, KMS scanout and GPU targets (fake device), Vulkan KMS draw, HDR output stage with XR30/PQ scanout, zero-copy dma-bufs, udmabuf, explicit sync, device-lost fallback, YCbCr sampling.
 - **Scale:** output scale, fractional scale in wm and `stilra-wlclient`, viewporter, XWayland native scaling, window geometry, client cursors, KMS cursor plane.

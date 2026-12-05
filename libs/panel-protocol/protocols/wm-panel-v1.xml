@@ -155,5 +155,18 @@
       </description>
       <arg name="scheduled" type="uint"/>
     </event>
+    <request name="next_keyboard_layout" since="5">
+      <description summary="cycle configured layouts">
+        Selects the next configured layout, wrapping to the first. Has no
+        effect if the seat has fewer than two configured layouts.
+      </description>
+    </request>
+    <event name="keyboard_layout_switchable" since="5">
+      <description summary="whether the seat has multiple layouts">
+        Switchable is 1 when the seat has at least two configured layouts.
+        Sent immediately before keyboard_layout.
+      </description>
+      <arg name="switchable" type="uint"/>
+    </event>
   </interface>
 </protocol>

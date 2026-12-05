@@ -64,6 +64,9 @@ pub struct Desktop {
     urgent: [Vec<String>; 10],
     changed_sketch: [bool; 10],
     pub changed: bool,
+    pub layout: Option<crate::widgets::status::LayoutLabel>,
+    layout_switchable: bool,
+    pub layout_changed: bool,
 }
 
 impl Workspaces for Desktop {

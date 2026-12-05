@@ -7,7 +7,10 @@ import subprocess as sp
 from pathlib import Path
 
 from flow_session import BIN, HELPER, line, scratch, session
+from color_tuning_flow import reconfigure
 from panel_drawer_flow import click, frame, pixel
+from panel_fixture import started
+from panel_geometry import chevron_center, level_center
 
 FONT = Path(__file__).resolve().parents[2] / "libs/font/tests/fixtures/NotoSans.ttf"
 APP = "rail-app"
@@ -97,3 +100,42 @@ def click_middle(current, x, y):
             return status
 
     return 0
+
+
+def panel_rail_layout():
+    """A single layout hides its cell. Two layouts show a label that changes on click."""
+    height = 360
+    center = level_center(height, 0)
+
+    with started(size="448x360", config="keyboard-layouts = us\n") as fixture:
+        fixture.panel.wait(rb'\.keyboard_layout, \(0, Some\("us"\)\)')
+        fixture.rail_ready(chevron_center(height), center)
+
+        def label_pixels(shot):
+            x, y = center
+
+            return tuple(
+                fixture.pixel(shot, col, row)
+                for row in range(y - 8, y + 8)
+                for col in range(x - 10, x + 10)
+            )
+
+        single = label_pixels(fixture.frame())
+        reconfigure(fixture.current, "keyboard-layouts = us,de\n")
+        initial = fixture.until(lambda shot: label_pixels(shot) != single)
+        us = label_pixels(initial)
+
+        fixture.pointer.click(center)
+        fixture.panel.wait(rb'\.keyboard_layout, \(1, Some\("de"\)\)')
+        fixture.pointer.move((400, 150))
+        fixture.until(lambda shot: label_pixels(shot) not in (us, single))
+
+        fixture.pointer.click(center)
+        fixture.panel.wait(rb'\.keyboard_layout, \(0, Some\("us"\)\)')
+        fixture.pointer.move((400, 150))
+        fixture.until(lambda shot: label_pixels(shot) == us)
+
+        reconfigure(fixture.current, "keyboard-layouts = us\n")
+        fixture.until(lambda shot: label_pixels(shot) == single)
+        events = fixture.current.finish()
+        assert ["keyboard-layout", "1", "de"] in events, events

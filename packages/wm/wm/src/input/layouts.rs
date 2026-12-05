@@ -118,6 +118,10 @@ impl Layouts {
         (self.index as u32, &self.active().name)
     }
 
+    pub fn switchable(&self) -> bool {
+        self.prepared.choices.len() > 1
+    }
+
     pub fn alt_masks(&self) -> (u32, u32) {
         (ALT | self.prepared.level_three, self.active().right_alt)
     }
@@ -184,13 +188,11 @@ impl State {
             return;
         };
 
-        let count = layouts.prepared.choices.len();
-
-        if count < 2 {
+        if !layouts.switchable() {
             return;
         }
 
-        layouts.index = (layouts.index + 1) % count;
+        layouts.index = (layouts.index + 1) % layouts.prepared.choices.len();
         self.modifiers(self.mods);
         self.trace_layout();
     }

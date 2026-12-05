@@ -281,6 +281,12 @@ fn activate_drawer(screen: &mut crate::Screen, keyboard: bool) {
             return;
         }
         Kind::Status(_) => Origin::Status,
+        Kind::Layout(_) => {
+            screen
+                .rail_actions
+                .push(crate::rail_actions::RailAction::NextLayout);
+            return;
+        }
         Kind::Cell(_) | Kind::Dock(_) => {
             screen
                 .rail_actions

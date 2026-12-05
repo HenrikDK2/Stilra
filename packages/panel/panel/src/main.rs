@@ -27,7 +27,6 @@ mod text;
 mod widgets;
 
 use clock::{ClockReading, ClockSource};
-use providers::Status;
 use screen::Screen;
 use std::{collections::BTreeMap, error::Error, os::fd::AsFd};
 use stilra_ui::Text;
@@ -202,33 +201,6 @@ impl State {
             }
         }
     }
-
-    fn update_status(&mut self, services: &services::Services) {
-        let indicators = services.indicators();
-
-        for screen in self.screens.values_mut() {
-            screen.refresh_details(services, true);
-
-            if let Some(rail) = &mut screen.rail {
-                rail.update_status(indicators, |index| screen.dirty[index] = true);
-            }
-
-            screen.update_controls(services, &indicators);
-        }
-    }
-
-    fn update_color(&mut self, services: &mut services::Services) {
-        if services.color == self.color {
-            return;
-        }
-
-        services.color = self.color;
-        let indicators = services.indicators();
-
-        for screen in self.screens.values_mut() {
-            screen.update_controls(services, &indicators);
-        }
-    }
 }
 
 fn run() -> Result<()> {
@@ -274,7 +246,7 @@ fn run() -> Result<()> {
     loop {
         queue.dispatch_pending(&mut state)?;
 
-        state.update_color(&mut content.services);
+        state.update_panel_status(&mut content.services);
         state.apply_commands(&mut content.services, &poll);
         state.apply_rail_actions(&mut content.dock, path.as_deref());
         state.arm_tooltip(&tooltip)?;

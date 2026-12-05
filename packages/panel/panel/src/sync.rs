@@ -1,5 +1,7 @@
 //! Brings screens up to date with the desktop and paints them, once per loop pass.
 
+use crate::providers::{Indicator, Status};
+use crate::services::Services;
 use crate::{Content, Result, State};
 use wayland_client::{
     QueueHandle,
@@ -9,6 +11,50 @@ use wayland_client::{
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::ZwlrLayerShellV1;
 
 impl State {
+    /// Updates rails and dashboards after system or media service events.
+    pub fn update_status(&mut self, services: &Services) {
+        let indicators = services.indicators();
+        self.update_rails(indicators);
+
+        for screen in self.screens.values_mut() {
+            screen.refresh_details(services, true);
+            screen.update_controls(services, &indicators);
+        }
+    }
+
+    fn update_rails(&mut self, indicators: [Option<Indicator>; 10]) {
+        for screen in self.screens.values_mut() {
+            if let Some(rail) = &mut screen.rail {
+                rail.update_status(indicators, self.desktop.layout, |index| {
+                    screen.dirty[index] = true
+                });
+            }
+        }
+    }
+
+    /// Applies changes from the last batch of wm panel protocol events.
+    pub fn update_panel_status(&mut self, services: &mut Services) {
+        let layout_changed = std::mem::take(&mut self.desktop.layout_changed);
+        let color_changed = services.color != self.color;
+
+        if !layout_changed && !color_changed {
+            return;
+        }
+
+        services.color = self.color;
+        let indicators = services.indicators();
+
+        if layout_changed {
+            self.update_rails(indicators);
+        }
+
+        if color_changed {
+            for screen in self.screens.values_mut() {
+                screen.update_controls(services, &indicators);
+            }
+        }
+    }
+
     /// Brings every rail up to date with the desktop: marks, or a new layout when pills or
     /// app tiles came or went.
     pub fn sync_desktop(&mut self, content: &mut Content) {
