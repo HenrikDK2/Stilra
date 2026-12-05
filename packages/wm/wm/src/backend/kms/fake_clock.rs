@@ -129,6 +129,10 @@ impl Clock {
         Ok(())
     }
 
+    pub(in crate::backend) fn seat_events_pending(&self) -> bool {
+        self.seat.as_ref().is_some_and(seat::Fixture::has_events)
+    }
+
     pub(in crate::backend) fn seat_event(
         &mut self,
         state: &mut State,

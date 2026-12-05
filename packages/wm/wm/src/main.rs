@@ -206,7 +206,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     starts.configure(&s)?;
 
     while !s.exit {
-        let token = backend::kms::devices::wait(devices.as_ref(), watchdog.as_ref(), &poll)?;
+        let token = backend::wait(&headless, devices.as_ref(), watchdog.as_ref(), &poll)?;
 
         match token {
             handlers::linux_dmabuf::fence::TOKEN => s.ready_dma(),
