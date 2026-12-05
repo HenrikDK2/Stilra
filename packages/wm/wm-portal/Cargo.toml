@@ -12,6 +12,7 @@ path = "src/main.rs"
 
 [dependencies]
 stilra-color = { workspace = true }
+stilra-config = { workspace = true }
 stilra-dbus = { workspace = true }
 stilra-image = { workspace = true }
 stilra-os = { workspace = true }

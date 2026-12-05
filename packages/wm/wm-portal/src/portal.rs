@@ -65,8 +65,10 @@ pub fn serve() -> io::Result<()> {
     let frontend = Frontend::watch(&mut bus)?;
     let name = own_name(bus.connection_mut(), NAME, DO_NOT_QUEUE)?;
 
+    let (remember, max_fps) = initial_config();
     let wm = WmLink::connect();
-    let streams = streams::from_environment(wm.is_some());
+    let mut streams = streams::from_environment(wm.is_some());
+    streams.set_max_fps(max_fps);
 
     let mut portal = Portal {
         bus,
@@ -81,7 +83,7 @@ pub fn serve() -> io::Result<()> {
         shortcuts: GlobalShortcuts::new(),
         wm,
         notices: Vec::new(),
-        remember: true,
+        remember,
         wm_events: Vec::new(),
         wm_requests: Vec::new(),
     };
@@ -91,6 +93,36 @@ pub fn serve() -> io::Result<()> {
     }
 
     portal.run()
+}
+
+fn initial_config() -> (bool, u32) {
+    const DEFAULT: &str = include_str!("default.conf");
+    let path = std::env::var_os("STILRA_CONFIG_FILE").map(std::path::PathBuf::from);
+    let source = stilra_config::load_block(path.as_deref(), "screenshare", DEFAULT).unwrap_or_else(
+        |error| {
+            eprintln!("wm-portal: cannot load defaults: {error}");
+            DEFAULT.to_owned()
+        },
+    );
+    let mut remember = true;
+    let mut max_fps = 0;
+    let settings = stilra_config::block_settings(DEFAULT, "screenshare")
+        .chain(stilra_config::block_settings(&source, "screenshare"));
+
+    for (key, value) in settings {
+        match (key, value) {
+            ("remember", "ask" | "never") => remember = value == "ask",
+            ("max-fps", "auto") => max_fps = 0,
+            ("max-fps", value) => {
+                if let Ok(value @ 15..=240) = value.parse() {
+                    max_fps = value;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    (remember, max_fps)
 }
 
 fn portal_objects() -> ObjectServer {

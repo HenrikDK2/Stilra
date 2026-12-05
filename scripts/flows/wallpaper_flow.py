@@ -50,7 +50,8 @@ def png(kind, depth, interlace):
 
 
 def launch(s, binary, line, *args):
-    p = s.process([binary, *args], env={"WAYLAND_DEBUG": "1"}, stderr=sp.PIPE)
+    env = {"WAYLAND_DEBUG": "1", "XDG_CONFIG_HOME": str(s.path / "wallpaper-config")}
+    p = s.process([binary, *args], env=env, stderr=sp.PIPE)
     line(p.stderr, rb"wl_surface.*\.enter")
 
     return p
@@ -226,7 +227,8 @@ def formats(session, binary, line):
             (broken / f"{i}.png").write_bytes(bad)
 
         (broken / "z.pgm").write_bytes(b"P2 1 1 1 1")
-        proc = s.process([binary,"-i",broken,"--order","sorted"], env={"WAYLAND_DEBUG": "1"}, stderr=sp.PIPE)
+        env = {"WAYLAND_DEBUG": "1", "XDG_CONFIG_HOME": str(s.path / "wallpaper-config")}
+        proc = s.process([binary,"-i",broken,"--order","sorted"], env=env, stderr=sp.PIPE)
 
         try:
             errors = []

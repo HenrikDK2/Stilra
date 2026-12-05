@@ -9,6 +9,7 @@ const MIN_TILE: i32 = 5;
 
 /// Configured gap sizes; `None` means no gap.
 #[derive(Clone, Copy, Default)]
+#[cfg_attr(test, derive(Debug, PartialEq))]
 pub(crate) struct Gaps {
     pub inner: Option<i32>,
     pub outer: Option<i32>,
@@ -70,6 +71,7 @@ fn spacing(length: i32, parts: i32, gaps: GapSizes) -> Spacing {
 /// Slots are window positions in stacking order. The first `explicit_slots`
 /// slots belong to the column chosen in the layout definition; later slots
 /// stack in the `overflow` column.
+#[cfg_attr(test, derive(Debug, PartialEq))]
 pub struct Layout {
     pub(crate) gaps: Gaps,
     pub name: String,
@@ -82,6 +84,7 @@ pub struct Layout {
     keep_empty: bool,
 }
 
+#[cfg_attr(test, derive(Debug, PartialEq))]
 struct Column {
     /// Relative width against the other visible columns.
     weight: f64,

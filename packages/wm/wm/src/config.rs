@@ -1,96 +1,13 @@
-use crate::input::layouts::PreparedLayouts;
 use crate::{input::KeyRoute, state::State};
 use std::io;
-use std::path::{Path, PathBuf};
-use wm_core::config::{Config, Diagnostic};
+use std::path::Path;
+use wm_core::config::Config;
 
+mod source;
 pub(crate) mod startup;
 
-/// The `--config` path, else `$XDG_CONFIG_HOME/stilra/config` (`~/.config/stilra/config`).
-pub fn path(explicit: Option<PathBuf>) -> Option<PathBuf> {
-    explicit.or_else(|| stilra_os::xdg::config_home().map(|dir| dir.join("stilra/config")))
-}
-
-pub fn watch(path: Option<&Path>, enabled: bool) -> io::Result<Option<stilra_sys::inotify::Watch>> {
-    path.filter(|_| enabled)
-        .map(stilra_sys::inotify::Watch::new)
-        .transpose()
-}
-
-pub(crate) struct Loaded {
-    pub config: Config,
-    pub keyboard: Option<PreparedLayouts>,
-}
-
-pub fn startup(loaded: Result<Loaded, Vec<String>>, modifier: u32) -> (Loaded, Vec<String>) {
-    match loaded {
-        Ok(config) => (config, Vec::new()),
-        Err(errors) => (
-            Loaded {
-                config: Config::parse("", modifier).expect("built-in configuration"),
-                keyboard: None,
-            },
-            errors,
-        ),
-    }
-}
-
-pub fn read_config(
-    path: Option<&Path>,
-    modifier: u32,
-    required: bool,
-) -> Result<Loaded, Vec<String>> {
-    let source = if let Some(path) = path {
-        match std::fs::read(path) {
-            Ok(bytes) => match String::from_utf8(bytes) {
-                Ok(source) => source,
-                Err(err) => {
-                    let bytes = err.as_bytes();
-                    let lossy = String::from_utf8_lossy(bytes);
-                    let mut errors = Config::parse(&lossy, modifier).err().unwrap_or_default();
-
-                    for (i, line) in bytes.split(|&v| v == b'\n').enumerate() {
-                        let mut column = 1;
-
-                        for chunk in line.utf8_chunks() {
-                            column += chunk.valid().chars().count();
-
-                            if !chunk.invalid().is_empty() {
-                                errors.push(Diagnostic::encoding(
-                                    i + 1,
-                                    column,
-                                    &String::from_utf8_lossy(line),
-                                ));
-                                column += 1;
-                            }
-                        }
-                    }
-
-                    errors.sort_by_key(|d| (d.line, d.column));
-                    return Err(errors
-                        .iter()
-                        .map(|d| d.format(&path.to_string_lossy()))
-                        .collect());
-                }
-            },
-            Err(e) if !required && e.kind() == io::ErrorKind::NotFound => String::new(),
-            Err(e) => return Err(vec![format!("{}: {e}", path.display())]),
-        }
-    } else {
-        String::new()
-    };
-    let config = Config::parse(&source, modifier).map_err(|errors| {
-        let file = path.unwrap_or(Path::new("config")).to_string_lossy();
-        errors.iter().map(|d| d.format(&file)).collect::<Vec<_>>()
-    })?;
-    let keyboard = PreparedLayouts::load(&config, path).map_err(|error| {
-        let file = path.unwrap_or(Path::new("config")).display();
-
-        vec![format!("{file}: {error}")]
-    })?;
-
-    Ok(Loaded { config, keyboard })
-}
+use source::read_config;
+pub(crate) use source::{Loaded, load_startup, path, watch};
 
 pub fn saved(
     watch: &mut stilra_sys::inotify::Watch,
@@ -118,7 +35,7 @@ pub fn saved(
                 s.reload(c);
                 s.show_errors(&[])?;
                 starts.configure(s)?;
-                s.configure_wallpaper(args, wallpaper_off);
+                s.configure_wallpaper(args, wallpaper_off, path);
                 s.configure_panel(panel, path);
                 ("ok", "config ok\n")
             }
@@ -310,11 +227,16 @@ fn companions_off() -> bool {
 impl State {
     /// Starts the wallpaper with the block's arguments, or its defaults without a block,
     /// unless the config turns it off. `WM_TEST_COMPANIONS=off` changes only the default.
-    pub fn configure_wallpaper(&mut self, args: Option<Vec<String>>, off: bool) {
+    pub fn configure_wallpaper(
+        &mut self,
+        args: Option<Vec<String>>,
+        off: bool,
+        path: Option<&Path>,
+    ) {
         let tests_off = args.is_none() && companions_off();
         let args = (!off && !tests_off).then(|| args.unwrap_or_default());
 
-        if let Err(e) = self.programs.wallpaper(args) {
+        if let Err(e) = self.programs.wallpaper(args, path) {
             self.companion_error("Wallpaper", e);
         }
     }

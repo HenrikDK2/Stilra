@@ -5,6 +5,7 @@ use std::time::Duration;
 
 /// Window effects: opacity and frost in percent, blur radius in pixels.
 #[derive(Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(test, derive(Debug))]
 pub struct Effects {
     pub opacity: u8,
     pub blur: u16,
@@ -36,6 +37,7 @@ impl Effects {
 
 /// Effects set by one block; `None` keeps the value underneath.
 #[derive(Default)]
+#[cfg_attr(test, derive(Debug, PartialEq))]
 pub(super) struct Overrides {
     pub opacity: Option<u8>,
     pub blur: Option<u16>,
@@ -52,6 +54,7 @@ impl Overrides {
 
 /// Rules from one `app <pattern>` block.
 #[derive(Default)]
+#[cfg_attr(test, derive(Debug, PartialEq))]
 pub struct App {
     pub(super) effects: Overrides,
     pub(super) outline: OutlineOverrides,

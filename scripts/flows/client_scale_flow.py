@@ -92,7 +92,11 @@ def wallpaper_at(name, hundredths):
                 BIN / "wallpaper",
                 *("-i", image, "-m", "center", "-c", "#010203"),
             ],
-            env={"WAYLAND_DEBUG": "1", "WM_WALLPAPER_MEASURE": "1"},
+            env={
+                "WAYLAND_DEBUG": "1",
+                "WM_WALLPAPER_MEASURE": "1",
+                "XDG_CONFIG_HOME": str(current.path / "wallpaper-config"),
+            },
             stderr=sp.PIPE,
         )
 

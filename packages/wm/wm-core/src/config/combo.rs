@@ -49,6 +49,7 @@ const KEY_ROWS: [(&str, u32); 5] = [
 
 /// A key with the exact set of modifiers that must be held.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[cfg_attr(test, derive(Debug))]
 pub struct Combo {
     pub modifiers: u32,
     pub key: u32,

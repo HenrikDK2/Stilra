@@ -9,22 +9,28 @@ from flow_session import BIN, line, session
 
 
 def default_companions():
-    """No config file at all: panel and wallpaper start with built-in defaults."""
+    """Panel and wallpaper start with the config installed by wm."""
     with tempfile.TemporaryDirectory() as directory:
         wm = Path(directory) / "wm"
         shutil.copyfile(BIN / "wm", wm)
         wm.chmod(0o755)
+        hold = wm.with_name("hold")
+        os.mkfifo(hold)
 
         for name in ("panel", "wallpaper"):
             stub = wm.with_name(name)
-            stub.write_text(f'#!/bin/sh\necho "{name} started $*" >&2\nexec sleep 1000\n')
+            stub.write_text(
+                f'#!/bin/sh\necho "{name} started $*" >&2\nexec cat "$COMPANION_FIFO"\n'
+            )
             stub.chmod(0o755)
 
-        env = {"WM_TEST_COMPANIONS": None, "HOME": directory}
+        env = {"WM_TEST_COMPANIONS": None, "HOME": directory, "COMPANION_FIFO": str(hold)}
 
         with session(wm=wm, env=env) as s:
-            assert not (s.path / "config/stilra/config").exists()
-            pending = {b"panel started", b"wallpaper started"}
+            config = s.path / "config/stilra/config"
+            assert config.is_file()
+            suffix = b" started --config " + re.escape(os.fsencode(config)) + b"$"
+            pending = {name + suffix for name in (b"panel", b"wallpaper")}
 
             for row in s.wm.stderr:
                 pending = {p for p in pending if not re.search(p, row)}

@@ -49,7 +49,9 @@ fn load(path: &Path) -> Option<Image> {
 fn wallpaper_path() -> Option<PathBuf> {
     let path = std::env::var_os("LOCK_WALLPAPER")
         .map(PathBuf::from)
-        .or_else(|| configured_path(&std::fs::read_to_string(config_file()?).ok()?))?;
+        .or_else(|| {
+            configured_path(&std::fs::read_to_string(stilra_config::default_path()?).ok()?)
+        })?;
 
     if path.is_dir() {
         let mut files: Vec<_> = std::fs::read_dir(&path)
@@ -65,30 +67,12 @@ fn wallpaper_path() -> Option<PathBuf> {
     Some(path)
 }
 
-fn config_file() -> Option<PathBuf> {
-    Some(stilra_os::xdg::config_home()?.join("stilra/config"))
-}
-
 /// The `path = ...` line inside `wallpaper {` ... `}`.
 fn configured_path(config: &str) -> Option<PathBuf> {
-    let mut inside = false;
+    let (_, value) =
+        stilra_config::block_settings(config, "wallpaper").find(|(key, _)| *key == "path")?;
 
-    for line in config.lines() {
-        let line = line.split('#').next().unwrap_or_default().trim();
-
-        if line.starts_with("wallpaper") && line.ends_with('{') {
-            inside = true;
-        } else if inside && line == "}" {
-            inside = false;
-        } else if inside
-            && let Some((key, value)) = line.split_once('=')
-            && key.trim() == "path"
-        {
-            return Some(expand_home(value.trim()));
-        }
-    }
-
-    None
+    (!value.is_empty() && value != "@default").then(|| expand_home(value))
 }
 
 fn expand_home(path: &str) -> PathBuf {

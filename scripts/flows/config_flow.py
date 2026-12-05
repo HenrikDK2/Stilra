@@ -262,7 +262,7 @@ keybinds {
     with session() as s:
         target = s.client(31, "listener", "editor")
         path = Path(s.env["XDG_CONFIG_HOME"]) / "stilra/config"
-        path.parent.mkdir(parents=True)
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("keybinds {\n F1 = fullscreen\n}")
         line(s.wm.stderr, b"^config ok$")
         s.send("F1")

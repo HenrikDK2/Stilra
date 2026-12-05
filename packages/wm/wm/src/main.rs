@@ -30,7 +30,6 @@ use std::{
 
 use wayland_server::Display;
 
-use config::read_config;
 use wm_core::config::Config;
 #[expect(
     clippy::too_many_lines,
@@ -64,8 +63,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     };
     renderer.prepare()?;
-    let required = check && config.is_some();
-    let config_path = config::path(config);
+    let required = config.is_some();
+    let config_path = config::path(config, !check && !kms_options.dry)?;
     let mut watch = config::watch(config_path.as_deref(), !check && !kms_options.dry)?;
 
     // Bindings parse against `Mod`, so the host decides it before the config loads.
@@ -73,27 +72,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (modifier, size) = backend::nested::probe::Host::startup(modifier, size, size_given)?;
     }
 
-    let loaded = read_config(config_path.as_deref(), modifier, required);
-
-    if let Err(errors) = &loaded {
-        eprintln!("{}", errors.join("\n"));
-
-        if check {
-            std::process::exit(1)
-        }
-    }
-
-    if check {
-        return Ok(());
-    }
-
-    let (
+    let Some((
         config::Loaded {
             mut config,
             keyboard,
         },
         errors,
-    ) = config::startup(loaded, modifier);
+    )) = config::load_startup(config_path.as_deref(), modifier, required, check)
+    else {
+        return Ok(());
+    };
     kms_options.configure(&backend, &config)?;
 
     if kms_options.dry {
@@ -172,7 +160,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     s.xkeys = xkeys;
     let poll = s.dma_poll.clone();
     s.notice.configure(term, launch, config_path.as_deref());
-    s.configure_wallpaper(wallpaper, wallpaper_off);
+    s.configure_wallpaper(wallpaper, wallpaper_off, config_path.as_deref());
     s.configure_panel(panel, config_path.as_deref());
     s.notice.watch(&poll, watch.as_ref())?;
     s.open_fake_input(&poll)?;
@@ -182,7 +170,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     poll.watch(s.programs.signals.as_fd(), 3)?;
     poll.watch(s.programs.signals.termination.as_fd(), 9)?;
     // The portal connects before any public client is accepted.
-    s.programs.boot_portal(&poll, &mut handle)?;
+    s.programs
+        .boot_portal(&poll, &mut handle, config_path.as_deref())?;
 
     if let Some(x) = &mut xserver {
         x.listen(&poll)?;

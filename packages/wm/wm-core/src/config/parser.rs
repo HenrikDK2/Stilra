@@ -55,8 +55,12 @@ struct Parser<'a> {
     skipped_depth: usize,
 }
 
-pub(super) fn parse(source: &str, modifier: u32) -> Result<Config, Vec<Diagnostic>> {
-    let mut parser = Parser::new(modifier);
+pub(super) fn parse(
+    source: &str,
+    modifier: u32,
+    config: Config,
+) -> Result<Config, Vec<Diagnostic>> {
+    let mut parser = Parser::new(modifier, config);
 
     for (index, source) in source.lines().enumerate() {
         parser.line(Line {
@@ -69,10 +73,10 @@ pub(super) fn parse(source: &str, modifier: u32) -> Result<Config, Vec<Diagnosti
 }
 
 impl<'a> Parser<'a> {
-    fn new(modifier: u32) -> Self {
+    fn new(modifier: u32, config: Config) -> Self {
         Self {
             modifier,
-            config: Config::default(),
+            config,
             errors: Vec::new(),
             block: None,
             parent: None,
@@ -175,10 +179,6 @@ impl<'a> Parser<'a> {
             self.errors.push(label.problem(WILDCARD));
         }
 
-        if kind == BlockKind::Panel {
-            self.config.panel.get_or_insert(true);
-        }
-
         let block = Block::new(kind, label, named);
         let closed_on_same_line = word.text.ends_with('}');
 
@@ -266,6 +266,10 @@ impl<'a> Parser<'a> {
     }
 
     fn top_level_setting(&mut self, key: Word<'a>, value: Word<'a>) {
+        if value.text == "@default" && TOP_ACCEPTS_DEFAULT.contains(&key.text) {
+            return;
+        }
+
         let is_command = matches!(key.text, "terminal" | "launcher" | "bell");
 
         if is_command && let Err(message) = command_words(value.text) {

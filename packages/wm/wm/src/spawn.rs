@@ -3,7 +3,7 @@ mod portal;
 use companion::Companion;
 pub(crate) use portal::{PortalPeer, TOKEN as PORTAL_TOKEN};
 use std::{
-    ffi::OsStr,
+    ffi::{OsStr, OsString},
     os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     process::Stdio,
@@ -215,9 +215,22 @@ impl Programs {
         self.children.spawn(launch)
     }
 
-    pub fn wallpaper(&mut self, args: Option<Vec<String>>) -> std::io::Result<()> {
+    pub fn wallpaper(
+        &mut self,
+        args: Option<Vec<String>>,
+        path: Option<&std::path::Path>,
+    ) -> std::io::Result<()> {
         self.wallpaper.configure(
-            args.map(|words| words.into_iter().map(Into::into).collect()),
+            args.map(|words| {
+                let mut args = Vec::new();
+
+                if let Some(path) = path {
+                    args.extend(["--config".into(), path.into()]);
+                }
+
+                args.extend(words.into_iter().map(OsString::from));
+                args
+            }),
             &self.socket,
             &self.signals,
         )
@@ -245,7 +258,13 @@ impl Programs {
     }
 
     /// Watches the respawn timer and starts the portal; a failed start only logs.
-    pub fn boot_portal(&mut self, poll: &Poll, handle: &mut DisplayHandle) -> std::io::Result<()> {
+    pub fn boot_portal(
+        &mut self,
+        poll: &Poll,
+        handle: &mut DisplayHandle,
+        path: Option<&std::path::Path>,
+    ) -> std::io::Result<()> {
+        self.portal.config = path.map(std::path::Path::to_path_buf);
         self.portal.watch(poll)?;
 
         if let Err(e) = self.start_portal(handle) {

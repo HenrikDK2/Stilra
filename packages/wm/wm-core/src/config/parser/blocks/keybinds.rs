@@ -31,10 +31,12 @@ impl Block<'_> {
 
         match action {
             Ok(action) => {
-                if let Some(combo) = combo
-                    && crate::keymap::lookup(modifier, combo.modifiers, combo.key) != action
-                {
-                    config.keys.overrides.insert(combo, action);
+                if let Some(combo) = combo {
+                    if crate::keymap::lookup(modifier, combo.modifiers, combo.key) == action {
+                        config.keys.overrides.remove(&combo);
+                    } else {
+                        config.keys.overrides.insert(combo, action);
+                    }
                 }
             }
             Err(diagnostic) => errors.push(diagnostic),

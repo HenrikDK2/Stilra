@@ -96,7 +96,7 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
             return Ok(None);
         }
 
-        if k == "--check-config" {
+        if matches!(k.as_str(), "--check-config" | "--check") {
             check = true;
 
             if args.peek().is_some_and(|p| !p.starts_with("--")) {

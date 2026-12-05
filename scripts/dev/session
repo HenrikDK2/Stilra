@@ -25,6 +25,7 @@ state = root / "process.json"
 env = dict(
     os.environ,
     XDG_RUNTIME_DIR=str(root),
+    XDG_CONFIG_HOME=str(root / "config"),
     WAYLAND_DISPLAY="wm-session",
     WM_PORTAL="",
     WM_TEST_COMPANIONS="off",

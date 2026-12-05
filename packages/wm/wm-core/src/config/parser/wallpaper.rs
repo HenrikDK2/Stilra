@@ -23,6 +23,10 @@ pub(super) fn parse(block: Block<'_>, errors: &mut Vec<Diagnostic>) -> Option<Ve
     let mut args = Vec::new();
 
     for (key, value) in block.fields {
+        if value.text == "@default" && matches!(key, "path" | "interval") {
+            continue;
+        }
+
         let choices: &[&str] = match key {
             "mode" => &["fill", "fit", "stretch", "center", "tile", "solid"],
             "order" => &["random", "sorted"],

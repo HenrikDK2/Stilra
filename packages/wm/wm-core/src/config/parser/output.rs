@@ -25,6 +25,12 @@ const OUTPUT_SETTINGS: &[&str] = &[
     "icc",
 ];
 
+pub(super) fn is_unset(key: &str, value: &str) -> bool {
+    value == "@default"
+        && (super::night::KEYS.contains(&key)
+            || matches!(key, "scale" | "peak" | "min" | "reference-white" | "icc"))
+}
+
 /// Output scales accepted, in 120ths (0.5 to 4).
 const SCALE_120: std::ops::RangeInclusive<u32> = 60..=480;
 
@@ -52,6 +58,10 @@ pub(super) fn scale_120(text: &str) -> Option<u32> {
 
 /// Validates an `output` block setting and stores its luminance in `config`.
 pub(super) fn setting(key: Word, value: Word, config: &mut Config, errors: &mut Vec<Diagnostic>) {
+    if is_unset(key.text, value.text) {
+        return;
+    }
+
     if key.text == "reference-white" {
         match value.int("reference white in nits", REFERENCE_WHITE_NITS) {
             Ok(nits) => config.color.reference_white = Some(nits),

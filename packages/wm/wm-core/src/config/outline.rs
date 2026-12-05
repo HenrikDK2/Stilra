@@ -40,6 +40,7 @@ impl Outline {
 
 /// Border colors set by one block; `None` keeps the value underneath.
 #[derive(Default)]
+#[cfg_attr(test, derive(Debug, PartialEq))]
 pub(super) struct OutlineOverrides {
     pub active: Option<[u8; 4]>,
     pub inactive: Option<[u8; 4]>,
