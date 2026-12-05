@@ -58,14 +58,14 @@ def begin(peer, agent, cookie, identity=False):
 def run(case):
     with bus() as address, open_dbus_connection(address) as peer, scratch() as directory:
         for name in (SERVICE, "org.freedesktop.login1"):
-            assert peer.send_and_get_reply(message_bus.RequestName(name, 4)).body == (1,)
+            reply = peer.send_and_get_reply(message_bus.RequestName(name, 4))
+            assert reply.body == (1,), f"private fixture could not claim {name}"
 
         keyboard = directory / "keyboard"
         os.mkfifo(keyboard)
         frames = directory / "frames"
         frames.mkdir()
         env = {
-            "DBUS_SYSTEM_BUS_ADDRESS": address,
             "STILRA_POLKIT_HELPER": str(BIN / "examples/fixture-helper"),
             "STILRA_TEST_POLKIT_EVENTS": "1",
             "WM_TEST_EVDEV": f"keyboard:polkit:{keyboard}",
@@ -83,21 +83,26 @@ def run(case):
             closing(Fake(keyboard)) as fake,
         ):
             proc = wm.process(
-                [BIN / "stilra-polkit"], stdout=subprocess.PIPE, stderr=subprocess.PIPE
+                [BIN / "stilra-polkit"],
+                env={"DBUS_SYSTEM_BUS_ADDRESS": address},
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
             )
             query = method(peer, "GetSessionByPID")
-            assert query.body == (proc.pid,)
+            assert query.body == (proc.pid,), "logind lookup did not target the test agent PID"
             peer.send(new_method_return(query, "o", ("/test/session",)))
             query = method(peer, "Get")
             peer.send(new_method_return(query, "v", (("s", "test-session"),)))
             registration = method(peer, "RegisterAuthenticationAgent")
             subject, locale, path = registration.body
-            assert subject == ("unix-session", {"session-id": ("s", "test-session")})
-            assert locale and path == PATH
+            assert subject == ("unix-session", {"session-id": ("s", "test-session")}), (
+                "unexpected registration subject"
+            )
+            assert locale and path == PATH, "registration omitted locale or used wrong agent path"
             agent = DBusAddress(PATH, registration.header.fields[HeaderFields.sender], AGENT)
             peer.send(new_method_return(registration))
             first = begin(peer, agent, case, case == "identity")
-            line(proc.stdout, b"^prompt$")
+            line(proc.stdout, b"^prompt echo-off$")
             initial = frame_matching(
                 stream,
                 lambda frame: (
@@ -115,7 +120,7 @@ def run(case):
 
             if case == "identity":
                 keys(fake, 15, 15, 15, 28, 108, 28)
-                line(proc.stdout, b"^prompt$")
+                line(proc.stdout, b"^prompt echo-off$")
 
             if case in ("retry", "failure"):
                 for attempt in range(3 if case == "failure" else 1):
@@ -123,7 +128,7 @@ def run(case):
                     line(proc.stdout, b"^cleared$")
 
                     if attempt < 2:
-                        line(proc.stdout, b"^prompt$")
+                        line(proc.stdout, b"^prompt echo-off$")
 
             if case == "cancel":
                 keys(fake, 31, 1)
@@ -134,37 +139,41 @@ def run(case):
                 line(proc.stdout, b"^cleared$")
 
                 if case == "otp":
-                    line(proc.stdout, b"^prompt$")
+                    line(proc.stdout, b"^prompt echo-on$")
                     keys(fake, 24, 20, 25, 28)
+                    line(proc.stdout, b"^cleared$")
 
             line(proc.stdout, b"^cleared$")
             result = response(peer, first)
             error = result.header.fields.get(HeaderFields.error_name)
 
-            if case in ("cancel", "authority-cancel"):
-                assert error == SERVICE + ".Error.Cancelled"
-            elif case == "failure":
-                assert error == SERVICE + ".Error.Failed"
-            else:
-                assert error is None
+            expected = {
+                "cancel": SERVICE + ".Error.Cancelled",
+                "authority-cancel": SERVICE + ".Error.Cancelled",
+                "failure": SERVICE + ".Error.Failed",
+            }.get(case)
+            assert error == expected, (
+                f"{case} BeginAuthentication returned {error!r}, expected {expected!r}"
+            )
 
             if case == "queue":
-                line(proc.stdout, b"^prompt$")
+                line(proc.stdout, b"^prompt echo-off$")
                 peer.send(new_method_call(agent, "CancelAuthentication", "s", ("queued",)))
                 assert (
                     response(peer, second)
                     .header.fields[HeaderFields.error_name]
                     .endswith(".Cancelled")
-                )
+                ), "queued request did not return Cancelled"
 
             proc.terminate()
             unregister = method(peer, "UnregisterAuthenticationAgent")
-            assert unregister.body == (subject, PATH)
+            assert unregister.body == (subject, PATH), "unregister did not match registration"
             peer.send(new_method_return(unregister))
-            assert proc.wait(timeout=3) == 0
+            status = proc.wait(timeout=3)
+            assert status == 0, f"agent exited with status {status} after unregister"
             wm.finish()
             logs = proc.stderr.read() + wm.wm.stderr.read() + (wm.path / "trace").read_bytes()
-            assert b"secret" not in logs
+            assert b"secret" not in logs, "fixture password appeared in stderr or trace"
 
 
 def response(peer, serial):
