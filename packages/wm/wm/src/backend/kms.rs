@@ -2,6 +2,7 @@ mod buffer;
 mod cursor;
 mod dispatch;
 mod draw;
+mod gpu_target;
 pub(crate) mod plan;
 pub(crate) mod scanout;
 mod target;

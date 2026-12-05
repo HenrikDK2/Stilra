@@ -97,3 +97,12 @@ layout! {
         max_resource_size: u64 = 24,
     }
 }
+
+layout! {
+    #[s_type(VK_STRUCTURE_TYPE_IMAGE_DRM_FORMAT_MODIFIER_PROPERTIES_EXT)]
+    struct ImageDrmFormatModifierPropertiesEXT(size 24, align 8) {
+        s_type: u32 = 0,
+        p_next: *mut std::ffi::c_void = 8,
+        drm_format_modifier: u64 = 16,
+    }
+}

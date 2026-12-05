@@ -151,7 +151,7 @@ impl Options {
         };
 
         let device = device_planes(&plan.card, plan.pipe, plan.plane, plan.cursor, &plan.mode)?;
-        state.scanout = Some(Scanout::new(device.planes, plan.crtc));
+        state.scanout = Some(Scanout::new(device.planes, plan.crtc, &device.model));
         state.planes = Some(Planner::new(device.model));
 
         Ok(())

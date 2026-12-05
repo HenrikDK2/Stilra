@@ -25,6 +25,8 @@ mod instance;
 mod loader;
 mod pipelines;
 mod quad;
+mod scanout;
+pub use scanout::ScanoutImage;
 mod target;
 use ffi::*;
 pub use format::{Format, Modifier};

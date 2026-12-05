@@ -135,3 +135,4 @@ scripts/flows/panel_fixture.py
 scripts/flows/panel_toggle_flow.py
 scripts/flows/multi_output_flow.py
 scripts/flows/lock_flow.py
+scripts/flows/kms_gpu_target_flow.py

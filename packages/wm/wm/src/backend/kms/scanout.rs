@@ -7,6 +7,7 @@
 //! composition. Headless runs use the same code with [`FakeDevice`] (`--kms-fake`) and
 //! trace every request that would be committed.
 pub(crate) mod caps;
+mod composed;
 pub(crate) mod device;
 mod import;
 pub(crate) mod request;
@@ -60,6 +61,8 @@ pub(crate) struct Scanout {
     fences: Vec<OwnedFd>,
     traced: Vec<Assignment>,
     fake: Option<FakeDevice>,
+    /// GPU scanout targets and this frame's image; see `composed.rs`.
+    pub(crate) gpu: composed::Composed,
 }
 
 /// Overlay and cursor planes scan out dma-bufs only; the primary plane copies shm.
@@ -70,7 +73,8 @@ pub(crate) fn kms_like(model: &mut PlaneModel) {
 }
 
 impl Scanout {
-    pub(crate) fn new(planes: Vec<KmsPlane>, crtc: u32) -> Box<Self> {
+    /// Scanout on `planes` of `crtc`; `model` gives the primary formats GPU targets use.
+    pub(crate) fn new(planes: Vec<KmsPlane>, crtc: u32, model: &PlaneModel) -> Box<Self> {
         Box::new(Self {
             planes,
             crtc,
@@ -81,6 +85,7 @@ impl Scanout {
             fences: Vec::new(),
             traced: Vec::new(),
             fake: None,
+            gpu: composed::Composed::new(model),
         })
     }
 
@@ -89,7 +94,7 @@ impl Scanout {
         let planes = device::fake_planes(model);
         device.set_planes(&planes);
 
-        let mut scanout = Self::new(planes, 7);
+        let mut scanout = Self::new(planes, 7, model);
         scanout.fake = Some(device);
 
         scanout
@@ -107,11 +112,13 @@ impl Scanout {
     pub(crate) fn committed(&mut self) {
         self.imports.queue(&self.request);
         self.fences.clear();
+        self.gpu.committed();
     }
 
     /// The queued request reached the screen; framebuffers it replaced may be freed.
     pub(crate) fn flipped(&mut self, device: &mut dyn Device) {
         self.imports.flip(device);
+        self.gpu.flipped(device);
     }
 }
 
@@ -119,6 +126,21 @@ impl Scanout {
 struct Refused(Slot, Format);
 
 impl State {
+    /// The cursor sprite of fake-device frames.
+    fn fake_cursor(&self) -> CursorImage {
+        // The plane buffer has the device's cursor size, whatever the image size.
+        let side = self
+            .planes
+            .as_ref()
+            .and_then(|planner| planner.cursor_buffer_size())
+            .unwrap_or((64, 64));
+
+        CursorImage {
+            fb: 1000,
+            rect: Rect::new(0, 0, side.0, side.1),
+        }
+    }
+
     /// Builds this frame's plane request on `device`.
     ///
     /// Returns the client framebuffer on the primary plane, or `None` when the backend
@@ -148,6 +170,8 @@ impl State {
                         planner.reject(slot, format);
                     }
 
+                    scanout.gpu.refused(slot, format, &mut self.trace);
+
                     // The next frame composes the refused surface; its lease is imported then.
                     self.dirty.add(self.bounds());
                     self.plan_planes();
@@ -155,16 +179,9 @@ impl State {
             }
         }
 
-        if scanout.request != scanout.traced && self.trace.enabled() {
-            let source = if primary.is_some() {
-                "client"
-            } else {
-                "composed"
-            };
-            let planes = request::describe(&scanout.request, &scanout.planes);
-            let text = format!("kms primary={source}{planes}");
-            self.trace.push(Event::Text(text.into()));
-            scanout.traced.clone_from(&scanout.request);
+        // A GPU frame traces its request once the render fence is attached.
+        if !scanout.gpu.awaits_fence(primary.is_some()) {
+            scanout.trace_request(&mut self.trace, primary.is_some());
         }
 
         self.scanout = Some(scanout);
@@ -181,19 +198,7 @@ impl State {
             return;
         };
 
-        // The plane buffer has the device's cursor size, whatever the image size.
-        let side = self
-            .planes
-            .as_ref()
-            .and_then(|planner| planner.cursor_buffer_size())
-            .unwrap_or((64, 64));
-
-        let cursor = CursorImage {
-            fb: 1000,
-            rect: Rect::new(0, 0, side.0, side.1),
-        };
-
-        self.scan_out(&mut device, Some(cursor));
+        self.scan_out(&mut device, Some(self.fake_cursor()));
 
         let scanout = self.scanout.as_mut().expect("scanout survives a frame");
         scanout.committed();
@@ -227,7 +232,7 @@ impl State {
                 primary_fb = Some(shown.fb);
                 request::push_plane(&mut scanout.request, &plane, scanout.crtc, Some(shown));
             } else {
-                request::push_fence(&mut scanout.request, &plane, None);
+                scanout.push_composed(&plane);
             }
         }
 

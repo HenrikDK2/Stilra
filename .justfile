@@ -82,6 +82,7 @@ dmabuf-gpu-profile:
 gpu-flow: flow-tools
     python3 scripts/flows/gpu_flow.py "${CARGO_TARGET_DIR:-.target}/debug"
     python3 scripts/flows/gpu_lost_flow.py "${CARGO_TARGET_DIR:-.target}/debug"
+    python3 scripts/flows/kms_gpu_target_flow.py "${CARGO_TARGET_DIR:-.target}/debug"
 
 # Measure compositor latency and resource usage.
 bench mode="":

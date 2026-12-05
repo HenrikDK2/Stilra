@@ -41,6 +41,12 @@ dispatch!(GraphicsFns {
     ) -> i32,
     destroy_framebuffer: "vkDestroyFramebuffer"(Handle, Handle, Alloc) -> (),
     memory_fd: "vkGetMemoryFdKHR"(Handle, *const MemoryGetFdInfoKHR, *mut i32) -> i32,
+    image_modifier: "vkGetImageDrmFormatModifierPropertiesEXT"(
+        Handle, Handle, *mut ImageDrmFormatModifierPropertiesEXT
+    ) -> i32,
+    subresource_layout: "vkGetImageSubresourceLayout"(
+        Handle, Handle, *const ImageSubresource, *mut SubresourceLayout
+    ) -> (),
 
     reset_pool: "vkResetCommandPool"(Handle, Handle, u32) -> i32,
     wait: "vkWaitForFences"(Handle, u32, *const Handle, u32, u64) -> i32,

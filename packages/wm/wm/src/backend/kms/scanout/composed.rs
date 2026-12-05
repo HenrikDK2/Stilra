@@ -1,0 +1,295 @@
+//! The composed frame on the primary plane: a GPU target image waiting on its render
+//! fence, or the backend's dumb buffer when the GPU renderer is off, lost or refused.
+use super::{
+    CursorImage, Device, Key, Scanout, key_index,
+    request::{self, Assignment, Prop, Shown},
+};
+
+use crate::{
+    backend::kms::gpu_target::{self, GpuTargets},
+    render::planes::{Format, PlaneModel, Slot},
+    state::State,
+    trace::{Event, Trace},
+};
+
+use std::os::fd::{AsRawFd, BorrowedFd};
+use stilra_sys::vk::{self, Canvas};
+
+pub(crate) struct Composed {
+    /// Primary plane formats, from `IN_FORMATS`.
+    primary: Vec<Format>,
+    any_modifier: bool,
+    targets: Option<GpuTargets>,
+    /// The image this frame renders into, while its request is built.
+    frame: Option<usize>,
+    /// Targets failed (no common modifier, import or TEST_ONLY refused): dumb buffers.
+    off: bool,
+    /// Framebuffers of dropped targets, freed after the next flip.
+    retired: Vec<u32>,
+}
+
+impl Composed {
+    pub(super) fn new(model: &PlaneModel) -> Self {
+        Self {
+            primary: model.primary.formats.clone(),
+            any_modifier: model.any_modifier,
+            targets: None,
+            frame: None,
+            off: false,
+            retired: Vec::new(),
+        }
+    }
+
+    /// The request shows a GPU image whose fence is not attached yet.
+    pub(super) fn awaits_fence(&self, client: bool) -> bool {
+        self.frame.is_some() && !client
+    }
+
+    pub(super) fn committed(&mut self) {
+        if let Some(targets) = &mut self.targets {
+            targets.committed();
+        }
+
+        self.frame = None;
+    }
+
+    pub(super) fn flipped(&mut self, device: &mut dyn Device) {
+        if let Some(targets) = &mut self.targets {
+            targets.flipped();
+        }
+
+        for fb in self.retired.drain(..) {
+            device.remove_fb(fb);
+        }
+    }
+
+    /// TEST_ONLY refused `format` on `slot`: when that is the GPU target, composed
+    /// frames go back to dumb buffers for good.
+    pub(super) fn refused(&mut self, slot: Slot, format: Format, trace: &mut Trace) {
+        let Some(targets) = &self.targets else {
+            return;
+        };
+
+        let ours = self
+            .frame
+            .is_some_and(|index| targets.format(index) == format);
+
+        if slot == Slot::Primary && ours {
+            trace.push(Event::Text("kms-gpu-targets off: TEST_ONLY refused".into()));
+            self.off = true;
+            self.drop_targets();
+        }
+    }
+
+    /// Forgets the targets (device lost or refused); the backend's dumb buffers show
+    /// composed frames until new targets exist. Framebuffers free after the next flip.
+    pub(crate) fn drop_targets(&mut self) {
+        if let Some(targets) = self.targets.take() {
+            self.retired.extend(targets.fbs());
+        }
+
+        self.frame = None;
+    }
+
+    /// Creates the targets on first use: converts `canvas` to a scanout swapchain and
+    /// imports its images. A failure keeps dumb buffers and is traced once.
+    fn ensure(&mut self, device: &mut dyn Device, canvas: &mut Canvas, trace: &mut Trace) {
+        if self.targets.is_some() || self.off {
+            return;
+        }
+
+        let result = gpu_target::negotiate(&self.primary, self.any_modifier)
+            .ok_or_else(|| std::io::Error::other("no XR24 or AR24 on the primary plane"))
+            .and_then(|(fourcc, modifiers)| {
+                let format = if fourcc == *b"XR24" {
+                    vk::Format::XR24
+                } else {
+                    vk::Format::AR24
+                };
+
+                let allowed = (!modifiers.is_empty()).then_some(modifiers.as_slice());
+                canvas.make_scanout(format, allowed, gpu_target::SWAPCHAIN)?;
+
+                let images = (0..canvas.targets())
+                    .map(|index| canvas.export(index))
+                    .collect::<std::io::Result<Vec<_>>>()?;
+
+                GpuTargets::new(device, &images, fourcc)
+            });
+
+        match result {
+            Ok(targets) => {
+                trace.push(Event::Text(targets.describe().into()));
+                self.targets = Some(targets);
+            }
+            Err(error) => {
+                eprintln!("kms: GPU scanout targets unavailable ({error}); dumb buffers");
+                trace.push(Event::Text(format!("kms-gpu-targets off: {error}").into()));
+                self.off = true;
+            }
+        }
+    }
+}
+
+impl Scanout {
+    /// The primary plane while composing: this frame's GPU image (fence attached after
+    /// the render is submitted), or only a cleared fence over the dumb buffer.
+    pub(super) fn push_composed(&mut self, plane: &super::KmsPlane) {
+        let Some((targets, index)) = self.gpu.targets.as_ref().zip(self.gpu.frame) else {
+            request::push_fence(&mut self.request, plane, None);
+            return;
+        };
+
+        let shown = Shown {
+            fb: targets.fb(index),
+            source: targets.size,
+            destination: targets.size,
+            fence: None,
+        };
+
+        request::push_plane(&mut self.request, plane, self.crtc, Some(&shown));
+
+        self.keys[key_index(plane.slot)] = Some(Key {
+            plane: plane.id,
+            format: targets.format(index),
+            source: targets.size,
+            destination: targets.size,
+        });
+    }
+
+    /// Points the primary plane's `IN_FENCE_FD` at a duplicate of `fence`, kept open
+    /// until the request is committed.
+    fn attach_fence(&mut self, fence: BorrowedFd<'_>) -> std::io::Result<()> {
+        let Some(primary) = self.plane(Slot::Primary) else {
+            return Ok(());
+        };
+
+        let fence = fence.try_clone_to_owned()?;
+        let value = fence.as_raw_fd() as u64;
+
+        let assignment = self.request.iter_mut().find(|assignment| {
+            assignment.plane == primary.id && assignment.prop == Prop::InFenceFd
+        });
+
+        if let Some(Assignment { value: slot, .. }) = assignment {
+            *slot = value;
+            self.fences.push(fence);
+        }
+
+        Ok(())
+    }
+
+    /// Traces the request when it differs from the last traced one.
+    pub(super) fn trace_request(&mut self, trace: &mut Trace, client: bool) {
+        if self.request == self.traced || !trace.enabled() {
+            return;
+        }
+
+        let source = match (client, self.gpu.frame) {
+            (true, _) => "client",
+            (false, Some(_)) => "gpu",
+            (false, None) => "composed",
+        };
+
+        let planes = request::describe(&self.request, &self.planes);
+        trace.push(Event::Text(format!("kms primary={source}{planes}").into()));
+        self.traced.clone_from(&self.request);
+    }
+}
+
+impl State {
+    /// The renderer is gone (device lost): composed frames use the dumb buffers until
+    /// the next renderer makes new targets.
+    pub(crate) fn drop_gpu_targets(&mut self) {
+        if let Some(scanout) = &mut self.scanout {
+            scanout.gpu.drop_targets();
+        }
+    }
+
+    /// Before recording a Vulkan frame: picks the target image the frame renders into
+    /// and adds the damage it missed, then builds the plane request on `device`.
+    /// Returns whether a client buffer took the primary plane.
+    pub(crate) fn gpu_scan_out(
+        &mut self,
+        device: &mut dyn Device,
+        canvas: &mut Canvas,
+        cursor: Option<CursorImage>,
+    ) -> bool {
+        let Some(scanout) = &mut self.scanout else {
+            return false;
+        };
+
+        scanout.gpu.ensure(device, canvas, &mut self.trace);
+
+        if let Some(targets) = &mut scanout.gpu.targets
+            && let Some(index) = targets.acquire()
+        {
+            canvas.select(index);
+
+            for rect in targets.stale(index) {
+                self.dirty.add(rect);
+            }
+
+            scanout.gpu.frame = Some(index);
+        }
+
+        self.scan_out(device, cursor).is_some()
+    }
+
+    /// After submitting the frame that painted `self.dirty`: the request waits on
+    /// `fence`, and the other images remember the damage.
+    pub(crate) fn gpu_scanned_out(&mut self, fence: BorrowedFd<'_>, client: bool) {
+        let Some(scanout) = &mut self.scanout else {
+            return;
+        };
+
+        let Some(index) = scanout.gpu.frame else {
+            return;
+        };
+
+        if let Some(targets) = &mut scanout.gpu.targets {
+            targets.rendered(index, &self.dirty);
+
+            if client {
+                targets.unused(index);
+            }
+        }
+
+        if !client && scanout.attach_fence(fence).is_err() {
+            // No fence descriptor left: the composed frame cannot wait on the GPU.
+            scanout.gpu.drop_targets();
+        }
+
+        scanout.trace_request(&mut self.trace, client);
+    }
+
+    /// Headless `--kms-fake` Vulkan frame, before recording.
+    pub(crate) fn gpu_scan_out_fake(&mut self, canvas: &mut Canvas) -> bool {
+        let Some(mut device) = self.scanout.as_mut().and_then(|s| s.fake.take()) else {
+            return false;
+        };
+
+        let cursor = self.fake_cursor();
+        let client = self.gpu_scan_out(&mut device, canvas, Some(cursor));
+
+        let scanout = self.scanout.as_mut().expect("scanout survives a frame");
+        scanout.fake = Some(device);
+
+        client
+    }
+
+    /// Headless `--kms-fake` Vulkan frame, after submit: commit and flip at once.
+    pub(crate) fn gpu_scanned_out_fake(&mut self, fence: BorrowedFd<'_>, client: bool) {
+        if self.scanout.as_ref().is_none_or(|s| s.fake.is_none()) {
+            return;
+        }
+
+        self.gpu_scanned_out(fence, client);
+
+        let scanout = self.scanout.as_mut().expect("checked above");
+        let mut device = scanout.fake.take().expect("checked above");
+        scanout.committed();
+        scanout.flipped(&mut device);
+        scanout.fake = Some(device);
+    }
+}
