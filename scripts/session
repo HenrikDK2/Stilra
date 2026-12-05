@@ -16,7 +16,7 @@ import sys
 sys.dont_write_bytecode = True
 from session_io import dump_frame
 
-target = Path(os.environ.get("CARGO_TARGET_DIR", "target")).resolve()
+target = Path(os.environ.get("CARGO_TARGET_DIR", ".target")).resolve()
 root = Path(os.environ.get("WM_SESSION_DIR", target / "wm-session")).resolve()
 root.mkdir(mode=0o700, parents=True, exist_ok=True)
 state = root / "process.json"

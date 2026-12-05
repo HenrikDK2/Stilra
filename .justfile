@@ -48,30 +48,30 @@ flow-tools:
 
 # Independent, event-driven compositor flows.
 smoke: flow-tools
-    ./scripts/session-smoke "${CARGO_TARGET_DIR:-target}/debug"
+    ./scripts/session-smoke "${CARGO_TARGET_DIR:-.target}/debug"
 
 # Run selected interaction flows.
 [positional-arguments]
 flow +names: flow-tools
-    ./scripts/session-smoke "${CARGO_TARGET_DIR:-target}/debug" "$@"
+    ./scripts/session-smoke "${CARGO_TARGET_DIR:-.target}/debug" "$@"
 
 # Exercise Vulkan dma-buf import on lavapipe, or measure a render-node commit.
 dmabuf-gpu mode="": flow-tools
-    flock /tmp/wm-bench.lock ./scripts/dmabuf-gpu "${CARGO_TARGET_DIR:-target}/debug" {{mode}}
+    flock /tmp/wm-bench.lock ./scripts/dmabuf-gpu "${CARGO_TARGET_DIR:-.target}/debug" {{mode}}
 
 # Measure fullscreen tearing policy on private headless outputs.
 bench-tearing *args:
     cargo build --quiet --locked --release -p wm -p wm-bench
-    python3 scripts/bench-tearing "${CARGO_TARGET_DIR:-target}/release" {{args}}
+    python3 scripts/bench-tearing "${CARGO_TARGET_DIR:-.target}/release" {{args}}
 
 # Profile partial photo updates in a release compositor at both output sizes.
 dmabuf-gpu-profile:
     cargo build --quiet --locked --release -p wm -p wm-bench --bins --example flow-client
-    flock /tmp/wm-bench.lock ./scripts/dmabuf-gpu "${CARGO_TARGET_DIR:-target}/release" profile
+    flock /tmp/wm-bench.lock ./scripts/dmabuf-gpu "${CARGO_TARGET_DIR:-.target}/release" profile
 
 # Compare complete headless Vulkan frames to software on lavapipe.
 gpu-flow: flow-tools
-    python3 scripts/gpu_flow.py "${CARGO_TARGET_DIR:-target}/debug"
+    python3 scripts/gpu_flow.py "${CARGO_TARGET_DIR:-.target}/debug"
 
 # Measure compositor latency and resource usage.
 bench mode="":
@@ -79,7 +79,7 @@ bench mode="":
 
 # Report stripped bytes and analyze a separate profiling build with symbols.
 size: build
-    wc -c "${CARGO_TARGET_DIR:-target}/release/wm"
+    wc -c "${CARGO_TARGET_DIR:-.target}/release/wm"
     cargo bloat --profile profiling --crates
 
 # List declarations with line numbers; read ranges with `sed -n` instead of whole files.
@@ -99,14 +99,14 @@ show file name:
 
 # Measure panel startup, one widget redraw, PSS and idle wakeups.
 bench-panel: build
-    flock /tmp/wm-bench.lock ./scripts/bench-panel "${CARGO_TARGET_DIR:-target}/release" --services
+    flock /tmp/wm-bench.lock ./scripts/bench-panel "${CARGO_TARGET_DIR:-.target}/release" --services
 
 # Measure rail blur: cold build, hover redraws, fading wallpaper behind it, neighbour window.
 bench-panel-blur: build
-    flock /tmp/wm-bench.lock ./scripts/bench-panel-blur "${CARGO_TARGET_DIR:-target}/release"
+    flock /tmp/wm-bench.lock ./scripts/bench-panel-blur "${CARGO_TARGET_DIR:-.target}/release"
 
 # Check portal streams against real PipeWire, xdg-desktop-portal and libpipewire consumers
 # in a private sandbox. Manual: needs daemons, so not part of `check`. `--bench` adds rows.
 share-real *args:
     cargo build --quiet --locked --release -p wm -p wm-portal -p wm-bench --bins --example flow-client
-    ./scripts/share-real "${CARGO_TARGET_DIR:-target}/release" {{args}}
+    ./scripts/share-real "${CARGO_TARGET_DIR:-.target}/release" {{args}}

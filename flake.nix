@@ -11,7 +11,7 @@
     let
       system = "x86_64-linux";
       pkgs = import nixpkgs { inherit system; overlays = [ rust-overlay.overlays.default ]; };
-      rust = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
+      rust = pkgs.rust-bin.fromRustupToolchainFile ./nix/rust-toolchain.toml;
       platform = pkgs.makeRustPlatform { cargo = rust; rustc = rust; };
       # Keep the provisional Smithay backend dependencies together.
       libraries = with pkgs; [

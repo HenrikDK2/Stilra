@@ -6,7 +6,7 @@ Tool: [wm-bench](../../packages/wm/wm-bench/).
 
 - `nix develop -c just bench`: 20 fresh starts, 30 s idle sample, launch and focus at idle and under load.
 - `nix develop -c just bench quick`: same resource windows, fewer latency iterations; separate filename.
-- One scenario: `nix develop -c target/release/wm-bench latency --scenario launch --iterations 100 --load --output launch.json` (after `just build`). `resources` takes `--output` too.
+- One scenario: `nix develop -c .target/release/wm-bench latency --scenario launch --iterations 100 --load --output launch.json` (after `just build`). `resources` takes `--output` too.
 - Output: Markdown report + JSON (all timed runs, resource counters, SHA-256 of measured binaries). Same mode, host and day overwrites.
 - Needs Linux procfs, Python 3, foot (dev shell). Each command uses a fresh 0700 runtime dir and private socket, removed at exit.
 
@@ -32,7 +32,7 @@ Static clients default to a terminal or browser. Animated load and commit client
 
 - Set `WM_BENCH_CONTENT=terminal|browser|video` (`text|ui|photo` aliases for native surfaces), `WM_BENCH_SEED=17`, `WM_BENCH_DAMAGE=auto|cell|line|25%|full`, or `WM_BENCH_SHADOW=1`. Damage overrides animate the named patch against a static base. Content hashes describe generated textures before cropping or shadow application.
 - Comparisons: `synthetic-solid`, `synthetic-checkerboard`, `synthetic-period16` content; `synthetic-patch` on the PQ client. Set `WM_BENCH_WALLPAPER=synthetic-none` for sessions, `synthetic-solid` for the desktop transition, or `synthetic-gradient` for effects. Use `scripts/bench-hdr-surfaces target/release synthetic-dense --smoke` for the fixed 10-bit alpha regression. The pacing correctness flow uses `synthetic-solid` to hold pixels fixed across deadlines. Set `WM_BENCH_LAUNCH=synthetic-blank` for idle foot. Report filenames record overrides. Synthetic ranking rows carry the selected names.
-- Smoke a content mode with `WM_BENCH_CONTENT=browser nix develop -c target/release/wm-bench latency --scenario focus --load --iterations 4 --size 640x480 --output /tmp/focus.json`. Smoke effects with `nix develop -c scripts/bench-effects target/release --size 640x480 --frames 36`.
+- Smoke a content mode with `WM_BENCH_CONTENT=browser nix develop -c .target/release/wm-bench latency --scenario focus --load --iterations 4 --size 640x480 --output /tmp/focus.json`. Smoke effects with `nix develop -c scripts/bench-effects target/release --size 640x480 --frames 36`.
 - Layout has two configurations: unchanged clients and a background terminal that updates a line before each layout switch. Layered grabs run over a terminal updating one line per callback. The pointer follows a seeded sweep with short reversals.
 
 ## Method
