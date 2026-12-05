@@ -4,33 +4,24 @@ Only current and missing work. Done work lives in `phase1.md` (behavior) and git
 
 | Stage | Outcome | Status |
 | --- | --- | --- |
-| 1 | Features in flight: side panel, screen sharing, zero-copy/GPU renderer, file manager | now |
-| 2 | Performance: beat every competitor, then the 5 % rule | now (parallel with 1) |
-| 3 | Structure and maintainability review | after 2 |
+| 1 | WM and panel features: side panel, screen sharing, zero-copy/GPU renderer, other missing WM features | now |
+| 2 | Bug fixing and performance: beat every competitor, then the 5 % rule | after 1 |
+| - | On hold: file manager | later phase, owner decides start |
 | - | Hardware verification (owner TTY run) | anytime, owner |
 
-## 1. Features in flight
+## 1. WM and panel features
 
-Feature order: finish one before starting the next (its optimization phase included): side panel -> screen sharing -> zero-copy/GPU renderer -> file manager -> other missing features. Parallelize the current feature first; agents go to the next feature only when the current one has no independent work left.
+Feature order: finish one before starting the next (its optimization phase included): side panel -> screen sharing -> zero-copy/GPU renderer -> other missing WM features. Parallelize the current feature first; agents go to the next feature only when the current one has no independent work left. Reuse extraction slices (`design/reuse/`) run alongside.
 
 ### Side panel
 
-Spec `phase1.md#panel`, design `design/panel/`.
-
-- Missing: drawer and popovers, D-Bus fd passing, optimization phase.
-- Missing: `ext_background_effect_v1` blur regions, PipeWire reconnect, D-Bus fd passing, optimization phase.
+Spec `phase1.md#panel`, design `design/panel/`. Done incl. optimization phase; sharing indicator ships with screen sharing (S12).
 
 ### Screen sharing
 
-Design `design/screenshare/`, decision 0004, contract `research/2026-12-04-xdp-portal-contract.md`.
+Design `design/screenshare/`, decision 0004, contract `research/2026-12-04-xdp-portal-contract.md`. Real-consumer check: `just share-real`.
 
-- Missing: PipeWire stream production (`streams` seam in `wm-portal`), picker, sharing indicator, Screenshot backend (stub).
-
-### Files (file manager)
-
-Spec `phase1.md#files`, design `design/files/` (slices S0-S22 there), decision 0005.
-
-- Missing, in design order: S2 `stilra-keymap`, S3 `stilra-sys` additions → S1 `stilra-config`, S5 `files-core`, S6 `stilra-image` thumbnails → S7 app skeleton → S8, S9, S11, S12, S13, S14, S16 → S10 extract, S15 clipboard/drag → S22 compress, S17 decoders → optimization phase.
+- Missing: capture refill fix, S12 panel sharing indicator, S13 DmaBuf, clipboard for screenshots, PickColor, optimization phase.
 
 ### Zero-copy and GPU renderer (decision 0003)
 
@@ -47,9 +38,9 @@ Plan `research/2026-12-04-zero-copy-gpu-plan.md`. GPU renderer S10 in flight: he
 - Night light, ICC profiles.
 - Screenshots and screencasts tone-map HDR to SDR unless the consumer negotiates HDR (with screen sharing).
 
-## 2. Performance
+## 2. Bug fixing and performance
 
-No new features in this stream. Work follows one ranked list, weighted by how often each cost occurs.
+Starts when stage 1 is done. No new features. First fix known bugs and leftovers from stage 1 reports; then performance work follows one ranked list, weighted by how often each cost occurs.
 
 Goal: fastest compositor on the market, every feature on. Frame budget is an alarm, never a target. Benchmark against KWin, sway, Hyprland, niri on this machine; beat each on every comparable row. Architecture changes (zero-copy, direct scanout, planes, GPU composition) are in scope when measured faster.
 
@@ -79,14 +70,9 @@ First gate: every comparable row beats the best competitor (`scripts/bench-compe
 - Input latency path: read evdev on readiness and forward each event to the focused client immediately (never held until the next frame), batch by SYN_REPORT only; hardware cursor plane moved by its own KMS update, not by compose; relative pointer and pointer constraints for games; high-rate mice without per-event allocation or extra wakeups; realtime priority for the input thread of the main loop if measured.
 - Candidates (rank by measurement): KMS evdev-to-commit; remaining copy for nonuniform translucent surfaces; wayland-rs dispatch allocations and flush batching; wallpaper decode/scale/transition peaks; XWayland first start (57 ms) and key delivery (27 µs vs 15 µs native); memory per window/output; binary size; hostile/slow clients, memory pressure, realtime priority.
 
-## 3. Structure and maintainability review
+## On hold: file manager
 
-Starts when stage 2 meets its stop rule. No features, no performance work.
-
-1. Examine: structure, module boundaries, dependencies, build/test setup; coupling, ownership, duplication, oversized modules, inconsistent conventions, test/doc gaps. Input: code quality audit backlog (`research/2026-12-04-code-quality-audit.md` section 5): mass blank-line fix, Python reformat, per-module readability refactors, burning down `scripts/quality-baseline` and `#[expect]` quality markers.
-2. Report and plan (owner approval gate): per change problem, benefit, scope, risk. Nothing implemented before approval.
-3. Implement approved changes only, one reviewable commit each; behavior and interfaces preserved; flows protect boundaries; docs updated.
-4. Verify: `just check`, `nix flake check`, `just bench` against the stage 2 baseline. Final summary: changes, checks, remaining risks.
+No agents until the owner starts it. Spec `phase1.md#files`, design `design/files/` (slices S0-S22 there), decision 0005. Remaining, in design order: S3 `stilra-sys` additions, S5 `files-core`, S6 thumbnails → S7 app skeleton → S8, S9, S11, S12, S13, S14, S16 → S10 extract, S15 clipboard/drag → S22 compress, S17 decoders → optimization phase.
 
 ## Hardware verification (owner)
 
