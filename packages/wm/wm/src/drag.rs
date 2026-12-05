@@ -1,6 +1,8 @@
 use crate::{state::State, trace::Event};
 use wm_core::floating::Grab;
 
+mod tile;
+
 #[derive(Clone, Copy)]
 pub struct Drag {
     pub id: u32,
@@ -9,6 +11,7 @@ pub struct Drag {
     resize: bool,
     pub geometry: Grab,
     pub edge: crate::xwayland::interactive::FixedAxis,
+    placement: tile::Placement,
 }
 
 impl State {
@@ -93,7 +96,9 @@ impl State {
             resize,
             edge: Default::default(),
             geometry: Grab::new((x, y), old, rect),
+            placement: tile::Placement::new(self.tile_key_held()),
         });
+        self.refresh_tile_preview();
     }
 
     pub(crate) fn start_attached_move(
@@ -131,9 +136,11 @@ impl State {
             }
 
             if self.drag.is_some_and(|d| d.button == button) {
+                self.refresh_tile_preview();
                 let d = self.drag.take().unwrap();
+                self.show_tile_preview(None);
 
-                if !d.resize {
+                if !d.resize && !self.finish_tile_drop(d) {
                     self.drop_on_output(d.id);
                 }
 
@@ -247,6 +254,8 @@ impl State {
                 self.position_popups();
             }
         }
+
+        self.refresh_tile_preview();
 
         true
     }

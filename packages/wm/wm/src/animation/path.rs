@@ -91,7 +91,7 @@ fn mix(from: f32, to: f32, progress: f32) -> f32 {
     from + (to - from) * progress
 }
 
-fn mix_rect(from: Rect, to: Rect, progress: f32) -> Rect {
+pub(super) fn mix_rect(from: Rect, to: Rect, progress: f32) -> Rect {
     let x = mix(from.x as f32, to.x as f32, progress).round() as i32;
     let y = mix(from.y as f32, to.y as f32, progress).round() as i32;
     let right = mix((from.x + from.w) as f32, (to.x + to.w) as f32, progress).round() as i32;

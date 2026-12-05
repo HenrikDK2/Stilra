@@ -20,6 +20,97 @@ def pointer_stream(s, line, BIN):
     return send
 
 
+def tile_drag(session, line, BIN, BG, FOCUS):
+    floating = "app test-float {\n floating = yes\n}\n"
+
+    with session(config=floating) as s:
+        pointer = pointer_stream(s, line, BIN)
+        s.client(31)
+        client = s.client(63, "float", "test-float")
+        pointer("drag", "left", 160, 120)
+        pointer("move", 80, 120)
+        pointer("key", 42, "down")
+        s.frame((80, 0, FOCUS), (80, 120, 63), (0, 0, (54, 62, 68)))
+        pointer("key", 42, "up")
+        s.frame((80, 0, FOCUS))
+        pointer("move", 240, 120)
+        s.frame((80, 0, (54, 62, 68)), (240, 0, FOCUS))
+
+        pointer("key", 42, "down")
+        pointer("key", 42, "up")
+        s.frame((240, 0, (54, 62, 68)))
+        pointer("button", "left", "up")
+        s.frame((240, 120, 63), (80, 120, 31))
+
+        pointer("drag", "left", 240, 120)
+        pointer("key", 54, "down")
+        pointer("key", 54, "up")
+        s.frame((240, 0, FOCUS))
+        pointer("key", 1, "down")
+        pointer("key", 1, "up")
+        s.frame((240, 0, (54, 62, 68)))
+        pointer("button", "left", "up")
+
+        pointer("drag", "left", 240, 120)
+        pointer("key", 42, "down")
+        pointer("key", 42, "up")
+        s.frame((240, 0, FOCUS))
+        pointer("button", "left", "up")
+        line(client.stderr, rb"^resized$")
+        s.frame((240, 40, 63), (80, 40, 31))
+        drops = [event[2:] for event in s.finish() if event[0] == "tile-drop"]
+
+    assert drops == [["160", "0", "160", "240"]], drops
+
+    print("tile drag preview, toggle, Escape and drop passed")
+
+
+def tile_drag_output(session, line, BIN, BG, FOCUS):
+    config = """
+app test-float {
+    floating = yes
+}
+window {
+    tile-drag-key = F8
+}
+layout centered {
+    columns = 25% 50% 25%
+    fill = middle, left, right
+    extra = right
+    empty = keep
+}
+"""
+
+    # The pointer driver maps a 320x240 extent onto the 640x240 canvas.
+    with session("--outputs", "2", config=config, env={"WM_BENCH_SIZE": "320x240"}) as s:
+        pointer = pointer_stream(s, line, BIN)
+        client = s.client(63, "float", "test-float")
+        pointer("drag", "left", 160, 120)
+        pointer("move", 240, 120)
+        s.frame((480, 0, BG))
+        pointer("key", 66, "down")
+        pointer("key", 66, "up")
+        s.frame((480, 0, FOCUS), (320, 0, BG))
+        pointer("button", "left", "up")
+        line(client.stderr, rb"^resized$")
+        s.frame((320, 0, FOCUS), (160, 40, BG))
+
+        pointer("move", 160, 120)
+        s.client(95, "float", "test-float")
+        pointer("drag", "left", 160, 120)
+        pointer("key", 66, "down")
+        pointer("key", 66, "up")
+        pointer("move", 270, 120)
+        s.frame((480, 0, FOCUS))
+        pointer("move", 210, 120)
+        s.frame((360, 0, FOCUS))
+        pointer("button", "left", "up")
+        drops = [event[2:] for event in s.finish() if event[0] == "tile-drop"]
+
+    assert drops == [["320", "0", "320", "240"], ["320", "0", "80", "240"]], drops
+    print("tile drag custom key and cross-output placement passed")
+
+
 def float_border(session, line, BIN, HELPER, BG, FOCUS):
     """The border hugs the size a floating client commits, not the size wm asked for."""
 

@@ -84,9 +84,7 @@ impl Animations {
 
                 (path, "workspace", self.settings.workspace)
             }
-            (Some(old), Some(_), None)
-                if change.retile && border == surface.border && !floating =>
-            {
+            (Some(old), Some(_), _) if change.retile && border == surface.border && !floating => {
                 let from = surface.visual.map_or(old, |v| v.tile);
                 (Path::Move { from }, "retile", self.settings.retile)
             }

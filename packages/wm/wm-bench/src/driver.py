@@ -63,6 +63,9 @@ def build_parser():
     )
     latency_parser.add_argument("--iterations", type=int, required=True)
     latency_parser.add_argument("--load", action="store_true")
+    latency_parser.add_argument(
+        "--smoke", action="store_true", help="run a drag row without warmup"
+    )
     xwayland_parser = commands.add_parser("xwayland")
     xwayland_parser.add_argument("--iterations", type=int, default=1000)
     xwayland_parser.add_argument("--maps", type=int, default=16)
@@ -94,7 +97,7 @@ def run_command(args, parser):
             parser.error("iterations must be positive")
 
         if args.scenario in GRAB_SCENARIOS:
-            return drag_latency(args.iterations, args.load, size, args.scenario)
+            return drag_latency(args.iterations, args.load, size, args.scenario, smoke=args.smoke)
 
         return latency(args.scenario, args.iterations, args.load)
 

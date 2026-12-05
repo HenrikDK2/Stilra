@@ -10,9 +10,9 @@ from bench_session import CLOCK, WARMUP, cpu_time, receive, session, stats
 # Gap between injected motions: one 120 Hz frame period.
 MOTION_PERIOD_SECONDS = 1 / 120
 
-GRAB_SCENARIOS = ("drag", "drag-over-tile", "resize-visible-edge")
+GRAB_SCENARIOS = ("drag", "drag-over-tile", "drag-tile-preview", "resize-visible-edge")
 # Scenarios where a tiled window sits under the dragged floating one.
-LAYERED_SCENARIOS = ("drag-over-tile", "resize-visible-edge")
+LAYERED_SCENARIOS = ("drag-over-tile", "drag-tile-preview", "resize-visible-edge")
 SWEEP_SEED = 17
 # The sweep stays within this fraction (1/n) of the output width around its start.
 SWEEP_RANGE_DIVISOR = 5
@@ -82,7 +82,7 @@ def frame_stamps(trace_text):
     frames = []
 
     for line in trace_text.splitlines():
-        timestamp, event, _ = line.split()
+        timestamp, event, _ = line.split(maxsplit=2)
 
         if event == "frame":
             frames.append(int(timestamp))
@@ -90,9 +90,11 @@ def frame_stamps(trace_text):
     return frames
 
 
-def drag_latency(iterations, load, size, scenario="drag", all_threads=False):
+def drag_latency(iterations, load, size, scenario="drag", all_threads=False, smoke=False):
     """Time pointer motion to the next frame while a button grab is held."""
-    with session(trace=iterations + WARMUP) as s:
+    warmup = 0 if smoke else WARMUP
+
+    with session(trace=iterations + warmup) as s:
         if load:
             s.workers()
 
@@ -100,6 +102,11 @@ def drag_latency(iterations, load, size, scenario="drag", all_threads=False):
         pointer = PointerClient(s)
         button = "right" if scenario == "resize-visible-edge" else "left"
         pointer.command(f"drag {button} {x} {y}")
+
+        if scenario == "drag-tile-preview":
+            pointer.command("key 42 down")
+            pointer.command("key 42 up")
+
         cpu_file = Path(f"/proc/{s.wm.pid}/schedstat")
 
         def runtime():
@@ -111,8 +118,8 @@ def drag_latency(iterations, load, size, scenario="drag", all_threads=False):
         intervals = []
         width = int(size.split("x")[0])
 
-        for index, position in enumerate(sweep(x, width, iterations + WARMUP)):
-            if index == WARMUP:
+        for index, position in enumerate(sweep(x, width, iterations + warmup)):
+            if index == warmup:
                 before = runtime()
 
             # One motion per frame period, like a mouse; the sample is the
@@ -120,7 +127,7 @@ def drag_latency(iterations, load, size, scenario="drag", all_threads=False):
             time.sleep(MOTION_PERIOD_SECONDS)
             sent = pointer.command(f"move {position} {y}")
 
-            if index >= WARMUP:
+            if index >= warmup:
                 intervals.append(sent)
 
         cpu = runtime() - before
@@ -129,7 +136,12 @@ def drag_latency(iterations, load, size, scenario="drag", all_threads=False):
         pointer.command(f"button {button} up")
         s.finish()
 
-        frames = frame_stamps((s.path / "trace").read_text())
+        trace = (s.path / "trace").read_text()
+
+        if scenario == "drag-tile-preview" and " tile-drop " not in trace:
+            raise AssertionError("preview drag did not tile the window")
+
+        frames = frame_stamps(trace)
         samples = []
 
         for sent in intervals:

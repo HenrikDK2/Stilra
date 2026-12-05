@@ -25,6 +25,7 @@ impl State {
         self.advance_tracks(now);
         self.advance_ghosts(now);
         self.advance_fades(now);
+        self.advance_tile_preview(now);
     }
 
     fn advance_tracks(&mut self, now: u64) {
@@ -134,7 +135,7 @@ impl State {
 }
 
 /// Straight RGBA color between `from` and `to` at progress `t`.
-fn mix_color(from: [u8; 4], to: [u8; 4], progress: f32) -> [u8; 4] {
+pub(super) fn mix_color(from: [u8; 4], to: [u8; 4], progress: f32) -> [u8; 4] {
     std::array::from_fn(|i| {
         let a = f32::from(from[i]);
         let b = f32::from(to[i]);

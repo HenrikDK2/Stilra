@@ -17,7 +17,6 @@ Behavior lives in `phase1.md`, history in git. Slice done: remove it from **Now*
 | Idle notify/inhibit, output power, suspend, `lock --idle`, wm-supervised `lock --watch` | session |
 | Lock leftovers: lock surface per output, captures blank while locked, lock uses XKB layouts | session |
 | OSD + power menu | shell |
-| Shift-drag floating window: tiling preview highlight, drop tiles it | window management |
 | Nested window at host scale (no host resample, sharp text) | nested |
 | Panel: brightness on external monitors, night light tile, keyboard layout indicator | panel |
 | Flaky flows under load (floating, animation-input, panel-*, color-night-fade, client-scale-wallpaper) | tests |
@@ -52,7 +51,7 @@ Behavior lives in `phase1.md`, history in git. Slice done: remove it from **Now*
 - **Scale:** output scale, fractional scale in wm and `stilra-wlclient`, viewporter, XWayland native scaling, window geometry, client cursors, KMS cursor plane.
 - **Outputs:** multi-output phase 1 (output list, per-output workspaces, hotplug, crossing, layer shell).
 - **Color:** vividness, brightness, night light, ICC on HDR and SDR outputs; HDR capture offer; panel color IPC.
-- **Window management and input:** animations, focus follows mouse, IME, nested desktop, input blocks, touchpad, gestures, workspace swipe, touchscreen, tablet basics, XKB layouts.
+- **Window management and input:** Shift-drag tiling preview (`window { tile-drag-key }`), animations, focus follows mouse, IME, nested desktop, input blocks, touchpad, gestures, workspace swipe, touchscreen, tablet basics, XKB layouts.
 - **Session:** session lock + `lock` component.
 - **Protocols:** decoration, single-pixel, alpha-modifier, content-type, dialog, bell, toplevel-tag, foreign, security-context, toplevel-drag, fifo, commit-timing, DRM lease (fake), activation, cursor-shape, toplevel icons.
 

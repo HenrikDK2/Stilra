@@ -60,31 +60,33 @@ pub(crate) fn blend_strips(
     damage: Rect,
     rgba: [u8; 4],
 ) {
+    for strip in strips(tile) {
+        blend_rect(frame, stride, strip.clip(damage), rgba);
+    }
+}
+
+pub(super) fn blend_rect(frame: &mut [u8], stride: usize, rect: Rect, rgba: [u8; 4]) {
+    if rect.w <= 0 || rect.h <= 0 {
+        return;
+    }
+
     let color = premultiplied(rgba);
     let keep = 255 - u16::from(color[3]);
 
-    for strip in strips(tile) {
-        let r = strip.clip(damage);
+    if keep == 0 {
+        fill(frame, stride, rect, color);
+        return;
+    }
 
-        if r.w <= 0 || r.h <= 0 {
-            continue;
-        }
+    for y in rect.y..rect.y + rect.h {
+        let start = (y as usize * stride + rect.x as usize) * 4;
 
-        if keep == 0 {
-            fill(frame, stride, r, color);
-            continue;
-        }
-
-        for y in r.y..r.y + r.h {
-            let start = (y as usize * stride + r.x as usize) * 4;
-
-            for p in frame[start..start + r.w as usize * 4]
-                .as_chunks_mut::<4>()
-                .0
-            {
-                for i in 0..4 {
-                    p[i] = color[i].saturating_add((u16::from(p[i]) * keep / 255) as u8);
-                }
+        for p in frame[start..start + rect.w as usize * 4]
+            .as_chunks_mut::<4>()
+            .0
+        {
+            for i in 0..4 {
+                p[i] = color[i].saturating_add((u16::from(p[i]) * keep / 255) as u8);
             }
         }
     }

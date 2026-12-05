@@ -34,6 +34,8 @@ pub(super) fn software(state: &State) -> bool {
 
 pub(super) fn paint(state: &State, frame: &mut Paint<'_>, backdrops: &Backdrops) -> Result<()> {
     let scene = effects::scene(state);
+    let highlight = state.tile_highlight();
+    let split = highlight.is_some();
 
     for damage in state.dirty.iter() {
         let damage = damage.clip(scene.bounds);
@@ -44,13 +46,31 @@ pub(super) fn paint(state: &State, frame: &mut Paint<'_>, backdrops: &Backdrops)
 
         frame.fill(area(damage), BACKGROUND)?;
 
-        for layer in LAYERS {
-            for surface in scene.layer(layer) {
+        for layer in *LAYERS.start()..=*LAYERS.end() + i8::from(split) {
+            if layer == 1
+                && let Some(highlight) = highlight
+            {
+                crate::render::tile_preview::spans(
+                    highlight,
+                    state.scale,
+                    damage,
+                    |rect, rgba| {
+                        let [red, green, blue, alpha] =
+                            rgba.map(|channel| f32::from(channel) / 255.);
+                        frame.fill(
+                            area(rect),
+                            [red * alpha, green * alpha, blue * alpha, alpha],
+                        )
+                    },
+                )?;
+            }
+
+            for surface in scene.paint_stage(layer, split) {
                 draw(state, frame, surface, damage, backdrops, true)?;
             }
 
             // Closing snapshots sit above the windows they leave behind.
-            if layer == 0 {
+            if layer == i8::from(split) {
                 for ghost in &state.anim.ghosts {
                     draw_ghost(frame, ghost, damage)?;
                 }

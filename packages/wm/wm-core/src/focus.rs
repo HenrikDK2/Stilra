@@ -4,6 +4,8 @@ mod area;
 mod monitors;
 mod navigation;
 mod stack;
+mod tile_drop;
+pub use tile_drop::TileDrop;
 
 use crate::config::App;
 use crate::floating::bounded;
@@ -43,6 +45,9 @@ struct Workspace {
     /// Usable area the workspace was last tiled for: its monitor's while
     /// shown, kept while hidden. Window rectangles are canvas coordinates.
     area: Rect,
+    tile_revision: u64,
+    /// A manual first tile fills even layouts that reserve empty columns.
+    full_tile: Option<u32>,
 }
 
 impl Workspace {
@@ -162,8 +167,16 @@ impl Desktop {
 
     fn retile(&mut self, workspace: usize) {
         let space = &mut self.spaces[workspace];
+        space.tile_revision = space.tile_revision.wrapping_add(1);
         let area = space.area;
         let layout = &self.layouts[space.layout];
+
+        if space.tiled() == 1 && space.full_tile == Some(space.windows[0].id) {
+            space.windows[0].rect = layout.full_tile(area, self.gap_scale);
+            return;
+        }
+
+        space.full_tile = None;
         layout.arrange(
             area.w,
             area.h,
@@ -179,7 +192,11 @@ impl Desktop {
 
     /// Rectangle a new tiled window would get on the active workspace.
     pub fn next_window(&self) -> Rect {
-        let space = &self.spaces[self.active()];
+        self.new_tile_rect(self.active(), 0)
+    }
+
+    fn new_tile_rect(&self, workspace: usize, slot: usize) -> Rect {
+        let space = &self.spaces[workspace];
         let area = space.area;
         let layout = &self.layouts[space.layout];
         let mut rect = Rect::default();
@@ -189,7 +206,7 @@ impl Desktop {
             space.tiled() + 1,
             self.gap_scale,
             |i, tile| {
-                if i == 0 {
+                if i == slot {
                     rect = tile
                 }
             },

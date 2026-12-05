@@ -168,7 +168,8 @@ impl State {
         self.routes.fill(KeyRoute::Focus);
 
         // Caps Lock is a toggle, not a held key: it survives the reset.
-        self.modifiers([0, 0, self.mods[2], 0])
+        self.modifiers([0, 0, self.mods[2], 0]);
+        self.update_tile_preview_key();
     }
 
     /// Recomputes the depressed modifier mask when `key` is a modifier key.
@@ -191,6 +192,16 @@ impl State {
 
             self.modifiers(mods)
         }
+
+        if self.keys.tile_drag_key == Some(key) {
+            self.update_tile_preview_key();
+        }
+
+        if key == KEY_CAPS_LOCK && self.pressed[key as usize] {
+            let mut mods = self.mods;
+            mods[2] ^= LOCK_MODIFIER;
+            self.modifiers(mods);
+        }
     }
 
     pub fn key(&mut self, time: u32, key: u32, down: bool) {
@@ -209,12 +220,6 @@ impl State {
         self.share.shortcuts.track_num_lock(key, down);
         self.update_modifiers(key);
 
-        if down && key == KEY_CAPS_LOCK {
-            let mut mods = self.mods;
-            mods[2] ^= LOCK_MODIFIER;
-            self.modifiers(mods);
-        }
-
         if !down {
             match std::mem::take(&mut self.routes[i]) {
                 KeyRoute::Binding => {
@@ -228,6 +233,11 @@ impl State {
                 KeyRoute::ReloadedFocus => return self.release_reloaded_focus(time, key),
                 KeyRoute::Focus => {}
             }
+        }
+
+        if down && key == 1 && self.cancel_tile_preview() {
+            self.routes[i] = KeyRoute::Binding;
+            return;
         }
 
         let combo = Combo {

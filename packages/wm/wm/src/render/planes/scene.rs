@@ -147,20 +147,39 @@ impl State {
 
         planner.layers.clear();
 
-        for surface in scene.ordered() {
-            if !surface.mapped || surface.rect.is_none() {
-                continue;
+        let highlight = self.tile_highlight();
+        let split = highlight.is_some();
+
+        for stage in -2..=2 + i8::from(split) {
+            if stage == 1
+                && let Some(highlight) = highlight
+            {
+                planner.layers.push(Layer {
+                    id: 0,
+                    rect: highlight.rect,
+                    source: (highlight.rect.w, highlight.rect.h),
+                    format: Format::linear(b"AR24"),
+                    opaque: false,
+                    plain: false,
+                    dmabuf: false,
+                });
             }
 
-            let mut layer = self.plane_layer(surface, bounds);
+            for surface in scene.paint_stage(stage, split) {
+                if !surface.mapped || surface.rect.is_none() {
+                    continue;
+                }
 
-            // Effects such as shadows paint outside the image; treat them as covering.
-            if surface.effects != Default::default() {
-                layer.rect = bounds;
-                layer.opaque = false;
+                let mut layer = self.plane_layer(surface, bounds);
+
+                // Effects such as shadows paint outside the image; treat them as covering.
+                if surface.effects != Default::default() {
+                    layer.rect = bounds;
+                    layer.opaque = false;
+                }
+
+                planner.layers.push(layer);
             }
-
-            planner.layers.push(layer);
         }
 
         // The banner is composed above every window.
