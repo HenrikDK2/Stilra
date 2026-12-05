@@ -57,6 +57,8 @@ impl PlaceWatch {
 }
 
 pub enum Task {
+    ArchiveProbe(PathBuf),
+    Archiver(String),
     BookmarkEdit(Box<dyn FnOnce() -> BookmarkResult + Send>),
     Clipboard(Clipboard, Request),
     TimeZone,
@@ -72,6 +74,8 @@ pub enum Task {
 }
 
 pub enum Loaded {
+    ArchiveProbe(PathBuf, bool),
+    Archiver(String, bool),
     BookmarkEdited(BookmarkResult),
     Clipboard(io::Result<Updated>),
     TimeZone(Option<TimeZone>),
@@ -93,6 +97,14 @@ impl Task {
         thumbnails: &Mutex<thumb::Loader>,
     ) -> Loaded {
         match self {
+            Self::ArchiveProbe(path) => {
+                let archive = crate::archiver::probe(&path).is_some();
+                Loaded::ArchiveProbe(path, archive)
+            }
+            Self::Archiver(command) => {
+                let found = crate::archiver::executable(command.as_ref()).is_some();
+                Loaded::Archiver(command, found)
+            }
             Self::BookmarkEdit(edit) => Loaded::BookmarkEdited(edit()),
             Self::Clipboard(clipboard, request) => Loaded::Clipboard(clipboard.run(request)),
             Self::TimeZone => Loaded::TimeZone(TimeZone::load().ok()),

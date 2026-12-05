@@ -5,6 +5,7 @@ use crate::{Rect, ViewportGrid, interact::State};
 #[derive(Clone, Copy)]
 pub enum MenuItem<'a> {
     Row(&'a str),
+    Disabled(&'a str),
     Toggle(&'a str, bool),
     Slider(&'a str, u8),
 }
@@ -84,7 +85,7 @@ impl Menu {
         match item {
             MenuItem::Toggle(_, on) => MenuAction::Toggle(self.focus, !on),
             MenuItem::Row(_) => MenuAction::Activate(self.focus),
-            MenuItem::Slider(_, _) => MenuAction::Keep,
+            MenuItem::Slider(_, _) | MenuItem::Disabled(_) => MenuAction::Keep,
         }
     }
 
@@ -92,13 +93,16 @@ impl Menu {
         row.place((row.width / 2).min(96), 4, 1., 0.5)
     }
 
-    pub fn click(&mut self, area: Rect, items: &[MenuItem], x: i32, y: i32) -> MenuAction {
-        if !area.contains(x, y) {
-            return MenuAction::Keep;
-        }
+    pub fn item_at(&self, area: Rect, x: i32, y: i32) -> Option<usize> {
+        area.contains(x, y)
+            .then(|| ((y - area.y + self.scroll) / ROW_HEIGHT) as usize)
+    }
 
-        let index = ((y - area.y + self.scroll) / ROW_HEIGHT) as usize;
-        let Some(&item) = items.get(index) else {
+    pub fn click(&mut self, area: Rect, items: &[MenuItem], x: i32, y: i32) -> MenuAction {
+        let Some((index, item)) = self
+            .item_at(area, x, y)
+            .and_then(|index| items.get(index).map(|&item| (index, item)))
+        else {
             return MenuAction::Keep;
         };
 
@@ -122,11 +126,12 @@ impl Menu {
             let row = grid.cell(index, self.scroll).intersection(area);
             let state = State {
                 focus: index == self.focus,
+                disabled: matches!(items[index], MenuItem::Disabled(_)),
                 ..State::default()
             };
 
             let (label, right) = match items[index] {
-                MenuItem::Row(label) => (label, row.right()),
+                MenuItem::Row(label) | MenuItem::Disabled(label) => (label, row.right()),
                 MenuItem::Toggle(label, on) => {
                     let toggle = Toggle::new(row, on);
                     toggle.paint(brush, state);

@@ -119,6 +119,7 @@ pub(super) fn run(config: PathBuf, path: PathBuf) -> Result<()> {
     app.update_mounts(&mut watches.mounts)?;
     app.navigate(path, Direction::Reload);
     app.queue_places();
+    app.lookup_archiver();
     app.lanes
         .load(TIME_ZONE_TOKEN, None, Priority::Visible, Task::TimeZone);
     app.relayout();
@@ -325,6 +326,7 @@ impl App {
 
         self.text = Text::from_look(&settings.look);
         self.settings = settings;
+        self.lookup_archiver();
         self.reset_thumbnails();
         self.apply_filter();
         self.queue_places();

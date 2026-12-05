@@ -284,6 +284,18 @@ fn restore_child_mask(command: &mut Command, mask: SignalSet) {
     }
 }
 
+pub(crate) fn unblock_termination_in_child(command: &mut Command) {
+    const SIG_UNBLOCK: i32 = 1;
+    let mut mask = SignalSet::default();
+    mask.clear();
+    mask.add(SIGTERM);
+
+    // SAFETY: the closure owns the signal set and calls only async-signal-safe sigprocmask.
+    unsafe {
+        command.pre_exec(move || change_mask(SIG_UNBLOCK, &mask, None));
+    }
+}
+
 /// Body of the shutdown thread. Never returns: it ends the whole process.
 fn shutdown_thread(termination_set: &SignalSet, mut notify: File, deadline: Duration) -> ! {
     let mut signal = 0;

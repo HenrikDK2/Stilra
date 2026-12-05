@@ -1,0 +1,81 @@
+use std::{
+    fs, io,
+    path::{Component, Path, PathBuf},
+    sync::atomic::Ordering,
+};
+
+use crate::fileops::Progress;
+
+pub(super) fn verify_children(root: &Path, progress: &Progress) -> io::Result<Vec<PathBuf>> {
+    let items = root
+        .read_dir()?
+        .map(|entry| entry.map(|entry| entry.path()))
+        .collect::<io::Result<Vec<_>>>()?;
+    verify(root, items, false, progress)
+}
+
+pub(super) fn verify(
+    root: &Path,
+    items: Vec<PathBuf>,
+    wrapped: bool,
+    progress: &Progress,
+) -> io::Result<Vec<PathBuf>> {
+    let mut pending = items.clone();
+    let mut skipped = Vec::new();
+
+    while let Some(path) = pending.pop() {
+        if progress.cancel.load(Ordering::Relaxed) {
+            return Err(io::Error::from(io::ErrorKind::Interrupted));
+        }
+
+        let data = path.symlink_metadata()?;
+
+        if data.is_dir() {
+            for entry in path.read_dir()? {
+                pending.push(entry?.path());
+            }
+        } else if data.is_symlink() {
+            let relative = path.strip_prefix(root).expect("staged member");
+            let depth = relative.components().count().saturating_sub(1);
+            let boundary = usize::from(!wrapped);
+            let target = path.read_link()?;
+
+            if !safe_link(&target, depth, boundary) {
+                fs::remove_file(&path)?;
+                skipped.push(relative.to_owned());
+            }
+        } else if !data.is_file() {
+            fs::remove_file(&path)?;
+            skipped.push(path.strip_prefix(root).expect("staged member").to_owned());
+        }
+    }
+
+    progress.archive_skipped.lock().unwrap().extend(skipped);
+
+    Ok(items
+        .into_iter()
+        .filter(|path| path.symlink_metadata().is_ok())
+        .collect())
+}
+
+fn safe_link(target: &Path, mut depth: usize, boundary: usize) -> bool {
+    if depth < boundary {
+        return false;
+    }
+
+    let mut descended = false;
+
+    for part in target.components() {
+        match part {
+            Component::Normal(_) => {
+                descended = true;
+                depth += 1;
+            }
+            Component::ParentDir if depth > boundary && !descended => depth -= 1,
+            Component::CurDir => {}
+            _ => return false,
+        }
+    }
+
+    depth >= boundary
+}

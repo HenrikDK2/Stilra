@@ -52,13 +52,16 @@ packages/<role>/<component>/<crate>/   folder = cargo crate name; libs/<layer>/<
     lock/            bin `lock`: session lock on stilra-app LockViews and Runtime::run_lock; app.rs handles editing, auth verdicts and unlock policy, app/seat.rs routes input, background.rs selects wallpaper, auth.rs runs `unix_chkpwd`, fingerprint.rs verifies through fprintd
   apps/files/
     files/           bin `files`: standalone file manager; app modules own window, list, filter, path bar, menus, theme, input and sidebar; grid owns tile painting and viewport thumbnail work; ops_ui owns the operation queue, dialogs and inline names
+      src/app/menu/paint.rs  popup menu drawing and archive hint damage
       src/app/sidebar/bookmarks/  bookmark input and GTK file edit transactions on the loader lane
     files-core/      lib `files-core`: compact directory listings, views and selection, navigation history, undo, bookmarks and operation names
     files-ops/       lib `files-ops`: loader and operations lanes; directory enumeration, metadata, Places and mounted devices; thumb owns thumbnail eligibility and source reads; fileops owns filesystem jobs, the internal clipboard and undo execution
+      src/archiver*.rs, src/extract*.rs  external archive listing and progress, extraction guards, staging and publication through fileops
 libs/                shared libraries
   platform/
     sys/             lib `stilra-sys`: syscall wrappers; only crate with unsafe
       src/fs.rs             filesystem capacity, regular file opening and directory-relative creation
+      src/process_output.rs  cancellable process group and streamed line output
       src/inotify/          directory watch sets, descriptor write notifications and borrowed named events
       shaders/              GPU compositor GLSL, checked-in SPIR-V, Rust shader ABI
       src/memory/fade.rs     scalar and AVX2 wallpaper blend
@@ -66,6 +69,7 @@ libs/                shared libraries
       src/pool/              fixed workers for disjoint pixel rows; background.rs one worker for owned jobs, eventfd completion
     os/              lib `stilra-os`: XDG base dirs, atomic file write (`AtomicWrite`), random bytes/hex, test time scale (`time::scale`); std only
       src/file_tree.rs  private staging, chunked cancellable tree copy and removal
+      src/archive.rs   archive signatures and compound suffixes
       src/filename.rs  native natural ordering and Unicode filename search
       src/file_uri.rs  local file URI and percent-encoded path bytes
       src/mountinfo.rs  Linux mount table parser

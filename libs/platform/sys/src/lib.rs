@@ -28,6 +28,7 @@ pub mod memory;
 pub mod opacity;
 pub mod peercred;
 pub mod pool;
+pub mod process_output;
 pub mod rename;
 #[path = "../shaders/mod.rs"]
 pub mod shaders;

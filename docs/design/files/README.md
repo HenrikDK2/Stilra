@@ -212,7 +212,7 @@ Threads:
 ## Archive formats
 
 - External tool, no in-house codecs: `bsdtar` from libarchive (BSD license), path from `archiver`. Extract: zip, tar, tar.gz, tar.xz, tar.bz2, tar.zst, 7z, rar (RAR4, RAR5). Compress: zip, tar.gz, tar.xz, tar, chosen by suffix with `-a`.
-- Archive detection by magic in the first 512 bytes (zip `PK\3\4`, 7z, `Rar!`, gzip, xz, bzip2, zstd, ustar at 257), read by the MIME job on the loader; extension only as fallback for empty reads.
+- Archive detection by magic in the first 512 bytes (zip `PK\3\4`, 7z, `Rar!`, gzip, xz, bzip2, zstd, ustar at 257), read by the archive probe on the loader; extension only as fallback for empty reads.
 - RAR is extract-only: the RAR encoder is proprietary and its license forbids writing RAR archives. A RAR that `bsdtar` fails on is retried with `unrar` when it is on `PATH`.
 - Missing `bsdtar`: archive items disabled with tooltip "Install libarchive (bsdtar)" (see Context menus); nothing else changes.
 
@@ -222,7 +222,7 @@ Threads:
 - Listing: `bsdtar -tvf <archive>` on the operations lane when Extract is chosen (never on selection). Per line: mode, links, owner, group, size, date, name (symlinks: mode `l…`, name split at the last ` -> `). Gives the top-level entries for smart Extract here, the total size and per-entry sizes. Listing failure on a `Rar!` file with `unrar` on `PATH`: the job switches to the RAR fallback. Other listing failures: the error line from bsdtar in the sheet; nothing written.
 - Guards before writing: total size above free space of the destination (statvfs) refuses with a message; total / archive size > 1000:1 and total > 1 GiB asks first. Encrypted archives ("passphrase" in bsdtar's error): message "Encrypted archives are not supported"; no passphrase prompt.
 - Extract: `mkdirat` a fresh hidden temp folder `.<stem>.extract-<n>` (mode 0700) inside the destination, then `bsdtar -x -v -f <archive> -C <temp> --no-same-owner`. Never `-P`, so bsdtar's default security stays on: absolute paths and `..` components are refused and nothing is written through a symlink (secure-symlinks default).
-- Verify: walk the temp folder without following links (`symlink_metadata`). Symlinks whose target, resolved lexically from the link's own folder in the final location, leaves the destination are removed and listed as skipped. Devices, FIFOs and sockets are removed and listed. Mode bits keep bsdtar's umask handling.
+- Verify: walk the temp folder without following links (`symlink_metadata`). Remove links that can escape their published subtree, including after a merge, and links with parent components after a named component. Devices, FIFOs and sockets are removed and listed as skipped. Mode bits keep bsdtar's umask handling.
 - Move into place with `renameat2(RENAME_NOREPLACE)` (new `stilra-sys` wrapper): one top folder → that folder moves into the destination; several top items → the temp folder gets mode 0777 masked by the umask (`Umask:` in `/proc/self/status`), then itself becomes `<stem>` (` (2)` when taken); `extract-here = flat` or Extract to folder… into an existing folder → each top item moves. A taken name opens the conflict dialog (Merge walks the folder and moves per file; Skip; Keep both). Merge never follows a destination symlink: a link is a file conflict. Temp folder removed at the end.
 - RAR fallback: bsdtar exit status ≠ 0 (listing or extract) on a `Rar!` file and `unrar` on `PATH`: temp folder emptied, top-level entries from `unrar lb <archive>`, then `unrar x -o- -y <archive> <temp>/` (unrar refuses `..` and absolute paths by default); same verify and move. Progress counts files only (no sizes).
 - Progress: each `x <name>` line on bsdtar's stderr marks the previous entry complete; completed bytes = sum of their listed sizes / listed total; file count; ETA from a 2 s moving window. Footer pill and sheet read the same job state.
@@ -301,12 +301,13 @@ Flows only: headless wm, `files` as client, private `$HOME` and `$XDG_*` per tes
 - `files-cut-paste`, `files-copy-paste`, `files-paste-across-windows`, `files-paste-replace-undo`: internal clipboard, cut cancellation, Keep both, Replace, and copy and move undo/redo.
 - `files-edit-trash-delete`: inline names, Trash records and undo; permanent delete confirmation defaults to Cancel.
 - `files_bookmark_drag`: drags a folder to the sidebar, asserts the GTK bookmarks file; rename and reorder by keyboard.
-- Archive fixtures: small, checked in under `packages/apps/files/files/tests/fixtures/` (built once with `bsdtar -P`, never at test time): zip (stored + deflate entries, one `../` entry, one absolute entry, one symlink to `/etc`, one entry under `foo/` where the destination holds `foo -> outside`), the same tree as tar.gz and tar.xz, a two-top-level 7z, and a RAR5 file from libarchive's BSD-licensed test suite. bsdtar comes from the devshell (`libarchive`); flows that need it print `skip: bsdtar not on PATH (devshell package libarchive)` and pass when it is absent.
-- `files_extract_conflict`: Extract here on the zip; asserts tree, skipped evil entries, nothing written outside, no temp folder left, conflict answer applied to all; repeated for tar.gz, tar.xz, 7z (smart folder), RAR5.
-- `files_extract_cancel`: cancel during a large generated tar (bsdtar creates it in the flow's private dir); asserts child gone, temp folder removed, destination unchanged.
-- `files_rar_fallback`: `archiver` set to a stub that exits 1, `unrar` stub on `PATH` records its arguments; asserts the retry and the moved tree.
+- Archive fixtures are small and generated inside each private flow. bsdtar comes from the devshell (`libarchive`); flows that need it print `skip: bsdtar not on PATH (devshell package libarchive)` and pass when it is absent.
+- `files-extract-conflict`: merge a top folder, keep both colliding files, skip an escaping symlink and undo the published file. `files-extract-guard` refuses a traversal path at listing.
+- `files-extract-cancel`: a fixture archiver pauses after writing a partial entry. Navigate to another folder, cancel from the sheet and check child reaping and staging cleanup.
+- `files-rar-fallback`: `archiver` exits 1 and a fixture `unrar` on `PATH` validates the fallback flags and publishes its output.
 - `files_compress`: Compress… to each format, then `bsdtar -tf` on the result lists the inputs; cancel removes the temp archive.
-- `files_archiver_missing`: `archiver = /nonexistent`; archive menu items disabled with the install tooltip (trace line).
+- `files-archiver-missing`: `archiver = /nonexistent`; archive menu items disabled with install guidance.
+- Extraction smoke benchmark: `python3 scripts/bench/bench-files-extract .target/flow` after building the Files flows. One 64 MiB job per generated format, with navigation, app CPU/PSS and extractor peak RSS. The RAR fallback flow uses a stub.
 - `files_terminal_here`: `terminal` set to a tiny test client that reports its cwd; asserts the path.
 - `files_devices`: root filesystem row present, free text matches `statvfs`; UDisks2 behavior against an in-test D-Bus stub of `org.freedesktop.UDisks2`, which also emits a `Drive.Ata` `PropertiesChanged` that must not wake the app (no trace line).
 

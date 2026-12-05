@@ -1,4 +1,7 @@
 pub mod clipboard;
+#[path = "extract.rs"]
+pub mod extract;
+mod progress;
 mod transfer;
 mod trash;
 mod undo;
@@ -7,15 +10,15 @@ use std::{
     collections::VecDeque,
     fs, io,
     path::{Path, PathBuf},
-    sync::{
-        Arc,
-        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
-    },
+    sync::{Arc, atomic::Ordering},
 };
 
+use extract::Extraction;
+use stilra_os::file_tree::Stage;
 use transfer::{Conflict, Transfer};
 use undo::{Change, History};
 
+pub use progress::Progress;
 pub use transfer::Details;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -26,6 +29,7 @@ pub enum Kind {
     Delete,
     Rename,
     Folder,
+    Extract,
     Undo,
     Redo,
 }
@@ -39,6 +43,7 @@ impl Kind {
             Self::Delete => "delete",
             Self::Rename => "rename",
             Self::Folder => "new-folder",
+            Self::Extract => "extract",
             Self::Undo => "undo",
             Self::Redo => "redo",
         }
@@ -52,11 +57,13 @@ pub enum Answer {
     Replace,
     Merge,
     Retry,
+    Proceed,
     Cancel,
 }
 
 pub enum Notice {
     Conflict(Box<Details>),
+    ConfirmExtract,
     Error(String),
     Done(&'static str),
 }
@@ -65,14 +72,6 @@ struct Item {
     source: PathBuf,
     destination: Option<PathBuf>,
     finishing_merge: bool,
-}
-
-/// Worker counters read by the progress sheet while it is visible.
-#[derive(Default)]
-pub struct Progress {
-    pub completed: AtomicUsize,
-    pub bytes: AtomicU64,
-    pub cancel: AtomicBool,
 }
 
 /// One resumable batch. The app owns it only while asking for a decision.
@@ -84,6 +83,8 @@ pub struct Job {
     pending: VecDeque<Item>,
     changes: Vec<Change>,
     answer: Option<Answer>,
+    extract: Option<Extraction>,
+    stage: Option<Stage>,
     answers: [Option<Answer>; 2],
 }
 
@@ -114,6 +115,8 @@ impl Job {
             changes: Vec::new(),
             answer: None,
             answers: [None; 2],
+            extract: None,
+            stage: None,
         }
     }
 
@@ -155,7 +158,7 @@ impl Job {
             Kind::Trash => self
                 .changes
                 .push(Change::Trash(trash::put(source, &self.progress.cancel)?)),
-            Kind::Copy | Kind::Move | Kind::Rename => {
+            Kind::Copy | Kind::Move | Kind::Rename | Kind::Extract => {
                 return self.transfer(
                     source,
                     item.destination.as_deref().expect("transfer destination"),
@@ -191,14 +194,21 @@ impl Job {
     }
 
     fn merge(&mut self, source: &Path, destination: &Path) -> io::Result<()> {
-        let mut children = Vec::new();
+        let paths = if self.kind == Kind::Extract {
+            crate::extract_verify::verify_children(source, &self.progress)?
+        } else {
+            fs::read_dir(source)?
+                .map(|entry| entry.map(|entry| entry.path()))
+                .collect::<io::Result<Vec<_>>>()?
+        };
+        let mut children = Vec::with_capacity(paths.len());
 
-        for entry in fs::read_dir(source)? {
+        for path in paths {
             self.checkpoint()?;
-            let entry = entry?;
+            let name = path.file_name().unwrap_or_default();
             children.push(Item {
-                source: entry.path(),
-                destination: Some(destination.join(entry.file_name())),
+                destination: Some(destination.join(name)),
+                source: path,
                 finishing_merge: false,
             });
         }
@@ -228,6 +238,10 @@ impl Engine {
     pub fn run(&mut self, mut job: Job) -> (Job, Notice) {
         let notice = self.advance(&mut job);
 
+        if matches!(notice, Notice::Done(_)) {
+            job.stage = None;
+        }
+
         if matches!(notice, Notice::Done(_)) && !job.changes.is_empty() {
             self.0.record(std::mem::take(&mut job.changes));
         }
@@ -245,6 +259,15 @@ impl Engine {
                 Ok(()) => Notice::Done("ok"),
                 Err(error) => Notice::Error(error.to_string()),
             };
+        }
+
+        match job.prepare_extract() {
+            Ok(true) => {}
+            Ok(false) => return Notice::ConfirmExtract,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {
+                return Notice::Done("cancel");
+            }
+            Err(error) => return Notice::Error(error.to_string()),
         }
 
         while let Some(item) = job.pending.pop_front() {

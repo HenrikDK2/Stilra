@@ -1,6 +1,6 @@
 mod paint;
 
-use std::{path::PathBuf, sync::atomic::Ordering};
+use std::path::PathBuf;
 
 use files_ops::fileops::{Answer, Details, Job, Kind};
 use stilra_app::{
@@ -17,6 +17,9 @@ use super::{
 };
 
 pub(super) enum Dialog {
+    LargeExtract {
+        focus: usize,
+    },
     Delete(Vec<PathBuf>, ConfirmDialog),
     Conflict {
         details: Box<Details>,
@@ -31,16 +34,25 @@ pub(super) enum Dialog {
 }
 
 impl Dialog {
+    pub fn large_extract() -> Self {
+        Self::LargeExtract { focus: 0 }
+    }
+
     pub fn delete(paths: Vec<PathBuf>) -> Self {
         Self::Delete(paths, ConfirmDialog::new().destructive())
     }
 
     pub fn conflict(details: Box<Details>) -> Self {
-        let focus = if !details.folders() && !details.same_file && details.newer() {
+        let focus = if details.replace_allowed
+            && !details.folders()
+            && !details.same_file
+            && details.newer()
+        {
             2
         } else {
             0
         };
+
         Self::Conflict {
             details,
             all: false,
@@ -58,9 +70,15 @@ impl Dialog {
 
     fn choices(&self) -> &'static [(Answer, &'static str)] {
         match self {
-            Self::Conflict { details, .. } if details.same_file => {
+            Self::LargeExtract { .. } => {
+                &[(Answer::Cancel, "Cancel"), (Answer::Proceed, "Extract")]
+            }
+            Self::Conflict { details, .. }
+                if details.same_file || (!details.replace_allowed && !details.folders()) =>
+            {
                 &[(Answer::Skip, "Skip (S)"), (Answer::Keep, "Keep both (K)")]
             }
+
             Self::Conflict { details, .. } if details.folders() => &[
                 (Answer::Skip, "Skip (S)"),
                 (Answer::Keep, "Keep both (K)"),
@@ -95,16 +113,19 @@ impl Dialog {
     fn focus(&mut self, offset: isize) {
         let len = self.choices().len();
 
-        if let Self::Conflict { focus, .. } | Self::Error { focus, .. } = self {
+        if let Self::Conflict { focus, .. }
+        | Self::Error { focus, .. }
+        | Self::LargeExtract { focus } = self
+        {
             *focus = (*focus as isize + offset).rem_euclid(len as isize) as usize;
         }
     }
 
     fn selected(&self) -> Option<Answer> {
         match self {
-            Self::Conflict { focus, .. } | Self::Error { focus, .. } => {
-                Some(self.choices()[*focus].0)
-            }
+            Self::Conflict { focus, .. }
+            | Self::Error { focus, .. }
+            | Self::LargeExtract { focus } => Some(self.choices()[*focus].0),
             Self::Delete(..) => None,
         }
     }
@@ -142,6 +163,10 @@ fn choice_rect(footer: Rect, count: usize, index: usize) -> Rect {
 
 impl App {
     pub(in super::super) fn operation_key(&mut self, event: KeyEvent) -> bool {
+        if self.extract_key(event) {
+            return true;
+        }
+
         if self.ops.name.is_some() {
             return self.name_key(event);
         }
@@ -193,6 +218,10 @@ impl App {
     }
 
     pub(in super::super) fn operation_click(&mut self, x: i32, y: i32) -> bool {
+        if self.extract_click(x, y) {
+            return true;
+        }
+
         if self
             .ops
             .pill(self.layout)
@@ -234,7 +263,7 @@ impl App {
             None if footer(card).contains(x, y)
                 && let Some(active) = &self.ops.active =>
             {
-                active.progress.cancel.store(true, Ordering::Relaxed);
+                active.progress.cancel();
                 self.hide_operation_sheet();
             }
 

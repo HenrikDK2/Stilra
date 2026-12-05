@@ -98,6 +98,7 @@ impl App {
             &mut self.list.entries,
             self.settings.sort,
             self.settings.hidden,
+            self.ops.picking_extract_folder(),
         );
         let count = self.list.entries.visible().len();
         self.list.scroll = self
