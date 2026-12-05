@@ -7,6 +7,25 @@ const MICROS_PER_SECOND: f64 = 1_000_000.0;
 const STATUS_PLAYING: &str = "Playing";
 const STATUS_PAUSED: &str = "Paused";
 
+stilra_dbus::proxy_properties! {
+    struct PlayerFields<'a> {
+        status: &'a str = "PlaybackStatus" => String,
+        metadata: &'a Value = "Metadata" => Value,
+        rate: f64 = "Rate" => Double,
+        position: i64 = "Position" => I64,
+    }
+}
+
+stilra_dbus::proxy_properties! {
+    struct TrackFields<'a> {
+        title: &'a str = "xesam:title" => String,
+        artists: &'a [Value] = "xesam:artist" => Array,
+        art_url: &'a str = "mpris:artUrl" => String,
+        length: i64 = "mpris:length" => I64,
+        track: &'a str = "mpris:trackid" => Path,
+    }
+}
+
 /// MPRIS `PlaybackStatus`; unknown values count as stopped.
 ///
 /// ```
@@ -97,23 +116,22 @@ impl Player {
 
         // Settle the position under the old rate and status before they change.
         self.seek(self.position_us(Instant::now()));
+        let fields = PlayerFields::read_fields(|key| props.get(key).copied());
 
-        if let Some(Value::String(status)) = props.get("PlaybackStatus") {
+        if let Some(status) = fields.status {
             self.playback = parse_playback(status);
         }
 
-        if let Some(Value::Double(rate)) = props.get("Rate")
-            && rate.is_finite()
-        {
-            self.rate = *rate;
+        if let Some(rate) = fields.rate.filter(|rate| rate.is_finite()) {
+            self.rate = rate;
         }
 
-        if let Some(metadata) = props.get("Metadata").and_then(|v| v.as_dict_sv().ok()) {
+        if let Some(metadata) = fields.metadata.and_then(|value| value.as_dict_sv().ok()) {
             self.update_metadata(&metadata, artwork_filter);
         }
 
-        if let Some(Value::I64(position_us)) = props.get("Position") {
-            self.seek(*position_us);
+        if let Some(position_us) = fields.position {
+            self.seek(position_us);
         }
     }
 
@@ -122,25 +140,23 @@ impl Player {
         metadata: &BTreeMap<&str, &Value>,
         artwork_filter: Option<fn(&str) -> bool>,
     ) {
-        self.title = string_value(metadata.get("xesam:title")).unwrap_or_default();
-        self.artists = match metadata.get("xesam:artist") {
-            Some(Value::Array(_, values)) => values
-                .iter()
-                .filter_map(|value| string_value(Some(&value)))
-                .collect(),
-            _ => vec![],
-        };
-        self.art_url = string_value(metadata.get("mpris:artUrl"))
-            .filter(|url| artwork_filter.is_none_or(|filter| filter(url)));
-        self.length_us = match metadata.get("mpris:length") {
-            Some(Value::I64(length)) if *length >= 0 => Some(*length),
-            _ => None,
-        };
-
-        let track = match metadata.get("mpris:trackid") {
-            Some(Value::Path(path)) => Some(path.clone()),
-            _ => None,
-        };
+        let fields = TrackFields::read_fields(|key| metadata.get(key).copied());
+        self.title = fields.title.unwrap_or_default().into();
+        self.artists = fields
+            .artists
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|value| match value {
+                Value::String(name) => Some(name.clone()),
+                _ => None,
+            })
+            .collect();
+        self.art_url = fields
+            .art_url
+            .filter(|url| artwork_filter.is_none_or(|filter| filter(url)))
+            .map(str::to_owned);
+        self.length_us = fields.length.filter(|length| *length >= 0);
+        let track = fields.track.map(str::to_owned);
 
         if track != self.track {
             self.seek(0);
@@ -154,12 +170,5 @@ fn parse_playback(status: &str) -> Playback {
         STATUS_PLAYING => Playback::Playing,
         STATUS_PAUSED => Playback::Paused,
         _ => Playback::Stopped,
-    }
-}
-
-fn string_value(value: Option<&&Value>) -> Option<String> {
-    match value {
-        Some(Value::String(text)) => Some(text.clone()),
-        _ => None,
     }
 }

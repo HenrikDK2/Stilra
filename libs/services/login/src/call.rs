@@ -39,7 +39,8 @@ pub enum RequestKind<'a> {
 impl PowerAction {
     /// Check whether an unprivileged client can suspend without interaction.
     pub fn can_suspend() -> io::Result<bool> {
-        let query = Message::call(SERVICE, MANAGER_PATH, MANAGER, "CanSuspend", vec![]);
+        let query =
+            stilra_dbus::Proxy::new(MANAGER_PATH, MANAGER).call(SERVICE, "CanSuspend", vec![]);
         let reply = RequestKind::run_message(query)?;
 
         Ok(matches!(reply.body.first(), Some(Value::String(answer)) if answer == "yes"))
@@ -83,10 +84,8 @@ impl RequestKind<'_> {
             Self::Power {
                 action,
                 interactive,
-            } => Message::call(
+            } => stilra_dbus::Proxy::new(MANAGER_PATH, MANAGER).call(
                 SERVICE,
-                MANAGER_PATH,
-                MANAGER,
                 match action {
                     PowerAction::Suspend => "Suspend",
                     PowerAction::Reboot => "Reboot",
@@ -94,7 +93,9 @@ impl RequestKind<'_> {
                 },
                 vec![Value::Bool(interactive)],
             ),
-            Self::Lock => Message::call(SERVICE, AUTO_SESSION, SESSION, "Lock", vec![]),
+            Self::Lock => {
+                stilra_dbus::Proxy::new(AUTO_SESSION, SESSION).call(SERVICE, "Lock", vec![])
+            }
             Self::Brightness { device, raw } => brightness(SERVICE, AUTO_SESSION, device, raw),
         }
     }
@@ -209,10 +210,8 @@ fn error_text(reply: &Message) -> String {
 }
 
 pub(super) fn brightness(owner: &str, path: &str, device: &str, raw: u32) -> Message {
-    Message::call(
+    stilra_dbus::Proxy::new(path, SESSION).call(
         owner,
-        path,
-        SESSION,
         "SetBrightness",
         vec![
             Value::String("backlight".into()),

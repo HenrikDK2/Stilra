@@ -6,7 +6,7 @@ use std::{
 
 use stilra_sys::inotify::Watch;
 
-use crate::{Action, App, Service};
+use crate::{Action, App, Runtime, Service};
 
 /// Default file contents and validation for a complete application snapshot.
 pub trait Config: Sized {
@@ -67,5 +67,27 @@ impl<'a, S> App<'a, S> {
             watch,
             initial: Some(initial),
         }))
+    }
+}
+
+impl<'a, M: 'static> Runtime<'a, M> {
+    /// Apply a loaded snapshot when a prepared configuration watch reports a change.
+    pub fn watch_config<T: 'a>(
+        &mut self,
+        watch: Option<stilra_config::WatchedConfig>,
+        mut load: impl FnMut(&Path) -> T + 'a,
+        mut apply: impl FnMut(&mut M, T) + 'a,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let Some(watch) = watch else {
+            return Ok(());
+        };
+
+        self.on_readable(watch, move |model, watch| {
+            if let Some(snapshot) = watch.on_ready(&mut load)? {
+                apply(model, snapshot);
+            }
+
+            Ok(true)
+        })
     }
 }

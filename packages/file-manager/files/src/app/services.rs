@@ -39,11 +39,6 @@ const QUIET_NS: u64 = 1_000_000_000;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
-struct Watches {
-    mounts: File,
-    config: Option<WatchedConfig>,
-}
-
 #[derive(Default)]
 pub(super) struct Services {
     places_pending: bool,
@@ -76,10 +71,8 @@ pub(super) fn window(
     let app_watch = watch.clone();
     let text = Text::from_look(&settings.look);
     let layout = Layout::new(window::DEFAULT_SIZE, 240, settings.grid);
-    let mut watches = Watches {
-        config: WatchedConfig::open(config).ok(),
-        mounts: File::open("/proc/self/mountinfo")?,
-    };
+    let config_watch = WatchedConfig::open(config).ok();
+    let mut mounts = File::open("/proc/self/mountinfo")?;
 
     let mut app = App {
         window,
@@ -118,7 +111,7 @@ pub(super) fn window(
         scroll_paint: super::paint::ScrollPaint::from_env(),
     };
 
-    app.update_mounts(&mut watches.mounts)?;
+    app.update_mounts(&mut mounts)?;
     app.navigate(path, Direction::Reload);
     app.queue_places();
     app.lookup_archiver();
@@ -129,26 +122,18 @@ pub(super) fn window(
     app.watch_properties(&mut runtime)?;
     app.register_flash(&mut runtime)?;
 
-    app.register_devices(&mut runtime);
+    app.register_devices(&runtime);
     app.watch_transfers(&mut runtime)?;
     runtime.on_readable(app_watch, move |app, watch| {
         watched(app, watch, watch_clipboard)
     })?;
     runtime.on_completions(completions, App::reply)?;
-    runtime.on_priority(watches.mounts, |app, file| {
+    runtime.on_priority(mounts, |app, file| {
         app.update_mounts(file)?;
         Ok(true)
     })?;
 
-    if let Some(config) = watches.config.take() {
-        runtime.on_readable(config, |app, config| {
-            if let Some(settings) = config.on_ready(Settings::load)? {
-                app.reload(settings);
-            }
-
-            Ok(true)
-        })?;
-    }
+    runtime.watch_config(config_watch, Settings::load, App::reload)?;
 
     Ok((app, runtime))
 }

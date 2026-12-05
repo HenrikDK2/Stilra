@@ -1,6 +1,17 @@
 use super::DEVICE;
 use stilra_dbus::object_manager::Objects;
 
+stilra_dbus::proxy_properties! {
+    struct DeviceProperties<'a> {
+        alias: &'a str = "Alias" => Text,
+        name: &'a str = "Name" => Text,
+        address: &'a str = "Address" => Text,
+        paired: bool = "Paired" => Bool,
+        connected: bool = "Connected" => Bool,
+        trusted: bool = "Trusted" => Bool,
+    }
+}
+
 /// First Bluetooth adapter and the devices known to the bus.
 ///
 /// ```
@@ -51,16 +62,13 @@ impl Snapshot<'_> {
                 return None;
             }
 
+            let props = DeviceProperties::read_fields(|key| props.get(key));
             Some(Device {
                 path,
-                name: props
-                    .string("Alias")
-                    .or_else(|| props.string("Name"))
-                    .or_else(|| props.string("Address"))
-                    .unwrap_or(path),
-                paired: props.flag("Paired") == Some(true),
-                connected: props.flag("Connected") == Some(true),
-                trusted: props.flag("Trusted") == Some(true),
+                name: props.alias.or(props.name).or(props.address).unwrap_or(path),
+                paired: props.paired.unwrap_or(false),
+                connected: props.connected.unwrap_or(false),
+                trusted: props.trusted.unwrap_or(false),
             })
         })
     }

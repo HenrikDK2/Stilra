@@ -7,7 +7,6 @@ use std::{
 };
 
 use stilra_dbus::{Connection, Kind, Message, Value};
-use stilra_sys::event::{Poll, Timer};
 
 /// Logind's device number, from the device node's st_rdev.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -69,10 +68,8 @@ impl Seat {
             queued: VecDeque::new(),
         };
 
-        let reply = seat.request(Message::call(
+        let reply = seat.request(stilra_dbus::Proxy::new(MANAGER_PATH, MANAGER).call(
             SERVICE,
-            MANAGER_PATH,
-            MANAGER,
             "GetSessionByPID",
             vec![Value::U32(std::process::id())],
         ))?;
@@ -84,23 +81,13 @@ impl Seat {
         seat.owner = reply
             .sender
             .ok_or_else(|| io::Error::other("missing logind owner"))?;
-        let rule = format!(
-            "type='signal',sender='{}',path='{}',interface='{SESSION}'",
-            seat.owner, seat.path
-        );
-        seat.request(Message::bus("AddMatch", vec![Value::String(rule)]))?;
-        let rule = format!(
-            "type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged',arg0='{}'",
-            seat.owner
-        );
-        seat.request(Message::bus("AddMatch", vec![Value::String(rule)]))?;
-        let property = seat.request(Message::call(
-            &seat.owner,
-            &seat.path,
-            "org.freedesktop.DBus.Properties",
-            "Get",
-            vec![Value::String(SESSION.into()), Value::String("Seat".into())],
-        ))?;
+        let session = stilra_dbus::Proxy::new(&seat.path, SESSION);
+        let signals = session.signal_match(None, Some(&seat.owner))?;
+        let property = session.get(&seat.owner, "Seat");
+        let owner = stilra_dbus::owner_changed_rule(&seat.owner);
+        seat.request(signals)?;
+        seat.request(Message::bus("AddMatch", vec![Value::String(owner)]))?;
+        let property = seat.request(property)?;
         let [Value::Variant(value)] = property.body.as_slice() else {
             return Err(io::Error::other("missing session seat"));
         };
@@ -124,48 +111,30 @@ impl Seat {
     }
 
     fn request(&mut self, message: Message) -> io::Result<Message> {
-        let serial = self.bus.send(message)?;
-        let poll = Poll::new()?;
-        let timer = Timer::new()?;
-        timer.set(5_000_000_000)?;
-        poll.watch(timer.as_fd(), 2)?;
+        let reply =
+            stilra_dbus::wait_reply(&mut self.bus, message, 5_000_000_000, |serial, messages| {
+                let mut answer = None;
 
-        loop {
-            self.bus.flush()?;
-            let mut answer = None;
-
-            for message in self.bus.poll_read()? {
-                if message.reply_serial == Some(serial) {
-                    answer = Some(message);
-                } else if message.kind == Kind::Signal {
-                    self.queued.push_back(message);
-                }
-            }
-
-            if let Some(reply) = answer {
-                if reply.kind == Kind::Error {
-                    return Err(io::Error::other(reply.error_name.unwrap_or_default()));
+                for message in messages {
+                    if message.reply_serial == Some(serial) {
+                        answer = Some(message);
+                    } else if message.kind == Kind::Signal {
+                        self.queued.push_back(message);
+                    }
                 }
 
-                return Ok(reply);
-            }
+                answer
+            })?;
 
-            poll.watch_service(self.as_fd(), 1, true, self.bus.wants_write(), false)?;
-
-            if poll.wait()? == 2 {
-                return Err(io::ErrorKind::TimedOut.into());
-            }
+        if reply.kind == Kind::Error {
+            return Err(io::Error::other(reply.error_name.unwrap_or_default()));
         }
+
+        Ok(reply)
     }
 
     fn call(&mut self, member: &str, body: Vec<Value>) -> io::Result<Message> {
-        self.request(Message::call(
-            &self.owner,
-            &self.path,
-            SESSION,
-            member,
-            body,
-        ))
+        self.request(stilra_dbus::Proxy::new(&self.path, SESSION).call(&self.owner, member, body))
     }
 
     pub fn take(&mut self, device: DeviceId) -> io::Result<OwnedFd> {
@@ -233,13 +202,13 @@ impl Seat {
     }
 
     pub fn switch_vt(&mut self, number: u32) -> io::Result<()> {
-        self.request(Message::call(
-            &self.owner,
-            &self.seat_path,
-            "org.freedesktop.login1.Seat",
-            "SwitchTo",
-            vec![Value::U32(number)],
-        ))
+        self.request(
+            stilra_dbus::Proxy::new(&self.seat_path, "org.freedesktop.login1.Seat").call(
+                &self.owner,
+                "SwitchTo",
+                vec![Value::U32(number)],
+            ),
+        )
         .map(drop)
     }
 }

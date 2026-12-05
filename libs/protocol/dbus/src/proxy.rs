@@ -34,6 +34,19 @@ impl<'a> Proxy<'a> {
         )
     }
 
+    pub fn get(self, owner: &str, property: &str) -> Message {
+        Message::call(
+            owner,
+            self.path,
+            PROPS,
+            "Get",
+            vec![
+                Value::String(self.interface.into()),
+                Value::String(property.into()),
+            ],
+        )
+    }
+
     pub fn set(self, owner: &str, property: &str, value: Value) -> Message {
         Message::call(
             owner,
@@ -54,26 +67,31 @@ impl<'a> Proxy<'a> {
         member: &str,
         sender: Option<&str>,
     ) -> io::Result<()> {
-        self.watch(bus, self.interface, member, sender, None)
+        bus.send(self.signal_match(Some(member), sender)?).map(drop)
     }
 
     pub fn watch_properties(self, bus: &mut Connection) -> io::Result<()> {
-        self.watch(bus, PROPS, "PropertiesChanged", None, Some(self.interface))
+        let props = Self::new(self.path, PROPS);
+        bus.send(props.match_request(Some("PropertiesChanged"), None, Some(self.interface))?)
+            .map(drop)
     }
 
-    fn watch(
+    /// Build a subscription request for callers that wait for its acknowledgement.
+    pub fn signal_match(self, member: Option<&str>, sender: Option<&str>) -> io::Result<Message> {
+        self.match_request(member, sender, None)
+    }
+
+    fn match_request(
         self,
-        bus: &mut Connection,
-        interface: &str,
-        member: &str,
+        member: Option<&str>,
         sender: Option<&str>,
         arg0: Option<&str>,
-    ) -> io::Result<()> {
+    ) -> io::Result<Message> {
         let mut rule = String::from("type='signal'");
 
         for (key, value) in [
-            ("interface", Some(interface)),
-            ("member", Some(member)),
+            ("interface", Some(self.interface)),
+            ("member", member),
             ("path", Some(self.path).filter(|path| !path.is_empty())),
             ("sender", sender),
             ("arg0", arg0),
@@ -89,7 +107,7 @@ impl<'a> Proxy<'a> {
                 rule.push_str(&format!(",{key}='{value}'"));
             }
         }
-        bus.add_match(&rule).map(|_| ())
+        Ok(Message::bus("AddMatch", vec![Value::String(rule)]))
     }
 
     pub fn signal<'m>(self, message: &'m Message, member: &str) -> Option<&'m [Value]> {
@@ -135,6 +153,21 @@ impl<'a> Proxy<'a> {
 /// ```
 #[macro_export]
 macro_rules! proxy_properties {
+    (struct $name:ident<$lt:lifetime> {
+        $($field:ident: $ty:ty = $property:literal => $variant:ident,)*
+    }) => {
+        struct $name<$lt> {
+            $($field: Option<$ty>,)*
+        }
+
+        impl<$lt> $name<$lt> {
+            fn read_fields(mut get: impl FnMut(&str) -> Option<&$lt $crate::Value>) -> Self {
+                Self {
+                    $($field: $crate::proxy_properties!(@field get($property), $variant),)*
+                }
+            }
+        }
+    };
     (struct $name:ident { $($field:ident: $ty:ty = $property:literal => $variant:ident,)* }) => {
         struct $name {
             $($field: Option<$ty>,)*
@@ -143,12 +176,42 @@ macro_rules! proxy_properties {
         impl $name {
             fn read(properties: &$crate::object_manager::Properties) -> Self {
                 Self {
-                    $($field: match properties.get($property) {
-                        Some($crate::Value::$variant(value)) => Some(*value),
-                        _ => None,
-                    },)*
+                    $($field: $crate::proxy_properties!(
+                        @field properties.get($property), $variant
+                    ),)*
                 }
             }
+        }
+    };
+    (@field $value:expr, Array) => {
+        match $value {
+            Some($crate::Value::Array(_, values)) => Some(values.as_slice()),
+            _ => None,
+        }
+    };
+    (@field $value:expr, Text) => {
+        match $value {
+            Some($crate::Value::String(text) | $crate::Value::Path(text)) => Some(text.as_str()),
+            _ => None,
+        }
+    };
+    (@field $value:expr, String) => {
+        match $value {
+            Some($crate::Value::String(text)) => Some(text.as_str()),
+            _ => None,
+        }
+    };
+    (@field $value:expr, Path) => {
+        match $value {
+            Some($crate::Value::Path(path)) => Some(path.as_str()),
+            _ => None,
+        }
+    };
+    (@field $value:expr, Value) => { $value };
+    (@field $value:expr, $variant:ident) => {
+        match $value {
+            Some($crate::Value::$variant(value)) => Some(*value),
+            _ => None,
         }
     };
 }

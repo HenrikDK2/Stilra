@@ -1,6 +1,6 @@
 use super::{NM, Network, Pending, ROOT, WIFI, unavailable};
 use std::io;
-use stilra_dbus::{Connection, Message, Type, Value};
+use stilra_dbus::{Connection, Type, Value};
 
 impl Network {
     pub fn toggle_wifi(&mut self, bus: &mut Connection) -> io::Result<()> {
@@ -21,10 +21,8 @@ impl Network {
             .all(WIFI)
             .next()
             .ok_or_else(unavailable)?;
-        let msg = Message::call(
+        let msg = stilra_dbus::Proxy::new(device, WIFI).call(
             self.owner()?,
-            device,
-            WIFI,
             "RequestScan",
             vec![Value::dict_sv([])],
         );
@@ -33,7 +31,7 @@ impl Network {
     }
 
     /// Connects to `access_point` with its saved profile, or as an open network.
-    pub fn connect(&mut self, bus: &mut Connection, access_point: &str) -> io::Result<()> {
+    pub fn activate(&mut self, bus: &mut Connection, access_point: &str) -> io::Result<()> {
         self.connect_with(bus, access_point, None)
     }
 
@@ -76,10 +74,8 @@ impl Network {
                 "secured access point needs a saved profile or a password",
             ));
         };
-        let msg = Message::call(
+        let msg = stilra_dbus::Proxy::new(ROOT, NM).call(
             self.owner()?,
-            ROOT,
-            NM,
             member,
             vec![
                 first,
@@ -109,7 +105,7 @@ impl Network {
                 ],
             )
         };
-        let msg = Message::call(self.owner()?, ROOT, NM, member, body);
+        let msg = stilra_dbus::Proxy::new(ROOT, NM).call(self.owner()?, member, body);
 
         self.pending.call(bus, msg, Pending::Command)
     }

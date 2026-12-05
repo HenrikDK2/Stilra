@@ -2,7 +2,7 @@ use crate::{MANAGER, MANAGER_PATH, SERVICE, SESSION, call::brightness};
 use std::{io, os::fd::OwnedFd, sync::Arc};
 use stilra_dbus::{
     Connection, Kind, Message, NameWatch, Value,
-    object_manager::{MirrorBuilder, ObjectChange, ObjectMirror},
+    object_manager::{MirrorBuilder, ObjectMirror},
 };
 
 const BROKER: &str = "org.freedesktop.DBus";
@@ -167,21 +167,11 @@ impl SessionControl {
             Owner::Signals(watch) => watch.handle(bus, message)?.is_some(),
             Owner::Properties(mirror) => {
                 let generation = mirror.generation();
-                let mut followups = Vec::new();
-                let handled = mirror.dispatch(bus, message, |change, _| {
-                    if let ObjectChange::Properties {
-                        path,
-                        interface,
-                        invalidated: true,
-                    } = change
-                    {
-                        followups.push((path.to_owned(), interface.to_owned()));
-                    }
-                })?;
+                let (handled, invalidated) = mirror.dispatch_invalidated(bus, message)?;
                 let changed = mirror.generation() != generation;
 
                 if handled && !changed {
-                    for (path, interface) in followups {
+                    for (path, interface) in invalidated {
                         self.get_properties(bus, path, interface)?;
                     }
 
@@ -341,7 +331,7 @@ impl SessionControl {
 }
 
 fn manager(destination: &str, member: &str, body: Vec<Value>) -> Message {
-    Message::call(destination, MANAGER_PATH, MANAGER, member, body)
+    stilra_dbus::Proxy::new(MANAGER_PATH, MANAGER).call(destination, member, body)
 }
 
 fn unavailable() -> io::Error {
@@ -351,7 +341,7 @@ fn unavailable() -> io::Error {
 impl stilra_dbus::Service for SessionControl {
     type Event = Option<SessionEvent>;
 
-    fn connect(bus: &mut Connection) -> io::Result<Self> {
+    fn attach_bus(bus: &mut Connection) -> io::Result<Self> {
         Self::attach(bus)
     }
 

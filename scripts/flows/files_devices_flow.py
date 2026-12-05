@@ -3,6 +3,7 @@
 import os
 import re
 import subprocess
+from contextlib import contextmanager, ExitStack
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -29,18 +30,46 @@ def files_devices():
 
         with (
             private_bus(directory, policy=BUS_POLICY) as address,
-            subprocess.Popen(
-                [BIN / "examples/files-devices-fixture", main],
-                stdout=subprocess.PIPE,
-                cwd=other,
-                env={**os.environ, "DBUS_SESSION_BUS_ADDRESS": address},
-            ) as fixture,
+            devices_fixture(address, main, other) as fixture,
         ):
-            try:
-                line(fixture.stdout, b"^ready")
-                exercise(address, fixture, main, script, report)
-            finally:
+            exercise(address, fixture, main, script, report)
+
+
+@contextmanager
+def devices_fixture(address, mounted, other):
+    with subprocess.Popen(
+        [BIN / "examples/files-devices-fixture", mounted],
+        stdout=subprocess.PIPE,
+        cwd=other,
+        env={**os.environ, "DBUS_SESSION_BUS_ADDRESS": address},
+    ) as fixture:
+        try:
+            line(fixture.stdout, b"^ready")
+            yield fixture
+        finally:
+            if fixture.poll() is None:
                 fixture.kill()
+
+
+def files_devices_bus_restart():
+    with TemporaryDirectory(prefix="files-devices-bus-") as directory, ExitStack() as initial:
+        directory = Path(directory)
+        mounted = directory / "mounted"
+        mounted.mkdir()
+        address = f"unix:path={directory / 'bus'}"
+        initial.enter_context(private_bus(directory, address, policy=BUS_POLICY))
+        initial.enter_context(devices_fixture(address, mounted, directory))
+
+        with files_session(app_env={"DBUS_SYSTEM_BUS_ADDRESS": address}) as (_, app, _, _):
+            line(app.stderr, rb"files-devices rows=\d+ managed=1")
+            initial.close()
+            line(app.stderr, rb"files-devices rows=\d+ managed=0")
+
+            with (
+                private_bus(directory, address, policy=BUS_POLICY),
+                devices_fixture(address, mounted, directory),
+            ):
+                line(app.stderr, rb"files-devices rows=\d+ managed=1")
 
 
 def exercise(address, fixture, main, script, report):
@@ -83,4 +112,7 @@ def exercise(address, fixture, main, script, report):
 
 
 def named_flows():
-    return {"files-devices": files_devices}
+    return {
+        "files-devices": files_devices,
+        "files-devices-bus-restart": files_devices_bus_restart,
+    }

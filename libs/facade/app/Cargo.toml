@@ -29,4 +29,5 @@ lock-screen = ["ui", "dep:stilra-config", "dep:stilra-image", "dep:stilra-login"
 ui = ["dep:stilra-ui"]
 audio = ["dep:stilra-pulse"]
 config = ["dep:stilra-config"]
-system-services = ["dep:stilra-bluetooth", "dep:stilra-dbus", "dep:stilra-network", "dep:stilra-upower"]
+dbus = ["dep:stilra-dbus"]
+system-services = ["dbus", "dep:stilra-bluetooth", "dep:stilra-network", "dep:stilra-upower"]

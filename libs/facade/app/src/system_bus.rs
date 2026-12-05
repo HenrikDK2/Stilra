@@ -1,165 +1,288 @@
-//! Share a single nonblocking system bus among typed service models.
+//! Typed services on the runtime’s shared system and session buses.
 use std::{
     cell::{Cell, RefCell},
     io,
-    os::fd::AsFd,
-    rc::Rc,
-    sync::Weak,
+    rc::{Rc, Weak},
 };
 
-use stilra_dbus::{Connection, Message};
+use stilra_dbus::{BusReady, ConnectService, Message, ReconnectingBus, Service, ServiceBus};
 
-use crate::{Runtime, wl::Poll};
+use crate::Runtime;
 
+#[cfg(feature = "system-services")]
 pub use stilra_bluetooth::Bluetooth;
+#[cfg(feature = "system-services")]
 pub use stilra_network::Network;
+#[cfg(feature = "system-services")]
 pub use stilra_upower::BatteryMonitor;
 
-/// A state model that watches one D-Bus service on a shared connection.
-pub trait SystemModel {
-    fn attach(bus: &mut Connection) -> io::Result<Self>
-    where
-        Self: Sized;
-    fn dispatch(&mut self, bus: &mut Connection, message: &mut Message) -> io::Result<bool>;
+pub(crate) const SYSTEM_TOKEN: u64 = (u32::MAX as u64 - 2) << u32::BITS;
+pub(crate) const SESSION_TOKEN: u64 = (u32::MAX as u64 - 1) << u32::BITS;
+
+/// One model event or a change in the underlying connection.
+///
+/// ```
+/// use stilra_app::system_bus::ServiceEvent;
+/// assert!(matches!(ServiceEvent::<bool>::Disconnected, ServiceEvent::Disconnected));
+/// ```
+pub enum ServiceEvent<E> {
+    Message(E),
+    BatchComplete,
+    Disconnected,
+    Reconnected,
 }
 
-macro_rules! system_model {
-    ($model:ty) => {
-        impl SystemModel for $model {
-            fn attach(bus: &mut Connection) -> io::Result<Self> {
-                Self::attach(bus)
-            }
-            fn dispatch(
-                &mut self,
-                bus: &mut Connection,
-                message: &mut Message,
-            ) -> io::Result<bool> {
-                self.dispatch(bus, message)
-            }
+type Observer<'a, M, S> = Box<dyn FnMut(&mut M, ServiceEvent<<S as Service>::Event>) + 'a>;
+type MessageObserver<'a, M> = Box<dyn FnMut(&mut M, &Message) + 'a>;
+
+struct Subscription<'a, M, S: Service> {
+    started: Cell<bool>,
+    model: RefCell<Option<S>>,
+    observer: RefCell<Option<Observer<'a, M, S>>>,
+    messages: RefCell<Option<MessageObserver<'a, M>>>,
+}
+
+/// State and command access to one service on the runtime’s shared bus.
+///
+/// ```no_run
+/// use stilra_app::Runtime;
+/// use stilra_dbus::Service;
+///
+/// fn inspect<S: Service + 'static>(runtime: &Runtime<'_, ()>) -> std::io::Result<()> {
+///     let service = S::connect(runtime)?;
+///     service.on_event(|_app, _event| {});
+///     Ok(())
+/// }
+/// ```
+pub struct SystemHandle<'a, M, S: Service> {
+    bus: Weak<RefCell<ReconnectingBus>>,
+    subscription: Rc<Subscription<'a, M, S>>,
+}
+
+impl<'a, M, S: Service> SystemHandle<'a, M, S> {
+    /// Activate a prepared service at the caller's startup boundary.
+    pub fn start(&self) -> io::Result<()> {
+        if self.subscription.started.get() {
+            return Ok(());
         }
-    };
-}
-system_model!(Network);
-system_model!(Bluetooth);
-system_model!(BatteryMonitor);
 
-struct Bus {
-    connection: RefCell<Connection>,
-    writable: Cell<bool>,
-    poll: Weak<Poll>,
-    token: u64,
-}
+        let bus = self.bus.upgrade().ok_or(io::ErrorKind::NotConnected)?;
+        let mut bus = bus.borrow_mut();
+        self.subscription.started.set(true);
 
-impl Bus {
-    fn update<R>(&self, action: impl FnOnce(&mut Connection) -> io::Result<R>) -> io::Result<R> {
-        let mut bus = self.connection.borrow_mut();
-        let result = action(&mut bus);
-        let writable = bus.wants_write();
-
-        if self.writable.get() != writable {
-            let poll = self
-                .poll
-                .upgrade()
-                .ok_or_else(|| io::Error::other("system bus runtime closed"))?;
-            poll.interest(bus.as_fd(), self.token, true, writable)?;
-            self.writable.set(writable);
+        if bus.start()? {
+            self.subscription
+                .model
+                .replace(Some(bus.command(S::attach_bus)?));
         }
+
+        Ok(())
+    }
+
+    pub fn state<R>(&self, read: impl FnOnce(&S) -> R) -> Option<R> {
+        self.subscription.model.borrow().as_ref().map(read)
+    }
+
+    pub fn command<R>(
+        &self,
+        send: impl FnOnce(&mut S, &mut stilra_dbus::Connection) -> io::Result<R>,
+    ) -> io::Result<R> {
+        let bus = self.bus.upgrade().ok_or(io::ErrorKind::NotConnected)?;
+        let mut model = self.subscription.model.borrow_mut();
+        let model = model.as_mut().ok_or(io::ErrorKind::NotConnected)?;
+        bus.borrow_mut().command(|bus| send(model, bus))
+    }
+
+    /// Deliver service events in receive order before the runtime updates the app.
+    pub fn on_event(&self, observer: impl FnMut(&mut M, ServiceEvent<S::Event>) + 'a) {
+        self.subscription.observer.replace(Some(Box::new(observer)));
+    }
+
+    /// Observe incoming messages before this service consumes their contents.
+    pub fn observe_messages(&self, observer: impl FnMut(&mut M, &Message) + 'a) {
+        self.subscription.messages.replace(Some(Box::new(observer)));
+    }
+}
+
+enum Update<'m> {
+    Message(&'m mut Message),
+    BatchComplete,
+    Clear,
+    Attach,
+    Notify(bool),
+}
+
+type Listener<'a, M> =
+    Box<dyn FnMut(&mut M, Update<'_>, &RefCell<ReconnectingBus>) -> io::Result<bool> + 'a>;
+
+pub(crate) struct SystemBus<'a, M> {
+    bus: Rc<RefCell<ReconnectingBus>>,
+    listeners: Vec<Listener<'a, M>>,
+}
+
+impl<M> SystemBus<'_, M> {
+    pub(crate) fn ready(&mut self, model: &mut M) -> io::Result<()> {
+        let ready = self.bus.borrow_mut().ready()?;
+
+        match ready {
+            BusReady::Messages(messages) if !messages.is_empty() => {
+                for mut message in messages {
+                    self.publish(model, Update::Message(&mut message))?;
+                }
+
+                self.publish(model, Update::BatchComplete)?;
+            }
+            BusReady::Disconnected => {
+                self.publish(model, Update::Clear)?;
+                self.publish(model, Update::Notify(false))?;
+                let connected = self.bus.borrow_mut().recover()?;
+
+                if connected {
+                    self.reconnected(model)?;
+                }
+            }
+            BusReady::Reconnected => self.reconnected(model)?,
+            BusReady::Idle | BusReady::Messages(_) => {}
+        }
+
+        Ok(())
+    }
+
+    fn reconnected(&mut self, model: &mut M) -> io::Result<()> {
+        self.publish(model, Update::Attach)?;
+        self.publish(model, Update::Notify(true))
+    }
+
+    fn publish(&mut self, model: &mut M, update: Update<'_>) -> io::Result<()> {
+        let mut update = update;
+        let mut result = Ok(());
+        let mut remaining = self.listeners.len();
+        self.listeners.retain_mut(|listener| {
+            remaining -= 1;
+
+            if result.is_err() {
+                return true;
+            }
+
+            // A model can move data into its cache. Leave the original for later models.
+            let mut copy;
+
+            let update = match &mut update {
+                Update::Message(message) if remaining > 0 => {
+                    copy = (**message).clone();
+                    Update::Message(&mut copy)
+                }
+                Update::Message(message) => Update::Message(message),
+                Update::BatchComplete => Update::BatchComplete,
+                Update::Clear => Update::Clear,
+                Update::Attach => Update::Attach,
+                Update::Notify(connected) => Update::Notify(*connected),
+            };
+
+            match listener(model, update, &self.bus) {
+                Ok(live) => live,
+                Err(error) => {
+                    result = Err(error);
+                    true
+                }
+            }
+        });
 
         result
     }
 }
 
-/// State and command access to one model on the app's shared system bus.
-pub struct SystemHandle<S> {
-    bus: Rc<Bus>,
-    state: Rc<RefCell<S>>,
-}
+impl<'a, M: 'static, S: Service + 'a> ConnectService<S> for &Runtime<'a, M> {
+    type Handle = SystemHandle<'a, M, S>;
 
-impl<S> SystemHandle<S> {
-    pub fn state<R>(&self, read: impl FnOnce(&S) -> R) -> R {
-        read(&self.state.borrow())
+    fn connect_service(self) -> io::Result<Self::Handle> {
+        let handle = self.prepare_service()?;
+        handle.start()?;
+
+        Ok(handle)
     }
-
-    pub fn command<R>(
-        &self,
-        send: impl FnOnce(&mut S, &mut Connection) -> io::Result<R>,
-    ) -> io::Result<R> {
-        self.bus
-            .update(|bus| send(&mut self.state.borrow_mut(), bus))
-    }
-}
-
-type Listener<'a, M> = Box<dyn FnMut(&mut Message, &mut M) -> io::Result<()> + 'a>;
-
-pub(crate) struct SystemBus<'a, M> {
-    bus: Rc<Bus>,
-    listeners: Rc<RefCell<Vec<Listener<'a, M>>>>,
 }
 
 impl<'a, M: 'static> Runtime<'a, M> {
-    /// Attach a service to the system bus, opening it only on first use.
-    pub fn system<S: SystemModel + 'a>(
-        &mut self,
-        mut changed: impl FnMut(&mut M, &SystemHandle<S>) + 'a,
-    ) -> io::Result<SystemHandle<S>> {
-        if self.system_bus.is_none() {
-            let token = self.source_token()?;
-            let connection = Connection::system()?;
-            let writable = connection.wants_write();
-            self.poll
-                .watch_service(connection.as_fd(), token, true, writable, false)?;
-            let bus = Rc::new(Bus {
-                connection: RefCell::new(connection),
-                writable: Cell::new(writable),
-                poll: std::sync::Arc::downgrade(&self.poll),
-                token,
+    /// Register a service but defer opening its bus until the handle starts.
+    pub fn prepare_service<S: Service + 'a>(&self) -> io::Result<SystemHandle<'a, M, S>> {
+        let (slot, token) = match S::BUS {
+            ServiceBus::System => (&self.system_bus, SYSTEM_TOKEN),
+            ServiceBus::Session => (&self.session_bus, SESSION_TOKEN),
+        };
+
+        let mut slot = slot.borrow_mut();
+
+        if slot.is_none() {
+            *slot = Some(SystemBus {
+                bus: Rc::new(RefCell::new(ReconnectingBus::prepare(
+                    S::BUS,
+                    self.poll.clone(),
+                    token,
+                )?)),
+                listeners: Vec::new(),
             });
-            let shared = SystemBus {
-                bus: bus.clone(),
-                listeners: Rc::default(),
-            };
-
-            let listeners = shared.listeners.clone();
-            self.callbacks.push(Box::new(move |model, _| {
-                let messages = bus.update(|connection| {
-                    connection.flush()?;
-                    connection.poll_read()
-                })?;
-
-                for mut message in messages {
-                    for listener in listeners.borrow_mut().iter_mut() {
-                        listener(&mut message, model)?;
-                    }
-                }
-
-                Ok(true)
-            }));
-            self.system_bus = Some(shared);
         }
 
-        let shared = self.system_bus.as_ref().unwrap();
-        let bus = shared.bus.clone();
-        let state = Rc::new(RefCell::new(bus.update(S::attach)?));
-        let handle = SystemHandle {
-            bus: bus.clone(),
-            state: state.clone(),
-        };
+        let shared = slot.as_mut().unwrap();
+        let subscription = Rc::new(Subscription::<M, S> {
+            started: Cell::new(false),
+            model: RefCell::default(),
+            observer: RefCell::default(),
+            messages: RefCell::default(),
+        });
 
-        let callback_handle = SystemHandle {
-            bus: bus.clone(),
-            state: state.clone(),
-        };
+        let weak = Rc::downgrade(&subscription);
+        shared.listeners.push(Box::new(move |app, update, bus| {
+            let Some(subscription) = weak.upgrade() else {
+                return Ok(false);
+            };
 
-        shared
-            .listeners
-            .borrow_mut()
-            .push(Box::new(move |message, model| {
-                if bus.update(|connection| state.borrow_mut().dispatch(connection, message))? {
-                    changed(model, &callback_handle);
+            if !subscription.started.get() {
+                return Ok(true);
+            }
+
+            let event = match update {
+                Update::Message(message) => {
+                    if let Some(observer) = subscription.messages.borrow_mut().as_mut() {
+                        observer(app, message);
+                    }
+
+                    let mut state = subscription.model.borrow_mut();
+                    let Some(state) = state.as_mut() else {
+                        return Ok(true);
+                    };
+
+                    let event = bus
+                        .borrow_mut()
+                        .command(|bus| state.on_message(bus, message))?;
+                    ServiceEvent::Message(event)
                 }
+                Update::BatchComplete => ServiceEvent::BatchComplete,
+                Update::Clear => {
+                    subscription.model.replace(None);
+                    return Ok(true);
+                }
+                Update::Attach => {
+                    subscription
+                        .model
+                        .replace(Some(bus.borrow_mut().command(S::attach_bus)?));
+                    return Ok(true);
+                }
+                Update::Notify(false) => ServiceEvent::Disconnected,
+                Update::Notify(true) => ServiceEvent::Reconnected,
+            };
 
-                Ok(())
-            }));
-        Ok(handle)
+            if let Some(observer) = subscription.observer.borrow_mut().as_mut() {
+                observer(app, event);
+            }
+
+            Ok(true)
+        }));
+
+        Ok(SystemHandle {
+            bus: Rc::downgrade(&shared.bus),
+            subscription,
+        })
     }
 }

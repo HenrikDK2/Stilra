@@ -15,6 +15,7 @@ use std::{
             net::{SocketAddr, UnixStream},
         },
     },
+    path::PathBuf,
 };
 
 const ADDRESS_SEPARATOR: char = ';';
@@ -63,6 +64,13 @@ pub(crate) fn connect(addresses: &str) -> Result<UnixStream> {
     }
 
     Err(last_error)
+}
+
+pub(crate) fn socket_paths(addresses: &str) -> impl Iterator<Item = PathBuf> + '_ {
+    addresses
+        .split(ADDRESS_SEPARATOR)
+        .filter_map(|entry| parse_unix_address(entry.strip_prefix(UNIX_TRANSPORT_PREFIX)?).ok())
+        .filter_map(|address| address.as_pathname().map(PathBuf::from))
 }
 
 /// Parse the comma-separated parameters of one `unix:` address.

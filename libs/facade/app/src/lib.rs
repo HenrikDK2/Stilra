@@ -77,7 +77,7 @@ pub use mailbox::Mailbox;
 mod runtime;
 mod services;
 mod subscription;
-#[cfg(feature = "system-services")]
+#[cfg(feature = "dbus")]
 pub mod system_bus;
 pub use subscription::{EventService, Interest, ServiceHandle};
 

@@ -60,6 +60,13 @@ impl BusSource {
         result.and_then(|value| interest.map(|()| value))
     }
 
+    pub(crate) fn read(&mut self) -> io::Result<Vec<Message>> {
+        self.command(|bus| {
+            bus.flush()?;
+            bus.poll_read()
+        })
+    }
+
     /// Drain incoming messages and flush queued output after a readiness event.
     pub fn dispatch(
         &mut self,

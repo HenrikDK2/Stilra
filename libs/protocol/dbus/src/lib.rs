@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 mod address;
+mod bus_endpoint;
 mod connection;
 mod decode;
 mod encode;
@@ -13,7 +14,9 @@ mod names;
 pub mod object_manager;
 mod owner;
 mod proxy;
+mod reconnecting_bus;
 mod reply_bus;
+mod reply_wait;
 mod server;
 mod service;
 mod session_instance;
@@ -23,15 +26,18 @@ mod types;
 #[cfg(feature = "test-support")]
 pub mod testing;
 
+pub use bus_endpoint::BusEndpoint;
 pub use connection::Connection;
 pub use message::{Kind, Message};
 pub use owner::DO_NOT_QUEUE;
 pub use owner::{NameWatch, OwnedName, OwnerChange, Ownership};
 pub use owner::{own_name, owner_changed_rule};
 pub use proxy::Proxy;
+pub use reconnecting_bus::{BusReady, ReconnectingBus};
 pub use reply_bus::{ReplyBus, ReplyTracker};
+pub use reply_wait::wait_reply;
 pub use server::{Interface, MethodError, ObjectServer};
-pub use service::{Service, ServiceSource};
+pub use service::{ConnectService, Service, ServiceBus, ServiceSource};
 pub use session_instance::{SessionInstance, SessionLaunch};
 pub use source::BusSource;
 pub use types::{Type, Value};

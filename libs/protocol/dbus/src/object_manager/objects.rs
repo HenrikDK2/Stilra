@@ -145,6 +145,13 @@ impl Properties {
         }
     }
 
+    pub fn wide_number(&self, key: &str) -> Option<u64> {
+        match self.get(key)? {
+            Value::U64(number) => Some(*number),
+            _ => None,
+        }
+    }
+
     pub fn paths(&self, key: &str) -> impl Iterator<Item = &str> {
         let values = match self.get(key) {
             Some(Value::Array(_, elements)) => elements.as_slice(),

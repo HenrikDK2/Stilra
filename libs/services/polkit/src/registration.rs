@@ -1,7 +1,6 @@
 use crate::{SERVICE, authority::registration};
-use std::{collections::VecDeque, env, io, os::fd::AsFd};
+use std::{collections::VecDeque, env, io};
 use stilra_dbus::{Connection, Kind, Message, Proxy, Value, owner_changed_rule};
-use stilra_sys::event::{Poll, Timer};
 
 const BUS_NAME: &str = "org.freedesktop.DBus";
 const LOGIN: &str = "org.freedesktop.login1";
@@ -50,10 +49,8 @@ impl Registration {
         };
 
         Proxy::new("", MANAGER).watch_signal(bus, "SessionRemoved", Some(&login))?;
-        let session_path = Message::call(
+        let session_path = stilra_dbus::Proxy::new("/org/freedesktop/login1", MANAGER).call(
             &login,
-            "/org/freedesktop/login1",
-            MANAGER,
             "GetSessionByPID",
             vec![Value::U32(std::process::id())],
         );
@@ -62,16 +59,7 @@ impl Registration {
             return Ok(None);
         };
 
-        let request = Message::call(
-            &login,
-            path,
-            "org.freedesktop.DBus.Properties",
-            "Get",
-            vec![
-                Value::String("org.freedesktop.login1.Session".into()),
-                Value::String("Id".into()),
-            ],
-        );
+        let request = Proxy::new(path, "org.freedesktop.login1.Session").get(&login, "Id");
         let result = call(bus, request, &login, &mut pending)?;
         let [Value::Variant(id)] = result.body.as_slice() else {
             return Ok(None);
@@ -161,28 +149,14 @@ fn call(
     expected: &str,
     pending: &mut VecDeque<Message>,
 ) -> io::Result<Message> {
-    let serial = bus.send(request)?;
-    let poll = Poll::new()?;
-    let timer = Timer::new()?;
-    timer.set(3_000_000_000)?;
-    poll.watch(timer.as_fd(), 2)?;
-
-    loop {
-        bus.flush()?;
-        pending.extend(bus.poll_read()?);
-
-        if let Some(index) = pending.iter().position(|msg| {
+    stilra_dbus::wait_reply(bus, request, 3_000_000_000, |serial, messages| {
+        pending.extend(messages);
+        let index = pending.iter().position(|msg| {
             msg.reply_serial == Some(serial)
                 && (msg.sender.as_deref() == Some(expected)
                     || (msg.sender.as_deref() == Some(BUS_NAME) && msg.kind == Kind::Error))
                 && matches!(msg.kind, Kind::Return | Kind::Error)
-        }) {
-            return Ok(pending.remove(index).unwrap());
-        }
-        poll.watch_service(bus.as_fd(), 1, true, bus.wants_write(), false)?;
-
-        if poll.wait()? == 2 {
-            return Err(io::ErrorKind::TimedOut.into());
-        }
-    }
+        })?;
+        pending.remove(index)
+    })
 }

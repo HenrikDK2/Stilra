@@ -14,7 +14,7 @@ use std::{
 
 use stilra_backlight::{Backlight, SYSFS};
 
-use stilra_dbus::{Connection, Service};
+use stilra_dbus::{BusEndpoint, Connection, Service, ServiceBus};
 use stilra_login::SessionControl;
 
 /// Service whose snapshot changed.
@@ -50,6 +50,8 @@ pub struct Interest<'a> {
 pub struct System {
     /// None when the system bus is unreachable or after a connection error.
     bus: Option<Connection>,
+    endpoint: Option<BusEndpoint>,
+    bus_key: u32,
     session: Option<SessionControl>,
     backlight: Option<Backlight>,
     backlight_key: u32,
@@ -72,12 +74,19 @@ impl System {
         let root = std::env::var_os("WM_PANEL_BACKLIGHT_ROOT");
         let root = root.as_deref().map_or(Path::new(SYSFS), Path::new);
 
-        Self::with_bus(Connection::system().ok(), root)
+        let mut endpoint = BusEndpoint::new(ServiceBus::System)?;
+        let bus = endpoint.connect().or_else(|_| endpoint.recover()).ok();
+        let mut system = Self::with_bus(bus, root)?;
+        system.endpoint = Some(endpoint);
+
+        Ok(system)
     }
 
     pub fn with_bus(bus: Option<Connection>, backlights: &Path) -> io::Result<Self> {
         let mut system = Self {
-            bus,
+            bus: None,
+            endpoint: None,
+            bus_key: 1 << 28,
             backlight: brightness::discover(backlights),
             backlight_key: 1,
             backlights: backlights.into(),
@@ -89,18 +98,28 @@ impl System {
             last_error: None,
         };
 
-        if let Some(bus) = system.bus.as_mut() {
-            system.network = Some(Service::connect(bus)?);
-            system.bluetooth = Some(
-                stilra_bluetooth::Bluetooth::builder()
-                    .agent_path("/org/stilra/Panel/Agent")
-                    .attach(bus)?,
-            );
-            system.battery = Some(Service::connect(bus)?);
-            system.session = Some(Service::connect(bus)?);
+        if let Some(bus) = bus {
+            system.attach_bus(bus)?;
         }
 
         Ok(system)
+    }
+
+    fn attach_bus(&mut self, mut bus: Connection) -> io::Result<()> {
+        let network = Service::connect(&mut bus)?;
+        let bluetooth = stilra_bluetooth::Bluetooth::builder()
+            .agent_path("/org/stilra/Panel/Agent")
+            .attach(&mut bus)?;
+        let battery = Service::connect(&mut bus)?;
+        let session = Service::connect(&mut bus)?;
+        self.network = Some(network);
+        self.bluetooth = Some(bluetooth);
+        self.battery = Some(battery);
+        self.session = Some(session);
+        self.bus = Some(bus);
+        self.bus_key = (1 << 28) | ((self.bus_key + 1) & ((1 << 28) - 1));
+
+        Ok(())
     }
 
     pub fn reload_timezone(&mut self) -> io::Result<()> {
@@ -111,7 +130,7 @@ impl System {
     pub fn fds(&self) -> impl Iterator<Item = Interest<'_>> {
         let bus = self.bus.iter().map(|bus| Interest {
             fd: bus.as_fd(),
-            key: 0,
+            key: self.bus_key,
             readable: true,
             writable: bus.wants_write(),
             priority: false,
@@ -128,7 +147,20 @@ impl System {
                 priority: true,
             });
 
-        bus.chain(hardware)
+        let recovery = self
+            .endpoint
+            .iter()
+            .flat_map(BusEndpoint::watches)
+            .enumerate()
+            .map(|(index, fd)| Interest {
+                fd,
+                key: (1 << 29) | index as u32,
+                readable: true,
+                writable: false,
+                priority: false,
+            });
+
+        bus.chain(hardware).chain(recovery)
     }
 
     pub fn dispatch(&mut self, ready_fd: RawFd) -> Vec<Change> {
@@ -159,7 +191,17 @@ impl System {
             return;
         }
 
-        let Some(bus) = self.bus.as_mut() else { return };
+        let Some(bus) = self.bus.as_mut() else {
+            if let Some(endpoint) = &mut self.endpoint
+                && endpoint.watches().any(|fd| fd.as_raw_fd() == ready_fd)
+                && let Some(bus) = endpoint.ready()
+                && let Err(error) = self.attach_bus(bus)
+            {
+                self.last_error = Some(error.to_string());
+            }
+
+            return;
+        };
 
         if ready_fd != bus.as_fd().as_raw_fd() {
             return;
@@ -182,6 +224,13 @@ impl System {
 
         if let Err(error) = result {
             self.disconnect(error, changes);
+
+            if let Some(endpoint) = &mut self.endpoint
+                && let Ok(bus) = endpoint.recover()
+                && let Err(error) = self.attach_bus(bus)
+            {
+                self.last_error = Some(error.to_string());
+            }
         }
     }
 

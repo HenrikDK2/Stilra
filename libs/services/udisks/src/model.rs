@@ -42,7 +42,7 @@ pub(super) fn disks(objects: &Objects) -> BTreeMap<String, Disk> {
             let disk = Disk {
                 path: path.into(),
                 model: properties.string("Model").unwrap_or_default().into(),
-                size: unsigned(properties.get("Size")),
+                size: properties.wide_number("Size").unwrap_or_default(),
                 removable: properties.flag("Removable").unwrap_or(false),
                 can_power_off: properties.flag("CanPowerOff").unwrap_or(false),
                 volumes: Vec::new(),
@@ -72,12 +72,9 @@ pub(super) fn disks(objects: &Objects) -> BTreeMap<String, Disk> {
             continue;
         }
 
-        let Some(Value::U64(number)) = block.get("DeviceNumber") else {
+        let Some(number) = block.wide_number("DeviceNumber") else {
             continue;
         };
-
-        let major = ((number >> 8) & 0xfff) | ((number >> 32) & 0xffff_f000);
-        let minor = (number & 0xff) | ((number >> 12) & 0xffff_ff00);
 
         let mounts = match filesystem.get("MountPoints") {
             Some(Value::Array(_, paths)) => paths.iter().filter_map(byte_path).collect(),
@@ -86,9 +83,9 @@ pub(super) fn disks(objects: &Objects) -> BTreeMap<String, Disk> {
 
         disk.volumes.push(Volume {
             path: path.into(),
-            device: [major as u32, minor as u32],
+            device: device_number(number),
             label: block.string("IdLabel").unwrap_or_default().into(),
-            size: unsigned(block.get("Size")),
+            size: block.wide_number("Size").unwrap_or_default(),
             mounts,
         });
     }
@@ -98,11 +95,11 @@ pub(super) fn disks(objects: &Objects) -> BTreeMap<String, Disk> {
     disks
 }
 
-pub(super) fn unsigned(value: Option<&Value>) -> u64 {
-    match value {
-        Some(Value::U64(value)) => *value,
-        _ => 0,
-    }
+pub(super) fn device_number(number: u64) -> [u32; 2] {
+    [
+        (((number >> 8) & 0xfff) | ((number >> 32) & 0xffff_f000)) as u32,
+        ((number & 0xff) | ((number >> 12) & 0xffff_ff00)) as u32,
+    ]
 }
 
 pub(super) fn byte_path(value: &Value) -> Option<PathBuf> {

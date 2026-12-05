@@ -14,7 +14,10 @@ use std::io;
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, RawFd};
 use std::path::Path;
 use std::time::Instant;
-use stilra_dbus::{Connection, Kind, Message, OwnedName, Ownership, Type, Value, own_name};
+use stilra_dbus::{
+    BusEndpoint, Connection, Kind, Message, OwnedName, Ownership, ServiceBus, Type, Value, own_name,
+};
+
 pub use stilra_mpris::{Playback, Player, Transport};
 pub use stilra_pulse::{Audio, AudioCommand, Endpoint};
 
@@ -41,6 +44,8 @@ pub struct Interest<'a> {
 /// Panel-owned service sockets and their snapshots. Dispatch from the panel event loop.
 pub struct Media {
     bus: Option<Connection>,
+    endpoint: Option<BusEndpoint>,
+    bus_key: u32,
     /// The notification service name; owning it makes the panel the notification daemon.
     name: Option<OwnedName>,
     notifications: Notifications,
@@ -60,31 +65,51 @@ fn strings(values: &[&str]) -> Value {
 
 impl Media {
     pub fn new() -> Self {
-        Self::connect(
-            std::env::var("DBUS_SESSION_BUS_ADDRESS").ok().as_deref(),
-            stilra_pulse::path().as_deref(),
-        )
+        let mut endpoint = BusEndpoint::new(ServiceBus::Session).ok();
+        let bus = endpoint
+            .as_mut()
+            .and_then(|endpoint| endpoint.connect().or_else(|_| endpoint.recover()).ok());
+        let mut media = Self::with_bus(bus, stilra_pulse::path().as_deref());
+        media.endpoint = endpoint;
+
+        media
     }
 
     /// Omit either endpoint to disable that service.
     pub fn connect(address: Option<&str>, pulse_path: Option<&Path>) -> Self {
-        let mut players = Players::default();
-        let session = address.and_then(|address| {
-            let mut bus = Connection::connect(address).ok()?;
-            let name = own_name(&mut bus, notifications::NAME, 0).ok()?;
-            players = Players::attach(&mut bus).ok()?;
-            Some((bus, name))
-        });
-        let (bus, name) = session.unzip();
+        let bus = address.and_then(|address| Connection::connect(address).ok());
+        Self::with_bus(bus, pulse_path)
+    }
 
-        Self {
-            bus,
-            name,
+    fn with_bus(bus: Option<Connection>, pulse_path: Option<&Path>) -> Self {
+        let mut media = Self {
+            bus: None,
+            endpoint: None,
+            bus_key: 1 << 28,
+            name: None,
             notifications: Notifications::default(),
-            players,
-            pulse: pulse_path.map(stilra_pulse::Link::new),
+            players: Players::default(),
+            pulse: None,
             unavailable: Audio::default(),
+        };
+
+        if let Some(bus) = bus {
+            let _ = media.attach_bus(bus);
         }
+
+        media.pulse = pulse_path.map(stilra_pulse::Link::new);
+
+        media
+    }
+
+    fn attach_bus(&mut self, mut bus: Connection) -> io::Result<()> {
+        let name = own_name(&mut bus, notifications::NAME, 0)?;
+        self.players = Players::attach(&mut bus)?;
+        self.name = Some(name);
+        self.bus = Some(bus);
+        self.bus_key = (1 << 28) | ((self.bus_key + 1) & ((1 << 28) - 1));
+
+        Ok(())
     }
 
     pub fn fds(&self) -> impl Iterator<Item = Interest<'_>> {
@@ -92,7 +117,7 @@ impl Media {
             .iter()
             .map(|bus| Interest {
                 fd: bus.as_fd(),
-                key: 0,
+                key: self.bus_key,
                 writable_interest: bus.wants_write(),
             })
             .chain(self.pulse.iter().flat_map(|pulse| {
@@ -113,6 +138,17 @@ impl Media {
                         }
                     })
             }))
+            .chain(
+                self.endpoint
+                    .iter()
+                    .flat_map(BusEndpoint::watches)
+                    .enumerate()
+                    .map(|(index, fd)| Interest {
+                        fd,
+                        key: (1 << 29) | index as u32,
+                        writable_interest: false,
+                    }),
+            )
     }
 
     pub fn notifications(&self) -> &Notifications {
@@ -141,6 +177,18 @@ impl Media {
             if self.dispatch_bus(&mut changes).is_err() {
                 self.drop_bus();
                 changes.extend([Change::Notifications, Change::Players]);
+
+                if let Some(endpoint) = &mut self.endpoint
+                    && let Ok(bus) = endpoint.recover()
+                {
+                    let _ = self.attach_bus(bus);
+                }
+            }
+        } else if let Some(endpoint) = &mut self.endpoint
+            && endpoint.watches().any(|watch| watch.as_raw_fd() == fd)
+        {
+            if let Some(bus) = endpoint.ready() {
+                let _ = self.attach_bus(bus);
             }
         } else if let Some(pulse) = &mut self.pulse
             && pulse.dispatch(fd)

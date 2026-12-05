@@ -4,7 +4,6 @@ mod rows;
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
-    sync::Arc,
 };
 
 use files_ops::devices::Drive;
@@ -14,7 +13,7 @@ use stilra_app::ui::{
     widgets::{capacity_bar, capacity_outline},
 };
 
-use stilra_sys::{event::Poll, fs::Space};
+use stilra_sys::fs::Space;
 use stilra_udisks::Action;
 
 const DRIVE_HEIGHT: i32 = 50;
@@ -23,8 +22,11 @@ const CONTROL_WIDTH: i32 = 24;
 
 #[derive(Default)]
 pub(super) struct Devices {
-    poll: Option<Arc<Poll>>,
-    link: Option<stilra_dbus::ServiceSource<stilra_udisks::Client>>,
+    link: Option<
+        stilra_app::system_bus::SystemHandle<'static, super::super::App, stilra_udisks::Client>,
+    >,
+    changed: bool,
+    outcomes: Vec<stilra_udisks::Outcome>,
     mounted: Vec<Drive>,
     request: Option<Request>,
     error: Option<DeviceError>,

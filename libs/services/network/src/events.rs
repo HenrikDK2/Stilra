@@ -1,11 +1,9 @@
 use super::{Network, PROFILE, Pending};
 use std::io;
 use stilra_dbus::{
-    Connection, Kind, Message,
+    Connection, Kind, Message, Proxy,
     object_manager::{ObjectChange, Objects},
 };
-
-const BROKER: &str = "org.freedesktop.DBus";
 
 impl Network {
     /// Apply a bus message and report whether observers should refresh.
@@ -54,8 +52,7 @@ impl Network {
             Kind::Return | Kind::Error => Ok(self.reply(msg)),
             Kind::Signal
                 if self.is_owner_message(msg)
-                    && msg.interface.as_deref() == Some(PROFILE)
-                    && msg.member.as_deref() == Some("Updated")
+                    && Proxy::new("", PROFILE).signal(msg, "Updated").is_some()
                     && let Some(path) = msg.path.take() =>
             {
                 self.request(bus, Pending::Profile(path))?;
@@ -70,7 +67,9 @@ impl Network {
         let owner = self.owner()?;
 
         let msg = match &pending {
-            Pending::Profile(path) => Message::call(owner, path, PROFILE, "GetSettings", vec![]),
+            Pending::Profile(path) => {
+                stilra_dbus::Proxy::new(path, PROFILE).call(owner, "GetSettings", vec![])
+            }
             Pending::Properties(path, interface) => {
                 stilra_dbus::Proxy::new(path, interface).get_all(owner)
             }
@@ -87,13 +86,7 @@ impl Network {
     }
 
     fn reply(&mut self, msg: &mut Message) -> bool {
-        let trusted = self.is_owner_message(msg)
-            || msg.kind == Kind::Error && msg.sender.as_deref() == Some(BROKER);
-        if !trusted {
-            return false;
-        }
-
-        let Some(pending) = self.pending.take_awaiting(msg) else {
+        let Some(pending) = self.pending.take_from(msg, self.mirror.owner()) else {
             return false;
         };
 

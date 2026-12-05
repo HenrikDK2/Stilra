@@ -14,13 +14,52 @@ use stilra_sys::event::Poll;
 pub trait Service: Sized {
     type Event;
 
-    fn connect(bus: &mut Connection) -> io::Result<Self>;
+    const BUS: ServiceBus = ServiceBus::System;
+
+    fn connect<R: ConnectService<Self>>(runtime: R) -> io::Result<R::Handle> {
+        runtime.connect_service()
+    }
+
+    fn attach_bus(bus: &mut Connection) -> io::Result<Self>;
 
     fn on_message(
         &mut self,
         bus: &mut Connection,
         message: &mut Message,
     ) -> io::Result<Self::Event>;
+}
+
+/// Select the connection shared by services on the same bus.
+///
+/// ```
+/// let bus = stilra_dbus::ServiceBus::Session;
+/// ```
+#[derive(Clone, Copy)]
+pub enum ServiceBus {
+    System,
+    Session,
+}
+
+/// Attach a model to an existing connection or an event runtime.
+///
+/// ```no_run
+/// # use stilra_dbus::{ConnectService, Connection, Service};
+/// fn attach<S: Service>(bus: &mut Connection) -> std::io::Result<S> {
+///     bus.connect_service()
+/// }
+/// ```
+pub trait ConnectService<S: Service> {
+    type Handle;
+
+    fn connect_service(self) -> io::Result<Self::Handle>;
+}
+
+impl<S: Service> ConnectService<S> for &mut Connection {
+    type Handle = S;
+
+    fn connect_service(self) -> io::Result<S> {
+        S::attach_bus(self)
+    }
 }
 
 /// One service on a dedicated, poll-driven bus.
@@ -41,7 +80,7 @@ pub struct ServiceSource<S> {
 
 impl<S: Service> ServiceSource<S> {
     pub fn connect(mut bus: Connection, poll: Arc<Poll>, token: u64) -> io::Result<Self> {
-        let model = S::connect(&mut bus)?;
+        let model = S::attach_bus(&mut bus)?;
         let source = BusSource::new(bus, poll, token)?;
 
         Ok(Self { model, source })

@@ -19,13 +19,11 @@ pub fn registration(owner: &str, session: &str, locale: Option<&str>) -> Message
 
     body.push(Value::Path(PATH.into()));
 
-    Message::call(
-        owner,
+    stilra_dbus::Proxy::new(
         "/org/freedesktop/PolicyKit1/Authority",
         "org.freedesktop.PolicyKit1.Authority",
-        method,
-        body,
     )
+    .call(owner, method, body)
 }
 
 /// A validated challenge. Never derive Debug because the cookie is confidential.

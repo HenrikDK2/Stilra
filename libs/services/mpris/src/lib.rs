@@ -195,14 +195,6 @@ impl Players {
             return Ok(self.handle_snapshot(request, msg));
         }
 
-        if msg.kind != Kind::Signal {
-            return Ok(false);
-        }
-
-        if msg.path.as_deref() != Some(PATH) {
-            return Ok(false);
-        }
-
         self.handle_player_signal(bus, msg)
     }
 
@@ -236,6 +228,13 @@ impl Players {
 
     /// Applies `Seeked` and `PropertiesChanged` from the sender to its players.
     fn handle_player_signal(&mut self, bus: &mut Connection, msg: &Message) -> io::Result<bool> {
+        let seek = PLAYER.signal(msg, "Seeked");
+        let props = PLAYER.property_change(msg);
+
+        if seek.is_none() && props.is_none() {
+            return Ok(false);
+        }
+
         let mut refetches = vec![];
         let mut changed = false;
 
@@ -244,9 +243,9 @@ impl Players {
             .values_mut()
             .filter(|player| Some(&player.owner) == msg.sender.as_ref())
         {
-            if let Some([Value::I64(position_us)]) = PLAYER.signal(msg, "Seeked") {
+            if let Some([Value::I64(position_us)]) = seek {
                 player.seek(*position_us);
-            } else if let Some((props, invalidated)) = PLAYER.property_change(msg) {
+            } else if let Some((props, invalidated)) = props {
                 player.update(props, self.artwork_filter);
 
                 if !invalidated.is_empty() {
@@ -271,9 +270,10 @@ impl Players {
 }
 
 impl stilra_dbus::Service for Players {
+    const BUS: stilra_dbus::ServiceBus = stilra_dbus::ServiceBus::Session;
     type Event = bool;
 
-    fn connect(bus: &mut Connection) -> io::Result<Self> {
+    fn attach_bus(bus: &mut Connection) -> io::Result<Self> {
         Self::attach(bus)
     }
 
