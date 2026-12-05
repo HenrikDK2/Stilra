@@ -18,12 +18,13 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 | Stage 2 #9: callback CPU vs sway (guarded SHM import; paused, owner decision) | wm |
 | Stage 2: Vulkan vs software every row, then `--renderer auto` default | wm render |
 | Stage 2: software ICC full-damage frame (10.2 ms at 1080p, 2 threads) | wm color |
-| Stage 2: XWayland cold start (Xwayland init and keymap, ~374 of 439 ms) | wm xwayland |
+| Stage 2: software underlay repaint under layer scrims | wm compose |
+| Stage 2: bench overfit re-measure, competitor rows, cost re-ranking | benchmarks |
 
 ## Next (unblocked, not started)
 
-- Software underlay repaint under layer scrims (remaining fresh layer cost).
 - Upstream Wayland dispatch epoll `Vec` (384 B per key turn).
+- Upstream Xwayland: compiled-keymap input and deferred GLX probing (cache trial 57.6 -> 46.4 ms cold map, needs patched Xwayland).
 
 
 ## Blocked
@@ -57,6 +58,7 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 - **Stage 2 resize (#2, round 2, area closed at -15.44% signed round):** SHM unmap retired off the main thread: 5120x1440 commit delivery 11.45 -> 0.40 ms; cold blur 233.6 -> 145.3 ms (contiguous-row accumulation); resize p99 -10.6 to -30.4%; one worker wake per large release; exact frames (+8680 B).
 - **Stage 2 GPU resample (#5, round 2, +103% round):** Vulkan uploads scaled SHM at native size and filters at draw: scaled commit p99 11.19 -> 4.21 ms (1080p), 34.78 -> 4.35 ms (5120x1440); max RGB delta 1 (+5032 B).
 - **Stage 2 layer composition (area closed at +4.73% round):** SIMD translucent solid scrim rows: software fresh OSD p50 22.4 -> 5.1 ms, picker 14.3 -> 2.0 ms at 5120x1440; exact pixels (+176 B).
+- **Stage 2 XWayland cold start (area closed at 4.25% round):** cold connect-to-map 57.6 ms; lazy start and FD readiness already in place; no wm-side code kept (stock Xwayland lacks compiled-keymap input; disabling GLX breaks clients).
 - **Stage 2 resize (#2, round 1):** profiled per stage; no code kept; client SHM writes dominate; unpaired runs too noisy.
 - **Tests:** `invalid` split into four flows (548 -> 256 ms); `panel-outside-click` waits for compositor frames (popup vs panel frame-ready race).
 - **Stage 2 color (#3, #6):** software night shift 60 -> 2.1 ms at 1080p (214 -> 10 ms at 5120x1440), software ICC 19.8 -> 10.2 ms at 1080p (2 threads, packed quantization), exact pixels; +1728 B accepted.
