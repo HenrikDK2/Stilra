@@ -1,0 +1,617 @@
+{
+  "schema": 1,
+  "revision": "6e5f254f31c43589eadaf6d1978fee9db9d82def",
+  "machine": {
+    "host": "6ed332bc",
+    "kernel": "7.3.7-cachyos-lto",
+    "cpus": [
+      2,
+      3,
+      10,
+      11
+    ]
+  },
+  "recorded_at": "2026-12-05T09:29:19.663763+00:00",
+  "samples": 1000,
+  "repeats": 3,
+  "renderers": [
+    "vulkan"
+  ],
+  "rows": [
+    {
+      "operation": "DMA-BUF fresh texture step->callback",
+      "size": "1920x1080",
+      "renderer": "vulkan",
+      "effects": "off",
+      "run": 1,
+      "latency_ns": {
+        "n": 1000,
+        "min": 5578231,
+        "p50": 8332092,
+        "p95": 8343802,
+        "p99": 8353602,
+        "max": 8437144
+      },
+      "gpu_record_to_fence_ns": {
+        "n": 1000,
+        "min": 184824,
+        "p50": 230626,
+        "p95": 251995,
+        "p99": 281976,
+        "max": 781337
+      },
+      "cpu_ns": 273300525,
+      "rss_kib": 68968,
+      "pss_kib": 44412,
+      "wakeups": 4000,
+      "gpu_ns": 101363160
+    },
+    {
+      "operation": "DMA-BUF cached texture 25% update step->callback",
+      "size": "1920x1080",
+      "renderer": "vulkan",
+      "effects": "off",
+      "run": 1,
+      "latency_ns": {
+        "n": 1000,
+        "min": 4741763,
+        "p50": 8331742,
+        "p95": 8709490,
+        "p99": 9947737,
+        "max": 11952920
+      },
+      "gpu_record_to_fence_ns": {
+        "n": 1000,
+        "min": 87432,
+        "p50": 219394,
+        "p95": 1416411,
+        "p99": 1746198,
+        "max": 3419655
+      },
+      "cpu_ns": 134454926,
+      "rss_kib": 69068,
+      "pss_kib": 50714,
+      "wakeups": 2807,
+      "gpu_ns": 136255628
+    },
+    {
+      "operation": "DMA-BUF primary plane planner",
+      "size": "1920x1080",
+      "renderer": "vulkan",
+      "effects": "off",
+      "run": 1,
+      "latency_ns": {
+        "n": 1000,
+        "min": 470,
+        "p50": 680,
+        "p95": 1010,
+        "p99": 1490,
+        "max": 3290
+      },
+      "gpu_record_to_fence_ns": null,
+      "cpu_ns": 107635531,
+      "rss_kib": 69020,
+      "pss_kib": 50674,
+      "wakeups": 2961,
+      "gpu_ns": 205327022
+    },
+    {
+      "operation": "DMA-BUF overlay plane planner",
+      "size": "1920x1080",
+      "renderer": "vulkan",
+      "effects": "off",
+      "run": 1,
+      "latency_ns": {
+        "n": 1000,
+        "min": 690,
+        "p50": 990,
+        "p95": 1890,
+        "p99": 3370,
+        "max": 6380
+      },
+      "gpu_record_to_fence_ns": null,
+      "cpu_ns": 120870980,
+      "rss_kib": 81980,
+      "pss_kib": 63655,
+      "wakeups": 2927,
+      "gpu_ns": 153477430
+    },
+    {
+      "operation": "DMA-BUF fresh texture step->callback",
+      "size": "5120x1440",
+      "renderer": "vulkan",
+      "effects": "off",
+      "run": 1,
+      "latency_ns": {
+        "n": 1000,
+        "min": 5571801,
+        "p50": 8332081,
+        "p95": 8343072,
+        "p99": 8401603,
+        "max": 9560209
+      },
+      "gpu_record_to_fence_ns": {
+        "n": 1000,
+        "min": 331967,
+        "p50": 435089,
+        "p95": 486061,
+        "p99": 529152,
+        "max": 1404681
+      },
+      "cpu_ns": 310746018,
+      "rss_kib": 70012,
+      "pss_kib": 51603,
+      "wakeups": 3988,
+      "gpu_ns": 300442839
+    },
+    {
+      "operation": "DMA-BUF cached texture 25% update step->callback",
+      "size": "5120x1440",
+      "renderer": "vulkan",
+      "effects": "off",
+      "run": 1,
+      "latency_ns": {
+        "n": 1000,
+        "min": 3010605,
+        "p50": 8332141,
+        "p95": 8340512,
+        "p99": 8354812,
+        "max": 8789772
+      },
+      "gpu_record_to_fence_ns": {
+        "n": 1000,
+        "min": 246036,
+        "p50": 273926,
+        "p95": 294856,
+        "p99": 308786,
+        "max": 386918
+      },
+      "cpu_ns": 133865787,
+      "rss_kib": 69760,
+      "pss_kib": 51353,
+      "wakeups": 2998,
+      "gpu_ns": 196459087
+    },
+    {
+      "operation": "DMA-BUF primary plane planner",
+      "size": "5120x1440",
+      "renderer": "vulkan",
+      "effects": "off",
+      "run": 1,
+      "latency_ns": {
+        "n": 1000,
+        "min": 460,
+        "p50": 640,
+        "p95": 870,
+        "p99": 2270,
+        "max": 2830
+      },
+      "gpu_record_to_fence_ns": null,
+      "cpu_ns": 109475274,
+      "rss_kib": 69716,
+      "pss_kib": 51314,
+      "wakeups": 3000,
+      "gpu_ns": 393320973
+    },
+    {
+      "operation": "DMA-BUF overlay plane planner",
+      "size": "5120x1440",
+      "renderer": "vulkan",
+      "effects": "off",
+      "run": 1,
+      "latency_ns": {
+        "n": 1000,
+        "min": 670,
+        "p50": 870,
+        "p95": 990,
+        "p99": 1100,
+        "max": 3140
+      },
+      "gpu_record_to_fence_ns": null,
+      "cpu_ns": 100554680,
+      "rss_kib": 112972,
+      "pss_kib": 94587,
+      "wakeups": 3000,
+      "gpu_ns": 283643722
+    },
+    {
+      "operation": "DMA-BUF fresh texture step->callback",
+      "size": "1920x1080",
+      "renderer": "vulkan",
+      "effects": "off",
+      "run": 2,
+      "latency_ns": {
+        "n": 1000,
+        "min": 5511011,
+        "p50": 8331822,
+        "p95": 8340382,
+        "p99": 8346882,
+        "max": 8522596
+      },
+      "gpu_record_to_fence_ns": {
+        "n": 1000,
+        "min": 185004,
+        "p50": 204784,
+        "p95": 229355,
+        "p99": 238385,
+        "max": 564272
+      },
+      "cpu_ns": 255213472,
+      "rss_kib": 69236,
+      "pss_kib": 50830,
+      "wakeups": 3999,
+      "gpu_ns": 85479001
+    },
+    {
+      "operation": "DMA-BUF cached texture 25% update step->callback",
+      "size": "1920x1080",
+      "renderer": "vulkan",
+      "effects": "off",
+      "run": 2,
+      "latency_ns": {
+        "n": 1000,
+        "min": 2416182,
+        "p50": 8331752,
+        "p95": 8355322,
+        "p99": 8701990,
+        "max": 14237161
+      },
+      "gpu_record_to_fence_ns": {
+        "n": 1000,
+        "min": 92822,
+        "p50": 200195,
+        "p95": 272356,
+        "p99": 938411,
+        "max": 1702928
+      },
+      "cpu_ns": 117665318,
+      "rss_kib": 69156,
+      "pss_kib": 50540,
+      "wakeups": 2977,
+      "gpu_ns": 135904598
+    },
+    {
+      "operation": "DMA-BUF primary plane planner",
+      "size": "1920x1080",
+      "renderer": "vulkan",
+      "effects": "off",
+      "run": 2,
+      "latency_ns": {
+        "n": 1000,
+        "min": 510,
+        "p50": 750,
+        "p95": 930,
+        "p99": 990,
+        "max": 1250
+      },
+      "gpu_record_to_fence_ns": null,
+      "cpu_ns": 112699612,
+      "rss_kib": 69216,
+      "pss_kib": 50774,
+      "wakeups": 2956,
+      "gpu_ns": 202397717
+    },
+    {
+      "operation": "DMA-BUF overlay plane planner",
+      "size": "1920x1080",
+      "renderer": "vulkan",
+      "effects": "off",
+      "run": 2,
+      "latency_ns": {
+        "n": 1000,
+        "min": 630,
+        "p50": 990,
+        "p95": 1140,
+        "p99": 1300,
+        "max": 1660
+      },
+      "gpu_record_to_fence_ns": null,
+      "cpu_ns": 106243882,
+      "rss_kib": 81680,
+      "pss_kib": 63255,
+      "wakeups": 3000,
+      "gpu_ns": 149032130
+    },
+    {
+      "operation": "DMA-BUF fresh texture step->callback",
+      "size": "5120x1440",
+      "renderer": "vulkan",
+      "effects": "off",
+      "run": 2,
+      "latency_ns": {
+        "n": 1000,
+        "min": 5364207,
+        "p50": 8331772,
+        "p95": 8342892,
+        "p99": 8350542,
+        "max": 8410814
+      },
+      "gpu_record_to_fence_ns": {
+        "n": 1000,
+        "min": 219285,
+        "p50": 431210,
+        "p95": 463410,
+        "p99": 530261,
+        "max": 1512593
+      },
+      "cpu_ns": 277154074,
+      "rss_kib": 69848,
+      "pss_kib": 50622,
+      "wakeups": 4000,
+      "gpu_ns": 295562688
+    },
+    {
+      "operation": "DMA-BUF cached texture 25% update step->callback",
+      "size": "5120x1440",
+      "renderer": "vulkan",
+      "effects": "off",
+      "run": 2,
+      "latency_ns": {
+        "n": 1000,
+        "min": 3897785,
+        "p50": 8331812,
+        "p95": 9345644,
+        "p99": 11009841,
+        "max": 13068536
+      },
+      "gpu_record_to_fence_ns": {
+        "n": 1000,
+        "min": 161004,
+        "p50": 284217,
+        "p95": 1700467,
+        "p99": 1752769,
+        "max": 3328143
+      },
+      "cpu_ns": 167074730,
+      "rss_kib": 69804,
+      "pss_kib": 51332,
+      "wakeups": 2759,
+      "gpu_ns": 195997183
+    },
+    {
+      "operation": "DMA-BUF primary plane planner",
+      "size": "5120x1440",
+      "renderer": "vulkan",
+      "effects": "off",
+      "run": 2,
+      "latency_ns": {
+        "n": 1000,
+        "min": 530,
+        "p50": 710,
+        "p95": 830,
+        "p99": 960,
+        "max": 3610
+      },
+      "gpu_record_to_fence_ns": null,
+      "cpu_ns": 113992875,
+      "rss_kib": 69720,
+      "pss_kib": 51248,
+      "wakeups": 3000,
+      "gpu_ns": 376909516
+    },
+    {
+      "operation": "DMA-BUF overlay plane planner",
+      "size": "5120x1440",
+      "renderer": "vulkan",
+      "effects": "off",
+      "run": 2,
+      "latency_ns": {
+        "n": 1000,
+        "min": 720,
+        "p50": 1061,
+        "p95": 1370,
+        "p99": 2070,
+        "max": 6161
+      },
+      "gpu_record_to_fence_ns": null,
+      "cpu_ns": 125386146,
+      "rss_kib": 106720,
+      "pss_kib": 91336,
+      "wakeups": 2943,
+      "gpu_ns": 274139502
+    },
+    {
+      "operation": "DMA-BUF fresh texture step->callback",
+      "size": "1920x1080",
+      "renderer": "vulkan",
+      "effects": "off",
+      "run": 3,
+      "latency_ns": {
+        "n": 1000,
+        "min": 5558061,
+        "p50": 8331911,
+        "p95": 8347642,
+        "p99": 8413543,
+        "max": 9539869
+      },
+      "gpu_record_to_fence_ns": {
+        "n": 1000,
+        "min": 187934,
+        "p50": 232285,
+        "p95": 281626,
+        "p99": 412539,
+        "max": 1761759
+      },
+      "cpu_ns": 350661212,
+      "rss_kib": 67536,
+      "pss_kib": 49122,
+      "wakeups": 3973,
+      "gpu_ns": 84812479
+    },
+    {
+      "operation": "DMA-BUF cached texture 25% update step->callback",
+      "size": "1920x1080",
+      "renderer": "vulkan",
+      "effects": "off",
+      "run": 3,
+      "latency_ns": {
+        "n": 1000,
+        "min": 3869984,
+        "p50": 8332122,
+        "p95": 8341792,
+        "p99": 8354633,
+        "max": 8731801
+      },
+      "gpu_record_to_fence_ns": {
+        "n": 1000,
+        "min": 105422,
+        "p50": 208505,
+        "p95": 220665,
+        "p99": 225735,
+        "max": 289567
+      },
+      "cpu_ns": 111225101,
+      "rss_kib": 69232,
+      "pss_kib": 50880,
+      "wakeups": 3000,
+      "gpu_ns": 136153875
+    },
+    {
+      "operation": "DMA-BUF primary plane planner",
+      "size": "1920x1080",
+      "renderer": "vulkan",
+      "effects": "off",
+      "run": 3,
+      "latency_ns": {
+        "n": 1000,
+        "min": 310,
+        "p50": 560,
+        "p95": 680,
+        "p99": 750,
+        "max": 2400
+      },
+      "gpu_record_to_fence_ns": null,
+      "cpu_ns": 88338698,
+      "rss_kib": 69216,
+      "pss_kib": 50865,
+      "wakeups": 3000,
+      "gpu_ns": 217436981
+    },
+    {
+      "operation": "DMA-BUF overlay plane planner",
+      "size": "1920x1080",
+      "renderer": "vulkan",
+      "effects": "off",
+      "run": 3,
+      "latency_ns": {
+        "n": 1000,
+        "min": 640,
+        "p50": 790,
+        "p95": 980,
+        "p99": 1010,
+        "max": 10100
+      },
+      "gpu_record_to_fence_ns": null,
+      "cpu_ns": 93895288,
+      "rss_kib": 81920,
+      "pss_kib": 63589,
+      "wakeups": 3000,
+      "gpu_ns": 161686702
+    },
+    {
+      "operation": "DMA-BUF fresh texture step->callback",
+      "size": "5120x1440",
+      "renderer": "vulkan",
+      "effects": "off",
+      "run": 3,
+      "latency_ns": {
+        "n": 1000,
+        "min": 5300596,
+        "p50": 8332153,
+        "p95": 8338352,
+        "p99": 8348653,
+        "max": 8841553
+      },
+      "gpu_record_to_fence_ns": {
+        "n": 1000,
+        "min": 246035,
+        "p50": 422089,
+        "p95": 477770,
+        "p99": 481980,
+        "max": 680205
+      },
+      "cpu_ns": 257680710,
+      "rss_kib": 69732,
+      "pss_kib": 51322,
+      "wakeups": 4000,
+      "gpu_ns": 299470871
+    },
+    {
+      "operation": "DMA-BUF cached texture 25% update step->callback",
+      "size": "5120x1440",
+      "renderer": "vulkan",
+      "effects": "off",
+      "run": 3,
+      "latency_ns": {
+        "n": 1000,
+        "min": 5469240,
+        "p50": 8332032,
+        "p95": 8344343,
+        "p99": 8352633,
+        "max": 9307333
+      },
+      "gpu_record_to_fence_ns": {
+        "n": 1000,
+        "min": 162164,
+        "p50": 259255,
+        "p95": 278116,
+        "p99": 311897,
+        "max": 554402
+      },
+      "cpu_ns": 109436072,
+      "rss_kib": 69812,
+      "pss_kib": 51338,
+      "wakeups": 2999,
+      "gpu_ns": 195215265
+    },
+    {
+      "operation": "DMA-BUF primary plane planner",
+      "size": "5120x1440",
+      "renderer": "vulkan",
+      "effects": "off",
+      "run": 3,
+      "latency_ns": {
+        "n": 1000,
+        "min": 490,
+        "p50": 710,
+        "p95": 830,
+        "p99": 970,
+        "max": 1090
+      },
+      "gpu_record_to_fence_ns": null,
+      "cpu_ns": 111819513,
+      "rss_kib": 69808,
+      "pss_kib": 51336,
+      "wakeups": 3000,
+      "gpu_ns": 375766610
+    },
+    {
+      "operation": "DMA-BUF overlay plane planner",
+      "size": "5120x1440",
+      "renderer": "vulkan",
+      "effects": "off",
+      "run": 3,
+      "latency_ns": {
+        "n": 1000,
+        "min": 720,
+        "p50": 910,
+        "p95": 1100,
+        "p99": 1280,
+        "max": 3730
+      },
+      "gpu_record_to_fence_ns": null,
+      "cpu_ns": 101782082,
+      "rss_kib": 112864,
+      "pss_kib": 88616,
+      "wakeups": 3000,
+      "gpu_ns": 271808851
+    }
+  ],
+  "binary_bytes": 5245640,
+  "binaries_sha256": {
+    "wm": "57bc31eee43c5e476c3e79c11f4af1e72b423df0466dad6a159aa1b57e810179",
+    "wm-bench": "109f9c5489c9a513691f662dee032087227238a53021d841339f5ba934e62754",
+    "wallpaper": "1e474525f365abc19d552aac3d683c896b31c1e43b7c63796607c456bef0cb30",
+    "examples/flow-client": "ee3360e686cc1cf5146e5a2550bbc3da3bb3e9b90a058f23348cd2c0e2706bf8"
+  }
+}
