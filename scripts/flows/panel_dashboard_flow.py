@@ -336,6 +336,10 @@ def panel_dashboard_slider():
         def level():
             return int(fixture.event(rb"^brightness \d+").split()[1])
 
+        def wait_for_knob(percent):
+            x, _ = layout.track(fraction=percent / 100)
+            fixture.until(lambda frame: abs(layout.knob_x(fixture, frame) - x) <= 2)
+
         # The press sets the level under the pointer, the move sets it live; the knob
         # center sits a few percent inside the track ends.
         fixture.pointer.drag(layout.track(fraction=0.5), layout.track(fraction=0.8))
@@ -344,14 +348,12 @@ def panel_dashboard_slider():
         assert 40 <= pressed <= 50, pressed
         assert 70 <= dragged <= 85, dragged
 
-        # The wheel steps from the level the row shows, so wait for the knob to arrive.
-        minimum_x, _ = layout.track(fraction=0.7)
-        resting = fixture.until(lambda frame: layout.knob_x(fixture, frame) > minimum_x)
-        before = layout.knob_x(fixture, resting)
+        # A request trace precedes the panel's refresh. Wait for the dragged level to paint.
+        wait_for_knob(dragged)
         fixture.pointer.scroll(layout.track(fraction=0.8), "up")
         up = level()
         assert up == dragged + 5, (dragged, up)
-        fixture.until(lambda frame: layout.knob_x(fixture, frame) > before + 4)
+        wait_for_knob(up)
 
 
 def panel_dashboard_color():

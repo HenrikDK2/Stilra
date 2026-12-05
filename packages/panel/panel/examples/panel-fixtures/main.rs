@@ -57,7 +57,7 @@ fn backlight() -> std::path::PathBuf {
     if !root.is_empty() {
         std::fs::create_dir_all(&device).unwrap();
         std::fs::write(device.join("max_brightness"), "100").unwrap();
-        std::fs::write(device.join("brightness"), "50").unwrap();
+        std::fs::write(device.join("brightness"), "050").unwrap();
     }
 
     device.join("brightness")
