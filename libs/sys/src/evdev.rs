@@ -40,6 +40,7 @@ const EV_REL: usize = 0x02;
 const EV_ABS: usize = 0x03;
 const EV_LED: usize = 0x11;
 const LED_NUML: usize = 0;
+const LED_CAPSL: usize = 1;
 const KEY_A: usize = 30;
 const REL_X: usize = 0x00;
 const REL_Y: usize = 0x01;
@@ -178,17 +179,26 @@ impl Device {
 
     /// Kernel state of the keyboard's Num Lock LED, if the device has one.
     pub fn num_lock_led(&self) -> io::Result<Option<bool>> {
+        self.lock_led(LED_NUML)
+    }
+
+    /// Kernel state of the keyboard's Caps Lock LED, if the device has one.
+    pub fn caps_lock_led(&self) -> io::Result<Option<bool>> {
+        self.lock_led(LED_CAPSL)
+    }
+
+    fn lock_led(&self, code: usize) -> io::Result<Option<bool>> {
         let mut leds = [0; 8];
         self.query(EVIOCGBIT_NUMBER_BASE + EV_LED, &mut leds)?;
 
-        if !has_code(&leds, LED_NUML) {
+        if !has_code(&leds, code) {
             return Ok(None);
         }
 
         leds.fill(0);
         self.query(EVIOCGLED_NUMBER, &mut leds)?;
 
-        Ok(Some(has_code(&leds, LED_NUML)))
+        Ok(Some(has_code(&leds, code)))
     }
 
     /// Sets Num Lock on the grabbed keyboard and confirms its kernel LED state.

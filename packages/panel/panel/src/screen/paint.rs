@@ -79,6 +79,7 @@ impl Screen {
             focus: self.drawer_focus.current(),
             open: self.drawer.and(self.expand.slot),
             battery: self.battery,
+            actions: self.session_actions,
         }
     }
 

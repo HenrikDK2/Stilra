@@ -236,15 +236,41 @@ def osd_caps_key():
         program.chmod(program.stat().st_mode | stat.S_IXUSR)
 
         with session(env={"PATH": f"{root}:{os.environ['PATH']}"}) as s:
-            for state in ("on", "off", "on"):
-                s.send(CAPS_LOCK)
+            for key, state in ((f"Caps+{CAPS_LOCK}", "off"), (CAPS_LOCK, "on")):
+                s.send(key)
 
                 with open(fifo) as arguments:
                     assert arguments.readline() == f"caps {state}\n"
 
             trace = s.finish()
 
-        assert trace.count(["key_in", "58:1"]) == 3, trace
+        assert trace.count(["key_in", "58:1"]) == 2, trace
+
+
+def osd_layout_key():
+    """The layout shortcut opens the indicator with the new layout."""
+    with scratch("osd-layout-") as root:
+        fifo = root / "arguments"
+        os.mkfifo(fifo)
+        program = root / "osd"
+        program.write_text(
+            f'#!/bin/sh\necho "$@" > {fifo}\nWAYLAND_DEBUG=1 exec "{BIN / "osd"}" "$@"\n'
+        )
+        program.chmod(0o700)
+
+        with session(
+            config=FONT_CONFIG + "\nkeyboard-layouts = us,de\n",
+            env={"PATH": f"{root}:{os.environ['PATH']}"},
+        ) as s:
+            s.send("Super+Shift+Space")
+
+            with open(fifo) as arguments:
+                assert arguments.readline() == "layout de\n"
+
+            line(s.wm.stderr, POPUP_READY)
+            trace = s.finish()
+
+        assert ["keyboard-layout", "1", "de"] in trace, trace
 
 
 def osd_power_logout():
@@ -271,6 +297,7 @@ def named_flows():
         osd_brightness,
         osd_caps_layout,
         osd_caps_key,
+        osd_layout_key,
         osd_power_confirm,
         osd_power_click,
         osd_power_escape,

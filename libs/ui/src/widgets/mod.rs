@@ -22,15 +22,23 @@
 mod brush;
 mod button;
 mod choice;
+mod icon_button;
+mod indicator;
 mod password;
 mod row;
 mod slider;
+#[cfg(feature = "timed")]
+mod timed_indicator;
 mod toggle;
 
 pub use brush::Brush;
 pub use button::{BUTTON, Button, Kind};
 pub use choice::{Segmented, Tab, segments};
+pub use icon_button::IconButton;
+pub use indicator::Indicator;
 pub use password::{PasswordField, Secret};
 pub use row::Row;
 pub use slider::Slider;
+#[cfg(feature = "timed")]
+pub use timed_indicator::TimedIndicator;
 pub use toggle::Toggle;

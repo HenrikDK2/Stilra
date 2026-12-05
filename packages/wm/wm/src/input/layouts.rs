@@ -188,13 +188,15 @@ impl State {
             return;
         };
 
-        if !layouts.switchable() {
+        if self.session_lock.locked() || !layouts.switchable() {
             return;
         }
 
         layouts.index = (layouts.index + 1) % layouts.prepared.choices.len();
+        let index = layouts.index;
         self.modifiers(self.mods);
         self.trace_layout();
+        self.programs.show_layout(index);
     }
 
     fn trace_layout(&mut self) {

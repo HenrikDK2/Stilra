@@ -101,7 +101,7 @@ Escape, a click on the clock or a click outside closes the popup and clears the 
 
 ### Header
 
-32 px row. Left: battery pill (battery glyph + `72 %`, card fill, danger color below 15 % while discharging), only with a battery. Right: round 32 px action buttons for installed session components (lock, power); none exist yet, so none show. No battery and no buttons: no header.
+32 px row. Left: battery pill (battery glyph + `72 %`, card fill, danger color below 15 % while discharging), only with a battery. Right: round 32 px Lock and Power buttons for installed helpers. Actions close the drawer and ask wm to start the lock screen or power menu. No battery and no buttons: no header.
 
 ### Slider rows
 

@@ -1,6 +1,6 @@
-//! Stilra GUI toolkit, pure layer: geometry, damage, theme, painting, text and
-//! icons for software-rendered Wayland surfaces. No I/O beyond reading config
-//! and fonts; the app owns its loop and buffers.
+//! Stilra GUI toolkit: geometry, damage, theme, painting, text and icons for
+//! software-rendered Wayland surfaces. Apps own their loops and buffers; the
+//! optional `timed` feature supplies a pollable deadline for indicators.
 //!
 //! A surface keeps a [`Shapes`] cache and shares one [`Text`] cache with its
 //! other surfaces; each frame builds a [`Painter`] over the buffer:

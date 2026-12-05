@@ -2,6 +2,7 @@ use super::workspace;
 use super::*;
 use ::wayland_server;
 use wm_core::action::Action;
+use wm_core::keymap::{LOCK_COMMAND, POWER_COMMAND};
 
 // Rebuild the bindings when the XML changes (the scanner does not track it).
 const _: &[u8] = include_bytes!("../../../../../libs/panel-protocol/protocols/wm-panel-v1.xml");
@@ -12,7 +13,7 @@ mod __interfaces {
 
 use __interfaces::*;
 wayland_scanner::generate_server_code!("../../../libs/panel-protocol/protocols/wm-panel-v1.xml");
-use wm_panel_v1::{Mode, Origin, WmPanelV1};
+use wm_panel_v1::{Mode, Origin, SessionAction, WmPanelV1};
 
 pub(crate) mod capture;
 mod color;
@@ -215,7 +216,7 @@ impl State {
 }
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, WmPanelV1, _>(5, ());
+    display.create_global::<State, WmPanelV1, _>(6, ());
 }
 restricted!(WmPanelV1, |state, obj| {
     state.flush_panel();
@@ -229,6 +230,14 @@ restricted!(WmPanelV1, |state, obj| {
     state.send_capture_state(&obj);
     state.send_color_to(&obj);
     state.send_keyboard_layout(&obj);
+
+    if obj.version() >= 6 {
+        obj.session_actions(
+            state.programs.has_spawn(LOCK_COMMAND).into(),
+            state.programs.has_spawn(POWER_COMMAND).into(),
+        );
+    }
+
     state.panel.clients.push(obj);
 });
 impl Dispatch<WmPanelV1, ()> for State {
@@ -262,6 +271,16 @@ impl Dispatch<WmPanelV1, ()> for State {
                 state.set_night_light(on != 0, kelvin);
             }
             wm_panel_v1::Request::NextKeyboardLayout => state.next_keyboard_layout(),
+            wm_panel_v1::Request::RunSessionAction {
+                action: WEnum::Value(action),
+            } if !state.session_lock.locked() => {
+                let command = match action {
+                    SessionAction::Lock => LOCK_COMMAND,
+                    SessionAction::Power => POWER_COMMAND,
+                };
+
+                let _ = state.programs.spawn(command);
+            }
             _ => {}
         }
     }

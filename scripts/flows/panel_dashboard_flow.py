@@ -270,7 +270,9 @@ def panel_ethernet_collapse():
         "nm", size="432x648", extra_env={"WM_TEST_ANIMATIONS": "on", "WM_TEST_TIME_SCALE": "2"}
     ) as fixture:
         height = 648
-        layout = Dashboard(height, toggles=5, sliders=1, media=False)
+        actions = fixture.panel.wait(rb"\.session_actions, \([01], [01]\)")
+        header = not actions.rstrip().endswith(b"(0, 0)")
+        layout = Dashboard(height, toggles=5, sliders=1, media=False, header=header)
         fixture.rail_ready(chevron_center(height))
         fixture.key("Super+s")
 

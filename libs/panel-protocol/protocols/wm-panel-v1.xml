@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <protocol name="wm_panel">
-  <interface name="wm_panel_v1" version="5">
+  <interface name="wm_panel_v1" version="6">
     <description summary="workspace previews and drawer shortcuts">
       Workspace numbers are 1 through 10, matching ext_workspace_handle_v1 names.
       Binding sends all workspaces. Later batches replace only changed workspaces.
@@ -168,5 +168,22 @@
       </description>
       <arg name="switchable" type="uint"/>
     </event>
+    <enum name="session_action" since="6">
+      <entry name="lock" value="0"/>
+      <entry name="power" value="1"/>
+    </enum>
+    <event name="session_actions" since="6">
+      <description summary="available dashboard actions">
+        Sent on bind. Each flag is 1 when the corresponding helper was found.
+      </description>
+      <arg name="lock" type="uint"/>
+      <arg name="power" type="uint"/>
+    </event>
+    <request name="run_session_action" since="6">
+      <description summary="start the lock screen or open the power menu">
+        Ignored while locked or when the helper is unavailable.
+      </description>
+      <arg name="action" type="uint" enum="session_action"/>
+    </request>
   </interface>
 </protocol>

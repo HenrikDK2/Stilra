@@ -157,8 +157,7 @@ pub struct State {
     /// Last group from the backend or a virtual keyboard.
     pub(crate) source_keyboard_group: u32,
     pub mods: [u32; 4],
-    /// Caps Lock as the wm saw its key presses (starts off); clients keep their own state.
-    pub caps_lock: bool,
+    pub(crate) caps_initialized: bool,
     pub pressed: [bool; 768],
     pub routes: [crate::input::KeyRoute; 768],
     pub window: wm_core::config::Effects,
@@ -277,7 +276,7 @@ impl State {
             keyboard_layouts: None,
             source_keyboard_group: 0,
             mods: [0; 4],
-            caps_lock: false,
+            caps_initialized: false,
             pressed: [false; 768],
             routes: [crate::input::KeyRoute::Focus; 768],
             window: Default::default(),

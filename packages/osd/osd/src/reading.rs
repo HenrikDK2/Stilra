@@ -1,5 +1,7 @@
 //! What the indicator popup shows.
 
+use stilra_ui::IconKind;
+
 /// One indicator state.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Reading {
@@ -22,6 +24,21 @@ pub enum Reading {
 }
 
 impl Reading {
+    pub fn icon(&self) -> Option<IconKind> {
+        let icon = match self {
+            Self::Volume { muted: true, .. } => IconKind::VolumeMute,
+            Self::Volume { percent, .. } if *percent < 34 => IconKind::VolumeLow,
+            Self::Volume { .. } => IconKind::VolumeHigh,
+            Self::Microphone { muted: true } => IconKind::MicrophoneOff,
+            Self::Microphone { muted: false } => IconKind::Microphone,
+            Self::Brightness { .. } => IconKind::Brightness,
+            Self::Caps { .. } => IconKind::Lock,
+            Self::Layout(_) => return None,
+        };
+
+        Some(icon)
+    }
+
     /// Level bar fill, for readings that have a level.
     pub fn level(&self) -> Option<u16> {
         match self {

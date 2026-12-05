@@ -12,6 +12,12 @@ impl Dispatch<WmPanelV1, ()> for State {
         _: &QueueHandle<Self>,
     ) {
         match event {
+            panel::Event::SessionActions { lock, power } => {
+                state.session_actions = crate::drawer::Header {
+                    lock: lock != 0,
+                    power: power != 0,
+                };
+            }
             panel::Event::Brightness { percent } => {
                 state.color.brightness = u8::try_from(percent).ok();
             }

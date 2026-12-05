@@ -22,7 +22,8 @@ impl State {
             true,
         );
         self.apply_policies(config.disable_tearing, config.click_to_focus, config.idle);
-        self.programs.configure_spawns(&config.keys.commands);
+        self.programs
+            .configure_spawns(&config.keys.commands, &config.keyboard_layouts);
         self.programs.configure_bell(config.bell.as_deref());
         self.configure_bell_flash(config.bell_flash.unwrap_or_default());
         self.keys = config.keys;

@@ -26,6 +26,7 @@ const KDGETLED: usize = 0x4b31;
 const KDGKBLED: usize = 0x4b64;
 const KDSKBLED: usize = 0x4b65;
 const LED_NUM: u8 = 2;
+const LED_CAPS: u8 = 4;
 
 const KDSETMODE: usize = 0x4b3a;
 const KDGETMODE: usize = 0x4b3b;
@@ -252,8 +253,17 @@ impl Console {
 
     /// Num Lock indicator on the active virtual console.
     pub fn num_lock_led(&self) -> io::Result<bool> {
+        self.lock_led(LED_NUM)
+    }
+
+    /// Caps Lock indicator on the active virtual console.
+    pub fn caps_lock_led(&self) -> io::Result<bool> {
+        self.lock_led(LED_CAPS)
+    }
+
+    fn lock_led(&self, mask: u8) -> io::Result<bool> {
         let leds: u8 = read_value(&self.0.file, KDGETLED)?;
-        Ok(leds & LED_NUM != 0)
+        Ok(leds & mask != 0)
     }
 
     /// Request a Num Lock change while preserving other keyboard LED flags.

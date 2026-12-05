@@ -338,6 +338,7 @@ dependencies = [
  "stilra-icons",
  "stilra-raster",
  "stilra-scale",
+ "stilra-wlclient",
 ]
 
 [[package]]

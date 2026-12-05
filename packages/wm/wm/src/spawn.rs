@@ -49,6 +49,7 @@ pub struct Programs {
     last_bell: Option<std::time::Instant>,
     /// Resolved `spawn` binding commands, indexed like `Keys::commands`; `None` when not found.
     spawns: Vec<Option<Launch>>,
+    layout_indicators: Vec<Launch>,
     children: Children,
     socket: String,
     wallpaper: Companion,
@@ -76,6 +77,7 @@ impl Programs {
             bell: None,
             last_bell: None,
             spawns: Vec::new(),
+            layout_indicators: Vec::new(),
             children: Children::default(),
             socket: socket.clone(),
             wallpaper: Companion::new("wallpaper"),
@@ -122,11 +124,20 @@ impl Programs {
     }
 
     /// Resolves the command lines of `spawn` bindings, in `Keys::commands` order.
-    pub fn configure_spawns(&mut self, commands: &[String]) {
+    pub fn configure_spawns(&mut self, commands: &[String], layouts: &[String]) {
         self.spawns = commands
             .iter()
             .map(|spec| self.resolve(spec, &self.socket))
             .collect();
+        self.layout_indicators.clear();
+
+        if let Some(Some(osd)) = self.spawns.get_mut(wm_core::keymap::POWER_COMMAND) {
+            let executable = osd.command_mut().get_program().to_owned();
+            self.layout_indicators = layouts
+                .iter()
+                .map(|name| self.command(&executable, ["layout", name], &self.socket))
+                .collect();
+        }
     }
 
     /// Builds the command for a configured command line, or `None` when its program is absent.
@@ -213,6 +224,17 @@ impl Programs {
         pass_token(&mut self.activation_token, launch);
 
         self.children.spawn(launch)
+    }
+
+    pub fn has_spawn(&self, index: usize) -> bool {
+        self.spawns.get(index).is_some_and(Option::is_some)
+    }
+
+    /// Shows the layout using the command prepared when the config was applied.
+    pub fn show_layout(&mut self, index: usize) {
+        if let Some(launch) = self.layout_indicators.get_mut(index) {
+            let _ = self.children.spawn(launch);
+        }
     }
 
     pub fn wallpaper(
