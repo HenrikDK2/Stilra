@@ -73,4 +73,4 @@ def run(wm):
         (root / "properties").write_text("formats XR24\n")
         lines = plan(wm, root, "output {\n brightness = 50\n}\n")
         assert not any("GAMMA_LUT" in line for line in lines), lines
-        assert "DPMS dry-run: ACTIVE unavailable" in lines, lines
+        assert not any(line.startswith("DPMS dry-run:") for line in lines), lines

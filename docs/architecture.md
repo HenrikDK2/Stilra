@@ -117,7 +117,7 @@ Every file under `docs/` must stay linked from here or `AGENTS.md`; `just lint` 
 
 ## Dependencies
 
-- `wm` -> `wm-core`, `stilra-config`, `stilra-sys`, `stilra-color`, `wm-display`, `wm-x11`; `wm-bench` -> `stilra-sys`, `wm-x11`.
+- `wm` -> `wm-core`, `stilra-config`, `stilra-sys`, `stilra-color`, `stilra-dbus`, `wm-display`, `wm-x11`; `wm-bench` -> `stilra-sys`, `wm-x11`.
 - `wm-portal` -> `stilra-config`, `stilra-sys`, `stilra-dbus`, `stilra-image`, `stilra-os`, `stilra-raster`, `stilra-ui`, `stilra-font`, `stilra-keymap`, `stilra-pipewire`. `stilra-pipewire` depends on nothing and forbids unsafe.
 - `stilra-svg` -> `stilra-raster`; `stilra-desktop` -> `stilra-os`, `stilra-sys`; `stilra-icons` -> `stilra-image`, `stilra-svg`, `stilra-raster`, `stilra-os`, `stilra-desktop`; `panel` -> `stilra-os` (tooltip time scale), `stilra-icons` (themes are installed at runtime, never vendored), `stilra-ui` (feature `icons`); `stilra-ui` -> `stilra-raster`, `stilra-font`, `stilra-config`, `stilra-color`, optional `stilra-icons`.
 - `lock` -> `stilra-wlclient`, `stilra-ui`, `stilra-image`, `stilra-time`, `stilra-os`, `stilra-config`, `stilra-dbus`. Package `lock` (flake output, in `desktop`); wm runs without it.
