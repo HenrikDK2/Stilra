@@ -73,6 +73,7 @@ def kms_vblank():
 
         if refresh:
             assert deadlines, trace
+
             for due in deadlines:
                 stamp = next((stamp for stamp in stamps if stamp > due), None)
                 assert stamp is not None, (due, stamps)
