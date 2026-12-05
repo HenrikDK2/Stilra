@@ -13,19 +13,19 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 
 | Work | Area |
 | --- | --- |
-| API ergonomics 3: OSD caller lines 240 -> ≤30, lock 1228 -> ≤792 | libs |
-| Structure moves: panel, portal (`design/structure-moves.md`) | structure |
-| Flow gaps: 38 untested `phase1.md` behaviors (portal respawn, lock protocol errors, ...) | tests |
+| Screen share: notification toast hold, per-app picker preselect | portal, panel |
+| Structure moves: package roles, library layers (`design/structure-moves.md` slices 5-6) | structure |
 
 ## Next (unblocked, not started)
 
-- Stage 2 baselines: GPU DMA-BUF plane rows (physical input-to-photon is owner hardware).
+- None.
 
 ## Blocked
 
 | Work | Waits for |
 | --- | --- |
-| Structure moves: package roles, library layers | all app API waves done |
+| Files view persistence (flow gap) | file manager |
+| Flow gaps: Caps Lock LED, HDR restore, DRM copy fences, touchscreen hotplug, resource measurement | owner hardware run |
 | `--renderer auto` as default | Vulkan wins every bench row (stage 2) |
 | Live KMS acceptance (`tty-check`; agents gated by `--dry-run`) | owner hardware run |
 | KMS session, live `GAMMA_LUT`, HDR scanout, VRR, KMS timing, device-lost, explicit sync, DRM lease, disjoint YUV import, KMS input hotplug | hardware run (`hardware-test.md`) |
@@ -40,9 +40,11 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 - **Shared libs (reuse audit 2):** DirectoryEvents, scenario_deadline, CaptureDump, `surface_extension!`, `Rect::{subtract,union}`, assert_damage_pair, `AtomicWrite::private`, `Region::union`.
 - **App facade:** `stilra-app` (layers/windows, scale, buffers, keys, `App::attach(service)`, LayerViews, LockViews, NamedView, `run_until`, Pulse LazyClient, settings/menu/timer/startup/headless helpers, `stilra_ui::RegionSelection`), calibrate and wallpaper ported, 1080p cold first commit p99 7.3 -> 5.0 ms ([design](design/app-api.md)).
 - **Panel on `stilra-app`:** Runtime, LayerViews, adapters; main 324 -> 138 lines.
-- **Apps on `stilra-app`:** OSD (1443 -> 1248 lines, NamedView, typed socket, lazy Pulse), lock (1352 -> 1228, LockViews), portal picker (6088 -> 5542, NamedView + RegionSelection, reopen 8 -> 1 call).
+- **Apps on `stilra-app`:** OSD (setup 240 -> 30 lines; `Overlay::menu`, `TimedOverlay`, typed `CommandSocket`, `Runtime::mailbox`), lock (1352 -> 716 lines; `Runtime::run_lock`, lock painting and watching; session-lock first frame p99 8.4 -> 6.5 ms), portal picker (6088 -> 5542, NamedView + RegionSelection, reopen 8 -> 1 call).
 - **Tests:** parser allocation cap (`AllocationProbe`, `AllocationCap`), PipeWire shm readers; `outputs-wallpaper` flake (private config, per-surface paint wait); `lost-import` one session, 330 -> 193 ms.
-- **Stage 2 prep:** baselines at 1080p and 5120x1440 (`docs/benchmarks/`), cost ranking, `just bench-stage2`, `bench-gate`, `bench-round`.
+- **Tests:** flow gaps: 34 of 42 untested `phase1.md` behaviors covered ([audit](research/2026-12-05-flow-coverage-gaps.md)); fixed portal streams stopping on output hotplug, wallpaper solid fallback after playlist end, toplevel icons kept after teardown.
+- **Structure:** panel (58 files) and portal (45 files) src grouped by concern.
+- **Stage 2 prep:** baselines at 1080p and 5120x1440 (`docs/benchmarks/`) including headless GPU DMA-BUF import, update and plane planner rows, cost ranking, `just bench-stage2`, `bench-gate`, `bench-round`.
 - **Tests:** parser robustness (`stilra_test::robustness`, `just robustness`) on config, D-Bus, PipeWire, keymap, ICC, image, SVG: no failures. Teardown flows: screensaver and input-method disconnect, primary-select owner death, capture teardown on hotplug.
 - **Docs:** spec drift fixed (config, protocols, panel, OSD, lock, architecture, KMS); stale design docs removed.
 - **Tests:** flake fixes (lock outputs, swipe, ethernet collapse, rail geometry). Default flow budgets pass under agent load (optimized test builds, shared fonts, capped workers); `bench-panel` icon readiness.
@@ -85,6 +87,6 @@ Method:
 
 Stop rule (owner): per area, rounds of several tweaks; a round whose % gains summed over all metrics stay under 10 % ends the area. Rows at a proven hardware floor are excluded.
 
-Areas to optimize: calibrate cold first commit at 5120x1440 (p99 17.5 ms vs 8.33 ms; `Calibration::paint`, `OutputMemory::fill_pixels`), panel volume p99 smoke ~57 µs (`Screen::draw`), picker full-output scratch copy and live thumbnail refresh, resize at 5120x1440 (p99 97.6 ms effects off, 113 ms on; ranking in `benchmarks/cost-ranking.md`), rotated wlr capture at 5120x1440 (p99 1.1 ms), software ICC LUT composition (22 ms at 1080p), panel geometry repaint (target 250 µs), resample on GPU, SDR stage speed, night-shift kernel, staging copy, submit floor, panel repaint (slider focus repaint p99 2.3 ms), swipe preview under load.
+Areas to optimize: calibrate cold first commit at 5120x1440 (p99 17.5 ms vs 8.33 ms; `Calibration::paint`, `OutputMemory::fill_pixels`), panel volume p99 smoke ~57 µs (`Screen::draw`), OSD power menu first frame p99 14.3 ms (`libs/app/src/overlay.rs` `Menu::run`, `Overlay::draw`), picker full-output scratch copy and live thumbnail refresh, resize at 5120x1440 (p99 97.6 ms effects off, 113 ms on; ranking in `benchmarks/cost-ranking.md`), rotated wlr capture at 5120x1440 (p99 1.1 ms), software ICC LUT composition (22 ms at 1080p), panel geometry repaint (target 250 µs), resample on GPU, SDR stage speed, night-shift kernel, staging copy, submit floor, panel repaint (slider focus repaint p99 2.3 ms), swipe preview under load.
 
 Known starting points: fixed-refresh KMS p99 at 5120x1440 swings 15-33 ms on the fake device (game path, first); losing rows vs sway (CPU per callback, PSS with one client, key latency at 1920x1080); bench-overfit audit re-measure (`research/2026-12-04-bench-overfit-audit.md`); game path (newest-ready-buffer latch, repaint just before vblank, direct scanout, VRR); input path (forward each evdev batch at once, cursor plane by its own update); XWayland first start and key delivery; physical key-to-photon rig; p99-capable baselines and a regression gate.
