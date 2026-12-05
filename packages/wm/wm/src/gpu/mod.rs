@@ -1,4 +1,6 @@
 mod callbacks;
+mod capture;
+pub(crate) use capture::CAPTURE;
 mod coalesce;
 pub(crate) mod dmabuf;
 mod effects;
@@ -29,6 +31,7 @@ pub struct Renderer {
     canvas: Canvas,
     damage: HashMap<u32, ((i32, i32), Damage)>,
     pending: Option<OwnedFd>,
+    capture: capture::Readback,
     software: bool,
     completed_callbacks: bool,
     propagation: propagation::Propagation,
@@ -47,6 +50,7 @@ impl Renderer {
             canvas,
             damage: HashMap::new(),
             pending: None,
+            capture: capture::Readback::default(),
             software: true,
             completed_callbacks: false,
             propagation: propagation::Propagation::default(),
@@ -97,8 +101,11 @@ impl Renderer {
     }
 
     /// Records and submits a frame; returns its fence and how many backdrop rects it filtered.
-    fn draw(&mut self, state: &State) -> Result<(OwnedFd, usize)> {
+    fn draw(&mut self, state: &mut State) -> Result<(OwnedFd, usize)> {
         let mut uploads = self.canvas.uploads()?;
+        let capture = state.capture.reads_frame();
+        uploads.capture_output(capture)?;
+        self.capture.record(state, capture);
         let mapped = |id| {
             state
                 .surfaces
@@ -189,6 +196,7 @@ impl State {
             }
 
             self.finish_dma_release();
+            self.finish_gpu_capture()?;
             let ready = callbacks::complete(self, Some(refresh));
             let gpu = self.gpu.as_mut().unwrap();
             gpu.completed_callbacks = ready;

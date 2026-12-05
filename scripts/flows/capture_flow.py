@@ -53,9 +53,9 @@ def background(s, color):
     return patch
 
 
-def frames(mode):
+def frames(mode, open_session=session):
     """Full first frame, then damage-only frames; pixels equal the composed frame."""
-    with session() as s:
+    with open_session() as s:
         patch = background(s, 40)
         capture = Capture(s, mode)
         capture.request()

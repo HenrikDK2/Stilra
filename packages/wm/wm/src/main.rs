@@ -229,6 +229,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 handlers::commit_timing::TOKEN => s.timing_wake()?,
                 capture::TOKEN => s.capture_fence_ready(),
                 token @ (gpu::COMPLETE | gpu::RETRY) => s.gpu_wake(token, &poll, refresh)?,
+                gpu::CAPTURE => s.finish_gpu_capture()?,
                 10 => s.expire_notice()?,
                 autostart::TOKEN => starts.fired(&mut s, name)?,
                 render::night_light::TOKEN => s.night_fired()?,

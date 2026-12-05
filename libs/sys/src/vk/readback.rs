@@ -1,12 +1,14 @@
 //! Synchronous PQ readback and host visibility for frame dumps.
-use super::Canvas;
 use super::ffi::*;
 use super::staging::Staging;
 use super::texture::{
     VK_ACCESS_HOST_READ_BIT, VK_ACCESS_MEMORY_WRITE_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
-    VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_HOST_BIT,
+    VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
+    VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_HOST_BIT,
     VK_PIPELINE_STAGE_TRANSFER_BIT, VK_QUEUE_FAMILY_IGNORED, color_range, record_image_barrier,
 };
+
+use super::{Canvas, Uploads};
 
 use std::io::Result;
 use std::ptr::null;
@@ -20,7 +22,55 @@ const VK_BUFFER_USAGE_TRANSFER_DST_BIT: u32 = 0x2;
 /// Bytes per A2R10G10B10 code word.
 const BYTES_PER_CODE: usize = 4;
 
+impl Uploads<'_> {
+    /// Include a tightly packed copy of the scene in the ordinary frame submission.
+    pub fn capture_output(&mut self, enabled: bool) -> Result<()> {
+        let canvas = &mut self.canvas;
+
+        if !enabled {
+            canvas.capture = None;
+            canvas.capture_codes = None;
+        } else if canvas.capture.is_none() {
+            let extent = canvas.target.extent;
+            let size = extent.width as usize * extent.height as usize * BYTES_PER_CODE;
+            canvas.capture = Some(Staging::new(
+                canvas.target.graphics.clone(),
+                size,
+                VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+            )?);
+        }
+
+        Ok(())
+    }
+}
+
 impl Canvas {
+    pub(super) fn record_capture(&self) {
+        if let Some(staging) = &self.capture {
+            self.transition(
+                VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+            );
+            self.record_download(staging);
+            self.transition(
+                VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+            );
+            self.record_host_read_barrier();
+        }
+    }
+
+    /// Completed BGRA scene from the last capture submission. Call after its fence signals.
+    pub fn captured_output(&self) -> Result<Option<&[u8]>> {
+        if !self.capture_ready {
+            return Ok(None);
+        }
+
+        self.completed()?;
+
+        Ok(self.capture.as_ref().map(Staging::dump_bytes))
+    }
+
     /// Synchronous dump of the PQ code image as native XRGB2101010 words;
     /// `None` until an HDR frame was submitted.
     pub fn dump_codes(&mut self) -> Result<Option<Vec<u8>>> {
@@ -37,6 +87,47 @@ impl Canvas {
 
         self.slot.begin()?;
         self.acquire_pq();
+        self.record_codes(image, &staging);
+        self.record_host_read_barrier();
+        self.release_pq();
+        let submission = self.slot.submit();
+        self.slot.wait()?;
+        drop(submission?);
+
+        Ok(Some(staging.dump_bytes().to_vec()))
+    }
+
+    /// Completed PQ codes from the same submission as the captured BGRA scene.
+    pub fn captured_codes(&self) -> Result<Option<&[u8]>> {
+        if !self.capture_ready || !self.codes_recorded {
+            return Ok(None);
+        }
+
+        self.completed()?;
+
+        Ok(self.capture_codes.as_ref().map(Staging::dump_bytes))
+    }
+
+    pub(super) fn record_capture_codes(&mut self) -> Result<()> {
+        if let (Some(staging), Some(image)) = (&self.capture, self.code_image()) {
+            if self.capture_codes.is_none() {
+                self.capture_codes = Some(Staging::new(
+                    self.target.graphics.clone(),
+                    staging.len(),
+                    VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                )?);
+            }
+
+            self.record_codes(image, self.capture_codes.as_ref().unwrap());
+            self.codes_recorded = true;
+        }
+
+        Ok(())
+    }
+
+    fn record_codes(&self, image: Handle, staging: &Staging) {
+        let graphics = &self.target.graphics;
+        let extent = self.target.extent;
 
         let barrier = ImageMemoryBarrier {
             src_access_mask: VK_ACCESS_MEMORY_WRITE_BIT,
@@ -67,7 +158,7 @@ impl Canvas {
         // SAFETY: recording outside any pass; the code image stays in GENERAL,
         // and staging holds exactly its tightly packed words.
         unsafe {
-            record_image_barrier(&graphics, self.slot.command, &barrier);
+            record_image_barrier(graphics, self.slot.command, &barrier);
             (graphics.functions.download)(
                 self.slot.command,
                 image,
@@ -77,15 +168,6 @@ impl Canvas {
                 &copy,
             );
         }
-
-        self.record_host_read_barrier();
-        self.release_pq();
-
-        let submission = self.slot.submit();
-        self.slot.wait()?;
-        drop(submission?);
-
-        Ok(Some(staging.dump_bytes().to_vec()))
     }
 
     /// Records a barrier making transfer writes visible to host reads.

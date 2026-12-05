@@ -1,0 +1,96 @@
+//! Publish completed GPU scene pixels to screencopy and portal readers.
+use super::COMPLETE;
+use crate::state::State;
+use std::io::Result;
+use std::os::fd::{AsFd, OwnedFd};
+use stilra_sys::event::Poll;
+use wm_core::layout::Rect;
+
+pub(crate) const CAPTURE: u64 = COMPLETE + 2;
+
+#[derive(Default)]
+pub(super) struct Readback {
+    fence: Option<OwnedFd>,
+    damage: Option<Rect>,
+}
+
+impl Readback {
+    pub fn record(&mut self, state: &mut State, enabled: bool) {
+        self.fence = None;
+
+        if enabled {
+            state.capture.record(&state.dirty);
+            self.damage = self
+                .damage
+                .into_iter()
+                .chain(state.dirty.iter())
+                .reduce(Rect::union);
+        } else {
+            self.damage = None;
+        }
+    }
+
+    /// KMS and nested presentation own a separate completion event.
+    pub fn watch(&mut self, fence: OwnedFd, poll: &Poll) -> Result<()> {
+        if self.damage.is_some() {
+            poll.watch(fence.as_fd(), CAPTURE)?;
+            self.fence = Some(fence);
+        }
+
+        Ok(())
+    }
+}
+
+impl State {
+    pub(crate) fn gpu_capture_ready(&self) -> bool {
+        self.gpu
+            .as_ref()
+            .is_none_or(|gpu| gpu.software || gpu.capture.damage.is_none())
+    }
+
+    pub(crate) fn gpu_captured_hdr(&self) -> bool {
+        self.gpu.as_ref().is_some_and(|gpu| !gpu.software) && self.output_color.is_some()
+    }
+
+    pub(crate) fn finish_gpu_capture(&mut self) -> Result<()> {
+        let Some(gpu) = &mut self.gpu else {
+            return Ok(());
+        };
+
+        gpu.capture.fence = None;
+        let Some(damage) = gpu.capture.damage.take() else {
+            return Ok(());
+        };
+
+        if gpu.software
+            || !self.capture.reads_frame()
+            || gpu.canvas.size() != (self.w as u32, self.h as u32)
+        {
+            return Ok(());
+        }
+
+        if let Some(bytes) = gpu.canvas.captured_output()? {
+            let codes = gpu.canvas.captured_codes()?;
+
+            if codes.is_some() {
+                self.capture.hdr_bytes.resize(bytes.len(), 0);
+            }
+
+            let damage = damage.clip(Rect::new(0, 0, self.w, self.h));
+            let stride = self.w as usize * 4;
+            let width = damage.w as usize * 4;
+
+            for y in damage.y..damage.y + damage.h {
+                let offset = y as usize * stride + damage.x as usize * 4;
+                self.frame[offset..offset + width].copy_from_slice(&bytes[offset..offset + width]);
+
+                if let Some(codes) = codes {
+                    self.capture.hdr_bytes[offset..offset + width]
+                        .copy_from_slice(&codes[offset..offset + width]);
+                }
+            }
+        }
+
+        Ok(())
+    }
+}

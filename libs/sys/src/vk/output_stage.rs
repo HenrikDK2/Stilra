@@ -297,6 +297,7 @@ impl Light<'_> {
             VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
         );
         canvas.hdr.as_mut().unwrap().written = true;
+        canvas.record_capture_codes()?;
         canvas.release_pq();
 
         canvas.submit_frame()

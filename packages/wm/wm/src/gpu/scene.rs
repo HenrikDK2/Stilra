@@ -29,7 +29,10 @@ pub(super) fn visible(rect: Rect) -> bool {
 
 /// Captures, the config banner and the SDR output stage need the CPU frame.
 pub(super) fn software(state: &State) -> bool {
-    state.capture.reads_frame() || state.banner.is_some() || state.sdr_output.is_some()
+    (state.capture.reads_frame() && !state.capture.exclude.layout.restored.is_empty())
+        || state.banner.is_some()
+        || state.sdr_output.is_some()
+        || state.idle.veil.active()
 }
 
 pub(super) fn paint(state: &State, frame: &mut Paint<'_>, backdrops: &Backdrops) -> Result<()> {

@@ -1,6 +1,8 @@
 """Full-frame comparisons against software, including committed partial damage."""
 
 import animation_flow
+import capture_flow
+import capture_hdr_flow
 import yuv_flow
 import gpu_hdr_flow
 from contextlib import contextmanager
@@ -174,7 +176,7 @@ def feedback():
 
 
 @contextmanager
-def vulkan_only(*args, env=None, **options):
+def vulkan_only(*args, env=None, since=None, **options):
     """A Vulkan session whose trace must hold no software-composed frame: every
     measured compose but one still in flight at exit has a GPU completion
     before the next compose."""
@@ -186,8 +188,9 @@ def vulkan_only(*args, env=None, **options):
         def checked():
             rows = finish()
             in_flight = False
+            start = next(i for i, row in enumerate(rows) if row[0] == since) if since else 0
 
-            for index, row in enumerate(rows):
+            for index, row in enumerate(rows[start:], start):
                 if row[0] == "compose-ns":
                     assert not in_flight, f"software frame before trace row {index}"
                     in_flight = True
@@ -345,6 +348,10 @@ if __name__ == "__main__":
     flows["dmabuf-fallback"] = dmabuf_fallback
     flows["yuv-sampled"] = yuv_sampled
     flows["yuv-bottom"] = yuv_bottom
+    flows["capture"] = lambda: capture_flow.frames(
+        "capture-shm", lambda: vulkan_only(since="capture-session")
+    )
+    flows["capture-pq"] = lambda: capture_hdr_flow.capture_hdr_negotiated(vulkan_only)
 
     for name in gpu_hdr_flow.SCENARIOS:
         flows[name] = lambda name=name: gpu_hdr_flow.compare(name, vulkan_only)

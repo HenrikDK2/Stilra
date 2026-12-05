@@ -76,11 +76,16 @@ def request(client):
     line(client.stderr, b"capture requested")
 
 
-def copies(size, content, kind, frames, source="output"):
+def copies(size, content, kind, frames, source="output", vulkan=False):
     """Main-thread copy (and window composite) microseconds of each delivered frame."""
     environment = {"WM_BENCH_SIZE": size, **CONTENT[content]}
 
-    with session("--size", size, env=environment, config="") as s:
+    renderer = ("--renderer", "vulkan") if vulkan else ()
+
+    if vulkan:
+        environment.update(WM_VK_RENDER_NODE="0", VK_LOADER_LAYERS_DISABLE="*")
+
+    with session("--size", size, *renderer, env=environment, config="") as s:
         surface = s.process(
             [BIN / "wm-bench", "surface", "animate"], stdout=sp.PIPE, stderr=sp.DEVNULL
         )
@@ -293,6 +298,14 @@ def main():
     smoke = "--smoke" in sys.argv
     frames = 2 if smoke else 120
     signal.signal(signal.SIGALRM, timeout)
+
+    if "--gpu" in sys.argv:
+        for kind in ("sealed", "wlr-sealed"):
+            signal.alarm(120)
+            row = stats(copies("1920x1080", "window", kind, frames, vulkan=True))
+            print(f"Vulkan 1920x1080 {kind} copy p50 {row['p50']:.0f} µs", flush=True)
+
+        return
 
     if "--locked" in sys.argv:
         locked_table(frames)

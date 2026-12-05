@@ -37,11 +37,11 @@ def capture_hdr_protocols(mode):
     assert "path=fallback" in paths, paths
 
 
-def capture_hdr_negotiated():
+def capture_hdr_negotiated(open_session=session):
     """A consumer that attaches XRGB2101010 gets the output's PQ pixels; SDR outputs offer none."""
     from color_tuning_flow import PATCH, show_patch
 
-    with session("--hdr", "on", config="") as s:
+    with open_session("--hdr", "on", config="") as s:
         show_patch(s, "255 255 255")
         capture = Capture(s, "screencopy-hdr")
         line(capture.process.stderr, b"hdr offered true")

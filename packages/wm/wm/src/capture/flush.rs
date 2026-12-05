@@ -48,7 +48,8 @@ impl State {
 
         // A direct-scanned frame is not in `State.frame`. Pending damage means the
         // frame lacks commits already imported into it, or predates capture mode.
-        let composed = self.presented.is_none() && self.dirty.is_empty();
+        let composed =
+            self.presented.is_none() && self.dirty.is_empty() && self.gpu_capture_ready();
 
         if composed {
             self.flush_streams(pointer.as_ref());
