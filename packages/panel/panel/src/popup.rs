@@ -17,6 +17,8 @@ use wayland_protocols::xdg::shell::client::{xdg_popup, xdg_positioner, xdg_surfa
 pub enum Detail {
     Workspace(usize),
     Status(Control),
+    /// The month calendar anchored at the rail clock.
+    Calendar,
     /// The Sharing popover of the LIVE chip.
     Live,
 }
@@ -49,13 +51,12 @@ impl Screen {
     fn popup_anchor(&self, detail: Detail) -> Option<Rect> {
         let rail = self.rail.as_ref()?;
 
-        if let (Some(origin), Detail::Status(control)) = (self.drawer, detail)
+        if let (Some(_), Detail::Status(control)) = (self.drawer, detail)
             && let Some(index) = crate::drawer::CONTROLS
                 .iter()
                 .position(|item| *item == control)
         {
-            let rect = crate::drawer::Layout::new(self.logical.1 as i32, origin, &self.tiles)
-                .controls[index];
+            let rect = self.drawer_layout().controls[index];
             return Some(Rect::new(0, rect.y, 412, rect.height));
         }
 
@@ -65,6 +66,10 @@ impl Screen {
                 matches!(widget.kind,
                 crate::widgets::Kind::Status(i) if Control::from_icon(i.icon) == Some(control))
             }),
+            Detail::Calendar => rail
+                .widgets
+                .iter()
+                .find(|widget| matches!(widget.kind, crate::widgets::Kind::Clock)),
             Detail::Live => rail
                 .widgets
                 .iter()
@@ -95,6 +100,7 @@ impl Screen {
                 live.popover().height.min(self.logical.1 as i32),
             ),
             Some(Detail::Workspace(_)) => (316, 136),
+            Some(Detail::Calendar) => crate::calendar::SIZE,
             _ => (316, 104),
         };
 
@@ -174,9 +180,13 @@ impl Screen {
             return Ok(());
         };
 
+        self.calendar.today = content.clock.local_date;
+        self.calendar.week_numbers = content.config.iso;
+
         let data = crate::details::DetailData {
             desktop,
             options: &self.options,
+            calendar: &self.calendar,
             live,
         };
 
@@ -261,6 +271,8 @@ impl Popup {
             let page = data.live.popover();
             let theme = &content.config.theme;
             painter.live_popover(&mut content.text, theme, body, page, &hover);
+        } else if self.detail == Detail::Calendar {
+            painter.calendar_popup(content, data.calendar, body);
         } else if self.detail == Detail::Status(Control::Media) {
             let offset = *self.pages.last().unwrap();
             self.next_page = painter.media_title(body, content, offset);

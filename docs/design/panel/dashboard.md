@@ -77,10 +77,10 @@ Anchor: rail clock. Position: 10 px right of the rail, bottom aligned to the clo
 | Date line | Long date, text-2 | none | none | none |
 | Today button | Pill right of the month title, shown only when the shown month is not the current month | Return to current month | none | `T` or Home |
 | Month title | `December 2026` | none | none | none |
-| Prev, next buttons | Chevrons right of the title, 28 px | Show previous or next month | Scroll up/down over the grid: prev/next month | Left or Page Up: prev; Right or Page Down: next |
+| Prev, next buttons | Chevrons right of the title, 28 px | Show previous or next month | Scroll up/down over the grid: prev/next month | Left or Page Up: prev month; Right or Page Down: next month |
 | Weekday header | Mo..Su, text-3 | none | | |
 | Week numbers | Left column when config `iso` is set, text-3 | none | | |
-| Day cell | 6 rows x 7 columns, other-month days text-3 | Select (soft ring) that day. No other action; no event backend. Click on an other-month day also switches to that month. | | Up/Down: week; Left/Right: day (crossing month changes month) |
+| Day cell | 6 rows x 7 columns, other-month days text-3 | Select (accent ring) that day. No other action; no event backend. Click on an other-month day also switches to that month. | | none |
 | Today cell | Accent fill, ink text, only while the current month shows | Select | | |
 | Empty popup area | | Nothing | | |
 
@@ -93,7 +93,9 @@ Esc closes the popup. Super+N or a click on the clock closes it. The selection r
 | Open | Click the status chevron; Super+S. |
 | Close | Same trigger; Esc (after closing any detail); calendar opening. |
 | Position, size | Right of the rail, bottom-anchored. 332 px wide, 14 px padding, 8 px gaps, height fits content, scaled down proportionally when taller than the output. Only present tiles take space. |
-| Content, top to bottom | Toggle tile grid; slider rows; media card; notifications row; system row. No clock, no calendar. |
+| Content, top to bottom | Toggle tile grid; slider rows; media card; notifications row. No clock, no calendar, no System row (power and session actions belong to a separate surface, not this dashboard). |
+| Empty state | No present control: the dashboard still opens (same trigger, same Esc) and shows one 36 px glass note, "No controls available". It never resizes the layer surface differently from the populated case. |
+| Narrow outputs | Below 734 px the glass reserves 178 px so an inline detail card fits; the detail covers the top of the dashboard body. |
 
 ### Toggle tile grid
 
@@ -103,7 +105,7 @@ Two columns, 52 px tiles, 14 px corners. A lone last tile spans the full width. 
 |---|---|---|---|---|
 | Wi-Fi | Toggle Wi-Fi | Network list | Network list | State: connected SSID or Off |
 | Ethernet | Open Ethernet info | Same | Same | No toggle (no cable control). State: Connected, Disconnected |
-| VPN | Toggle first VPN profile | VPN list | VPN list | State: active profile name or Off. No profiles: tile absent |
+| VPN | VPN list | VPN list | VPN list | State: active profile name or Off. Toggling a profile happens in the list. No profiles: tile absent |
 | Bluetooth | Toggle adapter power | Device list | Device list | State: On, Off, or connected device name |
 | Do not disturb | Toggle | none | none | State: On, Off |
 
@@ -141,10 +143,6 @@ Shown while an MPRIS player exists. 64 px card: 40 px art square (generic note i
 | Click | Notification list detail |
 | Chevron | Same |
 
-### System row
-
-44 px row: gear icon, "System", architecture text, chevron. Opens the system detail.
-
 ## Detail views
 
 Placement: popup right of the anchoring dashboard tile when the output has room (>= 734 px), else inline over the dashboard body with a back chevron row at its top. Rail-icon popups use the same content. All details: Esc or back goes up one level, click empty area does nothing, opening another tile replaces it.
@@ -158,7 +156,6 @@ Placement: popup right of the anchoring dashboard tile when the output has room 
 | Sound | Outputs, active one checked | Make default | Inputs, per-app volume: later (needs PipeWire sources and streams) | now (outputs) |
 | Brightness | Level text | none | | now |
 | Notifications | Open entries: summary, body, actions (Reply, custom, Mark read), Do not disturb switch row | Action runs; Reply opens inline entry | Clear all: later | now |
-| System | Architecture, session type | none | Lock, log out, suspend, reboot, power off: later (needs logind calls). Reboot and power off will ask for confirmation in-place (Confirm / Cancel row), Esc cancels | later |
 | Media | Full title text, paged with Up/Down | none | | now |
 
 ## Keyboard (dashboard)
@@ -176,4 +173,4 @@ Super+S dashboard, Super+N calendar. Details: Up/Down moves the selected row, En
 
 - `Origin::Clock` from wm (Super+N) opens the calendar popup, not the dashboard. Protocol unchanged.
 - Calendar state (shown month, selected day) lives in the panel screen state, reset on close.
-- Right click and scroll on rail icons, media skip, system actions, Wi-Fi password, pairing and per-app volume are `later`; each needs a service API listed in the table above.
+- Right click and scroll on rail icons, media skip, Wi-Fi password, pairing and per-app volume are `later`; each needs a service API listed in the table above.

@@ -64,6 +64,18 @@ impl SeatHandler for State {
                     return;
                 }
 
+                if key.popup
+                    && screen.detail == Some(Detail::Calendar)
+                    && let Some(popup) = &mut screen.popup
+                {
+                    if let Some(target) = screen.calendar.hover {
+                        screen.calendar.click(target);
+                        popup.dirty = true;
+                    }
+
+                    return;
+                }
+
                 if let Some(row) = screen.option_hover {
                     screen.options.selected = row;
                     screen.choose();
@@ -104,6 +116,29 @@ impl State {
             .pointer_output()
             .and_then(|id| self.screens.get_mut(&id))
         {
+            if popup
+                && let Some(popup) = screen
+                    .popup
+                    .as_mut()
+                    .filter(|p| p.detail == Detail::Calendar)
+            {
+                let geometry = crate::calendar::Geometry {
+                    body: popup.bounds(),
+                    week_numbers: screen.calendar.week_numbers,
+                };
+
+                let target = position.and_then(|(x, y)| {
+                    geometry.target_at(x as i32, y as i32, screen.calendar.away())
+                });
+
+                if screen.calendar.hover != target {
+                    screen.calendar.hover = target;
+                    popup.dirty = true;
+                }
+
+                return;
+            }
+
             if popup && let Some(popup) = screen.popup.as_mut().filter(|p| p.detail == Detail::Live)
             {
                 let body = popup.bounds();
@@ -120,10 +155,7 @@ impl State {
                 let area = if popup {
                     screen.popup.as_ref().map(crate::popup::Popup::bounds)
                 } else {
-                    screen.drawer.map(|origin| {
-                        crate::drawer::Layout::new(screen.logical.1 as i32, origin, &screen.tiles)
-                            .calendar
-                    })
+                    screen.drawer.map(|_| screen.drawer_layout().detail)
                 };
                 screen.option_hover = area.zip(position).and_then(|(area, (x, y))| {
                     (0..3)
@@ -143,27 +175,12 @@ impl State {
             }
 
             screen.drawer_click = position.and_then(|(x, y)| {
-                let layout = crate::drawer::Layout::new(
-                    screen.logical.1 as i32,
-                    screen.drawer?,
-                    &screen.tiles,
-                );
+                screen.drawer?;
+                let layout = screen.drawer_layout();
                 let index = layout.hit(x as i32, y as i32)?;
-                let rect = layout.controls[index];
-                let notification_button = (crate::drawer::CONTROLS[index]
-                    == crate::popup::Control::Notifications
-                    && screen.drawer
-                        == Some(stilra_panel_protocol::panel::wm_panel_v1::Origin::Clock))
-                .then(|| {
-                    crate::drawer::notification_buttons(rect)
-                        .iter()
-                        .position(|button| button.contains(x as i32, y as i32))
-                })
-                .flatten();
                 Some(crate::drawer::Hit {
                     index,
-                    percent: i32::from(stilra_ui::widgets::Slider::percent_at(rect, x as i32)),
-                    notification_button,
+                    zone: layout.zone(index, x as i32),
                 })
             });
             screen.hover_drawer(screen.drawer_click.map(|hit| hit.index));
@@ -190,19 +207,7 @@ fn activate_drawer(screen: &mut crate::Screen, keyboard: bool) {
     use stilra_panel_protocol::panel::wm_panel_v1::Origin;
 
     if !keyboard && let Some(hit) = screen.drawer_click {
-        match hit.notification_button {
-            Some(0) => {
-                screen.pending_reply = screen.control_values[hit.index].reply_id;
-                screen.detail = Some(crate::popup::Detail::Status(
-                    crate::popup::Control::Notifications,
-                ));
-                screen.damage_detail();
-            }
-            Some(1) => screen.commands.push(crate::drawer::Command::Activate(
-                crate::popup::Control::Notifications,
-            )),
-            _ => screen.activate_control(hit.index, Some(hit.percent)),
-        }
+        screen.activate_control(hit.index, Some(hit.zone));
 
         return;
     }
@@ -217,7 +222,10 @@ fn activate_drawer(screen: &mut crate::Screen, keyboard: bool) {
     let Some(index) = index else { return };
 
     let origin = match rail.widgets[index].kind {
-        Kind::Clock => Origin::Clock,
+        Kind::Clock => {
+            screen.toggle_calendar();
+            return;
+        }
         Kind::Live(_) => {
             let detail = crate::popup::Detail::Live;
             screen.detail = (screen.detail != Some(detail)).then_some(detail);

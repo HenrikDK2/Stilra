@@ -2,7 +2,6 @@
 pub enum Control {
     Dnd,
     NightLight,
-    System,
     Wifi,
     Ethernet,
     Vpn,
@@ -29,7 +28,6 @@ impl Control {
                 },
             ),
             Self::NightLight => ("Night light", "Unavailable"),
-            Self::System => ("System", std::env::consts::ARCH),
             Self::Wifi => (
                 "Wi-Fi",
                 if system

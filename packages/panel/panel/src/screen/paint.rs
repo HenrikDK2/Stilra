@@ -35,6 +35,19 @@ impl Screen {
         }
     }
 
+    /// Repaints the rail clock when the calendar popup opens or closes.
+    fn sync_clock_tint(&mut self) {
+        let open = self.detail == Some(crate::popup::Detail::Calendar);
+
+        if open != self.clock_open {
+            self.clock_open = open;
+
+            if let Some(rail) = &self.rail {
+                self.dirty[rail.widgets.len()] = true;
+            }
+        }
+    }
+
     /// Measure mode: dirty bit count, paint time in ns and pixel storage in bytes.
     fn report_paint(dirty: &[bool], start: std::time::Instant, backing_bytes: usize) {
         let message = if dirty[0] {
@@ -72,6 +85,7 @@ impl Screen {
             .filter(|n| *n <= i32::MAX as usize / 4)
             .ok_or("panel too large")?;
         self.prepare_rail(content, desktop, len);
+        self.sync_clock_tint();
 
         if !self.dirty.iter().any(|d| *d) {
             return Ok(());
@@ -84,9 +98,7 @@ impl Screen {
         let start = content.measure.then(std::time::Instant::now);
         let rail = self.rail.as_ref().unwrap();
         let inline = self.inline_detail();
-        let drawer = self
-            .drawer
-            .map(|origin| crate::drawer::Layout::new(h as i32, origin, &self.tiles));
+        let drawer = self.drawer.map(|_| self.drawer_layout());
         let bounds = |index| damage::bounds(index, rail, w as i32, h as i32, drawer);
 
         let rows = |rect| stilra_ui::damage::pixel_rows(rect, scale, width);
@@ -112,22 +124,23 @@ impl Screen {
                 rect,
                 &mut self.shapes,
             );
-            content.timed("rail", |content| painter.rail(rail, content, self.drawer));
+            content.timed("rail", |content| {
+                painter.rail(rail, content, self.drawer, self.clock_open)
+            });
 
-            if let (Some(origin), Some(layout)) = (self.drawer, drawer) {
+            if let (Some(_), Some(layout)) = (self.drawer, drawer) {
                 painter.drawer(
                     content,
-                    origin,
                     layout,
                     self.drawer_pointer.hovered(),
                     self.drawer_focus.current(),
                 );
 
                 if inline
-                    && rect.intersects(layout.calendar)
+                    && rect.intersects(layout.detail)
                     && let Some(detail) = self.detail
                 {
-                    painter.inline_detail(layout.calendar, detail, &self.options, content);
+                    painter.inline_detail(layout.detail, detail, &self.options, content);
                 }
             }
 

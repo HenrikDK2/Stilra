@@ -2,7 +2,6 @@ use panel_system::TimeZone;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub struct ClockReading {
-    pub month: String,
     pub full_date: String,
     pub local_date: panel_system::Date,
     pub hour24: String,
@@ -33,7 +32,6 @@ impl ClockSource for TimeZone {
         let until_minute = self.next_minute(seconds) - seconds;
 
         ClockReading {
-            month: local.date.month_year(),
             full_date: local.date.long_date(),
             local_date: local.date,
             hour24: local.hour24(),

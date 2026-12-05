@@ -10,6 +10,10 @@ pub enum Style {
     Time,
     DrawerTime,
     Date,
+    /// Dashboard tile title.
+    Title,
+    /// Dashboard tile state line.
+    Caption,
 }
 
 impl From<Style> for stilra_ui::text::Style {
@@ -20,6 +24,8 @@ impl From<Style> for stilra_ui::text::Style {
             Style::Time => Self::mono(20).with_weight(WEIGHT),
             Style::DrawerTime => Self::mono(46).with_weight(WEIGHT),
             Style::Date => Self::mono(10).with_weight(WEIGHT),
+            Style::Title => Self::new(13, WEIGHT),
+            Style::Caption => Self::new(11, 500),
         }
     }
 }

@@ -141,17 +141,12 @@ def panel_arrangement():
             window = current.client(57)
             # 72 px exclusive zone plus 8 px margin, then 2 px window border.
             current.pixels((80, 120, FOCUS), (82, 120, 57), (319, 120, FOCUS))
-            current.send("Super+n")
+            closed = current.pixels()
+            current.send("Super+s")
             line(current.wm.stderr, rb"wl_surface.*damage\(0, 0, 312,")
             line(current.wm.stderr, rb"wl_buffer.*release")
-            pixels = current.pixels()
-            offset = 3 * (320 * 120 + 220)
-            assert pixels[offset : offset + 3] != bytes([57] * 3)
-            current.send("Super+s")
-            line(current.wm.stderr, rb"wl_surface.*damage\(80, 0, 232,")
-            line(current.wm.stderr, rb"wl_buffer.*release")
             status = current.pixels()
-            assert pixels != status
+            assert closed != status
             current.send("Tab", "Right")
             line(current.wm.stderr, rb"wl_surface.*damage\(94,")
             line(current.wm.stderr, rb"wl_buffer.*release")

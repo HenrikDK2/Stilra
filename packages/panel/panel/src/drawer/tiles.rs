@@ -7,8 +7,6 @@ use std::ops::Range;
 pub const TOGGLES: Range<usize> = 0..6;
 pub const SLIDERS: Range<usize> = 6..8;
 pub const MEDIA: usize = 8;
-pub const NOTIFICATIONS: usize = 9;
-pub const SYSTEM: usize = 10;
 
 /// Which drawer tiles currently exist. A slot index stays the tile's identity
 /// (values, dirty bits, hover); hidden slots take no layout space.
@@ -37,7 +35,6 @@ impl Tiles {
         Self {
             shown: std::array::from_fn(|slot| match CONTROLS[slot] {
                 Control::NightLight => false,
-                Control::System => true,
                 Control::Dnd | Control::Notifications => reported(Control::Notifications),
                 control => reported(control),
             }),

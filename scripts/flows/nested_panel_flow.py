@@ -93,8 +93,24 @@ def nested_panel():
 
             # Each host frame is checked as it lands; a panel that never draws hangs the flow.
             for ppm in frames:
-                if rail_visible(Frame.parse(ppm)):
+                last = Frame.parse(ppm)
+
+                if rail_visible(last):
                     break
+
+            # The nested panel's calendar popup and dashboard appear through the host.
+            calendar = (ORIGIN[0] + 250, ORIGIN[1] + 200)
+            dashboard = (ORIGIN[0] + 250, ORIGIN[1] + NESTED[1] - 40)
+
+            for keys, spot in (("alt+n", calendar), ("Escape", calendar), ("alt+s", dashboard)):
+                before = last.pixel(*spot)
+                s.send(keys)
+
+                for ppm in frames:
+                    last = Frame.parse(ppm)
+
+                    if last.pixel(*spot) != before:
+                        break
 
             frames.close()
 
