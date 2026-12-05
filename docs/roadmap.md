@@ -14,7 +14,7 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 | Work | Area |
 | --- | --- |
 | Stage 2: Vulkan startup and effects-off compose (blockers for `--renderer auto`) | wm render |
-| Declarative Nix modules (Home Manager, NixOS), user README | nix, docs |
+| Live login session: lift KMS dry-run gate via logind, `stilra-session` wrapper, watchdog (placeholder) | wm kms |
 | Stage 2: software ICC round 2: 1080p full-damage p99 under 8.33 ms | wm color |
 | Stage 2 #9: callback CPU vs sway, SIGBUS-guarded SHM import (Claude agent) | wm, sys |
 | Tooling speed phase (measure, then costliest tools first) | tooling |
