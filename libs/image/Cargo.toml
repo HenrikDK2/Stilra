@@ -12,3 +12,6 @@ slideshow = ["dep:stilra-os", "dep:stilra-sys"]
 [dependencies]
 stilra-os = { workspace = true, optional = true }
 stilra-sys = { workspace = true, optional = true }
+
+[dev-dependencies]
+stilra-test = { workspace = true }

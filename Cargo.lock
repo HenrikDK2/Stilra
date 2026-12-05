@@ -224,6 +224,7 @@ name = "stilra-color"
 version = "0.1.0"
 dependencies = [
  "stilra-sys",
+ "stilra-test",
 ]
 
 [[package]]
@@ -233,6 +234,7 @@ dependencies = [
  "stilra-color",
  "stilra-os",
  "stilra-sys",
+ "stilra-test",
 ]
 
 [[package]]
@@ -279,6 +281,7 @@ version = "0.1.0"
 dependencies = [
  "stilra-os",
  "stilra-sys",
+ "stilra-test",
 ]
 
 [[package]]
@@ -288,6 +291,9 @@ version = "0.1.0"
 [[package]]
 name = "stilra-keymap"
 version = "0.1.0"
+dependencies = [
+ "stilra-test",
+]
 
 [[package]]
 name = "stilra-login"
@@ -328,6 +334,9 @@ dependencies = [
 [[package]]
 name = "stilra-pipewire"
 version = "0.1.0"
+dependencies = [
+ "stilra-test",
+]
 
 [[package]]
 name = "stilra-pulse"
@@ -365,6 +374,7 @@ version = "0.1.0"
 dependencies = [
  "stilra-color",
  "stilra-raster",
+ "stilra-test",
 ]
 
 [[package]]
@@ -598,6 +608,7 @@ dependencies = [
  "stilra-config",
  "stilra-input",
  "stilra-scale",
+ "stilra-test",
 ]
 
 [[package]]

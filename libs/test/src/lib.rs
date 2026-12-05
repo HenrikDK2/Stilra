@@ -1,6 +1,6 @@
 //! Test support shared by every crate's tests: a sandbox directory with XDG
 //! environment, child processes that die with the test, a hang watchdog and
-//! blocking descriptor waits.
+//! blocking descriptor waits, and a seeded robustness check for parsers.
 //!
 //! Add as a dev-dependency only. Waits block on events and never sleep or poll;
 //! their timeouts only turn a hung test into a failure.
@@ -18,13 +18,16 @@
 //! ```
 
 mod capture_dump;
+mod mutation;
 mod process;
+mod robustness;
 mod sandbox;
 mod wait;
 mod watchdog;
 
 pub use capture_dump::{CaptureDump, DumpFormat};
 pub use process::KillOnDrop;
+pub use robustness::robustness;
 pub use sandbox::Sandbox;
 pub use wait::{HANG_TIMEOUT, Ready, wait_readable, wait_ready, wait_until};
 pub use watchdog::Watchdog;

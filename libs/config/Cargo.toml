@@ -14,3 +14,6 @@ stilra-sys = { workspace = true }
 [lints]
 workspace = true
 
+
+[dev-dependencies]
+stilra-test = { workspace = true }
