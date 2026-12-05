@@ -87,6 +87,7 @@ pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
         "proto-activate-env" => activation_client::env(&globals, &mut queue, &mut probe),
         "proto-icon" => icon_client::run(&conn, &globals, &mut queue, &mut probe),
         "proto-text-input" => ime_client::text_input(&globals, &mut queue, &mut probe),
+        "proto-text-input-focus" => ime_client::focus_pairs(&globals, &mut queue, &mut probe),
         "proto-input-method" => ime_client::input_method(&globals, &mut queue, &mut probe),
         "proto-input-method-second" => ime_client::second_method(&globals, &mut queue, &mut probe),
         _ => Err(format!("unknown mode {mode}").into()),

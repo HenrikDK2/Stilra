@@ -197,8 +197,16 @@ requests!(
         if let ti_manager::Request::GetTextInput { id, .. } = request {
             let object = init.init(id, ());
             state.ime.text_inputs.push(TextInput::new(object));
-            // A client that binds while it has focus gets its `enter` at once.
-            state.ime_focus();
+
+            // A role can die during dispatch, before cleanup moves keyboard focus.
+            if state.focused.as_ref().is_some_and(|focused| {
+                state
+                    .surfaces
+                    .iter()
+                    .any(|surface| surface.obj == *focused && !surface.gone())
+            }) {
+                state.ime_focus();
+            }
         }
     }
 );

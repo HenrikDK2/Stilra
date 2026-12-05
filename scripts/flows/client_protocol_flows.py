@@ -140,10 +140,19 @@ def input_method():
         s.finish()
 
 
+def text_input_focus():
+    with session() as s:
+        client = s.process([HELPER, "proto-text-input-focus"], stderr=sp.PIPE)
+        _, errors = client.communicate()
+        assert client.returncode == 0, errors.decode()
+        s.finish()
+
+
 def named_flows():
     """Client protocol flows by name, for the session-smoke runner."""
     return {
         "input-method": input_method,
+        "text-input-focus": text_input_focus,
         "cursor-shape": cursor_shape,
         "activation": activation,
         "toplevel-icon": toplevel_icon,

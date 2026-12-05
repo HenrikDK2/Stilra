@@ -34,12 +34,68 @@ pub(super) struct Events {
     preedit: Option<(String, i32, i32)>,
     commit: Option<String>,
     delete: (u32, u32),
+    focus_events: Vec<FocusEvent>,
     // Input method side.
     active: bool,
     answered: bool,
     done_count: u32,
     /// The mode has seen the event it waits for: `leave`, `deactivate` or `unavailable`.
     finished: bool,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum FocusEvent {
+    Enter(input::ZwpTextInputV3, wl_surface::WlSurface),
+    Leave(input::ZwpTextInputV3, wl_surface::WlSurface),
+}
+
+pub(super) fn focus_pairs(
+    globals: &GlobalList,
+    queue: &mut Queue,
+    probe: &mut Probe,
+) -> Result<(), Error> {
+    use FocusEvent::{Enter, Leave};
+    let handle = &queue.handle();
+    let seat: wl_seat::WlSeat = globals.bind(handle, 1..=5, ())?;
+    let manager: input_manager::ZwpTextInputManagerV3 = globals.bind(handle, 1..=1, ())?;
+    let input = manager.get_text_input(&seat, handle, ());
+    let (first, first_role, _first_buffer) = map_window(globals, queue, probe)?;
+    probe.configured = false;
+    let (second, second_role, _second_buffer) = map_window(globals, queue, probe)?;
+    assert_eq!(
+        std::mem::take(&mut probe.ime.focus_events),
+        [
+            Enter(input.clone(), first.clone()),
+            Leave(input.clone(), first.clone()),
+            Enter(input.clone(), second.clone()),
+        ],
+    );
+
+    // Keep the wl_surface alive while closing its role so both focus events
+    // can be checked, and bind another input in the same request batch.
+    second_role.destroy();
+    let late_input = manager.get_text_input(&seat, handle, ());
+    queue.roundtrip(probe)?;
+    queue.roundtrip(probe)?;
+    assert_eq!(
+        std::mem::take(&mut probe.ime.focus_events),
+        [
+            Leave(input.clone(), second),
+            Enter(input.clone(), first.clone()),
+            Enter(late_input.clone(), first.clone()),
+        ],
+    );
+
+    first_role.destroy();
+    first.destroy();
+    queue.roundtrip(probe)?;
+    queue.roundtrip(probe)?;
+    assert_eq!(
+        probe.ime.focus_events,
+        [Leave(input, first.clone()), Leave(late_input, first)],
+    );
+
+    Ok(())
 }
 
 pub(super) fn text_input(
@@ -120,7 +176,11 @@ impl Dispatch<input::ZwpTextInputV3, ()> for Probe {
         _: &QueueHandle<Self>,
     ) {
         match event {
-            input::Event::Enter { .. } => {
+            input::Event::Enter { surface } => {
+                probe
+                    .ime
+                    .focus_events
+                    .push(FocusEvent::Enter(object.clone(), surface));
                 eprintln!("ti enter");
                 object.enable();
                 object.set_surrounding_text("abc".into(), 1, 1);
@@ -128,7 +188,11 @@ impl Dispatch<input::ZwpTextInputV3, ()> for Probe {
                 object.set_cursor_rectangle(10, 20, 5, 12);
                 object.commit();
             }
-            input::Event::Leave { .. } => {
+            input::Event::Leave { surface } => {
+                probe
+                    .ime
+                    .focus_events
+                    .push(FocusEvent::Leave(object.clone(), surface));
                 eprintln!("ti leave");
                 probe.ime.finished = true;
             }

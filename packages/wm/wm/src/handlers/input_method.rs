@@ -211,6 +211,14 @@ impl State {
         self.position_input_popups();
     }
 
+    /// Send the final leave while the Wayland surface can still be named.
+    pub(crate) fn ime_surface_destroying(&mut self, surface: &wl_surface::WlSurface) {
+        if self.focused.as_ref() == Some(surface) {
+            self.ime.focus(None);
+            self.position_input_popups();
+        }
+    }
+
     fn ime_text_input_commit(&mut self, object: &ti::ZwpTextInputV3) {
         self.ime.commit(object);
         self.position_input_popups();
