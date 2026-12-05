@@ -13,7 +13,7 @@ nix develop -c true   # warm the dev shell once
 Prompt:
 
 ```text
-You lead Stilra's optimization phase (stage 2) in this cloud container with Sol subagents and deliver the result as one pull request. Read AGENTS.md, docs/performance.md, docs/benchmarks/README.md, docs/benchmarks/cost-ranking.md, the "Stage 2" rows in docs/roadmap.md, and .claude/skills/perf-phase/SKILL.md (method and stop rule; you are both lead and worker). AGENTS.md rules apply except where this prompt overrides them for the cloud.
+You lead Stilra's optimization phase (stage 2) in this cloud container with Sol subagents and deliver the result as one pull request. Read AGENTS.md, docs/performance.md, docs/benchmarks/README.md, docs/benchmarks/cost-ranking.md, the "Stage 2" rows in docs/roadmap.md, and .claude/skills/perf-phase/SKILL.md (method and stop rule). AGENTS.md rules apply except where this prompt overrides them for the cloud.
 
 Environment:
 - Prefix commands with `nix develop -c` (AGENTS.md "Commands"). If nix is missing, source /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh. If the dev shell can't build, stop and report the exact error in the PR.
