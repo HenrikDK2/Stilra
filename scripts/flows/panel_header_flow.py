@@ -49,10 +49,11 @@ def panel_dashboard_actions():
             lock_button, power_button = header_actions()
             open_header(fixture, lock_button, power_button)
             fixture.pointer.click(power_button)
-            line(fixture.current.wm.stderr, rb"get_layer_surface.*power")
-            line(fixture.current.wm.stderr, rb"wl_keyboard.*enter")
+            power_log = fixture.current.app_log("osd")
+            line(power_log, rb"get_layer_surface.*power")
+            line(power_log, rb"wl_keyboard.*enter")
             fixture.key("Escape")
-            line(fixture.current.wm.stderr, rb"^power menu closed$")
+            line(power_log, rb"^power menu closed$")
 
 
 def panel_dashboard_without_power():
@@ -70,4 +71,4 @@ def panel_dashboard_without_power():
             open_header(fixture, lock_button)
             assert not fixture.has_icon(fixture.frame(), former_lock)
             fixture.pointer.click(lock_button)
-            line(fixture.current.wm.stderr, rb"^lock helper started$")
+            line(fixture.current.app_log("lock"), rb"^lock helper started$")

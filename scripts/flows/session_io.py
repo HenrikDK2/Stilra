@@ -8,10 +8,34 @@ from contextlib import contextmanager
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
-from directory_events import DirectoryEvents, MOVED_TO
+from directory_events import CREATE, MODIFY, MOVED_TO, DirectoryEvents
 
 
 timings = None
+
+
+def log_lines(path, stack):
+    """Follow complete lines in a private append-only fixture log."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    watch = stack.enter_context(DirectoryEvents(path.parent, CREATE | MODIFY))
+    filename = os.fsencode(path.name)
+    changes = (name for name in watch.names() if name == filename)
+
+    # Watch before opening or reading so writes between reads cannot be missed.
+    while not path.exists():
+        next(changes)
+
+    stream = stack.enter_context(path.open("rb"))
+    pending = b""
+
+    while True:
+        pending += stream.readline()
+
+        if pending.endswith(b"\n"):
+            yield pending
+            pending = b""
+        else:
+            next(changes)
 
 
 @contextmanager

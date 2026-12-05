@@ -171,7 +171,7 @@ def system_bell():
     with session(config=f"bell = {HELPER} bell-hook\n") as s:
         client = s.process([HELPER, "proto-bell"], stderr=sp.PIPE)
         line(client.stderr, b"bell rung")
-        line(s.wm.stderr, b"bell hook")
+        line(s.app_log(HELPER.name), b"bell hook")
         assert client.wait() == 0
         rings = [row[1:] for row in s.finish() if row[0] == "bell"]
 

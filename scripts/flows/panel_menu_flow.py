@@ -227,7 +227,7 @@ def panel_rail_default_files():
         panel, _ = start_panel(current, share, installed=False, dock="@default")
         settle(panel, b"full-redraw")
         click(current, CENTER_X, tile_y(0, 2))
-        line(panel.stderr, rb"^files-ready\b")
+        line(current.app_log("files"), rb"^files-ready\b")
         current.finish()
 
 
@@ -262,7 +262,7 @@ def panel_rail_wheel():
         tile = tile_y(0, 2)
 
         click(current, CENTER_X, tile)
-        line(panel.stderr, rb"^app \d+ rail-app")
+        line(current.app_log(APP), rb"^app \d+ rail-app")
         settle(panel, b"redraw")
         assert window_visible(current)
 

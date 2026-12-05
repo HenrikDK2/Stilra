@@ -53,11 +53,10 @@ def default_terminal():
 
         env = {"PATH": str(root), "WM_TERMINAL": None}
 
-        for name, mode in ((b"alacritty", 0o755), (b"foot", 0o644)):
+        for name, mode in (("alacritty", 0o755), ("foot", 0o644)):
             (root / "alacritty").chmod(mode)
 
             with session(env=env) as s:
                 s.send("Super+Return")
-                launch = line(s.wm.stderr, rb"^launched (alacritty|foot)$")
-                assert launch.strip() == b"launched " + name
+                line(s.app_log(name), rb"^launched " + name.encode() + b"$")
                 s.finish()

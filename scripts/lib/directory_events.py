@@ -7,6 +7,7 @@ import struct
 import time
 
 CREATE = 0x100
+MODIFY = 0x2
 MOVED_TO = 0x80
 HEADER = struct.Struct("iIII")
 
