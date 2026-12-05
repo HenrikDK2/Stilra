@@ -31,6 +31,8 @@ pub struct Surface {
     pub force_opaque: bool,
     pub popup: Option<crate::handlers::Popup>,
     pub sub: Option<Box<crate::handlers::Subsurface>>,
+    /// Input method popup role: shown by the cursor while an input method is active.
+    pub(crate) ime_popup: Option<crate::handlers::input_method::PopupRole>,
     pub obj: WlSurface,
     pub id: u32,
     pub xdg: Option<XdgSurface>,

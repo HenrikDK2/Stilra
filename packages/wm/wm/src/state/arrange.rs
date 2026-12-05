@@ -15,7 +15,7 @@ impl State {
         let mut animated = false;
 
         for s in &mut self.surfaces {
-            if s.sub.is_some() || s.popup.is_some() || s.xfloating {
+            if s.sub.is_some() || s.popup.is_some() || s.ime_popup.is_some() || s.xfloating {
                 continue;
             }
 
@@ -92,6 +92,7 @@ impl State {
         self.update_stack_roots();
         self.position_children();
         self.position_popups();
+        self.position_input_popups();
         crate::render::hdr_surface::visibility(self);
         self.resolve_effects();
         let popup = self

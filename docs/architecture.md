@@ -135,6 +135,7 @@ handlers/background_effect.rs  ext_background_effect_v1 blur regions (protocol f
 animation.rs   window animations (open, close, retile, workspace slide, outline fade) on the frame clock; animation/ owns paths, per-frame advance, start hooks and close snapshots
 drag.rs        floating transitions and interactive move/resize; floating tiles hug the committed buffer (`Surface::tile`, state/window.rs)
 handlers/input_lock.rs  keyboard shortcut inhibit, pointer constraints and relative pointer (input_lock/)
+handlers/input_method.rs  text-input v3 and input-method v2 relay: focus enter/leave, activation, serials; input_method/ owns text_input.rs (fields, commit), method.rs (seat input method, preedit/commit relay), popup.rs (candidate surface by the cursor rectangle), grab.rs (keyboard grab)
 handlers/cursor_shape.rs, activation.rs, toplevel_icon.rs  wp_cursor_shape_v1 (cursor image state), xdg_activation_v1 (tokens, urgency), xdg_toplevel_icon_v1; protocol_trace.rs their trace records
 cursor_theme.rs  Xcursor theme lookup and image loading (no wm state); kms/cursor.rs cursor plane buffers and software blend, nested/cursor.rs forwards the shape to the host
 input.rs       keyboard routing (input/pass.rs: `global-keys`/`exclusive-keys`); commands.rs applies wm-core actions

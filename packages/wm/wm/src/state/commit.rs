@@ -142,7 +142,8 @@ impl State {
                         || s.xclient.is_some()
                         || s.layer.is_some()
                         || s.sub.is_some()
-                        || s.popup.is_some();
+                        || s.popup.is_some()
+                        || s.ime_popup.is_some();
                     let dma = role && buf.data::<crate::handlers::linux_dmabuf::Image>().is_some();
                     let imported = dma && self.import_dma(index, &buf, retain);
 
@@ -298,6 +299,8 @@ impl State {
 
         if map_change {
             self.arrange()
+        } else if self.surfaces[index].ime_popup.is_some() {
+            self.position_input_popups();
         }
 
         if let Some(id) = opened {

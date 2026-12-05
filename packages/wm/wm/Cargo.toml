@@ -27,6 +27,7 @@ wayland-protocols-wlr = { version = "0.3", features = ["server","client"] }
 stilra-share-protocol = { workspace = true, features = ["client"] }
 stilra-panel-protocol = { workspace = true }
 stilra-sys = { workspace = true, features = ["flow-client"] }
+wayland-protocols-misc = { version = "0.3", features = ["client"] }
 
 [[example]]
 name = "flow-client"

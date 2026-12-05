@@ -22,13 +22,16 @@ impl Dispatch<zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1, ()> for State {
     fn request(
         s: &mut Self,
         _: &Client,
-        _: &zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1,
+        keyboard: &zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1,
         req: zwp_virtual_keyboard_v1::Request,
         _: &(),
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
         use zwp_virtual_keyboard_v1::Request::*;
+
+        // The input method's own keys must not loop back into its keyboard grab.
+        s.ime_keyboard_source(&keyboard.id());
 
         match req {
             Keymap {
@@ -45,5 +48,7 @@ impl Dispatch<zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1, ()> for State {
             } => s.modifiers([mods_depressed, mods_latched, mods_locked, group]),
             _ => {}
         }
+
+        s.ime_keyboard_source_done();
     }
 }

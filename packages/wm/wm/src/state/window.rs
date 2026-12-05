@@ -15,6 +15,7 @@ impl Surface {
         !self.obj.is_alive()
             || self.dead_sub()
             || self.popup.as_ref().is_some_and(|p| !p.role.is_alive())
+            || self.ime_popup.as_ref().is_some_and(|p| !p.role.is_alive())
             || self.top.as_ref().is_some_and(|o| !o.is_alive())
             || self.layer.as_ref().is_some_and(|o| !o.is_alive())
     }
