@@ -142,6 +142,16 @@ impl State {
                 let _ = self.dma_poll.unwatch(fence.as_fd());
             }
         }
+
+        for stream in &mut self.capture.streams {
+            let ready = stream.fence.as_ref().is_some_and(|fence| {
+                stilra_sys::dmabuf::sync_file_ready(fence.as_fd()).unwrap_or(true)
+            });
+
+            if let (true, Some(fence)) = (ready, stream.fence.take()) {
+                let _ = self.dma_poll.unwatch(fence.as_fd());
+            }
+        }
     }
 }
 

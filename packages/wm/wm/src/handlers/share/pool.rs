@@ -134,6 +134,9 @@ impl State {
         fail_pending(stream);
         let previous = stream.ring.take();
 
+        // A fence on an old slot no longer holds delivery back; closing it unwatches it.
+        stream.fence = None;
+
         for (index, slot) in ring.slots.iter().enumerate() {
             pool.slot_memfd(
                 index as u32,
