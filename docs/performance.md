@@ -76,6 +76,7 @@ Read before designing or optimizing anything on a hot path: input, protocol disp
 - Pass hot-kernel inputs as separate arguments; packing them into one struct was rejected (b167ceb1 try: HDR over10 row +5% ns/px).
 - Threads only through the wm-sys pool, only when single-thread SIMD misses budget by measurement, min 16384 px per job (f15899e; 027db3a -> 5f336cf).
 - Readability refactors of inner loops: re-time them. Read loop-invariant fields into locals before the loop; do not hide per-element work behind a helper that re-reads them (bbf277e: a progressive JPEG coefficient helper cost 3.5–5 %, so it was folded back inline).
+- One-shot heavy work on an event-loop process (PNG encode of a screenshot) runs on a worker thread that wakes the loop with an eventfd; split the data into bands with independent deflate streams (sync-flushed, Adler combined) so scoped threads share it (screenshot, key to file written: 25 ms at 1080p, 51 ms at 5120x1440, `scripts/bench-screenshot`).
 
 ## Measure honestly
 

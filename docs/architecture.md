@@ -48,7 +48,7 @@ packages/<package>/<part>/   cargo package `<package>-<part>`; shared/<part>/: c
       src/pool/              fixed workers for disjoint pixel rows
     panel-protocol/  client bindings for wm_panel_v1; protocols/ holds its XML (compositor builds the server side)
     share-protocol/  wm_share_v1 bindings, `client` and `server` features; protocols/ holds its XML (compositor still generates its own server side)
-    image/           lib `shared-image`: in-house PNG/JPEG/PPM decoding and scaling
+    image/           lib `shared-image`: in-house PNG/JPEG/PPM decoding, PNG encoding (`Png::encode`, banded multithreaded deflate) and scaling
       src/jpeg/exif.rs  JPEG orientation metadata
       src/png/       PNG row filtering and sample conversion
     raster/          lib `shared-raster`: anti-aliased path fill/stroke, rounded rects, shadows, icon set, premultiplied blits
@@ -105,7 +105,7 @@ Every file under `docs/` must stay linked from here or `AGENTS.md`; `just lint` 
 ## Dependencies
 
 - `wm` -> `wm-core`, `wm-sys`, `shared-color`, `wm-display`, `wm-x11`; `wm-bench` -> `wm-sys`, `wm-x11`. Libraries depend on nothing.
-- `wm-portal` -> `wm-sys`, `shared-dbus`, `shared-raster`, `shared-font`, `shared-keymap`, `shared-pipewire`. `shared-pipewire` depends on nothing and forbids unsafe.
+- `wm-portal` -> `wm-sys`, `shared-dbus`, `shared-image`, `shared-os`, `shared-raster`, `shared-font`, `shared-keymap`, `shared-pipewire`. `shared-pipewire` depends on nothing and forbids unsafe.
 - `shared-svg` -> `shared-raster`; `shared-desktop` -> `shared-os`; `shared-icons` -> `shared-image`, `shared-svg`, `shared-raster`, `shared-os`, `shared-desktop`; `panel` -> `shared-icons` (themes are installed at runtime, never vendored).
 - `files` -> `files-core`, `files-ops`, `shared-config`, `shared-keymap`, `shared-raster`, `shared-font`, `shared-image`, `shared-dbus`, `wm-sys`; `files-ops` -> `files-core`, `shared-image`, `wm-sys`; `files-core` depends on nothing. Archives through the external `bsdtar` program. `panel`, `wallpaper`, `wm-calibrate`, `wm-core` -> `shared-config`; `shared-config` -> `shared-os`.
 - `shared-os` depends on nothing. Users: `shared-config`, `wallpaper`, `panel-media`, `shared-font`, `wm-x11` (dev).
@@ -183,7 +183,7 @@ portal.rs      epoll loop, bus name, caller routing; portal/events.rs handles wm
 bus.rs         session bus connection with reply bookkeeping
 frontend.rs    caller check: unique owner of org.freedesktop.portal.Desktop
 screencast.rs  impl ScreenCast v6 with Request and Session objects; screencast/ holds session state and Start completion
-screenshot.rs  impl Screenshot v3 (stub until S14)
+screenshot.rs  impl Screenshot v3, Print: picker pick -> wm still -> PNG on worker thread -> `<pictures>/Screenshots` (screenshot/: job, request, stage, save, saver); slot.rs memfd slot pixel reads
 grants.rs      grant ids and restore_data; grants/ owns the grants file and source/option syntax
 revoke.rs      PermissionStore cleanup after Revoke or Forget
 environment.rs session environment push and frontend restart

@@ -112,6 +112,13 @@ pub enum WmRequest {
         app_id: String,
         label: String,
     },
+    /// Creates a `still_source` session over `source`: one native-size frame
+    /// for Screenshot or Print, no capture ring, LIVE entry or trace.
+    CreateStill {
+        key: Key,
+        source: CaptureSource,
+        app_id: String,
+    },
     /// Replaces the session's pool. `serial` echoes the latest
     /// [`CaptureEvent::Done`].
     BufferPool {

@@ -130,6 +130,7 @@ from picker_flow import (
     picker_consent,
     picker_open_close,
     picker_region,
+    picker_screenshot,
     picker_windows,
 )
 from output_color_flow import (
@@ -200,6 +201,7 @@ if __name__ == "__main__":
             picker_consent,
             picker_open_close,
             picker_region,
+            picker_screenshot,
             picker_windows,
             pixel_panic,
             pixel_pool,
