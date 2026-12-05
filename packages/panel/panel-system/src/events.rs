@@ -1,4 +1,4 @@
-use crate::{BROKER, Change, Pending, SERVICES, System, battery, objects::PROPS};
+use crate::{BROKER, Change, Pending, System, objects::PROPS};
 
 use std::io;
 use stilra_dbus::{Kind, Message, Value, object_manager::ObjectChange};
@@ -32,10 +32,7 @@ impl System {
         }
 
         match service {
-            Change::Network | Change::Bluetooth => Ok(()),
-            Change::Battery => {
-                self.properties(service, battery::DISPLAY.into(), battery::DEVICE.into())
-            }
+            Change::Network | Change::Bluetooth | Change::Battery => Ok(()),
             Change::Brightness => {
                 let message = Message::call(
                     self.owner(service)?,
@@ -104,10 +101,18 @@ impl System {
             return Ok(Some(Change::Bluetooth));
         }
 
-        for service in SERVICES {
-            if self.mirror_event(service, &mut msg)? {
-                return Ok(Some(service));
+        if let (Some(battery), Some(bus)) = (&mut self.battery, &mut self.bus)
+            && battery.dispatch(bus, &mut msg)?
+        {
+            if msg.kind == Kind::Error {
+                self.last_error = battery.take_error();
             }
+
+            return Ok(Some(Change::Battery));
+        }
+
+        if self.mirror_event(Change::Brightness, &mut msg)? {
+            return Ok(Some(Change::Brightness));
         }
 
         match msg.kind {

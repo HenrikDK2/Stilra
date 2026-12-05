@@ -36,7 +36,7 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
                       details.rs selects service actions; input/keyboard.rs handles focus and replies; drawer/header.rs maps wm_panel_v1 session actions to widgets
                       screen/reflow.rs declares rail widgets for retained repaint; screen/paint.rs submits damaged buffers; drawer.rs + drawer/ lay out the dashboard (layout.rs rows, card.rs inline detail card, expand.rs its height animation, actions.rs card and rail-icon input, slider_keys.rs keyboard slider controls); paint/drawer.rs and paint/card.rs paint them
     panel-media/     lib `panel-media`: notification history, active-player and artwork policy over `stilra-mpris`, audio via `stilra-pulse`
-    panel-system/    lib `panel-system`: service state and controls; bluetooth/agent.rs handles outgoing BlueZ pairing prompts; re-exports `stilra-time`
+    panel-system/    lib `panel-system`: service state and controls over `stilra-network`, `stilra-bluetooth` and `stilra-upower`; re-exports `stilra-time`
   osd/               the osd package
     osd/             bin `osd`: layer-shell indicators and power menu; design/osd.md
   lock/              the lock screen package
@@ -72,6 +72,7 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
     mpris/           lib `stilra-mpris`: session bus player discovery, borrowed snapshots, on-demand position and transport commands
     network/         lib `stilra-network`: NetworkManager mirror, borrowed Wi-Fi, Ethernet and VPN models, and asynchronous commands
     bluetooth/       lib `stilra-bluetooth`: BlueZ mirror, borrowed adapter and device models, and outgoing pairing agent
+    upower/          lib `stilra-upower`: aggregate battery snapshot and ownership tracking
     test/            lib `stilra-test` (dev-dependency only): Sandbox (temp dir + XDG env), KillOnDrop, Watchdog, fd waits, CaptureDump (atomic raw frame fixtures)
     config/          lib `stilra-config`: lexer, diagnostics, value parsers, layout-preserving edits, atomic default file creation and component block insertion
     ui/              lib `stilra-ui`: GUI toolkit: `Rect`, `ViewportGrid`, `Damage` (rect list), `Theme` tokens and `Look` (config), `Painter` + `Shapes` cache, `BoxShadow`, `interact` (`Interact` hover/press, `Focus`, `State`), `widgets` (`Brush`, `Button`, `ConfirmDialog`, `IconButton` with availability layout, `Indicator` card, `Toggle`, `Slider`, `Row`, `Tab`, `Segmented`), `Text` label cache (LRU, ellipsis, wrap), glyphs; feature `timed`: `TimedIndicator` via `stilra-wlclient` deadlines; feature `icons`: theme app icons via `stilra-icons`
