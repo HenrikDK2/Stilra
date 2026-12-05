@@ -1,4 +1,5 @@
 packages/wm/wm-bench/src/bench_drag.py
+packages/wm/wm-bench/src/bench_proc.py
 packages/wm/wm-bench/src/bench_session.py
 packages/wm/wm-bench/src/bench_xwayland.py
 packages/wm/wm-bench/src/cost_ranking.py
