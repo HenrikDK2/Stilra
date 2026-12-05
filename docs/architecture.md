@@ -46,7 +46,7 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
     sys/             lib `stilra-sys`: syscall wrappers; only crate with unsafe
       shaders/              GPU compositor GLSL, checked-in SPIR-V, Rust shader ABI
       src/memory/fade.rs     scalar and AVX2 wallpaper blend
-      src/vk/external.rs     asynchronous dma-buf copy to private host pages; external/ owns import, transfer, and mapping; sampled.rs imports for in-place sampling
+      src/vk/external.rs     asynchronous dma-buf copy to private host pages; external/ owns import, transfer, and mapping; sampled.rs imports for in-place sampling; planes.rs validates planes, lays out plane-by-plane host copies and binds disjoint planes
       src/pool/              fixed workers for disjoint pixel rows; background.rs one worker for owned jobs, eventfd completion
     panel-protocol/  lib `stilra-panel-protocol`: client bindings for wm_panel_v1; protocols/ holds its XML (compositor builds the server side)
     share-protocol/  lib `stilra-share-protocol`: wm_share_v1 bindings, `client` and `server` features; protocols/ holds its XML (compositor still generates its own server side)
@@ -141,7 +141,7 @@ state.rs       shared state; state/ owns lifecycle, arrangement, the pre-draw pa
 scale.rs       output scale: the only logical <-> physical conversion; scale/surface.rs buffer scale, transform and viewport placement; scale/border.rs border width (2 logical px) at the output scale; scale/resample.rs bilinear resampling
 backend/       backend entry points; nested/ shares client shm with the host, probe.rs reads host globals and output size before config, capture.rs holds VirtualBox-style input capture, resize.rs follows host window size changes (rebuilds host buffers), overlay.rs the software cursor while captured (sprite helpers shared with kms in backend/sprite.rs); kms/ owns buffers, pitch-aware PQ scanout targets, dispatch, drawing, output planning (including device-free HDR snapshots) and direct plane scanout (kms/scanout/: device caps to plane model, framebuffer imports, request building, TEST_ONLY blacklist, fake device; composed.rs the composed primary: GPU target or dumb buffer); kms/gpu_target.rs GPU scanout targets (format negotiation, image rotation, buffer-age damage)
 handlers/decoration.rs, single_pixel_buffer.rs, alpha_modifier.rs, content_type.rs, xdg_dialog.rs, system_bell.rs, toplevel_tag.rs, xdg_foreign.rs, security_context.rs  small protocols ([phase1](phase1.md#small-protocols)); staged.rs is the shared double-buffered surface value; `restricted!` (mod.rs) marks globals hidden from sandboxed clients, whose listeners `security_context.rs` accepts on poll tokens from `BASE`
-handlers/      protocol entry points; color_management/ owns parametric descriptions and surface color state; color_representation.rs owns surface buffer metadata; presentation.rs owns commit feedback; linux_dmabuf* owns feedback, params, deferred commits, acquire fences, Vulkan copies, plane-lease imports (lease) and software imports; linux_drm_syncobj* owns explicit sync (surface points, acquire wait kinds, release points)
+handlers/      protocol entry points; color_management/ owns parametric descriptions and surface color state; color_representation.rs owns surface buffer metadata; presentation.rs owns commit feedback; linux_dmabuf* owns feedback, params, deferred commits, acquire fences, Vulkan copies, plane-lease imports (lease), software imports and the CPU Y'CbCr decode (yuv: plane scratch, mapped or copier host copy, `libs/color` `YuvDecoder`; yuv_conversion: representation to conversion key for decoder and Vulkan sampler, reconversion without attach); linux_drm_syncobj* owns explicit sync (surface points, acquire wait kinds, release points)
 handlers/panel.rs, handlers/workspace.rs  workspace previews, controls and notifications; handlers/panel/capture.rs sends capture sessions, viewers and grants to the panel and runs its Stop, Stop viewer and Revoke requests
 handlers/output.rs, viewporter.rs, positioner.rs  wl_output and xdg-output; wp_viewporter and wp_fractional_scale_v1 surface state; xdg_positioner placement
 handlers/background_effect.rs  ext_background_effect_v1 blur regions (protocol from `wayland-protocols` staging; no vendored XML)
@@ -177,7 +177,7 @@ capture/       capture sessions (lifecycle.rs start/stop, constraints), copy, da
 trace.rs       preallocated event recording
 ```
 
-`libs/sys/src/vk/` owns graphics pipelines, exportable attachments, persistent upload staging and command submission; layers.rs pools effect images, blur.rs records backdrop layers, blur passes and frost reconstruction; dmabuf_texture.rs wraps imported client dma-bufs, dmabuf_frame.rs waits on their write fences, acquires/releases them and publishes the frame as read fence.
+`libs/sys/src/vk/` owns graphics pipelines, exportable attachments, persistent upload staging and command submission; layers.rs pools effect images, blur.rs records backdrop layers, blur passes and frost reconstruction; dmabuf_texture.rs wraps imported client dma-bufs, ycbcr.rs caches Y'CbCr sampler conversions with their immutable-sampler pipelines, pipeline_build.rs creates quad pipelines, dmabuf_frame.rs waits on their write fences, acquires/releases them and publishes the frame as read fence.
 
 `libs/sys/src/vk/scanout.rs`: scanout swapchain on the canvas (exported images, modifier and plane layout for ADDFB2, foreign queue release per frame).
 
@@ -244,7 +244,7 @@ protocol.rs    client bindings for the share protocols
 | Code shared across components | `libs/<part>/` |
 | GUI widget, popup, menu, dialog | `libs/<part>/`; apps only compose |
 | Test | interaction flow against headless `wm` |
-| Measurement | `wm-bench`, via `just bench`; `wm-bench xwayland` for mixed-client latency, map time and event CPU; `scripts/bench/bench-zero-copy` for udmabuf and GPU clients (`WM_BENCH_BUFFER=udmabuf|gpu`), output-write and fullscreen game rows per renderer |
+| Measurement | `wm-bench`, via `just bench`; `wm-bench xwayland` for mixed-client latency, map time and event CPU; `scripts/bench/bench-zero-copy` for udmabuf and GPU clients (`WM_BENCH_BUFFER=udmabuf|gpu|yuv`), output-write and fullscreen game rows per renderer |
 | Architectural change | record in `docs/decisions/`, with measurements |
 
 No empty placeholder directories.

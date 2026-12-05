@@ -3,6 +3,8 @@ use super::*;
 mod gpu;
 #[path = "dmabuf_syncobj_client.rs"]
 mod syncobj;
+#[path = "dmabuf_yuv_client.rs"]
+mod yuv;
 use std::fs::File;
 use std::os::unix::fs::{FileExt, MetadataExt};
 use wayland_client::{Proxy, globals::GlobalList};
@@ -52,16 +54,13 @@ impl Dispatch<feedback::ZwpLinuxDmabufFeedbackV1, ()> for Client {
             .to_ne_bytes();
         match e {
             feedback::Event::FormatTable { fd, size } => {
-                assert_eq!(size, 64);
-                let mut bytes = [0; 64];
+                assert_eq!(size, 128);
+                let mut bytes = [0; 128];
                 File::from(fd).read_exact_at(&mut bytes, 0).unwrap();
 
-                for (entry, format) in bytes
-                    .as_chunks::<16>()
-                    .0
-                    .iter()
-                    .zip([b"XR24", b"AR24", b"XR30", b"AR30"])
-                {
+                for (entry, format) in bytes.as_chunks::<16>().0.iter().zip([
+                    b"XR24", b"AR24", b"XR30", b"AR30", b"NV12", b"P010", b"YUYV", b"YU12",
+                ]) {
                     assert_eq!(&entry[..4], &u32::from_le_bytes(*format).to_ne_bytes());
                     assert_eq!(&entry[8..], &[0; 8]);
                 }
@@ -79,7 +78,7 @@ impl Dispatch<feedback::ZwpLinuxDmabufFeedbackV1, ()> for Client {
             feedback::Event::TrancheFormats { indices } => {
                 assert_eq!(
                     indices,
-                    (0..4u16).flat_map(u16::to_ne_bytes).collect::<Vec<_>>()
+                    (0..8u16).flat_map(u16::to_ne_bytes).collect::<Vec<_>>()
                 );
                 eprintln!("formats");
             }
@@ -117,6 +116,10 @@ pub(super) fn exercise(
 
     if mode.starts_with("dma-gpu") {
         return gpu::exercise(mode, s, &manager, queue, role);
+    }
+
+    if mode.starts_with("dma-yuv") {
+        return yuv::exercise(mode, s, g, queue, &manager);
     }
 
     if mode == "dma-feedback" {

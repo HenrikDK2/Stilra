@@ -36,6 +36,9 @@ def rows(count):
     yield "gpu/compose", lambda: game_latency(count, False, "gpu")
     yield "gpu", lambda: output_write(count, "gpu")
 
+    # Static NV12 udmabufs: every commit decodes Y'CbCr on the CPU.
+    yield "yuv/compose", lambda: game_latency(count, False, "yuv")
+
     # The KMS game path: a fullscreen dma-buf on the primary plane of the fake device.
     for buffer in ("udmabuf", "gpu"):
         yield f"{buffer}/kms-plane", lambda b=buffer: game_latency(count, True, b, kms=True)

@@ -12,6 +12,7 @@ pub(super) fn color_subresource_range() -> ImageSubresourceRange {
 }
 
 /// Copy the whole color image to or from a tightly packed buffer.
+#[cfg(any(test, feature = "flow-client"))]
 pub(super) fn full_image_region(width: u32, height: u32) -> BufferImageCopy {
     BufferImageCopy {
         image_subresource: ImageSubresourceLayers {
@@ -72,7 +73,8 @@ impl Work {
 
     /// Acquire the image from its foreign owner, copy it into the host buffer,
     /// make the transfer visible to host reads and release the image back.
-    pub(super) fn record_copy(&self, width: u32, height: u32) {
+    /// `regions` cover every plane (`planes::copy_regions`).
+    pub(super) fn record_copy(&self, regions: &[BufferImageCopy]) {
         let acquire = ImageMemoryBarrier {
             src_queue_family_index: VK_QUEUE_FAMILY_FOREIGN_EXT,
             dst_queue_family_index: self.dev.family,
@@ -94,16 +96,15 @@ impl Work {
             ..acquire
         };
 
-        let region = full_image_region(width, height);
         let host_visibility = MemoryBarrier {
             src_access_mask: VK_ACCESS_TRANSFER_WRITE_BIT,
             dst_access_mask: VK_ACCESS_HOST_READ_BIT,
             ..Default::default()
         };
 
-        // SAFETY: recording on the owning queue; the image is a validated packed
-        // import and the buffer holds at least `width * height` pixels. The foreign
-        // owner uses GENERAL layout.
+        // SAFETY: recording on the owning queue; the image is a validated import
+        // and the buffer holds every region (`HostLayout`). The foreign owner
+        // uses GENERAL layout.
         unsafe {
             let acquire_stages = Stages {
                 source: VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
@@ -117,8 +118,8 @@ impl Work {
                 self.image,
                 VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                 self.buffer,
-                1,
-                &region,
+                regions.len() as u32,
+                regions.as_ptr(),
             );
 
             let release_stages = Stages {

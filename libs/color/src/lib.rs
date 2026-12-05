@@ -12,6 +12,7 @@ mod rows;
 mod spans;
 mod temperature;
 mod tone;
+mod yuv;
 
 pub use curve::{pq_decode, pq_encode};
 pub use description::{
@@ -24,6 +25,8 @@ pub use rgba::Rgba;
 pub use temperature::{MIN_KELVIN, NEUTRAL_KELVIN};
 
 pub use matrix::{YCbCrCoefficients, YCbCrRange, ycbcr_to_rgb};
+
+pub use yuv::{ChromaOffset, ChromaSiting, YuvDecoder, YuvFormat, YuvImage};
 
 pub use rows::{
     HdrKernel, HdrLookupTables, HdrOverKernel, HdrTables, Input, Rows, SdrKernel, SdrPqRows,

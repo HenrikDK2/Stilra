@@ -28,26 +28,11 @@ pub(super) const VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER: u32 = 1;
 /// `VK_IMAGE_VIEW_TYPE_2D` from vulkan_core.h.
 pub(super) const VK_IMAGE_VIEW_TYPE_2D: u32 = 1;
 
-// `VkShaderStageFlagBits` from vulkan_core.h.
-const VK_SHADER_STAGE_VERTEX_BIT: u32 = 0x1;
+/// `VK_SHADER_STAGE_FRAGMENT_BIT` from vulkan_core.h.
 pub(super) const VK_SHADER_STAGE_FRAGMENT_BIT: u32 = 0x10;
 
 /// `VK_PIPELINE_BIND_POINT_GRAPHICS` from vulkan_core.h.
 pub(super) const VK_PIPELINE_BIND_POINT_GRAPHICS: u32 = 0;
-
-/// `VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP` from vulkan_core.h.
-const VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP: u32 = 4;
-
-// `VkBlendFactor` values from vulkan_core.h.
-const VK_BLEND_FACTOR_ONE: u32 = 1;
-const VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA: u32 = 7;
-
-/// `VkColorComponentFlagBits` R | G | B | A from vulkan_core.h.
-const VK_COLOR_COMPONENT_RGBA: u32 = 0xF;
-
-// `VkDynamicState` values from vulkan_core.h.
-const VK_DYNAMIC_STATE_VIEWPORT: u32 = 0;
-const VK_DYNAMIC_STATE_SCISSOR: u32 = 1;
 
 /// Index of the solid color pipeline in `QuadPipelines::pipelines`.
 pub(super) const FILL_PIPELINE: usize = 0;
@@ -188,6 +173,14 @@ impl QuadPipelines {
             )?
         };
 
+        self.layout = self.pipeline_layout(self.set_layout)?;
+
+        Ok(())
+    }
+
+    /// Creates a pipeline layout of `set_layout` plus one fragment push range
+    /// sized for the largest push payload.
+    pub(super) fn pipeline_layout(&self, set_layout: Handle) -> Result<Handle> {
         let range = PushConstantRange {
             stage_flags: VK_SHADER_STAGE_FRAGMENT_BIT,
             offset: 0,
@@ -196,19 +189,23 @@ impl QuadPipelines {
 
         let info = PipelineLayoutCreateInfo {
             set_layout_count: 1,
-            p_set_layouts: &self.set_layout,
+            p_set_layouts: &set_layout,
             push_constant_range_count: 1,
             p_push_constant_ranges: &range,
             ..Default::default()
         };
 
+        let mut layout = null_mut();
+
         // SAFETY: descriptor layout belongs to device. All shader pushes fit range.
         unsafe {
             check(
-                (self.functions.create_layout)(self.device.device, &info, null(), &mut self.layout),
+                (self.functions.create_layout)(self.device.device, &info, null(), &mut layout),
                 "vkCreatePipelineLayout",
-            )
+            )?;
         }
+
+        Ok(layout)
     }
 
     fn create_sampler(&mut self) -> Result<()> {
@@ -235,7 +232,7 @@ impl QuadPipelines {
         }
     }
 
-    fn module(&self, words: &'static [u32]) -> Result<Handle> {
+    pub(super) fn module(&self, words: &'static [u32]) -> Result<Handle> {
         let info = ShaderModuleCreateInfo {
             code_size: size_of_val(words),
             p_code: words.as_ptr(),
@@ -285,96 +282,17 @@ impl QuadPipelines {
     /// blending, and dynamic viewport and scissor. BLUR writes alpha one, so
     /// blending leaves its output unchanged.
     fn pipeline(&self, vertex: Handle, fragment: Handle, pass: Handle) -> Result<Handle> {
-        let stages = [
-            (VK_SHADER_STAGE_VERTEX_BIT, vertex),
-            (VK_SHADER_STAGE_FRAGMENT_BIT, fragment),
-        ]
-        .map(|(stage, module)| PipelineShaderStageCreateInfo {
-            stage,
-            module,
-            p_name: c"main".as_ptr(),
-            ..Default::default()
-        });
-        let input = PipelineVertexInputStateCreateInfo::default();
-        let assembly = PipelineInputAssemblyStateCreateInfo {
-            topology: VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP,
-            ..Default::default()
-        };
+        self.build_pipeline(vertex, fragment, pass, self.layout)
+    }
 
-        let viewport = PipelineViewportStateCreateInfo {
-            viewport_count: 1,
-            scissor_count: 1,
-            ..Default::default()
-        };
-
-        let raster = PipelineRasterizationStateCreateInfo {
-            line_width: 1.0,
-            ..Default::default()
-        };
-
-        let samples = PipelineMultisampleStateCreateInfo {
-            rasterization_samples: VK_SAMPLE_COUNT_1_BIT,
-            ..Default::default()
-        };
-
-        // Premultiplied "over": result = source + destination * (1 - source alpha).
-        let attachment = PipelineColorBlendAttachmentState {
-            blend_enable: 1,
-            src_color_blend_factor: VK_BLEND_FACTOR_ONE,
-            dst_color_blend_factor: VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
-            src_alpha_blend_factor: VK_BLEND_FACTOR_ONE,
-            dst_alpha_blend_factor: VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
-            color_write_mask: VK_COLOR_COMPONENT_RGBA,
-            ..Default::default()
-        };
-
-        let blend = PipelineColorBlendStateCreateInfo {
-            attachment_count: 1,
-            p_attachments: &attachment,
-            ..Default::default()
-        };
-
-        let dynamic_states = [VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR];
-        let dynamic = PipelineDynamicStateCreateInfo {
-            dynamic_state_count: dynamic_states.len() as u32,
-            p_dynamic_states: dynamic_states.as_ptr().cast(),
-            ..Default::default()
-        };
-
-        let info = GraphicsPipelineCreateInfo {
-            stage_count: stages.len() as u32,
-            p_stages: stages.as_ptr(),
-            p_vertex_input_state: &input,
-            p_input_assembly_state: &assembly,
-            p_viewport_state: &viewport,
-            p_rasterization_state: &raster,
-            p_multisample_state: &samples,
-            p_color_blend_state: &blend,
-            p_dynamic_state: &dynamic,
-            layout: self.layout,
-            render_pass: pass,
-            ..Default::default()
-        };
-
-        let mut handle = null_mut();
-
-        // SAFETY: all create structures and code modules live through this call.
-        // A null pipeline cache is allowed.
-        unsafe {
-            check(
-                (self.functions.create_pipelines)(
-                    self.device.device,
-                    null_mut(),
-                    1,
-                    &info,
-                    null(),
-                    &mut handle,
-                ),
-                "vkCreateGraphicsPipelines",
-            )?
-        };
-
-        Ok(handle)
+    /// Like `pipeline` for `pass`, with another pipeline `layout`.
+    pub(super) fn pipeline_with(
+        &self,
+        vertex: Handle,
+        fragment: Handle,
+        layout: Handle,
+    ) -> Result<Handle> {
+        self.build_pipeline(vertex, fragment, self.pass, layout)
     }
 }
 

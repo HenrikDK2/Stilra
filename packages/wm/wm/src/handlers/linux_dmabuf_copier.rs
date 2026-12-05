@@ -7,14 +7,10 @@ use stilra_sys::vk::{
 
 use wayland_server::Resource;
 
+/// The device format of an advertised fourcc. Y'CbCr formats copy plane by
+/// plane; the host copy holds the planes tightly packed, in order.
 pub(crate) fn format(bytes: [u8; 4]) -> Format {
-    match &bytes {
-        b"XR24" => Format::XR24,
-        b"AR24" => Format::AR24,
-        b"XR30" => Format::XR30,
-        b"AR30" => Format::AR30,
-        _ => unreachable!("validated packed RGB format"),
-    }
+    Format::from_fourcc(bytes).expect("advertised format")
 }
 
 #[derive(Default)]
@@ -64,6 +60,8 @@ impl Copier {
         let device = Rc::new(Device::open(node)?);
         let mut formats = FORMATS.to_vec();
 
+        // Tiled modifiers only where the copier imports them: it is the
+        // fallback of every GPU buffer the renderer does not sample.
         for &(fourcc, _, _) in FORMATS {
             for modifier in device.copy_modifiers(format(fourcc))? {
                 if modifier.value != 0 {

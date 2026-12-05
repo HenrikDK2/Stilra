@@ -213,7 +213,10 @@ impl Drop for Work {
             (self.functions.destroy_image)(dev.device, self.image, null());
             (self.functions.destroy_buffer)(dev.device, self.buffer, null());
 
-            for memory in [self.image_mem, self.buffer_mem] {
+            for memory in [self.image_mem, self.buffer_mem]
+                .into_iter()
+                .chain(self.plane_mem)
+            {
                 (self.functions.free)(dev.device, memory, null());
             }
         }

@@ -2,7 +2,7 @@
 //! no host copy, no texture upload. The frame waits for the client's writes
 //! on the GPU (`Uploads::dmabuf`).
 use super::{Renderer, lost};
-use crate::handlers::linux_dmabuf::{Image, copier};
+use crate::handlers::linux_dmabuf::{Image, copier, yuv::conversion::Key};
 use crate::scale::Scale;
 use crate::state::{PixelStorage, State, Surface};
 use crate::trace::{Event, Trace};
@@ -19,7 +19,8 @@ use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 #[derive(Default)]
 pub(super) struct Imports {
     /// `None` remembers a failed import; that buffer keeps the copier path.
-    buffers: HashMap<WlBuffer, Option<DmabufTexture>>,
+    /// The conversion key of a Y'CbCr import rides along; a new key imports again.
+    buffers: HashMap<WlBuffer, (Option<DmabufTexture>, Option<Key>)>,
     /// Import outcome and surface id per first use, until the next compose
     /// moves them to the trace.
     events: Vec<(&'static str, u32)>,
@@ -32,14 +33,23 @@ pub(super) struct Imports {
 }
 
 impl Imports {
-    /// Imports `buffer` on first use. Returns whether the renderer samples it.
-    fn sample(&mut self, canvas: &Canvas, buffer: &WlBuffer, image: &Image, surface: u32) -> bool {
-        if let Some(entry) = self.buffers.get(buffer) {
-            return entry.is_some();
+    /// Imports `buffer` on first use, and a Y'CbCr buffer again when its
+    /// conversion `key` changed. Returns whether the renderer samples it.
+    fn sample(
+        &mut self,
+        canvas: &Canvas,
+        (buffer, image): (&WlBuffer, &Image),
+        surface: u32,
+        key: Option<Key>,
+    ) -> bool {
+        if let Some((texture, held)) = self.buffers.get(buffer)
+            && *held == key
+        {
+            return texture.is_some();
         }
 
         let texture = lost::check(lost::Point::Import)
-            .and_then(|_| import(canvas, image))
+            .and_then(|_| import(canvas, image, key))
             .map_err(|error| self.lost |= lost::is_lost(&error))
             .ok();
 
@@ -52,7 +62,7 @@ impl Imports {
         self.events.push((event, surface));
 
         let sampled = texture.is_some();
-        self.buffers.insert(buffer.clone(), texture);
+        self.buffers.insert(buffer.clone(), (texture, key));
 
         sampled
     }
@@ -85,7 +95,7 @@ impl Imports {
             return Ok(false);
         };
 
-        let Some(Some(texture)) = self.buffers.get(buffer) else {
+        let Some((Some(texture), _)) = self.buffers.get(buffer) else {
             return Ok(false);
         };
 
@@ -117,7 +127,7 @@ impl Imports {
     }
 }
 
-fn import(canvas: &Canvas, image: &Image) -> std::io::Result<DmabufTexture> {
+fn import(canvas: &Canvas, image: &Image, key: Option<Key>) -> std::io::Result<DmabufTexture> {
     let planes: Vec<Plane<'_>> = image
         .memory_planes()
         .map(|(fd, offset, stride)| Plane {
@@ -132,7 +142,10 @@ fn import(canvas: &Canvas, image: &Image) -> std::io::Result<DmabufTexture> {
         height: image.height as u32,
     };
 
-    canvas.import_dmabuf(size, copier::format(image.format), image.modifier, &planes)
+    let format = copier::format(image.format);
+    let ycbcr = key.map(Key::vulkan);
+
+    canvas.import_dmabuf(size, format, image.modifier, &planes, ycbcr)
 }
 
 /// Commit-time choice for the dma-buf on `surface.pending`: true for a GPU
@@ -160,7 +173,9 @@ pub(crate) fn needs_copy(gpu: &mut Option<Renderer>, surface: &Surface) -> bool 
         placement.is_ok_and(|placement| placement.is_identity(size))
     });
 
-    !(unscaled && gpu.import(buffer, image, surface.id))
+    let key = image.next_key(surface);
+
+    !(unscaled && gpu.import(buffer, image, surface.id, key))
 }
 
 /// A GPU dma-buf leaving a KMS plane: true when the Vulkan renderer composes and
@@ -181,7 +196,8 @@ pub(crate) fn adopt(state: &mut State, index: usize, buffer: &WlBuffer) -> bool 
         return false;
     };
 
-    let adopted = gpu.import(buffer, image, surface.id);
+    let key = image.current_key(surface);
+    let adopted = gpu.import(buffer, image, surface.id, key);
 
     if adopted {
         gpu.imports.stale_pixels(surface);
@@ -193,15 +209,19 @@ pub(crate) fn adopt(state: &mut State, index: usize, buffer: &WlBuffer) -> bool 
 impl Renderer {
     /// Imports `buffer` for sampling unless the renderer cannot draw it as is:
     /// ten-bit, inverted and larger-than-output buffers, and failed imports,
-    /// keep the copier path.
-    fn import(&mut self, buffer: &WlBuffer, image: &Image, surface: u32) -> bool {
+    /// keep the copier path. Y'CbCr buffers sample through the conversion
+    /// `key` (`Image::next_key` at commit, `Image::current_key` once applied).
+    fn import(&mut self, buffer: &WlBuffer, image: &Image, surface: u32, key: Option<Key>) -> bool {
         let (width, height) = self.canvas.size();
         let eligible = !image.inverted
             && image.format[2] != b'3'
             && image.width as u32 <= width
             && image.height as u32 <= height;
 
-        eligible && self.imports.sample(&self.canvas, buffer, image, surface)
+        eligible
+            && self
+                .imports
+                .sample(&self.canvas, (buffer, image), surface, key)
     }
 }
 
@@ -265,8 +285,16 @@ pub(crate) fn sampled(
         return false;
     };
 
-    let imported =
-        !surface.scaling.resample && matches!(gpu.imports.buffers.get(buffer), Some(Some(_)));
+    let image = buffer.data::<Image>();
+    let key = image.and_then(|image| image.current_key(surface));
+
+    // A Y'CbCr import made under an older representation imports again.
+    let imported = !surface.scaling.resample
+        && match (gpu.imports.buffers.get(buffer), image) {
+            (Some((Some(_), held)), _) if *held == key => true,
+            (Some((Some(_), _)), Some(image)) => gpu.import(buffer, image, surface.id, key),
+            _ => false,
+        };
 
     if imported {
         gpu.imports.stale_pixels(surface);

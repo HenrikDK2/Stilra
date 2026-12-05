@@ -35,8 +35,16 @@ impl State {
             s.tearing.current = hint;
         }
 
-        s.apply_representation(&mut self.trace);
+        let reconvert =
+            s.apply_representation(&mut self.trace) && !matches!(s.pending, Some(Some(_)));
+
+        // A new representation alone converts the shown Y'CbCr buffer again.
+        if reconvert {
+            self.reconvert_yuv(index);
+        }
+
         self.commit_cursor_surface(index);
+
         let s = &mut self.surfaces[index];
         s.apply_color(&mut self.trace);
 

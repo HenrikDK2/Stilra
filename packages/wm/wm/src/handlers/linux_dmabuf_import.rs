@@ -34,6 +34,19 @@ impl Image {
         surface
             .solid_rows
             .resize(if surface.alpha { h as usize } else { 0 }, None);
+
+        // Y'CbCr without a mapping or a host copy shows the placeholder below.
+        if let Some(yuv) = &self.yuv
+            && !fallback
+        {
+            let copy = surface.dma.active_copy.take();
+            let pixels = copy.as_ref().and_then(|copy| copy.pixels().ok()?);
+            let ok = self.import_yuv(yuv, surface, (w, h), pixels);
+            surface.dma.active_copy = copy;
+
+            return ok;
+        }
+
         if self.map.is_some() && sync_start(self.fd.as_fd(), Access::Read).is_err() {
             return false;
         }
@@ -117,8 +130,8 @@ impl State {
         let surface = &mut self.surfaces[index];
         let w = image.width.min(max_w);
         let h = image.height.min(max_h);
-        let alpha = image.format[0] == b'A';
-        let ten_bit = image.format[2] == b'3';
+        let alpha = image.alpha();
+        let ten_bit = image.ten_bit();
         let new_image = !surface.mapped
             || (
                 surface.image_w,

@@ -190,7 +190,12 @@ requests!(
 );
 
 impl RepresentationState {
-    fn next(&self) -> SurfaceRepresentation {
+    /// The representation applied by the last commit.
+    pub fn current(&self) -> SurfaceRepresentation {
+        self.current
+    }
+
+    pub(crate) fn next(&self) -> SurfaceRepresentation {
         self.pending
             .unwrap_or_default()
             .apply(self.cached.unwrap_or(self.current))
@@ -221,6 +226,26 @@ impl State {
 }
 
 impl Surface {
+    /// The next commit shows an RGB buffer (shm, or a dma-buf in a packed RGB format).
+    pub fn next_buffer_is_rgb(&self) -> bool {
+        let yuv = |buffer: &wayland_server::protocol::wl_buffer::WlBuffer| {
+            buffer
+                .data::<super::linux_dmabuf::Image>()
+                .is_some_and(|image| image.yuv.is_some())
+        };
+
+        let attached = self
+            .pending
+            .as_ref()
+            .or_else(|| self.sub.as_ref().and_then(|sub| sub.buffer.as_ref()));
+
+        match attached {
+            Some(Some(buffer)) => !yuv(buffer),
+            Some(None) => false,
+            None => self.has_committed_buffer && !self.dma.current.as_ref().is_some_and(yuv),
+        }
+    }
+
     pub fn validate_representation(&self, has_rgb: bool) -> bool {
         if has_rgb && let Some(state) = &self.representation {
             let next = state.next();
@@ -239,9 +264,10 @@ impl Surface {
         true
     }
 
-    pub fn apply_representation(&mut self, trace: &mut Trace) {
+    /// Applies the pending or cached representation; true when it changed.
+    pub fn apply_representation(&mut self, trace: &mut Trace) -> bool {
         let Some(state) = &mut self.representation else {
-            return;
+            return false;
         };
 
         let next = if self.sub.is_some() {
@@ -250,8 +276,10 @@ impl Surface {
             state.pending.take().map(|next| next.apply(state.current))
         };
 
+        let changed = next.is_some_and(|next| next != state.current);
+
         if let Some(next) = next
-            && next != state.current
+            && changed
         {
             state.current = next;
             trace.push(Event::ColorRepresentation(RepresentationChange(
@@ -266,6 +294,8 @@ impl Surface {
         {
             self.representation = None;
         }
+
+        changed
     }
 }
 

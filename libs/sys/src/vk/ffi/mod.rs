@@ -98,6 +98,7 @@ mod host;
 mod instance;
 mod pass;
 mod pipeline;
+mod ycbcr;
 
 pub(super) use command::*;
 pub(super) use descriptor::*;
@@ -108,3 +109,4 @@ pub(super) use host::*;
 pub(super) use instance::*;
 pub(super) use pass::*;
 pub(super) use pipeline::*;
+pub(super) use ycbcr::*;

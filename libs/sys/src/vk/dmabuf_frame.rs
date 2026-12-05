@@ -5,6 +5,7 @@ use super::dmabuf_texture::DmabufTexture;
 use super::external::{FOREIGN_FAMILY, import_wait};
 use super::ffi::*;
 use super::texture::{VK_ACCESS_SHADER_READ_BIT, VK_IMAGE_LAYOUT_GENERAL, color_range};
+use super::ycbcr::YcbcrPipelines;
 use super::{QuadPipelines, Uploads, check};
 use crate::dmabuf::{Access, export_sync_file, import_sync_file, sync_file_ready};
 use std::io::Result;
@@ -56,12 +57,13 @@ impl DmabufFrame {
         self.waiting = 0;
     }
 
-    /// Descriptor set of the dma-buf drawn as surface `id` this frame.
-    pub fn set(&self, id: u32) -> Option<Handle> {
+    /// Descriptor set of the dma-buf drawn as surface `id` this frame, and the
+    /// Y'CbCr pipelines it is drawn with.
+    pub fn binding(&self, id: u32) -> Option<(Handle, Option<&YcbcrPipelines>)> {
         self.entries
             .iter()
             .find(|(entry, _, _)| *entry == id)
-            .map(|(_, _, set)| *set)
+            .map(|(_, texture, set)| (*set, texture.0.ycbcr()))
     }
 
     /// Semaphores and stage masks the frame's submission waits on.

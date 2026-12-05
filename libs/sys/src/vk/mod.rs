@@ -24,18 +24,21 @@ mod ffi;
 mod format;
 mod instance;
 mod loader;
+mod pipeline_build;
 mod pipelines;
 mod quad;
 mod scanout;
 pub use scanout::ScanoutImage;
 mod target;
+mod ycbcr;
 use ffi::*;
 pub use format::{Format, Modifier};
 use instance::Instance;
 pub use pipelines::QuadPipelines;
 use std::io::{Error, Result};
-use std::ptr::{null, null_mut};
+use std::ptr::{from_mut, from_ref, null, null_mut};
 pub use target::OutputTarget;
+pub use ycbcr::{ChromaSite, Ycbcr, YcbcrModel};
 
 /// Linux render-node st_rdev. Zero selects the CPU driver (lavapipe).
 pub type DevT = u64;
@@ -76,6 +79,8 @@ pub struct Device {
     family: u32,
     /// External host copies are available (see `SelectedDevice::copy_supported`).
     copy_supported: bool,
+    /// `samplerYcbcrConversion` is enabled: the renderer samples Y'CbCr images.
+    ycbcr_supported: bool,
     pool: Handle,
     /// Empty simultaneous-use command buffer submitted by `Device::submit`.
     buffer: Handle,
@@ -108,7 +113,29 @@ impl Device {
             extensions.extend(instance::COPY_EXTENSIONS.map(|name| name.as_ptr()));
         }
 
+        // Y'CbCr sampling is optional: without it those buffers take the host copy.
+        let mut ycbcr = PhysicalDeviceSamplerYcbcrConversionFeatures::default();
+        let mut features = PhysicalDeviceFeatures2 {
+            p_next: from_mut(&mut ycbcr).cast(),
+            ..Default::default()
+        };
+
+        // SAFETY: the physical device belongs to the instance; the output chain
+        // lives on this stack frame.
+        unsafe { (instance.functions.features)(selected.physical, &mut features) };
+
+        let ycbcr_supported = ycbcr.sampler_ycbcr_conversion != 0;
+        let enable = PhysicalDeviceSamplerYcbcrConversionFeatures {
+            sampler_ycbcr_conversion: 1,
+            ..Default::default()
+        };
+
         let info = DeviceCreateInfo {
+            p_next: if ycbcr_supported {
+                from_ref(&enable).cast()
+            } else {
+                null()
+            },
             queue_create_info_count: 1,
             p_queue_create_infos: &queue,
             enabled_extension_count: extensions.len() as u32,
@@ -141,6 +168,7 @@ impl Device {
             queue: null_mut(),
             family: selected.family,
             copy_supported: selected.copy_supported,
+            ycbcr_supported,
             pool: null_mut(),
             buffer: null_mut(),
             slots: Vec::new(),

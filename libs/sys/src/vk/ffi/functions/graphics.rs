@@ -80,6 +80,10 @@ dispatch!(GraphicsFns {
     ) -> (),
     create_sampler: "vkCreateSampler"(Handle, *const SamplerCreateInfo, Alloc, *mut Handle) -> i32,
     destroy_sampler: "vkDestroySampler"(Handle, Handle, Alloc) -> (),
+    create_conversion: "vkCreateSamplerYcbcrConversion"(
+        Handle, *const SamplerYcbcrConversionCreateInfo, Alloc, *mut Handle
+    ) -> i32,
+    destroy_conversion: "vkDestroySamplerYcbcrConversion"(Handle, Handle, Alloc) -> (),
     create_descriptors: "vkCreateDescriptorPool"(
         Handle, *const DescriptorPoolCreateInfo, Alloc, *mut Handle
     ) -> i32,

@@ -130,6 +130,7 @@ dispatch!(InstanceFns {
     external_sem: "vkGetPhysicalDeviceExternalSemaphoreProperties"(
         Handle, *const PhysicalDeviceExternalSemaphoreInfo, *mut ExternalSemaphoreProperties
     ) -> (),
+    features: "vkGetPhysicalDeviceFeatures2"(Handle, *mut PhysicalDeviceFeatures2) -> (),
     formats: "vkGetPhysicalDeviceFormatProperties2"(Handle, u32, *mut FormatProperties2) -> (),
     image: "vkGetPhysicalDeviceImageFormatProperties2"(
         Handle, *const PhysicalDeviceImageFormatInfo2, *mut ImageFormatProperties2
@@ -174,6 +175,10 @@ dispatch!(CopyFns {
     alloc: "vkAllocateMemory"(Handle, *const MemoryAllocateInfo, Alloc, *mut Handle) -> i32,
     free: "vkFreeMemory"(Handle, Handle, Alloc) -> (),
     bind_image: "vkBindImageMemory"(Handle, Handle, Handle, u64) -> i32,
+    bind_images: "vkBindImageMemory2"(Handle, u32, *const BindImageMemoryInfo) -> i32,
+    plane_req: "vkGetImageMemoryRequirements2"(
+        Handle, *const ImageMemoryRequirementsInfo2, *mut MemoryRequirements2
+    ) -> (),
     bind_buffer: "vkBindBufferMemory"(Handle, Handle, Handle, u64) -> i32,
     host_props: "vkGetMemoryHostPointerPropertiesEXT"(
         Handle, u32, Handle, *mut MemoryHostPointerPropertiesEXT

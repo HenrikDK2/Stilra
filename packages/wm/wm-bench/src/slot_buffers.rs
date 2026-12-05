@@ -58,10 +58,10 @@ impl<'a> SlotBuffers<'a> {
         })
     }
 
-    /// True for device images: they are filled once, and frames only reattach them,
-    /// like a game's swapchain images after rendering.
+    /// True for device images and static Y'CbCr images: they are filled once, and
+    /// frames only reattach them, like a game's swapchain images after rendering.
     pub(crate) fn fixed(&self) -> bool {
-        matches!(self.exporter, Exporter::Gpu(..))
+        matches!(self.exporter, Exporter::Gpu(..)) || udmabuf::yuv_requested()
     }
 
     /// The buffer of slot `index`, whose pixels `file` holds; GPU images copy
@@ -73,6 +73,9 @@ impl<'a> SlotBuffers<'a> {
         let buffer = match &self.exporter {
             Exporter::Gpu(manager, exporter) => {
                 exporter.buffer(manager, &packed(initial, layout), layout, self.queue_handle)?
+            }
+            Exporter::Udmabuf(manager, exporter) if udmabuf::yuv_requested() => {
+                exporter.nv12_buffer(manager, self.file, offset, layout, self.queue_handle)?
             }
             Exporter::Udmabuf(manager, exporter) => {
                 exporter.buffer(manager, self.file, offset, layout, self.queue_handle)?

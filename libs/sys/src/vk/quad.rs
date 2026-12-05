@@ -47,10 +47,10 @@ impl Paint<'_> {
     ) -> Result<()> {
         self.set_area(viewport, scissor)?;
         let canvas = &self.canvas;
-        let set = canvas
+        let (set, ycbcr) = canvas
             .dmabufs
-            .set(id)
-            .or_else(|| canvas.textures.get(&id).map(|texture| texture.set))
+            .binding(id)
+            .or_else(|| canvas.textures.get(&id).map(|texture| (texture.set, None)))
             .ok_or_else(|| Error::other("unknown texture"))?;
         let graphics = &canvas.target.graphics;
         let functions = &graphics.functions;
@@ -65,8 +65,13 @@ impl Paint<'_> {
             ),
         };
 
-        let pipeline = graphics.pipelines[index];
-        let layout = graphics.layout;
+        // Y'CbCr textures sample through their conversion's pipelines.
+        let (pipeline, layout) = match ycbcr {
+            Some(ycbcr) if index == ROUNDED_PIPELINE => (ycbcr.rounded, ycbcr.layout),
+            Some(ycbcr) => (ycbcr.blit, ycbcr.layout),
+            None => (graphics.pipelines[index], graphics.layout),
+        };
+
         let first_set = 0;
         let set_count = 1;
 

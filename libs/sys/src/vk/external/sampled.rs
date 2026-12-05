@@ -23,7 +23,7 @@ impl SampledImage {
     ) -> Result<Self> {
         let mut work = Work::new(dev)?;
         let usage = VK_IMAGE_USAGE_SAMPLED_BIT;
-        work.import_image(size, format.raw(), modifier, planes, usage)?;
+        work.import_image(size, format, modifier, planes, usage)?;
 
         Ok(Self { work })
     }

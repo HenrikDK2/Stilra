@@ -28,6 +28,8 @@ pub(crate) struct Pending {
     /// (`State::import_lease`); later commits queue behind it.
     pub(super) restoring: bool,
     pub(super) spare: Option<stilra_sys::vk::external::HostBuffer>,
+    /// Scratch of the Y'CbCr decode; allocated on the first YCbCr commit.
+    pub(super) yuv: Option<super::yuv::Decoding>,
     pub current: Option<WlBuffer>,
 }
 

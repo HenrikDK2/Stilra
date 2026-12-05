@@ -11,7 +11,7 @@ pub struct Subsurface {
     place: Option<(WlSurface, bool)>,
     cached: bool,
     opaque: Option<crate::effects::Region>,
-    buffer: Option<Option<wl_buffer::WlBuffer>>,
+    pub(super) buffer: Option<Option<wl_buffer::WlBuffer>>,
     lease: Option<crate::render::direct::DirectPresent>,
     damage: Damage,
     callbacks: usize,
@@ -148,14 +148,7 @@ impl State {
             return;
         }
 
-        if s.representation.is_some()
-            && !s.validate_representation(
-                s.pending
-                    .as_ref()
-                    .or_else(|| s.sub.as_ref().and_then(|sub| sub.buffer.as_ref()))
-                    .map_or(s.has_committed_buffer, Option::is_some),
-            )
-        {
+        if s.representation.is_some() && !s.validate_representation(s.next_buffer_is_rgb()) {
             return;
         }
 

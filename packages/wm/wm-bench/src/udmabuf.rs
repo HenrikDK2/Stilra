@@ -3,7 +3,7 @@
 //! The compositor imports these through its dmabuf path, which is the path a GPU
 //! client uses, while the bench keeps writing frames into the memfd with plain writes.
 use crate::{Result, surface::Surface};
-use std::{fs::File, os::fd::AsFd};
+use std::{fs::File, os::fd::AsFd, os::unix::fs::FileExt};
 
 use stilra_sys::dmabuf::Udmabuf;
 use wayland_client::{Connection, Dispatch, QueueHandle, delegate_noop, protocol::wl_buffer};
@@ -44,10 +44,22 @@ impl Dispatch<params::ZwpLinuxBufferParamsV1, ()> for Surface {
     );
 }
 
-/// True when the environment asks for udmabuf-backed buffers.
+/// True when the environment asks for udmabuf-backed buffers (`yuv` included).
 pub(crate) fn requested() -> bool {
-    std::env::var(BUFFER_KIND_VARIABLE).as_deref() == Ok("udmabuf")
+    matches!(
+        std::env::var(BUFFER_KIND_VARIABLE).as_deref(),
+        Ok("udmabuf" | "yuv")
+    )
 }
+
+/// True for `WM_BENCH_BUFFER=yuv`: static NV12 udmabufs, so each commit measures the
+/// compositor's Y'CbCr import.
+pub(crate) fn yuv_requested() -> bool {
+    std::env::var(BUFFER_KIND_VARIABLE).as_deref() == Ok("yuv")
+}
+
+/// `NV12` fourcc.
+const NV12: u32 = u32::from_le_bytes(*b"NV12");
 
 /// Pixel geometry of one buffer.
 #[derive(Clone, Copy)]
@@ -75,6 +87,62 @@ impl Exporter {
         Ok(Self {
             device: Udmabuf::open()?,
         })
+    }
+
+    /// A static NV12 image (luma ramp, flat chroma) in the `layout` range of `file`
+    /// starting at `offset`: luma plane first, then the interleaved chroma plane.
+    pub(crate) fn nv12_buffer(
+        &self,
+        manager: &ZwpLinuxDmabufV1,
+        file: &File,
+        offset: i32,
+        layout: Layout,
+        queue_handle: &QueueHandle<Surface>,
+    ) -> Result<wl_buffer::WlBuffer> {
+        let (width, height) = (layout.width as usize, layout.height as usize);
+        let luma_bytes = width * height;
+        let mut image = vec![128u8; luma_bytes + luma_bytes / 2];
+
+        for (row, line) in image[..luma_bytes].chunks_mut(width).enumerate() {
+            line.fill(16 + (row * 219 / height) as u8);
+        }
+
+        file.write_all_at(&image, offset as u64)?;
+
+        let bytes = i64::from(layout.stride) * i64::from(layout.height);
+        let dmabuf = self
+            .device
+            .create(file.as_fd(), offset as u64, bytes as u64)?;
+
+        let request = manager.create_params(queue_handle, ());
+        request.add(
+            dmabuf.as_fd(),
+            0,
+            0,
+            layout.width as u32,
+            0,
+            LINEAR_MODIFIER,
+        );
+        request.add(
+            dmabuf.as_fd(),
+            1,
+            luma_bytes as u32,
+            layout.width as u32,
+            0,
+            LINEAR_MODIFIER,
+        );
+
+        let buffer = request.create_immed(
+            layout.width,
+            layout.height,
+            NV12,
+            Flags::empty(),
+            queue_handle,
+            (),
+        );
+        request.destroy();
+
+        Ok(buffer)
     }
 
     /// One compositor-visible buffer over the pixels of `file` starting at `offset`.

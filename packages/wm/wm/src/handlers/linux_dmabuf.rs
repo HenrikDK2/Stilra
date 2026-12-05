@@ -19,6 +19,8 @@ mod import;
 mod lease;
 #[path = "linux_dmabuf_params.rs"]
 mod parameters;
+#[path = "linux_dmabuf_yuv.rs"]
+pub(crate) mod yuv;
 pub(crate) use parameters::Image;
 
 const FORMATS: &[([u8; 4], u64, u32)] = &[
@@ -26,6 +28,11 @@ const FORMATS: &[([u8; 4], u64, u32)] = &[
     (*b"AR24", 0, 1),
     (*b"XR30", 0, 1),
     (*b"AR30", 0, 1),
+    // Y'CbCr: decoded on the CPU from system-memory dma-bufs (`yuv`).
+    (*b"NV12", 0, 2),
+    (*b"P010", 0, 2),
+    (*b"YUYV", 0, 1),
+    (*b"YU12", 0, 3),
 ];
 type Accounts = std::collections::HashMap<
     wayland_server::backend::ClientId,
