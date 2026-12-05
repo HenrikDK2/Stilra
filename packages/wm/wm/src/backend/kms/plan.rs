@@ -2,7 +2,7 @@ mod discover;
 mod hdr;
 mod inputs;
 mod snapshot;
-pub(super) use inputs::readable_inputs;
+pub(super) use inputs::{ReadableInput, readable_inputs};
 use std::path::PathBuf;
 use stilra_sys::drm::{Card, Connector, Mode};
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;

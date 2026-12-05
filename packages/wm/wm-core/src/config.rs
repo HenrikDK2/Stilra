@@ -11,6 +11,7 @@ mod animations;
 mod app;
 mod color;
 mod combo;
+mod input;
 mod outline;
 mod parser;
 mod screenshare;
@@ -19,6 +20,7 @@ pub use animations::{Animations, Curve, Motion};
 pub use app::{App, Effects, Window, command_words};
 pub use color::{ColorTuning, Moment, NightLight, Phase, TimeOfYear};
 pub use combo::{Combo, HostKey};
+pub use input::{DEFAULT_REPEAT, InputRule, repeat as key_repeat, resolve as resolve_input};
 pub use outline::Outline;
 pub use parser::Diagnostic;
 pub use screenshare::{
@@ -128,6 +130,9 @@ pub struct Config {
     pub window: Effects,
     pub outline: Outline,
     pub animations: Animations,
+    pub input: Vec<InputRule>,
+    /// `workspace-swipe`: whether three- and four-finger swipes switch workspaces; default yes.
+    pub workspace_swipe: Option<bool>,
     pub apps: Vec<App>,
     pub layouts: Vec<Layout>,
     pub keys: Keys,

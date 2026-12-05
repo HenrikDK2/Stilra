@@ -277,6 +277,10 @@ impl<'a> Parser<'a> {
                 Err(problem) => self.errors.push(problem),
             },
             "animations" => self.animations_switch(value),
+            "workspace-swipe" => match value.flag("a swipe setting", "yes", "no") {
+                Ok(on) => self.config.workspace_swipe = Some(on),
+                Err(problem) => self.errors.push(problem),
+            },
             "wallpaper" => match value.flag("a wallpaper setting", "on", "off") {
                 Ok(on) => self.config.wallpaper_off = !on,
                 Err(problem) => self.errors.push(problem),

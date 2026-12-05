@@ -17,6 +17,7 @@ stilra-desktop = { path = "libs/desktop" }
 stilra-font = { path = "libs/font" }
 stilra-icons = { path = "libs/icons" }
 stilra-image = { path = "libs/image" }
+stilra-input = { path = "libs/input" }
 stilra-keymap = { path = "libs/keymap" }
 stilra-os = { path = "libs/os" }
 stilra-panel-protocol = { path = "libs/panel-protocol" }

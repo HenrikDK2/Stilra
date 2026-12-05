@@ -1,0 +1,129 @@
+//! Mouse: relative motion, buttons and wheels.
+
+use crate::{Accel, Event, Raw, ScrollMethod, Settings, codes::*};
+
+/// Pixels one wheel detent scrolls.
+const WHEEL_PX_PER_DETENT: f64 = 10.0;
+/// Pixels one device unit scrolls while the scroll button is held.
+const BUTTON_SCROLL_PX_PER_UNIT: f64 = 1.0;
+/// Longest frame gap that counts for speed.
+const LONGEST_FRAME_US: u64 = 100_000;
+
+/// Decodes one mouse.
+///
+/// ```
+/// use stilra_input::{Event, Mouse, Raw, Settings, codes::*};
+///
+/// let mut mouse = Mouse::new(Settings::mouse());
+/// let mut events = Vec::new();
+/// let mut feed = |kind, code, value| {
+///     mouse.event(Raw { time_us: 8_000, kind, code, value }, &mut |e| events.push(e));
+/// };
+///
+/// feed(EV_REL, REL_X, 5);
+/// feed(EV_SYN, SYN_REPORT, 0);
+/// assert_eq!(events, [Event::Motion { dx: 5.0, dy: 0.0 }]);
+/// ```
+pub struct Mouse {
+    settings: Settings,
+    accel: Accel,
+    /// Motion since the last frame, in device units.
+    pending: (i32, i32),
+    last_frame_us: u64,
+    scroll_button_down: bool,
+    scrolling: bool,
+}
+
+impl Mouse {
+    pub fn new(settings: Settings) -> Self {
+        Self {
+            settings,
+            accel: Accel::new(settings.profile, settings.speed),
+            pending: (0, 0),
+            last_frame_us: 0,
+            scroll_button_down: false,
+            scrolling: false,
+        }
+    }
+
+    pub fn configure(&mut self, settings: Settings) {
+        self.settings = settings;
+        self.accel = Accel::new(settings.profile, settings.speed);
+    }
+
+    pub fn event(&mut self, raw: Raw, out: &mut impl FnMut(Event)) {
+        match (raw.kind, raw.code) {
+            (EV_REL, REL_X) => self.pending.0 += raw.value,
+            (EV_REL, REL_Y) => self.pending.1 += raw.value,
+            (EV_REL, REL_WHEEL) => self.wheel(0.0, -f64::from(raw.value), out),
+            (EV_REL, REL_HWHEEL) => self.wheel(f64::from(raw.value), 0.0, out),
+            (EV_KEY, code @ BTN_LEFT..=BTN_TASK) if raw.value != 2 => {
+                self.button(code, raw.value == 1, out)
+            }
+            (EV_SYN, SYN_REPORT) => self.frame(raw.time_us, out),
+            _ => {}
+        }
+    }
+
+    fn wheel(&mut self, dx: f64, dy: f64, out: &mut impl FnMut(Event)) {
+        let direction = if self.settings.scroll.natural {
+            -1.0
+        } else {
+            1.0
+        };
+
+        out(Event::Wheel {
+            dx: dx * WHEEL_PX_PER_DETENT * direction,
+            dy: dy * WHEEL_PX_PER_DETENT * direction,
+        });
+    }
+
+    fn button(&mut self, code: u16, down: bool, out: &mut impl FnMut(Event)) {
+        let scroll_button =
+            code == BTN_MIDDLE && self.settings.scroll.method == ScrollMethod::OnButtonDown;
+
+        if scroll_button {
+            self.scroll_button_down = down;
+
+            if !down && std::mem::take(&mut self.scrolling) {
+                out(Event::ScrollEnd);
+                return;
+            }
+        }
+
+        out(Event::Button { code, down });
+    }
+
+    fn frame(&mut self, time_us: u64, out: &mut impl FnMut(Event)) {
+        let elapsed = time_us.saturating_sub(self.last_frame_us);
+        self.last_frame_us = time_us;
+
+        let (dx, dy) = std::mem::take(&mut self.pending);
+
+        if dx == 0 && dy == 0 {
+            return;
+        }
+
+        if self.scroll_button_down {
+            self.scrolling = true;
+
+            let direction = if self.settings.scroll.natural {
+                -1.0
+            } else {
+                1.0
+            };
+
+            out(Event::Scroll {
+                dx: f64::from(dx) * BUTTON_SCROLL_PX_PER_UNIT * direction,
+                dy: f64::from(dy) * BUTTON_SCROLL_PX_PER_UNIT * direction,
+            });
+            return;
+        }
+
+        let (dx, dy) =
+            self.accel
+                .apply(f64::from(dx), f64::from(dy), elapsed.min(LONGEST_FRAME_US));
+
+        out(Event::Motion { dx, dy });
+    }
+}

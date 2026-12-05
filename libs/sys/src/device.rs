@@ -15,6 +15,8 @@ const DEV_INPUT: &str = "/dev/input";
 // linux/input-event-codes.h bits in the lowest capability word.
 const KEY_A_BIT: u64 = 1 << 30;
 const REL_X_BIT: u64 = 1 << 0;
+const ABS_XY_BITS: u64 = 0b11;
+const ABS_MT_XY_BITS: u64 = 0b11 << 0x35;
 const REL_Y_BIT: u64 = 1 << 1;
 
 #[derive(Debug)]
@@ -27,6 +29,8 @@ pub struct Card {
 pub struct Input {
     pub keyboard: bool,
     pub relative_pointer: bool,
+    /// Absolute X/Y or multitouch positions: touchpad, touchscreen or tablet.
+    pub absolute: bool,
     pub node: PathBuf,
     pub name: String,
 }
@@ -98,10 +102,13 @@ fn read_input(event_name: &str) -> io::Result<Input> {
     let capabilities = device.join("capabilities");
     let keys = lowest_capability_word(&capabilities, "key")?;
     let relative = lowest_capability_word(&capabilities, "rel")?;
+    let absolute = lowest_capability_word(&capabilities, "abs")?;
 
     Ok(Input {
         keyboard: keys & KEY_A_BIT != 0,
         relative_pointer: relative & (REL_X_BIT | REL_Y_BIT) == REL_X_BIT | REL_Y_BIT,
+        absolute: absolute & ABS_XY_BITS == ABS_XY_BITS
+            || absolute & ABS_MT_XY_BITS == ABS_MT_XY_BITS,
         node: Path::new(DEV_INPUT).join(event_name),
         name: name.trim_end().into(),
     })

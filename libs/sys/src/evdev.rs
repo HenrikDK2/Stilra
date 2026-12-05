@@ -4,6 +4,10 @@ use crate::{
     syscall::{O_NONBLOCK, check, io_read, io_write, ioctl},
 };
 
+mod kind;
+
+pub use kind::{AbsoluteRange, Kind};
+
 use std::{
     fs::{File, OpenOptions},
     io::{self, Read},

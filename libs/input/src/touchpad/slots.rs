@@ -1,0 +1,115 @@
+//! Multitouch protocol B contact slots.
+
+use crate::codes::*;
+
+/// Contacts tracked at once; further slots are ignored.
+pub(super) const MAX_SLOTS: usize = 5;
+
+/// One finger on the pad, positions in device units.
+#[derive(Debug, Clone, Copy, Default)]
+pub(super) struct Slot {
+    pub active: bool,
+    /// Ignored for good: palm, edge contact or touch while typing.
+    pub palm: bool,
+    /// Touched down since the last frame.
+    pub fresh: bool,
+    pub x: i32,
+    pub y: i32,
+    pub last_x: i32,
+    pub last_y: i32,
+    pub start_x: i32,
+}
+
+impl Slot {
+    /// Counts as a finger for gestures.
+    pub fn live(&self) -> bool {
+        self.active && !self.palm
+    }
+}
+
+/// Slot table filled from `ABS_MT_*` records, read at each frame end.
+#[derive(Debug)]
+pub(super) struct Slots {
+    pub items: [Slot; MAX_SLOTS],
+    current: Option<usize>,
+}
+
+impl Default for Slots {
+    /// The kernel starts at slot 0 and announces only changes.
+    fn default() -> Self {
+        Self {
+            items: [Slot::default(); MAX_SLOTS],
+            current: Some(0),
+        }
+    }
+}
+
+impl Slots {
+    /// Applies one `EV_ABS` record; other axes are not contact state.
+    pub fn absolute(&mut self, code: u16, value: i32) {
+        if code == ABS_MT_SLOT {
+            self.current = usize::try_from(value).ok().filter(|&slot| slot < MAX_SLOTS);
+
+            return;
+        }
+
+        let Some(slot) = self.current.map(|index| &mut self.items[index]) else {
+            return;
+        };
+
+        match code {
+            ABS_MT_TRACKING_ID if value >= 0 => {
+                *slot = Slot {
+                    active: true,
+                    fresh: true,
+                    ..Slot::default()
+                };
+            }
+            ABS_MT_TRACKING_ID => slot.active = false,
+            ABS_MT_POSITION_X => slot.x = value,
+            ABS_MT_POSITION_Y => slot.y = value,
+            ABS_MT_TOOL_TYPE => slot.palm |= value == MT_TOOL_PALM,
+            _ => {}
+        }
+    }
+
+    pub fn live(&self) -> impl Iterator<Item = &Slot> {
+        self.items.iter().filter(|slot| slot.live())
+    }
+
+    /// Makes the current positions the reference for the next frame's motion.
+    pub fn reset_reference(&mut self) {
+        for slot in &mut self.items {
+            slot.last_x = slot.x;
+            slot.last_y = slot.y;
+        }
+    }
+
+    /// Average movement of live fingers since the reference, in device units.
+    pub fn mean_motion(&self) -> (f64, f64) {
+        let count = self.live().count().max(1) as f64;
+        let (dx, dy) = self.live().fold((0, 0), |(dx, dy), slot| {
+            (dx + slot.x - slot.last_x, dy + slot.y - slot.last_y)
+        });
+
+        (f64::from(dx) / count, f64::from(dy) / count)
+    }
+
+    /// The two live fingers as `((x, y), (x, y))` in device units.
+    pub fn pair(&self) -> Option<((f64, f64), (f64, f64))> {
+        let mut fingers = self
+            .live()
+            .map(|slot| (f64::from(slot.x), f64::from(slot.y)));
+
+        Some((fingers.next()?, fingers.next()?))
+    }
+
+    /// The same two fingers at the reference positions.
+    pub fn reference_pair(&self) -> Option<((f64, f64), (f64, f64))> {
+        let mut fingers = self
+            .live()
+            .map(|slot| (f64::from(slot.last_x), f64::from(slot.last_y)));
+
+        Some((fingers.next()?, fingers.next()?))
+    }
+}

@@ -2,6 +2,7 @@
 
 mod app;
 mod columns;
+mod input;
 mod keybinds;
 mod layout;
 mod screenshare;
@@ -22,6 +23,7 @@ pub(super) enum BlockKind {
     Window,
     Animations,
     Output,
+    Input,
     /// Read by the `files` process; the compositor skips the body, nested blocks included.
     Files,
     Screenshare,
@@ -44,6 +46,7 @@ impl BlockKind {
             "window" => Self::Window,
             "animations" => Self::Animations,
             "output" => Self::Output,
+            "input" => Self::Input,
             "files" => Self::Files,
             "screenshare" => Self::Screenshare,
             "exclude" => Self::Exclude,
@@ -63,6 +66,7 @@ impl BlockKind {
             Self::Window => "window",
             Self::Animations => "animations",
             Self::Output => "output",
+            Self::Input => "input",
             Self::Files => "files",
             Self::Screenshare => "screenshare",
             Self::Exclude => "exclude",
@@ -79,7 +83,7 @@ impl BlockKind {
     /// every other header is the kind alone.
     pub(super) fn accepts_name(self, named: bool) -> bool {
         match self {
-            Self::Layout | Self::App => named,
+            Self::Layout | Self::App | Self::Input => named,
             Self::Output => true,
             Self::Exclude => true,
             _ => !named,
@@ -197,6 +201,7 @@ impl<'a> Block<'a> {
             }
             BlockKind::Gaps => config.gaps = self.gaps,
             BlockKind::Output => config.color.night = super::night::parse(&self.fields, errors),
+            BlockKind::Input => self.finish_input(config, errors),
             BlockKind::Wallpaper => config.wallpaper = super::wallpaper::parse(self, errors),
             BlockKind::Layout => self.finish_layout(config, errors),
             BlockKind::Exclude => self.finish_exclude(config, errors),
@@ -242,6 +247,9 @@ impl<'a> Block<'a> {
             }
             BlockKind::Animations if !ANIMATIONS.contains(&key.text) => {
                 errors.push(key.unknown(SETTING, ANIMATIONS));
+            }
+            BlockKind::Input if !INPUT.contains(&key.text) => {
+                errors.push(key.unknown(SETTING, INPUT));
             }
             BlockKind::Exclude if !EXCLUDE.contains(&key.text) => {
                 errors.push(key.unknown(SETTING, EXCLUDE));

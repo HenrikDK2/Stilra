@@ -44,6 +44,10 @@ pub(super) fn run(mode: &str) -> Option<Result<(), Box<dyn std::error::Error>>> 
         return Some(open_client::run());
     }
 
+    if mode == "input" {
+        return Some(input_client::run());
+    }
+
     if mode == "blur" {
         return Some(blur_client::run());
     }

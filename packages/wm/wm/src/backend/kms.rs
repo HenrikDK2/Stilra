@@ -4,12 +4,14 @@ mod dispatch;
 mod draw;
 mod gpu_target;
 pub(crate) mod plan;
+mod routed;
 pub(crate) mod scanout;
 mod target;
 use crate::state::State;
 use buffer::Buffer;
 use plan::Result;
 pub use plan::{Options, Plan};
+use routed::Routed;
 use std::{io, os::fd::AsFd};
 use stilra_sys::{
     device::vt::Console,
@@ -36,6 +38,8 @@ struct KeyboardPointer {
     device: evdev::Device,
     pressed: [bool; 280],
     dropped: bool,
+    /// Set for devices decoded by `input_devices` instead of inline.
+    routed: Option<Routed>,
 }
 
 #[expect(
@@ -190,7 +194,18 @@ impl<'a> Session<'a> {
     fn open_inputs(&mut self) -> Result<()> {
         let mut keyboard = false;
 
-        for (path, d, is_keyboard) in plan::readable_inputs(false)? {
+        for input in plan::readable_inputs(false)? {
+            let plan::ReadableInput {
+                path,
+                name,
+                device: d,
+                kind,
+                keyboard: is_keyboard,
+            } = input;
+            let Some(routed) = Routed::classify(kind, &name, &d) else {
+                continue;
+            };
+
             if let Err(e) = d.grab(true) {
                 eprintln!("skipping {}: {e}", path.display());
                 continue;
@@ -218,6 +233,7 @@ impl<'a> Session<'a> {
                 device: d,
                 pressed,
                 dropped: false,
+                routed,
             }))
         }
 

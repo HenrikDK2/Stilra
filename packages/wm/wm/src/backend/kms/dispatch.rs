@@ -115,10 +115,23 @@ impl Session<'_> {
                 }
             };
 
+            if self.inputs[slot]
+                .as_ref()
+                .is_some_and(|d| d.routed.is_some())
+            {
+                self.route_records(slot, &batch[..count], s);
+                continue;
+            }
+
             for e in &batch[..count] {
                 let time = (stilra_sys::time::monotonic_ns() / 1_000_000) as u32;
                 let down = e.value == 1;
                 let device = self.inputs[slot].as_mut().unwrap();
+
+                if e.kind == 1 && down && e.code < 256 {
+                    let at = e.seconds * 1_000_000 + e.microseconds;
+                    s.devices.typing(at as u64);
+                }
 
                 if device.dropped {
                     if (e.kind, e.code) == (0, 0) {
@@ -246,6 +259,8 @@ impl Session<'_> {
     }
 
     pub(super) fn release_pressed(&mut self, slot: usize, s: &mut State) {
+        self.forget_routed(slot, s);
+
         let time = (stilra_sys::time::monotonic_ns() / 1_000_000) as u32;
 
         for (code, down) in self.inputs[slot]

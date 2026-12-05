@@ -8,3 +8,4 @@ workspace = true
 
 [dependencies]
 stilra-config = { workspace = true }
+stilra-input = { workspace = true }

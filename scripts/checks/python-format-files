@@ -139,3 +139,7 @@ scripts/flows/lock_flow.py
 scripts/flows/client_scale_flow.py
 scripts/flows/syncobj_flow.py
 scripts/flows/kms_gpu_target_flow.py
+scripts/flows/input_devices.py
+scripts/flows/input_flow.py
+scripts/flows/touchpad_flow.py
+scripts/flows/gesture_flow.py

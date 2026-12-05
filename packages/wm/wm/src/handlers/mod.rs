@@ -88,6 +88,7 @@ pub(crate) mod linux_dmabuf;
 pub(crate) mod linux_drm_syncobj;
 pub mod output;
 pub mod panel;
+pub(crate) mod pointer_gestures;
 mod positioner;
 pub mod presentation;
 mod primary_selection;
@@ -116,7 +117,13 @@ mod workspace;
 mod xdg_dialog;
 pub(crate) mod xdg_foreign;
 mod xwayland_shell;
-pub fn register(d: &DisplayHandle) -> std::io::Result<()> {
+pub fn register(d: &DisplayHandle, headless: bool) -> std::io::Result<()> {
+    pointer_gestures::register(d);
+
+    if headless {
+        virtual_pointer::register(d);
+    }
+
     activation::register(d);
     alpha_modifier::register(d);
     background_effect::register(d);
