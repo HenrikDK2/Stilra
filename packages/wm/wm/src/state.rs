@@ -140,6 +140,7 @@ pub struct State {
     pub(crate) xdg_outputs: Vec<crate::handlers::output::XdgOutput>,
     /// Output scale; layout and clients use `w`, `h` divided by it.
     pub scale: crate::scale::Scale,
+    configured_scale: Option<u32>,
     pub demand_focus: Option<u32>,
     pub focused: Option<WlSurface>,
     pub keymap: File,
@@ -164,6 +165,10 @@ pub struct State {
 }
 
 impl State {
+    #[expect(
+        clippy::too_many_lines,
+        reason = "State initialization lists each field in one place"
+    )]
     pub fn new(
         w: i32,
         h: i32,
@@ -251,6 +256,7 @@ impl State {
             wl_outputs: vec![],
             xdg_outputs: vec![],
             scale: crate::scale::Scale::ONE,
+            configured_scale: None,
             demand_focus: None,
             focused: None,
             keymap,

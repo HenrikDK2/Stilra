@@ -58,9 +58,7 @@ pub(super) fn buffer_released(state: &mut State, tag: usize) {
 
 /// A host configure; zero means the host leaves the size to the client.
 pub(super) fn request_size(state: &mut State, width: i32, height: i32) {
-    if width > 0 && height > 0 {
-        state.host.requested = Some((width, height));
-    }
+    state.host.pending_size = (width > 0 && height > 0).then_some((width, height));
 }
 
 pub(super) fn create_slots(
@@ -79,15 +77,12 @@ pub(super) fn create_slots(
 impl Nested {
     /// Applies a size the host asked for, if it differs from the output.
     pub(super) fn follow_host_size(&mut self, state: &mut State) -> Result<()> {
-        let Some((w, h)) = state.host.requested.take() else {
-            return Ok(());
-        };
+        let previous = (state.w, state.h);
+        state.update_host_geometry();
 
-        if (w, h) == (state.w, state.h) {
+        if previous == (state.w, state.h) {
             return Ok(());
         }
-
-        state.resize_output(w, h);
 
         // Release events of the old buffers are ignored from here on.
         state.host.generation += 1;

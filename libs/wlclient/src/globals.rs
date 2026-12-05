@@ -42,7 +42,8 @@ use crate::Error;
 pub struct Globals(GlobalList);
 
 impl Globals {
-    pub(crate) fn new(list: GlobalList) -> Self {
+    /// Wrap a registry collected by an existing Wayland event queue.
+    pub fn new(list: GlobalList) -> Self {
         Self(list)
     }
 

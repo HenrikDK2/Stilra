@@ -16,7 +16,6 @@ Behavior lives in `phase1.md`, history in git. Slice done: remove it from **Now*
 | Multi-output phase 2: per-output scale, `output NAME { scale, position, mode, hdr }`, panel/wallpaper per output, per-output capture and damage | outputs |
 | Idle notify/inhibit, output power, suspend, `lock --idle`, wm-supervised `lock --watch` | session |
 | OSD + power menu | shell |
-| Nested window at host scale (no host resample, sharp text) | nested |
 | Panel: brightness on external monitors, night light tile, keyboard layout indicator | panel |
 | Flaky flows under load (floating, animation-input, panel-*, color-night-fade, client-scale-wallpaper) | tests |
 
@@ -26,6 +25,7 @@ Behavior lives in `phase1.md`, history in git. Slice done: remove it from **Now*
 - **Screen sharing:** shortcut manage UI (D-Bus entry exists); Num Lock from keyboard LED; shortcut dialog search/scroll; embedded cursor scaled with the stream; free slot for metadata cursor moves.
 - **GPU renderer:** GPU captures (captures fall back to software); KMS overlay planes for YUV; bottom-sited chroma on the GPU path; Vulkan SDR tuning (tuned SDR uses the CPU stage).
 - **Scale:** XSETTINGS and X cursor size; X-initiated resize ignores frame extents; `preferred_buffer_scale` fallback for portal overlays; `wm-calibrate` at scale; GPU-only dma-buf cursors.
+- **Input:** send relative pointer deltas in logical units from scaled outputs.
 - **Color:** `CTM` + `DEGAMMA_LUT` (dry run); full ICC LUT pipelines; HDR capture through portal streams.
 - **Input:** workspace swipe that follows the fingers; tap-and-drag, thumb detection, click areas; tablet rings, strips, more tools; per-device options for keyboards with a pointer; gesture config.
 - **Protocols:** drag icons; non-pointer grabs; atomic timed updates of synced subsurface trees; visual bell flash; alpha-modifier below 1 %; single-pixel-buffer without a memfd page.
@@ -48,6 +48,7 @@ Behavior lives in `phase1.md`, history in git. Slice done: remove it from **Now*
 - **Screen sharing:** portal screencast/screenshot, LIVE chip, PickColor, GlobalShortcuts with approval dialog, cursor modes, data-control, primary selection.
 - **GPU (decision 0003):** Vulkan renderer, effects, planes, KMS scanout and GPU targets (fake device), Vulkan KMS draw, HDR output stage with XR30/PQ scanout, zero-copy dma-bufs, udmabuf, explicit sync, device-lost fallback, YCbCr sampling.
 - **Scale:** output scale, fractional scale in wm and `stilra-wlclient`, viewporter, XWayland native scaling, window geometry, client cursors, KMS cursor plane.
+- **Nested:** host-scale buffers and sharp text, live scale and resize, inner scale override, scaled input. Bench row `client_frames_nested_scaled`.
 - **Outputs:** multi-output phase 1 (output list, per-output workspaces, hotplug, crossing, layer shell).
 - **Color:** vividness, brightness, night light, ICC on HDR and SDR outputs; HDR capture offer; panel color IPC.
 - **Window management and input:** Shift-drag tiling preview (`window { tile-drag-key }`), animations, focus follows mouse, IME, nested desktop, input blocks, touchpad, gestures, workspace swipe, touchscreen, tablet basics, XKB layouts.

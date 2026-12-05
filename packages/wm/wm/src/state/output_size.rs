@@ -5,28 +5,12 @@ use super::{PixelStorage, State, outputs};
 use crate::render::Damage;
 
 impl State {
-    /// Moves the primary output to `w` x `h` pixels: reallocates the frame,
-    /// damages everything, resends output state to clients and relayouts, so
-    /// layer surfaces (panel, wallpaper) get their new size.
-    ///
-    /// Running captures end: their buffers have the old size. Only the nested
-    /// backend calls this; KMS and GPU outputs keep their startup size.
-    pub fn resize_output(&mut self, w: i32, h: i32) {
-        let primary = &mut self.outputs[0].canvas;
-
-        if w <= 0 || h <= 0 || (w, h) == (primary.w, primary.h) {
-            return;
-        }
-
-        primary.w = w;
-        primary.h = h;
-        self.repack_outputs();
-
+    pub(super) fn trace_output_size(&mut self) {
+        let (w, h) = (self.w, self.h);
         let (logical_w, logical_h) = self.outputs[0].logical_size();
         let text = format!("output-size {w}x{h} logical {logical_w}x{logical_h}");
-        self.trace.push(crate::trace::Event::Text(text.into()));
 
-        self.outputs_changed();
+        self.trace.push(crate::trace::Event::Text(text.into()));
     }
 
     /// Places outputs in the logical space and the canvas, and reallocates

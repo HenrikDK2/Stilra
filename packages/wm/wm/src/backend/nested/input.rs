@@ -23,10 +23,12 @@ events!(wl_seat::WlSeat, (), |s, o, e, _d, q| {
                 s.host.cursor.attach(&pointer, q);
                 s.host.pointer = Some(pointer);
             }
-        } else if let Some(p) = s.host.pointer.take()
-            && p.version() >= 3
-        {
-            p.release()
+        } else if let Some(p) = s.host.pointer.take() {
+            s.host.pointer_inside = false;
+
+            if p.version() >= 3 {
+                p.release();
+            }
         }
     }
 });
@@ -54,14 +56,14 @@ events!(wl_keyboard::WlKeyboard, (), |s, _o, e, _d, _q| {
         } => {
             let pressed = state == wl_keyboard::KeyState::Pressed;
 
-            let position = s.host.position;
+            let position = s.host.logical_pointer();
 
             if !s.host.capture.key(key, pressed, position) {
                 s.key(time, key, pressed);
             }
         }
         Leave { .. } => {
-            let position = s.host.position;
+            let position = s.host.logical_pointer();
             s.host.capture.release(position);
             s.reset_input();
         }
@@ -71,6 +73,7 @@ events!(wl_keyboard::WlKeyboard, (), |s, _o, e, _d, _q| {
 events!(wl_pointer::WlPointer, (), |s, o, e, _d, q| {
     use wl_pointer::Event::*;
     s.serial = s.serial.wrapping_add(1);
+    let scale = s.host.output_scale().factor();
 
     match e {
         Enter {
@@ -80,14 +83,18 @@ events!(wl_pointer::WlPointer, (), |s, o, e, _d, q| {
             ..
         } => {
             s.host.cursor.entered(serial);
-            s.repoint(0, surface_x, surface_y);
+            s.host.pointer_inside = true;
+            s.repoint(0, surface_x * scale, surface_y * scale);
         }
         Motion {
             time,
             surface_x,
             surface_y,
-        } => s.motion(time, surface_x, surface_y),
-        Leave { .. } => s.pointer_leave(),
+        } => s.motion(time, surface_x * scale, surface_y * scale),
+        Leave { .. } => {
+            s.host.pointer_inside = false;
+            s.pointer_leave();
+        }
         Button {
             time,
             button,
