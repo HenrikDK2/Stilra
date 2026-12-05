@@ -5,28 +5,25 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 | Stage | Outcome | Status |
 | --- | --- | --- |
 | 1 | WM and panel features | done |
-| 2 | Bug fixing and performance | paused after current rounds (owner) |
-| - | Remaining features: greeter design, theme unify, file manager | now |
+| 2 | Bug fixing and performance | paused (owner); resumes after the API phases |
+| - | Remaining features: file manager | finishing |
+| - | High-level API phases: `packages/` boilerplate into `libs/`, then `libs/` wrapping | next |
 | - | Hardware verification | owner, anytime |
 
 ## Now
 
 | Work | Area |
 | --- | --- |
-| Stage 2: Vulkan startup and effects-off compose (blockers for `--renderer auto`) | wm render |
-| Stage 2: wide cold frame setup and wide fade late frames | wm render |
-| Stage 2: software ICC round 2: 1080p full-damage p99 under 8.33 ms | wm color |
-| Stage 2 #9: callback CPU vs sway, SIGBUS-guarded SHM import (Claude agent) | wm, sys |
-| Tooling speed round 3: last 20 minutes' iteration blockers | tooling |
-| Theme unify: drop named themes, all colors from `theme {}` (dark defaults) | config, shell, files |
-| Greeter redesign: modern login screen | greeter |
-| File manager S9: grid view, thumbnail pipeline | files |
-| File manager S11: bookmarks editing | files |
+| Tooling: last 20 minutes' slowest, most used tool | tooling |
+| Tooling: flow stderr-wait stalls under load, harness consolidation | tooling |
 
 ## Next (unblocked, not started)
 
-- File manager S12, S13, S14 + S16, then S10, S15, S22, S17 (`design/files/` order).
-- Stage 2 (paused): wide game cadence under load, wide game key-to-flip, wide effects drag and fade (`benchmarks/cost-ranking.md`).
+- High-level API phase 1: wrap repeated `packages/` wiring (window/seat/runtime setup, D-Bus services, config watch, dialogs, trace) into `libs/` APIs; report app lines before -> after.
+- High-level API phase 2: wrap low-level `libs/` behind higher-level `libs/` APIs.
+- File manager: AVIF thumbnails; TIFF 1/4/16-bit, CMYK, planar; phase1 thumbnail line lists TIFF/SVG.
+- Flash to drive: security review (Polkit prompt flow, device identity during authorization, protected-disk detection on real hardware).
+- Stage 2 (paused): wide cold frame, ICC round 2, Vulkan effects-off compose, callback CPU vs sway, wide game cadence under load, wide game key-to-flip, wide effects drag and fade (`benchmarks/cost-ranking.md`).
 
 - Upstream Wayland dispatch epoll `Vec` (384 B per key turn).
 - Upstream Xwayland: compiled-keymap input and deferred GLX probing (cache trial 57.6 -> 46.4 ms cold map, needs patched Xwayland).
@@ -43,6 +40,12 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 | KMS session, live `GAMMA_LUT`, HDR scanout, VRR, KMS timing, device-lost, explicit sync, DRM lease, disjoint YUV import, KMS input hotplug | hardware run (`hardware-test.md`) |
 
 ## Done
+
+- **File manager S9-S17, S22, flash:** grid and thumbnails (PNG, JPEG, PPM, GIF, BMP, ICO, WebP, TIFF, SVG), bookmarks editing, archive extraction and compression via `bsdtar`, devices via `stilra-udisks`, Open with and Properties, single instance with FileManager1 D-Bus activation and default dock entry, system clipboard and drag to other apps, Flash to drive (UDisks2 restore fd, write and verify, fake-UDisks flows).
+- **Polkit agent:** `stilra-polkit` compact dialog (theme tokens, info toggle, identity picker), `polkit-agent-helper-1` protocol, zeroizing secret buffer, nine fake-authority flows; security review pending.
+- **Greeter redesign:** original Stilra look scaled per output, multi-user row with frame-paced slide transition, Other user, per-user session.
+- **Theme unify:** named themes removed; every component reads `theme {}` tokens with dark defaults.
+- **Tooling push:** gate ~500 -> ~60 s (parallel stages, result cache), scoped lint 1-2 s, flow builds only needed binaries with mold, warm worktree first flow 1.15 s, bench quick 564 -> 13.4 s with `--area`, Work loop in AGENTS.md.
 
 - **Config:** readable defaults installed on first start, component blocks appended on demand, read-only validation.
 - **Agent tooling:** token cuts: `just read`, `just review`, quiet build and flow output, read guard for Git, slimmer AGENTS.md, Codex compaction at 120k, lead-owned roadmap edits.
