@@ -307,20 +307,33 @@ impl Painter<'_> {
         let icon = row
             .indicator
             .map_or_else(|| crate::drawer::fallback_icon(control), |item| item.icon);
-        let level = row.indicator.and_then(|item| item.percent).unwrap_or(0);
+        let level = row.indicator.and_then(|item| item.percent);
         let middle = rect.y + rect.height / 2;
         let button = Rect::new(rect.x + 4, middle - BUTTON / 2, BUTTON, BUTTON);
 
         self.round(button, BUTTON / 2, theme.card, 0);
-        self.row_marks(content, button, BUTTON / 2, state);
+        self.row_marks(
+            content,
+            button,
+            BUTTON / 2,
+            State {
+                focus: false,
+                ..state
+            },
+        );
         self.icon(100 + slot, icon, button, GLYPH, theme.text1);
 
         let chevron = crate::drawer::has_chevron(control);
         let track = crate::drawer::slider_track(rect, chevron);
-        let slider = Slider::new(track, level).knob(16);
-        let theme = &content.config.theme;
 
-        slider.paint(&mut self.brush(&mut content.text, theme));
+        if let Some(level) = level {
+            Slider::new(track, level)
+                .knob(16)
+                .focused(state.focus)
+                .paint(&mut self.brush(&mut content.text, theme));
+        } else if state.focus {
+            self.ui.focus_ring_gap(button, BUTTON / 2, 2, theme);
+        }
 
         if chevron {
             let cell = Rect::new(

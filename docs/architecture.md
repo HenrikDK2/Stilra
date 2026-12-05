@@ -33,9 +33,9 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
                       popup.rs owns layer-parented detail surfaces; popup/events.rs dispatches their protocol
                       popup/control.rs maps service controls to icons and descriptions; paint/cards.rs draws notification cards
                       details.rs selects service actions; input/keyboard.rs handles focus and replies
-                      screen/paint.rs submits damaged buffers; drawer.rs + drawer/ lay out the dashboard (layout.rs rows, card.rs inline detail card, expand.rs its height animation, actions.rs card and rail-icon input); paint/drawer.rs and paint/card.rs paint them
-    panel-media/     lib `panel-media`: notification history, MPRIS players, Pulse native audio controls with inotify reconnect
-    panel-system/    lib `panel-system`: service state and controls; re-exports `stilra-time`
+                      screen/paint.rs submits damaged buffers; drawer.rs + drawer/ lay out the dashboard (layout.rs rows, card.rs inline detail card, expand.rs its height animation, actions.rs card and rail-icon input, slider_keys.rs keyboard slider controls); paint/drawer.rs and paint/card.rs paint them
+    panel-media/     lib `panel-media`: notification history, MPRIS players, Pulse sinks, sources and playback streams with inotify reconnect; audio/command.rs encodes Pulse controls
+    panel-system/    lib `panel-system`: service state and controls; bluetooth/agent.rs handles outgoing BlueZ pairing prompts; re-exports `stilra-time`
   lock/              the lock screen package
     lock/            bin `lock`: ext-session-lock client (app.rs loop, screen.rs per output, paint.rs frame, background.rs blurred wallpaper, identity.rs name and avatar), auth.rs `unix_chkpwd` helper, watch.rs `--watch` logind watcher (Lock, PrepareForSleep)
   files/             the file manager package (planned, design/files/README.md)

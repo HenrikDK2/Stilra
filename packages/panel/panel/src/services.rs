@@ -43,8 +43,19 @@ impl Services {
         panel: Option<&WmPanelV1>,
         command: crate::drawer::Command,
     ) -> io::Result<bool> {
-        use crate::{drawer::Command, popup::Control};
+        use crate::{details::LevelTarget, drawer::Command, popup::Control};
         use panel_media::AudioCommand;
+
+        let command = match command {
+            Command::AdjustSlider(control, key) => {
+                let Some(level) = self.slider_level(control) else {
+                    return Ok(false);
+                };
+
+                Command::Level(control, key.percent(level))
+            }
+            command => command,
+        };
 
         if self.output_command(panel, &command) {
             // The Wayland event will refresh the displayed value.
@@ -59,6 +70,13 @@ impl Services {
                     Action::Output(name) => {
                         self.media.audio_command(AudioCommand::Default(&name))?
                     }
+                    Action::Input(name) => self
+                        .media
+                        .audio_command(AudioCommand::DefaultSource(&name))?,
+                    Action::Discovery(start) => self.system.bluetooth_discovery(start)?,
+                    Action::Bluetooth(path, action) => {
+                        self.system.bluetooth_device(&path, action)?
+                    }
                     Action::Network(path) => self.system.connect(&path)?,
                     Action::Vpn(path) => self.system.toggle_vpn(&path)?,
                     Action::Dismiss(id) => self.media.dismiss(id)?,
@@ -69,6 +87,9 @@ impl Services {
             }
             Command::Reply(id, text) => self.media.reply(id, &text)?,
             Command::Connect(path, password) => self.system.connect_secured(&path, &password)?,
+            Command::Pairing(serial, answer) => {
+                self.system.answer_pairing(serial, answer.as_deref())?
+            }
             Command::Activate(Control::Wifi) => self.system.toggle_wifi()?,
             Command::Activate(Control::Ethernet) => self.system.toggle_ethernet()?,
             Command::Activate(Control::Dnd) => {
@@ -81,22 +102,30 @@ impl Services {
                     self.media.audio_command(AudioCommand::Mute(!sink.muted))?;
                 }
             }
-            Command::Level(Control::Volume, level) => self
-                .media
-                .audio_command(AudioCommand::Volume(u32::from(level) * 65536 / 100))?,
+            Command::Level(Control::Volume, level)
+                if self.media.audio().default_sink().is_some() =>
+            {
+                self.media.audio_command(AudioCommand::Volume(
+                    (u32::from(level) * 65536).div_ceil(100),
+                ))?
+            }
+
             Command::Level(Control::Brightness, level) => self.system.set_brightness(level)?,
             Command::Secondary(control) => self.secondary(control)?,
             Command::Transport(button) => self.media.transport(button)?,
             Command::Step(control, direction) => self.step(control, direction)?,
-            Command::StreamLevel(index, level) => {
-                let volume = u32::from(level) * 65536 / 100;
+            Command::CardLevel(target, level) => {
+                let volume = (u32::from(level) * 65536).div_ceil(100);
 
-                self.media
-                    .audio_command(AudioCommand::StreamVolume { index, volume })?
+                self.media.audio_command(match target {
+                    LevelTarget::Stream(index) => AudioCommand::StreamVolume { index, volume },
+                    LevelTarget::Input(index) => AudioCommand::SourceVolume { index, volume },
+                })?
             }
-            Command::StreamMute(index, mute) => self
-                .media
-                .audio_command(AudioCommand::StreamMute { index, mute })?,
+            Command::CardMute(target, mute) => self.media.audio_command(match target {
+                LevelTarget::Stream(index) => AudioCommand::StreamMute { index, mute },
+                LevelTarget::Input(index) => AudioCommand::SourceMute { index, mute },
+            })?,
             _ => {}
         }
 

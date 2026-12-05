@@ -41,6 +41,10 @@ impl System {
             self.profiles = Default::default();
         }
 
+        if service == Change::Bluetooth {
+            self.bluetooth_agent = Default::default();
+        }
+
         if service == Change::Brightness {
             self.session_path = None;
         }
@@ -114,7 +118,7 @@ impl System {
         match msg.kind {
             Kind::Return | Kind::Error => self.reply(msg),
             Kind::Signal => self.signal(msg),
-            Kind::Call => Ok(None),
+            Kind::Call => self.agent_call(msg),
         }
     }
 
@@ -142,6 +146,20 @@ impl System {
         }
 
         let (service, pending) = self.pending.remove(&serial).unwrap();
+
+        if matches!(
+            pending,
+            Pending::RegisterAgent | Pending::Pair | Pending::Discovery(..)
+        ) {
+            let success = msg.kind == Kind::Return;
+
+            if !success {
+                self.last_error = msg.error_name;
+            }
+
+            self.bluetooth_reply(pending, success)?;
+            return Ok(Some(service));
+        }
 
         if msg.kind == Kind::Error {
             if !matches!(pending, Pending::Owner) {
@@ -249,6 +267,10 @@ impl System {
                 self.profile(path)?;
             }
             _ => return Ok(None),
+        }
+
+        if service == Change::Bluetooth {
+            self.sync_discovery();
         }
 
         Ok(Some(service))

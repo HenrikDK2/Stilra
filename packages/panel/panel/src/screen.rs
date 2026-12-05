@@ -200,6 +200,7 @@ impl Screen {
         }
 
         let resize = self.drawer.is_some() != origin.is_some();
+        self.answer_pairing(false);
         self.detail = None;
         self.drawer = origin;
         self.expand = Default::default();

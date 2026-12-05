@@ -59,26 +59,38 @@ impl crate::Screen {
                 self.options.selected = row;
                 self.choose();
             }
+            CardHit::PairingAnswer(accept) => self.answer_pairing(accept),
             CardHit::Level {
-                stream, percent, ..
-            } => self.commands.push(Command::StreamLevel(stream, percent)),
-            CardHit::Mute { stream, muted, .. } => {
-                self.commands.push(Command::StreamMute(stream, !muted))
+                target, percent, ..
+            } => self.commands.push(Command::CardLevel(target, percent)),
+            CardHit::Mute { target, muted, .. } => {
+                self.commands.push(Command::CardMute(target, !muted))
             }
         }
     }
 
     /// Wheel over an application volume row: one notch up or down.
     pub fn scroll_card(&mut self, direction: i8) -> bool {
-        let Some(CardHit::Level { row, stream, .. }) = self.card_hit else {
+        if let Some(CardHit::Row(_)) = self.card_hit {
+            if self.options.reply.is_none() {
+                self.options.selected = self.options.step(self.options.selected, direction < 0);
+                self.damage_detail();
+            }
+
+            return true;
+        }
+
+        let Some(CardHit::Level { row, target, .. }) = self.card_hit else {
             return false;
         };
 
-        if let Some(Kind::Level(_, percent, _)) = self.options.rows.get(row).map(|row| row.kind) {
+        if let Some(Kind::Level(current, percent, _)) =
+            self.options.rows.get(row).map(|row| row.kind)
+            && current == target
+        {
             let level = (i16::from(percent) + STEP * i16::from(direction)).clamp(0, 100);
 
-            self.commands
-                .push(Command::StreamLevel(stream, level as u8));
+            self.commands.push(Command::CardLevel(target, level as u8));
         }
 
         true

@@ -6,6 +6,7 @@ use crate::{
     services::Services,
 };
 
+use panel_system::bluetooth::{DeviceAction, PairingPrompt};
 use stilra_raster::IconKind;
 
 /// What the open text entry of a detail list is for.
@@ -15,6 +16,7 @@ pub enum Prompt {
     Reply(u32),
     /// Password for the Wi-Fi access point at this path.
     Password(String),
+    Bluetooth(u32, PairingPrompt),
 }
 
 /// What the rail popups paint besides the shared content.
@@ -29,6 +31,9 @@ pub struct DetailData<'a> {
 #[derive(Clone, PartialEq)]
 pub enum Action {
     Output(String),
+    Input(String),
+    Discovery(bool),
+    Bluetooth(String, DeviceAction),
     Network(String),
     Vpn(String),
     Dismiss(u32),
@@ -50,7 +55,14 @@ pub enum Kind {
     /// Plain information line.
     Text,
     /// Volume of one application: Pulse stream index, level in percent and mute state.
-    Level(u32, u8, bool),
+    Level(LevelTarget, u8, bool),
+}
+
+/// Pulse indices are scoped to their object type.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum LevelTarget {
+    Stream(u32),
+    Input(u32),
 }
 
 #[derive(PartialEq)]
@@ -71,7 +83,7 @@ pub struct Row {
 
 impl Row {
     pub fn selectable(&self) -> bool {
-        self.kind == Kind::Item
+        self.action.is_some() || matches!(self.kind, Kind::Level(..))
     }
 }
 
@@ -120,29 +132,80 @@ impl Screen {
 
         let rows = rows::snapshot(control, services);
 
+        if switched {
+            self.options.reply = None;
+            self.options.keyboard = false;
+        }
+
+        let pairing = if control == Some(Control::Bluetooth) {
+            self.refresh_pairing(services, &rows)
+        } else {
+            None
+        };
+
         if !switched && rows == self.options.rows {
+            if let Some(index) = pairing {
+                self.options.selected = index;
+            }
+
             return;
         }
 
         // The selection follows its row when the list reorders, for example after a scan.
         let previous = self.options.rows.get(self.options.selected);
         let kept = previous.and_then(|old| {
-            rows.iter()
-                .position(|row| row.selectable() && row.label == old.label)
+            rows.iter().position(|row| {
+                row.selectable()
+                    && row.label == old.label
+                    && row.action == old.action
+                    && match (row.kind, old.kind) {
+                        (Kind::Level(target, ..), Kind::Level(previous, ..)) => target == previous,
+                        _ => true,
+                    }
+            })
         });
 
         self.options.control = control;
         self.options.rows = rows;
-        self.options.selected = match (switched, kept) {
+        self.options.selected = pairing.unwrap_or_else(|| match (switched, kept) {
             (false, Some(index)) => index,
             _ => self.options.first_selectable(),
-        };
-
-        if switched {
-            self.options.reply = None;
-        }
+        });
 
         self.damage_detail();
+    }
+
+    fn refresh_pairing(&mut self, services: &Services, rows: &[Row]) -> Option<usize> {
+        let wanted = services
+            .system
+            .pairing_prompt()
+            .and_then(|(path, serial, kind)| {
+                let index = rows.iter().position(|row| {
+                    matches!(&row.action,
+                Some(Action::Bluetooth(device, DeviceAction::Pair)) if device == path)
+                })?;
+
+                Some((index, Prompt::Bluetooth(serial, kind)))
+            });
+
+        if let Some((index, prompt)) = wanted {
+            if self
+                .options
+                .reply
+                .as_ref()
+                .is_none_or(|(current, _)| *current != prompt)
+            {
+                self.options.reply = Some((prompt, String::new()));
+                self.damage_detail();
+            }
+
+            return Some(index);
+        } else if matches!(self.options.reply, Some((Prompt::Bluetooth(..), _))) {
+            self.options.reply = None;
+            self.damage_detail();
+        }
+
+        None
     }
 
     pub fn damage_detail(&mut self) {
@@ -154,9 +217,19 @@ impl Screen {
     }
 
     pub fn choose(&mut self) {
+        if matches!(self.options.reply, Some((Prompt::Bluetooth(..), _))) {
+            return;
+        }
+
         let Some(row) = self.options.rows.get(self.options.selected) else {
             return;
         };
+
+        if let Kind::Level(target, _, muted) = row.kind {
+            self.commands
+                .push(crate::drawer::Command::CardMute(target, !muted));
+            return;
+        }
 
         let Some(action) = row.action.clone() else {
             return;
@@ -170,6 +243,34 @@ impl Screen {
             action => self.commands.push(crate::drawer::Command::Choose(action)),
         }
 
+        self.damage_detail();
+    }
+
+    pub fn answer_pairing(&mut self, accept: bool) {
+        let Some((Prompt::Bluetooth(serial, kind), text)) = &self.options.reply else {
+            return;
+        };
+
+        if accept
+            && match kind {
+                PairingPrompt::Confirm(_) => false,
+                PairingPrompt::DisplayPasskey(_) => true,
+                PairingPrompt::Pin => text.is_empty() || text.len() > 16 || !text.is_ascii(),
+                PairingPrompt::Passkey => {
+                    text.is_empty()
+                        || text.len() > 6
+                        || !text.bytes().all(|byte| byte.is_ascii_digit())
+                }
+            }
+        {
+            return;
+        }
+
+        self.commands.push(crate::drawer::Command::Pairing(
+            *serial,
+            accept.then(|| text.clone()),
+        ));
+        self.options.reply = None;
         self.damage_detail();
     }
 }

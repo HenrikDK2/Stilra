@@ -3,6 +3,7 @@
 import nested_panel_flow
 import panel_layout_flow
 import panel_dashboard_flow
+import panel_devices_flow
 import panel_menu_flow
 import panel_rail_flow
 import panel_toggle_flow
@@ -48,6 +49,11 @@ def named_flows():
         panel_toggle_flow.panel_scroll_brightness,
         panel_toggle_flow.panel_right_click_mute,
         panel_dashboard_flow.panel_sound_card,
+        panel_devices_flow.panel_sound_inputs,
+        panel_devices_flow.panel_slider_keys,
+        panel_devices_flow.panel_bluetooth_confirm,
+        panel_devices_flow.panel_bluetooth_pin,
+        panel_devices_flow.panel_bluetooth_devices,
         panel_dashboard_flow.panel_dashboard_shot,
         panel_dashboard_flow.panel_wifi_connect_open,
         panel_dashboard_flow.panel_wifi_password,

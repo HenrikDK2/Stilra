@@ -1,3 +1,4 @@
+mod command;
 mod link;
 mod snapshot;
 mod wire;
@@ -13,9 +14,7 @@ use std::{
 
 use stilra_os::xdg;
 
-use wire::{
-    Fields, TAG_FALSE, TAG_NULL, TAG_PROPLIST, TAG_TRUE, Wire, blob, invalid, number, string,
-};
+use wire::{Fields, TAG_NULL, TAG_PROPLIST, Wire, blob, invalid, number, string};
 
 // Pulse native v13 includes stream application properties and needs no shared memory.
 const VERSION: u32 = 13;
@@ -26,31 +25,29 @@ const COOKIE_LEN: usize = 256;
 const REPLY: u32 = 2;
 const AUTH: u32 = 8;
 const SET_CLIENT_NAME: u32 = 9;
-const SET_SINK_VOLUME: u32 = 36;
-const SET_STREAM_VOLUME: u32 = 37;
-const SET_SINK_MUTE: u32 = 39;
-const SET_STREAM_MUTE: u32 = 40;
-const SET_DEFAULT_SINK: u32 = 44;
 const SUBSCRIBE_EVENT: u32 = 66;
 const SERVER: u32 = 20;
 const OUTPUTS: u32 = 22;
+const INPUTS: u32 = 24;
 const STREAMS: u32 = 30;
 const SUBSCRIBE: u32 = 35;
 
 /// Subscription event facilities (low bits of the event number).
 const FACILITY_MASK: u32 = 15;
 const FACILITY_SINK: u32 = 0;
+const FACILITY_SOURCE: u32 = 1;
 const FACILITY_SINK_INPUT: u32 = 2;
 const FACILITY_SERVER: u32 = 7;
 
 /// Subscription mask bits: sinks, sink inputs, server.
-const SUBSCRIBE_MASK: u32 = 1 | 4 | 128;
+const SUBSCRIBE_MASK: u32 = 1 | 2 | 4 | 128;
 
 /// Bits of `Client::initialized`, one per initial query answered.
 const INIT_SERVER: u8 = 1;
 const INIT_OUTPUTS: u8 = 2;
 const INIT_STREAMS: u8 = 4;
-const INIT_ALL: u8 = INIT_SERVER | INIT_OUTPUTS | INIT_STREAMS;
+const INIT_INPUTS: u8 = 8;
+const INIT_ALL: u8 = INIT_SERVER | INIT_OUTPUTS | INIT_STREAMS | INIT_INPUTS;
 
 /// Pulse property key holding a client application name.
 pub(super) const APPLICATION_NAME_KEY: &str = "application.name";
@@ -59,6 +56,15 @@ pub(super) const APPLICATION_BINARY_KEY: &str = "application.process.binary";
 const CLIENT_NAME: &[u8] = b"panel\0";
 
 pub enum AudioCommand<'a> {
+    DefaultSource(&'a str),
+    SourceVolume {
+        index: u32,
+        volume: u32,
+    },
+    SourceMute {
+        index: u32,
+        mute: bool,
+    },
     Default(&'a str),
     Mute(bool),
     /// Set all channels to the given Pulse volume.
@@ -175,6 +181,7 @@ impl Client {
 
         let list = match facility {
             FACILITY_SINK => OUTPUTS,
+            FACILITY_SOURCE => INPUTS,
             FACILITY_SINK_INPUT => STREAMS,
             FACILITY_SERVER => SERVER,
             _ => return Ok(()),
@@ -200,7 +207,7 @@ impl Client {
                 number(&mut mask, SUBSCRIBE_MASK);
                 self.request(SUBSCRIBE, &mask)?;
 
-                for query in [SERVER, OUTPUTS, STREAMS] {
+                for query in [SERVER, OUTPUTS, STREAMS, INPUTS] {
                     self.request(query, &[])?;
                 }
 
@@ -214,13 +221,20 @@ impl Client {
 
                 fields.fixed(wire::TAG_SAMPLE_SPEC, wire::SAMPLE_SPEC_LEN)?;
                 self.snapshot.default_name = fields.text()?.map(str::to_owned);
+                self.snapshot.default_input_name = fields.text()?.map(str::to_owned);
                 self.initialized |= INIT_SERVER;
 
                 Ok(true)
             }
             OUTPUTS => {
-                self.snapshot.outputs = snapshot::sinks(fields)?;
+                self.snapshot.outputs = snapshot::devices(fields, false)?;
                 self.initialized |= INIT_OUTPUTS;
+
+                Ok(true)
+            }
+            INPUTS => {
+                self.snapshot.inputs = snapshot::devices(fields, true)?;
+                self.initialized |= INIT_INPUTS;
 
                 Ok(true)
             }
@@ -242,109 +256,5 @@ impl Client {
         args.push(TAG_NULL);
 
         self.request(SET_CLIENT_NAME, &args)
-    }
-
-    pub fn command(&mut self, cmd: AudioCommand) -> io::Result<()> {
-        if !self.snapshot.available {
-            return Err(io::ErrorKind::NotConnected.into());
-        }
-
-        let (command, args) = match cmd {
-            AudioCommand::Default(name) => self.default_sink_request(name)?,
-            AudioCommand::Mute(mute) => self.mute_request(mute)?,
-            AudioCommand::Volume(volume) => self.sink_volume_request(volume)?,
-            AudioCommand::StreamVolume { index, volume } => {
-                self.stream_volume_request(index, volume)?
-            }
-            AudioCommand::StreamMute { index, mute } => self.stream_mute_request(index, mute)?,
-        };
-
-        self.wire.send(command, &args)?;
-
-        Ok(())
-    }
-
-    fn default_sink_request(&self, name: &str) -> io::Result<(u32, Vec<u8>)> {
-        if !self
-            .snapshot
-            .outputs
-            .iter()
-            .any(|output| output.name == name)
-        {
-            return Err(io::ErrorKind::NotFound.into());
-        }
-
-        let mut args = vec![];
-        string(&mut args, name);
-
-        Ok((SET_DEFAULT_SINK, args))
-    }
-
-    fn mute_request(&self, mute: bool) -> io::Result<(u32, Vec<u8>)> {
-        let sink = self
-            .snapshot
-            .default_sink()
-            .ok_or(io::ErrorKind::NotFound)?;
-
-        let mut args = vec![];
-        number(&mut args, sink.index);
-        // Sink name is null: the index identifies the sink.
-        args.push(TAG_NULL);
-        args.push(if mute { TAG_TRUE } else { TAG_FALSE });
-
-        Ok((SET_SINK_MUTE, args))
-    }
-
-    fn sink_volume_request(&self, volume: u32) -> io::Result<(u32, Vec<u8>)> {
-        let sink = self
-            .snapshot
-            .default_sink()
-            .ok_or(io::ErrorKind::NotFound)?;
-
-        let mut args = vec![];
-        number(&mut args, sink.index);
-        // Sink name is null: the index identifies the sink.
-        args.push(TAG_NULL);
-        push_volume(&mut args, sink, volume);
-
-        Ok((SET_SINK_VOLUME, args))
-    }
-
-    fn stream_volume_request(&self, index: u32, volume: u32) -> io::Result<(u32, Vec<u8>)> {
-        let stream = self.stream(index)?;
-
-        let mut args = vec![];
-        number(&mut args, stream.index);
-        push_volume(&mut args, stream, volume);
-
-        Ok((SET_STREAM_VOLUME, args))
-    }
-
-    fn stream_mute_request(&self, index: u32, mute: bool) -> io::Result<(u32, Vec<u8>)> {
-        self.stream(index)?;
-
-        let mut args = vec![];
-        number(&mut args, index);
-        args.push(if mute { TAG_TRUE } else { TAG_FALSE });
-
-        Ok((SET_STREAM_MUTE, args))
-    }
-
-    fn stream(&self, index: u32) -> io::Result<&Endpoint> {
-        self.snapshot
-            .streams
-            .iter()
-            .find(|stream| stream.index == index)
-            .ok_or_else(|| io::ErrorKind::NotFound.into())
-    }
-}
-
-/// Appends a volume tag with `volume` for every channel of `endpoint`.
-fn push_volume(args: &mut Vec<u8>, endpoint: &Endpoint, volume: u32) {
-    args.push(wire::TAG_VOLUME);
-    args.push(endpoint.volume.len() as u8);
-
-    for _ in &endpoint.volume {
-        args.extend(volume.to_be_bytes());
     }
 }

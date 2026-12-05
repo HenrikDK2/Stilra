@@ -56,7 +56,7 @@ fn pulse_streams() {
                 index: 4,
                 mute: true,
             },
-            40,
+            69,
             [num(4), b"1".to_vec()].concat(),
         ),
     ] {

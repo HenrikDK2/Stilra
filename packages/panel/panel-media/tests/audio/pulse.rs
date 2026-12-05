@@ -146,7 +146,7 @@ pub fn handshake(media: &mut Media, pulse: &mut Script, fd: i32, default: &str, 
     pulse.send(2, name, &num(3));
     media.dispatch(fd);
     let (subscribe, mask) = pulse.request(35);
-    assert_eq!(mask, num(133));
+    assert_eq!(mask, num(135));
     pulse.send(2, subscribe, &[]);
     let (info, _) = pulse.request(20);
     pulse.send(2, info, &server(default));
@@ -154,5 +154,7 @@ pub fn handshake(media: &mut Media, pulse: &mut Script, fd: i32, default: &str, 
     pulse.send(2, sinks, outputs);
     let (streams, _) = pulse.request(30);
     pulse.send(2, streams, &stream(3, "Browser", "firefox", 32768, false));
+    let (sources, _) = pulse.request(24);
+    pulse.send(2, sources, &[]);
     assert_eq!(media.dispatch(fd), [Change::Audio]);
 }
