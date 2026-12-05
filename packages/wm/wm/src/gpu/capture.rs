@@ -52,7 +52,19 @@ impl State {
         self.gpu.as_ref().is_some_and(|gpu| !gpu.software) && self.output_color.is_some()
     }
 
-    pub(crate) fn finish_gpu_capture(&mut self) -> Result<()> {
+    pub(crate) fn gpu_capture_wake(&mut self, poll: &Poll) {
+        if self
+            .gpu
+            .as_ref()
+            .is_some_and(|gpu| gpu.capture.fence.is_some())
+            && let Err(error) = self.finish_gpu_capture()
+            && let Some(gpu) = self.gpu.take()
+        {
+            self.gpu_lost(gpu, error, poll);
+        }
+    }
+
+    pub(super) fn finish_gpu_capture(&mut self) -> Result<()> {
         let Some(gpu) = &mut self.gpu else {
             return Ok(());
         };
