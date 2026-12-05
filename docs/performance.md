@@ -99,7 +99,7 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 
 ## Keeping this file current
 
-- Cap: 60 rules, ~2000 words. Over cap: merge or delete before adding.
+- Cap: ~2000 words. Over cap: merge or delete before adding.
 - New finding: first extend an existing rule; replace its evidence only with a stronger one. Add a line only for a new principle.
 - Write each rule as a principle any component can apply (wm, panel, portal, libs, apps); no file or function names. `just lint` flags source paths and scope operators.
 - One line: imperative, then one evidence ref (`SHA before -> after unit`). Details go in commits and `benchmarks/`.
