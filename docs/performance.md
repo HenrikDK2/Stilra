@@ -32,6 +32,8 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 - Clamp an effect's input to the area it fills (rail blur 335 -> 4.6 µs/frame).
 - A filter moved to the GPU keeps its cache: retain intermediates (blurred grid cells per surface) on the GPU, refilter only cells under changed input (Vulkan blur redraw 1080p 6.22 -> 1.90 ms to fence).
 - GPU pays per draw, copy and barrier, not per pixel: merge damage into few boxes before recording (2x overdraw allowed), copies only where rects tile (Vulkan effects off 1080p 1.28 -> 1.08 ms).
+- No renderer fallback for transient content (animations, snapshots): a fallback repaints the whole output every frame (Vulkan close animation 1080p 3176 -> 116 µs/frame).
+- Per-tap shader math moves to the CPU or a recurrence; shared input reductions (cell averages) get their own pass (Vulkan full re-blur 1080p 1.90 -> 1.77 ms).
 - One barrier per frame after all uploads, not one per copy; the previous submission completing orders the first copies (Vulkan effects off 1080p 1.64 -> 1.32 ms).
 - Fast paths for special content need a size threshold and ~0 cost on miss (24d8186).
 - Exact integer resample ratios get their own loop (2093 -> 628 µs).
@@ -94,6 +96,8 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 
 - Measure in the same slice as the change: timing plus identical-output check.
 - GPU frames count from recording to fence completion (`gpu-compose-ns`); recording time alone hides GPU work (blur redraw 0.94 vs 1.90 ms).
+- A GPU frame has a kernel floor: an empty RADV submit takes ~120 µs from queue to sync_file wake, so tiny updates cannot match a 2 µs CPU compose on that metric.
+- Idle samples start after the last frame settles; a GPU frame's fence and callback timer otherwise land in the window (Vulkan panel idle 8 -> 0 wakes/10 s).
 - Bench row ships with the feature: p50/p99, CPU per frame/event, PSS, idle wakeups, at 1080p and 5120x1440.
 - Realistic content (`WM_BENCH_CONTENT`, partial damage) and a neighbour scenario (active window beside, changing background); synthetic only as labelled extras.
 - Subscriptions: controlled peer, then idle sample with it connected.
