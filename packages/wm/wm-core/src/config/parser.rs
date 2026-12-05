@@ -277,6 +277,24 @@ impl<'a> Parser<'a> {
                 Err(problem) => self.errors.push(problem),
             },
             "animations" => self.animations_switch(value),
+            "keyboard-layouts" => {
+                let layouts = value.text.split(',').map(str::trim).collect::<Vec<_>>();
+
+                if layouts.iter().any(|name| {
+                    name.is_empty()
+                        || !name
+                            .bytes()
+                            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+                }) {
+                    self.errors.push(value.error(
+                        "Invalid keyboard layouts.",
+                        "comma-separated keyboard layout names",
+                    ));
+                } else {
+                    self.config.keyboard_layouts = layouts.into_iter().map(str::to_owned).collect();
+                }
+            }
+            "keyboard-keymap" => self.config.keyboard_keymap = Some(value.text.to_owned()),
             "workspace-swipe" => match value.flag("a swipe setting", "yes", "no") {
                 Ok(on) => self.config.workspace_swipe = Some(on),
                 Err(problem) => self.errors.push(problem),

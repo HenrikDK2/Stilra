@@ -249,7 +249,7 @@ impl Session<'_> {
 
         if self.modeset {
             self.modeset = false;
-            self.open_inputs()?;
+            self.open_inputs(s)?;
         }
 
         self.cursor_moved = false;

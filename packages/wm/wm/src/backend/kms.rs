@@ -191,7 +191,7 @@ impl<'a> Session<'a> {
         })
     }
 
-    fn open_inputs(&mut self) -> Result<()> {
+    fn open_inputs(&mut self, state: &mut State) -> Result<()> {
         let mut keyboard = false;
 
         for input in plan::readable_inputs(false)? {
@@ -202,11 +202,15 @@ impl<'a> Session<'a> {
                 kind,
                 keyboard: is_keyboard,
             } = input;
-            let Some(routed) = Routed::classify(kind, &name, &d) else {
+            let Some(mut routed) = Routed::classify(kind, &name, &d) else {
                 continue;
             };
 
-            if let Err(e) = d.grab(true) {
+            if matches!(
+                kind,
+                evdev::Kind::Keyboard | evdev::Kind::Mouse | evdev::Kind::Touchpad
+            ) && let Err(e) = d.grab(true)
+            {
                 eprintln!("skipping {}: {e}", path.display());
                 continue;
             }
@@ -227,6 +231,11 @@ impl<'a> Session<'a> {
             }
 
             self.poll.watch(d.as_fd(), 16 + self.inputs.len() as u64)?;
+
+            if let Some(device) = &mut routed {
+                device.register(state);
+            }
+
             keyboard |= is_keyboard;
             self.inputs.push(Some(KeyboardPointer {
                 is_keyboard,

@@ -12,6 +12,7 @@ const BTN_0: usize = 0x100;
 const BTN_TOOL_PEN: usize = 0x140;
 const BTN_TOOL_FINGER: usize = 0x145;
 const BTN_TOUCH: usize = 0x14a;
+const INPUT_PROP_DIRECT: usize = 1;
 
 /// `EVIOCGABS(axis)` uses request number `0x40 + axis`.
 const EVIOCGABS_NUMBER_BASE: usize = 0x40;
@@ -45,6 +46,10 @@ impl Capabilities {
 
         if positions && self.has_key(BTN_TOOL_PEN) {
             return Some(Kind::Tablet);
+        }
+
+        if positions && has_code(&self.properties, INPUT_PROP_DIRECT) {
+            return Some(Kind::Touchscreen);
         }
 
         if positions && self.has_key(BTN_TOOL_FINGER) {

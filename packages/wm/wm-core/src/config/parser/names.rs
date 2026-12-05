@@ -4,6 +4,8 @@ pub(super) const TOP: &[&str] = &[
     "allow-tearing",
     "focus-follows-mouse",
     "workspace-swipe",
+    "keyboard-layouts",
+    "keyboard-keymap",
     "terminal",
     "launcher",
     "bell",
@@ -48,6 +50,7 @@ pub(super) const INPUT: &[&str] = &[
     "scroll-method",
     "repeat-rate",
     "repeat-delay",
+    "output",
 ];
 pub(super) const SCREENSHARE_DIRECT: &[&str] = &["ask", "allow", "deny"];
 pub(super) const EXCLUDE: &[&str] = &["app-id", "title", "layer", "mode"];
@@ -90,6 +93,7 @@ pub(super) const ACTIONS: &[&str] = &[
     "move",
     "float",
     "fullscreen",
+    "keyboard-layout",
     "layout",
     "workspace",
     "send",

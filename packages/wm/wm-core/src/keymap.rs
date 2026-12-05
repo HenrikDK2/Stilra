@@ -84,6 +84,7 @@ pub fn lookup(binding_mod: u32, modifiers: u32, key: u32) -> Option<Action> {
         (false, KEY_N) => Some(PanelClock),
         (false, KEY_S) => Some(PanelStatus),
         (false, KEY_SPACE) => Some(Launcher),
+        (true, KEY_SPACE) => Some(NextKeyboardLayout),
         (false, KEY_T) => Some(Float),
         (false, KEY_F) => Some(Fullscreen),
         (false, KEY_D) => Some(Close),

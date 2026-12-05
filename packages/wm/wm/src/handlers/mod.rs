@@ -108,6 +108,7 @@ mod single_pixel_buffer;
 pub mod staged;
 mod subcompositor;
 mod system_bell;
+pub(crate) mod tablet;
 pub mod tearing_control;
 mod toplevel;
 mod toplevel_drag;
@@ -128,6 +129,7 @@ pub fn register(d: &DisplayHandle, headless: bool, fake_kms: bool) -> std::io::R
     }
 
     pointer_gestures::register(d);
+    tablet::register(d);
 
     if headless {
         virtual_pointer::register(d);

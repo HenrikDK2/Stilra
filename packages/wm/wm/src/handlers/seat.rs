@@ -1,6 +1,8 @@
 use super::*;
 global!(wl_seat::WlSeat, |_s, obj| {
-    obj.capabilities(wl_seat::Capability::Keyboard | wl_seat::Capability::Pointer);
+    obj.capabilities(
+        wl_seat::Capability::Keyboard | wl_seat::Capability::Pointer | wl_seat::Capability::Touch,
+    );
 
     if obj.version() >= 2 {
         obj.name("seat0".into())
@@ -18,7 +20,8 @@ requests!(wl_seat::WlSeat, (), |s, _obj, req, _ud, init| {
             s.pointers.push(init.init(id, ()));
         }
         wl_seat::Request::GetTouch { id } => {
-            init.init(id, ());
+            s.touches
+                .push(crate::input_devices::touch::Touch::new(init.init(id, ())));
         }
         _ => {}
     }

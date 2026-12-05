@@ -22,6 +22,8 @@ pub struct InputRule {
     pub repeat_rate: Option<u32>,
     /// Milliseconds before repeat starts.
     pub repeat_delay: Option<u32>,
+    /// Connector name for absolute input.
+    pub output: Option<String>,
 }
 
 impl InputRule {
@@ -59,4 +61,13 @@ pub fn repeat(rules: &[InputRule]) -> (u32, u32) {
         rate.unwrap_or(DEFAULT_REPEAT.0),
         delay.unwrap_or(DEFAULT_REPEAT.1),
     )
+}
+
+/// Resolves the connector for a device whose name has been lowercased.
+pub fn output(rules: &[InputRule], name: &str) -> Option<String> {
+    rules
+        .iter()
+        .rev()
+        .filter(|rule| matches(&rule.pattern, name))
+        .find_map(|rule| rule.output.clone())
 }

@@ -1,3 +1,4 @@
+use crate::input::layouts::PreparedLayouts;
 use crate::{input::KeyRoute, state::State};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -14,11 +15,19 @@ pub fn watch(path: Option<&Path>, enabled: bool) -> io::Result<Option<stilra_sys
         .transpose()
 }
 
-pub fn startup(loaded: Result<Config, Vec<String>>, modifier: u32) -> (Config, Vec<String>) {
+pub(crate) struct Loaded {
+    pub config: Config,
+    pub keyboard: Option<PreparedLayouts>,
+}
+
+pub fn startup(loaded: Result<Loaded, Vec<String>>, modifier: u32) -> (Loaded, Vec<String>) {
     match loaded {
         Ok(config) => (config, Vec::new()),
         Err(errors) => (
-            Config::parse("", modifier).expect("built-in configuration"),
+            Loaded {
+                config: Config::parse("", modifier).expect("built-in configuration"),
+                keyboard: None,
+            },
             errors,
         ),
     }
@@ -28,7 +37,7 @@ pub fn read_config(
     path: Option<&Path>,
     modifier: u32,
     required: bool,
-) -> Result<Config, Vec<String>> {
+) -> Result<Loaded, Vec<String>> {
     let source = if let Some(path) = path {
         match std::fs::read(path) {
             Ok(bytes) => match String::from_utf8(bytes) {
@@ -68,10 +77,17 @@ pub fn read_config(
     } else {
         String::new()
     };
-    Config::parse(&source, modifier).map_err(|errors| {
+    let config = Config::parse(&source, modifier).map_err(|errors| {
         let file = path.unwrap_or(Path::new("config")).to_string_lossy();
-        errors.iter().map(|d| d.format(&file)).collect()
-    })
+        errors.iter().map(|d| d.format(&file)).collect::<Vec<_>>()
+    })?;
+    let keyboard = PreparedLayouts::load(&config, path).map_err(|error| {
+        let file = path.unwrap_or(Path::new("config")).display();
+
+        vec![format!("{file}: {error}")]
+    })?;
+
+    Ok(Loaded { config, keyboard })
 }
 
 pub fn saved(
@@ -84,7 +100,11 @@ pub fn saved(
 ) -> io::Result<()> {
     if watch.changed()? {
         let (status, message) = match read_config(path, s.binding_mod, true) {
-            Ok(mut c) => {
+            Ok(Loaded {
+                config: mut c,
+                keyboard,
+            }) => {
+                s.configure_keyboard_layouts(keyboard)?;
                 let args = c.wallpaper.take();
                 let wallpaper_off = c.wallpaper_off;
                 let panel = c.panel;

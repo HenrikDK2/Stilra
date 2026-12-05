@@ -1,0 +1,88 @@
+use super::{group, pad_v2, tablet, *};
+
+pub(super) struct Pad {
+    pub object: pad_v2::ZwpTabletPadV2,
+    group: group::ZwpTabletPadGroupV2,
+    focus: Option<(tablet::ZwpTabletV2, wl_surface::WlSurface)>,
+}
+
+impl Pad {
+    pub fn announce(
+        seat: &seat::ZwpTabletSeatV2,
+        client: &Client,
+        display: &DisplayHandle,
+        buttons: u32,
+    ) -> Option<Self> {
+        let version = seat.version();
+        let object = client
+            .create_resource::<pad_v2::ZwpTabletPadV2, _, State>(display, version, ())
+            .ok()?;
+        let group = client
+            .create_resource::<group::ZwpTabletPadGroupV2, _, State>(display, version, ())
+            .ok()?;
+        seat.pad_added(&object);
+        object.buttons(buttons);
+        object.group(&group);
+        group.buttons((0..buttons).flat_map(u32::to_ne_bytes).collect());
+        group.modes(1);
+        group.done();
+        object.done();
+
+        Some(Self {
+            object,
+            group,
+            focus: None,
+        })
+    }
+
+    pub fn focus(
+        &mut self,
+        serial: u32,
+        time: u32,
+        tablet: &tablet::ZwpTabletV2,
+        surface: Option<&wl_surface::WlSurface>,
+    ) {
+        if self
+            .focus
+            .as_ref()
+            .is_some_and(|(old_tablet, old_surface)| {
+                old_tablet == tablet && Some(old_surface) == surface
+            })
+        {
+            return;
+        }
+
+        self.leave(serial);
+
+        if let Some(surface) = surface {
+            self.object.enter(serial, tablet, surface);
+            self.group.mode_switch(time, serial, 0);
+            self.focus = Some((tablet.clone(), surface.clone()));
+        }
+    }
+
+    pub fn leave(&mut self, serial: u32) {
+        if let Some((_, surface)) = self.focus.take()
+            && surface.is_alive()
+        {
+            self.object.leave(serial, &surface);
+        }
+    }
+
+    pub fn button(&self, time: u32, button: u32, down: bool) {
+        if !self
+            .focus
+            .as_ref()
+            .is_some_and(|(_, surface)| surface.is_alive())
+        {
+            return;
+        }
+
+        let state = if down {
+            pad_v2::ButtonState::Pressed
+        } else {
+            pad_v2::ButtonState::Released
+        };
+        self.object.button(time, button, state);
+    }
+}

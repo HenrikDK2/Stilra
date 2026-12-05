@@ -18,6 +18,7 @@ pub enum Action {
     Spawn(usize),
     PanelClock,
     PanelStatus,
+    NextKeyboardLayout,
     WorkspaceMode {
         workspace: usize,
         floating: bool,
@@ -50,6 +51,7 @@ impl Action {
             Self::Terminal => "terminal",
             Self::PanelClock => "panel clock",
             Self::PanelStatus => "panel status",
+            Self::NextKeyboardLayout => "keyboard-layout next",
             Self::WorkspaceMode { .. } => "workspace_mode",
             Self::Launcher => "launcher",
             Self::Spawn(_) => "spawn",

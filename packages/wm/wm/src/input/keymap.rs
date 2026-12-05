@@ -1,19 +1,53 @@
 use super::*;
 use std::{fs::File, os::fd::AsFd};
 use wayland_server::protocol::wl_keyboard::KeymapFormat;
+
+const KEY_LEFT_ALT: usize = 56;
+pub(super) const KEY_RIGHT_ALT: u32 = 100;
+
 impl State {
-    #[expect(
-        clippy::many_single_char_names,
-        reason = "quality backlog: rename local bindings"
-    )]
-    pub fn modifiers(&mut self, mods: [u32; 4]) {
+    pub(crate) fn source_modifiers(&mut self, mods: [u32; 4]) {
+        self.source_keyboard_group = mods[3];
+        self.modifiers(mods);
+    }
+
+    pub fn modifiers(&mut self, mut mods: [u32; 4]) {
+        if let Some(layouts) = &self.keyboard_layouts {
+            mods[3] = layouts.group();
+            mods[0] = self.configured_alt(mods[0]);
+        }
+
         if self.mods == mods {
             return;
         }
 
         self.mods = mods;
+        self.send_modifiers();
+    }
+
+    pub(super) fn configured_alt(&self, depressed: u32) -> u32 {
+        let (clear_mask, right_alt) = self
+            .keyboard_layouts
+            .as_ref()
+            .map_or((ALT, ALT), layouts::Layouts::alt_masks);
+        let left = if self.pressed[KEY_LEFT_ALT] { ALT } else { 0 };
+
+        let right = if self.pressed[KEY_RIGHT_ALT as usize] {
+            right_alt
+        } else {
+            0
+        };
+
+        depressed & !clear_mask | left | right
+    }
+
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "quality backlog: rename local bindings"
+    )]
+    pub(super) fn send_modifiers(&mut self) {
         self.serial = self.serial.wrapping_add(1);
-        let [d, l, b, g] = mods;
+        let [d, l, b, g] = self.mods;
 
         for keyboard in &self.keyboards {
             let k = &keyboard.object;
@@ -35,7 +69,8 @@ impl State {
         reason = "quality backlog: rename local bindings"
     )]
     pub fn init_keyboard(&self, k: &WlKeyboard) {
-        k.keymap(KeymapFormat::XkbV1, self.keymap.as_fd(), self.keymap_size);
+        let (file, size) = self.active_keymap();
+        k.keymap(KeymapFormat::XkbV1, file.as_fd(), size);
 
         if k.version() >= 4 {
             let (rate, delay) = self.devices.repeat();
@@ -55,9 +90,25 @@ impl State {
         self.keymap = file;
         self.keymap_size = size;
 
+        if self.keyboard_layouts.is_none() {
+            self.send_keymap();
+        }
+    }
+
+    pub(crate) fn active_keymap(&self) -> (&File, u32) {
+        self.keyboard_layouts
+            .as_ref()
+            .map_or((&self.keymap, self.keymap_size), layouts::Layouts::keymap)
+    }
+
+    pub(super) fn send_keymap(&self) {
+        let (file, size) = self.active_keymap();
+
         for keyboard in &self.keyboards {
             let k = &keyboard.object;
-            k.keymap(KeymapFormat::XkbV1, self.keymap.as_fd(), size)
+            k.keymap(KeymapFormat::XkbV1, file.as_fd(), size)
         }
+
+        self.ime_grab_keymap();
     }
 }

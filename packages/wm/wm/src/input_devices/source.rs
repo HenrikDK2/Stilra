@@ -1,9 +1,9 @@
 //! Fake input devices for flows: FIFOs carrying raw `input_event` records.
 //!
 //! `WM_TEST_EVDEV` lists `kind:name:path` entries separated by commas, with
-//! kind `touchpad`, `mouse` or `keyboard`. No real device is opened.
+//! kind `touchpad`, `touchscreen`, `mouse` or `keyboard`. No real device is opened.
 
-use super::{Devices, PadGeometry, Spec};
+use super::{PadGeometry, Spec};
 use crate::state::State;
 use std::{
     fs::{File, OpenOptions},
@@ -11,7 +11,7 @@ use std::{
     os::{fd::AsFd, unix::fs::OpenOptionsExt},
 };
 
-use stilra_input::Raw;
+use stilra_input::{Raw, tablet::TabletAxes, touchscreen::Range};
 use stilra_sys::event::Poll;
 
 /// Poll tokens of fake devices: `FIRST_TOKEN + index`.
@@ -31,6 +31,11 @@ const FAKE_PAD: PadGeometry = PadGeometry {
     units_per_mm_y: 10,
 };
 
+const FAKE_SCREEN: Range = Range {
+    minimum: 0,
+    maximum: 1000,
+};
+
 /// Whether `token` belongs to a fake device.
 pub(crate) fn owns(token: u64) -> bool {
     (FIRST_TOKEN..FIRST_TOKEN + MAX_DEVICES).contains(&token)
@@ -39,7 +44,7 @@ pub(crate) fn owns(token: u64) -> bool {
 impl State {
     /// Opens the fake devices of `WM_TEST_EVDEV`, if set.
     pub(crate) fn open_fake_input(&mut self, poll: &Poll) -> io::Result<()> {
-        self.fake_input = FakeDevices::open(poll, &mut self.devices)?;
+        self.fake_input = FakeDevices::open(poll, self)?;
 
         Ok(())
     }
@@ -62,7 +67,7 @@ pub(crate) struct FakeDevices {
 
 impl FakeDevices {
     /// Opens the devices named by `WM_TEST_EVDEV`, if set.
-    fn open(poll: &Poll, devices: &mut Devices) -> io::Result<Option<Self>> {
+    fn open(poll: &Poll, state: &mut State) -> io::Result<Option<Self>> {
         let Some(spec) = std::env::var_os("WM_TEST_EVDEV") else {
             return Ok(None);
         };
@@ -78,7 +83,18 @@ impl FakeDevices {
 
             let spec = match kind {
                 "touchpad" => Spec::Touchpad(FAKE_PAD),
+                "touchscreen" => Spec::Touchscreen {
+                    x: FAKE_SCREEN,
+                    y: FAKE_SCREEN,
+                    single: false,
+                },
                 "mouse" => Spec::Mouse,
+                "tablet" => Spec::Tablet(TabletAxes {
+                    x: FAKE_SCREEN,
+                    y: FAKE_SCREEN,
+                    pressure: Some(FAKE_SCREEN),
+                }),
+                "tablet-pad" => Spec::TabletPad(0b1111),
                 "keyboard" => Spec::Keyboard,
                 _ => return Err(io::Error::other(format!("bad device kind {kind}"))),
             };
@@ -90,7 +106,7 @@ impl FakeDevices {
                 .custom_flags(O_NONBLOCK)
                 .open(path)?;
             poll.watch(file.as_fd(), FIRST_TOKEN + pipes.len() as u64)?;
-            pipes.push((file, devices.add(name, spec)));
+            pipes.push((file, state.add_input_device(name, spec)));
         }
 
         Ok(Some(Self { pipes }))

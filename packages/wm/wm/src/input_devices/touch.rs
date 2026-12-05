@@ -1,0 +1,171 @@
+//! Wayland touch sequences. Each contact keeps its down surface until up.
+
+use crate::state::State;
+use stilra_input::Event;
+use wayland_server::{
+    Resource,
+    protocol::{wl_surface::WlSurface, wl_touch::WlTouch},
+};
+
+struct Contact {
+    device: usize,
+    slot: u32,
+    id: i32,
+    surface: WlSurface,
+}
+
+pub(crate) struct Touch {
+    object: WlTouch,
+    contacts: Vec<Contact>,
+    next_id: i32,
+    pending: bool,
+}
+
+impl Touch {
+    pub fn new(object: WlTouch) -> Self {
+        Self {
+            object,
+            contacts: Vec::new(),
+            next_id: 0,
+            pending: false,
+        }
+    }
+
+    fn cancel(&mut self) {
+        if self.pending || !self.contacts.is_empty() {
+            self.object.cancel();
+            self.contacts.clear();
+            self.pending = false;
+        }
+    }
+}
+
+impl State {
+    pub(super) fn touch_event(&mut self, device: usize, time: u32, output: usize, event: Event) {
+        let rect = self.outputs[output].canvas;
+        let point = |x: f64, y: f64| {
+            (
+                f64::from(rect.x) + x * f64::from(rect.w - 1),
+                f64::from(rect.y) + y * f64::from(rect.h - 1),
+            )
+        };
+
+        match event {
+            Event::TouchDown { slot, x, y } => self.touch_down(device, slot, time, point(x, y)),
+            Event::TouchMotion { slot, x, y } => self.touch_motion(device, slot, time, point(x, y)),
+            Event::TouchUp { slot } => self.touch_up(device, slot, time),
+            Event::TouchCancel => self.cancel_touch_device(device),
+            Event::TouchFrame => {
+                for touch in &mut self.touches {
+                    if std::mem::take(&mut touch.pending) {
+                        touch.object.frame();
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn touch_down(&mut self, device: usize, slot: u32, time: u32, point: (f64, f64)) {
+        let Some(target) = self.input_target(point) else {
+            return;
+        };
+
+        let window = target.focusable_window();
+        let rect = target.buffer_rect();
+        let surface = target.obj.clone();
+        let (x, y) = self.scale.local_point(point, (rect.x, rect.y));
+
+        if let Some(window) = window
+            && self.model.current() != Some(window)
+            && !self.focus_locked()
+        {
+            self.model.focus(window);
+            self.arrange();
+        }
+
+        self.serial = self.serial.wrapping_add(1);
+
+        for touch in &mut self.touches {
+            if !touch.object.id().same_client_as(&surface.id()) {
+                continue;
+            }
+
+            let id = touch.next_id;
+            touch.next_id = id.wrapping_add(1);
+            touch.object.down(self.serial, time, &surface, id, x, y);
+            touch.contacts.push(Contact {
+                device,
+                slot,
+                id,
+                surface: surface.clone(),
+            });
+            touch.pending = true;
+        }
+    }
+
+    fn touch_motion(&mut self, device: usize, slot: u32, time: u32, point: (f64, f64)) {
+        for touch in &mut self.touches {
+            let Some(contact) = touch
+                .contacts
+                .iter()
+                .find(|c| c.device == device && c.slot == slot)
+            else {
+                continue;
+            };
+            let Some(surface) = self
+                .surfaces
+                .iter()
+                .find(|s| s.obj == contact.surface && s.rect.is_some())
+            else {
+                touch.cancel();
+                continue;
+            };
+            let rect = surface.buffer_rect();
+            let (x, y) = self.scale.local_point(point, (rect.x, rect.y));
+
+            touch.object.motion(time, contact.id, x, y);
+            touch.pending = true;
+        }
+    }
+
+    fn touch_up(&mut self, device: usize, slot: u32, time: u32) {
+        self.serial = self.serial.wrapping_add(1);
+
+        for touch in &mut self.touches {
+            if let Some(index) = touch
+                .contacts
+                .iter()
+                .position(|c| c.device == device && c.slot == slot)
+            {
+                let contact = touch.contacts.swap_remove(index);
+                touch.object.up(self.serial, time, contact.id);
+                touch.pending = true;
+            }
+        }
+    }
+
+    pub(crate) fn cancel_touch_device(&mut self, device: usize) {
+        for touch in &mut self.touches {
+            if touch.contacts.iter().any(|c| c.device == device) {
+                touch.cancel();
+            }
+        }
+    }
+
+    pub(crate) fn cancel_touches(&mut self) {
+        for touch in &mut self.touches {
+            touch.cancel();
+        }
+    }
+
+    pub(crate) fn cleanup_touch(&mut self) {
+        self.touches.retain_mut(|touch| {
+            if touch.contacts.iter().any(|c| !c.surface.is_alive()) {
+                touch.cancel();
+            }
+
+            touch.object.is_alive()
+        });
+    }
+}

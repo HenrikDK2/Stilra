@@ -59,6 +59,15 @@ impl Host {
         })
     }
 
+    /// Probes the host and returns the session `Mod` and window size; an explicit
+    /// `--size` wins over the host-derived default.
+    pub fn startup(modifier: u32, size: (i32, i32), size_given: bool) -> Result<(u32, (i32, i32))> {
+        let host = Self::probe()?;
+        let size = if size_given { size } else { host.window_size() };
+
+        Ok((host.modifier(modifier), size))
+    }
+
     /// `Mod` for the session: Super stays only when the host passes it through.
     pub fn modifier(&self, requested: u32) -> u32 {
         if self.inhibit || requested != wm_core::keymap::SUPER {

@@ -1,10 +1,14 @@
 """Mouse settings from `input` blocks, applied live."""
 
+from pathlib import Path
+
 from color_tuning_flow import reconfigure
 from flow_session import line
+from multi_output_flow import pointer
 from input_devices import (
     BTN_LEFT,
     BTN_RIGHT,
+    EV_ABS,
     EV_KEY,
     EV_REL,
     REL_WHEEL,
@@ -16,6 +20,138 @@ from input_devices import (
 )
 
 MOUSE = ("mouse", "Test Mouse")
+SCREEN = ("touchscreen", "Test Screen")
+TABLET = ("tablet", "Test Pen")
+TABLET_PAD = ("tablet-pad", "Test Pad")
+KEYBOARD = ("keyboard", "Test Keyboard")
+KEY_Y, KEY_LEFT_SHIFT, KEY_SPACE, KEY_LEFT_META = 21, 42, 57, 125
+KEY_Q, KEY_RIGHT_ALT = 16, 100
+
+ABS_X, ABS_Y, ABS_PRESSURE = 0, 1, 0x18
+BTN_0, BTN_TOOL_PEN, BTN_TOUCH, BTN_STYLUS = 0x100, 0x140, 0x14A, 0x14B
+
+
+def type_y(keyboard):
+    keyboard.send(1_000, (EV_KEY, KEY_Y, 1), (EV_KEY, KEY_Y, 0))
+
+
+def next_layout(keyboard):
+    keys = (KEY_LEFT_META, KEY_LEFT_SHIFT, KEY_SPACE)
+    keyboard.send(
+        2_000,
+        *((EV_KEY, key, 1) for key in keys),
+        *((EV_KEY, key, 0) for key in reversed(keys)),
+    )
+
+
+def input_keyboard_layout():
+    with devices("keyboard-layouts = us,de\n", KEYBOARD, window=False) as (s, _, fakes):
+        client = s.client(31, "keyboard-layout")
+        keyboard = fakes["keyboard"]
+        type_y(keyboard)
+        line(client.stderr, rb"^layout text y$")
+        next_layout(keyboard)
+        line(client.stderr, rb"^layout indicator 1 de$")
+        type_y(keyboard)
+        line(client.stderr, rb"^layout text z$")
+        keyboard.send(
+            3_000,
+            (EV_KEY, KEY_RIGHT_ALT, 1),
+            (EV_KEY, KEY_Q, 1),
+            (EV_KEY, KEY_Q, 0),
+            (EV_KEY, KEY_RIGHT_ALT, 0),
+        )
+        line(client.stderr, rb"^layout text @$")
+
+        keymap = Path(__file__).resolve().parents[2] / "libs/keymap/src/us-de.xkb"
+        reconfigure(s, f"keyboard-keymap = {keymap}\nkeyboard-layouts = us,de\n")
+        type_y(keyboard)
+        line(client.stderr, rb"^layout text z$")
+        next_layout(keyboard)
+        line(client.stderr, rb"^layout indicator 0 us$")
+        type_y(keyboard)
+        line(client.stderr, rb"^layout text y$")
+        reconfigure(s, "")
+        line(client.stderr, rb"^layout indicator 0 none$")
+        trace = s.finish()
+
+    layouts = [row for row in trace if row[0] == "keyboard-layout"]
+    assert layouts == [
+        ["keyboard-layout", "0", "us"],
+        ["keyboard-layout", "1", "de"],
+        ["keyboard-layout", "0", "us"],
+        ["keyboard-layout", "none"],
+    ], layouts
+
+
+def input_tablet():
+    with devices("", TABLET, TABLET_PAD) as (s, client, fakes):
+        pen, pad = fakes["tablet"], fakes["tablet-pad"]
+        pen.send(
+            1_000,
+            (EV_KEY, BTN_TOOL_PEN, 1),
+            (EV_ABS, ABS_X, 500),
+            (EV_ABS, ABS_Y, 500),
+        )
+        line(client.stderr, rb"^tablet in$")
+        line(client.stderr, rb"^tablet motion 160 120$")
+        line(client.stderr, rb"^tablet frame$")
+        line(client.stderr, rb"^pad enter$")
+
+        pen.send(
+            2_000,
+            (EV_ABS, ABS_PRESSURE, 500),
+            (EV_KEY, BTN_TOUCH, 1),
+            (EV_KEY, BTN_STYLUS, 1),
+        )
+        line(client.stderr, rb"^tablet pressure 32768$")
+        line(client.stderr, rb"^tablet down$")
+        line(client.stderr, rb"^tablet button 331 Value\(Pressed\)$")
+        line(client.stderr, rb"^tablet frame$")
+        pad.send(3_000, (EV_KEY, BTN_0 + 1, 1), (EV_KEY, BTN_0 + 1, 0))
+        line(client.stderr, rb"^pad button 1 Value\(Pressed\)$")
+        line(client.stderr, rb"^pad button 1 Value\(Released\)$")
+
+        pen.send(4_000, (EV_KEY, BTN_TOOL_PEN, 0))
+        line(client.stderr, rb"^tablet up$")
+        line(client.stderr, rb"^tablet button 331 Value\(Released\)$")
+        line(client.stderr, rb"^tablet out$")
+        line(client.stderr, rb"^tablet frame$")
+        line(client.stderr, rb"^pad leave$")
+        s.finish()
+
+
+def input_touchscreen():
+    with devices("", SCREEN) as (s, client, fakes):
+        screen = fakes["touchscreen"]
+        screen.down(1_000, (0, 500, 500), (1, 250, 250))
+        line(client.stderr, rb"^touch down 0 160 120$")
+        line(client.stderr, rb"^touch down 1 80 60$")
+        line(client.stderr, rb"^touch frame$")
+        screen.move(2_000, (0, 750, 750))
+        line(client.stderr, rb"^touch motion 0 239 179$")
+        line(client.stderr, rb"^touch frame$")
+        screen.up(3_000, 0)
+        line(client.stderr, rb"^touch up 0$")
+        line(client.stderr, rb"^touch frame$")
+        screen.send(4_000, (0, 3, 0))
+        line(client.stderr, rb"^touch cancel$")
+        s.finish()
+
+
+def input_touchscreen_output():
+    config = "animations = off\ninput *screen {\n output = WM-2\n}\n"
+
+    with devices(config, SCREEN, window=False, outputs=2) as (s, _, fakes):
+        s.client(31)
+        pointer(s, "move", 480, 120)
+        right = s.client(63)
+        s.send("Super+1")
+        s.frame((0, 0, bytes([68, 164, 218])), (480, 120, 63))
+        fakes["touchscreen"].down(1_000, (0, 500, 500))
+        line(right.stderr, rb"entered")
+        s.frame((320, 0, bytes([68, 164, 218])))
+        s.finish()
 
 
 def moved(client, mouse, dx, gap_us):
@@ -88,4 +224,12 @@ def input_buttons():
         line(client.stderr, rb"^button 273 down$")
 
 
-INPUT_FLOWS = (input_accel, input_scroll, input_buttons)
+INPUT_FLOWS = (
+    input_accel,
+    input_scroll,
+    input_buttons,
+    input_touchscreen,
+    input_touchscreen_output,
+    input_tablet,
+    input_keyboard_layout,
+)

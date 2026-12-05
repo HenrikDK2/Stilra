@@ -183,7 +183,8 @@ def main():
 
     for fixture, (layout, variant, options) in LAYOUTS.items():
         keymap, text = compile_keymap(xkb, context, layout, variant, options)
-        (FIXTURES / f"{fixture}.xkb").write_text(text)
+        location = HERE / "src" if fixture == "us-de" else FIXTURES
+        (location / f"{fixture}.xkb").write_text(text)
         expected = expected_lines(xkb, keymap)
         (FIXTURES / f"{fixture}.expected").write_text("\n".join(expected) + "\n")
 

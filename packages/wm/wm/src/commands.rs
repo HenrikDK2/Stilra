@@ -64,6 +64,7 @@ impl State {
                 self.arrange()
             }
             Action::PanelClock | Action::PanelStatus => self.show_panel(action),
+            Action::NextKeyboardLayout => self.next_keyboard_layout(),
             Action::ShareSwitch | Action::SharePrivate | Action::ShareStop | Action::Screenshot => {
                 self.share_action(action)
             }

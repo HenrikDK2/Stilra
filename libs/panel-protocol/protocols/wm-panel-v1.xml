@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <protocol name="wm_panel">
-  <interface name="wm_panel_v1" version="3">
+  <interface name="wm_panel_v1" version="4">
     <description summary="workspace previews and drawer shortcuts">
       Workspace numbers are 1 through 10, matching ext_workspace_handle_v1 names.
       Binding sends all workspaces. Later batches replace only changed workspaces.
@@ -140,5 +140,13 @@
       <arg name="kelvin" type="uint"/>
     </event>
     <event name="show"><arg name="origin" type="uint" enum="origin"/></event>
+    <event name="keyboard_layout" since="4">
+      <description summary="active configured keyboard layout">
+        Sent on bind and when the active layout changes. Index is zero-based in
+        configuration order. A null name means the seat uses its backend keymap.
+      </description>
+      <arg name="index" type="uint"/>
+      <arg name="name" type="string" allow-null="true"/>
+    </event>
   </interface>
 </protocol>

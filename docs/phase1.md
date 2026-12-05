@@ -546,7 +546,7 @@ Design: [multi-output](design/multi-output.md).
 
 ## Input devices
 
-Mice and touchpads (`libs/input`, `input_devices/`) are decoded by wm itself from evdev records; KMS reads every mouse and touchpad, keyboards keep their own path. Touchscreens, tablets and extra keyboard layouts are not read yet.
+Mice, touchpads and touchscreens (`libs/input`, `input_devices/`) are decoded by wm from evdev records. Keyboards keep their own path.
 
 `input <pattern> { ... }` blocks set options for devices whose name matches (lowercase wildcard `*` at either end, no spaces; later blocks win). Keys: `accel = flat|adaptive`, `speed = -1..1`, `natural-scroll`, `tap`, `left-handed`, `disable-while-typing` (yes/no), `scroll-method = two-finger|edge|on-button-down|none`, `repeat-rate = 1..200`, `repeat-delay = 50..5000` (seat keyboard; last block setting them wins). Defaults: mice flat, no accel change, wheel only; touchpads adaptive, tap on, two-finger scroll, typing protection on. Changes apply live on reload, including `repeat_info` to bound keyboards. Left-handed swaps left and right buttons of that device.
 
@@ -554,7 +554,13 @@ Touchpad: a tap (touch under 200 ms, travel under 2 mm) clicks left, two fingers
 
 `zwp_pointer_gestures_v1` v3 sends pinch (two fingers: scale, rotation), hold (three or four fingers resting) and swipe (three or four fingers, after 3 mm; a hold ends cancelled) to the client under the pointer. Three- and four-finger swipes that start horizontal switch workspace after 80 px (left = next, right = previous) and do not reach clients; `workspace-swipe = no` sends them to clients. Leftover: the slide does not follow the fingers; it is the normal timed workspace slide.
 
-Flows drive fake devices: `WM_TEST_EVDEV=kind:name:fifo,...` (headless only; kind `touchpad`, `mouse`, `keyboard`) reads `input_event` records from the FIFOs; no real device is opened.
+Touchscreen: `output = <connector-name>` in a matching input block maps the device to that output. The primary output is used when the mapping is absent or the connector is unavailable. A touch down focuses the hit window without moving the pointer. Each contact delivers `wl_touch` events to its initial surface, batched by evdev report. Device loss and dropped reports cancel affected sequences.
+
+`zwp_tablet_manager_v2` v1 announces tablets, pen tools and button pads. The pen uses the same output mapping as touchscreens. Hover tracks the hit surface, with a grab during tip or button holds. The protocol delivers proximity, position, pressure when supported, tip and side buttons per report. Pads expose a single mode and send buttons to the client under the active pen.
+
+Keyboard: `keyboard-layouts = us,de` enables the bundled US and German XKB groups in the given order. An optional `keyboard-keymap = <path>` supplies a compiled XKB v1 file, relative to the config file, with groups in the listed order. `Mod+Shift+Space` runs `keyboard-layout next`, wrapping to the first layout. The selected group goes to the focused client's `wl_keyboard.modifiers` and the input-method grab. Reload keeps the selection by name if present. `wm_panel_v1` v4 sends `keyboard_layout(index, name)` on bind and change. The index is zero-based and a null name means the seat uses its normal backend or virtual keyboard keymap. Trace: `keyboard-layout <index> <name>` or `keyboard-layout none`.
+
+Flows drive fake devices: `WM_TEST_EVDEV=kind:name:fifo,...` (headless only; kinds `touchpad`, `touchscreen`, `mouse`, `keyboard`, `tablet`, `tablet-pad`) reads `input_event` records from the FIFOs; no real device is opened.
 
 ## Input lock
 

@@ -70,12 +70,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Bindings parse against `Mod`, so the host decides it before the config loads.
     if backend == "nested" && !check {
-        let host = backend::nested::probe::Host::probe()?;
-        modifier = host.modifier(modifier);
-
-        if !size_given {
-            size = host.window_size();
-        }
+        (modifier, size) = backend::nested::probe::Host::startup(modifier, size, size_given)?;
     }
 
     let loaded = read_config(config_path.as_deref(), modifier, required);
@@ -92,7 +87,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
 
-    let (config, errors) = config::startup(loaded, modifier);
+    let (config::Loaded { config, keyboard }, errors) = config::startup(loaded, modifier);
     kms_options.configure(&backend, &config)?;
 
     if kms_options.dry {
@@ -171,6 +166,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     s.apply_window_settings(config.window, config.outline, config.animations);
     s.apply_apps(config.apps, config.screenshare);
     s.configure_input(config.input, config.workspace_swipe.unwrap_or(true));
+    s.configure_keyboard_layouts(keyboard)?;
     s.show_errors(&errors)?;
     s.xkeys = xkeys;
     let poll = s.dma_poll.clone();

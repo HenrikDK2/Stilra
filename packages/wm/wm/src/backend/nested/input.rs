@@ -45,7 +45,7 @@ events!(wl_keyboard::WlKeyboard, (), |s, _o, e, _d, _q| {
             mods_locked,
             group,
             ..
-        } => s.modifiers([mods_depressed, mods_latched, mods_locked, group]),
+        } => s.source_modifiers([mods_depressed, mods_latched, mods_locked, group]),
         Key {
             time,
             key,

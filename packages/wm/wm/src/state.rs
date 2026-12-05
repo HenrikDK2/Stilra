@@ -129,6 +129,8 @@ pub struct State {
     pub next_id: u32,
     pub keyboards: Vec<crate::input::Keyboard>,
     pub pointers: Vec<WlPointer>,
+    pub(crate) touches: Vec<crate::input_devices::touch::Touch>,
+    pub(crate) tablets: crate::handlers::tablet::Tablets,
     /// Never empty; index 0 is the primary output.
     pub outputs: Vec<Output>,
     /// Outputs turned off or unplugged, kept to come back with their id.
@@ -141,6 +143,9 @@ pub struct State {
     pub focused: Option<WlSurface>,
     pub keymap: File,
     pub keymap_size: u32,
+    pub(crate) keyboard_layouts: Option<crate::input::layouts::Layouts>,
+    /// Last group from the backend or a virtual keyboard.
+    pub(crate) source_keyboard_group: u32,
     pub mods: [u32; 4],
     pub pressed: [bool; 768],
     pub routes: [crate::input::KeyRoute; 768],
@@ -167,8 +172,6 @@ impl State {
         layouts: Vec<Layout>,
     ) -> io::Result<Self> {
         let (keymap, keymap_size) = sealed_us_keymap()?;
-        let mut dirty = Damage::new(w, h);
-        dirty.add(Rect::new(0, 0, w, h));
         Ok(Self {
             capture: Default::default(),
             share: Default::default(),
@@ -216,7 +219,7 @@ impl State {
             commit_scheduler: Default::default(),
             frame_image: None,
             frame: PixelStorage::output(w as usize * h as usize * 4),
-            dirty,
+            dirty: Damage::full(w, h),
             child_queue: Vec::new(),
             color_protocol: Default::default(),
             surfaces: Vec::new(),
@@ -238,6 +241,8 @@ impl State {
             next_id: 1,
             keyboards: vec![],
             pointers: vec![],
+            touches: vec![],
+            tablets: Default::default(),
             foreign: Default::default(),
             outputs: vec![Output::new(1, w, h)],
             unplugged: Vec::new(),
@@ -248,6 +253,8 @@ impl State {
             focused: None,
             keymap,
             keymap_size,
+            keyboard_layouts: None,
+            source_keyboard_group: 0,
             mods: [0; 4],
             pressed: [false; 768],
             routes: [crate::input::KeyRoute::Focus; 768],

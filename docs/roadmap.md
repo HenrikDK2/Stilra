@@ -61,8 +61,8 @@ Spec `phase1.md#session-lock`. Done: `ext-session-lock-v1` in wm (hidden content
 
 ### Input devices
 
-- Done: `input <pattern>` blocks with live reload (accel flat/adaptive, speed, natural scroll, tap, left-handed, scroll method, typing protection, key repeat); touchpad (tap, click by finger count, two-finger and edge scroll, palm and typing rejection); `zwp_pointer_gestures_v1` (swipe, pinch, hold); three/four-finger workspace swipe; fake-device flows (`WM_TEST_EVDEV`).
-- Missing: touchscreen (`wl_touch`, output mapping); `zwp_tablet_manager_v2`; multiple xkb layouts, layout switch key and indicator event for the panel; workspace swipe that follows the fingers (needs per-window offsets in the renderer); tap-and-drag, thumb detection, click areas; device hotplug in the KMS session; per-device options for keyboards that also have a pointer; gesture config (finger count, overview swipe).
+- Done: `input <pattern>` blocks with live reload (accel flat/adaptive, speed, natural scroll, tap, left-handed, scroll method, typing protection, key repeat); touchpad (tap, click by finger count, two-finger and edge scroll, palm and typing rejection); `zwp_pointer_gestures_v1` (swipe, pinch, hold); three/four-finger workspace swipe; touchscreen (`wl_touch`, output mapping, focus); `zwp_tablet_manager_v2` pen and pad buttons; multiple XKB groups, layout switch binding and panel indicator event; fake-device flows (`WM_TEST_EVDEV`).
+- Missing: workspace swipe that follows the fingers (needs per-window offsets in the renderer); tap-and-drag, thumb detection, click areas; tablet rings, strips and additional tool types; device hotplug in the KMS session; per-device options for keyboards that also have a pointer; gesture config (finger count, overview swipe).
 
 ### Other missing features
 

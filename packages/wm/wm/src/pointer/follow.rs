@@ -73,7 +73,7 @@ impl State {
 
     /// Focus must stay put during drags and held buttons, under a popup grab
     /// and while an exclusive-keyboard layer surface (launcher, lock) is up.
-    fn focus_locked(&self) -> bool {
+    pub(crate) fn focus_locked(&self) -> bool {
         if self.pointer_focus.buttons_held > 0 || self.drag.is_some() {
             return true;
         }

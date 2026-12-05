@@ -3,7 +3,7 @@ mod follow;
 pub(crate) use follow::PointerFocus;
 
 use crate::handlers::input_lock::Motion;
-use crate::state::State;
+use crate::state::{State, Surface};
 use wayland_server::{Resource, protocol::wl_pointer as server_pointer};
 use wm_core::layout::Rect;
 impl State {
@@ -116,19 +116,7 @@ impl State {
         Rect,
         Option<u32>,
     )> {
-        let (x, y) = self.host.position;
-        let point = Rect::new(x.floor() as i32, y.floor() as i32, 1, 1);
-        self.surfaces
-            .iter()
-            .filter(|s| s.rect.is_some_and(|r| r.clip(point) == point))
-            .filter(|s| !self.modal_blocks_pointer(s))
-            .filter(|s| excluded_root.is_none_or(|id| s.id != id && s.stack_root != Some(id)))
-            .max_by_key(|s| {
-                (
-                    s.stack,
-                    self.model.stack().position(|id| Some(id) == s.stack_root),
-                )
-            })
+        self.surface_at(self.host.position, excluded_root)
             .map(|s| (s.obj.clone(), s.buffer_rect(), s.focusable_window()))
     }
 
@@ -168,5 +156,28 @@ impl State {
         }
 
         window
+    }
+
+    /// Topmost input surface at a global point (pointer, touch, tablet).
+    pub(crate) fn input_target(&self, point: (f64, f64)) -> Option<&Surface> {
+        self.surface_at(point, None)
+    }
+
+    /// Topmost input surface at `(x, y)`, skipping the window tree rooted at
+    /// `excluded_root` (the window being dragged by a toplevel drag).
+    fn surface_at(&self, (x, y): (f64, f64), excluded_root: Option<u32>) -> Option<&Surface> {
+        let point = Rect::new(x.floor() as i32, y.floor() as i32, 1, 1);
+
+        self.surfaces
+            .iter()
+            .filter(|s| s.rect.is_some_and(|r| r.clip(point) == point))
+            .filter(|s| !self.modal_blocks_pointer(s))
+            .filter(|s| excluded_root.is_none_or(|id| s.id != id && s.stack_root != Some(id)))
+            .max_by_key(|s| {
+                (
+                    s.stack,
+                    self.model.stack().position(|id| Some(id) == s.stack_root),
+                )
+            })
     }
 }
