@@ -17,7 +17,8 @@ Feature order: finish one before starting the next (its optimization phase inclu
 
 Spec `phase1.md#panel`, interaction design `design/panel/rail.md`, `design/panel/dashboard.md`. Done: rail, drawer, LIVE chip, calendar popup, tiles hidden without hardware, close never kills layer surfaces.
 
-- In flight: rail rework (working app/workspace clicks, installed apps only, bookmarks + running, no TILE/app grid, switcher redesign, app menu, tooltips, scroll, urgency); dashboard part 2 (fit height, status group redesign, Ethernet detail, Wi-Fi connect, Bluetooth pair, per-app volume, media skip, slider drag/scroll, notifications clear).
+- Done: working rail clicks, installed apps only (bookmarks + running), switcher redesign, TILE and app grid removed; dashboard tile grid, status group redesign, Ethernet detail, slider drag/scroll, media skip, Wi-Fi password, Clear all.
+- In flight: rail part 2 (app menu, tooltips, scroll, urgency, live app list); dashboard part 3 (service fixtures + flows, Bluetooth pair, per-app volume, Wi-Fi scan, visual polish).
 - Missing: optimization phase after the rework; fractional scale in `stilra-wlclient` (see Output scale).
 
 ### Screen sharing
@@ -33,7 +34,8 @@ Design `design/screenshare/`, decision 0004, contract `research/2026-12-04-xdp-p
 Plan `research/2026-12-04-zero-copy-gpu-plan.md`. Vulkan renderer (`--renderer`) behind software default.
 
 - Done: S4 bench rows, S7 plane planner, S8 KMS scanout (hardware unverified), S10 renderer, S11 GPU effects + optimization phase, udmabuf direct present, KMS dmabuf latch (no CPU fence wait on planes), tiled game dmabufs on planes with async lease import, client dmabufs sampled in place on Vulkan.
-- In flight: GPU + game path optimization phase (game path numbers, staging copy, lease-import stale frame, software fallback pixels).
+- Done also: game path bench rows, software-fallback pixels for sampled dma-bufs.
+- In flight: S14 device-lost fallback, YCbCr surfaces. Optimizations paused until stage 2 (staging copy, submit floor, overlay repaint).
 - Missing, in order: S12 GPU HDR, S13 KMS GPU targets, S14 device-lost fallback, `--renderer auto` as default only after it wins every row.
 
 ### Output scale
@@ -44,11 +46,11 @@ Plan `research/2026-12-04-zero-copy-gpu-plan.md`. Vulkan renderer (`--renderer`)
 ### Window management and input
 
 - Done: animations (open, close, retile, workspace slide, outline focus fade), focus follows mouse, cursor-shape, xdg-activation, toplevel icons, text-input-v3 + input-method-v2 (IME), nested desktop (`just desktop`: input capture, software cursor, live resize).
-- In flight: CPU-path optimization phase (animations, scale, nested, IME, input path); shared-libs optimization phase.
+- Optimization phases paused until stage 2 (owner); first wins merged (animated paint, shared libs).
 
 ### Other missing features
 
-In flight: `set_window_geometry` + scaled borders + cursor surfaces; color (vividness, brightness, night light, ICC, HDR->SDR captures). Queued after GPU optimization: YCbCr, S12-S14. Queued after panel: `stilra-wlclient` fractional scale. Later: XWayland native scaling, multi-output scales.
+In flight: color (vividness, brightness, night light, ICC, HDR->SDR captures); `stilra-wlclient` fractional scale; XWayland native scaling + X11 floating hug; multi-output + per-output scales; client cursor leftovers; GlobalShortcuts approval UI. Queued: S12 GPU HDR (after color), S13 KMS GPU targets (after S14).
 
 - Per-output "SDR vividness" 0-100 % (default 0).
 - YCbCr surface rendering (`wp_color_representation_v1` with dmabuf).
